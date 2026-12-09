@@ -110,6 +110,7 @@ export default {
       "errorTitle": "Vorschau nicht verfügbar",
       "retry": "Erneut versuchen",
       "hostUnavailable": "Die Anwendungsvorschau ist in diesem Container nicht verfügbar",
+      "conversationUnavailable": "Konversationseinträge sind in der Anwendungsvorschau nicht verfügbar.",
       "iframeTitle": "Anwendungsvorschau"
     },
     "graphIncludeAdjacent": "Benachbarte einbeziehen ({count})",

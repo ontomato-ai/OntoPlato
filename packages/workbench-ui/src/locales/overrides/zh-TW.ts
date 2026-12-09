@@ -110,6 +110,7 @@ export default {
       "errorTitle": "預覽無法使用",
       "retry": "重試",
       "hostUnavailable": "目前容器不支援應用預覽",
+      "conversationUnavailable": "對話入口在應用預覽中不可用。",
       "iframeTitle": "應用預覽"
     },
     "graphIncludeAdjacent": "包含相鄰項（{count}）",

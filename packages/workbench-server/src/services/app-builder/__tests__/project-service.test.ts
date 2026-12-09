@@ -19,7 +19,7 @@ import { ApplicationBuilderReadAdapter, applicationBuilderPanelDataReadRegistrat
 import { applicationBuilderServerOperations } from "../application-panel-operations";
 import { appBuilderProjectStore, type AppBuilderProjectRow, type AppBuilderReleaseRow, type OwnedResourceKind } from "../project-store";
 import { applicationAssetsStore, type ApplicationAssetRecord } from "../../application-assets/store";
-import { readApplicationPreviewDescriptor } from "../preview-service";
+import { readApplicationPreviewDescriptor, resolveApplicationPreviewMember } from "../preview-service";
 import {
   authorizeBuilderProject, createDraftProject, deleteApplicationBuilderDraft, ensureMaterializedWorkspace, getBuilderProject,
   prepareApplicationBuilderPublishCommit, publishApplicationBuilderSource, publishApplicationSourceFiles, readBuilderSourceFiles,
@@ -210,6 +210,15 @@ beforeEach(() => {
   commitSequence = 0;
   setResource("panel", panelId, originalPanel);
   setResource("projection", projectionId, projection);
+  current.panel.set("builtin-product-platform-frame", {
+    id: "builtin-product-platform-frame",
+    definition: {
+      name: "Platform application frame", description: "Application frame", visibility: "platform",
+      manifest: { components: {}, state: {}, members: {} },
+      content: { html: "<div id=\"app\"></div>", messages: { en: { "panel.name": "Platform application frame" } } },
+    },
+    domainId: null, ownerId: null, revision: 1, createdAt: date, updatedAt: date,
+  });
   vi.spyOn(appBuilderProjectStore, "findByAppId").mockImplementation(async (_domain, id) => projects.get(id) ?? null);
   vi.spyOn(appBuilderProjectStore, "listByAppIds").mockImplementation(async (_domain, ids) =>
     new Map([...projects].filter(([id]) => ids.includes(id))));
@@ -320,8 +329,30 @@ beforeEach(() => {
     return answer({ success: true, data: { ...summary(id, app), groups: app.declaration.groups, entry: app.entry, panelUses: app.panelUses } });
   });
   vi.mocked(backendPost).mockImplementation(async (_operation, raw, values) => {
-    const id = new URL(raw, "http://java.test").pathname.split("/").at(-2)!;
+    const url = new URL(raw, "http://java.test");
+    const id = url.pathname.split("/").at(-2)!;
     const registration = values as ApplicationSourceManifest;
+    if (url.pathname.endsWith("/entry-resolution")) {
+      const uses = registration.panelUses;
+      const panelUses = uses.filter(isApplicationPanelUse);
+      const active = panelUses.find(use => use.id === url.searchParams.get("entryId")) ?? panelUses[0];
+      if (!active) throw new HttpError(404, "Application entry not found", "NOT_FOUND");
+      const visible = uses.filter(use => use.inMenu !== false);
+      const visibleKeys = new Set(visible.map(use => use.groupKey).filter(Boolean));
+      return answer({ success: true, data: {
+        applicationId: id,
+        use: active,
+        framePanelId: registration.framePanelId ?? "builtin-product-platform-frame",
+        ...(registration.theme && { theme: registration.theme }),
+        menu: {
+          names: registration.declaration.names,
+          groups: (registration.declaration.groups ?? []).filter(group => visibleKeys.has(group.key)),
+          panelUses: visible,
+          singleEntry: visible.length === 1,
+        },
+        uses,
+      } });
+    }
     const uses = registration.panelUses.filter(isApplicationPanelUse);
     const initialOpenEntries = registration.initialOpenEntryIds?.map(entry => ({
       entryId: `${id}/${entry}`, roots: { panelIds: [uses.find(use => use.id === entry)!.panelId], agentIds: [] },
@@ -761,6 +792,9 @@ it("publishes, rejects missing/invalid assets, rolls back old assets, and previe
       mime: "image/png",
       size: pngV1.byteLength,
     });
+    expect(preview.frameCandidate?.app).toEqual({ id: "app-assets", ref: "working", entryId: "main", panel: "frame" });
+    expect(preview.menu?.panelUses.map(entry => entry.id)).toEqual(["main"]);
+    expect(preview.use).toMatchObject({ id: "main", panelId });
   }
 
   const releaseV1 = await publishApplicationBuilderSource(owner, credentials, "app-assets", { commit: commitV1 });
@@ -941,4 +975,67 @@ it("bundles workspace projections in app preview descriptors for both unpublishe
       projection: modifiedProjection,
     });
   }
+});
+
+it("uses the platform default frame and Java-computed menu for candidates without an explicit frame", async () => {
+  const draft = await createDraftProject(owner, credentials, { name: "Default Frame Draft" });
+  const ws = workspaces.get(draft.workspaceId)!;
+  ws.working = serializeApplicationSource({
+    kind: "panel",
+    appId: draft.appId,
+    application: (() => {
+      const app = application(draft.appId);
+      delete app.framePanelId;
+      return app;
+    })(),
+    panels: [{ id: panelId, revision: 1, input: originalPanel }],
+    projections: [{ id: projectionId, revision: 1, input: projection }],
+    assets: [],
+  });
+
+  const preview = await readApplicationPreviewDescriptor(owner, credentials, draft.appId, { ref: "working" });
+  expect(preview.kind).toBe("panel");
+  if (preview.kind === "panel") {
+    expect(preview.framePanelId).toBe("builtin-product-platform-frame");
+    expect(preview.frameCandidate?.panel).toMatchObject({ content: { html: expect.stringContaining("app") } });
+    expect(preview.menu?.panelUses.map(use => use.id)).toEqual(["main"]);
+    expect(preview.use?.id).toBe("main");
+  }
+});
+
+it("resolves custom frame members against the frame root in application candidate previews", async () => {
+  const draft = await createDraftProject(owner, credentials, { name: "Framed Draft" });
+  const frameId = "academic-frame";
+  const framePanel: ProductPanelInput = {
+    ...originalPanel,
+    name: "Academic Frame",
+    manifest: { components: {}, state: {}, members: { courses: { target: { projectionId } } } },
+    content: { html: "<div id=\"app\"></div>" },
+  };
+  const app = application(draft.appId);
+  app.framePanelId = frameId;
+  app.delivery = {
+    panels: [panelId, frameId], projections: [projectionId], agents: [], skills: [], packages: [],
+  };
+  const ws = workspaces.get(draft.workspaceId)!;
+  ws.working = serializeApplicationSource({
+    kind: "panel",
+    appId: draft.appId,
+    application: app,
+    panels: [
+      { id: panelId, revision: 1, input: originalPanel },
+      { id: frameId, revision: 1, input: framePanel },
+    ],
+    projections: [{ id: projectionId, revision: 1, input: projection }],
+    assets: [],
+  });
+
+  const placement = await resolveApplicationPreviewMember(
+    owner, credentials, draft.appId,
+    { ref: "working", entryId: "main", panel: "frame" },
+    [{ member: "courses" }],
+  );
+  expect(placement.appPreview?.rootPanelId).toBe(frameId);
+  expect(placement.frameRoot).toBe(true);
+  expect(placement.projection.id).toBe(projectionId);
 });

@@ -29,6 +29,9 @@ import source from "../../../../../packages/workbench-ui/resources/builtin-panel
 import html from "../../../../../packages/workbench-ui/resources/builtin-panels/app-builder/panel.html?raw";
 import module from "../../../../../packages/workbench-ui/resources/builtin-panels/app-builder/panel.mjs?raw";
 import projectionSources from "../../../../../packages/workbench-ui/resources/builtin-panels/app-builder/projections.json";
+import platformFrameSource from "../../../../../packages/platform-shell/resources/builtin-panels/platform-frame/panel.json";
+import platformFrameHtml from "../../../../../packages/platform-shell/resources/builtin-panels/platform-frame/panel.html?raw";
+import platformFrameModule from "../../../../../packages/platform-shell/resources/builtin-panels/platform-frame/panel.mjs?raw";
 import {
   frameDatum,
   installPlatform,
@@ -202,6 +205,83 @@ async function waitFor(check: () => boolean, label: string): Promise<void> {
   throw new Error(`Timed out waiting for: ${label}`);
 }
 
+
+const previewOrdersUse = {
+  id: "orders",
+  pageKey: "orders",
+  panelId: "orders-panel",
+  path: "/applications/app-orders/orders",
+  names: { en: "Orders" },
+};
+const previewCustomersUse = {
+  id: "customers",
+  pageKey: "customers",
+  panelId: "customers-panel",
+  path: "/applications/app-orders/customers",
+  names: { en: "Customers" },
+};
+const previewHiddenUse = {
+  id: "hidden-detail",
+  pageKey: "hidden-detail",
+  panelId: "detail-panel",
+  path: "/applications/app-orders/detail",
+  names: { en: "Hidden detail" },
+  inMenu: false,
+};
+
+function previewEntryPanel(label: string) {
+  return {
+    manifest: { components: {}, state: {}, members: {} },
+    content: {
+      html: `<div id="app" class="preview-entry">${label} working tree</div>`,
+      messages: { en: { "panel.name": label } },
+    },
+  };
+}
+
+function framedPreviewAnswer(activeId: string) {
+  const uses = [previewOrdersUse, previewCustomersUse, previewHiddenUse];
+  const activeUse = uses.find(entry => entry.id === activeId) ?? previewOrdersUse;
+  const label = activeUse.id === "customers" ? "Customers" : "Orders";
+  const entryCandidate = {
+    kind: "app-candidate",
+    app: { id: "app-orders", ref: "working", entryId: activeUse.id },
+    panel: previewEntryPanel(label),
+    previewContext: { kind: "preview" },
+  };
+  return {
+    kind: "panel",
+    appId: "app-orders",
+    materialized: true,
+    workspaceId: "workspace-orders",
+    entries: uses.map(entry => ({ id: entry.id, panelId: entry.panelId, label: entry.names.en, path: entry.path })),
+    activeEntryId: activeUse.id,
+    candidate: entryCandidate,
+    uses,
+    use: activeUse,
+    menu: {
+      names: { en: "Orders Portal" },
+      singleEntry: false,
+      groups: [],
+      panelUses: [previewOrdersUse, previewCustomersUse],
+    },
+    framePanelId: "builtin-product-platform-frame",
+    frameCandidate: {
+      kind: "app-candidate",
+      app: { id: "app-orders", ref: "working", entryId: activeUse.id, panel: "frame" },
+      panel: {
+        manifest: platformFrameSource.manifest,
+        content: {
+          html: platformFrameHtml,
+          module: platformFrameModule,
+          messages: platformFrameSource.content.messages,
+        },
+      },
+      previewContext: { kind: "preview" },
+    },
+  };
+}
+
 afterEach(() => {
   leaveFrame();
   useApplicationCatalog().applications.value = [];
@@ -242,8 +322,9 @@ describe("builtin-product-app-builder three-column panel", () => {
         return Response.json({ projection: projections.get(path.split("/").at(-1)!) });
       }
       if (path.startsWith("/api/product-panels/preview/app/")) {
-        previewRequests.push(path);
-        return Response.json({ kind: "empty", appId: "app-orders" });
+        previewRequests.push(`${path}${request.search}`);
+        const entryId = new URLSearchParams(request.search).get("entryId") ?? "orders";
+        return Response.json(framedPreviewAnswer(entryId));
       }
       if (path === "/api/product-panels/read") {
         const body = request.body as ProductPanelReadRequest;
@@ -335,7 +416,7 @@ describe("builtin-product-app-builder three-column panel", () => {
                 hasConflicts: false,
                 conflictCount: 0,
                 conflictFilesJson: "[]",
-                previewEntriesJson: JSON.stringify([{ id: "main", label: "Main" }]),
+                previewEntriesJson: JSON.stringify([{ id: "orders", label: "Orders" }, { id: "customers", label: "Customers" }]),
               },
             },
           });
@@ -395,7 +476,6 @@ describe("builtin-product-app-builder three-column panel", () => {
                     shortId: "abc1234",
                     message: "Initial scaffold",
                     createdAt: "2026-11-25T10:00:00Z",
-                    isPublishable: true,
                     isHead: true,
                   },
                 },
@@ -463,12 +543,40 @@ describe("builtin-product-app-builder three-column panel", () => {
       "embedded AgentChat resolved app-builder preset and rendered composer",
     );
 
-    // Default entry keeps the right workspace pane closed and places the reopen button at top-right of chat.
-    expect(mounted.element.querySelector(".ab-pane")).toBeNull();
-    expect(previewRequests).toEqual([]);
+    // An app with previewable entries opens the right workspace on the preview by default.
+    await waitFor(() => mounted.element.querySelector(".ab-pane") !== null, "pane opened by default for a previewable app");
+    expect(mounted.element.querySelector(".ab-preview-tab")).not.toBeNull();
+    await waitFor(
+      () => previewRequests.some((url) => url.includes("/api/product-panels/preview/app/app-orders")),
+      "AppPreview queried preview descriptor for app-orders",
+    );
+    await waitFor(
+      () => mounted.element.querySelector(".platform-app-menu") !== null
+        && (mounted.element.querySelector(".ab-preview-stage")?.textContent ?? "").includes("Orders working tree"),
+      "preview renders the application frame and working-tree entry",
+    );
+    const menuText = mounted.element.querySelector(".platform-app-menu")?.textContent ?? "";
+    expect(menuText).toContain("Orders Portal");
+    expect(menuText).toContain("Orders");
+    expect(menuText).toContain("Customers");
+    expect(menuText).not.toContain("Hidden detail");
+    const outerPathBeforeMenuNavigation = router.currentRoute.value.fullPath;
+    const customersRow = Array.from(mounted.element.querySelectorAll<HTMLButtonElement>(".platform-app-menu .page-row"))
+      .find(row => (row.textContent ?? "").includes("Customers"));
+    expect(customersRow).toBeDefined();
+    customersRow!.click();
+    await waitFor(
+      () => (mounted.element.querySelector(".ab-preview-stage")?.textContent ?? "").includes("Customers working tree"),
+      "menu switches the preview to the customers working-tree entry",
+    );
+    await waitFor(
+      () => previewRequests.some((url) => url.includes("entryId=customers") || new URLSearchParams(url.split("?")[1] ?? "").get("entryId") === "customers"),
+      "switching entries reads the customers candidate definition",
+    );
+    expect(router.currentRoute.value.fullPath).toBe(outerPathBeforeMenuNavigation);
     const initialReopenBtn = mounted.element.querySelector<HTMLButtonElement>(".ab-chat-col > .ab-reopen-pane");
-    expect(initialReopenBtn).not.toBeNull();
-    expect(mounted.element.querySelector(".ab-composer-context")).toBeNull();
+    expect(initialReopenBtn).toBeNull();
+    expect(mounted.element.querySelector(".ab-composer-context")).not.toBeNull();
     expect(mounted.element.querySelector(".ab-chat-col")?.textContent ?? "").not.toContain("This agent is not available");
 
     // Left rail renders a Codex-style project tree: no search bar, no leading expand column, active app auto-expanded.
@@ -516,16 +624,10 @@ describe("builtin-product-app-builder three-column panel", () => {
     expect(orderSessionBtn).toBeDefined();
     orderSessionBtn!.click();
 
-    // Open the right workspace pane from the top-right reopen button.
-    initialReopenBtn!.click();
-    await waitFor(() => mounted.element.querySelector(".ab-pane") !== null, "pane opened from top-right button");
+    // The workspace is already open by default for this previewable app.
     await waitFor(
-      () => previewRequests.some((url) => url.includes("/api/product-panels/preview/app/app-orders")),
-      "AppPreview queried preview descriptor for app-orders",
-    );
-    await waitFor(
-      () => (mounted.element.querySelector(".ab-composer-context")?.textContent ?? "").includes("Orders Portal"),
-      "carried page chip shows Orders Portal once pane is open",
+      () => (mounted.element.querySelector(".ab-composer-context")?.textContent ?? "").includes("app-preview/app-orders"),
+      "carried page chip follows the previewed application page",
     );
 
     await waitFor(
@@ -571,10 +673,15 @@ describe("builtin-product-app-builder three-column panel", () => {
     const closeBtn = Array.from(mounted.element.querySelectorAll<HTMLButtonElement>(".ab-tool-btn")).at(-1)!;
     closeBtn.click();
     await waitFor(() => mounted.element.querySelector(".ab-pane") === null, "pane closed");
+    const personalWrites = () => sent.filter(({ method, path }) => method === "PUT" && path === "/api/product-panels/personal-state");
+    await waitFor(() => personalWrites().length === 1, "closing the workspace saves the reader's choice for this app");
+    expect(personalWrites()[0]!.body).toMatchObject({ values: { workspaceClosedApps: ["app-orders"] } });
     await waitFor(() => mounted.element.querySelector(".ab-chat-col > .ab-reopen-pane") !== null, "top-right reopen button rendered");
     const reopenBtn = mounted.element.querySelector<HTMLButtonElement>(".ab-chat-col > .ab-reopen-pane")!;
     reopenBtn.click();
     await waitFor(() => mounted.element.querySelector(".ab-pane") !== null, "pane re-expanded");
+    await waitFor(() => personalWrites().length === 2, "reopening the workspace clears the reader's closed mark for this app");
+    expect(personalWrites()[1]!.body).toMatchObject({ values: { workspaceClosedApps: [] } });
 
     // Open Publish Drawer and verify live-definition drift banner and enabled Publish submit button appear.
     const publishBtn = Array.from(mounted.element.querySelectorAll<HTMLButtonElement>(".ab-pane-tools button"))
@@ -633,6 +740,32 @@ describe("builtin-product-app-builder three-column panel", () => {
     );
     expect(publishDrawer!.contains(document.activeElement)).toBe(false);
 
+    // Closing again is remembered when the same app is entered again from its bare address.
+    document.querySelector<HTMLButtonElement>(".el-drawer__close-btn")?.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const personalReadsBeforeRemount = sent.filter(({ method, path }) =>
+      method === "POST" && path === "/api/product-panels/personal-state/read",
+    ).length;
+    const previewRequestsBeforeRemount = previewRequests.length;
+    Array.from(mounted.element.querySelectorAll<HTMLButtonElement>(".ab-tool-btn")).at(-1)!.click();
+    await waitFor(() => personalWrites().length === 3, "closing the workspace again saves the closed mark again");
+    expect(personalWrites()[2]!.body).toMatchObject({ values: { workspaceClosedApps: ["app-orders"] } });
+    mounted.app.unmount();
+    mounted.element.remove();
+    await router.push(use.path);
+    const remounted = mountPlatformPage(() => h(Host), router);
+    await waitFor(() => remounted.element.querySelector(".ab-rail") !== null, "app-builder rail rendered again");
+    await waitFor(
+      () => sent.filter(({ method, path }) =>
+        method === "POST" && path === "/api/product-panels/personal-state/read",
+      ).length > personalReadsBeforeRemount,
+      "saved workspace choice read after returning to the same app",
+    );
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(remounted.element.querySelector(".ab-pane")).toBeNull();
+    expect(previewRequests.length).toBe(previewRequestsBeforeRemount);
+    remounted.app.unmount();
+
     // Assert zero Vue undefined-property warnings occurred.
     expect(vueWarnings.filter((w) => w.includes("was accessed during render"))).toEqual([]);
   });
@@ -660,7 +793,10 @@ describe("builtin-product-app-builder three-column panel", () => {
       }
       if (path.startsWith("/api/product-panels/preview/app/")) {
         previewRequests.push(path);
-        return Response.json({ kind: "empty", appId: path.split("/").at(-1) });
+        return Response.json({
+          kind: "empty", appId: path.split("/").at(-1), materialized: true, workspaceId: "workspace-orders",
+          entries: [], activeEntryId: null, previewContext: { kind: "preview" },
+        });
       }
       if (path === "/api/product-panels/read") {
         const body = request.body as ProductPanelReadRequest;
@@ -754,9 +890,8 @@ describe("builtin-product-app-builder three-column panel", () => {
     });
     const mounted = mountPlatformPage(() => h(Host), router);
     await waitFor(
-      () => previewRequests.some((url) => url.includes("/api/product-panels/preview/app/app-orders")),
+      () => (mounted.element.textContent ?? "").includes("Orders Portal"),
       "stale app state reconciled to first available project app-orders",
     );
-    expect(mounted.element.textContent ?? "").toContain("Orders Portal");
   });
 });
