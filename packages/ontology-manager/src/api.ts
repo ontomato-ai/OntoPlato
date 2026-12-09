@@ -91,6 +91,7 @@ export interface OntologyObject {
   className: string;
   showName: string;
   classDesc: string;
+  primaryKeyField: string;
   attrs: OntologyAttribute[];
 }
 
@@ -313,6 +314,7 @@ export function createManagerClient(
       className: item.className,
       showName: item.displayLabel,
       classDesc: item.classDesc || context.dataFallbacks.noBusinessDescription,
+      primaryKeyField: item.primaryKeyField,
       attrs: (item.attrs || []).map((attr: Record<string, any>) => ({
         name: attr.name,
         showName: attr.showName || attr.name,
@@ -327,8 +329,7 @@ export function createManagerClient(
             .toLowerCase() === "true",
         primaryKey:
           attr.primaryKey === true ||
-          attr.primary_key === true ||
-          String(attr.primaryKey ?? attr.primary_key ?? "")
+          String(attr.primaryKey ?? "")
             .trim()
             .toLowerCase() === "true",
       })),
@@ -480,9 +481,15 @@ export function createManagerClient(
     const targetClass = direction === "outgoing" ? relation.toclass : relation.fromclass;
     const source = ontology.objects.find(item => item.className === className);
     const target = ontology.objects.find(item => item.className === targetClass);
-    const sourcePk = source?.attrs.find(attr => attr.primaryKey)?.name;
-    const targetPk = target?.attrs.find(attr => attr.primaryKey)?.name;
+    const sourcePk = source?.primaryKeyField;
+    const targetPk = target?.primaryKeyField;
     if (!sourcePk || !targetPk || !target) throw new Error(context.text("ovPrimaryKeyRequired"));
+    const targetFields = target.attrs
+      .filter(attr => attr.enable !== false)
+      .map(attr => ({ variable: "target", field: attr.name, as: attr.name }));
+    if (!targetFields.some(field => field.field === targetPk)) {
+      targetFields.push({ variable: "target", field: targetPk, as: targetPk });
+    }
     const response = await post("/dsl/executeV1", { problem: "", answer: { steps: [{
       graph: { pattern_logic: "and", patterns: [{
         objects: [
@@ -491,7 +498,7 @@ export function createManagerClient(
         ],
         relationship: [{ from: direction === "outgoing" ? 0 : 1, to: direction === "outgoing" ? 1 : 0, type: [relationship] }],
       }] },
-      output: { to_user: true, fields: target.attrs.filter(attr => attr.enable !== false).map(attr => ({ variable: "target", field: attr.name, as: attr.name })),
+      output: { to_user: true, fields: targetFields,
         sort: { fields: [{ variable: "target", field: targetPk, order: "asc" }] }, limit: { count: 51, offset } },
     }] } });
     if (response.error) throw new Error(String(response.error));

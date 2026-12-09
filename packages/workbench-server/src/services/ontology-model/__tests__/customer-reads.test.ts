@@ -130,7 +130,7 @@ it("reads an ordinary customer class edit form from attribute metadata and curre
     { className: "student", name: "status", showName: "Status", type: "varchar", attrDesc: "", enable: true, businessKey: false, primaryKey: false, enum: ["pending", "approved"] },
     { className: "student", name: "legacy", showName: "Legacy", type: "varchar", attrDesc: "", enable: false, businessKey: false, primaryKey: false },
   ];
-  const recordFacts = { attributes: richAttributes, answer: {
+  const recordFacts = { attributes: richAttributes, primaryKeyField: "id", answer: {
     success: true,
     data: { data: { name: "Li Ming", age: "16", score: 92.5, active: "true", bio: "Track A", status: "pending" } },
   } };
@@ -191,7 +191,7 @@ it("reads an ordinary customer class createForm with editable primary key and va
 });
 
 it("propagates owner data permission refusals and missing objects on customer form reads", () => {
-  const recordFacts = { attributes: personAttributes, answer: { success: false, code: "DATA_PERMISSION_DENIED", message: "No read permission" } };
+  const recordFacts = { attributes: personAttributes, primaryKeyField: "id", answer: { success: false, code: "DATA_PERMISSION_DENIED", message: "No read permission" } };
 
   expect(() => presentCustomerEditForm("person", "p1", recordFacts, {})).toThrowError(expect.objectContaining({ status: 403, code: "CUSTOMER_DATA_PERMISSION" }));
 });
@@ -217,7 +217,7 @@ it("keeps the tones declared on existing form options", () => {
       ],
     },
   ];
-  const recordFacts = { attributes: tonedAttributes, answer: { success: true, data: { data: { id: "o-1", title: "Order 1", status: "APPROVED" } } } };
+  const recordFacts = { attributes: tonedAttributes, primaryKeyField: "id", answer: { success: true, data: { data: { id: "o-1", title: "Order 1", status: "APPROVED" } } } };
 
   const form = presentCustomerEditForm("order", "o-1", recordFacts, {});
   expect(form.fields.find(f => f.path === "/status")?.control).toMatchObject({
@@ -244,7 +244,7 @@ it("accepts and saves a value outside an attribute's declared options without re
       options: [{ value: 1, label: "One", tone: "info" }, { value: 2.5, label: "Two and a half" }],
     },
   ];
-  const recordFacts = { attributes, answer: { success: true, data: { data: { id: "o-1", status: "SHIPPED", amount: "7.5" } } } };
+  const recordFacts = { attributes, primaryKeyField: "id", answer: { success: true, data: { data: { id: "o-1", status: "SHIPPED", amount: "7.5" } } } };
 
   const form = presentCustomerEditForm("order", "o-1", recordFacts, {});
   expect(panelFormDescriptionSchema.parse(form)).toEqual(form);
@@ -268,4 +268,20 @@ it("accepts and saves a value outside an attribute's declared options without re
     changedField: null,
   });
   expect(notANumber.errors).toEqual([expect.objectContaining({ field: "/amount", code: "invalid_number" })]);
+});
+
+it("presents an edit form using the owner-resolved primaryKeyField when no attribute is marked primaryKey", () => {
+  const attributes = [
+    { className: "org", name: "name", showName: "Organization", type: "varchar", attrDesc: "", enable: true, businessKey: true, primaryKey: false },
+    { className: "org", name: "code", showName: "Code", type: "varchar", attrDesc: "", enable: true, businessKey: false, primaryKey: false },
+  ];
+  const recordFacts = {
+    attributes,
+    primaryKeyField: "id",
+    answer: { success: true, data: { data: { name: "Academic Affairs", code: "AA" } } },
+  };
+
+  const form = presentCustomerEditForm("org", "o-1", recordFacts, {});
+  expect(panelFormDescriptionSchema.parse(form)).toEqual(form);
+  expect(form.values).toEqual({ name: "Academic Affairs", code: "AA" });
 });

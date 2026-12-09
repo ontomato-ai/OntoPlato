@@ -8,6 +8,7 @@ import io.ontomato.dataengine.service.OntologyModelException;
 import io.ontomato.dataengine.service.OntologyModelService.AttributeOption;
 import io.ontomato.dataengine.service.OntologyModelService.AttributeView;
 import io.ontomato.dataengine.service.OwnerRefusal;
+import io.ontomato.dataengine.util.DslUtil;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.net.URLEncoder;
@@ -40,7 +41,7 @@ final class CustomerObjectPanelRows {
     }
 
     private String keyAttribute() {
-        return attributes.stream().filter(AttributeView::primaryKey).findFirst().orElseThrow().name();
+        return DslUtil.getPrimaryKey(attributes);
     }
 
     Map<String, Object> page(JSONObject answer, boolean includeDetailPaths) {

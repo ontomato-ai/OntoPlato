@@ -169,7 +169,7 @@ class OntologyModelServiceImplTest {
 	}
 
 	@Test
-	void attributeBooleansAcceptTheHistoricalSpellingsAndStringForms() {
+	void attributeBooleansAcceptCanonicalPrimaryKeyAndIgnoreTheUnusedAlias() {
 		var attrs = ((JSONObject) rule.getJSONArray("classDef").get(0)).getJSONArray("attrs");
 		attrs.getJSONObject(0).put("primaryKey", "true");
 		attrs.getJSONObject(1).put("bizzkeyBool", " TRUE ");
@@ -181,7 +181,7 @@ class OntologyModelServiceImplTest {
 		assertEquals(List.of("id", "site_id", "size"), attributes.stream().map(attr -> attr.name()).toList());
 		assertTrue(attributes.get(0).primaryKey());
 		assertTrue(attributes.get(1).businessKey());
-		assertTrue(attributes.get(1).primaryKey());
+		assertFalse(attributes.get(1).primaryKey());
 		assertFalse(attributes.get(1).enable());
 		assertFalse(attributes.get(2).businessKey());
 		assertTrue(attributes.get(2).enable());

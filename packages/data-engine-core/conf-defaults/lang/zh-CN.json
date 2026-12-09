@@ -860,6 +860,14 @@
     "value": "属性类型错误"
   },
   {
+    "key": "Admin.model.duplicateAttribute",
+    "value": "类“%s”（%s）的属性“%s”重名。"
+  },
+  {
+    "key": "Admin.model.emptyAttributeName",
+    "value": "类“%s”（%s）有一个属性名为空。"
+  },
+  {
     "key": "Admin.attr.exist",
     "value": "属性已存在"
   },

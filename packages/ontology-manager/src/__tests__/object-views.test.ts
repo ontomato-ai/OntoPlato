@@ -95,7 +95,7 @@ describe("object view requests", () => {
     vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
       calls.push({ url, body: JSON.parse(String(init.body)) });
       if (url.endsWith("getMetas")) return new Response(JSON.stringify({ data: {
-        classDef: ["Order", "Line"].map(className => ({ className, attrs: [{ name: "id", primaryKey: true }, { name: "name" }] })),
+        classDef: ["Order", "Line"].map(className => ({ className, primaryKeyField: "id", attrs: [{ name: "id", primaryKey: true }, { name: "name" }] })),
         relationDef: [{ relationship: "contains", fromclass: "Order", toclass: "Line" }],
       } }));
       return new Response(JSON.stringify({ data: [{ answer: Array.from({ length: 51 }, (_, i) => ({ id: String(i) })) }] }));
@@ -109,5 +109,23 @@ describe("object view requests", () => {
     expect(step.graph.patterns[0].relationship).toEqual([{ from: 1, to: 0, type: ["contains"] }]);
     expect(step.output.limit).toEqual({ count: 51, offset: 50 });
     expect(step.graph.patterns[0].objects[0].conditions.properties.value).toBe("line-1");
+  });
+  it("loads view links using owner-resolved primaryKeyField when attrs omit primaryKey", async () => {
+    const calls: Array<{ url: string; body: Record<string, any> }> = [];
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      calls.push({ url, body: JSON.parse(String(init.body)) });
+      if (url.endsWith("getMetas")) return new Response(JSON.stringify({ data: {
+        classDef: ["Org", "Person"].map(className => ({ className, primaryKeyField: "id", attrs: [{ name: "name" }] })),
+        relationDef: [{ relationship: "belongs_to", fromclass: "Person", toclass: "Org" }],
+      } }));
+      return new Response(JSON.stringify({ data: [{ answer: [{ name: "Academic Affairs", id: "org-1" }] }] }));
+    });
+    const result = await client().loadViewLinks("Person", "p-1", "belongs_to", "outgoing", 0);
+    expect(result).toMatchObject({ targetClass: "Org", targetPk: "id", hasMore: false, rows: [{ name: "Academic Affairs", id: "org-1" }] });
+    const step = calls[1].body.answer.steps[0];
+    expect(step.output.fields).toEqual([
+      { variable: "target", field: "name", as: "name" },
+      { variable: "target", field: "id", as: "id" },
+    ]);
   });
 });
