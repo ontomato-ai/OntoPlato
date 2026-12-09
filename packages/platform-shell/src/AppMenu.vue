@@ -151,8 +151,10 @@ const matchedActiveId = computed<string | null>(() => {
   overflow: hidden;
   min-height: 0;
 }
+/* Size the page list from its entries so the menu stays visible in a frame column without a fixed height; a fixed-height
+   column still shrinks it to fit and scrolls the entries inside. */
 .platform-app-menu > .app-menu-pages {
-  flex: 1 1 0;
+  flex: 1 1 auto;
   min-height: 0;
   height: auto;
 }
