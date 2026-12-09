@@ -90,7 +90,7 @@ created 表示新账号，joined 表示新加入当前域。相同输入重试�
 | 新建 | POST `/user/apiKeys/create` | `{"name":"脚本"}`；响应含 `apiKey` 明文，仅此一次 |
 | 删除 | POST `/user/apiKeys/delete` | `{"id":"k1"}`；立即失效 |
 
-新建、删除只接受交互登录，API Key 会话与智能体执行都会被拒绝；替他人取得 Key 只能由管理员批量签发。
+新建、删除只接受交互登录，API Key 会话与智能体执行都会被拒绝；替他人取得 Key 只能由管理员批量签发，批量签发同样只接受管理员的交互登录（`tk`）。
 
 管理员批量签发 `POST /user/issueApiKeyBatch`：
 

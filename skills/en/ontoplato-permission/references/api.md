@@ -90,7 +90,7 @@ Each member can hold several Keys per domain; a Key acts with that member's iden
 | Create | POST `/user/apiKeys/create` | `{"name":"scripts"}`; the response carries the plaintext `apiKey` this once only |
 | Delete | POST `/user/apiKeys/delete` | `{"id":"k1"}`; stops working immediately |
 
-Creating and deleting accept only an interactive login; API Key sessions and agent executions are refused. Getting a Key for someone else goes through administrator batch issuance.
+Creating and deleting accept only an interactive login; API Key sessions and agent executions are refused. Getting a Key for someone else goes through administrator batch issuance, which likewise accepts only the administrator's interactive login (`tk`).
 
 Administrator batch issuance `POST /user/issueApiKeyBatch`:
 

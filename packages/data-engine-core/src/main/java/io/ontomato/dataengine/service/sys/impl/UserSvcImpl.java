@@ -11,6 +11,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -34,6 +35,7 @@ import io.ontomato.dataengine.util.SystemUtils;
 import lombok.RequiredArgsConstructor;
 import io.ontomato.dataengine.util.SaTokenSession;
 import io.ontomato.dataengine.service.sys.bean.UserDetailFactory;
+import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
 
 @Service
 @RequiredArgsConstructor
@@ -303,8 +305,9 @@ public class UserSvcImpl implements UserSvc {
     }
 
     @Override
-    public List<ApiKeyBatchResult> issueApiKeyBatch(List<String> userIds, boolean regenerate, String name, String domainId) {
-        String keyName = apiKeyName(name);
+    public List<ApiKeyBatchResult> issueApiKeyBatch(List<String> userIds, boolean regenerate, String domainId) {
+        // Every Key an administrator issues carries the same name, in the language of the request.
+        String keyName = GovernancePanelCopy.of(LocaleContextHolder.getLocale().toLanguageTag()).get("user.apiKey.adminIssuedName");
         try {
             SystemUtils.assertParamNotEmpty(domainId, "domainId");
             SystemUtils.assertTrue(userIds != null && !userIds.isEmpty(), "No members to issue API Keys for!");
@@ -512,8 +515,12 @@ public class UserSvcImpl implements UserSvc {
     @Override
     public CreatedApiKey createApiKey(String userId, String domainId, String name) {
         String keyName = apiKeyName(name);
-        memberships.require(userId, domainId);
-        return insertKey(userId, domainId, keyName);
+        // The member row lock orders this after a concurrent removal, so a removed member never keeps a fresh Key.
+        return transactions.execute(status -> {
+            DomainMembershipSvc.lockMembers(jdbcTemplate, List.of(userId), domainId);
+            memberships.require(userId, domainId);
+            return insertKey(userId, domainId, keyName);
+        });
     }
 
     @Override

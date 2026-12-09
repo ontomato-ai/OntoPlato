@@ -14,7 +14,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -34,8 +33,6 @@ import io.ontomato.dataengine.service.sys.bean.UserBatchItem;
 import io.ontomato.dataengine.service.sys.bean.UserBatchResult;
 import io.ontomato.dataengine.service.sys.bean.ApiKeyBatchResult;
 import io.ontomato.dataengine.service.sys.bean.UserInfo;
-import io.ontomato.dataengine.config.ControllerConst;
-import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
 import io.ontomato.dataengine.util.SystemUtils;
 
 
@@ -186,17 +183,14 @@ public class UserController {
 
     public record ApiKeyBatchRequest(List<String> userIds, boolean regenerate) {}
 
-    @Operation(summary = "Batch issue one API Key, named as issued by an administrator, to explicit members; without regenerate only members holding no Key are issued, with regenerate each member's existing Keys are revoked first")
+    @Operation(summary = "Batch issue one API Key, named as issued by an administrator, to explicit members (interactive login only); without regenerate only members holding no Key are issued, with regenerate each member's existing Keys are revoked first")
     @ManagementEndpoint(Operations.API_KEYS_ISSUE_BATCH)
     @PostMapping("/issueApiKeyBatch")
-    public R<List<ApiKeyBatchResult>> issueApiKeyBatch(
-            @RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang,
-            @RequestBody ApiKeyBatchRequest request, HttpServletRequest httpRequest) {
-        CredentialDelivery.requireHuman(httpRequest);
+    public R<List<ApiKeyBatchResult>> issueApiKeyBatch(@RequestBody ApiKeyBatchRequest request, HttpServletRequest httpRequest) {
+        CredentialDelivery.requireInteractiveLogin(httpRequest);
         boolean regenerate = request != null && request.regenerate();
         List<String> userIds = request == null ? null : request.userIds();
-        return R.ok(userSvc.issueApiKeyBatch(userIds, regenerate,
-                GovernancePanelCopy.of(lang).get("user.apiKey.adminIssuedName"), SystemUtils.getCurUser().getDomainId()));
+        return R.ok(userSvc.issueApiKeyBatch(userIds, regenerate, SystemUtils.getCurUser().getDomainId()));
     }
 
     public record GlobalUserEnabled(String userId, com.fasterxml.jackson.databind.JsonNode enabled) {}

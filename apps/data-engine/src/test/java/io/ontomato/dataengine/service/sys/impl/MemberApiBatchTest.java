@@ -290,7 +290,7 @@ class MemberApiBatchTest {
     @Test
     void apiKeyBatchSkipsHoldersByDefaultAndReplacesTheirKeysExplicitly() {
         UserSvcImpl svc = service();
-        List<ApiKeyBatchResult> issued = svc.issueApiKeyBatch(List.of("alice", "admin-a"), false, "Issued by administrator", "A");
+        List<ApiKeyBatchResult> issued = svc.issueApiKeyBatch(List.of("alice", "admin-a"), false, "A");
         assertEquals(2, issued.size());
         assertTrue(issued.get(0).issued());
         assertNotNull(issued.get(0).apiKey());
@@ -300,17 +300,17 @@ class MemberApiBatchTest {
         SysApiKey stored = keysOf("alice").getFirst();
         assertNotEquals(issued.get(0).apiKey(), stored.getKeyHash());
         assertEquals(stored.getKeyHash(), ApiKeyUtil.hashApiKey(issued.get(0).apiKey()));
-        assertEquals("Issued by administrator", stored.getName());
+        assertFalse(stored.getName().isBlank());
         assertNotNull(svc.getUserByApiKeyHash(stored.getKeyHash()));
 
         // A member who created a Key personally is a holder too.
         String own = svc.createApiKey("alice", "A", "laptop").apiKey();
-        List<ApiKeyBatchResult> skipped = svc.issueApiKeyBatch(List.of("alice", "admin-a"), false, "Issued by administrator", "A");
+        List<ApiKeyBatchResult> skipped = svc.issueApiKeyBatch(List.of("alice", "admin-a"), false, "A");
         assertFalse(skipped.get(0).issued());
         assertNull(skipped.get(0).apiKey());
         assertEquals(2, keysOf("alice").size());
 
-        List<ApiKeyBatchResult> reissued = svc.issueApiKeyBatch(List.of("alice"), true, "Issued by administrator", "A");
+        List<ApiKeyBatchResult> reissued = svc.issueApiKeyBatch(List.of("alice"), true, "A");
         assertTrue(reissued.get(0).issued());
         assertNull(svc.getUserByApiKeyHash(stored.getKeyHash()));
         assertNull(svc.getUserByApiKeyHash(ApiKeyUtil.hashApiKey(own)));
@@ -320,9 +320,8 @@ class MemberApiBatchTest {
         // Revocation removes every Key; the next default batch issues again.
         svc.revokeApiKeys("alice", "A");
         assertTrue(keysOf("alice").isEmpty());
-        List<ApiKeyBatchResult> afterRevoke = svc.issueApiKeyBatch(List.of("alice"), false, "Issued by administrator", "A");
+        List<ApiKeyBatchResult> afterRevoke = svc.issueApiKeyBatch(List.of("alice"), false, "A");
         assertTrue(afterRevoke.get(0).issued());
-        assertThrows(RuntimeException.class, () -> svc.issueApiKeyBatch(List.of("alice"), false, " ", "A"));
     }
 
     @Test
@@ -361,11 +360,11 @@ class MemberApiBatchTest {
     void apiKeyBatchWithAnInvalidMemberWritesNothing() {
         UserSvcImpl svc = service();
         assertThrows(RuntimeException.class,
-                () -> svc.issueApiKeyBatch(List.of("alice", "only-b"), false, "batch", "A"));
+                () -> svc.issueApiKeyBatch(List.of("alice", "only-b"), false, "A"));
         assertThrows(RuntimeException.class,
-                () -> svc.issueApiKeyBatch(List.of("alice", "alice"), false, "batch", "A"));
+                () -> svc.issueApiKeyBatch(List.of("alice", "alice"), false, "A"));
         assertThrows(RuntimeException.class,
-                () -> svc.issueApiKeyBatch(List.of("alice", "ghost"), false, "batch", "A"));
+                () -> svc.issueApiKeyBatch(List.of("alice", "ghost"), false, "A"));
         assertTrue(keysOf("alice").isEmpty());
     }
 
@@ -393,10 +392,10 @@ class MemberApiBatchTest {
         List<ApiKeyBatchResult> second;
         try (var pool = Executors.newFixedThreadPool(2)) {
             Future<List<ApiKeyBatchResult>> firstCall = pool.submit(
-                    () -> svc.issueApiKeyBatch(List.of("alice"), false, "batch", "A"));
+                    () -> svc.issueApiKeyBatch(List.of("alice"), false, "A"));
             assertTrue(paused.await(10, TimeUnit.SECONDS));
             Future<List<ApiKeyBatchResult>> secondCall = pool.submit(
-                    () -> svc.issueApiKeyBatch(List.of("alice"), false, "batch", "A"));
+                    () -> svc.issueApiKeyBatch(List.of("alice"), false, "A"));
             Thread.sleep(500);
             resume.countDown();
             first = firstCall.get(10, TimeUnit.SECONDS);
@@ -432,9 +431,9 @@ class MemberApiBatchTest {
         List<ApiKeyBatchResult> racySecond;
         try (var pool = Executors.newFixedThreadPool(2)) {
             Future<List<ApiKeyBatchResult>> racyCall = pool.submit(
-                    () -> racy.issueApiKeyBatch(List.of("alice"), false, "batch", "A"));
+                    () -> racy.issueApiKeyBatch(List.of("alice"), false, "A"));
             Future<List<ApiKeyBatchResult>> racyCall2 = pool.submit(
-                    () -> racy.issueApiKeyBatch(List.of("alice"), false, "batch", "A"));
+                    () -> racy.issueApiKeyBatch(List.of("alice"), false, "A"));
             racyFirst = racyCall.get(10, TimeUnit.SECONDS);
             racySecond = racyCall2.get(10, TimeUnit.SECONDS);
         }
@@ -556,11 +555,15 @@ class MemberApiBatchTest {
             userDao.deleteById(evil.getId());
         }
 
-        mvc.perform(post("/user/issueApiKeyBatch").contentType(MediaType.APPLICATION_JSON).content("""
-                {"userIds":["alice"],"regenerate":false}"""))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data[0].issued").value(true))
-                .andExpect(jsonPath("$.data[0].apiKey").exists());
+        // Issuing Keys needs the administrator's own interactive login.
+        try (var session = org.mockito.Mockito.mockStatic(io.ontomato.dataengine.util.SaTokenSession.class)) {
+            session.when(io.ontomato.dataengine.util.SaTokenSession::isInteractiveLogin).thenReturn(true);
+            mvc.perform(post("/user/issueApiKeyBatch").contentType(MediaType.APPLICATION_JSON).content("""
+                    {"userIds":["alice"],"regenerate":false}"""))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data[0].issued").value(true))
+                    .andExpect(jsonPath("$.data[0].apiKey").exists());
+        }
 
         assertNotNull(memberships.get(
                 userDao.queryList(CSysUser.builder().loginCodeEqual("http-user").build()).getFirst().getId(), "A"));

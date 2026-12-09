@@ -131,7 +131,7 @@ When specifying the current domain and member roster to the Agent:
 
 - Keys are issued only to members without Keys by default; members with existing Keys are skipped without affecting active credentials.
 - Explicitly request re-issuance when key replacement is needed; all of the member's existing Keys become invalid immediately and one new Key is issued.
-- To cut off a member's access (departure, leak), use "Revoke all API keys" on the member row or detail page; all of the member's Keys in this domain stop working immediately.
+- When a member's Key leaks, use "Revoke all API keys" on the member row or detail page; all of the member's Keys in this domain stop working immediately. Revoking Keys is not enough when a member leaves (they can still sign in and create new Keys): remove them from the domain or disable the account.
 - Plaintext is returned only once in the issuance response and saved by the Agent to the specified delivery file. The server stores hashes and cannot export original Keys again.
 - When validation fails for the entire batch, nothing is written; when responses are lost, verify issuance status first—individuals needing plaintext recovery can only be explicitly re-issued.
 

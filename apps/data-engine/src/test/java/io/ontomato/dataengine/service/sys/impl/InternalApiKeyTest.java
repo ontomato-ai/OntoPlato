@@ -42,7 +42,7 @@ class InternalApiKeyTest {
         f.userSvc.revokeApiKeys("alice", "A");
         assertNull(f.keyIdentity(external));
         assertNotNull(f.keyIdentity(internal));
-        String batchKey = f.userSvc.issueApiKeyBatch(List.of("alice"), true, "batch", "A").getFirst().apiKey();
+        String batchKey = f.userSvc.issueApiKeyBatch(List.of("alice"), true, "A").getFirst().apiKey();
         assertNotNull(f.keyIdentity(internal));
 
         // Reissuing the internal Key replaces only the internal one.

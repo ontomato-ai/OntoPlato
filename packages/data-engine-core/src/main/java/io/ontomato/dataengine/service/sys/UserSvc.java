@@ -39,10 +39,11 @@ public interface UserSvc {
     /** Creates or updates accounts by loginCode and joins them to the domain in one transaction; returns per-item outcomes. */
     List<UserBatchResult> importUserBatch(List<UserBatchItem> items, String domainId);
     /**
-     * Issues one Key named {@code name} to each explicit domain member. Without regenerate only members holding no Key
-     * get one; with regenerate every Key a member holds is revoked first.
+     * Issues one Key, named as issued by an administrator, to each explicit domain member. Without regenerate only
+     * members holding no Key get one; with regenerate every Key a member holds is revoked first. Callers verify the
+     * administrator's own interactive login.
      */
-    List<ApiKeyBatchResult> issueApiKeyBatch(List<String> userIds, boolean regenerate, String name, String domainId);
+    List<ApiKeyBatchResult> issueApiKeyBatch(List<String> userIds, boolean regenerate, String domainId);
     /** superAdmin only: enables or disables a global account without deleting it; built-in accounts are protected. */
     void setGlobalUserEnabled(String userId, boolean enabled);
     void deleteByIds(Set<String> userIds, String domainId);

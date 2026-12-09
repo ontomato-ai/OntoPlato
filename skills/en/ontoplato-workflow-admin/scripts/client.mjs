@@ -1054,20 +1054,6 @@ if (cmd === "login") {
   const ids = requireArg(args, 0, "user-delete <userId1,userId2>").split(",").map((s) => s.trim()).filter(Boolean);
   await post("/user/deleteByIds", ids);
   console.log(JSON.stringify({ ok: true, userIds: ids }, null, 2));
-} else if (cmd === "user-apikey") {
-  const userId = requireArg(args, 0, "user-apikey <userId> [--regenerate]");
-  const results = await post("/user/issueApiKeyBatch", {
-    userIds: [userId],
-    regenerate: args.includes("--regenerate")
-  });
-  if (!DRY) {
-    const [result] = results;
-    console.log(JSON.stringify(
-      result.issued ? { userId, issued: true, apiKey: result.apiKey, note: msg("\u660E\u6587\u53EA\u8FD4\u56DE\u4E00\u6B21", "Plaintext is returned only once") } : { userId, issued: false, note: msg("\u8BE5\u6210\u5458\u5DF2\u6709 API Key\uFF0C\u672A\u7B7E\u53D1\uFF1B\u9700\u8981\u6362 Key \u65F6\u52A0 --regenerate\uFF08\u4F1A\u540A\u9500\u5176\u5DF2\u6709\u7684\u5168\u90E8 Key\uFF09", "The member already has an API Key, so none was issued; pass --regenerate to revoke all of their keys and issue a new one") },
-      null,
-      2
-    ));
-  }
 } else if (cmd === "business-config") {
   console.log(JSON.stringify(await get("/businessConfig/getConfig"), null, 2));
 } else if (cmd === "datasource-multi") {
@@ -1481,8 +1467,6 @@ if (cmd === "login") {
   users                            \u7528\u6237\u5206\u9875
   user-save <json>                 \u65B0\u5EFA/\u4FEE\u6539\u7528\u6237\uFF08\u65B0\u5EFA\u5FC5\u987B\u6709 loginPasswd\uFF09
   user-delete <id1,id2>            \u5220\u9664\u7528\u6237
-  user-apikey <userId> [--regenerate]
-                                   \u4E3A\u6CA1\u6709 Key \u7684\u6210\u5458\u7B7E\u53D1 API Key\uFF08\u660E\u6587\u53EA\u8FD4\u56DE\u4E00\u6B21\uFF09\uFF1B--regenerate \u5148\u540A\u9500\u5176\u5168\u90E8 Key \u518D\u7B7E\u53D1
   business-config                  \u5F53\u524D\u4E1A\u52A1\u914D\u7F6E
   datasource-multi <json>          \u914D\u7F6E multiSource\uFF08\u4E1A\u52A1 + \u8D26\u672C\uFF09
   praxis-multisource-save <json>   \u7528 business/ledger \u53CC\u6E90\u6A21\u677F\u4FDD\u5B58 multiSource
@@ -1571,8 +1555,6 @@ Subjects & Organization
   users                            List users (paged)
   user-save <json>                 Create/update user (new user requires loginPasswd)
   user-delete <id1,id2>            Delete users
-  user-apikey <userId> [--regenerate]
-                                   Issue an API Key to a member without one (shown once); --regenerate revokes all of their keys first
   business-config                  Read current business configuration
   datasource-multi <json>          Configure multiSource (business + ledger)
   praxis-multisource-save <json>   Save multiSource using the business/ledger template

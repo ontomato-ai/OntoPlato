@@ -753,8 +753,7 @@ public class UserGovernancePanelSvc {
         List<SysDomainMembership> targets = resolveApiKeyBatchTargets(domainId, scope, requestedUserIds, copy);
         List<String> targetIds = targets.stream().map(SysDomainMembership::getUserId).toList();
 
-        List<ApiKeyBatchResult> results = userSvc.issueApiKeyBatch(targetIds, regenerate,
-                copy.get("user.apiKey.adminIssuedName"), domainId);
+        List<ApiKeyBatchResult> results = userSvc.issueApiKeyBatch(targetIds, regenerate, domainId);
         Map<String, SysUser> usersById = userDao.getByIds(new LinkedHashSet<>(targetIds)).stream()
                 .collect(Collectors.toMap(SysUser::getId, u -> u, (a, b) -> a));
         SysDomain domain = domainDao.getById(domainId);

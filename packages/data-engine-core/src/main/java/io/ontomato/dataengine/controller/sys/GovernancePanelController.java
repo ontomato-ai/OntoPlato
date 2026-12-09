@@ -130,7 +130,7 @@ public class GovernancePanelController {
     public JSONObject issueApiKeyBatch(
             @RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang,
             @RequestBody(required = false) JSONObject body, HttpServletRequest request) {
-        CredentialDelivery.requireHuman(request);
+        CredentialDelivery.requireInteractiveLogin(request);
         return run(() -> {
             JSONObject req = safe(body);
             return userPanelSvc.issueApiKeyBatch(
