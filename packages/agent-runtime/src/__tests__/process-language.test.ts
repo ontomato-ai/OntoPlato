@@ -39,7 +39,19 @@ it("reads the gateway code whichever engine quoted the body", () => {
 });
 
 it.each([
-  ['429: {"message":"Rate limit reached","type":"RateLimitError","code":"HTTP_429"}'],
+  ["en", "The run failed. Please try again later; if it keeps failing, ask an administrator to check the runtime logs. (error code: HTTP_429)"],
+  ["zh-CN", "运行出错，请稍后重试；如果一直出错，请联系管理员查看运行日志（错误码：HTTP_429）"],
+  ["zh-TW", "執行出錯，請稍後重試；如果一直出錯，請聯絡管理員查看執行日誌（錯誤碼：HTTP_429）"],
+  ["ja", "実行に失敗しました。しばらくしてからもう一度お試しください。失敗が続く場合は、管理者に実行ログの確認を依頼してください。（エラーコード：HTTP_429）"],
+  ["ar", "فشل التشغيل. يرجى المحاولة مرة أخرى لاحقًا؛ وإذا استمر الفشل، فاطلب من المسؤول مراجعة سجلات التشغيل. (رمز الخطأ: HTTP_429)"],
+  ["fr", "L'exécution a échoué. Réessayez plus tard ; si l'échec persiste, demandez à un administrateur de consulter les journaux d'exécution. (code d'erreur : HTTP_429)"],
+  ["de", "Die Ausführung ist fehlgeschlagen. Versuchen Sie es später erneut; wenn der Fehler bestehen bleibt, bitten Sie einen Administrator, die Laufzeitprotokolle zu prüfen. (Fehlercode: HTTP_429)"],
+  ["it", "L'esecuzione non è riuscita. Riprova più tardi; se continua a non riuscire, chiedi a un amministratore di controllare i log di esecuzione. (codice errore: HTTP_429)"],
+])("shows a gateway code without its own text as the generic failure plus the code in %s", (locale, text) => {
+  expect(runFailureMessage('429: {"message":"Rate limit reached","type":"RateLimitError","code":"HTTP_429"}', locale)).toBe(text);
+});
+
+it.each([
   ['500: {"message":"boom","type":"InternalServerError"}'],
   ["502 status code (no body)"],
   ["Model gateway returned HTTP 503"],

@@ -58,18 +58,33 @@ const runFailed: LocalizedText = {
   it: "L'esecuzione non è riuscita. Riprova più tardi; se continua a non riuscire, chiedi a un amministratore di controllare i log di esecuzione.",
 };
 
+/** Appended to the generic text so an administrator can find the failure in the model gateway's log. */
+const errorCodeNote: LocalizedText = {
+  en: " (error code: {code})",
+  "zh-CN": "（错误码：{code}）",
+  "zh-TW": "（錯誤碼：{code}）",
+  ja: "（エラーコード：{code}）",
+  ar: " (رمز الخطأ: {code})",
+  fr: " (code d'erreur : {code})",
+  de: " (Fehlercode: {code})",
+  it: " (codice errore: {code})",
+};
+
 /** Engines quote the gateway's error body, e.g. PI's `502: {...,"code":"MODEL_PROVIDER_AUTH_REJECTED"}`. */
 const gatewayErrorCode = /"code"\s*:\s*"([A-Z][A-Z0-9_]*)"/u;
 /** An HTTP status or a JSON body in the failure text; neither is shown to the reader. */
 const protocolDetail = /^\s*\d{3}\b|\b(?:HTTP|status(?: code)?) \d{3}\b|[{[]\s*"/iu;
 
 /**
- * The reader's text for a failed run. A failure carrying an error code reads as that code's text; one with a status
- * or JSON body but no known code reads as a generic run failure. Plain stop explanations pass through unchanged.
+ * The reader's text for a failed run. A failure carrying an error code reads as that code's text, or as the generic
+ * run failure followed by the code when the code has no text of its own; a status or JSON body without a code reads
+ * as the generic run failure. Plain stop explanations pass through unchanged.
  */
 export function runFailureMessage(failure: string, language: string): string {
   const code = gatewayErrorCode.exec(failure)?.[1];
-  const known = code === undefined ? undefined : runFailures[code];
-  if (known) return localized(known, language);
-  return code !== undefined || protocolDetail.test(failure) ? localized(runFailed, language) : failure;
+  if (code === undefined) return protocolDetail.test(failure) ? localized(runFailed, language) : failure;
+  const known = runFailures[code];
+  return known
+    ? localized(known, language)
+    : localized(runFailed, language) + localized(errorCodeNote, language).replace("{code}", code);
 }

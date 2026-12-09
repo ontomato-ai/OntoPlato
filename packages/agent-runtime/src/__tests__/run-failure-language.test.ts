@@ -25,18 +25,20 @@ describe("a failed model call reaches the conversation in the reader's language"
     expect(failed).toEqual([expected]);
   }, 20_000);
 
-  it("shows a failure without an error code as generic reader text, without status or JSON", async () => {
+  it("shows a gateway code without its own text as the generic failure plus the code, without status, JSON or upstream text", async () => {
     const session = await startPiSession({
       language: "zh-CN",
-      gateway: () => ({ kind: "failure", status: 500, body: { error: { message: "upstream exploded", type: "InternalServerError" } } }),
+      gateway: () => ({
+        kind: "failure", status: 500,
+        body: { error: { message: "upstream exploded", type: "InternalServerError", code: "HTTP_500" } },
+      }),
     });
     const { run, persisted } = await session.runTurn("Hello");
-    const shown = [
-      session.finishes[0]!.errorMessage,
-      ...persisted.flatMap(({ event }) =>
-        event.type === "message_end" && event.message.role === "assistant" ? [event.message.errorMessage] : []),
-    ];
-    expect(session.finishes).toEqual([{ runId: run.id, reason: "error", errorMessage: "运行出错，请稍后重试；如果一直出错，请联系管理员查看运行日志" }]);
-    for (const text of shown) expect(text).not.toMatch(/500|[{}]|upstream exploded/u);
+    const expected = "运行出错，请稍后重试；如果一直出错，请联系管理员查看运行日志（错误码：HTTP_500）";
+    expect(session.finishes).toEqual([{ runId: run.id, reason: "error", errorMessage: expected }]);
+    const failed = persisted.flatMap(({ event }) =>
+      event.type === "message_end" && event.message.role === "assistant" ? [event.message.errorMessage] : []);
+    expect(failed).toEqual([expected]);
+    for (const text of failed) expect(text).not.toMatch(/[{}]|upstream exploded|InternalServerError/u);
   }, 20_000);
 });
