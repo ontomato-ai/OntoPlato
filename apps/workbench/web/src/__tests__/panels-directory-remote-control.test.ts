@@ -812,7 +812,8 @@ describe("panels two-entry architecture (catalog + detail)", () => {
     expect(catalogSource.manifest.state.creating).not.toHaveProperty("deepLink", true);
     expect(detailSource.manifest.state.detailMode).not.toHaveProperty("deepLink", true);
     expect(detailSource.manifest.members.policyPicker).toMatchObject({
-      component: "ReferencePicker", type: "platform:PermissionPolicy", state: { selected: "grantPolicy" },
+      component: "ReferencePicker", type: "platform:PermissionPolicy",
+      data: { options: "objectPolicyOptions", selected: "resolve" }, state: { selected: "grantPolicy" },
     });
     expect(detailSource.manifest.members.grantSubmit).toMatchObject({
       target: "selected", operation: "productPanels.grant",

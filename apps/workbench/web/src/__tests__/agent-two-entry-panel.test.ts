@@ -943,7 +943,11 @@ describe("agent-settings & agent-detail two-entry builtin panels", () => {
     ] as const) {
       expect(detailSource.manifest.state[key]).not.toHaveProperty("deepLink", true);
     }
-    expect(detailSource.manifest.members.policyPicker.type).toBe("platform:PermissionPolicy");
+    expect(detailSource.manifest.members.policyPicker).toMatchObject({
+      component: "ReferencePicker",
+      type: "platform:PermissionPolicy",
+      data: { options: "objectPolicyOptions", selected: "resolve" },
+    });
     expect(detailSource.manifest.members.remove.config.hideWhenUnavailable).toBe(true);
     // All 8 locales in agent-detail panel messages maintain exact key parity.
     const messageLocales = Object.keys(detailSource.content.messages).sort();
