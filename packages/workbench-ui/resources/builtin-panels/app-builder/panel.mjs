@@ -237,9 +237,8 @@ await mountPanel({
       const val = projectOutputs.value.headCommit;
       return typeof val === "string" && val ? val : null;
     });
-    const projectBusy = computed(() => projectOutputs.value.busy === true);
     const chatBusy = computed(() => chatOutputs.value.busy === true);
-    const otherSessionBusy = computed(() => projectBusy.value && !chatBusy.value);
+    const otherSessionBusy = computed(() => projectOutputs.value.activeRunCount - (chatBusy.value ? 1 : 0) > 0);
 
     const projectHasDrift = computed(() => projectOutputs.value.hasDrift === true);
     const projectDriftCount = computed(() => Number(projectOutputs.value.driftCount ?? 0));
