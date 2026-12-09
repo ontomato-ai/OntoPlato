@@ -54,12 +54,9 @@ const allNavItems = [
   { path: '/tools', label: '数据工具', icon: ToolOutlined },
 ]
 
-// In the fused module only the platform-backed list stays: the other pages are
-// driven by the legacy product's projects and ontology and must not survive the
-// decoupling. Starting a release awaits the platform publication object.
-const navItems = fusionShell
-  ? allNavItems.filter(item => item.path === '/runs')
-  : allNavItems
+// The page keeps its original sections in both builds: cutting them to one tab
+// made the fused module look like a different product.
+const navItems = allNavItems
 
 function isActive(item) {
   // 目标系统只作为概览页里的内嵌区块，没有独立页面。
@@ -78,10 +75,6 @@ onMounted(() => {
   const queryProjectId = params.get('projectId') || params.get('project_id')
   if (token) localStorage.setItem('accessToken', token)
   if (queryProjectId) projectStore.setCurrentProject(Number(queryProjectId))
-  if (fusionShell && !navItems.some(item => isActive(item))) {
-    router.replace({ path: '/runs', query: { ...route.query } }).catch(() => {})
-    return
-  }
   const batchId = params.get('batch_id')
   if (params.get('sync_cap') === 'batches' && /^[1-9]\d*$/.test(batchId || '')) {
     router.replace({ path: '/runs', query: { ...route.query, batch_id: batchId } })
