@@ -1,6 +1,7 @@
 package io.ontomato.dataengine.service.sys;
 
 import java.util.List;
+import java.util.Map;
 
 import io.ontomato.dataengine.core.bean.Page;
 import io.ontomato.dataengine.dao.sys.SysPost;
@@ -49,8 +50,11 @@ public interface PostSvc {
         };
     }
 
-    /** Restores the complete mapped policy set, ordered parent before child, inside the caller's transaction. */
-    void restorePolicies(String domainId, List<SysPost> policies);
+    /**
+     * Restores the complete mapped policy set, ordered parent before child, inside the caller's transaction.
+     * {@code packageIds} maps each restored policy id to its id in the package, which refusals report.
+     */
+    void restorePolicies(String domainId, List<SysPost> policies, Map<String, String> packageIds);
 
     /**
      * 
