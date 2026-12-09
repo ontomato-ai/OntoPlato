@@ -1448,6 +1448,12 @@ watch(
       }
       loadingMore.value = false;
       pendingAppendCursor = null;
+      // The page number follows the cursor the answer was read at, never the number of clicks.
+      if (usesCursorPages.value) {
+        const index = cursorStack.value.indexOf(activeCursor);
+        cursorStack.value = index >= 0 ? cursorStack.value.slice(0, index + 1) : [...cursorStack.value, activeCursor];
+        currentPage.value = cursorStack.value.length;
+      }
     }
   },
   { immediate: true, flush: "sync" },
@@ -2543,20 +2549,14 @@ function loadMore() {
 
 function goCursorNext() {
   if (!usesCursorPages.value || !cursorParam || nextCursor.value === undefined) return;
-  const targetCursor = nextCursor.value;
   pendingScrollToTop = true;
-  cursorStack.value = [...cursorStack.value, targetCursor];
-  currentPage.value = cursorStack.value.length;
-  cursorParam.set(targetCursor);
+  cursorParam.set(nextCursor.value);
 }
 
 function goCursorPrev() {
   if (!usesCursorPages.value || !cursorParam || cursorStack.value.length <= 1) return;
-  const nextStack = cursorStack.value.slice(0, -1);
   pendingScrollToTop = true;
-  cursorStack.value = nextStack;
-  currentPage.value = nextStack.length;
-  cursorParam.set(nextStack[nextStack.length - 1] ?? null);
+  cursorParam.set(cursorStack.value[cursorStack.value.length - 2]!);
 }
 
 function onPageSizeChange(nextValue: number | string) {
@@ -6419,7 +6419,7 @@ defineExpose({
         <button
           type="button"
           class="sdk-object-list-btn sdk-object-list-prev sdk-object-list-page-pill"
-          :disabled="currentPage <= 1"
+          :disabled="isRefreshingWithPrevious || currentPage <= 1"
           @click="goPage(currentPage - 1)"
         >
           {{ t("platform.listPrevPage") }}
@@ -6433,6 +6433,7 @@ defineExpose({
               class="sdk-object-list-btn sdk-object-list-page-num sdk-object-list-page-pill"
               :class="{ active: item === currentPage }"
               :aria-current="item === currentPage ? 'page' : undefined"
+              :disabled="isRefreshingWithPrevious"
               @click="goPage(item)"
             >
               {{ item }}
@@ -6445,7 +6446,7 @@ defineExpose({
         <button
           type="button"
           class="sdk-object-list-btn sdk-object-list-next sdk-object-list-page-pill"
-          :disabled="!footerHasTotal || currentPage >= totalPages"
+          :disabled="isRefreshingWithPrevious || !footerHasTotal || currentPage >= totalPages"
           @click="goPage(currentPage + 1)"
         >
           {{ t("platform.listNextPage") }}
@@ -6469,7 +6470,7 @@ defineExpose({
         <button
           type="button"
           class="sdk-object-list-btn sdk-object-list-prev sdk-object-list-page-arrow"
-          :disabled="currentPage <= 1"
+          :disabled="isRefreshingWithPrevious || currentPage <= 1"
           :aria-label="t('platform.listPrevPage')"
           @click="goCursorPrev"
         >
@@ -6481,7 +6482,7 @@ defineExpose({
         <button
           type="button"
           class="sdk-object-list-btn sdk-object-list-next sdk-object-list-page-arrow"
-          :disabled="nextCursor === undefined"
+          :disabled="isRefreshingWithPrevious || nextCursor === undefined"
           :aria-label="t('platform.listNextPage')"
           @click="goCursorNext"
         >
