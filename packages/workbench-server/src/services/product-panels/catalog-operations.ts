@@ -1,5 +1,5 @@
 import { changeProductObjectGrantSchema } from "@ontomato/contracts/object-policy-access";
-import { objectPublicationAccessSchema } from "@ontomato/contracts/object-publication";
+import { productPublicationAccessSchema } from "@ontomato/contracts/object-publication";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import {
@@ -171,6 +171,45 @@ function checkDefaultAgentShapes(values: Record<string, unknown>) {
   if (errors.length) throw new FieldRefusal({ kind: "refusal", code: "APPLICATION_ENTRY_INVALID", message: errors[0]!.message, errors });
 }
 
+function formatPanelPortMismatch(error: HttpError, locale?: string): Extract<SinglePanelOperationOutcome, { kind: "refusal" }> | null {
+  if (error.code !== "PANEL_PORT_MISMATCH" || !error.details || typeof error.details !== "object") return null;
+  const details = error.details as Record<string, unknown>;
+  const slot = typeof details.slot === "string" ? details.slot : "";
+  const issue = typeof details.issue === "string" ? details.issue : "";
+  if (!slot || !issue) return null;
+
+  let message: string;
+  const opInput = /^operation '([^']+)' expects input '([^']+)', but it is not connected$/.exec(issue);
+  const opParamInput = /^operation '([^']+)' param '([^']+)' expects input '([^']+)', but it is not connected$/.exec(issue);
+  const opDraft = /^operation '([^']+)' must declare a form member in readOperationInputs\./.exec(issue);
+  const dataParam = /^data '([^']+)' requires parameter '([^']+)'$/.exec(issue);
+  if (opInput) {
+    message = tForLocale(locale, "panels.productCatalog.memberMissingOperationInput", {
+      slot, operation: opInput[1]!, input: opInput[2]!,
+    });
+  } else if (opParamInput) {
+    message = tForLocale(locale, "panels.productCatalog.memberMissingOperationParamInput", {
+      slot, operation: opParamInput[1]!, param: opParamInput[2]!, input: opParamInput[3]!,
+    });
+  } else if (opDraft) {
+    message = tForLocale(locale, "panels.productCatalog.memberMissingOperationDraft", {
+      slot, operation: opDraft[1]!,
+    });
+  } else if (dataParam) {
+    message = tForLocale(locale, "panels.productCatalog.memberMissingDataParam", {
+      slot, data: dataParam[1]!, param: dataParam[2]!,
+    });
+  } else {
+    message = tForLocale(locale, "panels.productCatalog.memberPortMismatch", { slot, issue });
+  }
+  return {
+    kind: "refusal",
+    code: "PANEL_PORT_MISMATCH",
+    message,
+    errors: [{ field: "/manifest/members", code: "invalid_format", message }],
+  };
+}
+
 async function write(
   type: string, run: () => Promise<{ primaryKey: string; data: OutcomeData; created?: boolean; message?: string }>, locale?: string,
 ): Promise<SinglePanelOperationOutcome> {
@@ -187,8 +226,11 @@ async function write(
     if (error instanceof FieldRefusal) return error.outcome;
     if (error instanceof InputRefusal) return await inputRefusal(error, locale);
     if (error instanceof BackendResponseError && error.status >= 400 && error.status < 500) return ownerRefusal(error, locale);
-    if (error instanceof HttpError && error.status >= 400 && error.status < 500)
+    if (error instanceof HttpError && error.status >= 400 && error.status < 500) {
+      const portMismatch = formatPanelPortMismatch(error, locale);
+      if (portMismatch) return portMismatch;
       return { kind: "refusal", code: error.code ?? "PRODUCT_WRITE_REFUSED", message: error.message };
+    }
     throw error;
   }
 }
@@ -309,7 +351,7 @@ function productOperations(kind: "panel" | "projection", type: string, collectio
             }
             const sourceCard = parseDashboardCardPrimaryKey(literal.primaryKey);
             const chartService = createChartProjectionService(dashboardChartSources);
-            const publication = objectPublicationAccessSchema.optional().parse(values.publicationAccess);
+            const publication = productPublicationAccessSchema.optional().parse(values.publicationAccess);
             const registered = await chartService.register(owner, credentials, sourceCard, publication);
             const desiredName = typeof values.name === "string" && values.name.trim() ? values.name.trim() : registered.name;
             const desiredDescription = typeof values.description === "string" ? values.description : registered.description;

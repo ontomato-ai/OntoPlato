@@ -490,7 +490,10 @@ export async function validateCurrentProductReferences(
       inspected.set(target.id, definition);
       return checkMember(input.manifest, reference, definition, uncovered);
     });
-    if (invalid) throw new HttpError(400, `Panel '${id}', member '${invalid.key}' – ${invalid.issue}`, "PANEL_PORT_MISMATCH");
+    if (invalid) throw new HttpError(400, `Panel '${id}', member '${invalid.key}' – ${invalid.issue}`, "PANEL_PORT_MISMATCH", {
+      slot: invalid.key,
+      issue: invalid.issue,
+    });
   }
 
   for (const [parentId, panel] of panels) {

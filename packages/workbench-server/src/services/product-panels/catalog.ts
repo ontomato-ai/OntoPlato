@@ -31,6 +31,12 @@ import { panelsUsingProjection, panelUsers } from "./used-by";
 import { removePanelDependencies } from "./entry-dependency-store";
 import { deliverEntryDependencyPublications } from "./entry-dependency-publication";
 
+let resolveDraftReadOperationIds: () => readonly string[] = () => [];
+
+export function registerDraftReadOperationIds(resolver: () => readonly string[]) {
+  resolveDraftReadOperationIds = resolver;
+}
+
 const cursorSchema = z.discriminatedUnion("sort", [
   z.object({ sort: z.literal("name"), key: z.string().nullable(), id: productCurrentIdParamsSchema.shape.id }).strict(),
   z.object({ sort: z.literal("updated"), key: z.string().datetime({ offset: true }), id: productCurrentIdParamsSchema.shape.id }).strict(),
@@ -221,7 +227,7 @@ export async function readScopedProjectionSummaries(
   return new Map(rows.map(({ id, name, description, componentId }) => [id, { name: name || id, description, componentId }]));
 }
 
-type CatalogueInput = ProductPanelCatalogQuery & Pick<ProductProjectionCatalogQuery, "componentId" | "objectType">;
+type CatalogueInput = ProductPanelCatalogQuery & Pick<ProductProjectionCatalogQuery, "componentId" | "objectType" | "standaloneOnly">;
 type AuthorSearch = readonly string[] | "pending";
 
 function catalogueFilters(kind: CurrentProductKind, ownerId: string, input: CatalogueInput, values: unknown[], matchingAuthors?: AuthorSearch) {
@@ -358,12 +364,57 @@ async function cataloguePage(
   return { items, nextCursor, total: count.total, ...(unavailableItems.length > 0 && { unavailableItems }) };
 }
 
-function projectionFilterSql(input: Pick<ProductProjectionCatalogQuery, "componentId" | "objectType">, values: unknown[]) {
+function projectionFilterSql(input: Pick<ProductProjectionCatalogQuery, "componentId" | "objectType" | "standaloneOnly">, values: unknown[]) {
   const { objectType } = input;
   const [component, type, layer, platformOps] = [
     input.componentId ?? null, objectType ?? null, objectType ? platformLayerOfObjectType(objectType) : null,
     objectType ? platformOperationsOwnedByType(objectType) : [],
   ].map(value => `$${values.push(value)}`);
+  const standaloneFilter = input.standaloneOnly ? (() => {
+    const draftReads = `$${values.push([...resolveDraftReadOperationIds()])}`;
+    return `
+       AND COALESCE(definition->'inputs', '{}'::jsonb) = '{}'::jsonb
+       AND NOT EXISTS (
+         SELECT 1
+         FROM jsonb_each(CASE WHEN jsonb_typeof(definition->'data') = 'object' THEN definition->'data' ELSE '{}'::jsonb END) AS d(k, v)
+         WHERE jsonb_typeof(v) = 'object' AND (
+           (jsonb_typeof(v->'source') = 'object' AND jsonb_typeof(v->'source'->'object') = 'object' AND v->'source'->'object'->>'input' IS NOT NULL)
+           OR (
+             jsonb_typeof(v->'params') = 'object'
+             AND EXISTS (
+               SELECT 1 FROM jsonb_each(v->'params') AS dp(pk, pv)
+               WHERE jsonb_typeof(pv) = 'object' AND pv->>'input' IS NOT NULL
+             )
+           )
+         )
+       )
+       AND NOT EXISTS (
+         SELECT 1
+         FROM jsonb_each(CASE WHEN jsonb_typeof(definition->'operations') = 'object' THEN definition->'operations' ELSE '{}'::jsonb END) AS o(k, v)
+         WHERE jsonb_typeof(v) = 'object' AND (
+           (jsonb_typeof(v->'target') = 'object' AND v->'target'->>'input' IS NOT NULL)
+           OR (
+             jsonb_typeof(v->'params') = 'object'
+             AND EXISTS (
+               SELECT 1 FROM jsonb_each(v->'params') AS op(pk, pv)
+               WHERE jsonb_typeof(pv) = 'object' AND pv->>'input' IS NOT NULL
+             )
+           )
+           OR (
+             jsonb_typeof(v->'operation') = 'object'
+             AND v->'operation'->>'kind' = 'PlatformOperation'
+             AND (
+               v->'operation'->>'id' = ANY(${draftReads}::text[])
+               OR (
+                 COALESCE(definition->'data', '{}'::jsonb) = '{}'::jsonb
+                 AND (v->'target' IS NULL OR jsonb_typeof(v->'target') = 'null')
+                 AND v->'operation'->>'id' LIKE '%.save'
+               )
+             )
+           )
+         )
+       )`;
+  })() : "";
   return `AND (${component}::text IS NULL OR definition->>'componentId' = ${component}::text)
        AND (
          ${type}::text IS NULL
@@ -400,7 +451,7 @@ function projectionFilterSql(input: Pick<ProductProjectionCatalogQuery, "compone
            )
          )
          OR (${type}::text = '${METRIC_VIEW}' AND COALESCE(definition->>'metricId', '') <> '')
-       )`;
+       )${standaloneFilter}`;
 }
 
 export async function currentProductUsedBy(owner: ProductOwner, credentials: AssistantCredentials,

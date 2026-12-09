@@ -39,6 +39,7 @@ import { applicationBuilderServerOperations } from "../app-builder/application-p
 import { dashboardServerOperations } from "../dashboard/panel-operations";
 import { skillExportOperation, skillServerOperations } from "../skills/panel-operations";
 import { productCatalogServerOperations } from "./catalog-operations";
+import { registerDraftReadOperationIds } from "./catalog";
 import { HttpError } from "../../utils/errors";
 import { cachedZodToJsonSchema, cachedZodToRuntimeJsonSchema, deepFreeze } from "../../utils/zod-json-schema";
 import { tForLocale } from "../../i18n";
@@ -347,6 +348,14 @@ export function registeredPanelOperation(id: string) {
   const handler = operations.get(id);
   if (handler) return { handler, declaration: operationDeclaration(handler), targetType: handler.targetType };
 }
+
+export function draftReadOperationIds(): string[] {
+  return [...operations.entries()]
+    .filter(([, handler]) => handler.effect === "read" && handler.target.source === "draft")
+    .map(([id]) => id);
+}
+
+registerDraftReadOperationIds(draftReadOperationIds);
 
 function requirePanelOperationLabelKey(handler: PanelServerOperation) {
   if (!handler.labelKey?.trim()) throw new Error(`Owner operation '${handler.handlerRef}' must declare a labelKey`);

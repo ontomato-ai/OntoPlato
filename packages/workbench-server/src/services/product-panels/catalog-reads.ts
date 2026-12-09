@@ -1,7 +1,6 @@
 import { panelReadParameterSchemas } from "@ontomato/contracts/panel-projection";
 import { productPanelCatalogQuerySchema } from "@ontomato/contracts/product-catalog-query";
 import { principalDirectoryResponseSchema, type PrincipalDirectoryRequest } from "@ontomato/contracts/principal-directory";
-import { objectPublicationAccessSchema } from "@ontomato/contracts/object-publication";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { runtimeJsonObjectSchema, runtimeJsonValueSchema } from "@ontomato/contracts/agent-runtime-values";
@@ -112,13 +111,16 @@ function panelCatalogueInput(params: Record<string, unknown>) {
 
 function projectionCatalogueInput(params: Record<string, unknown>) {
   return productProjectionCatalogQuerySchema.parse({
-    ...catalogueQuery(params), componentId: params.componentId, objectType: params.objectType,
+    ...catalogueQuery(params),
+    componentId: params.componentId,
+    objectType: params.objectType,
+    standaloneOnly: params.standaloneOnly,
   });
 }
 
 type CataloguePage = Awaited<ReturnType<typeof listCurrentProducts>>;
 
-function formFields(locale: string | undefined, editable: boolean, creating: boolean, builtin: boolean, audience: unknown) {
+function formFields(locale: string | undefined, editable: boolean, creating: boolean, builtin: boolean) {
   const label = (name: string) => tForLocale(locale, `panels.productCatalog.${name}`);
   const field = (path: string, schema: z.ZodTypeAny, control: PanelFormField["control"],
     { required = true, readOnly = !editable, help, labelKey = path.split("/").at(-1)!, labelText, refreshOnChange }: {
@@ -134,12 +136,9 @@ function formFields(locale: string | undefined, editable: boolean, creating: boo
     field("/description", common.description, { kind: "text", multiline: true }),
   ];
   if (creating) {
-    fields.push(field("/publicationAccess/kind", z.enum(["domain", "policy"]), {
-      kind: "select", options: ["domain", "policy"].map(value => option(value, publicationLabel(value))),
-    }, { labelText: publicationLabel("label"), refreshOnChange: true }));
-    if (audience && typeof audience === "object" && "kind" in audience && audience.kind === "policy")
-      fields.push(field("/publicationAccess/policyId", objectPublicationAccessSchema.options[1].shape.policyId,
-        { kind: "text" }, { labelText: publicationLabel("policyId") }));
+    fields.push(field("/publicationAccess/kind", z.enum(["private", "domain"]), {
+      kind: "select", options: ["private", "domain"].map(value => option(value, publicationLabel(value))),
+    }, { labelText: publicationLabel("label") }));
   } else if (builtin) {
     fields.push(field("/visibility", productVisibilitySchema, { kind: "text" }, { readOnly: true }));
   }
@@ -403,7 +402,7 @@ export function createProductPanelReadAdapter(
   }
 
   function describeForm(id: string, values: Record<string, unknown>, editable: boolean, revision?: number) {
-    const { field, fields } = formFields(viewer.locale, editable, revision === undefined, values.visibility === "platform", values.publicationAccess);
+    const { field, fields } = formFields(viewer.locale, editable, revision === undefined, values.visibility === "platform");
     const { content, manifest, template, theme } = productPanelInputSchema.shape;
     const manifestShape = manifest.innerType().shape;
     return formResult("panel", id, [
@@ -526,7 +525,7 @@ export function createProductPanelReadAdapter(
     const id = draftId(params.values);
 
     return describeForm(id, {
-      name: "", description: "", visibility: "private", publicationAccess: { kind: "domain" }, template: false,
+      name: "", description: "", visibility: "private", publicationAccess: { kind: "private" }, template: false,
       content: {
         html: '<div id="app"><section></section></div>',
         module: 'import { mountPanel } from "@ontomato/sdk/panel";\nawait mountPanel({});',
@@ -1075,7 +1074,7 @@ export function createProductProjectionReadAdapter(
   }
 
   async function describeForm(id: string, values: Record<string, unknown>, editable: boolean, revision?: number, chart = false) {
-    const { field, fields } = formFields(viewer.locale, editable, revision === undefined, values.visibility === "platform", values.publicationAccess);
+    const { field, fields } = formFields(viewer.locale, editable, revision === undefined, values.visibility === "platform");
     if (chart) return formResult("projection", id, fields, values, revision);
     const schema = directProjectionPortsSchema.shape;
     if (revision === undefined && values.componentId === METRIC_CHART_COMPONENT) {
@@ -1122,7 +1121,7 @@ export function createProductProjectionReadAdapter(
     const id = draftId(params.values);
 
     return describeForm(id, {
-      name: "", description: "", visibility: "private", publicationAccess: { kind: "domain" }, componentId: "",
+      name: "", description: "", visibility: "private", publicationAccess: { kind: "private" }, componentId: "",
       inputs: {}, outputs: {}, config: {}, data: {}, ...params.values, id,
     }, true);
   }

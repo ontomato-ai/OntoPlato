@@ -1410,11 +1410,11 @@ describe("projections two-entry catalog & detail panels", () => {
         () => `navigated=${JSON.stringify(navigated)}`,
       );
 
-      // 2. Open More menu -> omits extra View object type item (PJ-09) while keeping Copy / Grants / Delete.
+      // 2. Open More menu -> omits extra View object type and redundant Permissions & sharing tab jump while keeping Copy / Delete.
       findButton(mounted.element, "More")!.click();
       await waitFor(() => Boolean(findMenuItem("Copy")), "More dropdown opened");
       expect(findMenuItem("View object type")).toBeUndefined();
-      expect(findMenuItem("Permissions & sharing")).toBeTruthy();
+      expect(findMenuItem("Permissions & sharing")).toBeUndefined();
       expect(findMenuItem("Delete")).toBeTruthy();
 
       // 3. Copy selects only owner-returned data.id and never falls back to draft copyId.

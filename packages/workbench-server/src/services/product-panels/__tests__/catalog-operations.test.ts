@@ -49,8 +49,9 @@ vi.mock("../current", async importOriginal => ({
 
 import { fieldPatterns, productCatalogServerOperations } from "../catalog-operations";
 import { currentProductUsedBy } from "../catalog";
-import { readCurrentPanelLabel, readCurrentProjection } from "../current";
+import { readCurrentPanelLabel, readCurrentProjection, saveCurrentPanel } from "../current";
 import type { PanelOperationHost } from "../server-operations";
+import { HttpError } from "../../../utils/errors";
 import { en } from "../../../i18n/locales/en";
 
 
@@ -391,4 +392,67 @@ it("saves a new entry from submitted fields using the registration DTO", async (
   }, "intent-new-entry");
 
   expect(applicationSaveEntries).toHaveBeenCalledWith("app-1", { entry, panelUses: [use] });
+});
+
+it("turns panel member port mismatches into localized slot-level refusals on /manifest/members", async () => {
+  const save = productCatalogServerOperations.find(op => op.handlerRef === `${PRODUCT_PANEL}.save`)!;
+  if (save.kind !== "form.save") throw new Error("Expected a form save");
+  vi.mocked(saveCurrentPanel).mockRejectedValueOnce(new HttpError(
+    400,
+    "Panel 'p1', member '3' – operation 'accessContext' expects input 'member', but it is not connected",
+    "PANEL_PORT_MISMATCH",
+    { slot: "3", issue: "operation 'accessContext' expects input 'member', but it is not connected" },
+  ));
+
+  const outcome = await save.execute({ ...impactHost, locale: "zh-CN" }, { kind: "draft" }, {
+    values: {
+      id: "p1",
+      name: "Panel",
+      description: "",
+      visibility: "private",
+      publicationAccess: { kind: "private" },
+      content: { html: '<div id="app"></div>', module: 'import { mountPanel } from "@ontomato/sdk/panel"; await mountPanel({});' },
+      manifest: { state: {}, members: { "3": { target: { projectionId: "proj-access" } } } },
+    },
+  }, "intent-port-mismatch");
+
+  expect(outcome).toMatchObject({
+    kind: "refusal",
+    code: "PANEL_PORT_MISMATCH",
+    errors: [{ field: "/manifest/members", code: "invalid_format" }],
+  });
+  if (outcome.kind === "refusal") {
+    expect(outcome.message).toContain("槽位「3」");
+    expect(outcome.message).toContain("accessContext");
+    expect(outcome.message).toContain("member");
+    expect(outcome.message).not.toContain("expects input");
+  }
+});
+
+it("accepts private publicationAccess when creating a panel from the form", async () => {
+  const save = productCatalogServerOperations.find(op => op.handlerRef === `${PRODUCT_PANEL}.save`)!;
+  if (save.kind !== "form.save") throw new Error("Expected a form save");
+  vi.mocked(saveCurrentPanel).mockResolvedValueOnce({} as never);
+
+  const outcome = await save.execute(impactHost, { kind: "draft" }, {
+    values: {
+      id: "panel-private",
+      name: "Private Panel",
+      description: "",
+      visibility: "private",
+      publicationAccess: { kind: "private" },
+      content: { html: '<div id="app"></div>', module: 'import { mountPanel } from "@ontomato/sdk/panel"; await mountPanel({});' },
+      manifest: { state: {}, members: {} },
+    },
+  }, "intent-private-panel");
+
+  expect(outcome).toMatchObject({ kind: "success", data: { id: "panel-private" } });
+  expect(saveCurrentPanel).toHaveBeenCalledWith(
+    impactHost.executor.owner,
+    impactHost.executor.credentials,
+    "panel-private",
+    expect.objectContaining({ name: "Private Panel" }),
+    0,
+    { kind: "private" },
+  );
 });

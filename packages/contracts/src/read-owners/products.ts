@@ -89,6 +89,7 @@ export const productCatalogueTypes: Readonly<Record<string, OwnerObjectDeclarati
           ...catalogueQuery.params,
           componentId: "productProjectionComponent",
           objectType: "productProjectionObjectType",
+          standaloneOnly: "productProjectionStandalone",
         },
         result: sdkResults.panelRecordQuery,
       },

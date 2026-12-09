@@ -815,6 +815,15 @@ describe("panels two-entry architecture (catalog + detail)", () => {
       component: "ReferencePicker", type: "platform:PermissionPolicy",
       data: { options: "objectPolicyOptions", selected: "resolve" }, state: { selected: "grantPolicy" },
     });
+    expect(detailSource.manifest.members.overviewSummary.config.fields).not.toContain("objectType");
+    expect(detailSource.manifest.members.unavailableSummary.config.fields).not.toContain("objectType");
+    expect(detailSource.manifest.members.memberProjectionPicker.data.rows.params).toMatchObject({
+      standaloneOnly: { literal: true },
+    });
+    expect(detailHtml).not.toContain('command="grants"');
+    for (const localeMessages of Object.values(detailSource.content.messages) as Record<string, string>[]) {
+      expect(localeMessages["members.keyExists"]).not.toContain("/manifest/members");
+    }
     expect(detailSource.manifest.members.grantSubmit).toMatchObject({
       target: "selected", operation: "productPanels.grant",
       operationParams: { policyId: { state: "grantPolicyId" }, verb: { state: "grantVerb" } },

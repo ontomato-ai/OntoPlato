@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { ObjectPublicationAccess } from "@ontomato/contracts/object-publication";
+import type { ProductPublicationAccess } from "@ontomato/contracts/object-publication";
 import type { PoolClient } from "pg";
 import { z } from "zod";
 import { dashboardCardPrimaryKey, parseDashboardCardPrimaryKey } from "@ontomato/contracts/dashboard";
@@ -92,7 +92,7 @@ function association(projection: ChartProjection) {
 
 export function createChartProjectionService(dashboards: typeof dashboardChartSources) {
   return {
-    async register(owner: ProductOwner, credentials: AssistantCredentials, source: ChartProjectionSource, publicationAccess?: ObjectPublicationAccess) {
+    async register(owner: ProductOwner, credentials: AssistantCredentials, source: ChartProjectionSource, publicationAccess?: ProductPublicationAccess) {
       const id = chartProjectionId(owner.domainId, source);
       const primaryKey = dashboardCardPrimaryKey(source);
       const { projection, created } = await transaction(async client => {
