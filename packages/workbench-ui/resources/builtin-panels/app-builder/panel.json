@@ -96,7 +96,6 @@
           "layout": "list",
           "leadingIconField": "icon",
           "statusField": "statusTag",
-          "fallbackToFirst": true,
           "searchable": false,
           "showFooter": false,
           "rowActivation": "expand",

@@ -342,6 +342,10 @@ interface ConcurrentPanelOptions {
   refuseSync?: string;
   /** The project row's delete operation is offered and succeeds. */
   deletable?: boolean;
+  /** The applications the rail lists, in order; the first is "app-orders" unless given. */
+  apps?: string[];
+  /** The application the link opens; null opens none. */
+  openApp?: string | null;
 }
 
 function ownerOperation(handlerRef: string, target: Record<string, unknown>) {
@@ -354,6 +358,8 @@ function ownerOperation(handlerRef: string, target: Record<string, unknown>) {
 async function mountConcurrentBuilderPanel(activeRunCount: number, options: ConcurrentPanelOptions = {}) {
   const projectReads: Array<Record<string, unknown>> = [];
   let projectsReads = 0;
+  let listedApps = options.apps ?? ["app-orders"];
+  const openApp = options.openApp === undefined ? "app-orders" : options.openApp;
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [{ path: use.path, component: { template: "<div />" } }],
@@ -406,6 +412,10 @@ async function mountConcurrentBuilderPanel(activeRunCount: number, options: Conc
       const intentId = path.split("/").at(-2)!;
       const preparation = preparations.get(intentId);
       if (!preparation) return nothingAt(request);
+      if (preparation.operationId === "projects.deleteDraft") {
+        const deleted = (preparation.call as { target?: { primaryKey?: string } }).target?.primaryKey;
+        listedApps = listedApps.filter((id) => id !== deleted);
+      }
       const data = preparation.operationId === "chat.createSession"
         ? { sessionId: NEW_CHAT_SESSION_ID }
         : preparation.operationId === "chat.send"
@@ -442,14 +452,15 @@ async function mountConcurrentBuilderPanel(activeRunCount: number, options: Conc
       if (member === "chat") return readBuilderChat(request, { running: true }) ?? nothingAt(request);
       if (member === "projects") {
         projectsReads += 1;
+        if (listedApps.length === 0) return Response.json({ status: "empty" });
         return Response.json({
           status: "ready",
-          value: [{
+          value: listedApps.map((id) => ({
             className: APPLICATION,
-            primaryKey: "app-orders",
-            label: "Orders Portal",
+            primaryKey: id,
+            label: id === "app-orders" ? "Orders Portal" : id,
             fields: { icon: "package", statusTag: "Draft", published: false },
-          }],
+          })),
         });
       }
       if (member === "sessions") {
@@ -522,7 +533,7 @@ async function mountConcurrentBuilderPanel(activeRunCount: number, options: Conc
 
   await router.push(panelAddress(
     use.path,
-    { app: { className: APPLICATION, primaryKey: "app-orders" }, session: SESSION_ID },
+    openApp ? { app: { className: APPLICATION, primaryKey: openApp }, session: SESSION_ID } : {},
     appBuilderPanel.manifest,
   ));
   const mounted = mountPlatformPage(() => h(PanelApplicationRoute, { applicationId: APP_ID }), router);
@@ -534,10 +545,12 @@ async function mountConcurrentBuilderPanel(activeRunCount: number, options: Conc
     () => mounted.element.querySelector(".ab-composer-context .ab-context-row") !== null,
     "project detail loaded into the composer context",
   );
-  await waitFor(
-    () => mounted.element.querySelector(".composer-button.stop") !== null,
-    "the current conversation is running",
-  );
+  if (openApp) {
+    await waitFor(
+      () => mounted.element.querySelector(".composer-button.stop") !== null,
+      "the current conversation is running",
+    );
+  }
   return { mounted, preparations, sent, router, projectReads, projectsReads: () => projectsReads };
 }
 
@@ -618,9 +631,8 @@ describe("builtin-product-app-builder three-column panel", () => {
     expect(syncButton()).toBeDefined();
   });
 
-  it("leaves the application once the open one is deleted", async () => {
-    const { mounted, router, preparations } = await mountConcurrentBuilderPanel(1, { deletable: true });
-    const more = () => mounted.element.querySelector<HTMLButtonElement>('button[aria-label="More actions for Orders Portal"]');
+  async function deleteOpenApplication(mounted: Awaited<ReturnType<typeof mountConcurrentBuilderPanel>>) {
+    const more = () => mounted.mounted.element.querySelector<HTMLButtonElement>('button[aria-label="More actions for Orders Portal"]');
     await waitFor(() => more() !== null, "the open application's row actions");
     more()!.click();
     const deleteItem = () => [...document.body.querySelectorAll<HTMLElement>("li, [role='menuitem']")]
@@ -628,10 +640,28 @@ describe("builtin-product-app-builder three-column panel", () => {
     await waitFor(() => deleteItem() !== undefined, "delete offered for the open application");
     deleteItem()!.click();
     await waitFor(
-      () => [...preparations.values()].some(({ operationId }) => operationId === "projects.deleteDraft"),
+      () => [...mounted.preparations.values()].some(({ operationId }) => operationId === "projects.deleteDraft"),
       "the delete dispatched",
     );
-    await waitFor(() => !router.currentRoute.value.fullPath.includes("app-orders"), "the deleted application left");
+  }
+
+  it("chooses the next listed application once the open one is deleted", async () => {
+    const mounted = await mountConcurrentBuilderPanel(1, { deletable: true, apps: ["app-orders", "app-billing"] });
+    await deleteOpenApplication(mounted);
+    await waitFor(() => mounted.router.currentRoute.value.fullPath.includes("app-billing"), "the remaining application chosen");
+    expect(mounted.router.currentRoute.value.fullPath).not.toContain("app-orders");
+  });
+
+  it("shows that there are no applications only once the last one is deleted", async () => {
+    const mounted = await mountConcurrentBuilderPanel(1, { deletable: true });
+    await deleteOpenApplication(mounted);
+    await waitFor(() => !mounted.router.currentRoute.value.fullPath.includes("app-orders"), "the deleted application left");
+    await waitFor(() => (mounted.mounted.element.textContent ?? "").includes("No applications yet"), "the no-applications state");
+  });
+
+  it("chooses the first listed application when the link opens none", async () => {
+    const { router } = await mountConcurrentBuilderPanel(1, { openApp: null, apps: ["app-orders", "app-billing"] });
+    expect(router.currentRoute.value.fullPath).toContain("app-orders");
   });
 
   it("mounts without Vue warnings, renders left rail, AgentChat, AppPreview, tabs, and publish drawer", async () => {
@@ -1236,5 +1266,10 @@ describe("builtin-product-app-builder three-column panel", () => {
       () => (mounted.element.textContent ?? "").includes("Orders Portal"),
       "stale app state reconciled to first available project app-orders",
     );
+    // The rail lists Orders Portal either way; the link itself must move to it.
+    await waitFor(() => {
+      const path = router.currentRoute.value.fullPath;
+      return path.includes("app-orders") && !path.includes("app-deleted-stale");
+    }, "the stale link replaced by the first listed application");
   });
 });
