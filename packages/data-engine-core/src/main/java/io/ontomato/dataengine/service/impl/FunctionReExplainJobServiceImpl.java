@@ -365,14 +365,12 @@ public class FunctionReExplainJobServiceImpl implements FunctionReExplainJobServ
 
   private static String modelFailureCode(Exception error) {
     if (!(error instanceof AgentHttpException agent)) return null;
-    if ("MODEL_NOT_CONFIGURED".equals(agent.code()) || "MODEL_REASONING_WIRE_UNAVAILABLE".equals(agent.code()))
+    if ("MODEL_NOT_CONFIGURED".equals(agent.code())
+        || "MODEL_REASONING_WIRE_UNAVAILABLE".equals(agent.code())
+        || "MODEL_PROVIDER_AUTH_REJECTED".equals(agent.code()))
       return agent.code();
     if (!"MODEL_CHAT_FAILED".equals(agent.code())) return null;
-    return switch (agent.status()) {
-      case 401, 403 -> "MODEL_PROVIDER_AUTH_REJECTED";
-      case 404 -> "MODEL_PROVIDER_NOT_FOUND";
-      default -> null;
-    };
+    return agent.status() == 404 ? "MODEL_PROVIDER_NOT_FOUND" : null;
   }
 
   private boolean lockRunning(UUID id) {

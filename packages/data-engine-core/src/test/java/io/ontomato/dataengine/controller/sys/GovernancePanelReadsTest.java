@@ -533,6 +533,11 @@ class GovernancePanelReadsTest {
         when(policies.resolve(eq(DOMAIN), eq(values), any())).thenReturn(selected);
         var resolved = reads.policyPanelResolve().handler().read(subject, Map.of("values", values));
         assertSame(selected, resolved);
+
+        var objectOptions = JSONObject.of("options", List.of(JSONObject.of("value", "p-obj", "label", "Object Access")));
+        when(policies.objectPolicyOptions(eq(DOMAIN), any())).thenReturn(objectOptions);
+        var candidates = reads.policyPanelObjectPolicyOptions().handler().read(subject, Map.of("domainId", "other"));
+        assertSame(objectOptions, candidates);
     }
 
     @Test
@@ -545,7 +550,7 @@ class GovernancePanelReadsTest {
             var policyReads = context.getBeansOfType(WorkbenchPanelRead.class).values().stream()
                     .filter(read -> read.type().equals("platform:PermissionPolicy"))
                     .collect(java.util.stream.Collectors.toMap(WorkbenchPanelRead::name, read -> read));
-            for (String name : List.of("query", "record", "form", "createForm", "options", "resolve",
+            for (String name : List.of("query", "record", "form", "createForm", "options", "objectPolicyOptions", "resolve",
                     "objectGrantCandidates", "dataClassCandidates")) {
                 var read = policyReads.get(name);
                 assertEquals(403, assertThrows(ResponseStatusException.class,

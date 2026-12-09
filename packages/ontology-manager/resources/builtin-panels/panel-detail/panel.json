@@ -420,7 +420,7 @@
         "component": "ReferencePicker",
         "type": "platform:PermissionPolicy",
         "data": {
-          "options": "options",
+          "options": "objectPolicyOptions",
           "selected": "resolve"
         },
         "state": {

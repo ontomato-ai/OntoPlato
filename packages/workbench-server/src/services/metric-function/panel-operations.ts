@@ -304,7 +304,7 @@ function ownerSaveBody(target: PanelOperationTarget, input: Record<string, unkno
   const body: Record<string, unknown> = {
     ...valuesForTarget(target, values),
     ...(submittedFields && { submittedFields }),
-    publicationAccess,
+    ...(publicationAccess !== undefined && { publicationAccess }),
     ...(explanationRef !== undefined && { explanationRef }),
   };
   if (body.explanationRef === null || body.explanationRef === "") {

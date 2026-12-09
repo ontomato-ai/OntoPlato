@@ -3,9 +3,9 @@ package io.ontomato.dataengine.service.authorization;
 import static io.ontomato.dataengine.service.authorization.AuthorizationTypes.*;
 
 import io.ontomato.dataengine.dao.sys.SysPost;
-import io.ontomato.dataengine.dao.sys.SysPostDao;
 import io.ontomato.dataengine.dao.sys.SysRolePostRlt;
 import io.ontomato.dataengine.dao.sys.SysRolePostRltDao;
+import io.ontomato.dataengine.service.sys.PostSvc;
 import io.ontomato.dataengine.util.SystemUtils;
 import java.util.EnumSet;
 import java.util.List;
@@ -17,10 +17,10 @@ import org.springframework.stereotype.Component;
 public class PresetAgentRolePolicies {
     private final JdbcTemplate jdbc;
     private final JdbcAuthorizationStore store;
-    private final SysPostDao policies;
+    private final PostSvc policies;
     private final SysRolePostRltDao rolePolicies;
 
-    public PresetAgentRolePolicies(JdbcTemplate jdbc, JdbcAuthorizationStore store, SysPostDao policies,
+    public PresetAgentRolePolicies(JdbcTemplate jdbc, JdbcAuthorizationStore store, PostSvc policies,
             SysRolePostRltDao rolePolicies) {
         this.jdbc = jdbc;
         this.store = store;
@@ -71,7 +71,7 @@ public class PresetAgentRolePolicies {
         policy.setPostType(PolicyTypes.OBJECT);
         policy.setFullData(0);
         policy.setParentId(SystemUtils.ROOT_PARENT_ID);
-        String policyId = policies.insert(policy);
+        String policyId = policies.createPresetPolicy(policy);
         rolePolicies.insert(SysRolePostRlt.builder().roleId(role.id()).postId(policyId).postType(PolicyTypes.OBJECT).build());
         return policyId;
     }

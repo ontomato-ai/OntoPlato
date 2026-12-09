@@ -109,6 +109,7 @@ export default {
     "import": "Importieren",
     "copy": "Kopieren",
     "copied": "Kopiert",
+    "copyFailedManual": "Kopieren fehlgeschlagen. Bitte manuell auswählen und kopieren.",
     "noDescription": "Keine Beschreibung",
     "enable": "Aktivieren",
     "ok": "OK",

@@ -71,7 +71,7 @@ class BusinessConfigControllerSecretTest {
 		businessConfig.setDataAdapter("postgresql");
 		when(businessConfigService.get("d1")).thenReturn(businessConfig);
 
-		DataAdapterRegistry registry = new DataAdapterRegistry(List.of(postgres), new DataRagConfig());
+		DataAdapterRegistry registry = new DataAdapterRegistry(List.of(postgres), new DataRagConfig(), new io.ontomato.dataengine.core.db.jdbc.JdbcProps());
 		ConnectionSecretCodec codec = new ConnectionSecretCodec(
 				registry, new SecretCipher(KEY, SecretCipher.Mode.DUAL));
 

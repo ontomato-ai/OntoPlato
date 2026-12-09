@@ -3,10 +3,10 @@ package io.ontomato.dataengine.upgrade;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
-import io.ontomato.dataengine.dao.sys.SysPostDao;
 import io.ontomato.dataengine.dao.sys.SysRoleDao;
 import io.ontomato.dataengine.dao.sys.SysRolePostRltDao;
 import io.ontomato.dataengine.service.authorization.DomainMemberPolicy;
+import io.ontomato.dataengine.service.sys.PostSvc;
 import io.ontomato.dataengine.migration.DataEngineMigration;
 import lombok.RequiredArgsConstructor;
 
@@ -15,7 +15,7 @@ import lombok.RequiredArgsConstructor;
 public class AuthorizationSchemaUpgrade implements DataEngineMigration {
     private final JdbcTemplate jdbc;
     private final SysRoleDao roles;
-    private final SysPostDao policies;
+    private final PostSvc policies;
     private final SysRolePostRltDao links;
 
     @Override

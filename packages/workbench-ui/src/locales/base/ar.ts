@@ -109,6 +109,7 @@ export default {
     "import": "استيراد",
     "copy": "نسخ",
     "copied": "تم النسخ",
+    "copyFailedManual": "فشل النسخ. يرجى التحديد والنسخ يدويًا.",
     "noDescription": "لا يوجد وصف",
     "enable": "تمكين",
     "ok": "موافق",

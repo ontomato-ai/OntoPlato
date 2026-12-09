@@ -1,7 +1,6 @@
 <!--
-  Metric views catalog panel: full-width table (7 columns, search, and official batch-status OperationButton when rows
-  are checked). Clicking a row navigates to the dedicated non-menu detail entry; clicking "New Metric View" opens the
-  detail entry in create mode.
+  Metric views catalog panel: full-width table (7 columns and search). Clicking a row navigates to the dedicated
+  non-menu detail entry; clicking "New Metric View" opens the detail entry in create mode.
 -->
 <style>
   [v-cloak] { display: none; }
@@ -19,7 +18,6 @@
     font-size: var(--text-sm);
     white-space: nowrap;
   }
-  .mv-batch-select { width: 9.5rem; }
 </style>
 <div id="app" v-cloak>
   <div class="mv-page sdk-table-page">
@@ -32,14 +30,6 @@
       <projection class="sdk-table-page-slot" slot="list" @choose="openDetail">
         <template #filters>
           <span v-if="listTotal !== null" class="mv-count" role="status">{{ t("metricViews.itemCount", { count: listTotal }) }}</span>
-        </template>
-        <template #batch-actions>
-          <sdk-select v-model="batchStatus" size="small" class="mv-batch-select" :aria-label="t('metricViews.batchStatus')">
-            <sdk-option value="PENDING_REVIEW" :label="t('metricViews.status.PENDING_REVIEW')"></sdk-option>
-            <sdk-option value="PUBLISHED" :label="t('metricViews.status.PUBLISHED')"></sdk-option>
-            <sdk-option value="UNUSED" :label="t('metricViews.status.UNUSED')"></sdk-option>
-          </sdk-select>
-          <projection slot="publishStatus"></projection>
         </template>
       </projection>
     </section>

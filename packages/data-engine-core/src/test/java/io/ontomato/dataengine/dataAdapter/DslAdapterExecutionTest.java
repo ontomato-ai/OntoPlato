@@ -248,7 +248,7 @@ class DslAdapterExecutionTest {
 				fixedProvider("postgresql", pgDelegate),
 				fixedProvider("elasticsearch", esDelegate),
 				fixedProvider("m3", m3Delegate));
-		DataAdapterRegistry registry = new DataAdapterRegistry(providers, new DataRagConfig());
+		DataAdapterRegistry registry = new DataAdapterRegistry(providers, new DataRagConfig(), new io.ontomato.dataengine.core.db.jdbc.JdbcProps());
 
 		MultiDataSourceDefinition def = new MultiDataSourceDefinition();
 		def.getDataSources().add(sourceEntry("pg", "postgresql"));

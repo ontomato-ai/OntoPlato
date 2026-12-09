@@ -89,6 +89,7 @@ export const governanceTypes: Readonly<Record<string, OwnerObjectDeclaration>> =
     reads: {
       count: countRead,
       ...referenceReads,
+      objectPolicyOptions: { source: "type", parameterMode: "fixed", params: {}, result: sdkResults.panelOptionList },
       ...governancePageQuery,
       ...modelReads,
       objectGrantCandidates: {

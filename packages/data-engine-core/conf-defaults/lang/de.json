@@ -1592,6 +1592,46 @@
     "value": "Ungenutzt"
   },
   {
+    "key": "PanelForm.publicationAccess",
+    "value": "Nutzungsbereich"
+  },
+  {
+    "key": "PanelForm.publicationAccess.help",
+    "value": "Legen Sie fest, wer diese Kennzahl bei der Erstveröffentlichung nutzen darf"
+  },
+  {
+    "key": "PanelForm.publicationAccess.domain",
+    "value": "Alle Domänenmitglieder"
+  },
+  {
+    "key": "PanelForm.publicationAccess.policy",
+    "value": "Bestimmte Objektrichtlinie"
+  },
+  {
+    "key": "PanelForm.publicationAccess.policyId",
+    "value": "Objektrichtlinie"
+  },
+  {
+    "key": "PanelForm.publicationAccess.noPolicies",
+    "value": "Keine Objektrichtlinien in dieser Domäne verfügbar"
+  },
+  {
+    "key": "PanelForm.publicationAccess.required",
+    "value": "Wählen Sie einen Nutzungsbereich für die Erstveröffentlichung"
+  },
+  {
+    "key": "PanelForm.publicationAccess.invalidKind",
+    "value": "Der Nutzungsbereich muss Domäne oder Objektrichtlinie sein"
+  },
+  {
+    "key": "PanelForm.publicationAccess.policyRequired",
+    "value": "Wählen Sie eine Objektrichtlinie aus"
+  },
+  {
+    "key": "PanelForm.publicationAccess.invalidPolicy",
+    "value": "Die ausgewählte Objektrichtlinie existiert nicht oder ist keine Objektrichtlinie"
+  },
+  {
     "key": "PanelForm.matchQuestions",
     "value": "Übereinstimmungsfragen"
   },

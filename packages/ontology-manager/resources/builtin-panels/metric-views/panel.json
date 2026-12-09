@@ -1,29 +1,12 @@
 {
   "manifest": {
     "state": {
-      "checked": {
-        "type": {
-          "kind": "list",
-          "items": {
-            "kind": "object",
-            "objectType": "platform:MetricView"
-          }
-        },
-        "default": []
-      },
       "search": {
         "type": {
           "kind": "scalar",
           "type": "string"
         },
         "deepLink": true
-      },
-      "batchStatus": {
-        "type": {
-          "kind": "scalar",
-          "type": "string"
-        },
-        "default": "PUBLISHED"
       }
     },
     "members": {
@@ -34,7 +17,6 @@
           "rows": "list"
         },
         "state": {
-          "checked": "checked",
           "search": "search"
         },
         "config": {
@@ -90,25 +72,6 @@
         "name": "指标目录",
         "description": "按名称和描述搜索的指标目录，显示名称、描述、关联函数、来源、状态、创建人、审核人与更新时间。",
         "id": "builtin-product-37b7a15d-5e96-4375-a4b5-9515b99e7a9f"
-      },
-      "publishStatus": {
-        "component": "OperationButton",
-        "target": "checked",
-        "operation": "metricViews.setStatus",
-        "operationParams": {
-          "status": {
-            "state": "batchStatus"
-          }
-        },
-        "config": {
-          "type": "primary",
-          "size": "small",
-          "showBatchCount": false,
-          "labelKey": "metricViews.batchApply"
-        },
-        "name": "批量改发布状态",
-        "description": "把勾选的指标一次改成待审核、已发布或未使用。",
-        "id": "builtin-product-6193e673-ac00-48a5-88e7-7fe7312f7256"
       }
     }
   },
@@ -123,11 +86,6 @@
         "metricViews.emptyDescription": "No description",
         "metricViews.emptyValue": "-",
         "metricViews.columnName": "Metric View",
-        "metricViews.batchStatus": "Set publication status",
-        "metricViews.batchApply": "Update status",
-        "metricViews.status.PENDING_REVIEW": "Pending review",
-        "metricViews.status.PUBLISHED": "Published",
-        "metricViews.status.UNUSED": "Unused",
         "column.function": "Function",
         "column.origin": "Source",
         "column.status": "Status",
@@ -144,11 +102,6 @@
         "metricViews.emptyDescription": "未填写说明",
         "metricViews.emptyValue": "-",
         "metricViews.columnName": "指标视图",
-        "metricViews.batchStatus": "目标发布状态",
-        "metricViews.batchApply": "批量修改状态",
-        "metricViews.status.PENDING_REVIEW": "待审核",
-        "metricViews.status.PUBLISHED": "已发布",
-        "metricViews.status.UNUSED": "未使用",
         "column.function": "关联函数",
         "column.origin": "来源",
         "column.status": "状态",

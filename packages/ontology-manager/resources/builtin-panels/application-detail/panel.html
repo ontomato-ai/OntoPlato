@@ -200,7 +200,7 @@
             <path d="M6 5h5v5" />
           </svg>
         </sdk-button>
-        <sdk-button @click="openCopyDialog">{{ t('action.copy') }}</sdk-button>
+        <sdk-button v-if="canCopy" @click="openCopyDialog">{{ t('action.copy') }}</sdk-button>
         <projection slot="deleteApp" @done="onDeleteDone"></projection>
       </template>
     </page-header>

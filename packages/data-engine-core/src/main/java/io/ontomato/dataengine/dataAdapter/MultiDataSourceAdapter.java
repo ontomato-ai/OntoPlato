@@ -97,8 +97,10 @@ public class MultiDataSourceAdapter extends SandboxDataAdapter {
 	}
 
 	private String singleConfiguredSource() {
-		List<DataSourceEntry> sources = definition.getDataSources();
-		return sources.size() == 1 ? sources.get(0).getId() : null;
+		List<DataSourceEntry> businessSources = definition.getDataSources().stream()
+				.filter(source -> !source.isBuiltin())
+				.toList();
+		return businessSources.size() == 1 ? businessSources.get(0).getId() : null;
 	}
 
 	/** The source both ends of an edge live in. @throws IllegalArgumentException when they differ */

@@ -122,7 +122,7 @@ describe("platform count reads", () => {
     mocks.read.mockImplementation(async () => ({ viewer: owner, results: [{ status: "ready", payload: {
       rows: [{
         id: "app-1", names: { en: "App" }, descriptions: { en: "" }, icon: "app-window",
-        source: "builtin", canMaintain: false, canEditEntries: false, entryCount: 0, allowStandalone: true,
+        source: "builtin", canMaintain: false, canEditEntries: false, canCopy: false, entryCount: 0, allowStandalone: true,
       }],
       total: 1,
     } }] }));

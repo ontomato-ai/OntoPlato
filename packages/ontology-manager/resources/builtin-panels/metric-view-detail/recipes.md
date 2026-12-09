@@ -37,8 +37,11 @@ conversation, tested here, and filled into the live form for a person to review 
    `testMarkdown.test` (`metricViews.test`, Markdown output) or `testJson.testExecute` (`metricViews.testExecute`, raw
    JSON output with truncation metadata). Neither saves anything. Treat a truncated result as partial, never as the
    complete numbers.
-3. **Save or discard.** Invoke `page_action({ operation: "definition.save" })` (confirmed in conversation by default),
-   or let the reader use the page header **Save** / **Discard** controls. Saving edits to an existing metric returns to
+3. **Save, publish, or discard.** When setting a never-published metric's `/status` to `PUBLISHED`, the form reveals
+   `/publicationAccess/kind` (`domain` for all domain members or `policy` for a specific object policy, which also
+   reveals `/publicationAccess/policyId`) to choose its first-publication access scope. Invoke
+   `page_action({ operation: "definition.save" })` (confirmed in conversation by default), or let the reader use the
+   page header **Save** / **Discard** controls. Saving edits to an existing metric returns to
    `/ontology/assets/metrics`; saving a newly created metric automatically switches the URL to
    `/ontology/assets/metrics/detail?selected=<id>` and clears `mode`; discarding a creation draft returns to
    `/ontology/assets/metrics`.

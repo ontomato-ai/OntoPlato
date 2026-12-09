@@ -5,6 +5,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSONReader;
 import com.alibaba.fastjson2.JSONWriter.Feature;
 import io.ontomato.dataengine.config.BusinessConfig;
@@ -36,16 +37,35 @@ public class BusinessConfigDao {
 		log.info(">>>businessConfig table initialization complete");
 	}
 
-	/** Preserve pending legacy embedding data until the runtime acknowledges its import. */
+	/**
+	 * Save business configuration while preserving externally owned fields: pending legacy embedding
+	 * data and Episteme's storage metadata block. Caller-supplied {@code episteme} values are never
+	 * accepted here; only {@link #saveEpisteme} writes that block.
+	 */
 	public void save(BusinessConfig businessConfig, String domainId) {
 		String stored = TABLE_NAME + ".content::jsonb";
 		jdbcTemplate.update(
 				"INSERT INTO " + TABLE_NAME + " (id, content) VALUES (?, ?) "
 						+ "ON CONFLICT (id) DO UPDATE SET content = CASE WHEN jsonb_typeof(" + stored + ") = 'object' "
-						+ "THEN (EXCLUDED.content::jsonb || jsonb_strip_nulls(jsonb_build_object('embeddingModelProperties', "
-                        + stored + " -> 'embeddingModelProperties', 'embeddingVectorSource', " + stored + " -> 'embeddingVectorSource')))::text "
+						+ "THEN (EXCLUDED.content::jsonb || jsonb_strip_nulls(jsonb_build_object("
+						+ "'embeddingModelProperties', " + stored + " -> 'embeddingModelProperties', "
+						+ "'embeddingVectorSource', " + stored + " -> 'embeddingVectorSource', "
+						+ "'episteme', " + stored + " -> 'episteme')))::text "
 						+ "ELSE EXCLUDED.content END",
 				domainId, storedContent(businessConfig));
+	}
+
+	/** Persist only Episteme's managed storage block without touching other domain configuration. */
+	public void saveEpisteme(BusinessConfig.EpistemeStorage episteme, String domainId) {
+		String epistemeJson = JSON.toJSONString(episteme, Feature.WriteMapNullValue);
+		int updated = jdbcTemplate.update(
+				"UPDATE " + TABLE_NAME
+						+ " SET content = (CASE WHEN jsonb_typeof(content::jsonb) = 'object' THEN content::jsonb ELSE '{}'::jsonb END"
+						+ " || jsonb_build_object('episteme', ?::jsonb))::text WHERE id = ?",
+				epistemeJson, domainId);
+		if (updated == 0) {
+			throw new IllegalStateException("Business configuration is not initialized for domain " + domainId);
+		}
 	}
 
 	public void initialize(BusinessConfig businessConfig, String domainId) {
@@ -55,7 +75,9 @@ public class BusinessConfigDao {
 	}
 
 	private String storedContent(BusinessConfig businessConfig) {
-		String content = JSON.toJSONString(businessConfig, Feature.WriteMapNullValue);
+		JSONObject serialized = JSON.parseObject(JSON.toJSONString(businessConfig, Feature.WriteMapNullValue));
+		serialized.remove("episteme");
+		String content = JSON.toJSONString(serialized, Feature.WriteMapNullValue);
 		return connectionSecretCodec == null ? content : connectionSecretCodec.encryptJson(content).json();
 	}
 
