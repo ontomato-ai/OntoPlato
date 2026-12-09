@@ -29,6 +29,8 @@ import io.ontomato.dataengine.dao.ActionDao;
 import io.ontomato.dataengine.dao.FunctionDao;
 import io.ontomato.dataengine.dao.WorkflowDao;
 import io.ontomato.dataengine.service.AdminService;
+import io.ontomato.dataengine.service.PraxisWorkflowRunClient;
+import io.ontomato.dataengine.service.PraxisWorkflowRunClient.TerminationCause;
 import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup;
 import io.ontomato.dataengine.service.sys.impl.MemberSubjectDirectory;
 import io.ontomato.dataengine.service.sys.impl.MemberWorkflowGrantSink;
@@ -64,6 +66,8 @@ public class WorkflowServiceImpl implements WorkflowService {
     private final UserCredentials userCredentials;
     @Autowired(required = false)
     private FunctionDao functionDao;
+    @Autowired(required = false)
+    private PraxisWorkflowRunClient praxisRuns;
 
     public WorkflowServiceImpl(
             WorkflowDao workflows,
@@ -136,10 +140,27 @@ public class WorkflowServiceImpl implements WorkflowService {
         return workflows.count(id, id == null || Workflow.STATUS_ACTIVE.equals(status) ? status : null, domainId);
     }
 
+    void setPraxisRuns(PraxisWorkflowRunClient praxisRuns) {
+        this.praxisRuns = praxisRuns;
+    }
+
     @Override
-    public Workflow activate(String id, String domainId, String principalId) {
+    public Integer countActiveRuns(String id, String domainId) {
+        if (praxisRuns == null || id == null || id.isBlank() || domainId == null || domainId.isBlank()) {
+            return 0;
+        }
+        return praxisRuns.countActiveRuns(domainId, id);
+    }
+
+    @Override
+    public Workflow activate(String id, String domainId, String principalId, String locale) {
         Workflow workflow = transactions.execute(status -> publish(id, domainId, principalId));
-        generateReadCapabilities(workflow);
+        List<String> notes = new ArrayList<>();
+        terminateActiveRuns(domainId, workflow.getId(), TerminationCause.SUPERSEDED, workflow.getVersion(), locale, notes);
+        generateReadCapabilities(workflow, notes);
+        if (!notes.isEmpty()) {
+            workflow.setActivationNotes(List.copyOf(notes));
+        }
         return workflow;
     }
 
@@ -180,23 +201,49 @@ public class WorkflowServiceImpl implements WorkflowService {
      * that can act but has no convenient query is usable, while one that was refused activation because
      * a label could not be read is not. The warnings travel back on the response instead.</p>
      */
-    private void generateReadCapabilities(Workflow workflow) {
+    private void generateReadCapabilities(Workflow workflow, List<String> notes) {
         try {
             WorkflowMetricGenerator.Generated generated = metricGenerator.generate(workflow);
             if (!generated.warnings().isEmpty()) {
-                workflow.setActivationNotes(List.copyOf(generated.warnings()));
+                notes.addAll(generated.warnings());
             }
         } catch (RuntimeException error) {
             log.warn("Read capability generation failed for workflow {}", workflow.getId(), error);
             String reason = error.getMessage();
-            workflow.setActivationNotes(List.of("查询能力生成失败: "
-                    + (reason == null || reason.isBlank() ? error.getClass().getSimpleName() : reason)));
+            notes.add("查询能力生成失败: "
+                    + (reason == null || reason.isBlank() ? error.getClass().getSimpleName() : reason));
+        }
+    }
+
+    private void terminateActiveRuns(
+            String domainId,
+            String workflowId,
+            TerminationCause cause,
+            Integer newVersion,
+            String locale,
+            List<String> notes) {
+        if (praxisRuns == null) {
+            return;
+        }
+        PraxisWorkflowRunClient.TerminationResult result =
+                praxisRuns.terminateActiveRuns(domainId, workflowId, cause, newVersion, locale);
+        if (result.warning() != null && !result.warning().isBlank()) {
+            notes.add(result.warning());
         }
     }
 
     @Override
-    @Transactional
-    public Workflow deactivate(String id, String domainId, String principalId) {
+    public Workflow deactivate(String id, String domainId, String principalId, String locale) {
+        Workflow workflow = transactions.execute(status -> deactivateInTransaction(id, domainId, principalId));
+        List<String> notes = new ArrayList<>();
+        terminateActiveRuns(domainId, workflow.getId(), TerminationCause.DEACTIVATED, null, locale, notes);
+        if (!notes.isEmpty()) {
+            workflow.setActivationNotes(List.copyOf(notes));
+        }
+        return workflow;
+    }
+
+    private Workflow deactivateInTransaction(String id, String domainId, String principalId) {
         Workflow workflow = requireForUpdate(id, domainId);
         if (!Workflow.STATUS_ACTIVE.equals(workflow.getStatus())) {
             throw new IllegalArgumentException("Only an active workflow can be deactivated");
@@ -210,8 +257,16 @@ public class WorkflowServiceImpl implements WorkflowService {
     }
 
     @Override
-    @Transactional
-    public void delete(String id, String domainId) {
+    public void delete(String id, String domainId, String locale) {
+        transactions.executeWithoutResult(status -> deleteInTransaction(id, domainId));
+        List<String> notes = new ArrayList<>();
+        terminateActiveRuns(domainId, id, TerminationCause.DELETED, null, locale, notes);
+        if (!notes.isEmpty()) {
+            log.warn("Workflow {} deleted in domain {} with Praxis cleanup warning: {}", id, domainId, notes.getFirst());
+        }
+    }
+
+    private void deleteInTransaction(String id, String domainId) {
         Workflow workflow = requireForUpdate(id, domainId);
         definitions.require(definitions.current(), CapabilityDefinitions.access(workflow, Verb.EDIT));
         if (Workflow.STATUS_ACTIVE.equals(workflow.getStatus())) {

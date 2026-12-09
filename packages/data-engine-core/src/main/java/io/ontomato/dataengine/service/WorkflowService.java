@@ -29,10 +29,27 @@ public interface WorkflowService {
      *
      * @throws IllegalArgumentException when a step names no role, no action, or an unknown action type
      */
-    Workflow activate(String id, String domainId, String principalId);
+    default Workflow activate(String id, String domainId, String principalId) {
+        return activate(id, domainId, principalId, null);
+    }
+
+    Workflow activate(String id, String domainId, String principalId, String locale);
 
     /** Withdraw the grants this version activated, and append the deactivation event. */
-    Workflow deactivate(String id, String domainId, String principalId);
+    default Workflow deactivate(String id, String domainId, String principalId) {
+        return deactivate(id, domainId, principalId, null);
+    }
 
-    void delete(String id, String domainId);
+    Workflow deactivate(String id, String domainId, String principalId, String locale);
+
+    default void delete(String id, String domainId) {
+        delete(id, domainId, null);
+    }
+
+    void delete(String id, String domainId, String locale);
+
+    /** Count active Praxis runs for this workflow, or null when Praxis is configured but unreachable. */
+    default Integer countActiveRuns(String id, String domainId) {
+        return 0;
+    }
 }

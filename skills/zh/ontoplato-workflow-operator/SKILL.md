@@ -138,7 +138,7 @@ node <this-skill>/scripts/client.mjs assign-item <runId> <workItemId> dept_leade
 node <this-skill>/scripts/client.mjs decide <stepId> approve "兼容旧固定步骤"
 node <this-skill>/scripts/client.mjs candidates <stepId>
 node <this-skill>/scripts/client.mjs assign <stepId> dept_leader1
-node <this-skill>/scripts/client.mjs runs [status]
+node <this-skill>/scripts/client.mjs runs [status] [--mine] [--workflow <workflowId>]
 node <this-skill>/scripts/client.mjs run-status <runId>
 ```
 
@@ -147,7 +147,8 @@ node <this-skill>/scripts/client.mjs run-status <runId>
 - `decide <stepId>` / `assign <stepId>` 仅为旧的固定步骤兼容接口。只要 `inbox` 项含 `workItemId`，必须使用 `decide-item` / `assign-item`。
 - 若审批通过后的下一步为 `fixed` 自动步骤且其执行主体不是当前决定人（例如 `requester`），该步骤不会越权代跑，而是暂停在 `waiting`（`assignedTo` 指向该执行主体），同时出现在 `run-status` 与执行主体的 `inbox`（`decider="fixed"`）中，由该执行主体使用本人凭据执行 `tick <runId>` 继续完成。
 - `assign-item` 受组织与改钉规则约束：已钉住的 WorkItem 仅当前承办人、Run 发起人或管理角色可改钉，同角色成员不得抢单。旧兼容 `assign <stepId> --clear` 只用于没有 canonical WorkItem 的旧 Run。
-- `run-status` 重点核对：`status`、`nodes[].status`（`routing` 表示 selector 正在选人）、`workItems[].status/actor/performer/decision/output/error`、`transitions[]` 与 `events[]`。`steps[]` 只作为兼容投影。
+- `runs` 与 `run-status` 均返回 `status`、`templateVersion`、`error`、`endedAt`。发起人查询自己发起的流程进度时可用 `runs --mine` 或 `run-status <runId>`；若流程发布新版本、停用或删除导致旧版在途实例被平台终止，`status` 为 `cancelled`，`error` 会明确记录终止原因（例如“流程已发布新版本 vN，本实例已终止，请按新版重新发起”），应原样告知发起人。
+- `run-status` 重点核对：`status`、`error`、`nodes[].status`（`routing` 表示 selector 正在选人）、`workItems[].status/actor/performer/decision/output/error`、`transitions[]` 与 `events[]`。`steps[]` 只作为兼容投影。
 
 ### 4.3 `actor`、selector 与 completionPolicy 运行时口径
 

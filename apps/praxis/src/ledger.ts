@@ -679,7 +679,8 @@ export class Ledger {
     const schema = await this.domains.schemaForDomain(domainId);
     return this.tx(async client => {
       const rows = await client.query(`SELECT id, background_credential FROM ${this.t(schema, "_workflow_run")}
-        WHERE background_state='queued' OR (background_state='running' AND background_lease_until < now())
+        WHERE status NOT IN ('completed','failed','cancelled')
+          AND (background_state='queued' OR (background_state='running' AND background_lease_until < now()))
         ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1`);
       const row = rows.rows[0];
       if (!row) return null;
@@ -707,14 +708,44 @@ export class Ledger {
 
   async listRuns(
     domainId: string,
-    filter: { status?: string; targetClass?: string; targetId?: string; limit?: number },
-  ): Promise<Array<Pick<RunRecord, "id" | "templateRef" | "status" | "requester" | "createdAt" | "updatedAt">>> {
+    filter: {
+      status?: string;
+      workflowId?: string;
+      requester?: string;
+      targetClass?: string;
+      targetId?: string;
+      limit?: number;
+    },
+  ): Promise<
+    Array<
+      Pick<
+        RunRecord,
+        | "id"
+        | "templateRef"
+        | "templateVersion"
+        | "status"
+        | "requester"
+        | "error"
+        | "endedAt"
+        | "createdAt"
+        | "updatedAt"
+      >
+    >
+  > {
     const schema = await this.domains.schemaForDomain(domainId);
     const where: string[] = [];
     const params: unknown[] = [];
     if (filter.status) {
       params.push(filter.status);
       where.push(`r.status = $${params.length}`);
+    }
+    if (filter.workflowId) {
+      params.push(`workflow:${filter.workflowId}`);
+      where.push(`r.template_ref = $${params.length}`);
+    }
+    if (filter.requester) {
+      params.push(filter.requester.trim().toLowerCase());
+      where.push(`LOWER(TRIM(r.requester)) = $${params.length}`);
     }
     if (filter.targetClass && filter.targetId) {
       params.push(filter.targetClass, filter.targetId);
@@ -723,7 +754,8 @@ export class Ledger {
       );
     }
     params.push(Math.min(Number(filter.limit ?? 50), 200));
-    const sql = `SELECT r.id, r.template_ref, r.status, r.requester, r.created_at, r.updated_at
+    const sql = `SELECT r.id, r.template_ref, r.template_version, r.status, r.requester,
+                        r.error, r.ended_at, r.created_at, r.updated_at
                    FROM ${this.t(schema, "_workflow_run")} r
                   ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
                   ORDER BY r.created_at DESC
@@ -732,11 +764,49 @@ export class Ledger {
     return result.rows.map((row) => ({
       id: row.id,
       templateRef: row.template_ref,
+      templateVersion: row.template_version ?? null,
       status: row.status,
       requester: row.requester,
+      error: row.error ?? null,
+      endedAt: iso(row.ended_at),
       createdAt: iso(row.created_at)!,
       updatedAt: iso(row.updated_at)!,
     }));
+  }
+
+  async countActiveWorkflowRuns(domainId: string, workflowId: string): Promise<number> {
+    const schema = await this.domains.schemaForDomain(domainId);
+    const result = await this.db.query(
+      `SELECT COUNT(*)::int AS count
+         FROM ${this.t(schema, "_workflow_run")}
+        WHERE template_ref = $1
+          AND status NOT IN ('completed','failed','cancelled')`,
+      [`workflow:${workflowId}`],
+    );
+    return Number(result.rows[0]?.count ?? 0);
+  }
+
+  async listActiveWorkflowRunIds(
+    domainId: string,
+    workflowId: string,
+    options: { supersededByVersion?: number } = {},
+  ): Promise<string[]> {
+    const schema = await this.domains.schemaForDomain(domainId);
+    const params: unknown[] = [`workflow:${workflowId}`];
+    let versionFilter = "";
+    if (options.supersededByVersion !== undefined) {
+      params.push(options.supersededByVersion);
+      versionFilter = ` AND (template_version IS NULL OR template_version < $${params.length})`;
+    }
+    const result = await this.db.query(
+      `SELECT id::text AS id
+         FROM ${this.t(schema, "_workflow_run")}
+        WHERE template_ref = $1
+          AND status NOT IN ('completed','failed','cancelled')${versionFilter}
+        ORDER BY created_at ASC`,
+      params,
+    );
+    return result.rows.map((row) => String(row.id));
   }
 
   async getWorkItem(runId: string, workItemId: string): Promise<WorkItemRecord | null> {
@@ -1718,10 +1788,13 @@ export class Ledger {
     const schema = await this.domains.schemaForDomain(domainId);
     return this.tx(async (client) => {
       const selected = await client.query(
-        `SELECT * FROM ${this.t(schema, "_assignment_request")}
-          WHERE status = 'pending' OR (status = 'running' AND lease_until < now())
-          ORDER BY created_at
-          FOR UPDATE SKIP LOCKED
+        `SELECT a.*
+           FROM ${this.t(schema, "_assignment_request")} a
+           JOIN ${this.t(schema, "_workflow_run")} r ON r.id = a.run_id
+          WHERE r.status NOT IN ('completed','failed','cancelled')
+            AND (a.status = 'pending' OR (a.status = 'running' AND a.lease_until < now()))
+          ORDER BY a.created_at
+          FOR UPDATE OF a SKIP LOCKED
           LIMIT 1`,
       );
       if (selected.rowCount === 0) return null;
@@ -1900,7 +1973,11 @@ export class Ledger {
     });
   }
 
-  async cancelRun(runId: string, reason: string | null = null): Promise<RunRecord> {
+  async cancelRun(
+    runId: string,
+    reason: string | null = null,
+    details?: Record<string, unknown>,
+  ): Promise<RunRecord> {
     const schema = await this.domains.schemaForRun(runId);
     await this.tx(async (client) => {
       const current = await client.query(
@@ -1913,7 +1990,11 @@ export class Ledger {
       await client.query(
         `UPDATE ${this.t(schema, "_workflow_run")}
             SET status = 'cancelled', error = COALESCE($2, error),
-                ended_at = now(), updated_at = now()
+                ended_at = now(), updated_at = now(),
+                background_state = CASE WHEN background_state IS NOT NULL THEN 'finished' ELSE NULL END,
+                background_credential = NULL,
+                background_lease = NULL,
+                background_lease_until = NULL
           WHERE id = $1`,
         [runId, reason],
       );
@@ -1942,12 +2023,31 @@ export class Ledger {
         [runId, reason],
       );
       await client.query(
+        `UPDATE ${this.t(schema, "_step_run")}
+            SET status = 'skipped', error = COALESCE($2, error),
+                ended_at = now()
+          WHERE run_id = $1
+            AND status NOT IN ('done','failed','skipped')`,
+        [runId, reason],
+      );
+      await client.query(
+        `UPDATE ${this.t(schema, "_assignment_request")}
+            SET status = 'failed', error = COALESCE($2, error),
+                lease_until = NULL, updated_at = now()
+          WHERE run_id = $1
+            AND status IN ('pending','running')`,
+        [runId, reason],
+      );
+      await client.query(
         `UPDATE ${this.t(schema, "_case")}
             SET status = 'cancelled', updated_at = now()
           WHERE run_id = $1 AND status = 'open'`,
         [runId],
       );
-      await this.appendEvent(client, schema, runId, null, "run.cancelled", { reason });
+      await this.appendEvent(client, schema, runId, null, "run.cancelled", {
+        ...(details ?? {}),
+        reason,
+      });
     });
     const run = await this.getRun(runId);
     if (!run) throw new Error("Run not found");
