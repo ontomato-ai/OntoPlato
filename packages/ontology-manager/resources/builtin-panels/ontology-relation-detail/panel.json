@@ -98,6 +98,84 @@
         "rel.loadError": "读取关系类型失败，请稍后重试",
         "card.from": "来源对象",
         "card.to": "目标对象"
+      },
+      "zh-TW": {
+        "rel.back": "返回關係類型",
+        "rel.delete": "刪除",
+        "rel.basicInfo": "基本資訊",
+        "rel.connections": "物件連接",
+        "rel.connectionNote": "關係連接來源物件和目標物件，可維護關係說明及關聯欄位。",
+        "rel.loading": "正在讀取這條關係類型…",
+        "rel.forbidden": "目前帳號無權讀取這條關係類型。",
+        "rel.missing": "關係類型不存在或已刪除",
+        "rel.loadError": "讀取關係類型失敗，請稍後重試",
+        "card.from": "來源物件",
+        "card.to": "目標物件"
+      },
+      "ja": {
+        "rel.back": "リレーションタイプ一覧へ戻る",
+        "rel.delete": "削除",
+        "rel.basicInfo": "基本情報",
+        "rel.connections": "オブジェクトの接続",
+        "rel.connectionNote": "リレーションは起点オブジェクトと終点オブジェクトを結びます。ここで説明と結合フィールドを管理します。",
+        "rel.loading": "リレーションタイプを読み込み中…",
+        "rel.forbidden": "このリレーションタイプを参照する権限がありません。",
+        "rel.missing": "リレーションタイプが存在しないか、削除されています",
+        "rel.loadError": "リレーションタイプの読み込みに失敗しました。もう一度お試しください。",
+        "card.from": "起点オブジェクト",
+        "card.to": "終点オブジェクト"
+      },
+      "ar": {
+        "rel.back": "العودة إلى أنواع العلاقات",
+        "rel.delete": "حذف",
+        "rel.basicInfo": "المعلومات الأساسية",
+        "rel.connections": "اتصالات الكائنات",
+        "rel.connectionNote": "تربط العلاقات كائنًا مصدرًا بكائن هدف؛ يمكنك هنا إدارة الوصف وحقول الربط.",
+        "rel.loading": "جارٍ تحميل نوع العلاقة…",
+        "rel.forbidden": "لا يملك حسابك صلاحية قراءة نوع العلاقة هذا.",
+        "rel.missing": "نوع العلاقة غير موجود أو تم حذفه",
+        "rel.loadError": "تعذّر تحميل نوع العلاقة. يُرجى المحاولة مرة أخرى.",
+        "card.from": "الكائن المصدر",
+        "card.to": "الكائن الهدف"
+      },
+      "fr": {
+        "rel.back": "Retour aux types de relations",
+        "rel.delete": "Supprimer",
+        "rel.basicInfo": "Informations de base",
+        "rel.connections": "Connexions d'objets",
+        "rel.connectionNote": "Les relations relient un objet source à un objet cible ; gérez ici la description et les champs de jointure.",
+        "rel.loading": "Chargement du type de relation…",
+        "rel.forbidden": "Votre compte n'a pas l'autorisation de lire ce type de relation.",
+        "rel.missing": "Le type de relation n'existe pas ou a été supprimé",
+        "rel.loadError": "Échec du chargement du type de relation. Veuillez réessayer.",
+        "card.from": "Objet source",
+        "card.to": "Objet cible"
+      },
+      "de": {
+        "rel.back": "Zurück zu Beziehungstypen",
+        "rel.delete": "Löschen",
+        "rel.basicInfo": "Grundinformationen",
+        "rel.connections": "Objektverbindungen",
+        "rel.connectionNote": "Beziehungen verbinden ein Quellobjekt mit einem Zielobjekt; hier pflegen Sie die Beschreibung und die Join-Felder.",
+        "rel.loading": "Beziehungstyp wird geladen…",
+        "rel.forbidden": "Ihr Konto hat keine Berechtigung zum Lesen dieses Beziehungstyps.",
+        "rel.missing": "Beziehungstyp existiert nicht oder wurde gelöscht",
+        "rel.loadError": "Der Beziehungstyp konnte nicht geladen werden. Bitte versuchen Sie es erneut.",
+        "card.from": "Quellobjekt",
+        "card.to": "Zielobjekt"
+      },
+      "it": {
+        "rel.back": "Torna ai tipi di relazione",
+        "rel.delete": "Elimina",
+        "rel.basicInfo": "Informazioni di base",
+        "rel.connections": "Connessioni tra oggetti",
+        "rel.connectionNote": "Le relazioni collegano un oggetto di origine a un oggetto di destinazione; qui puoi gestire la descrizione e i campi di join.",
+        "rel.loading": "Caricamento tipo di relazione…",
+        "rel.forbidden": "Il tuo account non dispone dell'autorizzazione per leggere questo tipo di relazione.",
+        "rel.missing": "Il tipo di relazione non esiste o è stato eliminato",
+        "rel.loadError": "Impossibile caricare il tipo di relazione. Riprova.",
+        "card.from": "Oggetto di origine",
+        "card.to": "Oggetto di destinazione"
       }
     }
   }
