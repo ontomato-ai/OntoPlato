@@ -28,7 +28,7 @@ public final class FusionTables {
     private static final int MAX_LIMIT = 500;
     private static final int MAX_COLUMNS = 500;
 
-    public static Map<String, Object> tables(Object businessConfigService, String schema, Integer limit, String cursor) {
+    public static Map<String, Object> tables(Object businessConfigService, String schema, Integer limit, String cursor, String datasourceId) {
         if (businessConfigService == null) return error(503, "config service unavailable");
         try {
             Object user = Class.forName("io.ontomato.dataengine.util.SystemUtils")
@@ -39,16 +39,22 @@ public final class FusionTables {
             if (config == null) return error(503, "domain configuration unavailable");
 
             String adapter = String.valueOf(config.getClass().getMethod("getDataAdapter").invoke(config));
-            if (!POSTGRESQL.equals(adapter))
-                return error(501, "adapter not supported by this endpoint: " + adapter);
-
-            @SuppressWarnings("unchecked")
-            Map<String, Map<String, String>> connections =
-                    (Map<String, Map<String, String>>) config.getClass()
-                            .getMethod("getDataAdapterConnections").invoke(config);
-            Map<String, String> connection = connections == null ? null : connections.get(POSTGRESQL);
-            if (connection == null || connection.get("url") == null)
-                return error(503, "no postgresql connection is configured for this domain");
+            Map<String, String> connection;
+            if ("multi".equals(adapter)) {
+                connection = multiSourceConnection(config, datasourceId);
+                if (connection == null)
+                    return error(501, "adapter not supported by this endpoint for the requested source");
+            } else {
+                if (!POSTGRESQL.equals(adapter))
+                    return error(501, "adapter not supported by this endpoint: " + adapter);
+                @SuppressWarnings("unchecked")
+                Map<String, Map<String, String>> connections =
+                        (Map<String, Map<String, String>>) config.getClass()
+                                .getMethod("getDataAdapterConnections").invoke(config);
+                connection = connections == null ? null : connections.get(POSTGRESQL);
+                if (connection == null || connection.get("url") == null)
+                    return error(503, "no postgresql connection is configured for this domain");
+            }
 
             String url = jdbcUrl(connection.get("url"));
             int requested = limit == null ? 0 : limit;
@@ -61,6 +67,31 @@ public final class FusionTables {
         } catch (Exception e) {
             return error(502, "source unreachable: " + e.getMessage());
         }
+    }
+
+    /**
+     * The requested source of a multi-source domain, or its first source when no
+     * id is given. Only PostgreSQL sources are understood here; any other type
+     * leaves the caller to report it.
+     */
+    private static Map<String, String> multiSourceConnection(Object config, String datasourceId) throws ReflectiveOperationException {
+        Object definition = config.getClass().getMethod("getMultiDataSource").invoke(config);
+        if (definition == null) return null;
+        Object sources = definition.getClass().getMethod("getDataSources").invoke(definition);
+        if (!(sources instanceof java.util.List<?> list) || list.isEmpty()) return null;
+        Object chosen = null;
+        for (Object entry : list) {
+            String id = String.valueOf(entry.getClass().getMethod("getId").invoke(entry));
+            if (datasourceId == null || datasourceId.isBlank() || datasourceId.equals(id)) { chosen = entry; break; }
+        }
+        if (chosen == null) return null;
+        String type = String.valueOf(chosen.getClass().getMethod("getAdapterType").invoke(chosen));
+        if (!POSTGRESQL.equals(type)) return null;
+        Object raw = chosen.getClass().getMethod("getConnection").invoke(chosen);
+        if (!(raw instanceof Map<?, ?> map)) return null;
+        @SuppressWarnings("unchecked")
+        Map<String, String> connection = (Map<String, String>) map;
+        return connection.get("url") == null ? null : connection;
     }
 
     /** {@code jdbc:postgresql://host:port/db} → {@code jdbc:postgresql://host:port/db} (driver accepts both). */
