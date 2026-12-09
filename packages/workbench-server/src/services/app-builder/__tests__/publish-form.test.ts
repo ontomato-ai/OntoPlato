@@ -216,11 +216,11 @@ describe("app-builder publish create form", () => {
     expect(refreshed.values).not.toHaveProperty("commit");
   });
 
-  it("leaves the form open while conversations run, preselects a chosen commit, and publishes without run ownership", async () => {
+  it("leaves the form open while conversations run, keeps a chosen commit, and publishes without run ownership", async () => {
     const adapter = new ApplicationBuilderReadAdapter(owner, credentials);
     const commits = [{ id: commitB, parentIds: [commitA], message: "Build main panel", createdAt: "2026-12-03T00:01:00Z" }];
     const busy = makeDetail({ published: true, busy: true, activeRunCount: 2 });
-    const form = adapter.presentBuilderPublishForm(busy, commits, undefined, commitB);
+    const form = adapter.presentBuilderPublishForm(busy, commits, { appId: "app-demo", icon: "box", commit: commitB });
     expect(form.fields.some(field => field.readOnly && field.path !== "/appId")).toBe(false);
     expect(form.values.commit).toBe(commitB);
 
@@ -234,7 +234,7 @@ describe("app-builder publish create form", () => {
   it("declares publishForm in app-builder panel.json as a create form with localized Publish labels across all locales", () => {
     const panelPath = path.resolve(process.cwd(), "../workbench-ui/resources/builtin-panels/app-builder/panel.json");
     const panel = JSON.parse(readFileSync(panelPath, "utf8")) as {
-      manifest: { members: { publishForm: Record<string, unknown> } };
+      manifest: { members: Record<string, Record<string, unknown>> };
       content: { messages: Record<string, Record<string, string>> };
     };
     const publishForm = panel.manifest.members.publishForm;
@@ -246,13 +246,17 @@ describe("app-builder publish create form", () => {
           read: "builderPublishForm",
           params: {
             appId: { state: "app", field: "primaryKey" },
-            defaultCommit: { state: "publishCommit" },
           },
         },
       },
       operation: APPLICATION_PUBLISH_BUILDER_SOURCE,
       config: { actions: "footer", submitLabel: "action.publish" },
     });
+
+    const historyItems = (panel.manifest.members.sourceCommits?.config as {
+      rowActions?: { items?: Array<{ id?: string }> } } | undefined)?.rowActions?.items ?? [];
+    expect(historyItems.some(item => item.id === "publishCommit")).toBe(false);
+
     expect(publishForm).not.toHaveProperty("target");
     expect(publishForm.data).not.toHaveProperty("form");
 

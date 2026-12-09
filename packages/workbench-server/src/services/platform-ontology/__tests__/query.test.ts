@@ -1740,7 +1740,7 @@ describe("platform-ontology composite query", () => {
       { type: ONTOLOGY_TYPE, name: "governanceCenter", parameters: role },
     ]);
     const authorization = {
-      stepNo: 2, version: 3, scope: "self_organization", scopeLabel: "本人所在组织", scopeField: "Order.orgId",
+      stepNo: 2, version: 3, scope: "self_organization", scopeLabel: "仅所在组织", scopeField: "Order.orgId",
     };
     await expect(outgoing.present(owner, [
       { status: "ready", payload: { links, workflows: workflows.payload } }, roleCenter,
@@ -3143,7 +3143,7 @@ describe("platform-ontology composite query", () => {
           stepNo: 2,
           version: 3,
           scope: "self_organization",
-          scopeLabel: "本人所在组织",
+          scopeLabel: "仅所在组织",
           scopeField: "Order.orgId",
         },
       }),
@@ -3632,7 +3632,7 @@ describe("platform-ontology composite query", () => {
       verb: "EXECUTE",
       verbLabel: "可执行",
       scope: "self_organization",
-      scopeLabel: "本人所在组织",
+      scopeLabel: "仅所在组织",
       scopeField: "Order.orgId",
     });
     expect(policyCenter.edges.find((edge) => edge.relationKind === "permission-policy.can-use-object"
@@ -3670,7 +3670,7 @@ describe("platform-ontology composite query", () => {
       scope: { kind: "self_organization", className: "Order", field: "orgId" } };
     const authorization = {
       verb: "ENTER", verbLabel: "可进入", entry: grant.targetKey, entryLabel: "use-main",
-      scope: "self_organization", scopeLabel: "本人所在组织", scopeField: "Order.orgId",
+      scope: "self_organization", scopeLabel: "仅所在组织", scopeField: "Order.orgId",
     };
     const ends = { from: PERMISSION_POLICY, to: APPLICATION };
     const outgoing = (await prepareRegisteredOntologyRead(selection, owner, credentials,
@@ -3737,7 +3737,7 @@ describe("platform-ontology composite query", () => {
       total: 2, edges: [
         { relationKind: actionKind, direction: "outgoing", authorization: { verb: "EDIT", verbLabel: "可编辑" } },
         { relationKind: actionKind, direction: "outgoing", authorization: {
-          verb: "EXECUTE", scope: "self_organization", scopeLabel: "本人所在组织", scopeField: "Order.orgId",
+          verb: "EXECUTE", scope: "self_organization", scopeLabel: "仅所在组织", scopeField: "Order.orgId",
         } },
       ], neighbors: [{ ...action, label: actionName.name }, { primaryKey: "act-2", label: "act-2" }],
     });
