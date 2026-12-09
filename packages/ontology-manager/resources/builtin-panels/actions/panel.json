@@ -238,7 +238,7 @@
         "sandbox.passed": "已成功建立並刪除探測表。",
         "sandbox.failed": "取得建表與刪表權限後才能試跑或發佈動作。{reason}",
         "sandbox.unsupported": "目前的資料來源類型不支援寫入動作。唯讀資料來源不會建立探測物件。",
-        "column.function": "關聯函數",
+        "column.function": "關聯函式",
         "column.origin": "來源",
         "column.status": "狀態",
         "column.createdBy": "建立者",
