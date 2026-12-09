@@ -189,7 +189,7 @@
         "path": "/permissions/organization",
         "icon": "building-2",
         "inputs": {
-          "policiesPath": { "literal": "/permissions/policies" }
+          "memberDetailPath": { "literal": "/permissions/members/detail" }
         },
         "names": {
           "en": "Organization",
