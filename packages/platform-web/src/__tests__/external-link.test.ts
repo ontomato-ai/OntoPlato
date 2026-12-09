@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
-import { ElMessageBox } from "element-plus";
-import { clearExternalLinkTab, copyExternalLink, externalLinkOf, externalLinkTab, rememberExternalLinkTab, writeClipboard } from "../external-link";
+import { ElMessage, ElMessageBox } from "element-plus";
+import { clearExternalLinkTab, copyExternalLink, externalLinkOf, externalLinkTab, rememberExternalLinkTab } from "../external-link";
 
 /*
  * An entry's external link is its own address with the flag (big main's ruling, 2026-11-21): the state the reader is at
@@ -34,15 +34,19 @@ it("copies without the clipboard API, and shows the link when nothing copies it"
   });
   Object.defineProperty(document, "execCommand", { value: execCommand, configurable: true });
   try {
-    expect(await writeClipboard("https://ontomato.example/#/a?standalone=1")).toBe(true);
-    expect(copied).toEqual(["copy:https://ontomato.example/#/a?standalone=1"]);
+    const success = vi.spyOn(ElMessage, "success").mockImplementation(() => undefined as never);
+    await copyExternalLink("/a", { copied: "Copied", title: "Copy external link", failed: "Copy failed. Select and copy it manually." });
+    expect(copied).toEqual([`copy:${window.location.origin}${window.location.pathname}#/a?standalone=1`]);
+    expect(success).toHaveBeenCalledWith("Copied");
     // The field is gone once it has served.
     expect(document.querySelector("textarea")).toBeNull();
 
     execCommand.mockReturnValue(false);
+    success.mockClear();
     const alert = vi.spyOn(ElMessageBox, "alert").mockResolvedValue("confirm" as never);
-    await copyExternalLink("/applications/app-school/orders", { copied: "Copied", title: "Copy external link" });
-    expect(alert).toHaveBeenCalledWith(expect.stringMatching(/#\/applications\/app-school\/orders\?standalone=1$/), "Copy external link");
+    await copyExternalLink("/applications/app-school/orders", { copied: "Copied", title: "Copy external link", failed: "Copy failed. Select and copy it manually." });
+    expect(alert).toHaveBeenCalledWith(expect.stringMatching(/^Copy failed\. Select and copy it manually\.\n[\s\S]*#\/applications\/app-school\/orders\?standalone=1$/), "Copy external link");
+    expect(success).not.toHaveBeenCalled();
   } finally {
     if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard);
     else delete (navigator as { clipboard?: unknown }).clipboard;

@@ -1592,6 +1592,46 @@
     "value": "未使用"
   },
   {
+    "key": "PanelForm.publicationAccess",
+    "value": "利用範囲"
+  },
+  {
+    "key": "PanelForm.publicationAccess.help",
+    "value": "初回公開時にこの指標を利用できる対象を選択します"
+  },
+  {
+    "key": "PanelForm.publicationAccess.domain",
+    "value": "ドメイン全メンバー"
+  },
+  {
+    "key": "PanelForm.publicationAccess.policy",
+    "value": "指定オブジェクトポリシー"
+  },
+  {
+    "key": "PanelForm.publicationAccess.policyId",
+    "value": "オブジェクトポリシー"
+  },
+  {
+    "key": "PanelForm.publicationAccess.noPolicies",
+    "value": "このドメインに選択可能なオブジェクトポリシーがありません"
+  },
+  {
+    "key": "PanelForm.publicationAccess.required",
+    "value": "初回公開の利用範囲を選択してください"
+  },
+  {
+    "key": "PanelForm.publicationAccess.invalidKind",
+    "value": "利用範囲はドメイン全メンバーまたは指定オブジェクトポリシーのみ選択できます"
+  },
+  {
+    "key": "PanelForm.publicationAccess.policyRequired",
+    "value": "オブジェクトポリシーを選択してください"
+  },
+  {
+    "key": "PanelForm.publicationAccess.invalidPolicy",
+    "value": "選択されたオブジェクトポリシーは存在しないか、オブジェクトポリシーではありません"
+  },
+  {
     "key": "PanelForm.matchQuestions",
     "value": "一致質問"
   },

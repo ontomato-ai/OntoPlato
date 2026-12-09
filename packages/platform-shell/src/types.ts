@@ -123,6 +123,7 @@ export interface PlatformShellLabels {
   collapse?: string;
   /** The header's item that copies the entry's external link, and what it says once copied. */
   copyExternalLink: string;
+  copyFailedManual: string;
   externalLinkCopied: string;
   /** Name of the control that expands the rail. */
   expandRail: string;

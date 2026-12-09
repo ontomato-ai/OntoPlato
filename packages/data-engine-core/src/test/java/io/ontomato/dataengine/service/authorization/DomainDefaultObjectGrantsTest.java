@@ -6,13 +6,19 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.ontomato.dataengine.dao.sys.CSysPost;
 import io.ontomato.dataengine.dao.sys.SysPost;
 import io.ontomato.dataengine.dao.sys.SysPostDao;
+import io.ontomato.dataengine.dao.sys.SysRolePostRlt;
 import io.ontomato.dataengine.dao.sys.SysRolePostRltDao;
+import io.ontomato.dataengine.service.sys.PostSvc;
+import io.ontomato.dataengine.service.sys.impl.PostSvcImpl;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
@@ -81,8 +87,8 @@ class DomainDefaultObjectGrantsTest {
         var members = mock(DomainMemberPolicy.class);
         when(members.require("d")).thenReturn(new PolicyRef("member-role", "member-policy", PolicyKind.OBJECT));
         var newDomainStore = mock(JdbcAuthorizationStore.class);
-        var posts = mock(SysPostDao.class);
-        when(posts.insert(any(SysPost.class))).thenReturn("user-policy", "admin-policy");
+        var posts = mock(PostSvc.class);
+        when(posts.createPresetPolicy(any(SysPost.class))).thenReturn("user-policy", "admin-policy");
         var links = mock(SysRolePostRltDao.class);
         var policies = new ApplicationEntryPolicies(members, newDomainStore, posts, links);
 
@@ -134,6 +140,53 @@ class DomainDefaultObjectGrantsTest {
                 .filter(g -> g.verb() == Verb.CREATE)
                 .collect(Collectors.toSet());
         assertEquals(newDomainMemberCreateGrants, Set.copyOf(prepareCaptor.getAllValues()));
+    }
+
+    @Test
+    void grantRoleDefaultsSucceedsWithSuffixedPresetPolicyWhenSameNameObjectPolicyExists() {
+        var stored = new ArrayList<SysPost>();
+        var existing = new SysPost();
+        existing.setId("manual-obj-policy");
+        existing.setDomainId("d");
+        existing.setPostName("Application entries (Analyst)");
+        existing.setPostType(PolicyTypes.OBJECT);
+        existing.setParentId("0");
+        existing.setFullData(0);
+        stored.add(existing);
+
+        var postDao = mock(SysPostDao.class);
+        when(postDao.queryList(any(CSysPost.class))).thenAnswer(call -> {
+            CSysPost query = call.getArgument(0);
+            return stored.stream()
+                    .filter(row -> query.getDomainIdEqual() == null || query.getDomainIdEqual().equals(row.getDomainId()))
+                    .filter(row -> query.getPostType() == null || Objects.equals(query.getPostType(), row.getPostType()))
+                    .filter(row -> query.getPostNameEqual() == null || query.getPostNameEqual().equals(row.getPostName()))
+                    .toList();
+        });
+        when(postDao.insert(any(SysPost.class))).thenAnswer(call -> {
+            SysPost inserted = call.getArgument(0);
+            inserted.setId("preset-policy-2");
+            stored.add(inserted);
+            return inserted.getId();
+        });
+
+        var members = mock(DomainMemberPolicy.class);
+        var store = mock(JdbcAuthorizationStore.class);
+        var links = mock(SysRolePostRltDao.class);
+        var postSvc = new PostSvcImpl(postDao, null, links, members);
+        var entries = new ApplicationEntryPolicies(members, store, postSvc, links);
+
+        entries.grantRoleDefaults("d", "role-analyst", "Analyst", Set.of("browser/browser-data"), Set.of());
+
+        assertEquals(2, stored.size());
+        assertEquals("Application entries (Analyst) 2", stored.get(1).getPostName());
+        assertEquals(PolicyTypes.OBJECT, stored.get(1).getPostType());
+        var linkCaptor = ArgumentCaptor.forClass(SysRolePostRlt.class);
+        verify(links).insert(linkCaptor.capture());
+        assertEquals("role-analyst", linkCaptor.getValue().getRoleId());
+        assertEquals("preset-policy-2", linkCaptor.getValue().getPostId());
+        verify(store).grantObject(new ObjectGrant("preset-policy-2",
+                new ObjectTarget("d", Kind.ENTRY, "browser/browser-data"), Verb.ENTER, null));
     }
 
     private static Set<String> readStrings(com.fasterxml.jackson.databind.JsonNode array) {

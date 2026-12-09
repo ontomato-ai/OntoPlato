@@ -873,23 +873,43 @@ public class MetricViewServiceImpl implements MetricViewService {
     } else {
       throw new IllegalArgumentException("target.kind: expected object or draft");
     }
+    boolean everPublished = existing
+        && (metric.isPreviouslyPublished() || MetricView.STATUS_PUBLISHED.equals(metric.getStatus()));
+    boolean neverPublished = !everPublished;
     JSONObject values = request.getJSONObject("values");
     // A stored metric and a refresh carry no verdict; an incoming draft is checked and its errors returned with it.
     List<ObjectNode> errors = List.of();
     JSONObject current = PanelFormFields.definitionValues(metric, !existing);
     FunctionForm.labelColumnsFromAnalysis(current.getJSONObject("function"));
+    boolean hasIncomingValues = values != null;
     if (values == null) {
       values = current;
     } else {
       // Submitted values are laid over the current definition: a field a draft leaves out keeps its value.
       values = PanelFormFields.withDraft(current, values);
-      if (request.get("changedField") == null) errors = MetricViewForm.fieldErrors(values);
+    }
+    boolean needsPublicationAccess = neverPublished && MetricView.STATUS_PUBLISHED.equals(values.getString("status"));
+    List<AuthorizationPolicies.ObjectPolicyCandidate> policyCandidates = List.of();
+    if (needsPublicationAccess) {
+      policyCandidates = firstPublication.objectPolicyCandidates(domainId);
+      if (values.get("publicationAccess") == null) {
+        values.put("publicationAccess", JSONObject.of("kind", "domain"));
+      } else if (values.get("publicationAccess") instanceof JSONObject access
+          && "domain".equals(access.getString("kind"))) {
+        access.remove("policyId");
+      }
+    } else {
+      values.remove("publicationAccess");
+    }
+    if (hasIncomingValues && request.get("changedField") == null) {
+      errors = MetricViewForm.fieldErrors(values, needsPublicationAccess, policyCandidates, lang, langService);
     }
     String readOnlyReason = null;
     if (metric.isWorkflowPending()) readOnlyReason = langService.get(lang, "PanelForm.readOnly.workflowPending");
     else if (MetricView.ORIGIN_SYSTEM.equals(metric.getOrigin()))
       readOnlyReason = langService.get(lang, "MetricView.cannotModifySystem");
-    return MetricViewForm.describe(values, errors, readOnlyReason, lang, langService);
+    return MetricViewForm.describe(
+        values, errors, readOnlyReason, neverPublished, needsPublicationAccess, policyCandidates, lang, langService);
   }
 
   @Override

@@ -134,6 +134,33 @@ describe("metric and function panel server operations", () => {
     expect(JSON.parse(String(fn.sent[0]?.init.body))).toEqual({ name: "Revenue query", id: "f1" });
   });
 
+  it("preserves publicationAccess from form values and accepts an explicit top-level publicationAccess", async () => {
+    const fromForm = hostWith(() => Response.json({ success: true, data: { id: "m1", name: "Revenue" } }));
+    await write(`${METRIC_VIEW}.save`).execute(fromForm.host, metricTarget, {
+      values: { status: "PUBLISHED", publicationAccess: { kind: "policy", policyId: "pol-1" } },
+      submittedFields: ["/status", "/publicationAccess/kind", "/publicationAccess/policyId"],
+    });
+    expect(JSON.parse(String(fromForm.sent[0]?.init.body))).toEqual({
+      id: "m1",
+      status: "PUBLISHED",
+      publicationAccess: { kind: "policy", policyId: "pol-1" },
+      submittedFields: ["/status", "/publicationAccess/kind", "/publicationAccess/policyId"],
+    });
+
+    const fromTopLevel = hostWith(() => Response.json({ success: true, data: { id: "m1", name: "Revenue" } }));
+    await write(`${METRIC_VIEW}.save`).execute(fromTopLevel.host, metricTarget, {
+      values: { status: "PUBLISHED" },
+      publicationAccess: { kind: "domain" },
+      submittedFields: ["/status"],
+    });
+    expect(JSON.parse(String(fromTopLevel.sent[0]?.init.body))).toEqual({
+      id: "m1",
+      status: "PUBLISHED",
+      publicationAccess: { kind: "domain" },
+      submittedFields: ["/status"],
+    });
+  });
+
   it("keeps an uncoded write error as a known failure", async () => {
     const operation = write(`${METRIC_VIEW}.save`);
     const { host } = hostWith(() => Response.json({ success: false, message: "The definition store could not complete the write" }));

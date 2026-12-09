@@ -12,7 +12,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.alibaba.fastjson2.JSONObject;
+import io.ontomato.dataengine.config.BaseControllerAdvice;
+import io.ontomato.dataengine.config.ControllerConst;
 import io.ontomato.dataengine.core.bean.User;
+import io.ontomato.dataengine.service.OwnerFieldRefusal;
+import io.ontomato.dataengine.service.sys.PostSvc;
 import io.ontomato.dataengine.service.sys.panel.PermissionPolicyGovernancePanelSvc;
 import io.ontomato.dataengine.service.sys.panel.UserGovernancePanelSvc;
 import io.ontomato.dataengine.util.SystemUtils;
@@ -112,6 +116,73 @@ class GovernancePanelControllerTest {
                     .andExpect(status().isOk())
                     .andExpect(content().json("""
                             {"success":false,"code":"FORBIDDEN","message":"Management permission denied"}
+                            """, org.springframework.test.json.JsonCompareMode.STRICT));
+        }
+    }
+
+    @Test
+    void serializesDuplicatePolicyNameRefusalOnPostNameField() throws Exception {
+        User caller = mock(User.class);
+        when(caller.getDomainId()).thenReturn("d1");
+        PermissionPolicyGovernancePanelSvc policies = mock(PermissionPolicyGovernancePanelSvc.class);
+        when(policies.save(eq(caller), any(), any()))
+                .thenThrow(new OwnerFieldRefusal(PostSvc.POLICY_NAME_EXISTS, "/postName", "already_exists", "该类型下已有同名策略"));
+        var mvc = MockMvcBuilders.standaloneSetup(new GovernancePanelController(null, null, policies, null, null))
+                .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
+
+        try (var identity = mockStatic(SystemUtils.class)) {
+            identity.when(SystemUtils::getCurUser).thenReturn(caller);
+            mvc.perform(post("/panel/governance/policies/save")
+                    .header(ControllerConst.LANG_HEADER_KEY, "zh-CN")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                            {
+                              "values": {"postName": "对象权限", "postType": 3}
+                            }
+                            """))
+                    .andExpect(status().isOk())
+                    .andExpect(content().json("""
+                            {
+                              "success": false,
+                              "code": "POLICY_NAME_EXISTS",
+                              "message": "该类型下已有同名策略",
+                              "errors": [
+                                {"field": "/postName", "code": "already_exists", "message": "该类型下已有同名策略"}
+                              ]
+                            }
+                            """, org.springframework.test.json.JsonCompareMode.STRICT));
+        }
+    }
+
+    @Test
+    void postApiSerializesDuplicatePolicyNameRefusalOnPostNameField() throws Exception {
+        User caller = mock(User.class);
+        when(caller.getDomainId()).thenReturn("d1");
+        PostSvc postSvc = mock(PostSvc.class);
+        when(postSvc.saveOrUpdate(any(), eq("zh-CN")))
+                .thenThrow(new OwnerFieldRefusal(PostSvc.POLICY_NAME_EXISTS, "/postName", "already_exists", "该类型下已有同名策略"));
+        var mvc = MockMvcBuilders.standaloneSetup(new PostController(postSvc))
+                .setControllerAdvice(new BaseControllerAdvice())
+                .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
+
+        try (var identity = mockStatic(SystemUtils.class)) {
+            identity.when(SystemUtils::getCurUser).thenReturn(caller);
+            mvc.perform(post("/post/saveOrUpdate")
+                    .header(ControllerConst.LANG_HEADER_KEY, "zh-CN")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                            {"postName": "对象权限", "postType": 3}
+                            """))
+                    .andExpect(status().isOk())
+                    .andExpect(content().json("""
+                            {
+                              "success": false,
+                              "code": "POLICY_NAME_EXISTS",
+                              "message": "该类型下已有同名策略",
+                              "errors": [
+                                {"field": "/postName", "code": "already_exists", "message": "该类型下已有同名策略"}
+                              ]
+                            }
                             """, org.springframework.test.json.JsonCompareMode.STRICT));
         }
     }

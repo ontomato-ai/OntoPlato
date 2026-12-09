@@ -1592,6 +1592,46 @@
     "value": "未使用"
   },
   {
+    "key": "PanelForm.publicationAccess",
+    "value": "使用範圍"
+  },
+  {
+    "key": "PanelForm.publicationAccess.help",
+    "value": "首次發布時決定誰可以使用此指標"
+  },
+  {
+    "key": "PanelForm.publicationAccess.domain",
+    "value": "本網域全員"
+  },
+  {
+    "key": "PanelForm.publicationAccess.policy",
+    "value": "指定物件策略"
+  },
+  {
+    "key": "PanelForm.publicationAccess.policyId",
+    "value": "物件策略"
+  },
+  {
+    "key": "PanelForm.publicationAccess.noPolicies",
+    "value": "目前網域尚無可選的物件策略"
+  },
+  {
+    "key": "PanelForm.publicationAccess.required",
+    "value": "首次發布請選擇使用範圍"
+  },
+  {
+    "key": "PanelForm.publicationAccess.invalidKind",
+    "value": "使用範圍僅支援本網域全員或指定物件策略"
+  },
+  {
+    "key": "PanelForm.publicationAccess.policyRequired",
+    "value": "請選擇一個物件策略"
+  },
+  {
+    "key": "PanelForm.publicationAccess.invalidPolicy",
+    "value": "所選物件策略不存在或不是入口與物件權限策略"
+  },
+  {
     "key": "PanelForm.matchQuestions",
     "value": "匹配問題"
   },

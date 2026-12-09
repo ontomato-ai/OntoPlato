@@ -51,6 +51,7 @@ public class AuthorizationPolicies {
 
     public enum PublicationStatus { granted, pending }
     public record AgentAccess(boolean shared, List<AgentPolicyGrant> grants) {}
+    public record ObjectPolicyCandidate(String id, String name) {}
 
     private final JdbcAuthorizationStore store;
     private final ManagementOperations operations;
@@ -102,6 +103,11 @@ public class AuthorizationPolicies {
     public void requireSelection(Selection selection) {
         if (selection == null)
             throw new OwnerRefusal("FIRST_PUBLICATION_AUDIENCE_REQUIRED", "Choose who can use this definition on first publication.");
+    }
+
+    /** Non-reserved entry-and-object policies in the domain that may receive object grants. */
+    public List<ObjectPolicyCandidate> objectPolicyCandidates(String domainId) {
+        return store.objectPolicyCandidates(domainId);
     }
 
     public void grantUse(SubjectContext subject, ObjectTarget target, Selection selection) {

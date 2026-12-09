@@ -1592,6 +1592,46 @@
     "value": "غير مستخدم"
   },
   {
+    "key": "PanelForm.publicationAccess",
+    "value": "نطاق الاستخدام"
+  },
+  {
+    "key": "PanelForm.publicationAccess.help",
+    "value": "اختر من يمكنه استخدام هذا المؤشر عند النشر الأول"
+  },
+  {
+    "key": "PanelForm.publicationAccess.domain",
+    "value": "جميع أعضاء النطاق"
+  },
+  {
+    "key": "PanelForm.publicationAccess.policy",
+    "value": "سياسة كائن محددة"
+  },
+  {
+    "key": "PanelForm.publicationAccess.policyId",
+    "value": "سياسة الكائن"
+  },
+  {
+    "key": "PanelForm.publicationAccess.noPolicies",
+    "value": "لا توجد سياسات كائن متاحة في هذا النطاق"
+  },
+  {
+    "key": "PanelForm.publicationAccess.required",
+    "value": "اختر نطاق الاستخدام للنشر الأول"
+  },
+  {
+    "key": "PanelForm.publicationAccess.invalidKind",
+    "value": "يجب أن يكون نطاق الاستخدام النطاق أو سياسة الكائن"
+  },
+  {
+    "key": "PanelForm.publicationAccess.policyRequired",
+    "value": "اختر سياسة كائن"
+  },
+  {
+    "key": "PanelForm.publicationAccess.invalidPolicy",
+    "value": "سياسة الكائن المحددة غير موجودة أو ليست سياسة كائن"
+  },
+  {
     "key": "PanelForm.matchQuestions",
     "value": "أسئلة المطابقة"
   },
