@@ -159,55 +159,7 @@ def proxy_api(handler, origin):
         connection.close()
 
 
-class UpstreamSession:
-    """Migration-only bridge: mint a real session for the embedded app.
-
-    The three-pane UI still talks to its own backend, which needs a session that
-    the platform user does not have. While pages are being moved onto platform
-    reads, the test host signs in once with a service account and hands the
-    token to the frame, so a platform user can actually open the module.
-    Unset the credentials to disable it; this class then stays unused.
-    """
-
-    def __init__(self, origin, user=None, password=None):
-        self.origin = origin
-        self.user = user
-        self.password = password
-        self.token = None
-        self.expires = 0.0
-
-    @property
-    def enabled(self):
-        return bool(self.origin and self.user and self.password)
-
-    def get(self):
-        if not self.enabled:
-            return None
-        now = time.time()
-        if self.token and now < self.expires:
-            return self.token
-        target = urlsplit(self.origin)
-        body = urllib.parse.urlencode({'username': self.user, 'password': self.password}).encode()
-        connection = http.client.HTTPConnection(target.hostname, target.port or 80, timeout=15)
-        try:
-            connection.request('POST', '/api/v1/auth/login', body,
-                               {'Content-Type': 'application/x-www-form-urlencoded'})
-            response = connection.getresponse()
-            if response.status != 200:
-                return None
-            token = json.loads(response.read()).get('access_token')
-        except (OSError, ValueError):
-            return None
-        finally:
-            connection.close()
-        if not isinstance(token, str) or not token:
-            return None
-        self.token = token
-        self.expires = now + 600
-        return token
-
-
-def serve(cache, sync_root, host, port, parent_origin, dist=None, prefix='/', api_origin=None, sync_prefix=SYNC_PREFIX, session=None, session_bridge=''):
+def serve(cache, sync_root, host, port, parent_origin, dist=None, prefix='/', api_origin=None, sync_prefix=SYNC_PREFIX, session_bridge=''):
     hashed = {}
     if dist:
         for file in (dist / 'assets').iterdir():
@@ -330,14 +282,6 @@ def serve(cache, sync_root, host, port, parent_origin, dist=None, prefix='/', ap
                 preamble += ("<script>try{localStorage.setItem('accessToken',"
                              f"{json.dumps(handed_over)})"
                              "}catch(e){}</script>").encode()
-            elif os.environ.get('DATAGOV_PREVIEW_FALLBACK_AUTH') == '1' and api_origin and session is not None and session.enabled:
-                # Migration bridge: without it the frame sits on its own sign-in page
-                # and the panel never receives the ready handshake.
-                token = session.get()
-                if token:
-                    preamble += ("<script>try{if(!localStorage.getItem('accessToken'))"
-                                 f"localStorage.setItem('accessToken',{json.dumps(token)})"
-                                 "}catch(e){}</script>").encode()
             if path == prefix:
                 route = json.dumps(prefix.rstrip('/') + WORKBENCH)
                 preamble = f"<script>history.replaceState(null,'',{route}+location.search+location.hash)</script>".encode() + preamble
@@ -406,12 +350,7 @@ def main():
         if not dist:
             parser.error('--api-origin applies to a complete build, not a captured cache')
         api_origin = args.api_origin
-    session = UpstreamSession(api_origin or '', os.environ.get('DATAGOV_PREVIEW_USER'), os.environ.get('DATAGOV_PREVIEW_PASSWORD'))
-    if session.enabled:
-        # Sign in once at start-up: otherwise the first reader's HTML request pays
-        # the upstream login round trip before a single byte of the app is sent.
-        session.get()
-    serve(args.cache_dir, sync_root, args.listen, args.port, args.parent_origin, dist, args.prefix, api_origin, sync_prefix, session, args.session_bridge)
+    serve(args.cache_dir, sync_root, args.listen, args.port, args.parent_origin, dist, args.prefix, api_origin, sync_prefix, args.session_bridge)
 
 
 if __name__ == '__main__':
