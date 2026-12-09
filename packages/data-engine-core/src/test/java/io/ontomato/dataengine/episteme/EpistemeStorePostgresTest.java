@@ -56,6 +56,7 @@ class EpistemeStorePostgresTest extends PostgresTestDatabase {
             .filter(function -> function.getId().equals(call.getArgument(0))).findFirst().orElse(null));
         when(dao.saveDraft(any(), any())).thenAnswer(call -> { Action action = call.getArgument(0); definitions.put(action.getId(), action); return action; });
         var actions = new EpistemeActions(jdbc, new DataSourceTransactionManager(dataSource), dao, functions, ontology, authority, mock(EpistemeReadService.class), mock(EpistemeExtraction.class));
+        actions.setLangService((lang, key) -> key);
         try {
             schema.install(domain);
             assertEquals("postgresql", storedConfig.getDataAdapter());
