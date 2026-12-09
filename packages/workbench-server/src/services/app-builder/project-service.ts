@@ -1121,9 +1121,11 @@ export async function deletePublishedApplication(owner: AssistantOwner, credenti
     const application = await catalogue.record(appId);
     if (!application.canMaintain) throw new HttpError(403, "Application edit permission required", "PRODUCT_FORBIDDEN");
     await deleteBuilderWorkspace(owner, credentials, project, "busyDeleteApp");
+    await deleteBuilderRecords(owner.domainId, appId);
   }
+  // Last, so a failed removal leaves the application listed and its delete entry can retry.
+  // Without a builder project only this call runs, and the catalogue checks edit permission itself.
   await catalogue.remove(appId);
-  await deleteBuilderRecords(owner.domainId, appId);
 }
 
 /** Deletes an unpublished draft project (creator-only). */

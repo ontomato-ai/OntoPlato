@@ -844,7 +844,7 @@ it("keeps drafts private and shares published source only with maintainers, excl
   expect((await readProjectList(other, partner, ["app-maintained"])).map(item => item.primaryKey)).toEqual(["app-maintained"]);
 });
 
-it("deletes a draft directly and deletes a published workspace before its catalogue entry", async () => {
+it("deletes a draft directly and deletes a published workspace and builder records before its catalogue entry", async () => {
   const draft = await createDraftProject(owner, credentials, { name: "Private draft" });
   await deleteApplicationBuilderDraft(owner, credentials, draft.appId);
   expect(timeline).toEqual(["workspace", "sessions", "project"]);
@@ -858,7 +858,7 @@ it("deletes a draft directly and deletes a published workspace before its catalo
     .rejects.toMatchObject({ status: 409, code: "APPLICATION_PUBLISHED" });
   expect(timeline).toEqual([]);
   expect(await deletePublished("app-delete")).toMatchObject({ kind: "success" });
-  expect(timeline).toEqual(["workspace", "sessions", "application", "project"]);
+  expect(timeline).toEqual(["workspace", "sessions", "project", "application"]);
   expect(assistantService.deleteWorkspaceSessions).toHaveBeenLastCalledWith(owner.domainId, project.workspaceId);
   expect(projects.has("app-delete")).toBe(false);
   expect(workspaces.has(project.workspaceId)).toBe(false);
@@ -889,7 +889,7 @@ it("preserves the published application and workspace when runtime refuses delet
   expect(assistantService.deleteWorkspaceSessions).not.toHaveBeenCalled();
 });
 
-it("retries a failed catalogue deletion after the workspace has already been removed", async () => {
+it("retries a failed catalogue deletion after the workspace and builder records are gone", async () => {
   const appId = "app-retry-delete";
   published(appId);
   const project = await ensureMaterializedWorkspace(owner, credentials, appId);
@@ -899,14 +899,15 @@ it("retries a failed catalogue deletion after the workspace has already been rem
 
   await expect(deletePublished(appId)).rejects.toMatchObject({ status: 503 });
   expect(workspaces.has(project.workspaceId)).toBe(false);
-  expect(apps.has(appId)).toBe(true);
-  expect(projects.has(appId)).toBe(true);
-  expect(appAssets.has(appId)).toBe(true);
-
-  expect(await deletePublished(appId)).toMatchObject({ kind: "success" });
-  expect(apps.has(appId)).toBe(false);
   expect(projects.has(appId)).toBe(false);
   expect(appAssets.has(appId)).toBe(false);
+  // The application stays listed, so the same delete entry can retry.
+  expect(apps.has(appId)).toBe(true);
+
+  timeline.length = 0;
+  expect(await deletePublished(appId)).toMatchObject({ kind: "success" });
+  expect(timeline).toEqual(["application"]);
+  expect(apps.has(appId)).toBe(false);
 });
 
 it("keeps the catalogue entry when runtime returns NOT_FOUND but the workspace still exists", async () => {
