@@ -28,7 +28,7 @@ public final class FusionTables {
     private static final int MAX_LIMIT = 500;
     private static final int MAX_COLUMNS = 500;
 
-    public static Map<String, Object> tables(Object businessConfigService, String schema, Integer limit) {
+    public static Map<String, Object> tables(Object businessConfigService, String schema, Integer limit, String cursor) {
         if (businessConfigService == null) return error(503, "config service unavailable");
         try {
             Object user = Class.forName("io.ontomato.dataengine.util.SystemUtils")
@@ -54,7 +54,7 @@ public final class FusionTables {
             int requested = limit == null ? 0 : limit;
             int effective = requested <= 0 ? DEFAULT_LIMIT : Math.min(requested, MAX_LIMIT);
             try (Connection jdbc = DriverManager.getConnection(url, connection.get("user"), connection.get("password"))) {
-                return read(jdbc, schema, effective);
+                return read(jdbc, schema, effective, cursor);
             }
         } catch (ClassNotFoundException | NoSuchMethodException e) {
             return error(503, "platform configuration API not available");
@@ -68,7 +68,7 @@ public final class FusionTables {
         return raw.startsWith("jdbc:") ? raw : "jdbc:postgresql://" + raw;
     }
 
-    private static Map<String, Object> read(Connection jdbc, String schema, int limit) throws Exception {
+    private static Map<String, Object> read(Connection jdbc, String schema, int limit, String cursor) throws Exception {
         DatabaseMetaData meta = jdbc.getMetaData();
         String effectiveSchema = schema == null || schema.isBlank() ? jdbc.getSchema() : schema;
         if (effectiveSchema == null || effectiveSchema.isBlank()) effectiveSchema = "public";
@@ -77,6 +77,8 @@ public final class FusionTables {
         try (ResultSet rows = meta.getTables(null, effectiveSchema, "%", new String[]{"TABLE", "VIEW"})) {
             while (rows.next() && tables.size() < limit) {
                 String name = rows.getString("TABLE_NAME");
+                // Opaque enough for a stable listing: names sort deterministically.
+                if (cursor != null && !cursor.isBlank() && name.compareTo(cursor) <= 0) continue;
                 Map<String, Object> table = new LinkedHashMap<>();
                 table.put("name", name);
                 table.put("comment", rows.getString("REMARKS"));
@@ -114,7 +116,9 @@ public final class FusionTables {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("schema", effectiveSchema);
         data.put("tables", new ArrayList<>(tables.values()));
-        data.put("nextCursor", null);
+        String nextCursor = null;
+        if (tables.size() >= limit) nextCursor = tables.keySet().stream().reduce((a, b) -> b).orElse(null);
+        data.put("nextCursor", nextCursor);
         data.put("asOf", Instant.now().toString());
         body.put("data", data);
         return body;

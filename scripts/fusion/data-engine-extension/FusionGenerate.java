@@ -43,22 +43,25 @@ public final class FusionGenerate implements Opcodes {
         bean.visitAnnotation("Lorg/springframework/beans/factory/annotation/Autowired;", true).visitEnd();
         bean.visitEnd();
 
-        MethodVisitor tables = writer.visitMethod(ACC_PUBLIC, "tables", "(Ljava/lang/String;Ljava/lang/Integer;)Ljava/util/Map;", null, null);
+        MethodVisitor tables = writer.visitMethod(ACC_PUBLIC, "tables", "(Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/String;)Ljava/util/Map;", null, null);
         arrayAnnotation(tables, "org/springframework/web/bind/annotation/GetMapping", "/tables");
         simpleAnnotation(tables, "io/ontomato/dataengine/service/authorization/ManagementEndpoint", "members.read");
         // Parameters must be declared before their annotations can be attached.
         tables.visitParameter("schema", 0);
         tables.visitParameter("limit", 0);
+        tables.visitParameter("cursor", 0);
         optionalParam(tables, 0, "schema", "Ljava/lang/String;");
         optionalParam(tables, 1, "limit", "Ljava/lang/Integer;");
+        optionalParam(tables, 2, "cursor", "Ljava/lang/String;");
         tables.visitCode();
         tables.visitVarInsn(ALOAD, 0);
         tables.visitFieldInsn(GETFIELD, "io/ontomato/dataengine/fusion/FusionPingController",
                 "businessConfigService", "Lio/ontomato/dataengine/service/BusinessConfigService;");
         tables.visitVarInsn(ALOAD, 1);
         tables.visitVarInsn(ALOAD, 2);
+        tables.visitVarInsn(ALOAD, 3);
         tables.visitMethodInsn(INVOKESTATIC, "io/ontomato/dataengine/fusion/FusionTables", "tables",
-                "(Ljava/lang/Object;Ljava/lang/String;Ljava/lang/Integer;)Ljava/util/Map;", false);
+                "(Ljava/lang/Object;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/String;)Ljava/util/Map;", false);
         tables.visitInsn(ARETURN);
         tables.visitMaxs(0, 0);
         tables.visitEnd();
