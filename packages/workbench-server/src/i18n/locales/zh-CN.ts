@@ -284,7 +284,6 @@ export const zhCN = {
   "panels.externalMcp.fields.addHeader": "添加请求头",
   "panels.externalMcp.fields.usedBy": "引用智能体",
   "panels.externalMcp.errors.nameRequired": "请填写服务名称。",
-  "panels.externalMcp.errors.nameTooLong": "服务名称最多 100 个字符。",
   "panels.externalMcp.errors.urlRequired": "请填写服务地址。",
   "panels.externalMcp.errors.invalidUrl": "请填写有效的 http:// 或 https:// 地址。",
   "panels.externalMcp.errors.invalidHeaders": "请填写合法且不重复的请求头；修改已保存请求头的名称时须重新填写新值。",

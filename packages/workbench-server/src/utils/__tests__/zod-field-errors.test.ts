@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { rebaseForwardedUnionIssue } from "@ontomato/contracts/zod-field-issues";
-import { localizeZodIssue, unwrapZodIssues, zodIssuesToFieldErrors } from "../zod-field-errors";
+import { fieldIssue } from "@ontomato/contracts/zod-field-rules";
+import { zodIssuesToFieldErrors } from "../zod-field-errors";
 
 describe("zod-field-errors", () => {
   it("localizes required, maxLength, numeric bounds, and format constraints without raw English Zod text", () => {
@@ -62,12 +63,23 @@ describe("zod-field-errors", () => {
     expect(parsed.success).toBe(false);
     if (parsed.success) return;
 
-    const unwrapped = unwrapZodIssues(parsed.error.issues);
-    expect(unwrapped).toHaveLength(1);
-    expect(unwrapped[0]!.path).toEqual(["entries", 0, "inputs", "term"]);
-    expect(localizeZodIssue(unwrapped[0]!, "zh-CN")).toEqual({
-      code: "invalid_object",
-      message: "请填写对象。",
-    });
+    expect(zodIssuesToFieldErrors(parsed.error.issues, { locale: "zh-CN" })).toEqual([
+      { field: "/entries/0/inputs/term", code: "invalid_object", message: "请填写对象。" },
+    ]);
+  });
+
+  it("localizes a contract refinement by its key for the owning panel and by its rule for any other owner", () => {
+    const parsed = z.string()
+      .refine((value) => value.length > 0, { message: "An API key is required", ...fieldIssue("apiKeyRequired", "required") })
+      .safeParse("");
+    expect(parsed.success).toBe(false);
+    if (parsed.success) return;
+
+    expect(zodIssuesToFieldErrors(parsed.error.issues, { locale: "zh-CN" })).toEqual([
+      { field: "/", code: "required", message: "此项必填。" },
+    ]);
+    expect(zodIssuesToFieldErrors(parsed.error.issues, { locale: "zh-CN", issueMessages: "panels.modelSettings.errors" })).toEqual([
+      { field: "/", code: "required", message: "请填写 API 密钥。" },
+    ]);
   });
 });

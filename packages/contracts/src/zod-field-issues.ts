@@ -1,5 +1,45 @@
 import { z } from "zod";
 import { formFieldPointer, type FormFieldError } from "./form-fields";
+import type { ZodFieldRule } from "./zod-field-rules";
+
+export type { ZodFieldRule } from "./zod-field-rules";
+
+const ruleCodes: Readonly<Record<ZodFieldRule, FormFieldError["code"]>> = {
+  required: "required",
+  minLength: "invalid_format", maxLength: "value_too_long",
+  minItems: "invalid_array", maxItems: "invalid_array", invalidArray: "invalid_array",
+  minNumber: "invalid_number", gtNumber: "invalid_number", maxNumber: "invalid_number", ltNumber: "invalid_number",
+  invalidInteger: "invalid_number", invalidNumber: "invalid_number",
+  invalidObject: "invalid_object", invalidOption: "invalid_option",
+  invalidBoolean: "invalid_format", invalidUrl: "invalid_format", invalidEmail: "invalid_format", invalidFormat: "invalid_format",
+};
+
+/** A validation issue as a form field error before localization: the field, its code, the rule and the rule's limits. */
+export interface ZodFieldIssue {
+  field: string;
+  code: FormFieldError["code"];
+  rule: ZodFieldRule;
+  params: Record<string, number>;
+  /** The owner message a contract refinement names when its generic rule cannot say what is wrong. */
+  issueKey?: string;
+}
+
+function isBlank(value: unknown): boolean {
+  return value === undefined || value === null || (typeof value === "string" && value.trim() === "");
+}
+
+function valueAt(root: unknown, path: readonly (string | number)[]): unknown {
+  let current = root;
+  for (const segment of path) {
+    if (current === null || typeof current !== "object") return undefined;
+    current = (current as Record<string | number, unknown>)[segment];
+  }
+  return current;
+}
+
+function pointer(path: readonly (string | number)[]): string {
+  return path.map((segment) => formFieldPointer("/", String(segment))).join("");
+}
 
 function branchPenalty(issues: readonly z.ZodIssue[], basePathLength: number): [number, number] {
   const discriminatorMismatch = issues.some((issue) =>
@@ -8,83 +48,107 @@ function branchPenalty(issues: readonly z.ZodIssue[], basePathLength: number): [
   return [discriminatorMismatch ? 1 : 0, issues.length];
 }
 
-/** Unwraps invalid_union issues into the closest matching branch's concrete field issues. */
-export function unwrapZodIssues(issues: readonly z.ZodIssue[]): z.ZodIssue[] {
-  const unwrapped: z.ZodIssue[] = [];
-  for (const issue of issues) {
-    if (issue.code === z.ZodIssueCode.invalid_union && issue.unionErrors.length > 0) {
-      const basePathLength = issue.path.length;
-      const best = issue.unionErrors.reduce((chosen, candidate) => {
-        const [chosenDisc, chosenCount] = branchPenalty(chosen.issues, basePathLength);
-        const [candDisc, candCount] = branchPenalty(candidate.issues, basePathLength);
-        if (candDisc !== chosenDisc) return candDisc < chosenDisc ? candidate : chosen;
-        return candCount < chosenCount ? candidate : chosen;
-      });
-      unwrapped.push(...unwrapZodIssues(best.issues.map((inner) => ({ ...inner, path: inner.path }))));
-    } else unwrapped.push(issue);
-  }
-  return unwrapped;
+/** Replaces each invalid_union issue with the concrete issues of the branch closest to the submitted value. */
+function unwrapZodIssues(issues: readonly z.ZodIssue[]): z.ZodIssue[] {
+  return issues.flatMap((issue) => {
+    if (issue.code !== z.ZodIssueCode.invalid_union || issue.unionErrors.length === 0) return [issue];
+    const best = issue.unionErrors.reduce((chosen, candidate) => {
+      const [chosenMismatch, chosenCount] = branchPenalty(chosen.issues, issue.path.length);
+      const [candidateMismatch, candidateCount] = branchPenalty(candidate.issues, issue.path.length);
+      if (candidateMismatch !== chosenMismatch) return candidateMismatch < chosenMismatch ? candidate : chosen;
+      return candidateCount < chosenCount ? candidate : chosen;
+    });
+    return unwrapZodIssues(best.issues);
+  });
 }
 
-/** Rebases branch issues of a union parsed in a child schema before forwarding it through transform ctx.addIssue. */
+/**
+ * Zod reports a union's branch issues at absolute paths. A transform that parses a child schema itself and forwards
+ * the issues gets them relative to the child; ctx.addIssue rebases the issue's own path but not its union branches,
+ * so the forwarder rebases those.
+ */
 export function rebaseForwardedUnionIssue(issue: z.ZodIssue, basePath: readonly (string | number)[]): z.ZodIssue {
   if (issue.code !== z.ZodIssueCode.invalid_union) return issue;
   const rebase = (inner: z.ZodIssue): z.ZodIssue => {
     const rebased = { ...inner, path: [...basePath, ...inner.path] };
-    return rebased.code === z.ZodIssueCode.invalid_union
-      ? rebaseForwardedUnionIssue(rebased, basePath)
-      : rebased;
+    return rebased.code === z.ZodIssueCode.invalid_union ? rebaseForwardedUnionIssue(rebased, basePath) : rebased;
   };
   return { ...issue, unionErrors: issue.unionErrors.map((error) => new z.ZodError(error.issues.map(rebase))) };
 }
 
-/** Maps a Zod issue to the canonical form field error code. */
-export function zodIssueCode(issue: z.ZodIssue): FormFieldError["code"] {
-  if (issue.code === z.ZodIssueCode.invalid_enum_value || issue.code === z.ZodIssueCode.invalid_literal || issue.code === z.ZodIssueCode.invalid_union_discriminator || issue.code === z.ZodIssueCode.unrecognized_keys) return "invalid_option";
-  if (issue.code === z.ZodIssueCode.invalid_type) {
-    if (issue.received === "undefined" || issue.received === "null") return "required";
-    if (issue.expected === "number" || issue.expected === "integer") return "invalid_number";
-    if (issue.expected === "array") return "invalid_array";
-    if (issue.expected === "object") return "invalid_object";
+function rule(issue: z.ZodIssue, blank: boolean): { rule: ZodFieldRule; params?: Record<string, number>; issueKey?: string } {
+  switch (issue.code) {
+    case z.ZodIssueCode.custom:
+      return typeof issue.params?.issueKey === "string"
+        ? { rule: issue.params.rule as ZodFieldRule, issueKey: issue.params.issueKey }
+        : { rule: "invalidFormat" };
+    case z.ZodIssueCode.invalid_type:
+      if (issue.received === "undefined" || issue.received === "null") return { rule: "required" };
+      if (issue.expected === "integer") return { rule: "invalidInteger" };
+      if (issue.expected === "number") return { rule: "invalidNumber" };
+      if (issue.expected === "boolean") return { rule: "invalidBoolean" };
+      if (issue.expected === "array") return { rule: "invalidArray" };
+      if (issue.expected === "object") return { rule: "invalidObject" };
+      return { rule: "invalidFormat" };
+    case z.ZodIssueCode.too_small: {
+      const min = Number(issue.minimum);
+      const least = issue.inclusive ? min : min + 1;
+      if ((issue.type === "string" || issue.type === "array") && least <= 1) return { rule: "required" };
+      if (issue.type === "string") return { rule: "minLength", params: { min: least } };
+      if (issue.type === "array") return { rule: "minItems", params: { min: least } };
+      if (issue.type === "number" || issue.type === "bigint") return { rule: issue.inclusive ? "minNumber" : "gtNumber", params: { min } };
+      return { rule: "invalidFormat" };
+    }
+    case z.ZodIssueCode.too_big: {
+      const max = Number(issue.maximum);
+      const most = issue.inclusive ? max : max - 1;
+      if (issue.type === "string") return { rule: "maxLength", params: { max: most } };
+      if (issue.type === "array") return { rule: "maxItems", params: { max: most } };
+      if (issue.type === "number" || issue.type === "bigint") return { rule: issue.inclusive ? "maxNumber" : "ltNumber", params: { max } };
+      return { rule: "invalidFormat" };
+    }
+    case z.ZodIssueCode.invalid_string:
+      if (blank) return { rule: "required" };
+      if (issue.validation === "url") return { rule: "invalidUrl" };
+      if (issue.validation === "email") return { rule: "invalidEmail" };
+      return { rule: "invalidFormat" };
+    case z.ZodIssueCode.invalid_enum_value:
+    case z.ZodIssueCode.invalid_literal:
+      return { rule: blank ? "required" : "invalidOption" };
+    case z.ZodIssueCode.invalid_union_discriminator:
+    case z.ZodIssueCode.unrecognized_keys:
+      return { rule: "invalidOption" };
+    case z.ZodIssueCode.not_multiple_of:
+      return { rule: "invalidNumber" };
+    default:
+      return { rule: "invalidFormat" };
   }
-  if (issue.code === z.ZodIssueCode.too_small) {
-    if ((issue.type === "string" || issue.type === "array") && issue.minimum === 1 && issue.inclusive) return "required";
-    if (issue.type === "number" || issue.type === "bigint") return "invalid_number";
-  }
-  if (issue.code === z.ZodIssueCode.too_big) {
-    if (issue.type === "string") return "value_too_long";
-    if (issue.type === "number" || issue.type === "bigint") return "invalid_number";
-  }
-  if (issue.code === z.ZodIssueCode.not_multiple_of) return "invalid_number";
-  return "invalid_format";
 }
 
-/** Numeric or text constraint carried by a Zod issue, for the owner to localize. */
-export function zodIssueParams(issue: z.ZodIssue): Record<string, string | number> {
-  if (issue.code === z.ZodIssueCode.too_small) return { min: Number(issue.minimum) };
-  if (issue.code === z.ZodIssueCode.too_big) return { max: Number(issue.maximum) };
-  return {};
-}
-
-export function zodPathPointer(path: readonly (string | number)[]): string {
-  if (path.length === 0) return "/";
-  return path.map((segment) => formFieldPointer("/", String(segment))).join("");
-}
-
-export function zodValueAtPath(root: unknown, path: readonly (string | number)[]): unknown {
-  let current: unknown = root;
-  for (const segment of path) {
-    if (current === null || typeof current !== "object") return undefined;
-    current = (current as Record<string | number, unknown>)[segment];
+/**
+ * The single conversion from contract validation issues to form fields: the field each issue belongs to (one issue
+ * per field), its form error code, and the rule with its limits for the owner to localize. With `input`, a blank value
+ * that fails a pattern or an option list is reported as required. Without `fieldFor`, issues go to their own path and
+ * unrecognized keys each to their own field.
+ */
+export function zodFieldIssues(
+  issues: readonly z.ZodIssue[],
+  options: { fieldFor?: (path: readonly (string | number)[]) => string | undefined; input?: unknown } = {},
+): ZodFieldIssue[] {
+  const seen = new Set<string>();
+  const result: ZodFieldIssue[] = [];
+  const add = (field: string | undefined, issue: z.ZodIssue) => {
+    if (!field || seen.has(field)) return;
+    seen.add(field);
+    const blank = options.input !== undefined && isBlank(valueAt(options.input, issue.path));
+    const { rule: name, params = {}, issueKey } = rule(issue, blank);
+    result.push({ field, code: ruleCodes[name], rule: name, params, ...(issueKey && { issueKey }) });
+  };
+  for (const issue of unwrapZodIssues(issues)) {
+    if (options.fieldFor) add(options.fieldFor(issue.path), issue);
+    else if (issue.code === z.ZodIssueCode.unrecognized_keys)
+      for (const key of issue.keys) add(pointer(issue.path) + formFieldPointer("/", key), issue);
+    else add(pointer(issue.path) || "/", issue);
   }
-  return current;
-}
-
-/** The contract-level conversion: validation issue to form field, canonical code, and localization parameters. */
-export function zodIssueToFieldError(
-  issue: z.ZodIssue,
-  fieldFor: (path: readonly (string | number)[], issue: z.ZodIssue) => string | undefined = (path) => zodPathPointer(path),
-): { field: string; code: FormFieldError["code"]; params: Record<string, string | number> } | undefined {
-  const field = fieldFor(issue.path, issue);
-  return field ? { field, code: zodIssueCode(issue), params: zodIssueParams(issue) } : undefined;
+  return result;
 }

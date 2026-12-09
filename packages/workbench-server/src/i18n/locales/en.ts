@@ -76,7 +76,6 @@ export const en = {
   "panels.externalMcp.fields.addHeader": "Add header",
   "panels.externalMcp.fields.usedBy": "Used by",
   "panels.externalMcp.errors.nameRequired": "Enter a service name.",
-  "panels.externalMcp.errors.nameTooLong": "Service name must be at most 100 characters.",
   "panels.externalMcp.errors.urlRequired": "Enter a service address.",
   "panels.externalMcp.errors.invalidUrl": "Enter a valid http:// or https:// address.",
   "panels.externalMcp.errors.invalidHeaders": "Enter valid, non-duplicate request headers. To rename a stored header, enter a new value.",

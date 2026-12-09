@@ -28,7 +28,7 @@ import { dashboardChartSources } from "../dashboard/chart-sources";
 import { createChartProjectionService } from "./chart-sources";
 import { HttpError } from "../../utils/errors";
 import { BackendResponseError } from "../../utils/backend-client";
-import { localizeZodIssue, unwrapZodIssues, zodValueAtPath } from "../../utils/zod-field-errors";
+import { zodIssuesToFieldErrors } from "../../utils/zod-field-errors";
 import { createLogger } from "../../logging/logger";
 import { tForLocale } from "../../i18n";
 import { defaultAgentSchema } from "@ontomato/contracts/default-agent";
@@ -103,16 +103,7 @@ async function inputRefusal({ issues, fields, input }: InputRefusal, locale?: st
   const refused = { kind: "refusal" as const, code: "INVALID_REQUEST", message: tForLocale(locale, "panels.productCatalog.inputInvalid") };
   if (!fields) return refused;
   const patterns = fieldPatterns(await fields().catch(() => []));
-  const named = new Map<string, z.ZodIssue>();
-  for (const issue of unwrapZodIssues(issues)) {
-    const field = holdingField(patterns, issue.path);
-    if (field && !named.has(field)) named.set(field, issue);
-  }
-  const hasInput = input !== undefined;
-  const errors = [...named].map(([field, issue]) => {
-    const localized = localizeZodIssue(issue, locale, undefined, hasInput, hasInput ? zodValueAtPath(input, issue.path) : undefined);
-    return { field, code: localized.code, message: localized.message };
-  });
+  const errors = zodIssuesToFieldErrors(issues, { locale, input, fieldFor: (path) => holdingField(patterns, path) });
   return errors.length ? { ...refused, message: errors[0]!.message, errors } : refused;
 }
 

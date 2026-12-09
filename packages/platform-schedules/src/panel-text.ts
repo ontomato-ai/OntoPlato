@@ -7,6 +7,7 @@ import runTextFr from "../resources/schedule-run-lang/fr.json";
 import runTextDe from "../resources/schedule-run-lang/de.json";
 import runTextIt from "../resources/schedule-run-lang/it.json";
 import type { PlatformSchedulePauseReason, PlatformTaskFrequency } from "@ontomato/contracts/platform-schedules";
+import type { ZodFieldRule } from "@ontomato/contracts/zod-field-rules";
 import { weekdayName } from "./frequency";
 
 /** The owner supplies the same field labels to the direct panel and to the frame. */
@@ -32,11 +33,11 @@ export interface ScheduledTaskPanelText {
     | "noFields"
     | "after"
     | "notifyPlaceholder"
-    | "formChanged"
-    | "required" | "tooLong" | "minNumber" | "gtNumber" | "maxNumber" | "ltNumber"
-    | "invalidNumber" | "invalidOption" | "invalidFormat" | "emailInvalid",
+    | "formChanged",
     string
   >;
+  /** One message per contract validation rule, with its limits as {min} and {max}. */
+  validation: Record<ZodFieldRule, string>;
   definitionStatus: { PENDING_REVIEW: string; PUBLISHED: string; UNUSED: string };
   action: { runNow: string };
   card: { viewResult: string; viewEarlierResult: string; noResult: string };
@@ -67,7 +68,7 @@ export interface ScheduledTaskPanelText {
   >;
   pauseGuidance: Record<PlatformSchedulePauseReason, string>;
   frequency: { every: Record<"minute" | "hour" | "day", string>; daily: string; weekly: string; monthly: string; cron: string };
-  panelErrors: { revisionConflict: string; invalidDraftField: string; invalidDraftParameter: string };
+  panelErrors: { revisionConflict: string };
   panelSettings: {
     title: string; description: string; targetKind: string; appId: string; targetId: string;
     frequency: string; timeZone: string; notifyEmail: string;
@@ -89,6 +90,7 @@ export function scheduledTaskPanelMessages(text: ScheduledTaskPanelText): Record
   return {
     "platformSchedules.loadFailed": text.loadFailed,
     ...Object.fromEntries(Object.entries(text.form).map(([key, value]) => [`platformSchedules.form.${key}`, value])),
+    ...Object.fromEntries(Object.entries(text.validation).map(([key, value]) => [`platformSchedules.validation.${key}`, value])),
     ...Object.fromEntries(Object.entries(text.definitionStatus).map(([key, value]) => [`platformSchedules.definitionStatus.${key}`, value])),
     "platformSchedules.action.runNow": text.action.runNow,
     ...Object.fromEntries(Object.entries(text.card).map(([key, value]) => [`platformSchedules.card.${key}`, value])),
@@ -96,8 +98,6 @@ export function scheduledTaskPanelMessages(text: ScheduledTaskPanelText): Record
     ...Object.fromEntries(Object.entries(text.duration).map(([key, value]) => [`platformSchedules.duration.${key}`, value])),
     "platformSchedules.panelRunStarted": text.panelRunStarted,
     "platformSchedules.panelErrors.revisionConflict": text.panelErrors.revisionConflict,
-    "platformSchedules.panelErrors.invalidDraftField": text.panelErrors.invalidDraftField,
-    "platformSchedules.panelErrors.invalidDraftParameter": text.panelErrors.invalidDraftParameter,
     ...Object.fromEntries(Object.entries(text.frequency.every).map(([key, value]) => [`platformSchedules.frequency.every.${key}`, value])),
     ...Object.fromEntries(Object.entries(text.frequency).filter(([key]) => key !== "every")
       .map(([key, value]) => [`platformSchedules.frequency.${key}`, String(value)])),
@@ -123,16 +123,26 @@ export const scheduledTaskPanelTextEn = {
     after: "After it runs",
     notifyPlaceholder: "Optional. One message after each run, success or failure.",
     formChanged: "The application's form changed since you opened it and has been replaced; check the fields and save again.",
+  },
+  validation: {
     required: "This field is required.",
-    tooLong: "Must be at most {max} characters.",
+    minLength: "Must be at least {min} characters.",
+    maxLength: "Must be at most {max} characters.",
+    minItems: "Select at least {min} items.",
+    maxItems: "Select at most {max} items.",
     minNumber: "Must be at least {min}.",
     gtNumber: "Must be greater than {min}.",
     maxNumber: "Must be at most {max}.",
     ltNumber: "Must be less than {max}.",
+    invalidInteger: "Enter a whole number.",
     invalidNumber: "Enter a valid number.",
+    invalidBoolean: "Choose yes or no.",
+    invalidArray: "Enter a list.",
+    invalidObject: "Enter an object.",
+    invalidUrl: "Enter a valid URL.",
+    invalidEmail: "Enter a valid email address.",
     invalidOption: "Select a valid option.",
     invalidFormat: "Invalid format.",
-    emailInvalid: "Enter a valid email address.",
   },
   definitionStatus: {
     PENDING_REVIEW: "Pending review",
@@ -182,8 +192,6 @@ export const scheduledTaskPanelTextEn = {
   },
   panelErrors: {
     revisionConflict: "This task changed. Reload it before editing.",
-    invalidDraftField: "The draft has an invalid value for {field}. Use the fields and values shown in the task form.",
-    invalidDraftParameter: "The draft field {field} must be text. Fill in each application field separately.",
   },
   panelSettings: {
     title: "Title",
@@ -232,16 +240,26 @@ export const scheduledTaskPanelTextZhCn = {
     after: "跑完以后",
     notifyPlaceholder: "选填。跑完发一封信，成功、失败都发",
     formChanged: "打开期间应用表单已变更，请重新加载表单核对后再保存。",
+  },
+  validation: {
     required: "此项必填。",
-    tooLong: "最多 {max} 个字符。",
+    minLength: "至少 {min} 个字符。",
+    maxLength: "最多 {max} 个字符。",
+    minItems: "至少选择 {min} 项。",
+    maxItems: "最多选择 {max} 项。",
     minNumber: "不能小于 {min}。",
     gtNumber: "必须大于 {min}。",
     maxNumber: "不能大于 {max}。",
     ltNumber: "必须小于 {max}。",
+    invalidInteger: "请输入整数。",
     invalidNumber: "请输入有效数字。",
+    invalidBoolean: "请选择是或否。",
+    invalidArray: "请填写列表。",
+    invalidObject: "请填写对象。",
+    invalidUrl: "请输入有效的网址。",
+    invalidEmail: "请输入有效的邮箱地址。",
     invalidOption: "请选择有效选项。",
     invalidFormat: "格式不正确。",
-    emailInvalid: "请输入有效的邮箱地址。",
   },
   definitionStatus: {
     PENDING_REVIEW: "待审核",
@@ -290,8 +308,6 @@ export const scheduledTaskPanelTextZhCn = {
   },
   panelErrors: {
     revisionConflict: "任务已变更，请重新加载后再编辑。",
-    invalidDraftField: "草稿中的 {field} 无效。请按任务表单显示的字段填写。",
-    invalidDraftParameter: "草稿中的 {field} 必须是文本。请分别填写应用表单中的各个字段。",
   },
   panelSettings: {
     title: "标题",
@@ -359,16 +375,26 @@ export const scheduledTaskPanelText = {
       after: "跑完以後",
       notifyPlaceholder: "選填。跑完寄一封信，成功、失敗都寄",
       formChanged: "開啟期間應用表單已變更，請重新載入表單核對後再儲存。",
+    },
+    validation: {
       required: "此項必填。",
-      tooLong: "最多 {max} 個字元。",
+      minLength: "至少 {min} 個字元。",
+      maxLength: "最多 {max} 個字元。",
+      minItems: "至少選擇 {min} 項。",
+      maxItems: "最多選擇 {max} 項。",
       minNumber: "不能小於 {min}。",
       gtNumber: "必須大於 {min}。",
       maxNumber: "不能大於 {max}。",
       ltNumber: "必須小於 {max}。",
+      invalidInteger: "請輸入整數。",
       invalidNumber: "請輸入有效數字。",
+      invalidBoolean: "請選擇是或否。",
+      invalidArray: "請填寫清單。",
+      invalidObject: "請填寫物件。",
+      invalidUrl: "請輸入有效的網址。",
+      invalidEmail: "請輸入有效的電子郵件地址。",
       invalidOption: "請選擇有效選項。",
       invalidFormat: "格式不正確。",
-      emailInvalid: "請輸入有效的電子郵件地址。",
     },
     definitionStatus: {
       PENDING_REVIEW: "待審核",
@@ -417,8 +443,6 @@ export const scheduledTaskPanelText = {
     },
     panelErrors: {
       revisionConflict: "任務已變更，請重新載入後再編輯。",
-      invalidDraftField: "草稿中的 {field} 無效。請依照任務表單顯示的欄位填寫。",
-      invalidDraftParameter: "草稿中的 {field} 必須是文字。請分別填寫應用程式表單中的各個欄位。",
     },
     panelSettings: {
       title: "標題",
@@ -466,16 +490,26 @@ export const scheduledTaskPanelText = {
       after: "実行後",
       notifyPlaceholder: "任意。実行のたびに、成功・失敗にかかわらずメールを送ります",
       formChanged: "画面を開いている間にアプリのフォームが変更されました。最新のフォームを読み込んで内容を確認してから再度保存してください。",
+    },
+    validation: {
       required: "この項目は必須です。",
-      tooLong: "{max} 文字以内で入力してください。",
+      minLength: "{min} 文字以上で入力してください。",
+      maxLength: "{max} 文字以内で入力してください。",
+      minItems: "{min} 件以上選択してください。",
+      maxItems: "{max} 件以下にしてください。",
       minNumber: "{min} 以上にしてください。",
       gtNumber: "{min} より大きい値にしてください。",
       maxNumber: "{max} 以下にしてください。",
       ltNumber: "{max} 未満にしてください。",
+      invalidInteger: "整数を入力してください。",
       invalidNumber: "有効な数値を入力してください。",
+      invalidBoolean: "はいまたはいいえを選択してください。",
+      invalidArray: "リストを入力してください。",
+      invalidObject: "オブジェクトを入力してください。",
+      invalidUrl: "有効な URL を入力してください。",
+      invalidEmail: "有効なメールアドレスを入力してください。",
       invalidOption: "有効な選択肢を選んでください。",
       invalidFormat: "形式が正しくありません。",
-      emailInvalid: "有効なメールアドレスを入力してください。",
     },
     definitionStatus: {
       PENDING_REVIEW: "レビュー待ち",
@@ -524,8 +558,6 @@ export const scheduledTaskPanelText = {
     },
     panelErrors: {
       revisionConflict: "タスクが変更されました。再読み込みしてから編集してください。",
-      invalidDraftField: "下書きの {field} に無効な値が入力されています。タスクフォームに表示される項目に沿って入力してください。",
-      invalidDraftParameter: "下書きの {field} にはテキストを入力してください。アプリのフォームに表示される項目ごとに入力してください。",
     },
     panelSettings: {
       title: "タイトル",
@@ -573,16 +605,26 @@ export const scheduledTaskPanelText = {
       after: "بعد التشغيل",
       notifyPlaceholder: "اختياري. رسالة بعد كل تشغيل، سواء نجح أم فشل.",
       formChanged: "تغيّر نموذج التطبيق منذ فتحه وتم استبداله؛ راجع الحقول ثم احفظ مرة أخرى.",
+    },
+    validation: {
       required: "هذا الحقل مطلوب.",
-      tooLong: "يجب ألا يتجاوز {max} حرفًا.",
+      minLength: "يجب أن يحتوي على {min} أحرف على الأقل.",
+      maxLength: "يجب ألا يتجاوز {max} حرفًا.",
+      minItems: "اختر {min} عناصر على الأقل.",
+      maxItems: "اختر {max} عناصر على الأكثر.",
       minNumber: "يجب أن يكون {min} على الأقل.",
       gtNumber: "يجب أن يكون أكبر من {min}.",
       maxNumber: "يجب ألا يتجاوز {max}.",
       ltNumber: "يجب أن يكون أقل من {max}.",
+      invalidInteger: "أدخل عددًا صحيحًا.",
       invalidNumber: "أدخل رقمًا صالحًا.",
+      invalidBoolean: "اختر نعم أو لا.",
+      invalidArray: "أدخل قائمة.",
+      invalidObject: "أدخل كائنًا.",
+      invalidUrl: "أدخل عنوان URL صالحًا.",
+      invalidEmail: "أدخل عنوان بريد إلكتروني صالحًا.",
       invalidOption: "اختر خيارًا صالحًا.",
       invalidFormat: "التنسيق غير صالح.",
-      emailInvalid: "أدخل عنوان بريد إلكتروني صالحًا.",
     },
     definitionStatus: {
       PENDING_REVIEW: "قيد المراجعة",
@@ -631,8 +673,6 @@ export const scheduledTaskPanelText = {
     },
     panelErrors: {
       revisionConflict: "تغيّرت المهمة. أعد تحميلها قبل التعديل.",
-      invalidDraftField: "قيمة الحقل {field} في المسودة غير صالحة. املأ الحقول الظاهرة في نموذج المهمة.",
-      invalidDraftParameter: "يجب أن يكون الحقل {field} في المسودة نصًا. املأ كل حقل من حقول نموذج التطبيق على حدة.",
     },
     panelSettings: {
       title: "العنوان",
@@ -680,16 +720,26 @@ export const scheduledTaskPanelText = {
       after: "Après l'exécution",
       notifyPlaceholder: "Facultatif. Un message après chaque exécution, réussie ou non.",
       formChanged: "Le formulaire de l’application a changé depuis son ouverture ; rechargez-le, vérifiez les champs puis enregistrez à nouveau.",
+    },
+    validation: {
       required: "Ce champ est obligatoire.",
-      tooLong: "Doit contenir au maximum {max} caractères.",
+      minLength: "Doit contenir au moins {min} caractères.",
+      maxLength: "Doit contenir au maximum {max} caractères.",
+      minItems: "Sélectionnez au moins {min} éléments.",
+      maxItems: "Sélectionnez au maximum {max} éléments.",
       minNumber: "Doit être supérieur ou égal à {min}.",
       gtNumber: "Doit être supérieur à {min}.",
       maxNumber: "Doit être inférieur ou égal à {max}.",
       ltNumber: "Doit être inférieur à {max}.",
+      invalidInteger: "Saisissez un nombre entier.",
       invalidNumber: "Saisissez un nombre valide.",
+      invalidBoolean: "Choisissez oui ou non.",
+      invalidArray: "Saisissez une liste.",
+      invalidObject: "Saisissez un objet.",
+      invalidUrl: "Saisissez une URL valide.",
+      invalidEmail: "Saisissez une adresse e-mail valide.",
       invalidOption: "Sélectionnez une option valide.",
       invalidFormat: "Format invalide.",
-      emailInvalid: "Saisissez une adresse e-mail valide.",
     },
     definitionStatus: {
       PENDING_REVIEW: "En attente de validation",
@@ -738,8 +788,6 @@ export const scheduledTaskPanelText = {
     },
     panelErrors: {
       revisionConflict: "La tâche a changé. Rechargez-la avant de la modifier.",
-      invalidDraftField: "La valeur de {field} dans le brouillon est invalide. Suivez les champs du formulaire de la tâche.",
-      invalidDraftParameter: "Le champ {field} du brouillon doit contenir du texte. Renseignez séparément chaque champ du formulaire de l’application.",
     },
     panelSettings: {
       title: "Titre",
@@ -787,16 +835,26 @@ export const scheduledTaskPanelText = {
       after: "Nach der Ausführung",
       notifyPlaceholder: "Optional. Eine Nachricht nach jeder Ausführung, bei Erfolg und bei Fehler.",
       formChanged: "Das Formular der Anwendung hat sich seit dem Öffnen geändert; laden Sie es neu, prüfen Sie die Felder und speichern Sie erneut.",
+    },
+    validation: {
       required: "Dieses Feld ist erforderlich.",
-      tooLong: "Darf höchstens {max} Zeichen enthalten.",
+      minLength: "Muss mindestens {min} Zeichen enthalten.",
+      maxLength: "Darf höchstens {max} Zeichen enthalten.",
+      minItems: "Wählen Sie mindestens {min} Einträge aus.",
+      maxItems: "Wählen Sie höchstens {max} Einträge aus.",
       minNumber: "Muss mindestens {min} sein.",
       gtNumber: "Muss größer als {min} sein.",
       maxNumber: "Darf höchstens {max} sein.",
       ltNumber: "Muss kleiner als {max} sein.",
+      invalidInteger: "Geben Sie eine ganze Zahl ein.",
       invalidNumber: "Geben Sie eine gültige Zahl ein.",
+      invalidBoolean: "Wählen Sie Ja oder Nein.",
+      invalidArray: "Geben Sie eine Liste ein.",
+      invalidObject: "Geben Sie ein Objekt ein.",
+      invalidUrl: "Geben Sie eine gültige URL ein.",
+      invalidEmail: "Geben Sie eine gültige E-Mail-Adresse ein.",
       invalidOption: "Wählen Sie eine gültige Option aus.",
       invalidFormat: "Ungültiges Format.",
-      emailInvalid: "Geben Sie eine gültige E-Mail-Adresse ein.",
     },
     definitionStatus: {
       PENDING_REVIEW: "Prüfung ausstehend",
@@ -845,8 +903,6 @@ export const scheduledTaskPanelText = {
     },
     panelErrors: {
       revisionConflict: "Die Aufgabe wurde geändert. Laden Sie sie vor dem Bearbeiten neu.",
-      invalidDraftField: "Der Wert für {field} im Entwurf ist ungültig. Verwenden Sie die Felder des Aufgabenformulars.",
-      invalidDraftParameter: "Das Feld {field} im Entwurf muss Text enthalten. Füllen Sie die Felder im Anwendungsformular einzeln aus.",
     },
     panelSettings: {
       title: "Titel",
@@ -894,16 +950,26 @@ export const scheduledTaskPanelText = {
       after: "Dopo l'esecuzione",
       notifyPlaceholder: "Facoltativo. Un messaggio dopo ogni esecuzione, riuscita o meno.",
       formChanged: "Il modulo dell’applicazione è cambiato da quando l’hai aperto; ricaricalo, controlla i campi e salva di nuovo.",
+    },
+    validation: {
       required: "Questo campo è obbligatorio.",
-      tooLong: "Può contenere al massimo {max} caratteri.",
+      minLength: "Deve contenere almeno {min} caratteri.",
+      maxLength: "Può contenere al massimo {max} caratteri.",
+      minItems: "Seleziona almeno {min} elementi.",
+      maxItems: "Seleziona al massimo {max} elementi.",
       minNumber: "Deve essere almeno {min}.",
       gtNumber: "Deve essere maggiore di {min}.",
       maxNumber: "Deve essere al massimo {max}.",
       ltNumber: "Deve essere minore di {max}.",
+      invalidInteger: "Inserisci un numero intero.",
       invalidNumber: "Inserisci un numero valido.",
+      invalidBoolean: "Scegli sì o no.",
+      invalidArray: "Inserisci un elenco.",
+      invalidObject: "Inserisci un oggetto.",
+      invalidUrl: "Inserisci un URL valido.",
+      invalidEmail: "Inserisci un indirizzo e-mail valido.",
       invalidOption: "Seleziona un'opzione valida.",
       invalidFormat: "Formato non valido.",
-      emailInvalid: "Inserisci un indirizzo e-mail valido.",
     },
     definitionStatus: {
       PENDING_REVIEW: "In attesa di revisione",
@@ -952,8 +1018,6 @@ export const scheduledTaskPanelText = {
     },
     panelErrors: {
       revisionConflict: "L’attività è cambiata. Ricaricala prima di modificarla.",
-      invalidDraftField: "Il valore di {field} nella bozza non è valido. Usa i campi mostrati nel modulo dell’attività.",
-      invalidDraftParameter: "Il campo {field} della bozza deve contenere testo. Compila separatamente ogni campo del modulo dell’applicazione.",
     },
     panelSettings: {
       title: "Titolo",

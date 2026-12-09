@@ -281,7 +281,6 @@ export const ja = {
   "panels.externalMcp.fields.addHeader": "ヘッダーを追加",
   "panels.externalMcp.fields.usedBy": "利用エージェント",
   "panels.externalMcp.errors.nameRequired": "サービス名を入力してください。",
-  "panels.externalMcp.errors.nameTooLong": "サービス名は 100 文字以内で入力してください。",
   "panels.externalMcp.errors.urlRequired": "サービスアドレスを入力してください。",
   "panels.externalMcp.errors.invalidUrl": "有効な http:// または https:// アドレスを入力してください。",
   "panels.externalMcp.errors.invalidHeaders": "重複のない有効なリクエストヘッダーを入力してください。保存済みヘッダーの名前を変更する場合は新しい値を入力してください。",

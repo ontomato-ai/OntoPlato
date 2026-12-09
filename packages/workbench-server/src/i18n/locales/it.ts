@@ -281,7 +281,6 @@ export const it = {
   "panels.externalMcp.fields.addHeader": "Aggiungi intestazione",
   "panels.externalMcp.fields.usedBy": "Utilizzato da",
   "panels.externalMcp.errors.nameRequired": "Inserisci il nome del servizio.",
-  "panels.externalMcp.errors.nameTooLong": "Il nome del servizio può contenere al massimo 100 caratteri.",
   "panels.externalMcp.errors.urlRequired": "Inserisci l'indirizzo del servizio.",
   "panels.externalMcp.errors.invalidUrl": "Inserisci un indirizzo http:// o https:// valido.",
   "panels.externalMcp.errors.invalidHeaders": "Inserisci intestazioni valide e non duplicate. Per rinominare un'intestazione salvata, inserisci un nuovo valore.",

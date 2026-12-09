@@ -281,7 +281,6 @@ export const fr = {
   "panels.externalMcp.fields.addHeader": "Ajouter un en-tête",
   "panels.externalMcp.fields.usedBy": "Utilisé par",
   "panels.externalMcp.errors.nameRequired": "Saisissez un nom de service.",
-  "panels.externalMcp.errors.nameTooLong": "Le nom du service ne doit pas dépasser 100 caractères.",
   "panels.externalMcp.errors.urlRequired": "Saisissez une adresse de service.",
   "panels.externalMcp.errors.invalidUrl": "Saisissez une adresse http:// ou https:// valide.",
   "panels.externalMcp.errors.invalidHeaders": "Saisissez des en-têtes valides sans doublons. Pour renommer un en-tête enregistré, saisissez une nouvelle valeur.",

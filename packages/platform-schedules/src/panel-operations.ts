@@ -10,7 +10,6 @@ import { createSchedulesApi, ScheduleRequestError } from "./api";
 import type { PlatformSchedulesHost } from "./host";
 import { mergeTaskSettings, parseScheduledTaskPanelDraft, scheduledTaskPanelSettings, scheduledTaskPanelSubmission } from "./panel-task-values";
 import { scheduledDraftField, scheduleZodFieldErrors } from "./panel-zod-errors";
-import { scheduledTaskPanelMessages, scheduledTaskPanelText, scheduledTaskPanelTextEn } from "./panel-text";
 
 export const scheduledTaskPanelSaveSchema = panelFormSaveInputSchema.extend({ revision: platformTaskEnabledSchema.shape.revision }).strict();
 
@@ -79,12 +78,14 @@ export function applicationFormErrors(form: PlatformScheduleForm): FormFieldErro
   return form.errors.map(error => ({ ...error, field: error.field.replace(/^\/values\//, "/") }));
 }
 
-export function applicationDraftErrors(form: PlatformScheduleForm, parameters: FormValues, translate: (key: string, params?: Record<string, string | number>) => string): FormFieldError[] {
+export type ScheduleTranslate = (key: string, params?: Record<string, string | number>) => string;
+
+export function applicationDraftErrors(form: PlatformScheduleForm, parameters: FormValues, translate: ScheduleTranslate): FormFieldError[] {
   const errors: FormFieldError[] = [];
   for (const key of Object.keys(parameters)) if (!Object.hasOwn(form.values, key))
-    errors.push({ field: formFieldPointer("/", key), code: "invalid_object", message: translate("platformSchedules.form.invalidOption") });
+    errors.push({ field: formFieldPointer("/", key), code: "invalid_object", message: translate("platformSchedules.validation.invalidOption") });
   for (const { key, required } of form.fields) if (required && !form.values[key].trim())
-    errors.push({ field: formFieldPointer("/", key), code: "required", message: translate("platformSchedules.form.required") });
+    errors.push({ field: formFieldPointer("/", key), code: "required", message: translate("platformSchedules.validation.required") });
   return errors;
 }
 
@@ -96,23 +97,14 @@ function presentFrequencyRefusal(error: unknown): never {
   throw new ScheduleRequestError(422, { code: "FIELD_VALIDATION_FAILED", message: panelFields[0]!.message, fields: panelFields });
 }
 
-/** The same panel submission is executed for a human or an agent. */
-
-function panelTranslate(locale: string | undefined, key: string, params: Record<string, string | number> = {}): string {
-  const text = scheduledTaskPanelText[locale as keyof typeof scheduledTaskPanelText] ?? scheduledTaskPanelTextEn;
-  let message = scheduledTaskPanelMessages(text)[key] ?? key;
-  for (const [name, value] of Object.entries(params)) message = message.replaceAll(`{${name}}`, String(value));
-  return message;
-}
-
-export function scheduledTaskPanelOperations(host: Pick<PlatformSchedulesHost, "request"> & { locale?: string }) {
-  const translate = (key: string, params?: Record<string, string | number>) => panelTranslate(host.locale, key, params);
+/** The same panel submission is executed for a human or an agent; validation reads in the caller's language. */
+export function scheduledTaskPanelOperations(host: Pick<PlatformSchedulesHost, "request">, translate: ScheduleTranslate) {
   const api = createSchedulesApi(host);
   async function submission(values: Readonly<PanelFormValues>, task?: PlatformTask, patch = false) {
     const draft = parseScheduledTaskPanelDraft(values);
     if (!draft.success) {
       const fields = scheduleZodFieldErrors(draft.error.issues, translate, scheduledDraftField);
-      throw new ScheduleRequestError(422, { code: "FIELD_VALIDATION_FAILED", message: fields[0]?.message ?? translate("platformSchedules.form.invalidFormat"), fields });
+      throw new ScheduleRequestError(422, { code: "FIELD_VALIDATION_FAILED", message: fields[0]!.message, fields });
     }
     const { task: supplied, parameters } = draft.data;
     const timeZone = supplied.timeZone ?? task?.timeZone ?? (await api.list()).timeZone;

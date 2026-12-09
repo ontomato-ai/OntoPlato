@@ -281,7 +281,6 @@ export const zhTW = {
   "panels.externalMcp.fields.addHeader": "新增請求標頭",
   "panels.externalMcp.fields.usedBy": "引用智慧體",
   "panels.externalMcp.errors.nameRequired": "請填寫服務名稱。",
-  "panels.externalMcp.errors.nameTooLong": "服務名稱最多 100 個字元。",
   "panels.externalMcp.errors.urlRequired": "請填寫服務位址。",
   "panels.externalMcp.errors.invalidUrl": "請填寫有效的 http:// 或 https:// 位址。",
   "panels.externalMcp.errors.invalidHeaders": "請填寫有效且不重複的請求標頭；修改已儲存標頭名稱時須重新輸入新值。",

@@ -281,7 +281,6 @@ export const de = {
   "panels.externalMcp.fields.addHeader": "Header hinzufügen",
   "panels.externalMcp.fields.usedBy": "Verwendet von",
   "panels.externalMcp.errors.nameRequired": "Geben Sie einen Dienstnamen ein.",
-  "panels.externalMcp.errors.nameTooLong": "Der Dienstname darf höchstens 100 Zeichen lang sein.",
   "panels.externalMcp.errors.urlRequired": "Geben Sie eine Dienstadresse ein.",
   "panels.externalMcp.errors.invalidUrl": "Geben Sie eine gültige http://- oder https://-Adresse ein.",
   "panels.externalMcp.errors.invalidHeaders": "Geben Sie gültige, eindeutige Anforderungsheader ein. Zum Umbenennen eines gespeicherten Headers muss ein neuer Wert eingegeben werden.",

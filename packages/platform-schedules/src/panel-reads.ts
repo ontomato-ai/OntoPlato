@@ -352,20 +352,11 @@ export async function presentTriggerForm(
   const draft = parseScheduledTaskPanelDraft(params.values ?? {});
   const draftValid = draft.success && frequencyErrors.length === 0;
   const supplied = draftValid ? draft.data.task : {};
-  const draftFieldError = (path: (string | number)[], isParameter = false): FormFieldError => {
-    const field = path.map(key => taskFieldPath(String(key))).join("");
-    const messageKey = isParameter ? "invalidDraftParameter" : "invalidDraftField";
-    return { field, code: "invalid_format", message: translate(`platformSchedules.panelErrors.${messageKey}`, { field }) };
-  };
-  const errors: FormFieldError[] = draft.success ? [] : scheduleZodFieldErrors(
-    draft.error.issues,
-    translate,
-    path => scheduledDraftField(path),
-    issue => issue.path[0] === "parameters"
-      ? translate("platformSchedules.panelErrors.invalidDraftParameter", { field: scheduledDraftField(issue.path) })
-      : undefined,
-  );
-  errors.push(...frequencyErrors.map(field => draftFieldError(["task", "frequency", field])));
+  const errors: FormFieldError[] = draft.success ? [] : scheduleZodFieldErrors(draft.error.issues, translate, scheduledDraftField);
+  errors.push(...frequencyErrors.map(field => ({
+    field: scheduledDraftField(["task", "frequency", field]), code: "invalid_format" as const,
+    message: translate("platformSchedules.validation.invalidFormat"),
+  })));
   const changed = params.changedField;
   const validate = draftValid && params.values !== undefined && changed == null;
   if (!task && supplied.appId === undefined && params.defaultAppId && applications.some(app => app.id === params.defaultAppId && app.available))

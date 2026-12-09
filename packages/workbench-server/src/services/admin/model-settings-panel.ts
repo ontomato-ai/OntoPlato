@@ -64,7 +64,7 @@ import {
 } from "@ontomato/contracts/platform-object-types";
 import { tForLocale } from "../../i18n";
 import { RuntimeClient } from "../../infrastructure/agent-runtime/client";
-import { localizeZodIssue, zodIssuesToFieldErrors, type CustomZodIssueFormatter } from "../../utils/zod-field-errors";
+import { zodIssuesToFieldErrors } from "../../utils/zod-field-errors";
 import { HttpError } from "../../utils/errors";
 import { cachedZodToRuntimeJsonSchema } from "../../utils/zod-json-schema";
 import {
@@ -302,26 +302,19 @@ async function saveOntologyAgentModel(
   return { ok: true, data: ontologyAgentModelSchema.parse(envelope.data) };
 }
 
-const MODEL_SETTINGS_ERROR_CODES: Readonly<Record<string, FormFieldError["code"]>> = {
-  apiKeyRequired: "required", apiKeyCiphertext: "invalid_format", apiBaseRequired: "required", literalValueInvalid: "invalid_format",
-  jsonObjectExpected: "invalid_object", streamReserved: "invalid_option", connectionMissing: "invalid_option", providerNoEmbeddings: "invalid_option",
-  modelReferenceChat: "invalid_option", modelReferenceEmbedding: "invalid_option", invalidUrl: "invalid_format",
-};
-
-const modelSettingsCustomIssue: CustomZodIssueFormatter = (issue, locale) => {
-  const key = issue.code === z.ZodIssueCode.custom && typeof issue.params?.issueKey === "string" ? issue.params.issueKey : undefined;
-  return key && key in MODEL_SETTINGS_ERROR_CODES
-    ? { code: MODEL_SETTINGS_ERROR_CODES[key], message: tForLocale(locale, `panels.modelSettings.errors.${key}`) }
-    : undefined;
-};
-
 function mapZodIssues(
   issues: readonly z.ZodIssue[],
-  fieldFor: (path: readonly (string | number)[]) => string = (path) => `/${path.join("/")}`,
+  fieldFor: (path: readonly (string | number)[]) => string | undefined = (path) => `/${path.join("/")}`,
   locale?: string,
-  custom: CustomZodIssueFormatter = modelSettingsCustomIssue,
 ): FormFieldError[] {
-  return zodIssuesToFieldErrors(issues, { locale, fieldFor, custom });
+  return zodIssuesToFieldErrors(issues, { locale, fieldFor, issueMessages: "panels.modelSettings.errors" });
+}
+
+/** A format error on a field this panel explains in its own words. */
+function withFormatMessage(errors: readonly FormFieldError[], field: string, key: string, locale?: string): FormFieldError[] {
+  return errors.map((error) => error.field === field && error.code === "invalid_format"
+    ? { ...error, message: tForLocale(locale, `panels.modelSettings.errors.${key}`) }
+    : error);
 }
 
 function parseExtraHeaders(rawHeaders: unknown, locale?: string): {
@@ -403,11 +396,7 @@ function parseConnectionDraft(
   if (creating) {
     const parsedName = modelConnectionNameSchema.safeParse(values.name);
     if (!parsedName.success) {
-      errors.push(...mapZodIssues(parsedName.error.issues, () => "/name", locale, (issue, loc) => (
-        issue.code === z.ZodIssueCode.invalid_string && issue.validation === "regex"
-          ? { code: "invalid_format", message: tForLocale(loc, "panels.modelSettings.errors.connectionNameFormat") }
-          : modelSettingsCustomIssue(issue, loc)
-      )));
+      errors.push(...withFormatMessage(mapZodIssues(parsedName.error.issues, () => "/name", locale), "/name", "connectionNameFormat", locale));
     } else if (Object.hasOwn(settings.connections, parsedName.data)) {
       errors.push({
         field: "/name",
@@ -428,17 +417,11 @@ function parseConnectionDraft(
     apiKey: connectionDraftApiKey(values.apiKey, existingName === null ? undefined : settings.connections[existingName]),
   });
   if (!parsed.success) {
-    errors.push(...mapZodIssues(
+    errors.push(...withFormatMessage(mapZodIssues(
       parsed.error.issues,
       (path) => (path.length > 0 ? `/${path.join("/")}` : "/apiKey"),
       locale,
-      (issue, loc) => {
-        if (issue.path[0] === "apiBase" && issue.code === z.ZodIssueCode.invalid_string) {
-          return { code: "invalid_format", message: tForLocale(loc, "panels.modelSettings.errors.invalidUrl") };
-        }
-        return modelSettingsCustomIssue(issue, loc);
-      },
-    ));
+    ), "/apiBase", "invalidUrl", locale));
   }
 
   if (!creating && existingName && parsed.success && !supportsEmbeddings(parsed.data.provider)) {
@@ -717,17 +700,9 @@ function parseModelDraft(
       embeddingModel: null,
     });
     if (!check.success) {
-      for (const issue of check.error.issues) {
-        if (issue.path[0] === "models" && issue.path[1] === modelName && issue.path.length > 2) {
-          const rest = issue.path.slice(2);
-          const localized = localizeZodIssue(issue, locale, modelSettingsCustomIssue);
-          errors.push({
-            field: `/${rest.join("/")}`,
-            code: rest[0] === "type" ? "invalid_option" : localized.code,
-            message: localized.message,
-          });
-        }
-      }
+      errors.push(...mapZodIssues(check.error.issues, (path) => (
+        path[0] === "models" && path[1] === modelName && path.length > 2 ? `/${path.slice(2).join("/")}` : undefined
+      ), locale));
     }
   }
 
@@ -1276,7 +1251,7 @@ function buildConnectionDraftFromForm(
     },
   });
   if (!parsed.success) {
-    throw new HttpError(400, mapZodIssues(parsed.error.issues, undefined, locale)[0]?.message ?? tForLocale(locale, "validation.field.invalidFormat"), "INVALID_REQUEST");
+    throw new HttpError(400, mapZodIssues(parsed.error.issues, undefined, locale)[0]!.message, "INVALID_REQUEST");
   }
   return { connectionName: parsed.data.connectionName, connection: parsed.data.connection };
 }
@@ -1497,9 +1472,7 @@ export const modelSettingsServerOperations: readonly PanelServerOperation[] = [
       next.connections[evaluated.connectionName] = evaluated.connection;
       const checked = modelSettingsWriteSchema.safeParse(next);
       if (!checked.success) {
-        const message = checked.error.issues[0]
-          ? localizeZodIssue(checked.error.issues[0], locale, modelSettingsCustomIssue).message
-          : tForLocale(locale, "panels.productCatalog.inputInvalid");
+        const message = mapZodIssues(checked.error.issues, undefined, locale)[0]!.message;
         return { kind: "refusal", code: "INVALID_MODEL_SETTINGS", message };
       }
       const saved = await saveSettings(host, checked.data);
@@ -1653,9 +1626,7 @@ export const modelSettingsServerOperations: readonly PanelServerOperation[] = [
       next.models[evaluated.modelName] = await normalizeSavedOverrides(host, { kind: "connection", name: target.primaryKey }, evaluated.entry);
       const checked = modelSettingsWriteSchema.safeParse(next);
       if (!checked.success) {
-        const message = checked.error.issues[0]
-          ? localizeZodIssue(checked.error.issues[0], locale, modelSettingsCustomIssue).message
-          : tForLocale(locale, "panels.productCatalog.inputInvalid");
+        const message = mapZodIssues(checked.error.issues, undefined, locale)[0]!.message;
         return { kind: "refusal", code: "INVALID_MODEL_SETTINGS", message };
       }
       const saved = await saveSettings(host, checked.data);
@@ -1713,9 +1684,7 @@ export const modelSettingsServerOperations: readonly PanelServerOperation[] = [
 
       const checked = modelSettingsWriteSchema.safeParse(next);
       if (!checked.success) {
-        const message = checked.error.issues[0]
-          ? localizeZodIssue(checked.error.issues[0], locale, modelSettingsCustomIssue).message
-          : tForLocale(locale, "panels.productCatalog.inputInvalid");
+        const message = mapZodIssues(checked.error.issues, undefined, locale)[0]!.message;
         return { kind: "refusal", code: "INVALID_MODEL_SETTINGS", message };
       }
       const saved = await saveSettings(host, checked.data);

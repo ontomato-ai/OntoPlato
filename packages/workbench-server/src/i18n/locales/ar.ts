@@ -281,7 +281,6 @@ export const ar = {
   "panels.externalMcp.fields.addHeader": "إضافة ترويسة",
   "panels.externalMcp.fields.usedBy": "مستخدم بواسطة",
   "panels.externalMcp.errors.nameRequired": "أدخل اسم الخدمة.",
-  "panels.externalMcp.errors.nameTooLong": "يجب ألا يتجاوز اسم الخدمة 100 حرف.",
   "panels.externalMcp.errors.urlRequired": "أدخل عنوان الخدمة.",
   "panels.externalMcp.errors.invalidUrl": "أدخل عنوان http:// أو https:// صالحًا.",
   "panels.externalMcp.errors.invalidHeaders": "أدخل ترويسات طلب صالحة وغير مكررة. لتغيير اسم ترويسة محفوظة، أدخل قيمة جديدة.",
