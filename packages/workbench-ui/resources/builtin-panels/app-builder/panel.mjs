@@ -408,33 +408,24 @@ await mountPanel({
       projectsRef.value?.refresh?.();
     }
 
-    let initialProjectsReconciled = false;
+    // One rule for every way the open application stops being valid: the first visit with none chosen, a link to one
+    // that no longer exists, and deleting the open one. Another listed application is chosen; with none left, the page
+    // shows that there are no applications.
+    function selectValidApplication(refs) {
+      if (currentAppId.value && refs.some((item) => item?.primaryKey === currentAppId.value)) return;
+      const first = refs.find((item) => item?.primaryKey);
+      if (!first && !currentAppId.value) return;
+      instance.state.setState({
+        app: first ? { className: first.className || APPLICATION_TYPE, primaryKey: first.primaryKey } : null,
+        session: null,
+        selectedSession: null,
+        publishDrawerOpen: false,
+      });
+    }
+
     watch(() => projectsOutputs.value.listed, (refs) => {
-      if (initialProjectsReconciled || !Array.isArray(refs)) return;
-      if (projectsOutputs.value.status === "error") return;
-      initialProjectsReconciled = true;
-      if (refs.length === 0) {
-        if (currentAppId.value) {
-          instance.state.setState({
-            app: null,
-            session: null,
-            selectedSession: null,
-            publishDrawerOpen: false,
-          });
-        }
-        return;
-      }
-      if (currentAppId.value && !refs.some((item) => item && item.primaryKey === currentAppId.value)) {
-        const first = refs[0];
-        if (first && first.primaryKey) {
-          instance.state.setState({
-            app: { className: first.className || APPLICATION_TYPE, primaryKey: first.primaryKey },
-            session: null,
-            selectedSession: null,
-            publishDrawerOpen: false,
-          });
-        }
-      }
+      if (!Array.isArray(refs) || projectsOutputs.value.status === "error") return;
+      selectValidApplication(refs);
     });
 
     function onProjectRowAction({ id, ref: appRef }) {
@@ -451,9 +442,10 @@ await mountPanel({
 
     function onProjectOperationDone(operation, outcome, appRef) {
       if (operation !== "deleteDraft" && operation !== "deletePublished") return;
-      if (outcome?.kind !== "success" || appRef?.primaryKey !== currentAppId.value) return;
-      // The open application is gone: leave it instead of reading it again.
-      instance.state.setState({ app: null, session: null, selectedSession: null, publishDrawerOpen: false });
+      if (outcome?.kind !== "success" || !appRef?.primaryKey) return;
+      // Decided at once, before the rail is read again, so the deleted application is not read in the meantime.
+      const listed = Array.isArray(projectsOutputs.value.listed) ? projectsOutputs.value.listed : [];
+      selectValidApplication(listed.filter((item) => item?.primaryKey !== appRef.primaryKey));
     }
 
     function onMetaSaved() {
