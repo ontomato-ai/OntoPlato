@@ -268,6 +268,39 @@ class UserPanelReadsTest {
         assertEquals("USER_NOT_FOUND", refused.code());
     }
 
+    /** As in a deployed panel read, the subject carries no live data permission: the owner asks for the reader's own. */
+    @Test
+    void memberFormReadsDerivedValuesWithTheReadersOwnDataPermission() {
+        allow("members.read");
+        var permissions = mock(io.ontomato.dataengine.service.sys.UserPermissionSvc.class);
+        var withPermissions = new UserPanelReads(new UserGovernancePanelSvc(
+                userSvc, roleSvc, permissions, policies, null, users, mock(io.ontomato.dataengine.dao.sys.SysRoleDao.class),
+                null, memberships, null), authorization);
+        var user = new SysUser();
+        user.setId("u1");
+        user.setActive(1);
+        when(users.getById("u1")).thenReturn(user);
+        when(memberships.queryList(any())).thenReturn(List.of(new SysDomainMembership()));
+        when(roleSvc.getUserRoles(Set.of("u1"), "d1")).thenReturn(Map.of());
+        when(userSvc.getPermissionAttributes(Set.of("u1"), "d1")).thenReturn(Map.of());
+        var source = new io.ontomato.dataengine.service.sys.bean.PermissionAttributeSource(
+                "empNo", "Employee", "wecom", "loginCode", "empNo");
+        when(userSvc.getDerivedPermissionAttributes(org.mockito.ArgumentMatchers.eq("u1"), org.mockito.ArgumentMatchers.eq("d1"), any()))
+                .thenAnswer(call -> List.of(new io.ontomato.dataengine.service.sys.bean.DerivedPermissionAttribute(source,
+                        call.<java.util.function.Predicate<io.ontomato.dataengine.service.sys.bean.PermissionAttributeSource>>getArgument(2)
+                                .test(source) ? List.of("E001") : null)));
+        var all = new io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission();
+        all.setFullData(true);
+        when(permissions.getDataPermission("admin", "d1")).thenReturn(all);
+
+        var form = (JSONObject) withPermissions.memberForm().handler().read(subject, Map.of("primaryKey", "u1"));
+
+        @SuppressWarnings("unchecked")
+        var derived = (List<Map<String, Object>>) form.getJSONObject("values").get("derivedAttributes");
+        assertEquals(List.of("E001"), derived.get(0).get("values"));
+        verify(permissions).getDataPermission("admin", "d1");
+    }
+
     private void allow(String operation) {
         allow(subject, operation);
     }
