@@ -123,19 +123,69 @@ export class MemoryWorkflowLedger {
 
   async listRuns(
     _domainId: string,
-    filter: { status?: string; limit?: number } = {},
-  ): Promise<Array<Pick<RunRecord, "id" | "templateRef" | "status" | "requester" | "createdAt" | "updatedAt">>> {
+    filter: {
+      status?: string;
+      workflowId?: string;
+      requester?: string;
+      targetClass?: string;
+      targetId?: string;
+      limit?: number;
+    } = {},
+  ): Promise<
+    Array<
+      Pick<
+        RunRecord,
+        | "id"
+        | "templateRef"
+        | "templateVersion"
+        | "status"
+        | "requester"
+        | "error"
+        | "endedAt"
+        | "createdAt"
+        | "updatedAt"
+      >
+    >
+  > {
     return [...this.runs.values()]
       .filter((run) => !filter.status || run.status === filter.status)
+      .filter((run) => !filter.workflowId || run.templateRef === `workflow:${filter.workflowId}`)
+      .filter(
+        (run) =>
+          !filter.requester
+          || run.requester.trim().toLowerCase() === filter.requester.trim().toLowerCase(),
+      )
       .slice(0, filter.limit ?? 50)
-      .map(({ id, templateRef, status, requester, createdAt, updatedAt }) => ({
+      .map(({ id, templateRef, templateVersion, status, requester, error, endedAt, createdAt, updatedAt }) => ({
         id,
         templateRef,
+        templateVersion,
         status,
         requester,
+        error,
+        endedAt,
         createdAt,
         updatedAt,
       }));
+  }
+
+  async countActiveWorkflowRuns(_domainId: string, workflowId: string): Promise<number> {
+    return (await this.listActiveWorkflowRunIds(_domainId, workflowId)).length;
+  }
+
+  async listActiveWorkflowRunIds(
+    _domainId: string,
+    workflowId: string,
+    options: { supersededByVersion?: number } = {},
+  ): Promise<string[]> {
+    return [...this.runs.values()]
+      .filter((run) => run.templateRef === `workflow:${workflowId}`)
+      .filter((run) => !["completed", "failed", "cancelled"].includes(run.status))
+      .filter((run) =>
+        options.supersededByVersion === undefined
+        || run.templateVersion === null
+        || run.templateVersion < options.supersededByVersion)
+      .map((run) => run.id);
   }
 
   async setRunStatus(runId: string, status: RunRecord["status"]): Promise<void> {
@@ -146,26 +196,37 @@ export class MemoryWorkflowLedger {
     if (["completed", "failed", "cancelled"].includes(status)) run.endedAt = run.updatedAt;
   }
 
-  async cancelRun(runId: string, reason: string | null = null): Promise<RunRecord> {
+  async cancelRun(
+    runId: string,
+    reason: string | null = null,
+    details?: Record<string, unknown>,
+  ): Promise<RunRecord> {
     const run = this.require(runId);
     if (["completed", "failed", "cancelled"].includes(run.status)) return structuredClone(run);
     const now = new Date().toISOString();
     run.status = "cancelled";
-    run.error ??= reason;
+    if (reason !== null) run.error = reason;
     run.endedAt = now;
     run.updatedAt = now;
     for (const node of run.nodes) {
       if (!["completed", "skipped", "failed", "cancelled"].includes(node.status)) {
         node.status = "cancelled";
-        node.error ??= reason;
+        if (reason !== null) node.error = reason;
         node.endedAt = now;
       }
     }
     for (const item of run.workItems) {
       if (!["completed", "rejected", "failed", "cancelled"].includes(item.status)) {
         item.status = "cancelled";
-        item.error ??= reason;
+        if (reason !== null) item.error = reason;
         item.completedAt = now;
+      }
+    }
+    for (const step of run.steps) {
+      if (!["done", "failed", "skipped"].includes(step.status)) {
+        step.status = "skipped";
+        if (reason !== null) step.error = reason;
+        step.endedAt = now;
       }
     }
     for (const request of this.agentRequests.values()) {
@@ -174,9 +235,18 @@ export class MemoryWorkflowLedger {
         && ["pending", "running", "waiting_input"].includes(request.status)
       ) {
         request.status = "cancelled";
-        request.error ??= reason;
+        if (reason !== null) request.error = reason;
       }
     }
+    run.events.push({
+      id: run.events.length + 1,
+      runId,
+      stepId: null,
+      seq: run.events.length + 1,
+      kind: "run.cancelled",
+      payload: { ...(details ?? {}), reason },
+      at: now,
+    });
     return structuredClone(run);
   }
 

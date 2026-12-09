@@ -37,6 +37,8 @@ app.use(
     store,
     provisioner,
     domains,
+    ledger,
+    defaultLanguage: config.ONTOMATO_LANGUAGE,
   }),
 );
 

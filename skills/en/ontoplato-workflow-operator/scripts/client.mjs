@@ -851,8 +851,24 @@ if (cmd === "login") {
   const node = (run.model?.nodes || []).find((candidate) => candidate.id === item.nodeId) || null;
   console.log(JSON.stringify({ runId, runStatus: run.status, item, node }, null, 2));
 } else if (cmd === "runs") {
-  const status = args[0] && !args[0].startsWith("--") ? `?status=${encodeURIComponent(args[0])}` : "";
-  console.log(JSON.stringify(await praxis("GET", `/runs${status}`), null, 2));
+  const query = new URLSearchParams();
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    if (arg === "--mine") {
+      const user = await me();
+      query.set("requester", user.loginCode);
+    } else if (arg === "--workflow") {
+      query.set("workflowId", requireArg(args, i + 1, "runs --workflow <workflowId>"));
+      i += 1;
+    } else if (arg === "--requester") {
+      query.set("requester", requireArg(args, i + 1, "runs --requester <loginCode>"));
+      i += 1;
+    } else if (!arg.startsWith("--") && !query.has("status")) {
+      query.set("status", arg);
+    }
+  }
+  const qs = query.toString();
+  console.log(JSON.stringify(await praxis("GET", `/runs${qs ? `?${qs}` : ""}`), null, 2));
 } else if (cmd === "run-status") {
   console.log(JSON.stringify(await praxis("GET", `/runs/${encodeURIComponent(requireArg(args, 0, "run-status <runId>"))}`), null, 2));
 } else if (cmd === "case") {

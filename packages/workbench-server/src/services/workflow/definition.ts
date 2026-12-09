@@ -66,6 +66,8 @@ export const workflowSchema = definitionSchema.extend({
   createdBy: optionalText,
   reviewedBy: optionalText,
   steps: z.array(storedStepSchema).nullish(),
+  activeRunCount: z.number().int().nonnegative().nullish(),
+  activeRunCountUnavailable: z.boolean().nullish(),
 });
 
 export const workflowValuesSchema = definitionSchema.extend({
