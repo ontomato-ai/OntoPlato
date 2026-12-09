@@ -62,5 +62,4 @@ describe("builtin panel locales", () => {
       }
     },
   );
-
 });
