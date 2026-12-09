@@ -284,7 +284,7 @@ class UserPanelReadsTest {
         when(roleSvc.getUserRoles(Set.of("u1"), "d1")).thenReturn(Map.of());
         when(userSvc.getPermissionAttributes(Set.of("u1"), "d1")).thenReturn(Map.of());
         var source = new io.ontomato.dataengine.service.sys.bean.PermissionAttributeSource(
-                "empNo", "Employee", "wecom", "loginCode", "empNo");
+                "empNo", "Employee", "wecom", "loginCode", "empNo", "exact");
         when(userSvc.getDerivedPermissionAttributes(org.mockito.ArgumentMatchers.eq("u1"), org.mockito.ArgumentMatchers.eq("d1"), any()))
                 .thenAnswer(call -> List.of(new io.ontomato.dataengine.service.sys.bean.DerivedPermissionAttribute(source,
                         call.<java.util.function.Predicate<io.ontomato.dataengine.service.sys.bean.PermissionAttributeSource>>getArgument(2)
