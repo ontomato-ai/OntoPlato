@@ -56,6 +56,7 @@ import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
 import io.ontomato.dataengine.service.QueryPermissions;
 import io.ontomato.dataengine.service.sys.bean.DerivedPermissionAttribute;
 import io.ontomato.dataengine.service.sys.bean.UserInfo;
+import io.ontomato.dataengine.util.EmailAddress;
 import io.ontomato.dataengine.util.SystemUtils;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -88,7 +89,6 @@ public class UserGovernancePanelSvc {
     private static final Pattern UPPER = Pattern.compile("[A-Z]");
     private static final Pattern LOWER = Pattern.compile("[a-z]");
     private static final Pattern SPECIAL = Pattern.compile("[^A-Za-z0-9]");
-    private static final Pattern EMAIL = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
 
     public enum MemberOperation {
         REMOVE("users.remove", true, false),
@@ -1057,7 +1057,7 @@ public class UserGovernancePanelSvc {
             errors.add(fieldError("/userName", "required", copy.get("user.error.userNameRequired")));
         }
         String email = optionalText(values, "email");
-        if (!email.isEmpty() && !EMAIL.matcher(email).matches()) {
+        if (!email.isEmpty() && !EmailAddress.isValid(email)) {
             errors.add(fieldError("/email", "invalid_format", copy.get("user.error.emailInvalid")));
         }
         if (creating) {
