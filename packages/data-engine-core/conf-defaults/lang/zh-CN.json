@@ -2132,6 +2132,14 @@
     "value": "对象类名以字母或下划线开头，只能包含字母、数字和下划线"
   },
   {
+    "key": "Admin.class.m3PathError",
+    "value": "这个域的数据在 M3，对象类名要写成 /命名空间/类名，例如 /plant/Pump"
+  },
+  {
+    "key": "Admin.class.m3NamespaceError",
+    "value": "这个域的数据在 M3，对象类名要写成 /命名空间/类名，命名空间要用已有类的：%s"
+  },
+  {
     "key": "PanelForm.trigger.namePlaceholder",
     "value": "例如：夜间库存巡检"
   },
