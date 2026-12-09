@@ -149,7 +149,7 @@ public class PermissionAttributeSources {
      * no entry for that name. Under {@code ignoreCase}, records whose match values differ only in case all count.
      */
     public Map<String, Map<String, List<String>>> values(
-            Collection<SysUser> users, String domainId, Collection<String> attrNames) {
+            Collection<SysUser> users, String domainId, Collection<String> attrNames, DerivedAttributeReads reads) {
         Map<String, Map<String, List<String>>> result = new LinkedHashMap<>();
         if (users.isEmpty() || attrNames.isEmpty()) return result;
         List<SysPermissionAttrSource> sources = sourceDao.queryList(CSysPermissionAttrSource.builder()
@@ -161,7 +161,11 @@ public class PermissionAttributeSources {
                 if (key != null) keyByUser.put(user.getId(), comparable(source, key));
             }
             if (keyByUser.isEmpty()) continue;
-            Map<String, List<String>> byKey = read(source, new LinkedHashSet<>(keyByUser.values()), domainId);
+            Set<String> keys = new LinkedHashSet<>(keyByUser.values());
+            // ignoreCase reads the whole class whatever the keys, so one read serves every batch of members.
+            Map<String, List<String>> byKey = reads.read(
+                    IGNORE_CASE.equals(source.getMatchMode()) ? List.of(source.getId()) : List.of(source.getId(), keys),
+                    () -> read(source, keys, domainId));
             keyByUser.forEach((userId, key) -> {
                 List<String> values = byKey.get(key);
                 if (values != null) result.computeIfAbsent(userId, ignored -> new LinkedHashMap<>())
@@ -177,9 +181,10 @@ public class PermissionAttributeSources {
     }
 
     /**
-     * Comparable match value -> distinct values of the value field, over every record matching one of the keys. The
-     * query layer has no case-insensitive comparison, so {@code ignoreCase} reads every record of the source class
-     * and compares here; a source class larger than one read returns is then an error, as any truncated read is.
+     * Comparable match value -> distinct values of the value field: over the records matching one of the keys, or
+     * under {@code ignoreCase} over every record. The query layer has no case-insensitive comparison, so
+     * {@code ignoreCase} reads the whole source class and compares here; a source class larger than one read returns
+     * is then an error, as any truncated read is.
      */
     private Map<String, List<String>> read(SysPermissionAttrSource source, Set<String> keys, String domainId) {
         UserDataPermission full = new UserDataPermission();
@@ -192,8 +197,14 @@ public class PermissionAttributeSources {
         }
         JSONObject datum = result.getJSONArray("data").getJSONObject(0);
         if (Boolean.TRUE.equals(datum.getBoolean(DslRowLimit.TRUNCATED))) {
-            throw new ServiceException("Derived user attribute " + source.getAttrName() + " read more records of "
-                    + source.getClassName() + " than one read returns");
+            throw new ServiceException(IGNORE_CASE.equals(source.getMatchMode())
+                    ? "Derived user attribute " + source.getAttrName() + " matches " + source.getClassName() + "."
+                            + source.getMatchField() + " ignoring case, which reads the whole class, and "
+                            + source.getClassName() + " holds more records than one read returns ("
+                            + datum.get(DslRowLimit.ROW_LIMIT) + "); match exactly instead, or store "
+                            + source.getClassName() + "." + source.getMatchField() + " in lowercase and match exactly"
+                    : "Derived user attribute " + source.getAttrName() + " matched more records of "
+                            + source.getClassName() + " than one read returns (" + datum.get(DslRowLimit.ROW_LIMIT) + ")");
         }
         Map<String, LinkedHashSet<String>> grouped = new LinkedHashMap<>();
         for (Object item : datum.getJSONArray("answer")) {
@@ -201,8 +212,7 @@ public class PermissionAttributeSources {
             String matched = record.getString("matched");
             String value = trimmed(record.getString("value"));
             if (matched == null || value == null) continue;
-            String key = comparable(source, matched);
-            if (keys.contains(key)) grouped.computeIfAbsent(key, ignored -> new LinkedHashSet<>()).add(value);
+            grouped.computeIfAbsent(comparable(source, matched), ignored -> new LinkedHashSet<>()).add(value);
         }
         Map<String, List<String>> values = new LinkedHashMap<>();
         grouped.forEach((key, set) -> values.put(key, List.copyOf(set)));

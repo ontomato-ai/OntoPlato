@@ -241,6 +241,38 @@ class DerivedUserAttributeTest {
     }
 
     @Test
+    void oneComputationReadsTheWholeSourceClassOnceForEveryRuleUsingTheAttribute() throws Exception {
+        OrganizationWorld w = mixedCaseWorld(PermissionAttributeSources.IGNORE_CASE);
+        direct(w, "p2", "emp1", RULE);
+        direct(w, "p3", "emp1", RULE);
+        org.mockito.Mockito.clearInvocations(w.dsl);
+
+        var permission = w.permissions.getDataPermission("emp1", "A");
+
+        for (String policy : List.of("p", "p2", "p3"))
+            assertEquals(Set.of("E001"), visible(permission, policy, "owner", CANDIDATES), policy);
+        verify(w.dsl, org.mockito.Mockito.times(1)).executeV1ForDomain(any(), any(), eq("A"));
+        // The next computation reads again: nothing is kept between computations.
+        w.permissions.getDataPermission("emp1", "A");
+        verify(w.dsl, org.mockito.Mockito.times(2)).executeV1ForDomain(any(), any(), eq("A"));
+    }
+
+    @Test
+    void aSourceClassTooLargeToReadWholeSaysHowToMatchItInstead() throws Exception {
+        OrganizationWorld w = mixedCaseWorld(PermissionAttributeSources.IGNORE_CASE);
+        doReturn(Map.of("data", List.of(Map.of("answer", List.of(), "truncated", true, "rowLimit", 20000))))
+                .when(w.dsl).executeV1ForDomain(any(), any(), anyString());
+
+        ServiceException error = assertThrows(ServiceException.class, () -> w.permissions.getDataPermission("emp1", "A"));
+
+        assertTrue(error.getMessage().contains("empNo"), error.getMessage());
+        assertTrue(error.getMessage().contains("Employee.wecom ignoring case"), error.getMessage());
+        assertTrue(error.getMessage().contains("(20000)"), error.getMessage());
+        assertTrue(error.getMessage().contains("match exactly instead, or store Employee.wecom in lowercase"),
+                error.getMessage());
+    }
+
+    @Test
     void aDirectorySyncPreviewReportsAManagedNameTheDomainDerives() throws Exception {
         OrganizationWorld w = world();
 

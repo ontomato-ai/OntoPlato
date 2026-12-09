@@ -102,7 +102,7 @@ public class MemberSubjectAttributeLookup {
 
     /** The member's custom attribute values, or null when there are none. */
     private List<String> customValue(SysUser account, String domainId, String attribute) {
-        return principalValues(List.of(account), domainId, Set.of(attribute))
+        return principalValues(List.of(account), domainId, Set.of(attribute), new DerivedAttributeReads())
                 .getOrDefault(account.getId(), Map.of()).get(attribute);
     }
 
@@ -113,7 +113,7 @@ public class MemberSubjectAttributeLookup {
      * parameter values — sees the same values.
      */
     public Map<String, Map<String, List<String>>> principalValues(
-            Collection<SysUser> users, String domainId, Collection<String> names) {
+            Collection<SysUser> users, String domainId, Collection<String> names, DerivedAttributeReads reads) {
         Map<String, Map<String, List<String>>> result = new LinkedHashMap<>();
         if (users.isEmpty() || names.isEmpty()) return result;
         Set<String> wanted = new LinkedHashSet<>(names);
@@ -123,7 +123,7 @@ public class MemberSubjectAttributeLookup {
                     if (wanted.contains(name)) result.computeIfAbsent(userId, ignored -> new LinkedHashMap<>()).put(name, values);
                 }));
         // A name is either stored or derived in a domain, never both.
-        sources.values(users, domainId, wanted).forEach((userId, attributes) ->
+        sources.values(users, domainId, wanted, reads).forEach((userId, attributes) ->
                 result.computeIfAbsent(userId, ignored -> new LinkedHashMap<>()).putAll(attributes));
         return result;
     }
