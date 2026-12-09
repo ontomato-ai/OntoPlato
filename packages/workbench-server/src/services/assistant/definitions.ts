@@ -37,7 +37,7 @@ import { tForLocale } from "../../i18n";
 import { isPresetAgentKind } from "./preset-definitions";
 import { withDomainSkills } from "../skills/operations";
 import { effectiveSystemPrompt, storedSystemPrompt } from "./prompts";
-import { assistantName, assistantDescription } from "./labels";
+import { assistantName, assistantDescription, storedAssistantDescription, storedAssistantName } from "./labels";
 import {transaction} from '../../infrastructure/postgres-transaction';
 import { validateExecutionSetting, prepareExecutionSetting } from "./execution-setting";
 import { type DefinitionVisibilityRange } from "../product-panels/access";
@@ -294,8 +294,8 @@ export async function saveAgentDefinitionSnapshot(
           assignments.push(`${column}=$${parameters.length}`);
         }
       };
-      set("name", "name", input.name === assistantName(agent, locale) ? agent.name : input.name);
-      set("description", "description", input.description === assistantDescription(agent, locale) ? agent.description : input.description);
+      set("name", "name", storedAssistantName(agent, input.name, locale));
+      set("description", "description", storedAssistantDescription(agent, input.description, locale));
       set("enabled", "enabled", input.enabled);
       set("systemPrompt", "system_prompt", storedSystemPrompt(agent.kind, input.systemPrompt, locale));
       set("engine", "engine", input.engine);

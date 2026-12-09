@@ -664,7 +664,7 @@ public class OrganizationGovernancePanelSvc {
                 editingRoot ? copy.get("org.unit.parent.rootDisabled") : null,
                 null,
                 null,
-                saved.getString("parentId"),
+                null,
                 null,
                 false));
         fields.add(field(
@@ -777,7 +777,7 @@ public class OrganizationGovernancePanelSvc {
                 null,
                 null,
                 null,
-                orgId,
+                null,
                 null,
                 false));
         fields.add(field(
@@ -816,7 +816,7 @@ public class OrganizationGovernancePanelSvc {
                 null,
                 copy.get("org.position.field.assigneeIds.help"),
                 null,
-                new JSONArray(),
+                null,
                 null,
                 false));
 
@@ -917,7 +917,7 @@ public class OrganizationGovernancePanelSvc {
                 null,
                 null,
                 null,
-                new JSONArray(),
+                null,
                 "roles",
                 false));
         fields.add(field(
@@ -930,7 +930,7 @@ public class OrganizationGovernancePanelSvc {
                 null,
                 null,
                 null,
-                new JSONArray(),
+                null,
                 "scopes",
                 false));
         fields.add(field(
@@ -943,7 +943,7 @@ public class OrganizationGovernancePanelSvc {
                 null,
                 null,
                 null,
-                new JSONArray(),
+                null,
                 "scopes",
                 false));
         fields.add(field(
@@ -956,7 +956,7 @@ public class OrganizationGovernancePanelSvc {
                 null,
                 null,
                 null,
-                new JSONArray(),
+                null,
                 "scopes",
                 false));
         fields.add(field(
@@ -969,7 +969,7 @@ public class OrganizationGovernancePanelSvc {
                 null,
                 null,
                 null,
-                new JSONArray(),
+                null,
                 "scopes",
                 false));
         fields.add(field(
@@ -982,7 +982,7 @@ public class OrganizationGovernancePanelSvc {
                 null,
                 null,
                 null,
-                new JSONArray(),
+                null,
                 "scopes",
                 false));
 

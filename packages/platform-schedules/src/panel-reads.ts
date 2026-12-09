@@ -267,7 +267,7 @@ function taskRecord(
 function typedField(field: FormField): PanelFormField {
   const { key, label, required, defaultValue, help } = field;
   const common = { path: taskFieldPath(key), label, required, help, readOnly: false, section: "application",
-    ...(defaultValue === null || defaultValue === "" ? {} : { defaultValue }) };
+    ...(defaultValue === null ? {} : { defaultValue }) };
   return field.type === "select"
     ? { ...common, control: { kind: "select", options: field.options }, valueSchema: { type: "string" },
       refreshOnChange: field.refreshOnChange }
