@@ -77,7 +77,7 @@ function snapshot(seq: number, stream = streamId, stopped = false): RuntimeRunSn
       id: childRun, sessionId: childSession, domainId: reader.domainId, correlationId: "run-correlation",
       language: "en", status: stopped ? "stopped" : "running", createdAt: time, finishedAt: stopped ? time : null,
       stopReason: stopped ? "stop" : null, errorMessage: null, answerMessageId: stopped ? answerId : null,
-      workspaceCommit: "c".repeat(40), resolvedSkills: [], executionUserId: "private-execution-user",
+      resolvedSkills: [], executionUserId: "private-execution-user",
       definition: {
         systemPrompt: "Private system prompt", modelId: "private-model", reasoningLevel: "low",
         skills: [], sandbox: { limits: codeLimitsSchema.parse({}) }, externalMcp: [],
@@ -266,7 +266,7 @@ it("resumes the admitted child, replaces its cut when required, and releases the
     second.send(frame(20, { type: "message_end", messageId: answerId, messageSeq: 5, contextSeq: 5,
       message: { ...timestampedAnswer, content: [...timestampedAnswer.content] } }, replacementStreamId));
     second.send(frame(22, { type: "agent_end", status: "stopped", stopReason: "stop", errorMessage: null, answerMessageId: answerId,
-      messages: [instruction], workspaceCommit: "c".repeat(40), outcome: { private: "Private result" } }, replacementStreamId));
+      messages: [instruction], outcome: { private: "Private result" } }, replacementStreamId));
     await vi.waitFor(() => expect(second.cancel).toHaveBeenCalledTimes(1));
     await new Promise<void>(resolve => setImmediate(resolve));
     expect(output.calls.at(-1)).toEqual(["append", {

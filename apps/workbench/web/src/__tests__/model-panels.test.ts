@@ -870,4 +870,121 @@ describe("built-in model panels", () => {
       .find((button) => button.textContent?.trim() === "Rebuild vectors");
     expect(rebuildBtn).toBeDefined();
   });
+
+  it("refreshes model-connections header and list after connectionForm save via owner affected without manual refreshObjects", async () => {
+    let baseUrl = "https://api.openai.com/v1";
+    let headerReads = 0;
+    let modelsReads = 0;
+
+    await openBuiltPanel(connectionsUse, builtConnections, {
+      read(request) {
+        const slot = request.memberPath.at(-1)!.member;
+        if ("operations" in request && request.operations) {
+          if (slot === "connectionForm") {
+            return Response.json({
+              status: "ready",
+              value: {
+                save: {
+                  kind: "form.save",
+                  handlerRef: `${MODEL_CONNECTION}.save`,
+                  label: "Save connection",
+                  effect: "write",
+                  target: { source: "input", input: "target" },
+                  inputSchema: {},
+                  resultSchema: {},
+                  batch: false,
+                },
+              },
+            });
+          }
+          return Response.json({ status: "ready", value: {} });
+        }
+        if (slot === "connections") {
+          return Response.json({
+            status: "ready",
+            value: [{ primaryKey: "openai-main", label: "openai-main", subtitle: baseUrl, fields: {} }],
+          });
+        }
+        if (slot === "connectionHeader") {
+          headerReads += 1;
+          return Response.json({
+            status: "ready",
+            value: {
+              primaryKey: "openai-main",
+              label: "openai-main",
+              subtitle: `OpenAI · ${baseUrl}`,
+              fields: {},
+              outputs: { provider: "openai", supportsEmbeddings: true, modelCount: 1, existingModelIds: '["gpt-4o"]' },
+            },
+          });
+        }
+        if (slot === "connectionForm") {
+          return Response.json({
+            status: "ready",
+            value: {
+              values: { baseUrl },
+              fields: [
+                {
+                  path: "/baseUrl",
+                  label: "Base URL",
+                  required: true,
+                  readOnly: false,
+                  valueSchema: { type: "string" },
+                  control: { kind: "text" },
+                },
+              ],
+              errors: [],
+              save: { method: "POST", path: "/api/data-query/model-settings/save", bodySchema: {} },
+            },
+          });
+        }
+        if (slot === "modelsList") {
+          modelsReads += 1;
+          return Response.json({ status: "ready", value: [] });
+        }
+        return Response.json({ status: "empty" });
+      },
+      intents: humanIntents((operationId, call) => {
+        if (operationId !== "connectionForm.save") throw new Error(`Unexpected operation ${operationId}`);
+        const values = (call.input as { values?: { baseUrl?: string } }).values;
+        baseUrl = values?.baseUrl ?? baseUrl;
+        return {
+          kind: "success",
+          data: { id: "openai-main" },
+          affected: {
+            objects: [{ objectType: MODEL_CONNECTION, primaryKey: "openai-main" }],
+            objectTypes: [MODEL_CONNECTION, MODEL_ENTRY, MODEL_USAGE],
+          },
+        };
+      }),
+    });
+
+    const urlInput = await vi.waitFor(() => {
+      expect(document.body.textContent).toContain("OpenAI · https://api.openai.com/v1");
+      const input = document.querySelector<HTMLInputElement>('[data-field="/baseUrl"] input');
+      if (!input) throw new Error("baseUrl input not mounted");
+      return input;
+    });
+    const headerReadsBefore = headerReads;
+    const modelsReadsBefore = modelsReads;
+
+    urlInput.value = "https://proxy.example.com/v1";
+    urlInput.dispatchEvent(new Event("input", { bubbles: true }));
+    urlInput.dispatchEvent(new Event("change", { bubbles: true }));
+
+    const saveBtn = await vi.waitFor(() => {
+      const btn = [...document.querySelectorAll<HTMLButtonElement>("button")]
+        .find((button) => button.textContent?.trim() === "Save" && !button.disabled);
+      if (!btn) throw new Error("Save button not enabled");
+      return btn;
+    });
+    saveBtn.click();
+
+    await vi.waitFor(() => {
+      expect(document.body.textContent).toContain("OpenAI · https://proxy.example.com/v1");
+    });
+    // Platform affected refreshed header and modelsList once each (no duplicate manual refreshObjects).
+    expect(headerReads - headerReadsBefore).toBe(1);
+    expect(modelsReads - modelsReadsBefore).toBe(1);
+  });
 });

@@ -45,7 +45,7 @@ class RowConditionInMergeTest {
 
     UserDataPermission together(String rule) {
         UserDataPermission permission = new UserDataPermission();
-        permission.addRowPermission("p", "lead", w.rowRules.resolve("p", "lead", rule, PEOPLE, "A"));
+        permission.addRowPermission("p", "lead", w.rowRules.resolve("p", "lead", rule, PEOPLE, "A", new DerivedAttributeReads()));
         return permission;
     }
 
@@ -53,7 +53,7 @@ class RowConditionInMergeTest {
     UserDataPermission oneByOne(String rule) {
         UserDataPermission permission = new UserDataPermission();
         for (String person : PEOPLE) {
-            permission.addRowPermission("p", "lead", w.rowRules.resolve("p", "lead", rule, List.of(person), "A"));
+            permission.addRowPermission("p", "lead", w.rowRules.resolve("p", "lead", rule, List.of(person), "A", new DerivedAttributeReads()));
         }
         return permission;
     }
@@ -99,7 +99,7 @@ class RowConditionInMergeTest {
     void oneContributorSeesOnlyTheirRows() throws Exception {
         String rule = condition("{'operator':'logic','and':[{'field':'owner','operator':'=','value':'{{account.userName}}'}]}");
         UserDataPermission permission = new UserDataPermission();
-        permission.addRowPermission("p", "lead", w.rowRules.resolve("p", "lead", rule, List.of("boss"), "A"));
+        permission.addRowPermission("p", "lead", w.rowRules.resolve("p", "lead", rule, List.of("boss"), "A", new DerivedAttributeReads()));
         assertEquals(Set.of("L1", "L4"), ids(permission));
     }
 }

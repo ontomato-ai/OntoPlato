@@ -209,6 +209,7 @@ function mountDetailRoute(options: HarnessOptions = {}) {
   const unavailableReason = options.unavailableReason ?? "";
   const canConfigure = options.canConfigure ?? true;
   const intentCalls: Array<{ operationId: string; target?: unknown; input: unknown }> = [];
+  const readMembers: string[] = [];
 
   const router = createRouter({
     history: createMemoryHistory(),
@@ -297,6 +298,7 @@ function mountDetailRoute(options: HarnessOptions = {}) {
     if (path === "/api/product-panels/read") {
       const body = request.body as ProductPanelReadRequest;
       const member = body.memberPath.at(-1)?.member;
+      if (!("operations" in body) && member) readMembers.push(member);
       if ("operations" in body) {
         if (member === "addFavorite") {
           return Response.json({
@@ -530,7 +532,7 @@ function mountDetailRoute(options: HarnessOptions = {}) {
     return mountPlatformPage(() => h(RouterView), router);
   }
 
-  return { router, open, intentCalls };
+  return { router, open, intentCalls, readMembers };
 }
 
 afterEach(() => {
@@ -702,6 +704,48 @@ describe("builtin object-detail and object-detail-body panels", () => {
       await vi.waitFor(() => expect(fromBrowser.router.currentRoute.value.fullPath).toBe("/browser/data/Order"));
     } finally {
       pageB.app.unmount();
+    }
+  });
+
+  it("clears detail panel binding and refreshes body via owner affected without re-reading unrelated favoriteStatus", async () => {
+    const route = mountDetailRoute({ panelStatus: "configured", canConfigure: true });
+    const { app, element } = await route.open(
+      panelAddress(detailUse.path, {
+        selected: { className: "Order", primaryKey: "ord-1" },
+      }),
+    );
+    try {
+      await vi.waitFor(() => {
+        expect(element.textContent).toContain("Custom order view for ord-1");
+      });
+
+      const configBtn = Array.from(element.querySelectorAll<HTMLButtonElement>("button")).find((btn) =>
+        btn.textContent?.includes("Configure presentation"),
+      )!;
+      configBtn.click();
+
+      const clearBtn = await vi.waitFor(() => {
+        const btn = Array.from(document.querySelectorAll<HTMLButtonElement>(".el-dialog button")).find((item) =>
+          item.textContent?.includes("Restore default detail"),
+        );
+        if (!btn || btn.disabled) throw new Error("Clear detail panel button not ready");
+        return btn;
+      });
+      const favoriteReadsBefore = route.readMembers.filter((m) => m === "favoriteStatus").length;
+      clearBtn.click();
+
+      await vi.waitFor(() => {
+        expect(route.intentCalls).toContainEqual(expect.objectContaining({
+          operationId: "clearDetailPanel.clearDetailPanel",
+        }));
+        expect(element.textContent).not.toContain("Custom order view for ord-1");
+        expect(element.textContent).toContain("ORD-1");
+        expect(element.textContent).toContain("Acme Corp");
+      });
+      // No manual refreshObjects(): unrelated platform:Favorite member was not re-read.
+      expect(route.readMembers.filter((m) => m === "favoriteStatus").length).toBe(favoriteReadsBefore);
+    } finally {
+      app.unmount();
     }
   });
 });

@@ -25,7 +25,7 @@ class AgentExecutionPermissionTest {
         var dao=mock(io.ontomato.dataengine.dao.sys.SysUserDao.class);
         var service=mock(io.ontomato.dataengine.service.sys.UserSvc.class);
         var organizations=mock(io.ontomato.dataengine.service.sys.OrganizationSvc.class);
-        var lookup=new MemberSubjectAttributeLookup(dao,service,organizations);
+        var lookup=new MemberSubjectAttributeLookup(dao,service,organizations,io.ontomato.dataengine.test.NoDerivedAttributes.sources());
         var account=new io.ontomato.dataengine.dao.sys.SysUser();account.setId("executor");account.setEmail("executor@example.test");
         var executor=mock(io.ontomato.dataengine.core.bean.User.class);when(executor.getId()).thenReturn("executor");when(executor.getDomainId()).thenReturn("domain");
         when(dao.getById("executor")).thenReturn(account);

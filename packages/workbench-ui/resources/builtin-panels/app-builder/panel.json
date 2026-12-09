@@ -44,8 +44,13 @@
       },
       "pane": {
         "type": { "kind": "scalar", "type": "string" },
-        "default": "closed",
+        "default": null,
         "deepLink": true
+      },
+      "workspaceClosedApps": {
+        "type": { "kind": "list", "items": { "kind": "scalar", "type": "string" } },
+        "default": [],
+        "personal": true
       },
       "expandedApps": {
         "type": { "kind": "list", "items": { "kind": "scalar", "type": "string" } },
@@ -54,10 +59,6 @@
       "publishDrawerOpen": {
         "type": { "kind": "scalar", "type": "boolean" },
         "default": false
-      },
-      "publishCommit": {
-        "type": { "kind": "scalar", "type": "string" },
-        "default": null
       },
       "previewEntryId": {
         "type": { "kind": "scalar", "type": "string" },
@@ -248,12 +249,6 @@
             "items": [
               { "kind": "local", "id": "viewDiff", "labelKey": "action.viewChanges" },
               {
-                "kind": "local",
-                "id": "publishCommit",
-                "labelKey": "action.publishCommit",
-                "when": { "field": "isPublishable", "equals": true }
-              },
-              {
                 "kind": "operation",
                 "operation": "restore",
                 "labelKey": "action.restoreCommit",
@@ -287,8 +282,7 @@
           "createForm": {
             "read": "builderPublishForm",
             "params": {
-              "appId": { "state": "app", "field": "primaryKey" },
-              "defaultCommit": { "state": "publishCommit" }
+              "appId": { "state": "app", "field": "primaryKey" }
             }
           }
         },
@@ -344,7 +338,6 @@
         "action.viewChanges": "View changes",
         "action.restoreCommit": "Restore",
         "action.publish": "Publish",
-        "action.publishCommit": "Publish",
         "action.rollback": "Roll back",
         "action.openApp": "Open application",
         "action.manageAccess": "Manage access",
@@ -368,9 +361,7 @@
         "chat.description": "The agent sees this application's files and commit history and builds on the current state.",
         "chat.placeholder": "Describe what you want to build or change",
         "chat.carries": "Includes",
-        "chat.busyNotice": "Another conversation is currently running in this application.",
-        "chat.autoCommitted": "Auto-committed",
-        "chat.viewThisChange": "View this change",
+        "chat.busyNotice": "Another conversation is also editing this application.",
         "empty.noAppsTitle": "No applications yet",
         "empty.noAppsHint": "Create an application to start building panels, views, and workflows with the agent.",
         "empty.noApps": "No editable applications yet",
@@ -416,7 +407,6 @@
         "action.viewChanges": "查看改动",
         "action.restoreCommit": "恢复到此提交",
         "action.publish": "发布",
-        "action.publishCommit": "发布此提交",
         "action.rollback": "回滚",
         "action.openApp": "打开应用",
         "action.manageAccess": "权限管理",
@@ -440,9 +430,7 @@
         "chat.description": "智能体能看到这个应用的全部文件和提交历史，接着现在的结果改。",
         "chat.placeholder": "描述你想改什么",
         "chat.carries": "会带上",
-        "chat.busyNotice": "这个应用正被另一条对话占用。",
-        "chat.autoCommitted": "已自动提交",
-        "chat.viewThisChange": "查看这次改动",
+        "chat.busyNotice": "另一条对话也在改这个应用。",
         "empty.noAppsTitle": "还没有应用",
         "empty.noAppsHint": "新建一个应用，通过对话生成页面、视图和交互并实时预览发布。",
         "empty.noApps": "暂无可编辑的应用",
@@ -488,7 +476,6 @@
         "action.viewChanges": "檢視改動",
         "action.restoreCommit": "恢復到此提交",
         "action.publish": "發布",
-        "action.publishCommit": "發布此提交",
         "action.rollback": "回滾",
         "action.openApp": "開啟應用",
         "action.manageAccess": "權限管理",
@@ -512,9 +499,7 @@
         "chat.description": "智慧體能看到這個應用的全部檔案與提交歷史，接著目前的結果修改。",
         "chat.placeholder": "描述你想修改什麼",
         "chat.carries": "會帶上",
-        "chat.busyNotice": "這個應用正被另一則對話佔用。",
-        "chat.autoCommitted": "已自動提交",
-        "chat.viewThisChange": "檢視這次改動",
+        "chat.busyNotice": "另一則對話也在改這個應用。",
         "empty.noAppsTitle": "還沒有應用",
         "empty.noAppsHint": "新建一個應用，透過對話生成頁面與互動並即時預覽發布。",
         "empty.noApps": "暫無可編輯的應用",
@@ -560,7 +545,6 @@
         "action.viewChanges": "変更を見る",
         "action.restoreCommit": "このコミットに復元",
         "action.publish": "公開",
-        "action.publishCommit": "このコミットを公開",
         "action.rollback": "ロールバック",
         "action.openApp": "アプリを開く",
         "action.manageAccess": "権限管理",
@@ -584,9 +568,7 @@
         "chat.description": "エージェントはこのアプリのファイルとコミット履歴を参照して更新します。",
         "chat.placeholder": "変更したい内容を説明してください",
         "chat.carries": "添付コンテキスト",
-        "chat.busyNotice": "別の会話がこのアプリで実行中です。",
-        "chat.autoCommitted": "自動コミット済み",
-        "chat.viewThisChange": "この変更を見る",
+        "chat.busyNotice": "別の会話もこのアプリを編集しています。",
         "empty.noAppsTitle": "アプリがまだありません",
         "empty.noAppsHint": "アプリを作成してエージェントとの対話から構築・公開できます。",
         "empty.noApps": "編集可能なアプリがありません",
@@ -632,7 +614,6 @@
         "action.viewChanges": "Änderungen ansehen",
         "action.restoreCommit": "Wiederherstellen",
         "action.publish": "Veröffentlichen",
-        "action.publishCommit": "Veröffentlichen",
         "action.rollback": "Zurückrollen",
         "action.openApp": "Anwendung öffnen",
         "action.manageAccess": "Zugriff verwalten",
@@ -656,9 +637,7 @@
         "chat.description": "Der Agent sieht alle Dateien und den Verlauf dieser Anwendung und baut darauf auf.",
         "chat.placeholder": "Beschreiben Sie Ihre gewünschte Änderung",
         "chat.carries": "Kontext",
-        "chat.busyNotice": "Eine andere Unterhaltung läuft gerade für diese Anwendung.",
-        "chat.autoCommitted": "Automatisch gespeichert",
-        "chat.viewThisChange": "Änderung ansehen",
+        "chat.busyNotice": "Eine andere Unterhaltung bearbeitet diese Anwendung ebenfalls.",
         "empty.noAppsTitle": "Noch keine Anwendungen",
         "empty.noAppsHint": "Erstellen Sie eine Anwendung, um sie im Dialog zu entwickeln und zu veröffentlichen.",
         "empty.noApps": "Keine bearbeitbaren Anwendungen",
@@ -704,7 +683,6 @@
         "action.viewChanges": "Voir les changements",
         "action.restoreCommit": "Restaurer",
         "action.publish": "Publier",
-        "action.publishCommit": "Publier",
         "action.rollback": "Revenir",
         "action.openApp": "Ouvrir l'application",
         "action.manageAccess": "Gérer les accès",
@@ -728,9 +706,7 @@
         "chat.description": "L'agent voit les fichiers et l'historique de cette application et poursuit à partir de l'état actuel.",
         "chat.placeholder": "Décrivez ce que vous souhaitez modifier",
         "chat.carries": "Inclut",
-        "chat.busyNotice": "Une autre conversation est en cours sur cette application.",
-        "chat.autoCommitted": "Enregistré automatiquement",
-        "chat.viewThisChange": "Voir ce changement",
+        "chat.busyNotice": "Une autre conversation modifie aussi cette application.",
         "empty.noAppsTitle": "Aucune application",
         "empty.noAppsHint": "Créez une application pour la concevoir et la publier par conversation.",
         "empty.noApps": "Aucune application modifiable",
@@ -776,7 +752,6 @@
         "action.viewChanges": "Vedi modifiche",
         "action.restoreCommit": "Ripristina",
         "action.publish": "Pubblica",
-        "action.publishCommit": "Pubblica",
         "action.rollback": "Ripristina versione",
         "action.openApp": "Apri applicazione",
         "action.manageAccess": "Gestisci accessi",
@@ -800,9 +775,7 @@
         "chat.description": "L'agente vede i file e la cronologia di questa applicazione e continua dallo stato attuale.",
         "chat.placeholder": "Descrivi cosa vuoi cambiare",
         "chat.carries": "Include",
-        "chat.busyNotice": "Un'altra conversazione è in corso in questa applicazione.",
-        "chat.autoCommitted": "Commit automatico",
-        "chat.viewThisChange": "Vedi modifica",
+        "chat.busyNotice": "Un'altra conversazione sta modificando anche questa applicazione.",
         "empty.noAppsTitle": "Nessuna applicazione",
         "empty.noAppsHint": "Crea un'applicazione per costruirla e pubblicarla tramite conversazione.",
         "empty.noApps": "Nessuna applicazione modificabile",
@@ -848,7 +821,6 @@
         "action.viewChanges": "عرض التغييرات",
         "action.restoreCommit": "استعادة",
         "action.publish": "نشر",
-        "action.publishCommit": "نشر",
         "action.rollback": "تراجع",
         "action.openApp": "فتح التطبيق",
         "action.manageAccess": "إدارة الصلاحيات",
@@ -872,9 +844,7 @@
         "chat.description": "يرى الوكيل ملفات هذا التطبيق وسجل التعديلات ويبني على الحالة الحالية.",
         "chat.placeholder": "صف ما تريد تغييره",
         "chat.carries": "يتضمن",
-        "chat.busyNotice": "هناك محادثة أخرى قيد التشغيل في هذا التطبيق.",
-        "chat.autoCommitted": "حفظ تلقائي",
-        "chat.viewThisChange": "عرض هذا التغيير",
+        "chat.busyNotice": "محادثة أخرى تعدّل هذا التطبيق أيضًا.",
         "empty.noAppsTitle": "لا توجد تطبيقات بعد",
         "empty.noAppsHint": "أنشئ تطبيقاً للبدء في بنائه ونشره عبر المحادثة.",
         "empty.noApps": "لا توجد تطبيقات قابلة للتعديل",

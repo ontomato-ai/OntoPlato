@@ -61,19 +61,16 @@ await mountPanel({
     onBeforeUnmount(clearPoll);
 
     function onUsageSaved() {
-      instance.refreshObjects();
       notify({ kind: "success", text: t("defaults.saved") });
     }
 
     function onRebuildStarted(outcome) {
       if (outcome?.kind !== "success") return;
-      instance.refreshObjects();
       notify({ kind: "success", text: t("vector.started") });
     }
 
     function onRebuildPaused(outcome) {
       if (outcome?.kind !== "success") return;
-      instance.refreshObjects();
       notify({ kind: "info", text: t("vector.paused") });
     }
 

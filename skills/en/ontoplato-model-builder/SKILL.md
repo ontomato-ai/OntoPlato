@@ -217,7 +217,7 @@ Do not put locale-specific parameters such as `serverTimezone=Asia/Shanghai` in 
 
 `get-ontomap` calls `GET /api/data-query/admin/getSchema`; `set-ontomap` calls `POST /api/data-query/admin/setSchema` with the complete ontomap object, **replacing** the domain's ontomap wholesale (no merge).
 
-> **Read-back normalization**: `get-ontomap` returns the server-normalized representation—an explicit `"type": "fk"` on a relationship may be omitted on read-back (inferred from `fromField`/`toField`), and class entries include server fields such as `classToCard: null` and `instanceToCard: null`. Verify semantic and structural equivalence rather than byte-for-byte JSON string equality.
+> **Read-back**: `get-ontomap` returns the server-normalized representation. Relationship fields actually present in storage, including `type`, `linkTable`, `linkTableFromField`, and `linkTableToField`, are returned unchanged; class entries may include server fields such as `classToCard: null` and `instanceToCard: null`. Verify semantic and structural equivalence rather than byte-for-byte JSON string equality, and preserve the returned relationship fields when editing.
 
 | Field | Convention and semantics |
 | --- | --- |

@@ -13,7 +13,7 @@ const stub = {
 function snapshot(stream, seq, process = []) {
   return { cursor: { runId, streamId: stream, seq },
     run: { id: runId, status: "running", createdAt: timestamp, finishedAt: null, stopReason: null, errorMessage: null,
-      answerMessageId: null, workspaceCommit: null, process },
+      answerMessageId: null, process },
     messages: [], pendingMessages: [], pendingQuestions: [], artifacts: [] };
 }
 function frame(stream, seq, event) {
@@ -90,7 +90,7 @@ test("settles an in-progress message from a cut and removes only its final answe
     assert.equal(reader.value.run.process.find(entry => entry.kind === "thinking")?.text, "Step done");
     const final = { ...message, content: [{ type: "thinking", thinking: "Step done" }, { type: "text", text: "Answer" }], stopReason: "stop" };
     reader.apply(frame(streamId, 10, { type: "message_end", messageId: id, messageSeq: 4, contextSeq: 3, message: final }));
-    reader.apply(frame(streamId, 11, { type: "agent_end", status: "stopped", stopReason: "stop", errorMessage: null, answerMessageId: id, workspaceCommit: null }));
+    reader.apply(frame(streamId, 11, { type: "agent_end", status: "stopped", stopReason: "stop", errorMessage: null, answerMessageId: id }));
     assert.deepEqual(reader.value.run.process.map(entry => [entry.kind, entry.text, entry.status]), [["thinking", "Step done", "done"]]);
     assert.equal(reader.value.messages[0].message.content[1].text, "Answer");
   }
@@ -289,7 +289,7 @@ test("a reply reader keeps its loaded history across append and replacement with
   assert.equal(updated.run.process[3].detail.text, "updated");
 
   const terminal = reader.apply(frame(replacementStream, 5, {
-    type: "agent_end", status: "stopped", stopReason: "stop", errorMessage: null, workspaceCommit: null, answerMessageId: secondMessageId,
+    type: "agent_end", status: "stopped", stopReason: "stop", errorMessage: null, answerMessageId: secondMessageId,
   }));
   assert.deepEqual(text(terminal), ["A1", "A2", "attached", "general"]);
 });

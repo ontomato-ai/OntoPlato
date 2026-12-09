@@ -939,10 +939,10 @@ if (cmd === "login") {
   const relationship = requireArg(args, 0, "relationship <relationship>");
   console.log(JSON.stringify(await get(`/ontology/model/relationship${queryString({ relationship })}`), null, 2));
 } else if (cmd === "relationship-create") {
-  const body = requireObject(readJsonArg(requireArg(args, 0, "relationship-create <json>{relationship,fromclass,toclass,desc,fromField,toField}")), "relationship-create");
+  const body = requireObject(readJsonArg(requireArg(args, 0, "relationship-create <json>{relationship,fromclass,toclass,desc,fromField,toField} (join fields only; n:n via ontoplato-model-builder)")), "relationship-create");
   console.log(JSON.stringify(await post("/ontology/model/relationship/create", body), null, 2));
 } else if (cmd === "relationship-update") {
-  const body = requireObject(readJsonArg(requireArg(args, 0, "relationship-update <json>{relationship,desc,fromField,toField}")), "relationship-update");
+  const body = requireObject(readJsonArg(requireArg(args, 0, "relationship-update <json>{relationship,desc,fromField,toField} (does not edit type/linkTable*; n:n via ontoplato-model-builder)")), "relationship-update");
   console.log(JSON.stringify(await post("/ontology/model/relationship/update", body), null, 2));
 } else if (cmd === "relationship-delete") {
   const relationship = requireArg(args, 0, "relationship-delete <relationship>");

@@ -53,7 +53,7 @@ public class VectorResourceServiceImpl implements VectorResourceService {
 
 	@Override
 	public void rebuildIndex(String className, String attrName, String domainId) {
-		Map<String, Object> jsonRule = jsonRuleDao.query(domainId);
+		Map<String, Object> jsonRule = DslUtil.adapterView(jsonRuleDao.query(domainId));
 		Map<String, Object> classDef = requireClassDef(className, jsonRule);
 		requireVectorAttr(classDef, attrName);
 		vectorResourceDao.rebuildIndex(className, attrName, domainId);
@@ -66,7 +66,7 @@ public class VectorResourceServiceImpl implements VectorResourceService {
 
 	@Override
 	public VectorResource saveAndAttach(VectorResource vectorResource, InputStream is, String suffix, String domainId) {
-		Map<String, Object> jsonRule = jsonRuleDao.query(domainId);
+		Map<String, Object> jsonRule = DslUtil.adapterView(jsonRuleDao.query(domainId));
 		Map<String, Object> classDef = requireClassDef(vectorResource.getClassName(), jsonRule);
 		requireVectorAttr(classDef, vectorResource.getAttrName());
 		DataAdapter adapter = dataAdapterRegistry.create(businessConfigService.get(domainId), jsonRule);
@@ -75,7 +75,7 @@ public class VectorResourceServiceImpl implements VectorResourceService {
 
 	@Override
 	public List<JSONObject> saveAndAttachAll(List<VectorResource> vectorResources, String domainId) {
-		Map<String, Object> jsonRule = jsonRuleDao.query(domainId);
+		Map<String, Object> jsonRule = DslUtil.adapterView(jsonRuleDao.query(domainId));
 		DataAdapter adapter = dataAdapterRegistry.create(businessConfigService.get(domainId), jsonRule);
 		List<JSONObject> results = new ArrayList<>(vectorResources.size());
 		for (int from = 0; from < vectorResources.size(); from += EMBED_BATCH_SIZE) {
@@ -198,7 +198,7 @@ public class VectorResourceServiceImpl implements VectorResourceService {
 
 	@Override
 	public void deleteAndDetach(String className, String attrName, String objectId, String path, String domainId) {
-		Map<String, Object> jsonRule = jsonRuleDao.query(domainId);
+		Map<String, Object> jsonRule = DslUtil.adapterView(jsonRuleDao.query(domainId));
 		Map<String, Object> classDef = requireClassDef(className, jsonRule);
 		requireVectorAttr(classDef, attrName);
 

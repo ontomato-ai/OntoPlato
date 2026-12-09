@@ -56,7 +56,6 @@ await mountPanel({
               selected: { className: created?.objectType || CASE_SET_TYPE, primaryKey },
             });
           }
-          instance.refreshObjects();
           if (outcome.message) {
             notify({ kind: "success", text: outcome.message });
           }
@@ -155,7 +154,6 @@ await mountPanel({
     }
 
     function onCaseSetSaved() {
-      instance.refreshObjects();
       notify({ kind: "success", text: t("detail.saved") });
     }
 
@@ -166,7 +164,6 @@ await mountPanel({
         void handle.reset({ confirm: false });
       }
       instance.state.setState({ selected: null });
-      instance.refreshObjects();
       notify({ kind: "success", text: t("detail.deleted") });
     }
 

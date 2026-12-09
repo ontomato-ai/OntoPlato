@@ -107,7 +107,7 @@ async function nativeReply(markdown: string, failFirstArtifactRead = false) {
         if (read.dataName === "history") return value({
           session, pendingQuestions: [], latestRun: null, replyPosition: null,
           runs: [{ id: runId, status: "stopped", stopReason: "stop", createdAt: date, finishedAt: date, errorMessage: null,
-            answerMessageId: answerId, workspaceCommit: null, process: [] }],
+            answerMessageId: answerId, process: [] }],
           messages: [{ id: answerId, runId, contextSeq: 1, messageSeq: 1,
             message: { role: "assistant", content: [{ type: "text", text: markdown }], stopReason: "stop", timestamp: 1 } }],
           page: { olderCursor: null, nextCursor: null, throughCursor: `${sessionId}:1`, messageSeq: 1 },

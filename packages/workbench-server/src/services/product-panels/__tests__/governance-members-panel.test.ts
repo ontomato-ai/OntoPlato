@@ -211,7 +211,7 @@ describe("governance members built-in panels", () => {
           return Object.values(proj?.data ?? {}).map((datum) => datum.read);
         }),
       );
-      for (const expectedRead of ["record", "form", "effectivePermissions", "effectiveAccess", "effectiveAccessCounts", "effectiveOrgShares"]) {
+      for (const expectedRead of ["record", "form", "effectivePermissions", "effectiveGrantSources", "effectiveAccess", "effectiveAccessCounts", "effectiveOrgShares"]) {
         expect(detailReadNames.has(expectedRead), `detail panel missing read '${expectedRead}'`).toBe(true);
       }
 
