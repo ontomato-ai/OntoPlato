@@ -244,7 +244,6 @@ public class JdbcAuthorizationStore {
                 WHERE domain_id = :domain AND post_type = :objectType
                 """, withObjectType(Map.of("domain", domainId)),
                 (rs, row) -> new AuthorizationPolicies.ObjectPolicyCandidate(rs.getString("id"), rs.getString("post_name")));
-        if (policies.isEmpty()) return List.of();
         Set<String> ids = policies.stream()
                 .map(AuthorizationPolicies.ObjectPolicyCandidate::id)
                 .collect(Collectors.toCollection(LinkedHashSet::new));
