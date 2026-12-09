@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, chmod, rm } from "node:fs/promises";
+import { mkdir, chmod, readdir, rm } from "node:fs/promises";
 import path from "node:path";
 import type pg from "pg";
 import type { RuntimeToolDeclaration } from "@ontomato/contracts/agent-runtime-messages";
@@ -48,20 +48,14 @@ export class Workspaces {
   private activeRunCountSql(alias: string) {
     return `(SELECT COUNT(*)::int FROM ${this.store.table("sessions")} s WHERE s.host_id=${alias}.host_id AND s.domain_id=${alias}.domain_id AND s.workspace_id=${alias}.id AND s.active_run_id IS NOT NULL)`;
   }
+  /** With `lock`, a row already locked by an admission fails with PostgreSQL 55P03, which the HTTP layer answers as WORKSPACE_BUSY. */
   async row(scope: Scope, owner: string, id: string, c: pg.Pool | pg.PoolClient = this.store.pool, lock = false) {
-    try {
-      const row = (await c.query(
-        `SELECT * FROM ${this.store.table("workspaces")} WHERE host_id=$1 AND domain_id=$2 AND id=$3 AND owner_id=$4${lock ? " FOR UPDATE NOWAIT" : ""}`,
-        [scope.hostId, scope.domainId, id, owner],
-      )).rows[0];
-      if (!row) missing();
-      return row;
-    } catch (error) {
-      if (lock && (error as { code?: string }).code === "55P03") {
-        throw new RuntimeError(409, "WORKSPACE_BUSY", "Workspace is being modified");
-      }
-      throw error;
-    }
+    const row = (await c.query(
+      `SELECT * FROM ${this.store.table("workspaces")} WHERE host_id=$1 AND domain_id=$2 AND id=$3 AND owner_id=$4${lock ? " FOR UPDATE NOWAIT" : ""}`,
+      [scope.hostId, scope.domainId, id, owner],
+    )).rows[0];
+    if (!row) missing();
+    return row;
   }
   private async assertIdle(scope: Scope, id: string, c: pg.PoolClient) {
     const active = await c.query(
@@ -69,6 +63,19 @@ export class Workspaces {
       [scope.hostId, scope.domainId, id],
     );
     if (active.rowCount) throw new RuntimeError(409, "WORKSPACE_BUSY", "Workspace has an active run");
+  }
+  /**
+   * A runtime killed during commit_files leaves index.lock behind, and every later commit would answer "retry" forever.
+   * Startup recovery runs this before serving: this process owns the schema and has started no git process yet.
+   */
+  async releaseStaleIndexLocks() {
+    const directory = path.join(this.root, "workspaces");
+    const entries = await readdir(directory, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT") return [];
+      throw error;
+    });
+    await Promise.all(entries.filter(entry => entry.isDirectory())
+      .map(entry => new WorkspaceGit(path.join(directory, entry.name)).releaseStaleIndexLock()));
   }
   async view(scope: Scope, row: Record<string, any>) {
     return {

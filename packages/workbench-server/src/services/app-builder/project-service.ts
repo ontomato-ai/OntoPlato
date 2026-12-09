@@ -650,8 +650,6 @@ export async function restoreApplicationSourceCommit(
 ): Promise<{ commit: string }> {
   const ctx = await authorizeBuilderProject(owner, credentials, appId, { skipLiveRead: true });
   if (!ctx.project) throw new HttpError(409, "No source history to restore", "SOURCE_NOT_MATERIALIZED");
-  const ws = workspaceSchema.parse(await ctx.runtime.request(`/v1/workspaces/${ctx.project.workspaceId}`));
-  if (ws.activeRunCount > 0) throw busyError(credentials.locale, "busyRestore");
   const saved = z.object({ commit: workspaceCommitSchema }).parse(
     await rethrowWorkspaceBusy(credentials.locale, "busyRestore", () =>
       ctx.runtime.request(`/v1/workspaces/${ctx.project!.workspaceId}/restore`, "POST", { commit })),
@@ -688,9 +686,6 @@ export async function syncApplicationBuilderSource(
   }
 
   const ws = workspaceSchema.parse(await runtime.request(`/v1/workspaces/${existing.workspaceId}`));
-  if (ws.activeRunCount > 0) {
-    throw busyError(credentials.locale, "busySync");
-  }
 
   const live = await readLiveApplicationSnapshot(owner.domainId, appId, credentials, { claimUnclaimed: true });
 
@@ -1130,7 +1125,6 @@ export async function deleteApplicationBuilderDraft(
   if (ctx.published || !ctx.project?.draftMeta) {
     throw new HttpError(409, "Use applications.delete to remove a published application", "APPLICATION_PUBLISHED");
   }
-  await assertBuilderWorkspaceIdle(ctx.runtime, ctx.project.workspaceId, credentials.locale, "busyDeleteDraft");
   await cleanupApplicationBuilderArtifacts(owner, credentials, appId);
 }
 

@@ -558,11 +558,27 @@ describe("workspace concurrent conversations and commit_files", () => {
     expect((await workspaces.get(scope, owner, workspaceId)).activeRunCount).toBe(0);
   });
 
+  it("clears an index.lock left by a killed runtime on restart so commit_files succeeds again", async () => {
+    const git = workspaces.git(scope, workspaceId);
+    await writeFile(path.join(git.tree, "panel.html"), "<section>After crash</section>");
+    // A runtime killed while git held the index leaves this file behind.
+    await writeFile(path.join(git.repository, "index.lock"), "");
+    await expect(workspaces.commitFiles(scope, workspaceId, ["panel.html"], "Before recovery"))
+      .rejects.toMatchObject({ status: 409, code: "COMMIT_LOCKED" });
+
+    await workspaces.releaseStaleIndexLocks();
+
+    const { commit } = await workspaces.commitFiles(scope, workspaceId, ["panel.html"], "After recovery");
+    expect(await git.head()).toBe(commit);
+    expect(await git.uncommittedFiles()).toEqual([]);
+  });
+
   it("prevents interleaving between run admission (FOR SHARE) and whole-tree rewrite (FOR UPDATE NOWAIT)", async () => {
     const git = workspaces.git(scope, workspaceId);
     const initial = await git.head();
 
-    // Case A: While admission holds FOR SHARE on workspaces, restore fails immediately with WORKSPACE_BUSY.
+    // Case A: While admission holds FOR SHARE on workspaces, restore fails immediately with the row-lock error
+    // (55P03) that the runtime HTTP error handler answers as 409 WORKSPACE_BUSY.
     let releaseAdmit!: () => void;
     let admitLocked!: () => void;
     const admitPaused = new Promise<void>(resolve => { admitLocked = resolve; });
@@ -577,7 +593,7 @@ describe("workspace concurrent conversations and commit_files", () => {
     await admitPaused;
 
     await expect(workspaces.restore(scope, owner, workspaceId, initial))
-      .rejects.toMatchObject({ status: 409, code: "WORKSPACE_BUSY" });
+      .rejects.toMatchObject({ code: "55P03" });
 
     releaseAdmit();
     await admitPromise;

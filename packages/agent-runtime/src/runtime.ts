@@ -225,6 +225,7 @@ export class AgentRuntime {
       }
     }
     await this.store.recover();
+    await this.workspaces.releaseStaleIndexLocks();
     await mkdir(this.options.root, { recursive: true, mode: 0o711 });
     await chmod(this.options.root, 0o711);
     await this.code.initialize();

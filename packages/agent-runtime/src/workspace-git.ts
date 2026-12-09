@@ -57,6 +57,8 @@ export class WorkspaceGit {
     await chmod(this.repository, 0o700);
     await this.git("commit", "--allow-empty", "-m", "Initialize workspace");
   }
+  /** Removes an index.lock left by a git process that died with the runtime; callers ensure no live process holds it. */
+  async releaseStaleIndexLock() { await rm(path.join(this.repository, "index.lock"), { force: true }); }
   async head() { return (await this.git("rev-parse", "HEAD")).toString().trim(); }
   async commit(message: string) {
     await this.scanFiles(() => true);
