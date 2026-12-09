@@ -521,3 +521,76 @@ class GatewayEgressTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn(reason, rejected.text)
         self.assertTrue(any("selected none, sending no request" in line for line in logs.output))
         self.assertEqual(len(self.upstream), 1)
+
+    async def test_provider_auth_failures_return_502_never_401_or_403(self):
+        cases = (
+            ("openai/gpt-5", "chat"),
+            ("moonshot/kimi-k3", "chat"),
+            ("anthropic/claude-sonnet-4-5", "chat"),
+            ("gemini/gemini-2.5-flash", "chat"),
+            ("openai/gpt-5", "responses"),
+            ("openai/text-embedding-3-small", "embeddings"),
+            ("gemini/gemini-embedding-001", "embeddings"),
+        )
+        for status in (401, 403):
+            async def reject(_transport, request, code=status):
+                return httpx.Response(code, json={"error": {"message": f"upstream rejected ({code})"}})
+
+            with patch.object(httpx.AsyncHTTPTransport, "handle_async_request", autospec=True, side_effect=reject):
+                for model_name, api in cases:
+                    with self.subTest(status=status, model=model_name, api=api):
+                        lease = self.lease(model_name)
+                        response = await self.call(lease, api)
+                        self.assertEqual(response.status_code, 502, response.text)
+                        body = response.json()["error"]
+                        self.assertEqual(body["code"], "MODEL_PROVIDER_AUTH_REJECTED")
+                        self.assertIn("model settings", body["message"].lower())
+
+        # Gateway's own lease token check remains 401 so revoked/missing leases cannot call the data plane.
+        unauthenticated = await self.client.post("/v1/chat/completions", json={"model": "public", **SAMPLES["chat"]})
+        self.assertEqual(unauthenticated.status_code, 401)
+
+    async def test_blank_api_base_uses_single_source_provider_defaults(self):
+        from server import DEFAULT_API_BASES
+
+        expected_chat_urls = {
+            "openai": "https://api.openai.com/v1/chat/completions",
+            "bigmodel": "https://open.bigmodel.cn/api/paas/v4/chat/completions",
+            "volcengine": "https://ark.cn-beijing.volces.com/api/v3/chat/completions",
+            "deepseek": "https://api.deepseek.com/chat/completions",
+            "dashscope": "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions",
+            "moonshot": "https://api.moonshot.cn/v1/chat/completions",
+            "anthropic": "https://api.anthropic.com/v1/messages",
+            "gemini": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+        }
+        self.assertEqual(set(DEFAULT_API_BASES.keys()), set(expected_chat_urls.keys()))
+        for provider, expected_url in expected_chat_urls.items():
+            with self.subTest(provider=provider):
+                self.upstream.clear()
+                model_id = "gemini-2.5-flash" if provider == "gemini" else "test-model"
+                lease = self.lease(f"{provider}/{model_id}")
+                response = await self.call(lease, "chat")
+                self.assertEqual(response.status_code, 200, response.text)
+                self.assertEqual(str(self.upstream[0][0].url.copy_with(query=None)), expected_url)
+
+    async def test_discover_uses_single_source_default_urls_without_duplicate_gemini_version(self):
+        seen_urls = []
+
+        def fake_sync(_transport, request):
+            seen_urls.append(str(request.url.copy_with(query=None)))
+            if "generativelanguage.googleapis.com" in str(request.url):
+                return httpx.Response(200, json={"models": [{"name": "models/gemini-2.5-flash"}]})
+            return httpx.Response(200, json={"data": [{"id": "gpt-4o"}]})
+
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app(CONTROL, self.store)),
+                                     base_url="http://control.test") as client:
+            with patch.object(httpx.HTTPTransport, "handle_request", autospec=True, side_effect=fake_sync):
+                openai_res = await client.post("/discover", json={"connection": {"provider": "openai", "apiKey": "k"}})
+                gemini_res = await client.post("/discover", json={"connection": {"provider": "gemini", "apiKey": "k"}})
+
+        self.assertEqual(openai_res.status_code, 200, openai_res.text)
+        self.assertEqual(gemini_res.status_code, 200, gemini_res.text)
+        self.assertEqual(seen_urls, [
+            "https://api.openai.com/v1/models",
+            "https://generativelanguage.googleapis.com/v1beta/models",
+        ])

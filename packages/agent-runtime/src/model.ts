@@ -1,5 +1,5 @@
 import {
-  DEFAULT_CHAT_CONTEXT_WINDOW, DEFAULT_MODEL_MAX_RETRIES, DEFAULT_MODEL_TIMEOUT_SECONDS,
+  DEFAULT_CHAT_CONTEXT_WINDOW, DEFAULT_MODEL_MAX_RETRIES, DEFAULT_MODEL_TIMEOUT_SECONDS, resolveApiBase,
   type ModelConnection, type ModelEntry, type ModelEntryEmbedding, type ModelProvider,
 } from "@ontomato/contracts/model-settings";
 import type { RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
@@ -83,9 +83,10 @@ export type ResolvedOf<M extends ModelEntry> = M extends ModelEntryEmbedding ? R
 /** A stored model and the connection it calls through, flattened into what the gateway is given. */
 export function resolvedModel<M extends ModelEntry>(name: string, connectionName: string,
   connection: Pick<ModelConnection, "provider" | "apiBase" | "apiKey">, model: M, selection: ReasoningSelection = "default"): ResolvedOf<M> {
+  const apiBase = resolveApiBase(connection.provider, connection.apiBase);
   const base: ResolvedBase = {
     name, connection: connectionName, provider: connection.provider, upstream: model.model,
-    ...(connection.apiBase ? { apiBase: connection.apiBase } : {}),
+    ...(apiBase ? { apiBase } : {}),
     apiKey: connection.apiKey,
     ...(model.extraHeaders && { extraHeaders: model.extraHeaders }),
     ...(model.additionalRequestParameters && { additionalRequestParameters: model.additionalRequestParameters }),
@@ -101,7 +102,7 @@ export function resolvedModel<M extends ModelEntry>(name: string, connectionName
       dimensions: model.dimensions,
       ...(model.sendDimensions === undefined ? {} : { sendDimensions: model.sendDimensions }),
     } as ResolvedOf<M>;
-  const reasoning = resolveModelReasoning(connection.provider, connection.apiBase, model.model, model.overrides ?? {}, selection);
+  const reasoning = resolveModelReasoning(connection.provider, apiBase, model.model, model.overrides ?? {}, selection);
   return {
     ...base, type: "chat",
     contextWindow: model.contextWindow ?? DEFAULT_CHAT_CONTEXT_WINDOW,

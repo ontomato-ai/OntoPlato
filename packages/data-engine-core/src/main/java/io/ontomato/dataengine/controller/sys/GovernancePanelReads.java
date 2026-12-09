@@ -216,6 +216,11 @@ class GovernancePanelReads {
     }
 
     @Bean
+    WorkbenchPanelRead policyPanelObjectPolicyOptions() {
+        return policy("objectPolicyOptions", (subject, copy, p) -> policies.objectPolicyOptions(subject.identity().domainId(), copy));
+    }
+
+    @Bean
     WorkbenchPanelRead policyPanelResolve() {
         return policy("resolve", (subject, copy, p) -> policies.resolve(subject.identity().domainId(), (List<?>) p.get("values"), copy));
     }

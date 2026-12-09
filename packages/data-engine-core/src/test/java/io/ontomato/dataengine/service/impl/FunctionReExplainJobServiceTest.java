@@ -525,6 +525,46 @@ class FunctionReExplainJobServiceTest {
   }
 
   @Test
+  void backfillStopsOnGatewayProviderAuthRejection502() throws Exception {
+    var store = jobStore();
+    var dao = mock(FunctionDao.class);
+    var explanations = mock(FunctionCodeExplanationService.class);
+    var audit = mock(AuditLogDao.class);
+    var jobs = new FunctionReExplainJobServiceImpl(store, mock(SessionRegistryService.class), dao,
+        explanations, mock(CapabilityDefinitions.class), audit);
+    ReflectionTestUtils.setField(jobs, "explanationStatus", new FunctionExplanationStatus());
+    try {
+      var first = function("first");
+      var second = function("second");
+      var untouched = function("untouched");
+      when(dao.queryExecutableByDomain("domain")).thenReturn(List.of(first, second, untouched));
+      when(dao.queryById("first")).thenReturn(first);
+      when(dao.queryById("second")).thenReturn(second);
+      when(explanations.hasConfiguredModel("domain")).thenReturn(true);
+      var authRejected = new AgentHttpException(502, "MODEL_PROVIDER_AUTH_REJECTED",
+          "Model provider rejected authentication. Check the API key, API base URL, and model access in model settings.");
+      when(explanations.explainFunction(first, "en")).thenThrow(authRejected);
+      when(explanations.explainFunction(second, "en")).thenThrow(authRejected);
+      when(store.transaction(any())).thenAnswer(call -> call.<Supplier<?>>getArgument(0).get());
+      var terminal = new CompletableFuture<JSONObject>();
+      when(store.update(startsWith("UPDATE function_reexplain_jobs SET state="), any(), any())).thenAnswer(call -> {
+        JSONObject state = JSONObject.parseObject(call.getArgument(1, String.class));
+        if (!"running".equals(state.getString("status"))) terminal.complete(state);
+        return 1;
+      });
+
+      jobs.startBackfill(List.of("domain"), "superAdmin", "Operator", "en");
+      var state = terminal.get(5, TimeUnit.SECONDS);
+      assertEquals("model_unavailable", state.getString("status"));
+      assertEquals("MODEL_PROVIDER_AUTH_REJECTED", state.getJSONObject("modelFailure").getString("code"));
+      assertEquals(2, state.getJSONObject("modelFailure").getIntValue("attempts"));
+      verify(dao, never()).queryById("untouched");
+    } finally {
+      jobs.stop();
+    }
+  }
+
+  @Test
   void startAuthorizedUsesCallerAuthorizerTracksRunningAndPersistsFailureError() throws Exception {
     var store = jobStore();
     var dao = mock(FunctionDao.class);
