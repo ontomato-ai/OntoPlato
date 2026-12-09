@@ -658,8 +658,8 @@
         "layout.moveDown": "Move down",
         "layout.remove": "Remove",
         "layout.applyHtml": "Apply visual layout to HTML",
-        "layout.customSourceHint": "Custom HTML detected. Member actions update /manifest/members directly; click “Apply visual layout to HTML” to regenerate the layout template, or edit source/JSON below.",
-        "layout.managedHint": "Visual layout is synced with /manifest/members and /content/html. Full source/JSON remains editable below.",
+        "layout.customSourceHint": "Custom HTML detected. Adding, removing and reordering members above updates the member declarations in the source without overwriting your custom HTML; click “Apply visual layout to HTML” to regenerate the layout template, or edit the source/JSON below.",
+        "layout.managedHint": "The visual layout stays in sync with the member declarations and the HTML template in the source. The full source/JSON remains editable below.",
         "layout.emptyMembers": "No members yet. Pick a projection or panel above to add one.",
         "layout.applied": "Visual layout applied to HTML template.",
         "action.cancel": "Cancel",
@@ -778,8 +778,8 @@
         "layout.moveDown": "下移",
         "layout.remove": "移除",
         "layout.applyHtml": "应用可视化布局到 HTML",
-        "layout.customSourceHint": "检测到自定义 HTML/源码：上方成员增删与排序会直接同步到 /manifest/members，不会覆盖自定义源码；如需按可视化布局生成模板请点「应用可视化布局到 HTML」，或直接编辑下方源码/JSON。",
-        "layout.managedHint": "可视化布局与 /manifest/members、/content/html 保持同步，下方仍保留完整源码与 JSON 入口。",
+        "layout.customSourceHint": "检测到自定义 HTML/源码：上方的成员增删和排序会直接同步到源码里的成员声明，不会覆盖自定义源码；如需按可视化布局生成模板请点「应用可视化布局到 HTML」，或直接编辑下方源码/JSON。",
+        "layout.managedHint": "可视化布局与源码里的成员声明和 HTML 模板保持同步，下方仍保留完整源码与 JSON 入口。",
         "layout.emptyMembers": "当前尚无成员，可在上方搜索并添加已有投影或面板。",
         "layout.applied": "已按当前可视化布局更新 HTML 模板。",
         "action.cancel": "取消",
@@ -898,8 +898,8 @@
         "layout.moveDown": "下移",
         "layout.remove": "移除",
         "layout.applyHtml": "套用視覺化版面到 HTML",
-        "layout.customSourceHint": "偵測到自訂 HTML：成員操作只會更新 /manifest/members；按「套用視覺化版面到 HTML」可重產生版面範本，下方保留原始碼與 JSON 入口。",
-        "layout.managedHint": "視覺化版面與 /manifest/members、/content/html 同步，下方保留原始碼與 JSON 入口。",
+        "layout.customSourceHint": "偵測到自訂 HTML：上方的成員增刪與排序會直接同步到原始碼裡的成員宣告，不會覆蓋自訂原始碼；按「套用視覺化版面到 HTML」可重新產生版面範本，下方保留原始碼與 JSON 入口。",
+        "layout.managedHint": "視覺化版面與原始碼裡的成員宣告和 HTML 範本保持同步，下方保留原始碼與 JSON 入口。",
         "layout.emptyMembers": "目前沒有成員，請在上方搜尋並新增。",
         "layout.applied": "已套用視覺化版面到 HTML。",
         "action.cancel": "取消",
@@ -1097,7 +1097,9 @@
         "grants.title": "ポリシーに追加",
         "grants.intro": "ここでは、このオブジェクトをいずれかのオブジェクトポリシーに追加します。誰が使えるか、どの権限レベルまで使えるかは、そのポリシーで決まります。",
         "grants.submit": "ポリシーに追加",
-        "grants.revoke": "ポリシーから削除"
+        "grants.revoke": "ポリシーから削除",
+        "layout.customSourceHint": "カスタム HTML/ソースを検出しました：上のメンバーの追加・削除・並べ替えはソース内のメンバー宣言に直接同期され、カスタムソースは上書きされません。ビジュアルレイアウトからテンプレートを生成するには「ビジュアルレイアウトを HTML に適用」をクリックするか、下のソース/JSON を直接編集してください。",
+        "layout.managedHint": "ビジュアルレイアウトはソース内のメンバー宣言と HTML テンプレートに同期されています。完全なソースと JSON は下で引き続き編集できます。"
       },
       "ar": {
         "panel.name": "اللوحات",
@@ -1197,7 +1199,9 @@
         "grants.title": "الإضافة إلى سياسة",
         "grants.intro": "هنا يُضاف هذا الكائن إلى إحدى سياسات الكائنات؛ من يمكنه الاستخدام وأي مستوى صلاحية متاح له يُحدَّدان في تلك السياسة.",
         "grants.submit": "الإضافة إلى السياسة",
-        "grants.revoke": "الإزالة من السياسة"
+        "grants.revoke": "الإزالة من السياسة",
+        "layout.customSourceHint": "تم اكتشاف HTML/مصدر مخصص: تتم مزامنة إضافة الأعضاء وإزالتهم وإعادة ترتيبهم في الأعلى مباشرةً مع تعريفات الأعضاء في المصدر دون استبدال المصدر المخصص؛ لإنشاء قالب من التخطيط المرئي انقر «تطبيق التخطيط المرئي على HTML»، أو حرّر المصدر/JSON أدناه مباشرةً.",
+        "layout.managedHint": "يبقى التخطيط المرئي متزامنًا مع تعريفات الأعضاء وقالب HTML في المصدر، ويظل المصدر وJSON الكاملان قابلين للتحرير أدناه."
       },
       "fr": {
         "panel.name": "Panneaux",
@@ -1297,7 +1301,9 @@
         "grants.title": "Ajouter à une politique",
         "grants.intro": "Ici, l’objet est ajouté à une politique d’objets ; qui peut l’utiliser et à quel niveau se décide dans cette politique.",
         "grants.submit": "Ajouter à la politique",
-        "grants.revoke": "Retirer de la politique"
+        "grants.revoke": "Retirer de la politique",
+        "layout.customSourceHint": "HTML/source personnalisé détecté : l’ajout, la suppression et le réordonnancement des membres ci-dessus sont synchronisés directement avec les déclarations de membres dans la source, sans écraser la source personnalisée ; pour générer un modèle depuis la disposition visuelle, cliquez sur « Appliquer la disposition visuelle au HTML », ou modifiez directement la source/le JSON ci-dessous.",
+        "layout.managedHint": "La disposition visuelle reste synchronisée avec les déclarations de membres et le modèle HTML de la source. La source et le JSON complets restent modifiables ci-dessous."
       },
       "de": {
         "panel.name": "Panels",
@@ -1397,7 +1403,9 @@
         "grants.title": "Zu einer Richtlinie hinzufügen",
         "grants.intro": "Hier wird das Objekt einer Objektrichtlinie hinzugefügt; wer es nutzen darf und auf welcher Stufe, entscheidet diese Richtlinie.",
         "grants.submit": "Zur Richtlinie hinzufügen",
-        "grants.revoke": "Aus der Richtlinie entfernen"
+        "grants.revoke": "Aus der Richtlinie entfernen",
+        "layout.customSourceHint": "Benutzerdefiniertes HTML/benutzerdefinierte Quelle erkannt: Hinzufügen, Entfernen und Umsortieren von Mitgliedern oben werden direkt mit den Mitgliederdeklarationen in der Quelle synchronisiert, ohne die benutzerdefinierte Quelle zu überschreiben; um eine Vorlage aus dem visuellen Layout zu erzeugen, klicken Sie auf „Visuelles Layout auf HTML anwenden“ oder bearbeiten Sie Quelle/JSON unten direkt.",
+        "layout.managedHint": "Das visuelle Layout bleibt mit den Mitgliederdeklarationen und der HTML-Vorlage in der Quelle synchron. Die vollständige Quelle und das JSON bleiben unten bearbeitbar."
       },
       "it": {
         "panel.name": "Pannelli",
@@ -1497,7 +1505,9 @@
         "grants.title": "Aggiungi a una politica",
         "grants.intro": "Qui l’oggetto viene aggiunto a una politica di oggetti; chi può usarlo e a quale livello si decide in quella politica.",
         "grants.submit": "Aggiungi alla politica",
-        "grants.revoke": "Rimuovi dalla politica"
+        "grants.revoke": "Rimuovi dalla politica",
+        "layout.customSourceHint": "HTML/sorgente personalizzato rilevato: l’aggiunta, la rimozione e il riordino dei membri qui sopra vengono sincronizzati direttamente con le dichiarazioni dei membri nella sorgente, senza sovrascrivere la sorgente personalizzata; per generare un modello dal layout visivo fai clic su «Applica layout visivo all’HTML», oppure modifica direttamente la sorgente/il JSON qui sotto.",
+        "layout.managedHint": "Il layout visivo resta sincronizzato con le dichiarazioni dei membri e il modello HTML nella sorgente. La sorgente e il JSON completi restano modificabili qui sotto."
       }
     }
   }
