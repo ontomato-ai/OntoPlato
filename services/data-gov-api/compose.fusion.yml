@@ -33,6 +33,35 @@ services:
       - db-data:/var/lib/postgresql/data
     restart: unless-stopped
 
+  # 执行器：AI 对话、文件解析/质量画像、控制队列与定时任务都在这里跑。
+  # 与 api 同镜像、不同进程角色；ENTRYPOINT 必须覆盖成 python，否则会走许可证入口
+  # （该入口会 chown /app/license，在只读挂载下直接失败并反复重启）。
+  # 本仓镜像不含 /opt/data-sync，sync/dag 由独立同步引擎承担；需要时可显式加入。
+  worker:
+    image: ${DATAGOV_API_IMAGE:?set DATAGOV_API_IMAGE to the image built from this repository}
+    entrypoint: ["python"]
+    command: ["-m", "services.execution_supervisor"]
+    environment:
+      DATABASE_URL: ${DATAGOV_DATABASE_URL:?set DATAGOV_DATABASE_URL}
+      REDIS_URL: ${DATAGOV_REDIS_URL:-}
+      LICENSE_DEV_MODE: ${DATAGOV_LICENSE_DEV_MODE:-false}
+      SERVICE_ROLE: execution-worker
+      PYTHONPATH: /app
+      EXECUTOR_PROCESSES: ${EXECUTOR_PROCESSES:-ai,data,control,scheduler}
+      EXECUTOR_AI_CONCURRENCY: ${EXECUTOR_AI_CONCURRENCY:-4}
+      EXECUTOR_DATA_CONCURRENCY: ${EXECUTOR_DATA_CONCURRENCY:-4}
+    networks: [internal]
+    volumes:
+      - api-data:/app/uploads
+    depends_on: [api]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-m", "services.execution_supervisor", "--health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
 networks:
   internal:
     internal: true

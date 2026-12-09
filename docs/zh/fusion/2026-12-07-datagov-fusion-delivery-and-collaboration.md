@@ -438,3 +438,23 @@
 - 验收脚本去掉"平台表读取"一项。
 
 仍然有效的平台对接范围：**身份（会话交换）、域成员与入口准入、同步批次读取**。数据源侧不再对接。
+### 10.7 执行器（execution-worker）的部署口径（2026-12-09 晚）
+
+原先只跑 `backend`，执行器一直没起，于是对话报“AI Worker 当前不可用”。现在执行器按本仓镜像部署，并写进编排：
+
+| 项 | 口径 |
+| --- | --- |
+| 镜像 | 与 backend 同源：`ontoplato/data-gov-api:repo-20261209d`（`EXECUTION_WORKER_IMAGE` 可覆盖） |
+| 进程 | `EXECUTOR_PROCESSES=ai,data,control,scheduler`——ai 负责对话/重任务，data 负责文件解析、行物化、质量画像，control 负责控制队列，scheduler 负责周期任务 |
+| 不含 sync/dag | 本仓镜像没有 `/opt/data-sync`，同步由独立同步引擎承担；需要时显式加进 `EXECUTOR_PROCESSES` 并提供该目录 |
+| ENTRYPOINT | **必须覆盖成 `python`**：镜像默认入口是许可证适配器，会 `chown /app/license`，而该目录是只读挂载，直接 `OSError: Read-only file system` 并反复重启 |
+| 健康检查 | `python -m services.execution_supervisor --health`，起始期 60s |
+
+落地位置：
+
+- 仓库：`services/data-gov-api/compose.fusion.yml` 增加 `worker` 服务；
+- 测试机：`/opt/datagov-4410/deploy/docker-compose.consolidated.yml` 的 `execution-worker` 段已改为本仓镜像 + `entrypoint: python` + `EXECUTOR_PROCESSES` 默认值，备份文件 `docker-compose.consolidated.yml.bak-*`。
+
+实测：容器 `Up (healthy)`，日志中 `ai@… ready` / `data_worker_ready` / `control@… ready` / `beat: Starting` 俱全。
+
+仍然缺的：**模型未配置**（`llm_configs` 0 行），因此对话任务仍会 `status=skipped`（`无可用 LLM 配置`）。执行器通、模型未通，这是两件事。
