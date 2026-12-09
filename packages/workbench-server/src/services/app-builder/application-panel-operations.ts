@@ -115,6 +115,16 @@ const PUBLISH_BLOCK_BY_CODE: Readonly<Record<string, string>> = {
 
 const MAX_LISTED_UNCOMMITTED = 20;
 
+/** The uncommitted files a confirmed restore or sync was shown it would discard; its execution compares them again. */
+const discardBasisSchema = z.object({ discard: z.array(z.string()) }).strict();
+
+function confirmedDiscard(basis: unknown, locale: string | undefined): readonly string[] {
+  const parsed = discardBasisSchema.safeParse(basis);
+  // Without what the person was shown there is nothing they agreed to discard.
+  if (!parsed.success) throw new HttpError(409, text(locale, "uncommittedChanged"), "UNCOMMITTED_CHANGED");
+  return parsed.data.discard;
+}
+
 function formatUncommittedDiscardWarning(locale: string | undefined, files: readonly string[]): string | null {
   if (!files.length) return null;
   const separator = locale?.toLowerCase().startsWith("zh") ? "、" : ", ";
@@ -343,14 +353,16 @@ export const applicationBuilderServerOperations = [
           summary: warning ? `${base} ${warning}` : base,
           total: 1,
           objects: [{ target: appRef(primaryKey), label: detail.name }],
+          basis: { discard: uncommitted },
         };
       },
     },
-    async execute({ executor }: PanelOperationHost, target: PanelOperationTarget, input: Record<string, unknown>) {
+    async execute({ executor }: PanelOperationHost, target: PanelOperationTarget, input: Record<string, unknown>, _intentId: string, basis?: unknown) {
       return execute(async () => {
         const { primaryKey } = appTarget.parse(target);
         const { commit } = workspaceRestoreSchema.parse(input);
-        await restoreApplicationSourceCommit(executor.owner, executor.credentials, primaryKey, commit);
+        const discard = confirmedDiscard(basis, executor.credentials.locale);
+        await restoreApplicationSourceCommit(executor.owner, executor.credentials, primaryKey, commit, discard);
         return success(primaryKey);
       });
     },
@@ -379,13 +391,15 @@ export const applicationBuilderServerOperations = [
           summary: warning ? `${base} ${warning}` : base,
           total: 1,
           objects: [{ target: appRef(primaryKey), label: detail.name }],
+          basis: { discard: uncommitted },
         };
       },
     },
-    async execute({ executor }: PanelOperationHost, target: PanelOperationTarget) {
+    async execute({ executor }: PanelOperationHost, target: PanelOperationTarget, _input: Record<string, unknown>, _intentId: string, basis?: unknown) {
       return execute(async () => {
         const { primaryKey } = appTarget.parse(target);
-        const result = await syncApplicationBuilderSource(executor.owner, executor.credentials, primaryKey);
+        const discard = confirmedDiscard(basis, executor.credentials.locale);
+        const result = await syncApplicationBuilderSource(executor.owner, executor.credentials, primaryKey, discard);
         return success(primaryKey, result);
       });
     },

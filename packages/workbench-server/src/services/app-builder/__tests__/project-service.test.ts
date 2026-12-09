@@ -692,17 +692,17 @@ it("preserves both sides through repeated synchronization and writes explicit ov
   ws.head = nextCommit();
   ws.commits.set(ws.head, ws.working);
   app.declaration.names.en = "Renamed outside Builder";
-  const merged = await syncApplicationBuilderSource(owner, credentials, "app-sync");
+  const merged = await syncApplicationBuilderSource(owner, credentials, "app-sync", []);
   expect(merged).toMatchObject({ hasConflicts: false, conflictFiles: [], mergedPaths: ["application.json"] });
   expect(readWorkingPanel(project)).toContain("Unpublished");
   expect(parseApplicationSource(workspaces.get(project.workspaceId)!.working)).toMatchObject({
     application: { declaration: { names: { en: "Renamed outside Builder" } } },
   });
-  await syncApplicationBuilderSource(owner, credentials, "app-sync");
+  await syncApplicationBuilderSource(owner, credentials, "app-sync", []);
   expect(readWorkingPanel(project)).toContain("Unpublished");
 
   setResource("panel", panelId, { ...originalPanel, content: { ...originalPanel.content, html: "<section>Live</section>\n" } });
-  const conflict = await syncApplicationBuilderSource(owner, credentials, "app-sync");
+  const conflict = await syncApplicationBuilderSource(owner, credentials, "app-sync", []);
   expect(conflict).toMatchObject({ hasConflicts: true, conflictFiles: [panelPath] });
   expect(readWorkingPanel(project)).toMatch(/<<<<<<<[^\n]*\n<section>Unpublished<\/section>\n=======\n<section>Live<\/section>\n>>>>>>>/);
   await expect(publishApplicationBuilderSource(owner, credentials, "app-sync", { commit: conflict.commit }))
@@ -726,9 +726,9 @@ it("refuses whole-tree rewrites with localized busy reasons and lists uncommitte
   ws.activeRunCount = 2;
   draftWs.activeRunCount = 1;
 
-  await expect(restoreApplicationSourceCommit(owner, zhCredentials, "app-rewrite", firstCommit))
+  await expect(restoreApplicationSourceCommit(owner, zhCredentials, "app-rewrite", firstCommit, []))
     .rejects.toMatchObject({ status: 409, code: "WORKSPACE_BUSY", message: "有对话正在修改这个应用，等它结束后再恢复。" });
-  await expect(syncApplicationBuilderSource(owner, zhCredentials, "app-rewrite"))
+  await expect(syncApplicationBuilderSource(owner, zhCredentials, "app-rewrite", []))
     .rejects.toMatchObject({ status: 409, code: "WORKSPACE_BUSY", message: "有对话正在修改这个应用，等它结束后再同步。" });
   await expect(publishApplicationSourceFiles(owner, zhCredentials, "app-rewrite", ws.working))
     .rejects.toMatchObject({ status: 409, code: "WORKSPACE_BUSY", message: "有对话正在修改这个应用，等它结束后再导入。" });
@@ -764,10 +764,36 @@ it("refuses whole-tree rewrites with localized busy reasons and lists uncommitte
   expect(syncImpactEn?.summary).toContain("notes/wip.md");
   expect(syncImpactEn?.summary).toContain("will be discarded");
 
-  // Once confirmed, restoring succeeds and discards the uncommitted edits.
-  const restored = await restoreApplicationSourceCommit(owner, zhCredentials, "app-rewrite", firstCommit);
-  expect(restored.commit).toBe(ws.head);
+  // The confirmation keeps the files it showed; execution lists them again and compares the two sets.
+  const confirmed = { discard: ["notes/wip.md", panelPath] };
+  expect(restoreImpactZh?.basis).toEqual(confirmed);
+  expect(syncImpactEn?.basis).toEqual(confirmed);
+  type Execute = (host: PanelOperationHost, target: unknown, input: Record<string, unknown>, intentId: string, basis?: unknown) => Promise<unknown>;
+  const execute = (op: object) => (op as { execute: Execute }).execute.bind(op);
+  const zhHost = { initiator: { owner, credentials: zhCredentials }, executor: { owner, credentials: zhCredentials }, locale: "zh-CN" } as PanelOperationHost;
+
+  // A file left uncommitted after the person confirmed refuses both rewrites and leaves the workspace as it was.
+  ws.working = [...ws.working, { path: "notes/late.md", encoding: "utf8", content: "after confirmation" }];
+  const headBefore = ws.head;
+  const changed = { kind: "refusal", code: "UNCOMMITTED_CHANGED", message: "确认之后工作目录又有了新的改动，这次没有执行，请重新确认。" };
+  expect(await execute(restoreOp)(zhHost, target, { commit: firstCommit }, randomUUID(), confirmed)).toEqual(changed);
+  expect(await execute(syncOp)(zhHost, target, {}, randomUUID(), confirmed)).toEqual(changed);
+  // A file that is no longer uncommitted changes the set too, and so does a confirmation without the files it showed.
+  ws.working = ws.working.filter(f => f.path !== "notes/late.md" && f.path !== "notes/wip.md");
+  expect(await execute(restoreOp)(zhHost, target, { commit: firstCommit }, randomUUID(), confirmed)).toEqual(changed);
+  expect(await execute(restoreOp)(zhHost, target, { commit: firstCommit }, randomUUID(), undefined)).toEqual(changed);
+  expect(ws.head).toBe(headBefore);
+
+  // With the same files as confirmed, restore goes ahead and discards those uncommitted edits.
+  ws.working = [...ws.working, { path: "notes/wip.md", encoding: "utf8", content: "draft" }];
+  expect(await execute(restoreOp)(zhHost, target, { commit: firstCommit }, randomUUID(), confirmed)).toMatchObject({ kind: "success" });
+  expect(ws.head).not.toBe(headBefore);
   expect(ws.working.some(f => f.path === "notes/wip.md")).toBe(false);
+
+  // So does sync, confirmed on the now clean working tree.
+  const syncImpact = await syncOp.inspectImpact!.inspect(zhHost, [{ target, input: {} }]);
+  expect(syncImpact?.basis).toEqual({ discard: [] });
+  expect(await execute(syncOp)(zhHost, target, {}, randomUUID(), syncImpact?.basis)).toMatchObject({ kind: "success" });
 });
 
 it("keeps drafts private and shares published source only with maintainers, excluding connected apps", async () => {
@@ -786,7 +812,7 @@ it("keeps drafts private and shares published source only with maintainers, excl
   const source = await ensureMaterializedWorkspace(owner, credentials, "app-maintained");
   await expect(ensureMaterializedWorkspace(other, partner, "app-maintained")).resolves.toMatchObject({ workspaceId: source.workspaceId });
   await expect(ensureMaterializedWorkspace(other, outsider, "app-maintained")).rejects.toHaveProperty("status", 403);
-  await expect(syncApplicationBuilderSource(other, partner, "app-maintained")).resolves.toMatchObject({ hasConflicts: false });
+  await expect(syncApplicationBuilderSource(other, partner, "app-maintained", [])).resolves.toMatchObject({ hasConflicts: false });
   expect((await readProjectList(other, partner, ["app-maintained"])).map(item => item.primaryKey)).toEqual(["app-maintained"]);
 });
 

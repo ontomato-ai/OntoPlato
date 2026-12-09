@@ -72,6 +72,19 @@ async function rethrowWorkspaceBusy<T>(
   }
 }
 
+/**
+ * Refuses a whole-tree rewrite when the uncommitted files it would discard are no longer the set the person confirmed:
+ * acting on the new set would discard changes nobody agreed to lose.
+ */
+async function assertConfirmedDiscard(
+  runtime: RuntimeClient, workspaceId: string, locale: string | undefined, confirmed: readonly string[],
+) {
+  const current = workspaceUncommittedSchema.parse(await runtime.request(`/v1/workspaces/${workspaceId}/uncommitted`)).files;
+  const expected = new Set(confirmed);
+  if (new Set(current).size !== expected.size || current.some(file => !expected.has(file)))
+    throw new HttpError(409, tForLocale(locale, "panels.appBuilder.uncommittedChanged"), "UNCOMMITTED_CHANGED");
+}
+
 export interface BuilderProjectSummary {
   appId: string;
   name: string;
@@ -647,9 +660,11 @@ export async function restoreApplicationSourceCommit(
   credentials: AssistantCredentials,
   appId: string,
   commit: string,
+  confirmedDiscard: readonly string[],
 ): Promise<{ commit: string }> {
   const ctx = await authorizeBuilderProject(owner, credentials, appId, { skipLiveRead: true });
   if (!ctx.project) throw new HttpError(409, "No source history to restore", "SOURCE_NOT_MATERIALIZED");
+  await assertConfirmedDiscard(ctx.runtime, ctx.project.workspaceId, credentials.locale, confirmedDiscard);
   const saved = z.object({ commit: workspaceCommitSchema }).parse(
     await rethrowWorkspaceBusy(credentials.locale, "busyRestore", () =>
       ctx.runtime.request(`/v1/workspaces/${ctx.project!.workspaceId}/restore`, "POST", { commit })),
@@ -668,6 +683,7 @@ export async function syncApplicationBuilderSource(
   owner: AssistantOwner,
   credentials: AssistantCredentials,
   appId: string,
+  confirmedDiscard: readonly string[],
 ): Promise<{ commit: string; mergedPaths: string[]; conflictFiles: string[]; hasConflicts: boolean }> {
   const { project: existing, runtime, published } = await authorizeBuilderProject(owner, credentials, appId, { skipLiveRead: true });
   if (!published) {
@@ -704,6 +720,7 @@ export async function syncApplicationBuilderSource(
     ? `Sync current platform definition with ${merged.conflictFiles.length} conflict(s)`
     : "Sync current definition from platform";
 
+  await assertConfirmedDiscard(runtime, existing.workspaceId, credentials.locale, confirmedDiscard);
   const saved = z.object({ commit: workspaceCommitSchema, baselineCommit: workspaceCommitSchema }).parse(
     await rethrowWorkspaceBusy(credentials.locale, "busySync", () =>
       runtime.request(`/v1/workspaces/${existing.workspaceId}/import`, "POST", {

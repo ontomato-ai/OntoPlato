@@ -39,6 +39,7 @@ export const appBuilderEn: TranslationMessages = {
     `Uncommitted changes in these files will be discarded: ${files}.`,
   "panels.appBuilder.uncommittedDiscardMore": ({ files, count, more } = {}) =>
     `Uncommitted changes in ${count} files will be discarded: ${files}, and ${more} more.`,
+  "panels.appBuilder.uncommittedChanged": "The working directory changed after you confirmed, so this was not done. Please confirm again.",
   "panels.appBuilder.statusBusy": "Running",
   "panels.appBuilder.unpublishedBadge": "Unpublished",
   "panels.appBuilder.idle": "Idle",
@@ -104,6 +105,7 @@ export const appBuilderZhCN: TranslationMessages = {
     `以下未提交的文件改动将被丢弃：${files}。`,
   "panels.appBuilder.uncommittedDiscardMore": ({ files, count, more } = {}) =>
     `以下 ${count} 个未提交的文件改动将被丢弃：${files} 等（其余 ${more} 个）。`,
+  "panels.appBuilder.uncommittedChanged": "确认之后工作目录又有了新的改动，这次没有执行，请重新确认。",
   "panels.appBuilder.statusBusy": "运行中",
   "panels.appBuilder.unpublishedBadge": "未发布",
   "panels.appBuilder.idle": "空闲",

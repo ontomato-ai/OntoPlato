@@ -52,10 +52,12 @@ export interface PanelImpactInspector {
   handlerRef: string;
   /**
    * What the calls affect, or null when this call needs no confirmation. A declared file input arrives as the staged
-   * `PanelUploadedFile`.
+   * `PanelUploadedFile`. For a single call, `basis` names the owner facts the confirmation shows; the intent keeps it and
+   * `execute` receives it back, so the owner can compare them with the facts at execution time.
    */
-  inspect(host: PanelOperationHost, calls: readonly PanelOperationCall[]): Promise<z.infer<typeof panelOperationImpactSchema> | null>;
+  inspect(host: PanelOperationHost, calls: readonly PanelOperationCall[]): Promise<PanelOwnerImpact | null>;
 }
+export type PanelOwnerImpact = z.infer<typeof panelOperationImpactSchema> & { basis?: RuntimeJsonValue };
 export interface PanelOperationActor {
   owner: AssistantOwner;
   credentials: AssistantCredentials;
@@ -181,13 +183,13 @@ type TargetTypeConstraint =
   | { targetType?: undefined; targetTypes: PanelOperationTargetTypes };
 type TargetedExecution = TargetTypeConstraint & {
   targetSchema: z.ZodType<PanelOperationTarget>;
-  execute(host: PanelOperationHost, target: PanelOperationTarget, input: Record<string, unknown>, intentId: string): Promise<SinglePanelOperationOutcome>;
+  execute(host: PanelOperationHost, target: PanelOperationTarget, input: Record<string, unknown>, intentId: string, basis?: RuntimeJsonValue): Promise<SinglePanelOperationOutcome>;
 };
 /** A declared upload input holds the staged `PanelUploadedFile`, which is discarded once the call succeeds. */
 interface UntargetedExecution {
   targetType?: string;
   targetSchema: z.ZodType<null>;
-  execute(host: PanelOperationHost, target: null, input: Record<string, unknown>, intentId: string): Promise<SinglePanelOperationOutcome>;
+  execute(host: PanelOperationHost, target: null, input: Record<string, unknown>, intentId: string, basis?: RuntimeJsonValue): Promise<SinglePanelOperationOutcome>;
 }
 export type PanelWriteServerOperation = ServerOperation & (
   TargetedExecution & {
