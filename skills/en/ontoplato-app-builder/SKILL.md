@@ -30,6 +30,12 @@ Build an application in three stages:
 
 ## Publishing and synchronization
 
+Inside the platform, each conversation commits its own source changes:
+
+- **When to commit**: commit after finishing a complete change and passing checks such as `panel check`.
+- **How to commit**: call `commit_files` with only the files you changed (created, modified, or deleted) and a clear commit message.
+- **Commit before publishing**: publishing includes only committed content; uncommitted changes are not published.
+
 A full application (with `application.json`) is published only through Application Builder and needs the user's agreement: inside the platform the user clicks the page's **Publish**, or the agent requests that operation after the user agrees in the conversation (confirmed in the conversation by default, without confirmation in full-auto sessions); outside the platform `panel register <app dir>` hands it to Application Builder to publish. Steps: [GUIDE.md Check, preview, and publish](GUIDE.md#check-preview-and-publish).
 
 ## Essential commands

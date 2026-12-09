@@ -258,7 +258,7 @@ async function conversationFixture(wholeWorkbench = false) {
       if (body.dataName === "candidates" || body.dataName === "rows") return ready([{ ...agent, label: "Assistant", fields: {}, outputs: { kind: "regular", applicationId: "agents" } }]);
       if (body.dataName === "taskSnapshot") return ready(tasks());
       const runs = acceptedInputs.map(({ runId }) => ({ id: runId, status: "stopped", stopReason: "stop",
-        createdAt: date, finishedAt: date, errorMessage: null, answerMessageId: null, workspaceCommit: null, process: [] }));
+        createdAt: date, finishedAt: date, errorMessage: null, answerMessageId: null, process: [] }));
       const last = runs.at(-1);
       if (body.dataName === "history") return ready({
         session: { id: session.primaryKey, agentId: agent.primaryKey, applicationId: "agents", title: "Conversation",

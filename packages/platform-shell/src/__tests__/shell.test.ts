@@ -6,7 +6,6 @@ import type { PlatformAccount, PlatformApp, PlatformPreferences, PlatformShellLa
 const labels: PlatformShellLabels = {
   expandRail: "Expand applications",
   collapseRail: "Collapse applications",
-  back: "Back",
   applications: "Applications",
   brand: "Ontomato",
   account: "Account",
@@ -21,9 +20,6 @@ const labels: PlatformShellLabels = {
   discard: "Discard",
   unsavedChanges: "Unsaved changes",
   more: "More",
-  copyExternalLink: "Copy external link",
-  externalLinkCopied: "External link copied",
-  copyFailedManual: "Copy failed. Select and copy it manually.",
 };
 
 /** The product rail in display order: the ontology applications, the business ones, the platform's own settings. */

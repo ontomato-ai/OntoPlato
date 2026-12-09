@@ -17,8 +17,8 @@ import orgPanelModule from "../../../../../../packages/platform-admin/resources/
 /*
  * 治理层「组织架构」内置面板（builtin-product-governance-organization）真实渲染与交互回归测试：
  * - 左侧 ObjectTree 父子组织树、自动选中根组织、节点收起展开与切换部门联动
- * - 右侧工作区「成员」「岗位」「组织权限」页签切换，直属成员锁定状态/点击岗位标签、合并组织权限表与岗位表
- * - 标准弹窗：新建/编辑组织、添加成员、新建/编辑岗位、设置角色（仅显示角色段）、设置数据范围（仅显示范围段）、有效权限只读视图
+ * - 右侧工作区「成员」「岗位」「授权」页签切换，直属成员锁定状态/点击岗位标签；成员和岗位只管结构，授权表列出本组织给出的与继承的授权
+ * - 标准弹窗：新建/编辑组织、添加成员、新建/编辑岗位、一个授权弹窗改角色和数据范围；查看权限跳到成员详情
  * - 未保存修改关闭弹窗拦截（confirmLeaveUnsaved）与窄容器 @container 布局约束
  */
 
@@ -226,10 +226,25 @@ const GRANTS_BY_ORG: Record<string, unknown[]> = {
         roles: [{ kind: "reference", className: "platform:Role", primaryKey: "r-emp", label: "普通员工" }],
         scopes: { kind: "json", value: [{ scopeType: "self_descendants" }] },
       },
-      tags: { roles: ["普通员工"], scopes: ["所在组织的下级组织（不含本组织）"] },
+      tags: { roles: ["普通员工"], scopes: ["仅下级组织"] },
     },
   ],
   "org-rd": [
+    {
+      primaryKey: "subtree:org-rd",
+      className: "platform:OrgGrant",
+      label: "e2e-研发部及下级全体成员",
+      subtitle: "subtree",
+      fields: {
+        grantType: "subtree",
+        sourceId: "org-rd",
+        inherited: false,
+        sourceUnit: { kind: "reference", className: "platform:OrgUnit", primaryKey: "org-rd", label: "e2e-研发部" },
+        recipientDisplay: { kind: "json", value: { label: "e2e-研发部及下级全体成员", people: "2 人：李四、王五", inherited: false, source: "e2e-研发部" } },
+        roles: [],
+        scopes: { kind: "json", value: [] },
+      },
+    },
     {
       primaryKey: "organization:org-rd",
       className: "platform:OrgGrant",
@@ -240,42 +255,43 @@ const GRANTS_BY_ORG: Record<string, unknown[]> = {
         sourceId: "org-rd",
         inherited: false,
         sourceUnit: { kind: "reference", className: "platform:OrgUnit", primaryKey: "org-rd", label: "e2e-研发部" },
-        recipientDisplay: { kind: "json", value: { label: "e2e-研发部直属成员", inherited: false, source: "e2e-研发部" } },
+        recipientDisplay: { kind: "json", value: { label: "e2e-研发部直属成员", people: "2 人：李四、王五", inherited: false, source: "e2e-研发部" } },
         roles: [{ kind: "reference", className: "platform:Role", primaryKey: "r-dev", label: "研发工程师" }],
         scopes: { kind: "json", value: [] },
       },
       tags: { roles: ["研发工程师"] },
     },
     {
-      primaryKey: "subtree:org-rd",
+      primaryKey: "position:pos-lead",
       className: "platform:OrgGrant",
-      label: "e2e-研发部及所有下级组织成员",
-      subtitle: "subtree",
+      label: "岗位「研发负责人」",
+      subtitle: "position",
       fields: {
-        grantType: "subtree",
-        sourceId: "org-rd",
+        grantType: "position",
+        sourceId: "pos-lead",
         inherited: false,
         sourceUnit: { kind: "reference", className: "platform:OrgUnit", primaryKey: "org-rd", label: "e2e-研发部" },
-        recipientDisplay: { kind: "json", value: { label: "e2e-研发部及所有下级组织成员", inherited: false, source: "e2e-研发部" } },
-        roles: [],
-        scopes: { kind: "json", value: [] },
+        recipientDisplay: { kind: "json", value: { label: "岗位「研发负责人」", people: "1 人：李四", inherited: false, source: "e2e-研发部" } },
+        roles: [{ kind: "reference", className: "platform:Role", primaryKey: "r-mgr", label: "部门经理" }],
+        scopes: { kind: "json", value: [{ scopeType: "self_subtree" }] },
       },
+      tags: { roles: ["部门经理"], scopes: ["e2e-研发部及下级全体成员"] },
     },
     {
       primaryKey: "subtree:org-root",
       className: "platform:OrgGrant",
-      label: "e2e-公司及所有下级组织成员",
+      label: "e2e-公司及下级全体成员",
       subtitle: "subtree",
       fields: {
         grantType: "subtree",
         sourceId: "org-root",
         inherited: true,
         sourceUnit: { kind: "reference", className: "platform:OrgUnit", primaryKey: "org-root", label: "e2e-公司" },
-        recipientDisplay: { kind: "json", value: { label: "e2e-公司及所有下级组织成员", inherited: true, source: "e2e-公司" } },
+        recipientDisplay: { kind: "json", value: { label: "e2e-公司及下级全体成员", people: "3 人：张三、李四、王五", inherited: true, source: "e2e-公司" } },
         roles: [{ kind: "reference", className: "platform:Role", primaryKey: "r-emp", label: "普通员工" }],
         scopes: { kind: "json", value: [{ scopeType: "self_descendants" }] },
       },
-      tags: { roles: ["普通员工"], scopes: ["所在组织的下级组织（不含本组织）"] },
+      tags: { roles: ["普通员工"], scopes: ["仅下级组织"] },
     },
   ],
 };
@@ -329,13 +345,13 @@ function makeFormDescription(kind: string, targetKey: string | null) {
   }
   return {
     sections: [
-      { key: "roles", title: "授予角色" },
-      { key: "scopes", title: "共享数据范围" },
+      { key: "roles", title: "角色" },
+      { key: "scopes", title: "还能查看谁的数据", hint: "共享的只是这些人通过组织和岗位能看的数据行。" },
     ],
     fields: [
       {
         path: "/roleIds",
-        label: "授予角色",
+        label: "角色",
         section: "roles",
         control: {
           kind: "select",
@@ -347,20 +363,36 @@ function makeFormDescription(kind: string, targetKey: string | null) {
         readOnly: false,
       },
       {
-        path: "/relativeTypes",
-        label: "按所在组织",
+        path: "/relativeScope",
+        label: "按组织位置",
         section: "scopes",
+        help: "组织调整后自动跟着变。以「e2e-研发部」为准。",
+        refreshOnChange: true,
         control: {
           kind: "select",
-          multiple: true,
-          options: [{ value: "self_subtree", label: "所在组织及下级", description: null, disabled: false, disabledReason: null }],
+          presentation: "radio",
+          options: [
+            { value: "none", label: "不额外共享", description: null, disabled: false, disabledReason: null },
+            { value: "self_subtree", label: "e2e-研发部及下级全体成员（2 人）", description: null, disabled: false, disabledReason: null },
+          ],
         },
+        valueSchema: { type: "string" },
+        required: false,
+        readOnly: false,
+      },
+      {
+        path: "/targets",
+        label: "另外指定",
+        section: "scopes",
+        help: "保存后，除了自己角色能看的数据，还能看 2 人的数据：李四、王五。",
+        refreshOnChange: true,
+        control: { kind: "select", multiple: true, filterable: true, options: [] },
         valueSchema: { type: "array", items: { type: "string" } },
         required: false,
         readOnly: false,
       },
     ],
-    values: { roleIds: ["r-dev"], relativeTypes: ["self_subtree"] },
+    values: { roleIds: ["r-dev"], relativeScope: "self_subtree", targets: [] },
     errors: [],
     save: { method: "PUT", path: "/api/panel/governance/org-grants", bodySchema: { type: "object" } },
   };
@@ -407,7 +439,7 @@ async function mountOrganizationPanel(options?: { confirmLeaveUnsaved?: () => Pr
       pageKey: "permissions-organization",
       url: () => "/permissions/organization",
       label: () => "组织架构",
-      initial: { policiesPath: "/permissions/policies" },
+      initial: { memberDetailPath: "/permissions/members/detail" },
       state: () => {},
       context: () => {},
       operations: () => {},
@@ -575,7 +607,7 @@ async function mountOrganizationPanel(options?: { confirmLeaveUnsaved?: () => Pr
         const rows = MEMBERS_BY_ORG[targetKey ?? ""] ?? [];
         return rows.length ? { status: "ready", value: rows as never } : { status: "empty" };
       }
-      if (slot === "commonGrantsList" && dataName === "rows") {
+      if (slot === "grantsList" && dataName === "rows") {
         const rows = GRANTS_BY_ORG[targetKey ?? ""] ?? [];
         return rows.length ? { status: "ready", value: rows as never } : { status: "empty" };
       }
@@ -595,172 +627,13 @@ async function mountOrganizationPanel(options?: { confirmLeaveUnsaved?: () => Pr
           value: { primaryKey: targetKey ?? "organization:org-rd", className: "platform:OrgGrant", label: "e2e-研发部直属成员", fields: {} } as never,
         };
       }
-      if ((slot === "grantRolesForm" || slot === "grantScopesForm") && dataName === "form") {
+      if (slot === "grantForm" && dataName === "form") {
         return { status: "ready", value: makeFormDescription("grant", targetKey) as never };
       }
       if (slot === "memberCandidatePicker" && dataName === "options") {
         return {
           status: "ready",
           value: { options: [{ primaryKey: "u-dave", value: "u-dave", label: "赵六 (dave)", description: "dave" }], total: 1 } as never,
-        };
-      }
-      if (slot === "userEffectiveHeader" && dataName === "record") {
-        return {
-          status: "ready",
-          value: { primaryKey: targetKey ?? "u-bob", className: "platform:User", label: "李四 (bob)", subtitle: "bob", fields: {} } as never,
-        };
-      }
-      if (slot === "userEffectivePermissions" && dataName === "record") {
-        return {
-          status: "ready",
-          value: {
-            primaryKey: targetKey ?? "u-bob",
-            className: "platform:User",
-            label: "李四 (bob)",
-            subtitle: "bob",
-            fields: {
-              directRoles: [{ kind: "reference", className: "platform:Role", primaryKey: "r-dev", label: "研发工程师" }],
-              organizationRoleGrants: ["部门经理 — 岗位 e2e-公司 / e2e-研发部 / 研发负责人 的成员"],
-              effectiveRoles: [
-                { kind: "reference", className: "platform:Role", primaryKey: "r-dev", label: "研发工程师" },
-                { kind: "reference", className: "platform:Role", primaryKey: "r-mgr", label: "部门经理" },
-              ],
-              organizationPaths: ["e2e-公司 / e2e-研发部"],
-              positionPaths: ["e2e-公司 / e2e-研发部 / 研发负责人"],
-              entryPermissions: ["permissions/organization"],
-              objectPermissions: ["PANEL · USE · member-profile"],
-              directRoleCount: 1,
-              orgRoleGrantCount: 1,
-              effectiveRoleCount: 2,
-              entryPermissionCount: 2,
-              managementOperationCount: 1,
-              orgShareCount: 1,
-              subjectDataFullAccess: false,
-              managedOrgDataFullAccess: false,
-              effectiveDataFullAccess: false,
-              sourceExplanation: "这些权限由 DataRAG 按执行时的同一规则计算。",
-            },
-            fieldLabels: {
-              directRoles: "直属角色",
-              organizationRoleGrants: "组织角色授权",
-              effectiveRoles: "最终生效角色",
-              organizationPaths: "组织路径",
-              positionPaths: "岗位路径",
-              entryPermissions: "入口权限",
-              objectPermissions: "对象权限",
-              directRoleCount: "直接角色数",
-              orgRoleGrantCount: "组织角色授权数",
-              effectiveRoleCount: "生效角色数",
-              entryPermissionCount: "入口权限数",
-              managementOperationCount: "管理操作数",
-              orgShareCount: "组织数据共享数",
-              subjectDataFullAccess: "主体授权全量访问",
-              managedOrgDataFullAccess: "组织共享全量访问",
-              effectiveDataFullAccess: "最终生效全量访问",
-              sourceExplanation: "权限计算",
-            },
-          } as never,
-        };
-      }
-      if (slot === "userEffectiveOrgShares" && dataName === "rows") {
-        return {
-          status: "ready",
-          value: [
-            {
-              primaryKey: "position:pos-lead:self_subtree:org-rd:",
-              label: "所在组织及下级组织的成员",
-              subtitle: "岗位 e2e-公司 / e2e-研发部 / 研发负责人 的成员",
-              fields: {
-                sourceOrganization: "e2e-公司 / e2e-研发部",
-                recipient: "岗位 e2e-公司 / e2e-研发部 / 研发负责人 的成员",
-                shareScope: "所在组织及下级组织的成员",
-                shareBase: "e2e-公司 / e2e-研发部",
-                coveredOrganizations: ["e2e-公司 / e2e-研发部", "e2e-公司 / e2e-研发部 / e2e-前端组"],
-                coveredUsers: 3,
-                roleContributions: ["研发工程师 (贡献人数：2) — Order — region = '华东'"],
-              },
-            },
-          ] as never,
-        };
-      }
-      if (slot === "userEffectiveManagementOperations" && dataName === "rows") {
-        return {
-          status: "ready",
-          value: [
-            {
-              primaryKey: "api-1",
-              label: "查询组织架构",
-              subtitle: "position-management",
-              fields: {
-                name: "查询组织架构",
-                access: "READ",
-                id: "organization.read",
-              },
-            },
-          ] as never,
-        };
-      }
-      if (slot === "userEffectiveDataPermissions" && dataName === "rows") {
-        return {
-          status: "ready",
-          value: [
-            {
-              primaryKey: "Order",
-              label: "销售订单",
-              fields: {
-                className: "Order",
-                classLabel: "销售订单",
-                fullData: false,
-                rowScopeSummary: "行过滤条件：2 条",
-                rowFilter: ["owner_id = $user", "region = '华东'"],
-                columnScopeSummary: "可见：3 · 仅可分组：1",
-                columnDetails: ["订单号 (order_no) · 1 — 可见"],
-                scopeExplanation: "执行时使用的数据权限，已合并主体授权和组织共享。",
-              },
-            },
-          ] as never,
-        };
-      }
-      if (slot === "userEffectiveSubjectDataPermissions" && dataName === "rows") {
-        return {
-          status: "ready",
-          value: [
-            {
-              primaryKey: "Order",
-              label: "销售订单",
-              fields: {
-                className: "Order",
-                classLabel: "销售订单",
-                fullData: false,
-                rowScopeSummary: "行过滤条件：1 条",
-                rowFilter: ["owner_id = $user"],
-                columnScopeSummary: "可见：2 · 仅可分组：0",
-                columnDetails: ["订单号 (order_no) · 1 — 可见"],
-                scopeExplanation: "直接角色和组织角色的数据授权并集。",
-              },
-            },
-          ] as never,
-        };
-      }
-      if (slot === "userEffectiveManagedDataPermissions" && dataName === "rows") {
-        return {
-          status: "ready",
-          value: [
-            {
-              primaryKey: "Order",
-              label: "销售订单",
-              fields: {
-                className: "Order",
-                classLabel: "销售订单",
-                fullData: false,
-                rowScopeSummary: "行过滤条件：1 条",
-                rowFilter: ["region = '华东'"],
-                columnScopeSummary: "可见：1 · 仅可分组：1",
-                columnDetails: ["区域 (region) · 2 — 仅可分组"],
-                scopeExplanation: "共享给此成员的组织数据行。",
-              },
-            },
-          ] as never,
         };
       }
       return { status: "empty" };
@@ -847,15 +720,15 @@ describe("治理层「组织架构」内置面板渲染与交互", () => {
     await Vue.nextTick();
     expect(treeRows()).toHaveLength(3);
 
-    // 未切入「岗位」或「组织权限」页签时不预读对应表
-    expect(readSlots).not.toContain("commonGrantsList");
+    // 未切入「岗位」或「授权」页签时不预读对应表
+    expect(readSlots).not.toContain("grantsList");
     expect(readSlots).not.toContain("positionsList");
   });
 
-  it("在右侧工作区切换「成员」「岗位」「组织权限」页签，组织权限合并展示继承行且继承行无操作", async () => {
+  it("「成员」「岗位」只管结构，「授权」一张表列出本组织给出的授权与继承授权，一个弹窗改完角色和数据范围", async () => {
     const { element, mounted } = await mountOrganizationPanel();
 
-    // 切到 e2e-研发部（既有本级授权又有来自 e2e-公司 的继承授权和岗位）
+    // 切到 e2e-研发部（既有本级授权、岗位授权，又有来自 e2e-公司 的继承授权）
     mounted.instance.state.set("selectedOrg", { className: "platform:OrgUnit", primaryKey: "org-rd" });
     await vi.waitFor(
       async () => {
@@ -867,101 +740,82 @@ describe("治理层「组织架构」内置面板渲染与交互", () => {
 
     const tabButton = (label: string) =>
       [...element.querySelectorAll<HTMLButtonElement>(".org-tab")].find((el) => el.textContent?.trim() === label);
+    const actionButtons = (label: string) =>
+      [...element.querySelectorAll<HTMLButtonElement>(".sdk-object-list-action-btn")].filter(
+        (btn) => btn.textContent?.trim() === label,
+      );
 
-    // 切至「组织权限」页签：本组织规则与上级继承规则在同一张表，继承行带来源标签
-    const orgPermissionsTab = tabButton("组织权限");
-    expect(orgPermissionsTab).toBeDefined();
-    orgPermissionsTab!.click();
+    // 「授权」页签：说明权限由三部分取并集；本组织及下级、直属成员、岗位依次列出，继承行带来源标签与人员概要
+    tabButton("授权")!.click();
     await vi.waitFor(
       async () => {
         await flushPromises();
-        expect(element.textContent).toContain("组织公共权限");
+        expect(element.textContent).toContain("全部取并集");
         expect(element.textContent).toContain("e2e-研发部直属成员");
-        expect(element.textContent).toContain("研发工程师");
+        expect(element.textContent).toContain("岗位「研发负责人」");
+        expect(element.textContent).toContain("1 人：李四");
+        expect(element.textContent).toContain("e2e-研发部及下级全体成员");
         expect(element.textContent).toContain("继承自 e2e-公司");
-        expect(element.textContent).toContain("普通员工");
-        expect(element.textContent).toContain("所在组织的下级组织（不含本组织）");
-        expect(element.textContent).not.toContain("继承自上级组织（只读）");
+        expect(element.textContent).toContain("仅下级组织");
       },
       { timeout: 5000 },
     );
-
-    // 继承行没有行操作；两条本组织规则分别显示「设置角色 / 设置数据范围」
+    expect(actionButtons("编辑")).toHaveLength(3);
     const inheritedRow = [...element.querySelectorAll<HTMLElement>("tr")].find((row) =>
       row.textContent?.includes("继承自 e2e-公司"),
     );
-    expect(inheritedRow).toBeDefined();
-    expect(inheritedRow!.textContent).not.toContain("设置角色");
-    expect(inheritedRow!.textContent).not.toContain("设置数据范围");
-    expect(
-      [...element.querySelectorAll<HTMLButtonElement>(".sdk-object-list-action-btn")].filter(
-        (btn) => btn.textContent?.trim() === "设置角色",
-      ),
-    ).toHaveLength(2);
-    expect(
-      [...element.querySelectorAll<HTMLButtonElement>(".sdk-object-list-action-btn")].filter(
-        (btn) => btn.textContent?.trim() === "设置数据范围",
-      ),
-    ).toHaveLength(2);
+    expect(inheritedRow!.textContent).not.toContain("编辑");
+    expect(inheritedRow!.textContent).toContain("去来源组织修改");
 
-    // 岗位表单独在「岗位」页签
-    const positionsTab = tabButton("岗位");
-    expect(positionsTab).toBeDefined();
-    positionsTab!.click();
+    // 「岗位」页签只有岗位名和任职人，岗位的权限从「设置权限」打开同一个授权弹窗
+    tabButton("岗位")!.click();
     await vi.waitFor(
       async () => {
         await flushPromises();
         expect(element.textContent).toContain("研发负责人");
-        expect(element.textContent).toContain("部门经理");
-        expect(element.textContent).not.toContain("组织公共权限");
+        expect(element.textContent).toContain("在「授权」页签统一设置");
+        expect(element.textContent).not.toContain("部门经理");
       },
       { timeout: 5000 },
     );
-
-    // 回到「组织权限」，点击「设置角色」弹窗仅展示角色段，不混入数据范围字段
-    tabButton("组织权限")!.click();
+    actionButtons("设置权限")[0]!.click();
     await vi.waitFor(
       async () => {
         await flushPromises();
-        expect(element.textContent).toContain("组织公共权限");
+        expect((mounted.instance.state.values.value.editingGrant as { primaryKey: string } | null)?.primaryKey)
+          .toBe("position:pos-lead");
+        expect(document.body.textContent).toContain("编辑授权");
+        expect(document.body.textContent).toContain("按组织位置");
+        expect(document.body.textContent).toContain("另外指定");
+        expect(document.body.textContent).toContain("还能看 2 人的数据");
       },
       { timeout: 5000 },
     );
-    const setRolesBtn = [...element.querySelectorAll<HTMLButtonElement>(".sdk-object-list-action-btn")].find(
-      (btn) => btn.textContent?.trim() === "设置角色",
-    );
-    expect(setRolesBtn).toBeDefined();
-    setRolesBtn!.click();
-    await vi.waitFor(
-      async () => {
-        await flushPromises();
-        expect(document.body.textContent).toContain("授予角色");
-        expect(document.body.textContent).not.toContain("按所在组织");
-      },
-      { timeout: 5000 },
-    );
-
-    // 关闭后点击「设置数据范围」弹窗仅展示数据范围段，不混入角色字段
-    mounted.instance.state.setState({ grantDialog: "", editingGrant: null });
+    mounted.instance.state.set("editingGrant", null);
     await flushPromises();
     await Vue.nextTick();
 
-    const setScopeBtn = [...element.querySelectorAll<HTMLButtonElement>(".sdk-object-list-action-btn")].find(
-      (btn) => btn.textContent?.trim() === "设置数据范围",
-    );
-    expect(setScopeBtn).toBeDefined();
-    setScopeBtn!.click();
+    // 继承行「去来源组织修改」切到给出这条授权的组织，停在「授权」页签
+    tabButton("授权")!.click();
     await vi.waitFor(
       async () => {
         await flushPromises();
-        expect(document.body.textContent).toContain("按所在组织");
-        expect(document.body.textContent).not.toContain("授予角色");
+        expect(actionButtons("去来源组织修改")).toHaveLength(1);
+      },
+      { timeout: 5000 },
+    );
+    actionButtons("去来源组织修改")[0]!.click();
+    await vi.waitFor(
+      async () => {
+        await flushPromises();
+        expect((mounted.instance.state.values.value.selectedOrg as { primaryKey: string } | null)?.primaryKey).toBe("org-root");
+        expect(mounted.instance.state.values.value.tab).toBe("grants");
       },
       { timeout: 5000 },
     );
   });
 
-  it("支持标准弹窗新建/编辑组织、添加成员、点击岗位进入岗位编辑、查看成员有效权限并跳转权限策略", async () => {
+  it("支持标准弹窗新建/编辑组织、添加成员、点击岗位进入岗位编辑、查看权限跳到成员详情", async () => {
     const { element, mounted, navigateMock } = await mountOrganizationPanel();
 
     mounted.instance.state.set("selectedOrg", { className: "platform:OrgUnit", primaryKey: "org-rd" });
@@ -991,97 +845,14 @@ describe("治理层「组织架构」内置面板渲染与交互", () => {
     await flushPromises();
     await Vue.nextTick();
 
-    // 点击成员行里的「查看有效权限」打开只读有效权限弹窗：验证 D1b 新概览字段、4 个分段与数据权限子范围切换，并可跳往权限策略
+    // 成员行「查看权限」跳到成员详情的「角色与组织」页签，本页不再自带有效权限弹窗
     const viewPermBtn = [...element.querySelectorAll<HTMLButtonElement>(".sdk-object-list-action-btn")].find(
-      (btn) => btn.textContent?.trim() === "查看有效权限",
+      (btn) => btn.textContent?.trim() === "查看权限",
     );
     expect(viewPermBtn).toBeDefined();
     viewPermBtn!.click();
-    await vi.waitFor(
-      async () => {
-        await flushPromises();
-        expect(document.body.textContent).toContain("最终生效角色");
-        expect(document.body.textContent).toContain("permissions/organization");
-        expect(document.body.textContent).toContain("PANEL · USE · member-profile");
-        expect(document.body.textContent).toContain("这些权限由 DataRAG 按执行时的同一规则计算。");
-        expect(document.body.textContent).toContain("前往权限策略");
-      },
-      { timeout: 5000 },
-    );
-
-    // 切换至「组织共享」分段
-    const dialogEl = [...document.body.querySelectorAll<HTMLElement>(".el-dialog")].find((el) =>
-      el.textContent?.includes("最终生效角色"),
-    )!;
-    expect(dialogEl).toBeDefined();
-    const clickDialogSegment = (label: string) => {
-      const item = [...dialogEl.querySelectorAll<HTMLElement>(".el-segmented__item")].find((el) =>
-        el.textContent?.includes(label),
-      );
-      expect(item, `missing segment ${label}`).toBeDefined();
-      item!.click();
-    };
-    clickDialogSegment("组织共享");
-    await vi.waitFor(
-      async () => {
-        await flushPromises();
-        expect(mounted.instance.state.values.value.permissionTab).toBe("orgShares");
-        expect(document.body.textContent).toContain("所在组织及下级组织的成员");
-        expect(document.body.textContent).toContain("研发工程师 (贡献人数：2)");
-      },
-      { timeout: 5000 },
-    );
-
-    // 切换至「管理操作」分段
-    clickDialogSegment("管理操作");
-    await vi.waitFor(
-      async () => {
-        await flushPromises();
-        expect(mounted.instance.state.values.value.permissionTab).toBe("api");
-        expect(document.body.textContent).toContain("查询组织架构");
-        expect(document.body.textContent).toContain("organization.read");
-      },
-      { timeout: 5000 },
-    );
-
-    // 切换至「数据权限」分段并依次切换最终生效 / 主体授权 / 所管组织
-    clickDialogSegment("数据权限");
-    await vi.waitFor(
-      async () => {
-        await flushPromises();
-        expect(mounted.instance.state.values.value.permissionTab).toBe("data");
-        expect(mounted.instance.state.values.value.permissionDataScope).toBe("effective");
-        expect(document.body.textContent).toContain("执行时使用的数据权限，已合并主体授权和组织共享。");
-      },
-      { timeout: 5000 },
-    );
-
-    clickDialogSegment("主体授权");
-    await vi.waitFor(
-      async () => {
-        await flushPromises();
-        expect(mounted.instance.state.values.value.permissionDataScope).toBe("subject");
-        expect(document.body.textContent).toContain("直接角色和组织角色的数据授权并集。");
-      },
-      { timeout: 5000 },
-    );
-
-    clickDialogSegment("所管组织");
-    await vi.waitFor(
-      async () => {
-        await flushPromises();
-        expect(mounted.instance.state.values.value.permissionDataScope).toBe("managed");
-        expect(document.body.textContent).toContain("共享给此成员的组织数据行。");
-      },
-      { timeout: 5000 },
-    );
-
-    const goPoliciesBtn = [...document.body.querySelectorAll<HTMLButtonElement>("button")].find((btn) =>
-      btn.textContent?.includes("前往权限策略"),
-    );
-    goPoliciesBtn!.click();
     await flushPromises();
-    expect(navigateMock).toHaveBeenCalledWith("/permissions/policies");
+    expect(navigateMock).toHaveBeenCalledWith("/permissions/members/detail?selected=u-bob&tab=roles");
 
     // 点击成员持有的岗位按钮直接打开该岗位的编辑弹窗
     const posTagBtn = [...element.querySelectorAll<HTMLButtonElement>(".org-position-btn")].find(
@@ -1217,14 +988,11 @@ describe("治理层「组织架构」内置面板渲染与交互", () => {
     expect(confirmLeaveUnsaved).toHaveBeenCalledTimes(6);
 
     // 3. 授权弹窗（无未保存改动时直接经 :before-close 关闭，不弹确认）
-    mounted.instance.state.setState({
-      grantDialog: "roles",
-      editingGrant: { className: "platform:OrgGrant", primaryKey: "organization:org-rd" },
-    });
+    mounted.instance.state.set("editingGrant", { className: "platform:OrgGrant", primaryKey: "organization:org-rd" });
     await vi.waitFor(
       async () => {
         await flushPromises();
-        expect(visibleDialog()?.textContent).toContain("授予角色");
+        expect(visibleDialog()?.textContent).toContain("按组织位置");
       },
       { timeout: 5000 },
     );
@@ -1233,7 +1001,7 @@ describe("治理层「组织架构」内置面板渲染与交互", () => {
       async () => {
         await flushPromises();
         await Vue.nextTick();
-        expect(mounted.instance.state.values.value.grantDialog).toBe("");
+        expect(mounted.instance.state.values.value.editingGrant).toBeNull();
       },
       { timeout: 5000 },
     );

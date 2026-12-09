@@ -37,8 +37,8 @@ compatibility: Node.js 24+
 - **Python 函数包（Action，或需入参 / 多步合并 / 二次计算的 MetricView）**：
   - 入口文件为 `outputs/main.py`，**首行必须为 `# ontomato-python:2`**；支撑 `.py` 与 `.json` 模板文件置于同包目录，通过相对路径读取。
   - 编写 Action 前务必先跑 `helpers` 获取实时运行时签名；不要臆造助手名称或参数顺序。
-  - 读取本体数据统一调用 `query_runtime.query(dsl)`（传入非空 DSL 字典）；业务入参从 `query_runtime.parameters` 读取；常用写助手签名为 `insert(className, [rowDict, ...])`（第二参须为对象字典列表）、`update(className, setValues, where)` 与 `delete(className, where)`（仅 `update` 和 `delete` 接受 `where`，且 `where` 必须是条件对象 `{"field":"...","operator":"=","value":...}` 或嵌套 `{"operator":"logic","and":[...]}` / `"or"`，禁止传列表或无条件全表操作）。
-  - 读函数向标准输出打印单张结果表 JSON：`{"answer": rows}`；结果列键名必须与 `columnLabels` 及输出血缘一致。
+  - 读取本体数据统一调用 `query_runtime.query(dsl)`（传入非空 DSL 字典）；多期走势一次取完整个时间范围的数据，在函数内分桶计算，不按周期循环逐期查询。业务入参从 `query_runtime.parameters` 读取；常用写助手签名为 `insert(className, [rowDict, ...])`（第二参须为对象字典列表）、`update(className, setValues, where)` 与 `delete(className, where)`（仅 `update` 和 `delete` 接受 `where`，且 `where` 必须是条件对象 `{"field":"...","operator":"=","value":...}` 或嵌套 `{"operator":"logic","and":[...]}` / `"or"`，禁止传列表或无条件全表操作）。
+  - 读函数向标准输出打印单张结果表 JSON：`{"answer": rows}`；结果列键名必须与 `columnLabels` 及输出血缘一致。每个输出列都写用户语言的列名，直接取自本体属性的列使用本体显示名；面板直接读取这里的列名，不再另配表头词条。
   - 仅 Action 写函数允许声明 `TYPE_FILE` 文件参数（读函数与 MetricView 禁止）；运行时文件暂存于 `_uploads/<paramName>/<sanitizedName>`。
 - **修改即重测**：每次修改任一源文件、参数定义或列标签后，必须用完全相同的最终文件集合和参数重新执行 `test` 验证。
 
@@ -93,7 +93,7 @@ node <this-skill>/scripts/generation.mjs query verify-dsl.json
 
 - 顶层写 `name`、`description` 与 `function`。不写 `status`、`publicationAccess`、`sourceObjectTypes`：状态与受众由 `publish` 决定，来源对象类由平台从代码解释推出。
 - `function.operation` 固定为 `OPERATION_READ`；`function.files` 按上文“编写函数包”编写，路径不带 `outputs/` 前缀；`function.parameters` 每项写 `name`、`type`、`description` 与 `value`（`value` 为试跑取值）。
-- **列名写在 `function.returnDef.columnLabels`**：`{输出键: 列名}`，键与函数输出的列键完全一致、不多不少。结果的列标题取自这里，省略时显示键名。
+- **列名写在 `function.returnDef.columnLabels`**：`{输出键: 列名}`，键与函数输出的列键完全一致、不多不少；每个输出列写用户语言的列名（直接取自本体属性的列用本体显示名），保存与发布时保留并同步到 `returnDef.sourceAnalysis`，面板直接取用而不再另配表头词条；省略时回退显示键名。
 
 完整样例（一个参数；类名与字段名换成 `schema` 返回的真实名称）：
 

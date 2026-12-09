@@ -178,7 +178,6 @@ await mountPanel({
 
     function onMetaSaved() {
       closeEditMetaImmediate();
-      instance.refreshObjects();
       notify({ kind: "success", text: t("roleDetail.metaSaved") });
     }
 
@@ -217,7 +216,6 @@ await mountPanel({
       const answer = await addPoliciesOp.run({ policyIds });
       if (isWriteSuccess(answer)) {
         instance.state.set("pickedPolicies", []);
-        instance.refreshObjects();
         notify({ kind: "success", text: t("roleDetail.policiesAdded") });
       } else if (answer?.decision !== "cancel") {
         notify({ kind: "error", text: writeOutcomeError(answer, t("roleDetail.operationFailed")) });
@@ -230,7 +228,6 @@ await mountPanel({
       try {
         const answer = await removePoliciesOp.run({ policyIds: [row.primaryKey] });
         if (isWriteSuccess(answer)) {
-          instance.refreshObjects();
           notify({ kind: "success", text: t("roleDetail.policyRemoved") });
         } else if (answer?.decision !== "cancel") {
           notify({ kind: "error", text: writeOutcomeError(answer, t("roleDetail.operationFailed")) });
@@ -253,7 +250,6 @@ await mountPanel({
       const answer = await addMembersOp.run({ userIds });
       if (isWriteSuccess(answer)) {
         instance.state.set("pickedMembers", []);
-        instance.refreshObjects();
         notify({ kind: "success", text: t("roleDetail.membersAdded") });
       } else if (answer?.decision !== "cancel") {
         notify({ kind: "error", text: writeOutcomeError(answer, t("roleDetail.operationFailed")) });
@@ -266,7 +262,6 @@ await mountPanel({
       try {
         const answer = await removeMembersOp.run({ userIds: [row.primaryKey] });
         if (isWriteSuccess(answer)) {
-          instance.refreshObjects();
           notify({ kind: "success", text: t("roleDetail.memberRemoved") });
         } else if (answer?.decision !== "cancel") {
           notify({ kind: "error", text: writeOutcomeError(answer, t("roleDetail.operationFailed")) });

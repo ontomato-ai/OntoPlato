@@ -29,7 +29,7 @@ class CredentialDeliveryTest {
         SSOSvc sso = mock(SSOSvc.class);
         UserGovernancePanelSvc panel = mock(UserGovernancePanelSvc.class);
         var mvc = MockMvcBuilders.standaloneSetup(
-                new UserController(users, null, null),
+                new UserController(users, null, null, null),
                 new GovernancePanelController(panel, null, null, null, null),
                 new SSOController(null, sso, users, null))
                 .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
@@ -55,7 +55,7 @@ class CredentialDeliveryTest {
         when(caller.getDomainId()).thenReturn("d1");
         when(users.createApiKey("u1", "d1", "ci"))
                 .thenReturn(new UserSvc.CreatedApiKey("k1", "ci", 1L, null, "fixture-generated-key"));
-        var mvc = MockMvcBuilders.standaloneSetup(new UserController(users, null, null))
+        var mvc = MockMvcBuilders.standaloneSetup(new UserController(users, null, null, null))
                 .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
 
         try (var current = Mockito.mockStatic(SystemUtils.class, Mockito.CALLS_REAL_METHODS);
@@ -71,7 +71,7 @@ class CredentialDeliveryTest {
     @Test
     void aKeyOrAKeySessionCannotCreateOrDeleteKeys() throws Exception {
         UserSvc users = mock(UserSvc.class);
-        var mvc = MockMvcBuilders.standaloneSetup(new UserController(users, null, null))
+        var mvc = MockMvcBuilders.standaloneSetup(new UserController(users, null, null, null))
                 .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
 
         try (var session = Mockito.mockStatic(SaTokenSession.class)) {

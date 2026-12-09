@@ -443,7 +443,7 @@ public class DataSandboxService {
       var classes = data.getList("classNames", String.class);
       var rule = data.getJSONObject("binding").getJSONObject("rule");
       var resources = data.getJSONArray("resources");
-      var definitions = ((List<Map<String,Object>>) rule.get("classDef")).stream()
+      var definitions = ((List<Map<String,Object>>) DslUtil.adapterView(rule).get("classDef")).stream()
           .filter(cls -> classes.contains(cls.get("className"))).toList();
       adapter.validateSandboxClasses(namespace, definitions);
       adapter.createRecordedNamespaces(namespace, classes, resource -> {
@@ -512,7 +512,7 @@ public class DataSandboxService {
         relDatas = body.getList("relDatas", Map.class),
         vectorDatas = body.getList("vectorDatas", Map.class);
     // Check the object data
-    Map<String, Object> jsonRule = schemas.query(domainId);
+    Map<String, Object> jsonRule = DslUtil.adapterView(schemas.query(domainId));
     List<Map<String, Object>> classDefs = (List<Map<String, Object>>) jsonRule.get("classDef");
     Map<String, Map<String, Object>> classDefMap = new HashMap<String, Map<String, Object>>();
     for (Map<String, Object> classDef : classDefs) {

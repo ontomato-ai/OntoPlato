@@ -49,7 +49,7 @@ class ApiKeyLoginTest {
     @Test
     void aKeyCannotMintKeysWhileThePageLoginCan() throws Exception {
         var f = new DomainIdentityContractTest.Fixture();
-        var controller = new io.ontomato.dataengine.controller.sys.UserController(f.userSvc, f.permissions, null);
+        var controller = new io.ontomato.dataengine.controller.sys.UserController(f.userSvc, f.permissions, null, null);
         String key = f.userSvc.createApiKey("admin-a", "A", "leaked").apiKey();
         SaServletFilter filter = f.loginFilter("");
 

@@ -126,14 +126,12 @@ const ActionDetail = {
 
     function onTrialDone(outcome) {
       if (outcome?.kind !== "success") return;
-      instance.refreshObjects();
       if (outcome.data?.passed === true) notify({ kind: "success", text: t("trialPassed") });
       if (outcome.data?.passed === false) notify({ kind: "warning", text: outcome.data.error || t("trialFailed") });
     }
 
     function onPublishDone(outcome) {
       if (outcome?.kind !== "success") return;
-      instance.refreshObjects();
       notify({ kind: "success", text: t("publishedSuccess") });
     }
 

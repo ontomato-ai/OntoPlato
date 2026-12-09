@@ -165,18 +165,15 @@ export class RuntimeStore {
       await c.query(`ALTER TABLE ${this.table("code_executions")} ADD COLUMN IF NOT EXISTS log_context jsonb NOT NULL DEFAULT '{}'`);
       await c.query(`CREATE TABLE IF NOT EXISTS ${this.table("workspaces")} (
         host_id text NOT NULL, domain_id text NOT NULL, id uuid NOT NULL, owner_id text NOT NULL,
-        name text NOT NULL, worker_uid bigint NOT NULL, active_run_id uuid,
+        name text NOT NULL, worker_uid bigint NOT NULL,
         created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
         PRIMARY KEY(host_id,domain_id,id));
+        ALTER TABLE ${this.table("workspaces")} DROP COLUMN IF EXISTS active_run_id;
         CREATE INDEX IF NOT EXISTS workspaces_owner_idx ON ${this.table("workspaces")}(host_id,domain_id,owner_id,updated_at,id);
         ALTER TABLE ${this.table("sessions")} ADD COLUMN IF NOT EXISTS workspace_id uuid;
         CREATE INDEX IF NOT EXISTS sessions_workspace_idx ON ${this.table("sessions")}(host_id,domain_id,workspace_id);`);
-      if (!versions.some(row => row.version === 3)) {
-        await c.query(`UPDATE ${this.table("runs")} SET run=run || '{"workspaceCommit":null}'::jsonb WHERE NOT run ? 'workspaceCommit'`);
-        await c.query(`UPDATE ${this.table("events")} SET envelope=jsonb_set(envelope,'{event,workspaceCommit}','null'::jsonb)
-          WHERE envelope->'event'->>'type'='agent_end' AND NOT (envelope->'event') ? 'workspaceCommit'`);
-        await c.query(`INSERT INTO ${this.table("schema_migrations")} VALUES (3)`);
-      }
+      // Version 3 backfilled the turn-level workspace commit that version 7 removes again.
+      if (!versions.some(row => row.version === 3)) await c.query(`INSERT INTO ${this.table("schema_migrations")} VALUES (3)`);
       await c.query(`ALTER TABLE ${this.table("sessions")} ADD COLUMN IF NOT EXISTS channel jsonb;
         ALTER TABLE ${this.table("sessions")} ADD COLUMN IF NOT EXISTS preparing_run_id uuid;
         ALTER TABLE ${this.table("admissions")} ADD COLUMN IF NOT EXISTS intent jsonb;
@@ -196,6 +193,13 @@ export class RuntimeStore {
           FROM ${this.table("messages")} m WHERE e.host_id=m.host_id AND e.domain_id=m.domain_id
           AND e.envelope->'event'->>'type'='message_end' AND e.envelope->'event'->>'messageId'=m.id::text;
           INSERT INTO ${this.table("schema_migrations")} VALUES(6)`);
+      }
+      // Runs no longer record a turn-level workspace commit; conversations commit through commit_files.
+      if (!versions.some(row => row.version === 7)) {
+        await c.query(`UPDATE ${this.table("runs")} SET run=run - 'workspaceCommit' WHERE run ? 'workspaceCommit';
+          UPDATE ${this.table("events")} SET envelope=envelope #- '{event,workspaceCommit}'
+          WHERE envelope->'event'->>'type'='agent_end' AND (envelope->'event') ? 'workspaceCommit';
+          INSERT INTO ${this.table("schema_migrations")} VALUES(7)`);
       }
       await c.query(`ALTER TABLE ${this.table("messages")} ADD COLUMN IF NOT EXISTS input_mode text NOT NULL DEFAULT 'followup'`);
       await c.query(`
@@ -475,8 +479,13 @@ export class RuntimeStore {
       }
       const binding = await this.session(scope, run.sessionId, c);
       if (binding.workspaceId) {
-        const claimed = await c.query(`UPDATE ${this.table("workspaces")} SET active_run_id=$4 WHERE host_id=$1 AND domain_id=$2 AND id=$3 AND active_run_id IS NULL RETURNING id`, [...values(scope), binding.workspaceId, run.id]);
-        if (!claimed.rowCount) throw new RuntimeError(409, "WORKSPACE_BUSY", "Workspace has an active run");
+        // Take a shared lock on the workspace row so concurrent runs on the same workspace do not
+        // block one another while whole-tree mutations (FOR UPDATE) cannot interleave with admission.
+        const locked = await c.query(
+          `SELECT id FROM ${this.table("workspaces")} WHERE host_id=$1 AND domain_id=$2 AND id=$3 FOR SHARE`,
+          [...values(scope), binding.workspaceId],
+        );
+        if (!locked.rowCount) missing();
       }
       const session = (
         await c.query(
@@ -485,6 +494,13 @@ export class RuntimeStore {
         )
       ).rows[0];
       if (!session) missing();
+      if (session.workspace_id && session.workspace_id !== binding.workspaceId) {
+        const locked = await c.query(
+          `SELECT id FROM ${this.table("workspaces")} WHERE host_id=$1 AND domain_id=$2 AND id=$3 FOR SHARE`,
+          [...values(scope), session.workspace_id],
+        );
+        if (!locked.rowCount) missing();
+      }
       if (session.active_run_id)
         throw new RuntimeError(
           409,
@@ -1061,13 +1077,11 @@ export class RuntimeStore {
         run.stopReason = event.stopReason;
         run.errorMessage = event.errorMessage;
         run.answerMessageId = event.answerMessageId;
-        run.workspaceCommit = event.workspaceCommit;
         runChanged = true;
         await c.query(
           `UPDATE ${this.table("sessions")} SET active_run_id=NULL,updated_at=now() WHERE host_id=$1 AND domain_id=$2 AND id=$3 AND active_run_id=$4`,
           [...values(scope), run.sessionId, runId],
         );
-        await c.query(`UPDATE ${this.table("workspaces")} SET active_run_id=NULL,updated_at=now() WHERE host_id=$1 AND domain_id=$2 AND active_run_id=$3`, [...values(scope), runId]);
       }
       if (runChanged) {
         await c.query(
@@ -1110,7 +1124,6 @@ export class RuntimeStore {
     id: string,
     reason?: RuntimeStopReason,
     errorMessage?: string | null,
-    workspaceCommit?: string | null,
     nextSequence?: () => number,
   ) {
     const append = (event: RuntimeAgentEvent) =>
@@ -1190,7 +1203,6 @@ export class RuntimeStore {
       stopReason,
       errorMessage: text,
       answerMessageId: answerMessageId(stopReason, rows),
-      workspaceCommit: workspaceCommit === undefined ? run.workspaceCommit : workspaceCommit,
     });
     return envelope;
   }

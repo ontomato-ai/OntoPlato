@@ -81,13 +81,11 @@ await mountPanel({
 
     function onCreated() {
       createOpen.value = false;
-      void refreshObjects();
       notify({ kind: "success", text: t("services.created") });
     }
 
     function onEdited() {
       closeEdit();
-      void refreshObjects();
       notify({ kind: "success", text: t("services.saved") });
     }
 
@@ -109,7 +107,6 @@ await mountPanel({
       if (deletedId && editingKey.value === deletedId) {
         instance.state.set("editingService", null);
       }
-      void refreshObjects();
       notify({ kind: "success", text: t("services.deleted") });
     }
 

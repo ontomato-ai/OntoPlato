@@ -130,9 +130,7 @@ await mountPanel({
       if (outcome?.kind !== "success") return;
       if (operationName === "delete" && rowRef?.primaryKey && rowRef.primaryKey === displayRunId.value) {
         void navigateBack(RESULTS_PATH);
-        return;
       }
-      instance.refreshObjects();
     }
 
     function refresh() {
