@@ -360,7 +360,7 @@ function buildFormDescription(
   return {
     values: evaluated.values as unknown as Record<string, RuntimeJsonValue>,
     fields,
-    errors: inputs.values ? evaluated.errors : [],
+    errors: inputs.values && !(creating && (inputs.changedField ?? null) === null) ? evaluated.errors : [],
     save: {
       method: creating ? "POST" : "PUT",
       path: creating || !existingService

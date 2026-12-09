@@ -308,11 +308,12 @@ describe("P3 ObjectForm save bar paradigm rules", () => {
       expect(document.querySelector(".el-message-box")).toBeNull();
       expect(harness.cancelled).toHaveLength(1);
 
-      // Edit field -> count appears; clicking Cancel prompts before discarding.
+      // Edit field -> create forms omit the "N changes" counter, while Cancel still prompts before discarding.
       const input = harness.element.querySelector<HTMLInputElement>('[data-field="/name"] input')!;
       input.value = "New function";
       input.dispatchEvent(new Event("input"));
-      await vi.waitFor(() => expect(harness.element.querySelector(".sdk-owner-form-unsaved")?.textContent?.trim()).toBe("1 change"));
+      await nextTick();
+      expect(harness.element.querySelector(".sdk-owner-form-unsaved")).toBeNull();
 
       buttons()[0]!.click();
       const box = await vi.waitFor(() => {

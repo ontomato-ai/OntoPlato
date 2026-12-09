@@ -44,6 +44,8 @@ export interface FormControls {
   reorder(path: string, order: readonly number[]): void;
   /** Keeps unparseable field text and its validation message until the field has a value again. */
   invalid(path: string, text: InvalidFormText | null): void;
+  /** Registers a currently mounted field frame so the form knows which errored fields are already visible. */
+  registerMountedField?(path: string): () => void;
   /**
    * Look up a custom Vue slot for a form field (`#field-<path>`, `#field-<arrayPath>/*<itemPath>`, or `#field`).
    * Returns the slot function and scoped props when a slot is provided for this field, or `undefined` to render the

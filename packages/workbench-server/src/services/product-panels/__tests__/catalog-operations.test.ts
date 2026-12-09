@@ -35,6 +35,10 @@ vi.mock("../application-catalogue", async importOriginal => {
   };
 });
 
+vi.mock("../component-catalogue", async importOriginal => ({
+  ...await importOriginal<typeof import("../component-catalogue")>(),
+  readAuthorComponentCatalogue: async () => new Map(),
+}));
 vi.mock("../catalog", async importOriginal => ({
   ...await importOriginal<typeof import("../catalog")>(),
   currentProductUsedBy: vi.fn(),
@@ -391,4 +395,67 @@ it("saves a new entry from submitted fields using the registration DTO", async (
   }, "intent-new-entry");
 
   expect(applicationSaveEntries).toHaveBeenCalledWith("app-1", { entry, panelUses: [use] });
+});
+
+it("returns localized constraint messages for overlong panel fields, missing projection componentId, and blank policyId", async () => {
+  const zhHost = { ...impactHost, locale: "zh-CN", executor: { ...impactHost.executor, credentials: { locale: "zh-CN" } } };
+
+  const panelSave = productCatalogServerOperations.find(op => op.handlerRef === `${PRODUCT_PANEL}.save`)!;
+  if (panelSave.kind !== "form.save") throw new Error("Expected a form save");
+  const overlongPanel = await panelSave.execute(zhHost, { kind: "draft", id: "p-long" }, {
+    values: {
+      name: "a".repeat(201),
+      description: "b".repeat(2001),
+      visibility: "private",
+      content: { html: "<div></div>" },
+      manifest: { state: {}, members: {} },
+    },
+  }, "intent-long-panel");
+  expect(overlongPanel).toMatchObject({
+    kind: "refusal",
+    code: "INVALID_REQUEST",
+    errors: [
+      { field: "/name", code: "value_too_long", message: "最多 200 个字符。" },
+      { field: "/description", code: "value_too_long", message: "最多 2000 个字符。" },
+    ],
+  });
+
+  const projSave = productCatalogServerOperations.find(op => op.handlerRef === `${PRODUCT_PROJECTION}.save`)!;
+  if (projSave.kind !== "form.save") throw new Error("Expected a form save");
+  const missingComponent = await projSave.execute(zhHost, { kind: "draft", id: "pr-no-comp" }, {
+    values: {
+      name: "Demo",
+      description: "",
+      visibility: "private",
+      componentId: "",
+      inputs: {},
+      outputs: {},
+      config: {},
+      data: {},
+    },
+  }, "intent-no-comp");
+  expect(missingComponent).toMatchObject({
+    kind: "refusal",
+    code: "INVALID_REQUEST",
+    errors: [{ field: "/componentId", code: "required", message: "此项必填。" }],
+  });
+
+  const blankPolicyId = await projSave.execute(zhHost, { kind: "draft", id: "pr-policy" }, {
+    values: {
+      name: "Demo",
+      description: "",
+      visibility: "domain",
+      publicationAccess: { kind: "policy", policyId: "" },
+      componentId: "@ontomato/sdk:ObjectList",
+      inputs: {},
+      outputs: {},
+      config: {},
+      data: {},
+    },
+  }, "intent-blank-policy");
+  expect(blankPolicyId).toMatchObject({
+    kind: "refusal",
+    code: "INVALID_REQUEST",
+    errors: [{ field: "/publicationAccess/policyId", code: "required", message: "此项必填。" }],
+  });
 });

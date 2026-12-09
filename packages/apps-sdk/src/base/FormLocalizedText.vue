@@ -5,7 +5,7 @@ import { ElButton } from "element-plus/es/components/button/index";
 import { ElInput } from "element-plus/es/components/input/index";
 import { ElOption, ElSelect } from "element-plus/es/components/select/index";
 import type { PanelFormField } from "@ontomato/contracts/panel-projection";
-import { valueAt } from "../panel/form-values";
+import { schemaLocalizedMaxLength, valueAt } from "../panel/form-values";
 import { useFormControls } from "./form-controls";
 
 /**
@@ -21,6 +21,7 @@ const { t } = useI18n();
 
 type Control = Extract<PanelFormField["control"], { kind: "localized-text" }>;
 const control = computed(() => props.field.control as Control);
+const textMaxLength = computed(() => control.value.maxLength ?? schemaLocalizedMaxLength(props.field.valueSchema));
 const texts = computed<Record<string, string>>(() => {
   const value = valueAt(controls.values.value, props.path);
   return value !== null && typeof value === "object" && !Array.isArray(value)
@@ -76,7 +77,8 @@ function remove(code: string) {
           :model-value="texts[code] ?? ''"
           :type="control.multiline ? 'textarea' : 'text'"
           :autosize="control.multiline ? { minRows: 2 } : undefined"
-          :maxlength="control.maxLength"
+          :maxlength="textMaxLength"
+          :show-word-limit="textMaxLength !== undefined && !disabled"
           :disabled="disabled"
           :aria-label="`${field.label} (${labelOf(code)})`"
           @update:model-value="write(code, String($event))"
@@ -100,7 +102,8 @@ function remove(code: string) {
               :model-value="texts[code] ?? ''"
               :type="control.multiline ? 'textarea' : 'text'"
               :autosize="control.multiline ? { minRows: 2 } : undefined"
-              :maxlength="control.maxLength"
+              :maxlength="textMaxLength"
+              :show-word-limit="textMaxLength !== undefined && !disabled"
               :disabled="disabled"
               :aria-label="`${field.label} (${labelOf(code)})`"
               @update:model-value="write(code, String($event))"

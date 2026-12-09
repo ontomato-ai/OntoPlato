@@ -68,7 +68,8 @@ export async function describeAgentDefinitionForm(
   request: PanelFormRequest, owner: AssistantOwner, credentials: AssistantCredentials,
 ): Promise<PanelFormDescription> {
   const { target, values: submittedValues, changedField } = request;
-  const checkDraft = submittedValues !== undefined && changedField === null;
+  // Draft refreshes on create forms never trigger validation; save validates on submit.
+  const checkDraft = target.kind === "object" && submittedValues !== undefined && changedField === null;
   let canEdit = true;
   let definitionRead: Promise<AssistantAgentDefinition> | undefined;
   if (target.kind === "object") {
@@ -97,7 +98,7 @@ export async function describeAgentDefinitionForm(
   if (checkDraft) {
     try {
       // Preserve skill selections the draft did not submit. The reader sees only their visible projection below.
-      const input = parseDraft(target, current, submittedValues);
+      const input = parseDraft(target, current, submittedValues, credentials.locale);
       const checked = await checkedDefinition(input, owner, credentials, current.executionUserId, current.skills,
         skillView && { credentials, view: skillView }, current.delegationTargets);
       values = { ...input, ...checked };
@@ -154,11 +155,11 @@ export function prepareAgentDefinitionFormFromFacts(
       },
     };
   }
-  if (changedField !== null) return { parameters: shown, present: facts => render(facts, submitted) };
+  if (target.kind === "draft" || changedField !== null) return { parameters: shown, present: facts => render(facts, submitted) };
 
   let input;
   try {
-    input = parseDraft(target, current, submitted);
+    input = parseDraft(target, current, submitted, credentials.locale);
   } catch (error) {
     if (!(error instanceof AgentDefinitionFieldError)) throw error;
     return { parameters: shown, present: facts => render(facts, submitted, error.errors) };
@@ -197,11 +198,11 @@ export function prepareAgentDefinitionFormFromFacts(
   };
 }
 
-function parseDraft(target: PanelFormRequest["target"], current: CurrentValues, submitted: PanelFormValues) {
+function parseDraft(target: PanelFormRequest["target"], current: CurrentValues, submitted: PanelFormValues, locale?: string) {
   const { skills: _skills, ...stored } = current;
   return target.kind === "object"
-    ? parseAgentDefinitionUpdateForm({ ...stored, ...submitted })
-    : parseAgentDefinitionForm(submitted);
+    ? parseAgentDefinitionUpdateForm({ ...stored, ...submitted }, locale)
+    : parseAgentDefinitionForm(submitted, locale);
 }
 
 function storedFormValues({ id: _id, sortOrder: _sortOrder, applicationId: _applicationId, ...values }: AssistantAgentDefinition): CurrentValues {

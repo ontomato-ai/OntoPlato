@@ -92,7 +92,7 @@ it("names a malformed entry value at its field in the reader's words, never as t
     { kind: "object", objectType: APPLICATION, primaryKey: "app-one" } as never,
     { values: { ...values(), panelUses: [{ ...entry(), inputs: { term: 1 } }] } }, "intent-one");
   expect(outcome).toMatchObject({ kind: "refusal", code: "INVALID_REQUEST",
-    errors: [{ field: "/panelUses/0/inputs", code: "invalid_format", message: "This value is not valid here." }] });
+    errors: [{ field: "/panelUses/0/inputs", code: "invalid_object", message: "Enter an object." }] });
   expect(JSON.stringify(outcome)).not.toContain("invalid_union");
   expect(java.saveEntries).not.toHaveBeenCalled();
 });
