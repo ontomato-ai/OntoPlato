@@ -198,7 +198,7 @@ await mountPanel({
     );
 
     // Read the keys from the app switch itself before another state write replaces them.
-    watch(currentAppId, (nextAppId) => {
+    watch(currentAppId, () => {
       previewSelection.value = [];
       const patch = {
         file: null,
