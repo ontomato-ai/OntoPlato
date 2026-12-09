@@ -180,7 +180,7 @@ onBeforeUnmount(() => withdraw?.());
 </script>
 
 <template>
-  <div v-if="agents.length || candidatesError !== null" class="page-ask" :class="{ 'page-ask-failed': candidatesError !== null }">
+  <div v-if="agents.length || candidatesError !== null" class="page-ask">
     <p v-if="candidatesError" class="page-ask-error" role="alert">{{ candidatesError }}</p>
     <ShellComposer floating :busy="false" :disabled="!agentId" :labels="labels" :entry="entry" @send="ask">
       <template v-if="agents.length" #agent>
@@ -194,8 +194,8 @@ onBeforeUnmount(() => withdraw?.());
 /*
  * Floating at the foot of the page, the platform's one composer: what a message asks about is the page behind it. It
  * stays one row high until the message needs more, and stands as far above the page's bottom edge as the conversation's
- * composer does above its own — one value for both. Its visible height is measured for the page only while it is on the
- * bottom line; folded entries reserve their target height, while upward-dragged entries float over the page.
+ * composer does above its own — one value for both. It floats over the page, folded or not, and the page keeps no room
+ * for it.
  */
 .page-ask {
   display: flex;
@@ -205,21 +205,6 @@ onBeforeUnmount(() => withdraw?.());
   background: none;
   box-sizing: border-box;
   pointer-events: none;
-}
-/* Dragged away from the bottom, the composer's placement is zero high and the foot no longer leaves even its bottom room. */
-.page-ask:has(.composer-placement.off-bottom) {
-  padding-bottom: 0;
-}
-/* The folded entry keeps its target above pagination through the same measured dock contract. */
-.page-ask:has(.composer-unfold) {
-  height: auto;
-  padding: 0 0 var(--shell-composer-foot);
-  background: none;
-}
-/* Keep the failure message visible in place even when the floating composer was previously folded. */
-.page-ask.page-ask-failed {
-  height: auto;
-  padding: 0 0 var(--shell-composer-foot);
 }
 .page-ask-error {
   pointer-events: auto;

@@ -12,7 +12,7 @@
   }
   .fn-catalog {
     min-width: 0;
-    padding: var(--spacing-lg) var(--page-gutter) calc(var(--page-content-gap) + var(--pane-dock-space, 0px));
+    padding: var(--spacing-lg) var(--page-gutter) var(--page-content-gap);
   }
   .fn-count {
     color: var(--sdk-text-color-secondary);
@@ -22,7 +22,7 @@
 
   @container fn-page (max-width: 560px) {
     .fn-catalog {
-      padding-block: var(--spacing-md) calc(var(--page-content-gap) + var(--pane-dock-space, 0px));
+      padding-block: var(--spacing-md) var(--page-content-gap);
     }
   }
 </style>

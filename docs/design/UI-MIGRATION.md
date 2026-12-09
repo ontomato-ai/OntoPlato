@@ -44,8 +44,7 @@ Status: **In progress**. First control-consistency pass implemented on 2026-12-0
 Status: **Implemented** on 2026-12-07; basic live layout checks completed, full page acceptance remains separate.
 
 The shared sizing chain is owned by `packages/apps-sdk/src/panel/panel-member.css`:
-`sdk-table-page` → `sdk-table-page-body` → `sdk-table-page-slot`. Each page retains its content padding and composer
-clearance. ObjectList retains standard row heights, a scrolling table viewport, sticky column headings and the footer.
+`sdk-table-page` → `sdk-table-page-body` → `sdk-table-page-slot`. Each page retains its content padding. ObjectList retains standard row heights, a scrolling table viewport, sticky column headings and the footer.
 No implicit rule is applied to all tables. Existing duplicate page/slot sizing declarations were removed.
 
 | Owner | Updated catalogs |
@@ -79,9 +78,9 @@ paging and data-browser tests passed. Full dark-theme and semantic row-tone acce
 
 ### Object browser high-priority presentation pass
 
-Implemented and incrementally deployed on 2026-12-07. The collapsed composer now reserves its target height through
-its measured foot, keeping pagination above the floating entry; expanded and collapsed states retain the same dock
-contract. The object table limits technical ID and text widths, renders ID links in secondary monospace text, and
+Implemented and incrementally deployed on 2026-12-07. The collapsed composer then reserved its target height through
+its measured foot, keeping pagination above the floating entry; withdrawn on 2026-12-09, when pages stopped keeping any
+room for the floating composer (DESIGN.md "Conversation"). The object table limits technical ID and text widths, renders ID links in secondary monospace text, and
 provides full cell text on hover for dynamic columns. Configuration, filtering, column settings and export share the
 compact toolbar height and neutral outlined treatment. Live checks confirmed 28px toolbar buttons, approximately
 197px ID-column width, full department text in the cell title, and a 60px measured collapsed foot. The frontend and
@@ -103,7 +102,7 @@ This pass checks the available local data and initial/empty states; it does not 
 | Panels and SDK components | Full-height catalogs and internal scrolling verified; component details remain content-sized |
 | Metric views, actions, user feedback | Explicit localized column labels prevent raw schema keys in empty tables |
 | Operations diagnosis, turn evidence, results, test cases | Initial/empty compositions inspected |
-| Operations DSL, live logs, test execution, knowledge | Reserve composer space so the bottom of editors, terminals and content stays reachable |
+| Operations DSL, live logs, test execution, knowledge | Reserved composer space at the bottom of editors, terminals and content (withdrawn on 2026-12-09 with all composer room) |
 
 The final local Docker web/SDK assets and changed panel resources were refreshed for inspection. Live checks covered
 catalog scrolling, settings form endings, translated empty-table headings, and DSL/log panes above the composer.

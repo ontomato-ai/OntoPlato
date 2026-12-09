@@ -42,7 +42,7 @@
     flex-direction: column;
     gap: var(--page-content-gap);
     min-width: 0;
-    padding: var(--page-content-gap) var(--page-gutter) calc(var(--page-content-gap) + var(--pane-dock-space, 0px));
+    padding: var(--page-content-gap) var(--page-gutter) var(--page-content-gap);
   }
   .agent-detail-card {
     display: flex;
@@ -620,7 +620,7 @@
       align-self: flex-end;
     }
     .agent-detail-body {
-      padding-block: var(--spacing-md) calc(var(--page-content-gap) + var(--pane-dock-space, 0px));
+      padding-block: var(--spacing-md) var(--page-content-gap);
     }
     .agent-detail-card,
     .agent-detail-share-bar {
