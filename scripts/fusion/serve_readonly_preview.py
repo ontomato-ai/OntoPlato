@@ -330,7 +330,7 @@ def serve(cache, sync_root, host, port, parent_origin, dist=None, prefix='/', ap
                 preamble += ("<script>try{localStorage.setItem('accessToken',"
                              f"{json.dumps(handed_over)})"
                              "}catch(e){}</script>").encode()
-            elif api_origin and session is not None and session.enabled:
+            elif os.environ.get('DATAGOV_PREVIEW_FALLBACK_AUTH') == '1' and api_origin and session is not None and session.enabled:
                 # Migration bridge: without it the frame sits on its own sign-in page
                 # and the panel never receives the ready handshake.
                 token = session.get()
