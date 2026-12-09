@@ -8,6 +8,7 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.config.BusinessConfig;
 import io.ontomato.dataengine.config.DataRagConfig;
+import io.ontomato.dataengine.core.db.jdbc.JdbcProps;
 import io.ontomato.dataengine.dataAdapter.DataAdapterConnection;
 import io.ontomato.dataengine.dataAdapter.DataAdapterRegistry;
 import io.ontomato.dataengine.dataAdapter.DuckDBAdapterProvider;
@@ -15,7 +16,7 @@ import io.ontomato.dataengine.dataAdapter.DuckDBAdapterProvider;
 /** A relational graph consumed through the installed adapter, with a non-id primary key and one isolated object. */
 final class DuckDbGraphFixture {
     final BusinessConfig config = new BusinessConfig();
-    final DataAdapterRegistry registry = new DataAdapterRegistry(List.of(new DuckDBAdapterProvider()), new DataRagConfig());
+    final DataAdapterRegistry registry = new DataAdapterRegistry(List.of(new DuckDBAdapterProvider()), new DataRagConfig(), new JdbcProps());
     final JSONObject rule = JSON.parseObject("""
             {"classlist":["pump"],"classDef":[
               {"className":"pump","inStarChart":true,"attrs":[

@@ -26,7 +26,7 @@ import { currentDefinition, currentDefinitionAccess, currentProductVisibility, d
 import { insertCurrentProduct, loadCurrentProduct, readPanelManagementAccess, requireCurrentProduct, requireOrdinaryProjection } from "./current";
 import { panelDefinitionProblem } from "./definition-diagnostics";
 import { closeDeletedDefinitionStreams, notifyProductDefinitionChanged } from "./definition-stream";
-import { findPanelUsers, panelReferenceDefinitionSchema } from "./references";
+import { findPanelUsers, panelReferenceDefinitionSchema, standaloneProjectionFilter } from "./references";
 import { panelsUsingProjection, panelUsers } from "./used-by";
 import { removePanelDependencies } from "./entry-dependency-store";
 import { deliverEntryDependencyPublications } from "./entry-dependency-publication";
@@ -221,7 +221,7 @@ export async function readScopedProjectionSummaries(
   return new Map(rows.map(({ id, name, description, componentId }) => [id, { name: name || id, description, componentId }]));
 }
 
-type CatalogueInput = ProductPanelCatalogQuery & Pick<ProductProjectionCatalogQuery, "componentId" | "objectType">;
+type CatalogueInput = ProductPanelCatalogQuery & Pick<ProductProjectionCatalogQuery, "componentId" | "objectType" | "standaloneOnly">;
 type AuthorSearch = readonly string[] | "pending";
 
 function catalogueFilters(kind: CurrentProductKind, ownerId: string, input: CatalogueInput, values: unknown[], matchingAuthors?: AuthorSearch) {
@@ -241,17 +241,21 @@ function catalogueFilters(kind: CurrentProductKind, ownerId: string, input: Cata
 function catalogueOrder(sort: ProductCatalogQuery["sort"]) {
   const updated = sort === "updated";
   const order = updated ? "updated_at" : "lower(definition->>'name')";
+  const afterCondition = (cursor: ReturnType<typeof readCursor>, values: unknown[]) => {
+    const [key, id] = [cursor?.key ?? null, cursor?.id ?? null].map(value => `$${values.push(value)}`);
+    // A missing stored name sorts after every named row, with ID breaking ties within the null group.
+    const compare = updated
+      ? `(${order},p.id) < (${key}::timestamptz,${id}::text)`
+      : `(${order} IS NULL,COALESCE(${order},''),p.id) > (${key}::text IS NULL,COALESCE(${key}::text,''),${id}::text)`;
+    return `${id}::text IS NULL OR ${compare}`;
+  };
   return {
     orderBy: updated ? `${order} DESC,p.id DESC` : `${order} ASC NULLS LAST,p.id ASC`,
     // PostgreSQL provides the exact timestamp key, including sub-millisecond precision.
     cursorKey: updated ? "to_jsonb(updated_at)#>>'{}'" : order,
+    afterCondition,
     after(cursor: ReturnType<typeof readCursor>, values: unknown[]) {
-      const [key, id] = [cursor?.key ?? null, cursor?.id ?? null].map(value => `$${values.push(value)}`);
-      // A missing stored name sorts after every named row, with ID breaking ties within the null group.
-      const compare = updated
-        ? `(${order},p.id) < (${key}::timestamptz,${id}::text)`
-        : `(${order} IS NULL,COALESCE(${order},''),p.id) > (${key}::text IS NULL,COALESCE(${key}::text,''),${id}::text)`;
-      return `AND (${id}::text IS NULL OR ${compare})`;
+      return `AND (${afterCondition(cursor, values)})`;
     },
   };
 }
@@ -274,14 +278,18 @@ export async function listCurrentProducts(owner: ProductOwner, credentials: Assi
   kind: CurrentProductKind, input: CatalogueInput, picker?: { offset: number }) {
   const cursor = readCursor(input);
   const visibility = await readCurrentProductVisibility(kind, owner.domainId, credentials, !picker);
-  return cataloguePage(owner, kind, input, visibility, cursor, undefined, picker);
+  return cataloguePage(owner, kind, input, visibility, cursor, undefined, picker, standaloneFilter(owner, credentials, input));
+}
+
+function standaloneFilter(owner: ProductOwner, credentials: AssistantCredentials, input: CatalogueInput) {
+  return input.standaloneOnly ? standaloneProjectionFilter(owner, credentials) : undefined;
 }
 
 export function listCurrentProjectionsInRanges(
-  owner: ProductOwner, input: CatalogueInput, ranges: ProductUseRanges,
+  owner: ProductOwner, credentials: AssistantCredentials, input: CatalogueInput, ranges: ProductUseRanges,
 ) {
   const visibility = currentProductVisibility("projection", owner.domainId, ranges.USE, ranges.EDIT);
-  return cataloguePage(owner, "projection", input, visibility, readCursor(input));
+  return cataloguePage(owner, "projection", input, visibility, readCursor(input), undefined, undefined, standaloneFilter(owner, credentials, input));
 }
 
 export function listCurrentPanelsInRanges(
@@ -302,31 +310,57 @@ async function cataloguePage(
   owner: ProductOwner, kind: CurrentProductKind, input: CatalogueInput,
   { source, values: filterValues, editPredicate }: ReturnType<typeof currentProductVisibility>, cursor: ReturnType<typeof readCursor>,
   matchingAuthors?: readonly string[], picker?: { offset: number },
+  standalone?: (id: string, definition: unknown) => Promise<boolean>,
 ) {
   const panelCatalog = kind === "panel";
   const projectionCatalog = kind === "projection";
-  const { orderBy, cursorKey, after } = catalogueOrder(input.sort);
+  const { orderBy, cursorKey, after, afterCondition } = catalogueOrder(input.sort);
   const kindColumn = projectionCatalog ? `,definition->>'componentId' AS "componentId",definition`
     : `,definition,definition->'template' AS template,domain_id AS "domainId",created_at AS "createdAt"`;
   const whereFilter = catalogueFilters(kind, owner.userId, input, filterValues, matchingAuthors);
   const pageValues = [...filterValues];
   const editable = editPredicate(pageValues);
-  const afterCursor = after(cursor, pageValues);
-  const [limit, offset] = [input.limit + 1, picker?.offset ?? 0].map(value => `$${pageValues.push(value)}`);
   const pool = getPostgresPool();
-  const [{ rows }, { rows: [count] }] = await Promise.all([
-    pool.query<SummaryRow>(
+  let rows: SummaryRow[];
+  let total: number;
+  if (standalone) {
+    const afterExpr = afterCondition(cursor, pageValues);
+    const { rows: candidates } = await pool.query<SummaryRow & { afterCursor: boolean }>(
       `SELECT id,owner_id AS "ownerId",definition->>'name' AS name,definition->>'description' AS description,
          definition->>'visibility' AS visibility,revision,updated_at AS "updatedAt",${cursorKey} AS "sortKey",
-         ${editable} AS editable${kindColumn}
+         ${editable} AS editable${kindColumn},(${afterExpr}) AS "afterCursor"
        FROM ${source} AS p
        ${whereFilter}
-       ${afterCursor}
-       ORDER BY ${orderBy} LIMIT ${limit} OFFSET ${offset}`,
+       ORDER BY ${orderBy}`,
       pageValues,
-    ),
-    pool.query<{ total: number }>(`SELECT COUNT(*)::int AS total FROM ${source} AS p ${whereFilter}`, filterValues),
-  ]);
+    );
+    // Whether a projection needs outside input is decided by the save-time member check, so the page is cut after filtering.
+    const kept: typeof candidates = [];
+    for (const row of candidates) {
+      if (await standalone(row.id, row.definition)) kept.push(row);
+    }
+    total = kept.length;
+    const offset = picker?.offset ?? 0;
+    rows = kept.filter(row => row.afterCursor).slice(offset, offset + input.limit + 1).map(({ afterCursor: _afterCursor, ...row }) => row);
+  } else {
+    const afterCursor = after(cursor, pageValues);
+    const [limit, offset] = [input.limit + 1, picker?.offset ?? 0].map(value => `$${pageValues.push(value)}`);
+    const [{ rows: fetched }, { rows: [count] }] = await Promise.all([
+      pool.query<SummaryRow>(
+        `SELECT id,owner_id AS "ownerId",definition->>'name' AS name,definition->>'description' AS description,
+           definition->>'visibility' AS visibility,revision,updated_at AS "updatedAt",${cursorKey} AS "sortKey",
+           ${editable} AS editable${kindColumn}
+         FROM ${source} AS p
+         ${whereFilter}
+         ${afterCursor}
+         ORDER BY ${orderBy} LIMIT ${limit} OFFSET ${offset}`,
+        pageValues,
+      ),
+      pool.query<{ total: number }>(`SELECT COUNT(*)::int AS total FROM ${source} AS p ${whereFilter}`, filterValues),
+    ]);
+    rows = fetched;
+    total = count.total;
+  }
   const unavailableItems: { id: string; reason: string; revision?: number }[] = [];
   type ListedProductItem = {
     id: string;
@@ -355,7 +389,7 @@ async function cataloguePage(
   const last = rows[input.limit - 1];
   const nextCursor = rows.length > input.limit
     ? Buffer.from(JSON.stringify({ sort: input.sort, key: last.sortKey, id: last.id })).toString("base64url") : null;
-  return { items, nextCursor, total: count.total, ...(unavailableItems.length > 0 && { unavailableItems }) };
+  return { items, nextCursor, total, ...(unavailableItems.length > 0 && { unavailableItems }) };
 }
 
 function projectionFilterSql(input: Pick<ProductProjectionCatalogQuery, "componentId" | "objectType">, values: unknown[]) {

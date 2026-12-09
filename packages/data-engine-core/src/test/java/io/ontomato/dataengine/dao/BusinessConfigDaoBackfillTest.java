@@ -65,6 +65,23 @@ class BusinessConfigDaoBackfillTest {
   }
 
   @Test
+  void connectionUpgradePreservesEpistemeStorageBlockVerbatim() throws Exception {
+    var config = """
+        {"dataAdapter":"postgresql","pgsqlDataAdapterProperties":{"pgsqlUrl":"jdbc:pg","pgsqlPassword":"pw"},
+         "episteme":{"schema":"episteme_keep123","managedClasses":["proposed_fact"]}}
+        """;
+    var upgrade = upgrade(Map.of("d1", config));
+
+    assertTrue(upgrade.apply().applied());
+    var storedText = ArgumentCaptor.forClass(String.class);
+    verify(jdbc).update(anyString(), storedText.capture(), eq("d1"));
+    var stored = JSON.parseObject(storedText.getValue());
+    assertEquals("episteme_keep123", stored.getJSONObject("episteme").getString("schema"));
+    assertEquals(java.util.List.of("proposed_fact"),
+        stored.getJSONObject("episteme").getList("managedClasses", String.class));
+  }
+
+  @Test
   void checksAllDomainsBeforeWritingAndReportsOnlyConflictFieldNames() throws Exception {
     var upgrade = upgrade(Map.of(
         "d1", "{\"pgsqlDataAdapterProperties\":{\"pgsqlUrl\":\"jdbc:right\"}}",

@@ -101,24 +101,6 @@ public class GovernancePanelController {
                     copy(lang));
         });
     }
-    @ManagementEndpoint(UserController.Operations.API_KEY_GENERATE)
-    @PostMapping("/users/generate-api-key")
-    public JSONObject generateApiKey(
-            @RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang,
-            @RequestBody(required = false) JSONObject body, HttpServletRequest request) {
-        CredentialDelivery.requireHuman(request);
-        return run(() -> userPanelSvc.issueApiKey(domainId(), safe(body).getString("id"), false, curUser(), copy(lang)));
-    }
-
-    @ManagementEndpoint(UserController.Operations.API_KEY_REGENERATE)
-    @PostMapping("/users/regenerate-api-key")
-    public JSONObject regenerateApiKey(
-            @RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang,
-            @RequestBody(required = false) JSONObject body, HttpServletRequest request) {
-        CredentialDelivery.requireHuman(request);
-        return run(() -> userPanelSvc.issueApiKey(domainId(), safe(body).getString("id"), true, curUser(), copy(lang)));
-    }
-
     @ManagementEndpoint(UserController.Operations.API_KEY_REVOKE)
     @PostMapping("/users/revoke-api-key")
     public JSONObject revokeApiKey(
@@ -148,7 +130,7 @@ public class GovernancePanelController {
     public JSONObject issueApiKeyBatch(
             @RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang,
             @RequestBody(required = false) JSONObject body, HttpServletRequest request) {
-        CredentialDelivery.requireHuman(request);
+        CredentialDelivery.requireInteractiveLogin(request);
         return run(() -> {
             JSONObject req = safe(body);
             return userPanelSvc.issueApiKeyBatch(

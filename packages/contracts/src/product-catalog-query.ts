@@ -24,10 +24,11 @@ const optionalProjectionFilter = (schema: z.ZodType<string>) =>
     schema.optional(),
   );
 
-/** Projection catalog query extending the shared catalog query with existing-fact filters (component and bound object type). */
+/** Projection catalog query extending the shared catalog query with existing-fact filters (component, bound object type, and standalone placement). */
 export const productProjectionCatalogQuerySchema = productCatalogQuerySchema.extend({
   componentId: optionalProjectionFilter(productProjectionComponentFilterSchema),
   objectType: optionalProjectionFilter(productProjectionObjectTypeFilterSchema),
+  standaloneOnly: z.boolean().optional(),
 }).strict();
 export type ProductProjectionCatalogQuery = z.infer<typeof productProjectionCatalogQuerySchema>;
 

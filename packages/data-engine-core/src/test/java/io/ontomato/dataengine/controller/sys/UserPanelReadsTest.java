@@ -144,7 +144,7 @@ class UserPanelReadsTest {
 
         var removeOnly = (WorkbenchPanelRead.RowOperationsResult) handler.read(subject, Map.of(), List.of("users.remove"));
         assertTrue(removeOnly.rowOperations().get("platform:User").get("u1").get("users.remove").available());
-        var emptyPage = (JSONObject) handler.read(subject, Map.of(), List.of("users.generateApiKey"));
+        var emptyPage = (JSONObject) handler.read(subject, Map.of(), List.of("users.revokeApiKey"));
         assertEquals(0, emptyPage.getJSONArray("rows").size());
         verify(authorization, never()).decide(subject, new Management(UserController.Operations.API_KEYS_INSPECT));
     }
@@ -159,7 +159,7 @@ class UserPanelReadsTest {
         var handler = (WorkbenchPanelRead.RowOperationsHandler) panel.memberQuery().handler();
 
         var refused = assertThrows(ResponseStatusException.class,
-                () -> handler.read(subject, Map.of(), List.of("users.remove", "users.generateApiKey")));
+                () -> handler.read(subject, Map.of(), List.of("users.remove", "users.revokeApiKey")));
         assertEquals(403, refused.getStatusCode().value());
     }
 
@@ -184,11 +184,11 @@ class UserPanelReadsTest {
         allow(subject, UserController.Operations.API_KEYS_INSPECT);
         when(memberships.queryList(any())).thenReturn(List.of());
         var parameters = Map.<String, Object>of("inspections", List.of(Map.of(
-                "name", "generate", "operation", "users.generateApiKey", "ids", List.of("missing"))));
+                "name", "revoke", "operation", "users.revokeApiKey", "ids", List.of("missing"))));
         var copy = GovernancePanelCopy.of(LocaleContextHolder.getLocale().toLanguageTag());
 
         var inspected = (JSONObject) panel.memberOperationRefusals().handler().read(ordinary, parameters);
-        assertEquals(List.of(copy.get("user.unavailable.apiKeyAdminOnly")), inspected.get("generate"));
+        assertEquals(List.of(copy.get("user.unavailable.apiKeyAdminOnly")), inspected.get("revoke"));
         var missing = assertThrows(GovernancePanelRefusal.class,
                 () -> panel.memberOperationRefusals().handler().read(subject, parameters));
         assertEquals("USER_NOT_FOUND", missing.code());
@@ -200,12 +200,12 @@ class UserPanelReadsTest {
         var caller = caller(administrator, direct);
         allow(caller, "members.read");
         allow(caller, UserController.Operations.API_KEYS_INSPECT);
-        var member = member("u1", false, false);
+        var member = member("u1", false, true);
         when(userSvc.getUserInfoPage(1, 20, null, "d1")).thenReturn(new Page<>(1, 20, 1, List.of(member)));
         var handler = (WorkbenchPanelRead.RowOperationsHandler) panel.memberQuery().handler();
 
-        var answer = (WorkbenchPanelRead.RowOperationsResult) handler.read(caller, Map.of(), List.of("users.generateApiKey"));
-        var availability = answer.rowOperations().get("platform:User").get("u1").get("users.generateApiKey");
+        var answer = (WorkbenchPanelRead.RowOperationsResult) handler.read(caller, Map.of(), List.of("users.revokeApiKey"));
+        var availability = answer.rowOperations().get("platform:User").get("u1").get("users.revokeApiKey");
         var copy = GovernancePanelCopy.of(LocaleContextHolder.getLocale().toLanguageTag());
         if (administrator) {
             assertTrue(availability.available());

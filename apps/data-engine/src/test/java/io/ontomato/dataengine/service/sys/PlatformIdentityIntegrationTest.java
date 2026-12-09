@@ -87,6 +87,7 @@ class PlatformIdentityIntegrationTest {
         platformEvents = new PlatformEvents(jdbc);
         jdbc.execute(AbsJdbcBaseDao.get(SysUser.class).ddl());
         jdbc.execute(AbsJdbcBaseDao.get(SysDomainMembership.class).ddl());
+        jdbc.execute(AbsJdbcBaseDao.get(io.ontomato.dataengine.dao.sys.SysApiKey.class).ddl());
     }
 
     void upgrade() throws Exception {
@@ -399,7 +400,8 @@ class PlatformIdentityIntegrationTest {
         when(members.queryList(any(CSysDomainMembership.class))).thenReturn(List.of());
         var governance = mock(org.springframework.beans.factory.ObjectProvider.class);
         when(governance.getObject()).thenReturn(mock(KnowledgeGovernanceService.class));
-        return new UserSvcImpl(new SysUserDaoJdbcImpl(jdbc), null, null, null, null, members, transactions, jdbc,
+        return new UserSvcImpl(new SysUserDaoJdbcImpl(jdbc), null, null, null, null, members,
+                new io.ontomato.dataengine.dao.sys.impl.SysApiKeyDaoJdbcImpl(jdbc), transactions, jdbc,
                 eventWriter, governance, org.mockito.Mockito.mock(io.ontomato.dataengine.schedules.TaskStore.class));
     }
     void account(String id) {

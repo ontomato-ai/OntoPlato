@@ -4,11 +4,19 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import io.ontomato.dataengine.config.BusinessConfig;
+import io.ontomato.dataengine.dao.JSONRuleDao;
+import io.ontomato.dataengine.service.BusinessConfigService;
 import io.ontomato.dataengine.service.OntologyQueryService;
+import io.ontomato.dataengine.service.impl.AdminServiceImpl;
+import io.ontomato.dataengine.util.DslUtil;
 import io.ontomato.dataengine.service.QueryAccessService;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 
 class EpistemeObjectOptionsTest {
@@ -35,4 +43,37 @@ class EpistemeObjectOptionsTest {
         assertThrows(ResponseStatusException.class, () -> reads.objectOptions(access, "Hidden", "", 30));
         verify(ontology, times(1)).execute(any(), eq(access));
     }
+    @Test void knowledgeInstallPreservesImplicitBusinessKeyAndUsesItForPickerAndRelations() {
+        String domain = "domain";
+        var legacy = JSONObject.of("className", "Staff", "showName", "教职工",
+            "attrs", JSONArray.of(JSONObject.of("name", "name", "type", "varchar")));
+        var stored = JSONObject.of("classDef", JSONArray.of(legacy), "classlist", List.of("Staff"));
+        var dao = mock(JSONRuleDao.class);
+        when(dao.query(domain)).thenReturn(stored);
+        var admin = new AdminServiceImpl();
+        ReflectionTestUtils.setField(admin, "jsonRuleDao", dao);
+        var configs = mock(BusinessConfigService.class);
+        when(configs.get(domain)).thenReturn(new BusinessConfig());
+        new EpistemeSchema(mock(JdbcTemplate.class), admin, configs).install(domain);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, Object>> saved = ArgumentCaptor.forClass(Map.class);
+        verify(dao).save(saved.capture(), eq(domain));
+        var rule = new JSONObject(saved.getValue());
+        var staff = rule.getJSONArray("classDef").stream().map(JSONObject::from)
+            .filter(definition -> "Staff".equals(definition.getString("className"))).findFirst().orElseThrow();
+        assertEquals("id", DslUtil.getPrimaryKey(staff));
+        assertEquals(List.of("name"), staff.getJSONArray("attrs").stream().map(JSONObject::from)
+            .map(attribute -> attribute.getString("name")).toList());
+        var relation = rule.getJSONObject("relationship_rule")
+            .getJSONObject("episteme_business_" + EpistemeSchema.referenceField("Staff"));
+        assertEquals("id", relation.getString("toField"));
+
+        var ontology = mock(OntologyQueryService.class);
+        var access = mock(QueryAccessService.Access.class);
+        when(ontology.rule(access)).thenReturn(rule);
+        var reads = new EpistemeReadService(ontology, null, null, false, "public");
+        assertEquals("id", reads.objectTypes(access).getFirst().getString("primaryKey"));
+    }
+
 }

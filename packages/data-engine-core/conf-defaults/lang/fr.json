@@ -856,6 +856,14 @@
     "value": "Type d'attribut invalide"
   },
   {
+    "key": "Admin.model.duplicateAttribute",
+    "value": "La classe « %s » (%s) contient plusieurs attributs nommés « %s »."
+  },
+  {
+    "key": "Admin.model.emptyAttributeName",
+    "value": "La classe « %s » (%s) contient un attribut sans nom."
+  },
+  {
     "key": "Admin.attr.exist",
     "value": "L'attribut existe déjà"
   },
@@ -2830,5 +2838,29 @@
   {
     "key": "panels.action.trial.writeScopePending",
     "value": "En attente d’explication"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_FILE_TOO_LARGE",
+    "value": "La taille du fichier dépasse la limite de 48 Mio"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_INVALID_DATE_RANGE",
+    "value": "La date de fin de validité doit être postérieure à la date de début"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_VERSION_NOT_READY",
+    "value": "Cette version n'a pas terminé son traitement et ne peut pas encore être publiée"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_VERSION_FAILED",
+    "value": "Le traitement de cette version a échoué et elle ne peut pas être publiée"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_DOCUMENT_REVISION_CHANGED",
+    "value": "Ce document a été mis à jour ailleurs. Actualisez et réessayez"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_PROCESSING_FAILED",
+    "value": "Le traitement du document a échoué"
   }
 ]

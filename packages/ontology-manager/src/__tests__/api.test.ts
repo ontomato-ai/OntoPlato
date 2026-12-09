@@ -442,7 +442,7 @@ describe("requests used by data browsing and visual modeling", () => {
             {
               className: "Order",
               displayLabel: "Order",
-              attrs: [{ name: "id", bizzkey: " TRUE ", primary_key: "true", enable: "false" }],
+              attrs: [{ name: "id", bizzkey: " TRUE ", primaryKey: "true", enable: "false" }],
             },
           ],
           relationship_rule: { has: { fromclass: "Order", toclass: "Item" } },

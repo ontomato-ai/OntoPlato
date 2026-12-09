@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref } from "vue";
-import { Check, ChevronRight, Languages, LogOut, Moon, Sun } from "lucide-vue-next";
+import { Check, ChevronRight, KeyRound, Languages, LogOut, Moon, Sun } from "lucide-vue-next";
 import type { PlatformAccount, PlatformPreferences, PlatformShellLabels } from "./types";
 
 /**
- * The account menu at the foot of the platform rail: language submenu, theme, sign out. It replaces the account rows
- * the two applications used to draw in their own sidebars.
+ * The account menu at the foot of the platform rail: language submenu, theme, the account's API keys, sign out. It
+ * replaces the account rows the two applications used to draw in their own sidebars.
  */
 const props = defineProps<{
   /** Null in an edition without sign-in: the menu then holds the theme and language only. */
@@ -59,6 +59,12 @@ function chooseLocale(locale: string) {
 function chooseTheme() {
   closeLanguageMenu();
   props.preferences.setTheme(props.preferences.theme === "dark" ? "light" : "dark");
+}
+/** The host owns the API keys dialog, like signing out; the menu only closes. */
+function openApiKeys() {
+  closeLanguageMenu();
+  props.account?.openApiKeys?.();
+  emit("close");
 }
 /** Signing out is the account's own action; the menu only reports that it is closing. */
 function signOut() {
@@ -121,6 +127,17 @@ onBeforeUnmount(cancelLanguageClose);
       <Sun v-if="preferences.theme === 'dark'" :size="15" aria-hidden="true" />
       <Moon v-else :size="15" aria-hidden="true" />
       <span>{{ preferences.theme === 'dark' ? labels.theme.light : labels.theme.dark }}</span>
+    </button>
+    <button
+      v-if="account?.openApiKeys"
+      type="button"
+      role="menuitem"
+      class="menu-row"
+      @mouseenter="closeLanguageMenu"
+      @click="openApiKeys"
+    >
+      <KeyRound :size="15" aria-hidden="true" />
+      <span>{{ labels.apiKeys }}</span>
     </button>
     <button v-if="account" type="button" role="menuitem" class="menu-row" @mouseenter="closeLanguageMenu" @click="signOut">
       <LogOut :size="15" aria-hidden="true" />

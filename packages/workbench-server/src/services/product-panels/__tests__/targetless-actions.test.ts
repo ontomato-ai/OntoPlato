@@ -70,14 +70,20 @@ describe("type table and registration check for targetless customer Actions", ()
       inputs: { target: { kind: "object", objectType: "Order" } },
       data: {},
       operations: { save: { operation: { kind: "Action", id: "create-order" }, target: { input: "target" } } },
-    }, { inputs: { target: { state: "selected" } } })).toBe("operation 'save' takes no target");
+    }, { inputs: { target: { state: "selected" } } })).toEqual({
+      code: "operationNoTarget",
+      params: { operation: "save" },
+    });
 
     // Binding a targeted Action WITHOUT a target is still rejected.
     expect(await check({
       inputs: {},
       data: {},
       operations: { approve: { operation: { kind: "Action", id: "approve-order" } } },
-    }, {})).toBe("operation 'approve' takes a target of type 'Order'");
+    }, {})).toEqual({
+      code: "operationTargetType",
+      params: { operation: "approve", expectedType: "Order" },
+    });
   });
 });
 

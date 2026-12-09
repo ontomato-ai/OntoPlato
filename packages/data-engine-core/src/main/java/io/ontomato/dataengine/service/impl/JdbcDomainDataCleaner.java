@@ -55,6 +55,9 @@ public class JdbcDomainDataCleaner implements DomainDataCleaner {
             if (present.contains("sys_domain_membership")) {
                 jdbc.update("DELETE FROM sys_domain_membership WHERE domain_id = ?", domainId);
             }
+            if (present.contains("sys_api_key")) {
+                jdbc.update("DELETE FROM sys_api_key WHERE domain_id = ?", domainId);
+            }
             if (present.contains("trigger_def")) {
                 jdbc.update("UPDATE trigger_def SET enabled = false, pause_code = NULL, pause_message = NULL, next_run_at = NULL WHERE domain_id = ?", domainId);
             }

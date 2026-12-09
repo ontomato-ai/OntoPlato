@@ -1054,10 +1054,6 @@ if (cmd === "login") {
   const ids = requireArg(args, 0, "user-delete <userId1,userId2>").split(",").map((s) => s.trim()).filter(Boolean);
   await post("/user/deleteByIds", ids);
   console.log(JSON.stringify({ ok: true, userIds: ids }, null, 2));
-} else if (cmd === "user-apikey") {
-  const userId = requireArg(args, 0, "user-apikey <userId>");
-  const apiKey = await post("/user/generateApiKey", { userId });
-  console.log(JSON.stringify({ userId, apiKey, note: msg("\u660E\u6587\u53EA\u8FD4\u56DE\u4E00\u6B21", "Plaintext is returned only once") }, null, 2));
 } else if (cmd === "business-config") {
   console.log(JSON.stringify(await get("/businessConfig/getConfig"), null, 2));
 } else if (cmd === "datasource-multi") {
@@ -1471,7 +1467,6 @@ if (cmd === "login") {
   users                            \u7528\u6237\u5206\u9875
   user-save <json>                 \u65B0\u5EFA/\u4FEE\u6539\u7528\u6237\uFF08\u65B0\u5EFA\u5FC5\u987B\u6709 loginPasswd\uFF09
   user-delete <id1,id2>            \u5220\u9664\u7528\u6237
-  user-apikey <userId>             \u751F\u6210 OntoPlato API Key\uFF08\u660E\u6587\u53EA\u8FD4\u56DE\u4E00\u6B21\uFF09
   business-config                  \u5F53\u524D\u4E1A\u52A1\u914D\u7F6E
   datasource-multi <json>          \u914D\u7F6E multiSource\uFF08\u4E1A\u52A1 + \u8D26\u672C\uFF09
   praxis-multisource-save <json>   \u7528 business/ledger \u53CC\u6E90\u6A21\u677F\u4FDD\u5B58 multiSource
@@ -1560,7 +1555,6 @@ Subjects & Organization
   users                            List users (paged)
   user-save <json>                 Create/update user (new user requires loginPasswd)
   user-delete <id1,id2>            Delete users
-  user-apikey <userId>             Generate OntoPlato API Key (shown once)
   business-config                  Read current business configuration
   datasource-multi <json>          Configure multiSource (business + ledger)
   praxis-multisource-save <json>   Save multiSource using the business/ledger template

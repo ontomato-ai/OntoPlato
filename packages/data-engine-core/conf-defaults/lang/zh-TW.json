@@ -856,6 +856,14 @@
     "value": "屬性型別錯誤"
   },
   {
+    "key": "Admin.model.duplicateAttribute",
+    "value": "類別「%s」（%s）的屬性「%s」名稱重複。"
+  },
+  {
+    "key": "Admin.model.emptyAttributeName",
+    "value": "類別「%s」（%s）有一個屬性名稱為空。"
+  },
+  {
     "key": "Admin.attr.exist",
     "value": "屬性已存在"
   },
@@ -2830,5 +2838,29 @@
   {
     "key": "panels.action.trial.writeScopePending",
     "value": "待程式碼解讀產生"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_FILE_TOO_LARGE",
+    "value": "檔案大小超過 48 MB 限制"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_INVALID_DATE_RANGE",
+    "value": "失效時間必須晚於生效時間"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_VERSION_NOT_READY",
+    "value": "該版本尚未處理完成，暫不能發布"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_VERSION_FAILED",
+    "value": "該版本處理失敗，無法發布"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_DOCUMENT_REVISION_CHANGED",
+    "value": "文件已被更新，請重新整理後重試"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_PROCESSING_FAILED",
+    "value": "文件處理失敗，請檢查文件後重試"
   }
 ]

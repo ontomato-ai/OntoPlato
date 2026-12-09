@@ -24,12 +24,12 @@ class EpistemeKnowledgeOperationsTest {
         action.setFunction(function);
         var user = new QueryAccessService.GrantUser("reviewer", "domain");
         assertThrows(IllegalArgumentException.class, () ->
-            actions.executeAdmitted(action, JSONObject.of("decision", "approved"), user, ExecutionTarget.LIVE, new Standalone()));
+            actions.executeAdmitted(action, JSONObject.of("decision", "approved"), "zh-CN", user, ExecutionTarget.LIVE, new Standalone()));
         var wrongWorkflow = new WorkflowStep("another-workflow", 1, 1, "run", null, null);
         assertThrows(IllegalArgumentException.class, () ->
-            actions.executeAdmitted(action, JSONObject.of("decision", "approved"), user, ExecutionTarget.LIVE, wrongWorkflow));
+            actions.executeAdmitted(action, JSONObject.of("decision", "approved"), "zh-CN", user, ExecutionTarget.LIVE, wrongWorkflow));
         var workflow = new WorkflowStep(EpistemeWorkflow.extensionId("domain", "apply-schema-proposal"), 1, 1, "run", null, null);
-        assertEquals("rejected", JSONObject.from(actions.executeAdmitted(action, JSONObject.of("decision", "rejected"), user, ExecutionTarget.LIVE, workflow)).getString("state"));
+        assertEquals("rejected", JSONObject.from(actions.executeAdmitted(action, JSONObject.of("decision", "rejected"), "zh-CN", user, ExecutionTarget.LIVE, workflow)).getString("state"));
     }
 
     @Test void derivedKnowledgeRequiresSameSpaceEvidenceAndInheritsEverySourceLabel() {

@@ -169,7 +169,7 @@ class OntologyModelServiceImplTest {
 	}
 
 	@Test
-	void attributeBooleansAcceptTheHistoricalSpellingsAndStringForms() {
+	void attributeBooleansAcceptCanonicalPrimaryKeyAndIgnoreTheUnusedAlias() {
 		var attrs = ((JSONObject) rule.getJSONArray("classDef").get(0)).getJSONArray("attrs");
 		attrs.getJSONObject(0).put("primaryKey", "true");
 		attrs.getJSONObject(1).put("bizzkeyBool", " TRUE ");
@@ -181,7 +181,7 @@ class OntologyModelServiceImplTest {
 		assertEquals(List.of("id", "site_id", "size"), attributes.stream().map(attr -> attr.name()).toList());
 		assertTrue(attributes.get(0).primaryKey());
 		assertTrue(attributes.get(1).businessKey());
-		assertTrue(attributes.get(1).primaryKey());
+		assertFalse(attributes.get(1).primaryKey());
 		assertFalse(attributes.get(1).enable());
 		assertFalse(attributes.get(2).businessKey());
 		assertTrue(attributes.get(2).enable());
@@ -1106,6 +1106,78 @@ class OntologyModelServiceImplTest {
 	private static ObjectNode fieldOf(FormDescription form, String path) {
 		return form.fields().stream()
 				.filter(field -> path.equals(field.get("path").asText())).findFirst().orElseThrow();
+	}
+
+	@Test
+	void createObjectTypeWithEpistemeUsesBusinessSourceNotEpistemeAndRespectsSingleVsMultipleBusinessSources() {
+		var platformDb = new io.ontomato.dataengine.core.db.jdbc.JdbcProps();
+		platformDb.setUrl("jdbc:postgresql://platform-pg:5432/ontoplato");
+		platformDb.setUsername("platform");
+		platformDb.setPassword("secret");
+
+		var multi = new io.ontomato.dataengine.dataAdapter.MultiDataSourceAdapterProvider();
+		var pg = new io.ontomato.dataengine.dataAdapter.FakeDataAdapterProvider(
+				"postgresql", "PostgreSQL", List.of("url", "user", "password"));
+		var realRegistry = new DataAdapterRegistry(List.of(pg, multi),
+				new io.ontomato.dataengine.config.DataRagConfig(), platformDb);
+		ReflectionTestUtils.setField(multi, "registry", realRegistry);
+		ReflectionTestUtils.setField(service, "dataAdapterRegistry", realRegistry);
+		ReflectionTestUtils.setField(adminService, "dataAdapterRegistry", realRegistry);
+
+		var episteme = new BusinessConfig.EpistemeStorage();
+		episteme.setSchema("episteme_d1");
+		businessConfig.setEpisteme(episteme);
+
+		// 1. Single-source domain with Episteme installed: creating a new object type succeeds without picking a source.
+		businessConfig.setDataAdapter("postgresql");
+		var bizConn = new io.ontomato.dataengine.dataAdapter.DataAdapterConnection();
+		bizConn.put("url", "jdbc:postgresql://biz-pg:5432/univ");
+		businessConfig.getDataAdapterConnections().put("postgresql", bizConn);
+		var createdSingle = service.createObjectType(
+				new ObjectTypeCreate("Course", "id", "Course", "Course catalog"), user, "en");
+		assertEquals("Course", createdSingle.className());
+		assertEquals("jdbc:postgresql://biz-pg:5432/univ", pg.lastConnection.get("url"));
+
+		// 2. Multi-source domain with 1 business source + built-in ledger + Episteme: succeeds without picking a source.
+		var bizSource = new io.ontomato.dataengine.config.multisource.DataSourceEntry();
+		bizSource.setId("business");
+		bizSource.setAdapterType("postgresql");
+		bizSource.setConnection(bizConn);
+		var ledgerSource = new io.ontomato.dataengine.config.multisource.DataSourceEntry();
+		ledgerSource.setId("ledger");
+		ledgerSource.setAdapterType("postgresql");
+		ledgerSource.setBuiltin(true);
+		ledgerSource.setReadOnly(true);
+		ledgerSource.setConnection(new io.ontomato.dataengine.dataAdapter.DataAdapterConnection());
+		var singleBizMulti = new io.ontomato.dataengine.config.multisource.MultiDataSourceDefinition();
+		singleBizMulti.setDataSources(List.of(bizSource, ledgerSource));
+		singleBizMulti.setClasses(List.of());
+		singleBizMulti.setRelationships(List.of());
+		businessConfig.setDataAdapter("multi");
+		businessConfig.setMultiDataSource(singleBizMulti);
+		var createdMultiSingleBiz = service.createObjectType(
+				new ObjectTypeCreate("OrderItem", "id", "Order Item", ""), user, "en");
+		assertEquals("OrderItem", createdMultiSingleBiz.className());
+
+		// 3. Multi-source domain with 2 business sources and no default source: explicitly rejects unrouted type.
+		var erpSource = new io.ontomato.dataengine.config.multisource.DataSourceEntry();
+		erpSource.setId("erp");
+		erpSource.setAdapterType("postgresql");
+		erpSource.setConnection(bizConn);
+		var twoBizMulti = new io.ontomato.dataengine.config.multisource.MultiDataSourceDefinition();
+		twoBizMulti.setDataSources(List.of(bizSource, erpSource, ledgerSource));
+		twoBizMulti.setClasses(List.of());
+		twoBizMulti.setRelationships(List.of());
+		businessConfig.setMultiDataSource(twoBizMulti);
+		var failure = assertThrows(OntologyModelException.class, () -> service.createObjectType(
+				new ObjectTypeCreate("Shipment", "id", "Shipment", ""), user, "en"));
+		assertValidation(failure, List.of("/values/className"), List.of("invalid_format"));
+
+		// 4. AdminServiceImpl.setPrettyJSONRule never touches businessConfig.episteme.
+		BusinessConfigService cfgSvc = (BusinessConfigService) ReflectionTestUtils.getField(adminService, "businessConfigService");
+		adminService.setPrettyJSONRule(adminService.getPrettyJSONRule("d1"), "d1");
+		verify(cfgSvc, never()).set(any(), anyString());
+		verify(cfgSvc, never()).setEpisteme(any(), anyString());
 	}
 
 	private static List<String> texts(JsonNode array) {

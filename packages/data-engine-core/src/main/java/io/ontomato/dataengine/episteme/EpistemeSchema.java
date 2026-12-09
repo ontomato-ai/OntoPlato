@@ -2,13 +2,13 @@ package io.ontomato.dataengine.episteme;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
-import io.ontomato.dataengine.config.multisource.ClassRoute;
-import io.ontomato.dataengine.config.multisource.DataSourceEntry;
-import io.ontomato.dataengine.config.multisource.MultiDataSourceDefinition;
+import io.ontomato.dataengine.config.BusinessConfig;
 import io.ontomato.dataengine.core.db.jdbc.JdbcProps;
 import io.ontomato.dataengine.dataAdapter.DataAdapterConnection;
+import io.ontomato.dataengine.dataAdapter.DataSourceRouter;
 import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.BusinessConfigService;
+import io.ontomato.dataengine.util.DslUtil;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.ArrayList;
@@ -22,7 +22,7 @@ import java.util.Set;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
-/** Knowledge facts are ordinary ontology classes on a separately routed PostgreSQL schema. */
+/** Knowledge facts are ordinary ontology classes on Episteme's own managed PostgreSQL schema. */
 @Component
 public class EpistemeSchema {
     public static final Map<String, Map<String, String>> TABLES = tables();
@@ -38,24 +38,22 @@ public class EpistemeSchema {
         {"feedback_passage", "episteme_feedback", "passage_id", "episteme_passage", "反馈关联段落"}
     };
 
-    /** Read-only snapshot of schema, ontology model, and data-source route drift for one domain. */
+    /** Read-only snapshot of schema, ontology model, and storage-metadata drift for one domain. */
     public record Drift(
             boolean needsInstall,
             List<String> missingTables,
             Map<String, Set<String>> newlyAddedColumnsByTable,
             boolean jsonRuleDrift,
-            boolean routeDrift) {}
+            boolean storageDrift) {}
 
     private final JdbcTemplate jdbc;
     private final AdminService ontology;
     private final BusinessConfigService configurations;
-    private final JdbcProps database;
 
-    public EpistemeSchema(JdbcTemplate jdbc, AdminService ontology, BusinessConfigService configurations, JdbcProps database) {
+    public EpistemeSchema(JdbcTemplate jdbc, AdminService ontology, BusinessConfigService configurations) {
         this.jdbc = jdbc;
         this.ontology = ontology;
         this.configurations = configurations;
-        this.database = database;
     }
 
     private static Map<String, String> fields(String... fields) {
@@ -71,8 +69,8 @@ public class EpistemeSchema {
     private static Map<String, Map<String, String>> tables() {
         var result = new LinkedHashMap<String, Map<String, String>>();
         result.put("episteme_space", fields("title", "owner_id", "labels", "state"));
-        result.put("episteme_document", fields("space_id", "title", "document_type", "owner_id", "labels", "state", "current_version_id", "current_parse_revision:int", "effective_from", "effective_to", "review_at", "revision:int"));
-        result.put("episteme_version", fields("document_id", "filename", "mime", "file_hash", "media_ref", "version_no:int", "parse_revision:int", "parser_version", "processing_state", "state", "run_ref", "created_by", "created_at"));
+        result.put("episteme_document", fields("space_id", "title", "document_type", "owner_id", "labels", "state", "current_version_id", "current_parse_revision:int", "effective_from", "effective_to", "review_at", "revision:int", "updated_at"));
+        result.put("episteme_version", fields("document_id", "filename", "mime", "file_hash", "media_ref", "version_no:int", "parse_revision:int", "parser_version", "processing_state", "processing_error_code", "state", "run_ref", "created_by", "created_at"));
         result.put("episteme_passage", fields("space_id", "document_id", "version_id", "parse_revision:int", "ordinal:int", "text", "content_hash", "heading_path", "location", "lineage_id", "kind", "structure_json", "image_ref", "image_mime", "description_state", "labels"));
         result.put("episteme_mention", fields("document_id", "passage_id", "target_domain", "target_class", "target_id", "property_name", "start_offset:int", "end_offset:int", "confidence:double", "state", "confirmed_by", "labels"));
         result.put("episteme_assertion", fields("document_id", "passage_id", "subject_class", "subject_id", "predicate", "value_json", "object_class", "object_id", "confidence:double", "state", "confirmed_by", "run_ref", "origin_assertion_id", "applied_action_ref", "evidence_state", "labels"));
@@ -99,22 +97,28 @@ public class EpistemeSchema {
         return '"' + schema(domain) + "\".\"" + name + '"';
     }
 
-    /** Returns true only when this domain has both the managed episteme data source and its PostgreSQL schema. */
+    /** Returns true iff {@code className} is routed to Episteme's managed schema (never guessed by prefix). */
+    public static boolean isManagedClass(BusinessConfig.EpistemeStorage storage, String className) {
+        if (storage == null) {
+            return false;
+        }
+        String key = DataSourceRouter.key(className);
+        return key != null && (TABLES.containsKey(key) || storage.getManagedClasses().contains(key));
+    }
+
+    /** Builds the runtime PostgreSQL connection for a domain's Episteme schema from platform DB props. */
+    public static DataAdapterConnection connection(JdbcProps database, String schemaName) {
+        var connection = new DataAdapterConnection();
+        String url = database.getUrl();
+        connection.put("url", url + (url.contains("?") ? "&" : "?") + "currentSchema=" + schemaName);
+        connection.put("user", database.getUsername());
+        connection.put("password", database.getPassword());
+        return connection;
+    }
+
+    /** Returns true iff this domain's business configuration carries the Episteme storage block. */
     public boolean isInstalled(String domain) {
-        io.ontomato.dataengine.config.BusinessConfig config;
-        try {
-            config = configurations.get(domain);
-        } catch (IllegalStateException uninitialized) {
-            return false;
-        }
-        var sources = config == null ? null : config.getMultiDataSource();
-        if (sources == null || sources.source("episteme") == null) {
-            return false;
-        }
-        Boolean schemaExists = jdbc.queryForObject(
-                "SELECT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = ?)",
-                Boolean.class, schema(domain));
-        return Boolean.TRUE.equals(schemaExists);
+        return configurations.get(domain).getEpisteme() != null;
     }
 
     /**
@@ -150,13 +154,13 @@ public class EpistemeSchema {
         }
 
         boolean jsonRuleDrift = hasJsonRuleDrift(domain, existingColumnsByTable);
-        boolean routeDrift = hasRouteDrift(domain);
+        boolean storageDrift = hasStorageDrift(domain);
         boolean needsInstall = !missingTables.isEmpty()
                 || !newlyAddedColumnsByTable.isEmpty()
                 || jsonRuleDrift
-                || routeDrift;
+                || storageDrift;
         return new Drift(needsInstall, List.copyOf(missingTables), Map.copyOf(newlyAddedColumnsByTable),
-                jsonRuleDrift, routeDrift);
+                jsonRuleDrift, storageDrift);
     }
 
     private Map<String, Set<String>> queryExistingColumnsByTable(String schemaName) {
@@ -187,14 +191,13 @@ public class EpistemeSchema {
         if (definitions == null) return true;
 
         Map<String, Set<String>> classAttrs = new LinkedHashMap<>();
-        List<String> businessClassesWithPk = new ArrayList<>();
+        List<String> businessClasses = new ArrayList<>();
         for (Object item : definitions) {
             JSONObject definition = JSONObject.from(item);
             if (definition == null) continue;
             String name = definition.getString("name");
             if (name == null) continue;
             Set<String> attrNames = new HashSet<>();
-            boolean hasPrimaryKey = false;
             JSONArray attrs = definition.getJSONArray("attrs");
             if (attrs != null) {
                 for (Object attrObj : attrs) {
@@ -202,12 +205,11 @@ public class EpistemeSchema {
                     if (attr == null) continue;
                     String attrName = attr.getString("name");
                     if (attrName != null) attrNames.add(attrName);
-                    if (attr.getBooleanValue("primaryKey")) hasPrimaryKey = true;
                 }
             }
             classAttrs.put(name, attrNames);
-            if (!name.startsWith("episteme_") && !name.startsWith("platform:") && hasPrimaryKey) {
-                businessClassesWithPk.add(name);
+            if (!name.startsWith("episteme_") && !name.startsWith("platform:")) {
+                businessClasses.add(name);
             }
         }
 
@@ -239,7 +241,7 @@ public class EpistemeSchema {
 
         Set<String> mentionDbCols = existingColumnsByTable.getOrDefault("episteme_mention", Set.of());
         Set<String> mentionAttrs = classAttrs.getOrDefault("episteme_mention", Set.of());
-        for (String businessClass : businessClassesWithPk) {
+        for (String businessClass : businessClasses) {
             String field = referenceField(businessClass);
             if (!mentionDbCols.contains(field)
                     || !mentionAttrs.contains(field)
@@ -250,45 +252,19 @@ public class EpistemeSchema {
         return false;
     }
 
-    private boolean hasRouteDrift(String domain) {
-        var config = configurations.get(domain);
-        var sources = config == null ? null : config.getMultiDataSource();
-        if (sources == null || sources.source("episteme") == null) {
-            return true;
-        }
-        Set<String> routedClasses = new HashSet<>();
-        for (ClassRoute route : sources.getClasses()) {
-            if (route.getForOntoMap() != null) {
-                routedClasses.add(route.getForOntoMap());
-            }
-        }
-        return !routedClasses.containsAll(TABLES.keySet());
+    private boolean hasStorageDrift(String domain) {
+        var storage = configurations.get(domain).getEpisteme();
+        return storage == null || !schema(domain).equals(storage.getSchema());
     }
 
     public void install(String domain) {
         var config = configurations.get(domain);
-        if ("m3".equalsIgnoreCase(config.getDataAdapter()))
-            throw new IllegalArgumentException("Episteme requires a domain supporting multiple PostgreSQL sources");
         var existing = ontology.getPrettyJSONRule(domain);
         var definitions = existing.getJSONArray("classDefs");
         if (definitions == null) definitions = new JSONArray();
         var classNames = new java.util.HashSet<String>();
         for (Object item : definitions) classNames.add(JSONObject.from(item).getString("name"));
-        var sourceConfig = config.getMultiDataSource();
-        if (sourceConfig == null) {
-            sourceConfig = new MultiDataSourceDefinition();
-            if (config.getDataAdapter() != null && !config.getDataAdapter().isBlank() && !classNames.isEmpty()) {
-                var business = new DataSourceEntry();
-                business.setId("business"); business.setLabel("Business"); business.setAdapterType(config.getDataAdapter());
-                business.setConnection(config.getDataAdapterConnections().getOrDefault(config.getDataAdapter(), new DataAdapterConnection()));
-                sourceConfig.getDataSources().add(business);
-                for (var name : classNames) {
-                    var route = new ClassRoute(); route.setForOntoMap(name); route.setSourceId("business");
-                    sourceConfig.getClasses().add(route);
-                }
-            }
-        }
-        if (sourceConfig.source("episteme") == null && classNames.stream().anyMatch(TABLES::containsKey))
+        if (config.getEpisteme() == null && classNames.stream().anyMatch(TABLES::containsKey))
             throw new IllegalArgumentException("A knowledge class name is already in use");
         jdbc.execute("CREATE SCHEMA IF NOT EXISTS \"" + schema(domain) + "\"");
         for (var entry : TABLES.entrySet()) {
@@ -322,51 +298,53 @@ public class EpistemeSchema {
                     definitions.set(position, definition);
                 }
             }
-            if (sourceConfig.getClasses().stream().noneMatch(route -> entry.getKey().equals(route.getForOntoMap()))) {
-                var route = new ClassRoute(); route.setForOntoMap(entry.getKey()); route.setSourceId("episteme"); sourceConfig.getClasses().add(route);
-            }
         }
         jdbc.execute("CREATE TABLE IF NOT EXISTS " + table(domain, "episteme_media") + " (id text PRIMARY KEY, bytes bytea NOT NULL)");
         jdbc.execute("CREATE TABLE IF NOT EXISTS " + table(domain, "episteme_receipt") + " (id text PRIMARY KEY, request_hash text NOT NULL, result text NOT NULL)");
         jdbc.execute("CREATE UNIQUE INDEX IF NOT EXISTS episteme_version_hash ON " + table(domain, "episteme_version") + " (document_id,file_hash)");
         jdbc.execute("CREATE UNIQUE INDEX IF NOT EXISTS episteme_passage_ordinal ON " + table(domain, "episteme_passage") + " (version_id,parse_revision,ordinal)");
-        if (sourceConfig.source("episteme") == null) {
-            var source = new DataSourceEntry(); source.setId("episteme"); source.setLabel("致知知识库"); source.setAdapterType("postgresql");
-            var connection = new DataAdapterConnection();
-            connection.put("url", database.getUrl() + (database.getUrl().contains("?") ? "&" : "?") + "currentSchema=" + schema(domain));
-            connection.put("user", database.getUsername()); connection.put("password", database.getPassword());
-            source.setConnection(connection); sourceConfig.getDataSources().add(source);
-        }
         jdbc.update("UPDATE " + table(domain, "episteme_feedback") + " f SET document_id=p.document_id,labels=p.labels FROM "
             + table(domain, "episteme_passage") + " p WHERE f.passage_id=p.id");
         addRelationships(domain, existing, definitions);
-        sourceConfig.source("episteme").setLabel("致知知识库");
         existing.put("classDefs", definitions);
         existing.put("classList", definitions.stream().map(JSONObject::from).map(row -> row.getString("name")).toList());
         ontology.setPrettyJSONRule(existing, domain);
-        config.setDataAdapter("multi"); config.setMultiDataSource(sourceConfig);
-        configurations.set(config, domain);
+        var storage = config.getEpisteme() == null ? new BusinessConfig.EpistemeStorage() : config.getEpisteme();
+        storage.setSchema(schema(domain));
+        configurations.setEpisteme(storage, domain);
     }
-    /** Approved new types use the existing managed PostgreSQL source in this domain. */
+
+    /** Approved new types use Episteme's managed PostgreSQL schema in this domain. */
     public void provisionProposedType(String domain, String name) {
         if (!name.matches("[a-z][a-z0-9_]{2,62}") || name.startsWith("episteme_"))
             throw new IllegalArgumentException("Use a new lower-case model name of 3 to 63 characters");
         var config = configurations.get(domain);
-        var sources = config.getMultiDataSource();
-        if (sources == null || sources.source("episteme") == null || sources.getClasses().stream().anyMatch(route -> name.equals(route.getForOntoMap())))
+        var storage = config.getEpisteme();
+        if (storage == null || isManagedClass(storage, name))
             throw new IllegalArgumentException("A new model type requires an available managed source");
+        if (config.getMultiDataSource() != null
+                && config.getMultiDataSource().getClasses().stream()
+                        .anyMatch(route -> name.equals(DataSourceRouter.key(route.getForOntoMap()))))
+            throw new IllegalArgumentException("A new model type requires an available managed source");
+        var definitions = ontology.getPrettyJSONRule(domain).getJSONArray("classDefs");
+        if (definitions != null && definitions.stream().map(JSONObject::from)
+                .anyMatch(item -> name.equals(DataSourceRouter.key(item.getString("name")))))
+            throw new IllegalArgumentException("A new model type requires a class name not already in the ontology");
         jdbc.execute("CREATE TABLE \"" + schema(domain) + "\".\"" + name + "\" (id text PRIMARY KEY)");
-        var route = new ClassRoute();
-        route.setForOntoMap(name); route.setSourceId("episteme"); sources.getClasses().add(route);
-        configurations.set(config, domain);
+        var updated = new BusinessConfig.EpistemeStorage();
+        updated.setSchema(schema(domain));
+        var managed = new ArrayList<>(storage.getManagedClasses());
+        managed.add(name);
+        updated.setManagedClasses(managed);
+        configurations.setEpisteme(updated, domain);
     }
 
     public void provisionProposedProperty(String domain, String owner, String name, String type) {
         if (!owner.matches("[a-z][a-z0-9_]{2,62}") || owner.startsWith("episteme_") ||
             !name.matches("[a-z][a-z0-9_]{0,62}") || "id".equals(name))
             throw new IllegalArgumentException("Property storage requires a managed model type and a valid column name");
-        var sources = configurations.get(domain).getMultiDataSource();
-        if (sources == null || sources.getClasses().stream().noneMatch(route -> owner.equals(route.getForOntoMap()) && "episteme".equals(route.getSourceId())))
+        var storage = configurations.get(domain).getEpisteme();
+        if (storage == null || !storage.getManagedClasses().contains(owner))
             throw new IllegalArgumentException("Add the column through its owning data source before applying the model change");
         String sqlType = switch (type) {
             case "int" -> "integer"; case "double" -> "double precision"; case "boolean" -> "boolean";
@@ -390,8 +368,7 @@ public class EpistemeSchema {
         for (Object value : definitions) {
             var type = JSONObject.from(value); String name = type.getString("name");
             if (name.startsWith("episteme_") || name.startsWith("platform:")) continue;
-            var key = type.getJSONArray("attrs").stream().map(JSONObject::from).filter(row -> row.getBooleanValue("primaryKey")).findFirst().orElse(null);
-            if (key == null) continue;
+            String key = DslUtil.getPrimaryKey(type);
             String field = referenceField(name), label = type.getString("showName");
             if (label == null || label.isBlank()) label = name;
             jdbc.execute("ALTER TABLE " + table(domain, "episteme_mention") + " ADD COLUMN IF NOT EXISTS \"" + field + "\" text");
@@ -399,7 +376,7 @@ public class EpistemeSchema {
             if (attrs.stream().map(JSONObject::from).noneMatch(row -> field.equals(row.getString("name"))))
                 attrs.add(JSONObject.of("name", field, "showName", "关联" + label, "type", "varchar", "enable", true, "primaryKey", false));
             relations.put("episteme_business_" + field, JSONObject.of("fromClass", "episteme_mention", "fromField", field,
-                "toClass", name, "toField", key.getString("name"), "desc", "知识提及关联" + label));
+                "toClass", name, "toField", key, "desc", "知识提及关联" + label));
         }
         existing.put("relationshipDefs", relations);
     }

@@ -374,6 +374,7 @@ class AdminCountBoundaryTest {
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.classDef[0].showName").value("  Room title  "))
                 .andExpect(jsonPath("$.data.classDef[0].displayLabel").value("Room title"))
+                .andExpect(jsonPath("$.data.classDef[0].primaryKeyField").value("id"))
                 .andExpect(jsonPath("$.data.classDef[1].classDesc").value("Orders"))
                 .andExpect(jsonPath("$.data.classDef[1].displayLabel").value("Order"))
                 .andExpect(jsonPath("$.data.classDef[2].displayLabel").value("Empty"));
