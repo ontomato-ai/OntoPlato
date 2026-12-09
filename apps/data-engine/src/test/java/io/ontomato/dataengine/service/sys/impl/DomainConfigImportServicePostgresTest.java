@@ -362,14 +362,14 @@ class DomainConfigImportServicePostgresTest {
     }
 
     @Test
-    void preflightAndImportShareOwnerValidationAcrossAllTwentyTablesAndMembers() throws Exception {
+    void preflightAndImportShareOwnerValidationAcrossAllTablesAndMembers() throws Exception {
         seedFullDomainFixture();
         var validBundle = backup();
         var baselineTables = validBundle.path("tables").deepCopy();
         long baselineUsers = count("sys_user");
         long baselineMemberships = count("sys_domain_membership");
 
-        // 1. Valid 20-table package passes preflight without mutating the database, and then passes import.
+        // 1. Valid 21-table package passes preflight without mutating the database, and then passes import.
         preflight(validBundle);
         assertEquals(baselineTables, backup().path("tables"));
         assertEquals(baselineUsers, count("sys_user"));
@@ -379,7 +379,7 @@ class DomainConfigImportServicePostgresTest {
             assertTrue(imported.counts().getOrDefault(table.key(), 0) >= 1, "Expected >=1 row for " + table.key());
         }
 
-        // 2. All 20 tables + users: every owner-refused row fails preflight and replace identically without DB mutation.
+        // 2. All 21 tables + users: every owner-refused row fails preflight and replace identically without DB mutation.
         assertParityRefusal("json_rule", "json_rule row 1", "must be of type varchar", bundle ->
                 ((ObjectNode) tables(bundle).path("json_rule").get(0)).put("content", """
                         {"classDef":[{"className":"Employee","attrs":[
@@ -465,6 +465,15 @@ class DomainConfigImportServicePostgresTest {
 
         assertParityRefusal("sys_user_permission_attr", "sys_user_permission_attr row 1", "Permission attr_name is reserved: id", bundle ->
                 ((ObjectNode) tables(bundle).path("sys_user_permission_attr").get(0)).put("attr_name", "id"));
+
+        assertParityRefusal("sys_permission_attr_source", "sys_permission_attr_source row 1",
+                "Field missing does not exist in data class Employee", bundle ->
+                ((ObjectNode) tables(bundle).path("sys_permission_attr_source").get(0)).put("value_field", "missing"));
+
+        // A name is either stored on members or derived, never both.
+        assertParityRefusal("sys_permission_attr_source", "sys_permission_attr_source row 1",
+                "members still store values under user attribute region", bundle ->
+                ((ObjectNode) tables(bundle).path("sys_permission_attr_source").get(0)).put("attr_name", "region"));
 
         assertParityRefusal("sys_data_permission", "sys_data_permission row 1", "Invalid field permission level 9", bundle ->
                 ((ObjectNode) tables(bundle).path("sys_data_permission").get(0)).put("permission", "{\"name\":9}"));
@@ -823,6 +832,7 @@ class DomainConfigImportServicePostgresTest {
         jdbc.update("INSERT INTO sys_org_role_grant(id, domain_id, grant_type, source_id, role_id) VALUES ('org-rg-1', ?, 'organization', 'org-root', 'analyst-role')", DOMAIN);
         jdbc.update("INSERT INTO sys_org_grant_scope(id, domain_id, grant_type, source_id, scope_type, target_id, user_id) VALUES ('org-gs-1', ?, 'organization', 'org-root', 'self_organization', NULL, NULL)", DOMAIN);
         jdbc.update("INSERT INTO sys_user_permission_attr(id, domain_id, user_id, attr_name, attr_value) VALUES ('attr-1', ?, 'alice-id', 'region', 'north')", DOMAIN);
+        jdbc.update("INSERT INTO sys_permission_attr_source(id, domain_id, attr_name, class_name, match_field, account_field, value_field) VALUES ('src-1', ?, 'employeeName', 'Employee', 'id', 'loginCode', 'name')", DOMAIN);
         jdbc.update("INSERT INTO sys_data_permission(id, post_id, class_name, data_type, permission) VALUES ('dp-1', 'data-policy', '/Employee', 2, '{\"name\":1}')");
     }
 
