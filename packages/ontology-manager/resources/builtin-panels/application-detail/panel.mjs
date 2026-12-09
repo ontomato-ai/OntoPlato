@@ -161,19 +161,16 @@ const ApplicationDetailPanel = {
     }
 
     function onSaved() {
-      instance.refreshObjects();
       notify({ kind: "success", text: t("notify.saved") });
     }
 
     function onEntriesFormSaved() {
       entriesViewModel.value = "list";
-      instance.refreshObjects();
       notify({ kind: "success", text: t("entries.saved") });
     }
 
     function onEntryFormSaved() {
       editingEntryId.value = "";
-      instance.refreshObjects();
       notify({ kind: "success", text: t("entries.saved") });
     }
 
@@ -237,7 +234,6 @@ const ApplicationDetailPanel = {
         copyDialog: false,
         ...(saved?.primaryKey ? { selected: { className: APPLICATION, primaryKey: saved.primaryKey } } : {}),
       });
-      instance.refreshObjects();
       notify({ kind: "success", text: result?.message ?? t("notify.copied") });
     }
 

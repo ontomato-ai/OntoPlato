@@ -530,7 +530,18 @@ async function mountProjectionsApp(options: MountOptions = {}) {
       const operation = stored.preparation.operationId;
       if (operation === "shareEnable.share" || operation === "shareDisable.share") {
         sharedState = operation === "shareEnable.share";
-        return Response.json({ kind: "dispatched", intentId, outcome: { kind: "success", data: { success: true } } });
+        return Response.json({
+          kind: "dispatched",
+          intentId,
+          outcome: {
+            kind: "success",
+            data: { success: true },
+            affected: {
+              objects: [{ objectType: PRODUCT_PROJECTION, primaryKey: stored.targetKey }],
+              objectTypes: [PRODUCT_PROJECTION],
+            },
+          },
+        });
       }
       if (operation === "grantSubmit.grant" || operation === "grantsList.revoke") {
         const verb = String(stored.input.verb);

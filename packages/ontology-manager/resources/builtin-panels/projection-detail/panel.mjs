@@ -190,7 +190,6 @@ const ProjectionDetailPanel = {
             selected: null,
             ...CLOSED_DIALOGS_PATCH,
           });
-          instance.refreshObjects();
           notify({ kind: "success", text: t("notify.deleted") });
           await nextTick();
           void navigateBack(CATALOG_PATH);
@@ -531,7 +530,6 @@ const ProjectionDetailPanel = {
 
     function onSaved() {
       instance.state.set("detailMode", "view");
-      instance.refreshObjects();
       notify({ kind: "success", text: t("notify.saved") });
     }
 
@@ -556,7 +554,6 @@ const ProjectionDetailPanel = {
         detailMode: "view",
         ...(nextSelected ? { selected: nextSelected } : {}),
       });
-      instance.refreshObjects();
     }
 
     function openGrantDialog() {
@@ -576,11 +573,6 @@ const ProjectionDetailPanel = {
         grantPolicy: null,
         grantPolicyId: null,
       });
-      instance.refreshObjects();
-    }
-
-    function onShareDone(outcome) {
-      if (outcome?.kind === "success" && outcome.data?.success === true) instance.refreshObjects();
     }
 
     function onMoreCommand(command) {
@@ -718,7 +710,6 @@ const ProjectionDetailPanel = {
       onCopyDone,
       openGrantDialog,
       onGrantAdded,
-      onShareDone,
       onMoreCommand,
       onChoosePanel,
       onNavigateReference,

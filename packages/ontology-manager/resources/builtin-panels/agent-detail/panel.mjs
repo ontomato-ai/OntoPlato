@@ -872,7 +872,6 @@ await mountPanel({
       const outcome = settledOutcome(receipt);
       if (outcome?.kind !== "success") return;
       notify({ kind: "success", text: t("grants.updated") });
-      instance.refreshObjects();
     }
 
     const shareEnableOp = usePanelOperation("shareEnable", "share", {
@@ -921,7 +920,6 @@ await mountPanel({
         })).catch(() => undefined);
         return;
       }
-      instance.refreshObjects();
       notify({ kind: "success", text: t("detail.saved") });
     }
 
@@ -938,7 +936,6 @@ await mountPanel({
       if (outcome?.kind !== "success") return;
       state.setState(GRANT_DIALOG_RESET);
       notify({ kind: "success", text: t("grants.updated") });
-      instance.refreshObjects();
     }
 
     return {

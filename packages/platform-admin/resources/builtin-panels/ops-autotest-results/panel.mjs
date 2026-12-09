@@ -94,20 +94,17 @@ await mountPanel({
 
     function onKeepDone(outcome) {
       if (outcome?.kind !== "success") return;
-      instance.refreshObjects();
       notify({ kind: "success", text: t("notice.kept") });
     }
 
     function onUnkeepDone(outcome) {
       if (outcome?.kind !== "success") return;
-      instance.refreshObjects();
       notify({ kind: "success", text: t("notice.unkept") });
     }
 
     function onDeleteDone(outcome) {
       if (outcome?.kind !== "success") return;
       instance.state.setState({ selected: null, verdict: "all" });
-      instance.refreshObjects();
       notify({ kind: "success", text: t("notice.deleted") });
     }
 
@@ -116,7 +113,6 @@ await mountPanel({
       if (operationName === "delete" && rowRef?.primaryKey && rowRef.primaryKey === selectedKey.value) {
         instance.state.setState({ selected: null, verdict: "all" });
       }
-      instance.refreshObjects();
     }
 
     return {
