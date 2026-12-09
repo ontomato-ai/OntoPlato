@@ -68,7 +68,7 @@ export function formatRelativeTime(
  * 2026-11-22): within a minute "just now", within an hour how many minutes ago, today's and yesterday's by their clock
  * time, an older one by its date and time — in the reader's language and time zone. A value that is no time gives "".
  */
-export function formatListTime(ts: string): string {
+export function formatListTime(ts: string | number, localeOverride?: string): string {
   const time = new Date(ts);
   if (Number.isNaN(time.getTime())) return "";
   const now = new Date(getSynchronizedNow());
@@ -78,7 +78,7 @@ export function formatListTime(ts: string): string {
     const minutes = Math.floor(diff / 60_000);
     return t("common.minutesAgo", { n: minutes }, minutes);
   }
-  const locale = workbenchI18n().global.locale.value as string;
+  const locale = localeOverride || (workbenchI18n().global.locale.value as string);
   const clock = time.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
   const day = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
   const days = Math.round((day(now) - day(time)) / 86_400_000);

@@ -15,22 +15,20 @@ import {
 import { usePageActions } from "@ontomato/platform-shell";
 import { usePlatformHost } from "../context";
 import { useI18n } from "vue-i18n";
+import { formatReaderDateTime } from "@ontomato/foundation-ui/time";
 import { formatMemoryGB, formatUptime, type SystemStatus } from "../system-monitor";
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const { api } = usePlatformHost();
 
 const status = ref<SystemStatus | null>(null);
 const loading = ref(false);
 const refreshInterval = ref<number | null>(null);
-const lastRefresh = ref("");
-
 async function fetchStatus() {
   loading.value = true;
   try {
     const data = await api.getServiceInfo();
     status.value = data as SystemStatus;
-    lastRefresh.value = new Date().toLocaleTimeString();
   } catch (err: any) {
     ElMessage.error(err?.message || t("admin.operationFailed"));
   } finally {
@@ -44,6 +42,11 @@ function usageColor(value: number) {
   if (value >= 70) return "var(--el-color-warning)";
   return "var(--el-color-success)";
 }
+
+const collectedAt = computed(() => {
+  const timestamp = status.value?.timestamp;
+  return timestamp ? formatReaderDateTime(timestamp, locale.value) : "";
+});
 
 const cpuColor = computed(() => (status.value ? usageColor(status.value.server.cpu.userate) : ""));
 
@@ -171,11 +174,10 @@ onUnmounted(() => {
           </span>
           <el-tag v-if="status" type="success" size="small">{{ t("hotData.running") }}</el-tag>
           <el-tag v-else type="danger" size="small">{{ t("hotData.notConnected") }}</el-tag>
-          <span v-if="status?.timestamp" class="timestamp">{{ status.timestamp }}</span>
         </div>
         <div class="top-right">
-          <span v-if="lastRefresh" class="last-refresh">
-            {{ t("hotData.lastRefresh") }}: {{ lastRefresh }}
+          <span v-if="collectedAt" class="last-refresh">
+            {{ t("hotData.lastRefresh") }}: {{ collectedAt }}
           </span>
         </div>
       </div>
@@ -335,11 +337,6 @@ onUnmounted(() => {
   gap: 6px;
   overflow-wrap: anywhere;
   min-width: 0;
-}
-
-.timestamp {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
 }
 
 .top-right {

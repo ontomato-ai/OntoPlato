@@ -9,6 +9,7 @@ import {
   type PanelRecordReferenceFieldValue,
   type PanelRecordTagFieldValue,
 } from "@ontomato/contracts/panel-projection";
+import { formatIsoDateTimeText } from "@ontomato/foundation-ui/time";
 import type { PlatformChildFieldReference, PlatformFieldReference, PlatformObjectRecord } from "../panel/platform-objects";
 
 /** Type guard for a clickable object reference stored in `PlatformObjectRecord.fields`. */
@@ -144,6 +145,7 @@ export function scalarFieldText(value: PanelRecordFieldScalar, translate: (key: 
 /**
  * Format any `PanelRecordFieldValue` into plain display text in the reader's locale:
  * - booleans localize via `platform.booleanTrue` / `platform.booleanFalse`;
+ * - ISO date-times carrying an offset format in the reader's language and local time zone;
  * - localized maps resolve by the reader's active locale via `panelRecordFieldText`;
  * - references and child references return `label || primaryKey`;
  * - tagged values return `label`;
@@ -173,6 +175,10 @@ export function displayFieldText(
       )
       .filter((part) => part.length > 0)
       .join(listSeparator);
+  }
+  if (typeof value === "string") {
+    const time = formatIsoDateTimeText(value, locale);
+    if (time !== null) return time;
   }
   return panelRecordFieldText(value, locale);
 }
