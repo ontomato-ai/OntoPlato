@@ -1737,6 +1737,17 @@ export const de = {
   "query.retrieval.startFailed": "Der Datenabruf konnte nicht gestartet werden. Bitte versuchen Sie es erneut.",
   "viz.noDataChartMessage": "Die Abfrage hat für die ausgewählten Bedingungen keine Zeilen zurückgegeben.",
   "viz.noDataChartTitle": "Kein Diagramm erstellt",
+  "episteme.errors.KNOWLEDGE_UPLOAD_LIMIT": "Der Wissensdienst hat die Dateigröße abgelehnt. Prüfen Sie das konfigurierte Upload-Limit",
+  "episteme.errors.KNOWLEDGE_INVALID_RESPONSE": "Der Wissensdienst hat eine ungültige Antwort zurückgegeben",
+  "episteme.errors.KNOWLEDGE_ACTION_FORBIDDEN": "Diese Wissensdatenbank-Aktion ist nicht verfügbar",
+  "episteme.errors.KNOWLEDGE_UPLOAD_INVALID": "Laden Sie 1 bis 10 Dateien mit insgesamt höchstens 64 MiB hoch",
+  "episteme.errors.KNOWLEDGE_NEW_VERSION_SINGLE_FILE": "Laden Sie beim Erstellen einer neuen Version genau eine Datei hoch",
+  "episteme.errors.INGESTION_INCOMPLETE": "Die Dokumentenaufnahme ist noch nicht abgeschlossen",
+  "episteme.errors.PARSER_FILE_LIMIT": "Das Dokument überschreitet das Größenlimit des Parsers",
+  "episteme.errors.PARSER_FORMAT_UNSUPPORTED": "Nicht unterstütztes Dokumentformat",
+  "episteme.errors.PARSER_EMPTY_DOCUMENT": "Im Dokument wurde kein lesbarer Text gefunden",
+  "episteme.errors.PARSER_DEPENDENCY_MISSING": "Eine Abhängigkeit des Dokumentparsers fehlt",
+  "episteme.errors.PARSER_FAILED": "Das Parsen des Dokuments ist fehlgeschlagen",
 } satisfies import("@ontomato/workbench-server/i18n/index").TranslationMessages;
 
 export const deLocaleMeta = {

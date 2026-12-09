@@ -1745,6 +1745,17 @@ export const fr = {
   "query.retrieval.startFailed": "Impossible de démarrer la récupération des données. Veuillez réessayer.",
   "viz.noDataChartMessage": "La requête n’a renvoyé aucune ligne pour les conditions sélectionnées.",
   "viz.noDataChartTitle": "Aucun graphique généré",
+  "episteme.errors.KNOWLEDGE_UPLOAD_LIMIT": "Le service de connaissances a refusé la taille du téléversement. Vérifiez la limite configurée",
+  "episteme.errors.KNOWLEDGE_INVALID_RESPONSE": "Le service de connaissances a renvoyé une réponse invalide",
+  "episteme.errors.KNOWLEDGE_ACTION_FORBIDDEN": "Cette action de la base de connaissances n'est pas disponible",
+  "episteme.errors.KNOWLEDGE_UPLOAD_INVALID": "Téléversez entre 1 et 10 fichiers pour un total de 64 Mio maximum",
+  "episteme.errors.KNOWLEDGE_NEW_VERSION_SINGLE_FILE": "Téléversez un seul fichier lors de la création d'une nouvelle version",
+  "episteme.errors.INGESTION_INCOMPLETE": "L'ingestion du document n'est pas terminée",
+  "episteme.errors.PARSER_FILE_LIMIT": "Le document dépasse la taille maximale prise en charge par l'analyseur",
+  "episteme.errors.PARSER_FORMAT_UNSUPPORTED": "Format de document non pris en charge",
+  "episteme.errors.PARSER_EMPTY_DOCUMENT": "Aucun texte lisible n'a été trouvé dans le document",
+  "episteme.errors.PARSER_DEPENDENCY_MISSING": "Une dépendance de l'analyseur de documents est manquante",
+  "episteme.errors.PARSER_FAILED": "L'analyse du document a échoué",
 } satisfies import("@ontomato/workbench-server/i18n/index").TranslationMessages;
 
 export const frLocaleMeta = {

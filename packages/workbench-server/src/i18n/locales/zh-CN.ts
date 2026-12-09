@@ -1717,6 +1717,17 @@ export const zhCN = {
   "panels.appBuilder.commitNotPublishable": "此提交没有可发布的应用文件。",
   "viz.noDataChartMessage": "查询没有返回符合所选条件的数据。",
   "viz.noDataChartTitle": "未生成图表",
+  "episteme.errors.KNOWLEDGE_UPLOAD_LIMIT": "知识服务拒绝了文件大小，请检查服务上传限制",
+  "episteme.errors.KNOWLEDGE_INVALID_RESPONSE": "知识服务响应异常，请稍后重试",
+  "episteme.errors.KNOWLEDGE_ACTION_FORBIDDEN": "当前无权执行该知识库操作",
+  "episteme.errors.KNOWLEDGE_UPLOAD_INVALID": "请上传 1 至 10 个文件，总大小不超过 64 MB",
+  "episteme.errors.KNOWLEDGE_NEW_VERSION_SINGLE_FILE": "上传新版本一次只能选择一个文件",
+  "episteme.errors.INGESTION_INCOMPLETE": "文档入库尚未完成",
+  "episteme.errors.PARSER_FILE_LIMIT": "文件大小超过解析服务限制",
+  "episteme.errors.PARSER_FORMAT_UNSUPPORTED": "暂不支持解析该文件格式",
+  "episteme.errors.PARSER_EMPTY_DOCUMENT": "未在文档中提取到可读文本内容",
+  "episteme.errors.PARSER_DEPENDENCY_MISSING": "文档解析依赖未就绪，请联系管理员检查运行环境",
+  "episteme.errors.PARSER_FAILED": "文档解析失败，请检查文件内容或格式后重试",
 } satisfies import("@ontomato/workbench-server/i18n/index").TranslationMessages;
 
 export const zhCNLocaleMeta = {

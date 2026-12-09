@@ -15,6 +15,7 @@ const isPlatformOntologyKey = (key: string) => key.startsWith("platformOntology.
 const isObjectDetailKey = (key: string) => key.startsWith("panels.objectDetail.");
 const isOpsKey = (key: string) => key.startsWith("panels.ops.");
 const isPolicyOperationKey = (key: string) => key.startsWith("panels.governance.policy.operations.");
+const isEpistemeErrorKey = (key: string) => key.startsWith("episteme.errors.");
 const isActionTrialKey = (key: string) => key === "panels.action.operations.trial" || key.startsWith("panels.action.trial.");
 const mqlOpsKeys = ["panels.ops.dsl.mqlStatement", "panels.ops.dsl.noMql"] as const;
 const placeholders = (message: string) => (message.match(/\{\w+\}/g) ?? []).sort();
@@ -85,6 +86,17 @@ describe("权限策略面板操作词包", () => {
     "%s 覆盖英文里每一类策略面板操作，缺一条服务端就会拒绝出标签",
     (_locale, messages: Readonly<Record<string, unknown>>) => {
       const english = Object.entries(en).filter(([key]) => isPolicyOperationKey(key));
+      expectContainsEnglish(messages, english);
+    },
+  );
+});
+
+describe("知识库拒绝词包", () => {
+  it.each(nonEnglishLocales)(
+    "%s 含全部知识库拒绝词条和占位符",
+    (_locale, messages: Readonly<Record<string, unknown>>) => {
+      const english = Object.entries(en).filter(([key]) => isEpistemeErrorKey(key));
+      expect(english.length).toBeGreaterThan(0);
       expectContainsEnglish(messages, english);
     },
   );
