@@ -488,7 +488,6 @@ export const ar = {
   "panels.productCatalog.application.maintainable": "يمكن صيانته",
   "panels.productCatalog.application.readOnly": "للقراءة فقط",
   "panels.productCatalog.application.availabilityUnavailable": "تعذّر التحقق من صلاحيات التطبيق.",
-  "panels.productCatalog.application.builtinCopyNotAllowed": "لا يمكن نسخ التطبيقات المدمجة.",
   "panels.productCatalog.application.entryCount": "عدد المداخل",
   "panels.productCatalog.application.path": "عنوان التطبيق",
   "panels.productCatalog.application.home": "الصفحة الرئيسية",

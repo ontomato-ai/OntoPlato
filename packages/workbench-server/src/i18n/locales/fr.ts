@@ -488,7 +488,6 @@ export const fr = {
   "panels.productCatalog.application.maintainable": "Maintenance autorisée",
   "panels.productCatalog.application.readOnly": "Lecture seule",
   "panels.productCatalog.application.availabilityUnavailable": "Impossible de vérifier les autorisations de l’application.",
-  "panels.productCatalog.application.builtinCopyNotAllowed": "Les applications intégrées ne peuvent pas être copiées.",
   "panels.productCatalog.application.entryCount": "Nombre d’entrées",
   "panels.productCatalog.application.path": "Adresse de l’application",
   "panels.productCatalog.application.home": "Page d’accueil",

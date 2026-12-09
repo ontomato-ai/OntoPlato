@@ -737,12 +737,16 @@ public class ApplicationCatalog {
         return maintain && panelManaged(app);
     }
 
+    private static boolean canCopy(JSONObject app) {
+        return app.getString("domainId") != null;
+    }
+
     private JSONObject catalogueSummary(JSONObject app, boolean maintain, int entryCount, Map<String, String> ownerNames) {
         var id = app.getString("id");
         boolean builtin = app.getString("domainId") == null;
         var summary = JSONObject.of("id", id, "names", app.getJSONObject("names"), "descriptions", app.getJSONObject("descriptions"),
             "icon", app.getString("icon"), "source", builtin ? "builtin" : "domain", "canMaintain", maintain,
-            "canEditEntries", canEditEntries(app, maintain), "entryCount", entryCount,
+            "canEditEntries", canEditEntries(app, maintain), "canCopy", canCopy(app), "entryCount", entryCount,
             "allowStandalone", allowsStandalone(app));
         if (app.get("updatedAt") instanceof Instant ts) summary.put("updatedAt", ts.toString());
         var ownerId = app.getString("ownerUserId");
@@ -786,7 +790,7 @@ public class ApplicationCatalog {
                 var pageKeys = new BuiltinPageKeys(apps);
                 if (!maintain && !canEnter(source, subject, pageKeys))
                     throw new ResponseStatusException(HttpStatus.NOT_FOUND, ApplicationCatalogueForm.notFoundMessage(locale));
-                if (source.getString("domainId") == null)
+                if (!canCopy(source))
                     throw bad(form.builtinCopyNotAllowedMessage());
                 var newId = resolveCopyDraftId(request.values(), target.id());
                 validateId(newId);

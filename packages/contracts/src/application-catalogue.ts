@@ -13,6 +13,7 @@ const summary = applicationMetadataSchema.pick({ names: true, descriptions: true
   source: z.enum(["builtin", "domain"]),
   canMaintain: z.boolean(),
   canEditEntries: z.boolean(),
+  canCopy: z.boolean(),
   entryCount: z.number().int().nonnegative(),
   allowStandalone: z.boolean(),
   updatedAt: z.string().optional(),

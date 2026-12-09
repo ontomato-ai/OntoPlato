@@ -563,7 +563,7 @@ describe("application-detail panel regressions (#2 nullable totals, #4 cross-app
     }
   });
 
-  it("hides the Copy button and auto-closes copyDialog on built-in applications while keeping Copy available on domain applications", async () => {
+  it("hides the Copy button on built-in applications while keeping Copy available on domain applications", async () => {
     const route = mountDetailRoute(
       { selected: appRef("agents"), tab: "identity" },
       (body) => {
@@ -598,17 +598,6 @@ describe("application-detail panel regressions (#2 nullable totals, #4 cross-app
         );
       expect(copyButton()).toBeUndefined();
 
-      route.controller()!.applyState({ copyDialog: true });
-      await vi.waitFor(() => {
-        expect(element.querySelector('[data-slot="copyForm"]')).toBeNull();
-      });
-      const copyFormDataReads = () =>
-        sentPanelReadItems(route.sent).filter((item) => {
-          const body = item.body as ProductPanelReadRequest | undefined;
-          return body && "dataName" in body && body.memberPath[0]?.member === "copyForm";
-        });
-      expect(copyFormDataReads()).toEqual([]);
-
       route.controller()!.applyState({ selected: appRef("app-custom") });
       await vi.waitFor(() => {
         expect(element.textContent).toContain("Custom App");
@@ -616,7 +605,11 @@ describe("application-detail panel regressions (#2 nullable totals, #4 cross-app
       });
       copyButton()!.click();
       await vi.waitFor(() => {
-        expect(copyFormDataReads().length).toBeGreaterThan(0);
+        const copyFormDataReads = sentPanelReadItems(route.sent).filter((item) => {
+          const body = item.body as ProductPanelReadRequest | undefined;
+          return body && "dataName" in body && body.memberPath[0]?.member === "copyForm";
+        });
+        expect(copyFormDataReads.length).toBeGreaterThan(0);
       });
     } finally {
       app.unmount();

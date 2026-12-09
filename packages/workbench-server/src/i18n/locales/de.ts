@@ -488,7 +488,6 @@ export const de = {
   "panels.productCatalog.application.maintainable": "Wartung möglich",
   "panels.productCatalog.application.readOnly": "Schreibgeschützt",
   "panels.productCatalog.application.availabilityUnavailable": "Anwendungsberechtigungen konnten nicht überprüft werden.",
-  "panels.productCatalog.application.builtinCopyNotAllowed": "Integrierte Anwendungen können nicht kopiert werden.",
   "panels.productCatalog.application.entryCount": "Anzahl der Einstiege",
   "panels.productCatalog.application.path": "Anwendungsadresse",
   "panels.productCatalog.application.home": "Startseite",

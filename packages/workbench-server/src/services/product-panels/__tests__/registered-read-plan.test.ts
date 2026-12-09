@@ -2922,7 +2922,7 @@ it("presents one authorized application catalogue page without a second owner re
   const raw = {
     rows: [{
       id: "app-shipping", names: { en: "Shipping" }, descriptions: { en: "Shipment catalogue" },
-      icon: "pages", source: "domain", canMaintain: true, canEditEntries: true, entryCount: 1, allowStandalone: true, ownerName: "Owner",
+      icon: "pages", source: "domain", canMaintain: true, canEditEntries: true, canCopy: true, entryCount: 1, allowStandalone: true, ownerName: "Owner",
     }],
     total: 3, nextCursor: "name-en.app-shipping.U2hpcHBpbmc",
   };
@@ -2940,7 +2940,7 @@ it("presents one authorized application catalogue page without a second owner re
     status: "ready", value: {
       total: 3, nextCursor: raw.nextCursor, rows: [{
         primaryKey: "app-shipping", label: "Shipping", subtitle: "Shipment catalogue",
-        fields: { canMaintain: true, canEditEntries: true, owner: "Owner" },
+        fields: { canMaintain: true, canEditEntries: true, canCopy: true, owner: "Owner" },
       }],
     },
   }]);
@@ -2955,7 +2955,7 @@ it("reads application detail with the admitted frame label and preserves masked 
   const framePanelId = "frame-shipping";
   const detail = {
     id: primaryKey, names: { en: "Shipping" }, descriptions: { en: "Shipment catalogue" },
-    icon: "pages", source: "domain", canMaintain: true, canEditEntries: true, entryCount: 1, allowStandalone: true, ownerName: "Owner",
+    icon: "pages", source: "domain", canMaintain: true, canEditEntries: true, canCopy: true, entryCount: 1, allowStandalone: true, ownerName: "Owner",
     entry: { path: "/applications/app-shipping", home: "/applications/app-shipping/overview" },
     panelUses: [{ id: "overview", names: { en: "overview" }, pageKey: "shipping:overview", panelId: "panel-shipping", path: "/applications/app-shipping/overview" }],
     groups: [], framePanelId, theme: { light: { accent: "#123456" } },
@@ -2986,7 +2986,7 @@ it("reads application detail with the admitted frame label and preserves masked 
     { status: "ready", value: {
       primaryKey, label: "Shipping", subtitle: "Shipment catalogue", fields: {
         entryCount: 1, owner: "Owner", framePanel: { primaryKey: framePanelId, label: "Shipping frame" },
-      }, outputs: { canMaintain: true, canEditEntries: true, openPath: detail.entry.home },
+      }, outputs: { canMaintain: true, canEditEntries: true, canCopy: true, openPath: detail.entry.home },
     } },
     { status: "error", message: "Application unavailable" },
     { status: "error", message: "Application unavailable" },
@@ -5900,7 +5900,7 @@ it("uses admitted builder project facts for detail, publish and operations witho
     return { id: workspaceId, name: "Workspace", headCommit, activeRunId: null, createdAt: when, updatedAt: when };
   });
   const catalog = (id: string, canMaintain = true) => ({
-    ...draftMeta, names: { en: "Live application" }, id, source: "domain", canMaintain, canEditEntries: canMaintain,
+    ...draftMeta, names: { en: "Live application" }, id, source: "domain", canMaintain, canEditEntries: canMaintain, canCopy: true,
     allowStandalone: true, entryCount: 1, groups: [],
     entry: { path: `/applications/${id}`, renderer: "panels", home: `/applications/${id}/main` },
     panelUses: [{ id: "main", pageKey: "main", panelId: "builtin-product-2fb20dd5-c6b9-4cfa-aeaf-c3b22c01765e",
@@ -6133,7 +6133,7 @@ it("reads builder source panes from admitted application facts and the original 
     mocks.prepare.mockResolvedValueOnce({ declaration: { result }, params, selection: { typeId: APPLICATION, method, primaryKey: id } });
   }
   const catalogue = {
-    ...meta, id: appId, source: "domain", canMaintain: true, canEditEntries: true, allowStandalone: true,
+    ...meta, id: appId, source: "domain", canMaintain: true, canEditEntries: true, canCopy: true, allowStandalone: true,
     includePlatformAgentsInChat: false,
     entryCount: 0, entry: { path: "/applications/app-live", renderer: "panels" }, groups: [], panelUses: [],
   };
@@ -6245,7 +6245,7 @@ it("describes builder history row actions from the admitted workspace, drift and
     .mockResolvedValueOnce(placement("app-clean", "sourceReleases"));
   const ready = (payload?: object) => ({ status: "ready", payload });
   const record = (id: string) => ready({
-    ...draftMeta, id, source: "domain", canMaintain: true, canEditEntries: true, allowStandalone: true,
+    ...draftMeta, id, source: "domain", canMaintain: true, canEditEntries: true, canCopy: true, allowStandalone: true,
     entryCount: 0, entry: { path: "/applications/" + id, renderer: "panels" }, groups: [], panelUses: [],
   });
   // A history list reads its project's metadata; the fixed application's facts for each row's rollback join the batch.

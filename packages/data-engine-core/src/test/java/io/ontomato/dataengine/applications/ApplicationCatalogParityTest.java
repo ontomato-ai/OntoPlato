@@ -125,12 +125,15 @@ class ApplicationCatalogParityTest {
         assertEquals(3, allPage1.getIntValue("total"));
         assertEquals(2, allPage1.getJSONArray("rows").size());
         assertEquals("app-mine", allPage1.getJSONArray("rows").getJSONObject(0).getString("id"));
+        assertTrue(allPage1.getJSONArray("rows").getJSONObject(0).getBooleanValue("canCopy"));
+        assertTrue(allPage1.getJSONArray("rows").getJSONObject(1).getBooleanValue("canCopy"));
         assertNotNull(allPage1.getString("nextCursor"));
 
         var allPage2 = catalog.catalogue(user, "", "visible", null, 2, 2, "id", Locale.ENGLISH);
         assertEquals(3, allPage2.getIntValue("total"));
         assertEquals(1, allPage2.getJSONArray("rows").size());
         assertEquals("builtin-ops", allPage2.getJSONArray("rows").getJSONObject(0).getString("id"));
+        assertFalse(allPage2.getJSONArray("rows").getJSONObject(0).getBooleanValue("canCopy"));
 
         var mineOnly = catalog.catalogue(user, "", "mine", null, 1, 20, "id", Locale.ENGLISH);
         assertEquals(1, mineOnly.getIntValue("total"));
@@ -387,9 +390,13 @@ class ApplicationCatalogParityTest {
         var user = new QueryAccessService.GrantUser("reader", "domain-a");
 
         var builtin = builtinApp("agents", "Agents Platform");
+        var custom = domainApp("app-custom", "domain-a", "other", "Custom App");
         var catalog = spy(new ApplicationCatalog(mock(JdbcTemplate.class), mock(TransactionTemplate.class), access,
             "{}", mock(PanelResources.class), grants, authorization));
-        doReturn(List.of(builtin)).when(catalog).all();
+        doReturn(List.of(builtin, custom)).when(catalog).all();
+
+        assertFalse(catalog.catalogueRecord("agents", user, Locale.ENGLISH).getBooleanValue("canCopy"));
+        assertTrue(catalog.catalogueRecord("app-custom", user, Locale.ENGLISH).getBooleanValue("canCopy"));
 
         var createReq = new ApplicationController.CatalogueFormRequest(
             "create",

@@ -40,37 +40,10 @@ const ApplicationDetailPanel = {
         if (!open) editingEntryId.value = "";
       },
     });
-    // Read-only projection outputs only (no raw record reads or fields bag).
-    const recordStatus = usePanelOutput("headerTitle", "status");
-    const recordError = usePanelOutput("headerTitle", "errorMessage");
-    const canMaintainOutput = usePanelOutput("headerTitle", "canMaintain");
-    const canEditEntriesOutput = usePanelOutput("headerTitle", "canEditEntries");
-    const canCopyOutput = usePanelOutput("headerTitle", "canCopy");
-    const openPathOutput = usePanelOutput("headerTitle", "openPath");
-
-    const entryTotalOutput = usePanelOutput("entriesList", "total");
-    const usedPanelsTotalOutput = usePanelOutput("usedPanelsList", "total");
-    const usedPanelsSelectedLabel = usePanelOutput("usedPanelsList", "selectedLabel");
-
-    const recordReady = computed(() => recordStatus.value === "ready");
-    const canMaintain = computed(() => canMaintainOutput.value === true);
-    const canEditEntries = computed(() => canEditEntriesOutput.value === true);
-    const canCopy = computed(() => canCopyOutput.value === true);
-    const openPath = computed(() => (typeof openPathOutput.value === "string" ? openPathOutput.value : ""));
-
     const copyDialogOpen = computed({
-      get: () => values.value.copyDialog === true && canCopy.value,
-      set: (open) => instance.state.set("copyDialog", open && canCopy.value ? true : false),
+      get: () => values.value.copyDialog === true,
+      set: (open) => instance.state.set("copyDialog", open ? true : false),
     });
-    watch(
-      [recordReady, canCopy, () => values.value.copyDialog],
-      ([ready, copyable, dialogOpen]) => {
-        if (ready && !copyable && dialogOpen === true) {
-          instance.state.set("copyDialog", false);
-        }
-      },
-      { immediate: true, flush: "sync" },
-    );
     const copyNameSeededFor = ref("");
     watch(
       [copyDialogOpen, selectedKey, () => instance.forms.handle("copyForm")?.values.value?.declaration?.names],
@@ -92,6 +65,23 @@ const ApplicationDetailPanel = {
       },
       { deep: true },
     );
+    // Read-only projection outputs only (no raw record reads or fields bag).
+    const recordStatus = usePanelOutput("headerTitle", "status");
+    const recordError = usePanelOutput("headerTitle", "errorMessage");
+    const canMaintainOutput = usePanelOutput("headerTitle", "canMaintain");
+    const canEditEntriesOutput = usePanelOutput("headerTitle", "canEditEntries");
+    const canCopyOutput = usePanelOutput("headerTitle", "canCopy");
+    const openPathOutput = usePanelOutput("headerTitle", "openPath");
+
+    const entryTotalOutput = usePanelOutput("entriesList", "total");
+    const usedPanelsTotalOutput = usePanelOutput("usedPanelsList", "total");
+    const usedPanelsSelectedLabel = usePanelOutput("usedPanelsList", "selectedLabel");
+
+    const recordReady = computed(() => recordStatus.value === "ready");
+    const canMaintain = computed(() => canMaintainOutput.value === true);
+    const canEditEntries = computed(() => canEditEntriesOutput.value === true);
+    const canCopy = computed(() => canCopyOutput.value === true);
+    const openPath = computed(() => (typeof openPathOutput.value === "string" ? openPathOutput.value : ""));
 
     const entryTotal = computed(() => (typeof entryTotalOutput.value === "number" ? entryTotalOutput.value : null));
     const usedPanelsTotal = computed(() => (typeof usedPanelsTotalOutput.value === "number" ? usedPanelsTotalOutput.value : null));
@@ -233,7 +223,7 @@ const ApplicationDetailPanel = {
     }
 
     function openCopyDialog() {
-      if (!selectedKey.value || !recordReady.value || !canCopy.value) return;
+      if (!selectedKey.value || !recordReady.value) return;
       copyNameSeededFor.value = "";
       instance.state.set("copyDialog", true);
     }
