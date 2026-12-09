@@ -216,7 +216,6 @@ class DataAdapterPluginLoaderTest {
 				        @Override public String executeDsl(String queryJson, String sessionId, DslExecutionMode mode, List<String> generatedMqls) { return "{}"; }
 				        @Override public String getSampleDataFileName(String sampleDataDirName, String className) { return ""; }
 				        @Override public String querySampleDataByClassName(String className, List<String> attrs) { return "[]"; }
-				        @Override public void validateClassNameFormat(String className) {}
 				        @Override public void validatePrimaryKeyName(String attrName) {}
 				        @Override public void createNamespace(String namespace) {}
 				        @Override public void truncateNamespace(String namespace) {}

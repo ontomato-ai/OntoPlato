@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.TimeZone;
 import java.util.function.Consumer;
 
@@ -226,8 +227,8 @@ public class EpistemeRoutingAdapter extends SandboxDataAdapter {
 	}
 
 	@Override
-	public void validateClassNameFormat(String className) throws Exception {
-		delegateForClass(className).validateClassNameFormat(className);
+	public Optional<ClassNameRejection> rejectClassName(String className) {
+		return delegateForClass(className).rejectClassName(className);
 	}
 
 	@Override

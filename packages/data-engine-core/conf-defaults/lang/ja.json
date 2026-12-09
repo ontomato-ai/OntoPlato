@@ -2132,6 +2132,14 @@
     "value": "オブジェクトクラス名は英字またはアンダースコアで始まり、英字・数字・アンダースコアだけを使えます"
   },
   {
+    "key": "Admin.class.m3PathError",
+    "value": "このドメインのデータは M3 にあります。オブジェクトクラス名は /名前空間/クラス名 の形で書いてください（例：/plant/Pump）"
+  },
+  {
+    "key": "Admin.class.m3NamespaceError",
+    "value": "このドメインのデータは M3 にあります。オブジェクトクラス名は /名前空間/クラス名 の形で、既存クラスの名前空間を使ってください：%s"
+  },
+  {
     "key": "PanelForm.trigger.namePlaceholder",
     "value": "例：夜間在庫チェック"
   },

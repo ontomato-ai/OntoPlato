@@ -684,10 +684,6 @@ public class SqlServerAdapter extends SandboxDataAdapter {
 		return objectId;
 	}
 
-	@Override
-	public void validateClassNameFormat(String className) throws Exception {
-	}
-
     @Override
     public boolean supportsSandbox() { return true; }
 

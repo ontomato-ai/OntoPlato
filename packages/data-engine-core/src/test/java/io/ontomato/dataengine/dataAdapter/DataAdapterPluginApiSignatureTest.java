@@ -39,6 +39,7 @@ class DataAdapterPluginApiSignatureTest {
 			DataAdapterPluginApi.class,
 			DataAdapterProvider.class,
 			DataAdapter.class,
+			ClassNameRejection.class,
 			DataAdapterConnection.class,
 			DataAdapterConnectionField.class,
 			DslRowLimit.class,

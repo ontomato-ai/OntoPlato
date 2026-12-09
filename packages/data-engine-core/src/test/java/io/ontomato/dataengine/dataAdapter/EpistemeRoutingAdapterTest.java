@@ -94,8 +94,8 @@ class EpistemeRoutingAdapterTest {
 				when(delegate.listSandboxArtifacts(anyString())).thenReturn(List.of(JSONObject.of("name", "tbl:" + url)));
 				org.mockito.Mockito.doAnswer(call -> {
 					validatedClasses.add(url + "|" + call.getArgument(0));
-					return null;
-				}).when(delegate).validateClassNameFormat(anyString());
+					return java.util.Optional.empty();
+				}).when(delegate).rejectClassName(anyString());
 				org.mockito.Mockito.doAnswer(call -> {
 					validatedPrimaryKeys.add(url + "|" + call.getArgument(0));
 					return null;
@@ -184,12 +184,12 @@ class EpistemeRoutingAdapterTest {
 		assertInstanceOf(EpistemeRoutingAdapter.class, adapter);
 
 		// Creating/validating a new business type routes to business DB, not Episteme schema.
-		adapter.validateClassNameFormat("NewCourse");
+		adapter.rejectClassName("NewCourse");
 		adapter.validatePrimaryKeyName("id");
 		assertEquals(List.of("jdbc:postgresql://biz-pg:5432/univ|NewCourse"), pg.validatedClasses);
 
 		// A business class whose name merely starts with episteme_ is NOT routed to Episteme (no prefix guessing).
-		adapter.validateClassNameFormat("episteme_custom_business");
+		adapter.rejectClassName("episteme_custom_business");
 		assertEquals("jdbc:postgresql://biz-pg:5432/univ|episteme_custom_business", pg.validatedClasses.get(1));
 
 		// Business DSL hits business DB; Episteme built-in and proposed managed classes hit platform PG schema.
@@ -229,7 +229,7 @@ class EpistemeRoutingAdapterTest {
 		emptyDefault.setDataAdapter("postgresql");
 		emptyDefault.setEpisteme(episteme("episteme_empty1"));
 		DataAdapter defaultAdapter = registry.create(emptyDefault, Map.of("classDef", List.of(), "relationship_rule", Map.of()));
-		defaultAdapter.validateClassNameFormat("Customer");
+		defaultAdapter.rejectClassName("Customer");
 		assertEquals(List.of("|Customer"), pg.validatedClasses,
 				"empty domain business class must route to empty business connection, never to episteme schema");
 
@@ -243,7 +243,7 @@ class EpistemeRoutingAdapterTest {
 		assertTrue(docRes.contains("currentSchema=episteme_empty2"), docRes);
 
 		// Business operations fail cleanly on missing business adapter — never fall back to Episteme schema.
-		assertThrows(IllegalArgumentException.class, () -> unconfiguredAdapter.validateClassNameFormat("Customer"));
+		assertThrows(IllegalArgumentException.class, () -> unconfiguredAdapter.rejectClassName("Customer"));
 		assertThrows(IllegalArgumentException.class, () -> unconfiguredAdapter.validatePrimaryKeyName("id"));
 		assertThrows(IllegalArgumentException.class, unconfiguredAdapter::supportsSandbox);
 		assertThrows(IllegalArgumentException.class, () -> unconfiguredAdapter.validateOntoMap(Map.of()));
@@ -319,7 +319,7 @@ class EpistemeRoutingAdapterTest {
 		DataAdapter adapter = registry.create(config, ruleWithEpistemeAndBusiness());
 
 		// New unrouted business class defaults to the sole non-builtin business source.
-		adapter.validateClassNameFormat("Order");
+		adapter.rejectClassName("Order");
 		assertEquals(List.of("jdbc:postgresql://biz-pg:5432/app|Order"), pg.validatedClasses);
 		String orderRes = DslAdapterExecution.execute(adapter, dslFor("Order"), "s1", DslExecutionMode.RAW, new ArrayList<>());
 		assertTrue(orderRes.contains("jdbc:postgresql://biz-pg:5432/app"), orderRes);
@@ -358,7 +358,7 @@ class EpistemeRoutingAdapterTest {
 		ledgerOnlyConfig.setEpisteme(episteme("episteme_ledger_only"));
 
 		DataAdapter ledgerOnlyAdapter = registry.create(ledgerOnlyConfig, Map.of("classDef", List.of(), "relationship_rule", Map.of()));
-		assertThrows(IllegalArgumentException.class, () -> ledgerOnlyAdapter.validateClassNameFormat("Customer"));
+		assertThrows(IllegalArgumentException.class, () -> ledgerOnlyAdapter.rejectClassName("Customer"));
 
 		// 2 business sources (crm + erp) without default source: unrouted class must be rejected.
 		var crm = new DataSourceEntry();
@@ -382,7 +382,7 @@ class EpistemeRoutingAdapterTest {
 		twoBizConfig.setEpisteme(episteme("episteme_two_biz"));
 
 		DataAdapter twoBizAdapter = registry.create(twoBizConfig, Map.of("classDef", List.of(), "relationship_rule", Map.of()));
-		var err = assertThrows(IllegalArgumentException.class, () -> twoBizAdapter.validateClassNameFormat("Order"));
+		var err = assertThrows(IllegalArgumentException.class, () -> twoBizAdapter.rejectClassName("Order"));
 		assertTrue(err.getMessage().contains("not routed to any data source"), err.getMessage());
 	}
 
@@ -487,12 +487,12 @@ class EpistemeRoutingAdapterTest {
 		assertTrue(proposedRes.contains("currentSchema=" + expectedSchema), proposedRes);
 		assertTrue(m3.executedUrls.isEmpty(), "Episteme managed classes must not touch M3");
 
-		// Business classes and primary-key validation route to M3; never touch platform PG.
-		adapter.validateClassNameFormat("Device");
+		// A new M3 class (/namespace/name) and primary-key validation route to M3; never touch platform PG.
+		adapter.rejectClassName("/plant/Device");
 		adapter.validatePrimaryKeyName("id");
 		String deviceRes = DslAdapterExecution.execute(adapter, dslFor("Device"), "s1", DslExecutionMode.RAW, new ArrayList<>());
 		assertTrue(deviceRes.contains("http://m3-biz:8080"), deviceRes);
-		assertEquals(List.of("http://m3-biz:8080|Device"), m3.validatedClasses);
+		assertEquals(List.of("http://m3-biz:8080|/plant/Device"), m3.validatedClasses);
 		assertEquals(List.of("http://m3-biz:8080|id"), m3.validatedPrimaryKeys);
 		assertTrue(pg.validatedClasses.isEmpty());
 		assertTrue(pg.validatedPrimaryKeys.isEmpty());
