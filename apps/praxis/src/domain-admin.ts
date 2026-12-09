@@ -7,13 +7,33 @@ import {
   provisionDomainSchema,
 } from "./domain-provisioner.js";
 import type { PraxisDomainStore } from "./domain-store.js";
-import type { PraxisDomains } from "./domains.js";
+import { DomainNotConfiguredError, type DomainRuntime, type PraxisDomains } from "./domains.js";
+import type { Ledger } from "./ledger.js";
+import { terminateWorkflowActiveRuns } from "./run-termination.js";
+
+const terminateRunsSchema = z
+  .object({
+    cause: z.enum(["superseded", "deactivated", "deleted"]),
+    newVersion: z.number().int().positive().optional(),
+    locale: z.string().trim().min(1).max(32).optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.cause === "superseded" && value.newVersion === undefined) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "newVersion is required when cause is superseded",
+        path: ["newVersion"],
+      });
+    }
+  });
 
 export interface DomainAdminOptions {
   adminToken: string | undefined;
   store: PraxisDomainStore;
   provisioner: DomainProvisioner;
   domains: PraxisDomains;
+  ledger?: Pick<Ledger, "countActiveWorkflowRuns" | "listActiveWorkflowRunIds" | "cancelRun">;
+  defaultLanguage?: string;
 }
 
 export function createDomainAdminRouter(options: DomainAdminOptions): Router {
@@ -101,6 +121,57 @@ export function createDomainAdminRouter(options: DomainAdminOptions): Router {
     });
   }));
 
+  router.get("/:domainId/workflows/:workflowId/active-runs/count", asyncRoute(async (request, response) => {
+    const domainId = request.params.domainId?.trim();
+    const workflowId = request.params.workflowId?.trim();
+    if (!domainId) throw new DomainProvisionInputError("domainId is required");
+    if (!workflowId) throw new DomainProvisionInputError("workflowId is required");
+    if (!options.ledger) {
+      response.status(503).json({ error: "Workflow ledger is not available" });
+      return;
+    }
+    const runtime = await resolveOptionalDomainRuntime(options.domains, domainId);
+    if (!runtime) {
+      response.json({ domainId, workflowId, count: 0 });
+      return;
+    }
+    const count = await options.ledger.countActiveWorkflowRuns(domainId, workflowId);
+    response.json({ domainId, workflowId, count });
+  }));
+
+  router.post("/:domainId/workflows/:workflowId/terminate-runs", asyncRoute(async (request, response) => {
+    const domainId = request.params.domainId?.trim();
+    const workflowId = request.params.workflowId?.trim();
+    if (!domainId) throw new DomainProvisionInputError("domainId is required");
+    if (!workflowId) throw new DomainProvisionInputError("workflowId is required");
+    if (!options.ledger) {
+      response.status(503).json({ error: "Workflow ledger is not available" });
+      return;
+    }
+    const input = terminateRunsSchema.parse(request.body ?? {});
+    const runtime = await resolveOptionalDomainRuntime(options.domains, domainId);
+    if (!runtime) {
+      response.json({
+        domainId,
+        workflowId,
+        cause: input.cause,
+        ...(input.cause === "superseded" && input.newVersion !== undefined
+          ? { newVersion: input.newVersion }
+          : {}),
+        terminatedCount: 0,
+        terminatedRunIds: [],
+      });
+      return;
+    }
+    const result = await terminateWorkflowActiveRuns(options.ledger, runtime, workflowId, {
+      cause: input.cause,
+      newVersion: input.newVersion,
+      locale: input.locale ?? request.header("accept-language") ?? null,
+      defaultLanguage: options.defaultLanguage,
+    });
+    response.json(result);
+  }));
+
   router.use((error: unknown, _request: Request, response: Response, _next: NextFunction) => {
     if (error instanceof z.ZodError) {
       response.status(400).json({ error: error.issues[0]?.message ?? "Invalid domain input" });
@@ -130,4 +201,22 @@ function asyncRoute(
   return (request: Request, response: Response, next: NextFunction) => {
     void handler(request, response).catch(next);
   };
+}
+
+async function resolveOptionalDomainRuntime(
+  domains: PraxisDomains,
+  domainId: string,
+): Promise<DomainRuntime | null> {
+  try {
+    return domains.get(domainId);
+  } catch (error) {
+    if (!(error instanceof DomainNotConfiguredError)) throw error;
+  }
+  await domains.refreshDomain(domainId);
+  try {
+    return domains.get(domainId);
+  } catch (error) {
+    if (error instanceof DomainNotConfiguredError) return null;
+    throw error;
+  }
 }

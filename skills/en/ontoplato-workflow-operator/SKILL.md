@@ -138,7 +138,7 @@ node <this-skill>/scripts/client.mjs assign-item <runId> <workItemId> dept_leade
 node <this-skill>/scripts/client.mjs decide <stepId> approve "Legacy fixed step only"
 node <this-skill>/scripts/client.mjs candidates <stepId>
 node <this-skill>/scripts/client.mjs assign <stepId> dept_leader1
-node <this-skill>/scripts/client.mjs runs [status]
+node <this-skill>/scripts/client.mjs runs [status] [--mine] [--workflow <workflowId>]
 node <this-skill>/scripts/client.mjs run-status <runId>
 ```
 
@@ -147,7 +147,8 @@ node <this-skill>/scripts/client.mjs run-status <runId>
 - `decide/assign <stepId>` are legacy fixed-step compatibility routes. Whenever an inbox item has a `workItemId`, use `decide-item` / `assign-item`.
 - When a subsequent `fixed` step belongs to a different acting principal than the current decider (for example, the Run `requester`), Praxis never impersonates that principal: it pauses the step in `waiting` with `assignedTo` set to that principal, surfacing it in both `run-status` and that principal's `inbox` (`decider="fixed"`) until they call `tick <runId>` with their own credential.
 - `assign-item` obeys organization and reassignment rules. `--clear` remains available only on the legacy step route.
-- In `run-status`, inspect `nodes[].status` (`routing` means selector assignment is in flight), `workItems[].status/actor/performer/decision/output/error`, `transitions[]`, and `events[]`. Treat `steps[]` as compatibility projection only.
+- Both `runs` and `run-status` return `status`, `templateVersion`, `error`, and `endedAt`. Requesters checking their own started runs can use `runs --mine` or `run-status <runId>`; when a workflow publishes a new version, is deactivated, or is deleted, in-progress runs are terminated by the platform with `status: "cancelled"` and a clear termination reason in `error` — report that reason directly to the requester.
+- In `run-status`, inspect `status`, `error`, `nodes[].status` (`routing` means selector assignment is in flight), `workItems[].status/actor/performer/decision/output/error`, `transitions[]`, and `events[]`. Treat `steps[]` as compatibility projection only.
 
 ### 4.3 Runtime handling of `actor`, selector, and `completionPolicy`
 

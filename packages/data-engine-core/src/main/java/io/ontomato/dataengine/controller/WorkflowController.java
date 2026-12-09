@@ -296,8 +296,8 @@ public class WorkflowController {
         User user = management.require(CHANGE);
         JSONObject ret = new JSONObject();
         try {
-            Workflow workflow =
-                    workflowService.activate(param.getString("id"), user.getDomainId(), user.getId());
+            Workflow workflow = workflowService.activate(
+                    param.getString("id"), user.getDomainId(), user.getId(), panelLocale());
             ret.put("success", true);
             ret.put("data", render(workflow));
         } catch (Exception e) {
@@ -314,8 +314,8 @@ public class WorkflowController {
         User user = management.require(CHANGE);
         JSONObject ret = new JSONObject();
         try {
-            Workflow workflow =
-                    workflowService.deactivate(param.getString("id"), user.getDomainId(), user.getId());
+            Workflow workflow = workflowService.deactivate(
+                    param.getString("id"), user.getDomainId(), user.getId(), panelLocale());
             ret.put("success", true);
             ret.put("data", render(workflow));
         } catch (Exception e) {
@@ -331,7 +331,8 @@ public class WorkflowController {
     public JSONObject delete(@RequestBody JSONObject param) {
         JSONObject ret = new JSONObject();
         try {
-            workflowService.delete(param.getString("id"), SystemUtils.getCurUser().getDomainId());
+            workflowService.delete(
+                    param.getString("id"), SystemUtils.getCurUser().getDomainId(), panelLocale());
             ret.put("success", true);
         } catch (IllegalArgumentException e) {
             log.error(e.getMessage(), e);
@@ -531,6 +532,14 @@ public class WorkflowController {
                         descriptors.put(actionId, ActionController.executionDefinition(action));
                     }
                     definition.put("executionActions", descriptors);
+                }
+                if (workflow != null && Boolean.TRUE.equals(param.getBoolean("includeActiveRunCount"))) {
+                    Integer activeRunCount = workflowService.countActiveRuns(workflow.getId(), user.getDomainId());
+                    if (activeRunCount == null) {
+                        definition.put("activeRunCountUnavailable", true);
+                    } else {
+                        definition.put("activeRunCount", activeRunCount);
+                    }
                 }
                 ret.put("data", definition);
             } else {
