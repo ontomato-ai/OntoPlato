@@ -16,6 +16,7 @@ import type { SchedulesApi } from "./api";
 import { applicationDraftErrors, applicationFormErrors, scheduledTaskCreateDescription, scheduledTaskSaveDescription, taskInput, taskInputField } from "./panel-operations";
 import { scheduledTaskFieldLabels, scheduledTaskFrequencyText } from "./panel-text";
 import { mergeTaskSettings, parseScheduledTaskPanelDraft, scheduledTaskPanelSettings, type ScheduledTaskPanelSettings } from "./panel-task-values";
+import { scheduledDraftField, scheduleZodFieldErrors } from "./panel-zod-errors";
 
 export { scheduledTaskDraftFrequency } from "./panel-task-values";
 
@@ -266,7 +267,7 @@ function taskRecord(
 function typedField(field: FormField): PanelFormField {
   const { key, label, required, defaultValue, help } = field;
   const common = { path: taskFieldPath(key), label, required, help, readOnly: false, section: "application",
-    ...(defaultValue === null || defaultValue === "" ? {} : { defaultValue }) };
+    ...(defaultValue === null ? {} : { defaultValue }) };
   return field.type === "select"
     ? { ...common, control: { kind: "select", options: field.options }, valueSchema: { type: "string" },
       refreshOnChange: field.refreshOnChange }
@@ -351,16 +352,11 @@ export async function presentTriggerForm(
   const draft = parseScheduledTaskPanelDraft(params.values ?? {});
   const draftValid = draft.success && frequencyErrors.length === 0;
   const supplied = draftValid ? draft.data.task : {};
-  const draftFieldError = (path: (string | number)[], isParameter = false): FormFieldError => {
-    const field = path.map(key => taskFieldPath(String(key))).join("");
-    const messageKey = isParameter ? "invalidDraftParameter" : "invalidDraftField";
-    return { field, code: "invalid_format", message: translate(`platformSchedules.panelErrors.${messageKey}`, { field }) };
-  };
-  const errors: FormFieldError[] = draft.success ? [] : draft.error.issues.map(issue => {
-    const isParameter = issue.path[0] === "parameters";
-    return draftFieldError(isParameter ? issue.path.slice(1) : issue.path, isParameter);
-  });
-  errors.push(...frequencyErrors.map(field => draftFieldError(["task", "frequency", field])));
+  const errors: FormFieldError[] = draft.success ? [] : scheduleZodFieldErrors(draft.error.issues, translate, scheduledDraftField);
+  errors.push(...frequencyErrors.map(field => ({
+    field: scheduledDraftField(["task", "frequency", field]), code: "invalid_format" as const,
+    message: translate("platformSchedules.validation.invalidFormat"),
+  })));
   const changed = params.changedField;
   const validate = draftValid && params.values !== undefined && changed == null;
   if (!task && supplied.appId === undefined && params.defaultAppId && applications.some(app => app.id === params.defaultAppId && app.available))
@@ -402,11 +398,9 @@ export async function presentTriggerForm(
   if (validate) {
     if (!isApp || form) {
       const parsed = platformTaskInputSchema.safeParse(taskInput(settings, form));
-      if (!parsed.success) errors.push(...parsed.error.issues.map(issue => ({
-        field: taskInputField(issue.path, settings.targetKind), code: "invalid_format" as const, message: issue.message,
-      })));
+      if (!parsed.success) errors.push(...scheduleZodFieldErrors(parsed.error.issues, translate, path => taskInputField(path, settings.targetKind)));
     }
-    if (form) errors.push(...applicationDraftErrors(form, parameters));
+    if (form) errors.push(...applicationDraftErrors(form, parameters, translate));
   }
   const frequencyHelp = translate(task ? "platformSchedules.form.taskZone" : "platformSchedules.form.serviceZone", { zone: settings.timeZone });
   return {

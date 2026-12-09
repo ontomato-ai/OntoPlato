@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { fieldIssue } from "./zod-field-rules";
 
 /** JSON-only values cross the process boundary; undefined and non-finite numbers do not. */
 export type RuntimeJsonValue =
@@ -55,7 +56,7 @@ export const runtimeHttpUrlSchema = z
     z.string().refine((value) => {
       const url = new URL(value);
       return !url.username && !url.password && !url.hash;
-    }, "Credentials and fragments do not belong in a service URL"),
+    }, { message: "Credentials and fragments do not belong in a service URL", ...fieldIssue("invalidUrl", "invalidUrl") }),
   );
 export const runtimeRelativePathSchema = z
   .string()

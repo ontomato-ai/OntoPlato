@@ -319,7 +319,7 @@ export class ApplicationBuilderReadAdapter {
         required: true,
         readOnly: false,
         valueSchema: jsonSchema(builderDraftFieldsSchema.shape.name),
-        control: { kind: "text", maxLength: 200 },
+        control: { kind: "text" },
       },
       {
         path: "/description",
@@ -327,7 +327,7 @@ export class ApplicationBuilderReadAdapter {
         required: false,
         readOnly: false,
         valueSchema: jsonSchema(z.string().max(1000)),
-        control: { kind: "text", multiline: true, maxLength: 1000 },
+        control: { kind: "text", multiline: true },
       },
       {
         path: "/icon",
@@ -358,7 +358,7 @@ export class ApplicationBuilderReadAdapter {
         required: true,
         readOnly: false,
         valueSchema: jsonSchema(builderDraftFieldsSchema.shape.name),
-        control: { kind: "text", maxLength: 200 },
+        control: { kind: "text" },
       },
       {
         path: "/description",
@@ -366,7 +366,7 @@ export class ApplicationBuilderReadAdapter {
         required: false,
         readOnly: false,
         valueSchema: jsonSchema(z.string().max(1000)),
-        control: { kind: "text", multiline: true, maxLength: 1000 },
+        control: { kind: "text", multiline: true },
       },
       {
         path: "/icon",
@@ -418,7 +418,7 @@ export class ApplicationBuilderReadAdapter {
             required: true,
             readOnly: false,
             valueSchema: jsonSchema(workspaceNameSchema.shape.name),
-            control: { kind: "text" as const, maxLength: 200 },
+            control: { kind: "text" as const },
           }]
         : []),
       {

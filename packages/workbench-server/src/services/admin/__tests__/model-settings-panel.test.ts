@@ -246,6 +246,73 @@ describe("model settings owner writes, impact confirmation, and draft reads", ()
     expect(savedBodies).toHaveLength(0);
   });
 
+  it("localizes a blank API key in the actor's language using the validation issue key", async () => {
+    const save = writeOp(`${MODEL_CONNECTION}.save`);
+    const outcome = await save.execute({ ...makeHost(), locale: "zh-CN" }, { kind: "draft" }, {
+      values: { name: "openai-backup", provider: "openai", apiKey: "" },
+    }, "idempotency-key");
+    expect(outcome).toMatchObject({
+      kind: "refusal",
+      errors: [expect.objectContaining({ field: "/apiKey", message: "请填写 API 密钥。" })],
+    });
+    expect(JSON.stringify(outcome)).not.toContain("An API key is required");
+  });
+
+  it("localizes connection and embedding dimension validation errors in zh-CN and skips untouched fields on create-form refresh", async () => {
+    const zhHost = { ...makeHost(), locale: "zh-CN" };
+    const saveConn = writeOp(`${MODEL_CONNECTION}.save`);
+    const blankConn = await saveConn.execute(zhHost, { kind: "draft" }, {
+      values: { name: "", provider: "openai", apiKey: "" },
+    }, "intent-zh-conn");
+    expect(blankConn).toMatchObject({
+      kind: "refusal",
+      code: "INVALID_CONNECTION",
+      errors: [
+        { field: "/name", code: "required", message: "此项必填。" },
+        { field: "/apiKey", code: "required", message: "请填写 API 密钥。" },
+      ],
+    });
+
+    const saveModel = writeOp(`${MODEL_ENTRY}.save`);
+    const blankDimensions = await saveModel.execute(
+      zhHost,
+      { kind: "object", objectType: MODEL_ENTRY, primaryKey: "embed-3" },
+      { values: { dimensions: null } },
+      "intent-zh-dim",
+    );
+    expect(blankDimensions).toMatchObject({
+      kind: "refusal",
+      code: "INVALID_MODEL",
+      errors: [{ field: "/dimensions", code: "required", message: "此项必填。" }],
+    });
+
+    // Create-model form draft refresh and refreshOnChange on /capabilities must not show /name required error.
+    const createModelReg = modelSettingsDataReadRegistrations.find(
+      item => item.typeId === MODEL_CONNECTION && item.method === "createModelForm",
+    )!;
+    const renderCreateModel = async (params: Record<string, unknown>) => {
+      const ctx = {
+        owner: { domainId: "d1", userId: "u1" },
+        credentials: { locale: "zh-CN" },
+        selection: { kind: "platform", typeId: MODEL_CONNECTION, method: "createModelForm", primaryKey: "openai-main" },
+        params,
+      } as never;
+      const plan = await createModelReg.plan(ctx);
+      return plan.present(
+        plan.reads.map(() => ({ status: "ready", payload: storedSettings })),
+        ctx,
+      ) as { errors: unknown[] };
+    };
+    // Refreshing on /capabilities returns all current errors; ObjectForm alone decides which untouched required errors to display.
+    expect((await renderCreateModel({ values: { name: "", model: "", type: "chat", capabilities: ["vision"] }, changedField: "/capabilities" })).errors).toEqual([
+      { field: "/name", code: "required", message: "此项必填。" },
+      { field: "/model", code: "required", message: "此项必填。" },
+    ]);
+    expect((await renderCreateModel({ values: { name: "", model: "", type: "chat" }, changedField: null })).errors).toContainEqual(
+      { field: "/name", code: "required", message: "此项必填。" },
+    );
+  });
+
   it.each([
     { input: "omitted", values: {}, apiKey: "******1234" },
     { input: "blank", values: { apiKey: "" }, apiKey: "******1234" },
