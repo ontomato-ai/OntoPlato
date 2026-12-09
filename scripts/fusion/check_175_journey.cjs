@@ -84,7 +84,9 @@ const OUT = process.env.JOURNEY_OUT || '/out';
     }
     if (!syncFrame) throw new Error('sync frame did not mount');
     await syncFrame.locator('.sync-v2-nav').waitFor({ timeout: 20000 });
-    await syncFrame.locator('.sync-run-card').first().waitFor({ timeout: 25000 });
+    // The page keeps its original sections, so land on the task list explicitly.
+  await syncFrame.locator('.sync-v2-nav-item', { hasText: '同步任务' }).first().click().catch(() => {});
+  await syncFrame.locator('.sync-run-card').first().waitFor({ timeout: 25000 });
     const writeButtons = (await syncFrame.locator('button').allInnerTexts())
       .filter(text => /发起同步|删除|重试/.test(text));
     if (writeButtons.length) failures.push(`sync page exposed write actions: ${writeButtons.join(',')}`);
