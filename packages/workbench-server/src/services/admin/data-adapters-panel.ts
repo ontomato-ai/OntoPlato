@@ -1,4 +1,3 @@
-import { isDeepStrictEqual } from "node:util";
 import { presentedRegisteredDataRead, type RegisteredDataReadRegistration } from "../product-panels/registered-data-read";
 import { z } from "zod";
 import {
@@ -404,8 +403,8 @@ async function readOntologyOutline(host: DataQueryOperationHost): Promise<Ontolo
 
 /*
  * Built-in sources (`builtin: true`) are recognized and resolved by the data engine
- * (`BusinessConfigController.resolveBuiltInSources`). The panel shows them read-only and
- * submits the saved entries back unchanged; only the remaining sources are editable.
+ * (`BusinessConfigController.resolveBuiltInSources`). The panel only displays them; saves send the
+ * saved entries back unchanged, and only the remaining sources are editable.
  */
 function builtinSourcesOf(stored: MultiDataSourceDefinition | null): DataSourceEntry[] {
   return (stored?.dataSources ?? []).filter((entry) => entry.builtin === true);
@@ -1256,13 +1255,6 @@ export const dataAdaptersServerOperations: readonly PanelServerOperation[] = [
         const errors: FormFieldError[] = [];
         const storedBuiltinSources = builtinSourcesOf(config.multiDataSource);
         const builtinIds = new Set(storedBuiltinSources.map((entry) => entry.id));
-        if (!isDeepStrictEqual(values.builtinSources ?? [], builtinSourceRows(config.multiDataSource))) {
-          errors.push({
-            field: "/builtinSources",
-            code: "invalid_array",
-            message: t("panels.dataAdapters.errors.builtinSourceLocked"),
-          });
-        }
         const storedSourcesById = new Map(
           editableSourcesOf(config.multiDataSource).map((entry) => [entry.id, entry]),
         );

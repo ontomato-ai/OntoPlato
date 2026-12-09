@@ -1435,7 +1435,6 @@ export const it = {
   "panels.dataAdapters.errors.noDataSources": "Aggiungi almeno una sorgente dati.",
   "panels.dataAdapters.errors.sourceIdRequired": "Inserisci un ID sorgente.",
   "panels.dataAdapters.errors.duplicateSourceId": "L'ID sorgente \"{id}\" è già in uso.",
-  "panels.dataAdapters.errors.builtinSourceLocked": "Le sorgenti dati integrate non possono essere modificate né rimosse.",
   "panels.dataAdapters.errors.builtinSourceIdReserved": "L'ID sorgente \"{id}\" è riservato a una sorgente dati integrata.",
   "panels.dataAdapters.errors.unknownSource": "La sorgente dati \"{id}\" non è definita.",
   "panels.dataAdapters.errors.multiSourceRejected": "Configurazione multi-sorgente rifiutata: {details}",

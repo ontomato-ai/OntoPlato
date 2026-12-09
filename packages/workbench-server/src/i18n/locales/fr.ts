@@ -1439,7 +1439,6 @@ export const fr = {
   "panels.dataAdapters.errors.noDataSources": "Ajoutez au moins une source de données.",
   "panels.dataAdapters.errors.sourceIdRequired": "Saisissez un identifiant de source.",
   "panels.dataAdapters.errors.duplicateSourceId": "L'identifiant de source « {id} » est déjà utilisé.",
-  "panels.dataAdapters.errors.builtinSourceLocked": "Les sources de données intégrées ne peuvent pas être modifiées ni supprimées.",
   "panels.dataAdapters.errors.builtinSourceIdReserved": "L'identifiant de source « {id} » est réservé à une source de données intégrée.",
   "panels.dataAdapters.errors.unknownSource": "La source de données « {id} » n'est pas définie.",
   "panels.dataAdapters.errors.multiSourceRejected": "Configuration multi-sources refusée : {details}",

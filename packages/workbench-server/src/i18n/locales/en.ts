@@ -630,7 +630,6 @@ export const en = {
   "panels.dataAdapters.errors.noDataSources": "Add at least one data source.",
   "panels.dataAdapters.errors.sourceIdRequired": "Enter a source ID.",
   "panels.dataAdapters.errors.duplicateSourceId": "Source ID \"{id}\" is already used.",
-  "panels.dataAdapters.errors.builtinSourceLocked": "Built-in data sources can't be changed or removed.",
   "panels.dataAdapters.errors.builtinSourceIdReserved": "Source ID \"{id}\" is reserved for a built-in data source.",
   "panels.dataAdapters.errors.unknownSource": "Data source \"{id}\" is not defined.",
   "panels.dataAdapters.errors.multiSourceRejected": "Multi-source configuration rejected: {details}",

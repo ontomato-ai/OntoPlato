@@ -1350,7 +1350,6 @@ export const ar = {
   "panels.dataAdapters.errors.noDataSources": "أضف مصدر بيانات واحداً على الأقل.",
   "panels.dataAdapters.errors.sourceIdRequired": "أدخل معرف المصدر.",
   "panels.dataAdapters.errors.duplicateSourceId": "معرف المصدر \"{id}\" مستخدم بالفعل.",
-  "panels.dataAdapters.errors.builtinSourceLocked": "لا يمكن تغيير مصادر البيانات المدمجة أو إزالتها.",
   "panels.dataAdapters.errors.builtinSourceIdReserved": "معرف المصدر \"{id}\" محجوز لمصدر بيانات مدمج.",
   "panels.dataAdapters.errors.unknownSource": "مصدر البيانات \"{id}\" غير معرّف.",
   "panels.dataAdapters.errors.multiSourceRejected": "تم رفض إعدادات المصادر المتعددة: {details}",

@@ -1349,7 +1349,6 @@ export const ja = {
   "panels.dataAdapters.errors.noDataSources": "データソースを 1 件以上追加してください。",
   "panels.dataAdapters.errors.sourceIdRequired": "ソース ID を入力してください。",
   "panels.dataAdapters.errors.duplicateSourceId": "ソース ID「{id}」が重複しています。",
-  "panels.dataAdapters.errors.builtinSourceLocked": "組み込みデータソースは変更・削除できません。",
   "panels.dataAdapters.errors.builtinSourceIdReserved": "ソース ID「{id}」は組み込みデータソース用に予約されています。",
   "panels.dataAdapters.errors.unknownSource": "データソース「{id}」は定義されていません。",
   "panels.dataAdapters.errors.multiSourceRejected": "マルチソース設定が拒否されました: {details}",

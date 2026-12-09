@@ -1621,7 +1621,6 @@ export const zhCN = {
   "panels.dataAdapters.errors.noDataSources": "请至少添加一个数据源。",
   "panels.dataAdapters.errors.sourceIdRequired": "请填写数据源 ID。",
   "panels.dataAdapters.errors.duplicateSourceId": "数据源 ID“{id}”重复。",
-  "panels.dataAdapters.errors.builtinSourceLocked": "内置数据源不能修改或删除。",
   "panels.dataAdapters.errors.builtinSourceIdReserved": "数据源 ID“{id}”已被内置数据源占用。",
   "panels.dataAdapters.errors.unknownSource": "数据源“{id}”未定义。",
   "panels.dataAdapters.errors.multiSourceRejected": "多源配置校验未通过：{details}",

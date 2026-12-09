@@ -1414,7 +1414,6 @@ export const zhTW = {
   "panels.dataAdapters.errors.noDataSources": "請至少新增一個資料來源。",
   "panels.dataAdapters.errors.sourceIdRequired": "請輸入資料來源 ID。",
   "panels.dataAdapters.errors.duplicateSourceId": "資料來源 ID「{id}」重複。",
-  "panels.dataAdapters.errors.builtinSourceLocked": "內建資料來源不能修改或刪除。",
   "panels.dataAdapters.errors.builtinSourceIdReserved": "資料來源 ID「{id}」已被內建資料來源佔用。",
   "panels.dataAdapters.errors.unknownSource": "資料來源「{id}」未定義。",
   "panels.dataAdapters.errors.multiSourceRejected": "多來源設定驗證未通過：{details}",

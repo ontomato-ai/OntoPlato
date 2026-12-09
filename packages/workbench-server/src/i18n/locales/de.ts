@@ -1431,7 +1431,6 @@ export const de = {
   "panels.dataAdapters.errors.noDataSources": "Fügen Sie mindestens eine Datenquelle hinzu.",
   "panels.dataAdapters.errors.sourceIdRequired": "Geben Sie eine Quellen-ID ein.",
   "panels.dataAdapters.errors.duplicateSourceId": "Die Quellen-ID „{id}“ wird bereits verwendet.",
-  "panels.dataAdapters.errors.builtinSourceLocked": "Integrierte Datenquellen können nicht geändert oder entfernt werden.",
   "panels.dataAdapters.errors.builtinSourceIdReserved": "Die Quellen-ID „{id}“ ist für eine integrierte Datenquelle reserviert.",
   "panels.dataAdapters.errors.unknownSource": "Die Datenquelle „{id}“ ist nicht definiert.",
   "panels.dataAdapters.errors.multiSourceRejected": "Multi-Source-Konfiguration abgelehnt: {details}",

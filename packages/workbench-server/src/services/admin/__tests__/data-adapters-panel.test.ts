@@ -602,19 +602,15 @@ describe("built-in data sources", () => {
   });
 
   it.each([
-    ["removed", [], "/builtinSources"],
-    ["retyped", [{ ...ledgerRow, adapterType: "m3" }], "/builtinSources"],
-    ["relabelled", [{ ...ledgerRow, label: "Mine" }], "/builtinSources"],
-  ])("refuses a built-in source that is %s", async (_case, builtinSources, field) => {
-    const refused = await saveOp().execute(makeHost(), domainTarget, {
+    ["removed", []],
+    ["retyped", [{ ...ledgerRow, adapterType: "m3" }]],
+    ["relabelled", [{ ...ledgerRow, label: "Mine" }]],
+  ])("sends the saved built-in source back even when the displayed one is %s", async (_case, builtinSources) => {
+    const ok = await saveOp().execute(makeHost(), domainTarget, {
       values: { adapterMode: multiDataSourceType, builtinSources, dataSources: [crmRow] },
     }, "intent-b3");
-    expect(refused).toMatchObject({
-      kind: "refusal",
-      code: "INVALID_MULTI_DATA_SOURCE",
-      errors: [{ field, message: en["panels.dataAdapters.errors.builtinSourceLocked"] }],
-    });
-    expect(savedMultiBodies).toEqual([]);
+    expect(ok.kind).toBe("success");
+    expect((savedMultiBodies[0] as MultiDataSourceDefinition).dataSources[1]).toEqual(ledger);
   });
 
   it("refuses an editable source that takes over a built-in source ID", async () => {
