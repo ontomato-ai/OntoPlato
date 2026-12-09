@@ -1,0 +1,6 @@
+{
+  "name": "feishu-requirement-ledger",
+  "private": true,
+  "type": "commonjs",
+  "description": "Feishu Bitable requirement ledger: task bookkeeping CLI and agent skill. See SKILL.md and README.md."
+}

@@ -1,4 +1,4 @@
-﻿# AGENTS
+# AGENTS
 
 This repository is the unified OntoPlato monorepo.
 
@@ -15,7 +15,7 @@ This repository is the unified OntoPlato monorepo.
 | `docker/` & `dev/` | Container build Dockerfiles (`workbench`, `data-engine`, `gateway`) and local development Compose files (`postgres`, `gateway`). |
 | `docs/` | Public documentation, the single source for operators, developers, and AI agents: `docs/zh/` and `docs/en/` (kept in step), `docs/assets/` (diagrams), and `docs/design/` (product UI and agent-interaction design standards for contributors). |
 | `Makefile` | Root image build Makefile (`build`, `workbench`, `data-engine`, `agent-runtime`, `gateway`, `praxis`). |
-| `.github/` & `scripts/` | Public GitHub Actions workflows, Maven CI settings, GHCR image build/smoke/publish script (`scripts/registry.sh`), dev/build tooling, and script/workflow tests. |
+| `.github/` & `scripts/` | Public GitHub Actions workflows, Maven CI settings, GHCR image build/smoke/publish script (`scripts/registry.sh`), dev/build tooling, script/workflow tests, and the requirement ledger skill (`scripts/feishu-requirement-ledger/`). |
 | `CONTRIBUTING.md` & `SECURITY.md` | Contribution guidelines (including test writing rules and contributor license terms) and private security disclosure policy. |
 
 ## Engineering Conventions
@@ -35,6 +35,26 @@ This repository is public; every commit, pull request, and release artifact is v
 - **Credentials and secrets**: real passwords, API tokens, private keys, certificates, `.env` secrets, or internal secret paths.
 - **Customer names and customer-specific assets**: customer identifiers, proprietary/closed-source plugin bundles, or deployment-specific overrides.
 - **Misstated self-licensing**: the entire repository is governed by the modified Apache License 2.0 in root [`LICENSE`](LICENSE) (OCI `LicenseRef-OntoPlato`). Do not add standalone `LICENSE` files, pure Apache 2.0 badges, plain Apache 2.0 package/POM license fields, or prose claiming OntoPlato itself is under standard Apache 2.0; keep third-party license notices in root [`NOTICE`](NOTICE).
+
+## Requirement Ledger (task bookkeeping)
+
+Every non-trivial change is one record in the team requirement ledger (Feishu Bitable, operated
+through the skill in [`scripts/feishu-requirement-ledger/`](scripts/feishu-requirement-ledger/SKILL.md)).
+The ledger — not a scratch list — is the single source of truth for what is in flight, who owns it,
+and how far it got.
+
+1. **Before starting**, register the task (`--action add`): a verb-object title, the `模块`, a
+   description of "current problem → target → done criteria", priority and owner. Search first
+   (`--action list --query ...`, duplicate candidates in the add response) and update the existing
+   record instead of adding a duplicate.
+2. **After finishing**, close it out (`--action update`): set `状态` and `进度` to what actually
+   happened, and write a `备注` with what changed, what was verified, what remains, and the
+   commit/PR or files touched. A task is not done until its record says so.
+3. **Never** hand-write or invent `需求ID` (Feishu auto-numbers it, read-only), never delete records,
+   and never rewrite history: correct a record by updating fields.
+4. The grid view stays grouped by `模块` (`--action view --group-by 模块`); `doctor` checks it.
+5. Ledger coordinates live in the skill's local `config.json`, which is git-ignored and never
+   committed; each machine signs in with its own Feishu identity.
 
 ## Common Local Commands
 

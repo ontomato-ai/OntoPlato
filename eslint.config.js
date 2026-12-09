@@ -32,6 +32,8 @@ export default [
       "packages/data-adapters/**",
       "packages/data-adapter-test-support/**",
       "apps/data-engine/**",
+      // Standalone CommonJS operational tooling with its own offline selftest.
+      "scripts/feishu-requirement-ledger/**",
     ],
   },
   js.configs.recommended,

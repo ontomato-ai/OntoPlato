@@ -33,3 +33,7 @@ skills/*/ontoplato-report/licenses/
 
 docs/.vitepress/cache/
 docs/.vitepress/dist/
+
+# Requirement ledger skill: per-machine table coordinates and packaging output
+scripts/feishu-requirement-ledger/config.json
+scripts/feishu-requirement-ledger/dist/
