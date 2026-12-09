@@ -37,3 +37,5 @@ docs/.vitepress/dist/
 # Requirement ledger skill: per-machine table coordinates and packaging output
 scripts/feishu-requirement-ledger/config.json
 scripts/feishu-requirement-ledger/dist/
+# Requirement ledger skill: per-machine device-flow state
+scripts/feishu-requirement-ledger/_state/
