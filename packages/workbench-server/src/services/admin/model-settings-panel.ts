@@ -17,6 +17,7 @@ import {
   ontologyAgentModelSchema,
   ontologyAgentModelsSchema,
   ontologyAgentModelWriteSchema,
+  defaultApiBase,
   requiresApiBase,
   supportsEmbeddings,
   type ModelDescription,
@@ -113,22 +114,23 @@ function decodeOptionalModelSelection(value: unknown): unknown {
   return value === null || value === undefined || value === "" || value === NO_MODEL_SELECTED ? null : value;
 }
 
-/** Per-provider UI labels and default base URL placeholders. Validation rules live in `@ontomato/contracts/model-settings`. */
+/** Illustrative placeholders only for providers without an official default URL (`requiresApiBase === true`). */
+const REQUIRED_API_BASE_PLACEHOLDERS: Partial<Record<ModelProvider, string>> = {
+  azure: "https://<resource>.openai.azure.com",
+  custom_openai: "https://api.example.com/v1",
+};
+
+/** Per-provider UI labels and base URL placeholders sourced from `@ontomato/contracts/model-settings`. */
 export const PROVIDER_SPECS: Record<ModelProvider, {
   labelKey: string;
   apiBasePlaceholder: string;
-}> = {
-  openai: { labelKey: "panels.modelSettings.providers.openai", apiBasePlaceholder: "https://api.openai.com/v1" },
-  azure: { labelKey: "panels.modelSettings.providers.azure", apiBasePlaceholder: "https://<resource>.openai.azure.com" },
-  bigmodel: { labelKey: "panels.modelSettings.providers.bigmodel", apiBasePlaceholder: "https://open.bigmodel.cn/api/paas/v4" },
-  volcengine: { labelKey: "panels.modelSettings.providers.volcengine", apiBasePlaceholder: "https://ark.cn-beijing.volces.com/api/v3" },
-  deepseek: { labelKey: "panels.modelSettings.providers.deepseek", apiBasePlaceholder: "https://api.deepseek.com" },
-  dashscope: { labelKey: "panels.modelSettings.providers.dashscope", apiBasePlaceholder: "https://dashscope.aliyuncs.com/compatible-mode/v1" },
-  moonshot: { labelKey: "panels.modelSettings.providers.moonshot", apiBasePlaceholder: "https://api.moonshot.cn/v1" },
-  custom_openai: { labelKey: "panels.modelSettings.providers.custom_openai", apiBasePlaceholder: "https://api.example.com/v1" },
-  anthropic: { labelKey: "panels.modelSettings.providers.anthropic", apiBasePlaceholder: "https://api.anthropic.com" },
-  gemini: { labelKey: "panels.modelSettings.providers.gemini", apiBasePlaceholder: "https://generativelanguage.googleapis.com/v1beta" },
-};
+}> = Object.fromEntries(modelProviderSchema.options.map((provider) => [
+  provider,
+  {
+    labelKey: `panels.modelSettings.providers.${provider}`,
+    apiBasePlaceholder: defaultApiBase(provider) ?? REQUIRED_API_BASE_PLACEHOLDERS[provider] ?? "",
+  },
+])) as Record<ModelProvider, { labelKey: string; apiBasePlaceholder: string }>;
 
 const vectorRebuildAvailabilitySchema = z.object({ canRebuild: z.boolean() });
 
