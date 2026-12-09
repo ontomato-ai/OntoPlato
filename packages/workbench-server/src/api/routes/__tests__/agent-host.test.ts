@@ -163,7 +163,6 @@ beforeAll(async () => {
           stopReason: activeRunStatus === "running" ? null : "stop",
           errorMessage: null,
           answerMessageId: null,
-          workspaceCommit: null,
           resolvedSkills: [],
           definition: {
             engine: "pi",

@@ -278,8 +278,6 @@ export interface ShellRunChange {
   sessionId: string;
   runId: string;
   status: RuntimeRunStatus;
-  /** The workspace commit a stopped run saved; null while it runs and for a run that changed no file. */
-  workspaceCommit: string | null;
 }
 
 /** Context passed to the host's message action slot. */
@@ -288,7 +286,6 @@ export interface MessageActionContext {
   runId: string;
   messageId: string;
   text: string;
-  workspaceCommit: string | null;
   workspaceId?: string | null;
 }
 

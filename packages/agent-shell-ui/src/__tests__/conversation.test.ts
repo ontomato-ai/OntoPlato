@@ -21,7 +21,7 @@ const snapshot: AgentSessionRunSnapshotValue = {
   pendingQuestions: [],
   run: {
     id: runId, status: "running", stopReason: null, errorMessage: null, answerMessageId: null,
-    workspaceCommit: null, createdAt: time, finishedAt: null, process: [],
+    createdAt: time, finishedAt: null, process: [],
   },
   cursor: { runId, seq: 3, streamId },
   messages: [
@@ -53,8 +53,7 @@ describe("registered conversation projection", () => {
       message: { role: "assistant", content: [{ type: "text", text: "Hi there" }], stopReason: "stop", timestamp: 2 },
     }));
     reader.apply(frame(8, {
-      type: "agent_end", status: "stopped", stopReason: "stop", errorMessage: null, answerMessageId: replyId, workspaceCommit: null,
-    }));
+      type: "agent_end", status: "stopped", stopReason: "stop", errorMessage: null, answerMessageId: replyId,    }));
     expect(viewSnapshot(sessionId, reader.value)[1]).toMatchObject({
       running: false, answerMessageId: replyId, answerText: "Hi there", end: { stopReason: "stop" }, process: [],
     });

@@ -91,7 +91,7 @@ function runningSnapshot(sessionKey: string): RuntimeRunSnapshot {
     run: {
       id: runId, sessionId: sessionKey, status: "running", domainId: owner.domainId, correlationId: runId,
       language: "en", createdAt: time.toISOString(), finishedAt: null, stopReason: null, errorMessage: null,
-      answerMessageId: null, workspaceCommit: null, resolvedSkills: [],
+      answerMessageId: null, resolvedSkills: [],
       channel: {
         agent: { providerId: "workbench", agentId }, actor, authority: { classNames: [], executionKind: "live" },
         requestedBy: null, root: { session, runId }, userRecipient: { session, actor },

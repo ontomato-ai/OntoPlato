@@ -48,7 +48,7 @@ export function assistantHostDouble(
           pendingQuestions: [],
           run: {
             id: RUN, sessionId: SESSION, status: "stopped", stopReason: "stop", errorMessage: null, answerMessageId: null,
-            workspaceCommit: null, createdAt: new Date(0).toISOString(), finishedAt: null, resolvedSkills: [],
+            createdAt: new Date(0).toISOString(), finishedAt: null, resolvedSkills: [],
           },
           cursor: { runId: RUN, seq: 1, streamId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd" },
           messages: [], pendingMessages: [], toolExecutions: [], artifacts: [],

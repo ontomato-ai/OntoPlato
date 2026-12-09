@@ -14,12 +14,11 @@ import {
   APPLICATION_SYNC_BUILDER_SOURCE,
   APPLICATION_UPDATE_BUILDER_META,
 } from "@ontomato/contracts/platform-object-types";
-import { workspaceIdSchema, workspaceRestoreSchema } from "@ontomato/contracts/workspaces";
+import { workspaceCommitSchema, workspaceIdSchema, workspaceRestoreSchema } from "@ontomato/contracts/workspaces";
 import { supportedLocales, tForLocale } from "../../i18n";
 import { HttpError } from "../../utils/errors";
 import { applicationCatalogueClient, formatApplicationOpeningAccess } from "../product-panels/application-catalogue";
 import type { JavaPanelReadResult } from "../product-panels/java-panel-reads";
-import { panelOperationStore } from "../product-panels/operation-store";
 import type {
   PanelOperationAvailability,
   PanelOperationAvailabilityTarget,
@@ -43,7 +42,7 @@ import {
   getBuilderProject,
   getBuilderProjectStatus,
   listApplicationBuilderReleases,
-  prepareApplicationBuilderPublishCommit,
+  listBuilderUncommittedFiles,
   publishApplicationBuilderSource,
   restoreApplicationSourceCommit,
   rollbackApplicationBuilderRelease,
@@ -108,12 +107,27 @@ async function execute(run: () => Promise<SinglePanelOperationOutcome>): Promise
 }
 
 const PUBLISH_BLOCK_BY_CODE: Readonly<Record<string, string>> = {
-  WORKSPACE_BUSY: "busy",
   SOURCE_NOT_MATERIALIZED: "notMaterialized",
   APPLICATION_SOURCE_DRIFT: "driftBlocking",
   SOURCE_MERGE_CONFLICTS: "conflictsBlocking",
   COMMIT_NOT_PUBLISHABLE: "commitNotPublishable",
 };
+
+const MAX_LISTED_UNCOMMITTED = 20;
+
+function formatUncommittedDiscardWarning(locale: string | undefined, files: readonly string[]): string | null {
+  if (!files.length) return null;
+  const separator = locale?.toLowerCase().startsWith("zh") ? "、" : ", ";
+  const listed = files.slice(0, MAX_LISTED_UNCOMMITTED).join(separator);
+  if (files.length <= MAX_LISTED_UNCOMMITTED) {
+    return text(locale, "uncommittedDiscard", { files: listed });
+  }
+  return text(locale, "uncommittedDiscardMore", {
+    files: listed,
+    count: files.length,
+    more: files.length - MAX_LISTED_UNCOMMITTED,
+  });
+}
 
 const appActionBase = {
   kind: "action",
@@ -144,11 +158,10 @@ type BuilderStatus = Awaited<ReturnType<typeof readBuilderProjectStatus>>;
 const projectStatus = {
   live: false, read: (ctx: AuthorizedProjectContext, _domainId: string, locale?: string) => readBuilderProjectStatus(ctx, locale),
 };
-/** What a rollback is judged on: the workspace, the live application's drift and the current release. */
+/** What a rollback is judged on: the live application's drift and the current release. */
 const projectReleaseState = {
   live: true,
   read: async (ctx: AuthorizedProjectContext, domainId: string, locale?: string) => ({
-    busy: (await readBuilderProjectStatus(ctx, locale)).busy,
     drift: readBuilderProjectDrift(ctx, locale),
     currentReleaseId: ctx.published && ctx.project ? (await readBuilderSourceReleases(domainId, ctx))[0]?.id ?? null : null,
   }),
@@ -180,14 +193,14 @@ function blocked(key: string | undefined, locale?: string) {
 
 const syncAvailability: PanelOperationAvailability<undefined, boolean> = {
   read: builderProjectRead(projectStatus, ({ busy }) => busy),
-  refuse: ({ facts: busy, locale }) => blocked(busy ? "busy" : undefined, locale),
+  refuse: ({ facts: busy, locale }) => blocked(busy ? "busySync" : undefined, locale),
 };
 
 /** Only an unpublished draft deletes, and not while its workspace is busy; builder project rows carry both. */
 const deleteDraftAvailability: PanelOperationAvailability<undefined, { published: boolean; busy: boolean }> = {
   read: builderProjectRead(projectStatus, ({ published, busy }) => ({ published, busy })),
   row: row => ({ published: row.fields.published === true, busy: row.fields.busy === true }),
-  refuse: ({ facts: { published, busy }, locale }) => blocked(published ? "draftOnly" : busy ? "busy" : undefined, locale),
+  refuse: ({ facts: { published, busy }, locale }) => blocked(published ? "draftOnly" : busy ? "busyDeleteDraft" : undefined, locale),
 };
 
 const restoreAvailability: PanelOperationAvailability<undefined, BuilderStatus> = {
@@ -271,7 +284,7 @@ export const applicationBuilderServerOperations = [
         const detail = await getBuilderProjectStatus(initiator.owner, initiator.credentials, primaryKey);
         const loc = locale ?? initiator.credentials.locale;
         if (detail.published) throw new HttpError(409, text(loc, "draftOnly"), "APPLICATION_PUBLISHED");
-        if (detail.busy) throw new HttpError(409, text(loc, "busy"), "WORKSPACE_BUSY");
+        if (detail.busy) throw new HttpError(409, text(loc, "busyDeleteDraft"), "WORKSPACE_BUSY");
         let count = 0;
         if (detail.workspaceId) {
           const { assistantService } = await import("../assistant/service");
@@ -321,10 +334,13 @@ export const applicationBuilderServerOperations = [
         const detail = await getBuilderProjectStatus(initiator.owner, initiator.credentials, primaryKey);
         const loc = locale ?? initiator.credentials.locale;
         if (!detail.materialized) throw new HttpError(409, text(loc, "notMaterialized"), "SOURCE_NOT_MATERIALIZED");
-        if (detail.busy) throw new HttpError(409, text(loc, "busy"), "WORKSPACE_BUSY");
+        if (detail.busy) throw new HttpError(409, text(loc, "busyRestore"), "WORKSPACE_BUSY");
         if (commit === detail.headCommit) throw new HttpError(409, text(loc, "currentCommit"), "CURRENT_COMMIT");
+        const uncommitted = await listBuilderUncommittedFiles(initiator.owner, initiator.credentials, primaryKey);
+        const warning = formatUncommittedDiscardWarning(loc, uncommitted);
+        const base = text(loc, "restoreImpact", { name: detail.name, commit: commit.slice(0, 7) });
         return {
-          summary: text(loc, "restoreImpact", { name: detail.name, commit: commit.slice(0, 7) }),
+          summary: warning ? `${base} ${warning}` : base,
           total: 1,
           objects: [{ target: appRef(primaryKey), label: detail.name }],
         };
@@ -353,9 +369,14 @@ export const applicationBuilderServerOperations = [
         const { primaryKey } = appTarget.parse(call.target);
         const detail = await getBuilderProjectStatus(initiator.owner, initiator.credentials, primaryKey);
         const loc = locale ?? initiator.credentials.locale;
-        if (detail.busy) throw new HttpError(409, text(loc, "busy"), "WORKSPACE_BUSY");
+        if (detail.busy) throw new HttpError(409, text(loc, "busySync"), "WORKSPACE_BUSY");
+        const uncommitted = detail.materialized
+          ? await listBuilderUncommittedFiles(initiator.owner, initiator.credentials, primaryKey)
+          : [];
+        const warning = formatUncommittedDiscardWarning(loc, uncommitted);
+        const base = text(loc, "syncImpact", { name: detail.name });
         return {
-          summary: text(loc, "syncImpact", { name: detail.name }),
+          summary: warning ? `${base} ${warning}` : base,
           total: 1,
           objects: [{ target: appRef(primaryKey), label: detail.name }],
         };
@@ -382,22 +403,14 @@ export const applicationBuilderServerOperations = [
       const raw = panelFormSaveInputSchema.parse(call.input);
       const { appId, commit } = builderPublishFieldsSchema.parse(raw.values);
       let frozenCommit: string;
-      try {
-        frozenCommit = await prepareApplicationBuilderPublishCommit(
-          executor.owner,
-          executor.credentials,
-          appId,
-          commit ?? undefined,
-          agentRun.runId,
-        );
-      } catch (error) {
-        if (error instanceof HttpError && error.code) {
-          const blockKey = PUBLISH_BLOCK_BY_CODE[error.code];
-          if (blockKey) {
-            throw new HttpError(error.status, text(locale ?? executor.credentials.locale, blockKey), error.code, error.details);
-          }
+      if (commit) {
+        frozenCommit = workspaceCommitSchema.parse(commit);
+      } else {
+        const status = await getBuilderProjectStatus(executor.owner, executor.credentials, appId);
+        if (!status.materialized || !status.headCommit) {
+          throw new HttpError(409, text(locale ?? executor.credentials.locale, "notMaterialized"), "SOURCE_NOT_MATERIALIZED");
         }
-        throw error;
+        frozenCommit = workspaceCommitSchema.parse(status.headCommit);
       }
       return {
         ...call,
@@ -430,15 +443,12 @@ export const applicationBuilderServerOperations = [
         message: tForLocale(locale ?? executor.credentials.locale, "panels.confirmation.completedInDrawer"),
       };
     },
-    async execute({ initiator, executor }: PanelOperationHost, _target: PanelOperationTarget, input: Record<string, unknown>, intentId: string) {
+    async execute({ executor }: PanelOperationHost, _target: PanelOperationTarget, input: Record<string, unknown>) {
       return execute(async () => {
         const { appId, ...body } = builderPublishFieldsSchema.parse(draftInput(input));
-        // A conversation's page request carries its run, which may publish the workspace it is changing.
-        const record = await panelOperationStore.get(initiator.owner, intentId);
-        const runId = record.kind === "current" && record.intent.source.kind === "agent-page" ? record.intent.source.runId : undefined;
         let release;
         try {
-          release = await publishApplicationBuilderSource(executor.owner, executor.credentials, appId, body, runId);
+          release = await publishApplicationBuilderSource(executor.owner, executor.credentials, appId, body);
         } catch (error) {
           if (error instanceof HttpError && error.code) {
             const blockKey = PUBLISH_BLOCK_BY_CODE[error.code];
@@ -474,7 +484,6 @@ export const applicationBuilderServerOperations = [
           getBuilderProject(initiator.owner, initiator.credentials, primaryKey),
           listApplicationBuilderReleases(initiator.owner, initiator.credentials, primaryKey),
         ]);
-        if (detail.busy) throw new HttpError(409, text(loc, "busy"), "WORKSPACE_BUSY");
         if (detail.drift.hasDrift) throw new HttpError(409, text(loc, "driftBlocking"), "APPLICATION_SOURCE_DRIFT");
         if (detail.currentReleaseId === releaseId) throw new HttpError(409, text(loc, "currentRelease"), "CURRENT_RELEASE");
         const targetRelease = releases.find(r => r.id === releaseId);

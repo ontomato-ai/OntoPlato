@@ -6,7 +6,7 @@ This guide holds the technical details behind [SKILL.md](SKILL.md): connection, 
 
 Run `node <this-skill>/scripts/ontomato.mjs <command>`. JSON arguments accept inline JSON or `@file`; pass `--lang <tag>` for the response language.
 
-- **Inside the platform**: the runtime injects `ONTOMATO_WORKBENCH_URL`, `ONTOMATO_ONTOLOGY_URL`, and a session credential, and the CLI resolves the session workspace automatically. Edit the mounted `work/` directory directly; never import it back into itself, run `git commit`, or write credentials into it. The runtime records one commit automatically after a run with changes (using the first line of the user request) and creates no commit when unchanged.
+- **Inside the platform**: the runtime injects `ONTOMATO_WORKBENCH_URL`, `ONTOMATO_ONTOLOGY_URL`, and a session credential, and the CLI resolves the session workspace automatically. Edit the mounted `work/` directory directly; never import it back into itself, run `git commit`, or write credentials into it. Commit with `commit_files` (paths relative to `work/`) under the rules in [SKILL.md Publishing and synchronization](SKILL.md#publishing-and-synchronization).
 - **Outside the platform**: set `ONTOMATO_URL` to the deployment base URL (including any path prefix, or configure `envUrl` in `application.yml`) and supply `ONTOMATO_TK` (browser session token) or `ONTOMATO_API_KEY` (takes precedence). Follow [Check, preview, and publish](references/panel-authoring/recipes/register-and-open.md) to preview and publish local source.
 
 A workspace is the application source tree. Business definitions stay on the backend — never copy them into the workspace as a second source of truth, and keep downloaded docs or scratch files outside the source tree.
@@ -108,7 +108,7 @@ Run `panel check <application-root>` to validate source, bindings, and static as
 
 Preview the candidate in Application Builder and, with the user's agreement, release it through the page's registered **Publish** operation (confirmed in the conversation by default, without confirmation in full-auto sessions); if the platform reports drift, run **Sync**, resolve conflicts in source, and then publish. Open the declared entry afterward to verify.
 
-- **Inside the platform**: leaving the commit empty publishes the latest content; when this run requests the publish, the platform first commits this run's changes in `work/` and then publishes that commit. Publishing is not possible while another conversation is changing the application.
+- **Inside the platform**: publishing includes only committed content, and uncommitted changes are not published; leaving the commit empty publishes the latest commit.
 - **Outside the platform**: once `panel check` reports zero errors, run `panel register <app dir>`; the source becomes a new commit of the application's Application Builder project and is published under the same rules, as described in [Check, preview, and publish](references/panel-authoring/recipes/register-and-open.md).
 
 Constraints for legacy single-panel roots (`panel.json` + `panel.html` + `registration.json` — one panel per material, register nested child panels first, supply current positive `revision` on updates) are documented in [Check, preview, and publish](references/panel-authoring/recipes/register-and-open.md). Built-in panel checks are covered in [Platform development](references/platform-development.md#check-built-in-panels).

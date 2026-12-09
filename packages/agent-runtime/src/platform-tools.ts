@@ -23,6 +23,7 @@ import type {
   HarnessToolResult,
 } from "./adapters/contract";
 import { channelToolDeclaration } from "./channel";
+import { commitFilesToolDeclaration } from "./workspaces";
 import type { Scope } from "./store";
 
 export type PlatformToolPartialResult = HarnessToolPartialResult;
@@ -379,6 +380,7 @@ export interface DeclarePlatformToolsOptions {
   readonly mcpTools?: readonly RuntimeToolDeclaration[];
   readonly hasChannel: boolean;
   readonly hasPresentation: boolean;
+  readonly hasWorkspaceCommit?: boolean;
 }
 
 export interface PlatformToolSurface {
@@ -391,6 +393,7 @@ export function declarePlatformTools(options: DeclarePlatformToolsOptions): Plat
   const tools = [
     ...(options.mcpTools ?? []),
     ...(options.hasChannel ? [channelToolDeclaration()] : []),
+    ...(options.hasWorkspaceCommit ? [commitFilesToolDeclaration()] : []),
     ...(options.hasPresentation ? presentationToolDeclarations() : []),
   ].map((declaration) => runtimeToolDeclarationSchema.parse(declaration));
   assertUniquePlatformToolNames(tools);
@@ -401,6 +404,7 @@ export interface BindPlatformToolsOptions {
   readonly runId: string;
   readonly mcpTools?: readonly PlatformTool[];
   readonly channelTool?: PlatformTool;
+  readonly workspaceCommitTool?: PlatformTool;
   readonly presentationCallback?: RuntimePresentationCallback;
   readonly presentationBatch?: PresentationBatchController;
   readonly onNotViewingSession?: PresentationNotViewingSessionHandler;
@@ -449,6 +453,7 @@ export function bindPlatformTools(options: BindPlatformToolsOptions): BoundPlatf
   const surface = declarePlatformTools({
     mcpTools: options.mcpTools?.map((tool) => tool.declaration),
     hasChannel: Boolean(options.channelTool),
+    hasWorkspaceCommit: Boolean(options.workspaceCommitTool),
     hasPresentation: Boolean(options.presentationCallback),
   });
   const presentationBatch = options.presentationCallback
@@ -457,6 +462,7 @@ export function bindPlatformTools(options: BindPlatformToolsOptions): BoundPlatf
   const candidates: PlatformTool[] = [
     ...(options.mcpTools ?? []),
     ...(options.channelTool ? [options.channelTool] : []),
+    ...(options.workspaceCommitTool ? [options.workspaceCommitTool] : []),
     ...(options.presentationCallback
       ? createPresentationTools(
           options.runId,

@@ -21,9 +21,10 @@ import { appBuilderProjectStore, type AppBuilderProjectRow, type AppBuilderRelea
 import { applicationAssetsStore, type ApplicationAssetRecord } from "../../application-assets/store";
 import { readApplicationPreviewDescriptor } from "../preview-service";
 import {
-  authorizeBuilderProject, createDraftProject, deleteApplicationBuilderDraft, ensureMaterializedWorkspace, getBuilderProject,
-  prepareApplicationBuilderPublishCommit, publishApplicationBuilderSource, publishApplicationSourceFiles, readBuilderSourceFiles,
-  rollbackApplicationBuilderRelease, syncApplicationBuilderSource, updateDraftProjectMeta,
+  assertPublishedBuilderWorkspaceIdle, authorizeBuilderProject, createDraftProject, deleteApplicationBuilderDraft,
+  ensureMaterializedWorkspace, getBuilderProject, publishApplicationBuilderSource, publishApplicationSourceFiles,
+  readBuilderSourceFiles, restoreApplicationSourceCommit, rollbackApplicationBuilderRelease,
+  syncApplicationBuilderSource, updateDraftProjectMeta,
 } from "../project-service";
 import { decodeFileText, parseApplicationSource, serializeApplicationSource, type ApplicationSourceManifest } from "../source-codec";
 
@@ -102,7 +103,7 @@ const projects = new Map<string, AppBuilderProjectRow>();
 const claims = { panel: new Map<string, string>(), projection: new Map<string, string>() };
 const current = { panel: new Map<string, CurrentProductRow>(), projection: new Map<string, CurrentProductRow>() };
 const workspaces = new Map<string, {
-  slot: string; name: string; commits: Map<string, WorkspaceFile[]>; head: string; working: WorkspaceFile[]; activeRunId: string | null;
+  slot: string; name: string; commits: Map<string, WorkspaceFile[]>; head: string; working: WorkspaceFile[]; activeRunCount: number;
 }>();
 const appAssets = new Map<string, ApplicationAssetRecord[]>();
 const releases: AppBuilderReleaseRow[] = [];
@@ -156,32 +157,46 @@ const request = vi.fn(async function (
     return { states: targets.map(({ id, owner }) => {
       const workspace = workspaces.get(id);
       if (!workspace || workspace.slot !== owner) throw new HttpError(404, "Workspace not found", "NOT_FOUND");
-      return { id, activeRunId: null, updatedAt: date.toISOString() };
+      return { id, activeRunCount: workspace.activeRunCount, updatedAt: date.toISOString() };
     }) };
   }
   const [, , , existingId, action] = url.pathname.split("/");
   const id = existingId ?? randomUUID();
   if (!existingId && method === "POST") {
     const head = nextCommit();
-    workspaces.set(id, { slot: this.workspaceOwnerId!, name: body!.name!, head, commits: new Map([[head, []]]), working: [], activeRunId: null });
+    workspaces.set(id, { slot: this.workspaceOwnerId!, name: body!.name!, head, commits: new Map([[head, []]]), working: [], activeRunCount: 0 });
   }
   const ws = workspaces.get(id);
   if (!ws || ws.slot !== this.workspaceOwnerId) throw new HttpError(404, "Workspace not found", "NOT_FOUND");
   if (method === "DELETE") {
+    if (ws.activeRunCount > 0) throw new HttpError(409, "Workspace has an active run", "WORKSPACE_BUSY");
     timeline.push("workspace");
     workspaces.delete(id);
     return { sessionIds: [] };
   }
-  if (action === "commit") {
-    if (body!.runId !== ws.activeRunId) throw new HttpError(409, "Workspace is not held by this run", "WORKSPACE_BUSY");
-    if (ws.working !== ws.commits.get(ws.head)) {
-      ws.head = nextCommit();
-      ws.commits.set(ws.head, ws.working);
+  if (action === "uncommitted") {
+    const committed = new Map((ws.commits.get(ws.head) ?? []).map(f => [f.path, `${f.encoding}:${f.content}`]));
+    const working = new Map(ws.working.map(f => [f.path, `${f.encoding}:${f.content}`]));
+    const changed = new Set<string>();
+    for (const [filePath, val] of working) {
+      if (committed.get(filePath) !== val) changed.add(filePath);
     }
+    for (const filePath of committed.keys()) {
+      if (!working.has(filePath)) changed.add(filePath);
+    }
+    return { files: [...changed].sort((a, b) => a.localeCompare(b)) };
+  }
+  if (action === "restore") {
+    if (ws.activeRunCount > 0) throw new HttpError(409, "Workspace has an active run", "WORKSPACE_BUSY");
+    const targetFiles = ws.commits.get(body!.commit!);
+    if (!targetFiles) throw new HttpError(404, "Commit not found", "NOT_FOUND");
+    ws.head = nextCommit();
+    ws.working = targetFiles.map(f => ({ ...f }));
+    ws.commits.set(ws.head, ws.working);
     return { commit: ws.head };
   }
   if (action === "import") {
-    if (ws.activeRunId) throw new HttpError(409, "Workspace has an active run", "WORKSPACE_BUSY");
+    if (ws.activeRunCount > 0) throw new HttpError(409, "Workspace has an active run", "WORKSPACE_BUSY");
     let baselineCommit: string | undefined;
     if (body!.baseline) {
       baselineCommit = nextCommit();
@@ -197,7 +212,7 @@ const request = vi.fn(async function (
   if (!files) throw new Error("Unexpected commit");
   if (action === "export") return { commit: ref, files };
   if (action === "tree") return { files: files.map(file => ({ path: file.path, size: file.content.length })) };
-  return { id, name: ws.name, headCommit: ws.head, activeRunId: ws.activeRunId, createdAt: date.toISOString(), updatedAt: date.toISOString() };
+  return { id, name: ws.name, headCommit: ws.head, activeRunCount: ws.activeRunCount, createdAt: date.toISOString(), updatedAt: date.toISOString() };
 });
 
 beforeEach(() => {
@@ -562,7 +577,7 @@ it("lists without snapshots or source files and gates detail, publish and rollba
     .rejects.toMatchObject({ code: "APPLICATION_SOURCE_DRIFT", status: 409 });
 });
 
-it("publishes the latest head or the chosen commit, committing first only for the run that holds the workspace", async () => {
+it("publishes only committed content even while conversations are running and never commits uncommitted edits", async () => {
   published("app-run");
   const project = await ensureMaterializedWorkspace(owner, credentials, "app-run");
   const workspace = workspaces.get(project.workspaceId)!;
@@ -570,42 +585,39 @@ it("publishes the latest head or the chosen commit, committing first only for th
   const addNote = (name: string) => {
     workspace.working = [...workspace.working, { path: `notes/${name}.md`, encoding: "utf8", content: name }];
   };
-  addNote("finished-run");
-  const finished = nextCommit();
-  workspace.commits.set(finished, workspace.working);
-  workspace.head = finished;
+  addNote("committed-change");
+  const committed = nextCommit();
+  workspace.commits.set(committed, workspace.working);
+  workspace.head = committed;
 
-  expect(await publishApplicationBuilderSource(owner, credentials, "app-run", {})).toMatchObject({ commit: finished });
+  // Add an uncommitted edit in the working tree: publishing must NOT commit or export it.
+  addNote("uncommitted-draft");
+  expect(await publishApplicationBuilderSource(owner, credentials, "app-run", {})).toMatchObject({ commit: committed });
+  expect(workspace.head).toBe(committed);
+  expect(workspace.commits.get(committed)!.map(file => file.path)).toContain("notes/committed-change.md");
+  expect(workspace.commits.get(committed)!.map(file => file.path)).not.toContain("notes/uncommitted-draft.md");
   expect(await publishApplicationBuilderSource(owner, credentials, "app-run", { commit: initialized }))
     .toMatchObject({ commit: initialized });
 
-  const holder = randomUUID();
-  workspace.activeRunId = holder;
-  addNote("running");
-  await expect(publishApplicationBuilderSource(owner, credentials, "app-run", {}))
-    .rejects.toMatchObject({ status: 409, code: "WORKSPACE_BUSY" });
-  await expect(publishApplicationBuilderSource(owner, credentials, "app-run", {}, randomUUID()))
-    .rejects.toMatchObject({ status: 409, code: "WORKSPACE_BUSY" });
-  expect(workspace.head).toBe(finished);
+  // Even when multiple conversations are actively running, publishing succeeds using committed history only.
+  workspace.activeRunCount = 2;
+  const whileRunning = await publishApplicationBuilderSource(owner, credentials, "app-run", {});
+  expect(whileRunning.commit).toBe(committed);
+  expect(workspace.head).toBe(committed);
+  expect(workspace.commits.get(whileRunning.commit)!.map(file => file.path)).not.toContain("notes/uncommitted-draft.md");
+  expect(projects.get("app-run")!.lastSyncedCommit).toBe(whileRunning.commit);
+  expect(releases.map(item => item.commitId)).toEqual([committed, initialized, committed]);
 
-  const release = await publishApplicationBuilderSource(owner, credentials, "app-run", {}, holder);
-  expect(release.commit).not.toBe(finished);
-  expect(release.commit).toBe(workspace.head);
-  expect(workspace.commits.get(release.commit)!.map(file => file.path)).toContain("notes/running.md");
-  expect(projects.get("app-run")!.lastSyncedCommit).toBe(release.commit);
-  expect(releases.map(item => item.commitId)).toEqual([finished, initialized, release.commit]);
-
-  // Freezing a publish commit during the active run commits current changes and later edits do not leak into that frozen commit.
-  addNote("frozen-snapshot");
-  const frozen = await prepareApplicationBuilderPublishCommit(owner, credentials, "app-run", undefined, holder);
-  expect(frozen).toBe(workspace.head);
-  expect(workspace.commits.get(frozen)!.map(file => file.path)).toContain("notes/frozen-snapshot.md");
-
-  addNote("later-uncommitted-edit");
-  const frozenRelease = await publishApplicationBuilderSource(owner, credentials, "app-run", { commit: frozen }, holder);
-  expect(frozenRelease.commit).toBe(frozen);
-  expect(workspace.head).toBe(frozen);
-  expect(workspace.commits.get(frozen)!.map(file => file.path)).not.toContain("notes/later-uncommitted-edit.md");
+  // Agent page_action prepareCall freezes current HEAD without committing uncommitted working-tree edits.
+  const publishOp = applicationBuilderServerOperations.find(op => op.handlerRef === "applications.publishBuilderSource")!;
+  const preparedCall = await publishOp.prepareCall!(
+    { initiator: { owner, credentials }, executor: { owner, credentials }, locale: "en" } as PanelOperationHost,
+    { target: { kind: "draft" }, input: { values: { appId: "app-run", icon: "box" }, submittedFields: [] } },
+    { agentRun: { runId: randomUUID(), sessionId: randomUUID(), toolCallId: "tc-1" } },
+  );
+  expect((preparedCall.input.values as Record<string, unknown>).commit).toBe(committed);
+  expect(workspace.head).toBe(committed);
+  expect(request.mock.calls.some(([path]) => String(path).endsWith("/commit"))).toBe(false);
 });
 
 it("publishes a source tree from the CLI as a new commit of the builder project it creates from the live application", async () => {
@@ -674,6 +686,10 @@ it("preserves both sides through repeated synchronization and writes explicit ov
   const app = published("app-sync");
   const project = await ensureMaterializedWorkspace(owner, credentials, "app-sync");
   editWorkingPanel(project, "<section>Unpublished</section>\n");
+  // Commit the unpublished edit so sync merges committed HEAD against live changes.
+  const ws = workspaces.get(project.workspaceId)!;
+  ws.head = nextCommit();
+  ws.commits.set(ws.head, ws.working);
   app.declaration.names.en = "Renamed outside Builder";
   const merged = await syncApplicationBuilderSource(owner, credentials, "app-sync");
   expect(merged).toMatchObject({ hasConflicts: false, conflictFiles: [], mergedPaths: ["application.json"] });
@@ -690,6 +706,67 @@ it("preserves both sides through repeated synchronization and writes explicit ov
   expect(readWorkingPanel(project)).toMatch(/<<<<<<<[^\n]*\n<section>Unpublished<\/section>\n=======\n<section>Live<\/section>\n>>>>>>>/);
   await expect(publishApplicationBuilderSource(owner, credentials, "app-sync", { commit: conflict.commit }))
     .rejects.toMatchObject({ code: "SOURCE_MERGE_CONFLICTS" });
+});
+
+it("refuses whole-tree rewrites with localized busy reasons and lists uncommitted files before restore or sync", async () => {
+  const zhCredentials = { ...credentials, locale: "zh-CN" };
+  published("app-rewrite");
+  const project = await ensureMaterializedWorkspace(owner, zhCredentials, "app-rewrite");
+  const ws = workspaces.get(project.workspaceId)!;
+  const firstCommit = ws.head;
+  editWorkingPanel(project, "<section>Committed v2</section>\n");
+  ws.head = nextCommit();
+  ws.commits.set(ws.head, ws.working);
+
+  const draft = await createDraftProject(owner, zhCredentials, { name: "Busy draft" });
+  const draftWs = workspaces.get(draft.workspaceId)!;
+
+  // When conversations are active, every whole-tree rewrite refuses with 409 WORKSPACE_BUSY and localized reason.
+  ws.activeRunCount = 2;
+  draftWs.activeRunCount = 1;
+
+  await expect(restoreApplicationSourceCommit(owner, zhCredentials, "app-rewrite", firstCommit))
+    .rejects.toMatchObject({ status: 409, code: "WORKSPACE_BUSY", message: "有对话正在修改这个应用，等它结束后再恢复。" });
+  await expect(syncApplicationBuilderSource(owner, zhCredentials, "app-rewrite"))
+    .rejects.toMatchObject({ status: 409, code: "WORKSPACE_BUSY", message: "有对话正在修改这个应用，等它结束后再同步。" });
+  await expect(publishApplicationSourceFiles(owner, zhCredentials, "app-rewrite", ws.working))
+    .rejects.toMatchObject({ status: 409, code: "WORKSPACE_BUSY", message: "有对话正在修改这个应用，等它结束后再导入。" });
+  await expect(deleteApplicationBuilderDraft(owner, zhCredentials, draft.appId))
+    .rejects.toMatchObject({ status: 409, code: "WORKSPACE_BUSY", message: "有对话正在修改这个应用，等它结束后再删除草稿。" });
+  await expect(assertPublishedBuilderWorkspaceIdle(owner, zhCredentials, "app-rewrite"))
+    .rejects.toMatchObject({ status: 409, code: "WORKSPACE_BUSY", message: "有对话正在修改这个应用，等它结束后再删除应用。" });
+
+  // When idle with uncommitted working-tree changes, restore and sync inspect-impact list files that will be discarded.
+  ws.activeRunCount = 0;
+  ws.working = [
+    ...ws.working.map(f => f.path === panelPath ? { ...f, content: "<section>Uncommitted edit</section>\n" } : f),
+    { path: "notes/wip.md", encoding: "utf8", content: "draft" },
+  ];
+
+  const restoreOp = applicationBuilderServerOperations.find(op => op.handlerRef === "applications.restoreSourceCommit")!;
+  const syncOp = applicationBuilderServerOperations.find(op => op.handlerRef === "applications.syncBuilderSource")!;
+  const target = { kind: "object" as const, objectType: APPLICATION, primaryKey: "app-rewrite" };
+
+  const restoreImpactZh = await restoreOp.inspectImpact!.inspect(
+    { initiator: { owner, credentials: zhCredentials }, executor: { owner, credentials: zhCredentials }, locale: "zh-CN" } as PanelOperationHost,
+    [{ target, input: { commit: firstCommit } }],
+  );
+  expect(restoreImpactZh?.summary).toContain(panelPath);
+  expect(restoreImpactZh?.summary).toContain("notes/wip.md");
+  expect(restoreImpactZh?.summary).toContain("将被丢弃");
+
+  const syncImpactEn = await syncOp.inspectImpact!.inspect(
+    { initiator: { owner, credentials }, executor: { owner, credentials }, locale: "en" } as PanelOperationHost,
+    [{ target, input: {} }],
+  );
+  expect(syncImpactEn?.summary).toContain(panelPath);
+  expect(syncImpactEn?.summary).toContain("notes/wip.md");
+  expect(syncImpactEn?.summary).toContain("will be discarded");
+
+  // Once confirmed, restoring succeeds and discards the uncommitted edits.
+  const restored = await restoreApplicationSourceCommit(owner, zhCredentials, "app-rewrite", firstCommit);
+  expect(restored.commit).toBe(ws.head);
+  expect(ws.working.some(f => f.path === "notes/wip.md")).toBe(false);
 });
 
 it("keeps drafts private and shares published source only with maintainers, excluding connected apps", async () => {

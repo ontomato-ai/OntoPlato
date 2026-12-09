@@ -13,11 +13,12 @@ import {
 } from "@ontomato/contracts/product-panels";
 import {
   workspaceCommitSchema, workspaceExportSchema, workspaceSchema, workspaceSourceDiffResultSchema, workspaceStateBatchResponseSchema,
+  workspaceUncommittedSchema,
   type Workspace, type WorkspaceCommitPage,
   type WorkspaceFile, type WorkspaceTree,
 } from "@ontomato/contracts/workspaces";
 import { APPLICATION } from "@ontomato/contracts/platform-object-types";
-import { supportedLocales, resolveLocale } from "../../i18n";
+import { supportedLocales, resolveLocale, tForLocale } from "../../i18n";
 import { RuntimeClient } from "../../infrastructure/agent-runtime/client";
 import { transaction } from "../../infrastructure/postgres-transaction";
 import { findCurrentProduct, findCurrentProducts, type CurrentProductKind } from "../../infrastructure/product-current";
@@ -50,6 +51,27 @@ import { threeWayMergeFiles } from "./three-way-merge";
 const PREFERRED_FILES = [APPLICATION_SOURCE_FILE, "panel.json", "panel.html"];
 const logger = createLogger("app-builder-publication");
 
+type BusyReasonKey = "busyRestore" | "busySync" | "busyImport" | "busyDeleteDraft" | "busyDeleteApp";
+
+function busyError(locale: string | undefined, key: BusyReasonKey): HttpError {
+  return new HttpError(409, tForLocale(locale, `panels.appBuilder.${key}`), "WORKSPACE_BUSY");
+}
+
+async function rethrowWorkspaceBusy<T>(
+  locale: string | undefined,
+  key: BusyReasonKey,
+  fn: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await fn();
+  } catch (error) {
+    if (error instanceof HttpError && error.status === 409 && error.code === "WORKSPACE_BUSY") {
+      throw busyError(locale, key);
+    }
+    throw error;
+  }
+}
+
 export interface BuilderProjectSummary {
   appId: string;
   name: string;
@@ -59,7 +81,7 @@ export interface BuilderProjectSummary {
   published: boolean;
   workspaceId: string | null;
   busy: boolean;
-  activeRunId: string | null;
+  activeRunCount: number;
   updatedAt: string;
   canEditEntries: boolean;
 }
@@ -86,7 +108,7 @@ export interface BuilderProjectDetail extends BuilderProjectSummary {
   currentReleaseId: string | null;
 }
 
-/** Why the publish form cannot submit; a running conversation is judged on submit, where its own run may publish. */
+/** Why the publish form cannot submit. Publishing reads committed history and is not blocked by active runs. */
 export function builderPublishBlock(detail: BuilderProjectDetail) {
   if (!detail.materialized) return "notMaterialized";
   if (detail.drift.hasDrift) return "driftBlocking";
@@ -252,8 +274,8 @@ export async function mergeBuilderProjects(
       icon: draft.draftMeta.icon,
       published: false,
       workspaceId: draft.workspaceId,
-      busy: ws?.activeRunId !== null && ws?.activeRunId !== undefined,
-      activeRunId: ws?.activeRunId ?? null,
+      busy: (ws?.activeRunCount ?? 0) > 0,
+      activeRunCount: ws?.activeRunCount ?? 0,
       updatedAt: ws?.updatedAt ?? draft.updatedAt,
       canEditEntries: false,
     });
@@ -270,8 +292,8 @@ export async function mergeBuilderProjects(
       icon: row.icon,
       published: true,
       workspaceId: bound?.workspaceId ?? null,
-      busy: ws?.activeRunId !== null && ws?.activeRunId !== undefined,
-      activeRunId: ws?.activeRunId ?? null,
+      busy: (ws?.activeRunCount ?? 0) > 0,
+      activeRunCount: ws?.activeRunCount ?? 0,
       updatedAt: ws?.updatedAt ?? row.updatedAt ?? bound?.updatedAt ?? new Date(0).toISOString(),
       canEditEntries: row.canEditEntries,
     });
@@ -327,7 +349,8 @@ export async function readBuilderProjectStatus(ctx: AuthorizedProjectContext, lo
     published: ctx.published,
     materialized: workspace !== null,
     workspaceId,
-    busy: Boolean(workspace?.activeRunId),
+    busy: (workspace?.activeRunCount ?? 0) > 0,
+    activeRunCount: workspace?.activeRunCount ?? 0,
     headCommit: workspace?.headCommit ?? null,
   };
 }
@@ -399,8 +422,8 @@ export async function readBuilderProjectDetail(
     icon,
     published: ctx.published,
     workspaceId: project?.workspaceId ?? null,
-    busy: workspace?.activeRunId !== null && workspace?.activeRunId !== undefined,
-    activeRunId: workspace?.activeRunId ?? null,
+    busy: (workspace?.activeRunCount ?? 0) > 0,
+    activeRunCount: workspace?.activeRunCount ?? 0,
     updatedAt: workspace?.updatedAt ?? project?.updatedAt ?? new Date().toISOString(),
     canEditEntries: live?.applicationMeta.canEditEntries ?? false,
     sourceKind,
@@ -432,14 +455,13 @@ export function builderRestoreBlock(
   state: Pick<BuilderProjectDetail, "materialized" | "busy" | "headCommit">, commit: unknown,
 ) {
   if (!state.materialized) return "notMaterialized";
-  if (state.busy) return "busy";
+  if (state.busy) return "busyRestore";
   if (commit === state.headCommit) return "currentCommit";
 }
 
 export function builderRollbackBlock(
-  state: Pick<BuilderProjectDetail, "busy" | "drift" | "currentReleaseId">, releaseId: unknown,
+  state: Pick<BuilderProjectDetail, "drift" | "currentReleaseId">, releaseId: unknown,
 ) {
-  if (state.busy) return "busy";
   if (state.drift.hasDrift) return "driftBlocking";
   if (state.currentReleaseId && releaseId === state.currentReleaseId) return "currentRelease";
 }
@@ -590,7 +612,7 @@ export async function readBuilderSourceCommits(ctx: AuthorizedProjectContext, of
     ctx.runtime.request(`/v1/workspaces/${ctx.project.workspaceId}`).then(v => workspaceSchema.parse(v)),
     readBuilderCommitPage(ctx, offset, limit),
   ]);
-  return { headCommit: ws.headCommit, ...page, busy: Boolean(ws.activeRunId) };
+  return { headCommit: ws.headCommit, ...page, busy: ws.activeRunCount > 0 };
 }
 
 export async function readBuilderCommitPage(ctx: AuthorizedProjectContext, offset: number, limit: number) {
@@ -608,6 +630,18 @@ export async function readBuilderSourceDiff(ctx: AuthorizedProjectContext, targe
   ));
 }
 
+export async function listBuilderUncommittedFiles(
+  owner: AssistantOwner,
+  credentials: AssistantCredentials,
+  appId: string,
+): Promise<string[]> {
+  const ctx = await authorizeBuilderProject(owner, credentials, appId, { skipLiveRead: true });
+  if (!ctx.project) return [];
+  return workspaceUncommittedSchema.parse(
+    await ctx.runtime.request(`/v1/workspaces/${ctx.project.workspaceId}/uncommitted`),
+  ).files;
+}
+
 export async function restoreApplicationSourceCommit(
   owner: AssistantOwner,
   credentials: AssistantCredentials,
@@ -617,9 +651,10 @@ export async function restoreApplicationSourceCommit(
   const ctx = await authorizeBuilderProject(owner, credentials, appId, { skipLiveRead: true });
   if (!ctx.project) throw new HttpError(409, "No source history to restore", "SOURCE_NOT_MATERIALIZED");
   const ws = workspaceSchema.parse(await ctx.runtime.request(`/v1/workspaces/${ctx.project.workspaceId}`));
-  if (ws.activeRunId) throw new HttpError(409, "A conversation is currently modifying this application", "WORKSPACE_BUSY");
+  if (ws.activeRunCount > 0) throw busyError(credentials.locale, "busyRestore");
   const saved = z.object({ commit: workspaceCommitSchema }).parse(
-    await ctx.runtime.request(`/v1/workspaces/${ctx.project.workspaceId}/restore`, "POST", { commit }),
+    await rethrowWorkspaceBusy(credentials.locale, "busyRestore", () =>
+      ctx.runtime.request(`/v1/workspaces/${ctx.project!.workspaceId}/restore`, "POST", { commit })),
   );
   return saved;
 }
@@ -627,8 +662,9 @@ export async function restoreApplicationSourceCommit(
 /**
  * Synchronizes current live platform definitions into the application's source repository
  * using a 3-way merge anchored at `last_synced_commit`.
- * Preserves unpublished local changes alongside platform edits; emits standard conflict markers
- * on overlapping divergent changes and returns the list of conflicted files.
+ * Preserves committed unpublished changes alongside platform edits; discards uncommitted working-tree
+ * edits after user confirmation, emits standard conflict markers on overlapping divergent changes,
+ * and returns the list of conflicted files.
  */
 export async function syncApplicationBuilderSource(
   owner: AssistantOwner,
@@ -652,8 +688,8 @@ export async function syncApplicationBuilderSource(
   }
 
   const ws = workspaceSchema.parse(await runtime.request(`/v1/workspaces/${existing.workspaceId}`));
-  if (ws.activeRunId) {
-    throw new HttpError(409, "A conversation is currently modifying this application", "WORKSPACE_BUSY");
+  if (ws.activeRunCount > 0) {
+    throw busyError(credentials.locale, "busySync");
   }
 
   const live = await readLiveApplicationSnapshot(owner.domainId, appId, credentials, { claimUnclaimed: true });
@@ -664,7 +700,7 @@ export async function syncApplicationBuilderSource(
     existing.lastSyncedCommit
       ? readWorkspaceFiles(runtime, existing.workspaceId, existing.lastSyncedCommit)
       : Promise.resolve<WorkspaceFile[]>([]),
-    readWorkspaceFiles(runtime, existing.workspaceId),
+    readWorkspaceFiles(runtime, existing.workspaceId, ws.headCommit),
   ]);
   const theirsFiles = serializeApplicationSource(live.snapshot);
 
@@ -674,11 +710,12 @@ export async function syncApplicationBuilderSource(
     : "Sync current definition from platform";
 
   const saved = z.object({ commit: workspaceCommitSchema, baselineCommit: workspaceCommitSchema }).parse(
-    await runtime.request(`/v1/workspaces/${existing.workspaceId}/import`, "POST", {
-      files: merged.files,
-      baseline: theirsFiles,
-      message,
-    }),
+    await rethrowWorkspaceBusy(credentials.locale, "busySync", () =>
+      runtime.request(`/v1/workspaces/${existing.workspaceId}/import`, "POST", {
+        files: merged.files,
+        baseline: theirsFiles,
+        message,
+      })),
   );
 
   await appBuilderProjectStore.markSynced(owner.domainId, appId, liveFingerprint, saved.baselineCommit, false);
@@ -890,45 +927,10 @@ async function applyPanelSourceToPlatform(
 }
 
 /**
- * Resolves and freezes the concrete commit SHA for an agent-initiated publish confirmation: when no explicit commit
- * was chosen, commits the active run's working-tree edits (if that run holds the workspace) and returns the resulting
- * head commit SHA so confirming later always publishes the exact commit shown to the user.
- */
-export async function prepareApplicationBuilderPublishCommit(
-  owner: AssistantOwner,
-  credentials: AssistantCredentials,
-  appId: string,
-  requestedCommit: string | null | undefined,
-  runId?: string,
-): Promise<string> {
-  if (requestedCommit) return workspaceCommitSchema.parse(requestedCommit);
-  const ctx = await authorizeBuilderProject(owner, credentials, appId, { skipLiveRead: true });
-  if (!ctx.project) {
-    throw new HttpError(409, "No source repository exists to publish", "SOURCE_NOT_MATERIALIZED");
-  }
-  const workspacePath = `/v1/workspaces/${ctx.project.workspaceId}`;
-  const ws = workspaceSchema.parse(await ctx.runtime.request(workspacePath));
-  if (ws.activeRunId !== null && ws.activeRunId !== runId) {
-    throw new HttpError(409, "A conversation is currently modifying this application", "WORKSPACE_BUSY");
-  }
-  const commit = ws.activeRunId === null
-    ? ws.headCommit
-    : z.object({ commit: workspaceCommitSchema }).parse(
-        await ctx.runtime.request(`${workspacePath}/commit`, "POST", { runId: ws.activeRunId }),
-      ).commit;
-  if (!commit) {
-    throw new HttpError(409, "No source repository exists to publish", "SOURCE_NOT_MATERIALIZED");
-  }
-  return workspaceCommitSchema.parse(commit);
-}
-
-/**
- * Publishes a commit of the application's source repository to the live platform: the chosen commit, or the latest
- * head when none is chosen. `runId` is the conversation run that asked for the publish; when it is the run holding the
- * workspace and no commit was pre-frozen, its current changes are committed first, the same way its end would commit
- * them.
+ * Publishes a committed revision of the application's source repository to the live platform:
+ * the chosen commit, or the latest HEAD commit when none is chosen. Uncommitted working-tree
+ * changes are never published, and active conversations do not block publishing.
  * Enforces:
- * - No other active agent run (`WORKSPACE_BUSY`).
  * - No unresolved 3-way merge conflict markers (`SOURCE_MERGE_CONFLICTS`).
  * - Server-side drift gate for published apps (`409 APPLICATION_SOURCE_DRIFT` with `driftItems`).
  * - Single-application resource ownership (`409 RESOURCE_OWNED_BY_ANOTHER_APP`).
@@ -938,7 +940,6 @@ export async function publishApplicationBuilderSource(
   credentials: AssistantCredentials,
   appId: string,
   input: { commit?: string | null; name?: string; icon?: string },
-  runId?: string,
 ): Promise<BuilderPublication> {
   const ctx = await authorizeBuilderProject(owner, credentials, appId);
   if (!ctx.project) {
@@ -946,9 +947,6 @@ export async function publishApplicationBuilderSource(
   }
   const workspacePath = `/v1/workspaces/${ctx.project.workspaceId}`;
   const ws = workspaceSchema.parse(await ctx.runtime.request(workspacePath));
-  if (ws.activeRunId !== null && ws.activeRunId !== runId) {
-    throw new HttpError(409, "A conversation is currently modifying this application", "WORKSPACE_BUSY");
-  }
 
   // Enforce server-side drift gate BEFORE touching any live resource.
   if (ctx.published && ctx.live && ctx.project.lastSyncedFingerprint) {
@@ -973,11 +971,7 @@ export async function publishApplicationBuilderSource(
     }
   }
 
-  const commit = input.commit ?? (
-    ws.activeRunId === null ? ws.headCommit : z.object({ commit: workspaceCommitSchema }).parse(
-      await ctx.runtime.request(`${workspacePath}/commit`, "POST", { runId: ws.activeRunId }),
-    ).commit
-  );
+  const commit = input.commit ?? ws.headCommit;
   const exported = workspaceExportSchema.parse(await ctx.runtime.request(`${workspacePath}/export`, "POST", { commit }));
   const conflicted = detectConflictMarkers(exported.files);
   if (conflicted.length > 0) {
@@ -1065,10 +1059,11 @@ export async function publishApplicationSourceFiles(
 ): Promise<BuilderPublication> {
   const project = await ensureMaterializedWorkspace(owner, credentials, appId);
   const { commit } = z.object({ commit: workspaceCommitSchema }).parse(
-    await appRuntimeClient(owner, appId).request(`/v1/workspaces/${project.workspaceId}/import`, "POST", {
-      files,
-      message: "Import application source",
-    }),
+    await rethrowWorkspaceBusy(credentials.locale, "busyImport", () =>
+      appRuntimeClient(owner, appId).request(`/v1/workspaces/${project.workspaceId}/import`, "POST", {
+        files,
+        message: "Import application source",
+      })),
   );
   return publishApplicationBuilderSource(owner, credentials, appId, { commit });
 }
@@ -1107,9 +1102,14 @@ export function readBuilderSourceReleases(domainId: string, ctx: AuthorizedProje
   return appBuilderProjectStore.listReleases(domainId, ctx.appId);
 }
 
-async function assertBuilderWorkspaceIdle(runtime: RuntimeClient, workspaceId: string) {
+async function assertBuilderWorkspaceIdle(
+  runtime: RuntimeClient,
+  workspaceId: string,
+  locale: string | undefined,
+  reasonKey: BusyReasonKey,
+) {
   const workspace = workspaceSchema.parse(await runtime.request(`/v1/workspaces/${workspaceId}`));
-  if (workspace.activeRunId) throw new HttpError(409, "A conversation is currently modifying this application", "WORKSPACE_BUSY");
+  if (workspace.activeRunCount > 0) throw busyError(locale, reasonKey);
 }
 
 export async function assertPublishedBuilderWorkspaceIdle(owner: AssistantOwner, credentials: AssistantCredentials, appId: string) {
@@ -1117,7 +1117,7 @@ export async function assertPublishedBuilderWorkspaceIdle(owner: AssistantOwner,
   if (!project || project.draftMeta) return;
   const application = await applicationCatalogueClient(credentials).record(appId);
   if (!application.canMaintain) throw new HttpError(403, "Application edit permission required", "PRODUCT_FORBIDDEN");
-  await assertBuilderWorkspaceIdle(appRuntimeClient(owner, appId), project.workspaceId);
+  await assertBuilderWorkspaceIdle(appRuntimeClient(owner, appId), project.workspaceId, credentials.locale, "busyDeleteApp");
 }
 
 /** Deletes an unpublished draft project (creator-only). */
@@ -1130,7 +1130,7 @@ export async function deleteApplicationBuilderDraft(
   if (ctx.published || !ctx.project?.draftMeta) {
     throw new HttpError(409, "Use applications.delete to remove a published application", "APPLICATION_PUBLISHED");
   }
-  await assertBuilderWorkspaceIdle(ctx.runtime, ctx.project.workspaceId);
+  await assertBuilderWorkspaceIdle(ctx.runtime, ctx.project.workspaceId, credentials.locale, "busyDeleteDraft");
   await cleanupApplicationBuilderArtifacts(owner, credentials, appId);
 }
 
@@ -1147,7 +1147,9 @@ export async function cleanupApplicationBuilderArtifacts(
   const project = await appBuilderProjectStore.findByAppId(owner.domainId, appId);
   if (project) {
     const runtime = appRuntimeClient(owner, appId);
-    await runtime.request(`/v1/workspaces/${project.workspaceId}`, "DELETE");
+    const reasonKey: BusyReasonKey = project.draftMeta ? "busyDeleteDraft" : "busyDeleteApp";
+    await rethrowWorkspaceBusy(credentials.locale, reasonKey, () =>
+      runtime.request(`/v1/workspaces/${project.workspaceId}`, "DELETE"));
     const { assistantService } = await import("../assistant/service");
     await assistantService.deleteWorkspaceSessions(owner.domainId, project.workspaceId);
   }

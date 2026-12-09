@@ -138,8 +138,8 @@ interface ServerOperation extends OperationInputDescription {
   candidatePreview?: true;
   inspectImpact?: PanelImpactInspector;
   /**
-   * Optional owner normalization when preparing an intent (e.g. committing an active run and freezing a concrete
-   * version into the call so later confirmation executes the exact snapshot the user approved).
+   * Optional owner normalization when preparing an intent (e.g. freezing the latest committed
+   * revision into the call so later confirmation executes the exact snapshot the user approved).
    */
   prepareCall?(
     host: PanelOperationHost,

@@ -64,7 +64,6 @@ const messageActionScope = computed<MessageActionContext>(() => ({
   runId: props.item.runId,
   messageId: props.item.answerMessageId!,
   text: props.item.answerText,
-  workspaceCommit: props.item.workspaceCommit,
   workspaceId: shell.workspaceId,
 }));
 const target = computed(() =>

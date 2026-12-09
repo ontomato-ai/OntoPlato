@@ -43,7 +43,6 @@ const run: RuntimeRun = {
   stopReason: null,
   errorMessage: null,
   answerMessageId: null,
-  workspaceCommit: null,
   resolvedSkills: [],
   environment: { values: {}, secretNames: [] },
 };
@@ -231,7 +230,7 @@ it("publishes settlement events after volatile positions", async () => {
   const store = {
     run: async () => state,
     finish: async (...args: unknown[]) => {
-      const nextSequence = args[5] as (() => number) | undefined;
+      const nextSequence = args[4] as (() => number) | undefined;
       if (!nextSequence) throw new Error("Settlement did not receive the live sequence");
       persisted.push(envelope({
         type: "agent_end",
@@ -240,7 +239,6 @@ it("publishes settlement events after volatile positions", async () => {
         stopReason: "stop",
         errorMessage: null,
         answerMessageId: null,
-        workspaceCommit: null,
       }, nextSequence()));
       state.run = { ...run, status: "stopped", stopReason: "stop", finishedAt: new Date(1).toISOString() };
       state.seq = persisted.at(-1)!.cursor.seq;
@@ -249,7 +247,6 @@ it("publishes settlement events after volatile positions", async () => {
   };
   const runtime = fixtureRuntime(store, active);
   Object.assign(runtime, {
-    workspaces: { saveSession: async () => null },
     sessionEngines: { settled: async () => {} },
     channel: { nextLocked: async () => undefined, stopped: async () => {} },
     waiters: new Map(),

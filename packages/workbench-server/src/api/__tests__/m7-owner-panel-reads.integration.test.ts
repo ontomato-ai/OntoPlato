@@ -384,7 +384,6 @@ beforeAll(async () => {
         stopReason: "stop",
         errorMessage: null,
         answerMessageId: msgId,
-        workspaceCommit: null,
         resolvedSkills: [],
         environment: { values: {}, secretNames: [] },
         definition: {
