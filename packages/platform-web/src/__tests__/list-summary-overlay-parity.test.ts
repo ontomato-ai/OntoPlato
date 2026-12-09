@@ -960,7 +960,7 @@ describe("ObjectList / ObjectSummary / ObjectTitle / SdkOverlay parity pack", ()
     expect(typeof detailScopes[0].collapse).toBe("function");
   });
 
-  it("EM-04 & EM-05: supports per-(rowKey, actionId) busy isolation, declarative column.resultFrom, platform readOperation message toast, curated icons, and 5-level tone buttons", async () => {
+  it("EM-04 & EM-05: supports per-(rowKey, actionId) busy isolation, declarative column.resultFrom, readOperation toast only without row rendering, curated icons, and 5-level tone buttons", async () => {
     expect(curatedIcon("RefreshCw")).not.toBeNull();
     expect(curatedIcon("Plug")).not.toBeNull();
     expect(curatedIcon("Pencil")).not.toBeNull();
@@ -970,7 +970,12 @@ describe("ObjectList / ObjectSummary / ObjectTitle / SdkOverlay parity pack", ()
     const pendingProbe2 = deferred<PanelReadOperationResult>();
     const readOpMock = vi.fn()
       .mockReturnValueOnce(pendingProbe1.promise)
-      .mockReturnValueOnce(pendingProbe2.promise);
+      .mockReturnValueOnce(pendingProbe2.promise)
+      .mockResolvedValueOnce({
+        kind: "json",
+        value: { ok: true },
+        message: "Standalone read completed",
+      } satisfies PanelReadOperationResult);
     const notifyMock = vi.fn();
 
     const sharedManifest = panelManifestSchema.parse({
@@ -1077,7 +1082,8 @@ describe("ObjectList / ObjectSummary / ObjectTitle / SdkOverlay parity pack", ()
     expect(readOpMock).toHaveBeenCalledTimes(1);
 
     // Resolve with toned object value and top-level read `message`:
-    // cell derives display text and value-carried tone, bottom JSON dump is suppressed, and platform layer notifies toast.
+    // cell derives display text and value-carried tone, bottom JSON dump is suppressed, and the already-rendered
+    // result does not also produce a duplicate toast.
     pendingProbe1.resolve({
       kind: "json",
       value: { reachable: true, status: { label: "Reachable", tone: "success" } },
@@ -1092,8 +1098,7 @@ describe("ObjectList / ObjectSummary / ObjectTitle / SdkOverlay parity pack", ()
     expect(row1Tag.attributes("data-tone")).toBe("success");
     expect(wrapper.findAll("tbody tr")[1].find("td").text()).toContain("unknown");
     expect(wrapper.find(".sdk-object-list-op-feedback").exists()).toBe(false);
-    expect(notifyMock).toHaveBeenCalledTimes(1);
-    expect(notifyMock).toHaveBeenCalledWith({ kind: "success", text: "Connection verified" });
+    expect(notifyMock).not.toHaveBeenCalled();
 
     // Trigger probe on row 2 and fail: row 2 cell shows error message with automatic `danger` tone.
     await row2Buttons[0].trigger("click");
@@ -1104,6 +1109,27 @@ describe("ObjectList / ObjectSummary / ObjectTitle / SdkOverlay parity pack", ()
     expect(row2Tag.exists()).toBe(true);
     expect(row2Tag.text()).toBe("Connection timed out");
     expect(row2Tag.attributes("data-tone")).toBe("danger");
+
+    // A read result that no row column or expanded detail renders still keeps the platform toast.
+    const { wrapper: fallbackWrapper } = mountObjectList({
+      sharedInstance,
+      datumState: shallowRef<MemberDataState>({ status: "ready", value: rows as never }),
+      declaredOps: {
+        probe: { operation: { kind: "PlatformOperation", id: "mcp.probe" } },
+      },
+      admittedOps: { probe: probeOp },
+      props: {
+        layout: "table",
+        columns: [{ key: "status", label: "Status" }],
+        rowActions,
+      },
+    });
+    await flushPromises();
+    await fallbackWrapper.findAll("tbody tr")[0].findAll(".sdk-object-list-action-btn")[0].trigger("click");
+    await flushPromises();
+    expect(notifyMock).toHaveBeenCalledTimes(1);
+    expect(notifyMock).toHaveBeenCalledWith({ kind: "success", text: "Standalone read completed" });
+    expect(fallbackWrapper.find(".sdk-object-list-op-feedback").exists()).toBe(true);
   });
 
   it("PanelInstance.readOperation notifies result.message uniformly across OperationButton and honors notifySuccess: false", async () => {
