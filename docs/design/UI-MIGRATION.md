@@ -1,5 +1,34 @@
 # UI review ledger
 
+## Episteme P0–P2 verification — 2026-12-09
+
+Status: **In progress**, not full functional or visual acceptance.
+
+Workspace typechecking and lint passed (lint retains existing warnings). The workspace test command
+passed outside the loopback-restricted sandbox, including 181 web test files and 1030 web tests.
+Two additional Evolution component tests verify that connector denial does not hide notifications and
+that leaving a dirty source form requires confirmation. Twenty-eight selected Episteme Java tests
+passed with JVM agent attachment available, including the real Jackson HTTP boundary, source access,
+workflow, history, extraction, and governance checks. Java reactor packaging and production web
+packaging passed. Changed governance components pass targeted lint.
+
+These checks do not establish full P0–P2 acceptance. A follow-up outside the sandbox confirmed that
+Docker is available; the earlier unavailable result was caused by sandbox access, not a stopped
+daemon. Saved credentials for the isolated acceptance domain were located without displaying them.
+The repeatable lifecycle acceptance passed against the isolated workbench on loopback port 18090:
+draft, publish, immutable versions, concurrent and sequential deduplication, paragraph differences,
+keyword/vector/hybrid retrieval, expiry, and offline state. This result covers that deployed runtime;
+it does not verify that the latest uncommitted P2 sources have been deployed there.
+
+The complete current-source database/model/API/MCP matrix, populated visual inspection, both themes,
+narrow views, keyboard focus and 200% browser zoom remain pending. Earlier acceptance records are
+historical evidence, not current-run results.
+
+P2 still lacks creation of actual Definition, Metric View, Workflow and Skill drafts from reviewed
+proposals; scheduled Connector sync and collaborative document adapters are also incomplete.
+The script-check command stops at eight stale generated/mirrored skill files outside Episteme;
+those unrelated files were left unchanged. No full acceptance status is granted by this pass.
+
 This ledger records page-by-page implementation and acceptance against [DESIGN.md](DESIGN.md).
 An implemented change is not full page acceptance. Pages not listed have not been reviewed in this pass.
 

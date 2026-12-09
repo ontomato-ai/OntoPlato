@@ -520,6 +520,8 @@ public class DomainIdentityContractTest {
                     new PresetAgentPolicies(authorizationStore, presetRoles),
                     entryPolicies);
             field(domainSvc, "adminService", admin);
+            field(domainSvc, "episteme", org.mockito.Mockito.mock(
+                    io.ontomato.dataengine.episteme.EpistemeStartupReconciler.class));
             field(domainSvc, "transactions", new TransactionTemplate(new PseudoTransactionManager()));
             field(domainSvc, "businessConfigService", stub(BusinessConfigService.class, (name, args) -> null));
             field(domainSvc, "praxisDomainProvisioner", praxisProvisioner);

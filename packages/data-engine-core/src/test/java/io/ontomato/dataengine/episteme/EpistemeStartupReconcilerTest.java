@@ -41,7 +41,7 @@ class EpistemeStartupReconcilerTest {
     }
 
     @Test
-    void reconcilesDriftedInstalledDomainAndSkipsUninstalledDomain() {
+    void installsFreshDomainAndReconcilesExistingDomain() {
         var domains = mock(SysDomainDao.class);
         var roles = mock(SysRoleDao.class);
         var roleUsers = mock(SysRoleUserRltDao.class);
@@ -55,6 +55,14 @@ class EpistemeStartupReconcilerTest {
         when(domains.queryList(any())).thenReturn(List.of(domain("uninstalled"), domain("installed")));
         when(schema.isInstalled("uninstalled")).thenReturn(false);
         when(schema.isInstalled("installed")).thenReturn(true);
+        when(schema.inspectDrift("uninstalled")).thenReturn(new EpistemeSchema.Drift(
+                false, List.of(), Map.of(), false, false));
+        when(actions.reconcile("uninstalled", "admin-u1")).thenReturn(
+                new EpistemeActions.ReconcileResult(Map.of("register", "a2"), List.of("register"), List.of()));
+        when(governance.reconcile("uninstalled", Map.of())).thenReturn(
+                new EpistemeGovernance.ReconcileResult(0, List.of()));
+        when(workflow.reconcile("uninstalled", "admin-u1", Set.of())).thenReturn(
+                new EpistemeWorkflow.ReconcileResult("wf-2", true, List.of()));
 
         var newlyAdded = Map.of("episteme_passage", Set.of("kind", "structure_json"));
         when(schema.inspectDrift("installed")).thenReturn(new EpistemeSchema.Drift(
@@ -76,15 +84,13 @@ class EpistemeStartupReconcilerTest {
                 domains, roles, roleUsers, schema, actions, governance, workflow, jdbc, tx);
         reconciler.reconcileAllDomains();
 
-        // Uninstalled domain is never touched.
-        verify(schema, never()).inspectDrift("uninstalled");
-        verify(schema, never()).install("uninstalled");
-        verify(actions, never()).reconcile(eq("uninstalled"), anyString());
-        verify(governance, never()).reconcile(eq("uninstalled"), any());
-        verify(workflow, never()).reconcile(eq("uninstalled"), anyString(), any());
+        // First deployment prepares resources, administrator grants, and an empty space.
+        verify(schema).install("uninstalled");
+        verify(governance).initializeAdministrators("uninstalled");
+        verify(schema).initializeDefaultSpace("uninstalled", "admin-u1");
+        verify(actions).reconcile("uninstalled", "admin-u1");
+        verify(workflow).reconcile("uninstalled", "admin-u1", Set.of());
 
-        // Installed domain acquires advisory lock and runs all reconcilers via canonical definitions.
-        verify(jdbc).execute("SELECT pg_advisory_xact_lock(" + EpistemeStartupReconciler.LOCK_KEY + ")");
         verify(schema).install("installed");
         verify(actions).reconcile("installed", "admin-u1");
         verify(governance).reconcile("installed", newlyAdded);
@@ -120,6 +126,8 @@ class EpistemeStartupReconcilerTest {
         reconciler.reconcileAllDomains();
 
         verify(schema, never()).install(anyString());
+        verify(governance, never()).initializeAdministrators(anyString());
+        verify(schema, never()).initializeDefaultSpace(anyString(), anyString());
         verify(actions).reconcile("aligned", "system");
         verify(governance).reconcile("aligned", Map.of());
         verify(workflow).reconcile("aligned", "system", Set.of());

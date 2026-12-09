@@ -6,6 +6,7 @@ type Row = Record<string, any>;
 const props = defineProps<{ spaceId: string; request: (path: string, body?: unknown) => Promise<any> }>();
 const emit = defineEmits<{ open: [documentId: string, passageId?: string] }>();
 const t = useEpistemeText();
+const stateLabel = (state: string) => t(({ confirmed: "confirmed", applied: "proposalApplied", proposed: "pendingFeedback", conflict: "conflict", rejected: "rejected" } as const)[state as "confirmed"] ?? "needs_recheck");
 const rows = ref<Row[]>([]), selected = ref<Row>(), facts = ref<Row[]>([]);
 const drawer = ref(false), loading = ref(false), working = ref(false), detailLoading = ref(false), error = ref("");
 const relationshipValue = ref(false);
@@ -46,18 +47,18 @@ async function approve() {
 }
 </script>
 <template>
-  <section class="adoption" v-loading="loading">
+  <section v-loading="loading" class="adoption episteme-panel">
     <el-alert v-if="error && !drawer" :title="error" type="error" show-icon />
     <div class="adoption-table episteme-table-surface">
       <el-table :data="rows" height="100%">
         <el-table-column :label="t('linkedObject')" min-width="180"><template #default="{ row }"><el-button link type="primary" @click="show(row)">{{ row.subject_id }} · {{ row.predicate }}</el-button></template></el-table-column>
         <el-table-column :label="t('claimValue')" min-width="200"><template #default="{ row }">{{ display(parse(row.value_json || row.object_id)) }}</template></el-table-column>
         <el-table-column :label="t('sourceDocument')" prop="documentTitle" min-width="180" show-overflow-tooltip />
-        <el-table-column :label="t('state')" width="130"><template #default="{ row }">{{ t(({ confirmed: 'confirmed', applied: 'proposalApplied', proposed: 'pendingFeedback', conflict: 'conflict', rejected: 'rejected' } as const)[row.state as 'confirmed'] ?? 'needs_recheck') }}</template></el-table-column>
+        <el-table-column :label="t('state')" width="180"><template #default="{ row }"><el-tooltip :content="stateLabel(row.state)" placement="top"><el-tag size="small" effect="light" :type="['confirmed', 'applied'].includes(row.state) ? 'success' : row.state === 'conflict' ? 'danger' : 'info'">{{ stateLabel(row.state) }}</el-tag></el-tooltip></template></el-table-column>
         <template #empty><el-empty :description="t('noRecords')" /></template>
       </el-table>
     </div>
-    <el-drawer v-model="drawer" :title="t('factAdoption')" size="min(620px, 100vw)" :close-on-click-modal="!working">
+    <el-drawer v-model="drawer" class="episteme-overlay" :title="t('factAdoption')" size="min(620px, 100vw)" :close-on-click-modal="!working">
       <div v-loading="detailLoading">
         <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" />
         <el-descriptions v-if="selected" :column="1" border>
@@ -75,5 +76,5 @@ async function approve() {
   </section>
 </template>
 <style scoped>
-.adoption { display: flex; flex: 1; min-height: 240px; flex-direction: column; gap: var(--spacing-md); }
+.adoption { display: flex; min-height: 240px; }
 </style>

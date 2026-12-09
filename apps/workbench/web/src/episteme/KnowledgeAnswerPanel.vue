@@ -125,15 +125,16 @@ async function ask() {
 
 <style scoped>
 .question-form { display: grid; gap: var(--spacing-md); }
+.question-line > .el-button + .el-button { margin-left: 0; }
 .question-line, .question-filters { display: flex; align-items: center; gap: var(--spacing-sm); }
 .question-line .el-input { max-width: 720px; }
 .question-filters .el-select { width: 180px; max-width: 100%; }
 .answer-scroll { flex: 1; min-height: 0; overflow: auto; }
-.answer-card { max-width: 920px; padding: var(--spacing-lg); border: 1px solid var(--el-border-color); border-radius: var(--radius-md); }
+.answer-card { max-width: 920px; padding: var(--manager-module-padding, var(--spacing-lg)); border: 1px solid var(--el-border-color); border-radius: var(--radius-md); }
 .answer-feedback { margin-top: var(--spacing-md); }
 .answer-card h2 { display: flex; align-items: baseline; gap: var(--spacing-sm); margin: 0 0 var(--spacing-md); font-size: var(--text-lg); overflow-wrap: anywhere; }
 .answer-card h2 svg { flex-shrink: 0; }
-.answer-sentence p { line-height: var(--leading-base); margin: var(--spacing-md) 0 var(--spacing-xs); white-space: pre-wrap; overflow-wrap: anywhere; }
+.answer-sentence p { font-size: var(--text-reading); line-height: var(--leading-reading); margin: var(--manager-content-gap, var(--spacing-lg)) 0 var(--spacing-xs); white-space: pre-wrap; overflow-wrap: anywhere; }
 .answer-sentence .el-button { max-width: 100%; margin: 0 var(--spacing-xs) var(--spacing-xs) 0; white-space: normal; height: auto; text-align: start; }
 @media (max-width: 600px) { .question-line, .question-filters { flex-wrap: wrap; } }
 </style>

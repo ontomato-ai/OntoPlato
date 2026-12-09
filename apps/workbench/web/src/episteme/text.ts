@@ -1,6 +1,13 @@
 import { useI18n } from "vue-i18n";
 
 const messages = {
+  evolutionActive: ["已启用", "Active"], evolutionPaused: ["已暂停", "Paused"], evolutionSynced: ["已同步", "Synced"], evolutionUnchanged: ["无变化", "Unchanged"], evolutionFailed: ["失败", "Failed"], evolutionPublish: ["版本生效", "Version published"], evolutionOffline: ["文档下线", "Document offline"], evolutionBaseline: ["建立模型基线", "Establish model baseline"], evolutionModelChanged: ["模型结构已变化", "Model structure changed"], evolutionIndexPending: ["等待重建索引", "Index rebuild pending"],
+  knowledgeEvolution: ["知识变化与同步", "Knowledge changes and sync"], notifications: ["变化通知", "Notifications"], subscriptions: ["订阅", "Subscriptions"], syncSources: ["同步来源", "Sync sources"], reextraction: ["重新抽取", "Re-extraction"],
+  changeKind: ["变化类型", "Change type"], changeTime: ["变化时间", "Changed at"], markRead: ["标记已读", "Mark as read"], alreadyRead: ["已读", "Read"], connector: ["连接器", "Connector"], addSource: ["添加来源", "Add source"], syncNow: ["立即同步", "Sync now"], pauseSource: ["暂停", "Pause"], resumeSource: ["启用", "Resume"], sourceItem: ["来源条目", "Source item"], syncError: ["错误", "Error"],
+  evolutionLoadFailed: ["部分治理数据加载失败，请检查权限后重试。", "Some governance data could not be loaded. Check your permissions and retry."], primitivePending: ["核对能力类型、草稿内容与原文后确认，可导出带来源的审阅稿，交由对应能力工作台编辑和发布。", "Review the capability kind, draft and evidence, then confirm and export a sourced handoff for editing and publishing in the capability workbench."], exportPrimitive: ["导出能力审阅稿", "Export reviewed proposal"], subscriptionScope: ["订阅范围", "Subscription scope"], definitionParameters: ["Definition 参数（JSON）", "Definition parameters (JSON)"], addSubscription: ["添加订阅", "Add subscription"], reextractHint: ["模型变化后，核对可能受影响的文档并发起重新抽取。", "Review potentially affected documents after model changes and start re-extraction."], reextractNow: ["重新抽取", "Re-extract"],
+  bootstrapProposal: ["语料冷启动", "Bootstrap from corpus"], bootstrapDocuments: ["选择至少两份生效文档", "Select at least two active documents"],
+  primitiveProposal: ["能力草稿提案", "Capability draft proposals"], primitiveDraft: ["草稿内容", "Draft content"], approvePrimitive: ["提交草稿审批", "Submit draft for approval"],
+  primitiveDefinition: ["Definition 草稿", "Definition draft"], primitiveMetric: ["Metric View 草稿", "Metric View draft"], primitiveWorkflow: ["Workflow 草稿", "Workflow draft"], primitiveSkill: ["Skill 草稿", "Skill draft"],
   evaluationConfig: ["模型与解析配置", "Model and parser configuration"],
   recorded: ["已记录", "Recorded"],
   backfillInstances: ["从来源生成实例提案", "Propose instances from sources"],
@@ -101,7 +108,7 @@ const messages = {
   results: ["条结果", "results"], sourceDocument: ["来源文档", "Source document"],
   addTerm: ["新建术语", "New term"], editTerm: ["编辑术语", "Edit term"], term: ["术语 / 别名", "Term / alias"],
   termKind: ["关联类型", "Link kind"], termTarget: ["关联目标", "Linked target"], language: ["语言", "Language"],
-  object: ["对象", "Object"], objectType: ["对象类型", "Object type"], attribute: ["属性", "Property"],
+  object: ["对象", "Object"], objectType: ["对象类型", "Object type"], attribute: ["属性", "Property"], predicate: ["属性或关系", "Property or relationship"],
   filterTerms: ["搜索术语或关联目标", "Search terms or targets"], emptyTerms: ["暂无术语", "No terms yet"],
   emptyTermsHint: ["添加业务别名，让检索和对象关联理解你的用语", "Add business aliases to improve search and object linking"],
   lookup: ["查看关联知识", "Find related knowledge"], chooseObject: ["选择要查看的业务对象", "Choose a business object"],

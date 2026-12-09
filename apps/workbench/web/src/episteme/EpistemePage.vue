@@ -107,9 +107,13 @@ async function showAnswerCitation(source: KnowledgeCitation) {
 }
 const searchVersionScope = ref("current"), searchNeighborhood = ref(false);
 const searchState = ref("active"), searchObjectId = ref(""), searchType = ref(""), definition = ref("");
+const searchPredicate = ref("");
 const searchDocumentType = ref(""), searchFrom = ref(""), searchTo = ref("");
 type DefinitionOption = Pick<BusinessDefinition, "id" | "name" | "objectType" | "parameters">;
+type SearchObjectType = { name: string; predicates?: { name: string; label?: string }[] };
 const definitionOptions = ref<DefinitionOption[]>([]), definitionsLoading = ref(false), definitionError = ref("");
+const searchObjectTypes = ref<SearchObjectType[]>([]);
+const searchPredicates = computed(() => searchObjectTypes.value.find(item => item.name === searchType.value)?.predicates ?? []);
 const definitionParameters = ref<Record<string, string | number | boolean | null | undefined>>({});
 const availableDefinitions = computed(() => definitionOptions.value.filter(item => !searchType.value || item.objectType === searchType.value));
 const selectedDefinition = computed(() => definitionOptions.value.find(item => item.id === definition.value));
@@ -121,9 +125,10 @@ watch([advanced, view, space], async ([open, current, selectedSpace], _, onClean
   definitionsLoading.value = true;
   definitionError.value = "";
   try {
-    const options = await request("/definition-options");
+    const [options, objectTypes] = await Promise.all([request("/definition-options"), request("/object-types")]);
     if (active) {
       definitionOptions.value = options;
+      searchObjectTypes.value = objectTypes;
       if (!definitionOptions.value.some(item => item.id === definition.value)) definition.value = "";
     }
   } catch (reason) {
@@ -134,6 +139,7 @@ watch([advanced, view, space], async ([open, current, selectedSpace], _, onClean
 });
 watch(searchType, type => {
   if (type && selectedDefinition.value && selectedDefinition.value.objectType !== type) definition.value = "";
+  if (!searchPredicates.value.some(item => item.name === searchPredicate.value)) searchPredicate.value = "";
 });
 watch(selectedDefinition, item => {
   definitionParameters.value = Object.fromEntries((item?.parameters ?? []).map(parameter => [parameter.name, parameter.defaultValue]));
@@ -297,8 +303,8 @@ async function saveDialog() {
 function dates(data: DocumentFieldsValue) { return Object.fromEntries(["effective_from", "effective_to", "review_at"].filter(key => data[key as keyof DocumentFieldsValue]).map(key => [key, new Date(String(data[key as keyof DocumentFieldsValue])).toISOString()])); }
 async function search() {
   if (!query.value.trim() || !validDefinitionParameters.value) return;
-  const searchRequest = request("/search", { query: query.value.trim(), space_id: space.value, mode: "hybrid", limit: 20, version_scope: searchVersionScope.value, neighborhood: !!searchObjectId.value && !!searchType.value && searchNeighborhood.value, state: searchState.value, ...(searchObjectId.value ? { object_ids: [searchObjectId.value] } : {}), ...(searchDocumentType.value ? { document_type: searchDocumentType.value } : {}), ...(searchFrom.value ? { from: new Date(searchFrom.value).toISOString() } : {}), ...(searchTo.value ? { to: new Date(searchTo.value).toISOString() } : {}), ...(searchType.value ? { object_type: searchType.value } : {}), ...(definition.value ? { definitionId: definition.value, parameters: definitionParameters.value } : {}) });
-  const reviewedRequest = !searchObjectId.value && !searchType.value && !definition.value && !searchDocumentType.value && !searchFrom.value && !searchTo.value && searchVersionScope.value === "current" && searchState.value === "active"
+  const searchRequest = request("/search", { query: query.value.trim(), space_id: space.value, mode: "hybrid", limit: 20, version_scope: searchVersionScope.value, neighborhood: !!searchObjectId.value && !!searchType.value && searchNeighborhood.value, state: searchState.value, ...(searchObjectId.value ? { object_ids: [searchObjectId.value] } : {}), ...(searchDocumentType.value ? { document_type: searchDocumentType.value } : {}), ...(searchFrom.value ? { from: new Date(searchFrom.value).toISOString() } : {}), ...(searchTo.value ? { to: new Date(searchTo.value).toISOString() } : {}), ...(searchType.value ? { object_type: searchType.value } : {}), ...(searchPredicate.value ? { predicate: searchPredicate.value } : {}), ...(definition.value ? { definitionId: definition.value, parameters: definitionParameters.value } : {}) });
+  const reviewedRequest = !searchObjectId.value && !searchType.value && !searchPredicate.value && !definition.value && !searchDocumentType.value && !searchFrom.value && !searchTo.value && searchVersionScope.value === "current" && searchState.value === "active"
     ? request("/reviewed-answers", { space_id: space.value, query: query.value.trim() }) : [];
   [results.value, reviewedAnswers.value] = await Promise.all([searchRequest, reviewedRequest]);
   searched.value = true;
@@ -419,17 +425,17 @@ watch(citationTab, async () => { await nextTick(); scrollToPassage(); });
 
         <section v-if="!embedded && !isReader && view === 'documents'" class="page-body platform-page-gutter">
           <el-alert v-if="dueReviews.length" :title="`${t('reviewReminder')} · ${dueReviews.length}`" type="warning" show-icon :closable="false" />
-          <div class="filter-bar"><el-input v-model="documentQuery" clearable :placeholder="t('filterDocuments')" :aria-label="t('filterDocuments')" class="query-input"><template #prefix><Search :size="15" /></template></el-input><el-select v-model="documentState" :aria-label="t('state')" :placeholder="t('allStates')" clearable><el-option v-for="state in ['active', 'draft', 'offline']" :key="state" :value="state" :label="stateLabel(state)" /></el-select><el-select v-model="documentType" :aria-label="t('type')" :placeholder="t('allTypes')" clearable><el-option v-for="kind in documentTypes" :key="kind" :value="kind" :label="typeLabel(kind)" /></el-select><el-checkbox v-model="onlyReview">{{ t('onlyReview') }}</el-checkbox></div>
+          <div class="filter-bar"><el-input v-model="documentQuery" clearable :placeholder="t('filterDocuments')" :aria-label="t('filterDocuments')" class="query-input"><template #prefix><Search :size="15" /></template></el-input><el-select v-model="documentState" :aria-label="t('state')" :placeholder="t('allStates')" clearable><el-option v-for="state in ['active', 'draft', 'offline']" :key="state" :value="state" :label="stateLabel(state)" /></el-select><el-select v-model="documentType" :aria-label="t('type')" :placeholder="t('allTypes')" clearable><el-option v-for="kind in documentTypes" :key="kind" :value="kind" :label="typeLabel(kind)" /></el-select><el-checkbox v-model="onlyReview">{{ t('onlyReview') }}</el-checkbox><span class="catalog-count">{{ visibleDocuments.length }} {{ t('total') }}</span></div>
           <div class="episteme-table-surface clickable-rows">
             <el-table :data="pagedDocuments" height="100%" row-class-name="document-row" @row-click="(row: Row) => openDocument(row.id)">
-              <el-table-column :label="t('title')" min-width="240"><template #default="{ row }"><div class="document-cell"><FileText :size="18" /><button class="text-link document-title" @click.stop="openDocument(row.id)">{{ row.title }}</button></div></template></el-table-column>
-              <el-table-column :label="t('type')" min-width="110"><template #default="{ row }">{{ typeLabel(row.document_type) }}</template></el-table-column>
-              <el-table-column :label="t('state')" min-width="100"><template #default="{ row }"><el-tag :type="row.state === 'active' ? 'success' : 'info'" effect="plain" size="small">{{ stateLabel(row.state) }}</el-tag></template></el-table-column>
-              <el-table-column :label="t('owner')" min-width="110" show-overflow-tooltip><template #default="{ row }">{{ owner(row) }}</template></el-table-column>
-              <el-table-column :label="t('reviewAt')" min-width="125"><template #default="{ row }"><el-tag v-if="row.review_due" type="warning" size="small" effect="plain">{{ t('due') }}</el-tag><span v-else class="muted">{{ date(row.review_at) }}</span></template></el-table-column>
+              <el-table-column :label="t('title')" min-width="200"><template #default="{ row }"><div class="document-cell"><FileText :size="18" /><button class="text-link document-title" :title="row.title" @click.stop="openDocument(row.id)">{{ row.title }}</button></div></template></el-table-column>
+              <el-table-column :label="t('type')" min-width="100"><template #default="{ row }">{{ typeLabel(row.document_type) }}</template></el-table-column>
+              <el-table-column :label="t('state')" min-width="110"><template #default="{ row }"><el-tag :type="row.state === 'active' ? 'success' : 'info'" effect="light" size="small">{{ stateLabel(row.state) }}</el-tag></template></el-table-column>
+              <el-table-column :label="t('owner')" min-width="90" show-overflow-tooltip><template #default="{ row }">{{ owner(row) }}</template></el-table-column>
+              <el-table-column :label="t('reviewAt')" min-width="120"><template #default="{ row }"><el-tag v-if="row.review_due" type="warning" size="small" effect="light">{{ t('due') }}</el-tag><span v-else class="muted">{{ date(row.review_at) }}</span></template></el-table-column>
               <template #empty><el-empty :description="documents.length ? t('noMatches') : t('emptyDocuments')"><p>{{ documents.length ? t('emptyResultHint') : t('emptyDocumentsHint') }}</p><el-button v-if="documents.length" @click="clearDocumentFilters">{{ t('clearFilters') }}</el-button><el-button v-else type="primary" @click="openUpload()">{{ t('upload') }}</el-button></el-empty></template>
             </el-table>
-          </div><footer class="table-footer"><span>{{ visibleDocuments.length }} {{ t('total') }}</span><el-pagination v-if="visibleDocuments.length > 20" v-model:current-page="page" :page-size="20" :total="visibleDocuments.length" layout="prev, pager, next" /></footer>
+          </div><footer v-if="visibleDocuments.length > 20" class="table-footer"><el-pagination v-model:current-page="page" :page-size="20" :total="visibleDocuments.length" layout="prev, pager, next" /></footer>
         </section>
         <section v-else-if="!embedded && !isReader && view === 'search'" class="page-body platform-page-gutter">
           <el-radio-group v-model="searchMode" :aria-label="t('searchView')">
@@ -439,7 +445,7 @@ watch(citationTab, async () => { await nextTick(); scrollToPassage(); });
           <KnowledgeAnswerPanel v-if="searchMode === 'answer'" :space-id="space" :request="request" @cite="showAnswerCitation" />
           <template v-else>
           <form class="search-form" @submit.prevent="run(search)"><div class="search-line"><el-input v-model="query" clearable :placeholder="t('searchPlaceholder')" :aria-label="t('searchPlaceholder')"><template #prefix><Search :size="16" /></template></el-input><el-button type="primary" native-type="submit" :disabled="!query.trim() || !validDefinitionParameters">{{ t('search') }}</el-button><el-button :aria-expanded="advanced" @click="advanced = !advanced">{{ t('filters') }}</el-button></div>
-            <el-form v-if="advanced" label-position="top" class="search-filters"><el-form-item :label="t('versionScope')"><el-select v-model="searchVersionScope"><el-option v-for="scope in ['current', 'history', 'all']" :key="scope" :value="scope" :label="t(({current: 'currentVersions', history: 'historicalVersions', all: 'allVersions'} as const)[scope as 'current'])" /></el-select></el-form-item><el-form-item :label="t('state')"><el-select v-model="searchState"><el-option v-for="state in ['active', 'draft', 'offline']" :key="state" :value="state" :label="stateLabel(state)" /></el-select></el-form-item><el-form-item :label="t('type')"><el-input v-model="searchDocumentType" clearable /></el-form-item><ObjectPicker v-model:class-name="searchType" v-model:object-id="searchObjectId" @error="error = $event" /><el-form-item v-if="searchType && searchObjectId"><el-checkbox v-model="searchNeighborhood">{{ t('neighborSearch') }}</el-checkbox></el-form-item><el-form-item :label="t('definition')">
+            <el-form v-if="advanced" label-position="top" class="search-filters"><el-form-item :label="t('versionScope')"><el-select v-model="searchVersionScope"><el-option v-for="scope in ['current', 'history', 'all']" :key="scope" :value="scope" :label="t(({current: 'currentVersions', history: 'historicalVersions', all: 'allVersions'} as const)[scope as 'current'])" /></el-select></el-form-item><el-form-item :label="t('state')"><el-select v-model="searchState"><el-option v-for="state in ['active', 'draft', 'offline']" :key="state" :value="state" :label="stateLabel(state)" /></el-select></el-form-item><el-form-item :label="t('type')"><el-input v-model="searchDocumentType" clearable /></el-form-item><ObjectPicker v-model:class-name="searchType" v-model:object-id="searchObjectId" :required="false" @error="error = $event" /><el-form-item v-if="searchType" :label="t('predicate')"><el-select v-model="searchPredicate" clearable filterable :placeholder="t('optional')"><el-option v-for="item in searchPredicates" :key="item.name" :value="item.name" :label="item.label || item.name" /></el-select></el-form-item><el-form-item v-if="searchType && searchObjectId"><el-checkbox v-model="searchNeighborhood">{{ t('neighborSearch') }}</el-checkbox></el-form-item><el-form-item :label="t('definition')">
               <el-select v-model="definition" filterable clearable :loading="definitionsLoading" :placeholder="t('chooseDefinition')">
                 <el-option v-for="item in availableDefinitions" :key="item.id" :value="item.id" :label="item.name" />
               </el-select>
@@ -454,10 +460,10 @@ watch(citationTab, async () => { await nextTick(); scrollToPassage(); });
             </el-form-item><el-form-item :label="t('startDate')"><el-date-picker v-model="searchFrom" type="datetime" value-format="YYYY-MM-DDTHH:mm:ssZ" clearable /></el-form-item><el-form-item :label="t('endDate')"><el-date-picker v-model="searchTo" type="datetime" value-format="YYYY-MM-DDTHH:mm:ssZ" clearable /></el-form-item></el-form>
           </form>
           <div class="scroll-content search-results"><el-empty v-if="!results.length && !reviewedAnswers.length" :description="searched ? t('noMatches') : t('searchEmpty')"><p>{{ searched ? t('emptyResultHint') : t('searchEmptyHint') }}</p></el-empty><template v-else><article v-for="answer in reviewedAnswers" :key="answer.id" class="search-result">
-              <el-tag size="small" effect="plain">{{ t('reviewedAnswers') }}</el-tag><h3>{{ answer.question }}</h3>
+              <el-tag size="small" effect="light">{{ t('reviewedAnswers') }}</el-tag><h3>{{ answer.question }}</h3>
               <p class="reading-text">{{ answer.answer }}</p>
               <el-button v-for="citation in reviewedCitations(answer)" :key="citation.id" text type="primary" @click="showAnswerCitation(citation)">{{ citation.title }}</el-button>
-            </article><p v-if="results.length" class="result-count">{{ results.length }} {{ t('results') }}</p><article v-for="result in results" :key="result.id" class="search-result"><button class="text-link result-title" @click="showPassageCitation(result.document_id, result.id, documents.find(row => row.id === result.document_id)?.title, result.version_id)"><FileText :size="16" />{{ documents.find(row => row.id === result.document_id)?.title || t('sourceDocument') }}<ArrowUpRight :size="14" /></button><el-tag v-if="result.historical" type="warning" effect="plain" size="small">{{ t('historicalVersions') }} · {{ t('version') }} {{ result.version_no }}</el-tag><p class="reading-text">{{ result.text }}</p><div class="source-caption">{{ heading(result.heading_path) }}<span>{{ locationLabel(result.location) }}</span></div><div class="result-feedback"><el-button text size="small" :disabled="busy" @click="feedbackResult(result, true)">{{ t('helpful') }}</el-button><el-button text size="small" :disabled="busy" @click="feedbackResult(result, false)">{{ t('sendFeedback') }}</el-button></div></article></template></div>
+            </article><p v-if="results.length" class="result-count">{{ results.length }} {{ t('results') }}</p><article v-for="result in results" :key="result.id" class="search-result"><button class="text-link result-title" @click="showPassageCitation(result.document_id, result.id, documents.find(row => row.id === result.document_id)?.title, result.version_id)"><FileText :size="16" />{{ documents.find(row => row.id === result.document_id)?.title || t('sourceDocument') }}<ArrowUpRight :size="14" /></button><el-tag v-if="result.historical" type="warning" effect="light" size="small">{{ t('historicalVersions') }} · {{ t('version') }} {{ result.version_no }}</el-tag><p class="reading-text">{{ result.text }}</p><div class="source-caption">{{ heading(result.heading_path) }}<span>{{ locationLabel(result.location) }}</span></div><div class="result-feedback"><el-button text size="small" :disabled="busy" @click="feedbackResult(result, true)">{{ t('helpful') }}</el-button><el-button text size="small" :disabled="busy" @click="feedbackResult(result, false)">{{ t('sendFeedback') }}</el-button></div></article></template></div>
           </template>
         </section>
         <section v-else-if="isReader" class="reader">
@@ -465,21 +471,21 @@ watch(citationTab, async () => { await nextTick(); scrollToPassage(); });
             <el-radio-group v-model="citationTab" :aria-label="t('readingView')" size="small"><el-radio-button value="passages">{{ t('citedPassages') }}</el-radio-button><el-radio-button value="source">{{ t('source') }}</el-radio-button></el-radio-group>
             <a class="text-link open-library" :href="libraryLink" target="_blank" rel="noopener noreferrer">{{ t('openLibrary') }}<ArrowUpRight :size="14" /></a>
           </div>
-          <div class="reader-toolbar platform-page-gutter"><el-select v-model="version" :aria-label="t('version')"><el-option v-for="item in versions" :key="item.id" :value="item.id" :label="versionOptionLabel(item)" /></el-select><el-tag v-if="currentVersionState === 'failed'" type="danger" effect="plain">{{ t('processingFailed') }}</el-tag><el-tag v-else-if="currentVersionState !== 'indexed'" type="info" effect="plain">{{ t('processing') }}</el-tag><el-tag v-else-if="version !== selected!.document.current_version_id" type="warning" effect="plain">{{ t('oldVersion') }}</el-tag><span v-else class="muted">{{ stateLabel(selected!.document.state) }}</span></div>
+          <div class="reader-toolbar platform-page-gutter"><el-select v-model="version" :aria-label="t('version')"><el-option v-for="item in versions" :key="item.id" :value="item.id" :label="versionOptionLabel(item)" /></el-select><el-tag v-if="currentVersionState === 'failed'" type="danger" effect="light">{{ t('processingFailed') }}</el-tag><el-tag v-else-if="currentVersionState !== 'indexed'" type="info" effect="light">{{ t('processing') }}</el-tag><el-tag v-else-if="version !== selected!.document.current_version_id" type="warning" effect="light">{{ t('oldVersion') }}</el-tag><el-tag v-else size="small" effect="light" :type="selected!.document.state === 'active' ? 'success' : 'info'">{{ stateLabel(selected!.document.state) }}</el-tag></div>
           <div v-if="currentVersionState === 'failed' && currentVersionError" class="error-banner platform-page-gutter"><el-alert :title="currentVersionError" type="error" show-icon :closable="false" /></div>
           <div class="reader-columns">
             <section v-show="!embedded || citationTab === 'source'" class="original-pane" :aria-label="t('source')"><div class="pane-heading"><h2>{{ t('source') }}</h2><span v-if="location.page" class="muted">{{ locationLabel(activePassage?.location) }}</span></div><div v-loading="sourceLoading" class="original-scroll"><el-alert v-if="sourceError" :title="sourceError" type="warning" :closable="false" /><div v-if="sourceUrl" class="source-preview"><img :src="sourceUrl" :alt="t('source')" @load="event => { sourceWidth = (event.target as HTMLImageElement).naturalWidth; sourceHeight = (event.target as HTMLImageElement).naturalHeight; }" /><div v-if="location.bbox" class="source-highlight" :style="sourceStyle" /></div><div v-else-if="!sourceLoading" class="text-document"><div class="text-document-title"><FileText :size="20" /><h2>{{ currentVersion?.filename }}</h2></div><article v-for="passage in visiblePassages" :id="`source-${passage.id}`" :key="passage.id" class="text-source-passage" :class="{ selected: passage.id === selectedPassage }"><component :is="sourceBlockTag(passage.text)" class="reading-text">{{ sourceBlockText(passage.text) }}</component></article><el-empty v-if="!visiblePassages.length" :description="currentVersionState === 'failed' ? t('processingFailed') : currentVersionState !== 'indexed' ? t('processing') : t('noPassages')" /></div></div></section>
             <section v-show="!embedded || citationTab === 'passages'" class="evidence-pane"><el-tabs v-if="!embedded" v-model="readerTab" class="reader-tabs"><el-tab-pane :label="`${t('passages')} (${visiblePassages.length})`" name="passages" /><el-tab-pane :label="`${t('review')} (${visibleReview.length})`" name="review" /><el-tab-pane :label="t('compare')" name="compare" /></el-tabs>
               <div class="evidence-scroll" :aria-label="embedded ? t('citedPassages') : undefined">
-                <template v-if="readerTab === 'passages'"><el-empty v-if="!visiblePassages.length" :description="currentVersionState === 'failed' ? t('processingFailed') : currentVersionState !== 'indexed' ? t('processing') : t('noPassages')" /><article v-for="(passage, index) in visiblePassages" :id="`passage-${passage.id}`" :key="passage.id" class="passage" :class="{ highlighted: passage.id === selectedPassage }" :data-selected="passage.id === selectedPassage"><button type="button" class="text-link passage-heading" :aria-pressed="passage.id === selectedPassage" @click="selectPassage(passage.id)"><span class="passage-number">{{ String(index + 1).padStart(2, '0') }}</span>{{ heading(passage.heading_path) || t('passages') }}</button><img v-if="passage.id === selectedPassage && passageImage" class="passage-image" :src="passageImage" :alt="t('source')" /><el-tag v-if="passage.description_state === 'generated'" size="small" effect="plain">{{ t('visualDescription') }}</el-tag><StructuredTable v-if="passage.kind === 'table' && passage.structure_json && passage.structure_json !== 'null'" :value="passage.structure_json" /><span v-else class="reading-text">{{ passage.text }}</span><span class="source-caption">{{ locationLabel(passage.location) }}</span></article></template>
-                <template v-else-if="readerTab === 'review'"><el-empty v-if="!visibleReview.length" :description="t('noReview')"><p>{{ t('noReviewHint') }}</p></el-empty><article v-for="row in visibleReview" :key="row.id" class="review-item"><h3>{{ t(row.kind === 'mention' ? 'mention' : 'claim') }}</h3><el-tag v-if="row.state !== 'proposed'" type="warning" effect="plain" size="small">{{ t(row.state as EpistemeTextKey) }}</el-tag><p v-if="row.state !== 'proposed'" class="reading-text">{{ selected?.passages.find((passage: Row) => passage.id === row.passage_id)?.text }}</p><p v-if="row.kind === 'assertion'" class="reading-text">{{ row.subject_class }} · {{ row.subject_id }}<br />{{ row.predicate }}: {{ row.value_json || row.object_id }}</p><el-form v-else label-position="top"><ObjectPicker v-model:class-name="row.target_class" v-model:object-id="row.target_id" v-model:property-name="row.property_name" show-property @error="error = $event" /></el-form><div class="review-actions"><el-button type="primary" :disabled="['needs_recheck', 'evidence_lost'].includes(row.state) || row.kind === 'mention' && (!row.target_class || !row.target_id)" @click="run(() => review(row, 'confirmed'))">{{ t('confirm') }}</el-button><el-button @click="run(() => review(row, 'rejected'))">{{ t('reject') }}</el-button></div></article></template>
+                <template v-if="readerTab === 'passages'"><el-empty v-if="!visiblePassages.length" :description="currentVersionState === 'failed' ? t('processingFailed') : currentVersionState !== 'indexed' ? t('processing') : t('noPassages')" /><article v-for="(passage, index) in visiblePassages" :id="`passage-${passage.id}`" :key="passage.id" class="passage" :class="{ highlighted: passage.id === selectedPassage }" :data-selected="passage.id === selectedPassage"><button type="button" class="text-link passage-heading" :aria-pressed="passage.id === selectedPassage" @click="selectPassage(passage.id)"><span class="passage-number">{{ String(index + 1).padStart(2, '0') }}</span>{{ heading(passage.heading_path) || t('passages') }}</button><img v-if="passage.id === selectedPassage && passageImage" class="passage-image" :src="passageImage" :alt="t('source')" /><el-tag v-if="passage.description_state === 'generated'" size="small" effect="light">{{ t('visualDescription') }}</el-tag><StructuredTable v-if="passage.kind === 'table' && passage.structure_json && passage.structure_json !== 'null'" :value="passage.structure_json" /><span v-else class="reading-text">{{ passage.text }}</span><span class="source-caption">{{ locationLabel(passage.location) }}</span></article></template>
+                <template v-else-if="readerTab === 'review'"><el-empty v-if="!visibleReview.length" :description="t('noReview')"><p>{{ t('noReviewHint') }}</p></el-empty><article v-for="row in visibleReview" :key="row.id" class="review-item"><h3>{{ t(row.kind === 'mention' ? 'mention' : 'claim') }}</h3><el-tag v-if="row.state !== 'proposed'" type="warning" effect="light" size="small">{{ t(row.state as EpistemeTextKey) }}</el-tag><p v-if="row.state !== 'proposed'" class="reading-text">{{ selected?.passages.find((passage: Row) => passage.id === row.passage_id)?.text }}</p><p v-if="row.kind === 'assertion'" class="reading-text">{{ row.subject_class }} · {{ row.subject_id }}<br />{{ row.predicate }}: {{ row.value_json || row.object_id }}</p><el-form v-else label-position="top"><ObjectPicker v-model:class-name="row.target_class" v-model:object-id="row.target_id" v-model:property-name="row.property_name" show-property @error="error = $event" /></el-form><div class="review-actions"><el-button type="primary" :disabled="['needs_recheck', 'evidence_lost'].includes(row.state) || row.kind === 'mention' && (!row.target_class || !row.target_id)" @click="run(() => review(row, 'confirmed'))">{{ t('confirm') }}</el-button><el-button @click="run(() => review(row, 'rejected'))">{{ t('reject') }}</el-button></div></article></template>
                 <template v-else><el-empty v-if="versions.length < 2" :description="t('onlyVersion')" /><template v-else><el-form label-position="top" class="compare-form"><el-form-item :label="t('compareFrom')"><el-select v-model="diffFrom"><el-option v-for="item in versions.filter(row => row.id !== version)" :key="item.id" :value="item.id" :label="`${t('version')} ${item.version_no}`" /></el-select></el-form-item><el-button type="primary" :disabled="!diffFrom" @click="run(compareVersions)">{{ t('compare') }}</el-button><p class="muted">{{ t('compareHint') }}</p></el-form><el-empty v-if="compared && !differences.length" :description="t('unchanged')" /><article v-for="(difference, index) in differences" :key="index" class="difference"><el-tag :type="difference.kind === 'added' ? 'success' : difference.kind === 'deleted' ? 'danger' : 'info'" size="small">{{ t((difference.kind === 'deleted' ? 'removed' : difference.kind) as EpistemeTextKey) }}</el-tag><p v-if="difference.before" class="reading-text diff-before">− {{ difference.before.text }}</p><p v-if="difference.after" class="reading-text diff-after">+ {{ difference.after.text }}</p></article></template></template>
               </div>
             </section>
           </div>
         </section>
         <section v-else-if="!embedded && view === 'governance'" class="page-body platform-page-gutter"><GovernancePanel ref="governancePanel" :space-id="space" :request="request" @open="(id, passage) => passage ? showPassageCitation(id, passage) : openDocument(id)" @cite="showAnswerCitation" /></section>
-        <section v-else-if="!embedded && view === 'terms'" class="page-body platform-page-gutter"><div class="filter-bar"><el-input v-model="termQuery" class="query-input" clearable :placeholder="t('filterTerms')" :aria-label="t('filterTerms')"><template #prefix><Search :size="15" /></template></el-input></div><div class="episteme-table-surface clickable-rows"><el-table :data="visibleTerms" height="100%" @row-click="openTerm"><el-table-column :label="t('term')" min-width="180"><template #default="{ row }"><button class="text-link" @click.stop="openTerm(row)">{{ row.text }}</button></template></el-table-column><el-table-column :label="t('termKind')" min-width="110"><template #default="{ row }">{{ t(row.target_kind === 'type' ? 'objectType' : row.target_kind === 'property' ? 'attribute' : 'object') }}</template></el-table-column><el-table-column prop="target_class" :label="t('className')" min-width="150" /><el-table-column prop="target_id" :label="t('termTarget')" min-width="160" show-overflow-tooltip /><el-table-column prop="language" :label="t('language')" min-width="90" /><template #empty><el-empty :description="termQuery ? t('noMatches') : t('emptyTerms')"><p>{{ t('emptyTermsHint') }}</p><el-button type="primary" @click="openTerm()">{{ t('addTerm') }}</el-button></el-empty></template></el-table></div><footer class="table-footer">{{ visibleTerms.length }} {{ t('records') }}</footer></section>
+        <section v-else-if="!embedded && view === 'terms'" class="page-body platform-page-gutter"><div class="filter-bar"><el-input v-model="termQuery" class="query-input" clearable :placeholder="t('filterTerms')" :aria-label="t('filterTerms')"><template #prefix><Search :size="15" /></template></el-input><span class="catalog-count">{{ visibleTerms.length }} {{ t('records') }}</span></div><div class="episteme-table-surface clickable-rows"><el-table :data="visibleTerms" height="100%" @row-click="openTerm"><el-table-column :label="t('term')" min-width="180"><template #default="{ row }"><button class="text-link" @click.stop="openTerm(row)">{{ row.text }}</button></template></el-table-column><el-table-column :label="t('termKind')" min-width="110"><template #default="{ row }">{{ t(row.target_kind === 'type' ? 'objectType' : row.target_kind === 'property' ? 'attribute' : 'object') }}</template></el-table-column><el-table-column prop="target_class" :label="t('className')" min-width="150" /><el-table-column prop="target_id" :label="t('termTarget')" min-width="160" show-overflow-tooltip /><el-table-column prop="language" :label="t('language')" min-width="90" /><template #empty><el-empty :description="termQuery ? t('noMatches') : t('emptyTerms')"><p>{{ t('emptyTermsHint') }}</p><el-button type="primary" @click="openTerm()">{{ t('addTerm') }}</el-button></el-empty></template></el-table></div></section>
         <section v-else-if="!embedded" class="page-body platform-page-gutter"><el-form label-position="top" class="object-form" @submit.prevent="objectTarget = selectedObject"><ObjectPicker v-model:class-name="objectClass" v-model:object-id="objectId" @error="error = $event" /><el-button type="primary" native-type="submit" :disabled="!selectedObject">{{ t('lookup') }}</el-button></el-form><div class="scroll-content"><ObjectKnowledge v-if="objectTarget" show-facts :space-id="space" :class-name="objectTarget.className" :object-id="objectTarget.objectId" @open="value => showPassageCitation(value.documentId, value.passageId, undefined, value.versionId)" /><el-empty v-else :description="t('chooseObject')"><p>{{ t('chooseObjectHint') }}</p></el-empty></div></section>
       </template>
     </section>
@@ -488,14 +494,14 @@ watch(citationTab, async () => { await nextTick(); scrollToPassage(); });
       <div class="task-list">
         <article v-for="task in ingestionTasks" :key="task.id" class="task-item">
           <div class="task-heading"><FileText :size="16" /><strong>{{ task.title || task.filename }}</strong></div>
-          <div class="task-status"><el-tag :type="task.state === 'completed' ? 'success' : ['failed', 'cancelled'].includes(task.state) ? 'danger' : 'info'" effect="plain" size="small">{{ taskStage(task) }}</el-tag><span v-if="!['completed', 'failed', 'cancelled'].includes(task.state)">{{ task.completedSteps }} / {{ task.totalSteps }}</span></div>
+          <div class="task-status"><el-tag :type="task.state === 'completed' ? 'success' : ['failed', 'cancelled'].includes(task.state) ? 'danger' : 'info'" effect="light" size="small">{{ taskStage(task) }}</el-tag><span v-if="!['completed', 'failed', 'cancelled'].includes(task.state)">{{ task.completedSteps }} / {{ task.totalSteps }}</span></div>
           <el-progress v-if="!['completed', 'failed', 'cancelled'].includes(task.state)" :percentage="Math.round(task.completedSteps / Math.max(1, task.totalSteps) * 100)" :stroke-width="4" :show-text="false" />
           <p v-if="task.error" class="task-error">{{ task.error }}</p>
           <el-button v-if="task.state === 'completed'" text type="primary" @click="taskPanelOpen = false; openDocument(task.documentId)">{{ t('open') }}<ChevronRight :size="14" /></el-button>
         </article>
       </div>
     </el-drawer>
-    <el-drawer v-if="!embedded" v-model="citationOpen" :title="t('evidenceDetail')" size="min(860px, 100vw)" destroy-on-close @closed="answerCitation = undefined">
+    <el-drawer v-if="!embedded" v-model="citationOpen" class="episteme-overlay" :title="t('evidenceDetail')" size="min(860px, 100vw)" destroy-on-close @closed="answerCitation = undefined">
       <EpistemePage v-if="answerCitation?.kind === 'passage'" :address="answerCitation.href.replace(/^#/, '')" embedded />
       <div v-else v-loading="factLoading">
         <el-alert v-if="factError" :title="factError" type="error" show-icon />
@@ -504,7 +510,7 @@ watch(citationTab, async () => { await nextTick(); scrollToPassage(); });
         </el-table>
       </div>
     </el-drawer>
-    <el-dialog v-if="!embedded" :model-value="!!dialog" :title="dialog === 'upload' ? t(uploadTarget ? 'newVersion' : 'upload') : dialog === 'metadata' ? t('edit') : t(editingTermId ? 'editTerm' : 'addTerm')" width="640px" align-center class="episteme-dialog" :close-on-click-modal="false" :close-on-press-escape="!busy" :show-close="!busy" :before-close="beforeDialogClose" destroy-on-close>
+    <el-dialog v-if="!embedded" :model-value="!!dialog" :title="dialog === 'upload' ? t(uploadTarget ? 'newVersion' : 'upload') : dialog === 'metadata' ? t('edit') : t(editingTermId ? 'editTerm' : 'addTerm')" width="640px" align-center class="episteme-dialog episteme-overlay" :close-on-click-modal="false" :close-on-press-escape="!busy" :show-close="!busy" :before-close="beforeDialogClose" destroy-on-close>
       <el-alert v-if="error" :title="error" type="error" :closable="false" class="dialog-error" />
       <el-form label-position="top" :disabled="busy" @submit.prevent="run(saveDialog)">
         <template v-if="dialog === 'upload'"><el-form-item :label="t('files')" required><label class="file-drop" :class="{ dragging }" @dragover.prevent="dragging = true" @dragleave.prevent="dragging = false" @drop.prevent="drop"><input type="file" :multiple="!uploadTarget" accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.md,.markdown,.txt,.htm,.html,.png,.jpg,.jpeg,.tif,.tiff,.bmp,.webp" :disabled="busy" @change="pick" /><Upload :size="24" /><strong>{{ t('dropFiles') }}</strong><span>{{ t('formats') }}</span><small>{{ t('fileLimits') }}</small></label><ul v-if="files.length" class="file-list"><li v-for="(file, index) in files" :key="`${file.name}-${file.size}`"><FileText :size="16" /><span>{{ file.name }}</span><small>{{ (file.size / 1024).toFixed(1) }} KB</small><el-button text :aria-label="`${t('removeFile')} ${file.name}`" @click="files.splice(index, 1)"><X :size="14" /></el-button></li></ul></el-form-item><DocumentFields v-model="metadata" upload /><el-form-item><el-switch v-model="activate" :active-text="t('publishAfter')" /><p class="form-hint">{{ t('draftHint') }}</p></el-form-item></template>
@@ -518,7 +524,7 @@ watch(citationTab, async () => { await nextTick(); scrollToPassage(); });
 
 <style scoped>
 .episteme-frame { height: 100%; min-height: 0; container-type: inline-size; overflow: hidden; }
-.episteme { display: flex; height: 100%; min-height: 0; overflow: hidden; color: var(--el-text-color-primary); background: var(--el-bg-color); }
+.episteme { display: flex; height: 100%; min-height: 0; overflow: hidden; color: var(--el-text-color-primary); background: transparent; }
 .passage-image { display: block; max-width: 100%; max-height: 320px; object-fit: contain; margin-block: var(--spacing-sm); }
 .citation-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--spacing-sm); padding-block: var(--spacing-md); border-bottom: 1px solid var(--el-border-color); }
 .open-library { display: inline-flex; align-items: center; gap: var(--spacing-xs); font-size: var(--text-sm); }
@@ -538,49 +544,52 @@ watch(citationTab, async () => { await nextTick(); scrollToPassage(); });
 .task-error { margin: 0; color: var(--el-color-danger-text, var(--el-color-danger)); font-size: var(--text-sm); overflow-wrap: anywhere; }
 :global(.episteme-tasks) { max-width: 100vw; }
 :global(.episteme-tasks .el-drawer__body) { overflow-y: auto; }
-.space-bar { display: flex; align-items: center; gap: 12px; padding-block: 14px 0; flex-shrink: 0; font-size: var(--text-sm); }
+.space-bar { display: flex; align-items: center; gap: var(--manager-control-gap, var(--spacing-sm)); padding-block: var(--manager-content-gap, var(--spacing-lg)) 0; flex-shrink: 0; font-size: var(--text-sm); }
 .space-bar label { color: var(--el-text-color-secondary); }
-.space-bar .el-select { width: 224px; }
-.page-body { display: flex; flex: 1; flex-direction: column; gap: var(--page-content-gap); min-height: 0; padding-block: var(--page-content-gap); }
+.space-bar .el-select { width: 260px; max-width: 100%; }
+.page-body { display: flex; flex: 1; flex-direction: column; gap: var(--manager-content-gap, var(--spacing-lg)); min-height: 0; padding-block: var(--manager-content-gap, var(--spacing-lg)) var(--page-content-gap); }
 .error-banner { padding-top: 12px; }
-.filter-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; flex-shrink: 0; }
+.filter-bar { display: flex; align-items: center; gap: var(--manager-control-gap, var(--spacing-sm)); flex-wrap: wrap; flex-shrink: 0; min-height: var(--control-height-lg); }
 .filter-bar .el-select { width: 148px; }
-.query-input { max-width: 320px; min-width: 180px; }
+.query-input { max-width: 260px; min-width: 180px; }
 .clickable-rows :deep(.el-table__row) { cursor: pointer; }
+.catalog-count { color: var(--el-text-color-secondary); font-size: var(--text-sm); white-space: nowrap; }
 .table-footer { display: flex; justify-content: space-between; align-items: center; min-height: 28px; color: var(--el-text-color-secondary); font-size: var(--text-sm); }
-.document-cell { display: flex; gap: 10px; align-items: center; }
+.document-cell { display: flex; gap: var(--manager-control-gap, var(--spacing-sm)); align-items: center; }
 .document-cell > svg { color: var(--el-text-color-secondary); flex-shrink: 0; }
 .text-link { border: 0; padding: 0; background: none; color: var(--el-color-primary); cursor: pointer; font: inherit; text-align: left; }
-.document-title { color: var(--el-text-color-primary); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.document-title { min-width: 0; color: var(--el-text-color-primary); font-weight: var(--font-semibold); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .text-link:hover { color: var(--el-color-primary); text-decoration: underline; }
 .text-link:focus-visible, .passage:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 3px; }
 .muted, .source-caption, .result-count { color: var(--el-text-color-secondary); font-size: var(--text-sm); }
 .search-form { flex-shrink: 0; }
-.search-line { display: flex; gap: 8px; }
+.search-line { display: flex; gap: var(--spacing-sm); }
+.search-line > .el-button + .el-button { margin-left: 0; }
 .search-line > .el-input { max-width: 720px; }
-.search-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0 16px; padding: 16px 16px 0; margin-top: 12px; max-height: 36vh; overflow: auto; border: 1px solid var(--el-border-color); border-radius: 8px; }
+.search-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--manager-module-gap, var(--spacing-lg)); padding: var(--manager-module-padding, var(--spacing-lg)); margin-top: var(--manager-content-gap, var(--spacing-lg)); max-height: 36vh; overflow: auto; border: 1px solid var(--el-border-color); border-radius: var(--radius-md); }
+.search-filters :deep(.el-form-item) { margin: 0; }
 .search-filters :deep(.el-date-editor), .search-filters .el-select { width: 100%; }
 .scroll-content { flex: 1; min-height: 0; overflow: auto; }
 .search-results { border-top: 1px solid var(--el-border-color-lighter); }
-.search-result { padding: 20px 4px; border-bottom: 1px solid var(--el-border-color-lighter); }
+.search-result { padding: var(--manager-module-padding, var(--spacing-lg)) 0; border-bottom: 1px solid var(--el-border-color-lighter); }
 .result-feedback { display: flex; gap: var(--spacing-sm); margin-top: var(--spacing-sm); }
 .result-title { display: inline-flex; gap: 8px; align-items: center; font-weight: 500; max-width: 100%; overflow-wrap: anywhere; }
 .result-title svg { flex-shrink: 0; }
 .reading-text { display: block; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-reading, 15px); line-height: var(--leading-reading, 26px); }
-.source-caption { display: flex; flex-wrap: wrap; gap: 12px; line-height: 20px; }
+.source-caption { display: flex; flex-wrap: wrap; gap: var(--manager-control-gap, var(--spacing-sm)); line-height: var(--leading-sm); }
 .reader { display: flex; flex: 1; min-height: 0; flex-direction: column; }
-.reader-toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding-block: 12px; border-bottom: 1px solid var(--el-border-color); }
+.reader-toolbar { display: flex; align-items: center; gap: var(--manager-control-gap, var(--spacing-sm)); flex-wrap: wrap; padding-block: var(--manager-content-gap, var(--spacing-lg)); border-bottom: 1px solid var(--el-border-color); }
 .reader-toolbar .el-select { width: 300px; max-width: 100%; }
 .reader-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 42%); flex: 1; min-height: 0; }
 .original-pane, .evidence-pane { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 .original-pane { border-right: 1px solid var(--el-border-color); }
-.pane-heading { display: flex; align-items: center; justify-content: space-between; padding: 12px 20px; min-height: 20px; }
+.pane-heading { display: flex; align-items: center; justify-content: space-between; padding: var(--manager-content-gap, var(--spacing-lg)) var(--page-gutter); min-height: 20px; }
 .pane-heading h2, .text-document-title h2 { font-size: var(--text-sm); font-weight: 500; margin: 0; }
-.original-scroll { flex: 1; min-height: 0; overflow: auto; background: var(--el-fill-color-light); padding: 20px; }
+.original-scroll { flex: 1; min-height: 0; overflow: auto; background: var(--el-fill-color-light); padding: var(--manager-module-padding, var(--spacing-lg)); }
 .source-preview { position: relative; max-width: 1000px; margin: auto; }
 .source-preview img { display: block; width: 100%; }
 .source-highlight { position: absolute; background: color-mix(in srgb, var(--el-color-warning) 22%, transparent); border: 2px solid var(--el-color-warning); pointer-events: none; box-sizing: border-box; }
-.text-document { background: var(--el-bg-color); padding: clamp(16px, 3vw, 36px); border: 1px solid var(--el-border-color-light); border-radius: 4px; }
+.text-document { background: var(--el-bg-color); padding: clamp(16px, 3vw, 36px); border: 1px solid var(--el-border-color-light); border-radius: var(--radius-xs); }
 .text-document-title { display: flex; align-items: center; gap: 10px; padding-bottom: 20px; border-bottom: 1px solid var(--el-border-color-lighter); overflow-wrap: anywhere; }
 .text-source-passage { padding: 4px 12px; border-left: 2px solid transparent; }
 .text-source-passage h3 { font-weight: 600; margin-block: 20px 8px; }
@@ -589,17 +598,18 @@ watch(citationTab, async () => { await nextTick(); scrollToPassage(); });
 .reader-tabs :deep(.el-tabs__header) { margin-bottom: 0; }
 .reader-tabs :deep(.el-tabs__item) { font-size: var(--text-sm); }
 .evidence-scroll { flex: 1; overflow: auto; min-height: 0; }
-.passage { display: block; width: 100%; text-align: left; background: transparent; border: 0; border-bottom: 1px solid var(--el-border-color-lighter); border-left: 3px solid transparent; padding: 20px 17px; font: inherit; color: inherit; }
+.passage { display: block; width: 100%; text-align: left; background: transparent; border: 0; border-bottom: 1px solid var(--el-border-color-lighter); border-left: 3px solid transparent; padding: var(--manager-module-padding, var(--spacing-lg)); font: inherit; color: inherit; }
 .passage.highlighted { background: var(--el-color-primary-light-9); border-left-color: var(--el-color-primary); }
 .passage-heading { display: flex; color: var(--el-text-color-primary); gap: 8px; font-size: var(--text-sm); font-weight: 500; margin-bottom: 10px; }
 .passage-number { color: var(--el-text-color-secondary); font-variant-numeric: tabular-nums; }
 .passage .source-caption { margin-top: 12px; }
-.review-item, .difference, .compare-form { padding: 20px; border-bottom: 1px solid var(--el-border-color-lighter); }
+.review-item, .difference, .compare-form { padding: var(--manager-module-padding, var(--spacing-lg)); border-bottom: 1px solid var(--el-border-color-lighter); }
 .review-item h3 { margin: 0 0 16px; font-size: var(--text-base); }
+.review-actions > .el-button + .el-button { margin-left: 0; }
 .review-actions { display: flex; flex-wrap: wrap; gap: var(--spacing-sm); }
 .diff-before { padding: 8px; background: var(--el-color-danger-light-9); }
 .diff-after { padding: 8px; background: var(--el-color-success-light-9); }
-.object-form { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; border-bottom: 1px solid var(--el-border-color); padding-bottom: 16px; }
+.object-form { display: flex; align-items: flex-end; gap: var(--manager-control-gap, var(--spacing-sm)); flex-wrap: wrap; border-bottom: 1px solid var(--el-border-color); padding-bottom: var(--manager-content-gap, var(--spacing-lg)); }
 .object-form :deep(.el-form-item) { margin-bottom: 0; flex: 1; min-width: 180px; max-width: 320px; }
 .object-form :deep(.el-select) { min-width: 0; }
 .object-form .el-button { margin-bottom: 1px; }
@@ -607,7 +617,7 @@ watch(citationTab, async () => { await nextTick(); scrollToPassage(); });
 .setup svg { color: var(--el-text-color-secondary); }
 .setup h2 { font-size: var(--text-title); }
 .setup p, .el-empty p { color: var(--el-text-color-secondary); font-size: var(--text-sm); line-height: 22px; max-width: 440px; margin: 0 auto 16px; }
-.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--manager-module-gap, var(--spacing-lg)); }
 .file-drop { display: flex; position: relative; flex-direction: column; align-items: center; justify-content: center; width: 100%; padding: 20px 12px; box-sizing: border-box; border: 1px dashed var(--el-border-color-dark); border-radius: 8px; background: var(--el-fill-color-lighter); line-height: 24px; cursor: pointer; text-align: center; }
 .file-drop input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .file-drop:hover, .file-drop.dragging, .file-drop:focus-within { border-color: var(--el-color-primary); background: var(--el-color-primary-light-9); }
@@ -621,7 +631,7 @@ watch(citationTab, async () => { await nextTick(); scrollToPassage(); });
 .form-hint { width: 100%; margin: 4px 0 0; line-height: 20px; }
 .dialog-error { margin-bottom: 16px; }
 :global(.episteme-dialog) { max-width: calc(100vw - 32px); }
-:global(.episteme-dialog .el-dialog__body) { max-height: min(68vh, calc(100dvh - 180px)); overflow-y: auto; padding-inline: 8px; }
+:global(.episteme-dialog .el-dialog__body) { max-height: min(68vh, calc(100dvh - 180px)); overflow-y: auto; }
 :global(.episteme-dialog .el-select) { width: 100%; }
 @container (max-width: 820px) { .reader-columns { grid-template-columns: minmax(0, 1fr); overflow: auto; } .original-pane { min-height: 360px; max-height: 55vh; border-right: 0; border-bottom: 1px solid var(--el-border-color); } .evidence-pane { min-height: 360px; } }
 @container (max-width: 600px) { .episteme { flex-direction: column; } .workspace { width: 100%; } .space-bar { flex-wrap: wrap; } .query-input { max-width: none; width: 100%; } .filter-bar .el-select { flex: 1; width: 120px; } .filter-bar .el-checkbox { flex-basis: 100%; } .search-line { flex-wrap: wrap; } .search-line > .el-input { flex-basis: 100%; } }

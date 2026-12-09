@@ -49,10 +49,12 @@ public class EpistemeReadService {
         String type = "episteme_" + kind;
         var fields = EpistemeSchema.TABLES.get(type);
         if (fields == null || limit < 1 || limit > 10000) throw new IllegalArgumentException("Invalid knowledge query");
+        if (List.of("subscription", "notice").contains(kind))
+            condition = condition == null ? eq("created_by", access.user().getId()) : and(condition, eq("created_by", access.user().getId()));
         var object = JSONObject.of("idx", 0, "variable", "member", "class", type);
         if (condition != null) object.put("conditions", JSONObject.of("properties", condition));
         var outputs = new JSONArray();
-        fields.keySet().forEach(field -> outputs.add(JSONObject.of("variable", "member", "field", field, "as", field)));
+        fields.keySet().stream().filter(field -> !"model_snapshot".equals(field)).forEach(field -> outputs.add(JSONObject.of("variable", "member", "field", field, "as", field)));
         var step = JSONObject.of("graph", JSONObject.of("patterns", JSONArray.of(JSONObject.of("objects", JSONArray.of(object)))),
             "output", JSONObject.of("to_user", true, "fields", outputs,
                 "sort", JSONObject.of("fields", JSONArray.of(JSONObject.of("variable", "member", "field", "id", "order", "asc"))),
@@ -64,6 +66,42 @@ public class EpistemeReadService {
         if (result.getBooleanValue("truncated") || page.getBooleanValue("truncated"))
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Knowledge scope is incomplete");
         var rows = page.getJSONArray("answer");
+        if (List.of("source", "subscription").contains(kind)) {
+            var visible = new JSONArray();
+            for (Object value : rows) {
+                var row = JSONObject.from(value);
+                try { one(access, "space", row.getString("space_id")); visible.add(row); }
+                catch (ResponseStatusException denied) {
+                    if (denied.getStatusCode().value() != 403 && denied.getStatusCode().value() != 404) throw denied;
+                }
+            }
+            return visible;
+        }
+        if (List.of("change", "source_item", "notice").contains(kind)) {
+            var visible = new JSONArray();
+            for (Object value : rows) {
+                var row = JSONObject.from(value);
+                try {
+                    if ("notice".equals(kind)) one(access, "change", row.getString("change_id"));
+                    else {
+                        one(access, "document", row.getString("document_id"));
+                        if (row.getString("version_id") != null) one(access, "version", row.getString("version_id"));
+                        if ("source_item".equals(kind)) one(access, "source", row.getString("source_id"));
+                        else {
+                            var refs = row.getJSONArray("object_refs_json");
+                            if (refs != null) for (Object ref : refs) {
+                                var objectRef = JSONObject.from(ref);
+                                liveObject(access, objectRef.getString("class_name"), objectRef.getString("object_id"));
+                            }
+                        }
+                    }
+                    visible.add(row);
+                } catch (ResponseStatusException denied) {
+                    if (denied.getStatusCode().value() != 403 && denied.getStatusCode().value() != 404) throw denied;
+                }
+            }
+            return visible;
+        }
         if (List.of("qa", "article", "evaluation", "evaluation_run", "feedback", "proposal").contains(kind)) {
             var visible = new JSONArray();
             for (Object value : rows) {
@@ -218,13 +256,23 @@ public class EpistemeReadService {
 
     public List<JSONObject> objectTypes(QueryAccessService.Access access) {
         var result = new ArrayList<JSONObject>();
-        for (Object value : (List<?>) ontology.rule(access).get("classDef")) {
+        var rule = ontology.rule(access);
+        var relationshipRules = JSONObject.from(rule.getOrDefault("relationship_rule", Map.of()));
+        for (Object value : (List<?>) rule.get("classDef")) {
             var type = JSONObject.from(value); String name = type.getString("className");
             if (name.startsWith("episteme_") || name.startsWith("platform:")) continue;
             var attrs = type.getJSONArray("attrs");
             String key = DslUtil.getPrimaryKey(type);
+            var predicates = new ArrayList<JSONObject>();
+            attrs.stream().map(JSONObject::from).forEach(attr -> predicates.add(JSONObject.of("name", attr.getString("name"), "label", attr.getString("showName"), "kind", "property")));
+            relationshipRules.forEach((predicate, relationValue) -> {
+                var relationship = JSONObject.from(relationValue);
+                if (name.equals(relationship.getString("fromclass"))) predicates.add(JSONObject.of("name", predicate,
+                    "label", relationship.getString("showName"), "kind", "relationship"));
+            });
             result.add(JSONObject.of("name", name, "label", type.getString("showName"), "primaryKey", key,
-                "properties", attrs.stream().map(JSONObject::from).map(attr -> JSONObject.of("name", attr.getString("name"), "label", attr.getString("showName"))).toList()));
+                "properties", attrs.stream().map(JSONObject::from).map(attr -> JSONObject.of("name", attr.getString("name"), "label", attr.getString("showName"))).toList(),
+                "predicates", predicates));
         }
         return result;
     }
@@ -533,15 +581,33 @@ public class EpistemeReadService {
         }
         if (versions.isEmpty()) return List.of();
         var objects = input.getList("object_ids", String.class); String type = input.getString("object_type");
+        String predicate = input.getString("predicate");
+        if (predicate != null) {
+            if (type == null || type.isBlank()) throw new IllegalArgumentException("A predicate filter requires an object type");
+            if (!isPredicate(access, type, predicate)) throw new IllegalArgumentException("Predicate is unavailable for the selected object type");
+        }
         Set<String> mounted = null;
-        if (objects != null || type != null) {
+        if (objects != null || type != null || predicate != null) {
             mounted = new HashSet<>();
             if (objects != null && objects.isEmpty()) return List.of();
             var conditions = new ArrayList<JSONObject>(); conditions.add(eq("state", "confirmed"));
             if (objects != null) conditions.add(in("target_id", objects));
             if (type != null) conditions.add(eq("target_class", type));
-            for (Object value : query(access, "mention", and(conditions.toArray(JSONObject[]::new)), 10000))
-                mounted.add(JSONObject.from(value).getString("passage_id"));
+            if (predicate == null) {
+                for (Object value : query(access, "mention", and(conditions.toArray(JSONObject[]::new)), 10000))
+                    mounted.add(JSONObject.from(value).getString("passage_id"));
+            } else {
+                conditions.add(eq("property_name", predicate));
+                for (Object value : query(access, "mention", and(conditions.toArray(JSONObject[]::new)), 10000))
+                    mounted.add(JSONObject.from(value).getString("passage_id"));
+                var assertionConditions = new ArrayList<JSONObject>();
+                assertionConditions.add(eq("state", "confirmed"));
+                assertionConditions.add(eq("subject_class", type));
+                assertionConditions.add(eq("predicate", predicate));
+                if (objects != null) assertionConditions.add(in("subject_id", objects));
+                for (Object value : query(access, "assertion", and(assertionConditions.toArray(JSONObject[]::new)), 10000))
+                    mounted.add(JSONObject.from(value).getString("passage_id"));
+            }
             if (input.getBooleanValue("neighborhood") && objects != null && objects.size() == 1 && type != null) {
                 var grouped = new LinkedHashMap<String, List<String>>();
                 for (var neighbor : neighbors(access, type, objects.getFirst(), relationshipWhitelist()))
@@ -561,6 +627,18 @@ public class EpistemeReadService {
             result.add(row);
         }
         return result;
+    }
+
+    private boolean isPredicate(QueryAccessService.Access access, String type, String predicate) {
+        var rule = ontology.rule(access);
+        boolean property = ((List<?>) rule.get("classDef")).stream().map(JSONObject::from)
+            .filter(definition -> type.equals(definition.getString("className")))
+            .flatMap(definition -> definition.getJSONArray("attrs").stream()).map(JSONObject::from)
+            .anyMatch(attribute -> predicate.equals(attribute.getString("name")));
+        if (property) return true;
+        var relationships = JSONObject.from(rule.getOrDefault("relationship_rule", Map.of()));
+        return relationships.entrySet().stream().anyMatch(entry -> predicate.equals(entry.getKey())
+            && type.equals(JSONObject.from(entry.getValue()).getString("fromclass")));
     }
 
     public JSONArray revalidate(QueryAccessService.Access access, JSONObject input) {

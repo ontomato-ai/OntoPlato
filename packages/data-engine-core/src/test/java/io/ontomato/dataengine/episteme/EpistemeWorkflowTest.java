@@ -215,4 +215,24 @@ class EpistemeWorkflowTest {
         verify(f.dao(), never()).updateDraft(any());
         verify(f.workflows(), never()).activate(any(), any(), any());
     }
+    @Test
+    void extensionApprovalsPublishHumanGraphsAndRepairLegacySteps() {
+        var f = fixture();
+        String operation = "apply-schema-proposal", id = EpistemeWorkflow.extensionId(DOMAIN, operation);
+        var legacy = new Workflow(); legacy.setId(id); legacy.setDomainId(DOMAIN);
+        legacy.setName("本体增强知识库·" + EpistemeLabels.operation(operation));
+        legacy.setRunClassName("episteme_proposal"); legacy.setSteps(List.of());
+        when(f.workflows().queryActiveById(id, DOMAIN)).thenReturn(legacy);
+        when(f.workflows().queryById(id, DOMAIN)).thenReturn(legacy);
+        assertEquals(id, f.installer().installApproval(f.user(), operation));
+        var captor = ArgumentCaptor.forClass(Workflow.class);
+        verify(f.dao()).updateDraft(captor.capture());
+        verify(f.workflows()).activate(id, DOMAIN, USER_ID);
+        var node = captor.getValue().getDefinition().getJSONArray("nodes").getJSONObject(0);
+        assertEquals("human", node.getString("performer"));
+        assertEquals("actor", node.getString("executionIdentity"));
+        assertEquals(ROLE_NAME, node.getJSONObject("actor").getJSONObject("eligible").getString("roleCode"));
+        assertEquals(WorkflowStep.ACTION_TYPE_APPROVE, captor.getValue().getSteps().getFirst().getActionType());
+    }
+
 }
