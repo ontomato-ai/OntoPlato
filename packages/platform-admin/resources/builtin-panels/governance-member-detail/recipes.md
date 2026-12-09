@@ -19,6 +19,7 @@ Full-width detail page for one domain member (`platform:User`).
 ## Editing the profile, the roles and the permission attributes
 - `editForm` binds `platform:User.form` and saves through `platform:User.save`. One form, sliced by tab with `<object-form-fields>`: the `account` section on `tab: "profile"`, the `domainAccess` section (roles and permission attributes) on `tab: "roles"`. Both slices share one draft, one validation and one save.
 - Assistants may fill non-secret fields via `fill_form` and request saving via `page_action` on `editForm`.
+- Derived user attributes (`/derivedAttributes`, read-only, `domainAccess` section) show the member's values read from their ontology class and where they come from; they are changed by editing the source records, never through this form (see `ontoplato-permission`).
 
 ## Inspecting effective permissions
 - `tab: "permissions"` opens with the entry access check (`accessInspect`) above `effectiveAccessList` (`ObjectList` bound to `platform:User.effectiveAccess` with `category: accessCategory`) and `effectiveAccessCounts` (`platform:User.effectiveAccessCounts`) for category counts (`entry`, `systemInterface`, `productObject`, `capabilityObject`, `businessData`, `workflowStep`).

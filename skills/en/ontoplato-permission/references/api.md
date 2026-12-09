@@ -232,6 +232,28 @@ The response `data` indicates the count of updated users, returning `2` in the s
 
 Do not use `/user/saveOrUpdate` for batch attribute maintenance in skills: it saves full profiles and direct roles simultaneously, where omitted fields may clear unrelated data. Member editing on UI pages continues to use that full save interface, but attribute tasks in skills must use the dedicated import endpoint exclusively.
 
+## Deriving User Attributes from an Ontology Class
+
+When the values already live in an ontology class (for example, an employee class holding both the employee number and the enterprise WeChat account), do not import a copy as attributes. Define a derived attribute instead: when permissions are checked, the platform reads the values from that class for the current account. Requests act only on the domain bound to the calling identity.
+
+- `GET /user/getPermissionAttributeSources`: lists the domain's definitions (same view permission as the parameter catalog).
+- `POST /user/savePermissionAttributeSource`: creates a definition or replaces the one with the same name. Requires the "Define derived member permission attributes" management operation, and the caller must be a domain administrator or hold full data access: a definition reads the source class with full data access, so a narrower reader must not use it to read fields they cannot see.
+- `POST /user/deletePermissionAttributeSource` with body `{"attrName":"工号"}`: deletes a definition; same permission.
+
+```json
+{"attrName":"工号","className":"员工","matchField":"企业微信账号","accountField":"loginCode","valueField":"工号"}
+```
+
+Meaning: a member's `工号` is the `工号` of every `员工` record whose `企业微信账号` equals the member's login name; several records all count, as an array.
+
+- `accountField` must identify one account: `loginCode` or `id` (names or emails can be shared and would hand one person's values to another); `matchField` and `valueField` must be existing varchar/text fields of the class, checked on save.
+- An attribute name has one source only: a definition is refused while members of the domain still store values under that name (clear them first by importing `[]`); once defined, imports, page edits, and identity-plugin directory synchronization that write the same name are refused.
+- Conditions still reference `{{principal.工号}}`. Values are read when permissions are checked, so a changed source record applies on the next request without any synchronization.
+- The source class is read regardless of the current user's own data permissions; the values only bind conditions and are never returned to the user.
+- Matching is exact and case-sensitive. The enterprise WeChat plugin lowercases login names by default, so source accounts containing uppercase letters will not match; check the data first.
+- When the source class cannot be read (data source failure, deleted class or field, more matching records than one read returns), queries that reference the attribute fail with an error instead of treating it as missing.
+- The member page's "Roles and Organization" tab shows each derived attribute's source read-only, and its values only to readers with column permission on the source field. They cannot be edited there.
+
 ## User Parameter Catalog
 
 ```json
@@ -243,11 +265,15 @@ Do not use `/user/saveOrUpdate` for batch attribute maintenance in skills: it sa
   ],
   "custom": [
     {"name":"负责区域","reference":"{{principal.负责区域}}","type":"array"}
+  ],
+  "derived": [
+    {"name":"工号","reference":"{{principal.工号}}","type":"array",
+     "source":{"attrName":"工号","className":"员工","matchField":"企业微信账号","accountField":"loginCode","valueField":"工号"}}
   ]
 }
 ```
 
-`account` is fixed to seven account fields: `id/loginCode/userName/mobileNumber/email/imsAdress/notes` (example only lists the first three), with `type:"string"`, retrieving global profile data of the subject account, trimmed of leading/trailing whitespace, with whitespace treated as missing. `custom` contains custom attributes already saved by existing members in the current domain, with `type:"array"`, retrieving the subject's attribute value array in the domain where the rule resides, with empty arrays treated as missing; attribute names never saved by anyone will not appear in the catalog, but can still be written into conditions, where they will be evaluated as missing values. `reference` already escapes `{`, `}`, and `\`; write them into conditions as-is without manual assembly.
+`account` is fixed to seven account fields: `id/loginCode/userName/mobileNumber/email/imsAdress/notes` (example only lists the first three), with `type:"string"`, retrieving global profile data of the subject account, trimmed of leading/trailing whitespace, with whitespace treated as missing. `custom` contains custom attributes already saved by existing members in the current domain, with `type:"array"`, retrieving the subject's attribute value array in the domain where the rule resides, with empty arrays treated as missing; attribute names never saved by anyone will not appear in the catalog, but can still be written into conditions, where they will be evaluated as missing values. `derived` lists the domain's derived attributes; they are referenced like `custom`, and `source` says which class field they are read from. `reference` already escapes `{`, `}`, and `\`; write them into conditions as-is without manual assembly.
 
 The two sources are independent; a custom `email` will not be overwritten by the account's `email`. `id` and `name` under `principal` (case-insensitive) are reserved and unavailable; reference `{{account.id}}` and `{{account.userName}}` instead.
 

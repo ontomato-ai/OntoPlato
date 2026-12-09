@@ -186,7 +186,7 @@ class RoleAndUserGovernancePanelTest {
         assertFalse(roleOptionIds.contains("r-member"));
 
         // User form roleIds options exclude reserved role
-        JSONObject userForm = userPanelSvc.form(DOMAIN, null, null, COPY);
+        JSONObject userForm = userPanelSvc.form(DOMAIN, null, null, null, COPY);
         JSONObject roleIdsField = fieldByPath(userForm.getJSONArray("fields"), "/roleIds");
         List<String> userRoleOptionIds = roleIdsField.getJSONObject("control").getJSONArray("options").stream()
                 .map(JSONObject.class::cast)
@@ -320,6 +320,44 @@ class RoleAndUserGovernancePanelTest {
         JSONObject user = userPanelSvc.save(DOMAIN, JSONObject.of("id", "u-alice",
                 "roleIds", List.of("r-admin"), "submittedFields", List.of("/roleIds")), COPY);
         assertEquals(List.of("r-analyst", "r-admin"), user.get("changedRoleIds"));
+    }
+
+    @Test
+    void aMembersDerivedValuesShowOnlyToReadersOfTheSourceFieldAndAlwaysReadOnly() {
+        when(membershipDao.queryList(any())).thenReturn(List.of(membership("u-alice")));
+        when(userDao.getById("u-alice")).thenReturn(user("u-alice", "alice", "Alice"));
+        when(roleSvc.getUserRoles(Set.of("u-alice"), DOMAIN)).thenReturn(Map.of("u-alice", List.of(regularRole)));
+        when(userSvc.getPermissionAttributes(Set.of("u-alice"), DOMAIN))
+                .thenReturn(Map.of("u-alice", Map.of("region", List.of("north"))));
+        var source = new io.ontomato.dataengine.service.sys.bean.PermissionAttributeSource(
+                "empNo", "Employee", "wecom", "loginCode", "empNo");
+        // As the owner does: values are read only where the reader's predicate admits the source.
+        when(userSvc.getDerivedPermissionAttributes(eq("u-alice"), eq(DOMAIN), any())).thenAnswer(call -> List.of(
+                new io.ontomato.dataengine.service.sys.bean.DerivedPermissionAttribute(source,
+                        call.<java.util.function.Predicate<io.ontomato.dataengine.service.sys.bean.PermissionAttributeSource>>getArgument(2)
+                                .test(source) ? List.of("E001", "E009") : null)));
+        var reader = new io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission();
+        var employee = new io.ontomato.dataengine.service.sys.bean.permission.FieldPermission("Employee");
+        employee.getVisibleFields().add("empNo");
+        reader.addFieldPermission(employee);
+
+        JSONObject shown = userPanelSvc.form(DOMAIN, "u-alice", null, reader, COPY);
+        JSONObject hidden = userPanelSvc.form(DOMAIN, "u-alice", null,
+                new io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission(), COPY);
+
+        JSONObject field = shown.getJSONArray("fields").stream().map(JSONObject.class::cast)
+                .filter(candidate -> "/derivedAttributes".equals(candidate.getString("path"))).findFirst().orElseThrow();
+        assertTrue(field.getBooleanValue("readOnly"));
+        assertEquals("domainAccess", field.getString("section"));
+        assertEquals(List.of(Map.of("name", "empNo", "values", List.of("E001", "E009"),
+                        "source", "Employee.empNo（wecom = 登录名）")),
+                shown.getJSONObject("values").get("derivedAttributes"));
+        assertEquals(List.of(Map.of("name", "empNo", "values", List.of(),
+                        "source", "Employee.empNo（wecom = 登录名）；你无权查看该来源字段，不显示值")),
+                hidden.getJSONObject("values").get("derivedAttributes"));
+        // Stored attributes stay in their own editable field.
+        assertEquals(List.of(Map.of("name", "region", "values", List.of("north"))),
+                shown.getJSONObject("values").get("permissionAttributes"));
     }
 
     @Test
