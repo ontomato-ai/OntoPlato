@@ -117,13 +117,7 @@ public class EpistemeSchema {
 
     /** Returns true iff this domain's business configuration carries the Episteme storage block. */
     public boolean isInstalled(String domain) {
-        BusinessConfig config;
-        try {
-            config = configurations.get(domain);
-        } catch (IllegalStateException uninitialized) {
-            return false;
-        }
-        return config != null && config.getEpisteme() != null;
+        return configurations.get(domain).getEpisteme() != null;
     }
 
     /**
