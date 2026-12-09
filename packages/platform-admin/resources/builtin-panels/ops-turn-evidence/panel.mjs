@@ -122,7 +122,6 @@ await mountPanel({
     function onDeleteDone(outcome) {
       if (outcome?.kind !== "success") return;
       instance.state.setState({ selected: null, filePath: null, fileSearch: null });
-      instance.refreshObjects();
     }
 
     function onTurnRowOperationDone(operationName, outcome, rowRef) {
@@ -130,7 +129,6 @@ await mountPanel({
       if (operationName === "delete" && rowRef?.primaryKey && rowRef.primaryKey === selectedKey.value) {
         instance.state.setState({ selected: null, filePath: null, fileSearch: null });
       }
-      instance.refreshObjects();
     }
 
     return {

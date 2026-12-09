@@ -327,6 +327,14 @@
           </div>
           <projection slot="effectiveSummary" @navigate="onAccessNavigate"></projection>
         </section>
+        <!-- Where each organization role and shared scope comes from; the organization opens its grants to edit. -->
+        <section class="member-section-card">
+          <div class="member-section-head">
+            <h2 class="member-section-title">{{ t('grantSources.title') }}</h2>
+          </div>
+          <p class="member-section-hint">{{ t('grantSources.hint') }}</p>
+          <projection slot="grantSources" @navigate="onAccessNavigate"></projection>
+        </section>
       </div>
 
       <!-- One owner form, sliced by tab: account fields above, roles and permission attributes here. Both slices share

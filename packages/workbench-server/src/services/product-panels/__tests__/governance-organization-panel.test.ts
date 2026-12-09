@@ -102,14 +102,20 @@ describe("governance-organization built-in panel contract & packaging", () => {
     expect(html).toContain('icon="trash-2"');
     expect(html).toContain('#cell-user=');
     expect(html).toContain('#cell-positions=');
-    expect(html).toContain('#cell-rowFilter=');
-    expect(html).toContain('#cell-columnDetails=');
+    expect(html).toContain('#cell-recipientDisplay=');
     expect(desc.manifest.members.orgPath).toBeUndefined();
     expect(desc.manifest.members.membersList.config.columns.map((c: { key: string }) => c.key)).toEqual([
       "user",
       "positions",
     ]);
     expect(desc.manifest.members.positionsList.config.columns[0].subtitleKey).toBeUndefined();
+    // Positions hold structure only: a position's roles and shared data are its grant, edited through the grant form.
+    expect(desc.manifest.members.positionsList.config.columns.map((c: { key: string }) => c.key)).toEqual([
+      "label",
+      "assignees",
+    ]);
+    expect(desc.manifest.members.positionsList.config.rowActions.items.map((item: { id?: string; operation?: string }) =>
+      item.id ?? item.operation)).toEqual(["editPosition", "setPermissions", "deletePosition"]);
     expect(desc.manifest.members.inheritedGrantsList).toBeUndefined();
     expect(desc.manifest.members.unitsList.component).toBe("ObjectTree");
     expect(desc.manifest.members.unitsList.config.parentField).toBe("parentId");
@@ -122,8 +128,15 @@ describe("governance-organization built-in panel contract & packaging", () => {
       read: "createForm",
       params: { parentId: { state: "createParentId" } },
     });
-    expect(desc.manifest.members.commonGrantsList.config.columns[0].key).toBe("recipientDisplay");
-    expect(desc.manifest.members.commonGrantsList.config.rowActions.items.every((item: { when?: { field: string; equals: boolean } }) => item.when?.field === "inherited" && item.when?.equals === false)).toBe(true);
+    expect(desc.manifest.members.commonGrantsList).toBeUndefined();
+    expect(desc.manifest.members.grantsList.config.columns.map((c: { key: string }) => c.key)).toEqual([
+      "recipientDisplay",
+      "roles",
+      "scopes",
+    ]);
+    expect(desc.manifest.members.grantsList.config.rowActions.items.map(
+      (item: { id: string; when: { field: string; equals: boolean } }) => [item.id, item.when.field, item.when.equals],
+    )).toEqual([["editGrant", "inherited", false], ["goToSource", "inherited", true]]);
     expect(html).toContain("<two-pane-layout");
     expect(html).toContain('class="org-tablist" role="tablist"');
     expect(html).not.toContain("#cell-path");
@@ -132,53 +145,21 @@ describe("governance-organization built-in panel contract & packaging", () => {
     expect(mod).not.toContain("window.innerWidth");
     expect(recipes.trim().length).toBeGreaterThan(100);
 
-    // 2b. Effective permissions summary aligned with bordered compact view & 5 sub-reads
-    expect(desc.manifest.members.userEffectivePermissions.config.bordered).toBe(true);
-    const summaryFields = desc.manifest.members.userEffectivePermissions.config.fields as string[];
-    expect(summaryFields).toEqual([
-      "effectiveRoles",
-      "directRoles",
-      "organizationRoleGrants",
-      "organizationPaths",
-      "positionPaths",
-      "entryPermissions",
-      "objectPermissions",
-      "sourceExplanation",
-    ]);
-    for (const legacyField of [
-      "menuPermissions",
-      "apiPermissions",
-      "organizationShares",
-      "subjectDataPermission",
-      "managedOrganizationDataPermission",
-      "effectiveDataPermission",
-      "directRoleCount",
-      "orgRoleGrantCount",
-      "effectiveRoleCount",
-      "entryPermissionCount",
-      "managementOperationCount",
-      "orgShareCount",
-      "subjectDataFullAccess",
-      "managedOrgDataFullAccess",
-      "effectiveDataFullAccess",
-    ]) {
-      expect(summaryFields).not.toContain(legacyField);
+    // 2b. One grant form edits roles and shared data together; effective permissions live on the member detail page.
+    expect(desc.manifest.members.grantForm.component).toBe("ObjectForm");
+    expect(desc.manifest.members.grantForm.target).toBe("editingGrant");
+    expect(desc.manifest.members.grantForm.config.groups).toBeUndefined();
+    for (const removed of ["grantRolesForm", "grantScopesForm"]) {
+      expect(desc.manifest.members[removed]).toBeUndefined();
     }
-    expect(desc.manifest.members.userEffectiveOrgShares.id).toBe("builtin-product-9a4e6c12-3f7b-4d28-8e15-100000000020");
-    expect(desc.manifest.members.userEffectiveManagementOperations.id).toBe("builtin-product-9a4e6c12-3f7b-4d28-8e15-100000000021");
-    expect(desc.manifest.members.userEffectiveDataPermissions.id).toBe("builtin-product-9a4e6c12-3f7b-4d28-8e15-100000000022");
-    expect(desc.manifest.members.userEffectiveSubjectDataPermissions.id).toBe(
-      "builtin-product-9a4e6c12-3f7b-4d28-8e15-100000000023",
-    );
-    expect(desc.manifest.members.userEffectiveManagedDataPermissions.id).toBe(
-      "builtin-product-9a4e6c12-3f7b-4d28-8e15-100000000024",
-    );
+    expect(Object.keys(desc.manifest.members).filter((member) => member.startsWith("userEffective"))).toEqual([]);
+    expect(desc.manifest.state.memberDetailPath).toMatchObject({ external: true });
+    expect(mod).toContain("memberDetailPath");
 
     // 3. deepLink discipline: only view-restoration states (selectedOrg, tab) carry deepLink: true
-    expect(desc.manifest.state.permissionTab).toBeDefined();
-    expect(desc.manifest.state.permissionTab.deepLink).toBeUndefined();
-    expect(desc.manifest.state.permissionDataScope).toBeDefined();
-    expect(desc.manifest.state.permissionDataScope.deepLink).toBeUndefined();
+    for (const removed of ["grantDialog", "permissionUser", "permissionTab", "permissionDataScope", "policiesPath"]) {
+      expect(desc.manifest.state[removed]).toBeUndefined();
+    }
     const deepLinkStates = Object.entries(desc.manifest.state)
       .filter(([, def]) => Boolean((def as { deepLink?: boolean }).deepLink))
       .map(([key]) => key)

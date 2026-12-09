@@ -51,10 +51,16 @@ export async function resolveReadMember(
   }
   if (source.kind === "app-candidate") {
     const { resolveApplicationPreviewMember } = await import("../app-builder/preview-service");
-    const { panel, member, projection, entryApplication } = await resolveApplicationPreviewMember(
-      owner, viewer, source.app.id, { ref: source.app.ref, entryId: source.app.entryId }, memberPath,
+    const { panel, member, projection, entryApplication, entry, frameRoot, trail } = await resolveApplicationPreviewMember(
+      owner, viewer, source.app.id, source.app, memberPath,
     );
-    return { member, projection, panel, inputs: request.inputs, viewer, entryApplication };
+    const inputs = { ...request.inputs };
+    const pinned = resolvePinnedInputs(entry, trail, member, frameRoot);
+    for (const [name, value] of pinned) {
+      if (value === undefined) delete inputs[name];
+      else inputs[name] = value as ReadInputs[string];
+    }
+    return { member, projection, panel, inputs, viewer, entryApplication };
   }
 
   const { uses, collect } = panelReadUseCollector(owner.domainId);

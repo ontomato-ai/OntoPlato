@@ -224,8 +224,8 @@ export class AgentRuntime {
           );
       }
     }
-    await this.workspaces.recover();
     await this.store.recover();
+    await this.workspaces.releaseStaleIndexLocks();
     await mkdir(this.options.root, { recursive: true, mode: 0o711 });
     await chmod(this.options.root, 0o711);
     await this.code.initialize();
@@ -295,7 +295,6 @@ export class AgentRuntime {
         stopReason: null,
         errorMessage: null,
         answerMessageId: null,
-        workspaceCommit: null,
         resolvedSkills: skills.map(
           ({ directory: _directory, skillDocument: _skillDocument, ...registered }) => registered,
         ),
@@ -794,10 +793,12 @@ export class AgentRuntime {
       });
       const mcp = await connectMcp(services, run.correlationId, signal);
       closeMcp = mcp.close;
+      const { workspaceId } = await this.store.session(scope, run.sessionId);
       const bound = bindPlatformTools({
         runId: run.id,
         mcpTools: mcp.tools,
         channelTool: run.channel ? this.channel.tool(scope, run) : undefined,
+        workspaceCommitTool: workspaceId ? this.workspaces.commitTool(scope, workspaceId) : undefined,
         presentationCallback,
         onNotViewingSession: () => {
           if (!controller.signal.aborted) {
@@ -896,20 +897,12 @@ export class AgentRuntime {
     failure: string | null,
   ) {
     const { scope, run } = active;
-    // Without new changes the run keeps the commit a publish made for it while running.
-    let workspaceCommit: string | undefined;
-    try {
-      workspaceCommit = await this.workspaces.saveSession(scope, run.sessionId, run.id) ?? undefined;
-    } catch (error) {
-      reason = "error";
-      failure = safeMessage(error);
-    }
     runtimeLogger.info(reason === "error" ? "run failed" : "run completed");
     const { stopped, queued } = await this.locked(scope, run.sessionId, async () => {
       active.sealed = true;
       active.pending.clear();
       const before = (await this.store.run(scope, run.id)).seq;
-      await this.store.finish(scope, run.id, reason, failure && runFailureMessage(failure, run.language), workspaceCommit,
+      await this.store.finish(scope, run.id, reason, failure && runFailureMessage(failure, run.language),
         () => this.allocateSeq(active));
       // The lifecycle notice follows the finish commit, independently of subsequent intent preparation.
       this.publishSessionRun(scope, { type: "run_stopped", sessionId: run.sessionId, runId: run.id });

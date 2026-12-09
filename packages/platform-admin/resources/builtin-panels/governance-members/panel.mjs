@@ -166,7 +166,7 @@ await mountPanel({
       if (!open && assigningRoles.value) requestCloseAssignRoles();
     }
     function saveAssignRoles() { assignRolesDraft.value?.save(); }
-    function onAssignRolesSaved() { closeAssignRoles(); instance.refreshObjects(); }
+    function onAssignRolesSaved() { closeAssignRoles(); }
     function openRoleDetail(ref) {
       void navigate(panelAddress(roleDetailPath.value, { selected: ref.primaryKey }));
     }
@@ -212,7 +212,6 @@ await mountPanel({
     function onCreateSaved() {
       closeCreateImmediate();
       notify({ kind: "success", text: t("create.saved") });
-      instance.refreshObjects();
     }
 
     function openAddMember() {

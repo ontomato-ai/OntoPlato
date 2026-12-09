@@ -6,7 +6,7 @@
 
 运行 `node <this-skill>/scripts/ontomato.mjs <command>`。JSON 参数支持内联 JSON 或 `@file`；可用 `--lang <tag>` 指定响应语言。
 
-- **平台内运行**：宿主自动注入 `ONTOMATO_WORKBENCH_URL`、`ONTOMATO_ONTOLOGY_URL` 及会话凭据，CLI 自动解析当前工作区。直接编辑挂载的 `work/` 目录，不要将其导入自身、不要执行 `git commit`、不要写入凭据；运行时在有改动的轮次结束后自动生成一次提交（以用户请求首行作为提交说明），无改动不生成提交。
+- **平台内运行**：宿主自动注入 `ONTOMATO_WORKBENCH_URL`、`ONTOMATO_ONTOLOGY_URL` 及会话凭据，CLI 自动解析当前工作区。直接编辑挂载的 `work/` 目录，不要将其导入自身、不要执行 `git commit`、不要写入凭据。用 `commit_files` 提交（路径相对于 `work/`），规则见 [SKILL.md 预览、发布与同步](SKILL.md#预览发布与同步)。
 - **平台外直连**：将 `ONTOMATO_URL` 设为部署根地址（含部署前缀，或配置 `application.yml` 中的 `envUrl`），并设置 `ONTOMATO_TK`（浏览器会话令牌）或 `ONTOMATO_API_KEY`（API Key 优先）。本地预览与发布流程见[检查、预览与发布](references/panel-authoring/recipes/register-and-open.md)。
 
 工作区即应用源码树。业务定义留在后端，不要复制到工作区充当第二事实源；下载的参考文档与临时文件放在源码树之外。
@@ -108,7 +108,7 @@ assets/
 
 在应用构建器中预览候选版本，经用户同意后通过页面已登记的**发布（Publish）**操作上线（默认在对话里确认，全自动会话免确认）；若平台报告存在漂移（drift），先执行**同步（Sync）**并在源码中解决冲突后再发布。发布后打开已声明入口验收实际页面。
 
-- **平台内运行**：发布表单不选提交即发布最新内容；由本轮请求发布时，平台先把本轮对 `work/` 的改动提交，再发布该提交。其他对话正在修改该应用时不能发布。
+- **平台内运行**：发布只包含已提交的内容，未提交的改动不会被发布；发布表单不选提交即发布最新一次提交。
 - **平台外运行**：`panel check` 零报错后运行 `panel register <应用目录>`，源码作为该应用的应用构建器项目的新提交按同一规则发布，见[检查、预览与发布](references/panel-authoring/recipes/register-and-open.md)。
 
 兼容旧单面板根目录（`panel.json` + `panel.html` + `registration.json`）的约束（每份材料仅限一个面板、子面板先登记、更新带当前 `revision` 等）见[检查、预览与发布](references/panel-authoring/recipes/register-and-open.md)。内置面板校验见[平台页面改造](references/platform-development.md#检查内置面板)。
@@ -118,7 +118,7 @@ assets/
 | 命令 | 用途 |
 | --- | --- |
 | `dataset-desc`、`classes` | 查看当前域及可用对象类 |
-| `schema <class> ...`、`relationships <class> ...` | 查看技术属性、类型与真实关系映射 |
+| `schema <class> ...`、`relationships <class> ...` | 查看技术属性、字段说明，以及关系名称、两端与描述；关系的 `type/linkTable*` 从 `ontoplato-model-builder` 的 `get-ontomap` 核对 |
 | `distinct-values <class> <attribute> [--like <pattern>] [--limit <n>]` | 在当前用户权限下查询单属性去重值 |
 | `execute-dsl <json or @file>` | 在当前用户权限下按 `ontoplato-query` DSL 规范查询实时数据 |
 | `function list/get/save/delete` | 管理 Function 定义（`OPERATION_READ` / `OPERATION_WRITE`） |
@@ -128,6 +128,8 @@ assets/
 | `action execute <id> [<params>] [--file <path> ...]` | 在授权范围内执行业务写动作（文件走 multipart，向量参数用 `{className, attrName, text, fileId, uploadFile}`） |
 
 优先复用已有指标与动作。动作、指标视图与函数怎样编写、试跑和发布，以 `ontoplato-capability-builder` 技能为准（含函数包格式与完整样例）；上表是本技能脚本提供的对应命令。
+
+`relationships` 只供应用发现关系标识与两端，不写入 ontomap，也不返回 `fk`、`n:n`、`graph` 的物理实现。需要核对或修改关系存储格式时使用 `ontoplato-model-builder`。
 
 动作要绑定进面板，执行权须授给使用该面板的角色：`panel type` 只列出调用者有执行权的动作，未列出的动作在 `panel check` 报 `not declared in the type table`。
 

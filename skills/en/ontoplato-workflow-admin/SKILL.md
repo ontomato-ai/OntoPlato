@@ -77,7 +77,7 @@ This skill maintains **conceptual ontology assets outside the application layer*
 | Cross-layer read-only | `/ontology/assets/capability-map` |
 | Governance | `/permissions/members`, `/permissions/roles`, `/permissions/policies`, `/permissions/organization` |
 
-See [Conceptual Component Maintenance](references/concept-components.md) for object-type, attribute, relationship, metric, function, and skill commands plus read-back checks. Write business knowledge through `ontoplato-knowledge-governance`.
+See [Conceptual Component Maintenance](references/concept-components.md) for object-type, attribute, relationship, and capability commands plus read-back checks. `relationship-create/update` maintains direct key-column relationships only and cannot declare `n:n`; use `ontoplato-model-builder` `get-ontomap` / `set-ontomap` for many-to-many relationships, preserving `type` and all three `linkTable*` fields. Write business knowledge through `ontoplato-knowledge-governance`.
 
 ---
 

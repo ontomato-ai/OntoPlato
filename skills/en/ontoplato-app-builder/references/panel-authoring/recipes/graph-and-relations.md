@@ -1,6 +1,7 @@
 # Connect a graph and its relations
 
 Inspect the graph and relation data ports in the component reference and the named reads in `panel type`.
+Panels consume relationship identities and endpoints only; never declare the physical realization of `fk`, `n:n`, or `graph` in panel source. Read the `n:n` bridge mapping from `ontoplato-model-builder` `get-ontomap`.
 When naming object types in a graph or picker, use the record or option label from the ontology model.
 Use the raw `showName` when editing the object type.
 

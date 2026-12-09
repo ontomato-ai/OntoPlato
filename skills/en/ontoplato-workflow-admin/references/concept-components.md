@@ -101,6 +101,8 @@ node <this-skill>/scripts/client.mjs relationship-update '{
 node <this-skill>/scripts/client.mjs relationship-delete leave_request_belongs_to_employee
 ```
 
+`relationship-create/update` only write the description and endpoint join fields, and the typed `relationship` read does not return the physical realization. They neither accept nor return `type`, `linkTable`, `linkTableFromField`, or `linkTableToField`; when join fields are omitted, a graph source may infer `graph`. Create, change, or verify `n:n` relationships through `ontoplato-model-builder` `get-ontomap` / `set-ontomap`; do not invent bridge fields through the typed relationship API. The `relationships` array in `datasource-multi` / `praxis-multisource-save` is physical edge-name routing, not an ontomap relationship definition.
+
 Before deleting an object type, inspect references with `object-type` and `relationship`. Existing relationships, action targets, metrics, and workflows may reference it; the backend rejects referenced deletions and the client surfaces the exact rejection reason.
 
 Visual modeling is simply another UI view over these same model operations—never treat canvas state as a separate definition or build a parallel graph model outside it.

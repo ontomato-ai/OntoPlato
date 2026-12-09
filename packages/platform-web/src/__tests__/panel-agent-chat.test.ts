@@ -155,7 +155,7 @@ const objectInput = (objectType: string) => ({ kind: "object" as const, objectTy
 const position = (seq: number, runId = liveRun) => ({ runId, streamId, seq });
 const makeRun = (id: string, status: "running" | "stopped" = "running", answerMessageId: string | null = null): AgentSessionRunValue => ({
   id, status, stopReason: status === "stopped" ? "stop" : null, answerMessageId, errorMessage: null,
-  workspaceCommit: null, createdAt: date, finishedAt: status === "stopped" ? date : null, process: [],
+  createdAt: date, finishedAt: status === "stopped" ? date : null, process: [],
 });
 const assistantMessage = (id: string, runId: string, messageSeq: number, text: string): AgentSessionHistoryValue["messages"][number] => ({
   id, runId, messageSeq, contextSeq: messageSeq,
@@ -512,7 +512,7 @@ describe("AgentChat registered member", () => {
     current = makeCut(makeRun(liveRun, "stopped", newMessage), 8, [message]);
     if (terminal === "event") {
       appendReply(first, 7, { type: "message_end", messageId: newMessage, messageSeq: 1, contextSeq: 1, message: message.message });
-      appendReply(first, 8, { type: "agent_end", status: "stopped", stopReason: "stop", errorMessage: null, answerMessageId: newMessage, workspaceCommit: null });
+      appendReply(first, 8, { type: "agent_end", status: "stopped", stopReason: "stop", errorMessage: null, answerMessageId: newMessage });
     } else if (terminal === "stopped snapshot") {
       const item = agentSessionReplyItemSchema.parse({ type: "snapshot", snapshot: current });
       first.handlers.append([item], encodeAgentSessionRunPosition(current.cursor));
@@ -824,7 +824,7 @@ describe("AgentChat registered member", () => {
     });
     appendReply(link, 7, { type: "message_end", messageId: newMessage, messageSeq: 2, contextSeq: 2,
       message: assistantMessage(newMessage, liveRun, 2, "The new answer is ready").message });
-    const stopped = { type: "agent_end", status: "stopped", stopReason: "stop", errorMessage: null, answerMessageId: newMessage, workspaceCommit: null } as const;
+    const stopped = { type: "agent_end", status: "stopped", stopReason: "stop", errorMessage: null, answerMessageId: newMessage } as const;
     appendReply(link, 8, stopped);
     appendReply(link, 8, stopped);
     await vi.waitFor(() => expect(chat.complete).toHaveBeenCalledTimes(1));
@@ -1010,7 +1010,7 @@ describe("AgentChat registered member", () => {
     expect(chat.member().textContent).toContain(olderText);
     chat.member().querySelector<HTMLButtonElement>(`button[aria-label="${en.assistant.stop}"]`)!.click();
     await vi.waitFor(() => expect(chat.calls).toMatchObject([{ name: "cancel", call: { target: { primaryKey: registeredSession }, input: { runId: liveRun } } }]));
-    appendReply(link, 8, { type: "agent_end", status: "stopped", stopReason: "aborted", errorMessage: null, answerMessageId: newMessage, workspaceCommit: null });
+    appendReply(link, 8, { type: "agent_end", status: "stopped", stopReason: "aborted", errorMessage: null, answerMessageId: newMessage });
     await vi.waitFor(() => expect(chat.reads.some(read => read.dataName === "runArtifacts")).toBe(true));
     revoked = true;
     // The task value stays live after the reply's own terminal batch releases its observation.

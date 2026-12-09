@@ -39,7 +39,7 @@ type RuntimeRunPresentation = {
   details?: Array<{ detail: RuntimeRunDetail; timestamp?: number | null }>;
   usageUpdate?: RuntimeUsageUpdate | null;
 };
-type RuntimeRunLike = Pick<AgentHostRunSnapshot["run"], "id" | "status" | "stopReason" | "errorMessage" | "answerMessageId" | "workspaceCommit" | "createdAt" | "finishedAt"> & RuntimeRunPresentation;
+type RuntimeRunLike = Pick<AgentHostRunSnapshot["run"], "id" | "status" | "stopReason" | "errorMessage" | "answerMessageId" | "createdAt" | "finishedAt"> & RuntimeRunPresentation;
 
 function textOf(content: string | Array<{ type: string; text?: string }>): string {
   return typeof content === "string" ? content : content.map(part => part.type === "text" ? part.text ?? "" : "").join("");
@@ -334,7 +334,6 @@ function projectRun(
     stopReason: run.stopReason,
     errorMessage: run.errorMessage,
     answerMessageId: run.answerMessageId,
-    workspaceCommit: run.workspaceCommit,
     createdAt: run.createdAt,
     finishedAt: run.finishedAt,
     ...(usageReport && { usageReport }),
@@ -449,7 +448,6 @@ function projectEvent(envelope: RuntimeEventEnvelope): AgentSessionPublicEvent |
         stopReason: event.stopReason,
         errorMessage: event.errorMessage,
         answerMessageId: event.answerMessageId,
-        workspaceCommit: event.workspaceCommit,
       };
     default:
       return null;

@@ -1726,6 +1726,75 @@ it("records a real option and forwards the ordinary user answer outside the rece
  await expect(port.request(scope,sessionId,runId,{...context,actor:laterActor},{...input,selectedOption:0},"en",undefined,{token:"new-human-credential",apiKey:null})).rejects.toMatchObject({code:"IDEMPOTENCY_CONFLICT"});
 });
 
+it("stores a same-session user-question answer once instead of duplicating it in the human conversation", async () => {
+  const { port, receipts, intents, prepares } = presentationAdmission();
+  const questionId = "77777777-7777-4777-8777-777777777781";
+  const answerId = "77777777-7777-4777-8777-777777777782";
+  const secondAnswerId = "77777777-7777-4777-8777-777777777783";
+  const priorIntent: AgentRunIntent = {
+    id: runId, session: source.session, channel: humanChannel, language: "en", inputId: runId,
+    context: { appId: "app-1" }, status: "completed", createdAt: new Date(0).toISOString(), error: null, cancelled: false,
+  };
+  intents.set(runId, priorIntent);
+  const question: AgentNotification = {
+    role: "notification", kind: "agent-question", recipient: "user", source,
+    content: "Publish this application?", defaultAssumption: "Cancel",
+    options: [{ label: "Cancel", isDefault: true }, { label: "Execute this operation" }], timestamp: 1,
+  };
+  vi.spyOn(port.facts, "question").mockResolvedValue(question);
+  vi.spyOn(port.facts, "userQuestion").mockResolvedValue({
+    scope, sessionId, record: { id: questionId, runId, messageSeq: 2, contextSeq: null, message: question },
+  });
+  vi.spyOn(port.facts, "pendingQuestions").mockImplementation(async () =>
+    [...receipts.values()].some(row => row.message.role === "notification" && row.message.kind === "agent-answer" && row.message.replyTo === questionId)
+      ? []
+      : [{ requestId: questionId, source, message: question.content, defaultAssumption: "Cancel", options: question.options }],
+  );
+  let prepareResolved!: () => void;
+  const preparedFollowUp = new Promise<void>(resolve => { prepareResolved = resolve; });
+  const basePrepare = port.prepare.bind(port);
+  vi.spyOn(port, "prepare").mockImplementation(async (intent) => {
+    await basePrepare(intent);
+    prepareResolved();
+  });
+
+  const answerInput: AgentNotification = {
+    role: "notification", kind: "agent-answer", source: { kind: "user" }, replyTo: questionId,
+    selectedOption: 1, content: "Execute this operation [intent=1: executed - Completed successfully.]", timestamp: 3, respondent: humanChannel.actor,
+  };
+  const first = await port.request(scope, sessionId, answerId, humanChannel, answerInput, "en", undefined, initiatingCredential);
+  await preparedFollowUp;
+
+  // Exactly one message row exists in the conversation, carrying both the receipt id and answerId.
+  expect(receipts.size).toBe(1);
+  expect(receipts.get(answerId)?.message).toMatchObject({
+    role: "notification",
+    kind: "agent-answer",
+    source: { kind: "user" },
+    replyTo: questionId,
+    selectedOption: 1,
+    answerId,
+    content: answerInput.content,
+  });
+  expect(first.replayed).toBe(false);
+  expect(first.input.id).toBe(answerId);
+  expect(first.pendingQuestions).toEqual([]);
+  expect(prepares).toHaveLength(1);
+  expect(prepares[0]).toMatchObject({ inputId: answerId, context: { appId: "app-1" } });
+
+  // Replaying with the same idempotency key does not insert a second row or launch another run.
+  const replay = await port.request(scope, sessionId, answerId, humanChannel, answerInput, "en", undefined, initiatingCredential);
+  expect(replay.replayed).toBe(true);
+  expect(receipts.size).toBe(1);
+  expect(prepares).toHaveLength(1);
+
+  // Conflicting replay is rejected and a new idempotency key for the already-answered question is rejected.
+  await expect(port.request(scope, sessionId, answerId, humanChannel, { ...answerInput, selectedOption: 0 }, "en", undefined, initiatingCredential))
+    .rejects.toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
+  await expect(port.request(scope, sessionId, secondAnswerId, humanChannel, answerInput, "en", undefined, initiatingCredential))
+    .rejects.toMatchObject({ code: "INVALID_REPLY" });
+});
+
 it("wakes an idle questioning session for the ordinary user answer with the human's fresh actor",async()=>{
  const {runtime,channel:port}=channel();
  runtime.store.session=vi.fn().mockResolvedValue({activeRunId:null});
@@ -1930,7 +1999,7 @@ it.each([
   const wake = vi.fn();
   const held = new Map<string, Promise<unknown>>();
   Object.assign(runtime, {
-    channel: port, workspaces: { saveSession: async () => null }, sessionEngines: { settled: async () => {} },
+    channel: port, sessionEngines: { settled: async () => {} },
     locked: AgentRuntime.prototype.locked, locks: held, waiters: new Map([[canonical([scope.hostId, scope.domainId, runId]), new Set([wake])]]),
   });
   const directory = mockStartDirectory(port);

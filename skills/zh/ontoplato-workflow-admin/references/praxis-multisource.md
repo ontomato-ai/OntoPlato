@@ -71,7 +71,7 @@ node <this-skill>/scripts/client.mjs praxis-multisource-save '{
 node <this-skill>/scripts/client.mjs datasource-multi @multi-source.json
 ```
 
-底层请求体必须包含 `dataSources`、`classes` 和 `relationships`。`forOntoMap` 用本体 `className`，不是数据库表名；`sourceId` 必须存在。
+底层请求体必须包含 `dataSources`、`classes` 和 `relationships`。`forOntoMap` 用本体 `className`，不是数据库表名；`sourceId` 必须存在。这里的 `relationships` 只把本体关系名映射到源内物理关系或边名（`forOntoMap` / `realEdge`），不改写 ontomap 的 `type`、`fromField/toField` 或 `linkTable*`；多对多定义仍以 `ontoplato-model-builder` 的 `get-ontomap` 结果为准。
 
 ## 验证
 

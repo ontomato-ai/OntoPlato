@@ -12,7 +12,7 @@ it("writes an unknown outcome for an unfinished dispatched call before closing t
     if (event.type === "message_end") messages.push({ message: event.message });
     return { event };
   });
-  const fakeStore = { pool: {}, run: async () => ({ run: { sessionId: "session", workspaceCommit: null } }),
+  const fakeStore = { pool: {}, run: async () => ({ run: { sessionId: "session" } }),
     messages: async () => messages,
     toolEvents: async () => [{ event: { type: "tool_execution_start", toolCallId: "dispatched", toolName: "wait", args: {} } }],
     append };
@@ -66,7 +66,6 @@ it("reports unknown in both live snapshot and history messages for a cancelled t
     sessionId: "33333333-3333-4333-8333-333333333333",
     status: "stopped" as const,
     stopReason: "aborted" as const,
-    workspaceCommit: null,
   };
   let seq = 1;
   const append = vi.fn(async (_scope, _id, event) => {

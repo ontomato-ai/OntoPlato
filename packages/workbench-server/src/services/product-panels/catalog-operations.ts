@@ -668,10 +668,8 @@ const applicationOperations: readonly PanelWriteServerOperation[] = [
     "delete",
     noData,
     async ({ owner, credentials }, id) => {
-      const { assertPublishedBuilderWorkspaceIdle, cleanupApplicationBuilderArtifacts } = await import("../app-builder/project-service");
-      await assertPublishedBuilderWorkspaceIdle(owner, credentials, id);
-      await applicationCatalogueClient(credentials).remove(id);
-      await cleanupApplicationBuilderArtifacts(owner, credentials, id);
+      const { deletePublishedApplication } = await import("../app-builder/project-service");
+      await deletePublishedApplication(owner, credentials, id);
     },
     {
       inspectImpact: {

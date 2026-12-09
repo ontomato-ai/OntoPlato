@@ -2557,15 +2557,15 @@
   },
   {
     "key": "panels.workflow.scope.self_organization",
-    "value": "所属組織"
+    "value": "所属組織のみ"
   },
   {
     "key": "panels.workflow.scope.self_subtree",
-    "value": "所属組織と下位組織"
+    "value": "所属組織とその下位組織"
   },
   {
     "key": "panels.workflow.scope.self_descendants",
-    "value": "所属組織の下位組織"
+    "value": "下位組織のみ"
   },
   {
     "key": "panels.workflow.scope.initiated_by_self",

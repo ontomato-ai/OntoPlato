@@ -366,7 +366,6 @@ await mountPanel({
     function onDraftPublished(outcome) {
       if (outcome?.kind !== "success") return;
       closeView();
-      instance.refreshObjects();
       notify({ kind: "success", text: t("notify.published") });
     }
 

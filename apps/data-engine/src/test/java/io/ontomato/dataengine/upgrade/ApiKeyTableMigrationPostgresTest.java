@@ -72,7 +72,7 @@ class ApiKeyTableMigrationPostgresTest {
         var membershipDao = new SysDomainMembershipDaoJdbcImpl(jdbc);
         var userSvc = new UserSvcImpl(users, null, null, null,
                 new DomainMembershipSvc(membershipDao, new SysDomainDaoJdbcImpl(jdbc), users), membershipDao,
-                new SysApiKeyDaoJdbcImpl(jdbc), null, jdbc, null, null, null);
+                new SysApiKeyDaoJdbcImpl(jdbc), null, jdbc, null, null, null, null);
         var member = userSvc.getUserByApiKeyHash(legacy);
         assertEquals("alice", member.getId());
         assertEquals("A", member.getDomainId());

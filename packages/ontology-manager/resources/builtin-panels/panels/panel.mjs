@@ -117,7 +117,6 @@ const PanelsCatalog = {
 
     function onCreated(saved) {
       state.set("creating", null);
-      instance.refreshObjects();
       notify({ kind: "success", text: t("notify.created") });
       if (saved?.primaryKey) {
         markOpenEditOnDetail(saved.primaryKey);
