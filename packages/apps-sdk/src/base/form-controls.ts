@@ -24,7 +24,9 @@ export interface FormControls {
   readonly labelPosition?: Readonly<Ref<"top" | "left" | "right">>;
   /** Whether required fields render the red required asterisk marker. */
   readonly showRequiredMark?: Readonly<Ref<boolean>>;
-  /** Whether any visible top-level field declares `defaultValue`, reserving the reset column in `rows` layout. */
+  /** Whether fields may offer a "Reset to default" action (disabled on create forms). */
+  readonly allowFieldReset?: Readonly<Ref<boolean>>;
+  /** Whether any visible top-level field offers a reset to its `defaultValue`, reserving the reset column in `rows` layout. */
   readonly hasDefaults: Readonly<Ref<boolean>>;
   /** Read-only reasons the form says once for itself, because its owner gives them to several fields; a field skips them. */
   readonly sharedReadOnlyReasons: Readonly<Ref<ReadonlySet<string>>>;

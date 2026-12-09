@@ -315,13 +315,13 @@ public class UserGovernancePanelSvc {
         fields.add(field(
                 "/roleIds", copy.get("user.field.roleIds"), selectControl(roleOptions, true),
                 PanelFormFields.arraySchema(PanelFormFields.schema("string")), false, false, null,
-                null, null, List.of(), "domainAccess", false));
+                null, null, null, "domainAccess", false));
 
         JSONArray attrItemFields = JSONArray.of(
                 field("/name", copy.get("user.field.permissionAttributes.name"), textControl(false, 100),
                         PanelFormFields.schema("string"), true, false, null, null, null, null, null, false),
                 field("/values", copy.get("user.field.permissionAttributes.values"), selectControl(new JSONArray(), true, true),
-                        PanelFormFields.arraySchema(PanelFormFields.schema("string")), false, false, null, null, null, List.of(), null, false));
+                        PanelFormFields.arraySchema(PanelFormFields.schema("string")), false, false, null, null, null, null, null, false));
         JSONObject attrItemSchema = JSONObject.of(
                 "type", "object",
                 "properties", JSONObject.of(
@@ -338,7 +338,7 @@ public class UserGovernancePanelSvc {
                 "/permissionAttributes", copy.get("user.field.permissionAttributes"),
                 attrControl,
                 PanelFormFields.arraySchema(attrItemSchema), false, false, null,
-                null, null, List.of(), "domainAccess", false));
+                null, null, null, "domainAccess", false));
 
         List<DerivedPermissionAttribute> derived = creating
                 ? List.of() : derivedAttributes(existing.getId(), domainId, viewerId);

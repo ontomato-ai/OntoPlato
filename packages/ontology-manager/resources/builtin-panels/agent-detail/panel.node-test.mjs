@@ -270,6 +270,14 @@ test("detail polish keeps scroll reset, plural save text, bounded scope controls
   assert.match(html, /agent-detail-class-picker \{[\s\S]*?padding-bottom: var\(--spacing-md\)/u);
 });
 
+test("preset section reset offers the owner's declared defaults and compares them through the SDK", () => {
+  assert.match(html, /v-if="agentCategory === 'preset' && canEdit && activeSectionHasDefaults"/u);
+  assert.match(html, /:disabled="activeSectionAtDefaults"/u);
+  // The owner's contract admits only real defaults; the panel asks whether one is declared and reads values via the SDK.
+  assert.match(moduleSource, /field\.defaultValue !== undefined && !field\.readOnly/u);
+  assert.match(moduleSource, /jsonValuesEqual\(valueAt\(values, field\.path\), field\.defaultValue\)/u);
+});
+
 test("all panel messages keep the same keys in every locale", () => {
   const messages = panel.content.messages;
   const locales = Object.keys(messages);

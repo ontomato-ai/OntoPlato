@@ -1828,7 +1828,11 @@ provide(formFieldsContextKey, {
 });
 
 const topLevelPaths = computed(() => new Set(fields.value.map((field) => field.path)));
-const hasDefaults = computed(() => fields.value.some((field) => field.control.kind !== "hidden" && field.defaultValue !== undefined));
+// A new object has nothing to reset: whatever a field holds is its first value.
+const allowFieldReset = computed(() => !isCreate.value);
+const hasDefaults = computed(() =>
+  allowFieldReset.value && fields.value.some((field) => field.control.kind !== "hidden" && field.defaultValue !== undefined),
+);
 
 function hasRenderedNodes(nodes: readonly VNode[]): boolean {
   return nodes.some((node) => {
@@ -1885,6 +1889,7 @@ provide(formControlsKey, {
   layout: computed(() => props.layout),
   labelPosition: effectiveLabelPosition,
   showRequiredMark: computed(() => props.showRequiredMark),
+  allowFieldReset,
   hasDefaults,
   sharedReadOnlyReasons,
   isTopLevel: (path) => topLevelPaths.value.has(path),
