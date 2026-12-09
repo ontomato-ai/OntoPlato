@@ -858,7 +858,7 @@ test("feedback, governance records and the skill library read through their owne
 test("permission policy describes and saves all grants through its owner form", () => {
   const policy = platformObjectTypes[PERMISSION_POLICY];
   assert.deepEqual(Object.keys(policy.reads ?? {}).sort(), [
-    "count", "createForm", "dataClassCandidates", "form", "objectGrantCandidates", "options", "query", "record", "resolve",
+    "count", "createForm", "dataClassCandidates", "form", "objectGrantCandidates", "objectPolicyOptions", "options", "query", "record", "resolve",
   ]);
   assert.deepEqual(policy.operations, [
     `${PERMISSION_POLICY}.save`, DELETE_PERMISSION_POLICY,

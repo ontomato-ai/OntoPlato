@@ -21,7 +21,7 @@ const notViewingSessionMessages: Record<string, string> = {
   it: "Torna alla pagina e riprova.",
 };
 
-/** Localized run error shown when a live page tool reports `not_viewing_session`. */
+/** Localized run error shown when a live page tool reports `not_viewing_session` or `view_unavailable`. */
 export function notViewingSessionMessage(language: string): string {
   return notViewingSessionMessages[language]
     ?? (language.toLowerCase().startsWith("zh") ? notViewingSessionMessages["zh-CN"]! : notViewingSessionMessages.en!);

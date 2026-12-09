@@ -1369,6 +1369,56 @@ class PermissionPolicyGovernancePanelSvcTest {
         assertFalse(fieldByPath(regularForm.getJSONArray("fields"), "/applicationGrants").getBooleanValue("readOnly"));
     }
 
+    @Test
+    void objectPolicyOptionsReturnsOnlyNonReservedObjectPolicies() {
+        SysPost mgmt = new SysPost();
+        mgmt.setId("p-mgmt");
+        mgmt.setDomainId(DOMAIN);
+        mgmt.setPostName("Admin Management");
+        mgmt.setPostType(PolicyTypes.MANAGEMENT);
+
+        SysPost data = new SysPost();
+        data.setId("p-data");
+        data.setDomainId(DOMAIN);
+        data.setPostName("Business Data");
+        data.setPostType(PolicyTypes.BUSINESS_DATA);
+
+        SysPost reservedDefault = new SysPost();
+        reservedDefault.setId("p-domain-default");
+        reservedDefault.setDomainId(DOMAIN);
+        reservedDefault.setPostName("Domain Member Default");
+        reservedDefault.setPostType(PolicyTypes.OBJECT);
+
+        SysPost objectB = new SysPost();
+        objectB.setId("p-obj-b");
+        objectB.setDomainId(DOMAIN);
+        objectB.setPostName("Beta Object Policy");
+        objectB.setPostType(PolicyTypes.OBJECT);
+
+        SysPost objectA = new SysPost();
+        objectA.setId("p-obj-a");
+        objectA.setDomainId(DOMAIN);
+        objectA.setPostName("Alpha Object Policy");
+        objectA.setPostType(PolicyTypes.OBJECT);
+
+        when(postDao.queryList(any())).thenReturn(List.of(mgmt, data, reservedDefault, objectB, objectA));
+        when(domainMemberPolicy.reservedPolicyIds(eq(DOMAIN), eq(Set.of("p-obj-a", "p-obj-b", "p-domain-default"))))
+                .thenReturn(Set.of("p-domain-default"));
+
+        JSONObject all = owner.options(DOMAIN, COPY);
+        assertEquals(5, all.getIntValue("total"));
+
+        JSONObject result = owner.objectPolicyOptions(DOMAIN, COPY);
+        assertEquals(2, result.getIntValue("total"));
+        List<String> values = result.getJSONArray("options").stream()
+                .map(JSONObject.class::cast)
+                .map(opt -> opt.getString("value"))
+                .toList();
+        assertEquals(List.of("p-obj-a", "p-obj-b"), values);
+        assertEquals(COPY.get("policy.type.object"),
+                result.getJSONArray("options").getJSONObject(0).getString("description"));
+    }
+
     private static final class InMemoryAuthorizationStore extends JdbcAuthorizationStore {
         private final Map<String, List<PolicyRef>> rolePolicies = new LinkedHashMap<>();
         private final Map<String, Set<String>> managementOps = new LinkedHashMap<>();

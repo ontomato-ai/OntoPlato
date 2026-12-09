@@ -269,6 +269,13 @@ async function openBuiltPanel(
 }
 
 describe("built-in model panels", () => {
+  it("keeps many providers inside the page with the provider list scrolling in the sidebar", () => {
+    const css = connectionsHtml.match(/<style[^>]*>([\s\S]*?)<\/style>/)?.[1] ?? "";
+    expect(css).toMatch(/\.mc-page\s*\{[^}]*height:\s*100%;[^}]*overflow:\s*hidden;/s);
+    expect(css).toMatch(/\.mc-connections-list\s*\{[^}]*flex:\s*1 1 auto;[^}]*min-height:\s*0;[^}]*overflow:\s*hidden;/s);
+    expect(connectionsHtml).toMatch(/<projection\s+[^>]*slot="connections"[^>]*class="mc-connections-list"/s);
+  });
+
   it("mounts the model connections panel with a blank password input, tests a model row, and discovers models", async () => {
     const readOps: Record<string, unknown>[] = [];
     await openBuiltPanel(connectionsUse, builtConnections, {

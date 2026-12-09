@@ -675,8 +675,12 @@ it("keeps unrelated nodes undimmed on editable canvases and supports force layou
     ["person", "default"],
   ]);
 
-  // Hint renders cleanly and the canvas keeps its relayout action.
-  expect(element.querySelector('[data-graph-action="relayout"]')).not.toBeNull();
+  // The shared restore-layout action starts disabled while no personal position has been saved, and enables after a drag.
+  const relayout = element.querySelector<HTMLButtonElement>('[data-graph-action="relayout"]');
+  expect(relayout).not.toBeNull();
+  expect(relayout!.disabled).toBe(true);
+  canvas.emit!("move", "person", { x: 10, y: 20 } satisfies GraphCanvasPoint);
+  await vi.waitFor(() => expect(relayout!.disabled).toBe(false));
   expect(element.querySelector("[data-graph-op-hint]")?.textContent?.trim()).toBe("Click a node to inspect");
 
   // Path highlights report to pageContext.

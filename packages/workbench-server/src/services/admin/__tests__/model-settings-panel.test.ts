@@ -749,4 +749,19 @@ describe("built-in model panels validation", () => {
       expect(panels.has(use.panelId!)).toBe(true);
     }
   });
+
+  it("displays each default provider's single-source API base URL and keeps optional providers non-required", async () => {
+    const { defaultApiBase, modelProviderSchema, requiresApiBase } = await import("@ontomato/contracts/model-settings");
+    for (const provider of modelProviderSchema.options) {
+      const defaultUrl = defaultApiBase(provider);
+      if (defaultUrl) {
+        expect(PROVIDER_SPECS[provider].apiBasePlaceholder).toBe(defaultUrl);
+        expect(requiresApiBase(provider)).toBe(false);
+      } else {
+        expect(requiresApiBase(provider)).toBe(true);
+        expect(PROVIDER_SPECS[provider].apiBasePlaceholder.length).toBeGreaterThan(0);
+      }
+    }
+    expect(PROVIDER_SPECS.moonshot.apiBasePlaceholder).toBe("https://api.moonshot.cn/v1");
+  });
 });

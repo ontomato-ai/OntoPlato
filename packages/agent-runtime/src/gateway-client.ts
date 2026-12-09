@@ -108,13 +108,18 @@ export class ModelGatewayClient {
     } as NonNullable<Parameters<typeof fetch>[1]> & { dispatcher: Agent });
   }
 
-  /** Decode gateway responses while keeping model test failures separate from platform authentication. */
+  /**
+   * Decode gateway responses. Upstream provider auth rejections are normalized by the model gateway
+   * to HTTP 502 (`MODEL_PROVIDER_AUTH_REJECTED`); never forward any gateway 401/403 status as
+   * platform authentication or authorization failure.
+   */
   private async reply(response: Response, code: string): Promise<unknown> {
     if (response.ok) return await response.json();
-    const body = await response.json().catch(() => null) as { error?: { message?: string } } | null;
-    if (code === "MODEL_TEST_FAILED" && (response.status === 401 || response.status === 403)) {
-      throw new RuntimeError(502, code, "Model connection rejected by the provider. Check the API key and model access.");
-    }
-    throw new RuntimeError(response.status, code, body?.error?.message ?? `Model gateway returned HTTP ${response.status}`);
+    const body = await response.json().catch(() => null) as { error?: { code?: string; message?: string } } | null;
+    const status = response.status === 401 || response.status === 403 ? 502 : response.status;
+    const errorCode = body?.error?.code === "MODEL_PROVIDER_AUTH_REJECTED" && code !== "MODEL_TEST_FAILED"
+      ? "MODEL_PROVIDER_AUTH_REJECTED"
+      : code;
+    throw new RuntimeError(status, errorCode, body?.error?.message ?? `Model gateway returned HTTP ${response.status}`);
   }
 }
