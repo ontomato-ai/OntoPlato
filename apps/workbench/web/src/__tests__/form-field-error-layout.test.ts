@@ -10,7 +10,7 @@ import type { PanelFormField } from "@ontomato/contracts/panel-projection";
 import FormFieldFrame from "../../../../../packages/apps-sdk/src/base/FormFieldFrame.vue";
 
 /*
- * A field error the shared form draws stays in the layout (门槛 C 第 21 条 / 1047): a long one wraps within the field and
+ * A field error the shared form draws stays in the layout: a long one wraps within the field and
  * pushes the next field down instead of overlapping its label, in an array card too; a one-line error stays where
  * Element Plus drew it and moves nothing. The test runs without a layout engine, so it reads the error box's computed
  * geometry from the same stylesheets the product loads: Element Plus first, then the design foundation.
@@ -23,8 +23,12 @@ const stylesheets = [
   readFileSync(resolve(repoRoot, "packages/design-tokens/src/components.css"), "utf8"),
 ];
 
-const longError = "This data source is stored in M3. Write the class name as /namespace/class, using an existing namespace: "
-  + "e2ecn, e2e_other, knowledge_base, sales_pipeline, finance_ledger";
+/** The longest class-name hint of the new object type dialog (an M3 domain), as the data engine words it, with the namespaces listed. */
+function m3NamespaceError(language: string) {
+  const messages = JSON.parse(readFileSync(resolve(repoRoot, `packages/data-engine-core/conf-defaults/lang/${language}.json`), "utf8")) as
+    { key: string; value: string }[];
+  return messages.find(({ key }) => key === "Admin.class.m3NamespaceError")!.value.replace("%s", "e2ecn, e2e_other, knowledge_base");
+}
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -88,7 +92,8 @@ async function errorBox(root: HTMLElement, path: string) {
   };
 }
 
-it("keeps a long field error in the layout so it wraps within the field and pushes the next field down", async () => {
+it.each(["zh-CN", "en", "de", "fr"])("keeps the long %s M3 class-name error in the layout so it wraps within the field and pushes the next field down", async (language) => {
+  const longError = m3NamespaceError(language);
   const root = mountFields(() => [
     h(FormFieldFrame, { field: field("name"), path: "/name", error: longError }, () => h("input")),
     h(FormFieldFrame, { field: field("primaryKey"), path: "/primaryKey" }, () => h("input")),
