@@ -651,12 +651,13 @@ public class ParameterizedRowPermissionSvc {
         }
         var scopes = references.stream().filter(r -> MemberSubjectAttributeLookup.ORG.equals(r.source()))
                 .map(r -> OrganizationScope.fromAttribute(r.name())).collect(Collectors.toSet());
+        Set<String> memberIds=ids;
         Set<String> customNames = references.stream().filter(r -> CUSTOM_SOURCE.equals(r.source()))
                 .map(Reference::name).collect(Collectors.toSet());
         var custom = subjectAttributes.principalValues(users, domainId, customNames);
-        Map<String, Map<OrganizationScope, List<String>>> orgCodes = new LinkedHashMap<>();
-        if (!scopes.isEmpty() && !ids.isEmpty()) orgCodes.putAll(organizations.memberCodes(ids, scopes, domainId));
-        return new Subjects(users, custom, orgCodes);
+        Map<String,Map<OrganizationScope,List<String>>> orgCodes=new LinkedHashMap<>();
+        if(!scopes.isEmpty()&&!memberIds.isEmpty())orgCodes.putAll(organizations.memberCodes(memberIds,scopes,domainId));
+        return new Subjects(users,custom,orgCodes);
     }
 
     private record Subjects(List<SysUser> users, Map<String, Map<String, List<String>>> custom,
