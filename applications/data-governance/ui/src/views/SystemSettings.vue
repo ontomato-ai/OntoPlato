@@ -63,7 +63,9 @@ const canManageUsers = computed(() => isSystemSuperuser.value || authzStore.hasS
 const canUnlockUsers = computed(() => isSystemSuperuser.value || authzStore.hasSystemPermission('system.user.unlock'))
 const canManageRoles = computed(() => isSystemSuperuser.value || authzStore.hasSystemPermission('role.manage'))
 const canManageDepartments = computed(() => isSystemSuperuser.value || authzStore.hasSystemPermission('department.manage'))
-const hasLicensePlugin = computed(() => pluginEntries.value.some(entry => (
+// 融合部署：授权由平台负责，界面不再出现「产品授权」。
+const fusionShell = import.meta.env.VITE_DATAGOV_SHELL === 'ontoplato'
+const hasLicensePlugin = computed(() => !fusionShell && pluginEntries.value.some(entry => (
   entry.type === 'system_settings_tab'
   && entry.key === 'license'
   && entry.component === 'SystemLicensePanel'

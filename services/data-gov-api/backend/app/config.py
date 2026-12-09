@@ -235,6 +235,9 @@ class Settings(BaseSettings):
             raise ValueError("Queue admission settings must not be negative")
         return value
 
+    # 授权来源：product = 产品自身授权（许可证）；platform = 由平台授权（融合部署）
+    AUTHORIZATION_PROVIDER: Literal["product", "platform"] = "product"
+
     # Product License
     LICENSE_ADAPTER_URL: str = "http://127.0.0.1:18099"
     # remote 仅供旧部署兼容；新收敛部署使用 embedded，无授权常驻子进程。

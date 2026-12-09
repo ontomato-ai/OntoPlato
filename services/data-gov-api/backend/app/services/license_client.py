@@ -44,6 +44,14 @@ class LicenseClient:
         return settings.LICENSE_PROVIDER_MODE == "embedded" or bool(settings.LICENSE_ADAPTER_URL) or bool(self.base_url)
 
     async def _request(self, method: str, path: str, json: dict[str, Any] | None = None) -> LicenseClientResult:
+        if getattr(settings, "AUTHORIZATION_PROVIDER", "product") == "platform":
+            # 融合部署：授权由平台（域成员与入口准入）负责，产品许可证不再参与判断。
+            return LicenseClientResult(
+                ok=True,
+                code="PLATFORM_AUTHORIZED",
+                message="授权由平台管理",
+                data={"provider": "platform", "licensed": True},
+            )
         if settings.LICENSE_PROVIDER_MODE == "embedded":
             try:
                 from plugins.builtin.product_license.embedded import request

@@ -17,6 +17,8 @@ services:
       DATABASE_URL: ${DATAGOV_DATABASE_URL:?set DATAGOV_DATABASE_URL}
       REDIS_URL: ${DATAGOV_REDIS_URL:-}
       LICENSE_DEV_MODE: ${DATAGOV_LICENSE_DEV_MODE:-false}
+      # 授权由平台负责；产品许可证不参与融合部署
+      AUTHORIZATION_PROVIDER: ${AUTHORIZATION_PROVIDER:-platform}
     networks: [internal]
     volumes:
       - api-data:/app/uploads
@@ -45,6 +47,8 @@ services:
       DATABASE_URL: ${DATAGOV_DATABASE_URL:?set DATAGOV_DATABASE_URL}
       REDIS_URL: ${DATAGOV_REDIS_URL:-}
       LICENSE_DEV_MODE: ${DATAGOV_LICENSE_DEV_MODE:-false}
+      # 授权由平台负责；产品许可证不参与融合部署
+      AUTHORIZATION_PROVIDER: ${AUTHORIZATION_PROVIDER:-platform}
       SERVICE_ROLE: execution-worker
       PYTHONPATH: /app
       EXECUTOR_PROCESSES: ${EXECUTOR_PROCESSES:-ai,data,control,scheduler}
