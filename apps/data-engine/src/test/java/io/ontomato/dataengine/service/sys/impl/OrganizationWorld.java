@@ -59,13 +59,16 @@ public final class OrganizationWorld {
     /** Answers derived attribute reads from {@link #sourceRecords}; tests may stub a failure instead. */
     public final DslService dsl = mock(DslService.class);
     public final PermissionAttributeSources attributeSources;
+    /** Who may define derived attributes; the world's own permission service unless a test swaps it. */
+    public io.ontomato.dataengine.service.sys.UserPermissionSvc definers;
 
     OrganizationWorld() throws Exception {
         RequestContextHolder.resetRequestAttributes();
         SysUserDao userDao = users.proxy(SysUserDao.class);
         when(dsl.executeV1ForDomain(any(), any(), anyString())).thenAnswer(call -> sourceAnswer(call.getArgument(0)));
         attributeSources = new PermissionAttributeSources(attrSources.proxy(SysPermissionAttrSourceDao.class),
-                attrs.proxy(SysUserPermissionAttrDao.class), admin, dsl, new TransactionTemplate(new PseudoTransactionManager()));
+                attrs.proxy(SysUserPermissionAttrDao.class), admin, dsl, new TransactionTemplate(new PseudoTransactionManager()),
+                definerProvider());
         DomainMembershipSvc domainMembership = new DomainMembershipSvc(domainMembers.proxy(SysDomainMembershipDao.class),
                 new InMemoryDao<>(List.of(new SysDomain("A", "A", ""), new SysDomain("B", "B", "")))
                         .proxy(SysDomainDao.class), userDao);
@@ -171,6 +174,14 @@ public final class OrganizationWorld {
             attrs.records().add(SysUserPermissionAttr.builder().id("attr-" + userId + domainId + name + value)
                     .domainId(domainId).userId(userId).attrName(name).attrValue(value).build());
         }
+    }
+
+    @SuppressWarnings("unchecked")
+    private org.springframework.beans.factory.ObjectProvider<io.ontomato.dataengine.service.sys.UserPermissionSvc> definerProvider() {
+        org.springframework.beans.factory.ObjectProvider<io.ontomato.dataengine.service.sys.UserPermissionSvc> provider =
+                mock(org.springframework.beans.factory.ObjectProvider.class);
+        when(provider.getObject()).thenAnswer(call -> definers == null ? permissions : definers);
+        return provider;
     }
 
     /** Derives a domain A attribute from {@link #sourceRecords}, as a saved definition would. */

@@ -254,14 +254,16 @@ public class UserController {
     @ManagementEndpoint(Operations.ATTRIBUTES_DEFINE)
     @PostMapping("/savePermissionAttributeSource")
     public R<Boolean> savePermissionAttributeSource(@RequestBody PermissionAttributeSource source) {
-        attributeSources.save(source, SystemUtils.getCurUser().getDomainId());
+        User user = SystemUtils.getCurUser();
+        attributeSources.save(source, user.getDomainId(), user.getId());
         return R.ok(true);
     }
 
     @ManagementEndpoint(Operations.ATTRIBUTES_DEFINE)
     @PostMapping("/deletePermissionAttributeSource")
     public R<Boolean> deletePermissionAttributeSource(@RequestBody Map<String, String> body) {
-        attributeSources.delete(body.get("attrName"), SystemUtils.getCurUser().getDomainId());
+        User user = SystemUtils.getCurUser();
+        attributeSources.delete(body.get("attrName"), user.getDomainId(), user.getId());
         return R.ok(true);
     }
     @ManagementEndpoint(Operations.EFFECTIVE_PERMISSIONS_READ)

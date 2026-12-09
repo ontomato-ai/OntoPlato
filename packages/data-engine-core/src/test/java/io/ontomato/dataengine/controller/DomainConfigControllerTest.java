@@ -110,12 +110,6 @@ class DomainConfigControllerTest {
                           "domain":{"id":"target"},"kind":"backup","tables":{}}}
                         """)).andExpect(status().isBadRequest())
                         .andExpect(jsonPath("$.message").value("不支持导入 v2 配置包，请用新版重新导出。"));
-                // v4 added the derived user attribute definitions to the table set.
-                mvc.perform(post("/domain-config/" + endpoint).contentType(MediaType.APPLICATION_JSON).content("""
-                        {"targetDomainId":"target","bundle":{"format":"ontomato-domain-config","formatVersion":3,
-                          "domain":{"id":"target"},"kind":"backup","tables":{}}}
-                        """)).andExpect(status().isBadRequest())
-                        .andExpect(jsonPath("$.message").value("不支持导入 v3 配置包，请用新版重新导出。"));
             }
         }
         verifyNoInteractions(jdbc);

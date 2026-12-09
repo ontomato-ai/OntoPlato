@@ -17,6 +17,6 @@ public final class NoDerivedAttributes {
     public static PermissionAttributeSources sources() {
         return new PermissionAttributeSources(
                 new InMemoryDao<SysPermissionAttrSource>(List.of()).proxy(SysPermissionAttrSourceDao.class),
-                null, null, null, new TransactionTemplate(new PseudoTransactionManager()));
+                null, null, null, new TransactionTemplate(new PseudoTransactionManager()), null);
     }
 }

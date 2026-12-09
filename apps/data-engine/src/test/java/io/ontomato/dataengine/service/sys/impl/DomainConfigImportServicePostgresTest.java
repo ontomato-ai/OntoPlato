@@ -199,7 +199,7 @@ class DomainConfigImportServicePostgresTest {
         var roles = new RoleSvcImpl(userDao, roleDao, roleUsers, rolePosts, postDao,
                 new SysOrgRoleGrantDaoJdbcImpl(jdbc), memberships, membershipDao);
         var attributeSources = new PermissionAttributeSources(new SysPermissionAttrSourceDaoJdbcImpl(jdbc), attrDao,
-                admin, mock(io.ontomato.dataengine.service.DslService.class), transactions);
+                admin, mock(io.ontomato.dataengine.service.DslService.class), transactions, null);
         users = new UserSvcImpl(userDao, roles, attrDao, organizations, memberships, membershipDao,
                 transactions, jdbc, mock(io.ontomato.dataengine.service.PlatformEvents.class),
                 GovernanceProviders.noop(), mock(io.ontomato.dataengine.schedules.TaskStore.class), attributeSources);
@@ -834,6 +834,20 @@ class DomainConfigImportServicePostgresTest {
         jdbc.update("INSERT INTO sys_user_permission_attr(id, domain_id, user_id, attr_name, attr_value) VALUES ('attr-1', ?, 'alice-id', 'region', 'north')", DOMAIN);
         jdbc.update("INSERT INTO sys_permission_attr_source(id, domain_id, attr_name, class_name, match_field, account_field, value_field) VALUES ('src-1', ?, 'employeeName', 'Employee', 'id', 'loginCode', 'name')", DOMAIN);
         jdbc.update("INSERT INTO sys_data_permission(id, post_id, class_name, data_type, permission) VALUES ('dp-1', 'data-policy', '/Employee', 2, '{\"name\":1}')");
+    }
+
+    @Test
+    void aFiveZeroBackupWithoutDerivedAttributeDefinitionsRestoresWithNone() throws Exception {
+        seedFullDomainFixture();
+        ObjectNode fiveZero = backup();
+        fiveZero.put("formatVersion", 3);
+        tables(fiveZero).remove("sys_permission_attr_source");
+
+        ImportResult imported = replace(fiveZero);
+
+        assertEquals(0, imported.counts().get("sys_permission_attr_source"));
+        assertEquals(0L, count("sys_permission_attr_source"));
+        assertEquals(1L, count("sys_user_permission_attr"));
     }
 
     @Test

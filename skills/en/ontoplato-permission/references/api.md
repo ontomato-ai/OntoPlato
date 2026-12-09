@@ -237,7 +237,7 @@ Do not use `/user/saveOrUpdate` for batch attribute maintenance in skills: it sa
 When the values already live in an ontology class (for example, an employee class holding both the employee number and the enterprise WeChat account), do not import a copy as attributes. Define a derived attribute instead: when permissions are checked, the platform reads the values from that class for the current account. Requests act only on the domain bound to the calling identity.
 
 - `GET /user/getPermissionAttributeSources`: lists the domain's definitions (same view permission as the parameter catalog).
-- `POST /user/savePermissionAttributeSource`: creates a definition or replaces the one with the same name. Requires the "Define derived member permission attributes" management operation, which the domain administrator role has by default.
+- `POST /user/savePermissionAttributeSource`: creates a definition or replaces the one with the same name. Requires the "Define derived member permission attributes" management operation, and the caller must be a domain administrator or hold full data access: a definition reads the source class with full data access, so a narrower reader must not use it to read fields they cannot see.
 - `POST /user/deletePermissionAttributeSource` with body `{"attrName":"工号"}`: deletes a definition; same permission.
 
 ```json
@@ -246,13 +246,13 @@ When the values already live in an ontology class (for example, an employee clas
 
 Meaning: a member's `工号` is the `工号` of every `员工` record whose `企业微信账号` equals the member's login name; several records all count, as an array.
 
-- `accountField` is one of the seven account fields (see the next section); `matchField` and `valueField` must be existing varchar/text fields of the class, checked on save.
+- `accountField` must identify one account: `loginCode` or `id` (names or emails can be shared and would hand one person's values to another); `matchField` and `valueField` must be existing varchar/text fields of the class, checked on save.
 - An attribute name has one source only: a definition is refused while members of the domain still store values under that name (clear them first by importing `[]`); once defined, imports, page edits, and identity-plugin directory synchronization that write the same name are refused.
 - Conditions still reference `{{principal.工号}}`. Values are read when permissions are checked, so a changed source record applies on the next request without any synchronization.
 - The source class is read regardless of the current user's own data permissions; the values only bind conditions and are never returned to the user.
 - Matching is exact and case-sensitive. The enterprise WeChat plugin lowercases login names by default, so source accounts containing uppercase letters will not match; check the data first.
 - When the source class cannot be read (data source failure, deleted class or field, more matching records than one read returns), queries that reference the attribute fail with an error instead of treating it as missing.
-- The member page's "Roles and Organization" tab shows the member's derived values and their source read-only; they cannot be edited there.
+- The member page's "Roles and Organization" tab shows each derived attribute's source read-only, and its values only to readers with column permission on the source field. They cannot be edited there.
 
 ## User Parameter Catalog
 

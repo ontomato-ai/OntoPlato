@@ -634,7 +634,6 @@ public class UserSvcImpl implements UserSvc {
         SystemUtils.assertTrue(memberships.get(userId, domainId) != null, "Invalid user_id for attribute "
                 + attribute.getId() + ": " + userId);
         String name = attributeName(attribute.getAttrName());
-        attributeSources.requireNotDerived(Set.of(name), domainId);
         String value = attributeValue(attribute.getAttrValue());
         SystemUtils.assertTrue(name.equals(attribute.getAttrName()), "attr_name must be trimmed for attribute " + attribute.getId());
         SystemUtils.assertTrue(!value.isEmpty() && value.equals(attribute.getAttrValue()),
@@ -675,16 +674,24 @@ public class UserSvcImpl implements UserSvc {
     }
 
     @Override
-    public List<DerivedPermissionAttribute> getDerivedPermissionAttributes(String userId, String domainId) {
+    public List<DerivedPermissionAttribute> getDerivedPermissionAttributes(
+            String userId, String domainId, java.util.function.Predicate<PermissionAttributeSource> valueReadable) {
         List<PermissionAttributeSource> sources = attributeSources.list(domainId);
         if (sources.isEmpty()) return List.of();
         SysUser user = userDao.getById(userId);
         SystemUtils.assertTrue(user != null, "User does not exist: " + userId);
-        Map<String, List<String>> values = attributeSources.values(List.of(user), domainId,
-                sources.stream().map(PermissionAttributeSource::attrName).toList()).getOrDefault(userId, Map.of());
+        List<String> readable = sources.stream().filter(valueReadable).map(PermissionAttributeSource::attrName).toList();
+        Map<String, List<String>> values = attributeSources.values(List.of(user), domainId, readable)
+                .getOrDefault(userId, Map.of());
         return sources.stream()
-                .map(source -> new DerivedPermissionAttribute(source, values.getOrDefault(source.attrName(), List.of())))
+                .map(source -> new DerivedPermissionAttribute(source, readable.contains(source.attrName())
+                        ? values.getOrDefault(source.attrName(), List.of()) : null))
                 .toList();
+    }
+
+    @Override
+    public void requireStorablePermissionAttributes(Collection<String> attrNames, String domainId) {
+        attributeSources.requireNotDerived(attrNames, domainId);
     }
 
     @Override

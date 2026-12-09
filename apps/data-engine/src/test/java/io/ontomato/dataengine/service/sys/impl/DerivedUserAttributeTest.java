@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import io.ontomato.dataengine.core.exception.ServiceException;
 import io.ontomato.dataengine.service.sys.bean.PermissionAttributeImport;
 import io.ontomato.dataengine.service.sys.bean.PermissionAttributeSource;
+import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
 
 /**
  * User attributes derived from an ontology class: a row rule written as {@code {{principal.<name>}}} binds the
@@ -119,9 +120,24 @@ class DerivedUserAttributeTest {
         assertTrue(w.attrs.records().stream().noneMatch(attr -> "empNo".equals(attr.getAttrName())));
     }
 
+    /** A permission service in which only {@code admin} administers domain A and {@code analyst} reads all data. */
+    private static io.ontomato.dataengine.service.sys.UserPermissionSvc definers() {
+        var definers = org.mockito.Mockito.mock(io.ontomato.dataengine.service.sys.UserPermissionSvc.class);
+        when(definers.resolveRoles(anyString(), eq("A")))
+                .thenReturn(new io.ontomato.dataengine.service.sys.RoleResolution(Set.of(), Set.of(), null, false));
+        when(definers.resolveRoles("admin", "A"))
+                .thenReturn(new io.ontomato.dataengine.service.sys.RoleResolution(Set.of(), Set.of(), null, true));
+        when(definers.getDataPermission(anyString(), eq("A"))).thenReturn(new UserDataPermission());
+        var all = new UserDataPermission();
+        all.setFullData(true);
+        when(definers.getDataPermission("analyst", "A")).thenReturn(all);
+        return definers;
+    }
+
     @Test
     void aDefinitionIsCheckedAgainstTheSourceClassAndStoredValues() throws Exception {
         OrganizationWorld w = OrganizationWorld.staffed();
+        w.definers = definers();
         when(w.admin.getJSONRule(anyString())).thenReturn(Map.of("classDef", List.of(Map.of("className", "Employee",
                 "attrs", List.of(Map.of("name", "wecom", "type", "varchar"), Map.of("name", "empNo", "type", "text"),
                         Map.of("name", "age", "type", "int"))))));
@@ -132,18 +148,21 @@ class DerivedUserAttributeTest {
                 new PermissionAttributeSource("empNo", "Employee", "missing", "loginCode", "empNo"),
                 new PermissionAttributeSource("empNo", "Employee", "wecom", "loginCode", "age"),
                 new PermissionAttributeSource("empNo", "Employee", "wecom", "loginPasswd", "empNo"),
+                // A display name or contact field can be shared, which would hand one person's values to another.
+                new PermissionAttributeSource("empNo", "Employee", "wecom", "userName", "empNo"),
+                new PermissionAttributeSource("empNo", "Employee", "wecom", "email", "empNo"),
                 new PermissionAttributeSource("id", "Employee", "wecom", "loginCode", "empNo"))) {
-            assertThrows(ServiceException.class, () -> sources.save(invalid, "A"), invalid.toString());
+            assertThrows(ServiceException.class, () -> sources.save(invalid, "A", "admin"), invalid.toString());
         }
 
         w.customAttr("emp1", "A", "empNo", "E001");
         assertThrows(ServiceException.class,
-                () -> sources.save(new PermissionAttributeSource("empNo", "Employee", "wecom", "loginCode", "empNo"), "A"));
+                () -> sources.save(new PermissionAttributeSource("empNo", "Employee", "wecom", "loginCode", "empNo"), "A", "admin"));
 
         w.customAttr("emp1", "A", "empNo");
-        sources.save(new PermissionAttributeSource(" empNo ", "Employee", "wecom", "loginCode", "empNo"), "A");
-        sources.save(new PermissionAttributeSource("empNo", "Employee", "wecom", "email", "empNo"), "A");
-        assertEquals(List.of(new PermissionAttributeSource("empNo", "Employee", "wecom", "email", "empNo")),
+        sources.save(new PermissionAttributeSource(" empNo ", "Employee", "wecom", "loginCode", "empNo"), "A", "admin");
+        sources.save(new PermissionAttributeSource("empNo", "Employee", "wecom", "id", "empNo"), "A", "analyst");
+        assertEquals(List.of(new PermissionAttributeSource("empNo", "Employee", "wecom", "id", "empNo")),
                 sources.list("A"));
         assertEquals(List.of(), sources.list("B"));
 
@@ -152,19 +171,42 @@ class DerivedUserAttributeTest {
         assertEquals("{{principal.empNo}}", catalog.derived().get(0).reference());
         assertEquals("Employee", catalog.derived().get(0).source().className());
 
-        sources.delete("empNo", "A");
+        sources.delete("empNo", "A", "admin");
         assertEquals(List.of(), sources.list("A"));
     }
 
     @Test
-    void aMemberPageReadsEveryDerivedValueWithItsSource() throws Exception {
+    void onlyADomainAdministratorOrAFullDataReaderDefinesOrRemovesADerivedAttribute() throws Exception {
+        OrganizationWorld w = world();
+        w.definers = definers();
+        when(w.admin.getJSONRule(anyString())).thenReturn(Map.of("classDef", List.of(Map.of("className", "Employee",
+                "attrs", List.of(Map.of("name", "wecom", "type", "varchar"), Map.of("name", "empNo", "type", "text"))))));
+        var other = new PermissionAttributeSource("other", "Employee", "wecom", "loginCode", "empNo");
+
+        assertThrows(ServiceException.class, () -> w.attributeSources.save(other, "A", "emp1"));
+        assertThrows(ServiceException.class, () -> w.attributeSources.delete("empNo", "A", "emp1"));
+        assertEquals(List.of("empNo"), w.attributeSources.list("A").stream().map(PermissionAttributeSource::attrName).toList());
+    }
+
+    @Test
+    void aMemberPageReadsDerivedValuesOnlyWhereTheReaderMaySeeTheSourceField() throws Exception {
         OrganizationWorld w = world();
 
-        var derived = w.userSvc.getDerivedPermissionAttributes("emp1", "A");
+        var visible = w.userSvc.getDerivedPermissionAttributes("emp1", "A", source -> true);
+        var hidden = w.userSvc.getDerivedPermissionAttributes("emp1", "A", source -> false);
 
-        assertEquals(1, derived.size());
-        assertEquals(List.of("E001", "E009"), derived.get(0).values());
-        assertEquals("wecom", derived.get(0).source().matchField());
-        assertEquals(List.of(), w.userSvc.getDerivedPermissionAttributes("boss", "A").get(0).values());
+        assertEquals(List.of("E001", "E009"), visible.get(0).values());
+        assertEquals("wecom", visible.get(0).source().matchField());
+        assertEquals(List.of(), w.userSvc.getDerivedPermissionAttributes("boss", "A", source -> true).get(0).values());
+        assertNull(hidden.get(0).values());
+        assertEquals("empNo", hidden.get(0).source().attrName());
+    }
+
+    @Test
+    void aDirectorySyncPreviewReportsAManagedNameTheDomainDerives() throws Exception {
+        OrganizationWorld w = world();
+
+        assertThrows(ServiceException.class, () -> w.userSvc.requireStorablePermissionAttributes(List.of("empNo"), "A"));
+        assertDoesNotThrow(() -> w.userSvc.requireStorablePermissionAttributes(List.of("region"), "A"));
     }
 }

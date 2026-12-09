@@ -6,7 +6,7 @@ compatibility: Node.js 24+
 
 # Domain Config
 
-This skill delivers one configuration package format (`formatVersion: 4`) and two operations: export and import. The standard flow exports a production domain into a test domain; after governance testing and acceptance, export the test domain and publish it back to production. Every import saves a target backup snapshot first so rolling back is simply importing that backup.
+This skill delivers one configuration package format (`formatVersion: 4`) and two operations: export and import. Format 3 packages exported by 5.0 still import, with no derived user attribute definitions. The standard flow exports a production domain into a test domain; after governance testing and acceptance, export the test domain and publish it back to production. Every import saves a target backup snapshot first so rolling back is simply importing that backup.
 
 Run the bundled script `node <this-skill>/scripts/domain-config.mjs` (where `<this-skill>` is the directory containing this `SKILL.md`), with no platform callback dependency, product checkout, or npm packages required. Business fields and format version come from the backend read-only snapshot, while the script attaches the canonical service URL, running product version, and export timestamp. See the [Domain Migration Verification Checklist](references/acceptance.md) for post-migration checks.
 

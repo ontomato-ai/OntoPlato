@@ -8,9 +8,7 @@ import java.util.Set;
 import io.ontomato.dataengine.service.OrganizationScope;
 import io.ontomato.dataengine.service.sys.OrganizationSvc;
 import java.util.Map;
-import java.util.Objects;
 import java.util.function.Function;
-import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Component;
 
@@ -21,13 +19,13 @@ import io.ontomato.dataengine.service.sys.UserSvc;
 
 /**
  * The subject attributes: the account profile of the signed-in member, plus the custom permission
- * attributes they carry in the current domain.
+ * attributes they carry in the current domain, stored or derived from an ontology class.
  *
- * <p>These values back an action's preconditions, so they are read from the authenticated request and
- * the stored membership, never from the caller's parameters: a rule saying "only my own report" must
- * not be satisfiable by passing someone else's id. A missing account field or a cleared custom
- * attribute yields null, which no object value equals — a precondition that cannot be resolved refuses
- * the run instead of silently passing.</p>
+ * <p>These values bind the subject references of metric and function parameters, so they are read from
+ * the authenticated request and the stored membership, never from the caller's parameters: a query saying
+ * "only my own report" must not be satisfiable by passing someone else's id. A missing account field or a
+ * cleared custom attribute yields null, which no object value equals — a reference that cannot be resolved
+ * refuses the run instead of silently passing.</p>
  */
 @Component
 public class MemberSubjectAttributeLookup {
@@ -109,10 +107,10 @@ public class MemberSubjectAttributeLookup {
     }
 
     /**
-     * The custom attribute values of members, for the requested names only: user id -> name -> trimmed distinct
-     * non-empty values; a member without values for a name has no entry for it. Stored attributes and attributes
-     * derived from an ontology class are both read here, so every reader of {@code principal.<name>} — row
-     * conditions, action preconditions and declared parameter values — sees the same values.
+     * The custom attribute values of members, for the requested names only: user id -> name -> values; a member
+     * without values for a name has no entry for it. Stored attributes and attributes derived from an ontology class
+     * are both read here, so every reader of {@code principal.<name>} — row conditions and metric and function
+     * parameter values — sees the same values.
      */
     public Map<String, Map<String, List<String>>> principalValues(
             Collection<SysUser> users, String domainId, Collection<String> names) {
@@ -120,11 +118,9 @@ public class MemberSubjectAttributeLookup {
         if (users.isEmpty() || names.isEmpty()) return result;
         Set<String> wanted = new LinkedHashSet<>(names);
         userSvc.getPermissionAttributes(users.stream().map(SysUser::getId).toList(), domainId)
+                // Stored values are written trimmed, non-empty and distinct.
                 .forEach((userId, attributes) -> attributes.forEach((name, values) -> {
-                    if (!wanted.contains(name)) return;
-                    List<String> clean = values.stream().filter(Objects::nonNull).map(String::trim)
-                            .filter(value -> !value.isEmpty()).distinct().toList();
-                    if (!clean.isEmpty()) result.computeIfAbsent(userId, ignored -> new LinkedHashMap<>()).put(name, clean);
+                    if (wanted.contains(name)) result.computeIfAbsent(userId, ignored -> new LinkedHashMap<>()).put(name, values);
                 }));
         // A name is either stored or derived in a domain, never both.
         sources.values(users, domainId, wanted).forEach((userId, attributes) ->

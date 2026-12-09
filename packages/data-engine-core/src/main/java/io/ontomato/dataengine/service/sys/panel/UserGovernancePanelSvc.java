@@ -53,6 +53,7 @@ import io.ontomato.dataengine.service.sys.bean.OrganizationShareSource;
 import io.ontomato.dataengine.service.sys.bean.OrganizationShareView;
 import io.ontomato.dataengine.service.sys.bean.permission.RowPermission;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
+import io.ontomato.dataengine.service.QueryPermissions;
 import io.ontomato.dataengine.service.sys.bean.DerivedPermissionAttribute;
 import io.ontomato.dataengine.service.sys.bean.UserInfo;
 import io.ontomato.dataengine.util.SystemUtils;
@@ -259,7 +260,8 @@ public class UserGovernancePanelSvc {
         return toRecord(info, memberFieldLabels(copy, true), true, copy);
     }
 
-    public JSONObject form(String domainId, String userId, JSONObject draft, GovernancePanelCopy copy) {
+    /** {@code viewer} is the reader's data permission: derived values are shown only for source fields it may read in detail. */
+    public JSONObject form(String domainId, String userId, JSONObject draft, UserDataPermission viewer, GovernancePanelCopy copy) {
         boolean creating = userId == null || userId.isBlank();
         UserInfo existing = creating ? null : requireMemberInfo(domainId, userId, copy);
         boolean builtInAdmin = existing != null && isBuiltInAccount(existing.getId());
@@ -338,7 +340,8 @@ public class UserGovernancePanelSvc {
                 null, null, List.of(), "domainAccess", false));
 
         List<DerivedPermissionAttribute> derived = creating
-                ? List.of() : userSvc.getDerivedPermissionAttributes(existing.getId(), domainId);
+                ? List.of() : userSvc.getDerivedPermissionAttributes(existing.getId(), domainId, source ->
+                        QueryPermissions.allowed(viewer, source.className(), source.valueField(), QueryPermissions.Use.DETAIL));
         if (!derived.isEmpty()) {
             fields.add(derivedAttributesField(copy));
             values.put("derivedAttributes", derivedAttributeEntries(derived, copy));
@@ -964,11 +967,14 @@ public class UserGovernancePanelSvc {
             var source = attribute.source();
             Map<String, Object> entry = new LinkedHashMap<>();
             entry.put("name", source.attrName());
-            entry.put("values", attribute.values());
-            entry.put("source", copy.format("user.field.derivedAttributes.sourceText", Map.of(
+            String origin = copy.format("user.field.derivedAttributes.sourceText", Map.of(
                     "className", source.className(), "valueField", source.valueField(),
                     "matchField", source.matchField(),
-                    "accountField", copy.get("policy.variable.account." + source.accountField()))));
+                    "accountField", copy.get("policy.variable.account." + source.accountField())));
+            // Values of a source field the reader may not see stay hidden: only where they come from is shown.
+            entry.put("values", attribute.values() == null ? List.of() : attribute.values());
+            entry.put("source", attribute.values() == null
+                    ? copy.format("user.field.derivedAttributes.sourceHidden", Map.of("source", origin)) : origin);
             entries.add(entry);
         }
         return entries;

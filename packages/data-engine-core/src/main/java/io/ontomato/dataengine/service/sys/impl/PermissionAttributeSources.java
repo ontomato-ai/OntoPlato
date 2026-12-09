@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -25,6 +26,7 @@ import io.ontomato.dataengine.dao.sys.SysUserPermissionAttrDao;
 import io.ontomato.dataengine.dataAdapter.DslRowLimit;
 import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.DslService;
+import io.ontomato.dataengine.service.sys.UserPermissionSvc;
 import io.ontomato.dataengine.service.sys.bean.PermissionAttributeSource;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
 import io.ontomato.dataengine.util.SaTokenSession;
@@ -41,6 +43,10 @@ import lombok.RequiredArgsConstructor;
  * imported or synchronized by an identity plugin) or it is derived here. Every writer of stored values asks
  * {@link #requireNotDerived} first, and a definition is refused while members still store values under its name.
  *
+ * <p>Only a domain administrator or a member with full data access defines or removes a derived attribute: a
+ * definition reads any field of any class with full data access, so whoever defines it could otherwise read data
+ * beyond their own permissions through member values.
+ *
  * <p>The source class is read with full data access, not through the reader's own row and column permissions:
  * the reader may not see their own record, and a rule on the source class that references the attribute would
  * otherwise need itself to be resolved first. The values only bind permission conditions and are never returned
@@ -52,12 +58,16 @@ import lombok.RequiredArgsConstructor;
 public class PermissionAttributeSources {
 
     private static final Set<String> STRING_TYPES = Set.of("varchar", "text");
+    /** Account fields that identify one account: a shared value such as a display name would hand one person's values to another. */
+    static final List<String> UNIQUE_ACCOUNT_FIELDS = List.of("id", "loginCode");
 
     private final SysPermissionAttrSourceDao sourceDao;
     private final SysUserPermissionAttrDao storedDao;
     private final AdminService adminService;
     private final DslService dsl;
     private final TransactionTemplate transactions;
+    /** Lazy: the permission service resolves row rules, which read derived attributes through this service. */
+    private final ObjectProvider<UserPermissionSvc> permissions;
 
     public List<PermissionAttributeSource> list(String domainId) {
         return rows(domainId).stream().map(PermissionAttributeSources::bean).toList();
@@ -80,8 +90,9 @@ public class PermissionAttributeSources {
     }
 
     /** Creates the definition of a derived attribute, or replaces the one with the same name. */
-    public void save(PermissionAttributeSource source, String domainId) {
+    public void save(PermissionAttributeSource source, String domainId, String actorId) {
         SystemUtils.assertParamNotEmpty(domainId, "domainId");
+        requireUnrestrictedReader(actorId, domainId);
         SystemUtils.assertTrue(source != null, "A derived user attribute definition is required");
         SysPermissionAttrSource row = validated(source, domainId);
         try {
@@ -96,7 +107,8 @@ public class PermissionAttributeSources {
         }
     }
 
-    public void delete(String attrName, String domainId) {
+    public void delete(String attrName, String domainId, String actorId) {
+        requireUnrestrictedReader(actorId, domainId);
         String name = UserSvcImpl.attributeName(attrName);
         SysPermissionAttrSource existing = row(name, domainId);
         SystemUtils.assertTrue(existing != null, "No derived user attribute named " + name);
@@ -135,7 +147,7 @@ public class PermissionAttributeSources {
         for (SysPermissionAttrSource source : sources) {
             Map<String, String> keyByUser = new LinkedHashMap<>();
             for (SysUser user : users) {
-                String key = trimmed(MemberSubjectAttributeLookup.ACCOUNT_FIELDS.get(source.getAccountField()).apply(user));
+                String key = MemberSubjectAttributeLookup.ACCOUNT_FIELDS.get(source.getAccountField()).apply(user);
                 if (key != null) keyByUser.put(user.getId(), key);
             }
             if (keyByUser.isEmpty()) continue;
@@ -167,7 +179,7 @@ public class PermissionAttributeSources {
         Map<String, LinkedHashSet<String>> grouped = new LinkedHashMap<>();
         for (Object item : datum.getJSONArray("answer")) {
             JSONObject record = JSONObject.from(item);
-            String key = trimmed(record.getString("matched"));
+            String key = record.getString("matched");
             String value = trimmed(record.getString("value"));
             if (key != null && value != null) grouped.computeIfAbsent(key, ignored -> new LinkedHashSet<>()).add(value);
         }
@@ -196,14 +208,21 @@ public class PermissionAttributeSources {
         String matchField = required(source.matchField(), "matchField");
         String valueField = required(source.valueField(), "valueField");
         String accountField = required(source.accountField(), "accountField");
-        SystemUtils.assertTrue(MemberSubjectAttributeLookup.ACCOUNT_FIELDS.containsKey(accountField),
-                "accountField must be one of " + MemberSubjectAttributeLookup.accountFieldNames());
+        SystemUtils.assertTrue(UNIQUE_ACCOUNT_FIELDS.contains(accountField),
+                "accountField must identify one account: one of " + UNIQUE_ACCOUNT_FIELDS);
         Map<String, Map<String, Object>> fields =
                 ParameterizedRowPermissionSvc.classFields(adminService.getJSONRule(domainId), className);
         requireStringField(fields, className, matchField);
         requireStringField(fields, className, valueField);
         return SysPermissionAttrSource.builder().domainId(domainId).attrName(name).className(className)
                 .matchField(matchField).accountField(accountField).valueField(valueField).build();
+    }
+
+    private void requireUnrestrictedReader(String actorId, String domainId) {
+        UserPermissionSvc subject = permissions.getObject();
+        SystemUtils.assertTrue(subject.resolveRoles(actorId, domainId).administrator()
+                        || subject.getDataPermission(actorId, domainId).isFullData(),
+                "Only domain administrators or members with full data access can define derived user attributes");
     }
 
     private static void requireStringField(Map<String, Map<String, Object>> fields, String className, String field) {
