@@ -1,6 +1,8 @@
 package io.ontomato.dataengine.service.sys.impl;
 
+import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import io.ontomato.dataengine.service.OrganizationScope;
@@ -60,11 +62,14 @@ public class MemberSubjectAttributeLookup {
     private final SysUserDao userDao;
     private final UserSvc userSvc;
     private final OrganizationSvc organizations;
+    private final PermissionAttributeSources sources;
 
-    public MemberSubjectAttributeLookup(SysUserDao userDao, UserSvc userSvc, OrganizationSvc organizations) {
+    public MemberSubjectAttributeLookup(SysUserDao userDao, UserSvc userSvc, OrganizationSvc organizations,
+            PermissionAttributeSources sources) {
         this.organizations = organizations;
         this.userDao = userDao;
         this.userSvc = userSvc;
+        this.sources = sources;
     }
 
     public List<String> supportedAccountFields() {
@@ -81,7 +86,7 @@ public class MemberSubjectAttributeLookup {
         SysUser account = account(user.getId());
         if (account == null) return null;
         if (ACCOUNT.equals(source)) return accountValue(account, attribute);
-        if (PRINCIPAL.equals(source)) return customValue(user, attribute);
+        if (PRINCIPAL.equals(source)) return customValue(account, user.getDomainId(), attribute);
         return null;
     }
 
@@ -97,15 +102,33 @@ public class MemberSubjectAttributeLookup {
         return value == null || value.isBlank() ? null : value.trim();
     }
 
-    /** A trimmed distinct list of the member's custom attribute values, or null when there are none. */
-    private List<String> customValue(User user, String attribute) {
-        Map<String, Map<String, List<String>>> attributes =
-                userSvc.getPermissionAttributes(List.of(user.getId()), user.getDomainId());
-        if (attributes == null) return null;
-        List<String> values = attributes.getOrDefault(user.getId(), Map.of())
-                .getOrDefault(attribute, List.of()).stream()
-                .filter(Objects::nonNull).map(String::trim).filter(value -> !value.isEmpty())
-                .distinct().collect(Collectors.toList());
-        return values.isEmpty() ? null : values;
+    /** The member's custom attribute values, or null when there are none. */
+    private List<String> customValue(SysUser account, String domainId, String attribute) {
+        return principalValues(List.of(account), domainId, Set.of(attribute))
+                .getOrDefault(account.getId(), Map.of()).get(attribute);
+    }
+
+    /**
+     * The custom attribute values of members, for the requested names only: user id -> name -> trimmed distinct
+     * non-empty values; a member without values for a name has no entry for it. Stored attributes and attributes
+     * derived from an ontology class are both read here, so every reader of {@code principal.<name>} — row
+     * conditions, action preconditions and declared parameter values — sees the same values.
+     */
+    public Map<String, Map<String, List<String>>> principalValues(
+            Collection<SysUser> users, String domainId, Collection<String> names) {
+        Map<String, Map<String, List<String>>> result = new LinkedHashMap<>();
+        if (users.isEmpty() || names.isEmpty()) return result;
+        Set<String> wanted = new LinkedHashSet<>(names);
+        userSvc.getPermissionAttributes(users.stream().map(SysUser::getId).toList(), domainId)
+                .forEach((userId, attributes) -> attributes.forEach((name, values) -> {
+                    if (!wanted.contains(name)) return;
+                    List<String> clean = values.stream().filter(Objects::nonNull).map(String::trim)
+                            .filter(value -> !value.isEmpty()).distinct().toList();
+                    if (!clean.isEmpty()) result.computeIfAbsent(userId, ignored -> new LinkedHashMap<>()).put(name, clean);
+                }));
+        // A name is either stored or derived in a domain, never both.
+        sources.values(users, domainId, wanted).forEach((userId, attributes) ->
+                result.computeIfAbsent(userId, ignored -> new LinkedHashMap<>()).putAll(attributes));
+        return result;
     }
 }

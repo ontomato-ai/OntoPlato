@@ -1014,7 +1014,7 @@ class PermissionPolicyGovernancePanelSvcTest {
     void rollsBackBasicChangesWhenTheOriginalDslRejectsTheRowCondition() {
         post.setPostType(PolicyTypes.BUSINESS_DATA);
         setupDataCatalog();
-        ParameterizedRowPermissionSvc validator = new ParameterizedRowPermissionSvc(admin, users, null, null, null);
+        ParameterizedRowPermissionSvc validator = new ParameterizedRowPermissionSvc(admin, null, null, null, null);
         doAnswer(call -> {
             SysDataPermission rule = call.getArgument(0);
             validator.validate(rule.getClassName(), rule.getPermission(), DOMAIN);
@@ -1057,7 +1057,7 @@ class PermissionPolicyGovernancePanelSvcTest {
                 """));
         when(users.getPermissionAttributeCatalog(DOMAIN)).thenReturn(new PermissionAttributeCatalog(
                 List.of(ParameterizedRowPermissionSvc.parameter("account", "userName")), List.of(),
-                List.of(ParameterizedRowPermissionSvc.parameter("org", "self"))));
+                List.of(ParameterizedRowPermissionSvc.parameter("org", "self")), List.of()));
     }
 
     private void setupObjectAndDataCatalogs() {
@@ -1070,7 +1070,7 @@ class PermissionPolicyGovernancePanelSvcTest {
                 """));
         when(users.getPermissionAttributeCatalog(DOMAIN)).thenReturn(new PermissionAttributeCatalog(
                 List.of(ParameterizedRowPermissionSvc.parameter("account", "userName")), List.of(),
-                List.of(ParameterizedRowPermissionSvc.parameter("org", "self"))));
+                List.of(ParameterizedRowPermissionSvc.parameter("org", "self")), List.of()));
 
         JSONObject app = JSONObject.of(
                 "id", "app-1",

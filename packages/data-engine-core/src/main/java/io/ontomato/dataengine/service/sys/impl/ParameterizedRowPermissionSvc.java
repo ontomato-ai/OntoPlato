@@ -25,8 +25,8 @@ import io.ontomato.dataengine.core.exception.ServiceException;
 import io.ontomato.dataengine.dao.sys.SysUser;
 import io.ontomato.dataengine.dao.sys.SysUserDao;
 import io.ontomato.dataengine.service.AdminService;
-import io.ontomato.dataengine.service.sys.UserSvc;
 import io.ontomato.dataengine.service.sys.bean.PermissionAttributeCatalog.Parameter;
+import io.ontomato.dataengine.service.sys.bean.PermissionAttributeSource;
 import io.ontomato.dataengine.util.SystemUtils;
 
 import lombok.RequiredArgsConstructor;
@@ -87,8 +87,13 @@ public class ParameterizedRowPermissionSvc {
 
     /** The catalog entry of one parameter: its name, the exact reference text and its value type. */
     public static Parameter parameter(String source, String name) {
+        return parameter(source, name, null);
+    }
+
+    /** The catalog entry of a custom attribute derived from an ontology class, carrying where it is read from. */
+    public static Parameter parameter(String source, String name, PermissionAttributeSource derivedFrom) {
         return new Parameter(name, reference(source, name),
-                ACCOUNT_SOURCE.equals(source) ? Type.STRING.label : Type.ARRAY.label);
+                ACCOUNT_SOURCE.equals(source) ? Type.STRING.label : Type.ARRAY.label, derivedFrom);
     }
 
     /** The reference text for a parameter, with "{", "}" and "\" in the name escaped. */
@@ -120,10 +125,10 @@ public class ParameterizedRowPermissionSvc {
     }
 
     private final AdminService adminService;
-    private final UserSvc userSvc;
     private final SysUserDao userDao;
     private final DomainMembershipSvc memberships;
     private final OrganizationSvc organizations;
+    private final MemberSubjectAttributeLookup subjectAttributes;
 
     public void validate(String className, String permission, String domainId) {
         SystemUtils.assertParamNotEmpty(className, "className");
@@ -594,9 +599,13 @@ public class ParameterizedRowPermissionSvc {
                 .filter(String.class::isInstance).map(String.class::cast).collect(Collectors.toSet());
     }
 
-    @SuppressWarnings("unchecked")
     private List<Map<String, Object>> classDefinitions(String domainId) {
-        Object classDefsValue = adminService.getJSONRule(domainId).get("classDef");
+        return classDefinitions(adminService.getJSONRule(domainId));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> classDefinitions(Map<String, Object> jsonRule) {
+        Object classDefsValue = jsonRule.get("classDef");
         if (!(classDefsValue instanceof List<?> classDefs)) {
             throw new ServiceException("The current domain has no available data class metadata");
         }
@@ -604,9 +613,14 @@ public class ParameterizedRowPermissionSvc {
                 .map(classDef -> (Map<String, Object>) classDef).toList();
     }
 
-    @SuppressWarnings("unchecked")
     private Map<String, Map<String, Object>> fields(String className, String domainId) {
-        for (Map<String, Object> classDef : classDefinitions(domainId)) {
+        return classFields(adminService.getJSONRule(domainId), className);
+    }
+
+    /** The attribute definitions of one class of a domain's ontology rule, by name; fails for an unknown class. */
+    @SuppressWarnings("unchecked")
+    static Map<String, Map<String, Object>> classFields(Map<String, Object> jsonRule, String className) {
+        for (Map<String, Object> classDef : classDefinitions(jsonRule)) {
             if (!Objects.equals(className, classDef.get("className"))) continue;
             Object attrsValue = classDef.get("attrs");
             if (!(attrsValue instanceof List<?> attrs)) return Map.of();
@@ -637,16 +651,17 @@ public class ParameterizedRowPermissionSvc {
         }
         var scopes = references.stream().filter(r -> MemberSubjectAttributeLookup.ORG.equals(r.source()))
                 .map(r -> OrganizationScope.fromAttribute(r.name())).collect(Collectors.toSet());
-        Set<String> memberIds=ids;
-        var custom=memberIds.isEmpty()?Map.<String,Map<String,List<String>>>of():userSvc.getPermissionAttributes(memberIds,domainId);
-        Map<String,Map<OrganizationScope,List<String>>> orgCodes=new LinkedHashMap<>();
-        if(!scopes.isEmpty()&&!memberIds.isEmpty())orgCodes.putAll(organizations.memberCodes(memberIds,scopes,domainId));
-        return new Subjects(users,custom,orgCodes);
+        Set<String> customNames = references.stream().filter(r -> CUSTOM_SOURCE.equals(r.source()))
+                .map(Reference::name).collect(Collectors.toSet());
+        var custom = subjectAttributes.principalValues(users, domainId, customNames);
+        Map<String, Map<OrganizationScope, List<String>>> orgCodes = new LinkedHashMap<>();
+        if (!scopes.isEmpty() && !ids.isEmpty()) orgCodes.putAll(organizations.memberCodes(ids, scopes, domainId));
+        return new Subjects(users, custom, orgCodes);
     }
 
     private record Subjects(List<SysUser> users, Map<String, Map<String, List<String>>> custom,
             Map<String, Map<OrganizationScope, List<String>>> orgCodes) {
-        /** A trimmed account value or the trimmed distinct custom values; null when there is none. */
+        /** A trimmed account value, the organization codes or the custom values; null when there is none. */
         Object value(SysUser user, Reference reference) {
             if (ACCOUNT_SOURCE.equals(reference.source())) {
                 String value = ACCOUNT_FIELDS.get(reference.name()).apply(user);
@@ -656,10 +671,7 @@ public class ParameterizedRowPermissionSvc {
                 var codes = orgCodes.get(user.getId()).get(OrganizationScope.fromAttribute(reference.name()));
                 return codes.isEmpty() ? null : codes;
             }
-            List<String> values = custom.getOrDefault(user.getId(), Map.of())
-                    .getOrDefault(reference.name(), List.of()).stream()
-                    .filter(Objects::nonNull).map(String::trim).filter(value -> !value.isEmpty()).distinct().toList();
-            return values.isEmpty() ? null : values;
+            return custom.getOrDefault(user.getId(), Map.of()).get(reference.name());
         }
     }
 }

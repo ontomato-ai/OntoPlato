@@ -110,6 +110,12 @@ class DomainConfigControllerTest {
                           "domain":{"id":"target"},"kind":"backup","tables":{}}}
                         """)).andExpect(status().isBadRequest())
                         .andExpect(jsonPath("$.message").value("不支持导入 v2 配置包，请用新版重新导出。"));
+                // v4 added the derived user attribute definitions to the table set.
+                mvc.perform(post("/domain-config/" + endpoint).contentType(MediaType.APPLICATION_JSON).content("""
+                        {"targetDomainId":"target","bundle":{"format":"ontomato-domain-config","formatVersion":3,
+                          "domain":{"id":"target"},"kind":"backup","tables":{}}}
+                        """)).andExpect(status().isBadRequest())
+                        .andExpect(jsonPath("$.message").value("不支持导入 v3 配置包，请用新版重新导出。"));
             }
         }
         verifyNoInteractions(jdbc);
@@ -197,7 +203,7 @@ class DomainConfigControllerTest {
     void releaseSnapshotRequiresReadySourceVectors() throws Exception {
         administrator();
         when(jdbc.queryForObject(anyString(), eq(String.class), eq("target"))).thenReturn("""
-                {"format":"ontomato-domain-config","formatVersion":3,"kind":"release",
+                {"format":"ontomato-domain-config","formatVersion":4,"kind":"release",
                   "tables":{"metric_view_binding":[{"id":"preset"}]}}
                 """);
         var vectorStatus = new VectorRebuildStatus();
@@ -207,14 +213,14 @@ class DomainConfigControllerTest {
                 .andExpect(jsonPath("$.message").value("Source vectors are not ready; finish the vector rebuild before exporting a release"));
         vectorStatus.setState(VectorRebuildStatus.State.READY);
         mvc.perform(get("/domain-config/snapshot").param("kind", "release")).andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.formatVersion").value(3));
+                .andExpect(jsonPath("$.data.formatVersion").value(4));
     }
 
     @Test
     void releaseSnapshotEnrichesExcludedGrantReasonsByLocale() throws Exception {
         administrator();
         when(jdbc.queryForObject(anyString(), eq(String.class), eq("target"))).thenReturn("""
-                {"format":"ontomato-domain-config","formatVersion":3,"kind":"release",
+                {"format":"ontomato-domain-config","formatVersion":4,"kind":"release",
                   "tables":{"action":[],"metric_view":[],"metric_view_binding":[],"knowledgeindex":[]},
                   "excluded":{"metric_view":0,"function":0,"product_function":0,"object_policy_grant":20,
                     "object_policy_grant_details":[{"reasonCode":"non_migrated_object_type","count":20,"kinds":{"AGENT":20}}]}}
@@ -240,13 +246,13 @@ class DomainConfigControllerTest {
     private ObjectNode releaseRequest() {
         var request = json.createObjectNode().put("targetDomainId", "target");
         var bundle = request.putObject("bundle").put("format", "ontomato-domain-config")
-                .put("formatVersion", 3).put("kind", "release").put("sourceProductVersion", "5.0.0");
+                .put("formatVersion", 4).put("kind", "release").put("sourceProductVersion", "5.0.0");
         bundle.putObject("domain").put("id", "source");
         bundle.putArray("users").addObject().put("id", "source-admin").put("loginCode", "source-admin").put("isAdmin", 1);
         var tables = bundle.putObject("tables");
         for (String table : List.of("json_rule", "function", "action", "metric_view", "metric_view_binding", "knowledgeindex", "sys_post",
                 "sys_role", "sys_org_unit", "sys_org_membership", "sys_org_position", "sys_org_position_assignment",
-                "sys_org_role_grant", "sys_org_grant_scope", "sys_user_permission_attr", "sys_data_permission",
+                "sys_org_role_grant", "sys_org_grant_scope", "sys_user_permission_attr", "sys_permission_attr_source", "sys_data_permission",
                 "management_policy_operation", "object_policy_grant", "sys_role_post_rlt", "sys_role_user_rlt")) {
             tables.putArray(table);
         }

@@ -7,6 +7,7 @@ import java.util.Set;
 import io.ontomato.dataengine.core.bean.Page;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.service.sys.bean.UserDetail;
+import io.ontomato.dataengine.service.sys.bean.DerivedPermissionAttribute;
 import io.ontomato.dataengine.service.sys.bean.PermissionAttributeCatalog;
 import io.ontomato.dataengine.service.sys.bean.PermissionAttributeImport;
 import io.ontomato.dataengine.service.sys.bean.UserBatchItem;
@@ -70,7 +71,11 @@ public interface UserSvc {
 
     /** Inserts a mapped attribute after old attributes are removed, within the caller's transaction. */
     String restorePermissionAttribute(SysUserPermissionAttr attribute, String domainId);
+    String restorePermissionAttributeSource(io.ontomato.dataengine.dao.sys.SysPermissionAttrSource source, String domainId);
     PermissionAttributeCatalog getPermissionAttributeCatalog(String domainId);
+
+    /** The member's value of every derived user attribute of the domain, read from its source class now. */
+    List<DerivedPermissionAttribute> getDerivedPermissionAttributes(String userId, String domainId);
     /** Saves the given attribute keys of existing domain members in one transaction; returns the user count. */
     int importPermissionAttributes(List<PermissionAttributeImport> items, String domainId);
 

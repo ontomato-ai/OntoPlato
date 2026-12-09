@@ -392,7 +392,7 @@ class PlatformIdentityIntegrationTest {
         var governance = mock(org.springframework.beans.factory.ObjectProvider.class);
         when(governance.getObject()).thenReturn(mock(KnowledgeGovernanceService.class));
         return new UserSvcImpl(new SysUserDaoJdbcImpl(jdbc), null, null, null, null, members, transactions, jdbc,
-                eventWriter, governance, org.mockito.Mockito.mock(io.ontomato.dataengine.schedules.TaskStore.class));
+                eventWriter, governance, org.mockito.Mockito.mock(io.ontomato.dataengine.schedules.TaskStore.class), io.ontomato.dataengine.test.NoDerivedAttributes.sources());
     }
     void account(String id) {
         var user = new SysUser(); user.setId(id); user.setLoginCode(id); user.setActive(1); user.setEnable(1);

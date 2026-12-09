@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.service.sys.impl;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -15,6 +16,7 @@ import org.springframework.web.context.request.RequestContextHolder;
 
 import io.ontomato.dataengine.dao.sys.*;
 import io.ontomato.dataengine.service.AdminService;
+import io.ontomato.dataengine.service.DslService;
 import io.ontomato.dataengine.service.sys.OrganizationSvc.GrantDraft;
 import io.ontomato.dataengine.service.sys.OrganizationSvc.GrantRecipient;
 import io.ontomato.dataengine.service.sys.OrganizationSvc.GrantScope;
@@ -51,10 +53,19 @@ public final class OrganizationWorld {
     public final ParameterizedRowPermissionSvc rowRules;
     public final UserSvcImpl userSvc;
     public final AdminService admin = mock(AdminService.class);
+    public final InMemoryDao<SysPermissionAttrSource> attrSources = new InMemoryDao<>(List.of());
+    /** Records of the business class that derived attributes read, as field name -> value. */
+    public final List<Map<String, String>> sourceRecords = new java.util.concurrent.CopyOnWriteArrayList<>();
+    /** Answers derived attribute reads from {@link #sourceRecords}; tests may stub a failure instead. */
+    public final DslService dsl = mock(DslService.class);
+    public final PermissionAttributeSources attributeSources;
 
     OrganizationWorld() throws Exception {
         RequestContextHolder.resetRequestAttributes();
         SysUserDao userDao = users.proxy(SysUserDao.class);
+        when(dsl.executeV1ForDomain(any(), any(), anyString())).thenAnswer(call -> sourceAnswer(call.getArgument(0)));
+        attributeSources = new PermissionAttributeSources(attrSources.proxy(SysPermissionAttrSourceDao.class),
+                attrs.proxy(SysUserPermissionAttrDao.class), admin, dsl, new TransactionTemplate(new PseudoTransactionManager()));
         DomainMembershipSvc domainMembership = new DomainMembershipSvc(domainMembers.proxy(SysDomainMembershipDao.class),
                 new InMemoryDao<>(List.of(new SysDomain("A", "A", ""), new SysDomain("B", "B", "")))
                         .proxy(SysDomainDao.class), userDao);
@@ -71,8 +82,9 @@ public final class OrganizationWorld {
         userSvc = new UserSvcImpl(userDao, null, attrs.proxy(SysUserPermissionAttrDao.class), organization,
                 domainMembership, domainMembers.proxy(SysDomainMembershipDao.class),
                 new TransactionTemplate(new PseudoTransactionManager()), EmptyLockTables.jdbcTemplate(),
-                org.mockito.Mockito.mock(io.ontomato.dataengine.service.PlatformEvents.class), GovernanceProviders.noop(), org.mockito.Mockito.mock(io.ontomato.dataengine.schedules.TaskStore.class));
-        rowRules = new ParameterizedRowPermissionSvc(admin, userSvc, userDao, domainMembership, organization);
+                org.mockito.Mockito.mock(io.ontomato.dataengine.service.PlatformEvents.class), GovernanceProviders.noop(), org.mockito.Mockito.mock(io.ontomato.dataengine.schedules.TaskStore.class), attributeSources);
+        rowRules = new ParameterizedRowPermissionSvc(admin, userDao, domainMembership, organization,
+                new MemberSubjectAttributeLookup(userDao, userSvc, organization, attributeSources));
         permissions = new UserPermissionSvcImpl(directRoles.proxy(SysRoleUserRltDao.class), rolePosts.proxy(SysRolePostRltDao.class),
                 data.proxy(SysDataPermissionDao.class),
                 userDao, roles.proxy(SysRoleDao.class),
@@ -159,6 +171,33 @@ public final class OrganizationWorld {
             attrs.records().add(SysUserPermissionAttr.builder().id("attr-" + userId + domainId + name + value)
                     .domainId(domainId).userId(userId).attrName(name).attrValue(value).build());
         }
+    }
+
+    /** Derives a domain A attribute from {@link #sourceRecords}, as a saved definition would. */
+    void derive(String attrName, String matchField, String accountField, String valueField) {
+        attrSources.records().add(SysPermissionAttrSource.builder().id("source-" + attrName).domainId("A")
+                .attrName(attrName).className("Employee").matchField(matchField).accountField(accountField)
+                .valueField(valueField).build());
+    }
+
+    /** The rows of one derived attribute read: records whose match field is in the requested keys. */
+    private Map<String, Object> sourceAnswer(com.alibaba.fastjson2.JSONObject query) {
+        var step = query.getJSONObject("answer").getJSONArray("steps").getJSONObject(0);
+        var condition = step.getJSONObject("graph").getJSONArray("patterns").getJSONObject(0).getJSONArray("objects")
+                .getJSONObject(0).getJSONObject("conditions").getJSONObject("properties");
+        var keys = condition.getJSONArray("value").toJavaList(String.class);
+        var fields = step.getJSONObject("output").getJSONArray("fields");
+        List<Map<String, Object>> rows = new java.util.ArrayList<>();
+        for (Map<String, String> record : sourceRecords) {
+            if (!keys.contains(record.get(condition.getString("field")))) continue;
+            Map<String, Object> row = new java.util.LinkedHashMap<>();
+            for (int i = 0; i < fields.size(); i++) {
+                var output = fields.getJSONObject(i);
+                row.put(output.getString("as"), record.get(output.getString("field")));
+            }
+            rows.add(row);
+        }
+        return Map.of("data", List.of(Map.of("answer", rows)));
     }
 
     void join(String userId, String orgId) {

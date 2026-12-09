@@ -45,7 +45,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 public record DomainConfigPackage(String sourceDomain, boolean backup, List<Member> members, Map<DomainDataTable, List<Row>> tables) {
     static final String FORMAT = "ontomato-domain-config";
-    static final int VERSION = 3;
+    static final int VERSION = 4;
     static final String RETAINED_TARGET = "retained_asset_target";
     private static final Pattern VERSION_419 = Pattern.compile("^[vV]?4\\.1\\.9(?:[-+].*)?$");
 
@@ -78,10 +78,10 @@ public record DomainConfigPackage(String sourceDomain, boolean backup, List<Memb
                     ? "Configuration packages from 4.1.9 cannot be imported. Upgrade to 5.0 and export again."
                     : "不支持导入 4.1.9 导出的配置包。请先升级到 5.0，再重新导出。");
         }
-        if (integerEquals(version, 2))
+        if (integerEquals(version, 2) || integerEquals(version, 3))
             throw invalid("en".equals(locale.getLanguage())
-                    ? "Version 2 configuration packages must be exported again with the new version."
-                    : "不支持导入 v2 配置包，请用新版重新导出。");
+                    ? "Version " + version.asInt() + " configuration packages must be exported again with the new version."
+                    : "不支持导入 v" + version.asInt() + " 配置包，请用新版重新导出。");
         if (!integerEquals(version, VERSION)) throw invalid("Unsupported configuration package format version");
         if (!source.isMissingNode() && (!source.isTextual() || source.textValue().isBlank()))
             throw invalid("Invalid sourceProductVersion");
