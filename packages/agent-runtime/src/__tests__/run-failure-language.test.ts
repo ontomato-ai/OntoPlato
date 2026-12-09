@@ -25,6 +25,24 @@ describe("a failed model call reaches the conversation in the reader's language"
     expect(failed).toEqual([expected]);
   }, 20_000);
 
+  it("keeps an upstream code passed through by the gateway, as for a model name the provider does not serve", async () => {
+    const session = await startPiSession({
+      language: "en",
+      gateway: () => ({
+        kind: "failure", status: 400,
+        body: { error: {
+          message: "litellm.BadRequestError: Custom_openaiException - The supported API model names are deepseek-flash, but you passed e2e-model.",
+          type: "BadRequestError", code: "invalid_request_error",
+        } },
+      }),
+    });
+    const { run } = await session.runTurn("Hello");
+    expect(session.finishes).toEqual([{
+      runId: run.id, reason: "error",
+      errorMessage: "The run failed. Please try again later; if it keeps failing, ask an administrator to check the runtime logs. (error code: invalid_request_error)",
+    }]);
+  }, 20_000);
+
   it("shows a gateway code without its own text as the generic failure plus the code, without status, JSON or upstream text", async () => {
     const session = await startPiSession({
       language: "zh-CN",
