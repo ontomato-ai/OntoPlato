@@ -5,14 +5,12 @@ import {
   sdkUpgradeDetailsSchema,
 } from "@ontomato/contracts/execution-context";
 import type { PageContext, PageSelection } from "@ontomato/contracts/page-context";
-import { appCandidatePanelSourceSchema, panelAddressState, type AppCandidatePanelSource } from "@ontomato/contracts/panel-host";
-import { panelThemeOverridesSchema, type PanelThemeOverrides } from "@ontomato/contracts/panel-manifest";
 import {
-  applicationEntryMenuSchema,
-  applicationMenuEntrySchema,
-  type ApplicationEntryMenu,
-  type ApplicationMenuEntry,
-} from "@ontomato/contracts/product-panels";
+  applicationPreviewDescriptorSchema,
+  panelAddressState,
+  type AppCandidatePanelSource,
+  type ApplicationPreviewDescriptor,
+} from "@ontomato/contracts/panel-host";
 import type {
   AppPreviewSelectionItem,
   PanelPreviewHost,
@@ -158,41 +156,6 @@ function isInvalidCandidateError(failure: unknown): boolean {
   return failure.status === 400 || failure.code === "PANEL_CANDIDATE_INVALID";
 }
 
-type ApplicationPreviewDescriptor =
-  | { kind: "empty" }
-  | {
-      kind: "panel";
-      candidate: AppCandidatePanelSource;
-      activeEntryId?: string;
-      use?: ApplicationMenuEntry;
-      uses?: ApplicationMenuEntry[];
-      menu?: ApplicationEntryMenu;
-      framePanelId?: string;
-      theme?: PanelThemeOverrides;
-      frameCandidate?: AppCandidatePanelSource;
-    };
-
-function parseApplicationPreviewDescriptor(value: unknown): ApplicationPreviewDescriptor {
-  if (!value || typeof value !== "object") throw new Error("Malformed application preview descriptor");
-  const record = value as Record<string, unknown>;
-  if (record.kind === "empty") return { kind: "empty" };
-  if (record.kind !== "panel") throw new Error("Malformed application preview descriptor");
-  return {
-    ...record,
-    kind: "panel",
-    candidate: appCandidatePanelSourceSchema.parse(record.candidate),
-    ...(typeof record.activeEntryId === "string" ? { activeEntryId: record.activeEntryId } : {}),
-    ...(record.use !== undefined ? { use: applicationMenuEntrySchema.parse(record.use) } : {}),
-    ...(record.uses !== undefined ? { uses: applicationMenuEntrySchema.array().parse(record.uses) } : {}),
-    ...(record.menu !== undefined ? { menu: applicationEntryMenuSchema.parse(record.menu) } : {}),
-    ...(typeof record.framePanelId === "string" ? { framePanelId: record.framePanelId } : {}),
-    ...(record.theme !== undefined ? { theme: panelThemeOverridesSchema.parse(record.theme) } : {}),
-    ...(record.frameCandidate !== undefined
-      ? { frameCandidate: appCandidatePanelSourceSchema.parse(record.frameCandidate) }
-      : {}),
-  };
-}
-
 /**
  * Default resolver for application-backed previews:
  * queries the authoritative application preview descriptor (`GET /product-panels/preview/app/:appId`) and mounts
@@ -209,7 +172,7 @@ export async function defaultResolvePreview(
 
   let descriptor: ApplicationPreviewDescriptor;
   try {
-    descriptor = parseApplicationPreviewDescriptor(await nodeApiGet(
+    descriptor = applicationPreviewDescriptorSchema.parse(await nodeApiGet(
       `/product-panels/preview/app/${encodeURIComponent(request.appId)}?${query}`,
     ));
   } catch (failure) {

@@ -28,6 +28,7 @@ await mountPanel({
     const projectsOutputs = usePanelOutputs("projects");
     const projectOutputs = usePanelOutputs("project");
     const chatOutputs = usePanelOutputs("chat");
+    const previewEntries = computed(() => safeJsonArray(projectOutputs.value.previewEntriesJson));
 
     const projectsRef = ref(null);
     const projectRef = ref(null);
@@ -64,7 +65,13 @@ await mountPanel({
     const currentAppId = computed(() => currentAppRef.value?.primaryKey ?? null);
 
     const activeTab = computed(() => (typeof values.value.tab === "string" && values.value.tab ? values.value.tab : "preview"));
-    const paneMode = computed(() => (typeof values.value.pane === "string" && values.value.pane ? values.value.pane : "closed"));
+    const paneMode = computed(() => {
+      const explicit = typeof values.value.pane === "string" && values.value.pane ? values.value.pane : null;
+      if (explicit) return explicit;
+      const appId = currentAppId.value;
+      if (!appId || previewEntries.value.length === 0 || workspaceClosedApps.value.includes(appId)) return "closed";
+      return "side";
+    });
     const workspaceClosedApps = computed(() => (
       Array.isArray(values.value.workspaceClosedApps)
         ? values.value.workspaceClosedApps.filter((appId) => typeof appId === "string" && appId)
@@ -199,14 +206,7 @@ await mountPanel({
         previewEntryId: null,
         previewPage: null,
       };
-      const externallyPatchedPane = instance.state.lastPatchedKeys.has("pane") && values.value.pane !== null;
-      if (nextAppId && !externallyPatchedPane) {
-        if (workspaceClosedApps.value.includes(nextAppId)) {
-          if (values.value.pane !== "closed") patch.pane = "closed";
-        } else if (values.value.pane === "closed") {
-          patch.pane = null;
-        }
-      }
+      patch.pane = null;
       if (!instance.state.lastPatchedKeys.has("session")) {
         patch.session = null;
         patch.selectedSession = null;
@@ -249,8 +249,6 @@ await mountPanel({
     const projectConflictCount = computed(() => Number(projectOutputs.value.conflictCount ?? 0));
     const conflictFiles = computed(() => safeJsonArray(projectOutputs.value.conflictFilesJson));
 
-    const previewEntries = computed(() => safeJsonArray(projectOutputs.value.previewEntriesJson));
-
     // Auto-select first preview entry for multi-entry panel apps when none is chosen.
     watch(
       previewEntries,
@@ -262,18 +260,6 @@ await mountPanel({
         const current = values.value.previewEntryId;
         if (!current || !entries.some((entry) => entry.id === current)) {
           instance.state.set("previewEntryId", entries[0].id);
-        }
-      },
-      { immediate: true },
-    );
-
-    // A previewable app opens the workspace on its preview unless the reader closed it for this app.
-    watch(
-      [previewEntries, currentAppId],
-      ([entries, appId]) => {
-        if (!appId || entries.length === 0 || workspaceClosedApps.value.includes(appId)) return;
-        if (values.value.pane === null) {
-          instance.state.setState({ pane: "side", tab: "preview" });
         }
       },
       { immediate: true },

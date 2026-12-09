@@ -469,6 +469,9 @@ describe("Platform createPanelPreviewHost", () => {
     mocks.nodeApiGet.mockResolvedValueOnce({
       kind: "panel",
       appId,
+      materialized: true,
+      workspaceId: "workspace-demo",
+      entries: [{ id: "main", panelId: "panel-demo", label: "Main", path: "/applications/app-demo/main" }],
       activeEntryId: "main",
       candidate: candidatePayload,
     });
@@ -508,7 +511,10 @@ describe("Platform createPanelPreviewHost", () => {
     });
 
     // 4. Empty descriptor -> resolves kind="empty".
-    mocks.nodeApiGet.mockResolvedValueOnce({ kind: "empty", appId });
+    mocks.nodeApiGet.mockResolvedValueOnce({
+      kind: "empty", appId, materialized: true, workspaceId: "workspace-demo",
+      entries: [], activeEntryId: null, previewContext: { kind: "preview" },
+    });
     const emptyTarget = await defaultResolvePreview({ appId, revision: "working", entryId: null });
     expect(emptyTarget).toEqual({ kind: "empty" });
   });
@@ -527,7 +533,7 @@ describe("Platform createPanelPreviewHost", () => {
     };
     const frameCandidatePayload = {
       ...candidatePayload,
-      app: { id: appId, ref: "working" },
+      app: { id: appId, ref: "working", entryId: "orders", panel: "frame" as const },
     };
     const ordersUse = {
       id: "orders",
@@ -546,6 +552,12 @@ describe("Platform createPanelPreviewHost", () => {
     mocks.nodeApiGet.mockResolvedValueOnce({
       kind: "panel",
       appId,
+      materialized: true,
+      workspaceId: "workspace-framed",
+      entries: [
+        { id: "orders", panelId: "orders-panel", label: "Orders", path: "/applications/app-framed/orders" },
+        { id: "customers", panelId: "customers-panel", label: "Customers", path: "/applications/app-framed/customers" },
+      ],
       activeEntryId: "orders",
       candidate: candidatePayload,
       frameCandidate: frameCandidatePayload,

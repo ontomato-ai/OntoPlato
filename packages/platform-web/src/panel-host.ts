@@ -880,10 +880,10 @@ function candidateProjectionRenderResponse(
 export function appCandidatePanelHost(
   initial: AppCandidatePanelSource,
   pageKey: string,
-  options: { router?: Router; descriptorPart?: "candidate" | "frameCandidate" } = {},
+  options: { router?: Router } = {},
 ): PanelHostPort<AppCandidatePanelSource> {
   let cached: AppCandidatePanelSource | null = initial;
-  const descriptorPart = options.descriptorPart ?? "candidate";
+  const candidateKey = initial.app.panel === "frame" ? "frameCandidate" : "candidate";
   const query = new URLSearchParams({ ref: initial.app.ref });
   if (initial.app.entryId) query.set("entryId", initial.app.entryId);
   const refreshPath = `/product-panels/preview/app/${encodeURIComponent(initial.app.id)}?${query}`;
@@ -899,7 +899,7 @@ export function appCandidatePanelHost(
       if (descriptor?.kind !== "panel") {
         throw new Error("Application preview no longer resolves to a panel candidate");
       }
-      return appCandidatePanelSourceSchema.parse(descriptor[descriptorPart]);
+      return appCandidatePanelSourceSchema.parse(descriptor[candidateKey]);
     },
     pageKey,
     use: null,

@@ -249,7 +249,6 @@ export class ApplicationBuilderReadAdapter {
           parentId: commit.parentIds[0] ?? "",
           message: commit.message,
           isHead: commit.id === page.headCommit,
-          isPublishable: commit.parentIds.length > 0,
           createdAt: commit.createdAt,
         },
       })),

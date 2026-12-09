@@ -10,27 +10,21 @@ import {
   panelUsePath,
   type AppCandidatePanelSource,
 } from "@ontomato/contracts/panel-host";
-import { panelThemeOverridesSchema, type PanelThemeOverrides } from "@ontomato/contracts/panel-manifest";
+import type { PanelThemeOverrides } from "@ontomato/contracts/panel-manifest";
 import {
-  applicationEntryMenuSchema,
-  applicationMenuEntrySchema,
   isApplicationPanelUse,
   type ApplicationEntryMenu,
   type ApplicationMenuEntry,
   type ApplicationOpenResponse,
 } from "@ontomato/contracts/product-panels";
 import type { AppPreviewSelectionItem, PanelPreviewMountHandle, PanelPreviewRequest } from "@ontomato/apps-sdk/direct";
-import { PageLoadingPlaceholder, PanelHost, type AppMenuGroup, type AppMenuItem, type PanelHostLabels } from "@ontomato/platform-shell";
+import { PageLoadingPlaceholder, PanelHost, type PanelHostLabels } from "@ontomato/platform-shell";
 import { nodeApiGet } from "@ontomato/workbench-ui";
 import { workbenchI18n, workbenchLanguage } from "@ontomato/workbench-ui/i18n";
 import ApplicationFrameHost, { type ApplicationFrameSpec } from "./ApplicationFrameHost.vue";
 import { appCandidatePanelHost } from "./panel-host";
 import { applicationFrameHostKey } from "./application-frame-context";
 import { panelEntryInputs } from "./panel-entries";
-
-export const applicationPreviewUseSchema = applicationMenuEntrySchema;
-export const applicationPreviewMenuSchema = applicationEntryMenuSchema;
-export const applicationPreviewThemeSchema = panelThemeOverridesSchema;
 
 export interface ApplicationPreviewFrameTarget {
   readonly kind: "application";
@@ -52,40 +46,6 @@ function previewSelection(selection: PageContext["selection"]): AppPreviewSelect
     primaryKey: item.id,
     ...(item.label !== undefined ? { label: item.label } : {}),
   }));
-}
-
-function previewHostGroups(
-  menu: ApplicationEntryMenu,
-  locale: string,
-  conversationHint: string,
-): readonly AppMenuGroup[] | null {
-  const sortedGroups = [...menu.groups].sort((left, right) => left.sort - right.sort);
-  const byGroup = new Map<string, AppMenuItem[]>();
-  const ungrouped: AppMenuItem[] = [];
-  for (const use of menu.panelUses) {
-    const item = {
-      id: panelUsePath(use.path),
-      label: localizedApplicationText(use.names, locale) ?? use.id,
-      ...(use.icon ? { icon: use.icon } : {}),
-      ...(isApplicationPanelUse(use) ? {} : { unavailableHint: conversationHint }),
-    };
-    if (use.groupKey && sortedGroups.some(group => group.key === use.groupKey)) {
-      const items = byGroup.get(use.groupKey) ?? [];
-      items.push(item);
-      byGroup.set(use.groupKey, items);
-    } else {
-      ungrouped.push(item);
-    }
-  }
-  const groups: AppMenuGroup[] = [];
-  for (const group of sortedGroups) {
-    const items = byGroup.get(group.key);
-    if (items?.length) {
-      groups.push({ key: group.key, label: localizedApplicationText(group.names, locale) ?? group.key, items });
-    }
-  }
-  if (ungrouped.length) groups.push({ key: "__ungrouped__", items: ungrouped });
-  return groups.length ? groups : null;
 }
 
 const CandidateEntryHost = Vue.defineComponent({
@@ -145,7 +105,7 @@ const CandidateEntryHost = Vue.defineComponent({
         active.value = {
           key: `${use.id}:${run}`,
           use,
-          port: appCandidatePanelHost(candidate, use.pageKey, { router: props.router, descriptorPart: "candidate" }),
+          port: appCandidatePanelHost(candidate, use.pageKey, { router: props.router }),
         };
         loading.value = false;
       }).catch(error => {
@@ -207,15 +167,7 @@ export async function mountApplicationPreviewFrame(
   await router.replace(target.activeUse.path);
   await router.isReady();
 
-  const frameApp = { ...target.frameCandidate.app };
-  delete frameApp.entryId;
-  const framePort = appCandidatePanelHost(
-    { ...target.frameCandidate, app: frameApp },
-    "application-frame",
-    { router, descriptorPart: "frameCandidate" },
-  );
-  const conversationHint = global.t("platform.appPreview.conversationUnavailable");
-  const hostGroups = previewHostGroups(target.menu, global.locale.value, conversationHint);
+  const framePort = appCandidatePanelHost(target.frameCandidate, "application-frame", { router });
   const title = localizedApplicationText(target.menu.names, global.locale.value) ?? target.appId;
   let latestSelection: AppPreviewSelectionItem[] = [];
 
@@ -259,7 +211,7 @@ export async function mountApplicationPreviewFrame(
         applicationId: target.appId,
         framePanelId: target.framePanelId,
         title,
-        groups: hostGroups,
+        groups: null,
         activePageId: route.path,
         singleEntry: target.menu.singleEntry,
       }));

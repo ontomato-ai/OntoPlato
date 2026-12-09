@@ -7,5 +7,5 @@ Three-column application builder workbench ("one project = one application") mou
 - **Right workspace pane**: Switchable `side | full | closed` container hosting:
   - **Files**: `ObjectTree` (`sourceFiles`) + `ObjectTextReader` (`sourceFile`).
   - **Changes**: Latest commit / uncommitted changes / specific commit diff via `ObjectTextReader` (`sourceDiff`, `format: "diff"`).
-  - **History**: `ObjectList` (`sourceCommits`) with view diff, publish commit, and `applications.restoreSourceCommit`.
+  - **History**: `ObjectList` (`sourceCommits`) with view diff and `applications.restoreSourceCommit`.
 - **Publish drawer**: Application identity card, live-definition drift banner with 3-way merge sync (`applications.syncBuilderSource`), merge-conflict file list, `ObjectForm` (`builderPublishForm` + `applications.publishBuilderSource`), and release history with rollback (`applications.rollbackBuilderRelease`).

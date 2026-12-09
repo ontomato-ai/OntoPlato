@@ -268,7 +268,7 @@ function framedPreviewAnswer(activeId: string) {
     framePanelId: "builtin-product-platform-frame",
     frameCandidate: {
       kind: "app-candidate",
-      app: { id: "app-orders", ref: "working" },
+      app: { id: "app-orders", ref: "working", entryId: activeUse.id, panel: "frame" },
       panel: {
         manifest: platformFrameSource.manifest,
         content: {
@@ -279,7 +279,6 @@ function framedPreviewAnswer(activeId: string) {
       },
       previewContext: { kind: "preview" },
     },
-    previewContext: { kind: "preview" },
   };
 }
 
@@ -477,7 +476,6 @@ describe("builtin-product-app-builder three-column panel", () => {
                     shortId: "abc1234",
                     message: "Initial scaffold",
                     createdAt: "2026-11-25T10:00:00Z",
-                    isPublishable: true,
                     isHead: true,
                   },
                 },
@@ -795,7 +793,10 @@ describe("builtin-product-app-builder three-column panel", () => {
       }
       if (path.startsWith("/api/product-panels/preview/app/")) {
         previewRequests.push(path);
-        return Response.json({ kind: "empty", appId: path.split("/").at(-1) });
+        return Response.json({
+          kind: "empty", appId: path.split("/").at(-1), materialized: true, workspaceId: "workspace-orders",
+          entries: [], activeEntryId: null, previewContext: { kind: "preview" },
+        });
       }
       if (path === "/api/product-panels/read") {
         const body = request.body as ProductPanelReadRequest;
@@ -889,9 +890,8 @@ describe("builtin-product-app-builder three-column panel", () => {
     });
     const mounted = mountPlatformPage(() => h(Host), router);
     await waitFor(
-      () => previewRequests.some((url) => url.includes("/api/product-panels/preview/app/app-orders")),
+      () => (mounted.element.textContent ?? "").includes("Orders Portal"),
       "stale app state reconciled to first available project app-orders",
     );
-    expect(mounted.element.textContent ?? "").toContain("Orders Portal");
   });
 });
