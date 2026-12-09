@@ -1002,6 +1002,8 @@
       "ja": {
         "panel.name": "パネル",
         "action.edit": "編集",
+        "action.setAsHome": "個人ホームに設定",
+        "action.setAsHomeDone": "個人ホームに設定しました。",
         "layout.title": "ビジュアルメンバーレイアウトと操作",
         "layout.mode": "レイアウトモード",
         "layout.modeMainSide": "メイン／サイド",
@@ -1120,6 +1122,8 @@
       "ar": {
         "panel.name": "اللوحات",
         "action.edit": "تحرير",
+        "action.setAsHome": "تعيين كصفحة رئيسية شخصية",
+        "action.setAsHomeDone": "تم التعيين كصفحة رئيسية شخصية.",
         "layout.title": "التخطيط المرئي للأعضاء والعمليات",
         "layout.mode": "وضع التخطيط",
         "layout.modeMainSide": "رئيسي / جانبي",
@@ -1238,6 +1242,8 @@
       "fr": {
         "panel.name": "Panneaux",
         "action.edit": "Modifier",
+        "action.setAsHome": "Définir comme page d'accueil personnelle",
+        "action.setAsHomeDone": "Défini comme page d'accueil personnelle.",
         "layout.title": "Disposition visuelle et membres",
         "layout.mode": "Mode de disposition",
         "layout.modeMainSide": "Principal / Latéral",
@@ -1356,6 +1362,8 @@
       "de": {
         "panel.name": "Panels",
         "action.edit": "Bearbeiten",
+        "action.setAsHome": "Als persönliche Startseite festlegen",
+        "action.setAsHomeDone": "Als persönliche Startseite festgelegt.",
         "layout.title": "Visuelles Layout & Mitglieder",
         "layout.mode": "Layoutmodus",
         "layout.modeMainSide": "Haupt / Seite",
@@ -1474,6 +1482,8 @@
       "it": {
         "panel.name": "Pannelli",
         "action.edit": "Modifica",
+        "action.setAsHome": "Imposta come pagina iniziale personale",
+        "action.setAsHomeDone": "Impostato come pagina iniziale personale.",
         "layout.title": "Layout visivo e membri",
         "layout.mode": "Modalità layout",
         "layout.modeMainSide": "Principale / Laterale",
