@@ -1744,6 +1744,46 @@
     "value": "Unused"
   },
   {
+    "key": "PanelForm.publicationAccess",
+    "value": "Access scope"
+  },
+  {
+    "key": "PanelForm.publicationAccess.help",
+    "value": "Choose who can use this metric on first publication"
+  },
+  {
+    "key": "PanelForm.publicationAccess.domain",
+    "value": "All domain members"
+  },
+  {
+    "key": "PanelForm.publicationAccess.policy",
+    "value": "Specific object policy"
+  },
+  {
+    "key": "PanelForm.publicationAccess.policyId",
+    "value": "Object policy"
+  },
+  {
+    "key": "PanelForm.publicationAccess.noPolicies",
+    "value": "No object policies available in this domain"
+  },
+  {
+    "key": "PanelForm.publicationAccess.required",
+    "value": "Choose an access scope for first publication"
+  },
+  {
+    "key": "PanelForm.publicationAccess.invalidKind",
+    "value": "Access scope must be domain or policy"
+  },
+  {
+    "key": "PanelForm.publicationAccess.policyRequired",
+    "value": "Select an object policy"
+  },
+  {
+    "key": "PanelForm.publicationAccess.invalidPolicy",
+    "value": "Selected object policy does not exist or is not an object policy"
+  },
+  {
     "key": "PanelForm.matchQuestions",
     "value": "Match questions"
   },

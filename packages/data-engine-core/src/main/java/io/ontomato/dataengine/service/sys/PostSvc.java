@@ -9,6 +9,8 @@ import io.ontomato.dataengine.service.sys.bean.SysPostInfo;
 
 public interface PostSvc {
 
+    String POLICY_NAME_EXISTS = "POLICY_NAME_EXISTS";
+
     /**
      * Get position details by ID
      * 
@@ -34,6 +36,11 @@ public interface PostSvc {
      * @return
      */
     String saveOrUpdate(SysPost post);
+
+    String saveOrUpdate(SysPost post, String lang);
+
+    /** Creates a system preset policy using the same validation and per-type name uniqueness rules. */
+    String createPresetPolicy(SysPost post);
 
     default boolean isKnownPolicyType(Integer type) {
         return type != null && switch (type) {

@@ -4,6 +4,7 @@
 export { panelManifestSchema, definePanel, panelOperationId } from "@ontomato/contracts/panel-manifest";
 /** Build a panel address with flat named query parameters (e.g. `panelAddress("/ontology/objects", { selected: id })`). */
 export { panelAddress } from "@ontomato/contracts/panel-host";
+export { copyText } from "@ontomato/foundation-ui/clipboard";
 export type {
   PanelManifest,
   PanelOperation,

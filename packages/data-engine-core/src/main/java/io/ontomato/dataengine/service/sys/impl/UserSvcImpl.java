@@ -21,7 +21,9 @@ import io.ontomato.dataengine.service.sys.OrganizationSvc;
 import io.ontomato.dataengine.service.sys.RoleSvc;
 import io.ontomato.dataengine.service.sys.UserSvc;
 import io.ontomato.dataengine.service.sys.bean.UserDetail;
+import io.ontomato.dataengine.service.sys.bean.DerivedPermissionAttribute;
 import io.ontomato.dataengine.service.sys.bean.PermissionAttributeCatalog;
+import io.ontomato.dataengine.service.sys.bean.PermissionAttributeSource;
 import io.ontomato.dataengine.service.sys.bean.PermissionAttributeImport;
 import io.ontomato.dataengine.service.sys.bean.UserBatchItem;
 import io.ontomato.dataengine.service.sys.bean.UserBatchResult;
@@ -48,6 +50,7 @@ public class UserSvcImpl implements UserSvc {
     final io.ontomato.dataengine.service.PlatformEvents platformEvents;
     final org.springframework.beans.factory.ObjectProvider<io.ontomato.dataengine.service.agent.KnowledgeGovernanceService> governance;
     final io.ontomato.dataengine.schedules.TaskStore scheduledTasks;
+    final PermissionAttributeSources attributeSources;
 
     @Override
     public Page<UserInfo> getUserInfoPage(Integer pageNum, Integer pageSize, String username, String domainId) {
@@ -564,6 +567,7 @@ public class UserSvcImpl implements UserSvc {
     @Override
     public void replacePermissionAttributes(String userId, Map<String, List<String>> attributes, String domainId) {
         Map<String, LinkedHashSet<String>> normalized = normalizedAttributes(attributes == null ? Map.of() : attributes);
+        attributeSources.requireNotDerived(normalized.keySet(), domainId);
         writeAttributes(Set.of(userId), domainId, () -> {
             permissionAttrDao.deleteByCdt(CSysUserPermissionAttr.builder()
                     .domainIdEqual(domainId).userIdEqual(userId).build());
@@ -583,6 +587,8 @@ public class UserSvcImpl implements UserSvc {
             SystemUtils.assertTrue(!byUser.containsKey(item.userId()), "Duplicate user in import: " + item.userId());
             byUser.put(item.userId(), normalizedAttributes(item.attributes()));
         }
+        attributeSources.requireNotDerived(byUser.values().stream().flatMap(attributes -> attributes.keySet().stream())
+                .collect(Collectors.toCollection(LinkedHashSet::new)), domainId);
         writeAttributes(byUser.keySet(), domainId, () -> byUser.forEach((userId, attributes) -> {
             // Only the given keys are replaced; an empty value list clears its key, other keys stay.
             permissionAttrDao.deleteByCdt(CSysUserPermissionAttr.builder().domainIdEqual(domainId)
@@ -616,6 +622,11 @@ public class UserSvcImpl implements UserSvc {
     }
 
     @Override
+    public String restorePermissionAttributeSource(SysPermissionAttrSource source, String domainId) {
+        return attributeSources.restore(source, domainId);
+    }
+
+    @Override
     public String restorePermissionAttribute(SysUserPermissionAttr attribute, String domainId) {
         SystemUtils.assertParamNotEmpty(attribute.getId(), "id");
         String userId = attribute.getUserId();
@@ -636,7 +647,8 @@ public class UserSvcImpl implements UserSvc {
         return permissionAttrDao.insertStoredRow(attribute);
     }
 
-    private static String attributeName(String raw) {
+    /** A trimmed, non-empty, non-reserved user attribute name. */
+    static String attributeName(String raw) {
         String name = attributeValue(raw);
         SystemUtils.assertTrue(!name.isEmpty(), "Permission attr_name must not be empty!");
         SystemUtils.assertTrue(!ParameterizedRowPermissionSvc.reservedCustomName(name),
@@ -662,17 +674,42 @@ public class UserSvcImpl implements UserSvc {
     }
 
     @Override
+    public List<DerivedPermissionAttribute> getDerivedPermissionAttributes(
+            String userId, String domainId, java.util.function.Predicate<PermissionAttributeSource> valueReadable) {
+        List<PermissionAttributeSource> sources = attributeSources.list(domainId);
+        if (sources.isEmpty()) return List.of();
+        SysUser user = userDao.getById(userId);
+        SystemUtils.assertTrue(user != null, "User does not exist: " + userId);
+        List<String> readable = sources.stream().filter(valueReadable).map(PermissionAttributeSource::attrName).toList();
+        Map<String, List<String>> values = attributeSources.values(List.of(user), domainId, readable)
+                .getOrDefault(userId, Map.of());
+        return sources.stream()
+                .map(source -> new DerivedPermissionAttribute(source, readable.contains(source.attrName())
+                        ? values.getOrDefault(source.attrName(), List.of()) : null))
+                .toList();
+    }
+
+    @Override
+    public void requireStorablePermissionAttributes(Collection<String> attrNames, String domainId) {
+        attributeSources.requireNotDerived(attrNames, domainId);
+    }
+
+    @Override
     public PermissionAttributeCatalog getPermissionAttributeCatalog(String domainId) {
         List<PermissionAttributeCatalog.Parameter> custom = permissionAttrDao.queryList(
                         CSysUserPermissionAttr.builder().domainIdEqual(domainId).build())
                 .stream().map(SysUserPermissionAttr::getAttrName).filter(Objects::nonNull).distinct()
                 .map(name -> ParameterizedRowPermissionSvc.parameter(ParameterizedRowPermissionSvc.CUSTOM_SOURCE, name))
                 .toList();
+        List<PermissionAttributeCatalog.Parameter> derived = attributeSources.list(domainId).stream()
+                .map(source -> ParameterizedRowPermissionSvc.parameter(ParameterizedRowPermissionSvc.CUSTOM_SOURCE,
+                        source.attrName(), source))
+                .toList();
         return new PermissionAttributeCatalog(ParameterizedRowPermissionSvc.ACCOUNT_FIELD_NAMES.stream()
                 .map(name -> ParameterizedRowPermissionSvc.parameter(ParameterizedRowPermissionSvc.ACCOUNT_SOURCE, name))
                 .toList(), custom, java.util.Arrays.stream(io.ontomato.dataengine.service.OrganizationScope.values())
                     .map(scope -> ParameterizedRowPermissionSvc.parameter(io.ontomato.dataengine.service.sys.impl.MemberSubjectAttributeLookup.ORG, scope.attribute()))
-                    .toList());
+                    .toList(), derived);
     }
 
 

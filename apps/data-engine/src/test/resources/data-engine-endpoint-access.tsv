@@ -114,6 +114,7 @@ GET /testEnv/importSchema	login-or-service-token	domain-operation:test-environme
 GET /testEnv/mode	login-or-service-token	domain-operation:test-environment.read
 GET /user/getCur	login-or-service-token	handler-owned
 GET /user/getPermissionAttributeNames	login-or-service-token	domain-operation:members.permission-attributes.read
+GET /user/getPermissionAttributeSources	login-or-service-token	domain-operation:members.permission-attributes.read
 GET /user/refreshCurUserPermission	login-or-service-token	handler-owned
 GET /vectorResource/resource/{indexName}/{fileName}	public	handler-owned
 PATCH /ontology/ai/sessions/{id}	login-or-service-token	handler-owned
@@ -416,6 +417,7 @@ POST /testEnv/importData	login-or-service-token	domain-operation:test-environmen
 POST /user/addMember	login-or-service-token	domain-operation:members.add
 POST /user/deleteByIds	login-or-service-token	domain-operation:members.remove
 POST /user/deleteGlobalByIds	login-or-service-token	super-admin
+POST /user/deletePermissionAttributeSource	login-or-service-token	domain-operation:members.permission-attributes.define
 POST /user/findAccount	login-or-service-token	domain-operation:members.accounts.lookup
 POST /user/generateApiKey	login-or-service-token	domain-operation:members.api-keys.generate
 POST /user/getEffectivePermissions	login-or-service-token	domain-operation:members.effective-permissions.read
@@ -427,6 +429,7 @@ POST /user/regenerateApiKey	login-or-service-token	domain-operation:members.api-
 POST /user/resetUserPasswdByAdmin	login-or-service-token	super-admin-or-domain-operation:members.password.reset
 POST /user/revokeApiKey	login-or-service-token	domain-operation:members.api-keys.revoke
 POST /user/saveOrUpdate	login-or-service-token	domain-operation:members.save
+POST /user/savePermissionAttributeSource	login-or-service-token	domain-operation:members.permission-attributes.define
 POST /user/searchGlobalAccounts	login-or-service-token	super-admin
 POST /user/setGlobalUserEnabled	login-or-service-token	super-admin
 POST /vectorResource/delete	login-or-service-token	handler-owned

@@ -53,6 +53,8 @@ import io.ontomato.dataengine.service.sys.bean.OrganizationShareSource;
 import io.ontomato.dataengine.service.sys.bean.OrganizationShareView;
 import io.ontomato.dataengine.service.sys.bean.permission.RowPermission;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
+import io.ontomato.dataengine.service.QueryPermissions;
+import io.ontomato.dataengine.service.sys.bean.DerivedPermissionAttribute;
 import io.ontomato.dataengine.service.sys.bean.UserInfo;
 import io.ontomato.dataengine.util.SystemUtils;
 import java.util.ArrayList;
@@ -258,7 +260,8 @@ public class UserGovernancePanelSvc {
         return toRecord(info, memberFieldLabels(copy, true), true, copy);
     }
 
-    public JSONObject form(String domainId, String userId, JSONObject draft, GovernancePanelCopy copy) {
+    /** {@code viewer} is the reader's data permission: derived values are shown only for source fields it may read in detail. */
+    public JSONObject form(String domainId, String userId, JSONObject draft, UserDataPermission viewer, GovernancePanelCopy copy) {
         boolean creating = userId == null || userId.isBlank();
         UserInfo existing = creating ? null : requireMemberInfo(domainId, userId, copy);
         boolean builtInAdmin = existing != null && isBuiltInAccount(existing.getId());
@@ -335,6 +338,14 @@ public class UserGovernancePanelSvc {
                 attrControl,
                 PanelFormFields.arraySchema(attrItemSchema), false, false, null,
                 null, null, List.of(), "domainAccess", false));
+
+        List<DerivedPermissionAttribute> derived = creating
+                ? List.of() : userSvc.getDerivedPermissionAttributes(existing.getId(), domainId, source ->
+                        QueryPermissions.allowed(viewer, source.className(), source.valueField(), QueryPermissions.Use.DETAIL));
+        if (!derived.isEmpty()) {
+            fields.add(derivedAttributesField(copy));
+            values.put("derivedAttributes", derivedAttributeEntries(derived, copy));
+        }
 
         List<ObjectNode> errors = draft == null
                 ? List.of()
@@ -926,6 +937,47 @@ public class UserGovernancePanelSvc {
                 "notes", Objects.toString(existing.getNotes(), ""),
                 "roleIds", roleIds,
                 "permissionAttributes", toAttributeEntries(existing.getPermissionAttributes()));
+    }
+
+    /** Read-only rows of the member's derived attributes: values come from the source class, not from this form. */
+    private static JSONObject derivedAttributesField(GovernancePanelCopy copy) {
+        JSONArray itemFields = JSONArray.of(
+                field("/name", copy.get("user.field.permissionAttributes.name"), textControl(false, 100),
+                        PanelFormFields.schema("string"), false, true, null, null, null, null, null, false),
+                field("/values", copy.get("user.field.permissionAttributes.values"), selectControl(new JSONArray(), true, true),
+                        PanelFormFields.arraySchema(PanelFormFields.schema("string")), false, true, null, null, null, List.of(), null, false),
+                field("/source", copy.get("user.field.derivedAttributes.source"), textControl(false, 300),
+                        PanelFormFields.schema("string"), false, true, null, null, null, null, null, false));
+        JSONObject control = inlineObjectArrayControl(null, null, null);
+        control.put("itemFields", itemFields);
+        control.put("itemKeyPath", "/name");
+        JSONObject itemSchema = JSONObject.of("type", "object", "properties", JSONObject.of(
+                "name", PanelFormFields.schema("string"),
+                "values", PanelFormFields.arraySchema(PanelFormFields.schema("string")),
+                "source", PanelFormFields.schema("string")));
+        return field("/derivedAttributes", copy.get("user.field.derivedAttributes"), control,
+                PanelFormFields.arraySchema(itemSchema), false, true, copy.get("user.field.derivedAttributes.readOnly"),
+                null, null, List.of(), "domainAccess", false);
+    }
+
+    private static List<Map<String, Object>> derivedAttributeEntries(
+            List<DerivedPermissionAttribute> derived, GovernancePanelCopy copy) {
+        List<Map<String, Object>> entries = new ArrayList<>();
+        for (DerivedPermissionAttribute attribute : derived) {
+            var source = attribute.source();
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("name", source.attrName());
+            String origin = copy.format("user.field.derivedAttributes.sourceText", Map.of(
+                    "className", source.className(), "valueField", source.valueField(),
+                    "matchField", source.matchField(),
+                    "accountField", copy.get("policy.variable.account." + source.accountField())));
+            // Values of a source field the reader may not see stay hidden: only where they come from is shown.
+            entry.put("values", attribute.values() == null ? List.of() : attribute.values());
+            entry.put("source", attribute.values() == null
+                    ? copy.format("user.field.derivedAttributes.sourceHidden", Map.of("source", origin)) : origin);
+            entries.add(entry);
+        }
+        return entries;
     }
 
     private List<Map<String, Object>> toAttributeEntries(Map<String, List<String>> attrs) {

@@ -19,6 +19,7 @@ describe("application standalone link owner read and save routing", () => {
     source: "domain" as const,
     canMaintain: true,
     canEditEntries: true,
+    canCopy: true,
     entryCount: 1,
     allowStandalone: true,
     entry: { path: "/applications/app-sales", renderer: "panels" },

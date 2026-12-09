@@ -4,7 +4,7 @@ After completing export, import, publish, or restore between isolated test and t
 
 ## 1. Export and release boundaries
 
-- [ ] `export` produces a `formatVersion: 3` package with mode `0600`, and release export is rejected when source vectors are not ready.
+- [ ] `export` produces a `formatVersion: 4` package with mode `0600`, and release export is rejected when source vectors are not ready.
 - [ ] Release packages (`kind: "release"`) contain only `PUBLISHED` MetricViews and their parameter presets (`metric_view_binding`), excluding workflow metrics, product functions, and direct grants targeting retained assets.
 - [ ] After cross-domain publication, the source domain remains untouched; the target domain's built-in administrator is preserved and the source built-in administrator is not added to the target domain.
 

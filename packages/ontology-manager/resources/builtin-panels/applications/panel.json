@@ -118,7 +118,11 @@
                 "kind": "local",
                 "id": "copy",
                 "labelKey": "action.copy",
-                "tone": "default"
+                "tone": "default",
+                "when": {
+                  "field": "canCopy",
+                  "equals": true
+                }
               }
             ]
           }

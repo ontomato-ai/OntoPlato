@@ -384,6 +384,7 @@ export interface ShellLabels {
   failed: string;
   copy: string;
   copied: string;
+  copyFailedManual: string;
   like: string;
   dislike: string;
   feedbackReason: string;

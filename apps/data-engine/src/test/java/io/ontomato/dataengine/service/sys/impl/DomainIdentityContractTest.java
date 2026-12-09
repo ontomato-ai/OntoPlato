@@ -172,7 +172,7 @@ public class DomainIdentityContractTest {
         UserInfo created = new UserInfo();
         created.setLoginCode("new-user"); created.setUserName("New"); created.setLoginPasswd(UserEncryptUtil.encrypt("pw"));
         created.setDomainId("B"); created.setIsAdmin(1); created.setRoles(List.of(f.roleDao.getById("role-a")));
-        UserDetail saved = new UserController(f.userSvc, f.permissions, null).saveOrUpdate(null, null, created).getData();
+        UserDetail saved = new UserController(f.userSvc, f.permissions, null, null).saveOrUpdate(null, null, created).getData();
         assertEquals("A", saved.getDomainId());
         assertEquals(0, saved.getIsAdmin());
         String originalPassword = f.userDao.getById(saved.getId()).getLoginPasswd();
@@ -210,7 +210,7 @@ public class DomainIdentityContractTest {
     private static void builtInAdminCannotJoinAnotherDomain() throws Exception {
         Fixture f = new Fixture();
         f.userDao.insert(account("admin-b")); f.memberships.add("admin-b", "B", true);
-        UserController controller = new UserController(f.userSvc, f.permissions, null);
+        UserController controller = new UserController(f.userSvc, f.permissions, null, null);
         String aToken = f.login("admin-a", "A");
         String aPassword = f.userDao.getById("admin-a").getLoginPasswd();
         f.login("admin-b", "B");
@@ -450,6 +450,7 @@ public class DomainIdentityContractTest {
 
         public Fixture() throws Exception {
             io.ontomato.dataengine.core.utils.AuthCryptoTestSupport.ensureInstalled();
+            var noDerived = io.ontomato.dataengine.test.NoDerivedAttributes.sources();
             organization = new OrganizationSvcImpl(units.proxy(SysOrgUnitDao.class), orgMembers.proxy(SysOrgMembershipDao.class),
                     positions.proxy(SysOrgPositionDao.class), assignments.proxy(SysOrgPositionAssignmentDao.class), orgGrants.proxy(SysOrgRoleGrantDao.class),
                     attrs.proxy(SysUserPermissionAttrDao.class), scopes.proxy(SysOrgGrantScopeDao.class), userDao, roleDao, memberships,
@@ -457,12 +458,13 @@ public class DomainIdentityContractTest {
             roleSvc = new RoleSvcImpl(userDao, roleDao, roleUsers.proxy(SysRoleUserRltDao.class), rolePosts.proxy(SysRolePostRltDao.class),
                     posts.proxy(SysPostDao.class), orgGrants.proxy(SysOrgRoleGrantDao.class), memberships, memberDao);
             userSvc = new UserSvcImpl(userDao, roleSvc, attrs.proxy(SysUserPermissionAttrDao.class), organization, memberships, memberDao,
-                    new TransactionTemplate(new PseudoTransactionManager()), EmptyLockTables.jdbcTemplate(), org.mockito.Mockito.mock(io.ontomato.dataengine.service.PlatformEvents.class), GovernanceProviders.noop(), org.mockito.Mockito.mock(io.ontomato.dataengine.schedules.TaskStore.class));
+                    new TransactionTemplate(new PseudoTransactionManager()), EmptyLockTables.jdbcTemplate(), org.mockito.Mockito.mock(io.ontomato.dataengine.service.PlatformEvents.class), GovernanceProviders.noop(), org.mockito.Mockito.mock(io.ontomato.dataengine.schedules.TaskStore.class), noDerived);
             AdminService admin = stub(AdminService.class, (name, args) -> Map.of("classDef", List.of()));
             permissions = new UserPermissionSvcImpl(roleUsers.proxy(SysRoleUserRltDao.class), rolePosts.proxy(SysRolePostRltDao.class),
                     data.proxy(SysDataPermissionDao.class),
                     userDao, roleDao, posts.proxy(SysPostDao.class), organization,
-                    new ParameterizedRowPermissionSvc(admin, userSvc, userDao, memberships, organization), memberships);
+                    new ParameterizedRowPermissionSvc(admin, userDao, memberships, organization,
+                            new MemberSubjectAttributeLookup(userDao, userSvc, organization, noDerived)), memberships);
             for (String domain : List.of("A", "B")) {
                 SysRole role = new SysRole(); role.setId("role-" + domain.toLowerCase()); role.setRoleName(role.getId());
                 role.setDomainId(domain); role.setRoleType(0); roleDao.insert(role);
@@ -504,7 +506,9 @@ public class DomainIdentityContractTest {
                     domains.proxy(SysDomainDao.class).deleteById(domainId);
                 }
             };
-            domainSvc = new DomainSvcImpl(domains.proxy(SysDomainDao.class), userDao, roleDao, posts.proxy(SysPostDao.class),
+            var postSvc = new io.ontomato.dataengine.service.sys.impl.PostSvcImpl(
+                    posts.proxy(SysPostDao.class), null, rolePosts.proxy(SysRolePostRltDao.class), null);
+            domainSvc = new DomainSvcImpl(domains.proxy(SysDomainDao.class), userDao, roleDao, postSvc,
                     rolePosts.proxy(SysRolePostRltDao.class), roleUsers.proxy(SysRoleUserRltDao.class),
                     inMemoryCleaner, memberships, memberDao, agentPresets,
                     new PresetAgentPolicies(authorizationStore, presetRoles),
