@@ -251,16 +251,16 @@ When the values already live in an ontology class (for example, an employee clas
 - `POST /user/deletePermissionAttributeSource` with body `{"attrName":"工号"}`: deletes a definition; same permission.
 
 ```json
-{"attrName":"工号","className":"员工","matchField":"企业微信账号","accountField":"loginCode","valueField":"工号"}
+{"attrName":"工号","className":"员工","matchField":"企业微信账号","accountField":"loginCode","valueField":"工号","match":"ignoreCase"}
 ```
 
-Meaning: a member's `工号` is the `工号` of every `员工` record whose `企业微信账号` equals the member's login name; several records all count, as an array.
+Meaning: a member's `工号` is the `工号` of every `员工` record whose `企业微信账号` equals the member's login name ignoring case; several records all count, as an array.
 
 - `accountField` must identify one account: `loginCode` or `id` (names or emails can be shared and would hand one person's values to another); `matchField` and `valueField` must be existing varchar/text fields of the class, checked on save.
 - An attribute name has one source only: a definition is refused while members of the domain still store values under that name (clear them first by importing `[]`); once defined, imports, page edits, and identity-plugin directory synchronization that write the same name are refused.
 - Conditions still reference `{{principal.工号}}`. Values are read when permissions are checked, so a changed source record applies on the next request without any synchronization.
 - The source class is read regardless of the current user's own data permissions; the values only bind conditions and are never returned to the user.
-- Matching is exact and case-sensitive. The enterprise WeChat plugin lowercases login names by default, so source accounts containing uppercase letters will not match; check the data first.
+- `match` is the match mode: `exact` (case-sensitive, the default when omitted) or `ignoreCase` (both sides lowercased before comparing; stored values are not changed, and records differing only in case all count). The enterprise WeChat plugin lowercases login names by default while the source class usually keeps the original spelling; use `ignoreCase` then. `ignoreCase` reads every record of the source class before comparing (once per derived attribute in one permission computation), and fails when the class holds more records than one read returns; the error names the attribute and class. Then use `exact`, or store the source field in lowercase and use `exact`.
 - When the source class cannot be read (data source failure, deleted class or field, more matching records than one read returns), queries that reference the attribute fail with an error instead of treating it as missing.
 - The member page's "Roles and Organization" tab shows each derived attribute's source read-only, and its values only to readers with column permission on the source field. They cannot be edited there.
 
@@ -278,7 +278,7 @@ Meaning: a member's `工号` is the `工号` of every `员工` record whose `企
   ],
   "derived": [
     {"name":"工号","reference":"{{principal.工号}}","type":"array",
-     "source":{"attrName":"工号","className":"员工","matchField":"企业微信账号","accountField":"loginCode","valueField":"工号"}}
+     "source":{"attrName":"工号","className":"员工","matchField":"企业微信账号","accountField":"loginCode","valueField":"工号","match":"ignoreCase"}}
   ]
 }
 ```

@@ -1066,7 +1066,7 @@ class PermissionPolicyGovernancePanelSvcTest {
         post.setPostType(PolicyTypes.BUSINESS_DATA);
         setupDataCatalog();
         var source = new io.ontomato.dataengine.service.sys.bean.PermissionAttributeSource(
-                "empNo", "Employee", "wecom", "loginCode", "empNo");
+                "empNo", "Employee", "wecom", "loginCode", "empNo", "exact");
         when(users.getPermissionAttributeCatalog(DOMAIN)).thenReturn(new PermissionAttributeCatalog(
                 List.of(ParameterizedRowPermissionSvc.parameter("account", "userName")), List.of(),
                 List.of(ParameterizedRowPermissionSvc.parameter("org", "self")),

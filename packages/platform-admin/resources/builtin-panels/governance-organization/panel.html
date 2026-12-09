@@ -456,7 +456,6 @@
               <template #cell-recipientDisplay="{ value }">
                 <div class="org-grant-who">
                   <div class="org-grant-recipient">
-                    <sdk-tag v-if="value?.value?.position" size="small" effect="plain">{{ t("grants.positionTag") }}</sdk-tag>
                     <span>{{ value?.value?.label ?? "" }}</span>
                     <sdk-tag
                       v-if="value?.value?.inherited"

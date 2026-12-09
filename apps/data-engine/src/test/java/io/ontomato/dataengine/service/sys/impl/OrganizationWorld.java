@@ -187,21 +187,27 @@ public final class OrganizationWorld {
 
     /** Derives a domain A attribute from {@link #sourceRecords}, as a saved definition would. */
     void derive(String attrName, String matchField, String accountField, String valueField) {
-        attrSources.records().add(SysPermissionAttrSource.builder().id("source-" + attrName).domainId("A")
-                .attrName(attrName).className("Employee").matchField(matchField).accountField(accountField)
-                .valueField(valueField).build());
+        derive(attrName, matchField, accountField, valueField, PermissionAttributeSources.EXACT);
     }
 
-    /** The rows of one derived attribute read: records whose match field is in the requested keys. */
+    void derive(String attrName, String matchField, String accountField, String valueField, String matchMode) {
+        attrSources.records().removeIf(source -> source.getAttrName().equals(attrName));
+        attrSources.records().add(SysPermissionAttrSource.builder().id("source-" + attrName).domainId("A")
+                .attrName(attrName).className("Employee").matchField(matchField).accountField(accountField)
+                .valueField(valueField).matchMode(matchMode).build());
+    }
+
+    /** The rows of one derived attribute read: records whose match field is in the requested keys, or all records. */
     private Map<String, Object> sourceAnswer(com.alibaba.fastjson2.JSONObject query) {
         var step = query.getJSONObject("answer").getJSONArray("steps").getJSONObject(0);
-        var condition = step.getJSONObject("graph").getJSONArray("patterns").getJSONObject(0).getJSONArray("objects")
-                .getJSONObject(0).getJSONObject("conditions").getJSONObject("properties");
-        var keys = condition.getJSONArray("value").toJavaList(String.class);
+        var conditions = step.getJSONObject("graph").getJSONArray("patterns").getJSONObject(0).getJSONArray("objects")
+                .getJSONObject(0).getJSONObject("conditions");
+        var condition = conditions == null ? null : conditions.getJSONObject("properties");
         var fields = step.getJSONObject("output").getJSONArray("fields");
         List<Map<String, Object>> rows = new java.util.ArrayList<>();
         for (Map<String, String> record : sourceRecords) {
-            if (!keys.contains(record.get(condition.getString("field")))) continue;
+            if (condition != null && !condition.getJSONArray("value").toJavaList(String.class)
+                    .contains(record.get(condition.getString("field")))) continue;
             Map<String, Object> row = new java.util.LinkedHashMap<>();
             for (int i = 0; i < fields.size(); i++) {
                 var output = fields.getJSONObject(i);

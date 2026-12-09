@@ -722,7 +722,7 @@ public class UserSvcImpl implements UserSvc {
         SysUser user = userDao.getById(userId);
         SystemUtils.assertTrue(user != null, "User does not exist: " + userId);
         List<String> readable = sources.stream().filter(valueReadable).map(PermissionAttributeSource::attrName).toList();
-        Map<String, List<String>> values = attributeSources.values(List.of(user), domainId, readable)
+        Map<String, List<String>> values = attributeSources.values(List.of(user), domainId, readable, new DerivedAttributeReads())
                 .getOrDefault(userId, Map.of());
         return sources.stream()
                 .map(source -> new DerivedPermissionAttribute(source, readable.contains(source.attrName())

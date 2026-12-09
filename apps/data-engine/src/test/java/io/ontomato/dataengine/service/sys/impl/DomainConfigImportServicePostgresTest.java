@@ -833,7 +833,7 @@ class DomainConfigImportServicePostgresTest {
         jdbc.update("INSERT INTO sys_org_role_grant(id, domain_id, grant_type, source_id, role_id) VALUES ('org-rg-1', ?, 'organization', 'org-root', 'analyst-role')", DOMAIN);
         jdbc.update("INSERT INTO sys_org_grant_scope(id, domain_id, grant_type, source_id, scope_type, target_id, user_id) VALUES ('org-gs-1', ?, 'organization', 'org-root', 'self_organization', NULL, NULL)", DOMAIN);
         jdbc.update("INSERT INTO sys_user_permission_attr(id, domain_id, user_id, attr_name, attr_value) VALUES ('attr-1', ?, 'alice-id', 'region', 'north')", DOMAIN);
-        jdbc.update("INSERT INTO sys_permission_attr_source(id, domain_id, attr_name, class_name, match_field, account_field, value_field) VALUES ('src-1', ?, 'employeeName', 'Employee', 'id', 'loginCode', 'name')", DOMAIN);
+        jdbc.update("INSERT INTO sys_permission_attr_source(id, domain_id, attr_name, class_name, match_field, account_field, value_field, match_mode) VALUES ('src-1', ?, 'employeeName', 'Employee', 'id', 'loginCode', 'name', 'ignoreCase')", DOMAIN);
         jdbc.update("INSERT INTO sys_data_permission(id, post_id, class_name, data_type, permission) VALUES ('dp-1', 'data-policy', '/Employee', 2, '{\"name\":1}')");
     }
 

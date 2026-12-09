@@ -144,14 +144,15 @@ public class ParameterizedRowPermissionSvc {
             String className,
             String permission,
             Collection<String> subjectUserIds,
-            String domainId) {
+            String domainId,
+            DerivedAttributeReads reads) {
         Template template = analyze(className, permission, domainId);
         if (template.references().isEmpty()) {
             return toQuery(template.root().truth(reference -> {
                 throw new IllegalStateException("A fixed condition has no reference");
             }).whenTrue(), postId, className);
         }
-        Subjects subjects = subjects(subjectUserIds, domainId, template.references());
+        Subjects subjects = subjects(subjectUserIds, domainId, template.references(), reads);
         // Each covered user binds the whole condition with the user's own values; the rows are their union. A
         // single comparison is bound alone, so that its users' values can be merged into one in condition.
         Logic comparisonRule = template.singleComparison();
@@ -640,7 +641,8 @@ public class ParameterizedRowPermissionSvc {
     // Values: the subject users' own account fields and custom attributes in the rule's domain
     // ---------------------------------------------------------------------------------------------
 
-    private Subjects subjects(Collection<String> subjectUserIds, String domainId, List<Reference> references) {
+    private Subjects subjects(Collection<String> subjectUserIds, String domainId, List<Reference> references,
+            DerivedAttributeReads reads) {
         Set<String> ids = subjectUserIds == null ? Set.of() : subjectUserIds.stream()
                 .filter(Objects::nonNull).collect(Collectors.toCollection(LinkedHashSet::new));
         List<SysUser> users = new ArrayList<>(userDao.getByIds(ids).stream()
@@ -654,7 +656,7 @@ public class ParameterizedRowPermissionSvc {
         Set<String> memberIds=ids;
         Set<String> customNames = references.stream().filter(r -> CUSTOM_SOURCE.equals(r.source()))
                 .map(Reference::name).collect(Collectors.toSet());
-        var custom = subjectAttributes.principalValues(users, domainId, customNames);
+        var custom = subjectAttributes.principalValues(users, domainId, customNames, reads);
         Map<String,Map<OrganizationScope,List<String>>> orgCodes=new LinkedHashMap<>();
         if(!scopes.isEmpty()&&!memberIds.isEmpty())orgCodes.putAll(organizations.memberCodes(memberIds,scopes,domainId));
         return new Subjects(users,custom,orgCodes);
