@@ -33,7 +33,7 @@ class LegacyAuthorizationUpgradeTest {
                 .thenReturn(Decision.denied("MANAGEMENT_FORBIDDEN", "No grant"));
         var presets = mock(PresetAgentPolicies.class);
         var entries = mock(ApplicationEntryPolicies.class);
-        var upgrade = new LegacyAuthorizationUpgrade(null, transactions, null, null, null, store,
+        var upgrade = new LegacyAuthorizationUpgrade(null, transactions, null, null, null, null, store,
                 authority, mock(AuthorizationPolicies.class), presets, null, entries);
         var workbenchPresets = List.of("regular", "analysis", "knowledge", "builder", "diagnosis");
         var target = new LegacyAuthorizationUpgrade.Target("MANAGEMENT", "skills.library.read", null, null, null);
