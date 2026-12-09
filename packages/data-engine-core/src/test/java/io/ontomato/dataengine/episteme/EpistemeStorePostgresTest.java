@@ -316,7 +316,8 @@ class EpistemeStorePostgresTest extends PostgresTestDatabase {
             assertEquals("postgresql", config.getDataAdapter());
             assertNull(config.getMultiDataSource());
             assertEquals(List.of("proposed_fact"), config.getEpisteme().getManagedClasses());
-            assertDoesNotThrow(() -> jdbc.queryForList("SELECT id, score FROM " + EpistemeSchema.table(domain, "proposed_fact")));
+            assertDoesNotThrow(() -> jdbc.queryForList(
+                    "SELECT id, score FROM \"" + EpistemeSchema.schema(domain) + "\".\"proposed_fact\""));
             assertThrows(IllegalArgumentException.class,
                     () -> schema.provisionProposedProperty(domain, "existing_biz", "score", "double"));
             verify(configs, never()).set(any(), anyString());

@@ -14,6 +14,7 @@ import org.springframework.context.annotation.AnnotationConfigApplicationContext
 
 import io.ontomato.dataengine.config.BusinessConfig;
 import io.ontomato.dataengine.config.DataRagConfig;
+import io.ontomato.dataengine.core.db.jdbc.JdbcProps;
 
 class DataAdapterRegistryTest {
 
@@ -24,6 +25,7 @@ class DataAdapterRegistryTest {
 		try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
 			context.getDefaultListableBeanFactory().setAllowCircularReferences(false);
 			context.registerBean(DataRagConfig.class, DataRagConfig::new);
+			context.registerBean(JdbcProps.class, JdbcProps::new);
 			context.register(DataAdapterRegistry.class);
 			context.refresh();
 
