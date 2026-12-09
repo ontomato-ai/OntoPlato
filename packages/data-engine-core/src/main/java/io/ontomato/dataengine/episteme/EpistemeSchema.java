@@ -12,10 +12,13 @@ import io.ontomato.dataengine.service.BusinessConfigService;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
@@ -23,6 +26,26 @@ import org.springframework.stereotype.Component;
 @Component
 public class EpistemeSchema {
     public static final Map<String, Map<String, String>> TABLES = tables();
+    private static final List<String> AUXILIARY_TABLES = List.of("episteme_media", "episteme_receipt");
+    private static final String[][] INTERNAL_RELATIONSHIPS = {
+        {"document_space", "episteme_document", "space_id", "episteme_space", "所属知识空间"},
+        {"version_document", "episteme_version", "document_id", "episteme_document", "所属知识文档"},
+        {"passage_version", "episteme_passage", "version_id", "episteme_version", "来自文档版本"},
+        {"mention_passage", "episteme_mention", "passage_id", "episteme_passage", "对象提及的证据"},
+        {"assertion_passage", "episteme_assertion", "passage_id", "episteme_passage", "文档声称的证据"},
+        {"extraction_version", "episteme_extraction", "version_id", "episteme_version", "抽取来源版本"},
+        {"term_space", "episteme_term", "space_id", "episteme_space", "术语所属空间"},
+        {"feedback_passage", "episteme_feedback", "passage_id", "episteme_passage", "反馈关联段落"}
+    };
+
+    /** Read-only snapshot of schema, ontology model, and data-source route drift for one domain. */
+    public record Drift(
+            boolean needsInstall,
+            List<String> missingTables,
+            Map<String, Set<String>> newlyAddedColumnsByTable,
+            boolean jsonRuleDrift,
+            boolean routeDrift) {}
+
     private final JdbcTemplate jdbc;
     private final AdminService ontology;
     private final BusinessConfigService configurations;
@@ -74,6 +97,172 @@ public class EpistemeSchema {
         if (!TABLES.containsKey(name) && !List.of("episteme_media", "episteme_receipt", "episteme_index").contains(name))
             throw new IllegalArgumentException("Unknown knowledge table");
         return '"' + schema(domain) + "\".\"" + name + '"';
+    }
+
+    /** Returns true only when this domain has both the managed episteme data source and its PostgreSQL schema. */
+    public boolean isInstalled(String domain) {
+        io.ontomato.dataengine.config.BusinessConfig config;
+        try {
+            config = configurations.get(domain);
+        } catch (IllegalStateException uninitialized) {
+            return false;
+        }
+        var sources = config == null ? null : config.getMultiDataSource();
+        if (sources == null || sources.source("episteme") == null) {
+            return false;
+        }
+        Boolean schemaExists = jdbc.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = ?)",
+                Boolean.class, schema(domain));
+        return Boolean.TRUE.equals(schemaExists);
+    }
+
+    /**
+     * Inspects an installed domain without writing anything, returning whether {@link #install(String)}
+     * is needed and which {@link #TABLES} columns are currently missing from existing PostgreSQL tables.
+     */
+    public Drift inspectDrift(String domain) {
+        Map<String, Set<String>> existingColumnsByTable = queryExistingColumnsByTable(schema(domain));
+        List<String> missingTables = new ArrayList<>();
+        Map<String, Set<String>> newlyAddedColumnsByTable = new LinkedHashMap<>();
+
+        for (var entry : TABLES.entrySet()) {
+            String tableName = entry.getKey();
+            Set<String> existingCols = existingColumnsByTable.get(tableName);
+            if (existingCols == null) {
+                missingTables.add(tableName);
+                continue;
+            }
+            Set<String> missingCols = new LinkedHashSet<>();
+            for (String column : entry.getValue().keySet()) {
+                if (!existingCols.contains(column)) {
+                    missingCols.add(column);
+                }
+            }
+            if (!missingCols.isEmpty()) {
+                newlyAddedColumnsByTable.put(tableName, Set.copyOf(missingCols));
+            }
+        }
+        for (String auxiliary : AUXILIARY_TABLES) {
+            if (!existingColumnsByTable.containsKey(auxiliary)) {
+                missingTables.add(auxiliary);
+            }
+        }
+
+        boolean jsonRuleDrift = hasJsonRuleDrift(domain, existingColumnsByTable);
+        boolean routeDrift = hasRouteDrift(domain);
+        boolean needsInstall = !missingTables.isEmpty()
+                || !newlyAddedColumnsByTable.isEmpty()
+                || jsonRuleDrift
+                || routeDrift;
+        return new Drift(needsInstall, List.copyOf(missingTables), Map.copyOf(newlyAddedColumnsByTable),
+                jsonRuleDrift, routeDrift);
+    }
+
+    private Map<String, Set<String>> queryExistingColumnsByTable(String schemaName) {
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+                SELECT c.relname AS table_name, a.attname AS column_name
+                FROM pg_class c
+                JOIN pg_namespace n ON n.oid = c.relnamespace
+                LEFT JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+                WHERE n.nspname = ? AND c.relkind IN ('r', 'p')
+                """, schemaName);
+        Map<String, Set<String>> byTable = new LinkedHashMap<>();
+        for (Map<String, Object> row : rows) {
+            Object tableObj = row.get("table_name");
+            if (tableObj == null) continue;
+            Set<String> cols = byTable.computeIfAbsent(tableObj.toString(), ignored -> new HashSet<>());
+            Object colObj = row.get("column_name");
+            if (colObj != null) {
+                cols.add(colObj.toString());
+            }
+        }
+        return byTable;
+    }
+
+    private boolean hasJsonRuleDrift(String domain, Map<String, Set<String>> existingColumnsByTable) {
+        JSONObject existing = ontology.getPrettyJSONRule(domain);
+        if (existing == null) return true;
+        JSONArray definitions = existing.getJSONArray("classDefs");
+        if (definitions == null) return true;
+
+        Map<String, Set<String>> classAttrs = new LinkedHashMap<>();
+        List<String> businessClassesWithPk = new ArrayList<>();
+        for (Object item : definitions) {
+            JSONObject definition = JSONObject.from(item);
+            if (definition == null) continue;
+            String name = definition.getString("name");
+            if (name == null) continue;
+            Set<String> attrNames = new HashSet<>();
+            boolean hasPrimaryKey = false;
+            JSONArray attrs = definition.getJSONArray("attrs");
+            if (attrs != null) {
+                for (Object attrObj : attrs) {
+                    JSONObject attr = JSONObject.from(attrObj);
+                    if (attr == null) continue;
+                    String attrName = attr.getString("name");
+                    if (attrName != null) attrNames.add(attrName);
+                    if (attr.getBooleanValue("primaryKey")) hasPrimaryKey = true;
+                }
+            }
+            classAttrs.put(name, attrNames);
+            if (!name.startsWith("episteme_") && !name.startsWith("platform:") && hasPrimaryKey) {
+                businessClassesWithPk.add(name);
+            }
+        }
+
+        for (var entry : TABLES.entrySet()) {
+            Set<String> attrNames = classAttrs.get(entry.getKey());
+            if (attrNames == null || !attrNames.containsAll(entry.getValue().keySet())) {
+                return true;
+            }
+        }
+
+        JSONArray classList = existing.getJSONArray("classList");
+        Set<String> listed = new HashSet<>();
+        if (classList != null) {
+            for (Object item : classList) {
+                if (item != null) listed.add(item.toString());
+            }
+        }
+        if (!listed.containsAll(TABLES.keySet())) {
+            return true;
+        }
+
+        JSONObject relations = existing.getJSONObject("relationshipDefs");
+        if (relations == null) return true;
+        for (String[] edge : INTERNAL_RELATIONSHIPS) {
+            if (!relations.containsKey("episteme_" + edge[0])) {
+                return true;
+            }
+        }
+
+        Set<String> mentionDbCols = existingColumnsByTable.getOrDefault("episteme_mention", Set.of());
+        Set<String> mentionAttrs = classAttrs.getOrDefault("episteme_mention", Set.of());
+        for (String businessClass : businessClassesWithPk) {
+            String field = referenceField(businessClass);
+            if (!mentionDbCols.contains(field)
+                    || !mentionAttrs.contains(field)
+                    || !relations.containsKey("episteme_business_" + field)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean hasRouteDrift(String domain) {
+        var config = configurations.get(domain);
+        var sources = config == null ? null : config.getMultiDataSource();
+        if (sources == null || sources.source("episteme") == null) {
+            return true;
+        }
+        Set<String> routedClasses = new HashSet<>();
+        for (ClassRoute route : sources.getClasses()) {
+            if (route.getForOntoMap() != null) {
+                routedClasses.add(route.getForOntoMap());
+            }
+        }
+        return !routedClasses.containsAll(TABLES.keySet());
     }
 
     public void install(String domain) {
@@ -194,17 +383,7 @@ public class EpistemeSchema {
     private void addRelationships(String domain, JSONObject existing, JSONArray definitions) {
         var relations = existing.getJSONObject("relationshipDefs");
         if (relations == null) relations = new JSONObject();
-        String[][] internal = {
-            {"document_space", "episteme_document", "space_id", "episteme_space", "所属知识空间"},
-            {"version_document", "episteme_version", "document_id", "episteme_document", "所属知识文档"},
-            {"passage_version", "episteme_passage", "version_id", "episteme_version", "来自文档版本"},
-            {"mention_passage", "episteme_mention", "passage_id", "episteme_passage", "对象提及的证据"},
-            {"assertion_passage", "episteme_assertion", "passage_id", "episteme_passage", "文档声称的证据"},
-            {"extraction_version", "episteme_extraction", "version_id", "episteme_version", "抽取来源版本"},
-            {"term_space", "episteme_term", "space_id", "episteme_space", "术语所属空间"},
-            {"feedback_passage", "episteme_feedback", "passage_id", "episteme_passage", "反馈关联段落"}
-        };
-        for (var edge : internal) relations.put("episteme_" + edge[0], JSONObject.of(
+        for (var edge : INTERNAL_RELATIONSHIPS) relations.put("episteme_" + edge[0], JSONObject.of(
             "fromClass", edge[1], "fromField", edge[2], "toClass", edge[3], "toField", "id", "desc", edge[4]));
         var mention = definitions.stream().map(JSONObject::from).filter(row -> "episteme_mention".equals(row.getString("name"))).findFirst().orElseThrow();
         var attrs = mention.getJSONArray("attrs");

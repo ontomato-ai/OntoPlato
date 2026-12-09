@@ -2,6 +2,7 @@ package io.ontomato.dataengine.episteme;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
+import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.bean.action.Action;
@@ -10,17 +11,27 @@ import io.ontomato.dataengine.config.BusinessConfig;
 import io.ontomato.dataengine.core.db.jdbc.JdbcProps;
 import io.ontomato.dataengine.dao.ActionDao;
 import io.ontomato.dataengine.dao.FunctionDao;
+import io.ontomato.dataengine.dao.sys.*;
 import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.BusinessConfigService;
 import io.ontomato.dataengine.service.ExecutionTarget;
 import io.ontomato.dataengine.service.QueryAccessService;
+import io.ontomato.dataengine.service.authorization.ActionAuthorization;
+import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
+import io.ontomato.dataengine.service.authorization.PolicyTypes;
+import io.ontomato.dataengine.service.sys.PostPermissionSvc;
+import io.ontomato.dataengine.service.sys.PostSvc;
 import io.ontomato.dataengine.test.PostgresTestDatabase;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class EpistemeStorePostgresTest extends PostgresTestDatabase {
     @Test void immutableVersionsIdempotentActionsAndAtomicPublication() {
@@ -96,6 +107,163 @@ class EpistemeStorePostgresTest extends PostgresTestDatabase {
             assertEquals("evidence_lost", jdbc.queryForObject("SELECT state FROM " + EpistemeSchema.table(domain, "episteme_assertion") + " WHERE passage_id='p2'", String.class));
         } finally {
             jdbc.execute("DROP SCHEMA IF EXISTS \"" + EpistemeSchema.schema(domain) + "\" CASCADE");
+        }
+    }
+
+    @Test void startupReconcilerHealsDriftedSchemaAndIsIdempotentOnRealPostgres() {
+        String installedDomain = "episteme-reconcile-" + UUID.randomUUID();
+        String uninstalledDomain = "episteme-plain-" + UUID.randomUUID();
+
+        var storedRules = new HashMap<String, JSONObject>();
+        storedRules.put(installedDomain, JSONObject.of("classDefs", new JSONArray(), "classList", new JSONArray(), "relationshipDefs", new JSONObject()));
+        storedRules.put(uninstalledDomain, JSONObject.of("classDefs", new JSONArray(), "classList", new JSONArray(), "relationshipDefs", new JSONObject()));
+
+        var ontology = mock(AdminService.class);
+        when(ontology.getPrettyJSONRule(anyString())).thenAnswer(call -> JSON.parseObject(storedRules.get(call.getArgument(0)).toJSONString()));
+        doAnswer(call -> { storedRules.put(call.getArgument(1), JSON.parseObject(((JSONObject) call.getArgument(0)).toJSONString())); return null; })
+                .when(ontology).setPrettyJSONRule(any(), anyString());
+
+        var storedConfigs = new HashMap<String, BusinessConfig>();
+        storedConfigs.put(installedDomain, new BusinessConfig());
+        storedConfigs.put(uninstalledDomain, new BusinessConfig());
+
+        var configs = mock(BusinessConfigService.class);
+        when(configs.get(anyString())).thenAnswer(call -> storedConfigs.get(call.getArgument(0)));
+        doAnswer(call -> { storedConfigs.put(call.getArgument(1), call.getArgument(0)); return null; })
+                .when(configs).set(any(), anyString());
+
+        var database = new JdbcProps();
+        database.setUrl(System.getenv("ONTOMATO_TEST_POSTGRES_URL"));
+        database.setUsername(System.getenv("ONTOMATO_TEST_POSTGRES_USER"));
+        database.setPassword(System.getenv("ONTOMATO_TEST_POSTGRES_PASSWORD"));
+        var schema = new EpistemeSchema(jdbc, ontology, configs, database);
+
+        try {
+            // Install current schema first, then simulate pre-9edb4d8d drift (dropped columns + dropped new table).
+            schema.install(installedDomain);
+            assertTrue(schema.isInstalled(installedDomain));
+            assertFalse(schema.isInstalled(uninstalledDomain));
+            assertFalse(schema.inspectDrift(installedDomain).needsInstall());
+
+            jdbc.execute("ALTER TABLE " + EpistemeSchema.table(installedDomain, "episteme_passage")
+                    + " DROP COLUMN \"kind\", DROP COLUMN \"structure_json\"");
+            jdbc.execute("DROP TABLE " + EpistemeSchema.table(installedDomain, "episteme_qa"));
+
+            var managedPost = new SysPost();
+            managedPost.setId("managed-post");
+            managedPost.setDomainId(installedDomain);
+            managedPost.setPostName(EpistemeGovernance.READ_POLICY_NAME);
+            managedPost.setPostType(PolicyTypes.BUSINESS_DATA);
+            managedPost.setFullData(0);
+
+            var customPost = new SysPost();
+            customPost.setId("custom-post");
+            customPost.setDomainId(installedDomain);
+            customPost.setPostName("Custom Knowledge Reader");
+            customPost.setPostType(PolicyTypes.BUSINESS_DATA);
+            customPost.setFullData(0);
+
+            var dataRowsByPost = new HashMap<String, List<SysDataPermission>>();
+            var managedRows = new ArrayList<SysDataPermission>();
+            for (var entry : EpistemeSchema.TABLES.entrySet()) {
+                if ("episteme_qa".equals(entry.getKey())) continue;
+                JSONObject cols = new JSONObject();
+                for (String c : entry.getValue().keySet()) {
+                    if ("episteme_passage".equals(entry.getKey()) && Set.of("kind", "structure_json").contains(c)) continue;
+                    cols.put(c, 1);
+                }
+                var row = new SysDataPermission();
+                row.setId("m-" + entry.getKey());
+                row.setPostId("managed-post");
+                row.setClassName(entry.getKey());
+                row.setDataType(2);
+                row.setPermission(cols.toJSONString());
+                managedRows.add(row);
+            }
+            dataRowsByPost.put("managed-post", managedRows);
+
+            // Custom policy authorizes episteme_passage without old column "heading_path" (admin unchecked it)
+            // and without newly added columns "kind" and "structure_json".
+            var customPassageRow = new SysDataPermission();
+            customPassageRow.setId("c-passage");
+            customPassageRow.setPostId("custom-post");
+            customPassageRow.setClassName("episteme_passage");
+            customPassageRow.setDataType(2);
+            customPassageRow.setPermission("{\"id\":1,\"text\":1,\"labels\":1}");
+            dataRowsByPost.put("custom-post", new ArrayList<>(List.of(customPassageRow)));
+
+            var posts = mock(SysPostDao.class);
+            when(posts.queryList(argThat(c -> c != null && Integer.valueOf(PolicyTypes.OBJECT).equals(c.getPostType()))))
+                    .thenReturn(List.of());
+            when(posts.queryList(argThat(c -> c != null && Integer.valueOf(PolicyTypes.BUSINESS_DATA).equals(c.getPostType()))))
+                    .thenReturn(List.of(managedPost, customPost));
+
+            var dataPermissions = mock(PostPermissionSvc.class);
+            when(dataPermissions.getAllDataPermissionByPostId(anyString(), eq(installedDomain)))
+                    .thenAnswer(call -> List.copyOf(dataRowsByPost.getOrDefault(call.getArgument(0), List.of())));
+            when(dataPermissions.saveOrUpdateDataPermission(any(), eq(installedDomain))).thenAnswer(call -> {
+                SysDataPermission saved = call.getArgument(0);
+                List<SysDataPermission> list = dataRowsByPost.computeIfAbsent(saved.getPostId(), ignored -> new ArrayList<>());
+                list.removeIf(existing -> existing.getClassName().equals(saved.getClassName())
+                        && existing.getDataType().equals(saved.getDataType()));
+                list.add(saved);
+                return saved.getId() == null ? "generated-" + saved.getClassName() : saved.getId();
+            });
+
+            var governance = new EpistemeGovernance(mock(PostSvc.class), posts, mock(SysRolePostRltDao.class),
+                    mock(ActionAuthorization.class), mock(JdbcAuthorizationStore.class), mock(SysRoleDao.class), dataPermissions);
+
+            var domains = mock(SysDomainDao.class);
+            var d1 = new SysDomain(); d1.setId(installedDomain);
+            var d2 = new SysDomain(); d2.setId(uninstalledDomain);
+            when(domains.queryList(any())).thenReturn(List.of(d1, d2));
+
+            var actions = mock(EpistemeActions.class);
+            when(actions.reconcile(eq(installedDomain), anyString()))
+                    .thenReturn(new EpistemeActions.ReconcileResult(Map.of(), List.of(), List.of()));
+            var workflow = mock(EpistemeWorkflow.class);
+            when(workflow.reconcile(eq(installedDomain), anyString(), any()))
+                    .thenReturn(new EpistemeWorkflow.ReconcileResult("wf", false, List.of()));
+
+            var tx = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
+            var reconciler = new EpistemeStartupReconciler(
+                    domains, mock(SysRoleDao.class), mock(SysRoleUserRltDao.class),
+                    schema, actions, governance, workflow, jdbc, tx);
+
+            // First startup run heals missing table/columns and updates both policies appropriately.
+            clearInvocations(ontology, configs, dataPermissions);
+            reconciler.reconcileAllDomains();
+
+            assertFalse(schema.inspectDrift(installedDomain).needsInstall());
+            assertFalse(schema.isInstalled(uninstalledDomain));
+            // Verify physical columns and table restored in PostgreSQL.
+            assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM " + EpistemeSchema.table(installedDomain, "episteme_qa"), Integer.class));
+            assertDoesNotThrow(() -> jdbc.queryForList("SELECT kind, structure_json FROM " + EpistemeSchema.table(installedDomain, "episteme_passage")));
+            // Managed policy gained episteme_qa and new passage columns.
+            assertTrue(dataRowsByPost.get("managed-post").stream().anyMatch(r -> "episteme_qa".equals(r.getClassName())));
+            var managedPassage = dataRowsByPost.get("managed-post").stream()
+                    .filter(r -> "episteme_passage".equals(r.getClassName())).findFirst().orElseThrow();
+            JSONObject managedPassageJson = JSON.parseObject(managedPassage.getPermission());
+            assertEquals(1, managedPassageJson.getIntValue("kind"));
+            assertEquals(1, managedPassageJson.getIntValue("structure_json"));
+            // Custom policy gained ONLY newly added columns, kept unchecked "heading_path" absent, and did NOT get episteme_qa.
+            assertTrue(dataRowsByPost.get("custom-post").stream().noneMatch(r -> "episteme_qa".equals(r.getClassName())));
+            var customPassage = dataRowsByPost.get("custom-post").stream()
+                    .filter(r -> "episteme_passage".equals(r.getClassName())).findFirst().orElseThrow();
+            JSONObject customPassageJson = JSON.parseObject(customPassage.getPermission());
+            assertEquals(1, customPassageJson.getIntValue("kind"));
+            assertEquals(1, customPassageJson.getIntValue("structure_json"));
+            assertFalse(customPassageJson.containsKey("heading_path"));
+
+            // Second startup run must perform zero writes.
+            clearInvocations(ontology, configs, dataPermissions);
+            reconciler.reconcileAllDomains();
+            verify(ontology, never()).setPrettyJSONRule(any(), anyString());
+            verify(configs, never()).set(any(), anyString());
+            verify(dataPermissions, never()).saveOrUpdateDataPermission(any(), anyString());
+        } finally {
+            jdbc.execute("DROP SCHEMA IF EXISTS \"" + EpistemeSchema.schema(installedDomain) + "\" CASCADE");
+            jdbc.execute("DROP SCHEMA IF EXISTS \"" + EpistemeSchema.schema(uninstalledDomain) + "\" CASCADE");
         }
     }
 
