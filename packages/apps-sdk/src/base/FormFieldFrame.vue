@@ -187,12 +187,12 @@ function resetToDefault() {
 .sdk-form-field-changed > :deep(.el-form-item__label) {
   color: var(--brand-link);
 }
+/* The shared form treatment keeps every error in the layout; a warning below it and a settings row (no bottom margin)
+   give the error its whole box instead of letting its first line sit in the field's bottom margin. */
 .sdk-form-field-frame.has-warning :deep(.el-form-item__error),
 .sdk-form-row-control-item :deep(.el-form-item__error) {
-  position: static;
-  width: 100%;
+  margin: 0;
   padding-top: var(--spacing-xs);
-  line-height: 1.4;
 }
 .sdk-form-field-help {
   width: 100%;

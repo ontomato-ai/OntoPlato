@@ -2132,6 +2132,14 @@
     "value": "Il nome di una classe di oggetto inizia con una lettera o un trattino basso e contiene solo lettere, cifre e trattini bassi"
   },
   {
+    "key": "Admin.class.m3PathError",
+    "value": "I dati di questo dominio sono in M3: scrivi il nome della classe di oggetto come /namespace/nome, ad esempio /plant/Pump"
+  },
+  {
+    "key": "Admin.class.m3NamespaceError",
+    "value": "I dati di questo dominio sono in M3: scrivi il nome della classe di oggetto come /namespace/nome, nel namespace delle classi esistenti: %s"
+  },
+  {
     "key": "PanelForm.trigger.namePlaceholder",
     "value": "es. Controllo notturno inventario"
   },

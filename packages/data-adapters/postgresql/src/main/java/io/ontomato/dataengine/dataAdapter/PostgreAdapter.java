@@ -727,10 +727,6 @@ public class PostgreAdapter extends SandboxDataAdapter {
 	}
 
 	@Override
-	public void validateClassNameFormat(String className) throws Exception {
-	}
-
-	@Override
 	public JSONObject createRecordedClass(String namespace, Map<String, Object> definition) {
 		String className = (String) definition.get("className");
 		createClass(namespace, definition);

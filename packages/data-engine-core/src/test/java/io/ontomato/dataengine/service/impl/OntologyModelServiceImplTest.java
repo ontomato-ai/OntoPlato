@@ -20,6 +20,7 @@ import static org.mockito.Mockito.when;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -40,6 +41,7 @@ import io.ontomato.dataengine.config.BusinessConfig;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.dao.AuditLogDao;
 import io.ontomato.dataengine.dao.JSONRuleDao;
+import io.ontomato.dataengine.dataAdapter.ClassNameRejection;
 import io.ontomato.dataengine.dataAdapter.DataAdapter;
 import io.ontomato.dataengine.dataAdapter.DataAdapterProvider;
 import io.ontomato.dataengine.dataAdapter.DataAdapterRegistry;
@@ -249,17 +251,26 @@ class OntologyModelServiceImplTest {
 	}
 
 	@Test
-	void aClassNameThatIsNotAnIdentifierIsRefusedBeforeAnySave() {
-		var failure = assertThrows(OntologyModelException.class,
-				() -> service.createObjectType(new ObjectTypeCreate("Bad class!", "id", "Bad", ""), user, "en"));
+	void theClassNameFormIsTheTargetAdaptersAloneAndItsRefusalIsWordedInTheRequestersLanguage() {
+		// No platform rule of its own: a path-style name the target source accepts (M3's /namespace/name) is created.
+		var created = service.createObjectType(new ObjectTypeCreate("/plant/Pump", "id", "Pump", ""), user, "zh-CN");
+		assertEquals("/plant/Pump", created.className());
+		verify(adapter).rejectClassName("/plant/Pump");
 
+		clearInvocations(jsonRuleDao);
+		when(adapter.rejectClassName("Motor")).thenReturn(
+				Optional.of(new ClassNameRejection("Admin.class.m3NamespaceError", List.of("plant"))));
+		when(langService.get("zh-CN", "Admin.class.m3NamespaceError")).thenReturn("对象类名要写成 /命名空间/类名，命名空间要用已有类的：%s");
+		var failure = assertThrows(OntologyModelException.class,
+				() -> service.createObjectType(new ObjectTypeCreate("Motor", "id", "Motor", ""), user, "zh-CN"));
 		assertValidation(failure, List.of("/values/className"), List.of("invalid_format"));
+		assertEquals("对象类名要写成 /命名空间/类名，命名空间要用已有类的：plant", fieldErrors(failure).get(0).get("message").asText());
 		verify(jsonRuleDao, never()).save(any(), any());
 	}
 
 	@Test
 	void theAdapterCanRefuseTheClassNameOrPrimaryKeyName() throws Exception {
-		doThrow(new Exception("bad class name")).when(adapter).validateClassNameFormat("Pump");
+		when(adapter.rejectClassName("Pump")).thenReturn(Optional.of(ClassNameRejection.IDENTIFIER));
 		var classFailure = assertThrows(OntologyModelException.class,
 				() -> service.createObjectType(new ObjectTypeCreate("Pump", "pump_no", "Pump", ""), user, "en"));
 		assertValidation(classFailure, List.of("/values/className"), List.of("invalid_format"));
@@ -1206,10 +1217,14 @@ class OntologyModelServiceImplTest {
 		return saved.getValue();
 	}
 
+	private static List<ObjectNode> fieldErrors(OntologyModelException failure) {
+		return (List<ObjectNode>) failure.details().get("fields");
+	}
+
 	private void assertValidation(OntologyModelException failure, List<String> fields, List<String> codes) {
 		assertEquals(422, failure.status());
 		assertEquals("FIELD_VALIDATION_FAILED", failure.code());
-		var errors = (List<ObjectNode>) failure.details().get("fields");
+		var errors = fieldErrors(failure);
 		assertEquals(fields, errors.stream().map(error -> error.get("field").asText()).toList());
 		assertEquals(codes, errors.stream().map(error -> error.get("code").asText()).toList());
 	}

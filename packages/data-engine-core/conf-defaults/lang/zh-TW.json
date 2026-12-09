@@ -2132,6 +2132,14 @@
     "value": "物件類名以字母或底線開頭，只能包含字母、數字和底線"
   },
   {
+    "key": "Admin.class.m3PathError",
+    "value": "這個域的資料在 M3，物件類名要寫成 /命名空間/類名，例如 /plant/Pump"
+  },
+  {
+    "key": "Admin.class.m3NamespaceError",
+    "value": "這個域的資料在 M3，物件類名要寫成 /命名空間/類名，命名空間要用既有類別的：%s"
+  },
+  {
     "key": "PanelForm.trigger.namePlaceholder",
     "value": "例如：夜間庫存巡檢"
   },

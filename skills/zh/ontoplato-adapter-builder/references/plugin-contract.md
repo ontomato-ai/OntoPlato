@@ -73,7 +73,6 @@ public interface DataAdapterProvider {
 | 核心读 | `String executeDsl(String queryJson, String sessionId, DslExecutionMode mode, List<String> generatedMqls) throws Exception` | 渲染并执行 DSL 查询，记录生成语句到 `generatedMqls`，不支持的构造抛 `DslContractViolationException` |
 | 样例与命名校验 | `String getSampleDataFileName(String sampleDataDirName, String className)` | 返回样例数据文件名 |
 | 样例与命名校验 | `String querySampleDataByClassName(String className, List<String> attrs)` | 读取单类样例数据 |
-| 样例与命名校验 | `void validateClassNameFormat(String className) throws Exception` | 校验物理类/表名合法性 |
 | 样例与命名校验 | `void validatePrimaryKeyName(String attrName) throws Exception` | 校验主键字段名合法性 |
 | 命名空间与 DDL | `void createNamespace(String namespace)` / `truncateNamespace(String namespace)` / `dropNamespace(String namespace)` | 只读适配器抛 `UnsupportedDataAdapterOperationException` |
 | 命名空间与 DDL | `void createClass(String namespace, Map<String, Object> classDef)` / `createEdgeType(String namespace, String edgeName)` | 同上 |
@@ -91,6 +90,7 @@ public interface DataAdapterProvider {
 | --- | --- |
 | `default JSONObject testConnection() throws Exception` | 调用 `DataAdapterConnectionTester` 探活并返回标准 `catalog` 结构（非 JDBC 须覆写为 `catalog` 或 `search` 结构） |
 | `default boolean timeConditionsAsEpochMillis()` / `default TimeZone timeConditionZone()` | 默认 `false` / `null` |
+| `default Optional<ClassNameRejection> rejectClassName(String className)` | 新建对象类名的唯一判定：不是普通标识符（`[A-Za-z_][A-Za-z0-9_]*`）就返回 `ClassNameRejection.IDENTIFIER`。只有类名写法不同的数据源才覆写（M3 覆写为 `/命名空间/类名`）；拒绝原因是语言包键加 `%s` 取值，文案要写明这个数据源要的格式 |
 | `default boolean supportsSandbox()` / `default boolean supportsWriteActions()` | 默认 `false`（`supportsWriteActions()` 委托给 `supportsSandbox()`） |
 | `default boolean supportsSandbox(List<String> classes)` | 委托给 `supportsSandbox()` |
 | `default SandboxCapability probeSandboxPermission(String deployTag)` | 支持沙箱时经 `JdbcSandboxArtifacts.probe(...)` 探测，否则返回 `SandboxCapability.unsupported()` |

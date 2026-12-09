@@ -637,10 +637,6 @@ public class ClickHouseAdapter extends SandboxDataAdapter {
 	}
 
 	@Override
-	public void validateClassNameFormat(String className) throws Exception {
-	}
-
-	@Override
 	public boolean supportsSandbox() {
 		return true;
 	}

@@ -2132,6 +2132,14 @@
     "value": "Ein Objektklassenname beginnt mit einem Buchstaben oder Unterstrich und enthält nur Buchstaben, Ziffern und Unterstriche"
   },
   {
+    "key": "Admin.class.m3PathError",
+    "value": "Die Daten dieser Domäne liegen in M3: Schreiben Sie den Objektklassennamen als /Namensraum/Name, zum Beispiel /plant/Pump"
+  },
+  {
+    "key": "Admin.class.m3NamespaceError",
+    "value": "Die Daten dieser Domäne liegen in M3: Schreiben Sie den Objektklassennamen als /Namensraum/Name, im Namensraum der vorhandenen Klassen: %s"
+  },
+  {
     "key": "PanelForm.trigger.namePlaceholder",
     "value": "z. B. Nächtliche Bestandsprüfung"
   },
