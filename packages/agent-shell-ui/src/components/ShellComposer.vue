@@ -641,7 +641,7 @@ defineExpose({ focus: () => input.value?.focus() });
 .composer-unfold {
   position: absolute;
   right: var(--page-gutter);
-  bottom: var(--shell-composer-foot);
+  bottom: var(--shell-composer-fab-foot);
   pointer-events: auto;
   touch-action: none;
   width: 44px;
