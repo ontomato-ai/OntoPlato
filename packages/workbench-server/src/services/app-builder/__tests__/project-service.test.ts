@@ -10,6 +10,7 @@ import { findCurrentProduct, findCurrentProducts, type CurrentProductRow } from 
 import { backendDelete, backendGet, backendPost, backendPut } from "../../../utils/backend-client";
 import { HttpError } from "../../../utils/errors";
 import { assistantService } from "../../assistant/service";
+import { readOwnedSessionDirectoryRecord } from "../../assistant/session-directory";
 import { saveCurrentPanel, saveCurrentProjection, validateApplicationPanelReferences } from "../../product-panels/current";
 import { notifyProductDefinitionChanged } from "../../product-panels/definition-stream";
 import { deliverEntryDependencyPublications } from "../../product-panels/entry-dependency-publication";
@@ -23,8 +24,8 @@ import { readApplicationPreviewDescriptor, resolveApplicationPreviewMember } fro
 import {
   authorizeBuilderProject, createDraftProject, deleteApplicationBuilderDraft,
   ensureMaterializedWorkspace, getBuilderProject, publishApplicationBuilderSource, publishApplicationSourceFiles,
-  readBuilderSourceFiles, restoreApplicationSourceCommit, rollbackApplicationBuilderRelease,
-  syncApplicationBuilderSource, updateDraftProjectMeta,
+  readBuilderSourceFiles, readOtherActiveRunCount, restoreApplicationSourceCommit, rollbackApplicationBuilderRelease,
+  syncApplicationBuilderSource, updateDraftProjectMeta, type BuilderProjectDetail,
 } from "../project-service";
 import { decodeFileText, parseApplicationSource, serializeApplicationSource, type ApplicationSourceManifest } from "../source-codec";
 
@@ -49,6 +50,7 @@ vi.mock("../../product-panels/current", async importOriginal => ({
 vi.mock("../../product-panels/definition-stream", () => ({ notifyProductDefinitionChanged: vi.fn() }));
 vi.mock("../../product-panels/entry-dependency-publication", () => ({ deliverEntryDependencyPublications: vi.fn() }));
 vi.mock("../../assistant/service", () => ({ assistantService: { deleteWorkspaceSessions: vi.fn() } }));
+vi.mock("../../assistant/session-directory", () => ({ readOwnedSessionDirectoryRecord: vi.fn() }));
 
 
 type OpeningAccess = Awaited<ReturnType<ReturnType<typeof applicationCatalogueClient>["create"]>>;
@@ -592,7 +594,7 @@ it("lists without snapshots or source files and gates detail, publish and rollba
     workspaces: [{ id: project.workspaceId, owner: "app:app-drift" }],
   }]]);
   const presenter = new ApplicationBuilderReadAdapter(owner, credentials);
-  const detail = panelRecordSchema.parse(presenter.presentBuilderProject(await getBuilderProject(owner, credentials, "app-drift")));
+  const detail = panelRecordSchema.parse(presenter.presentBuilderProject(await getBuilderProject(owner, credentials, "app-drift"), 0));
   expect(detail.outputs?.hasDrift).toBe(true);
   expect(detail.fields.driftItems).toMatchObject({ kind: "json", value: [{ kind: "panel", id: panelId, status: "modified" }] });
   const files = presenter.presentSourceFiles(await readBuilderSourceFiles(await authorizeBuilderProject(owner, credentials, "app-drift")));
@@ -1195,4 +1197,25 @@ it("resolves custom frame members against the frame root in application candidat
   expect(placement.appPreview?.rootPanelId).toBe(frameId);
   expect(placement.frameRoot).toBe(true);
   expect(placement.projection.id).toBe(projectionId);
+});
+
+it("counts the conversations running beside the viewer's own session", async () => {
+  const detail = { workspaceId: "workspace-shared", activeRunCount: 2 } as BuilderProjectDetail;
+  const viewer = vi.mocked(readOwnedSessionDirectoryRecord);
+  viewer.mockReset();
+  const record = (workspace_id: string, status: "running" | "stopped") =>
+    ({ session: { workspace_id }, latestRun: { status } }) as Awaited<ReturnType<typeof readOwnedSessionDirectoryRecord>>;
+
+  viewer.mockResolvedValueOnce(record("workspace-shared", "running"));
+  await expect(readOtherActiveRunCount(owner, detail, "viewer-session")).resolves.toBe(1);
+  // The viewer's turn has not started, so it is not among the counted runs.
+  viewer.mockResolvedValueOnce(record("workspace-shared", "stopped"));
+  await expect(readOtherActiveRunCount(owner, detail, "viewer-session")).resolves.toBe(2);
+  viewer.mockResolvedValueOnce(record("workspace-elsewhere", "running"));
+  await expect(readOtherActiveRunCount(owner, detail, "viewer-session")).resolves.toBe(2);
+  viewer.mockRejectedValueOnce(new HttpError(404, "Conversation not found", "NOT_FOUND"));
+  await expect(readOtherActiveRunCount(owner, detail, "gone-session")).resolves.toBe(2);
+  await expect(readOtherActiveRunCount(owner, detail, null)).resolves.toBe(2);
+  await expect(readOtherActiveRunCount(owner, { ...detail, activeRunCount: 0 }, "viewer-session")).resolves.toBe(0);
+  expect(viewer).toHaveBeenCalledTimes(4);
 });

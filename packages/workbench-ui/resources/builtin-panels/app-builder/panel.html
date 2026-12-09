@@ -966,6 +966,7 @@
         slot="projects"
         class="ab-rail-projects"
         @row-action="onProjectRowAction"
+        @operation-done="onProjectOperationDone"
         @update:expanded-keys="onProjectsExpandedChange"
       >
         <template #row-detail="{ ref: appRef }">

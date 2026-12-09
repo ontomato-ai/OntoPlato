@@ -113,7 +113,7 @@ function containsObjectIdentity(value: RuntimeJsonValue): boolean {
 
 const domainProjectionBinding = (field: string) => `Platform-supplied projections cannot bind a domain object: ${field}`;
 /** Read parameters whose literal is the identity of an existing object within its owner. */
-const domainIdentityParameters: ReadonlySet<string> = new Set(["scheduledRunId", "taskId", "runId"]);
+const domainIdentityParameters: ReadonlySet<string> = new Set(["scheduledRunId", "taskId", "runId", "agentSessionId"]);
 
 function validateBuiltinProjection(projection: DirectProjectionPorts, ctx: z.RefinementCtx) {
   validateDirectProjection(projection, ctx);
