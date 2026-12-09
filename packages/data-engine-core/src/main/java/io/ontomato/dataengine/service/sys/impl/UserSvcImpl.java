@@ -2,6 +2,7 @@ package io.ontomato.dataengine.service.sys.impl;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -10,6 +11,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -35,6 +37,7 @@ import io.ontomato.dataengine.util.SystemUtils;
 import lombok.RequiredArgsConstructor;
 import io.ontomato.dataengine.util.SaTokenSession;
 import io.ontomato.dataengine.service.sys.bean.UserDetailFactory;
+import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
 
 @Service
 @RequiredArgsConstructor
@@ -45,6 +48,7 @@ public class UserSvcImpl implements UserSvc {
     final OrganizationSvc organizationSvc;
     final DomainMembershipSvc memberships;
     final SysDomainMembershipDao membershipDao;
+    final SysApiKeyDao apiKeyDao;
     final TransactionTemplate transactions;
     final JdbcTemplate jdbcTemplate;
     final io.ontomato.dataengine.service.PlatformEvents platformEvents;
@@ -65,13 +69,14 @@ public class UserSvcImpl implements UserSvc {
         Set<String> ids = page.getData().stream().map(SysUser::getId).collect(Collectors.toSet());
         Map<String, List<SysRole>> roles = roleSvc.getUserRoles(ids, domainId);
         Map<String, Map<String, List<String>>> attributes = getPermissionAttributes(ids, domainId);
+        Set<String> keyHolders = apiKeyHolders(domainId, ids);
         List<UserInfo> data = page.getData().stream().map(u -> {
             UserInfo info = SystemUtils.copy(u, UserInfo.class);
             info.setLoginPasswd(null);
             info.setDomainId(domainId);
             SysDomainMembership membership = members.get(u.getId());
             info.setIsAdmin(membership.getIsAdmin());
-            info.setHasApiKey(!SystemUtils.isEmpty(membership.getApiKeyHash()));
+            info.setHasApiKey(keyHolders.contains(u.getId()));
             info.setRoles(roles.getOrDefault(u.getId(), List.of()));
             info.setPermissionAttributes(attributes.getOrDefault(u.getId(), Map.of()));
             return info;
@@ -304,6 +309,8 @@ public class UserSvcImpl implements UserSvc {
 
     @Override
     public List<ApiKeyBatchResult> issueApiKeyBatch(List<String> userIds, boolean regenerate, String domainId) {
+        // Every Key an administrator issues carries the same name, in the language of the request.
+        String keyName = GovernancePanelCopy.of(LocaleContextHolder.getLocale().toLanguageTag()).get("user.apiKey.adminIssuedName");
         try {
             SystemUtils.assertParamNotEmpty(domainId, "domainId");
             SystemUtils.assertTrue(userIds != null && !userIds.isEmpty(), "No members to issue API Keys for!");
@@ -321,19 +328,17 @@ public class UserSvcImpl implements UserSvc {
             transactions.executeWithoutResult(status -> {
                 DomainMembershipSvc.lockMembers(jdbcTemplate, userIds, domainId);
                 // Validate every member before writing so an invalid target leaves nothing behind.
-                List<SysDomainMembership> rows = new ArrayList<>();
                 for (String userId : userIds) {
-                    rows.add(memberships.require(userId, domainId));
+                    memberships.require(userId, domainId);
                 }
-                for (int i = 0; i < userIds.size(); i++) {
-                    String userId = userIds.get(i);
-                    SysDomainMembership row = rows.get(i);
-                    if (!regenerate && !SystemUtils.isEmpty(row.getApiKeyHash())) {
+                Set<String> holders = apiKeyHolders(domainId, userIds);
+                for (String userId : userIds) {
+                    if (!regenerate && holders.contains(userId)) {
                         results.add(new ApiKeyBatchResult(userId, loginCodeOf(userId), false, null));
                         continue;
                     }
-                    String key = ApiKeyUtil.generateRawKey();
-                    writeExternalKeyHash(row, ApiKeyUtil.hashApiKey(key));
+                    if (regenerate) deleteKeys(userId, domainId);
+                    String key = insertKey(userId, domainId, keyName).apiKey();
                     results.add(new ApiKeyBatchResult(userId, loginCodeOf(userId), true, key));
                 }
             });
@@ -386,6 +391,8 @@ public class UserSvcImpl implements UserSvc {
     private void removeFromDomain(Set<String> userIds, String domainId) {
         // Revoke admission first so that subsequent requests cannot keep accessing during cleanup.
         membershipDao.deleteByCdt(CSysDomainMembership.builder().domainIdEqual(domainId).userIds(userIds).build());
+        // A member who rejoins later starts without Keys, as a new membership always has.
+        apiKeyDao.deleteByCdt(CSysApiKey.builder().domainIdEqual(domainId).userIds(userIds).build());
         organizationSvc.deleteUserRelations(userIds, domainId);
         roleSvc.deleteUserRoleByUserIds(userIds, domainId);
     }
@@ -487,26 +494,82 @@ public class UserSvcImpl implements UserSvc {
     @Override
     public UserDetail getUserByApiKeyHash(String hash) {
         if (SystemUtils.isEmpty(hash)) return null;
-        // The external and the internal Key authenticate alike; a hash must name exactly one membership.
-        List<SysDomainMembership> rows = new ArrayList<>(membershipDao.queryList(1, 2,
-                CSysDomainMembership.builder().apiKeyHashEqual(hash).build()));
-        rows.addAll(membershipDao.queryList(1, 2,
-                CSysDomainMembership.builder().internalApiKeyHashEqual(hash).build()));
-        if (rows.size() != 1) return null;
-        SysDomainMembership row = rows.getFirst();
-        return memberships.identity(row.getUserId(), row.getDomainId());
+        // External and internal Keys authenticate alike; a hash must name exactly one of them.
+        List<SysApiKey> external = apiKeyDao.queryList(1, 2, CSysApiKey.builder().keyHashEqual(hash).build());
+        List<SysDomainMembership> internal = membershipDao.queryList(1, 2,
+                CSysDomainMembership.builder().internalApiKeyHashEqual(hash).build());
+        if (external.size() + internal.size() != 1) return null;
+        if (internal.size() == 1) return memberships.identity(internal.getFirst().getUserId(), internal.getFirst().getDomainId());
+        SysApiKey key = external.getFirst();
+        UserDetail member = memberships.identity(key.getUserId(), key.getDomainId());
+        if (member != null) recordUse(key);
+        return member;
     }
 
     @Override
-    public String generateApiKey(String userId, String domainId) {
-        try {
-            SysDomainMembership row = memberships.require(userId, domainId);
-            String key = ApiKeyUtil.generateRawKey();
-            writeExternalKeyHash(row, ApiKeyUtil.hashApiKey(key));
-            return key;
-        } finally {
-            SaTokenSession.invalidateAuthorizationCache();
-        }
+    public List<ApiKeyView> listApiKeys(String userId, String domainId) {
+        return apiKeyDao.queryList(CSysApiKey.builder().userIdEqual(userId).domainIdEqual(domainId).build(),
+                        "create_time DESC").stream()
+                .map(key -> new ApiKeyView(key.getId(), key.getName(), key.getCreateTime().getTime(),
+                        key.getLastUsedTime() == null ? null : key.getLastUsedTime().getTime()))
+                .toList();
+    }
+
+    @Override
+    public CreatedApiKey createApiKey(String userId, String domainId, String name) {
+        String keyName = apiKeyName(name);
+        // The member row lock orders this after a concurrent removal, so a removed member never keeps a fresh Key.
+        return transactions.execute(status -> {
+            DomainMembershipSvc.lockMembers(jdbcTemplate, List.of(userId), domainId);
+            memberships.require(userId, domainId);
+            return insertKey(userId, domainId, keyName);
+        });
+    }
+
+    @Override
+    public void deleteApiKey(String userId, String domainId, String keyId) {
+        SysApiKey key = SystemUtils.isEmpty(keyId) ? null : apiKeyDao.getById(keyId);
+        SystemUtils.assertTrue(key != null && key.getUserId().equals(userId) && key.getDomainId().equals(domainId),
+                "API Key not found!");
+        apiKeyDao.deleteById(keyId);
+    }
+
+    @Override
+    public void revokeApiKeys(String userId, String domainId) {
+        memberships.require(userId, domainId);
+        deleteKeys(userId, domainId);
+    }
+
+    @Override
+    public Set<String> apiKeyHolders(String domainId, Collection<String> userIds) {
+        if (userIds.isEmpty()) return Set.of();
+        return apiKeyDao.queryList(CSysApiKey.builder().domainIdEqual(domainId).userIds(userIds).build()).stream()
+                .map(SysApiKey::getUserId).collect(Collectors.toSet());
+    }
+
+    /** Records the use at most once a minute, so authenticating a request rarely writes. */
+    private void recordUse(SysApiKey key) {
+        Date now = new Date();
+        if (key.getLastUsedTime() != null && now.getTime() - key.getLastUsedTime().getTime() < 60_000) return;
+        apiKeyDao.updateSelective(key.getId(), SysApiKey.builder().lastUsedTime(now).build());
+    }
+
+    private static String apiKeyName(String name) {
+        String trimmed = name == null ? "" : name.trim();
+        SystemUtils.assertTrue(!trimmed.isEmpty() && trimmed.length() <= 64, "API Key name must be 1 to 64 characters!");
+        return trimmed;
+    }
+
+    private CreatedApiKey insertKey(String userId, String domainId, String name) {
+        String raw = ApiKeyUtil.generateRawKey();
+        SysApiKey key = SysApiKey.builder().userId(userId).domainId(domainId).name(name)
+                .keyHash(ApiKeyUtil.hashApiKey(raw)).createTime(new Date()).build();
+        apiKeyDao.insert(key);
+        return new CreatedApiKey(key.getId(), name, key.getCreateTime().getTime(), null, raw);
+    }
+
+    private void deleteKeys(String userId, String domainId) {
+        apiKeyDao.deleteByCdt(CSysApiKey.builder().userIdEqual(userId).domainIdEqual(domainId).build());
     }
 
     @Override
@@ -514,31 +577,9 @@ public class UserSvcImpl implements UserSvc {
         try {
             SysDomainMembership row = memberships.require(userId, domainId);
             String key = ApiKeyUtil.generateRawKey();
-            // Writes only its own column, so issuing never restores or clears the external Key.
             membershipDao.updateSelective(row.getId(),
                     SysDomainMembership.builder().internalApiKeyHash(ApiKeyUtil.hashApiKey(key)).build());
             return key;
-        } finally {
-            SaTokenSession.invalidateAuthorizationCache();
-        }
-    }
-
-    /** Writes only the external Key column, so a concurrent internal Key issue is never overwritten. */
-    private void writeExternalKeyHash(SysDomainMembership row, String hash) {
-        membershipDao.updateSelective(row.getId(), SysDomainMembership.builder().apiKeyHash(hash).build());
-    }
-
-    @Override
-    public String regenerateApiKey(String userId, String domainId) {
-        return generateApiKey(userId, domainId);
-    }
-
-    @Override
-    public void revokeApiKey(String userId, String domainId) {
-        try {
-            SysDomainMembership row = memberships.require(userId, domainId);
-            // M3 update skips null; an empty hash explicitly overwrites the issued value and must not take part in Key authentication.
-            writeExternalKeyHash(row, "");
         } finally {
             SaTokenSession.invalidateAuthorizationCache();
         }

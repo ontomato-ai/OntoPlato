@@ -140,14 +140,6 @@
             "operation": "users.resetPassword",
             "target": "row"
           },
-          "generateApiKey": {
-            "operation": "users.generateApiKey",
-            "target": "row"
-          },
-          "regenerateApiKey": {
-            "operation": "users.regenerateApiKey",
-            "target": "row"
-          },
           "revokeApiKey": {
             "operation": "users.revokeApiKey",
             "target": "row"
@@ -215,16 +207,6 @@
               {
                 "kind": "operation",
                 "operation": "resetPassword"
-              },
-              {
-                "kind": "operation",
-                "operation": "generateApiKey",
-                "hideWhenUnavailable": true
-              },
-              {
-                "kind": "operation",
-                "operation": "regenerateApiKey",
-                "hideWhenUnavailable": true
               },
               {
                 "kind": "operation",
@@ -424,8 +406,8 @@
         "batchApiKey.scopeAll": "All members in this domain",
         "batchApiKey.existingLabel": "Existing API keys",
         "batchApiKey.skipExisting": "Skip members who already have an API key",
-        "batchApiKey.regenerateExisting": "Regenerate and overwrite existing API keys",
-        "batchApiKey.regenerateHint": "Overwriting replaces existing keys immediately; clients using old keys will stop working.",
+        "batchApiKey.regenerateExisting": "Revoke existing API keys and issue a new one",
+        "batchApiKey.regenerateHint": "All existing API keys of these members stop working immediately; callers using them must switch to the new key.",
         "batchApiKey.submit": "Generate and export",
         "action.query": "Query",
         "action.batchRemove": "Batch remove from domain",
@@ -473,8 +455,8 @@
         "batchApiKey.scopeAll": "本域全部成员",
         "batchApiKey.existingLabel": "已有 Key 处理",
         "batchApiKey.skipExisting": "跳过已有 API Key 的成员",
-        "batchApiKey.regenerateExisting": "重新生成并覆盖已有 API Key",
-        "batchApiKey.regenerateHint": "覆盖后旧 API Key 将立即失效，正在使用旧密钥的调用方需要同步更换。",
+        "batchApiKey.regenerateExisting": "吊销已有 API Key 并重新签发一个",
+        "batchApiKey.regenerateHint": "这些成员已有的全部 API Key 将立即失效，正在使用旧密钥的调用方需要换成新 Key。",
         "batchApiKey.submit": "生成并导出",
         "action.query": "查询",
         "action.batchRemove": "批量移出本域",
@@ -522,8 +504,8 @@
         "batchApiKey.scopeAll": "本域全部成員",
         "batchApiKey.existingLabel": "已有 Key 處理",
         "batchApiKey.skipExisting": "略過已有 API Key 的成員",
-        "batchApiKey.regenerateExisting": "重新產生並覆蓋已有 API Key",
-        "batchApiKey.regenerateHint": "覆蓋後舊 API Key 將立即失效，使用舊金鑰的呼叫端須同步更換。",
+        "batchApiKey.regenerateExisting": "撤銷既有 API Key 並重新核發一個",
+        "batchApiKey.regenerateHint": "這些成員既有的全部 API Key 將立即失效，使用舊金鑰的呼叫端須換成新 Key。",
         "batchApiKey.submit": "產生並匯出",
         "action.query": "查詢",
         "action.batchRemove": "批次移出本域",
@@ -571,8 +553,8 @@
         "batchApiKey.scopeAll": "このドメインの全メンバー",
         "batchApiKey.existingLabel": "既存キーの処理",
         "batchApiKey.skipExisting": "すでに API キーを持つメンバーをスキップ",
-        "batchApiKey.regenerateExisting": "既存の API キーを再生成して上書き",
-        "batchApiKey.regenerateHint": "上書きすると古い API キーは直ちに無効になり、使用中のクライアントの更新が必要です。",
+        "batchApiKey.regenerateExisting": "既存の API キーを失効させて新しいキーを発行",
+        "batchApiKey.regenerateHint": "これらのメンバーの既存 API キーはすべて直ちに無効になり、使用中のクライアントは新しいキーへの切り替えが必要です。",
         "batchApiKey.submit": "生成してエクスポート",
         "action.query": "検索",
         "action.batchRemove": "ドメインから一括削除",
@@ -620,8 +602,8 @@
         "batchApiKey.scopeAll": "جميع أعضاء هذا النطاق",
         "batchApiKey.existingLabel": "المفاتيح الحالية",
         "batchApiKey.skipExisting": "تخطي الأعضاء الذين لديهم مفتاح API بالفعل",
-        "batchApiKey.regenerateExisting": "إعادة إنشاء مفاتيح API الحالية واستبدالها",
-        "batchApiKey.regenerateHint": "يؤدي الاستبدال إلى إبطال المفاتيح القديمة فورًا وسيتوقف العملاء المستخدمون لها عن العمل.",
+        "batchApiKey.regenerateExisting": "إلغاء مفاتيح API الحالية وإصدار مفتاح جديد",
+        "batchApiKey.regenerateHint": "تتوقف جميع مفاتيح API الحالية لهؤلاء الأعضاء عن العمل فورًا، ويجب على العملاء المستخدمين لها التحول إلى المفتاح الجديد.",
         "batchApiKey.submit": "إنشاء وتصدير",
         "action.query": "بحث",
         "action.batchRemove": "إزالة جماعية من النطاق",
@@ -669,8 +651,8 @@
         "batchApiKey.scopeAll": "Tous les membres de ce domaine",
         "batchApiKey.existingLabel": "Clés API existantes",
         "batchApiKey.skipExisting": "Ignorer les membres ayant déjà une clé API",
-        "batchApiKey.regenerateExisting": "Régénérer et remplacer les clés API existantes",
-        "batchApiKey.regenerateHint": "Le remplacement invalide immédiatement les anciennes clés ; les clients devront être mis à jour.",
+        "batchApiKey.regenerateExisting": "Révoquer les clés API existantes et en émettre une nouvelle",
+        "batchApiKey.regenerateHint": "Toutes les clés API existantes de ces membres cessent immédiatement de fonctionner ; les clients doivent passer à la nouvelle clé.",
         "batchApiKey.submit": "Générer et exporter",
         "action.query": "Rechercher",
         "action.batchRemove": "Retirer du domaine en lot",
@@ -718,8 +700,8 @@
         "batchApiKey.scopeAll": "Alle Mitglieder dieser Domäne",
         "batchApiKey.existingLabel": "Vorhandene API-Schlüssel",
         "batchApiKey.skipExisting": "Mitglieder mit vorhandenem API-Schlüssel überspringen",
-        "batchApiKey.regenerateExisting": "Vorhandene API-Schlüssel neu generieren und überschreiben",
-        "batchApiKey.regenerateHint": "Beim Überschreiben werden alte Schlüssel sofort ungültig und Clients müssen aktualisiert werden.",
+        "batchApiKey.regenerateExisting": "Vorhandene API-Schlüssel widerrufen und einen neuen ausstellen",
+        "batchApiKey.regenerateHint": "Alle vorhandenen API-Schlüssel dieser Mitglieder werden sofort ungültig; Clients müssen auf den neuen Schlüssel umstellen.",
         "batchApiKey.submit": "Erstellen und exportieren",
         "action.query": "Abfragen",
         "action.batchRemove": "Sammelweise aus Domäne entfernen",
@@ -767,8 +749,8 @@
         "batchApiKey.scopeAll": "Tutti i membri di questo dominio",
         "batchApiKey.existingLabel": "Chiavi API esistenti",
         "batchApiKey.skipExisting": "Salta i membri che hanno già una chiave API",
-        "batchApiKey.regenerateExisting": "Rigenera e sovrascrivi le chiavi API esistenti",
-        "batchApiKey.regenerateHint": "La sovrascrittura invalida immediatamente le vecchie chiavi; i client dovranno essere aggiornati.",
+        "batchApiKey.regenerateExisting": "Revoca le chiavi API esistenti ed emettine una nuova",
+        "batchApiKey.regenerateHint": "Tutte le chiavi API esistenti di questi membri smettono subito di funzionare; i client devono passare alla nuova chiave.",
         "batchApiKey.submit": "Genera ed esporta",
         "action.query": "Cerca",
         "action.batchRemove": "Rimuovi dal dominio in blocco",

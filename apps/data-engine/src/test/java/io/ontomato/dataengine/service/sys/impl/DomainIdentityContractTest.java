@@ -127,10 +127,10 @@ public class DomainIdentityContractTest {
     private static void keyExchangeRevocationAndLogout() throws Exception {
         Fixture f = new Fixture();
         assertFalse(aliceHasApiKey(f, "A"));
-        String aKey = f.userSvc.generateApiKey("alice", "A");
+        String aKey = f.userSvc.createApiKey("alice", "A", "a").apiKey();
         assertTrue(aliceHasApiKey(f, "A"));
         assertFalse(aliceHasApiKey(f, "B"));
-        String bKey = f.userSvc.generateApiKey("alice", "B");
+        String bKey = f.userSvc.createApiKey("alice", "B", "b").apiKey();
         String bLogin = f.login("alice", "B");
         f.sso.logout();
         assertNull(SaTokenSession.getUserByToken(bLogin));
@@ -142,7 +142,7 @@ public class DomainIdentityContractTest {
         filter.beforeAuth.run(null);
         assertFalse(StpUtil.isLogin());
         assertEquals("A", ApiKeyRequest.current().user().getDomainId());
-        f.userSvc.revokeApiKey("alice", "A");
+        f.userSvc.revokeApiKeys("alice", "A");
         // The member list reports each domain's own Key: revoking A leaves B's Key listed.
         assertFalse(aliceHasApiKey(f, "A"));
         assertTrue(aliceHasApiKey(f, "B"));
@@ -153,11 +153,15 @@ public class DomainIdentityContractTest {
         assertEquals(401, f.ssoController.verifyByApiKey(new SSOController.TokenParam(null, null, aKey, null), null)
                 .getStatusCode().value());
         assertNotNull(f.keyIdentity(bKey));
-        String replacement = f.userSvc.regenerateApiKey("alice", "B");
-        assertNull(f.keyIdentity(bKey));
-        assertNotNull(f.keyIdentity(replacement));
+        String second = f.userSvc.createApiKey("alice", "B", "second").apiKey();
+        assertNotNull(f.keyIdentity(bKey));
+        assertNotNull(f.keyIdentity(second));
         f.userSvc.deleteByIds(Set.of("alice"), "B");
-        assertNull(f.keyIdentity(replacement));
+        assertNull(f.keyIdentity(second));
+        // Rejoining starts without Keys: removal took them along instead of leaving them to revive.
+        f.memberships.add("alice", "B", false);
+        assertNull(f.keyIdentity(bKey));
+        assertFalse(aliceHasApiKey(f, "B"));
     }
 
     private static void domainLocalManagement() throws Exception {
@@ -417,6 +421,7 @@ public class DomainIdentityContractTest {
         final InMemoryDao<SysDomain> domains = new InMemoryDao<>(List.of(new SysDomain("A", "A", ""), new SysDomain("B", "B", "")));
         final InMemoryDao<SysDomainMembership> members = new InMemoryDao<>(List.of());
         final SysDomainMembershipDao memberDao = members.proxy(SysDomainMembershipDao.class);
+        final InMemoryDao<SysApiKey> apiKeys = new InMemoryDao<>(List.of());
         final DomainMembershipSvc memberships = new DomainMembershipSvc(memberDao, domains.proxy(SysDomainDao.class), userDao);
         final InMemoryDao<SysRole> roles = new InMemoryDao<>(List.of());
         final SysRoleDao roleDao = roles.proxy(SysRoleDao.class);
@@ -458,6 +463,7 @@ public class DomainIdentityContractTest {
             roleSvc = new RoleSvcImpl(userDao, roleDao, roleUsers.proxy(SysRoleUserRltDao.class), rolePosts.proxy(SysRolePostRltDao.class),
                     posts.proxy(SysPostDao.class), orgGrants.proxy(SysOrgRoleGrantDao.class), memberships, memberDao);
             userSvc = new UserSvcImpl(userDao, roleSvc, attrs.proxy(SysUserPermissionAttrDao.class), organization, memberships, memberDao,
+                    apiKeys.proxy(SysApiKeyDao.class),
                     new TransactionTemplate(new PseudoTransactionManager()), EmptyLockTables.jdbcTemplate(), org.mockito.Mockito.mock(io.ontomato.dataengine.service.PlatformEvents.class), GovernanceProviders.noop(), org.mockito.Mockito.mock(io.ontomato.dataengine.schedules.TaskStore.class), noDerived);
             AdminService admin = stub(AdminService.class, (name, args) -> Map.of("classDef", List.of()));
             permissions = new UserPermissionSvcImpl(roleUsers.proxy(SysRoleUserRltDao.class), rolePosts.proxy(SysRolePostRltDao.class),

@@ -55,6 +55,7 @@ const labels: PlatformShellLabels = {
   expandRail: "Expand",
   collapseRail: "Collapse",
   account: "Account",
+  apiKeys: "API keys",
   signOut: "Sign out",
   language: "Language",
   theme: { light: "Light", dark: "Dark" },

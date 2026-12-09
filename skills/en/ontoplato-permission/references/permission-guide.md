@@ -125,14 +125,17 @@ Global activation/deactivation and global account deletion are executed by domai
 
 ## 7. Batch Acquire API Keys
 
-If the deployment provides "Batch Generate and Export Keys" under "Permission Center → Members", use that entry point, selecting checked members or all members in the current domain. Selection can accumulate across pages, and re-searching clears selection; all members in the domain is unaffected by search or pagination. Batch scope excludes built-in domain administrators and disabled accounts; administrators themselves still use individual entry points.
+Each member creates and deletes their own Keys from "API Key" in the bottom-left avatar menu and can hold several per domain; administrators act only to issue Keys for members or to cut off access.
 
-By default, existing Keys are skipped; explicit regeneration can be selected, displaying affected member counts and reconfirming before re-issuing. Successful execution automatically downloads a CSV listing domain, login account, name, processing result, and new Key; skipped entries have an empty Key. After closing the result modal, you can still click "Download Current Results"; plaintext is cleared upon refreshing, switching away from the Members tab, or navigating away from the page, preventing re-download. If download fails, you can retry downloading current results without re-issuing. If that page entry point is absent, use only the APIs below that the current deployment supports. A missing endpoint or a different response contract is a version mismatch; this document does not establish deployment state.
+If the deployment provides "Batch Generate and Export Keys" under "Permission Center → Members", use that entry point, selecting checked members or all members in the current domain. Selection can accumulate across pages, and re-searching clears selection; all members in the domain is unaffected by search or pagination. Batch scope excludes built-in domain administrators and disabled accounts; administrators manage their own Keys from the avatar menu too.
+
+By default, members who already have a Key are skipped; revoking existing Keys and re-issuing can be selected explicitly, displaying affected member counts and reconfirming before it runs. Successful execution automatically downloads a CSV listing domain, login account, name, processing result, and new Key; skipped entries have an empty Key. After closing the result modal, you can still click "Download Current Results"; plaintext is cleared upon refreshing, switching away from the Members tab, or navigating away from the page, preventing re-download. If download fails, you can retry downloading current results without re-issuing. If that page entry point is absent, use only the APIs below that the current deployment supports. A missing endpoint or a different response contract is a version mismatch; this document does not establish deployment state.
 
 When specifying the current domain and member roster to the Agent:
 
 - Keys are issued only to members without Keys by default; members with existing Keys are skipped without affecting active credentials.
-- Explicitly request re-issuance when key replacement is needed; old Keys become invalid immediately.
+- Explicitly request re-issuance when key replacement is needed; all of the member's existing Keys become invalid immediately and one new Key is issued.
+- When a member's Key leaks, use "Revoke all API keys" on the member row or detail page; all of the member's Keys in this domain stop working immediately. Revoking Keys is not enough when a member leaves (they can still sign in and create new Keys): remove them from the domain or disable the account.
 - Plaintext is returned only once in the issuance response and saved by the Agent to the specified delivery file. The server stores hashes and cannot export original Keys again.
 - When validation fails for the entire batch, nothing is written; when responses are lost, verify issuance status first—individuals needing plaintext recovery can only be explicitly re-issued.
 

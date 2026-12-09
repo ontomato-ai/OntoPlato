@@ -834,10 +834,6 @@ if (cmd === 'login') {
   const ids = requireArg(args, 0, 'user-delete <userId1,userId2>').split(',').map((s) => s.trim()).filter(Boolean);
   await post('/user/deleteByIds', ids);
   console.log(JSON.stringify({ ok: true, userIds: ids }, null, 2));
-} else if (cmd === 'user-apikey') {
-  const userId = requireArg(args, 0, 'user-apikey <userId>');
-  const apiKey = await post('/user/generateApiKey', { userId });
-  console.log(JSON.stringify({ userId, apiKey, note: msg('明文只返回一次', 'Plaintext is returned only once') }, null, 2));
 } else if (cmd === 'business-config') {
   console.log(JSON.stringify(await get('/businessConfig/getConfig'), null, 2));
 } else if (cmd === 'datasource-multi') {
@@ -1259,7 +1255,6 @@ if (cmd === 'login') {
   users                            用户分页
   user-save <json>                 新建/修改用户（新建必须有 loginPasswd）
   user-delete <id1,id2>            删除用户
-  user-apikey <userId>             生成 OntoPlato API Key（明文只返回一次）
   business-config                  当前业务配置
   datasource-multi <json>          配置 multiSource（业务 + 账本）
   praxis-multisource-save <json>   用 business/ledger 双源模板保存 multiSource
@@ -1348,7 +1343,6 @@ Subjects & Organization
   users                            List users (paged)
   user-save <json>                 Create/update user (new user requires loginPasswd)
   user-delete <id1,id2>            Delete users
-  user-apikey <userId>             Generate OntoPlato API Key (shown once)
   business-config                  Read current business configuration
   datasource-multi <json>          Configure multiSource (business + ledger)
   praxis-multisource-save <json>   Save multiSource using the business/ledger template

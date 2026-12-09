@@ -84,6 +84,7 @@ public final class OrganizationWorld {
                         ParameterizedRowConditionExecutionTest.LEAD_CLASS)));
         userSvc = new UserSvcImpl(userDao, null, attrs.proxy(SysUserPermissionAttrDao.class), organization,
                 domainMembership, domainMembers.proxy(SysDomainMembershipDao.class),
+                new InMemoryDao<SysApiKey>(List.of()).proxy(SysApiKeyDao.class),
                 new TransactionTemplate(new PseudoTransactionManager()), EmptyLockTables.jdbcTemplate(),
                 org.mockito.Mockito.mock(io.ontomato.dataengine.service.PlatformEvents.class), GovernanceProviders.noop(), org.mockito.Mockito.mock(io.ontomato.dataengine.schedules.TaskStore.class), attributeSources);
         rowRules = new ParameterizedRowPermissionSvc(admin, userDao, domainMembership, organization,

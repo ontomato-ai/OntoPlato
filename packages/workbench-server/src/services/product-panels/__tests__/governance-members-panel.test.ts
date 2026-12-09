@@ -86,7 +86,6 @@ describe("governance members built-in panels", () => {
       const detailPanel = panels.get("builtin-product-governance-member-detail");
       expect(catalogPanel).toBeDefined();
       expect(detailPanel).toBeDefined();
-      expect(projections.size).toBe(22);
 
       // Verify catalog state & deepLink hygiene.
       expect(catalogPanel!.manifest.state.search?.deepLink).toBe(true);
@@ -102,8 +101,6 @@ describe("governance members built-in panels", () => {
         ? projections.get(listMember.target.projectionId)
         : undefined;
       expect(listProjection?.operations?.resetPassword?.operation).toEqual({ kind: "PlatformOperation", id: "users.resetPassword" });
-      expect(listProjection?.operations?.generateApiKey?.operation).toEqual({ kind: "PlatformOperation", id: "users.generateApiKey" });
-      expect(listProjection?.operations?.regenerateApiKey?.operation).toEqual({ kind: "PlatformOperation", id: "users.regenerateApiKey" });
       expect(listProjection?.operations?.revokeApiKey?.operation).toEqual({ kind: "PlatformOperation", id: "users.revokeApiKey" });
       expect(listProjection?.operations?.remove?.operation).toEqual({ kind: "PlatformOperation", id: "users.remove" });
 
@@ -120,10 +117,8 @@ describe("governance members built-in panels", () => {
       const columns = (listProjection?.config?.columns as Array<{ key: string; wrap?: boolean }>);
       expect(columns.find((col) => col.key === "roles")?.wrap).toBe(true);
       const rowActionItems = rowActionsCfg.items;
-      for (const opName of ["generateApiKey", "regenerateApiKey", "revokeApiKey"]) {
-        const item = rowActionItems.find((entry) => entry.kind === "operation" && entry.operation === opName);
-        expect(item?.hideWhenUnavailable, `catalog row action ${opName} must set hideWhenUnavailable: true`).toBe(true);
-      }
+      const revokeItem = rowActionItems.find((entry) => entry.kind === "operation" && entry.operation === "revokeApiKey");
+      expect(revokeItem?.hideWhenUnavailable, "catalog row action revokeApiKey must set hideWhenUnavailable: true").toBe(true);
 
       const rolePickerMember = catalogPanel!.manifest.members.addRolePicker;
       const rolePickerProjection = rolePickerMember && "target" in rolePickerMember && "projectionId" in rolePickerMember.target
@@ -203,13 +198,11 @@ describe("governance members built-in panels", () => {
         : undefined;
       expect(summaryProjection?.config?.bordered).toBe(true);
 
-      for (const slotName of ["generateApiKeyBtn", "regenerateApiKeyBtn", "revokeApiKeyBtn"] as const) {
-        const member = detailPanel!.manifest.members[slotName];
-        const projection = member && "target" in member && "projectionId" in member.target
-          ? projections.get(member.target.projectionId)
-          : undefined;
-        expect(projection?.config?.hideWhenUnavailable, `detail ${slotName} must set hideWhenUnavailable: true`).toBe(true);
-      }
+      const revokeMember = detailPanel!.manifest.members.revokeApiKeyBtn;
+      const revokeProjection = revokeMember && "target" in revokeMember && "projectionId" in revokeMember.target
+        ? projections.get(revokeMember.target.projectionId)
+        : undefined;
+      expect(revokeProjection?.config?.hideWhenUnavailable, "detail revokeApiKeyBtn must set hideWhenUnavailable: true").toBe(true);
 
       const detailReadNames = new Set(
         Object.values(detailPanel!.manifest.members).flatMap((member) => {

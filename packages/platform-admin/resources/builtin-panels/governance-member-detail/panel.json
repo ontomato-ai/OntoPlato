@@ -95,28 +95,6 @@
           "icon": "key-round"
         }
       },
-      "generateApiKeyBtn": {
-        "id": "builtin-product-7c2f4a19-6e8b-4d35-a910-300000000023",
-        "component": "OperationButton",
-        "target": "selected",
-        "operation": "users.generateApiKey",
-        "config": {
-          "type": "default",
-          "text": true,
-          "hideWhenUnavailable": true
-        }
-      },
-      "regenerateApiKeyBtn": {
-        "id": "builtin-product-7c2f4a19-6e8b-4d35-a910-300000000024",
-        "component": "OperationButton",
-        "target": "selected",
-        "operation": "users.regenerateApiKey",
-        "config": {
-          "type": "default",
-          "text": true,
-          "hideWhenUnavailable": true
-        }
-      },
       "revokeApiKeyBtn": {
         "id": "builtin-product-7c2f4a19-6e8b-4d35-a910-300000000025",
         "component": "OperationButton",

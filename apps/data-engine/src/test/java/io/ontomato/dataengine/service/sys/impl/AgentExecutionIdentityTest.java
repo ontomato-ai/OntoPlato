@@ -41,7 +41,7 @@ class AgentExecutionIdentityTest {
     assertEquals(new AgentExecutionIdentity.Actor("admin-a","A"),actor);
     assertThrows(AgentHttpException.class,()->identity.operator(requestWith("tk","ap2.invalid")));
     assertThrows(AgentHttpException.class,()->identity.operator(requestWith("tk",f.login("superAdmin",null))));
-    String key=f.userSvc.generateApiKey("alice","A");
+    String key=f.userSvc.createApiKey("alice", "A", "test").apiKey();
     assertEquals(new AgentExecutionIdentity.Actor("alice","A"),identity.operator(requestWith("X-API-Key",key)));
   }
   private MockHttpServletRequest requestWith(String header,String value) {
