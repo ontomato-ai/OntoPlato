@@ -25,6 +25,7 @@ import externalSource from "../../../../../packages/platform-admin/resources/bui
 import externalHtml from "../../../../../packages/platform-admin/resources/builtin-panels/external-mcp/panel.html?raw";
 import externalModule from "../../../../../packages/platform-admin/resources/builtin-panels/external-mcp/panel.mjs?raw";
 import {
+  humanIntents,
   installPlatform,
   leaveFrame,
   mountPlatformPage,
@@ -159,6 +160,7 @@ async function openBuiltPanel(
   handlers: {
     read: (request: ProductPanelReadRequest) => Response;
     readOperation?: (body: Record<string, unknown>) => Response | Promise<Response>;
+    intents?: (sent: Sent) => Response | Promise<Response> | null | undefined;
   },
 ) {
   const router = createRouter({
@@ -239,6 +241,8 @@ async function openBuiltPanel(
     if (path === "/api/panel-operations/read" && handlers.readOperation) {
       return handlers.readOperation(sent.body as Record<string, unknown>);
     }
+    const intentAnswer = handlers.intents ? await handlers.intents(sent) : null;
+    if (intentAnswer) return intentAnswer;
     if (path === "/api/product-panels/page-skill") {
       return Response.json({ pageKey: use.pageKey, applicationId: appId, useId: use.id, panelId: use.panelId, skills: [] });
     }
@@ -703,5 +707,89 @@ describe("built-in MCP settings panels", () => {
     });
     expect(root.textContent).toContain("Orders MCP");
     expect(DELETE_EXTERNAL_MCP_SERVICE).toBe("externalMcp.delete");
+  });
+
+  it("refreshes external-mcp services list after row delete via owner affected without manual refreshObjects", async () => {
+    const SERVICE_ID_1 = "11111111-1111-4111-8111-111111111111";
+    const SERVICE_ID_2 = "22222222-2222-4222-8222-222222222222";
+    let services = [
+      { id: SERVICE_ID_1, name: "Orders MCP", url: "https://orders.example/mcp" },
+      { id: SERVICE_ID_2, name: "Inventory MCP", url: "https://inventory.example/mcp" },
+    ];
+    let serviceListReads = 0;
+
+    const { root } = await openBuiltPanel(externalUse, builtExternal, {
+      read(request) {
+        const member = request.memberPath.at(-1)?.member ?? "";
+        if ("operations" in request && request.operations) {
+          if (member === "services") {
+            return Response.json({
+              status: "ready",
+              value: {
+                delete: {
+                  kind: "action",
+                  handlerRef: DELETE_EXTERNAL_MCP_SERVICE,
+                  label: "Delete",
+                  effect: "write",
+                  target: { source: "row" },
+                  inputSchema: {},
+                  resultSchema: {},
+                  batch: false,
+                },
+              },
+            });
+          }
+          return Response.json({ status: "ready", value: {} });
+        }
+        if (member === "services") {
+          serviceListReads += 1;
+          return Response.json({
+            status: "ready",
+            value: services.map((service) => ({
+              primaryKey: service.id,
+              className: EXTERNAL_MCP_SERVICE,
+              label: service.name,
+              subtitle: service.url,
+              fields: { name: service.name, url: service.url, usedBy: "Not used", headerNames: "" },
+            })),
+            rowOperations: Object.fromEntries(
+              services.map((service) => [`${EXTERNAL_MCP_SERVICE}:${service.id}`, { delete: { available: true } }]),
+            ),
+          });
+        }
+        return Response.json({ status: "empty" });
+      },
+      intents: humanIntents((_operationId, call) => {
+        if (call.target?.kind !== "object") throw new Error("Row delete expects object target");
+        const id = call.target.primaryKey;
+        services = services.filter((item) => item.id !== id);
+        return {
+          kind: "success",
+          data: {},
+          affected: {
+            objectTypes: [EXTERNAL_MCP_SERVICE],
+            objects: [{ objectType: EXTERNAL_MCP_SERVICE, primaryKey: id }],
+            removed: [{ objectType: EXTERNAL_MCP_SERVICE, primaryKey: id }],
+          },
+        };
+      }),
+    });
+
+    const deleteBtn = await vi.waitFor(() => {
+      expect(root.textContent).toContain("Orders MCP");
+      expect(root.textContent).toContain("Inventory MCP");
+      const btn = root.querySelector<HTMLButtonElement>("button[aria-label='Delete']");
+      if (!btn || btn.disabled) throw new Error("Row delete button not ready");
+      return btn;
+    });
+    const readsBeforeDelete = serviceListReads;
+    deleteBtn.click();
+
+    await vi.waitFor(() => {
+      expect(root.textContent).not.toContain("Orders MCP");
+      expect(root.textContent).toContain("Inventory MCP");
+    });
+    // Platform affected refreshed services list exactly once (no duplicate manual refreshObjects).
+    expect(serviceListReads - readsBeforeDelete).toBe(1);
   });
 });

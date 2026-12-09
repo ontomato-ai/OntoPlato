@@ -72,9 +72,7 @@ await mountPanel({
       closeDialogImmediate();
       if (target?.primaryKey) {
         void navigate(panelAddress(state.values.value.detailPath, { selected: target.primaryKey }));
-        return;
       }
-      instance.refreshObjects();
     }
 
     const copiedId = ref("");

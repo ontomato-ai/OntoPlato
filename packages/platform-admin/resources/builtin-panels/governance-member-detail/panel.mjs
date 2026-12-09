@@ -437,7 +437,6 @@ await mountPanel({
 
     function onEditSaved() {
       notify({ kind: "success", text: t("profile.saved") });
-      instance.refreshObjects();
     }
 
     async function onRemoveDone(outcome) {

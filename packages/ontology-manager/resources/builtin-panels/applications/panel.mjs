@@ -99,7 +99,6 @@ const ApplicationsCatalogPanel = {
     function onCopied(saved, result) {
       copyNameSeededFor.value = "";
       instance.state.set("copySource", null);
-      instance.refreshObjects();
       notify({ kind: "success", text: result?.message ?? t("notify.copied") });
       if (saved?.primaryKey) {
         void navigateToDetail(saved.primaryKey);
@@ -116,7 +115,6 @@ const ApplicationsCatalogPanel = {
 
     function onCreated(saved, result) {
       instance.state.set("creating", null);
-      instance.refreshObjects();
       notify({ kind: "success", text: result?.message ?? t("notify.created") });
       if (saved?.primaryKey) {
         void navigateToDetail(saved.primaryKey);

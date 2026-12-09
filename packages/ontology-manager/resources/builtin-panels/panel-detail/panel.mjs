@@ -634,7 +634,6 @@ ${gridItems}
         ...COPY_DIALOG_RESET,
         ...GRANT_DIALOG_RESET,
       });
-      instance.refreshObjects();
       await nextTick();
       void navigateBack(CATALOG_PATH);
     }
@@ -821,7 +820,6 @@ ${gridItems}
         sourceFile: null,
         memberProjection: null,
       });
-      instance.refreshObjects();
       if (createdId) {
         notify({ kind: "success", text: t("notify.copied", { id: createdId }) });
         void openAddress(panelAddress(PANEL_DETAIL_PATH, { selected: createdId }));
@@ -895,13 +893,11 @@ ${gridItems}
     function onGrantAdded(outcome) {
       if (outcome?.kind !== "success") return;
       state.setState(GRANT_DIALOG_RESET);
-      instance.refreshObjects();
     }
 
     function onShareDone(outcome) {
       if (outcome?.kind !== "success" || outcome.data?.success !== true) return;
       notify({ kind: "success", text: t("grants.updated") });
-      instance.refreshObjects();
     }
 
     // Header More dropdown actions.
@@ -934,7 +930,6 @@ ${gridItems}
 
     function onSaved() {
       state.set("detailMode", "view");
-      instance.refreshObjects();
       notify({ kind: "success", text: t("notify.saved") });
     }
 
