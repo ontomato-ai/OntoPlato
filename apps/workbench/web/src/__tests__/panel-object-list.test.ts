@@ -291,7 +291,7 @@ it("pairs zero-config SegmentedControl ordered counts with ObjectList flat statu
   expect(instance.state.values.value.selectedKnowledge).toEqual(knowledge("k-1"));
 
   // Typing search highlights matched UTF-16 ranges safely (zero raw HTML injection) in both list and summary.
-  const searchInput = element.querySelector<HTMLInputElement>('input[type="search"]')!;
+  const searchInput = element.querySelector<HTMLInputElement>('.sdk-object-list-search')!;
   searchInput.value = "Order";
   searchInput.dispatchEvent(new Event("input", { bubbles: true }));
   await vi.waitFor(() => expect(element.querySelectorAll(".sdk-object-list mark").length).toBeGreaterThan(0));
@@ -803,11 +803,12 @@ it("keeps short columns on one line, ends long text in an ellipsis, and wraps on
   await vi.waitFor(() => expect(element.querySelectorAll("tbody td")).toHaveLength(3));
   const [source, long, answer] = [...element.querySelectorAll<HTMLElement>("tbody td")];
   expect(element.querySelector(".sdk-object-list-table")?.parentElement?.classList.contains("sdk-object-list-table-wrap")).toBe(true);
-  expect(source!.className).toBe("");
+  expect(source!.classList.contains("sdk-object-list-col-shrink")).toBe(true);
+  expect(source!.title).toBe("问答");
   expect(long!.classList.contains("sdk-object-list-col-shrink")).toBe(true);
   expect(long!.title).toBe(question);
   expect(answer!.classList.contains("sdk-object-list-col-wrap")).toBe(true);
-  expect([...element.querySelectorAll<HTMLElement>("thead th")].map((th) => th.className)).toEqual(["", "sdk-object-list-col-shrink", "sdk-object-list-col-wrap"]);
+  expect([...element.querySelectorAll<HTMLElement>("thead th")].map((th) => th.className)).toEqual(["sdk-object-list-col-shrink", "sdk-object-list-col-shrink", "sdk-object-list-col-wrap"]);
 });
 
 it("applies shrink sizing and full title when a column's subtitleKey runs long even if its primary label is short", async () => {
@@ -843,11 +844,12 @@ it("applies shrink sizing and full title when a column's subtitleKey runs long e
   expect(nameCell!.title).toBe(`Panels\n${subtitle}`);
   expect(ownerCell!.classList.contains("sdk-object-list-col-shrink")).toBe(true);
   expect(ownerCell!.title).toBe(`Platform\n${detail}`);
-  expect(scopeCell!.className).toBe("");
+  expect(scopeCell!.classList.contains("sdk-object-list-col-shrink")).toBe(true);
+  expect(scopeCell!.title).toBe("Domain");
   expect([...element.querySelectorAll<HTMLElement>("thead th")].map((th) => th.className)).toEqual([
     "sdk-object-list-col-shrink",
     "sdk-object-list-col-shrink",
-    "",
+    "sdk-object-list-col-shrink",
   ]);
 });
 
@@ -2022,7 +2024,7 @@ it("selects the first item on initial load and preserves selection through serve
   await vi.waitFor(() => expect(element.querySelector(".sdk-object-list-item-btn")?.textContent).toContain("Beta Pending"));
   expect(instance.state.values.value.selected).toEqual(knowledge("k-1"));
 
-  const searchInput = element.querySelector<HTMLInputElement>('input[type="search"]')!;
+  const searchInput = element.querySelector<HTMLInputElement>('.sdk-object-list-search')!;
   searchInput.value = "nonexistent";
   searchInput.dispatchEvent(new Event("input", { bubbles: true }));
   await vi.waitFor(() => expect(element.querySelector('[data-state="empty"]')).not.toBeNull());
@@ -2236,7 +2238,7 @@ it("performs zero-request local search across nested/array fields, updates liste
   ]);
 
   // Search by nested JSON property name (simulating searching an ontology object type by one of its attribute names).
-  const searchInput = element.querySelector<HTMLInputElement>('input[type="search"]')!;
+  const searchInput = element.querySelector<HTMLInputElement>('.sdk-object-list-search')!;
   searchInput.value = "loyalty_tier";
   searchInput.dispatchEvent(new Event("input", { bubbles: true }));
   await vi.waitFor(() => expect(element.querySelectorAll(".sdk-object-list-item-btn")).toHaveLength(1));
@@ -2309,7 +2311,7 @@ it("publishes listed refs as a readonly member output and preserves selection th
   // Initial load selects the first item and hides duplicate search input when searchable=false.
   await vi.waitFor(() => expect(instance.state.values.value.selected).toEqual({ className: WORKFLOW, primaryKey: "wf-1" }));
   expect(instance.outputs.list?.listed).toEqual(rows.map(({ primaryKey }) => ({ className: WORKFLOW, primaryKey })));
-  expect(element.querySelector('input[type="search"]')).toBeNull();
+  expect(element.querySelector('.sdk-object-list-search')).toBeNull();
   expect(reads).toHaveLength(1);
 
   instance.state.set("layer", "governance");
@@ -2411,7 +2413,7 @@ it("groups rows by groupBy with live filtered counts, omits zero-count groups, s
   expect(element.querySelectorAll(".sdk-object-list-items .sdk-object-list-item-btn")).toHaveLength(4);
 
   // Local search narrows groups and omits groups whose filtered count drops to 0.
-  const searchInput = element.querySelector<HTMLInputElement>('input[type="search"]')!;
+  const searchInput = element.querySelector<HTMLInputElement>('.sdk-object-list-search')!;
   searchInput.value = "order";
   searchInput.dispatchEvent(new Event("input", { bubbles: true }));
   await vi.waitFor(() => expect(readGroups()).toEqual([{ label: "Fact", count: 2 }]));
@@ -2849,7 +2851,7 @@ it("supports child-object selection, inline child-reference cells with listSepar
   });
 
   // Local search matches child-reference labels without rendering [object Object].
-  const searchInput = element.querySelector<HTMLInputElement>('input[type="search"]')!;
+  const searchInput = element.querySelector<HTMLInputElement>('.sdk-object-list-search')!;
   searchInput.value = "Update order";
   searchInput.dispatchEvent(new Event("input"));
   await vi.waitFor(() => {
@@ -3066,7 +3068,7 @@ it("keeps primary rows usable when supplement errors or is forbidden and exposes
   const errRow = errMount.element.querySelector<HTMLTableRowElement>('tbody tr[data-row-item="true"]')!;
   const nameCell = errRow.querySelector<HTMLTableCellElement>("td:nth-child(1)")!;
   const metricCell = errRow.querySelector<HTMLTableCellElement>("td:nth-child(2)")!;
-  expect(nameCell.getAttribute("title")).toBeNull();
+  expect(nameCell.getAttribute("title")).toBe("Class 101");
   expect(metricCell.textContent?.trim()).toBe("—");
   expect(metricCell.textContent).not.toContain("0");
   expect(metricCell.getAttribute("title")).toBe("Enrollment metrics service timed out");
