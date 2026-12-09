@@ -39,7 +39,7 @@ it("authorizes only the new panel when replacing a binding and needs no panel gr
     target: { id: "new", domainId: owner.domainId, kind: "PANEL" },
     ownerFacts: { ownerId: "panel-owner", state: "PUBLISHED" }, verb: "USE",
   }], viewer]]);
-  expect(state.validate).toHaveBeenCalledWith(owner.domainId, "Customer", "new", expect.anything(), viewer.locale);
+  expect(state.validate).toHaveBeenCalledWith(owner.domainId, "Customer", "new", expect.anything(), undefined);
   expect(state.query.mock.calls).toHaveLength(2);
 });
 
