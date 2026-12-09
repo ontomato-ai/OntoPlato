@@ -31,7 +31,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.database import get_db
 from app.exceptions import AppException, BadRequestException, ForbiddenException, UnauthorizedException
-from app.models import ExternalIdentity, User
+from app.models import ExternalIdentity, Project, ProjectMember, User
 from app.models.roles import Department, Role, UserRole
 from app.time_utils import utc_now
 from core.security import create_access_token, get_password_hash
@@ -165,6 +165,21 @@ async def platform_session(payload: PlatformSessionRequest, db: AsyncSession = D
         ))
     else:
         identity.last_login_at = utc_now()
+
+    if payload.project_id:
+        project = await db.get(Project, int(payload.project_id))
+        if project is None:
+            raise BadRequestException("项目不存在或不可用")
+        member = (await db.execute(
+            select(ProjectMember).where(
+                ProjectMember.project_id == project.id,
+                ProjectMember.user_id == user.id,
+            )
+        )).scalar_one_or_none()
+        if member is None:
+            # The project is reached through the domain the platform authorised;
+            # membership only records that, it grants nothing beyond the role.
+            db.add(ProjectMember(project_id=project.id, user_id=user.id, default_identity=None))
 
     role = await _role_for(db, claims)
     binding = (await db.execute(

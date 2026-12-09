@@ -31,7 +31,7 @@ await mountPanel({
       event.source.postMessage({ type, token, requestId: requestIdValue, status, data: payload }, origin);
     }
 
-    function start() {
+    async function start() {
       if (!frame.value) return;
       clearTimeout(timer);
       phase.value = "loading";
@@ -39,6 +39,27 @@ await mountPanel({
       origin = url.origin;
       token = Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16)).join("-");
       url.searchParams.set("datagovPreviewReady", token);
+      // The module opens as the reader, not as a shared service account: exchange
+      // the platform session for a backend session before the frame loads.
+      try {
+        const platformSession = window.localStorage.getItem("data_agent_token");
+        if (platformSession) {
+          const match = /\/project\/(\d+)\//.exec(url.pathname);
+          const response = await fetch(`${url.origin}/session`, {
+            method: "POST",
+            headers: { tk: platformSession, "Content-Type": "application/json" },
+            body: JSON.stringify({ projectId: match ? Number(match[1]) : null }),
+          });
+          if (response.ok) {
+            const body = await response.json();
+            if (body && typeof body.accessToken === "string" && body.accessToken) {
+              url.searchParams.set("datagovSession", body.accessToken);
+            }
+          }
+        }
+      } catch {
+        // Fall back to the preview's own sign-in; the frame still opens.
+      }
       frame.value.src = url.href;
       timer = setTimeout(() => { phase.value = "timeout"; }, 20000);
     }

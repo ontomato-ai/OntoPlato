@@ -20,7 +20,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import urllib.parse
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 SYNC_PREFIX = '/api/v1/plugins/remote-ui/remote.data_sync_service/ui/'
 SYNC_PAGES = {'', 'start', 'start/data', 'start/semantic', 'api-sources', 'runs', 'flows', 'tools', 'execution'}
@@ -113,6 +113,11 @@ HOP_HEADERS = {'connection', 'keep-alive', 'proxy-authenticate', 'proxy-authoriz
                'te', 'trailer', 'transfer-encoding', 'upgrade', 'host'}
 
 
+def query_param(path, name):
+    values = parse_qs(urlsplit(path).query).get(name) or []
+    return values[0] if values else ""
+
+
 def proxy_api(handler, origin):
     """Forward one API request to the real DataGov backend on the same origin.
 
@@ -202,7 +207,7 @@ class UpstreamSession:
         return token
 
 
-def serve(cache, sync_root, host, port, parent_origin, dist=None, prefix='/', api_origin=None, sync_prefix=SYNC_PREFIX, session=None):
+def serve(cache, sync_root, host, port, parent_origin, dist=None, prefix='/', api_origin=None, sync_prefix=SYNC_PREFIX, session=None, session_bridge=''):
     hashed = {}
     if dist:
         for file in (dist / 'assets').iterdir():
@@ -244,7 +249,18 @@ def serve(cache, sync_root, host, port, parent_origin, dist=None, prefix='/', ap
         def send_json(self, status, data):
             self.send_body(status, 'application/json; charset=utf-8', json.dumps(data).encode())
 
+        def do_OPTIONS(self):
+            # The host page exchanges its session cross-origin; answer the
+            # preflight here so the bridge only sees the real request.
+            if session_bridge and urlsplit(self.path).path == '/session':
+                return proxy_api(self, session_bridge)
+            self.send_response(204)
+            self.send_header('Allow', 'GET, HEAD, POST, OPTIONS')
+            self.send_header('Content-Length', '0')
+            self.end_headers()
         def do_POST(self):
+            if session_bridge and urlsplit(self.path).path == '/session':
+                return proxy_api(self, session_bridge)
             if api_origin and urlsplit(self.path).path.startswith('/api/'):
                 return proxy_api(self, api_origin)
             # Do not read unknown request bodies; close HTTP/1.1 before the next request.
@@ -259,6 +275,8 @@ def serve(cache, sync_root, host, port, parent_origin, dist=None, prefix='/', ap
             if sync_root and (path == sync_prefix.rstrip('/') or path.startswith(sync_prefix)):
                 result = sync_asset(sync_root, path, sync_prefix)
                 return self.send_body(200, *result) if result else self.send_error(404)
+            if session_bridge and path == '/session':
+                return proxy_api(self, session_bridge)
             if api_origin and path.startswith('/api/'):
                 return proxy_api(self, api_origin)
             if path.startswith('/api/v1/'):
@@ -307,7 +325,12 @@ def serve(cache, sync_root, host, port, parent_origin, dist=None, prefix='/', ap
             # With a live backend the real sign-in applies; a synthetic identity
             # would make every authorized request look like a fixture user.
             preamble = b'' if api_origin else BOOTSTRAP
-            if api_origin and session is not None and session.enabled:
+            handed_over = query_param(self.path, 'datagovSession')
+            if handed_over and re.fullmatch(r'[A-Za-z0-9._-]{20,4096}', handed_over):
+                preamble += ("<script>try{localStorage.setItem('accessToken',"
+                             f"{json.dumps(handed_over)})"
+                             "}catch(e){}</script>").encode()
+            elif api_origin and session is not None and session.enabled:
                 # Migration bridge: without it the frame sits on its own sign-in page
                 # and the panel never receives the ready handshake.
                 token = session.get()
@@ -352,6 +375,7 @@ def main():
     parser.add_argument('--port', type=int, default=15174)
     parser.add_argument('--parent-origin', default='')
     parser.add_argument('--api-origin', default='')
+    parser.add_argument('--session-bridge', default='')
     args = parser.parse_args()
     if args.parent_origin and not re.fullmatch(r'https?://[A-Za-z0-9.-]+(?::[0-9]{1,5})?', args.parent_origin):
         parser.error('--parent-origin must be a single HTTP(S) origin')
@@ -387,7 +411,7 @@ def main():
         # Sign in once at start-up: otherwise the first reader's HTML request pays
         # the upstream login round trip before a single byte of the app is sent.
         session.get()
-    serve(args.cache_dir, sync_root, args.listen, args.port, args.parent_origin, dist, args.prefix, api_origin, sync_prefix, session)
+    serve(args.cache_dir, sync_root, args.listen, args.port, args.parent_origin, dist, args.prefix, api_origin, sync_prefix, session, args.session_bridge)
 
 
 if __name__ == '__main__':
