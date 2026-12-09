@@ -34,6 +34,8 @@
 | `GET /api/episteme/versions/:id/source` | 授权原文件；添加 `page` 获得 PDF、Office 或图片预览 |
 | `POST /api/episteme/actions/:operation` | 按当前调用者权限执行知识 Action |
 | `POST /api/episteme/object-knowledge` | 对象的挂载段落、文档声称和属性段落引用 |
+| `POST /api/episteme/object-backlinks` | 按对象返回当前有效版本的已确认提及；有审阅权限时另含候选提及，附原句、上下文和版本 |
+| `POST /api/episteme/document-links` | 返回指定文档版本中已确认提及的可读对象及原文依据 |
 | `POST /mcp/episteme` | Streamable HTTP MCP；每次按调用者权限生成能力清单 |
 
 上传元数据包含 `space_id`、`title`、可选 `document_id`、`document_type`、`owner_id`、`labels`、`effective_from`、`effective_to`、`review_at` 和 `activate`。生效文档超过有效期或复审日期后进入待复审列表，责任人在文档库看到提醒，并可更新复审日期。时间采用 ISO 8601；`activate: false` 将已处理版本保留为草稿。新版本上传一次只接受一个文件。
@@ -77,6 +79,18 @@ MCP 能力包括 `search_knowledge`、`get_passage`、`get_document`、`get_obje
 页面保留 `/episteme` 入口；`view=search|terms|objects|governance` 选择应用页面，`documentId` 和可选的 `passageId` 定位文档与证据。表单关闭或离开页面前会提示未保存的修改。
 
 页头的**文档处理任务**在独立侧栏中展示，任务历史不再挤占阅读器或表格。对象知识、术语编辑、提及审阅共用类下拉和对象搜索；属性术语可选择该类的既有属性。弹窗和任务侧栏独立滚动，窄窗口下控件自动换行。
+
+### 反向链接与文档关系
+
+对象知识页的「反向链接」按当前对象的类型和标识读取当前有效版本的原文。普通读者看到「已确认提及」；拥有 `review` Action 权限的审阅者另见「候选提及」，可通过「核对挂载」核对原句、修改目标对象或驳回。两类提及分开计数，文档和段落均按当前读者权限筛选。结果按来源文档分组，可折叠、按文档名称排序、按类型和原文筛选；每页显示 10 个文档分组。证据卡片统一显示版本、生效状态及位置，可单独或统一展开上下文，并高亮本次提及的准确位置。
+
+确认或纠正挂载只影响这次提及，不自动把原词加入术语表，也不采纳文档声称为业务事实。「加入别名」是独立操作，需要 `save-term` Action 权限并在术语表单中保存；已有术语不会因本次行为调整而删除。选择同名对象时应核对类型、标识和可见属性。
+
+阅读器的「文档关系」以当前阅读版本为起点，默认仅展示已确认提及的对象；选择一个对象后，展开同一空间中共同提到它的其他当前有效文档。选择文档可并列核对来源文档和相关文档的原文依据，再打开相应版本。连线表示「提及」，不代表两份文档互相引用，也不表示业务事实。关系视图使用完整阅读区，可在关系图和列表间切换，并保留当前选择。对象支持按名称、类型和标识搜索，相关文档支持类型计数和原文筛选；每列每页显示 8 项，可翻页访问全部可读结果。悬停或聚焦对象会高亮连接；连线支持鼠标及键盘操作，点击相关文档的连线可定位到关联依据。窄屏下节点纵向排列，证据分栏自动堆叠。筛选或切换版本后，不再展示已离开当前结果的文档证据。
+
+交互参考 Obsidian 官方的 [Backlinks](https://help.obsidian.md/plugins/backlinks)、[Graph view](https://help.obsidian.md/plugins/graph) 和 [Page preview](https://help.obsidian.md/plugins/page-preview)，同时保留致知的权限、版本与事实边界。
+
+`object-backlinks` 请求包含 `space_id`、`class_name`、`object_id`；`document-links` 请求包含 `document_id` 和可选 `version_id`。响应中的 `quoteStart` 和 `quoteEnd` 是原段落字符串中的 UTF-16 起止偏移（结束位置不包含在内），用于准确高亮重复出现的词。历史引用保留 `versionId`，即使对应段落已不可读，也不会改为展示当前版本作为该引用的依据。候选面板仅列出现有抽取产生的待确认提及，不扫描或创建新的提及。笔记编辑、个人空间、专题画板和 Markdown 库导出尚未提供。
 
 ## P1：问答、结构化证据与知识治理
 

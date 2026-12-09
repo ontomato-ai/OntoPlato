@@ -571,16 +571,6 @@ public class EpistemeActions implements NativeActionExecutor {
             validatePredicate(domain, type, body.getString("property_name")); authority.require(user, type, id);
             authority.requireProperty(user, type, body.getString("property_name"));
             jdbc.update("UPDATE " + table(domain, kind) + " SET target_class=?,target_id=?,property_name=? WHERE id=?", type, id, body.getString("property_name"), row.get("id"));
-            var passage = one(domain, "passage", (String) row.get("passage_id"));
-            String text = (String) passage.get("text");
-            String alias = text.substring(((Number) row.get("start_offset")).intValue(), ((Number) row.get("end_offset")).intValue());
-            String termId = digest(passage.get("space_id") + ":" + alias + ":" + type + ":" + id);
-            var space = one(domain, "space", (String) passage.get("space_id"));
-            var sourceLabels = JSON.parseArray((String) passage.get("labels"), String.class);
-            var spaceLabels = JSON.parseArray((String) space.get("labels"), String.class);
-            if ("confirmed".equals(state) && spaceLabels.containsAll(sourceLabels)
-                && jdbc.queryForObject("SELECT COUNT(*) FROM " + table(domain, "term") + " WHERE id=?", Integer.class, termId) == 0)
-                insert(domain, "term", JSONObject.of("id", termId, "space_id", passage.get("space_id"), "text", alias, "language", "und", "target_kind", "object", "target_class", type, "target_id", id, "source", "review"));
         }
         jdbc.update("UPDATE " + table(domain, kind) + " SET state=?,confirmed_by=? WHERE id=?", state, user.getId(), row.get("id"));
         if ("mention".equals(kind)) updateBusinessReference(domain, String.valueOf(row.get("id")));

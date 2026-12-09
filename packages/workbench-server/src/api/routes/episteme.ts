@@ -122,6 +122,14 @@ epistemeRouter.post("/object-options", wrap(async (req, res) => {
   const input = z.object({ class_name: z.string().min(1), query: z.string().max(200).default(""), limit: z.number().int().min(1).max(50).default(30) }).strict().parse(req.body);
   res.json(await epistemePost(caller(req), "object-options", input));
 }));
+epistemeRouter.post("/object-backlinks", wrap(async (req, res) => {
+  const input = z.object({ space_id: z.string().min(1), class_name: z.string().min(1), object_id: z.string().min(1) }).strict().parse(req.body);
+  res.json(await epistemePost(caller(req), "object-backlinks", input));
+}));
+epistemeRouter.post("/document-links", wrap(async (req, res) => {
+  const input = z.object({ document_id: z.string().min(1), version_id: z.string().min(1).optional() }).strict().parse(req.body);
+  res.json(await epistemePost(caller(req), "document-links", input));
+}));
 epistemeRouter.post("/object-knowledge", wrap(async (req, res) => {
   const input = z.object({ space_id: z.string().min(1), class_name: z.string().min(1), object_id: z.string().min(1) }).strict().parse(req.body);
   const current = caller(req);

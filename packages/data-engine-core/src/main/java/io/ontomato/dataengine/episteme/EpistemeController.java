@@ -217,6 +217,18 @@ public class EpistemeController {
         return facts;
     }
 
+    @PostMapping("/episteme/object-backlinks")
+    public Object objectBacklinks(@RequestBody Map<String, Object> input, HttpServletRequest request) {
+        var allowed = capabilities();
+        return new EpistemeLinks(reads).backlinks(queryAccess.access(request), JSONObject.from(input),
+            allowed.containsKey("review"), allowed.containsKey("save-term"));
+    }
+
+    @PostMapping("/episteme/document-links")
+    public Object documentLinks(@RequestBody Map<String, Object> input, HttpServletRequest request) {
+        return new EpistemeLinks(reads).documentLinks(queryAccess.access(request), JSONObject.from(input));
+    }
+
     @PostMapping("/episteme/object-knowledge")
     public Object objectKnowledge(@RequestBody Map<String, Object> input, HttpServletRequest request) {
         var access = queryAccess.access(request); var body = JSONObject.from(input);

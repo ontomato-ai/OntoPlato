@@ -166,3 +166,15 @@ Source: `packages/data-engine-core/src/main/resources/applications/ontology.json
 | 知识体检 | Health checks | `apps/workbench/web/src/episteme/text.ts` | Evidence health findings. |
 | 反馈审阅 | Feedback review | `apps/workbench/web/src/episteme/text.ts` | Knowledge feedback review queue. |
 | 知识缺口 | Knowledge gaps | `apps/workbench/web/src/episteme/text.ts` | Aggregated recorded unanswered questions. |
+| 反向链接 | Backlinks | `packages/workbench-ui/src/features/episteme/ObjectBacklinks.vue` | Object-side source mentions. |
+| 已确认提及 | Confirmed mentions | `packages/workbench-ui/src/features/episteme/ObjectBacklinks.vue` | Confirmed source links, not adopted facts. |
+| 候选提及 | Candidate mentions | `packages/workbench-ui/src/features/episteme/ObjectBacklinks.vue` | Existing extraction proposals available to reviewers. |
+| 核对挂载 | Review link | `packages/workbench-ui/src/features/episteme/ObjectBacklinks.vue` | Review one mention and its object identity. |
+| 加入别名 | Add alias | `packages/workbench-ui/src/features/episteme/ObjectBacklinks.vue` | Open a separate term form. |
+| 打开原文 | Open source | `packages/workbench-ui/src/features/episteme/KnowledgeEvidence.vue` | Open the cited passage and version. |
+| 文档关系 | Document connections | `apps/workbench/web/src/episteme/text.ts` | Local graph through confirmed object mentions. |
+| 关系图 | Graph | `apps/workbench/web/src/episteme/DocumentLinks.vue` | Local document connection view. |
+| 列表 | List | `apps/workbench/web/src/episteme/DocumentLinks.vue` | Alternative connection view. |
+| 展开上下文 | Show context | `packages/workbench-ui/src/features/episteme/KnowledgeEvidence.vue` | Source text and readable neighbors. |
+| 折叠分组 | Collapse groups | `packages/workbench-ui/src/features/episteme/ObjectBacklinks.vue` | Collapse source document groups. |
+| 展开分组 | Expand groups | `packages/workbench-ui/src/features/episteme/ObjectBacklinks.vue` | Expand source document groups. |

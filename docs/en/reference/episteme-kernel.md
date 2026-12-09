@@ -34,6 +34,8 @@ Installation creates a separate PostgreSQL schema in the platform database and m
 | `GET /api/episteme/versions/:id/source` | Authorized original file; add `page` for a PDF, Office, or image preview |
 | `POST /api/episteme/actions/:operation` | Execute a knowledge Action under the current caller's permissions |
 | `POST /api/episteme/object-knowledge` | Linked passages, document claims, and property passage references |
+| `POST /api/episteme/object-backlinks` | Confirmed mentions in current effective versions for an object; reviewers also receive candidates, with quotations, context, and versions |
+| `POST /api/episteme/document-links` | Readable objects with confirmed mentions and source evidence in a selected document version |
 | `POST /mcp/episteme` | Streamable HTTP MCP; capabilities generated under caller authorization on every request |
 
 Upload metadata contains `space_id`, `title`, and optional `document_id`, `document_type`, `owner_id`, `labels`, `effective_from`, `effective_to`, `review_at`, and `activate`. Active documents past their validity or review date enter the review-due list; their owner sees a notice in the document library and can update the review date. Dates use ISO 8601; `activate: false` retains the processed version as a draft. A new version upload accepts one file.
@@ -77,6 +79,18 @@ Open a document name to read its source or text on the left and switch between P
 The entry remains `/episteme`; `view=search|terms|objects|governance` selects an application page, while `documentId` and optional `passageId` locate a document and evidence. Closing or leaving an edited form prompts for unsaved changes.
 
 The page header opens **Document processing** in a separate drawer, keeping task history out of the reader and tables. Class/object selectors are shared by Object knowledge, term editing, and mention review; property terms select an existing property of the chosen class. Dialogs and the task drawer scroll independently, and controls stack in narrow windows.
+
+### Backlinks and document connections
+
+**Backlinks** on the Object knowledge page reads current effective source versions for the selected object type and identifier. Readers see **Confirmed mentions**; reviewers with the `review` Action permission also see **Candidate mentions** and can use **Review link** to check quotations, change the target object, or reject a mention. Counts are separate, and documents and passages are filtered by the current reader's permissions. Results are grouped by source document, with collapse controls, document-name sorting, and filters for type and source text; each page contains 10 document groups. Evidence consistently shows the version, publication state, and location. Expand context individually or across results, with the exact mention highlighted.
+
+Confirming or correcting a link affects only that mention. It does not automatically add its wording to Terms or adopt a document claim as a business fact. **Add alias** is a separate operation requiring the `save-term` Action permission and a save in the term form; existing terms are retained. Check the type, identifier, and readable properties when choosing between objects with the same name.
+
+**Document connections** in the reader starts from the version being read and initially shows only objects with confirmed mentions. Selecting an object expands other current effective documents in the same space that mention it. Selecting a document shows evidence from both sources and lets readers open the corresponding versions. Lines mean “Mention”, not document-to-document citations or business facts. Connections use the full reading area. Switching between **Graph** and **List** retains the selection. Search objects by name, type, or identifier; filter related documents by type or source text. Each column shows 8 items per page, with pagination to reach all readable results. Hovering or focusing an object highlights its connections. Lines support mouse and keyboard interaction; selecting a related document's line brings its evidence into view. Narrow windows stack nodes and evidence columns vertically. Changing a filter or version clears evidence that no longer belongs to the displayed results.
+
+Interactions reference Obsidian's official [Backlinks](https://help.obsidian.md/plugins/backlinks), [Graph view](https://help.obsidian.md/plugins/graph), and [Page preview](https://help.obsidian.md/plugins/page-preview) while preserving Episteme's permission, version, and fact boundaries.
+
+The `object-backlinks` request contains `space_id`, `class_name`, and `object_id`; `document-links` contains `document_id` and optional `version_id`. Response fields `quoteStart` and `quoteEnd` are UTF-16 offsets into the source paragraph, with an exclusive end, for highlighting the correct occurrence of repeated text. Historical citations preserve `versionId`; an unavailable cited passage does not cause the current version to be substituted as evidence. Candidate mentions are existing extraction proposals; the panel does not scan for or create new mentions. Note editing, personal spaces, evidence boards, and Markdown vault export are not provided.
 
 ## P1: Answers, structured evidence, and governance
 

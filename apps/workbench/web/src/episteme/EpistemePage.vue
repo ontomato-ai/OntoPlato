@@ -8,9 +8,10 @@ import { randomId } from "@ontomato/contracts/random-id";
 import { readRuntimeConfig } from "@ontomato/platform-web";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { BookOpen, Files, Search, Tags, Network, Upload, RefreshCw, Download, Pencil, Plus, X, FileText, ArrowUpRight, ListChecks, ChevronRight } from "lucide-vue-next";
-import { ObjectKnowledge } from "@ontomato/workbench-ui/features/episteme";
+import { ObjectKnowledge, ObjectBacklinks, KnowledgeEvidence } from "@ontomato/workbench-ui/features/episteme";
 import type { BusinessDefinition } from "@ontomato/contracts/business-definitions";
-import type { KnowledgeCitation } from "@ontomato/contracts/episteme";
+import type { KnowledgeCitation, KnowledgeBacklink } from "@ontomato/contracts/episteme";
+import DocumentLinks from "./DocumentLinks.vue";
 import KnowledgeAnswerPanel from "./KnowledgeAnswerPanel.vue";
 import GovernancePanel from "./GovernancePanel.vue";
 import StructuredTable from "./StructuredTable.vue";
@@ -59,7 +60,7 @@ watch(() => activePassage.value?.image_ref ? activePassage.value.id : "", async 
   } catch { /* The source view remains available when the standalone image cannot load. */ }
 });
 const libraryLink = computed(() => router.resolve({ path: "/episteme", query: {
-  documentId: selected.value?.document.id, ...(selectedPassage.value ? { passageId: selectedPassage.value } : {}),
+  documentId: selected.value?.document.id, versionId: version.value, ...(selectedPassage.value ? { passageId: selectedPassage.value } : {}),
 } }).href);
 const pending = ref<Row[]>([]);
 const governancePanel = ref<{ refresh: () => Promise<void>; beforeLeave: () => Promise<boolean> } | null>(null);
@@ -88,6 +89,9 @@ function showPassageCitation(documentId: string, passageId: string, title?: stri
   });
 }
 async function showAnswerCitation(source: KnowledgeCitation) {
+  if (source.kind === "passage" && source.documentId) {
+    source = { ...source, href: "/episteme?" + new URLSearchParams({ documentId: source.documentId, passageId: source.id, ...(source.versionId ? { versionId: source.versionId } : {}) }) };
+  }
   answerCitation.value = source;
   factData.value = undefined;
   factError.value = "";
@@ -184,17 +188,40 @@ const dialog = ref<"upload" | "metadata" | "term" | null>(null), baseline = ref(
 const files = ref<File[]>([]), uploadTarget = ref(""), activate = ref(true), dragging = ref(false);
 const emptyMetadata = (): DocumentFieldsValue => ({ title: "", document_type: "manual", owner_id: "", labels: [], effective_from: "", effective_to: "", review_at: "" });
 const metadata = ref(emptyMetadata());
+const backlinksPanel = ref<{ refresh: () => Promise<void> }>();
+const linkReview = ref<KnowledgeBacklink>();
+const linkClass = ref(""), linkObject = ref(""), linkProperty = ref(""), linkBaseline = ref("");
+const linkSnapshot = () => JSON.stringify([linkClass.value, linkObject.value, linkProperty.value]);
+function openLinkReview(link: KnowledgeBacklink) {
+  linkClass.value = objectTarget.value!.className; linkObject.value = objectTarget.value!.objectId;
+  linkProperty.value = link.propertyName ?? ""; linkReview.value = link; linkBaseline.value = linkSnapshot();
+}
+async function saveLinkReview(state: string) {
+  const link = linkReview.value;
+  if (!link) return;
+  await request("/actions/review", { kind: "mention", id: link.id, document_id: link.documentId, state,
+    target_class: linkClass.value, target_id: linkObject.value, property_name: linkProperty.value || undefined });
+  linkReview.value = undefined;
+  await backlinksPanel.value?.refresh();
+}
+function addLinkAlias(link: KnowledgeBacklink) {
+  openTerm();
+  term.value.text = link.quote;
+  term.value.target_class = objectTarget.value!.className;
+  term.value.target_id = objectTarget.value!.objectId;
+}
+watch(objectTarget, () => { linkReview.value = undefined; });
 const emptyTerm = () => ({ text: "", target_class: "", target_id: "", target_kind: "object", language: locale.value.startsWith("zh") ? "zh" : "en" });
 const term = ref(emptyTerm()), editingTermId = ref("");
 const formSnapshot = () => JSON.stringify({ metadata: metadata.value, term: term.value, files: files.value.map(file => [file.name, file.size, file.lastModified]), target: uploadTarget.value, activate: activate.value });
-const dirty = () => !!dialog.value && baseline.value !== formSnapshot();
+const dirty = () => !!dialog.value && baseline.value !== formSnapshot() || !!linkReview.value && linkBaseline.value !== linkSnapshot();
 async function discardDialog() {
   if (busy.value) return false;
   if (dirty() && !await confirmDanger(t("discardHint"), t("discardTitle"), { confirmButtonText: t("discard"), cancelButtonText: t("cancel") })) return false;
-  dialog.value = null;
+  dialog.value = null; linkReview.value = undefined;
   return true;
 }
-useUnsavedChanges({ dirty, paths: () => [route.value.path], guardSamePath: async () => !dialog.value || await discardDialog() });
+useUnsavedChanges({ dirty, paths: () => [route.value.path], guardSamePath: async () => !dialog.value && !linkReview.value || await discardDialog() });
 function beforeDialogClose(done: () => void) { void discardDialog().then(ok => { if (ok) done(); }); }
 function showDialog(kind: "upload" | "metadata" | "term") { dialog.value = kind; baseline.value = formSnapshot(); }
 function openUpload(target = "") {
@@ -241,7 +268,7 @@ async function refresh() {
   else { documents.value = []; terms.value = []; }
 }
 async function changeSpace(id: string) { if (governancePanel.value && !await governancePanel.value.beforeLeave()) return; space.value = id; results.value = []; reviewedAnswers.value = []; searched.value = false; objectTarget.value = null; await run(refresh); }
-async function navigate(id: string) { if (dialog.value && !await discardDialog()) return; await router.push({ path: route.value.path, query: id === "documents" ? {} : { view: id } }); }
+async function navigate(id: string) { if ((dialog.value || linkReview.value) && !await discardDialog()) return; await router.push({ path: route.value.path, query: id === "documents" ? {} : { view: id } }); }
 function setSelected(data: Row) {
   selected.value = data;
   pending.value = [...data.mentions.map((row: Row) => ({ ...row, kind: "mention" })), ...data.assertions.map((row: Row) => ({ ...row, kind: "assertion" }))].filter(row => ["proposed", "needs_recheck", "evidence_lost", "conflict"].includes(row.state));
@@ -249,8 +276,8 @@ function setSelected(data: Row) {
 async function loadDocument(id: string, passage?: string, preferredVersion?: string) {
   setSelected(await request(`/documents/${encodeURIComponent(id)}`));
   if (space.value !== selected.value!.document.space_id) { space.value = selected.value!.document.space_id; if (!props.embedded) await refresh(); }
-  version.value = selected.value!.passages.find((row: Row) => row.id === passage)?.version_id
-    ?? preferredVersion
+  version.value = preferredVersion
+    ?? selected.value!.passages.find((row: Row) => row.id === passage)?.version_id
     ?? selected.value!.document.current_version_id ?? versions.value[0]?.id ?? "";
   selectedPassage.value = passage ?? visiblePassages.value[0]?.id ?? "";
   diffFrom.value = ""; differences.value = []; compared.value = false; readerTab.value = "passages";
@@ -264,7 +291,7 @@ function scrollToPassage() {
 async function selectPassage(id: string) { selectedPassage.value = id; await nextTick(); scrollToPassage(); }
 function sourceBlockTag(text: string) { return /^(#{1,6})\s/.test(text) ? "h3" : "p"; }
 function sourceBlockText(text: string) { return /\.(?:md|markdown)$/i.test(currentVersion.value?.filename ?? "") ? text.replace(/^#{1,6}\s+/, "") : text; }
-watch(() => [route.value.query.documentId, route.value.query.passageId], async () => { if (!props.embedded && ready.value && typeof route.value.query.documentId === "string") await run(() => loadDocument(String(route.value.query.documentId), typeof route.value.query.passageId === "string" ? route.value.query.passageId : undefined)); });
+watch(() => [route.value.query.documentId, route.value.query.passageId, route.value.query.versionId], async () => { if (!props.embedded && ready.value && typeof route.value.query.documentId === "string") await run(() => loadDocument(String(route.value.query.documentId), typeof route.value.query.passageId === "string" ? route.value.query.passageId : undefined, typeof route.value.query.versionId === "string" ? route.value.query.versionId : undefined)); });
 watch(version, () => { if (!visiblePassages.value.some(row => row.id === selectedPassage.value)) selectedPassage.value = visiblePassages.value[0]?.id ?? ""; differences.value = []; compared.value = false; });
 async function install() { await request("/install", {}); await refresh(); if (!spaces.value.length) { const initial = await request("/actions/save-space", { title: t("space") }); space.value = initial.id; await refresh(); } }
 function addFiles(incoming: File[]) {
@@ -380,7 +407,7 @@ const more = computed<PlatformPageAction[]>(() => isReader.value ? [
   { id: "version", label: t("newVersion"), onClick: () => openUpload(selected.value!.document.id) },
   { id: "offline", label: t("takeOffline"), danger: true, disabled: busy.value || selected.value!.document.state !== "active", onClick: () => run(() => lifecycle("offline")) },
 ] : [{ id: "sync-model", label: t("syncModel"), onClick: () => run(async () => { await request("/refresh-model", {}); ElMessage.success(t("modelSynced")); }) }]);
-onMounted(async () => { if (props.embedded) return; await run(async () => { await refresh(); if (typeof route.value.query.documentId === "string") await loadDocument(route.value.query.documentId, typeof route.value.query.passageId === "string" ? route.value.query.passageId : undefined); }); ready.value = true; await pollTasks(true); });
+onMounted(async () => { if (props.embedded) return; await run(async () => { await refresh(); if (typeof route.value.query.documentId === "string") await loadDocument(route.value.query.documentId, typeof route.value.query.passageId === "string" ? route.value.query.passageId : undefined, typeof route.value.query.versionId === "string" ? route.value.query.versionId : undefined); }); ready.value = true; await pollTasks(true); });
 
 // Citation navigation owns its load so a newer click cannot be dropped by an earlier request.
 watch(() => props.address, async (_, _previous, onCleanup) => {
@@ -396,7 +423,7 @@ watch(() => props.address, async (_, _previous, onCleanup) => {
     if (!current) return;
     setSelected(data);
     space.value = data.document.space_id;
-    version.value = data.passages.find((row: Row) => row.id === passageId)?.version_id ?? data.document.current_version_id ?? versions.value[0]?.id ?? "";
+    version.value = typeof route.value.query.versionId === "string" ? route.value.query.versionId : data.passages.find((row: Row) => row.id === passageId)?.version_id ?? data.document.current_version_id ?? versions.value[0]?.id ?? "";
     selectedPassage.value = typeof passageId === "string" ? passageId : visiblePassages.value[0]?.id ?? "";
     ready.value = true;
     await nextTick(); scrollToPassage();
@@ -473,12 +500,12 @@ watch(citationTab, async () => { await nextTick(); scrollToPassage(); });
           </div>
           <div class="reader-toolbar platform-page-gutter"><el-select v-model="version" :aria-label="t('version')"><el-option v-for="item in versions" :key="item.id" :value="item.id" :label="versionOptionLabel(item)" /></el-select><el-tag v-if="currentVersionState === 'failed'" type="danger" effect="light">{{ t('processingFailed') }}</el-tag><el-tag v-else-if="currentVersionState !== 'indexed'" type="info" effect="light">{{ t('processing') }}</el-tag><el-tag v-else-if="version !== selected!.document.current_version_id" type="warning" effect="light">{{ t('oldVersion') }}</el-tag><el-tag v-else size="small" effect="light" :type="selected!.document.state === 'active' ? 'success' : 'info'">{{ stateLabel(selected!.document.state) }}</el-tag></div>
           <div v-if="currentVersionState === 'failed' && currentVersionError" class="error-banner platform-page-gutter"><el-alert :title="currentVersionError" type="error" show-icon :closable="false" /></div>
-          <div class="reader-columns">
-            <section v-show="!embedded || citationTab === 'source'" class="original-pane" :aria-label="t('source')"><div class="pane-heading"><h2>{{ t('source') }}</h2><span v-if="location.page" class="muted">{{ locationLabel(activePassage?.location) }}</span></div><div v-loading="sourceLoading" class="original-scroll"><el-alert v-if="sourceError" :title="sourceError" type="warning" :closable="false" /><div v-if="sourceUrl" class="source-preview"><img :src="sourceUrl" :alt="t('source')" @load="event => { sourceWidth = (event.target as HTMLImageElement).naturalWidth; sourceHeight = (event.target as HTMLImageElement).naturalHeight; }" /><div v-if="location.bbox" class="source-highlight" :style="sourceStyle" /></div><div v-else-if="!sourceLoading" class="text-document"><div class="text-document-title"><FileText :size="20" /><h2>{{ currentVersion?.filename }}</h2></div><article v-for="passage in visiblePassages" :id="`source-${passage.id}`" :key="passage.id" class="text-source-passage" :class="{ selected: passage.id === selectedPassage }"><component :is="sourceBlockTag(passage.text)" class="reading-text">{{ sourceBlockText(passage.text) }}</component></article><el-empty v-if="!visiblePassages.length" :description="currentVersionState === 'failed' ? t('processingFailed') : currentVersionState !== 'indexed' ? t('processing') : t('noPassages')" /></div></div></section>
-            <section v-show="!embedded || citationTab === 'passages'" class="evidence-pane"><el-tabs v-if="!embedded" v-model="readerTab" class="reader-tabs"><el-tab-pane :label="`${t('passages')} (${visiblePassages.length})`" name="passages" /><el-tab-pane :label="`${t('review')} (${visibleReview.length})`" name="review" /><el-tab-pane :label="t('compare')" name="compare" /></el-tabs>
+          <div class="reader-columns" :class="{ 'connections-view': !embedded && readerTab === 'links' }">
+            <section v-show="embedded ? citationTab === 'source' : readerTab !== 'links'" class="original-pane" :aria-label="t('source')"><div class="pane-heading"><h2>{{ t('source') }}</h2><span v-if="location.page" class="muted">{{ locationLabel(activePassage?.location) }}</span></div><div v-loading="sourceLoading" class="original-scroll"><el-alert v-if="sourceError" :title="sourceError" type="warning" :closable="false" /><div v-if="sourceUrl" class="source-preview"><img :src="sourceUrl" :alt="t('source')" @load="event => { sourceWidth = (event.target as HTMLImageElement).naturalWidth; sourceHeight = (event.target as HTMLImageElement).naturalHeight; }" /><div v-if="location.bbox" class="source-highlight" :style="sourceStyle" /></div><div v-else-if="!sourceLoading" class="text-document"><div class="text-document-title"><FileText :size="20" /><h2>{{ currentVersion?.filename }}</h2></div><article v-for="passage in visiblePassages" :id="`source-${passage.id}`" :key="passage.id" class="text-source-passage" :class="{ selected: passage.id === selectedPassage }"><component :is="sourceBlockTag(passage.text)" class="reading-text">{{ sourceBlockText(passage.text) }}</component></article><el-empty v-if="!visiblePassages.length" :description="currentVersionState === 'failed' ? t('processingFailed') : currentVersionState !== 'indexed' ? t('processing') : t('noPassages')" /></div></div></section>
+            <section v-show="!embedded || citationTab === 'passages'" class="evidence-pane"><el-tabs v-if="!embedded" v-model="readerTab" class="reader-tabs"><el-tab-pane :label="`${t('passages')} (${visiblePassages.length})`" name="passages" /><el-tab-pane :label="`${t('review')} (${visibleReview.length})`" name="review" /><el-tab-pane :label="t('compare')" name="compare" /><el-tab-pane :label="t('localGraph')" name="links" /></el-tabs>
               <div class="evidence-scroll" :aria-label="embedded ? t('citedPassages') : undefined">
-                <template v-if="readerTab === 'passages'"><el-empty v-if="!visiblePassages.length" :description="currentVersionState === 'failed' ? t('processingFailed') : currentVersionState !== 'indexed' ? t('processing') : t('noPassages')" /><article v-for="(passage, index) in visiblePassages" :id="`passage-${passage.id}`" :key="passage.id" class="passage" :class="{ highlighted: passage.id === selectedPassage }" :data-selected="passage.id === selectedPassage"><button type="button" class="text-link passage-heading" :aria-pressed="passage.id === selectedPassage" @click="selectPassage(passage.id)"><span class="passage-number">{{ String(index + 1).padStart(2, '0') }}</span>{{ heading(passage.heading_path) || t('passages') }}</button><img v-if="passage.id === selectedPassage && passageImage" class="passage-image" :src="passageImage" :alt="t('source')" /><el-tag v-if="passage.description_state === 'generated'" size="small" effect="light">{{ t('visualDescription') }}</el-tag><StructuredTable v-if="passage.kind === 'table' && passage.structure_json && passage.structure_json !== 'null'" :value="passage.structure_json" /><span v-else class="reading-text">{{ passage.text }}</span><span class="source-caption">{{ locationLabel(passage.location) }}</span></article></template>
-                <template v-else-if="readerTab === 'review'"><el-empty v-if="!visibleReview.length" :description="t('noReview')"><p>{{ t('noReviewHint') }}</p></el-empty><article v-for="row in visibleReview" :key="row.id" class="review-item"><h3>{{ t(row.kind === 'mention' ? 'mention' : 'claim') }}</h3><el-tag v-if="row.state !== 'proposed'" type="warning" effect="light" size="small">{{ t(row.state as EpistemeTextKey) }}</el-tag><p v-if="row.state !== 'proposed'" class="reading-text">{{ selected?.passages.find((passage: Row) => passage.id === row.passage_id)?.text }}</p><p v-if="row.kind === 'assertion'" class="reading-text">{{ row.subject_class }} · {{ row.subject_id }}<br />{{ row.predicate }}: {{ row.value_json || row.object_id }}</p><el-form v-else label-position="top"><ObjectPicker v-model:class-name="row.target_class" v-model:object-id="row.target_id" v-model:property-name="row.property_name" show-property @error="error = $event" /></el-form><div class="review-actions"><el-button type="primary" :disabled="['needs_recheck', 'evidence_lost'].includes(row.state) || row.kind === 'mention' && (!row.target_class || !row.target_id)" @click="run(() => review(row, 'confirmed'))">{{ t('confirm') }}</el-button><el-button @click="run(() => review(row, 'rejected'))">{{ t('reject') }}</el-button></div></article></template>
+                <DocumentLinks v-if="!embedded && readerTab === 'links'" :document-id="selected!.document.id" :document-title="selected!.document.title" :version-id="version" :space-id="space" :request="request" @open="value => showPassageCitation(value.documentId, value.passageId, undefined, value.versionId)" /><template v-else-if="readerTab === 'passages'"><el-empty v-if="!visiblePassages.length" :description="currentVersionState === 'failed' ? t('processingFailed') : currentVersionState !== 'indexed' ? t('processing') : t('noPassages')" /><article v-for="(passage, index) in visiblePassages" :id="`passage-${passage.id}`" :key="passage.id" class="passage" :class="{ highlighted: passage.id === selectedPassage }" :data-selected="passage.id === selectedPassage"><button type="button" class="text-link passage-heading" :aria-pressed="passage.id === selectedPassage" @click="selectPassage(passage.id)"><span class="passage-number">{{ String(index + 1).padStart(2, '0') }}</span>{{ heading(passage.heading_path) || t('passages') }}</button><img v-if="passage.id === selectedPassage && passageImage" class="passage-image" :src="passageImage" :alt="t('source')" /><el-tag v-if="passage.description_state === 'generated'" size="small" effect="light">{{ t('visualDescription') }}</el-tag><StructuredTable v-if="passage.kind === 'table' && passage.structure_json && passage.structure_json !== 'null'" :value="passage.structure_json" /><span v-else class="reading-text">{{ passage.text }}</span><span class="source-caption">{{ locationLabel(passage.location) }}</span></article></template>
+                <template v-else-if="readerTab === 'review'"><el-empty v-if="!visibleReview.length" :description="t('noReview')"><p>{{ t('noReviewHint') }}</p></el-empty><article v-for="row in visibleReview" :key="row.id" class="review-item"><h3>{{ t(row.kind === 'mention' ? 'mention' : 'claim') }}</h3><el-tag v-if="row.state !== 'proposed'" type="warning" effect="light" size="small">{{ t(row.state as EpistemeTextKey) }}</el-tag><p v-if="row.state !== 'proposed'" class="reading-text">{{ selected?.passages.find((passage: Row) => passage.id === row.passage_id)?.text }}</p><p v-if="row.kind === 'assertion'" class="reading-text">{{ row.subject_class }} · {{ row.subject_id }}<br />{{ row.predicate }}: {{ row.value_json || row.object_id }}</p><el-form v-else label-position="top"><ObjectPicker v-model:class-name="row.target_class" v-model:object-id="row.target_id" v-model:property-name="row.property_name" show-property @error="error = $event" /></el-form><div class="review-actions"><el-button type="primary" :disabled="['needs_recheck', 'evidence_lost'].includes(row.state) || row.kind === 'mention' && (!row.target_class || !row.target_id)" @click="run(() => review(row, 'confirmed'))">{{ t('confirmed') }}</el-button><el-button @click="run(() => review(row, 'rejected'))">{{ t('reject') }}</el-button></div></article></template>
                 <template v-else><el-empty v-if="versions.length < 2" :description="t('onlyVersion')" /><template v-else><el-form label-position="top" class="compare-form"><el-form-item :label="t('compareFrom')"><el-select v-model="diffFrom"><el-option v-for="item in versions.filter(row => row.id !== version)" :key="item.id" :value="item.id" :label="`${t('version')} ${item.version_no}`" /></el-select></el-form-item><el-button type="primary" :disabled="!diffFrom" @click="run(compareVersions)">{{ t('compare') }}</el-button><p class="muted">{{ t('compareHint') }}</p></el-form><el-empty v-if="compared && !differences.length" :description="t('unchanged')" /><article v-for="(difference, index) in differences" :key="index" class="difference"><el-tag :type="difference.kind === 'added' ? 'success' : difference.kind === 'deleted' ? 'danger' : 'info'" size="small">{{ t((difference.kind === 'deleted' ? 'removed' : difference.kind) as EpistemeTextKey) }}</el-tag><p v-if="difference.before" class="reading-text diff-before">− {{ difference.before.text }}</p><p v-if="difference.after" class="reading-text diff-after">+ {{ difference.after.text }}</p></article></template></template>
               </div>
             </section>
@@ -486,7 +513,7 @@ watch(citationTab, async () => { await nextTick(); scrollToPassage(); });
         </section>
         <section v-else-if="!embedded && view === 'governance'" class="page-body platform-page-gutter"><GovernancePanel ref="governancePanel" :space-id="space" :request="request" @open="(id, passage) => passage ? showPassageCitation(id, passage) : openDocument(id)" @cite="showAnswerCitation" /></section>
         <section v-else-if="!embedded && view === 'terms'" class="page-body platform-page-gutter"><div class="filter-bar"><el-input v-model="termQuery" class="query-input" clearable :placeholder="t('filterTerms')" :aria-label="t('filterTerms')"><template #prefix><Search :size="15" /></template></el-input><span class="catalog-count">{{ visibleTerms.length }} {{ t('records') }}</span></div><div class="episteme-table-surface clickable-rows"><el-table :data="visibleTerms" height="100%" @row-click="openTerm"><el-table-column :label="t('term')" min-width="180"><template #default="{ row }"><button class="text-link" @click.stop="openTerm(row)">{{ row.text }}</button></template></el-table-column><el-table-column :label="t('termKind')" min-width="110"><template #default="{ row }">{{ t(row.target_kind === 'type' ? 'objectType' : row.target_kind === 'property' ? 'attribute' : 'object') }}</template></el-table-column><el-table-column prop="target_class" :label="t('className')" min-width="150" /><el-table-column prop="target_id" :label="t('termTarget')" min-width="160" show-overflow-tooltip /><el-table-column prop="language" :label="t('language')" min-width="90" /><template #empty><el-empty :description="termQuery ? t('noMatches') : t('emptyTerms')"><p>{{ t('emptyTermsHint') }}</p><el-button type="primary" @click="openTerm()">{{ t('addTerm') }}</el-button></el-empty></template></el-table></div></section>
-        <section v-else-if="!embedded" class="page-body platform-page-gutter"><el-form label-position="top" class="object-form" @submit.prevent="objectTarget = selectedObject"><ObjectPicker v-model:class-name="objectClass" v-model:object-id="objectId" @error="error = $event" /><el-button type="primary" native-type="submit" :disabled="!selectedObject">{{ t('lookup') }}</el-button></el-form><div class="scroll-content"><ObjectKnowledge v-if="objectTarget" show-facts :space-id="space" :class-name="objectTarget.className" :object-id="objectTarget.objectId" @open="value => showPassageCitation(value.documentId, value.passageId, undefined, value.versionId)" /><el-empty v-else :description="t('chooseObject')"><p>{{ t('chooseObjectHint') }}</p></el-empty></div></section>
+        <section v-else-if="!embedded" class="page-body platform-page-gutter"><el-form label-position="top" class="object-form" @submit.prevent="objectTarget = selectedObject"><ObjectPicker v-model:class-name="objectClass" v-model:object-id="objectId" @error="error = $event" /><el-button type="primary" native-type="submit" :disabled="!selectedObject">{{ t('lookup') }}</el-button></el-form><div class="scroll-content"><ObjectKnowledge v-if="objectTarget" hide-passages show-facts :space-id="space" :class-name="objectTarget.className" :object-id="objectTarget.objectId" @open="value => showPassageCitation(value.documentId, value.passageId, undefined, value.versionId)" /><ObjectBacklinks v-if="objectTarget" ref="backlinksPanel" editable :space-id="space" :class-name="objectTarget.className" :object-id="objectTarget.objectId" @open="value => showPassageCitation(value.documentId, value.passageId, undefined, value.versionId)" @review="openLinkReview" @alias="addLinkAlias" /><el-empty v-else :description="t('chooseObject')"><p>{{ t('chooseObjectHint') }}</p></el-empty></div></section>
       </template>
     </section>
     <el-drawer v-if="!embedded" v-model="taskPanelOpen" :title="t('processingTasks')" size="min(440px, 100vw)" class="episteme-tasks" append-to-body>
@@ -510,6 +537,15 @@ watch(citationTab, async () => { await nextTick(); scrollToPassage(); });
         </el-table>
       </div>
     </el-drawer>
+    <el-dialog v-if="!embedded" :model-value="!!linkReview" :title="t('reviewLink')" width="560px" :close-on-click-modal="false" :close-on-press-escape="!busy" :show-close="!busy" :before-close="beforeDialogClose" class="episteme-overlay" @close="linkReview = undefined">
+      <template v-if="linkReview">
+        <el-alert :title="t('linkScopeHint')" type="info" :closable="false" />
+        <KnowledgeEvidence :link="linkReview" expanded @open="value => showPassageCitation(value.documentId, value.passageId, undefined, value.versionId)" />
+        <el-alert v-if="error" :title="error" type="error" :closable="false" />
+        <el-form label-position="top" :disabled="busy"><ObjectPicker v-model:class-name="linkClass" v-model:object-id="linkObject" v-model:property-name="linkProperty" show-property @error="error = $event" /></el-form>
+      </template>
+      <template #footer><el-button :disabled="busy" @click="discardDialog">{{ t('cancel') }}</el-button><el-button :disabled="busy" @click="run(() => saveLinkReview('rejected'))">{{ t('reject') }}</el-button><el-button type="primary" :loading="busy" :disabled="!linkClass || !linkObject" @click="run(() => saveLinkReview('confirmed'))">{{ t('confirmed') }}</el-button></template>
+    </el-dialog>
     <el-dialog v-if="!embedded" :model-value="!!dialog" :title="dialog === 'upload' ? t(uploadTarget ? 'newVersion' : 'upload') : dialog === 'metadata' ? t('edit') : t(editingTermId ? 'editTerm' : 'addTerm')" width="640px" align-center class="episteme-dialog episteme-overlay" :close-on-click-modal="false" :close-on-press-escape="!busy" :show-close="!busy" :before-close="beforeDialogClose" destroy-on-close>
       <el-alert v-if="error" :title="error" type="error" :closable="false" class="dialog-error" />
       <el-form label-position="top" :disabled="busy" @submit.prevent="run(saveDialog)">
@@ -582,6 +618,7 @@ watch(citationTab, async () => { await nextTick(); scrollToPassage(); });
 .reader-toolbar .el-select { width: 300px; max-width: 100%; }
 .reader-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 42%); flex: 1; min-height: 0; }
 .original-pane, .evidence-pane { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.reader-columns.connections-view { grid-template-columns: minmax(0, 1fr); }
 .original-pane { border-right: 1px solid var(--el-border-color); }
 .pane-heading { display: flex; align-items: center; justify-content: space-between; padding: var(--manager-content-gap, var(--spacing-lg)) var(--page-gutter); min-height: 20px; }
 .pane-heading h2, .text-document-title h2 { font-size: var(--text-sm); font-weight: 500; margin: 0; }

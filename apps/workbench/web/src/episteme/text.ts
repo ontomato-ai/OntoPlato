@@ -136,6 +136,14 @@ const messages = {
   noPassages: ["此版本暂无知识段落", "No passages in this version"], advanced: ["更多筛选", "More filters"],
   selectedFiles: ["个文件", "files selected"], notPublished: ["尚未发布", "Not published"],
   records: ["条术语", "terms"], emptyResultHint: ["试试其他关键词，或调整筛选条件", "Try another keyword or adjust the filters"],
+  localGraph: ["文档关系", "Document connections"],
+  localGraphHint: ["选择对象，发现共同提到它的当前有效文档；选择另一份文档，核对两处原文。", "Select an object to discover current effective documents mentioning it; select a document to compare both sources."],
+  noConfirmedLinks: ["此版本暂无已确认的对象提及", "No confirmed object mentions in this version"],
+  linkedObjects: ["个对象", "objects"], relatedDocuments: ["份相关文档", "related documents"],
+  connectionEvidence: ["关联依据", "Connection evidence"],
+  noRelatedDocuments: ["没有其他符合条件的有效文档", "No other matching effective documents"],
+  reviewLink: ["核对这次挂载", "Review this link"],
+  linkScopeHint: ["请核对原句、对象类型及标识。确认只修改这次提及；别名需另行添加。", "Check the quotation, object type, and identifier. Confirmation updates only this mention; add aliases separately."],
 } as const;
 
 export type EpistemeTextKey = keyof typeof messages;

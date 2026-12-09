@@ -148,3 +148,38 @@ export const epistemeIngestSchema = epistemeMetadataSchema.extend({
   idempotency_key: id,
 });
 export type EpistemeIngestRequest = z.input<typeof epistemeIngestSchema>;
+
+
+/** A readable source span. Mention confirmation does not adopt a business fact. */
+export interface KnowledgeBacklink {
+  id: string;
+  state: "confirmed" | "proposed";
+  quote: string;
+  quoteStart?: number;
+  quoteEnd?: number;
+  propertyName?: string;
+  documentId: string;
+  documentTitle: string;
+  documentState: string;
+  historical: boolean;
+  documentType?: string;
+  versionId: string;
+  versionNo: number;
+  passageId: string;
+  text: string;
+  location: unknown;
+  context: { id: string; text: string; location: unknown; position: "before" | "after" }[];
+}
+export interface KnowledgeLinkedObject {
+  className: string;
+  objectId: string;
+  label: string;
+  description: string;
+  links: KnowledgeBacklink[];
+}
+export interface KnowledgeBacklinks {
+  object: Omit<KnowledgeLinkedObject, "links">;
+  links: KnowledgeBacklink[];
+  canReview: boolean;
+  canAddAlias: boolean;
+}

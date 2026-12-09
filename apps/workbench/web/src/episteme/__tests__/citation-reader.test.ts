@@ -65,3 +65,13 @@ it("routes only document citations to the native reader", () => {
   expect(resolve("/episteme?view=terms")).toBeNull();
   expect(resolve("https://example.com/episteme?documentId=doc-1")).toBeNull();
 });
+
+it("keeps a historical version selected when its cited passage is no longer available", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({
+    ...document("doc-1"), versions: [...document("doc-1").versions, { id: "old-version", filename: "old.txt", version_no: 0, parse_revision: 1, processing_state: "indexed" }],
+  }) })));
+  await open("/episteme?documentId=doc-1&passageId=missing&versionId=old-version");
+  await flushPromises();
+  expect(wrapper!.findAll(".passage")).toHaveLength(0);
+  expect(wrapper!.get('a[target="_blank"]').attributes("href")).toContain("versionId=old-version");
+});

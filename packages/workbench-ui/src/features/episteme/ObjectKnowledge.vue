@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { FileText, ArrowUpRight } from "lucide-vue-next";
+import ObjectBacklinks from "./ObjectBacklinks.vue";
 import { knowledgeAnswerSchema } from "@ontomato/contracts/episteme";
 import { apiPost } from "../../utils/api";
 
-const props = defineProps<{ spaceId: string; className: string; objectId: string; showFacts?: boolean }>();
+const props = defineProps<{ spaceId: string; className: string; objectId: string; showFacts?: boolean; hidePassages?: boolean }>();
 const emit = defineEmits<{ open: [value: { documentId: string; passageId: string; versionId: string }] }>();
 const { locale } = useI18n();
 const zh = computed(() => locale.value.startsWith("zh"));
@@ -76,12 +76,14 @@ function claimValue(value: unknown) {
       <article class="passage">
         <div v-for="(sentence, index) in summary" :key="index">
           <p>{{ sentence.text }}</p>
-          <el-button v-for="source in sentence.citations.filter(item => item.documentId && item.versionId)" :key="source.id" link type="primary"
+          <el-button
+            v-for="source in sentence.citations.filter(item => item.documentId && item.versionId)" :key="source.id" link type="primary"
             @click="emit('open', { documentId: source.documentId!, passageId: source.id, versionId: source.versionId! })">{{ source.title }}</el-button>
         </div>
       </article>
     </template>
-    <template v-if="knowledge.passages.length"><h3>{{ text('关联段落', 'Linked passages') }} <span>{{ knowledge.passages.length }}</span></h3><article v-for="passage in knowledge.passages" :key="passage.id" class="passage"><p>{{ passage.text }}</p><button class="source-link" @click="emit('open', { documentId: passage.document_id, passageId: passage.id, versionId: passage.version_id })"><FileText :size="15" />{{ text('查看出处', 'View source') }}<ArrowUpRight :size="14" /></button></article></template>
+    <ObjectBacklinks
+      v-if="!hidePassages" :space-id="spaceId" :class-name="className" :object-id="objectId" @open="emit('open', $event)" />
     <template v-if="knowledge.documentClaims.length"><h3>{{ text('文档声称', 'Document claims') }} <span>{{ knowledge.documentClaims.length }}</span></h3><article v-for="claim in knowledge.documentClaims" :key="claim.id" class="claim"><strong>{{ claim.predicate }}</strong><p>{{ claimValue(claim.value_json || claim.object_id) }}</p><el-tag v-if="claim.state" effect="light" :type="claim.state === 'confirmed' ? 'success' : 'info'" size="small">{{ claim.state === 'confirmed' ? text('已确认', 'Confirmed') : claim.state === 'proposed' ? text('待审阅', 'Proposed') : text('已驳回', 'Rejected') }}</el-tag></article></template>
     <template v-if="Object.keys(knowledge.propertyReferences).length"><h3>{{ text('属性引用', 'Property references') }}</h3><div v-for="(references, property) in knowledge.propertyReferences" :key="property" class="property-row"><strong>{{ property }}</strong><span>{{ references.length }} {{ text('条段落引用', 'passage references') }}</span></div></template>
   </section>
