@@ -184,7 +184,7 @@ const AvatarGlyph = {
  * Agent detail panel: full-width edit-on-open view for one platform:AgentDefinition.
  * - Opens via ?selected=<id> from either /ontology/agents/detail or /agents/settings/detail.
  * - Shows the owner's form as six left-navigated screens, keeps the header avatar and title synced
- *   with the live draft, and owns Save/Discard in the sticky save bar beneath the header.
+ *   with the live draft, and delegates Save/Discard to the page header's draft controls.
  * - The prompt editor grows with its content up to 420px and its preview replaces it in place;
  *   skills and external tools use selected tables plus the shared PickerDialog backed by owner reads.
  * - Readers with `view` only see read-only fields. Editors with grant access manage audience,
@@ -224,7 +224,11 @@ await mountPanel({
       label: t(`section.${key}`),
     })));
     const activeSectionLabel = computed(() => t(`section.${activeSection.value}`));
-    const activeSectionHint = computed(() => t(`sectionHint.${activeSection.value}`));
+    const activeSectionHint = computed(() =>
+      activeSection.value === "sharing" && agentCategory.value === "system"
+        ? t("sectionHint.sharingSystem")
+        : t(`sectionHint.${activeSection.value}`),
+    );
     const enabledStatusOptions = computed(() => [
       { value: "enabled", label: t("form.statusEnabled") },
       { value: "disabled", label: t("form.statusDisabled") },
@@ -288,17 +292,7 @@ await mountPanel({
         return { path, section, label: field?.label ?? path.replace(/^\//, "") };
       });
     });
-    const dirtyItemCount = computed(() => dirtyItems.value.length || (detailDraft.value?.dirty ? 1 : 0));
-    const dirtyItemLabels = computed(() => dirtyItems.value.map((item) => item.label));
     const dirtySectionKeys = computed(() => [...new Set(dirtyItems.value.map((item) => item.section))]);
-
-    function saveDraft() {
-      detailDraft.value?.save?.();
-    }
-
-    function discardDraft() {
-      detailDraft.value?.discard?.();
-    }
 
     const activeSectionFields = computed(() => {
       const handle = formHandle.value;
@@ -960,11 +954,7 @@ await mountPanel({
       activeSectionLabel,
       activeSectionHint,
       enabledStatusOptions,
-      dirtyItemCount,
-      dirtyItemLabels,
       dirtySectionKeys,
-      saveDraft,
-      discardDraft,
       activeSectionHasDefaults,
       resetActiveSectionDefaults,
       liveIcon,
