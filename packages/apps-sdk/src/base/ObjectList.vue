@@ -7690,6 +7690,7 @@ defineExpose({
 .sdk-object-list-page-current {
   min-width: 28px;
   height: 28px;
+  padding-inline: var(--spacing-xs);
   display: inline-flex;
   align-items: center;
   justify-content: center;
