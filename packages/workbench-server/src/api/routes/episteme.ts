@@ -1,6 +1,8 @@
+import { listKnowledgeNotifications } from "../../services/episteme/subscriptions";
+import { connectorOptions, syncConnector } from "../../services/episteme/connectors";
 import { knowledgeAnswerRequestSchema } from "@ontomato/contracts/episteme";
 import { answerKnowledge, readKnowledgeDataset } from "../../services/episteme/answer";
-import { generateKnowledgeProposals } from "../../services/episteme/proposals";
+import { exportCapabilityProposal, generateKnowledgeProposals } from "../../services/episteme/proposals";
 import { editKnowledgeArticle, evaluateKnowledge, generateKnowledgeArticle } from "../../services/episteme/derived";
 import { knowledgeCapabilities } from "../../services/episteme/capabilities";
 import { Router } from "express";
@@ -147,7 +149,7 @@ epistemeRouter.get("/health", wrap(async (req, res) => {
   res.json(await readKnowledgeHealth(caller(req), z.string().min(1).parse(req.query.space_id)));
 }));
 epistemeRouter.get("/records/:kind", wrap(async (req, res) => {
-  const kind = z.enum(["qa", "article", "evaluation", "evaluation_run", "feedback", "proposal"]).parse(req.params.kind);
+  const kind = z.enum(["qa", "article", "evaluation", "evaluation_run", "feedback", "proposal", "source", "source_item", "subscription", "change", "notice"]).parse(req.params.kind);
   res.json(await queryKnowledge(caller(req), kind, eq("space_id", z.string().min(1).parse(req.query.space_id))));
 }));
 
@@ -228,9 +230,14 @@ epistemeRouter.get("/extensions", wrap(async (req, res) => {
 }));
 epistemeRouter.post("/proposals/generate", wrap(async (req, res) => {
   const input = z.object({
-    space_id: z.string().min(1), kind: z.enum(["schema", "instance"]), query: z.string().trim().min(1).max(4000), backfill_id: z.string().uuid().optional(), class_name: z.string().min(1).optional(), document_id: z.string().min(1).optional(),
+    space_id: z.string().min(1), kind: z.enum(["schema", "instance", "bootstrap", "primitive"]), document_ids: z.array(z.string().min(1)).min(2).max(50).optional(), query: z.string().trim().min(1).max(4000), backfill_id: z.string().uuid().optional(), class_name: z.string().min(1).optional(), document_id: z.string().min(1).optional(),
   }).strict().parse(req.body);
+  if (input.kind === "bootstrap" && !input.document_ids) throw new HttpError(400, "Select at least two documents");
   res.json(await generateKnowledgeProposals(caller(req), input));
+}));
+
+epistemeRouter.get("/proposals/:id/handoff", wrap(async (req, res) => {
+  res.json(await exportCapabilityProposal(caller(req), z.string().min(1).parse(req.query.space_id), z.string().uuid().parse(req.params.id)));
 }));
 
 epistemeRouter.post("/approvals", wrap(async (req, res) => {
@@ -272,4 +279,48 @@ epistemeRouter.post("/capabilities/:name", wrap(async (req, res) => {
 epistemeRouter.post("/claim-current", wrap(async (req, res) => {
   const input = z.object({ id: z.string().min(1) }).strict().parse(req.body);
   res.json(await epistemePost(caller(req), "claim-current", input));
+}));
+
+
+epistemeRouter.get("/reextraction-plan", wrap(async (req, res) => {
+  res.json(await epistemePost(caller(req), "reextraction-plan", { space_id: z.string().min(1).parse(req.query.space_id) }));
+}));
+epistemeRouter.post("/reextract", wrap(async (req, res) => {
+  const input = z.object({ space_id: z.string().min(1), document_id: z.string().min(1), model_hash: z.string().regex(/^[a-f0-9]{64}$/) }).strict().parse(req.body);
+  const current = caller(req);
+  const plan = await epistemePost(current, "reextraction-plan", { space_id: input.space_id });
+  const item = plan.find((row: any) => row.document_id === input.document_id && row.model_hash === input.model_hash);
+  if (!item) throw new HttpError(409, "The re-extraction plan changed");
+  const key = z.string().min(1).max(200).parse(req.header("Idempotency-Key"));
+  const [document] = await queryKnowledge(current, "document", eq("id", item.document_id));
+  const [version] = await queryKnowledge(current, "version", eq("id", item.version_id));
+  if (!document || !version) throw new HttpError(404, "Extraction source is unavailable");
+  const { workflowId } = await configuration(current);
+  const payloads = [
+    { document_id: item.document_id, version_id: item.version_id, parse_revision: version.parse_revision, parse_source: true },
+    { document_id: item.document_id, version_id: item.version_id, extract: true, reextract: true, model_hash: item.model_hash },
+    { document_id: item.document_id, version_id: item.version_id },
+    { document_id: item.document_id, version_id: item.version_id, revision: document.revision, activate: true },
+  ];
+  const inputs = Object.fromEntries(payloads.map((payload, index) => [`s${index + 1}`, {
+    document_id: item.document_id, payload: JSON.stringify(payload), idempotency_key: `${key}:reextract:s${index + 1}`,
+  }]));
+  const run = await praxisRequest(current, "/runs", { workflowId, requester: current.userId, inputs, auto: true,
+    goalText: String(document.title), actsOn: [{ targetClass: "episteme_document", targetId: item.document_id }] });
+  if (run.status !== "completed") throw new HttpError(422, "Re-extraction has not completed", "EXTRACTION_INCOMPLETE", { runId: run.id, state: run.status });
+  res.json({ runId: run.id, state: run.status });
+}));
+
+
+epistemeRouter.get("/connectors", wrap(async (req, res) => {
+  const installed = await configuration(caller(req));
+  if (!installed.actions["save-source"]) throw new HttpError(403, "Connector management is unavailable");
+  res.json(connectorOptions());
+}));
+epistemeRouter.post("/sources/:id/sync", wrap(async (req, res) => {
+  res.json(await syncConnector(caller(req), z.string().min(1).parse(req.params.id)));
+}));
+
+epistemeRouter.get("/notifications", wrap(async (req, res) => {
+  res.json(await listKnowledgeNotifications(caller(req), z.string().min(1).parse(req.query.space_id)));
 }));

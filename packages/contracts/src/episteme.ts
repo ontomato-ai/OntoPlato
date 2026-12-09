@@ -126,7 +126,7 @@ const knowledgeParameters = z.record(z.unknown());
 export const epistemeSearchSchema = z.object({
   query: z.string().trim().min(1).max(4000), space_id: z.string().min(1),
   mode: z.enum(["keyword", "vector", "hybrid"]).default("hybrid"), limit: z.number().int().min(1).max(50).default(10),
-  object_ids: z.array(z.string()).max(10000).optional(), object_type: z.string().optional(),
+  object_ids: z.array(z.string()).max(10000).optional(), object_type: z.string().optional(), predicate: z.string().trim().min(1).optional(),
   state: z.enum(["active", "draft", "offline"]).default("active"),
   neighborhood: z.boolean().default(false),
   version_scope: z.enum(["current", "history", "all"]).default("current"),

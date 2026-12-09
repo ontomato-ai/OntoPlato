@@ -31,3 +31,18 @@ it("does not return evidence when export is refused", async () => {
   const tool = (await agentKnowledgeTools(caller)).find(tool => tool.name === "search_knowledge")!;
   await expect(tool.execute({ space_id: "s", query: "q" })).rejects.toThrow("forbidden");
 });
+
+it("returns the current passage directory with source links when an agent reads a document", async () => {
+  mocks.post.mockResolvedValue({ search: true, document: true });
+  mocks.query.mockImplementation(async (_caller, kind) => kind === "document"
+    ? [{ id: "doc-1", title: "Guide", current_version_id: "v2", current_parse_revision: 3 }]
+    : kind === "version" ? [{ id: "v2", document_id: "doc-1", version_no: 2 }]
+      : kind === "passage" ? [{ id: "p2", version_id: "v2", document_id: "doc-1", text: "Current evidence", parse_revision: 3 }] : []);
+  const tool = (await agentKnowledgeTools(caller)).find(item => item.name === "get_document")!;
+
+  await expect(tool.execute({ id: "doc-1" })).resolves.toMatchObject({
+    document: { id: "doc-1", title: "Guide" },
+    version: { id: "v2", version_no: 2 },
+    passages: [{ id: "p2", text: "Current evidence", source_url: "#/episteme?documentId=doc-1&passageId=p2" }],
+  });
+});

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import type { KnowledgeCitation } from "@ontomato/contracts/episteme";
+import KnowledgeEvolution from "./KnowledgeEvolution.vue";
 import ClaimAdoption from "./ClaimAdoption.vue";
 import KnowledgeProposals from "./KnowledgeProposals.vue";
 import KnowledgeRecordsPanel from "./KnowledgeRecordsPanel.vue";
@@ -73,30 +74,31 @@ async function review(row: any) {
 }
 </script>
 <template>
-  <section v-loading="busy" class="governance">
+  <section v-loading="busy" class="governance episteme-panel">
     <el-alert v-if="error" :title="error" type="error" show-icon @close="error = ''" />
     <div class="metric-grid"><div v-for="card in cards" :key="card.label" class="metric"><span>{{ card.label }}</span><strong>{{ card.value }}</strong></div></div>
     <p class="metric-hint">{{ t('metricScope') }}</p>
-    <div class="governance-toolbar"><el-tabs v-model="tab" :before-leave="beforeLeave"><el-tab-pane :label="t('healthChecks')" name="health" /><el-tab-pane :label="t('feedbackQueue')" name="feedback" /><el-tab-pane :label="t('knowledgeGaps')" name="gaps" />
+    <div class="governance-toolbar"><el-tabs v-model="tab" :before-leave="beforeLeave"><el-tab-pane :label="t('healthChecks')" name="health" /><el-tab-pane :label="t('knowledgeEvolution')" name="evolution" /><el-tab-pane :label="t('feedbackQueue')" name="feedback" /><el-tab-pane :label="t('knowledgeGaps')" name="gaps" />
       <el-tab-pane :label="t('objectCoverage')" name="coverage" />
       <el-tab-pane :label="t('qaRecords')" name="qa" />
       <el-tab-pane :label="t('articles')" name="article" />
       <el-tab-pane :label="t('evaluations')" name="evaluation" />
       <el-tab-pane v-if="extensions.instances" :label="t('factAdoption')" name="adoption" /><el-tab-pane v-if="extensions.proposals" :label="t('proposals')" name="proposal" /></el-tabs></div>
-    <ClaimAdoption v-if="tab === 'adoption' && extensions.instances" :space-id="spaceId" :request="request" @open="(documentId, passageId) => emit('open', documentId, passageId)" />
-    <KnowledgeProposals ref="editor" v-else-if="tab === 'proposal' && extensions.proposals" :space-id="spaceId" :capabilities="extensions" :request="request" @open="(documentId, passageId) => emit('open', documentId, passageId)" />
-    <KnowledgeRecordsPanel ref="editor" v-else-if="tab === 'qa' || tab === 'article' || tab === 'evaluation'" :space-id="spaceId" :kind="tab" :request="request" @cite="emit('cite', $event)" />
+    <KnowledgeEvolution v-if="tab === 'evolution'" ref="editor" :space-id="spaceId" :request="request" @open="documentId => emit('open', documentId)" />
+    <ClaimAdoption v-else-if="tab === 'adoption' && extensions.instances" :space-id="spaceId" :request="request" @open="(documentId, passageId) => emit('open', documentId, passageId)" />
+    <KnowledgeProposals v-else-if="tab === 'proposal' && extensions.proposals" ref="editor" :space-id="spaceId" :capabilities="extensions" :request="request" @open="(documentId, passageId) => emit('open', documentId, passageId)" />
+    <KnowledgeRecordsPanel v-else-if="tab === 'qa' || tab === 'article' || tab === 'evaluation'" ref="editor" :space-id="spaceId" :kind="tab" :request="request" @cite="emit('cite', $event)" />
     <div v-else class="governance-table episteme-table-surface">
       <el-table v-if="tab === 'health'" :data="report?.issues ?? []" height="100%">
-        <el-table-column :label="t('issueKind')" width="150"><template #default="{row}"><el-tag effect="plain" :type="row.kind === 'conflict' ? 'danger' : 'warning'">{{ t(row.kind) }}</el-tag></template></el-table-column>
+        <el-table-column :label="t('issueKind')" width="150"><template #default="{row}"><el-tag size="small" effect="light" :type="row.kind === 'conflict' ? 'danger' : 'warning'">{{ t(row.kind) }}</el-tag></template></el-table-column>
         <el-table-column :label="t('title')" min-width="220"><template #default="{row}"><el-button link type="primary" @click="emit('open', row.documentId)">{{ row.title }}</el-button></template></el-table-column>
         <template #empty><el-empty :description="t('noHealthIssues')" /></template>
       </el-table>
       <el-table v-else-if="tab === 'feedback'" :data="feedback" height="100%">
         <el-table-column :label="t('feedbackComment')" prop="comment" min-width="220" />
         <el-table-column :label="t('query')" prop="query" min-width="180" />
-        <el-table-column :label="t('state')" width="120"><template #default="{row}">{{ t(row.state === 'resolved' ? 'resolved' : 'pendingFeedback') }}</template></el-table-column>
-        <el-table-column width="110"><template #default="{row}"><el-button v-if="row.state !== 'resolved'" link type="primary" :disabled="busy" @click="review(row)">{{ t('resolveFeedback') }}</el-button></template></el-table-column>
+        <el-table-column :label="t('state')" width="180"><template #default="{row}"><el-tag size="small" effect="light" :type="row.state === 'resolved' ? 'success' : 'info'">{{ t(row.state === 'resolved' ? 'resolved' : 'pendingFeedback') }}</el-tag></template></el-table-column>
+        <el-table-column width="160"><template #default="{row}"><el-button v-if="row.state !== 'resolved'" link type="primary" :disabled="busy" @click="review(row)">{{ t('resolveFeedback') }}</el-button></template></el-table-column>
         <template #empty><el-empty :description="t('noFeedback')" /></template>
       </el-table>
       <el-table v-else-if="tab === 'coverage'" v-loading="coverageLoading" :data="coverage" height="100%">
@@ -108,13 +110,16 @@ async function review(row: any) {
   </section>
 </template>
 <style scoped>
-.governance { display: flex; flex-direction: column; gap: var(--spacing-lg); flex: 1; min-height: 0; }
+.governance { overflow: auto; }
+.governance > :not(.governance-table, .episteme-panel) { flex-shrink: 0; }
+.governance-table { min-height: 240px; flex-shrink: 0; }
 .metric-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 110px), 1fr)); gap: 1px; overflow: hidden; border: 1px solid var(--el-border-color); border-radius: var(--radius-md); background: var(--el-border-color-lighter); }
-.metric { display: flex; flex-direction: column; gap: var(--spacing-sm); padding: var(--spacing-lg); background: var(--el-bg-color); }
+.metric { display: flex; flex-direction: column; gap: var(--spacing-sm); padding: var(--manager-module-padding, var(--spacing-lg)); background: var(--el-bg-color); }
 .metric span, .metric-hint { color: var(--el-text-color-secondary); font-size: var(--text-sm); }
-.metric strong { font-size: var(--text-title); font-weight: var(--font-semibold); }
+.metric span { min-height: calc(2 * var(--leading-sm)); line-height: var(--leading-sm); }
+.metric strong { font-variant-numeric: tabular-nums; font-size: var(--text-title); font-weight: var(--font-semibold); }
 .metric-hint { margin: 0; line-height: var(--leading-base); }
-.governance-toolbar { display: flex; align-items: center; gap: var(--spacing-lg); }
+.governance-toolbar { display: flex; align-items: center; gap: var(--manager-content-gap, var(--spacing-lg)); }
 .governance-toolbar .el-tabs { flex: 1; min-width: 0; }
 .governance-toolbar :deep(.el-tabs__header) { margin: 0; }
 </style>

@@ -111,6 +111,13 @@ public class EpistemeController {
         return Map.of("workflowId", EpistemeWorkflow.id(identity.getCurrentUser().getDomainId()), "actions", allowed, "extensionWorkflows", extensionWorkflows);
     }
 
+    @org.springframework.beans.factory.annotation.Autowired private EpistemeEvolution evolution;
+
+    @PostMapping("/episteme/reextraction-plan")
+    public Object reextractionPlan(@RequestBody Map<String, Object> input, HttpServletRequest request) {
+        return evolution.reextractionPlan(queryAccess.access(request), JSONObject.from(input).getString("space_id"));
+    }
+
     @PostMapping("/episteme/query")
     public Object query(@RequestBody Map<String, Object> input, HttpServletRequest request) {
         var body = JSONObject.from(input);

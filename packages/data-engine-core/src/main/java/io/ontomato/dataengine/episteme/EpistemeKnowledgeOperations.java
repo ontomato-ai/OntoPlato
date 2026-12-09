@@ -2,6 +2,7 @@ package io.ontomato.dataengine.episteme;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSONArray;
 import io.ontomato.dataengine.core.bean.User;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -146,10 +147,12 @@ public class EpistemeKnowledgeOperations {
                     if (!quote.contains(required(details, "object_id")) || evidenceText.stream().noneMatch(text -> text.contains(quote)))
                         throw new IllegalArgumentException("Proposed identity must appear in its exact evidence quote");
                 } else {
-                    if (!modelCoauthoring || !List.of("type", "property", "relationship").contains(proposalKind)
-                        || sources.stream().map(source -> source.getString("document_id")).distinct().count() < 2)
+                    boolean primitive = List.of("definition", "metric", "workflow", "skill").contains(proposalKind);
+                    if (!modelCoauthoring || !primitive && !List.of("type", "property", "relationship").contains(proposalKind)
+                        || sources.stream().map(source -> source.getString("document_id")).distinct().count() < (primitive ? 1 : 2))
                         throw new IllegalArgumentException("Schema proposals require the model extension and two independent documents");
-                    validateSchemaProposal(user, proposalKind, details);
+                    if (primitive) validatePrimitive(details);
+                    else validateSchemaProposal(user, proposalKind, details, space, true);
                 }
                 row.put("title", required(body, "title"));
                 row.put("kind", proposalKind);
@@ -191,12 +194,53 @@ public class EpistemeKnowledgeOperations {
             throw new IllegalArgumentException("Instance proposal requires a visible business type");
     }
 
-    private void validateSchemaProposal(User user, String kind, JSONObject details) {
+    private void validatePrimitive(JSONObject details) {
+        required(details, "name"); required(details, "description"); required(details, "content");
+        if (details.getString("content").length() > 24000) throw new IllegalArgumentException("Primitive draft is too large");
+    }
+
+    private void validateSchemaProposal(User user, String kind, JSONObject details, String space, boolean proposing) {
         String name = required(details, "name");
         if (name.length() > 180 || name.startsWith("episteme_") || name.startsWith("platform:"))
             throw new IllegalArgumentException("Reserved or invalid model name");
         required(details, "description"); required(details, "closest_existing"); required(details, "reuse_reason");
-        var types = reads.objectTypes(authority.access(user));
+        var types = new ArrayList<>(reads.objectTypes(authority.access(user)));
+        if ("bootstrap".equals(details.getString("mode"))) {
+            var manager = management.require("ontology-model.change");
+            if (!user.getId().equals(manager.getId()) || !user.getDomainId().equals(manager.getDomainId()))
+                throw new IllegalArgumentException("Cold start requires the current model administrator");
+            String batch = required(details, "batch_id"); UUID.fromString(batch);
+            var proposals = reads.query(authority.access(user), "proposal", EpistemeReadService.eq("space_id", space), 10000)
+                .stream().map(JSONObject::from).filter(row -> {
+                    var candidate = JSON.parseObject(row.getString("details_json"));
+                    return batch.equals(candidate.getString("batch_id")) && !List.of("rejected", "stale").contains(row.getString("state"));
+                }).toList();
+            if (proposing && !model.objectTypes(user.getDomainId(), "zh-CN").stream()
+                .allMatch(type -> type.className().startsWith("episteme_") || type.className().startsWith("platform:")))
+                throw new IllegalArgumentException("Cold start requires an empty business model");
+            if (proposing) {
+                for (var proposal : proposals) {
+                    var candidate = JSON.parseObject(proposal.getString("details_json"));
+                    if ("type".equals(proposal.getString("kind")) && types.stream().noneMatch(type -> candidate.getString("name").equals(type.getString("name"))))
+                        types.add(JSONObject.of("name", candidate.getString("name"), "properties", JSONArray.of(JSONObject.of("name", "id"))));
+                }
+                if (!kind.equals("type")) {
+                    String owner = required(details, "class_name");
+                    if (types.stream().noneMatch(type -> owner.equals(type.getString("name")))) throw new IllegalArgumentException("Approve or propose the owning type first");
+                    if (kind.equals("relationship")) {
+                        for (String endpoint : List.of("class_name", "to_class")) {
+                            String type = required(details, endpoint), field = required(details, endpoint.equals("class_name") ? "from_field" : "to_field");
+                            boolean supported = types.stream().filter(row -> type.equals(row.getString("name")))
+                                .anyMatch(row -> row.getJSONArray("properties").stream().map(JSONObject::from).anyMatch(attr -> field.equals(attr.getString("name"))))
+                                || proposals.stream().filter(row -> "property".equals(row.getString("kind"))).map(row -> JSON.parseObject(row.getString("details_json")))
+                                    .anyMatch(row -> type.equals(row.getString("class_name")) && field.equals(row.getString("name")));
+                            if (!supported) throw new IllegalArgumentException("Propose the relationship endpoint fields first");
+                        }
+                        return;
+                    }
+                }
+            }
+        }
         if (kind.equals("type")) {
             if (types.stream().anyMatch(type -> name.equals(type.getString("name")))) throw new IllegalArgumentException("The proposed type already exists");
         } else {
@@ -263,8 +307,13 @@ public class EpistemeKnowledgeOperations {
             var approver = management.require("ontology-model.change");
             if (!domain.equals(approver.getDomainId()) || !user.getId().equals(approver.getId()))
                 throw new IllegalArgumentException("The proposal requires the current approver");
-            validateSchemaProposal(user, kind, details);
-            applied = applyModelProposal(kind, details, approver);
+            if (List.of("definition", "metric", "workflow", "skill").contains(kind)) {
+                validatePrimitive(details);
+                throw new IllegalArgumentException("Creating a capability draft from this proposal is not yet available");
+            } else {
+                validateSchemaProposal(user, kind, details, space, false);
+                applied = applyModelProposal(kind, details, approver);
+            }
             state = "applied";
         }
         jdbc.update("UPDATE " + table(domain, "proposal") + " SET state=?,reviewed_by=?,applied_ref=? WHERE id=?", state, user.getId(), applied, id);

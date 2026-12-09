@@ -196,9 +196,9 @@ async function runRegression() {
 }
 </script>
 <template>
-  <section class="records" v-loading="loading">
+  <section v-loading="loading" class="records episteme-panel">
     <el-alert v-if="error" type="error" :title="error" show-icon @close="error = ''" />
-    <div v-if="kind !== 'qa'" class="records-toolbar">
+    <div v-if="kind !== 'qa'" class="records-toolbar episteme-panel-toolbar">
       <el-button v-if="kind === 'evaluation'" :loading="!!regression" :disabled="!rows.length || saving" @click="runRegression">
         {{ regression ? `${regression.completed} / ${regression.total}` : t('runRegression') }}
       </el-button>
@@ -209,13 +209,13 @@ async function runRegression() {
         <el-table-column :label="t(kind === 'qa' ? 'query' : 'recordTitle')" min-width="240">
           <template #default="{ row }"><el-button link type="primary" class="record-link" @click="show(row)">{{ kind === 'qa' ? row.question : row.title }}</el-button></template>
         </el-table-column>
-        <el-table-column :label="t('state')" width="132">
-          <template #default="{ row }"><el-tag effect="plain" :type="['confirmed', 'current'].includes(row.state) ? 'success' : row.state === 'stale' ? 'warning' : 'info'">{{ t(({ recorded: 'recorded', current: 'currentVersions', active: 'active', proposed: 'pendingFeedback', unanswered: 'insufficientAnswer', confirmed: 'confirmed', rejected: 'rejected', stale: 'stale' } as const)[row.state as 'current'] ?? 'state') }}</el-tag></template>
+        <el-table-column :label="t('state')" width="180">
+          <template #default="{ row }"><el-tag size="small" effect="light" :type="['active', 'confirmed', 'current'].includes(row.state) ? 'success' : row.state === 'stale' ? 'warning' : 'info'">{{ t(({ recorded: 'recorded', current: 'currentVersions', active: 'active', proposed: 'pendingFeedback', unanswered: 'insufficientAnswer', confirmed: 'confirmed', rejected: 'rejected', stale: 'stale' } as const)[row.state as 'current'] ?? 'state') }}</el-tag></template>
         </el-table-column>
         <template #empty><el-empty :description="t('noRecords')" /></template>
       </el-table>
     </div>
-    <el-drawer v-model="drawer" :title="t(activeKind)" size="min(640px, 100vw)" destroy-on-close :close-on-click-modal="!saving" :close-on-press-escape="!saving" :before-close="beforeClose">
+    <el-drawer v-model="drawer" class="episteme-overlay" :title="t(activeKind)" size="min(640px, 100vw)" destroy-on-close :close-on-click-modal="!saving" :close-on-press-escape="!saving" :before-close="beforeClose">
       <template v-if="kind === 'evaluation' || kind === 'article' && !selected">
         <el-form label-position="top" :disabled="saving" @submit.prevent="act(save)">
           <el-form-item :label="t('recordTitle')" required><el-input v-model="title" maxlength="200" /></el-form-item>
@@ -232,7 +232,7 @@ async function runRegression() {
           </template>
         </el-form>
         <el-table v-if="selected && kind === 'evaluation'" :data="relevantRuns" max-height="300">
-          <el-table-column :label="t('state')" width="100"><template #default="{ row }"><el-tag :type="row.state === 'passed' ? 'success' : 'danger'" effect="plain">{{ t(row.state === 'passed' ? 'passed' : 'failed') }}</el-tag></template></el-table-column>
+          <el-table-column :label="t('state')" width="100"><template #default="{ row }"><el-tag size="small" :type="row.state === 'passed' ? 'success' : 'danger'" effect="light">{{ t(row.state === 'passed' ? 'passed' : 'failed') }}</el-tag></template></el-table-column>
           <el-table-column :label="t('citationHits')" width="100"><template #default="{ row }">{{ result(row).hits?.length ?? 0 }} / {{ result(row).expected?.length ?? 0 }}</template></el-table-column>
           <el-table-column :label="t('latency')" min-width="110"><template #default="{ row }">{{ result(row).latencyMs }} ms</template></el-table-column>
           <el-table-column :label="t('evaluationConfig')" min-width="180" show-overflow-tooltip><template #default="{ row }">{{ configurationLabel(row) }}</template></el-table-column>
@@ -267,9 +267,9 @@ async function runRegression() {
   </section>
 </template>
 <style scoped>
-.records { display: flex; flex-direction: column; gap: var(--spacing-md); flex: 1; min-height: 240px; }
+.records { display: flex; flex-direction: column; min-height: 240px; }
 .records-toolbar { display: flex; justify-content: flex-end; }
-.record-link { max-width: 100%; white-space: normal; text-align: start; height: auto; }
+.record-link { max-width: 100%; text-align: start; }
 .record-sentence { margin-block: var(--spacing-md); }
 .record-sentence p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: var(--leading-base); }
 </style>

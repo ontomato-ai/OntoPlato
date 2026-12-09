@@ -21,6 +21,7 @@ beforeEach(() => {
       : path.includes("/documents?") ? [doc]
       : path.endsWith("/documents/doc-1") ? { document: doc, versions: [{ id: "v1", version_no: 1, filename: "guide.md", parse_revision: 1 }], passages: [{ id: "p1", document_id: "doc-1", version_id: "v1", parse_revision: 1, ordinal: 1, text: "Inspect the pump weekly.", location: '{"startLine":1,"endLine":2}', heading_path: '["Inspection"]' }], mentions: [{ id: "m1", passage_id: "p1", target_class: "Pump", target_id: "P-1", state: "proposed" }], assertions: [] }
       : path.endsWith("/object-options") ? { items: [] }
+      : path.endsWith("/object-types") ? [{ name: "Pump", label: "Pump", properties: [], predicates: [{ name: "model", label: "Model" }] }]
       : path.endsWith("/search") ? [{ id: "p1", document_id: "doc-1", text: "Inspect the pump weekly.", location: "{}" }]
       : [];
     return { ok: true, json: async () => value };
@@ -86,9 +87,14 @@ describe("Episteme user workflows", () => {
 
   it("opens the cited passage in place and keeps search filters and results after closing", async () => {
     const router = await render("/episteme?view=search");
+    await button("Filters").trigger("click"); await flushPromises();
+    wrapper!.findComponent(ObjectPicker).vm.$emit("update:className", "Pump"); await flushPromises();
+    const predicate = wrapper!.findAllComponents({ name: "ElSelect" }).find(item => item.element.closest(".el-form-item")?.textContent?.includes("Property or relationship"));
+    expect(predicate).toBeDefined();
+    await predicate!.setValue("model"); await flushPromises();
     await wrapper!.find(".search-line input").setValue("pump inspection");
     await wrapper!.find("form.search-form").trigger("submit"); await flushPromises();
-    expect(JSON.parse(String(requests.find(item => item.path.endsWith("/search"))?.options?.body))).toMatchObject({ query: "pump inspection", state: "active", mode: "hybrid" });
+    expect(JSON.parse(String(requests.find(item => item.path.endsWith("/search"))?.options?.body))).toMatchObject({ query: "pump inspection", state: "active", mode: "hybrid", predicate: "model" });
     await wrapper!.find("button.result-title").trigger("click"); await flushPromises();
     expect(router.currentRoute.value.fullPath).toBe("/episteme?view=search");
     expect(wrapper!.get(".el-drawer .passage-heading").attributes("aria-pressed")).toBe("true");

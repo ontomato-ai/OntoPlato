@@ -23,6 +23,24 @@ export async function agentKnowledgeTools(caller: EpistemeCaller): Promise<Knowl
     execute: async (input: Record<string, unknown>) => {
       const result = await tool.execute(input);
       if (["search_knowledge", "get_passage", "get_document"].includes(tool.name) && Array.isArray(result)) return cite(result);
+      if (tool.name === "get_document" && result && typeof result === "object" && "document" in result
+        && Array.isArray((result as Record<string, unknown>).passages)) {
+        const documentResult = result as Record<string, unknown>;
+        const document = documentResult.document as Record<string, unknown>;
+        const passages = documentResult.passages as Record<string, unknown>[];
+        return { ...documentResult, passages: await cite(passages.map(passage => ({ ...passage, document_id: document.id, title: document.title }))) };
+      }
+      if (tool.name === "get_passage" && result && typeof result === "object" && "passage" in result) {
+        const passageResult = result as Record<string, unknown>;
+        const passage = passageResult.passage as Record<string, unknown>;
+        const documentMeta = passageResult.document as Record<string, unknown>;
+        const document = { document_id: documentMeta.id, title: documentMeta.title };
+        const citeRow = async (row: Record<string, unknown> | null) => row ? (await cite([{ ...document, ...row }]))[0] : null;
+        const context = passageResult.context as { previous: Record<string, unknown> | null; next: Record<string, unknown> | null };
+        return { ...passageResult, passage: await citeRow(passage), context: {
+          previous: await citeRow(context.previous), next: await citeRow(context.next),
+        } };
+      }
       if (tool.name === "get_object_knowledge" && result && typeof result === "object" && "passages" in result && Array.isArray(result.passages))
         return { ...result, passages: await cite(result.passages) };
       return result;

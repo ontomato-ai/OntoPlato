@@ -82,24 +82,25 @@ function claimValue(value: unknown) {
       </article>
     </template>
     <template v-if="knowledge.passages.length"><h3>{{ text('关联段落', 'Linked passages') }} <span>{{ knowledge.passages.length }}</span></h3><article v-for="passage in knowledge.passages" :key="passage.id" class="passage"><p>{{ passage.text }}</p><button class="source-link" @click="emit('open', { documentId: passage.document_id, passageId: passage.id, versionId: passage.version_id })"><FileText :size="15" />{{ text('查看出处', 'View source') }}<ArrowUpRight :size="14" /></button></article></template>
-    <template v-if="knowledge.documentClaims.length"><h3>{{ text('文档声称', 'Document claims') }} <span>{{ knowledge.documentClaims.length }}</span></h3><article v-for="claim in knowledge.documentClaims" :key="claim.id" class="claim"><strong>{{ claim.predicate }}</strong><p>{{ claimValue(claim.value_json || claim.object_id) }}</p><el-tag v-if="claim.state" effect="plain" size="small">{{ claim.state === 'confirmed' ? text('已确认', 'Confirmed') : claim.state === 'proposed' ? text('待审阅', 'Proposed') : text('已驳回', 'Rejected') }}</el-tag></article></template>
+    <template v-if="knowledge.documentClaims.length"><h3>{{ text('文档声称', 'Document claims') }} <span>{{ knowledge.documentClaims.length }}</span></h3><article v-for="claim in knowledge.documentClaims" :key="claim.id" class="claim"><strong>{{ claim.predicate }}</strong><p>{{ claimValue(claim.value_json || claim.object_id) }}</p><el-tag v-if="claim.state" effect="light" :type="claim.state === 'confirmed' ? 'success' : 'info'" size="small">{{ claim.state === 'confirmed' ? text('已确认', 'Confirmed') : claim.state === 'proposed' ? text('待审阅', 'Proposed') : text('已驳回', 'Rejected') }}</el-tag></article></template>
     <template v-if="Object.keys(knowledge.propertyReferences).length"><h3>{{ text('属性引用', 'Property references') }}</h3><div v-for="(references, property) in knowledge.propertyReferences" :key="property" class="property-row"><strong>{{ property }}</strong><span>{{ references.length }} {{ text('条段落引用', 'passage references') }}</span></div></template>
   </section>
 </template>
 
 <style scoped>
 .object-knowledge { padding: 0; min-height: 180px; color: var(--el-text-color-primary); }
-h3 { display: flex; align-items: center; gap: 8px; font-size: var(--text-base); font-weight: 500; margin: 20px 0 4px; }
+h3 { display: flex; align-items: center; gap: var(--manager-control-gap, var(--spacing-sm)); font-size: var(--text-base); font-weight: var(--font-semibold); margin: var(--manager-module-gap, var(--spacing-lg)) 0 var(--manager-content-gap, var(--spacing-lg)); }
+h3:first-child { margin-top: 0; }
 h3 span { color: var(--el-text-color-secondary); font-size: var(--text-sm); }
-.live-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px),1fr)); margin: 8px 0 16px; border: 1px solid var(--el-border-color); border-radius: var(--radius-md); overflow: hidden; }
+.live-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px),1fr)); margin: var(--manager-control-gap, var(--spacing-sm)) 0 var(--manager-content-gap, var(--spacing-lg)); border: 1px solid var(--el-border-color); border-radius: var(--radius-md); overflow: hidden; }
 .live-facts > div { padding: var(--spacing-sm) var(--spacing-md); border-bottom: 1px solid var(--el-border-color-lighter); min-width: 0; }
 .live-facts dt { color: var(--el-text-color-secondary); font-size: var(--text-sm); }
 .live-facts dd { margin: var(--spacing-xs) 0 0; overflow-wrap: anywhere; }
-.passage, .claim { border-bottom: 1px solid var(--el-border-color-lighter); padding: 12px 0 16px; }
-p { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-reading, 15px); line-height: var(--leading-reading, 26px); }
+.passage, .claim { border-bottom: 1px solid var(--el-border-color-lighter); padding: var(--manager-content-gap, var(--spacing-lg)) 0; }
+p { margin: 0 0 var(--manager-control-gap, var(--spacing-sm)); white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-reading, 15px); line-height: var(--leading-reading, 26px); }
 .source-link { display: inline-flex; gap: 6px; align-items: center; border: 0; padding: 0; background: none; color: var(--el-color-primary); font: inherit; font-size: var(--text-sm); cursor: pointer; }
 .source-link:hover { text-decoration: underline; }
 .source-link:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 4px; }
-.property-row { display: flex; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--el-border-color-lighter); font-size: var(--text-sm); }
+.property-row { display: flex; justify-content: space-between; gap: var(--manager-content-gap, var(--spacing-lg)); padding: var(--manager-content-gap, var(--spacing-lg)) 0; border-bottom: 1px solid var(--el-border-color-lighter); font-size: var(--text-sm); }
 .property-row span, .el-empty p { color: var(--el-text-color-secondary); font-size: var(--text-sm); }
 </style>
