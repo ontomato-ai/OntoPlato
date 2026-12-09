@@ -1,6 +1,8 @@
 package io.ontomato.dataengine.controller;
 
+import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.Audience;
+import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.ObjectPolicyCandidate;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.Selection;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
 import static org.junit.jupiter.api.Assertions.*;
@@ -40,6 +42,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 /** The panel endpoints reach the owner with Jackson-bound bodies and return the panel's envelope. */
 class MetricViewPanelEndpointTest {
   private final MetricViewService metricViewService = mock(MetricViewService.class);
+  private final AuthorizationPolicies authorizationPolicies = mock(AuthorizationPolicies.class);
   private final MemberSubjectDirectory subjectDirectory = mock(MemberSubjectDirectory.class);
   private final LangService langService = mock(LangService.class);
   private final MetricViewController controller =
@@ -59,6 +62,7 @@ class MetricViewPanelEndpointTest {
     ReflectionTestUtils.setField(controller, "definitions", io.ontomato.dataengine.service.authorization.CapabilityDefinitionTestSupport.allowedDefinitions("domain", "user-1"));
     ReflectionTestUtils.setField(controller, "identityService", identityService);
     ReflectionTestUtils.setField(controller, "metricViewService", metricViewService);
+    ReflectionTestUtils.setField(controller, "authorizationPolicies", authorizationPolicies);
     ReflectionTestUtils.setField(controller, "subjectDirectory", subjectDirectory);
     ReflectionTestUtils.setField(controller, "langService", langService);
     ReflectionTestUtils.setField(controller, "objectMapper", new ObjectMapper());
@@ -379,6 +383,8 @@ class MetricViewPanelEndpointTest {
     MetricView saved = displayMetric();
     when(metricViewService.save(any(), eq("en"), any(Selection.class))).thenReturn(saved);
     when(metricViewService.save(any(), eq("en"))).thenReturn(saved);
+    when(authorizationPolicies.objectPolicyCandidates("domain"))
+        .thenReturn(List.of(new ObjectPolicyCandidate("pol-1", "Finance Team")));
     stubSubjects();
 
     // Domain scope with stale policyId normalizes cleanly to Selection(domain, null).
@@ -386,12 +392,24 @@ class MetricViewPanelEndpointTest {
         {"name":"Revenue","status":"PUBLISHED","publicationAccess":{"kind":"domain","policyId":"stale-id"},"function":{"name":"calc","operation":"OPERATION_READ"}}""");
     assertTrue(domainResp.getBooleanValue("success"));
     verify(metricViewService).save(any(), eq("en"), eq(new Selection(Audience.domain, null)));
+    verify(authorizationPolicies, never()).objectPolicyCandidates(anyString());
 
-    // Policy scope forwards Selection(policy, policyId).
+    // Policy scope within candidates forwards Selection(policy, policyId).
     JSONObject policyResp = perform("/metricView/save", """
         {"name":"Revenue","status":"PUBLISHED","publicationAccess":{"kind":"policy","policyId":"pol-1"},"function":{"name":"calc","operation":"OPERATION_READ"}}""");
     assertTrue(policyResp.getBooleanValue("success"));
     verify(metricViewService).save(any(), eq("en"), eq(new Selection(Audience.policy, "pol-1")));
+
+    // Policy outside domain object-policy candidates is rejected on /publicationAccess/policyId via the shared validator.
+    clearInvocations(metricViewService);
+    JSONObject unknownPolicy = perform("/metricView/save", """
+        {"name":"Revenue","status":"PUBLISHED","publicationAccess":{"kind":"policy","policyId":"pol-management"},"function":{"name":"calc","operation":"OPERATION_READ"}}""");
+    assertFalse(unknownPolicy.getBooleanValue("success"));
+    assertEquals("FIRST_PUBLICATION_POLICY_INVALID", unknownPolicy.getString("code"));
+    assertEquals("/publicationAccess/policyId", unknownPolicy.getJSONArray("errors").getJSONObject(0).getString("field"));
+    assertEquals("invalid_option", unknownPolicy.getJSONArray("errors").getJSONObject(0).getString("code"));
+    assertEquals("PanelForm.publicationAccess.invalidPolicy", unknownPolicy.getJSONArray("errors").getJSONObject(0).getString("message"));
+    verify(metricViewService, never()).save(any(), anyString(), any());
 
     // Missing policyId under policy scope returns field refusal on /publicationAccess/policyId.
     JSONObject missingPolicy = perform("/metricView/save", """
@@ -399,6 +417,13 @@ class MetricViewPanelEndpointTest {
     assertFalse(missingPolicy.getBooleanValue("success"));
     assertEquals("FIRST_PUBLICATION_POLICY_REQUIRED", missingPolicy.getString("code"));
     assertEquals("/publicationAccess/policyId", missingPolicy.getJSONArray("errors").getJSONObject(0).getString("field"));
+
+    // Invalid kind returns field refusal on /publicationAccess/kind.
+    JSONObject badKind = perform("/metricView/save", """
+        {"name":"Revenue","status":"PUBLISHED","publicationAccess":{"kind":"team"},"function":{"name":"calc","operation":"OPERATION_READ"}}""");
+    assertFalse(badKind.getBooleanValue("success"));
+    assertEquals("FIRST_PUBLICATION_AUDIENCE_INVALID", badKind.getString("code"));
+    assertEquals("/publicationAccess/kind", badKind.getJSONArray("errors").getJSONObject(0).getString("field"));
 
     // Non-published status ignores any leftover publicationAccess payload.
     JSONObject draftResp = perform("/metricView/save", """

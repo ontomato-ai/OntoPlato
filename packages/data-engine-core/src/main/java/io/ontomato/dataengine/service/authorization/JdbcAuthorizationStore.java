@@ -2,12 +2,14 @@ package io.ontomato.dataengine.service.authorization;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import com.alibaba.fastjson2.JSON;
 import org.springframework.context.annotation.DependsOn;
@@ -237,13 +239,23 @@ public class JdbcAuthorizationStore {
     }
 
     public List<AuthorizationPolicies.ObjectPolicyCandidate> objectPolicyCandidates(String domainId) {
-        var domainPolicyId = domainPolicy(domainId).policyId();
-        return jdbc.query("""
+        List<AuthorizationPolicies.ObjectPolicyCandidate> policies = jdbc.query("""
                 SELECT id, post_name FROM sys_post
-                WHERE domain_id = :domain AND post_type = :objectType AND id <> :domainPolicy
-                ORDER BY post_name, id
-                """, withObjectType(Map.of("domain", domainId, "domainPolicy", domainPolicyId)),
+                WHERE domain_id = :domain AND post_type = :objectType
+                """, withObjectType(Map.of("domain", domainId)),
                 (rs, row) -> new AuthorizationPolicies.ObjectPolicyCandidate(rs.getString("id"), rs.getString("post_name")));
+        if (policies.isEmpty()) return List.of();
+        Set<String> ids = policies.stream()
+                .map(AuthorizationPolicies.ObjectPolicyCandidate::id)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        Set<String> reserved = members.reservedPolicyIds(domainId, ids);
+        return policies.stream()
+                .filter(candidate -> !reserved.contains(candidate.id()))
+                .sorted(Comparator.comparing(
+                                AuthorizationPolicies.ObjectPolicyCandidate::name,
+                                Comparator.nullsLast(String::compareToIgnoreCase))
+                        .thenComparing(AuthorizationPolicies.ObjectPolicyCandidate::id))
+                .toList();
     }
 
     public List<AgentPolicyGrant> agentPolicyGrants(ObjectTarget target) {

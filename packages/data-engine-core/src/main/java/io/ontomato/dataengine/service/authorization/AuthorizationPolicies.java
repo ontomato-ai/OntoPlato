@@ -105,7 +105,7 @@ public class AuthorizationPolicies {
             throw new OwnerRefusal("FIRST_PUBLICATION_AUDIENCE_REQUIRED", "Choose who can use this definition on first publication.");
     }
 
-    /** Non-reserved entry-and-object policies in the domain that may receive a first-publication grant. */
+    /** Non-reserved entry-and-object policies in the domain that may receive object grants. */
     public List<ObjectPolicyCandidate> objectPolicyCandidates(String domainId) {
         return store.objectPolicyCandidates(domainId);
     }

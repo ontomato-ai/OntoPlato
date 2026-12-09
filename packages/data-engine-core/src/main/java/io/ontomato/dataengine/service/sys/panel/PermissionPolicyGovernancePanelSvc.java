@@ -113,15 +113,10 @@ public class PermissionPolicyGovernancePanelSvc {
     }
 
     public JSONObject objectPolicyOptions(String domainId, GovernancePanelCopy copy) {
-        List<SysPost> objectPolicies = domainPolicies(domainId).stream()
-                .filter(post -> policyType(post) == PolicyTypes.OBJECT)
-                .toList();
-        Set<String> ids = objectPolicies.stream().map(SysPost::getId).collect(Collectors.toCollection(LinkedHashSet::new));
-        Set<String> reserved = reservedPolicies(domainId, ids);
+        String objectTypeLabel = typeLabel(PolicyTypes.OBJECT, copy);
         JSONArray opts = new JSONArray();
-        for (SysPost post : objectPolicies) {
-            if (reserved.contains(post.getId())) continue;
-            opts.add(panelOption(post.getId(), post.getId(), post.getPostName(), typeLabel(post.getPostType(), copy), null));
+        for (AuthorizationPolicies.ObjectPolicyCandidate candidate : authorizationPolicies.objectPolicyCandidates(domainId)) {
+            opts.add(panelOption(candidate.id(), candidate.id(), candidate.name(), objectTypeLabel, null));
         }
         return optionList(opts, opts.size());
     }

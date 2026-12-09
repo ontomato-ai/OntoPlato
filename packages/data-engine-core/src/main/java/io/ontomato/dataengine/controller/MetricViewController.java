@@ -4,7 +4,7 @@ import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owne
 
 import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
-import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.Audience;
+import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.Selection;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
 import static io.ontomato.dataengine.service.authorization.CapabilityDefinitions.access;
@@ -57,7 +57,6 @@ import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.MetricViewForm;
 import io.ontomato.dataengine.service.MetricViewService;
 import io.ontomato.dataengine.service.PanelFormFields;
-import io.ontomato.dataengine.service.OwnerFieldRefusal;
 import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.sys.impl.MemberSubjectDirectory;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
@@ -89,6 +88,9 @@ public class MetricViewController {
 	private MetricViewService metricViewService;
 
     @Autowired private CapabilityDefinitions definitions;
+
+	@Autowired
+	private AuthorizationPolicies authorizationPolicies;
 	
 	@Autowired
 	private LangService langService;
@@ -171,7 +173,15 @@ public class MetricViewController {
 			if (metricView.getFunction() != null) {
 				metricView.getFunction().setDomainId(user.getDomainId());
 			}
-			Selection publication = parsePublicationAccess(param, metricView.getStatus(), lang);
+			Object rawPublicationAccess = param.get("publicationAccess");
+			Selection publication = (rawPublicationAccess != null && MetricView.STATUS_PUBLISHED.equals(metricView.getStatus()))
+					? MetricViewForm.validatePublicationAccess(
+							rawPublicationAccess,
+							() -> authorizationPolicies.objectPolicyCandidates(user.getDomainId()),
+							lang,
+							langService)
+						.requireSelection()
+					: null;
             MetricView saved = (explanationRef == null && publication == null)
                     ? metricViewService.save(metricView, lang)
                     : (explanationRef == null
@@ -676,34 +686,6 @@ public class MetricViewController {
             io.ontomato.dataengine.service.ExecutionTarget.failure(ret,e);
 		}
 		return ret;
-	}
-
-	private Selection parsePublicationAccess(JSONObject param, String status, String lang) {
-		Object raw = param.get("publicationAccess");
-		if (raw == null || !MetricView.STATUS_PUBLISHED.equals(status)) return null;
-		if (!(raw instanceof Map<?, ?> map)) {
-			throw new OwnerFieldRefusal("FIRST_PUBLICATION_AUDIENCE_INVALID", "/publicationAccess/kind",
-					"invalid_option", langService.get(lang, "PanelForm.publicationAccess.invalidKind"));
-		}
-		Object rawKind = map.get("kind");
-		if (!(rawKind instanceof String kind) || kind.isBlank()) {
-			throw new OwnerFieldRefusal("FIRST_PUBLICATION_AUDIENCE_REQUIRED", "/publicationAccess/kind",
-					"required", langService.get(lang, "PanelForm.publicationAccess.required"));
-		}
-		if ("domain".equals(kind)) {
-			return new Selection(Audience.domain, null);
-		}
-		if ("policy".equals(kind)) {
-			Object rawPolicy = map.get("policyId");
-			String policyId = rawPolicy instanceof String s ? s.trim() : null;
-			if (policyId == null || policyId.isBlank()) {
-				throw new OwnerFieldRefusal("FIRST_PUBLICATION_POLICY_REQUIRED", "/publicationAccess/policyId",
-						"required", langService.get(lang, "PanelForm.publicationAccess.policyRequired"));
-			}
-			return new Selection(Audience.policy, policyId);
-		}
-		throw new OwnerFieldRefusal("FIRST_PUBLICATION_AUDIENCE_INVALID", "/publicationAccess/kind",
-				"invalid_option", langService.get(lang, "PanelForm.publicationAccess.invalidKind"));
 	}
 
 	private String failureMessage(Exception e) {

@@ -7,9 +7,12 @@ import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.bean.function.Parameter;
 import io.ontomato.dataengine.bean.metricView.MetricView;
 import io.ontomato.dataengine.bean.metricView.MetricViewBinding;
+import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.Audience;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.ObjectPolicyCandidate;
+import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.Selection;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 /** The owner's form description for a MetricView, including its embedded Function and its bindings. */
 public final class MetricViewForm {
@@ -232,7 +235,8 @@ public final class MetricViewForm {
     else if (!STATUSES.contains(statusText))
       errors.invalidOption("/status", "expected PENDING_REVIEW, PUBLISHED or UNUSED");
     if (needsPublicationAccess) {
-      checkPublicationAccess(values, policyCandidates, lang, langService, errors);
+      validatePublicationAccess(values.get("publicationAccess"), () -> policyCandidates, lang, langService)
+          .recordError(errors);
     }
     errors.stringArray(values, "matchQuestions", "/matchQuestions");
     checkFunctionShape(values, errors);
@@ -304,42 +308,100 @@ public final class MetricViewForm {
     }
   }
 
-  private static void checkPublicationAccess(
-      JSONObject values,
-      List<ObjectPolicyCandidate> policyCandidates,
-      String lang,
-      LangService langService,
-      PanelFormErrors errors) {
-    Object raw = values.get("publicationAccess");
-    if (!(raw instanceof Map<?, ?>)) {
-      errors.required("/publicationAccess/kind", message(langService, lang, "PanelForm.publicationAccess.required",
-          "Choose an access scope for first publication"));
-      return;
+  public record PublicationAccessValidation(
+      Selection selection,
+      String refusalCode,
+      String errorField,
+      String errorCode,
+      String errorMessage) {
+    public boolean valid() {
+      return errorField == null;
     }
-    JSONObject access = values.getJSONObject("publicationAccess");
+
+    public void recordError(PanelFormErrors errors) {
+      if (valid()) return;
+      if ("required".equals(errorCode)) errors.required(errorField, errorMessage);
+      else errors.invalidOption(errorField, errorMessage);
+    }
+
+    public Selection requireSelection() {
+      if (!valid()) throw new OwnerFieldRefusal(refusalCode, errorField, errorCode, errorMessage);
+      return selection;
+    }
+  }
+
+  /**
+   * Single validation and parsing rule for a metric view's first-publication access scope, shared by form draft
+   * validation ({@link #fieldErrors}) and save ({@code /metricView/save}).
+   */
+  public static PublicationAccessValidation validatePublicationAccess(
+      Object raw,
+      Supplier<List<ObjectPolicyCandidate>> policyCandidatesSupplier,
+      String lang,
+      LangService langService) {
+    if (raw == null) {
+      return new PublicationAccessValidation(
+          null,
+          "FIRST_PUBLICATION_AUDIENCE_REQUIRED",
+          "/publicationAccess/kind",
+          "required",
+          message(langService, lang, "PanelForm.publicationAccess.required",
+              "Choose an access scope for first publication"));
+    }
+    if (!(raw instanceof Map<?, ?> access)) {
+      return new PublicationAccessValidation(
+          null,
+          "FIRST_PUBLICATION_AUDIENCE_INVALID",
+          "/publicationAccess/kind",
+          "invalid_option",
+          message(langService, lang, "PanelForm.publicationAccess.invalidKind",
+              "Access scope must be domain or policy"));
+    }
     Object rawKind = access.get("kind");
     if (!(rawKind instanceof String kind) || kind.isBlank()) {
-      errors.required("/publicationAccess/kind", message(langService, lang, "PanelForm.publicationAccess.required",
-          "Choose an access scope for first publication"));
-      return;
+      return new PublicationAccessValidation(
+          null,
+          "FIRST_PUBLICATION_AUDIENCE_REQUIRED",
+          "/publicationAccess/kind",
+          "required",
+          message(langService, lang, "PanelForm.publicationAccess.required",
+              "Choose an access scope for first publication"));
     }
-    if ("domain".equals(kind)) return;
+    if ("domain".equals(kind)) {
+      return new PublicationAccessValidation(new Selection(Audience.domain, null), null, null, null, null);
+    }
     if (!"policy".equals(kind)) {
-      errors.invalidOption("/publicationAccess/kind", message(langService, lang, "PanelForm.publicationAccess.invalidKind",
-          "Access scope must be domain or policy"));
-      return;
+      return new PublicationAccessValidation(
+          null,
+          "FIRST_PUBLICATION_AUDIENCE_INVALID",
+          "/publicationAccess/kind",
+          "invalid_option",
+          message(langService, lang, "PanelForm.publicationAccess.invalidKind",
+              "Access scope must be domain or policy"));
     }
     Object rawPolicy = access.get("policyId");
-    if (!(rawPolicy instanceof String policyId) || policyId.isBlank()) {
-      errors.required("/publicationAccess/policyId", message(langService, lang, "PanelForm.publicationAccess.policyRequired",
-          "Select an object policy"));
-      return;
+    String policyId = rawPolicy instanceof String s ? s.trim() : null;
+    if (policyId == null || policyId.isBlank()) {
+      return new PublicationAccessValidation(
+          null,
+          "FIRST_PUBLICATION_POLICY_REQUIRED",
+          "/publicationAccess/policyId",
+          "required",
+          message(langService, lang, "PanelForm.publicationAccess.policyRequired",
+              "Select an object policy"));
     }
-    List<ObjectPolicyCandidate> candidates = policyCandidates == null ? List.of() : policyCandidates;
-    if (candidates.stream().noneMatch(candidate -> policyId.equals(candidate.id()))) {
-      errors.invalidOption("/publicationAccess/policyId", message(langService, lang, "PanelForm.publicationAccess.invalidPolicy",
-          "Selected object policy does not exist or is not an object policy"));
+    List<ObjectPolicyCandidate> candidates =
+        policyCandidatesSupplier == null ? List.of() : policyCandidatesSupplier.get();
+    if (candidates == null || candidates.stream().noneMatch(candidate -> policyId.equals(candidate.id()))) {
+      return new PublicationAccessValidation(
+          null,
+          "FIRST_PUBLICATION_POLICY_INVALID",
+          "/publicationAccess/policyId",
+          "invalid_option",
+          message(langService, lang, "PanelForm.publicationAccess.invalidPolicy",
+              "Selected object policy does not exist or is not an object policy"));
     }
+    return new PublicationAccessValidation(new Selection(Audience.policy, policyId), null, null, null, null);
   }
 
   private static JSONArray publicationAccessKindOptions(
