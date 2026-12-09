@@ -35,7 +35,7 @@ it("copies without the clipboard API, and shows the link when nothing copies it"
   Object.defineProperty(document, "execCommand", { value: execCommand, configurable: true });
   try {
     const success = vi.spyOn(ElMessage, "success").mockImplementation(() => undefined as never);
-    await copyExternalLink("/a", { copied: "Copied", title: "Copy external link" });
+    await copyExternalLink("/a", { copied: "Copied", title: "Copy external link", failed: "Copy failed. Select and copy it manually." });
     expect(copied).toEqual([`copy:${window.location.origin}${window.location.pathname}#/a?standalone=1`]);
     expect(success).toHaveBeenCalledWith("Copied");
     // The field is gone once it has served.
@@ -44,8 +44,8 @@ it("copies without the clipboard API, and shows the link when nothing copies it"
     execCommand.mockReturnValue(false);
     success.mockClear();
     const alert = vi.spyOn(ElMessageBox, "alert").mockResolvedValue("confirm" as never);
-    await copyExternalLink("/applications/app-school/orders", { copied: "Copied", title: "Copy external link" });
-    expect(alert).toHaveBeenCalledWith(expect.stringMatching(/#\/applications\/app-school\/orders\?standalone=1$/), "Copy external link");
+    await copyExternalLink("/applications/app-school/orders", { copied: "Copied", title: "Copy external link", failed: "Copy failed. Select and copy it manually." });
+    expect(alert).toHaveBeenCalledWith(expect.stringMatching(/^Copy failed\. Select and copy it manually\.\n[\s\S]*#\/applications\/app-school\/orders\?standalone=1$/), "Copy external link");
     expect(success).not.toHaveBeenCalled();
   } finally {
     if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard);

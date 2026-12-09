@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { ElMessageBox } from "element-plus/es/components/message-box/index";
-import { ElMessage } from "element-plus/es/components/message/index";
 import SecretDeliveryDialog from "../../../apps-sdk/src/base/SecretDeliveryDialog.vue";
+import { panelContextKey } from "../../../apps-sdk/src/panel/context";
 import { workbenchI18n } from "../i18n";
 
 enableAutoUnmount(afterEach);
@@ -163,8 +163,8 @@ describe("SecretDeliveryDialog", () => {
     await flushPromises();
     expect(copyBtn().textContent).toBe("Copied");
 
-    // When neither path copies, the failure is said and no copy is claimed.
-    vi.spyOn(ElMessage, "warning").mockImplementation(() => undefined as never);
+    // When neither path copies, the panel is told to warn and no copy is claimed.
+    const notify = vi.fn();
     (document.execCommand as unknown as ReturnType<typeof vi.fn>).mockReturnValue(false);
     const second = mount(SecretDeliveryDialog, {
       props: {
@@ -174,13 +174,16 @@ describe("SecretDeliveryDialog", () => {
         }],
       },
       attachTo: document.body,
-      global: { plugins: [workbenchI18n()] },
+      global: {
+        plugins: [workbenchI18n()],
+        provide: { [panelContextKey as symbol]: { notify } },
+      },
     });
     await flushPromises();
     const buttons = Array.from(document.body.querySelectorAll<HTMLButtonElement>(".sdk-secret-value button"));
     buttons.at(-1)!.click();
     await flushPromises();
-    expect(ElMessage.warning).toHaveBeenCalled();
+    expect(notify).toHaveBeenCalledWith({ kind: "warning", text: "Copy failed. Select and copy it manually." });
     expect(buttons.at(-1)!.textContent).toBe("Copy");
     second.unmount();
   });

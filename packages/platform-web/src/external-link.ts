@@ -49,8 +49,8 @@ export function externalLinkOf(address: string, location: Pick<Location, "origin
  * Copies an entry's external link and says so. Where the browser copies nothing, the link is shown for the reader to copy
  * by hand, so the action never ends in silence.
  */
-export async function copyExternalLink(address: string, labels: { copied: string; title: string }) {
+export async function copyExternalLink(address: string, labels: { copied: string; title: string; failed: string }) {
   const link = externalLinkOf(address);
   if (await copyText(link)) ElMessage.success(labels.copied);
-  else await ElMessageBox.alert(link, labels.title).catch(() => undefined);
+  else await ElMessageBox.alert(`${labels.failed}\n${link}`, labels.title).catch(() => undefined);
 }

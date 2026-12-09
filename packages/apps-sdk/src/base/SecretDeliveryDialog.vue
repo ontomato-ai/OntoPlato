@@ -5,7 +5,6 @@ import { ElButton } from "element-plus/es/components/button/index";
 import { ElDialog } from "element-plus/es/components/dialog/index";
 import { ElInput } from "element-plus/es/components/input/index";
 import { ElMessageBox } from "element-plus/es/components/message-box/index";
-import { ElMessage } from "element-plus/es/components/message/index";
 import { copyText } from "@ontomato/foundation-ui/clipboard";
 import type { PanelSecretDelivery } from "@ontomato/contracts/panel-agent";
 import { usePanelContext } from "../panel/context";
@@ -75,8 +74,7 @@ async function copy(value: string, key: string) {
     return;
   }
   const text = label("common.copyFailedManual", "Copy failed. Select and copy it manually.");
-  if (panel) panel.notify({ kind: "warning", text });
-  else ElMessage.warning(text);
+  panel?.notify({ kind: "warning", text });
 }
 
 async function confirmPendingClose(): Promise<boolean> {
