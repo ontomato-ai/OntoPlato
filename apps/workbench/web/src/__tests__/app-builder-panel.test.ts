@@ -335,7 +335,25 @@ function builderChatOperations() {
   };
 }
 
-async function mountConcurrentBuilderPanel(activeRunCount: number) {
+interface ConcurrentPanelOptions {
+  /** The live definition changed outside the builder, so the publish drawer offers sync. */
+  drift?: boolean;
+  /** The owner's refusal when sync is prepared. */
+  refuseSync?: string;
+  /** The project row's delete operation is offered and succeeds. */
+  deletable?: boolean;
+}
+
+function ownerOperation(handlerRef: string, target: Record<string, unknown>) {
+  return {
+    handlerRef, kind: "action", effect: "write", batch: false, label: handlerRef, target,
+    inputSchema: { type: "object" }, resultSchema: { type: "object" },
+  };
+}
+
+async function mountConcurrentBuilderPanel(activeRunCount: number, options: ConcurrentPanelOptions = {}) {
+  const projectReads: Array<Record<string, unknown>> = [];
+  let projectsReads = 0;
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [{ path: use.path, component: { template: "<div />" } }],
@@ -366,6 +384,9 @@ async function mountConcurrentBuilderPanel(activeRunCount: number) {
     }
     if (request.method === "POST" && path === "/api/panel-operations/intents") {
       const body = request.body as { operationId: string; call: { input?: Record<string, unknown> } };
+      if (body.operationId === "project.sync" && options.refuseSync) {
+        return Response.json({ success: false, error: options.refuseSync, code: "WORKSPACE_BUSY" }, { status: 409 });
+      }
       const intentId = randomUUID();
       preparations.set(intentId, body);
       return Response.json({ intentId, operationId: body.operationId, label: body.operationId, confirmation: { kind: "none" } });
@@ -404,10 +425,23 @@ async function mountConcurrentBuilderPanel(activeRunCount: number) {
       const member = body.memberPath[0]?.member;
       if ("operations" in body) {
         if (member === "chat") return Response.json({ status: "ready", value: builderChatOperations() });
+        if (member === "project" && options.drift) {
+          return Response.json({ status: "ready", value: {
+            sync: ownerOperation("applications.syncBuilderSource", {
+              source: "literal", literal: { className: APPLICATION, primaryKey: "app-orders" },
+            }),
+          } });
+        }
+        if (member === "projects" && options.deletable) {
+          return Response.json({ status: "ready", value: {
+            deleteDraft: ownerOperation("applications.deleteDraft", { source: "row" }),
+          } });
+        }
         return Response.json({ status: "ready", value: {} });
       }
       if (member === "chat") return readBuilderChat(request, { running: true }) ?? nothingAt(request);
       if (member === "projects") {
+        projectsReads += 1;
         return Response.json({
           status: "ready",
           value: [{
@@ -434,6 +468,9 @@ async function mountConcurrentBuilderPanel(activeRunCount: number) {
         });
       }
       if (member === "project") {
+        projectReads.push(body.inputs);
+        // The owner leaves the viewer's running session out; in this fixture SESSION_ID is the running one.
+        const otherActiveRunCount = activeRunCount - Number(body.inputs.session === SESSION_ID);
         return Response.json({
           status: "ready",
           value: {
@@ -450,9 +487,10 @@ async function mountConcurrentBuilderPanel(activeRunCount: number) {
               headCommit: "abc1234567890",
               busy: activeRunCount > 0,
               activeRunCount,
-              hasDrift: false,
-              driftCount: 0,
-              driftItemsJson: "[]",
+              otherActiveRunCount,
+              hasDrift: options.drift === true,
+              driftCount: options.drift ? 1 : 0,
+              driftItemsJson: options.drift ? JSON.stringify([{ kind: "panel", id: "orders", name: "Orders", status: "modified" }]) : "[]",
               hasConflicts: false,
               conflictCount: 0,
               conflictFilesJson: "[]",
@@ -500,7 +538,7 @@ async function mountConcurrentBuilderPanel(activeRunCount: number) {
     () => mounted.element.querySelector(".composer-button.stop") !== null,
     "the current conversation is running",
   );
-  return { mounted, preparations, sent };
+  return { mounted, preparations, sent, router, projectReads, projectsReads: () => projectsReads };
 }
 
 describe("builtin-product-app-builder three-column panel", () => {
@@ -508,7 +546,9 @@ describe("builtin-product-app-builder three-column panel", () => {
     { activeRunCount: 2, showsBanner: true, label: "another conversation is running too" },
     { activeRunCount: 1, showsBanner: false, label: "only this conversation is running" },
   ])("shows the non-blocking concurrent-edit notice only when $label", async ({ activeRunCount, showsBanner }) => {
-    const { mounted } = await mountConcurrentBuilderPanel(activeRunCount);
+    const { mounted, projectReads } = await mountConcurrentBuilderPanel(activeRunCount);
+    // The owner is asked about the other conversations for the session this page shows.
+    expect(projectReads.at(-1)).toMatchObject({ session: SESSION_ID });
     if (showsBanner) {
       await waitFor(
         () => (mounted.element.querySelector(".ab-busy-banner")?.textContent ?? "").includes("Another conversation is also editing this application"),
@@ -521,11 +561,17 @@ describe("builtin-product-app-builder three-column panel", () => {
   });
 
   it("lets a new conversation submit while another conversation is running", async () => {
-    const { mounted, preparations } = await mountConcurrentBuilderPanel(1);
+    const { mounted, preparations, projectReads, projectsReads } = await mountConcurrentBuilderPanel(1);
     const newConversation = mounted.element.querySelector<HTMLButtonElement>(".ab-nav-btn.is-primary");
     expect(newConversation).not.toBeNull();
     expect(newConversation!.disabled).toBe(false);
+    const listReadsBefore = projectsReads();
     newConversation!.click();
+    await waitFor(
+      () => projectReads.at(-1)?.session === null,
+      "who else is running read again for the new conversation",
+    );
+    await waitFor(() => projectsReads() > listReadsBefore, "the rail's run state read again with it");
     await waitFor(
       () => mounted.element.querySelector(".composer-button.stop") === null,
       "the new conversation is no longer bound to the running session",
@@ -543,15 +589,49 @@ describe("builtin-product-app-builder three-column panel", () => {
       const button = mounted.element.querySelector<HTMLButtonElement>(".composer-button:not(.stop)");
       return button !== null && !button.disabled;
     }, "new conversation submit button enabled");
+    const readsBeforeTurn = projectReads.length;
     mounted.element.querySelector<HTMLButtonElement>(".composer-button:not(.stop)")!.click();
 
     await waitFor(
       () => [...preparations.values()].map(({ operationId }) => operationId).join(",") === "chat.createSession,chat.send",
       "new conversation create and send operations prepared",
     );
+    await waitFor(() => projectReads.length > readsBeforeTurn, "who else is running read again when this turn starts");
     const [create, send] = [...preparations.values()];
     expect(create!.call.input).toMatchObject({ context: { appId: "app-orders" } });
     expect(send!.call.input).toMatchObject({ message: "Add a customers page" });
+  });
+
+  it("tells a refused sync as a notice and keeps the builder on screen", async () => {
+    const refusal = "A conversation is editing this application. Sync after it finishes.";
+    const { mounted } = await mountConcurrentBuilderPanel(2, { drift: true, refuseSync: refusal });
+    const syncButton = () => [...document.body.querySelectorAll<HTMLButtonElement>("button")]
+      .find((button) => button.textContent?.trim() === "Sync from live definition");
+    const publish = () => [...mounted.element.querySelectorAll<HTMLButtonElement>("button")]
+      .find((button) => button.textContent?.trim() === "Publish");
+    await waitFor(() => publish() !== undefined, "the publish drawer entry");
+    publish()!.click();
+    await waitFor(() => syncButton() !== undefined && !syncButton()!.disabled, "sync offered in the open publish drawer");
+    syncButton()!.click();
+    await waitFor(() => (document.body.textContent ?? "").includes(refusal), "the refusal told to the person");
+    expect(mounted.element.querySelector(".ab-chat-col textarea")).not.toBeNull();
+    expect(syncButton()).toBeDefined();
+  });
+
+  it("leaves the application once the open one is deleted", async () => {
+    const { mounted, router, preparations } = await mountConcurrentBuilderPanel(1, { deletable: true });
+    const more = () => mounted.element.querySelector<HTMLButtonElement>('button[aria-label="More actions for Orders Portal"]');
+    await waitFor(() => more() !== null, "the open application's row actions");
+    more()!.click();
+    const deleteItem = () => [...document.body.querySelectorAll<HTMLElement>("li, [role='menuitem']")]
+      .find((item) => item.textContent?.trim() === "Delete");
+    await waitFor(() => deleteItem() !== undefined, "delete offered for the open application");
+    deleteItem()!.click();
+    await waitFor(
+      () => [...preparations.values()].some(({ operationId }) => operationId === "projects.deleteDraft"),
+      "the delete dispatched",
+    );
+    await waitFor(() => !router.currentRoute.value.fullPath.includes("app-orders"), "the deleted application left");
   });
 
   it("mounts without Vue warnings, renders left rail, AgentChat, AppPreview, tabs, and publish drawer", async () => {

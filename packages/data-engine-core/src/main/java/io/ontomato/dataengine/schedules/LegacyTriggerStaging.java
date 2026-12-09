@@ -17,6 +17,7 @@ import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.PolicyRef;
 import io.ontomato.dataengine.service.authorization.DomainMemberPolicy;
 import io.ontomato.dataengine.service.identity.UserCredentials;
+import io.ontomato.dataengine.util.EmailAddress;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URLDecoder;
@@ -82,7 +83,6 @@ public final class LegacyTriggerStaging {
     private static final Pattern DAILY_WALL = Pattern.compile("^1\\s*[dD]@(\\d{1,2}):(\\d{2})$");
     private static final Pattern WEEKLY_WALL = Pattern.compile("^7\\s*[dD]@(\\d{1,2}):(\\d{2})/(\\d+)$");
     private static final Pattern MONTHLY_WALL = Pattern.compile("^30\\s*[dD]@(\\d{1,2}):(\\d{2})/(\\d+)$");
-    private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
 
     private final JdbcTemplate engineDb;
     private final TransactionTemplate engineTx;
@@ -716,7 +716,7 @@ public final class LegacyTriggerStaging {
         if (notifyOnComplete) {
             if (!isBlank(rawNotifyEmail)) {
                 String trimmed = rawNotifyEmail.trim();
-                if (trimmed.length() > 320 || !EMAIL_PATTERN.matcher(trimmed).matches()) {
+                if (trimmed.length() > 320 || !EmailAddress.isValid(trimmed)) {
                     outcomes.add(RuleOutcome.skipped(domainId, oldId,
                             "已开启完成通知但邮箱格式不符合 5.0 校验要求：" + trimmed));
                     return;

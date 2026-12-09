@@ -22,7 +22,7 @@ function safeJsonArray(raw) {
 
 await mountPanel({
   setup() {
-    const { instance, navigate, t } = usePanelContext();
+    const { instance, navigate, notify, t } = usePanelContext();
     const values = instance.state.values;
 
     const projectsOutputs = usePanelOutputs("projects");
@@ -238,7 +238,8 @@ await mountPanel({
       return typeof val === "string" && val ? val : null;
     });
     const chatBusy = computed(() => chatOutputs.value.busy === true);
-    const otherSessionBusy = computed(() => projectOutputs.value.activeRunCount - (chatBusy.value ? 1 : 0) > 0);
+    // The owner counts the other conversations for the session the project read is bound to.
+    const otherSessionBusy = computed(() => projectOutputs.value.otherActiveRunCount > 0);
 
     const projectHasDrift = computed(() => projectOutputs.value.hasDrift === true);
     const projectDriftCount = computed(() => Number(projectOutputs.value.driftCount ?? 0));
@@ -283,6 +284,19 @@ await mountPanel({
         refreshWorkspaceViews();
         previewReloadKey.value += 1;
       },
+      // A refusal, such as another conversation running, is told to the person; it must not replace the page.
+      onError: (error) => notify({ kind: "error", text: error.message }),
+    });
+
+    // Who else is running is read again when this conversation changes and when its turn starts; the turn's end
+    // refreshes in onChatRunComplete. The project read follows the session through its own parameter.
+    watch(() => values.value.session, () => {
+      projectsRef.value?.refresh?.();
+    });
+    watch(chatBusy, (busy) => {
+      if (!busy) return;
+      projectRef.value?.refresh?.();
+      projectsRef.value?.refresh?.();
     });
 
     // ---- AgentChat context & chips ----
@@ -435,6 +449,13 @@ await mountPanel({
       }
     }
 
+    function onProjectOperationDone(operation, outcome, appRef) {
+      if (operation !== "deleteDraft" && operation !== "deletePublished") return;
+      if (outcome?.kind !== "success" || appRef?.primaryKey !== currentAppId.value) return;
+      // The open application is gone: leave it instead of reading it again.
+      instance.state.setState({ app: null, session: null, selectedSession: null, publishDrawerOpen: false });
+    }
+
     function onMetaSaved() {
       editDialogOpen.value = false;
       projectsRef.value?.refresh?.();
@@ -581,6 +602,7 @@ await mountPanel({
       onDraftCreated,
       onProjectsExpandedChange,
       onProjectRowAction,
+      onProjectOperationDone,
       onMetaSaved,
       openPublishDrawer,
       onPublished,

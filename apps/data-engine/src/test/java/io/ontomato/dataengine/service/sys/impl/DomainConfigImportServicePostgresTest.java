@@ -540,9 +540,13 @@ class DomainConfigImportServicePostgresTest {
         var impDup = assertThrows(Refusal.class, () -> replace(dupRelease));
         assertTrue(preDup.getMessage().contains("sys_post row " + dupReleaseRow), preDup::getMessage);
         assertTrue(preDup.getMessage().contains("DOMAIN_CONFIG_ROW_INVALID"), preDup::getMessage);
-        assertTrue(preDup.getMessage().contains("Duplicate post_name 'Saved policy'"), preDup::getMessage);
         assertTrue(impDup.getMessage().contains("sys_post row " + dupReleaseRow), impDup::getMessage);
-        assertTrue(impDup.getMessage().contains("Duplicate post_name 'Saved policy'"), impDup::getMessage);
+        for (var refusal : List.of(preDup, impDup)) {
+            // Release imports give policies new ids, so the refusal names the policies by name, type and package id.
+            assertTrue(refusal.getMessage().contains("Duplicate policy name 'Saved policy' for policy type 3 (entry-and-object)"
+                    + " across package policies [" + POLICY + ", src-dup-policy]"), refusal::getMessage);
+            assertFalse(refusal.getMessage().matches("(?s).*[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-.*"), refusal::getMessage);
+        }
         assertEquals(0L, jdbc.queryForObject("SELECT count(*) FROM sys_user WHERE login_code = 'bob-new'", Long.class));
 
         // Valid release bundle with brand-new user: preflight passes with zero DB writes (bob-new NOT persisted), then replace succeeds.

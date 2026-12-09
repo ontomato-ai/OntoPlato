@@ -89,6 +89,7 @@ class SandboxCleanupIntegrationTest {
 
                         var rule = JSON.parseObject("{\"classDef\":[{\"className\":\"item\",\"attrs\":[{\"name\":\"id\",\"type\":\"varchar\",\"primaryKey\":true}]}],\"relationship_rule\":{}}");
                         var rules = mock(JSONRuleDao.class);
+                        when(rules.adapterView(org.mockito.ArgumentMatchers.anyString())).thenCallRealMethod();
                         when(rules.query("cleanup-domain")).thenReturn(rule);
                         var vectors = new VectorResourceDao();
                         ReflectionTestUtils.setField(vectors, "jdbcTemplate", jdbc);

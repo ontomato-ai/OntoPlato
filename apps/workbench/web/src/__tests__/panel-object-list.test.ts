@@ -609,6 +609,100 @@ it("shows cursor pagination position for 62 rows at 20 per page and disables Nex
   expect(reads.map((request) => request.runtimeParams?.cursor ?? null)).toEqual([null, "page-2", "page-3", "page-4"]);
 });
 
+it("keeps cursor page buttons disabled while a page is read and advances the page from the answer, not from clicks", async () => {
+  const projections: Record<string, DirectProjection> = {
+    "knowledge-slow-pages": {
+      ...meta,
+      id: "knowledge-slow-pages",
+      name: "Knowledge slow pages",
+      componentId: "@ontomato/sdk:ObjectList",
+      inputs: {},
+      outputs: {},
+      config: {
+        columns: [{ key: "label", labelKey: "cols.title" }],
+        pagination: "pages",
+        pageSize: 20,
+        searchable: false,
+      },
+      data: {
+        rows: {
+          source: { type: { kind: "PlatformObjectType", id: BUSINESS_KNOWLEDGE } },
+          read: "query",
+          params: {},
+        },
+      },
+    },
+  };
+  const manifest = definePanel({
+    state: {},
+    members: {
+      list: { target: { projectionId: "knowledge-slow-pages" } },
+    },
+  });
+
+  const allItems = Array.from({ length: 62 }, (_, index) => ({
+    primaryKey: `k-${index + 1}`,
+    label: `Rule ${index + 1}`,
+    fields: {},
+  }));
+  const pageAnswer = (cursor: string | null) => {
+    const page = cursor ? Number(cursor.slice("page-".length)) : 1;
+    const start = (page - 1) * 20;
+    const end = start + 20;
+    return ready({
+      rows: allItems.slice(start, end),
+      total: allItems.length,
+      ...(end < allItems.length ? { nextCursor: `page-${page + 1}` } : {}),
+    });
+  };
+  // Every page after the first answers only when the test releases it, like a slow owner read.
+  const held: Array<() => void> = [];
+  const { element, reads } = mountDirect(
+    manifest,
+    projections,
+    (request) => {
+      const cursor = typeof request.runtimeParams?.cursor === "string" ? request.runtimeParams.cursor : null;
+      if (cursor === null) return pageAnswer(null);
+      return new Promise((resolve) => held.push(() => resolve(pageAnswer(cursor))));
+    },
+    { messages: { en: { "cols.title": "Title" } } },
+  );
+
+  const pageLabel = () => element.querySelector(".sdk-object-list-page-current")?.textContent?.replace(/\s+/g, " ").trim();
+  const nextButton = () => element.querySelector<HTMLButtonElement>(".sdk-object-list-next")!;
+  const prevButton = () => element.querySelector<HTMLButtonElement>(".sdk-object-list-prev")!;
+  await vi.waitFor(() => expect(element.querySelectorAll("tbody tr")).toHaveLength(20));
+  expect(pageLabel()).toBe("Page 1 of 4");
+
+  for (const page of [2, 3, 4]) {
+    for (let click = 0; click < 5; click += 1) {
+      nextButton().click();
+      await nextTick();
+    }
+    expect(nextButton().disabled).toBe(true);
+    expect(prevButton().disabled).toBe(true);
+    expect(pageLabel()).toBe(`Page ${page - 1} of 4`);
+    await vi.waitFor(() => expect(held).toHaveLength(1));
+    held.shift()!();
+    await vi.waitFor(() => expect(pageLabel()).toBe(`Page ${page} of 4`));
+  }
+
+  expect(element.querySelectorAll("tbody tr")).toHaveLength(2);
+  expect(nextButton().disabled).toBe(true);
+  expect(prevButton().disabled).toBe(false);
+  expect(reads.map((request) => request.runtimeParams?.cursor ?? null)).toEqual([null, "page-2", "page-3", "page-4"]);
+
+  prevButton().click();
+  await nextTick();
+  prevButton().click();
+  await nextTick();
+  expect(pageLabel()).toBe("Page 4 of 4");
+  await vi.waitFor(() => expect(held).toHaveLength(1));
+  held.shift()!();
+  await vi.waitFor(() => expect(pageLabel()).toBe("Page 3 of 4"));
+  expect(reads.map((request) => request.runtimeParams?.cursor ?? null)).toEqual([null, "page-2", "page-3", "page-4", "page-3"]);
+});
+
 it("single-binds ObjectList search via outputs.search to deepLink panel state without double reads", async () => {
   const projections: Record<string, DirectProjection> = {
     "knowledge-search": {

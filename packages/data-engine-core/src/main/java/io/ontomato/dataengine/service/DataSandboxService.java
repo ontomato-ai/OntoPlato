@@ -512,7 +512,7 @@ public class DataSandboxService {
         relDatas = body.getList("relDatas", Map.class),
         vectorDatas = body.getList("vectorDatas", Map.class);
     // Check the object data
-    Map<String, Object> jsonRule = DslUtil.adapterView(schemas.query(domainId));
+    Map<String, Object> jsonRule = schemas.adapterView(domainId);
     List<Map<String, Object>> classDefs = (List<Map<String, Object>>) jsonRule.get("classDef");
     Map<String, Map<String, Object>> classDefMap = new HashMap<String, Map<String, Object>>();
     for (Map<String, Object> classDef : classDefs) {
