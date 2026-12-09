@@ -1,5 +1,5 @@
 import { AgentChannel, type AgentProvider } from "./channel";
-import { notViewingSessionMessage, processLanguageInstruction } from "./process-language";
+import { notViewingSessionMessage, processLanguageInstruction, runFailureMessage } from "./process-language";
 import { agentChannelCommandSchema, type AgentDeliveredFile, type AgentRunContext } from "@ontomato/contracts/agent-channel";
 import type { RuntimePresentationCallback } from "@ontomato/contracts/agent-presentation";
 import { Workspaces, workspaceDirectory } from "./workspaces";
@@ -596,6 +596,8 @@ export class AgentRuntime {
       const message = runtimeSettledMessageSchema.parse(source.role === "toolResult"
         ? { ...source, details: active.toolResults.get(source.toolCallId)?.details, outcome: source.isError ? "failure" : "success" }
         : source);
+      if (message.role === "assistant" && message.errorMessage)
+        message.errorMessage = runFailureMessage(message.errorMessage, active.run.language);
       if (message.role === "assistant") active.turnMessage = message;
       if (message.role === "toolResult") active.turnToolResults.push(message);
       await this.emit(active, { type: "message_end", messageId: id, messageSeq: 0, contextSeq: null, message });
@@ -907,7 +909,8 @@ export class AgentRuntime {
       active.sealed = true;
       active.pending.clear();
       const before = (await this.store.run(scope, run.id)).seq;
-      await this.store.finish(scope, run.id, reason, failure, workspaceCommit, () => this.allocateSeq(active));
+      await this.store.finish(scope, run.id, reason, failure && runFailureMessage(failure, run.language), workspaceCommit,
+        () => this.allocateSeq(active));
       // The lifecycle notice follows the finish commit, independently of subsequent intent preparation.
       this.publishSessionRun(scope, { type: "run_stopped", sessionId: run.sessionId, runId: run.id });
       const stopped = (await this.store.run(scope, run.id)).run;

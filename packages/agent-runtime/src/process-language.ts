@@ -9,10 +9,17 @@ export function processLanguageInstruction(language: string): string {
   return `Process display language: ${name}. Write all user-visible progress notes, planning explanations and reasoning/thinking text in ${name}, including delegated work. Follow this process language even when the question, skill instructions or tool output use another language. Preserve object names, quoted source values, code and identifiers as written. This rule concerns process text; retain the agent's answer-language instructions for the final answer.`;
 }
 
-const notViewingSessionMessages: Record<string, string> = {
+type LocalizedText = Readonly<Record<"en" | "zh-CN" | "zh-TW" | "ja" | "ar" | "fr" | "de" | "it", string>>;
+
+/** Picks the admitted UI language; other Chinese tags read Simplified Chinese, anything else English. */
+function localized(texts: LocalizedText, language: string): string {
+  return texts[language as keyof LocalizedText]
+    ?? (language.toLowerCase().startsWith("zh") ? texts["zh-CN"] : texts.en);
+}
+
+const notViewingSession: LocalizedText = {
   en: "Please return to the page and try again.",
   "zh-CN": "请回到页面再试",
-  zh: "请回到页面再试",
   "zh-TW": "請回到頁面再試",
   ja: "ページに戻ってからもう一度お試しください。",
   ar: "يرجى العودة إلى الصفحة والمحاولة مرة أخرى.",
@@ -23,6 +30,46 @@ const notViewingSessionMessages: Record<string, string> = {
 
 /** Localized run error shown when a live page tool reports `not_viewing_session`. */
 export function notViewingSessionMessage(language: string): string {
-  return notViewingSessionMessages[language]
-    ?? (language.toLowerCase().startsWith("zh") ? notViewingSessionMessages["zh-CN"]! : notViewingSessionMessages.en!);
+  return localized(notViewingSession, language);
+}
+
+/** Reader text per error code a failed run can carry; the code comes from the model gateway's error body. */
+const runFailures: Readonly<Record<string, LocalizedText>> = {
+  MODEL_PROVIDER_AUTH_REJECTED: {
+    en: "The model provider rejected authentication. Check the API key, API base URL and model access in model settings.",
+    "zh-CN": "模型服务商拒绝了认证，请到模型设置检查密钥、基础地址和模型权限",
+    "zh-TW": "模型服務商拒絕了認證，請到模型設定檢查金鑰、基礎網址和模型權限",
+    ja: "モデルプロバイダーが認証を拒否しました。モデル設定で API キー、API ベース URL、モデルの権限を確認してください。",
+    ar: "رفض مزوّد النموذج المصادقة. تحقق من مفتاح API وعنوان URL الأساسي لواجهة API وصلاحيات النموذج في إعدادات النموذج.",
+    fr: "Le fournisseur du modèle a refusé l'authentification. Vérifiez la clé API, l'URL de base de l'API et les droits d'accès au modèle dans les paramètres du modèle.",
+    de: "Der Modellanbieter hat die Authentifizierung abgelehnt. Prüfen Sie in den Modelleinstellungen den API-Schlüssel, die API-Basis-URL und die Modellberechtigungen.",
+    it: "Il fornitore del modello ha rifiutato l'autenticazione. Controlla la chiave API, l'URL base API e i permessi del modello nelle impostazioni del modello.",
+  },
+};
+
+const runFailed: LocalizedText = {
+  en: "The run failed. Please try again later; if it keeps failing, ask an administrator to check the runtime logs.",
+  "zh-CN": "运行出错，请稍后重试；如果一直出错，请联系管理员查看运行日志",
+  "zh-TW": "執行出錯，請稍後重試；如果一直出錯，請聯絡管理員查看執行日誌",
+  ja: "実行に失敗しました。しばらくしてからもう一度お試しください。失敗が続く場合は、管理者に実行ログの確認を依頼してください。",
+  ar: "فشل التشغيل. يرجى المحاولة مرة أخرى لاحقًا؛ وإذا استمر الفشل، فاطلب من المسؤول مراجعة سجلات التشغيل.",
+  fr: "L'exécution a échoué. Réessayez plus tard ; si l'échec persiste, demandez à un administrateur de consulter les journaux d'exécution.",
+  de: "Die Ausführung ist fehlgeschlagen. Versuchen Sie es später erneut; wenn der Fehler bestehen bleibt, bitten Sie einen Administrator, die Laufzeitprotokolle zu prüfen.",
+  it: "L'esecuzione non è riuscita. Riprova più tardi; se continua a non riuscire, chiedi a un amministratore di controllare i log di esecuzione.",
+};
+
+/** Engines quote the gateway's error body, e.g. PI's `502: {...,"code":"MODEL_PROVIDER_AUTH_REJECTED"}`. */
+const gatewayErrorCode = /"code"\s*:\s*"([A-Z][A-Z0-9_]*)"/u;
+/** An HTTP status or a JSON body in the failure text; neither is shown to the reader. */
+const protocolDetail = /^\s*\d{3}\b|\b(?:HTTP|status(?: code)?) \d{3}\b|[{[]\s*"/iu;
+
+/**
+ * The reader's text for a failed run. A failure carrying an error code reads as that code's text; one with a status
+ * or JSON body but no known code reads as a generic run failure. Plain stop explanations pass through unchanged.
+ */
+export function runFailureMessage(failure: string, language: string): string {
+  const code = gatewayErrorCode.exec(failure)?.[1];
+  const known = code === undefined ? undefined : runFailures[code];
+  if (known) return localized(known, language);
+  return code !== undefined || protocolDetail.test(failure) ? localized(runFailed, language) : failure;
 }

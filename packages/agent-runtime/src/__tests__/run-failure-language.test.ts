@@ -1,0 +1,42 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { cleanupPiRuns, startPiSession } from "./fixtures/pi-runtime-run";
+
+afterEach(cleanupPiRuns);
+
+/** The body the model gateway sends when the provider rejects the configured credentials. */
+const providerAuthRejected = {
+  error: {
+    message: "Model provider rejected authentication. Check the API key, API base URL, and model access in model settings.",
+    type: "AuthenticationError",
+    code: "MODEL_PROVIDER_AUTH_REJECTED",
+  },
+};
+
+describe("a failed model call reaches the conversation in the reader's language", () => {
+  it.each([
+    { language: "zh-CN", expected: "模型服务商拒绝了认证，请到模型设置检查密钥、基础地址和模型权限" },
+    { language: "en", expected: "The model provider rejected authentication. Check the API key, API base URL and model access in model settings." },
+  ])("shows MODEL_PROVIDER_AUTH_REJECTED as reader text in $language", async ({ language, expected }) => {
+    const session = await startPiSession({ language, gateway: () => ({ kind: "failure", status: 502, body: providerAuthRejected }) });
+    const { run, persisted } = await session.runTurn("Hello");
+    expect(session.finishes).toEqual([{ runId: run.id, reason: "error", errorMessage: expected }]);
+    const failed = persisted.flatMap(({ event }) =>
+      event.type === "message_end" && event.message.role === "assistant" ? [event.message.errorMessage] : []);
+    expect(failed).toEqual([expected]);
+  }, 20_000);
+
+  it("shows a failure without an error code as generic reader text, without status or JSON", async () => {
+    const session = await startPiSession({
+      language: "zh-CN",
+      gateway: () => ({ kind: "failure", status: 500, body: { error: { message: "upstream exploded", type: "InternalServerError" } } }),
+    });
+    const { run, persisted } = await session.runTurn("Hello");
+    const shown = [
+      session.finishes[0]!.errorMessage,
+      ...persisted.flatMap(({ event }) =>
+        event.type === "message_end" && event.message.role === "assistant" ? [event.message.errorMessage] : []),
+    ];
+    expect(session.finishes).toEqual([{ runId: run.id, reason: "error", errorMessage: "运行出错，请稍后重试；如果一直出错，请联系管理员查看运行日志" }]);
+    for (const text of shown) expect(text).not.toMatch(/500|[{}]|upstream exploded/u);
+  }, 20_000);
+});
