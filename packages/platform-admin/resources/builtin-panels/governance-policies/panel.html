@@ -46,14 +46,6 @@
     gap: 4px;
   }
 
-  .policies-desc-text {
-    display: block;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--sdk-text-color-regular);
-  }
-
   .policies-empty-value {
     color: var(--sdk-text-color-placeholder);
   }
@@ -206,11 +198,6 @@
               </sdk-tag>
             </span>
             <span v-else class="policies-empty-value">{{ t("policies.summaryEmpty") }}</span>
-          </template>
-
-          <template #cell-postDesc="{ displayText }">
-            <span v-if="displayText" class="policies-desc-text" :title="displayText">{{ displayText }}</span>
-            <span v-else class="policies-empty-value">{{ t("common.emptyValue") }}</span>
           </template>
         </projection>
       </div>

@@ -2032,10 +2032,9 @@ function columnSubtitleText(row: PlatformObjectRecord, column: ObjectListColumn)
  * `wrap` runs onto several lines. A table wider than its frame scrolls inside it.
  */
 const columnFit = computed(() => new Map(visibleColumns.value.map((column) => [column.key,
-  columnCellSlot(column.key) ? (column.wrap ? "sdk-object-list-col-wrap" : "")
-    : column.wrap ? "sdk-object-list-col-wrap"
-      : column.kind === undefined || column.kind === "text" || column.kind === "reference"
-        ? "sdk-object-list-col-shrink" : ""])));
+  column.wrap ? "sdk-object-list-col-wrap"
+    : column.kind === undefined || column.kind === "text" || column.kind === "reference"
+      ? "sdk-object-list-col-shrink" : ""])));
 /**
  * Format a time column's ISO value in the reader's locale and time zone: relative by default (`formatListTime`), or
  * full local date-time (`datetime`) / local date (`date`). A value that is no time is shown as it is.
@@ -2527,11 +2526,6 @@ function onSearchInput(event: Event) {
   if (!searchParam || !isWritableParam("search")) return;
   const next = (event.target as HTMLInputElement).value;
   searchParam.set(next === "" ? null : next);
-}
-
-function clearSearch() {
-  if (!searchParam || !isWritableParam("search")) return;
-  searchParam.set(null);
 }
 
 function goPage(nextPage: number) {
@@ -4685,26 +4679,13 @@ defineExpose({
           <path d="m21 21-4.3-4.3" />
         </svg>
         <input
-          type="text"
+          type="search"
           class="sdk-object-list-search"
           :value="searchText"
           :placeholder="searchPlaceholderText"
           :aria-label="searchPlaceholderText"
           @input="onSearchInput"
         />
-        <button
-          v-if="searchText !== ''"
-          type="button"
-          class="sdk-object-list-search-clear"
-          :aria-label="t('platform.clear')"
-          :title="t('platform.clear')"
-          @click="clearSearch"
-        >
-          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M18 6 6 18" />
-            <path d="m6 6 12 12" />
-          </svg>
-        </button>
       </div>
       <div v-if="$slots.filters" class="sdk-object-list-filters">
         <slot name="filters"></slot>
@@ -4999,7 +4980,7 @@ defineExpose({
                     :key="column.key"
                     :class="[columnFit.get(column.key), { 'sdk-object-list-col-pinned-left': isPinnedPrimaryColumn(colIndex) }]"
                     :style="columnStyle(column)"
-                    :title="columnCellSlot(column.key) ? undefined : cellTitle(entry.row, column)"
+                    :title="cellTitle(entry.row, column)"
                   >
                     <div class="sdk-object-list-td-body" :class="{ 'has-draft-dot': colIndex === 0 && hasRowDraft(entry.row) }">
                       <span
@@ -5838,7 +5819,7 @@ defineExpose({
               <dl v-if="visibleColumns.length" class="sdk-object-list-card-fields">
                 <template v-for="column in visibleColumns" :key="column.key">
                   <dt class="sdk-object-list-card-field-label">{{ columnLabel(column) }}</dt>
-                  <dd class="sdk-object-list-card-field-value" :title="columnCellSlot(column.key) ? undefined : cellTitle(entry.row, column)">
+                  <dd class="sdk-object-list-card-field-value" :title="cellTitle(entry.row, column)">
                     <list-row-slot-host
                       v-if="columnCellSlot(column.key)"
                       :list-slot="member.key"
@@ -6667,31 +6648,8 @@ defineExpose({
   width: 100%;
   font-size: var(--text-sm);
   height: var(--control-height);
-  padding: 0 30px;
+  padding: 0 var(--spacing-md) 0 30px;
   transition: box-shadow var(--transition-fast);
-}
-.sdk-object-list-search-clear {
-  align-items: center;
-  background: transparent;
-  border: 0;
-  border-radius: 50%;
-  color: var(--el-text-color-placeholder);
-  cursor: pointer;
-  display: inline-flex;
-  height: 20px;
-  justify-content: center;
-  padding: 0;
-  position: absolute;
-  right: 6px;
-  width: 20px;
-}
-.sdk-object-list-search-clear:hover {
-  color: var(--el-text-color-primary);
-}
-.sdk-object-list-search-clear:focus-visible {
-  box-shadow: var(--focus-ring);
-  color: var(--el-text-color-primary);
-  outline: none;
 }
 .sdk-object-list-search::placeholder {
   color: var(--el-text-color-placeholder);
@@ -6816,6 +6774,8 @@ defineExpose({
 .sdk-object-list-table .sdk-object-list-col-shrink {
   max-width: 28rem;
   min-width: 12em;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .sdk-object-list-col-shrink :is(.sdk-object-list-cell-main, .sdk-object-list-cell-sub, .sdk-object-ref-link) {
   display: block;

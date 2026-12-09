@@ -960,6 +960,49 @@ describe("ObjectList / ObjectSummary / ObjectTitle / SdkOverlay parity pack", ()
     expect(typeof detailScopes[0].collapse).toBe("function");
   });
 
+  it("shrinks slotted text columns with the column's full-text title unless marked wrap", async () => {
+    const longText = "A slotted description long enough to need single-line truncation in a narrow table column.";
+    const rows = [
+      makeRecord({
+        primaryKey: "svc-1",
+        className: APP_TYPE,
+        label: "Service 1",
+        fields: { description: longText },
+      }),
+    ];
+    const slots = {
+      "cell-description": (scope: unknown) => h("span", String((scope as { displayText?: unknown }).displayText ?? "")),
+    };
+    const { wrapper } = mountObjectList({
+      datumState: shallowRef<MemberDataState>({ status: "ready", value: rows as never }),
+      props: {
+        layout: "table",
+        showFooter: false,
+        columns: [{ key: "description", label: "Description" }],
+      },
+      slots,
+    });
+    await flushPromises();
+
+    const cell = wrapper.find("tbody td");
+    expect(cell.classes()).toContain("sdk-object-list-col-shrink");
+    expect(cell.attributes("title")).toBe(longText);
+    expect(cell.text()).toBe(longText);
+
+    const { wrapper: wrapWrapper } = mountObjectList({
+      datumState: shallowRef<MemberDataState>({ status: "ready", value: rows as never }),
+      props: {
+        layout: "table",
+        showFooter: false,
+        columns: [{ key: "description", label: "Description", wrap: true }],
+      },
+      slots,
+    });
+    await flushPromises();
+    expect(wrapWrapper.find("tbody td").classes()).toContain("sdk-object-list-col-wrap");
+    expect(wrapWrapper.find("tbody td").classes()).not.toContain("sdk-object-list-col-shrink");
+  });
+
   it("EM-04 & EM-05: supports per-(rowKey, actionId) busy isolation, declarative column.resultFrom, readOperation toast only without row rendering, curated icons, and 5-level tone buttons", async () => {
     expect(curatedIcon("RefreshCw")).not.toBeNull();
     expect(curatedIcon("Plug")).not.toBeNull();
