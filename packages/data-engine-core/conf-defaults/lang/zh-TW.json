@@ -856,6 +856,14 @@
     "value": "屬性型別錯誤"
   },
   {
+    "key": "Admin.model.duplicateAttribute",
+    "value": "類別「%s」（%s）的屬性「%s」名稱重複。"
+  },
+  {
+    "key": "Admin.model.emptyAttributeName",
+    "value": "類別「%s」（%s）有一個屬性名稱為空。"
+  },
+  {
     "key": "Admin.attr.exist",
     "value": "屬性已存在"
   },

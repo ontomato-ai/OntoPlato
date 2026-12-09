@@ -985,4 +985,65 @@ class OntologyModelPanelReadsTest {
         assertEquals("[{\"path\":\"http://card/file.pdf\",\"text\":\"not a vector attr\"}]", fields.get("text_col"));
     }
 
+    @Test
+    void customerReadsUseImplicitIdPrimaryKeyWhenClassDeclaresNoPrimaryKeyAttribute() {
+        var data = mock(DataService.class);
+        var dsl = mock(DslService.class);
+        var permission = fullPermission();
+        var captured = subject.withLiveDataPermission(permission);
+        var owner = new CustomerRecordPanelReads(model, data, dsl, messages);
+        String lang = LocaleContextHolder.getLocale().toLanguageTag();
+
+        // No primaryKey=true and no id attribute in attrs, matching legacy M3 classes.
+        var attributes = List.of(
+                new AttributeView("org", "name", "Organization Name", "varchar", "", true, true, false),
+                new AttributeView("org", "code", "Code", "varchar", "", true, false, false));
+        var type = new ObjectTypeView("org", "Organization", "", 2, 1, 0, Map.of("status", "missing", "count", 0), List.of());
+        when(model.attributes("org", "d1", lang)).thenReturn(attributes);
+        when(model.objectType("org", "d1", lang)).thenReturn(type);
+
+        var pageParams = Map.<String, Object>of("classname", "org", "pagenum", 1, "pagecount", 20);
+        var pageAnswer = JSONObject.of("success", true,
+                "data", JSONArray.of(JSONObject.of("id", "o-1", "name", "Academic Affairs", "code", "AA")),
+                "total_count", 1,
+                "readable_fields", JSONArray.of("name", "code", "id"));
+        when(data.getWholeClassDataByPage(new JSONObject(pageParams), lang, permission, "d1")).thenReturn(pageAnswer);
+        var recordAnswer = JSONObject.of("success", true,
+                "data", JSONObject.of("classDef", JSONObject.of("className", "org"),
+                        "data", JSONObject.of("name", "Academic Affairs", "code", "AA")));
+        when(data.queryInfoByNode(JSONObject.of("class", "org", "id", "org:o-1"), lang, permission, "d1"))
+                .thenReturn(recordAnswer);
+
+        var instances = (Map<?, ?>) owner.objectTypeInstances().handler().read(captured, pageParams);
+        assertEquals(1L, instances.get("total"));
+        assertEquals(Map.of("name", "Organization Name", "code", "Code"), instances.get("fieldLabels"));
+        var rows = (List<?>) instances.get("rows");
+        var first = (Map<?, ?>) rows.getFirst();
+        assertEquals("o-1", first.get("primaryKey"));
+        assertEquals("Academic Affairs", first.get("label"));
+        assertEquals(Map.of("detailPath", "/browser/views?selected=org~o-1"), first.get("outputs"));
+
+        var appQuery = (Map<?, ?>) owner.customerQuery().handler().read(captured, pageParams);
+        assertEquals("o-1", ((Map<?, ?>) ((List<?>) appQuery.get("rows")).getFirst()).get("primaryKey"));
+
+        var detail = (Map<?, ?>) owner.customerRecord().handler()
+                .read(captured, Map.of("className", "org", "primaryKey", "o-1"));
+        assertEquals("o-1", detail.get("primaryKey"));
+        assertEquals("Academic Affairs", detail.get("label"));
+        assertEquals("o-1", ((Map<?, ?>) detail.get("fields")).get("id"));
+
+        var formFacts = (CustomerRecordPanelReads.Facts) owner.customerForm().handler()
+                .read(captured, Map.of("className", "org", "primaryKey", "o-1"));
+        assertEquals("id", formFacts.primaryKeyField());
+
+        when(model.relationships("org", "d1", lang)).thenReturn(List.of(
+                new RelationshipView("parent_org", "org", "org", "Parent", "", "", "Organization", "Organization")));
+        when(dsl.executeV1ForDomain(any(), eq(permission), eq("d1"))).thenReturn(Map.of(
+                "data", List.of(Map.of("answer", List.of(Map.of("id", "o-2", "name", "Headquarters"))))));
+        var neighbors = (CustomerRecordPanelReads.NeighborFacts) owner.customerRelationshipNeighbors().handler()
+                .read(captured, neighbors("parent_org", "org", "o-1", 10, 0));
+        assertEquals("Academic Affairs", neighbors.anchorLabel());
+        assertEquals("o-2", neighbors.directions().getFirst().rows().getFirst().primaryKey());
+    }
+
 }

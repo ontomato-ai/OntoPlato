@@ -7,6 +7,7 @@ import static io.ontomato.dataengine.dataAdapter.DslContractViolationException.C
 import com.alibaba.fastjson2.*;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
 import io.ontomato.dataengine.util.DBSchemaUtil;
+import io.ontomato.dataengine.util.DslUtil;
 import java.util.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -173,10 +174,10 @@ public final class QueryPermissions {
                 throw new DslContractViolationException(INVALID_GRAMMAR, textPath + ".fields[" + i + "]",
                     "`conditions.text.fields` entries must be non-empty strings");
               }
-              Map<String, Object> attr = attrsByName.get(fieldName);
-              if (attr == null || Boolean.FALSE.equals(attr.get("enable"))) {
+              Map<String, Object> attr = DslUtil.resolveAttribute(classDef, fieldName);
+              if (attr == null) {
                 throw new DslContractViolationException(INVALID_GRAMMAR, textPath + ".fields[" + i + "]",
-                    "Unknown source attribute: " + fieldName);
+                    "Unknown source attribute: " + fieldName + " on class [" + className + "]");
               }
               if (!fieldAvailable(permission, className, fieldName)) {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Field is outside the authorized scope");
@@ -249,9 +250,9 @@ public final class QueryPermissions {
       String attribute = nodes.get(edge.getString("target")).getString("attrName");
       if (!fieldAvailable(permission, name, attribute))
         throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Field is outside the authorized scope");
-      if (metadata.get(name).getJSONArray("attrs").stream().map(JSONObject::from)
-          .noneMatch(a -> attribute.equals(a.getString("name")) && !Boolean.FALSE.equals(a.getBoolean("enable"))))
-        throw new DslContractViolationException(INVALID_GRAMMAR, "answer.steps.output.fields", "Unknown source attribute: " + attribute);
+      if (DslUtil.resolveAttribute(metadata.get(name), attribute) == null)
+        throw new DslContractViolationException(INVALID_GRAMMAR, "answer.steps.output.fields",
+            "Unknown source attribute: " + attribute + " on class [" + name + "]");
     }
   }
 

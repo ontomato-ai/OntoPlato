@@ -18,6 +18,7 @@ import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.agent.PendingKnowledgeService;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess;
 import io.ontomato.dataengine.service.authorization.ManagementOperations;
+import io.ontomato.dataengine.util.DslUtil;
 import io.ontomato.dataengine.util.SystemUtils;
 
 import lombok.extern.slf4j.Slf4j;
@@ -247,6 +248,7 @@ public class AdminController {
 					var definition = new JSONObject(classes.getJSONObject(i));
 					definition.put("displayLabel", OntologyModelService.objectTypeLabel(
 							definition.getString("className"), definition.getString("showName")));
+					definition.put("primaryKeyField", DslUtil.getPrimaryKey(definition));
 					labelledClasses.add(definition);
 				}
 				metadata.put("classDef", labelledClasses);

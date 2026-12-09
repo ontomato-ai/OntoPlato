@@ -856,6 +856,14 @@
     "value": "نوع السمة غير صالح"
   },
   {
+    "key": "Admin.model.duplicateAttribute",
+    "value": "تحتوي الفئة «%s» (%s) على السمة «%s» أكثر من مرة."
+  },
+  {
+    "key": "Admin.model.emptyAttributeName",
+    "value": "تحتوي الفئة «%s» (%s) على سمة بلا اسم."
+  },
+  {
     "key": "Admin.attr.exist",
     "value": "السمة موجودة بالفعل"
   },

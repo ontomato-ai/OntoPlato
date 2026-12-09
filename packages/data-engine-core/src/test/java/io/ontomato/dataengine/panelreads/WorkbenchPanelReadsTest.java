@@ -747,12 +747,16 @@ class WorkbenchPanelReadsTest {
         });
         when(customer.read(eq(subject.withLiveDataPermission(permission)), any()))
             .thenReturn("visible customer")
-            .thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "Customer read denied"));
+            .thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "Customer read denied"))
+            .thenThrow(new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Class [person] contains duplicate attribute [sex]"));
 
         var item = directRead("customer:ObjectType", "query");
-        http.perform(request(batch(item, item))).andExpect(status().isOk())
+        http.perform(request(batch(item, item, item))).andExpect(status().isOk())
             .andExpect(jsonPath("$.results[0].payload").value("visible customer"))
-            .andExpect(jsonPath("$.results[1].status").value("forbidden"));
+            .andExpect(jsonPath("$.results[1].status").value("forbidden"))
+            .andExpect(jsonPath("$.results[2].status").value("error"))
+            .andExpect(jsonPath("$.results[2].error").value("Class [person] contains duplicate attribute [sex]"));
         verify(dataPermissions).getDataPermission("u", "d");
         verifyNoInteractions(applications);
     }
