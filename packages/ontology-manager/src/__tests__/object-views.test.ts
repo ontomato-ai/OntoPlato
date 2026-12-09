@@ -95,7 +95,7 @@ describe("object view requests", () => {
     vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
       calls.push({ url, body: JSON.parse(String(init.body)) });
       if (url.endsWith("getMetas")) return new Response(JSON.stringify({ data: {
-        classDef: ["Order", "Line"].map(className => ({ className, attrs: [{ name: "id", primaryKey: true }, { name: "name" }] })),
+        classDef: ["Order", "Line"].map(className => ({ className, primaryKeyField: "id", attrs: [{ name: "id", primaryKey: true }, { name: "name" }] })),
         relationDef: [{ relationship: "contains", fromclass: "Order", toclass: "Line" }],
       } }));
       return new Response(JSON.stringify({ data: [{ answer: Array.from({ length: 51 }, (_, i) => ({ id: String(i) })) }] }));

@@ -5309,10 +5309,10 @@ it("uses captured object facts for edit forms and only model facts for create fo
   for (let i = 0; i < 6; i++) mocks.resolve.mockResolvedValueOnce({ inputs: {}, projection: {} });
   for (const plan of [edit, create, edit, edit, create, create]) mocks.prepare.mockResolvedValueOnce(plan);
   mocks.read.mockResolvedValueOnce({ viewer, results: [
-    { status: "ready", payload: { attributes, answer: { success: true, data: { data: { name: "Stored", note: "Owner value" } } } } },
+    { status: "ready", payload: { attributes, primaryKeyField: "id", answer: { success: true, data: { data: { name: "Stored", note: "Owner value" } } } } },
     { status: "ready", payload: { attributes } },
     { status: "error", error: "Object type 'Person' has no primary key attribute" },
-    { status: "ready", payload: { attributes, answer: { success: false, code: "DATA_PERMISSION_DENIED", message: "Owner denied this row" } } },
+    { status: "ready", payload: { attributes, primaryKeyField: "id", answer: { success: false, code: "DATA_PERMISSION_DENIED", message: "Owner denied this row" } } },
     { status: "ready", payload: { attributes: [] } },
     { status: "error", error: "Owner could not find this class" },
   ] });

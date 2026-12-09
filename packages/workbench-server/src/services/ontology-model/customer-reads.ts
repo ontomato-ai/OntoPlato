@@ -80,13 +80,6 @@ function displayText(value: unknown): string {
   return typeof value === "object" ? JSON.stringify(value) : String(value);
 }
 
-/** Resolve the primary-key attribute name from the Java owner fact or the declared primary-key attribute. */
-function resolvePrimaryKeyField(typeId: string, attributes: readonly ClassAttribute[], primaryKeyField?: string): string {
-  const resolved = primaryKeyField ?? attributes.find(attribute => attribute.primaryKey)?.name;
-  if (!resolved) throw new HttpError(404, `Object type '${typeId}' has no primary key attribute`, "OBJECT_NOT_FOUND");
-  return resolved;
-}
-
 /** The owner's reason for an unreadable object, by its code: a permission refusal answers forbidden, a missing object keeps its reason. */
 function objectFailure(code: "DATA_PERMISSION_DENIED" | "OBJECT_NOT_FOUND" | "QUERY_FAILED", message: string): HttpError {
   if (code === "DATA_PERMISSION_DENIED") return new HttpError(403, message, "CUSTOMER_DATA_PERMISSION");
@@ -496,7 +489,7 @@ function customerFormRow(primaryKey: string, keyField: string, payload: unknown)
 const customerReadFacts = z.object({
   attributes: classAttributesSchema,
   answer: z.unknown(),
-  primaryKeyField: z.string().min(1).optional(),
+  primaryKeyField: z.string().min(1),
 });
 const customerCreateFormFacts = customerReadFacts.pick({ attributes: true });
 
@@ -550,8 +543,7 @@ function customerCreateForm(typeId: string, attributes: readonly ClassAttribute[
 
 export function presentCustomerEditForm(typeId: string, primaryKey: string, payload: unknown, params: CustomerOntologyFormParams) {
   const { attributes, answer, primaryKeyField } = customerReadFacts.parse(payload);
-  const keyField = resolvePrimaryKeyField(typeId, attributes, primaryKeyField);
-  return buildCustomerFormDescription(typeId, attributes, "edit", customerFormRow(primaryKey, keyField, answer), params);
+  return buildCustomerFormDescription(typeId, attributes, "edit", customerFormRow(primaryKey, primaryKeyField, answer), params);
 }
 
 export function presentCustomerCreateForm(typeId: string, payload: unknown, params: CustomerOntologyFormParams) {

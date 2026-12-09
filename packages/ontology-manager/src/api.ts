@@ -91,7 +91,7 @@ export interface OntologyObject {
   className: string;
   showName: string;
   classDesc: string;
-  primaryKeyField?: string;
+  primaryKeyField: string;
   attrs: OntologyAttribute[];
 }
 
@@ -314,9 +314,7 @@ export function createManagerClient(
       className: item.className,
       showName: item.displayLabel,
       classDesc: item.classDesc || context.dataFallbacks.noBusinessDescription,
-      ...(typeof item.primaryKeyField === "string" && item.primaryKeyField
-        ? { primaryKeyField: item.primaryKeyField }
-        : {}),
+      primaryKeyField: item.primaryKeyField,
       attrs: (item.attrs || []).map((attr: Record<string, any>) => ({
         name: attr.name,
         showName: attr.showName || attr.name,
@@ -484,8 +482,8 @@ export function createManagerClient(
     const targetClass = direction === "outgoing" ? relation.toclass : relation.fromclass;
     const source = ontology.objects.find(item => item.className === className);
     const target = ontology.objects.find(item => item.className === targetClass);
-    const sourcePk = source?.primaryKeyField ?? source?.attrs.find(attr => attr.primaryKey)?.name;
-    const targetPk = target?.primaryKeyField ?? target?.attrs.find(attr => attr.primaryKey)?.name;
+    const sourcePk = source?.primaryKeyField;
+    const targetPk = target?.primaryKeyField;
     if (!sourcePk || !targetPk || !target) throw new Error(context.text("ovPrimaryKeyRequired"));
     const targetFields = target.attrs
       .filter(attr => attr.enable !== false)
