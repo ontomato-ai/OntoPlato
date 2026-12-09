@@ -26,10 +26,7 @@ public class ScheduleIdentity {
     var context = RequestContextHolder.getRequestAttributes();
     return context instanceof ServletRequestAttributes servlet ? servlet.getRequest().getHeader("X-API-Key") : null;
   }
-  public boolean interactiveLogin() {
-    String token = onlineToken();
-    return token != null && !SaTokenSession.isApiKeySession(token);
-  }
+  public boolean interactiveLogin() { return SaTokenSession.isInteractiveLogin(); }
   public String issueKey(User user) { return users.issueInternalApiKey(user.getId(), user.getDomainId()); }
   public boolean accepts(String key, String domain, String creator) {
     if (key == null) return false;

@@ -1015,7 +1015,7 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
     List<String> affectedTypes = ABCProgramServiceImpl.writeClassScope(action);
     for (var executor : nativeExecutors) {
       if (executor.supports(action)) {
-        Object output = executor.executeAdmitted(action, param, user, target, path);
+        Object output = executor.executeAdmitted(action, param, lang, user, target, path);
         var result = new PythonExecuteResult();
         result.setResult(JSON.toJSONString(JSONObject.of("answer", output), Feature.WriteMapNullValue));
         result.setAffects(affectedTypes == null ? List.of() : affectedTypes);

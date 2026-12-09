@@ -9,6 +9,7 @@
 - `treeSearch`（`deepLink: true`）：组织树搜索词；节点展开状态留在组件内部，不进地址。
 - 弹窗与编辑态（均为公开状态，不写入地址）：
   - `unitDialog`（`"" | "create" | "edit"`）：新建或编辑组织单元弹窗。
+  - `createParentId`（`string`）：打开新建弹窗时按当前选中组织捕获的上级组织 ID；空字符串表示让属主按当前树决定默认值（空域为根组织）。
   - `addMemberDialog`（`boolean`）与 `addingMember` / `addingMemberUserId`：向当前组织添加直属成员弹窗及已选候选人。
   - `positionDialog`（`"" | "create" | "edit"`）与 `editingPosition`（`platform:OrgPosition`）：新建或编辑组织岗位弹窗。
   - `grantDialog`（`"" | "roles" | "scopes"`）与 `editingGrant`（`platform:OrgGrant`）：设置角色或设置共享数据范围弹窗（主键形如 `organization:<orgId>`、`subtree:<orgId>` 或 `position:<positionId>`）。

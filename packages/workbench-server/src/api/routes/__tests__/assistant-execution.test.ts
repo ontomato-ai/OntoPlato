@@ -541,8 +541,8 @@ it("carries the verified execution marker to the credential owner and returns it
      ? Response.json({ code: "FORBIDDEN" }, { status: 403 })
      : Response.json({ data: "fixture-generated-key" }));
  vi.stubGlobal("fetch", upstream);
- const response = await call("ontology/user/generateApiKey");
- expect(upstream).toHaveBeenCalledWith("http://ontology.test/user/generateApiKey", expect.anything());
+ const response = await call("ontology/user/apiKeys/create");
+ expect(upstream).toHaveBeenCalledWith("http://ontology.test/user/apiKeys/create", expect.anything());
  expect(response.status).toBe(403);
  expect(await response.json()).toEqual({ code: "FORBIDDEN" });
 });

@@ -40,6 +40,7 @@ const labels: PlatformShellLabels = {
   account: "Account",
   language: "Language",
   theme: { light: "Light", dark: "Dark" },
+  apiKeys: "API keys",
   signOut: "Log out",
   opensInNewTab: "Opens in a new tab",
   openStandalone: "Open standalone",

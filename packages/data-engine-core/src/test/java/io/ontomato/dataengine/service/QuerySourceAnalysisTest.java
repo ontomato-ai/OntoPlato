@@ -1,13 +1,20 @@
 package io.ontomato.dataengine.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import io.ontomato.dataengine.dataAdapter.DslContractViolationException;
+import io.ontomato.dataengine.service.sys.bean.permission.FieldPermission;
+import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
+import org.springframework.web.server.ResponseStatusException;
 
 class QuerySourceAnalysisTest {
 
@@ -105,5 +112,66 @@ class QuerySourceAnalysisTest {
         .collect(Collectors.toMap(edge -> edge.getString("name"), edge -> edge.getString("label")));
 
     assertEquals(Map.of("person_to_org", "担任", "person_to_role", "person_to_role"), labelsByName);
+  }
+
+  @Test
+  void implicitPrimaryKeyIdIsRecognizedBySourceAnalysisAndAuthorizeInputsOnlyWhenNoPrimaryKeyIsDeclared() {
+    List<Map<String, Object>> definitions = List.of(
+        JSONObject.of("className", "org", "showName", "Organization",
+            "attrs", JSONArray.of(JSONObject.of("name", "name", "showName", "Name", "enable", true))),
+        JSONObject.of("className", "custom_pk", "showName", "CustomPK",
+            "attrs", JSONArray.of(
+                JSONObject.of("name", "code", "showName", "Code", "type", "varchar", "enable", true, "primaryKey", true),
+                JSONObject.of("name", "name", "showName", "Name", "enable", true))),
+        JSONObject.of("className", "disabled_id", "showName", "DisabledId",
+            "attrs", JSONArray.of(
+                JSONObject.of("name", "id", "showName", "ID", "type", "varchar", "enable", false),
+                JSONObject.of("name", "name", "showName", "Name", "enable", true))));
+
+    JSONObject orgDsl = JSONObject.of("answer", JSONObject.of("steps", JSONArray.of(JSONObject.of(
+        "graph", JSONObject.of("patterns", JSONArray.of(JSONObject.of(
+            "objects", JSONArray.of(JSONObject.of("idx", 0, "variable", "o", "class", "org"))))),
+        "output", JSONObject.of("to_user", true, "fields", JSONArray.of(
+            JSONObject.of("variable", "o", "field", "name", "as", "name"),
+            JSONObject.of("variable", "o", "field", "id", "as", "id")))))));
+
+    JSONObject graph = QuerySourceAnalysis.fromDsl(orgDsl, definitions);
+    assertEquals(
+        Set.of(new QueryPermissions.Source("org", "id", QueryPermissions.Use.DETAIL)),
+        QueryPermissions.sources(graph).get("id"));
+
+    UserDataPermission admin = new UserDataPermission();
+    admin.setFullData(true);
+    QueryPermissions.authorizeInputs(graph, admin, definitions);
+
+    // Non-admin without permission on id is still refused with 403.
+    UserDataPermission restricted = new UserDataPermission();
+    FieldPermission orgPerm = new FieldPermission("org");
+    orgPerm.getVisibleFields().add("name");
+    restricted.addFieldPermission(orgPerm);
+    assertEquals(403, assertThrows(ResponseStatusException.class,
+        () -> QueryPermissions.authorizeInputs(graph, restricted, definitions)).getStatusCode().value());
+
+    // When an explicit primaryKey is declared, undeclared id is still unknown and names the class.
+    JSONObject customPkDsl = JSONObject.of("answer", JSONObject.of("steps", JSONArray.of(JSONObject.of(
+        "graph", JSONObject.of("patterns", JSONArray.of(JSONObject.of(
+            "objects", JSONArray.of(JSONObject.of("idx", 0, "variable", "c", "class", "custom_pk"))))),
+        "output", JSONObject.of("to_user", true, "fields", JSONArray.of(
+            JSONObject.of("variable", "c", "field", "id", "as", "id")))))));
+    var customError = assertThrows(DslContractViolationException.class,
+        () -> QuerySourceAnalysis.fromDsl(customPkDsl, definitions));
+    assertTrue(customError.getMessage().contains("id") && customError.getMessage().contains("custom_pk"),
+        customError.getMessage());
+
+    // An explicitly disabled id attribute is not bypassed by the implicit primary-key fallback.
+    JSONObject disabledIdDsl = JSONObject.of("answer", JSONObject.of("steps", JSONArray.of(JSONObject.of(
+        "graph", JSONObject.of("patterns", JSONArray.of(JSONObject.of(
+            "objects", JSONArray.of(JSONObject.of("idx", 0, "variable", "d", "class", "disabled_id"))))),
+        "output", JSONObject.of("to_user", true, "fields", JSONArray.of(
+            JSONObject.of("variable", "d", "field", "id", "as", "id")))))));
+    var disabledError = assertThrows(DslContractViolationException.class,
+        () -> QuerySourceAnalysis.fromDsl(disabledIdDsl, definitions));
+    assertTrue(disabledError.getMessage().contains("id") && disabledError.getMessage().contains("disabled_id"),
+        disabledError.getMessage());
   }
 }

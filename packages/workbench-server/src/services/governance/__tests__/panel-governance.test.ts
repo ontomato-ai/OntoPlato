@@ -11,14 +11,12 @@ import {
   DELETE_ORG_UNIT,
   DELETE_PERMISSION_POLICY,
   DELETE_ROLE,
-  GENERATE_USER_API_KEY,
   ISSUE_USER_API_KEY_BATCH,
   ORG_GRANT,
   ORG_MEMBERSHIP,
   ORG_POSITION,
   ORG_UNIT,
   PERMISSION_POLICY,
-  REGENERATE_USER_API_KEY,
   REMOVE_ORG_MEMBERSHIP,
   REMOVE_ROLE_MEMBERS,
   REMOVE_ROLE_POLICIES,
@@ -165,13 +163,6 @@ describe("governance panel server operations", () => {
       if (path === "/api/data-query/panel/governance/users/add-member") {
         return Response.json({ success: true, data: { id: "u-3" } });
       }
-      if (path === "/api/data-query/panel/governance/users/generate-api-key"
-        || path === "/api/data-query/panel/governance/users/regenerate-api-key") {
-        return Response.json({
-          success: true,
-          data: { id: "u-2", loginCode: "bob", userName: "Bob", apiKey: "otm_secret" },
-        });
-      }
       if (path === "/api/data-query/panel/governance/users/revoke-api-key") {
         return Response.json({ success: true, data: { id: "u-2" } });
       }
@@ -240,21 +231,6 @@ describe("governance panel server operations", () => {
       affected: { objects: [{ objectType: USER, primaryKey: "u-3" }, { objectType: ROLE, primaryKey: "r-1" }], objectTypes: [USER, ROLE] },
     });
 
-    for (const operation of [GENERATE_USER_API_KEY, REGENERATE_USER_API_KEY]) {
-      const outcome = await targetedActionOp(operation).execute(
-        host, { kind: "object", objectType: USER, primaryKey: "u-2" }, {}, "intent-5",
-      );
-      expect(outcome).toMatchObject({
-        kind: "success",
-        data: { id: "u-2", loginCode: "bob", userName: "Bob" },
-        secret: { items: [{ label: "API key", value: "otm_secret", hint: expect.any(String) }] },
-      });
-      const receipt = withoutPanelSecretDelivery(outcome);
-      expect(receipt).toMatchObject({ kind: "success", secretGenerated: true, message: expect.any(String) });
-      expect(receipt).not.toHaveProperty("secret");
-      expect(JSON.stringify(receipt)).not.toContain("otm_secret");
-    }
-
     const revoked = await targetedActionOp(REVOKE_USER_API_KEY).execute(
       host,
       { kind: "object", objectType: USER, primaryKey: "u-2" },
@@ -297,7 +273,7 @@ describe("governance panel server operations", () => {
   it("reads each member operation's refusals for all its targets in one owner read", async () => {
     const targets = ["u-1", "u-2", "u-admin"].map(primaryKey => ({ kind: "object" as const, objectType: USER, primaryKey }));
     const refusals = { [REMOVE_USER]: [null, null, "Built-in administrator cannot be removed"],
-      [GENERATE_USER_API_KEY]: [null, "API key already exists", null], [REVOKE_USER_API_KEY]: ["No API key", null, null] };
+      [REVOKE_USER_API_KEY]: ["No API key", null, null] };
     for (const [operation, reasons] of Object.entries(refusals)) {
       const decided = await refusalsOf(anyWriteOp(operation), targets, () => ready({ [operation]: reasons }));
       expect(decided.reads).toEqual([{ call: { type: USER, name: "operationRefusals", parameters: {
@@ -482,7 +458,7 @@ describe("governance panel server operations", () => {
     // Sanity-check destructive operation refs exist
     for (const opRef of [
       REMOVE_USER,
-      REGENERATE_USER_API_KEY,
+      REVOKE_USER_API_KEY,
       DELETE_ROLE,
       DELETE_PERMISSION_POLICY,
       DELETE_ORG_UNIT,

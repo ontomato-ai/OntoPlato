@@ -80,11 +80,6 @@ function displayText(value: unknown): string {
   return typeof value === "object" ? JSON.stringify(value) : String(value);
 }
 
-/** The class's primary-key attribute name; every stored class carries exactly one. */
-function primaryKeyName(attributes: readonly ClassAttribute[]): string {
-  return attributes.find(attribute => attribute.primaryKey)!.name;
-}
-
 /** The owner's reason for an unreadable object, by its code: a permission refusal answers forbidden, a missing object keeps its reason. */
 function objectFailure(code: "DATA_PERMISSION_DENIED" | "OBJECT_NOT_FOUND" | "QUERY_FAILED", message: string): HttpError {
   if (code === "DATA_PERMISSION_DENIED") return new HttpError(403, message, "CUSTOMER_DATA_PERMISSION");
@@ -487,14 +482,18 @@ export function customerObjectRecordCall(className: string, primaryKey: string) 
   return { type: "customer:ObjectType", name: "record", parameters: { className, primaryKey } };
 }
 
-function customerFormRow(primaryKey: string, attributes: readonly ClassAttribute[], payload: unknown) {
+function customerFormRow(primaryKey: string, keyField: string, payload: unknown) {
   const answer = objectRecordSchema.parse(payload);
   if (!answer.success) throw objectFailure(answer.code, answer.message);
   // Java omits a primary-key column named "id"; the requested value is authoritative.
-  return { ...answer.data.data, [primaryKeyName(attributes)]: primaryKey };
+  return { ...answer.data.data, [keyField]: primaryKey };
 }
 
-const customerReadFacts = z.object({ attributes: classAttributesSchema, answer: z.unknown() });
+const customerReadFacts = z.object({
+  attributes: classAttributesSchema,
+  answer: z.unknown(),
+  primaryKeyField: z.string().min(1),
+});
 const customerCreateFormFacts = customerReadFacts.pick({ attributes: true });
 
 const directionFacts = z.object({ direction: z.enum(["outgoing", "incoming"]), targetClass: z.string() })
@@ -539,11 +538,6 @@ export function prepareCustomerNeighborsRead(relationshipId: string, params: Rec
 }
 
 
-function requireEditFormPrimaryKey(typeId: string, attributes: readonly ClassAttribute[]) {
-  if (!attributes.some(attribute => attribute.primaryKey))
-    throw new HttpError(404, `Object type '${typeId}' has no primary key attribute`, "OBJECT_NOT_FOUND");
-}
-
 function customerCreateForm(typeId: string, attributes: readonly ClassAttribute[], params?: CustomerOntologyFormParams, locale?: string) {
   if (attributes.length === 0)
     throw new HttpError(404, `Object type '${typeId}' has no attributes`, "OBJECT_NOT_FOUND");
@@ -551,9 +545,8 @@ function customerCreateForm(typeId: string, attributes: readonly ClassAttribute[
 }
 
 export function presentCustomerEditForm(typeId: string, primaryKey: string, payload: unknown, params: CustomerOntologyFormParams, locale?: string) {
-  const { attributes, answer } = customerReadFacts.parse(payload);
-  requireEditFormPrimaryKey(typeId, attributes);
-  return buildCustomerFormDescription(typeId, attributes, "edit", customerFormRow(primaryKey, attributes, answer), params, locale);
+  const { attributes, answer, primaryKeyField } = customerReadFacts.parse(payload);
+  return buildCustomerFormDescription(typeId, attributes, "edit", customerFormRow(primaryKey, primaryKeyField, answer), params, locale);
 }
 
 export function presentCustomerCreateForm(typeId: string, payload: unknown, params: CustomerOntologyFormParams, locale?: string) {

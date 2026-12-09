@@ -53,7 +53,7 @@ vi.mock("../current", async importOriginal => ({
 
 import { fieldPatterns, productCatalogServerOperations } from "../catalog-operations";
 import { currentProductUsedBy } from "../catalog";
-import { readCurrentPanelLabel, readCurrentProjection } from "../current";
+import { readCurrentPanelLabel, readCurrentProjection, saveCurrentPanel } from "../current";
 import type { PanelOperationHost } from "../server-operations";
 import { en } from "../../../i18n/locales/en";
 
@@ -397,7 +397,7 @@ it("saves a new entry from submitted fields using the registration DTO", async (
   expect(applicationSaveEntries).toHaveBeenCalledWith("app-1", { entry, panelUses: [use] });
 });
 
-it("returns localized constraint messages for overlong panel fields, missing projection componentId, and blank policyId", async () => {
+it("returns localized constraint messages for overlong panel fields, missing projection componentId, and invalid publicationAccess kind", async () => {
   const zhHost = { ...impactHost, locale: "zh-CN", executor: { ...impactHost.executor, credentials: { locale: "zh-CN" } } };
 
   const panelSave = productCatalogServerOperations.find(op => op.handlerRef === `${PRODUCT_PANEL}.save`)!;
@@ -440,7 +440,7 @@ it("returns localized constraint messages for overlong panel fields, missing pro
     errors: [{ field: "/componentId", code: "required", message: "此项必填。" }],
   });
 
-  const blankPolicyId = await projSave.execute(zhHost, { kind: "draft", id: "pr-policy" }, {
+  const invalidPublicationKind = await projSave.execute(zhHost, { kind: "draft", id: "pr-policy" }, {
     values: {
       name: "Demo",
       description: "",
@@ -452,10 +452,38 @@ it("returns localized constraint messages for overlong panel fields, missing pro
       config: {},
       data: {},
     },
-  }, "intent-blank-policy");
-  expect(blankPolicyId).toMatchObject({
+  }, "intent-invalid-publication-kind");
+  expect(invalidPublicationKind).toMatchObject({
     kind: "refusal",
     code: "INVALID_REQUEST",
-    errors: [{ field: "/publicationAccess/policyId", code: "required", message: "此项必填。" }],
+    errors: [{ field: "/publicationAccess/kind", code: "invalid_option", message: "请选择有效选项。" }],
   });
+});
+
+it("accepts private publicationAccess when creating a panel from the form", async () => {
+  const save = productCatalogServerOperations.find(op => op.handlerRef === `${PRODUCT_PANEL}.save`)!;
+  if (save.kind !== "form.save") throw new Error("Expected a form save");
+  vi.mocked(saveCurrentPanel).mockResolvedValueOnce({} as never);
+
+  const outcome = await save.execute(impactHost, { kind: "draft" }, {
+    values: {
+      id: "panel-private",
+      name: "Private Panel",
+      description: "",
+      visibility: "private",
+      publicationAccess: { kind: "private" },
+      content: { html: '<div id="app"></div>', module: 'import { mountPanel } from "@ontomato/sdk/panel"; await mountPanel({});' },
+      manifest: { state: {}, members: {} },
+    },
+  }, "intent-private-panel");
+
+  expect(outcome).toMatchObject({ kind: "success", data: { id: "panel-private" } });
+  expect(saveCurrentPanel).toHaveBeenCalledWith(
+    impactHost.executor.owner,
+    impactHost.executor.credentials,
+    "panel-private",
+    expect.objectContaining({ name: "Private Panel" }),
+    0,
+    { kind: "private" },
+  );
 });

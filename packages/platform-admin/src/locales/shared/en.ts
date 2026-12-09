@@ -93,6 +93,26 @@ export default {
       "lang": "Backend Language"
     }
   },
+  "apiKeys": {
+    "title": "API keys",
+    "intro": "An API key calls the platform as you, with your own permissions in the current domain. Send it in the X-API-Key request header.",
+    "new": "New API key",
+    "name": "Name",
+    "namePlaceholder": "What it is for, such as an MCP client",
+    "create": "Create",
+    "createdAt": "Created",
+    "lastUsedAt": "Last used",
+    "neverUsed": "Never used",
+    "empty": "You have no API keys in this domain.",
+    "loadFailed": "Could not load your API keys.",
+    "createFailed": "Could not create the API key",
+    "deleteFailed": "Could not delete the API key",
+    "shownOnce": "Copy this key now. It is shown only once and cannot be viewed again.",
+    "done": "Done",
+    "deleteTitle": "Delete API key",
+    "deleteConfirm": "Delete \"{name}\"? Anything that uses this key stops working at once.",
+    "deleted": "API key deleted"
+  },
   "user": {
     "logout": "Log Out",
     "logoutConfirm": "Are you sure you want to log out?"

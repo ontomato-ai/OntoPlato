@@ -12,7 +12,7 @@
 | 工作台 | `apps/workbench/web/src/episteme/` | 上传、检索、阅读、高亮、版本比较、审阅和术语维护 |
 | 对象投影 | `packages/ontology-manager/resources/builtin-panels/object-detail/projections.json` | 可嵌入对象视图的相关知识；使用已注册的 `instanceKnowledge` 读取 |
 
-安装在当前域增加 `episteme` 数据源路由和独立 PostgreSQL schema。业务数据源保留。原文件按字节保存，版本以 SHA-256 去重；更新已有文档必须显式提供 `document_id`。同名文件不自动覆盖。
+安装在当前域的平台 PostgreSQL 中建立独立 schema，并由知识库独立托管自身对象类的存储路由，不改写域的业务数据源配置，也不向业务配置写入平台数据库凭据。原文件按字节保存，版本以 SHA-256 去重；更新已有文档必须显式提供 `document_id`。同名文件不自动覆盖。
 
 ## 接口
 

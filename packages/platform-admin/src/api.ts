@@ -241,6 +241,21 @@ const healthBuildSchema = z.object({
 
 export type PlatformHealthInfo = z.infer<typeof healthBuildSchema>;
 
+/** One of the signed-in member's own API keys in the current domain; the plaintext is never read back. */
+const ownApiKeySchema = z.object({
+  id: z.string().min(1),
+  name: z.string(),
+  createdAt: z.number(),
+  lastUsedAt: z.number().nullable(),
+});
+
+export type OwnApiKey = z.infer<typeof ownApiKeySchema>;
+
+/** A key just created: the only response that carries its plaintext. */
+const createdApiKeySchema = ownApiKeySchema.extend({ apiKey: z.string().min(1) });
+
+export type CreatedApiKey = z.infer<typeof createdApiKeySchema>;
+
 export function buildDomainSaveRequest(form: {
   editingId: string;
   name: string;
@@ -288,6 +303,13 @@ export function platformApi(client: PlatformClient) {
       client.post(`/platform/identity-plugins/${encodeURIComponent(pluginId)}/directory/sync`),
     listIdentityPluginDirectoryRuns: (pluginId: string): Promise<PlatformResponse<IdentityPluginSyncRun[]>> =>
       client.get(`/platform/identity-plugins/${encodeURIComponent(pluginId)}/directory/runs?limit=20`),
+
+    // The signed-in member's own API keys in the current domain.
+    listOwnApiKeys: async (): Promise<OwnApiKey[]> =>
+      z.array(ownApiKeySchema).parse((await client.get("/user/apiKeys")).data),
+    createOwnApiKey: async (name: string): Promise<CreatedApiKey> =>
+      createdApiKeySchema.parse((await client.post("/user/apiKeys/create", { name })).data),
+    deleteOwnApiKey: (id: string) => client.post("/user/apiKeys/delete", { id }),
 
     // Deployment health and build identity from the workbench server (`/api/health`).
     getHealth: async (): Promise<PlatformHealthInfo> =>

@@ -13,7 +13,6 @@ import {
   DELETE_ORG_UNIT,
   DELETE_PERMISSION_POLICY,
   DELETE_ROLE,
-  GENERATE_USER_API_KEY,
   GRANT_MEMBER_ACCESS,
   GRANT_POLICY_ENTRIES,
   REVOKE_POLICY_ENTRIES,
@@ -30,7 +29,6 @@ import {
   PREVIEW_POLICY_ENTRY_GRANT,
   PREVIEW_POLICY_ENTRY_REVOKE,
   READ_MEMBER_ACCESS_CONTEXT,
-  REGENERATE_USER_API_KEY,
   REMOVE_ORG_MEMBERSHIP,
   REMOVE_ROLE_MEMBERS,
   REMOVE_ROLE_POLICIES,
@@ -191,13 +189,6 @@ const addUserMemberInputSchema = z.object({
   loginCode: z.string().min(1).optional(),
   roleIds: z.array(z.string().min(1)).optional(),
 }).strict();
-
-const apiKeyResultSchema = z.object({
-  id: z.string().min(1),
-  loginCode: z.string(),
-  userName: z.string(),
-}).strict();
-const ownerApiKeyResultSchema = apiKeyResultSchema.extend({ apiKey: z.string().min(1) });
 
 const issueApiKeyBatchInputSchema = z.object({
   scope: z.enum(["all", "selected"]),
@@ -537,62 +528,6 @@ async function removeUser(host: Host, target: PanelOperationTarget): Promise<Sin
   );
 }
 
-function issueUserApiKeyOperation(regenerate: boolean): PanelServerOperation {
-  const handlerRef = regenerate ? REGENERATE_USER_API_KEY : GENERATE_USER_API_KEY;
-  const labelKey = regenerate
-    ? "panels.governance.user.operations.regenerateApiKey"
-    : "panels.governance.user.operations.generateApiKey";
-  return {
-    handlerRef,
-    labelKey,
-    kind: "action",
-    binding: { kind: "PlatformOperation", id: handlerRef },
-    effect: "write",
-    batch: false,
-    targetType: USER,
-    targetSchema: objectTarget(USER),
-    inputSchema: emptyInputSchema,
-    resultSchema: apiKeyResultSchema,
-    targetInput: "user",
-    targetLabel: (host, target) => governanceTargetLabel(host, target, "/panel/governance/users/record", "USER_UNAVAILABLE"),
-    ...(regenerate && { inspectImpact: simpleTargetImpact(
-      `${handlerRef}.inspect-impact`,
-      "panels.confirmation.regenerateUserApiKeyImpact",
-      "/panel/governance/users/record",
-      "USER_UNAVAILABLE",
-    ) }),
-    availability: memberOperationRefusals(handlerRef),
-    async execute(host, target) {
-      const { primaryKey } = target as PanelRecordTarget;
-      return postAction(
-        host,
-        regenerate ? "/panel/governance/users/regenerate-api-key" : "/panel/governance/users/generate-api-key",
-        { id: primaryKey },
-        "USER_API_KEY_FAILED",
-        "The owner could not issue the API key",
-        data => {
-          const { apiKey, ...member } = ownerApiKeyResultSchema.parse(data);
-          const summaryKey = regenerate ? "panels.governance.user.apiKeyRegenerated" : "panels.governance.user.apiKeyGenerated";
-          return {
-            kind: "success",
-            data: member,
-            affected: affected(USER, primaryKey, [USER]),
-            secret: {
-              title: tForLocale(host.locale, labelKey),
-              summary: tForLocale(host.locale, summaryKey, { name: member.loginCode }),
-              items: [{
-                label: tForLocale(host.locale, "panels.governance.user.apiKeyLabel"),
-                value: apiKey,
-                hint: tForLocale(host.locale, "panels.governance.user.apiKeyHint"),
-              }],
-            },
-          };
-        },
-      );
-    },
-  };
-}
-
 export const governanceServerOperations = [
   // -------------------------------------------------------------------------
   // platform:User
@@ -726,8 +661,6 @@ export const governanceServerOperations = [
       );
     },
   },
-  issueUserApiKeyOperation(false),
-  issueUserApiKeyOperation(true),
   {
     handlerRef: REVOKE_USER_API_KEY,
     labelKey: "panels.governance.user.operations.revokeApiKey",
@@ -757,7 +690,7 @@ export const governanceServerOperations = [
         "/panel/governance/users/revoke-api-key",
         { id: target.primaryKey },
         "USER_API_KEY_FAILED",
-        "The owner could not revoke the API key",
+        "The owner could not revoke the member's API keys",
         data => {
           const parsed = runtimeJsonObjectSchema.parse(data);
           savedIdSchema.parse(parsed);

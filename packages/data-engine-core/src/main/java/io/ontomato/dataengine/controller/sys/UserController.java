@@ -35,6 +35,7 @@ import io.ontomato.dataengine.service.sys.bean.ApiKeyBatchResult;
 import io.ontomato.dataengine.service.sys.bean.UserInfo;
 import io.ontomato.dataengine.util.SystemUtils;
 
+
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -61,8 +62,6 @@ public class UserController {
         static final String IMPORT = "members.import";
         static final String RESET_PASSWORD = "members.password.reset";
         static final String ATTRIBUTES_IMPORT = "members.permission-attributes.import";
-        static final String API_KEY_GENERATE = "members.api-keys.generate";
-        static final String API_KEY_REGENERATE = "members.api-keys.regenerate";
         static final String API_KEY_REVOKE = "members.api-keys.revoke";
         static final String API_KEYS_ISSUE_BATCH = "members.api-keys.issue-batch";
 
@@ -79,9 +78,7 @@ public class UserController {
                     new ManagementOperations.Operation(IMPORT, "Import members", Access.CHANGE),
                     new ManagementOperations.Operation(RESET_PASSWORD, "Reset member passwords", Access.CHANGE),
                     new ManagementOperations.Operation(ATTRIBUTES_IMPORT, "Import member permission attributes", Access.CHANGE),
-                    new ManagementOperations.Operation(API_KEY_GENERATE, "Generate an API key", Access.CHANGE),
-                    new ManagementOperations.Operation(API_KEY_REGENERATE, "Regenerate an API key", Access.CHANGE),
-                    new ManagementOperations.Operation(API_KEY_REVOKE, "Revoke an API key", Access.CHANGE),
+                    new ManagementOperations.Operation(API_KEY_REVOKE, "Revoke a member's API keys", Access.CHANGE),
                     new ManagementOperations.Operation(API_KEYS_ISSUE_BATCH, "Issue API keys in bulk", Access.CHANGE));
         }
     }
@@ -140,24 +137,39 @@ public class UserController {
         return R.ok(true);
     }
 
-    @Operation(summary = "Generate an API Key for the user (admin operation, the plaintext is returned only once)")
-    @ManagementEndpoint(Operations.API_KEY_GENERATE)
-    @PostMapping("/generateApiKey")
-    public R<String> generateApiKey(@RequestBody java.util.Map<String, String> body, HttpServletRequest httpRequest) {
-        CredentialDelivery.requireHuman(httpRequest);
-    	User user = SystemUtils.getCurUser();
-        String rawKey = userSvc.generateApiKey(body.get("userId"), user.getDomainId());
-        return R.ok(rawKey);
+    @Operation(summary = "The signed-in member's own API Keys in the current domain, newest first")
+    @GetMapping("/apiKeys")
+    public R<List<UserSvc.ApiKeyView>> listOwnApiKeys() {
+        User user = currentMember();
+        return R.ok(userSvc.listApiKeys(user.getId(), user.getDomainId()));
     }
 
-    @Operation(summary = "Regenerate the API Key (the old Key becomes invalid immediately)")
-    @ManagementEndpoint(Operations.API_KEY_REGENERATE)
-    @PostMapping("/regenerateApiKey")
-    public R<String> regenerateApiKey(@RequestBody java.util.Map<String, String> body, HttpServletRequest httpRequest) {
-        CredentialDelivery.requireHuman(httpRequest);
-    	User user = SystemUtils.getCurUser();
-        String rawKey = userSvc.regenerateApiKey(body.get("userId"), user.getDomainId());
-        return R.ok(rawKey);
+    public record CreateApiKey(String name) {}
+
+    @Operation(summary = "Create an API Key for the signed-in member (the plaintext is returned only once)")
+    @PostMapping("/apiKeys/create")
+    public R<UserSvc.CreatedApiKey> createOwnApiKey(@RequestBody CreateApiKey body, HttpServletRequest httpRequest) {
+        CredentialDelivery.requireInteractiveLogin(httpRequest);
+        User user = currentMember();
+        return R.ok(userSvc.createApiKey(user.getId(), user.getDomainId(), body.name()));
+    }
+
+    public record DeleteApiKey(String id) {}
+
+    @Operation(summary = "Delete one of the signed-in member's own API Keys")
+    @PostMapping("/apiKeys/delete")
+    public R<Boolean> deleteOwnApiKey(@RequestBody DeleteApiKey body, HttpServletRequest httpRequest) {
+        CredentialDelivery.requireInteractiveLogin(httpRequest);
+        User user = currentMember();
+        userSvc.deleteApiKey(user.getId(), user.getDomainId(), body.id());
+        return R.ok(true);
+    }
+
+    /** API Keys belong to a domain membership, so a domain-less superAdmin has none. */
+    private static User currentMember() {
+        User user = SystemUtils.getCurUser();
+        SystemUtils.assertTrue(!SystemUtils.isEmpty(user.getDomainId()), "API Keys belong to a domain; sign in to a domain first!");
+        return user;
     }
 
     public record AddMember(String userId, Set<String> roleIds) {}
@@ -171,11 +183,11 @@ public class UserController {
 
     public record ApiKeyBatchRequest(List<String> userIds, boolean regenerate) {}
 
-    @Operation(summary = "Batch issue API Keys for explicit members; without regenerate only members without a Key are issued")
+    @Operation(summary = "Batch issue one API Key, named as issued by an administrator, to explicit members (interactive login only); without regenerate only members holding no Key are issued, with regenerate each member's existing Keys are revoked first")
     @ManagementEndpoint(Operations.API_KEYS_ISSUE_BATCH)
     @PostMapping("/issueApiKeyBatch")
     public R<List<ApiKeyBatchResult>> issueApiKeyBatch(@RequestBody ApiKeyBatchRequest request, HttpServletRequest httpRequest) {
-        CredentialDelivery.requireHuman(httpRequest);
+        CredentialDelivery.requireInteractiveLogin(httpRequest);
         boolean regenerate = request != null && request.regenerate();
         List<String> userIds = request == null ? null : request.userIds();
         return R.ok(userSvc.issueApiKeyBatch(userIds, regenerate, SystemUtils.getCurUser().getDomainId()));
@@ -220,10 +232,11 @@ public class UserController {
         return R.ok(true);
     }
 
+    @Operation(summary = "Revoke every API Key the member holds in the current domain")
     @ManagementEndpoint(Operations.API_KEY_REVOKE)
     @PostMapping("/revokeApiKey")
     public R<Boolean> revokeApiKey(@RequestBody Map<String, String> body) {
-        userSvc.revokeApiKey(body.get("userId"), SystemUtils.getCurUser().getDomainId());
+        userSvc.revokeApiKeys(body.get("userId"), SystemUtils.getCurUser().getDomainId());
         return R.ok(true);
     }
     @ManagementEndpoint(Operations.ATTRIBUTES_READ)

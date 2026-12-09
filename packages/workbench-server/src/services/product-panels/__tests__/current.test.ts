@@ -716,3 +716,83 @@ it("reports the conflicting ID and occupying collection when a panel and project
     message: expect.stringMatching(/staff-list.*panel/i),
   });
 });
+
+it("emits localized structured PANEL_PORT_MISMATCH errors directly from save-time reference validation", async () => {
+  await saveCurrentProjection(owner, credentials, "proj-op-input", {
+    name: "Delete panel action",
+    description: "",
+    visibility: "private",
+    revision: 0,
+    componentId: "@ontomato/sdk:OperationButton",
+    inputs: { panel: { kind: "object", objectType: "platform:ProductPanel" } },
+    outputs: {},
+    data: {},
+    operations: {
+      remove: {
+        target: { input: "panel" },
+        operation: { kind: "PlatformOperation", id: "productPanels.delete" },
+      },
+    },
+    config: {},
+  });
+  await saveCurrentProjection(owner, credentials, "proj-missing-param", {
+    name: "Panel source reader",
+    description: "",
+    visibility: "private",
+    revision: 0,
+    componentId: "@ontomato/sdk:ObjectTextReader",
+    inputs: { panel: { kind: "object", objectType: "platform:ProductPanel" } },
+    outputs: {},
+    data: {
+      record: { source: { object: { input: "panel" } }, read: "sourceFile", params: {} },
+    },
+    config: {},
+  });
+
+  const { revision, ...basePanel } = panel();
+
+  const zhOpError = await saveCurrentPanel(owner, { ...credentials, locale: "zh-CN" }, "panel-bad-op", {
+    ...basePanel,
+    manifest: { state: {}, members: { "3": { target: { projectionId: "proj-op-input" }, inputs: {} } } },
+  }, revision).catch(err => err);
+  expect(zhOpError).toMatchObject({
+    status: 400,
+    code: "PANEL_PORT_MISMATCH",
+    details: {
+      slot: "3",
+      issueCode: "operationMissingInput",
+      params: { operation: "remove", input: "panel" },
+    },
+  });
+  expect(zhOpError.message).toContain("槽位「3」");
+  expect(zhOpError.message).toContain("remove");
+  expect(zhOpError.message).toContain("panel");
+  expect(zhOpError.message).not.toMatch(/expects input|not connected/i);
+
+  const zhParamError = await saveCurrentPanel(owner, { ...credentials, locale: "zh-CN" }, "panel-bad-param", {
+    ...basePanel,
+    manifest: { state: {}, members: { source: { target: { projectionId: "proj-missing-param" }, inputs: {} } } },
+  }, revision).catch(err => err);
+  expect(zhParamError).toMatchObject({
+    status: 400,
+    code: "PANEL_PORT_MISMATCH",
+    details: {
+      slot: "source",
+      issueCode: "dataMissingParam",
+      params: { data: "record", param: "path" },
+    },
+  });
+  expect(zhParamError.message).toContain("槽位「source」");
+  expect(zhParamError.message).toContain("path");
+  expect(zhParamError.message).not.toMatch(/requires parameter/i);
+
+  const enOpError = await saveCurrentPanel(owner, { ...credentials, locale: "en" }, "panel-bad-op-en", {
+    ...basePanel,
+    manifest: { state: {}, members: { "3": { target: { projectionId: "proj-op-input" }, inputs: {} } } },
+  }, revision).catch(err => err);
+  expect(enOpError).toMatchObject({
+    status: 400,
+    code: "PANEL_PORT_MISMATCH",
+    message: "Slot '3': operation 'remove' expects input 'panel', but it is not connected",
+  });
+});

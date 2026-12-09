@@ -1,13 +1,13 @@
 # 投影详情：这个页面怎么用
 
-独立整宽详情入口（`/ontology/projections/detail?selected=<id>`），不进应用菜单，通过投影目录（`/ontology/projections`）点行、整宽新建保存后跳转或深链进入。默认以**查看态**打开，点页头「编辑」切入整宽编辑态（地址不携带编辑态参数）。
+独立整宽详情入口（`/ontology/projections/detail?selected=<id>`），不进应用菜单，通过投影目录（`/ontology/projections`）点行、整宽新建保存后跳转或深链进入。默认以**查看态**打开，点页头「编辑」切入整宽编辑态（`detailMode=edit` 跟随地址）。
 
 ## 页面在看什么
 
 - 单行 `<page-header>`：
-  - **查看态**：左侧「返回投影」返回 `/ontology/projections` + 投影名称与共享范围状态（`headerTitle`）；右侧主按钮「编辑」（仅可编辑时显示）+「更多」菜单（含复制、权限与共享、删除；所属类可通过定义中的真实类引用到达）。
+  - **查看态**：左侧「返回投影」返回 `/ontology/projections` + 投影名称与共享范围状态（`headerTitle`）；右侧主按钮「编辑」（仅可编辑时显示）+「更多」菜单（含复制、删除；所属类可通过定义中的真实类引用到达）。
   - **编辑态**：右侧收口为单一「取消／保存」退出与提交动作（由 `usePanelFormDraft("form")` 驱动脏态与保存，取消在有未保存改动时走统一离开确认弹窗，不再与放弃按钮重复出现）。
-- 地址深链只携带视图定位状态：`selected`、`tab`（`overview` / `definition` / `usage` / `grants`）。`detailMode`（默认 `"view"`，可切 `"edit"`）及弹窗状态（`copyDialog`、`grantDialog` 等）为公开状态（`deepLink: false`），智能体可读可改但不写入地址。
+- 地址深链携带视图与模式状态：`selected`、`tab`（`overview` / `definition` / `usage` / `grants`）、`detailMode`（默认 `"view"`，可切 `"edit"`；从目录点行进入不带 `detailMode`，自动回到查看态）。弹窗状态（`copyDialog`、`grantDialog` 等）为公开状态（`deepLink: false`），智能体可读可改但不写入地址。
 - 查看态分四个标签：
   - `overview`（概览与预览）：基础属性摘要（`summary`，组件引用可跳转）与原位预览（`preview` 槽位挂载当前选中投影；当投影声明了对象主键或输入端口时，可在预览区输入并按 Enter／点击查看传入临时预览输入）。
   - `definition`（定义与绑定）：数据来处/读法/参数表（`dataList`，来处引用可跳转至能力图谱、对象类、关系类、行动或指标视图）、组件配置表（`configList`）、输入/输出端口表（`inputsList` / `outputsList`）、属主登记的操作表（`operationsList`），以及可展开的完整 JSON 定义（`definitionSummary`）。

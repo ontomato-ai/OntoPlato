@@ -93,6 +93,26 @@ export default {
       "lang": "Langue du backend"
     }
   },
+  "apiKeys": {
+    "title": "Clés API",
+    "intro": "Une clé API appelle la plateforme avec votre propre identité et vos permissions dans le domaine actuel. Envoyez-la dans l’en-tête de requête X-API-Key.",
+    "new": "Nouvelle clé API",
+    "name": "Nom",
+    "namePlaceholder": "Usage, par exemple un client MCP",
+    "create": "Créer",
+    "createdAt": "Créée le",
+    "lastUsedAt": "Dernière utilisation",
+    "neverUsed": "Jamais utilisée",
+    "empty": "Vous n’avez aucune clé API dans ce domaine.",
+    "loadFailed": "Impossible de charger vos clés API.",
+    "createFailed": "Impossible de créer la clé API",
+    "deleteFailed": "Impossible de supprimer la clé API",
+    "shownOnce": "Copiez cette clé maintenant. Elle n’est affichée qu’une seule fois et ne pourra plus être consultée.",
+    "done": "Terminé",
+    "deleteTitle": "Supprimer la clé API",
+    "deleteConfirm": "Supprimer « {name} » ? Tout ce qui utilise cette clé cesse immédiatement de fonctionner.",
+    "deleted": "Clé API supprimée"
+  },
   "user": {
     "logout": "Déconnexion",
     "logoutConfirm": "Confirmer déconnexion ?"
