@@ -7,6 +7,10 @@ import io.ontomato.dataengine.core.bean.User;
 /** A system-owned Action implementation, reached only after ordinary Action admission. */
 public interface NativeActionExecutor {
     boolean supports(Action action);
+    default Object executeAdmitted(Action action, JSONObject parameters, String lang, User user, ExecutionTarget target,
+            io.ontomato.dataengine.service.authorization.AuthorizationService.ActionPath path) throws Exception {
+        return executeAdmitted(action, parameters, user, target, path);
+    }
     default Object executeAdmitted(Action action, JSONObject parameters, User user, ExecutionTarget target,
             io.ontomato.dataengine.service.authorization.AuthorizationService.ActionPath path) throws Exception {
         return execute(action, parameters, user, target,

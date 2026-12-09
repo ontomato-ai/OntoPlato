@@ -32,22 +32,28 @@ public class EpistemeParser {
         this.authority=authority; this.reads=reads; this.jdbc=jdbc; this.workbench=workbench; this.token=token; this.runtime=runtime;
     }
     public void populate(User user, JSONObject body) {
-        if (token.isBlank()) throw new IllegalStateException("Parser service credential is not configured");
+        populate(user, body, EpistemeMessages.currentLanguage());
+    }
+
+    public void populate(User user, JSONObject body, String lang) {
+        if (token.isBlank()) throw EpistemeMessages.refusal(lang, "PARSER_NOT_CONFIGURED");
         var access = authority.access(user);
         var document = reads.one(access, "document", body.getString("document_id"));
         var version = reads.one(access, "version", body.getString("version_id"));
         if (!document.getString("id").equals(version.getString("document_id")))
-            throw new IllegalArgumentException("Version belongs to another document");
+            throw EpistemeMessages.refusal(lang, "EPISTEME_VERSION_DOCUMENT_MISMATCH");
         byte[] bytes = jdbc.queryForObject("SELECT bytes FROM " + EpistemeSchema.table(user.getDomainId(), "episteme_media") + " WHERE id=?", byte[].class, version.getString("media_ref"));
         var input = JSONObject.of("bytes", Base64.getEncoder().encodeToString(bytes), "filename", version.getString("filename"),
             "id", version.getString("id"), "documentId", document.getString("id"), "spaceId", document.getString("space_id"),
             "domainId", user.getDomainId(), "fileHash", version.getString("file_hash"), "parseRevision", body.getIntValue("parse_revision"));
-        var request = HttpRequest.newBuilder(URI.create(workbench.replaceAll("/$", "") + "/internal/episteme/parse"))
+        var builder = HttpRequest.newBuilder(URI.create(workbench.replaceAll("/$", "") + "/internal/episteme/parse"))
             .timeout(Duration.ofSeconds(240)).header("Content-Type", "application/json")
-            .header("X-Episteme-Parser-Token", token).POST(HttpRequest.BodyPublishers.ofString(input.toJSONString(JSONWriter.Feature.LargeObject))).build();
+            .header("X-Episteme-Parser-Token", token);
+        if (lang != null && !lang.isBlank()) builder.header("Accept-Language", lang);
+        var request = builder.POST(HttpRequest.BodyPublishers.ofString(input.toJSONString(JSONWriter.Feature.LargeObject))).build();
         try {
             var response = http.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() != 200) throw new IllegalStateException("Document parsing failed (HTTP " + response.statusCode() + ")");
+            if (response.statusCode() != 200) throw parseFailureRefusal(response, lang);
             var result = JSONObject.parseObject(response.body());
             var passages = result.getJSONArray("passages");
             boolean modelAllowed = false;
@@ -94,7 +100,26 @@ public class EpistemeParser {
             }
             body.put("parser_version", result.get("parser_version")); body.put("passages", passages);
         } catch (InterruptedException error) {
-            Thread.currentThread().interrupt(); throw new IllegalStateException("Document parsing interrupted", error);
-        } catch (java.io.IOException error) { throw new IllegalStateException("Document parser unavailable", error); }
+            Thread.currentThread().interrupt(); throw EpistemeMessages.refusal(lang, "PARSER_INTERRUPTED");
+        } catch (java.io.IOException error) { throw EpistemeMessages.refusal(lang, "PARSER_UNAVAILABLE"); }
+    }
+
+    private static io.ontomato.dataengine.service.OwnerRefusal parseFailureRefusal(HttpResponse<String> response, String lang) {
+        String code = null;
+        String message = null;
+        try {
+            var parsed = JSONObject.parseObject(response.body());
+            if (parsed != null) {
+                var error = parsed.getJSONObject("error");
+                if (error != null) {
+                    code = error.getString("code");
+                    message = error.getString("message");
+                }
+                if (code == null || code.isBlank()) code = parsed.getString("code");
+                if (message == null || message.isBlank()) message = parsed.getString("message");
+            }
+        } catch (RuntimeException ignored) { /* Non-JSON upstream error falls back to PARSER_FAILED. */ }
+        if (code == null || code.isBlank()) code = response.statusCode() == 413 ? "PARSER_FILE_LIMIT" : "PARSER_FAILED";
+        return EpistemeMessages.refusal(lang, code, message);
     }
 }

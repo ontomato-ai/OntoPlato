@@ -23,11 +23,15 @@ public class EpistemeExtraction {
     }
 
     public JSONObject extract(User user, JSONObject input) {
+        return extract(user, input, EpistemeMessages.currentLanguage());
+    }
+
+    public JSONObject extract(User user, JSONObject input, String lang) {
         var access = authority.access(user);
         String documentId = input.getString("document_id"), versionId = input.getString("version_id");
         var document = reads.one(access, "document", documentId);
         var version = reads.one(access, "version", versionId);
-        if (!documentId.equals(version.getString("document_id"))) throw new IllegalArgumentException("Extraction version belongs to another document");
+        if (!documentId.equals(version.getString("document_id"))) throw EpistemeMessages.refusal(lang, "EPISTEME_VERSION_DOCUMENT_MISMATCH");
         reads.requireEgress(document);
         var passages = reads.query(access, "passage", EpistemeReadService.and(EpistemeReadService.eq("version_id", versionId),
             EpistemeReadService.eq("parse_revision", version.get("parse_revision"))), 10000);
@@ -74,17 +78,17 @@ public class EpistemeExtraction {
             JSONObject response;
             try { response = runtime.json(user.getDomainId(), input.getString("run_ref"), "/v1/models/chat", "POST", request, null); }
             catch (RuntimeException error) { throw error; }
-            catch (Exception error) { throw new IllegalStateException("Knowledge extraction model is unavailable", error); }
+            catch (Exception error) { throw EpistemeMessages.refusal(lang, "EPISTEME_EXTRACTION_MODEL_UNAVAILABLE"); }
             String output = response.getString("content").replaceAll("^```(?:json)?\\s*|\\s*```$", "");
             var parsed = JSON.parseObject(output); var claims = parsed.getJSONArray("assertions");
-            if (claims == null) throw new IllegalArgumentException("Invalid extraction response");
+            if (claims == null) throw EpistemeMessages.refusal(lang, "EPISTEME_EXTRACTION_INVALID");
             traces.add(JSONObject.of("id", UUID.randomUUID().toString(), "document_id", documentId, "version_id", versionId,
                 "passage_id", passage.get("id"), "run_ref", input.getString("run_ref"), "input_json", request.toJSONString(),
                 "output_json", response.toJSONString(), "labels", document.get("labels")));
             for (Object claimValue : claims) {
                 var claim = JSONObject.from(claimValue);
                 if (local.stream().noneMatch(term -> java.util.Objects.equals(term.get("target_class"), claim.get("subject_class"))
-                    && java.util.Objects.equals(term.get("target_id"), claim.get("subject_id")))) throw new IllegalArgumentException("Extraction introduced a subject");
+                    && java.util.Objects.equals(term.get("target_id"), claim.get("subject_id")))) throw EpistemeMessages.refusal(lang, "EPISTEME_EXTRACTION_INVALID");
                 try {
                     if (claim.get("object_id") != null) authority.requireRelationship(user, claim.getString("subject_class"), claim.getString("predicate"));
                     else authority.requireProperty(user, claim.getString("subject_class"), claim.getString("predicate"));
@@ -97,7 +101,7 @@ public class EpistemeExtraction {
                     "subject_class", claim.get("subject_class"), "subject_id", claim.get("subject_id"), "predicate", claim.get("predicate"), "confidence", claim.get("confidence"));
                 if (claim.get("object_id") != null) {
                     if (local.stream().noneMatch(term -> java.util.Objects.equals(term.get("target_class"), claim.get("object_class"))
-                        && java.util.Objects.equals(term.get("target_id"), claim.get("object_id")))) throw new IllegalArgumentException("Extraction introduced an object");
+                        && java.util.Objects.equals(term.get("target_id"), claim.get("object_id")))) throw EpistemeMessages.refusal(lang, "EPISTEME_EXTRACTION_INVALID");
                     assertion.put("object_class", claim.get("object_class")); assertion.put("object_id", claim.get("object_id"));
                 } else assertion.put("value_json", JSON.toJSONString(claim.get("value")));
                 assertions.add(assertion);

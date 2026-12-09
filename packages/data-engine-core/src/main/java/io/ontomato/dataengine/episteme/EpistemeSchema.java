@@ -71,7 +71,7 @@ public class EpistemeSchema {
     private static Map<String, Map<String, String>> tables() {
         var result = new LinkedHashMap<String, Map<String, String>>();
         result.put("episteme_space", fields("title", "owner_id", "labels", "state"));
-        result.put("episteme_document", fields("space_id", "title", "document_type", "owner_id", "labels", "state", "current_version_id", "current_parse_revision:int", "effective_from", "effective_to", "review_at", "revision:int"));
+        result.put("episteme_document", fields("space_id", "title", "document_type", "owner_id", "labels", "state", "current_version_id", "current_parse_revision:int", "effective_from", "effective_to", "review_at", "revision:int", "updated_at"));
         result.put("episteme_version", fields("document_id", "filename", "mime", "file_hash", "media_ref", "version_no:int", "parse_revision:int", "parser_version", "processing_state", "state", "run_ref", "created_by", "created_at"));
         result.put("episteme_passage", fields("space_id", "document_id", "version_id", "parse_revision:int", "ordinal:int", "text", "content_hash", "heading_path", "location", "lineage_id", "kind", "structure_json", "image_ref", "image_mime", "description_state", "labels"));
         result.put("episteme_mention", fields("document_id", "passage_id", "target_domain", "target_class", "target_id", "property_name", "start_offset:int", "end_offset:int", "confidence:double", "state", "confirmed_by", "labels"));
@@ -340,6 +340,9 @@ public class EpistemeSchema {
         jdbc.update("UPDATE " + table(domain, "episteme_feedback") + " f SET document_id=p.document_id,labels=p.labels FROM "
             + table(domain, "episteme_passage") + " p WHERE f.passage_id=p.id");
         addRelationships(domain, existing, definitions);
+        jdbc.update("UPDATE " + table(domain, "episteme_document") + " d SET \"updated_at\"="
+            + "(SELECT MAX(v.\"created_at\") FROM " + table(domain, "episteme_version") + " v WHERE v.\"document_id\"=d.\"id\") "
+            + "WHERE d.\"updated_at\" IS NULL");
         sourceConfig.source("episteme").setLabel("致知知识库");
         existing.put("classDefs", definitions);
         existing.put("classList", definitions.stream().map(JSONObject::from).map(row -> row.getString("name")).toList());

@@ -4,14 +4,14 @@ import { RuntimeClient } from "../../infrastructure/agent-runtime/client";
 import { z } from "zod";
 import { answerKnowledge } from "./answer";
 import { sourcePassageIds } from "./governance";
-import { HttpError } from "../../utils/errors";
+import { epistemeError } from "./errors";
 import { knowledgeAction, queryKnowledge, type EpistemeCaller } from "./service";
 
 const eq = (field: string, value: string) => ({ field, operator: "=", value });
 
 export async function evaluateKnowledge(caller: EpistemeCaller, space: string, id: string, signal?: AbortSignal) {
   const [evaluation] = await queryKnowledge(caller, "evaluation", eq("id", id));
-  if (evaluation?.space_id !== space) throw new HttpError(404, "Evaluation is unavailable");
+  if (evaluation?.space_id !== space) throw epistemeError(404, "KNOWLEDGE_EVALUATION_UNAVAILABLE", caller.credentials.locale);
   const input = knowledgeAnswerRequestSchema.parse({ space_id: space, query: evaluation.question, route: "narrative" });
   const options = z.object({ defaultModel: z.string().nullable(), embeddingModel: z.string().nullable(), defaultReasoningLevel: z.string().optional() })
     .parse(await new RuntimeClient(caller.domainId, undefined, caller.userId).request("/v1/models/options"));
@@ -39,7 +39,7 @@ export async function generateKnowledgeArticle(caller: EpistemeCaller, input: {
   const answer = await answerKnowledge(caller,
     knowledgeAnswerRequestSchema.parse({ space_id: input.space_id, query: input.query, object: input.object, route: "narrative" }),
     "ui", signal, false);
-  if (!answer.sentences.length) throw new HttpError(422, "There is insufficient evidence to generate an article", "KNOWLEDGE_NO_EVIDENCE");
+  if (!answer.sentences.length) throw epistemeError(422, "KNOWLEDGE_NO_EVIDENCE", caller.credentials.locale);
   return knowledgeAction(caller, "save-article", {
     space_id: input.space_id, title: input.title, text: answer.sentences.map(row => row.text).join("\n"), context: { sentences: answer.sentences, query: input.query },
     subject_class: input.object?.class_name, subject_id: input.object?.object_id,
@@ -49,11 +49,11 @@ export async function generateKnowledgeArticle(caller: EpistemeCaller, input: {
 
 export async function editKnowledgeArticle(caller: EpistemeCaller, space: string, id: string, title: string, sentences: string[]) {
   const [article] = await queryKnowledge(caller, "article", eq("id", id));
-  if (article?.space_id !== space) throw new HttpError(404, "Article is unavailable");
+  if (article?.space_id !== space) throw epistemeError(404, "KNOWLEDGE_ARTICLE_UNAVAILABLE", caller.credentials.locale);
   const context = JSON.parse(String(article.context_json));
   const current = knowledgeAnswerSchema.shape.sentences.parse(context.sentences);
   if (current.length !== sentences.length || article.state !== "current")
-    throw new HttpError(409, "The article sources changed. Regenerate the article before editing.");
+    throw epistemeError(409, "KNOWLEDGE_ARTICLE_STALE", caller.credentials.locale);
   const revised = current.map((row, index) => ({ ...row, text: sentences[index] }));
   return knowledgeAction(caller, "save-article", {
     id, space_id: space, title, text: sentences.join("\n"), context: { ...context, sentences: revised },

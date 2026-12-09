@@ -7,8 +7,8 @@ import { Router } from "express";
 import multer from "multer";
 import { z } from "zod";
 import { context, wrap } from "../utils/agent-host";
-import { HttpError } from "../../utils/errors";
-import { configuration, callerHeaders, praxisRequest, listIngestions, epistemePost, knowledgeAction, queryKnowledge, searchKnowledgeService, uploadKnowledge, type EpistemeCaller } from "../../services/episteme/service";
+import { configuration, callerHeaders, enrichDocumentVersions, praxisRequest, listIngestions, epistemePost, knowledgeAction, queryKnowledge, searchKnowledgeService, sortDocumentsByUpdatedDesc, uploadKnowledge, type EpistemeCaller } from "../../services/episteme/service";
+import { epistemeError } from "../../services/episteme/errors";
 import { epistemeSearchSchema, epistemeMetadataSchema } from "../../services/episteme/schemas";
 import { config } from "../../config/application";
 import { previewKnowledgePage } from "../../services/episteme/document-parser";
@@ -43,7 +43,7 @@ epistemeRouter.get("/ingestions", wrap(async (req, res) => {
 epistemeRouter.get("/documents", wrap(async (req, res) => {
   const space = z.string().min(1).parse(req.query.space_id);
   const current = caller(req);
-  const documents = await queryKnowledge(current, "document", eq("space_id", space));
+  const documents = sortDocumentsByUpdatedDesc(await queryKnowledge(current, "document", eq("space_id", space)));
   const now = Date.now();
   res.json(documents.map(document => {
     const overdue = document.state === "active" && [document.review_at, document.effective_to]
@@ -54,25 +54,30 @@ epistemeRouter.get("/documents", wrap(async (req, res) => {
 epistemeRouter.get("/documents/:id", wrap(async (req, res) => {
   const c = caller(req), id = String(req.params.id);
   const documents = await queryKnowledge(c, "document", eq("id", id));
-  if (documents.length !== 1) throw new HttpError(404, "Document unavailable");
+  if (documents.length !== 1) throw epistemeError(404, "KNOWLEDGE_DOCUMENT_UNAVAILABLE", c.credentials.locale);
   const [versions, passages, mentions, assertions] = await Promise.all([
     queryKnowledge(c, "version", eq("document_id", id)), queryKnowledge(c, "passage", eq("document_id", id)),
     queryKnowledge(c, "mention", eq("document_id", id)), queryKnowledge(c, "assertion", eq("document_id", id)),
   ]);
+  const enrichedVersions = await enrichDocumentVersions(
+    c,
+    id,
+    versions.map(version => ({ ...version, filename: readableFilename(String(version.filename)) })),
+  );
   res.json({ document: { ...documents[0], title: readableFilename(String(documents[0].title)) },
-    versions: versions.map(version => ({ ...version, filename: readableFilename(String(version.filename)) })), passages, mentions, assertions });
+    versions: enrichedVersions, passages, mentions, assertions });
 }));
 epistemeRouter.get("/versions/:id/source", wrap(async (req, res) => {
   const c = caller(req), id = String(req.params.id);
   const versions = await queryKnowledge(c, "version", eq("id", id));
-  if (versions.length !== 1) throw new HttpError(404, "Source unavailable");
+  if (versions.length !== 1) throw epistemeError(404, "KNOWLEDGE_SOURCE_UNAVAILABLE", c.credentials.locale);
   const response = await fetch(`${config.dataQuery.baseUrl}/episteme/files/${encodeURIComponent(id)}`, { headers: callerHeaders(c) });
-  if (!response.ok) throw new HttpError(response.status, "Source unavailable");
+  if (!response.ok) throw epistemeError(response.status, "KNOWLEDGE_SOURCE_UNAVAILABLE", c.credentials.locale);
   const bytes = Buffer.from(await response.arrayBuffer());
   res.setHeader("Cache-Control", "private, no-store");
   if (req.query.page !== undefined) {
     const page = z.coerce.number().int().min(1).max(1000).parse(req.query.page);
-    const preview = await previewKnowledgePage(bytes, String(versions[0].filename), page);
+    const preview = await previewKnowledgePage(bytes, String(versions[0].filename), page, c.credentials.locale);
     res.type(preview.mime).send(preview.bytes);
   } else {
     res.attachment(readableFilename(String(versions[0].filename))).send(bytes);
@@ -85,9 +90,9 @@ epistemeRouter.get("/documents/:id/diff", wrap(async (req, res) => {
   const c = caller(req), document = String(req.params.id);
   const from = z.string().min(1).parse(req.query.from), to = z.string().min(1).parse(req.query.to);
   const docs = await queryKnowledge(c, "document", eq("id", document));
-  if (docs.length !== 1) throw new HttpError(404, "Document unavailable");
+  if (docs.length !== 1) throw epistemeError(404, "KNOWLEDGE_DOCUMENT_UNAVAILABLE", c.credentials.locale);
   const versions = await queryKnowledge(c, "version", eq("document_id", document));
-  if (![from, to].every(id => versions.some(version => version.id === id))) throw new HttpError(404, "Version unavailable");
+  if (![from, to].every(id => versions.some(version => version.id === id))) throw epistemeError(404, "KNOWLEDGE_VERSION_UNAVAILABLE", c.credentials.locale);
   const passages = await queryKnowledge(c, "passage", eq("document_id", document));
   const rows = (version: string) => passages.filter(passage => passage.version_id === version && passage.parse_revision === versions.find(item => item.id === version)?.parse_revision).map(passage => ({
     id: String(passage.id), text: String(passage.text), ordinal: Number(passage.ordinal),
@@ -126,15 +131,16 @@ epistemeRouter.post("/actions/:operation", wrap(async (req, res) => {
   res.json(await knowledgeAction(caller(req), String(req.params.operation), payload, key));
 }));
 epistemeRouter.post("/upload", upload.array("files", 10), wrap(async (req, res) => {
+  const current = caller(req);
   const files = req.files as Express.Multer.File[];
-  if (!files?.length || files.reduce((sum, file) => sum + file.size, 0) > 64 * 1024 * 1024) throw new HttpError(400, "Upload 1–10 files totaling at most 64 MiB");
+  if (!files?.length || files.reduce((sum, file) => sum + file.size, 0) > 64 * 1024 * 1024) throw epistemeError(400, "KNOWLEDGE_UPLOAD_INVALID", current.credentials.locale);
   const metadata = epistemeMetadataSchema.parse(JSON.parse(req.body.metadata));
   const key = z.string().min(1).max(200).parse(req.header("Idempotency-Key"));
-  if (metadata.document_id && files.length !== 1) throw new HttpError(400, "Upload one file when creating a new version");
+  if (metadata.document_id && files.length !== 1) throw epistemeError(400, "KNOWLEDGE_NEW_VERSION_SINGLE_FILE", current.credentials.locale);
   const results = [];
   for (const [index, file] of files.entries()) {
     const filename = readableFilename(file.originalname);
-    results.push(await uploadKnowledge(caller(req), file.buffer, filename,
+    results.push(await uploadKnowledge(current, file.buffer, filename,
       { ...metadata, title: files.length > 1 ? filename : metadata.title }, `${key}:${index}`, req.query.wait !== "true"));
   }
   res.status(req.query.wait === "true" ? 200 : 202).json({ results });
@@ -207,9 +213,10 @@ epistemeRouter.get("/object-coverage", wrap(async (req, res) => {
 }));
 
 epistemeRouter.get("/images/:id", wrap(async (req, res) => {
+  const current = caller(req);
   const id = z.string().regex(/^passage_[a-f0-9]+$/).parse(req.params.id);
-  const response = await fetch(`${config.dataQuery.baseUrl}/episteme/images/${id}`, { headers: callerHeaders(caller(req)) });
-  if (!response.ok) throw new HttpError(response.status, "Image unavailable");
+  const response = await fetch(`${config.dataQuery.baseUrl}/episteme/images/${id}`, { headers: callerHeaders(current) });
+  if (!response.ok) throw epistemeError(response.status, "KNOWLEDGE_IMAGE_UNAVAILABLE", current.credentials.locale);
   res.setHeader("Cache-Control", "private, no-store");
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.type(response.headers.get("Content-Type") ?? "application/octet-stream").send(Buffer.from(await response.arrayBuffer()));
@@ -240,7 +247,7 @@ epistemeRouter.post("/approvals", wrap(async (req, res) => {
   const current = caller(req);
   const installed = await configuration(current);
   const workflowId = installed.extensionWorkflows?.[input.operation];
-  if (!workflowId || !installed.actions[input.operation]) throw new HttpError(403, "Knowledge extension is unavailable");
+  if (!workflowId || !installed.actions[input.operation]) throw epistemeError(403, "KNOWLEDGE_EXTENSION_UNAVAILABLE", current.credentials.locale);
   const { operation, ...payload } = input;
   const run = await praxisRequest(current, "/runs", {
     workflowId, requester: current.userId, auto: true,
@@ -265,7 +272,7 @@ epistemeRouter.post("/capabilities/:name", wrap(async (req, res) => {
     epistemePost(current, "read-capabilities", {}), configuration(current),
   ]);
   const capability = knowledgeCapabilities(current, visible, installed.actions, "ui").find(item => item.name === req.params.name);
-  if (!capability) throw new HttpError(404, "Knowledge capability is unavailable");
+  if (!capability) throw epistemeError(404, "KNOWLEDGE_CAPABILITY_UNAVAILABLE", current.credentials.locale);
   res.json(await capability.execute(capability.input.parse(req.body)));
 }));
 

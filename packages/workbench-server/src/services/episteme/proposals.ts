@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { HttpError } from "../../utils/errors";
 import { completeKnowledgeJson } from "./answer";
+import { epistemeError } from "./errors";
 import { configuration, epistemePost, knowledgeAction, queryKnowledge, searchKnowledgeService, type EpistemeCaller } from "./service";
 
 const proposalSchema = z.object({
@@ -29,13 +30,13 @@ const proposalSchema = z.object({
 export async function generateKnowledgeProposals(caller: EpistemeCaller, input: { space_id: string; kind: "schema" | "instance"; query: string; backfill_id?: string; class_name?: string; document_id?: string }) {
   const { actions } = await configuration(caller);
   if (!actions["save-proposal"] || !actions[input.kind === "schema" ? "apply-schema-proposal" : "adopt-proposal"])
-    throw new HttpError(403, "The knowledge extension is unavailable");
+    throw epistemeError(403, "KNOWLEDGE_EXTENSION_UNAVAILABLE", caller.credentials?.locale);
   await epistemePost(caller, "space-egress", { space_id: input.space_id, destination: "model" });
   const approved = input.backfill_id
     ? (await queryKnowledge(caller, "proposal", { field: "id", operator: "=", value: input.backfill_id }))[0]
     : undefined;
   if (input.backfill_id && (input.kind !== "instance" || approved?.state !== "applied" || approved?.kind !== "type" || approved.space_id !== input.space_id))
-    throw new HttpError(404, "Approved schema proposal is unavailable");
+    throw epistemeError(404, "KNOWLEDGE_PROPOSAL_UNAVAILABLE", caller.credentials?.locale);
   const approvedType = approved ? String(approved.applied_ref) : input.class_name;
   const allowedSources = approved ? new Set<string>(JSON.parse(String(approved.sources_json)).map((row: { passage_id: string }) => row.passage_id)) : undefined;
   let candidates: Record<string, unknown>[];
@@ -93,7 +94,7 @@ export async function generateKnowledgeProposals(caller: EpistemeCaller, input: 
       parsed = proposalSchema.safeParse(await completeKnowledgeJson(caller, instructions,
         { ...context, validationErrors: parsed.error.issues.map(issue => ({ path: issue.path, message: issue.message })) }));
     }
-    if (!parsed.success) throw new HttpError(502, "The knowledge model returned an invalid proposal structure", "KNOWLEDGE_MODEL_INVALID");
+    if (!parsed.success) throw epistemeError(502, "KNOWLEDGE_MODEL_INVALID", caller.credentials?.locale);
     response = parsed.data;
   }
   const revalidated: Array<{ id: string }> = await epistemePost(caller, "revalidate", { space_id: input.space_id, passage_ids: evidence.map(row => row.id) });

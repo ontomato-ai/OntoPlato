@@ -35,10 +35,20 @@ describe("knowledge Action transport", () => {
     expect(JSON.parse(body.param.payload)).toMatchObject({ space_id: "space-1", bytes });
   });
 
-  it("preserves an empty HTTP 413 response as an upload-limit error", async () => {
+  it("preserves an empty HTTP 413 response as an upload-limit error localized by caller language", async () => {
     responses(new Response(null, { status: 413 }));
     await expect(knowledgeAction(caller, "register", {}, "request-1"))
-      .rejects.toMatchObject({ status: 413, code: "KNOWLEDGE_UPLOAD_LIMIT" });
+      .rejects.toMatchObject({ status: 413, code: "KNOWLEDGE_UPLOAD_LIMIT", message: expect.stringContaining("upload size") });
+
+    responses(new Response(null, { status: 413 }));
+    await expect(knowledgeAction({ ...caller, credentials: { ...caller.credentials, locale: "zh-CN" } }, "register", {}, "request-1"))
+      .rejects.toMatchObject({ status: 413, code: "KNOWLEDGE_UPLOAD_LIMIT", message: "知识服务拒绝了文件大小，请检查服务上传限制" });
+  });
+
+  it("preserves upstream refusal error code and localized message from action execution", async () => {
+    responses(Response.json({ success: false, code: "EPISTEME_VERSION_NOT_READY", message: "该版本尚未处理完成，暂不能发布" }));
+    await expect(knowledgeAction({ ...caller, credentials: { ...caller.credentials, locale: "zh-CN" } }, "register", {}, "request-1"))
+      .rejects.toMatchObject({ status: 422, code: "EPISTEME_VERSION_NOT_READY", message: "该版本尚未处理完成，暂不能发布" });
   });
 
   it("preserves upstream authorization failures without requiring JSON", async () => {

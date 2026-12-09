@@ -13,7 +13,7 @@ afterEach(() => { wrapper?.unmount(); wrapper = undefined; vi.unstubAllGlobals()
 
 function document(id: string) {
   return { document: { id, title: id, space_id: "space", current_version_id: id, document_type: "manual", state: "active" },
-    versions: [{ id, filename: `${id}.txt`, version_no: 1, parse_revision: 1 }],
+    versions: [{ id, filename: `${id}.txt`, version_no: 1, parse_revision: 1, processing_state: "indexed", processing_status: "completed" }],
     passages: [{ id: `${id}-passage`, document_id: id, version_id: id, parse_revision: 1, ordinal: 0, text: `Evidence ${id}`, heading_path: "[]", location: { startLine: 1 } }],
     mentions: [], assertions: [] };
 }
