@@ -91,43 +91,6 @@ await mountPanel({
       }
     }
 
-    async function answerSourceCatalog(event) {
-      const { requestId: id } = event.data;
-      if (!requestId(id)) return;
-      try {
-        const session = window.localStorage.getItem("data_agent_token");
-        if (!session) return reply(event, "datagov:source-catalog-result", id, 401);
-        const response = await fetch("/api/datagov-sources", { headers: { tk: session }, credentials: "same-origin" });
-        if (!response.ok) return reply(event, "datagov:source-catalog-result", id, response.status);
-        const body = await response.json();
-        reply(event, "datagov:source-catalog-result", id, 200, Array.isArray(body.sources) ? body.sources : []);
-      } catch {
-        reply(event, "datagov:source-catalog-result", id, 503);
-      }
-    }
-
-    async function answerTables(event) {
-      const { requestId: id, schema, limit } = event.data;
-      if (!requestId(id)) return;
-      try {
-        const session = window.localStorage.getItem("data_agent_token");
-        if (!session) return reply(event, "datagov:source-tables-result", id, 401);
-        const query = new URLSearchParams();
-        if (typeof schema === "string" && schema) query.set("schema", schema);
-        if (Number.isInteger(limit) && limit > 0) query.set("limit", String(limit));
-        const suffix = query.toString() ? `?${query}` : "";
-        const response = await fetch(`/api/data-query/platform/fusion/tables${suffix}`, {
-          headers: { tk: session },
-          credentials: "same-origin",
-        });
-        if (!response.ok) return reply(event, "datagov:source-tables-result", id, response.status);
-        const body = await response.json();
-        const data = body && body.success === false ? null : body && body.data;
-        reply(event, "datagov:source-tables-result", id, data ? 200 : 502, data);
-      } catch {
-        reply(event, "datagov:source-tables-result", id, 503);
-      }
-    }
 
     function onMessage(event) {
       if (!frame.value || event.source !== frame.value.contentWindow || event.origin !== origin) return;
@@ -153,12 +116,6 @@ await mountPanel({
 
         case "datagov:sync-read":
           void answerSyncRead(event);
-          break;
-        case "datagov:source-tables":
-          void answerTables(event);
-          break;
-        case "datagov:source-catalog":
-          void answerSourceCatalog(event);
           break;
       }
     }

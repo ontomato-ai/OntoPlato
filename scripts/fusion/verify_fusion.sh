@@ -3,8 +3,7 @@
 #
 # Every earlier round re-derived which checks matter, sometimes skipping one.
 # This runs the same set every time and fails on the first miss:
-#   platform health, governance backend health, the platform read of the domain
-#   tables, the platform session exchange, the preview answering, and the
+#   platform health, the governance backend, the platform session exchange, the preview answering, and the
 #   browser journey that exercises the three-pane module.
 #
 # Usage:
@@ -52,7 +51,6 @@ check() {
 
 check "platform health" 200 "$PLATFORM/api/health"
 check "governance backend" 200 "$BACKEND/health"
-check "domain tables read" 200 "$PLATFORM/api/data-query/platform/fusion/tables?limit=1" "-H tk:$TOKEN"
 check "platform session" 200 "$PLATFORM/api/datagov-session?projectId=1" "-X POST -H tk:$TOKEN"
 check "preview" 200 "$PREVIEW/apps/app-datagov-workbench/build-info.json"
 
