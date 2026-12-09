@@ -415,7 +415,6 @@
                   <sdk-dropdown-item v-if="canEdit" command="copy">{{ t('action.copy') }}</sdk-dropdown-item>
                   <sdk-dropdown-item v-if="canEdit" command="saveAsTemplate">{{ t('action.saveAsTemplate') }}</sdk-dropdown-item>
                   <sdk-dropdown-item v-if="isTemplate" command="fromTemplate">{{ t('action.fromTemplate') }}</sdk-dropdown-item>
-                  <sdk-dropdown-item v-if="canGrant" command="grants">{{ t('action.grantsAndSharing') }}</sdk-dropdown-item>
                   <sdk-dropdown-item
                     v-if="canRunDelete"
                     command="delete"

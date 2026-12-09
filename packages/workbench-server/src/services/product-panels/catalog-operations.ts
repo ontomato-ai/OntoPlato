@@ -1,5 +1,5 @@
 import { changeProductObjectGrantSchema } from "@ontomato/contracts/object-policy-access";
-import { objectPublicationAccessSchema } from "@ontomato/contracts/object-publication";
+import { initialPublicationAccessSchema } from "@ontomato/contracts/object-publication";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import {
@@ -187,8 +187,16 @@ async function write(
     if (error instanceof FieldRefusal) return error.outcome;
     if (error instanceof InputRefusal) return await inputRefusal(error, locale);
     if (error instanceof BackendResponseError && error.status >= 400 && error.status < 500) return ownerRefusal(error, locale);
-    if (error instanceof HttpError && error.status >= 400 && error.status < 500)
-      return { kind: "refusal", code: error.code ?? "PRODUCT_WRITE_REFUSED", message: error.message };
+    if (error instanceof HttpError && error.status >= 400 && error.status < 500) {
+      return {
+        kind: "refusal",
+        code: error.code ?? "PRODUCT_WRITE_REFUSED",
+        message: error.message,
+        ...(error.code === "PANEL_PORT_MISMATCH" && {
+          errors: [{ field: "/manifest/members", code: "invalid_format" as const, message: error.message }],
+        }),
+      };
+    }
     throw error;
   }
 }
@@ -309,7 +317,7 @@ function productOperations(kind: "panel" | "projection", type: string, collectio
             }
             const sourceCard = parseDashboardCardPrimaryKey(literal.primaryKey);
             const chartService = createChartProjectionService(dashboardChartSources);
-            const publication = objectPublicationAccessSchema.optional().parse(values.publicationAccess);
+            const publication = initialPublicationAccessSchema.optional().parse(values.publicationAccess);
             const registered = await chartService.register(owner, credentials, sourceCard, publication);
             const desiredName = typeof values.name === "string" && values.name.trim() ? values.name.trim() : registered.name;
             const desiredDescription = typeof values.description === "string" ? values.description : registered.description;

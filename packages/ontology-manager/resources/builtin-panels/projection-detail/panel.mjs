@@ -586,8 +586,6 @@ const ProjectionDetailPanel = {
     function onMoreCommand(command) {
       if (command === "copy") {
         openCopy();
-      } else if (command === "grants") {
-        if (canOpenGrant.value) tabModel.value = "grants";
       } else if (command === "delete") {
         if (canTriggerDelete.value && deleteRevision.value != null && !deleteRunning.value) {
           void deleteOp.run();

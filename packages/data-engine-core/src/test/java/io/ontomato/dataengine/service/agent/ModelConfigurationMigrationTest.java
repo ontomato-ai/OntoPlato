@@ -125,6 +125,52 @@ class ModelConfigurationMigrationTest {
         }
     }
 
+    @Test void legacyEmbeddingRemovalPreservesEpistemeStorageBlock() throws Exception {
+        JSONObject epistemeBlock = JSONObject.of(
+                "schema", "episteme_0123456789abcdef01234567",
+                "managedClasses", List.of("proposed_fact"));
+
+        // Path 1: successful legacy embedding import removes legacy fields while preserving episteme block.
+        try (var db = new MigrationDatabase()) {
+            JSONObject config = JSONObject.of(
+                    "embeddingModelProperties", oldEmbedding(),
+                    "embeddingVectorSource", JSONObject.of("dimensions", 2048),
+                    "dataAdapter", "postgresql",
+                    "episteme", epistemeBlock);
+            db.jdbc.update("INSERT INTO business_config VALUES('d', ?)", config.toJSONString(JSONWriter.Feature.WriteMapNullValue));
+            db.jdbc.update("INSERT INTO vector_rebuild_state (domain_id,model_ref) VALUES('d','existing/vector')");
+            when(db.runtime.json(eq("d"), anyString(), eq("/v1/models/import-embedding"), eq("POST"), any(), isNull()))
+                    .thenReturn(JSONObject.of("importedModelId", "embed", "embeddingModel", "embed"));
+
+            db.migration.migrateDomain("d");
+
+            JSONObject after = db.config();
+            assertFalse(after.containsKey("embeddingModelProperties"));
+            assertFalse(after.containsKey("embeddingVectorSource"));
+            assertEquals("postgresql", after.getString("dataAdapter"));
+            assertEquals(epistemeBlock, after.getJSONObject("episteme"));
+        }
+
+        // Path 2: unconfigured legacy embedding removal also preserves episteme block.
+        try (var db = new MigrationDatabase()) {
+            JSONObject incomplete = oldEmbedding();
+            incomplete.put("apiKey", "");
+            JSONObject config = JSONObject.of(
+                    "embeddingModelProperties", incomplete,
+                    "embeddingVectorSource", JSONObject.of("dimensions", 2048),
+                    "dataAdapter", "postgresql",
+                    "episteme", epistemeBlock);
+            db.jdbc.update("INSERT INTO business_config VALUES('d', ?)", config.toJSONString(JSONWriter.Feature.WriteMapNullValue));
+
+            db.migration.migrateDomain("d");
+
+            JSONObject after = db.config();
+            assertFalse(after.containsKey("embeddingModelProperties"));
+            assertFalse(after.containsKey("embeddingVectorSource"));
+            assertEquals(epistemeBlock, after.getJSONObject("episteme"));
+        }
+    }
+
     private static JSONObject oldEmbedding() {
         return JSONObject.parseObject("{\"baseUrl\":\"https://gateway/v1\",\"apiKey\":\"old-key\",\"modelName\":\"embed\",\"dimensions\":2048,\"sendDimensions\":false,\"timeout\":\"PT5M\",\"customHeaders\":null}");
     }

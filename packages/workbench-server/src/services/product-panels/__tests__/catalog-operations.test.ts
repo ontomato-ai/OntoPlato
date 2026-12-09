@@ -49,7 +49,7 @@ vi.mock("../current", async importOriginal => ({
 
 import { fieldPatterns, productCatalogServerOperations } from "../catalog-operations";
 import { currentProductUsedBy } from "../catalog";
-import { readCurrentPanelLabel, readCurrentProjection } from "../current";
+import { readCurrentPanelLabel, readCurrentProjection, saveCurrentPanel } from "../current";
 import type { PanelOperationHost } from "../server-operations";
 import { en } from "../../../i18n/locales/en";
 
@@ -391,4 +391,32 @@ it("saves a new entry from submitted fields using the registration DTO", async (
   }, "intent-new-entry");
 
   expect(applicationSaveEntries).toHaveBeenCalledWith("app-1", { entry, panelUses: [use] });
+});
+
+it("accepts private publicationAccess when creating a panel from the form", async () => {
+  const save = productCatalogServerOperations.find(op => op.handlerRef === `${PRODUCT_PANEL}.save`)!;
+  if (save.kind !== "form.save") throw new Error("Expected a form save");
+  vi.mocked(saveCurrentPanel).mockResolvedValueOnce({} as never);
+
+  const outcome = await save.execute(impactHost, { kind: "draft" }, {
+    values: {
+      id: "panel-private",
+      name: "Private Panel",
+      description: "",
+      visibility: "private",
+      publicationAccess: { kind: "private" },
+      content: { html: '<div id="app"></div>', module: 'import { mountPanel } from "@ontomato/sdk/panel"; await mountPanel({});' },
+      manifest: { state: {}, members: {} },
+    },
+  }, "intent-private-panel");
+
+  expect(outcome).toMatchObject({ kind: "success", data: { id: "panel-private" } });
+  expect(saveCurrentPanel).toHaveBeenCalledWith(
+    impactHost.executor.owner,
+    impactHost.executor.credentials,
+    "panel-private",
+    expect.objectContaining({ name: "Private Panel" }),
+    0,
+    { kind: "private" },
+  );
 });

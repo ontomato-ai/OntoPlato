@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { assistantEngineSchema, assistantAgentInputSchema, assistantAgentPanelValuesSchema as inputSchema, type AssistantAgentDefinition } from "@ontomato/contracts/assistant-chat";
+import { initialPublicationAccessSchema } from "@ontomato/contracts/object-publication";
 import type { PanelFormDescription, PanelFormField, PanelFormRequest, PanelFormValues } from "@ontomato/contracts/panel-projection";
 import type { FormFieldError } from "@ontomato/contracts/form-fields";
 import type { ModelSelection } from "@ontomato/contracts/model-settings";
@@ -217,16 +218,12 @@ function presentAgentDefinitionForm(
   const suggested = new Set(fields.filter((field) => "placeholder" in field).map(({ key }) => key));
   const publicationFields: PanelFormField[] = target.kind === "draft" ? [
     {
-      path: "/publicationAccess/kind", label: text("publication.label"), section: "basics", required: false, readOnly: false, refreshOnChange: true,
-      defaultValue: "private", valueSchema: { type: "string", enum: ["private", "domain", "policy"] },
-      control: { kind: "select", options: ["private", "domain", "policy"].map(value => ({
+      path: "/publicationAccess/kind", label: text("publication.label"), section: "basics", required: false, readOnly: false,
+      defaultValue: "private", valueSchema: { type: "string", enum: initialPublicationAccessSchema.shape.kind.options },
+      control: { kind: "select", options: initialPublicationAccessSchema.shape.kind.options.map(value => ({
         value, label: text(`publication.${value}`), description: null, disabled: false, disabledReason: null,
       })) },
     },
-    ...((values.publicationAccess as { kind?: string } | undefined)?.kind === "policy" ? [{
-      path: "/publicationAccess/policyId", label: text("publication.policyId"), section: "basics", required: true, readOnly: false,
-      valueSchema: { type: "string", minLength: 1 }, control: { kind: "text" as const },
-    }] : []),
   ] : [];
   return {
     values,

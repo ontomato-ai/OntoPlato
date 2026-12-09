@@ -28,7 +28,7 @@ async function writeObjectDetail(
     }
     const panel = await requireDetailPanel(owner.domainId, panelId, client);
     await requireCurrentDefinitionUse("panel", panel, owner.domainId, credentials);
-    await validateObjectDetailPanelMapping(owner.domainId, className, panelId, client);
+    await validateObjectDetailPanelMapping(owner.domainId, className, panelId, client, credentials.locale);
     const before = await findObjectDetailPanelId(owner.domainId, className, client);
     await compileRegisteredPanelRoots(client, owner.domainId, [panelId]);
     await client.query(`INSERT INTO ${t("product_object_details")} (domain_id,class_name,panel_id,updated_by)

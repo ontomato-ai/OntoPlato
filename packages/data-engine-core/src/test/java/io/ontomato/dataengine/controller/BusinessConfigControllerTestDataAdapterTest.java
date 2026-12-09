@@ -70,7 +70,7 @@ class BusinessConfigControllerTestDataAdapterTest {
 		businessConfig.setDataAdapter("postgresql");
 		businessConfig.getDataAdapterConnections().clear();
 		when(businessConfigService.get("d1")).thenReturn(businessConfig);
-		DataAdapterRegistry registry = new DataAdapterRegistry(List.of(duckdb, postgresql, m3), new DataRagConfig());
+		DataAdapterRegistry registry = new DataAdapterRegistry(List.of(duckdb, postgresql, m3), new DataRagConfig(), new io.ontomato.dataengine.core.db.jdbc.JdbcProps());
 		ReflectionTestUtils.setField(controller, "sandboxPermissions", permissions);
 		ReflectionTestUtils.setField(controller, "businessConfigService", businessConfigService);
 		ReflectionTestUtils.setField(controller, "dataAdapterRegistry", registry);

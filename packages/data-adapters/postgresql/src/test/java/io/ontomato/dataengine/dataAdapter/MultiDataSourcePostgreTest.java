@@ -160,7 +160,7 @@ class MultiDataSourcePostgreTest {
 		}
 		definition.getClasses().addAll(routes);
 		businessConfig.setMultiDataSource(definition);
-		DataAdapterRegistry registry = new DataAdapterRegistry(List.of(new PostgreAdapterProvider()), new DataRagConfig());
+		DataAdapterRegistry registry = new DataAdapterRegistry(List.of(new PostgreAdapterProvider()), new DataRagConfig(), new io.ontomato.dataengine.core.db.jdbc.JdbcProps());
 		return new MultiDataSourceAdapter(registry, businessConfig, new DataRagConfig(), jsonRule);
 	}
 

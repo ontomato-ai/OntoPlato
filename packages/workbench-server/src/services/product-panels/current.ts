@@ -16,7 +16,7 @@ import { lockProducts } from "../../infrastructure/product-write-lock";
 import { HttpError } from "../../utils/errors";
 import { tForLocale } from "../../i18n";
 import type { ProductOwner } from "../product-governance/service-authentication";
-import type { ObjectPublicationAccess } from "@ontomato/contracts/object-publication";
+import type { InitialPublicationAccess } from "@ontomato/contracts/object-publication";
 import { decideObjects, requireAllowed, requireObject, writeFirstPublication } from "../product-governance/authorization";
 import { applicationAssetsStore } from "../application-assets/store";
 import { assertPanelAssetReferencesExist, type PanelAssetCheckTarget } from "../application-assets/validate";
@@ -194,7 +194,7 @@ async function validateProjectionForSave(client: PoolClient, owner: ProductOwner
 }
 
 export async function insertCurrentProduct(client: PoolClient, owner: ProductOwner, credentials: AssistantCredentials,
-  kind: CurrentProductKind, id: string, input: CurrentDefinition, publicationAccess?: ObjectPublicationAccess): Promise<CurrentProductRow> {
+  kind: CurrentProductKind, id: string, input: CurrentDefinition, publicationAccess?: InitialPublicationAccess): Promise<CurrentProductRow> {
   domainProductIdSchema.parse(id);
   await requireObject({ create: definitionKinds[kind] }, credentials);
   const otherKind: CurrentProductKind = kind === "panel" ? "projection" : "panel";
@@ -215,15 +215,15 @@ export async function insertCurrentProduct(client: PoolClient, owner: ProductOwn
   if (!result.rows.length) throw new HttpError(409, "Definition changed; reload before saving", "PRODUCT_CONFLICT");
   await updatePanelDependencies(client, owner.domainId, owner.userId, kind, id);
   const row = result.rows[0];
-  if (publicationAccess) {
+  if (publicationAccess?.kind === "domain") {
     const object = currentDefinition(kind, row, owner.domainId);
-    await writeFirstPublication({ ...object, ownerFacts: { ...object.ownerFacts, state: "DRAFT" } }, publicationAccess, credentials);
+    await writeFirstPublication({ ...object, ownerFacts: { ...object.ownerFacts, state: "DRAFT" } }, { kind: "domain" }, credentials);
   }
   return row;
 }
 
 async function save(owner: ProductOwner, credentials: AssistantCredentials, kind: CurrentProductKind, id: string,
-  input: CurrentDefinition, revision: number, solePanelId?: string, publicationAccess?: ObjectPublicationAccess, client?: PoolClient) {
+  input: CurrentDefinition, revision: number, solePanelId?: string, publicationAccess?: InitialPublicationAccess, client?: PoolClient) {
   const write = async (client: PoolClient) => {
     if (revision !== 0 && "componentId" in input) await validateProjectionForSave(client, owner, credentials, id, input);
     if (solePanelId !== undefined) {
@@ -278,7 +278,7 @@ export async function saveCurrentProjection(
 }
 
 /** With a caller-owned transaction, the caller holds the product lock and publishes changes after commit. */
-export async function saveCurrentPanel(owner: ProductOwner, credentials: AssistantCredentials, id: string, input: ProductPanelInput, revision: number, publicationAccess?: ObjectPublicationAccess, client?: PoolClient) {
+export async function saveCurrentPanel(owner: ProductOwner, credentials: AssistantCredentials, id: string, input: ProductPanelInput, revision: number, publicationAccess?: InitialPublicationAccess, client?: PoolClient) {
   await currentForSave(owner, credentials, "panel", id, revision, client);
   return productPanelSchema.parse(await save(owner, credentials, "panel", id, input, revision, undefined, publicationAccess, client));
 }

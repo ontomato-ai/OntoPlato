@@ -89,6 +89,7 @@ export const productCatalogueTypes: Readonly<Record<string, OwnerObjectDeclarati
           ...catalogueQuery.params,
           componentId: "productProjectionComponent",
           objectType: "productProjectionObjectType",
+          standaloneOnly: "productProjectionStandalone",
         },
         result: sdkResults.panelRecordQuery,
       },
@@ -192,6 +193,7 @@ export const productCatalogueTypes: Readonly<Record<string, OwnerObjectDeclarati
         outputs: {
           canMaintain: { kind: "scalar", type: "boolean" },
           canEditEntries: { kind: "scalar", type: "boolean" },
+          canCopy: { kind: "scalar", type: "boolean" },
           openPath: { kind: "scalar", type: "string" },
         },
       },

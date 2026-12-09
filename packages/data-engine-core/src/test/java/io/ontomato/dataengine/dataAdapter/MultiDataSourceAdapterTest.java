@@ -21,6 +21,7 @@ import com.alibaba.fastjson2.JSONObject;
 
 import io.ontomato.dataengine.config.BusinessConfig;
 import io.ontomato.dataengine.config.DataRagConfig;
+import io.ontomato.dataengine.core.db.jdbc.JdbcProps;
 import io.ontomato.dataengine.config.multisource.ClassRoute;
 import io.ontomato.dataengine.config.multisource.DataSourceEntry;
 import io.ontomato.dataengine.config.multisource.MultiDataSourceDefinition;
@@ -287,7 +288,7 @@ class MultiDataSourceAdapterTest {
 		BusinessConfig businessConfig = new BusinessConfig();
 		businessConfig.setDataAdapter("multi");
 		businessConfig.setMultiDataSource(definition);
-		DataAdapterRegistry registry = new DataAdapterRegistry(providers, dataRagConfig);
+		DataAdapterRegistry registry = new DataAdapterRegistry(providers, dataRagConfig, new JdbcProps());
 		multiProvider.registry = registry;
 		return new MultiDataSourceAdapter(registry, businessConfig, dataRagConfig, null);
 	}
@@ -350,7 +351,7 @@ class MultiDataSourceAdapterTest {
 		definition.getRelationships().addAll(relationships);
 		businessConfig.setMultiDataSource(definition);
 
-		DataAdapterRegistry registry = new DataAdapterRegistry(providers, dataRagConfig);
+		DataAdapterRegistry registry = new DataAdapterRegistry(providers, dataRagConfig, new JdbcProps());
 		multiProvider.registry = registry;
 		return new MultiDataSourceAdapter(registry, businessConfig, dataRagConfig, jsonRule);
 	}
@@ -476,7 +477,7 @@ class MultiDataSourceAdapterTest {
 		definition.getClasses().add(classRoute("Person", "crm"));
 		businessConfig.setMultiDataSource(definition);
 
-		DataAdapterRegistry registry = new DataAdapterRegistry(providers, dataRagConfig);
+		DataAdapterRegistry registry = new DataAdapterRegistry(providers, dataRagConfig, new JdbcProps());
 		multiProvider.registry = registry;
 		MultiDataSourceAdapter adapter = new MultiDataSourceAdapter(registry, businessConfig, dataRagConfig, null);
 
@@ -591,7 +592,7 @@ class MultiDataSourceAdapterTest {
 		definition.getDataSources().add(warehouse);
 		businessConfig.setMultiDataSource(definition);
 
-		DataAdapterRegistry registry = new DataAdapterRegistry(providers, dataRagConfig);
+		DataAdapterRegistry registry = new DataAdapterRegistry(providers, dataRagConfig, new JdbcProps());
 		multiProvider.registry = registry;
 		MultiDataSourceAdapter adapter = new MultiDataSourceAdapter(registry, businessConfig, dataRagConfig, null);
 
@@ -617,7 +618,7 @@ class MultiDataSourceAdapterTest {
 		definition.getDataSources().add(source("erp", "mysql"));
 		businessConfig.setMultiDataSource(definition);
 
-		DataAdapterRegistry registry = new DataAdapterRegistry(providers, dataRagConfig);
+		DataAdapterRegistry registry = new DataAdapterRegistry(providers, dataRagConfig, new JdbcProps());
 		multiProvider.registry = registry;
 		MultiDataSourceAdapter adapter = new MultiDataSourceAdapter(registry, businessConfig, dataRagConfig, null);
 
@@ -707,7 +708,7 @@ class MultiDataSourceAdapterTest {
 	void refusesToBeBuiltWithoutAMultiSourceBlock() {
 		BusinessConfig businessConfig = new BusinessConfig();
 		businessConfig.setDataAdapter("multi");
-		DataAdapterRegistry registry = new DataAdapterRegistry(providers, dataRagConfig);
+		DataAdapterRegistry registry = new DataAdapterRegistry(providers, dataRagConfig, new JdbcProps());
 		multiProvider.registry = registry;
 
 		assertThrows(IllegalStateException.class,
@@ -741,7 +742,7 @@ class MultiDataSourceAdapterTest {
 		definition.getRelationships().add(relationshipRoute);
 		businessConfig.setMultiDataSource(definition);
 
-		DataAdapterRegistry registry = new DataAdapterRegistry(providers, dataRagConfig);
+		DataAdapterRegistry registry = new DataAdapterRegistry(providers, dataRagConfig, new JdbcProps());
 		multiProvider.registry = registry;
 		MultiDataSourceAdapter adapter = new MultiDataSourceAdapter(registry, businessConfig, dataRagConfig, null);
 
@@ -835,7 +836,7 @@ class MultiDataSourceAdapterTest {
 		definition.getDataSources().add(source("crm", "postgresql"));
 		businessConfig.setMultiDataSource(definition);
 
-		DataAdapterRegistry registry = new DataAdapterRegistry(providers, dataRagConfig);
+		DataAdapterRegistry registry = new DataAdapterRegistry(providers, dataRagConfig, new JdbcProps());
 		multiProvider.registry = registry;
 		MultiDataSourceAdapter adapter = new MultiDataSourceAdapter(registry, businessConfig, dataRagConfig, null);
 
@@ -967,7 +968,7 @@ class MultiDataSourceAdapterTest {
 		definition.getRelationships().add(physicalEdge("/knows", "KNOWS2"));
 
 		List<ConfigurationProblem> problems = MultiDataSourceValidator.problems(definition,
-				new DataAdapterRegistry(providers, dataRagConfig));
+				new DataAdapterRegistry(providers, dataRagConfig, new JdbcProps()));
 
 		List<String> paths = problems.stream().map(ConfigurationProblem::path).toList();
 		assertTrue(paths.containsAll(List.of("dataSources[crm]", "classes[Person]", "relationships[/knows]")),
@@ -980,7 +981,7 @@ class MultiDataSourceAdapterTest {
 		definition.setClasses(null);
 
 		List<ConfigurationProblem> problems = MultiDataSourceValidator.problems(definition,
-				new DataAdapterRegistry(providers, dataRagConfig));
+				new DataAdapterRegistry(providers, dataRagConfig, new JdbcProps()));
 
 		assertEquals(1, problems.size(), problems.toString());
 	}
@@ -988,7 +989,7 @@ class MultiDataSourceAdapterTest {
 	@Test
 	void reportsADefinitionWithoutDataSources() {
 		List<ConfigurationProblem> problems = MultiDataSourceValidator.problems(new MultiDataSourceDefinition(),
-				new DataAdapterRegistry(providers, dataRagConfig));
+				new DataAdapterRegistry(providers, dataRagConfig, new JdbcProps()));
 
 		assertEquals(List.of("dataSources"), problems.stream().map(ConfigurationProblem::path).toList(), problems.toString());
 	}
@@ -1005,7 +1006,7 @@ class MultiDataSourceAdapterTest {
 		definition.getRelationships().add(physicalEdge(null, "KNOWS"));
 
 		List<ConfigurationProblem> problems = MultiDataSourceValidator.problems(definition,
-				new DataAdapterRegistry(providers, dataRagConfig));
+				new DataAdapterRegistry(providers, dataRagConfig, new JdbcProps()));
 
 		List<String> paths = problems.stream().map(ConfigurationProblem::path).toList();
 		assertTrue(paths.containsAll(List.of("dataSources[#2]", "dataSources[#3]", "classes[#1]", "relationships[#1]")),
