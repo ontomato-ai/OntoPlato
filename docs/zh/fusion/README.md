@@ -11,6 +11,7 @@
 | 3 | [平台正式发布对象与回执契约（草案）](2026-12-09-platform-release-object-contract.md) | 同步闭环还缺什么、需要平台确认什么 |
 | 4 | [旧数据源到平台连接迁移规则（草案）](2026-12-09-legacy-datasource-migration-rules.md) | 已有旧源的项目怎么迁、写入口怎么冻结 |
 | 5 | [融合需求总表](2026-12-09-fusion-requirement-backlog.md) | 前端/后端/数据同步/安全/工程的完整需求清单与台账 ID |
+| 6 | [部署前网络检查清单](2026-12-09-deployment-network-checklist.md) | 现场装之前先查什么，脚本怎么跑 |
 
 ## 一句话现状
 
