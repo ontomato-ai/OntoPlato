@@ -15,7 +15,7 @@
 
   .policies-shell {
     min-width: 0;
-    padding: var(--spacing-md) var(--page-gutter) calc(var(--page-content-gap) + var(--pane-dock-space, 0px));
+    padding: var(--spacing-md) var(--page-gutter) var(--page-content-gap);
     box-sizing: border-box;
     container-name: policies-shell;
     container-type: inline-size;
@@ -127,7 +127,7 @@
 
   @container policies-shell (max-width: 640px) {
     .policies-shell {
-      padding: var(--spacing-sm) var(--spacing-sm) calc(var(--spacing-sm) + var(--pane-dock-space, 0px));
+      padding: var(--spacing-sm) var(--spacing-sm) var(--spacing-sm);
     }
 
     .policies-search-input {

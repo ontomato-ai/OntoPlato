@@ -30,7 +30,6 @@ it("defines the room under the composer once, and both composers read it", () =>
   expect(unfold).toMatch(/box-shadow:/);
   expect(unfold).not.toMatch(/box-shadow:\s*var\(--elevation-composer\);/);
   expect(style("../components/ShellComposer.vue")).toMatch(/\.composer-unfold:hover\s*\{[^}]*background:\s*var\(--brand-primary-hover\);/s);
-  expect(style("../components/ShellPagePane.vue")).toContain(".pane-dock:has(> .composer-unfold:only-child)");
 });
 
 /*

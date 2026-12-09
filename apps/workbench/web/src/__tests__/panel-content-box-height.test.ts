@@ -112,12 +112,8 @@ describe("host content-box height stylesheets", () => {
 
     const routeCss = stylesOf("../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue");
     expect(routeCss).toMatch(/\.panel-application-area\s*\{[^}]*position:\s*relative;/s);
-    expect(routeCss).not.toContain("--pane-dock-space");
     expect(routeCss).not.toContain("--panel-host-padding-");
     expect(routeCss).not.toContain(".panel-page-foot");
-
-    const paneCss = stylesOf("../../../../../packages/agent-shell-ui/src/components/ShellPagePane.vue");
-    expect(paneCss).toContain(".pane-dock:has(> .composer-unfold:only-child)");
   });
 });
 
