@@ -1051,6 +1051,7 @@ describe("ObjectList / ObjectSummary / ObjectTitle / SdkOverlay parity pack", ()
           },
         ],
         rowActions,
+        actionErrorPlacement: "top",
       },
     });
     await flushPromises();
@@ -1109,6 +1110,8 @@ describe("ObjectList / ObjectSummary / ObjectTitle / SdkOverlay parity pack", ()
     expect(row2Tag.exists()).toBe(true);
     expect(row2Tag.text()).toBe("Connection timed out");
     expect(row2Tag.attributes("data-tone")).toBe("danger");
+    expect(wrapper.find(".sdk-object-list-op-feedback").exists()).toBe(false);
+    expect(wrapper.find(".sdk-object-list-op-top-alert").exists()).toBe(false);
 
     // A read result that no row column or expanded detail renders still keeps the platform toast.
     const { wrapper: fallbackWrapper } = mountObjectList({

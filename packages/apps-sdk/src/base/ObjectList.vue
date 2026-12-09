@@ -3443,7 +3443,7 @@ function resolveResultFromCell(row: PlatformObjectRecord, column: ObjectListColu
 
 const resultFromOperations = computed<ReadonlySet<string>>(() => {
   const names = new Set<string>();
-  for (const col of allColumns.value) {
+  for (const col of visibleColumns.value) {
     if (col.resultFrom?.operation) names.add(col.resultFrom.operation);
   }
   return names;
@@ -3845,6 +3845,7 @@ const saidRowOp = (single: SingleOperationOutcome) => formatOperationOutcome(sin
 
 const topRowActionErrorMessage = computed<string | null>(() => {
   if (props.actionErrorPlacement !== "top") return null;
+  if (lastNoneModeFeedbackConsumedByColumn.value) return null;
   const feedback = noneModeFeedbackState.value;
   if (!feedback) return null;
   if (feedback.error) return feedback.error;
@@ -6545,10 +6546,10 @@ defineExpose({
     ></operation-input-dialog>
 
     <div
-      v-if="noneModeFeedbackState && ((actionErrorPlacement !== 'top' && (noneModeFeedbackState.error || (noneModeFeedbackState.receipt && !(noneModeFeedbackState.receipt.kind === 'dispatched' && noneModeFeedbackState.receipt.outcome?.kind === 'success')))) || (noneModeFeedbackState.receipt?.kind === 'dispatched' && noneModeFeedbackState.receipt.outcome?.kind === 'batch') || (noneModeFeedbackState.result && !lastNoneModeFeedbackConsumedByColumn))"
+      v-if="noneModeFeedbackState && ((actionErrorPlacement !== 'top' && !lastNoneModeFeedbackConsumedByColumn && (noneModeFeedbackState.error || (noneModeFeedbackState.receipt && !(noneModeFeedbackState.receipt.kind === 'dispatched' && noneModeFeedbackState.receipt.outcome?.kind === 'success')))) || (noneModeFeedbackState.receipt?.kind === 'dispatched' && noneModeFeedbackState.receipt.outcome?.kind === 'batch') || (noneModeFeedbackState.result && !lastNoneModeFeedbackConsumedByColumn))"
       class="sdk-object-list-op-feedback"
     >
-      <p v-if="actionErrorPlacement !== 'top' && noneModeFeedbackState.error" class="sdk-object-list-op-alert" role="alert">{{ noneModeFeedbackState.error }}</p>
+      <p v-if="actionErrorPlacement !== 'top' && noneModeFeedbackState.error && !lastNoneModeFeedbackConsumedByColumn" class="sdk-object-list-op-alert" role="alert">{{ noneModeFeedbackState.error }}</p>
       <OperationResult
         v-if="noneModeFeedbackState.result && !lastNoneModeFeedbackConsumedByColumn"
         :result="noneModeFeedbackState.result"
@@ -6557,7 +6558,7 @@ defineExpose({
       />
       <template v-if="noneModeFeedbackState.receipt && !(noneModeFeedbackState.receipt.kind === 'dispatched' && noneModeFeedbackState.receipt.outcome?.kind === 'success')">
         <OperationBatchReceipt v-if="noneModeFeedbackState.receipt.kind === 'dispatched' && noneModeFeedbackState.receipt.outcome?.kind === 'batch'" :items="noneModeFeedbackState.receipt.outcome.items" :named="noneModeFeedbackState.named ?? []" />
-        <template v-else-if="actionErrorPlacement !== 'top'">
+        <template v-else-if="actionErrorPlacement !== 'top' && !lastNoneModeFeedbackConsumedByColumn">
           <p v-if="noneModeFeedbackState.receipt.kind === 'not-dispatched'" class="sdk-object-list-op-alert" role="alert">{{ noneModeFeedbackState.receipt.message }}</p>
           <p v-else-if="!noneModeFeedbackState.receipt.outcome" class="sdk-object-list-op-alert" role="alert">{{ t("platform.operationUnknown", { message: "" }) }}</p>
           <p v-else-if="noneModeFeedbackState.receipt.outcome.kind !== 'batch'" class="sdk-object-list-op-alert" role="alert" :data-outcome="noneModeFeedbackState.receipt.outcome.kind">{{ saidRowOp(noneModeFeedbackState.receipt.outcome) }}</p>
