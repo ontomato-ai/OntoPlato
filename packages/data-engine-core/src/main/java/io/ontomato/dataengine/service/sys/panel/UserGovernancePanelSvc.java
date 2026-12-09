@@ -970,7 +970,8 @@ public class UserGovernancePanelSvc {
             String origin = copy.format("user.field.derivedAttributes.sourceText", Map.of(
                     "className", source.className(), "valueField", source.valueField(),
                     "matchField", source.matchField(),
-                    "accountField", copy.get("policy.variable.account." + source.accountField())));
+                    "accountField", copy.get("policy.variable.account." + source.accountField()),
+                    "match", copy.get("user.field.derivedAttributes.match." + source.match())));
             // Values of a source field the reader may not see stay hidden: only where they come from is shown.
             entry.put("values", attribute.values() == null ? List.of() : attribute.values());
             entry.put("source", attribute.values() == null

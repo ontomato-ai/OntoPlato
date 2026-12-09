@@ -144,25 +144,28 @@ class DerivedUserAttributeTest {
         PermissionAttributeSources sources = w.attributeSources;
 
         for (PermissionAttributeSource invalid : List.of(
-                new PermissionAttributeSource("empNo", "Missing", "wecom", "loginCode", "empNo"),
-                new PermissionAttributeSource("empNo", "Employee", "missing", "loginCode", "empNo"),
-                new PermissionAttributeSource("empNo", "Employee", "wecom", "loginCode", "age"),
-                new PermissionAttributeSource("empNo", "Employee", "wecom", "loginPasswd", "empNo"),
+                new PermissionAttributeSource("empNo", "Missing", "wecom", "loginCode", "empNo", "exact"),
+                new PermissionAttributeSource("empNo", "Employee", "missing", "loginCode", "empNo", "exact"),
+                new PermissionAttributeSource("empNo", "Employee", "wecom", "loginCode", "age", "exact"),
+                new PermissionAttributeSource("empNo", "Employee", "wecom", "loginPasswd", "empNo", "exact"),
                 // A display name or contact field can be shared, which would hand one person's values to another.
-                new PermissionAttributeSource("empNo", "Employee", "wecom", "userName", "empNo"),
-                new PermissionAttributeSource("empNo", "Employee", "wecom", "email", "empNo"),
-                new PermissionAttributeSource("id", "Employee", "wecom", "loginCode", "empNo"))) {
+                new PermissionAttributeSource("empNo", "Employee", "wecom", "userName", "empNo", "exact"),
+                new PermissionAttributeSource("empNo", "Employee", "wecom", "email", "empNo", "exact"),
+                new PermissionAttributeSource("id", "Employee", "wecom", "loginCode", "empNo", "exact"),
+                new PermissionAttributeSource("empNo", "Employee", "wecom", "loginCode", "empNo", "fuzzy"))) {
             assertThrows(ServiceException.class, () -> sources.save(invalid, "A", "admin"), invalid.toString());
         }
 
         w.customAttr("emp1", "A", "empNo", "E001");
         assertThrows(ServiceException.class,
-                () -> sources.save(new PermissionAttributeSource("empNo", "Employee", "wecom", "loginCode", "empNo"), "A", "admin"));
+                () -> sources.save(new PermissionAttributeSource("empNo", "Employee", "wecom", "loginCode", "empNo", "exact"), "A", "admin"));
 
         w.customAttr("emp1", "A", "empNo");
-        sources.save(new PermissionAttributeSource(" empNo ", "Employee", "wecom", "loginCode", "empNo"), "A", "admin");
-        sources.save(new PermissionAttributeSource("empNo", "Employee", "wecom", "id", "empNo"), "A", "analyst");
-        assertEquals(List.of(new PermissionAttributeSource("empNo", "Employee", "wecom", "id", "empNo")),
+        sources.save(new PermissionAttributeSource(" empNo ", "Employee", "wecom", "loginCode", "empNo", null), "A", "admin");
+        // Omitting the match mode means exact.
+        assertEquals("exact", sources.list("A").get(0).match());
+        sources.save(new PermissionAttributeSource("empNo", "Employee", "wecom", "id", "empNo", "exact"), "A", "analyst");
+        assertEquals(List.of(new PermissionAttributeSource("empNo", "Employee", "wecom", "id", "empNo", "exact")),
                 sources.list("A"));
         assertEquals(List.of(), sources.list("B"));
 
@@ -181,7 +184,7 @@ class DerivedUserAttributeTest {
         w.definers = definers();
         when(w.admin.getJSONRule(anyString())).thenReturn(Map.of("classDef", List.of(Map.of("className", "Employee",
                 "attrs", List.of(Map.of("name", "wecom", "type", "varchar"), Map.of("name", "empNo", "type", "text"))))));
-        var other = new PermissionAttributeSource("other", "Employee", "wecom", "loginCode", "empNo");
+        var other = new PermissionAttributeSource("other", "Employee", "wecom", "loginCode", "empNo", "exact");
 
         assertThrows(ServiceException.class, () -> w.attributeSources.save(other, "A", "emp1"));
         assertThrows(ServiceException.class, () -> w.attributeSources.delete("empNo", "A", "emp1"));
@@ -200,6 +203,41 @@ class DerivedUserAttributeTest {
         assertEquals(List.of(), w.userSvc.getDerivedPermissionAttributes("boss", "A", source -> true).get(0).values());
         assertNull(hidden.get(0).values());
         assertEquals("empNo", hidden.get(0).source().attrName());
+    }
+
+    /** The enterprise WeChat plugin lowercases login names; the employee class keeps the original spelling. */
+    private static OrganizationWorld mixedCaseWorld(String matchMode) throws Exception {
+        OrganizationWorld w = OrganizationWorld.staffed();
+        user(w, "emp1").setLoginCode("zhangsan");
+        w.sourceRecords.add(Map.of("wecom", "ZhangSan", "empNo", "E001"));
+        w.sourceRecords.add(Map.of("wecom", "LiSi", "empNo", "E002"));
+        w.derive("empNo", "wecom", "loginCode", "empNo", matchMode);
+        direct(w, "p", "emp1", RULE);
+        return w;
+    }
+
+    @Test
+    void ignoringCaseMatchesALowercasedLoginWithTheMixedCaseAccountOfTheSourceClass() throws Exception {
+        OrganizationWorld w = mixedCaseWorld(PermissionAttributeSources.IGNORE_CASE);
+
+        assertEquals(Set.of("E001"), visible(w.view("emp1").subjectDataPermission(), "p", "owner", CANDIDATES));
+        // Stored values are compared lowercased, never changed.
+        assertTrue(w.sourceRecords.stream().anyMatch(record -> "ZhangSan".equals(record.get("wecom"))));
+    }
+
+    @Test
+    void anExactMatchDoesNotMatchAccountsThatDifferOnlyInCase() throws Exception {
+        OrganizationWorld w = mixedCaseWorld(PermissionAttributeSources.EXACT);
+
+        assertEquals(Set.of(), visible(w.view("emp1").subjectDataPermission(), "p", "owner", CANDIDATES));
+    }
+
+    @Test
+    void recordsDifferingOnlyInCaseAreSeveralMatchesWhenIgnoringCase() throws Exception {
+        OrganizationWorld w = mixedCaseWorld(PermissionAttributeSources.IGNORE_CASE);
+        w.sourceRecords.add(Map.of("wecom", "ZHANGSAN", "empNo", "E009"));
+
+        assertEquals(Set.of("E001", "E009"), visible(w.view("emp1").subjectDataPermission(), "p", "owner", CANDIDATES));
     }
 
     @Test

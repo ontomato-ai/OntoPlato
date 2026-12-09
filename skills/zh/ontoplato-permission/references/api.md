@@ -241,16 +241,16 @@ roleIds、scopes 是**完整清单**且均必填，`[]` 明确清空对应部分
 - `POST /user/deletePermissionAttributeSource`，请求体 `{"attrName":"工号"}`：删除定义，权限同上。
 
 ```json
-{"attrName":"工号","className":"员工","matchField":"企业微信账号","accountField":"loginCode","valueField":"工号"}
+{"attrName":"工号","className":"员工","matchField":"企业微信账号","accountField":"loginCode","valueField":"工号","match":"ignoreCase"}
 ```
 
-含义：成员的“工号”取员工类中“企业微信账号”等于该成员登录名的全部记录的“工号”；多条记录都算，作为数组。
+含义：成员的“工号”取员工类中“企业微信账号”与该成员登录名忽略大小写后相等的全部记录的“工号”；多条记录都算，作为数组。
 
 - `accountField` 只能是唯一标识账号的 `loginCode` 或 `id`：姓名、邮箱等可能重复，会让一个人拿到另一个人的值；`matchField`、`valueField` 必须是该类已有的 varchar/text 字段，保存时校验。
 - 同一属性名只有一种来源：本域还有成员存着同名属性时拒绝定义，先用导入接口对这些成员传 `[]` 清空；定义后，导入、页面编辑和身份插件目录同步写同名属性都会被拒绝。
 - 条件照旧写 `{{principal.工号}}`。值在判断权限时读取，来源类的记录改了，下一次请求就按新值生效，不需要同步。
 - 读来源类不受当前用户自己的数据权限限制；读到的值只代入条件，不返回给用户。
-- 匹配是精确比较，区分大小写。企业微信插件默认把登录名转成小写，来源类里的账号如有大写会匹配不上，先核对数据。
+- `match` 是匹配方式：`exact`（区分大小写，省略时默认）或 `ignoreCase`（两边转小写后比较，不改存储的值；只差大小写的多条记录都算）。企业微信插件默认把登录名转成小写，来源类里的企微账号常保留原大小写，这时选 `ignoreCase`。`ignoreCase` 要读取来源类的全部记录再比较，记录数超过单次读取上限时报错。
 - 来源类读不出（数据源故障、类或字段已删、匹配记录超过单次读取上限）时，引用它的查询报错，不当作缺值。
 - 成员页“角色与组织”只读显示派生属性的来源；查看者对来源字段有列权限时才同时显示值。页面上不能修改。
 
@@ -268,7 +268,7 @@ roleIds、scopes 是**完整清单**且均必填，`[]` 明确清空对应部分
   ],
   "derived": [
     {"name":"工号","reference":"{{principal.工号}}","type":"array",
-     "source":{"attrName":"工号","className":"员工","matchField":"企业微信账号","accountField":"loginCode","valueField":"工号"}}
+     "source":{"attrName":"工号","className":"员工","matchField":"企业微信账号","accountField":"loginCode","valueField":"工号","match":"ignoreCase"}}
   ]
 }
 ```

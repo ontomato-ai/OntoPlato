@@ -4,6 +4,7 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -60,6 +61,14 @@ public class PermissionAttributeSources {
     private static final Set<String> STRING_TYPES = Set.of("varchar", "text");
     /** Account fields that identify one account: a shared value such as a display name would hand one person's values to another. */
     static final List<String> UNIQUE_ACCOUNT_FIELDS = List.of("id", "loginCode");
+    /** Compare the match field with the account field as stored. */
+    public static final String EXACT = "exact";
+    /**
+     * Compare both sides lowercased: an identity source may normalize login names (the enterprise WeChat plugin
+     * lowercases them) while the business class keeps the original spelling. Stored values are never changed.
+     */
+    public static final String IGNORE_CASE = "ignoreCase";
+    static final List<String> MATCH_MODES = List.of(EXACT, IGNORE_CASE);
 
     private final SysPermissionAttrSourceDao sourceDao;
     private final SysUserPermissionAttrDao storedDao;
@@ -130,13 +139,14 @@ public class PermissionAttributeSources {
                 "Duplicate derived attribute name: " + checked.getAttrName());
         requireNoStoredValues(checked.getAttrName(), domainId);
         SystemUtils.assertTrue(sourceDao.getById(row.getId()) == null, "Derived attribute id already exists: " + row.getId());
+        row.setMatchMode(checked.getMatchMode());
         return sourceDao.insertStoredRow(row);
     }
 
     /**
      * The values of the requested derived attributes for each user: user id -> attribute name -> distinct trimmed
      * non-empty values. Names that are not derived in the domain are ignored; a user without a matching record has
-     * no entry for that name.
+     * no entry for that name. Under {@code ignoreCase}, records whose match values differ only in case all count.
      */
     public Map<String, Map<String, List<String>>> values(
             Collection<SysUser> users, String domainId, Collection<String> attrNames) {
@@ -148,7 +158,7 @@ public class PermissionAttributeSources {
             Map<String, String> keyByUser = new LinkedHashMap<>();
             for (SysUser user : users) {
                 String key = MemberSubjectAttributeLookup.ACCOUNT_FIELDS.get(source.getAccountField()).apply(user);
-                if (key != null) keyByUser.put(user.getId(), key);
+                if (key != null) keyByUser.put(user.getId(), comparable(source, key));
             }
             if (keyByUser.isEmpty()) continue;
             Map<String, List<String>> byKey = read(source, new LinkedHashSet<>(keyByUser.values()), domainId);
@@ -161,7 +171,16 @@ public class PermissionAttributeSources {
         return result;
     }
 
-    /** Match field value -> distinct values of the value field, over every record whose match field is one of the keys. */
+    /** The form in which a match value and an account value are compared. */
+    private static String comparable(SysPermissionAttrSource source, String value) {
+        return IGNORE_CASE.equals(source.getMatchMode()) ? value.toLowerCase(Locale.ROOT) : value;
+    }
+
+    /**
+     * Comparable match value -> distinct values of the value field, over every record matching one of the keys. The
+     * query layer has no case-insensitive comparison, so {@code ignoreCase} reads every record of the source class
+     * and compares here; a source class larger than one read returns is then an error, as any truncated read is.
+     */
     private Map<String, List<String>> read(SysPermissionAttrSource source, Set<String> keys, String domainId) {
         UserDataPermission full = new UserDataPermission();
         full.setFullData(true);
@@ -173,15 +192,17 @@ public class PermissionAttributeSources {
         }
         JSONObject datum = result.getJSONArray("data").getJSONObject(0);
         if (Boolean.TRUE.equals(datum.getBoolean(DslRowLimit.TRUNCATED))) {
-            throw new ServiceException("Derived user attribute " + source.getAttrName() + " matched more records of "
+            throw new ServiceException("Derived user attribute " + source.getAttrName() + " read more records of "
                     + source.getClassName() + " than one read returns");
         }
         Map<String, LinkedHashSet<String>> grouped = new LinkedHashMap<>();
         for (Object item : datum.getJSONArray("answer")) {
             JSONObject record = JSONObject.from(item);
-            String key = record.getString("matched");
+            String matched = record.getString("matched");
             String value = trimmed(record.getString("value"));
-            if (key != null && value != null) grouped.computeIfAbsent(key, ignored -> new LinkedHashSet<>()).add(value);
+            if (matched == null || value == null) continue;
+            String key = comparable(source, matched);
+            if (keys.contains(key)) grouped.computeIfAbsent(key, ignored -> new LinkedHashSet<>()).add(value);
         }
         Map<String, List<String>> values = new LinkedHashMap<>();
         grouped.forEach((key, set) -> values.put(key, List.copyOf(set)));
@@ -189,9 +210,9 @@ public class PermissionAttributeSources {
     }
 
     private static JSONObject query(SysPermissionAttrSource source, Set<String> keys) {
-        JSONObject object = JSONObject.of("idx", 0, "variable", "o", "class", source.getClassName(),
-                "conditions", JSONObject.of("properties", JSONObject.of(
-                        "field", source.getMatchField(), "operator", "in", "value", JSONArray.from(keys))));
+        JSONObject object = JSONObject.of("idx", 0, "variable", "o", "class", source.getClassName());
+        if (!IGNORE_CASE.equals(source.getMatchMode())) object.put("conditions", JSONObject.of("properties", JSONObject.of(
+                "field", source.getMatchField(), "operator", "in", "value", JSONArray.from(keys))));
         JSONObject output = JSONObject.of("to_user", true, "fields", JSONArray.of(
                 JSONObject.of("variable", "o", "field", source.getMatchField(), "as", "matched"),
                 JSONObject.of("variable", "o", "field", source.getValueField(), "as", "value")));
@@ -210,12 +231,14 @@ public class PermissionAttributeSources {
         String accountField = required(source.accountField(), "accountField");
         SystemUtils.assertTrue(UNIQUE_ACCOUNT_FIELDS.contains(accountField),
                 "accountField must identify one account: one of " + UNIQUE_ACCOUNT_FIELDS);
+        String match = source.match() == null || source.match().isBlank() ? EXACT : source.match().trim();
+        SystemUtils.assertTrue(MATCH_MODES.contains(match), "match must be one of " + MATCH_MODES);
         Map<String, Map<String, Object>> fields =
                 ParameterizedRowPermissionSvc.classFields(adminService.getJSONRule(domainId), className);
         requireStringField(fields, className, matchField);
         requireStringField(fields, className, valueField);
         return SysPermissionAttrSource.builder().domainId(domainId).attrName(name).className(className)
-                .matchField(matchField).accountField(accountField).valueField(valueField).build();
+                .matchField(matchField).accountField(accountField).valueField(valueField).matchMode(match).build();
     }
 
     private void requireUnrestrictedReader(String actorId, String domainId) {
@@ -251,7 +274,7 @@ public class PermissionAttributeSources {
 
     private static PermissionAttributeSource bean(SysPermissionAttrSource row) {
         return new PermissionAttributeSource(row.getAttrName(), row.getClassName(), row.getMatchField(),
-                row.getAccountField(), row.getValueField());
+                row.getAccountField(), row.getValueField(), row.getMatchMode());
     }
 
     private static String required(String value, String name) {
