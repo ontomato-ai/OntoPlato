@@ -7,7 +7,7 @@ import {
 } from "./product-catalogue-values";
 import { z } from "zod";
 import { initialEntryRootSchema } from "./entry-dependencies";
-import { productPublicationAccessSchema } from "./object-publication";
+import { initialPublicationAccessSchema } from "./object-publication";
 import { domainComponentIdSchema, domainComponentRuntimeSchema } from "./domain-component-runtime";
 import { runtimeSkillRefSchema } from "./agent-runtime-skills";
 import {
@@ -390,7 +390,7 @@ export type ProductPanelGetQuery = z.infer<typeof productPanelGetQuerySchema>;
 
 /** The source card owner creates chart projections; ordinary updates may only edit chart metadata. */
 export const registerProductProjectionRequestSchema = z.union([
-  ordinaryProjectionDefinition.extend({ revision: z.number().int().nonnegative(), publicationAccess: productPublicationAccessSchema.optional() }).superRefine(validateDirectProjection),
+  ordinaryProjectionDefinition.extend({ revision: z.number().int().nonnegative(), publicationAccess: initialPublicationAccessSchema.optional() }).superRefine(validateDirectProjection),
   z.object({ ...editableDefinitionFields, componentId: z.literal(METRIC_CHART_COMPONENT), revision: currentRecordFields.revision }).strict(),
 ]);
 export type RegisterProductProjectionRequest = z.infer<typeof registerProductProjectionRequestSchema>;
@@ -435,7 +435,7 @@ export const chartSourceInUseErrorSchema = z.object({
 }).strict();
 
 export const registerProductPanelRequestSchema = productPanelInputSchema.extend({
-  publicationAccess: productPublicationAccessSchema.optional(),
+  publicationAccess: initialPublicationAccessSchema.optional(),
   revision: z.number().int().nonnegative(),
 });
 export type RegisterProductPanelRequest = z.infer<typeof registerProductPanelRequestSchema>;

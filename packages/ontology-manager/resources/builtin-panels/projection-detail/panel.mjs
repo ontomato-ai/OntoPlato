@@ -136,29 +136,6 @@ const ProjectionDetailPanel = {
       { flush: "sync" },
     );
 
-    // Leaving the detail page while editing returns a kept instance to view mode so reopening the same projection opens in view mode.
-    if (ctx.overlayShown) {
-      watch(ctx.overlayShown, (visible) => {
-        if (visible) return;
-        if (instance.forms.dirty("form")) instance.forms.discard("form");
-        const patch = {};
-        if (detailMode.value !== "view") patch.detailMode = "view";
-        if (
-          values.value.copyDialog
-          || values.value.copyId !== null
-          || values.value.copyName !== null
-          || values.value.grantDialog
-          || values.value.grantPolicy !== null
-          || values.value.grantPolicyId !== null
-        ) {
-          Object.assign(patch, CLOSED_DIALOGS_PATCH);
-        }
-        if (Object.keys(patch).length > 0) {
-          instance.state.setState(patch);
-        }
-      });
-    }
-
     // Prevent non-editable projections from staying in edit mode.
     watch(
       [recordReady, canEdit, detailMode],

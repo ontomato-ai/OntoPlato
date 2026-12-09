@@ -6,8 +6,6 @@ export const objectPublicationAccessSchema = z.discriminatedUnion("kind", [
 ]);
 export type ObjectPublicationAccess = z.infer<typeof objectPublicationAccessSchema>;
 
-export const productPublicationAccessSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("private") }).strict(),
-  ...objectPublicationAccessSchema.options,
-]);
-export type ProductPublicationAccess = z.infer<typeof productPublicationAccessSchema>;
+/** Who may use a panel, projection, or agent when it is first published: only its author or every domain member. */
+export const initialPublicationAccessSchema = z.object({ kind: z.enum(["private", "domain"]) }).strict();
+export type InitialPublicationAccess = z.infer<typeof initialPublicationAccessSchema>;

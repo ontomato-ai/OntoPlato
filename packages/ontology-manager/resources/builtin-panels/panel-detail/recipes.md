@@ -12,7 +12,7 @@
   - **查看态**：左侧「返回面板」（跳 `/ontology/panels`）+ 面板标题与可见性状态（`headerTitle`，`ObjectHeader`）；右侧提供「设为个人首页」（`setAsHome.setAsHome`，对应 `productPanels.setAsHome`）、主操作「编辑」（仅可编辑且非不可用时显示）+「更多」菜单（复制、另存为模板、从模板创建、红色语义「删除」）；不可用面板直接展示红色「删除」按钮。
   - **编辑态**：右侧收口为单一退出动作「取消」与主按钮「保存」（由 `usePanelFormDraft("form")` 与 `formBack` 驱动，不再并排出现取消与放弃）；点击「取消」、按 Escape 或离开页面时若有未保存改动，统一经过一次平台未保存确认（`confirmLeaveUnsaved`）。
 - **查看态六个页签**（`tab`）：
-  1. **概览**（`overview`）：`overviewSummary`（`ObjectSummary`）展示 ID、名称、说明、所属人、共享范围、模板用途、权限、修订号、创建/更新时间与所属类。
+  1. **概览**（`overview`）：`overviewSummary`（`ObjectSummary`）展示 ID、名称、说明、所属人、共享范围、模板用途、权限、修订号与创建/更新时间。
   2. **源码**（`source`）：`sourceTree`（`ObjectTree`，读法 `sourceFiles`）列出 `panel.html`、`panel.mjs`、`panel.css`、`recipes.md`、`messages.json`、`manifest.json`、`theme.json`，联动 `sourceViewer`（`ObjectTextReader`，读法 `sourceFile`）只读查看当前文件（`sourceFile` 状态）。
   3. **成员引用**（`members`）：`membersList`（`ObjectList`，读法 `memberRows`）列出每个成员槽位、类型、引用目标、组件与输入/输出绑定。
      点击投影行可在当前页原位查看该投影概要（`memberProjectionHeader` + `memberProjectionSummary`），点击引用链接或「在投影中打开」可跳往投影页选中该投影；点击嵌套面板引用链接会跳往 `/ontology/panels/detail?selected=<panelId>`。
@@ -26,9 +26,9 @@
 
 ## 公开状态与地址
 
-- 同步到 URL 的扁平具名参数（`deepLink: true`）：`selected`、`tab`、`sourceFile`。
-- 不写入 URL 的公开状态（`deepLink: false`）：`detailMode`（默认 `"view"`，绝不进地址）、`previewTarget`、`selectedRevision`、`memberProjection`、`memberPickProjection`、`memberPickPanel`、`copyDialog`、`copyMode`、`copyId`、`copyName`、`copyTemplate`、`grantDialog`、`grantPolicy`、`grantPolicyId`、`grantVerb`。
-- 从面板目录新建弹窗保存跳入时，会消费一次性 `sessionStorage` 键 `ontomato:open-edit:builtin-product-ontology-panel-detail:<id>` 自动进入整宽编辑态；直接刷新或分享链接保持默认查看态。
+- 同步到 URL 的扁平具名参数（`deepLink: true`）：`selected`、`tab`、`detailMode`（默认 `"view"`，可切 `"edit"`）、`sourceFile`。
+- 不写入 URL 的公开状态（`deepLink: false`）：`previewTarget`、`selectedRevision`、`memberProjection`、`memberPickProjection`、`memberPickPanel`、`copyDialog`、`copyMode`、`copyId`、`copyName`、`copyTemplate`、`grantDialog`、`grantPolicy`、`grantPolicyId`、`grantVerb`。
+- 从面板目录新建弹窗保存跳入时，会消费一次性 `sessionStorage` 键 `ontomato:open-edit:builtin-product-ontology-panel-detail:<id>` 自动切入整宽编辑态；从目录点击行回到同一面板时地址不带 `detailMode`，自动回到查看态。
 - 仅更新 `selected` 会回到查看态（`detailMode: "view"`）并关闭已打开的复制/授权弹窗；同一步同时传 `selected` 与 `detailMode: "edit"` 可直接进入目标面板的编辑态。
 
 ## 人与智能体怎么填写表单

@@ -35,7 +35,7 @@ const GRANT_DIALOG_RESET = {
 
 const PanelDetail = {
   setup() {
-    const { instance, navigate, navigateBack, notify, t, confirmLeaveUnsaved, overlayShown } = usePanelContext();
+    const { instance, navigate, navigateBack, notify, t, confirmLeaveUnsaved } = usePanelContext();
     const state = instance.state;
     const values = state.values;
 
@@ -299,30 +299,6 @@ const PanelDetail = {
         state.setState(patch);
       }
     });
-
-    // Leaving the detail page while editing returns a kept instance to view mode so reopening the same panel opens in view mode.
-    if (overlayShown) {
-      watch(overlayShown, (visible) => {
-        if (visible) return;
-        discardForm();
-        const patch = {};
-        if (detailMode.value !== "view") patch.detailMode = "view";
-        if (
-          values.value.copyDialog === true
-          || values.value.copyId
-          || values.value.copyName
-          || values.value.copyTemplate !== null
-        ) {
-          Object.assign(patch, COPY_DIALOG_RESET);
-        }
-        if (values.value.grantDialog === true || values.value.grantPolicy || values.value.grantPolicyId) {
-          Object.assign(patch, GRANT_DIALOG_RESET);
-        }
-        if (Object.keys(patch).length > 0) {
-          state.setState(patch);
-        }
-      });
-    }
 
     // Reset detailMode back to view if an unauthorized/unavailable panel cannot be edited.
     watch(

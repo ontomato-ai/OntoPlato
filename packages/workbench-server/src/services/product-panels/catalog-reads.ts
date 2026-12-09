@@ -1,3 +1,4 @@
+import { initialPublicationAccessSchema } from "@ontomato/contracts/object-publication";
 import { panelReadParameterSchemas } from "@ontomato/contracts/panel-projection";
 import { productPanelCatalogQuerySchema } from "@ontomato/contracts/product-catalog-query";
 import { principalDirectoryResponseSchema, type PrincipalDirectoryRequest } from "@ontomato/contracts/principal-directory";
@@ -136,8 +137,8 @@ function formFields(locale: string | undefined, editable: boolean, creating: boo
     field("/description", common.description, { kind: "text", multiline: true }),
   ];
   if (creating) {
-    fields.push(field("/publicationAccess/kind", z.enum(["private", "domain"]), {
-      kind: "select", options: ["private", "domain"].map(value => option(value, publicationLabel(value))),
+    fields.push(field("/publicationAccess/kind", initialPublicationAccessSchema.shape.kind, {
+      kind: "select", options: initialPublicationAccessSchema.shape.kind.options.map(value => option(value, publicationLabel(value))),
     }, { labelText: publicationLabel("label") }));
   } else if (builtin) {
     fields.push(field("/visibility", productVisibilitySchema, { kind: "text" }, { readOnly: true }));
@@ -1502,7 +1503,7 @@ async function prepareProductProjectionCatalogueQuery(
       const directory = requireReadyCatalogueFact(directoryFact);
       const names = ids.length ? principalDirectoryResponseSchema.parse(directory.payload).options : [];
       const { USE, EDIT } = directory.visibility!.PROJECTION;
-      const listed = await listCurrentProjectionsInRanges(subject, input, { USE, EDIT });
+      const listed = await listCurrentProjectionsInRanges(subject, viewer, input, { USE, EDIT });
       const byId = new Map(names.map(({ id, name }) => [id, name]));
       const pageNames = new Map(listed.items.flatMap(({ ownerId }) => ownerId === null ? [] : [[ownerId, byId.get(ownerId) ?? ownerId] as const]));
       const components = await readAuthorComponentCatalogueInRange(subject.domainId, directory.visibility!.COMPONENT.USE);

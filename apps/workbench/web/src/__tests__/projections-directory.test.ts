@@ -998,7 +998,7 @@ afterEach(() => {
 });
 
 describe("projections two-entry catalog & detail panels", () => {
-  it("avoids usePanelData, third-party element names, direct /api/ calls, and sessionStorage handoff, and keeps creating/detailMode off deepLink URLs", () => {
+  it("avoids usePanelData, third-party element names, direct /api/ calls, and sessionStorage handoff, keeps creating off URLs, and deep-links detailMode", () => {
     for (const [html, mod] of [
       [catalogHtml, catalogModule],
       [detailHtml, detailModule],
@@ -1014,7 +1014,7 @@ describe("projections two-entry catalog & detail panels", () => {
     expect(catalogSource.manifest.state.creating).not.toHaveProperty("deepLink", true);
     expect(catalogSource.manifest.state.componentId.deepLink).toBe(true);
     expect(catalogSource.manifest.state.objectType.deepLink).toBe(true);
-    expect(detailSource.manifest.state.detailMode).not.toHaveProperty("deepLink", true);
+    expect(detailSource.manifest.state.detailMode.deepLink).toBe(true);
     expect(catalogSource.manifest.members.catalogue.config.showChevron).toBe(true);
     expect(catalogSource.manifest.members.catalogue.config.fallbackToFirst).toBe(false);
   });
@@ -1127,6 +1127,34 @@ describe("projections two-entry catalog & detail panels", () => {
         "detail page mounted in default view mode with Edit button",
       );
       expect(Boolean(findButton(mounted.element, "Back to projections"))).toBe(true);
+
+      // Enter edit mode -> detailMode=edit syncs to URL; return to catalog and click the same row -> reopens in view mode.
+      findButton(mounted.element, "Edit")!.click();
+      await waitFor(
+        () =>
+          observed.context?.state?.detailMode === "edit"
+          && Boolean(mounted.element.querySelector(".proj-form-wrap"))
+          && displayUrlOf(harness) === `${DETAIL_PATH}?selected=proj-a&detailMode=edit`,
+        "projection entered edit mode with address deep link",
+      );
+
+      findButton(mounted.element, "Back to projections")!.click();
+      await waitFor(
+        () => navigated.includes(CATALOG_PATH) && Boolean(mounted.element.querySelector(".proj-catalog")),
+        "returned to projections catalog from edit mode",
+      );
+
+      const rowAAgain = Array.from(mounted.element.querySelectorAll("tr")).find((tr) => tr.textContent?.includes("Projection A"));
+      expect(rowAAgain).toBeTruthy();
+      rowAAgain!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      await waitFor(
+        () =>
+          displayUrlOf(harness) === `${DETAIL_PATH}?selected=proj-a`
+          && observed.context?.state?.detailMode === "view"
+          && !mounted.element.querySelector(".proj-form-wrap")
+          && Boolean(findButton(mounted.element, "Edit")),
+        "reopening the same projection from catalog opens in view mode",
+      );
     } finally {
       mounted.app.unmount();
     }
