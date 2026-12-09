@@ -11,7 +11,6 @@ public class CSysDomainMembership implements Condition {
     private String domainIdEqual;
     private String userIdEqual;
     private Collection<String> userIds;
-    private String apiKeyHashEqual;
     private String internalApiKeyHashEqual;
     private Integer isAdmin;
 }

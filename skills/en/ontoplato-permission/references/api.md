@@ -76,19 +76,29 @@ A batch succeeds or fails as a whole; errors identify corresponding accounts or 
 | Global enable/disable | POST `/user/setGlobalUserEnabled` | `{"userId":"u1","enabled":false}`; `enabled` must be an explicit JSON boolean; missing/null/string/number will fail; domain-free `superAdmin` only; built-in accounts cannot be disabled |
 | Global deletion | POST `/user/deleteGlobalByIds` | `["u1"]`; domain-free `superAdmin` only; follows original global deletion protections; not a current domain removal |
 
-Disabling retains organization affiliations, sessions, and Key hashes, but subsequent token/Key identity admission fails. After re-enabling, valid and unrevoked original credentials can be restored. Use `searchGlobalAccounts` to verify `enabled` by stable ID; actual domain affiliations of disabled accounts are still returned. This can only verify account status and domain membership. To verify whether specific organization and position relationships are retained, compare `/organization/snapshot` before and after operations under valid credentials for the corresponding domain; domain-free queries do not return organizations/positions. Permanent Key revocation uses the revocation endpoint in the next section; do not implicitly modify `enabled` via profile imports.
+Disabling retains organization affiliations, sessions, and Key hashes, but subsequent token/Key identity admission fails. After re-enabling, valid and unrevoked original credentials can be restored. Use `searchGlobalAccounts` to verify `enabled` by stable ID; actual domain affiliations of disabled accounts are still returned. This can only verify account status and domain membership. To verify whether specific organization and position relationships are retained, compare `/organization/snapshot` before and after operations under valid credentials for the corresponding domain; domain-free queries do not return organizations/positions. Key revocation uses the revocation endpoint in the next section; do not implicitly modify `enabled` via profile imports.
 
 The legacy `/user/saveOrUpdate` remains available for full member form saving/manual creation, writing complete profiles and direct roles; creation requires an encrypted password. Scattered profile modifications should use the new batch entry point without overwriting unrelated states with a full form that omits fields.
 
-### Batch API Keys
+### API Keys
 
-`POST /user/issueApiKeyBatch`:
+Each member can hold several Keys per domain; a Key acts with that member's identity and permissions in the domain (request header `X-API-Key`). Members manage their own Keys:
+
+| Operation | Method and path | Body and notes |
+| --- | --- | --- |
+| List own Keys in this domain | GET `/user/apiKeys` | Returns `id`, `name`, `createdAt`, `lastUsedAt`; never plaintext |
+| Create | POST `/user/apiKeys/create` | `{"name":"scripts"}`; the response carries the plaintext `apiKey` this once only |
+| Delete | POST `/user/apiKeys/delete` | `{"id":"k1"}`; stops working immediately |
+
+Creating and deleting accept only an interactive login; API Key sessions and agent executions are refused. Getting a Key for someone else goes through administrator batch issuance, which likewise accepts only the administrator's interactive login (`tk`).
+
+Administrator batch issuance `POST /user/issueApiKeyBatch`:
 
 ```json
 {"userIds":["u1","u2"],"regenerate":false}
 ```
 
-`userIds` is a non-empty, non-duplicate list of valid member IDs in the current domain. When `regenerate` is omitted or `false`, Keys are issued only to those without Keys, skipping those who already have one; `true` explicitly re-issues Keys for listed members, invalidating old Keys immediately. Invalid targets cause the entire batch not to be written. Concurrent default issuance will not overwrite each other.
+`userIds` is a non-empty, non-duplicate list of valid member IDs in the current domain; the server names each issued Key "Issued by administrator" in the request language. When `regenerate` is omitted or `false`, one Key is issued only to members without any Key, skipping the others; `true` first revokes all existing Keys of each listed member, then issues one new Key each. Invalid targets cause the entire batch not to be written. Concurrent default issuance will not overwrite each other.
 
 ```json
 {"success":true,"data":[
@@ -99,7 +109,7 @@ The legacy `/user/saveOrUpdate` remains available for full member form saving/ma
 
 Only results with `issued=true` contain plaintext. Write results directly to a local delivery file: use the user-specified path if provided; otherwise, create a file readable only by the current user in a non-public task output directory and report its location; do not block issuance due to a missing filename; do not expand in the console; the server does not store recoverable plaintext. When a response is lost, calling again with default parameters may show skipped, and plaintext cannot be recovered from hashes—explicit re-issuance is required to obtain new plaintext.
 
-Individual endpoints `/user/generateApiKey`, `/user/regenerateApiKey`, and `/user/revokeApiKey` all accept `{"userId":"u1"}`. Both legacy generation endpoints replace the original Key—do not loop calls to `generateApiKey` to pretend to "only issue missing Keys"; only the newly added batch default mode guarantees skipping. `revoke` clears the Key for the current domain without affecting other domains.
+`POST /user/revokeApiKey` accepts `{"userId":"u1"}` and revokes all of that member's Keys in the current domain without affecting other domains.
 
 ## Organizational Structure and Members
 

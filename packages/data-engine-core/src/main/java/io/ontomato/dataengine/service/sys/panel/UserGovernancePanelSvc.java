@@ -88,8 +88,6 @@ public class UserGovernancePanelSvc {
 
     public enum MemberOperation {
         REMOVE("users.remove", true, false),
-        GENERATE_API_KEY("users.generateApiKey", true, true),
-        REGENERATE_API_KEY("users.regenerateApiKey", true, true),
         REVOKE_API_KEY("users.revokeApiKey", true, true),
         ISSUE_API_KEY_BATCH("users.issueApiKeyBatch", false, true);
 
@@ -179,13 +177,14 @@ public class UserGovernancePanelSvc {
         Set<String> sliceIds = slice.stream().map(SysUser::getId).collect(Collectors.toSet());
         Map<String, List<SysRole>> roles = sliceIds.isEmpty() ? Map.of() : roleSvc.getUserRoles(sliceIds, domainId);
         Map<String, Map<String, List<String>>> attrs = sliceIds.isEmpty() ? Map.of() : userSvc.getPermissionAttributes(sliceIds, domainId);
+        Set<String> keyHolders = userSvc.apiKeyHolders(domainId, sliceIds);
         var page = slice.stream().map(user -> {
             UserInfo info = SystemUtils.copy(user, UserInfo.class);
             info.setLoginPasswd(null);
             info.setDomainId(domainId);
             SysDomainMembership membership = members.get(user.getId());
             info.setIsAdmin(membership.getIsAdmin());
-            info.setHasApiKey(!SystemUtils.isEmpty(membership.getApiKeyHash()));
+            info.setHasApiKey(keyHolders.contains(user.getId()));
             info.setRoles(roles.getOrDefault(user.getId(), List.of()));
             info.setPermissionAttributes(attrs.getOrDefault(user.getId(), Map.of()));
             return info;
@@ -224,6 +223,7 @@ public class UserGovernancePanelSvc {
                 .filter(item -> item.ids() != null && (administrator || !inspectsApiKeys(item)))
                 .flatMap(item -> item.ids().stream()).collect(Collectors.toSet());
         var memberships = membershipsById(domainId, ids);
+        var keyHolders = userSvc.apiKeyHolders(domainId, ids);
         JSONObject result = new JSONObject();
         for (var item : inspections) {
             if (MemberOperation.ISSUE_API_KEY_BATCH.id().equals(item.operation())) {
@@ -233,7 +233,7 @@ public class UserGovernancePanelSvc {
             }
             result.put(item.name(), item.ids().stream().map(id -> operationRefusal(item.operation(), administrator, copy, () -> {
                 var member = requireMembership(memberships.get(id), copy);
-                return new MemberOperationFacts(member.getIsAdmin(), !SystemUtils.isEmpty(member.getApiKeyHash()));
+                return new MemberOperationFacts(member.getIsAdmin(), keyHolders.contains(id));
             })).toList());
         }
         return result;
@@ -710,16 +710,6 @@ public class UserGovernancePanelSvc {
         return name + " (" + contributors + ") — " + rows;
     }
 
-    private static String apiKeyRefusalReason(boolean hasKey, String mode, GovernancePanelCopy copy) {
-        if ("generate".equals(mode) && hasKey) {
-            return copy.get("user.unavailable.apiKeyAlreadyExists");
-        }
-        if (("regenerate".equals(mode) || "revoke".equals(mode)) && !hasKey) {
-            return copy.get("user.unavailable.apiKeyMissing");
-        }
-        return null;
-    }
-
     private record MemberOperationFacts(Integer isAdmin, boolean hasKey) {}
 
     private static String operationRefusal(String operation, boolean administrator, GovernancePanelCopy copy,
@@ -729,46 +719,26 @@ public class UserGovernancePanelSvc {
         var fact = facts.get();
         return switch (definition) {
             case REMOVE -> deleteRefusalReason(fact.isAdmin(), copy);
-            case GENERATE_API_KEY -> apiKeyRefusalReason(fact.hasKey(), "generate", copy);
-            case REGENERATE_API_KEY -> apiKeyRefusalReason(fact.hasKey(), "regenerate", copy);
-            case REVOKE_API_KEY -> apiKeyRefusalReason(fact.hasKey(), "revoke", copy);
+            case REVOKE_API_KEY -> fact.hasKey() ? null : copy.get("user.unavailable.apiKeyMissing");
             case ISSUE_API_KEY_BATCH -> throw new IllegalArgumentException("Member operation is not row scoped: " + operation);
         };
     }
 
-    public JSONObject issueApiKey(String domainId, String userId, boolean regenerate, User caller, GovernancePanelCopy copy) {
-        requireDomainAdmin(caller, domainId, copy);
-        SysDomainMembership member = requireMembership(domainId, userId, copy);
-        boolean hasKey = !SystemUtils.isEmpty(member.getApiKeyHash());
-        if (!regenerate && hasKey) {
-            throw new GovernancePanelRefusal("USER_API_KEY_ALREADY_EXISTS", copy.get("user.unavailable.apiKeyAlreadyExists"));
-        }
-        if (regenerate && !hasKey) {
-            throw new GovernancePanelRefusal("USER_API_KEY_NOT_FOUND", copy.get("user.unavailable.apiKeyMissing"));
-        }
-        String rawKey = regenerate ? userSvc.regenerateApiKey(userId, domainId) : userSvc.generateApiKey(userId, domainId);
-        SysUser user = userDao.getById(userId);
-        return JSONObject.of(
-                "id", userId,
-                "loginCode", user == null ? "" : Objects.toString(user.getLoginCode(), ""),
-                "userName", user == null ? "" : Objects.toString(user.getUserName(), ""),
-                "apiKey", rawKey);
-    }
-
     public JSONObject revokeApiKey(String domainId, String userId, User caller, GovernancePanelCopy copy) {
         requireDomainAdmin(caller, domainId, copy);
-        SysDomainMembership member = requireMembership(domainId, userId, copy);
-        if (SystemUtils.isEmpty(member.getApiKeyHash())) {
+        requireMembership(domainId, userId, copy);
+        if (!userSvc.apiKeyHolders(domainId, Set.of(userId)).contains(userId)) {
             throw new GovernancePanelRefusal("USER_API_KEY_NOT_FOUND", copy.get("user.unavailable.apiKeyMissing"));
         }
-        userSvc.revokeApiKey(userId, domainId);
+        userSvc.revokeApiKeys(userId, domainId);
         return JSONObject.of("id", userId);
     }
 
     public JSONObject inspectApiKeyBatch(String domainId, String scope, List<String> requestedUserIds, boolean regenerate, User caller, GovernancePanelCopy copy) {
         requireDomainAdmin(caller, domainId, copy);
         List<SysDomainMembership> targets = resolveApiKeyBatchTargets(domainId, scope, requestedUserIds, copy);
-        long existingKeyCount = targets.stream().filter(m -> !SystemUtils.isEmpty(m.getApiKeyHash())).count();
+        long existingKeyCount = userSvc.apiKeyHolders(domainId,
+                targets.stream().map(SysDomainMembership::getUserId).toList()).size();
         long overwriteCount = regenerate ? existingKeyCount : 0;
         long issueCount = regenerate ? targets.size() : (targets.size() - existingKeyCount);
         return JSONObject.of(
@@ -1044,7 +1014,7 @@ public class UserGovernancePanelSvc {
         UserInfo info = SystemUtils.copy(user, UserInfo.class);
         info.setDomainId(domainId);
         info.setIsAdmin(member.getIsAdmin());
-        info.setHasApiKey(!SystemUtils.isEmpty(member.getApiKeyHash()));
+        info.setHasApiKey(userSvc.apiKeyHolders(domainId, Set.of(userId)).contains(userId));
         info.setRoles(roleSvc.getUserRoles(Set.of(userId), domainId).getOrDefault(userId, List.of()));
         info.setPermissionAttributes(userSvc.getPermissionAttributes(Set.of(userId), domainId).getOrDefault(userId, Map.of()));
         return info;
