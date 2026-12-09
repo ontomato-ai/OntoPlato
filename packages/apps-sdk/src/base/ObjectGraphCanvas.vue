@@ -33,6 +33,7 @@ import {
   type PendingGraphEdge,
 } from "./object-graph-export";
 import { findDirectedGraphPath } from "./object-graph-path";
+import GraphRelayoutButton from "./GraphRelayoutButton.vue";
 import type { ObjectListRef } from "./object-list-types";
 
 /**
@@ -871,14 +872,7 @@ async function download() {
             <path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10" />
           </svg>
         </button>
-        <button type="button" data-graph-action="relayout" :disabled="!showGraph" :title="t('platform.graphRelayout')" :aria-label="t('platform.graphRelayout')" @click="relayout">
-          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-            <rect x="6" y="1.5" width="4" height="3.5" rx="0.8" />
-            <rect x="1.5" y="11" width="4" height="3.5" rx="0.8" />
-            <rect x="10.5" y="11" width="4" height="3.5" rx="0.8" />
-            <path d="M8 5v3M3.5 11V8h9v3" />
-          </svg>
-        </button>
+        <GraphRelayoutButton :positions="positions.value.value" :disabled="!showGraph" @click="relayout" />
       </div>
       <div class="sdk-object-graph-canvas-top-right" data-graph-toolbar-right>
         <slot
@@ -1046,14 +1040,7 @@ async function download() {
               <circle cx="8" cy="8" r="2.5" /><path d="M8 1.5v3M8 11.5v3M1.5 8h3M11.5 8h3" />
             </svg>
           </button>
-          <button type="button" data-graph-action="relayout" :title="t('platform.graphRelayout')" :aria-label="t('platform.graphRelayout')" @click="relayout">
-            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-              <rect x="6" y="1.5" width="4" height="3.5" rx="0.8" />
-              <rect x="1.5" y="11" width="4" height="3.5" rx="0.8" />
-              <rect x="10.5" y="11" width="4" height="3.5" rx="0.8" />
-              <path d="M8 5v3M3.5 11V8h9v3" />
-            </svg>
-          </button>
+          <GraphRelayoutButton :positions="positions.value.value" @click="relayout" />
           <button type="button" data-graph-action="download" :title="t('common.download')" :aria-label="t('common.download')" @click="download">
             <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
               <path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M2.5 13.5h11" />
