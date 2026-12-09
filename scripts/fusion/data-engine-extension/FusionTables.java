@@ -28,7 +28,7 @@ public final class FusionTables {
     private static final int MAX_LIMIT = 500;
     private static final int MAX_COLUMNS = 500;
 
-    public static Map<String, Object> tables(Object businessConfigService, String schema, int limit) {
+    public static Map<String, Object> tables(Object businessConfigService, String schema, Integer limit) {
         if (businessConfigService == null) return error(503, "config service unavailable");
         try {
             Object user = Class.forName("io.ontomato.dataengine.util.SystemUtils")
@@ -51,7 +51,8 @@ public final class FusionTables {
                 return error(503, "no postgresql connection is configured for this domain");
 
             String url = jdbcUrl(connection.get("url"));
-            int effective = limit <= 0 ? DEFAULT_LIMIT : Math.min(limit, MAX_LIMIT);
+            int requested = limit == null ? 0 : limit;
+            int effective = requested <= 0 ? DEFAULT_LIMIT : Math.min(requested, MAX_LIMIT);
             try (Connection jdbc = DriverManager.getConnection(url, connection.get("user"), connection.get("password"))) {
                 return read(jdbc, schema, effective);
             }

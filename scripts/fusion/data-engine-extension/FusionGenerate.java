@@ -43,17 +43,22 @@ public final class FusionGenerate implements Opcodes {
         bean.visitAnnotation("Lorg/springframework/beans/factory/annotation/Autowired;", true).visitEnd();
         bean.visitEnd();
 
-        MethodVisitor tables = writer.visitMethod(ACC_PUBLIC, "tables", "()Ljava/util/Map;", null, null);
+        MethodVisitor tables = writer.visitMethod(ACC_PUBLIC, "tables", "(Ljava/lang/String;Ljava/lang/Integer;)Ljava/util/Map;", null, null);
         arrayAnnotation(tables, "org/springframework/web/bind/annotation/GetMapping", "/tables");
         simpleAnnotation(tables, "io/ontomato/dataengine/service/authorization/ManagementEndpoint", "members.read");
+        // Parameters must be declared before their annotations can be attached.
+        tables.visitParameter("schema", 0);
+        tables.visitParameter("limit", 0);
+        optionalParam(tables, 0, "schema", "Ljava/lang/String;");
+        optionalParam(tables, 1, "limit", "Ljava/lang/Integer;");
         tables.visitCode();
         tables.visitVarInsn(ALOAD, 0);
         tables.visitFieldInsn(GETFIELD, "io/ontomato/dataengine/fusion/FusionPingController",
                 "businessConfigService", "Lio/ontomato/dataengine/service/BusinessConfigService;");
-        tables.visitInsn(ACONST_NULL);
-        tables.visitIntInsn(BIPUSH, 100);
+        tables.visitVarInsn(ALOAD, 1);
+        tables.visitVarInsn(ALOAD, 2);
         tables.visitMethodInsn(INVOKESTATIC, "io/ontomato/dataengine/fusion/FusionTables", "tables",
-                "(Ljava/lang/Object;Ljava/lang/String;I)Ljava/util/Map;", false);
+                "(Ljava/lang/Object;Ljava/lang/String;Ljava/lang/Integer;)Ljava/util/Map;", false);
         tables.visitInsn(ARETURN);
         tables.visitMaxs(0, 0);
         tables.visitEnd();
@@ -90,6 +95,15 @@ public final class FusionGenerate implements Opcodes {
     private static void simpleAnnotation(Object target, String descriptorName, String value) {
         AnnotationVisitor annotation = open(target, descriptorName);
         annotation.visit("value", value);
+        annotation.visitEnd();
+    }
+
+    /** Optional query parameter: @RequestParam(value = ..., required = false). */
+    private static void optionalParam(MethodVisitor method, int index, String name, String descriptor) {
+        AnnotationVisitor annotation = method.visitParameterAnnotation(index,
+                "Lorg/springframework/web/bind/annotation/RequestParam;", true);
+        annotation.visit("value", name);
+        annotation.visit("required", false);
         annotation.visitEnd();
     }
 
