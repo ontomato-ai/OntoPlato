@@ -404,6 +404,7 @@ class GovernancePanelReadsTest {
         var display = positionRow.getJSONObject("fields").getJSONObject("recipientDisplay").getJSONObject("value");
         assertEquals("Position \"Lead\"", display.getString("label"));
         assertEquals("Lee (1 in total)", display.getString("people"));
+        assertEquals("Lee (1 in total)", positionRow.getString("subtitle"));
 
         owner.saveGrant(DOMAIN, "position:pos-lead", JSONObject.of("values", JSONObject.of(
                 "relativeScope", SysOrgGrantScope.SELF_DESCENDANTS,

@@ -549,7 +549,6 @@
         "grants.model": "成员最终的权限 = 个人角色（「成员」页）+ 所在组织给的 + 所任岗位给的，全部取并集。下表是本组织给出去的授权，上级组织给的列在最后。",
         "grants.noExtraSharing": "不额外共享",
         "grants.goToSource": "去来源组织修改",
-        "grants.positionTag": "岗位",
         "positions.setPermissions": "设置权限",
         "dialogs.editGrant": "编辑授权"
       },
@@ -606,7 +605,6 @@
         "grants.model": "A member's final permissions = personal roles (Members page) + what their organizations grant + what their positions grant, all added together. Below is what this organization grants; grants inherited from parent organizations come last.",
         "grants.noExtraSharing": "No extra sharing",
         "grants.goToSource": "Edit in source organization",
-        "grants.positionTag": "Position",
         "positions.setPermissions": "Set permissions",
         "dialogs.editGrant": "Edit Grant"
       },
@@ -663,7 +661,6 @@
         "grants.model": "成員最終的權限 = 個人角色（「成員」頁）+ 所在組織給的 + 所任崗位給的，全部取聯集。下表是本組織給出去的授權，上級組織給的列在最後。",
         "grants.noExtraSharing": "不額外共享",
         "grants.goToSource": "去來源組織修改",
-        "grants.positionTag": "崗位",
         "positions.setPermissions": "設定權限",
         "dialogs.editGrant": "編輯授權"
       },
@@ -720,7 +717,6 @@
         "grants.model": "メンバーの最終的な権限 = 個人ロール（「メンバー」ページ）+ 所属組織からの付与 + 担当役職からの付与 の合計です。下の表はこの組織による付与で、上位組織から継承したものは最後に並びます。",
         "grants.noExtraSharing": "追加共有なし",
         "grants.goToSource": "継承元の組織で編集",
-        "grants.positionTag": "役職",
         "positions.setPermissions": "権限を設定",
         "dialogs.editGrant": "権限付与を編集"
       },
@@ -777,7 +773,6 @@
         "grants.model": "الصلاحيات النهائية للعضو = الأدوار الشخصية (صفحة الأعضاء) + ما تمنحه مؤسساته + ما تمنحه مناصبه، مجتمعةً. يعرض الجدول أدناه ما تمنحه هذه المؤسسة، وتأتي المنح الموروثة من المؤسسات الأعلى في النهاية.",
         "grants.noExtraSharing": "بدون مشاركة إضافية",
         "grants.goToSource": "تعديل في المؤسسة المصدر",
-        "grants.positionTag": "منصب",
         "positions.setPermissions": "ضبط الصلاحيات",
         "dialogs.editGrant": "تعديل المنح"
       },
@@ -834,7 +829,6 @@
         "grants.model": "Autorisations finales d'un membre = rôles personnels (page Membres) + ce qu'accordent ses organisations + ce qu'accordent ses postes, cumulés. Le tableau montre ce qu'accorde cette organisation ; les attributions héritées des organisations parentes viennent en dernier.",
         "grants.noExtraSharing": "Aucun partage supplémentaire",
         "grants.goToSource": "Modifier dans l'organisation d'origine",
-        "grants.positionTag": "Poste",
         "positions.setPermissions": "Définir les autorisations",
         "dialogs.editGrant": "Modifier l'attribution"
       },
@@ -891,7 +885,6 @@
         "grants.model": "Endgültige Berechtigungen eines Mitglieds = persönliche Rollen (Seite „Mitglieder“) + Zuweisungen seiner Organisationen + Zuweisungen seiner Positionen, zusammengenommen. Die Tabelle zeigt, was diese Organisation zuweist; von übergeordneten Organisationen geerbte Zuweisungen stehen am Ende.",
         "grants.noExtraSharing": "Keine zusätzliche Freigabe",
         "grants.goToSource": "In der Ursprungsorganisation bearbeiten",
-        "grants.positionTag": "Position",
         "positions.setPermissions": "Berechtigungen festlegen",
         "dialogs.editGrant": "Zuweisung bearbeiten"
       },
@@ -948,7 +941,6 @@
         "grants.model": "Permessi finali di un membro = ruoli personali (pagina Membri) + ciò che assegnano le sue organizzazioni + ciò che assegnano le sue posizioni, sommati. La tabella mostra ciò che assegna questa organizzazione; le assegnazioni ereditate dalle organizzazioni superiori sono in fondo.",
         "grants.noExtraSharing": "Nessuna condivisione aggiuntiva",
         "grants.goToSource": "Modifica nell'organizzazione di origine",
-        "grants.positionTag": "Posizione",
         "positions.setPermissions": "Imposta permessi",
         "dialogs.editGrant": "Modifica assegnazione"
       }
