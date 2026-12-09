@@ -10,6 +10,7 @@
 | 2 | [交付、联调与双人分工](2026-12-07-datagov-fusion-delivery-and-collaboration.md) | **当前口径在 §7（分工）与 §10（最新融合方案）**；§6.6–§6.27 是按时间追加的施工记录与踩坑 |
 | 3 | [平台正式发布对象与回执契约（草案）](2026-12-09-platform-release-object-contract.md) | 同步闭环还缺什么、需要平台确认什么 |
 | 4 | [旧数据源到平台连接迁移规则（草案）](2026-12-09-legacy-datasource-migration-rules.md) | 已有旧源的项目怎么迁、写入口怎么冻结 |
+| 5 | [融合需求总表](2026-12-09-fusion-requirement-backlog.md) | 前端/后端/数据同步/安全/工程的完整需求清单与台账 ID |
 
 ## 一句话现状
 
