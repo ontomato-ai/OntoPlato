@@ -237,7 +237,7 @@ async function runRegression() {
           <el-table-column :label="t('citationHits')" width="100"><template #default="{ row }">{{ result(row).hits?.length ?? 0 }} / {{ result(row).expected?.length ?? 0 }}</template></el-table-column>
           <el-table-column :label="t('latency')" min-width="110"><template #default="{ row }">{{ result(row).latencyMs }} ms</template></el-table-column>
           <el-table-column :label="t('evaluationConfig')" min-width="180" show-overflow-tooltip><template #default="{ row }">{{ configurationLabel(row) }}</template></el-table-column>
-        </el-table>
+        <template #empty><KnowledgeEmptyState :description="t('noRecords')" /></template></el-table>
       </template>
       <template v-else-if="selected">
         <el-form v-if="editing" label-position="top"><el-form-item :label="t('recordTitle')" required><el-input v-model="title" maxlength="200" /></el-form-item></el-form>

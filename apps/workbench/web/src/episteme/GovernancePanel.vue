@@ -105,7 +105,7 @@ async function review(row: any) {
       <el-table v-else-if="tab === 'coverage'" v-loading="coverageLoading" :data="coverage" height="100%">
         <el-table-column :label="t('className')" prop="label" min-width="220" />
         <el-table-column :label="t('objectCoverage')" min-width="150"><template #default="{row}">{{ percent(row.total ? row.covered / row.total : null) }} · {{ row.covered }} / {{ row.total }}</template></el-table-column>
-      </el-table>
+      <template #empty><KnowledgeEmptyState :description="t('noRecords')" /></template></el-table>
       <el-table v-else :data="report?.gaps ?? []" height="100%"><el-table-column prop="question" :label="t('query')" min-width="240" /><el-table-column prop="count" :label="t('occurrences')" width="100" /><template #empty><KnowledgeEmptyState :description="t('noGaps')" /></template></el-table>
     </div>
   </section>

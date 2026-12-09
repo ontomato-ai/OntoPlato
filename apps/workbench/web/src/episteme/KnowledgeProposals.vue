@@ -171,7 +171,7 @@ function change(operation: string, state?: string) {
         <div v-for="(source, index) in sources" :key="source.passage_id"><el-button text type="primary" @click="emit('open', source.document_id, source.passage_id)">{{ t('sourceDocument') }} {{ index + 1 }}</el-button></div>
         <template v-if="selected.kind === 'instance'">
           <h4>{{ t('similarObjects') }}</h4>
-          <el-table :data="suggestions" max-height="200"><el-table-column prop="label" :label="t('recordTitle')" /><el-table-column prop="id" :label="t('objectId')" /></el-table>
+          <el-table :data="suggestions" max-height="200"><el-table-column prop="label" :label="t('recordTitle')" /><el-table-column prop="id" :label="t('objectId')" /><template #empty><KnowledgeEmptyState :description="t('noRecords')" /></template></el-table>
           <el-checkbox v-if="selected.state === 'proposed'" v-model="checked">{{ t('identityChecked') }}</el-checkbox>
         </template>
       </template>

@@ -535,7 +535,7 @@ watch(citationTab, async () => { await nextTick(); scrollToPassage(); });
         <el-alert v-if="factError" :title="factError" type="error" show-icon />
         <el-table v-if="factData" :data="factData.rows" border max-height="70vh">
           <el-table-column v-for="column in factData.columns" :key="column.key" :prop="column.key" :label="column.label || column.key" min-width="140" />
-        </el-table>
+        <template #empty><KnowledgeEmptyState :description="t('noRecords')" /></template></el-table>
       </div>
     </el-drawer>
     <el-dialog v-if="!embedded" :model-value="!!linkReview" :title="t('reviewLink')" width="560px" :close-on-click-modal="false" :close-on-press-escape="!busy" :show-close="!busy" :before-close="beforeDialogClose" class="episteme-overlay" @close="linkReview = undefined">
@@ -607,6 +607,8 @@ watch(citationTab, async () => { await nextTick(); scrollToPassage(); });
 .search-filters :deep(.el-form-item) { margin: 0; }
 .search-filters :deep(.el-date-editor), .search-filters .el-select { width: 100%; }
 .scroll-content { flex: 1; min-height: 0; overflow: auto; }
+.scroll-content:has(> .knowledge-empty:only-child) { display: flex; }
+.scroll-content > .knowledge-empty:only-child { flex: 1; }
 .search-results { border-top: 1px solid var(--el-border-color-lighter); }
 .search-result { padding: var(--manager-module-padding, var(--spacing-lg)) 0; border-bottom: 1px solid var(--el-border-color-lighter); }
 .result-feedback { display: flex; gap: var(--spacing-sm); margin-top: var(--spacing-sm); }
