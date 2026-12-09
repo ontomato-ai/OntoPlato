@@ -21,7 +21,7 @@ import { appBuilderProjectStore, type AppBuilderProjectRow, type AppBuilderRelea
 import { applicationAssetsStore, type ApplicationAssetRecord } from "../../application-assets/store";
 import { readApplicationPreviewDescriptor, resolveApplicationPreviewMember } from "../preview-service";
 import {
-  assertPublishedBuilderWorkspaceIdle, authorizeBuilderProject, createDraftProject, deleteApplicationBuilderDraft,
+  authorizeBuilderProject, createDraftProject, deleteApplicationBuilderDraft,
   ensureMaterializedWorkspace, getBuilderProject, publishApplicationBuilderSource, publishApplicationSourceFiles,
   readBuilderSourceFiles, restoreApplicationSourceCommit, rollbackApplicationBuilderRelease,
   syncApplicationBuilderSource, updateDraftProjectMeta,
@@ -532,8 +532,7 @@ it("preserves a published application's rows and assets when Java refuses the up
   expect(deliverEntryDependencyPublications).not.toHaveBeenCalled();
 });
 
-async function deletePublished(id: string) {
-  const actor = { owner, credentials };
+async function deletePublished(id: string, actor = { owner, credentials }) {
   const unused = async () => { throw new Error("Unexpected request"); };
   const host: PanelOperationHost = { initiator: actor, executor: actor, requestWorkbench: unused, request: unused };
   const operation = panelServerOperation("applications.delete");
@@ -765,8 +764,6 @@ it("refuses whole-tree rewrites with localized busy reasons and lists uncommitte
     .rejects.toMatchObject({ status: 409, code: "WORKSPACE_BUSY", message: "有对话正在修改这个应用，等它结束后再导入。" });
   await expect(deleteApplicationBuilderDraft(owner, zhCredentials, draft.appId))
     .rejects.toMatchObject({ status: 409, code: "WORKSPACE_BUSY", message: "有对话正在修改这个应用，等它结束后再删除草稿。" });
-  await expect(assertPublishedBuilderWorkspaceIdle(owner, zhCredentials, "app-rewrite"))
-    .rejects.toMatchObject({ status: 409, code: "WORKSPACE_BUSY", message: "有对话正在修改这个应用，等它结束后再删除应用。" });
 
   // When idle with uncommitted working-tree changes, restore and sync inspect-impact list files that will be discarded.
   ws.activeRunCount = 0;
@@ -847,7 +844,7 @@ it("keeps drafts private and shares published source only with maintainers, excl
   expect((await readProjectList(other, partner, ["app-maintained"])).map(item => item.primaryKey)).toEqual(["app-maintained"]);
 });
 
-it("deletes a draft directly and a published app through catalogue deletion before cleaning shared artifacts", async () => {
+it("deletes a draft directly and deletes a published workspace and builder records before its catalogue entry", async () => {
   const draft = await createDraftProject(owner, credentials, { name: "Private draft" });
   await deleteApplicationBuilderDraft(owner, credentials, draft.appId);
   expect(timeline).toEqual(["workspace", "sessions", "project"]);
@@ -861,10 +858,67 @@ it("deletes a draft directly and a published app through catalogue deletion befo
     .rejects.toMatchObject({ status: 409, code: "APPLICATION_PUBLISHED" });
   expect(timeline).toEqual([]);
   expect(await deletePublished("app-delete")).toMatchObject({ kind: "success" });
-  expect(timeline).toEqual(["application", "workspace", "sessions", "project"]);
+  expect(timeline).toEqual(["workspace", "sessions", "project", "application"]);
   expect(assistantService.deleteWorkspaceSessions).toHaveBeenLastCalledWith(owner.domainId, project.workspaceId);
   expect(projects.has("app-delete")).toBe(false);
   expect(workspaces.has(project.workspaceId)).toBe(false);
+  expect(apps.has("app-delete")).toBe(false);
+});
+
+it("preserves the published application and workspace when runtime refuses deletion", async () => {
+  const appId = "app-busy-delete";
+  published(appId);
+  const project = await ensureMaterializedWorkspace(owner, credentials, appId);
+  const workspace = workspaces.get(project.workspaceId)!;
+  // A run starts after any idle snapshot, or just before DELETE if there is no preflight.
+  request.mockImplementationOnce(async function (this: RuntimeClient, resource, method, input) {
+    if (method === "DELETE") {
+      workspace.activeRunCount = 1;
+      return request.call(this, resource, method, input);
+    }
+    const snapshot = await request.call(this, resource, method, input);
+    workspace.activeRunCount = 1;
+    return snapshot;
+  });
+
+  expect(await deletePublished(appId, { owner, credentials: { ...credentials, locale: "zh-CN" } }))
+    .toMatchObject({ kind: "refusal", code: "WORKSPACE_BUSY", message: "有对话正在修改这个应用，等它结束后再删除应用。" });
+  expect(apps.has(appId)).toBe(true);
+  expect(workspaces.has(project.workspaceId)).toBe(true);
+  expect(projects.has(appId)).toBe(true);
+  expect(assistantService.deleteWorkspaceSessions).not.toHaveBeenCalled();
+});
+
+it("retries a failed catalogue deletion after the workspace and builder records are gone", async () => {
+  const appId = "app-retry-delete";
+  published(appId);
+  const project = await ensureMaterializedWorkspace(owner, credentials, appId);
+  const bytes = Buffer.from("image");
+  appAssets.set(appId, [{ path: "assets/logo.png", bytes, size: bytes.length, digest: "a".repeat(64), mime: "image/png" }]);
+  vi.mocked(backendDelete).mockRejectedValueOnce(new HttpError(503, "Catalogue unavailable"));
+
+  await expect(deletePublished(appId)).rejects.toMatchObject({ status: 503 });
+  expect(workspaces.has(project.workspaceId)).toBe(false);
+  expect(projects.has(appId)).toBe(false);
+  expect(appAssets.has(appId)).toBe(false);
+  // The application stays listed, so the same delete entry can retry.
+  expect(apps.has(appId)).toBe(true);
+
+  timeline.length = 0;
+  expect(await deletePublished(appId)).toMatchObject({ kind: "success" });
+  expect(timeline).toEqual(["application"]);
+  expect(apps.has(appId)).toBe(false);
+});
+
+it("keeps the catalogue entry when runtime returns NOT_FOUND but the workspace still exists", async () => {
+  const appId = "app-delete-missing-session";
+  published(appId);
+  const project = await ensureMaterializedWorkspace(owner, credentials, appId);
+  request.mockRejectedValueOnce(new HttpError(404, "Resource not found", "NOT_FOUND"));
+
+  expect(await deletePublished(appId)).toMatchObject({ kind: "refusal", code: "NOT_FOUND" });
+  expect(apps.has(appId)).toBe(true);
+  expect(workspaces.has(project.workspaceId)).toBe(true);
 });
 
 it("publishes, rejects missing/invalid assets, rolls back old assets, and previews binary assets losslessly", async () => {
