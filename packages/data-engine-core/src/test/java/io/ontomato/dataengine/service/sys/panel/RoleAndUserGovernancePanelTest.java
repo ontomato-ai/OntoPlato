@@ -323,7 +323,7 @@ class RoleAndUserGovernancePanelTest {
     }
 
     @Test
-    void aMembersDerivedValuesShowOnlyToReadersOfTheSourceFieldAndAlwaysReadOnly() {
+    void aMembersDerivedValuesShowOnlyToReadersOfTheSourceFieldAndAlwaysReadOnly() throws Exception {
         when(membershipDao.queryList(any())).thenReturn(List.of(membership("u-alice")));
         when(userDao.getById("u-alice")).thenReturn(user("u-alice", "alice", "Alice"));
         when(roleSvc.getUserRoles(Set.of("u-alice"), DOMAIN)).thenReturn(Map.of("u-alice", List.of(regularRole)));
@@ -346,6 +346,7 @@ class RoleAndUserGovernancePanelTest {
 
         JSONObject shown = userPanelSvc.form(DOMAIN, "u-alice", null, "reader", COPY);
         JSONObject hidden = userPanelSvc.form(DOMAIN, "u-alice", null, "outsider", COPY);
+        GovernanceFormContractOutput.write("member-with-derived-attributes", shown);
 
         JSONObject field = shown.getJSONArray("fields").stream().map(JSONObject.class::cast)
                 .filter(candidate -> "/derivedAttributes".equals(candidate.getString("path"))).findFirst().orElseThrow();

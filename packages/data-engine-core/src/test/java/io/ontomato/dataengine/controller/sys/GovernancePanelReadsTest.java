@@ -44,6 +44,7 @@ import io.ontomato.dataengine.service.authorization.AuthorizationService.Subject
 import io.ontomato.dataengine.service.authorization.AuthorizationService.VerifiedIdentity;
 import io.ontomato.dataengine.service.sys.OrganizationSvc;
 import io.ontomato.dataengine.service.sys.bean.OrganizationSnapshot;
+import io.ontomato.dataengine.service.sys.panel.GovernanceFormContractOutput;
 import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
 import io.ontomato.dataengine.service.sys.panel.GovernancePanelRefusal;
 import io.ontomato.dataengine.service.sys.panel.OrganizationGovernancePanelSvc;
@@ -408,7 +409,7 @@ class GovernancePanelReadsTest {
      * stored relative scopes fold into the one covering the same people, and the form says whose data is shared.
      */
     @Test
-    void grantFormFoldsRelativeScopesAndPreviewsWhoseDataIsShared() {
+    void grantFormFoldsRelativeScopesAndPreviewsWhoseDataIsShared() throws Exception {
         var organizationSvc = mock(OrganizationSvc.class);
         var domainMemberships = mock(SysDomainMembershipDao.class);
         var users = mock(SysUserDao.class);
@@ -444,6 +445,7 @@ class GovernancePanelReadsTest {
         when(roleDao.queryList(any())).thenReturn(List.of());
 
         var form = owner.grantForm(DOMAIN, "position:pos-lead", null, copy);
+        GovernanceFormContractOutput.write("organization-grant", form);
         var values = form.getJSONObject("values");
         assertEquals(SysOrgGrantScope.SELF_SUBTREE, values.getString("relativeScope"));
         assertEquals(List.of("member:south:u-s1"), values.getJSONArray("targets"));
