@@ -45,7 +45,9 @@ This repository is public; every commit, pull request, and release artifact is v
 Every non-trivial change is one record in the team requirement ledger (Feishu Bitable, operated
 through the skill in [`scripts/feishu-requirement-ledger/`](scripts/feishu-requirement-ledger/SKILL.md)).
 The ledger — not a scratch list — is the single source of truth for what is in flight, who owns it,
-and how far it got.
+and how far it got. Run it from the repository root as `pnpm ledger --action …`; the first run on a
+machine is `pnpm ledger --action setup` followed by `--action init --url "<ledger link>"` (see the
+skill's README).
 
 1. **Before starting**, register the task (`--action add`): a verb-object title, the `模块`, a
    description of "current problem → target → done criteria", priority and owner. Search first

@@ -27,6 +27,22 @@ node scripts/feishu_ledger.js --action doctor
 
 `dist/` (packaging output) is ignored for the same reason.
 
+## First checkout
+
+The skill runs straight from the repository — no copy into a personal skills folder is needed, only
+the Feishu CLI and your own login:
+
+```bash
+pnpm ledger --action doctor      # what is missing, in one screen
+pnpm ledger --action setup       # installs lark-cli on first use, then signs in as you
+pnpm ledger --action init --url "<base-url>?table=<table-id>"   # the ledger link the team shares
+pnpm ledger --action doctor      # all green → pnpm ledger --action add --title "..."
+```
+
+Ask the ledger owner to add you as an editor (`--action grant --email you@example.com` on the owner's
+machine, or the in-app "request access" flow). Your own copy of `config.json` and your operator name
+(`setup --operator "张三的AI"`) stay on your machine.
+
 ## Quick reference
 
 ```bash

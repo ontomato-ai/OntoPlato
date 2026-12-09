@@ -29,7 +29,9 @@
     "docs:dev": "pnpm --filter @ontomato/docs dev",
     "docs:build": "node scripts/docs-site.mjs build --current",
     "docs:build:all": "node scripts/docs-site.mjs build --all",
-    "docs:preview": "node scripts/docs-site.mjs preview"
+    "docs:preview": "node scripts/docs-site.mjs preview",
+    "ledger": "node scripts/feishu-requirement-ledger/scripts/feishu_ledger.js",
+    "ledger:selftest": "node scripts/feishu-requirement-ledger/scripts/feishu_ledger.js --action selftest"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
