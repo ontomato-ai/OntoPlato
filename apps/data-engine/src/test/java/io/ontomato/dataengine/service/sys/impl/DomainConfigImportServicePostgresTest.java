@@ -907,7 +907,16 @@ class DomainConfigImportServicePostgresTest {
     @Test
     void domainConfigExportAndImportNeverCopiesOrDropsEpistemeStorageMetadata() throws Exception {
         String sourceDomain = "source-episteme-domain";
+        String sourceAdmin = "source-episteme-admin";
         jdbc.update("INSERT INTO sys_domain(id) VALUES (?)", sourceDomain);
+        jdbc.update("INSERT INTO sys_user(id, login_code, user_name, active, enable) VALUES (?, ?, ?, 1, 1)",
+                sourceAdmin, sourceAdmin, sourceAdmin);
+        jdbc.update("INSERT INTO sys_domain_membership(id, user_id, domain_id, is_admin) VALUES ('src-episteme-member', ?, ?, 1)",
+                sourceAdmin, sourceDomain);
+        jdbc.update("INSERT INTO sys_role(id, domain_id, role_name, role_type) VALUES ('src-episteme-admin-role', ?, 'Admin', 1)",
+                sourceDomain);
+        jdbc.update("INSERT INTO sys_role_user_rlt(id, user_id, role_id) VALUES ('src-episteme-admin-link', ?, 'src-episteme-admin-role')",
+                sourceAdmin);
         jdbc.update("""
                 INSERT INTO business_config(id, content) VALUES (?, ?)
                 """, sourceDomain, """
