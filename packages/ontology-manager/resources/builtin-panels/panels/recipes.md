@@ -14,6 +14,7 @@
 - **新建面板弹窗**（`createForm`，`ObjectForm`，`actions: "create-only"`）：点击页头主按钮「新建面板」或设置 `creating: true` 打开居中 `<sdk-dialog>`。
   - 后端 `createForm` 已预填最小合法骨架（`content.html`、`content.module`、`manifest: { state: {}, members: {} }`），弹窗仅展示少量基础字段：
     `/name`、`/id`、`/description`、`/publicationAccess/kind`（首次发布的使用权限：`private` 仅自己，默认；`domain` 本域成员）、`/visibility`、`/template`。
+  - 这份字段清单写在 `panel.html` 的 `<object-form-fields :fields>` 里，不会随属主表单自动变化：属主（`catalog-reads.ts` 的 `formFields`）给新建表单增删要人填的字段时，必须同一次改动里同步这份清单和本段说明，否则该字段在弹窗里看不到。HTML、脚本、声明与成员等代码字段留在详情编辑态，不进弹窗。
   - 关闭弹窗（取消、右上角关闭、遮罩、ESC）前若存在未保存改动，会触发平台的未保存离开确认，确认放弃后才关闭。
   - 创建成功后按属主回执 `primaryKey` 写入一次性编辑态提示并自动跳往 `/ontology/panels/detail?selected=<primaryKey>` 的整宽编辑态，继续编写 HTML、脚本、声明与成员。
 

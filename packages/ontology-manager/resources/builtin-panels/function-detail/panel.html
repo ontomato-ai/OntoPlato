@@ -28,7 +28,7 @@
     flex-direction: column;
     gap: var(--spacing-md);
     min-width: 0;
-    padding: var(--page-content-gap) var(--page-gutter) calc(var(--page-content-gap) + var(--pane-dock-space, 0px));
+    padding: var(--page-content-gap) var(--page-gutter) var(--page-content-gap);
   }
   .fn-tabs {
     display: flex;
@@ -156,7 +156,7 @@
 
   @container fn-detail-page (max-width: 640px) {
     .fn-detail-body {
-      padding-block: var(--spacing-md) calc(var(--page-content-gap) + var(--pane-dock-space, 0px));
+      padding-block: var(--spacing-md) var(--page-content-gap);
     }
   }
 </style>

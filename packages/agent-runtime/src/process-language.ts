@@ -70,8 +70,11 @@ const errorCodeNote: LocalizedText = {
   it: " (codice errore: {code})",
 };
 
-/** Engines quote the gateway's error body, e.g. PI's `502: {...,"code":"MODEL_PROVIDER_AUTH_REJECTED"}`. */
-const gatewayErrorCode = /"code"\s*:\s*"([A-Z][A-Z0-9_]*)"/u;
+/**
+ * Engines quote the gateway's error body, e.g. PI's `502: {...,"code":"MODEL_PROVIDER_AUTH_REJECTED"}`. Besides its own
+ * codes the gateway passes the upstream provider's code through as written, e.g. `invalid_request_error` or a number.
+ */
+const gatewayErrorCode = /"code"\s*:\s*(?:"([^"\\]+)"|(\d+))/u;
 /** An HTTP status or a JSON body in the failure text; neither is shown to the reader. */
 const protocolDetail = /^\s*\d{3}\b|\b(?:HTTP|status(?: code)?) \d{3}\b|[{[]\s*"/iu;
 
@@ -81,7 +84,8 @@ const protocolDetail = /^\s*\d{3}\b|\b(?:HTTP|status(?: code)?) \d{3}\b|[{[]\s*"
  * as the generic run failure. Plain stop explanations pass through unchanged.
  */
 export function runFailureMessage(failure: string, language: string): string {
-  const code = gatewayErrorCode.exec(failure)?.[1];
+  const match = gatewayErrorCode.exec(failure);
+  const code = match?.[1] ?? match?.[2];
   if (code === undefined) return protocolDetail.test(failure) ? localized(runFailed, language) : failure;
   const known = runFailures[code];
   return known
