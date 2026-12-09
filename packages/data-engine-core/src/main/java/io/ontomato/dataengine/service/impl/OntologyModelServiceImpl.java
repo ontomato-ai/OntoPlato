@@ -33,6 +33,7 @@ import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.OntologyModelException;
 import io.ontomato.dataengine.service.OntologyModelService;
 import io.ontomato.dataengine.service.PanelFormFields;
+import io.ontomato.dataengine.util.DslUtil;
 
 import static io.ontomato.dataengine.schedules.ScheduleJson.object;
 
@@ -272,7 +273,7 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 		checked.attrDef().put("enable", checked.body().enable());
 		checked.attrDef().put("bizzkey", Boolean.TRUE.equals(checked.body().businessKey()));
 		storeAttributeOptions(checked.attrDef(), checked.body().options());
-		if (Boolean.TRUE.equals(checked.body().primaryKey()) && !primaryKey(checked.attrDef())) {
+		if (Boolean.TRUE.equals(checked.body().primaryKey()) && !DslUtil.isDeclaredPrimaryKey(checked.attrDef())) {
 			for (Map<String, Object> attr : attrs(checked.classDef())) {
 				attr.put("primaryKey", attr == checked.attrDef());
 			}
@@ -329,7 +330,7 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 		fail(errors, lang);
 		Map<String, Object> classDef = requireClass(rule, owner, lang);
 		Map<String, Object> attrDef = requireAttribute(classDef, attrName, lang);
-		if (booleanValue(attrDef.get("primaryKey"))) {
+		if (DslUtil.isDeclaredPrimaryKey(attrDef)) {
 			throw OntologyModelException.conflict("PRIMARY_KEY_LOCKED",
 					langService.get(lang, "Admin.attr.primaryKeyLocked"), Map.of());
 		}
@@ -450,14 +451,14 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 		Map<String, Object> current = edit
 				? attributeValues(key[0], key[1], text(attrDef.get("type")), text(attrDef.get("showName")),
 						text(attrDef.get("attrDesc")), enabled(attrDef.get("enable")), businessKey(attrDef),
-						primaryKey(attrDef))
+						DslUtil.isDeclaredPrimaryKey(attrDef))
 				: attributeValues("", "", "varchar", "", "", true, false, false);
 		if (!inline) {
 			current.put(OPTION_KEY, edit ? formOptionValues(storedAttributeOptions(attrDef)) : List.of());
 		}
 		Map<String, Object> values = formValues(body, current);
 		String type = edit ? text(attrDef.get("type")) : formString(values, "type");
-		boolean primaryKey = edit ? primaryKey(attrDef) : Boolean.TRUE.equals(formBoolean(values, "primaryKey"));
+		boolean primaryKey = edit ? DslUtil.isDeclaredPrimaryKey(attrDef) : Boolean.TRUE.equals(formBoolean(values, "primaryKey"));
 		boolean showOptions = !inline && supportsAttributeOptions(type, primaryKey);
 		var draft = new FormDraft(body, includeErrors);
 		values = draft.check(values, input -> edit
@@ -748,7 +749,7 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 		fail(errors, lang);
 		Map<String, Object> classDef = requireClass(rule, owner, lang);
 		Map<String, Object> attrDef = requireAttribute(classDef, attrName, lang);
-		boolean currentlyPrimaryKey = primaryKey(attrDef);
+		boolean currentlyPrimaryKey = DslUtil.isDeclaredPrimaryKey(attrDef);
 		boolean nextPrimaryKey = raw.primaryKey() != null ? raw.primaryKey() : currentlyPrimaryKey;
 		if (currentlyPrimaryKey && (Boolean.FALSE.equals(raw.enable()) || Boolean.FALSE.equals(raw.primaryKey()))) {
 			throw OntologyModelException.conflict("PRIMARY_KEY_LOCKED",
@@ -790,7 +791,7 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 	static void importAttributeOptions(String className, Map<String, Object> attrDef, Object rawOptions) {
 		List<ObjectNode> errors = new ArrayList<>();
 		List<AttributeOption> options = validateAttributeOptions(className, text(attrDef.get("name")),
-				OntologyModelService.normalizeAttributeType(text(attrDef.get("type"))), primaryKey(attrDef),
+				OntologyModelService.normalizeAttributeType(text(attrDef.get("type"))), DslUtil.isDeclaredPrimaryKey(attrDef),
 				rawOptions, false, errors);
 		if (!errors.isEmpty()) {
 			throw OntologyModelException.validation(errors, validationReasons(errors));
@@ -923,7 +924,7 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 	}
 
 	private static List<AttributeOption> storedAttributeOptions(Map<String, Object> attr) {
-		if (!supportsAttributeOptions(text(attr.get("type")), primaryKey(attr))
+		if (!supportsAttributeOptions(text(attr.get("type")), DslUtil.isDeclaredPrimaryKey(attr))
 				|| !(attr.get(OPTION_KEY) instanceof List<?> rows)) {
 			return List.of();
 		}
@@ -1363,7 +1364,7 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 		String enableLabel = label.get("enable");
 		String businessKeyLabel = label.get("businessKey");
 		String primaryKeyLabel = label.get("primaryKey");
-		boolean locked = attrDef != null && primaryKey(attrDef);
+		boolean locked = attrDef != null && DslUtil.isDeclaredPrimaryKey(attrDef);
 		boolean primaryKeyEligible = attrDef != null && "varchar".equals(attrDef.get("type"));
 		List<ObjectNode> fields = new ArrayList<>();
 		if (edit) {
@@ -1611,7 +1612,7 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 	}
 
 	private Map<String, Object> primaryKeyView(Map<String, Object> classDef) {
-		List<Map<String, Object>> keys = attrs(classDef).stream().filter(OntologyModelServiceImpl::primaryKey).toList();
+		List<Map<String, Object>> keys = attrs(classDef).stream().filter(DslUtil::isDeclaredPrimaryKey).toList();
 		Map<String, Object> view = new LinkedHashMap<>();
 		view.put("count", keys.size());
 		if (keys.isEmpty()) {
@@ -1632,7 +1633,7 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 	private AttributeView attributeView(String className, Map<String, Object> attr) {
 		return new AttributeView(className, text(attr.get("name")), text(attr.get("showName")),
 				text(attr.get("type")), text(attr.get("attrDesc")), enabled(attr.get("enable")),
-				businessKey(attr), primaryKey(attr), storedAttributeOptions(attr));
+				businessKey(attr), DslUtil.isDeclaredPrimaryKey(attr), storedAttributeOptions(attr));
 	}
 
 	private RelationshipView relationshipView(String relationship, Map<String, String> def,
@@ -1717,10 +1718,6 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 
 	private static boolean businessKey(Map<String, Object> attr) {
 		return booleanValue(attr.get("bizzkeyBool")) || booleanValue(attr.get("bizzkey"));
-	}
-
-	private static boolean primaryKey(Map<String, Object> attr) {
-		return booleanValue(attr.get("primaryKey")) || booleanValue(attr.get("primary_key"));
 	}
 
 	private static boolean booleanValue(Object value) {

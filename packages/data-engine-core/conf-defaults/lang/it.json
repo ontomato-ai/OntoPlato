@@ -856,6 +856,14 @@
     "value": "Tipo attributo non valido"
   },
   {
+    "key": "Admin.model.duplicateAttribute",
+    "value": "La classe «%s» (%s) contiene più attributi denominati «%s»."
+  },
+  {
+    "key": "Admin.model.emptyAttributeName",
+    "value": "La classe «%s» (%s) contiene un attributo senza nome."
+  },
+  {
     "key": "Admin.attr.exist",
     "value": "L'attributo esiste già"
   },

@@ -44,7 +44,11 @@ class CustomerRecordPanelReads {
         this.messages = messages;
     }
 
-    record Facts(List<AttributeView> attributes, JSONObject answer) {}
+    record Facts(List<AttributeView> attributes, JSONObject answer, String primaryKeyField) {
+        Facts(List<AttributeView> attributes, JSONObject answer) {
+            this(attributes, answer, DslUtil.getPrimaryKey(attributes));
+        }
+    }
     record DirectionFacts(String direction, String targetClass, String status, List<CustomerObjectPanelRows.Reference> rows, String reason) {}
     record NeighborFacts(String anchorLabel, String label, Map<String, String> typeLabels,
                          List<DirectionFacts> directions) {}
@@ -152,7 +156,7 @@ class CustomerRecordPanelReads {
     }
 
     private static String keyAttribute(List<AttributeView> attributes) {
-        return attributes.stream().filter(AttributeView::primaryKey).findFirst().orElseThrow().name();
+        return DslUtil.getPrimaryKey(attributes);
     }
 
     @Bean
@@ -166,7 +170,7 @@ class CustomerRecordPanelReads {
     @Bean
     WorkbenchPanelRead customerRecord() {
         return WorkbenchPanelRead.callerScopedLiveData(CUSTOMER, "record", (subject, parameters, target) -> {
-            var facts = recordFacts(subject, parameters, target, false);
+            var facts = recordFacts(subject, parameters, target);
             return new CustomerObjectPanelRows((String) parameters.get("className"), facts.attributes())
                     .record((String) parameters.get("primaryKey"), facts.answer());
         });
@@ -175,7 +179,7 @@ class CustomerRecordPanelReads {
     @Bean
     WorkbenchPanelRead customerForm() {
         return WorkbenchPanelRead.callerScopedLiveData(CUSTOMER, "form",
-                (subject, parameters, target) -> recordFacts(subject, parameters, target, true));
+                (subject, parameters, target) -> recordFacts(subject, parameters, target));
     }
 
     @Bean
@@ -295,13 +299,11 @@ class CustomerRecordPanelReads {
         }
     }
 
-    private Facts recordFacts(SubjectContext subject, Map<?, ?> parameters, ExecutionTarget target, boolean requiresPrimaryKey) {
+    private Facts recordFacts(SubjectContext subject, Map<?, ?> parameters, ExecutionTarget target) {
         String className = scopedClassName(subject, parameters.get("className"), target);
         String primaryKey = primaryKey(parameters.get("primaryKey"));
         String language = language();
         var attributes = classAttributes(subject, className, language);
-        if (requiresPrimaryKey && attributes.stream().noneMatch(AttributeView::primaryKey))
-            throw new OwnerRefusal(null, "Object type '" + className + "' has no primary key attribute");
         return recordFacts(subject, className, primaryKey, language, attributes);
     }
 

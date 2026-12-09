@@ -852,6 +852,14 @@
     "value": "Invalid attribute type"
   },
   {
+    "key": "Admin.model.duplicateAttribute",
+    "value": "Class “%s” (%s) contains duplicate attribute “%s”."
+  },
+  {
+    "key": "Admin.model.emptyAttributeName",
+    "value": "Class “%s” (%s) contains an attribute with an empty name."
+  },
+  {
     "key": "Admin.attr.exist",
     "value": "Attribute already exists"
   },

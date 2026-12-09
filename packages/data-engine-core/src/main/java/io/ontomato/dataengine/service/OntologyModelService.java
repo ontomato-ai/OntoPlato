@@ -57,6 +57,46 @@ public interface OntologyModelService {
 		}
 	}
 
+	/**
+	 * Reject empty or duplicate attribute names within every class of a model rule.
+	 * Shared by model persistence/import and list-read validation so both report the same offending class and attribute.
+	 */
+	@SuppressWarnings("unchecked")
+	static void validateUniqueAttributeNames(Map<String, Object> rule, LangService messages, String lang) {
+		if (rule == null || !(rule.get("classDef") instanceof List<?> definitions)) {
+			return;
+		}
+		for (Object entry : definitions) {
+			if (entry instanceof Map<?, ?> classDef) {
+				validateClassAttributeNames((Map<String, Object>) classDef, messages, lang);
+			}
+		}
+	}
+
+	/** Reject empty or duplicate attribute names within a single class definition. */
+	static void validateClassAttributeNames(Map<String, Object> classDef, LangService messages, String lang) {
+		if (classDef == null || !(classDef.get("attrs") instanceof List<?> attributes)) {
+			return;
+		}
+		String className = Objects.toString(classDef.get("className"), "");
+		String label = objectTypeLabel(className, (String) classDef.get("showName"));
+		var seen = new java.util.HashSet<String>();
+		for (Object item : attributes) {
+			if (!(item instanceof Map<?, ?> attr)) {
+				continue;
+			}
+			Object rawName = attr.get("name");
+			String attrName = rawName instanceof String text ? text.trim() : null;
+			if (attrName == null || attrName.isEmpty()) {
+				throw new IllegalArgumentException(messages.get(lang, "Admin.model.emptyAttributeName").formatted(label, className));
+			}
+			if (!seen.add(attrName)) {
+				throw new IllegalArgumentException(
+						messages.get(lang, "Admin.model.duplicateAttribute").formatted(label, className, attrName));
+			}
+		}
+	}
+
 	record ObjectTypeCreate(String className, String primaryKeyName, String showName, String classDesc) {
 	}
 
