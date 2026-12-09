@@ -118,7 +118,7 @@ Constraints for legacy single-panel roots (`panel.json` + `panel.html` + `regist
 | Command | Purpose |
 | --- | --- |
 | `dataset-desc`, `classes` | Inspect current domain and available object classes |
-| `schema <class> ...`, `relationships <class> ...` | Inspect technical attributes, types, and actual relationship mappings |
+| `schema <class> ...`, `relationships <class> ...` | Inspect technical attributes and field descriptions plus relationship names, endpoints, and descriptions; read relationship `type/linkTable*` through `ontoplato-model-builder` `get-ontomap` |
 | `distinct-values <class> <attribute> [--like <pattern>] [--limit <n>]` | Read distinct attribute values under current user permissions |
 | `execute-dsl <json or @file>` | Query live data under current user permissions using `ontoplato-query` DSL syntax |
 | `function list/get/save/delete` | Manage Function definitions (`OPERATION_READ` / `OPERATION_WRITE`) |
@@ -128,6 +128,8 @@ Constraints for legacy single-panel roots (`panel.json` + `panel.html` + `regist
 | `action execute <id> [<params>] [--file <path> ...]` | Perform an authorized write Action (multipart files; vector param uses `{className, attrName, text, fileId, uploadFile}`) |
 
 Reuse existing metrics and Actions first. How to write, trial, and publish Actions, MetricViews, and Functions is defined by the `ontoplato-capability-builder` skill (including the function package format and complete examples); the table above lists the matching commands this skill's script provides.
+
+`relationships` only lets an application discover relationship identities and endpoints. It does not write the ontomap or return the physical realization of `fk`, `n:n`, or `graph`; use `ontoplato-model-builder` to inspect or change the stored relationship format.
 
 To bind an Action into a panel, grant its execute right to the roles that use the panel: `panel type` lists only Actions the caller may execute, and an unlisted Action fails `panel check` with `not declared in the type table`.
 
