@@ -327,7 +327,7 @@ async function executePresentationCall(
       if (failureSummary !== null) {
         batch.recordFailure(toolName, failureSummary);
       }
-      if (result.reason === "not_viewing_session") {
+      if (result.reason === "not_viewing_session" || result.reason === "view_unavailable") {
         onNotViewingSession?.(toolName, result);
       }
       return {
