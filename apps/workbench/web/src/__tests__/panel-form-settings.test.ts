@@ -18,8 +18,9 @@ import { directRun, noOperations } from "./panel-frame";
  * Official ObjectForm capabilities for settings-style forms (work_item-94726183):
  * 1. Row layout (`layout: "rows"`) with left label/help, middle control/error/warning, right Reset to default,
  *    preserving sections, formField members (ReferencePicker), read-only rules, and fixedFields.
- * 2. Field-level Reset to default for any declared `defaultValue !== undefined` (including `null` and strings),
- *    deep equality disabling, deep-cloned draft updates without auto-saving, and `refreshOnChange` reread chain.
+ * 2. Field-level Reset to default for real non-empty `defaultValue` (such as structured follow-default sentinels,
+ *    strings, and objects — never empty values like `null` or `""`), deep equality disabling, deep-cloned draft
+ *    updates without auto-saving, and `refreshOnChange` reread chain.
  * 3. Non-blocking `field.warning` rendering alongside validation errors without blocking Save.
  * 4. Read-failure Retry button (`common.retry`) for `form` and `createForm` reads.
  */
@@ -137,9 +138,9 @@ describe("ObjectForm settings parity", () => {
         warning: "Using a custom model overrides the domain default",
         required: false,
         readOnly: false,
-        defaultValue: null,
+        defaultValue: "default",
         section: "models",
-        valueSchema: { type: ["string", "null"] },
+        valueSchema: { type: "string" },
         control: { kind: "reference", objectType: USER, multiple: false },
       },
       {
@@ -205,7 +206,7 @@ describe("ObjectForm settings parity", () => {
             status: "ready",
             value: {
               options: [
-                { primaryKey: "default", value: null, label: "Follow domain default" },
+                { primaryKey: "default", value: "default", label: "Follow domain default" },
                 { primaryKey: "gpt-4o", value: "gpt-4o", label: "GPT-4o" },
               ],
             } as never,
@@ -256,8 +257,9 @@ describe("ObjectForm settings parity", () => {
     mount.dispose();
   });
 
-  it("resets fields to defaultValue (including null, string, and deep-cloned objects), marks dirty without saving, and triggers refreshOnChange", async () => {
+  it("resets fields to real non-empty defaultValue (including follow-default sentinels, strings, and deep-cloned objects), omits empty defaults, marks dirty without saving, and triggers refreshOnChange", async () => {
     const projection = makeFormProjection({ layout: "rows" });
+    const defaultModel = { modelId: null };
     const defaultConfig = { mode: "auto", retries: 2 };
     const fields: PanelFormField[] = [
       {
@@ -265,10 +267,10 @@ describe("ObjectForm settings parity", () => {
         label: "Diagnosis model",
         required: false,
         readOnly: false,
-        defaultValue: null,
+        defaultValue: defaultModel,
         refreshOnChange: true,
-        valueSchema: { type: ["string", "null"] },
-        control: { kind: "text", multiline: false },
+        valueSchema: { type: "object" },
+        control: { kind: "code", language: "json" },
       },
       {
         path: "/lang",
@@ -294,6 +296,24 @@ describe("ObjectForm settings parity", () => {
         required: false,
         readOnly: true,
         defaultValue: "base",
+        valueSchema: { type: "string" },
+        control: { kind: "text", multiline: false },
+      },
+      {
+        path: "/emptyDefault",
+        label: "Empty default",
+        required: false,
+        readOnly: false,
+        defaultValue: null,
+        valueSchema: { type: ["string", "null"] },
+        control: { kind: "text", multiline: false },
+      },
+      {
+        path: "/blankDefault",
+        label: "Blank default",
+        required: false,
+        readOnly: false,
+        defaultValue: "",
         valueSchema: { type: "string" },
         control: { kind: "text", multiline: false },
       },
@@ -344,7 +364,15 @@ describe("ObjectForm settings parity", () => {
           value: {
             fields,
             // Key order of `/policy` is reversed from defaultConfig to verify deep equality independent of key order.
-            values: incomingValues ?? { diagModel: "gpt-4o", lang: "@default", policy: { retries: 2, mode: "auto" }, locked: "override", note: "" },
+            values: incomingValues ?? {
+              diagModel: { modelId: "gpt-4o" },
+              lang: "@default",
+              policy: { retries: 2, mode: "auto" },
+              locked: "override",
+              emptyDefault: "custom",
+              blankDefault: "custom",
+              note: "",
+            },
             errors: [],
             revision: 1,
             save: formSaveMeta,
@@ -362,7 +390,7 @@ describe("ObjectForm settings parity", () => {
 
     const resetBtn = (path: string) => element.querySelector<HTMLButtonElement>(`[data-field="${path}"] [data-field-reset]`);
 
-    // Field with value differing from defaultValue: null -> enabled.
+    // Field with value differing from defaultValue: { modelId: null } -> enabled.
     expect(resetBtn("/diagModel")?.disabled).toBe(false);
     // Field matching defaultValue: "@default" -> disabled.
     expect(resetBtn("/lang")?.disabled).toBe(true);
@@ -370,19 +398,30 @@ describe("ObjectForm settings parity", () => {
     expect(resetBtn("/policy")?.disabled).toBe(true);
     // Read-only field -> disabled even when value differs from defaultValue.
     expect(resetBtn("/locked")?.disabled).toBe(true);
-    // Field without defaultValue -> no reset button rendered.
+    // Fields with empty defaultValue (null / "") or omitted defaultValue -> no reset button rendered.
+    expect(resetBtn("/emptyDefault")).toBeNull();
+    expect(resetBtn("/blankDefault")).toBeNull();
     expect(resetBtn("/note")).toBeNull();
 
     expect(mount.instance.dirty()).toBe(false);
 
-    // Click Reset to default on `/diagModel` (defaultValue: null): writes null, marks dirty, does NOT save, triggers refreshOnChange.
+    // Click Reset to default on `/diagModel` (defaultValue: { modelId: null }): writes sentinel, marks dirty, does NOT save, triggers refreshOnChange.
     resetBtn("/diagModel")!.click();
     await vi.waitFor(() => expect(reads).toHaveLength(2));
     expect(reads[1]).toEqual({
       changedField: "/diagModel",
-      values: { diagModel: null, lang: "@default", policy: { retries: 2, mode: "auto" }, locked: "override", note: "" },
+      values: {
+        diagModel: { modelId: null },
+        lang: "@default",
+        policy: { retries: 2, mode: "auto" },
+        locked: "override",
+        emptyDefault: "custom",
+        blankDefault: "custom",
+        note: "",
+      },
     });
-    expect(mount.instance.forms.handle("form")!.values.value.diagModel).toBeNull();
+    expect(mount.instance.forms.handle("form")!.values.value.diagModel).toEqual({ modelId: null });
+    expect(mount.instance.forms.handle("form")!.values.value.diagModel).not.toBe(defaultModel);
     expect(mount.instance.dirty()).toBe(true);
     expect(resetBtn("/diagModel")?.disabled).toBe(true);
     expect(savedIntents).toHaveLength(0);
