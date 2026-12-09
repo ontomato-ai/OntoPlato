@@ -385,4 +385,86 @@ class EpistemeRoutingAdapterTest {
 		config.setEpisteme(episteme("episteme_nodb"));
 		assertThrows(NullPointerException.class, () -> registryWithoutDb.create(config, Map.of()));
 	}
+
+	@Test
+	void newDomainCreationSequenceInstallsEpistemeImmediatelyAndRoutesNewBusinessClassToBusinessDb() throws Exception {
+		// Simulates PR #154 DomainSvcImpl.create order: initializeBusinessConfig -> empty ontology ->
+		// immediate EpistemeSchema.install -> creating a new business class.
+		var dataRagConfig = new DataRagConfig();
+		dataRagConfig.setDataAdapter("postgresql");
+		var domainConfig = BusinessConfig.from(dataRagConfig);
+		domainConfig.setLang("en");
+
+		var storedRule = new JSONObject(Map.of(
+				"datasetdesc", "",
+				"classlist", new JSONArray(),
+				"classDef", new JSONArray(),
+				"relationship_rule", new JSONObject()));
+		var jsonRuleDao = mock(io.ontomato.dataengine.dao.JSONRuleDao.class);
+		when(jsonRuleDao.query("new-domain")).thenAnswer(call -> JSONObject.parseObject(storedRule.toJSONString()));
+		org.mockito.Mockito.doAnswer(call -> {
+			storedRule.clear();
+			storedRule.putAll(JSONObject.parseObject(com.alibaba.fastjson2.JSON.toJSONString(call.getArgument(0))));
+			return null;
+		}).when(jsonRuleDao).save(any(), org.mockito.ArgumentMatchers.eq("new-domain"));
+
+		var configs = mock(io.ontomato.dataengine.service.BusinessConfigService.class);
+		when(configs.get("new-domain")).thenReturn(domainConfig);
+		org.mockito.Mockito.doAnswer(call -> {
+			domainConfig.setEpisteme(call.getArgument(0));
+			return null;
+		}).when(configs).setEpisteme(any(), org.mockito.ArgumentMatchers.eq("new-domain"));
+
+		var pg = new RecordingProvider("postgresql");
+		var registry = registryWith(pg, null, platformDb());
+
+		var langService = mock(io.ontomato.dataengine.service.LangService.class);
+		when(langService.get(any(), anyString())).thenAnswer(call -> call.getArgument(1));
+		var adminService = new io.ontomato.dataengine.service.impl.AdminServiceImpl();
+		org.springframework.test.util.ReflectionTestUtils.setField(adminService, "jsonRuleDao", jsonRuleDao);
+		org.springframework.test.util.ReflectionTestUtils.setField(adminService, "businessConfigService", configs);
+		org.springframework.test.util.ReflectionTestUtils.setField(adminService, "dataAdapterRegistry", registry);
+		org.springframework.test.util.ReflectionTestUtils.setField(adminService, "langService", langService);
+		org.springframework.test.util.ReflectionTestUtils.setField(adminService, "auditLogDao",
+				mock(io.ontomato.dataengine.dao.AuditLogDao.class));
+
+		// Step 1: Immediate Episteme install right after empty domain creation.
+		var schema = new io.ontomato.dataengine.episteme.EpistemeSchema(
+				mock(org.springframework.jdbc.core.JdbcTemplate.class), adminService, configs);
+		schema.install("new-domain");
+		assertEquals("postgresql", domainConfig.getDataAdapter());
+		assertEquals(null, domainConfig.getMultiDataSource());
+		assertEquals(io.ontomato.dataengine.episteme.EpistemeSchema.schema("new-domain"),
+				domainConfig.getEpisteme().getSchema());
+
+		// Step 2: Configure the domain's business DB and create a new business object type via OntologyModelServiceImpl.
+		domainConfig.getDataAdapterConnections().put("postgresql", conn("jdbc:postgresql://biz-pg:5432/new_biz"));
+		var modelService = new io.ontomato.dataengine.service.impl.OntologyModelServiceImpl();
+		org.springframework.test.util.ReflectionTestUtils.setField(modelService, "adminService", adminService);
+		org.springframework.test.util.ReflectionTestUtils.setField(modelService, "dataAdapterRegistry", registry);
+		org.springframework.test.util.ReflectionTestUtils.setField(modelService, "businessConfigService", configs);
+		org.springframework.test.util.ReflectionTestUtils.setField(modelService, "langService", langService);
+		org.springframework.test.util.ReflectionTestUtils.setField(modelService, "auditLogDao",
+				mock(io.ontomato.dataengine.dao.AuditLogDao.class));
+
+		var user = mock(io.ontomato.dataengine.core.bean.User.class);
+		when(user.getDomainId()).thenReturn("new-domain");
+		when(user.getId()).thenReturn("u1");
+		when(user.getUserName()).thenReturn("Admin");
+
+		var created = modelService.createObjectType(
+				new io.ontomato.dataengine.service.OntologyModelService.ObjectTypeCreate(
+						"Customer", "id", "Customer", "Business customer"),
+				user, "en");
+		assertEquals("Customer", created.className());
+
+		// Step 3: Both validation and runtime DSL execution route Customer to the business DB, never Episteme schema.
+		assertEquals(List.of("jdbc:postgresql://biz-pg:5432/new_biz|Customer"), pg.validatedClasses);
+		DataAdapter runtimeAdapter = registry.create(domainConfig, adminService.getJSONRule("new-domain"));
+		String customerResult = DslAdapterExecution.execute(
+				runtimeAdapter, dslFor("Customer"), "s1", DslExecutionMode.RAW, new ArrayList<>());
+		assertTrue(customerResult.contains("jdbc:postgresql://biz-pg:5432/new_biz"), customerResult);
+		assertFalse(customerResult.contains("currentSchema=" + io.ontomato.dataengine.episteme.EpistemeSchema.schema("new-domain")),
+				customerResult);
+	}
 }
