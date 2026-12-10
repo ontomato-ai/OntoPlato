@@ -47,24 +47,55 @@ describe("extractSkillHeading", () => {
 describe("ontoplato.json parsing", () => {
   it("returns default config when ontoplato.json is absent", () => {
     const dir = makeTempDir("ontoplato-cfg-default-");
-    expect(readOntoplatoConfig(dir)).toEqual({ callbacks: [], selectionScope: "all" });
+    expect(readOntoplatoConfig(dir)).toEqual({ callbacks: [], selectionScope: "all", shortcuts: [] });
   });
 
-  it("parses valid callbacks and selectionScope", () => {
+  it("parses valid callbacks, selectionScope, and shortcuts", () => {
     expect(parseOntoplatoConfig(JSON.stringify({
       callbacks: ["retrieval", "knowledge-submit", "governance", "page-control", "diagnosis-evidence"],
       selectionScope: "system-only",
+      shortcuts: [
+        {
+          id: "create-ppt",
+          label: { en: "Create PPT", "zh-CN": "制作 PPT" },
+          prompt: { en: "Generate a PPT.", "zh-CN": "制作 PPT。" },
+          promptWithLatestReport: {
+            en: "Generate a PPT for {{latestReportPath}}.",
+            "zh-CN": "将 {{latestReportPath}} 制作成 PPT。",
+          },
+        },
+      ],
     }))).toEqual({
       callbacks: ["retrieval", "knowledge-submit", "governance", "page-control", "diagnosis-evidence"],
       selectionScope: "system-only",
+      shortcuts: [
+        {
+          id: "create-ppt",
+          label: { en: "Create PPT", "zh-CN": "制作 PPT" },
+          prompt: { en: "Generate a PPT.", "zh-CN": "制作 PPT。" },
+          promptWithLatestReport: {
+            en: "Generate a PPT for {{latestReportPath}}.",
+            "zh-CN": "将 {{latestReportPath}} 制作成 PPT。",
+          },
+        },
+      ],
     });
   });
 
-  it("throws InvalidSkillPackageError on malformed JSON, unknown callback, or extra fields", () => {
+  it("throws InvalidSkillPackageError on malformed JSON, unknown callback, invalid shortcuts, or extra fields", () => {
     expect(() => parseOntoplatoConfig("{not-json")).toThrow(InvalidSkillPackageError);
     expect(() => parseOntoplatoConfig(JSON.stringify({ callbacks: ["invalid"] }))).toThrow(InvalidSkillPackageError);
     expect(() => parseOntoplatoConfig(JSON.stringify({ selectionScope: "custom" }))).toThrow(InvalidSkillPackageError);
     expect(() => parseOntoplatoConfig(JSON.stringify({ extra: true }))).toThrow(InvalidSkillPackageError);
+    expect(() => parseOntoplatoConfig(JSON.stringify({
+      shortcuts: [
+        { id: "dup", label: { en: "A" }, prompt: { en: "A" } },
+        { id: "dup", label: { en: "B" }, prompt: { en: "B" } },
+      ],
+    }))).toThrow(InvalidSkillPackageError);
+    expect(() => parseOntoplatoConfig(JSON.stringify({
+      shortcuts: [{ id: "empty", label: {}, prompt: { en: "A" } }],
+    }))).toThrow(InvalidSkillPackageError);
   });
 });
 

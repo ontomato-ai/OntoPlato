@@ -6,8 +6,8 @@ Inside a registered panel, choose between two official projection members:
 
 - **Embedded multi-turn chat (`AgentChat`).** Place it as in the
   [conversation workbench skeleton](conversation-workbench.md#application-tree-skeleton) and set `"pageComposer": "none"`
-  on any application entry hosting it, so the page has one composer. Its reads, operations, `draft`, `cancelRunId` and
-  `resultActions` are described on `sdk read docs/components/AgentChat.md`.
+  on any application entry hosting it, so the page has one composer. Its reads, operations, `draft` and `cancelRunId`
+  are described on `sdk read docs/components/AgentChat.md`.
 - **Button entry (`ConversationEntry`, `presentation: "button"`, default):** a button that opens the page composer with the
   projection's `conversationEntry.target` agent and optional opening line (`prefill`, or `prefillKey` in the placing
   panel's `content.messages`). The reader still sends the message.

@@ -172,8 +172,7 @@
         }
       },
       "config": {
-        "showHeader": false,
-        "resultActions": true
+        "showHeader": false
       },
       "conversationEntry": {
         "target": {
