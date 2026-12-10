@@ -88,7 +88,6 @@ export const en = {
   "panels.externalMcp.impact.affectedAgents": "Currently referenced by agents: {names}.",
   "panels.simplePages.diagnosisAgent": "Operations diagnosis",
   "panels.simplePages.defaultBuilderAgentName": "App builder",
-  "panels.simplePages.saveGeneral": "Save general settings",
   "panels.simplePages.invalidGeneral": "Enter a valid setting value.",
   "panels.simplePages.builderDescription": "Application design, code generation and publishing conversations",
   "panels.simplePages.diagnosisDescription": "Diagnoses issues in queries and analyses from logs and runtime records, and suggests fixes.",

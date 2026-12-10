@@ -2892,6 +2892,97 @@
       "summaryKey" : "panels.confirmation.deleteOrgGrantImpact"
     }
   }, {
+    "id" : "platform:GeneralSettings.save",
+    "objectType" : "platform:GeneralSettings",
+    "labelKey" : "GeneralSettings.save.label",
+    "kind" : "form.save",
+    "effect" : "write",
+    "target" : {
+      "source" : "draft"
+    },
+    "batch" : false,
+    "permission" : [ "settings.general.read", "settings.general.change" ],
+    "fixedForm" : {
+      "primaryKey" : "general",
+      "read" : "form"
+    },
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "values" : {
+          "type" : "object",
+          "additionalProperties" : {
+            "anyOf" : [ {
+              "type" : "null"
+            }, {
+              "type" : "boolean"
+            }, {
+              "type" : "number"
+            }, {
+              "type" : "string"
+            }, {
+              "type" : "array",
+              "items" : {
+                "$ref" : "#/properties/values/additionalProperties"
+              }
+            }, {
+              "type" : "object",
+              "additionalProperties" : {
+                "$ref" : "#/properties/values/additionalProperties"
+              }
+            } ]
+          }
+        },
+        "submittedFields" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string",
+            "pattern" : "^(?:\\/(?:[^~/]|~[01])*)+$"
+          }
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "values" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "additionalProperties" : {
+        "anyOf" : [ {
+          "type" : "null"
+        }, {
+          "type" : "boolean"
+        }, {
+          "type" : "number"
+        }, {
+          "type" : "string"
+        }, {
+          "type" : "array",
+          "items" : {
+            "$ref" : "#/additionalProperties"
+          }
+        }, {
+          "type" : "object",
+          "additionalProperties" : {
+            "$ref" : "#/additionalProperties"
+          }
+        } ]
+      },
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "request" : {
+      "path" : "/businessConfig/saveGeneral",
+      "body" : "input",
+      "failureCode" : "GENERAL_SETTINGS_SAVE_FAILED",
+      "failureKey" : "GeneralSettings.save.failed"
+    },
+    "result" : {
+      "objectTypes" : [ "platform:GeneralSettings" ],
+      "objects" : [ {
+        "from" : "target"
+      } ]
+    }
+  }, {
     "id" : "platform:Workflow.save",
     "objectType" : "platform:Workflow",
     "labelKey" : "panels.workflow.operations.save",
@@ -3297,6 +3388,8 @@
       "panels.confirmation.removeOrgMembershipPositionsSeparator" : ", ",
       "panels.confirmation.removeUserImpact" : "This removes the selected user from this domain and clears their domain memberships, organization placements, and role assignments.",
       "panels.confirmation.revokeUserApiKeyImpact" : "This revokes all of the member's API keys immediately. Calls that use them stop working.",
+      "GeneralSettings.save.failed" : "Unable to save general settings",
+      "GeneralSettings.save.label" : "Save general settings",
       "panels.workflow.activated" : "Workflow “{name}” activated. Its steps now grant permissions.",
       "panels.workflow.activatedWithNotes" : "Workflow activated. {notes}",
       "panels.workflow.deactivated" : "Workflow “{name}” deactivated. Its grants were revoked.",
@@ -3425,6 +3518,8 @@
       "panels.confirmation.removeOrgMembershipPositionsSeparator" : "、",
       "panels.confirmation.removeUserImpact" : "此操作将把所选成员移出当前域，并清除其域成员身份、组织归属和角色分配。",
       "panels.confirmation.revokeUserApiKeyImpact" : "此操作将立即吊销该成员的全部 API 密钥，使用这些密钥的调用会立即失效。",
+      "GeneralSettings.save.failed" : "无法保存通用设置。",
+      "GeneralSettings.save.label" : "保存通用设置",
       "panels.workflow.activated" : "流程“{name}”已激活，步骤现已授予权限。",
       "panels.workflow.activatedWithNotes" : "流程已激活。{notes}",
       "panels.workflow.deactivated" : "流程“{name}”已失效，其授权已撤回。",
@@ -3553,6 +3648,8 @@
       "panels.confirmation.removeOrgMembershipPositionsSeparator" : "、",
       "panels.confirmation.removeUserImpact" : "此操作會將所選成員移出目前域，並清除其域成員身分、組織歸屬與角色指派。",
       "panels.confirmation.revokeUserApiKeyImpact" : "此操作會立即撤銷該成員的全部 API 金鑰，使用這些金鑰的呼叫會立即失效。",
+      "GeneralSettings.save.failed" : "無法儲存一般設定。",
+      "GeneralSettings.save.label" : "儲存一般設定",
       "panels.workflow.activated" : "流程「{name}」已啟用，步驟已授予權限。",
       "panels.workflow.activatedWithNotes" : "流程已啟用。{notes}",
       "panels.workflow.deactivated" : "流程「{name}」已停用，授權已撤回。",
@@ -3681,6 +3778,8 @@
       "panels.confirmation.removeOrgMembershipPositionsSeparator" : "、",
       "panels.confirmation.removeUserImpact" : "選択したメンバーをこのドメインから削除し、ドメイン所属・組織所属・ロール割り当てを解除します。",
       "panels.confirmation.revokeUserApiKeyImpact" : "このメンバーのすべての API キーを直ちに失効させます。これらのキーを使う呼び出しはすぐに使えなくなります。",
+      "GeneralSettings.save.failed" : "一般設定を保存できませんでした。",
+      "GeneralSettings.save.label" : "一般設定を保存",
       "panels.workflow.activated" : "ワークフロー「{name}」を有効にし、ステップの権限を付与しました。",
       "panels.workflow.activatedWithNotes" : "ワークフローを有効にしました。{notes}",
       "panels.workflow.deactivated" : "ワークフロー「{name}」を無効にし、付与した権限を取り消しました。",
@@ -3809,6 +3908,8 @@
       "panels.confirmation.removeOrgMembershipPositionsSeparator" : ", ",
       "panels.confirmation.removeUserImpact" : "Retire l'utilisateur sélectionné de ce domaine et supprime ses appartenances, affectations organisationnelles et attributions de rôles.",
       "panels.confirmation.revokeUserApiKeyImpact" : "Révoque immédiatement toutes les clés API du membre. Les appels qui les utilisent cessent de fonctionner.",
+      "GeneralSettings.save.failed" : "Impossible d’enregistrer les paramètres généraux.",
+      "GeneralSettings.save.label" : "Enregistrer les paramètres généraux",
       "panels.workflow.activated" : "Processus « {name} » activé. Ses étapes accordent désormais les autorisations.",
       "panels.workflow.activatedWithNotes" : "Processus activé. {notes}",
       "panels.workflow.deactivated" : "Processus « {name} » désactivé. Ses autorisations ont été révoquées.",
@@ -3937,6 +4038,8 @@
       "panels.confirmation.removeOrgMembershipPositionsSeparator" : ", ",
       "panels.confirmation.removeUserImpact" : "Entfernt den ausgewählten Benutzer aus dieser Domäne und löscht Domänenmitgliedschaften, Organisationszuordnungen und Rollenzuweisungen.",
       "panels.confirmation.revokeUserApiKeyImpact" : "Widerruft sofort alle API-Schlüssel des Mitglieds. Aufrufe mit diesen Schlüsseln funktionieren danach nicht mehr.",
+      "GeneralSettings.save.failed" : "Die allgemeinen Einstellungen konnten nicht gespeichert werden.",
+      "GeneralSettings.save.label" : "Allgemeine Einstellungen speichern",
       "panels.workflow.activated" : "Workflow „{name}“ aktiviert. Seine Schritte erteilen jetzt Berechtigungen.",
       "panels.workflow.activatedWithNotes" : "Workflow aktiviert. {notes}",
       "panels.workflow.deactivated" : "Workflow „{name}“ deaktiviert. Seine Berechtigungen wurden entzogen.",
@@ -4065,6 +4168,8 @@
       "panels.confirmation.removeOrgMembershipPositionsSeparator" : ", ",
       "panels.confirmation.removeUserImpact" : "Rimuove l'utente selezionato da questo dominio ed elimina le sue appartenenze, collocazioni organizzative e assegnazioni di ruoli.",
       "panels.confirmation.revokeUserApiKeyImpact" : "Revoca immediatamente tutte le chiavi API del membro. Le chiamate che le usano smettono di funzionare.",
+      "GeneralSettings.save.failed" : "Impossibile salvare le impostazioni generali.",
+      "GeneralSettings.save.label" : "Salva le impostazioni generali",
       "panels.workflow.activated" : "Flusso «{name}» attivato. I passaggi ora concedono i permessi.",
       "panels.workflow.activatedWithNotes" : "Flusso attivato. {notes}",
       "panels.workflow.deactivated" : "Flusso «{name}» disattivato. Le sue autorizzazioni sono state revocate.",
@@ -4193,6 +4298,8 @@
       "panels.confirmation.removeOrgMembershipPositionsSeparator" : ", ",
       "panels.confirmation.removeUserImpact" : "يزيل المستخدم المحدد من هذا النطاق ويمسح عضويات النطاق والانتماءات التنظيمية وتعيينات الأدوار الخاصة به.",
       "panels.confirmation.revokeUserApiKeyImpact" : "يلغي جميع مفاتيح API الخاصة بالعضو فوراً، وتتوقف الاستدعاءات التي تستخدمها عن العمل.",
+      "GeneralSettings.save.failed" : "تعذّر حفظ الإعدادات العامة",
+      "GeneralSettings.save.label" : "حفظ الإعدادات العامة",
       "panels.workflow.activated" : "تم تفعيل سير العمل «{name}» وأصبحت خطواته تمنح الأذونات.",
       "panels.workflow.activatedWithNotes" : "تم تفعيل سير العمل. {notes}",
       "panels.workflow.deactivated" : "تم إلغاء تفعيل سير العمل «{name}» وسحب أذوناته.",

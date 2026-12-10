@@ -294,7 +294,6 @@ export const zhTW = {
   "panels.externalMcp.impact.affectedAgents": "目前引用它的智慧體：{names}。",
   "panels.simplePages.diagnosisAgent": "維運診斷",
   "panels.simplePages.defaultBuilderAgentName": "應用建構",
-  "panels.simplePages.saveGeneral": "儲存一般設定",
   "panels.simplePages.invalidGeneral": "請輸入有效的設定值。",
   "panels.simplePages.builderDescription": "應用設計、程式碼產生與發布對話",
   "panels.simplePages.diagnosisDescription": "依據日誌與執行紀錄診斷問數和分析中的問題，並提供處理建議。",

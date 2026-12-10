@@ -1,4 +1,4 @@
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import {
   mountPanel,
   panelAddress,
@@ -441,13 +441,6 @@ await mountPanel({
       notify({ kind: "success", text: t("profile.saved") });
     }
 
-    async function onRemoveDone(outcome) {
-      if (outcome?.kind !== "success") return;
-      instance.state.setState({ selected: null, tab: null });
-      await nextTick();
-      void navigate(state.value.catalogPath);
-    }
-
     async function goToPolicies() {
       if (editDraft.value?.dirty && confirmLeaveUnsaved && !(await confirmLeaveUnsaved())) return;
       void navigate(state.value.policiesPath);
@@ -478,7 +471,6 @@ await mountPanel({
       requestGoBack,
       setTab,
       onEditSaved,
-      onRemoveDone,
       goToPolicies,
       closeMoreActions,
       retry,

@@ -138,12 +138,6 @@ await mountPanel({
       instance.refreshObjects();
     }
 
-    function onDeleteDone(event) {
-      if (event?.outcome?.kind === "success") {
-        void navigate(state.value.catalogPath);
-      }
-    }
-
     // ---- Edit name & description modal ----
     const editingMeta = computed(() => state.value.editingMeta === true);
     const editMetaDraft = usePanelFormDraft("editMetaForm", { when: editingMeta });
@@ -295,7 +289,6 @@ await mountPanel({
       closeMoreActions,
       requestGoBack,
       retry,
-      onDeleteDone,
       editingMeta,
       editMetaDraft,
       openEditMeta,

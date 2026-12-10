@@ -14,6 +14,7 @@ export const CHECK_EXTERNAL_MCP_SERVICE = "externalMcp.check";
 export const DELETE_EXTERNAL_MCP_SERVICE = "externalMcp.delete";
 export const AUDIT_LOG = "platform:AuditLog";
 export const GENERAL_SETTINGS = "platform:GeneralSettings";
+export const SAVE_GENERAL_SETTINGS = `${GENERAL_SETTINGS}.save`;
 export const DATA_ADAPTER_CONFIG = "platform:DataAdapterConfig";
 export const MODEL_CONNECTION = "platform:ModelConnection";
 export const MODEL_ENTRY = "platform:ModelEntry";

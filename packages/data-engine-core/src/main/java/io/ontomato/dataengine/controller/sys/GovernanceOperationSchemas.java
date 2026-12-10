@@ -4,6 +4,8 @@ import com.alibaba.fastjson2.JSONObject;
 import java.util.List;
 
 import static com.alibaba.fastjson2.JSONObject.of;
+import static io.ontomato.dataengine.paneloperations.PanelOperationSchemas.formSaveInput;
+import static io.ontomato.dataengine.paneloperations.PanelOperationSchemas.runtimeObject;
 
 /** JSON Schema shapes shared by the governance operation declarations. */
 final class GovernanceOperationSchemas {
@@ -13,9 +15,7 @@ final class GovernanceOperationSchemas {
     static final JSONObject COUNT = of("type", "integer", "minimum", 0);
     static final JSONObject EMPTY = schema(of());
     static final JSONObject SAVED_ID = object(of("id", ID), true, "id").fluentPut("$schema", DIALECT);
-    static final JSONObject SAVE = schema(of(
-            "values", runtimeObject("#/properties/values/additionalProperties"),
-            "submittedFields", array(of("type", "string", "pattern", "^(?:\\/(?:[^~/]|~[01])*)+$"))), "values");
+    static final JSONObject SAVE = formSaveInput();
     static final JSONObject JSON_RESULT = schema(of(
             "kind", of("type", "string", "const", "json"),
             "value", runtimeObject("#/properties/value/additionalProperties")), "kind", "value");
@@ -44,12 +44,6 @@ final class GovernanceOperationSchemas {
 
     private static JSONObject ref(String pointer) {
         return of("$ref", pointer);
-    }
-
-    private static JSONObject runtimeObject(String valuePointer) {
-        return of("type", "object", "additionalProperties", of("anyOf", List.of(
-                of("type", "null"), BOOLEAN, of("type", "number"), of("type", "string"),
-                array(ref(valuePointer)), of("type", "object", "additionalProperties", ref(valuePointer)))));
     }
 
     static JSONObject pendingSummary() {
