@@ -22,6 +22,7 @@ final class FunctionPanelOperations {
     private static final String BUNDLE = "function_panel";
     private static final String COPY = "panels.function.";
     private static final String DELETE_IMPACT = "panels.confirmation.deleteFunctionImpact";
+    private static final String EXPLAIN_REFUSED = "FUNCTION_EXPLAIN_DRAFT_REFUSED";
     private static final String DIALECT = "http://json-schema.org/draft-07/schema#";
     private static final JSONObject DRAFT = of("source", "draft");
     private static final JSONObject SELECTED = of("source", "input", "input", "function");
@@ -100,8 +101,8 @@ final class FunctionPanelOperations {
         return operation("functions.explainDraft", "explainDraft", "action", "read", DRAFT, input, result)
                 .fluentPut("readTarget", "optionalFormTarget")
                 .fluentPut("targetTypes", of("platformTypes", List.of(TYPE, METRIC)))
-                .fluentPut("request", request(PATH + "/explain-draft", "FUNCTION_EXPLAIN_DRAFT_REFUSED", "explainDraftRefused")
-                        .fluentPut("body", "call").fluentPut("response", "readResult"));
+                .fluentPut("request", of("path", PATH + "/explain-draft", "body", "call", "response", "readResult",
+                        "httpErrors", "ownerCode"));
     }
 
     private static JSONObject operation(String id, String label, String kind, String effect,
@@ -159,12 +160,26 @@ final class FunctionPanelOperations {
     }
 
     static JSONObject filesRequired() {
-        return badRequest("FUNCTION_FILES_REQUIRED", "filesRequired");
+        return explainError("FUNCTION_FILES_REQUIRED", text("filesRequired"));
+    }
+
+    static JSONObject explainRefusal(JSONObject reply) {
+        String code = reply.getString("code");
+        String message = reply.getString("message");
+        return explainError(code == null ? EXPLAIN_REFUSED : code,
+                message == null ? text("explainDraftRefused") : message);
+    }
+
+    static JSONObject explainError(String code, String message) {
+        return of("error", of("code", code, "message", message));
     }
 
     private static JSONObject badRequest(String code, String message) {
-        return of("success", false, "code", code, "message", ResourceBundle.getBundle(BUNDLE, Locale.ENGLISH)
-                .getString(COPY + message));
+        return of("success", false, "code", code, "message", text(message));
+    }
+
+    private static String text(String key) {
+        return ResourceBundle.getBundle(BUNDLE, Locale.ENGLISH).getString(COPY + key);
     }
 
     static JSONObject saveBody(SaveInput input, String id) {

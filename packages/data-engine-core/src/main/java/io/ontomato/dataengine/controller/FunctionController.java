@@ -165,15 +165,24 @@ public class FunctionController {
 			@RequestHeader(value = ControllerConst.LANG_HEADER_KEY, defaultValue = "en") String lang,
 			@RequestBody FunctionPanelOperations.ExplainCall call) {
 		if (call.input() == null || call.input().draft() == null || call.input().parameters() == null) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A draft and parameters are required");
+			return ResponseEntity.badRequest().body(
+					FunctionPanelOperations.explainError("INVALID_REQUEST", "A draft and parameters are required"));
 		}
-		var body = FunctionPanelOperations.explainBody(call);
-		if (body == null) return ResponseEntity.badRequest().body(FunctionPanelOperations.filesRequired());
-		var response = explainDraft(lang, body);
-		if (response.getBooleanValue("success")) {
+		try {
+			var body = FunctionPanelOperations.explainBody(call);
+			if (body == null) return ResponseEntity.badRequest().body(FunctionPanelOperations.filesRequired());
+			var response = explainDraft(lang, body);
+			if (!response.getBooleanValue("success")) {
+				return ResponseEntity.unprocessableEntity().body(FunctionPanelOperations.explainRefusal(response));
+			}
 			response.put("data", JSONObject.of("kind", "json", "value", response.get("data")));
+			return ResponseEntity.ok(response);
+		} catch (ResponseStatusException error) {
+			if (error.getStatusCode().value() == 403) throw error;
+			// The original panel client preserves the status of an unsuccessful owner request.
+			return ResponseEntity.status(error.getStatusCode()).body(FunctionPanelOperations.explainError(
+					"OWNER_UNAVAILABLE", "Owner request failed: /function/explainDraft"));
 		}
-		return ResponseEntity.ok(response);
 	}
 
 	@PostMapping("/function/explainDraft")

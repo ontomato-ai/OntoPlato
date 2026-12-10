@@ -287,13 +287,32 @@ class FunctionPanelEndpointTest {
     ReflectionTestUtils.setField(controller, "explanationService", explainer);
     var invalidFiles = perform("/internal/panel/function/explain-draft", """
         {"target":{"kind":"draft"},"input":{"draft":{"files":[]},"parameters":{}}}""", 400);
-    assertEquals("FUNCTION_FILES_REQUIRED", invalidFiles.getString("code"));
+    assertEquals("FUNCTION_FILES_REQUIRED", invalidFiles.getJSONObject("error").getString("code"));
 
     var invalidOperation = perform("/internal/panel/function/explain-draft", """
         {"target":{"kind":"draft"},"input":{"draft":{"operation":"OPERATION_PRODUCT",
-         "files":[{"path":"main.py","content":"# ontomato-python:2"}]},"parameters":{}}}""");
-    assertEquals("FUNCTION_OPERATION_INVALID", invalidOperation.getString("code"));
+         "files":[{"path":"main.py","content":"# ontomato-python:2"}]},"parameters":{}}}""", 422);
+    assertEquals("FUNCTION_OPERATION_INVALID", invalidOperation.getJSONObject("error").getString("code"));
     verifyNoInteractions(explainer);
+  }
+
+  @Test
+  void panelDraftKeepsTheUncodedOwnerFailureAndMissingTargetDistinct() throws Exception {
+    var explainer = mock(FunctionCodeExplanationService.class);
+    ReflectionTestUtils.setField(controller, "explanationService", explainer);
+    when(explainer.explainDraft(anyString(), anyList(), anyList(), isNull(), any(), eq("en")))
+        .thenThrow(new IllegalStateException("Explanation unavailable"));
+    var draft = """
+        "input":{"draft":{"files":[{"path":"main.py","content":"# ontomato-python:2"}]},"parameters":{}}
+        """;
+    var failure = perform("/internal/panel/function/explain-draft", "{" + draft + "}", 422).getJSONObject("error");
+    assertEquals("FUNCTION_EXPLAIN_DRAFT_REFUSED", failure.getString("code"));
+    assertEquals("Explanation unavailable", failure.getString("message"));
+
+    var missing = perform("/internal/panel/function/explain-draft", """
+        {"target":{"kind":"object","objectType":"platform:Function","primaryKey":"missing"},
+        """ + draft + "}", 404);
+    assertEquals("OWNER_UNAVAILABLE", missing.getJSONObject("error").getString("code"));
   }
 
   @Test
