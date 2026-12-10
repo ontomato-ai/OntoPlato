@@ -178,14 +178,17 @@ separators: ontology, business, platform settings. Applications own columns, hea
 the product's mark, not an application's: the current application is named by its row and its own header.
 
 An edition may assign a product name as the application's primary identity. Keep functional names in the platform
-rail. When the application has a menu column, place its product name above that column's functional title and show the
-functional title as small secondary text. Without a menu column, place the product name at the far start of the content
+rail. In menu columns and compact navigation, place the product name and the small secondary functional name on one
+line, separated by a short, subtle vertical rule. Keep the product name intact; truncate long functional names with
+an ellipsis and expose the full name on hover. Without a menu column, place the product name at the far start of the content
 header, separated from the functional context by a subtle vertical rule. Stack the small functional title above its
 description rather than running all three names and descriptions together. The vertical rule is a short centered
 accent, not a line stretched to the description's height. Menu headings use a quiet bottom rule before their navigation
-entries. The agent platform keeps its product and functional names together and presents its agent picker as a compact
+entries. The agent platform uses the same inline heading and presents its agent picker as a compact
 input underneath, not another heading. Preserve record titles, back links, agent pickers and
-page commands. Show the identity once per active application, including when a menu mounts after its page, and omit it
+page commands. Use the same heading inset across menu columns. On narrow screens, keep the identity in the visible
+navigation bar or open drawer. Show the identity once per active application, following the visible page rather than
+a cached hidden page, including when a menu mounts after its page, and omit it
 for applications without an assigned product name or when access is blocked. Chinese interfaces show the Chinese
 product name prominently with its English name in supporting text; other languages use the English product name.
 On narrow screens a Chinese interface may omit the English name. Use existing theme tokens in light and dark modes.
