@@ -55,6 +55,7 @@ export const EXPECTED_MANIFEST_SKILLS = new Set([
 
 export const VALID_CALLBACKS = new Set([
   "retrieval",
+  "retrieval-session",
   "knowledge-submit",
   "governance",
   "page-control",

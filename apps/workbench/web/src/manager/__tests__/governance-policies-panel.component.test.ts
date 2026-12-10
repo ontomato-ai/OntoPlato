@@ -1017,7 +1017,10 @@ async function mountDetailPanel(options: {
     translate: (key, params) => workbenchI18n().global.t(key, params ?? {}),
     navigate: navigateMock,
     expandPageComposer: () => {},
-    confirmOperation: async (preparation: { intentId: string; operationId: string }) => {
+    confirmOperation: async (
+      preparation: { intentId: string; operationId: string },
+      hooks?: { onDispatched?: (response: never) => void },
+    ) => {
       const last = dispatchedCalls.at(-1);
       const call = (
         last?.invocation as {
@@ -1046,14 +1049,17 @@ async function mountDetailPanel(options: {
       }
 
       if (preparation.operationId.endsWith(".delete")) {
-        return {
-          decision: "confirm" as const,
-          response: {
-            kind: "dispatched" as const,
-            intentId: preparation.intentId,
-            outcome: { kind: "success" as const, message: "权限策略已删除", data: {} as Record<string, string | boolean> },
-          },
+        // As the platform host does: what the owner reports removed reaches the page before the receipt returns.
+        const removed = { objectType: PERMISSION_POLICY, primaryKey: policy.id };
+        const affected = { objects: [removed], objectTypes: [PERMISSION_POLICY], removed: [removed] };
+        const response = {
+          kind: "dispatched" as const,
+          intentId: preparation.intentId,
+          outcome: { kind: "success" as const, message: "权限策略已删除", data: {} as Record<string, string | boolean>, affected },
         };
+        hooks?.onDispatched?.(response as never);
+        mounted?.refresh(null, affected);
+        return { decision: "confirm" as const, response };
       }
 
       if (preparation.operationId === "policyAccess.grantEntries") {

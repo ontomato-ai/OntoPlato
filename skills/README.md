@@ -29,7 +29,7 @@ Inside a running OntoPlato deployment, open **Ontology Manager → Skills** (`/o
 | --- | --- | --- | --- | --- |
 | `ontoplato-query` | 本体查询 | OntoPlato Query | Query ontology schema, DSL, values, knowledge, and published metrics | `callbacks: ["retrieval"]`, `selectionScope: "all"` |
 | `ontoplato-analyst` | 数据分析 | OntoPlato Analyst | Delegate data retrieval, reuse metrics, and present evidence-backed answers | — |
-| `ontoplato-data-retrieval` | 数据提取 | OntoPlato Data Retrieval | Deliver verified `.dataset.json` files from DSL or Python packages | `callbacks: []`, `selectionScope: "system-only"` |
+| `ontoplato-data-retrieval` | 数据提取 | OntoPlato Data Retrieval | Deliver verified `.dataset.json` files from DSL or Python packages | `callbacks: ["retrieval-session"]` (the retriever's own session; runs that cannot provide it do not load the skill), `selectionScope: "system-only"` |
 | `ontoplato-chart` | 图表制作 | OntoPlato Chart | Generate `.chart.json` charts, WGS-84 point maps, and China province choropleths | — |
 | `ontoplato-report` | 分析报告 | OntoPlato Report | Produce evidence-based Markdown reports and on-demand PPTX decks | — |
 | `ontoplato-knowledge-submit` | 知识提交 | OntoPlato Knowledge Submit | Submit user-confirmed business scope as pending business knowledge | `callbacks: ["knowledge-submit"]`, `selectionScope: "all"` |

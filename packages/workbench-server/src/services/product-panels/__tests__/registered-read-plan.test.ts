@@ -1688,9 +1688,10 @@ it("separately admits the content and frame skill library reads without opening 
 
 it("uses the P1 skill editor decision for a draft and the stored agent before reading the picker", async () => {
   const agentId = "11111111-1111-4111-8111-111111111111";
-  const agent = vi.spyOn(await import("../../assistant/definitions"), "readAgentDefinitionRow").mockResolvedValue({
-    id: agentId, domain_id: viewer.domainId, owner_id: "stored-agent-author",
-  } as Awaited<ReturnType<typeof import("../../assistant/definitions").readAgentDefinitionRow>>);
+  const agent = vi.spyOn(await import("../../assistant/definitions"), "readSkillTargetAgent").mockResolvedValue({
+    agent: { id: agentId, domain_id: viewer.domainId, owner_id: "stored-agent-author" },
+    systemAgent: false,
+  } as Awaited<ReturnType<typeof import("../../assistant/definitions").readSkillTargetAgent>>);
   const selected = { namespace: { kind: "domain" as const, domainId: viewer.domainId }, name: "stored-skill" };
   const unavailable = { namespace: { kind: "provider" as const, provider: "product-panels" }, name: "retired-page" };
   const catalog = vi.spyOn(await import("../../assistant/skills"), "assistantSkillCatalog")
@@ -1732,7 +1733,7 @@ it("uses the P1 skill editor decision for a draft and the stored agent before re
 });
 
 it("asks the retriever's own policy facts for its skills and resolves its system skills as its own", async () => {
-  const agent = vi.spyOn(await import("../../assistant/definitions"), "readAgentDefinitionRow");
+  const agent = vi.spyOn(await import("../../assistant/definitions"), "readSkillTargetAgent");
   const reserved = { namespace: { kind: "provider" as const, provider: "platform" }, name: "ontoplato-data-retrieval" };
   const catalog = vi.spyOn(await import("../../assistant/skills"), "assistantSkillCatalog").mockResolvedValue({ skills: [{
     skill: reserved, title: "Data retrieval", description: "Deliver datasets", unavailable: { reason: "Reserved for system agents" },

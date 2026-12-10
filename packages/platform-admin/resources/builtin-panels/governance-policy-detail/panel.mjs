@@ -1,4 +1,4 @@
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import {
   mountPanel,
   panelAddress,
@@ -73,7 +73,7 @@ function fieldNameOf(pointer) {
 await mountPanel({
   setup() {
     const ctx = usePanelContext();
-    const { instance, navigate, navigateBack, notify } = ctx;
+    const { instance, navigateBack, notify } = ctx;
     const { state } = instance;
     const t = ctx.t ?? ((key) => key);
 
@@ -841,10 +841,6 @@ await mountPanel({
       moreActionsOpen.value = false;
     }
 
-    function navigateToCatalog() {
-      void navigate(state.values.value.catalogPath);
-    }
-
     function goBack() {
       void navigateBack(state.values.value.catalogPath);
     }
@@ -857,14 +853,6 @@ await mountPanel({
       baselineValues = null;
       addedDataClasses.value = [];
       notify({ kind: "success", text: t("detail.saved") });
-    }
-
-    async function onDeleteDone(outcome) {
-      if (outcome?.kind !== "success") return;
-      instance.forms.discardAll(["policyForm"]);
-      if (selectedKey.value) state.set("selected", null);
-      await nextTick();
-      navigateToCatalog();
     }
 
     // -------------------------------------------------------------------------
@@ -1284,7 +1272,6 @@ await mountPanel({
       roleDetailHref,
       retry,
       onSaved,
-      onDeleteDone,
       candidateKey,
       scopeKindOptions,
       isRelativeScope,

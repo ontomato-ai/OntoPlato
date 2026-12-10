@@ -26,7 +26,8 @@ await mountPanel({
   setup() {
     const { instance, navigate } = usePanelContext();
     const refused = ref("");
-    const go = (address) => navigate(address).catch((reason) => { refused.value = reason.message; });
+    const refusal = ref("");
+    const go = (address) => navigate(address).catch((reason) => { refused.value = reason.message; refusal.value = reason.name; });
     const clearAndGo = (address) => {
       instance.state.set("creating", false);
       void go(address);
@@ -35,7 +36,7 @@ await mountPanel({
       h("button", { class: "go-nowhere", onClick: () => go("/nowhere/at-all") }),
       h("button", { class: "go-home", onClick: () => go("/home") }),
       h("button", { class: "clear-and-go-home", onClick: () => clearAndGo("/home") }),
-      h("output", refused.value),
+      h("output", { "data-refusal": refusal.value }, refused.value),
     ]);
   },
 });
@@ -82,6 +83,9 @@ it("opens a page the platform has, and says which address it cannot open without
     expect(said).toContain("/nowhere/at-all");
     // The panel's code is refused with the reason the reader was told, and the reader stays on the panel's page.
     await vi.waitFor(() => expect(element.querySelector(".panel-host-coded output")?.textContent).toBe(said));
+    // The refusal comes marked as one the host has already said, so a caller does not say it again.
+    expect(element.querySelector(".panel-host-coded output")?.getAttribute("data-refusal")).toBe("PanelNavigationRefused");
+    expect(document.querySelectorAll(".el-message")).toHaveLength(1);
     expect(router.currentRoute.value.path).toBe(use.path);
 
     element.querySelector<HTMLButtonElement>(".panel-host-coded .go-home")!.click();

@@ -13,6 +13,7 @@ import cn.dev33.satoken.context.model.*;
 import cn.dev33.satoken.dao.SaTokenDaoDefaultImpl;
 import cn.dev33.satoken.filter.SaServletFilter;
 import cn.dev33.satoken.jwt.StpLogicJwtForSimple;
+import cn.dev33.satoken.spring.SaTokenContextRegister;
 import cn.dev33.satoken.stp.StpUtil;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
@@ -564,11 +565,13 @@ public class DomainIdentityContractTest {
             BaseConfiguration config = new BaseConfiguration();
             config.setSSOProps(props);
             var method = BaseConfiguration.class.getDeclaredMethod("getSaServletFilter", SSOProps.class, UserSvc.class,
-                    WorkbenchServiceAuthentication.class, io.ontomato.dataengine.service.PraxisServiceAuthentication.class);
+                    WorkbenchServiceAuthentication.class, io.ontomato.dataengine.service.PraxisServiceAuthentication.class,
+                    SaTokenContextRegister.class);
             method.setAccessible(true);
             return (SaServletFilter) method.invoke(config, props, userSvc,
                     new WorkbenchServiceAuthentication(serviceToken),
-                    new io.ontomato.dataengine.service.PraxisServiceAuthentication(praxisToken));
+                    new io.ontomato.dataengine.service.PraxisServiceAuthentication(praxisToken),
+                    new SaTokenContextRegister());
         }
         public void request(String token, String path) {
             headers.clear(); if (token != null) headers.put("tk", token);

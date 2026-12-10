@@ -42,6 +42,7 @@ const stateRows = [
   ["deepLink", "No (`false`)", "`true` carries the field in the page address as its own query parameter. Which fields may set it: [URL parameters](recipes/url-parameters.md)."],
   ["external", "No (`false`)", "`true` exposes the field as an input and output port of this panel: a panel that places it with `target: { panelId }` wires it in `inputs`/`outputs`, and an application entry sets it through `panelUses[].inputs` (`{ literal }` or `{ frameState }`)."],
   ["personal", "No (`false`)", "`true` keeps the field's value for each reader and restores it when the reader opens the panel again; the address and the entry's inputs still win."],
+  ["leaveWhenRemoved", "No", "Only on an `object` or `object-union` field holding what a detail page is about: the name of a `string` state field (usually an `external` `catalogPath` the application entry sets) holding the address the page opens once a write this panel runs reports that object removed. A cancel, refusal or failure, a removal of another object, a write from another page, and a receipt arriving after the page moved on stay put."],
 ];
 const projectionRows = [
   ["name", "Yes", "Display name of the projection."],

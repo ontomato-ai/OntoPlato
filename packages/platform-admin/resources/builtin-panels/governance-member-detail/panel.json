@@ -6,7 +6,8 @@
           "kind": "object",
           "objectType": "platform:User"
         },
-        "deepLink": true
+        "deepLink": true,
+        "leaveWhenRemoved": "catalogPath"
       },
       "tab": {
         "type": {

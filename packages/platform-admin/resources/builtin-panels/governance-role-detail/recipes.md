@@ -23,5 +23,5 @@
 ## Edit name & description or delete
 
 1. Click **Edit name & description** in the page header to update `/roleName` and `/roleDesc` via `platform:Role.save`.
-2. Open the `···` menu in the page header to delete the role via `roles.delete`.
+2. Open the `···` menu in the page header to delete the role via `roles.delete`; once deleted, the page returns to `<catalogPath>`.
 3. The reserved domain-member role is read-only: a top banner explains that it is managed by the domain lifecycle, and edit/add/remove controls are omitted.

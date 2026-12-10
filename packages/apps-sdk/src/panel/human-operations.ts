@@ -1,6 +1,6 @@
 import {
   panelHumanOperationPreparationSchema, panelOperationDescriptorResponseSchema, readPanelOperationResponseSchema,
-  type PanelAgentRunRef, type PanelHumanOperationPreparation, type PanelOperationConfirmationResult, type PanelLocalConfirmationRequest, type PanelUseRef,
+  type PanelAgentRunRef, type PanelHumanOperationDispatchResponse, type PanelHumanOperationPreparation, type PanelOperationConfirmationResult, type PanelLocalConfirmationRequest, type PanelUseRef,
 } from "@ontomato/contracts/panel-agent";
 import type { PanelCandidateOperationSource } from "@ontomato/contracts/panel-host";
 import { PREVIEW_WRITE_FORBIDDEN, PREVIEW_WRITE_MESSAGE } from "@ontomato/contracts/execution-context";
@@ -90,6 +90,11 @@ export interface ConfirmPanelOperationHooks {
   skipDialog?: boolean;
   /** Final verification invoked right before sending POST /dispatch so no async gap can slip past staleness checks. */
   beforeDispatch?: () => Promise<void> | void;
+  /**
+   * Called with the owner's answer once the write is dispatched, before the changes it reports reach the page: the page
+   * still shows what it showed while the write ran.
+   */
+  onDispatched?: (response: PanelHumanOperationDispatchResponse) => void;
 }
 
 /** What the host does with a prepared write: confirms it where it must and dispatches it once, or the reader cancels. */

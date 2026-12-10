@@ -68,7 +68,6 @@ import java.util.Set;
 import java.util.TreeSet;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.AbstractBeanDefinition;
-import org.springframework.boot.CommandLineRunner;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Primary;
@@ -177,7 +176,6 @@ class DataEngineAccessBaselineTest {
                     SaManager.setSaTokenDao(new SaTokenDaoDefaultImpl());
                     SaManager.setSaTokenContext(new SaTokenContextForSpringInJakartaServlet());
                     StpUtil.setStpLogic(new StpLogic("login"));
-                    context.getBean("saCustomRegister", CommandLineRunner.class).run();
                     var filter = context.getBean(SaServletFilter.class);
                     var publicQueryPaths = OntologyQueryOpenApi.dataEnginePaths();
                     for (var entry : methods.getHandlerMethods().entrySet()) {

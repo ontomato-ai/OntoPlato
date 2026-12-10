@@ -6,7 +6,8 @@
           "kind": "object",
           "objectType": "platform:Role"
         },
-        "deepLink": true
+        "deepLink": true,
+        "leaveWhenRemoved": "catalogPath"
       },
       "tab": {
         "type": {

@@ -2891,6 +2891,97 @@
     "impact" : {
       "summaryKey" : "panels.confirmation.deleteOrgGrantImpact"
     }
+  }, {
+    "id" : "platform:GeneralSettings.save",
+    "objectType" : "platform:GeneralSettings",
+    "labelKey" : "GeneralSettings.save.label",
+    "kind" : "form.save",
+    "effect" : "write",
+    "target" : {
+      "source" : "draft"
+    },
+    "batch" : false,
+    "permission" : [ "settings.general.read", "settings.general.change" ],
+    "fixedForm" : {
+      "primaryKey" : "general",
+      "read" : "form"
+    },
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "values" : {
+          "type" : "object",
+          "additionalProperties" : {
+            "anyOf" : [ {
+              "type" : "null"
+            }, {
+              "type" : "boolean"
+            }, {
+              "type" : "number"
+            }, {
+              "type" : "string"
+            }, {
+              "type" : "array",
+              "items" : {
+                "$ref" : "#/properties/values/additionalProperties"
+              }
+            }, {
+              "type" : "object",
+              "additionalProperties" : {
+                "$ref" : "#/properties/values/additionalProperties"
+              }
+            } ]
+          }
+        },
+        "submittedFields" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string",
+            "pattern" : "^(?:\\/(?:[^~/]|~[01])*)+$"
+          }
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "values" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "additionalProperties" : {
+        "anyOf" : [ {
+          "type" : "null"
+        }, {
+          "type" : "boolean"
+        }, {
+          "type" : "number"
+        }, {
+          "type" : "string"
+        }, {
+          "type" : "array",
+          "items" : {
+            "$ref" : "#/additionalProperties"
+          }
+        }, {
+          "type" : "object",
+          "additionalProperties" : {
+            "$ref" : "#/additionalProperties"
+          }
+        } ]
+      },
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "request" : {
+      "path" : "/businessConfig/saveGeneral",
+      "body" : "input",
+      "failureCode" : "GENERAL_SETTINGS_SAVE_FAILED",
+      "failureKey" : "GeneralSettings.save.failed"
+    },
+    "result" : {
+      "objectTypes" : [ "platform:GeneralSettings" ],
+      "objects" : [ {
+        "from" : "target"
+      } ]
+    }
   } ],
   "locales" : {
     "en" : {
@@ -2994,7 +3085,9 @@
       "panels.confirmation.removeOrgMembershipImpactNoPositions" : "This removes the member from this organization (no positions held in it). Only this organization membership is removed; memberships and positions in other organizations are kept.",
       "panels.confirmation.removeOrgMembershipPositionsSeparator" : ", ",
       "panels.confirmation.removeUserImpact" : "This removes the selected user from this domain and clears their domain memberships, organization placements, and role assignments.",
-      "panels.confirmation.revokeUserApiKeyImpact" : "This revokes all of the member's API keys immediately. Calls that use them stop working."
+      "panels.confirmation.revokeUserApiKeyImpact" : "This revokes all of the member's API keys immediately. Calls that use them stop working.",
+      "GeneralSettings.save.failed" : "Unable to save general settings",
+      "GeneralSettings.save.label" : "Save general settings"
     },
     "zh-CN" : {
       "panels.governance.error.addDomainMember" : "属主无法将账号加入域",
@@ -3097,7 +3190,9 @@
       "panels.confirmation.removeOrgMembershipImpactNoPositions" : "此操作仅将该成员移出本组织（该成员在本组织无岗位任职），保留其在其他组织的归属与任职。",
       "panels.confirmation.removeOrgMembershipPositionsSeparator" : "、",
       "panels.confirmation.removeUserImpact" : "此操作将把所选成员移出当前域，并清除其域成员身份、组织归属和角色分配。",
-      "panels.confirmation.revokeUserApiKeyImpact" : "此操作将立即吊销该成员的全部 API 密钥，使用这些密钥的调用会立即失效。"
+      "panels.confirmation.revokeUserApiKeyImpact" : "此操作将立即吊销该成员的全部 API 密钥，使用这些密钥的调用会立即失效。",
+      "GeneralSettings.save.failed" : "无法保存通用设置。",
+      "GeneralSettings.save.label" : "保存通用设置"
     },
     "zh-TW" : {
       "panels.governance.error.addDomainMember" : "屬主無法將帳號加入網域",
@@ -3200,7 +3295,9 @@
       "panels.confirmation.removeOrgMembershipImpactNoPositions" : "此操作僅將該成員移出本組織（該成員在本組織無職位任職），保留其在其他組織的歸屬與任職。",
       "panels.confirmation.removeOrgMembershipPositionsSeparator" : "、",
       "panels.confirmation.removeUserImpact" : "此操作會將所選成員移出目前域，並清除其域成員身分、組織歸屬與角色指派。",
-      "panels.confirmation.revokeUserApiKeyImpact" : "此操作會立即撤銷該成員的全部 API 金鑰，使用這些金鑰的呼叫會立即失效。"
+      "panels.confirmation.revokeUserApiKeyImpact" : "此操作會立即撤銷該成員的全部 API 金鑰，使用這些金鑰的呼叫會立即失效。",
+      "GeneralSettings.save.failed" : "無法儲存一般設定。",
+      "GeneralSettings.save.label" : "儲存一般設定"
     },
     "ja" : {
       "panels.governance.error.addDomainMember" : "オーナーがアカウントをドメインに追加できませんでした",
@@ -3303,7 +3400,9 @@
       "panels.confirmation.removeOrgMembershipImpactNoPositions" : "このメンバーを本組織から外します（本組織での役職はありません）。他の組織への所属と役職は保持されます。",
       "panels.confirmation.removeOrgMembershipPositionsSeparator" : "、",
       "panels.confirmation.removeUserImpact" : "選択したメンバーをこのドメインから削除し、ドメイン所属・組織所属・ロール割り当てを解除します。",
-      "panels.confirmation.revokeUserApiKeyImpact" : "このメンバーのすべての API キーを直ちに失効させます。これらのキーを使う呼び出しはすぐに使えなくなります。"
+      "panels.confirmation.revokeUserApiKeyImpact" : "このメンバーのすべての API キーを直ちに失効させます。これらのキーを使う呼び出しはすぐに使えなくなります。",
+      "GeneralSettings.save.failed" : "一般設定を保存できませんでした。",
+      "GeneralSettings.save.label" : "一般設定を保存"
     },
     "fr" : {
       "panels.governance.error.addDomainMember" : "Le propriétaire n’a pas pu ajouter le compte au domaine",
@@ -3406,7 +3505,9 @@
       "panels.confirmation.removeOrgMembershipImpactNoPositions" : "Retire uniquement le membre de cette organisation (aucun poste occupé dans celle-ci). Les appartenances et postes dans les autres organisations sont conservés.",
       "panels.confirmation.removeOrgMembershipPositionsSeparator" : ", ",
       "panels.confirmation.removeUserImpact" : "Retire l'utilisateur sélectionné de ce domaine et supprime ses appartenances, affectations organisationnelles et attributions de rôles.",
-      "panels.confirmation.revokeUserApiKeyImpact" : "Révoque immédiatement toutes les clés API du membre. Les appels qui les utilisent cessent de fonctionner."
+      "panels.confirmation.revokeUserApiKeyImpact" : "Révoque immédiatement toutes les clés API du membre. Les appels qui les utilisent cessent de fonctionner.",
+      "GeneralSettings.save.failed" : "Impossible d’enregistrer les paramètres généraux.",
+      "GeneralSettings.save.label" : "Enregistrer les paramètres généraux"
     },
     "de" : {
       "panels.governance.error.addDomainMember" : "Der zuständige Dienst konnte das Konto nicht zur Domäne hinzufügen",
@@ -3509,7 +3610,9 @@
       "panels.confirmation.removeOrgMembershipImpactNoPositions" : "Entfernt das Mitglied nur aus dieser Organisation (keine Positionen in dieser Organisation). Zugehörigkeiten und Positionen in anderen Organisationen bleiben erhalten.",
       "panels.confirmation.removeOrgMembershipPositionsSeparator" : ", ",
       "panels.confirmation.removeUserImpact" : "Entfernt den ausgewählten Benutzer aus dieser Domäne und löscht Domänenmitgliedschaften, Organisationszuordnungen und Rollenzuweisungen.",
-      "panels.confirmation.revokeUserApiKeyImpact" : "Widerruft sofort alle API-Schlüssel des Mitglieds. Aufrufe mit diesen Schlüsseln funktionieren danach nicht mehr."
+      "panels.confirmation.revokeUserApiKeyImpact" : "Widerruft sofort alle API-Schlüssel des Mitglieds. Aufrufe mit diesen Schlüsseln funktionieren danach nicht mehr.",
+      "GeneralSettings.save.failed" : "Die allgemeinen Einstellungen konnten nicht gespeichert werden.",
+      "GeneralSettings.save.label" : "Allgemeine Einstellungen speichern"
     },
     "it" : {
       "panels.governance.error.addDomainMember" : "Il servizio responsabile non ha potuto aggiungere l’account al dominio",
@@ -3612,7 +3715,9 @@
       "panels.confirmation.removeOrgMembershipImpactNoPositions" : "Rimuove il membro solo da questa organizzazione (nessuna posizione ricoperta al suo interno). Le appartenenze e le posizioni nelle altre organizzazioni vengono mantenute.",
       "panels.confirmation.removeOrgMembershipPositionsSeparator" : ", ",
       "panels.confirmation.removeUserImpact" : "Rimuove l'utente selezionato da questo dominio ed elimina le sue appartenenze, collocazioni organizzative e assegnazioni di ruoli.",
-      "panels.confirmation.revokeUserApiKeyImpact" : "Revoca immediatamente tutte le chiavi API del membro. Le chiamate che le usano smettono di funzionare."
+      "panels.confirmation.revokeUserApiKeyImpact" : "Revoca immediatamente tutte le chiavi API del membro. Le chiamate che le usano smettono di funzionare.",
+      "GeneralSettings.save.failed" : "Impossibile salvare le impostazioni generali.",
+      "GeneralSettings.save.label" : "Salva le impostazioni generali"
     },
     "ar" : {
       "panels.governance.error.addDomainMember" : "تعذّر على المالك إضافة الحساب إلى النطاق",
@@ -3715,7 +3820,9 @@
       "panels.confirmation.removeOrgMembershipImpactNoPositions" : "يزيل العضو من هذه المؤسسة فقط (لا يشغل مناصب فيها)، مع الإبقاء على عضوياته ومناصبه في المؤسسات الأخرى.",
       "panels.confirmation.removeOrgMembershipPositionsSeparator" : ", ",
       "panels.confirmation.removeUserImpact" : "يزيل المستخدم المحدد من هذا النطاق ويمسح عضويات النطاق والانتماءات التنظيمية وتعيينات الأدوار الخاصة به.",
-      "panels.confirmation.revokeUserApiKeyImpact" : "يلغي جميع مفاتيح API الخاصة بالعضو فوراً، وتتوقف الاستدعاءات التي تستخدمها عن العمل."
+      "panels.confirmation.revokeUserApiKeyImpact" : "يلغي جميع مفاتيح API الخاصة بالعضو فوراً، وتتوقف الاستدعاءات التي تستخدمها عن العمل.",
+      "GeneralSettings.save.failed" : "تعذّر حفظ الإعدادات العامة",
+      "GeneralSettings.save.label" : "حفظ الإعدادات العامة"
     }
   }
 }

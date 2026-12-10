@@ -2,6 +2,7 @@ import type { ModelSelection } from "@ontomato/contracts/model-settings";
 import { tForLocale } from "../../i18n";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import { HttpError } from "../../utils/errors";
+import { loadablePlatformSkills } from "../assistant/skills";
 import { assistantStore, type AssistantOwner } from "../assistant/store";
 import { OPS_DIAGNOSIS, OPS_DIAGNOSIS_KIND, opsDiagnosisSystemPrompt } from "./definition";
 import { saveOpsDiagnosisModel } from "./model-settings";
@@ -25,7 +26,7 @@ export function createOpsDiagnosisDefinition(owner: AssistantOwner, viewer: Assi
   /** What the agent runs with, as its run is prepared: the platform defines it, so the page shows it read-only. */
   const definition = async () => ({
     systemPrompt: opsDiagnosisSystemPrompt(viewer.locale),
-    skills: [...OPS_DIAGNOSIS.skills],
+    skills: await loadablePlatformSkills(OPS_DIAGNOSIS.skills, viewer.locale),
     delegationTargets: (await stored()).delegation_targets ?? [...OPS_DIAGNOSIS.delegationTargets],
   });
   const save = (id: string, selection: ModelSelection) => saveOpsDiagnosisModel(owner, id, selection);

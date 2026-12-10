@@ -7,15 +7,12 @@ import java.lang.reflect.Proxy;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.CommandLineRunner;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
 import cn.dev33.satoken.exception.BackResultException;
 import cn.dev33.satoken.fun.strategy.SaRouteMatchFunction;
 import cn.dev33.satoken.strategy.SaStrategy;
-import io.ontomato.dataengine.config.BaseConfiguration;
 import io.ontomato.dataengine.controller.InternalDomainController;
 import io.ontomato.dataengine.controller.PraxisStepCredentialController;
 import io.ontomato.dataengine.service.PraxisServiceAuthentication;
@@ -28,10 +25,8 @@ class ServiceTokenLoginTest {
     private SaRouteMatchFunction previousRouteMatcher;
 
     @BeforeEach
-    void registerRouteMatcher() throws Exception {
+    void keepRouteMatcher() {
         previousRouteMatcher = SaStrategy.instance.routeMatcher;
-        CommandLineRunner register = ReflectionTestUtils.invokeMethod(new BaseConfiguration(), "saCustomRegister");
-        register.run();
     }
 
     @AfterEach

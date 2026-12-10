@@ -1004,6 +1004,7 @@ function directOptions(
         ...(run.overlayRoot ? { appendTo: run.overlayRoot } : {}),
         ...(hooks?.onConfirmed ? { onConfirmed: hooks.onConfirmed } : {}),
         ...(hooks?.skipDialog ? { skipDialog: true } : {}),
+        ...(hooks?.onDispatched ? { onDispatched: hooks.onDispatched } : {}),
       },
     ),
     expandPageComposer: expandDeclaredComposer,
