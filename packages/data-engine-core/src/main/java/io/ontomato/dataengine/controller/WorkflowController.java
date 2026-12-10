@@ -48,9 +48,12 @@ import io.ontomato.dataengine.service.WorkflowService;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.Management;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
+import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
 import io.ontomato.dataengine.service.authorization.ManagementOperations;
 import io.ontomato.dataengine.service.authorization.ManagementOperations.Operation;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess;
+import io.ontomato.dataengine.service.authorization.ObjectPermissionVocabulary;
+import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
 import io.ontomato.dataengine.util.SystemUtils;
 
 import lombok.extern.slf4j.Slf4j;
@@ -112,6 +115,9 @@ public class WorkflowController {
 
     @Autowired
     private MemberAssignmentAuthority assignmentAuthority;
+
+    @Autowired(required = false)
+    private JdbcAuthorizationStore authorizationStore;
 
     /**
      * May the signed-in caller assign work to another member?
@@ -902,17 +908,21 @@ public class WorkflowController {
     }
 
     private JSONArray grantRows(String domain) {
+        Map<String, String> roleNames = authorizationStore == null ? Map.of() : authorizationStore.domainRoleNames(domain);
+        GovernancePanelCopy copy = GovernancePanelCopy.of(LocaleContextHolder.getLocale().toLanguageTag());
         JSONArray data = new JSONArray();
         for (MemberCapabilityGrantQuery.Grant grant : grants.grantsInDomain(domain)) {
             JSONObject item = new JSONObject();
             item.put("roleId", grant.roleId());
             item.put("roleCode", grant.roleCode());
+            item.put("roleName", roleNames.getOrDefault(grant.roleId(), grant.roleCode()));
             item.put("capabilityKind", grant.capabilityKind());
             item.put("capabilityId", grant.capabilityId());
             item.put("capabilityVersion", grant.capabilityVersion());
             item.put("workflowId", grant.workflowId());
             item.put("stepNo", grant.stepNo());
             item.put("scope", grant.scope());
+            item.put("scopeLabel", grant.scope() == null ? null : ObjectPermissionVocabulary.scopeLabel(grant.scope(), copy));
             item.put("inForce", grant.inForce());
             item.put("activatedByWorkflowVersion", grant.activatedByWorkflowVersion());
             data.add(item);

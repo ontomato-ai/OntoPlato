@@ -125,7 +125,7 @@ class RoleAndUserGovernancePanelTest {
             roleSvc, roleDao, roleUserDao, rolePostDao, orgRoleGrantDao,
             membershipDao, userDao, postDao, transactions, managementOperations,
             workflowStepGrantDao, workflowDao, authorizationStore, dataPermissionDao,
-            objectForm, adminService);
+            objectForm, adminService, null);
 
     private final UserGovernancePanelSvc userPanelSvc = new UserGovernancePanelSvc(
             userSvc, roleSvc, userPermissionSvc, authorizationPolicies,
@@ -287,7 +287,8 @@ class RoleAndUserGovernancePanelTest {
         assertEquals("报销审批", first.getString("label"));
         assertEquals("报销审批", first.getJSONObject("fields").getString("workflowName"));
         assertEquals("1. 部门领导审批", first.getJSONObject("fields").getString("step"));
-        assertEquals(COPY.get("policy.scope.self_organization"), first.getJSONObject("fields").getString("scope"));
+        assertEquals(COPY.get("policy.scope.self_organization") + " (Employee.orgId)",
+                first.getJSONObject("fields").getString("scope"));
         assertEquals("2. 财务复核", steps.getJSONObject(1).getJSONObject("fields").getString("step"));
         assertEquals(COPY.get("policy.scope.all"), steps.getJSONObject(1).getJSONObject("fields").getString("scope"));
     }
@@ -623,16 +624,16 @@ class RoleAndUserGovernancePanelTest {
         when(definitions.canRead(eq(VIEWER), any())).thenReturn(true);
 
         try (var worker = Executors.newSingleThreadExecutor()) {
-            for (String category : new String[] {"capabilityObject", null}) {
+            for (String category : new String[] {"object", null}) {
                 var roleRows = worker.submit(
                         () -> rolePanelSvc.effectiveAccess(VIEWER, "r-analyst", category, null, COPY)).get();
                 var memberRows = worker.submit(
                         () -> userPanelSvc.effectiveAccess(VIEWER, member, category, null, COPY)).get();
                 for (var rows : List.of(roleRows, memberRows)) {
                     var row = rows.stream().map(JSONObject.class::cast)
-                            .filter(record -> "capabilityObject:TRIGGER:trigger-nightly".equals(record.getString("primaryKey")))
+                            .filter(record -> "object:TRIGGER:trigger-nightly".equals(record.getString("primaryKey")))
                             .findFirst().orElseThrow();
-                    assertEquals("Nightly Sync", row.getJSONObject("fields").getString("object"));
+                    assertEquals(COPY.get("policy.kind.trigger") + " · Nightly Sync", row.getJSONObject("fields").getString("object"));
                 }
             }
         }
@@ -709,13 +710,12 @@ class RoleAndUserGovernancePanelTest {
                 new WorkflowStepGrantDao.Entry(grant("wf-1", 1, "r-analyst", new GrantScope(GrantScope.Kind.all, null, null)), true)));
         when(workflowDao.queryActiveById("wf-1", DOMAIN)).thenReturn(wf);
 
-        // 1. Regular role: all 6 categories + counts + category filter + clickable role/policy references.
+        // 1. Regular role: all 5 categories + counts + category filter + clickable role/policy references.
         JSONObject roleCounts = rolePanelSvc.effectiveAccessCounts(DOMAIN, "r-analyst", COPY);
         JSONObject outputs = roleCounts.getJSONObject("outputs");
         assertEquals(1L, outputs.getLongValue("entryCount"));
         assertEquals(1L, outputs.getLongValue("systemInterfaceCount"));
-        assertEquals(1L, outputs.getLongValue("productObjectCount"));
-        assertEquals(1L, outputs.getLongValue("capabilityObjectCount"));
+        assertEquals(2L, outputs.getLongValue("objectCount"));
         assertEquals(1L, outputs.getLongValue("businessDataCount"));
         assertEquals(1L, outputs.getLongValue("workflowStepCount"));
         assertEquals(6L, outputs.getLongValue("totalCount"));
@@ -737,7 +737,7 @@ class RoleAndUserGovernancePanelTest {
         doReturn("Named Orders Panel").when(objectForm).objectName(
                 eq(VIEWER), eq(AuthorizationTypes.Kind.PANEL), eq("panel-1"), eq(catalog), any());
         JSONArray unfiltered = rolePanelSvc.effectiveAccess(VIEWER, "r-analyst", null, catalog, COPY);
-        assertTrue(unfiltered.stream().anyMatch(row -> ((JSONObject) row).getString("label").equals("Named Orders Panel")));
+        assertTrue(unfiltered.stream().anyMatch(row -> ((JSONObject) row).getString("label").contains("Named Orders Panel")));
         assertEquals(unfiltered, rolePanelSvc.effectiveAccess(VIEWER, "r-analyst", "", catalog, COPY));
         assertEquals(rolePanelSvc.effectiveAccess(VIEWER, "r-analyst", null, null, COPY),
                 rolePanelSvc.effectiveAccess(VIEWER, "r-analyst", " ", catalog, COPY));
@@ -790,13 +790,30 @@ class RoleAndUserGovernancePanelTest {
 
         JSONObject memberCounts = userPanelSvc.effectiveAccessCounts(DOMAIN, "u-alice", COPY);
         assertEquals(2L, memberCounts.getJSONObject("outputs").getLongValue("entryCount"));
-        assertEquals(1L, memberCounts.getJSONObject("outputs").getLongValue("productObjectCount"));
+        assertEquals(1L, memberCounts.getJSONObject("outputs").getLongValue("objectCount"));
         assertEquals(1L, memberCounts.getJSONObject("outputs").getLongValue("businessDataCount"));
         assertEquals(1L, memberCounts.getJSONObject("outputs").getLongValue("workflowStepCount"));
         assertEquals(5L, memberCounts.getJSONObject("outputs").getLongValue("totalCount"));
 
         JSONArray memberEntries = userPanelSvc.effectiveAccess(VIEWER, "u-alice", "entry", null, COPY);
         assertEquals(2, memberEntries.size());
+        // Reserved domain-member policy source renders as localized domain-wide label.
+        JSONArray memberObjects = userPanelSvc.effectiveAccess(VIEWER, "u-alice", "object",
+                JSONObject.of("panels", List.of(
+                        Map.of("id", "panel-authored", "label", "My Panel", "ownerId", "u-alice"),
+                        Map.of("id", "panel-builtin", "label", "Builtin Panel", "fixedDistribution", true))),
+                COPY);
+        assertTrue(memberObjects.stream().anyMatch(row -> {
+            var fields = ((JSONObject) row).getJSONObject("fields");
+            return fields.getString("object").contains("My Panel")
+                    && fields.getJSONArray("sources").contains(COPY.get("objectPerm.author"));
+        }));
+        assertTrue(memberObjects.stream().anyMatch(row -> {
+            var fields = ((JSONObject) row).getJSONObject("fields");
+            return fields.getString("object").contains("Builtin Panel")
+                    && fields.getString("permission").equals(COPY.get("objectPerm.platformBuiltinLevel"))
+                    && fields.getJSONArray("sources").contains(COPY.get("objectPerm.platformBuiltin"));
+        }));
     }
 
     private static JSONObject fieldByPath(JSONArray fields, String path) {

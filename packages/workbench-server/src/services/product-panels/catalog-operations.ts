@@ -1,4 +1,3 @@
-import { changeProductObjectGrantSchema } from "@ontomato/contracts/object-policy-access";
 import { initialPublicationAccessSchema } from "@ontomato/contracts/object-publication";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -12,10 +11,6 @@ import {
   panelFormObjectAllFields, panelFormSaveInputSchema,
   type PanelFormDescription, type PanelFormField,
 } from "@ontomato/contracts/panel-projection";
-import {
-  changeProductDomainGrantRequestSchema,
-  productGrantChangeResponseSchema,
-} from "@ontomato/contracts/product-governance";
 import {
   METRIC_CHART_COMPONENT, applicationPanelUseSchema, copyProductCurrentRequestSchema, deleteProductCurrentQuerySchema, deleteProductCurrentResponseSchema,
   deleteProductPanelQuerySchema, deleteProductPanelResponseSchema, productCurrentIdParamsSchema,
@@ -34,7 +29,7 @@ import { tForLocale } from "../../i18n";
 import { defaultAgentSchema } from "@ontomato/contracts/default-agent";
 import { applicationCatalogueClient, applicationDraftIdSchema, formatApplicationOpeningAccess } from "./application-catalogue";
 import {
-  changeCurrentProductDomainGrant, changeCurrentProductGrant, copyCurrentProduct, currentProductUsedBy, deleteCurrentProduct, readCataloguePanel,
+  copyCurrentProduct, currentProductUsedBy, deleteCurrentProduct, readCataloguePanel,
   readCataloguePanelInRanges,
 } from "./catalog";
 import { readCurrentPanel, readCurrentPanelLabel, readCurrentProjection, requireCurrentProduct, saveCurrentPanel, saveCurrentProjection } from "./current";
@@ -397,17 +392,6 @@ function productOperations(kind: "panel" | "projection", type: string, collectio
         return { primaryKey, data: runtimeJsonObjectSchema.parse(result) };
       },
       { availability: panelDeleteAvailability, inspectImpact: deleteProductImpact(kind, collection) }),
-    ...(["grant", "revoke"] as const).map(name => action(name, changeProductObjectGrantSchema.omit({ remove: true }), noData,
-      async ({ owner, credentials }, primaryKey, input) => {
-        await changeCurrentProductGrant(owner, credentials, kind, primaryKey, { ...input, remove: name === "revoke" });
-        return { primaryKey, data: {} };
-      })),
-    action("share", changeProductDomainGrantRequestSchema,
-      productGrantChangeResponseSchema,
-      async ({ owner, credentials }, primaryKey, { shared }) => {
-        const result = await changeCurrentProductDomainGrant(owner, credentials, kind, primaryKey, shared);
-        return { primaryKey, data: runtimeJsonObjectSchema.parse(result) };
-      }),
   ];
 }
 

@@ -15,7 +15,7 @@ import { en } from "../../../i18n/locales/en";
 const listCurrentProductsMock = vi.hoisted(() => vi.fn());
 const listProjectionFilterFacetsMock = vi.hoisted(() => vi.fn());
 const currentProductUsedByMock = vi.hoisted(() => vi.fn());
-const currentProductGrantsMock = vi.hoisted(() => vi.fn());
+const readObjectPermissionSummariesMock = vi.hoisted(() => vi.fn());
 const copyCurrentProductMock = vi.hoisted(() => vi.fn());
 const deleteCurrentProductMock = vi.hoisted(() => vi.fn());
 const readCurrentPanelMock = vi.hoisted(() => vi.fn());
@@ -24,6 +24,10 @@ const readCataloguePanelInRangesMock = vi.hoisted(() => vi.fn());
 const backendPostMock = vi.hoisted(() => vi.fn());
 
 import { ready, refusalsOf } from "./availability-fixture";
+vi.mock("../../product-governance/authorization", async original => ({
+  ...await original<typeof import("../../product-governance/authorization")>(),
+  readObjectPermissionSummaries: readObjectPermissionSummariesMock,
+}));
 vi.mock("../catalog", () => {
   const listCurrentProductRecords: typeof import("../catalog").listCurrentProductRecords = async (owner, viewer, kind) => {
     const records: Awaited<ReturnType<typeof listCurrentProductRecords>> = new Map();
@@ -49,11 +53,8 @@ vi.mock("../catalog", () => {
     readCataloguePanel: readCataloguePanelMock,
     readCataloguePanelInRanges: readCataloguePanelInRangesMock,
     currentProductUsedBy: currentProductUsedByMock,
-    currentProductGrants: currentProductGrantsMock,
     copyCurrentProduct: copyCurrentProductMock,
     deleteCurrentProduct: deleteCurrentProductMock,
-    changeCurrentProductGrant: vi.fn(),
-    changeCurrentProductDomainGrant: vi.fn(),
   };
 });
 
@@ -135,13 +136,19 @@ beforeEach(() => {
   backendPostMock.mockResolvedValue({
     text: JSON.stringify({ options: [{ id: "user-1", name: "Alice Chen", kind: "member" }] }),
   });
-  currentProductGrantsMock.mockResolvedValue({
-    shared: true,
-    grants: [
-      { policyId: "owners", name: "Owners", verb: "EDIT" },
-      { policyId: "ops", name: "Operators", verb: "USE" },
-    ],
-  });
+  readObjectPermissionSummariesMock.mockImplementation(async (items: Array<{ kind: string; id: string; name?: string; fixedDistribution?: boolean }>) =>
+    items.map(item => ({
+      kind: item.kind,
+      kindLabel: item.kind === "PANEL" ? "Panel" : "Projection",
+      id: item.id,
+      name: item.name ?? item.id,
+      fixedDistribution: Boolean(item.fixedDistribution),
+      domainWide: item.fixedDistribution
+        ? { supported: true, enabled: true, fixedDistribution: true, level: "USE", levelLabel: "Platform built-in", statusLabel: "Yes" }
+        : { supported: true, enabled: item.id === "orders-panel", fixedDistribution: false, level: item.id === "orders-panel" ? "USE" : null, levelLabel: item.id === "orders-panel" ? "Use" : null, statusLabel: item.id === "orders-panel" ? "Yes" : "No" },
+      myPermission: { hasAccess: true, level: item.id === "orders-panel" ? "EDIT" : "USE", levelLabel: item.id === "orders-panel" ? "Edit" : "Use" },
+    })),
+  );
   currentProductUsedByMock.mockResolvedValue({
     applicationEntries: [
       { applicationId: "app-orders", applicationName: "Orders App", entryId: "entry-1", path: "/applications/app-orders/list" },
@@ -217,24 +224,24 @@ describe("createProductPanelReadAdapter", () => {
       subtitle: "Tracks open orders",
       fields: {
         owner: "Alice Chen",
-        visibility: "Domain",
+        domainWide: "Yes",
+        myPermission: "Edit",
         template: "Template",
         isTemplate: true,
-        editable: "Editable",
         revision: 3,
       },
-      tones: { visibility: "success", template: "info", editable: "success" },
+      tones: { domainWide: "success", myPermission: "success", template: "info" },
     });
     expect(result.rows[1]).toMatchObject({
       primaryKey: "builtin-product-home",
       fields: {
         owner: "Platform",
-        visibility: "Platform",
+        domainWide: "Platform built-in",
+        myPermission: "Use",
         template: "Ordinary",
         isTemplate: false,
-        editable: "Read only",
       },
-      tones: { visibility: "info", template: "default", editable: "info" },
+      tones: { domainWide: "info", myPermission: "info", template: "default" },
     });
     expect(result.rows[2].fields.owner).toBe("");
   });
@@ -259,23 +266,20 @@ describe("createProductPanelReadAdapter", () => {
       fields: {
         id: "orders-panel",
         owner: "Alice Chen",
-        visibility: "Domain",
         template: "Template",
         editable: "Editable",
         revision: 3,
         objectType: PRODUCT_PANEL,
-        domainShared: true,
         hiddenUsedByCount: 2,
         unavailable: false,
         unavailableReason: "",
       },
       outputs: {
         canEdit: true,
-        canGrant: true,
+        canViewPermissions: true,
         canDelete: true,
         isBuiltin: false,
         isTemplate: true,
-        domainShared: true,
         revision: 3,
         hiddenUsedByCount: 2,
         unavailable: false,

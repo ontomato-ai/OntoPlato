@@ -18,10 +18,7 @@ import { lockProducts } from "../../infrastructure/product-write-lock";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import { HttpError } from "../../utils/errors";
 import type { ProductOwner } from "../product-governance/service-authentication";
-import type { ChangeProductObjectGrant } from "@ontomato/contracts/object-policy-access";
-import {
-  changeProductObjectAccess, objectVisibilitySql, readProductObjectAccess, retireObject, setProductDomainUse,
-} from "../product-governance/authorization";
+import { objectVisibilitySql, retireObject } from "../product-governance/authorization";
 import { currentDefinition, currentDefinitionAccess, currentProductVisibility, definitionVisibleInRange, readCurrentProductVisibility, type DefinitionVisibilityRange, type ProductUseRanges } from "./access";
 import { insertCurrentProduct, loadCurrentProduct, readPanelManagementAccess, requireCurrentProduct, requireOrdinaryProjection } from "./current";
 import { panelDefinitionProblem } from "./definition-diagnostics";
@@ -538,18 +535,4 @@ export async function catalogueObject(owner: ProductOwner, kind: CurrentProductK
   const row = await loadCurrentProduct(owner.domainId, kind, id);
   if (row.domainId === null) throw new HttpError(403, "Platform definitions are read-only", "OBJECT_FORBIDDEN");
   return currentDefinition(kind, row, owner.domainId);
-}
-
-export async function currentProductGrants(owner: ProductOwner, credentials: AssistantCredentials, kind: CurrentProductKind, id: string) {
-  return readProductObjectAccess(await catalogueObject(owner, kind, id), credentials);
-}
-
-export async function changeCurrentProductGrant(owner: ProductOwner, credentials: AssistantCredentials, kind: CurrentProductKind, id: string,
-  grant: ChangeProductObjectGrant) {
-  return changeProductObjectAccess(await catalogueObject(owner, kind, id), grant, credentials);
-}
-
-export async function changeCurrentProductDomainGrant(owner: ProductOwner, credentials: AssistantCredentials, kind: CurrentProductKind, id: string, shared: boolean) {
-  await setProductDomainUse(await catalogueObject(owner, kind, id), shared, credentials);
-  return { success: true as const };
 }

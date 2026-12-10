@@ -114,7 +114,8 @@ class UserPanelReads {
 
     @Bean
     WorkbenchPanelRead memberEffectiveAccessCounts() {
-        return effective("effectiveAccessCounts", (domain, copy, p) -> members.effectiveAccessCounts(domain, primaryKey(p), copy));
+        return effective("effectiveAccessCounts", (domain, copy, p) -> members.effectiveAccessCounts(
+                domain, primaryKey(p), GovernancePanelReads.jsonObject(p, "workbenchCatalog"), copy));
     }
 
     @Bean

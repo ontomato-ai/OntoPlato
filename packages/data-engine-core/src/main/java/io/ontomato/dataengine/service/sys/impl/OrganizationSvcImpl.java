@@ -889,6 +889,57 @@ public class OrganizationSvcImpl implements OrganizationSvc {
     }
 
     @Override
+    public Map<String, Set<String>> roleUsersFromOrganizationGrants(String domainId, Set<String> roleIds) {
+        if (SystemUtils.isEmpty(domainId) || roleIds == null || roleIds.isEmpty()) return Map.of();
+        List<SysOrgRoleGrant> matchingGrants = roleGrantDao.queryList(
+                CSysOrgRoleGrant.builder().domainIdEqual(domainId).build()).stream()
+                .filter(grant -> roleIds.contains(grant.getRoleId()))
+                .toList();
+        if (matchingGrants.isEmpty()) return Map.of();
+        OrgGraph orgGraph = graph(domainId);
+        List<SysOrgMembership> memberships = membershipDao.queryList(
+                CSysOrgMembership.builder().domainIdEqual(domainId).build());
+        Map<String, Set<String>> usersByOrg = new HashMap<>();
+        for (SysOrgMembership membership : memberships) {
+            addAll(usersByOrg, membership.getOrgId(), List.of(membership.getUserId()));
+        }
+        Set<String> allMembers = memberships.stream().map(SysOrgMembership::getUserId).collect(Collectors.toSet());
+        Set<String> activeUsers = currentUsers(allMembers, domainId);
+        Map<String, Set<String>> positionHolders = null;
+        Map<String, SysOrgPosition> positionsById = null;
+        Map<String, Set<String>> result = new LinkedHashMap<>();
+        for (SysOrgRoleGrant grant : matchingGrants) {
+            Set<String> covered = new LinkedHashSet<>();
+            if (ORGANIZATION.equals(grant.getGrantType())) {
+                for (String uid : usersByOrg.getOrDefault(grant.getSourceId(), Set.of())) {
+                    if (activeUsers.contains(uid)) covered.add(uid);
+                }
+            } else if (SUBTREE.equals(grant.getGrantType())) {
+                for (String orgId : descendants(Set.of(grant.getSourceId()), orgGraph)) {
+                    for (String uid : usersByOrg.getOrDefault(orgId, Set.of())) {
+                        if (activeUsers.contains(uid)) covered.add(uid);
+                    }
+                }
+            } else if (POSITION.equals(grant.getGrantType())) {
+                if (positionsById == null) {
+                    positionsById = positionDao.queryList(CSysOrgPosition.builder().domainIdEqual(domainId).build())
+                            .stream().collect(Collectors.toMap(SysOrgPosition::getId, p -> p));
+                    positionHolders = holders(positionsById.keySet(), domainId);
+                }
+                SysOrgPosition pos = positionsById.get(grant.getSourceId());
+                if (pos != null) {
+                    Set<String> orgMembers = usersByOrg.getOrDefault(pos.getOrgId(), Set.of());
+                    for (String uid : positionHolders.getOrDefault(pos.getId(), Set.of())) {
+                        if (orgMembers.contains(uid) && activeUsers.contains(uid)) covered.add(uid);
+                    }
+                }
+            }
+            if (!covered.isEmpty()) addAll(result, grant.getRoleId(), covered);
+        }
+        return result;
+    }
+
+    @Override
     public UserOrganizationAuthorization getUserAuthorization(String userId, String domainId) {
         if (SystemUtils.isEmpty(userId) || SystemUtils.isEmpty(domainId)) {
             return new UserOrganizationAuthorization(List.of(), List::of, Set.of(), Map.of());

@@ -242,6 +242,8 @@ export const en = {
   "panels.productCatalog.name": "Name",
   "panels.productCatalog.description": "Description",
   "panels.productCatalog.visibility": "Sharing scope",
+  "panels.productCatalog.domainWide": "Everyone in domain",
+  "panels.productCatalog.myPermission": "My permission",
   "panels.productCatalog.private": "Private",
   "panels.productCatalog.domain": "Domain",
   "panels.productCatalog.component": "Component",

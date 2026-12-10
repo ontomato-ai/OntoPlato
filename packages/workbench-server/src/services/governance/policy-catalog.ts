@@ -9,6 +9,8 @@ export interface PolicyCatalogOption {
   id: string;
   label: string;
   description?: string;
+  ownerId?: string | null;
+  fixedDistribution?: boolean;
 }
 
 export interface PolicyWorkbenchCatalog {
@@ -60,8 +62,9 @@ function descriptionText(definition: Record<string, unknown>): string | undefine
 export async function loadPolicyWorkbenchCatalog(
   domainId: string,
   locale?: string,
+  includeDistribution = false,
 ): Promise<PolicyWorkbenchCatalog> {
-  return (await readPolicyWorkbenchObjects(domainId, locale)).catalog;
+  return (await readPolicyWorkbenchObjects(domainId, locale, includeDistribution)).catalog;
 }
 
 type ProductCatalogRow = { id: string; definition: Record<string, unknown>; owner_id: string | null };
@@ -86,7 +89,7 @@ export async function readPolicyWorkbenchObjects(domainId: string, locale?: stri
     assistantStore.channelAgents(domainId, client),
   ]);
 
-  const toOptions = (rows: { id: string; definition: Record<string, unknown> }[]): PolicyCatalogOption[] =>
+  const toOptions = (rows: Array<{ id: string; definition: Record<string, unknown>; owner_id?: string | null; fixed?: boolean }>): PolicyCatalogOption[] =>
     rows
       .map(row => {
         const def = row.definition && typeof row.definition === "object" ? row.definition : {};
@@ -95,6 +98,8 @@ export async function readPolicyWorkbenchObjects(domainId: string, locale?: stri
           id: row.id,
           label: localizedName(def, row.id, locale),
           ...(desc ? { description: desc } : {}),
+          ...(row.owner_id ? { ownerId: row.owner_id } : {}),
+          ...(row.fixed ? { fixedDistribution: true } : {}),
         };
       })
       .sort((a, b) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id));
@@ -110,6 +115,7 @@ export async function readPolicyWorkbenchObjects(domainId: string, locale?: stri
         id: agent.id,
         label,
         ...(description ? { description } : {}),
+        ...(agent.owner_id ? { ownerId: agent.owner_id } : {}),
       };
     }),
   };

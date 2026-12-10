@@ -2,27 +2,27 @@ package io.ontomato.dataengine.controller;
 
 import static io.ontomato.dataengine.service.authorization.AuthorizationTypes.*;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.ontomato.dataengine.config.ControllerConst;
 import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
 import io.ontomato.dataengine.service.agent.AgentHttpException;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.sys.impl.MemberPrincipalDirectory;
-import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.QueryGrantService;
 import io.ontomato.dataengine.service.WorkbenchServiceAuthentication;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
-import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.ObjectAccessPolicies;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owned;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.Selection;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.*;
+import io.ontomato.dataengine.service.authorization.ObjectPermissionService;
+import io.ontomato.dataengine.service.authorization.ObjectPermissionVocabulary;
+import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.function.Supplier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.i18n.LocaleContextHolder;
@@ -42,14 +42,12 @@ public final class ObjectAuthorizationController {
     public static final String READ_RANGES = "/authorization/objects/read-ranges";
     private static final Set<Kind> CATALOGUE_KINDS = Set.of(Kind.PANEL, Kind.PROJECTION, Kind.AGENT);
     public static final String FIRST_PUBLICATION = "/authorization/objects/first-publication";
-    public static final String AGENT_ACCESS = "/authorization/objects/agent-access";
     public static final String SKILL_EDITOR_ACCESS = "/authorization/objects/skill-editor-access";
-    public static final String AGENT_LEVEL = "/authorization/objects/agent-level";
-    public static final String DOMAIN_USE = "/authorization/objects/domain-use";
     public static final String RETIRE = "/authorization/objects/retire";
-    public static final String PRODUCT_ACCESS = "/authorization/objects/product-access";
-    public static final String PRODUCT_GRANT = "/authorization/objects/product-grant";
-    public static final String PRODUCT_DOMAIN_USE = "/authorization/objects/product-domain-use";
+    public static final String VOCABULARY = "/authorization/objects/vocabulary";
+    public static final String SUMMARIES = "/authorization/objects/summaries";
+    public static final String DETAIL = "/authorization/objects/detail";
+    public static final String CHANGE = "/authorization/objects/change";
 
     public record DecisionInput(ObjectTarget target, Verb verb, OwnerFacts ownerFacts, Kind create) {}
     public record BatchInput(List<DecisionInput> requests) {}
@@ -58,25 +56,26 @@ public final class ObjectAuthorizationController {
     public record RangesResult(Map<Verb, ObjectVisibilityRange> ranges) {}
     public record PublicationInput(ObjectTarget target, OwnerFacts ownerFacts, Selection access) {}
     public record PublicationResult(AuthorizationPolicies.PublicationStatus status) {}
-    public record AgentInput(ObjectTarget target, OwnerFacts ownerFacts) {}
+    public record RetireInput(ObjectTarget target, OwnerFacts ownerFacts) {}
     private record ProductRecordInput(ObjectTarget target, OwnerFacts ownerFacts, boolean details) {}
     public record SkillEditorAccessInput(String agentTarget, ObjectTarget target, OwnerFacts ownerFacts) {}
-    public record AgentLevelInput(ObjectTarget target, OwnerFacts ownerFacts, String policyId,
-                                  @JsonProperty(value = "level", required = true) Verb level) {}
-    public record DomainUseInput(ObjectTarget target, OwnerFacts ownerFacts, Boolean shared) {}
-    public record ProductGrantInput(ObjectTarget target, OwnerFacts ownerFacts, String policyId, Verb verb, Boolean remove) {}
+    public record SummariesInput(List<ObjectPermissionService.SummaryTargetInput> items) {}
+    public record SummariesResult(List<ObjectPermissionService.ObjectPermissionSummary> items) {}
 
     private final WorkbenchServiceAuthentication workbench;
     private final SaTokenIdentityService identity;
     private final AuthorizationService authorization;
     private final AuthorizationPolicies policies;
+    private final ObjectPermissionService objectPermissions;
 
     public ObjectAuthorizationController(WorkbenchServiceAuthentication workbench, SaTokenIdentityService identity,
-            AuthorizationService authorization, AuthorizationPolicies policies) {
+            AuthorizationService authorization, AuthorizationPolicies policies,
+            ObjectPermissionService objectPermissions) {
         this.workbench = workbench;
         this.identity = identity;
         this.authorization = authorization;
         this.policies = policies;
+        this.objectPermissions = objectPermissions;
     }
 
     @PostMapping(DECIDE_BATCH)
@@ -107,11 +106,51 @@ public final class ObjectAuthorizationController {
                 input.target(), input.ownerFacts(), access.policyId()));
     }
 
-    @PostMapping(AGENT_ACCESS)
-    public AuthorizationPolicies.AgentAccess agentAccess(HttpServletRequest request, @RequestBody AgentInput input) {
+    @PostMapping(VOCABULARY)
+    public ObjectPermissionVocabulary.VocabularyView vocabulary(HttpServletRequest request) {
+        actor(request);
+        return objectPermissions.vocabulary(copy(request));
+    }
+
+    @PostMapping(SUMMARIES)
+    public SummariesResult summaries(HttpServletRequest request, @RequestBody SummariesInput input) {
         var actor = actor(request);
-        requireFacts(actor, input.target(), input.ownerFacts());
-        return policies.agentAccess(authorization.resolveSubject(actor), input.target(), input.ownerFacts());
+        if (input == null || input.items() == null) throw badRequest("An items array is required.");
+        return new SummariesResult(objectPermissions.summaries(
+                authorization.resolveSubject(actor), input.items(), copy(request)));
+    }
+
+    @PostMapping(DETAIL)
+    public ObjectPermissionService.ObjectPermissionDetail detail(HttpServletRequest request,
+            @RequestBody ObjectPermissionService.DetailTargetInput input) {
+        var actor = actor(request);
+        if (input == null) throw badRequest("An object target is required.");
+        return objectPermissions.detail(authorization.resolveSubject(actor), input, copy(request));
+    }
+
+    @PostMapping(CHANGE)
+    public ObjectPermissionService.ChangeResult change(HttpServletRequest request,
+            @RequestBody ObjectPermissionService.ChangeInput input) {
+        var actor = actor(request);
+        return objectPermissions.change(authorization.resolveSubject(actor), input, copy(request));
+    }
+
+    @Bean
+    WorkbenchPanelRead objectPermissionDetailRead(ObjectMapper json) {
+        return new WorkbenchPanelRead("platform:PermissionPolicy", "objectPermissions", (subject, parameters) -> {
+            var input = json.convertValue(parameters, ObjectPermissionService.DetailTargetInput.class);
+            var locale = LocaleContextHolder.getLocale().toLanguageTag();
+            return objectPermissions.detail(subject, input, GovernancePanelCopy.of(locale));
+        });
+    }
+
+    @Bean
+    WorkbenchPanelRead objectPermissionSummariesRead(ObjectMapper json) {
+        return new WorkbenchPanelRead("platform:PermissionPolicy", "objectPermissionSummaries", (subject, parameters) -> {
+            var input = json.convertValue(parameters, SummariesInput.class);
+            var locale = LocaleContextHolder.getLocale().toLanguageTag();
+            return new SummariesResult(objectPermissions.summaries(subject, input.items(), GovernancePanelCopy.of(locale)));
+        });
     }
 
     /**
@@ -147,42 +186,16 @@ public final class ObjectAuthorizationController {
         return authorization.decide(subject.get(), operation);
     }
 
-    @PostMapping(AGENT_LEVEL)
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void agentLevel(HttpServletRequest request, @RequestBody AgentLevelInput input) {
-        var actor = actor(request);
-        requireFacts(actor, input.target(), input.ownerFacts());
-        if (blank(input.policyId())) throw badRequest("An object policy ID is required.");
-        policies.replaceAgentLevel(authorization.resolveSubject(actor), input.policyId(), input.target(),
-                input.level(), input.ownerFacts());
-    }
-
-    @PostMapping(DOMAIN_USE)
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void domainUse(HttpServletRequest request, @RequestBody DomainUseInput input) {
-        var actor = actor(request);
-        requireFacts(actor, input.target(), input.ownerFacts());
-        if (input.shared() == null) throw badRequest("A shared flag is required.");
-        policies.setAgentDomainUse(authorization.resolveSubject(actor), input.target(), input.ownerFacts(), input.shared());
-    }
-
     @ExceptionHandler(HttpMessageNotReadableException.class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     public void malformedBody() {}
 
     @PostMapping(RETIRE)
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void retire(HttpServletRequest request, @RequestBody AgentInput input) {
+    public void retire(HttpServletRequest request, @RequestBody RetireInput input) {
         var actor = actor(request);
         requireFacts(actor, input.target(), input.ownerFacts());
         policies.retireObject(authorization.resolveSubject(actor), input.target(), input.ownerFacts());
-    }
-
-    @PostMapping(PRODUCT_ACCESS)
-    public AuthorizationPolicies.ObjectAccessPolicies productAccess(HttpServletRequest request, @RequestBody AgentInput input) {
-        var actor = actor(request);
-        requireFacts(actor, input.target(), input.ownerFacts());
-        return policies.productAccess(authorization.resolveSubject(actor), input.target(), input.ownerFacts());
     }
 
     @Bean
@@ -200,45 +213,6 @@ public final class ObjectAuthorizationController {
             var decision = authorization.decide(subject, new Create(kind));
             if (!decision.allowed()) throw new AgentHttpException(403, decision.code(), decision.reason());
             return true;
-        });
-    }
-
-    @Bean
-    WorkbenchPanelRead productPanelGrants(ObjectMapper json) {
-        return productGrantRead("platform:ProductPanel", Kind.PANEL, "grants", json, access -> access);
-    }
-
-    @Bean
-    WorkbenchPanelRead productProjectionGrants(ObjectMapper json) {
-        return productGrantRead("platform:ProductProjection", Kind.PROJECTION, "grants", json, access -> access);
-    }
-
-    @Bean
-    WorkbenchPanelRead productPanelGrantRows(ObjectMapper json, LangService messages) {
-        return productGrantRows("platform:ProductPanel", Kind.PANEL, "application", json, messages);
-    }
-
-    @Bean
-    WorkbenchPanelRead productProjectionGrantRows(ObjectMapper json, LangService messages) {
-        return productGrantRows("platform:ProductProjection", Kind.PROJECTION, "projection", json, messages);
-    }
-
-    private WorkbenchPanelRead productGrantRows(String type, Kind kind, String catalogue, ObjectMapper json,
-            LangService messages) {
-        return productGrantRead(type, kind, "grantRows", json, access -> {
-            var locale = LocaleContextHolder.getLocale().toLanguageTag();
-            return AuthorizationPolicies.productGrantRows(access, type,
-                    key -> messages.get(locale, "panels.productCatalog." + catalogue + "." + key));
-        });
-    }
-
-    private WorkbenchPanelRead productGrantRead(String type, Kind kind, String name, ObjectMapper json,
-            Function<ObjectAccessPolicies, ?> answer) {
-        return new WorkbenchPanelRead(type, name, (subject, parameters) -> {
-            var input = json.convertValue(parameters, AgentInput.class);
-            requireFacts(subject.identity(), input.target(), input.ownerFacts());
-            if (input.target().kind() != kind) throw badRequest("Mismatched product kind.");
-            return answer.apply(policies.productAccess(subject, input.target(), input.ownerFacts()));
         });
     }
 
@@ -263,6 +237,7 @@ public final class ObjectAuthorizationController {
             var access = policies.productRecordAccess(subject, target, facts, input.details());
             var result = new LinkedHashMap<String, Object>();
             result.put("editable", access.editable());
+            result.put("canViewPermissions", access.editable() || policies.canReadPolicies(subject));
             if (access.shared() != null) result.put("shared", access.shared());
             if (input.details() && facts.ownerId() != null) {
                 var label = principals.principalNames(target.domainId(), List.of(facts.ownerId())).get(facts.ownerId());
@@ -270,26 +245,6 @@ public final class ObjectAuthorizationController {
             }
             return result;
         });
-    }
-
-    @PostMapping(PRODUCT_GRANT)
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void productGrant(HttpServletRequest request, @RequestBody ProductGrantInput input) {
-        var actor = actor(request);
-        requireFacts(actor, input.target(), input.ownerFacts());
-        if (blank(input.policyId()) || input.remove() == null)
-            throw badRequest("The policy ID and removal intent are required.");
-        policies.changeProductAccess(authorization.resolveSubject(actor), input.target(), input.ownerFacts(),
-                input.policyId(), input.verb(), input.remove());
-    }
-
-    @PostMapping(PRODUCT_DOMAIN_USE)
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void productDomainUse(HttpServletRequest request, @RequestBody DomainUseInput input) {
-        var actor = actor(request);
-        requireFacts(actor, input.target(), input.ownerFacts());
-        if (input.shared() == null) throw badRequest("A shared flag is required.");
-        policies.setProductDomainUse(authorization.resolveSubject(actor), input.target(), input.ownerFacts(), input.shared());
     }
 
     private VerifiedIdentity actor(HttpServletRequest request) {
@@ -300,6 +255,10 @@ public final class ObjectAuthorizationController {
         if (user == null || !user.isEnable() || blank(user.getId()) || blank(user.getDomainId()))
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "An active user in a domain is required.");
         return new VerifiedIdentity(user.getDomainId(), identity.workbenchSubjectId(user), QueryGrantService.limit(request));
+    }
+
+    private static GovernancePanelCopy copy(HttpServletRequest request) {
+        return GovernancePanelCopy.of(request.getHeader(ControllerConst.LANG_HEADER_KEY));
     }
 
     private static Request operation(VerifiedIdentity actor, DecisionInput item) {

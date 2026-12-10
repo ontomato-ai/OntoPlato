@@ -275,7 +275,7 @@ test("declares typed catalogue reads that reuse the current product records and 
   assert.equal(platformObjectTypes[PRODUCT_PROJECTION].reads?.record.result, "panelRecord");
   assert.equal(platformObjectTypes[PRODUCT_PROJECTION].reads?.usedByRows.result, "panelRecordList");
   assert.equal(platformObjectTypes[PRODUCT_PROJECTION].reads?.usedByRows.rowType, PRODUCT_PANEL);
-  assert.equal(platformObjectTypes[PRODUCT_PROJECTION].reads?.grantRows.result, "panelRecordList");
+  assert.equal(platformObjectTypes[PRODUCT_PROJECTION].reads?.objectPermissions.result, "platform:PermissionPolicy/ObjectPermissions");
   assert.equal(platformObjectTypes[PRODUCT_PROJECTION].reads?.dataRows.result, "panelRecordList");
   assert.equal(platformObjectTypes[PRODUCT_PROJECTION].reads?.configRows.result, "panelRecordList");
   assert.equal(platformObjectTypes[PRODUCT_PROJECTION].reads?.inputRows.result, "panelRecordList");
@@ -285,7 +285,7 @@ test("declares typed catalogue reads that reuse the current product records and 
   assert.equal(platformObjectTypes[PRODUCT_PANEL].reads?.record.result, "panelRecord");
   assert.equal(platformObjectTypes[PRODUCT_PANEL].reads?.usedBy.result, "platform:ProductPanel/UsedBy");
   assert.equal(platformObjectTypes[PRODUCT_PANEL].reads?.usedByRows.result, "panelRecordList");
-  assert.equal(platformObjectTypes[PRODUCT_PANEL].reads?.grantRows.result, "panelRecordList");
+  assert.equal(platformObjectTypes[PRODUCT_PANEL].reads?.objectPermissions.result, "platform:PermissionPolicy/ObjectPermissions");
   assert.equal(platformObjectTypes[PRODUCT_PANEL].reads?.memberRows.result, "panelRecordList");
   assert.equal(platformObjectTypes[PRODUCT_PANEL].reads?.sourceFiles.result, "panelRecordList");
   assert.equal(platformObjectTypes[PRODUCT_PANEL].reads?.sourceFile.result, "panelRecord");
@@ -447,18 +447,43 @@ test("declares application creation and editing forms from their actual sources"
   assert.deepEqual(missingRequiredReadParameters(platformObjectTypes[APPLICATION].reads!.form, {}), ["section"]);
 });
 
-test("declares grant reads for both resource classes and a panel-only template filter", async () => {
-  const { PRODUCT_PANEL, PRODUCT_PROJECTION, platformObjectTypes } = await import("./platform-object-types");
-  const { panelReadResultSchemas } = await import("./panel-operations");
+test("declares unified objectPermissions reads for all object types and a panel-only template filter", async () => {
+  const {
+    PRODUCT_PANEL, PRODUCT_PROJECTION, SDK_COMPONENT, APPLICATION, AGENT_DEFINITION,
+    METRIC_VIEW, FUNCTION, ACTION, WORKFLOW, TRIGGER, platformObjectTypes,
+  } = await import("./platform-object-types");
   const { panelReadParameterSchemas } = await import("./panel-projection");
 
-  for (const type of [PRODUCT_PANEL, PRODUCT_PROJECTION]) {
-    assert.deepEqual(platformObjectTypes[type].reads?.grants,
-      { source: "object", parameterMode: "fixed", params: {}, result: "platform:ProductAuthorization/ObjectAccess" });
+  for (const type of [
+    PRODUCT_PANEL, PRODUCT_PROJECTION, SDK_COMPONENT, APPLICATION, AGENT_DEFINITION,
+    METRIC_VIEW, FUNCTION, ACTION, WORKFLOW, TRIGGER,
+  ]) {
+    assert.deepEqual(platformObjectTypes[type].reads?.objectPermissions,
+      { source: "object", parameterMode: "fixed", params: {}, result: "platform:PermissionPolicy/ObjectPermissions" });
   }
-  const access = { grants: [{ policyId: "edit-policy", name: "Editors", verb: "EDIT" }], shared: false };
-  const { productObjectAccessSchema } = await import("./object-policy-access");
-  assert.deepEqual(productObjectAccessSchema.parse(access), access);
+  const { objectPermissionDetailSchema } = await import("./object-policy-access");
+  const detail = {
+    kind: "PANEL",
+    kindLabel: "Panel",
+    id: "sales",
+    name: "Sales",
+    canManage: true,
+    fixedDistribution: false,
+    kindDescriptor: {
+      kind: "PANEL",
+      label: "Panel",
+      levels: [{ id: "USE", label: "Use" }, { id: "EDIT", label: "Edit" }],
+      action: false,
+      supportsDomainWide: true,
+      creatable: true,
+    },
+    scopes: [{ id: "all", label: "All" }],
+    labels: { tabTitle: "Permissions" },
+    domainWide: { supported: true, enabled: false, levelLabel: "Not open", affectedUserCount: 0 },
+    policies: [],
+    candidatePolicies: [],
+  };
+  assert.deepEqual(objectPermissionDetailSchema.parse(detail), detail);
   const panelQuery = platformObjectTypes[PRODUCT_PANEL].reads?.query;
   assert.equal(panelQuery?.parameterMode === "fixed" && panelQuery.params.template, "productTemplate");
   assert.equal(panelReadParameterSchemas.productTemplate.safeParse(true).success, true);

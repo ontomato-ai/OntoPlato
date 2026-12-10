@@ -38,9 +38,8 @@ public final class AuthorizationTypes {
      * holds every management operation through the role rather than through a policy, which {@code administrator} reports.
      */
     public record SubjectAttribution(boolean administrator, List<PolicyAttribution> policies) {}
-    public record AgentPolicyGrant(String policyId, String name, Verb level) {}
 
-    public record ObjectGrantView(String policyId, String name, Verb verb) {}
+    public record NamedObjectGrant(String policyId, String policyName, ObjectTarget target, Verb verb, GrantScope scope) {}
 
     public record PendingGrant(long id, String source, String changeKey, String actorId,
                                ObjectTarget entry, ObjectGrant grant) {}

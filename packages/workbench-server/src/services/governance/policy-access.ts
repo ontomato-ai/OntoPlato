@@ -46,6 +46,8 @@ const pendingListResultSchema = z.object({
 });
 
 const inspectedItemSchema = itemKeySchema.extend({
+  kindLabel: z.string().nullish(),
+  levelLabel: z.string().nullish(),
   allowed: z.boolean(),
   code: z.string().nullish(),
   reason: z.string().nullish(),
@@ -60,8 +62,10 @@ const inspectedItemSchema = itemKeySchema.extend({
     workflowName: z.string().nullish(),
     version: z.number().int().nullish(),
     stepNo: z.number().int().nullish(),
+    label: z.string().nullish(),
   })),
   effectiveScopes: z.array(scope).optional(),
+  effectiveScopeLabels: z.array(z.string()).optional(),
   targetDecisions: z.array(z.object({
     actionId: id.nullish(), className: id, objectId: id, allowed: z.boolean(),
     code: z.string().nullish(), reason: z.string().nullish(),
@@ -79,15 +83,33 @@ const inspectResultSchema = z.object({
 
 export const graphPolicyGrantSchema = z.object({
   policyId: id, targetKind: id, targetKey: z.string(), verb: id, scope: scope.nullish(),
+  levelLabel: z.string().nullish(), scopeLabel: z.string().nullish(),
 });
 const graphFactsSchema = z.object({
   rolePolicies: z.array(z.object({ roleId: id, policyId: id, kind: z.enum(["MANAGEMENT", "OBJECT"]) })),
   domainPolicyId: id,
+  policyNames: z.record(z.string(), z.string()).optional(),
+  roleNames: z.record(z.string(), z.string()).optional(),
+  kindLabels: z.record(z.string(), z.string()).optional(),
+  verbLabels: z.record(z.string(), z.string()).optional(),
+  scopeLabels: z.record(z.string(), z.string()).optional(),
+  domainSharedByKind: z.record(z.string(), z.array(z.string())).optional(),
+  domainWideLabel: z.string().optional(),
   entries: z.array(z.object({ id, applicationId: id, names: z.record(z.string()), pageKey: id })),
   policyGrants: z.array(graphPolicyGrantSchema),
 });
 export type AuthorizationGraphFacts = z.infer<typeof graphFactsSchema>;
-export const productGraphAuthorizationFactsSchema = graphFactsSchema.omit({ domainPolicyId: true });
+export const productGraphAuthorizationFactsSchema = z.object({
+  rolePolicies: z.array(z.object({ roleId: id, policyId: id, kind: z.enum(["MANAGEMENT", "OBJECT"]) })),
+  domainPolicyId: id.optional(),
+  policyNames: z.record(z.string(), z.string()).optional(),
+  roleNames: z.record(z.string(), z.string()).optional(),
+  domainSharedByKind: z.record(z.string(), z.array(z.string())).optional(),
+  domainWideLabel: z.string().optional(),
+  entries: z.array(z.object({ id, applicationId: id, names: z.record(z.string()), pageKey: id })),
+  policyGrants: z.array(graphPolicyGrantSchema),
+});
+export type ProductGraphAuthorizationFacts = z.infer<typeof productGraphAuthorizationFactsSchema>;
 
 async function policyPost<T>(viewer: AssistantCredentials, endpoint: string, body: unknown, schema: z.ZodType<T>): Promise<T> {
   const response = await backendPost(
@@ -263,6 +285,43 @@ function entryUsageByObject(context: Awaited<ReturnType<typeof entryContext>>) {
   return usage;
 }
 
+/** For a single object across the given policies, returns which granted entries in each policy bring this object. */
+export async function loadObjectEntriesByPolicy(
+  viewer: AssistantCredentials,
+  domainId: string,
+  kind: string,
+  objectId: string,
+  policyIds: readonly string[],
+): Promise<Map<string, Array<{ id: string; label: string }>>> {
+  const result = new Map<string, Array<{ id: string; label: string }>>();
+  if (policyIds.length === 0) return result;
+  const roots = await policyPost(viewer, "entry-roots", { entryIds: [] }, entryRootsResultSchema);
+  const context = await entryContext(domainId, roots, []);
+  const targetKey = objectUsageKey(kind, objectId);
+  const entriesUsingObject = new Map<string, string>();
+  for (const [entryId, objects] of context.entryObjects) {
+    for (const item of objects.values()) {
+      if (objectUsageKey(item.kind, item.id) === targetKey) {
+        const entry = context.entries.find(e => e.entryId === entryId);
+        if (entry) entriesUsingObject.set(entryId, entry.label);
+        break;
+      }
+    }
+  }
+  if (entriesUsingObject.size === 0) return result;
+  const facts = await readAuthorizationGraphFacts(viewer);
+  const allowedPolicies = new Set(policyIds);
+  for (const grant of facts.policyGrants) {
+    if (grant.targetKind !== "ENTRY" || grant.verb !== "ENTER" || !allowedPolicies.has(grant.policyId)) continue;
+    const label = entriesUsingObject.get(grant.targetKey);
+    if (!label) continue;
+    const list = result.get(grant.policyId) ?? [];
+    if (!list.some(entry => entry.id === grant.targetKey)) list.push({ id: grant.targetKey, label });
+    result.set(grant.policyId, list);
+  }
+  return result;
+}
+
 /** For every object this policy grants, which currently granted entries use it through the same dependency roots as the entry grant preview. */
 export async function policyObjectEntryUsage(domainId: string, roots: unknown) {
   const context = await entryContext(domainId, entryRootsResultSchema.parse(roots), []);
@@ -397,11 +456,16 @@ export async function inspectPolicyAccessPayload(
   const missingGrantableItems = items.filter(item =>
     !item.allowed && context.direct.has(itemKey(item)) && !fixedByDistribution(item, objects)
       && !item.sources.some(source => source.type === "distribution"),
-  ).map(({ kind, id, verb, label }) => {
+  ).map(({ kind, id, verb, label, kindLabel, levelLabel }) => {
     const action = actions.get(id);
-    return { kind, id, verb, label, ...(executeAction({ kind, id, verb }) ? {
-      requiresScope: true, targetClass: action?.targetClass ?? null, targetKeyField: action?.targetKeyField ?? null,
-    } : {}) };
+    return {
+      kind, id, verb, label,
+      ...(kindLabel ? { kindLabel } : {}),
+      ...(levelLabel ? { levelLabel } : {}),
+      ...(executeAction({ kind, id, verb }) ? {
+        requiresScope: true, targetClass: action?.targetClass ?? null, targetKeyField: action?.targetKeyField ?? null,
+      } : {}),
+    };
   });
   const entry = context.entries.find(entry => entry.entryId === entryId);
   return {

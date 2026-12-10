@@ -34,6 +34,7 @@ import io.ontomato.dataengine.service.agent.OntologyAgentLabels;
 import io.ontomato.dataengine.service.agent.OntologyAgentStore;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
 import io.ontomato.dataengine.service.authorization.ManagementOperations;
+import io.ontomato.dataengine.service.authorization.ObjectPermissionVocabulary;
 import io.ontomato.dataengine.service.sys.panel.PermissionPolicyGrantVocabulary.Tab;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -75,16 +76,14 @@ public class PermissionPolicyObjectForm {
     static final String ACTIONS_FIELD = "actionGrants";
     static final String ACTION_EDITS_FIELD = "actionEditGrants";
     static final String WORKFLOWS_FIELD = "workflowGrants";
-    static final String WORKFLOW_CREATE_FIELD = "workflowCreate";
     static final String WRITE_FUNCTIONS_FIELD = "writeFunctionGrants";
     static final String TRIGGERS_FIELD = "triggerGrants";
 
     static final Set<String> OBJECT_GRANT_FIELDS = Set.of(
             ENTRIES_FIELD, PANELS_FIELD, PROJECTIONS_FIELD, COMPONENTS_FIELD, APPLICATIONS_FIELD,
             METRICS_FIELD, READ_FUNCTIONS_FIELD, AGENTS_FIELD, ACTIONS_FIELD, ACTION_EDITS_FIELD,
-            WORKFLOWS_FIELD, WORKFLOW_CREATE_FIELD, WRITE_FUNCTIONS_FIELD, TRIGGERS_FIELD,
-            PermissionPolicyGrantVocabulary.CREATE_KINDS_FIELD,
-            PermissionPolicyGrantVocabulary.CREATE_CAPABILITY_KINDS_FIELD);
+            WORKFLOWS_FIELD, WRITE_FUNCTIONS_FIELD, TRIGGERS_FIELD,
+            PermissionPolicyGrantVocabulary.CREATE_KINDS_FIELD);
 
     /** Written fields of an entry-and-object policy. Entries are absent on purpose: only the entry grant writes them. */
     static final Set<String> OBJECT_GRANT_POINTERS = Set.of(
@@ -98,19 +97,14 @@ public class PermissionPolicyObjectForm {
             "/" + ACTIONS_FIELD,
             "/" + ACTION_EDITS_FIELD,
             "/" + WORKFLOWS_FIELD,
-            "/" + WORKFLOW_CREATE_FIELD,
             "/" + WRITE_FUNCTIONS_FIELD,
             "/" + TRIGGERS_FIELD,
-            "/" + PermissionPolicyGrantVocabulary.CREATE_KINDS_FIELD,
-            "/" + PermissionPolicyGrantVocabulary.CREATE_CAPABILITY_KINDS_FIELD);
+            "/" + PermissionPolicyGrantVocabulary.CREATE_KINDS_FIELD);
 
     private static final String TIER_NONE = "none";
     private static final String TIER_VIEW = "view";
     private static final String TIER_USE = "use";
     private static final String TIER_EDIT = "edit";
-    private static final String TIER_USE_VIEW = "use_view";
-    private static final String TIER_USE_EDIT = "use_edit";
-    private static final String TIER_USE_VIEW_EDIT = "use_view_edit";
 
     private static final List<Verb> RESTRICTION_VERB_ORDER = List.of(
             Verb.VIEW, Verb.USE, Verb.EDIT, Verb.EXECUTE, Verb.CREATE, Verb.ENTER);
@@ -118,21 +112,15 @@ public class PermissionPolicyObjectForm {
     private static final Map<String, List<Verb>> OBJECT_TIER_VERBS = orderedTiers(
             TIER_NONE, List.of(),
             TIER_USE, List.of(Verb.USE),
-            TIER_USE_EDIT, List.of(Verb.USE, Verb.EDIT));
-    private static final Map<String, List<Verb>> TRIGGER_TIER_VERBS = orderedTiers(
-            TIER_NONE, List.of(),
-            TIER_VIEW, List.of(Verb.VIEW),
-            TIER_USE, List.of(Verb.USE),
-            TIER_EDIT, List.of(Verb.EDIT),
-            TIER_USE_EDIT, List.of(Verb.USE, Verb.EDIT));
+            TIER_EDIT, List.of(Verb.EDIT));
     private static final Map<String, List<Verb>> EDIT_TIER_VERBS = orderedTiers(
             TIER_NONE, List.of(),
             TIER_EDIT, List.of(Verb.EDIT));
     private static final Map<String, List<Verb>> AGENT_TIER_VERBS = orderedTiers(
             TIER_NONE, List.of(),
             TIER_USE, List.of(Verb.USE),
-            TIER_USE_VIEW, List.of(Verb.USE, Verb.VIEW),
-            TIER_USE_VIEW_EDIT, List.of(Verb.USE, Verb.VIEW, Verb.EDIT));
+            TIER_VIEW, List.of(Verb.VIEW),
+            TIER_EDIT, List.of(Verb.EDIT));
     private static final JSONObject STRING_ARRAY_SCHEMA = PanelFormFields.arraySchema(PanelFormFields.schema("string"));
     private static final JSONObject TIER_MAP_SCHEMA = JSONObject.of(
             "type", "object",
@@ -264,25 +252,14 @@ public class PermissionPolicyObjectForm {
         Map<Kind, Map<String, Set<Verb>>> verbsByKind = new LinkedHashMap<>();
         List<ObjectGrant> savedActionGrants = new ArrayList<>();
         Set<String> savedCreateKinds = new LinkedHashSet<>();
-        Set<String> savedCreateCapabilityKinds = new LinkedHashSet<>();
         Set<String> savedEntries = new LinkedHashSet<>();
-        boolean savedWorkflowCreate = false;
-
-        Set<String> productCreateKinds = PermissionPolicyGrantVocabulary.creationKinds(
-                PermissionPolicyGrantVocabulary.creationField(PermissionPolicyGrantVocabulary.Tab.PRODUCT));
-        Set<String> capabilityCreateKinds = PermissionPolicyGrantVocabulary.creationKinds(
-                PermissionPolicyGrantVocabulary.creationField(PermissionPolicyGrantVocabulary.Tab.CAPABILITY));
+        Set<String> validCreateKinds = PermissionPolicyGrantVocabulary.creationKinds();
 
         for (ObjectGrant grant : savedGrants) {
             Kind kind = grant.target().kind();
             if (grant.verb() == Verb.CREATE) {
-                String name = kind.name();
-                if (productCreateKinds.contains(name)) {
-                    savedCreateKinds.add(name);
-                } else if (capabilityCreateKinds.contains(name)) {
-                    savedCreateCapabilityKinds.add(name);
-                } else if (kind == Kind.WORKFLOW) {
-                    savedWorkflowCreate = true;
+                if (validCreateKinds.contains(kind.name())) {
+                    savedCreateKinds.add(kind.name());
                 }
             } else if (kind == Kind.ENTRY && grant.verb() == Verb.ENTER) {
                 savedEntries.add(grant.target().id());
@@ -299,53 +276,43 @@ public class PermissionPolicyObjectForm {
         // Tab 1: entries — written only by the entry grant, so this field is a read-only view of them.
         describeEntries(domainId, savedEntries, draft, copy, fields, values);
 
-        // Tab 2: product-layer objects.
-        describeTwoTierMatrix(PANELS_FIELD, Kind.PANEL, copy.get("policy.field.panelGrants"), Tab.PRODUCT,
+        // Tab 2: all objects unified under one tab in ObjectPermissionVocabulary order.
+        describeTwoTierMatrix(PANELS_FIELD, Kind.PANEL, copy.get("policy.field.panelGrants"), Tab.OBJECT,
                 catalogFromWorkbench(workbenchCatalog, "panels"),
                 verbsByKind.getOrDefault(Kind.PANEL, Map.of()), activeRestrictions, draft, copy, fields, values);
-        describeTwoTierMatrix(PROJECTIONS_FIELD, Kind.PROJECTION, copy.get("policy.field.projectionGrants"), Tab.PRODUCT,
+        describeTwoTierMatrix(PROJECTIONS_FIELD, Kind.PROJECTION, copy.get("policy.field.projectionGrants"), Tab.OBJECT,
                 catalogFromWorkbench(workbenchCatalog, "projections"),
                 verbsByKind.getOrDefault(Kind.PROJECTION, Map.of()), activeRestrictions, draft, copy, fields, values);
-        describeTwoTierMatrix(COMPONENTS_FIELD, Kind.COMPONENT, copy.get("policy.field.componentGrants"), Tab.PRODUCT,
+        describeTwoTierMatrix(COMPONENTS_FIELD, Kind.COMPONENT, copy.get("policy.field.componentGrants"), Tab.OBJECT,
                 catalogFromWorkbench(workbenchCatalog, "components"),
                 verbsByKind.getOrDefault(Kind.COMPONENT, Map.of()), activeRestrictions, draft, copy, fields, values);
         describeAgentMatrix(agentCatalog(workbenchCatalog, copy),
                 verbsByKind.getOrDefault(Kind.AGENT, Map.of()), activeRestrictions, draft, copy, fields, values);
-        describeEditMatrix(APPLICATIONS_FIELD, Kind.APPLICATION, copy.get("policy.field.applicationGrants"), Tab.PRODUCT,
+        describeTwoTierMatrix(METRICS_FIELD, Kind.METRIC, copy.get("policy.field.metricGrants"), Tab.OBJECT,
+                metricCatalog(domainId),
+                verbsByKind.getOrDefault(Kind.METRIC, Map.of()), activeRestrictions, draft, copy, fields, values);
+        describeTwoTierMatrix(READ_FUNCTIONS_FIELD, Kind.READ_FUNCTION, copy.get("policy.field.readFunctionGrants"), Tab.OBJECT,
+                readFunctionCatalog(domainId),
+                verbsByKind.getOrDefault(Kind.READ_FUNCTION, Map.of()), activeRestrictions, draft, copy, fields, values);
+        describeTwoTierMatrix(TRIGGERS_FIELD, Kind.TRIGGER, copy.get("policy.field.triggerGrants"), Tab.OBJECT,
+                triggerCatalog(platformTasks.policyTargets(subject)),
+                verbsByKind.getOrDefault(Kind.TRIGGER, Map.of()), activeRestrictions, draft, copy, fields, values);
+        describeActionGrants(domainId, savedActionGrants, activeRestrictions, draft, copy, fields, values);
+        describeEditMatrix(ACTION_EDITS_FIELD, Kind.ACTION, copy.get("policy.field.actionEditGrants"), Tab.OBJECT,
+                actionCatalog(domainId),
+                verbsByKind.getOrDefault(Kind.ACTION, Map.of()), activeRestrictions, draft, copy, fields, values);
+        describeEditMatrix(WORKFLOWS_FIELD, Kind.WORKFLOW, copy.get("policy.field.workflowGrants"), Tab.OBJECT,
+                workflowCatalog(domainId),
+                verbsByKind.getOrDefault(Kind.WORKFLOW, Map.of()), activeRestrictions, draft, copy, fields, values);
+        describeEditMatrix(WRITE_FUNCTIONS_FIELD, Kind.WRITE_FUNCTION, copy.get("policy.field.writeFunctionGrants"), Tab.OBJECT,
+                writeFunctionCatalog(domainId),
+                verbsByKind.getOrDefault(Kind.WRITE_FUNCTION, Map.of()), activeRestrictions, draft, copy, fields, values);
+        describeEditMatrix(APPLICATIONS_FIELD, Kind.APPLICATION, copy.get("policy.field.applicationGrants"), Tab.OBJECT,
                 applicationCatalog(domainId, copy),
                 verbsByKind.getOrDefault(Kind.APPLICATION, Map.of()), activeRestrictions, draft, copy, fields, values);
         describeCreateKinds(PermissionPolicyGrantVocabulary.CREATE_KINDS_FIELD,
-                copy.get("policy.field.createKinds"), Tab.PRODUCT,
-                PermissionPolicyGrantVocabulary.creationKinds(
-                        PermissionPolicyGrantVocabulary.CREATE_KINDS_FIELD),
-                savedCreateKinds, activeRestrictions, draft, copy, fields, values);
-
-        // Tab 3: capability-layer objects.
-        describeActionGrants(domainId, savedActionGrants, activeRestrictions, draft, copy, fields, values);
-        describeEditMatrix(ACTION_EDITS_FIELD, Kind.ACTION, copy.get("policy.field.actionEditGrants"), Tab.CAPABILITY,
-                actionCatalog(domainId),
-                verbsByKind.getOrDefault(Kind.ACTION, Map.of()), activeRestrictions, draft, copy, fields, values);
-        describeTwoTierMatrix(METRICS_FIELD, Kind.METRIC, copy.get("policy.field.metricGrants"), Tab.CAPABILITY,
-                metricCatalog(domainId),
-                verbsByKind.getOrDefault(Kind.METRIC, Map.of()), activeRestrictions, draft, copy, fields, values);
-        describeTwoTierMatrix(READ_FUNCTIONS_FIELD, Kind.READ_FUNCTION, copy.get("policy.field.readFunctionGrants"), Tab.CAPABILITY,
-                readFunctionCatalog(domainId),
-                verbsByKind.getOrDefault(Kind.READ_FUNCTION, Map.of()), activeRestrictions, draft, copy, fields, values);
-        describeEditMatrix(WORKFLOWS_FIELD, Kind.WORKFLOW, copy.get("policy.field.workflowGrants"), Tab.CAPABILITY,
-                workflowCatalog(domainId),
-                verbsByKind.getOrDefault(Kind.WORKFLOW, Map.of()), activeRestrictions, draft, copy, fields, values);
-        describeWorkflowCreate(savedWorkflowCreate, activeRestrictions, draft, copy, fields, values);
-        describeEditMatrix(WRITE_FUNCTIONS_FIELD, Kind.WRITE_FUNCTION, copy.get("policy.field.writeFunctionGrants"), Tab.CAPABILITY,
-                writeFunctionCatalog(domainId),
-                verbsByKind.getOrDefault(Kind.WRITE_FUNCTION, Map.of()), activeRestrictions, draft, copy, fields, values);
-        describeTwoTierMatrix(TRIGGERS_FIELD, Kind.TRIGGER, copy.get("policy.field.triggerGrants"), Tab.CAPABILITY,
-                triggerCatalog(platformTasks.policyTargets(subject)),
-                verbsByKind.getOrDefault(Kind.TRIGGER, Map.of()), activeRestrictions, draft, copy, fields, values);
-        describeCreateKinds(PermissionPolicyGrantVocabulary.CREATE_CAPABILITY_KINDS_FIELD,
-                copy.get("policy.field.createKinds"), Tab.CAPABILITY,
-                PermissionPolicyGrantVocabulary.creationKinds(
-                        PermissionPolicyGrantVocabulary.CREATE_CAPABILITY_KINDS_FIELD),
-                savedCreateCapabilityKinds, activeRestrictions, draft, copy, fields, values);
+                copy.get("policy.field.createKinds"), Tab.OBJECT,
+                validCreateKinds, savedCreateKinds, activeRestrictions, draft, copy, fields, values);
 
         values.put("grantVocabulary", PermissionPolicyGrantVocabulary.describe(copy, activeRestrictions));
         String policyRestrictionNotice = restrictionNotice(restrictedVerbs(activeRestrictions.keySet(), activeRestrictions), copy);
@@ -372,24 +339,21 @@ public class PermissionPolicyObjectForm {
             JSONObject workbenchCatalog,
             GovernancePanelCopy copy) {
         Map<Verb, String> activeRestrictions = safeRestrictions(restrictions);
-        if (!fieldAcceptsGrants(fieldName, activeRestrictions)) {
+        boolean allKinds = fieldName == null || fieldName.isBlank() || "all".equals(fieldName);
+        if (!allKinds && !fieldAcceptsGrants(fieldName, activeRestrictions)) {
             return new JSONArray();
         }
         Set<String> grantedIds = new LinkedHashSet<>();
-        boolean workflowCreateGranted = false;
         for (ObjectGrant grant : savedGrants) {
             Kind kind = grant.target().kind();
-            if (kind == Kind.WORKFLOW && grant.verb() == Verb.CREATE) {
-                workflowCreateGranted = true;
-            } else if (grant.verb() != Verb.CREATE) {
+            if (grant.verb() != Verb.CREATE) {
                 grantedIds.add(kind.name() + "\0" + grant.target().id());
             }
         }
 
         if (draft != null) {
             for (String matrixField : List.of(PANELS_FIELD, PROJECTIONS_FIELD, COMPONENTS_FIELD, APPLICATIONS_FIELD,
-                    METRICS_FIELD, READ_FUNCTIONS_FIELD, WORKFLOWS_FIELD, WRITE_FUNCTIONS_FIELD, TRIGGERS_FIELD,
-                    ACTION_EDITS_FIELD)) {
+                    METRICS_FIELD, READ_FUNCTIONS_FIELD, WORKFLOWS_FIELD, WRITE_FUNCTIONS_FIELD, TRIGGERS_FIELD)) {
                 JSONObject matrix = draft.getJSONObject(matrixField);
                 if (matrix == null) continue;
                 Kind kind = kindForField(matrixField);
@@ -406,26 +370,28 @@ public class PermissionPolicyObjectForm {
                     if (!TIER_NONE.equals(String.valueOf(item.getValue()))) grantedIds.add(Kind.AGENT.name() + "\0" + item.getKey());
                 }
             }
-            JSONArray actions = draft.getJSONArray(ACTIONS_FIELD);
-            if (actions != null) {
+            if (draft.containsKey(ACTIONS_FIELD) || draft.containsKey(ACTION_EDITS_FIELD)) {
                 grantedIds.removeIf(key -> key.startsWith(Kind.ACTION.name() + "\0"));
-                for (Object raw : actions) {
-                    if (raw instanceof Map<?, ?> map && map.get("actionId") instanceof String id) {
-                        grantedIds.add(Kind.ACTION.name() + "\0" + id);
+                JSONArray actions = draft.getJSONArray(ACTIONS_FIELD);
+                if (actions != null) {
+                    for (Object raw : actions) {
+                        if (raw instanceof Map<?, ?> map && map.get("actionId") instanceof String id) {
+                            grantedIds.add(Kind.ACTION.name() + "\0" + id);
+                        }
                     }
                 }
-            }
-            if (draft.containsKey(WORKFLOW_CREATE_FIELD)) {
-                workflowCreateGranted = draft.getJSONArray(WORKFLOW_CREATE_FIELD).stream()
-                        .map(String::valueOf)
-                        .anyMatch("true"::equalsIgnoreCase);
+                JSONObject actionEdits = draft.getJSONObject(ACTION_EDITS_FIELD);
+                if (actionEdits != null) {
+                    for (Map.Entry<String, Object> item : actionEdits.entrySet()) {
+                        if (!TIER_NONE.equals(String.valueOf(item.getValue()))) grantedIds.add(Kind.ACTION.name() + "\0" + item.getKey());
+                    }
+                }
             }
         }
 
         JSONArray result = new JSONArray();
-        if (PermissionPolicyGrantVocabulary.CREATE_KINDS_FIELD.equals(fieldName)
-                || PermissionPolicyGrantVocabulary.CREATE_CAPABILITY_KINDS_FIELD.equals(fieldName)) {
-            Set<String> offered = PermissionPolicyGrantVocabulary.creationKinds(fieldName);
+        if (PermissionPolicyGrantVocabulary.CREATE_KINDS_FIELD.equals(fieldName)) {
+            Set<String> offered = PermissionPolicyGrantVocabulary.creationKinds();
             Set<String> existing = new LinkedHashSet<>();
             for (ObjectGrant grant : savedGrants) {
                 if (grant.verb() == Verb.CREATE) existing.add(grant.target().kind().name());
@@ -435,41 +401,62 @@ public class PermissionPolicyObjectForm {
                 existing.clear();
                 for (Object raw : draftKinds) existing.add(String.valueOf(raw));
             }
-            for (String kind : offered) {
-                if (!existing.contains(kind)) result.add(candidate(kind, copy.get("policy.kind." + kind.toLowerCase(Locale.ROOT)), null, kind));
+            for (String kindName : offered) {
+                if (!existing.contains(kindName)) {
+                    Kind k = Kind.valueOf(kindName);
+                    result.add(candidate(kindName, ObjectPermissionVocabulary.kindLabel(k, copy), null, kindName,
+                            ObjectPermissionVocabulary.kindLabel(k, copy), PermissionPolicyGrantVocabulary.CREATE_KINDS_FIELD));
+                }
             }
             return result;
         }
-        if (WORKFLOW_CREATE_FIELD.equals(fieldName)) {
-            if (!workflowCreateGranted) {
-                result.add(candidate("workflow-create", copy.get("policy.field.workflowCreate"), null, "WORKFLOW"));
+
+        if (allKinds) {
+            for (var spec : ObjectPermissionVocabulary.objectSpecs()) {
+                String kindField = PermissionPolicyGrantVocabulary.fieldForKind(spec.kind());
+                boolean accepts = spec.action()
+                        ? fieldAcceptsGrants(ACTIONS_FIELD, activeRestrictions) || fieldAcceptsGrants(ACTION_EDITS_FIELD, activeRestrictions)
+                        : fieldAcceptsGrants(kindField, activeRestrictions);
+                if (!accepts) continue;
+                String targetField = spec.action() && !fieldAcceptsGrants(ACTIONS_FIELD, activeRestrictions)
+                        ? ACTION_EDITS_FIELD : kindField;
+                String kindLabel = ObjectPermissionVocabulary.kindLabel(spec.kind(), copy);
+                for (CatalogItem item : catalogForKind(subject, spec.kind(), workbenchCatalog, copy)) {
+                    if (!grantedIds.contains(spec.kind().name() + "\0" + item.id())) {
+                        result.add(candidate(item.id(), item.label(), item.description(), spec.kind().name(), kindLabel, targetField));
+                    }
+                }
             }
             return result;
         }
 
         Kind kind = kindForField(fieldName);
         if (kind == null) return result;
-        String domainId = subject.identity().domainId();
-        List<CatalogItem> catalog = switch (fieldName) {
-            case PANELS_FIELD -> catalogFromWorkbench(workbenchCatalog, "panels");
-            case PROJECTIONS_FIELD -> catalogFromWorkbench(workbenchCatalog, "projections");
-            case COMPONENTS_FIELD -> catalogFromWorkbench(workbenchCatalog, "components");
-            case AGENTS_FIELD -> agentCatalog(workbenchCatalog, copy);
-            case APPLICATIONS_FIELD -> applicationCatalog(domainId, copy);
-            case ACTIONS_FIELD, ACTION_EDITS_FIELD -> actionCatalog(domainId);
-            case METRICS_FIELD -> metricCatalog(domainId);
-            case READ_FUNCTIONS_FIELD -> readFunctionCatalog(domainId);
-            case WORKFLOWS_FIELD -> workflowCatalog(domainId);
-            case WRITE_FUNCTIONS_FIELD -> writeFunctionCatalog(domainId);
-            case TRIGGERS_FIELD -> triggerCatalog(platformTasks.policyTargets(subject));
-            default -> List.of();
-        };
-        for (CatalogItem item : catalog) {
+        String kindLabel = ObjectPermissionVocabulary.kindLabel(kind, copy);
+        for (CatalogItem item : catalogForKind(subject, kind, workbenchCatalog, copy)) {
             if (!grantedIds.contains(kind.name() + "\0" + item.id())) {
-                result.add(candidate(item.id(), item.label(), item.description(), kind.name()));
+                result.add(candidate(item.id(), item.label(), item.description(), kind.name(), kindLabel, fieldName));
             }
         }
         return result;
+    }
+
+    private List<CatalogItem> catalogForKind(SubjectContext subject, Kind kind, JSONObject workbenchCatalog, GovernancePanelCopy copy) {
+        String domainId = subject.identity().domainId();
+        return switch (kind) {
+            case PANEL -> catalogFromWorkbench(workbenchCatalog, "panels");
+            case PROJECTION -> catalogFromWorkbench(workbenchCatalog, "projections");
+            case COMPONENT -> catalogFromWorkbench(workbenchCatalog, "components");
+            case AGENT -> agentCatalog(workbenchCatalog, copy);
+            case APPLICATION -> applicationCatalog(domainId, copy);
+            case ACTION -> actionCatalog(domainId);
+            case METRIC -> metricCatalog(domainId);
+            case READ_FUNCTION -> readFunctionCatalog(domainId);
+            case WORKFLOW -> workflowCatalog(domainId);
+            case WRITE_FUNCTION -> writeFunctionCatalog(domainId);
+            case TRIGGER -> triggerCatalog(platformTasks.policyTargets(subject));
+            default -> List.of();
+        };
     }
 
     private static Kind kindForField(String fieldName) {
@@ -489,8 +476,13 @@ public class PermissionPolicyObjectForm {
         };
     }
 
-    private static JSONObject candidate(String id, String label, String description, String kind) {
-        JSONObject item = JSONObject.of("id", id, "label", label == null || label.isBlank() ? id : label, "kind", kind);
+    private static JSONObject candidate(String id, String label, String description, String kind, String kindLabel, String field) {
+        JSONObject item = JSONObject.of(
+                "id", id,
+                "label", label == null || label.isBlank() ? id : label,
+                "kind", kind,
+                "kindLabel", kindLabel,
+                "field", field);
         if (description != null && !description.isBlank()) item.put("description", description);
         return item;
     }
@@ -567,9 +559,6 @@ public class PermissionPolicyObjectForm {
         if (patch.containsKey(WORKFLOWS_FIELD)) {
             parseEditMatrix(domainId, policyId, Kind.WORKFLOW, WORKFLOWS_FIELD, patch.get(WORKFLOWS_FIELD), activeRestrictions, result, errors, copy);
         }
-        if (patch.containsKey(WORKFLOW_CREATE_FIELD)) {
-            parseWorkflowCreate(domainId, policyId, patch.get(WORKFLOW_CREATE_FIELD), activeRestrictions, result, errors, copy);
-        }
         if (patch.containsKey(WRITE_FUNCTIONS_FIELD)) {
             parseEditMatrix(domainId, policyId, Kind.WRITE_FUNCTION, WRITE_FUNCTIONS_FIELD,
                     patch.get(WRITE_FUNCTIONS_FIELD), activeRestrictions, result, errors, copy);
@@ -579,30 +568,15 @@ public class PermissionPolicyObjectForm {
         }
         if (patch.containsKey(PermissionPolicyGrantVocabulary.CREATE_KINDS_FIELD)) {
             parseCreateKinds(domainId, policyId, PermissionPolicyGrantVocabulary.CREATE_KINDS_FIELD,
-                    PermissionPolicyGrantVocabulary.CREATE_KINDS_FIELD, patch.get(PermissionPolicyGrantVocabulary.CREATE_KINDS_FIELD),
+                    patch.get(PermissionPolicyGrantVocabulary.CREATE_KINDS_FIELD),
                     activeRestrictions, result, errors, copy);
-        }
-        if (patch.containsKey(PermissionPolicyGrantVocabulary.CREATE_CAPABILITY_KINDS_FIELD)) {
-            parseCreateKinds(domainId, policyId, PermissionPolicyGrantVocabulary.CREATE_CAPABILITY_KINDS_FIELD,
-                    PermissionPolicyGrantVocabulary.CREATE_CAPABILITY_KINDS_FIELD,
-                    patch.get(PermissionPolicyGrantVocabulary.CREATE_CAPABILITY_KINDS_FIELD), activeRestrictions, result, errors, copy);
         }
         return result;
     }
 
-    /** The creation kinds a patch replaces, so unchanged creation grants survive a save of the other tab. */
     private static Set<Kind> clearedCreateKinds(JSONObject patch) {
-        Set<Kind> kinds = new LinkedHashSet<>();
-        for (String fieldName : List.of(
-                PermissionPolicyGrantVocabulary.CREATE_KINDS_FIELD,
-                PermissionPolicyGrantVocabulary.CREATE_CAPABILITY_KINDS_FIELD)) {
-            if (!patch.containsKey(fieldName)) continue;
-            for (String name : PermissionPolicyGrantVocabulary.creationKinds(fieldName)) {
-                kinds.add(Kind.valueOf(name));
-            }
-        }
-        if (patch.containsKey(WORKFLOW_CREATE_FIELD)) kinds.add(Kind.WORKFLOW);
-        return kinds;
+        if (!patch.containsKey(PermissionPolicyGrantVocabulary.CREATE_KINDS_FIELD)) return Set.of();
+        return Set.copyOf(ObjectPermissionVocabulary.creatableKinds());
     }
 
     // -------------------------------------------------------------------------
@@ -695,7 +669,7 @@ public class PermissionPolicyObjectForm {
     }
 
     // -------------------------------------------------------------------------
-    // Two-tier object choice-matrix (none / use / use_edit)
+    // Two-tier object choice-matrix (none / use / edit)
     // -------------------------------------------------------------------------
 
     private void describeTwoTierMatrix(
@@ -713,25 +687,24 @@ public class PermissionPolicyObjectForm {
         JSONArray rows = new JSONArray();
         JSONObject savedValue = new JSONObject();
         Set<String> seen = new LinkedHashSet<>();
-        boolean trigger = TRIGGERS_FIELD.equals(fieldName);
-        Map<String, List<Verb>> tierVerbs = trigger ? TRIGGER_TIER_VERBS : OBJECT_TIER_VERBS;
 
         for (CatalogItem item : catalog) {
             if (!seen.add(item.id())) continue;
             rows.add(matrixRow(item.id(), item.label(), item.description()));
-            String tier = twoTierFromVerbs(savedByTarget.get(item.id()), trigger);
+            String tier = ladderTierFromVerbs(kind, savedByTarget.get(item.id()));
             if (!TIER_NONE.equals(tier)) savedValue.put(item.id(), tier);
         }
         for (Map.Entry<String, Set<Verb>> entry : savedByTarget.entrySet()) {
             if (seen.add(entry.getKey())) {
                 rows.add(missingMatrixRow(kind, entry.getKey(), copy));
-                savedValue.put(entry.getKey(), twoTierFromVerbs(entry.getValue(), trigger));
+                String tier = ladderTierFromVerbs(kind, entry.getValue());
+                if (!TIER_NONE.equals(tier)) savedValue.put(entry.getKey(), tier);
             }
         }
 
-        JSONArray options = matrixOptions(tierVerbs, restrictions, false, copy);
-        String notice = restrictionNotice(restrictedVerbs(matrixVerbs(tierVerbs), restrictions), copy);
-        boolean readOnly = !matrixHasGrantableTier(tierVerbs, restrictions);
+        JSONArray options = matrixOptions(OBJECT_TIER_VERBS, restrictions, copy);
+        String notice = restrictionNotice(restrictedVerbs(matrixVerbs(OBJECT_TIER_VERBS), restrictions), copy);
+        boolean readOnly = !matrixHasGrantableTier(OBJECT_TIER_VERBS, restrictions);
         JSONObject control = JSONObject.of(
                 "kind", "choice-matrix",
                 "presentation", "table",
@@ -739,9 +712,6 @@ public class PermissionPolicyObjectForm {
                 "choiceHeader", copy.get("policy.matrix.accessHeader"),
                 "options", options,
                 "rows", rows);
-        // Leave readOnlyReason null on object-grant fields: the policy-wide restriction is
-        // surfaced once via values.grantRestrictionNotice so ObjectForm does not hoist a second,
-        // per-field banner above the custom grants card.
         fields.add(field(
                 "/" + fieldName, label, control, TIER_MAP_SCHEMA,
                 false, readOnly, null, notice, null, null, tab.key(), false));
@@ -762,11 +732,10 @@ public class PermissionPolicyObjectForm {
             errors.add(fieldError("/" + fieldName, "invalid_value", copy.get("policy.error.objectRequired")));
             return;
         }
-        Map<String, List<Verb>> tierVerbs = kind == Kind.TRIGGER ? TRIGGER_TIER_VERBS : OBJECT_TIER_VERBS;
         for (Map.Entry<?, ?> entry : map.entrySet()) {
             String targetId = entry.getKey() instanceof String s ? s.trim() : "";
             String tier = entry.getValue() instanceof String s ? s : "";
-            List<Verb> verbs = tierVerbs.get(tier);
+            List<Verb> verbs = OBJECT_TIER_VERBS.get(tier);
             if (targetId.isEmpty() || verbs == null) {
                 errors.add(fieldError("/" + fieldName, "invalid_option",
                         copy.format("policy.error.invalidTier", Map.of("field", targetId))));
@@ -783,37 +752,13 @@ public class PermissionPolicyObjectForm {
         }
     }
 
-    /**
-     * How one granted object reads on the member's page, in the same words the policy page's matrices offer: an
-     * agent's cumulative tier, an object's use and edit, an entry's way in, an action's execution, and creating a kind.
-     */
     static String grantLevelLabel(Kind kind, Set<Verb> verbs, GovernancePanelCopy copy) {
-        if (kind == Kind.AGENT) {
-            String tier = switch (agentTierFromVerbs(verbs)) {
-                case TIER_USE -> "use";
-                case TIER_USE_VIEW -> "useView";
-                case TIER_USE_VIEW_EDIT -> "useViewEdit";
-                default -> "none";
-            };
-            return copy.get("policy.agentTier." + tier);
-        }
-        List<String> labels = new ArrayList<>();
-        if (verbs.contains(Verb.ENTER)) labels.add(copy.get("policy.verb.enter"));
-        if (verbs.contains(Verb.EXECUTE)) labels.add(copy.get("policy.verb.execute"));
-        if (verbs.contains(Verb.USE)) {
-            labels.add(verbs.contains(Verb.EDIT) ? copy.get("policy.objectTier.useEdit") : copy.get("policy.objectTier.use"));
-        } else if (verbs.contains(Verb.EDIT)) {
-            labels.add(copy.get("policy.objectTier.edit"));
-        }
-        if (verbs.contains(Verb.CREATE)) labels.add(copy.get("policy.verb.create"));
-        return String.join(" · ", labels);
+        return ObjectPermissionVocabulary.grantLevelLabel(kind, verbs, List.of(), copy);
     }
 
-    private static String twoTierFromVerbs(Set<Verb> verbs, boolean trigger) {
-        if (verbs == null || verbs.isEmpty()) return TIER_NONE;
-        if (verbs.contains(Verb.EDIT)) return !trigger || verbs.contains(Verb.USE) ? TIER_USE_EDIT : TIER_EDIT;
-        if (verbs.contains(Verb.USE)) return TIER_USE;
-        return trigger && verbs.contains(Verb.VIEW) ? TIER_VIEW : TIER_NONE;
+    private static String ladderTierFromVerbs(Kind kind, Set<Verb> verbs) {
+        Verb highest = ObjectPermissionVocabulary.highestLevel(kind, verbs);
+        return highest == null ? TIER_NONE : highest.name().toLowerCase(Locale.ROOT);
     }
 
     // -------------------------------------------------------------------------
@@ -848,7 +793,7 @@ public class PermissionPolicyObjectForm {
             }
         }
 
-        JSONArray options = matrixOptions(EDIT_TIER_VERBS, restrictions, false, copy);
+        JSONArray options = matrixOptions(EDIT_TIER_VERBS, restrictions, copy);
         String notice = restrictionNotice(restrictedVerbs(matrixVerbs(EDIT_TIER_VERBS), restrictions), copy);
         boolean readOnly = !matrixHasGrantableTier(EDIT_TIER_VERBS, restrictions);
         JSONObject control = JSONObject.of(
@@ -923,17 +868,18 @@ public class PermissionPolicyObjectForm {
         for (CatalogItem item : catalog) {
             if (!seen.add(item.id())) continue;
             rows.add(matrixRow(item.id(), item.label(), item.description()));
-            String tier = agentTierFromVerbs(savedByTarget.get(item.id()));
+            String tier = ladderTierFromVerbs(Kind.AGENT, savedByTarget.get(item.id()));
             if (!TIER_NONE.equals(tier)) savedValue.put(item.id(), tier);
         }
         for (Map.Entry<String, Set<Verb>> entry : savedByTarget.entrySet()) {
             if (seen.add(entry.getKey())) {
                 rows.add(missingMatrixRow(Kind.AGENT, entry.getKey(), copy));
-                savedValue.put(entry.getKey(), agentTierFromVerbs(entry.getValue()));
+                String tier = ladderTierFromVerbs(Kind.AGENT, entry.getValue());
+                if (!TIER_NONE.equals(tier)) savedValue.put(entry.getKey(), tier);
             }
         }
 
-        JSONArray options = matrixOptions(AGENT_TIER_VERBS, restrictions, true, copy);
+        JSONArray options = matrixOptions(AGENT_TIER_VERBS, restrictions, copy);
         String notice = restrictionNotice(restrictedVerbs(matrixVerbs(AGENT_TIER_VERBS), restrictions), copy);
         boolean readOnly = !matrixHasGrantableTier(AGENT_TIER_VERBS, restrictions);
         String help = notice != null ? notice : copy.get("policy.agentTier.help");
@@ -947,7 +893,7 @@ public class PermissionPolicyObjectForm {
         fields.add(field(
                 "/" + AGENTS_FIELD, copy.get("policy.field.agentGrants"), control, TIER_MAP_SCHEMA,
                 false, readOnly, null, help, null, null,
-                PermissionPolicyGrantVocabulary.Tab.PRODUCT.key(), false));
+                PermissionPolicyGrantVocabulary.Tab.OBJECT.key(), false));
         values.put(AGENTS_FIELD, draft != null && draft.containsKey(AGENTS_FIELD) ? draft.get(AGENTS_FIELD) : savedValue);
     }
 
@@ -984,16 +930,8 @@ public class PermissionPolicyObjectForm {
         }
     }
 
-    private static String agentTierFromVerbs(Set<Verb> verbs) {
-        if (verbs == null || verbs.isEmpty()) return TIER_NONE;
-        if (verbs.contains(Verb.EDIT)) return TIER_USE_VIEW_EDIT;
-        if (verbs.contains(Verb.VIEW)) return TIER_USE_VIEW;
-        if (verbs.contains(Verb.USE)) return TIER_USE;
-        return TIER_NONE;
-    }
-
     // -------------------------------------------------------------------------
-    // Class-level create(kind), one field per tab
+    // Class-level create(kind): single checklist for all creatable object kinds
     // -------------------------------------------------------------------------
 
     private void describeCreateKinds(
@@ -1012,7 +950,7 @@ public class PermissionPolicyObjectForm {
         JSONArray options = new JSONArray();
         if (!readOnly) {
             for (String kindName : offeredKinds) {
-                options.add(option(kindName, copy.get("policy.kind." + kindName.toLowerCase(Locale.ROOT))));
+                options.add(option(kindName, ObjectPermissionVocabulary.kindLabel(Kind.valueOf(kindName), copy)));
             }
         }
         JSONObject control = JSONObject.of(
@@ -1037,7 +975,6 @@ public class PermissionPolicyObjectForm {
             String domainId,
             String policyId,
             String fieldName,
-            String kindField,
             Object raw,
             Map<Verb, String> restrictions,
             List<ObjectGrant> out,
@@ -1053,7 +990,7 @@ public class PermissionPolicyObjectForm {
             }
             return;
         }
-        Set<String> allowed = PermissionPolicyGrantVocabulary.creationKinds(kindField);
+        Set<String> allowed = PermissionPolicyGrantVocabulary.creationKinds();
         for (Object item : items) {
             if (!(item instanceof String kindName) || !allowed.contains(kindName)) {
                 errors.add(fieldError("/" + fieldName, "invalid_option",
@@ -1061,66 +998,6 @@ public class PermissionPolicyObjectForm {
                 continue;
             }
             out.add(new ObjectGrant(policyId, new ObjectTarget(domainId, Kind.valueOf(kindName), ""), Verb.CREATE, null));
-        }
-    }
-
-    // -------------------------------------------------------------------------
-    // Creating workflows is its own item, not a batch of kinds
-    // -------------------------------------------------------------------------
-
-    private void describeWorkflowCreate(
-            boolean savedWorkflowCreate,
-            Map<Verb, String> restrictions,
-            JSONObject draft,
-            GovernancePanelCopy copy,
-            JSONArray fields,
-            JSONObject values) {
-        boolean readOnly = restrictions.containsKey(Verb.CREATE);
-        String notice = readOnly ? restrictionNotice(List.of(Verb.CREATE), copy) : null;
-        JSONObject control = JSONObject.of(
-                "kind", "select",
-                "options", readOnly ? new JSONArray() : JSONArray.of(option("true", copy.get("policy.workflowCreate.option"))),
-                "multiple", true,
-                "presentation", "checklist");
-        fields.add(field(
-                "/" + WORKFLOW_CREATE_FIELD,
-                copy.get("policy.field.workflowCreate"),
-                control,
-                STRING_ARRAY_SCHEMA,
-                false, readOnly, null,
-                readOnly ? notice : copy.get("policy.workflowCreate.help"),
-                null, null,
-                PermissionPolicyGrantVocabulary.Tab.CAPABILITY.key(), false));
-        List<String> saved = savedWorkflowCreate ? List.of("true") : List.of();
-        values.put(WORKFLOW_CREATE_FIELD, draft != null && draft.containsKey(WORKFLOW_CREATE_FIELD)
-                ? draft.get(WORKFLOW_CREATE_FIELD) : saved);
-    }
-
-    private void parseWorkflowCreate(
-            String domainId,
-            String policyId,
-            Object raw,
-            Map<Verb, String> restrictions,
-            List<ObjectGrant> out,
-            List<ObjectNode> errors,
-            GovernancePanelCopy copy) {
-        if (!(raw instanceof Collection<?> items)) {
-            errors.add(fieldError("/" + WORKFLOW_CREATE_FIELD, "invalid_value", copy.get("policy.error.selectionRequired")));
-            return;
-        }
-        if (restrictions.containsKey(Verb.CREATE)) {
-            if (!items.isEmpty()) {
-                errors.add(fieldError("/" + WORKFLOW_CREATE_FIELD, "invalid_option", restrictionNotice(List.of(Verb.CREATE), copy)));
-            }
-            return;
-        }
-        for (Object item : items) {
-            if (!(item instanceof String value) || !"true".equalsIgnoreCase(value)) {
-                errors.add(fieldError("/" + WORKFLOW_CREATE_FIELD, "invalid_option",
-                        copy.format("policy.error.unknownChoice", Map.of("value", Objects.toString(item, "")))));
-                continue;
-            }
-            out.add(new ObjectGrant(policyId, new ObjectTarget(domainId, Kind.WORKFLOW, ""), Verb.CREATE, null));
         }
     }
 
@@ -1203,7 +1080,7 @@ public class PermissionPolicyObjectForm {
                 false, readOnly, null,
                 readOnly ? notice : copy.get("policy.action.help"),
                 null, null,
-                PermissionPolicyGrantVocabulary.Tab.CAPABILITY.key(), false));
+                PermissionPolicyGrantVocabulary.Tab.OBJECT.key(), false));
 
         JSONArray savedRows = new JSONArray();
         for (ObjectGrant grant : savedActionGrants) {
@@ -1511,15 +1388,12 @@ public class PermissionPolicyObjectForm {
 
     private static boolean fieldAcceptsGrants(String fieldName, Map<Verb, String> restrictions) {
         return switch (fieldName) {
-            case PermissionPolicyGrantVocabulary.CREATE_KINDS_FIELD,
-                    PermissionPolicyGrantVocabulary.CREATE_CAPABILITY_KINDS_FIELD,
-                    WORKFLOW_CREATE_FIELD -> !restrictions.containsKey(Verb.CREATE);
+            case PermissionPolicyGrantVocabulary.CREATE_KINDS_FIELD -> !restrictions.containsKey(Verb.CREATE);
             case ACTIONS_FIELD -> !restrictions.containsKey(Verb.EXECUTE);
             case APPLICATIONS_FIELD, ACTION_EDITS_FIELD, WORKFLOWS_FIELD, WRITE_FUNCTIONS_FIELD ->
                     matrixHasGrantableTier(EDIT_TIER_VERBS, restrictions);
             case AGENTS_FIELD -> matrixHasGrantableTier(AGENT_TIER_VERBS, restrictions);
-            case TRIGGERS_FIELD -> matrixHasGrantableTier(TRIGGER_TIER_VERBS, restrictions);
-            case PANELS_FIELD, PROJECTIONS_FIELD, COMPONENTS_FIELD, METRICS_FIELD, READ_FUNCTIONS_FIELD ->
+            case PANELS_FIELD, PROJECTIONS_FIELD, COMPONENTS_FIELD, METRICS_FIELD, READ_FUNCTIONS_FIELD, TRIGGERS_FIELD ->
                     matrixHasGrantableTier(OBJECT_TIER_VERBS, restrictions);
             default -> false;
         };
@@ -1540,7 +1414,7 @@ public class PermissionPolicyObjectForm {
         if (restricted == null || restricted.isEmpty()) return null;
         String separator = copy.get("policy.objectGrant.verbSeparator");
         String verbsText = restricted.stream()
-                .map(verb -> copy.get("policy.verb." + verb.name().toLowerCase(Locale.ROOT)))
+                .map(verb -> ObjectPermissionVocabulary.verbLabel(verb, copy))
                 .collect(Collectors.joining(separator));
         return copy.format("policy.objectGrant.restrictionNotice", Map.of("verbs", verbsText));
     }
@@ -1548,31 +1422,21 @@ public class PermissionPolicyObjectForm {
     private static JSONArray matrixOptions(
             Map<String, List<Verb>> tierVerbs,
             Map<Verb, String> restrictions,
-            boolean agent,
             GovernancePanelCopy copy) {
         JSONArray options = new JSONArray();
         for (Map.Entry<String, List<Verb>> entry : tierVerbs.entrySet()) {
             if (!tierAllowed(entry.getValue(), restrictions)) continue;
-            options.add(option(entry.getKey(), tierLabel(entry.getKey(), agent, copy)));
+            options.add(option(entry.getKey(), tierLabel(entry.getKey(), copy)));
         }
         return options;
     }
 
-    private static String tierLabel(String tier, boolean agent, GovernancePanelCopy copy) {
-        if (agent) {
-            return switch (tier) {
-                case TIER_USE -> copy.get("policy.agentTier.use");
-                case TIER_USE_VIEW -> copy.get("policy.agentTier.useView");
-                case TIER_USE_VIEW_EDIT -> copy.get("policy.agentTier.useViewEdit");
-                default -> copy.get("policy.agentTier.none");
-            };
-        }
+    private static String tierLabel(String tier, GovernancePanelCopy copy) {
         return switch (tier) {
-            case TIER_VIEW -> copy.get("policy.access.read");
-            case TIER_USE -> copy.get("policy.objectTier.use");
-            case TIER_EDIT -> copy.get("policy.objectTier.edit");
-            case TIER_USE_EDIT -> copy.get("policy.objectTier.useEdit");
-            default -> copy.get("policy.objectTier.none");
+            case TIER_USE -> ObjectPermissionVocabulary.verbLabel(Verb.USE, copy);
+            case TIER_VIEW -> ObjectPermissionVocabulary.verbLabel(Verb.VIEW, copy);
+            case TIER_EDIT -> ObjectPermissionVocabulary.verbLabel(Verb.EDIT, copy);
+            default -> copy.get("objectPerm.none");
         };
     }
 }

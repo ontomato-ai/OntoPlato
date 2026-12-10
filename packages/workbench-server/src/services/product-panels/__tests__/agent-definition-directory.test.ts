@@ -60,9 +60,8 @@ const preset = { id: presetId, domain_id: owner.domainId, owner_id: null, name: 
 const custom = { id: customId, domain_id: owner.domainId, owner_id: "original-author", name: "Custom", description: "", enabled: false, kind: customId, application_id: "agents", icon: null, model_selection: modelSelection, skills: [] };
 const fetchOwner = vi.fn<Parameters<typeof fetch>, ReturnType<typeof fetch>>();
 const target = (primaryKey: string) => ({ kind: "object" as const, objectType: AGENT_DEFINITION, primaryKey });
-const [save, remove, grant, revoke, share] = agentDefinitionOperations;
-const policy = { policyId: "analyst-policy" };
-const storedGrants = [{ ...policy, name: "Analysts", level: "EDIT" }];
+const [save, remove] = agentDefinitionOperations;
+const storedGrants = [{ policyId: "analyst-policy", name: "Analysts", level: "EDIT" }];
 const cannotDeleteSystemAgent = "Built-in system agents cannot be deleted.";
 
 /** A system agent's delete refusal reads nothing from Java. */
@@ -340,7 +339,7 @@ it("omits hidden local system agents without loading their model settings and ke
     retriever: null, applicationNames,
   });
   expect(rows.map(row => row.primaryKey)).toEqual([customId, builderId]);
-  expect(rows.find(row => row.primaryKey === builderId)?.outputs).toMatchObject({ category: "system", canEdit: false, canGrant: false });
+  expect(rows.find(row => row.primaryKey === builderId)?.outputs).toMatchObject({ category: "system", canEdit: false, canViewPermissions: false });
   await expect(presentDirectoryCount([customId, builderId], 0)).resolves.toMatchObject({ total: 2 });
   expect(mocks.opsDiagnosis).not.toHaveBeenCalled();
   decision.mockReturnValue(false);
@@ -348,7 +347,7 @@ it("omits hidden local system agents without loading their model settings and ke
   await expect(presentDirectoryCount([], 0)).resolves.toMatchObject({ total: 0 });
   await expect(directory.listFromBatch({ VIEW: range(), EDIT: range() }, {
     retriever: { ...retrieval, editable: false }, applicationNames,
-  })).resolves.toMatchObject([{ primaryKey: retrievalId, outputs: { canEdit: false, canGrant: false } }]);
+  })).resolves.toMatchObject([{ primaryKey: retrievalId, outputs: { canEdit: false, canViewPermissions: false } }]);
   await expect(presentDirectoryCount([], 1)).resolves.toMatchObject({ total: 1 });
 });
 
@@ -407,7 +406,7 @@ it.each(systemIds)("checks view and edit separately for system agent %s", async 
       editable: false, applicationName: "Linked application",
     });
   const expectedApplicationId = id === builderId ? "app-builder" : id === diagnosisId ? "operations" : null;
-  expect(record.outputs).toEqual({ category: "system", canEdit: false, canGrant: false, applicationId: expectedApplicationId });
+  expect(record.outputs).toEqual({ category: "system", canEdit: false, canViewPermissions: false, applicationId: expectedApplicationId });
   expect(record.fields?.domainShared).toBeUndefined();
   expect(rpcBodies("agent-access")).toEqual([]);
   const form = await readSystemAgentForm(id, systemFormFacts(id, false));
@@ -418,7 +417,6 @@ it.each(systemIds)("checks view and edit separately for system agent %s", async 
   const input = { values: { modelSelection }, submittedFields: ["/modelSelection"] };
   const saveCode = id === retrievalId ? "FORBIDDEN" : "OBJECT_FORBIDDEN";
   await expect(save.execute(host, target(id), input, "intent")).resolves.toMatchObject({ kind: "refusal", code: saveCode });
-  await expect(grant.execute(host, target(id), { ...policy, verb: "edit" })).resolves.toMatchObject({ kind: "refusal", code: "FORBIDDEN" });
   expect(await deleteRefusal(id)).toEqual({ reason: cannotDeleteSystemAgent });
   expect(mocks.saveBuilder).not.toHaveBeenCalled();
   expect(mocks.saveDiagnosis).not.toHaveBeenCalled();
@@ -431,18 +429,6 @@ it.each(systemIds)("checks view and edit separately for system agent %s", async 
   decision.mockReturnValue(false);
   retrievalRead.mockImplementation(() => Response.json({ success: false, code: 403 }, { status: 403 }));
   await expect(readSystemAgentForm(id, { status: "forbidden", error: "Agent VIEW required" })).rejects.toMatchObject({ status: 403 });
-});
-
-it.each(systemIds)("allows editors to change grants for system agent %s", async id => {
-  const host = operationHost(requester);
-  await expect(grant.execute(host, target(id), { ...policy, verb: "view" })).resolves.toMatchObject({ kind: "success" });
-  await expect(revoke.execute(host, target(id), policy)).resolves.toMatchObject({ kind: "success" });
-  await expect(share.execute(host, target(id), { shared: false })).resolves.toMatchObject({ kind: "success" });
-  expect(rpcBodies("agent-level")).toEqual([
-    { ...definition(id), ...policy, level: "VIEW" },
-    { ...definition(id), ...policy, level: null },
-  ]);
-  expect(rpcBodies("domain-use")).toEqual([{ ...definition(id), shared: false }]);
 });
 
 it.each(systemIds)("exposes only the model as an editable field for %s", async id => {

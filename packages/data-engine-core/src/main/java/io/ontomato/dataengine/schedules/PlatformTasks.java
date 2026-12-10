@@ -109,7 +109,7 @@ public class PlatformTasks {
     var task = store.get(id, lock);
     if (task == null || !task.domain().equals(subject.identity().domainId())) throw missing();
     if (!canRead(subject, task)) throw missing();
-    if (verb != Verb.VIEW) definitions.require(subject, access(task, verb));
+    if (verb != Verb.USE) definitions.require(subject, access(task, verb));
     return task;
   }
 
@@ -268,7 +268,7 @@ public class PlatformTasks {
   }
 
   PanelRow panelRecord(SubjectContext subject, String id) {
-    var task = accessible(id, subject, Verb.VIEW, false);
+    var task = accessible(id, subject, Verb.USE, false);
     return panelRows(subject, List.of(task)).stream().findFirst().orElseThrow(PlatformTasks::missing);
   }
 
@@ -339,7 +339,7 @@ public class PlatformTasks {
   JsonNode targets(SubjectContext subject) { return capabilities.targets(subject); }
 
   ObjectNode panelForm(SubjectContext subject, String id) {
-    var task = accessible(id, subject, Verb.VIEW, false);
+    var task = accessible(id, subject, Verb.USE, false);
     return object("task", view(task, subject.identity().userId()),
         "edit", definitions.decide(subject, access(task, Verb.EDIT)));
   }
@@ -753,7 +753,7 @@ public class PlatformTasks {
   }
 
   JsonNode detail(SubjectContext subject, String id) {
-    return view(accessible(id, subject, Verb.VIEW, false), subject.identity().userId());
+    return view(accessible(id, subject, Verb.USE, false), subject.identity().userId());
   }
 
   private TaskStore.Run run(Trigger task, UUID runId, String member) {
@@ -770,7 +770,7 @@ public class PlatformTasks {
 
   JsonNode detail(SubjectContext subject, String id, UUID runId) {
     var member = subject.identity().userId();
-    return run(accessible(id, subject, Verb.VIEW, false), runId, member).wire(member);
+    return run(accessible(id, subject, Verb.USE, false), runId, member).wire(member);
   }
 
   public JsonNode history(String id, String cursor, int limit) {
@@ -778,7 +778,7 @@ public class PlatformTasks {
   }
 
   JsonNode history(SubjectContext subject, String id, String cursor, int limit) {
-    return history(accessible(id, subject, Verb.VIEW, false), subject.identity().userId(), cursor, limit);
+    return history(accessible(id, subject, Verb.USE, false), subject.identity().userId(), cursor, limit);
   }
 
   private JsonNode history(Trigger task, String member, String cursor, int limit) {
@@ -797,14 +797,14 @@ public class PlatformTasks {
   }
 
   Object panelRunRecords(SubjectContext subject, String id, String cursor, Function<String, String> labels) {
-    var task = accessible(id, subject, Verb.VIEW, false);
+    var task = accessible(id, subject, Verb.USE, false);
     var member = subject.identity().userId();
     var page = runPage(task, member, cursor, 20);
     return new TriggerRunRecords(labels).page(page.runs(), page.nextCursor(), member);
   }
 
   Object panelRunRecord(SubjectContext subject, String id, UUID runId, Function<String, String> labels) {
-    var task = accessible(id, subject, Verb.VIEW, false);
+    var task = accessible(id, subject, Verb.USE, false);
     var member = subject.identity().userId();
     var records = new TriggerRunRecords(labels);
     if (runId != null) return records.detail(run(task, runId, member), member, null);

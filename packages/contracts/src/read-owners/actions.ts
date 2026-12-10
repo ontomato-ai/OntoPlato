@@ -1,5 +1,6 @@
 import { actionDefinitionSchema, actionExplanationSchema } from "../action-panel";
 import { annotatedCodeSchema } from "../annotated-code";
+import { objectPermissionDetailShape } from "../object-policy-access";
 import { sdkGenericPanelReadResultShapes as sdkResults } from "../panel-operations";
 import {
   ACTION, ACTIVATE_WORKFLOW, CHECK_ACTION_SANDBOX_PERMISSION, DEACTIVATE_WORKFLOW, DELETE_ACTION,
@@ -60,6 +61,7 @@ export const actionAndWorkflowTypes: Readonly<Record<string, OwnerObjectDeclarat
       derivedParameters: { source: "object", parameterMode: "fixed", params: {}, result: sdkResults.panelRecordList },
       derivedConditions: { source: "object", parameterMode: "fixed", params: {}, result: sdkResults.panelRecordList },
       annotatedExplanation: { source: "object", parameterMode: "fixed", params: {}, result: actionAnnotatedCodeShape },
+      objectPermissions: { source: "object", parameterMode: "fixed", params: {}, result: objectPermissionDetailShape },
       sandboxCapability: {
         source: "type", parameterMode: "fixed", params: {}, result: sdkResults.panelRecord,
         outputs: {
@@ -91,6 +93,7 @@ export const actionAndWorkflowTypes: Readonly<Record<string, OwnerObjectDeclarat
       grantInForce: objectListRead,
       grantSuperseded: objectListRead,
       grantDirect: objectListRead,
+      objectPermissions: { source: "object", parameterMode: "fixed", params: {}, result: objectPermissionDetailShape },
     },
     operations: [`${WORKFLOW}.save`, ACTIVATE_WORKFLOW, DEACTIVATE_WORKFLOW, DELETE_WORKFLOW],
   },

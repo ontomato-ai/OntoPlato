@@ -1,6 +1,7 @@
 vi.mock("../../product-governance/authorization", async original => ({
   ...await original<typeof import("../../product-governance/authorization")>(),
   requireObject: vi.fn(),
+  readObjectPermissionSummaries: vi.fn(),
 }));
 import { beforeAll, expect, it, vi } from "vitest";
 import { applicationCatalogueRecordSchema } from "@ontomato/contracts/application-catalogue";
@@ -13,9 +14,10 @@ import {
   presentRegisteredApplicationReferenceGraph, toApplicationPanelRecord,
 } from "../application-catalogue";
 import {
-  currentProductGrants, listCurrentProducts, readScopedPanelNames,
+  listCurrentProducts, readScopedPanelNames,
   readScopedPanels, readScopedProjectionNames,
 } from "../catalog";
+import { readObjectPermissionSummaries } from "../../product-governance/authorization";
 import { createProductProjectionReadAdapter, toProductProjectionPanelRecord } from "../catalog-reads";
 import { readCurrentProjection } from "../current";
 import { panelsUsingProjection } from "../used-by";
@@ -45,7 +47,6 @@ vi.mock("../catalog", async (importOriginal) => ({
   readScopedPanelNames: vi.fn(),
   readScopedPanels: vi.fn(),
   readScopedProjectionNames: vi.fn(),
-  currentProductGrants: vi.fn(),
 }));
 vi.mock("../used-by", async (importOriginal) => ({
   ...await importOriginal<typeof import("../used-by")>(),
@@ -208,7 +209,19 @@ it("maps projection summaries and details to standard PanelRecord records with o
     updatedAt: sampleProjection.updatedAt,
     editable: sampleProjection.editable,
     componentId: sampleProjection.componentId,
-  }, "en", { ownerLabel: "Alice", componentLabel: "Example" }));
+  }, "en", {
+    ownerLabel: "Alice",
+    componentLabel: "Example",
+    permissionSummary: {
+      kind: "PROJECTION",
+      kindLabel: "Projection",
+      id: sampleProjection.id,
+      name: sampleProjection.name,
+      fixedDistribution: false,
+      domainWide: { supported: true, enabled: true, fixedDistribution: false, level: "USE", levelLabel: "Use", statusLabel: "Yes" },
+      myPermission: { hasAccess: true, level: "EDIT", levelLabel: "Edit" },
+    },
+  }));
   expect(summary).toMatchObject({
     primaryKey: "proj-sample",
     className: "platform:ProductProjection",
@@ -217,12 +230,12 @@ it("maps projection summaries and details to standard PanelRecord records with o
     fields: {
       component: "Example",
       owner: "Alice",
-      scope: "Domain shared",
-      access: "Editable",
+      domainWide: "Yes",
+      myPermission: "Edit",
       revision: 3,
       updatedAt: "2026-11-23T10:00:00.000Z",
     },
-    tones: { scope: "success", access: "success", projectionKind: "info" },
+    tones: { domainWide: "success", myPermission: "success", projectionKind: "info" },
   });
   expect(summary.outputs).toBeUndefined();
 
@@ -241,6 +254,15 @@ it("maps projection summaries and details to standard PanelRecord records with o
     nextCursor: "cursor-2",
     total: 5,
   });
+  vi.mocked(readObjectPermissionSummaries).mockResolvedValueOnce([{
+    kind: "PROJECTION",
+    kindLabel: "Projection",
+    id: sampleProjection.id,
+    name: sampleProjection.name,
+    fixedDistribution: true,
+    domainWide: { supported: true, enabled: true, fixedDistribution: true, level: "USE", levelLabel: "Platform built-in", statusLabel: "Yes" },
+    myPermission: { hasAccess: true, level: "USE", levelLabel: "Use" },
+  }]);
   const adapter = createProductProjectionReadAdapter(owner, viewer);
   const queryResult = panelRecordQuerySchema.parse(await adapter.query({ search: "Orders", scope: "all", sort: "updated" }));
   expect(queryResult).toMatchObject({
@@ -248,17 +270,13 @@ it("maps projection summaries and details to standard PanelRecord records with o
     nextCursor: "cursor-2",
     rows: [expect.objectContaining({
       primaryKey: "proj-sample",
-      fields: expect.objectContaining({ owner: "Platform", scope: "Built in", access: "Read only" }),
+      fields: expect.objectContaining({ owner: "Platform", domainWide: "Platform built-in", myPermission: "Use" }),
     })],
   });
 
   vi.mocked(readCurrentProjection).mockResolvedValue(sampleProjection);
   vi.mocked(readPrincipalDirectory).mockResolvedValue({
     options: [{ id: sampleProjection.ownerId, name: "Projection author", kind: "member" }],
-  });
-  vi.mocked(currentProductGrants).mockResolvedValue({
-    grants: [{ policyId: "policy-edit", name: "Editors", verb: "EDIT" }],
-    shared: true,
   });
   vi.mocked(panelsUsingProjection).mockResolvedValue({
     panels: [{ id: "panel-orders", name: "Orders page" }],
@@ -273,16 +291,14 @@ it("maps projection summaries and details to standard PanelRecord records with o
     fields: {
       component: { kind: "reference", className: "platform:SDKComponent", primaryKey: "@ontomato/sdk:Example", label: "Example" },
       owner: "Projection author",
-      domainShared: true,
     },
     outputs: {
       canEdit: true,
-      canGrant: true,
+      canViewPermissions: true,
       canDelete: true,
       canCopy: true,
       isBuiltin: false,
       isChart: false,
-      domainShared: true,
       revision: 3,
       usedByCount: 3,
       hiddenUsedByCount: 2,

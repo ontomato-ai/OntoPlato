@@ -85,19 +85,8 @@ public final class AuthorizationService {
     }
     public record ActionDecision(Decision decision, Admission admission) {}
 
-    private record DerivedReadVerb(List<Verb> alternatives, Decision refusal) {}
-
-    // PANEL/VIEW is a read verb derived from USE or EDIT. It is not grantable in object policies.
-    private static final Map<Kind, Map<Verb, DerivedReadVerb>> DERIVED_READ_VERBS = Map.of(
-            Kind.PANEL, Map.of(Verb.VIEW, new DerivedReadVerb(List.of(Verb.USE, Verb.EDIT),
-                    Decision.denied("PRODUCT_FORBIDDEN", "Product use Grant required"))));
-
     static boolean isDerivedReadVerb(Kind kind, Verb verb) {
-        return kind != null && verb != null && derivedReadVerbs(kind).containsKey(verb);
-    }
-
-    private static Map<Verb, DerivedReadVerb> derivedReadVerbs(Kind kind) {
-        return DERIVED_READ_VERBS.getOrDefault(kind, Map.of());
+        return ObjectPermissionVocabulary.isDerivedReadVerb(kind, verb);
     }
 
     private final AuthorizationSubjects subjects;
@@ -131,15 +120,6 @@ public final class AuthorizationService {
 
     public Decision decide(SubjectContext ctx, Request request) {
         if (request instanceof Action action) return decideAction(ctx, action).decision();
-        if (request instanceof ObjectAccess access && isDerivedReadVerb(access.target().kind(), access.verb())) {
-            var derived = derivedReadVerbs(access.target().kind()).get(access.verb());
-            if (!sameDomain(ctx, access.target())) return differentDomain();
-            for (var alternative : derived.alternatives()) {
-                if (decide(ctx, new ObjectAccess(access.target(), alternative, access.ownerFacts())).allowed())
-                    return Decision.ALLOWED;
-            }
-            return derived.refusal();
-        }
         if (!ctx.identity().limit().permits(request)) return limited();
         return switch (request) {
             case Entry(var target) -> decideEntry(ctx, target);
@@ -160,53 +140,33 @@ public final class AuthorizationService {
 
     public Map<Verb, ObjectVisibilityRange> readObjectRanges(SubjectContext ctx, Kind kind, Set<Verb> verbs) {
         var ranges = new EnumMap<Verb, ObjectVisibilityRange>(Verb.class);
-        var derivedVerbs = derivedReadVerbs(kind);
-        var baseVerbs = new LinkedHashSet<>(verbs);
+        var queryVerbs = new LinkedHashSet<Verb>();
+        var allowedVerbs = new LinkedHashSet<Verb>();
         for (var verb : verbs) {
-            var derived = derivedVerbs.get(verb);
-            if (derived != null) {
-                baseVerbs.remove(verb);
-                baseVerbs.addAll(derived.alternatives());
-            }
-        }
-        var policyVerbs = new LinkedHashSet<Verb>();
-        for (var verb : baseVerbs) {
             if (!decide(ctx, new PublishedObjectRead(kind, verb)).allowed()) {
                 ranges.put(verb, ObjectVisibilityRange.EMPTY);
                 continue;
             }
+            var satisfying = ObjectPermissionVocabulary.satisfyingStoredVerbs(kind, verb);
+            boolean fixed = FixedProductAccess.allows(kind, verb)
+                    || satisfying.stream().anyMatch(v -> FixedProductAccess.allows(kind, v));
             var author = OwnershipAdmission.authorAllowed(kind, verb, false) ? ctx.identity().userId() : null;
-            ranges.put(verb, new ObjectVisibilityRange(FixedProductAccess.allows(kind, verb), author, Set.of(), false));
-            policyVerbs.add(verb);
+            ranges.put(verb, new ObjectVisibilityRange(fixed, author, Set.of(), false));
+            allowedVerbs.add(verb);
+            queryVerbs.addAll(satisfying);
         }
-        if (!policyVerbs.isEmpty()) {
-            var keys = policies.objectKeysByVerb(ctx.identity().domainId(), kind, policyVerbs, ctx.objectPolicyIds());
-            keys.forEach((verb, ids) -> {
+        if (!queryVerbs.isEmpty()) {
+            var keysByVerb = policies.objectKeysByVerb(ctx.identity().domainId(), kind, queryVerbs, ctx.objectPolicyIds());
+            for (var verb : allowedVerbs) {
+                var ids = new LinkedHashSet<String>();
+                for (var stored : ObjectPermissionVocabulary.satisfyingStoredVerbs(kind, verb)) {
+                    ids.addAll(keysByVerb.getOrDefault(stored, Set.of()));
+                }
                 var range = ranges.get(verb);
-                ranges.put(verb, new ObjectVisibilityRange(range.fixed(), range.authorId(), ids, range.all()));
-            });
+                ranges.put(verb, new ObjectVisibilityRange(range.fixed(), range.authorId(), Set.copyOf(ids), range.all()));
+            }
         }
-        var result = new EnumMap<Verb, ObjectVisibilityRange>(Verb.class);
-        for (var verb : verbs) {
-            var derived = derivedVerbs.get(verb);
-            result.put(verb, derived == null ? ranges.get(verb) : unionRanges(derived.alternatives(), ranges));
-        }
-        return result;
-    }
-
-    private static ObjectVisibilityRange unionRanges(List<Verb> alternatives, Map<Verb, ObjectVisibilityRange> ranges) {
-        boolean fixed = false;
-        boolean all = false;
-        String author = null;
-        var ids = new LinkedHashSet<String>();
-        for (var alternative : alternatives) {
-            var range = ranges.get(alternative);
-            fixed |= range.fixed();
-            all |= range.all();
-            if (range.authorId() != null) author = range.authorId();
-            ids.addAll(range.objectIds());
-        }
-        return new ObjectVisibilityRange(fixed, author, ids, all);
+        return ranges;
     }
 
     private Decision decideEntry(SubjectContext ctx, ObjectTarget target) {
@@ -226,7 +186,9 @@ public final class AuthorizationService {
         if (ownership == OwnershipAdmission.Result.PRIVATE_DRAFT)
             return Decision.denied("PRIVATE_DRAFT", "Only the authors may access this draft.");
         if (ownership == OwnershipAdmission.Result.ALLOWED
-                || has(ctx, target, access.verb())) return Decision.ALLOWED;
+                || hasSatisfying(ctx, target, access.verb())) return Decision.ALLOWED;
+        if (isDerivedReadVerb(target.kind(), access.verb()))
+            return Decision.denied("PRODUCT_FORBIDDEN", "Product use Grant required");
         return Decision.denied("OBJECT_FORBIDDEN", "You do not have the required permission for this object.");
     }
 
@@ -299,6 +261,13 @@ public final class AuthorizationService {
 
     private boolean has(SubjectContext ctx, ObjectTarget target, Verb verb) {
         return !policies.objectGrants(target, verb, ctx.objectPolicyIds()).isEmpty();
+    }
+
+    private boolean hasSatisfying(SubjectContext ctx, ObjectTarget target, Verb verb) {
+        var satisfying = ObjectPermissionVocabulary.satisfyingStoredVerbs(target.kind(), verb);
+        if (satisfying.isEmpty()) return false;
+        if (satisfying.size() == 1) return has(ctx, target, satisfying.iterator().next());
+        return !policies.objectGrantsForVerbs(target, satisfying, ctx.objectPolicyIds()).isEmpty();
     }
 
     private static boolean sameDomain(SubjectContext ctx, ObjectTarget target) {

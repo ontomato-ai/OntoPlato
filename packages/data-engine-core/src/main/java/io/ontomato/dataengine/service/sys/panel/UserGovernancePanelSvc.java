@@ -67,6 +67,7 @@ import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.SubjectAttribution;
+import io.ontomato.dataengine.service.authorization.ObjectPermissionVocabulary;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -517,9 +518,10 @@ public class UserGovernancePanelSvc {
                 .map(grant -> grant.target().id()).distinct().sorted().toList();
         var objects = grants.objectGrants().stream().filter(grant -> grant.target().kind() != Kind.ENTRY)
                 .map(grant -> {
-                    String label = grant.target().kind().name() + " · " + grant.verb().name();
+                    String label = ObjectPermissionVocabulary.kindLabel(grant.target().kind(), copy)
+                            + " · " + ObjectPermissionVocabulary.verbLabel(grant.verb(), copy);
                     if (!grant.target().id().isEmpty()) label += " · " + grant.target().id();
-                    if (grant.scope() != null) label += " · " + grant.scope().kind().name();
+                    if (grant.scope() != null) label += " · " + ObjectPermissionVocabulary.scopeLabel(grant.scope(), copy);
                     return label;
                 })
                 .distinct().sorted().toList();
@@ -617,29 +619,37 @@ public class UserGovernancePanelSvc {
     // -------------------------------------------------------------------------
 
     /**
-     * Effective permissions held by this member across the six governance categories (optionally filtered by category),
-     * combining direct roles, organization-derived roles, the reserved domain-member role, and organization data shares.
+     * Effective permissions held by this member across the five governance categories (optionally filtered by category),
+     * combining direct roles, organization-derived roles, domain-wide grants, authored objects, platform builtins, and
+     * organization data shares.
      */
     public JSONArray effectiveAccess(
             SubjectContext viewer, String userId, String category, JSONObject workbenchCatalog, GovernancePanelCopy copy) {
         String domainId = viewer.identity().domainId();
-        requireMemberInfo(domainId, userId, copy);
+        UserInfo member = requireMemberInfo(domainId, userId, copy);
         EffectivePermissionView view = userPermissionSvc.getEffectivePermissionView(userId, domainId);
         SubjectAttribution attribution = authorizationPolicies.subjectAttribution(domainId, userId);
         Map<String, SysRole> rolesById = rolesById(domainId, view, attribution);
         return rolePanelSvc.summarizeAccess(
-                viewer, rolesById, attribution, view.effectiveDataPermission(), category, workbenchCatalog, copy);
+                viewer, rolesById, attribution, view.effectiveDataPermission(), category, workbenchCatalog,
+                userId, member.getLoginCode(), copy);
     }
 
     /** Category row counts for this member's effective-permissions filter dropdown. */
     public JSONObject effectiveAccessCounts(String domainId, String userId, GovernancePanelCopy copy) {
+        return effectiveAccessCounts(domainId, userId, null, copy);
+    }
+
+    public JSONObject effectiveAccessCounts(
+            String domainId, String userId, JSONObject workbenchCatalog, GovernancePanelCopy copy) {
         UserInfo member = requireMemberInfo(domainId, userId, copy);
         EffectivePermissionView view = userPermissionSvc.getEffectivePermissionView(userId, domainId);
         SubjectAttribution attribution = authorizationPolicies.subjectAttribution(domainId, userId);
         Map<String, SysRole> rolesById = rolesById(domainId, view, attribution);
         String label = nonBlank(member.getUserName()) == null ? member.getLoginCode() : member.getUserName();
         return rolePanelSvc.summarizeAccessCounts(
-                userId, USER_TYPE, label, domainId, rolesById, attribution, view.effectiveDataPermission(), copy);
+                userId, USER_TYPE, label, domainId, rolesById, attribution, view.effectiveDataPermission(),
+                userId, member.getLoginCode(), workbenchCatalog, copy);
     }
 
     /**

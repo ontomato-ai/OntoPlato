@@ -94,6 +94,34 @@ final class GovernanceOperationSchemas {
                 false, "id", "confirm"))), "resolutions");
     }
 
+    static JSONObject changeObjectPermissionInput() {
+        var nullableString = of("type", List.of("string", "null"));
+        var nullableBoolean = of("type", List.of("boolean", "null"));
+        return schema(of(
+                "kind", of("type", "string", "enum", List.of(
+                        "PANEL", "PROJECTION", "COMPONENT", "AGENT", "METRIC",
+                        "READ_FUNCTION", "TRIGGER", "ACTION", "WORKFLOW", "WRITE_FUNCTION", "APPLICATION")),
+                "id", ID,
+                "action", of("type", "string", "enum", List.of("setDomainWide", "setPolicyGrant", "removePolicyGrant")),
+                "policyId", nullableString,
+                "level", nullableString,
+                "enabled", nullableBoolean,
+                "execute", nullableBoolean,
+                "scope", grantScope("#/properties/scope"),
+                "edit", nullableBoolean),
+                "kind", "id", "action");
+    }
+
+    static JSONObject changeObjectPermissionResult() {
+        return schema(of(
+                "kind", ID,
+                "id", ID,
+                "policyId", ID,
+                "action", ID,
+                "changed", BOOLEAN),
+                "kind", "id", "policyId", "action", "changed");
+    }
+
     private static JSONObject grantScope(String scopePointer) {
         var all = object(of(
                 "kind", of("type", "string", "const", "all"),

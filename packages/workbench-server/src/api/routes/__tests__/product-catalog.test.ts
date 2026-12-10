@@ -514,25 +514,3 @@ it("copies from use alone as a new private record owned by the copier and refuse
     manifest: panelDefinition("metric").manifest, ownerId: "alice", visibility: "private", revision: 1,
   });
 });
-
-it("uses Java edit authority for grant reads and changes, with domain sharing reflected in the grant list", async () => {
-  seed("product_panels", "panel", "alice", panelDefinition(), [ownerGrant("bob", "use")]);
-  const path = "product-panels/panel";
-  const grant = { policyId: "carol", verb: "EDIT", remove: false };
-  expect((await request(path + "/grants", "GET", undefined, "bob")).status).toBe(403);
-  expect((await request(path + "/grants", "POST", grant, "bob")).status).toBe(403);
-  await request(path + "/grants", "POST", grant);
-  await request(path + "/domain-grant", "POST", { shared: true });
-  expect(await (await request(path + "/grants")).json()).toMatchObject({
-    shared: true, grants: expect.arrayContaining([{ policyId: "carol", name: "carol", verb: "EDIT" }]),
-  });
-  await request(path + "/grants", "POST", { ...grant, remove: true });
-  await request(path + "/domain-grant", "POST", { shared: false });
-  expect(await (await request(path + "/grants")).json()).toEqual({
-    shared: false, grants: [
-      { policyId: "alice", name: "alice", verb: "USE" },
-      { policyId: "alice", name: "alice", verb: "EDIT" },
-      { policyId: "bob", name: "bob", verb: "USE" },
-    ],
-  });
-});

@@ -7,9 +7,7 @@ import io.ontomato.dataengine.dao.sys.SysRolePostRlt;
 import io.ontomato.dataengine.dao.sys.SysRolePostRltDao;
 import io.ontomato.dataengine.service.sys.PostSvc;
 import io.ontomato.dataengine.util.SystemUtils;
-import java.util.EnumSet;
 import java.util.List;
-import java.util.Set;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
@@ -47,20 +45,16 @@ public class PresetAgentRolePolicies {
                 WHERE r.domain_id=? AND r.role_type=1
                 """, (row, index) -> new Role(row.getString("id"), row.getString("role_name"),
                         row.getString("policy_id")), PolicyTypes.OBJECT, PolicyTypes.OBJECT, domainId);
-        var verbs = EnumSet.of(Verb.VIEW, Verb.EDIT);
-        if (grantRoleUse) verbs.add(Verb.USE);
         for (var administrator : administrators) {
-            grantRole(domainId, administrator, ids, verbs);
+            grantRole(domainId, administrator, ids);
         }
     }
 
-    private void grantRole(String domainId, Role role, List<String> ids, Set<Verb> verbs) {
+    private void grantRole(String domainId, Role role, List<String> ids) {
         String policyId = role.policyId() != null ? role.policyId() : createPolicy(domainId, role);
         for (String id : ids) {
             var target = new ObjectTarget(domainId, Kind.AGENT, id);
-            for (Verb verb : verbs) {
-                store.grantObject(new ObjectGrant(policyId, target, verb, null));
-            }
+            store.grantObject(new ObjectGrant(policyId, target, Verb.EDIT, null));
         }
     }
 
