@@ -244,29 +244,31 @@ class DomainConfigControllerTest {
     }
 
     @Test
-    void preflightAcceptsLegacyManagementPolicyOperationPackagesAndRejectsUnknownOperations() throws Exception {
+    void preflightRejectsLegacyManagementPolicyOperationPackagesInSupportedLocales() throws Exception {
         administrator();
         var request = releaseRequest();
         var tables = (ObjectNode) request.path("bundle").path("tables");
         tables.remove("management_policy_group");
-        var legacyOps = tables.putArray("management_policy_operation");
-        tables.withArray("sys_post").addObject().put("id", "mgmt-1").put("domain_id", "source").put("post_type", 1);
-        // Full CHANGE without READ (skills) + partial READ (records) both pass preflight without refusing.
-        legacyOps.addObject().put("domain_id", "source").put("policy_id", "mgmt-1").put("operation_id", "skills.library.change");
-        legacyOps.addObject().put("domain_id", "source").put("policy_id", "mgmt-1").put("operation_id", "records.audit.read");
+        tables.putArray("management_policy_operation");
         try (var sa = mockStatic(StpUtil.class)) {
             sa.when(StpUtil::getTokenValue).thenReturn("session");
             mvc.perform(post("/domain-config/preflight").contentType(MediaType.APPLICATION_JSON)
-                    .content(request.toString())).andExpect(status().isOk()).andExpect(jsonPath("$.success").value(true));
-
-            // Unknown operation in legacy package is still refused with row location.
-            legacyOps.addObject().put("domain_id", "source").put("policy_id", "mgmt-1").put("operation_id", "unknown.op");
-            mvc.perform(post("/domain-config/preflight").contentType(MediaType.APPLICATION_JSON)
                     .content(request.toString())).andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.message").value("management_policy_operation row 3: Unknown management operation: unknown.op"));
+                    .andExpect(jsonPath("$.message").value("配置包来自旧版本，接口权限格式已变更，请在新版本重新导出。"));
+            mvc.perform(post("/domain-config/preflight").contentType(MediaType.APPLICATION_JSON)
+                    .header(HttpHeaders.ACCEPT_LANGUAGE, "en")
+                    .locale(java.util.Locale.ENGLISH)
+                    .content(request.toString())).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value(
+                            "This configuration package is from an older version whose interface permission format has changed. Export it again from the new version."));
+            mvc.perform(post("/domain-config/preflight").contentType(MediaType.APPLICATION_JSON)
+                    .header(HttpHeaders.ACCEPT_LANGUAGE, "ja")
+                    .locale(java.util.Locale.JAPANESE)
+                    .content(request.toString())).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value(
+                            "この構成パッケージは旧バージョンのものであり、インターフェース権限の形式が変更されています。新バージョンから再度エクスポートしてください。"));
         }
-        verify(transactions).executeWithoutResult(any());
-        verifyNoInteractions(jdbc);
+        verifyNoInteractions(transactions, jdbc);
     }
 
     private ObjectNode releaseRequest() {

@@ -1021,20 +1021,6 @@ class DomainConfigImportServicePostgresTest {
         return release;
     }
 
-    @Test
-    void legacyManagementPolicyOperationPackageConvertsUnderNonWideningRulesAndReportsDifferences() throws Exception {
-        seedFullDomainFixture();
-        ObjectNode legacy = backup();
-        tables(legacy).remove("management_policy_group");
-        var legacyOps = tables(legacy).putArray("management_policy_operation");
-        legacyOps.addObject().put("domain_id", DOMAIN).put("policy_id", "mgmt-policy").put("operation_id", MGMT_OP);
-
-        ImportResult imported = replace(legacy);
-        assertEquals(1, imported.counts().get("management_policy_group"));
-        assertTrue(imported.authorizationChanges().managementGroupChangeImpliesRead().isEmpty());
-        assertTrue(imported.authorizationChanges().managementGroupReconfigurationRequired().isEmpty());
-    }
-
     private ObjectNode backup() throws Exception {
         return (ObjectNode) imports.snapshot(DOMAIN, "backup");
     }

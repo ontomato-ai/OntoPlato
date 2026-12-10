@@ -420,12 +420,6 @@ function buildAuthorizationNotices(client, kind, authorizationChanges) {
   if (authorizationChanges.removedPendingGrants > 0) {
     notices.push(english(client) ? `Removed ${authorizationChanges.removedPendingGrants} pending grant(s) with deleted policies.` : `\u6709 ${authorizationChanges.removedPendingGrants} \u6761\u5F85\u5BA1\u6279\u6388\u6743\u968F\u88AB\u5220\u9664\u7684\u7B56\u7565\u4E00\u5E76\u79FB\u9664\u3002`);
   }
-  if (authorizationChanges.managementGroupChangeImpliesRead?.length > 0) {
-    notices.push(english(client) ? `Converted ${authorizationChanges.managementGroupChangeImpliesRead.length} legacy management group(s) with full CHANGE access to CHANGE (also implying READ); see authorizationChanges.managementGroupChangeImpliesRead.` : `\u6709 ${authorizationChanges.managementGroupChangeImpliesRead.length} \u7EC4\u65E7\u63A5\u53E3\u7B56\u7565\u542B\u5168\u7EC4\u66F4\u6539\u64CD\u4F5C\uFF0C\u5DF2\u6362\u7B97\u4E3A\u66F4\u6539\u6863\uFF08\u8FDE\u5E26\u67E5\u770B\uFF09\uFF1B\u660E\u7EC6\u89C1 authorizationChanges.managementGroupChangeImpliesRead\u3002`);
-  }
-  if (authorizationChanges.managementGroupReconfigurationRequired?.length > 0) {
-    notices.push(english(client) ? `Skipped ${authorizationChanges.managementGroupReconfigurationRequired.length} partial legacy management group(s) to avoid widening; administrator reconfiguration is required (see authorizationChanges.managementGroupReconfigurationRequired).` : `\u6709 ${authorizationChanges.managementGroupReconfigurationRequired.length} \u7EC4\u65E7\u63A5\u53E3\u7B56\u7565\u4EC5\u8986\u76D6\u7EC4\u5185\u90E8\u5206\u64CD\u4F5C\uFF0C\u6309\u4E0D\u6269\u5927\u539F\u5219\u672A\u81EA\u52A8\u5BFC\u5165\uFF0C\u9700\u8981\u7BA1\u7406\u5458\u91CD\u65B0\u914D\u7F6E\uFF1B\u660E\u7EC6\u89C1 authorizationChanges.managementGroupReconfigurationRequired\u3002`);
-  }
   return notices;
 }
 async function importBundle(client, bundle, backupFile) {

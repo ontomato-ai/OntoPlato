@@ -87,7 +87,7 @@ node <this-skill>/scripts/domain-config.mjs import production.json production-be
 
 ## 结果与回滚
 
-- 成功时打印目标域、各表写入条数（`counts`）、排除资产/授权统计、`authorizationChanges`（含 `removedGrants`、`removedWorkflowGrants`、`removedProductGrants`、`workflowMetrics`、`productFunctions`、`removedPendingGrants`、`preservedGrants`、`restoredGrants`、`skippedGrants`、旧包接口功能组换算的 `managementGroupChangeImpliesRead` 与 `managementGroupReconfigurationRequired` 及可读 `notices`）、备份路径与 `<BACKUP>.result.json` 报告路径（完整 `idMap` 保存在报告文件中）。导入旧格式配置包（含 `management_policy_operation`）时，按不扩大规则自动换算为功能组授权：全组覆盖按对应档导入，全组更改无查看换算为更改档并记入 `managementGroupChangeImpliesRead`，仅覆盖组内部分操作的不导入该组并记入 `managementGroupReconfigurationRequired`，导入正常完成。
+- 成功时打印目标域、各表写入条数（`counts`）、排除资产/授权统计、`authorizationChanges`（含 `removedGrants`、`removedWorkflowGrants`、`removedProductGrants`、`workflowMetrics`、`productFunctions`、`removedPendingGrants`、`preservedGrants`、`restoredGrants`、`skippedGrants` 及可读 `notices`）、备份路径与 `<BACKUP>.result.json` 报告路径（完整 `idMap` 保存在报告文件中）。
 - 任意表出现未知列、非法字段、引用缺失或事务失败时，整包报错并指明表名与 1 起始行号；配置修改、本次新建账号与入域关系全部回滚，目标域状态不变。
 - HTTP 超时或提交状态不明时立即停止并先回读目标域实际状态，绝不自动重试或自动导入备份。
 - 交付时给出配置包、备份、报告路径及回读核对结果（详见[域迁移验收清单](references/acceptance.md)），不输出密码、token 或 API Key，不把仅导出说成已发布。

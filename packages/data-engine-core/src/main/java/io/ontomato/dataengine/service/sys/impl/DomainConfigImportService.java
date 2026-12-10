@@ -282,32 +282,11 @@ public class DomainConfigImportService {
     public record AffectedAsset(String id, String name) {}
     public record IdMapping(String from, String to) {}
     public record SkippedGrant(String table, int row, String policyId, Kind targetKind, String targetKey, Verb verb, JsonNode scope) {}
-    public record ImportedChangeImpliesRead(
-            String sourcePolicyId,
-            String policyId,
-            String policyName,
-            String groupId,
-            String grantedAccess,
-            List<String> originalOperations,
-            List<String> addedReadOperations,
-            List<String> affectedRoleIds,
-            int affectedUserCount) {}
-    public record ImportedReconfigurationRequired(
-            String sourcePolicyId,
-            String policyId,
-            String policyName,
-            String groupId,
-            List<String> originalOperations,
-            List<String> affectedRoleIds,
-            int affectedUserCount,
-            String note) {}
     private record GrantDiff(long removedGrants, long removedWorkflowGrants, long removedProductGrants,
             long preservedGrants, long restoredGrants, List<AffectedAsset> workflowMetrics, List<AffectedAsset> productFunctions) {}
     public record GrantImpact(long removedGrants, long removedWorkflowGrants, long removedProductGrants,
             List<AffectedAsset> workflowMetrics, List<AffectedAsset> productFunctions, long removedPendingGrants,
-            long preservedGrants, long restoredGrants, List<SkippedGrant> skippedGrants,
-            List<ImportedChangeImpliesRead> managementGroupChangeImpliesRead,
-            List<ImportedReconfigurationRequired> managementGroupReconfigurationRequired) {}
+            long preservedGrants, long restoredGrants, List<SkippedGrant> skippedGrants) {}
     public record ImportResult(Map<String, Integer> counts, Map<String, List<IdMapping>> idMap, GrantImpact authorizationChanges) {}
 
     public JsonNode snapshot(String domain, String kind) throws JsonProcessingException {
@@ -426,10 +405,7 @@ public class DomainConfigImportService {
     }
 
     private record GrantRow(Row row, ObjectGrant grant, boolean retained, DomainDataTable targetTable) {}
-    private record Prepared(
-            DomainConfigPackage bundle,
-            List<GrantRow> grants,
-            Map<String, ManagementOperations.LegacyGroupConversion> legacyManagementConversions) {}
+    private record Prepared(DomainConfigPackage bundle, List<GrantRow> grants) {}
 
     private Prepared validate(ImportRequest request, User actor, Credential credential, Locale locale) {
         String domain = actor.getDomainId();
@@ -437,36 +413,6 @@ public class DomainConfigImportService {
         var byId = rowsById(bundle);
         validateReferences(bundle, byId);
         var grants = validateGrants(bundle, byId, domain, credential);
-        Map<String, ManagementOperations.LegacyGroupConversion> legacyConversions = new LinkedHashMap<>();
-        if (!bundle.legacyManagementOperations().isEmpty()) {
-            var opsByPolicy = new LinkedHashMap<String, List<String>>();
-            for (var legacyRow : bundle.legacyManagementOperations()) {
-                Row policy = byId.get(SYS_POST).get(legacyRow.policyId());
-                if (policy == null) {
-                    throw legacyRow.invalid("unresolved policy_id reference " + legacyRow.policyId());
-                }
-                legacyRow.save(() -> {
-                    policies.validateLegacyManagementOperation(legacyRow.operationId(), policy.intValue("post_type"));
-                    return null;
-                });
-                opsByPolicy.computeIfAbsent(legacyRow.policyId(), ignored -> new ArrayList<>())
-                        .add(legacyRow.operationId());
-            }
-            var convertedRows = bundle.tables().get(MANAGEMENT_POLICY_GROUP);
-            for (var entry : opsByPolicy.entrySet()) {
-                String policyId = entry.getKey();
-                var converted = policies.convertLegacyManagementOperations(entry.getValue());
-                legacyConversions.put(policyId, converted);
-                for (var grantEntry : converted.grants().entrySet()) {
-                    var values = new LinkedHashMap<String, Object>();
-                    values.put("domain_id", bundle.sourceDomain());
-                    values.put("policy_id", policyId);
-                    values.put("group_id", grantEntry.getKey());
-                    values.put("access", grantEntry.getValue().name());
-                    convertedRows.add(new Row(MANAGEMENT_POLICY_GROUP, convertedRows.size() + 1, values, new HashMap<>()));
-                }
-            }
-        }
         for (Row row : bundle.tables().get(MANAGEMENT_POLICY_GROUP)) {
             row.save(() -> {
                 policies.validateRestoredManagementGroup(
@@ -478,7 +424,7 @@ public class DomainConfigImportService {
         }
         if (hasVectorRows(request.bundle().path("tables")) && request.bundle().get("embedding") == null)
             throw invalid("Source and target Embedding URL, model and dimensions differ. Align them before importing.");
-        return new Prepared(bundle, grants, Map.copyOf(legacyConversions));
+        return new Prepared(bundle, grants);
     }
 
     private void requireTargetVectors(JsonNode bundle, String domain) {
@@ -641,79 +587,13 @@ public class DomainConfigImportService {
                 "SELECT count(*) FROM object_policy_grant WHERE domain_id = ?", Integer.class, domain));
 
         GrantDiff diff = JSON.parseObject(jdbc.queryForObject(GRANT_IMPACT_SQL, String.class, domain, previousGrants), GrantDiff.class);
-        var changeImpliesRead = new ArrayList<ImportedChangeImpliesRead>();
-        var reconfigurationRequired = new ArrayList<ImportedReconfigurationRequired>();
-        buildLegacyManagementImpact(bundle, prepared.legacyManagementConversions(), ids, locale,
-                changeImpliesRead, reconfigurationRequired);
         var impact = new GrantImpact(diff.removedGrants(), diff.removedWorkflowGrants(), diff.removedProductGrants(),
                 diff.workflowMetrics(), diff.productFunctions(), previousPending - pendingCount(domain),
-                diff.preservedGrants(), diff.restoredGrants(), skipped,
-                List.copyOf(changeImpliesRead), List.copyOf(reconfigurationRequired));
+                diff.preservedGrants(), diff.restoredGrants(), skipped);
         Map<String, List<IdMapping>> report = new LinkedHashMap<>();
         ids.forEach((table, pairs) -> report.put(table.key(), pairs.entrySet().stream()
                 .map(entry -> new IdMapping(entry.getKey(), entry.getValue())).toList()));
         return new ImportResult(counts, report, impact);
-    }
-
-    static void buildLegacyManagementImpact(
-            DomainConfigPackage bundle,
-            Map<String, ManagementOperations.LegacyGroupConversion> conversions,
-            Map<DomainDataTable, Map<String, String>> ids,
-            Locale locale,
-            List<ImportedChangeImpliesRead> changeImpliesReadOut,
-            List<ImportedReconfigurationRequired> reconfigurationRequiredOut) {
-        if (conversions.isEmpty()) return;
-        Map<String, String> policyIdMap = ids.getOrDefault(SYS_POST, Map.of());
-        Map<String, String> policyNamesByTargetId = new HashMap<>();
-        for (Row post : bundle.tables().get(SYS_POST)) {
-            policyNamesByTargetId.put(post.text("id"), Objects.toString(post.text("post_name"), ""));
-        }
-        Map<String, Set<String>> rolesByTargetPolicyId = new HashMap<>();
-        for (Row link : bundle.tables().get(SYS_ROLE_POST_RLT)) {
-            rolesByTargetPolicyId.computeIfAbsent(link.text("post_id"), ignored -> new LinkedHashSet<>())
-                    .add(link.text("role_id"));
-        }
-        Map<String, Set<String>> usersByTargetRoleId = new HashMap<>();
-        for (Row link : bundle.tables().get(SYS_ROLE_USER_RLT)) {
-            usersByTargetRoleId.computeIfAbsent(link.text("role_id"), ignored -> new LinkedHashSet<>())
-                    .add(link.text("user_id"));
-        }
-        String note = "en".equals(locale.getLanguage())
-                ? "Administrator reconfiguration required"
-                : "需要管理员重新配置";
-        for (var entry : conversions.entrySet()) {
-            String sourcePolicyId = entry.getKey();
-            String targetPolicyId = policyIdMap.getOrDefault(sourcePolicyId, sourcePolicyId);
-            String policyName = policyNamesByTargetId.getOrDefault(targetPolicyId, "");
-            List<String> roleIds = rolesByTargetPolicyId.getOrDefault(targetPolicyId, Set.of()).stream().sorted().toList();
-            Set<String> users = new LinkedHashSet<>();
-            for (String roleId : roleIds) {
-                users.addAll(usersByTargetRoleId.getOrDefault(roleId, Set.of()));
-            }
-            for (var item : entry.getValue().changeImpliesRead()) {
-                changeImpliesReadOut.add(new ImportedChangeImpliesRead(
-                        sourcePolicyId,
-                        targetPolicyId,
-                        policyName,
-                        item.groupId(),
-                        ManagementOperations.Access.CHANGE.name(),
-                        item.originalOperations().stream().sorted().toList(),
-                        item.addedReadOperations().stream().sorted().toList(),
-                        roleIds,
-                        users.size()));
-            }
-            for (var item : entry.getValue().reconfigurationRequired()) {
-                reconfigurationRequiredOut.add(new ImportedReconfigurationRequired(
-                        sourcePolicyId,
-                        targetPolicyId,
-                        policyName,
-                        item.groupId(),
-                        item.originalOperations().stream().sorted().toList(),
-                        roleIds,
-                        users.size(),
-                        note));
-            }
-        }
     }
 
     private long pendingCount(String domain) {

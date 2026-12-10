@@ -444,17 +444,6 @@ public class AuthorizationPolicies {
         operations.requireGroupGrant(groupId, ManagementOperations.Access.parse(accessValue));
     }
 
-    public void validateLegacyManagementOperation(String operationId, Integer policyType) {
-        if (!Objects.equals(policyType, PolicyTypes.MANAGEMENT)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Management operations require a management policy.");
-        }
-        operations.require(operationId);
-    }
-
-    public ManagementOperations.LegacyGroupConversion convertLegacyManagementOperations(java.util.Collection<String> operationIds) {
-        return operations.convertLegacyOperations(operationIds);
-    }
-
     private void applyManagementGroups(String domainId, String policyId, Map<String, ManagementOperations.Access> desired) {
         var current = store.managementGroups(domainId, Set.of(policyId));
         for (var groupId : current.keySet()) {
