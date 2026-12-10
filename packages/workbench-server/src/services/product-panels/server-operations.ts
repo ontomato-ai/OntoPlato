@@ -27,7 +27,7 @@ import { agentDefinitionOperations } from "./agent-definition-operations";
 import { m5ServerOperations } from "../metric-function/panel-operations";
 import { objectDetailOperationOwner } from "./object-detail-operation-owner";
 import { agentSessionServerOperations } from "./agent-session-panel";
-import { favoriteOperationOwner } from "../platform-home/favorite-operations";
+import { platformHomeOperationOwner } from "../platform-home/panel-operations";
 import { ontologyModelServerOperations } from "../ontology-model/model-operations";
 import { ownerOperationCatalog } from "./owner-operation-catalog";
 import { declaredServerOperation } from "./declared-operation-executor";
@@ -252,7 +252,7 @@ export type PanelServerOperation = PanelWriteServerOperation | PanelReadServerOp
 
 const operationOwners: OperationOwner[] = [
   { operations: ownerOperationCatalog.operations, text: operationTextFor(ownerOperationCatalog.locales) },
-  favoriteOperationOwner,
+  platformHomeOperationOwner,
   dashboardOperationOwner,
   objectDetailOperationOwner,
   feedbackExportOwner,

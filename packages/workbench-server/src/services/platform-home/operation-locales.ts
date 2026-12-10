@@ -1,7 +1,10 @@
 import { operationTextFor } from "../product-panels/owner-operation";
 
-export const favoriteOperationText = operationTextFor({
+export const platformHomeOperationText = operationTextFor({
   "en": {
+    "panels.productCatalog.panel.setAsHome": "Set as personal workspace",
+    "panels.productCatalog.panel.setAsHomeDone": "Set “{name}” as your personal workspace",
+    "panels.productCatalog.panel.resetHome": "Restore default personal workspace",
     "panels.favorite.invalidTarget": "Unsupported favorite target type",
     "panels.favorite.add": "Add to favorites",
     "panels.favorite.remove": "Remove from favorites",
@@ -16,6 +19,9 @@ export const favoriteOperationText = operationTextFor({
     "panels.favorite.sessionLimit": "Maximum number of pinned sessions reached (20)."
   },
   "zh-CN": {
+    "panels.productCatalog.panel.setAsHome": "设为个人工作台",
+    "panels.productCatalog.panel.setAsHomeDone": "已将“{name}”设为个人工作台",
+    "panels.productCatalog.panel.resetHome": "恢复默认个人工作台",
     "panels.favorite.invalidTarget": "不支持收藏此目标类型",
     "panels.favorite.add": "添加到收藏",
     "panels.favorite.remove": "取消收藏",
@@ -30,6 +36,9 @@ export const favoriteOperationText = operationTextFor({
     "panels.favorite.sessionLimit": "最多可固定 20 个会话。"
   },
   "zh-TW": {
+    "panels.productCatalog.panel.setAsHome": "設為個人工作台",
+    "panels.productCatalog.panel.setAsHomeDone": "已將「{name}」設為個人工作台",
+    "panels.productCatalog.panel.resetHome": "恢復預設個人工作台",
     "panels.favorite.invalidTarget": "不支援收藏此目標類型",
     "panels.favorite.add": "收藏物件",
     "panels.favorite.remove": "取消收藏",
@@ -44,6 +53,9 @@ export const favoriteOperationText = operationTextFor({
     "panels.favorite.sessionLimit": "最多可釘選 20 個對話。"
   },
   "fr": {
+    "panels.productCatalog.panel.setAsHome": "Définir comme espace de travail personnel",
+    "panels.productCatalog.panel.setAsHomeDone": "« {name} » défini comme espace de travail personnel",
+    "panels.productCatalog.panel.resetHome": "Restaurer l'espace de travail par défaut",
     "panels.favorite.invalidTarget": "Ce type de cible ne peut pas être ajouté aux favoris.",
     "panels.favorite.add": "Ajouter aux favoris",
     "panels.favorite.remove": "Retirer des favoris",
@@ -58,6 +70,9 @@ export const favoriteOperationText = operationTextFor({
     "panels.favorite.sessionLimit": "Le nombre maximal de 20 conversations épinglées est atteint."
   },
   "de": {
+    "panels.productCatalog.panel.setAsHome": "Als persönlichen Arbeitsbereich festlegen",
+    "panels.productCatalog.panel.setAsHomeDone": "„{name}“ als persönlichen Arbeitsbereich festgelegt",
+    "panels.productCatalog.panel.resetHome": "Standard-Arbeitsbereich wiederherstellen",
     "panels.favorite.invalidTarget": "Dieser Zieltyp wird für Favoriten nicht unterstützt.",
     "panels.favorite.add": "Zu Favoriten hinzufügen",
     "panels.favorite.remove": "Aus Favoriten entfernen",
@@ -72,6 +87,9 @@ export const favoriteOperationText = operationTextFor({
     "panels.favorite.sessionLimit": "Die Höchstzahl von 20 angehefteten Unterhaltungen ist erreicht."
   },
   "it": {
+    "panels.productCatalog.panel.setAsHome": "Imposta come area di lavoro personale",
+    "panels.productCatalog.panel.setAsHomeDone": "«{name}» impostato come area di lavoro personale",
+    "panels.productCatalog.panel.resetHome": "Ripristina area di lavoro predefinita",
     "panels.favorite.invalidTarget": "Questo tipo di destinazione non è supportato per i preferiti.",
     "panels.favorite.add": "Aggiungi ai preferiti",
     "panels.favorite.remove": "Rimuovi dai preferiti",
@@ -86,6 +104,9 @@ export const favoriteOperationText = operationTextFor({
     "panels.favorite.sessionLimit": "È stato raggiunto il limite di 20 conversazioni fissate."
   },
   "ja": {
+    "panels.productCatalog.panel.setAsHome": "個人ワークスペースに設定",
+    "panels.productCatalog.panel.setAsHomeDone": "「{name}」を個人ワークスペースに設定しました",
+    "panels.productCatalog.panel.resetHome": "デフォルトの個人ワークスペースに戻す",
     "panels.favorite.invalidTarget": "この対象の種類はお気に入りに対応していません。",
     "panels.favorite.add": "お気に入りに追加",
     "panels.favorite.remove": "お気に入りから削除",
@@ -100,6 +121,9 @@ export const favoriteOperationText = operationTextFor({
     "panels.favorite.sessionLimit": "ピン留めしたセッション数が上限（20 件）に達しました。"
   },
   "ar": {
+    "panels.productCatalog.panel.setAsHome": "تعيين كمساحة عمل شخصية",
+    "panels.productCatalog.panel.setAsHomeDone": "تم تعيين «{name}» كمساحة عمل شخصية",
+    "panels.productCatalog.panel.resetHome": "استعادة مساحة العمل الشخصية الافتراضية",
     "panels.favorite.invalidTarget": "نوع الهدف غير مدعوم للمفضلة.",
     "panels.favorite.add": "إضافة إلى المفضلة",
     "panels.favorite.remove": "إزالة من المفضلة",
