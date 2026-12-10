@@ -266,34 +266,11 @@
   .agent-detail-choice-table td.agent-detail-choice-actions {
     text-align: end;
   }
-  .agent-detail-share-bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--spacing-md);
-    padding: var(--spacing-md) var(--spacing-lg);
-    border: 1px solid var(--sdk-border-color, var(--ui-border));
-    border-radius: var(--radius-md);
-    background: var(--sdk-bg-color);
-  }
-  .agent-detail-share-left {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
-  }
   .agent-detail-section-title {
     margin: 0;
     font-size: var(--text-base, var(--text-sm));
     font-weight: var(--font-semibold);
     color: var(--sdk-text-color-primary);
-  }
-  .agent-detail-share-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--spacing-sm);
   }
   .agent-detail-muted {
     margin: 0;
@@ -622,8 +599,7 @@
     .agent-detail-body {
       padding-block: var(--spacing-md) var(--page-content-gap);
     }
-    .agent-detail-card,
-    .agent-detail-share-bar {
+    .agent-detail-card {
       padding: var(--spacing-md);
     }
   }

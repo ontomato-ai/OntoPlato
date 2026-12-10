@@ -118,6 +118,7 @@ public class PostSvcImpl implements PostSvc {
                 }
                 SystemUtils.assertNotEmpty(oldPost, "Position not found!");
                 domainMemberPolicy.requirePolicyTypeOnEdit(oldPost, post.getPostType());
+                domainMemberPolicy.requirePolicyNameOnEdit(oldPost, post.getPostName());
                 post.setFullData(oldPost.getFullData());
             } else if (!preset || post.getFullData() == null) {
                 post.setFullData(0);

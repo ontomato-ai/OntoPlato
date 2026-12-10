@@ -293,6 +293,15 @@ it("maps projection summaries and details to standard PanelRecord records with o
   });
 
   vi.mocked(readCurrentProjection).mockResolvedValue(sampleProjection);
+  vi.mocked(readObjectPermissionSummaries).mockResolvedValueOnce([{
+    kind: "PROJECTION",
+    kindLabel: "Projection",
+    id: sampleProjection.id,
+    name: sampleProjection.name,
+    fixedDistribution: false,
+    domainWide: { supported: true, enabled: true, fixedDistribution: false, level: "USE", levelLabel: "Use", statusLabel: "Yes" },
+    myPermission: { hasAccess: true, level: "EDIT", levelLabel: "Edit" },
+  }]);
   vi.mocked(readPrincipalDirectory).mockResolvedValue({
     options: [{ id: sampleProjection.ownerId, name: "Projection author", kind: "member" }],
   });

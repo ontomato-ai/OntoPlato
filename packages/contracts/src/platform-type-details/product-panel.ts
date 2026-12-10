@@ -24,7 +24,7 @@ export const productPanelTypeDetail = {
     { name: "revision", type: "integer", description: "The current revision used to check for concurrent edits at save time." },
     { name: "createdAt", type: "string", description: "The creation time in ISO 8601 format." },
     { name: "updatedAt", type: "string", description: "The most recent update time in ISO 8601 format." },
-    { name: "editable", type: "boolean", description: "Whether the current reader has the edit Grant for this panel." },
+    { name: "editable", type: "boolean", description: "Whether the current reader has Edit permission for this panel." },
   ],
-  rules: "Domain registrants create panels. The actual application entry has its own admission check, each panel or member resource requires its own use Grant with denied members withheld individually, and editing, sharing, or deleting a panel requires its edit Grant; the data or operation owner authorizes business reads and writes.",
+  rules: "Domain registrants create panels. The actual application entry has its own admission check, each panel or member resource requires its own Use permission with denied members withheld individually, and editing, sharing, or deleting a panel requires its Edit permission; the data or operation owner authorizes business reads and writes.",
 } as const satisfies PlatformTypeDetailDeclaration;

@@ -527,13 +527,13 @@ public class UserGovernancePanelSvc {
                 .distinct().sorted().toList();
 
         Map<String, String> roleNames = view.effectiveRoles().stream()
-                .collect(Collectors.toMap(SysRole::getId, SysRole::getRoleName));
+                .collect(Collectors.toMap(SysRole::getId, role -> DomainMemberPolicy.displayName(DomainMemberPolicy.isReservedRole(role), role.getRoleName(), copy)));
         JSONObject fields = new JSONObject();
-        fields.put("directRoles", view.directRoles().stream().map(UserGovernancePanelSvc::roleReference).toList());
+        fields.put("directRoles", view.directRoles().stream().map(role -> roleReference(role, copy)).toList());
         fields.put("organizationRoleGrants", view.organizationRoleGrants().stream()
                 .map(grant -> roleNames.get(grant.roleId()) + " — "
                         + recipientLabel(view, grant.grantType(), grant.sourceId(), copy)).toList());
-        fields.put("effectiveRoles", view.effectiveRoles().stream().map(UserGovernancePanelSvc::roleReference).toList());
+        fields.put("effectiveRoles", view.effectiveRoles().stream().map(role -> roleReference(role, copy)).toList());
         fields.put("organizationPaths", view.organizationPaths().values().stream().map(path -> String.join(" / ", path)).toList());
         fields.put("positionPaths", view.positionPaths().values().stream().map(path -> String.join(" / ", path)).toList());
         fields.put("entryPermissions", entries);
@@ -565,7 +565,7 @@ public class UserGovernancePanelSvc {
         for (var grant : view.organizationRoleGrants()) {
             JSONObject fields = grantSource(sources, view, grant.grantType(), grant.sourceId(), grant.orgId(), copy);
             SysRole role = rolesById.get(grant.roleId());
-            if (role != null) fields.getJSONArray("roles").add(roleReference(role));
+            if (role != null) fields.getJSONArray("roles").add(roleReference(role, copy));
         }
         for (var source : view.organizationShares()) {
             var share = source.share();
@@ -740,8 +740,8 @@ public class UserGovernancePanelSvc {
         return GovernancePanelFormHelper.record(key, type, label, subtitle, fields, labels, null, null);
     }
 
-    private static JSONObject roleReference(SysRole role) {
-        return ref(ROLE_TYPE, role.getId(), role.getRoleName());
+    private static JSONObject roleReference(SysRole role, GovernancePanelCopy copy) {
+        return ref(ROLE_TYPE, role.getId(), DomainMemberPolicy.displayName(DomainMemberPolicy.isReservedRole(role), role.getRoleName(), copy));
     }
 
     private static String path(Map<String, List<String>> paths, String id) {
@@ -920,7 +920,7 @@ public class UserGovernancePanelSvc {
         JSONArray roleRefs = new JSONArray();
         if (info.getRoles() != null) {
             for (SysRole role : info.getRoles()) {
-                roleRefs.add(ref(ROLE_TYPE, role.getId(), role.getRoleName()));
+                roleRefs.add(roleReference(role, copy));
             }
         }
         fields.put("roles", roleRefs);

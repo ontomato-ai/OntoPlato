@@ -582,7 +582,7 @@ export default {
     "typeDetails": {
       "agentDefinition": {
         "definition": "Eine wiederverwendbare Agentenkonfiguration, die Anweisungen, Modell, Skills, Werkzeuge, Datenbereich und Ausführungsidentität festlegt.",
-        "rules": "Zum Erstellen eines Agenten ist die Berechtigung zum Erstellen von Agenten erforderlich. Die Liste und die Konfiguration erfordern die view-Berechtigung für das Objekt. Für Änderungen, Löschungen und die Verwaltung von Berechtigungen ist die edit-Berechtigung für das Objekt erforderlich. Chats mit einem Agenten und Agentenaufrufe erfordern die use-Berechtigung für das Objekt. Wer Skills für einen vorhandenen Agenten auswählt, benötigt dessen Bearbeitungsberechtigung. Der Ausführungsidentitätsdienst prüft Änderungen am Ausführungsbenutzer.",
+        "rules": "Zum Erstellen eines Agenten ist die Berechtigung zum Erstellen von Agenten erforderlich. Die Liste und die Konfiguration erfordern die Berechtigung „Ansehen“ für den Agenten. Für Änderungen, Löschungen und die Verwaltung von Berechtigungen ist die Berechtigung „Bearbeiten“ für den Agenten erforderlich. Chats mit einem Agenten und Agentenaufrufe erfordern die Berechtigung „Verwenden“ für den Agenten. Wer Skills für einen vorhandenen Agenten auswählt, benötigt dessen Bearbeitungsberechtigung. Der Ausführungsidentitätsdienst prüft Änderungen am Ausführungsbenutzer.",
         "properties": {
           "id": "Die stabile Kennung der Agentendefinition.",
           "name": "Der in Agentenlisten und Auswahldialogen angezeigte Name.",
@@ -601,7 +601,7 @@ export default {
       },
       "application": {
         "definition": "Eine veröffentlichte Einheit, die Inhalte über Anwendungseinstiege bereitstellt.",
-        "rules": "Die Plattform pflegt integrierte Anwendungen; bei der Domänenregistrierung prüft Java Domänenidentität, zugewiesene Pfade und die Nutzungsberechtigung für referenzierte Panels. Vor dem Öffnen eines Einstiegs prüft Java Anwendungs- und Einstiegszugang sowie Panel-Nutzung, für Bearbeitung und Löschung die Pflegeberechtigung und für die Zugriffsverwaltung ein Produkt-Edit-Grant.",
+        "rules": "Die Plattform verwaltet integrierte Anwendungen; bei der Domänenregistrierung prüft Java Domänenidentität, zugewiesene Pfade und die Nutzungsberechtigung für referenzierte Panels. Vor dem Öffnen eines Einstiegs prüft Java Anwendungs- und Einstiegszugang sowie Panel-Nutzungsberechtigung, und für Bearbeitung, Löschung und Zugriffsverwaltung die Bearbeitungsberechtigung.",
         "properties": {
           "id": "Die stabile Kennung der Anwendung.",
           "names": "Anzeigenamen nach Sprachcode.",
@@ -609,8 +609,8 @@ export default {
           "icon": "Die Symbolkennung zur Anzeige der Anwendung.",
           "source": "Ob die Anwendung von der Plattform deklariert oder in einer Domäne registriert ist.",
           "canMaintain": "Ob der aktuelle Aufrufer die Identität dieser Domänenanwendung bearbeiten oder sie löschen darf.",
-          "canEditEntries": "Ob der aktuelle Aufrufer die Einstiegstabelle dieser Domänen-Panel-Anwendung pflegen darf.",
-          "canGrant": "Ob der aktuelle Aufrufer Freigaben und Grants der Anwendung mit Produkt-Edit-Berechtigung verwalten darf.",
+          "canEditEntries": "Ob der aktuelle Aufrufer die Bearbeitungsberechtigung zum Ändern der Einstiegstabelle dieser Domänen-Panel-Anwendung besitzt.",
+          "canGrant": "Ob der aktuelle Aufrufer Freigaben und Berechtigungen der Anwendung mit Bearbeitungsberechtigung verwalten darf.",
           "allowStandalone": "Ob diese Anwendung eigenständig ohne Plattform-Seitenleiste geöffnet werden darf und einen externen Link bereitstellt.",
           "externalLink": "Der eigenständige Einstiegslink, wenn das eigenständige Öffnen aktiviert ist; bei Deaktivierung weggelassen.",
           "entry": "Der Startpfad der Anwendung mit optionalem Renderer und Startseitenpfad.",
@@ -623,7 +623,7 @@ export default {
       },
       "productProjection": {
         "definition": "Ein Datensatz, der eine SDK-Komponente an Ontologiedaten und auslösbare Operationen bindet.",
-        "rules": "Domänenregistrierende erstellen Projektionen. Das use-Grant steuert die Nutzung und das edit-Grant das Bearbeiten, Teilen und Löschen; der Daten- oder Operationseigentümer autorisiert die zugrunde liegenden Fachzugriffe.",
+        "rules": "Domänenregistrierende erstellen Projektionen. Die Nutzungsberechtigung steuert die Nutzung und die Bearbeitungsberechtigung steuert Bearbeiten, Teilen und Löschen; der Daten- oder Operationseigentümer autorisiert die zugrunde liegenden Fachzugriffe.",
         "properties": {
           "id": "Die stabile Kennung der Projektion.",
           "name": "Der in Projektionslisten und Auswahldialogen angezeigte Name.",
@@ -642,12 +642,12 @@ export default {
           "revision": "Die aktuelle Revision zur Prüfung gleichzeitiger Änderungen beim Speichern.",
           "createdAt": "Der Erstellungszeitpunkt im ISO-8601-Format.",
           "updatedAt": "Der letzte Änderungszeitpunkt im ISO-8601-Format.",
-          "editable": "Ob der aktuelle Leser das edit-Grant für diese Projektion besitzt."
+          "editable": "Ob der aktuelle Leser die Bearbeitungsberechtigung für diese Projektion besitzt."
         }
       },
       "productPanel": {
         "definition": "Eine wiederverwendbare Inhaltseinheit aus Vue-Seitencode und Panel-Deklaration.",
-        "rules": "Domänenregistrierende erstellen Panels. Der jeweilige Anwendungseinstieg hat eine eigene Zugangsprüfung, jedes Panel und jede Mitgliedsressource erfordert ein eigenes use-Grant (nicht freigegebene Mitglieder werden einzeln ausgeblendet), und Bearbeiten, Teilen oder Löschen erfordert das edit-Grant; Fachlese- und -schreibzugriffe autorisiert der Daten- oder Operationseigentümer.",
+        "rules": "Domänenregistrierende erstellen Panels. Der jeweilige Anwendungseinstieg hat eine eigene Zugangsprüfung, jedes Panel und jede Mitgliedsressource erfordert eine eigene Nutzungsberechtigung (nicht freigegebene Mitglieder werden einzeln ausgeblendet), und Bearbeiten, Teilen oder Löschen erfordert die Bearbeitungsberechtigung; Fachlese- und -schreibzugriffe autorisiert der Daten- oder Operationseigentümer.",
         "properties": {
           "id": "Die stabile Kennung des Panels.",
           "name": "Der in Panel-Listen und Auswahldialogen angezeigte Name.",
@@ -662,7 +662,7 @@ export default {
           "revision": "Die aktuelle Revision zur Prüfung gleichzeitiger Änderungen beim Speichern.",
           "createdAt": "Der Erstellungszeitpunkt im ISO-8601-Format.",
           "updatedAt": "Der letzte Änderungszeitpunkt im ISO-8601-Format.",
-          "editable": "Ob der aktuelle Leser das edit-Grant für dieses Panel besitzt."
+          "editable": "Ob der aktuelle Leser die Bearbeitungsberechtigung für dieses Panel besitzt."
         }
       }
     }

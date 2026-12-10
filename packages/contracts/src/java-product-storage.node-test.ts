@@ -246,7 +246,7 @@ test("validates migrate and product-graph request/response contracts", () => {
       domainPolicyId: "pol-domain",
       domainSharedByKind: { PROJECTION: ["proj-1"] },
       entries: [{ id: "entry-1", applicationId: "app-1", names: { en: "Orders" }, pageKey: "orders" }],
-      policyGrants: [{ policyId: "pol-1", targetKind: "PANEL", targetKey: "panel-1", verb: "USE", scope: null }],
+      policyGrants: [{ policyId: "pol-1", targetKind: "PANEL", targetKey: "panel-1", verb: "USE", scope: null, levelLabel: "Use" }],
     },
     objectTypes: { Order: "Order" },
     actions: { "order.approve": "Approve order" },

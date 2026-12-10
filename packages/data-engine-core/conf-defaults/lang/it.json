@@ -2404,42 +2404,6 @@
     "value": "{name} · {endpoint}"
   },
   {
-    "key": "panels.productCatalog.grantView",
-    "value": "Visualizza"
-  },
-  {
-    "key": "panels.productCatalog.application.grantDomain",
-    "value": "Membri del dominio"
-  },
-  {
-    "key": "panels.productCatalog.application.grantVerb",
-    "value": "Permesso"
-  },
-  {
-    "key": "panels.productCatalog.application.grantUse",
-    "value": "Usa"
-  },
-  {
-    "key": "panels.productCatalog.application.grantEdit",
-    "value": "Gestisci"
-  },
-  {
-    "key": "panels.productCatalog.projection.grantDomain",
-    "value": "Membri del dominio"
-  },
-  {
-    "key": "panels.productCatalog.projection.grantVerb",
-    "value": "Autorizzazione"
-  },
-  {
-    "key": "panels.productCatalog.projection.grantUse",
-    "value": "Usa"
-  },
-  {
-    "key": "panels.productCatalog.projection.grantEdit",
-    "value": "Modifica"
-  },
-  {
     "key": "panels.workflow.fields.name",
     "value": "Nome del flusso"
   },

@@ -81,7 +81,7 @@ const inspectResultSchema = z.object({
 
 export const graphPolicyGrantSchema = z.object({
   policyId: id, targetKind: id, targetKey: z.string(), verb: id, scope: scope.nullish(),
-  levelLabel: z.string().nullish(), scopeLabel: z.string().nullish(),
+  levelLabel: z.string().min(1), scopeLabel: z.string().nullish(),
 });
 const graphFactsSchema = z.object({
   rolePolicies: z.array(z.object({ roleId: id, policyId: id, kind: z.enum(["MANAGEMENT", "OBJECT"]) })),

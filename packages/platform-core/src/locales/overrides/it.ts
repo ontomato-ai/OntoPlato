@@ -582,7 +582,7 @@ export default {
     "typeDetails": {
       "agentDefinition": {
         "definition": "Una configurazione di agente riutilizzabile che definisce istruzioni, modello, skill, strumenti, ambito dati e identità di esecuzione.",
-        "rules": "Per creare un agente è necessaria l’autorizzazione a creare agenti. Consultare l’elenco degli agenti o le loro configurazioni richiede il permesso view sull’oggetto. Modificare, eliminare e gestire le autorizzazioni richiede il permesso edit sull’oggetto. Conversare con un agente o invocarlo richiede il permesso use sull’oggetto. Per scegliere le skill di un agente esistente serve l’autorizzazione a modificare quell’agente. Il servizio di identità di esecuzione convalida le modifiche all’utente di esecuzione.",
+        "rules": "Per creare un agente è necessaria l’autorizzazione a creare agenti. Consultare l’elenco degli agenti o le loro configurazioni richiede il permesso di visualizzazione sull’agente. Modificare, eliminare e gestire le autorizzazioni richiede il permesso di modifica sull’agente. Conversare con un agente o invocarlo richiede il permesso di utilizzo sull’agente. Per scegliere le skill di un agente esistente serve il permesso di modifica su quell’agente. Il servizio di identità di esecuzione convalida le modifiche all’utente di esecuzione.",
         "properties": {
           "id": "L'identificatore stabile della definizione dell'agente.",
           "name": "Il nome mostrato negli elenchi e nei selettori di agenti.",
@@ -601,7 +601,7 @@ export default {
       },
       "application": {
         "definition": "Un'unità pubblicata che rende disponibili i contenuti tramite voci di applicazione.",
-        "rules": "La piattaforma mantiene le applicazioni integrate; durante la registrazione nel dominio, Java verifica l'identità del dominio, i percorsi assegnati e il permesso di usare i pannelli referenziati. Prima di aprire una voce, Java verifica l'ammissione di applicazione e voce e l'uso del pannello, richiede autorità di manutenzione per modifiche o eliminazione e un product edit Grant per gestire gli accessi.",
+        "rules": "La piattaforma gestisce le applicazioni integrate; durante la registrazione nel dominio, Java verifica l'identità del dominio, i percorsi assegnati e il permesso di utilizzo dei pannelli referenziati. Prima di aprire una voce, Java verifica l'ammissione di applicazione e voce e il permesso di utilizzo del pannello, e richiede il permesso di modifica per modificare, eliminare o gestire gli accessi.",
         "properties": {
           "id": "L'identificatore stabile dell'applicazione.",
           "names": "Nomi visualizzati indicizzati per codice lingua.",
@@ -609,8 +609,8 @@ export default {
           "icon": "L'identificatore dell'icona usato per visualizzare l'applicazione.",
           "source": "Indica se l'applicazione è dichiarata dalla piattaforma o registrata in un dominio.",
           "canMaintain": "Indica se il chiamante corrente può modificare l'identità o eliminare questa applicazione di dominio.",
-          "canEditEntries": "Indica se il chiamante corrente ha autorità di manutenzione per modificare la tabella delle voci di questa applicazione a pannelli di dominio.",
-          "canGrant": "Indica se il chiamante corrente può gestire condivisione e Grant dell'applicazione con autorità di modifica prodotto.",
+          "canEditEntries": "Indica se il chiamante corrente ha il permesso di modifica per aggiornare la tabella delle voci di questa applicazione a pannelli di dominio.",
+          "canGrant": "Indica se il chiamante corrente può gestire condivisione e autorizzazioni dell'applicazione grazie al permesso di modifica.",
           "allowStandalone": "Indica se questa applicazione può essere aperta in modalità autonoma senza barra laterale ed esporre un link esterno.",
           "externalLink": "Il link di ingresso autonomo esposto quando l'apertura autonoma è abilitata; omesso quando è disabilitata.",
           "entry": "Il percorso iniziale dell'applicazione con renderer e percorso home opzionali.",
@@ -623,7 +623,7 @@ export default {
       },
       "productProjection": {
         "definition": "Un record che collega un componente SDK ai dati dell'ontologia e alle operazioni che può avviare.",
-        "rules": "I registranti di dominio creano proiezioni. Il use Grant regola l'uso e l'edit Grant regola modifica, condivisione ed eliminazione; il proprietario dei dati o dell'operazione autorizza letture e scritture di business sottostanti.",
+        "rules": "I registranti di dominio creano proiezioni. Il permesso di utilizzo regola l'uso e il permesso di modifica regola modifica, condivisione ed eliminazione; il proprietario dei dati o dell'operazione autorizza letture e scritture di business sottostanti.",
         "properties": {
           "id": "L'identificatore stabile della proiezione.",
           "name": "Il nome mostrato negli elenchi e nei selettori di proiezioni.",
@@ -642,12 +642,12 @@ export default {
           "revision": "La revisione corrente usata per verificare modifiche concorrenti al salvataggio.",
           "createdAt": "La data di creazione in formato ISO 8601.",
           "updatedAt": "La data dell'ultimo aggiornamento in formato ISO 8601.",
-          "editable": "Indica se il lettore corrente possiede l'edit Grant per questa proiezione."
+          "editable": "Indica se il lettore corrente possiede il permesso di modifica per questa proiezione."
         }
       },
       "productPanel": {
         "definition": "Un'unità di contenuto riutilizzabile composta da codice di pagina Vue e una dichiarazione di pannello.",
-        "rules": "I registranti di dominio creano pannelli. La voce applicativa effettiva ha un proprio controllo di ammissione, ciascun pannello o risorsa membro richiede il proprio use Grant (i membri negati sono nascosti singolarmente), e modificare, condividere o eliminare un pannello richiede il suo edit Grant; il proprietario dei dati o dell'operazione autorizza letture e scritture di business.",
+        "rules": "I registranti di dominio creano pannelli. La voce applicativa effettiva ha un proprio controllo di ammissione, ciascun pannello o risorsa membro richiede il proprio permesso di utilizzo (i membri negati sono nascosti singolarmente), e modificare, condividere o eliminare un pannello richiede il suo permesso di modifica; il proprietario dei dati o dell'operazione autorizza letture e scritture di business.",
         "properties": {
           "id": "L'identificatore stabile del pannello.",
           "name": "Il nome mostrato negli elenchi e nei selettori di pannelli.",
@@ -662,7 +662,7 @@ export default {
           "revision": "La revisione corrente usata per verificare modifiche concorrenti al salvataggio.",
           "createdAt": "La data di creazione in formato ISO 8601.",
           "updatedAt": "La data dell'ultimo aggiornamento in formato ISO 8601.",
-          "editable": "Indica se il lettore corrente possiede l'edit Grant per questo pannello."
+          "editable": "Indica se il lettore corrente possiede il permesso di modifica per questo pannello."
         }
       }
     }

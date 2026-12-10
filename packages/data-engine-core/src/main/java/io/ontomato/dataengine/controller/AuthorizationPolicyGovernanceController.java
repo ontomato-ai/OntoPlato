@@ -63,7 +63,13 @@ public class AuthorizationPolicyGovernanceController {
                                       String requireGrantedEntryId) {}
     public record GrantEntriesResult(String policyId, int grantedEntryCount, int grantedObjectCount) {}
     public record PolicyGrantFact(String policyId, Kind targetKind, String targetKey, Verb verb, GrantScope scope,
-                                  String levelLabel, String scopeLabel) {}
+                                  String levelLabel, String scopeLabel) {
+        public PolicyGrantFact {
+            if (levelLabel == null || levelLabel.isBlank()) {
+                throw new IllegalArgumentException("PolicyGrantFact.levelLabel is required");
+            }
+        }
+    }
     public record GraphFacts(List<PolicyRef> rolePolicies, String domainPolicyId,
                              Map<String, String> policyNames, Map<String, String> roleNames,
                              Map<String, String> kindLabels, Map<String, String> verbLabels,
@@ -71,7 +77,13 @@ public class AuthorizationPolicyGovernanceController {
                              List<ApplicationCatalog.VisibleEntry> entries,
                              List<PolicyGrantFact> policyGrants) {}
     public record ProductGraphGrant(String policyId, Kind targetKind, String targetKey, Verb verb,
-                                    String levelLabel) {}
+                                    String levelLabel) {
+        public ProductGraphGrant {
+            if (levelLabel == null || levelLabel.isBlank()) {
+                throw new IllegalArgumentException("ProductGraphGrant.levelLabel is required");
+            }
+        }
+    }
     public record ProductGraphAuthorization(List<PolicyRef> rolePolicies,
                                             String domainPolicyId,
                                             Map<String, String> policyNames,

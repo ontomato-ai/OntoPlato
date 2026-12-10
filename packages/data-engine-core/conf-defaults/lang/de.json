@@ -2404,42 +2404,6 @@
     "value": "{name} · {endpoint}"
   },
   {
-    "key": "panels.productCatalog.grantView",
-    "value": "Anzeigen"
-  },
-  {
-    "key": "panels.productCatalog.application.grantDomain",
-    "value": "Domänenmitglieder"
-  },
-  {
-    "key": "panels.productCatalog.application.grantVerb",
-    "value": "Berechtigung"
-  },
-  {
-    "key": "panels.productCatalog.application.grantUse",
-    "value": "Verwenden"
-  },
-  {
-    "key": "panels.productCatalog.application.grantEdit",
-    "value": "Verwalten"
-  },
-  {
-    "key": "panels.productCatalog.projection.grantDomain",
-    "value": "Domänenmitglieder"
-  },
-  {
-    "key": "panels.productCatalog.projection.grantVerb",
-    "value": "Berechtigung"
-  },
-  {
-    "key": "panels.productCatalog.projection.grantUse",
-    "value": "Verwenden"
-  },
-  {
-    "key": "panels.productCatalog.projection.grantEdit",
-    "value": "Bearbeiten"
-  },
-  {
     "key": "panels.workflow.fields.name",
     "value": "Workflowname"
   },

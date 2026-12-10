@@ -425,10 +425,6 @@ const POLICY_OBJECT_KINDS: Readonly<Record<string, string>> = {
   TRIGGER: TRIGGER,
 };
 
-function verbLabel(locale: string | undefined, verb: string): string {
-  return tForLocale(locale, `platformOntology.relationVerbs.${verb.toLowerCase()}`);
-}
-
 function scopeAuthorization(locale: string | undefined, scope: RawGrantScope | null | undefined): PlatformOntologyEdgeAuthorization {
   if (!scope) return {};
   return {
@@ -444,7 +440,7 @@ function policyGrantAuthorization(grant: GraphPolicyGrant, locale: string | unde
   const scopeAuth = scopeAuthorization(locale, grant.scope);
   return {
     verb: grant.verb,
-    verbLabel: grant.levelLabel ?? verbLabel(locale, grant.verb),
+    verbLabel: grant.levelLabel,
     ...scopeAuth,
     ...(grant.scopeLabel ? { scopeLabel: grant.scopeLabel } : {}),
   };

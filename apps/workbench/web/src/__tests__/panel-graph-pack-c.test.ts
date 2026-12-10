@@ -349,7 +349,7 @@ describe("ProductAssetGraph (D1, panelUsable: false)", () => {
       { id: "object-type:Order", name: "Order", kind: "object-type", category: "ontology" },
     ],
     edges: [
-      { source: "grant:role:r-1", target: "asset:app-1", relation: "use", storage: "governance" },
+      { source: "grant:role:r-1", target: "asset:app-1", relation: "edit", storage: "governance", label: "编辑" },
       { source: "asset:app-1", target: "asset:page-1", relation: "contains", storage: "product-index" },
       { source: "asset:page-1", target: "asset:proj-1", relation: "contains", storage: "product-index" },
       { source: "asset:proj-1", target: "object-type:Order", relation: "renders", storage: "ontology" },
@@ -415,6 +415,14 @@ describe("ProductAssetGraph (D1, panelUsable: false)", () => {
     expect(host.querySelector("[data-product-graph-counts]")?.textContent).toContain("4");
     expect(host.querySelectorAll("[data-product-graph-column]")).toHaveLength(5);
     expect(host.querySelector("[data-product-graph-scale]")?.textContent?.trim()).toBe("100%");
+
+    // Hovering an authorization node renders the owner-supplied edge label directly.
+    const roleNode = host.querySelector<SVGGElement>("[data-product-graph-node='grant:role:r-1']")!;
+    roleNode.dispatchEvent(new MouseEvent("mouseenter", { bubbles: true }));
+    await nextTick();
+    expect(host.querySelector("[data-product-graph-edge-label]")?.textContent?.trim()).toBe("编辑");
+    roleNode.dispatchEvent(new MouseEvent("mouseleave", { bubbles: true }));
+    await nextTick();
 
     // Hover highlights incident edges and mutes non-incident edges.
     const pageNode = host.querySelector<SVGGElement>("[data-product-graph-node='asset:page-1']")!;

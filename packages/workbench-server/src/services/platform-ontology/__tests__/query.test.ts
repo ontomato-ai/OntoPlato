@@ -3636,18 +3636,18 @@ describe("platform-ontology composite query", () => {
       if (url.endsWith("/authorization/policies/graph-facts")) {
         return graphFacts({
           policyGrants: [
-            { policyId: "pol-1", targetKind: "ENTRY", targetKey: "app-1/use-main", verb: "ENTER", scope: null },
+            { policyId: "pol-1", targetKind: "ENTRY", targetKey: "app-1/use-main", verb: "ENTER", scope: null, levelLabel: "可进入" },
             {
               policyId: "pol-1", targetKind: "ACTION", targetKey: "act-1", verb: "EXECUTE",
-              scope: { kind: "self_organization", className: "Order", field: "orgId" },
+              scope: { kind: "self_organization", className: "Order", field: "orgId" }, levelLabel: "执行",
             },
-            { policyId: "pol-1", targetKind: "PANEL", targetKey: "panel-1", verb: "USE", scope: null },
-            { policyId: "pol-1", targetKind: "PROJECTION", targetKey: "proj-1", verb: "EDIT", scope: null },
-            { policyId: "pol-1", targetKind: "WORKFLOW", targetKey: "wf-1", verb: "EDIT", scope: null },
-            { policyId: "pol-1", targetKind: "TRIGGER", targetKey: triggerFixture.id, verb: "EDIT", scope: null },
+            { policyId: "pol-1", targetKind: "PANEL", targetKey: "panel-1", verb: "USE", scope: null, levelLabel: "使用" },
+            { policyId: "pol-1", targetKind: "PROJECTION", targetKey: "proj-1", verb: "EDIT", scope: null, levelLabel: "编辑" },
+            { policyId: "pol-1", targetKind: "WORKFLOW", targetKey: "wf-1", verb: "EDIT", scope: null, levelLabel: "编辑" },
+            { policyId: "pol-1", targetKind: "TRIGGER", targetKey: triggerFixture.id, verb: "EDIT", scope: null, levelLabel: "编辑" },
             // A CREATE grant names no record: it is creation authority for that class, so it stays off the graph.
-            { policyId: "pol-1", targetKind: "WORKFLOW", targetKey: "", verb: "CREATE", scope: null },
-            { policyId: "pol-2", targetKind: "AGENT", targetKey: "agent-1", verb: "USE", scope: null },
+            { policyId: "pol-1", targetKind: "WORKFLOW", targetKey: "", verb: "CREATE", scope: null, levelLabel: "新建" },
+            { policyId: "pol-2", targetKind: "AGENT", targetKey: "agent-1", verb: "USE", scope: null, levelLabel: "使用" },
           ],
         });
       }
@@ -3698,13 +3698,13 @@ describe("platform-ontology composite query", () => {
     expect(policyCenter.edges.find((edge) => edge.relationKind === "permission-policy.can-execute-action")
       ?.authorization).toEqual({
       verb: "EXECUTE",
-      verbLabel: "可执行",
+      verbLabel: "执行",
       scope: "self_organization",
       scopeLabel: "所在组织",
       scopeField: "Order.orgId",
     });
     expect(policyCenter.edges.find((edge) => edge.relationKind === "permission-policy.can-use-object"
-      && edge.to.primaryKey === "proj-1")?.authorization).toEqual({ verb: "EDIT", verbLabel: "可编辑" });
+      && edge.to.primaryKey === "proj-1")?.authorization).toEqual({ verb: "EDIT", verbLabel: "编辑" });
 
     // The edges read the same way from their target side.
     const appIncoming = await readPlatformOntologyNeighbors(owner, credentials, {
@@ -3735,7 +3735,7 @@ describe("platform-ontology composite query", () => {
     const appRow = { id: "app-1", names: { en: "Order Workspace" }, kind: "product", panelIds: [] };
     const policyName = { id: "pol-1", name: "Order Operations Policy" };
     const grant = { policyId: "pol-1", targetKind: "ENTRY", targetKey: "app-1/use-main/legacy", verb: "ENTER",
-      scope: { kind: "self_organization", className: "Order", field: "orgId" } };
+      scope: { kind: "self_organization", className: "Order", field: "orgId" }, levelLabel: "可进入" };
     const authorization = {
       verb: "ENTER", verbLabel: "可进入", entry: grant.targetKey, entryLabel: "use-main",
       scope: "self_organization", scopeLabel: "所在组织", scopeField: "Order.orgId",
@@ -3788,10 +3788,10 @@ describe("platform-ontology composite query", () => {
     const action = { className: ACTION, primaryKey: "act-1" };
     const actionName = { id: "act-1", name: "Approve order", detail: "published" };
     const actionScope = { from: PERMISSION_POLICY, to: ACTION };
-    const edit = { policyId: "pol-1", targetKind: "ACTION", targetKey: "act-1", verb: "EDIT", scope: null };
-    const execute = { ...edit, targetKey: "act-2", verb: "EXECUTE", scope: grant.scope };
+    const edit = { policyId: "pol-1", targetKind: "ACTION", targetKey: "act-1", verb: "EDIT", scope: null, levelLabel: "编辑" };
+    const execute = { ...edit, targetKey: "act-2", verb: "EXECUTE", scope: grant.scope, levelLabel: "执行" };
     const actionGrantReply = { status: "ready", payload: [
-      edit, { ...edit, verb: "VIEW" }, execute, { ...edit, verb: "CREATE", targetKey: "" },
+      edit, { ...edit, verb: "VIEW", levelLabel: "查看" }, execute, { ...edit, verb: "CREATE", targetKey: "", levelLabel: "新建" },
     ] } as const;
     const actionNames = { status: "ready", payload: [actionName] } as const;
     const fromPolicy = (await prepareRegisteredOntologyRead(selection, owner, credentials,
@@ -3805,7 +3805,7 @@ describe("platform-ontology composite query", () => {
     const emptyShared = { status: "ready", payload: {} } as const;
     await expect(fromPolicy.present(owner, [actionGrantReply, policyReply, actionNames, emptyShared])).resolves.toMatchObject({
       total: 2, edges: [
-        { relationKind: actionKind, direction: "outgoing", authorization: { verb: "EDIT", verbLabel: "可编辑" } },
+        { relationKind: actionKind, direction: "outgoing", authorization: { verb: "EDIT", verbLabel: "编辑" } },
         { relationKind: actionKind, direction: "outgoing", authorization: {
           verb: "EXECUTE", scope: "self_organization", scopeLabel: "所在组织", scopeField: "Order.orgId",
         } },
@@ -3863,8 +3863,8 @@ describe("platform-ontology composite query", () => {
     ]);
     const fnName = { id: "fn-1", name: "Load orders", detail: "read" };
     const fnLabel = { status: "ready", payload: [fnName] } as const;
-    const readGrant = { policyId: "pol-1", targetKind: "READ_FUNCTION", targetKey: "fn-1", verb: "EDIT", scope: null };
-    const writeGrant = { ...readGrant, targetKind: "WRITE_FUNCTION", verb: "USE" };
+    const readGrant = { policyId: "pol-1", targetKind: "READ_FUNCTION", targetKey: "fn-1", verb: "EDIT", scope: null, levelLabel: "编辑" };
+    const writeGrant = { ...readGrant, targetKind: "WRITE_FUNCTION", verb: "USE", levelLabel: "使用" };
     const functionEdges = { status: "ready", payload: [
       readGrant, writeGrant, { ...writeGrant, targetKey: "fn-2" }, { ...writeGrant, targetKey: "", verb: "CREATE" },
     ] } as const;
@@ -3948,9 +3948,9 @@ describe("platform-ontology composite query", () => {
       if (url.endsWith("/authorization/policies/graph-facts")) {
         return graphFacts({
           policyGrants: [
-            { policyId: "default", targetKind: "AGENT", targetKey: "agent-1", verb: "USE" },
-            { policyId: "default", targetKind: "PANEL", targetKey: "panel-1", verb: "USE" },
-            { policyId: "default", targetKind: "PANEL", targetKey: "panel-bare", verb: "USE" },
+            { policyId: "default", targetKind: "AGENT", targetKey: "agent-1", verb: "USE", levelLabel: "使用" },
+            { policyId: "default", targetKind: "PANEL", targetKey: "panel-1", verb: "USE", levelLabel: "使用" },
+            { policyId: "default", targetKind: "PANEL", targetKey: "panel-bare", verb: "USE", levelLabel: "使用" },
           ],
         });
       }

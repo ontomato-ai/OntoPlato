@@ -128,15 +128,12 @@ const EDGE_LABELS: Record<string, readonly [string, string]> = {
   identity: ["ontology.productApplicationIdentity", "Application identity"],
   "depends-on": ["ontology.productEdgeDependsOn", "Depends on"],
   "uses-policy": ["ontology.productGraphUsesPolicy", "Uses permission policy"],
-  enter: ["ontology.productGraphGrantsEntry", "Can enter"],
-  view: ["ontology.productGraphGrantsView", "Can view"],
-  use: ["ontology.productEdgeUse", "Use grant"],
-  edit: ["ontology.productEditGrant", "Edit access"],
 };
 
-function edgeLabel(relation: string): string {
-  const entry = EDGE_LABELS[relation];
-  return entry ? translate([entry[0]], entry[1]) : relation;
+function edgeLabel(edge: ProductAssetGraphEdge): string {
+  if (edge.label) return edge.label;
+  const entry = EDGE_LABELS[edge.relation];
+  return entry ? translate([entry[0]], entry[1]) : edge.relation;
 }
 
 const KIND_LABELS: Record<string, readonly [string, string]> = {
@@ -151,7 +148,6 @@ const KIND_LABELS: Record<string, readonly [string, string]> = {
   policy: ["ontology.productGraphPermissionPolicy", "Permission policy"],
   entry: ["ontology.productGraphEntry", "Application entry"],
   role: ["ontology.productRole", "Role"],
-  domain: ["ontology.productDomainMembers", "Domain members"],
 };
 
 function nodeKindLabel(node: ProductAssetGraphNode): string {
@@ -301,7 +297,7 @@ const countsText = computed(() =>
 const captionText = computed(() =>
   translate(
     ["ontology.productGraphCaption"],
-    "Reference arrows point to referenced assets. Roles use permission policies that grant access to application entries and objects. Grant details are limited to editable assets.",
+    "Reference arrows point to referenced assets. Roles use permission policies that grant access to application entries and objects. Grant details are limited to assets with edit permission.",
   ),
 );
 
@@ -465,7 +461,7 @@ defineExpose({ fit, zoomIn, zoomOut, actualSize, scale });
               :class="{ 'related-edge': isRelatedEdge(edge), 'muted-edge': focusedNode !== null && !isRelatedEdge(edge) }"
               :data-product-graph-edge="`${edge.source}:${edge.target}:${edge.relation}`"
             >
-              <title>{{ edgeLabel(edge.relation) }}</title>
+              <title>{{ edgeLabel(edge) }}</title>
               <path
                 :id="`${graphId}-edge-${index}`"
                 :d="edgePath(edge)"
@@ -473,7 +469,7 @@ defineExpose({ fit, zoomIn, zoomOut, actualSize, scale });
                 :marker-end="`url(#${graphId}-arrow)`"
               />
               <text v-if="isRelatedEdge(edge)" class="edge-label" data-product-graph-edge-label>
-                <textPath :href="`#${graphId}-edge-${index}`" startOffset="45%">{{ edgeLabel(edge.relation) }}</textPath>
+                <textPath :href="`#${graphId}-edge-${index}`" startOffset="45%">{{ edgeLabel(edge) }}</textPath>
               </text>
             </g>
             <g

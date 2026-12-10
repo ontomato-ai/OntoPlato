@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
@@ -20,6 +21,7 @@ import io.ontomato.dataengine.dao.sys.SysRoleUserRlt;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.PolicyKind;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.PolicyRef;
 import io.ontomato.dataengine.service.sys.PostSvc;
+import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
 import io.ontomato.dataengine.util.SystemUtils;
 import lombok.RequiredArgsConstructor;
 
@@ -27,6 +29,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class DomainMemberPolicy {
     public static final String ROLE_NAME = "domain_member";
+    public static final String POLICY_NAME = "domain_member_default";
     public static final int ROLE_TYPE = 2;
 
     private static final String RESERVED_POLICY_LINKS = """
@@ -38,7 +41,23 @@ public class DomainMemberPolicy {
     private final JdbcTemplate jdbc;
 
     public static boolean isReservedRole(SysRole role) {
-        return Integer.valueOf(ROLE_TYPE).equals(role.getRoleType());
+        return role != null && isReservedRoleType(role.getRoleType());
+    }
+
+    public static boolean isReservedRoleType(Integer roleType) {
+        return Integer.valueOf(ROLE_TYPE).equals(roleType);
+    }
+
+    public static String domainWideDisplayName(GovernancePanelCopy copy) {
+        return copy.get("objectPerm.domainWide");
+    }
+
+    public static String displayName(boolean reserved, String storedName) {
+        return displayName(reserved, storedName, GovernancePanelCopy.of(LocaleContextHolder.getLocale().toLanguageTag()));
+    }
+
+    public static String displayName(boolean reserved, String storedName, GovernancePanelCopy copy) {
+        return reserved ? domainWideDisplayName(copy) : storedName;
     }
 
     public static void requireAssignable(SysRole role) {
@@ -80,18 +99,24 @@ public class DomainMemberPolicy {
                 "The domain member policy must remain an object policy");
     }
 
+    public void requirePolicyNameOnEdit(SysPost policy, String requestedName) {
+        SystemUtils.assertTrue(Objects.equals(policy.getPostName(), requestedName)
+                || !isReservedPolicy(policy.getDomainId(), policy.getId()),
+                "The domain member policy cannot be renamed");
+    }
+
     public static void create(String domainId, SysRoleDao roles, PostSvc policies, SysRolePostRltDao links) {
         SysRole role = new SysRole();
         role.setDomainId(domainId);
         role.setRoleName(ROLE_NAME);
         role.setRoleType(ROLE_TYPE);
-        role.setRoleDesc("域成员");
+        role.setRoleDesc("");
         validateRole(role);
         String roleId = roles.insert(role);
 
         SysPost policy = new SysPost();
         policy.setDomainId(domainId);
-        policy.setPostName("域成员默认对象策略");
+        policy.setPostName(POLICY_NAME);
         policy.setPostType(PolicyTypes.OBJECT);
         policy.setFullData(0);
         policy.setParentId(SystemUtils.ROOT_PARENT_ID);
