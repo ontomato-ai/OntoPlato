@@ -5,8 +5,8 @@ import { AgentPicker as ShellAgentPicker } from "@ontomato/agent-shell-ui";
 import { AGENT_DEFINITION } from "@ontomato/contracts/platform-object-identifiers";
 import type { AgentHostAgent } from "@ontomato/contracts/agent-host";
 import { panelRecordListSchema } from "@ontomato/contracts/panel-read-values";
-import { panelMemberKey, useMemberData, useMemberOutput, useMemberParam } from "../panel/member";
-import { stateObject, type PanelFieldValue, type PanelObjectRef } from "../panel/state";
+import { panelMemberKey, useMemberData, useMemberOutput, useMemberParam } from "@ontomato/panel-runtime/core/member";
+import { stateObject, type PanelFieldValue, type PanelObjectRef } from "@ontomato/panel-runtime/core/state";
 
 type Choice = Pick<AgentHostAgent, "id" | "name" | "description" | "icon" | "kind">;
 const props = defineProps<{

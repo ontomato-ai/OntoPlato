@@ -1,5 +1,5 @@
 import type { PanelRecordFieldValue } from "@ontomato/contracts/panel-projection";
-import type { PlatformObjectRecord, TextHighlightRange } from "../panel/platform-objects";
+import type { PlatformObjectRecord, TextHighlightRange } from "@ontomato/panel-runtime/core/platform-objects";
 import {
   childReferenceDisplayLabel,
   displayFieldText,

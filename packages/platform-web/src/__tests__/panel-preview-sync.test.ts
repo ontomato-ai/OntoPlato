@@ -2,13 +2,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { computed, effectScope, nextTick, ref, watch } from "vue";
 import { definePanel } from "@ontomato/contracts/panel-manifest";
-import type { DirectPanelMount, PanelHostPort } from "@ontomato/platform-shell";
+import type { DirectPanelMount, PanelHostPort } from "@ontomato/panel-runtime";
 import { AppPreview, panelPreviewHostKey } from "@ontomato/apps-sdk/preview";
 import { installWorkbenchI18n } from "@ontomato/platform-core/i18n";
-import { runPanel } from "../../../apps-sdk/src/panel/lifecycle";
-import { createPanelState, type PanelStateStore } from "../../../apps-sdk/src/panel/state";
-import type { PanelInstance } from "../../../apps-sdk/src/panel/instance";
-import { createPanelPreviewHost, type ResolvedPreviewTarget } from "../panel-preview";
+import { runPanel } from "@ontomato/panel-runtime/core/lifecycle";
+import { createPanelState, type PanelStateStore } from "@ontomato/panel-runtime/core/state";
+import type { PanelInstance } from "@ontomato/panel-runtime/core/instance";
+import { createPanelPreviewHost, type ResolvedPreviewTarget } from "@ontomato/panel-runtime";
 
 const i18n = installWorkbenchI18n();
 

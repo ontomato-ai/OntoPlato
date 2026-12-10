@@ -12,12 +12,12 @@ import {
 } from "@ontomato/foundation-ui/tree";
 import { DataState, type DataStateResult } from "@ontomato/foundation-ui/data-state";
 import { panelRecordFieldText, type PanelRecordFieldValue } from "@ontomato/contracts/panel-projection";
-import { usePanelContext } from "../panel/context";
-import { useMember, useMemberParam } from "../panel/member";
-import type { PlatformObjectRecord } from "../panel/platform-objects";
-import { stateObject, type PanelFieldValue } from "../panel/state";
+import { usePanelContext } from "@ontomato/panel-runtime/core/context";
+import { useMember, useMemberParam } from "@ontomato/panel-runtime/core/member";
+import type { PlatformObjectRecord } from "@ontomato/panel-runtime/core/platform-objects";
+import { stateObject, type PanelFieldValue } from "@ontomato/panel-runtime/core/state";
 import { useCollectionData } from "./collection-data";
-import { useDataStateLabels } from "./data-state-labels";
+import { useDataStateLabels } from "@ontomato/panel-runtime/core/data-state-labels";
 import { readConfigString } from "./localized-text";
 
 /**

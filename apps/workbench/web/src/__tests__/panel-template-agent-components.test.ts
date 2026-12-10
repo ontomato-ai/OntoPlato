@@ -1,7 +1,7 @@
 import { createApp } from "vue";
 import { beforeAll, describe, expect, it } from "vitest";
 import { baseComponents } from "../../../../../packages/apps-sdk/src/base-components";
-import { prepareTemplateComponents } from "../../../../../packages/apps-sdk/src/panel/template-components";
+import { prepareTemplateComponents } from "@ontomato/panel-runtime/core/template-components";
 
 beforeAll(async () => {
   await Promise.all([baseComponents.AgentAvatar(), baseComponents.AgentPicker()]);

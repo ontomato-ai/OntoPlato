@@ -5,7 +5,7 @@ import { ElButton } from "element-plus/es/components/button/index";
 import { ElInput } from "element-plus/es/components/input/index";
 import { ElOption, ElSelect } from "element-plus/es/components/select/index";
 import type { PanelFormField } from "@ontomato/contracts/panel-projection";
-import { schemaLocalizedMaxLength, valueAt } from "../panel/form-values";
+import { schemaLocalizedMaxLength, valueAt } from "@ontomato/panel-runtime/core/form-values";
 import { useFormControls } from "./form-controls";
 
 /**

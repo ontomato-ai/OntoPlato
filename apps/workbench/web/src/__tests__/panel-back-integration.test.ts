@@ -5,7 +5,8 @@ import { panelAddressState } from "@ontomato/contracts/panel-host";
 import { definePanel } from "@ontomato/contracts/panel-manifest";
 import { FUNCTION } from "@ontomato/contracts/platform-object-types";
 import type { DirectProjection } from "@ontomato/contracts/product-panels";
-import { installPanelBackPopStateListener, provideUnsavedChanges } from "@ontomato/platform-shell";
+import { provideUnsavedChanges } from "@ontomato/platform-shell";
+import { installPanelBackPopStateListener } from "@ontomato/panel-runtime";
 import PanelApplicationRoute from "../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue";
 import {
   installPlatform,

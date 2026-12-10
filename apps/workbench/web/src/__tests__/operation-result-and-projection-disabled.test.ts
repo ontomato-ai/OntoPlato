@@ -1,3 +1,4 @@
+import "@ontomato/apps-sdk/direct";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { computed, createApp, defineComponent, h, nextTick, provide, ref, shallowRef } from "vue";
 import { createI18n } from "vue-i18n";
@@ -9,10 +10,10 @@ import type { PanelReadOperationResult } from "@ontomato/contracts/panel-operati
 import type { DirectProjection } from "@ontomato/contracts/product-panels";
 import type { ProductPanelReadResponse } from "@ontomato/contracts/panel-host";
 import OperationResult from "../../../../../packages/apps-sdk/src/base/OperationResult.vue";
-import DirectProjectionComponent, { directMountKey } from "../../../../../packages/apps-sdk/src/panel/direct-projection";
-import { mountDirectPanel } from "../../../../../packages/apps-sdk/src/panel/direct-mount";
-import { panelContextKey } from "../../../../../packages/apps-sdk/src/panel/context";
-import { createPanelInstance } from "../../../../../packages/apps-sdk/src/panel/instance";
+import DirectProjectionComponent, { directMountKey } from "@ontomato/panel-runtime/core/direct-projection";
+import { mountDirectPanel } from "@ontomato/panel-runtime/core/direct-mount";
+import { panelContextKey } from "@ontomato/panel-runtime/core/context";
+import { createPanelInstance } from "@ontomato/panel-runtime/core/instance";
 import { noOperations } from "./panel-frame";
 
 const AGENT_RUN = {

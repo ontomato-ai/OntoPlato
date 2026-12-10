@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, inject, watch } from "vue";
 import { panelRecordObjectRef } from "@ontomato/contracts/panel-projection";
-import { panelContextKey, projectionKey } from "../panel/context";
-import { panelMemberKey, readerDataState } from "../panel/member";
-import type { PlatformObjectRecord } from "../panel/platform-objects";
-import { slotInputValues } from "../panel/ports";
-import { projectionElement } from "../panel/projection-element";
-import { stateObject, type PanelFieldValue } from "../panel/state";
+import { panelContextKey, projectionKey } from "@ontomato/panel-runtime/core/context";
+import { panelMemberKey, readerDataState } from "@ontomato/panel-runtime/core/member";
+import type { PlatformObjectRecord } from "@ontomato/panel-runtime/core/platform-objects";
+import { slotInputValues } from "@ontomato/panel-runtime/core/ports";
+import { projectionElement } from "@ontomato/panel-runtime/core/projection-element";
+import { stateObject, type PanelFieldValue } from "@ontomato/panel-runtime/core/state";
 import type { ObjectTitleTarget } from "./object-title-types";
 
 /**

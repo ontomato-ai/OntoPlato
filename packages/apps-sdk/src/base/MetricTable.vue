@@ -6,10 +6,10 @@ import { chartValueText } from "@ontomato/contracts/chart-presentation";
 import type { DashboardMetricOutput } from "@ontomato/contracts/dashboard";
 import { DataState, type DataStateResult } from "@ontomato/foundation-ui/data-state";
 import { TablePreview, type TableArrangeLabels, type TableData } from "@ontomato/foundation-ui/preview";
-import { panelContextKey } from "../panel/context";
-import { useMemberData, useMemberRefresh } from "../panel/member";
+import { panelContextKey } from "@ontomato/panel-runtime/core/context";
+import { useMemberData, useMemberRefresh } from "@ontomato/panel-runtime/core/member";
 import { SdkDialog } from "../ui/SdkDialog";
-import { useDataStateLabels } from "./data-state-labels";
+import { useDataStateLabels } from "@ontomato/panel-runtime/core/data-state-labels";
 
 /**
  * Renders one MetricView's tabular output (`result`) directly in the platform's shared `TablePreview`, matching the

@@ -9,7 +9,7 @@ import type {
   AppsSdkUiDirectiveEntry,
 } from "@ontomato/contracts/apps-sdk";
 import { customerOntologyReads, customerRelationReads, platformObjectTypes } from "@ontomato/contracts/platform-object-types";
-import { defineComponentMeta, type ComponentMetadata } from "./components";
+import { defineComponentMeta, type ComponentMetadata } from "@ontomato/panel-runtime/core/components";
 
 export const uiPrimitiveEntries = SDK_UI_COMPONENTS.map(({ sdkTag, sdkExport }) => ({
   tag: sdkTag,

@@ -13,11 +13,11 @@ import {
   createDirectPanelInstance,
   type DirectPanelInstance,
   type PanelMemberReadRequest,
-} from "../../../../../packages/apps-sdk/src/panel/direct";
-import type { PanelHumanOperations, PanelWriteInvocation } from "../../../../../packages/apps-sdk/src/panel/human-operations";
-import { runPanel, type PanelRunReports } from "../../../../../packages/apps-sdk/src/panel/lifecycle";
-import PanelMember from "../../../../../packages/apps-sdk/src/panel/PanelMember.vue";
-import { createPanelText } from "../../../../../packages/apps-sdk/src/panel/text";
+} from "@ontomato/panel-runtime/core/direct";
+import type { PanelHumanOperations, PanelWriteInvocation } from "@ontomato/panel-runtime/core/human-operations";
+import { runPanel, type PanelRunReports } from "@ontomato/panel-runtime/core/lifecycle";
+import PanelMember from "@ontomato/panel-runtime/core/PanelMember.vue";
+import { createPanelText } from "@ontomato/panel-runtime/core/text";
 import { noOperations } from "./panel-frame";
 
 const meta = {

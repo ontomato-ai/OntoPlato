@@ -1,5 +1,5 @@
-import type { PlatformObjectRecord } from "../panel/platform-objects";
-import type { ObjectListRef, ObjectListRowActionItem, ObjectListRowActions } from "./object-list-types";
+import type { PlatformObjectRecord } from "@ontomato/panel-runtime/core/platform-objects";
+import type { ObjectListRef, ObjectListRowActionItem, ObjectListRowActions } from "@ontomato/panel-runtime/core/object-list-types";
 
 export type ScheduledTaskPresentation = "summary" | "cards";
 

@@ -4,11 +4,11 @@ import {
   panelRecordObjectRef,
   type ProjectionOperationBinding,
 } from "@ontomato/contracts/panel-projection";
-import type { MemberInputs } from "../panel/direct";
-import type { PlatformObjectRecord } from "../panel/platform-objects";
-import { stateObject, type PanelFieldValue } from "../panel/state";
-import type { OperationInputField } from "./operation-input-schema";
-import type { ObjectListRowActionCondition } from "./object-list-types";
+import type { MemberInputs } from "@ontomato/panel-runtime/core/direct";
+import type { PlatformObjectRecord } from "@ontomato/panel-runtime/core/platform-objects";
+import { stateObject, type PanelFieldValue } from "@ontomato/panel-runtime/core/state";
+import type { OperationInputField } from "@ontomato/panel-runtime/core/operation-input-schema";
+import type { ObjectListRowActionCondition } from "@ontomato/panel-runtime/core/object-list-types";
 import { isRecordReference, rawRecordField } from "./record-field";
 
 function readConditionField(row: PlatformObjectRecord, field: string): unknown {
@@ -173,7 +173,7 @@ export function resolveRowActionAddress(
   });
 }
 
-export { resolveRowOperationPrefill, resolveRowPrefillSource } from "./operation-prefill";
+export { resolveRowOperationPrefill, resolveRowPrefillSource } from "@ontomato/panel-runtime/core/operation-prefill";
 
 /** Formats a numeric pixel width or CSS length string into a CSS style value. */
 export function formatColumnLength(value: number | string | undefined): string | undefined {

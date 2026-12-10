@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { KnowledgeEmptyState } from "@ontomato/workbench-ui/features/episteme";
+import { KnowledgeEmptyState } from "./knowledge";
 import { onBeforeUnmount, ref, watch } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { ArrowUpRight, MessageSquare, Search } from "lucide-vue-next";

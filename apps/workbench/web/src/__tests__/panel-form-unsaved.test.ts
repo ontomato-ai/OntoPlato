@@ -7,9 +7,9 @@ import type { DirectPanelManifest } from "@ontomato/contracts/panel-manifest";
 import type { DirectProjection } from "@ontomato/contracts/product-panels";
 import type { ProductPanelReadResponse } from "@ontomato/contracts/panel-host";
 import { FUNCTION } from "@ontomato/contracts/platform-object-types";
-import { mountDirectPanel } from "../../../../../packages/apps-sdk/src/panel/direct-mount";
-import { panelContextKey } from "../../../../../packages/apps-sdk/src/panel/context";
-import { usePanelBack } from "../../../../../packages/apps-sdk/src/panel/back";
+import { mountDirectPanel } from "@ontomato/panel-runtime/core/direct-mount";
+import { panelContextKey } from "@ontomato/panel-runtime/core/context";
+import { usePanelBack } from "@ontomato/panel-runtime/core/back";
 import { directRun, noOperations } from "./panel-frame";
 
 /*
@@ -183,7 +183,7 @@ it("returns to list cleanly when confirming leave on a dirty form with createFor
         navigate: noOperations.navigate,
         notify: () => {},
         confirmLeaveUnsaved: () => (mount.instance.dirty() ? confirmLeaveUnsaved() : Promise.resolve(true)),
-      } as unknown as import("../../../../../packages/apps-sdk/src/panel/context").PanelContext);
+      } as unknown as import("@ontomato/panel-runtime/core/context").PanelContext);
       return () => h(Inner);
     },
   });

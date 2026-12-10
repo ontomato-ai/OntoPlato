@@ -2,7 +2,7 @@
 import type { GraphCanvasStyleOverrides } from "@ontomato/foundation-ui/graph/g6";
 import type { EdgeEndsConfig } from "./object-graph-data";
 import type { PendingGraphEdge } from "./object-graph-export";
-import type { ObjectListRef } from "./object-list-types";
+import type { ObjectListRef } from "@ontomato/panel-runtime/core/object-list-types";
 import ObjectGraphCanvas from "./ObjectGraphCanvas.vue";
 
 /**

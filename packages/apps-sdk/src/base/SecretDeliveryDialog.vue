@@ -7,7 +7,7 @@ import { ElInput } from "element-plus/es/components/input/index";
 import { ElMessageBox } from "element-plus/es/components/message-box/index";
 import { copyText } from "@ontomato/foundation-ui/clipboard";
 import type { PanelSecretDelivery } from "@ontomato/contracts/panel-agent";
-import { usePanelContext } from "../panel/context";
+import { usePanelContext } from "@ontomato/panel-runtime/core/context";
 
 const panel = (() => {
   try {

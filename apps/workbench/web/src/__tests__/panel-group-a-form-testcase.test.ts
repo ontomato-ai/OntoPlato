@@ -12,8 +12,8 @@ import {
   type PanelFormValues,
 } from "@ontomato/contracts/panel-projection";
 import type { PanelOperationOutcome } from "@ontomato/contracts/panel-agent";
-import { createPanelInstance } from "../../../../../packages/apps-sdk/src/panel/instance";
-import { panelContextKey, projectionKey, type ProjectionSlot } from "../../../../../packages/apps-sdk/src/panel/context";
+import { createPanelInstance } from "@ontomato/panel-runtime/core/instance";
+import { panelContextKey, projectionKey, type ProjectionSlot } from "@ontomato/panel-runtime/core/context";
 import {
   computeDraftBaselineHash,
   localDraftStoreKey,
@@ -21,13 +21,13 @@ import {
   objectDraftPrefix,
   type PanelLocalDraftRecord,
   type PanelLocalDraftStore,
-} from "../../../../../packages/apps-sdk/src/panel/local-drafts";
-import { portsOf } from "../../../../../packages/apps-sdk/src/panel/ports-of";
-import { panelMemberKey, type PanelMemberContext } from "../../../../../packages/apps-sdk/src/panel/member";
-import { PlatformObjectRefusal } from "../../../../../packages/apps-sdk/src/panel/platform-objects";
+} from "@ontomato/panel-runtime/core/local-drafts";
+import { portsOf } from "@ontomato/panel-runtime/core/ports-of";
+import { panelMemberKey, type PanelMemberContext } from "@ontomato/panel-runtime/core/member";
+import { PlatformObjectRefusal } from "@ontomato/panel-runtime/core/platform-objects";
 import ObjectForm from "../../../../../packages/apps-sdk/src/base/ObjectForm.vue";
 import TestcaseWorkbench from "../../../../../packages/apps-sdk/src/base/TestcaseWorkbench.vue";
-import type { ObjectFormUnsavedSwitchMode } from "../../../../../packages/apps-sdk/src/base/object-form-types";
+import type { ObjectFormUnsavedSwitchMode } from "@ontomato/panel-runtime/core/object-form-types";
 import { noOperations } from "./panel-frame";
 
 const platformShellMocks = vi.hoisted(() => ({
