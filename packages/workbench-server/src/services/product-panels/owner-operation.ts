@@ -20,6 +20,8 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
   targetErrorKey?: string;
   trimInput?: readonly string[];
   formErrorKeys?: { draft: string; existing: string };
+  /** The fixed instance and owner form read that supplies the description of its values. */
+  fixedForm?: { primaryKey: string; read: string };
   resultSchema: RuntimeJsonObject;
   create?: boolean;
   /** A form save that a projection binds by operation ID. */
@@ -45,6 +47,7 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
   request?: {
     path: string;
     transport?: "productOwner";
+    body?: "input";
     dataSchema?: RuntimeJsonObject;
     targetField?: string;
     optionField?: string;

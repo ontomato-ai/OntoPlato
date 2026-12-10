@@ -290,7 +290,6 @@ export const de = {
   "panels.externalMcp.impact.affectedAgents": "Derzeit von Agenten verwendet: {names}.",
   "panels.simplePages.diagnosisAgent": "Betriebsagent",
   "panels.simplePages.defaultBuilderAgentName": "App-Builder",
-  "panels.simplePages.saveGeneral": "Allgemeine Einstellungen speichern",
   "panels.simplePages.invalidGeneral": "Geben Sie einen gültigen Einstellungswert ein.",
   "panels.simplePages.builderDescription": "Anwendungsdesign, Codegenerierung und Veröffentlichungsdialoge",
   "panels.simplePages.diagnosisDescription": "Diagnostiziert Probleme in Abfragen und Analysen anhand von Logs und Laufzeitaufzeichnungen und schlägt Lösungen vor.",

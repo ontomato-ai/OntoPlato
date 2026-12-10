@@ -293,7 +293,6 @@ export const zhCN = {
   "panels.externalMcp.impact.affectedAgents": "当前引用它的智能体：{names}。",
   "panels.simplePages.diagnosisAgent": "运维诊断",
   "panels.simplePages.defaultBuilderAgentName": "应用构建",
-  "panels.simplePages.saveGeneral": "保存通用设置",
   "panels.simplePages.invalidGeneral": "请输入有效的设置值。",
   "panels.simplePages.builderDescription": "应用设计、代码生成与发布对话",
   "panels.simplePages.diagnosisDescription": "依据日志与运行记录诊断问数和分析中的问题，并给出处理建议。",

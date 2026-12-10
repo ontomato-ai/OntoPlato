@@ -290,7 +290,6 @@ export const ja = {
   "panels.externalMcp.impact.affectedAgents": "現在このサービスを参照しているエージェント：{names}。",
   "panels.simplePages.diagnosisAgent": "運用エージェント",
   "panels.simplePages.defaultBuilderAgentName": "アプリビルダー",
-  "panels.simplePages.saveGeneral": "一般設定を保存",
   "panels.simplePages.invalidGeneral": "有効な設定値を入力してください。",
   "panels.simplePages.builderDescription": "アプリの設計、コード生成、公開の対話",
   "panels.simplePages.diagnosisDescription": "ログと実行記録から問い合わせと分析の問題を診断し、対処方法を提案します。",
