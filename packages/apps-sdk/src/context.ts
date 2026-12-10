@@ -12,7 +12,7 @@ import {
   type AppHostUser,
   type AppPageContext,
 } from "@ontomato/contracts/app-host";
-import MetricViewData from "@ontomato/ontology-manager/app-components/MetricViewData.vue";
+import MetricViewData from "./base/MetricViewData.vue";
 import {
   createActionsClient,
   createManagerRequest,
@@ -21,8 +21,8 @@ import {
   type ActionsClient,
   type ManagerRequest,
   type MetricViewsClient,
-} from "@ontomato/ontology-manager/clients";
-import type { WorkbenchLanguage } from "@ontomato/workbench-ui/i18n";
+} from "./clients";
+import type { WorkbenchLanguage } from "@ontomato/platform-core/i18n";
 import {connectAppBridge} from './bridge';
 
 /** What an app gets from the platform shell it runs in. */

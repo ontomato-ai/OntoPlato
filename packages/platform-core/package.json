@@ -1,0 +1,47 @@
+{
+  "name": "@ontomato/platform-core",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api/index.ts",
+    "./auth": "./src/auth/index.ts",
+    "./assistant-host": "./src/assistant-host.ts",
+    "./composables/useLocale": "./src/composables/useLocale.ts",
+    "./composables/useShellLabels": "./src/composables/useShellLabels.ts",
+    "./composables/useTheme": "./src/composables/useTheme.ts",
+    "./i18n": "./src/i18n/index.ts",
+    "./language": "./src/language.ts",
+    "./locales/*": "./src/locales/*.ts",
+    "./locales/base/*": "./src/locales/base/*.ts",
+    "./ontology-i18n": "./src/ontology-i18n/index.ts",
+    "./utils/api": "./src/utils/api.ts",
+    "./utils/api-base": "./src/utils/api-base.ts",
+    "./utils/auth": "./src/utils/auth.ts",
+    "./utils/browser-events": "./src/utils/browser-events.ts",
+    "./utils/relative-time": "./src/utils/relative-time.ts",
+    "./utils/server-time": "./src/utils/server-time.ts"
+  },
+  "scripts": {
+    "typecheck": "vue-tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ontomato/agent-shell-ui": "workspace:*",
+    "@ontomato/contracts": "workspace:*",
+    "@ontomato/platform-auth": "workspace:*",
+    "element-plus": "2.13.6",
+    "vue": "3.5.30",
+    "vue-i18n": "10.0.8"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.15",
+    "@vitejs/plugin-vue": "5.2.4",
+    "happy-dom": "20.14.3",
+    "typescript": "5.9.3",
+    "vite": "5.4.21",
+    "vitest": "1.6.0",
+    "vue-tsc": "3.2.6"
+  }
+}

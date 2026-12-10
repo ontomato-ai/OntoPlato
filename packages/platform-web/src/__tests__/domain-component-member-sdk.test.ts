@@ -15,7 +15,7 @@ import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values"
 import type { ProductProjection } from "@ontomato/contracts/product-panels";
 import { panelModuleFor, type DirectPanelMount, type PanelMemberReadRequest } from "@ontomato/apps-sdk/direct";
 import type { PanelMemberLiveReadRequest, PanelObserveHandlers } from "../../../apps-sdk/src/panel/direct";
-import en from "../../../workbench-ui/src/locales/en";
+import en from "@ontomato/platform-core/locales/en";
 import { loadDomainComponent } from "../domain-component";
 import sessionReaderProbe from "./fixtures/agent-session-reader-probe.mjs?raw";
 

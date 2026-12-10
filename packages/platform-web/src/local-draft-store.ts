@@ -4,7 +4,7 @@ import {
   type PanelLocalDraftStore,
 } from "@ontomato/apps-sdk/direct";
 import type { PanelFormValues } from "@ontomato/contracts/panel-projection";
-import { workbenchAuth } from "@ontomato/workbench-ui/utils/auth";
+import { workbenchAuth } from "@ontomato/platform-core/utils/auth";
 
 const STORAGE_PREFIX = "ontomato:draft:v1:";
 

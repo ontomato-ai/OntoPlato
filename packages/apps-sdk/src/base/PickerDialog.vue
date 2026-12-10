@@ -8,7 +8,7 @@ import { ElInput } from "element-plus/es/components/input/index";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import type { PanelFormOption } from "@ontomato/contracts/form-fields";
 import { directReadDeclaration, type PanelOptionList } from "@ontomato/contracts/panel-projection";
-import { appIcon } from "@ontomato/platform-shell/icons";
+import { appIcon } from "@ontomato/foundation-ui/icons";
 import { panelContextKey } from "../panel/context";
 import { panelMemberKey, useMemberParam, useMemberRead } from "../panel/member";
 import type { PlatformObjectOption, PlatformObjectRecord } from "../panel/platform-objects";

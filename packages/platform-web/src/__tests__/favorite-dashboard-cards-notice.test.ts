@@ -1,7 +1,7 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import type { ProductPanelReadResponse } from "@ontomato/contracts/panel-host";
 import type { DirectProjection } from "@ontomato/contracts/product-panels";
-import publicEn from "@ontomato/workbench-ui/locales/en";
+import publicEn from "@ontomato/platform-core/locales/en";
 import { expect, it, vi } from "vitest";
 import { h, ref, vShow, withDirectives } from "vue";
 import { createI18n } from "vue-i18n";

@@ -13,7 +13,7 @@ import FileUploadControl from "../../../apps-sdk/src/base/FileUploadControl.vue"
 import { panelContextKey, projectionKey, type PanelContext, type ProjectionSlot } from "../../../apps-sdk/src/panel/context";
 import { panelMemberKey, type PanelMemberContext } from "../../../apps-sdk/src/panel/member";
 import { stageOperationUploads } from "../../../apps-sdk/src/panel/operation-uploads";
-import { workbenchI18n } from "../i18n";
+import { workbenchI18n } from "@ontomato/platform-core/i18n";
 
 enableAutoUnmount(afterEach);
 

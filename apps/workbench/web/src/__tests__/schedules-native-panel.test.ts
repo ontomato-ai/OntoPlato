@@ -23,7 +23,7 @@ import module from "../../../../../packages/builtin-panels/schedules/schedules/p
 import runDetailSource from "../../../../../packages/builtin-panels/schedules/scheduled-task-run-detail/panel.json";
 import runDetailHtml from "../../../../../packages/builtin-panels/schedules/scheduled-task-run-detail/panel.html?raw";
 import runDetailModule from "../../../../../packages/builtin-panels/schedules/scheduled-task-run-detail/panel.mjs?raw";
-import { createTriggerReadPresenter } from "../../../../../packages/platform-schedules/src/panel-reads";
+import { createTriggerReadPresenter } from "../../../../../packages/workbench-server/src/services/scheduling/trigger-panel-reads";
 import { confirmDiscard, sentPanelReadItems, humanIntents, installPlatform, leaveFrame, mountPlatformPage, nothingAt, panelAnswer, panelRecord, panelSnapshot } from "./panel-frame";
 
 const application = catalogFixture().find(app => app.id === "schedules")!;

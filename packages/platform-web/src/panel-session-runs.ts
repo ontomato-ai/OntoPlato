@@ -1,6 +1,6 @@
 import { useSessionRunFeed } from "@ontomato/agent-shell-ui";
 import { AGENT_SESSION } from "@ontomato/contracts/platform-object-types";
-import { createAssistantClient } from "@ontomato/workbench-ui/features/workbench/assistant-host";
+import { createAssistantClient } from "@ontomato/platform-core/assistant-host";
 import type { PanelObjectChange } from "./panel-host";
 
 export function usePanelSessionRuns(enabled: () => boolean, changed: (change: PanelObjectChange) => void) {
