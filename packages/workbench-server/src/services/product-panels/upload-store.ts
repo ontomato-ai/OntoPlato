@@ -23,6 +23,19 @@ function operationKey({ applicationId, useId, root, operationId, memberPath }: P
   };
 }
 
+async function readStaged(
+  owner: AssistantOwner, operation: PanelOperationRef, uploadId: string, loadBytes: boolean, locale?: string, input?: string,
+) {
+  const fields = loadBytes ? "operation,name,mime,size,bytes" : "operation";
+  const row = (await db().query(
+    `SELECT ${fields} FROM ${table()} WHERE domain_id=$1 AND owner_id=$2 AND id=$3 AND expires_at > now()`,
+    [owner.domainId, owner.userId, uploadId],
+  )).rows[0];
+  if (!row || !isDeepStrictEqual(row.operation, operationKey(operation, input)))
+    throw new HttpError(409, tForLocale(locale, "panels.upload.notFound"), "UPLOAD_NOT_FOUND");
+  return row;
+}
+
 /**
  * Files a person staged for one operation: readable only by that person, for that operation and input slot, until they
  * expire. Each person keeps at most one file per operation input slot.
@@ -45,6 +58,10 @@ export const panelUploadStore = {
     );
     return { uploadId: id, name: file.name, size: file.size, mime: file.mime };
   },
+  /** Checks the reference when a confirmation does not need the file itself. */
+  async check(owner: AssistantOwner, operation: PanelOperationRef, uploadId: string, locale?: string, input?: string) {
+    await readStaged(owner, operation, uploadId, false, locale, input);
+  },
   /** The staged file, or a refusal the reader can act on when it expired or was staged for something else. */
   async read(
     owner: AssistantOwner,
@@ -53,12 +70,7 @@ export const panelUploadStore = {
     locale?: string,
     input?: string,
   ): Promise<PanelUploadedFile> {
-    const row = (await db().query(
-      `SELECT operation,name,mime,size,bytes FROM ${table()} WHERE domain_id=$1 AND owner_id=$2 AND id=$3 AND expires_at > now()`,
-      [owner.domainId, owner.userId, uploadId],
-    )).rows[0];
-    if (!row || !isDeepStrictEqual(row.operation, operationKey(operation, input)))
-      throw new HttpError(409, tForLocale(locale, "panels.upload.notFound"), "UPLOAD_NOT_FOUND");
+    const row = await readStaged(owner, operation, uploadId, true, locale, input);
     return { name: row.name, mime: row.mime, size: row.size, bytes: row.bytes };
   },
   async remove(owner: AssistantOwner, uploadId: string) {

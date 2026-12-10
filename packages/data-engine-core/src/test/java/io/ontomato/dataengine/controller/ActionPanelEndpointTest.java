@@ -716,6 +716,15 @@ class ActionPanelEndpointTest {
     assertTrialDisplay(detail);
     assertEquals(detail.getString("trialStatusLabel"), detail.getString("sandboxTrialLabel"));
     assertEquals("Action.explanationMissing", detail.getString("explanationMissingLabel"));
+    var publication = perform("/action/panel/setStatus/inspect", """
+        {"calls":[{"target":{"kind":"object","objectType":"platform:Action","primaryKey":"a1"},"input":{"status":"PUBLISHED"}},
+                  {"target":{"kind":"object","objectType":"platform:Action","primaryKey":"a2"},"input":{"status":"UNUSED"}}]}
+        """).getJSONObject("data");
+    assertEquals(1, publication.getIntValue("total"));
+    var reviewed = publication.getJSONArray("objects").getJSONObject(0);
+    assertEquals("a1", reviewed.getJSONObject("target").getString("primaryKey"));
+    assertTrue(reviewed.getString("label").contains(detail.getString("sandboxTrialLabel")));
+    assertTrue(reviewed.getString("label").contains(detail.getString("explanationMissingLabel")));
 
     var target = Map.<String, Object>of("primaryKey", "a1");
     when(langService.get("fr", "panels.action.fields.status")).thenReturn("Statut");
@@ -759,6 +768,39 @@ class ActionPanelEndpointTest {
     }
     verify(actionTrialStore, never()).latest(untested);
     verify(actionTrialStore).latestByActions("domain", actions);
+  }
+
+  @Test
+  void describesActionOperationInputsUsingTheirAdmittedFormAndTrialReads() {
+    var reader = subject("domain", "user-1");
+    var form = JSONObject.parseObject("""
+        {"fields":[{"path":"/status","label":"Status","help":"Choose the publication status",
+          "control":{"kind":"select","options":[{"value":"PUBLISHED","label":"Published"}]}}]}
+        """);
+    when(actionService.definitionForm(any(), anyString(), same(reader))).thenReturn(form);
+    var description = (JSONObject) controller.actionPanelStatusInputDescription().handler().read(reader, Map.of());
+    var status = description.getJSONObject("inputSchema").getJSONObject("properties").getJSONObject("status");
+    assertEquals("Choose the publication status", status.getString("description"));
+    assertEquals(JSONObject.of("const", "PUBLISHED", "title", "Published"), status.getJSONArray("oneOf").getJSONObject(0));
+    verify(actionService).definitionForm(argThat(request -> "draft".equals(request.getJSONObject("target").getString("kind"))),
+        anyString(), same(reader));
+
+    var action = executionAction("upload");
+    var file = new io.ontomato.dataengine.bean.function.Parameter();
+    file.setName("doc/input");
+    file.setDescription("Source PDF");
+    file.setType("TYPE_FILE");
+    var function = new Function();
+    function.setParameters(List.of(file));
+    action.setFunction(function);
+    when(actionService.queryById("upload")).thenReturn(action);
+    var target = Map.<String, Object>of("primaryKey", "upload");
+    var trial = (JSONObject) controller.actionPanelTrialInputDescription().handler().read(reader, target);
+    var properties = trial.getJSONObject("inputSchema").getJSONObject("properties");
+    assertEquals("Source PDF", properties.getJSONObject("files").getJSONObject("properties")
+        .getJSONObject("doc/input").getString("description"));
+    assertEquals("/files/doc~1input", trial.getJSONArray("uploads").getJSONObject(0).getString("input"));
+    verify(authorization).requireDefinition(reader, action);
   }
 
   private void assertTrialDisplay(JSONObject item) {
