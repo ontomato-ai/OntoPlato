@@ -1,13 +1,19 @@
 package io.ontomato.dataengine.schedules;
 
+import static io.ontomato.dataengine.schedules.ScheduleJson.*;
+
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import jakarta.servlet.http.HttpServletRequest;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.PreviewExecution;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owned;
 import java.util.Locale;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -23,7 +29,20 @@ public class PlatformTaskController {
       org.springframework.http.converter.HttpMessageNotReadableException.class,
       org.springframework.beans.TypeMismatchException.class,
       org.springframework.web.bind.ServletRequestBindingException.class})
-  public ResponseEntity<?> failure(Exception error, Locale locale) {
+  public ResponseEntity<?> failure(Exception error, Locale locale, HttpServletRequest request) {
+    var pattern = request.getAttribute(org.springframework.web.servlet.HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
+    if (!TriggerPanelOperations.MAPPING.equals(pattern)) return scheduleFailure(error, locale);
+    if (error instanceof HttpMessageNotReadableException || error instanceof TypeMismatchException) {
+      var copy = TriggerPanelCopy.messages(TriggerPanelCopy.locale(locale));
+      error = TriggerPanelCopy.invalidInput(copy::get, "request");
+    }
+    var response = scheduleFailure(error, locale);
+    var variables = (java.util.Map<?, ?>) request.getAttribute(
+        org.springframework.web.servlet.HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE);
+    return TriggerPanelOperations.failure(response, locale, "save".equals(variables.get("operation")));
+  }
+
+  private ResponseEntity<ObjectNode> scheduleFailure(Exception error, Locale locale) {
     int status =
         error instanceof io.ontomato.dataengine.service.agent.AgentHttpException credential
             ? credential.status()
@@ -72,6 +91,13 @@ public class PlatformTaskController {
                 "correlationId",
                 java.util.Objects.toString(
                     org.apache.logging.log4j.ThreadContext.get("correlationId"), "schedule")));
+  }
+
+  @PostMapping(TriggerPanelOperations.WRITE_PATH)
+  public ResponseEntity<ObjectNode> panelWrite(@PathVariable String operation, @RequestBody JsonNode call,
+      @RequestHeader(value = "Idempotency-Key", required = false) UUID intentId, Locale locale,
+      HttpServletRequest request) {
+    return TriggerPanelOperations.execute(service, operation, call, intentId, locale, PreviewExecution.isPreview(request));
   }
 
   @GetMapping
