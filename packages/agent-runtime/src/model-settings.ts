@@ -102,7 +102,9 @@ export class RuntimeModelSettings {
     const models = Object.entries(data.models).map(([name, model]): ModelOption => {
       if (model.type === "embedding") return { name, type: model.type, dimensions: model.dimensions };
       const { provider, apiBase } = data.connections[model.connection]!;
-      return { name, type: model.type, levels: ["default", ...describe(provider, apiBase, model).levels] };
+      const { levels, capabilities } = describe(provider, apiBase, model);
+      // The same judgment as a resolved model's supportsVision.
+      return { name, type: model.type, levels: ["default", ...levels], vision: capabilities.includes("vision") };
     });
     return { models, defaultModel: data.defaultModel, defaultReasoningLevel: data.defaultReasoningLevel ?? "default",
       embeddingModel: data.embeddingModel };

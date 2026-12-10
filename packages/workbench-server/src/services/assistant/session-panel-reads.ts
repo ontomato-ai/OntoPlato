@@ -108,6 +108,7 @@ function projectMessage(message: RuntimeMessage, settled = false): AgentSessionM
           : message.content.map(part => part.type === "text"
             ? { type: "text" as const, text: part.text }
             : { type: "image" as const, data: part.data, mimeType: part.mimeType }),
+        ...(message.attachments && { attachments: message.attachments }),
         timestamp: message.timestamp,
       };
     case "assistant":

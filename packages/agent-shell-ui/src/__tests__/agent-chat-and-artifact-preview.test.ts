@@ -42,6 +42,7 @@ function artifactPort(overrides: Partial<ConversationArtifacts> = {}): Conversat
   return {
     resolveArtifact: vi.fn(async (_sessionId, runId, path) => makeArtifact({ runId, path })),
     readArtifact: vi.fn(async () => new Blob(["# Hello\n\nSee [Child](outputs/child.md)"], { type: "text/markdown" })),
+    uploadInput: vi.fn(),
     ...overrides,
   };
 }

@@ -64,7 +64,7 @@ async function nativeReply(markdown: string, failFirstArtifactRead = false) {
   router.beforeEach(to => { if (to.path === use.path) to.meta.openedPanelEntry = opened; });
 
   const [agentId, sessionId, runId, answerId, artifactId] = Array.from({ length: 5 }, () => randomUUID());
-  const agent = { id: agentId, name: "Assistant", description: "", icon: null, enabled: true, applicationId: "agents", kind: "regular" };
+  const agent = { id: agentId, name: "Assistant", description: "", icon: null, enabled: true, applicationId: "agents", kind: "regular", attachments: { files: true, images: true } };
   const session = { id: sessionId, agentId, applicationId: "agents", title: "Recorded conversation", origin: "user",
     createdAt: date, updatedAt: date, latestRun: null };
   const artifact: RuntimeArtifact = { id: artifactId!, sessionId: sessionId!, runId: runId!, toolCallId: null, path: artifactPath,
@@ -101,7 +101,7 @@ async function nativeReply(markdown: string, failFirstArtifactRead = false) {
       if ("operations" in read && read.operations) return value({});
       if ("dataName" in read) {
         if (read.dataName === "rows" || read.dataName === "candidates") return value([
-          { className: AGENT_DEFINITION, primaryKey: agentId, label: "Assistant", fields: {}, outputs: { applicationId: "agents", kind: "regular" } },
+          { className: AGENT_DEFINITION, primaryKey: agentId, label: "Assistant", fields: {}, outputs: { applicationId: "agents", kind: "regular", attachmentFiles: true, attachmentImages: true } },
         ]);
         if (read.dataName === "taskSnapshot") return value({ sessionId, tasks: [], queuedRuns: [], preparationFailures: [] });
         if (read.dataName === "history") return value({

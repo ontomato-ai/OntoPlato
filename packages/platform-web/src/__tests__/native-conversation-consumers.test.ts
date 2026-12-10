@@ -66,10 +66,10 @@ const unlisted = row(unseen, "Unlisted home chat", peerAgentId);
 const otherApp = row(foreign, "Private other app", peerAgentId, "other-app");
 const newSession = row(created, "");
 const agents = [
-  { id: agentId, name: "Council adviser", description: "Review council records", icon: JSON.stringify({ key: "Users", color: "#EEF7FF" }), enabled: true, applicationId: "agents", kind: "regular" },
-  { id: peerAgentId, name: "Budget analyst", description: "Review the budget", icon: JSON.stringify({ key: "Wallet", color: "#EFFFF8" }), enabled: true, applicationId: "agents", kind: "budget-analyst" },
+  { id: agentId, name: "Council adviser", description: "Review council records", icon: JSON.stringify({ key: "Users", color: "#EEF7FF" }), enabled: true, applicationId: "agents", kind: "regular", attachments: { files: true, images: true } },
+  { id: peerAgentId, name: "Budget analyst", description: "Review the budget", icon: JSON.stringify({ key: "Wallet", color: "#EFFFF8" }), enabled: true, applicationId: "agents", kind: "budget-analyst", attachments: { files: true, images: true } },
 ];
-const outsidePageAgent = { id: randomUUID(), name: "Other authorized agent", description: "", icon: null, enabled: true, applicationId: "agents" };
+const outsidePageAgent = { id: randomUUID(), name: "Other authorized agent", description: "", icon: null, enabled: true, applicationId: "agents", attachments: { files: true, images: true } };
 const pageSkill = (entryKey: string): PageSkillContext => ({
   applicationId: "dashboards", entryKey, pageKey: entryKey, useId: entryKey, panelId: "panel-dashboards", path: "/dashboards", memberPath: [],
 });
@@ -205,7 +205,7 @@ async function mountConsumer(query: LocationQueryRaw = {}, layout?: Component, o
         }
         return ready(rows.map(agent => ({
           className: AGENT_DEFINITION, primaryKey: agent.id, label: agent.name, subtitle: agent.description, fields: { icon: agent.icon ?? "" },
-          outputs: { applicationId: agent.applicationId, ...("kind" in agent && { kind: agent.kind }) },
+          outputs: { applicationId: agent.applicationId, attachmentFiles: true, attachmentImages: true, ...("kind" in agent && { kind: agent.kind }) },
         })));
       }
       if (payload.dataName === "taskSnapshot") return ready({ sessionId, tasks: [], queuedRuns: [], preparationFailures: [] });

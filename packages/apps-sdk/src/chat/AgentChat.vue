@@ -13,6 +13,7 @@ import {
   type ArtifactLinkSlotScope,
   type ArtifactRendererOverride,
   type ArtifactSlotScope,
+  type AttachmentTray,
   type ComposerEntry,
   type ConversationInputRun,
   type MessageActionContext,
@@ -21,6 +22,7 @@ import {
   type ShellLabels,
 } from "@ontomato/agent-shell-ui";
 import type { AgentHostSession } from "@ontomato/contracts/agent-host";
+import { agentAttachmentSupportSchema } from "@ontomato/contracts/user-attachments";
 import { panelOperationConfirmationResultSchema } from "@ontomato/contracts/panel-agent";
 import type { RuntimeArtifact } from "@ontomato/contracts/agent-runtime-artifacts";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
@@ -216,6 +218,8 @@ const agents = computed<AgentHostAgent[]>(() => (candidates.value?.data ?? []).m
   icon: typeof row.fields.icon === "string" ? row.fields.icon || null : null,
   enabled: true,
   applicationId: typeof row.outputs?.applicationId === "string" ? row.outputs.applicationId : null,
+  // What the agent can use a message's files and images for: the composer offers only that. A row's outputs are scalars.
+  attachments: agentAttachmentSupportSchema.parse({ files: row.outputs?.attachmentFiles, images: row.outputs?.attachmentImages }),
   ...(typeof row.outputs?.kind === "string" ? { kind: row.outputs.kind } : {}),
 })));
 const agentRequest = computed<DefaultAgent | null>(() => {
@@ -505,14 +509,20 @@ if (chat) useMemberOutput("contextSuffix", () => chat.accessDenied.value ? null 
   sessionId: currentSessionId.value, suffix: messageContext.value?.line ?? "",
 });
 
-async function send(text: string) {
+async function send(text: string, attachments?: AttachmentTray) {
   entry.value = null;
   if (!text.trim()) return currentSessionId.value;
   const restore = takeDraft(text);
   const context = messageContext.value;
-  const delivery = await chat?.deliver(context?.line ? `${text}\n\n${context.line}` : text);
+  const attach = attachments?.items.length
+    ? (sessionId: string) => attachments.upload((file, name) => artifactPort!.uploadInput(sessionId, file, name))
+    : undefined;
+  const delivery = await chat?.deliver(context?.line ? `${text}\n\n${context.line}` : text, undefined, undefined, attach);
   if (!delivery) restore();
-  else if (context?.line) acceptedContext.value = { messageId: delivery.messageId, target: context.target };
+  else {
+    attachments?.clear();
+    if (context?.line) acceptedContext.value = { messageId: delivery.messageId, target: context.target };
+  }
   return currentSessionId.value;
 }
 

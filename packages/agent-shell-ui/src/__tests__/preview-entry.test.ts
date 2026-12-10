@@ -33,7 +33,7 @@ async function settle() {
 it("opens a preview's entry as a new conversation of the preview's own, even beside an open conversation with the same agent", async () => {
   const ask = vi.fn(async () => {});
   const send = vi.fn();
-  const agent = { id: agentId, name: "Assistant", description: "", icon: null, enabled: true, applicationId: "agents" };
+  const agent = { id: agentId, name: "Assistant", description: "", icon: null, enabled: true, applicationId: "agents", attachments: { files: true, images: true } };
   const request = vi.fn(async (path: string) => {
     if (path === "/agents") return Response.json({ agents: [agent] });
     if (path.startsWith("/sessions?")) return Response.json({ sessions: [], nextCursor: null });

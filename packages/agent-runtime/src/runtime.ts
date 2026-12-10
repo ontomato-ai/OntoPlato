@@ -59,6 +59,8 @@ import { RuntimeMcpServices } from "./mcp";
 import { RuntimeModelSettings } from "./model-settings";
 import { modelKeySealKey } from "@ontomato/contracts/model-key-seal";
 import { stageSessionFile } from "./session-file";
+import { assertUserAttachments, attachmentModelMessage, readUserAttachment, writeUserAttachment } from "./user-attachments";
+import type { UserAttachment } from "@ontomato/contracts/user-attachments";
 
 type Subscriber = (frame: RuntimeStreamFrame) => void;
 type SessionRunSubscriber = (frame: RuntimeSessionRunFrame) => void;
@@ -87,6 +89,8 @@ interface Active {
   turnIndex: number;
   subscribers: Set<Subscriber>;
   workspace?: string;
+  /** Whether the run's model sees images; set with the workspace once the engine is open. */
+  vision?: boolean;
   outputBaseline: Map<string, string>;
   toolCalls: number;
   toolShapes: Map<string, number>;
@@ -265,6 +269,8 @@ export class AgentRuntime {
       // Read-only checks for unusable dependencies belong before admission, so a new run fails with
       // 422/503 instead of starting and reporting the same problem as a stopped run.
       if (!admitted.rowCount || reserved) {
+        if (request.input.role === "user" && request.input.attachments)
+          await this.assertInputs(scope, sessionId, request.input.attachments);
         const binding = await this.store.sessionEngine(scope, sessionId);
         plugin = this.sessionEngines.plugin(binding.engine ?? request.definition.engine ?? defaultEngineId);
         config = await this.models.resolve(scope.domainId, request.definition.modelId, "chat", request.definition.reasoningLevel);
@@ -372,16 +378,32 @@ export class AgentRuntime {
       return { run: accepted.run, replayed: false };
     });
   }
+  private sessionWorkspace(scope: Scope, sessionId: string) {
+    return path.join(sessionSandboxDirectory(this.options.root, scope, sessionId), "workspace");
+  }
   async stageFile(scope: Scope, sessionId: string, bytes: Buffer) {
     return this.locked(scope, sessionId, async () => {
       await this.store.session(scope, sessionId);
-      const workspace = path.join(sessionSandboxDirectory(this.options.root, scope, sessionId), "workspace");
-      return stageSessionFile(workspace, bytes);
+      return stageSessionFile(this.sessionWorkspace(scope, sessionId), bytes);
     });
+  }
+  /** A file the user attaches to a message, written to the conversation workspace's `inputs/`. */
+  async writeInput(scope: Scope, sessionId: string, name: string, bytes: Buffer) {
+    return this.locked(scope, sessionId, async () => {
+      await this.store.session(scope, sessionId);
+      return writeUserAttachment(this.sessionWorkspace(scope, sessionId), name, bytes);
+    });
+  }
+  async readInput(scope: Scope, sessionId: string, relative: string) {
+    await this.store.session(scope, sessionId);
+    return readUserAttachment(this.sessionWorkspace(scope, sessionId), relative);
+  }
+  async assertInputs(scope: Scope, sessionId: string, attachments: readonly UserAttachment[]) {
+    await assertUserAttachments(this.sessionWorkspace(scope, sessionId), attachments);
   }
   /** Map a child delivery into the parent session workspace as read-only hard links and register resolvable references. */
   async linkAgentFiles(parentScope: Scope, parentSessionId: string, childScope: Scope, childSessionId: string, taskId: string, files: Array<{ id: string; name: string }>): Promise<AgentDeliveredFile[]> {
-    const workspace = path.join(sessionSandboxDirectory(this.options.root, parentScope, parentSessionId), "workspace");
+    const workspace = this.sessionWorkspace(parentScope, parentSessionId);
     const outputs = path.join(workspace, "outputs");
     const agents = path.join(outputs, "agents");
     const taskDirectory = path.join(agents, taskId);
@@ -670,7 +692,9 @@ export class AgentRuntime {
         const input = await this.channel.prepareSteer(scope, run, row, signal);
         if (active.sealed || signal.aborted) return;
         active.sentInputs.set(row.id, { message: row.message, context: input.context });
-        const receipt = await active.engine!.steer(input);
+        const receipt = await active.engine!.steer({
+          ...input, message: await attachmentModelMessage(active.workspace!, input.message, active.vision!),
+        });
         if (!receipt.accepted) {
           active.sentInputs.delete(row.id);
           active.sealed = true;
@@ -695,7 +719,7 @@ export class AgentRuntime {
     });
   }
 
-  private async previousContext(scope: Scope, sessionId: string) {
+  private async previousContext(scope: Scope, sessionId: string, vision: boolean) {
     const rows = await this.store.contextMessages(scope, sessionId);
     if (!rows.length) return null;
     const { rows: [summary] } = await this.store.pool.query(
@@ -710,7 +734,8 @@ export class AgentRuntime {
       if (message.role === "assistant" && message.origin === "runtime") return Promise.resolve({
         role: "user", content: `Runtime notice: ${message.errorMessage ?? message.stopReason}`, timestamp: message.timestamp,
       });
-      return this.channel.modelMessage(scope.domainId, message);
+      return this.channel.modelMessage(scope.domainId, message)
+        .then(converted => attachmentModelMessage(this.sessionWorkspace(scope, sessionId), converted, vision));
     }));
     // Keep display-only session notices outside any assistant toolCall -> toolResult sequence.
     const messages: RuntimeMessage[] = [];
@@ -820,7 +845,7 @@ export class AgentRuntime {
         tools: bound.declarations,
         engineTools: bound.engineTools,
         signal,
-        previousContext: () => this.previousContext(scope, run.sessionId),
+        previousContext: () => this.previousContext(scope, run.sessionId, config.supportsVision),
         prompt: (directories) => ({
           system: [
             ...skills.filter(skill => skill.preload).map(skill => preloadedSkillDocument(
@@ -836,10 +861,11 @@ export class AgentRuntime {
         }),
       });
       active.workspace = engine.sandbox.hostWorkspace;
+      active.vision = config.supportsVision;
       for (const file of await this.files.scan(active.workspace))
         active.outputBaseline.set(file.path, file.sha256);
       signal.throwIfAborted();
-      const input = await this.channel.modelMessage(scope.domainId, request.input);
+      const input = await attachmentModelMessage(active.workspace, await this.channel.modelMessage(scope.domainId, request.input), active.vision);
       active.sentInputs.set(openingInputId, { message: request.input, context: null });
       this.sessionEngines.beginRun(scope, run.sessionId, run.id);
       const pending = engine.handle.startTurn({

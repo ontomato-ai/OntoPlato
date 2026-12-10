@@ -25,6 +25,7 @@ import {
   type AssistantFeedbackWrite,
 } from "@ontomato/contracts/assistant-chat";
 import { agentHostSessionSchema } from "@ontomato/contracts/agent-host";
+import { userAttachmentSchema } from "@ontomato/contracts/user-attachments";
 import { listAssistantAgents } from "./agents";
 import {
   runtimeArtifactSchema,
@@ -327,11 +328,12 @@ export const assistantService = {
     if (!options?.skipUseCheck) await requireAgent(a, "USE", credentials);
     return { agent: a };
   },
-  async send(sessionId: string, id: string, input: AgentHostSendRequest, owner: AssistantOwner, credentials: AssistantCredentials, entry: "human" | "background" | "external") {
+  /** The owner's session whose agent the caller may use, and a runtime client on that session's workspace slot. */
+  async usableSession(sessionId: string, owner: AssistantOwner, credentials: AssistantCredentials) {
     const session = await assistantStore.session(sessionId, owner);
-    const { agent: a } = await this.admitAgent(session.agent_id, owner, credentials);
+    const { agent } = await this.admitAgent(session.agent_id, owner, credentials);
     let appId: string | undefined;
-    if (isAppBuilderKind(a.kind)) {
+    if (isAppBuilderKind(agent.kind)) {
       const project = session.workspace_id
         ? await appBuilderProjectStore.findByWorkspaceId(owner.domainId, session.workspace_id)
         : null;
@@ -340,6 +342,22 @@ export const assistantService = {
       appId = project.appId;
     }
     const client = new RuntimeClient(owner.domainId, undefined, owner.userId, appId ? appWorkspaceSlot(appId) : owner.userId);
+    return { session, agent, appId, client };
+  },
+  /** Writes a file the user attaches to this conversation into its workspace's `inputs/`. */
+  async upload(sessionId: string, name: string, bytes: Buffer, owner: AssistantOwner, credentials: AssistantCredentials) {
+    const { client } = await this.usableSession(sessionId, owner, credentials);
+    return userAttachmentSchema.parse(await client.request(
+      `/v1/sessions/${sessionId}/inputs`, "POST", { name, bytes: bytes.toString("base64") }));
+  },
+  /** An attached file of this conversation, readable by whoever may read the conversation. */
+  async input(sessionId: string, path: string, owner: AssistantOwner) {
+    await assistantStore.session(sessionId, owner);
+    return new RuntimeClient(owner.domainId, undefined, owner.userId).file(
+      `/v1/sessions/${sessionId}/inputs/content?${new URLSearchParams({ path })}`);
+  },
+  async send(sessionId: string, id: string, input: AgentHostSendRequest, owner: AssistantOwner, credentials: AssistantCredentials, entry: "human" | "background" | "external") {
+    const { session, agent: a, appId, client } = await this.usableSession(sessionId, owner, credentials);
     const actor = await openAgentCaller(owner, credentials), agent = { providerId: "workbench", agentId: session.agent_id };
     await client.request(`/v1/channel/sessions/${sessionId}/bind`, "POST", { agent, actor });
     // The host reports only whether this request itself came from a preview; the runtime owns the conversation identity.
@@ -356,7 +374,7 @@ export const assistantService = {
       accepted = agentHostSendResultSchema.omit({snapshot:true}).parse(await client.request(
         `/v1/channel/sessions/${sessionId}/runs`, "POST", {
           channel, credential: { token: credentials.token ?? null, apiKey: credentials.apiKey ?? null },
-          language: resolveLocale(credentials.locale), input: { role: "user", content: input.message, timestamp: Date.now() },
+          language: resolveLocale(credentials.locale), input: { role: "user", content: input.message, ...(input.attachments && { attachments: input.attachments }), timestamp: Date.now() },
           replyTo: input.replyTo, selectedOption: input.selectedOption,
           ...(Object.keys(context).length ? { context } : {}),
           presentationBinding: entry === "human" ? input.presentationBinding : undefined,

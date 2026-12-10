@@ -7,6 +7,7 @@ import {
   runtimeSequenceSchema,
   runtimeToolOutcomeSchema,
 } from "./agent-runtime-values";
+import { userAttachmentsSchema } from "./user-attachments";
 
 /** PI 1.4 conversation wire profile. Provider extensions are admitted explicitly. */
 export const runtimeTextSchema = z
@@ -104,6 +105,8 @@ export const runtimeUserMessageSchema = z
       z.string(),
       z.array(z.union([runtimeTextSchema, runtimeImageSchema])),
     ]),
+    /** Files the user uploaded with this message; the runtime turns them into model content when it hands the message to the engine. */
+    attachments: userAttachmentsSchema.optional(),
     timestamp: runtimeSequenceSchema,
   })
   .strict();
