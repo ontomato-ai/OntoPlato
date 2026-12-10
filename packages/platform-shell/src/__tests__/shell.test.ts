@@ -27,7 +27,7 @@ const apps: PlatformApp[] = [
   { id: "ontology", label: "Ontology manager", icon: "ontology", rail: "top" },
   { id: "objects", label: "Object browser", icon: "objects", rail: "top" },
   { id: "agents", label: "Agent Platform", icon: "agents" },
-  { id: "diagnosis", label: "Operations diagnosis", icon: "diagnosis" },
+  { id: "diagnosis", label: "Quality diagnosis", icon: "diagnosis" },
   { id: "knowledge", label: "Knowledge governance", icon: "knowledge" },
   { id: "dashboards", label: "Dashboards", icon: "pages" },
   { id: "schedule", label: "Scheduled tasks", icon: "schedule" },

@@ -117,7 +117,7 @@ const ontologyEn = {
   primaryKeySet: "Property set as primary key",
   primaryKeySetFailed: "Failed to set primary key",
   tasksTitle: "Task triggers",
-  tasksDesc: "Configure task triggers for actions, workflows, agents, operations diagnosis, and knowledge governance",
+  tasksDesc: "Configure task triggers for actions, workflows, agents, quality diagnosis, and knowledge governance",
   createTask: "New task trigger",
   unspecified: "-",
   detailClass: "Object class",
@@ -444,7 +444,7 @@ const ontologyEn = {
   mapUnlinked: "not linked yet",
 
   triggerTitle: "Task triggers",
-  triggerDesc: "Configure when actions, workflows, agents, operations diagnosis, and knowledge governance run",
+  triggerDesc: "Configure when actions, workflows, agents, quality diagnosis, and knowledge governance run",
   triggerFilter: "Filter by name",
   triggerRefresh: "Refresh",
   triggerNote:

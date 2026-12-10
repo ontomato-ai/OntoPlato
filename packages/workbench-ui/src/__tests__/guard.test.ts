@@ -61,7 +61,7 @@ describe("工作台导航守卫", () => {
     vi.restoreAllMocks();
   });
 
-  it("未登录进入对话或运维诊断页：整页去管理器统一登录页，带工作台完整地址回跳，工作台不渲染目标页", async () => {
+  it("未登录进入对话或质量诊断页：整页去管理器统一登录页，带工作台完整地址回跳，工作台不渲染目标页", async () => {
     const router = workbenchRouter();
     await router.push("/observe/turn?page=2");
     expect(router.currentRoute.value.path).toBe("/login");

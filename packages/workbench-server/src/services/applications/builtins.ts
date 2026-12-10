@@ -296,18 +296,18 @@ export const workbenchApplications: BuiltinApplication[] = [
     "allowStandalone": false,
     "declaration": {
       "names": {
-        "en": "Operations diagnosis",
-        "zh-CN": "运维诊断",
-        "zh-TW": "維運診斷",
-        "ja": "運用診断",
-        "de": "Betriebsdiagnose",
-        "fr": "Diagnostic opérationnel",
-        "it": "Diagnostica operativa",
-        "ar": "تشخيص العمليات"
+        "en": "Quality diagnosis",
+        "zh-CN": "质量诊断",
+        "zh-TW": "品質診斷",
+        "ja": "品質診断",
+        "de": "Qualitätsdiagnose",
+        "fr": "Diagnostic qualité",
+        "it": "Diagnostica qualità",
+        "ar": "تشخيص الجودة"
       },
       "descriptions": {
-        "en": "Diagnose agent and service failures",
-        "zh-CN": "诊断智能体与服务故障"
+        "en": "Spot wrong or slow agent answers from user feedback and tests, find the cause, and verify the fix",
+        "zh-CN": "从用户反馈和测试发现智能体答错或变慢，查清原因并回归验证"
       },
       "icon": "diagnosis",
       "includePlatformAgentsInChat": false,
@@ -480,8 +480,8 @@ export const workbenchApplications: BuiltinApplication[] = [
           "ar": "معرفة التشغيل"
         },
         "descriptions": {
-          "en": "Browse operations diagnosis knowledge documents and cross-document references",
-          "zh-CN": "浏览运维诊断知识文档与文内关联说明"
+          "en": "Browse quality diagnosis knowledge documents and cross-document references",
+          "zh-CN": "浏览质量诊断知识文档与文内关联说明"
         }
       }, {
         "id": "ops-live-logs",

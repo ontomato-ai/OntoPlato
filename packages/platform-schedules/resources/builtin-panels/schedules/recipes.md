@@ -1,6 +1,6 @@
 # 任务触发
 
-这一页是平台侧栏（`/schedules`）与本体管理器能力层（`/ontology/assets/triggers`）共用的「任务触发」面板，列出当前读者在域内有权查看的任务触发（`platform:Trigger`），覆盖应用（含智能体、运维诊断、知识治理等应用能力）、动作与流程三类目标（`targetKind`：`application` / `action` / `workflow`）。
+这一页是平台侧栏（`/schedules`）与本体管理器能力层（`/ontology/assets/triggers`）共用的「任务触发」面板，列出当前读者在域内有权查看的任务触发（`platform:Trigger`），覆盖应用（含智能体、质量诊断、知识治理等应用能力）、动作与流程三类目标（`targetKind`：`application` / `action` / `workflow`）。
 
 当前维护页是严格只读的：不显示新建、编辑、发布、启停、立即运行或删除入口，也不把写操作作为页面动作推荐。嵌入式 Agent 工作区的 `workspace=agent` 表单流程不属于维护页，仍保留原能力。
 

@@ -469,11 +469,10 @@ onMounted(loadPlugins);
         </section>
       </div>
     </template>
-    <template #footer>
+    <template v-if="reportConfirmation && reportPlugin" #footer>
       <div class="dialog-footer">
         <el-button @click="reportVisible = false">{{ t("common.close") }}</el-button>
         <el-button
-          v-if="reportConfirmation && reportPlugin"
           type="warning"
           :loading="isPending(reportPlugin, 'sync')"
           @click="executeReportSync"

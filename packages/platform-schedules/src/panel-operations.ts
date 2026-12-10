@@ -2,16 +2,11 @@ import { zodToJsonSchema } from "zod-to-json-schema";
 import { runtimeJsonObjectSchema, type RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
 import { formFieldPointer, type FormFieldError, type FormValues } from "@ontomato/contracts/form-fields";
 import {
-  platformSchedulesPath, platformTaskEnabledSchema, platformTaskInputSchema, platformTaskUpdateSchema,
+  platformSchedulesPath, platformTaskInputSchema, platformTaskUpdateSchema,
   type PlatformScheduleForm, type PlatformTask,
 } from "@ontomato/contracts/platform-schedules";
-import { panelFormSaveInputSchema, type PanelFormDescription, type PanelFormValues } from "@ontomato/contracts/panel-projection";
-import { createSchedulesApi, ScheduleRequestError } from "./api";
-import type { PlatformSchedulesHost } from "./host";
-import { mergeTaskSettings, parseScheduledTaskPanelDraft, scheduledTaskPanelSettings, scheduledTaskPanelSubmission } from "./panel-task-values";
-import { scheduledDraftField, scheduleZodFieldErrors } from "./panel-zod-errors";
-
-export const scheduledTaskPanelSaveSchema = panelFormSaveInputSchema.extend({ revision: platformTaskEnabledSchema.shape.revision }).strict();
+import type { PanelFormDescription } from "@ontomato/contracts/panel-projection";
+import { scheduledTaskPanelSettings } from "./panel-task-values";
 
 const taskCreateBody = runtimeJsonObjectSchema.parse(zodToJsonSchema(platformTaskInputSchema));
 const taskUpdateBody = runtimeJsonObjectSchema.parse(zodToJsonSchema(platformTaskUpdateSchema));
@@ -87,63 +82,4 @@ export function applicationDraftErrors(form: PlatformScheduleForm, parameters: F
   for (const { key, required } of form.fields) if (required && !form.values[key].trim())
     errors.push({ field: formFieldPointer("/", key), code: "required", message: translate("platformSchedules.validation.required") });
   return errors;
-}
-
-function presentFrequencyRefusal(error: unknown): never {
-  if (!(error instanceof ScheduleRequestError) || error.code !== "INVALID_REQUEST") throw error;
-  const fields = error.refusal?.fields;
-  if (!fields?.length || !fields.every(field => field.code === "invalid_number" && field.field.startsWith("/frequency/"))) throw error;
-  const panelFields = fields.map(field => ({ ...field, field: `/task${field.field}`, code: "invalid_format" as const }));
-  throw new ScheduleRequestError(422, { code: "FIELD_VALIDATION_FAILED", message: panelFields[0]!.message, fields: panelFields });
-}
-
-/** The same panel submission is executed for a human or an agent; validation reads in the caller's language. */
-export function scheduledTaskPanelOperations(host: Pick<PlatformSchedulesHost, "request">, translate: ScheduleTranslate) {
-  const api = createSchedulesApi(host);
-  async function submission(values: Readonly<PanelFormValues>, task?: PlatformTask, patch = false) {
-    const draft = parseScheduledTaskPanelDraft(values);
-    if (!draft.success) {
-      const fields = scheduleZodFieldErrors(draft.error.issues, translate, scheduledDraftField);
-      throw new ScheduleRequestError(422, { code: "FIELD_VALIDATION_FAILED", message: fields[0]!.message, fields });
-    }
-    const { task: supplied, parameters } = draft.data;
-    const timeZone = supplied.timeZone ?? task?.timeZone ?? (await api.list()).timeZone;
-    const settings = mergeTaskSettings(scheduledTaskPanelSettings(task, timeZone), supplied);
-    let application;
-    if (settings.targetKind === "application" && settings.appId) {
-      const sameApp = task?.targetKind === "application" && task.appId === settings.appId;
-      const stored = patch && sameApp ? task.content : {};
-      const form = await api.form(settings.appId, {
-        values: { ...stored, ...parameters }, changedField: null, taskId: sameApp ? task.id : null, timeZone,
-      });
-      const fields = [...applicationDraftErrors(form, parameters, translate), ...applicationFormErrors(form)];
-      if (fields.length) throw new ScheduleRequestError(422, { code: "FIELD_VALIDATION_FAILED", message: fields[0].message, fields });
-      // The owner's replacement form has removed fields that no longer belong to the selected target.
-      application = form;
-    }
-    const parsed = platformTaskInputSchema.safeParse(taskInput(settings, application));
-    if (!parsed.success) {
-      const fields = scheduleZodFieldErrors(parsed.error.issues, translate, path => taskInputField(path, settings.targetKind));
-      throw new ScheduleRequestError(422, { code: "FIELD_VALIDATION_FAILED", message: fields[0]!.message, fields });
-    }
-    return { input: parsed.data, enabled: settings.enabled ?? true };
-  }
-
-  return {
-    async create(values: Readonly<PanelFormValues>, intentId: string) {
-      const { input, enabled } = await submission(values);
-      return api.create(input, intentId, enabled).catch(presentFrequencyRefusal);
-    },
-    async save(id: string, values: Readonly<PanelFormValues>, revision: number, submittedFields?: readonly string[]) {
-      const task = await api.task(id);
-      const selection = scheduledTaskPanelSubmission(values, submittedFields);
-      const { input } = await submission(selection, task, submittedFields !== undefined);
-      // Echo the observed revision, not the one returned by the preparatory read.
-      return api.update(id, { ...input, revision }).catch(presentFrequencyRefusal);
-    },
-    setEnabled: api.setEnabled,
-    setStatus: api.setStatus,
-    remove: api.remove,
-    runNow: api.runNow,
-  };
 }

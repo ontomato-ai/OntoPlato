@@ -102,7 +102,7 @@ HTTP errors never invent PI state; stop may be an ordinary question.
 `session-history.ts` owns the shared request, cursor and page-boundary contract.
 Runtime selects the page; hosts authenticate the session and project only their
 own session metadata. Both the workbench
-assistant (and operations diagnosis) and ontology knowledge governance expose
+assistant (and quality diagnosis) and ontology knowledge governance expose
 this route. Model context, evidence and full exports keep their complete reads.
 
 Without cursors, history opens at the tail. It counts user/assistant messages,
