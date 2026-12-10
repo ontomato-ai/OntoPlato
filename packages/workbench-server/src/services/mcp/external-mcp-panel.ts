@@ -425,8 +425,8 @@ async function saveService(host: PanelOperationHost, input: z.infer<typeof saveI
 const calls: OwnerOperationCalls = {
   writes: {
     create: (host, _target, input) => saveService(host, input as z.infer<typeof saveInputSchema>),
-    save: (host, target, input) => saveService(host, input as z.infer<typeof saveInputSchema>, target),
-    async delete(host, target) {
+    save: (host, target: PanelRecordTarget, input) => saveService(host, input as z.infer<typeof saveInputSchema>, target),
+    async delete(host, target: PanelRecordTarget) {
       const { owner, credentials } = host.executor;
       await assertManagement(workbenchManagement.mcpServicesDelete, owner, credentials);
       await createRuntime(owner).deleteMcpService(target.primaryKey);
