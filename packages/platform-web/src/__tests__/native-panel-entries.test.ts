@@ -255,7 +255,7 @@ async function conversationFixture(wholeWorkbench = false) {
       const body = request.body as { dataName?: string; operations?: boolean };
       const ready = (value: unknown) => Response.json({ status: "ready", value });
       if (body.operations) return ready(descriptors);
-      if (body.dataName === "candidates" || body.dataName === "rows") return ready([{ ...agent, label: "Assistant", fields: {}, outputs: { kind: "regular", applicationId: "agents" } }]);
+      if (body.dataName === "candidates" || body.dataName === "rows") return ready([{ ...agent, label: "Assistant", fields: {}, outputs: { kind: "regular", applicationId: "agents", attachmentFiles: true, attachmentImages: true } }]);
       if (body.dataName === "taskSnapshot") return ready(tasks());
       const runs = acceptedInputs.map(({ runId }) => ({ id: runId, status: "stopped", stopReason: "stop",
         createdAt: date, finishedAt: date, errorMessage: null, answerMessageId: null, process: [] }));

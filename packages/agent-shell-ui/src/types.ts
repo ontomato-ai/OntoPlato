@@ -15,6 +15,8 @@ import type { AgentSessionTaskSnapshot } from "@ontomato/contracts/agent-session
 import type { PanelQuestionDispatchResponse } from "@ontomato/contracts/panel-agent";
 import type { PageSkillContext } from "@ontomato/contracts/page-context";
 import type { InlineMarkdownNode } from "./artifacts";
+import type { UserAttachment } from "@ontomato/contracts/user-attachments";
+import type { AttachmentRefusalReason, AttachmentTray } from "./composer-attachments";
 
 export type ArtifactPresentation = "inline" | "panel";
 
@@ -56,7 +58,8 @@ export type ObserveTaskProcess = (
 ) => () => void;
 
 export interface RegisteredConversationActions {
-  send(text: string): Promise<string | null>;
+  /** `attachments` holds the files the message carries; they are uploaded once the conversation exists, then cleared. */
+  send(text: string, attachments?: AttachmentTray): Promise<string | null>;
   cancel(): void | Promise<void>;
   retry(): void | Promise<void>;
   loadOlder(): void | Promise<void>;
@@ -64,9 +67,11 @@ export interface RegisteredConversationActions {
   observeTaskProcess: ObserveTaskProcess;
 }
 
+/** The conversation's files: what its agents delivered, and what the reader attached to its messages. */
 export interface ConversationArtifacts {
   resolveArtifact(sessionId: string, runId: string, path: string): Promise<RuntimeArtifact | null>;
   readArtifact(artifact: RuntimeArtifact): Promise<Blob>;
+  uploadInput(sessionId: string, file: Blob, name: string): Promise<UserAttachment>;
 }
 
 /** Scope of the host-provided business actions shown with an artifact. */
@@ -287,6 +292,22 @@ export interface MessageActionContext {
 }
 
 /** Fixed shell text supplied by the host's i18n. */
+export interface AttachmentLabels {
+  /** The attach button, when the agent takes files and images. */
+  add: string;
+  /** The attach button, when the agent takes only images. */
+  addImages: string;
+  /** Why the attach button is off: the agent can use neither. */
+  unavailable: string;
+  /** On an image's card when the agent's model cannot see images. */
+  imageAsFile: string;
+  remove: string;
+  uploading: string;
+  failed: string;
+  /** Why a picked file did not join the message, naming it. */
+  refused: Record<AttachmentRefusalReason, (name: string) => string>;
+}
+
 export interface ShellLabels {
   conversationTab?: string;
   fileTab?: string;
@@ -326,6 +347,8 @@ export interface ShellLabels {
    * default agent is gone. The page shows this rather than choosing another agent.
    */
   pageAgentUnavailable: string;
+  /** The files and images the reader attaches to a message. */
+  attachments: AttachmentLabels;
   /** A composer floating over a page folds into a round button, and opens again from it. */
   collapseComposer: string;
   expandComposer: string;

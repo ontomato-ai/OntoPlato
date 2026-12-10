@@ -22,6 +22,8 @@ import {
 import type { RuntimeArtifact } from "@ontomato/contracts/agent-runtime-artifacts";
 import type { PresentationReceipt } from "@ontomato/contracts/agent-presentation";
 import { assistantAgentListSchema } from "@ontomato/contracts/assistant-chat";
+import { userAttachmentSchema, type UserAttachment } from "@ontomato/contracts/user-attachments";
+import { isUserAttachmentPath, userAttachmentArtifact } from "./artifacts";
 import type { PageSkillContext } from "@ontomato/contracts/page-context";
 
 /*
@@ -90,9 +92,15 @@ export interface AgentHostClient {
   renameSession(sessionId: string, title: string): Promise<void>;
   /** The host decides whether input steers the current execution or starts its next run. */
   send(sessionId: string, input: AgentHostSendRequest): Promise<AgentHostSendResult>;
-  /** The run's version of a path: at the run's end once stopped, the current one while running. */
+  /**
+   * The run's version of a path: at the run's end once stopped, the current one while running. A file the reader
+   * attached (under inputs/) is the conversation's own and has one version: it is read to learn its type and size.
+   */
   resolveArtifact(sessionId: string, runId: string, path: string): Promise<RuntimeArtifact | null>;
+  /** The file's bytes; a file the reader attached is read from the conversation's inputs. */
   readArtifact(artifact: RuntimeArtifact): Promise<Blob>;
+  /** Puts a file the reader attached into the conversation's inputs/, before the message that carries it is sent. */
+  uploadInput(sessionId: string, file: Blob, name: string): Promise<UserAttachment>;
   /** The list's own state source: notices plus a light read, never the conversation being open. */
   readonly sessionRuns: SessionRunPort;
 }
@@ -216,12 +224,29 @@ export function createAgentHostClient(options: AgentHostClientOptions): AgentHos
     },
     async resolveArtifact(sessionId, runId, path) {
       const params = new URLSearchParams({ path });
+      if (isUserAttachmentPath(path)) {
+        const response = await call(`${session(sessionId)}/inputs/content?${params}`);
+        const { size } = await response.blob();
+        const mediaType = response.headers.get("Content-Type")!.split(";")[0]!.trim();
+        return userAttachmentArtifact(sessionId, runId, { path, size, mediaType }, new Date(response.headers.get("Date")!).toISOString());
+      }
       return (
         await json<AgentHostArtifactResolution>(`${run(sessionId, runId)}/artifacts/resolve?${params}`)
       ).artifact;
     },
     async readArtifact(artifact) {
-      return (await call(`${session(artifact.sessionId)}/artifacts/${enc(artifact.id)}/content`)).blob();
+      const path = isUserAttachmentPath(artifact.path)
+        ? `/inputs/content?${query({ path: artifact.path })}`
+        : `/artifacts/${enc(artifact.id)}/content`;
+      return (await call(`${session(artifact.sessionId)}${path}`)).blob();
+    },
+    async uploadInput(sessionId, file, name) {
+      const response = await call(`${session(sessionId)}/inputs`, {
+        method: "POST",
+        headers: { "Content-Type": "application/octet-stream", "X-File-Name": enc(name) },
+        body: file,
+      });
+      return userAttachmentSchema.parse(await response.json());
     },
   };
 }

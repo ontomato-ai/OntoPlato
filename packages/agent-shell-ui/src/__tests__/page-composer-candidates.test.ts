@@ -33,9 +33,9 @@ vi.mock("../components/AgentPicker.vue", () => ({
 const labels = {
   placeholder: "Ask", send: "Send", stop: "Stop", agent: "Agent",
   pageAgentUnavailable: "This page's agent is unavailable", collapseComposer: "Hide", expandComposer: "Ask about this page",
-} as Pick<ShellLabels, "placeholder" | "send" | "stop" | "agent" | "pageAgentUnavailable" | "collapseComposer" | "expandComposer">;
+} as Pick<ShellLabels, "placeholder" | "send" | "stop" | "agent" | "pageAgentUnavailable" | "collapseComposer" | "expandComposer" | "attachments">;
 
-const agent = (id: string, name: string): AgentHostAgent => ({ id, name, description: "", icon: null, enabled: true, applicationId: "agents" });
+const agent = (id: string, name: string): AgentHostAgent => ({ id, name, description: "", icon: null, enabled: true, applicationId: "agents", attachments: { files: true, images: true } });
 const pageContext = (applicationId: string, entryKey: string, pageKey: string, memberPath: PageSkillContext["memberPath"] = []): PageSkillContext => ({
   applicationId, entryKey, pageKey, useId: entryKey, panelId: `panel-${entryKey}`,
   path: `/applications/${applicationId}/${entryKey}`, memberPath,
