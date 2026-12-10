@@ -137,7 +137,7 @@ final class ModelUsagePanelReads {
                 "save", JSONObject.of("method", "POST", "path", "/api/data-query/model-settings/save", "bodySchema", bodySchema()));
     }
 
-    private static JSONObject values(JSONObject settings, List<JSONObject> agents, Object draft) {
+    static JSONObject values(JSONObject settings, List<JSONObject> agents, Object draft) {
         var tasks = new JSONObject();
         for (var agent : agents) tasks.put(agent.getString("kind"), new JSONObject(agent.getJSONObject("modelSelection")));
         if (draft instanceof Map<?, ?> fields) {
@@ -189,7 +189,7 @@ final class ModelUsagePanelReads {
                         "reasoningLevel", JSONObject.of("type", "string", "enum", LEVELS)));
     }
 
-    private static List<String> reasoningLevels() {
+    static List<String> reasoningLevels() {
         try (var input = ModelUsagePanelReads.class.getResourceAsStream("/ontology-contracts/model-reasoning-levels.json")) {
             return List.copyOf(JSONObject.parseObject(new String(input.readAllBytes(), StandardCharsets.UTF_8)).keySet());
         } catch (IOException e) {
@@ -216,7 +216,7 @@ final class ModelUsagePanelReads {
         return messages.get(language, MODEL_SETTINGS + key);
     }
 
-    private String agentLabel(String kind, String language) {
+    String agentLabel(String kind, String language) {
         return messages.get(language, BACKGROUND_TASKS.contains(kind)
                 ? MODEL_SETTINGS + "usage.tasks." + kind + ".label"
                 : "panels.agentDefinition." + kind + "Name");

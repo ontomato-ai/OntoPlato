@@ -199,9 +199,9 @@ export type PanelSecretDelivery = z.infer<typeof panelSecretDeliverySchema>;
 export const panelOwnerReceiptSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("success"), data: runtimeJsonObjectSchema, message: z.string().min(1).optional() }).strict(),
   z.object({ kind: z.literal("refusal"), code: key, message: z.string(), details: runtimeJsonObjectSchema.optional(),
-    errors: rejectedFormFields.errors }).strict(),
+    ...rejectedFormFields }).strict(),
   z.object({ kind: z.literal("failure"), code: key, message: z.string(), details: runtimeJsonObjectSchema.optional(),
-    errors: rejectedFormFields.errors }).strict(),
+    ...rejectedFormFields }).strict(),
 ]);
 
 const singleOutcomeSchema = z.discriminatedUnion("kind", [
@@ -213,8 +213,8 @@ const singleOutcomeSchema = z.discriminatedUnion("kind", [
     created: panelObjectIdentitySchema.optional(),
     affected: panelOperationAffectedSchema.optional(),
   }).strict(),
-  panelOwnerReceiptSchema.options[1].extend(rejectedFormFields),
-  panelOwnerReceiptSchema.options[2].extend(rejectedFormFields),
+  panelOwnerReceiptSchema.options[1],
+  panelOwnerReceiptSchema.options[2],
   /** A dispatch with no authoritative answer is never released for redispatch. */
   z.object({ kind: z.literal("unknown"), message: z.string() }).strict(),
 ]);

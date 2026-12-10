@@ -22,7 +22,14 @@ import io.ontomato.dataengine.service.authorization.ManagementRequestAccess;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owned;
 import io.ontomato.dataengine.service.identity.AgentExecutionSettings;
 import jakarta.servlet.http.HttpServletRequest;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import static com.alibaba.fastjson2.JSONObject.of;
+import static io.ontomato.dataengine.controller.ModelSettingsPanelOperations.*;
+import static io.ontomato.dataengine.controller.ModelSettingsPanelValues.*;
 import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletionException;
@@ -43,9 +50,9 @@ import org.springframework.web.server.ResponseStatusException;
 public class ModelSettingsController {
 
   private static final String READ = "settings.models.read";
-  private static final String CHANGE = "settings.models.change";
-  private static final String DISCOVER = "settings.models.discover";
-  private static final String TEST = "settings.models.test";
+  static final String CHANGE = "settings.models.change";
+  static final String DISCOVER = "settings.models.discover";
+  static final String TEST = "settings.models.test";
   private static final String AGENTS_READ = "settings.agent-models.read";
   private static final String AGENTS_CHANGE = "settings.agent-models.change";
 
@@ -172,9 +179,13 @@ public class ModelSettingsController {
   @Owned
   public Object save(@RequestBody JSONObject body) throws Exception {
     String domain = management.require(CHANGE).getDomainId();
-    return success(vectors.saveModelSettings(domain,
-        () -> runtime.json(domain, "model-settings", "/v1/models/settings", "PUT", body, null)));
+    return success(saveSettings(domain, body));
   }
+  private JSONObject saveSettings(String domain, JSONObject body) throws Exception {
+    return vectors.saveModelSettings(domain,
+        () -> runtime.json(domain, "model-settings", "/v1/models/settings", "PUT", body, null));
+  }
+
   @GetMapping("/model-options")
   public Object options(HttpServletRequest request) throws Exception {
     return success(readModelOptions(domain(request)));
@@ -187,12 +198,16 @@ public class ModelSettingsController {
   @PostMapping("/model-settings/test")
   @Owned
   public DeferredResult<Object> test(@RequestBody JSONObject body) {
+    return testModel(body, Function.identity());
+  }
+
+  private DeferredResult<Object> testModel(JSONObject body, Function<JSONObject, ?> present) {
     var upstream = runtime.testModel(management.require(TEST).getDomainId(), body);
     var result = new DeferredResult<Object>(0L);
     result.onCompletion(() -> upstream.cancel(true));
     result.onError(error -> upstream.cancel(true));
     upstream.whenComplete((value, error) -> {
-      if (error == null) result.setResult(success(value));
+      if (error == null) result.setResult(success(present.apply(value)));
       else result.setResult(failure(error));
     });
     return result;
@@ -458,6 +473,338 @@ public class ModelSettingsController {
     var owner = access.authenticated(request).owner();
     retrieverAccess.require(retrieverAccess.subject(owner), Verb.EDIT);
     return success(agents.save(owner.domainId(), id, body));
+  }
+
+  public static List<io.ontomato.dataengine.paneloperations.PanelOperationCatalog.Declaration> panelOperationDeclarations() {
+    return ModelSettingsPanelOperations.declarations();
+  }
+
+  @PostMapping(WRITE)
+  public JSONObject panelSettingsWrite(@PathVariable String operation, @RequestBody Call call,
+      HttpServletRequest request) throws Exception {
+    if (call.target() == null) throw AgentHttpException.invalid("A model settings target is required");
+    String domain = management.require(READ).getDomainId();
+    var settings = readSettings(domain);
+    if ((operation.startsWith("save-") || "add-model".equals(operation)) && call.input() == null)
+      throw AgentHttpException.invalid("A model settings form submission is required");
+    try {
+      return switch (operation) {
+        case "save-connection" -> saveConnection(call, settings);
+        case "delete-connection" -> deleteConnection(call.target().selected(CONNECTION), settings);
+        case "add-model", "save-model" -> saveModel(call, settings, "add-model".equals(operation));
+        case "delete-model" -> deleteModel(call.target().selected(ENTRY), settings);
+        case "save-usage" -> saveUsage(call, settings, domain, request);
+        default -> throw new IllegalStateException(operation);
+      };
+    } catch (AgentHttpException refusal) {
+      if (refusal.status() < 400 || refusal.status() >= 500 || refusal.status() == 401 || refusal.status() == 403) throw refusal;
+      return of("kind", "refusal", "code", refusal.code(), "message", refusal.getMessage());
+    }
+  }
+
+  private JSONObject saveConnection(Call call, JSONObject settings) throws Exception {
+    String name = call.target().draft() ? null : connectionKey(call.target());
+    if (name != null) requireRecord(settings, "connections", name, "Connection");
+    var draft = connection(call.input(), settings, name);
+    if (!draft.errors().isEmpty()) return refusal("INVALID_CONNECTION", draft.errors());
+    var next = settingsWrite(settings);
+    next.getJSONObject("connections").put(draft.name(), draft.value());
+    return saveLibrary(next, of("id", draft.name()));
+  }
+
+  private JSONObject deleteConnection(String name, JSONObject settings) throws Exception {
+    requireRecord(settings, "connections", name, "Connection");
+    var next = settingsWrite(settings);
+    next.getJSONObject("connections").remove(name);
+    var removed = connectionModels(settings, name);
+    removed.forEach(next.getJSONObject("models")::remove);
+    clearDefaults(next, removed);
+    return saveLibrary(next, of());
+  }
+
+  private JSONObject saveModel(Call call, JSONObject settings, boolean creating) throws Exception {
+    String current = creating ? null : call.target().selected(ENTRY);
+    String connection = creating ? connectionKey(call.target())
+        : requireRecord(settings, "models", current, "Model").getString("connection");
+    requireRecord(settings, "connections", connection, "Connection");
+    var draft = model(call.input(), settings, connection, current);
+    if (!draft.errors().isEmpty()) return refusal("INVALID_MODEL", draft.errors());
+    var entry = draft.value();
+    if (entry.containsKey("overrides")) {
+      String domain = management.require(TEST).getDomainId();
+      var describe = runtime.json(domain, "model-describe", "/v1/models/describe", "POST",
+          of("target", of("kind", creating ? "connection" : "model", "name", creating ? connection : current),
+              "model", entry), null);
+      removeDirectoryOverrides(entry, describe.getJSONObject("description"), creating ? null : call.input().submittedFields());
+    }
+    var next = settingsWrite(settings);
+    var models = next.getJSONObject("models");
+    if (!creating && !current.equals(draft.name())) {
+      models.remove(current);
+      for (String field : List.of("defaultModel", "embeddingModel")) {
+        if (current.equals(next.getString(field))) next.put(field, draft.name());
+      }
+    }
+    models.put(draft.name(), entry);
+    for (var field : Map.of("defaultModel", "chat", "embeddingModel", "embedding").entrySet()) {
+      String selected = next.getString(field.getKey());
+      if (selected != null && !field.getValue().equals(models.getJSONObject(selected).getString("type")))
+        next.put(field.getKey(), null);
+    }
+    return saveLibrary(next, of("id", draft.name(), "connection", connection));
+  }
+
+  private JSONObject deleteModel(String name, JSONObject settings) throws Exception {
+    var entry = requireRecord(settings, "models", name, "Model");
+    var next = settingsWrite(settings);
+    next.getJSONObject("models").remove(name);
+    clearDefaults(next, Set.of(name));
+    return saveLibrary(next, of("connection", entry.getString("connection")));
+  }
+
+  private JSONObject saveLibrary(JSONObject next, JSONObject result) throws Exception {
+    saveSettings(management.require(CHANGE).getDomainId(), next);
+    return of("kind", "success", "data", result);
+  }
+
+  private JSONObject saveUsage(Call call, JSONObject settings, String domain, HttpServletRequest request) throws Exception {
+    requireUsage(call.target());
+    var listed = panelAgents(request);
+    var change = ModelSettingsUsageChange.prepare(settings, listed, call.input());
+    var errors = new ArrayList<>(change.errors());
+    var explicit = change.tasks().stream().map(task -> task.selection().getString("modelId"))
+        .filter(Objects::nonNull).distinct().toList();
+    if (!explicit.isEmpty()) {
+      var checks = runtime.checkChatModelSelections(domain, explicit.stream()
+          .map(model -> new AgentRuntimeClient.ChatModelSelection(model, null)).toList());
+      for (var task : change.tasks()) {
+        String model = task.selection().getString("modelId");
+        if (model != null && !checks.get(explicit.indexOf(model)).modelAllowed())
+          errors.add(field(task.path(), "invalid_option", COPY + "usage.missingWarning",
+              "name", task.selection().getString("modelId")));
+      }
+    }
+    if (!errors.isEmpty()) return refusal("INVALID_MODEL_USAGE", errors);
+    var savedFields = new JSONObject();
+    if (change.defaultsChanged(settings)) {
+      settings = saveSettings(management.require(CHANGE).getDomainId(), change.next());
+      change.acknowledgeDefaults(savedFields, settings);
+    }
+    var updated = new ArrayList<>(listed);
+    for (var task : change.tasks()) {
+      try {
+        String id = task.agent().getString("id");
+        var response = (JSONObject) agent(id, of("modelSelection", task.selection()), request);
+        var saved = response.getJSONObject("data");
+        updated.set(updated.indexOf(task.agent()), saved);
+        savedFields.put(task.path(), saved.getJSONObject("modelSelection"));
+      } catch (ResponseStatusException refused) {
+        if (savedFields.isEmpty() || !refused.getStatusCode().is4xxClientError()) throw refused;
+        return partialUsage(HttpStatus.valueOf(refused.getStatusCode().value()).name(), refused.getReason(), task.path(), savedFields);
+      } catch (AgentHttpException refused) {
+        if (refused.status() < 400 || refused.status() >= 500) throw refused;
+        if (savedFields.isEmpty() && (refused.status() == 401 || refused.status() == 403)) throw refused;
+        return partialUsage(refused.code(), refused.getMessage(), task.path(), savedFields);
+      }
+    }
+    return of("kind", "success", "data", ModelUsagePanelReads.values(settings, updated, null));
+  }
+
+  private static JSONObject partialUsage(String code, String message, String path, JSONObject saved) {
+    var receipt = of("kind", "refusal", "code", code, "message", message,
+        "errors", List.of(of("field", path, "code", "invalid_option", "message", message)));
+    if (!saved.isEmpty()) {
+      receipt.put("savedFields", saved);
+      receipt.put("affected", of("objects", List.of(of("objectType", USAGE, "primaryKey", "domain")),
+          "objectTypes", List.of(USAGE, CONNECTION, ENTRY)));
+    }
+    return receipt;
+  }
+
+  @org.springframework.beans.factory.annotation.Autowired
+  private ModelUsagePanelReads modelUsagePanel;
+
+  @PostMapping(IMPACT)
+  public JSONObject panelSettingsImpact(@PathVariable String operation, @RequestBody Calls batch,
+      HttpServletRequest request) throws Exception {
+    var call = batch.single();
+    if (call.target() == null) throw AgentHttpException.invalid("A model settings target is required");
+    if (operation.startsWith("save-") && call.input() == null)
+      throw AgentHttpException.invalid("A model settings form submission is required");
+    var settings = readSettings(management.require(READ).getDomainId());
+    var notes = new ArrayList<String>();
+    String type;
+    String key;
+    switch (operation) {
+      case "delete-connection" -> {
+        type = CONNECTION;
+        key = connectionKey(call.target());
+        var removed = connectionModels(settings, key);
+        notes.add(impactText("deleteConnection", "name", key));
+        if (!removed.isEmpty()) notes.add(impactText("connectionModels", "count", removed.size()));
+        addClearNotes(notes, settings, removed);
+        var names = agentReferences(panelAgents(request), removed, modelUsagePanel);
+        if (!names.isEmpty()) notes.add(impactText("affectedAgents", "names", names));
+      }
+      case "delete-model" -> {
+        type = ENTRY;
+        key = call.target().selected(type);
+        notes.add(impactText("deleteModel", "name", key));
+        addClearNotes(notes, settings, Set.of(key));
+        var names = agentReferences(panelAgents(request), Set.of(key), modelUsagePanel);
+        if (!names.isEmpty()) notes.add(impactText("affectedAgents", "names", names));
+      }
+      case "save-model" -> {
+        type = ENTRY;
+        key = call.target().selected(type);
+        var listed = panelAgents(request);
+        var existing = settings.getJSONObject("models").getJSONObject(key);
+        if (existing == null) return success(null);
+        var draft = model(call.input(), settings, existing.getString("connection"), key);
+        if (!draft.errors().isEmpty()) return success(null);
+        var next = draft.value();
+        if (!"chat".equals(next.getString("type")) && key.equals(settings.getString("defaultModel")))
+          notes.add(impactText("clearsDefaultChat", "name", key));
+        if (key.equals(settings.getString("embeddingModel"))) {
+          if (!"embedding".equals(next.getString("type"))) notes.add(impactText("clearsEmbedding", "name", key));
+          else if (!Objects.equals(next.getInteger("dimensions"), existing.getInteger("dimensions")))
+            notes.add(impactText("embeddingDimensionsChanged"));
+        }
+        if (!key.equals(draft.name())) {
+          var names = agentReferences(listed, Set.of(key), modelUsagePanel);
+          if (!names.isEmpty()) notes.add(impactText("renameAffectsAgents", "from", key, "to", draft.name(), "names", names));
+        }
+      }
+      case "save-usage" -> {
+        type = USAGE;
+        key = requireUsage(call.target());
+        var change = ModelSettingsUsageChange.prepare(settings, List.of(), call.input());
+        if (!change.errors().isEmpty()) return success(null);
+        var nextDefault = change.next().getString("defaultModel");
+        var nextEmbedding = change.next().getString("embeddingModel");
+        if (!Objects.equals(nextDefault, settings.getString("defaultModel"))) {
+          notes.add(nextDefault == null ? impactText("clearDefaultChat") : impactText("changeDefaultChat", "name", nextDefault));
+        }
+        if (!Objects.equals(nextEmbedding, settings.getString("embeddingModel"))) {
+          notes.add(nextEmbedding == null ? impactText("embeddingClear")
+              : impactText(settings.getString("embeddingModel") == null ? "embeddingSet" : "embeddingChange", "name", nextEmbedding));
+        }
+      }
+      default -> throw new IllegalStateException(operation);
+    }
+    if (notes.isEmpty()) return success(null);
+    String label = USAGE.equals(type) ? text(COPY + "usageTitle") : key;
+    return success(of("summary", String.join(" ", notes), "total", 1,
+        "objects", List.of(of("target", of("objectType", type, "primaryKey", key), "label", label))));
+  }
+
+  @PostMapping(PATH + "/label")
+  public JSONObject panelSettingsLabel(@RequestBody Map<String, String> input) {
+    return success(of("label", input.get("id")));
+  }
+
+  @PostMapping(PATH + "/discover")
+  public JSONObject panelDiscover(@RequestBody JSONObject input) throws Exception {
+    String domain = management.require(READ).getDomainId();
+    var settings = readSettings(domain);
+    var body = connectionRequest(input.getJSONObject("draft"), settings);
+    return success(readResult(runtime.json(management.require(DISCOVER).getDomainId(),
+        "model-discovery", "/v1/models/discover", "POST", body, null)));
+  }
+
+  @PostMapping(PATH + "/test")
+  public DeferredResult<Object> panelTest(@RequestBody JSONObject input) throws Exception {
+    var settings = readSettings(management.require(READ).getDomainId());
+    boolean draft = input.containsKey("draft");
+    var parameters = draft ? input.getJSONObject("parameters") : input;
+    if (parameters == null) throw AgentHttpException.invalid("Model parameters are required");
+    String model = name(parameters.get("modelName"));
+    if (model == null) throw AgentHttpException.invalid("A model name is required");
+    var body = draft ? connectionRequest(input.getJSONObject("draft"), settings) : new JSONObject();
+    var entry = new JSONObject(requireRecord(settings, "models", model, "Model"));
+    if (!draft) {
+      String connection = entry.getString("connection");
+      body.put("connectionName", connection);
+      body.put("connection", requireRecord(settings, "connections", connection, "Connection"));
+    }
+    entry.put("connection", body.getString("connectionName"));
+    String prompt = str(parameters.get("prompt"));
+    body.put("prompt", prompt == null || prompt.isBlank() ? "Hello" : prompt);
+    body.put("model", entry);
+    return testModel(body, ModelSettingsController::readResult);
+  }
+
+  private static JSONObject connectionRequest(JSONObject draft, JSONObject settings) {
+    if (draft == null || !validConnectionName(str(draft.get("name"))))
+      throw AgentHttpException.invalid(text(COPY + "errors.connectionNameFormat"));
+    String name = draft.getString("name");
+    var saved = settings.getJSONObject("connections").getJSONObject(name);
+    var errors = new ArrayList<JSONObject>();
+    var connection = connectionValues(draft, saved == null ? null : saved.getString("apiKey"), settings, errors);
+    if (!errors.isEmpty()) throw AgentHttpException.invalid(errors.getFirst().getString("message"));
+    return of("connectionName", name, "connection", connection, "prompt", "Hello");
+  }
+
+  private static JSONObject readResult(JSONObject value) {
+    return of("kind", "json", "value", value);
+  }
+
+  private List<JSONObject> panelAgents(HttpServletRequest request) {
+    return ((JSONObject) agents(request)).getJSONObject("data").getJSONArray("agents").stream()
+        .map(JSONObject.class::cast).toList();
+  }
+
+  private static String connectionKey(Target target) {
+    String key = target.selected(CONNECTION);
+    if (!validConnectionName(key)) throw AgentHttpException.invalid(text(COPY + "errors.connectionNameFormat"));
+    return key;
+  }
+
+  private static String requireUsage(Target target) {
+    String key = target.selected(USAGE);
+    if (!"domain".equals(key)) throw new AgentHttpException(404, "NOT_FOUND", "Domain model usage not found");
+    return key;
+  }
+
+  private static JSONObject requireRecord(JSONObject settings, String catalogue, String name, String label) {
+    var record = settings.getJSONObject(catalogue).getJSONObject(name);
+    if (record == null) throw new AgentHttpException(404, "NOT_FOUND", label + " '" + name + "' not found");
+    return record;
+  }
+
+  private static Set<String> connectionModels(JSONObject settings, String connection) {
+    var models = settings.getJSONObject("models");
+    var keys = new LinkedHashSet<String>();
+    for (String key : models.keySet()) {
+      if (connection.equals(models.getJSONObject(key).getString("connection"))) keys.add(key);
+    }
+    return keys;
+  }
+
+  private static void clearDefaults(JSONObject next, Set<String> removed) {
+    for (String field : List.of("defaultModel", "embeddingModel")) {
+      var model = next.getString(field);
+      if (model != null && removed.contains(model)) next.put(field, null);
+    }
+  }
+
+  private static void addClearNotes(List<String> notes, JSONObject settings, Set<String> removed) {
+    var chat = settings.getString("defaultModel");
+    var embedding = settings.getString("embeddingModel");
+    if (chat != null && removed.contains(chat)) notes.add(impactText("clearsDefaultChat", "name", chat));
+    if (embedding != null && removed.contains(embedding)) notes.add(impactText("clearsEmbedding", "name", embedding));
+  }
+
+  private static String agentReferences(List<JSONObject> listed, Set<String> models, ModelUsagePanelReads panel) {
+    var language = LocaleContextHolder.getLocale().toLanguageTag();
+    return listed.stream().filter(agent -> {
+      var model = agent.getJSONObject("modelSelection").getString("modelId");
+      return model != null && models.contains(model);
+    }).map(agent -> panel.agentLabel(agent.getString("kind"), language)).collect(java.util.stream.Collectors.joining(", "));
+  }
+
+  private static String impactText(String key, Object... parameters) {
+    return text(COPY + "impact." + key, parameters);
   }
 
   @ExceptionHandler(Exception.class)

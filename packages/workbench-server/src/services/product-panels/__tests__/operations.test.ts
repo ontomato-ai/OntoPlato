@@ -77,7 +77,7 @@ vi.mock("../current",()=>({
   },
 }));
 import {
-  dispatchHumanPanelOperation, inspectPanelOperationImpact, ownPanelSettings,
+  cancelHumanPanelOperation, dispatchHumanPanelOperation, inspectPanelOperationImpact, ownPanelSettings,
   prepareHumanPanelOperation, projectPanelOperationIntent, readPanelOperation, readPanelOperationDescriptor,
 } from "../operations";
 import { productCatalogServerOperations } from "../catalog-operations";
@@ -390,6 +390,57 @@ it.each([
   expect(await dispatchHumanPanelOperation(owner, credentials, intentId)).toMatchObject({ outcome: { kind, ...fields } });
   expect(intents.get(intentId)?.outcome).toMatchObject({ kind, ...fields });
   expect(ownerWrites()).toHaveLength(1);
+});
+
+it.each(["human", "agent"])("keeps the Java model usage partial refusal in the %s dispatch", async actor => {
+  const objectType = "platform:ModelUsage";
+  const target = { kind: "object", objectType, primaryKey: "domain" } as const;
+  const call = {
+    target,
+    input: { values: { defaultSelection: { modelId: "alternate" }, taskSelections: { retrieval: { modelId: null } } },
+      submittedFields: ["/defaultSelection", "/taskSelections/retrieval"] },
+  };
+  const request = { applicationId: "A", useId: "tasks", operationId: "form.save", call };
+  mocks.panel.mockResolvedValue({
+    id: "P", manifest: { state: { usage: { type: { kind: "object", objectType } } },
+      members: { form: { target: { projectionId: "form" }, inputs: { usage: { state: "usage" } } } } },
+  });
+  mocks.projection.mockResolvedValue({ id: "form", name: "Model usage", componentId: "ObjectForm",
+    binding: { kind: "PlatformObjectType", id: objectType }, inputs: { usage: { kind: "object", objectType } } });
+  const receipt = {
+    kind: "refusal", code: "OBJECT_FORBIDDEN", message: "Edit permission is required",
+    errors: [{ field: "/taskSelections/retrieval", code: "invalid_option", message: "Edit permission is required" }],
+    savedFields: { "/defaultSelection": { modelId: "alternate" } },
+    affected: { objects: [{ objectType, primaryKey: "domain" }], objectTypes: [objectType] },
+  };
+  const write = vi.fn(() => Response.json(receipt));
+  vi.stubGlobal("fetch", vi.fn(async (url, init) => {
+    const path = new URL(url).pathname;
+    if (path === "/internal/panel/model-settings/impact/save-usage") {
+      expect(JSON.parse(init.body)).toEqual({ calls: [call] });
+      return Response.json({ success: true, data: {
+        summary: "Set the domain default to alternate.", total: 1,
+        objects: [{ target: { objectType, primaryKey: "domain" }, label: "Model usage" }],
+      } });
+    }
+    expect(path).toBe("/internal/panel/model-settings/save-usage");
+    expect(JSON.parse(init.body)).toEqual(call);
+    return write();
+  }));
+  if (actor === "human") {
+    const { intentId } = await prepareHumanPanelOperation(owner, credentials, request);
+    expect(await cancelHumanPanelOperation(owner, intentId, { code: "CANCELLED", message: "Cancelled" }))
+      .toMatchObject({ cancelled: true });
+    expect(write).not.toHaveBeenCalled();
+  }
+  const preparation = actor === "agent"
+    ? await prepareLiveAction({ ...request, intentId: uuid(94) })
+    : await prepareHumanPanelOperation(owner, credentials, request);
+  expect(preparation.confirmation.kind).toBe("impact");
+  expect(await dispatchHumanPanelOperation(owner, credentials, preparation.intentId))
+    .toMatchObject({ outcome: receipt });
+  expect(intents.get(preparation.intentId)?.outcome).toEqual(receipt);
+  expect(write).toHaveBeenCalledTimes(1);
 });
 
 it("dispatches a manual trigger with the claimed intent UUID and propagates the owner completion", async () => {

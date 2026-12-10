@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import * as panelCheck from "@ontomato/contracts/panel-check";
 import { platformTypeTableEntrySchema } from "@ontomato/contracts/platform-type-table";
@@ -16,9 +16,8 @@ import {
   REBUILD_VECTORS,
   TEST_MODEL_CONNECTION,
 } from "@ontomato/contracts/platform-object-types";
-import type { ModelDescription, ModelSettingsData, OntologyAgentModel } from "@ontomato/contracts/model-settings";
-import { panelFormDescriptionSchema, type PanelFormValues } from "@ontomato/contracts/panel-projection";
-import { en } from "../../../i18n/locales/en";
+import type { ModelDescription, ModelSettingsData } from "@ontomato/contracts/model-settings";
+import { panelFormDescriptionSchema } from "@ontomato/contracts/panel-projection";
 import {
   modelSettingsDataReadRegistrations,
   modelSettingsServerOperations,
@@ -28,28 +27,15 @@ import { platformTypeEntries } from "../../product-panels/type-table";
 import { validateBuiltinProductReferences } from "../../product-panels/references";
 import type { RegisteredDataReadContext } from "../../product-panels/registered-data-read";
 import { validateProjectionComponent } from "../../product-panels/component-catalogue";
+import { describeServerOperation, registeredPanelOperation } from "../../product-panels/server-operations";
 import type {
   PanelImpactInspector,
   PanelOperationHost,
   PanelOperationTarget,
-  PanelReadServerOperation,
   SinglePanelOperationOutcome,
 } from "../../product-panels/server-operations";
 
 vi.mock("../../assistant/skills", () => ({}));
-const checkChatModelSelections = vi.hoisted(() => vi.fn());
-vi.mock("../../../infrastructure/agent-runtime/client", () => ({
-  RuntimeClient: class {
-    checkChatModelSelections = checkChatModelSelections;
-  },
-}));
-
-const readModelDescription = vi.hoisted(() => vi.fn());
-vi.mock("../../product-panels/java-panel-reads", async importOriginal => ({
-  ...await importOriginal<typeof import("../../product-panels/java-panel-reads")>(),
-  readViaJava: readModelDescription,
-}));
-
 const directory: ModelDescription = {
   match: "exact",
   providerId: "deepseek",
@@ -77,10 +63,7 @@ const actor = {
 };
 
 let storedSettings: ModelSettingsData;
-let storedAgents: OntologyAgentModel[];
 let storedRebuild: Record<string, unknown>;
-let savedBodies: unknown[];
-let savedAgentModels: Array<{ id: string; body: unknown }>;
 
 function makeHost(): PanelOperationHost {
   return {
@@ -110,21 +93,7 @@ function writeOp(id: string): TargetedWriteOp {
   return found as TargetedWriteOp;
 }
 
-function readOp(id: string): PanelReadServerOperation {
-  const found = modelSettingsServerOperations.find((entry) => entry.handlerRef === id);
-  if (!found || found.effect !== "read") throw new Error(`Missing read operation ${id}`);
-  return found;
-}
-
-beforeAll(() => {
-});
-
 beforeEach(() => {
-  savedBodies = [];
-  savedAgentModels = [];
-  checkChatModelSelections.mockReset().mockImplementation(async (selections: { modelId: string }[]) =>
-    selections.map(({ modelId }) => ({ modelAllowed: storedSettings.models[modelId]?.type === "chat", reasoningAllowed: true })));
-  readModelDescription.mockReset().mockResolvedValue({ results: [{ status: "ready", payload: { description: directory, preview: [] } }] });
   storedSettings = {
     providers: { openai: { requiresApiBase: false, supportsEmbeddings: true } },
     defaultContextWindow: 262144,
@@ -164,51 +133,9 @@ beforeEach(() => {
     defaultModel: "gpt-4o",
     embeddingModel: "embed-3",
   };
-  storedAgents = [
-    { id: "11111111-1111-4111-8111-111111111111", kind: "quality", applicationId: null, name: "Question quality check", modelSelection: { modelId: "gpt-4o" } },
-    { id: "22222222-2222-4222-8222-222222222222", kind: "describe", applicationId: null, name: "Program description", modelSelection: { modelId: null } },
-    { id: "33333333-3333-4333-8333-333333333333", kind: "explain", applicationId: null, name: "Action explanation", modelSelection: { modelId: null } },
-    { id: "44444444-4444-4444-8444-444444444444", kind: "metric", applicationId: null, name: "Metric crystallization", modelSelection: { modelId: null } },
-    { id: "dd3b91b9-9214-4aa6-9937-fb07fd37b232", kind: "retrieval", applicationId: null, name: "Data retrieval", modelSelection: { modelId: "gpt-4o" } },
-  ];
   storedRebuild = { configured: true, state: "PENDING", total: 10, done: 0, error: null, canRebuild: true };
 
   mockFetch.mockImplementation(async (path: string, init?: FetchInit) => {
-    if (path === "/api/data-query/model-settings" && init?.method === "GET") {
-      return Response.json({ success: true, data: storedSettings });
-    }
-    if (path === "/api/data-query/model-settings/save" && init?.method === "POST") {
-      const body = JSON.parse(String(init.body));
-      savedBodies.push(body);
-      storedSettings = { ...structuredClone(body), descriptions: storedSettings.descriptions,
-        providers: storedSettings.providers, defaultContextWindow: storedSettings.defaultContextWindow };
-      for (const connection of Object.values(storedSettings.connections)) {
-        if (connection.apiKey) connection.apiKey = `******${connection.apiKey.slice(-4)}`;
-      }
-      return Response.json({ success: true, data: storedSettings });
-    }
-    if (path === "/api/data-query/model-settings/discover" && init?.method === "POST") {
-      return Response.json({ success: true, data: { models: [{ id: "gpt-4o" }, { id: "gpt-4.1" }] } });
-    }
-    if (path === "/api/data-query/model-settings/test" && init?.method === "POST") {
-      const body = JSON.parse(String(init.body));
-      if (body.model.type === "embedding") {
-        return Response.json({ success: true, data: { type: "embedding", dimensions: body.model.dimensions } });
-      }
-      return Response.json({ success: true, data: { type: "chat", content: "pong" } });
-    }
-    if (path === "/api/data-query/ontology/ai/agent-models" && init?.method === "GET") {
-      return Response.json({ success: true, data: { agents: storedAgents } });
-    }
-    if (path.startsWith("/api/data-query/ontology/ai/agent-models/") && init?.method === "PUT") {
-      const id = decodeURIComponent(path.slice("/api/data-query/ontology/ai/agent-models/".length));
-      const body = JSON.parse(String(init.body)) as { modelSelection: { modelId: string | null } };
-      savedAgentModels.push({ id, body });
-      const target = storedAgents.find((agent) => agent.id === id);
-      if (!target) return Response.json({ success: false, message: "Not found" }, { status: 404 });
-      target.modelSelection = body.modelSelection;
-      return Response.json({ success: true, data: target });
-    }
     if (path === "/api/data-query/businessConfig/vectorRebuildStatus") {
       return Response.json({ success: true, data: storedRebuild });
     }
@@ -224,68 +151,8 @@ beforeEach(() => {
   });
 });
 
-describe("model settings owner writes, impact confirmation, and draft reads", () => {
-  it("reports the identity of a newly created model connection", async () => {
-    const save = writeOp(`${MODEL_CONNECTION}.save`);
-    const outcome = await save.execute(makeHost(), { kind: "draft" }, {
-      values: { name: "openai-backup", provider: "openai", apiKey: "sk-backup" },
-    }, "intent-1");
-    expect(outcome).toMatchObject({ kind: "success", created: { objectType: MODEL_CONNECTION, primaryKey: "openai-backup" } });
-  });
-
-  it("refuses to create a connection with a blank API key", async () => {
-    const save = writeOp(`${MODEL_CONNECTION}.save`);
-    const outcome = await save.execute(makeHost(), { kind: "draft" }, {
-      values: { name: "openai-backup", provider: "openai", apiKey: "" },
-    }, "intent-1");
-    expect(outcome).toMatchObject({
-      kind: "refusal",
-      code: "INVALID_CONNECTION",
-      errors: [expect.objectContaining({ field: "/apiKey", message: expect.stringMatching(/API key.*required/i) })],
-    });
-    expect(savedBodies).toHaveLength(0);
-  });
-
-  it("localizes a blank API key in the actor's language using the validation issue key", async () => {
-    const save = writeOp(`${MODEL_CONNECTION}.save`);
-    const outcome = await save.execute({ ...makeHost(), locale: "zh-CN" }, { kind: "draft" }, {
-      values: { name: "openai-backup", provider: "openai", apiKey: "" },
-    }, "idempotency-key");
-    expect(outcome).toMatchObject({
-      kind: "refusal",
-      errors: [expect.objectContaining({ field: "/apiKey", message: "请填写 API 密钥。" })],
-    });
-    expect(JSON.stringify(outcome)).not.toContain("An API key is required");
-  });
-
-  it("localizes connection and embedding dimension validation errors in zh-CN and skips untouched fields on create-form refresh", async () => {
-    const zhHost = { ...makeHost(), locale: "zh-CN" };
-    const saveConn = writeOp(`${MODEL_CONNECTION}.save`);
-    const blankConn = await saveConn.execute(zhHost, { kind: "draft" }, {
-      values: { name: "", provider: "openai", apiKey: "" },
-    }, "intent-zh-conn");
-    expect(blankConn).toMatchObject({
-      kind: "refusal",
-      code: "INVALID_CONNECTION",
-      errors: [
-        { field: "/name", code: "required", message: "此项必填。" },
-        { field: "/apiKey", code: "required", message: "请填写 API 密钥。" },
-      ],
-    });
-
-    const saveModel = writeOp(`${MODEL_ENTRY}.save`);
-    const blankDimensions = await saveModel.execute(
-      zhHost,
-      { kind: "object", objectType: MODEL_ENTRY, primaryKey: "embed-3" },
-      { values: { dimensions: null } },
-      "intent-zh-dim",
-    );
-    expect(blankDimensions).toMatchObject({
-      kind: "refusal",
-      code: "INVALID_MODEL",
-      errors: [{ field: "/dimensions", code: "required", message: "此项必填。" }],
-    });
-
+describe("model settings form reads and vector actions", () => {
+  it("localizes required fields when refreshing a model form draft", async () => {
     // Create-model form draft refresh and refreshOnChange on /capabilities must not show /name required error.
     const createModelReg = modelSettingsDataReadRegistrations.find(
       item => item.typeId === MODEL_CONNECTION && item.method === "createModelForm",
@@ -311,106 +178,6 @@ describe("model settings owner writes, impact confirmation, and draft reads", ()
     expect((await renderCreateModel({ values: { name: "", model: "", type: "chat" }, changedField: null })).errors).toContainEqual(
       { field: "/name", code: "required", message: "此项必填。" },
     );
-  });
-
-  it.each([
-    { input: "omitted", values: {}, apiKey: "******1234" },
-    { input: "blank", values: { apiKey: "" }, apiKey: "******1234" },
-    { input: "replaced", values: { apiKey: "sk-replacement" }, apiKey: "sk-replacement" },
-  ])("saves connection edits with the API key $input", async ({ values, apiKey }) => {
-    const saveConn = writeOp(`${MODEL_CONNECTION}.save`);
-    const outcome = await saveConn.execute(
-      makeHost(),
-      { kind: "object", objectType: MODEL_CONNECTION, primaryKey: "openai-main" },
-      { values: { ...values, apiBase: "https://proxy.example.com/v1" } },
-      "intent-1",
-    );
-    expect(outcome).toMatchObject({ kind: "success", data: { id: "openai-main" } });
-    expect(JSON.stringify(outcome)).not.toContain(apiKey);
-    expect(savedBodies).toHaveLength(1);
-    expect((savedBodies[0] as ModelSettingsData).connections["openai-main"]).toMatchObject({
-      provider: "openai",
-      apiBase: "https://proxy.example.com/v1",
-      apiKey,
-    });
-  });
-
-  it("inspects impact before deleting a connection or model and clears affected defaults on execute", async () => {
-    const deleteConn = writeOp(DELETE_MODEL_CONNECTION);
-    const impact = await deleteConn.inspectImpact!.inspect(makeHost(), [
-      { target: { kind: "object", objectType: MODEL_CONNECTION, primaryKey: "openai-main" }, input: {} },
-    ]);
-    expect(impact?.summary).toContain("gpt-4o");
-    expect(impact?.summary).toContain("embed-3");
-    expect(impact?.summary).toContain("Question quality check");
-
-    const outcome = await deleteConn.execute(
-      makeHost(),
-      { kind: "object", objectType: MODEL_CONNECTION, primaryKey: "openai-main" },
-      {},
-      "intent-2",
-    );
-    expect(outcome.kind).toBe("success");
-    expect(storedSettings.connections["openai-main"]).toBeUndefined();
-    expect(storedSettings.models["gpt-4o"]).toBeUndefined();
-    expect(storedSettings.defaultModel).toBeNull();
-    expect(storedSettings.embeddingModel).toBeNull();
-  });
-
-  it("adds, renames, and deletes models with default retargeting", async () => {
-    const addModel = writeOp(ADD_MODEL_ENTRY);
-    const added = await addModel.execute(
-      makeHost(),
-      { kind: "object", objectType: MODEL_CONNECTION, primaryKey: "openai-main" },
-      { values: { name: "gpt-4.1", model: "gpt-4.1", type: "chat", contextWindow: 262144 } },
-      "intent-3",
-    );
-    expect(added).toMatchObject({ kind: "success", created: { objectType: MODEL_ENTRY, primaryKey: "gpt-4.1" } });
-    expect(storedSettings.models["gpt-4.1"]).toMatchObject({ connection: "openai-main", type: "chat", contextWindow: 262144 });
-
-    const editModel = writeOp(`${MODEL_ENTRY}.save`);
-    const editImpact = await editModel.inspectImpact!.inspect(makeHost(), [
-      { target: { kind: "object", objectType: MODEL_ENTRY, primaryKey: "gpt-4o" }, input: { values: { name: "gpt-4o-renamed" } } },
-    ]);
-    expect(editImpact?.summary).toContain("Question quality check");
-
-    const renamed = await editModel.execute(
-      makeHost(),
-      { kind: "object", objectType: MODEL_ENTRY, primaryKey: "gpt-4o" },
-      { values: { name: "gpt-4o-renamed" } },
-      "intent-4",
-    );
-    // The provider's own reads (its model count and names) follow its model, so the receipt names it too.
-    expect(renamed).toMatchObject({
-      kind: "success",
-      affected: {
-        objects: [
-          { objectType: MODEL_ENTRY, primaryKey: "gpt-4o-renamed" },
-          { objectType: MODEL_CONNECTION, primaryKey: "openai-main" },
-        ],
-      },
-    });
-    expect(storedSettings.defaultModel).toBe("gpt-4o-renamed");
-    expect(storedSettings.models["gpt-4o"]).toBeUndefined();
-
-    const deleteModel = writeOp(DELETE_MODEL_ENTRY);
-    const deleted = await deleteModel.execute(
-      makeHost(),
-      { kind: "object", objectType: MODEL_ENTRY, primaryKey: "gpt-4o-renamed" },
-      {},
-      "intent-5",
-    );
-    expect(deleted).toMatchObject({
-      kind: "success",
-      affected: {
-        objects: [
-          { objectType: MODEL_ENTRY, primaryKey: "gpt-4o-renamed" },
-          { objectType: MODEL_CONNECTION, primaryKey: "openai-main" },
-        ],
-        removed: [{ objectType: MODEL_ENTRY, primaryKey: "gpt-4o-renamed" }],
-      },
-    });
-    expect(storedSettings.defaultModel).toBeNull();
   });
 
   it("displays directory values and lets a restored field follow the next directory match", async () => {
@@ -491,163 +258,7 @@ describe("model settings owner writes, impact confirmation, and draft reads", ()
     expect(chat.fields.some(field => field.path === "/sendDimensions")).toBe(false);
   });
 
-  it("saves an embedding model's sendDimensions switch while keeping its dimensions", async () => {
-    const editModel = writeOp(`${MODEL_ENTRY}.save`);
-    const result = await editModel.execute(
-      makeHost(),
-      { kind: "object", objectType: MODEL_ENTRY, primaryKey: "embed-3" },
-      { values: { sendDimensions: false } },
-      "embedding-dimensions-switch",
-    );
-    expect(result.kind).toBe("success");
-    expect(storedSettings.models["embed-3"]).toMatchObject({ dimensions: 1536, sendDimensions: false });
-  });
-
-  it("saves a chat model's complete response mode", async () => {
-    const editModel = writeOp(`${MODEL_ENTRY}.save`);
-    const result = await editModel.execute(
-      makeHost(),
-      { kind: "object", objectType: MODEL_ENTRY, primaryKey: "gpt-4o" },
-      { values: { responseMode: "complete" } },
-      "chat-response-mode",
-    );
-    expect(result.kind).toBe("success");
-    expect(storedSettings.models["gpt-4o"]).toMatchObject({ type: "chat", responseMode: "complete" });
-  });
-
-  it("compares submitted values with the owner's current directory before saving", async () => {
-    const editModel = writeOp(`${MODEL_ENTRY}.save`);
-    const target = { kind: "object" as const, objectType: MODEL_ENTRY, primaryKey: "gpt-4o" };
-    const saved = await editModel.execute(makeHost(), target, { values: {
-      model: "deepseek-v4-flash",
-      capabilities: ["toolUse", "reasoning"], reasoningLevels: ["low", "none"],
-      reasoningWire: directory.directoryWire!.ref,
-      directoryValues: { capabilities: [], reasoningLevels: [], reasoningWire: "stale" },
-    } }, "directory-values");
-    expect(saved.kind).toBe("success");
-    expect(storedSettings.models["gpt-4o"]).not.toHaveProperty("overrides");
-    expect(readModelDescription).toHaveBeenCalledWith(actor.owner, expect.arrayContaining([
-      expect.objectContaining({ call: expect.objectContaining({ parameters: expect.objectContaining({
-        target: { kind: "model", name: "gpt-4o" }, model: expect.objectContaining({ model: "deepseek-v4-flash" }),
-      }) }) }),
-    ]), actor.credentials);
-  });
-
-  it("writes only explicit overrides and rejects non-object request patches", async () => {
-    const editModel = writeOp(`${MODEL_ENTRY}.save`);
-    const target = { kind: "object" as const, objectType: MODEL_ENTRY, primaryKey: "gpt-4o" };
-    const malformed = await editModel.execute(makeHost(), target,
-      { values: { additionalRequestParameters: "[]" } }, "invalid-patch");
-    expect(malformed).toMatchObject({ kind: "refusal", errors: [{ field: "/additionalRequestParameters" }] });
-    const edited = await editModel.execute(makeHost(), target, {
-      values: { capabilities: [], reasoningLevels: [], additionalRequestParameters: '{"stop":[null],"stream_options":null}' },
-    }, "explicit-overrides");
-    expect(edited.kind).toBe("success");
-    expect(storedSettings.models["gpt-4o"]).toMatchObject({
-      overrides: { capabilities: [], reasoningLevels: [] },
-      additionalRequestParameters: { stop: [null], stream_options: null },
-      extraHeaders: { "X-Org": "demo" },
-    });
-    const restored = await editModel.execute(makeHost(), target,
-      { values: { capabilities: null, reasoningLevels: null } }, "restore-overrides");
-    expect(restored.kind).toBe("success");
-    expect(storedSettings.models["gpt-4o"]).not.toHaveProperty("overrides");
-  });
-
-  it.each<{ description: string; values: PanelFormValues }>([
-    { description: "omitted defaults", values: {} },
-    { description: "null defaults", values: { defaultSelection: { modelId: null }, embeddingModel: null } },
-    { description: "explicit @none defaults", values: { defaultSelection: { modelId: null }, embeddingModel: "@none" } },
-  ])("clears stored model selections when saving $description", async ({ values }) => {
-    const saveUsage = writeOp(`${MODEL_USAGE}.save`);
-    const result = await saveUsage.execute(
-      makeHost(),
-      { kind: "object", objectType: MODEL_USAGE, primaryKey: "domain" },
-      { values, submittedFields: ["/defaultSelection", "/embeddingModel"] },
-      "intent-clear",
-    );
-    expect(result).toMatchObject({ kind: "success" });
-    expect(result.kind === "success" && result.data).toMatchObject({
-      defaultSelection: { modelId: null },
-      embeddingModel: "@none",
-      taskSelections: expect.objectContaining({ quality: { modelId: "gpt-4o" } }),
-    });
-    expect(savedBodies).toEqual([expect.objectContaining({ defaultModel: null, embeddingModel: null })]);
-  });
-
-  it("writes reasoning-only changes, refuses a level of its own while following, and clears the override", async () => {
-    storedSettings.descriptions = { "gpt-4o": directory, "claude-sonnet": directory };
-    const saveUsage = writeOp(`${MODEL_USAGE}.save`);
-    const target = { kind: "object", objectType: MODEL_USAGE, primaryKey: "domain" } as const;
-    const save = (values: PanelFormValues, submittedFields: string[]) =>
-      saveUsage.execute(makeHost(), target, { values, submittedFields }, "selection");
-
-    expect((await save({
-      defaultSelection: { modelId: "gpt-4o", reasoningLevel: "low" },
-      taskSelections: { retrieval: { modelId: "gpt-4o", reasoningLevel: "none" } },
-    }, ["/defaultSelection", "/taskSelections/retrieval"])).kind).toBe("success");
-    expect(savedBodies).toEqual([expect.objectContaining({ defaultModel: "gpt-4o", defaultReasoningLevel: "low" })]);
-    expect(savedAgentModels.at(-1)?.body).toEqual({ modelSelection: { modelId: "gpt-4o", reasoningLevel: "none" } });
-
-    // Following the domain default takes its level too: a level of its own, even "default", is refused on the field.
-    const saved = savedAgentModels.length;
-    for (const reasoningLevel of ["none", "default"]) {
-      const following = await save({ taskSelections: { retrieval: { modelId: null, reasoningLevel } } }, ["/taskSelections/retrieval"]);
-      expect(following).toMatchObject({ kind: "refusal", errors: [{
-        field: "/taskSelections/retrieval", code: "invalid_option", message: en["panels.modelSettings.usage.followLevelUnavailable"],
-      }] });
-    }
-    expect(savedAgentModels).toHaveLength(saved);
-
-    expect((await save({}, ["/taskSelections/retrieval"])).kind).toBe("success");
-    expect(savedAgentModels.at(-1)?.body).toEqual({ modelSelection: { modelId: null } });
-
-    const refused = await save({ taskSelections: { retrieval: { modelId: "gpt-4o", reasoningLevel: "max" } } }, ["/taskSelections/retrieval"]);
-    expect(refused).toMatchObject({ kind: "refusal", errors: [{ field: "/taskSelections/retrieval", code: "invalid_option" }] });
-  });
-
-  it("preserves an unsubmitted embedding selection in the impact preview and save", async () => {
-    const saveUsage = writeOp(`${MODEL_USAGE}.save`);
-    const host = makeHost();
-    const target = { kind: "object", objectType: MODEL_USAGE, primaryKey: "domain" } as const;
-    const input = { values: { defaultSelection: { modelId: "claude-sonnet" } }, submittedFields: ["/defaultSelection"] };
-
-    const fullImpact = await saveUsage.inspectImpact!.inspect(host, [{
-      target,
-      input: { values: { defaultSelection: { modelId: "claude-sonnet" }, embeddingModel: "embed-3" } },
-    }]);
-    expect(fullImpact).not.toBeNull();
-    expect(await saveUsage.inspectImpact!.inspect(host, [{ target, input }])).toEqual(fullImpact);
-
-    expect((await saveUsage.execute(host, target, input, "intent-partial")).kind).toBe("success");
-    expect(savedBodies).toEqual([expect.objectContaining({ defaultModel: "claude-sonnet", embeddingModel: "embed-3" })]);
-  });
-
-  it("confirms default chat/embedding changes and vector rebuild actions", async () => {
-    const saveUsage = writeOp(`${MODEL_USAGE}.save`);
-    const impact = await saveUsage.inspectImpact!.inspect(makeHost(), [
-      {
-        target: { kind: "object", objectType: MODEL_USAGE, primaryKey: "domain" },
-        input: { values: { defaultSelection: { modelId: "claude-sonnet" }, embeddingModel: null } },
-      },
-    ]);
-    expect(impact?.summary).toContain("claude-sonnet");
-    expect(impact?.summary).toContain("embedding");
-
-    const saved = await saveUsage.execute(
-      makeHost(),
-      { kind: "object", objectType: MODEL_USAGE, primaryKey: "domain" },
-      { values: { defaultSelection: { modelId: "claude-sonnet" }, embeddingModel: null } },
-      "intent-6",
-    );
-    // A provider's model rows tag the domain's default models, so lists of models follow the save.
-    expect(saved).toMatchObject({
-      kind: "success",
-      affected: { objects: [{ objectType: MODEL_USAGE, primaryKey: "domain" }], objectTypes: [MODEL_USAGE, MODEL_CONNECTION, MODEL_ENTRY] },
-    });
-    expect(storedSettings.defaultModel).toBe("claude-sonnet");
-    expect(storedSettings.embeddingModel).toBeNull();
-
+  it("confirms and dispatches vector rebuild actions", async () => {
     const rebuild = writeOp(REBUILD_VECTORS);
     const rebuildImpact = await rebuild.inspectImpact!.inspect(makeHost(), [
       { target: { kind: "object", objectType: MODEL_USAGE, primaryKey: "domain" }, input: {} },
@@ -659,53 +270,62 @@ describe("model settings owner writes, impact confirmation, and draft reads", ()
     expect((await pause.execute(makeHost(), { kind: "object", objectType: MODEL_USAGE, primaryKey: "domain" }, {}, "intent-8")).kind).toBe("success");
   });
 
-  it.each<{ input: string; values: PanelFormValues; apiKey: string }>([
-    { input: "omitted", values: {}, apiKey: "******1234" },
-    { input: "blank", values: { apiKey: "" }, apiKey: "******1234" },
-    { input: "replaced", values: { apiKey: "sk-unsaved" }, apiKey: "sk-unsaved" },
-  ])("discovers and tests models with the draft API key $input", async ({ values, apiKey }) => {
-    const draft = { name: "openai-main", provider: "openai", apiBase: "https://proxy.example.com/v1", ...values };
-    const discover = readOp(DISCOVER_MODEL_CONNECTION);
-    const discovered = await discover.execute(makeHost(), {
-      target: undefined,
-      input: { draft, parameters: {} },
-    });
-    expect(discovered).toEqual({ kind: "json", value: { models: [{ id: "gpt-4o" }, { id: "gpt-4.1" }] } });
-    const discoveryCall = mockFetch.mock.calls.at(-1)!;
-    expect(discoveryCall[0]).toBe("/api/data-query/model-settings/discover");
-    expect(JSON.parse(String((discoveryCall[1] as FetchInit).body))).toMatchObject({
-      connectionName: draft.name,
-      connection: { apiKey, apiBase: draft.apiBase },
-    });
+});
 
-    const test = readOp(TEST_MODEL_CONNECTION);
-    const tested = await test.execute(makeHost(), {
-      target: undefined,
-      input: { draft, parameters: { modelName: "gpt-4o" } },
-    });
-    expect(tested).toEqual({ kind: "json", value: { type: "chat", content: "pong" } });
-    const lastCall = mockFetch.mock.calls.at(-1)!;
-    expect(lastCall[0]).toBe("/api/data-query/model-settings/test");
-    expect(JSON.parse(String((lastCall[1] as FetchInit).body))).toMatchObject({
-      connectionName: draft.name,
-      connection: { apiKey, apiBase: draft.apiBase },
-    });
+describe("registered Java model settings operations", () => {
+  const forms = [`${MODEL_CONNECTION}.save`, ADD_MODEL_ENTRY, `${MODEL_ENTRY}.save`, `${MODEL_USAGE}.save`];
+  const actionIds = [DELETE_MODEL_CONNECTION, DELETE_MODEL_ENTRY, TEST_MODEL_CONNECTION, DISCOVER_MODEL_CONNECTION];
+
+  it.each([...forms, ...actionIds])("describes %s with the Java owner's eight locale labels", async id => {
+    const { handler } = registeredPanelOperation(id)!;
+    expect(handler.declared).toBeDefined();
+    for (const locale of ["en", "zh-CN", "zh-TW", "ja", "ar", "fr", "de", "it"]) {
+      const descriptor = await describeServerOperation(handler, locale, "modelSettings");
+      expect(descriptor.handlerRef).toBe(id);
+      expect(descriptor.label).not.toBe(handler.labelKey);
+      expect(descriptor.label.length).toBeGreaterThan(0);
+      expect(descriptor.kind).toBe(forms.includes(id) ? "form.save" : "action");
+    }
   });
 
-  it("tests a model directly from a declarative ObjectList row action without a form draft", async () => {
-    const test = readOp(TEST_MODEL_CONNECTION);
-    const tested = await test.execute(makeHost(), {
-      target: undefined,
-      input: { modelName: "embed-3" },
+  it("reports the created entry and refreshes the selected provider", async () => {
+    const { handler } = registeredPanelOperation(ADD_MODEL_ENTRY)!;
+    if (handler.kind !== "form.save") throw new Error("Expected the add-model form");
+    const target = { kind: "object", objectType: MODEL_CONNECTION, primaryKey: "provider" } as const;
+    const input = { values: { name: "new-model", type: "chat" }, submittedFields: ["/name", "/type"] };
+    const request = vi.fn(async () => Response.json({ kind: "success", data: { id: "new-model", connection: "provider" } }));
+    expect(await handler.execute({ ...makeHost(), request }, target, input, "model-add")).toEqual({
+      kind: "success",
+      data: { id: "new-model" },
+      created: { objectType: MODEL_ENTRY, primaryKey: "new-model" },
+      affected: {
+        objects: [{ objectType: MODEL_CONNECTION, primaryKey: "provider" }],
+        objectTypes: [MODEL_CONNECTION, MODEL_ENTRY, MODEL_USAGE],
+      },
     });
-    expect(tested).toEqual({ kind: "json", value: { type: "embedding", dimensions: 1536 } });
-    const lastCall = mockFetch.mock.calls.at(-1)!;
-    expect(lastCall[0]).toBe("/api/data-query/model-settings/test");
-    expect(JSON.parse(String((lastCall[1] as FetchInit).body))).toMatchObject({
-      connectionName: "openai-main",
-      connection: { provider: "openai", apiKey: "******1234" },
-      model: { connection: "openai-main", model: "text-embedding-3-small", type: "embedding", dimensions: 1536 },
-    });
+    expect(request).toHaveBeenCalledWith("/api/data-query/internal/panel/model-settings/add-model", expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify({ target, input }),
+    }));
+  });
+
+  it("passes the Java usage refusal through with confirmed fields and the actual refresh targets", async () => {
+    const { handler } = registeredPanelOperation(`${MODEL_USAGE}.save`)!;
+    if (handler.kind !== "form.save") throw new Error("Expected the model usage form");
+    const target = { kind: "object", objectType: MODEL_USAGE, primaryKey: "domain" } as const;
+    const receipt = {
+      kind: "refusal",
+      code: "OBJECT_FORBIDDEN",
+      message: "Edit permission is required",
+      errors: [{ field: "/taskSelections/retrieval", code: "invalid_option", message: "Edit permission is required" }],
+      savedFields: { "/defaultSelection": { modelId: "new-model" } },
+      affected: {
+        objects: [{ objectType: MODEL_USAGE, primaryKey: "domain" }],
+        objectTypes: [MODEL_USAGE, MODEL_CONNECTION, MODEL_ENTRY],
+      },
+    };
+    const request = vi.fn(async () => Response.json(receipt));
+    expect(await handler.execute({ ...makeHost(), request }, target, { values: {} }, "model-usage")).toEqual(receipt);
   });
 });
 

@@ -1,6 +1,7 @@
 package io.ontomato.dataengine.paneloperations;
 
 import io.ontomato.dataengine.controller.AdminController;
+import io.ontomato.dataengine.controller.ModelSettingsController;
 import io.ontomato.dataengine.controller.BusinessConfigController;
 import io.ontomato.dataengine.controller.WorkflowPanelOperations;
 import io.ontomato.dataengine.controller.sys.GovernanceOperationDeclarations;
@@ -16,7 +17,7 @@ final class PanelOperationOwners {
         return Stream.of(GovernanceOperationDeclarations.declarations(),
                 BusinessConfigController.panelOperationDeclarations(), WorkflowPanelOperations.declarations(),
                 TriggerOperationDeclarations.declarations(),
-                AdminController.businessKnowledgePanelOperations())
+                AdminController.businessKnowledgePanelOperations(), ModelSettingsController.panelOperationDeclarations())
                 .flatMap(List::stream).toList();
     }
 }
