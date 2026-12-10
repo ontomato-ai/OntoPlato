@@ -16,7 +16,11 @@ import {
   type PanelRecord,
   type PanelRecordQuery,
 } from "@ontomato/contracts/panel-projection";
-import { panelOwnerOperationDescriptorSchema } from "@ontomato/contracts/panel-operations";
+import {
+  describePanelOperationFromDeclaration,
+  panelOperationDeclarationSchema,
+  type PanelOwnerOperationDescriptor,
+} from "@ontomato/contracts/panel-operations";
 import {
   ATTRIBUTE,
   DELETE_ATTRIBUTE,
@@ -27,14 +31,13 @@ import {
   SET_PRIMARY_KEY,
 } from "@ontomato/contracts/platform-object-types";
 import { config } from "../../config/application";
-import { tForLocale } from "../../i18n";
-import { cachedZodToJsonSchema } from "../../utils/zod-json-schema";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import { BackendResponseError, backendGet, backendPost, buildBackendHeaders } from "../../utils/backend-client";
 import { HttpError } from "../../utils/errors";
 
 import type { ProductOwner } from "../product-governance/service-authentication";
-import type { PanelWriteServerOperation } from "../product-panels/server-operations";
+import { operationTextFor } from "../product-panels/owner-operation";
+import { ownerOperationCatalog } from "../product-panels/owner-operation-catalog";
 import {
   attributeViewSchema,
   fieldLabelsSchema,
@@ -43,7 +46,6 @@ import {
   type AttributeView,
   type FieldLabels,
 } from "./model-views";
-import { ontologyModelServerOperations } from "./model-operations";
 
 /** Java's form endpoints return fields, values and save metadata without an errors array. */
 const modelFormSchema = panelFormDescriptionSchema.omit({ errors: true });
@@ -58,18 +60,10 @@ export interface OntologyModelFormParams {
   changedField?: string | null;
 }
 
-/** The label key of each action operation the ontology model registers; the rest of its description is the operation's own. */
-const actionLabels = {
-  [DELETE_OBJECT_TYPE]: "panels.ontologyModel.operations.deleteObjectType",
-  [DELETE_ATTRIBUTE]: "panels.ontologyModel.operations.deleteAttribute",
-  [DELETE_RELATIONSHIP]: "panels.ontologyModel.operations.deleteRelationship",
-  [SET_PRIMARY_KEY]: "panels.ontologyModel.operations.setPrimaryKey",
-} as const;
-export type OntologyModelAction = keyof typeof actionLabels;
+export type OntologyModelAction =
+  typeof DELETE_OBJECT_TYPE | typeof DELETE_ATTRIBUTE | typeof DELETE_RELATIONSHIP | typeof SET_PRIMARY_KEY;
 
-type ModelActionOperation = Extract<PanelWriteServerOperation, { kind: "action" }>;
-const modelOperations: readonly PanelWriteServerOperation[] = ontologyModelServerOperations;
-type PanelOwnerOperationDescriptor = z.infer<typeof panelOwnerOperationDescriptorSchema>;
+const operationText = operationTextFor(ownerOperationCatalog.locales);
 
 export interface OntologyModelReadAdapter {
   list(typeId: string, params?: OntologyModelListParams): Promise<PanelRecord[]>;
@@ -282,18 +276,11 @@ export function createOntologyModelReadAdapter(
   }
 
   function describe(handlerRef: OntologyModelAction): PanelOwnerOperationDescriptor {
-    const operation = modelOperations.find((item): item is ModelActionOperation =>
-      item.kind === "action" && item.handlerRef === handlerRef)!;
-    return panelOwnerOperationDescriptorSchema.parse({
-      handlerRef,
-      kind: operation.kind,
-      label: tForLocale(viewer.locale, actionLabels[handlerRef]),
-      effect: operation.effect,
-      batch: operation.batch,
-      target: { source: "input", input: operation.targetInput },
-      inputSchema: cachedZodToJsonSchema(operation.inputSchema, { effectStrategy: "input" }),
-      resultSchema: cachedZodToJsonSchema(operation.resultSchema, { effectStrategy: "input" }),
-      ...(operation.inspectImpact && { inspectImpact: { handlerRef: operation.inspectImpact.handlerRef } }),
+    const operation = ownerOperationCatalog.operations.find(item => item.id === handlerRef)!;
+    return describePanelOperationFromDeclaration(panelOperationDeclarationSchema.strip().parse(operation), {
+      label: operationText(viewer.locale, operation.labelKey),
+      resultSchema: operation.resultSchema,
+      ...(operation.impact && { inspectImpact: { handlerRef: `${handlerRef}.inspect-impact` } }),
     });
   }
 

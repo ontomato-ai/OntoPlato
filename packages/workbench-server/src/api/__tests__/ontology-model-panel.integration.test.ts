@@ -109,10 +109,6 @@ function javaOwner(app: express.Express) {
     if (!model.classes.has(className)) { notFound(res, "OBJECT_TYPE_NOT_FOUND"); return; }
     res.json(objectTypeView(className));
   });
-  app.get("/ontology/model/object-type/deletion-impact", (req, res) => {
-    reader(req);
-    res.json({ relationships: touching(String(req.query.className)).map(relationshipView) });
-  });
   app.get("/ontology/model/attributes", (req, res) => {
     reader(req);
     const className = req.query.className === undefined ? undefined : String(req.query.className);
@@ -141,36 +137,78 @@ function javaOwner(app: express.Express) {
       save: { method: "POST", path: "/ontology/model/object-type/create", bodySchema: { type: "object" } },
     });
   });
-  app.post("/ontology/model/object-type/create", (req, res) => {
+  const panelOperations = "/ontology/model/panel-operations";
+  const identity = (objectType: string, primaryKey: string) => ({ objectType, primaryKey });
+  const objectIdentity = (className: string) => identity(OBJECT_TYPE, className);
+  const receipt = (res: express.Response, value: object, changed: object[], extras = {}) =>
+    res.json({ kind: "success", data: { value, changed, ...extras } });
+  app.post(new RegExp(`^${panelOperations}/platform:ObjectType[.]save/write$`), (req, res) => {
     reader(req);
-    const { className, primaryKeyName, showName, classDesc } = req.body;
+    const { className, primaryKeyName, showName, classDesc } = req.body.input.values;
     if (model.classes.has(className)) {
-      res.status(422).json({ error: { code: "FIELD_VALIDATION_FAILED", message: "Class name: already exists",
-        fields: [{ field: "/values/className", code: "already_exists", message: "Class name already exists" }] } });
+      res.status(422).json({ kind: "refusal", code: "FIELD_VALIDATION_FAILED", message: "Class name: already exists",
+        errors: [{ field: "/className", code: "already_exists", message: "Class name already exists" }] });
       return;
     }
     model.classes.set(className, { showName, classDesc, attrs: [attribute(primaryKeyName, true)] });
-    res.status(201).json(objectTypeView(className));
+    const created = objectIdentity(className);
+    receipt(res, objectTypeView(className), [created], { created });
   });
-  app.post("/ontology/model/object-type/delete", (req, res) => {
+  app.post(`${panelOperations}/${DELETE_OBJECT_TYPE}/label`, (req, res) => {
     reader(req);
-    const removed = touching(req.body.className).map(([name]) => name);
-    removed.forEach(name => model.relationships.delete(name));
-    model.classes.delete(req.body.className);
-    res.json({ relationships: removed });
+    res.json({ success: true, data: { label: classLabel(req.body.id) } });
   });
-  app.post("/ontology/model/attribute/delete", (req, res) => {
+  app.post(`${panelOperations}/${DELETE_OBJECT_TYPE}/impact`, (req, res) => {
     reader(req);
-    const { className, name } = req.body;
+    const { primaryKey } = req.body.calls[0].target;
+    const view = objectTypeView(primaryKey);
+    const objects = [
+      { target: objectIdentity(primaryKey), label: view.displayLabel },
+      ...touching(primaryKey).map(([name, relationship]) => ({
+        target: identity(RELATIONSHIP, name), label: relationship.desc || name,
+      })),
+    ];
+    res.json({ success: true, data: { summary: "Delete object and relationships", objects, total: objects.length } });
+  });
+  app.post(`${panelOperations}/${DELETE_OBJECT_TYPE}/write`, (req, res) => {
+    reader(req);
+    const { primaryKey } = req.body.target;
+    const relationships = touching(primaryKey).map(([name]) => name);
+    relationships.forEach(name => model.relationships.delete(name));
+    model.classes.delete(primaryKey);
+    const removed = [objectIdentity(primaryKey), ...relationships.map(name => identity(RELATIONSHIP, name))];
+    receipt(res, { relationships }, removed, { removed });
+  });
+  const attributeLabel = (id: string) => {
+    const [className, name] = JSON.parse(id);
+    const attr = model.classes.get(className)?.attrs.find(attr => attr.name === name);
+    return `${classLabel(className)} · ${attr?.showName || name}`;
+  };
+  app.post(`${panelOperations}/${DELETE_ATTRIBUTE}/label`, (req, res) => {
+    reader(req);
+    res.json({ success: true, data: { label: attributeLabel(req.body.id) } });
+  });
+  app.post(`${panelOperations}/${DELETE_ATTRIBUTE}/impact`, (req, res) => {
+    reader(req);
+    const { primaryKey } = req.body.calls[0].target;
+    res.json({ success: true, data: { summary: "Delete attribute", total: 1,
+      objects: [{ target: identity(ATTRIBUTE, primaryKey), label: attributeLabel(primaryKey) }] } });
+  });
+  app.post(`${panelOperations}/${DELETE_ATTRIBUTE}/write`, (req, res) => {
+    reader(req);
+    const { primaryKey } = req.body.target;
+    const [className, name] = JSON.parse(primaryKey);
     const user = [...model.relationships].find(([, rel]) =>
       (rel.fromclass === className && rel.fromField === name) || (rel.toclass === className && rel.toField === name));
     if (user) {
-      res.status(409).json({ error: { code: "ATTRIBUTE_IN_USE", message: `Attribute ${name} joins relationship ${user[0]}`, relationships: [user[0]] } });
+      const error = { code: "ATTRIBUTE_IN_USE", message: `Attribute ${name} joins relationship ${user[0]}`, relationships: [user[0]] };
+      res.status(409).json({ kind: "refusal", code: error.code, message: error.message, details: error });
       return;
     }
     const owner = model.classes.get(className)!;
     owner.attrs = owner.attrs.filter(attr => attr.name !== name);
-    res.json({});
+    const removed = identity(ATTRIBUTE, primaryKey);
+    receipt(res, {}, [removed, objectIdentity(className)], { removed: [removed] });
   });
 }
 
