@@ -28,7 +28,7 @@ import { assistantStore } from "../assistant/store";
 import { platformHomeStore, type PlatformHomeOwner } from "./store";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import { HttpError } from "../../utils/errors";
-import { favoriteOperationText } from "./favorite-operation-locales";
+import { platformHomeOperationText } from "./operation-locales";
 import { readCurrentPanel, requireCurrentProduct } from "../product-panels/current";
 
 const favoriteKey = (item: Pick<HomeItemRef, "kind" | "id">) => `${item.kind}:${item.id}`;
@@ -46,6 +46,16 @@ function reorderList<T>(items: readonly T[], index: number, direction: FavoriteM
   const [moved] = next.splice(index, 1);
   next.splice(targetIndex, 0, moved!);
   return next;
+}
+
+/** An unavailable target can still be identified by its key in a personal workspace operation. */
+export async function platformHomeTargetLabel(primaryKey: string, read: () => Promise<string>): Promise<string> {
+  try {
+    return await read();
+  } catch (error) {
+    if (error instanceof HttpError && (error.status === 403 || error.status === 404)) return primaryKey;
+    throw error;
+  }
 }
 
 export async function readHomePanel(owner: PlatformHomeOwner, credentials: AssistantCredentials) {
@@ -157,7 +167,7 @@ export async function addPinnedObject(
     return { items };
   }
   if (current.length >= 30) {
-    throw new HttpError(400, favoriteOperationText(locale, "panels.favorite.objectLimit"), "FAVORITE_LIMIT_REACHED");
+    throw new HttpError(400, platformHomeOperationText(locale, "panels.favorite.objectLimit"), "FAVORITE_LIMIT_REACHED");
   }
   const items = [...current, parsed];
   await platformHomeStore.savePinnedObjects(owner, items);
@@ -254,13 +264,13 @@ export async function addFavoriteTarget(
     const current = await platformHomeStore.pinnedSessions(owner);
     if (current.includes(primaryKey)) return;
     if (current.length >= 20) {
-      throw new HttpError(400, favoriteOperationText(locale, "panels.favorite.sessionLimit"), "FAVORITE_LIMIT_REACHED");
+      throw new HttpError(400, platformHomeOperationText(locale, "panels.favorite.sessionLimit"), "FAVORITE_LIMIT_REACHED");
     }
     await platformHomeStore.savePinnedSessions(owner, homePinnedSessionsSchema.parse([...current, primaryKey]));
     return;
   }
   if (objectType.startsWith("platform:")) {
-    throw new HttpError(400, favoriteOperationText(locale, "panels.favorite.unsupportedType", { objectType }), "FAVORITE_TYPE_UNSUPPORTED");
+    throw new HttpError(400, platformHomeOperationText(locale, "panels.favorite.unsupportedType", { objectType }), "FAVORITE_TYPE_UNSUPPORTED");
   }
   const title = target.title?.trim() || primaryKey;
   await addPinnedObject(owner, { className: objectType, primaryKey, title: title.slice(0, 200) }, locale);
@@ -316,7 +326,7 @@ export async function removeFavoriteTarget(
     return;
   }
   if (objectType.startsWith("platform:")) {
-    throw new HttpError(400, favoriteOperationText(locale, "panels.favorite.unsupportedType", { objectType }), "FAVORITE_TYPE_UNSUPPORTED");
+    throw new HttpError(400, platformHomeOperationText(locale, "panels.favorite.unsupportedType", { objectType }), "FAVORITE_TYPE_UNSUPPORTED");
   }
   await removePinnedObject(owner, { className: objectType, primaryKey });
 }
@@ -361,7 +371,7 @@ export async function moveFavoriteTarget(
     return;
   }
   if (objectType.startsWith("platform:")) {
-    throw new HttpError(400, favoriteOperationText(locale, "panels.favorite.unsupportedType", { objectType }), "FAVORITE_TYPE_UNSUPPORTED");
+    throw new HttpError(400, platformHomeOperationText(locale, "panels.favorite.unsupportedType", { objectType }), "FAVORITE_TYPE_UNSUPPORTED");
   }
   const current = await readPinnedObjects(owner);
   const key = pinnedObjectKey({ className: objectType, primaryKey });

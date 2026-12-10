@@ -1,13 +1,15 @@
 import { computed, ref, watch } from "vue";
 import { mountPanel, usePanelContext, usePanelOperation, usePanelOutput } from "@ontomato/sdk/panel";
 
+const DIAGNOSIS_PATH = "/ops/diagnosis";
+
 function normalizeDraftFilter(value) {
   return typeof value === "string" && value !== "" && value !== "all" ? value : "";
 }
 
 await mountPanel({
   setup() {
-    const { instance, notify, t } = usePanelContext();
+    const { instance, notify, t, navigate } = usePanelContext();
     const state = instance.state.values;
 
     const selected = computed(() => state.value.selected ?? null);
@@ -54,6 +56,13 @@ await mountPanel({
       if (id === "detail" && rowRef) {
         instance.state.set("selected", rowRef);
       }
+    }
+
+    // The diagnosis session the owner started opens beside this page, which stays as the reader left it.
+    function onListOperationDone(operationName, outcome) {
+      if (operationName !== "diagnose" || outcome.kind !== "success") return;
+      const page = encodeURIComponent(instance.pageContext.value.url);
+      void navigate(`${DIAGNOSIS_PATH}?sessionId=${encodeURIComponent(outcome.data.sessionId)}&page=${page}`);
     }
 
     function onDetailToggle(open) {
@@ -108,9 +117,11 @@ await mountPanel({
       exportError,
       applyFilters,
       onRowAction,
+      onListOperationDone,
       onDetailToggle,
       runExport,
       refresh: () => instance.refreshObjects(),
+      detailQuestion: usePanelOutput("detail", "userInput"),
     };
   },
 });

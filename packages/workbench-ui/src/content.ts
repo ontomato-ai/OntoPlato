@@ -16,7 +16,6 @@ export interface WorkbenchContent {
     appLogSource: string;
   };
   text: WorkbenchFixedText;
-  dashboard: DashboardVisuals;
 }
 
 /** UI text that was hard-coded in the original source (each edition's own sentences). */
@@ -72,15 +71,6 @@ export interface WorkbenchFixedText {
     fileLoadFailed: string;
     largeFilePreview: (loadedSize: string) => string;
   };
-}
-
-/**
- * Display details of dashboard charts (dashboard/components). Chart colours are not content: they come from the
- * edition's brand source (features/dashboard/chart-palette.ts).
- */
-export interface DashboardVisuals {
-  /** Loading mask of charts and metric cards: the Element Plus default background or (open source) transparent. */
-  loadingMask: "default" | "transparent";
 }
 
 let content: WorkbenchContent | null = null;

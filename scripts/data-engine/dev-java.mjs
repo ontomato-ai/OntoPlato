@@ -144,6 +144,7 @@ export function startDevJava(
     "-am",
     ...profiles.map((profile) => `-P${profile}`),
     "spring-boot:run",
+    `-Dspring-boot.run.additional-classpath-elements=${join(appDir, ".dev", "conf")}`,
     ...userArgs,
   ];
   const invocation = mavenInvocation(wrapper, args);

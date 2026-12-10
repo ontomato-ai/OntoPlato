@@ -408,6 +408,9 @@ public class EpistemeActions implements NativeActionExecutor {
             int current = ((Number) ver.get("parse_revision")).intValue();
             if (current > 0) {
                 int count = jdbc.queryForObject("SELECT COUNT(*) FROM " + table(domain, "passage") + " WHERE version_id=? AND parse_revision=?", Integer.class, version, current);
+                // Reuse parsed evidence when retrying a failed downstream step.
+                if (count > 0 && Set.of("registered", "failed").contains(String.valueOf(ver.get("processing_state"))))
+                    jdbc.update("UPDATE " + table(domain, "version") + " SET processing_state='parsed',processing_error_code=NULL WHERE id=?", version);
                 return JSONObject.of("version_id", version, "passages", count);
             }
             parser.populate(user, body, lang);

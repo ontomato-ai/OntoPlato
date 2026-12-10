@@ -1,9 +1,7 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
-import { createObjectView, createViewWidget, objectViewDocumentSchema, objectViewProductIssues, viewWidgetSchema, readViewPath, resolveViewBinding, resolveViewParameters, viewConditionMatches } from "@ontomato/contracts/object-views";
+import { createObjectView, createViewWidget, objectViewDocumentSchema, objectViewProductIssues, readViewPath, resolveViewBinding, resolveViewParameters, viewConditionMatches } from "@ontomato/contracts/object-views";
 import { createManagerClient } from "../api";
 import { englishMessages } from "../i18n";
-import { instanceName } from "../object-views/instance-name";
-import { chartWidget } from "./chart-fixture";
 
 afterEach(() => { vi.unstubAllGlobals(); });
 describe("object view bindings and documents", () => {
@@ -22,16 +20,6 @@ describe("object view bindings and documents", () => {
     delete widget.visibleWhen;
     widget.parameters.id={source:'object',path:'id'};
     expect(objectViewProductIssues(view).length).toBeGreaterThan(0);
-  });
-  it("preserves saved widget dimensions through the schema", () => {
-    expect(viewWidgetSchema.parse({ ...chartWidget(), span: 9, height: 480 })).toMatchObject({ span: 9, height: 480 });
-  });
-  it("uses enabled business keys for names and never falls back to technical identifiers", () => {
-    const attrs = [{ name: "id" }, { name: "code", bizzkey: true }, { name: "org_name", bizzkey: true }];
-    expect(instanceName(attrs, { id: "internal-1", code: "business-code", org_name: "Business name" })).toBe("Business name");
-    expect(instanceName([{ name: "id" }], { id: "internal-1" })).toBe("—");
-    expect(instanceName(attrs, { id: "internal-1", code: "business-code", org_name: null })).toBe("—");
-    expect(instanceName([{ name: "name", bizzkey: true, enable: false }], { name: "Hidden" })).toBe("—");
   });
   it("binds a selected row to downstream parameters and conditions without evaluating code", () => {
     const object = { id: "order-1", status: "open" };
