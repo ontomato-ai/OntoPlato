@@ -15,7 +15,7 @@ import { listDashboards } from "../dashboard/store";
 import { customerObjectRecordCall, customerRecordFact } from "../ontology-model/customer-reads";
 import type { ProductOwner } from "../product-governance/service-authentication";
 import { definitionVisibleInRange, panelUseForbidden, type DefinitionVisibilityRange } from "../product-panels/access";
-import { cleanSessionDisplayTitle, formatShortDateTime, sessionOpenPath } from "../product-panels/agent-session-panel";
+import { cleanSessionDisplayTitle, formatShortDateTime, sessionOpenPath } from "../assistant/session-display";
 import { APPLICATION_NAVIGATION_READ, applicationNavigationFactsSchema } from "../product-panels/application-catalogue";
 import type { PanelReadRanges } from "../product-panels/java-panel-reads";
 import {
