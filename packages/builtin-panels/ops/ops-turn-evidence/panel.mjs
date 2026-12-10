@@ -4,7 +4,7 @@ import { mountPanel, usePanelContext, usePanelOperation, usePanelOutput } from "
 /*
  * Built-in turn evidence panel: full-height frameless 280px list-detail workspace browser with
  * panel-owned Enter-to-select-or-collect search bar (`turns.build`), inline retention/delete row
- * actions, on-demand artifact file inspection, and diagnosis entry.
+ * actions, on-demand artifact file inspection, diagnosis entry, and adding the turn's question to a test case set.
  */
 
 await mountPanel({
@@ -146,6 +146,7 @@ await mountPanel({
       clearSelection,
       onDeleteDone,
       onTurnRowOperationDone,
+      turnQuestion: usePanelOutput("detailHeader", "question"),
     };
   },
 });

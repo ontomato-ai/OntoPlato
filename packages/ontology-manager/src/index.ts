@@ -5,7 +5,6 @@ export {
   type Manager,
   type ManagerContext,
   type ManagerOptions,
-  type ManagerPresentation,
   type ManagerTheme,
 } from "./context";
 export { managerRoutes, managerStandaloneRoutes } from "./routes";
@@ -17,6 +16,3 @@ export {
   type ManagerNavigationGroup,
   type ManagerNavigationPage,
 } from "./navigation";
-export { default as ObjectViewRuntime } from "./object-views/ObjectViewRuntime.vue";
-export { default as ManagerFrame } from "./ManagerFrame.vue";
-export {dropdownBoundaryOptions} from '@ontomato/foundation-ui/overlay';

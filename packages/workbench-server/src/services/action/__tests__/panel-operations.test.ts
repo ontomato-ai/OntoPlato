@@ -4,7 +4,7 @@ import { CHECK_DATA_ADAPTER_SANDBOX_PERMISSION, DATA_ADAPTER_CONFIG } from "@ont
 import { supportedLocales } from "../../../i18n";
 import { ownerOperationCatalog } from "../../product-panels/owner-operation-catalog";
 import { describeServerOperation, operationDeclaration, panelServerOperation, panelServerOperationLabel, type PanelBatchCalls, type PanelOperationHost, type PanelOperationTarget } from "../../product-panels/server-operations";
-import { inputSchemaOf, ready, refusalsOf } from "../../product-panels/__tests__/availability-fixture";
+import { inputSchemaOf, ready, readerContext, refusalsOf } from "../../product-panels/__tests__/availability-fixture";
 import { reExplainPollOptions } from "../../metric-function/re-explain-job";
 
 vi.mock("../../assistant/skills", () => ({}));
@@ -136,7 +136,7 @@ describe("action panel server operations", () => {
       } },
       uploads: [{ input: "/files/doc", maxBytes: 10 * 1024 * 1024 }, { input: "/files/table", maxBytes: 10 * 1024 * 1024 }],
     });
-    const schemaWithFiles = trial.inputForm!.schema([factWithFiles], "en");
+    const schemaWithFiles = trial.inputForm!.schema([factWithFiles], readerContext);
     expect((schemaWithFiles.properties as Record<string, unknown>).files).toMatchObject({
       type: "object",
       properties: { doc: { title: "doc", description: "Source PDF" }, table: { title: "table" } },
@@ -147,7 +147,7 @@ describe("action panel server operations", () => {
     ]);
 
     const factWithoutFiles = ready({ inputSchema: { type: "object", properties: {} } });
-    expect((trial.inputForm!.schema([factWithoutFiles], "en").properties as Record<string, unknown>).files).toBeUndefined();
+    expect((trial.inputForm!.schema([factWithoutFiles], readerContext).properties as Record<string, unknown>).files).toBeUndefined();
     expect(trial.inputForm!.uploads?.([factWithoutFiles])).toBeUndefined();
 
     const receipt = {
@@ -223,7 +223,7 @@ describe("action panel server operations", () => {
         oneOf: options.map(option => ({ const: option.value, title: option.label })) } },
     } };
     const reads: unknown[] = [];
-    const inputSchema = inputSchemaOf(operation.inputForm!, item => { reads.push(item); return ready(form); }, locale);
+    const inputSchema = inputSchemaOf(operation.inputForm!, item => { reads.push(item); return ready(form); }, { ...readerContext, locale });
     const descriptor = await describeServerOperation(operation, locale, undefined, undefined, inputSchema);
 
     expect(reads).toEqual([{ call: { type: ACTION, name: "setStatusInputDescription", parameters: {} } }]);

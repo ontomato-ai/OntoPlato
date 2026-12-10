@@ -7,7 +7,9 @@ import { expandPanelAuthoringMember } from "@ontomato/contracts/panel-authoring-
 import { panelAuthoringManifestSchema } from "@ontomato/contracts/panel-authoring";
 import { panelAddress, type ProductPanelReadRequest } from "@ontomato/contracts/panel-host";
 import { definePanel } from "@ontomato/contracts/panel-manifest";
-import { EXPORT_FEEDBACK, FEEDBACK_RECORD, platformObjectTypes } from "@ontomato/contracts/platform-object-types";
+import {
+  ADD_AUTOTEST_CASE, AUTOTEST_CASE_SET, CREATE_AUTOTEST_CASE_SET, DIAGNOSE_FEEDBACK, EXPORT_FEEDBACK, FEEDBACK_RECORD, platformObjectTypes,
+} from "@ontomato/contracts/platform-object-types";
 import { platformTypeTableEntrySchema } from "@ontomato/contracts/platform-type-table";
 import type { ProductProjection } from "@ontomato/contracts/product-panels";
 import { components } from "../../../../../packages/apps-sdk/src/catalogue";
@@ -54,7 +56,27 @@ const feedbackTypeEntry = platformTypeTableEntrySchema.parse({
       inputSchema: { type: "object" },
       target: { source: "none" },
     },
+    {
+      id: DIAGNOSE_FEEDBACK,
+      kind: "action",
+      effect: "write",
+      batch: false,
+      inputSchema: { type: "object" },
+      target: { source: "input", input: "feedback" },
+    },
   ],
+});
+
+const caseSetTypeEntry = platformTypeTableEntrySchema.parse({
+  ...platformObjectTypes[AUTOTEST_CASE_SET],
+  operations: platformObjectTypes[AUTOTEST_CASE_SET].operations!.map((id) => ({
+    id,
+    kind: id === `${AUTOTEST_CASE_SET}.save` ? "form.save" : "action",
+    effect: "write",
+    batch: false,
+    inputSchema: { type: "object" },
+    target: id === CREATE_AUTOTEST_CASE_SET || id === ADD_AUTOTEST_CASE ? { source: "none" } : { source: "input", input: "caseSet" },
+  })),
 });
 
 const { members: authoring, ...manifest } = panelAuthoringManifestSchema.parse(source.manifest);
@@ -70,7 +92,7 @@ const members = Object.fromEntries(
     if (!("component" in definition)) throw new Error(`Expected an authored projection for ${name}`);
     const { projection, placement } = expandPanelAuthoringMember(name, definition, {
       state: manifest.state,
-      typeTable: { objectTypes: { [FEEDBACK_RECORD]: feedbackTypeEntry } },
+      typeTable: { objectTypes: { [FEEDBACK_RECORD]: feedbackTypeEntry, [AUTOTEST_CASE_SET]: caseSetTypeEntry } },
       components: catalogue,
     });
     projections.set(definition.id!, {

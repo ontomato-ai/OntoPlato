@@ -31,6 +31,7 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
   labelKey: string;
   requestErrorKey?: string;
   call?: { name: string; refusalCode?: string; refusal?: string };
+  targetKey?: { format: "uuid" } | { const: string };
   targetLabelCall?: string;
   targetErrorKey?: string;
   trimInput?: readonly string[];

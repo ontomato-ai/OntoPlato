@@ -1,11 +1,13 @@
-import edition from "apps-sdk:edition";
+import { ontomatoBrand } from "@ontomato/design-tokens";
+import { managerMessages } from "@ontomato/ontology-manager/i18n";
+import { workbenchLanguageProfile } from "@ontomato/workbench-ui/language";
 import { connectAppHost, createContext, currentAppHost, type AppContext } from "./context";
 
 /** Connects a hosted app to the platform shell and prepares its language, theme and data clients. */
 export function createAppContext(): AppContext {
-  const { brand, language, managerMessages } = edition;
+  const language = workbenchLanguageProfile();
   return createContext(currentAppHost(), {
-    brand,
+    brand: ontomatoBrand,
     defaultLocale: language.defaultLocale,
     messages: Object.fromEntries(
       language.supported.map(locale => [locale, { ...language.messages[locale], ontology: managerMessages[locale].ontology }]),

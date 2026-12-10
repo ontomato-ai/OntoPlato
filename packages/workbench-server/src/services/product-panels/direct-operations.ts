@@ -313,7 +313,7 @@ export async function planDescription(
     async present(results: readonly JavaPanelReadResult[]): Promise<PanelOwnerOperationDescriptor> {
       const formResults = results.slice(count);
       const hasFormFacts = Boolean(form && formReads.length > 0);
-      const descriptor = await describe(hasFormFacts ? form!.schema(formResults, context.locale) : undefined);
+      const descriptor = await describe(hasFormFacts ? form!.schema(formResults, context) : undefined);
       const formUploads = hasFormFacts ? form!.uploads?.(formResults) : undefined;
       const withUploads = formUploads?.length ? { ...descriptor, uploads: formUploads } : descriptor;
       const refusal = availability && bindingRefusal(await availability.refuse(results.slice(0, count), calls!));
@@ -506,11 +506,10 @@ async function resolvePlacedOperation(
   const { describe, action, ...current } = admitted;
   const form = current.handler.inputForm;
   const formReads = inputFormReads(form, target ?? current.selected);
-  const formResults = formReads.length
-    ? (await readDirect(factsContext({ owner, credentials }), [{ reads: formReads }]))[0]!
-    : undefined;
+  const reader = factsContext({ owner, credentials });
+  const formResults = formReads.length ? (await readDirect(reader, [{ reads: formReads }]))[0]! : undefined;
   const descriptor = await describe(
-    form && formResults ? form.schema(formResults, credentials.locale) : undefined,
+    form && formResults ? form.schema(formResults, reader) : undefined,
     form && formResults ? form.uploads?.(formResults) : undefined,
   );
   if (current.effect === "read") return { ...current, descriptor, boundParams };

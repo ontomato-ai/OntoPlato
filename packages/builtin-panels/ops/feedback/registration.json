@@ -4,7 +4,7 @@
       "id": "builtin-product-feedback",
       "input": {
         "name": "User feedback",
-        "description": "Review user feedback records with source, rating and keyword filters, record detail and CSV export"
+        "description": "Review user feedback records with source, rating and keyword filters, record detail and CSV export; diagnose a rated answer or add its question to a test case set"
       }
     }
   ]
