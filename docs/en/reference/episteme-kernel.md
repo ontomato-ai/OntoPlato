@@ -12,7 +12,7 @@ The ontology-enhanced knowledge base is a built-in application. At startup, doma
 | Protocol adapter | `packages/workbench-server/src/services/episteme/` | Parser orchestration, Definition scopes, reranking, and capability catalogue |
 | Local parser | `packages/workbench-server/resources/episteme/` | Poppler, Tesseract, LibreOffice, and Office XML parsing |
 | Workbench | `apps/workbench/web/src/episteme/` | Upload, search, reading, highlighting, version comparison, review, and terms |
-| Object projection | `packages/ontology-manager/resources/builtin-panels/object-detail/projections.json` | Embeddable related knowledge using the registered `instanceKnowledge` read |
+| Object projection | `packages/builtin-panels/ontology/object-detail/projections.json` | Embeddable related knowledge using the registered `instanceKnowledge` read |
 
 Installation creates a separate PostgreSQL schema in the platform database and manages storage routing for knowledge classes internally without altering the domain's business data source configuration or writing platform database credentials into business configuration. Original file bytes are stored with SHA-256 version deduplication; updating a document requires an explicit `document_id`. Matching filenames never overwrite a document automatically.
 

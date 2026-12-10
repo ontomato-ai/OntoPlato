@@ -1,3 +1,5 @@
+import AdmZip from "adm-zip";
+import { CHECK_EXTERNAL_MCP_SERVICE, DELETE_EXTERNAL_MCP_SERVICE, EXTERNAL_MCP_SERVICE } from "@ontomato/contracts/platform-object-types";
 import { AGENT_EXECUTION_HEADER } from "@ontomato/contracts/agent-runtime-business-callbacks";
 import { z } from "zod";
 import { HttpError } from "../../../utils/errors";
@@ -8,18 +10,20 @@ import rawExamples from "../../../../../contracts/examples/platform-schedules.js
 import {platformTaskSchema} from "@ontomato/contracts/platform-schedules";
 import triggerSchemas from "../../../../../contracts/src/trigger-operation-schemas.json";
 import triggerEnglish from "../../../../../platform-schedules/resources/schedule-run-lang/en.json";
-import { beforeEach, afterEach, expect, it, vi } from "vitest";
+import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { type CreatePanelHumanOperationIntentRequest, type PanelOperationIntent } from "@ontomato/contracts/panel-agent";
 import { agentHostObjectChangedFrameSchema } from "@ontomato/contracts/agent-host";
 import type { PanelOperationCall } from "@ontomato/contracts/panel-manifest";
-import { AGENT_DEFINITION, APPROVE_KNOWLEDGE, BUSINESS_KNOWLEDGE, EXPLAIN_FUNCTION_DRAFT } from "@ontomato/contracts/panel-client-requests";
+import { ACTION, AGENT_DEFINITION, APPROVE_KNOWLEDGE, BUSINESS_KNOWLEDGE, EXPLAIN_FUNCTION_DRAFT, IMPORT_SKILL, SKILL, TRIAL_ACTION } from "@ontomato/contracts/panel-client-requests";
 import { m5ServerOperations } from "../../metric-function/panel-operations";
 import { EXECUTION_CONTEXT_HEADER } from "@ontomato/contracts/execution-context";
 import { panelReadOperationInputSchema, panelReadOperationResultSchema } from "@ontomato/contracts/panel-operations";
-import { runtimeJsonObjectSchema } from "@ontomato/contracts/agent-runtime-values";
+import { runtimeJsonObjectSchema, type RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
 import type { RuntimeRun } from "@ontomato/contracts/agent-runtime";
 import { openPresentationView } from "../../agent-host/presentation";
-const mocks = vi.hoisted(() => ({createDefinition:vi.fn(), projectDefinition:vi.fn(), assertPermission:vi.fn(),query:vi.fn(),backend:vi.fn(),run:vi.fn(),session:vi.fn(),request:vi.fn(),resolve:vi.fn(),panel:vi.fn(),projection:vi.fn(),pages:vi.fn(),restore:vi.fn(),sessionActor:vi.fn()}));
+import { workbenchLogging } from "../../../logging/logger";
+const skillImport = vi.hoisted(() => ({ inspectImport: vi.fn(), importSkill: vi.fn() }));
+const mocks = vi.hoisted(() => ({createDefinition:vi.fn(), projectDefinition:vi.fn(), assertPermission:vi.fn(),query:vi.fn(),backend:vi.fn(),run:vi.fn(),session:vi.fn(),request:vi.fn(),resolve:vi.fn(),panel:vi.fn(),projection:vi.fn(),pages:vi.fn(),restore:vi.fn(),sessionActor:vi.fn(),mcpServices:vi.fn(),saveMcpService:vi.fn(),mcpTools:vi.fn(),deleteMcpService:vi.fn(),channelAgents:vi.fn(),allowedAgents:vi.fn()}));
 vi.mock("../../../i18n", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../../i18n")>();
   const synthetic: Record<string, Record<string, string>> = {
@@ -38,10 +42,16 @@ vi.mock("../../../config/environment",()=>({environment:{
   workbenchInternalUrl:()=>"http://workbench.test",
 }}));
 vi.mock("../../../config/application",()=>({config:{dataQuery:{baseUrl:"http://owner.test"}}}));
-vi.mock("../../../infrastructure/agent-runtime/client",()=>({RuntimeClient:class{run=mocks.run;session=mocks.session;request=mocks.request;}}));
-vi.mock("../../assistant/store",()=>({assistantStore:{turn:async()=>({}),findAgent:async()=>undefined}}));
+vi.mock("../../../infrastructure/agent-runtime/client",()=>({RuntimeClient:class{run=mocks.run;session=mocks.session;request=mocks.request;mcpServices=mocks.mcpServices;saveMcpService=mocks.saveMcpService;mcpTools=mocks.mcpTools;deleteMcpService=mocks.deleteMcpService;}}));
+vi.mock("../../assistant/store",()=>({assistantStore:{turn:async()=>({}),findAgent:async()=>undefined,channelAgents:mocks.channelAgents}}));
+vi.mock("../../assistant/authorization", async original => ({
+  ...await original<typeof import("../../assistant/authorization")>(), allowedAgents: mocks.allowedAgents,
+}));
+vi.mock("../../../identity/management", async original => ({
+  ...await original<typeof import("../../../identity/management")>(), assertManagement: mocks.assertPermission,
+}));
 vi.mock("../../assistant/service",()=>({assistantService:{}}));
-vi.mock("../../skills/skill-manager",()=>({skillManager:{}}));
+vi.mock("../../skills/skill-manager",()=>({skillManager:skillImport}));
 vi.mock("../../skills/view",()=>({readSkillView:vi.fn()}));
 vi.mock("../../assistant/execution-setting",()=>({resolveAgentExecution:mocks.resolve}));
 vi.mock("../../assistant/definitions", () => ({
@@ -78,7 +88,7 @@ vi.mock("../current",()=>({
 }));
 import {
   cancelHumanPanelOperation, dispatchHumanPanelOperation, inspectPanelOperationImpact, ownPanelSettings,
-  prepareHumanPanelOperation, projectPanelOperationIntent, readPanelOperation, readPanelOperationDescriptor,
+  prepareHumanPanelOperation, projectPanelOperationIntent, readPanelOperation, readPanelOperationDescriptor, stagePanelUpload,
 } from "../operations";
 import { productCatalogServerOperations } from "../catalog-operations";
 import { panelOperationStore } from "../operation-store";
@@ -86,6 +96,7 @@ import { readRegisteredProjectionOperations } from "./registered-operations-fixt
 import { requireDirectPanelMember } from "../current";
 const uuid=(n:number)=>`00000000-0000-4000-8000-${String(n).padStart(12,"0")}`;
 const owner={domainId:"d",userId:"U"},credentials={token:"U-token",locale:"en"};
+const ontologyDeletion = serverOperations.registeredPanelOperation("objectTypes.delete")!.handler;
 const session={providerId:"workbench",sessionId:uuid(1)},root={providerId:"ontology",sessionId:uuid(2)};
 const skill={namespace:{kind:"domain" as const,domainId:"d"},name:"derived-panel"};
 const use={id:"tasks", names: { en: "tasks" },pageKey:"tasks",path:"/applications/A/tasks",panelId:"P"};
@@ -501,6 +512,83 @@ it("names the trigger in the delete confirmation and confirms removal of the sam
   });
 });
 
+describe("external MCP operation entry points", () => {
+  const service = { id: uuid(46), name: "Orders MCP", url: "https://mcp.example.com/mcp", headers: {} };
+  const target = { kind: "object" as const, objectType: EXTERNAL_MCP_SERVICE, primaryKey: service.id };
+  const request = { applicationId: "A", useId: "tasks", operationId: "run.delete", call: { target, input: {} } };
+
+  beforeEach(() => {
+    mocks.panel.mockResolvedValue({ id: "P", manifest: {
+      state: { service: { type: { kind: "object", objectType: EXTERNAL_MCP_SERVICE } } },
+      members: { run: { target: { projectionId: "run" }, inputs: { service: { state: "service" } } } },
+    } });
+    mocks.projection.mockResolvedValue({ id: "run", name: "Delete", componentId: "run",
+      binding: { kind: "PlatformOperation", id: DELETE_EXTERNAL_MCP_SERVICE },
+      inputs: { service: { kind: "object", objectType: EXTERNAL_MCP_SERVICE } } });
+    mocks.mcpServices.mockResolvedValue({ services: [service] });
+    mocks.channelAgents.mockResolvedValue([]);
+    mocks.allowedAgents.mockResolvedValue([]);
+  });
+
+  it.each([
+    { name: "save", handler: EXTERNAL_MCP_SERVICE, kind: "PlatformObjectType" },
+    { name: "check", handler: CHECK_EXTERNAL_MCP_SERVICE, kind: "PlatformOperation" },
+    { name: "delete", handler: DELETE_EXTERNAL_MCP_SERVICE, kind: "PlatformOperation" },
+  ])("rejects a non-UUID target before $name permissions or Runtime I/O", async ({ name, handler, kind }) => {
+    mocks.projection.mockResolvedValue({ id: "run", name, componentId: "run",
+      binding: { kind, id: handler }, inputs: { service: { kind: "object", objectType: EXTERNAL_MCP_SERVICE } } });
+    const input: RuntimeJsonObject = name === "save" ? { values: { name: service.name } } : {};
+    const call = { target: { ...target, primaryKey: "legacy:correct status" }, input };
+    const invocation = { ...request, operationId: `run.${name}`, call };
+    const invoke = name === "check" ? readPanelOperation : prepareHumanPanelOperation;
+    await expect(invoke(owner, credentials, invocation)).rejects.toMatchObject({
+      issues: [expect.objectContaining({ path: ["primaryKey"], validation: "uuid" })],
+    });
+    for (const boundary of [
+      mocks.assertPermission, mocks.channelAgents, mocks.allowedAgents, mocks.request, mocks.mcpServices,
+      mocks.saveMcpService, mocks.mcpTools, mocks.deleteMcpService,
+    ]) expect(boundary).not.toHaveBeenCalled();
+    expect(intents.size).toBe(0);
+  });
+
+  it("offers the basic confirmation and deletes after consent when no visible agent references the service", async () => {
+    const { intentId, confirmation } = await prepareHumanPanelOperation(owner, credentials, request);
+    expect(confirmation).toMatchObject({ kind: "impact", impact: { summary: 'Delete external MCP service “Orders MCP”?' } });
+    expect(mocks.deleteMcpService).not.toHaveBeenCalled();
+    expect(await dispatchHumanPanelOperation(owner, credentials, intentId)).toMatchObject({
+      outcome: { kind: "success", data: {}, affected: { removed: [{ objectType: EXTERNAL_MCP_SERVICE, primaryKey: service.id }] } },
+    });
+    expect(mocks.deleteMcpService).toHaveBeenCalledWith(service.id);
+  });
+
+  it("lists only visible agents that reference the service", async () => {
+    const visible = { id: uuid(47), kind: "custom", name: "Sales Agent", enabled_mcp_service_ids: [service.id] };
+    const hidden = { ...visible, id: uuid(48), name: "Private Agent" };
+    const unrelated = { ...visible, id: uuid(49), name: "Unrelated Agent", enabled_mcp_service_ids: [] };
+    const agents = [hidden, visible, unrelated];
+    mocks.channelAgents.mockResolvedValue(agents);
+    mocks.allowedAgents.mockResolvedValue([visible, unrelated]);
+
+    const { confirmation } = await prepareHumanPanelOperation(owner, credentials, request);
+    expect(confirmation).toMatchObject({ kind: "impact", impact: { summary: expect.stringContaining("Sales Agent") } });
+    expect(JSON.stringify(confirmation)).not.toMatch(/Private Agent|Unrelated Agent/u);
+    expect(mocks.allowedAgents).toHaveBeenCalledWith(agents, "VIEW", credentials);
+    expect(mocks.deleteMcpService).not.toHaveBeenCalled();
+  });
+
+  it("blocks confirmation on reference read failure and preserves the reason in the interface language", async () => {
+    const french = { ...credentials, locale: "fr" };
+    mocks.allowedAgents.mockRejectedValue(new HttpError(503, "Le service d’autorisation est indisponible.", "FIXTURE_UNAVAILABLE"));
+
+    await expect(prepareHumanPanelOperation(owner, french, request)).rejects.toMatchObject({
+      status: 503, code: "FIXTURE_UNAVAILABLE",
+      message: expect.stringMatching(/Impossible de vérifier les références.*Le service d’autorisation est indisponible\./u),
+    });
+    expect(intents.size).toBe(0);
+    expect(mocks.deleteMcpService).not.toHaveBeenCalled();
+  });
+});
+
 it.each([
   [{ task: false }, ["/task/title"], false],
   [{ task: { capabilityContent: false } }, ["/task/title"], false],
@@ -898,6 +986,98 @@ it("rejects an owner declaring a staged file on a batch operation", () => {
   expect(() => serverOperations.operationDeclaration(invalidBatch)).toThrow(/cannot declare an upload for a batch/);
 });
 
+it("validates skill ZIP handles before staging is resolved and gives the declared write the same bytes after confirmation", async () => {
+  const operation = { applicationId: "A", useId: "tasks", operationId: "run.import" };
+  const binding = { kind: "PlatformOperation", id: IMPORT_SKILL };
+  mocks.projection.mockResolvedValue({
+    id: "run", name: "Import skill", componentId: "run", binding, inputs: {}, data: {},
+    operations: { import: { operation: binding }, other: { operation: binding } },
+  });
+  const fixtureQuery = mocks.query.getMockImplementation()!;
+  let staged: { domainId: string; userId: string; id: string; operation: unknown; name: string; mime: string; size: number; bytes: Buffer } | undefined;
+  let expired = false;
+  mocks.query.mockImplementation(async (sql: string, args: unknown[]) => {
+    if (sql.startsWith("DELETE FROM panel_operation_uploads WHERE expires_at")) return { rows: [] };
+    if (sql.startsWith("INSERT INTO panel_operation_uploads")) {
+      const [domainId, id, userId, operation, name, mime, size, bytes, ttl] = args;
+      expect(ttl).toBe(15);
+      staged = { domainId, userId, id, operation, name, mime, size, bytes } as NonNullable<typeof staged>;
+      return { rows: [] };
+    }
+    if (sql.startsWith("SELECT operation,name,mime,size,bytes FROM panel_operation_uploads")) {
+      expect(sql).toContain("WHERE domain_id=$1 AND owner_id=$2 AND id=$3 AND expires_at > now()");
+      const [domainId, userId, id] = args;
+      return { rows: !expired && staged?.id === id && staged?.domainId === domainId && staged?.userId === userId ? [staged] : [] };
+    }
+    if (sql.startsWith("DELETE FROM panel_operation_uploads WHERE domain_id")) {
+      expect(args).toEqual([owner.domainId, owner.userId, staged!.id]);
+      staged = undefined;
+      return { rows: [] };
+    }
+    return fixtureQuery(sql, args);
+  });
+  const archive = new AdmZip();
+  archive.addFile("SKILL.md", Buffer.from("---\nname: synthetic-skill\ndescription: Test skill\n---\n"));
+  const bytes = archive.toBuffer();
+  skillImport.inspectImport.mockResolvedValueOnce(null).mockResolvedValue({ id: "synthetic-skill", title: "Synthetic skill" });
+  skillImport.importSkill.mockRejectedValueOnce(new HttpError(409, "Skill exists", "SKILL_EXISTS", { skillId: "synthetic-skill" }))
+    .mockResolvedValue({ id: "synthetic-skill", title: "Synthetic skill" });
+
+  await expect(stagePanelUpload(owner, credentials, operation, { name: "skill.txt", bytes }))
+    .rejects.toMatchObject({ code: "UPLOAD_TYPE_UNSUPPORTED" });
+  await expect(stagePanelUpload(owner, credentials, operation, { name: "large.zip", bytes: Buffer.alloc(20 * 1024 * 1024 + 1) }))
+    .rejects.toMatchObject({ code: "UPLOAD_TOO_LARGE" });
+  await expect(stagePanelUpload(owner, credentials, operation, { name: "skill.zip", bytes }, { input: "/other" }))
+    .rejects.toMatchObject({ code: "OPERATION_UPLOAD_UNSUPPORTED" });
+  const receipt = await stagePanelUpload(owner, credentials, operation, { name: "skill.zip", bytes });
+  expect(staged?.operation).toEqual({ ...operation, input: "/file" });
+  const request = (overwrite?: boolean) => ({
+    ...operation, call: { target: null, input: { file: { kind: "upload", uploadId: receipt.uploadId }, overwrite } },
+  });
+  await expect(prepareHumanPanelOperation(owner, credentials, {
+    ...operation, call: { target: null, input: { file: { ...receipt, bytes } } },
+  })).rejects.toThrow();
+  await expect(prepareHumanPanelOperation({ ...owner, userId: "other" }, credentials, request()))
+    .rejects.toMatchObject({ code: "UPLOAD_NOT_FOUND" });
+  await expect(prepareHumanPanelOperation(owner, credentials, { ...request(), operationId: "run.other" }))
+    .rejects.toMatchObject({ code: "UPLOAD_NOT_FOUND" });
+  await expect(prepareLiveAction({ ...request(), intentId: uuid(80) }))
+    .rejects.toMatchObject({ code: "AGENT_UPLOAD_UNSUPPORTED" });
+  expect(skillImport.inspectImport).not.toHaveBeenCalled();
+
+  const first = await prepareHumanPanelOperation(owner, credentials, request());
+  expect(first.confirmation).toEqual({ kind: "none" });
+  expect(await dispatchHumanPanelOperation(owner, credentials, first.intentId)).toMatchObject({
+    outcome: { kind: "refusal", code: "SKILL_EXISTS", details: { skillId: "synthetic-skill" } },
+  });
+  expect(staged?.id).toBe(receipt.uploadId);
+
+  const overwrite = await prepareHumanPanelOperation(owner, credentials, request(true));
+  expect(overwrite.confirmation).toEqual({
+    kind: "impact",
+    impact: {
+      summary: "This replaces the existing skill Synthetic skill with the uploaded package.",
+      objects: [{ target: { objectType: SKILL, primaryKey: "synthetic-skill" }, label: "Synthetic skill" }],
+      total: 1,
+    },
+    uploads: [{ name: "skill.zip", mime: "application/zip", size: bytes.length }],
+  });
+  expect(intents.get(overwrite.intentId)).toMatchObject({ call: request(true).call });
+  expired = true;
+  await expect(dispatchHumanPanelOperation(owner, credentials, overwrite.intentId))
+    .rejects.toMatchObject({ code: "UPLOAD_NOT_FOUND" });
+  expect(intents.get(overwrite.intentId)?.dispatched).toBe(false);
+  expired = false;
+  expect(await dispatchHumanPanelOperation(owner, credentials, overwrite.intentId)).toMatchObject({
+    outcome: { kind: "success", data: { id: "synthetic-skill", title: "Synthetic skill" } },
+  });
+  expect(skillImport.inspectImport.mock.calls).toEqual([
+    [owner.domainId, bytes, credentials, false], [owner.domainId, bytes, credentials, true],
+  ]);
+  expect(skillImport.importSkill.mock.calls).toEqual(skillImport.inspectImport.mock.calls);
+  expect(staged).toBeUndefined();
+});
+
 it("adds owner availability only to a live descriptor for the selected record", async () => {
   const registration = serverOperations.registeredPanelOperation("triggers.runNow");
   if (registration?.handler.effect !== "write") throw new Error("Expected the runtime task write handler");
@@ -1174,7 +1354,7 @@ it("freezes a localized input schema read from its owner facts and dispatches th
   const { handler, request } = installBatchOwner();
   const inputForm: serverOperations.PanelOperationInputForm = {
     reads: [{ call: { type: "platform:Trigger", name: "statusForm", parameters: {} } }],
-    schema: (_results, locale) => ({
+    schema: (_results, { locale }) => ({
       type: "object",
       properties: { status: { type: "number", title: locale === "fr" ? "Statut" : "Status" } },
     }),
@@ -1205,6 +1385,78 @@ it("freezes a localized input schema read from its owner facts and dispatches th
   });
   expect(handler.executeBatch).toHaveBeenCalledWith(expect.objectContaining({ locale: "fr" }), input.calls, intentId);
   expect(formReads[0]).toEqual({ source: { kind: "direct" }, ...inputForm.reads[0] });
+});
+
+it("prepares a registered Action trial with only its upload reference and sends the bytes on dispatch", async () => {
+  mockRegisteredOperation(serverOperations.panelServerOperation(TRIAL_ACTION));
+  const target = { kind: "object" as const, objectType: ACTION, primaryKey: "saved-action" };
+  const ref = { applicationId: "A", useId: "tasks", operationId: "run.trial" };
+  const upload = { kind: "upload", uploadId: uuid(30) };
+  const request = { ...ref, call: { target, input: { files: { doc: upload } } } };
+  const bytes = Buffer.from("trial-file-fixture");
+  const file = { name: "trial-private-fixture.pdf", mime: "application/pdf", size: bytes.length, bytes };
+  const logs: unknown[] = [];
+  const stop = workbenchLogging.subscribe(record => logs.push(record));
+  const backend = mocks.backend.getMockImplementation()!;
+  const query = mocks.query.getMockImplementation()!;
+  const reads: string[] = [];
+  const form = { inputSchema: { type: "object", properties: {
+    files: { type: "object", properties: { doc: { type: "object" } } },
+  } }, uploads: [{ input: "/files/doc", maxBytes: 1024 }] };
+  mocks.panel.mockResolvedValue({ id: "P", manifest: { members: { run: {
+    target: { projectionId: "run" }, inputs: { action: { literal: { className: ACTION, primaryKey: target.primaryKey } } },
+  } } } });
+  mocks.projection.mockResolvedValue({
+    id: "run", name: "Trial", componentId: "run",
+    binding: { kind: "PlatformOperation", id: TRIAL_ACTION },
+    inputs: { action: { kind: "object", objectType: ACTION } },
+  });
+  mocks.backend.mockImplementation(async (name: string, url: string, ...rest: unknown[]) => {
+    if (!url.endsWith("/internal/workbench-panel-reads")) return backend(name, url, ...rest);
+    expect(rest[0]).toMatchObject({ viewer: owner, reads: [{ call: {
+      type: ACTION, name: "trialInputDescription", parameters: { primaryKey: target.primaryKey },
+    } }] });
+    return { text: JSON.stringify({ viewer: owner, results: [{ status: "ready", payload: form }] }) };
+  });
+  mocks.query.mockImplementation(async (sql: string, args: unknown[]) => {
+    if (!sql.includes("panel_operation_uploads")) return query(sql, args);
+    if (!sql.startsWith("SELECT ")) return { rows: [] };
+    expect(sql).toContain("expires_at > now()");
+    expect(args).toEqual([owner.domainId, owner.userId, upload.uploadId]);
+    reads.push(sql);
+    const operation = { ...ref, input: "/files/doc" };
+    return { rows: [sql.includes(",bytes") ? { operation, ...file } : { operation }] };
+  });
+  const receipt = { trialId: "trial", actionId: target.primaryKey, digest: "digest", status: "PASSED",
+    passed: true, result: "OK", error: null, spendTime: 1, testedAt: "2026-12-10T00:00:00Z",
+    trialStatus: "passed", trialStatusLabel: "Passed" };
+  vi.mocked(fetch).mockImplementation(async (url, init) => {
+    expect(url).toBe("http://owner.test/action/trial");
+    expect(new Headers(init?.headers).get("tk")).toBe(credentials.token);
+    const body = init?.body as FormData;
+    expect(body.get("fileMap")).toBe('{"doc":0}');
+    expect(await (body.get("file") as File).text()).toBe(bytes.toString());
+    return Response.json({ success: true, data: receipt });
+  });
+
+  try {
+    const { intentId, confirmation } = await prepareHumanPanelOperation(owner, credentials, request);
+    expect(confirmation).toEqual({ kind: "none" });
+    expect(reads).toEqual([expect.stringContaining("SELECT operation FROM")]);
+    expect(intents.get(intentId)).toMatchObject({ call: { input: { files: { doc: upload } } } });
+    expect(fetch).not.toHaveBeenCalled();
+
+    await expect(dispatchHumanPanelOperation(owner, credentials, intentId)).resolves.toMatchObject({
+      kind: "dispatched", outcome: { kind: "success", data: receipt },
+    });
+    expect(reads[1]).toContain("SELECT operation,name,mime,size,bytes FROM");
+    for (const privateValue of [credentials.token, file.name, bytes.toString(), bytes.toString("base64"), JSON.stringify([...bytes])]) {
+      expect(JSON.stringify(logs)).not.toContain(privateValue);
+      expect(JSON.stringify(intents.get(intentId))).not.toContain(privateValue);
+    }
+  } finally {
+    stop();
+  }
 });
 
 it("runs a registered read for a preview reader with the preview identity, without creating an intent", async () => {
@@ -2001,4 +2253,54 @@ it("dispatches EXPLAIN_FUNCTION_DRAFT through readPanelOperation for function an
       },
     },
   })).rejects.toThrow();
+});
+
+it.each([
+  { agent: false, response: "success" },
+  { agent: true, response: "success" },
+  { agent: false, response: "network error" },
+  { agent: true, response: "invalid receipt" },
+])("dispatches a declared ontology deletion (agent: $agent, owner response: $response)", async ({ agent, response }) => {
+  mockRegisteredOperation(ontologyDeletion);
+  const type = "platform:ObjectType";
+  const target = { kind: "object" as const, objectType: type, primaryKey: "Device" };
+  const device = { objectType: type, primaryKey: target.primaryKey };
+  const relationship = { objectType: "platform:Relationship", primaryKey: "owns" };
+  const objects = [device, relationship];
+  mocks.panel.mockResolvedValue({
+    id: "P", manifest: {
+      state: { device: { type: { kind: "object", objectType: type } } },
+      members: { remove: { target: { projectionId: "remove" }, inputs: { objectType: { state: "device" } } } },
+    },
+  });
+  mocks.projection.mockResolvedValue({
+    id: "remove", binding: { kind: "PlatformOperation", id: "objectTypes.delete" },
+    inputs: { objectType: { kind: "object", objectType: type } },
+  });
+  vi.mocked(fetch).mockImplementation(async (url, init) => {
+    expect(new Headers(init?.headers).get("tk")).toBe("U-token");
+    const route = String(url).split("/").at(-1);
+    if (route === "label") return Response.json({ success: true, data: { label: "Device" } });
+    if (route === "impact") return Response.json({ success: true, data: {
+      summary: "Delete two objects", total: 2, objects: [{ target: device, label: "Device" }, { target: relationship, label: "Owns" }],
+    } });
+    expect(route).toBe("write");
+    expect(JSON.parse(String(init?.body))).toEqual({ target, input: {} });
+    if (response === "network error") throw new TypeError("fetch failed");
+    if (response === "invalid receipt") return Response.json({ message: "Unavailable" }, { status: 503 });
+    return Response.json({ kind: "success", data: { value: { relationships: ["owns"] }, changed: objects, removed: objects } });
+  });
+  const request = { applicationId: "A", useId: "tasks", operationId: "remove.delete", call: { target, input: {} } };
+  const prepared = agent ? await prepareLiveAction({ ...request, intentId: uuid(93) })
+    : await prepareHumanPanelOperation(owner, credentials, request);
+  expect(prepared.confirmation).toMatchObject({ kind: "impact", impact: { total: 2 } });
+  const result = await dispatchHumanPanelOperation(owner, credentials, prepared.intentId);
+  if (response === "success") {
+    expect(result).toMatchObject({ kind: "dispatched", outcome: {
+      kind: "success", data: { relationships: ["owns"] },
+      affected: { objects, removed: objects, objectTypes: [type, "platform:Attribute", "platform:Relationship"] },
+    } });
+  } else {
+    expect(result).toMatchObject({ kind: "dispatched", outcome: { kind: "unknown" } });
+  }
 });

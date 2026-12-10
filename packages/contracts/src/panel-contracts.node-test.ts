@@ -10,6 +10,7 @@ import {
   APPROVE_KNOWLEDGE, BUSINESS_KNOWLEDGE, DELETE_KNOWLEDGE, DELETE_SKILL, EXPORT_FEEDBACK, EXPORT_SKILL,
   FEEDBACK_RECORD, IMPORT_SKILL, SKILL,
 } from "./panel-client-requests";
+import { DIAGNOSE_FEEDBACK } from "./platform-object-identifiers";
 import {
   classifyPanelOperationOutcome,
   createPanelHumanOperationIntentRequestSchema,
@@ -853,7 +854,7 @@ test("feedback, governance records and the skill library read through their owne
   assert.deepEqual(required(FEEDBACK_RECORD, "counts"), ["by"]);
   assert.deepEqual(required(SKILL, "file"), ["path"]);
   assert.deepEqual(platformObjectTypes[SKILL].operations, [IMPORT_SKILL, DELETE_SKILL, EXPORT_SKILL]);
-  assert.deepEqual(platformObjectTypes[FEEDBACK_RECORD].operations, [EXPORT_FEEDBACK]);
+  assert.deepEqual(platformObjectTypes[FEEDBACK_RECORD].operations, [EXPORT_FEEDBACK, DIAGNOSE_FEEDBACK]);
 });
 
 test("permission policy describes and saves all grants through its owner form", () => {

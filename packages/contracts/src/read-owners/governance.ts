@@ -51,7 +51,7 @@ export const governanceTypes: Readonly<Record<string, OwnerObjectDeclaration>> =
       ...effectiveAccessReads,
       effectiveGrantSources: { source: "object", parameterMode: "fixed", params: {}, result: sdkResults.panelRecordList },
       effectiveOrgShares: { source: "object", parameterMode: "fixed", params: {}, result: sdkResults.panelRecordList },
-      effectiveManagementOperations: { source: "object", parameterMode: "fixed", params: {}, result: sdkResults.panelRecordList },
+      effectiveManagementGroups: { source: "object", parameterMode: "fixed", params: {}, result: sdkResults.panelRecordList },
       effectiveSubjectDataPermissions: { source: "object", parameterMode: "fixed", params: {}, result: sdkResults.panelRecordList },
       effectiveManagedDataPermissions: { source: "object", parameterMode: "fixed", params: {}, result: sdkResults.panelRecordList },
       effectiveDataPermissions: { source: "object", parameterMode: "fixed", params: {}, result: sdkResults.panelRecordList },

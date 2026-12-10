@@ -14,12 +14,12 @@ import ApplicationFrameHost from "../../../../../packages/platform-web/src/Appli
 import PanelApplicationRoute from "../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue";
 import { useApplicationCatalog } from "../../../../../packages/platform-web/src/catalog";
 import { catalogFixture } from "../../../../../packages/platform-web/src/__tests__/fixtures";
-import platformFrameSource from "../../../../../packages/platform-shell/resources/builtin-panels/platform-frame/panel.json";
-import platformFrameHtml from "../../../../../packages/platform-shell/resources/builtin-panels/platform-frame/panel.html?raw";
-import platformFrameModule from "../../../../../packages/platform-shell/resources/builtin-panels/platform-frame/panel.mjs?raw";
-import ontologyFrameSource from "../../../../../packages/ontology-manager/resources/builtin-panels/ontology-frame/panel.json";
-import ontologyFrameHtml from "../../../../../packages/ontology-manager/resources/builtin-panels/ontology-frame/panel.html?raw";
-import ontologyFrameModule from "../../../../../packages/ontology-manager/resources/builtin-panels/ontology-frame/panel.mjs?raw";
+import platformFrameSource from "../../../../../packages/builtin-panels/workspace/platform-frame/panel.json";
+import platformFrameHtml from "../../../../../packages/builtin-panels/workspace/platform-frame/panel.html?raw";
+import platformFrameModule from "../../../../../packages/builtin-panels/workspace/platform-frame/panel.mjs?raw";
+import ontologyFrameSource from "../../../../../packages/builtin-panels/ontology/ontology-frame/panel.json";
+import ontologyFrameHtml from "../../../../../packages/builtin-panels/ontology/ontology-frame/panel.html?raw";
+import ontologyFrameModule from "../../../../../packages/builtin-panels/ontology/ontology-frame/panel.mjs?raw";
 import { APPLICATION_ENTRY_PATH, applicationEntryPageContext, installPlatform, leaveFrame, mountPlatformPage, nothingAt, panelAnswer, panelRecord, panelSnapshot, panelUse, projections, type Sent } from "./panel-frame";
 
 /*

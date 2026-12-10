@@ -948,13 +948,19 @@ if (cmd === 'login') {
 } else if (cmd === 'management-catalog') {
   console.log(JSON.stringify(await get('/platform/governance/policy-configuration/management-catalog'), null, 2));
 } else if (cmd === 'post-management') {
-  const policyId = requireArg(args, 0, msg('post-management <policyId> [operationIds逗号分隔]', 'post-management <policyId> [comma-separated operationIds]'));
+  const policyId = requireArg(args, 0, msg('post-management <policyId> [groupId:READ|CHANGE逗号分隔]', 'post-management <policyId> [comma-separated groupId:READ|CHANGE]'));
   if (args[1] === undefined) {
     console.log(JSON.stringify(await post('/platform/governance/policy-configuration/management', { policyId }), null, 2));
   } else {
-    const operationIds = args[1].split(',').map((s) => s.trim()).filter(Boolean);
-    await post('/platform/governance/policy-configuration/management/replace', { policyId, operationIds });
-    console.log(JSON.stringify({ ok: true, policyId, operationIds }, null, 2));
+    const groups = args[1].split(',').map((s) => s.trim()).filter(Boolean).map((entry) => {
+      const [groupId, access] = entry.split(':', 2).map((part) => part.trim());
+      if (!groupId || (access !== 'READ' && access !== 'CHANGE')) {
+        throw new Error(msg(`无效的功能组授权 "${entry}"，格式应为 groupId:READ 或 groupId:CHANGE`, `Invalid management group grant "${entry}", expected groupId:READ or groupId:CHANGE`));
+      }
+      return { groupId, access };
+    });
+    await post('/platform/governance/policy-configuration/management/replace', { policyId, groups });
+    console.log(JSON.stringify({ ok: true, policyId, groups }, null, 2));
   }
 } else if (cmd === 'post-objects') {
   const policyId = requireArg(args, 0, 'post-objects <policyId>');
@@ -1277,8 +1283,8 @@ if (cmd === 'login') {
   role-posts-set <roleId> <postIds> 精确替换角色岗位（不保留旧值）
   posts / post-save <json>         岗位列表 / 新建或改名
   post-delete <id>                 删除岗位
-  management-catalog              查看属主登记的管理操作
-  post-management <policyId> [operationIds] 查看/替换策略管理操作
+  management-catalog              查看属主声明的接口功能组目录
+  post-management <policyId> [groupId:READ|CHANGE,...] 查看/替换策略接口功能组授权
   post-objects <policyId>         查看策略的具体入口和对象授权
   post-data <postId>               看岗位数据权限
   data-permission-save <json>      建/改数据权限（dataType 1 行 / 2 字段）
@@ -1365,8 +1371,8 @@ Roles & Policies
   role-posts-set <roleId> <postIds> Exact replace of role policies
   posts / post-save <json>         List policies / create or rename policy
   post-delete <id>                 Delete policy
-  management-catalog              List owner-registered management operations
-  post-management <policyId> [operationIds] Read/replace management operations on a policy
+  management-catalog              List owner-declared interface function groups
+  post-management <policyId> [groupId:READ|CHANGE,...] Read/replace interface function group grants on a policy
   post-objects <policyId>         List entry and object grants on a policy
   post-data <postId>               List business data permissions on a policy
   data-permission-save <json>      Create/update data permission (dataType 1=row, 2=field)

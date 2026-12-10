@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { builtinPanelDir } from "@ontomato/builtin-panels";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { awaitsInputs, readParams } from "../../../../../apps-sdk/src/panel/read-params";
@@ -20,10 +21,7 @@ import {
 } from "@ontomato/contracts/platform-object-types";
 
 const repoRoot = resolve(__dirname, "../../../../../..");
-const panelDir = resolve(
-  repoRoot,
-  "packages/platform-admin/resources/builtin-panels/governance-organization",
-);
+const panelDir = builtinPanelDir("governance-organization");
 
 const REQUIRED_LOCALES = ["en", "zh-CN", "zh-TW", "ja", "ar", "fr", "de", "it"] as const;
 
@@ -67,7 +65,7 @@ describe("governance-organization built-in panel contract & packaging", () => {
       expect.arrayContaining([
         "effectivePermissions",
         "effectiveOrgShares",
-        "effectiveManagementOperations",
+        "effectiveManagementGroups",
         "effectiveSubjectDataPermissions",
         "effectiveManagedDataPermissions",
         "effectiveDataPermissions",

@@ -130,6 +130,7 @@ POST /action/find	login-or-service-token	handler-owned
 POST /action/form	login-or-service-token	handler-owned
 POST /action/generateFromNatureLanguage	login-or-service-token	handler-owned
 POST /action/import	login-or-service-token	handler-owned
+POST /action/panel/setStatus/inspect	login-or-service-token	handler-owned
 POST /action/queryById	login-or-service-token	handler-owned
 POST /action/queryList	login-or-service-token	handler-owned
 POST /action/re-explain	login-or-service-token	handler-owned
@@ -298,6 +299,9 @@ POST /ontology/model/object-type/create	login-or-service-token	domain-operation:
 POST /ontology/model/object-type/delete	login-or-service-token	domain-operation:ontology-model.change
 POST /ontology/model/object-type/form	login-or-service-token	domain-operation:ontology-model.read
 POST /ontology/model/object-type/update	login-or-service-token	domain-operation:ontology-model.change
+POST /ontology/model/panel-operations/{operation}/impact	login-or-service-token	handler-owned
+POST /ontology/model/panel-operations/{operation}/label	login-or-service-token	handler-owned
+POST /ontology/model/panel-operations/{operation}/write	login-or-service-token	handler-owned
 POST /ontology/model/relationship/create	login-or-service-token	domain-operation:ontology-model.change
 POST /ontology/model/relationship/delete	login-or-service-token	domain-operation:ontology-model.change
 POST /ontology/model/relationship/form	login-or-service-token	domain-operation:ontology-model.read

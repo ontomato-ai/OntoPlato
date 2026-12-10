@@ -341,14 +341,7 @@ public class ActionController {
                 var subject = authorization.subject(user);
                 boolean publicationReview = "publication-review".equals(param.getString("purpose"));
                 ObjectNode display = readDefinition(action, user.getDomainId(), lang, subject, publicationReview);
-				if (publicationReview) {
-					display.set("sandboxTrialLabel", display.get("trialStatusLabel"));
-					if (!FunctionPackage.isExplanationReady(action.getFunction()))
-						display.put("explanationMissingLabel", langService.get(lang, "Action.explanationMissing"));
-					String writeScopeSummary = writeScopeSummaryLabel(action, lang);
-					if (writeScopeSummary != null)
-						display.put("writeScopeSummaryLabel", writeScopeSummary);
-				}
+				if (publicationReview) addPublicationReview(display, action, lang);
 				ret.put("data", display);
 			}
 		} catch (OwnerRefusal e) {
@@ -453,18 +446,34 @@ public class ActionController {
 	@Bean
 	WorkbenchPanelRead actionPanelTrialInput() {
 		return new WorkbenchPanelRead("platform:Action", "trialInput", (subject, parameters) -> {
-			String domain = subject.identity().domainId();
-			Action action = ownedAction((String) parameters.get("primaryKey"), domain);
+			Action action = actionForTrialInput(subject, (String) parameters.get("primaryKey"));
 			if (action == null) return null;
-			authorization.requireDefinition(subject, action);
-			Function function = action.getFunction();
-			List<JSONObject> paramDefs = function == null || function.getParameters() == null
-					? List.of()
-					: function.getParameters().stream()
+			List<JSONObject> paramDefs = trialParameters(action).stream()
 							.map(parameter -> JSONObject.of("name", parameter.getName(), "type", parameter.getType(),
 									"description", parameter.getDescription()))
 							.toList();
 			return JSONObject.of("parameters", paramDefs, "maxFileBytes", ActionExecutionFiles.MAX_FILE_BYTES);
+		});
+	}
+
+	private Action actionForTrialInput(SubjectContext subject, String id) {
+		Action action = ownedAction(id, subject.identity().domainId());
+		if (action != null) authorization.requireDefinition(subject, action);
+		return action;
+	}
+
+	private static List<Parameter> trialParameters(Action action) {
+		Function function = action.getFunction();
+		return function == null || function.getParameters() == null ? List.of() : function.getParameters();
+	}
+
+	@Bean
+	WorkbenchPanelRead actionPanelTrialInputDescription() {
+		return new WorkbenchPanelRead(ActionPanelOperations.TYPE, ActionPanelOperations.TRIAL_INPUT, (subject, parameters) -> {
+			Action action = actionForTrialInput(subject, (String) parameters.get("primaryKey"));
+			if (action == null) return null;
+			return ActionPanelOperations.trialInputDescription(trialParameters(action), ActionExecutionFiles.MAX_FILE_BYTES,
+					LocaleContextHolder.getLocale().toLanguageTag());
 		});
 	}
 
@@ -511,6 +520,13 @@ public class ActionController {
 	@Bean
 	WorkbenchPanelRead actionPanelCreateForm() {
 		return WorkbenchPanelRead.form("platform:Action", true, actionService::definitionForm);
+	}
+
+	@Bean
+	WorkbenchPanelRead actionPanelStatusInputDescription() {
+		var createForm = actionPanelCreateForm().handler();
+		return new WorkbenchPanelRead(ActionPanelOperations.TYPE, ActionPanelOperations.STATUS_INPUT, (subject, parameters) ->
+				ActionPanelOperations.statusInputDescription((JSONObject) createForm.read(subject, parameters)));
 	}
 
 	@Bean
@@ -733,6 +749,44 @@ public class ActionController {
 		if (publicationReview) authorization.requireEdit(subject, action);
 		else authorization.requireDefinition(subject, action);
 		return withDisplay(action, subjectNames(domain, List.of(action)), lang);
+	}
+
+	private void addPublicationReview(ObjectNode display, Action action, String lang) {
+		display.set("sandboxTrialLabel", display.get("trialStatusLabel"));
+		if (!FunctionPackage.isExplanationReady(action.getFunction()))
+			display.put("explanationMissingLabel", langService.get(lang, "Action.explanationMissing"));
+		String writeScopeSummary = writeScopeSummaryLabel(action, lang);
+		if (writeScopeSummary != null) display.put("writeScopeSummaryLabel", writeScopeSummary);
+	}
+
+	@PostMapping(ActionPanelOperations.PUBLISH_IMPACT)
+	public JSONObject inspectActionPublication(@RequestHeader(value = ControllerConst.LANG_HEADER_KEY, defaultValue = "en") String lang,
+			@RequestBody JSONObject request) {
+		var calls = request.getJSONArray("calls");
+		if (calls == null || calls.isEmpty())
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Expected action operations");
+		var user = SystemUtils.getCurUser();
+		var objects = new JSONArray();
+		for (int i = 0; i < calls.size(); i++) {
+			var call = calls.getJSONObject(i);
+			var input = call.getJSONObject("input");
+			var target = call.getJSONObject("target");
+			if (input == null || target == null || !ActionPanelOperations.TYPE.equals(target.get("objectType"))
+					|| !(target.get("primaryKey") instanceof String id) || id.isBlank())
+				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Expected action targets and status inputs");
+			if (!Action.STATUS_PUBLISHED.equals(input.getString("status"))) continue;
+			Action action = ownedAction(id, user.getDomainId());
+			if (action == null) return JSONObject.of("success", false,
+					"code", "ACTION_NOT_FOUND", "message", langService.get(lang, "Action.notFound"));
+			ObjectNode display = readDefinition(action, user.getDomainId(), lang, authorization.subject(user), true);
+			addPublicationReview(display, action, lang);
+			String label = Stream.of("name", "writeScopeSummaryLabel", "sandboxTrialLabel", "explanationMissingLabel")
+					.map(field -> display.path(field).asText(""))
+					.filter(text -> !text.isEmpty()).collect(Collectors.joining(" · "));
+			objects.add(JSONObject.of("target", JSONObject.of("objectType", ActionPanelOperations.TYPE, "primaryKey", id), "label", label));
+		}
+		return JSONObject.of("success", true, "data", objects.isEmpty() ? null
+				: JSONObject.of("summary", ActionPanelOperations.publishImpactText(lang), "objects", objects, "total", objects.size()));
 	}
 
 	private ArrayNode readDefinitions(SubjectContext subject, String status, String className, String lang) {

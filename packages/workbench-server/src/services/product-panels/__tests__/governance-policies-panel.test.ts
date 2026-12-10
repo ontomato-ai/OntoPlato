@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
+import { builtinPanelDir } from "@ontomato/builtin-panels";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it, vi } from "vitest";
 import * as panelCheck from "@ontomato/contracts/panel-check";
@@ -17,14 +18,8 @@ import {
 } from "@ontomato/contracts/platform-object-types";
 
 const repoRoot = resolve(__dirname, "../../../../../..");
-const catalogPanelDir = resolve(
-  repoRoot,
-  "packages/platform-admin/resources/builtin-panels/governance-policies",
-);
-const detailPanelDir = resolve(
-  repoRoot,
-  "packages/platform-admin/resources/builtin-panels/governance-policy-detail",
-);
+const catalogPanelDir = builtinPanelDir("governance-policies");
+const detailPanelDir = builtinPanelDir("governance-policy-detail");
 
 const REQUIRED_LOCALES = ["en", "zh-CN", "zh-TW", "ja", "ar", "fr", "de", "it"] as const;
 
@@ -218,12 +213,14 @@ describe("governance-policies & governance-policy-detail built-in panel contract
     // No parent policy and no sort value on the page; both keep the stored values on save.
     expect(detailHtml).not.toContain("'/parentId'");
     expect(detailHtml).not.toContain("'/sort'");
-    // Management operations: one row per function, one column per access class, set through the form handle.
+    // Management function groups: one row per group, columns for group/op-count/view/change, set through the form handle.
     expect(detailHtml).toContain("data-op-table");
-    expect(detailHtml).toContain("data-op-row");
+    expect(detailHtml).toContain("data-op-group-row");
+    expect(detailHtml).toContain('data-action="management-all-readonly"');
+    expect(detailHtml).toContain('data-action="management-clear"');
     expect(detailHtml).toContain('t("detail.accessView")');
     expect(detailHtml).toContain('t("detail.accessChange")');
-    expect(detailMod).toContain('"/managementOperationIds"');
+    expect(detailMod).toContain('"/managementGroups"');
     expect(detailHtml).not.toContain("'/menuIds'");
     expect(detailHtml).not.toContain("'/apiIds'");
     expect(detailHtml).toContain('slot="defaultPolicyBanner"');
@@ -249,7 +246,8 @@ describe("governance-policies & governance-policy-detail built-in panel contract
     expect(detailHtml).toContain('class="policy-tablist"');
     expect(detailHtml).not.toContain('<sdk-segmented');
     expect(detailHtml).toContain('data-action="more-actions"');
-    expect(detailHtml).toContain('t("detail.managementFunctionColumn")');
+    expect(detailHtml).toContain('t("detail.managementGroupColumn")');
+    expect(detailHtml).toContain('t("detail.managementOpsColumn")');
     expect(detailHtml).not.toContain('data-op-group=');
     expect(detailHtml).toContain('<sdk-drawer');
     expect(detailHtml).not.toContain("policy-editor-raw-name");
@@ -270,7 +268,7 @@ describe("governance-policies & governance-policy-detail built-in panel contract
     expect(detailDesc.manifest.state.roleDetailPath).toMatchObject({ external: true, default: "" });
     expect(detailDesc.manifest.state.userAttributesPath).toMatchObject({ external: true, default: "" });
     expect(detailRecipes).toContain("catalogPath");
-    expect(detailRecipes).toContain("/managementOperationIds");
+    expect(detailRecipes).toContain("/managementGroups");
 
     // OperationButton & InfoBanner members
     expect(detailDesc.manifest.members.deletePolicy).toMatchObject({

@@ -222,7 +222,7 @@ class UserPanelReadsTest {
     }
 
     @Test
-    void effectiveManagementOperationsReadsTheSelectedMembersGrantsForAnOrganizationAdministrator() {
+    void effectiveManagementGroupsReadsTheSelectedMembersGrantsForAnOrganizationAdministrator() {
         var caller = administrator(false);
         allow(caller, "members.effective-permissions.read");
         var user = new SysUser();
@@ -230,15 +230,21 @@ class UserPanelReadsTest {
         user.setActive(1);
         when(users.getById("u1")).thenReturn(user);
         when(memberships.queryList(any())).thenReturn(List.of(new SysDomainMembership()));
-        var operation = new ManagementOperations.Operation("members.remove", "Remove a member", ManagementOperations.Access.CHANGE);
-        when(policies.subjectPolicyGrants("d1", "u1"))
-                .thenReturn(new AuthorizationPolicies.SubjectPolicyGrants(List.of(operation), List.of()));
+        var group = new ManagementOperations.Group(
+                "members",
+                List.of(ManagementOperations.Access.CHANGE),
+                List.of(new ManagementOperations.Operation("members.remove", "Remove a member", ManagementOperations.Access.CHANGE)));
+        when(policies.managementGroups()).thenReturn(List.of(group));
+        when(policies.subjectPolicyGrants("d1", "u1")).thenReturn(new AuthorizationPolicies.SubjectPolicyGrants(
+                List.of(new io.ontomato.dataengine.service.authorization.AuthorizationTypes.ManagementGroupGrant(
+                        "members", ManagementOperations.Access.CHANGE)),
+                List.of()));
 
-        var read = panel.memberEffectiveManagementOperations();
+        var read = panel.memberEffectiveManagementGroups();
         assertEquals("platform:User", read.type());
-        assertEquals("effectiveManagementOperations", read.name());
+        assertEquals("effectiveManagementGroups", read.name());
         var copy = GovernancePanelCopy.of(LocaleContextHolder.getLocale().toLanguageTag());
-        assertEquals(owner.effectiveManagementOperations("d1", "u1", copy),
+        assertEquals(owner.effectiveManagementGroups("d1", "u1", copy),
                 read.handler().read(caller, Map.of("primaryKey", "u1")));
     }
 
@@ -251,7 +257,7 @@ class UserPanelReadsTest {
                 () -> panel.memberEffectivePermissions().handler().read(subject, Map.of("primaryKey", "u1")));
         assertEquals(403, effective.getStatusCode().value());
         var management = assertThrows(ResponseStatusException.class,
-                () -> panel.memberEffectiveManagementOperations().handler().read(subject, Map.of("primaryKey", "u1")));
+                () -> panel.memberEffectiveManagementGroups().handler().read(subject, Map.of("primaryKey", "u1")));
         assertEquals(403, management.getStatusCode().value());
         verifyNoInteractions(memberships, policies);
         var lookup = assertThrows(ResponseStatusException.class,

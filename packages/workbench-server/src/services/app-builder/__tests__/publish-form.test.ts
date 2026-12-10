@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import path from "node:path";
+import { builtinPanelFile } from "@ontomato/builtin-panels";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { APPLICATION, APPLICATION_PUBLISH_BUILDER_SOURCE } from "@ontomato/contracts/platform-object-types";
 import { supportedLocales } from "../../../i18n";
@@ -16,7 +16,7 @@ vi.mock("../project-service", async original => ({
 }));
 
 const { ApplicationBuilderReadAdapter } = await import("../application-panel-reads");
-const { applicationBuilderServerOperations } = await import("../application-panel-operations");
+const { panelServerOperation } = await import("../../product-panels/server-operations");
 
 const owner = { domainId: "tenant-1", userId: "user-1" };
 const credentials = { token: "tok", locale: "zh-CN" };
@@ -53,8 +53,8 @@ function makeDetail(overrides: Partial<BuilderProjectDetail> = {}): BuilderProje
 }
 
 function publishOperation() {
-  const op = applicationBuilderServerOperations.find(entry => entry.handlerRef === APPLICATION_PUBLISH_BUILDER_SOURCE);
-  if (!op) throw new Error("Missing publishBuilderSource operation");
+  const op = panelServerOperation(APPLICATION_PUBLISH_BUILDER_SOURCE);
+  if (op.kind !== "form.save") throw new Error("Missing publishBuilderSource operation");
   return op;
 }
 
@@ -106,7 +106,7 @@ describe("app-builder publish create form", () => {
     expect(op.create).toBe(true);
     expect(op.targetSchema.parse({ kind: "draft" })).toEqual({ kind: "draft" });
 
-    const outcome = await op.execute(host as never, { kind: "draft" }, { values: form.values, submittedFields: [] });
+    const outcome = await op.execute(host as never, { kind: "draft" }, { values: form.values, submittedFields: [] }, "test-intent");
     expect(mocks.publishApplicationBuilderSource).toHaveBeenCalledWith(owner, credentials, "app-demo", {
       name: "Demo App",
       icon: "box",
@@ -146,7 +146,7 @@ describe("app-builder publish create form", () => {
       commit: commitB,
     });
 
-    const outcome = await publishOperation().execute(host as never, { kind: "draft" }, { values: form.values, submittedFields: [] });
+    const outcome = await publishOperation().execute(host as never, { kind: "draft" }, { values: form.values, submittedFields: [] }, "test-intent");
     expect(mocks.publishApplicationBuilderSource).toHaveBeenCalledWith(owner, credentials, "app-demo", {
       icon: "box",
       commit: commitB,
@@ -161,7 +161,7 @@ describe("app-builder publish create form", () => {
     const outcome = await publishOperation().execute(host as never, { kind: "draft" }, {
       values: { appId: "app-demo", name: "Demo App", icon: "box", commit: null },
       submittedFields: [],
-    });
+    }, "test-intent");
     expect(outcome).toEqual({
       kind: "refusal",
       code: "SOURCE_NOT_MATERIALIZED",
@@ -174,7 +174,7 @@ describe("app-builder publish create form", () => {
     const driftOutcome = await publishOperation().execute(host as never, { kind: "draft" }, {
       values: { appId: "app-demo", icon: "box", commit: commitB },
       submittedFields: [],
-    });
+    }, "test-intent");
     expect(driftOutcome).toEqual({
       kind: "refusal",
       code: "APPLICATION_SOURCE_DRIFT",
@@ -195,7 +195,7 @@ describe("app-builder publish create form", () => {
       const emptyCommitOutcome = await publishOperation().execute(localeHost as never, { kind: "draft" }, {
         values: { appId: "app-demo", name: "Demo App", icon: "box", commit: commitB },
         submittedFields: [],
-      });
+      }, "test-intent");
       expect(emptyCommitOutcome.kind).toBe("refusal");
       if (emptyCommitOutcome.kind === "refusal") {
         expect(emptyCommitOutcome.code).toBe("COMMIT_NOT_PUBLISHABLE");
@@ -227,12 +227,12 @@ describe("app-builder publish create form", () => {
     mocks.publishApplicationBuilderSource.mockResolvedValueOnce({
       appId: "app-demo", releaseId: "66666666-6666-4666-8666-666666666666", commit: commitB,
     });
-    await publishOperation().execute(host as never, { kind: "draft" }, { values: { appId: "app-demo", icon: "box" }, submittedFields: [] });
+    await publishOperation().execute(host as never, { kind: "draft" }, { values: { appId: "app-demo", icon: "box" }, submittedFields: [] }, "test-intent");
     expect(mocks.publishApplicationBuilderSource).toHaveBeenCalledWith(owner, credentials, "app-demo", { icon: "box" });
   });
 
   it("declares publishForm in app-builder panel.json as a create form with localized Publish labels across all locales", () => {
-    const panelPath = path.resolve(process.cwd(), "../workbench-ui/resources/builtin-panels/app-builder/panel.json");
+    const panelPath = builtinPanelFile("app-builder", "panel.json");
     const panel = JSON.parse(readFileSync(panelPath, "utf8")) as {
       manifest: { members: Record<string, Record<string, unknown>> };
       content: { messages: Record<string, Record<string, string>> };

@@ -465,7 +465,7 @@ public class WorkflowController {
                 JSONObject item = new JSONObject();
                 item.put("roleId", role.roleId());
                 item.put("roleCode", role.roleCode());
-                item.put("managementOperations", JSONArray.of(role.managementOperations().toArray()));
+                item.put("managementGroups", JSONArray.from(role.managementGroups()));
                 item.put("canCreateWorkflow", role.canCreateWorkflow());
                 item.put("managementRole", role.managementRole());
                 data.add(item);

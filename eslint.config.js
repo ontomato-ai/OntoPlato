@@ -64,13 +64,13 @@ export default [
   {
     // Every .mjs here runs on Node (build, packaging and development entries, their tests, and
     // the skill script sources): add only the Node globals.
-    files: ["scripts/**/*.mjs", "apps/*/*.mjs", "apps/praxis/scripts/**/*.mjs", "packages/skill-scripts/**/*.mjs", "packages/agent-runtime/src/**/*.mjs", "packages/contracts/scripts/**/*.mjs", "packages/apps-sdk/*.mjs", "packages/apps-sdk/examples/**/*.mjs"],
+    files: ["scripts/**/*.mjs", "apps/*/*.mjs", "apps/praxis/scripts/**/*.mjs", "packages/builtin-panels/index.mjs", "packages/skill-scripts/**/*.mjs", "packages/agent-runtime/src/**/*.mjs", "packages/contracts/scripts/**/*.mjs", "packages/apps-sdk/*.mjs", "packages/apps-sdk/examples/**/*.mjs"],
     languageOptions: { globals: globals.node },
   },
   {
     // A built-in panel's module is the same author module a registered panel ships: it runs in the
     // browser, inside the panel frame.
-    files: ["packages/*/resources/builtin-panels/**/*.mjs"],
+    files: ["packages/builtin-panels/*/*/*.mjs"],
     languageOptions: { globals: { ...globals.browser, ...globals.es2021 } },
   },
   {
@@ -143,7 +143,6 @@ export default [
     ignores: [
       "packages/ontology-manager/src/routes.ts",
       "packages/ontology-manager/src/context.ts",
-      "packages/ontology-manager/src/ManagerFrame.vue",
       "packages/ontology-manager/src/**/__tests__/**",
     ],
     rules: {

@@ -1,0 +1,397 @@
+{
+  "manifest": {
+    "state": {
+      "selected": {
+        "type": {
+          "kind": "object",
+          "objectType": "platform:FeedbackRecord"
+        },
+        "deepLink": true
+      },
+      "search": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "deepLink": true
+      },
+      "sourceType": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "default": "all",
+        "deepLink": true
+      },
+      "rating": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "default": "all",
+        "deepLink": true
+      }
+    },
+    "members": {
+      "list": {
+        "component": "ObjectList",
+        "type": "platform:FeedbackRecord",
+        "data": {
+          "rows": "query"
+        },
+        "state": {
+          "search": "search",
+          "sourceType": "sourceType",
+          "rating": "rating"
+        },
+        "operations": {
+          "diagnose": {
+            "operation": "feedback.diagnose",
+            "target": "row"
+          }
+        },
+        "config": {
+          "searchable": false,
+          "pageSize": 20,
+          "pagination": "pages",
+          "columns": [
+            {
+              "key": "updatedAt",
+              "kind": "time",
+              "timeFormat": "datetime",
+              "width": 160,
+              "labelKey": "column.updatedAt"
+            },
+            {
+              "key": "sourceType",
+              "width": 80,
+              "minContainerWidth": 561,
+              "labelKey": "column.sourceType"
+            },
+            {
+              "key": "rating",
+              "kind": "tag",
+              "width": 72,
+              "labelKey": "column.rating"
+            },
+            {
+              "key": "userId",
+              "width": 96,
+              "minContainerWidth": 721,
+              "labelKey": "column.userId"
+            },
+            {
+              "key": "turnKey",
+              "minWidth": 180,
+              "wrap": true,
+              "labelKey": "column.turnKey"
+            },
+            {
+              "key": "userInputPreview",
+              "minWidth": 220,
+              "minContainerWidth": 961,
+              "labelKey": "column.userInputPreview"
+            },
+            {
+              "key": "assistantOutputPreview",
+              "minWidth": 240,
+              "minContainerWidth": 1401,
+              "labelKey": "column.assistantOutputPreview"
+            },
+            {
+              "key": "feedbackTextPreview",
+              "minWidth": 220,
+              "minContainerWidth": 1201
+            }
+          ],
+          "rowActions": {
+            "labelKey": "panel.detail",
+            "width": 128,
+            "fixed": "right",
+            "items": [
+              {
+                "kind": "local",
+                "id": "detail",
+                "labelKey": "panel.detail",
+                "tone": "primary"
+              },
+              {
+                "kind": "operation",
+                "operation": "diagnose",
+                "labelKey": "panel.diagnose",
+                "hideWhenUnavailable": true
+              }
+            ]
+          }
+        },
+        "name": "Feedback records",
+        "description": "Server-paged list of user feedback records with explicit filter submission and a row action that diagnoses the rated answer",
+        "id": "builtin-product-7e7cfb2c-21fd-4811-a538-086ab691c190"
+      },
+      "detail": {
+        "component": "ObjectSummary",
+        "target": "selected",
+        "data": {
+          "record": "record"
+        },
+        "config": {
+          "showTitle": false,
+          "density": "compact",
+          "bordered": true,
+          "fields": [
+            "userId",
+            "sourceType",
+            "rating",
+            "turnKey",
+            "userInput",
+            "assistantOutput",
+            "feedbackText",
+            "relatedId"
+          ]
+        },
+        "name": "Feedback detail",
+        "description": "Full content of the selected feedback record",
+        "id": "builtin-product-0696fd21-f950-4fe2-bb40-394a1e986755"
+      },
+      "exportCsv": {
+        "component": "PanelData",
+        "type": "platform:FeedbackRecord",
+        "operation": "feedback.export",
+        "name": "Export feedback CSV",
+        "description": "Export every feedback record matching the current filters as a CSV file",
+        "id": "builtin-product-3af8a57a-c5f5-4dee-b787-ebe81f95bbc3"
+      },
+      "addCase": {
+        "component": "OperationButton",
+        "type": "platform:AutotestCaseSet",
+        "operation": "autotestCaseSet.addCase",
+        "config": {
+          "hideWhenUnavailable": true
+        },
+        "name": "Add to test cases",
+        "description": "Adds the question to a test case set through the platform's input dialog, starting from the original question; the case set owner offers the sets, checks the input and appends after the set's last case.",
+        "id": "builtin-product-761b4752-5f9c-411a-8c37-b17ea2fd4353"
+      }
+    }
+  },
+  "content": {
+    "messages": {
+      "zh-CN": {
+        "panel.name": "用户反馈",
+        "panel.filterSource": "来源",
+        "panel.filterRating": "评价",
+        "panel.source.qa": "问答",
+        "panel.source.analysis_task": "分析任务",
+        "panel.rating.like": "点赞",
+        "panel.rating.dislike": "点踩",
+        "panel.searchPlaceholder": "搜索用户、提问、回答或反馈内容",
+        "panel.query": "查询",
+        "panel.refresh": "刷新",
+        "panel.export": "导出 CSV",
+        "panel.exporting": "正在导出…",
+        "panel.exportDone": "反馈记录已导出",
+        "panel.exportEmpty": "当前筛选条件下没有可导出的反馈记录",
+        "panel.exportFailed": "导出失败",
+        "panel.detail": "详情",
+        "panel.detailTitle": "反馈详情",
+        "column.updatedAt": "更新时间",
+        "column.sourceType": "来源",
+        "column.rating": "评价",
+        "column.userId": "用户",
+        "column.turnKey": "对话轮次",
+        "column.userInputPreview": "用户提问",
+        "column.assistantOutputPreview": "智能体回答",
+        "panel.diagnose": "诊断"
+      },
+      "en": {
+        "panel.name": "User feedback",
+        "panel.filterSource": "Source",
+        "panel.filterRating": "Rating",
+        "panel.source.qa": "Query",
+        "panel.source.analysis_task": "Analysis task",
+        "panel.rating.like": "Like",
+        "panel.rating.dislike": "Dislike",
+        "panel.searchPlaceholder": "Search user, question, answer, or comment",
+        "panel.query": "Query",
+        "panel.refresh": "Refresh",
+        "panel.export": "Export CSV",
+        "panel.exporting": "Exporting…",
+        "panel.exportDone": "Feedback records exported",
+        "panel.exportEmpty": "No feedback records match the current filters",
+        "panel.exportFailed": "Export failed",
+        "panel.detail": "Detail",
+        "panel.detailTitle": "Feedback detail",
+        "column.updatedAt": "Updated",
+        "column.sourceType": "Source",
+        "column.rating": "Rating",
+        "column.userId": "User",
+        "column.turnKey": "Turn",
+        "column.userInputPreview": "Question",
+        "column.assistantOutputPreview": "Answer",
+        "panel.diagnose": "Diagnose"
+      },
+      "zh-TW": {
+        "panel.name": "使用者回饋",
+        "panel.filterSource": "來源",
+        "panel.filterRating": "評價",
+        "panel.source.qa": "問答",
+        "panel.source.analysis_task": "分析任務",
+        "panel.rating.like": "讚",
+        "panel.rating.dislike": "倒讚",
+        "panel.searchPlaceholder": "搜尋使用者、提問、回答或回饋內容",
+        "panel.query": "查詢",
+        "panel.refresh": "重新整理",
+        "panel.export": "匯出 CSV",
+        "panel.exporting": "正在匯出…",
+        "panel.exportDone": "回饋記錄已匯出",
+        "panel.exportEmpty": "目前篩選條件下沒有可匯出的回饋記錄",
+        "panel.exportFailed": "匯出失敗",
+        "panel.detail": "詳細",
+        "panel.detailTitle": "回饋詳情",
+        "column.updatedAt": "更新時間",
+        "column.sourceType": "來源",
+        "column.rating": "評價",
+        "column.userId": "使用者",
+        "column.turnKey": "對話輪次",
+        "column.userInputPreview": "使用者提問",
+        "column.assistantOutputPreview": "智慧體回答",
+        "panel.diagnose": "診斷"
+      },
+      "ja": {
+        "panel.name": "ユーザーフィードバック",
+        "panel.filterSource": "ソース",
+        "panel.filterRating": "評価",
+        "panel.source.qa": "質問応答",
+        "panel.source.analysis_task": "分析タスク",
+        "panel.rating.like": "高評価",
+        "panel.rating.dislike": "低評価",
+        "panel.searchPlaceholder": "ユーザー、質問、回答、フィードバック内容を検索",
+        "panel.query": "検索",
+        "panel.refresh": "更新",
+        "panel.export": "CSV をエクスポート",
+        "panel.exporting": "エクスポート中…",
+        "panel.exportDone": "フィードバック記録をエクスポートしました",
+        "panel.exportEmpty": "現在の絞り込み条件に一致するフィードバック記録はありません",
+        "panel.exportFailed": "エクスポートに失敗しました",
+        "panel.detail": "詳細",
+        "panel.detailTitle": "フィードバック詳細",
+        "column.updatedAt": "更新日時",
+        "column.sourceType": "ソース",
+        "column.rating": "評価",
+        "column.userId": "ユーザー",
+        "column.turnKey": "ターン",
+        "column.userInputPreview": "ユーザーの質問",
+        "column.assistantOutputPreview": "エージェントの回答",
+        "panel.diagnose": "診断"
+      },
+      "de": {
+        "panel.name": "Nutzerfeedback",
+        "panel.filterSource": "Quelle",
+        "panel.filterRating": "Bewertung",
+        "panel.source.qa": "Frage-Antwort",
+        "panel.source.analysis_task": "Analyseauftrag",
+        "panel.rating.like": "Gefällt mir",
+        "panel.rating.dislike": "Gefällt mir nicht",
+        "panel.searchPlaceholder": "Nach Benutzer, Frage, Antwort oder Feedback suchen",
+        "panel.query": "Abfragen",
+        "panel.refresh": "Aktualisieren",
+        "panel.export": "CSV exportieren",
+        "panel.exporting": "Wird exportiert…",
+        "panel.exportDone": "Feedback-Einträge exportiert",
+        "panel.exportEmpty": "Keine Feedback-Einträge entsprechen den aktuellen Filtern",
+        "panel.exportFailed": "Export fehlgeschlagen",
+        "panel.detail": "Detail",
+        "panel.detailTitle": "Feedback-Detail",
+        "column.updatedAt": "Aktualisiert",
+        "column.sourceType": "Quelle",
+        "column.rating": "Bewertung",
+        "column.userId": "Benutzer",
+        "column.turnKey": "Turn",
+        "column.userInputPreview": "Benutzerfrage",
+        "column.assistantOutputPreview": "Agent-Antwort",
+        "panel.diagnose": "Diagnostizieren"
+      },
+      "fr": {
+        "panel.name": "Retours des utilisateurs",
+        "panel.filterSource": "Source",
+        "panel.filterRating": "Évaluation",
+        "panel.source.qa": "Question-réponse",
+        "panel.source.analysis_task": "Tâche d'analyse",
+        "panel.rating.like": "J'aime",
+        "panel.rating.dislike": "Je n'aime pas",
+        "panel.searchPlaceholder": "Rechercher un utilisateur, une question, une réponse ou un retour",
+        "panel.query": "Rechercher",
+        "panel.refresh": "Actualiser",
+        "panel.export": "Exporter en CSV",
+        "panel.exporting": "Export en cours…",
+        "panel.exportDone": "Retours exportés",
+        "panel.exportEmpty": "Aucun retour ne correspond aux filtres actuels",
+        "panel.exportFailed": "Échec de l'export",
+        "panel.detail": "Détail",
+        "panel.detailTitle": "Détail du retour",
+        "column.updatedAt": "Mis à jour",
+        "column.sourceType": "Source",
+        "column.rating": "Évaluation",
+        "column.userId": "Utilisateur",
+        "column.turnKey": "Tour",
+        "column.userInputPreview": "Question de l'utilisateur",
+        "column.assistantOutputPreview": "Réponse de l'agent",
+        "panel.diagnose": "Diagnostiquer"
+      },
+      "it": {
+        "panel.name": "Feedback degli utenti",
+        "panel.filterSource": "Origine",
+        "panel.filterRating": "Valutazione",
+        "panel.source.qa": "Domanda e risposta",
+        "panel.source.analysis_task": "Attività di analisi",
+        "panel.rating.like": "Mi piace",
+        "panel.rating.dislike": "Non mi piace",
+        "panel.searchPlaceholder": "Cerca utente, domanda, risposta o feedback",
+        "panel.query": "Cerca",
+        "panel.refresh": "Aggiorna",
+        "panel.export": "Esporta CSV",
+        "panel.exporting": "Esportazione in corso…",
+        "panel.exportDone": "Feedback esportati",
+        "panel.exportEmpty": "Nessun feedback corrisponde ai filtri attuali",
+        "panel.exportFailed": "Esportazione non riuscita",
+        "panel.detail": "Dettaglio",
+        "panel.detailTitle": "Dettaglio del feedback",
+        "column.updatedAt": "Aggiornato",
+        "column.sourceType": "Origine",
+        "column.rating": "Valutazione",
+        "column.userId": "Utente",
+        "column.turnKey": "Turno",
+        "column.userInputPreview": "Domanda dell'utente",
+        "column.assistantOutputPreview": "Risposta dell'agente",
+        "panel.diagnose": "Diagnostica"
+      },
+      "ar": {
+        "panel.name": "ملاحظات المستخدمين",
+        "panel.filterSource": "المصدر",
+        "panel.filterRating": "التقييم",
+        "panel.source.qa": "سؤال وجواب",
+        "panel.source.analysis_task": "مهمة تحليل",
+        "panel.rating.like": "إعجاب",
+        "panel.rating.dislike": "عدم إعجاب",
+        "panel.searchPlaceholder": "ابحث عن المستخدم أو السؤال أو الإجابة أو الملاحظات",
+        "panel.query": "استعلام",
+        "panel.refresh": "تحديث",
+        "panel.export": "تصدير CSV",
+        "panel.exporting": "جارٍ التصدير…",
+        "panel.exportDone": "تم تصدير سجلات الملاحظات",
+        "panel.exportEmpty": "لا توجد سجلات ملاحظات تطابق عوامل التصفية الحالية",
+        "panel.exportFailed": "فشل التصدير",
+        "panel.detail": "تفاصيل",
+        "panel.detailTitle": "تفاصيل الملاحظات",
+        "column.updatedAt": "آخر تحديث",
+        "column.sourceType": "المصدر",
+        "column.rating": "التقييم",
+        "column.userId": "المستخدم",
+        "column.turnKey": "الدورة",
+        "column.userInputPreview": "سؤال المستخدم",
+        "column.assistantOutputPreview": "إجابة الوكيل",
+        "panel.diagnose": "تشخيص"
+      }
+    }
+  }
+}

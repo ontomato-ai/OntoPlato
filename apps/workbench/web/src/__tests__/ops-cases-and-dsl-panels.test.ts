@@ -21,12 +21,12 @@ import { platformTypeTableEntrySchema } from "@ontomato/contracts/platform-type-
 import { components } from "../../../../../packages/apps-sdk/src/catalogue";
 import { useApplicationCatalog } from "../../../../../packages/platform-web/src/catalog";
 import PanelApplicationRoute from "../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue";
-import casesSource from "../../../../../packages/platform-admin/resources/builtin-panels/ops-autotest-cases/panel.json";
-import casesHtml from "../../../../../packages/platform-admin/resources/builtin-panels/ops-autotest-cases/panel.html?raw";
-import casesModule from "../../../../../packages/platform-admin/resources/builtin-panels/ops-autotest-cases/panel.mjs?raw";
-import dslSource from "../../../../../packages/platform-admin/resources/builtin-panels/ops-dsl-console/panel.json";
-import dslHtml from "../../../../../packages/platform-admin/resources/builtin-panels/ops-dsl-console/panel.html?raw";
-import dslModule from "../../../../../packages/platform-admin/resources/builtin-panels/ops-dsl-console/panel.mjs?raw";
+import casesSource from "../../../../../packages/builtin-panels/ops/ops-autotest-cases/panel.json";
+import casesHtml from "../../../../../packages/builtin-panels/ops/ops-autotest-cases/panel.html?raw";
+import casesModule from "../../../../../packages/builtin-panels/ops/ops-autotest-cases/panel.mjs?raw";
+import dslSource from "../../../../../packages/builtin-panels/ops/ops-dsl-console/panel.json";
+import dslHtml from "../../../../../packages/builtin-panels/ops/ops-dsl-console/panel.html?raw";
+import dslModule from "../../../../../packages/builtin-panels/ops/ops-dsl-console/panel.mjs?raw";
 import {
   humanIntents,
   installPlatform,

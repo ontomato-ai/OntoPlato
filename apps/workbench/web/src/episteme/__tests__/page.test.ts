@@ -191,7 +191,7 @@ describe("Episteme user workflows", () => {
     expect(JSON.parse(String(requests.find(item => item.path.endsWith("/search"))?.options?.body))).toMatchObject({ query: "pump inspection", state: "active", mode: "hybrid", predicate: "model" });
     await wrapper!.find("button.result-title").trigger("click"); await flushPromises();
     expect(router.currentRoute.value.fullPath).toBe("/episteme?view=search");
-    expect(wrapper!.get(".el-drawer .passage-heading").attributes("aria-pressed")).toBe("true");
+    expect(wrapper!.get(".el-drawer .citation-focus").text()).toBe("Inspect the pump weekly.");
     await wrapper!.get(".el-drawer__close-btn").trigger("click"); await flushPromises();
     expect((wrapper!.get(".search-line input").element as HTMLInputElement).value).toBe("pump inspection");
     expect(wrapper!.get(".search-results").text()).toContain("Inspect the pump weekly.");

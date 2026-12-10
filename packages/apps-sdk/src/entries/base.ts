@@ -124,7 +124,7 @@ export type {
 } from "../base/scheduled-task-summary-types";
 export { default as EffectivePermissionsView } from "../base/EffectivePermissionsView.vue";
 export type {
-  EffectiveManagementOperationItem,
+  EffectiveManagementGroupItem,
   EffectivePermissionDataRow,
   EffectivePermissionOrgRoleGrant,
   EffectivePermissionOrgShareItem,

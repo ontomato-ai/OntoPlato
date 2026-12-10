@@ -1,9 +1,11 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { builtinPanelDir } from "@ontomato/builtin-panels";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as panelCheck from "@ontomato/contracts/panel-check";
 import {
+  ADD_AUTOTEST_CASE,
   AUTOTEST_CASE_SET,
   CREATE_AUTOTEST_CASE_SET,
   DELETE_AUTOTEST_CASE_SET,
@@ -17,12 +19,18 @@ import {
   type PanelOperationHost,
   type PanelWriteServerOperation,
 } from "../../product-panels/server-operations";
+import { ready, refusalsOf } from "../../product-panels/__tests__/availability-fixture";
 import { createRegisteredAutotestCaseSetReadAdapter } from "../case-sets-panel";
 
 
 const mocks = vi.hoisted(() => ({
   assertManagement: vi.fn(),
   autotestDataDir: "",
+  intentSource: "human" as "human" | "agent-page",
+}));
+
+vi.mock("../../product-panels/operation-store", () => ({
+  panelOperationStore: { get: async () => ({ kind: "current", intent: { source: { kind: mocks.intentSource } } }) },
 }));
 
 vi.mock("../../../identity/management", () => ({ assertManagement: mocks.assertManagement }));
@@ -66,6 +74,7 @@ beforeEach(() => {
   tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "ops-case-sets-panel-"));
   mocks.autotestDataDir = path.join(tempRoot, "autotest");
   mocks.assertManagement.mockReset().mockResolvedValue(undefined);
+  mocks.intentSource = "human";
 });
 
 afterEach(() => {
@@ -366,6 +375,98 @@ describe("AutotestCaseSet panel reads and operations", () => {
     expect(crossDomain.kind).toBe("refusal");
   });
 
+  it("appends after the cases the set holds when it writes, so a case added meanwhile stays", async () => {
+    const host = makeHost("domain-a");
+    const created = await globalWrite(CREATE_AUTOTEST_CASE_SET).execute(host, null, { name: "Regression" }, "intent-create");
+    const id = (created as Extract<typeof created, { kind: "success" }>).created!.primaryKey;
+    const target = { kind: "object" as const, objectType: AUTOTEST_CASE_SET, primaryKey: id };
+    const existing = [
+      { caseId: "case-1", question: "How many users?", judgment: "Exactly 10" },
+      { caseId: "case-2", question: "Total revenue?", judgment: "Within 1%" },
+    ];
+    await objectWrite(`${AUTOTEST_CASE_SET}.save`).execute(host, target, { values: { name: "Regression", cases: existing } }, "intent-existing");
+    const addCase = globalWrite(ADD_AUTOTEST_CASE);
+
+    // Both readers opened their form while the set held two cases; the other one saves first.
+    const other = await addCase.execute(makeHost("domain-a"), null,
+      { caseSetId: id, question: "Top product?", judgment: "Names one product" }, "intent-other");
+    const mine = await addCase.execute(host, null,
+      { caseSetId: id, question: " Which region grew most? ", judgment: "Names the region", expectedAnswer: "", expectedLogic: "" }, "intent-mine");
+
+    expect(other).toMatchObject({ kind: "success", data: { id, caseId: "case-3", caseCount: 3 } });
+    expect(mine).toMatchObject({ kind: "success", data: { id, name: "Regression", caseId: "case-4", caseCount: 4 } });
+    expect(getCaseSet(id, "domain-a")!.cases).toEqual([
+      ...existing,
+      { caseId: "case-3", question: "Top product?", judgment: "Names one product" },
+      { caseId: "case-4", question: "Which region grew most?", judgment: "Names the region" },
+    ]);
+  });
+
+  it("refuses a case without judgment criteria and writes nothing", async () => {
+    const host = makeHost("domain-a");
+    const created = await globalWrite(CREATE_AUTOTEST_CASE_SET).execute(host, null, { name: "Regression" }, "intent-create");
+    const id = (created as Extract<typeof created, { kind: "success" }>).created!.primaryKey;
+
+    const refused = await globalWrite(ADD_AUTOTEST_CASE).execute(host, null,
+      { caseSetId: id, question: "Which region grew most?", judgment: "   " }, "intent-add");
+
+    expect(refused).toMatchObject({
+      kind: "refusal",
+      code: "INVALID_AUTOTEST_CASE",
+      errors: [{ field: "/judgment", code: "required", message: "Judgment criteria are required." }],
+    });
+    expect(getCaseSet(id, "domain-a")!.cases).toEqual([]);
+  });
+
+  it("offers only the reader's own domain's case sets, and a new set only to a reader who may create one", async () => {
+    const own = await globalWrite(CREATE_AUTOTEST_CASE_SET).execute(makeHost("domain-a"), null, { name: "Own suite" }, "intent-a");
+    await globalWrite(CREATE_AUTOTEST_CASE_SET).execute(makeHost("domain-b"), null, { name: "Other domain suite" }, "intent-b");
+    const ownId = (own as Extract<typeof own, { kind: "success" }>).created!.primaryKey;
+    const form = globalWrite(ADD_AUTOTEST_CASE).inputForm!;
+    const reader = { owner: { domainId: "domain-a", userId: "user-1" }, credentials: { token: "tok", locale: "en" }, locale: "en" };
+    const schemaFor = (rights: { create: boolean; change: boolean }) =>
+      form.schema(form.reads.map(() => ready(rights)), reader) as { properties: Record<string, { oneOf?: unknown }> };
+
+    const creator = schemaFor({ create: true, change: true });
+    expect(creator.properties.caseSetId!.oneOf).toEqual([{ const: ownId, title: "Own suite" }]);
+    expect(creator.properties).toHaveProperty("newCaseSetName");
+    expect(schemaFor({ create: false, change: true }).properties).not.toHaveProperty("newCaseSetName");
+  });
+
+  it("refuses to add a case for an agent beside the page", async () => {
+    mocks.intentSource = "agent-page";
+    const host = makeHost("domain-a");
+    const created = await globalWrite(CREATE_AUTOTEST_CASE_SET).execute(host, null, { name: "Regression" }, "intent-create");
+    const id = (created as Extract<typeof created, { kind: "success" }>).created!.primaryKey;
+
+    const refused = await globalWrite(ADD_AUTOTEST_CASE).execute(host, null,
+      { caseSetId: id, question: "Which region grew most?", judgment: "Names the region" }, "intent-agent");
+
+    expect(refused).toMatchObject({ kind: "refusal", code: "FORBIDDEN" });
+    expect(getCaseSet(id, "domain-a")!.cases).toEqual([]);
+  });
+
+  it("admits creating and editing case sets by the reader's own create and change rights", async () => {
+    const target = { kind: "object" as const, objectType: AUTOTEST_CASE_SET, primaryKey: "set-1" };
+    const writeAccess = { call: { type: AUTOTEST_CASE_SET, name: "writeAccess", parameters: {} } };
+    const refusal = async (operation: string, rights: { create: boolean; change: boolean }) => {
+      const op = panelServerOperation(operation)!;
+      const targetless = operation === CREATE_AUTOTEST_CASE_SET || operation === ADD_AUTOTEST_CASE;
+      const { refusals: [refused], reads } = await refusalsOf(op, [targetless ? null : target], () => ready(rights));
+      expect(reads).toEqual([writeAccess]);
+      return refused;
+    };
+    expect(await refusal(CREATE_AUTOTEST_CASE_SET, { create: true, change: false })).toBeUndefined();
+    expect(await refusal(CREATE_AUTOTEST_CASE_SET, { create: false, change: true }))
+      .toEqual({ reason: "You do not have permission to create test case sets." });
+    expect(await refusal(`${AUTOTEST_CASE_SET}.save`, { create: false, change: true })).toBeUndefined();
+    expect(await refusal(`${AUTOTEST_CASE_SET}.save`, { create: true, change: false }))
+      .toEqual({ reason: "You do not have permission to edit test case sets." });
+    expect(await refusal(ADD_AUTOTEST_CASE, { create: false, change: true })).toBeUndefined();
+    expect(await refusal(ADD_AUTOTEST_CASE, { create: true, change: false }))
+      .toEqual({ reason: "You do not have permission to edit test case sets." });
+  });
+
   it("inspects delete impact and deletes owned case sets while blocking cross-domain deletes", async () => {
     const importOp = globalWrite(IMPORT_AUTOTEST_CASE_SET);
     const deleteOp = objectWrite(DELETE_AUTOTEST_CASE_SET);
@@ -410,7 +511,7 @@ describe("AutotestCaseSet panel reads and operations", () => {
     const { checkBuiltinPanelSource } = await import(
       path.resolve(repoRoot, "skills/en/ontoplato-app-builder/scripts/panel-check.mjs")
     );
-    const dir = path.resolve(repoRoot, "packages/platform-admin/resources/builtin-panels/ops-autotest-cases");
+    const dir = builtinPanelDir("ops-autotest-cases");
     await checkBuiltinPanelSource(dir, { ...panelCheck, draftReadOperationIds: [] });
 
     const mod = fs.readFileSync(path.resolve(dir, "panel.mjs"), "utf8");

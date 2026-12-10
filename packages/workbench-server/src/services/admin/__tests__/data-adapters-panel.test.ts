@@ -1,6 +1,7 @@
 import { mkdtemp, readFileSync, rm, symlink, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path, { resolve } from "node:path";
+import { builtinPanelDir } from "@ontomato/builtin-panels";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import * as panelCheck from "@ontomato/contracts/panel-check";
@@ -837,7 +838,7 @@ describe("built-in data-adapters panel validation", () => {
     expect(dataAdapterOps).toContain(TEST_DATA_ADAPTER_CONNECTION);
     expect(dataAdapterOps).toContain(CHECK_DATA_ADAPTER_SANDBOX_PERMISSION);
 
-    const dir = resolve(repoRoot, "packages/platform-admin/resources/builtin-panels/data-adapters");
+    const dir = builtinPanelDir("data-adapters");
     await checkBuiltinPanelSource(dir, { ...panelCheck, draftReadOperationIds });
 
     const mod = readFileSync(resolve(dir, "panel.mjs"), "utf8");

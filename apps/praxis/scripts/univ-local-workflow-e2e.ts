@@ -1182,10 +1182,9 @@ async function ensureLocalInterfaceAuthorization(agentId: string | null): Promis
       );
     }
     await client.query(
-      `INSERT INTO management_policy_operation (domain_id,policy_id,operation_id)
-       VALUES ($1,$2,'workflow.lifecycle.change'),
-              ($1,$2,'workflow.grants.read')
-       ON CONFLICT DO NOTHING`,
+      `INSERT INTO management_policy_group (domain_id,policy_id,group_id,access)
+       VALUES ($1,$2,'workflow','CHANGE')
+       ON CONFLICT (domain_id,policy_id,group_id) DO UPDATE SET access = EXCLUDED.access`,
       [domainId, role.management_policy_id],
     );
     await client.query("COMMIT");
