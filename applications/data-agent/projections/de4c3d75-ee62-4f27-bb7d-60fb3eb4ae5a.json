@@ -6,6 +6,10 @@
   "inputs": {
     "artifact": {
       "kind": "json"
+    },
+    "sessionTarget": {
+      "kind": "object",
+      "objectType": "platform:AgentSession"
     }
   },
   "outputs": {
@@ -14,6 +18,26 @@
     }
   },
   "data": {},
+  "operations": {
+    "downloadReportPdf": {
+      "operation": {
+        "kind": "PlatformOperation",
+        "id": "agentSessions.downloadReportPdf"
+      },
+      "target": {
+        "input": "sessionTarget"
+      }
+    },
+    "createReportDashboard": {
+      "operation": {
+        "kind": "PlatformOperation",
+        "id": "agentSessions.createReportDashboard"
+      },
+      "target": {
+        "input": "sessionTarget"
+      }
+    }
+  },
   "config": {
     "showHeader": true,
     "inline": true

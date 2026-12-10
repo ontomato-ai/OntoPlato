@@ -740,18 +740,14 @@ beforeAll(async () => {
     expect([task.id, null]).toContain(req.body.taskId);
     res.json({ ...taskForm, values: req.body.values, submittable: true });
   });
-  app.post("/platform/triggers", (req, res) => {
+  app.post("/platform/triggers/panel-operation/create", (req, res) => {
     expect(req.header("tk")).toBe("pilot-reader");
     expect(req.header("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/);
-    expect(req.body).toMatchObject({
-      title: "New scheduled task",
-      content: {
-        source: { kind: "schedule" },
-        activation: { kind: "application", id: task.appId, formRevision: task.formRevision, values: task.content },
-      },
-    });
+    expect(req.body).toEqual({ target: { kind: "draft" }, input: { values: {
+      ...task.content, task: { title: "New scheduled task", appId: task.appId, timeZone: task.timeZone },
+    } } });
     ownerWrites.push("create");
-    res.status(201).json({ ...task, id: createdTaskId, title: req.body.title });
+    res.status(201).json({ kind: "success", data: { ...task, id: createdTaskId, title: req.body.input.values.task.title } });
   });
   app.get("/platform/triggers/:taskId/runs", (req, res) => {
     expect(req.header("tk")).toBe("pilot-reader");
@@ -765,39 +761,37 @@ beforeAll(async () => {
     expect(req.params.runId).toBe(taskRun.id);
     res.json(taskRun);
   });
-  app.put("/platform/triggers/:taskId/enabled", (req, res) => {
+  app.post("/platform/triggers/panel-operation/enabled", (req, res) => {
     expect(req.header("tk")).toBe("pilot-reader");
-    expect(req.params.taskId).toBe(createdTaskId);
-    expect(req.body).toEqual({ enabled: false, revision: task.revision });
+    expect(req.body).toEqual({ target: { ...taskType, primaryKey: createdTaskId }, input: { enabled: false, revision: task.revision } });
     ownerWrites.push("setEnabled");
-    res.json({ ...task, id: createdTaskId, enabled: false, nextRunAt: null, revision: task.revision + 1 });
+    res.json({ kind: "success", data: { ...task, id: createdTaskId, enabled: false, nextRunAt: null, revision: task.revision + 1 } });
   });
-  app.delete("/platform/triggers/:taskId", (req, res) => {
+  app.post("/platform/triggers/panel-operation/delete", (req, res) => {
     expect(req.header("tk")).toBe("pilot-reader");
-    expect(req.params.taskId).toBe(task.id);
-    expect(req.header("If-Match")).toBe(`"${task.revision}"`);
+    expect(req.body).toEqual({ target: { ...taskType, primaryKey: task.id }, input: { revision: task.revision } });
     ownerWrites.push("delete");
-    res.sendStatus(204);
+    res.json({ kind: "success", data: { id: task.id } });
   });
-  app.put("/platform/triggers/:taskId", (req, res) => {
+  app.post("/platform/triggers/panel-operation/save", (req, res) => {
     expect(req.header("tk")).toBe("pilot-reader");
-    expect(req.params.taskId).toBe(task.id);
-    if (req.body.revision !== task.revision) {
-      res.status(409).json({ correlationId: "pilot-conflict", error: { code: "REVISION_CONFLICT", message: "The task changed; reload before editing" } });
+    expect(req.body.target).toEqual({ ...taskType, primaryKey: task.id });
+    if (req.body.input.revision !== task.revision) {
+      res.status(409).json({ kind: "refusal", code: "REVISION_CONFLICT", message: "任务已变更，请重新加载后再编辑。" });
       return;
     }
-    expect(req.body.content).toEqual({
-      source: { kind: "schedule" },
-      activation: { kind: "application", id: task.appId, formRevision: task.formRevision, values: task.content },
+    expect(req.body.input).toEqual({
+      values: { ...task.content, unsubmitted: "" }, revision: task.revision, submittedFields: ["/instruction"],
     });
     ownerWrites.push("save");
-    res.json({ ...task, revision: task.revision + 1 });
+    res.json({ kind: "success", data: { ...task, revision: task.revision + 1 } });
   });
-  app.post("/platform/triggers/:taskId/runs", (req, res) => {
+  app.post("/platform/triggers/panel-operation/run-now", (req, res) => {
     expect(req.header("tk")).toBe("pilot-reader");
-    expect(req.params.taskId).toBe(task.id);
+    expect(req.header("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/);
+    expect(req.body).toEqual({ target: { ...taskType, primaryKey: task.id }, input: {} });
     ownerWrites.push("runNow");
-    res.json(taskRun);
+    res.status(202).json({ kind: "success", data: taskRun, message: "已开始运行。" });
   });
   const authenticate: express.RequestHandler = (req, _res, next) => {
     Object.assign(req, { domainId: "pilot", userId: "reader", userName: "Pilot Reader", token: "pilot-reader", locale: req.header("Accept-Language") });

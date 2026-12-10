@@ -111,8 +111,7 @@
     }
   },
   "config": {
-    "showHeader": true,
-    "resultActions": true
+    "showHeader": true
   },
   "operations": {
     "createSession": {
@@ -146,24 +145,6 @@
       "operation": {
         "kind": "PlatformOperation",
         "id": "agentSessions.cancel"
-      },
-      "target": {
-        "input": "sessionTarget"
-      }
-    },
-    "downloadReportPdf": {
-      "operation": {
-        "kind": "PlatformOperation",
-        "id": "agentSessions.downloadReportPdf"
-      },
-      "target": {
-        "input": "sessionTarget"
-      }
-    },
-    "createReportDashboard": {
-      "operation": {
-        "kind": "PlatformOperation",
-        "id": "agentSessions.createReportDashboard"
       },
       "target": {
         "input": "sessionTarget"

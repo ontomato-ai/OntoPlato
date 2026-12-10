@@ -489,11 +489,6 @@
           <p>{{ workflowGraph.description }}</p>
         </section>
       </div>
-      <template #footer>
-        <div class="wf-dialog-footer">
-          <sdk-button @click="closeView">{{ t('action.close') }}</sdk-button>
-        </div>
-      </template>
     </sdk-dialog>
 
     <!-- Transition details modal -->
@@ -516,11 +511,6 @@
           <pre class="wf-code">{{ pretty(selectedEdge.raw) }}</pre>
         </details>
       </div>
-      <template #footer>
-        <div class="wf-dialog-footer">
-          <sdk-button @click="closeEdge">{{ t('action.close') }}</sdk-button>
-        </div>
-      </template>
     </sdk-dialog>
 
     <!-- Node details modal -->
@@ -552,11 +542,6 @@
           <pre class="wf-code">{{ pretty(selectedNode) }}</pre>
         </details>
       </div>
-      <template #footer>
-        <div class="wf-dialog-footer">
-          <sdk-button @click="closeNode">{{ t('action.close') }}</sdk-button>
-        </div>
-      </template>
     </sdk-dialog>
 
     <!-- Effective capability grants modal -->
@@ -620,7 +605,6 @@
       <template #footer>
         <div class="wf-dialog-footer">
           <sdk-button :loading="refreshing" @click="refresh">{{ t('grants.refresh') }}</sdk-button>
-          <sdk-button type="primary" @click="closeGrants">{{ t('action.close') }}</sdk-button>
         </div>
       </template>
     </sdk-dialog>

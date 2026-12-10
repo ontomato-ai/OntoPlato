@@ -579,12 +579,9 @@ describe("built-in general settings and audit log panels", () => {
       ),
     ).toBe(true);
 
-    // Close the dialog via the Close button and verify selectedLog is cleared and focus returns to detailBtn.
-    const closeBtn = [...document.querySelectorAll<HTMLButtonElement>("button")].find(
-      (button) => button.textContent?.trim() === "Close",
-    );
-    expect(closeBtn).toBeDefined();
-    closeBtn!.click();
+    // Close the dialog via its own close button and verify selectedLog is cleared and focus returns to detailBtn.
+    document.querySelector("pre.sdk-object-summary-pre")!.closest(".el-dialog")!
+      .querySelector<HTMLButtonElement>(".el-dialog__headerbtn")!.click();
 
     await vi.waitFor(() => {
       expect(document.querySelector("pre.sdk-object-summary-pre")).toBeNull();

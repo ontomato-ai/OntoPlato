@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import {
   ACTION, ACTIVATE_WORKFLOW, ADD_ROLE_MEMBERS, ADD_ROLE_POLICIES, AGENT_DEFINITION, AGENT_SESSION, APPLICATION, APPLICATION_DELETE_DRAFT, APPROVE_KNOWLEDGE, ATTRIBUTE, AUDIT_LOG, AUTOTEST_CASE_ARTIFACT, AUTOTEST_CASE_SET,
   APPLICATION_RESTORE_SOURCE_COMMIT, APPLICATION_ROLLBACK_BUILDER_RELEASE, APPLICATION_SYNC_BUILDER_SOURCE,
@@ -93,9 +93,15 @@ let prepareRegisteredDataReads: typeof import("../registered-read-plan").prepare
 let readPanelOwnerData: typeof import("../registered-read-plan").readPanelOwnerData;
 let runPreparedDataReads: typeof import("../registered-read-plan").runPreparedDataReads;
 let continuousRegistrationFor: typeof import("../registered-read-plan").continuousRegistrationFor;
+let defaultSkillsRoot = "";
 beforeAll(async () => {
-  overrideContentPaths({ runtimeRoot: process.cwd(), skillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] });
+  defaultSkillsRoot = mkdtempSync(join(tmpdir(), "registered-read-skills-"));
+  overrideContentPaths({ runtimeRoot: process.cwd(), skillsRoot: defaultSkillsRoot, prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] });
   ({ continuousRegistrationFor, prepareRegisteredDataReads, readPanelOwnerData, runPreparedDataReads } = await import("../registered-read-plan"));
+});
+
+afterAll(() => {
+  if (defaultSkillsRoot) rmSync(defaultSkillsRoot, { recursive: true, force: true });
 });
 
 beforeEach(async () => {
@@ -1111,8 +1117,8 @@ it("uses only the admitted personal owner and directory facts for the workspace 
   const panelId = "hidden-home";
   const channelAgents = vi.spyOn(assistantStore, "channelAgents").mockResolvedValue([id, hiddenId].map(agentId => ({
     id: agentId, domain_id: viewer.domainId, owner_id: "other", kind: "custom", name: "Directory agent",
-    description: "", enabled: true, icon: null, application_id: "agents", model_selection: { modelId: null },
-  } as Awaited<ReturnType<typeof assistantStore.channelAgents>>[number])));
+    description: "", enabled: true, icon: null, application_id: "agents", model_selection: { modelId: null }, skills: [] as RuntimeSkillRef[],
+  } as unknown as Awaited<ReturnType<typeof assistantStore.channelAgents>>[number])));
   const ownedSessions = vi.spyOn(assistantStore, "ownedSessionsByIds").mockResolvedValue(new Map());
   const homePanelId = vi.spyOn(platformHomeStore, "homePanelId").mockResolvedValue(panelId);
   const currentPanel = vi.spyOn(current, "findCurrentProduct").mockResolvedValue({
@@ -1209,8 +1215,8 @@ it("reads registered gallery sources by category and preserves favorites orderin
     [allowed, denied, disabled, foreign].map(id => ({
       id, domain_id: id === foreign ? "elsewhere" : viewer.domainId, owner_id: "author",
       kind: "test-agent", name: "Visible analyst", description: "", enabled: id !== disabled, icon: null, application_id: "agents",
-      model_selection: { modelId: null },
-    } as Awaited<ReturnType<typeof assistantStore.channelAgents>>[number])),
+      model_selection: { modelId: null }, skills: [] as RuntimeSkillRef[],
+    } as unknown as Awaited<ReturnType<typeof assistantStore.channelAgents>>[number])),
   );
   const app = (id: string, rail: string, category: string, name: string) => ({
     id, kind: "native", names: { en: name }, descriptions: { en: "Metric tools" }, icon: "app-window", rail, category, sort: 0,
@@ -2310,6 +2316,7 @@ it("reads OpsKnowledge files only with the second batch item's management approv
 it("keeps feedback reads within the verified domain and requires the feedback batch approval", async () => {
   const postgres = await import("../../../infrastructure/postgres");
   const { RuntimeClient } = await import("../../../infrastructure/agent-runtime/client");
+  const directory = await import("../../identity/principal-directory");
   const feedbackId = "11111111-1111-4111-8111-111111111111";
   const missingId = "22222222-2222-4222-8222-222222222222";
   const sessionId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -2337,6 +2344,12 @@ it("keeps feedback reads within the verified domain and requires the feedback ba
       { id: "input", message: { role: "user", content: input } },
       { id: targetId, message: { role: "assistant", content: "Answer" } },
     ] })) as Awaited<ReturnType<typeof RuntimeClient.prototype.runMessages>>;
+  });
+  const members = vi.spyOn(directory, "readPrincipalDirectory")
+    .mockResolvedValue({ options: [{ id: "author", name: "Author Name", kind: "member" }] });
+  const search = vi.spyOn(RuntimeClient.prototype, "searchRunMessages").mockImplementation(async function (this: InstanceType<typeof RuntimeClient>) {
+    expect(this.domainId).toBe(viewer.domainId);
+    return { firstUserMessageRunIds: [runId], messageIds: [targetId] };
   });
   const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);
@@ -2397,12 +2410,15 @@ it("keeps feedback reads within the verified domain and requires the feedback ba
       { status: "ready", value: { primaryKey: feedbackId, fields: { userId: "Author Name", assistantOutput: "Answer" } } },
     ]);
     expect(query.mock.calls.map(([, parameters]) => parameters)).toEqual(expect.arrayContaining([
-      [viewer.domainId, null, null, null, null, null, null, null, missingId],
-      [viewer.domainId, null, null, null, null, null, null, null, null, 20, 0],
-      [viewer.domainId, null, "like", null, "Helpful", "qa", null, null, null, 1, 1],
-      [viewer.domainId, null, null, null, null, null, null, null, feedbackId],
+      [viewer.domainId, null, null, null, null, null, null, null, missingId, null, null, null],
+      [viewer.domainId, null, null, null, null, null, null, null, null, null, null, null, 20, 0],
+      [viewer.domainId, null, "like", null, null, "qa", null, null, null, null, null, null],
+      [viewer.domainId, null, "like", null, "Helpful", "qa", null, null, null, ["author"], [runId], [targetId], 1, 1],
+      [viewer.domainId, null, null, null, null, null, null, null, feedbackId, null, null, null],
     ]));
-    expect(query).toHaveBeenCalledTimes(5);
+    expect(query).toHaveBeenCalledTimes(6);
+    expect(members.mock.calls).toEqual([[credentials, { kind: "member", keyword: "Helpful", limit: 100 }]]);
+    expect(search.mock.calls).toEqual([[[runId], "Helpful"]]);
     expect(runtime.mock.calls.map(([ids]) => ids)).toEqual([[runId], [runId]]);
     const batchCalls = mocks.read.mock.lastCall?.[1].map((read: { call: unknown }) => read.call).filter(Boolean);
     expect(batchCalls.filter((call: { type: string }) => call.type === USER)).toEqual([
@@ -2419,12 +2435,14 @@ it("keeps feedback reads within the verified domain and requires the feedback ba
   } finally {
     pool.mockRestore();
     runtime.mockRestore();
+    members.mockRestore();
+    search.mockRestore();
   }
 });
 
 it("uses the matching batch management approval for ops reads and preserves file errors and active refresh", async () => {
   const runtimeRoot = mkdtempSync(join(tmpdir(), "registered-ops-read-"));
-  const layout = { skillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] };
+  const layout = { skillsRoot: defaultSkillsRoot, prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] };
   const writeFixture = (relativePath: string, content: unknown) => {
     const file = join(runtimeRoot, relativePath);
     mkdirSync(dirname(file), { recursive: true });
@@ -2554,7 +2572,7 @@ it("renders the registered ops DSL draft only after its read approval, keeping t
 
 it("describes registered ops evidence buttons from the read gate and local evidence without writing retention", async () => {
   const runtimeRoot = mkdtempSync(join(tmpdir(), "registered-ops-buttons-"));
-  const layout = { skillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] };
+  const layout = { skillsRoot: defaultSkillsRoot, prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] };
   const retentionFile = join(runtimeRoot, "retention.json");
   const turn = "turn.current.1";
   const foreign = "turn.foreign.1";
@@ -2690,7 +2708,7 @@ it("describes registered ops evidence buttons from the read gate and local evide
 it("presents registered autotest list operations only for admitted rows, including active artifact writes", async () => {
   const { withRunArtifactWrite } = await import("../../../platform/diagnosis/autotest/results/store");
   const runtimeRoot = mkdtempSync(join(tmpdir(), "registered-autotest-list-"));
-  const layout = { skillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] };
+  const layout = { skillsRoot: defaultSkillsRoot, prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] };
   const retentionFile = join(runtimeRoot, "retention.json");
   const date = "2026-11-27T00:00:00Z";
   const writeRun = (runId: string, status: string, domainId = viewer.domainId) => {

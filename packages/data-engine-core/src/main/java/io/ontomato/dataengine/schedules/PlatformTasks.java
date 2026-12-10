@@ -114,9 +114,13 @@ public class PlatformTasks {
   }
 
   private static long revision(JsonNode value) {
+    return revision(value, "Invalid revision");
+  }
+
+  static long revision(JsonNode value, String message) {
     var revision = value.path("revision");
     if (!revision.isIntegralNumber() || !revision.canConvertToLong() || revision.asLong() < 1
-        || revision.asLong() > 9007199254740991L) throw bad("Invalid revision");
+        || revision.asLong() > 9007199254740991L) throw bad(message);
     return revision.asLong();
   }
 

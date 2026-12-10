@@ -43,11 +43,11 @@ it("lists platform skills under provider platform with locale-aware H1 titles an
     const enChart = enRegistry.getSkillByRef(platformSkillRef("ontoplato-chart"));
     expect(enChart?.source.kind).toBe("public");
     expect(enChart?.displayTitle).toBe("Chart Builder");
-    expect(enChart?.config).toEqual({ callbacks: [], selectionScope: "all" });
+    expect(enChart?.config).toEqual({ callbacks: [], selectionScope: "all", shortcuts: [] });
     expect(enChart?.selectionRestricted).toBeUndefined();
 
     const enOps = enRegistry.getSkillById("ontoplato-ops-diagnosis");
-    expect(enOps?.config).toEqual({ callbacks: ["diagnosis-evidence"], selectionScope: "system-only" });
+    expect(enOps?.config).toEqual({ callbacks: ["diagnosis-evidence"], selectionScope: "system-only", shortcuts: [] });
     expect(enOps?.selectionRestricted).toBe(true);
 
     const zhRegistry = await manager.forDomain(domain, "zh-CN");

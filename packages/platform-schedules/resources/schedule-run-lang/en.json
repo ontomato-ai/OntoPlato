@@ -5,6 +5,7 @@
     "hours": "{h} h {m} min"
   },
   "runStatus": {
+    "queued": "Queued",
     "running": "Running",
     "completed": "Completed",
     "workflowStarted": "Workflow started",
@@ -30,5 +31,60 @@
   },
   "card": {
     "viewResult": "View result"
+  },
+  "action": {
+    "runNow": "Run now"
+  },
+  "panelManagement": {
+    "save": "Save task",
+    "create": "Create task",
+    "setEnabled": "Change task status",
+    "setStatus": "Change status",
+    "enabled": "The task was switched on.",
+    "disabled": "The task was switched off.",
+    "delete": "Delete task",
+    "deleteImpact": "This deletes the task and its execution history.",
+    "deleted": "Task “{name}” deleted",
+    "runStarted": "The run has started."
+  },
+  "panelErrors": {
+    "revisionConflict": "This task changed. Reload it before editing."
+  },
+  "validation": {
+    "required": "This field is required.",
+    "minLength": "Must be at least {min} characters.",
+    "maxLength": "Must be at most {max} characters.",
+    "minItems": "Select at least {min} items.",
+    "maxItems": "Select at most {max} items.",
+    "minNumber": "Must be at least {min}.",
+    "gtNumber": "Must be greater than {min}.",
+    "maxNumber": "Must be at most {max}.",
+    "ltNumber": "Must be less than {max}.",
+    "invalidInteger": "Enter a whole number.",
+    "invalidNumber": "Enter a valid number.",
+    "invalidBoolean": "Choose yes or no.",
+    "invalidArray": "Enter a list.",
+    "invalidObject": "Enter an object.",
+    "invalidUrl": "Enter a valid URL.",
+    "invalidEmail": "Enter a valid email address.",
+    "invalidOption": "Select a valid option.",
+    "invalidFormat": "Invalid format."
+  },
+  "form": {
+    "formChanged": "The application's form changed since you opened it and has been replaced; check the fields and save again."
+  },
+  "panelInput": {
+    "object": "Expected an object.",
+    "field": "Unexpected field: {field}",
+    "input": "Expected operation input.",
+    "draft": "Expected a draft trigger.",
+    "target": "Expected a trigger target.",
+    "primaryKey": "Missing trigger identifier.",
+    "intent": "Missing Idempotency-Key.",
+    "values": "Expected form values.",
+    "submittedFields": "Expected submittedFields as a list.",
+    "submittedField": "Invalid submitted field.",
+    "revision": "Invalid revision.",
+    "request": "Invalid panel operation request."
   }
 }

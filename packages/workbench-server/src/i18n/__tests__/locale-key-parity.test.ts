@@ -1,4 +1,3 @@
-import { ownerOperationCatalog } from "../../services/product-panels/owner-operation-catalog";
 import { en } from "../locales/en";
 import { describe, expect, it } from "vitest";
 import { ar } from "../locales/ar";
@@ -14,7 +13,6 @@ const isPlatformOntologyKey = (key: string) => key.startsWith("platformOntology.
 const isObjectDetailKey = (key: string) => key.startsWith("panels.objectDetail.");
 const isOpsKey = (key: string) => key.startsWith("panels.ops.");
 const isEpistemeErrorKey = (key: string) => key.startsWith("episteme.errors.");
-const isActionOperationKey = (key: string) => key.startsWith("panels.action.") || /^panels\.confirmation\.(delete|publish)ActionImpact$/.test(key);
 const mqlOpsKeys = ["panels.ops.dsl.mqlStatement", "panels.ops.dsl.noMql"] as const;
 const placeholders = (message: string) => (message.match(/\{\w+\}/g) ?? []).sort();
 
@@ -32,15 +30,6 @@ function expectContainsEnglish(
     expect(placeholders(String(translation)), key).toEqual(placeholders(String(value)));
   }
 }
-
-describe("动作操作属主词包", () => {
-  const { en: english, ...translations } = ownerOperationCatalog.locales;
-  it.each(Object.entries(translations))("%s 含全部动作操作词条和占位符", (_locale, messages) => {
-    const entries = Object.entries(english).filter(([key]) => isActionOperationKey(key));
-    expect(entries.length).toBeGreaterThan(0);
-    expectContainsEnglish(messages, entries);
-  });
-});
 
 describe("能力图谱服务端词包", () => {
   it.each(nonEnglishLocales)(

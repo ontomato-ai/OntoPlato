@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { ACTION, CHECK_ACTION_SANDBOX_PERMISSION, DELETE_ACTION, FUNCTION, RE_EXPLAIN_ACTION, SET_ACTION_STATUS, TRIAL_ACTION } from "@ontomato/contracts/panel-client-requests";
 import { CHECK_DATA_ADAPTER_SANDBOX_PERMISSION, DATA_ADAPTER_CONFIG } from "@ontomato/contracts/platform-object-types";
-import { describeServerOperation, operationDeclaration, panelServerOperation, type PanelBatchCalls, type PanelOperationHost, type PanelOperationTarget } from "../../product-panels/server-operations";
+import { supportedLocales } from "../../../i18n";
+import { ownerOperationCatalog } from "../../product-panels/owner-operation-catalog";
+import { describeServerOperation, operationDeclaration, panelServerOperation, panelServerOperationLabel, type PanelBatchCalls, type PanelOperationHost, type PanelOperationTarget } from "../../product-panels/server-operations";
 import { inputSchemaOf, ready, refusalsOf } from "../../product-panels/__tests__/availability-fixture";
 import { reExplainPollOptions } from "../../metric-function/re-explain-job";
 
@@ -58,6 +60,28 @@ function hostWith(answer: (path: string, init: NonNullable<Parameters<typeof fet
 
 const actionTarget = { kind: "object" as const, objectType: ACTION, primaryKey: "a1" };
 const secondAction = { kind: "object" as const, objectType: ACTION, primaryKey: "a2" };
+
+describe("Action operation owner locales", () => {
+  const english = Object.entries(ownerOperationCatalog.locales.en).filter(([key]) =>
+    key.startsWith("panels.action.") || /^panels\.confirmation\.(delete|publish)ActionImpact$/.test(key));
+  const placeholders = (message: string) => (message.match(/\{\w+\}/g) ?? []).sort();
+
+  it.each(supportedLocales())("supplies Action operation copy and placeholders in %s", locale => {
+    const messages = ownerOperationCatalog.locales[locale];
+    expect(english.length).toBeGreaterThan(0);
+    for (const [key, value] of english) {
+      const translation = messages[key];
+      expect(typeof translation, key).toBe("string");
+      expect(translation.trim(), key).not.toBe("");
+      expect(placeholders(translation), key).toEqual(placeholders(value));
+    }
+    for (const operation of ownerOperationCatalog.operations) {
+      if (operation.objectType === ACTION) {
+        expect(panelServerOperationLabel(panelServerOperation(operation.id), locale)).toBe(messages[operation.labelKey]);
+      }
+    }
+  });
+});
 
 describe("action panel server operations", () => {
   it("runs the same trial for textarea JSON and agent objects and preserves a failed trial receipt", async () => {
