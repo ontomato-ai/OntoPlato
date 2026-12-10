@@ -3,6 +3,14 @@ package io.ontomato.dataengine.controller;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
@@ -10,11 +18,21 @@ import io.ontomato.dataengine.bean.workflow.RunContract;
 import io.ontomato.dataengine.bean.workflow.StepActorPolicy;
 import io.ontomato.dataengine.bean.workflow.Workflow;
 import io.ontomato.dataengine.bean.workflow.WorkflowStep;
+import io.ontomato.dataengine.config.BaseControllerAdvice;
+import io.ontomato.dataengine.core.bean.User;
+import io.ontomato.dataengine.dao.WorkflowDao;
 import io.ontomato.dataengine.service.LangService;
+import io.ontomato.dataengine.service.WorkflowService;
+import io.ontomato.dataengine.util.SystemUtils;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 class WorkflowPanelFormTest {
     private static final LangService TEXT = (locale, key) -> locale + "|" + key;
@@ -136,6 +154,87 @@ class WorkflowPanelFormTest {
         assertTrue(properties.getJSONObject("invocationChoice").getJSONArray("enum").contains("fixed"));
         assertFalse(properties.containsKey("invocationMode"));
         assertFalse(properties.containsKey("actionType"));
+    }
+
+    @Test
+    void panelSaveBindsTheActualWorkflowAndRejectsInvalidValuesBeforeWriting() throws Exception {
+        var workflows = mock(WorkflowService.class);
+        var controller = new WorkflowController();
+        ReflectionTestUtils.setField(controller, "workflowService", workflows);
+        ReflectionTestUtils.setField(controller, "workflowDao", mock(WorkflowDao.class));
+        var mvc = MockMvcBuilders.standaloneSetup(controller)
+                .setControllerAdvice(new BaseControllerAdvice())
+                .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
+        var user = mock(User.class);
+        when(user.getId()).thenReturn("caller");
+        when(user.getDomainId()).thenReturn("my-domain");
+        when(workflows.save(any())).thenAnswer(call -> {
+            Workflow workflow = call.getArgument(0);
+            assertEquals("caller", workflow.getCreatedBy());
+            assertEquals("my-domain", workflow.getDomainId());
+            assertEquals("Restock", workflow.getName());
+            assertEquals("Order", workflow.getRunClassName());
+            assertEquals(List.of("done"), workflow.getRunContract().getStatusDone());
+            assertEquals(3, workflow.getSteps().size());
+            var fixed = workflow.getSteps().getFirst();
+            assertEquals(1, fixed.getStepNo());
+            assertEquals("buyer", fixed.getRoleCode());
+            assertEquals("execute", fixed.getActionType());
+            assertEquals("manual", fixed.getInvocationMode());
+            assertFalse(fixed.getCaseScoped());
+            assertEquals("principal", fixed.getActorPolicy().getPrincipalField());
+            assertEquals(Map.of("limit", 20), fixed.getActorPolicy().getParameters());
+            assertEquals(Map.of(), fixed.getActorPolicy().getParameterBindings());
+            assertEquals(Map.of(), fixed.getActorPolicy().getValueMap());
+            var automatic = workflow.getSteps().get(1);
+            assertEquals(2, automatic.getStepNo());
+            assertEquals("approve", automatic.getActionType());
+            assertEquals("automatic", automatic.getInvocationMode());
+            assertTrue(automatic.getCaseScoped());
+            assertEquals("none", automatic.getActorPolicy().getMode());
+            var manual = workflow.getSteps().getLast();
+            assertEquals(4, manual.getStepNo());
+            assertEquals("manual", manual.getInvocationMode());
+            assertEquals("actor-agent", manual.getActorPolicy().getAgentId());
+            assertEquals("principal-id", manual.getActorPolicy().getExecutionPrincipalId());
+            assertEquals("Choose an assignee.", manual.getActorPolicy().getInstruction());
+            workflow.setId("wf-1");
+            return workflow;
+        });
+
+        try (var identity = mockStatic(SystemUtils.class)) {
+            identity.when(SystemUtils::getCurUser).thenReturn(user);
+            mvc.perform(post("/workflow/panel/save").locale(Locale.ENGLISH).contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                            {"name":" ","steps":[]}
+                            """)).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value("Enter a workflow name at /name."));
+            for (String field : List.of("parameters", "parameterBindings", "valueMap")) {
+                mvc.perform(post("/workflow/panel/save").locale(Locale.SIMPLIFIED_CHINESE).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Restock","steps":[{"actionId":"buy","actorPolicy":{"mode":"rule","%s":[]}}]}
+                                """.formatted(field))).andExpect(status().isBadRequest())
+                        .andExpect(jsonPath("$.message").value("请在 /steps/0/actorPolicy/" + field + " 填写 JSON 对象。"));
+            }
+            verifyNoInteractions(workflows);
+
+            mvc.perform(post("/workflow/panel/save").contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                            {"name":" Restock ","runClassName":"LegacyOrder","createdBy":"forged","domainId":"other-domain",
+                             "runContract":{"className":"Order","statusDone":["done"]},"steps":[
+                                {"name":"Empty step","roleCode":" ","actionId":""},
+                                {"name":"Check","roleCode":"buyer","invocationChoice":"fixed",
+                                 "actorPolicy":{"mode":"rule","parameters":{"limit":20}}},
+                                {"name":"Order","actionId":"buy","invocationChoice":"automatic","caseScoped":true},
+                                {"stepNo":4,"actionId":"request","actorPolicy":{
+                                 "mode":"agent","agentId":" actor-agent ","executionPrincipalId":" principal-id ",
+                                 "instruction":" Choose an assignee. "}}
+                             ]}
+                            """))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.success").value(true))
+                    .andExpect(jsonPath("$.data.id").value("wf-1"));
+        }
     }
 
     private static JSONObject emptyFacts() {
