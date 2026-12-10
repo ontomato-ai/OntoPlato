@@ -421,11 +421,6 @@ public class FunctionController {
 	}
 
 	@Bean
-	WorkbenchPanelRead functionPanelCreateForm() {
-		return WorkbenchPanelRead.form("platform:Function", true, functionService::form);
-	}
-
-	@Bean
 	WorkbenchPanelRead functionPanelAnnotatedExplanation() {
 		return new WorkbenchPanelRead("platform:Function", "annotatedExplanation", (subject, parameters) -> {
 			String lang = LocaleContextHolder.getLocale().toLanguageTag();

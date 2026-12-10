@@ -137,7 +137,6 @@
     >
       <template #title>
         <projection v-if="selectedKey" slot="header" :values="{ fallbackTitle: selectedKey }"></projection>
-        <h1 v-else-if="creating">{{ t('newAction') }}</h1>
         <h1 v-else>{{ t('pageTitle') }}</h1>
       </template>
       <template v-if="detailReady" #actions>
@@ -148,24 +147,24 @@
       </template>
     </page-header>
 
-    <div v-if="!selectedKey && !creating" class="ac-state">
+    <div v-if="!selectedKey" class="ac-state">
       <sdk-empty :description="t('missing')"></sdk-empty>
     </div>
-    <p v-else-if="selectedKey && (recordStatus === 'loading' || recordStatus === 'awaiting')" class="ac-note" role="status">
+    <p v-else-if="recordStatus === 'loading' || recordStatus === 'awaiting'" class="ac-note" role="status">
       {{ t('loading') }}
     </p>
-    <div v-else-if="selectedKey && recordStatus === 'forbidden'" class="ac-state">
+    <div v-else-if="recordStatus === 'forbidden'" class="ac-state">
       <p class="ac-note ac-failure" role="alert">{{ t('forbidden') }}</p>
     </div>
-    <div v-else-if="selectedKey && recordStatus === 'error'" class="ac-state">
+    <div v-else-if="recordStatus === 'error'" class="ac-state">
       <sdk-empty :description="errorText"></sdk-empty>
       <sdk-button @click="retry">{{ t('retry') }}</sdk-button>
     </div>
-    <div v-else-if="selectedKey && recordStatus !== 'ready'" class="ac-state">
+    <div v-else-if="recordStatus !== 'ready'" class="ac-state">
       <sdk-empty :description="t('missing')"></sdk-empty>
     </div>
     <section v-else class="ac-detail-body">
-      <div v-if="detailReady" class="ac-trial-bar" role="group" :aria-label="t('trial')" :aria-busy="trialStatus == null">
+      <div class="ac-trial-bar" role="group" :aria-label="t('trial')" :aria-busy="trialStatus == null">
         <projection slot="trialSummary"></projection>
         <div
           v-if="writeScopeDrift === true"
@@ -192,7 +191,7 @@
         </div>
         <p v-if="publishDisabledReason && explanationStatus !== 'failed' && explanationStatus !== 'running'" class="ac-hint" role="status">{{ publishDisabledReason }}</p>
       </div>
-      <div v-if="detailReady" class="ac-tabs" role="tablist">
+      <div class="ac-tabs" role="tablist">
         <button
           v-for="tab in tabs"
           :key="tab.key"
@@ -206,13 +205,13 @@
         </button>
       </div>
 
-      <!-- Definition tab: owner-declared ObjectForm for editing or agent-driven creation via fill_form. -->
-      <div class="ac-form-wrap" v-show="!detailReady || activeTab === 'definition'">
-        <projection slot="form" @saved="onFormSaved" @cancel="onFormCancel"></projection>
+      <!-- Definition tab: owner-declared ObjectForm for editing an existing action. -->
+      <div class="ac-form-wrap" v-show="activeTab === 'definition'">
+        <projection slot="form" @saved="onFormSaved"></projection>
       </div>
 
       <!-- Derived definition tab: summary, grouped effects, selectable parameters, and submission conditions. -->
-      <section v-if="detailReady && activeTab === 'derived'" class="ac-section">
+      <section v-if="activeTab === 'derived'" class="ac-section">
         <p class="ac-hint">{{ t("derivedHint") }}</p>
         <projection slot="derivedSummary"></projection>
 
@@ -227,7 +226,7 @@
       </section>
 
       <!-- Code explanation tab: generic AnnotatedCode bound to owner-projected annotatedExplanation. -->
-      <section v-if="detailReady && activeTab === 'code'" class="ac-section">
+      <section v-if="activeTab === 'code'" class="ac-section">
         <projection slot="explanation" @select-ref="onSelectRef"></projection>
       </section>
     </section>

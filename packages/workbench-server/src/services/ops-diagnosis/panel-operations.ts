@@ -78,7 +78,7 @@ import { agentInVisibilityRange } from "../assistant/authorization";
 import { opsDiagnosisPath } from "../applications/builtins";
 import { APPLICATION_NAVIGATION_READ, applicationNavigationFactsSchema } from "../product-panels/application-catalogue";
 import { requirePanelEntry } from "../product-panels/application-use";
-import { sendSessionMessage, sessionAction } from "../product-panels/agent-session-panel";
+import { sendSessionMessage, sessionAction } from "../assistant/session-operation-owner";
 import { readyPayload } from "../product-panels/registered-data-read";
 import type {
   PanelImpactInspector,
