@@ -507,7 +507,18 @@ export async function executeDeclaredWrite(operation: BoundOperation, host: Pane
           headers: request.intentHeader && { [request.intentHeader]: intentId! },
         });
         const receipt = await readOwnerReceipt(response, operation, host.locale);
-        if (receipt.kind !== "success") return { outcome: receipt, ownerStatus: response.status };
+        if (receipt.kind !== "success") {
+          const acknowledgement = receipt.savedFields && Object.keys(receipt.savedFields).length > 0;
+          const objectTypes = operation.result?.objectTypes;
+          if (acknowledgement && target?.kind === "object" && objectTypes !== undefined) {
+            const affected = {
+              objects: [{ objectType: target.objectType, primaryKey: target.primaryKey }],
+              objectTypes: objectTypes === "affected" ? [target.objectType] : objectTypes,
+            };
+            return { outcome: { ...receipt, affected }, ownerStatus: response.status };
+          }
+          return { outcome: receipt, ownerStatus: response.status };
+        }
         if (!response.ok) throw new HttpError(response.status, "An unsuccessful owner response carried a success receipt", "OWNER_UNAVAILABLE");
         ({ data, message } = receipt);
       } else if (request.transport === "productOwner") {
@@ -643,12 +654,13 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
     const formObjectTarget = targetTypes
       ? selectedTarget.extend({ objectType: panelFormTargetSchema.options[0].shape.objectType })
       : selectedTarget;
-    const targetSchema = readTarget === "optionalFormTarget"
-      ? z.discriminatedUnion("kind", [formObjectTarget, panelFormTargetSchema.options[1]])
-        .refine(target => target.kind === "draft" || !targetTypes || operationAcceptsTargetType(target.objectType, undefined, targetTypes))
-        .optional()
-      : readTarget === "optionalObject" ? selectedTarget.optional()
-        : operation.target.source === "none" ? panelFormTargetSchema.optional() : selectedTarget;
+    const targetSchema = readTarget === "none" ? z.undefined()
+      : readTarget === "optionalFormTarget"
+        ? z.discriminatedUnion("kind", [formObjectTarget, panelFormTargetSchema.options[1]])
+          .refine(target => target.kind === "draft" || !targetTypes || operationAcceptsTargetType(target.objectType, undefined, targetTypes))
+          .optional()
+        : readTarget === "optionalObject" ? selectedTarget.optional()
+          : operation.target.source === "none" ? panelFormTargetSchema.optional() : selectedTarget;
     const sections = operation.resultSections;
     const read = {
       ...base, kind: "action" as const, effect: "read" as const, batch: false as const, target: operation.target,

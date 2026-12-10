@@ -46,7 +46,7 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
   localInputSchema?: RuntimeJsonObject;
   resultSchema: RuntimeJsonObject;
   resultSections?: readonly (Pick<PanelReadOperationSectionDeclaration, "id" | "kind"> & { labelKey: string })[];
-  readTarget?: "optionalObject" | "optionalFormTarget";
+  readTarget?: "none" | "optionalObject" | "optionalFormTarget";
   create?: boolean;
   formTarget?: "draft";
   /** Additional checks on a form call during intent preparation, outside its published input description. */

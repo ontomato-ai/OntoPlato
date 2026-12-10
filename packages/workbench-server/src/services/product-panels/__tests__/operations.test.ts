@@ -584,6 +584,77 @@ it.each([
   expect(ownerWrites()).toHaveLength(1);
 });
 
+it.each([
+  { actor: "human", reply: "partial" },
+  { actor: "agent", reply: "partial" },
+  { actor: "human", reply: "network error" },
+  { actor: "human", reply: "malformed receipt" },
+])("projects the Java model usage $reply in the $actor dispatch", async ({ actor, reply }) => {
+  const objectType = "platform:ModelUsage";
+  const target = { kind: "object", objectType, primaryKey: "domain" } as const;
+  const call = {
+    target,
+    input: { values: { defaultSelection: { modelId: "alternate" },
+      taskSelections: { quality: { modelId: "alternate" }, retrieval: { modelId: null } } },
+    submittedFields: ["/defaultSelection", "/taskSelections/quality", "/taskSelections/retrieval"] },
+  };
+  const request = { applicationId: "A", useId: "tasks", operationId: "form.save", call };
+  mocks.panel.mockResolvedValue({
+    id: "P", manifest: { state: { usage: { type: { kind: "object", objectType } } },
+      members: { form: { target: { projectionId: "form" }, inputs: { usage: { state: "usage" } } } } },
+  });
+  mocks.projection.mockResolvedValue({ id: "form", name: "Model usage", componentId: "ObjectForm",
+    binding: { kind: "PlatformObjectType", id: objectType }, inputs: { usage: { kind: "object", objectType } } });
+  const message = "Saved Domain default chat model, Question quality check. Could not save Data retrieval (Agent permission is required).";
+  const receipt = {
+    kind: "refusal", code: "OBJECT_FORBIDDEN", message,
+    errors: [{ field: "/taskSelections/retrieval", code: "invalid_option", message }],
+    savedFields: { "/defaultSelection": { modelId: "alternate" }, "/taskSelections/quality": { modelId: "alternate" } },
+  };
+  const outcome = { ...receipt, affected: {
+    objects: [{ objectType, primaryKey: "domain" }],
+    objectTypes: [objectType, "platform:ModelConnection", "platform:ModelEntry"],
+  } };
+  const write = vi.fn(() => {
+    if (reply === "network error") throw new Error("Runtime connection lost");
+    if (reply === "malformed receipt") return Response.json({ kind: "refusal", savedFields: receipt.savedFields });
+    return Response.json(receipt);
+  });
+  vi.stubGlobal("fetch", vi.fn(async (url, init) => {
+    const path = new URL(url).pathname;
+    if (path === "/internal/panel/model-settings/impact/save-usage") {
+      expect(JSON.parse(init.body)).toEqual({ calls: [call] });
+      return Response.json({ success: true, data: {
+        summary: "Set the domain default to alternate.", total: 1,
+        objects: [{ target: { objectType, primaryKey: "domain" }, label: "Model usage" }],
+      } });
+    }
+    expect(path).toBe("/internal/panel/model-settings/save-usage");
+    expect(JSON.parse(init.body)).toEqual(call);
+    return write();
+  }));
+  if (actor === "human" && reply === "partial") {
+    const { intentId } = await prepareHumanPanelOperation(owner, credentials, request);
+    expect(await cancelHumanPanelOperation(owner, intentId, { code: "CANCELLED", message: "Cancelled" }))
+      .toMatchObject({ cancelled: true });
+    expect(write).not.toHaveBeenCalled();
+  }
+  const preparation = actor === "agent"
+    ? await prepareLiveAction({ ...request, intentId: uuid(94) })
+    : await prepareHumanPanelOperation(owner, credentials, request);
+  expect(preparation.confirmation.kind).toBe("impact");
+  const dispatched = await dispatchHumanPanelOperation(owner, credentials, preparation.intentId);
+  if (reply === "partial") {
+    expect(dispatched).toMatchObject({ outcome });
+    expect(intents.get(preparation.intentId)?.outcome).toEqual(outcome);
+  } else {
+    expect(dispatched).toMatchObject({ outcome: { kind: "unknown" } });
+    expect(intents.get(preparation.intentId)?.outcome).not.toHaveProperty("savedFields");
+    expect(intents.get(preparation.intentId)?.outcome).not.toHaveProperty("affected");
+  }
+  expect(write).toHaveBeenCalledTimes(1);
+});
+
 it("dispatches a manual trigger with the claimed intent UUID and propagates the owner completion", async () => {
   const { intentId } = await prepareLiveAction(action());
   const run = { ...rawExamples.runs[0].response, taskId: action().call.target.primaryKey };
