@@ -122,8 +122,8 @@ it("prepares a diagnosis run on assistant_sessions using the agent row model and
   expect(prepared.definition.systemPrompt).toContain("Page operations:");
   expect(prepared).not.toHaveProperty("environment");
   expect(JSON.stringify(prepared)).not.toContain("secret-token");
-  expect(Object.keys(prepared.businessCallbacks ?? {}).sort()).toEqual(["panelOperations", "workbench"]);
-  expect(prepared.businessCallbacks?.workbench).toMatchObject({
+  expect(Object.keys(prepared.businessCallbacks ?? {}).sort()).toEqual(["diagnosisEvidence", "panelOperations"]);
+  expect(prepared.businessCallbacks?.diagnosisEvidence).toMatchObject({
     baseUrl: "http://workbench.test/api/observe/evidence",
     credential: expect.stringMatching(/^wbc2\./),
   });
@@ -186,7 +186,7 @@ it("seals callback credentials from executionCredentials (initiator on live runs
     executionUserId: null,
     executionCredentials: { apiKey: "caller-api-key", locale: "en" },
   }));
-  expect(await evidence(livePrepared.businessCallbacks!.workbench!.credential))
+  expect(await evidence(livePrepared.businessCallbacks!.diagnosisEvidence!.credential))
     .toEqual({ tk: null, apiKey: "caller-api-key" });
 
   const previewPrepared = runtimeStartRunRequestSchema.parse(await prepareOpsDiagnosisRun({
@@ -199,7 +199,7 @@ it("seals callback credentials from executionCredentials (initiator on live runs
     executionUserId: "preview-executor",
     executionCredentials: { apiKey: "preview-executor-key", locale: "en" },
   }));
-  expect(await evidence(previewPrepared.businessCallbacks!.workbench!.credential))
+  expect(await evidence(previewPrepared.businessCallbacks!.diagnosisEvidence!.credential))
     .toEqual({ tk: null, apiKey: "preview-executor-key" });
 });
 
@@ -227,7 +227,7 @@ it("ops.mjs uses forwarded path and callback credential in platform mode, and /a
 
   const platformResult = await runCli({
     ONTOMATO_SKILL_SCENARIO: "platform",
-    ONTOMATO_WORKBENCH_URL: `${base}/workbench`,
+    ONTOMATO_DIAGNOSIS_EVIDENCE_URL: `${base}/diagnosisEvidence`,
     ONTOMATO_EXECUTION_CALLBACK: "session-callback-placeholder",
     ONTOMATO_TK: "session-callback-placeholder",
     ONTOMATO_SESSION_ID: sessionId,
@@ -235,7 +235,7 @@ it("ops.mjs uses forwarded path and callback credential in platform mode, and /a
   });
   expect(platformResult.code, platformResult.stderr).toBe(0);
   expect(seen[0]).toMatchObject({
-    url: "/workbench/health?",
+    url: "/diagnosisEvidence/health?",
     headers: {
       "x-ontomato-callback-credential": "session-callback-placeholder",
       "x-ontomato-session-id": sessionId,

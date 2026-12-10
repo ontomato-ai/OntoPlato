@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import { AGENT_DEFINITION } from "@ontomato/contracts/platform-object-types";
 import { modelSelectionSchema } from "@ontomato/contracts/model-settings";
+import { assistantAgentPanelValuesSchema } from "@ontomato/contracts/assistant-chat";
 import { panelFormOptionSchema } from "@ontomato/contracts/form-fields";
 import type { PanelFormField } from "@ontomato/contracts/panel-projection";
 import { tForLocale } from "../../i18n";
@@ -12,7 +13,11 @@ import { readViaJava } from "../product-panels/java-panel-reads";
 import type { AssistantOwner } from "./store";
 
 export const modelSelectionWrite = z.object({ modelSelection: modelSelectionSchema }).strict();
-export const systemFormValues = modelSelectionWrite.extend({ name: z.string().optional(), description: z.string().optional() });
+/** A system agent's form: only the model is written; the other values it shows come back read-only and are ignored. */
+export const systemFormValues = modelSelectionWrite.extend({
+  name: z.string().optional(), description: z.string().optional(),
+  ...assistantAgentPanelValuesSchema.pick({ systemPrompt: true, skills: true, delegationTargets: true }).partial().shape,
+});
 
 /**
  * The model and reasoning level choices the model settings owner offers an agent form for the selection it holds, each

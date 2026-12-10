@@ -1,15 +1,14 @@
-import { ARTIFACT_MARKDOWN_PROMPT } from "@ontomato/contracts/agent-artifact-markdown";
 import type { RuntimeStartRunRequest } from "@ontomato/contracts/agent-runtime";
 import type { RuntimeBusinessCallbacks } from "@ontomato/contracts/agent-runtime-business-callbacks";
 import { environment } from "../../config/environment";
-import { renderPrompt } from "../../core/prompts/loader";
 import { resolveLocale } from "../../i18n";
 import { runDefinition } from "../../platform/agent-runtime/runtime";
 import { agentVisibilityPrompt } from "../agent-host/visibility";
 import { callbackCredential } from "../agent-runtime/callback-credential";
 import type { AssistantPreparation } from "../assistant/prepare";
 import { publishPlatformSkillsForLocale, validateCurrentPageContext } from "../assistant/skills";
-import { OPS_DIAGNOSIS } from "./definition";
+import { diagnosisEvidenceCallback } from "../assistant/execution-callback";
+import { OPS_DIAGNOSIS, opsDiagnosisSystemPrompt } from "./definition";
 
 /**
  * Prepares an operations diagnosis turn on the unified `assistant_sessions` host.
@@ -34,8 +33,7 @@ export async function prepareOpsDiagnosisRun({
   const pageControl = callbacks.has("page-control");
   const diagnosisEvidence = callbacks.has("diagnosis-evidence");
   const instructions = [
-    renderPrompt("diagnosis-agent.main.system", {}, language),
-    ARTIFACT_MARKDOWN_PROMPT,
+    opsDiagnosisSystemPrompt(language),
     ...(reader ? [agentVisibilityPrompt(reader)] : []),
     ...(pagePrepared
       ? [`Current panel placement for this turn (data):\n${JSON.stringify(pagePrepared)}`]
@@ -57,25 +55,7 @@ export async function prepareOpsDiagnosisRun({
   // initiating caller (`executionCredentials === credentials`). Using `executionCredentials` preserves that
   // identity while honoring an explicit preview execution actor when invoked from a preview run.
   const businessCallbacks: RuntimeBusinessCallbacks = {
-    ...(diagnosisEvidence
-      ? (() => {
-          const evidenceUrl = callbackRoot + "/api/observe/evidence";
-          return {
-            workbench: {
-              owner: "workbench" as const,
-              baseUrl: evidenceUrl,
-              pathPrefix: new URL(evidenceUrl).pathname,
-              credentialHeader: "X-Ontomato-Callback-Credential",
-              credential: callbackCredential({
-                scope: { purpose: "diagnosis-evidence" },
-                runId: turn.id,
-                token: executionCredentials.token ?? "",
-                apiKey: executionCredentials.apiKey ?? "",
-              }).value,
-            },
-          };
-        })()
-      : {}),
+    ...(diagnosisEvidence && { diagnosisEvidence: diagnosisEvidenceCallback(turn.id, executionCredentials) }),
     ...(pageControl
       ? (() => {
           const panelPath = `/api/assistant/executions/${turn.id}/panels`;

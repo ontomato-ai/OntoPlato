@@ -6,6 +6,7 @@ import type { AssistantCredentials } from "../../platform/agent-runtime/runtime"
 import { environment } from "../../config/environment";
 import { callbackCredential, type CallbackScope } from "../agent-runtime/callback-credential";
 import type { AssistantOwner } from "./store";
+import type { OntoplatoSkillCallback } from "@ontomato/contracts/agent-runtime-skills";
 
 function sealedCallback(
   basePath: string,
@@ -35,7 +36,7 @@ export function executionBusinessCallbacks(
   _owner: AssistantOwner,
   initiatorCredentials: AssistantCredentials,
   runId: string,
-  options: { scope?: "full" | "app-builder" | "authoring-only"; pageControl?: boolean; retrieval?: boolean; knowledgeSubmit?: boolean } = {},
+  options: { scope?: "full" | "authoring-only"; pageControl?: boolean; retrieval?: boolean; knowledgeSubmit?: boolean } = {},
 ): RuntimeBusinessCallbacks {
   const scope = options.scope ?? "full";
   const base = `/api/assistant/executions/${runId}`;
@@ -46,7 +47,6 @@ export function executionBusinessCallbacks(
   const panelCallbacks = options.pageControl ? {
     panelOperations: sealedCallback(`${base}/panels`, { purpose: "execution", capability: "panels" }, runId, initiatorCredentials),
   } : {};
-  if (scope === "app-builder") return { workbench, ontology, authoring, ...panelCallbacks };
   return {
     workbench,
     ontology,
@@ -70,4 +70,30 @@ export function governanceBusinessCallback(
 ): RuntimeBusinessCallback {
   const callbackPath = `/api/assistant/sessions/${sessionId}/governance-window`;
   return sealedCallback(callbackPath, { purpose: "governance", sessionId }, runId, initiatorCredentials);
+}
+
+/** Declares the operations diagnosis evidence callback, read as the run's executing identity. */
+export function diagnosisEvidenceCallback(runId: string, executionCredentials: AssistantCredentials): RuntimeBusinessCallback {
+  return sealedCallback("/api/observe/evidence", { purpose: "diagnosis-evidence" }, runId, executionCredentials);
+}
+
+/**
+ * The callbacks a run declares from its skills: the run's own channels, and one for each callback a loaded skill names
+ * in its `ontoplato.json`. Every agent whose skills are chosen by their declarations is wired this way; what each call
+ * may do is decided where it lands, by the initiator's permissions.
+ */
+export function skillBusinessCallbacks(
+  callbacks: ReadonlySet<OntoplatoSkillCallback>,
+  run: { owner: AssistantOwner; credentials: AssistantCredentials; executionCredentials: AssistantCredentials; sessionId: string; runId: string },
+): RuntimeBusinessCallbacks {
+  const { owner, credentials, executionCredentials, sessionId, runId } = run;
+  return {
+    ...executionBusinessCallbacks(owner, credentials, runId, {
+      pageControl: callbacks.has("page-control"),
+      retrieval: callbacks.has("retrieval"),
+      knowledgeSubmit: callbacks.has("knowledge-submit"),
+    }),
+    ...(callbacks.has("governance") && { governance: governanceBusinessCallback(sessionId, runId, credentials) }),
+    ...(callbacks.has("diagnosis-evidence") && { diagnosisEvidence: diagnosisEvidenceCallback(runId, executionCredentials) }),
+  };
 }

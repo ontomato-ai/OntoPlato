@@ -182,6 +182,16 @@ it("names each held value in its submitted order, repeating duplicates item by i
   expect(resolved.options[3]).toEqual(resolved.options[0]);
 });
 
+it("resolves skills reserved for system agents as available when they are a system agent's own", async () => {
+  const builder = platformSkillRef("ontoplato-app-builder");
+  const adapter = createSkillReadAdapter(owner, credentials);
+  const forOther = await adapter.resolve({ values: [builder] });
+  expect(forOther.options[0]?.unavailable).toEqual({ reason: en["assistant.skills.systemRestricted.reason"] });
+  const forSystem = await adapter.resolve({ values: [builder], systemAgent: true });
+  expect(forSystem.options[0]).toMatchObject({ primaryKey: runtimeSkillKey(builder), value: builder });
+  expect(forSystem.options[0]).not.toHaveProperty("unavailable");
+});
+
 it("answers unreadable, missing, and removed skills with the same generalized label and no private names", async () => {
   await installDomainSkill("gone-skill", "A skill about to disappear");
   const removed: RuntimeSkillRef = { namespace: { kind: "domain", domainId: domain }, name: "gone-skill" };

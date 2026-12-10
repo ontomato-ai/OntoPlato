@@ -407,6 +407,7 @@ export const zhTW = {
   "panels.agentForm.publication.domain": "網域成員",
   "panels.agentForm.editReadOnly": "需要此智慧體的編輯權限才能修改設定。",
   "panels.agentForm.executionReadOnly": "只有網域治理管理員可以變更執行使用者。",
+  "panels.agentForm.systemReadOnly": "系統智慧體由平台定義，不能修改。",
   "panels.agentForm.sections.basics": "基本資訊",
   "panels.agentForm.sections.model": "模型",
   "panels.agentForm.sections.modelHint": "該智慧代理使用的模型。跟隨網域預設時，預設模型變更後隨之生效。",

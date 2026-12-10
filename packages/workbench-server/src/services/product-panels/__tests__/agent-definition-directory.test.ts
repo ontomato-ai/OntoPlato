@@ -1,5 +1,6 @@
 import { tmpdir } from "node:os";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { ARTIFACT_MARKDOWN_PROMPT } from "@ontomato/contracts/agent-artifact-markdown";
 import { RETRIEVAL_AGENT_ID } from "@ontomato/contracts/product-governance";
 import { panelFormDescriptionSchema, panelRecordListSchema } from "@ontomato/contracts/panel-projection";
 import { AGENT_DEFINITION, platformObjectTypes } from "@ontomato/contracts/platform-object-types";
@@ -35,6 +36,9 @@ vi.mock("../../platform-home/service", async original => ({
 }));
 
 const { createAgentDefinitionDirectory } = await import("../agent-definition-directory");
+const { APP_BUILDER_KIND, appBuilderSkills } = await import("../../app-builder/definition");
+const { OPS_DIAGNOSIS } = await import("../../ops-diagnosis/definition");
+const { defaultSystemPrompt } = await import("../../assistant/prompts");
 const { registeredDataReads } = await import("../registered-data-reads");
 const { agentDefinitionOperations } = await import("../agent-definition-operations");
 
@@ -434,11 +438,23 @@ it.each(systemIds)("allows editors to change grants for system agent %s", async 
 
 it.each(systemIds)("exposes only the model as an editable field for %s", async id => {
   const form = await readSystemAgentForm(id, systemFormFacts(id, true));
-  expect(form.sections?.map(section => section.key)).toEqual(["basics", "model"]);
+  // The agents this service defines also show what they run with; the retriever's definition is not read here.
+  const defined = id !== retrievalId;
+  expect(form.sections?.map(section => section.key)).toEqual(
+    defined ? ["basics", "model", "prompt", "capabilities"] : ["basics", "model"]);
   expect(form.fields.map(field => [field.path, field.readOnly, field.section])).toEqual([
     ["/name", true, "basics"], ["/description", true, "basics"], ["/modelSelection", false, "model"],
+    ...defined ? [["/systemPrompt", true, "prompt"], ["/skills", true, "capabilities"], ["/delegationTargets", true, "capabilities"]] : [],
   ]);
   expect(form.fields[2].control).toEqual({ kind: "select", presentation: "cascade", options: modelChoices.options });
+  if (defined) {
+    expect(form.fields.slice(3).map(field => field.readOnlyReason)).toEqual(Array(3).fill(en["panels.agentForm.systemReadOnly"]));
+    // The diagnosis prompt carries the server time, so it is compared by the parts the run puts in.
+    if (id === builderId) expect(form.values.systemPrompt).toEqual(defaultSystemPrompt(APP_BUILDER_KIND, "en"));
+    else expect(form.values.systemPrompt).toEqual(expect.stringContaining(ARTIFACT_MARKDOWN_PROMPT));
+    expect(form.values.skills).toEqual(id === builderId ? await appBuilderSkills("en") : [...OPS_DIAGNOSIS.skills]);
+    expect(form.values.delegationTargets).toEqual([]);
+  }
   const host = operationHost(requester);
   expect(await deleteRefusal(id)).toEqual({ reason: cannotDeleteSystemAgent });
   await expect(remove.execute(host, target(id))).resolves.toEqual({
@@ -448,7 +464,10 @@ it.each(systemIds)("exposes only the model as an editable field for %s", async i
 
 it("routes model saves to the three owners with the initiator's credentials", async () => {
   const host = operationHost(requester, undefined, { owner, credentials: { token: "executor-token" } });
-  const input = { values: { name: "Read-only name", modelSelection }, submittedFields: ["/modelSelection"] };
+  // The form sends back the read-only values it shows; only the model is written.
+  const input = { values: {
+    name: "Read-only name", modelSelection, systemPrompt: "Read-only prompt", skills: [...OPS_DIAGNOSIS.skills], delegationTargets: [],
+  }, submittedFields: ["/modelSelection"] };
   for (const id of [builderId, diagnosisId, retrievalId]) {
     expect(save.draftInput(input, target(id))).toEqual({ modelSelection });
     await expect(save.execute(host, target(id), input, "intent")).resolves.toMatchObject({
