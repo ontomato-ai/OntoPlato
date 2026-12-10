@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { builtinPanelDir } from "@ontomato/builtin-panels";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { h } from "vue";
@@ -50,7 +51,7 @@ vi.mock("@ontomato/workbench-ui/features/workbench/assistant-host", async (origi
 
 const date = new Date(0).toISOString();
 const metadata = { domainId: null, ownerId: null, editable: false, revision: 1, createdAt: date, updatedAt: date };
-const appBuilderDir = join(__dirname, "../../../workbench-ui/resources/builtin-panels/app-builder");
+const appBuilderDir = builtinPanelDir("app-builder");
 const readBuilderFile = (file: string) => readFileSync(join(appBuilderDir, file), "utf8");
 const registeredBuilder = JSON.parse(readBuilderFile("registration.json")).panels[0];
 const authoredBuilder = JSON.parse(readBuilderFile("panel.json"));

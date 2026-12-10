@@ -13,12 +13,12 @@ import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values"
 import { components } from "../../../../../packages/apps-sdk/src/catalogue";
 import { useApplicationCatalog } from "../../../../../packages/platform-web/src/catalog";
 import PanelApplicationRoute from "../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue";
-import source from "../../../../../packages/ontology-manager/resources/builtin-panels/application-detail/panel.json";
-import html from "../../../../../packages/ontology-manager/resources/builtin-panels/application-detail/panel.html?raw";
-import module from "../../../../../packages/ontology-manager/resources/builtin-panels/application-detail/panel.mjs?raw";
-import catalogSource from "../../../../../packages/ontology-manager/resources/builtin-panels/applications/panel.json";
-import catalogHtml from "../../../../../packages/ontology-manager/resources/builtin-panels/applications/panel.html?raw";
-import catalogModule from "../../../../../packages/ontology-manager/resources/builtin-panels/applications/panel.mjs?raw";
+import source from "../../../../../packages/builtin-panels/ontology/application-detail/panel.json";
+import html from "../../../../../packages/builtin-panels/ontology/application-detail/panel.html?raw";
+import module from "../../../../../packages/builtin-panels/ontology/application-detail/panel.mjs?raw";
+import catalogSource from "../../../../../packages/builtin-panels/ontology/applications/panel.json";
+import catalogHtml from "../../../../../packages/builtin-panels/ontology/applications/panel.html?raw";
+import catalogModule from "../../../../../packages/builtin-panels/ontology/applications/panel.mjs?raw";
 import {
   sentPanelReadItems,
   installPlatform,

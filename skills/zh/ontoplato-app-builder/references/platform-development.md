@@ -30,7 +30,7 @@ node <this-skill>/scripts/ontomato.mjs panel check <panel-dir> --builtin --sdk-d
 
 ## 编写页面说明的常见任务
 
-在 `recipes.md` 里说明如何用已声明的读法、表单和操作完成常见任务，依据业务属主的规则和该页操作的实际说明。完整样例见业务知识页的 `packages/ontology-manager/resources/builtin-panels/business-knowledge/recipes.md`。
+在 `recipes.md` 里说明如何用已声明的读法、表单和操作完成常见任务，依据业务属主的规则和该页操作的实际说明。完整样例见业务知识页的 `packages/builtin-panels/ontology/business-knowledge/recipes.md`。
 
 ## 新增官方 SDK 组件
 

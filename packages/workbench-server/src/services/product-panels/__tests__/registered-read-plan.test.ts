@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { builtinPanelFile } from "@ontomato/builtin-panels";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import {
   ACTION, ACTIVATE_WORKFLOW, ADD_ROLE_MEMBERS, ADD_ROLE_POLICIES, AGENT_DEFINITION, AGENT_SESSION, APPLICATION, APPLICATION_DELETE_DRAFT, APPROVE_KNOWLEDGE, ATTRIBUTE, AUDIT_LOG, AUTOTEST_CASE_ARTIFACT, AUTOTEST_CASE_SET,
@@ -5526,9 +5527,8 @@ it("uses the exact Trigger detail and the P1 library gate for platform browser r
 });
 
 it("forwards the business browser catalogues to their browsable owners and keeps the four-layer catalogue", async () => {
-  const base = new URL("../../../../../ontology-manager/resources/builtin-panels/data-browser/", import.meta.url);
-  const panel = JSON.parse(readFileSync(new URL("panel.json", base), "utf8"));
-  const projections = JSON.parse(readFileSync(new URL("projections.json", base), "utf8")) as {
+  const panel = JSON.parse(readFileSync(builtinPanelFile("data-browser", "panel.json"), "utf8"));
+  const projections = JSON.parse(readFileSync(builtinPanelFile("data-browser", "projections.json"), "utf8")) as {
     id: string; input: Record<string, unknown>;
   }[];
   const { projectionDefinition } = await import("../render-definitions");
@@ -5866,11 +5866,10 @@ it("starts the platform graph with the directory's own member label or the secon
 });
 
 it("uses the built-in graph search class picker declaration and shares the owner-fact batch with start", async () => {
-  const base = new URL("../../../../../ontology-manager/resources/builtin-panels/data-browser/", import.meta.url);
-  const panel = JSON.parse(readFileSync(new URL("panel.json", base), "utf8"));
+  const panel = JSON.parse(readFileSync(builtinPanelFile("data-browser", "panel.json"), "utf8"));
   const member = panel.manifest.members.graphSearchClassPicker;
   const candidates: string[] = member.target.candidates.projectionIds;
-  const projections = JSON.parse(readFileSync(new URL("projections.json", base), "utf8")) as {
+  const projections = JSON.parse(readFileSync(builtinPanelFile("data-browser", "projections.json"), "utf8")) as {
     id: string; input: Record<string, unknown>;
   }[];
   const { id, input } = projections.find(candidate => candidates.includes(candidate.id)

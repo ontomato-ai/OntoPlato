@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { builtinPanelDir } from "@ontomato/builtin-panels";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import ElementPlus from "element-plus";
 import { createApp, defineComponent, h, type Component } from "vue";
@@ -51,7 +52,7 @@ if (!declaredChatUse || !isApplicationPanelUse(declaredChatUse)) throw new Error
 const chatUse = declaredChatUse;
 
 function registeredContent(name: "agents-conversation" | "agents-picker") {
-  const directory = join(__dirname, "../../../../../packages/workbench-ui/resources/builtin-panels", name);
+  const directory = builtinPanelDir(name);
   const read = (file: string) => readFileSync(join(directory, file), "utf8");
   const metadata = { domainId: null, ownerId: null, editable: false, revision: 1, createdAt: date, updatedAt: date };
   const { id, input } = JSON.parse(read("registration.json")).panels[0];

@@ -129,34 +129,21 @@ test("checkBuiltinPanelSource rejects third-party UI tags and tokens in builtin 
 
 test("every shipped builtin panel passes checkBuiltinPanelSource with zero third-party UI or theme leaks", () => {
   const script = `
-    import { readdirSync } from "node:fs";
-    import { join } from "node:path";
     import * as checks from ${JSON.stringify(CONTRACTS_CHECK_URL)};
     import { checkBuiltinPanelSource } from ${JSON.stringify(PANEL_CHECK_URL)};
-    const roots = [
-      "packages/ontology-manager/resources/builtin-panels",
-      "packages/platform-admin/resources/builtin-panels",
-      "packages/platform-schedules/resources/builtin-panels",
-      "packages/platform-shell/resources/builtin-panels",
-      "packages/workbench-ui/resources/builtin-panels",
-    ];
-    let checked = 0;
-    for (const root of roots) {
-      const fullRoot = join(${JSON.stringify(ROOT)}, root);
-      for (const entry of readdirSync(fullRoot, { withFileTypes: true })) {
-        if (!entry.isDirectory()) continue;
-        await checkBuiltinPanelSource(join(fullRoot, entry.name), { ...checks, draftReadOperationIds: [] });
-        checked++;
-      }
+    import { listBuiltinPanels } from ${JSON.stringify(pathToFileURL(join(ROOT, "packages/builtin-panels/index.mjs")).href)};
+    const panels = listBuiltinPanels();
+    for (const panel of panels) {
+      await checkBuiltinPanelSource(panel.dir, { ...checks, draftReadOperationIds: [] });
     }
-    console.log(JSON.stringify({ checked }));
+    console.log(JSON.stringify({ checked: panels.length }));
   `;
   const result = JSON.parse(execFileSync(process.execPath, ["--import", TSX_LOADER, "--input-type=module", "-e", script], {
     cwd: ROOT,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
   }));
-  assert.ok(result.checked >= 18, `Expected at least 18 builtin panels checked, got ${result.checked}`);
+  assert.ok(result.checked >= 63, `Expected at least 63 builtin panels checked, got ${result.checked}`);
 });
 
 test("every published --sdk-* and platform theme token is backed by design-tokens brand properties or foundation CSS", () => {

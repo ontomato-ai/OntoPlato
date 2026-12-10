@@ -30,13 +30,13 @@ import { builtinProductProjectionInputSchema, type ProductProjection } from "@on
 import { components } from "../../../../../packages/apps-sdk/src/catalogue";
 import { useApplicationCatalog } from "../../../../../packages/platform-web/src/catalog";
 import PanelApplicationRoute from "../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue";
-import source from "../../../../../packages/workbench-ui/resources/builtin-panels/app-builder/panel.json";
-import html from "../../../../../packages/workbench-ui/resources/builtin-panels/app-builder/panel.html?raw";
-import module from "../../../../../packages/workbench-ui/resources/builtin-panels/app-builder/panel.mjs?raw";
-import projectionSources from "../../../../../packages/workbench-ui/resources/builtin-panels/app-builder/projections.json";
-import platformFrameSource from "../../../../../packages/platform-shell/resources/builtin-panels/platform-frame/panel.json";
-import platformFrameHtml from "../../../../../packages/platform-shell/resources/builtin-panels/platform-frame/panel.html?raw";
-import platformFrameModule from "../../../../../packages/platform-shell/resources/builtin-panels/platform-frame/panel.mjs?raw";
+import source from "../../../../../packages/builtin-panels/workspace/app-builder/panel.json";
+import html from "../../../../../packages/builtin-panels/workspace/app-builder/panel.html?raw";
+import module from "../../../../../packages/builtin-panels/workspace/app-builder/panel.mjs?raw";
+import projectionSources from "../../../../../packages/builtin-panels/workspace/app-builder/projections.json";
+import platformFrameSource from "../../../../../packages/builtin-panels/workspace/platform-frame/panel.json";
+import platformFrameHtml from "../../../../../packages/builtin-panels/workspace/platform-frame/panel.html?raw";
+import platformFrameModule from "../../../../../packages/builtin-panels/workspace/platform-frame/panel.mjs?raw";
 import {
   frameDatum,
   installPlatform,
