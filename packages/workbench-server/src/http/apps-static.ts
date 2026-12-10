@@ -3,13 +3,14 @@ import express, { Express, Request, Response } from "express";
 import { readFileSync } from "node:fs";
 
 /**
- * The governance application's own single-page bundle, served from the platform.
+ * The governance application's own single-page bundles, served from the platform.
  *
- * The fused deployment used to load this SPA from a separate preview server. Serving it
- * from the same origin removes that process, keeps one version per platform release, and
- * lets the gateway apply the same compression and cache rules as the platform shell.
+ * The fused deployment used to load these SPAs from a separate preview server. Serving them
+ * from the same origin removes that process, keeps one version per platform release, and lets
+ * the gateway apply the same compression and cache rules as the platform shell.
  *
- * The bundle is optional: an image built without it simply does not mount the route.
+ * The module ships two bundles: the workbench itself and the data-sync module it opens in a
+ * nested frame. Both are optional: an image built without them simply does not mount.
  */
 const MOUNT = "/apps/app-datagov-workbench";
 const SHELL_CACHE_CONTROL = "no-cache, no-store";
@@ -19,10 +20,9 @@ export function governanceUiDist(): string {
   return process.env.DATAGOV_UI_DIST || path.join("/app/applications/data-governance/ui");
 }
 
-export function mountGovernanceUi(app: Express): void {
-  const dist = governanceUiDist();
+function mountBundle(app: Express, mountPath: string, dist: string): void {
   app.use(
-    MOUNT,
+    mountPath,
     express.static(dist, {
       index: false,
       setHeaders(res, filePath) {
@@ -35,10 +35,8 @@ export function mountGovernanceUi(app: Express): void {
       },
     }),
   );
-  // The module is loaded as the reader: the panel hands over the session it exchanged,
-  // so the page stores it before the application boots (no second sign-in).
   const indexFile = path.join(dist, "index.html");
-  app.get(`${MOUNT}/*`, (req: Request, res: Response) => {
+  app.get(`${mountPath}/*`, (req: Request, res: Response) => {
     const last = req.path.slice(req.path.lastIndexOf("/") + 1);
     if (last.includes(".")) {
       res.sendStatus(404);
@@ -52,6 +50,8 @@ export function mountGovernanceUi(app: Express): void {
       res.sendStatus(404);
       return;
     }
+    // The module is loaded as the reader: the panel hands over the session it exchanged,
+    // so the page stores it before the application boots (no second sign-in).
     const handed = typeof req.query.datagovSession === "string" ? req.query.datagovSession : "";
     if (handed && /^[A-Za-z0-9._-]{20,4096}$/.test(handed)) {
       const script = `<script>try{localStorage.setItem('accessToken',${JSON.stringify(handed)});window.__DATAGOV_EMBED_CONTEXT__=Object.freeze({origin:location.origin,token:${JSON.stringify(handed)}});}catch(e){}</script>`;
@@ -59,4 +59,11 @@ export function mountGovernanceUi(app: Express): void {
     }
     res.type("html").send(html);
   });
+}
+
+export function mountGovernanceUi(app: Express): void {
+  const dist = governanceUiDist();
+  // The data-sync bundle is nested under the workbench path, so it must be mounted first.
+  mountBundle(app, `${MOUNT}/sync`, path.join(dist, "sync"));
+  mountBundle(app, MOUNT, dist);
 }
