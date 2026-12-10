@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component;
 
 @Component
 final class WorkbenchManagementOperations implements ManagementOperations.Contributor {
-    private record Declaration(String id, String name, String access) {}
+    private record Declaration(String id, String name, String access, String group) {}
 
     private final Map<String, ManagementOperations.Operation> operations;
 
@@ -23,8 +23,10 @@ final class WorkbenchManagementOperations implements ManagementOperations.Contri
             var declarations = mapper.readValue(input, new TypeReference<Map<String, Declaration>>() {});
             operations = declarations.entrySet().stream().collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, entry -> {
                 var declaration = entry.getValue();
-                return new ManagementOperations.Operation(declaration.id(), declaration.name(),
-                    ManagementOperations.Access.valueOf(declaration.access().toUpperCase(Locale.ROOT)));
+                var access = ManagementOperations.Access.valueOf(declaration.access().toUpperCase(Locale.ROOT));
+                return declaration.group() != null
+                    ? new ManagementOperations.Operation(declaration.id(), declaration.name(), access, declaration.group())
+                    : new ManagementOperations.Operation(declaration.id(), declaration.name(), access);
             }));
         }
     }
