@@ -1,6 +1,6 @@
 import { z } from "zod";
-import type { AgentRef } from "@ontomato/contracts/agent-channel";
-import type { RuntimeSkillRef } from "@ontomato/contracts/agent-runtime-skills";
+import { agentRefSchema } from "@ontomato/contracts/agent-channel";
+import { runtimeSkillRefSchema } from "@ontomato/contracts/agent-runtime-skills";
 import { RETRIEVAL_AGENT_ID } from "@ontomato/contracts/product-governance";
 import { AGENT_DEFINITION } from "@ontomato/contracts/platform-object-types";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
@@ -21,14 +21,18 @@ import { assistantStore, type AssistantOwner } from "./store";
 
 const localEditFormFactsSchema = agentFormExecutionFactsSchema.extend({ editable: z.boolean() });
 const systemEditFormFactsSchema = z.object({ editable: z.boolean(), modelChoices: modelChoicesSchema });
-const retrievalFormFactsSchema = z.object({ retriever: retrieverFactsSchema, modelChoices: modelChoicesSchema });
-
-/** What a system agent defined in this service runs with; the page shows it but nobody can change it. */
-type SystemAgentDefinition = { systemPrompt: string; skills: RuntimeSkillRef[]; delegationTargets: AgentRef[] };
+/** What a system agent runs with, as its owner defines it; the page shows it but nobody can change it. */
+const systemAgentDefinitionSchema = z.object({
+  systemPrompt: z.string(), skills: z.array(runtimeSkillRefSchema), delegationTargets: z.array(agentRefSchema),
+}).strict();
+type SystemAgentDefinition = z.infer<typeof systemAgentDefinitionSchema>;
+const retrievalFormFactsSchema = z.object({
+  retriever: retrieverFactsSchema, modelChoices: modelChoicesSchema, definition: systemAgentDefinitionSchema,
+});
 
 function systemAgentForm(
-  agent: SystemAgent, inputs: Pick<PanelFormRequest, "values">, canEdit: boolean, modelChoices: ModelChoices, locale?: string,
-  definition?: SystemAgentDefinition,
+  agent: SystemAgent, definition: SystemAgentDefinition, inputs: Pick<PanelFormRequest, "values">, canEdit: boolean,
+  modelChoices: ModelChoices, locale?: string,
 ): PanelFormDescription {
   const { name, description, modelSelection } = agent;
   const text = (key: string) => tForLocale(locale, `panels.agentForm.${key}`);
@@ -41,10 +45,8 @@ function systemAgentForm(
     sections: [
       { key: "basics", title: text("sections.basics") },
       { key: "model", title: text("sections.model"), hint: text("sections.modelHint") },
-      ...(definition ? [
-        { key: "prompt", title: text("sections.prompt"), hint: text("sections.promptHint") },
-        { key: "capabilities", title: text("sections.capabilities"), hint: text("sections.capabilitiesHint") },
-      ] : []),
+      { key: "prompt", title: text("sections.prompt"), hint: text("sections.promptHint") },
+      { key: "capabilities", title: text("sections.capabilities"), hint: text("sections.capabilitiesHint") },
     ],
     fields: [
       readOnlyField("name"),
@@ -53,7 +55,7 @@ function systemAgentForm(
         ...modelSelectionField(modelChoices, locale), section: "model",
         ...(!canEdit && { readOnly: true, readOnlyReason: text("editReadOnly") }),
       },
-      ...(definition ? systemAgentDefinitionFields(locale) : []),
+      ...systemAgentDefinitionFields(locale),
     ],
     values: { name, description, modelSelection: inputs.values?.modelSelection ?? modelSelection, ...definition },
     errors: [],
@@ -88,8 +90,9 @@ async function agentDefinitionFormRead(
   if (primaryKey === RETRIEVAL_AGENT_ID) return {
     call: { type: AGENT_DEFINITION, name: "form", parameters: { primaryKey, ...shown } as Record<string, RuntimeJsonValue> },
     present(payload) {
-      const { retriever, modelChoices } = retrievalFormFactsSchema.parse(payload);
-      return systemAgentForm(retrievalDefinition(retriever, credentials.locale), inputs, retriever.editable, modelChoices, credentials.locale);
+      const { retriever, modelChoices, definition } = retrievalFormFactsSchema.parse(payload);
+      return systemAgentForm(retrievalDefinition(retriever, credentials.locale), definition, inputs, retriever.editable, modelChoices,
+        credentials.locale);
     },
   };
 
@@ -106,7 +109,7 @@ async function agentDefinitionFormRead(
       },
       present(payload) {
         const { editable, modelChoices } = systemEditFormFactsSchema.parse(payload);
-        return systemAgentForm(systemAgent, inputs, editable, modelChoices, credentials.locale, definition);
+        return systemAgentForm(systemAgent, definition, inputs, editable, modelChoices, credentials.locale);
       },
     };
   }
