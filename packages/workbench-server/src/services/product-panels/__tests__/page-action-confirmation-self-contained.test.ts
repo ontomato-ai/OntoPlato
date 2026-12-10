@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { APPLICATION, APPLICATION_PUBLISH_BUILDER_SOURCE } from "@ontomato/contracts/platform-object-types";
+import {
+  APPLICATION, APPLICATION_PUBLISH_BUILDER_SOURCE, APPLICATION_RESTORE_SOURCE_COMMIT, APPLICATION_SYNC_BUILDER_SOURCE,
+} from "@ontomato/contracts/platform-object-types";
 import type { PanelOperationIntent } from "@ontomato/contracts/panel-agent";
+import { PREVIEW_WRITE_FORBIDDEN } from "@ontomato/contracts/execution-context";
 import type { RuntimeRun } from "@ontomato/contracts/agent-runtime";
 import { HttpError } from "../../../utils/errors";
 
@@ -16,6 +19,10 @@ const mocks = vi.hoisted(() => ({
   restore: vi.fn(),
   sessionActor: vi.fn(),
   publishBuilderSource: vi.fn(),
+  listUncommitted: vi.fn(),
+  restoreBuilderSource: vi.fn(),
+  syncBuilderSource: vi.fn(),
+  confirmBeforeExecute: true,
   getBuilderProjectStatus: vi.fn(),
 }));
 
@@ -79,7 +86,7 @@ vi.mock("../current", () => ({
         data: {
           createForm: { source: { type: binding }, read: "createForm", params: {} },
         },
-        operations: {
+        operations: projection.operations ?? {
           save: {
             operation: { kind: "PlatformOperation", id: APPLICATION_PUBLISH_BUILDER_SOURCE },
           },
@@ -92,6 +99,9 @@ vi.mock("../../app-builder/project-service", async (importOriginal) => ({
   ...await importOriginal<typeof import("../../app-builder/project-service")>(),
   publishApplicationBuilderSource: mocks.publishBuilderSource,
   getBuilderProjectStatus: mocks.getBuilderProjectStatus,
+  listBuilderUncommittedFiles: mocks.listUncommitted,
+  restoreApplicationSourceCommit: mocks.restoreBuilderSource,
+  syncApplicationBuilderSource: mocks.syncBuilderSource,
 }));
 
 const operationsModule = await import("../operations");
@@ -131,6 +141,7 @@ function publishRequest(appId: string, values: Record<string, unknown>, toolCall
 beforeEach(() => {
   vi.resetAllMocks();
   intents = new Map();
+  mocks.confirmBeforeExecute = true;
   currentRun = {
     id: runId,
     sessionId: root.sessionId,
@@ -187,7 +198,7 @@ beforeEach(() => {
   }));
 
   mocks.query.mockImplementation(async (sql: string, args: unknown[]) => {
-    if (sql.startsWith("SELECT confirm_before")) return { rows: [] };
+    if (sql.startsWith("SELECT confirm_before")) return { rows: [{ confirm_before_execute: mocks.confirmBeforeExecute }] };
     if (sql.includes("question_id=$3") && sql.startsWith("SELECT intent")) {
       const [domainId, userId, questionId] = args;
       for (const intent of intents.values()) {
@@ -312,6 +323,8 @@ describe("self-contained agent page action confirmations", () => {
     const stored = intents.get(prepared.intentId)!;
     expect("call" in stored && (stored.call.input.values as Record<string, unknown>).commit).toBe(commitFrozen);
 
+    expect(mocks.publishBuilderSource).not.toHaveBeenCalled();
+    mocks.getBuilderProjectStatus.mockResolvedValue({ materialized: true, headCommit: commitLater });
     const questionCall = mocks.request.mock.calls.find(([path]) => path === "/v1/channel/user-questions");
     expect(questionCall).toBeDefined();
     const promptBody = questionCall![2] as { message: string };
@@ -356,6 +369,12 @@ describe("self-contained agent page action confirmations", () => {
       publishRequest("app-other", { icon: "box" }, "tc-publish-other"),
       "Alice",
     );
+    const refused = await operationsModule.prepareHumanPanelOperation(owner, credentials, publishRequest("app-demo", { icon: "box" }));
+    mocks.publishBuilderSource.mockRejectedValueOnce(new HttpError(403, "Application edit permission required", "PRODUCT_FORBIDDEN"));
+    expect(await operationsModule.dispatchHumanPanelOperation(owner, credentials, refused.intentId)).toMatchObject({
+      kind: "dispatched", outcome: { kind: "refusal", code: "PRODUCT_FORBIDDEN" },
+    });
+    expect(intents.get(pendingDemo.intentId)?.invalidated).toBeUndefined();
     mocks.request.mockClear();
 
     // User manually completes publish for app-demo in the drawer.
@@ -365,8 +384,20 @@ describe("self-contained agent page action confirmations", () => {
       publishRequest("app-demo", { icon: "box" }),
       "Alice",
     );
+    const openingAccess = { granted: ["Current panel"], pending: ["Borrowed metric"] };
+    mocks.publishBuilderSource.mockResolvedValueOnce({ appId: "app-demo", releaseId, commit: commitLater, openingAccess });
     const humanDispatched = await operationsModule.dispatchHumanPanelOperation(owner, credentials, humanPrepared.intentId);
-    expect(humanDispatched).toMatchObject({ kind: "dispatched", outcome: { kind: "success" } });
+    expect(humanDispatched).toMatchObject({
+      kind: "dispatched",
+      outcome: {
+        kind: "success",
+        data: { appId: "app-demo", releaseId, commit: commitLater, openingAccess },
+        message: "本域成员已获使用权：Current panel。 以下内容需要管理员确认授权：Borrowed metric。",
+        affected: { objects: [{ objectType: APPLICATION, primaryKey: "app-demo" }], objectTypes: [APPLICATION] },
+      },
+    });
+    expect(humanDispatched).not.toHaveProperty("outcome.created");
+    expect(mocks.publishBuilderSource).toHaveBeenCalledWith(owner, credentials, "app-demo", { icon: "box" });
 
     // Only app-demo's pending confirmation is settled; app-other stays open.
     expect(intents.get(pendingDemo.intentId)?.invalidated).toEqual({
@@ -405,6 +436,85 @@ describe("self-contained agent page action confirmations", () => {
       code: "COMPLETED_IN_DRAWER",
       message: "这次发布已经在抽屉里完成",
     });
+  });
+
+  it("freezes automatic agent publication with no question and writes only at dispatch", async () => {
+    mocks.confirmBeforeExecute = false;
+    const prepared = await operationsModule.prepareHumanPanelOperation(
+      owner, credentials, publishRequest("app-demo", { icon: "box" }, "tc-auto-publish"),
+    );
+    expect(prepared).toMatchObject({ autoMode: true });
+    expect(prepared.questionId).toBeUndefined();
+    expect(mocks.publishBuilderSource).not.toHaveBeenCalled();
+    expect(mocks.request.mock.calls.some(([path]) => path === "/v1/channel/user-questions")).toBe(false);
+
+    mocks.getBuilderProjectStatus.mockResolvedValue({ materialized: true, headCommit: commitLater });
+    expect(await operationsModule.dispatchHumanPanelOperation(owner, credentials, prepared.intentId)).toMatchObject({
+      kind: "dispatched", outcome: { kind: "success", data: { commit: commitFrozen } },
+    });
+    expect(mocks.publishBuilderSource).toHaveBeenCalledWith(owner, credentials, "app-demo", { icon: "box", commit: commitFrozen });
+  });
+
+  it("does not freeze or publish a preview run even when a live caller confirms it", async () => {
+    currentRun.channel!.authority.executionKind = "preview";
+    mocks.confirmBeforeExecute = false;
+    const liveProject = await vi.importActual<typeof import("../../app-builder/project-service")>("../../app-builder/project-service");
+    mocks.publishBuilderSource.mockImplementationOnce(liveProject.publishApplicationBuilderSource);
+    const prepared = await operationsModule.prepareHumanPanelOperation(
+      owner, credentials, publishRequest("app-demo", { name: "Preview app", icon: "box" }, "tc-preview-publish"),
+    );
+    expect(prepared.questionId).toBeTruthy();
+    expect(mocks.getBuilderProjectStatus).not.toHaveBeenCalled();
+    expect(mocks.publishBuilderSource).not.toHaveBeenCalled();
+    expect(intents.get(prepared.intentId)).toMatchObject({ source: { executionKind: "preview" } });
+
+    expect(await operationsModule.dispatchPendingAgentPageQuestion(owner, credentials, prepared.questionId!)).toMatchObject({
+      kind: "dispatched",
+      response: { outcome: { kind: "refusal", code: PREVIEW_WRITE_FORBIDDEN } },
+    });
+    expect(mocks.publishBuilderSource).toHaveBeenCalledWith(
+      owner, { ...credentials, executionKind: "preview" }, "app-demo", { name: "Preview app", icon: "box" },
+    );
+  });
+
+  it.each([
+    [APPLICATION_RESTORE_SOURCE_COMMIT, { commit: commitFrozen }, true],
+    [APPLICATION_SYNC_BUILDER_SOURCE, {}, false],
+  ] as const)("passes the confirmed file list through the %s intent only at dispatch", async (id, input, restore) => {
+    const files = ["notes/confirmed.md"];
+    const target = { kind: "object" as const, objectType: APPLICATION, primaryKey: "app-demo" };
+    const operation = { operation: { kind: "PlatformOperation", id }, target: { input: "app" } };
+    const appPort = { kind: "object", objectType: APPLICATION };
+    mocks.panel.mockResolvedValue({
+      id: "P-app-builder",
+      manifest: {
+        state: { app: { type: appPort } },
+        members: { publishForm: { target: { projectionId: "proj-publish-form" }, inputs: { app: { state: "app" } } } },
+      },
+    });
+    mocks.projection.mockResolvedValue({
+      id: "proj-publish-form", name: "Source", componentId: "ObjectForm",
+      binding: { kind: "PlatformObjectType", id: APPLICATION },
+      inputs: { app: appPort },
+      operations: { rewrite: operation },
+    });
+    mocks.getBuilderProjectStatus.mockResolvedValue({ name: "Example", materialized: true, headCommit: commitLater });
+    mocks.listUncommitted.mockResolvedValue(files);
+    const write = restore ? mocks.restoreBuilderSource : mocks.syncBuilderSource;
+    const prepared = await operationsModule.prepareHumanPanelOperation(owner, credentials, {
+      applicationId: "app-builder", useId: use.id, operationId: "publishForm.rewrite", call: { target, input },
+    });
+    expect(prepared.confirmation).toMatchObject({ kind: "impact", impact: { summary: expect.stringContaining(files[0]) } });
+    expect(prepared.confirmation).not.toHaveProperty("impact.basis");
+    expect(intents.get(prepared.intentId)).toMatchObject({ basis: { discard: files } });
+    expect(write).not.toHaveBeenCalled();
+
+    mocks.listUncommitted.mockResolvedValue([...files, "notes/late.md"]);
+    write.mockRejectedValueOnce(new HttpError(409, "The working directory changed", "UNCOMMITTED_CHANGED"));
+    expect(await operationsModule.dispatchHumanPanelOperation(owner, credentials, prepared.intentId)).toMatchObject({
+      kind: "dispatched", outcome: { kind: "refusal", code: "UNCOMMITTED_CHANGED" },
+    });
+    expect(write).toHaveBeenCalledWith(owner, credentials, "app-demo", ...(restore ? [commitFrozen] : []), files);
   });
 
   it("settles with exact display-only notice and no execution or agent wakeup when page values changed", async () => {

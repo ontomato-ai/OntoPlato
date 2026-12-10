@@ -3,18 +3,8 @@ import type { TranslationMessages } from "../index";
 export const appBuilderEn: TranslationMessages = {
   "panels.appBuilder.deletePublished": ({ name } = {}) => `Deleting “${name}” takes the published application offline.`,
   "panels.appBuilder.deletePublishedWithSource": ({ name } = {}) => `Deleting “${name}” takes the published application offline and deletes its source and conversations.`,
-  "panels.appBuilder.updateMeta": "Edit application info",
   "panels.appBuilder.deletePublishedImpact": ({ name } = {}) =>
     `Deleting “${name}” takes the published application offline and removes its builder source and conversations.`,
-  "panels.appBuilder.restoreCommit": "Restore commit",
-  "panels.appBuilder.restoreImpact": ({ name, commit } = {}) =>
-    `Restore “${name}” by making a new commit with the files from ${commit}.`,
-  "panels.appBuilder.syncSource": "Sync from current definition",
-  "panels.appBuilder.syncImpact": ({ name } = {}) =>
-    `Merge the current definition into “${name}” source while preserving unpublished edits.`,
-  "panels.appBuilder.publish": "Publish",
-  "panels.appBuilder.publishConfirmationSummary": ({ name, commit } = {}) =>
-    `Publish “${name}” at commit ${commit}.`,
   "panels.appBuilder.openingGranted": ({ objects } = {}) => `Shared with domain members: ${objects}.`,
   "panels.appBuilder.openingPending": ({ objects } = {}) => `These items need an administrator’s approval: ${objects}.`,
   "panels.appBuilder.defaultDraftName": "New application",
@@ -23,22 +13,11 @@ export const appBuilderEn: TranslationMessages = {
   "panels.appBuilder.icon": "Application icon",
   "panels.appBuilder.commit": "Commit to publish",
   "panels.appBuilder.latestCommit": "Latest content",
-  "panels.appBuilder.busyRestore": "A conversation is currently modifying this application. Wait for it to finish before restoring.",
-  "panels.appBuilder.busySync": "A conversation is currently modifying this application. Wait for it to finish before syncing.",
   "panels.appBuilder.busyImport": "A conversation is currently modifying this application. Wait for it to finish before importing.",
   "panels.appBuilder.busyDeleteApp": "A conversation is currently modifying this application. Wait for it to finish before deleting the application.",
-  "panels.appBuilder.uncommittedDiscard": ({ files } = {}) =>
-    `Uncommitted changes in these files will be discarded: ${files}.`,
-  "panels.appBuilder.uncommittedDiscardMore": ({ files, count, more } = {}) =>
-    `Uncommitted changes in ${count} files will be discarded: ${files}, and ${more} more.`,
-  "panels.appBuilder.uncommittedChanged": "The working directory changed after you confirmed, so this was not done. Please confirm again.",
   "panels.appBuilder.statusBusy": "Running",
   "panels.appBuilder.unpublishedBadge": "Unpublished",
   "panels.appBuilder.idle": "Idle",
-  "panels.appBuilder.notMaterialized": "Source has not been initialized yet.",
-  "panels.appBuilder.driftBlocking": "Live application definition changed outside App Builder. Sync before publishing or rolling back.",
-  "panels.appBuilder.conflictsBlocking": "Resolve merge conflict markers before publishing.",
-  "panels.appBuilder.currentCommit": "This commit is already the latest commit.",
   "panels.appBuilder.unmaterializedDiffHint": "Showing live application definition. Start a conversation or sync to initialize edit history.",
   "panels.appBuilder.initialCommit": "Source initialized, no changes.",
   "panels.appBuilder.uncommitted": "Uncommitted changes",
@@ -58,18 +37,8 @@ export const appBuilderEn: TranslationMessages = {
 export const appBuilderZhCN: TranslationMessages = {
   "panels.appBuilder.deletePublished": ({ name } = {}) => `删除「${name}」会将已发布应用下线。`,
   "panels.appBuilder.deletePublishedWithSource": ({ name } = {}) => `删除「${name}」会将已发布应用下线，并删除其源和会话。`,
-  "panels.appBuilder.updateMeta": "编辑应用信息",
   "panels.appBuilder.deletePublishedImpact": ({ name } = {}) =>
     `删除「${name}」会使该已发布应用立即下线，并清理其源码与对话记录。`,
-  "panels.appBuilder.restoreCommit": "恢复提交",
-  "panels.appBuilder.restoreImpact": ({ name, commit } = {}) =>
-    `将 ${commit} 的文件另存为新提交，以恢复「${name}」。`,
-  "panels.appBuilder.syncSource": "从当前定义同步进源",
-  "panels.appBuilder.syncImpact": ({ name } = {}) =>
-    `将当前定义合并到「${name}」源码中，并保留源里尚未发布的修改。`,
-  "panels.appBuilder.publish": "发布",
-  "panels.appBuilder.publishConfirmationSummary": ({ name, commit } = {}) =>
-    `发布应用「${name}」，提交 ${commit}`,
   "panels.appBuilder.openingGranted": ({ objects } = {}) => `本域成员已获使用权：${objects}。`,
   "panels.appBuilder.openingPending": ({ objects } = {}) => `以下内容需要管理员确认授权：${objects}。`,
   "panels.appBuilder.defaultDraftName": "新建应用",
@@ -78,22 +47,11 @@ export const appBuilderZhCN: TranslationMessages = {
   "panels.appBuilder.icon": "应用图标",
   "panels.appBuilder.commit": "要发布的提交",
   "panels.appBuilder.latestCommit": "最新内容",
-  "panels.appBuilder.busyRestore": "有对话正在修改这个应用，等它结束后再恢复。",
-  "panels.appBuilder.busySync": "有对话正在修改这个应用，等它结束后再同步。",
   "panels.appBuilder.busyImport": "有对话正在修改这个应用，等它结束后再导入。",
   "panels.appBuilder.busyDeleteApp": "有对话正在修改这个应用，等它结束后再删除应用。",
-  "panels.appBuilder.uncommittedDiscard": ({ files } = {}) =>
-    `以下未提交的文件改动将被丢弃：${files}。`,
-  "panels.appBuilder.uncommittedDiscardMore": ({ files, count, more } = {}) =>
-    `以下 ${count} 个未提交的文件改动将被丢弃：${files} 等（其余 ${more} 个）。`,
-  "panels.appBuilder.uncommittedChanged": "确认之后工作目录又有了新的改动，这次没有执行，请重新确认。",
   "panels.appBuilder.statusBusy": "运行中",
   "panels.appBuilder.unpublishedBadge": "未发布",
   "panels.appBuilder.idle": "空闲",
-  "panels.appBuilder.notMaterialized": "该应用尚未初始化源码仓库。",
-  "panels.appBuilder.driftBlocking": "线上应用定义已在应用构建之外发生变动，请先从当前定义同步进源后再发布或回滚。",
-  "panels.appBuilder.conflictsBlocking": "请先解决源码中的合并冲突标记后再发布。",
-  "panels.appBuilder.currentCommit": "此提交已是当前最新版本。",
   "panels.appBuilder.unmaterializedDiffHint": "当前展示线上定义，开始对话或同步后将自动初始化修改历史。",
   "panels.appBuilder.initialCommit": "源码初始化，无变更。",
   "panels.appBuilder.uncommitted": "未提交的变更",

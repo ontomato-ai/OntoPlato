@@ -1,6 +1,6 @@
 import Ajv from "ajv";
 import { z } from "zod";
-import { runtimeIdSchema, runtimeJsonObjectSchema, runtimeTimestampSchema, type RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
+import { runtimeIdSchema, runtimeJsonObjectSchema, runtimeTimestampSchema, type RuntimeJsonObject, type RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import { panelFormTargetSchema, panelObjectIdentitySchema, panelOperationUnavailableSchema } from "@ontomato/contracts/panel-manifest";
 import { DATA_QUERY_GATEWAY } from "@ontomato/contracts/panel-client-requests";
 import { panelOperationImpactSchema, type PanelOperationImpact, type PanelReadOperationResult } from "@ontomato/contracts/panel-operations";
@@ -12,7 +12,7 @@ import { HttpError } from "../../utils/errors";
 import { objectDecisionSchema } from "../product-governance/authorization";
 import { productDefinitionOwnerHeaders } from "../product-governance/service-authentication";
 import { ownerEnvelopeSchema, ownerPost, ownerReadPost, ownerRecord, ownerWriteFailure, refusalRead, valuesForTarget } from "./data-query-operations";
-import type { AffectedIdentity, BoundOperation, DeclaredOperation, OperationOwner } from "./owner-operation";
+import type { AffectedIdentity, BoundOperation, DeclaredOperation, OperationOwner, PanelOwnerReceipt } from "./owner-operation";
 import { readyPayload } from "./registered-data-read";
 import type {
   PanelImpactInspector, PanelOperationAvailability, PanelOperationHost, PanelOperationInputForm, PanelOperationTarget,
@@ -145,10 +145,7 @@ function declaredImpact(operation: BoundOperation): PanelImpactInspector | undef
   if (!impact) return;
   if ("call" in impact) return {
     handlerRef: `${operation.id}.inspect-impact`,
-    async inspect(host, calls) {
-      const result = await operation.calls!.impacts![impact.call](host, calls);
-      return result === null ? null : panelOperationImpactSchema.parse(result);
-    },
+    inspect: operation.calls!.impacts![impact.call],
   };
   const readImpact = async (host: PanelOperationHost, path: string, body: unknown) => {
     const response = await ownerPost(host, path, body, ownerEnvelopeSchema,
@@ -247,7 +244,8 @@ function success(operation: BoundOperation, host: PanelOperationHost, context: R
   const download = result.download;
   const note = result.messageFromList;
   const lines = note && z.array(z.string()).nullish().parse(context.data[note.field]);
-  const created = result.created ? selectedIdentities([result.created], context)[0]
+  const created = result.created === false ? undefined
+    : result.created ? selectedIdentities([result.created], context)[0]
     : operation.kind === "form.save" && context.target?.kind === "draft"
       ? { objectType: operation.objectType, primaryKey: identity.parse(data.id) }
       : undefined;
@@ -281,7 +279,7 @@ async function prepareWrites(operation: BoundOperation, host: PanelOperationHost
 /** The direct settings route also projects the owner's transport status onto its public HTTP response. */
 export async function executeDeclaredWrite(operation: BoundOperation, host: PanelOperationHost, target: PanelOperationTarget | null,
   input: Record<string, unknown>, resultSchema: z.ZodTypeAny, option?: boolean, intentId?: string,
-  prepared?: z.infer<typeof preparedWriteSchema>): Promise<{ outcome: DeclaredWriteOutcome; ownerStatus?: unknown }> {
+  prepared?: z.infer<typeof preparedWriteSchema>, basis?: RuntimeJsonValue): Promise<{ outcome: DeclaredWriteOutcome; ownerStatus?: unknown }> {
   if (prepared && "refusal" in prepared) return { outcome: { kind: "refusal", ...prepared.refusal } };
   let data: RuntimeJsonObject;
   let message: string | undefined;
@@ -289,8 +287,15 @@ export async function executeDeclaredWrite(operation: BoundOperation, host: Pane
   const refusal = operation.call?.refusal;
   try {
     if (operation.call) {
-      const receipt = await operation.calls!.writes[operation.call.name](host, target as PanelRecordTarget, input);
-      data = operation.result!.value ?? (receipt as RuntimeJsonObject);
+      const receipt = await operation.calls!.writes[operation.call.name](host, target as PanelRecordTarget, input, intentId!,
+        basis !== undefined || option !== undefined ? { basis, option } : undefined);
+      if (operation.call.response === "ownerReceipt") {
+        const response = receipt as PanelOwnerReceipt;
+        if (response.kind !== "success") return { outcome: response };
+        ({ data, message } = response);
+      } else {
+        data = operation.result!.value ?? (receipt as RuntimeJsonObject);
+      }
     } else {
       const request = operation.request!;
       const body = prepared?.body ?? bodyFor(operation, host.locale, target, input);
@@ -365,9 +370,13 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
   const inputSchema = operation.trimInput
     ? runtimeJsonObjectSchema.transform(input => normalizeInput(input, operation.trimInput!)).pipe(inputValidator)
     : inputValidator;
+  const { targetKey } = operation;
+  const primaryKey = targetKey === undefined ? identity
+    : "const" in targetKey ? z.literal(targetKey.const)
+      : "maxLength" in targetKey ? z.string().min(1).max(targetKey.maxLength) : runtimeIdSchema;
   const selectedTarget = z.object({
     kind: z.literal("object"), objectType: z.literal(operation.objectType),
-    primaryKey: operation.fixedForm ? z.literal(operation.fixedForm.primaryKey) : identity,
+    primaryKey: operation.fixedForm ? z.literal(operation.fixedForm.primaryKey) : primaryKey,
   }).strict();
   const base = {
     handlerRef: operation.id, labelKey: operation.labelKey, declared: operation,
@@ -412,28 +421,30 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
   const writeInput = nativeInput ?? inputSchema;
   const resultSchema = objectValidator(operation.resultSchema);
   const execute = async (host: PanelOperationHost, target: PanelOperationTarget | null, input: Record<string, unknown>,
-    intentId: string, _basis?: unknown, option?: boolean) => {
+    intentId: string, basis?: RuntimeJsonValue, option?: boolean) => {
     const prepared = await prepareWrites(operation, host, [{ target, input }]);
-    return runWrite(host, target, input, intentId, option, prepared?.[0]);
+    return runWrite(host, target, input, intentId, option, prepared?.[0], basis);
   };
   const runWrite = async (host: PanelOperationHost, target: PanelOperationTarget | null, input: Record<string, unknown>,
-    intentId: string, option?: boolean, prepared?: z.infer<typeof preparedWriteSchema>) => {
+    intentId: string, option?: boolean, prepared?: z.infer<typeof preparedWriteSchema>, basis?: RuntimeJsonValue) => {
     const normalized = nativeInput ? writeInput.parse(input)
       : operation.trimInput ? normalizeInput(input as RuntimeJsonObject, operation.trimInput) : input;
-    return (await executeDeclaredWrite(operation, host, target, normalized, resultSchema, option, intentId, prepared)).outcome;
+    return (await executeDeclaredWrite(operation, host, target, normalized, resultSchema, option, intentId, prepared, basis)).outcome;
   };
   const write = { ...base, inputSchema: writeInput, resultSchema, effect: "write" as const, inspectImpact: declaredImpact(operation), execute };
   if (operation.kind === "form.save") {
     const checkDraft = operation.formDraftCheck && objectValidator(operation.formDraftCheck);
+    const hooks = owner.formHooks?.[operation.id];
     return {
       ...write, kind: "form.save", batch: false, create: operation.create,
       ...(operation.fixedForm && { inputForm: fixedInputForm(operation) }),
       targetSchema: operation.formTarget === "draft" ? panelFormTargetSchema.options[1]
         : operation.create ? z.discriminatedUnion("kind", [selectedTarget, panelFormTargetSchema.options[1]]) : selectedTarget,
-      draftInput(input) {
+      ...hooks,
+      draftInput: hooks?.draftInput ?? (input => {
         checkDraft?.parse(input);
         return input.values as RuntimeJsonObject;
-      },
+      }),
     };
   }
   if (operation.target.source !== "input") return { ...write, kind: "action", batch: false, targetSchema: z.null() };
@@ -441,7 +452,7 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
     ...write, kind: "action" as const, targetInput: operation.target.input,
     ...(operation.targetTypes ? {
       targetTypes: operation.targetTypes, targetType: undefined,
-      targetSchema: panelFormTargetSchema.options[0].refine(
+      targetSchema: panelFormTargetSchema.options[0].extend({ primaryKey }).refine(
         target => operationAcceptsTargetType(target.objectType, undefined, operation.targetTypes),
         () => ({ message: operation.text(undefined, operation.targetErrorKey!) }),
       ),

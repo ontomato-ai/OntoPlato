@@ -21,7 +21,6 @@ import { deliverEntryDependencyPublications } from "../../product-panels/entry-d
 import type { applicationCatalogueClient } from "../../product-panels/application-catalogue";
 import { panelServerOperation, registeredPanelOperation, type PanelOperationHost } from "../../product-panels/server-operations";
 import { ApplicationBuilderReadAdapter, applicationBuilderPanelDataReadRegistrations } from "../application-panel-reads";
-import { applicationBuilderServerOperations } from "../application-panel-operations";
 import { appBuilderProjectStore, type AppBuilderProjectRow, type AppBuilderReleaseRow, type OwnedResourceKind } from "../project-store";
 import { applicationAssetsStore, type ApplicationAssetRecord } from "../../application-assets/store";
 import { readApplicationPreviewDescriptor, resolveApplicationPreviewMember } from "../preview-service";
@@ -646,7 +645,8 @@ it("publishes only committed content even while conversations are running and ne
   expect(releases.map(item => item.commitId)).toEqual([committed, initialized, committed]);
 
   // Agent page_action prepareCall freezes current HEAD without committing uncommitted working-tree edits.
-  const publishOp = applicationBuilderServerOperations.find(op => op.handlerRef === "applications.publishBuilderSource")!;
+  const publishOp = panelServerOperation(APPLICATION_PUBLISH_BUILDER_SOURCE);
+  if (publishOp.kind !== "form.save") throw new Error("Expected a form save");
   const preparedCall = await publishOp.prepareCall!(
     { initiator: { owner, credentials }, executor: { owner, credentials }, locale: "en" } as PanelOperationHost,
     { target: { kind: "draft" }, input: { values: { appId: "app-run", icon: "box" }, submittedFields: [] } },
@@ -778,8 +778,9 @@ it("refuses whole-tree rewrites with localized busy reasons and lists uncommitte
     { path: "notes/wip.md", encoding: "utf8", content: "draft" },
   ];
 
-  const restoreOp = applicationBuilderServerOperations.find(op => op.handlerRef === "applications.restoreSourceCommit")!;
-  const syncOp = applicationBuilderServerOperations.find(op => op.handlerRef === "applications.syncBuilderSource")!;
+  const restoreOp = panelServerOperation(APPLICATION_RESTORE_SOURCE_COMMIT);
+  const syncOp = panelServerOperation(APPLICATION_SYNC_BUILDER_SOURCE);
+  if (restoreOp.effect !== "write" || syncOp.effect !== "write") throw new Error("Expected write operations");
   const target = { kind: "object" as const, objectType: APPLICATION, primaryKey: "app-rewrite" };
 
   const restoreImpactZh = await restoreOp.inspectImpact!.inspect(
@@ -820,14 +821,18 @@ it("refuses whole-tree rewrites with localized busy reasons and lists uncommitte
 
   // With the same files as confirmed, restore goes ahead and discards those uncommitted edits.
   ws.working = [...ws.working, { path: "notes/wip.md", encoding: "utf8", content: "draft" }];
-  expect(await execute(restoreOp)(zhHost, target, { commit: firstCommit }, randomUUID(), confirmed)).toMatchObject({ kind: "success" });
+  const refreshed = { objects: [{ objectType: APPLICATION, primaryKey: "app-rewrite" }], objectTypes: [APPLICATION] };
+  expect(await execute(restoreOp)(zhHost, target, { commit: firstCommit }, randomUUID(), confirmed))
+    .toEqual({ kind: "success", data: {}, affected: refreshed });
   expect(ws.head).not.toBe(headBefore);
   expect(ws.working.some(f => f.path === "notes/wip.md")).toBe(false);
 
   // So does sync, confirmed on the now clean working tree.
   const syncImpact = await syncOp.inspectImpact!.inspect(zhHost, [{ target, input: {} }]);
   expect(syncImpact?.basis).toEqual({ discard: [] });
-  expect(await execute(syncOp)(zhHost, target, {}, randomUUID(), syncImpact?.basis)).toMatchObject({ kind: "success" });
+  expect(await execute(syncOp)(zhHost, target, {}, randomUUID(), syncImpact?.basis)).toMatchObject({
+    kind: "success", data: { commit: ws.head, hasConflicts: false, conflictFiles: [], mergedPaths: expect.any(Array) }, affected: refreshed,
+  });
 });
 
 it("keeps drafts private and shares published source only with maintainers, excluding connected apps", async () => {
@@ -848,6 +853,43 @@ it("keeps drafts private and shares published source only with maintainers, excl
   await expect(ensureMaterializedWorkspace(other, outsider, "app-maintained")).rejects.toHaveProperty("status", 403);
   await expect(syncApplicationBuilderSource(other, partner, "app-maintained", [])).resolves.toMatchObject({ hasConflicts: false });
   expect((await readProjectList(other, partner, ["app-maintained"])).map(item => item.primaryKey)).toEqual(["app-maintained"]);
+});
+
+it("routes registered metadata edits through the project's existing draft and Java permissions", async () => {
+  const update = panelServerOperation(APPLICATION_UPDATE_BUILDER_META);
+  if (update.kind !== "form.save") throw new Error("Expected a form save");
+  const draft = await createDraftProject(owner, credentials, { name: "Private draft" });
+  vi.spyOn(appBuilderProjectStore, "updateDraftMeta").mockImplementation(async (_domain, appId, draftMeta) => {
+    const project = projects.get(appId)!;
+    project.draftMeta = draftMeta;
+    return project;
+  });
+  const live = published("app-meta");
+  live.declaration.names = { en: "Inventory", "zh-CN": "库存" };
+  live.declaration.descriptions = { en: "Current inventory", "zh-CN": "当前库存" };
+  const edit = (primaryKey: string, actor: { owner: typeof owner; credentials: typeof credentials }, values: object) =>
+    update.execute(
+      { initiator: actor, executor: actor, locale: actor.credentials.locale } as PanelOperationHost,
+      { kind: "object", objectType: APPLICATION, primaryKey }, { values }, randomUUID(),
+    );
+
+  expect(await edit(draft.appId, { owner: other, credentials: partner }, { name: "Private edit" }))
+    .toMatchObject({ kind: "refusal", code: "NOT_FOUND" });
+  expect(await edit(draft.appId, { owner, credentials }, { name: "Private edit" })).toMatchObject({ kind: "success" });
+  expect(projects.get(draft.appId)?.draftMeta?.names.en).toBe("Private edit");
+  expect(await edit("app-meta", { owner: other, credentials: outsider }, { name: "Inventory" }))
+    .toMatchObject({ kind: "refusal", code: "FORBIDDEN" });
+  expect(backendPut).not.toHaveBeenCalled();
+
+  vi.mocked(backendPut).mockResolvedValueOnce(answer({ success: true }));
+  expect(await edit("app-meta", { owner: other, credentials: partner }, { name: "Inventory" })).toEqual({
+    kind: "success", data: {}, affected: { objectTypes: [APPLICATION], objects: [{ objectType: APPLICATION, primaryKey: "app-meta" }] },
+  });
+  expect(backendPut).toHaveBeenCalledWith(
+    "application-catalogue-identity", expect.stringContaining("/platform/applications/app-meta/identity"),
+    { names: live.declaration.names, descriptions: live.declaration.descriptions, icon: live.declaration.icon },
+    expect.objectContaining({ headers: expect.objectContaining({ tk: partner.token }) }),
+  );
 });
 
 it("creates and deletes a draft through registered operations and removes a published workspace before its catalogue entry", async () => {
@@ -1096,10 +1138,16 @@ it("registers every builder write on the application type so the action director
     APPLICATION_CREATE_DRAFT, APPLICATION_UPDATE_BUILDER_META, APPLICATION_DELETE_DRAFT, APPLICATION_RESTORE_SOURCE_COMMIT,
     APPLICATION_SYNC_BUILDER_SOURCE, APPLICATION_PUBLISH_BUILDER_SOURCE, APPLICATION_ROLLBACK_BUILDER_RELEASE,
   ]) {
-    expect(registeredPanelOperation(handlerRef)).toMatchObject({
+    const registration = registeredPanelOperation(handlerRef)!;
+    expect(registration).toMatchObject({
       targetType: APPLICATION,
       handler: { handlerRef, binding: { kind: "PlatformOperation", id: handlerRef } },
     });
+    if (handlerRef !== APPLICATION_CREATE_DRAFT && handlerRef !== APPLICATION_PUBLISH_BUILDER_SOURCE) {
+      const target = { kind: "object", objectType: APPLICATION, primaryKey: "a".repeat(128) };
+      expect(registration.handler.targetSchema.safeParse(target).success).toBe(true);
+      expect(registration.handler.targetSchema.safeParse({ ...target, primaryKey: target.primaryKey + "a" }).success).toBe(false);
+    }
   }
 });
 

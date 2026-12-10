@@ -47,6 +47,7 @@ import {
   panelResultProjection, type PanelBatchCalls, type PanelOperationInvocation, type SinglePanelOperationOutcome,
   type PanelWriteServerOperation, type PanelOperationHost, type PanelOperationTarget, type PanelRecordTarget, type PanelImpactInspector,
 } from "./server-operations";
+import { builderOperationText } from "../app-builder/project-operation-locales";
 import { panelConfirmation } from "./confirmation";
 import { operationHost } from "./operation-host";
 import { panelOperationStore as store } from "./operation-store";
@@ -64,7 +65,7 @@ const SETTLED_CONFIRMATION_CODES = new Set([
 function settledQuestionMessage(locale: string | undefined, reason: { code: string; message: string }): string {
   switch (reason.code) {
     case "COMPLETED_IN_DRAWER":
-      return tForLocale(locale, "panels.confirmation.completedInDrawer");
+      return builderOperationText(locale, "panels.appBuilder.completedInDrawer");
     case "USER_CANCELLED":
       return tForLocale(locale, "panels.confirmation.cancelled");
     case "PAGE_VALUES_CHANGED":
@@ -652,7 +653,7 @@ export async function prepareHumanPanelOperation(owner: AssistantOwner, credenti
     const { current, location } = await resolveOperationForPreparation(owner, credentials, input);
     const preview = "candidate" in location || runPreview || credentials.executionKind === "preview";
     refuseAgentUpload(current.descriptor.uploads, credentials.locale);
-    const host = operationHost({ owner, credentials: "candidate" in location ? asPreview(credentials) : credentials });
+    const host = operationHost({ owner, credentials: preview ? asPreview(credentials) : credentials });
     let concrete = materializeWriteInvocation(input, current);
     if ("call" in concrete && current.handler.prepareCall) {
       validateInvocation(current.handler, concrete, current.fixedTarget);

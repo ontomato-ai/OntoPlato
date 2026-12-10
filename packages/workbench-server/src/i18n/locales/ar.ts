@@ -1562,7 +1562,6 @@ export const ar = {
   "panels.confirmation.message": "هل تريد تنفيذ «{operation}» على «{target}» بصفتك {executor}؟",
   "panels.skill.generatedExportUnavailable": "لا تتضمن المهارات المُنشأة ملفات حزمة قابلة للتصدير",
   "query.retrieval.cancelled": "تم إلغاء استرجاع البيانات.",
-  "panels.appBuilder.commitNotPublishable": "لا يحتوي هذا الالتزام على ملفات تطبيق قابلة للنشر.",
   "query.retrieval.failed": "تعذّر إكمال استرجاع البيانات. يُرجى المحاولة مرة أخرى.",
   "query.retrieval.interrupted": "انقطع استرجاع البيانات. يُرجى المحاولة مرة أخرى.",
   "query.retrieval.startFailed": "تعذّر بدء استرجاع البيانات. يُرجى المحاولة مرة أخرى.",

@@ -6317,7 +6317,7 @@ it("describes builder history row actions from the admitted workspace, drift and
   const operations: RegisteredDataRead = { source, memberPath: request.memberPath, inputs: {}, operations: true };
   const unavailable = (key: string) => ({
     available: false, unavailable: {
-      reason: (key === "currentRelease" ? builderOperationText : tForLocale)(credentials.locale, `panels.appBuilder.${key}`),
+      reason: builderOperationText(credentials.locale, `panels.appBuilder.${key}`),
     },
   });
   try {

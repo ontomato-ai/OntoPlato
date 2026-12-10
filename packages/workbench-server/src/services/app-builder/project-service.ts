@@ -1,3 +1,4 @@
+import { PREVIEW_WRITE_FORBIDDEN, PREVIEW_WRITE_MESSAGE } from "@ontomato/contracts/execution-context";
 import type { initialEntryOpeningResultSchema } from "@ontomato/contracts/entry-dependencies";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
@@ -55,7 +56,7 @@ const logger = createLogger("app-builder-publication");
 type BusyReasonKey = "busyRestore" | "busySync" | "busyImport" | "busyDeleteDraft" | "busyDeleteApp";
 
 function busyError(locale: string | undefined, key: BusyReasonKey): HttpError {
-  const text = key === "busyDeleteDraft" ? builderOperationText : tForLocale;
+  const text = key === "busyDeleteApp" || key === "busyImport" ? tForLocale : builderOperationText;
   return new HttpError(409, text(locale, `panels.appBuilder.${key}`), "WORKSPACE_BUSY");
 }
 
@@ -84,7 +85,7 @@ async function assertConfirmedDiscard(
   const current = workspaceUncommittedSchema.parse(await runtime.request(`/v1/workspaces/${workspaceId}/uncommitted`)).files;
   const expected = new Set(confirmed);
   if (new Set(current).size !== expected.size || current.some(file => !expected.has(file)))
-    throw new HttpError(409, tForLocale(locale, "panels.appBuilder.uncommittedChanged"), "UNCOMMITTED_CHANGED");
+    throw new HttpError(409, builderOperationText(locale, "panels.appBuilder.uncommittedChanged"), "UNCOMMITTED_CHANGED");
 }
 
 export interface BuilderProjectSummary {
@@ -566,6 +567,32 @@ export async function updateDraftProjectMeta(
   return updated;
 }
 
+export async function updateBuilderProjectMeta(
+  owner: AssistantOwner,
+  credentials: AssistantCredentials,
+  appId: string,
+  input: { name: string; description?: string; icon?: string },
+): Promise<void> {
+  const ctx = await authorizeBuilderProject(owner, credentials, appId, { skipLiveRead: true });
+  if (!ctx.published) {
+    await updateDraftProjectMeta(owner, credentials, appId, input);
+    return;
+  }
+
+  const detail = await getBuilderProjectStatus(owner, credentials, appId);
+  if (input.icon && input.icon !== detail.icon) domainApplicationIconSchema.parse(input.icon);
+
+  const name = input.name.trim();
+  const description = input.description?.trim();
+  const currentDescription = detail.descriptions[credentials.locale ?? "en"] ?? Object.values(detail.descriptions)[0] ?? "";
+  await applicationCatalogueClient(credentials).saveIdentity(appId, {
+    names: name === detail.name ? detail.names : defaultLocalizedMap(name),
+    descriptions: description === undefined || description === currentDescription ? detail.descriptions
+      : description ? defaultLocalizedMap(description) : {},
+    icon: input.icon ?? detail.icon,
+  });
+}
+
 /**
  * Lazily materializes an application's git workspace on first explicit write (first chat message
  * or explicit sync). For directly-registered published panel apps, claims unclaimed resources in
@@ -974,6 +1001,9 @@ export async function publishApplicationBuilderSource(
   appId: string,
   input: { commit?: string | null; name?: string; icon?: string },
 ): Promise<BuilderPublication> {
+  if (credentials.executionKind === "preview") {
+    throw new HttpError(422, PREVIEW_WRITE_MESSAGE, PREVIEW_WRITE_FORBIDDEN);
+  }
   const ctx = await authorizeBuilderProject(owner, credentials, appId);
   if (!ctx.project) {
     throw new HttpError(409, "No source repository exists to publish", "SOURCE_NOT_MATERIALIZED");
