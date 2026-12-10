@@ -140,8 +140,11 @@ public final class GovernanceOperationDeclarations {
     }
 
     private static List<JSONObject> policies() {
+        var policySave = save(POLICY, AuthorizationPolicies.CHANGE, POLICY_DEPENDENTS);
+        policySave.remove("request");
+        policySave.put("call", of("name", "permissionPolicies.save", "response", "ownerReceipt"));
         return List.of(
-                save(POLICY, AuthorizationPolicies.CHANGE, POLICY_DEPENDENTS),
+                policySave,
                 delete(POLICY, "permissionPolicies.delete", "policy", AuthorizationPolicies.CHANGE, "delete",
                         "PERMISSION_POLICY_DELETE_FAILED", "deleteRecord", "deleted",
                         impact("deletePermissionPolicyImpact"), types(POLICY, ROLE))

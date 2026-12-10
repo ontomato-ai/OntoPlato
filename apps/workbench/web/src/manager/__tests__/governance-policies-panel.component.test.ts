@@ -1739,6 +1739,7 @@ describe("governance-policy-detail panel component", () => {
       entryOptions: [
         { value: "sales/orders", label: "订单工作台", groupPath: ["销售应用"] },
         { value: "sales/customers", label: "客户档案", groupPath: ["销售应用"] },
+        { value: "sales-2/leads", label: "线索池", groupPath: ["销售应用"] },
       ],
       entryAccess: {
         policyId: initial.id,
@@ -1772,6 +1773,7 @@ describe("governance-policy-detail panel component", () => {
             usedCount: 2,
             missingCount: 2,
             objects: [
+              { kind: "PANEL", id: "p-already", verb: "USE", label: "已授权面板", alreadyGranted: true, grantable: true, missing: false },
               { kind: "PANEL", id: "p-order", verb: "USE", label: "订单面板", alreadyGranted: false, grantable: true, missing: true },
               { kind: "PANEL", id: "builtin-header", verb: "USE", label: "内置头", alreadyGranted: false, grantable: false, missing: false, fixedByDistribution: true },
               { kind: "ACTION", id: "wf-approve", verb: "EXECUTE", label: "流程审批", alreadyGranted: false, grantable: false, missing: false, workflowAuthorized: true, workflowSteps: [{ actionId: "wf-approve", workflowId: "wf-1", workflowName: "订单审批流", version: 2, stepNo: 1 }] },
@@ -1782,6 +1784,17 @@ describe("governance-policy-detail panel component", () => {
               { kind: "ACTION", id: "act-close", verb: "EXECUTE", label: "关闭订单", alreadyGranted: false, grantable: true, missing: true },
             ],
           },
+          {
+            entryId: "sales-2/leads",
+            appId: "sales-2",
+            useId: "leads",
+            label: "线索池",
+            granted: false,
+            usedCount: 0,
+            missingCount: 0,
+            objects: [],
+            missingObjects: [],
+          },
         ],
       },
     });
@@ -1789,6 +1802,12 @@ describe("governance-policy-detail panel component", () => {
     await vi.waitFor(() => {
       expect(element.querySelector('[data-entry-tree]')).not.toBeNull();
     });
+
+    // Same-name applications with distinct appIds stay separated in both tree groups and preset chips.
+    expect([...element.querySelectorAll('[data-entry-app-group]')].map((el) => el.getAttribute("data-entry-app-group")))
+      .toEqual(["sales", "sales-2"]);
+    expect([...element.querySelectorAll('[data-entry-app-preset]')].map((el) => el.getAttribute("data-entry-app-preset")))
+      .toEqual(["sales", "sales-2"]);
 
     // No legacy pending or preview buttons exist.
     expect(element.querySelector('[data-action="open-pending-grants"]')).toBeNull();
@@ -1828,6 +1847,8 @@ describe("governance-policy-detail panel component", () => {
     await flushPromises();
     await Vue.nextTick();
     const broughtList = element.querySelector('[data-brought-objects-list]')!;
+    expect(broughtList.querySelector('[data-brought-object="PANEL:p-already:USE"] [data-tag="already-granted"]')).not.toBeNull();
+    expect(broughtList.querySelector('[data-brought-check="PANEL:p-already:USE"]')).toBeNull();
     expect(broughtList.querySelector('[data-brought-object="PANEL:builtin-header:USE"] [data-tag="distribution-fixed"]')).not.toBeNull();
     expect(broughtList.querySelector('[data-brought-object="ACTION:wf-approve:EXECUTE"] [data-tag="workflow-authorized"]')).not.toBeNull();
 

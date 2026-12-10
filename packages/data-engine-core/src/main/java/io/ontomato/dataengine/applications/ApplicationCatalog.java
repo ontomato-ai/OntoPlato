@@ -746,8 +746,8 @@ public class ApplicationCatalog {
     }
 
     private List<ApplicationPanelUse> catalogueEntries(JSONObject app, ApplicationSubject subject, boolean maintain, BuiltinPageKeys pageKeys) {
-        if (maintain) return app.getList("panelUses", ApplicationPanelUse.class);
-        return isPanelSkillApplication(app) ? admittedEntries(app, subject, pageKeys) : List.of();
+        if (maintain) return actualEntries(app, pageKeys);
+        return enterableEntries(app, subject, pageKeys).toList();
     }
 
     private static boolean canEditEntries(JSONObject app, boolean maintain) {

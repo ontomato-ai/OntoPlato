@@ -576,10 +576,31 @@ public class AuthorizationPolicies {
 
     @Transactional
     public void grantEntries(SubjectContext ctx, String policyId, List<ObjectTarget> entries,
-            List<ObjectGrant> acceptedObjects, GovernancePanelCopy copy) {
+            List<ObjectGrant> acceptedObjects, String requireGrantedEntryId, GovernancePanelCopy copy) {
         requireManagement(ctx, CHANGE);
         var domainId = ctx.identity().domainId();
+        if (requireGrantedEntryId != null && !requireGrantedEntryId.isBlank()) {
+            var expectedEntry = new ObjectTarget(domainId, Kind.ENTRY, requireGrantedEntryId);
+            boolean granted = store.policyObjectGrants(domainId, policyId).stream()
+                    .anyMatch(g -> g.target().equals(expectedEntry) && g.verb() == Verb.ENTER);
+            if (!granted) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Entry '" + requireGrantedEntryId + "' is not granted on this policy.");
+            }
+        }
+        var restrictions = store.objectGrantRestrictions(domainId, policyId);
+        for (var objectGrant : acceptedObjects) {
+            if (restrictions.containsKey(objectGrant.verb())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, restrictions.get(objectGrant.verb()));
+            }
+        }
         grantEntries(domainId, policyId, entries, acceptedObjects, copy);
+    }
+
+    @Transactional
+    public void grantEntries(SubjectContext ctx, String policyId, List<ObjectTarget> entries,
+            List<ObjectGrant> acceptedObjects, GovernancePanelCopy copy) {
+        grantEntries(ctx, policyId, entries, acceptedObjects, null, copy);
     }
 
     private void grantEntries(String domainId, String policyId, List<ObjectTarget> entries,

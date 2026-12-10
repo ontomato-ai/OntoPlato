@@ -277,11 +277,14 @@ await mountPanel({
     const entryAppGroups = computed(() => {
       const byApp = new Map();
       for (const option of entryOptions.value) {
+        const access = entryAccessById.value.get(option.value);
+        const rawValue = String(option.value);
+        const appId = access?.appId ?? (rawValue.includes("/") ? rawValue.slice(0, rawValue.indexOf("/")) : rawValue);
         const appLabel = option.groupPath[0];
-        let app = byApp.get(appLabel);
+        let app = byApp.get(appId);
         if (!app) {
-          app = { label: appLabel, values: [], options: [] };
-          byApp.set(appLabel, app);
+          app = { appId, label: appLabel, values: [], options: [] };
+          byApp.set(appId, app);
         }
         app.values.push(option.value);
         app.options.push(option);
@@ -290,6 +293,7 @@ await mountPanel({
       return [...byApp.values()].map((app) => {
         const selectedCount = app.values.filter((val) => selectedSet.has(val)).length;
         return {
+          appId: app.appId,
           label: app.label,
           values: app.values,
           options: app.options,
@@ -915,12 +919,10 @@ await mountPanel({
     watch(selectedKey, () => {
       moreActionsOpen.value = false;
       baselineValues.value = null;
-      revokedSnapshots.value = {};
       broughtExpanded.value = false;
     });
     watch(() => Boolean(formHandle.value?.dirty.value), (dirty) => {
       if (!dirty) {
-        revokedSnapshots.value = {};
         broughtExpanded.value = false;
       }
     });
@@ -1003,18 +1005,16 @@ await mountPanel({
     }
 
     function onSaved() {
-      revokedSnapshots.value = {};
       broughtExpanded.value = false;
       notify({ kind: "success", text: t("detail.saved") });
     }
 
     // -------------------------------------------------------------------------
-    // Direct entry selection, live gaps, fill-gaps, companion objects, revoke & undo
+    // Direct entry selection, live gaps, fill-gaps, companion choices, revoke & undo
     // -------------------------------------------------------------------------
     const fillEntryGapsOp = usePanelOperation("policyAccess", "fillEntryGaps", { entry: false });
     const fillingEntryId = ref("");
     const broughtExpanded = ref(false);
-    const revokedSnapshots = ref({});
 
     const scopeKindOptions = computed(() => {
       const itemFields = findField("/actionGrants")?.control?.itemFields ?? [];
@@ -1044,6 +1044,28 @@ await mountPanel({
       [...savedEntrySet.value].filter((entryId) => !selectedEntrySet.value.has(entryId)),
     );
 
+    const companionChoices = computed(() => {
+      const raw = formValues.value.entryCompanionChoices;
+      if (!raw || typeof raw !== "object") return { excluded: [], actionScopes: {} };
+      return {
+        excluded: Array.isArray(raw.excluded) ? raw.excluded : [],
+        actionScopes: raw.actionScopes && typeof raw.actionScopes === "object" ? raw.actionScopes : {},
+      };
+    });
+
+    const excludedCompanionKeySet = computed(() =>
+      new Set(companionChoices.value.excluded.map((item) => objectItemKey(item))),
+    );
+
+    function setCompanionChoices(handle, next) {
+      const cleanExcluded = next.excluded ?? [];
+      const cleanScopes = next.actionScopes ?? {};
+      handle.set("/entryCompanionChoices", {
+        excluded: cleanExcluded,
+        actionScopes: cleanScopes,
+      });
+    }
+
     function fieldNameForObjectKind(kind) {
       return kindMetaByKind.value.get(kind)?.fieldName ?? null;
     }
@@ -1063,57 +1085,6 @@ await mountPanel({
       return isObjectGrantedInValues(formValues.value, obj);
     }
 
-    function grantObjectInDraft(handle, obj) {
-      if (isObjectGrantedInDraft(obj)) return;
-      if (obj.kind === "ACTION" && obj.verb === "EXECUTE") {
-        const rows = [...(formValues.value.actionGrants ?? [])];
-        rows.push({ actionId: obj.id, scopeKind: "all", className: "", field: "" });
-        handle.set("/actionGrants", rows);
-        return;
-      }
-      const fieldName = fieldNameForObjectKind(obj.kind);
-      if (!fieldName) return;
-      const current = formValues.value[fieldName] ?? {};
-      handle.set(`/${fieldName}`, { ...current, [obj.id]: obj.verb.toLowerCase() });
-    }
-
-    function ungrantObjectInDraft(handle, obj, onlyMatchingVerb) {
-      if (obj.kind === "ACTION" && obj.verb === "EXECUTE") {
-        const rows = formValues.value.actionGrants ?? [];
-        const existing = rows.find((row) => row.actionId === obj.id);
-        if (!existing) return null;
-        handle.set("/actionGrants", rows.filter((row) => row.actionId !== obj.id));
-        return existing;
-      }
-      const fieldName = fieldNameForObjectKind(obj.kind);
-      if (!fieldName) return null;
-      const current = formValues.value[fieldName] ?? {};
-      const existingTier = current[obj.id];
-      if (!existingTier || existingTier === "none") return null;
-      if (onlyMatchingVerb && existingTier !== obj.verb.toLowerCase()) return null;
-      const next = { ...current };
-      delete next[obj.id];
-      handle.set(`/${fieldName}`, next);
-      return existingTier;
-    }
-
-    function restoreRevokedObjectInDraft(handle, snap) {
-      if (snap.kind === "ACTION" && snap.verb === "EXECUTE") {
-        const rows = [...(formValues.value.actionGrants ?? [])];
-        if (!rows.some((row) => row.actionId === snap.id)) {
-          rows.push({ ...snap.prevValue });
-          handle.set("/actionGrants", rows);
-        }
-        return;
-      }
-      const fieldName = fieldNameForObjectKind(snap.kind);
-      if (!fieldName) return;
-      const current = formValues.value[fieldName] ?? {};
-      if (!current[snap.id] || current[snap.id] === "none") {
-        handle.set(`/${fieldName}`, { ...current, [snap.id]: snap.prevValue });
-      }
-    }
-
     function objectKeysUsedByEntries(entryIds) {
       const keys = new Set();
       for (const entryId of entryIds) {
@@ -1125,11 +1096,35 @@ await mountPanel({
       return keys;
     }
 
+    function pruneCompanionChoicesForEntries(handle, orderedNext) {
+      const nextNewlyChecked = orderedNext.filter((entryId) => !savedEntrySet.value.has(entryId));
+      const candidateKeys = new Set();
+      const candidateActionIds = new Set();
+      for (const entryId of nextNewlyChecked) {
+        const access = entryAccessById.value.get(entryId);
+        for (const obj of access?.objects ?? []) {
+          if (!obj.grantable || obj.alreadyGranted) continue;
+          candidateKeys.add(objectItemKey(obj));
+          if (obj.kind === "ACTION" && obj.verb === "EXECUTE") candidateActionIds.add(obj.id);
+        }
+      }
+      const current = companionChoices.value;
+      const nextExcluded = current.excluded.filter((item) => candidateKeys.has(objectItemKey(item)));
+      const nextScopes = Object.fromEntries(
+        Object.entries(current.actionScopes).filter(([actionId]) => candidateActionIds.has(actionId)),
+      );
+      if (
+        nextExcluded.length !== current.excluded.length
+        || Object.keys(nextScopes).length !== Object.keys(current.actionScopes).length
+      ) {
+        setCompanionChoices(handle, { excluded: nextExcluded, actionScopes: nextScopes });
+      }
+    }
+
     function applyEntrySelection(targetIds, checked) {
       const handle = formHandle.value;
       if (!handle || !targetIds.length) return;
-      const previousSet = new Set(selectedEntrySet.value);
-      const nextSet = new Set(previousSet);
+      const nextSet = new Set(selectedEntrySet.value);
       for (const id of targetIds) {
         if (checked) nextSet.add(id);
         else nextSet.delete(id);
@@ -1139,53 +1134,7 @@ await mountPanel({
         if (!orderedNext.includes(id)) orderedNext.push(id);
       }
       handle.set("/entryIds", orderedNext);
-
-      const nextSnapshots = { ...revokedSnapshots.value };
-      if (checked) {
-        for (const entryId of targetIds) {
-          if (previousSet.has(entryId)) continue;
-          const access = entryAccessById.value.get(entryId);
-          for (const obj of access?.objects ?? []) {
-            if (!obj.grantable) continue;
-            const key = objectItemKey(obj);
-            if (nextSnapshots[key]) {
-              restoreRevokedObjectInDraft(handle, nextSnapshots[key]);
-              delete nextSnapshots[key];
-            } else if (!savedEntrySet.value.has(entryId)) {
-              grantObjectInDraft(handle, obj);
-            }
-          }
-        }
-      } else {
-        const remainingKeys = objectKeysUsedByEntries(orderedNext);
-        for (const entryId of targetIds) {
-          if (!previousSet.has(entryId)) continue;
-          const access = entryAccessById.value.get(entryId);
-          const wasSaved = savedEntrySet.value.has(entryId);
-          for (const obj of access?.objects ?? []) {
-            if (!obj.grantable) continue;
-            const key = objectItemKey(obj);
-            if (remainingKeys.has(key)) continue;
-            if (wasSaved) {
-              if (!isObjectGrantedInValues(baselineValues.value, obj)) continue;
-              const prevValue = ungrantObjectInDraft(handle, obj, true);
-              if (prevValue !== null) {
-                nextSnapshots[key] = {
-                  key,
-                  kind: obj.kind,
-                  id: obj.id,
-                  verb: obj.verb,
-                  label: obj.label,
-                  prevValue,
-                };
-              }
-            } else if (!isObjectGrantedInValues(baselineValues.value, obj)) {
-              ungrantObjectInDraft(handle, obj, true);
-            }
-          }
-        }
-      }
-      revokedSnapshots.value = nextSnapshots;
+      pruneCompanionChoicesForEntries(handle, orderedNext);
     }
 
     function toggleEntry(entryId, checked) {
@@ -1214,33 +1163,31 @@ await mountPanel({
         if (!orderedNext.includes(id)) orderedNext.push(id);
       }
       handle.set("/entryIds", orderedNext);
-      for (const snap of Object.values(revokedSnapshots.value)) {
-        restoreRevokedObjectInDraft(handle, snap);
-      }
-      revokedSnapshots.value = {};
     }
 
     const broughtCompanionObjects = computed(() => {
       if (!newlyCheckedEntryIds.value.length) return [];
       const byKey = new Map();
+      const excluded = excludedCompanionKeySet.value;
+      const scopes = companionChoices.value.actionScopes;
       for (const entryId of newlyCheckedEntryIds.value) {
         const access = entryAccessById.value.get(entryId);
         for (const obj of access?.objects ?? []) {
           const key = objectItemKey(obj);
           if (byKey.has(key)) continue;
           const kindMeta = kindMetaByKind.value.get(obj.kind);
-          const actionRow = obj.kind === "ACTION" && obj.verb === "EXECUTE"
-            ? (formValues.value.actionGrants ?? []).find((row) => row.actionId === obj.id)
-            : null;
+          const isNewGrant = Boolean(obj.grantable && !obj.alreadyGranted);
+          const customScope = scopes[obj.id];
           byKey.set(key, {
             ...obj,
             key,
             kindLabel: kindMeta?.label ?? obj.kind,
-            checked: obj.grantable && isObjectGrantedInDraft(obj),
+            isNewGrant,
+            checked: isNewGrant && !excluded.has(key),
             actionScope: {
-              scopeKind: actionRow?.scopeKind ?? "all",
-              className: actionRow?.className ?? obj.targetClass ?? "",
-              field: actionRow?.field ?? "",
+              scopeKind: customScope?.kind ?? "all",
+              className: customScope?.className ?? obj.targetClass ?? "",
+              field: customScope?.field ?? "",
             },
           });
         }
@@ -1249,31 +1196,77 @@ await mountPanel({
     });
 
     const broughtGrantedCount = computed(() =>
-      broughtCompanionObjects.value.filter((item) => item.grantable && item.checked).length,
+      broughtCompanionObjects.value.filter((item) => item.isNewGrant && item.checked).length,
     );
 
-    const draftRevokedItems = computed(() => Object.values(revokedSnapshots.value));
+    const draftRevokedItems = computed(() => {
+      if (!removedEntryIds.value.length) return [];
+      const remainingKeys = objectKeysUsedByEntries([...selectedEntrySet.value]);
+      const byKey = new Map();
+      for (const entryId of removedEntryIds.value) {
+        const access = entryAccessById.value.get(entryId);
+        for (const obj of access?.objects ?? []) {
+          if (!obj.grantable || !obj.alreadyGranted) continue;
+          const key = objectItemKey(obj);
+          if (remainingKeys.has(key) || byKey.has(key)) continue;
+          byKey.set(key, {
+            key,
+            kind: obj.kind,
+            id: obj.id,
+            verb: obj.verb,
+            label: obj.label,
+            existingScopes: obj.existingScopes ?? [],
+          });
+        }
+      }
+      return [...byKey.values()];
+    });
 
     function toggleBroughtObject(item, checked) {
       const handle = formHandle.value;
-      if (!handle || !item.grantable) return;
-      if (checked) grantObjectInDraft(handle, item);
-      else ungrantObjectInDraft(handle, item, false);
+      if (!handle || !item.isNewGrant) return;
+      const current = companionChoices.value;
+      const key = item.key;
+      const nextExcluded = checked
+        ? current.excluded.filter((entry) => objectItemKey(entry) !== key)
+        : current.excluded.some((entry) => objectItemKey(entry) === key)
+          ? current.excluded
+          : [...current.excluded, { kind: item.kind, id: item.id, verb: item.verb }];
+      setCompanionChoices(handle, { excluded: nextExcluded, actionScopes: current.actionScopes });
     }
 
     function updateBroughtActionScope(actionId, patch) {
-      updateActionScope({ objectId: actionId }, patch);
+      const handle = formHandle.value;
+      if (!handle) return;
+      const current = companionChoices.value;
+      const existing = current.actionScopes[actionId];
+      const nextKind = patch.scopeKind ?? existing?.kind ?? "all";
+      const nextScope = nextKind === "all"
+        ? { kind: "all" }
+        : {
+            kind: nextKind,
+            className: patch.className ?? existing?.className ?? "",
+            field: patch.field ?? existing?.field ?? "",
+          };
+      setCompanionChoices(handle, {
+        excluded: current.excluded,
+        actionScopes: { ...current.actionScopes, [actionId]: nextScope },
+      });
     }
 
     function entryGapInfo(entryId) {
       const access = entryAccessById.value.get(entryId);
       if (!access || access.usedCount <= 0) return null;
-      const missingObjects = access.objects.filter((obj) => obj.grantable && !isObjectGrantedInDraft(obj));
+      const isSaved = savedEntrySet.value.has(entryId);
+      const excluded = excludedCompanionKeySet.value;
+      const missingObjects = access.objects.filter((obj) => {
+        if (!obj.grantable) return false;
+        if (isSaved) return !obj.alreadyGranted && !isObjectGrantedInDraft(obj);
+        return !obj.alreadyGranted && excluded.has(objectItemKey(obj));
+      });
       const names = missingObjects.map((obj) => obj.label);
       const shortNames = names.length > 3 ? `${names.slice(0, 3).join("、")}…` : names.join("、");
-      const canFill = savedEntrySet.value.has(entryId)
-        && entryAccessCanManage.value
-        && access.missingCount > 0;
+      const canFill = isSaved && entryAccessCanManage.value && access.missingCount > 0;
       return {
         usedCount: access.usedCount,
         missingCount: missingObjects.length,
@@ -1290,7 +1283,6 @@ await mountPanel({
         const answer = await fillEntryGapsOp.run({ entryId });
         if (isWriteSuccess(answer)) {
           const count = answer.response.outcome.data?.grantedObjectCount ?? 0;
-          revokedSnapshots.value = {};
           instance.refreshObjects();
           notify({ kind: "success", text: t("detail.entryFillSuccess", { count }) });
         } else {

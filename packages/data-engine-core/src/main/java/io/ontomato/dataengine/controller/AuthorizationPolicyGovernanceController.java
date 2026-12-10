@@ -59,7 +59,8 @@ public class AuthorizationPolicyGovernanceController {
         }
     }
     public record GrantItem(Kind kind, String id, Verb verb, GrantScope scope) {}
-    public record GrantEntriesRequest(String policyId, List<String> entryIds, List<GrantItem> acceptedObjects) {}
+    public record GrantEntriesRequest(String policyId, List<String> entryIds, List<GrantItem> acceptedObjects,
+                                      String requireGrantedEntryId) {}
     public record GrantEntriesResult(String policyId, int grantedEntryCount, int grantedObjectCount) {}
     public record PolicyGrantFact(String policyId, Kind targetKind, String targetKey, Verb verb, GrantScope scope,
                                   String levelLabel, String scopeLabel) {}
@@ -133,7 +134,11 @@ public class AuthorizationPolicyGovernanceController {
                 throw badRequest(copy.get("panels.governance.policy.error.acceptedObjectRequired"));
             return new ObjectGrant(policyId, new ObjectTarget(domainId, item.kind(), item.id()), item.verb(), item.scope());
         }).distinct().toList();
-        policies.grantEntries(ctx, policyId, entries, grants, copy);
+        if (entries.isEmpty() && blank(input.requireGrantedEntryId())) {
+            throw badRequest(copy.get("panels.governance.policy.error.entryIdRequired"));
+        }
+        policies.grantEntries(ctx, policyId, entries, grants,
+                blank(input.requireGrantedEntryId()) ? null : input.requireGrantedEntryId().trim(), copy);
         return new GrantEntriesResult(policyId, entries.size(), grants.size());
     }
 

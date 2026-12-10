@@ -3773,9 +3773,14 @@ it("names admitted application entry rows with same-item USE or EDIT and local d
     });
   }
   const range = (...objectIds: string[]) => ({ fixed: false, all: false, objectIds, authorId: null });
+  const entryAdmissions = {
+    overview: { state: "domain", label: "Everyone in domain", domainWide: true, policyNames: [] },
+    manage: { state: "policy", label: "Specific policies (1)", domainWide: false, policyNames: ["Ops"] },
+    "hidden-name": { state: "none", label: "Not opened", domainWide: false, policyNames: [] },
+  };
   mocks.read.mockResolvedValueOnce({ viewer, results: [
     {
-      status: "ready", payload: { panelUses, groups: [{ key: "main", names: { en: "Main group" }, sort: 0 }], canEditEntries: true },
+      status: "ready", payload: { panelUses, groups: [{ key: "main", names: { en: "Main group" }, sort: 0 }], canEditEntries: true, entryAdmissions },
       visibility: { PANEL: { VIEW: range("panel-overview", "panel-manage") } },
     },
     { status: "error", error: "Application unavailable" },

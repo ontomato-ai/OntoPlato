@@ -14,6 +14,7 @@ import { backendPost } from "../../../utils/backend-client";
 import { registeredPanelOperation, type PanelOperationHost } from "../../product-panels/server-operations";
 import { assistantStore, type AgentRow } from "../../assistant/store";
 import {
+  computePolicyEntryCompanionChanges,
   fillPolicyEntryGaps,
   inspectPolicyAccess,
   policyFormEntryFacts,
@@ -97,7 +98,7 @@ beforeEach(() => {
   ] as AgentRow[]);
   query.mockImplementation(async (sql: string) => {
     if (sql.includes("product_object_details")) return { rows: [{ className: "Order", panelId: "order-detail" }] };
-    if (sql.includes("product_entry_bound_dependencies")) return { rows: [] };
+    if (sql.includes("product_bound_entry_panel_dependencies")) return { rows: [] };
     if (sql.includes("product_panel_entry_dependencies")) return { rows: [
       { panel_id: "orders-panel", dependencies: [
         { objectType: "PANEL", objectKey: "orders-panel", verb: "USE" },
@@ -148,11 +149,11 @@ afterEach(() => {
 });
 
 describe("policy access", () => {
-  it("computes live entry usage, missing gaps, restrictions, and excludes definition-read VIEW refs in one read", async () => {
-    const reason = "The default domain policy cannot grant VIEW or EDIT.";
+  it("computes live entry usage, missing gaps, restrictions, and excludes all VIEW refs including AGENT/VIEW", async () => {
+    const reason = "The default domain policy cannot grant EDIT.";
     const { entryUsage, entryAccess } = await policyFormEntryFacts(
       domainId,
-      { ...rootFacts, grantRestrictions: { VIEW: reason } },
+      { ...rootFacts, grantRestrictions: { EDIT: reason } },
       "en",
     );
 
@@ -162,7 +163,6 @@ describe("policy access", () => {
     expect(ordersEntry).toBeDefined();
     expect(ordersEntry?.granted).toBe(true);
     expect(ordersEntry?.objects).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: "viewed-agent", verb: "VIEW", restriction: reason, grantable: false, missing: false }),
       expect.objectContaining({ id: "order-list", verb: "USE", grantable: true, missing: true, label: "Order list" }),
       expect.objectContaining({ id: "custom-agent", verb: "USE", grantable: true, missing: true, label: "Order helper" }),
       expect.objectContaining({ id: "orders-panel", alreadyGranted: true, missing: false }),
@@ -170,7 +170,7 @@ describe("policy access", () => {
       expect.objectContaining({ id: "step-only", workflowAuthorized: true, grantable: false, missing: false }),
       expect.objectContaining({ id: "builtin-product-orders", fixedByDistribution: true, grantable: false, missing: false }),
     ]));
-    expect(ordersEntry?.objects.some(c => ["approval", "m-def-only", "fn-def-only", "@ontomato/sdk:ObjectList", "unrelated"].includes(c.id))).toBe(false);
+    expect(ordersEntry?.objects.some(c => ["viewed-agent", "approval", "m-def-only", "fn-def-only", "@ontomato/sdk:ObjectList", "unrelated"].includes(c.id))).toBe(false);
     expect(ordersEntry?.missingObjects.map(o => o.id).sort()).toEqual(["builtin-product-unavailable", "custom-agent", "order-list"]);
 
     expect(entryUsage).toEqual(expect.arrayContaining([
@@ -186,10 +186,147 @@ describe("policy access", () => {
       expect.objectContaining({
         entryId,
         entryLabel: "Orders",
-        missingCount: 4,
+        missingCount: 3,
         missingLabels: expect.arrayContaining(["Order list", "Order helper"]),
       }),
     ]);
+  });
+
+  it("uses compiled boundPanelRoot dependencies instead of unbound panel defaults", async () => {
+    const boundEntryId = "Shop/bound";
+    const boundRoot = {
+      ...rootFacts,
+      entries: [
+        {
+          entryId: boundEntryId,
+          appId: "Shop",
+          useId: "bound",
+          label: "Bound orders",
+          panelIds: ["orders-panel"],
+          agentIds: [],
+          entryEntitlement: true,
+          boundPanelRoot: { panelId: "orders-panel", inputs: { target: { literal: "B" } }, alsoUnbound: false },
+        },
+      ],
+      existingGrants: [{ policyId, kind: "ENTRY", id: boundEntryId, verb: "ENTER", scope: null }],
+      publishedActions: [
+        { id: "action-a", name: "Action A" },
+        { id: "action-b", name: "Action B" },
+      ],
+      workflowStepActions: [],
+    };
+    const baseQuery = query.getMockImplementation()!;
+    query.mockImplementation(async (sql: string, params?: unknown[]) => {
+      if (sql.includes("product_bound_entry_panel_dependencies")) {
+        return {
+          rows: [{
+            entryId: boundEntryId,
+            panelId: "orders-panel",
+            inputs: { target: { literal: "B" } },
+            dependencies: [{ objectType: "ACTION", objectKey: "action-b", verb: "EXECUTE" }],
+          }],
+        };
+      }
+      if (sql.includes("product_panel_entry_dependencies")) {
+        return {
+          rows: [{
+            panel_id: "orders-panel",
+            dependencies: [{ objectType: "ACTION", objectKey: "action-a", verb: "EXECUTE" }],
+          }],
+        };
+      }
+      return baseQuery(sql, params);
+    });
+
+    const { entryAccess } = await policyFormEntryFacts(domainId, boundRoot, "en");
+    const entry = entryAccess.entries.find(item => item.entryId === boundEntryId);
+    expect(entry?.objects.map(o => o.id)).toContain("action-b");
+    expect(entry?.objects.map(o => o.id)).not.toContain("action-a");
+  });
+
+  it("enforces fillPolicyEntryGaps boundaries: canManage, granted entry, empty list no-op, and rejects out-of-gap objects", async () => {
+    // 1. Non-manager is rejected with 403.
+    post.mockImplementationOnce(async () => json({ ...rootFacts, canManage: false, manageRefusal: "No manage permission" }));
+    await expect(fillPolicyEntryGaps(viewer, domainId, policyId, { entryId }))
+      .rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
+
+    // 2. Entry not granted on this policy is rejected with 400.
+    post.mockImplementationOnce(async () => json({ ...rootFacts, existingGrants: [] }));
+    await expect(fillPolicyEntryGaps(viewer, domainId, policyId, { entryId }))
+      .rejects.toMatchObject({ status: 400, code: "ENTRY_NOT_GRANTED" });
+
+    // 3. Explicit empty objects list fills nothing and never calls entries:grant.
+    post.mockClear();
+    const emptyResult = await fillPolicyEntryGaps(viewer, domainId, policyId, { entryId, objects: [] });
+    expect(emptyResult).toEqual({ policyId, entryId, grantedObjectCount: 0 });
+    expect(post.mock.calls.some(([, url]) => url.endsWith("/entries:grant"))).toBe(false);
+
+    // 4. Requesting an object outside current missing gaps is rejected instead of silently skipped.
+    await expect(fillPolicyEntryGaps(viewer, domainId, policyId, {
+      entryId,
+      objects: [{ kind: "PANEL", id: "unrelated-panel", verb: "USE" }],
+    })).rejects.toMatchObject({ status: 400, code: "ENTRY_GAP_OBJECT_INVALID" });
+  });
+
+  it("computes authoritative companion adds and exclusive revocations on server", async () => {
+    const secondEntryId = "Shop/customers";
+    const multiRoots = {
+      ...rootFacts,
+      entries: [
+        ...rootFacts.entries,
+        { entryId: secondEntryId, appId: "Shop", useId: "customers", label: "Customers", panelIds: ["customer-panel"], agentIds: [], entryEntitlement: true },
+      ],
+      existingGrants: [
+        { policyId, kind: "ENTRY", id: entryId, verb: "ENTER", scope: null },
+        { policyId, kind: "PANEL", id: "orders-panel", verb: "USE", scope: null },
+        { policyId, kind: "PROJECTION", id: "order-list", verb: "USE", scope: null },
+        { policyId, kind: "ACTION", id: "standalone", verb: "EXECUTE", scope },
+      ],
+      workflowStepActions: [],
+    };
+    const baseQuery = query.getMockImplementation()!;
+    query.mockImplementation(async (sql: string, params?: unknown[]) => {
+      if (sql.includes("product_panel_entry_dependencies")) {
+        return {
+          rows: [
+            {
+              panel_id: "orders-panel",
+              dependencies: [
+                { objectType: "PROJECTION", objectKey: "order-list", verb: "USE" },
+                { objectType: "ACTION", objectKey: "standalone", verb: "EXECUTE" },
+              ],
+            },
+            {
+              panel_id: "customer-panel",
+              dependencies: [
+                { objectType: "PROJECTION", objectKey: "order-list", verb: "USE" },
+                { objectType: "PROJECTION", objectKey: "customer-list", verb: "USE" },
+              ],
+            },
+          ],
+        };
+      }
+      return baseQuery(sql, params);
+    });
+    post.mockImplementation(async (_name, url) => {
+      if (url.endsWith("/entry-roots")) return json(multiRoots);
+      throw new Error("Unexpected call: " + url);
+    });
+
+    // Replace orders with customers:
+    // - customer-panel & customer-list are newly added (unless excluded)
+    // - order-list is shared by customers -> NOT revoked and NOT re-added
+    // - orders-panel & standalone (with its exact scope) are exclusively used by removed orders -> revoked
+    const changes = await computePolicyEntryCompanionChanges(
+      viewer, domainId, policyId, [secondEntryId],
+      { excluded: [{ kind: "PROJECTION", id: "customer-list", verb: "USE" }] },
+    );
+    expect(changes.add).toEqual([{ kind: "PANEL", id: "customer-panel", verb: "USE" }]);
+    expect(changes.remove).toEqual(expect.arrayContaining([
+      { kind: "PANEL", id: "orders-panel", verb: "USE", scope: null },
+      { kind: "ACTION", id: "standalone", verb: "EXECUTE", scope },
+    ]));
+    expect(changes.remove.some(item => item.id === "order-list")).toBe(false);
   });
 
   it("fills missing runtime objects on an entry and skips fixed, workflow-only, and already-granted items", async () => {
@@ -208,6 +345,7 @@ describe("policy access", () => {
     expect(grantCall?.[2]).toMatchObject({
       policyId,
       entryIds: [],
+      requireGrantedEntryId: entryId,
       acceptedObjects: expect.arrayContaining([
         { kind: "PROJECTION", id: "order-list", verb: "USE" },
         { kind: "AGENT", id: "custom-agent", verb: "USE" },

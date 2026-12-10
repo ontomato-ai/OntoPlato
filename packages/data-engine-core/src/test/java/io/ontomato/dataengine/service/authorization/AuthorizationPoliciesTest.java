@@ -228,6 +228,18 @@ class AuthorizationPoliciesTest {
     }
 
     @Test
+    void fillGapRejectsWhenEntryIsNotGrantedOnPolicy() {
+        when(store.policyObjectGrants(DOMAIN, POLICY)).thenReturn(List.of());
+        var panelGrant = new ObjectGrant(POLICY, new ObjectTarget(DOMAIN, Kind.PANEL, "panel-1"), Verb.USE, null);
+
+        var ex = assertThrows(ResponseStatusException.class, () ->
+                policies.grantEntries(adminCtx, POLICY, List.of(), List.of(panelGrant), "app-a/approval", GovernancePanelCopy.of("en")));
+
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+        verify(store, never()).grantObject(any());
+    }
+
+    @Test
     void grantsDomainWideUseForPublishedMetricAndRejectsUnsupportedKinds() {
         when(store.domainPolicy(DOMAIN)).thenReturn(new PolicyRef("domain-role", POLICY, PolicyKind.OBJECT));
         var metric = new ObjectTarget(DOMAIN, Kind.METRIC, "metric-1");

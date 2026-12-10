@@ -5,6 +5,7 @@ import com.alibaba.fastjson2.JSONObject;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.bean.function.Parameter;
+import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.FirstPublicationOptions;
 import java.util.List;
 import java.util.Map;
 
@@ -55,6 +56,19 @@ public final class FunctionForm {
       boolean existing,
       String readOnlyReason,
       String operationReadOnlyReason,
+      String lang,
+      LangService langService) {
+    return describe(values, errors, existing, existing, readOnlyReason, operationReadOnlyReason, null, lang, langService);
+  }
+
+  public static JSONObject describe(
+      JSONObject values,
+      List<ObjectNode> errors,
+      boolean existing,
+      boolean published,
+      String readOnlyReason,
+      String operationReadOnlyReason,
+      FirstPublicationOptions publicationOptions,
       String lang,
       LangService langService) {
     String operation = values.getString("operation");
@@ -162,6 +176,9 @@ public final class FunctionForm {
               readOnlyReason,
               null,
               false));
+      if (!write && !published && publicationOptions != null) {
+        MetricViewForm.addPublicationAccessFields(fields, values, publicationOptions, readOnlyReason, false);
+      }
     }
     return JSONObject.of("fields", fields, "values", values, "errors", errors, "save", save());
   }

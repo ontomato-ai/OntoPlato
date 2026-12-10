@@ -4,7 +4,7 @@
       "id": "builtin-product-governance-policies",
       "input": {
         "name": "Permission policies",
-        "description": "The domain's permission policies by type — system interface, business data, entry and object — with pending grants grouped by policy in the page header"
+        "description": "The domain's permission policies by type — system interface, business data, entry and object — with live entry-gap indicators on each entry-and-object policy"
       }
     }
   ]

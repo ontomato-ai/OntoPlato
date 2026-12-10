@@ -262,7 +262,7 @@ export async function presentRegisteredApplicationRecord(
 const applicationEntryRowsFactsSchema = applicationCatalogueRecordSchema.pick({
   panelUses: true, groups: true, canEditEntries: true,
 }).extend({
-  entryAdmissions: z.record(z.string(), applicationEntryAdmissionSchema).optional(),
+  entryAdmissions: z.record(z.string(), applicationEntryAdmissionSchema),
 });
 
 export async function presentRegisteredApplicationEntryRows(
@@ -294,10 +294,13 @@ export async function presentRegisteredApplicationEntryRows(
   return detail.panelUses.map((use): PanelRecord => {
     const displayName = panelRecordFieldText({ kind: "localized", values: use.names }, language, "en");
     const panelEntry = isApplicationPanelUse(use);
-    const admission = detail.entryAdmissions?.[use.id];
-    const accessTone: "success" | "info" | "default" = admission?.state === "domain"
+    const admission = detail.entryAdmissions[use.id];
+    if (!admission) {
+      throw new HttpError(502, `Missing entry admission for '${use.id}' from application owner.`, "OWNER_RESPONSE_INVALID");
+    }
+    const accessTone: "success" | "info" | "default" = admission.state === "domain"
       ? "success"
-      : admission?.state === "policy"
+      : admission.state === "policy"
         ? "info"
         : "default";
     return {
@@ -311,8 +314,9 @@ export async function presentRegisteredApplicationEntryRows(
           ? { kind: "reference", className: PRODUCT_PANEL, primaryKey: use.panelId, label: panels.get(use.panelId) ?? use.panelId }
           : "—",
         group: groupName(use.groupKey),
-        access: admission?.label ?? "",
-        ...(admission && { accessState: admission.state, accessPolicies: admission.policyNames.join(", ") }),
+        access: admission.label,
+        accessState: admission.state,
+        accessPolicies: admission.policyNames.join(", "),
         defaultAgent: panelEntry ? agentLabel(use.defaultAgent) : "—",
         canEdit: detail.canEditEntries,
       },

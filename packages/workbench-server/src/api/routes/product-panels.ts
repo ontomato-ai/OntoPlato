@@ -44,6 +44,7 @@ import { getApiKeyFromRequest, getLocaleFromRequest, getTokenFromRequest } from 
 import { buildAttachmentContentDisposition } from "../utils/http";
 import { platformService } from "../middleware/platform-service";
 import { authenticate } from "../../identity";
+import { readFirstPublicationOptions } from "../../services/product-governance/authorization";
 import {
   readCurrentPanelRecord, readCurrentProjectionRecord, saveCurrentPanel, saveCurrentProjection,
   validateApplicationPanelReferences,
@@ -165,6 +166,10 @@ productPanelsRouter.post("/definition-stream", wrap(async (req, res) => {
   const definitions=await snapshot();
   if(!res.destroyed)send({kind:'snapshot',definitions});
 }));
+productPanelsRouter.get("/first-publication-options", wrap(async (req, res) => {
+  const { credentials } = context(req);
+  res.set("Cache-Control", "no-store").json(await readFirstPublicationOptions(credentials));
+}));
 productPanelsRouter.get("/:id", wrap(async (req, res) => {
   res.set("Cache-Control", "no-store");
   const c = context(req), { id } = productCurrentIdParamsSchema.parse(req.params);
@@ -229,6 +234,10 @@ export function createChartProjectionsRouter(service: ReturnType<typeof createCh
   return router;
 }
 
+productProjectionsRouter.get("/first-publication-options", wrap(async (req, res) => {
+  const { credentials } = context(req);
+  res.set("Cache-Control", "no-store").json(await readFirstPublicationOptions(credentials));
+}));
 productProjectionsRouter.get("/:id", wrap(async (req, res) => {
   res.set("Cache-Control", "no-store");
   const c = context(req), { id } = productCurrentIdParamsSchema.parse(req.params);

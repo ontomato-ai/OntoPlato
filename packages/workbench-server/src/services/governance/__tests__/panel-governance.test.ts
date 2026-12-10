@@ -1,6 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("../../assistant/skills", () => ({}));
+const policyAccessMocks = vi.hoisted(() => ({
+  computePolicyEntryCompanionChanges: vi.fn(async () => ({ add: [], remove: [] })),
+}));
+vi.mock("../policy-access", async original => ({
+  ...(await original<typeof import("../policy-access")>()),
+  computePolicyEntryCompanionChanges: policyAccessMocks.computePolicyEntryCompanionChanges,
+}));
 import {
   ADD_ORG_UNIT_MEMBER,
   ADD_ROLE_MEMBERS,

@@ -74,37 +74,7 @@ public final class MetricViewForm {
             null,
             statusRefreshOnChange));
     if (needsPublicationAccess && publicationOptions != null) {
-      List<ObjectPolicyCandidate> candidates = publicationOptions.policies();
-      JSONObject access = object(values, "publicationAccess");
-      String accessKind = access == null ? null : access.getString("kind");
-      JSONArray allowedKinds = new JSONArray();
-      for (FirstPublicationOption opt : publicationOptions.options()) {
-        allowedKinds.add(opt.kind().name());
-      }
-      fields.add(
-          PanelFormFields.field(
-              "/publicationAccess/kind",
-              publicationOptions.fieldLabel(),
-              PanelFormFields.select(publicationAccessKindOptions(publicationOptions)),
-              JSONObject.of("type", "string", "enum", allowedKinds),
-              true,
-              readOnlyReason != null,
-              readOnlyReason,
-              publicationOptions.fieldHelp(),
-              publicationOptions.canSelectPolicy()));
-      if (publicationOptions.canSelectPolicy() && "policy".equals(accessKind)) {
-        fields.add(
-            PanelFormFields.field(
-                "/publicationAccess/policyId",
-                publicationOptions.policyFieldLabel(),
-                PanelFormFields.select(policySelectOptions(candidates)),
-                JSONObject.of("type", "string", "minLength", 1),
-                true,
-                readOnlyReason != null,
-                readOnlyReason,
-                candidates.isEmpty() ? publicationOptions.noPoliciesHelp() : null,
-                false));
-      }
+      addPublicationAccessFields(fields, values, publicationOptions, readOnlyReason, true);
     }
     fields.add(
         PanelFormFields.field(
@@ -332,6 +302,57 @@ public final class MetricViewForm {
     public Selection requireSelection() {
       if (!valid()) throw new OwnerFieldRefusal(refusalCode, errorField, errorCode, errorMessage);
       return selection;
+    }
+
+    public List<ObjectNode> errors() {
+      if (valid()) return List.of();
+      PanelFormErrors list = new PanelFormErrors();
+      recordError(list);
+      return list.list();
+    }
+  }
+
+  static void addPublicationAccessFields(
+      JSONArray fields,
+      JSONObject values,
+      FirstPublicationOptions publicationOptions,
+      String readOnlyReason,
+      boolean required) {
+    List<ObjectPolicyCandidate> candidates = publicationOptions.policies();
+    JSONObject access = object(values, "publicationAccess");
+    if (access == null) {
+      access = JSONObject.of("kind", publicationOptions.defaultKind().name());
+      values.put("publicationAccess", access);
+    }
+    String accessKind = access.getString("kind");
+    JSONArray allowedKinds = new JSONArray();
+    for (FirstPublicationOption opt : publicationOptions.options()) {
+      allowedKinds.add(opt.kind().name());
+    }
+    JSONObject kindField = PanelFormFields.field(
+        "/publicationAccess/kind",
+        publicationOptions.fieldLabel(),
+        PanelFormFields.select(publicationAccessKindOptions(publicationOptions)),
+        JSONObject.of("type", "string", "enum", allowedKinds),
+        required,
+        readOnlyReason != null,
+        readOnlyReason,
+        publicationOptions.fieldHelp(),
+        publicationOptions.canSelectPolicy());
+    kindField.put("defaultValue", publicationOptions.defaultKind().name());
+    fields.add(kindField);
+    if (publicationOptions.canSelectPolicy() && "policy".equals(accessKind)) {
+      fields.add(
+          PanelFormFields.field(
+              "/publicationAccess/policyId",
+              publicationOptions.policyFieldLabel(),
+              PanelFormFields.select(policySelectOptions(candidates)),
+              JSONObject.of("type", "string", "minLength", 1),
+              required,
+              readOnlyReason != null,
+              readOnlyReason,
+              candidates.isEmpty() ? publicationOptions.noPoliciesHelp() : null,
+              false));
     }
   }
 

@@ -523,4 +523,27 @@ class FunctionFormTest {
       else assertEquals(JSON.parse(JSON.toJSONString(value)), JSON.parse(JSON.toJSONString(returned.get(key))), key);
     }
   }
+
+  @Test
+  void unpublishedReadFunctionFormExposesOwnerFirstPublicationOptionsWithSelfDefault() {
+    var policies = mock(io.ontomato.dataengine.service.authorization.AuthorizationPolicies.class);
+    var options = new io.ontomato.dataengine.service.authorization.AuthorizationPolicies.FirstPublicationOptions(
+        io.ontomato.dataengine.service.authorization.AuthorizationPolicies.Audience.self,
+        "Access", "Help", "Policy", "No policies", false,
+        List.of(
+            new io.ontomato.dataengine.service.authorization.AuthorizationPolicies.FirstPublicationOption(
+                io.ontomato.dataengine.service.authorization.AuthorizationPolicies.Audience.self, "Only me", "desc", false, null),
+            new io.ontomato.dataengine.service.authorization.AuthorizationPolicies.FirstPublicationOption(
+                io.ontomato.dataengine.service.authorization.AuthorizationPolicies.Audience.domain, "Everyone in domain", "desc", false, null)),
+        List.of());
+    when(policies.firstPublicationOptions(any(), any())).thenReturn(options);
+    ReflectionTestUtils.setField(service, "firstPublication", policies);
+
+    JSONObject draft = service.form(JSONObject.of("target", JSONObject.of("kind", "draft")), "en", subject("domain-a", "user-1"));
+    JSONObject kindField = field(draft, "/publicationAccess/kind");
+    assertEquals("self", kindField.getString("defaultValue"));
+    assertEquals(List.of("self", "domain"), kindField.getJSONObject("valueSchema").getList("enum", String.class));
+    assertNull(optionalField(draft, "/publicationAccess/policyId"));
+    assertEquals("self", draft.getJSONObject("values").getJSONObject("publicationAccess").getString("kind"));
+  }
 }

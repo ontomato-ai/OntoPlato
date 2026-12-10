@@ -8,6 +8,7 @@ import { config } from "../../config/application";
 import { getPostgresPool } from "../../infrastructure/postgres";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import { backendPost } from "../../utils/backend-client";
+import { HttpError } from "../../utils/errors";
 import { productDefinitionOwnerHeaders } from "../product-governance/service-authentication";
 import { readBoundEntryDependencies, readPanelDependencies } from "../product-panels/entry-dependency-store";
 import { listObjectDetailPanelMappings } from "../product-panels/object-detail";
@@ -34,10 +35,10 @@ const entryRootsResultSchema = z.object({
   grantRestrictions: z.record(id, z.string()),
   publishedActions: z.array(publishedActionSchema),
   workflowStepActions: z.array(workflowStepSchema),
-  canManage: z.boolean().optional(),
+  canManage: z.boolean(),
   manageRefusal: z.string().nullish(),
-  grantsByPolicy: z.record(id, z.array(policyGrantSchema)).optional(),
-  restrictionsByPolicy: z.record(id, z.record(id, z.string())).optional(),
+  grantsByPolicy: z.record(id, z.array(policyGrantSchema)),
+  restrictionsByPolicy: z.record(id, z.record(id, z.string())),
 });
 
 const inspectedItemSchema = itemKeySchema.extend({
@@ -190,7 +191,7 @@ async function entryDependencyItems(
       for (const entryId of owners) entryWorkflowIds.get(entryId)?.add(dep.objectKey);
       return;
     }
-    if (dep.verb === "VIEW" && dep.objectType !== "AGENT") return;
+    if (dep.verb === "VIEW") return;
     add({ kind: dep.objectType, id: dep.objectKey, verb: dep.verb }, owners);
   };
   for (const entry of entries) {
@@ -534,7 +535,7 @@ export async function policyFormEntryFacts(domainId: string, roots: unknown, loc
   }
   const entryAccess = computePolicyEntryAccess(
     context, objects, parsed.policyId ?? null, parsed.existingGrants, parsed.grantRestrictions,
-    parsed.canManage ?? false, parsed.manageRefusal ?? null,
+    parsed.canManage, parsed.manageRefusal ?? null,
   );
   return { entryUsage, entryAccess };
 }
@@ -549,14 +550,15 @@ export async function readPolicyListEntryGaps(
     loadEntryContext(viewer, domainId, undefined, [], [...policyIds]),
     readPolicyWorkbenchObjects(domainId, viewer.locale, true),
   ]);
-  const grantsByPolicy = context.grantsByPolicy ?? {};
-  const restrictionsByPolicy = context.restrictionsByPolicy ?? {};
   for (const policyId of policyIds) {
+    if (!Object.hasOwn(context.grantsByPolicy, policyId)) {
+      throw new HttpError(502, `Missing policy grants for '${policyId}' from entry-roots owner.`, "OWNER_RESPONSE_INVALID");
+    }
     const access = computePolicyEntryAccess(
       context, objects, policyId,
-      grantsByPolicy[policyId] ?? [],
-      restrictionsByPolicy[policyId] ?? {},
-      context.canManage ?? false,
+      context.grantsByPolicy[policyId]!,
+      context.restrictionsByPolicy[policyId] ?? {},
+      context.canManage,
       context.manageRefusal ?? null,
     );
     const gaps: PolicyEntryGapSummary[] = access.entries
@@ -584,15 +586,30 @@ export async function fillPolicyEntryGaps(
   ]);
   const access = computePolicyEntryAccess(
     context, objects, policyId, context.existingGrants, context.grantRestrictions,
-    context.canManage ?? false, context.manageRefusal ?? null,
+    context.canManage, context.manageRefusal ?? null,
   );
+  if (!access.canManage) {
+    throw new HttpError(403, access.manageRefusal || "Permission policy management permission is required.", "FORBIDDEN");
+  }
   const entry = access.entries.find(item => item.entryId === input.entryId);
-  const missingByKey = new Map((entry?.missingObjects ?? []).map(item => [itemKey(item), item]));
+  if (!entry || !entry.granted) {
+    throw new HttpError(400, `Entry '${input.entryId}' is not granted on this policy.`, "ENTRY_NOT_GRANTED");
+  }
+  const missingByKey = new Map(entry.missingObjects.map(item => [itemKey(item), item]));
   const acceptedObjects: Array<{ kind: string; id: string; verb: string; scope?: z.infer<typeof scope> }> = [];
-  if (input.objects && input.objects.length > 0) {
+  if (input.objects !== undefined) {
+    if (input.objects.length === 0) {
+      return { policyId, entryId: input.entryId, grantedObjectCount: 0 };
+    }
     for (const requested of input.objects) {
       const candidate = missingByKey.get(itemKey(requested));
-      if (!candidate) continue;
+      if (!candidate) {
+        throw new HttpError(
+          400,
+          `Object ${requested.kind}:${requested.id}:${requested.verb} is not a current missing grant for entry '${input.entryId}'.`,
+          "ENTRY_GAP_OBJECT_INVALID",
+        );
+      }
       acceptedObjects.push({
         kind: candidate.kind,
         id: candidate.id,
@@ -617,8 +634,115 @@ export async function fillPolicyEntryGaps(
     policyId,
     entryIds: [],
     acceptedObjects,
+    requireGrantedEntryId: input.entryId,
   }, grantEntriesResultSchema);
   return { policyId: written.policyId, entryId: input.entryId, grantedObjectCount: written.grantedObjectCount };
+}
+
+export const entryCompanionChoicesSchema = z.object({
+  excluded: z.array(itemKeySchema).optional(),
+  actionScopes: z.record(id, scope).optional(),
+}).strict();
+export type EntryCompanionChoices = z.infer<typeof entryCompanionChoicesSchema>;
+
+export interface PolicyEntryCompanionChanges {
+  add: Array<{ kind: string; id: string; verb: string; scope?: z.infer<typeof scope> }>;
+  remove: Array<{ kind: string; id: string; verb: string; scope?: z.infer<typeof scope> | null }>;
+}
+
+/**
+ * Computes authoritative companion object additions and exclusive revocations from the final entry set,
+ * current compiled entry dependencies (including boundPanelRoot), saved policy grants, and explicit user choices.
+ */
+export async function computePolicyEntryCompanionChanges(
+  viewer: AssistantCredentials,
+  domainId: string,
+  policyId: string,
+  finalEntryIds: readonly string[],
+  rawChoices?: unknown,
+): Promise<PolicyEntryCompanionChanges> {
+  const choices = rawChoices == null ? {} : entryCompanionChoicesSchema.parse(rawChoices);
+  const [context, objects] = await Promise.all([
+    loadEntryContext(viewer, domainId, policyId, []),
+    readPolicyWorkbenchObjects(domainId, viewer.locale, true),
+  ]);
+  const access = computePolicyEntryAccess(
+    context, objects, policyId, context.existingGrants, context.grantRestrictions,
+    context.canManage, context.manageRefusal ?? null,
+  );
+  const savedEntries = new Set(
+    context.existingGrants.filter(g => g.kind === "ENTRY" && g.verb === "ENTER").map(g => g.id),
+  );
+  const finalSet = new Set(finalEntryIds);
+  const addedEntries = [...finalSet].filter(entryId => !savedEntries.has(entryId));
+  const removedEntries = [...savedEntries].filter(entryId => !finalSet.has(entryId));
+  if (!addedEntries.length && !removedEntries.length) {
+    return { add: [], remove: [] };
+  }
+
+  const accessByEntry = new Map(access.entries.map(entry => [entry.entryId, entry]));
+  const excludedKeys = new Set((choices.excluded ?? []).map(itemKey));
+  const actionScopes = choices.actionScopes ?? {};
+
+  const addByKey = new Map<string, PolicyEntryCompanionChanges["add"][number]>();
+  for (const entryId of addedEntries) {
+    const entry = accessByEntry.get(entryId);
+    if (!entry) continue;
+    for (const obj of entry.objects) {
+      if (!obj.grantable || obj.alreadyGranted) continue;
+      const key = itemKey(obj);
+      if (excludedKeys.has(key) || addByKey.has(key)) continue;
+      addByKey.set(key, {
+        kind: obj.kind,
+        id: obj.id,
+        verb: obj.verb,
+        ...(executeAction(obj) ? { scope: actionScopes[obj.id] ?? defaultActionGrantScope } : {}),
+      });
+    }
+  }
+
+  const remainingUsedKeys = new Set<string>();
+  for (const entryId of finalSet) {
+    const entry = accessByEntry.get(entryId);
+    if (!entry) continue;
+    for (const obj of entry.objects) {
+      if (obj.grantable) remainingUsedKeys.add(itemKey(obj));
+    }
+  }
+
+  const removeByGrant = new Map<string, PolicyEntryCompanionChanges["remove"][number]>();
+  for (const entryId of removedEntries) {
+    const entry = accessByEntry.get(entryId);
+    if (!entry) continue;
+    for (const obj of entry.objects) {
+      if (!obj.grantable) continue;
+      const key = itemKey(obj);
+      if (remainingUsedKeys.has(key)) continue;
+      for (const existing of context.existingGrants) {
+        if (existing.kind !== obj.kind || existing.id !== obj.id) continue;
+        if (executeAction(obj)) {
+          if (existing.verb !== "EXECUTE") continue;
+          const grantKey = JSON.stringify([existing.kind, existing.id, existing.verb, existing.scope ?? null]);
+          removeByGrant.set(grantKey, {
+            kind: existing.kind,
+            id: existing.id,
+            verb: existing.verb,
+            scope: existing.scope ?? null,
+          });
+        } else if (existing.verb === obj.verb) {
+          const grantKey = JSON.stringify([existing.kind, existing.id, existing.verb, null]);
+          removeByGrant.set(grantKey, {
+            kind: existing.kind,
+            id: existing.id,
+            verb: existing.verb,
+            scope: null,
+          });
+        }
+      }
+    }
+  }
+
+  return { add: [...addByKey.values()], remove: [...removeByGrant.values()] };
 }
 
 function ownerIdFor(item: ItemKey, { ownerIds }: WorkbenchObjects) {
@@ -680,6 +804,6 @@ export async function listPolicyEntriesWithAccess(viewer: AssistantCredentials) 
   const roots = await policyPost(viewer, "entry-roots", { entryIds: [] }, entryRootsResultSchema);
   return {
     entries: roots.entries.map(({ entryId, appId, label, entryEntitlement }) => ({ entryId, appId, label, entryEntitlement })),
-    canManage: roots.canManage ?? false,
+    canManage: roots.canManage,
   };
 }

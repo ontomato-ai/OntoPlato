@@ -1,3 +1,4 @@
+import { runtimeJsonObjectSchema, type RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
 import {
   objectPermissionChangeInputSchema,
   objectPermissionChangeResultSchema,
@@ -5,6 +6,7 @@ import {
   type ObjectPermissionDetail,
   type ObjectPermissionKind,
 } from "@ontomato/contracts/object-policy-access";
+import { panelFormSaveInputSchema } from "@ontomato/contracts/panel-projection";
 import {
   ACTION, AGENT_DEFINITION, APPLICATION, FUNCTION, METRIC_VIEW, PERMISSION_POLICY,
   PRODUCT_PANEL, PRODUCT_PROJECTION, SDK_COMPONENT, TRIGGER, WORKFLOW,
@@ -20,9 +22,10 @@ import { validateAgentDefinitionId } from "../assistant/definition-target";
 import { assistantName } from "../assistant/labels";
 import { assistantStore } from "../assistant/store";
 import { productDefinitionOwnerHeaders, type ProductOwner } from "../product-governance/service-authentication";
-import type { OwnerOperationCalls } from "../product-panels/owner-operation";
+import { ownerEnvelopeSchema, ownerPost, ownerWriteFailure, valuesForTarget } from "../product-panels/data-query-operations";
+import type { OwnerOperationCalls, PanelOwnerReceipt } from "../product-panels/owner-operation";
 import { ownerReadRegistration, type RegisteredDataReadContext, type RegisteredDataReadRegistration } from "../product-panels/registered-data-read";
-import { fillPolicyEntryGaps, loadObjectEntriesByPolicy } from "./policy-access";
+import { computePolicyEntryCompanionChanges, fillPolicyEntryGaps, loadObjectEntriesByPolicy } from "./policy-access";
 
 interface ObjectPermissionTarget {
   kind: ObjectPermissionKind;
@@ -141,6 +144,54 @@ export const governanceCompositeWrites: OwnerOperationCalls["writes"] = {
       { headers: productDefinitionOwnerHeaders(host.executor.credentials), retries: 1 },
     );
     return objectPermissionChangeResultSchema.parse(JSON.parse(response.text));
+  },
+  async "permissionPolicies.save"(host, target, input): Promise<PanelOwnerReceipt> {
+    if (!target) throw new HttpError(400, "Policy target is required", "INVALID_REQUEST");
+    const parsed = panelFormSaveInputSchema.parse(input);
+    const {
+      entryCompanionChoices,
+      entryCompanionChanges: _ignoredClientChanges,
+      ...cleanValues
+    } = parsed.values as RuntimeJsonObject & {
+      entryCompanionChoices?: unknown;
+      entryCompanionChanges?: unknown;
+    };
+    const submittedFields = parsed.submittedFields?.filter(
+      pointer => pointer !== "/entryCompanionChoices"
+        && !pointer.startsWith("/entryCompanionChoices/")
+        && pointer !== "/entryCompanionChanges"
+        && !pointer.startsWith("/entryCompanionChanges/"),
+    );
+    const selectedValues = valuesForTarget(target, cleanValues as RuntimeJsonObject, {
+      draft: "A new object cannot carry an id.",
+      existing: "Submitted values name a different object.",
+    });
+    const body: Record<string, unknown> = {
+      ...selectedValues,
+      ...(submittedFields !== undefined && { submittedFields }),
+    };
+    const submitsEntries = target.kind === "object" && (
+      submittedFields === undefined
+        ? Object.hasOwn(cleanValues, "entryIds")
+        : submittedFields.includes("/entryIds")
+    );
+    if (submitsEntries && Array.isArray(cleanValues.entryIds) && cleanValues.entryIds.every(item => typeof item === "string")) {
+      const companionChanges = await computePolicyEntryCompanionChanges(
+        host.executor.credentials,
+        host.executor.owner.domainId,
+        target.primaryKey,
+        cleanValues.entryIds,
+        entryCompanionChoices,
+      );
+      if (companionChanges.add.length > 0 || companionChanges.remove.length > 0) {
+        body.entryCompanionChanges = companionChanges;
+      }
+    }
+    const envelope = await ownerPost(host, "/panel/governance/policies/save", body, ownerEnvelopeSchema);
+    if (!envelope.success) {
+      return ownerWriteFailure(envelope, "PERMISSION_POLICY_SAVE_FAILED", "Could not save permission policy.");
+    }
+    return { kind: "success", data: runtimeJsonObjectSchema.parse(envelope.data) };
   },
   async "permissionPolicies.fillEntryGaps"(host, target, input) {
     if (!target?.primaryKey) throw new HttpError(400, "Policy target is required", "INVALID_REQUEST");

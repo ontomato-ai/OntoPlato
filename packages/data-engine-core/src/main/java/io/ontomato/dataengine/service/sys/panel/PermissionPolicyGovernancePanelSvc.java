@@ -463,12 +463,14 @@ public class PermissionPolicyGovernancePanelSvc {
                     errors, copy);
         }
 
-        boolean hasObjectGrantChanges = PermissionPolicyObjectForm.OBJECT_GRANT_FIELDS.stream().anyMatch(patch::containsKey);
+        boolean hasObjectGrantChanges = PermissionPolicyObjectForm.OBJECT_GRANT_FIELDS.stream().anyMatch(patch::containsKey)
+                || request.get("entryCompanionChanges") != null;
         if (hasObjectGrantChanges) {
             ctx = ctx == null ? subjectContext(actor) : ctx;
             List<ObjectGrant> currentGrants = authorizationPolicies.listObjectGrants(ctx, id);
             Map<Verb, String> restrictions = authorizationPolicies.objectGrantRestrictions(ctx, id);
-            objectGrantChanges = objectForm.diffObjectGrantChanges(domainId, id, currentGrants, restrictions, patch, errors, copy);
+            objectGrantChanges = objectForm.diffObjectGrantChanges(
+                    domainId, id, currentGrants, restrictions, patch, request.get("entryCompanionChanges"), errors, copy);
         }
 
         if (patch.containsKey("dataPermissions")) {
@@ -502,7 +504,9 @@ public class PermissionPolicyGovernancePanelSvc {
         List<String> pointers = new ArrayList<>();
         if (!request.containsKey("submittedFields")) {
             for (String key : request.keySet()) {
-                if (!"id".equals(key)) pointers.add("/" + PanelFormFields.pointer(key));
+                if (!"id".equals(key) && !"entryCompanionChanges".equals(key)) {
+                    pointers.add("/" + PanelFormFields.pointer(key));
+                }
             }
         } else if (request.get("submittedFields") instanceof List<?> submitted) {
             for (Object pointer : submitted) {

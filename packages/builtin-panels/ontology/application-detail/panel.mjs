@@ -289,11 +289,11 @@ const ApplicationDetailPanel = {
       const target = domainPolicyId.value
         ? panelAddress("/permissions/policies/detail", { selected: domainPolicyId.value, tab: "entry" })
         : "/permissions/policies";
-      void navigate(target).catch(() => undefined);
+      void navigate(target);
     }
 
     function openAllPolicies() {
-      void navigate("/permissions/policies").catch(() => undefined);
+      void navigate("/permissions/policies");
     }
 
     return {

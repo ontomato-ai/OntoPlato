@@ -479,6 +479,9 @@ public class GovernancePanelController {
         if (req.containsKey("submittedFields")) {
             merged.put("submittedFields", req.get("submittedFields"));
         }
+        if (req.containsKey("entryCompanionChanges")) {
+            merged.put("entryCompanionChanges", req.get("entryCompanionChanges"));
+        }
         return merged;
     }
 

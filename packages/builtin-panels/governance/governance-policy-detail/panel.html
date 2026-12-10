@@ -1021,11 +1021,12 @@
                       <div class="policy-group-chips">
                         <button
                           v-for="app in entryAppGroups"
-                          :key="app.label"
+                          :key="app.appId"
                           type="button"
                           class="policy-group-chip"
                           :class="{ 'is-all': app.allSelected, 'is-partial': app.partialSelected }"
-                          :data-entry-app-preset="app.label"
+                          :title="app.appId"
+                          :data-entry-app-preset="app.appId"
                           @click="toggleEntryAppGroup(app, !app.allSelected)"
                         >
                           <span class="policy-group-chip-name">{{ app.label }}</span>
@@ -1061,7 +1062,7 @@
                           <div class="policy-access-row-main">
                             <div class="policy-access-row-title">
                               <sdk-checkbox
-                                v-if="item.grantable"
+                                v-if="item.isNewGrant"
                                 :model-value="item.checked"
                                 :data-brought-check="item.key"
                                 @update:model-value="(val) => toggleBroughtObject(item, Boolean(val))"
@@ -1092,7 +1093,7 @@
                               {{ formatGrantScope(sc) }}
                             </sdk-tag>
                           </div>
-                          <div v-if="item.grantable && item.requiresScope && item.checked" class="policy-scope-editor">
+                          <div v-if="item.isNewGrant && item.requiresScope && item.checked" class="policy-scope-editor">
                             <sdk-select
                               class="policy-scope-select"
                               size="small"
@@ -1159,15 +1160,16 @@
                     <div v-if="entryAppGroups.length > 0" class="policy-entry-tree" data-entry-tree>
                       <section
                         v-for="group in entryAppGroups"
-                        :key="group.label"
+                        :key="group.appId"
                         class="policy-entry-group"
-                        :data-entry-app-group="group.label"
+                        :data-entry-app-group="group.appId"
                       >
                         <header class="policy-entry-group-head">
                           <sdk-checkbox
                             :model-value="group.allSelected"
                             :indeterminate="group.partialSelected"
-                            :data-entry-app-check="group.label"
+                            :title="group.appId"
+                            :data-entry-app-check="group.appId"
                             @update:model-value="(val) => toggleEntryAppGroup(group, Boolean(val))"
                           >
                             <strong>{{ group.label }}</strong>

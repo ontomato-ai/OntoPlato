@@ -1339,17 +1339,16 @@
       "draft" : "panels.governance.error.draftIdPresent",
       "existing" : "panels.governance.error.targetIdMismatch"
     },
-    "request" : {
-      "path" : "/panel/governance/policies/save",
-      "failureCode" : "PERMISSION_POLICY_SAVE_FAILED",
-      "failureKey" : "panels.governance.error.saveRecord"
-    },
     "result" : {
       "objectTypes" : [ "platform:PermissionPolicy", "platform:Role", "platform:User" ],
       "objects" : [ {
         "from" : "data.id",
         "objectType" : "platform:PermissionPolicy"
       } ]
+    },
+    "call" : {
+      "name" : "permissionPolicies.save",
+      "response" : "ownerReceipt"
     }
   }, {
     "id" : "permissionPolicies.delete",
@@ -10417,6 +10416,9 @@
             "pattern" : "^(?:\\/(?:[^~/]|~[01])*)+$"
           }
         },
+        "publish" : {
+          "type" : "boolean"
+        },
         "publicationAccess" : {
           "anyOf" : [ {
             "type" : "object",
@@ -10476,6 +10478,7 @@
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
     "create" : true,
+    "trimInput" : [ "/publicationAccess/policyId" ],
     "formErrorKeys" : {
       "draft" : "panels.function.draftId",
       "existing" : "panels.function.existingId"
