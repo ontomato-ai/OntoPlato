@@ -67,13 +67,10 @@ import java.util.LinkedHashMap;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.client.RestClient;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
@@ -81,8 +78,7 @@ public class DomainConfigImportService {
     private static final String EXTERNAL_REFERENCE =
             "Target Actions or Functions are referenced by platform schedules outside the package. Resolve those task references before replacing configuration.";
     private static final Set<Kind> JAVA_KINDS = Set.of(Kind.ENTRY, Kind.APPLICATION, Kind.WORKFLOW, Kind.TRIGGER, Kind.AGENT);
-    private static final Set<Kind> PRODUCT_STORAGE_KINDS = Set.of(Kind.PANEL, Kind.PROJECTION, Kind.COMPONENT);
-    private static final Set<Kind> WORKBENCH_KINDS = Set.of(Kind.AGENT, Kind.SKILL);
+    private static final Set<Kind> PRODUCT_STORAGE_KINDS = Set.of(Kind.PANEL, Kind.PROJECTION, Kind.COMPONENT, Kind.AGENT, Kind.SKILL);
 
     private static final List<DomainDataTable> TABLES = DomainDataTable.CONFIG_PACKAGE_TABLES;
     private static final List<DomainDataTable> DELETES = DomainDataTable.CONFIG_PACKAGE_DELETES;
@@ -248,7 +244,6 @@ public class DomainConfigImportService {
     private final PostSvc posts;
     private final RoleSvc roles;
     private final PostPermissionSvc permissions;
-    private final RestClient workbench;
     private final GovernedProductStorageService products;
 
     public DomainConfigImportService(JdbcTemplate jdbc, TransactionTemplate transactions, ObjectMapper json, UserSvc users,
@@ -256,8 +251,7 @@ public class DomainConfigImportService {
             OntologyScheduleReferences schedules, AuthorizationPolicyGovernanceController registrations,
             AuthorizationPolicies policies, AdminService admin, ActionService actions, KnowledgeService knowledge,
             OrganizationSvc organizations, PostSvc posts, RoleSvc roles, PostPermissionSvc permissions,
-            GovernedProductStorageService products,
-            @Value("${WORKBENCH_INTERNAL_URL:${AGENT_RUNTIME_CALLBACK_URL:http://127.0.0.1:3000}}") String workbenchUrl) {
+            GovernedProductStorageService products) {
         this.jdbc = jdbc;
         this.transactions = transactions;
         this.json = json;
@@ -276,15 +270,9 @@ public class DomainConfigImportService {
         this.roles = roles;
         this.permissions = permissions;
         this.products = products;
-        var requests = new SimpleClientHttpRequestFactory();
-        requests.setConnectTimeout(5000);
-        requests.setReadTimeout(30000);
-        this.workbench = RestClient.builder().requestFactory(requests).baseUrl(workbenchUrl).build();
     }
 
     public record ImportRequest(String targetDomainId, JsonNode bundle, JsonNode expectedTables) {}
-    public record Credential(String header, String value) {}
-    public record Registrations(List<RegistrationTarget> matches) {}
     public record AffectedAsset(String id, String name) {}
     public record IdMapping(String from, String to) {}
     public record SkippedGrant(String table, int row, String policyId, Kind targetKind, String targetKey, Verb verb, JsonNode scope) {}
@@ -402,8 +390,8 @@ public class DomainConfigImportService {
         DomainConfigPackage.requireVersion(bundle, locale);
     }
 
-    public void preflight(ImportRequest request, User actor, Credential credential, Locale locale) {
-        var prepared = validate(request, actor, credential, locale);
+    public void preflight(ImportRequest request, User actor, Locale locale) {
+        var prepared = validate(request, actor, locale);
         transactions.executeWithoutResult(status -> {
             status.setRollbackOnly();
             apply(prepared, request, actor, locale, true);
@@ -413,12 +401,12 @@ public class DomainConfigImportService {
     private record GrantRow(Row row, ObjectGrant grant, boolean retained, DomainDataTable targetTable) {}
     private record Prepared(DomainConfigPackage bundle, List<GrantRow> grants) {}
 
-    private Prepared validate(ImportRequest request, User actor, Credential credential, Locale locale) {
+    private Prepared validate(ImportRequest request, User actor, Locale locale) {
         String domain = actor.getDomainId();
         var bundle = DomainConfigPackage.parse(request.bundle(), request.expectedTables(), domain, locale);
         var byId = rowsById(bundle);
         validateReferences(bundle, byId);
-        var grants = validateGrants(bundle, byId, domain, credential);
+        var grants = validateGrants(bundle, byId, domain);
         for (Row row : bundle.tables().get(MANAGEMENT_POLICY_GROUP)) {
             row.save(() -> {
                 policies.validateRestoredManagementGroup(
@@ -493,7 +481,7 @@ public class DomainConfigImportService {
     }
 
     private List<GrantRow> validateGrants(DomainConfigPackage bundle, Map<DomainDataTable, Map<String, Row>> byId,
-                                          String domain, Credential credential) {
+                                          String domain) {
         List<GrantRow> grants = new ArrayList<>();
         Map<RegistrationTarget, Row> external = new LinkedHashMap<>();
         Set<ObjectGrant> seen = new LinkedHashSet<>();
@@ -533,11 +521,11 @@ public class DomainConfigImportService {
             }
             grants.add(new GrantRow(row, grant, retained, verb == Verb.CREATE ? null : owner));
         }
-        requireExternalTargets(domain, external, credential);
+        requireExternalTargets(domain, external);
         return grants;
     }
 
-    void requireExternalTargets(String domain, Map<RegistrationTarget, Row> external, Credential credential) {
+    void requireExternalTargets(String domain, Map<RegistrationTarget, Row> external) {
         var javaTargets = external.keySet().stream().filter(target -> JAVA_KINDS.contains(target.kind()))
                 .filter(target -> target.kind() != Kind.AGENT || OntologyAgentStore.RETRIEVER.equals(target.key())).toList();
         Map<RegistrationTarget, Integer> matches = new HashMap<>();
@@ -546,16 +534,9 @@ public class DomainConfigImportService {
                     .forEach(target -> matches.merge(target, 1, Integer::sum));
         }
         external.keySet().stream().filter(target -> PRODUCT_STORAGE_KINDS.contains(target.kind()))
+                .filter(target -> target.kind() != Kind.AGENT || !OntologyAgentStore.RETRIEVER.equals(target.key()))
                 .filter(target -> products.registered(domain, ProductStorageTypes.Kind.valueOf(target.kind().name()), target.key()))
                 .forEach(target -> matches.put(target, 1));
-        var workbenchTargets = external.keySet().stream().filter(target -> WORKBENCH_KINDS.contains(target.kind()))
-                .filter(target -> target.kind() != Kind.AGENT || !OntologyAgentStore.RETRIEVER.equals(target.key())).toList();
-        if (!workbenchTargets.isEmpty()) {
-            var result = workbench.post().uri("/api/platform/governance/registered-targets/check")
-                    .header(credential.header(), credential.value()).body(Map.of("targets", workbenchTargets))
-                    .retrieve().body(Registrations.class);
-            result.matches().forEach(target -> matches.merge(target, 1, Integer::sum));
-        }
         external.forEach((target, row) -> {
             int count = matches.getOrDefault(target, 0);
             if (count != 1) throw row.invalid((count == 0 ? "no owner registration" : "multiple owner registrations")
@@ -563,8 +544,8 @@ public class DomainConfigImportService {
         });
     }
 
-    public ImportResult replace(ImportRequest request, User actor, Credential credential, Locale locale) {
-        var prepared = validate(request, actor, credential, locale);
+    public ImportResult replace(ImportRequest request, User actor, Locale locale) {
+        var prepared = validate(request, actor, locale);
         ImportResult result = transactions.execute(status -> apply(prepared, request, actor, locale, false));
         SaTokenSession.invalidateAuthorizationCache();
         return result;

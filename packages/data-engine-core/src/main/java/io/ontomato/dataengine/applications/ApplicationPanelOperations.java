@@ -3,6 +3,7 @@ package io.ontomato.dataengine.applications;
 import static com.alibaba.fastjson2.JSONObject.of;
 
 import com.alibaba.fastjson2.JSONObject;
+import com.fasterxml.jackson.core.JsonPointer;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonMappingException;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -28,13 +29,12 @@ import java.util.Objects;
 import java.util.ResourceBundle;
 import java.util.Set;
 import java.util.regex.Pattern;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.server.ResponseStatusException;
 
-/** The application catalogue owns operation requests and delegates writes to the same catalogue methods as HTTP. */
+/** Prepares application operations and commits registrations validated by Workbench. */
 public final class ApplicationPanelOperations {
     static final String ROUTE = "/platform/applications/panel-operation";
-    static final String WRITE = ROUTE + "/{operation:save|addEntry|updateEntry|deleteEntry}";
+    static final String INTERNAL_WRITE = "/internal" + ROUTE + "/{operation:save|addEntry|updateEntry|deleteEntry}";
     static final String LABEL = ROUTE + "/{operation:addEntry|updateEntry|deleteEntry|delete}/label";
     private static final String TYPE = "platform:Application";
     private static final String COPY = "panels.productCatalog.";
@@ -57,7 +57,6 @@ public final class ApplicationPanelOperations {
                 "objects", List.of(of("from", "data.id", "objectType", TYPE)),
                 "created", of("from", "data.createdId", "objectType", TYPE, "optional", true)));
         var delete = operation("applications.delete", "delete");
-        delete.remove("request");
         delete.put("special", of("implementation", "deletePublishedApplication",
             "reason", "Workbench owns the visible panel and projection candidates and builder source. It inspects them as the reader and uses only the confirmed candidates after removing the published application and project."));
         return List.of(save, operation("applications.addEntry", "addEntry"), operation("applications.updateEntry", "updateEntry"),
@@ -69,8 +68,8 @@ public final class ApplicationPanelOperations {
         var op = of("id", id, "objectType", TYPE, "kind", "action", "effect", "write", "batch", false,
             "target", of("source", "input", "input", "application"), "labelKey", COPY + "applicationOperation." + name,
             "permission", "APPLICATION:EDIT", "inputSchema", inputSchema(name), "resultSchema", SCHEMAS.get("delete"),
-            "request", of("path", ROUTE + "/" + name, "body", "call", "response", "ownerReceipt",
-                "unreadableRefusal", of("code", "OWNER_REFUSAL_UNREADABLE", "messageKey", COPY + "applicationOperation.ownerRefusalUnreadable")),
+            "special", of("implementation", "applicationPanelWrite",
+                "reason", "Workbench validates panel wiring, entry inputs, default agents, assets, and initial entry candidates locally before committing the prepared application registration to Java."),
             "result", of("objectTypes", List.of(TYPE), "objects", List.of(of("from", "target"))));
         if (!"save".equals(name)) op.put("record", of("path", ROUTE + "/" + name + "/label", "body", "call",
             "httpErrors", "ownerRead", "failureCode", "APPLICATION_NOT_FOUND", "failureKey", COPY + "application.availabilityUnavailable"));
@@ -121,68 +120,93 @@ public final class ApplicationPanelOperations {
 
     record Call(CatalogueFormTarget target, JsonNode input) {}
 
-    static ResponseEntity<JSONObject> execute(ApplicationCatalog catalog, User user, Locale locale, String operation, Call call) {
+    record Commit(String applicationId, boolean createOnly, PanelRegistration registration,
+                  ApplicationPanelReferences.ValidatedReferences validation) {}
+
+    static JSONObject prepare(ApplicationCatalog catalog, User user, Locale locale, String operation, Call call) {
         try {
             if (call.target() == null || call.input() == null || !call.input().isObject())
-                return ResponseEntity.badRequest().body(invalid(locale, "", "invalid_object"));
-            return ResponseEntity.ok("save".equals(operation) ? save(catalog, user, locale, call) : edit(catalog, user, locale, operation, call));
-        } catch (PanelResources.DefaultAgentRefusal refusal) {
-            var field = refusal.field().replaceFirst("^/values(?=/)", "");
-            return ResponseEntity.status(refusal.getStatusCode()).body(refusal(PanelResources.DEFAULT_AGENT_UNAVAILABLE,
-                refusal.getReason()).fluentPut("errors", List.of(FormFields.error(field, "target_unavailable", refusal.getReason()))));
+                return completed(invalid(locale, "", "invalid_object"));
+            return "save".equals(operation) ? save(catalog, user, locale, call) : edit(catalog, user, locale, operation, call);
         } catch (ResponseStatusException refusal) {
-            if (!refusal.getStatusCode().is4xxClientError()) throw refusal;
-            var code = refusal.getStatusCode().value() == 403 ? "FORBIDDEN" : "PRODUCT_WRITE_REFUSED";
-            return ResponseEntity.status(refusal.getStatusCode()).body(refusal(code, refusal.getReason()));
+            return completed(writeRefusal(refusal));
         } catch (JsonMappingException invalid) {
             var field = invalid.getPath().stream().map(reference -> "/" + (reference.getFieldName() == null
                 ? reference.getIndex() : pointerToken(reference.getFieldName()))).reduce("", String::concat);
             int inputs = field.indexOf("/inputs");
             if (inputs >= 0) {
                 var message = text(locale, COPY + "applicationOperation.invalidObject");
-                return ResponseEntity.badRequest().body(refusal("INVALID_REQUEST", message).fluentPut("errors",
+                return completed(refusal("INVALID_REQUEST", message).fluentPut("errors",
                     List.of(FormFields.error(field.substring(0, inputs + "/inputs".length()), "invalid_object", message))));
             }
-            return ResponseEntity.badRequest().body(invalid(locale, field, "invalid_format"));
+            return completed(invalid(locale, field, "invalid_format"));
         } catch (JsonProcessingException invalid) {
-            return ResponseEntity.badRequest().body(invalid(locale, "", "invalid_format"));
+            return completed(invalid(locale, "", "invalid_format"));
         }
+    }
+
+    static JSONObject commit(ApplicationCatalog catalog, User user, Locale locale, String operation, Commit body) {
+        try {
+            var id = body.applicationId();
+            var opened = catalog.publishValidatedPanelSource(id, body.registration(), user, body.createOnly(), body.validation());
+            if (!"save".equals(operation)) return success(of());
+            if (!body.createOnly()) return success(of("id", id));
+            var result = success(of("id", id, "createdId", id));
+            var message = openingAccess(locale, opened.getJSONObject("openingAccess"));
+            if (message != null) result.put("message", message);
+            return result;
+        } catch (ResponseStatusException refusal) {
+            return writeRefusal(refusal);
+        }
+    }
+
+    private static JSONObject writeRefusal(ResponseStatusException error) {
+        if (!error.getStatusCode().is4xxClientError()) throw error;
+        var code = error.getStatusCode().value() == 403 ? "FORBIDDEN" : "PRODUCT_WRITE_REFUSED";
+        return refusal(code, error.getReason());
+    }
+
+    private static JSONObject completed(JSONObject receipt) {
+        return of("kind", "completed", "receipt", receipt);
+    }
+
+    private static JSONObject prepareRegistration(ApplicationCatalog catalog, User user, String id, boolean createOnly,
+            ObjectNode registration) throws JsonProcessingException {
+        var prepared = catalog.preparePanelSource(id, JSON.treeToValue(registration, PanelRegistration.class), user, createOnly);
+        return of("kind", "needsValidation", "applicationId", id, "createOnly", createOnly, "registration", registration,
+            "references", prepared.get("references"));
     }
 
     private static JSONObject save(ApplicationCatalog catalog, User user, Locale locale, Call call) throws JsonProcessingException {
         var target = call.target();
         var input = call.input();
-        if (!(input.get("values") instanceof ObjectNode values)) return invalid(locale, "", "invalid_object");
+        if (!(input.get("values") instanceof ObjectNode values)) return completed(invalid(locale, "", "invalid_object"));
         var submitted = input.get("submittedFields");
         if (submitted != null) {
-            if (!submitted.isArray()) return invalid(locale, "", "invalid_array");
+            if (!submitted.isArray()) return completed(invalid(locale, "", "invalid_array"));
             for (var pointer : submitted) {
-                if (!pointer.isTextual() || !POINTER.matcher(pointer.asText()).matches()) return invalid(locale, "", "invalid_format");
+                if (!pointer.isTextual() || !POINTER.matcher(pointer.asText()).matches()) return completed(invalid(locale, "", "invalid_format"));
             }
         }
         boolean draft = "draft".equals(target.kind());
         if (draft || values.has("declaration") && values.has("entry") && values.has("initialOpenEntryIds")) {
             if (!draft) selectedId(target);
             if ((!draft || target.id() == null) && values.hasNonNull("id") && !values.get("id").isTextual())
-                return invalid(locale, "", "invalid_format");
+                return completed(invalid(locale, "", "invalid_format"));
             var id = draft && target.id() != null ? target.id() : values.path("id").textValue();
             if (id == null && values.path("entry").path("path").asText().matches("/applications/app-[a-z0-9-]+"))
                 id = values.path("entry").path("path").asText().substring("/applications/".length());
-            if (id == null || !id.matches("app-[a-z0-9-]+")) return invalid(locale, "", "invalid_format");
+            if (id == null || !id.matches("app-[a-z0-9-]+")) return completed(invalid(locale, "", "invalid_format"));
+            if (submitted != null && submitted.isEmpty()) return completed(success(of("id", id)));
             var body = values.deepCopy();
             body.remove("id");
             var badAgents = defaultAgentErrors(body);
-            if (!badAgents.isEmpty()) return defaultAgentRefusal(badAgents);
-            var opened = catalog.putPanelUses(id, JSON.treeToValue(body, PanelRegistration.class), user, true, locale);
-            var access = opened.getJSONObject("openingAccess");
-            var message = openingAccess(locale, access);
-            var result = success(of("id", id, "createdId", id));
-            if (message != null) result.put("message", message);
-            return result;
+            if (!badAgents.isEmpty()) return completed(defaultAgentRefusal(badAgents));
+            return prepareRegistration(catalog, user, id, true, body);
         }
 
         var id = selectedId(target);
-        if (submitted != null && submitted.isEmpty()) return success(of("id", id));
+        if (submitted != null && submitted.isEmpty()) return completed(success(of("id", id)));
         boolean singleEntry = !values.has("panelUses") && (values.has("pageKey") && values.has("panelId")
             || submitted != null && containsField(submitted, SINGLE_ENTRY_FIELDS));
         if (singleEntry) {
@@ -196,8 +220,8 @@ public final class ApplicationPanelOperations {
             if (index < 0) entries.add(updated);
             else entries.set(index, updated);
             var badAgents = defaultAgentErrors(body);
-            if (!badAgents.isEmpty()) return defaultAgentRefusal(badAgents);
-            catalog.putPanelUses(id, JSON.treeToValue(body, PanelRegistration.class), user, false, locale);
+            if (!badAgents.isEmpty()) return completed(defaultAgentRefusal(badAgents));
+            return prepareRegistration(catalog, user, id, false, body);
         } else {
             boolean entries = submitted == null ? values.has("panelUses") : containsField(submitted, ENTRY_FIELDS);
             var base = submitted == null ? null : current(catalog, user, locale, target, entries ? "entries" : "identity");
@@ -212,37 +236,36 @@ public final class ApplicationPanelOperations {
                     });
                 }
                 var badAgents = defaultAgentErrors(body);
-                if (!badAgents.isEmpty()) return defaultAgentRefusal(badAgents);
-                catalog.putPanelUses(id, JSON.treeToValue(body, PanelRegistration.class), user, false, locale);
+                if (!badAgents.isEmpty()) return completed(defaultAgentRefusal(badAgents));
+                return prepareRegistration(catalog, user, id, false, body);
             } else {
                 var errors = ApplicationCatalogueForm.identityErrors(JSON.convertValue(body, JSONObject.class));
-                if (!errors.isEmpty()) return refusal("INVALID_REQUEST", errors.getFirst().get("message").asText()).fluentPut("errors", errors);
+                if (!errors.isEmpty()) return completed(refusal("INVALID_REQUEST", errors.getFirst().get("message").asText()).fluentPut("errors", errors));
                 catalog.updateIdentity(id, JSON.treeToValue(body, IdentityUpdate.class), user);
             }
         }
-        return success(of("id", id));
+        return completed(success(of("id", id)));
     }
 
     private static JSONObject edit(ApplicationCatalog catalog, User user, Locale locale, String operation, Call call)
         throws JsonProcessingException {
         var id = selectedId(call.target());
         if (!"deleteEntry".equals(operation) && !call.input().path("entry").isObject())
-            return invalid(locale, "", "invalid_object");
+            return completed(invalid(locale, "", "invalid_object"));
         if (!"addEntry".equals(operation) && !call.input().path("entryId").isTextual())
-            return invalid(locale, "", "invalid_format");
+            return completed(invalid(locale, "", "invalid_format"));
         var body = current(catalog, user, locale, call.target(), "entries");
         var entries = array(body, "panelUses");
         var index = "addEntry".equals(operation) ? -1 : entryIndex(entries, call.input().path("entryId").asText());
         if (!"addEntry".equals(operation) && index < 0)
-            return refusal("APPLICATION_ENTRY_UNAVAILABLE", text(locale, COPY + "application.entryUnavailable"));
+            return completed(refusal("APPLICATION_ENTRY_UNAVAILABLE", text(locale, COPY + "application.entryUnavailable")));
         switch (operation) {
             case "addEntry" -> entries.add(call.input().get("entry"));
             case "updateEntry" -> entries.set(index, call.input().get("entry"));
             case "deleteEntry" -> entries.remove(index);
             default -> throw new IllegalStateException(operation);
         }
-        catalog.putPanelUses(id, JSON.treeToValue(body, PanelRegistration.class), user, false, locale);
-        return success(of());
+        return prepareRegistration(catalog, user, id, false, body);
     }
 
     private static String selectedId(CatalogueFormTarget target) {
@@ -294,19 +317,20 @@ public final class ApplicationPanelOperations {
 
     private static void replace(JsonNode current, JsonNode sent, String[] keys, int depth, String pointer) {
         var key = unescape(keys[depth]);
-        var child = sent.at("/" + pointerToken(key));
+        var segment = JsonPointer.compile("/" + pointerToken(key));
+        var child = sent.at(segment);
         if (child.isMissingNode()) throw ApplicationCatalog.bad("Missing value for submitted field " + pointer);
         var value = child.deepCopy();
         if (depth + 1 < keys.length) {
-            var before = current.at("/" + pointerToken(key));
+            var before = current.at(segment);
             if (!before.isMissingNode() && !(before.isObject() && child.isObject() || before.isArray() && child.isArray()))
                 throw ApplicationCatalog.bad("Cannot change the parent of submitted field " + pointer);
             value = before.isMissingNode() ? child.isArray() ? JSON.createArrayNode() : JSON.createObjectNode() : before;
             replace(value, child, keys, depth + 1, pointer);
         }
         if (current instanceof ArrayNode rows) {
-            var index = Integer.parseInt(key);
-            if (index > rows.size()) throw ApplicationCatalog.bad("Invalid array index in submitted field " + pointer);
+            var index = segment.getMatchingIndex();
+            if (index < 0 || index > rows.size()) throw ApplicationCatalog.bad("Invalid array index in submitted field " + pointer);
             if (index == rows.size()) rows.add(value);
             else rows.set(index, value);
         } else {

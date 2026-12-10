@@ -29,17 +29,18 @@ class GovernedProductStorageControllerTest {
     private final AuthorizationService authorization = mock(AuthorizationService.class);
     private final GovernedProductStorageService storage = mock(GovernedProductStorageService.class);
     private final GovernedProductGraph graph = mock(GovernedProductGraph.class);
+    private final PresetAgentInitializer presets = mock(PresetAgentInitializer.class);
     private final MockMvc http = MockMvcBuilders.standaloneSetup(
             new GovernedProductStorageController(new WorkbenchServiceAuthentication(SERVICE), identity,
-                    authorization, storage, graph)).build();
+                    authorization, storage, graph, presets)).build();
 
     @Test
-    void allNineRoutesRequireWorkbenchServiceAuthentication() throws Exception {
+    void allRoutesRequireWorkbenchServiceAuthentication() throws Exception {
         for (String route : List.of("get", "revisions", "list", "upsert", "batch-upsert", "delete",
-                "references/used-by", "migrate", "product-graph")) {
+                "references/used-by", "migrate", "product-graph", "initialize-preset-agents")) {
             http.perform(body(route, "{}")).andExpect(status().isForbidden());
         }
-        verifyNoInteractions(identity, storage, graph);
+        verifyNoInteractions(identity, storage, graph, presets);
     }
 
     @Test
@@ -89,7 +90,7 @@ class GovernedProductStorageControllerTest {
     void deleteReturnsTheStructuredConflictAndMigrationDoesNotResolveAUser() throws Exception {
         when(storage.delete(any(), isNull())).thenThrow(new GovernedProductStorageService.Conflict(HttpStatus.CONFLICT,
                 "OBJECT_IN_USE", "In use", new UsedBy(List.of(), List.of(new FrameUse("app", Map.of("en", "App"))),
-                List.of(), List.of(), List.of(), List.of())));
+                List.of(), List.of(), List.of(), List.of(), List.of())));
         http.perform(body("delete", """
                 {"domainId":"d","kind":"PANEL","id":"panel","expectedRevision":1}
                 """).header(HEADER, SERVICE)).andExpect(status().isConflict())
@@ -97,10 +98,28 @@ class GovernedProductStorageControllerTest {
                 .andExpect(jsonPath("$.usedBy.frames[0].id").value("app"));
         when(storage.migrate(any())).thenReturn(new MigrationResult(1, 0, List.of()));
         http.perform(body("migrate", """
-                {"items":[{"domainId":"d","kind":"PANEL","id":"panel","ownerId":"owner","name":"Panel",
+                {"items":[{"domainId":"d","kind":"PANEL","id":"panel","ownerId":null,"name":"Panel",
                            "revision":3,"definition":{},"createdAt":"2026-12-01T00:00:00.000Z",
                            "updatedAt":"2026-12-02T00:00:00.000Z","references":[]}]}
                 """).header(HEADER, SERVICE)).andExpect(status().isOk()).andExpect(jsonPath("$.inserted").value(1));
+        verifyNoInteractions(identity);
+    }
+
+    @Test
+    void serviceOnlyInitializationAndNullableOwnersUseTheSharedWireShape() throws Exception {
+        when(presets.initializeDomains(null)).thenReturn(new InitializePresetAgentsResult(2, 5, 1));
+        http.perform(body("initialize-preset-agents", "{}").header(HEADER, SERVICE))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.domainsProcessed").value(2))
+                .andExpect(jsonPath("$.insertedCount").value(5)).andExpect(jsonPath("$.updatedCount").value(1));
+
+        var stored = new StoredRecord("d", Kind.AGENT, "seed", null, "Seed", "ACTIVE", 1, "10",
+                "2026-12-01T00:00:00Z", "2026-12-01T00:00:00Z", null, null);
+        when(storage.get(any())).thenReturn(new GetResult(List.of(stored), List.of()));
+        http.perform(body("get", """
+                {"domainId":"d","kind":"AGENT","ids":["seed"]}
+                """).header(HEADER, SERVICE)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].ownerId").hasJsonPath())
+                .andExpect(jsonPath("$.items[0].ownerId").value(org.hamcrest.Matchers.nullValue()));
         verifyNoInteractions(identity);
     }
 

@@ -1,9 +1,7 @@
 package io.ontomato.dataengine.controller;
 
-import cn.dev33.satoken.stp.StpUtil;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
-import io.ontomato.dataengine.config.SSOProps;
 import io.ontomato.dataengine.core.bean.R;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
@@ -11,12 +9,10 @@ import io.ontomato.dataengine.service.QueryGrantService;
 import io.ontomato.dataengine.service.agent.OntologyAgentAccess;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owned;
 import io.ontomato.dataengine.service.sys.impl.DomainConfigImportService;
-import io.ontomato.dataengine.service.sys.impl.DomainConfigImportService.Credential;
 import io.ontomato.dataengine.service.sys.impl.DomainConfigImportService.ImportResult;
 import io.ontomato.dataengine.service.sys.impl.DomainConfigImportService.ImportRequest;
 import io.ontomato.dataengine.service.sys.impl.DomainConfigPackage.Refusal;
 import io.ontomato.dataengine.service.sys.impl.DomainMembershipSvc;
-import io.ontomato.dataengine.util.ApiKeyRequest;
 import io.ontomato.dataengine.util.SystemUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.Locale;
@@ -43,7 +39,6 @@ public class DomainConfigController {
     private final SaTokenIdentityService identity;
     private final DomainMembershipSvc memberships;
     private final DomainConfigImportService imports;
-    private final SSOProps sso;
 
     public record Metadata(String domainId, String userId, String productVersion) {}
 
@@ -68,14 +63,14 @@ public class DomainConfigController {
     @PostMapping("/preflight")
     public R<Void> preflight(@RequestBody ImportRequest input, HttpServletRequest request) {
         User user = requireTarget(input, request);
-        imports.preflight(input, user, credential(request), language(request));
+        imports.preflight(input, user, language(request));
         return R.ok(null);
     }
 
     @PostMapping("/import")
     public R<ImportResult> replace(@RequestBody ImportRequest input, HttpServletRequest request) {
         User user = requireTarget(input, request);
-        return R.ok(imports.replace(input, user, credential(request), language(request)));
+        return R.ok(imports.replace(input, user, language(request)));
     }
 
     private User requireTarget(ImportRequest input, HttpServletRequest request) {
@@ -103,12 +98,6 @@ public class DomainConfigController {
 
     private static Locale language(HttpServletRequest request) {
         return request.getHeader(HttpHeaders.ACCEPT_LANGUAGE) == null ? Locale.SIMPLIFIED_CHINESE : request.getLocale();
-    }
-
-    private Credential credential(HttpServletRequest request) {
-        return ApiKeyRequest.current() == null
-                ? new Credential("tk", StpUtil.getTokenValue())
-                : new Credential("X-API-Key", request.getHeader(sso.getApiKeyHeaderName()));
     }
 
     @ExceptionHandler(ResponseStatusException.class)

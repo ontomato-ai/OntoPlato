@@ -164,7 +164,6 @@ POST /authorization/objects/decide-batch	login-or-service-token	service-token-an
 POST /authorization/objects/detail	login-or-service-token	service-token-and-user
 POST /authorization/objects/first-publication	login-or-service-token	service-token-and-user
 POST /authorization/objects/first-publication-options	login-or-service-token	service-token-and-user
-POST /authorization/objects/published-agent-presets	login-or-service-token	service-token
 POST /authorization/objects/read-ranges	login-or-service-token	service-token-and-user
 POST /authorization/objects/retire	login-or-service-token	service-token-and-user
 POST /authorization/objects/skill-editor-access	login-or-service-token	service-token-and-user
@@ -249,6 +248,8 @@ POST /internal/panel/model-settings/label	login-or-service-token	handler-owned
 POST /internal/panel/model-settings/test	login-or-service-token	handler-owned
 POST /internal/panel/model-settings/{operation:save-connection|delete-connection|add-model|save-model|delete-model|save-usage}	login-or-service-token	handler-owned
 POST /internal/panel/vector-rebuild/impact	login-or-service-token	handler-owned
+POST /internal/platform/applications/panel-operation/{operation:save|addEntry|updateEntry|deleteEntry}/commit	login-or-service-token	service-token-and-user
+POST /internal/platform/applications/panel-operation/{operation:save|addEntry|updateEntry|deleteEntry}/prepare	login-or-service-token	service-token-and-user
 POST /internal/platform/applications/{id}/entry-resolution	login-or-service-token	service-token-and-user
 POST /internal/platform/applications/{id}/source-publication	login-or-service-token	service-token-and-user
 POST /internal/praxis/caller-registration	login-or-service-token	praxis-service-token-and-user
@@ -257,6 +258,7 @@ POST /internal/praxis/step-credential	login-or-service-token	praxis-service-toke
 POST /internal/product-storage/batch-upsert	login-or-service-token	service-token-and-conditional-user
 POST /internal/product-storage/delete	login-or-service-token	service-token-and-conditional-user
 POST /internal/product-storage/get	login-or-service-token	service-token
+POST /internal/product-storage/initialize-preset-agents	login-or-service-token	service-token
 POST /internal/product-storage/list	login-or-service-token	service-token
 POST /internal/product-storage/migrate	login-or-service-token	service-token
 POST /internal/product-storage/product-graph	login-or-service-token	service-token-and-user
@@ -405,7 +407,6 @@ POST /platform/agent-channel/settle	login-or-service-token	service-token
 POST /platform/applications/catalogue/form	login-or-service-token	handler-owned
 POST /platform/applications/connected	login-or-service-token	handler-owned
 POST /platform/applications/panel-operation/{operation:addEntry|updateEntry|deleteEntry|delete}/label	login-or-service-token	handler-owned
-POST /platform/applications/panel-operation/{operation:save|addEntry|updateEntry|deleteEntry}	login-or-service-token	handler-owned
 POST /platform/applications/self/declarations	login-or-service-token	service-token
 POST /platform/applications/service/affected-entry-roots	login-or-service-token	service-token
 POST /platform/governance/organization	login-or-service-token	domain-operation:organization.read
@@ -498,7 +499,6 @@ PUT /ontology/retrieval-callers/{id}/user-quotes	login-or-service-token	service-
 PUT /platform/applications/entry-cookie	public	login
 PUT /platform/applications/{id}/icon	login-or-service-token	handler-owned
 PUT /platform/applications/{id}/identity	login-or-service-token	handler-owned
-PUT /platform/applications/{id}/panel-uses	login-or-service-token	handler-owned
 PUT /platform/triggers/{id}	login-or-service-token	handler-owned
 PUT /platform/triggers/{id}/enabled	login-or-service-token	handler-owned
 PUT /platform/triggers/{id}/status	login-or-service-token	handler-owned

@@ -19,6 +19,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.alibaba.fastjson2.JSONObject;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.sys.impl.MemberPrincipalDirectory;
@@ -69,7 +70,7 @@ class ApplicationCatalogParityTest {
         foreignFramed.put("entry", JSONObject.of("path", "/applications/foreign-framed", "renderer", "panels"));
         foreignFramed.put("panelSettings", JSONObject.of("framePanelId", "target"));
         var catalog = spy(new ApplicationCatalog(mock(JdbcTemplate.class), mock(TransactionTemplate.class), mock(ApplicationAccess.class),
-            "{}", mock(PanelResources.class), mock(MemberPrincipalDirectory.class), EntryAuthorizationFixture.allowEntries()));
+            "{}", mock(ApplicationIconCatalog.class), mock(SaTokenIdentityService.class), mock(MemberPrincipalDirectory.class), EntryAuthorizationFixture.allowEntries()));
         doReturn(List.of(local, foreign, framed, foreignFramed)).when(catalog).all();
         var controller = new ApplicationController(catalog, null, null);
         var subject = new SubjectContext(new VerifiedIdentity("domain-a", "alice", CredentialLimit.UNRESTRICTED),
@@ -95,7 +96,7 @@ class ApplicationCatalogParityTest {
         EntryAuthorizationFixture.allowEdit(authorization, user, maintained);
         EntryAuthorizationFixture.allowEdit(authorization, user, foreign);
         var catalog = spy(new ApplicationCatalog(mock(JdbcTemplate.class), mock(TransactionTemplate.class),
-            mock(ApplicationAccess.class), "{}", mock(PanelResources.class), mock(MemberPrincipalDirectory.class), authorization));
+            mock(ApplicationAccess.class), "{}", mock(ApplicationIconCatalog.class), mock(SaTokenIdentityService.class), mock(MemberPrincipalDirectory.class), authorization));
         var apps = List.of(maintained, entered, hidden, foreign);
         doReturn(apps).when(catalog).all();
         doReturn(apps).when(catalog).loadApplications(true);
@@ -126,7 +127,7 @@ class ApplicationCatalogParityTest {
         when(grants.principalNames(any(), any())).thenReturn(Map.of("alice", "Alice", "bob", "Bob"));
 
         var catalog = spy(new ApplicationCatalog(mock(JdbcTemplate.class), mock(TransactionTemplate.class), access,
-            "{}", mock(PanelResources.class), grants, authorization));
+            "{}", mock(ApplicationIconCatalog.class), mock(SaTokenIdentityService.class), grants, authorization));
         doReturn(List.of(mineApp, sharedApp, builtinApp)).when(catalog).loadApplications(true);
 
         var allPage1 = catalog.catalogue(user, "", "visible", null, 1, 2, "id", Locale.ENGLISH);
@@ -172,7 +173,7 @@ class ApplicationCatalogParityTest {
         mine.getJSONObject("entry").put("renderer", "panels");
         var shared = domainApp("app-workbench-owner", "1", "system", "Workbench-owned app");
         var catalog = spy(new ApplicationCatalog(mock(JdbcTemplate.class), mock(TransactionTemplate.class),
-            mock(ApplicationAccess.class), "{}", mock(PanelResources.class), mock(MemberPrincipalDirectory.class), authorization));
+            mock(ApplicationAccess.class), "{}", mock(ApplicationIconCatalog.class), mock(SaTokenIdentityService.class), mock(MemberPrincipalDirectory.class), authorization));
         doReturn(List.of(mine, shared)).when(catalog).loadApplications(true);
 
         var subject = authorization.resolveSubject(new VerifiedIdentity("1", "system", CredentialLimit.UNRESTRICTED))
@@ -219,7 +220,7 @@ class ApplicationCatalogParityTest {
         app.put("panelUses", List.of(new ApplicationPanelUse("main", "app-java-owner:main", "panel-main",
             "/applications/app-java-owner/main", new DefaultAgentTarget("id", "agent-main", null), Map.of("en", "Main"))));
         var catalog = spy(new ApplicationCatalog(mock(JdbcTemplate.class), mock(TransactionTemplate.class),
-            mock(ApplicationAccess.class), "{}", mock(PanelResources.class), mock(MemberPrincipalDirectory.class), authorization));
+            mock(ApplicationAccess.class), "{}", mock(ApplicationIconCatalog.class), mock(SaTokenIdentityService.class), mock(MemberPrincipalDirectory.class), authorization));
         doReturn(List.of(app)).when(catalog).all();
 
         var subject = authorization.resolveSubject(new VerifiedIdentity("1", "system", CredentialLimit.UNRESTRICTED))
@@ -267,7 +268,7 @@ class ApplicationCatalogParityTest {
         unrelated.put("panelSettings", JSONObject.of("framePanelId", "frame-owned"));
         var names = mock(MemberPrincipalDirectory.class);
         var catalog = spy(new ApplicationCatalog(mock(JdbcTemplate.class), mock(TransactionTemplate.class),
-                mock(ApplicationAccess.class), "{}", mock(PanelResources.class), names, authorization));
+                mock(ApplicationAccess.class), "{}", mock(ApplicationIconCatalog.class), mock(SaTokenIdentityService.class), names, authorization));
         doReturn(List.of(owned, shared, unrelated)).when(catalog).all();
         var subject = authorization.resolveSubject(new VerifiedIdentity("domain-a", "system", CredentialLimit.UNRESTRICTED))
                 .withJavaUserId("reader");
@@ -317,7 +318,7 @@ class ApplicationCatalogParityTest {
         when(grants.principalNames(any(), any())).thenReturn(Map.of("owner", "Owner"));
 
         var catalog = spy(new ApplicationCatalog(mock(JdbcTemplate.class), mock(TransactionTemplate.class), access,
-            "{}", mock(PanelResources.class), grants, authorization));
+            "{}", mock(ApplicationIconCatalog.class), mock(SaTokenIdentityService.class), grants, authorization));
         doReturn(List.of(source)).when(catalog).all();
 
         var subject = authorization.resolveSubject(new VerifiedIdentity("domain-a", "system", CredentialLimit.UNRESTRICTED))
@@ -400,7 +401,7 @@ class ApplicationCatalogParityTest {
         var builtin = builtinApp("agents", "Agents Platform");
         var custom = domainApp("app-custom", "domain-a", "other", "Custom App");
         var catalog = spy(new ApplicationCatalog(mock(JdbcTemplate.class), mock(TransactionTemplate.class), access,
-            "{}", mock(PanelResources.class), grants, authorization));
+            "{}", mock(ApplicationIconCatalog.class), mock(SaTokenIdentityService.class), grants, authorization));
         doReturn(List.of(builtin, custom)).when(catalog).all();
 
         assertFalse(catalog.catalogueRecord("agents", user, Locale.ENGLISH).getBooleanValue("canCopy"));
