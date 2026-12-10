@@ -69,7 +69,8 @@ describe("product application identity", () => {
     expect(badge().parentElement?.hasAttribute("data-application-identity-host")).toBe(true);
     expect(workspace.querySelector("h1")!.textContent).toBe("Current task");
     expect(badge().querySelector(".product-identity-chinese")!.textContent!.length).toBeGreaterThan(0);
-    const firstName = badge().querySelector(".product-identity-english")!.textContent;
+    expect(badge().querySelector(".product-identity-english")).toBeNull();
+    const firstName = badge().querySelector(".product-identity-chinese")!.textContent;
 
     const menu = document.createElement("aside");
     menu.innerHTML = '<h2><span data-application-identity-host="menu"></span><span>Application menu</span></h2>';
@@ -84,7 +85,11 @@ describe("product application identity", () => {
 
     await wrapper.setProps({ application: { ...application, id: "app-builder", label: "Build tools" } });
     await flushPromises();
-    expect(badge().querySelector(".product-identity-english")!.textContent).not.toBe(firstName);
+    expect(badge().querySelector(".product-identity-chinese")!.textContent).not.toBe(firstName);
+    i18n.global.locale.value = "zh-TW";
+    await wrapper.vm.$nextTick();
+    expect(badge().querySelector(".product-identity-chinese")).not.toBeNull();
+    expect(badge().querySelector(".product-identity-english")).toBeNull();
     const replacement = document.createElement("span");
     replacement.setAttribute("data-application-identity-host", "page");
     workspace.querySelector("[data-application-identity-host]")!.replaceWith(replacement);

@@ -384,7 +384,8 @@ const modelChoices = { options: [{
 
 /** What the ontology service answers for the retriever it defines. */
 const retrieverDefinition = {
-  systemPrompt: "Retrieve datasets", skills: [platformSkillRef("ontoplato-query"), platformSkillRef("ontoplato-data-retrieval")],
+  systemPrompt: "Retrieve datasets",
+  skills: [{ ...platformSkillRef("ontoplato-query"), preload: true }, { ...platformSkillRef("ontoplato-data-retrieval"), preload: true }],
   delegationTargets: [],
 };
 

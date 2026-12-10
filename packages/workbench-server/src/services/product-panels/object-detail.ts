@@ -6,6 +6,7 @@ import type { AssistantCredentials } from "../../platform/agent-runtime/runtime"
 import { HttpError } from "../../utils/errors";
 import type { ProductOwner } from "../product-governance/service-authentication";
 import { requireCurrentDefinitionUse } from "./access";
+import { objectDetailOperationText } from "./object-detail-operation-locales";
 
 type ObjectDetailResolution = { kind: "configured"; panelId: string } | { kind: "unconfigured" };
 type ObjectDetailPanelMapping = { className: string; panelId: string };
@@ -26,10 +27,10 @@ export async function findDetailPanel(domainId: string, panelId: string, client?
   return { status: "available", panel: parsed.data } as const;
 }
 
-export async function requireDetailPanel(domainId: string, panelId: string, client?: PoolClient) {
+export async function requireDetailPanel(domainId: string, panelId: string, locale: string | undefined, client?: PoolClient) {
   const result = await findDetailPanel(domainId, panelId, client);
-  if (result.status === "missing") throw new HttpError(404, "Mapped detail panel does not exist", "PRODUCT_NOT_FOUND");
-  if (result.status === "invalid") throw new HttpError(404, "Mapped detail panel definition is invalid", "PRODUCT_UNAVAILABLE");
+  if (result.status === "missing") throw new HttpError(404, objectDetailOperationText(locale, "panels.objectDetail.missingTarget"), "PRODUCT_NOT_FOUND");
+  if (result.status === "invalid") throw new HttpError(404, objectDetailOperationText(locale, "panels.objectDetail.invalidTarget"), "PRODUCT_UNAVAILABLE");
   return result.panel;
 }
 
@@ -38,7 +39,7 @@ export async function resolveObjectDetail(
 ): Promise<ObjectDetailResolution> {
   const panelId = await findObjectDetailPanelId(owner.domainId, className);
   if (panelId === null) return { kind: "unconfigured" };
-  const panel = await requireDetailPanel(owner.domainId, panelId);
+  const panel = await requireDetailPanel(owner.domainId, panelId, credentials.locale);
   await requireCurrentDefinitionUse("panel", panel, owner.domainId, credentials);
   return { kind: "configured", panelId };
 }

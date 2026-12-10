@@ -16,7 +16,7 @@ export const objectDetailsRouter = Router();
 objectDetailsRouter.get("/by-panel/:panelId", wrap(async (req, res) => {
   const { owner, credentials } = context(req);
   const { panelId } = objectDetailPanelParamsSchema.parse(req.params);
-  const panel = await requireDetailPanel(owner.domainId, panelId);
+  const panel = await requireDetailPanel(owner.domainId, panelId, credentials.locale);
   await requireCurrentDefinitionUse("panel", panel, owner.domainId, credentials);
   const classNames = await classesUsingDetailPanel(owner.domainId, panelId);
   res.json({ classNames } satisfies ObjectDetailUsedByResponse);
