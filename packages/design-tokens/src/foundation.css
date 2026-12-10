@@ -3,7 +3,7 @@
    ========================================
    Type, spacing, shape, density, shell sizes, elevation and motion, plus the Element Plus component variables that
    the global colour variables do not reach: the only place these values are written (DESIGN.md keeps the role names
-   and rules). The workbench loads this through @ontomato/workbench-ui style.css; the Ontology Service page imports it
+   and rules). The unified frontend loads this through @ontomato/platform-web; standalone pages may import it
    directly. Colours are not here: the product brand source generates them (src/index.ts). */
 
 @import "./components.css";

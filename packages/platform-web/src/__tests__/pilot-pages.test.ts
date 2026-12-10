@@ -9,6 +9,7 @@ vi.mock("../catalog", () => ({
   builtinApplicationForPath: (path: string) =>
     catalog.owner && (path === catalog.owner.prefix || path.startsWith(`${catalog.owner.prefix}/`)) ? catalog.owner : null,
   panelEntryApplication: () => catalog.entry,
+  isConversationEntryPath: () => false,
 }));
 vi.mock("../pages/PanelApplicationRoute.vue", () => ({ default: { render: () => null } }));
 

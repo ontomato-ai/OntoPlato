@@ -9,7 +9,6 @@ import { writeBundledAppSdkFixture } from "../../../__tests__/fixtures/bundled-a
 import { overrideContentPaths } from "../../../content/layout";
 import type { ProductProjection } from "@ontomato/contracts/product-panels";
 import type { ObjectDecisionRequest } from "../../product-governance/authorization";
-import { en } from "../../../i18n/locales/en";
 import { HttpError } from "../../../utils/errors";
 import type { CurrentProductRow } from "../../../infrastructure/product-current";
 import type { PanelReadBatchCache } from "../member-path";
@@ -90,7 +89,6 @@ const stored = [
 ];
 
 
-const { productCatalogServerOperations } = await import("../catalog-operations");
 const { panelServerOperation } = await import("../server-operations");
 
 let runtimeRoot: string;
@@ -295,8 +293,9 @@ it("preserves missing and forbidden errors for diagnostic detail reads", async (
 });
 
 it("allows the author to confirm and delete a broken panel after its Grants are gone", async () => {
-  const operation = productCatalogServerOperations.find(op => op.handlerRef === "productPanels.delete");
-  if (operation?.kind !== "action" || operation.targetInput === undefined) throw new Error("Missing targeted panel delete");
+  const operation = panelServerOperation("productPanels.delete");
+  if (operation.effect !== "write" || operation.kind !== "action" || operation.targetInput === undefined)
+    throw new Error("Missing targeted panel delete");
   const target = { kind: "object", objectType: PRODUCT_PANEL, primaryKey: "author-panel" } as const;
   // The reader's panel ranges come with the page's read; the stored panels are judged within them.
   const ranges = {
