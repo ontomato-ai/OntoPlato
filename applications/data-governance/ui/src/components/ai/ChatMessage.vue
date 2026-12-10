@@ -1,5 +1,5 @@
 <template>
-  <div class="chat-msg" :class="[message.role, { streaming: isStreaming }]">
+  <div v-if="!isEmptyReply" class="chat-msg" :class="[message.role, { streaming: isStreaming }]">
     <div class="msg-body" :class="{ 'msg-self': message.role === 'user' }">
       <!-- 用户 2026-09-30：**去掉「我」/「AI」角色前缀**（对齐 deepseek-harness 的极简：
            谁说的话由气泡位置与底色区分，不额外挂一个角色标签）。 -->
@@ -124,6 +124,16 @@ const hiddenCharCount = computed(() => hiddenChatContentLength(props.message.con
 
 const rendered = computed(() => renderWorkbenchMarkdown(
   clipChatContent(props.message.content, { expanded: expandedLongContent.value }),
+))
+
+// 一条消息只有在**有内容时**才占位：失败的助手回合内容为空，若照常渲染就会在对话流里
+// 留下一条只有时间、没有正文的空白行（用户 2026-12-10 反馈）。
+const isEmptyReply = computed(() => (
+  props.message.role !== 'user'
+  && !String(props.message.content || '').trim()
+  && !(props.message.files?.length)
+  && !(props.message.contextItems?.length)
+  && !props.isStreaming
 ))
 
 // 换了消息（切换会话/翻页后 id 复用）要收起展开态，避免旧消息的展开状态串到新消息上。
