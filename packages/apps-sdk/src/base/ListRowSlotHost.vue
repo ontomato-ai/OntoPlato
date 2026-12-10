@@ -2,9 +2,9 @@
 import { Comment, Fragment, Text, computed, defineComponent, provide, type PropType, type Slot, type VNode } from "vue";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import type { PanelMemberItemKey } from "@ontomato/contracts/panel-manifest";
-import { listRowSlotKey, type ListRowSlotOperation } from "../panel/slot-context";
-import type { PanelObjectRef } from "../panel/state";
-import type { ObjectListRowOperationState } from "./object-list-types";
+import { listRowSlotKey, type ListRowSlotOperation } from "@ontomato/panel-runtime/core/slot-context";
+import type { PanelObjectRef } from "@ontomato/panel-runtime/core/state";
+import type { ObjectListRowOperationState } from "@ontomato/panel-runtime/core/object-list-types";
 
 function hasRenderableVNodes(vnodes: readonly VNode[]): boolean {
   return vnodes.some((node) => {

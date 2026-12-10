@@ -28,7 +28,7 @@ vi.mock("../../../../../../packages/foundation-ui/src/graph/G6GraphCanvas.vue", 
 
 // 平台页面各有自己的用例；这里只核对它们挂在哪个外壳里。
 vi.mock("../../../../../../packages/platform-admin/src/pages/SystemMonitorPage.vue", async () => {
-  const { useManagerClient } = await import("../../../../../../packages/ontology-manager/src/context");
+  const { useManagerClient } = await import("@ontomato/platform-web");
   return {
     __esModule: true,
     default: defineComponent({
@@ -41,10 +41,6 @@ vi.mock("../../../../../../packages/platform-admin/src/pages/SystemMonitorPage.v
     }),
   };
 });
-vi.mock("../../../../../../packages/platform-admin/src/pages/DataAdaptersPage.vue", () => ({
-  __esModule: true,
-  default: defineComponent({ name: "DataAdaptersPageDouble", setup: () => () => h("p", { class: "page-double" }, "DataAdaptersPage") }),
-}));
 // 会话监视另有用例；这里只核对哪些页面启动它。
 const watcher = vi.hoisted(() => ({ start: vi.fn() }));
 vi.mock("@ontomato/platform-auth", async (importOriginal) => ({

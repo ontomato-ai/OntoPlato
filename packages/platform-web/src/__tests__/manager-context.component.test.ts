@@ -1,0 +1,139 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createApp, defineComponent, h, ref, type App } from "vue";
+import type { ManagerAuthFailureStatus, ManagerClient, ManagerCredential } from "../manager-api";
+import { managerNavigation } from "../manager-navigation";
+import { createManager, useManagerClient, useManagerContext, type ManagerTheme } from "../manager-context";
+
+let requests: { url: string; headers: Record<string, string> }[];
+let status: number;
+let mountedApps: App[];
+
+beforeEach(() => {
+  requests = [];
+  status = 200;
+  mountedApps = [];
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    requests.push({ url, headers: init.headers as Record<string, string> });
+    if (url.endsWith("/workflow/query")) return new Response(JSON.stringify({ success: true, data: [{ id: "wf-1" }, { id: "wf-2" }] }), { status });
+    return new Response(JSON.stringify({ success: true, data: [] }), { status });
+  });
+});
+
+afterEach(() => {
+  mountedApps.forEach((app) => app.unmount());
+  vi.unstubAllGlobals();
+  localStorage.clear();
+  sessionStorage.clear();
+  document.body.innerHTML = "";
+});
+
+/** Four pages each inject the client, standing for the ontology, asset, workflow and modeling request entry points. */
+const pages = {
+  ontology: (client: ManagerClient) => client.loadOntology(),
+  assets: (client: ManagerClient) => client.loadSmartAssets("actions"),
+  workflows: (client: ManagerClient) => client.loadWorkflows(),
+  visualModeling: (client: ManagerClient) => client.listDataAdapters(),
+};
+type Page = keyof typeof pages;
+
+function mountPage(credential: ManagerCredential = { type: "token", token: "t-1" }) {
+  const theme = ref<ManagerTheme>("light");
+  const locale = ref("en");
+  const failures: ManagerAuthFailureStatus[] = [];
+  const manager = createManager({
+    apiBase: "/manager-api",
+    credential,
+    theme,
+    locale,
+    translate: (key) => key,
+    dataFallbacks: { noBusinessDescription: "Host: no description", unnamedAsset: "Host: unnamed asset" },
+    onAuthFailure: (status) => failures.push(status),
+  });
+  const clients = {} as Record<Page, ManagerClient>;
+  let observed: ReturnType<typeof useManagerContext> | undefined;
+  const children = (Object.keys(pages) as Page[]).map((name) =>
+    defineComponent({
+      setup() {
+        clients[name] = useManagerClient();
+        observed = useManagerContext();
+        return () => h("div");
+      },
+    })
+  );
+  const app = createApp(defineComponent({ setup: () => () => children.map((child) => h(child)) }));
+  manager.install(app);
+  const el = document.createElement("div");
+  document.body.append(el);
+  app.mount(el);
+  mountedApps.push(app);
+  const run = (name: Page) => pages[name](clients[name]);
+  return { manager, theme, locale, failures, clients, observed: () => observed!, run };
+}
+
+describe("the Manager installed in the page", () => {
+  it("every page shares the page's one client, and the client sends the page credential", async () => {
+    const page = mountPage();
+    const { ontology, assets, workflows, visualModeling } = page.clients;
+    expect(new Set([ontology, assets, workflows, visualModeling, page.manager.client]).size).toBe(1);
+
+    await Promise.all((Object.keys(pages) as Page[]).map((name) => page.run(name)));
+    expect(requests).toHaveLength(4);
+    expect(requests.every((r) => r.url.startsWith("/manager-api/data-query/"))).toBe(true);
+    expect(requests.every((r) => r.headers.tk === "t-1")).toBe(true);
+  });
+
+  it("theme and locale follow the page's preferences; later requests carry the new language", async () => {
+    const page = mountPage();
+    page.theme.value = "dark";
+    page.locale.value = "de";
+    expect(page.observed()).toMatchObject({ theme: "dark", locale: "de" });
+    await page.run("ontology");
+    expect(requests[0].headers["Accept-Language"]).toBe("de");
+  });
+
+  it("does not read old credentials from host storage; anonymous sends no credential header", async () => {
+    localStorage.setItem("data_agent_token", "host-token");
+    localStorage.setItem("data_agent_apikey", "host-key");
+    sessionStorage.setItem("ontology_manager_token", "shell-token");
+    sessionStorage.setItem("ontology_manager_api_key", "shell-key");
+    const anonymous = mountPage({ type: "anonymous" });
+    await anonymous.run("visualModeling");
+    expect(requests).toHaveLength(1);
+    expect(requests[0].headers).not.toHaveProperty("tk");
+    expect(requests[0].headers).not.toHaveProperty("x-api-key");
+  });
+
+  it("401 goes to the page without navigating or clearing any storage", async () => {
+    localStorage.setItem("data_agent_token", "host-token");
+    window.location.hash = "#/objects/Order";
+    const page = mountPage();
+
+    status = 401;
+    await expect(page.run("assets")).rejects.toThrow();
+
+    expect(page.failures).toEqual([401]);
+    expect(window.location.hash).toBe("#/objects/Order");
+    expect(localStorage.getItem("data_agent_token")).toBe("host-token");
+  });
+
+  it("navigation exposes pages and entry rows without legacy host count callbacks", () => {
+    const navigation = managerNavigation();
+    expect(navigation.pages.length).toBeGreaterThan(0);
+    expect(navigation.entries.length).toBeGreaterThan(0);
+    expect(navigation.pages.every((entry) => !("count" in entry))).toBe(true);
+    expect(navigation.entries.every((row) => !("count" in row))).toBe(true);
+    expect(requests).toEqual([]);
+  });
+
+  it("reports a clear error when used in an app the Manager is not installed in", () => {
+    const Orphan = defineComponent({
+      setup() {
+        useManagerClient();
+        return () => h("div");
+      },
+    });
+    const app = createApp(Orphan);
+    app.config.warnHandler = () => {};
+    expect(() => app.mount(document.createElement("div"))).toThrow("Manager is installed");
+  });
+});

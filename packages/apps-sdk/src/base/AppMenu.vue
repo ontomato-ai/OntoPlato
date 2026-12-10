@@ -5,8 +5,8 @@ import { localizedApplicationText } from "@ontomato/contracts/application-metada
 import { panelUsePath } from "@ontomato/contracts/panel-host";
 import type { ApplicationEntryMenu } from "@ontomato/contracts/product-panels";
 import { AppMenu as PlatformAppMenu } from "@ontomato/foundation-ui/navigation";
-import { panelContextKey } from "../panel/context";
-import type { AppMenuGroup, AppMenuIcon, AppMenuItem } from "./app-menu-types";
+import { panelContextKey } from "@ontomato/panel-runtime/core/context";
+import type { AppMenuGroup, AppMenuIcon, AppMenuItem } from "@ontomato/panel-runtime/core/app-menu-types";
 
 /**
  * Official application navigation menu column shared by the platform shell and application frame panels.

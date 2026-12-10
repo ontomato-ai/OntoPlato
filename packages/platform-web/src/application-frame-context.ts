@@ -8,8 +8,8 @@ import type {
   CurrentApplicationEntry,
 } from "@ontomato/contracts/product-panels";
 import type { DisplayedPanel } from "./panel-conversation-display";
-import type { PanelSessionFeed } from "./panel-session-runs";
-import type { PanelObjectChange } from "./panel-host";
+import type { PanelSessionFeed } from "@ontomato/panel-runtime";
+import type { PanelObjectChange } from "@ontomato/panel-runtime";
 
 export type FrameState = Record<string, PanelDeepLinkStateValue>;
 

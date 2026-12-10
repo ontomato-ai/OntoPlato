@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createI18n } from "vue-i18n";
-import { englishMessages, managerMessages, managerMessageTree } from "@ontomato/ontology-manager/i18n";
+import { englishMessages, managerMessages, managerMessageTree } from "@ontomato/platform-core/ontology-i18n";
 import { serviceLocales } from "@ontomato/platform-web";
 import { platformLocales } from "@ontomato/platform-admin";
 

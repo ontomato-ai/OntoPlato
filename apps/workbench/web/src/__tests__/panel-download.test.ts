@@ -2,10 +2,10 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
 import { definePanel } from "@ontomato/contracts/panel-manifest";
 import { TRIGGER } from "@ontomato/contracts/panel-client-requests";
-import { savePanelFile } from "../../../../../packages/apps-sdk/src/panel/save-file";
-import { panelHumanOperations } from "../../../../../packages/apps-sdk/src/panel/human-operations";
-import { createDirectPanelInstance } from "../../../../../packages/apps-sdk/src/panel/direct";
-import { createPanelText } from "../../../../../packages/apps-sdk/src/panel/text";
+import { savePanelFile } from "@ontomato/panel-runtime/core/save-file";
+import { panelHumanOperations } from "@ontomato/panel-runtime/core/human-operations";
+import { createDirectPanelInstance } from "@ontomato/panel-runtime/core/direct";
+import { createPanelText } from "@ontomato/panel-runtime/core/text";
 import { noOperations } from "./panel-frame";
 
 /*

@@ -2,7 +2,7 @@
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import type { PanelObjectIdentity } from "@ontomato/contracts/panel-manifest";
-import { formatOperationOutcome, type OperationBatchReceipt } from "./operation-dispatch";
+import { formatOperationOutcome, type OperationBatchReceipt } from "@ontomato/panel-runtime/core/operation-dispatch";
 
 const props = defineProps<OperationBatchReceipt & { dismissible?: boolean }>();
 const emit = defineEmits<{ dismiss: [] }>();

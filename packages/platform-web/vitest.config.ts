@@ -8,6 +8,7 @@ export default defineConfig({
   test: {
     ...vitestTimeouts(),
     environment: "happy-dom",
+    setupFiles: ["./src/__tests__/setup.ts"],
     include: ["src/**/__tests__/**/*.test.ts"],
     // Time-zone assertions need the real process zone; forked workers honor a TZ change inside the test.
     poolMatchGlobs: [["**/list-summary-overlay-parity.test.ts", "forks"]] as [string, "forks"][],

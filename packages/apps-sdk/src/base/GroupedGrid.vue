@@ -11,15 +11,15 @@ import {
   panelRowOperationKey,
 } from "@ontomato/contracts/panel-projection";
 import { DataState, type DataStateResult } from "@ontomato/foundation-ui/data-state";
-import { usePanelContext, useProjectionForm, useProjectionSlot } from "../panel/context";
-import type { PanelFormAdapter, PanelFormHandle } from "../panel/forms";
-import { useMember, useMemberData, useMemberOperations, useMemberOutput, useMemberParam } from "../panel/member";
-import { admittedOperations } from "../panel/member-operations";
-import type { PlatformObjectRecord } from "../panel/platform-objects";
-import { projectionElement } from "../panel/projection-element";
-import { stateObject, type PanelFieldValue } from "../panel/state";
+import { usePanelContext, useProjectionForm, useProjectionSlot } from "@ontomato/panel-runtime/core/context";
+import type { PanelFormAdapter, PanelFormHandle } from "@ontomato/panel-runtime/core/forms";
+import { useMember, useMemberData, useMemberOperations, useMemberOutput, useMemberParam } from "@ontomato/panel-runtime/core/member";
+import { admittedOperations } from "@ontomato/panel-runtime/core/member-operations";
+import type { PlatformObjectRecord } from "@ontomato/panel-runtime/core/platform-objects";
+import { projectionElement } from "@ontomato/panel-runtime/core/projection-element";
+import { stateObject, type PanelFieldValue } from "@ontomato/panel-runtime/core/state";
 import { useCollectionData } from "./collection-data";
-import { useDataStateLabels } from "./data-state-labels";
+import { useDataStateLabels } from "@ontomato/panel-runtime/core/data-state-labels";
 import {
   buildGroupedGridGroups,
   buildLayoutChangePayload,
@@ -66,14 +66,14 @@ import type {
   ObjectListRef,
   ObjectListRowActionPrefill,
   ObjectListRowActions as ObjectListRowActionsConfig,
-} from "./object-list-types";
+} from "@ontomato/panel-runtime/core/object-list-types";
 import ObjectListRowActions, { type ResolvedRowActionItem } from "./ObjectListRowActions.vue";
 import {
   formatOperationOutcome,
   resolveOperationInputFields,
-} from "./operation-dispatch";
-import { isActionValuesEnvelope, wrapActionOperationInput, type OperationInputField } from "./operation-input-schema";
-import { stageOperationUploads } from "../panel/operation-uploads";
+} from "@ontomato/panel-runtime/core/operation-dispatch";
+import { isActionValuesEnvelope, wrapActionOperationInput, type OperationInputField } from "@ontomato/panel-runtime/core/operation-input-schema";
+import { stageOperationUploads } from "@ontomato/panel-runtime/core/operation-uploads";
 import { displayFieldText, recordFieldDisplayValue } from "./record-field";
 import OperationInputDialog from "./OperationInputDialog.vue";
 

@@ -29,8 +29,8 @@ vi.mock("../features/home/api", async (importOriginal) => ({
   saveHomePanel: (homePanelId: string | null) => saveHomePanelMock(homePanelId),
 }));
 
-vi.mock("../panel-host", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../panel-host")>();
+vi.mock("@ontomato/panel-runtime", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@ontomato/panel-runtime")>();
   return {
     ...actual,
     resolveApplicationEntry: async () => ({
@@ -43,20 +43,16 @@ vi.mock("../panel-host", async (importOriginal) => {
     }),
     platformPanelHost: (_applicationId: string, use: ApplicationPanelUse) => ({ use }),
     onPanelReadDenied: () => () => {},
+    PanelHost: defineComponent({
+      props: { port: { type: Object, required: true }, address: { type: String, required: true } },
+      setup(props) {
+        const use = (props.port as { use: ApplicationPanelUse }).use;
+        mountedPanels.push({ useId: use.id, panelId: use.panelId, pageComposer: use.pageComposer });
+        return () => h("div", { "data-testid": "mock-panel-host", "data-panel-id": use.panelId, "data-page-composer": use.pageComposer ?? "bottom" });
+      },
+    }),
   };
 });
-
-vi.mock("@ontomato/platform-shell", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@ontomato/platform-shell")>()),
-  PanelHost: defineComponent({
-    props: { port: { type: Object, required: true }, address: { type: String, required: true } },
-    setup(props) {
-      const use = (props.port as { use: ApplicationPanelUse }).use;
-      mountedPanels.push({ useId: use.id, panelId: use.panelId, pageComposer: use.pageComposer });
-      return () => h("div", { "data-testid": "mock-panel-host", "data-panel-id": use.panelId, "data-page-composer": use.pageComposer ?? "bottom" });
-    },
-  }),
-}));
 
 const PanelApplicationRoute = (await import("../pages/PanelApplicationRoute.vue")).default;
 

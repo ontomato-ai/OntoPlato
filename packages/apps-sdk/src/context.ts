@@ -23,7 +23,7 @@ import {
   type MetricViewsClient,
 } from "./clients";
 import type { WorkbenchLanguage } from "@ontomato/platform-core/i18n";
-import {connectAppBridge} from './bridge';
+import {connectAppBridge} from '@ontomato/panel-runtime/bridge';
 
 /** What an app gets from the platform shell it runs in. */
 export interface AppContext {

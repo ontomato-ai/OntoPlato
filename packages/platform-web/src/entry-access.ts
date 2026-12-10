@@ -5,7 +5,7 @@ import { ApiRequestError } from "@ontomato/platform-core";
 import { computed } from "vue";
 import { useApplicationCatalog } from "./catalog";
 import { routeEntryPath, routeOpenedEntry } from "./panel-entries";
-import { resolveApplicationEntry } from "./panel-host";
+import { resolveApplicationEntry } from "@ontomato/panel-runtime";
 import { platformRoutes } from "@ontomato/platform-shell/routes";
 import type { Router } from "vue-router";
 

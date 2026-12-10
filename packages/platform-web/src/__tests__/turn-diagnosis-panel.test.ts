@@ -5,7 +5,7 @@ import { builtinPanelDir } from "@ontomato/builtin-panels";
 import { mount } from "@vue/test-utils";
 import { afterEach, expect, it, vi } from "vitest";
 import { shallowRef } from "vue";
-import { PanelHost } from "@ontomato/platform-shell";
+import { PanelHost } from "@ontomato/panel-runtime";
 import type { AgentHostSessionRunFrame } from "@ontomato/contracts/agent-host";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { useConversationDisplay, type ShellFeedbackPort } from "@ontomato/agent-shell-ui";

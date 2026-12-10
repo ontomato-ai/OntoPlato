@@ -4,9 +4,9 @@ import { useI18n } from "vue-i18n";
 import type { ChartDisplay, ChartFormat } from "@ontomato/contracts/chart-data";
 import type { DashboardMetricOutput } from "@ontomato/contracts/dashboard";
 import type { PanelFieldTone, PanelRecordQuery } from "@ontomato/contracts/panel-projection";
-import { panelContextKey } from "../panel/context";
-import { panelMemberKey } from "../panel/member";
-import type { PlatformObjectRecord } from "../panel/platform-objects";
+import { panelContextKey } from "@ontomato/panel-runtime/core/context";
+import { panelMemberKey } from "@ontomato/panel-runtime/core/member";
+import type { PlatformObjectRecord } from "@ontomato/panel-runtime/core/platform-objects";
 import {
   asTone,
   extractMetricCell,

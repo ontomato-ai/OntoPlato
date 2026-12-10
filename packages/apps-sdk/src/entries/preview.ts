@@ -13,4 +13,4 @@ export {
   type PanelPreviewMountHandle,
   type PanelPreviewOutcome,
   type PanelPreviewRequest,
-} from "../preview/panel-preview";
+} from "@ontomato/panel-runtime/core/panel-preview";

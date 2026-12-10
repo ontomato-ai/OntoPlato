@@ -13,7 +13,7 @@ import { pilotPageKey, platformPageAccessKey, provideUnsavedChanges, useUnsavedC
 import { platformRoutes } from "@ontomato/platform-shell/routes";
 import { installWorkbenchI18n, workbenchI18n } from "@ontomato/platform-core/i18n";
 import en from "@ontomato/platform-core/locales/en";
-import { BusinessWorkbench } from "@ontomato/workbench-ui/features/workbench";
+import { BusinessWorkbench } from "@ontomato/platform-web/features/workbench";
 import { agentHostSendRequestSchema, type AgentHostSendRequest } from "@ontomato/contracts/agent-host";
 import type { AgentSessionHistoryValue } from "@ontomato/contracts/agent-session-read-values";
 import { AGENT_DEFINITION, AGENT_SESSION } from "@ontomato/contracts/platform-object-identifiers";
@@ -24,8 +24,8 @@ import type { PresentationFrame } from "@ontomato/contracts/agent-presentation";
 import type { DisplayObjectRefresh } from "@ontomato/agent-shell-ui";
 import { installPlatform, nothingAt, panelSnapshot } from "./panel-frame";
 import NativeConversationPanel from "../pages/NativeConversationPanel.vue";
-import { displayOf, openLink, paneButton } from "../../../workbench-ui/src/features/workbench/__tests__/shell";
-import { noticeStreamDouble, SESSION } from "../../../workbench-ui/src/features/workbench/__tests__/host-double";
+import { displayOf, openLink, paneButton } from "../features/workbench/__tests__/shell";
+import { noticeStreamDouble, SESSION } from "../features/workbench/__tests__/host-double";
 
 /*
  * What sits beside the agent platform's conversation has one controller. The address is its input and the reader's
@@ -33,9 +33,9 @@ import { noticeStreamDouble, SESSION } from "../../../workbench-ui/src/features/
  * unsaved changes keeps the reader — page and address both — until they agree, and a page tells its own state apart
  * from the reader navigating.
  */
-vi.mock("../../../workbench-ui/src/features/workbench/api", () => ({ getWorkbenchAppearance: async () => null }));
+vi.mock("../features/workbench/api", () => ({ getWorkbenchAppearance: async () => null }));
 vi.mock("@ontomato/platform-core/assistant-host", async (importOriginal) => {
-  const { assistantHostDouble } = await import("../../../workbench-ui/src/features/workbench/__tests__/host-double");
+  const { assistantHostDouble } = await import("../features/workbench/__tests__/host-double");
   return {
     ...(await importOriginal<object>()),
     createAssistantClient: () => assistantHostDouble({ agents: [agent], sessionRuns: host.stream.port }),

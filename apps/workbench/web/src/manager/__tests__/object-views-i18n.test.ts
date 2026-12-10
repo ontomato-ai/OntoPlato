@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { englishMessages, managerMessages, objectViewMessages } from "@ontomato/ontology-manager/i18n";
+import { englishMessages, managerMessages, objectViewMessages } from "@ontomato/platform-core/ontology-i18n";
 
 it("assembles every object view translation with matching interpolation parameters", () => {
   const keys = Object.keys(englishMessages.ontology).filter(key => key.startsWith("ov")) as Array<keyof typeof objectViewMessages["zh-CN"]>;

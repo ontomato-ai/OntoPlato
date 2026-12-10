@@ -1,7 +1,7 @@
 import { inject, type InjectionKey, type Ref, type Slot } from "vue";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import type { PanelFormField, PanelFormValues } from "@ontomato/contracts/panel-projection";
-import type { InvalidFormText } from "../panel/forms";
+import type { InvalidFormText } from "@ontomato/panel-runtime/core/forms";
 
 /*
  * What the controls of one owner form edit, provided by the form that holds it: the values, the messages and marks by

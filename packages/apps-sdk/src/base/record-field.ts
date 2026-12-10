@@ -9,7 +9,7 @@ import {
   type PanelRecordReferenceFieldValue,
   type PanelRecordTagFieldValue,
 } from "@ontomato/contracts/panel-projection";
-import type { PlatformChildFieldReference, PlatformFieldReference, PlatformObjectRecord } from "../panel/platform-objects";
+import type { PlatformChildFieldReference, PlatformFieldReference, PlatformObjectRecord } from "@ontomato/panel-runtime/core/platform-objects";
 
 /** Type guard for a clickable object reference stored in `PlatformObjectRecord.fields`. */
 export function isRecordReference(

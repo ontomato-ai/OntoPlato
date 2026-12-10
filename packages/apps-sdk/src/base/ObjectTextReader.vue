@@ -5,10 +5,10 @@ import { SegmentedTextReader, type SegmentedTextPage, type SegmentedTextSource }
 import { parseCsv } from "@ontomato/foundation-ui/preview";
 import { DataState, type DataStateResult } from "@ontomato/foundation-ui/data-state";
 import { panelRecordFieldText, type PanelRecordQuery } from "@ontomato/contracts/panel-projection";
-import { usePanelContext } from "../panel/context";
-import { useMember, useMemberData, useMemberParam } from "../panel/member";
-import type { PlatformObjectRecord } from "../panel/platform-objects";
-import { useDataStateLabels } from "./data-state-labels";
+import { usePanelContext } from "@ontomato/panel-runtime/core/context";
+import { useMember, useMemberData, useMemberParam } from "@ontomato/panel-runtime/core/member";
+import type { PlatformObjectRecord } from "@ontomato/panel-runtime/core/platform-objects";
+import { useDataStateLabels } from "@ontomato/panel-runtime/core/data-state-labels";
 import { parseDiffPatch } from "./diff-patch";
 
 type CodeLanguage = "javascript" | "json" | "markdown" | "html" | "python" | "text";

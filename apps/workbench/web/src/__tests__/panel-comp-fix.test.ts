@@ -7,11 +7,11 @@ import type { DirectPanelManifest } from "@ontomato/contracts/panel-manifest";
 import type { DirectProjection } from "@ontomato/contracts/product-panels";
 import type { ProductPanelReadResponse } from "@ontomato/contracts/panel-host";
 import { APPLICATION, PRODUCT_PANEL, RELATIONSHIP } from "@ontomato/contracts/platform-object-types";
-import { createDirectPanelInstance, type DirectPanelInstance, type PanelMemberReadRequest } from "../../../../../packages/apps-sdk/src/panel/direct";
-import PanelMember from "../../../../../packages/apps-sdk/src/panel/PanelMember.vue";
-import { useListRowSlot } from "../../../../../packages/apps-sdk/src/panel/slot-context";
-import type { PanelFieldValue } from "../../../../../packages/apps-sdk/src/panel/state";
-import { createPanelText } from "../../../../../packages/apps-sdk/src/panel/text";
+import { createDirectPanelInstance, type DirectPanelInstance, type PanelMemberReadRequest } from "@ontomato/panel-runtime/core/direct";
+import PanelMember from "@ontomato/panel-runtime/core/PanelMember.vue";
+import { useListRowSlot } from "@ontomato/panel-runtime/core/slot-context";
+import type { PanelFieldValue } from "@ontomato/panel-runtime/core/state";
+import { createPanelText } from "@ontomato/panel-runtime/core/text";
 import { noOperations } from "./panel-frame";
 
 /*

@@ -1,7 +1,8 @@
+import "@ontomato/apps-sdk/direct";
 import { afterEach, expect, it } from "vitest";
 import { createApp, h } from "vue";
 import { ElTag } from "element-plus";
-import { prepareTemplateComponents } from "../../../../../packages/apps-sdk/src/panel/template-components";
+import { prepareTemplateComponents } from "@ontomato/panel-runtime/core/template-components";
 import { SdkButton } from "../../../../../packages/apps-sdk/src/ui/SdkButton";
 import { SdkDialog } from "../../../../../packages/apps-sdk/src/ui/SdkDialog";
 import { SdkDrawer } from "../../../../../packages/apps-sdk/src/ui/SdkDrawer";

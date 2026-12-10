@@ -7,14 +7,10 @@ import { brandProperties, ontomatoBrand } from "@ontomato/design-tokens";
 import { useTheme } from "@ontomato/platform-core/composables/useTheme";
 import { workbenchI18n, workbenchLanguage, type SupportedLocale } from "@ontomato/platform-core/i18n";
 import { managerDestination } from "@ontomato/platform-shell/legacy-manager";
-import {
-  createManager,
-  managerNavigation,
-  type ManagerAuthFailureStatus,
-  type ManagerCredential,
-  type ManagerDataFallbacks,
-} from "@ontomato/ontology-manager";
-import { managerMessages, managerMessageTree } from "@ontomato/ontology-manager/i18n";
+import { createManager } from "./manager-context";
+import { managerNavigation } from "./manager-navigation";
+import type { ManagerAuthFailureStatus, ManagerCredential, ManagerDataFallbacks } from "./manager-api";
+import { managerMessages, managerMessageTree } from "@ontomato/platform-core/ontology-i18n";
 import {
   type PlatformPreferences,
   mergeMessages,

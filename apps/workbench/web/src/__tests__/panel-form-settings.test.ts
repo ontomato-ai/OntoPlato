@@ -11,7 +11,7 @@ import type { PanelFormDescription, PanelFormField, PanelFormValues } from "@ont
 import { AGENT_DEFINITION } from "@ontomato/contracts/platform-object-types";
 import { USER } from "@ontomato/contracts/panel-client-requests";
 import { randomId } from "@ontomato/contracts/random-id";
-import { mountDirectPanel } from "../../../../../packages/apps-sdk/src/panel/direct-mount";
+import { mountDirectPanel } from "@ontomato/panel-runtime/core/direct-mount";
 import { directRun, noOperations } from "./panel-frame";
 
 /*
