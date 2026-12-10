@@ -1,7 +1,8 @@
 import { getLocale, resolveLocale } from "../../i18n";
-import type { PanelImpactInspector, PanelOperationAvailability, PanelOperationHost, PanelRecordTarget, SinglePanelOperationOutcome } from "./server-operations";
+import type { PanelImpactInspector, PanelOperationAvailability, PanelOperationHost, PanelRecordTarget, PanelWriteServerOperation, SinglePanelOperationOutcome } from "./server-operations";
 import type { RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
 import type { PanelOperationDeclaration } from "@ontomato/contracts/panel-operations";
+import type { panelOwnerReceiptSchema } from "@ontomato/contracts/panel-agent";
 import type { HttpError } from "../../utils/errors";
 import type { z } from "zod";
 
@@ -20,7 +21,9 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
   objectType: string;
   labelKey: string;
   requestErrorKey?: string;
-  call?: { name: string; refusalCode?: string; refusal?: string };
+  call?: { name: string; refusalCode?: string; refusal?: string; response?: "ownerReceipt" };
+  candidatePreview?: true;
+  targetKey?: { format: "uuid" } | { const: string };
   targetLabelCall?: string;
   targetErrorKey?: string;
   trimInput?: readonly string[];
@@ -73,9 +76,8 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
   };
   result?: {
     value?: RuntimeJsonObject;
+    valueField?: string;
     fields?: string[];
-    objectTypes: string[];
-    objects: AffectedIdentity[];
     created?: AffectedIdentity;
     message?: { key: string; params?: Record<string, { from: string; emptyKey?: string }> };
     removed?: AffectedIdentity[];
@@ -84,7 +86,10 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
     includeType?: { from: string; objectType: string; addType?: string };
     messageFromList?: { field: string; key: string; parameter: string; separator: string };
     download?: { from: string; titleKey: string; summaryKey: string };
-  };
+  } & (
+    | { objectTypes: string[]; objects: AffectedIdentity[] }
+    | { objectTypes?: never; objects?: never }
+  );
   /** The owning service supplies a composite result when it needs facts outside the Java owner. */
   special?: { implementation: string; reason: string };
 }
@@ -98,7 +103,9 @@ export function operationTextFor(locales: Record<string, Record<string, string>>
   };
 }
 
-type RecordCall = (host: PanelOperationHost, target: PanelRecordTarget, input: Record<string, unknown>) => Promise<void | RuntimeJsonObject>;
+export type PanelOwnerReceipt = z.infer<typeof panelOwnerReceiptSchema>;
+type RecordCall = (host: PanelOperationHost, target: PanelRecordTarget, input: Record<string, unknown>,
+  intentId: string) => Promise<void | RuntimeJsonObject | PanelOwnerReceipt>;
 export interface OwnerOperationCalls {
   reads?: Record<string, import("./server-operations").PanelReadServerOperation["execute"]>;
   writes: Record<string, RecordCall>;
@@ -114,6 +121,8 @@ export interface OperationOwner {
   calls?: OwnerOperationCalls;
   /** Native write input schemas by operation ID when the owner already validates the boundary in Zod. */
   inputSchemas?: Readonly<Record<string, z.ZodType<Record<string, unknown>>>>;
+  resultSchemas?: Readonly<Record<string, z.ZodTypeAny>>;
+  formHooks?: Readonly<Record<string, Pick<Extract<PanelWriteServerOperation, { kind: "form.save" }>, "draftInput" | "projectResult">>>;
 }
 
 export type BoundOperation = DeclaredOperation & Pick<OperationOwner, "text" | "calls">;

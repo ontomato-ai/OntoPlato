@@ -23,7 +23,7 @@ import { modelSettingsServerOperations } from "../admin/model-settings-panel";
 import { externalMcpServerOperations } from "../mcp/external-mcp-panel";
 import { feedbackExportOwner } from "../admin/feedback-export-operation";
 import { m6ServerOperations } from "../action/panel-operations";
-import { agentDefinitionOperations } from "./agent-definition-operations";
+import { agentDefinitionOperationOwner } from "../assistant/definition-operation-owner";
 import { m7ServerOperations } from "../business-knowledge/panel-operations";
 import { m5ServerOperations } from "../metric-function/panel-operations";
 import { objectDetailOperationOwner } from "./object-detail-operation-owner";
@@ -257,10 +257,10 @@ const operationOwners: OperationOwner[] = [
   dashboardOperationOwner,
   objectDetailOperationOwner,
   feedbackExportOwner,
+  agentDefinitionOperationOwner,
 ];
 
 const registrations: readonly PanelServerOperation[] = [
-  ...agentDefinitionOperations,
   ...dataAdaptersServerOperations,
   ...modelSettingsServerOperations,
   ...externalMcpServerOperations,

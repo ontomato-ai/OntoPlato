@@ -8,15 +8,11 @@ import { zhCN } from "../locales/zh-CN";
 import { zhTW } from "../locales/zh-TW";
 
 it.each(Object.entries({ "zh-CN": zhCN, "zh-TW": zhTW, ja, ar, fr, de, it: italian }))(
-  "provides localized agent grant messages in %s",
+  "provides localized agent definition messages in %s",
   (_locale, messages) => {
     for (const key of [
       "platformOntology.typeDetails.agentDefinition.rules",
-      "panels.agentForm.editReadOnly",
       "panels.agentForm.systemReadOnly",
-      "panels.agentDefinition.grant",
-      "panels.agentDefinition.revoke",
-      "panels.agentDefinition.share",
     ] as const) {
       expect(messages[key].trim()).not.toBe("");
     }

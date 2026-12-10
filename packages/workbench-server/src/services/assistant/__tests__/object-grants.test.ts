@@ -17,7 +17,7 @@ vi.mock("../../../identity/management", () => ({
 }));
 
 const { assistantService } = await import("../service");
-const { agentDefinitionOperations } = await import("../../product-panels/agent-definition-operations");
+const { registeredRecordWrite } = await import("../../product-panels/__tests__/registered-operations-fixture");
 
 const id = "11111111-1111-4111-8111-111111111111";
 const owner = { domainId: "domain", userId: "editor" };
@@ -28,7 +28,7 @@ const host: PanelOperationHost = {
   initiator: actor, executor: actor,
   request: vi.fn(), requestWorkbench: vi.fn(),
 };
-const [, , grant, revoke, share] = agentDefinitionOperations;
+const [grant, revoke, share] = ["agents.grant", "agents.revoke", "agents.share"].map(registeredRecordWrite);
 const policy = { policyId: "analyst-policy" };
 const definition = {
   target: { domainId: owner.domainId, kind: "AGENT", id },
@@ -64,7 +64,7 @@ it.each([
   ["view", "VIEW"],
   ["use", "USE"],
 ])("sends the %s level as one policy replacement", async (verb, level) => {
-  await expect(grant.execute(host, target, { ...policy, verb })).resolves.toMatchObject({
+  await expect(grant.execute(host, target, { ...policy, verb }, id)).resolves.toMatchObject({
     kind: "success", affected: { objects: [{ objectType: AGENT_DEFINITION, primaryKey: id }] },
   });
   expect(mocks.post.mock.calls).toEqual([
@@ -73,8 +73,8 @@ it.each([
 });
 
 it("revokes the complete policy level and writes domain sharing separately", async () => {
-  await expect(revoke.execute(host, target, policy)).resolves.toMatchObject({ kind: "success" });
-  await expect(share.execute(host, target, { shared: false })).resolves.toMatchObject({ kind: "success" });
+  await expect(revoke.execute(host, target, policy, id)).resolves.toMatchObject({ kind: "success" });
+  await expect(share.execute(host, target, { shared: false }, id)).resolves.toMatchObject({ kind: "success" });
   expect(mocks.post.mock.calls.map(([operation, , body]) => [operation, body])).toEqual([
     [agentLevel, { ...definition, ...policy, level: null }],
     [domainUse, { ...definition, shared: false }],
@@ -83,9 +83,9 @@ it("revokes the complete policy level and writes domain sharing separately", asy
 
 it("propagates the policy owner's edit refusal on mutations", async () => {
   mocks.post.mockRejectedValue(new HttpError(403, "Edit permission required", "FORBIDDEN"));
-  await expect(grant.execute(host, target, { ...policy, verb: "use" })).resolves.toMatchObject({ kind: "refusal", code: "FORBIDDEN" });
-  await expect(revoke.execute(host, target, policy)).resolves.toMatchObject({ kind: "refusal", code: "FORBIDDEN" });
-  await expect(share.execute(host, target, { shared: true })).resolves.toMatchObject({ kind: "refusal", code: "FORBIDDEN" });
+  await expect(grant.execute(host, target, { ...policy, verb: "use" }, id)).resolves.toMatchObject({ kind: "refusal", code: "FORBIDDEN" });
+  await expect(revoke.execute(host, target, policy, id)).resolves.toMatchObject({ kind: "refusal", code: "FORBIDDEN" });
+  await expect(share.execute(host, target, { shared: true }, id)).resolves.toMatchObject({ kind: "refusal", code: "FORBIDDEN" });
   expect(mocks.post.mock.calls.map(([operation, , body]) => [operation, body])).toEqual([
     [agentLevel, { ...definition, ...policy, level: "USE" }],
     [agentLevel, { ...definition, ...policy, level: null }],
