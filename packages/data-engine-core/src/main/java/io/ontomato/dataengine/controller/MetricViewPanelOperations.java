@@ -38,12 +38,13 @@ public final class MetricViewPanelOperations {
         var selected = of("source", "input", "input", "metric");
         var draft = of("source", "draft");
         var record = request("/metricView/queryById", "METRIC_VIEW_UNAVAILABLE", "targetReadFailed")
-                .fluentPut("labelField", "name");
+                .fluentPut("labelField", "name").fluentPut("allowEmptyLabel", true);
 
         var saveInput = PanelOperationSchemas.formSaveInput();
         saveInput.getJSONObject("properties").putAll(of("publicationAccess", publicationAccess(), "explanationRef", key()));
         var save = operation(TYPE + ".save", "save", "form.save", "write", false, draft, saveInput, saved)
                 .fluentPut("create", true)
+                .fluentPut("trimInput", List.of("/publicationAccess/policyId"))
                 .fluentPut("request", request(SAVE_PATH, "METRIC_VIEW_SAVE_FAILED", "saveFailed")
                         .fluentPut("body", "call").fluentPut("validationErrorStatus", 400))
                 .fluentPut("result", of("objects", List.of(savedId), "objectTypes", related));

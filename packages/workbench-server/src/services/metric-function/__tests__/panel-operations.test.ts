@@ -3,12 +3,9 @@ import {
   DELETE_FUNCTION, DELETE_METRIC_VIEW, EXPLAIN_FUNCTION_DRAFT, FUNCTION, METRIC_VIEW, RE_EXPLAIN_FUNCTION,
   SET_METRIC_VIEW_STATUS, TEST_EXECUTE_METRIC_VIEW, TEST_METRIC_VIEW,
 } from "@ontomato/contracts/panel-client-requests";
-import { en } from "../../../i18n/locales/en";
-import { operationDeclaration, type PanelBatchCalls, type PanelOperationHost } from "../../product-panels/server-operations";
-import { declaredServerOperation } from "../../product-panels/declared-operation-executor";
-import type { DeclaredOperation } from "../../product-panels/owner-operation";
+import { panelServerOperation, type PanelBatchCalls, type PanelOperationHost, type PanelOperationTarget,
+  type PanelReadServerOperation } from "../../product-panels/server-operations";
 import { ready, refusalsOf } from "../../product-panels/__tests__/availability-fixture";
-import { m5ServerOperations } from "../panel-operations";
 import { reExplainPollOptions } from "../re-explain-job";
 
 /*
@@ -19,19 +16,41 @@ import { reExplainPollOptions } from "../re-explain-job";
 
 // The impact descriptions read their localized summaries through the installed English pack.
 
-type M5Operation = (typeof m5ServerOperations)[number];
-const write = (handlerRef: string) =>
-  m5ServerOperations.find((item): item is Extract<M5Operation, { effect: "write" }> =>
-    item.effect === "write" && item.handlerRef === handlerRef)!;
-const action = (handlerRef: string) =>
-  m5ServerOperations.find((item): item is Extract<M5Operation, { effect: "write"; kind: "action"; batch: false }> =>
-    item.effect === "write" && item.kind === "action" && item.batch === false && item.handlerRef === handlerRef)!;
-const batchAction = (handlerRef: string) =>
-  m5ServerOperations.find((item): item is Extract<M5Operation, { effect: "write"; kind: "action"; batch: true }> =>
-    item.effect === "write" && item.kind === "action" && item.batch === true && item.handlerRef === handlerRef)!;
-const read = (handlerRef: string) =>
-  m5ServerOperations.find((item): item is Extract<M5Operation, { effect: "read" }> =>
-    item.effect === "read" && item.handlerRef === handlerRef)!;
+function write(id: string) {
+  const handler = panelServerOperation(id);
+  if (handler.kind !== "form.save") throw new Error("Expected a form operation");
+  return { ...handler, execute: (host: PanelOperationHost, target: PanelOperationTarget, input: Record<string, unknown>) =>
+    handler.execute(host, target, handler.inputSchema.parse(input), "test-intent") };
+}
+
+function action(id: string) {
+  const handler = panelServerOperation(id);
+  if (handler.effect !== "write" || handler.kind !== "action" || handler.batch || !handler.targetLabel)
+    throw new Error("Expected a targeted single action");
+  return { ...handler, targetLabel: handler.targetLabel,
+    execute: (host: PanelOperationHost, target: PanelOperationTarget, input: Record<string, unknown> = {}) =>
+      handler.execute(host, target, handler.inputSchema.parse(input), "test-intent") };
+}
+
+function batchAction(id: string) {
+  const handler = panelServerOperation(id);
+  if (handler.effect !== "write" || handler.kind !== "action" || !handler.batch) throw new Error("Expected a batch action");
+  return { ...handler, execute: (host: PanelOperationHost, target: PanelOperationTarget, input: Record<string, unknown>) =>
+    handler.execute(host, target, handler.inputSchema.parse(input), "test-intent"),
+  executeBatch: (host: PanelOperationHost, calls: PanelBatchCalls) => {
+    const parse = (call: PanelBatchCalls[number]) => ({ ...call, input: handler.inputSchema.parse(call.input) });
+    return handler.executeBatch(host, [parse(calls[0]), ...calls.slice(1).map(parse)], "test-intent");
+  } };
+}
+
+function read(id: string) {
+  const handler = panelServerOperation(id);
+  if (handler.effect !== "read") throw new Error("Expected a read operation");
+  return { ...handler, async execute(host: PanelOperationHost, call: Parameters<PanelReadServerOperation["execute"]>[1]) {
+    handler.targetSchema.parse(call.target);
+    return handler.execute(host, { ...call, input: handler.inputSchema.parse(call.input) });
+  } };
+}
 
 const actor = { owner: { domainId: "d", userId: "U" }, credentials: { token: "U-token", locale: "en" } };
 
@@ -75,29 +94,27 @@ describe("metric and function panel server operations", () => {
       kind: "success", data: { id: "m1", name: "Revenue 2" },
       affected: { objects: [{ objectType: METRIC_VIEW, primaryKey: "m1" }], objectTypes: [METRIC_VIEW, FUNCTION] },
     });
-    expect(sent[0]?.path).toBe("/api/data-query/metricView/save");
+    expect(sent[0]?.path).toBe("/api/data-query/metricView/panel/save");
     expect(sent[0]?.init.method).toBe("POST");
-    expect(JSON.parse(String(sent[0]?.init.body))).toEqual({ name: "Revenue 2", bindings: [], id: "m1" });
+    expect(JSON.parse(String(sent[0]?.init.body))).toEqual({ target: metricTarget, input: { values: { name: "Revenue 2", bindings: [] } } });
   });
 
   it("binds a metric save to its target and refuses another id", async () => {
     const operation = write(`${METRIC_VIEW}.save`);
-    const rejected = hostWith(() => Response.json({ success: true, data: { id: "m1", name: "Revenue" } }));
+    const rejected = hostWith(() => Response.json({ success: false, code: "TARGET_ID_MISMATCH", message: "The values name another object" }, { status: 400 }));
     await expect(operation.execute(rejected.host, metricTarget, { values: { id: "m2", name: "Revenue" } }))
       .rejects.toMatchObject({ status: 400, code: "TARGET_ID_MISMATCH" });
     await expect(operation.execute(rejected.host, { kind: "draft" }, { values: { id: "m1", name: "Revenue" } }))
       .rejects.toMatchObject({ status: 400, code: "TARGET_ID_MISMATCH" });
-    expect(rejected.sent).toHaveLength(0);
-
     const updated = hostWith(() => Response.json({ success: true, data: { id: "m1", name: "Revenue" } }));
     await operation.execute(updated.host, metricTarget, { values: { name: "Revenue" } });
-    expect(JSON.parse(String(updated.sent[0]?.init.body))).toEqual({ name: "Revenue", id: "m1" });
+    expect(JSON.parse(String(updated.sent[0]?.init.body))).toEqual({ target: metricTarget, input: { values: { name: "Revenue" } } });
 
     const created = hostWith(() => Response.json({ success: true, data: { id: "m-new", name: "Revenue" } }));
     await expect(operation.execute(created.host, { kind: "draft" }, { values: { name: "Revenue" } })).resolves.toMatchObject({
       kind: "success", created: { objectType: METRIC_VIEW, primaryKey: "m-new" },
     });
-    expect(JSON.parse(String(created.sent[0]?.init.body))).toEqual({ name: "Revenue" });
+    expect(JSON.parse(String(created.sent[0]?.init.body))).toEqual({ target: { kind: "draft" }, input: { values: { name: "Revenue" } } });
   });
 
   it("turns a metric owner refusal into a refusal", async () => {
@@ -130,7 +147,7 @@ describe("metric and function panel server operations", () => {
     const metric = hostWith(() => Response.json({ success: true, data: { id: "m1", name: "Revenue" } }));
     await write(`${METRIC_VIEW}.save`).execute(metric.host, metricTarget,
       { values: { description: "Weekly" }, submittedFields: ["/description"] });
-    expect(JSON.parse(String(metric.sent[0]?.init.body))).toEqual({ description: "Weekly", id: "m1", submittedFields: ["/description"] });
+    expect(JSON.parse(String(metric.sent[0]?.init.body))).toEqual({ target: metricTarget, input: { values: { description: "Weekly" }, submittedFields: ["/description"] } });
 
     const fn = hostWith(() => Response.json({ success: true, data: { id: "f1", name: "Revenue query" } }));
     await write(`${FUNCTION}.save`).execute(fn.host, functionTarget, { values: { name: "Revenue query" } });
@@ -144,10 +161,10 @@ describe("metric and function panel server operations", () => {
       submittedFields: ["/status", "/publicationAccess/kind", "/publicationAccess/policyId"],
     });
     expect(JSON.parse(String(fromForm.sent[0]?.init.body))).toEqual({
-      id: "m1",
-      status: "PUBLISHED",
-      publicationAccess: { kind: "policy", policyId: "pol-1" },
-      submittedFields: ["/status", "/publicationAccess/kind", "/publicationAccess/policyId"],
+      target: metricTarget, input: {
+        values: { status: "PUBLISHED", publicationAccess: { kind: "policy", policyId: "pol-1" } },
+        submittedFields: ["/status", "/publicationAccess/kind", "/publicationAccess/policyId"],
+      },
     });
 
     const fromTopLevel = hostWith(() => Response.json({ success: true, data: { id: "m1", name: "Revenue" } }));
@@ -157,10 +174,9 @@ describe("metric and function panel server operations", () => {
       submittedFields: ["/status"],
     });
     expect(JSON.parse(String(fromTopLevel.sent[0]?.init.body))).toEqual({
-      id: "m1",
-      status: "PUBLISHED",
-      publicationAccess: { kind: "domain" },
-      submittedFields: ["/status"],
+      target: metricTarget, input: {
+        values: { status: "PUBLISHED" }, publicationAccess: { kind: "domain" }, submittedFields: ["/status"],
+      },
     });
   });
 
@@ -222,15 +238,16 @@ describe("metric and function panel server operations", () => {
 
   it("describes the metric delete impact with the bindings it takes along", async () => {
     const operation = action(DELETE_METRIC_VIEW);
-    const { host, sent } = hostWith(() =>
-      Response.json({ success: true, data: { name: "Revenue", bindings: [{ chartId: "c1" }, { chartId: "c2" }] } }));
-    expect(await operation.inspectImpact!.inspect({ ...host, locale: "en" }, [{ target: metricTarget, input: {} }])).toEqual({
+    const impact = {
       summary: "This deletes the selected metric, together with its bindings (2 in total).",
       objects: [{ target: { objectType: METRIC_VIEW, primaryKey: "m1" }, label: "Revenue" }],
       total: 1,
-    });
-    expect(sent[0]?.path).toBe("/api/data-query/metricView/queryById");
-    expect(JSON.parse(String(sent[0]?.init.body))).toEqual({ id: "m1" });
+    };
+    const { host, sent } = hostWith(() => Response.json({ success: true, data: impact }));
+    const calls = [{ target: metricTarget, input: {} }];
+    expect(await operation.inspectImpact!.inspect({ ...host, locale: "en" }, calls)).toEqual(impact);
+    expect(sent[0]?.path).toBe("/api/data-query/metricView/panel/delete/inspect");
+    expect(JSON.parse(String(sent[0]?.init.body))).toEqual({ calls });
   });
 
   it("fails the metric delete impact with the owner's reason", async () => {
@@ -241,6 +258,20 @@ describe("metric and function panel server operations", () => {
     const outage = hostWith(() => Response.json({ message: "Owner unavailable" }, { status: 503 }));
     await expect(operation.inspectImpact!.inspect(outage.host, [{ target: metricTarget, input: {} }]))
       .rejects.toMatchObject({ status: 503, message: "Owner unavailable", code: "METRIC_VIEW_UNAVAILABLE" });
+  });
+
+  it("preserves coded and empty-body 403 responses from the delete impact owner", async () => {
+    const operation = action(DELETE_METRIC_VIEW);
+    const calls = [{ target: metricTarget, input: {} }];
+    const forbidden = hostWith(() => Response.json({
+      error: { code: "OBJECT_FORBIDDEN", message: "Read denied" },
+    }, { status: 403 }));
+    await expect(operation.inspectImpact!.inspect(forbidden.host, calls))
+      .rejects.toMatchObject({ status: 403, code: "OBJECT_FORBIDDEN", message: "Read denied" });
+
+    const empty = hostWith(() => new Response(null, { status: 403 }));
+    await expect(operation.inspectImpact!.inspect(empty.host, calls))
+      .rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
   });
 
   it("changes one metric's publication status and returns the saved metric", async () => {
@@ -263,44 +294,8 @@ describe("metric and function panel server operations", () => {
     expect(JSON.parse(String(changed.sent[0]?.init.body))).toEqual({ ids: ["m1"], status: "PUBLISHED" });
   });
 
-  it("keeps different publication audiences separate in a status batch", async () => {
+  it("groups normalized publication audiences and associates each receipt with its metric", async () => {
     const operation = batchAction(SET_METRIC_VIEW_STATUS);
-    const secondMetric = { ...metricTarget, primaryKey: "m2" };
-    const answer = hostWith((_path, init) => {
-      const body = JSON.parse(String(init.body));
-      return Response.json({ success: true, data: { items: body.ids.map((id: string) => ({
-        id, outcome: "success", data: { id, status: "PUBLISHED" },
-      })) } });
-    });
-    const domain = { kind: "domain" };
-    const policy = { kind: "policy", policyId: "reviewers" };
-    const result = await operation.executeBatch(answer.host, [
-      { target: metricTarget, input: { status: "PUBLISHED", publicationAccess: domain } },
-      { target: secondMetric, input: { status: "PUBLISHED", publicationAccess: policy } },
-    ]);
-    expect(result.kind).toBe("batch");
-    expect(answer.sent.map(({ init }) => JSON.parse(String(init.body)))).toEqual([
-      { ids: ["m1"], status: "PUBLISHED", publicationAccess: domain },
-      { ids: ["m2"], status: "PUBLISHED", publicationAccess: policy },
-    ]);
-  });
-
-  it("matches legacy status batches by normalized audience, target order and receipt", async () => {
-    const legacy = batchAction(SET_METRIC_VIEW_STATUS);
-    const declaration: DeclaredOperation = {
-      ...operationDeclaration(legacy),
-      labelKey: legacy.labelKey, objectType: METRIC_VIEW, permission: [],
-      trimInput: ["/publicationAccess/policyId"],
-      resultSchema: { type: "object", properties: { id: { type: "string", minLength: 1 } }, required: ["id"] },
-      request: {
-        path: "/metricView/setStatus", failureCode: "METRIC_VIEW_STATUS_FAILED", failureKey: "statusFailed",
-        batch: { groupBy: { source: "input" }, idsField: "ids" },
-      },
-      result: { objects: [{ from: "data.id", objectType: METRIC_VIEW }], objectTypes: [METRIC_VIEW] },
-    };
-    const candidate = declaredServerOperation(declaration, { operations: [declaration], text: (_locale, key) => key }, {});
-    if (candidate.effect !== "write" || !candidate.batch) throw new Error("Expected a declared batch write");
-
     const domain = { kind: "domain" };
     const reviewers = { kind: "policy", policyId: "reviewers" };
     const finance = { kind: "policy", policyId: "finance" };
@@ -314,8 +309,6 @@ describe("metric and function panel server operations", () => {
       call("m3", { publicationAccess: { policyId: " reviewers ", kind: "policy" }, status: "PUBLISHED" }),
       call("m5", { status: "PUBLISHED" }),
     ];
-    const normalize = (entry: PanelBatchCalls[number]) => ({ ...entry, input: candidate.inputSchema.parse(entry.input) });
-    const normalizedCalls: PanelBatchCalls = [normalize(calls[0]), ...calls.slice(1).map(normalize)];
     const answers = (_path: string, init: NonNullable<Parameters<typeof fetch>[1]>) => {
       const { ids } = JSON.parse(String(init.body)) as { ids: string[] };
       if (ids.includes("m4")) return new Response(null, { status: 502 });
@@ -326,22 +319,26 @@ describe("metric and function panel server operations", () => {
       });
       return Response.json({ success: true, data: { items } });
     };
-    const previous = hostWith(answers);
     const declared = hostWith(answers);
-    const previousOutcome = await legacy.executeBatch(previous.host, calls);
-    const declaredOutcome = await candidate.executeBatch(declared.host, normalizedCalls, "test-intent");
-    const requests = (sent: typeof declared.sent) => sent.map(({ path, init }) => [path, JSON.parse(String(init.body))]);
-    expect(requests(declared.sent)).toEqual(requests(previous.sent));
+    const outcome = await operation.executeBatch(declared.host, calls);
     expect(declared.sent.map(({ init }) => JSON.parse(String(init.body)))).toEqual([
       { ids: ["m1"], status: "PUBLISHED", publicationAccess: domain },
       { ids: ["m2", "m3"], status: "PUBLISHED", publicationAccess: reviewers },
       { ids: ["m4"], status: "PUBLISHED", publicationAccess: finance },
       { ids: ["m5"], status: "PUBLISHED" },
     ]);
-    expect(declaredOutcome).toEqual(previousOutcome);
+    if (outcome.kind !== "batch") throw new Error("Expected batch receipts");
+    expect(outcome.items.map(item => [item.target.primaryKey, item.outcome.kind])).toEqual([
+      ["m1", "success"], ["m2", "refusal"], ["m4", "unknown"], ["m3", "success"], ["m5", "failure"],
+    ]);
+    expect(outcome.items[1]?.outcome).toMatchObject({ code: "METRIC_VIEW_SYSTEM", message: "System metric" });
+    expect(outcome.items[3]?.outcome).toMatchObject({
+      data: { id: "m3" }, affected: { objects: [{ objectType: METRIC_VIEW, primaryKey: "m3" }], objectTypes: [METRIC_VIEW] },
+    });
+    expect(outcome.items[4]?.outcome).toMatchObject({ code: "METRIC_VIEW_STATUS_FAILED", message: "Store unavailable" });
 
     const offline = hostWith(() => new Response(null, { status: 502 }));
-    expect(await candidate.executeBatch(offline.host, normalizedCalls, "test-intent"))
+    expect(await operation.executeBatch(offline.host, calls))
       .toEqual({ kind: "unknown", message: "Owner request failed: /metricView/setStatus" });
   });
 
@@ -411,7 +408,7 @@ describe("metric and function panel server operations", () => {
   it("answers every call of a status request the owner turns down whole, coded or not", async () => {
     const operation = batchAction(SET_METRIC_VIEW_STATUS);
     const secondMetric = { kind: "object" as const, objectType: METRIC_VIEW, primaryKey: "m2" };
-    const calls = [
+    const calls: PanelBatchCalls = [
       { target: metricTarget, input: { status: "PUBLISHED" } },
       { target: secondMetric, input: { status: "PUBLISHED" } },
     ];
@@ -434,7 +431,7 @@ describe("metric and function panel server operations", () => {
   it("keeps the answered status requests of a batch when another gets no answer, and answers unknown when none does", async () => {
     const operation = batchAction(SET_METRIC_VIEW_STATUS);
     const secondMetric = { kind: "object" as const, objectType: METRIC_VIEW, primaryKey: "m2" };
-    const calls = [
+    const calls: PanelBatchCalls = [
       { target: metricTarget, input: { status: "PUBLISHED" } },
       { target: secondMetric, input: { status: "UNUSED" } },
     ];
@@ -537,20 +534,19 @@ describe("metric and function panel server operations", () => {
     expect(JSON.parse(String(labelled.sent[0]?.init.body))).toEqual({ id: "f1" });
   });
 
-  it("tests a metric draft with the chosen parameter values written into its parameter definitions", async () => {
+  it("passes the draft and chosen parameter values to the Markdown owner", async () => {
     const operation = read(TEST_METRIC_VIEW);
     expect(operation.target).toEqual({ source: "draft" });
     const draft = { name: "Revenue", function: { parameters: [
       { name: "year", type: "TYPE_NUMBER", value: 2025 }, { name: "region", type: "TYPE_STRING", value: "east" },
     ] } };
-    const tested = hostWith(() => Response.json({ success: true, data: { md: "| total |\n| 9 |" } }));
+    const tested = hostWith(() => Response.json({ success: true, data: { kind: "markdown", markdown: "| total |\n| 9 |" } }));
     expect(await operation.execute(tested.host, { target: metricTarget, input: { draft, parameters: { year: 2026 } } }))
       .toEqual({ kind: "markdown", markdown: "| total |\n| 9 |" });
-    expect(tested.sent[0]?.path).toBe("/api/data-query/metricView/test");
-    expect(JSON.parse(String(tested.sent[0]?.init.body)).function.parameters).toEqual([
-      { name: "year", type: "TYPE_NUMBER", value: 2026 }, { name: "region", type: "TYPE_STRING", value: "east" },
-    ]);
-    expect(draft.function.parameters[0]?.value).toBe(2025);
+    expect(tested.sent[0]?.path).toBe("/api/data-query/metricView/panel/test");
+    expect(JSON.parse(String(tested.sent[0]?.init.body))).toEqual({
+      target: metricTarget, input: { draft, parameters: { year: 2026 } },
+    });
 
     const refused = hostWith(() => Response.json({ success: false, message: "DSL error at answer.steps", code: "PREVIEW_WRITE_FORBIDDEN" }));
     await expect(operation.execute(refused.host, { target: { kind: "draft" }, input: { draft, parameters: {} } }))
@@ -558,43 +554,59 @@ describe("metric and function panel server operations", () => {
     const plainRefusal = hostWith(() => Response.json({ success: false, message: "Read Function not found" }));
     await expect(operation.execute(plainRefusal.host, { target: metricTarget, input: { draft, parameters: {} } }))
       .rejects.toMatchObject({ status: 422, code: "METRIC_VIEW_TEST_REFUSED" });
+    const noReason = hostWith(() => Response.json({ success: false, code: "PREVIEW_WRITE_FORBIDDEN" }));
+    await expect(operation.execute({ ...noReason.host, locale: "zh-CN" }, { input: { draft, parameters: {} } }))
+      .rejects.toMatchObject({ status: 422, code: "PREVIEW_WRITE_FORBIDDEN", message: "指标服务拒绝了试运行请求" });
   });
 
   it("reads a trial's own input from a read call that names no target, and refuses input it cannot read", async () => {
     const draft = { name: "Revenue", function: { parameters: [] } };
-    const tested = hostWith(() => Response.json({ success: true, data: { md: "ok" } }));
+    const tested = hostWith(() => Response.json({ success: true, data: { kind: "markdown", markdown: "ok" } }));
     expect(await read(TEST_METRIC_VIEW).execute(tested.host, { input: { draft, parameters: {} } }))
       .toEqual({ kind: "markdown", markdown: "ok" });
-    const ran = hostWith(() => Response.json({ success: true, data: [] }));
+    const ran = hostWith(() => Response.json({ success: true, data: { kind: "json", value: [] } }));
     expect(await read(TEST_EXECUTE_METRIC_VIEW).execute(ran.host, { input: { draft, parameters: { year: 2026 }, bindingId: "b1" } }))
       .toEqual({ kind: "json", value: [] });
-    expect(JSON.parse(String(ran.sent[0]?.init.body))).toEqual({ metricView: draft, param: { year: 2026 }, bindingId: "b1" });
+    expect(JSON.parse(String(ran.sent[0]?.init.body))).toEqual({ target: null, input: { draft, parameters: { year: 2026 }, bindingId: "b1" } });
 
     const unread = hostWith(() => Response.json({ success: true, data: { md: "never" } }));
     await expect(read(TEST_METRIC_VIEW).execute(unread.host, { input: { parameters: {} } })).rejects.toThrow();
     expect(unread.sent).toEqual([]);
+    for (const id of [TEST_METRIC_VIEW, TEST_EXECUTE_METRIC_VIEW]) {
+      const target = read(id).targetSchema;
+      expect(target.safeParse(undefined).success).toBe(true);
+      expect(target.safeParse({ kind: "draft" }).success).toBe(true);
+      expect(target.safeParse(metricTarget).success).toBe(true);
+      expect(target.safeParse(null).success).toBe(false);
+      expect(target.safeParse(functionTarget).success).toBe(false);
+    }
   });
 
   it("runs a metric draft for JSON with its parameters and binding, and keeps a truncated run marked", async () => {
     const operation = read(TEST_EXECUTE_METRIC_VIEW);
     const draft = { id: "m1", name: "Revenue", function: { parameters: [] } };
-    const complete = hostWith(() => Response.json({ success: true, data: [{ total: 9 }] }));
+    const complete = hostWith(() => Response.json({ success: true, data: { kind: "json", value: [{ total: 9 }] } }));
     expect(await operation.execute(complete.host, { target: metricTarget, input: { draft, parameters: { year: 2026 }, bindingId: "b1" } }))
       .toEqual({ kind: "json", value: [{ total: 9 }] });
-    expect(complete.sent[0]?.path).toBe("/api/data-query/metricView/testExecute");
-    expect(JSON.parse(String(complete.sent[0]?.init.body))).toEqual({ metricView: draft, param: { year: 2026 }, bindingId: "b1" });
+    expect(complete.sent[0]?.path).toBe("/api/data-query/metricView/panel/testExecute");
+    expect(JSON.parse(String(complete.sent[0]?.init.body))).toEqual({ target: metricTarget, input: { draft, parameters: { year: 2026 }, bindingId: "b1" } });
 
     const truncated = hostWith(() => Response.json({
-      success: true, data: [{ total: 9 }], truncated: true, rowLimit: 20000, truncationHint: "Narrow the time range",
+      success: true, data: { kind: "json", value: [{ total: 9 }], truncation: { rowLimit: 20000, hint: "Narrow the time range" } },
     }));
     expect(await operation.execute(truncated.host, { target: metricTarget, input: { draft, parameters: {} } })).toEqual({
       kind: "json", value: [{ total: 9 }], truncation: { rowLimit: 20000, hint: "Narrow the time range" },
     });
-    expect(JSON.parse(String(truncated.sent[0]?.init.body))).toEqual({ metricView: draft, param: {} });
+    expect(JSON.parse(String(truncated.sent[0]?.init.body))).toEqual({ target: metricTarget, input: { draft, parameters: {} } });
 
     const refused = hostWith(() => Response.json({ success: false, message: "Executable read metric not found" }));
     await expect(operation.execute(refused.host, { target: metricTarget, input: { draft, parameters: {} } }))
       .rejects.toMatchObject({ status: 422, code: "METRIC_VIEW_TEST_EXECUTE_REFUSED", message: "Executable read metric not found" });
+    const forbidden = hostWith(() => Response.json({
+      error: { code: "OBJECT_FORBIDDEN", message: "Edit denied" },
+    }, { status: 403 }));
+    await expect(operation.execute(forbidden.host, { target: metricTarget, input: { draft, parameters: {} } }))
+      .rejects.toMatchObject({ status: 403, code: "OBJECT_FORBIDDEN", message: "Edit denied" });
   });
 
   it("forwards optional explanationRef when saving a function or metric view and strips null", async () => {
@@ -612,7 +624,7 @@ describe("metric and function panel server operations", () => {
       values: { name: "Revenue", bindings: [] },
       explanationRef: "run-456",
     });
-    expect(JSON.parse(String(mvHost.sent[0]?.init.body))).toMatchObject({ id: "m1", explanationRef: "run-456" });
+    expect(JSON.parse(String(mvHost.sent[0]?.init.body))).toMatchObject({ target: metricTarget, input: { explanationRef: "run-456" } });
 
     const clearedHost = hostWith(() => Response.json({ success: true, data: { id: "f1", name: "Headcount" } }));
     await fnSave.execute(clearedHost.host, functionTarget, {
@@ -820,7 +832,9 @@ describe("metric and function panel server operations", () => {
   });
 
   it("declares each operation with its effect, result and target", () => {
-    expect(m5ServerOperations.map(({ handlerRef, effect, batch, kind, ...rest }) =>
+    const ids = [`${METRIC_VIEW}.save`, DELETE_METRIC_VIEW, SET_METRIC_VIEW_STATUS, `${FUNCTION}.save`,
+      DELETE_FUNCTION, RE_EXPLAIN_FUNCTION, EXPLAIN_FUNCTION_DRAFT, TEST_METRIC_VIEW, TEST_EXECUTE_METRIC_VIEW];
+    expect(ids.map(panelServerOperation).map(({ handlerRef, effect, batch, kind, ...rest }) =>
       ({
         handlerRef, effect, batch, kind,
         targetInput: "targetInput" in rest ? rest.targetInput : undefined,

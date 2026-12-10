@@ -211,9 +211,13 @@ function declaredImpact(operation: BoundOperation): PanelImpactInspector | undef
       const included = condition ? calls.filter(call => call.input[condition.field] === condition.equals) : calls;
       if (included.length === 0) return null;
       const body = { calls: included };
-      const data = impact.httpErrors
-        ? await readDeclaredOwner(operation, host, impact, body)
-        : await readImpact(host, impact.path, body);
+      const data = impact.httpErrors === "ownerRecord"
+        ? await ownerReadPost(host, impact.path, body, {
+            code: impact.failureCode, unavailable: operation.text(host.locale, impact.failureKey),
+          })
+        : impact.httpErrors
+          ? await readDeclaredOwner(operation, host, impact, body)
+          : await readImpact(host, impact.path, body);
       const schema = impact.nullable ? panelOperationImpactSchema.nullable() : panelOperationImpactSchema;
       return schema.parse(data);
     },
