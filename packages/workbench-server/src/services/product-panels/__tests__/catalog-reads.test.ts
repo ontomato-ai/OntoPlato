@@ -272,7 +272,7 @@ it.each([["author-panel", true], ["editor-panel", true], ["reader-panel", false]
     const record = panelRecordSchema.parse(await adapter.record(id));
     const diagnostic = {
       unavailable: true, unavailableReason: expect.stringContaining("manifest.events"),
-      canEdit: false, canGrant: false, canDelete, isTemplate: false, domainShared: false, hiddenUsedByCount: 0,
+      canEdit: false, canViewPermissions: false, canDelete, isTemplate: false, hiddenUsedByCount: 0,
     };
     expect(record).toMatchObject({
       primaryKey: id, className: PRODUCT_PANEL, label: id, subtitle: expect.stringContaining("manifest.events"),

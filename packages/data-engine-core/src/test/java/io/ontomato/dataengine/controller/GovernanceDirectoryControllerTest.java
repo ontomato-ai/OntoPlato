@@ -145,7 +145,8 @@ class GovernanceDirectoryControllerTest {
         when(store.targetObjectGrants("domain", "fn", functionKinds)).thenReturn(List.of(
             new ObjectGrant("policy", new ObjectTarget("domain", Kind.WRITE_FUNCTION, "fn"), Verb.EDIT, null)));
         doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN)).when(management).require(subject, AuthorizationPolicies.READ);
-        assertEquals(List.of(new AuthorizationPolicyGovernanceController.PolicyGrantFact("policy", Kind.WRITE_FUNCTION, "fn", Verb.EDIT, null)),
+        assertEquals(List.of(new AuthorizationPolicyGovernanceController.PolicyGrantFact(
+                "policy", Kind.WRITE_FUNCTION, "fn", Verb.EDIT, null, "Edit", null)),
             objectReads.ontologyPolicyObjectGrants().handler().read(subject, functionScope));
         var objectPolicies = objectReads.ontologyObjectGrantPolicies(policyDirectory, management).handler();
         assertEquals(403, assertThrows(ResponseStatusException.class, () -> objectPolicies.read(subject, functionScope)).getStatusCode().value());

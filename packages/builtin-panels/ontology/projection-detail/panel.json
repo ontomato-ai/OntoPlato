@@ -49,32 +49,6 @@
           "type": "number"
         }
       },
-      "grantDialog": {
-        "type": {
-          "kind": "scalar",
-          "type": "boolean"
-        },
-        "default": false
-      },
-      "grantPolicy": {
-        "type": {
-          "kind": "object",
-          "objectType": "platform:PermissionPolicy"
-        }
-      },
-      "grantPolicyId": {
-        "type": {
-          "kind": "scalar",
-          "type": "string"
-        }
-      },
-      "grantVerb": {
-        "type": {
-          "kind": "scalar",
-          "type": "string"
-        },
-        "default": "USE"
-      },
       "bindingObjectType": {
         "type": {
           "kind": "object",
@@ -102,7 +76,7 @@
           "record": "record"
         },
         "config": {
-          "statusField": "scope"
+          "statusField": "access"
         },
         "name": "投影详情 · 标题",
         "description": "选中投影的名称、说明、范围状态与权限输出。",
@@ -120,7 +94,6 @@
             "id",
             "component",
             "projectionKind",
-            "scope",
             "access",
             "owner",
             "revision",
@@ -404,154 +377,21 @@
         "description": "展示当前投影的本体依赖与使用方面板关系，并支持弹层放大与点击跳转。",
         "id": "builtin-product-8a3f6d21-4e7c-4b9a-91d2-3c5e7a8b1041"
       },
-      "grantsList": {
-        "component": "ObjectList",
+      "permissions": {
+        "component": "ObjectPermissions",
         "target": "selected",
         "data": {
-          "rows": "grantRows"
+          "detail": "objectPermissions"
         },
         "operations": {
-          "revoke": {
-            "operation": "productProjections.revoke",
-            "target": {
-              "state": "selected"
-            },
-            "params": {
-              "policyId": {
-                "rowField": "policyId"
-              },
-              "verb": {
-                "rowField": "verb"
-              }
-            }
+          "change": {
+            "operation": "permissionPolicies.changeObjectPermission",
+            "type": "platform:PermissionPolicy"
           }
         },
-        "config": {
-          "layout": "table",
-          "searchable": false,
-          "showFooter": false,
-          "fallbackToFirst": false,
-          "emptyText": "grants.none",
-          "columns": [
-            {
-              "key": "label",
-              "labelKey": "grants.policy",
-              "subtitleKey": "subtitle",
-              "minWidth": 180
-            },
-            {
-              "key": "verbLabel",
-              "labelKey": "grants.verb",
-              "kind": "tag",
-              "width": 100
-            }
-          ],
-          "rowActions": {
-            "labelKey": "grants.actions",
-            "width": 96,
-            "align": "right",
-            "maxVisible": 1,
-            "items": [
-              {
-                "kind": "operation",
-                "operation": "revoke",
-                "labelKey": "grants.revoke",
-                "tone": "danger",
-                "when": {
-                  "field": "revocable",
-                  "equals": true
-                }
-              }
-            ]
-          }
-        },
-        "name": "投影详情 · 授权列表",
-        "description": "选中投影的使用与编辑授权记录。",
-        "id": "builtin-product-1f892084-9d70-4e8f-8f61-79b010e7093b"
-      },
-      "policyPicker": {
-        "component": "ReferencePicker",
-        "type": "platform:PermissionPolicy",
-        "data": {
-          "options": "objectPolicyOptions",
-          "selected": "resolve"
-        },
-        "state": {
-          "selected": "grantPolicy"
-        },
-        "config": {
-          "size": "default",
-          "placeholderKey": "grants.selectPolicy"
-        },
-        "id": "builtin-product-266b6aad-efd5-4423-96a6-a15b69dd3e1e"
-      },
-      "grantSubmit": {
-        "component": "OperationButton",
-        "target": "selected",
-        "operation": "productProjections.grant",
-        "operationParams": {
-          "policyId": {
-            "state": "grantPolicyId"
-          },
-          "verb": {
-            "state": "grantVerb"
-          }
-        },
-        "config": {
-          "type": "primary",
-          "labelKey": "grants.submit"
-        },
-        "id": "builtin-product-08b4e814-d81c-4f7f-a072-d360e9baed97"
-      },
-      "shareEnable": {
-        "component": "OperationButton",
-        "target": "selected",
-        "operation": "productProjections.share",
-        "operationParams": {
-          "shared": {
-            "literal": true
-          }
-        },
-        "config": {
-          "size": "small",
-          "labelKey": "grants.enableShare"
-        },
-        "id": "builtin-product-0ccba2cf-6ad1-444c-ab37-4b6225c062b3"
-      },
-      "shareDisable": {
-        "component": "OperationButton",
-        "target": "selected",
-        "operation": "productProjections.share",
-        "operationParams": {
-          "shared": {
-            "literal": false
-          }
-        },
-        "config": {
-          "size": "small",
-          "labelKey": "grants.disableShare"
-        },
-        "id": "builtin-product-e1cc4cff-f5fe-4686-8f92-dac992a994d0"
-      },
-      "shareStatusDesc": {
-        "component": "TypedValue",
-        "target": "selected",
-        "data": {
-          "record": "record"
-        },
-        "config": {
-          "field": "domainShared",
-          "kind": "text",
-          "valueMap": {
-            "true": {
-              "labelKey": "grants.sharedDesc"
-            },
-            "false": {
-              "labelKey": "grants.privateDesc"
-            }
-          }
-        },
-        "id": "builtin-product-2cdafc4f-7552-4d6b-a484-6148a2a35883"
+        "name": "投影详情 · 权限",
+        "description": "集中查看与管理选中投影的本域全员状态与关联对象策略。",
+        "id": "builtin-product-aec2d2d9-fa6d-4c44-b550-4ec7ef78538e"
       },
       "copySubmit": {
         "component": "OperationButton",
@@ -676,7 +516,7 @@
         "tab.overview": "概览与预览",
         "tab.definition": "定义与绑定",
         "tab.usage": "使用方",
-        "tab.grants": "权限与共享",
+        "tab.permissions": "权限",
         "section.summary": "基本信息",
         "section.preview": "原位预览",
         "preview.primaryKeyPlaceholder": "输入对象主键（{objectType}）",
@@ -772,7 +612,7 @@
         "tab.overview": "Overview & preview",
         "tab.definition": "Definition & bindings",
         "tab.usage": "Used by",
-        "tab.grants": "Permissions & sharing",
+        "tab.permissions": "Permissions",
         "section.summary": "Basics",
         "section.preview": "Inline preview",
         "preview.primaryKeyPlaceholder": "Enter primary key ({objectType})",
@@ -868,7 +708,7 @@
         "tab.overview": "概覽與預覽",
         "tab.definition": "定義與綁定",
         "tab.usage": "使用方",
-        "tab.grants": "權限與共享",
+        "tab.permissions": "權限",
         "section.summary": "基本資訊",
         "section.preview": "原位預覽",
         "preview.primaryKeyPlaceholder": "輸入物件主鍵（{objectType}）",
@@ -964,7 +804,7 @@
         "tab.overview": "概要とプレビュー",
         "tab.definition": "定義とバインド",
         "tab.usage": "使用パネル",
-        "tab.grants": "権限と共有",
+        "tab.permissions": "権限",
         "section.summary": "基本情報",
         "section.preview": "インラインプレビュー",
         "preview.primaryKeyPlaceholder": "主キーを入力（{objectType}）",
@@ -1060,7 +900,7 @@
         "tab.overview": "نظرة عامة ومعاينة",
         "tab.definition": "التعريف والارتباطات",
         "tab.usage": "المستخدمون",
-        "tab.grants": "الصلاحيات والمشاركة",
+        "tab.permissions": "الصلاحيات",
         "section.summary": "المعلومات الأساسية",
         "section.preview": "معاينة مباشرة",
         "preview.primaryKeyPlaceholder": "أدخل المفتاح الأساسي ({objectType})",
@@ -1156,7 +996,7 @@
         "tab.overview": "Aperçu",
         "tab.definition": "Définition et liaisons",
         "tab.usage": "Utilisé par",
-        "tab.grants": "Autorisations et partage",
+        "tab.permissions": "Autorisations",
         "section.summary": "Informations générales",
         "section.preview": "Aperçu intégré",
         "preview.primaryKeyPlaceholder": "Saisissez la clé primaire ({objectType})",
@@ -1252,7 +1092,7 @@
         "tab.overview": "Übersicht & Vorschau",
         "tab.definition": "Definition & Bindungen",
         "tab.usage": "Verwendet von",
-        "tab.grants": "Berechtigungen & Freigabe",
+        "tab.permissions": "Berechtigungen",
         "section.summary": "Grunddaten",
         "section.preview": "Direktvorschau",
         "preview.primaryKeyPlaceholder": "Primärschlüssel eingeben ({objectType})",
@@ -1348,7 +1188,7 @@
         "tab.overview": "Panoramica e anteprima",
         "tab.definition": "Definizione e binding",
         "tab.usage": "Usata da",
-        "tab.grants": "Autorizzazioni e condivisione",
+        "tab.permissions": "Autorizzazioni",
         "section.summary": "Informazioni di base",
         "section.preview": "Anteprima integrata",
         "preview.primaryKeyPlaceholder": "Inserisci la chiave primaria ({objectType})",

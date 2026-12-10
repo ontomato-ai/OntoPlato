@@ -114,14 +114,14 @@
               "width": 130
             },
             {
-              "key": "access",
-              "labelKey": "col.access",
+              "key": "myPermission",
+              "labelKey": "col.myPermission",
               "kind": "tag",
-              "width": 96
+              "width": 104
             },
             {
-              "key": "scope",
-              "labelKey": "col.scope",
+              "key": "domainWide",
+              "labelKey": "col.domainWide",
               "kind": "tag",
               "width": 112
             },
@@ -198,10 +198,10 @@
         "col.objectType": "绑定对象",
         "col.empty": "—",
         "col.owner": "所属人",
-        "col.access": "当前权限",
-        "col.scope": "共享范围",
         "col.updatedAt": "更新时间",
-        "list.empty": "没有符合条件的投影"
+        "list.empty": "没有符合条件的投影",
+        "col.domainWide": "本域全员",
+        "col.myPermission": "我的权限"
       },
       "en": {
         "panel.name": "Projections",
@@ -221,10 +221,10 @@
         "col.objectType": "Object type",
         "col.empty": "—",
         "col.owner": "Owner",
-        "col.access": "Access",
-        "col.scope": "Scope",
         "col.updatedAt": "Updated",
-        "list.empty": "No matching projections"
+        "list.empty": "No matching projections",
+        "col.domainWide": "Everyone in domain",
+        "col.myPermission": "My permission"
       },
       "zh-TW": {
         "panel.name": "投影",
@@ -244,10 +244,10 @@
         "col.objectType": "綁定物件",
         "col.empty": "—",
         "col.owner": "所屬人",
-        "col.access": "目前權限",
-        "col.scope": "共享範圍",
         "col.updatedAt": "更新時間",
-        "list.empty": "沒有符合條件的投影"
+        "list.empty": "沒有符合條件的投影",
+        "col.domainWide": "本域全員",
+        "col.myPermission": "我的權限"
       },
       "ja": {
         "panel.name": "プロジェクション",
@@ -267,10 +267,10 @@
         "col.objectType": "対象オブジェクト型",
         "col.empty": "—",
         "col.owner": "所有者",
-        "col.access": "権限",
-        "col.scope": "共有範囲",
         "col.updatedAt": "更新日時",
-        "list.empty": "一致するプロジェクションがありません"
+        "list.empty": "一致するプロジェクションがありません",
+        "col.domainWide": "ドメイン全員",
+        "col.myPermission": "自分の権限"
       },
       "ar": {
         "panel.name": "الإسقاطات",
@@ -290,10 +290,10 @@
         "col.objectType": "نوع الكائن",
         "col.empty": "—",
         "col.owner": "المالك",
-        "col.access": "الصلاحية",
-        "col.scope": "النطاق",
         "col.updatedAt": "آخر تحديث",
-        "list.empty": "لا توجد إسقاطات مطابقة"
+        "list.empty": "لا توجد إسقاطات مطابقة",
+        "col.domainWide": "جميع أعضاء النطاق",
+        "col.myPermission": "صلاحيتي"
       },
       "fr": {
         "panel.name": "Projections",
@@ -313,10 +313,10 @@
         "col.objectType": "Type d'objet",
         "col.empty": "—",
         "col.owner": "Propriétaire",
-        "col.access": "Accès",
-        "col.scope": "Portée",
         "col.updatedAt": "Mis à jour",
-        "list.empty": "Aucune projection correspondante"
+        "list.empty": "Aucune projection correspondante",
+        "col.domainWide": "Tout le domaine",
+        "col.myPermission": "Mon autorisation"
       },
       "de": {
         "panel.name": "Projektionen",
@@ -336,10 +336,10 @@
         "col.objectType": "Objekttyp",
         "col.empty": "—",
         "col.owner": "Eigentümer",
-        "col.access": "Zugriff",
-        "col.scope": "Bereich",
         "col.updatedAt": "Aktualisiert",
-        "list.empty": "Keine passenden Projektionen"
+        "list.empty": "Keine passenden Projektionen",
+        "col.domainWide": "Alle in der Domäne",
+        "col.myPermission": "Meine Berechtigung"
       },
       "it": {
         "panel.name": "Proiezioni",
@@ -359,10 +359,10 @@
         "col.objectType": "Tipo di oggetto",
         "col.empty": "—",
         "col.owner": "Proprietario",
-        "col.access": "Accesso",
-        "col.scope": "Ambito",
         "col.updatedAt": "Aggiornato",
-        "list.empty": "Nessuna proiezione corrispondente"
+        "list.empty": "Nessuna proiezione corrispondente",
+        "col.domainWide": "Tutti nel dominio",
+        "col.myPermission": "La mia autorizzazione"
       }
     }
   }

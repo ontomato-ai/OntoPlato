@@ -696,4 +696,30 @@ class PanelApplicationsTest {
             ApplicationPanelUse.PAGE_COMPOSER_NONE);
         assertThrows(ResponseStatusException.class, () -> ApplicationPanelUse.validate(List.of(nativeWithComposer), true));
     }
+
+    @Test void catalogueDomainWideCountsAllActualEntriesWhileDrilldownFiltersByViewerAccess() {
+        var existing = app("app-panel-a", "panels", List.of(use("alpha", null), use("beta", null)));
+        existing.put("names", JSONObject.of("en", "Panel app"));
+        existing.put("descriptions", new JSONObject());
+        existing.put("icon", "pages");
+        existing.put("groups", List.of());
+        // Viewer can enter ONLY use-alpha, cannot maintain the app.
+        var limitedAuth = EntryAuthorizationFixture.entries((actor, entryId) -> "app-panel-a/use-alpha".equals(entryId));
+        var limitedCatalog = spy(new ApplicationCatalog(db, tx, access, "{}", panels, grants, limitedAuth));
+        doReturn(List.of(existing)).when(limitedCatalog).loadApplications(true);
+        when(access.domainOpenEntryIds("domain")).thenReturn(Set.of("app-panel-a/use-alpha"));
+        when(grants.principalNames(any(), anyList())).thenReturn(Map.of());
+
+        var page = limitedCatalog.catalogue(user, "", "visible", null, 1, 20, "id", java.util.Locale.ENGLISH);
+        var row = page.getJSONArray("rows").getJSONObject(0);
+        assertEquals("None", row.getString("myPermissionLabel"));
+        var domainWide = row.getJSONObject("domainWide");
+        // State is computed over ALL 2 actual entries (1/2 = partial), NOT just the 1 visible entry!
+        assertEquals("partial", domainWide.getString("state"));
+        assertEquals(1, domainWide.getIntValue("openCount"));
+        assertEquals(2, domainWide.getIntValue("totalCount"));
+        // Drill-down entries list still filters by viewer access (only use-alpha).
+        assertEquals(1, domainWide.getJSONArray("entries").size());
+        assertEquals("use-alpha", domainWide.getJSONArray("entries").getJSONObject(0).getString("id"));
+    }
 }

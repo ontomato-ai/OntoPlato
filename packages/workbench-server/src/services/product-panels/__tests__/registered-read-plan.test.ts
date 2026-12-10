@@ -420,12 +420,12 @@ it("shares one Workbench catalog for member and role effective-access reads in t
   const fixtures = [
     { type: USER, method: access, primaryKey: "u1", category: undefined, needsCatalog: true },
     { type: USER, method: access, primaryKey: "u1", category: "entry", needsCatalog: true },
-    { type: USER, method: access, primaryKey: "u1", category: "productObject", needsCatalog: true },
-    { type: ROLE, method: access, primaryKey: "r1", category: "capabilityObject", needsCatalog: true },
+    { type: USER, method: access, primaryKey: "u1", category: "object", needsCatalog: true },
+    { type: ROLE, method: access, primaryKey: "r1", category: "object", needsCatalog: true },
     { type: ROLE, method: access, primaryKey: "r1", category: "workflowStep", needsCatalog: true },
-    { type: USER, method: counts, primaryKey: "u1", category: undefined, needsCatalog: false },
+    { type: USER, method: counts, primaryKey: "u1", category: undefined, needsCatalog: true },
     { type: ROLE, method: counts, primaryKey: "r1", category: undefined, needsCatalog: false },
-    { type: USER, method: counts, primaryKey: "u-denied", category: undefined, needsCatalog: false },
+    { type: USER, method: counts, primaryKey: "u-denied", category: undefined, needsCatalog: true },
   ];
   const requests = fixtures.map(({ type, method, primaryKey, category }): RegisteredDataRead => ({
     ...request,
@@ -457,7 +457,7 @@ it("shares one Workbench catalog for member and role effective-access reads in t
   }
 
   const outputs = {
-    entryCount: 1, systemInterfaceCount: 2, productObjectCount: 3, capabilityObjectCount: 4,
+    entryCount: 1, systemInterfaceCount: 2, objectCount: 7,
     businessDataCount: 5, workflowStepCount: 6, totalCount: 21,
   };
   const payloads = fixtures.slice(0, -1).map(({ type, method, primaryKey, category }) => method === counts
@@ -480,8 +480,8 @@ it("shares one Workbench catalog for member and role effective-access reads in t
       ...payloads.map(value => ({ status: "ready", value })),
       { status: "forbidden", reason: "Effective permissions read denied" },
     ]);
-    expect(mocks.policyCatalog).toHaveBeenCalledTimes(1);
-    expect(mocks.policyCatalog).toHaveBeenCalledWith(viewer.domainId, credentials.locale);
+    expect(mocks.policyCatalog).toHaveBeenCalledTimes(2);
+    expect(mocks.policyCatalog).toHaveBeenCalledWith(viewer.domainId, credentials.locale, true);
     expect(mocks.read).toHaveBeenCalledTimes(1);
     expect(fetch).not.toHaveBeenCalled();
   } finally {
@@ -1533,66 +1533,6 @@ it("reads AgentDefinition form and createForm from one admitted second batch", a
     expect(fetch).not.toHaveBeenCalled();
   } finally {
     mocks.skills.mockReset();
-    stored.mockRestore();
-  }
-});
-
-it("returns agent grants and grant rows from their exact admitted batch reads without a separate request", async () => {
-  const { assistantStore } = await import("../../assistant/store");
-  const [custom, denied, invalid] = [1, 2, 3].map(index => "20000000-0000-4000-8000-00000000000" + index);
-  const stored = vi.spyOn(assistantStore, "agent").mockImplementation(async id => ({
-    id, domain_id: viewer.domainId, owner_id: "stored-owner",
-  } as Awaited<ReturnType<typeof assistantStore.agent>>));
-  const reads = [
-    { primaryKey: custom, method: "grantRows" },
-    { primaryKey: RETRIEVAL_AGENT_ID, method: "grantRows" },
-    { primaryKey: denied, method: "grantRows" },
-    { primaryKey: invalid, method: "grantRows" },
-    { primaryKey: custom, method: "grants" },
-  ];
-  const fetch = vi.fn();
-  vi.stubGlobal("fetch", fetch);
-  mocks.locate.mockResolvedValueOnce({ viewer, entries: [{ kind: "ready", entry }] });
-  for (const { primaryKey, method } of reads) {
-    mocks.resolve.mockResolvedValueOnce({ inputs: {}, projection: {} });
-    mocks.prepare.mockResolvedValueOnce({
-      declaration: { result: method === "grantRows" ? "panelRecordList" : "platform:AgentAuthorization/ObjectAccess" }, params: {},
-      selection: { typeId: AGENT_DEFINITION, method, primaryKey },
-    });
-  }
-  const view = { policyId: "support", name: "Support", level: "VIEW" };
-  const edit = { policyId: "editors", name: "Editors", level: "EDIT" };
-  const viewRow = { primaryKey: view.policyId, className: AGENT_DEFINITION, label: view.name,
-    fields: { policyId: view.policyId, level: "view", revocable: true } };
-  const editRow = { primaryKey: edit.policyId, className: AGENT_DEFINITION, label: edit.name,
-    fields: { policyId: edit.policyId, level: "edit", revocable: true } };
-  const domainRow = { primaryKey: "domain", className: AGENT_DEFINITION, label: "Domain members",
-    fields: { level: "use", revocable: false } };
-  mocks.read.mockResolvedValueOnce({ viewer, results: [
-    { status: "ready", payload: [viewRow, domainRow] },
-    { status: "ready", payload: [editRow] },
-    { status: "forbidden", error: "Agent EDIT required" },
-    { status: "ready", payload: { shared: true } },
-    { status: "ready", payload: { shared: true, grants: [view] } },
-  ] });
-  try {
-    const prepared = await prepareRegisteredDataReads(credentials, reads.map(() => request));
-    expect(await runPreparedDataReads(credentials, prepared)).toMatchObject([
-      { status: "ready", value: [viewRow, domainRow] },
-      { status: "ready", value: [editRow] },
-      { status: "forbidden", reason: "Agent EDIT required" },
-      { status: "error", code: "PANEL_READ_OWNER_RESPONSE_INVALID" },
-      { status: "ready", value: { shared: true, grants: [view] } },
-    ]);
-    const batch: JavaPanelRead[] = mocks.read.mock.lastCall![1];
-    expect(batch.map(read => read.call)).toEqual(reads.map(({ method, primaryKey }) => ({
-      type: AGENT_DEFINITION, name: method,
-      parameters: { primaryKey, ...(primaryKey !== RETRIEVAL_AGENT_ID && { ownerId: "stored-owner" }) },
-    })));
-    expect([...stored.mock.calls].sort(([a], [b]) => a.localeCompare(b))).toEqual([custom, custom, denied, invalid].map(id => [id, viewer]));
-    expect(mocks.read).toHaveBeenCalledOnce();
-    expect(fetch).not.toHaveBeenCalled();
-  } finally {
     stored.mockRestore();
   }
 });
@@ -3091,6 +3031,18 @@ it("labels application panel references with USE or EDIT and expands graph edges
   });
   const pool = vi.spyOn(postgres, "getPostgresPool")
     .mockReturnValue({ query } as unknown as ReturnType<typeof postgres.getPostgresPool>);
+  const auth = await import("../../product-governance/authorization");
+  const summariesSpy = vi.spyOn(auth, "readObjectPermissionSummaries").mockImplementation(async items =>
+    items.map(item => ({
+      kind: item.kind,
+      kindLabel: item.kind === "PANEL" ? "Panel" : "Projection",
+      id: item.id,
+      name: item.name ?? item.id,
+      fixedDistribution: Boolean(item.fixedDistribution),
+      domainWide: { supported: true, enabled: true, fixedDistribution: false, level: "USE", levelLabel: "Use", statusLabel: "Yes" },
+      myPermission: { hasAccess: true, level: "EDIT", levelLabel: "Edit" },
+    })),
+  );
   const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);
   const cases = [
@@ -3196,6 +3148,18 @@ it("reads registered product panel and projection contents with their original v
   });
   const pool = vi.spyOn(postgres, "getPostgresPool")
     .mockReturnValue({ query } as unknown as ReturnType<typeof postgres.getPostgresPool>);
+  const auth = await import("../../product-governance/authorization");
+  const summariesSpy = vi.spyOn(auth, "readObjectPermissionSummaries").mockImplementation(async items =>
+    items.map(item => ({
+      kind: item.kind,
+      kindLabel: item.kind === "PANEL" ? "Panel" : "Projection",
+      id: item.id,
+      name: item.name ?? item.id,
+      fixedDistribution: Boolean(item.fixedDistribution),
+      domainWide: { supported: true, enabled: true, fixedDistribution: false, level: "USE", levelLabel: "Use", statusLabel: "Yes" },
+      myPermission: { hasAccess: true, level: "EDIT", levelLabel: "Edit" },
+    })),
+  );
   const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);
   const range = (...objectIds: string[]) => ({ fixed: false, all: false, objectIds, authorId: null });
@@ -3293,6 +3257,18 @@ it("uses registered catalogue owner facts for drafts, grants, record sharing and
   });
   const pool = vi.spyOn(postgres, "getPostgresPool")
     .mockReturnValue({ query } as unknown as ReturnType<typeof postgres.getPostgresPool>);
+  const auth = await import("../../product-governance/authorization");
+  const summariesSpy = vi.spyOn(auth, "readObjectPermissionSummaries").mockImplementation(async items =>
+    items.map(item => ({
+      kind: item.kind,
+      kindLabel: item.kind === "PANEL" ? "Panel" : "Projection",
+      id: item.id,
+      name: item.name ?? item.id,
+      fixedDistribution: Boolean(item.fixedDistribution),
+      domainWide: { supported: true, enabled: true, fixedDistribution: false, level: "USE", levelLabel: "Use", statusLabel: "Yes" },
+      myPermission: { hasAccess: true, level: "EDIT", levelLabel: "Edit" },
+    })),
+  );
   const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);
   const range = (...objectIds: string[]) => ({ fixed: false, all: false, objectIds, authorId: null });
@@ -3302,35 +3278,8 @@ it("uses registered catalogue owner facts for drafts, grants, record sharing and
     entries: [{ applicationId: "app-using-panel", names: { en: "Uses this panel" }, useId: "one", path: "/apps/using/one" }],
     frames: [],
   };
-  const panelGrants = { shared: true, grants: [
-    { policyId: "owners", name: "Owners", verb: "EDIT" },
-    { policyId: "ops", name: "Operators", verb: "USE" },
-  ] };
-  const rawGrants = "platform:ProductAuthorization/ObjectAccess";
-  const emptyGrants = { shared: false, grants: [] };
-  const panelGrantRows = [
-    { primaryKey: "owners:EDIT", className: PRODUCT_PANEL, label: "Owners",
-      fields: { policyId: "owners", verb: "EDIT", verbLabel: "Maintain", revocable: true },
-      fieldLabels: { verbLabel: "Permission" }, tones: { verbLabel: "warning" } },
-    { primaryKey: "ops:USE", className: PRODUCT_PANEL, label: "Operators",
-      fields: { policyId: "ops", verb: "USE", verbLabel: "Use", revocable: true },
-      fieldLabels: { verbLabel: "Permission" }, tones: { verbLabel: "default" } },
-    { primaryKey: "domain", className: PRODUCT_PANEL, label: "Domain members",
-      fields: { verb: "USE", verbLabel: "Use", revocable: false } },
-  ];
-  const projectionGrantRows = [
-    { primaryKey: "policy-edit:EDIT", className: PRODUCT_PROJECTION, label: "Editors",
-      fields: { policyId: "policy-edit", verb: "EDIT", verbLabel: "Edit", revocable: true },
-      fieldLabels: { verbLabel: "Permission" }, tones: { verbLabel: "warning" } },
-    { primaryKey: "domain", className: PRODUCT_PROJECTION, label: "Domain members",
-      fields: { verb: "USE", verbLabel: "Use", revocable: false } },
-  ];
   const panelFacts = { status: "ready", visibility: { PANEL: editable } };
-  const readOnly = { status: "forbidden", error: "Edit required" };
   const cases = [
-    { type: PRODUCT_PANEL, name: "grantRows", key: panel.id, result: "panelRecordList",
-      reply: { status: "ready", payload: panelGrantRows } },
-    { type: PRODUCT_PROJECTION, name: "grantRows", key: projection.id, result: "panelRecordList", reply: readOnly },
     { type: PRODUCT_PANEL, name: "usedByRows", key: panel.id, result: "panelRecordList",
       reply: { ...panelFacts, payload: entries } },
     { type: PRODUCT_PANEL, name: "referenceGraph", key: panel.id, result: "panelRecord",
@@ -3338,18 +3287,10 @@ it("uses registered catalogue owner facts for drafts, grants, record sharing and
     { type: PRODUCT_PANEL, name: "referenceGraph", key: panel.id, result: "panelRecord",
       reply: { ...panelFacts, payload: entries, visibility: { PANEL: editable, PROJECTION: { USE: range() } } } },
     { type: PRODUCT_PANEL, name: "record", key: panel.id, result: "panelRecord",
-      reply: { ...panelFacts, payload: { editable: true, shared: true, ownerLabel: "Panel author" } } },
+      reply: { ...panelFacts, payload: { editable: true, canViewPermissions: true, shared: true, ownerLabel: "Panel author" } } },
     { type: PRODUCT_PROJECTION, name: "record", key: projection.id, result: "panelRecord",
-      reply: { status: "ready", payload: { editable: false, ownerLabel: "Projection author" },
+      reply: { status: "ready", payload: { editable: false, canViewPermissions: false, ownerLabel: "Projection author" },
         visibility: { PANEL: { USE: range() }, COMPONENT: { USE: range() } } } },
-    { type: PRODUCT_PANEL, name: "grants", key: panel.id, result: rawGrants,
-      reply: { status: "ready", payload: panelGrants } },
-    { type: PRODUCT_PROJECTION, name: "grants", key: projection.id, result: rawGrants,
-      reply: { status: "ready", payload: emptyGrants } },
-    { type: PRODUCT_PROJECTION, name: "grantRows", key: projection.id, result: "panelRecordList",
-      reply: { status: "ready", payload: projectionGrantRows } },
-    { type: PRODUCT_PANEL, name: "grants", key: builtinPanel.id, result: rawGrants, reply: { status: "ready" } },
-    { type: PRODUCT_PROJECTION, name: "grantRows", key: "missing-projection", result: "panelRecordList", reply: { status: "ready" } },
     { type: PRODUCT_PANEL, name: "usedBy", key: panel.id, result: "platform:ProductPanel/UsedBy",
       reply: { ...panelFacts, payload: entries } },
     { type: PRODUCT_PANEL, name: "usedBy", key: panel.id, result: "platform:ProductPanel/UsedBy",
@@ -3367,40 +3308,24 @@ it("uses registered catalogue owner facts for drafts, grants, record sharing and
     const prepared = await prepareRegisteredDataReads(credentials, cases.map(() => request));
     const results = await runPreparedDataReads(credentials, prepared);
     expect(results).toMatchObject([
-      { status: "ready", value: panelGrantRows },
-      { status: "forbidden", reason: "Edit required" },
       { status: "ready", value: [{ primaryKey: "/apps/using/one", label: "Uses this panel" }] },
       { status: "ready", value: { fields: { graph: { value: { edges: [
         expect.objectContaining({ source: "asset:app-using-panel", target: "asset:panel-owner", relation: "navigates" }),
       ] } } } } },
       { status: "forbidden" },
-      { status: "ready", value: { fields: { owner: "Panel author" }, outputs: { canGrant: true, domainShared: true, hiddenUsedByCount: 1 } } },
-      { status: "ready", value: { fields: { owner: "Projection author" }, outputs: { canGrant: false } } },
-      { status: "ready", value: panelGrants },
-      { status: "ready", value: emptyGrants },
-      { status: "ready", value: projectionGrantRows },
-      { status: "forbidden", reason: "Platform definitions are read-only" },
-      { status: "error", code: "PRODUCT_UNAVAILABLE" },
+      { status: "ready", value: { fields: { owner: "Panel author" }, outputs: { canViewPermissions: true, hiddenUsedByCount: 1 } } },
+      { status: "ready", value: { fields: { owner: "Projection author" }, outputs: { canViewPermissions: false } } },
       { status: "ready", value: { applicationEntries: [{ entryId: "one", applicationName: "Uses this panel" }] } },
       { status: "error", code: "ENTRY_LOOKUP_FAILED", message: "Entry lookup failed" },
     ]);
-    expect(results[6]).not.toHaveProperty("value.outputs.domainShared");
-    expect(results[6]).not.toHaveProperty("value.fields.domainShared");
     const facts = (kind: "PANEL" | "PROJECTION", id: string) => ({
       target: { domainId: viewer.domainId, kind, id }, ownerFacts: { ownerId: "author", state: "PUBLISHED" },
     });
     expect(mocks.read.mock.lastCall![1].map(({ call }: { call: unknown }) => call)).toEqual([
-      { type: PRODUCT_PANEL, name: "grantRows", parameters: facts("PANEL", panel.id) },
-      { type: PRODUCT_PROJECTION, name: "grantRows", parameters: facts("PROJECTION", projection.id) },
       { type: PRODUCT_PANEL, name: "usedByRows", parameters: { primaryKey: panel.id } },
       ...Array.from({ length: 2 }, () => ({ type: PRODUCT_PANEL, name: "referenceGraph", parameters: { primaryKey: panel.id } })),
       { type: PRODUCT_PANEL, name: "record", parameters: { ...facts("PANEL", panel.id), details: true } },
       { type: PRODUCT_PROJECTION, name: "record", parameters: { ...facts("PROJECTION", projection.id), details: true } },
-      { type: PRODUCT_PANEL, name: "grants", parameters: facts("PANEL", panel.id) },
-      { type: PRODUCT_PROJECTION, name: "grants", parameters: facts("PROJECTION", projection.id) },
-      { type: PRODUCT_PROJECTION, name: "grantRows", parameters: facts("PROJECTION", projection.id) },
-      undefined,
-      undefined,
       ...Array.from({ length: 2 }, () => ({ type: PRODUCT_PANEL, name: "usedByRows", parameters: { primaryKey: panel.id } })),
     ]);
     expect(fetch).not.toHaveBeenCalled();
@@ -3474,6 +3399,18 @@ it("resolves catalogue author candidates before pagination and searches only the
   });
   const pool = vi.spyOn(postgres, "getPostgresPool")
     .mockReturnValue({ query } as unknown as ReturnType<typeof postgres.getPostgresPool>);
+  const auth = await import("../../product-governance/authorization");
+  const summariesSpy = vi.spyOn(auth, "readObjectPermissionSummaries").mockImplementation(async items =>
+    items.map(item => ({
+      kind: item.kind,
+      kindLabel: item.kind === "PANEL" ? "Panel" : "Projection",
+      id: item.id,
+      name: item.name ?? item.id,
+      fixedDistribution: Boolean(item.fixedDistribution),
+      domainWide: { supported: true, enabled: true, fixedDistribution: false, level: "USE", levelLabel: "Use", statusLabel: "Yes" },
+      myPermission: { hasAccess: true, level: "EDIT", levelLabel: "Edit" },
+    })),
+  );
   const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);
   const panelParams = { search: "Ada", scope: "shared", sort: "updated", template: true, size: 1, cursor };
@@ -3529,6 +3466,7 @@ it("resolves catalogue author candidates before pagination and searches only the
     expect(query.mock.calls).toHaveLength(7);
     expect(fetch).not.toHaveBeenCalled();
   } finally {
+    summariesSpy.mockRestore();
     pool.mockRestore();
     components.mockRestore();
   }

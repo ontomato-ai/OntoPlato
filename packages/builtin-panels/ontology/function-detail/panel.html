@@ -192,7 +192,7 @@
       >
         <p class="fn-explain-banner-title">{{ t("explanation.running") }}</p>
       </div>
-      <div v-if="canShowCodeExplanation" class="fn-tabs" role="tablist">
+      <div v-if="detailReady" class="fn-tabs" role="tablist">
         <button
           v-for="tab in tabs"
           :key="tab.key"
@@ -206,7 +206,7 @@
         </button>
       </div>
 
-      <div v-show="!canShowCodeExplanation || activeTab === 'definition'" class="fn-detail-form">
+      <div v-show="!detailReady || activeTab === 'definition'" class="fn-detail-form">
         <div
           v-if="canExplainDraft"
           class="fn-draft-explain-bar"
@@ -236,6 +236,10 @@
 
       <section v-if="canShowCodeExplanation && activeTab === 'code'" class="fn-detail-section">
         <projection slot="explanation"></projection>
+      </section>
+
+      <section v-if="detailReady && activeTab === 'permissions'" class="fn-detail-section" data-tab="permissions">
+        <projection slot="permissions"></projection>
       </section>
     </div>
     <div v-else-if="!selectedKey" class="fn-detail-state">

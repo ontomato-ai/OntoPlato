@@ -759,8 +759,7 @@ describe("governance panel server operations", () => {
         outputs: {
           entryCount: { kind: "scalar", type: "number" },
           systemInterfaceCount: { kind: "scalar", type: "number" },
-          productObjectCount: { kind: "scalar", type: "number" },
-          capabilityObjectCount: { kind: "scalar", type: "number" },
+          objectCount: { kind: "scalar", type: "number" },
           businessDataCount: { kind: "scalar", type: "number" },
           workflowStepCount: { kind: "scalar", type: "number" },
           totalCount: { kind: "scalar", type: "number" },

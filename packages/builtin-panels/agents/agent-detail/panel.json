@@ -33,31 +33,6 @@
         "deepLink": true,
         "default": "basics"
       },
-      "grantDialog": {
-        "type": {
-          "kind": "scalar",
-          "type": "boolean"
-        }
-      },
-      "grantVerb": {
-        "type": {
-          "kind": "scalar",
-          "type": "string"
-        },
-        "default": "use"
-      },
-      "grantPolicy": {
-        "type": {
-          "kind": "object",
-          "objectType": "platform:PermissionPolicy"
-        }
-      },
-      "grantPolicyId": {
-        "type": {
-          "kind": "scalar",
-          "type": "string"
-        }
-      },
       "classChecked": {
         "type": {
           "kind": "list",
@@ -423,160 +398,21 @@
         "description": "以可多选列表按名称选择智能体可见的对象类。",
         "id": "builtin-product-6e2ca506-54ff-4f67-a3ec-b711c9f50431"
       },
-      "grantsList": {
-        "component": "ObjectList",
+      "permissions": {
+        "component": "ObjectPermissions",
         "target": "selected",
         "data": {
-          "rows": "grantRows"
+          "detail": "objectPermissions"
         },
         "operations": {
-          "revoke": {
-            "operation": "agents.revoke",
-            "target": {
-              "state": "selected"
-            },
-            "params": {
-              "policyId": {
-                "rowField": "policyId"
-              }
-            }
+          "change": {
+            "operation": "permissionPolicies.changeObjectPermission",
+            "type": "platform:PermissionPolicy"
           }
         },
-        "config": {
-          "layout": "table",
-          "searchable": false,
-          "fallbackToFirst": false,
-          "emptyText": "grants.none",
-          "columns": [
-            {
-              "key": "label",
-              "labelKey": "grants.policy",
-              "subtitleKey": "subtitle",
-              "minWidth": 220
-            },
-            {
-              "key": "levelLabel",
-              "labelKey": "grants.level",
-              "kind": "tag",
-              "width": 120
-            }
-          ],
-          "rowActions": {
-            "labelKey": "grants.actions",
-            "width": 100,
-            "align": "right",
-            "maxVisible": 1,
-            "items": [
-              {
-                "kind": "operation",
-                "operation": "revoke",
-                "labelKey": "grants.revoke",
-                "tone": "danger",
-                "when": {
-                  "field": "revocable",
-                  "equals": true
-                }
-              }
-            ]
-          }
-        },
-        "name": "智能体授权列表",
-        "description": "展示当前智能体按主体合并后的最高权限档位（使用、查看或编辑），并支持撤销成员或角色授权。",
-        "id": "builtin-product-9c27906f-2fdf-4191-aa89-f9552da51179"
-      },
-      "shareStatusDesc": {
-        "component": "TypedValue",
-        "target": "selected",
-        "data": {
-          "record": "record"
-        },
-        "config": {
-          "field": "domainShared",
-          "kind": "text",
-          "valueMap": {
-            "true": {
-              "labelKey": "grants.sharedDesc"
-            },
-            "false": {
-              "labelKey": "grants.privateDesc"
-            }
-          }
-        },
-        "name": "域内共享状态说明",
-        "description": "根据智能体记录中的域内共享字段展示当前全本域可用状态说明。",
-        "id": "builtin-product-a95e01c7-5167-4a99-a2a3-15457a420e51"
-      },
-      "shareEnable": {
-        "component": "OperationButton",
-        "target": "selected",
-        "operation": "agents.share",
-        "operationParams": {
-          "shared": {
-            "literal": true
-          }
-        },
-        "config": {
-          "size": "small",
-          "labelKey": "grants.enableShare"
-        },
-        "name": "开启全本域可用",
-        "description": "向当前域内所有成员开放该智能体的使用权限。",
-        "id": "builtin-product-e6d87648-5c54-41ae-b198-0d30b5a16d31"
-      },
-      "shareDisable": {
-        "component": "OperationButton",
-        "target": "selected",
-        "operation": "agents.share",
-        "operationParams": {
-          "shared": {
-            "literal": false
-          }
-        },
-        "config": {
-          "size": "small",
-          "labelKey": "grants.disableShare"
-        },
-        "name": "关闭全本域可用",
-        "description": "收回当前域内全员共享的使用权限，仅保留显式授权的成员与角色。",
-        "id": "builtin-product-905d0ec9-f2b6-4d7e-881e-157afba366fe"
-      },
-      "grantSubmit": {
-        "component": "OperationButton",
-        "target": "selected",
-        "operation": "agents.grant",
-        "operationParams": {
-          "policyId": {
-            "state": "grantPolicyId"
-          },
-          "verb": {
-            "state": "grantVerb"
-          }
-        },
-        "config": {
-          "type": "primary",
-          "labelKey": "grants.submit"
-        },
-        "name": "提交智能体授权",
-        "description": "为选定成员或角色原子写入单选三档之一（使用、查看或编辑）的智能体授权。",
-        "id": "builtin-product-716368b3-d65b-40b7-8951-74fa65259873"
-      },
-      "policyPicker": {
-        "component": "ReferencePicker",
-        "type": "platform:PermissionPolicy",
-        "data": {
-          "options": "objectPolicyOptions",
-          "selected": "resolve"
-        },
-        "state": {
-          "selected": "grantPolicy"
-        },
-        "config": {
-          "size": "default",
-          "placeholderKey": "grants.selectPolicy"
-        },
-        "name": "授权策略选择",
-        "description": "选择写入智能体权限的对象策略。",
-        "id": "builtin-product-9d7e868b-f8c4-424e-ab59-196ef88e9a81"
+        "name": "智能体权限",
+        "description": "集中查看与管理当前智能体的本域全员状态、作者/平台内置说明与关联对象策略。",
+        "id": "builtin-product-9490b703-1137-415d-92bc-bdf1c5e2f72c"
       },
       "createForm": {
         "component": "ObjectForm",
@@ -721,7 +557,7 @@
         "section.data": "Data scope",
         "section.model": "Model",
         "section.prompt": "Prompt",
-        "section.sharing": "Permissions & sharing",
+        "section.sharing": "Permissions",
         "sectionHint.basics": "Name, description, icon and availability.",
         "sectionHint.capabilities": "Choose the skills and external tools this agent can use.",
         "sectionHint.data": "Choose the ontology classes this agent may use.",
@@ -840,7 +676,7 @@
         "section.data": "数据范围",
         "section.model": "模型",
         "section.prompt": "提示词",
-        "section.sharing": "权限与共享",
+        "section.sharing": "权限",
         "sectionHint.basics": "名称、描述、图标与启用状态。",
         "sectionHint.capabilities": "选择这个智能体可以使用的技能和外部工具。",
         "sectionHint.data": "选择这个智能体可使用的本体类。",
@@ -959,7 +795,7 @@
         "section.data": "資料範圍",
         "section.model": "模型",
         "section.prompt": "提示詞",
-        "section.sharing": "權限與共享",
+        "section.sharing": "權限",
         "sectionHint.basics": "名稱、描述、圖示與啟用狀態。",
         "sectionHint.capabilities": "選擇這個智能體可以使用的技能與外部工具。",
         "sectionHint.data": "選擇這個智能體可使用的本體類。",
@@ -1078,7 +914,7 @@
         "section.data": "データ範囲",
         "section.model": "モデル",
         "section.prompt": "プロンプト",
-        "section.sharing": "権限と共有",
+        "section.sharing": "権限",
         "sectionHint.basics": "名前、説明、アイコン、有効状態。",
         "sectionHint.capabilities": "このエージェントが使用するスキルと外部ツールを選択します。",
         "sectionHint.data": "このエージェントが使えるオントロジークラスを選びます。",
@@ -1197,7 +1033,7 @@
         "section.data": "نطاق البيانات",
         "section.model": "النموذج",
         "section.prompt": "الموجه",
-        "section.sharing": "الأذونات والمشاركة",
+        "section.sharing": "الصلاحيات",
         "sectionHint.basics": "الاسم والوصف والأيقونة وحالة التفعيل.",
         "sectionHint.capabilities": "حدد المهارات والأدوات الخارجية التي يمكن لهذا الوكيل استخدامها.",
         "sectionHint.data": "اختر فئات الأنطولوجيا التي يمكن لهذا الوكيل استخدامها.",
@@ -1316,7 +1152,7 @@
         "section.data": "Portée des données",
         "section.model": "Modèle",
         "section.prompt": "Prompt",
-        "section.sharing": "Autorisations et partage",
+        "section.sharing": "Autorisations",
         "sectionHint.basics": "Nom, description, icône et activation.",
         "sectionHint.capabilities": "Choisissez les compétences et les outils externes que cet agent peut utiliser.",
         "sectionHint.data": "Choisissez les classes d’ontologie utilisables par cet agent.",
@@ -1435,7 +1271,7 @@
         "section.data": "Datenbereich",
         "section.model": "Modell",
         "section.prompt": "Prompt",
-        "section.sharing": "Berechtigungen und Freigabe",
+        "section.sharing": "Berechtigungen",
         "sectionHint.basics": "Name, Beschreibung, Symbol und Aktivierung.",
         "sectionHint.capabilities": "Wählen Sie die Skills und externen Werkzeuge, die dieser Agent verwenden kann.",
         "sectionHint.data": "Wählen Sie die Ontologie-Klassen, die dieser Agent verwenden darf.",
@@ -1554,7 +1390,7 @@
         "section.data": "Ambito dati",
         "section.model": "Modello",
         "section.prompt": "Prompt",
-        "section.sharing": "Autorizzazioni e condivisione",
+        "section.sharing": "Autorizzazioni",
         "sectionHint.basics": "Nome, descrizione, icona e stato di attivazione.",
         "sectionHint.capabilities": "Scegli le competenze e gli strumenti esterni che questo agente può usare.",
         "sectionHint.data": "Scegli le classi dell’ontologia che questo agente può usare.",

@@ -195,8 +195,8 @@ class PlatformIdentityIntegrationTest {
         var retriever = OntologyAgentStore.RETRIEVER;
         var target = new ObjectTarget("domain", Kind.AGENT, retriever);
         var webIds = List.of(UUID.randomUUID().toString(), UUID.randomUUID().toString());
-        defaults.initialize("domain", List.of(retriever), false);
-        defaults.initialize("domain", webIds, true);
+        defaults.initialize("domain", List.of(retriever));
+        defaults.initialize("domain", webIds);
 
         var memberRole = members.require("domain").roleId();
         var subjects = mock(AuthorizationSubjects.class);
@@ -232,7 +232,7 @@ class PlatformIdentityIntegrationTest {
         verify(models).save("domain", retriever, updated);
 
         var adminPolicy = store.policies("domain", Set.of("admin-role")).getFirst().policyId();
-        store.revokeObject(new ObjectGrant(adminPolicy, target, Verb.VIEW, null));
+        store.replaceObjectLevel(adminPolicy, target, null);
         var restarted = new AuthorizationService(subjects, new JdbcAuthorizationStore(jdbc, members), null, null, null);
         assertFalse(new RetrieverAccess(restarted).decide(restarted.resolveSubject(admin), Verb.VIEW).allowed());
         assertFalse(restarted.readObjectRanges(restarted.resolveSubject(admin), Kind.AGENT, Set.of(Verb.VIEW))
@@ -268,9 +268,7 @@ class PlatformIdentityIntegrationTest {
         var candidates = List.of(
                 new AuthorizationPolicies.EntryContentFact(Kind.AGENT, "helper", Verb.USE, false, null, "author", "Helper"),
                 new AuthorizationPolicies.EntryContentFact(Kind.AGENT, "helper", Verb.VIEW, false, null, "author", "Helper definition"),
-                new AuthorizationPolicies.EntryContentFact(Kind.ACTION, "run-report", Verb.EXECUTE, false, scope, null, "Run report"),
-                new AuthorizationPolicies.EntryContentFact(Kind.ACTION, "run-report", Verb.VIEW, false, null, null, "Action definition"),
-                new AuthorizationPolicies.EntryContentFact(Kind.READ_FUNCTION, "read-report", Verb.VIEW, false, null, null, "Read function definition"));
+                new AuthorizationPolicies.EntryContentFact(Kind.ACTION, "run-report", Verb.EXECUTE, false, scope, null, "Run report"));
         when(panels.requireUsableRegistration(eq("domain"), eq("app-policy-tree"), any(), anyList(), any(), any(), any(), any(), anyList()))
                 .thenReturn(List.of(new AuthorizationPolicies.EntryContentCandidates(entryId, candidates)));
         var catalog = new ApplicationCatalog(jdbc, transactions, access, "{}", panels, new MemberPrincipalDirectory(jdbc), authorization);

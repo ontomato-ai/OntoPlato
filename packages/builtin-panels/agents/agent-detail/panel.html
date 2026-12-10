@@ -711,30 +711,7 @@
               tone="info"
               :text="t('grants.systemNote')"
             ></info-banner>
-            <template v-if="canGrant">
-            <section class="agent-detail-share-bar">
-              <div class="agent-detail-share-left">
-                <strong class="agent-detail-section-title">{{ t("grants.audienceTitle") }}</strong>
-                <span class="agent-detail-muted"><projection slot="shareStatusDesc"></projection></span>
-              </div>
-              <sdk-segmented
-                v-model="domainShareModel"
-                :options="domainShareOptions"
-                :disabled="shareControlDisabled"
-                :aria-label="t('grants.audienceTitle')"
-              ></sdk-segmented>
-            </section>
-            <section class="agent-detail-share-bar">
-              <div class="agent-detail-share-left">
-                <strong class="agent-detail-section-title">{{ t("grants.listTitle") }}</strong>
-                <span class="agent-detail-muted">{{ t("grants.intro") }}</span>
-              </div>
-              <div class="agent-detail-share-actions">
-                <sdk-button type="primary" size="small" @click="openGrantDialog">{{ t("grants.submit") }}</sdk-button>
-              </div>
-            </section>
-            <projection slot="grantsList"></projection>
-            </template>
+            <projection v-if="canViewPermissions" slot="permissions"></projection>
           </template>
 
           <section class="agent-detail-card agent-detail-form-card">
@@ -1093,40 +1070,5 @@
     <projection v-if="detailReady" slot="skillPicker" @confirm="onSkillPickerConfirm"></projection>
     <projection v-if="detailReady" slot="toolPicker" @confirm="onToolPickerConfirm"></projection>
     <projection v-if="detailReady" slot="delegationPicker" @confirm="onDelegationPickerConfirm"></projection>
-
-    <!-- Single-select 3-level add-to-policy dialog backed by ReferencePicker & bound OperationButton -->
-    <sdk-dialog
-      v-if="grantEntryAllowed"
-      v-model="grantDialogOpen"
-      :title="t('grants.title')"
-      width="480px"
-      append-to-body
-      destroy-on-close
-    >
-      <sdk-form v-if="grantDialogOpen && grantEntryAllowed" label-position="top">
-        <sdk-form-item :label="t('grants.policy')">
-          <div class="agent-detail-picker-field">
-            <projection slot="policyPicker"></projection>
-          </div>
-        </sdk-form-item>
-        <sdk-form-item :label="t('grants.level')">
-          <div class="agent-detail-level-field">
-            <sdk-segmented v-model="grantVerbModel" :options="grantVerbOptions" size="default"></sdk-segmented>
-            <p class="agent-detail-muted">{{ grantVerbDescription }}</p>
-            <p class="agent-detail-muted">{{ t("grants.overwriteHint") }}</p>
-          </div>
-        </sdk-form-item>
-      </sdk-form>
-      <template #footer>
-        <div v-if="grantDialogOpen && grantEntryAllowed" class="agent-detail-dialog-footer">
-          <sdk-button @click="grantDialogOpen = false">{{ t("action.cancel") }}</sdk-button>
-          <projection
-            slot="grantSubmit"
-            :values="{ disabled: !canSubmitGrant }"
-            @done="onGrantAdded"
-          ></projection>
-        </div>
-      </template>
-    </sdk-dialog>
   </section>
 </div>

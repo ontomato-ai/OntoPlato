@@ -69,7 +69,7 @@ class AuthorizationPoliciesTest {
         var fixture = openingCandidates();
         var borrower = new SubjectContext(readOnlyCtx.identity(), readOnlyCtx.roles(), Map.of(),
                 Set.of("borrowed-use"), readOnlyCtx.managementPolicyIds());
-        when(store.objectGrants(fixture.metric().target(), Verb.USE, borrower.objectPolicyIds()))
+        when(store.objectGrantsForVerbs(fixture.metric().target(), Set.of(Verb.USE, Verb.EDIT), borrower.objectPolicyIds()))
                 .thenReturn(List.of(new ObjectGrant("borrowed-use", fixture.metric().target(), Verb.USE, null)));
         assertTrue(authorization.decide(borrower, new ObjectAccess(fixture.metric().target(), Verb.USE,
                 new OwnerFacts("someone-else", DefinitionState.PUBLISHED))).allowed());
@@ -190,8 +190,9 @@ class AuthorizationPoliciesTest {
 
         policies.replaceObjectGrants(adminCtx, POLICY, List.of(keptAgentUse, newEntry, agentView, createAgent, scopedAction));
 
+        // Ladder normalization keeps only the highest explicit tier (VIEW) for agent-1, revoking the lower USE.
         verify(store).revokeObject(oldEntry);
-        verify(store, never()).revokeObject(keptAgentUse);
+        verify(store).revokeObject(keptAgentUse);
         verify(store, never()).grantObject(keptAgentUse);
         verify(store).grantObject(newEntry);
         verify(store).grantObject(agentView);

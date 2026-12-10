@@ -148,6 +148,22 @@
         "name": "删除函数",
         "description": "删除选中的函数，平台先请读者确认；被指标、动作或写任务引用的函数由属主拒绝。",
         "id": "builtin-product-6c49c425-f3cc-4d7c-a623-19134c7b92a0"
+      },
+      "permissions": {
+        "component": "ObjectPermissions",
+        "target": "selected",
+        "data": {
+          "detail": "objectPermissions"
+        },
+        "operations": {
+          "change": {
+            "operation": "permissionPolicies.changeObjectPermission",
+            "type": "platform:PermissionPolicy"
+          }
+        },
+        "name": "函数权限",
+        "description": "集中查看与管理选中函数的本域全员状态与关联对象策略。",
+        "id": "builtin-product-8afc13ca-9203-4fd8-be77-b9470f116c6c"
       }
     }
   },
@@ -158,6 +174,7 @@
         "detail.back": "Back to functions",
         "tab.definition": "Definition",
         "tab.code": "Code explanation",
+        "tab.permissions": "Permissions",
         "action.reExplain": "Re-explain",
         "action.explainDraft": "Explain draft",
         "action.delete": "Delete",
@@ -189,6 +206,7 @@
         "detail.back": "返回函数",
         "tab.definition": "定义",
         "tab.code": "代码解释",
+        "tab.permissions": "权限",
         "action.reExplain": "重新解释",
         "action.explainDraft": "解释当前草稿",
         "action.delete": "删除",
@@ -220,6 +238,7 @@
         "detail.back": "返回函式",
         "tab.definition": "定義",
         "tab.code": "程式碼解釋",
+        "tab.permissions": "權限",
         "action.reExplain": "重新解釋",
         "action.explainDraft": "解釋目前草稿",
         "action.delete": "刪除",
@@ -251,6 +270,7 @@
         "detail.back": "関数一覧へ戻る",
         "tab.definition": "定義",
         "tab.code": "コード解説",
+        "tab.permissions": "権限",
         "action.reExplain": "再解説",
         "action.explainDraft": "下書きを解説",
         "action.delete": "削除",
@@ -282,6 +302,7 @@
         "detail.back": "العودة إلى الدوال",
         "tab.definition": "التعريف",
         "tab.code": "شرح الشيفرة",
+        "tab.permissions": "الصلاحيات",
         "action.reExplain": "إعادة الشرح",
         "action.explainDraft": "شرح المسودة",
         "action.delete": "حذف",
@@ -313,6 +334,7 @@
         "detail.back": "Retour aux fonctions",
         "tab.definition": "Définition",
         "tab.code": "Explication du code",
+        "tab.permissions": "Autorisations",
         "action.reExplain": "Ré-expliquer",
         "action.explainDraft": "Expliquer le brouillon",
         "action.delete": "Supprimer",
@@ -344,6 +366,7 @@
         "detail.back": "Zurück zu Funktionen",
         "tab.definition": "Definition",
         "tab.code": "Code-Erklärung",
+        "tab.permissions": "Berechtigungen",
         "action.reExplain": "Neu erklären",
         "action.explainDraft": "Entwurf erklären",
         "action.delete": "Löschen",
@@ -375,6 +398,7 @@
         "detail.back": "Torna alle funzioni",
         "tab.definition": "Definizione",
         "tab.code": "Spiegazione codice",
+        "tab.permissions": "Autorizzazioni",
         "action.reExplain": "Riesamina spiegazione",
         "action.explainDraft": "Spiega bozza",
         "action.delete": "Elimina",
