@@ -55,15 +55,17 @@ vi.mock("../catalog", async importOriginal => ({
 }));
 vi.mock("../current", async importOriginal => ({
   ...await importOriginal<typeof import("../current")>(),
+  readCurrentPanel: vi.fn(),
   readCurrentPanelLabel: vi.fn(),
   readCurrentProjection: vi.fn(),
   saveCurrentPanel: vi.fn(),
   saveCurrentProjection: vi.fn(),
 }));
 
-import { fieldPatterns, productCatalogServerOperations } from "../catalog-operations";
+import { productCatalogServerOperations } from "../catalog-operations";
+import { fieldPatterns } from "../catalog-form-input";
 import { currentProductUsedBy } from "../catalog";
-import { readCurrentPanelLabel, readCurrentProjection, saveCurrentPanel } from "../current";
+import { readCurrentPanel, readCurrentPanelLabel, readCurrentProjection, saveCurrentPanel } from "../current";
 import type { PanelOperationHost } from "../server-operations";
 import { en } from "../../../i18n/locales/en";
 import { HttpError } from "../../../utils/errors";
@@ -452,6 +454,20 @@ it("returns localized constraint messages for overlong panel fields and missing 
     code: "INVALID_REQUEST",
     errors: [{ field: "/componentId", code: "required", message: "此项必填。" }],
   });
+});
+
+it("exposes a form field lookup failure while refusing invalid values without writing", async () => {
+  const save = productCatalogServerOperations.find(op => op.handlerRef === `${PRODUCT_PANEL}.save`)!;
+  if (save.kind !== "form.save") throw new Error("Expected a form save");
+  const error = new HttpError(503, "Panel form facts are unavailable", "PRODUCT_GOVERNANCE_UNAVAILABLE");
+  vi.mocked(readCurrentPanel).mockRejectedValueOnce(error);
+  vi.mocked(saveCurrentPanel).mockClear();
+
+  await expect(save.execute(impactHost, { kind: "object", objectType: PRODUCT_PANEL, primaryKey: "orders" }, {
+    values: { ...definition, name: "x".repeat(201), content: { html: "<main></main>" }, manifest: { state: {}, members: {} } },
+    revision: 7,
+  }, "intent-invalid-edit")).rejects.toBe(error);
+  expect(saveCurrentPanel).not.toHaveBeenCalled();
 });
 
 it("accepts private publicationAccess when creating a panel from the form", async () => {
