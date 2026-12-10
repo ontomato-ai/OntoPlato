@@ -5,7 +5,7 @@ import { ref } from 'vue'
 import { DEFAULT_PANEL_KEY, clampOpenPanels, isKnownPanel } from '../components/workbench/panelRegistry.js'
 
 // The fused module shows one workbench at a time: the left menu is the switcher.
-const singlePanel = import.meta.env.VITE_DATAGOV_SHELL === 'ontoplato'
+const singlePanel = true
 
 /**
  * 项目内 AI 原生三栏工作台的布局状态（方案 §10.1/§10.7）。

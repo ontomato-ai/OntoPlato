@@ -32,7 +32,7 @@ async function boot() {
   }
 
   const { mountApp } = await import('./main.js')
-  if (import.meta.env.VITE_DATAGOV_SHELL === 'ontoplato') {
+  {
     document.documentElement.dataset.datagovShell = 'ontoplato'
   }
   mountApp()

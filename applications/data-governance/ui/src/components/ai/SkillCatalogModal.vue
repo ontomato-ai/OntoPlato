@@ -20,7 +20,6 @@ const loadError = ref('')
 const skills = ref<any[]>([])
 const search = ref('')
 const editingBuiltin = ref<{ id: string; label: string } | null>(null)
-const fusionShell = import.meta.env.VITE_DATAGOV_SHELL === 'ontoplato'
 
 const detailOpen = ref(false)
 const detailLoading = ref(false)
@@ -260,7 +259,7 @@ watch([filteredSkills, pageSize], () => {
         />
         <div class="catalog-toolbar-right">
           <a-button
-            v-if="fusionShell && canOpenPlatformSkillLibrary"
+            v-if="canOpenPlatformSkillLibrary"
             type="link"
             size="small"
             class="platform-skill-link"

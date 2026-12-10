@@ -266,7 +266,7 @@ if (typeof window !== 'undefined') {
 // The fused module boots a whole application before the first menu appears.
 // Reads that no first screen needs wait for idle instead of competing with the
 // render; they still run, just after the shell is on screen.
-const FUSION_SHELL = import.meta.env.VITE_DATAGOV_SHELL === 'ontoplato'
+const FUSION_SHELL = true
 const BOOT_DEFERRED_PATTERNS = [
   /\/v1\/notification-center\//,
   /\/v1\/notifications\/unread-count/,

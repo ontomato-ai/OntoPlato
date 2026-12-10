@@ -4,7 +4,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { requestOntoPlatoSync } from '@/utils/ontoplatoSyncHandoff.js'
 
 const syncFrame = ref(null)
-const fusionSync = import.meta.env.VITE_DATAGOV_SHELL === 'ontoplato'
+const fusionSync = true
 let activeSyncRead = null
 
 async function relayFusionSyncRead(event) {

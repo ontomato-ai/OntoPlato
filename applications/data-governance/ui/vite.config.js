@@ -98,7 +98,7 @@ export default defineConfig(({ mode }) => {
     cacheDir: path.resolve(__dirname, 'node_modules/.vite-main-frontend'),
     base,
     css: {
-      postcss: { plugins: (process.env.VITE_DATAGOV_SHELL || env.VITE_DATAGOV_SHELL) === 'ontoplato' ? [ontoplatoAccentPlugin()] : [] },
+      postcss: { plugins: [ontoplatoAccentPlugin()] },
     },
     plugins: [vue(), browserGatedAppEntryPlugin(), frontendBuildIdentityPlugin(base)],
     resolve: {

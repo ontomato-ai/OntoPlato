@@ -55,9 +55,7 @@ async function redirectToDataSyncPlugin(to) {
   }
   // The fused module declares this entry, so the redirect must not wait for the
   // legacy plugin directory to answer.
-  if (import.meta.env.VITE_DATAGOV_SHELL === 'ontoplato') {
-    return { path: `/project/${projectId}/plugins/project-data-sync`, query }
-  }
+  return { path: `/project/${projectId}/plugins/project-data-sync`, query }
   const entry = await getEnabledProjectPluginEntry('project-data-sync')
   if (String(Array.isArray(query.view) ? query.view[0] : query.view || '').toLowerCase() === 'sync') {
     delete query.view
@@ -487,8 +485,7 @@ router.beforeEach(async (to, from, next) => {
   // license status call, and it protects nothing the platform does not already
   // enforce at its own gateway.
   if (
-    import.meta.env.VITE_DATAGOV_SHELL !== 'ontoplato'
-    && to.meta.requiresAuth
+    false
     && !to.meta.skipLicenseCheck
     && !isDevLicenseBypassEnabled()
     && await isPluginEnabled('builtin.product_license')

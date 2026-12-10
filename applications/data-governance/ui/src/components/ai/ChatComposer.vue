@@ -359,7 +359,7 @@ import { t as i18nT } from '@/i18n'
 // 用户 2026-10-08：**会话级模型快捷切换**（对齐 deepseek-harness）——放在发送按钮左侧。
 // 组件自己读 `/v1/ai/conversations/{id}/model`（当前绑定 + 候选人），切换只影响本会话，
 // 下一轮生效；完整「大模型配置」仍走右栏标签 platform.llm。
-const fusionShell = import.meta.env.VITE_DATAGOV_SHELL === 'ontoplato'
+
 import ComposerModelChip from './ComposerModelChip.vue'
 
 const props = defineProps<{

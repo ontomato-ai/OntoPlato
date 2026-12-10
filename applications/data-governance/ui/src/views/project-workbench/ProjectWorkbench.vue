@@ -1138,7 +1138,7 @@ function openDataSyncPluginPage() {
 }
 // 同步页本身是为宽幅排布的（表格 + 详情抽屉），进页面时默认占满右栏一次；
 // 用户仍可用右上角按钮还原，之后不再自动切换。
-if (import.meta.env.VITE_DATAGOV_SHELL === 'ontoplato') {
+{
   watch(
     () => [route.name, route.params.pluginKey],
     ([name, pluginKey]) => {

@@ -8,7 +8,6 @@ import { useProjectStore } from '@/stores/project'
 import api from '@/api'
 import { formatAppDateTime } from '@/utils/time.js'
 import SystemOrgPanel from '@/components/system-settings/SystemOrgPanel.vue'
-import SystemLLMPanel from '@/components/system-settings/SystemLLMPanel.vue'
 
 import SystemAuditPanel from '@/components/system-settings/SystemAuditPanel.vue'
 import SystemLogPanel from '@/components/system-settings/SystemLogPanel.vue'
@@ -34,7 +33,7 @@ const activeTab = ref('org')
  */
 const props = defineProps({ onlySection: { type: String, default: '' } })
 if (props.onlySection) activeTab.value = props.onlySection
-if (fusionShell && activeTab.value === 'llm') activeTab.value = 'org'
+if (activeTab.value === 'llm') activeTab.value = 'org'
 const settingsTabKeys = new Set(['org', 'llm', 'notifications', 'audit', 'logs', 'plugins', 'integrations', 'performance'])
 const pluginEntries = ref([])
 
@@ -65,12 +64,7 @@ const canUnlockUsers = computed(() => isSystemSuperuser.value || authzStore.hasS
 const canManageRoles = computed(() => isSystemSuperuser.value || authzStore.hasSystemPermission('role.manage'))
 const canManageDepartments = computed(() => isSystemSuperuser.value || authzStore.hasSystemPermission('department.manage'))
 // 融合部署：授权由平台负责，界面不再出现「产品授权」。
-const fusionShell = import.meta.env.VITE_DATAGOV_SHELL === 'ontoplato'
-const hasLicensePlugin = computed(() => !fusionShell && pluginEntries.value.some(entry => (
-  entry.type === 'system_settings_tab'
-  && entry.key === 'license'
-  && entry.component === 'SystemLicensePanel'
-)))
+const hasLicensePlugin = computed(() => false)
 
 // ---------------- 组织与部门状态 ----------------
 const showDeptModal = ref(false)
@@ -1167,26 +1161,6 @@ watch(() => route.query.tab, (tab) => {
           </svg>
           <span>{{ $t('组织与权限') }}</span>
         </div>
-        <div
-          v-if="!fusionShell"
-          class="nav-item"
-          :class="{ active: activeTab === 'llm' }"
-          @click="activeTab = 'llm'"
-        >
-          <svg
-            width="18"
-            height="18"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-          >
-            <path d="M12 2a2 2 0 0 1 2 2c0 .74-.4 1.39-1 1.73V7h1a7 7 0 0 1 7 7h1a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-1v1a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-1H2a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1h1a7 7 0 0 1 7-7h1V5.73c-.6-.34-1-.99-1-1.73a2 2 0 0 1 2-2z" />
-            <path d="M9 12h6" />
-            <path d="M12 9v6" />
-          </svg>
-          <span>{{ $t('大模型配置') }}</span>
-        </div>
         <!-- 用户 2026-09-30：**「通知策略」整块删除**（用户："通知策略现在没有什么用，就直接干掉"）。
              原导航项与 SystemNotificationPanel 一起移除。 -->
         <div
@@ -1412,15 +1386,6 @@ watch(() => route.query.tab, (tab) => {
           @update:dept-search-text="deptSearchText = $event"
           @update:dept-member-search-text="deptMemberSearchText = $event"
         />
-
-        <!-- 大模型配置：融合模式下由平台统一管理，本页不再提供 -->
-        <div
-          v-if="!fusionShell"
-          v-show="activeTab === 'llm'"
-          data-ai-guide="system-llm-config"
-        >
-          <SystemLLMPanel />
-        </div>
 
         <!-- 用户 2026-09-30：「通知策略」面板已删除（连同上方导航项与 import）。 -->
 

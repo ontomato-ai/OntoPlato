@@ -225,7 +225,6 @@ const projectStore = useProjectStore()
 const userStore = useUserStore()
 const authzStore = useAuthzStore()
 const notificationStore = useNotificationStore()
-const usesOntoPlatoShell = import.meta.env.VITE_DATAGOV_SHELL === 'ontoplato'
 
 // ---- menu state ----
 const showProjectMenu = ref(false)
@@ -245,7 +244,7 @@ const pluginNavItems = ref([])
 /** 插件清单是否已解析（用户 2026-09-25）：它决定「数据同步 / 本体查看」这两行是否已到位。
  *  未就绪时菜单先渲染一个等高占位行，避免插件项晚到把菜单撑高 → 上部分内容位移/被滚动。 */
 // Fused module declares its own entries, so the menu must not wait for the plugin directory.
-const pluginNavResolved = ref(import.meta.env.VITE_DATAGOV_SHELL === 'ontoplato')
+const pluginNavResolved = ref(true)
 
 // The fused module declares its own synchronization entry: it must not depend on
 // the legacy remote-plugin directory, otherwise the menu row disappears whenever
@@ -368,11 +367,11 @@ watchEffect(
 const aiRuntimeStore = useAiRuntimeStore()
 const layoutStore = useWorkbenchLayoutStore()
 const shellLayout = computed(() => layoutStore.layout)
-const showFullRail = computed(() => usesOntoPlatoShell || shellLayout.value.leftVisible)
+const showFullRail = computed(() => true)
 // Keep the right-column maximize state reactive; it is a Pinia ref and must not be read as a plain bool.
 const rightMaximized = computed(() => layoutStore.rightMaximized)
 // The fused module shows one workbench at a time: the left menu is the switcher.
-const fusionSinglePanel = import.meta.env.VITE_DATAGOV_SHELL === 'ontoplato'
+const fusionSinglePanel = true
 watch(
   () => [shellLayout.value.openPanels.length, shellLayout.value.rightVisible],
   ([openCount, rightVisible]) => {
@@ -2196,7 +2195,7 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
       <aside
         v-show="!rightMaximized"
         class="shell-left"
-        :class="{ collapsed: !showFullRail, 'shell-left--ontoplato': usesOntoPlatoShell }"
+        :class="{ collapsed: !showFullRail, 'shell-left--ontoplato': true }"
         :style="shellLeftStyle"
       >
         <!-- 左栏是 flex 列：顶部项目切换 / 菜单（可滚） / 会话列表（唯一滚动区） / 底部入口。
@@ -2204,8 +2203,8 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
           <!-- 左栏顶部：项目选择 + 收起左栏（用户 2026-09-30：**去掉「返回」按钮** ——
                平台管理层的项目列表页已随下沉删除，返回无处可回（点了只会被重定向回当前项目），
                去掉后项目切换器获得更多宽度。 -->
-          <h1 v-if="usesOntoPlatoShell" class="fusion-rail-title">{{ $t('数据治理') }}</h1>
-          <div v-else class="header-left">
+          <h1 class="fusion-rail-title">{{ $t('数据治理') }}</h1>
+          <div v-if="false" class="header-left">
           <!-- 左上角优锘 LOGO、返回按钮均已去掉（用户 2026-09-25 / 2026-09-30）：左栏顶部只留项目切换 + 收起左栏 -->
 
           <!-- 项目选择器 -->
@@ -2619,13 +2618,13 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
         <!-- 定时任务入口也在这一行（用户 2026-09-25：与「已归档」图标并排，不再占用上方菜单栏） -->
         <ProjectConversationRail
           :collapsed="!showFullRail"
-          :show-scheduled-tasks="!usesOntoPlatoShell && canManageScheduledTasks"
+          :show-scheduled-tasks="false"
           :scheduled-tasks-active="rightActivePanel === 'task.center'"
           @open-scheduled-tasks="openScheduledTasksFromRail"
         />
 
         <!-- 左栏底部：收起开关 + 头像（后台任务入口已挪到「数据源」行右侧的小图标，用户 2026-09-25） -->
-        <div v-if="!usesOntoPlatoShell" class="rail-foot">
+        <div v-if="false" class="rail-foot">
           <!-- 底部系统入口：只剩通知中心（任务中心入口已移除，用户 2026-09-25：
                定时任务标签即任务入口）。 -->
           <div class="rail-foot-actions">
@@ -3265,7 +3264,7 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
          用户菜单也能随时重开；引导状态改为用户级，不再每个项目弹一次。无项目外壳里
          左栏模块行不可点，传 menu-navigation-enabled=false 让 spot 节只高亮、不点开模块。） -->
     <OnboardingGuide
-      v-if="!usesOntoPlatoShell"
+      v-if="false"
       ref="onboardingRef"
       :menu-navigation-enabled="!projectless"
       @completed="handleGuideCompleted"

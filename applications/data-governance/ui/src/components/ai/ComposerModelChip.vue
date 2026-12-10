@@ -22,7 +22,6 @@
 -->
 <template>
   <span class="composer-model-controls">
-  <a-button v-if="!usesOntoPlatoShell" type="link" size="small" @click="handleOpenConfig">{{ $t('模型配置') }}</a-button>
   <a-dropdown v-model:open="menuOpen" :trigger="['click']" placement="topRight">
     <button
       type="button"
@@ -118,16 +117,7 @@
             </button>
           </template>
         </div>
-        <div v-if="!usesOntoPlatoShell" class="composer-model-divider" />
-        <button
-          v-if="!usesOntoPlatoShell && canPromote"
-          type="button"
-          class="composer-model-item"
-          :disabled="promoting"
-          @click="handlePromote"
-        >
-          {{ $t('把当前模型设为平台默认') }}
-        </button>
+        
         <button
           type="button"
           class="composer-model-item"
@@ -141,7 +131,7 @@
       <div v-else class="composer-model-readonly">
         <div>{{ $t('当前模型') }}：{{ chipLabel }}</div>
         <small>{{ readonlyHint }}</small>
-        <a-button v-if="!usesOntoPlatoShell" type="link" size="small" @click="openLlmConfig">{{ $t('查看大模型配置') }}</a-button>
+        
       </div>
     </template>
   </a-dropdown>
@@ -162,7 +152,6 @@ import {
 // 用户 2026-09-30：下拉里的"当前项"标记改用**图标勾**（原来是文字 ✓，字重/基线在不同字体下不稳）。
 import { CheckOutlined } from '@ant-design/icons-vue'
 
-const usesOntoPlatoShell = import.meta.env.VITE_DATAGOV_SHELL === 'ontoplato'
 const props = withDefaults(defineProps<{
   /**
    * 当前会话 id。
@@ -431,7 +420,7 @@ function openPlatformModelConfig() {
 }
 
 function openLlmConfig() {
-  if (usesOntoPlatoShell && openPlatformModelConfig()) return
+  if (openPlatformModelConfig()) return
   layoutStore.openPanel('platform.llm')
   layoutStore.toggleRight(true)
 }

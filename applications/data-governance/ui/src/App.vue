@@ -217,7 +217,7 @@ const syncGlobalPageContext = () => {
 }
 
 const refreshLicenseState = async () => {
-  if (import.meta.env.VITE_DATAGOV_SHELL === 'ontoplato') {
+  {
     // Licensing belongs to the platform; the legacy license-plugin probe is a
     // slow round-trip (measured up to 2s) that the fused module must not wait on.
     licenseAllowed.value = true
