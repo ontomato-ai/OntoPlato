@@ -17,6 +17,8 @@ import {
   qualifiedTable as t,
 } from "../../infrastructure/postgres";
 import { assistantStore, type AssistantOwner, type AgentRow } from "./store";
+import { isAppBuilderKind } from "../app-builder/definition";
+import { isOpsDiagnosisKind } from "../ops-diagnosis/definition";
 import { HttpError } from "../../utils/errors";
 import { agentObject, allowedAgents, requireAgent, requireAgentCreation } from "./authorization";
 import { decideObjects, readObjectRanges, retireObject, writeFirstPublication, type ObjectDefinition } from "../product-governance/authorization";
@@ -76,6 +78,17 @@ export async function readAgentDefinitionRow(id: string, owner: AssistantOwner, 
   const agent = await assistantStore.agent(id, owner, client);
   if (!isReadableDefinition(agent)) throw new HttpError(404, "Agent definition not found", "NOT_FOUND");
   return agent;
+}
+
+/**
+ * The stored agent a skill read is for: a definition on the agent pages, or a system agent, whose page shows its skills
+ * read-only. A system agent holds skills reserved for system agents as its own.
+ */
+export async function readSkillTargetAgent(id: string, owner: AssistantOwner) {
+  const agent = await assistantStore.agent(id, owner);
+  const systemAgent = isAppBuilderKind(agent.kind) || isOpsDiagnosisKind(agent.kind);
+  if (!systemAgent && !isReadableDefinition(agent)) throw new HttpError(404, "Agent definition not found", "NOT_FOUND");
+  return { agent, systemAgent };
 }
 
 export async function requireAgentSkillSelection(

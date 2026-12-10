@@ -228,7 +228,9 @@ it("wires app-builder runs by their skills' declarations, as any agent: every pl
   const prep = basePreparation(null);
   prep.a.kind = "app-builder";
   const run = runtimeStartRunRequestSchema.parse(await prepareAppBuilderRun(prep));
-  expect(run.definition.skills.map(({ skill }) => skill.name)).toEqual((await skillRegistryManager.publicSkills("en")).map(meta => meta.id));
+  // The catalogue goes to publishing, which loads the skills the run can serve (served-skills.test.ts).
+  expect(mocks.publishPlatform.mock.calls[0]?.[0].map((ref: RuntimeSkillRef) => ref.name))
+    .toEqual((await skillRegistryManager.publicSkills("en")).map(meta => meta.id));
   expect(run).not.toHaveProperty("environment");
   expect(run.definition.skills).toContainEqual(expect.objectContaining({
     skill: { namespace: { kind: "provider", provider: "platform" }, name: "ontoplato-app-builder" },

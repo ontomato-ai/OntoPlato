@@ -5,9 +5,7 @@ import { SKILL } from "@ontomato/contracts/platform-object-types";
 import { z } from "zod";
 import { HttpError } from "../../utils/errors";
 import { agentObject } from "../assistant/authorization";
-import { readAgentDefinitionRow } from "../assistant/definitions";
-import { isAppBuilderKind } from "../app-builder/definition";
-import { isOpsDiagnosisKind } from "../ops-diagnosis/definition";
+import { readSkillTargetAgent } from "../assistant/definitions";
 import { ownerReadRegistration, type RegisteredDataReadRegistration } from "../product-panels/registered-data-read";
 import { createSkillReadAdapter, type SkillResolveRequest } from "./panel-reads";
 import { readSkillView } from "./view";
@@ -31,11 +29,12 @@ export const skillDataReadRegistrations: RegisteredDataReadRegistration[] = [
       const agentTarget = panelReadParameterSchemas.agentSkillTarget.parse(params.agentTarget);
       // The retriever is defined by the ontology service, not stored here; its policy facts are its fixed ones.
       const retriever = agentTarget === RETRIEVAL_AGENT_ID;
-      const row = agentTarget === "draft" || retriever ? undefined : await readAgentDefinitionRow(agentTarget, owner);
-      const target = retriever ? agentObject({ id: agentTarget, domain_id: owner.domainId, owner_id: null }) : row && agentObject(row);
+      const stored = agentTarget === "draft" || retriever ? undefined : await readSkillTargetAgent(agentTarget, owner);
+      const target = retriever ? agentObject({ id: agentTarget, domain_id: owner.domainId, owner_id: null })
+        : stored && agentObject(stored.agent);
       const parameters = skillEditorAccessRequestSchema.parse({ agentTarget, ...target });
       // A system agent holds skills reserved for system agents; they are its own, not unavailable to it.
-      const systemAgent = retriever || (row !== undefined && (isAppBuilderKind(row.kind) || isOpsDiagnosisKind(row.kind)));
+      const systemAgent = retriever || (stored?.systemAgent ?? false);
       return {
         call: { type: SKILL, name: "editorAccess", parameters },
         present(payload: unknown) {

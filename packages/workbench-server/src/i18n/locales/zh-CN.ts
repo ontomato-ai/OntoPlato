@@ -400,7 +400,7 @@ export const zhCN = {
   "panels.agentForm.publication.domain": "本域成员",
   "panels.agentForm.editReadOnly": "需要此智能体的编辑权限才能修改设置。",
   "panels.agentForm.executionReadOnly": "只有域治理管理员可以更改执行用户。",
-  "panels.agentForm.systemReadOnly": "系统智能体由平台定义，不能修改。",
+  "panels.agentForm.systemReadOnly": "系统智能体的定义由平台给出，只有模型可以修改。",
   "panels.agentForm.sections.basics": "基本信息",
   "panels.agentForm.sections.model": "模型",
   "panels.agentForm.sections.modelHint": "该智能体使用的模型。跟随域默认时，默认模型变更后随之生效。",

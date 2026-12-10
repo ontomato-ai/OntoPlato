@@ -401,7 +401,7 @@ export const it = {
   "panels.agentForm.publication.domain": "Membri del dominio",
   "panels.agentForm.editReadOnly": "Per cambiare le impostazioni è necessario il permesso di modifica per questo agente.",
   "panels.agentForm.executionReadOnly": "Solo chi amministra la governance del dominio può cambiare l’utente di esecuzione.",
-  "panels.agentForm.systemReadOnly": "Gli agenti di sistema sono definiti dalla piattaforma e non possono essere modificati.",
+  "panels.agentForm.systemReadOnly": "La definizione di un agente di sistema è stabilita dalla piattaforma; si può cambiare solo il modello.",
   "panels.agentForm.sections.basics": "Informazioni di base",
   "panels.agentForm.sections.model": "Modello",
   "panels.agentForm.sections.modelHint": "Il modello usato da questo agente. Se segue il predefinito del dominio, cambia con esso.",
