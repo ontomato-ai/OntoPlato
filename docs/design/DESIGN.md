@@ -181,8 +181,10 @@ An edition may assign a product name as the application's primary identity. Keep
 rail. When the application has a menu column, place its product name above that column's functional title and show the
 functional title as small secondary text. Without a menu column, place the product name at the far start of the content
 header, separated from the functional context by a subtle vertical rule. Stack the small functional title above its
-description rather than running all three names and descriptions together. Menu headings use a quiet bottom rule
-before their navigation entries. Preserve record titles, back links, agent pickers and
+description rather than running all three names and descriptions together. The vertical rule is a short centered
+accent, not a line stretched to the description's height. Menu headings use a quiet bottom rule before their navigation
+entries. The agent platform keeps its product and functional names together and presents its agent picker as a compact
+input underneath, not another heading. Preserve record titles, back links, agent pickers and
 page commands. Show the identity once per active application, including when a menu mounts after its page, and omit it
 for applications without an assigned product name or when access is blocked. Chinese interfaces show the Chinese
 product name prominently with its English name in supporting text; other languages use the English product name.

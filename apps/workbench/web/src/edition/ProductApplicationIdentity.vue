@@ -129,6 +129,7 @@ onBeforeUnmount(() => observer?.disconnect());
   display: contents;
 }
 .product-branded-shell [data-application-identity-host="page"]:has(> .product-application-identity) {
+  position: relative;
   display: flex;
   grid-column: 1;
   grid-row: 1 / 3;
@@ -136,7 +137,16 @@ onBeforeUnmount(() => observer?.disconnect());
   align-self: stretch;
   min-block-size: var(--control-height);
   padding-inline-end: var(--spacing-lg);
-  border-inline-end: 1px solid var(--el-border-color);
+}
+.product-branded-shell [data-application-identity-host="page"]:has(> .product-application-identity)::after {
+  content: "";
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-start: 50%;
+  inline-size: 1px;
+  block-size: var(--spacing-xl);
+  transform: translateY(-50%);
+  background: var(--el-border-color);
 }
 .product-branded-shell .header-text:has(> [data-application-identity-host="page"] > .product-application-identity) > .page-title,
 .product-branded-shell .sdk-page-header-heading:has(> [data-application-identity-host="page"] > .product-application-identity) > :is(.sdk-page-header-title, .sdk-page-header-title-slot) {
@@ -172,5 +182,32 @@ onBeforeUnmount(() => observer?.disconnect());
 .product-branded-shell .header-text:has(> [data-application-identity-host="page"] > .product-application-identity):has(> .header-leading) > :is(.page-title, .page-description),
 .product-branded-shell .sdk-page-header-text:has([data-application-identity-host="page"] > .product-application-identity):has(.sdk-page-header-leading) :is(.sdk-page-header-title, .sdk-page-header-title-slot, .sdk-page-header-description) {
   grid-column: 3;
+}
+/* The agent selector is an input beneath one application heading, not another title. */
+.product-branded-shell .product-application-identity[data-application="agents"] {
+  flex-direction: row;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--spacing-xs) var(--spacing-sm);
+}
+.product-branded-shell .nav-head:has([data-application="agents"]) .agent-switch.head {
+  min-height: 0;
+  padding-inline: var(--spacing-sm);
+  margin-block-start: var(--spacing-sm);
+}
+.product-branded-shell .nav-head:has([data-application="agents"]) .agent-switch.head .switch-trigger {
+  width: 100%;
+  height: var(--control-height);
+  justify-content: space-between;
+  border: 1px solid var(--el-border-color);
+  border-radius: var(--radius-sm);
+  background: var(--el-fill-color-blank);
+  font-size: var(--text-sm);
+  font-weight: var(--font-medium);
+  line-height: var(--leading-sm);
+}
+.product-branded-shell .nav-head:has([data-application="agents"]) .agent-switch.head .switch-trigger:is(:hover, [aria-expanded="true"]) {
+  background: var(--shell-panel-hover);
+  border-color: var(--el-border-color-dark);
 }
 </style>
