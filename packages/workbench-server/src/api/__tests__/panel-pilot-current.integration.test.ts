@@ -519,7 +519,7 @@ beforeAll(async () => {
     expect(req.header("Accept-Language")).toBe("zh-CN");
     res.json({ success: true, data: {
       models: [
-        { type: "chat", name: "demo-chat" },
+        { type: "chat", name: "demo-chat", vision: false },
         { type: "embedding", name: "demo-embed", dimensions: 3 },
       ],
       defaultModel: "demo-chat", embeddingModel: "demo-embed",

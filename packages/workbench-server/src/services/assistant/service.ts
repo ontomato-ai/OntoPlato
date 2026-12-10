@@ -374,7 +374,7 @@ export const assistantService = {
       accepted = agentHostSendResultSchema.omit({snapshot:true}).parse(await client.request(
         `/v1/channel/sessions/${sessionId}/runs`, "POST", {
           channel, credential: { token: credentials.token ?? null, apiKey: credentials.apiKey ?? null },
-          language: resolveLocale(credentials.locale), input: { role: "user", content: input.message, attachments: input.attachments, timestamp: Date.now() },
+          language: resolveLocale(credentials.locale), input: { role: "user", content: input.message, ...(input.attachments && { attachments: input.attachments }), timestamp: Date.now() },
           replyTo: input.replyTo, selectedOption: input.selectedOption,
           ...(Object.keys(context).length ? { context } : {}),
           presentationBinding: entry === "human" ? input.presentationBinding : undefined,
