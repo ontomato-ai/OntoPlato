@@ -5,6 +5,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 
@@ -58,6 +59,26 @@ public class DomainMemberPolicy {
 
     public static String displayName(boolean reserved, String storedName, GovernancePanelCopy copy) {
         return reserved ? domainWideDisplayName(copy) : storedName;
+    }
+
+    public static boolean matchesDisplayName(boolean reserved, String storedName, String search) {
+        return matchesDisplayName(reserved, storedName, search,
+                GovernancePanelCopy.of(LocaleContextHolder.getLocale().toLanguageTag()));
+    }
+
+    public static boolean matchesDisplayName(boolean reserved, String storedName, String search, GovernancePanelCopy copy) {
+        if (search == null || search.isBlank()) return true;
+        String display = displayName(reserved, storedName, copy);
+        return display != null && display.toLowerCase(Locale.ROOT).contains(search.trim().toLowerCase(Locale.ROOT));
+    }
+
+    public static String roleDescription(boolean reserved, String storedDescription) {
+        return roleDescription(reserved, storedDescription,
+                GovernancePanelCopy.of(LocaleContextHolder.getLocale().toLanguageTag()));
+    }
+
+    public static String roleDescription(boolean reserved, String storedDescription, GovernancePanelCopy copy) {
+        return reserved ? copy.get("role.desc.domainMember") : storedDescription;
     }
 
     public static void requireAssignable(SysRole role) {

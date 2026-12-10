@@ -185,13 +185,22 @@ public class JdbcAuthorizationStore {
         return byRole;
     }
 
+    private static final String ACTIVE_DOMAIN_MEMBERS = """
+            FROM sys_domain_membership m
+            JOIN sys_user u ON u.id = m.user_id
+            WHERE m.domain_id = :domain AND u.active = 1
+            """;
+
+    public Set<String> activeDomainMemberIds(String domainId) {
+        return new LinkedHashSet<>(jdbc.queryForList(
+                "SELECT DISTINCT u.id " + ACTIVE_DOMAIN_MEMBERS,
+                Map.of("domain", domainId), String.class));
+    }
+
     public int activeDomainMemberCount(String domainId) {
-        Integer count = jdbc.queryForObject("""
-                SELECT COUNT(DISTINCT u.id)
-                FROM sys_domain_membership m
-                JOIN sys_user u ON u.id = m.user_id
-                WHERE m.domain_id = :domain AND u.active = 1
-                """, Map.of("domain", domainId), Integer.class);
+        Integer count = jdbc.queryForObject(
+                "SELECT COUNT(DISTINCT u.id) " + ACTIVE_DOMAIN_MEMBERS,
+                Map.of("domain", domainId), Integer.class);
         return count == null ? 0 : count;
     }
 

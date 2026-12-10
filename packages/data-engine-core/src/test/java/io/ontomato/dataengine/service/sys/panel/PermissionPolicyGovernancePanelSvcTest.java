@@ -51,8 +51,6 @@ import io.ontomato.dataengine.dao.sys.SysPostDao;
 import io.ontomato.dataengine.dao.sys.SysRole;
 import io.ontomato.dataengine.dao.sys.SysRoleDao;
 import io.ontomato.dataengine.dao.sys.SysRolePostRltDao;
-import io.ontomato.dataengine.dao.sys.SysRoleUserRlt;
-import io.ontomato.dataengine.dao.sys.SysRoleUserRltDao;
 import io.ontomato.dataengine.dao.sys.WorkflowStepGrantDao;
 import io.ontomato.dataengine.schedules.PlatformTasks;
 import io.ontomato.dataengine.schedules.TaskDefinition;
@@ -74,6 +72,7 @@ import io.ontomato.dataengine.service.authorization.AuthorizationSubjects;
 import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
 import io.ontomato.dataengine.service.authorization.DomainMemberPolicy;
 import io.ontomato.dataengine.service.authorization.ManagementOperations;
+import io.ontomato.dataengine.service.authorization.ObjectPermissionService;
 import io.ontomato.dataengine.service.authorization.PolicyTypes;
 import io.ontomato.dataengine.service.OwnerFieldRefusal;
 import io.ontomato.dataengine.service.sys.PostPermissionSvc;
@@ -84,6 +83,9 @@ import io.ontomato.dataengine.service.sys.bean.UserDetail;
 import io.ontomato.dataengine.service.sys.impl.ParameterizedRowPermissionSvc;
 import io.ontomato.dataengine.service.sys.impl.PostSvcImpl;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -91,6 +93,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -118,7 +122,6 @@ class PermissionPolicyGovernancePanelSvcTest {
     private final SysPostDao postDao = mock(SysPostDao.class);
     private final SysRoleDao roleDao = mock(SysRoleDao.class);
     private final SysRolePostRltDao roles = mock(SysRolePostRltDao.class);
-    private final SysRoleUserRltDao roleUsers = mock(SysRoleUserRltDao.class);
     private final SysDataPermissionDao dataDao = mock(SysDataPermissionDao.class);
     private final WorkflowStepGrantDao workflowStepGrantDao = mock(WorkflowStepGrantDao.class);
     private final ActionDao actionDao = mock(ActionDao.class);
@@ -128,6 +131,7 @@ class PermissionPolicyGovernancePanelSvcTest {
     private final PlatformTasks platformTasks = mock(PlatformTasks.class);
     private final AuthorizationSubjects subjects = mock(AuthorizationSubjects.class);
     private final DomainMemberPolicy domainMemberPolicy = mock(DomainMemberPolicy.class);
+    private final ObjectPermissionService objectPermissionService = mock(ObjectPermissionService.class);
     private final LangService langService = mock(LangService.class);
     private final OntologyAgentLabels ontologyAgentLabels = new OntologyAgentLabels(langService);
 
@@ -150,8 +154,8 @@ class PermissionPolicyGovernancePanelSvcTest {
     private PermissionPolicyGovernancePanelSvc ownerWithObjectForm(PermissionPolicyObjectForm form) {
         return new PermissionPolicyGovernancePanelSvc(posts, dataForm, form,
                 authorizationService, authorizationPolicies, store, domainMemberPolicy,
-                postDao, roleDao, roles, roleUsers, dataDao, workflowStepGrantDao, actionDao,
-                mock(MemberPermissionPolicyDirectory.class), null);
+                postDao, roleDao, roles, dataDao, workflowStepGrantDao, actionDao,
+                mock(MemberPermissionPolicyDirectory.class), objectPermissionService);
     }
 
     private final UserDetail actor = new UserDetail();
@@ -362,10 +366,7 @@ class PermissionPolicyGovernancePanelSvcTest {
         role.setRoleName("Operators");
         role.setDomainId(DOMAIN);
         when(roleDao.getByIds(Set.of("role-1"))).thenReturn(List.of(role));
-        SysRoleUserRlt membership = new SysRoleUserRlt();
-        membership.setRoleId("role-1");
-        membership.setUserId("user-1");
-        when(roleUsers.queryList(any())).thenReturn(List.of(membership));
+        when(objectPermissionService.countPolicyAffectedUsers(DOMAIN, Set.of("role-1"))).thenReturn(1);
 
         JSONObject usage = owner.usage(actor, POST, COPY);
 
@@ -530,11 +531,82 @@ class PermissionPolicyGovernancePanelSvcTest {
 
         var candidates = owner.objectGrantCandidates(reader, POST, "panelGrants", draft, " NORTH ", catalog, COPY);
         assertEquals(JSONObject.of("options", JSONArray.of(
-                JSONObject.of("primaryKey", "p-new", "value", "p-new", "label", "North available",
-                        "kind", "PANEL", "kindLabel", COPY.get("policy.kind.panel"), "field", "panelGrants")),
+                JSONObject.of("primaryKey", "p-new", "value", "p-new", "label", "North available")),
                 "total", 1), candidates);
         verify(subjects, never()).resolveRoles(any(), any());
         assertEquals(candidates, owner.objectGrantCandidates(actor, POST, "panelGrants", draft, " NORTH ", catalog, COPY));
+    }
+
+    @Test
+    void objectGrantCandidatesStrictlyMatchPanelOptionListContractAcrossAllFields() throws IOException {
+        post.setPostType(PolicyTypes.OBJECT);
+        setupObjectAndDataCatalogs();
+
+        // Parse the real TS contract so any drift between Java output and strict Zod panelOptionListSchema fails here.
+        Path contractPath = Path.of(System.getProperty("basedir", ".")).resolve("../contracts/src/panel-read-values.ts").normalize();
+        if (!Files.exists(contractPath)) {
+            contractPath = Path.of("packages/contracts/src/panel-read-values.ts");
+        }
+        String contractSource = Files.readString(contractPath);
+        Set<String> allowedListKeys = extractStrictZodKeys(contractSource, "panelOptionListSchema");
+        Set<String> allowedOptionKeys = extractStrictZodKeys(contractSource, "panelOptionSchema");
+        assertEquals(Set.of("options", "total", "diagnostics"), allowedListKeys);
+        assertEquals(Set.of("primaryKey", "value", "label", "description", "unavailable"), allowedOptionKeys);
+
+        JSONObject workbenchCatalog = JSONObject.of(
+                "panels", JSONArray.of(
+                        JSONObject.of("id", "panel-granted", "label", "Granted Panel"),
+                        JSONObject.of("id", "panel-open", "label", "Open Panel", "description", "Overview")),
+                "projections", JSONArray.of(),
+                "components", JSONArray.of(),
+                "agents", JSONArray.of(JSONObject.of("id", "agent-1", "label", "Analyst Agent", "description", "SQL helper")));
+
+        // Build a Jackson-like Map/List draft carrying matrices and grantVocabulary, matching real /api/product-panels/read inputs.
+        Map<String, Object> rawDraft = new LinkedHashMap<>();
+        rawDraft.put("panelGrants", Map.of("panel-granted", "use"));
+        rawDraft.put("projectionGrants", Map.of());
+        rawDraft.put("metricGrants", Map.of());
+        rawDraft.put("grantVocabulary", Map.of("tabs", List.of()));
+        JSONObject draft = new JSONObject(rawDraft);
+
+        for (String field : List.of("all", "panelGrants", "agentGrants", "metricGrants", "createKinds")) {
+            JSONObject reply = owner.objectGrantCandidates(actor, POST, field, draft, null, workbenchCatalog, COPY);
+            assertTrue(allowedListKeys.containsAll(reply.keySet()),
+                    "Unexpected top-level keys for field=" + field + ": " + reply.keySet());
+            JSONArray options = reply.getJSONArray("options");
+            assertNotNull(options);
+            assertEquals(options.size(), reply.getIntValue("total"));
+            assertTrue(options.size() > 0, "Expected at least one candidate for field=" + field);
+            for (int i = 0; i < options.size(); i++) {
+                JSONObject option = options.getJSONObject(i);
+                assertTrue(allowedOptionKeys.containsAll(option.keySet()),
+                        "Unexpected option keys for field=" + field + ": " + option.keySet());
+                assertNotNull(option.getString("primaryKey"));
+                assertFalse(option.getString("primaryKey").isBlank());
+                assertTrue(option.containsKey("value"));
+                assertNotNull(option.getString("label"));
+                assertFalse(option.getString("label").isBlank());
+            }
+        }
+
+        // In "all" mode, kindLabel is surfaced inside the contract-valid description field.
+        JSONArray allOptions = owner.objectGrantCandidates(actor, POST, "all", draft, null, workbenchCatalog, COPY)
+                .getJSONArray("options");
+        JSONObject panelOption = allOptions.stream().map(JSONObject.class::cast)
+                .filter(opt -> "panel-open".equals(opt.getString("primaryKey"))).findFirst().orElseThrow();
+        assertEquals(COPY.get("policy.kind.panel") + " · Overview", panelOption.getString("description"));
+    }
+
+    private static Set<String> extractStrictZodKeys(String source, String schemaName) {
+        Matcher block = Pattern.compile("export const " + Pattern.quote(schemaName) + " = z\\.object\\(\\{(.*?)\\}\\)\\.strict\\(\\);",
+                Pattern.DOTALL).matcher(source);
+        assertTrue(block.find(), "Missing strict Zod schema " + schemaName + " in panel-read-values.ts");
+        Set<String> keys = new LinkedHashSet<>();
+        Matcher keyMatcher = Pattern.compile("^\\s{2}([a-zA-Z0-9_]+):", Pattern.MULTILINE).matcher(block.group(1));
+        while (keyMatcher.find()) {
+            keys.add(keyMatcher.group(1));
+        }
+        return keys;
     }
 
     @Test
@@ -643,8 +715,8 @@ class PermissionPolicyGovernancePanelSvcTest {
         PermissionPolicyGovernancePanelSvc panel = new PermissionPolicyGovernancePanelSvc(
                 realPostSvc, dataForm, objectForm,
                 authorizationService, authorizationPolicies, store, domainMemberPolicy,
-                dao, roleDao, roles, roleUsers, dataDao, workflowStepGrantDao, actionDao,
-                mock(MemberPermissionPolicyDirectory.class), null);
+                dao, roleDao, roles, dataDao, workflowStepGrantDao, actionDao,
+                mock(MemberPermissionPolicyDirectory.class), objectPermissionService);
 
         // Panel draft read does not self-check name uniqueness.
         JSONObject createForm = panel.form(actor, null,
@@ -1620,8 +1692,8 @@ class PermissionPolicyGovernancePanelSvcTest {
                 realStore, managementOperations, authorizationService, actionDao, admin, null, null, null);
         PermissionPolicyGovernancePanelSvc panelOwner = new PermissionPolicyGovernancePanelSvc(
                 posts, dataForm, objectForm, authorizationService, realPolicies, realStore, realMembers,
-                postDao, roleDao, roles, roleUsers, dataDao, workflowStepGrantDao, actionDao,
-                mock(MemberPermissionPolicyDirectory.class), null);
+                postDao, roleDao, roles, dataDao, workflowStepGrantDao, actionDao,
+                mock(MemberPermissionPolicyDirectory.class), objectPermissionService);
 
         JSONObject result = panelOwner.objectPolicyOptions(DOMAIN, COPY);
         assertEquals(2, result.getIntValue("total"));

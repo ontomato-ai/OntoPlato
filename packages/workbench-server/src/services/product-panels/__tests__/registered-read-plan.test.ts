@@ -414,6 +414,75 @@ it("plans both policy picker candidate reads with their field, draft and keyword
   expect(fetch).not.toHaveBeenCalled();
 });
 
+it("enforces strict panelOptionList schema on objectGrantCandidates for field=all with full policy draft", async () => {
+  const { prepareProjectionDataRead } = await vi.importActual<typeof import("../data-reads")>("../data-reads");
+  const catalog = { panels: [{ id: "p-open", label: "Open panel" }], projections: [], components: [], agents: [] };
+  const draftValues = {
+    panelGrants: { "p-granted": "use" },
+    projectionGrants: {},
+    metricGrants: {},
+    grantVocabulary: { tabs: [] },
+  };
+  const makeRequest = (field: string): ProductPanelReadRequest => ({
+    ...request,
+    dataName: "options",
+    inputs: { selected: { className: PERMISSION_POLICY, primaryKey: "p-object" }, values: draftValues, field },
+    runtimeParams: {},
+  });
+  const requests = [makeRequest("all"), makeRequest("metricGrants")];
+  const validPayload = {
+    options: [{ primaryKey: "p-open", value: "p-open", label: "Open panel", description: "Panel · Overview" }],
+    total: 1,
+  };
+  const invalidPayloadWithExtraKeys = {
+    options: [{ primaryKey: "m-1", value: "m-1", label: "Revenue", kind: "METRIC", kindLabel: "Metric", field: "metricGrants" }],
+    total: 1,
+  };
+  mocks.locate.mockResolvedValueOnce({ viewer, entries: [{ kind: "ready", entry }] });
+  mocks.policyCatalog.mockResolvedValue(catalog);
+  for (let i = 0; i < requests.length; i += 1) {
+    mocks.resolve.mockImplementationOnce(async (_owner, _credentials, read, _cache, collectUse) => {
+      collectUse("projection", { id: "objectPicker", domainId: viewer.domainId, ownerId: "author" });
+      return {
+        inputs: read.inputs,
+        member: {},
+        panel: { id: "governance-policy-detail" },
+        projection: {
+          id: "objectPicker",
+          componentId: "@ontomato/sdk:PickerDialog",
+          inputs: {
+            selected: { kind: "object", objectType: PERMISSION_POLICY },
+            values: { kind: "json" },
+            field: { kind: "scalar", type: "string" },
+          },
+          data: {
+            options: {
+              source: { object: { input: "selected" } },
+              read: "objectGrantCandidates",
+              params: { values: { input: "values" }, field: { input: "field" } },
+            },
+          },
+        },
+        component: { data: { options: { runtimeParams: ["keyword"] } } },
+      };
+    });
+    mocks.prepare.mockImplementationOnce(prepareProjectionDataRead);
+  }
+  mocks.read.mockResolvedValueOnce({
+    viewer,
+    results: [
+      { status: "ready", payload: validPayload },
+      { status: "ready", payload: invalidPayloadWithExtraKeys },
+    ],
+  });
+
+  const plan = await prepareRegisteredDataReads(credentials, requests);
+  expect(await runPreparedDataReads(credentials, plan)).toEqual([
+    { status: "ready", value: validPayload },
+    { status: "error", code: "PANEL_READ_OWNER_RESPONSE_INVALID", message: "Invalid response from the panel read owner" },
+  ]);
+});
+
 it("shares one Workbench catalog for member and role effective-access reads in the same batch", async () => {
   const { prepareProjectionDataRead } = await vi.importActual<typeof import("../data-reads")>("../data-reads");
   const catalog = { panels: [{ id: "local-panel", label: "Named panel" }], projections: [], components: [], agents: [] };
