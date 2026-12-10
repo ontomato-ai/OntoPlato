@@ -7,7 +7,7 @@ import { createAgentHostClient } from "@ontomato/agent-shell-ui";
 import { assistantAgentsQuerySchema, type PageSkillContext } from "@ontomato/contracts/page-context";
 import { pilotPageKey, platformPageAccessKey, type PilotPage } from "@ontomato/platform-shell";
 import { platformRoutes } from "@ontomato/platform-shell/routes";
-import { workbenchI18n } from "../../../i18n";
+import { workbenchI18n } from "@ontomato/platform-core/i18n";
 import { ontologyServiceAccessKey, openOntologyServiceAccess } from "../../../app/ontology-service";
 import BusinessWorkbench from "../components/BusinessWorkbench.vue";
 import { displayOf } from "./shell";
@@ -26,7 +26,7 @@ vi.mock("@ontomato/agent-shell-ui", async (importOriginal) => ({
   useSessionRunFeed: () => {},
 }));
 vi.mock("../api", () => ({ getWorkbenchAppearance: async () => ({ brand: { name: "", logo: "", subtitle: "" } }) }));
-vi.mock("../assistant-host", () => ({
+vi.mock("@ontomato/platform-core/assistant-host", () => ({
   createAssistantClient: () =>
     createAgentHostClient({
       request: (path) => hostState.fetchMock!(path),

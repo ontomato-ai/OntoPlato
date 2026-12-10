@@ -12,7 +12,7 @@ import type { MemberData } from "../../../apps-sdk/src/panel/direct";
 import { panelMemberKey } from "../../../apps-sdk/src/panel/member";
 import type { MemberDataState } from "../../../apps-sdk/src/panel/member-data-state";
 import type { PlatformObjectRecord } from "../../../apps-sdk/src/panel/platform-objects";
-import { workbenchI18n } from "../i18n";
+import { workbenchI18n } from "@ontomato/platform-core/i18n";
 
 enableAutoUnmount(afterEach);
 

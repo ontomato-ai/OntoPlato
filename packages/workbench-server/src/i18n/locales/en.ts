@@ -1,4 +1,4 @@
-import { scheduledTaskPanelMessages, scheduledTaskPanelTextEn } from "@ontomato/platform-schedules/panel-text";
+import { scheduledTaskPanelMessages, scheduledTaskPanelTextEn } from "@ontomato/contracts/platform-schedule-text";
 import { platformOntologyEn } from "./platform-ontology-en";
 
 export const en = {

@@ -1,6 +1,6 @@
 import { ontomatoBrand } from "@ontomato/design-tokens";
-import { managerMessages } from "@ontomato/ontology-manager/i18n";
-import { workbenchLanguageProfile } from "@ontomato/workbench-ui/language";
+import { managerMessages } from "@ontomato/platform-core/ontology-i18n";
+import { workbenchLanguageProfile } from "@ontomato/platform-core/language";
 import { connectAppHost, createContext, currentAppHost, type AppContext } from "./context";
 
 /** Connects a hosted app to the platform shell and prepares its language, theme and data clients. */

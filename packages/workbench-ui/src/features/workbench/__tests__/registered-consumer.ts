@@ -19,7 +19,7 @@ import NativeConversationPanel from "../../../../../platform-web/src/pages/Nativ
 import { workbenchPages } from "../../../../../platform-web/src/workbench-routes";
 import { workbenchApplications } from "../../../../../workbench-server/src/services/applications/builtins";
 import { ontologyServiceAccessKey, openOntologyServiceAccess } from "../../../app/ontology-service";
-import { workbenchI18n } from "../../../i18n";
+import { workbenchI18n } from "@ontomato/platform-core/i18n";
 
 const date = "2026-11-30T00:00:00.000Z";
 const path = platformRoutes.chat.path;

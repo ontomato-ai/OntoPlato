@@ -9,7 +9,7 @@ import { agentDefinitionOperations } from "../agent-definition-operations";
 import rawExamples from "../../../../../contracts/examples/platform-schedules.json";
 import {platformTaskSchema} from "@ontomato/contracts/platform-schedules";
 import triggerSchemas from "../../../../../contracts/src/trigger-operation-schemas.json";
-import triggerEnglish from "../../../../../platform-schedules/resources/schedule-run-lang/en.json";
+import triggerEnglish from "../../../../../contracts/resources/schedule-run-lang/en.json";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { type CreatePanelHumanOperationIntentRequest, type PanelOperationIntent } from "@ontomato/contracts/panel-agent";
 import { agentHostObjectChangedFrameSchema } from "@ontomato/contracts/agent-host";

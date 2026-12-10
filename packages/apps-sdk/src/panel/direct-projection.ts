@@ -1,6 +1,6 @@
 import { cloneVNode, defineComponent, h, inject, provide, ref, type InjectionKey, type PropType } from "vue";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
-import { useAppTheme } from "@ontomato/platform-shell";
+import { useAppTheme } from "@ontomato/foundation-ui/theme";
 import { useDarkMode } from "@ontomato/foundation-ui/theme";
 import type { DirectPanelMount } from "./direct-mount";
 import type PanelMember from "./PanelMember.vue";

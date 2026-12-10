@@ -7,7 +7,7 @@ import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values"
 import { definePanel, type PanelDeepLinkStateValue } from "@ontomato/contracts/panel-manifest";
 import type { ApplicationPanelUse, ProductPanel } from "@ontomato/contracts/product-panels";
 import type { CodedPanelTarget, DirectPanelRun, PanelHostPort } from "@ontomato/platform-shell";
-import { installWorkbenchI18n, workbenchI18n } from "@ontomato/workbench-ui/i18n";
+import { installWorkbenchI18n, workbenchI18n } from "@ontomato/platform-core/i18n";
 
 /*
  * Regression for clicking a row in a single-panel ObjectList when the page is open beside a conversation at its bare

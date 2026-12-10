@@ -7,7 +7,7 @@ import {
   type DashboardAddDataset,
   type DashboardCreateFromDataset,
 } from "@ontomato/contracts/dashboard-artifacts";
-import { nodeApiPost } from "../../utils/api";
+import { nodeApiPost } from "@ontomato/platform-core/utils/api";
 import { workbenchContent } from "../../content";
 
 export async function fetchDashboardList(): Promise<DashboardListItem[]> {

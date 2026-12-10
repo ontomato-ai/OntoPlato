@@ -2,7 +2,7 @@
 import { computed, getCurrentInstance, inject, onBeforeUnmount, onErrorCaptured, onMounted, provide, ref, shallowRef, useAttrs, watch, type Component } from "vue";
 import { useI18n } from "vue-i18n";
 import { DataState } from "@ontomato/foundation-ui/data-state";
-import { isPanelMountCancelledError } from "@ontomato/platform-shell";
+import { isPanelMountCancelledError } from "./direct-host";
 import { isDomainComponentId } from "@ontomato/contracts/product-record-id";
 import { projectionSlotInputsGuidance } from "@ontomato/contracts/panel-module";
 import { componentFor } from "../catalogue-components";

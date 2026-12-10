@@ -12,7 +12,7 @@ import { ElTabPane, ElTabs } from "element-plus/es/components/tabs/index";
 import { ElTag } from "element-plus/es/components/tag/index";
 import { ElTooltip } from "element-plus/es/components/tooltip/index";
 import { DataState, type DataStateResult } from "@ontomato/foundation-ui/data-state";
-import { curatedIcon } from "@ontomato/platform-shell/icons";
+import { curatedIcon } from "@ontomato/foundation-ui/icons";
 import { useMember, useMemberData } from "../panel/member";import type { PlatformObjectRecord } from "../panel/platform-objects";
 import { useDataStateLabels } from "./data-state-labels";
 import { rawRecordField } from "./record-field";

@@ -143,7 +143,7 @@
         <artifactId>maven-surefire-plugin</artifactId>
         <configuration>
             <additionalClasspathElements>
-                <additionalClasspathElement>${project.basedir}/../platform-schedules/resources</additionalClasspathElement>
+                <additionalClasspathElement>${project.basedir}/../contracts/resources</additionalClasspathElement>
             </additionalClasspathElements>
         </configuration>
     </plugin>
@@ -169,7 +169,7 @@
                 <configuration>
                     <mainClass>io.ontomato.dataengine.paneloperations.PanelOperationCatalog</mainClass>
                     <additionalClasspathElements>
-                        <additionalClasspathElement>${project.basedir}/../platform-schedules/resources</additionalClasspathElement>
+                        <additionalClasspathElement>${project.basedir}/../contracts/resources</additionalClasspathElement>
                     </additionalClasspathElements>
                     <arguments>
                         <argument>export</argument>
@@ -208,7 +208,7 @@
                                 <configuration>
                                     <mainClass>io.ontomato.dataengine.paneloperations.PanelOperationCatalog</mainClass>
                                     <additionalClasspathElements>
-                                        <additionalClasspathElement>${project.basedir}/../platform-schedules/resources</additionalClasspathElement>
+                                        <additionalClasspathElement>${project.basedir}/../contracts/resources</additionalClasspathElement>
                                     </additionalClasspathElements>
                                     <arguments>
                                         <argument>check</argument>

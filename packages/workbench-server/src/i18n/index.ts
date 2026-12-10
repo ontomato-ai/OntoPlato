@@ -1,4 +1,4 @@
-import { scheduledTaskPanelMessages, scheduledTaskPanelText } from "@ontomato/platform-schedules/panel-text";
+import { scheduledTaskPanelMessages, scheduledTaskPanelText } from "@ontomato/contracts/platform-schedule-text";
 import { appBuilderEn, appBuilderZhCN } from "./locales/app-builder";
 import { appTextEn } from "./app-text-en";
 import { appTextZhCN } from "./app-text-zh-CN";

@@ -19,8 +19,8 @@ import {
 } from "@ontomato/contracts/product-panels";
 import type { AppPreviewSelectionItem, PanelPreviewMountHandle, PanelPreviewRequest } from "@ontomato/apps-sdk/direct";
 import { PageLoadingPlaceholder, PanelHost, type PanelHostLabels } from "@ontomato/platform-shell";
-import { nodeApiGet } from "@ontomato/workbench-ui";
-import { workbenchI18n, workbenchLanguage } from "@ontomato/workbench-ui/i18n";
+import { nodeApiGet } from "@ontomato/platform-core";
+import { workbenchI18n, workbenchLanguage } from "@ontomato/platform-core/i18n";
 import ApplicationFrameHost, { type ApplicationFrameSpec } from "./ApplicationFrameHost.vue";
 import { appCandidatePanelHost } from "./panel-host";
 import { applicationFrameHostKey } from "./application-frame-context";

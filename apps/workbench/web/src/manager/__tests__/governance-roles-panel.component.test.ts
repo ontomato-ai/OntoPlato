@@ -18,7 +18,7 @@ import {
   USER,
   WORKFLOW,
 } from "@ontomato/contracts/platform-object-types";
-import { installWorkbenchI18n, workbenchI18n } from "@ontomato/workbench-ui/i18n";
+import { installWorkbenchI18n, workbenchI18n } from "@ontomato/platform-core/i18n";
 import { PanelNavigationRefused, panelModuleFor, type DirectPanelMount } from "@ontomato/apps-sdk/direct";
 import { codedPanelTarget } from "../../../../../../packages/platform-shell/src/panel-host";
 import { components as sdkComponents } from "../../../../../../packages/apps-sdk/src/catalogue";

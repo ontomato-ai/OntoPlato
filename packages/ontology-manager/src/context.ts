@@ -8,7 +8,7 @@ import {
   type ManagerCredential,
   type ManagerDataFallbacks,
 } from "./api";
-import { metricViewsKey } from "./clients/metric-views";
+import { metricViewsKey } from "./clients";
 import type { MessageKey, SharedKey, TextParams } from "./i18n";
 
 export type ManagerTheme = "light" | "dark";
