@@ -2,13 +2,13 @@ import { afterEach, expect, it, vi } from "vitest";
 import { createApp, h, reactive, toRaw } from "vue";
 import { createI18n } from "vue-i18n";
 import ElementPlus from "element-plus";
-import publicEn from "@ontomato/workbench-ui/locales/en";
+import publicEn from "@ontomato/platform-core/locales/en";
 import { TRIGGER } from "@ontomato/contracts/panel-client-requests";
 import { definePanel, type DirectPanelManifest } from "@ontomato/contracts/panel-manifest";
 import { productProjectionResponseSchema, type DirectProjection } from "@ontomato/contracts/product-panels";
-import { createDirectPanelInstance } from "../../../../../packages/apps-sdk/src/panel/direct";
-import PanelMember from "../../../../../packages/apps-sdk/src/panel/PanelMember.vue";
-import { createPanelText } from "../../../../../packages/apps-sdk/src/panel/text";
+import { createDirectPanelInstance } from "@ontomato/panel-runtime/core/direct";
+import PanelMember from "@ontomato/panel-runtime/core/PanelMember.vue";
+import { createPanelText } from "@ontomato/panel-runtime/core/text";
 import projectionsAnswered from "./fixtures/direct-panel-host-http.json";
 import ownerAnswered from "./fixtures/scheduled-task-panel-http.json";
 import {

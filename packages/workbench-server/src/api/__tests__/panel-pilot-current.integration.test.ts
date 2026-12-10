@@ -292,6 +292,7 @@ const pilotOwnerRead: PanelFixtureRead = async (call, owner, viewer) => {
       return { code, codeHash, explanationVersion, codeSegments };
     }
     if (type === ACTION && name === "query") return ownerData(await owner.post("/action/queryList", {}));
+    if (type === ACTION && name === "setStatusInputDescription") return ownerData(await owner.post("/fixture/action/setStatusInputDescription", parameters));
     if (name === "form" || name === "createForm") return ownerData(await owner.post(`/${root}/${type === ACTION ? "definitionForm" : "form"}`, {
       target: name === "createForm" ? { kind: "draft" } : { kind: "object", objectType: type, primaryKey: key },
       changedField: parameters.changedField ?? null, values: parameters.values,
@@ -386,7 +387,6 @@ beforeAll(async () => {
     allow: ({ verb, ownerFacts }, caller) => caller === "pilot-reader" &&
       (ownerFacts.ownerId === "reader" || (verb === "USE" && ownerFacts.ownerId === null)),
   });
-  app.post("/authorization/objects/product-access", (_req, res) => res.json({ shared: false, grants: [] }));
   app.post("/product-governance/register", (req, res) => {
     expect(req.header("X-Ontomato-Query-Service-Token")).toBe("fixture-service");
     resourceIds.add(req.body.id);
@@ -418,7 +418,6 @@ beforeAll(async () => {
       return [verb, { fixed: false, authorId: null, objectIds: allowsAgentVerb(verb) ? [agentId] : [], all: false }];
     })) });
   });
-  app.post("/authorization/objects/agent-access", (_req, res) => res.json({ shared: false, grants: [] }));
   app.post("/product-governance/service-authentication", (_req, res) => res.json({ grants: [] }));
   const allowed = (id: string, verb: string, token?: string) => {
     expect(token).toBe("pilot-reader");
@@ -628,6 +627,15 @@ beforeAll(async () => {
       } });
     });
   }
+  app.post("/fixture/action/setStatusInputDescription", (req, res) => {
+    expect(req.header("tk")).toBe("pilot-reader");
+    expect(req.header("Accept-Language")).toBe("zh-CN");
+    expect(req.body).toEqual({});
+    res.json({ success: true, data: { inputSchema: { type: "object", properties: {
+      status: { type: "string", title: actionStatusTitle, enum: actionStatusOptions.map(option => option.value),
+        oneOf: actionStatusOptions.map(option => ({ const: option.value, title: option.label })) },
+    }, required: ["status"], additionalProperties: false } } });
+  });
   // The action owner's deletion rule: a system action cannot be deleted.
   app.post("/fixture/action/deleteRefusal", (req, res) => {
     expect(req.header("tk")).toBe("pilot-reader");
@@ -1444,7 +1452,6 @@ it("reads the metric and function catalogues, a definition and its forms with th
         source: selected(definition.id), read: "form",
         params: { values: { literal: { name: "Draft" } }, changedField: { literal: "/name" } },
       } } },
-      create: { componentId: "@ontomato/sdk:ObjectForm", data: { form: { source: { type }, read: "createForm", params: {} } } },
     });
     expect(await read("list", "rows")).toMatchObject({
       status: "ready", value: { rows: [{ primaryKey: definition.id, label: definition.name }], total: 1 },
@@ -1456,7 +1463,6 @@ it("reads the metric and function catalogues, a definition and its forms with th
     });
     expect(await read("missing", "record")).toEqual({ status: "error", message: "Definition not found" });
     expect(await read("definition", "form")).toMatchObject({ status: "ready", value: { values: { name: "Draft" }, errors: [] } });
-    expect(await read("create", "form")).toMatchObject({ status: "ready", value: { values: { name: "" } } });
   }
 });
 
@@ -1566,11 +1572,6 @@ it("dispatches the action catalog's reads and both operation descriptions", asyn
         values: { literal: { name: "Draft review" } }, changedField: { literal: "/name" },
       } },
     } },
-    create: { componentId: "@ontomato/sdk:ObjectForm", data: {
-      createForm: { source: { type: { kind: "PlatformObjectType", id: action.className } }, read: "createForm", params: {
-        values: { literal: { name: "New review" } }, changedField: { literal: null },
-      } },
-    } },
     explained: { componentId: "@ontomato/sdk:PanelData", data: {
       definition: { source: selected, read: "definition", params: {} },
       explanation: { source: selected, read: "explanation", params: {} },
@@ -1584,9 +1585,6 @@ it("dispatches the action catalog's reads and both operation descriptions", asyn
   expect(await read("list", "rows")).toMatchObject({ status: "ready", value: [{ primaryKey: "review", label: "Review" }] });
   expect(await read("summary", "record")).toMatchObject({ status: "ready", value: { fields: { status: "Published" } } });
   expect(await read("definition", "form")).toMatchObject({ status: "ready", value: { values: { name: "Draft review" }, errors: [] } });
-  expect(await read("create", "createForm")).toMatchObject({
-    status: "ready", value: { values: { name: "New review" } },
-  });
   expect(await read("explained", "definition")).toMatchObject({
     status: "ready", value: { source: "DERIVED", effects: [{ kind: "UPDATE_OBJECT", kindLabel: "更新对象" }], affects: ["Order"] },
   });
@@ -1634,7 +1632,6 @@ it("describes the metric trials by the owner's names and takes their draft from 
       componentId: "@ontomato/sdk:ObjectForm", inputs: { target: metric },
       data: {
         form: { source: { object: { input: "target" } }, read: "form", params: {} },
-        createForm: { source: { type: { kind: "PlatformObjectType", id: METRIC_VIEW } }, read: "createForm", params: {} },
       },
     },
     trials: {

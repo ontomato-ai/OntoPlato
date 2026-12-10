@@ -7,21 +7,9 @@ import type { ApplicationOpenResponse } from "@ontomato/contracts/product-panels
 import { useRoute, useRouter, RouterView, RouterLink } from "vue-router";
 import { platformRoutes } from "@ontomato/platform-shell/routes";
 import type { PanelThemeOverrides } from "@ontomato/contracts/panel-manifest";
-import { workbenchAuth } from "@ontomato/workbench-ui/utils/auth";
-import {
-  PlatformPageHeader,
-  PlatformShell,
-  panelOverlayContainerKey,
-  platformCurrentUserKey,
-  useAppTheme,
-  type AppMenuGroup,
-  type PlatformAccount,
-  type PlatformBrand,
-  type PlatformPageActions,
-  type PlatformPreferences,
-  type PlatformShellLabels,
-  type PlatformShortcutReadFailure,
-} from "@ontomato/platform-shell";
+import { workbenchAuth } from "@ontomato/platform-core/utils/auth";
+import { PlatformPageHeader, PlatformShell, useAppTheme, type AppMenuGroup, type PlatformAccount, type PlatformBrand, type PlatformPageActions, type PlatformPreferences, type PlatformShellLabels, type PlatformShortcutReadFailure } from "@ontomato/platform-shell";
+import { panelOverlayContainerKey, platformCurrentUserKey } from "@ontomato/panel-runtime";
 import ApplicationFrameHost, { type ApplicationFrameSpec } from "./ApplicationFrameHost.vue";
 import type { PlatformAppDeclaration } from "./apps";
 import { railApp } from "./apps";

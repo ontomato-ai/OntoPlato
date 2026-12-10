@@ -18,19 +18,12 @@ const SDK_COMPONENT_TYPE = "platform:SDKComponent";
 const CATALOG_PATH = "/ontology/panels";
 const PANEL_DETAIL_PATH = "/ontology/panels/detail";
 const PROJECTIONS_PAGE = "/ontology/projections/detail";
-const OPEN_EDIT_KEY_PREFIX = "ontomato:open-edit:builtin-product-ontology-panel-detail:";
 
 const COPY_DIALOG_RESET = {
   copyDialog: null,
   copyId: null,
   copyName: null,
   copyTemplate: null,
-};
-
-const GRANT_DIALOG_RESET = {
-  grantDialog: null,
-  grantPolicy: null,
-  grantPolicyId: null,
 };
 
 const PanelDetail = {
@@ -53,10 +46,9 @@ const PanelDetail = {
     const recordLabelOutput = usePanelOutput("headerTitle", "label");
     const recordErrorOutput = usePanelOutput("headerTitle", "errorMessage");
     const canEditOutput = usePanelOutput("headerTitle", "canEdit");
-    const canGrantOutput = usePanelOutput("headerTitle", "canGrant");
+    const canViewPermissionsOutput = usePanelOutput("headerTitle", "canViewPermissions");
     const canDeleteOutput = usePanelOutput("headerTitle", "canDelete");
     const isTemplateOutput = usePanelOutput("headerTitle", "isTemplate");
-    const domainSharedOutput = usePanelOutput("headerTitle", "domainShared");
     const revisionOutput = usePanelOutput("headerTitle", "revision");
     const hiddenUsedByCountOutput = usePanelOutput("headerTitle", "hiddenUsedByCount");
     const unavailableOutput = usePanelOutput("headerTitle", "unavailable");
@@ -67,10 +59,9 @@ const PanelDetail = {
       typeof recordLabelOutput.value === "string" && recordLabelOutput.value ? recordLabelOutput.value : selectedKey.value,
     );
     const canEdit = computed(() => canEditOutput.value === true);
-    const canGrant = computed(() => canGrantOutput.value === true);
+    const canViewPermissions = computed(() => canViewPermissionsOutput.value === true);
     const canDelete = computed(() => canDeleteOutput.value === true);
     const isTemplate = computed(() => isTemplateOutput.value === true);
-    const domainShared = computed(() => domainSharedOutput.value === true);
     const hiddenUsedByCount = computed(() =>
       typeof hiddenUsedByCountOutput.value === "number" ? hiddenUsedByCountOutput.value : 0,
     );
@@ -105,56 +96,13 @@ const PanelDetail = {
       { immediate: true, flush: "sync" },
     );
 
-    // Track one-time sessionStorage handoff set by the catalog's create dialog so newly created panels
-    // open straight into full-width edit mode without persisting edit mode in the URL.
-    const pendingOpenEditKey = ref("");
-    const pendingAutoEdit = computed(
-      () => Boolean(pendingOpenEditKey.value && pendingOpenEditKey.value === selectedKey.value),
-    );
-
-    function consumeOpenEditHint(key) {
-      if (!key) {
-        pendingOpenEditKey.value = "";
-        return;
-      }
-      const storageKey = `${OPEN_EDIT_KEY_PREFIX}${key}`;
-      let hit = false;
-      try {
-        if (sessionStorage.getItem(storageKey) !== null) {
-          sessionStorage.removeItem(storageKey);
-          hit = true;
-        }
-      } catch {
-        // Ignore storage unavailability.
-      }
-      pendingOpenEditKey.value = hit ? key : "";
-    }
-
-    consumeOpenEditHint(selectedKey.value);
-
-    watch(
-      [selectedKey, recordStatus, recordReady, recordUnavailable, canEdit, pendingOpenEditKey],
-      ([key, status, ready, unavailable, editable, pending]) => {
-        if (!pending || pending !== key) return;
-        if (ready) {
-          pendingOpenEditKey.value = "";
-          if (!unavailable && editable && detailMode.value !== "edit") {
-            state.set("detailMode", "edit");
-          }
-        } else if (status === "error" || status === "forbidden" || status === "empty") {
-          pendingOpenEditKey.value = "";
-        }
-      },
-      { immediate: true, flush: "sync" },
-    );
-
     // Mount the dynamic preview child panel only while viewing a ready, available panel on the Preview tab.
     const tabItems = computed(() => [
       { name: "overview", label: t("tab.overview") },
       { name: "source", label: t("tab.source") },
       { name: "members", label: t("tab.members") },
       { name: "usage", label: t("tab.usage") },
-      ...(canGrant.value ? [{ name: "grants", label: t("tab.grants") }] : []),
+      ...(canViewPermissions.value ? [{ name: "permissions", label: t("tab.permissions") }] : []),
       { name: "preview", label: t("tab.preview") },
     ]);
 
@@ -178,9 +126,9 @@ const PanelDetail = {
       { immediate: true },
     );
 
-    // Leave the Grants tab when switching to a panel the reader cannot grant.
-    watch([recordReady, canGrant, tabModel], ([ready, grantable, activeTab]) => {
-      if (ready && !grantable && activeTab === "grants") {
+    // Leave the Permissions tab when switching to a panel whose permissions are hidden.
+    watch([recordReady, canViewPermissions, tabModel], ([ready, viewable, activeTab]) => {
+      if (ready && !viewable && activeTab === "permissions") {
         state.set("tab", "overview");
       }
     });
@@ -216,10 +164,9 @@ const PanelDetail = {
         recordStatus,
         recordLabelOutput,
         canEditOutput,
-        canGrantOutput,
+        canViewPermissionsOutput,
         canDeleteOutput,
         isTemplateOutput,
-        domainSharedOutput,
         revisionOutput,
         unavailableOutput,
       ],
@@ -238,7 +185,6 @@ const PanelDetail = {
         if (prevKey && nextKey && nextKey !== prevKey) {
           if (
             lastSelectedPatched.has("copyDialog")
-            || lastSelectedPatched.has("grantDialog")
             || lastSelectedPatched.has("detailMode")
           ) {
             outputDeferredForKey = nextKey;
@@ -271,8 +217,6 @@ const PanelDetail = {
         }
       }
 
-      consumeOpenEditHint(nextKey);
-
       const patch = {};
       if (!patched.has("detailMode") && detailMode.value !== "view") {
         patch.detailMode = "view";
@@ -288,12 +232,6 @@ const PanelDetail = {
         && (values.value.copyDialog === true || values.value.copyId || values.value.copyName || values.value.copyTemplate !== null)
       ) {
         Object.assign(patch, COPY_DIALOG_RESET);
-      }
-      if (
-        !patched.has("grantDialog")
-        && (values.value.grantDialog === true || values.value.grantPolicy || values.value.grantPolicyId)
-      ) {
-        Object.assign(patch, GRANT_DIALOG_RESET);
       }
       if (Object.keys(patch).length > 0) {
         state.setState(patch);
@@ -632,7 +570,6 @@ ${gridItems}
         selectedRevision: null,
         memberProjection: null,
         ...COPY_DIALOG_RESET,
-        ...GRANT_DIALOG_RESET,
       });
       await nextTick();
       void navigateBack(CATALOG_PATH);
@@ -826,80 +763,6 @@ ${gridItems}
       }
     }
 
-    // Grant dialog state aligned with detail grant permission and readiness.
-    const grantEntryAllowed = computed(
-      () =>
-        Boolean(selectedKey.value)
-        && !showEditForm.value
-        && recordReady.value
-        && !recordUnavailable.value
-        && canGrant.value,
-    );
-    const grantDialogOpen = computed({
-      get: () => values.value.grantDialog === true && grantEntryAllowed.value,
-      set: (open) => {
-        if (!open) {
-          state.setState(GRANT_DIALOG_RESET);
-        } else if (grantEntryAllowed.value) {
-          state.set("grantDialog", true);
-        }
-      },
-    });
-    const grantVerbModel = computed({
-      get: () => (values.value.grantVerb === "EDIT" ? "EDIT" : "USE"),
-      set: (next) => state.set("grantVerb", next === "EDIT" ? "EDIT" : "USE"),
-    });
-    const grantVerbOptions = computed(() => [
-      { value: "USE", label: t("grants.use") },
-      { value: "EDIT", label: t("grants.edit") },
-    ]);
-    const grantPolicyId = computed(() =>
-      typeof values.value.grantPolicyId === "string" ? values.value.grantPolicyId : "",
-    );
-    const canSubmitGrant = computed(
-      () => grantEntryAllowed.value && grantDialogOpen.value && Boolean(grantPolicyId.value),
-    );
-    watch(
-      () => values.value.grantPolicy?.primaryKey ?? null,
-      policyId => state.set("grantPolicyId", policyId),
-      { immediate: true },
-    );
-
-    watch(
-      [recordReady, showEditForm, grantEntryAllowed, headerOutputVersion, () => values.value.grantDialog],
-      ([ready, inEdit, allowed, , open]) => {
-        if (open !== true || allowed) return;
-        if (inEdit || !selectedKey.value) {
-          outputDeferredForKey = "";
-          state.setState(GRANT_DIALOG_RESET);
-          return;
-        }
-        if (ready && outputDeferredForKey !== selectedKey.value) {
-          state.setState(GRANT_DIALOG_RESET);
-        }
-      },
-    );
-
-    function openGrantDialog() {
-      if (!grantEntryAllowed.value) return;
-      state.setState({
-        grantPolicy: null,
-        grantPolicyId: null,
-        grantVerb: "USE",
-        grantDialog: true,
-      });
-    }
-
-    function onGrantAdded(outcome) {
-      if (outcome?.kind !== "success") return;
-      state.setState(GRANT_DIALOG_RESET);
-    }
-
-    function onShareDone(outcome) {
-      if (outcome?.kind !== "success" || outcome.data?.success !== true) return;
-      notify({ kind: "success", text: t("grants.updated") });
-    }
-
     // Header More dropdown actions.
     const hasMoreNonDeleteActions = computed(() => canEdit.value || isTemplate.value);
     const hasMoreActions = computed(() => hasMoreNonDeleteActions.value || canRunDelete.value);
@@ -918,7 +781,6 @@ ${gridItems}
       state.setState({
         detailMode: "edit",
         ...COPY_DIALOG_RESET,
-        ...GRANT_DIALOG_RESET,
       });
     }
 
@@ -1006,14 +868,12 @@ ${gridItems}
       recordUnavailable,
       recordErrorText,
       canEdit,
-      canGrant,
+      canViewPermissions,
       canDelete,
       isTemplate,
-      domainShared,
       hiddenUsedByCount,
       hasSelectedRevision,
       showEditForm,
-      pendingAutoEdit,
       editDraft,
       headerDraft,
       headerDraftLabels,
@@ -1062,17 +922,8 @@ ${gridItems}
       copyDialogTitle,
       copyDialogNote,
       copyActionLabelKey,
-      grantEntryAllowed,
-      grantDialogOpen,
-      grantVerbModel,
-      grantVerbOptions,
-      grantPolicyId,
-      canSubmitGrant,
       openCopyDialog,
       onCopyDone,
-      openGrantDialog,
-      onGrantAdded,
-      onShareDone,
       startEdit,
       cancelEditGuarded,
       onSaved,

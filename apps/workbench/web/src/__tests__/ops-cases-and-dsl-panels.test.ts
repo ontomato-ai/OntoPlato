@@ -45,8 +45,8 @@ const platformShellMocks = vi.hoisted(() => ({
   confirmUnsavedSwitch: vi.fn(async () => "cancel" as "save" | "discard" | "cancel"),
 }));
 
-vi.mock("@ontomato/platform-shell", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@ontomato/platform-shell")>();
+vi.mock("@ontomato/foundation-ui/overlay", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@ontomato/foundation-ui/overlay")>();
   return {
     ...actual,
     confirmDanger: platformShellMocks.confirmDanger,

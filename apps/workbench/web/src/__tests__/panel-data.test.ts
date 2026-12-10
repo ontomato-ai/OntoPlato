@@ -2,13 +2,13 @@ import { afterEach, expect, it, vi } from "vitest";
 import { nextTick, ref } from "vue";
 import { createI18n } from "vue-i18n";
 import ElementPlus from "element-plus";
-import publicEn from "@ontomato/workbench-ui/locales/en";
+import publicEn from "@ontomato/platform-core/locales/en";
 import { definePanel, type DirectPanelManifest } from "@ontomato/contracts/panel-manifest";
 import type { DirectProjection } from "@ontomato/contracts/product-panels";
 import type { ProductPanelReadResponse } from "@ontomato/contracts/panel-host";
 import { BUSINESS_KNOWLEDGE, TRIGGER } from "@ontomato/contracts/panel-client-requests";
 import { panelModuleFor, type DirectPanelMount } from "../../../../../packages/apps-sdk/src/direct";
-import type { PanelMemberReadRequest } from "../../../../../packages/apps-sdk/src/panel/direct";
+import type { PanelMemberReadRequest } from "@ontomato/panel-runtime/core/direct";
 import { noOperations, directRun } from "./panel-frame";
 
 /*

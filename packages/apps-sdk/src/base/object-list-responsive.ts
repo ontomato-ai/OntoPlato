@@ -1,4 +1,4 @@
-import type { ObjectListColumn } from "./object-list-types";
+import type { ObjectListColumn } from "@ontomato/panel-runtime/core/object-list-types";
 
 /**
  * Filter table columns against the measured list container width using each column's optional

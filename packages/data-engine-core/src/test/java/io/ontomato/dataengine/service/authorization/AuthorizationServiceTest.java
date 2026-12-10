@@ -19,8 +19,17 @@ class AuthorizationServiceTest {
     private final AuthorizationSubjects subjects = mock(AuthorizationSubjects.class);
     private final JdbcAuthorizationStore store = mock(JdbcAuthorizationStore.class);
     private final MemberCapabilityGrantLookup workflow = mock(MemberCapabilityGrantLookup.class);
+    private final ManagementOperations operations = new ManagementOperations(List.of(
+            new AuthorizationPolicies.Operations(),
+            () -> List.of(
+                    new ManagementOperations.Operation("records.audit.read", "Read audit logs",
+                            ManagementOperations.Access.READ),
+                    new ManagementOperations.Operation("production-environment.publish", "Publish to production",
+                            ManagementOperations.Access.CHANGE),
+                    new ManagementOperations.Operation("test-environment.publish", "Publish to test",
+                            ManagementOperations.Access.CHANGE))));
     private final AuthorizationService authorization = new AuthorizationService(subjects, store,
-            new ManagementOperations(List.of(new AuthorizationPolicies.Operations())), workflow, mock(UserPermissionSvc.class));
+            operations, workflow, mock(UserPermissionSvc.class));
     private final ObjectTarget action = new ObjectTarget("domain", Kind.ACTION, "approve");
     private final OwnerFacts published = new OwnerFacts("someone-else", DefinitionState.PUBLISHED);
 
@@ -44,7 +53,7 @@ class AuthorizationServiceTest {
     }
 
     @Test
-    void managementReadsAndChangesAreIndependentAndDomainAdminsUseTheCatalog() {
+    void managementGroupsDecideByGroupAndAccessLevelAndDoNotCrossGrant() {
         var actor = new VerifiedIdentity("domain", "user", CredentialLimit.UNRESTRICTED);
         var admin = authorization.resolveSubject(actor);
         assertTrue(authorization.decide(admin, new Management(AuthorizationPolicies.READ)).allowed());
@@ -54,11 +63,27 @@ class AuthorizationServiceTest {
                 new RoleResolution(Set.of("role"), Set.of("role"), List.of(), Set.of(), Map.of(), false));
         when(store.policies("domain", Set.of("role"))).thenReturn(
                 List.of(new PolicyRef("role", "operations", PolicyKind.MANAGEMENT)));
-        when(store.managementOperations("domain", Set.of("operations"))).thenReturn(Set.of(AuthorizationPolicies.READ));
+        when(store.managementGroups("domain", Set.of("operations"))).thenReturn(
+                Map.of("authorization", ManagementOperations.Access.READ));
 
         var reader = authorization.resolveSubject(actor);
         assertTrue(authorization.decide(reader, new Management(AuthorizationPolicies.READ)).allowed());
         assertFalse(authorization.decide(reader, new Management(AuthorizationPolicies.CHANGE)).allowed());
+        assertFalse(authorization.decide(reader, new Management("records.audit.read")).allowed());
+
+        // CHANGE on a mixed group also satisfies READ in the same group, without granting other groups.
+        when(store.managementGroups("domain", Set.of("operations"))).thenReturn(
+                Map.of(
+                        "authorization", ManagementOperations.Access.CHANGE,
+                        "records", ManagementOperations.Access.READ,
+                        "test-environment", ManagementOperations.Access.CHANGE));
+
+        var editor = authorization.resolveSubject(actor);
+        assertTrue(authorization.decide(editor, new Management(AuthorizationPolicies.READ)).allowed());
+        assertTrue(authorization.decide(editor, new Management(AuthorizationPolicies.CHANGE)).allowed());
+        assertTrue(authorization.decide(editor, new Management("records.audit.read")).allowed());
+        assertTrue(authorization.decide(editor, new Management("test-environment.publish")).allowed());
+        assertFalse(authorization.decide(editor, new Management("production-environment.publish")).allowed());
     }
 
     @Test
@@ -121,18 +146,21 @@ class AuthorizationServiceTest {
         var verbs = Set.of(Verb.USE, Verb.EDIT);
         when(store.objectKeysByVerb("domain", Kind.PROJECTION, verbs, Set.of("policy")))
                 .thenReturn(Map.of(Verb.USE, Set.of(use.id()), Verb.EDIT, Set.of(edit.id())));
-        when(store.objectGrants(use, Verb.USE, Set.of("policy")))
+        when(store.objectGrantsForVerbs(use, Set.of(Verb.USE, Verb.EDIT), Set.of("policy")))
                 .thenReturn(List.of(new ObjectGrant("policy", use, Verb.USE, null)));
+        when(store.objectGrantsForVerbs(edit, Set.of(Verb.USE, Verb.EDIT), Set.of("policy")))
+                .thenReturn(List.of(new ObjectGrant("policy", edit, Verb.EDIT, null)));
         when(store.objectGrants(edit, Verb.EDIT, Set.of("policy")))
                 .thenReturn(List.of(new ObjectGrant("policy", edit, Verb.EDIT, null)));
 
         var ranges = authorization.readObjectRanges(ctx, Kind.PROJECTION, verbs);
-        assertEquals(new ObjectVisibilityRange(true, "user", Set.of("use"), false), ranges.get(Verb.USE));
+        // EDIT satisfies USE on read through ladder expansion.
+        assertEquals(new ObjectVisibilityRange(true, "user", Set.of("use", "edit"), false), ranges.get(Verb.USE));
         assertEquals(new ObjectVisibilityRange(false, "user", Set.of("edit"), false), ranges.get(Verb.EDIT));
         verify(store).objectKeysByVerb("domain", Kind.PROJECTION, verbs, Set.of("policy"));
         verify(store, never()).objectGrants(any(), any(), any());
         assertTrue(authorization.decide(ctx, new ObjectAccess(use, Verb.USE, published)).allowed());
-        assertFalse(authorization.decide(ctx, new ObjectAccess(edit, Verb.USE, published)).allowed());
+        assertTrue(authorization.decide(ctx, new ObjectAccess(edit, Verb.USE, published)).allowed());
         assertTrue(authorization.decide(ctx, new ObjectAccess(edit, Verb.EDIT, published)).allowed());
         assertTrue(authorization.decide(ctx, new ObjectAccess(edit, Verb.USE, author)).allowed());
         assertFalse(authorization.decide(ctx, new ObjectAccess(new ObjectTarget("domain", Kind.PROJECTION,
@@ -154,15 +182,61 @@ class AuthorizationServiceTest {
     }
 
     @Test
-    void agentsResolveEachVerbFromObjectGrants() {
+    void agentsExpandTierLadderOnReadWhileCredentialLimitsCheckRequestedVerb() {
         var ctx = authorization.resolveSubject(new VerifiedIdentity("domain", "user", CredentialLimit.UNRESTRICTED));
         var agent = new ObjectTarget("domain", Kind.AGENT, "agent");
         var access = new ObjectAccess(agent, Verb.USE, published);
         assertFalse(authorization.decide(ctx, access).allowed());
-        when(store.objectGrants(agent, Verb.USE, Set.of("policy")))
+        when(store.objectGrantsForVerbs(agent, Set.of(Verb.USE, Verb.VIEW, Verb.EDIT), Set.of("policy")))
                 .thenReturn(List.of(new ObjectGrant("policy", agent, Verb.USE, null)));
         assertTrue(authorization.decide(ctx, access).allowed());
         var view = new ObjectAccess(agent, Verb.VIEW, published);
         assertFalse(authorization.decide(ctx, view).allowed());
+
+        // Single stored EDIT satisfies USE and VIEW through ladder expansion.
+        when(store.objectGrantsForVerbs(agent, Set.of(Verb.VIEW, Verb.EDIT), Set.of("policy")))
+                .thenReturn(List.of(new ObjectGrant("policy", agent, Verb.EDIT, null)));
+        assertTrue(authorization.decide(ctx, view).allowed());
+
+        // Credential limit checks requested verb (EDIT denied even if USE is allowed).
+        var useOnlyCredential = authorization.resolveSubject(new VerifiedIdentity("domain", "user",
+                request -> !(request instanceof ObjectAccess oa) || oa.verb() == Verb.USE));
+        assertTrue(authorization.decide(useOnlyCredential, access).allowed());
+        assertFalse(authorization.decide(useOnlyCredential, view).allowed());
+    }
+
+    @Test
+    void derivedReadVerbViewIsSatisfiedByAnyValidTierAcrossNonAgentKindsAndChecksActionScope() {
+        var ctx = authorization.resolveSubject(new VerifiedIdentity("domain", "user", CredentialLimit.UNRESTRICTED));
+
+        var metric = new ObjectTarget("domain", Kind.METRIC, "m1");
+        when(store.objectGrantsForVerbs(metric, Set.of(Verb.USE, Verb.EDIT), Set.of("policy")))
+                .thenReturn(List.of(new ObjectGrant("policy", metric, Verb.USE, null)));
+        assertTrue(authorization.decide(ctx, new ObjectAccess(metric, Verb.VIEW, published)).allowed());
+
+        var trigger = new ObjectTarget("domain", Kind.TRIGGER, "t1");
+        when(store.objectGrantsForVerbs(trigger, Set.of(Verb.USE, Verb.EDIT), Set.of("policy")))
+                .thenReturn(List.of());
+        assertFalse(authorization.decide(ctx, new ObjectAccess(trigger, Verb.VIEW, published)).allowed());
+
+        var workflow = new ObjectTarget("domain", Kind.WORKFLOW, "wf1");
+        when(store.objectGrants(workflow, Verb.EDIT, Set.of("policy")))
+                .thenReturn(List.of(new ObjectGrant("policy", workflow, Verb.EDIT, null)));
+        assertTrue(authorization.decide(ctx, new ObjectAccess(workflow, Verb.VIEW, published)).allowed());
+
+        // Action VIEW respects org-scope applicability for EXECUTE and also passes for EDIT.
+        var action = new ObjectTarget("domain", Kind.ACTION, "act1");
+        var orgScope = new GrantScope(GrantScope.Kind.self_organization, "Order", "dept");
+        when(store.objectGrants(action, Verb.EDIT, Set.of("policy"))).thenReturn(List.of());
+        when(store.objectGrants(action, Verb.EXECUTE, Set.of("policy")))
+                .thenReturn(List.of(new ObjectGrant("policy", action, Verb.EXECUTE, orgScope)));
+        when(store.objectGrantsForVerbs(action, Set.of(Verb.EXECUTE, Verb.EDIT), Set.of("policy")))
+                .thenReturn(List.of(new ObjectGrant("policy", action, Verb.EXECUTE, orgScope)));
+        assertFalse(authorization.decide(ctx, new ObjectAccess(action, Verb.VIEW, published)).allowed());
+
+        var allScope = new GrantScope(GrantScope.Kind.all, null, null);
+        when(store.objectGrants(action, Verb.EXECUTE, Set.of("policy")))
+                .thenReturn(List.of(new ObjectGrant("policy", action, Verb.EXECUTE, allScope)));
+        assertTrue(authorization.decide(ctx, new ObjectAccess(action, Verb.VIEW, published)).allowed());
     }
 }

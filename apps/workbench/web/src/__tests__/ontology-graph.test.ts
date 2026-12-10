@@ -18,7 +18,7 @@ import type {
 import { provideUnsavedChanges } from "@ontomato/platform-shell";
 import { useApplicationCatalog } from "../../../../../packages/platform-web/src/catalog";
 import PanelApplicationRoute from "../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue";
-import { useTemplateCompiler } from "../../../../../packages/platform-web/src/panel-module";
+import { useTemplateCompiler } from "@ontomato/panel-runtime";
 import { baseComponents } from "../../../../../packages/apps-sdk/src/base-components";
 import AppMenu from "../../../../../packages/apps-sdk/src/base/AppMenu.vue";
 import {
@@ -50,7 +50,7 @@ const graphCanvasState = {
 };
 const savedFiles: Array<{ mime: string; suggestedName: string; size: number }> = [];
 
-vi.mock("../../../../../packages/apps-sdk/src/panel/save-file", () => ({
+vi.mock("@ontomato/panel-runtime/core/save-file", () => ({
   savePanelFile: (file: { bytes: Uint8Array; mime: string; suggestedName: string }) => {
     savedFiles.push({ mime: file.mime, suggestedName: file.suggestedName, size: file.bytes.byteLength });
   },

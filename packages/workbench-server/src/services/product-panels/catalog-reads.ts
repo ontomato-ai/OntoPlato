@@ -1,8 +1,7 @@
-import { initialPublicationAccessSchema } from "@ontomato/contracts/object-publication";
+import { applicationOperationText } from "./application-operation-text";
 import { panelReadParameterSchemas } from "@ontomato/contracts/panel-projection";
 import { productPanelCatalogQuerySchema } from "@ontomato/contracts/product-catalog-query";
 import { principalDirectoryResponseSchema, type PrincipalDirectoryRequest } from "@ontomato/contracts/principal-directory";
-import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { runtimeJsonObjectSchema, runtimeJsonValueSchema } from "@ontomato/contracts/agent-runtime-values";
 import {
@@ -40,16 +39,17 @@ import {
   registerProductProjectionRequestSchema,
 } from "@ontomato/contracts/product-panels";
 import type { ComponentDeclaration } from "@ontomato/contracts/component-declaration";
-import { domainProductIdSchema, isBuiltinProductId } from "@ontomato/contracts/product-record-id";
+import { isBuiltinProductId } from "@ontomato/contracts/product-record-id";
 import { resolveLocale, tForLocale } from "../../i18n";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import { HttpError } from "../../utils/errors";
 import { cachedZodToRuntimeJsonSchema } from "../../utils/zod-json-schema";
 import { readPrincipalDirectory } from "../identity/principal-directory";
-import { requireObject } from "../product-governance/authorization";
+import type { ObjectPermissionSummary } from "@ontomato/contracts/object-policy-access";
+import { readObjectPermissionSummaries } from "../product-governance/authorization";
 import type { ProductOwner } from "../product-governance/service-authentication";
 import {
-  catalogueAuthorCandidates, catalogueObject, cataloguePanel, currentProductGrants, currentProductUsedBy, listCurrentProductNames, listCurrentProductRecords, listCurrentPanelsInRanges, listCurrentProducts, listCurrentProjectionsInRanges, listPanelPickerInRange, listProjectionFilterFacets, listUnavailablePanels,
+  catalogueAuthorCandidates, cataloguePanel, currentProductUsedBy, listCurrentProductNames, listCurrentProductRecords, listCurrentPanelsInRanges, listCurrentProducts, listCurrentProjectionsInRanges, listPanelPickerInRange, listProjectionFilterFacets, listUnavailablePanels,
   readCataloguePanel, readProjectionFilterFacets, readScopedPanelNames, readScopedProjectionNames, readScopedProjectionSummaries, readUnavailablePanels, requireCataloguePanelInRanges,
 } from "./catalog";
 import { currentDefinition, currentProductVisibility, type DefinitionVisibilityRange, type ProductUseRanges } from "./access";
@@ -59,7 +59,6 @@ import { loadCurrentProduct, readCurrentContentInRange, readCurrentPanel, readCu
 import { panelUsersInRange, panelsUsingPanelInRange, panelsUsingProjection, panelsUsingProjectionInRange } from "./used-by";
 import type { JavaPanelRead, JavaPanelReadResult, PanelReadRanges, PanelReadVisibility, PreparedOwnerReadFacts } from "./java-panel-reads";
 import { localReadRegistration, ownerFactsRegistration, ownerReadRegistration, type RegisteredDataReadRegistration, type RegisteredLocalDataRead, type RegisteredOwnerReadPlan } from "./registered-data-read";
-import type { PanelReadSelection } from "./registered-data-read";
 import {
   addProjectionGraphReferences, assetGraphNode, createAssetGraph, objectTypeGraphNode, panelGraphMembers, resolveObjectTypeLabel,
 } from "./asset-graph";
@@ -121,7 +120,7 @@ function projectionCatalogueInput(params: Record<string, unknown>) {
 
 type CataloguePage = Awaited<ReturnType<typeof listCurrentProducts>>;
 
-function formFields(locale: string | undefined, editable: boolean, creating: boolean, builtin: boolean) {
+function formFields(locale: string | undefined, editable: boolean, builtin: boolean) {
   const label = (name: string) => tForLocale(locale, `panels.productCatalog.${name}`);
   const field = (path: string, schema: z.ZodTypeAny, control: PanelFormField["control"],
     { required = true, readOnly = !editable, help, labelKey = path.split("/").at(-1)!, labelText, refreshOnChange }: {
@@ -131,16 +130,11 @@ function formFields(locale: string | undefined, editable: boolean, creating: boo
     ...(help && { help }), ...(refreshOnChange && { refreshOnChange }),
   });
   const common = productPanelInputSchema.shape;
-  const publicationLabel = (name: string) => tForLocale(locale, `panels.agentForm.publication.${name}`);
   const fields = [
     field("/name", common.name, { kind: "text" }),
     field("/description", common.description, { kind: "text", multiline: true }),
   ];
-  if (creating) {
-    fields.push(field("/publicationAccess/kind", initialPublicationAccessSchema.shape.kind, {
-      kind: "select", options: initialPublicationAccessSchema.shape.kind.options.map(value => option(value, publicationLabel(value))),
-    }, { labelText: publicationLabel("label") }));
-  } else if (builtin) {
+  if (builtin) {
     fields.push(field("/visibility", productVisibilitySchema, { kind: "text" }, { readOnly: true }));
   }
   return { field, fields };
@@ -198,10 +192,6 @@ function formResult(
   };
 }
 
-function draftId(values: Record<string, unknown> | undefined) {
-  return domainProductIdSchema.parse(values?.id ?? randomUUID());
-}
-
 function commonValues({ name, description, visibility }: { name: string; description: string; visibility: ProductVisibility }) {
   return { name, description, visibility };
 }
@@ -216,15 +206,30 @@ async function resolveOwnerNames(
   return new Map(options.map(({ id, name }) => [id, name]));
 }
 
-function visibilityLabel(locale: string | undefined, visibility: ProductVisibility): string {
-  if (visibility === "platform") return tForLocale(locale, "panels.skill.sourcePublic");
-  return tForLocale(locale, `panels.productCatalog.${visibility}`);
+function domainWideSummaryField(summary: ObjectPermissionSummary | undefined): {
+  label: string;
+  tone: "success" | "info" | "default";
+} {
+  if (!summary) return { label: "—", tone: "default" };
+  if (summary.domainWide.fixedDistribution) {
+    return { label: summary.domainWide.levelLabel ?? summary.domainWide.statusLabel, tone: "info" };
+  }
+  return {
+    label: summary.domainWide.statusLabel,
+    tone: summary.domainWide.enabled ? "success" : "default",
+  };
 }
 
-function visibilityTone(visibility: ProductVisibility): "success" | "info" | "default" {
-  if (visibility === "domain") return "success";
-  if (visibility === "platform") return "info";
-  return "default";
+function myPermissionSummaryField(
+  summary: ObjectPermissionSummary | undefined,
+  fallbackLabel: string,
+  fallbackEditable: boolean,
+): { label: string; tone: "success" | "info" } {
+  if (!summary) return { label: fallbackLabel, tone: fallbackEditable ? "success" : "info" };
+  return {
+    label: summary.myPermission.levelLabel,
+    tone: summary.myPermission.level === "EDIT" ? "success" : "info",
+  };
 }
 
 function formatBindingMap(bindings: Readonly<Record<string, unknown>> | undefined): string {
@@ -249,6 +254,7 @@ type ListedPanelSummary = {
   revision: number;
   updatedAt: string;
   editable: boolean;
+  fixedDistribution?: boolean;
   template?: boolean;
   memberCount?: number;
 };
@@ -364,9 +370,18 @@ export function createProductPanelReadAdapter(
     return ownerNames.get(ownerId) ?? "";
   }
 
-  function toPanelSummaryRecord(item: ListedPanelSummary, ownerNames: ReadonlyMap<string, string>): PanelRecord {
+  function toPanelSummaryRecord(
+    item: ListedPanelSummary,
+    ownerNames: ReadonlyMap<string, string>,
+    summary?: ObjectPermissionSummary,
+  ): PanelRecord {
     const isTemplate = Boolean(item.template);
-    const editableLabel = item.editable ? panelWord("editable") : appWord("readOnly");
+    const domainWide = domainWideSummaryField(summary);
+    const myPermission = myPermissionSummaryField(
+      summary,
+      item.editable ? panelWord("editable") : applicationOperationText(locale, "panels.productCatalog.application.readOnly"),
+      item.editable,
+    );
     return {
       primaryKey: item.id,
       className: PRODUCT_PANEL,
@@ -375,11 +390,10 @@ export function createProductPanelReadAdapter(
       fields: {
         id: item.id,
         owner: ownerDisplayName(item.ownerId, ownerNames),
-        visibility: visibilityLabel(locale, item.visibility),
-        visibilityKind: item.visibility,
+        domainWide: domainWide.label,
+        myPermission: myPermission.label,
         template: panelWord(isTemplate ? "templateYes" : "templateNo"),
         isTemplate,
-        editable: editableLabel,
         memberCount: item.memberCount ?? 0,
         revision: item.revision,
         updatedAt: item.updatedAt,
@@ -387,23 +401,23 @@ export function createProductPanelReadAdapter(
       fieldLabels: {
         id: panelWord("id"),
         owner: appWord("owner"),
-        visibility: catalogWord("visibility"),
+        domainWide: catalogWord("domainWide"),
+        myPermission: catalogWord("myPermission"),
         template: panelWord("templateKind"),
-        editable: panelWord("access"),
         memberCount: catalogWord("members"),
         revision: panelWord("revision"),
         updatedAt: appWord("updatedAt"),
       },
       tones: {
-        visibility: visibilityTone(item.visibility),
+        domainWide: domainWide.tone,
+        myPermission: myPermission.tone,
         template: isTemplate ? "info" : "default",
-        editable: item.editable ? "success" : "info",
       },
     };
   }
 
-  function describeForm(id: string, values: Record<string, unknown>, editable: boolean, revision?: number) {
-    const { field, fields } = formFields(viewer.locale, editable, revision === undefined, values.visibility === "platform");
+  function describeForm(id: string, values: Record<string, unknown>, editable: boolean, revision: number) {
+    const { field, fields } = formFields(viewer.locale, editable, values.visibility === "platform");
     const { content, manifest, template, theme } = productPanelInputSchema.shape;
     const manifestShape = manifest.innerType().shape;
     return formResult("panel", id, [
@@ -421,7 +435,10 @@ export function createProductPanelReadAdapter(
   }
 
   function presentRecord(
-    result: ReturnType<typeof cataloguePanel>, ownerLabel: string | undefined, domainShared: boolean | undefined, hiddenUsedByCount: number,
+    result: ReturnType<typeof cataloguePanel>,
+    ownerLabel: string | undefined,
+    hiddenUsedByCount: number,
+    canViewPermissions?: boolean,
   ): PanelRecord {
     const { panel, unavailable } = result;
     if (unavailable) {
@@ -431,11 +448,10 @@ export function createProductPanelReadAdapter(
         unavailableReason: reason,
         ...(revision !== undefined && { revision }),
         canEdit: false,
-        canGrant: false,
+        canViewPermissions: false,
         canDelete: Boolean(revision),
         isBuiltin: isBuiltinProductId(id),
         isTemplate: false,
-        ...(domainShared !== undefined && { domainShared }),
         hiddenUsedByCount: 0,
       };
       return {
@@ -456,7 +472,7 @@ export function createProductPanelReadAdapter(
     }
     const isBuiltin = isBuiltinProductId(panel.id);
     const isTemplate = Boolean(panel.template);
-    const editableLabel = panel.editable ? panelWord("editable") : appWord("readOnly");
+    const editableLabel = panel.editable ? panelWord("editable") : applicationOperationText(locale, "panels.productCatalog.application.readOnly");
     return {
       primaryKey: panel.id,
       className: PRODUCT_PANEL,
@@ -467,14 +483,12 @@ export function createProductPanelReadAdapter(
         name: panel.name,
         description: panel.description || "—",
         owner: panel.ownerId === null ? appWord("platformOwner") : ownerLabel ?? panel.ownerId,
-        visibility: visibilityLabel(locale, panel.visibility),
         template: panelWord(isTemplate ? "templateYes" : "templateNo"),
         editable: editableLabel,
         revision: panel.revision,
         updatedAt: panel.updatedAt,
         createdAt: panel.createdAt,
         objectType: PRODUCT_PANEL,
-        ...(domainShared !== undefined && { domainShared }),
         hiddenUsedByCount,
         unavailable: false,
         unavailableReason: "",
@@ -484,7 +498,6 @@ export function createProductPanelReadAdapter(
         name: catalogWord("name"),
         description: catalogWord("description"),
         owner: appWord("owner"),
-        visibility: catalogWord("visibility"),
         template: panelWord("templateKind"),
         editable: panelWord("access"),
         revision: panelWord("revision"),
@@ -493,17 +506,15 @@ export function createProductPanelReadAdapter(
         objectType: panelWord("objectType"),
       },
       tones: {
-        visibility: visibilityTone(panel.visibility),
         template: isTemplate ? "info" : "default",
         editable: panel.editable ? "success" : "info",
       },
       outputs: {
         canEdit: panel.editable,
-        canGrant: panel.editable,
+        canViewPermissions: canViewPermissions ?? panel.editable,
         canDelete: panel.editable,
         isBuiltin,
         isTemplate,
-        ...(domainShared !== undefined && { domainShared }),
         revision: panel.revision,
         hiddenUsedByCount,
         unavailable: false,
@@ -512,28 +523,18 @@ export function createProductPanelReadAdapter(
     };
   }
 
-  function presentQuery(listed: CataloguePage, ownerNames: ReadonlyMap<string, string>): PanelRecordQuery {
+  function presentQuery(
+    listed: CataloguePage,
+    ownerNames: ReadonlyMap<string, string>,
+    summariesById: ReadonlyMap<string, ObjectPermissionSummary> = new Map(),
+  ): PanelRecordQuery {
     const diagnostics = listed.unavailableItems?.map(item => item.id + ": " + item.reason);
     return {
-      rows: listed.items.map(item => toPanelSummaryRecord(item, ownerNames)),
+      rows: listed.items.map(item => toPanelSummaryRecord(item, ownerNames, summariesById.get(item.id))),
       ...(listed.nextCursor ? { nextCursor: listed.nextCursor } : {}),
       ...(listed.total !== undefined && { total: listed.total }),
       ...(diagnostics?.length ? { diagnostics } : {}),
     };
-  }
-
-  function presentCreateForm(params: FormParams) {
-    const id = draftId(params.values);
-
-    return describeForm(id, {
-      name: "", description: "", visibility: "private", publicationAccess: { kind: "private" }, template: false,
-      content: {
-        html: '<div id="app"><section></section></div>',
-        module: 'import { mountPanel } from "@ontomato/sdk/panel";\nawait mountPanel({});',
-      },
-      manifest: { state: {}, members: {} },
-      ...params.values, id,
-    }, true);
   }
 
   return {
@@ -541,7 +542,20 @@ export function createProductPanelReadAdapter(
       panelPickerOptions(keyword, page, (input, picker) => listCurrentProducts(owner, viewer, "panel", input, picker)),
     async query(params: Record<string, unknown>): Promise<PanelRecordQuery> {
       const listed = await listCurrentProducts(owner, viewer, "panel", panelCatalogueInput(params));
-      return presentQuery(listed, await resolveOwnerNames(listed.items.map(item => item.ownerId), viewer));
+      const [ownerNames, summaries] = await Promise.all([
+        resolveOwnerNames(listed.items.map(item => item.ownerId), viewer),
+        readObjectPermissionSummaries(
+          listed.items.map(item => ({
+            kind: "PANEL" as const,
+            id: item.id,
+            name: item.name || item.id,
+            ownerFacts: { ownerId: item.ownerId, state: "PUBLISHED" as const },
+            fixedDistribution: item.visibility === "platform",
+          })),
+          viewer,
+        ),
+      ]);
+      return presentQuery(listed, ownerNames, new Map(summaries.map(summary => [summary.id, summary])));
     },
     presentQuery,
     async unavailable(): Promise<PanelRecord[]> {
@@ -562,16 +576,13 @@ export function createProductPanelReadAdapter(
     },
     async record(primaryKey: string): Promise<PanelRecord> {
       const result = await readCataloguePanel(owner, viewer, primaryKey);
-      if (result.unavailable) return presentRecord(result, undefined, false, 0);
+      if (result.unavailable) return presentRecord(result, undefined, 0, false);
       const { panel } = result;
-      const [ownerNames, domainShared, hiddenUsedByCount] = await Promise.all([
+      const [ownerNames, hiddenUsedByCount] = await Promise.all([
         resolveOwnerNames([panel.ownerId], viewer),
-        panel.editable
-          ? currentProductGrants(owner, viewer, "panel", primaryKey).then(result => result.shared)
-          : false,
         currentProductUsedBy(owner, viewer, "panel", primaryKey).then(usage => usage.hiddenCount).catch(() => 0),
       ]);
-      return presentRecord(result, panel.ownerId === null ? undefined : ownerNames.get(panel.ownerId) ?? "", domainShared, hiddenUsedByCount);
+      return presentRecord(result, panel.ownerId === null ? undefined : ownerNames.get(panel.ownerId) ?? "", hiddenUsedByCount, panel.editable);
     },
     presentRecord,
     async members(primaryKey: string) {
@@ -819,11 +830,6 @@ export function createProductPanelReadAdapter(
       return describeForm(primaryKey, { ...commonValues(panel), content, manifest, template: template ?? false,
         ...(theme !== undefined && { theme }), ...params.values }, panel.editable, panel.revision);
     },
-    async createForm(params: FormParams) {
-      await requireObject({ create: "PANEL" }, viewer);
-      return presentCreateForm(params);
-    },
-    presentCreateForm,
   };
 }
 
@@ -950,29 +956,30 @@ export function toProductProjectionPanelRecord(
   extra?: {
     ownerLabel?: string;
     componentLabel?: string;
-    domainShared?: boolean;
+    canViewPermissions?: boolean;
+    permissionSummary?: ObjectPermissionSummary;
     usedByCount?: number;
     hiddenUsedByCount?: number;
   },
 ): PanelRecord {
   const language = resolveLocale(locale);
   const word = (key: string) => tForLocale(language, `panels.productCatalog.projection.${key}`);
+  const catalogWord = (key: string) => tForLocale(language, `panels.productCatalog.${key}`);
   const isDetail = "data" in row;
   const isChart = row.componentId === METRIC_CHART_COMPONENT && row.visibility !== "platform";
   const isBuiltin = row.visibility === "platform" || isBuiltinProductId(row.id);
   const componentDisplay = extra?.componentLabel || shortComponentName(row.componentId);
   const ownerDisplay = row.ownerId === null ? word("platformOwner") : (extra?.ownerLabel ?? "");
-  const scopeLabel = row.visibility === "platform"
-    ? word("scopePlatform")
-    : row.visibility === "domain"
-      ? word("scopeDomain")
-      : word("scopePrivate");
-  const scopeTone = row.visibility === "platform" ? "info" : row.visibility === "domain" ? "success" : "default";
+  const domainWide = domainWideSummaryField(extra?.permissionSummary);
+  const myPermission = myPermissionSummaryField(
+    extra?.permissionSummary,
+    word(row.editable ? "editable" : "readOnly"),
+    row.editable,
+  );
   const accessLabel = word(row.editable ? "editable" : "readOnly");
   const accessTone = row.editable ? "success" : "info";
   const kindLabel = word(isChart ? "kindChart" : "kindStandard");
   const kindTone = isChart ? "warning" : "info";
-  const domainShared = extra?.domainShared;
   const boundObjectTypes = isDetail ? projectionBoundObjectTypes(row) : (row.objectTypes ?? []);
   const objectTypesDisplay = formatBoundObjectTypes(boundObjectTypes, language);
 
@@ -984,14 +991,13 @@ export function toProductProjectionPanelRecord(
     componentId: row.componentId,
     ...(objectTypesDisplay !== undefined && { objectTypes: objectTypesDisplay }),
     projectionKind: kindLabel,
-    scope: scopeLabel,
-    visibility: row.visibility,
-    access: accessLabel,
+    ...(isDetail
+      ? { access: accessLabel }
+      : { domainWide: domainWide.label, myPermission: myPermission.label }),
     owner: ownerDisplay,
     revision: row.revision,
     updatedAt: row.updatedAt,
     ...(isDetail && {
-      ...(domainShared !== undefined && { domainShared }),
       definitionJson: JSON.stringify(row, null, 2),
     }),
   };
@@ -1001,8 +1007,9 @@ export function toProductProjectionPanelRecord(
     component: word("component"),
     objectTypes: word("objectType"),
     projectionKind: word("kind"),
-    scope: word("scope"),
-    access: word("access"),
+    ...(isDetail
+      ? { access: word("access") }
+      : { domainWide: catalogWord("domainWide"), myPermission: catalogWord("myPermission") }),
     owner: word("owner"),
     revision: word("revision"),
     updatedAt: word("updatedAt"),
@@ -1012,12 +1019,11 @@ export function toProductProjectionPanelRecord(
   const outputs: PanelRecord["outputs"] = isDetail
     ? {
         canEdit: row.editable,
-        canGrant: row.editable,
+        canViewPermissions: extra?.canViewPermissions ?? row.editable,
         canDelete: row.editable,
         canCopy: row.editable && !isChart,
         isBuiltin,
         isChart,
-        ...(domainShared !== undefined && { domainShared }),
         revision: row.revision,
         usedByCount: extra?.usedByCount ?? 0,
         hiddenUsedByCount: extra?.hiddenUsedByCount ?? 0,
@@ -1031,7 +1037,9 @@ export function toProductProjectionPanelRecord(
     ...(row.description && { subtitle: row.description }),
     fields,
     fieldLabels,
-    tones: { scope: scopeTone, access: accessTone, projectionKind: kindTone },
+    tones: isDetail
+      ? { access: accessTone, projectionKind: kindTone }
+      : { domainWide: domainWide.tone, myPermission: myPermission.tone, projectionKind: kindTone },
     ...(outputs !== undefined && { outputs }),
   };
 }
@@ -1091,17 +1099,10 @@ export function createProductProjectionReadAdapter(
     }
   }
 
-  async function describeForm(id: string, values: Record<string, unknown>, editable: boolean, revision?: number, chart = false) {
-    const { field, fields } = formFields(viewer.locale, editable, revision === undefined, values.visibility === "platform");
+  async function describeForm(id: string, values: Record<string, unknown>, editable: boolean, revision: number, chart = false) {
+    const { field, fields } = formFields(viewer.locale, editable, values.visibility === "platform");
     if (chart) return formResult("projection", id, fields, values, revision);
     const schema = directProjectionPortsSchema.shape;
-    if (revision === undefined && values.componentId === METRIC_CHART_COMPONENT) {
-      return formResult("projection", id, [
-        ...fields,
-        field("/componentId", schema.componentId, { kind: "text" }, { labelKey: "component", readOnly: true }),
-        field("/data", schema.data, { kind: "code", language: "json" }, { readOnly: true }),
-      ], values, revision);
-    }
     const components = await content.components();
     const candidates = [...components].filter(([key, item]) => key !== METRIC_CHART_COMPONENT && item.declaration.data !== undefined);
     const component = typeof values.componentId === "string" ? components.get(values.componentId)?.declaration : undefined;
@@ -1119,7 +1120,10 @@ export function createProductProjectionReadAdapter(
   }
 
   function presentQuery(
-    listed: CataloguePage, ownerLabels: ReadonlyMap<string, string>, componentLabels: ReadonlyMap<string, string>,
+    listed: CataloguePage,
+    ownerLabels: ReadonlyMap<string, string>,
+    componentLabels: ReadonlyMap<string, string>,
+    summariesById: ReadonlyMap<string, ObjectPermissionSummary> = new Map(),
   ): PanelRecordQuery {
     return {
       rows: listed.items.map(item => toProductProjectionPanelRecord({
@@ -1129,29 +1133,31 @@ export function createProductProjectionReadAdapter(
       }, viewer.locale, {
         ownerLabel: item.ownerId ? ownerLabels.get(item.ownerId) : undefined,
         componentLabel: item.componentId ? componentLabels.get(item.componentId) : undefined,
+        permissionSummary: summariesById.get(item.id),
       })),
       total: listed.total,
       ...(listed.nextCursor ? { nextCursor: listed.nextCursor } : {}),
     };
   }
 
-  function presentCreateForm(params: FormParams) {
-    const id = draftId(params.values);
-
-    return describeForm(id, {
-      name: "", description: "", visibility: "private", publicationAccess: { kind: "private" }, componentId: "",
-      inputs: {}, outputs: {}, config: {}, data: {}, ...params.values, id,
-    }, true);
-  }
-
   return {
     async query(params: Record<string, unknown>): Promise<PanelRecordQuery> {
       const listed = await listCurrentProducts(owner, viewer, "projection", projectionCatalogueInput(params));
-      const [ownerLabels, componentLabels] = await Promise.all([
+      const [ownerLabels, componentLabels, summaries] = await Promise.all([
         resolveOwnerNames(listed.items.map(item => item.ownerId), viewer),
         resolveComponentLabels(),
+        readObjectPermissionSummaries(
+          listed.items.map(item => ({
+            kind: "PROJECTION" as const,
+            id: item.id,
+            name: item.name || item.id,
+            ownerFacts: { ownerId: item.ownerId, state: "PUBLISHED" as const },
+            fixedDistribution: item.visibility === "platform",
+          })),
+          viewer,
+        ),
       ]);
-      return presentQuery(listed, ownerLabels, componentLabels);
+      return presentQuery(listed, ownerLabels, componentLabels, new Map(summaries.map(summary => [summary.id, summary])));
     },
     presentQuery,
     async componentOptions(): Promise<PanelRecord[]> {
@@ -1211,18 +1217,15 @@ export function createProductProjectionReadAdapter(
     },
     async record(primaryKey: string): Promise<PanelRecord> {
       const projection = await rawRecord(primaryKey);
-      const [ownerLabels, componentLabels, domainShared, usage] = await Promise.all([
+      const [ownerLabels, componentLabels, usage] = await Promise.all([
         resolveOwnerNames([projection.ownerId], viewer),
         resolveComponentLabels(),
-        projection.editable
-          ? currentProductGrants(owner, viewer, "projection", primaryKey).then(result => result.shared)
-          : false,
         content.usage(primaryKey),
       ]);
       return toProductProjectionPanelRecord(projection, viewer.locale, {
         ownerLabel: projection.ownerId ? ownerLabels.get(projection.ownerId) : undefined,
         componentLabel: componentLabels.get(projection.componentId),
-        domainShared,
+        canViewPermissions: projection.editable,
         usedByCount: usage.panels.length + usage.hiddenCount,
         hiddenUsedByCount: usage.hiddenCount,
       });
@@ -1356,16 +1359,12 @@ export function createProductProjectionReadAdapter(
       };
       return describeForm(primaryKey, { ...values, ...params.values }, projection.editable, projection.revision, chart);
     },
-    async createForm(params: FormParams) {
-      await requireObject({ create: "PROJECTION" }, viewer);
-      return presentCreateForm(params);
-    },
-    presentCreateForm,
   };
 }
 
 const productRecordFactsSchema = z.object({
   editable: z.boolean(),
+  canViewPermissions: z.boolean().optional(),
   shared: z.boolean().optional(),
   ownerLabel: z.string().optional(),
 }).strict();
@@ -1387,28 +1386,14 @@ async function prepareProductPanelRecord(
       const facts: z.infer<typeof productRecordFactsSchema> = fixed ? { editable: false } : productRecordFactsSchema.parse(payload);
       const result = cataloguePanel(row, facts.editable);
       const hiddenCount = details ? (await panelsUsingPanelInRange(owner.domainId, row.id, ranges!.PANEL.USE)).hiddenCount : 0;
-      return createProductPanelReadAdapter(owner, viewer).presentRecord(result, facts.ownerLabel, facts.shared, hiddenCount);
+      return createProductPanelReadAdapter(owner, viewer).presentRecord(
+        result,
+        facts.ownerLabel,
+        hiddenCount,
+        facts.canViewPermissions ?? facts.editable,
+      );
     },
   };
-}
-
-export async function prepareProductCatalogueRead(
-  owner: ProductOwner, viewer: AssistantCredentials, selection: PanelReadSelection,
-): Promise<{
-  call: JavaPanelRead["call"];
-  visibility?: readonly PanelReadVisibility[];
-  present(payload: unknown, ranges?: PanelReadRanges): unknown;
-} | undefined> {
-  const { typeId, method } = selection;
-  if (typeId !== PRODUCT_PANEL && typeId !== PRODUCT_PROJECTION) return;
-  const kind = typeId === PRODUCT_PANEL ? "panel" : "projection";
-  if (method === "grants" || method === "grantRows") {
-    const { target, ownerFacts } = await catalogueObject(owner, kind, selection.primaryKey!);
-    return {
-      call: { type: typeId, name: method, parameters: { target, ownerFacts } },
-      present: payload => payload,
-    };
-  }
 }
 
 function memberDirectoryCall(parameters: PrincipalDirectoryRequest): NonNullable<JavaPanelRead["call"]> {
@@ -1443,7 +1428,21 @@ async function prepareProductPanelQuery(
       const listed = await listCurrentPanelsInRanges(subject, input, { VIEW, EDIT }, matchingAuthors);
       const byId = new Map(names.map(({ id, name }) => [id, name]));
       const pageNames = new Map(listed.items.flatMap(({ ownerId }) => ownerId === null ? [] : [[ownerId, byId.get(ownerId) ?? ownerId] as const]));
-      return createProductPanelReadAdapter(subject, viewer).presentQuery(listed, pageNames);
+      const summaries = await readObjectPermissionSummaries(
+        listed.items.map(item => ({
+          kind: "PANEL" as const,
+          id: item.id,
+          name: item.name || item.id,
+          ownerFacts: { ownerId: item.ownerId, state: "PUBLISHED" as const },
+          fixedDistribution: item.visibility === "platform",
+        })),
+        viewer,
+      );
+      return createProductPanelReadAdapter(subject, viewer).presentQuery(
+        listed,
+        pageNames,
+        new Map(summaries.map(summary => [summary.id, summary])),
+      );
     },
   };
 }
@@ -1455,23 +1454,6 @@ const registeredPanelEdit = [{ kind: "PANEL", verbs: ["USE", "EDIT"] }] as const
 const registeredProjectionUse = [{ kind: "PROJECTION", verbs: ["USE"] }] as const;
 const registeredProjectionEdit = [{ kind: "PROJECTION", verbs: ["USE", "EDIT"] }] as const;
 const registeredComponentUse = [{ kind: "COMPONENT", verbs: ["USE"] }] as const;
-
-function prepareProductProjectionCreateFormRead(
-  owner: ProductOwner, viewer: AssistantCredentials, params: Record<string, unknown>,
-): RegisteredOwnerReadPlan {
-  const values = params.values as PanelFormValues | undefined;
-  return {
-    call: { type: PRODUCT_PROJECTION, name: "createForm", parameters: {} },
-    ...(values?.componentId !== METRIC_CHART_COMPONENT && { visibility: registeredComponentUse }),
-    present(payload: unknown, ranges?: PanelReadRanges) {
-      z.literal(true).parse(payload);
-      return createProductProjectionReadAdapter(owner, viewer, {
-        ...projectionCatalogueContent(owner, viewer),
-        components: () => readAuthorComponentCatalogueInRange(owner.domainId, ranges!.COMPONENT.USE),
-      }).presentCreateForm({ values });
-    },
-  };
-}
 
 async function prepareProductProjectionRecordRead(
   owner: ProductOwner, viewer: AssistantCredentials, primaryKey: string,
@@ -1498,7 +1480,7 @@ async function prepareProductProjectionRecordRead(
       return toProductProjectionPanelRecord(projection, viewer.locale, {
         ownerLabel: facts.ownerLabel ?? projection.ownerId ?? undefined,
         componentLabel: components.get(projection.componentId)?.label,
-        domainShared: facts.shared,
+        canViewPermissions: facts.canViewPermissions ?? facts.editable,
         usedByCount: usage.panels.length + usage.hiddenCount,
         hiddenUsedByCount: usage.hiddenCount,
       });
@@ -1525,7 +1507,22 @@ async function prepareProductProjectionCatalogueQuery(
       const pageNames = new Map(listed.items.flatMap(({ ownerId }) => ownerId === null ? [] : [[ownerId, byId.get(ownerId) ?? ownerId] as const]));
       const components = await readAuthorComponentCatalogueInRange(subject.domainId, directory.visibility!.COMPONENT.USE);
       const componentLabels = new Map([...components].map(([id, entry]) => [id, entry.label]));
-      return createProductProjectionReadAdapter(subject, viewer).presentQuery(listed, pageNames, componentLabels);
+      const summaries = await readObjectPermissionSummaries(
+        listed.items.map(item => ({
+          kind: "PROJECTION" as const,
+          id: item.id,
+          name: item.name || item.id,
+          ownerFacts: { ownerId: item.ownerId, state: "PUBLISHED" as const },
+          fixedDistribution: item.visibility === "platform",
+        })),
+        viewer,
+      );
+      return createProductProjectionReadAdapter(subject, viewer).presentQuery(
+        listed,
+        pageNames,
+        componentLabels,
+        new Map(summaries.map(summary => [summary.id, summary])),
+      );
     },
   };
 }
@@ -1564,24 +1561,10 @@ function registeredCatalogueFormValues(params: Record<string, unknown>) {
 }
 
 export const productCatalogueDataReadRegistrations: RegisteredDataReadRegistration[] = [
-  localReadRegistration(PRODUCT_PANEL, "createForm", {
-    read(owner, _ranges, facts, credentials, _key, params) {
-      z.literal(true).parse(facts);
-      return createProductPanelReadAdapter(owner, credentials).presentCreateForm({ values: params.values as PanelFormValues | undefined });
-    },
-  }, () => ({ type: PRODUCT_PANEL, name: "createForm", parameters: {} })),
-  ownerReadRegistration(PRODUCT_PROJECTION, "createForm", ({ owner, credentials, params }) =>
-    prepareProductProjectionCreateFormRead(owner, credentials, params)),
   ownerReadRegistration(PRODUCT_PANEL, "record", ({ owner, credentials, selection }) =>
     prepareProductPanelRecord(owner, credentials, selection.primaryKey!)),
   ownerReadRegistration(PRODUCT_PROJECTION, "record", ({ owner, credentials, selection }) =>
     prepareProductProjectionRecordRead(owner, credentials, selection.primaryKey!)),
-  ...(["grants", "grantRows"] as const).flatMap(method => [
-    ownerReadRegistration(PRODUCT_PANEL, method, ({ owner, credentials, selection }) =>
-      prepareProductCatalogueRead(owner, credentials, selection)),
-    ownerReadRegistration(PRODUCT_PROJECTION, method, ({ owner, credentials, selection }) =>
-      prepareProductCatalogueRead(owner, credentials, selection)),
-  ]),
   ownerFactsRegistration(PRODUCT_PANEL, "query", ({ owner, credentials, params }) =>
     prepareProductPanelQuery(owner, credentials, params)),
   ownerFactsRegistration(PRODUCT_PROJECTION, "query", ({ owner, credentials, params }) =>

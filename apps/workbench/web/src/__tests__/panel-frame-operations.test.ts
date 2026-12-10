@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { panelHumanOperations } from "../../../../../packages/apps-sdk/src/panel/human-operations";
+import { panelHumanOperations } from "@ontomato/panel-runtime/core/human-operations";
 
 /*
  * The application frame's own operations (B's frame contract, 2026-11-21): the host runs the frame's panel as the

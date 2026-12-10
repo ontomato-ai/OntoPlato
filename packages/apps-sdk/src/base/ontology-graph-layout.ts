@@ -2,7 +2,7 @@ import type { PanelObjectRef } from "@ontomato/contracts/panel-manifest";
 import type { GraphCanvasPoint } from "@ontomato/foundation-ui/graph/g6";
 import type {
   PlatformGraphRelationStatus,
-} from "../panel/platform-objects";
+} from "@ontomato/panel-runtime/core/platform-objects";
 
 type PanelObjectValue = PanelObjectRef;
 

@@ -64,7 +64,7 @@ afterEach(() => leaveFrame());
 
 describe("host content-box height stylesheets", () => {
   it("connects PanelHost direct box through coded wrapper to panel root for fill and flow-down modes", () => {
-    const css = stylesOf("../../../../../packages/platform-shell/src/PanelHost.vue");
+    const css = stylesOf("../../../../../packages/panel-runtime/src/host/PanelHost.vue");
     expect(css).toMatch(/\.panel-host-direct\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;[^}]*flex:\s*1;[^}]*min-height:\s*0;[^}]*overflow:\s*auto;/s);
     expect(css).toMatch(/\.panel-host-coded\s*\{[^}]*display:\s*contents;/s);
     // Bare `#app` wrappers are layout-transparent; direct flex items keep `flex-shrink: 0` at zero specificity.
@@ -90,7 +90,7 @@ describe("host content-box height stylesheets", () => {
   });
 
   it("propagates definite height through CurrentEntry, EntryUnit and nested panel wrappers", () => {
-    const memberCss = source("../../../../../packages/apps-sdk/src/panel/panel-member.css");
+    const memberCss = source("../../../../../packages/panel-runtime/src/core/panel-member.css");
     expect(memberCss).toMatch(/:where\(\.sdk-current-entry-slot\)\s*\{[^}]*display:\s*flex;[^}]*flex:\s*1 1 auto;[^}]*flex-direction:\s*column;[^}]*height:\s*100%;[^}]*min-height:\s*0;/s);
     expect(memberCss).toMatch(/:where\(\.sdk-panel-member-nested\)\s*\{[^}]*display:\s*flex;[^}]*flex:\s*1 1 auto;[^}]*flex-direction:\s*column;[^}]*height:\s*100%;[^}]*min-height:\s*0;/s);
     expect(memberCss).toMatch(/:where\(\.sdk-current-entry\)\s*\{[^}]*display:\s*flex;[^}]*flex:\s*1 1 auto;[^}]*flex-direction:\s*column;[^}]*height:\s*100%;[^}]*min-height:\s*0;/s);

@@ -6,12 +6,8 @@ import { definePanel } from "@ontomato/contracts/panel-manifest";
 import { FUNCTION } from "@ontomato/contracts/platform-object-types";
 import type { DirectProjection } from "@ontomato/contracts/product-panels";
 import { useConversationDisplay, type DisplayPage, type DisplayPageController } from "../../../../../packages/agent-shell-ui/src/conversation-display";
-import {
-  installPanelBackPopStateListener,
-  provideUnsavedChanges,
-  useLeaveConfirmation,
-  useUnsavedChanges,
-} from "@ontomato/platform-shell";
+import { provideUnsavedChanges, useLeaveConfirmation, useUnsavedChanges } from "@ontomato/platform-shell";
+import { installPanelBackPopStateListener } from "@ontomato/panel-runtime";
 import PanelApplicationRoute from "../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue";
 import { pilotPageResolver } from "../../../../../packages/platform-web/src/pilot-pages";
 import {

@@ -35,8 +35,7 @@ public class ActionAuthorization {
     }
 
     public boolean allowsDefinition(SubjectContext subject, Action action) {
-        return decide(subject, object(action, Verb.VIEW)).allowed()
-                || decide(subject, object(action, Verb.EDIT)).allowed();
+        return decide(subject, object(action, Verb.VIEW)).allowed();
     }
 
     public void requireEdit(SubjectContext subject, Action action) {

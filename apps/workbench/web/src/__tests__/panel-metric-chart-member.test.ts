@@ -2,13 +2,13 @@ import { afterEach, expect, it, vi } from "vitest";
 import { computed, createApp, defineComponent, h, shallowRef } from "vue";
 import { createI18n } from "vue-i18n";
 import ElementPlus from "element-plus";
-import publicEn from "@ontomato/workbench-ui/locales/en";
-import { englishMessages, managerMessageTree } from "@ontomato/ontology-manager/i18n";
+import publicEn from "@ontomato/platform-core/locales/en";
+import { englishMessages, managerMessageTree } from "@ontomato/platform-core/ontology-i18n";
 import { dashboardChartFileSchema } from "@ontomato/contracts/dashboard";
 import type { DirectProjection } from "@ontomato/contracts/product-panels";
-import { projectionKey } from "../../../../../packages/apps-sdk/src/panel/context";
-import { panelMemberKey, type PanelMemberContext } from "../../../../../packages/apps-sdk/src/panel/member";
-import type { MemberDataState } from "../../../../../packages/apps-sdk/src/panel/direct";
+import { projectionKey } from "@ontomato/panel-runtime/core/context";
+import { panelMemberKey, type PanelMemberContext } from "@ontomato/panel-runtime/core/member";
+import type { MemberDataState } from "@ontomato/panel-runtime/core/direct";
 import MetricChart from "../../../../../packages/apps-sdk/src/base/MetricChart.vue";
 
 /*

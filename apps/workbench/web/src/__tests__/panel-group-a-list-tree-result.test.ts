@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp, defineComponent, h, nextTick, provide, ref, shallowRef } from "vue";
 import { createI18n } from "vue-i18n";
 import ElementPlus from "element-plus";
-import publicEn from "@ontomato/workbench-ui/locales/en";
+import publicEn from "@ontomato/platform-core/locales/en";
 import { definePanel, type DirectPanelManifest } from "@ontomato/contracts/panel-manifest";
 import type { DirectProjection } from "@ontomato/contracts/product-panels";
 import type { ProductPanelReadResponse } from "@ontomato/contracts/panel-host";
@@ -13,18 +13,18 @@ import type {
 } from "@ontomato/contracts/panel-operations";
 import { BUSINESS_KNOWLEDGE, SKILL } from "@ontomato/contracts/platform-object-types";
 import type { PanelHumanOperationDispatchResponse } from "@ontomato/contracts/panel-agent";
-import { createDirectPanelInstance, directPanelContext, type PanelMemberReadRequest } from "../../../../../packages/apps-sdk/src/panel/direct";
-import PanelMember from "../../../../../packages/apps-sdk/src/panel/PanelMember.vue";
+import { createDirectPanelInstance, directPanelContext, type PanelMemberReadRequest } from "@ontomato/panel-runtime/core/direct";
+import PanelMember from "@ontomato/panel-runtime/core/PanelMember.vue";
 import OperationResult from "../../../../../packages/apps-sdk/src/base/OperationResult.vue";
-import { createPanelText } from "../../../../../packages/apps-sdk/src/panel/text";
-import { panelContextKey } from "../../../../../packages/apps-sdk/src/panel/context";
+import { createPanelText } from "@ontomato/panel-runtime/core/text";
+import { panelContextKey } from "@ontomato/panel-runtime/core/context";
 import {
   localDraftStoreKey,
   objectDraftKey,
   objectDraftPrefix,
   type PanelLocalDraftRecord,
   type PanelLocalDraftStore,
-} from "../../../../../packages/apps-sdk/src/panel/local-drafts";
+} from "@ontomato/panel-runtime/core/local-drafts";
 import { noOperations } from "./panel-frame";
 
 const meta = {

@@ -11,15 +11,15 @@ import ObjectList from "../../../apps-sdk/src/base/ObjectList.vue";
 import ObjectSummary from "../../../apps-sdk/src/base/ObjectSummary.vue";
 import ObjectTitle from "../../../apps-sdk/src/base/ObjectTitle.vue";
 import OperationButton from "../../../apps-sdk/src/base/OperationButton.vue";
-import type { ObjectListStateSnapshot } from "../../../apps-sdk/src/base/object-list-types";
+import type { ObjectListStateSnapshot } from "@ontomato/panel-runtime/core/object-list-types";
 import { createSdkOverlay } from "../../../apps-sdk/src/ui/SdkOverlay";
-import { panelContextKey, projectionKey, type PanelContext } from "../../../apps-sdk/src/panel/context";
-import { PanelFormAdapters } from "../../../apps-sdk/src/panel/forms";
-import { createPanelInstance, type PanelInstance, type PanelWriteResult } from "../../../apps-sdk/src/panel/instance";
-import { panelMemberKey, type PanelMemberContext } from "../../../apps-sdk/src/panel/member";
-import type { MemberOperationsState } from "../../../apps-sdk/src/panel/member-operations";
-import type { PlatformObjectRecord } from "../../../apps-sdk/src/panel/platform-objects";
-import { createPanelState } from "../../../apps-sdk/src/panel/state";
+import { panelContextKey, projectionKey, type PanelContext } from "@ontomato/panel-runtime/core/context";
+import { PanelFormAdapters } from "@ontomato/panel-runtime/core/forms";
+import { createPanelInstance, type PanelInstance, type PanelWriteResult } from "@ontomato/panel-runtime/core/instance";
+import { panelMemberKey, type PanelMemberContext } from "@ontomato/panel-runtime/core/member";
+import type { MemberOperationsState } from "@ontomato/panel-runtime/core/member-operations";
+import type { PlatformObjectRecord } from "@ontomato/panel-runtime/core/platform-objects";
+import { createPanelState } from "@ontomato/panel-runtime/core/state";
 
 type MemberDataState = Awaited<ReturnType<PanelMemberContext["data"]["read"]>>;
 

@@ -5,12 +5,12 @@ import {
   type ProductPanelLiveReadItem,
 } from "@ontomato/contracts/panel-host";
 import { sseReconnectDelay } from "@ontomato/contracts/sse";
-import { observePlatformPanelLiveRead, type PlatformLiveReadHandlers } from "../panel-live-reads";
+import { observePlatformPanelLiveRead, type PlatformLiveReadHandlers } from "@ontomato/panel-runtime";
 
 const { request } = vi.hoisted(() => ({
   request: vi.fn<[string, RequestInit], Promise<Response>>(),
 }));
-vi.mock("@ontomato/workbench-ui", () => ({ nodeApiRequest: request }));
+vi.mock("@ontomato/platform-core", () => ({ nodeApiRequest: request }));
 
 const stops: (() => void)[] = [];
 

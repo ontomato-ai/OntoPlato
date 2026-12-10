@@ -18,10 +18,7 @@ import { lockProducts } from "../../infrastructure/product-write-lock";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import { HttpError } from "../../utils/errors";
 import type { ProductOwner } from "../product-governance/service-authentication";
-import type { ChangeProductObjectGrant } from "@ontomato/contracts/object-policy-access";
-import {
-  changeProductObjectAccess, objectVisibilitySql, readProductObjectAccess, retireObject, setProductDomainUse,
-} from "../product-governance/authorization";
+import { objectVisibilitySql, retireObject } from "../product-governance/authorization";
 import { currentDefinition, currentDefinitionAccess, currentProductVisibility, definitionVisibleInRange, readCurrentProductVisibility, type DefinitionVisibilityRange, type ProductUseRanges } from "./access";
 import { insertCurrentProduct, loadCurrentProduct, readPanelManagementAccess, requireCurrentProduct, requireOrdinaryProjection } from "./current";
 import { panelDefinitionProblem } from "./definition-diagnostics";
@@ -467,7 +464,10 @@ async function removeCurrentProduct(client: PoolClient, owner: ProductOwner, cre
   await client.query(`DELETE FROM ${t(currentProductTables[kind])} WHERE domain_id=$1 AND id=$2`, [owner.domainId, row.id]);
 }
 
-export async function deleteCurrentProduct(owner: ProductOwner, credentials: AssistantCredentials, kind: CurrentProductKind, id: string, revision: number | undefined) {
+export async function deleteCurrentProduct(
+  owner: ProductOwner, credentials: AssistantCredentials, kind: CurrentProductKind, id: string,
+  revision: number | undefined, confirmedProjectionIds?: ReadonlySet<string>,
+) {
   const cleanup = await transaction(async client => {
     await lockProducts(client, owner);
     const { domainId } = owner;
@@ -483,9 +483,12 @@ export async function deleteCurrentProduct(owner: ProductOwner, credentials: Ass
     const usage = await panelUsers(domainId, id, credentials, client, id);
     if (productInUse(usage)) throw productInUseRefusal(kind, usage, credentials.locale);
 
+    // An application deletion can only cascade to projections shown in its confirmation.
+    const projectionIds = panelProjectionIds(current.definition)
+      .filter(projectionId => confirmedProjectionIds === undefined || confirmedProjectionIds.has(projectionId));
     const { rows: candidates } = await client.query<CurrentProductRow>(
       `SELECT ${currentProductColumns} FROM ${t(currentProductTables.projection)} WHERE domain_id=$1 AND id=ANY($2::text[]) ORDER BY id`,
-      [domainId, panelProjectionIds(current.definition)],
+      [domainId, projectionIds],
     );
     const deletedProjectionIds: string[] = [];
     const retainedProjectionIdsWithoutEdit: string[] = [];
@@ -538,18 +541,4 @@ export async function catalogueObject(owner: ProductOwner, kind: CurrentProductK
   const row = await loadCurrentProduct(owner.domainId, kind, id);
   if (row.domainId === null) throw new HttpError(403, "Platform definitions are read-only", "OBJECT_FORBIDDEN");
   return currentDefinition(kind, row, owner.domainId);
-}
-
-export async function currentProductGrants(owner: ProductOwner, credentials: AssistantCredentials, kind: CurrentProductKind, id: string) {
-  return readProductObjectAccess(await catalogueObject(owner, kind, id), credentials);
-}
-
-export async function changeCurrentProductGrant(owner: ProductOwner, credentials: AssistantCredentials, kind: CurrentProductKind, id: string,
-  grant: ChangeProductObjectGrant) {
-  return changeProductObjectAccess(await catalogueObject(owner, kind, id), grant, credentials);
-}
-
-export async function changeCurrentProductDomainGrant(owner: ProductOwner, credentials: AssistantCredentials, kind: CurrentProductKind, id: string, shared: boolean) {
-  await setProductDomainUse(await catalogueObject(owner, kind, id), shared, credentials);
-  return { success: true as const };
 }

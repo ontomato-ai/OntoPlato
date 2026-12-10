@@ -8,15 +8,12 @@ via application entry `inputs`.
 
 - `selected` (`platform:AgentDefinition`, `deepLink: true`): the agent being read, edited, granted, or deleted.
 - `tab` (`"basics" | "model" | "prompt" | "capabilities" | "data" | "sharing"`, `deepLink: true`, default
-  `"basics"`): the current left-navigation section. Legacy `"config"` opens as `"basics"` and legacy `"grants"` as
-  `"sharing"` in the panel script.
+  `"basics"`): the current left-navigation section.
 - `catalogPath` (`string`, `external: true`, `deepLink: false`): wired by the hosting application entry
   (`/ontology/agents` or `/agents/settings`) for the Back button and post-delete navigation.
 - `chatPath` (`string`, `external: true`, `deepLink: false`, default `"/agents/chat"`): optional chat entry path
   configurable by any hosting application via entry `inputs`. Clicking `Chat with this agent` navigates via
   `panelAddress` to `<chatPath>?agentId=<id>`, expecting the target entry to accept `agentId`.
-- `grantDialog`, `grantPolicy`, `grantPolicyId`, `grantVerb` (`deepLink: false`): state for the add-to-policy dialog
-  (`grantVerb` is one of `"use"`, `"view"`, or `"edit"`; `grantPolicyId` mirrors the chosen object policy).
 - `classChecked` (`platform:ObjectType[]`, `deepLink: false`): transient checked rows of the by-name data-scope list;
   the panel script mirrors it into the owner form's `/classNames` field and back.
 - `skillPickerOpen` / `skillPickerSelected` and `toolPickerOpen` / `toolPickerSelected` (`deepLink: false`): the shared
@@ -49,7 +46,7 @@ with the SDK form registry.
 - System built-in agents (`app-builder`, `ops-diagnosis`, `retrieval`) expose read-only identity fields and an
   editable model selection as described by the owner.
 - Readers who only hold `view` access (`canEdit: false`) see owner-declared read-only fields; Save is unavailable and
-  delete is hidden. Grant management controls remain owner-gated through `canGrant` and each operation's own admission.
+  delete is hidden. Permissions visibility follows `canViewPermissions` and the unified `ObjectPermissions` component.
 - The owner-declared per-field Reset controls are visually consolidated into one section-level Reset button. That
   button only appears for product preset agents on sections whose fields carry real preset `defaultValue`s, disables
   when the section already matches those defaults, and writes the preset `defaultValue`s back into the fields of the
@@ -57,21 +54,12 @@ with the SDK form registry.
 - Deleting (`remove.delete`) is admitted only for editable custom agents; product preset, system built-in, and
   view-only agents are marked unavailable by the owner. The visible menu item follows that operation admission.
 
-## Managing permissions & sharing
+## Managing permissions
 
-Adding to a policy is the agent-side shortcut for putting this object into one object policy; which members can use it
-and at which level is decided in that policy.
-
-- The sharing screen shows the two-state audience control (`explicitly granted only` / `everyone in this domain`),
-  backed by the original `shareEnable.share` and `shareDisable.share` operation declarations. Each operation has one
-  registration and one settlement path through `usePanelOperation` in the panel script, which is also the mounted
-  agent action entry; no hidden operation projection is rendered. The overflow delete menu uses `remove.delete` in
-  the same way: it notifies, clears `selected`, and navigates only from `onSettled`.
-- The policy table (`grantsList`) and the add-to-policy dialog stay in the same screen. Choose the policy in
-  `policyPicker`, choose one level (`use`, `view`, or `edit`) in the inline segmented control, and invoke
-  `grantSubmit.grant`.
-- Remove access via the row action `grantsList.revoke`.
-- `/executionUserId` renders below the sharing controls through the owner form's `#field-executionUserId` slot.
+- The permissions screen (`sharing`) renders the unified `ObjectPermissions` member (`permissions`, reading
+  `objectPermissions` and invoking `permissionPolicies.changeObjectPermission`) to view and manage domain-wide access,
+  author/platform-builtin explanations, and all object policies attached to this agent (tier ladder: Use → View → Edit).
+- `/executionUserId` renders below the permissions controls through the owner form's `#field-executionUserId` slot.
 
 ## Capabilities and data scope
 

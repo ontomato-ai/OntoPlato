@@ -19,11 +19,11 @@ import {
   USER,
   platformObjectTypes,
 } from "@ontomato/contracts/platform-object-types";
-import { installWorkbenchI18n, workbenchI18n } from "@ontomato/workbench-ui/i18n";
+import { installWorkbenchI18n, workbenchI18n } from "@ontomato/platform-core/i18n";
 import { panelModuleFor, type DirectPanelMount } from "@ontomato/apps-sdk/direct";
-import { codedPanelTarget } from "../../../../../../packages/platform-shell/src/panel-host";
+import { codedPanelTarget } from "@ontomato/panel-runtime";
 import { components as sdkComponents } from "../../../../../../packages/apps-sdk/src/catalogue";
-import { runPanelModule, useTemplateCompiler } from "../../../../../../packages/platform-web/src/panel-module";
+import { runPanelModule, useTemplateCompiler } from "@ontomato/panel-runtime";
 import policiesPanelSource from "../../../../../../packages/builtin-panels/governance/governance-policies/panel.json";
 import policiesPanelHtml from "../../../../../../packages/builtin-panels/governance/governance-policies/panel.html?raw";
 import policiesPanelModule from "../../../../../../packages/builtin-panels/governance/governance-policies/panel.mjs?raw";
@@ -55,7 +55,7 @@ interface MockPolicy {
   roleCount: number;
   childCount: number;
   deleteUnavailableReason?: string;
-  managementOperationIds: string[];
+  managementGroups: Record<string, "READ" | "CHANGE">;
   entryIds?: string[];
   dataPermissions: Record<string, { fieldPermissions: Record<string, number>; rowPermission: string }>;
 }
@@ -70,7 +70,7 @@ function makeInitialPolicies(): MockPolicy[] {
       roleCount: 3,
       childCount: 2,
       deleteUnavailableReason: "该权限策略下存在子策略，请先移除子策略",
-      managementOperationIds: ["authorization.policies.read"],
+      managementGroups: { authorization: "READ" },
       dataPermissions: {},
     },
     {
@@ -80,7 +80,7 @@ function makeInitialPolicies(): MockPolicy[] {
       postDesc: "按大区限制订单行级权限与客户敏感字段列权",
       roleCount: 2,
       childCount: 0,
-      managementOperationIds: [],
+      managementGroups: {},
       dataPermissions: {
         SalesOrder: {
           fieldPermissions: {
@@ -108,7 +108,7 @@ function makeInitialPolicies(): MockPolicy[] {
       postDesc: "仅用于审计日志查看",
       roleCount: 0,
       childCount: 0,
-      managementOperationIds: ["audit.logs.read"],
+      managementGroups: { records: "READ" },
       dataPermissions: {},
     },
   ];
@@ -120,7 +120,7 @@ function makeInitialPolicies(): MockPolicy[] {
       postDesc: `第 ${i} 条权限策略描述`,
       roleCount: i % 4,
       childCount: 0,
-      managementOperationIds: [],
+      managementGroups: {},
       dataPermissions: {},
     });
   }
@@ -206,17 +206,17 @@ function mockDataClassSummaries(policy: MockPolicy) {
     }));
 }
 
+interface MockManagementGroup {
+  groupId: string;
+  name: string;
+  levels: Array<"READ" | "CHANGE">;
+  operationCount: number;
+  operations: Array<{ id: string; name: string; access: "READ" | "CHANGE" }>;
+}
+
 function makeEditFormDescription(
   policy: MockPolicy,
-  managementOpOptions: Array<{
-    value: string;
-    label: string;
-    badge?: string;
-    description?: string;
-    groupPath?: string[];
-    disabled?: boolean;
-    disabledReason?: string | null;
-  }>,
+  managementGroupCatalog: MockManagementGroup[],
   entryOptions: Array<{ value: string; label: string; groupPath?: string[] }> = [],
 ) {
   const baseFields: Record<string, unknown>[] = [
@@ -260,19 +260,27 @@ function makeEditFormDescription(
       fields: [
         ...baseFields,
         {
-          path: "/managementOperationIds",
-          label: "管理操作权限",
+          path: "/managementGroups",
+          label: "接口功能组权限",
           control: {
-            kind: "select",
-            multiple: true,
-            presentation: "checklist",
-            options: managementOpOptions.map((o) => ({ description: null, disabled: false, disabledReason: null, ...o })),
-            presets: [
-              { label: "仅查看操作", values: managementOpOptions.filter((o) => o.badge === "查看").map((o) => o.value) },
-              { label: "全部管理操作", values: managementOpOptions.map((o) => o.value) },
+            kind: "choice-matrix",
+            presentation: "table",
+            rowHeader: "功能组",
+            choiceHeader: "权限",
+            options: [
+              { value: "none", label: "无权限", description: null, disabled: false, disabledReason: null },
+              { value: "READ", label: "查看", description: null, disabled: false, disabledReason: null },
+              { value: "CHANGE", label: "更改", description: null, disabled: false, disabledReason: null },
             ],
+            rows: managementGroupCatalog.map((group) => ({
+              key: group.groupId,
+              label: group.name,
+              description: `${group.operationCount} 项操作`,
+              disabled: false,
+              disabledReason: null,
+            })),
           },
-          valueSchema: { type: "array", items: { type: "string" } },
+          valueSchema: { type: "object", additionalProperties: { type: "string" } },
           required: false,
           readOnly: false,
         },
@@ -281,11 +289,8 @@ function makeEditFormDescription(
         postName: policy.postName,
         postType: policy.postType,
         postDesc: policy.postDesc,
-        managementOperationIds: [...policy.managementOperationIds],
-        // The owner also says which column each operation belongs in.
-        managementOpAccess: Object.fromEntries(
-          managementOpOptions.map((o) => [o.value, o.badge === "更改" ? "change" : "read"]),
-        ),
+        managementGroups: { ...policy.managementGroups },
+        managementGroupCatalog: structuredClone(managementGroupCatalog),
         usageRoleCount: policy.roleCount,
         usageUserCount: policy.roleCount * 2,
         usageRoles: Array.from({ length: policy.roleCount }, (_, index) => ({ id: `role-${index + 1}`, name: `角色 ${index + 1}` })),
@@ -356,25 +361,21 @@ function makeEditFormDescription(
         },
         matrixField("/actionEditGrants", "Action 编辑"),
         matrixField("/workflowGrants", "工作流"),
-        selectField("/createKinds", "新建产品层对象", []),
-        selectField("/createCapabilityKinds", "新建能力层对象", []),
-        selectField("/workflowCreate", "新建流程", [{ value: "true", label: "新建流程", description: null, disabled: false, disabledReason: null }]),
+        selectField("/createKinds", "可新建对象类型", []),
       ],
       values: {
         postName: policy.postName, postType: policy.postType, postDesc: policy.postDesc,
         entryIds: [...(policy.entryIds ?? [])], panelGrants: {},
         agentGrants: { "0b3a58e3-e523-40d2-982d-8f8d8ed5f869": "use" },
         actionGrants: [], actionEditGrants: {},
-        workflowGrants: {}, createKinds: [], createCapabilityKinds: [], workflowCreate: [],
+        workflowGrants: {}, createKinds: [],
         grantVocabulary: [
           { key: "entry", label: "入口", hint: "入口只能通过「加入口」带出后写入", kinds: [{ kind: "ENTRY", label: "入口", field: "/entryIds", verbs: ["ENTER"] }] },
-          { key: "product", label: "产品层对象", hint: "", kinds: [
+          { key: "object", label: "对象", hint: "", kinds: [
             { kind: "PANEL", label: "面板", field: "/panelGrants", verbs: ["CREATE", "EDIT", "USE"], creationField: "/createKinds" },
             { kind: "AGENT", label: "智能体", field: "/agentGrants", verbs: ["CREATE", "EDIT", "USE", "VIEW"], creationField: "/createKinds" },
-          ] },
-          { key: "capability", label: "能力层对象", hint: "", kinds: [
-            { kind: "ACTION", label: "动作", field: "/actionGrants", verbs: ["CREATE", "EDIT", "EXECUTE"], creationField: "/createCapabilityKinds" },
-            { kind: "WORKFLOW", label: "工作流", field: "/workflowGrants", verbs: ["CREATE", "EDIT"], creationField: "/workflowCreate" },
+            { kind: "ACTION", label: "动作", field: "/actionGrants", verbs: ["CREATE", "EDIT", "EXECUTE"], creationField: "/createKinds" },
+            { kind: "WORKFLOW", label: "工作流", field: "/workflowGrants", verbs: ["CREATE", "EDIT"], creationField: "/createKinds" },
           ] },
         ],
         entryUsage: [], usageRoleCount: policy.roleCount, usageUserCount: policy.roleCount * 2, usageRoles,
@@ -734,7 +735,7 @@ async function mountCatalogPanel(options?: {
           postDesc: String(values.postDesc ?? ""),
           roleCount: 0,
           childCount: 0,
-          managementOperationIds: [],
+          managementGroups: {},
           dataPermissions: {},
         });
         return {
@@ -927,13 +928,7 @@ async function mountCatalogPanel(options?: {
 
 async function mountDetailPanel(options: {
   policy: MockPolicy;
-  managementOpOptions?: Array<{
-    value: string;
-    label: string;
-    badge?: string;
-    description?: string;
-    groupPath?: string[];
-  }>;
+  managementGroupCatalog?: MockManagementGroup[];
   entryOptions?: Array<{
     value: string;
     label: string;
@@ -956,28 +951,35 @@ async function mountDetailPanel(options: {
 }) {
   const { manifest, projections } = buildExpandedPanel(policyDetailPanelSource as never);
   const policy = structuredClone(options.policy);
-  const managementOpOptions = structuredClone(
-    options.managementOpOptions ?? [
+  const managementGroupCatalog: MockManagementGroup[] = structuredClone(
+    options.managementGroupCatalog ?? [
       {
-        value: "authorization.policies.read",
-        label: "查看权限策略",
-        badge: "查看",
-        description: "authorization.policies.read",
-        groupPath: ["权限治理", "查看"],
+        groupId: "authorization",
+        name: "权限与策略管理",
+        levels: ["READ", "CHANGE"],
+        operationCount: 2,
+        operations: [
+          { id: "authorization.policies.read", name: "查看权限策略", access: "READ" },
+          { id: "authorization.policies.change", name: "更改权限策略", access: "CHANGE" },
+        ],
       },
       {
-        value: "authorization.policies.change",
-        label: "更改权限策略",
-        badge: "更改",
-        description: "authorization.policies.change",
-        groupPath: ["权限治理", "更改"],
+        groupId: "records",
+        name: "日志与监控",
+        levels: ["READ"],
+        operationCount: 1,
+        operations: [
+          { id: "records.audit.read", name: "查看审计日志", access: "READ" },
+        ],
       },
       {
-        value: "audit.logs.read",
-        label: "查看审计日志",
-        badge: "查看",
-        description: "audit.logs.read",
-        groupPath: ["系统审计", "查看"],
+        groupId: "production-environment",
+        name: "生产环境",
+        levels: ["CHANGE"],
+        operationCount: 1,
+        operations: [
+          { id: "production-environment.publish", name: "发布至生产环境", access: "CHANGE" },
+        ],
       },
     ],
   );
@@ -1061,8 +1063,8 @@ async function mountDetailPanel(options: {
         }
         if (typeof values.postName === "string") policy.postName = values.postName;
         if (typeof values.postDesc === "string") policy.postDesc = values.postDesc;
-        if (Array.isArray(values.managementOperationIds)) {
-          policy.managementOperationIds = values.managementOperationIds.map(String);
+        if (values.managementGroups && typeof values.managementGroups === "object") {
+          policy.managementGroups = structuredClone(values.managementGroups as MockPolicy["managementGroups"]);
         }
         if (values.dataPermissions && typeof values.dataPermissions === "object") {
           policy.dataPermissions = structuredClone(values.dataPermissions as MockPolicy["dataPermissions"]);
@@ -1391,7 +1393,7 @@ async function mountDetailPanel(options: {
         const inputs = (request.inputs ?? {}) as { draft?: Record<string, unknown> };
         const draft = runtime.draft ?? inputs.draft ?? null;
         formReadCalls.push({ draft: draft ? structuredClone(draft) : null });
-        const desc = makeEditFormDescription(policy, managementOpOptions, options.entryOptions ?? []);
+        const desc = makeEditFormDescription(policy, managementGroupCatalog, options.entryOptions ?? []);
         if (draft) {
           desc.values = { ...desc.values, ...draft } as typeof desc.values;
         }
@@ -1578,51 +1580,70 @@ describe("governance-policies catalog panel component", () => {
 });
 
 describe("governance-policy-detail panel component", () => {
-  it("renders postType=1 single form with owner-grouped management operations, toggles group chips, and saves in one transaction", async () => {
+  it("renders postType=1 single function-group table with level coupling, expandable operations, quick buttons, and saves in one transaction", async () => {
     const initial = makeInitialPolicies()[0]!;
-    const { element, mounted, dispatchedCalls, formReadCalls } = await mountDetailPanel({ policy: initial });
+    const { element, mounted, dispatchedCalls } = await mountDetailPanel({ policy: initial });
 
     await vi.waitFor(() => {
-      expect(element.querySelector('[data-section="management-operations"]')).not.toBeNull();
+      expect(element.querySelector('[data-section="management-groups"]')).not.toBeNull();
     });
     expect(element.querySelector('[data-section="basic"]')).toBeNull();
     expect(element.textContent).toContain('被 3 个角色使用 · 影响 6 人');
     expect(element.querySelector('[data-section="data"]')).toBeNull();
-    expect(element.textContent).toContain("查看权限策略");
-    expect(element.textContent).not.toContain("更改权限策略");
-    expect(element.textContent).toContain("仅查看操作");
 
-    // Duplicate owner-group quick chips bar is removed; presets remain.
-    expect(element.querySelector("[data-op-group]")).toBeNull();
-    expect(element.querySelector("[data-op-presets]")).not.toBeNull();
+    // All function groups render in one table immediately.
+    expect(element.querySelector('[data-op-group-row="authorization"]')).not.toBeNull();
+    expect(element.querySelector('[data-op-group-row="records"]')).not.toBeNull();
+    expect(element.querySelector('[data-op-group-row="production-environment"]')).not.toBeNull();
+    // Read-only group has no CHANGE checkbox; change-only group has no READ checkbox.
+    expect(element.querySelector('[data-op-group-check="records:CHANGE"]')).toBeNull();
+    expect(element.querySelector('[data-op-group-check="production-environment:READ"]')).toBeNull();
 
-    // With "只看已给的" enabled, 0-granted groups ("系统审计") are hidden entirely, and the column header reads "功能".
-    expect(element.querySelector('[data-op-group-table="权限治理"]')).not.toBeNull();
-    expect(element.querySelector('[data-op-group-table="系统审计"]')).toBeNull();
-    expect(
-      element.querySelector('[data-op-group-table="权限治理"] .policy-op-row-head')?.textContent,
-    ).toContain("功能");
-
-    // Uncheck "只看已给的" to reveal all groups including 0-granted "系统审计".
-    element.querySelector<HTMLInputElement>('[data-only-granted-ops] input')!.click();
-    await flushPromises();
+    // Expanding a group reveals its operation names inline.
+    expect(element.querySelector('[data-op-group-details="authorization"]')).toBeNull();
+    element.querySelector<HTMLButtonElement>('[data-op-group-expand="authorization"]')!.click();
     await Vue.nextTick();
-    expect(element.textContent).toContain("更改权限策略");
-    expect(element.querySelector('[data-op-group-table="系统审计"]')).not.toBeNull();
+    const details = element.querySelector('[data-op-group-details="authorization"]')!;
+    expect(details).not.toBeNull();
+    expect(details.textContent).toContain("查看权限策略");
+    expect(details.textContent).toContain("更改权限策略");
 
-    // Edit postName and check "audit.logs.read" directly inside the "系统审计" group table.
+    // Checking CHANGE on a mixed group automatically implies READ; unchecking READ clears both.
     const formHandle = mounted.instance.forms.handle("policyForm")!;
+    element.querySelector<HTMLInputElement>('[data-op-group-check="authorization:CHANGE"] input')!.click();
+    await Vue.nextTick();
+    expect(formHandle.values.value.managementGroups).toEqual({ authorization: "CHANGE" });
+
+    element.querySelector<HTMLInputElement>('[data-op-group-check="authorization:READ"] input')!.click();
+    await Vue.nextTick();
+    expect(formHandle.values.value.managementGroups).toEqual({});
+
+    // "全部只读" grants READ to every group that supports READ (not change-only groups).
+    element.querySelector<HTMLButtonElement>('[data-action="management-all-readonly"]')!.click();
+    await Vue.nextTick();
+    expect(formHandle.values.value.managementGroups).toEqual({
+      authorization: "READ",
+      records: "READ",
+    });
+
+    // "清空" clears all groups.
+    element.querySelector<HTMLButtonElement>('[data-action="management-clear"]')!.click();
+    await Vue.nextTick();
+    expect(formHandle.values.value.managementGroups).toEqual({});
+
+    // Grant authorization:CHANGE and records:READ, rename policy, and save in one transaction.
     formHandle.set("/postName", "平台运营基础策略-已修改");
-    element.querySelector<HTMLInputElement>('[data-op-check="audit.logs.read"] input')!.click();
+    element.querySelector<HTMLInputElement>('[data-op-group-check="authorization:CHANGE"] input')!.click();
+    element.querySelector<HTMLInputElement>('[data-op-group-check="records:READ"] input')!.click();
     await flushPromises();
     await Vue.nextTick();
 
     expect(formHandle.dirty.value).toBe(true);
     expect(formHandle.values.value.postName).toBe("平台运营基础策略-已修改");
-    expect(formHandle.values.value.managementOperationIds).toEqual([
-      "authorization.policies.read",
-      "audit.logs.read",
-    ]);
+    expect(formHandle.values.value.managementGroups).toEqual({
+      authorization: "CHANGE",
+      records: "READ",
+    });
 
     const saveBtn = [...element.querySelectorAll<HTMLButtonElement>(".sdk-page-header button")].find((b) =>
       b.textContent?.includes("Save") || b.textContent?.includes("保存"),
@@ -1639,7 +1660,10 @@ describe("governance-policy-detail panel component", () => {
         input: {
           values: {
             postName: "平台运营基础策略-已修改",
-            managementOperationIds: ["authorization.policies.read", "audit.logs.read"],
+            managementGroups: {
+              authorization: "CHANGE",
+              records: "READ",
+            },
           },
         },
       },
@@ -1920,24 +1944,24 @@ describe("governance-policy-detail panel component", () => {
       expect(element.querySelector('[data-action="open-entry-grant-preview"]')).not.toBeNull();
     });
 
-    // The three underline tabs come from the owner's vocabulary, each showing its count.
+    // The two underline tabs come from the owner's vocabulary, each showing its count.
     const tabs = [...element.querySelectorAll<HTMLButtonElement>('[data-grant-tab]')];
-    expect(tabs.map((el) => el.getAttribute("data-grant-tab"))).toEqual(["entry", "product", "capability"]);
-    expect(tabs.map((el) => el.textContent?.replace(/\s+/g, ""))).toEqual(["入口(1)", "产品层对象(1)", "能力层对象(0)"]);
+    expect(tabs.map((el) => el.getAttribute("data-grant-tab"))).toEqual(["entry", "object"]);
+    expect(tabs.map((el) => el.textContent?.replace(/\s+/g, ""))).toEqual(["入口(1)", "对象(1)"]);
     expect(element.querySelector('[data-grant-pane="entry"]')).not.toBeNull();
     expect(element.textContent).toContain("入口只能通过「加入口」带出后写入");
-    expect(element.querySelector('[data-grant-pane="product"]')).toBeNull();
+    expect(element.querySelector('[data-grant-pane="object"]')).toBeNull();
 
-    element.querySelector<HTMLButtonElement>('[data-grant-tab="product"]')!.click();
+    element.querySelector<HTMLButtonElement>('[data-grant-tab="object"]')!.click();
     await flushPromises();
     await Vue.nextTick();
-    const productPane = element.querySelector('[data-grant-pane="product"]')!;
-    expect(productPane).not.toBeNull();
+    const objectPane = element.querySelector('[data-grant-pane="object"]')!;
+    expect(objectPane).not.toBeNull();
     // Localized kind label "智能体" and deleted object badge + readable explanation from owner
-    expect(productPane.textContent).toContain("智能体");
-    expect(productPane.textContent).not.toContain("Agent");
-    expect(productPane.querySelector("[data-missing-badge]")?.textContent?.trim()).toBe("已不存在");
-    expect(productPane.textContent).toContain("该智能体已不存在");
+    expect(objectPane.textContent).toContain("智能体");
+    expect(objectPane.textContent).not.toContain("Agent");
+    expect(objectPane.querySelector("[data-missing-badge]")?.textContent?.trim()).toBe("已不存在");
+    expect(objectPane.textContent).toContain("该智能体已不存在");
 
     element.querySelector<HTMLButtonElement>('[data-grant-tab="entry"]')!.click();
     await flushPromises();

@@ -1,7 +1,7 @@
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import type { PanelRowOperationAvailability } from "@ontomato/contracts/panel-host";
-import type { PlatformObjectRecord } from "../panel/platform-objects";
-import type { ObjectListRef } from "./object-list-types";
+import type { PlatformObjectRecord } from "@ontomato/panel-runtime/core/platform-objects";
+import type { ObjectListRef } from "@ontomato/panel-runtime/core/object-list-types";
 
 /** Resize axis constraint for one grid section or item. */
 export type GroupedGridResizeAxis = "both" | "horizontal" | "vertical" | "none";

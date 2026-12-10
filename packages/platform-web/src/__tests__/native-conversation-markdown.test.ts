@@ -13,11 +13,11 @@ import { productPanelReadRequestSchema } from "@ontomato/contracts/panel-host";
 import { isApplicationPanelUse, productPanelResponseSchema, type ApplicationOpenResponse } from "@ontomato/contracts/product-panels";
 import { pilotPageKey, platformPageAccessKey } from "@ontomato/platform-shell";
 import { platformRoutes } from "@ontomato/platform-shell/routes";
-import { BusinessWorkbench } from "@ontomato/workbench-ui/features/workbench";
-import { workbenchI18n } from "@ontomato/workbench-ui/i18n";
+import { BusinessWorkbench } from "@ontomato/platform-web/features/workbench";
+import { workbenchI18n } from "@ontomato/platform-core/i18n";
 import { installPlatform, nothingAt } from "./panel-frame";
 import { workbenchApplications } from "../../../workbench-server/src/services/applications/builtins";
-import { ontologyServiceAccessKey, openOntologyServiceAccess } from "../../../workbench-ui/src/app/ontology-service";
+import { ontologyServiceAccessKey, openOntologyServiceAccess } from "../ontology-service";
 import { resetApplicationCatalog } from "../catalog";
 import { workbenchPages } from "../workbench-routes";
 

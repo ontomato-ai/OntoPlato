@@ -12,12 +12,12 @@ import { ElTabPane, ElTabs } from "element-plus/es/components/tabs/index";
 import { ElTag } from "element-plus/es/components/tag/index";
 import { ElTooltip } from "element-plus/es/components/tooltip/index";
 import { DataState, type DataStateResult } from "@ontomato/foundation-ui/data-state";
-import { curatedIcon } from "@ontomato/platform-shell/icons";
-import { useMember, useMemberData } from "../panel/member";import type { PlatformObjectRecord } from "../panel/platform-objects";
-import { useDataStateLabels } from "./data-state-labels";
+import { curatedIcon } from "@ontomato/foundation-ui/icons";
+import { useMember, useMemberData } from "@ontomato/panel-runtime/core/member";import type { PlatformObjectRecord } from "@ontomato/panel-runtime/core/platform-objects";
+import { useDataStateLabels } from "@ontomato/panel-runtime/core/data-state-labels";
 import { rawRecordField } from "./record-field";
 import type {
-  EffectiveManagementOperationItem,
+  EffectiveManagementGroupItem,
   EffectivePermissionDataRow,
   EffectivePermissionOrgRoleGrant,
   EffectivePermissionOrgShareItem,
@@ -39,8 +39,8 @@ const props = withDefaults(
     record?: PlatformObjectRecord | Record<string, unknown> | null;
     /** Direct organization share source records (standalone usage outside `data.orgShares` binding). */
     orgShares?: readonly (PlatformObjectRecord | Record<string, unknown>)[] | null;
-    /** Direct management operation records (standalone usage outside `data.managementOperations` binding). */
-    managementOperations?: readonly (PlatformObjectRecord | Record<string, unknown>)[] | null;
+    /** Direct management function group records (standalone usage outside `data.managementGroups` binding). */
+    managementGroups?: readonly (PlatformObjectRecord | Record<string, unknown>)[] | null;
     /** Direct personal data permission records (standalone usage outside `data.subjectData` binding). */
     subjectData?: readonly (PlatformObjectRecord | Record<string, unknown>)[] | null;
     /** Direct managed-organization data permission records (standalone usage outside `data.managedData` binding). */
@@ -53,7 +53,7 @@ const props = withDefaults(
   {
     record: undefined,
     orgShares: undefined,
-    managementOperations: undefined,
+    managementGroups: undefined,
     subjectData: undefined,
     managedData: undefined,
     effectiveData: undefined,
@@ -81,7 +81,7 @@ function bindDatum(name: string) {
 // Each list a parent hands over is drawn alone; only the datums it leaves to this view are read, once each.
 const recordDatum = props.record === undefined ? bindDatum("record") : null;
 const orgSharesDatum = props.orgShares === undefined ? bindDatum("orgShares") : null;
-const managementOperationsDatum = props.managementOperations === undefined ? bindDatum("managementOperations") : null;
+const managementGroupsDatum = props.managementGroups === undefined ? bindDatum("managementGroups") : null;
 const subjectDataDatum = props.subjectData === undefined ? bindDatum("subjectData") : null;
 const managedDataDatum = props.managedData === undefined ? bindDatum("managedData") : null;
 const effectiveDataDatum = props.effectiveData === undefined ? bindDatum("effectiveData") : null;
@@ -292,19 +292,19 @@ const grantedTargets = computed(() => summaryRecord.value ? [
   ...readStringList(summaryRecord.value, "objectPermissions"),
 ] : []);
 
-const apiItems = computed<EffectiveManagementOperationItem[]>(() => {
-  const rows = resolveList(props.managementOperations, managementOperationsDatum);
+const apiItems = computed<EffectiveManagementGroupItem[]>(() => {
+  const rows = resolveList(props.managementGroups, managementGroupsDatum);
   return rows.map((row, index) => {
     const access = readString(row, "access");
-    const operationId = readString(row, "id");
-    const label = readString(row, "name") ?? operationId ?? String(index + 1);
-    return { key: operationId ?? label, access, operationId, label };
+    const groupId = readString(row, "id");
+    const label = readString(row, "name") ?? groupId ?? String(index + 1);
+    return { key: groupId ?? label, access, groupId, label };
   });
 });
 
 const apiTotalCount = computed<number>(() => {
   if (apiItems.value.length > 0) return apiItems.value.length;
-  const count = summaryRecord.value ? readField(summaryRecord.value, "managementOperationCount") : undefined;
+  const count = summaryRecord.value ? readField(summaryRecord.value, "managementGroupCount") : undefined;
   return typeof count === "number" ? count : 0;
 });
 
@@ -312,7 +312,7 @@ const filteredApiItems = computed(() => {
   const query = apiKeyword.value.trim().toLowerCase();
   if (!query) return apiItems.value;
   return apiItems.value.filter(item =>
-    [item.access, item.operationId, item.label]
+    [item.access, item.groupId, item.label]
       .some(text => text?.toLowerCase().includes(query)),
   );
 });
@@ -529,9 +529,9 @@ const stateLabels = useDataStateLabels();
             <span v-else class="sdk-epv-muted">{{ translate("platform.effectivePermissionsNone", "None") }}</span>
           </el-descriptions-item>
 
-          <el-descriptions-item :label="translate('platform.effectivePermissionsManagementOperations', 'Management operations')">
+          <el-descriptions-item :label="translate('platform.effectivePermissionsManagementGroups', 'Interface permissions')">
             <div class="sdk-epv-api-head">
-              <span>{{ translate("platform.effectivePermissionsOperationCount", `${apiTotalCount} operations`, { count: apiTotalCount }) }}</span>
+              <span>{{ translate("platform.effectivePermissionsGroupCount", `${apiTotalCount} function groups`, { count: apiTotalCount }) }}</span>
               <el-button
                 v-if="apiItems.length > 0"
                 link
@@ -549,14 +549,14 @@ const stateLabels = useDataStateLabels();
                 v-model="apiKeyword"
                 size="small"
                 clearable
-                :placeholder="translate('platform.effectivePermissionsSearchOperations', 'Search operations')"
+                :placeholder="translate('platform.effectivePermissionsSearchGroups', 'Search function groups')"
                 class="sdk-epv-api-search"
               />
               <ul class="sdk-epv-api-list">
                 <li v-for="api in filteredApiItems" :key="api.key" class="sdk-epv-api-row">
                   <span v-if="api.access" class="sdk-epv-api-method">{{ api.access }}</span>
                   <span class="sdk-epv-api-url">{{ api.label }}</span>
-                  <span v-if="api.operationId && api.operationId !== api.label" class="sdk-epv-api-code">{{ api.operationId }}</span>
+                  <span v-if="api.groupId && api.groupId !== api.label" class="sdk-epv-api-code">{{ api.groupId }}</span>
                 </li>
               </ul>
             </template>

@@ -1,3 +1,4 @@
+import "@ontomato/apps-sdk/direct";
 import { flushPromises, mount } from "@vue/test-utils";
 import { defineComponent, h, ref, type PropType } from "vue";
 import { createI18n } from "vue-i18n";
@@ -17,9 +18,9 @@ import {
   type PanelChatHost,
   type ShellFeedbackPort,
 } from "@ontomato/agent-shell-ui";
-import { createPanelChatHost, previewPanelChatHost } from "../panel-host";
-import { observePlatformPanelLiveRead } from "../panel-live-reads";
-import * as workbenchHost from "@ontomato/workbench-ui";
+import { createPanelChatHost, previewPanelChatHost } from "@ontomato/panel-runtime";
+import { observePlatformPanelLiveRead } from "@ontomato/panel-runtime";
+import * as workbenchHost from "@ontomato/platform-core";
 import { agentHostSendRequestSchema, type AgentArtifactTarget } from "@ontomato/contracts/agent-host";
 import { PAGE_SELECTION_LABEL_MAX, type PageContext } from "@ontomato/contracts/page-context";
 import type { SessionStreamShell } from "../../../agent-shell-ui/src/session-run-notices";
@@ -34,15 +35,15 @@ import {
 import { PANEL_LIVE_READS_PATH, productPanelLiveReadsRequestSchema, type ProductPanelReadResponse } from "@ontomato/contracts/panel-host";
 import type { PanelOperationOutcome } from "@ontomato/contracts/panel-agent";
 import { AGENT_DEFINITION, AGENT_SESSION, ANSWER_AGENT_SESSION, CANCEL_AGENT_SESSION, CREATE_AGENT_SESSION, SEND_AGENT_SESSION } from "@ontomato/contracts/platform-object-identifiers";
-import en from "../../../workbench-ui/src/locales/en";
+import en from "@ontomato/platform-core/locales/en";
 import ConversationEntry from "../../../apps-sdk/src/base/ConversationEntry.vue";
 import AgentArtifactPreview from "../../../apps-sdk/src/chat/AgentArtifactPreview.vue";
 import AgentChat from "../../../apps-sdk/src/chat/AgentChat.vue";
-import { panelContextKey, projectionKey, type PanelContext } from "../../../apps-sdk/src/panel/context";
-import type { DirectPanelMount } from "../../../apps-sdk/src/panel/direct-mount";
-import { panelModuleFor } from "../../../apps-sdk/src/panel/direct-run";
-import { panelMemberKey, type PanelMemberContext } from "../../../apps-sdk/src/panel/member";
-import type { PanelMemberLiveReadRequest, PanelMemberReadRequest, PanelObserveHandlers, PanelObservePort } from "../../../apps-sdk/src/panel/direct";
+import { panelContextKey, projectionKey, type PanelContext } from "@ontomato/panel-runtime/core/context";
+import type { DirectPanelMount } from "@ontomato/panel-runtime/core/direct-mount";
+import { panelModuleFor } from "@ontomato/panel-runtime/core/direct-run";
+import { panelMemberKey, type PanelMemberContext } from "@ontomato/panel-runtime/core/member";
+import type { PanelMemberLiveReadRequest, PanelMemberReadRequest, PanelObserveHandlers, PanelObservePort } from "@ontomato/panel-runtime/core/direct";
 
 const i18n = createI18n({ legacy: false, locale: "en", messages: { en } });
 

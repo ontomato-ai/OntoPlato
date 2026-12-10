@@ -1,7 +1,7 @@
 <script lang="ts">
 import { Comment, Fragment, Text, computed, defineComponent, provide, type PropType, type Slot, type VNode } from "vue";
 import type { PanelFormField } from "@ontomato/contracts/panel-projection";
-import { formFieldSlotKey } from "../panel/slot-context";
+import { formFieldSlotKey } from "@ontomato/panel-runtime/core/slot-context";
 
 function hasRenderableVNodes(vnodes: readonly VNode[]): boolean {
   return vnodes.some((node) => {

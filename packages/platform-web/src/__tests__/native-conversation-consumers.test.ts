@@ -17,19 +17,20 @@ import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values"
 import type { PanelHumanOperationPreparation } from "@ontomato/contracts/panel-agent";
 import { productPanelLiveReadsRequestSchema, productPanelNestedReadRequestSchema, productPanelReadBatchRequestSchema, productPanelReadRequestSchema } from "@ontomato/contracts/panel-host";
 import { productPanelResponseSchema, type ApplicationOpenResponse, type ApplicationPanelUse } from "@ontomato/contracts/product-panels";
-import { PanelHost, pilotPageKey, platformPageAccessKey } from "@ontomato/platform-shell";
+import { pilotPageKey, platformPageAccessKey } from "@ontomato/platform-shell";
+import { PanelHost } from "@ontomato/panel-runtime";
 import { servePageComposerKey, useConversationDisplay, type DisplayPageController, type PageContext } from "@ontomato/agent-shell-ui";
 import type { PageSkillContext } from "@ontomato/contracts/page-context";
 import { platformRoutes } from "@ontomato/platform-shell/routes";
-import { ontologyServiceAccessKey, openOntologyServiceAccess } from "../../../workbench-ui/src/app/ontology-service";
-import { BusinessWorkbench } from "@ontomato/workbench-ui/features/workbench";
-import { workbenchI18n } from "@ontomato/workbench-ui/i18n";
+import { ontologyServiceAccessKey, openOntologyServiceAccess } from "../ontology-service";
+import { BusinessWorkbench } from "@ontomato/platform-web/features/workbench";
+import { workbenchI18n } from "@ontomato/platform-core/i18n";
 import { installPlatform, nothingAt } from "./panel-frame";
 import { resetApplicationCatalog } from "../catalog";
 import { workbenchPages } from "../workbench-routes";
 import NativeConversationPanel from "../pages/NativeConversationPanel.vue";
 import { expandDeclaredComposer, servePageComposer } from "../app-host";
-import { panelHostPaths } from "../panel-host";
+import { panelHostPaths } from "@ontomato/panel-runtime";
 
 const disposals = new Set<() => void>();
 const originalVisibility = Object.getOwnPropertyDescriptor(document, "visibilityState");

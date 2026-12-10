@@ -2,15 +2,15 @@ import { afterEach, expect, it, vi } from "vitest";
 import { createApp, h } from "vue";
 import { createI18n } from "vue-i18n";
 import ElementPlus from "element-plus";
-import publicEn from "@ontomato/workbench-ui/locales/en";
+import publicEn from "@ontomato/platform-core/locales/en";
 import { definePanel } from "@ontomato/contracts/panel-manifest";
 import { AGENT_SESSION, IMPORT_SKILL, SKILL, STAGE_SESSION_FILE } from "@ontomato/contracts/platform-object-types";
 import type { ProductProjection } from "@ontomato/contracts/product-panels";
 import type { PanelHumanOperationPreparation, PanelOperationOutcome } from "@ontomato/contracts/panel-agent";
 import type { PanelUploadReceipt } from "@ontomato/contracts/panel-upload";
-import { createDirectPanelInstance } from "../../../../../packages/apps-sdk/src/panel/direct";
-import PanelMember from "../../../../../packages/apps-sdk/src/panel/PanelMember.vue";
-import { createPanelText } from "../../../../../packages/apps-sdk/src/panel/text";
+import { createDirectPanelInstance } from "@ontomato/panel-runtime/core/direct";
+import PanelMember from "@ontomato/panel-runtime/core/PanelMember.vue";
+import { createPanelText } from "@ontomato/panel-runtime/core/text";
 import { noOperations } from "./panel-frame";
 
 /*

@@ -2,11 +2,11 @@ import { describe, expect, it, vi } from "vitest";
 import { ref } from "vue";
 import { definePanel } from "@ontomato/contracts/panel-manifest";
 import type { ProductProjection } from "@ontomato/contracts/product-panels";
-import { createPanelInstance, applyPanelRequest } from "../../../../../packages/apps-sdk/src/panel/instance";
-import { portsOf } from "../../../../../packages/apps-sdk/src/panel/ports-of";
-import { registeredHandlers } from "../../../../../packages/apps-sdk/src/panel/handlers";
+import { createPanelInstance, applyPanelRequest } from "@ontomato/panel-runtime/core/instance";
+import { portsOf } from "@ontomato/panel-runtime/core/ports-of";
+import { registeredHandlers } from "@ontomato/panel-runtime/core/handlers";
 import { componentFor } from "../../../../../packages/apps-sdk/src/catalogue-components";
-import { createPanelText } from "../../../../../packages/apps-sdk/src/panel/text";
+import { createPanelText } from "@ontomato/panel-runtime/core/text";
 
 import { noOperations, projections, TRIGGER } from "./panel-frame";
 /*

@@ -8,13 +8,6 @@
         },
         "deepLink": true
       },
-      "mode": {
-        "type": {
-          "kind": "scalar",
-          "type": "string"
-        },
-        "deepLink": true
-      },
       "activeTab": {
         "type": {
           "kind": "scalar",
@@ -49,8 +42,7 @@
         "component": "ObjectForm",
         "target": "selected",
         "data": {
-          "form": "form",
-          "createForm": "createForm"
+          "form": "form"
         },
         "operation": "platform:Function.save",
         "config": {
@@ -156,6 +148,22 @@
         "name": "删除函数",
         "description": "删除选中的函数，平台先请读者确认；被指标、动作或写任务引用的函数由属主拒绝。",
         "id": "builtin-product-6c49c425-f3cc-4d7c-a623-19134c7b92a0"
+      },
+      "permissions": {
+        "component": "ObjectPermissions",
+        "target": "selected",
+        "data": {
+          "detail": "objectPermissions"
+        },
+        "operations": {
+          "change": {
+            "operation": "permissionPolicies.changeObjectPermission",
+            "type": "platform:PermissionPolicy"
+          }
+        },
+        "name": "函数权限",
+        "description": "集中查看与管理选中函数的本域全员状态与关联对象策略。",
+        "id": "builtin-product-8afc13ca-9203-4fd8-be77-b9470f116c6c"
       }
     }
   },
@@ -164,9 +172,9 @@
       "en": {
         "panel.name": "Function detail",
         "detail.back": "Back to functions",
-        "newFunction": "New function",
         "tab.definition": "Definition",
         "tab.code": "Code explanation",
+        "tab.permissions": "Permissions",
         "action.reExplain": "Re-explain",
         "action.explainDraft": "Explain draft",
         "action.delete": "Delete",
@@ -196,9 +204,9 @@
       "zh-CN": {
         "panel.name": "函数详情",
         "detail.back": "返回函数",
-        "newFunction": "新建函数",
         "tab.definition": "定义",
         "tab.code": "代码解释",
+        "tab.permissions": "权限",
         "action.reExplain": "重新解释",
         "action.explainDraft": "解释当前草稿",
         "action.delete": "删除",
@@ -228,9 +236,9 @@
       "zh-TW": {
         "panel.name": "函式詳情",
         "detail.back": "返回函式",
-        "newFunction": "新建函式",
         "tab.definition": "定義",
         "tab.code": "程式碼解釋",
+        "tab.permissions": "權限",
         "action.reExplain": "重新解釋",
         "action.explainDraft": "解釋目前草稿",
         "action.delete": "刪除",
@@ -260,9 +268,9 @@
       "ja": {
         "panel.name": "関数詳細",
         "detail.back": "関数一覧へ戻る",
-        "newFunction": "新しい関数",
         "tab.definition": "定義",
         "tab.code": "コード解説",
+        "tab.permissions": "権限",
         "action.reExplain": "再解説",
         "action.explainDraft": "下書きを解説",
         "action.delete": "削除",
@@ -292,9 +300,9 @@
       "ar": {
         "panel.name": "تفاصيل الدالة",
         "detail.back": "العودة إلى الدوال",
-        "newFunction": "دالة جديدة",
         "tab.definition": "التعريف",
         "tab.code": "شرح الشيفرة",
+        "tab.permissions": "الصلاحيات",
         "action.reExplain": "إعادة الشرح",
         "action.explainDraft": "شرح المسودة",
         "action.delete": "حذف",
@@ -324,9 +332,9 @@
       "fr": {
         "panel.name": "Détails de la fonction",
         "detail.back": "Retour aux fonctions",
-        "newFunction": "Nouvelle fonction",
         "tab.definition": "Définition",
         "tab.code": "Explication du code",
+        "tab.permissions": "Autorisations",
         "action.reExplain": "Ré-expliquer",
         "action.explainDraft": "Expliquer le brouillon",
         "action.delete": "Supprimer",
@@ -356,9 +364,9 @@
       "de": {
         "panel.name": "Funktionsdetails",
         "detail.back": "Zurück zu Funktionen",
-        "newFunction": "Neue Funktion",
         "tab.definition": "Definition",
         "tab.code": "Code-Erklärung",
+        "tab.permissions": "Berechtigungen",
         "action.reExplain": "Neu erklären",
         "action.explainDraft": "Entwurf erklären",
         "action.delete": "Löschen",
@@ -388,9 +396,9 @@
       "it": {
         "panel.name": "Dettagli funzione",
         "detail.back": "Torna alle funzioni",
-        "newFunction": "Nuova funzione",
         "tab.definition": "Definizione",
         "tab.code": "Spiegazione codice",
+        "tab.permissions": "Autorizzazioni",
         "action.reExplain": "Riesamina spiegazione",
         "action.explainDraft": "Spiega bozza",
         "action.delete": "Elimina",

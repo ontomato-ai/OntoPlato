@@ -24,7 +24,8 @@ import type {
   GraphCanvasNodeViewportBox,
   GraphCanvasStyleOverrides,
 } from "@ontomato/foundation-ui/graph/g6";
-import { hasOpenOverlay, provideUnsavedChanges } from "@ontomato/platform-shell";
+import { provideUnsavedChanges } from "@ontomato/platform-shell";
+import { hasOpenOverlay } from "@ontomato/panel-runtime";
 import { PENDING_GRAPH_EDGE_ID } from "../../../../../packages/apps-sdk/src/base/object-graph-export";
 import { components } from "../../../../../packages/apps-sdk/src/catalogue";
 import { useApplicationCatalog } from "../../../../../packages/platform-web/src/catalog";

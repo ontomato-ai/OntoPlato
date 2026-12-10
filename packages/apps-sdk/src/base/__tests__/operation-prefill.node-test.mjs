@@ -4,7 +4,7 @@ import {
   applyOperationInputInitialValues,
   resolveRowOperationPrefill,
   resolveRowPrefillSource,
-} from "../operation-prefill.ts";
+} from "@ontomato/panel-runtime/core/operation-prefill";
 
 const sampleRow = {
   primaryKey: "card-1",

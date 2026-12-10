@@ -13,9 +13,9 @@ import {
 } from "@ontomato/agent-shell-ui";
 import type { DisplayLoad } from "@ontomato/contracts/agent-presentation";
 import type { RuntimeArtifact } from "@ontomato/contracts/agent-runtime-artifacts";
-import { useShellLabels } from "@ontomato/workbench-ui/composables/useShellLabels";
-import { panelContextKey, projectionKey } from "../panel/context";
-import { panelMemberKey } from "../panel/member";
+import { useShellLabels } from "@ontomato/platform-core/composables/useShellLabels";
+import { panelContextKey, projectionKey } from "@ontomato/panel-runtime/core/context";
+import { panelMemberKey } from "@ontomato/panel-runtime/core/member";
 import ReportArtifactActions from "./ReportArtifactActions.vue";
 
 /**

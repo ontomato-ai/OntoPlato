@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { effectScope, nextTick, ref } from "vue";
 import { createMemoryHistory, createRouter } from "vue-router";
-import { installWorkbenchI18n } from "@ontomato/workbench-ui/i18n";
-import publicEn from "@ontomato/workbench-ui/locales/en";
+import { installWorkbenchI18n } from "@ontomato/platform-core/i18n";
+import publicEn from "@ontomato/platform-core/locales/en";
 import en from "element-plus/es/locale/lang/en";
 import type { DirectPanelMount } from "@ontomato/apps-sdk/direct";
 import { definePanel, panelObjectRefSchema } from "@ontomato/contracts/panel-manifest";
@@ -10,7 +10,7 @@ import { PANEL_NESTED_READ_PATH, PANEL_PERSONAL_STATE_PATH, PANEL_PERSONAL_STATE
 import { DASHBOARD_CARD, FAVORITE, PRODUCT_PANEL, PRODUCT_PROJECTION } from "@ontomato/contracts/platform-object-types";
 import { TRIGGER } from "@ontomato/contracts/panel-client-requests";
 import type { ApplicationPanelUse, ProductProjection } from "@ontomato/contracts/product-panels";
-import { usePanelInstance, type PanelHostLabels } from "@ontomato/platform-shell";
+import { usePanelInstance, type PanelHostLabels } from "@ontomato/panel-runtime";
 import type { PlatformPreferences } from "@ontomato/platform-admin";
 import { installAppHost } from "../app-host";
 import {
@@ -18,8 +18,8 @@ import {
   getCachedProjection,
   setCachedPanel,
   setCachedProjection,
-} from "../panel-definition-cache";
-import { appCandidatePanelHost, builtinFramePanelHost, cachedApplicationFrameManifest, framePanelHost, panelHostPaths, platformPanelHost, readPanelData, resolveApplicationEntry } from "../panel-host";
+} from "@ontomato/panel-runtime";
+import { appCandidatePanelHost, builtinFramePanelHost, cachedApplicationFrameManifest, framePanelHost, panelHostPaths, platformPanelHost, readPanelData, resolveApplicationEntry } from "@ontomato/panel-runtime";
 
 /*
  * The panel host's addresses (design 10.3): each request goes to the owner it belongs to, and the two owners differ.
@@ -214,7 +214,7 @@ describe("the panel host's addresses", () => {
   });
 
   it("sends each read to the address its owner serves", async () => {
-    const { candidatePanelHost, panelAuthorDefinitions, platformPanelHost, resolveApplicationEntry } = await import("../panel-host");
+    const { candidatePanelHost, panelAuthorDefinitions, platformPanelHost, resolveApplicationEntry } = await import("@ontomato/panel-runtime");
     const use = { id: "use-a", names: { en: "use-a" }, pageKey: "tasks", panelId: "panel-a", path: "/applications/app-a/tasks", };
     const port = platformPanelHost("app-a", use, () => {});
     // Java resolves the entry an address opens; what it answers is the stand-in's business here.
@@ -294,7 +294,7 @@ it.each([403, 404, "bad-frame"] as const)("reports %s and stops instead of reope
     ? new Response("data: {}\n\n", { headers: { "Content-Type": "text/event-stream" } })
     : Response.json({ error: { message: "Panel unavailable" } }, { status: refusal }));
   vi.stubGlobal("fetch", request);
-  const { panelAuthorDefinitions } = await import("../panel-host");
+  const { panelAuthorDefinitions } = await import("@ontomato/panel-runtime");
   const observer = panelAuthorDefinitions().observe([target], () => {}, onError);
   try {
     await vi.waitFor(() => expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message:
@@ -315,7 +315,7 @@ it("backs off consecutive failures, resets on a snapshot, and cancels a pending 
     .mockResolvedValueOnce(new Response(null, { status: 429 }))
     .mockImplementation(async () => new Response(new ReadableStream(), { headers }));
   vi.stubGlobal("fetch", request);
-  const { panelAuthorDefinitions } = await import("../panel-host");
+  const { panelAuthorDefinitions } = await import("@ontomato/panel-runtime");
   const onRevision = vi.fn();
   vi.useFakeTimers();
   const observer = panelAuthorDefinitions().observe([target], onRevision, error => { throw error; });
@@ -1654,8 +1654,8 @@ describe("dynamic and nested member projection access verification", () => {
   });
 
   it("strips @ontomato/sdk: prefix via memberComponentId before preloading bundled projection components", async () => {
-    const appsSdkDirect = await import("@ontomato/apps-sdk/direct");
-    const preloadSpy = vi.spyOn(appsSdkDirect, "preloadCatalogueComponents").mockResolvedValue(undefined);
+    const panelRuntimeDirect = await import("@ontomato/panel-runtime/direct");
+    const preloadSpy = vi.spyOn(panelRuntimeDirect, "preloadCatalogueComponents").mockResolvedValue(undefined);
     clearPanelDefinitionCache();
     const use: ApplicationPanelUse = {
       id: "use-preload",

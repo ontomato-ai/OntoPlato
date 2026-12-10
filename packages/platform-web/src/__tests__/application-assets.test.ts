@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { installWorkbenchI18n } from "@ontomato/workbench-ui/i18n";
+import { installWorkbenchI18n } from "@ontomato/platform-core/i18n";
 import en from "element-plus/es/locale/lang/en";
-import { resolvePanelAssets } from "../application-assets";
+import { resolvePanelAssets } from "@ontomato/panel-runtime";
 
 
 

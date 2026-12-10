@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { KnowledgeEmptyState } from "@ontomato/workbench-ui/features/episteme";
+import { KnowledgeEmptyState } from "./knowledge";
 import { PlatformTabs } from "@ontomato/platform-shell";
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { ArrowRight, FileText, Network, List, Search, Box, ChevronRight } from "lucide-vue-next";
-import { KnowledgeEvidence, groupBacklinks, useKnowledgeLabels } from "@ontomato/workbench-ui/features/episteme";
+import { KnowledgeEvidence, groupBacklinks, useKnowledgeLabels } from "./knowledge";
 import type { KnowledgeBacklink, KnowledgeBacklinks, KnowledgeLinkedObject } from "@ontomato/contracts/episteme";
 import { useEpistemeText } from "./text";
 

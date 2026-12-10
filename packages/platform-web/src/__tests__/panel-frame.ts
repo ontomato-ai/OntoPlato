@@ -1,4 +1,4 @@
-import { panelOverlayContainerKey, type DirectPanelRun } from "@ontomato/platform-shell";
+import { panelOverlayContainerKey, type DirectPanelRun } from "@ontomato/panel-runtime";
 import { beforeAll, expect, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -33,19 +33,19 @@ import {
 } from "@ontomato/contracts/platform-schedules";
 import { isApplicationPanelUse, type ApplicationEntryResolution, type ApplicationOpenResponse, type ApplicationPanelUse, type ProductPanel, type ProductProjection } from "@ontomato/contracts/product-panels";
 import type { PlatformPreferences } from "@ontomato/platform-admin";
-import { installWorkbenchI18n, workbenchI18n } from "@ontomato/workbench-ui/i18n";
-import { platformAuth } from "@ontomato/workbench-ui";
+import { installWorkbenchI18n, workbenchI18n } from "@ontomato/platform-core/i18n";
+import { platformAuth } from "@ontomato/platform-core";
 import ElementPlus from "element-plus";
 import { messageConfig } from "element-plus/es/components/config-provider/index";
 import type { Router } from "vue-router";
 import { installAppHost, installProductEmbedding, servePageComposer } from "../app-host";
-import { clearPanelDefinitionCache } from "../panel-definition-cache";
-import { useTemplateCompiler } from "../panel-module";
+import { clearPanelDefinitionCache } from "@ontomato/panel-runtime";
+import { useTemplateCompiler } from "@ontomato/panel-runtime";
 import { componentFor } from "../../../apps-sdk/src/catalogue-components";
 import { pageCounterKey, type PageCounter } from "../../../agent-shell-ui/src/page-counter";
 import { servePageComposerKey } from "../../../agent-shell-ui/src/page-composer-entry";
 
-import type { ConfirmPanelOperation, PanelHumanOperations } from "../../../apps-sdk/src/panel/human-operations";
+import type { ConfirmPanelOperation, PanelHumanOperations } from "@ontomato/panel-runtime/core/human-operations";
 import { randomId } from "@ontomato/contracts/random-id";
 import { runtimeSkillKey, runtimeSkillRefSchema, type RuntimeSkillRef } from "@ontomato/contracts/agent-runtime-skills";
 

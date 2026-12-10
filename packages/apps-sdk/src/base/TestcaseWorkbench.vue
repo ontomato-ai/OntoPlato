@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vu
 import { useI18n } from "vue-i18n";
 import { ElButton } from "element-plus/es/components/button/index";
 import { ElInput } from "element-plus/es/components/input/index";
-import { confirmDanger } from "@ontomato/platform-shell";
+import { confirmDanger } from "@ontomato/foundation-ui/overlay";
 import { DataState, type DataStateResult } from "@ontomato/foundation-ui/data-state";
 import type { FormFieldRejection } from "@ontomato/contracts/agent-presentation";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
@@ -16,23 +16,23 @@ import {
 } from "@ontomato/contracts/panel-projection";
 import { randomId } from "@ontomato/contracts/random-id";
 import { panelSecretValuePresent, splitPanelSecrets } from "@ontomato/contracts/panel-secrets";
-import { slotInputState, usePanelContext, useProjectionForm, useProjectionSlot } from "../panel/context";
-import type { FormSubmitOverride, InvalidFormText, PanelFormDraft } from "../panel/forms";
-import { jsonValuesEqual, valueAt, withValueAt } from "../panel/form-values";
+import { slotInputState, usePanelContext, useProjectionForm, useProjectionSlot } from "@ontomato/panel-runtime/core/context";
+import type { FormSubmitOverride, InvalidFormText, PanelFormDraft } from "@ontomato/panel-runtime/core/forms";
+import { jsonValuesEqual, valueAt, withValueAt } from "@ontomato/panel-runtime/core/form-values";
 import {
   classifyDispatchResponseForAction,
   PanelConfirmationDeferred,
   PanelOperationDeferred,
   type PanelAgentActionContext,
-} from "../panel/instance";
+} from "@ontomato/panel-runtime/core/instance";
 import {
   computeDraftBaselineHash,
   objectDraftKey,
   stripSecretDraftValues,
   typeDraftKey,
   useLocalDraftStore,
-} from "../panel/local-drafts";
-import { useMember, useMemberObjectRefresh, useMemberOutput } from "../panel/member";
+} from "@ontomato/panel-runtime/core/local-drafts";
+import { useMember, useMemberObjectRefresh, useMemberOutput } from "@ontomato/panel-runtime/core/member";
 import {
   editedInput,
   formSave,
@@ -41,20 +41,20 @@ import {
   MemberDataUnavailable,
   type FormSaveResult,
   type FormSource,
-} from "../panel/member-forms";
-import { missingOperationDescriptorResult } from "../panel/member-operations";
+} from "@ontomato/panel-runtime/core/member-forms";
+import { missingOperationDescriptorResult } from "@ontomato/panel-runtime/core/member-operations";
 import {
   matchesExpectedTarget,
   PanelSubmissionStaleError,
   type SubmissionCheckPhase,
   type SubmissionEvaluator,
-} from "../panel/operation-binding";
-import { PlatformObjectRefusal, selectedKey } from "../panel/platform-objects";
-import { projectionElement } from "../panel/projection-element";
-import type { PanelFieldValue } from "../panel/state";
-import { useDataStateLabels } from "./data-state-labels";
+} from "@ontomato/panel-runtime/core/operation-binding";
+import { PlatformObjectRefusal, selectedKey } from "@ontomato/panel-runtime/core/platform-objects";
+import { projectionElement } from "@ontomato/panel-runtime/core/projection-element";
+import type { PanelFieldValue } from "@ontomato/panel-runtime/core/state";
+import { useDataStateLabels } from "@ontomato/panel-runtime/core/data-state-labels";
 import { formSecretPaths } from "./form-secret-fields";
-import type { ObjectFormUnsavedSwitchMode } from "./object-form-types";
+import type { ObjectFormUnsavedSwitchMode } from "@ontomato/panel-runtime/core/object-form-types";
 import {
   clampPaneWidth,
   extractDefaultJudgment,

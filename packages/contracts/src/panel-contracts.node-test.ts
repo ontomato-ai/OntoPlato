@@ -64,7 +64,7 @@ import {
   PREVIEW_POLICY_ENTRY_REVOKE, REVOKE_POLICY_ENTRIES,
   LIST_PENDING_POLICY_GRANTS, LIST_PENDING_POLICY_GRANTS_SUMMARY, ONTOLOGY_RELATION_KIND, ONTOLOGY_TYPE, ORG_GRANT, ORG_MEMBERSHIP, ORG_POSITION, ORG_UNIT,
   PERMISSION_POLICY, PREVIEW_POLICY_ENTRY_GRANT, PRODUCT_PROJECTION,
-  RESOLVE_PENDING_POLICY_GRANT, ROLE, USER as ONTOLOGY_USER,
+  RESOLVE_PENDING_POLICY_GRANT, CHANGE_OBJECT_PERMISSION, ROLE, USER as ONTOLOGY_USER,
   platformObjectTypes, platformOntologyLayers, platformRelationGroups, platformRelationKinds,
 } from "./platform-object-types";
 import {
@@ -865,7 +865,7 @@ test("permission policy describes and saves all grants through its owner form", 
     `${PERMISSION_POLICY}.save`, DELETE_PERMISSION_POLICY,
     PREVIEW_POLICY_ENTRY_GRANT, GRANT_POLICY_ENTRIES, REVOKE_POLICY_ENTRIES, PREVIEW_POLICY_ENTRY_REVOKE,
     LIST_PENDING_POLICY_GRANTS, LIST_PENDING_POLICY_GRANTS_SUMMARY,
-    RESOLVE_PENDING_POLICY_GRANT, INSPECT_POLICY_ACCESS,
+    RESOLVE_PENDING_POLICY_GRANT, CHANGE_OBJECT_PERMISSION, INSPECT_POLICY_ACCESS,
   ]);
 });
 
@@ -2064,7 +2064,7 @@ test("Workflow definition reads and writes use exact binding requests", () => {
   assert.equal(reads.count.result, "panelRecordQuery");
   assert.equal(reads.record.result, "panelRecord");
   assert.equal(reads.form.result, "panelFormDescription");
-  assert.equal(reads.createForm.result, "panelFormDescription");
+  assert.equal(reads.createForm, undefined);
   for (const name of ["grantCaseScopedSteps", "grantInForce", "grantSuperseded", "grantDirect"] as const) {
     assert.equal(reads[name].source, "object");
     assert.equal(reads[name].result, "panelRecordList");

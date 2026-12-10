@@ -4,8 +4,8 @@ import { useI18n } from "vue-i18n";
 import { isReportArtifactPath } from "@ontomato/contracts/agent-artifact-markdown";
 import type { RuntimeArtifact } from "@ontomato/contracts/agent-runtime-artifacts";
 import OperationButton from "../base/OperationButton.vue";
-import type { OperationOutcome } from "../base/operation-dispatch";
-import { usePanelContext } from "../panel/context";
+import type { OperationOutcome } from "@ontomato/panel-runtime/core/operation-dispatch";
+import { usePanelContext } from "@ontomato/panel-runtime/core/context";
 
 /** Title-bar actions for previewed reports when the preview projection declares report operations. */
 const props = defineProps<{

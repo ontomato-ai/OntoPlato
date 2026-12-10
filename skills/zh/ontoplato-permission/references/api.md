@@ -26,6 +26,9 @@
 | 数据字段元信息 | POST `/admin/getMetas` | `{}`；读取 `data.classDef` 中类及字段 |
 | 策略列表 | POST `/post/getPostInfoPage` | 同分页格式；`postType=1` 管理操作策略、`postType=2` 业务数据策略、`postType=3` 入口与对象策略 |
 | 一份策略资料 | POST `/post/getPostById` | `{"id":"策略ID"}` |
+| 接口功能组目录 | GET `/platform/governance/policy-configuration/management-catalog` | 返回属主声明的功能组清单（`groupId`、本地化名称、支持档位 `levels`、含操作数与操作明细） |
+| 策略接口功能组 | POST `/platform/governance/policy-configuration/management` | `{"policyId":"策略ID"}`；返回该 `postType=1` 策略已授予的 `{groupId, access}` 列表 |
+| 替换策略接口功能组 | POST `/platform/governance/policy-configuration/management/replace` | `{"policyId":"策略ID","groups":[{"groupId":"members","access":"READ"}]}`；全量替换 |
 | 策略行列规则 | POST `/platform/governance/policy-configuration/data` | `{"policyId":"策略ID"}`；`data` 为规则数组 |
 | 策略对象授权 | POST `/platform/governance/policy-configuration/objects` | `{"policyId":"策略ID"}`；返回该 `postType=3` 策略的全部入口与对象授权 |
 | 角色列表 | POST `/role/getRoleInfoPage` | 同分页格式 |
@@ -368,7 +371,7 @@ roleIds、scopes 是**完整清单**且均必填，`[]` 明确清空对应部分
 | 删除策略 | POST `/post/deleteById` | `{"id":"策略ID"}`；不等于删除组织岗位 |
 | 删除一条行/列配置 | POST `/platform/governance/policy-configuration/data/delete` | `{"id":"配置记录ID"}`，先读取定位，不能用资源名代替记录ID |
 
-权限策略分三类（`PolicyTypes`）：管理操作策略用 `postType=1`（逐项授予属主登记管理操作的查看/更改），业务数据策略用 `postType=2`（配置域内对象类的行/字段权限，`fullData=1` 表示全部业务数据权限），入口与对象策略用 `postType=3`（授予具体入口及入口带出的面板、投影、组件、智能体、动作与指标）。读取原完整集合后只增减本次明确项目；不要为配置组织范围自动给调用者全部接口或管理员角色。多次策略/规则请求不构成一次整体事务，失败后读回实际状态。
+权限策略分三类（`PolicyTypes`）：接口权限策略用 `postType=1`（按属主声明的功能组授予显式最高档 `READ` 或 `CHANGE`，混合组授 `CHANGE` 同时满足 `READ`），业务数据策略用 `postType=2`（配置域内对象类的行/字段权限，`fullData=1` 表示全部业务数据权限），入口与对象策略用 `postType=3`（授予具体入口及入口带出的面板、投影、组件、智能体、动作与指标）。读取原完整集合后只增减本次明确项目；不要为配置组织范围自动给调用者全部接口或管理员角色。多次策略/规则请求不构成一次整体事务，失败后读回实际状态。
 
 ## 结果核对
 
@@ -395,11 +398,8 @@ rowPermissions 中是已代入值的条件。共享组织数据里，每个有�
 
 - 入口与对象授权的变更属于须人工确认的写操作，**不提供面向外部命令行或域管理员直调的数据引擎写接口**（数据引擎侧 `/authorization/policies/{entry-roots,entries:grant,entries:revoke,access:inspect}` 为工作台内部服务接口，外部凭域管理员 `tk` 直调会返回 `403 Workbench service authorization is required`）。
 - 维护 `postType=3` 策略内对象与入口授权的唯一正式路径：
-  1. **治理页人工操作或平台内页面操作**：打开 `/permissions/policies`（权限管理 → 权限策略；策略详情页为 `/permissions/policies/detail?selected=<policyId>`），选择目标 `postType=3` 策略，通过策略详情页已登记的页面操作授予/撤销入口及对象权限（平台内对话场景配合 `ontoplato-page-operator` 填表并交用户确认提交）。
-  2. **产品对象自身授权接口（仅限应用 / 面板 / 投影，基址 `<workbenchUrl>/api`）**：
-     - 查询产品对象当前授权：`GET /api/product-{applications|panels|projections}/{id}/grants`
-     - 修改单个策略对产品对象的授权：`POST /api/product-{applications|panels|projections}/{id}/grants`，请求体为 `{"policyId":"<policyId>","verb":"USE"|"EDIT","remove":false|true}`（`remove` 为必填布尔字段：`false` 授予、`true` 撤销，省略会返回 HTTP `400`）
-     - 切换产品对象的域内共享授权：`POST /api/product-{applications|panels|projections}/{id}/domain-grant`（`{"shared": true|false}`）
+  1. **治理页人工操作或平台内页面操作**：打开 `/permissions/policies`（权限管理 → 权限策略；策略详情页为 `/permissions/policies/detail?selected=<policyId>`），选择目标 `postType=3` 策略，在「入口」页签管理入口，在「对象」页签按种类筛选、按名称搜索并编辑各类对象档位及可新建对象类型（平台内对话场景配合 `ontoplato-page-operator` 填表并交用户确认提交）。
+  2. **各对象详情页的统一「权限」页签**：面板、投影、基础组件、应用、智能体、指标视图、读/写函数、动作、流程、任务触发详情页均提供统一的「权限」页签（`ObjectPermissions`，只读读法 `objectPermissions`，变更操作 `permissionPolicies.changeObjectPermission`），可查看作者/平台内置说明、切换本域全员使用、把对象加入策略、调整档位或移出策略。旧的 `/api/product-{applications|panels|projections}/{id}/{grants,domain-grant}` 接口已移除。
 - **可经数据引擎 API 直接完成的配套操作**：
   1. **创建或复用 `postType=3` 策略并绑定角色**：
      - 新建策略调用 `POST /post/saveOrUpdate`：`{"id":null,"postName":"对象能力策略","postType":3,"fullData":0,"postDesc":"用途","parentId":"0","sort":0}`，取响应 `data` 为 `policyId`。

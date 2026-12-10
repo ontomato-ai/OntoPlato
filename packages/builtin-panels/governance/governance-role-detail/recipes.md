@@ -5,7 +5,7 @@
 1. Open `<detailPath>?selected=<roleId>` (optionally `&tab=policies|members|workflowSteps|summary&accessCategory=entry`). Sibling paths (`catalogPath`, `detailPath`, `policyDetailPath`, `memberDetailPath`) are wired by the hosting application entry.
 2. The page header displays the role name, type badge, and member/policy count summary.
 3. Switch between **Permission policies**, **Members**, **Workflow steps**, and **Permission summary** using the underline tabs.
-4. On the **Permission summary** tab (available for all roles including the reserved domain-member role), pick a category from the dropdown (`entry`, `systemInterface`, `productObject`, `capabilityObject`, `businessData`, `workflowStep`; defaults to `entry`) to inspect everything this role grants (`platform:Role.effectiveAccess` and `platform:Role.effectiveAccessCounts`), and click any role or policy reference in the Source column to navigate to its detail page.
+4. On the **Permission summary** tab (available for all roles including the reserved domain-member role), pick a category from the dropdown (`entry`, `systemInterface`, `object`, `businessData`, `workflowStep`; defaults to `entry`) to inspect everything this role grants (`platform:Role.effectiveAccess` and `platform:Role.effectiveAccessCounts`), and click any role or policy reference in the Source column to navigate to its detail page.
 
 ## Manage permission policies on a role
 

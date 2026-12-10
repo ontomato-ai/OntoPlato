@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { FUNCTION, METRIC_VIEW } from "@ontomato/contracts/panel-client-requests";
-import { functionAdapters } from "../../../../../packages/apps-sdk/src/panel/function";
-import { metricViewAdapters } from "../../../../../packages/apps-sdk/src/panel/metric-view";
-import { PlatformObjectRefusal, type PlatformRequests } from "../../../../../packages/apps-sdk/src/panel/platform-objects";
+import { functionAdapters } from "@ontomato/panel-runtime/core/function";
+import { metricViewAdapters } from "@ontomato/panel-runtime/core/metric-view";
+import { PlatformObjectRefusal, type PlatformRequests } from "@ontomato/panel-runtime/core/platform-objects";
 import { platformResources } from "../../../../../packages/apps-sdk/src/resources";
 
 /*

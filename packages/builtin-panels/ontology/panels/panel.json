@@ -1,12 +1,6 @@
 {
   "manifest": {
     "state": {
-      "creating": {
-        "type": {
-          "kind": "scalar",
-          "type": "boolean"
-        }
-      },
       "search": {
         "type": {
           "kind": "scalar",
@@ -89,10 +83,10 @@
               "width": 120
             },
             {
-              "key": "editable",
-              "labelKey": "list.access",
+              "key": "myPermission",
+              "labelKey": "list.myPermission",
               "kind": "tag",
-              "width": 96
+              "width": 104
             },
             {
               "key": "memberCount",
@@ -100,10 +94,10 @@
               "width": 84
             },
             {
-              "key": "visibility",
-              "labelKey": "list.visibility",
+              "key": "domainWide",
+              "labelKey": "list.domainWide",
               "kind": "tag",
-              "width": 104
+              "width": 112
             },
             {
               "key": "template",
@@ -139,18 +133,6 @@
           "emptyText": "unavailable.none"
         },
         "id": "builtin-product-8c4a1d20-6f3e-4b71-9a12-3e5c7d9b0108"
-      },
-      "createForm": {
-        "component": "ObjectForm",
-        "type": "platform:ProductPanel",
-        "data": {
-          "createForm": "createForm"
-        },
-        "operation": "platform:ProductPanel.save",
-        "config": {
-          "actions": "create-only"
-        },
-        "id": "builtin-product-22230d6d-65bd-454a-8feb-4e4853762342"
       }
     }
   },
@@ -165,9 +147,7 @@
         "list.template": "Template use",
         "list.name": "Name",
         "list.owner": "Owner",
-        "list.access": "Access",
         "list.members": "Members",
-        "list.visibility": "Scope",
         "list.empty": "No matching panels.",
         "scope.all": "All available",
         "scope.mine": "Mine",
@@ -178,11 +158,11 @@
         "template.only": "Templates only",
         "template.ordinary": "Ordinary panels",
         "action.refresh": "Refresh",
-        "action.create": "New panel",
         "field.updated": "Updated",
         "unavailable.title": "Unavailable panels",
         "unavailable.none": "No unavailable panels.",
-        "notify.created": "Panel created."
+        "list.domainWide": "Everyone in domain",
+        "list.myPermission": "My permission"
       },
       "zh-CN": {
         "panel.name": "面板",
@@ -193,9 +173,7 @@
         "list.template": "模板用途",
         "list.name": "名称",
         "list.owner": "所属人",
-        "list.access": "当前权限",
         "list.members": "成员数",
-        "list.visibility": "共享范围",
         "list.empty": "暂无匹配的面板。",
         "scope.all": "全部可用",
         "scope.mine": "我的",
@@ -206,11 +184,11 @@
         "template.only": "仅模板",
         "template.ordinary": "非模板",
         "action.refresh": "刷新",
-        "action.create": "新建面板",
         "field.updated": "更新时间",
         "unavailable.title": "不可用面板",
         "unavailable.none": "没有不可用面板。",
-        "notify.created": "面板已创建。"
+        "list.domainWide": "本域全员",
+        "list.myPermission": "我的权限"
       },
       "zh-TW": {
         "panel.name": "面板",
@@ -221,9 +199,7 @@
         "list.template": "範本用途",
         "list.name": "名稱",
         "list.owner": "擁有者",
-        "list.access": "目前權限",
         "list.members": "成員數",
-        "list.visibility": "共享範圍",
         "list.empty": "暫無符合的面板。",
         "scope.all": "全部可用",
         "scope.mine": "我的",
@@ -234,11 +210,11 @@
         "template.only": "僅範本",
         "template.ordinary": "非範本",
         "action.refresh": "重新整理",
-        "action.create": "新建面板",
         "field.updated": "更新時間",
         "unavailable.title": "不可用面板",
         "unavailable.none": "沒有不可用面板。",
-        "notify.created": "面板已建立。"
+        "list.domainWide": "本域全員",
+        "list.myPermission": "我的權限"
       },
       "ja": {
         "panel.name": "パネル",
@@ -249,9 +225,7 @@
         "list.template": "テンプレート用途",
         "list.name": "名前",
         "list.owner": "所有者",
-        "list.access": "権限",
         "list.members": "メンバー数",
-        "list.visibility": "範囲",
         "list.empty": "一致するパネルがありません。",
         "scope.all": "利用可能なすべて",
         "scope.mine": "自分のパネル",
@@ -262,11 +236,11 @@
         "template.only": "テンプレートのみ",
         "template.ordinary": "通常パネル",
         "action.refresh": "更新",
-        "action.create": "新規パネル",
         "field.updated": "更新日時",
         "unavailable.title": "利用できないパネル",
         "unavailable.none": "利用できないパネルはありません。",
-        "notify.created": "パネルを作成しました。"
+        "list.domainWide": "ドメイン全員",
+        "list.myPermission": "自分の権限"
       },
       "ar": {
         "panel.name": "اللوحات",
@@ -277,9 +251,7 @@
         "list.template": "القالب",
         "list.name": "الاسم",
         "list.owner": "المالك",
-        "list.access": "الصلاحية",
         "list.members": "الأعضاء",
-        "list.visibility": "النطاق",
         "list.empty": "لا توجد لوحات مطابقة.",
         "scope.all": "الكل",
         "scope.mine": "لوحاتي",
@@ -290,11 +262,11 @@
         "template.only": "القوالب فقط",
         "template.ordinary": "لوحات عادية",
         "action.refresh": "تحديث",
-        "action.create": "لوحة جديدة",
         "field.updated": "آخر تحديث",
         "unavailable.title": "لوحات غير متاحة",
         "unavailable.none": "لا توجد لوحات غير متاحة.",
-        "notify.created": "تم إنشاء اللوحة."
+        "list.domainWide": "جميع أعضاء النطاق",
+        "list.myPermission": "صلاحيتي"
       },
       "fr": {
         "panel.name": "Panneaux",
@@ -305,9 +277,7 @@
         "list.template": "Modèle",
         "list.name": "Nom",
         "list.owner": "Propriétaire",
-        "list.access": "Accès",
         "list.members": "Membres",
-        "list.visibility": "Portée",
         "list.empty": "Aucun panneau correspondant.",
         "scope.all": "Tous disponibles",
         "scope.mine": "Les miens",
@@ -318,11 +288,11 @@
         "template.only": "Modèles uniquement",
         "template.ordinary": "Panneaux ordinaires",
         "action.refresh": "Actualiser",
-        "action.create": "Nouveau panneau",
         "field.updated": "Mis à jour",
         "unavailable.title": "Panneaux indisponibles",
         "unavailable.none": "Aucun panneau indisponible.",
-        "notify.created": "Panneau créé."
+        "list.domainWide": "Tout le domaine",
+        "list.myPermission": "Mon autorisation"
       },
       "de": {
         "panel.name": "Panels",
@@ -333,9 +303,7 @@
         "list.template": "Vorlage",
         "list.name": "Name",
         "list.owner": "Eigentümer",
-        "list.access": "Zugriff",
         "list.members": "Mitglieder",
-        "list.visibility": "Bereich",
         "list.empty": "Keine passenden Panels.",
         "scope.all": "Alle verfügbaren",
         "scope.mine": "Eigene",
@@ -346,11 +314,11 @@
         "template.only": "Nur Vorlagen",
         "template.ordinary": "Normale Panels",
         "action.refresh": "Aktualisieren",
-        "action.create": "Neues Panel",
         "field.updated": "Aktualisiert",
         "unavailable.title": "Nicht verfügbare Panels",
         "unavailable.none": "Keine nicht verfügbaren Panels.",
-        "notify.created": "Panel erstellt."
+        "list.domainWide": "Alle in der Domäne",
+        "list.myPermission": "Meine Berechtigung"
       },
       "it": {
         "panel.name": "Pannelli",
@@ -361,9 +329,7 @@
         "list.template": "Modello",
         "list.name": "Nome",
         "list.owner": "Proprietario",
-        "list.access": "Accesso",
         "list.members": "Membri",
-        "list.visibility": "Ambito",
         "list.empty": "Nessun pannello corrispondente.",
         "scope.all": "Tutti disponibili",
         "scope.mine": "Miei",
@@ -374,11 +340,11 @@
         "template.only": "Solo modelli",
         "template.ordinary": "Pannelli ordinari",
         "action.refresh": "Aggiorna",
-        "action.create": "Nuovo pannello",
         "field.updated": "Aggiornato",
         "unavailable.title": "Pannelli non disponibili",
         "unavailable.none": "Nessun pannello non disponibile.",
-        "notify.created": "Pannello creato."
+        "list.domainWide": "Tutti nel dominio",
+        "list.myPermission": "La mia autorizzazione"
       }
     }
   }

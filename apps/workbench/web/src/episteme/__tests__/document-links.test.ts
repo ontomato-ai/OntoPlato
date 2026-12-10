@@ -3,7 +3,7 @@ import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { createI18n } from "vue-i18n";
 import ElementPlus from "element-plus";
 import DocumentLinks from "../DocumentLinks.vue";
-import { KnowledgeEvidence } from "@ontomato/workbench-ui/features/episteme";
+import { KnowledgeEvidence } from "../knowledge";
 const link = { id: "m", state: "confirmed", documentId: "current", documentTitle: "Report", documentState: "active", historical: false, versionId: "v1", versionNo: 1, passageId: "p", quote: "pump", text: "Check pump", location: {}, context: [] };
 const objects = ["A", "B"].map(objectId => ({ className: "Pump", objectId, label: "Same pump name", description: objectId, links: [link] }));
 let wrapper: VueWrapper | undefined;

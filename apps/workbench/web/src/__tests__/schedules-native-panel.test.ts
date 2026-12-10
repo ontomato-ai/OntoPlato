@@ -23,7 +23,7 @@ import module from "../../../../../packages/builtin-panels/schedules/schedules/p
 import runDetailSource from "../../../../../packages/builtin-panels/schedules/scheduled-task-run-detail/panel.json";
 import runDetailHtml from "../../../../../packages/builtin-panels/schedules/scheduled-task-run-detail/panel.html?raw";
 import runDetailModule from "../../../../../packages/builtin-panels/schedules/scheduled-task-run-detail/panel.mjs?raw";
-import { createTriggerReadPresenter } from "../../../../../packages/platform-schedules/src/panel-reads";
+import { createTriggerReadPresenter } from "../../../../../packages/workbench-server/src/services/scheduling/trigger-panel-reads";
 import { confirmDiscard, sentPanelReadItems, humanIntents, installPlatform, leaveFrame, mountPlatformPage, nothingAt, panelAnswer, panelRecord, panelSnapshot } from "./panel-frame";
 
 const application = catalogFixture().find(app => app.id === "schedules")!;
@@ -161,9 +161,10 @@ const objectTypes = Object.fromEntries(Object.entries(platformObjectTypes).map((
   type,
   platformTypeTableEntrySchema.parse({ ...entry, operations: entry.operations?.map(id => {
     const form = id === "platform:Trigger.save" || id === "triggers.create";
+    const untargeted = id === "permissionPolicies.changeObjectPermission";
     return {
       id, kind: form ? "form.save" : "action", effect: "write", batch: false, inputSchema: {},
-      target: form ? { source: "draft" } : { source: "input", input: type === "platform:Application" ? "application" : "task" },
+      target: form ? { source: "draft" } : untargeted ? { source: "none" } : { source: "input", input: type === "platform:Application" ? "application" : "task" },
     };
   }) }),
 ]));

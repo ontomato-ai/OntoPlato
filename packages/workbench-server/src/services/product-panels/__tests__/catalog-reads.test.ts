@@ -52,7 +52,8 @@ vi.mock("../used-by", async importOriginal => ({
 vi.mock("../../platform-home/store", () => ({
   platformHomeStore: { homePanelId: mocks.homePanelId },
 }));
-vi.mock("../../platform-home/service", () => ({
+vi.mock("../../platform-home/service", async original => ({
+  ...await original<typeof import("../../platform-home/service")>(),
   readHomePanel: mocks.readHomePanel,
   saveHomePanel: mocks.saveHomePanel,
 }));
@@ -90,6 +91,7 @@ const stored = [
 
 
 const { productCatalogServerOperations } = await import("../catalog-operations");
+const { panelServerOperation } = await import("../server-operations");
 
 let runtimeRoot: string;
 beforeAll(async () => {
@@ -270,7 +272,7 @@ it.each([["author-panel", true], ["editor-panel", true], ["reader-panel", false]
     const record = panelRecordSchema.parse(await adapter.record(id));
     const diagnostic = {
       unavailable: true, unavailableReason: expect.stringContaining("manifest.events"),
-      canEdit: false, canGrant: false, canDelete, isTemplate: false, domainShared: false, hiddenUsedByCount: 0,
+      canEdit: false, canViewPermissions: false, canDelete, isTemplate: false, hiddenUsedByCount: 0,
     };
     expect(record).toMatchObject({
       primaryKey: id, className: PRODUCT_PANEL, label: id, subtitle: expect.stringContaining("manifest.events"),
@@ -323,6 +325,22 @@ it("allows the author to confirm and delete a broken panel after its Grants are 
   await expect(adapter.record("author-panel")).rejects.toMatchObject({ status: 404 });
 });
 
+it("uses the panel ID only for an inaccessible or missing home panel and exposes other label errors", async () => {
+  const operation = panelServerOperation("productPanels.setAsHome");
+  if (operation.effect !== "write" || operation.kind !== "action" || !operation.targetLabel)
+    throw new Error("Missing home panel label");
+  const label = (primaryKey: string) => operation.targetLabel!(host, { kind: "object", objectType: PRODUCT_PANEL, primaryKey }, {});
+
+  mocks.decide.mockResolvedValueOnce([{ allowed: true }, { allowed: false }]);
+  await expect(label("healthy-panel")).resolves.toBe("Orders");
+  await expect(label("hidden-panel")).resolves.toBe("hidden-panel");
+  await expect(label("missing-panel")).resolves.toBe("missing-panel");
+  for (const error of [new HttpError(500, "Panel read failed"), new Error("Request timed out")]) {
+    mocks.query.mockRejectedValueOnce(error);
+    await expect(label("healthy-panel")).rejects.toBe(error);
+  }
+});
+
 it("resolves ProductPanel.homePanel across default, usable custom, and unavailable custom states, and updates via setAsHome/resetHome", async () => {
   const defaultHome = panelRecordSchema.parse(await readHomePanelRecord(owner, credentials));
   expect(defaultHome).toMatchObject({
@@ -358,10 +376,10 @@ it("resolves ProductPanel.homePanel across default, usable custom, and unavailab
   });
   expect(forbiddenHome.fields.unavailableReason).toBeTruthy();
 
-  const setAsHome = productCatalogServerOperations.find(op => op.handlerRef === "productPanels.setAsHome");
-  const resetHome = productCatalogServerOperations.find(op => op.handlerRef === "productPanels.resetHome");
-  if (setAsHome?.kind !== "action" || setAsHome.targetInput === undefined) throw new Error("Missing productPanels.setAsHome");
-  if (resetHome?.kind !== "action" || resetHome.targetInput !== undefined) throw new Error("Missing productPanels.resetHome");
+  const setAsHome = panelServerOperation("productPanels.setAsHome");
+  const resetHome = panelServerOperation("productPanels.resetHome");
+  if (setAsHome.effect !== "write" || setAsHome.kind !== "action" || setAsHome.targetInput === undefined) throw new Error("Missing productPanels.setAsHome");
+  if (resetHome.effect !== "write" || resetHome.kind !== "action" || resetHome.targetInput !== undefined) throw new Error("Missing productPanels.resetHome");
 
   await expect(setAsHome.execute(host, { kind: "object", objectType: PRODUCT_PANEL, primaryKey: "healthy-panel" }, {}, "set-home")).resolves.toMatchObject({
     kind: "success",
@@ -377,7 +395,8 @@ it("resolves ProductPanel.homePanel across default, usable custom, and unavailab
 
   await expect(resetHome.execute(host, null, {}, "reset-home")).resolves.toMatchObject({
     kind: "success",
-    affected: { objectTypes: [PRODUCT_PANEL] },
+    data: { homePanelId: null },
+    affected: { objectTypes: [PRODUCT_PANEL], objects: [{ objectType: PRODUCT_PANEL, primaryKey: "default" }] },
   });
   expect(mocks.saveHomePanel).toHaveBeenCalledWith(owner, credentials, null);
 });

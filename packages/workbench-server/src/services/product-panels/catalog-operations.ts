@@ -1,11 +1,4 @@
-import { changeProductObjectGrantSchema } from "@ontomato/contracts/object-policy-access";
-import { initialPublicationAccessSchema } from "@ontomato/contracts/object-publication";
-import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import {
-  applicationCatalogueCreateSchema, applicationEntriesUpdateSchema, applicationIdentityUpdateSchema,
-} from "@ontomato/contracts/application-catalogue";
-import { localizedApplicationText } from "@ontomato/contracts/application-metadata";
 import { runtimeJsonObjectSchema, type RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import { panelFormTargetSchema, panelObjectIdentitySchema } from "@ontomato/contracts/panel-manifest";
 import {
@@ -13,37 +6,26 @@ import {
   type PanelFormDescription, type PanelFormField,
 } from "@ontomato/contracts/panel-projection";
 import {
-  changeProductDomainGrantRequestSchema,
-  productGrantChangeResponseSchema,
-} from "@ontomato/contracts/product-governance";
-import {
-  METRIC_CHART_COMPONENT, applicationPanelUseSchema, copyProductCurrentRequestSchema, deleteProductCurrentQuerySchema, deleteProductCurrentResponseSchema,
+  METRIC_CHART_COMPONENT, copyProductCurrentRequestSchema, deleteProductCurrentQuerySchema, deleteProductCurrentResponseSchema,
   deleteProductPanelQuerySchema, deleteProductPanelResponseSchema, productCurrentIdParamsSchema,
   registerProductPanelRequestSchema, registerProductProjectionRequestSchema,
 } from "@ontomato/contracts/product-panels";
-import { parseDashboardCardPrimaryKey } from "@ontomato/contracts/dashboard";
-import { APPLICATION, APPLICATION_PANEL_USE, DASHBOARD_CARD, OBJECT_TYPE, PRODUCT_PANEL, PRODUCT_PROJECTION, RESET_HOME_PANEL, SET_HOME_PANEL } from "@ontomato/contracts/platform-object-types";
-import { saveHomePanel } from "../platform-home/service";
-import { dashboardChartSources } from "../dashboard/chart-sources";
-import { createChartProjectionService } from "./chart-sources";
+import { APPLICATION, APPLICATION_PANEL_USE, OBJECT_TYPE, PRODUCT_PANEL, PRODUCT_PROJECTION } from "@ontomato/contracts/platform-object-types";
 import { HttpError } from "../../utils/errors";
-import { BackendResponseError } from "../../utils/backend-client";
 import { zodIssuesToFieldErrors } from "../../utils/zod-field-errors";
 import { createLogger } from "../../logging/logger";
 import { tForLocale } from "../../i18n";
-import { defaultAgentSchema } from "@ontomato/contracts/default-agent";
-import { applicationCatalogueClient, applicationDraftIdSchema, formatApplicationOpeningAccess } from "./application-catalogue";
 import {
-  changeCurrentProductDomainGrant, changeCurrentProductGrant, copyCurrentProduct, currentProductUsedBy, deleteCurrentProduct, readCataloguePanel,
+  copyCurrentProduct, currentProductUsedBy, deleteCurrentProduct, readCataloguePanel,
   readCataloguePanelInRanges,
 } from "./catalog";
 import { readCurrentPanel, readCurrentPanelLabel, readCurrentProjection, requireCurrentProduct, saveCurrentPanel, saveCurrentProjection } from "./current";
 import { applySubmittedFields } from "./submitted-form-values";
 import { createProductPanelReadAdapter, createProductProjectionReadAdapter } from "./catalog-reads";
-import { ownerEnvelopeSchema, ownerWriteFailure } from "./data-query-operations";
+import { catalogWriteRefusal } from "./catalog-write-refusal";
 import { readyPayload } from "./registered-data-read";
 import type { PanelOperationAffected } from "@ontomato/contracts/panel-operations";
-import { applicationOnlyProducts, applicationProductSchema, deleteApplicationProducts, type ApplicationProduct } from "./application-products";
+import { applicationOperationText } from "./application-operation-text";
 import type {
   PanelImpactInspector, PanelOperationAvailability, PanelOperationHost, PanelRecordTarget, PanelWriteServerOperation,
   SinglePanelOperationOutcome,
@@ -111,60 +93,6 @@ async function inputRefusal({ issues, fields, input }: InputRefusal, locale?: st
 
 const logger = createLogger("product-catalog-operations");
 
-/**
- * A Java owner's refusal keeps the fields it names, at the panel form's own paths. A refusal body that cannot be read as
- * the owner's refusal is reported as such, with the raw body logged, rather than passing for an ordinary refusal.
- */
-function ownerRefusal(error: BackendResponseError, locale?: string): Extract<SinglePanelOperationOutcome, { kind: "refusal" }> {
-  const plain = { kind: "refusal" as const, code: error.code ?? "PRODUCT_WRITE_REFUSED", message: error.message };
-  let body: unknown;
-  try { body = JSON.parse(error.detail); } catch { return unreadable(error, locale); }
-  if (typeof body !== "object" || body === null) return unreadable(error, locale);
-  if (!("errors" in body)) return plain;
-  const envelope = ownerEnvelopeSchema.safeParse({ ...body, success: false });
-  if (!envelope.success) return unreadable(error, locale);
-  try {
-    const outcome = ownerWriteFailure(envelope.data, "PRODUCT_WRITE_REFUSED", error.message);
-    if (outcome.kind !== "refusal") return unreadable(error, locale);
-    if (!outcome.errors) return outcome;
-    // The owner names a field under its form values (/values/...); the panel form addresses the field itself.
-    const errors = outcome.errors.map(item => ({ ...item, field: item.field.replace(/^\/values(?=\/)/, "") }));
-    return { ...outcome, errors };
-  } catch {
-    return unreadable(error, locale);
-  }
-}
-
-function unreadable(error: BackendResponseError, locale?: string): Extract<SinglePanelOperationOutcome, { kind: "refusal" }> {
-  logger.warn("An application owner refused a write with a body that is not its refusal", {
-    status: error.status, code: error.code, message: error.message, body: error.detail.slice(0, 4096),
-  });
-  // The reader is told in their language; what the owner sent stays in the log.
-  return { kind: "refusal", code: "OWNER_REFUSAL_UNREADABLE", message: tForLocale(locale, "panels.productCatalog.ownerRefusalUnreadable") };
-}
-
-/** A refusal decided before the owner is called, already naming its fields. */
-class FieldRefusal extends Error {
-  constructor(readonly outcome: Extract<SinglePanelOperationOutcome, { kind: "refusal" }>) { super(outcome.message); }
-}
-
-/**
- * An entry's default agent is checked here only for its shape, on the values as sent, so a wrong one is named at its
- * field rather than as a bad request. Whether it exists, is enabled and serves the entry's panel is the owners' check
- * on save (Java asks the agent owner's preflight), which answers at the same row; leaving it out keeps the general
- * assistant.
- */
-function checkDefaultAgentShapes(values: Record<string, unknown>) {
-  const uses = Array.isArray(values.panelUses) ? values.panelUses : [];
-  const errors = uses.flatMap((use, index) => {
-    const value = use !== null && typeof use === "object" ? (use as Record<string, unknown>).defaultAgent : undefined;
-    if (value === undefined || defaultAgentSchema.safeParse(value).success) return [];
-    const field = `/panelUses/${index}/defaultAgent`;
-    return [{ field, code: "invalid_object" as const, message: `Field '${field}' expects a default agent, received ${JSON.stringify(value)}` }];
-  });
-  if (errors.length) throw new FieldRefusal({ kind: "refusal", code: "APPLICATION_ENTRY_INVALID", message: errors[0]!.message, errors });
-}
-
 type WriteResult = { primaryKey: string; data: OutcomeData; created?: boolean; message?: string; affected?: PanelOperationAffected };
 
 async function write(type: string, run: () => Promise<WriteResult>, locale?: string): Promise<SinglePanelOperationOutcome> {
@@ -178,19 +106,8 @@ async function write(type: string, run: () => Promise<WriteResult>, locale?: str
       affected: affected ?? { objects: [identity], objectTypes: [type] },
     };
   } catch (error) {
-    if (error instanceof FieldRefusal) return error.outcome;
     if (error instanceof InputRefusal) return await inputRefusal(error, locale);
-    if (error instanceof BackendResponseError && error.status >= 400 && error.status < 500) return ownerRefusal(error, locale);
-    if (error instanceof HttpError && error.status >= 400 && error.status < 500) {
-      return {
-        kind: "refusal",
-        code: error.code ?? "PRODUCT_WRITE_REFUSED",
-        message: error.message,
-        ...(error.code === "PANEL_PORT_MISMATCH" && {
-          errors: [{ field: "/manifest/members", code: "invalid_format" as const, message: error.message }],
-        }),
-      };
-    }
+    if (error instanceof HttpError && error.status >= 400 && error.status < 500) return catalogWriteRefusal(error, locale);
     throw error;
   }
 }
@@ -245,10 +162,10 @@ function deleteProductImpact(kind: "panel" | "projection", collection: string): 
 export function panelDeleteRefusal(
   result: Awaited<ReturnType<typeof readCataloguePanel>> | undefined, locale?: string,
 ) {
-  if (!result) return { reason: tForLocale(locale, "panels.productCatalog.application.availabilityUnavailable") };
+  if (!result) return { reason: applicationOperationText(locale, "panels.productCatalog.application.availabilityUnavailable") };
   const { panel, unavailable } = result;
   if (unavailable ? unavailable.revision !== undefined : panel.editable) return;
-  return { reason: tForLocale(locale, "panels.productCatalog.application.readOnly") };
+  return { reason: applicationOperationText(locale, "panels.productCatalog.application.readOnly") };
 }
 
 type PanelRanges = Parameters<typeof readCataloguePanelInRanges>[2];
@@ -278,19 +195,18 @@ function productOperations(kind: "panel" | "projection", type: string, collectio
     effect: "write",
     batch: false,
     targetType: type,
-    targetSchema: z.discriminatedUnion("kind", [objectTarget, panelFormTargetSchema.options[1]]),
+    targetSchema: objectTarget,
     inputSchema: panelFormSaveInputSchema,
     resultSchema: savedId,
     draftInput: input => panelFormSaveInputSchema.parse(input).values,
 
-    create: true,
     async execute({ locale, executor: { owner, credentials } }, target, input) {
       return write(type, async () => {
-        const { values: { id, ...submitted }, revision, submittedFields } = writeInput(panelFormSaveInputSchema, input);
-        const primaryKey = target.kind === "object" ? target.primaryKey : writeInput(savedId.shape.id, target.id ?? id ?? randomUUID());
-        const expectedRevision = target.kind === "draft" ? 0 : writeInput(updateRevision, revision);
+        const { values: { id: _id, ...submitted }, revision, submittedFields } = writeInput(panelFormSaveInputSchema, input);
+        const primaryKey = writeInput(objectTarget, target).primaryKey;
+        const expectedRevision = writeInput(updateRevision, revision);
         let values = submitted;
-        if (target.kind === "object" && submittedFields !== undefined) {
+        if (submittedFields !== undefined) {
           const { definition } = await requireCurrentProduct(owner, credentials, kind, primaryKey, "edit");
           if (!submittedFields.length) return { primaryKey, data: { id: primaryKey } };
           const current = kind === "projection" && definition.componentId === METRIC_CHART_COMPONENT
@@ -300,40 +216,8 @@ function productOperations(kind: "panel" | "projection", type: string, collectio
 
         const reads = kind === "projection"
           ? createProductProjectionReadAdapter(owner, credentials) : createProductPanelReadAdapter(owner, credentials);
-        const fields = async () => (await (target.kind === "object"
-          ? reads.form(primaryKey, { values })
-          : reads.presentCreateForm({ values }))).fields;
+        const fields = async () => (await reads.form(primaryKey, { values })).fields;
         if (kind === "projection") {
-          if (target.kind === "draft" && values.componentId === METRIC_CHART_COMPONENT) {
-            const templateData = values.data && typeof values.data === "object"
-              ? (values.data as Record<string, unknown>).template
-              : undefined;
-            const sourceObject = templateData && typeof templateData === "object"
-              ? ((templateData as Record<string, unknown>).source as Record<string, unknown> | undefined)?.object
-              : undefined;
-            const literal = sourceObject && typeof sourceObject === "object"
-              ? (sourceObject as Record<string, unknown>).literal as Record<string, unknown> | undefined
-              : undefined;
-            if (!literal || literal.className !== DASHBOARD_CARD || typeof literal.primaryKey !== "string") {
-              throw new HttpError(400, "Select a dashboard chart card to register a chart projection", "INVALID_REQUEST");
-            }
-            const sourceCard = parseDashboardCardPrimaryKey(literal.primaryKey);
-            const chartService = createChartProjectionService(dashboardChartSources);
-            const publication = initialPublicationAccessSchema.optional().parse(values.publicationAccess);
-            const registered = await chartService.register(owner, credentials, sourceCard, publication);
-            const desiredName = typeof values.name === "string" && values.name.trim() ? values.name.trim() : registered.name;
-            const desiredDescription = typeof values.description === "string" ? values.description : registered.description;
-            if (registered.editable && (desiredName !== registered.name || desiredDescription !== registered.description)) {
-              await saveCurrentProjection(owner, credentials, registered.id, {
-                name: desiredName,
-                description: desiredDescription,
-                visibility: registered.visibility,
-                componentId: METRIC_CHART_COMPONENT,
-                revision: registered.revision,
-              });
-            }
-            return { primaryKey: registered.id, data: { id: registered.id }, created: true };
-          }
           await saveCurrentProjection(owner, credentials, primaryKey,
             formValues(registerProductProjectionRequestSchema, { ...values, revision: expectedRevision }, fields));
         } else {
@@ -342,7 +226,7 @@ function productOperations(kind: "panel" | "projection", type: string, collectio
           }, fields);
           await saveCurrentPanel(owner, credentials, primaryKey, definition, parsedRevision, publicationAccess);
         }
-        return { primaryKey, data: { id: primaryKey }, created: target.kind === "draft" };
+        return { primaryKey, data: { id: primaryKey }, created: false };
       }, locale ?? credentials.locale);
     },
   };
@@ -397,349 +281,10 @@ function productOperations(kind: "panel" | "projection", type: string, collectio
         return { primaryKey, data: runtimeJsonObjectSchema.parse(result) };
       },
       { availability: panelDeleteAvailability, inspectImpact: deleteProductImpact(kind, collection) }),
-    ...(["grant", "revoke"] as const).map(name => action(name, changeProductObjectGrantSchema.omit({ remove: true }), noData,
-      async ({ owner, credentials }, primaryKey, input) => {
-        await changeCurrentProductGrant(owner, credentials, kind, primaryKey, { ...input, remove: name === "revoke" });
-        return { primaryKey, data: {} };
-      })),
-    action("share", changeProductDomainGrantRequestSchema,
-      productGrantChangeResponseSchema,
-      async ({ owner, credentials }, primaryKey, { shared }) => {
-        const result = await changeCurrentProductDomainGrant(owner, credentials, kind, primaryKey, shared);
-        return { primaryKey, data: runtimeJsonObjectSchema.parse(result) };
-      }),
   ];
 }
-
-const applicationTarget = panelObjectIdentitySchema.extend({ kind: z.literal("object"), objectType: z.literal(APPLICATION) });
-const applicationDraftPath = z.string().regex(/^\/applications\/app-[a-z0-9-]+$/);
-const applicationSave: PanelWriteServerOperation = {
-  handlerRef: `${APPLICATION}.save`,
-  binding: { kind: "PlatformObjectType", id: APPLICATION },
-  labelKey: "panels.productCatalog.save",
-  kind: "form.save",
-  effect: "write",
-  batch: false,
-  targetType: APPLICATION,
-  targetSchema: z.discriminatedUnion("kind", [applicationTarget, panelFormTargetSchema.options[1]]),
-  inputSchema: panelFormSaveInputSchema,
-  resultSchema: savedId,
-  draftInput: input => panelFormSaveInputSchema.parse(input).values,
-
-  create: true,
-  async execute({ locale, executor: { credentials } }, target, input) {
-    return write(APPLICATION, async () => {
-      const { values, submittedFields } = writeInput(panelFormSaveInputSchema, input);
-      const java = applicationCatalogueClient(credentials);
-      if (target.kind === "draft") {
-        const { id: formId, ...createValues } = values;
-        checkDefaultAgentShapes(createValues);
-        const body = formValues(applicationCatalogueCreateSchema, createValues,
-          async () => (await java.form({ section: "create", target: { kind: "draft", id: target.id }, changedField: null })).fields);
-        const id = writeInput(applicationDraftIdSchema,
-          target.id ?? formId ?? writeInput(applicationDraftPath, body.entry.path).slice("/applications/".length));
-        const openingAccess = await java.create(id, body);
-        return {
-          primaryKey: id, data: { id }, created: true,
-          message: formatApplicationOpeningAccess(openingAccess, locale),
-        };
-      }
-
-      const id = target.primaryKey;
-      if ("declaration" in values && "entry" in values && "initialOpenEntryIds" in values) {
-        // Copy-create submitted from section="create" against a source application target.
-        const { id: formId, ...createValues } = values;
-        checkDefaultAgentShapes(createValues);
-        const body = formValues(applicationCatalogueCreateSchema, createValues,
-          async () => (await java.form({ section: "create", target, changedField: null })).fields);
-        const newId = writeInput(applicationDraftIdSchema,
-          formId ?? writeInput(applicationDraftPath, body.entry.path).slice("/applications/".length));
-        const openingAccess = await java.create(newId, body);
-        return {
-          primaryKey: newId, data: { id: newId }, created: true,
-          message: formatApplicationOpeningAccess(openingAccess, locale),
-        };
-      }
-      if (submittedFields?.length === 0) return { primaryKey: id, data: { id } };
-      const singleEntryKeys = new Set(["id", "pageKey", "panelId", "path", "groupKey", "inputs", "defaultAgent"]);
-      const isSingleEntry = !("panelUses" in values) && (
-        ("pageKey" in values && "panelId" in values)
-        || (submittedFields !== undefined && submittedFields.some(pointer => singleEntryKeys.has(pointer.split("/", 2)[1] ?? "")))
-      );
-      if (isSingleEntry) {
-        const currentEntryId = typeof values.id === "string" && values.id.length > 0 ? values.id : "__new__";
-        const currentEntriesForm = await java.form({ section: "entries", target, changedField: null });
-        const entriesValues = applicationEntriesUpdateSchema.parse(currentEntriesForm.values);
-        const existingIndex = entriesValues.panelUses.findIndex(item => item.id === currentEntryId);
-        const existingEntry = existingIndex >= 0 ? entriesValues.panelUses[existingIndex] : undefined;
-        const baseEntry = (existingEntry
-          ?? { id: "", pageKey: "", panelId: "", path: `/applications/${id}/` }) as Parameters<typeof applySubmittedFields>[0];
-        const body = submittedFields === undefined
-          ? (existingEntry?.icon !== undefined && !("icon" in values) ? { ...values, icon: existingEntry.icon } : values)
-          : applySubmittedFields(baseEntry, values, submittedFields);
-        const parsedEntry = formValues(applicationPanelUseSchema, body, async () =>
-          (await java.form({ section: "entry", entryId: existingIndex >= 0 ? currentEntryId : "__new__", target, changedField: null })).fields);
-        if (existingIndex >= 0) entriesValues.panelUses[existingIndex] = parsedEntry;
-        else entriesValues.panelUses.push(parsedEntry);
-        await java.saveEntries(id, entriesValues);
-        return { primaryKey: id, data: { id } };
-      }
-      const entries = submittedFields === undefined ? "panelUses" in values
-        : submittedFields.some(pointer => Object.hasOwn(applicationEntriesUpdateSchema.shape, pointer.split("/", 2)[1]));
-      const section = entries ? "entries" : "identity";
-      const sectionFields = (form: "entries" | "identity") => async () => (await java.form({ section: form, target, changedField: null })).fields;
-      const currentValues = submittedFields === undefined
-        ? undefined
-        : (await java.form({ section, target, changedField: null })).values;
-      const body = submittedFields === undefined ? values : applySubmittedFields(currentValues!, values, submittedFields);
-      if (entries) {
-        const existingIcons = new Map<string, string>();
-        if (Array.isArray(currentValues?.panelUses)) {
-          for (const item of currentValues.panelUses) {
-            if (item && typeof item === "object" && typeof (item as Record<string, unknown>).id === "string"
-              && typeof (item as Record<string, unknown>).icon === "string") {
-              existingIcons.set((item as Record<string, unknown>).id as string, (item as Record<string, unknown>).icon as string);
-            }
-          }
-        }
-        const preservedBody = Array.isArray(body.panelUses) && existingIcons.size > 0
-          ? {
-              ...body,
-              panelUses: body.panelUses.map((item) => {
-                if (!item || typeof item !== "object" || "icon" in item) return item;
-                const entryId = (item as Record<string, unknown>).id;
-                const savedIcon = typeof entryId === "string" ? existingIcons.get(entryId) : undefined;
-                return savedIcon ? { ...(item as Record<string, unknown>), icon: savedIcon } : item;
-              }),
-            }
-          : body;
-        checkDefaultAgentShapes(preservedBody);
-        await java.saveEntries(id, formValues(applicationEntriesUpdateSchema, preservedBody, sectionFields("entries")));
-      } else await java.saveIdentity(id, formValues(applicationIdentityUpdateSchema, body, sectionFields("identity")));
-      return { primaryKey: id, data: { id } };
-    }, locale ?? credentials.locale);
-  },
-};
-
-type ApplicationActionDone = Pick<WriteResult, "message" | "affected">;
-
-function applicationAction<Input extends Record<string, unknown>>(
-  name: "delete" | "grant" | "share" | "addEntry" | "updateEntry" | "deleteEntry",
-  inputSchema: z.ZodType<Input>,
-  run: (actor: PanelOperationHost["executor"], id: string, input: Input, confirmed: { basis?: RuntimeJsonValue; option?: boolean })
-    => Promise<void | ApplicationActionDone>,
-  extra?: Pick<PanelWriteServerOperation, "availability" | "inspectImpact">,
-): PanelWriteServerOperation {
-  const handlerRef = `applications.${name}`;
-  return {
-    handlerRef,
-    binding: { kind: "PlatformOperation", id: handlerRef },
-    labelKey: `panels.productCatalog.${name}`,
-    kind: "action",
-    effect: "write",
-    batch: false,
-    targetType: APPLICATION,
-    targetInput: "application",
-    targetSchema: applicationTarget,
-    inputSchema,
-    resultSchema: noData,
-    ...extra,
-    async targetLabel(host, { primaryKey }, input) {
-      const locale = host.locale ?? "en";
-      const record = await applicationCatalogueClient(host.initiator.credentials).record(primaryKey);
-      const appLabel = localizedApplicationText(record.names, locale) ?? record.id;
-      if (name === "deleteEntry" || name === "updateEntry") {
-        const entryId = typeof input?.entryId === "string" ? input.entryId : undefined;
-        const entry = entryId ? record.panelUses.find(item => item.id === entryId) : undefined;
-        const entryLabel = localizedApplicationText(entry?.names, locale);
-        if (entryLabel) return `${appLabel} / ${entryLabel}`;
-      } else if (name === "addEntry") {
-        const entry = input?.entry as z.infer<typeof applicationPanelUseSchema> | undefined;
-        const entryLabel = localizedApplicationText(entry?.names, locale);
-        if (entryLabel) return `${appLabel} / ${entryLabel}`;
-      }
-      return appLabel;
-    },
-    async execute({ locale, executor }, target, input, _intentId, basis, option) {
-      return write(APPLICATION, async () => {
-        const { primaryKey } = writeInput(applicationTarget, target);
-        const done = await run(executor, primaryKey, writeInput(inputSchema, input), { basis, option });
-        return { primaryKey, data: {}, ...done };
-      }, locale ?? executor.credentials.locale);
-    },
-  };
-}
-
-const entryInput = z.object({ entryId: applicationPanelUseSchema.shape.id }).strict();
-type ApplicationEntries = z.infer<typeof applicationEntriesUpdateSchema>["panelUses"];
-function entryIndex(entries: ApplicationEntries, entryId: string) {
-  const index = entries.findIndex(entry => entry.id === entryId);
-  if (index < 0) throw new HttpError(404, "Application entry is unavailable", "APPLICATION_ENTRY_UNAVAILABLE");
-  return index;
-}
-
-async function editEntries(
-  credentials: PanelOperationHost["executor"]["credentials"], id: string, edit: (entries: ApplicationEntries) => void,
-) {
-  const java = applicationCatalogueClient(credentials);
-  const form = await java.form({ section: "entries", target: { kind: "object", objectType: APPLICATION, primaryKey: id }, changedField: null });
-  const values = applicationEntriesUpdateSchema.parse(form.values);
-  edit(values.panelUses);
-  await java.saveEntries(id, values);
-}
-
-const panelHomeTarget = z.object({
-  kind: z.literal("object"),
-  objectType: z.literal(PRODUCT_PANEL),
-  primaryKey: z.string().min(1),
-}).strict();
-
-const panelHomeOperations: readonly PanelWriteServerOperation[] = [
-  {
-    handlerRef: SET_HOME_PANEL,
-    binding: { kind: "PlatformOperation", id: SET_HOME_PANEL },
-    labelKey: "panels.productCatalog.panel.setAsHome",
-    kind: "action",
-    effect: "write",
-    batch: false,
-    targetType: PRODUCT_PANEL,
-    targetInput: "panel",
-    targetSchema: panelHomeTarget,
-    inputSchema: noData,
-    resultSchema: z.object({ homePanelId: z.string().min(1) }).strict(),
-    async targetLabel(host, { primaryKey }) {
-      try {
-        const panel = await readCurrentPanel(host.initiator.owner, host.initiator.credentials, primaryKey);
-        return panel.name || panel.id;
-      } catch {
-        return primaryKey;
-      }
-    },
-    done(host, name) {
-      return tForLocale(host.locale, "panels.productCatalog.panel.setAsHomeDone", { name });
-    },
-    async execute({ locale, executor }, target) {
-      return write(PRODUCT_PANEL, async () => {
-        const { primaryKey } = writeInput(panelHomeTarget, target);
-        await saveHomePanel(executor.owner, executor.credentials, primaryKey);
-        return { primaryKey, data: { homePanelId: primaryKey } };
-      }, locale ?? executor.credentials.locale);
-    },
-  },
-  {
-    handlerRef: RESET_HOME_PANEL,
-    binding: { kind: "PlatformOperation", id: RESET_HOME_PANEL },
-    labelKey: "panels.productCatalog.panel.resetHome",
-    kind: "action",
-    effect: "write",
-    batch: false,
-    targetType: PRODUCT_PANEL,
-    targetSchema: z.null(),
-    inputSchema: noData,
-    resultSchema: z.object({ homePanelId: z.null() }).strict(),
-    async execute(host: PanelOperationHost) {
-      const { locale, executor } = host;
-      return write(PRODUCT_PANEL, async () => {
-        await saveHomePanel(executor.owner, executor.credentials, null);
-        return { primaryKey: "default", data: { homePanelId: null } };
-      }, locale ?? executor.credentials.locale);
-    },
-  },
-];
-
-export function applicationDeleteRefusal(canMaintain: boolean | undefined, locale?: string) {
-  if (canMaintain === undefined)
-    return { reason: tForLocale(locale, "panels.productCatalog.application.availabilityUnavailable") };
-  if (!canMaintain)
-    return { reason: tForLocale(locale, "panels.productCatalog.application.readOnly") };
-}
-
-const applicationDeleteAvailabilitySchema = z.object({ canMaintain: z.boolean() });
-
-/** An application deletes for whoever maintains it; one the catalogue no longer has is refused as undecided. */
-const applicationDeletion: PanelOperationAvailability<undefined, boolean | undefined> = {
-  read: targets => ({
-    reads: targets.map(target => ({ call: { type: APPLICATION, name: "deleteAvailability", parameters: { primaryKey: target!.primaryKey } } })),
-    facts: results => results.map(result => result.status === "error" && result.code === "APPLICATION_NOT_FOUND"
-      ? undefined : applicationDeleteAvailabilitySchema.parse(readyPayload(result).payload).canMaintain),
-  }),
-  row: row => row.fields.canMaintain === true,
-  refuse: ({ facts, locale }) => applicationDeleteRefusal(facts, locale),
-};
-
-const applicationDeleteBasisSchema = z.object({ products: z.array(applicationProductSchema) }).strict();
-const productObjectType = { panel: PRODUCT_PANEL, projection: PRODUCT_PROJECTION } as const;
-const productLabel = ({ kind, name }: ApplicationProduct, locale?: string) =>
-  tForLocale(locale, `panels.productCatalog.application.${kind}Label`, { name });
-
-const applicationOperations: readonly PanelWriteServerOperation[] = [
-  applicationSave,
-  applicationAction(
-    "delete",
-    noData,
-    async ({ owner, credentials }, id, _input, { basis, option }) => {
-      const { deletePublishedApplication } = await import("../app-builder/project-service");
-      await deletePublishedApplication(owner, credentials, id);
-      if (!option) return;
-      const listed = applicationDeleteBasisSchema.parse(basis).products;
-      const { deleted, kept } = await deleteApplicationProducts(owner, credentials, listed);
-      const language = credentials.locale;
-      const removed = deleted.map(({ kind, id: primaryKey }) => ({ objectType: productObjectType[kind], primaryKey }));
-      return {
-        ...(kept.length && { message: tForLocale(language, "panels.productCatalog.application.productsKept", {
-          items: new Intl.ListFormat(language, { type: "conjunction" }).format(kept.map(item => tForLocale(language,
-            "panels.productCatalog.application.productKept", { name: productLabel(item, language), reason: item.reason }))),
-        }) }),
-        affected: {
-          objects: [{ objectType: APPLICATION, primaryKey: id }, ...removed],
-          objectTypes: [APPLICATION, ...new Set(removed.map(item => item.objectType))],
-          removed,
-        },
-      };
-    },
-    {
-      inspectImpact: {
-        handlerRef: "applications.delete.inspect-impact",
-        async inspect({ initiator, locale }, [call]) {
-          const { primaryKey } = applicationTarget.parse(call.target);
-          const detail = await applicationCatalogueClient(initiator.credentials).record(primaryKey);
-          if (!detail.canMaintain) throw new HttpError(403, "Application edit permission required", "PRODUCT_FORBIDDEN");
-          const { appBuilderProjectStore } = await import("../app-builder/project-store");
-          const [project, products] = await Promise.all([
-            appBuilderProjectStore.findByAppId(initiator.owner.domainId, primaryKey),
-            applicationOnlyProducts(initiator.owner, initiator.credentials, detail),
-          ]);
-          const language = locale ?? initiator.credentials.locale;
-          const label = localizedApplicationText(detail.names, language) ?? primaryKey;
-          const summary = tForLocale(language, project ? "panels.appBuilder.deletePublishedWithSource" : "panels.appBuilder.deletePublished", { name: label });
-          const application = { target: { objectType: APPLICATION, primaryKey }, label };
-          if (!products.length) return { summary, total: 1, objects: [application] };
-          // Listed as they stand now; when the delete runs, each is judged again by the single-item delete.
-          return {
-            summary: `${summary} ${tForLocale(language, "panels.productCatalog.application.deleteProductsImpact", { count: products.length })}`,
-            total: 1 + products.length,
-            objects: [application, ...products.map(item => ({
-              target: { objectType: productObjectType[item.kind], primaryKey: item.id }, label: productLabel(item, language),
-            }))],
-            option: { label: tForLocale(language, "panels.productCatalog.application.deleteProductsOption"), checked: true },
-            basis: { products },
-          };
-        },
-      },
-      availability: applicationDeletion,
-    },
-  ),
-  applicationAction("addEntry", z.object({ entry: applicationPanelUseSchema }).strict(),
-    async ({ credentials }, id, { entry }) => editEntries(credentials, id, entries => { entries.push(entry); })),
-  applicationAction("updateEntry", entryInput.extend({ entry: applicationPanelUseSchema }),
-    async ({ credentials }, id, { entryId, entry }) => editEntries(credentials, id, entries => { entries[entryIndex(entries, entryId)] = entry; })),
-  applicationAction("deleteEntry", entryInput,
-    async ({ credentials }, id, { entryId }) => editEntries(credentials, id, entries => { entries.splice(entryIndex(entries, entryId), 1); })),
-];
 
 export const productCatalogServerOperations: readonly PanelWriteServerOperation[] = [
   ...productOperations("projection", PRODUCT_PROJECTION, "productProjections"),
   ...productOperations("panel", PRODUCT_PANEL, "productPanels"),
-  ...panelHomeOperations,
-  ...applicationOperations,
 ];

@@ -247,8 +247,8 @@ class DomainConfigImportServicePostgresTest {
         jdbc.update("INSERT INTO function(id, domain_id, name, operation) VALUES ('product', ?, 'Product function', ?)",
                 DOMAIN, Function.OPERATION_PRODUCT);
         jdbc.update("INSERT INTO metric_view(id, domain_id, name, status, workflow_source) VALUES ('workflow-metric', ?, 'Metric', 'PUBLISHED', '{}'::jsonb)", DOMAIN);
-        addGrant("METRIC", "workflow-metric");
-        addGrant("READ_FUNCTION", "product");
+        insertGrant(DOMAIN, POLICY, "METRIC", "workflow-metric", "USE", "null");
+        insertGrant(DOMAIN, POLICY, "READ_FUNCTION", "product", "USE", "null");
         jdbc.update("INSERT INTO sys_post(id, domain_id, post_name, post_type) VALUES ('removed-policy', ?, 'Delete me', ?)",
                 DOMAIN, PolicyTypes.OBJECT);
         pending(POLICY);
@@ -303,7 +303,7 @@ class DomainConfigImportServicePostgresTest {
     void rejectsAnUnmarkedMissingPackageTarget() throws Exception {
         var bundle = backup();
         tables(bundle).withArray("object_policy_grant").addObject().put("domain_id", DOMAIN).put("policy_id", POLICY)
-                .put("target_kind", "METRIC").put("target_key", "missing").put("verb", "VIEW").putNull("scope");
+                .put("target_kind", "METRIC").put("target_key", "missing").put("verb", "USE").putNull("scope");
         var preflightRefusal = assertThrows(Refusal.class, () -> preflight(bundle));
         var refusal = assertThrows(Refusal.class, () -> replace(bundle));
         assertEquals(preflightRefusal.getMessage(), refusal.getMessage());
@@ -479,23 +479,25 @@ class DomainConfigImportServicePostgresTest {
         assertParityRefusal("sys_data_permission", "sys_data_permission row 1", "Invalid field permission level 9", bundle ->
                 ((ObjectNode) tables(bundle).path("sys_data_permission").get(0)).put("permission", "{\"name\":9}"));
 
-        assertParityRefusal("management_policy_operation", "management_policy_operation row 1", "Unknown management operation", bundle ->
-                ((ObjectNode) tables(bundle).path("management_policy_operation").get(0)).put("operation_id", "unknown.operation"));
+        assertParityRefusal("management_policy_group", "management_policy_group row 1", "Unknown management group", bundle ->
+                ((ObjectNode) tables(bundle).path("management_policy_group").get(0)).put("group_id", "unknown-group"));
+        assertParityRefusal("management_policy_group unsupported level", "management_policy_group row 1", "does not support", bundle ->
+                ((ObjectNode) tables(bundle).path("management_policy_group").get(0)).put("access", "CHANGE"));
 
-        // object_policy_grant: (a) reserved domain_member policy cannot grant VIEW, (b) EXECUTE on unpublished action.
+        // The reserved domain member policy rejects EDIT, and unpublished actions reject EXECUTE.
         String reservedPolicyId = jdbc.queryForObject("""
                 SELECT rp.post_id FROM sys_role_post_rlt rp JOIN sys_role r ON r.id = rp.role_id
                 WHERE r.domain_id = ? AND r.role_type = ?
                 """, String.class, DOMAIN, DomainMemberPolicy.ROLE_TYPE);
         int badObjectGrantRow = tables(validBundle).withArray("object_policy_grant").size() + 1;
-        assertParityRefusal("object_policy_grant (domain_member VIEW)", "object_policy_grant row " + badObjectGrantRow,
+        assertParityRefusal("object_policy_grant (domain_member EDIT)", "object_policy_grant row " + badObjectGrantRow,
                 "The default domain policy cannot grant VIEW or EDIT.", bundle ->
                         tables(bundle).withArray("object_policy_grant").addObject()
                                 .put("domain_id", DOMAIN)
                                 .put("policy_id", reservedPolicyId)
                                 .put("target_kind", "METRIC")
                                 .put("target_key", "metric-1")
-                                .put("verb", "VIEW")
+                                .put("verb", "EDIT")
                                 .putNull("scope"));
         assertParityRefusal("object_policy_grant (unpublished ACTION EXECUTE)", "object_policy_grant row 1",
                 "The action must be published.", bundle ->
@@ -620,33 +622,32 @@ class DomainConfigImportServicePostgresTest {
 
         // 10 grants that MUST be retained in release packages (in-package assets, type-level CREATE, global built-ins).
         insertGrant(source, sourcePolicy, "ACTION", "src-act-1", "EXECUTE", "{\"kind\":\"all\"}");
-        insertGrant(source, sourcePolicy, "METRIC", "src-metric-pub", "VIEW", "null");
-        insertGrant(source, sourcePolicy, "READ_FUNCTION", "src-fn-read", "VIEW", "null");
+        insertGrant(source, sourcePolicy, "METRIC", "src-metric-pub", "USE", "null");
+        insertGrant(source, sourcePolicy, "READ_FUNCTION", "src-fn-read", "USE", "null");
         insertGrant(source, sourceMemberPolicy, "TRIGGER", "", "CREATE", "null");
         insertGrant(source, sourcePolicy, "AGENT", "", "CREATE", "null");
         insertGrant(source, sourceMemberPolicy, "AGENT", OntologyAgentStore.RETRIEVER, "USE", "null");
         insertGrant(source, sourceMemberPolicy, "ENTRY", "ontology/ontology-objects", "ENTER", "null");
-        insertGrant(source, sourcePolicy, "APPLICATION", "ontology", "USE", "null");
+        insertGrant(source, sourcePolicy, "APPLICATION", "ontology", "EDIT", "null");
         insertGrant(source, sourcePolicy, "PANEL", builtinPanel, "USE", "null");
         insertGrant(source, sourcePolicy, "PROJECTION", builtinProjection, "USE", "null");
 
-        // 11 grants referencing non-migrated domain-scoped objects (MUST be filtered as non_migrated_object_type).
+        // 10 grants referencing non-migrated domain-scoped objects (MUST be filtered as non_migrated_object_type).
         insertGrant(source, sourcePolicy, "AGENT", "source-preset-agent-uuid-1", "USE", "null");
-        insertGrant(source, sourcePolicy, "AGENT", "source-preset-agent-uuid-1", "VIEW", "null");
-        insertGrant(source, sourcePolicy, "TRIGGER", "source-trigger-1", "VIEW", "null");
-        insertGrant(source, sourcePolicy, "WORKFLOW", "source-workflow-1", "VIEW", "null");
+        insertGrant(source, sourcePolicy, "AGENT", "source-preset-agent-uuid-2", "VIEW", "null");
+        insertGrant(source, sourcePolicy, "TRIGGER", "source-trigger-1", "USE", "null");
+        insertGrant(source, sourcePolicy, "WORKFLOW", "source-workflow-1", "EDIT", "null");
         insertGrant(source, sourcePolicy, "COMPONENT", "source-component-1", "USE", "null");
-        insertGrant(source, sourcePolicy, "SKILL", "source-skill-1", "VIEW", "null");
         insertGrant(source, sourcePolicy, "PANEL", "custom-panel-1", "USE", "null");
         insertGrant(source, sourcePolicy, "PROJECTION", "custom-projection-1", "USE", "null");
-        insertGrant(source, sourcePolicy, "APPLICATION", "custom-app", "USE", "null");
+        insertGrant(source, sourcePolicy, "APPLICATION", "custom-app", "EDIT", "null");
         insertGrant(source, sourcePolicy, "ENTRY", "custom-app/home", "ENTER", "null");
         insertGrant(source, sourcePolicy, "ENTRY", "ontology", "ENTER", "null");
 
         // 2 retained-asset grants + 1 unpublished-metric grant.
-        insertGrant(source, sourcePolicy, "METRIC", "src-workflow-metric", "VIEW", "null");
-        insertGrant(source, sourcePolicy, "READ_FUNCTION", "src-product-fn", "VIEW", "null");
-        insertGrant(source, sourcePolicy, "METRIC", "src-metric-draft", "VIEW", "null");
+        insertGrant(source, sourcePolicy, "METRIC", "src-workflow-metric", "USE", "null");
+        insertGrant(source, sourcePolicy, "READ_FUNCTION", "src-product-fn", "USE", "null");
+        insertGrant(source, sourcePolicy, "METRIC", "src-metric-draft", "USE", "null");
 
         var releaseEn = (ObjectNode) imports.snapshot(source, "release", Locale.ENGLISH);
         var releaseZh = (ObjectNode) imports.snapshot(source, "release", Locale.SIMPLIFIED_CHINESE);
@@ -659,33 +660,32 @@ class DomainConfigImportServicePostgresTest {
         }
         assertEquals(Set.of(
                 "ACTION:src-act-1:EXECUTE",
-                "METRIC:src-metric-pub:VIEW",
-                "READ_FUNCTION:src-fn-read:VIEW",
+                "METRIC:src-metric-pub:USE",
+                "READ_FUNCTION:src-fn-read:USE",
                 "TRIGGER::CREATE",
                 "AGENT::CREATE",
                 "AGENT:" + OntologyAgentStore.RETRIEVER + ":USE",
                 "ENTRY:ontology/ontology-objects:ENTER",
-                "APPLICATION:ontology:USE",
+                "APPLICATION:ontology:EDIT",
                 "PANEL:" + builtinPanel + ":USE",
                 "PROJECTION:" + builtinProjection + ":USE"), exportedKeys);
 
         var excludedEn = releaseEn.path("excluded");
-        assertEquals(14, excludedEn.path("object_policy_grant").intValue());
+        assertEquals(13, excludedEn.path("object_policy_grant").intValue());
         var detailsEn = excludedEn.path("object_policy_grant_details");
         assertEquals(3, detailsEn.size());
         assertEquals("non_migrated_object_type", detailsEn.get(0).path("reasonCode").asText());
-        assertEquals(11, detailsEn.get(0).path("count").intValue());
+        assertEquals(10, detailsEn.get(0).path("count").intValue());
         assertEquals(2, detailsEn.get(0).path("kinds").path("AGENT").intValue());
         assertEquals(1, detailsEn.get(0).path("kinds").path("TRIGGER").intValue());
         assertEquals(1, detailsEn.get(0).path("kinds").path("WORKFLOW").intValue());
         assertEquals(1, detailsEn.get(0).path("kinds").path("COMPONENT").intValue());
-        assertEquals(1, detailsEn.get(0).path("kinds").path("SKILL").intValue());
         assertEquals(1, detailsEn.get(0).path("kinds").path("PANEL").intValue());
         assertEquals(1, detailsEn.get(0).path("kinds").path("PROJECTION").intValue());
         assertEquals(1, detailsEn.get(0).path("kinds").path("APPLICATION").intValue());
         assertEquals(2, detailsEn.get(0).path("kinds").path("ENTRY").intValue());
-        assertTrue(detailsEn.get(0).path("reason").asText().contains("Skipped 11 object grant(s)"));
-        assertTrue(excludedEn.path("reason").asText().contains("Skipped 11 object grant(s)"));
+        assertTrue(detailsEn.get(0).path("reason").asText().contains("Skipped 10 object grant(s)"));
+        assertTrue(excludedEn.path("reason").asText().contains("Skipped 10 object grant(s)"));
 
         assertEquals("retained_asset", detailsEn.get(1).path("reasonCode").asText());
         assertEquals(2, detailsEn.get(1).path("count").intValue());
@@ -693,12 +693,12 @@ class DomainConfigImportServicePostgresTest {
         assertEquals(1, detailsEn.get(2).path("count").intValue());
 
         var detailsZh = releaseZh.path("excluded").path("object_policy_grant_details");
-        assertTrue(detailsZh.get(0).path("reason").asText().contains("跳过 11 条指向不随域配置迁移的对象实例的授权"));
-        assertTrue(releaseZh.path("excluded").path("reason").asText().contains("跳过 11 条"));
+        assertTrue(detailsZh.get(0).path("reason").asText().contains("跳过 10 条指向不随域配置迁移的对象实例的授权"));
+        assertTrue(releaseZh.path("excluded").path("reason").asText().contains("跳过 10 条"));
 
-        // Backup snapshot keeps all 24 grants untouched for same-domain restore.
+        // Backup snapshot keeps all 23 grants untouched for same-domain restore.
         var sourceBackup = (ObjectNode) imports.snapshot(source, "backup", Locale.ENGLISH);
-        assertEquals(24, tables(sourceBackup).withArray("object_policy_grant").size());
+        assertEquals(23, tables(sourceBackup).withArray("object_policy_grant").size());
         assertEquals(0, sourceBackup.path("excluded").path("object_policy_grant").intValue());
         assertTrue(sourceBackup.path("excluded").path("object_policy_grant_details").isEmpty());
 
@@ -744,7 +744,7 @@ class DomainConfigImportServicePostgresTest {
         tables(withForeignTrigger).withArray("object_policy_grant").addObject()
                 .put("domain_id", source).put("policy_id", sourcePolicy)
                 .put("target_kind", "TRIGGER").put("target_key", "source-trigger-1")
-                .put("verb", "VIEW").putNull("scope");
+                .put("verb", "USE").putNull("scope");
         var triggerPreflightErr = assertThrows(Refusal.class, () ->
                 imports.preflight(new ImportRequest(DOMAIN, withForeignTrigger, targetTablesNow), actor, credential, Locale.ENGLISH));
         assertTrue(triggerPreflightErr.getMessage().contains("no owner registration for TRIGGER, key source-trigger-1"),
@@ -826,7 +826,7 @@ class DomainConfigImportServicePostgresTest {
         jdbc.update("INSERT INTO sys_role(id, domain_id, role_name, role_type) VALUES ('analyst-role', ?, 'Analyst', 0)", DOMAIN);
         jdbc.update("INSERT INTO sys_role_post_rlt(id, role_id, post_id, post_type) VALUES ('rp-1', 'analyst-role', ?, ?)", POLICY, PolicyTypes.OBJECT);
         jdbc.update("INSERT INTO sys_role_user_rlt(id, role_id, user_id) VALUES ('ru-1', 'analyst-role', 'alice-id')");
-        jdbc.update("INSERT INTO management_policy_operation(domain_id, policy_id, operation_id) VALUES (?, 'mgmt-policy', ?)", DOMAIN, MGMT_OP);
+        jdbc.update("INSERT INTO management_policy_group(domain_id, policy_id, group_id, access) VALUES (?, 'mgmt-policy', 'domain', 'READ')", DOMAIN);
         jdbc.update("INSERT INTO object_policy_grant(domain_id, policy_id, target_kind, target_key, verb, scope) VALUES (?, ?, 'ACTION', 'act-1', 'EXECUTE', '{\"kind\":\"all\"}'::jsonb)", DOMAIN, POLICY);
 
         jdbc.update("INSERT INTO sys_org_unit(id, domain_id, parent_id, name, code) VALUES ('org-root', ?, '0', 'HQ', 'hq')", DOMAIN);
@@ -1049,10 +1049,6 @@ class DomainConfigImportServicePostgresTest {
                 .put("domain_id", DOMAIN).put("knowledge_title", "Title").put("knowledge_text", "Text")
                 .put("creator_type", 0).put("status", status).put("modify_time", "2026-11-30T12:00:00.123456")
                 .put("knowledge_vector", "[1,2]");
-    }
-
-    private void addGrant(String kind, String key) {
-        jdbc.update("INSERT INTO object_policy_grant VALUES (?, ?, ?, ?, 'VIEW', 'null'::jsonb)", DOMAIN, POLICY, kind, key);
     }
 
     private void pending(String policy) {

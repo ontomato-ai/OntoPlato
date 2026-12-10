@@ -40,7 +40,8 @@ export async function readAffectedEntryRoots(domainId: string | null, panelIds: 
   return result.data.entries;
 }
 
-function grantableDependency({ objectType, objectKey }: EntryDependency) {
+function grantableDependency({ objectType, objectKey, verb }: EntryDependency) {
+  if (verb === "VIEW" && objectType !== "AGENT") return false;
   if (objectType === "PANEL" || objectType === "PROJECTION") return !isBuiltinProductId(objectKey);
   if (objectType === "COMPONENT") return isDomainComponentId(objectKey);
   if (objectType === "AGENT") return !objectKey.startsWith("preset:");

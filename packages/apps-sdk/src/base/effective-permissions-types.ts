@@ -26,11 +26,11 @@ export interface EffectivePermissionOrgShareItem {
   readonly roles: readonly EffectivePermissionShareRole[];
 }
 
-export interface EffectiveManagementOperationItem {
+export interface EffectiveManagementGroupItem {
   key: string;
   label: string;
   access?: string;
-  operationId?: string;
+  groupId?: string;
 }
 
 export interface EffectivePermissionDataRow {

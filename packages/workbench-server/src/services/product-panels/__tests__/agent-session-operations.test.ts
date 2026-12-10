@@ -1,9 +1,10 @@
 import { createServer, type Server } from "node:http";
 import express from "express";
+import { v5 as uuidv5 } from "uuid";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi, type MockInstance } from "vitest";
 import { AGENT_EXECUTION_HEADER } from "@ontomato/contracts/agent-runtime-business-callbacks";
 import { EXECUTION_CONTEXT_HEADER, PREVIEW_CONVERSATION_WRITE_MESSAGE, PREVIEW_WRITE_FORBIDDEN, previewExecutionContextHeader } from "@ontomato/contracts/execution-context";
-import { AGENT_DEFINITION, AGENT_SESSION, DASHBOARD, platformObjectTypes } from "@ontomato/contracts/platform-object-types";
+import { AGENT_DEFINITION, AGENT_SESSION, DASHBOARD, RENAME_AGENT_SESSION, platformObjectTypes } from "@ontomato/contracts/platform-object-types";
 import { agentInputSchema } from "@ontomato/contracts/agent-channel";
 import { agentHostSendRequestSchema } from "@ontomato/contracts/agent-host";
 import type { RuntimeRunSnapshot } from "@ontomato/contracts/agent-runtime";
@@ -57,7 +58,10 @@ const target = { kind: "object", objectType: AGENT_SESSION, primaryKey: sessionI
 const createTarget = { kind: "object", objectType: AGENT_DEFINITION, primaryKey: agentId };
 const use = { id: "chat", panelId: "chat-panel", path: "/applications/app/chat", pageKey: "chat", names: { en: "Chat" } };
 const ref = { applicationId: "app", useId: use.id };
-const operationIds = { diagnoseTurn: "agentSessions.diagnoseTurn", send: "agentSessions.send", cancel: "agentSessions.cancel", answer: "agentSessions.answer" } as const;
+const operationIds = {
+  diagnoseTurn: "agentSessions.diagnoseTurn", send: "agentSessions.send", cancel: "agentSessions.cancel",
+  answer: "agentSessions.answer", rename: RENAME_AGENT_SESSION,
+} as const;
 const reportOperationIds = {
   stageFile: "agentSessions.stageFile",
   downloadReportPdf: "agentSessions.downloadReportPdf",
@@ -274,6 +278,44 @@ async function dispatch(intentId: string, headers = {}) {
   return response.json();
 }
 
+it.each([
+  { name: "database failure", error: Object.assign(new Error("Connection lost"), { code: "08006" }), status: 503, code: "DEPENDENCY_UNAVAILABLE" },
+  { name: "owner failure", error: new HttpError(500, "Session read failed", "SESSION_READ_FAILED"), status: 500, code: "SESSION_READ_FAILED" },
+  { name: "timeout", error: new HttpError(504, "Session read timed out", "SESSION_READ_TIMEOUT"), status: 504, code: "SESSION_READ_TIMEOUT" },
+  { name: "program error", error: new TypeError("Unexpected session row"), status: 503, code: "DEPENDENCY_UNAVAILABLE" },
+])("refuses dispatch before claiming or renaming when the old label read has a $name", async ({ error, status, code }) => {
+  const { intentId } = await prepare("rename", { title: "Renamed" });
+  const read = vi.spyOn(assistantStore, "session").mockRejectedValueOnce(error);
+  const rename = vi.spyOn(assistantStore, "renameSession")
+    .mockResolvedValue({ sessionId, agentId, title: "Renamed", updatedAt: time.toISOString() });
+
+  const response = await post("/panel-operations/intents/" + intentId + "/dispatch", {});
+  expect(rename).not.toHaveBeenCalled();
+  expect(intents.get(intentId)?.dispatched).toBe(false);
+  expect(response.status).toBe(status);
+  expect(await response.json()).toMatchObject({ error: { code } });
+  expect(read).toHaveBeenCalledWith(sessionId, owner);
+});
+
+it.each([
+  { name: "forbidden", status: 403, label: sessionId },
+  { name: "not found", status: 404, label: sessionId },
+  { name: "unnamed", status: null, label: en["panels.agentSession.untitled"] },
+])("uses the expected old label for a $name session", async ({ status, label }) => {
+  sessions.get(sessionId)!.title = "";
+  const { intentId } = await prepare("rename", { title: "Renamed" });
+  const read = vi.spyOn(assistantStore, "session");
+  if (status !== null) read.mockRejectedValueOnce(new HttpError(status, "Session is unavailable"));
+  const rename = vi.spyOn(assistantStore, "renameSession")
+    .mockResolvedValue({ sessionId, agentId, title: "Renamed", updatedAt: time.toISOString() });
+
+  const { outcome } = await dispatch(intentId);
+  expect(outcome).toMatchObject({ kind: "success", data: { sessionId, title: "Renamed" } });
+  expect(outcome.message).toContain(label);
+  expect(read).toHaveBeenCalledWith(sessionId, owner);
+  expect(rename).toHaveBeenCalledWith(owner, sessionId, "Renamed");
+});
+
 it("sends through the registered owner with the real page input and one admission per intent", async () => {
   expect(platformObjectTypes[AGENT_SESSION]?.operations).toEqual(expect.arrayContaining(Object.values(operationIds)));
   const input = { message: "List the orders", pageSkillContext, presentationBinding, variables: { filters: ["open"] } };
@@ -293,7 +335,7 @@ it("sends through the registered owner with the real page input and one admissio
   ]]);
 });
 
-it.each(["accepted", "refused"])("keeps the same diagnosis and first turn on repeated dispatch with a %s first send", async result => {
+it.each(["accepted", "refused", "automatic agent"])("uses separate diagnosis session and run keys for %s", async result => {
   const { assistantService } = await import("../../assistant/service");
   const send = vi.spyOn(assistantService, "send");
   if (result === "refused") send.mockRejectedValueOnce(new HttpError(403, "The doctor refused the first turn", "DOCTOR_REFUSED"));
@@ -311,18 +353,37 @@ it.each(["accepted", "refused"])("keeps the same diagnosis and first turn on rep
     status: "ready", payload: [{ ...ops, ...ops.declaration, releaseId: null, entryPaths: ["/ops/diagnosis"] }],
     visibility: { AGENT: { USE: { fixed: false, all: false, objectIds: [doctor.id], authorId: null } } },
   }] });
-  const { intentId } = await prepare("diagnoseTurn", { runId });
+  const automatic = result === "automatic agent";
+  if (automatic) vi.mocked(RuntimeClient.prototype.run).mockResolvedValueOnce(runningSnapshot(sessionId));
+  const { intentId, autoMode } = await prepare("diagnoseTurn", { runId },
+    automatic ? { agentRun: { sessionId, runId, toolCallId: "diagnose-turn" } } : {});
   const first = await dispatch(intentId);
+  expect(await dispatch(intentId)).toEqual(first);
+  if (automatic) {
+    expect(autoMode).toBe(true);
+    expect(first).toEqual({ kind: "dispatched", intentId, outcome: {
+      kind: "refusal", code: "FORBIDDEN", message: "An automatic agent operation cannot create a conversation as the user.",
+    } });
+    expect(assistantStore.create).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+    expect(runtimeRequest).not.toHaveBeenCalled();
+    return;
+  }
+  const created = runtimeRequest.mock.calls.filter(([path, method]) => path === "/v1/sessions" && method === "POST");
+  expect(created).toHaveLength(1);
+  // The runtime admits sessions and runs under one key space: the first run keeps the intent, the session does not.
+  const diagnosisId = created[0]![3]!;
+  expect(diagnosisId).not.toBe(intentId);
+  expect(diagnosisId).toBe(uuidv5("turn-diagnosis-session", intentId));
   const outcome = result === "accepted"
-    ? { kind: "success", data: { sessionId: intentId }, created: { objectType: AGENT_SESSION, primaryKey: intentId } }
+    ? { kind: "success", data: { sessionId: diagnosisId }, created: { objectType: AGENT_SESSION, primaryKey: diagnosisId } }
     : { kind: "refusal", code: "DOCTOR_REFUSED", message: "The doctor refused the first turn" };
   expect(first).toMatchObject({ outcome });
-  expect(await dispatch(intentId)).toEqual(first);
   expect(send).toHaveBeenCalledTimes(1);
   expect(assistantStore.create).toHaveBeenCalledTimes(1);
-  expect(sessions.get(intentId)?.agent_id).toBe(doctor.id);
+  expect(sessions.get(diagnosisId)?.agent_id).toBe(doctor.id);
   expect(runtimeRequest.mock.calls.filter(([path]) => path.endsWith("/runs"))).toEqual(result === "refused" ? [] : [[
-    "/v1/channel/sessions/" + intentId + "/runs", "POST", expect.objectContaining({
+    "/v1/channel/sessions/" + diagnosisId + "/runs", "POST", expect.objectContaining({
       input: expect.objectContaining({ content: `Diagnose this Turn (sessionId: ${sessionId}, runId: ${runId}).` }),
     }), intentId,
   ]]);
@@ -336,6 +397,7 @@ it("stages arbitrary files only in an owned session and leaves the path to the r
     expect(staged).toEqual({ ...file, bytes });
     return { uploadId, ...file };
   });
+  vi.spyOn(panelUploadStore, "check").mockResolvedValue(undefined);
   vi.spyOn(panelUploadStore, "read").mockResolvedValue({ ...file, bytes });
   const remove = vi.spyOn(panelUploadStore, "remove").mockResolvedValue(undefined);
   const form = new FormData();
@@ -395,6 +457,7 @@ it("rejects preview multipart staging before touching the upload store", async (
 
 it("refuses preview file and dashboard intents even when dispatched outside preview", async () => {
   const bytes = Buffer.from("temporary file");
+  vi.spyOn(panelUploadStore, "check").mockResolvedValue(undefined);
   vi.spyOn(panelUploadStore, "read").mockResolvedValue({
     name: "README", size: bytes.length, mime: "application/octet-stream", bytes,
   });

@@ -132,14 +132,14 @@ class WorkflowMetricActivationVisibilityTest {
       objectGrants.add(call.getArgument(0));
       return null;
     }).when(authStore).grantObject(any());
-    when(authStore.objectGrants(any(), any(), anySet())).thenAnswer(call -> {
+    when(authStore.objectGrantsForVerbs(any(), anySet(), anySet())).thenAnswer(call -> {
       ObjectTarget target = call.getArgument(0);
-      Verb verb = call.getArgument(1);
+      Set<Verb> verbs = call.getArgument(1);
       Set<String> policyIds = call.getArgument(2);
       return objectGrants.stream()
           .filter(grant -> policyIds.contains(grant.policyId())
               && grant.target().equals(target)
-              && grant.verb() == verb)
+              && verbs.contains(grant.verb()))
           .toList();
     });
 

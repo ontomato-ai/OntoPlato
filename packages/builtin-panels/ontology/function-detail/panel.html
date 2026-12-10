@@ -1,5 +1,5 @@
 <!--
-  Function detail panel: full-width editor for reading, creating, editing, re-explaining, and deleting a single
+  Function detail panel: full-width editor for reading, editing, re-explaining, and deleting a single
   platform:Function. PageHeader owns the back button, object title, re-explain/delete actions, and Save/Discard
   draft bar wired to the single owner-described ObjectForm (definition) where /name appears once.
 -->
@@ -165,7 +165,6 @@
     <page-header :back-label="t('detail.back')" :draft="detailDraft" @back="goBack">
       <template #title>
         <projection v-if="selectedKey" slot="header" :values="{ fallbackTitle: selectedKey }"></projection>
-        <h1 v-else-if="isCreate" class="fn-detail-title">{{ t("newFunction") }}</h1>
         <h1 v-else class="fn-detail-title">{{ t("panel.name") }}</h1>
       </template>
       <template #actions>
@@ -177,7 +176,7 @@
       </template>
     </page-header>
 
-    <div v-if="formMounted" class="fn-detail-body">
+    <div v-if="detailReady" class="fn-detail-body">
       <div
         v-if="canShowCodeExplanation && explanationStatus === 'failed'"
         class="fn-explain-banner is-failed"
@@ -193,7 +192,7 @@
       >
         <p class="fn-explain-banner-title">{{ t("explanation.running") }}</p>
       </div>
-      <div v-if="canShowCodeExplanation" class="fn-tabs" role="tablist">
+      <div v-if="detailReady" class="fn-tabs" role="tablist">
         <button
           v-for="tab in tabs"
           :key="tab.key"
@@ -207,7 +206,7 @@
         </button>
       </div>
 
-      <div v-show="!canShowCodeExplanation || activeTab === 'definition'" class="fn-detail-form">
+      <div v-show="!detailReady || activeTab === 'definition'" class="fn-detail-form">
         <div
           v-if="canExplainDraft"
           class="fn-draft-explain-bar"
@@ -232,12 +231,15 @@
           slot="definition"
           @saved="onSaved"
           @discarded="onDiscarded"
-          @cancel="onCancel"
         ></projection>
       </div>
 
       <section v-if="canShowCodeExplanation && activeTab === 'code'" class="fn-detail-section">
         <projection slot="explanation"></projection>
+      </section>
+
+      <section v-if="detailReady && activeTab === 'permissions'" class="fn-detail-section" data-tab="permissions">
+        <projection slot="permissions"></projection>
       </section>
     </div>
     <div v-else-if="!selectedKey" class="fn-detail-state">

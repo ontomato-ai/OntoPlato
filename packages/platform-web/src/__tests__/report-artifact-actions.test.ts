@@ -3,9 +3,9 @@ import { defineComponent, h } from "vue";
 import { mount } from "@vue/test-utils";
 import { createI18n } from "vue-i18n";
 import type { RuntimeArtifact } from "@ontomato/contracts/agent-runtime-artifacts";
-import en from "../../../workbench-ui/src/locales/base/en";
+import en from "@ontomato/platform-core/locales/base/en";
 import ReportArtifactActions from "../../../apps-sdk/src/chat/ReportArtifactActions.vue";
-import { panelContextKey } from "../../../apps-sdk/src/panel/context";
+import { panelContextKey } from "@ontomato/panel-runtime/core/context";
 
 const i18n = createI18n({ legacy: false, locale: "en", messages: { en } });
 

@@ -29,8 +29,11 @@ public final class AuthorizationTypes {
 
     public record ObjectGrant(String policyId, ObjectTarget target, Verb verb, GrantScope scope) {}
 
+    public record ManagementGroupGrant(String groupId, ManagementOperations.Access access) {}
+
     /** What one policy brings to a subject, with the roles that carry the policy. */
-    public record PolicyAttribution(String policyId, List<String> roleIds, Set<String> managementOperations,
+    public record PolicyAttribution(String policyId, List<String> roleIds,
+                                    Map<String, ManagementOperations.Access> managementGroups,
                                     List<ObjectGrant> objectGrants) {}
 
     /**
@@ -38,9 +41,8 @@ public final class AuthorizationTypes {
      * holds every management operation through the role rather than through a policy, which {@code administrator} reports.
      */
     public record SubjectAttribution(boolean administrator, List<PolicyAttribution> policies) {}
-    public record AgentPolicyGrant(String policyId, String name, Verb level) {}
 
-    public record ObjectGrantView(String policyId, String name, Verb verb) {}
+    public record NamedObjectGrant(String policyId, String policyName, ObjectTarget target, Verb verb, GrantScope scope) {}
 
     public record PendingGrant(long id, String source, String changeKey, String actorId,
                                ObjectTarget entry, ObjectGrant grant) {}

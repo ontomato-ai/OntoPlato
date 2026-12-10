@@ -16,13 +16,6 @@
         "deepLink": true,
         "default": "definition"
       },
-      "creating": {
-        "type": {
-          "kind": "scalar",
-          "type": "boolean"
-        },
-        "default": false
-      },
       "activeSegmentId": {
         "type": {
           "kind": "scalar",
@@ -117,8 +110,7 @@
         "component": "ObjectForm",
         "target": "selected",
         "data": {
-          "form": "form",
-          "createForm": "createForm"
+          "form": "form"
         },
         "operation": "platform:Action.save",
         "config": {
@@ -356,6 +348,20 @@
           "legendLabel": "segKinds"
         },
         "id": "builtin-product-c265b2ca-24bd-4f6d-a45e-9c1cb60efdd0"
+      },
+      "permissions": {
+        "component": "ObjectPermissions",
+        "target": "selected",
+        "data": {
+          "detail": "objectPermissions"
+        },
+        "operations": {
+          "change": {
+            "operation": "permissionPolicies.changeObjectPermission",
+            "type": "platform:PermissionPolicy"
+          }
+        },
+        "id": "builtin-product-3d6743ee-ef2a-414c-bd9a-e6ed1a2a0211"
       }
     }
   },
@@ -364,7 +370,6 @@
       "en": {
         "pageTitle": "Action",
         "back": "Back to actions",
-        "newAction": "New action",
         "name": "Name",
         "condition": "Condition",
         "definition": "Definition",
@@ -373,6 +378,7 @@
         "codeCard": "Code",
         "derived": "Derived definition",
         "code": "Code explanation",
+        "permissions": "Permissions",
         "effects": "What it changes",
         "parameters": "Parameters",
         "conditions": "Submission conditions",
@@ -411,7 +417,6 @@
       "zh-CN": {
         "pageTitle": "动作",
         "back": "返回动作",
-        "newAction": "新建动作",
         "name": "名称",
         "condition": "条件",
         "definition": "定义",
@@ -420,6 +425,7 @@
         "codeCard": "代码",
         "derived": "推导定义",
         "code": "代码解释",
+        "permissions": "权限",
         "effects": "会做的改动",
         "parameters": "参数",
         "conditions": "提交条件",
@@ -458,7 +464,6 @@
       "zh-TW": {
         "pageTitle": "動作",
         "back": "返回動作",
-        "newAction": "新建動作",
         "name": "名稱",
         "condition": "條件",
         "definition": "定義",
@@ -467,6 +472,7 @@
         "codeCard": "程式碼",
         "derived": "推導定義",
         "code": "程式碼解釋",
+        "permissions": "權限",
         "effects": "會做的改動",
         "parameters": "參數",
         "conditions": "提交條件",
@@ -505,7 +511,6 @@
       "ja": {
         "pageTitle": "アクション",
         "back": "アクション一覧へ戻る",
-        "newAction": "新しいアクション",
         "name": "名前",
         "condition": "条件",
         "definition": "定義",
@@ -514,6 +519,7 @@
         "codeCard": "コード",
         "derived": "推定定義",
         "code": "コード解説",
+        "permissions": "権限",
         "effects": "変更内容",
         "parameters": "パラメータ",
         "conditions": "送信条件",
@@ -552,7 +558,6 @@
       "ar": {
         "pageTitle": "الإجراء",
         "back": "العودة إلى الإجراءات",
-        "newAction": "إجراء جديد",
         "name": "الاسم",
         "condition": "الشرط",
         "definition": "التعريف",
@@ -561,6 +566,7 @@
         "codeCard": "الشيفرة",
         "derived": "التعريف المستنتج",
         "code": "شرح الشيفرة",
+        "permissions": "الصلاحيات",
         "effects": "ما الذي يغيّره",
         "parameters": "المعاملات",
         "conditions": "شروط الإرسال",
@@ -599,7 +605,6 @@
       "fr": {
         "pageTitle": "Action",
         "back": "Retour aux actions",
-        "newAction": "Nouvelle action",
         "name": "Nom",
         "condition": "Condition",
         "definition": "Définition",
@@ -608,6 +613,7 @@
         "codeCard": "Code",
         "derived": "Définition déduite",
         "code": "Explication du code",
+        "permissions": "Autorisations",
         "effects": "Ce qu'elle modifie",
         "parameters": "Paramètres",
         "conditions": "Conditions de soumission",
@@ -646,7 +652,6 @@
       "de": {
         "pageTitle": "Aktion",
         "back": "Zurück zu Aktionen",
-        "newAction": "Neue Aktion",
         "name": "Name",
         "condition": "Bedingung",
         "definition": "Definition",
@@ -655,6 +660,7 @@
         "codeCard": "Code",
         "derived": "Abgeleitete Definition",
         "code": "Code-Erklärung",
+        "permissions": "Berechtigungen",
         "effects": "Was sie ändert",
         "parameters": "Parameter",
         "conditions": "Übermittlungsbedingungen",
@@ -693,7 +699,6 @@
       "it": {
         "pageTitle": "Azione",
         "back": "Torna alle azioni",
-        "newAction": "Nuova azione",
         "name": "Nome",
         "condition": "Condizione",
         "definition": "Definizione",
@@ -702,6 +707,7 @@
         "codeCard": "Codice",
         "derived": "Definizione derivata",
         "code": "Spiegazione codice",
+        "permissions": "Autorizzazioni",
         "effects": "Cosa modifica",
         "parameters": "Parametri",
         "conditions": "Condizioni di invio",

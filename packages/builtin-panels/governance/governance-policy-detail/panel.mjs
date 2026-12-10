@@ -132,6 +132,8 @@ await mountPanel({
           field: kind.field,
           fieldName: fieldNameOf(kind.field),
           verbs: kind.verbs,
+          levels: kind.levels,
+          supportsExecute: kind.supportsExecute,
           creationField: kind.creationField,
         })),
       })),
@@ -181,106 +183,99 @@ await mountPanel({
 
     /** A tab's badge: its kinds' own fields, plus each creation field once. */
     function tabGrantedCount(tab) {
-      let total = 0;
-      const seenCreation = new Set();
-      for (const kind of tab.kinds) {
-        total += grantedCountOf(kind);
-        if (kind.creationField && !seenCreation.has(kind.creationField)) {
-          seenCreation.add(kind.creationField);
-          total += grantedCountOfField(fieldNameOf(kind.creationField));
-        }
+      if (tab.key === "entry") {
+        return tab.kinds.reduce((sum, kind) => sum + grantedCountOf(kind), 0);
       }
-      return total;
+      const createCount = grantedCountOfField("createKinds");
+      return allObjectGrantRows.value.length + createCount;
     }
 
     // -------------------------------------------------------------------------
-    // Interface policy (system interface permissions): management operations by owner group, view & change columns
+    // Interface policy: function group table (group, op count with expandable names, view, change)
     // -------------------------------------------------------------------------
-    const managementOpsField = computed(() => findField("/managementOperationIds"));
-    const hasManagementOpsField = computed(() => Boolean(managementOpsField.value));
-    const managementOpOptions = computed(() => {
-      if (!managementOpsField.value) return [];
-      return managementOpsField.value.control.options;
+    const managementGroupsField = computed(() => findField("/managementGroups"));
+    const hasManagementGroupsField = computed(() => Boolean(managementGroupsField.value));
+    const managementGroupCatalog = computed(() => {
+      const raw = formValues.value.managementGroupCatalog;
+      return Array.isArray(raw) ? raw : [];
     });
-    const selectedManagementOpSet = computed(() => new Set(arrayFieldValues(formValues.value, "managementOperationIds")));
-    const managementOpAccess = computed(() => formValues.value.managementOpAccess);
-    const managementOpPresets = computed(() => {
-      if (!managementOpsField.value) return [];
-      return managementOpsField.value.control.presets;
+    const managementGroupValues = computed(() => {
+      const raw = formValues.value.managementGroups;
+      return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
     });
 
-    function applyManagementOpPreset(preset) {
-      const handle = formHandle.value;
-      if (!handle) return;
-      handle.set("/managementOperationIds", preset.values);
-    }
-    const managementOpStats = computed(() => ({
-      selected: selectedManagementOpSet.value.size,
-      total: managementOpOptions.value.length,
-    }));
-
-    const showOnlyGrantedOps = ref(true);
-    const collapsedOpGroups = ref(new Set());
-    function toggleOpGroupCollapsed(label) {
-      const next = new Set(collapsedOpGroups.value);
-      if (next.has(label)) next.delete(label);
-      else next.add(label);
-      collapsedOpGroups.value = next;
-    }
-    function visibleManagementRows(group) {
-      return showOnlyGrantedOps.value ? group.rows.filter((row) => selectedManagementOpSet.value.has(row.value)) : group.rows;
+    const expandedOpGroups = ref(new Set());
+    function toggleOpGroupExpanded(groupId) {
+      const next = new Set(expandedOpGroups.value);
+      if (next.has(groupId)) next.delete(groupId);
+      else next.add(groupId);
+      expandedOpGroups.value = next;
     }
 
-    /** Owners as rows toggles: one row per management operation, one column per access class. */
-    const managementOpGroups = computed(() => {
-      const byGroup = new Map();
-      for (const option of managementOpOptions.value) {
-        const groupLabel = option.groupPath[0];
-        let group = byGroup.get(groupLabel);
-        if (!group) {
-          group = { label: groupLabel, values: [], rows: [], badgeCounts: new Map() };
-          byGroup.set(groupLabel, group);
-        }
-        group.values.push(option.value);
-        if (option.badge) {
-          group.badgeCounts.set(option.badge, (group.badgeCounts.get(option.badge) ?? 0) + 1);
-        }
-        group.rows.push({
-          value: option.value,
-          label: option.label,
-          read: managementOpAccess.value[option.value] !== "change",
-        });
-      }
-      const selectedSet = selectedManagementOpSet.value;
-      return [...byGroup.values()].map((group) => {
-        const selectedCount = group.values.filter((val) => selectedSet.has(val)).length;
+    const managementGroupRows = computed(() => {
+      const granted = managementGroupValues.value;
+      return managementGroupCatalog.value.map((group) => {
+        const levels = Array.isArray(group.levels) ? group.levels : [];
+        const supportsRead = levels.includes("READ");
+        const supportsChange = levels.includes("CHANGE");
+        const access = granted[group.groupId] ?? null;
         return {
-          label: group.label,
-          values: group.values,
-          rows: group.rows,
-          selectedCount,
-          totalCount: group.values.length,
-          allSelected: group.values.length > 0 && selectedCount === group.values.length,
-          partialSelected: selectedCount > 0 && selectedCount < group.values.length,
-          badges: [...group.badgeCounts.entries()].map(([badge, count]) => ({ badge, count })),
+          groupId: group.groupId,
+          name: group.name,
+          operationCount: group.operationCount,
+          operations: Array.isArray(group.operations) ? group.operations : [],
+          supportsRead,
+          supportsChange,
+          readChecked: access === "READ" || (access === "CHANGE" && supportsRead),
+          changeChecked: access === "CHANGE",
         };
       });
     });
 
-    function toggleManagementOp(value, checked) {
+    const managementGroupStats = computed(() => ({
+      selected: managementGroupRows.value.filter((row) => row.readChecked || row.changeChecked).length,
+      total: managementGroupRows.value.length,
+    }));
+
+    function toggleManagementGroup(group, level, checked) {
       const handle = formHandle.value;
-      if (!handle || typeof value !== "string") return;
-      const next = new Set(selectedManagementOpSet.value);
-      if (checked) next.add(value);
-      else next.delete(value);
-      handle.set("/managementOperationIds", [...next]);
+      if (!handle) return;
+      const next = { ...managementGroupValues.value };
+      if (level === "CHANGE") {
+        if (checked) {
+          next[group.groupId] = "CHANGE";
+        } else if (group.supportsRead) {
+          next[group.groupId] = "READ";
+        } else {
+          delete next[group.groupId];
+        }
+      } else {
+        if (checked) {
+          next[group.groupId] = "READ";
+        } else {
+          delete next[group.groupId];
+        }
+      }
+      handle.set("/managementGroups", next);
     }
 
-    const visibleManagementOpGroups = computed(() =>
-      showOnlyGrantedOps.value
-        ? managementOpGroups.value.filter((group) => group.selectedCount > 0)
-        : managementOpGroups.value,
-    );
+    function applyManagementReadOnly() {
+      const handle = formHandle.value;
+      if (!handle) return;
+      const next = {};
+      for (const group of managementGroupRows.value) {
+        if (group.supportsRead) {
+          next[group.groupId] = "READ";
+        }
+      }
+      handle.set("/managementGroups", next);
+    }
+
+    function clearManagementGroups() {
+      const handle = formHandle.value;
+      if (!handle) return;
+      handle.set("/managementGroups", {});
+    }
 
     // -------------------------------------------------------------------------
     // Entry-and-object policy: entries (through the entry grant only), pending, access inspection
@@ -353,7 +348,35 @@ await mountPanel({
     // Entry-and-object policy: granted-only tables, object picker, entry usage and removal
     // -------------------------------------------------------------------------
     const grantSearch = ref("");
+    const grantSearchDraft = ref("");
+    const grantSearchComposing = ref(false);
     const grantKindFilter = ref("all");
+
+    function onGrantSearchInput(value) {
+      grantSearchDraft.value = typeof value === "string" ? value : "";
+      if (!grantSearchComposing.value) {
+        grantSearch.value = grantSearchDraft.value;
+      }
+    }
+
+    function onGrantSearchCompositionStart() {
+      grantSearchComposing.value = true;
+    }
+
+    function onGrantSearchCompositionEnd(event) {
+      grantSearchComposing.value = false;
+      const value = event?.target && typeof event.target.value === "string"
+        ? event.target.value
+        : grantSearchDraft.value;
+      grantSearchDraft.value = value;
+      grantSearch.value = value;
+    }
+
+    function onGrantSearchClear() {
+      grantSearchComposing.value = false;
+      grantSearchDraft.value = "";
+      grantSearch.value = "";
+    }
     const entryUsageMap = computed(() => {
       const usage = {};
       for (const item of formValues.value.entryUsage) {
@@ -409,43 +432,70 @@ await mountPanel({
     }
 
     function actionGrantRows(kind) {
-      const rows = formValues.value.actionGrants;
+      const execRows = Array.isArray(formValues.value.actionGrants) ? formValues.value.actionGrants : [];
+      const editMap = formValues.value.actionEditGrants && typeof formValues.value.actionEditGrants === "object"
+        ? formValues.value.actionEditGrants
+        : {};
       const optByValue = new Map(actionOptions().map((option) => [option.value, option]));
-      return rows.map((row, index) => {
-        const opt = optByValue.get(row.actionId);
+      const editMeta = matrixMeta({ field: "/actionEditGrants" });
+      const editMetaByKey = new Map(editMeta.rows.map((row) => [row.key, row]));
+      const execIndexById = new Map();
+      execRows.forEach((row, index) => {
+        if (row?.actionId && !execIndexById.has(row.actionId)) execIndexById.set(row.actionId, index);
+      });
+      const orderedIds = new Set([...execIndexById.keys()]);
+      for (const [id, tier] of Object.entries(editMap)) {
+        if (tier !== "none") orderedIds.add(id);
+      }
+      const canExecute = kind.verbs.includes("EXECUTE") && !findField("/actionGrants")?.readOnly;
+      const canEdit = kind.verbs.includes("EDIT") && !findField("/actionEditGrants")?.readOnly;
+      return [...orderedIds].map((actionId) => {
+        const execIndex = execIndexById.has(actionId) ? execIndexById.get(actionId) : -1;
+        const execRow = execIndex >= 0 ? execRows[execIndex] : null;
+        const editGranted = editMap[actionId] && editMap[actionId] !== "none";
+        const opt = optByValue.get(actionId);
+        const editRow = editMetaByKey.get(actionId);
+        const label = opt?.label ?? editRow?.label ?? actionId;
+        const badge = opt?.badge ?? editRow?.badge ?? "";
+        const description = opt?.description ?? editRow?.description ?? "";
         return {
-          rowType: "action", kind: kind.kind, kindLabel: kind.label, fieldName: "actionGrants",
-          objectId: row.actionId, label: opt.label, badge: opt.badge ?? "", description: opt.description ?? "",
-          tier: "execute", tierLabel: t("detail.permissionExecute"), tierOptions: [], index,
-          scopeSummary: formatGrantScope({ kind: row.scopeKind, className: row.className, field: row.field }),
-          usage: entryLabelsFor(kind.kind, row.actionId),
+          rowType: "action",
+          kind: kind.kind,
+          kindLabel: kind.label,
+          fieldName: "actionGrants",
+          objectId: actionId,
+          label,
+          badge,
+          description,
+          execute: execRow !== null,
+          edit: Boolean(editGranted),
+          canExecute,
+          canEdit,
+          scopeKind: execRow?.scopeKind ?? "all",
+          className: execRow?.className ?? "",
+          field: execRow?.field ?? "",
+          index: execIndex,
+          tier: execRow !== null ? "execute" : "edit",
+          tierLabel: execRow !== null ? t("detail.permissionExecute") : t("detail.actionEdit"),
+          tierOptions: [],
+          scopeSummary: execRow ? formatGrantScope({ kind: execRow.scopeKind, className: execRow.className, field: execRow.field }) : "",
+          usage: entryLabelsFor(kind.kind, actionId),
         };
       });
     }
 
-    function creationRowsForTab(tab) {
-      const rows = [];
-      const seen = new Set();
-      const kindLabelsByCode = new Map(tab.kinds.map((item) => [item.kind, item.label]));
-      for (const kind of tab.kinds) {
-        if (!kind.creationField || seen.has(kind.creationField)) continue;
-        seen.add(kind.creationField);
-        const fieldName = fieldNameOf(kind.creationField);
-        for (const value of arrayFieldValues(formValues.value, fieldName)) {
-          const workflow = fieldName === "workflowCreate";
-          const objectId = workflow ? "WORKFLOW" : value;
-          const targetKind = workflow ? "WORKFLOW" : value;
-          const localizedKind = kindLabelsByCode.get(targetKind) ?? targetKind;
-          rows.push({
-            rowType: "creation", kind: targetKind, kindLabel: localizedKind,
-            fieldName, objectId, label: workflow ? t("detail.workflowCreateShort") : localizedKind,
-            badge: "", description: "",
-            tier: "create", tierLabel: t("detail.permissionCreate"), tierOptions: [], index: null,
-            usage: [], creation: true,
-          });
-        }
-      }
-      return rows;
+    const createKindsField = computed(() => findField("/createKinds"));
+    const createKindOptions = computed(() => createKindsField.value?.control?.options ?? []);
+    const selectedCreateKindSet = computed(() => new Set(arrayFieldValues(formValues.value, "createKinds") ?? []));
+    const createKindsReadOnly = computed(() => Boolean(createKindsField.value?.readOnly));
+
+    function toggleCreateKind(kindCode, checked) {
+      const handle = formHandle.value;
+      if (!handle || createKindsReadOnly.value) return;
+      const next = new Set(selectedCreateKindSet.value);
+      if (checked) next.add(kindCode);
+      else next.delete(kindCode);
+      handle.set("/createKinds", [...next]);
     }
 
     const allObjectGrantRows = computed(() => {
@@ -455,12 +505,6 @@ await mountPanel({
           if (kind.fieldName === "actionGrants") rows.push(...actionGrantRows(kind));
           else rows.push(...matrixGrantRows(kind));
         }
-        if (tab.key === "capability") {
-          rows.push(...matrixGrantRows({
-            kind: "ACTION", label: t("detail.actionEditKind"), field: "/actionEditGrants", fieldName: "actionEditGrants",
-          }).map((row) => ({ ...row, kindLabel: t("detail.actionEditKind") })));
-        }
-        rows.push(...creationRowsForTab(tab));
       }
       return rows;
     });
@@ -468,10 +512,7 @@ await mountPanel({
     const objectGrantRows = computed(() => {
       const tab = activeTabDef.value;
       if (!tab || tab.key === "entry") return [];
-      return allObjectGrantRows.value.filter((row) => {
-        if (tab.key === "product") return row.fieldName === "createKinds" || tab.kinds.some((kind) => kind.fieldName === row.fieldName);
-        return row.fieldName === "createCapabilityKinds" || row.fieldName === "workflowCreate" || tab.kinds.some((kind) => kind.fieldName === row.fieldName) || row.fieldName === "actionEditGrants";
-      });
+      return allObjectGrantRows.value;
     });
 
     const grantKindOptions = computed(() => {
@@ -502,18 +543,58 @@ await mountPanel({
       handle.set(`/${row.fieldName}`, next);
     }
 
+    function toggleActionExecute(row, checked) {
+      const handle = formHandle.value;
+      if (!handle) return;
+      const rows = [...(formValues.value.actionGrants ?? [])];
+      if (checked) {
+        if (rows.some((item) => item.actionId === row.objectId)) return;
+        rows.push({ actionId: row.objectId, scopeKind: "all", className: "", field: "" });
+        handle.set("/actionGrants", rows);
+      } else {
+        const next = rows.filter((item) => item.actionId !== row.objectId);
+        handle.set("/actionGrants", next);
+      }
+    }
+
+    function updateActionScope(row, patch) {
+      const handle = formHandle.value;
+      if (!handle) return;
+      const rows = [...(formValues.value.actionGrants ?? [])];
+      const idx = rows.findIndex((item) => item.actionId === row.objectId);
+      if (idx < 0) return;
+      const current = rows[idx];
+      const nextKind = patch.scopeKind ?? current.scopeKind ?? "all";
+      const nextClassName = nextKind === "all" ? "" : (patch.className ?? current.className ?? "");
+      const nextField = nextKind === "all" ? "" : (patch.field ?? current.field ?? "");
+      rows[idx] = { ...current, scopeKind: nextKind, className: nextClassName, field: nextField };
+      handle.set("/actionGrants", rows);
+    }
+
+    function toggleActionEdit(row, checked) {
+      const handle = formHandle.value;
+      if (!handle) return;
+      const current = formValues.value.actionEditGrants ?? {};
+      const next = { ...current };
+      if (checked) next[row.objectId] = "edit";
+      else delete next[row.objectId];
+      handle.set("/actionEditGrants", next);
+    }
+
     function removeGrantRow(row) {
       const handle = formHandle.value;
       if (!handle) return;
       if (row.rowType === "matrix") {
         setMatrixTier(row, "none");
       } else if (row.rowType === "action") {
-        const rows = [...formValues.value.actionGrants];
-        rows.splice(row.index, 1);
-        handle.set("/actionGrants", rows);
-      } else if (row.rowType === "creation") {
-        const next = arrayFieldValues(formValues.value, row.fieldName).filter((value) => value !== (row.fieldName === "workflowCreate" ? "true" : row.objectId));
-        handle.set(`/${row.fieldName}`, next);
+        const nextExec = (formValues.value.actionGrants ?? []).filter((item) => item.actionId !== row.objectId);
+        handle.set("/actionGrants", nextExec);
+        const currentEdit = formValues.value.actionEditGrants ?? {};
+        if (row.objectId in currentEdit) {
+          const nextEdit = { ...currentEdit };
+          delete nextEdit[row.objectId];
+          handle.set("/actionEditGrants", nextEdit);
+        }
       }
     }
 
@@ -528,30 +609,31 @@ await mountPanel({
 
     function kindSupportsPicker(kind) {
       if (kind.fieldName === "actionGrants") {
-        return kind.verbs.includes("EXECUTE") && !findField(kind.field)?.readOnly;
+        return (kind.verbs.includes("EXECUTE") && !findField("/actionGrants")?.readOnly)
+          || (kind.verbs.includes("EDIT") && !findField("/actionEditGrants")?.readOnly);
       }
-      return matrixMeta(kind).options.some((option) => option.value !== "none");
+      return kind.verbs.some((verb) => verb !== "CREATE")
+        && matrixMeta(kind).options.some((option) => option.value !== "none");
     }
 
     const pickerKindOptions = computed(() => {
       const tab = activeTabDef.value;
       if (!tab || tab.key === "entry") return [];
-      const options = tab.kinds
+      const kindEntries = tab.kinds
         .filter((kind) => kindSupportsPicker(kind))
         .map((kind) => ({ value: kind.fieldName, label: kind.label, kind }));
-      const creationFields = [...new Set(tab.kinds.map((kind) => kind.creationField).filter(Boolean))];
-      for (const field of creationFields) {
-        if (findField(field)?.readOnly) continue;
-        options.push({ value: fieldNameOf(field), label: t("detail.creationKindOption"), creationField: fieldNameOf(field) });
-      }
-      return options;
+      if (!kindEntries.length) return [];
+      return [
+        { value: "all", label: t("detail.allKinds"), all: true },
+        ...kindEntries,
+      ];
     });
 
     const pickerKindDef = computed(() => pickerKindOptions.value.find((option) => option.value === pickerKind.value) ?? null);
 
     const pickerTierOptions = computed(() => {
       const def = pickerKindDef.value;
-      if (!def || def.creationField || def.kind?.fieldName === "actionGrants") return [];
+      if (!def || def.all || def.kind?.fieldName === "actionGrants") return [];
       return matrixMeta(def.kind).options.filter((option) => option.value !== "none");
     });
 
@@ -569,32 +651,71 @@ await mountPanel({
     function openGrantPicker() {
       const first = pickerKindOptions.value[0];
       instance.state.setState({
-        objectPickerField: first?.value ?? "",
+        objectPickerField: first?.value ?? "all",
         pickedObjects: [],
         addingObjects: true,
       });
       pickerTier.value = pickerTierOptions.value[0]?.value ?? "";
     }
 
+    function addObjectByDefaultTier(handle, id) {
+      const tab = activeTabDef.value;
+      if (!tab) return;
+      for (const kind of tab.kinds) {
+        if (!kindSupportsPicker(kind)) continue;
+        if (kind.fieldName === "actionGrants") {
+          const hasAction = actionOptions().some((opt) => opt.value === id)
+            || matrixMeta({ field: "/actionEditGrants" }).rows.some((r) => r.key === id);
+          if (hasAction) {
+            if (kind.verbs.includes("EXECUTE") && !findField("/actionGrants")?.readOnly) {
+              const rows = [...(formValues.value.actionGrants ?? [])];
+              if (!rows.some((item) => item.actionId === id)) {
+                rows.push({ actionId: id, scopeKind: "all", className: "", field: "" });
+                handle.set("/actionGrants", rows);
+              }
+            } else {
+              const current = formValues.value.actionEditGrants ?? {};
+              handle.set("/actionEditGrants", { ...current, [id]: "edit" });
+            }
+            return;
+          }
+          continue;
+        }
+        const meta = matrixMeta(kind);
+        if (meta.rows.some((r) => r.key === id)) {
+          const defaultTier = meta.options.find((opt) => opt.value !== "none")?.value;
+          if (defaultTier) {
+            const current = formValues.value[kind.fieldName] ?? {};
+            handle.set(`/${kind.fieldName}`, { ...current, [id]: defaultTier });
+          }
+          return;
+        }
+      }
+    }
+
     function confirmGrantPicker(keys) {
       const handle = formHandle.value;
       const def = pickerKindDef.value;
       if (!handle || !def || !keys.length) return;
-      if (def.creationField) {
-        if (def.creationField === "workflowCreate") {
-          handle.set("/workflowCreate", ["true"]);
-        } else {
-          const next = new Set(arrayFieldValues(formValues.value, def.creationField));
-          for (const id of keys) next.add(id);
-          handle.set(`/${def.creationField}`, [...next]);
-        }
+      if (def.all) {
+        for (const id of keys) addObjectByDefaultTier(handle, id);
       } else if (def.kind.fieldName === "actionGrants") {
-        const rows = [...formValues.value.actionGrants];
-        for (const id of keys) rows.push({ actionId: id, scopeKind: "all", className: "", field: "" });
-        handle.set("/actionGrants", rows);
+        if (def.kind.verbs.includes("EXECUTE") && !findField("/actionGrants")?.readOnly) {
+          const rows = [...(formValues.value.actionGrants ?? [])];
+          for (const id of keys) {
+            if (!rows.some((item) => item.actionId === id)) {
+              rows.push({ actionId: id, scopeKind: "all", className: "", field: "" });
+            }
+          }
+          handle.set("/actionGrants", rows);
+        } else {
+          const next = { ...(formValues.value.actionEditGrants ?? {}) };
+          for (const id of keys) next[id] = "edit";
+          handle.set("/actionEditGrants", next);
+        }
       } else {
         if (!pickerTier.value) return;
-        const current = formValues.value[def.kind.fieldName];
+        const current = formValues.value[def.kind.fieldName] ?? {};
         const next = { ...current };
         for (const id of keys) next[id] = pickerTier.value;
         handle.set(`/${def.kind.fieldName}`, next);
@@ -875,7 +996,7 @@ await mountPanel({
       if (!baselineValues || !formHandle.value?.dirty.value) return empty;
       const total = { ...empty };
       for (const key of Object.keys(formValues.value)) {
-        if (["grantVocabulary", "grantRestrictionNotice", "usageRoles", "usageRoleCount", "usageUserCount"].includes(key)) continue;
+        if (["grantVocabulary", "grantRestrictionNotice", "managementGroupCatalog", "usageRoles", "usageRoleCount", "usageUserCount"].includes(key)) continue;
         const part = diffLeafCounts(baselineValues[key], formValues.value[key]);
         total.added += part.added;
         total.modified += part.modified;
@@ -921,17 +1042,14 @@ await mountPanel({
     const listPendingOp = usePanelOperation("policyAccess", "listPending", { entry: false });
     const resolvePendingOp = usePanelOperation("policyAccess", "resolvePending", { entry: false });
 
-    const scopeKindOptions = computed(() => [
-      { value: "all", label: t("detail.scopeAll") },
-      { value: "initiated_by_self", label: t("detail.scopeInitiatedBySelf") },
-      { value: "assigned_to_self", label: t("detail.scopeAssignedToSelf") },
-      { value: "self_organization", label: t("detail.scopeSelfOrganization") },
-      { value: "self_subtree", label: t("detail.scopeSelfSubtree") },
-      { value: "self_descendants", label: t("detail.scopeSelfDescendants") },
-    ]);
+    const scopeKindOptions = computed(() => {
+      const itemFields = findField("/actionGrants")?.control?.itemFields ?? [];
+      const scopeField = itemFields.find((item) => item.path === "/scopeKind");
+      return scopeField?.control?.options ?? [];
+    });
 
     function scopeKindLabel(kind) {
-      return scopeKindOptions.value.find((opt) => opt.value === kind).label;
+      return scopeKindOptions.value.find((opt) => opt.value === kind)?.label ?? String(kind ?? "");
     }
 
     function formatGrantScope(scope) {
@@ -1259,11 +1377,23 @@ await mountPanel({
       grantedCountOf,
       tabGrantedCount,
       grantSearch,
+      grantSearchDraft,
+      onGrantSearchInput,
+      onGrantSearchCompositionStart,
+      onGrantSearchCompositionEnd,
+      onGrantSearchClear,
       grantKindFilter,
       grantKindOptions,
       filteredGrantRows,
       setMatrixTier,
+      toggleActionExecute,
+      updateActionScope,
+      toggleActionEdit,
       removeGrantRow,
+      createKindOptions,
+      selectedCreateKindSet,
+      createKindsReadOnly,
+      toggleCreateKind,
       pickerKind,
       pickerKindOptions,
       pickerTier,
@@ -1280,19 +1410,14 @@ await mountPanel({
       toggleRevokeCandidate,
       confirmEntryRevoke,
       revokeSubmitting,
-      hasManagementOpsField,
-      managementOpAccess,
-      managementOpPresets,
-      applyManagementOpPreset,
-      selectedManagementOpSet,
-      managementOpStats,
-      managementOpGroups,
-      visibleManagementOpGroups,
-      showOnlyGrantedOps,
-      collapsedOpGroups,
-      toggleOpGroupCollapsed,
-      visibleManagementRows,
-      toggleManagementOp,
+      hasManagementGroupsField,
+      managementGroupRows,
+      managementGroupStats,
+      expandedOpGroups,
+      toggleOpGroupExpanded,
+      toggleManagementGroup,
+      applyManagementReadOnly,
+      clearManagementGroups,
       entryField,
       hasObjectGrants,
       entryOptions,

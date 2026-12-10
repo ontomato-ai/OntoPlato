@@ -13,11 +13,11 @@ import {
   ROLE,
   USER,
 } from "@ontomato/contracts/platform-object-types";
-import { installWorkbenchI18n, workbenchI18n } from "@ontomato/workbench-ui/i18n";
+import { installWorkbenchI18n, workbenchI18n } from "@ontomato/platform-core/i18n";
 import { panelModuleFor, type DirectPanelMount } from "@ontomato/apps-sdk/direct";
-import { codedPanelTarget } from "../../../../../../packages/platform-shell/src/panel-host";
+import { codedPanelTarget } from "@ontomato/panel-runtime";
 import { components as sdkComponents } from "../../../../../../packages/apps-sdk/src/catalogue";
-import { runPanelModule, useTemplateCompiler } from "../../../../../../packages/platform-web/src/panel-module";
+import { runPanelModule, useTemplateCompiler } from "@ontomato/panel-runtime";
 import memberDetailPanelSource from "../../../../../../packages/builtin-panels/governance/governance-member-detail/panel.json";
 import memberDetailPanelHtml from "../../../../../../packages/builtin-panels/governance/governance-member-detail/panel.html?raw";
 import memberDetailPanelModule from "../../../../../../packages/builtin-panels/governance/governance-member-detail/panel.mjs?raw";

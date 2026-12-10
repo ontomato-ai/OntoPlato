@@ -1,4 +1,4 @@
-<!-- Generated from SDK declarations and panel contracts by pnpm --filter @ontomato/contracts generate:panel-runtime-reference. -->
+<!-- Generated from SDK declarations and panel contracts by pnpm --filter @ontomato/apps-sdk generate:panel-runtime-reference. -->
 # Panel runtime reference
 
 ## Imports

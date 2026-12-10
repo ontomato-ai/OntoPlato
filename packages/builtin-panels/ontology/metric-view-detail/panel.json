@@ -8,13 +8,6 @@
         },
         "deepLink": true
       },
-      "mode": {
-        "type": {
-          "kind": "scalar",
-          "type": "string"
-        },
-        "deepLink": true
-      },
       "activeTab": {
         "type": {
           "kind": "scalar",
@@ -75,8 +68,7 @@
         "component": "ObjectForm",
         "target": "selected",
         "data": {
-          "form": "form",
-          "createForm": "createForm"
+          "form": "form"
         },
         "operation": "platform:MetricView.save",
         "config": {
@@ -201,6 +193,22 @@
         "name": "删除指标",
         "description": "删除选中的指标，确认中说明会连带删掉它的绑定。",
         "id": "builtin-product-de1377ff-5e28-476a-a2fb-3bdaf9a9bbd1"
+      },
+      "permissions": {
+        "component": "ObjectPermissions",
+        "target": "selected",
+        "data": {
+          "detail": "objectPermissions"
+        },
+        "operations": {
+          "change": {
+            "operation": "permissionPolicies.changeObjectPermission",
+            "type": "platform:PermissionPolicy"
+          }
+        },
+        "name": "指标视图权限",
+        "description": "集中查看与管理选中指标视图的本域全员状态与关联对象策略。",
+        "id": "builtin-product-fc0ce6d3-e9da-4ba1-83fd-be14ce019068"
       }
     }
   },
@@ -208,7 +216,6 @@
     "messages": {
       "en": {
         "metricViews.title": "Metric Views",
-        "metricViews.new": "New Metric View",
         "metricViews.back": "Back to metric views",
         "metricViews.saved": "Metric view saved",
         "metricViews.loading": "Loading metric view...",
@@ -231,6 +238,7 @@
         "metricViews.testNoParameters": "This function declares no parameters.",
         "metricViews.tabDefinition": "Definition",
         "metricViews.tabCode": "Code explanation",
+        "metricViews.tabPermissions": "Permissions",
         "metricViews.explainDraft": "Explain draft",
         "metricViews.draftExplainHint": "Run draft explanation to attach a verified code explanation before saving.",
         "metricViews.draftExplainReady": "Draft explanation is ready and will be submitted with Save.",
@@ -252,11 +260,10 @@
         "metricViews.testJsonPlaceholder": "Click \"Test and return JSON\" to inspect the JSON result.",
         "metricViews.testJsonPublishedOnly": "Only published metric views can run JSON execution tests.",
         "metricViews.testInvalidValue": "Invalid JSON value for parameter {name}",
-        "metricViews.testNoDraft": "Open or create a metric first: the test runs the definition this page is editing."
+        "metricViews.testNoDraft": "Open a metric first: the test runs the definition this page is editing."
       },
       "zh-CN": {
         "metricViews.title": "指标视图",
-        "metricViews.new": "新建指标视图",
         "metricViews.back": "返回指标视图",
         "metricViews.saved": "指标视图已保存",
         "metricViews.loading": "正在读取该指标视图…",
@@ -279,6 +286,7 @@
         "metricViews.testNoParameters": "当前函数未声明参数。",
         "metricViews.tabDefinition": "定义",
         "metricViews.tabCode": "代码解释",
+        "metricViews.tabPermissions": "权限",
         "metricViews.explainDraft": "解释当前草稿",
         "metricViews.draftExplainHint": "保存前可先点击「解释当前草稿」生成并附带最新的代码解释凭证。",
         "metricViews.draftExplainReady": "当前草稿已完成解释，点击「保存」时将自动附带解释凭证。",
@@ -300,11 +308,10 @@
         "metricViews.testJsonPlaceholder": "点击「测试并返回 JSON」后在此查看 JSON 结果。",
         "metricViews.testJsonPublishedOnly": "只有已发布的指标视图才能执行 JSON 测试。",
         "metricViews.testInvalidValue": "参数 {name} 不是有效的 JSON 值",
-        "metricViews.testNoDraft": "先打开或新建一个指标：测试使用的是这一页正在编辑的定义。"
+        "metricViews.testNoDraft": "先打开一个指标：测试使用的是这一页正在编辑的定义。"
       },
       "zh-TW": {
         "metricViews.title": "指標檢視",
-        "metricViews.new": "新建指標檢視",
         "metricViews.back": "返回指標檢視",
         "metricViews.saved": "指標檢視已儲存",
         "metricViews.loading": "正在讀取該指標檢視…",
@@ -327,6 +334,7 @@
         "metricViews.testNoParameters": "目前函式未宣告參數。",
         "metricViews.tabDefinition": "定義",
         "metricViews.tabCode": "程式碼解釋",
+        "metricViews.tabPermissions": "權限",
         "metricViews.explainDraft": "解釋目前草稿",
         "metricViews.draftExplainHint": "儲存前可先點擊「解釋目前草稿」以產生並附帶最新的程式碼解釋憑證。",
         "metricViews.draftExplainReady": "目前草稿已完成解釋，點擊「儲存」時將自動附帶解釋憑證。",
@@ -348,11 +356,10 @@
         "metricViews.testJsonPlaceholder": "點擊「測試並回傳 JSON」後在此檢視 JSON 結果。",
         "metricViews.testJsonPublishedOnly": "只有已發布的指標檢視才能執行 JSON 測試。",
         "metricViews.testInvalidValue": "參數 {name} 不是有效的 JSON 值",
-        "metricViews.testNoDraft": "先開啟或新建一個指標：測試使用的是這一頁正在編輯的定義。"
+        "metricViews.testNoDraft": "先開啟一個指標：測試使用的是這一頁正在編輯的定義。"
       },
       "ja": {
         "metricViews.title": "指標ビュー",
-        "metricViews.new": "新しい指標ビュー",
         "metricViews.back": "指標ビュー一覧へ戻る",
         "metricViews.saved": "指標ビューを保存しました",
         "metricViews.loading": "指標ビューを読み込み中…",
@@ -375,6 +382,7 @@
         "metricViews.testNoParameters": "この関数にはパラメータが宣言されていません。",
         "metricViews.tabDefinition": "定義",
         "metricViews.tabCode": "コード解説",
+        "metricViews.tabPermissions": "権限",
         "metricViews.explainDraft": "下書きを解説",
         "metricViews.draftExplainHint": "保存前に「下書きを解説」を実行して、検証済みのコード解説を添付できます。",
         "metricViews.draftExplainReady": "下書きの解説が完了しました。保存時に自動で添付されます。",
@@ -396,11 +404,10 @@
         "metricViews.testJsonPlaceholder": "「テストして JSON を返す」をクリックして JSON 結果を確認してください。",
         "metricViews.testJsonPublishedOnly": "JSON 実行テストは公開済みの指標ビューでのみ実行できます。",
         "metricViews.testInvalidValue": "パラメータ {name} の JSON 値が無効です",
-        "metricViews.testNoDraft": "先に指標を開くか作成してください。テストはこのページで編集中の定義を実行します。"
+        "metricViews.testNoDraft": "先に指標を開いてください。テストはこのページで編集中の定義を実行します。"
       },
       "ar": {
         "metricViews.title": "عروض المقاييس",
-        "metricViews.new": "عرض مقياس جديد",
         "metricViews.back": "العودة إلى عروض المقاييس",
         "metricViews.saved": "تم حفظ عرض المقياس",
         "metricViews.loading": "جارٍ تحميل عرض المقياس…",
@@ -423,6 +430,7 @@
         "metricViews.testNoParameters": "لا تعلن هذه الدالة عن أي معاملات.",
         "metricViews.tabDefinition": "التعريف",
         "metricViews.tabCode": "شرح الشيفرة",
+        "metricViews.tabPermissions": "الصلاحيات",
         "metricViews.explainDraft": "شرح المسودة",
         "metricViews.draftExplainHint": "شغّل شرح المسودة لإرفاق شرح موثّق للشيفرة قبل الحفظ.",
         "metricViews.draftExplainReady": "شرح المسودة جاهز وسيُرسل تلقائيًا عند الحفظ.",
@@ -444,11 +452,10 @@
         "metricViews.testJsonPlaceholder": "انقر على «اختبار وإرجاع JSON» لفحص نتيجة JSON.",
         "metricViews.testJsonPublishedOnly": "يمكن لعروض المقاييس المنشورة فقط تشغيل اختبارات تنفيذ JSON.",
         "metricViews.testInvalidValue": "قيمة JSON غير صالحة للمعامل {name}",
-        "metricViews.testNoDraft": "افتح مقياسًا أو أنشئ مقياسًا أولًا: يشغّل الاختبار التعريف الذي تعدّله هذه الصفحة."
+        "metricViews.testNoDraft": "افتح مقياسًا أولًا: يشغّل الاختبار التعريف الذي تعدّله هذه الصفحة."
       },
       "fr": {
         "metricViews.title": "Vues d'indicateurs",
-        "metricViews.new": "Nouvelle vue d'indicateur",
         "metricViews.back": "Retour aux vues d'indicateurs",
         "metricViews.saved": "Vue d'indicateur enregistrée",
         "metricViews.loading": "Chargement de la vue d'indicateur…",
@@ -471,6 +478,7 @@
         "metricViews.testNoParameters": "Cette fonction ne déclare aucun paramètre.",
         "metricViews.tabDefinition": "Définition",
         "metricViews.tabCode": "Explication du code",
+        "metricViews.tabPermissions": "Autorisations",
         "metricViews.explainDraft": "Expliquer le brouillon",
         "metricViews.draftExplainHint": "Exécutez l'explication du brouillon pour joindre une explication vérifiée du code avant d'enregistrer.",
         "metricViews.draftExplainReady": "L'explication du brouillon est prête et sera soumise lors de l'enregistrement.",
@@ -492,11 +500,10 @@
         "metricViews.testJsonPlaceholder": "Cliquez sur « Tester et retourner du JSON » pour inspecter le résultat JSON.",
         "metricViews.testJsonPublishedOnly": "Seules les vues d'indicateurs publiées peuvent exécuter des tests JSON.",
         "metricViews.testInvalidValue": "Valeur JSON invalide pour le paramètre {name}",
-        "metricViews.testNoDraft": "Ouvrez ou créez d'abord un indicateur : le test exécute la définition en cours d'édition sur cette page."
+        "metricViews.testNoDraft": "Ouvrez d'abord un indicateur : le test exécute la définition en cours d'édition sur cette page."
       },
       "de": {
         "metricViews.title": "Kennzahlansichten",
-        "metricViews.new": "Neue Kennzahlansicht",
         "metricViews.back": "Zurück zu Kennzahlansichten",
         "metricViews.saved": "Kennzahlansicht gespeichert",
         "metricViews.loading": "Kennzahlansicht wird geladen…",
@@ -519,6 +526,7 @@
         "metricViews.testNoParameters": "Diese Funktion deklariert keine Parameter.",
         "metricViews.tabDefinition": "Definition",
         "metricViews.tabCode": "Code-Erklärung",
+        "metricViews.tabPermissions": "Berechtigungen",
         "metricViews.explainDraft": "Entwurf erklären",
         "metricViews.draftExplainHint": "Führen Sie die Entwurfserklärung aus, um vor dem Speichern eine geprüfte Code-Erklärung anzuhängen.",
         "metricViews.draftExplainReady": "Die Entwurfserklärung ist bereit und wird beim Speichern übermittelt.",
@@ -540,11 +548,10 @@
         "metricViews.testJsonPlaceholder": "Klicken Sie auf „Testen und JSON zurückgeben“, um das JSON-Ergebnis zu prüfen.",
         "metricViews.testJsonPublishedOnly": "Nur veröffentlichte Kennzahlansichten können JSON-Ausführungstests durchführen.",
         "metricViews.testInvalidValue": "Ungültiger JSON-Wert für Parameter {name}",
-        "metricViews.testNoDraft": "Öffnen oder erstellen Sie zuerst eine Kennzahl: Der Test führt die auf dieser Seite bearbeitete Definition aus."
+        "metricViews.testNoDraft": "Öffnen Sie zuerst eine Kennzahl: Der Test führt die auf dieser Seite bearbeitete Definition aus."
       },
       "it": {
         "metricViews.title": "Viste metriche",
-        "metricViews.new": "Nuova vista metrica",
         "metricViews.back": "Torna alle viste metriche",
         "metricViews.saved": "Vista metrica salvata",
         "metricViews.loading": "Caricamento vista metrica…",
@@ -567,6 +574,7 @@
         "metricViews.testNoParameters": "Questa funzione non dichiara alcun parametro.",
         "metricViews.tabDefinition": "Definizione",
         "metricViews.tabCode": "Spiegazione codice",
+        "metricViews.tabPermissions": "Autorizzazioni",
         "metricViews.explainDraft": "Spiega bozza",
         "metricViews.draftExplainHint": "Esegui la spiegazione della bozza per allegare una spiegazione verificata del codice prima di salvare.",
         "metricViews.draftExplainReady": "La spiegazione della bozza è pronta e verrà inviata al salvataggio.",
@@ -588,7 +596,7 @@
         "metricViews.testJsonPlaceholder": "Fai clic su \"Testa e restituisci JSON\" per esaminare il risultato JSON.",
         "metricViews.testJsonPublishedOnly": "Solo le viste metriche pubblicate possono eseguire test JSON.",
         "metricViews.testInvalidValue": "Valore JSON non valido per il parametro {name}",
-        "metricViews.testNoDraft": "Apri o crea prima una metrica: il test esegue la definizione in modifica in questa pagina."
+        "metricViews.testNoDraft": "Apri prima una metrica: il test esegue la definizione in modifica in questa pagina."
       }
     }
   }

@@ -4,7 +4,9 @@
   "version": "1.1.2",
   "type": "module",
   "exports": {
+    "./clients": "./src/clients/index.ts",
     "./direct": "./src/direct.ts",
+    "./direct-host": "./src/direct-host.ts",
     "./sdk": "./src/entries/sdk.ts",
     "./ui": "./src/entries/ui.ts",
     "./base": "./src/entries/base.ts",
@@ -18,7 +20,9 @@
     "./echarts": "./src/entries/echarts.js"
   },
   "scripts": {
-    "test": "node --test '*.node-test.mjs' 'examples/**/*.node-test.mjs' 'src/**/*.node-test.mjs'",
+    "test": "node --test '*.node-test.mjs' 'examples/**/*.node-test.mjs' 'src/**/*.node-test.mjs' && node --import tsx scripts/panel-runtime-reference.mjs --check",
+    "generate:panel-runtime-reference": "node --import tsx scripts/panel-runtime-reference.mjs",
+    "check:panel-runtime-reference": "node --import tsx scripts/panel-runtime-reference.mjs --check",
     "typecheck": "vue-tsc --noEmit"
   },
   "dependencies": {
@@ -26,10 +30,8 @@
     "@ontomato/contracts": "workspace:*",
     "@ontomato/design-tokens": "workspace:*",
     "@ontomato/foundation-ui": "workspace:*",
-    "@ontomato/ontology-manager": "workspace:*",
-    "@ontomato/platform-schedules": "workspace:*",
-    "@ontomato/platform-shell": "workspace:*",
-    "@ontomato/workbench-ui": "workspace:*",
+    "@ontomato/panel-runtime": "workspace:*",
+    "@ontomato/platform-core": "workspace:*",
     "echarts": "6.0.0",
     "element-plus": "2.13.6",
     "vue": "3.5.30",
@@ -38,9 +40,11 @@
   "devDependencies": {
     "@types/node": "22.19.15",
     "@vitejs/plugin-vue": "5.2.4",
+    "tsx": "4.21.0",
     "typescript": "5.9.3",
     "vite": "5.4.21",
     "vue-component-meta": "3.2.6",
-    "vue-tsc": "3.2.6"
+    "vue-tsc": "3.2.6",
+    "zod-to-json-schema": "3.25.2"
   }
 }

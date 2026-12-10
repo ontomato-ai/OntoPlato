@@ -1,6 +1,6 @@
 <!--
-  Workflows catalog panel: full-width table with inline row actions and three modals
-  (read-only definition view, create workflow draft form, and effective capability grants audit).
+  Workflows catalog panel: full-width table with inline row actions and two modals
+  (read-only definition view and effective capability grants audit).
   All reads and writes flow through declared platform:Workflow projections and operations.
 -->
 <style>
@@ -107,6 +107,28 @@
     display: flex;
     justify-content: flex-end;
     margin-bottom: var(--spacing-sm);
+  }
+  .wf-view-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--spacing-xs);
+    margin-bottom: var(--spacing-md);
+    border-bottom: 1px solid var(--sdk-border-color);
+  }
+  .wf-view-tab {
+    padding: var(--spacing-xs) var(--spacing-sm);
+    border: none;
+    border-bottom: 2px solid transparent;
+    background: none;
+    cursor: pointer;
+    color: var(--sdk-text-color-regular);
+    font: inherit;
+    font-size: var(--text-sm);
+  }
+  .wf-view-tab[aria-selected="true"] {
+    border-bottom-color: var(--sdk-color-primary);
+    color: var(--brand-link);
+    font-weight: var(--font-semibold);
   }
   .wf-graph-meta {
     display: flex;
@@ -402,10 +424,31 @@
       destroy-on-close
     >
       <div v-if="viewDialogOpen" :key="viewingKey" class="wf-dialog-body">
-        <div v-if="viewRevision === 'draft'" class="wf-view-toolbar" data-workflow-draft-actions>
-          <projection slot="publishDraft" @done="onDraftPublished"></projection>
+        <div class="wf-view-tabs" role="tablist">
+          <button
+            type="button"
+            class="wf-view-tab"
+            role="tab"
+            :aria-selected="viewTab === 'graph'"
+            @click="viewTab = 'graph'"
+          >
+            {{ t('graph.title') }}
+          </button>
+          <button
+            type="button"
+            class="wf-view-tab"
+            role="tab"
+            :aria-selected="viewTab === 'permissions'"
+            @click="viewTab = 'permissions'"
+          >
+            {{ t('tab.permissions') }}
+          </button>
         </div>
-        <div class="wf-graph-shell" data-workflow-graph>
+        <template v-if="viewTab === 'graph'">
+          <div v-if="viewRevision === 'draft'" class="wf-view-toolbar" data-workflow-draft-actions>
+            <projection slot="publishDraft" @done="onDraftPublished"></projection>
+          </div>
+          <div class="wf-graph-shell" data-workflow-graph>
           <div class="wf-graph-meta">
             <sdk-tag size="small" effect="light" :type="viewRevision === 'draft' ? 'warning' : 'info'">
               {{ viewSourceText }}
@@ -487,6 +530,10 @@
         <section v-if="workflowGraph?.description" class="wf-workflow-description">
           <h4>{{ t('view.description') }}</h4>
           <p>{{ workflowGraph.description }}</p>
+        </section>
+        </template>
+        <section v-else-if="viewTab === 'permissions'" data-tab="permissions">
+          <projection slot="permissions"></projection>
         </section>
       </div>
     </sdk-dialog>

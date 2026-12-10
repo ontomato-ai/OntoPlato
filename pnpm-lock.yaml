@@ -140,24 +140,24 @@ importers:
       '@ontomato/markdown':
         specifier: workspace:*
         version: link:../../packages/markdown
-      '@ontomato/ontology-manager':
+      '@ontomato/panel-runtime':
         specifier: workspace:*
-        version: link:../../packages/ontology-manager
+        version: link:../../packages/panel-runtime
       '@ontomato/platform-admin':
         specifier: workspace:*
         version: link:../../packages/platform-admin
       '@ontomato/platform-auth':
         specifier: workspace:*
         version: link:../../packages/platform-auth
+      '@ontomato/platform-core':
+        specifier: workspace:*
+        version: link:../../packages/platform-core
       '@ontomato/platform-shell':
         specifier: workspace:*
         version: link:../../packages/platform-shell
       '@ontomato/platform-web':
         specifier: workspace:*
         version: link:../../packages/platform-web
-      '@ontomato/workbench-ui':
-        specifier: workspace:*
-        version: link:../../packages/workbench-ui
       '@types/express':
         specifier: 4.17.25
         version: 4.17.25
@@ -337,18 +337,12 @@ importers:
       '@ontomato/foundation-ui':
         specifier: workspace:*
         version: link:../foundation-ui
-      '@ontomato/ontology-manager':
+      '@ontomato/panel-runtime':
         specifier: workspace:*
-        version: link:../ontology-manager
-      '@ontomato/platform-schedules':
+        version: link:../panel-runtime
+      '@ontomato/platform-core':
         specifier: workspace:*
-        version: link:../platform-schedules
-      '@ontomato/platform-shell':
-        specifier: workspace:*
-        version: link:../platform-shell
-      '@ontomato/workbench-ui':
-        specifier: workspace:*
-        version: link:../workbench-ui
+        version: link:../platform-core
       echarts:
         specifier: 6.0.0
         version: 6.0.0
@@ -368,6 +362,9 @@ importers:
       '@vitejs/plugin-vue':
         specifier: 5.2.4
         version: 5.2.4(vite@5.4.21(@types/node@22.19.15))(vue@3.5.30(typescript@5.9.3))
+      tsx:
+        specifier: 4.21.0
+        version: 4.21.0
       typescript:
         specifier: 5.9.3
         version: 5.9.3
@@ -380,6 +377,9 @@ importers:
       vue-tsc:
         specifier: 3.2.6
         version: 3.2.6(typescript@5.9.3)
+      zod-to-json-schema:
+        specifier: 3.25.2
+        version: 3.25.2(zod@4.6.6)
 
   packages/builtin-panels: {}
 
@@ -455,6 +455,9 @@ importers:
       '@ontomato/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@ontomato/design-tokens':
+        specifier: workspace:*
+        version: link:../design-tokens
       '@ontomato/markdown':
         specifier: workspace:*
         version: link:../markdown
@@ -464,6 +467,9 @@ importers:
       echarts:
         specifier: 6.0.0
         version: 6.0.0
+      lucide-vue-next:
+        specifier: 1.0.0
+        version: 1.0.0(vue@3.5.30(typescript@5.9.3))
       markstream-vue:
         specifier: 2.0.19
         version: 2.0.19(katex@0.16.44)(mermaid@11.14.0)(vue-i18n@10.0.8(vue@3.5.30(typescript@5.9.3)))(vue@3.5.30(typescript@5.9.3))
@@ -515,17 +521,32 @@ importers:
         specifier: 4.6.6
         version: 4.6.6
 
-  packages/ontology-manager:
+  packages/panel-runtime:
     dependencies:
+      '@ontomato/agent-shell-ui':
+        specifier: workspace:*
+        version: link:../agent-shell-ui
       '@ontomato/contracts':
         specifier: workspace:*
         version: link:../contracts
-      '@ontomato/platform-shell':
+      '@ontomato/design-tokens':
         specifier: workspace:*
-        version: link:../platform-shell
-      lucide-vue-next:
-        specifier: 1.0.0
-        version: 1.0.0(vue@3.5.30(typescript@5.9.3))
+        version: link:../design-tokens
+      '@ontomato/foundation-ui':
+        specifier: workspace:*
+        version: link:../foundation-ui
+      '@ontomato/platform-core':
+        specifier: workspace:*
+        version: link:../platform-core
+      '@vue/compiler-dom':
+        specifier: 3.5.30
+        version: 3.5.30
+      element-plus:
+        specifier: 2.13.6
+        version: 2.13.6(typescript@5.9.3)(vue@3.5.30(typescript@5.9.3))
+      parse5:
+        specifier: 8.0.1
+        version: 8.0.1
       vue:
         specifier: 3.5.30
         version: 3.5.30(typescript@5.9.3)
@@ -536,12 +557,18 @@ importers:
         specifier: 5.0.4
         version: 5.0.4(@vue/compiler-sfc@3.5.30)(pinia@3.0.4(typescript@5.9.3)(vue@3.5.30(typescript@5.9.3)))(vue@3.5.30(typescript@5.9.3))
     devDependencies:
+      '@ontomato/builtin-panels':
+        specifier: workspace:*
+        version: link:../builtin-panels
       '@types/node':
         specifier: 22.19.15
         version: 22.19.15
       '@vitejs/plugin-vue':
         specifier: 5.2.4
         version: 5.2.4(vite@5.4.21(@types/node@22.19.15))(vue@3.5.30(typescript@5.9.3))
+      '@vue/test-utils':
+        specifier: 2.5.1
+        version: 2.5.1(@vue/compiler-dom@3.5.30)(@vue/server-renderer@3.5.30(vue@3.5.30(typescript@5.9.3)))(vue@3.5.30(typescript@5.9.3))
       happy-dom:
         specifier: 20.14.3
         version: 20.14.3
@@ -630,9 +657,6 @@ importers:
       '@ontomato/contracts':
         specifier: workspace:*
         version: link:../contracts
-      '@ontomato/platform-shell':
-        specifier: workspace:*
-        version: link:../platform-shell
       jsencrypt:
         specifier: 3.5.4
         version: 3.5.4
@@ -647,35 +671,26 @@ importers:
         specifier: 1.6.0
         version: 1.6.0(@types/node@22.19.15)(happy-dom@20.14.3)(jsdom@30.1.3)
 
-  packages/platform-schedules:
+  packages/platform-core:
     dependencies:
+      '@ontomato/agent-shell-ui':
+        specifier: workspace:*
+        version: link:../agent-shell-ui
       '@ontomato/contracts':
         specifier: workspace:*
         version: link:../contracts
-      '@ontomato/design-tokens':
+      '@ontomato/platform-auth':
         specifier: workspace:*
-        version: link:../design-tokens
-      '@ontomato/foundation-ui':
-        specifier: workspace:*
-        version: link:../foundation-ui
+        version: link:../platform-auth
       element-plus:
         specifier: 2.13.6
         version: 2.13.6(typescript@5.9.3)(vue@3.5.30(typescript@5.9.3))
-      lucide-vue-next:
-        specifier: 1.0.0
-        version: 1.0.0(vue@3.5.30(typescript@5.9.3))
       vue:
         specifier: 3.5.30
         version: 3.5.30(typescript@5.9.3)
       vue-i18n:
         specifier: 10.0.8
         version: 10.0.8(vue@3.5.30(typescript@5.9.3))
-      zod:
-        specifier: 3.25.76
-        version: 3.25.76
-      zod-to-json-schema:
-        specifier: 3.25.2
-        version: 3.25.2(zod@3.25.76)
     devDependencies:
       '@types/node':
         specifier: 22.19.15
@@ -683,9 +698,6 @@ importers:
       '@vitejs/plugin-vue':
         specifier: 5.2.4
         version: 5.2.4(vite@5.4.21(@types/node@22.19.15))(vue@3.5.30(typescript@5.9.3))
-      '@vue/test-utils':
-        specifier: 2.5.1
-        version: 2.5.1(@vue/compiler-dom@3.5.30)(@vue/server-renderer@3.5.30(vue@3.5.30(typescript@5.9.3)))(vue@3.5.30(typescript@5.9.3))
       happy-dom:
         specifier: 20.14.3
         version: 20.14.3
@@ -713,13 +725,7 @@ importers:
       lucide-vue-next:
         specifier: 1.0.0
         version: 1.0.0(vue@3.5.30(typescript@5.9.3))
-      parse5:
-        specifier: 8.0.1
-        version: 8.0.1
     devDependencies:
-      '@ontomato/builtin-panels':
-        specifier: workspace:*
-        version: link:../builtin-panels
       '@ontomato/design-tokens':
         specifier: workspace:*
         version: link:../design-tokens
@@ -771,27 +777,27 @@ importers:
       '@ontomato/foundation-ui':
         specifier: workspace:*
         version: link:../foundation-ui
-      '@ontomato/ontology-manager':
+      '@ontomato/panel-runtime':
         specifier: workspace:*
-        version: link:../ontology-manager
+        version: link:../panel-runtime
       '@ontomato/platform-admin':
         specifier: workspace:*
         version: link:../platform-admin
-      '@ontomato/platform-schedules':
+      '@ontomato/platform-auth':
         specifier: workspace:*
-        version: link:../platform-schedules
+        version: link:../platform-auth
+      '@ontomato/platform-core':
+        specifier: workspace:*
+        version: link:../platform-core
       '@ontomato/platform-shell':
         specifier: workspace:*
         version: link:../platform-shell
-      '@ontomato/workbench-ui':
-        specifier: workspace:*
-        version: link:../workbench-ui
-      '@vue/compiler-dom':
-        specifier: 3.5.30
-        version: 3.5.30
       element-plus:
         specifier: 2.13.6
         version: 2.13.6(typescript@5.9.3)(vue@3.5.30(typescript@5.9.3))
+      lucide-vue-next:
+        specifier: 1.0.0
+        version: 1.0.0(vue@3.5.30(typescript@5.9.3))
       pinia:
         specifier: 3.0.4
         version: 3.0.4(typescript@5.9.3)(vue@3.5.30(typescript@5.9.3))
@@ -804,6 +810,9 @@ importers:
       vue-router:
         specifier: 5.0.4
         version: 5.0.4(@vue/compiler-sfc@3.5.30)(pinia@3.0.4(typescript@5.9.3)(vue@3.5.30(typescript@5.9.3)))(vue@3.5.30(typescript@5.9.3))
+      zod:
+        specifier: 3.25.76
+        version: 3.25.76
     devDependencies:
       '@ontomato/builtin-panels':
         specifier: workspace:*
@@ -820,9 +829,6 @@ importers:
       happy-dom:
         specifier: 20.14.3
         version: 20.14.3
-      lucide-vue-next:
-        specifier: 1.0.0
-        version: 1.0.0(vue@3.5.30(typescript@5.9.3))
       typescript:
         specifier: 5.9.3
         version: 5.9.3
@@ -915,9 +921,6 @@ importers:
       '@ontomato/markdown':
         specifier: workspace:*
         version: link:../markdown
-      '@ontomato/platform-schedules':
-        specifier: workspace:*
-        version: link:../platform-schedules
       '@ontomato/service-logging':
         specifier: workspace:*
         version: link:../service-logging
@@ -1003,73 +1006,6 @@ importers:
       vitest:
         specifier: 1.6.0
         version: 1.6.0(@types/node@22.19.15)(happy-dom@20.14.3)(jsdom@30.1.3)
-
-  packages/workbench-ui:
-    dependencies:
-      '@ontomato/agent-shell-ui':
-        specifier: workspace:*
-        version: link:../agent-shell-ui
-      '@ontomato/contracts':
-        specifier: workspace:*
-        version: link:../contracts
-      '@ontomato/design-tokens':
-        specifier: workspace:*
-        version: link:../design-tokens
-      '@ontomato/foundation-ui':
-        specifier: workspace:*
-        version: link:../foundation-ui
-      '@ontomato/platform-auth':
-        specifier: workspace:*
-        version: link:../platform-auth
-      '@ontomato/platform-schedules':
-        specifier: workspace:*
-        version: link:../platform-schedules
-      '@ontomato/platform-shell':
-        specifier: workspace:*
-        version: link:../platform-shell
-      element-plus:
-        specifier: 2.13.6
-        version: 2.13.6(typescript@5.9.3)(vue@3.5.30(typescript@5.9.3))
-      lucide-vue-next:
-        specifier: 1.0.0
-        version: 1.0.0(vue@3.5.30(typescript@5.9.3))
-      vue:
-        specifier: 3.5.30
-        version: 3.5.30(typescript@5.9.3)
-      vue-i18n:
-        specifier: 10.0.8
-        version: 10.0.8(vue@3.5.30(typescript@5.9.3))
-      vue-router:
-        specifier: 5.0.4
-        version: 5.0.4(@vue/compiler-sfc@3.5.30)(pinia@3.0.4(typescript@5.9.3)(vue@3.5.30(typescript@5.9.3)))(vue@3.5.30(typescript@5.9.3))
-      zod:
-        specifier: 3.25.76
-        version: 3.25.76
-    devDependencies:
-      '@ontomato/platform-web':
-        specifier: workspace:*
-        version: link:../platform-web
-      '@vitejs/plugin-vue':
-        specifier: 5.2.4
-        version: 5.2.4(vite@5.4.21(@types/node@22.19.15))(vue@3.5.30(typescript@5.9.3))
-      '@vue/test-utils':
-        specifier: 2.5.1
-        version: 2.5.1(@vue/compiler-dom@3.5.30)(@vue/server-renderer@3.5.30(vue@3.5.30(typescript@5.9.3)))(vue@3.5.30(typescript@5.9.3))
-      happy-dom:
-        specifier: 20.14.3
-        version: 20.14.3
-      typescript:
-        specifier: 5.9.3
-        version: 5.9.3
-      vite:
-        specifier: 5.4.21
-        version: 5.4.21(@types/node@22.19.15)
-      vitest:
-        specifier: 1.6.0
-        version: 1.6.0(@types/node@22.19.15)(happy-dom@20.14.3)(jsdom@30.1.3)
-      vue-tsc:
-        specifier: 3.2.6
-        version: 3.2.6(typescript@5.9.3)
 
 packages:
 
@@ -3571,6 +3507,7 @@ packages:
   glob@13.0.6:
     resolution: {integrity: sha512-Wjlyrolmm8uDpm/ogGyXZXb1Z+Ca2B8NbJwqBVg0axK9GbBeoS7yGV6vjXnYdGm6X53iehEuxxbyiKp8QmN4Vw==}
     engines: {node: 18 || 20 || >=22}
+    deprecated: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
 
   globals@17.4.0:
     resolution: {integrity: sha512-hjrNztw/VajQwOLsMNT1cbJiH2muO3OROCHnbehc8eY5JyD2gqz4AcMHPqgaOR59DjgUjYAYLeH699g/eWi2jw==}

@@ -34,7 +34,11 @@ class AuthorizationPoliciesTest {
     private final MetricViewDao metrics = mock(MetricViewDao.class);
     private final ManagementOperations operations = new ManagementOperations(List.of(
             new AuthorizationPolicies.Operations(),
-            () -> List.of(new ManagementOperations.Operation("mcp.services.list", "List MCP services", ManagementOperations.Access.READ))));
+            () -> List.of(
+                    new ManagementOperations.Operation("mcp.services.list", "List MCP services",
+                            ManagementOperations.Access.READ),
+                    new ManagementOperations.Operation("production-environment.publish", "Publish production",
+                            ManagementOperations.Access.CHANGE))));
     private final AuthorizationService authorization = new AuthorizationService(
             subjects, store, operations, mock(MemberCapabilityGrantLookup.class), mock(UserPermissionSvc.class));
     private final AuthorizationPolicies policies = new AuthorizationPolicies(store, operations, authorization, actions, admin, null, metrics, null);
@@ -55,7 +59,8 @@ class AuthorizationPoliciesTest {
                 new RoleResolution(Set.of("viewer-role"), Set.of("viewer-role"), List.of(), Set.of(), Map.of(), false));
         when(store.policies(DOMAIN, Set.of("viewer-role"))).thenReturn(
                 List.of(new PolicyRef("viewer-role", "mgmt-read", PolicyKind.MANAGEMENT)));
-        when(store.managementOperations(DOMAIN, Set.of("mgmt-read"))).thenReturn(Set.of(AuthorizationPolicies.READ));
+        when(store.managementGroups(DOMAIN, Set.of("mgmt-read")))
+                .thenReturn(Map.of("authorization", ManagementOperations.Access.READ));
         readOnlyCtx = authorization.resolveSubject(viewerIdentity);
     }
 
@@ -64,7 +69,7 @@ class AuthorizationPoliciesTest {
         var fixture = openingCandidates();
         var borrower = new SubjectContext(readOnlyCtx.identity(), readOnlyCtx.roles(), Map.of(),
                 Set.of("borrowed-use"), readOnlyCtx.managementPolicyIds());
-        when(store.objectGrants(fixture.metric().target(), Verb.USE, borrower.objectPolicyIds()))
+        when(store.objectGrantsForVerbs(fixture.metric().target(), Set.of(Verb.USE, Verb.EDIT), borrower.objectPolicyIds()))
                 .thenReturn(List.of(new ObjectGrant("borrowed-use", fixture.metric().target(), Verb.USE, null)));
         assertTrue(authorization.decide(borrower, new ObjectAccess(fixture.metric().target(), Verb.USE,
                 new OwnerFacts("someone-else", DefinitionState.PUBLISHED))).allowed());
@@ -82,7 +87,8 @@ class AuthorizationPoliciesTest {
     @Test
     void firstOpeningWithGovernanceChangeGrantsTheSameTree() {
         var fixture = openingCandidates();
-        when(store.managementOperations(DOMAIN, readOnlyCtx.managementPolicyIds())).thenReturn(Set.of(AuthorizationPolicies.CHANGE));
+        when(store.managementGroups(DOMAIN, readOnlyCtx.managementPolicyIds()))
+                .thenReturn(Map.of("authorization", ManagementOperations.Access.CHANGE));
         var receipt = policies.grantInitialEntries(readOnlyCtx, Set.of(fixture.entry().id()), fixture.candidates(),
                 Map.of(fixture.entry().id(), "13"));
 
@@ -121,28 +127,43 @@ class AuthorizationPoliciesTest {
     }
 
     @Test
-    void listsCatalogAndReplacesManagementOperationsAtomically() {
-        assertEquals(
-                List.of(AuthorizationPolicies.CHANGE, AuthorizationPolicies.READ, "mcp.services.list"),
-                policies.managementCatalog().stream().map(ManagementOperations.Operation::id).toList());
+    void listsGroupCatalogAndReplacesManagementGroupsAtomically() {
+        var catalog = policies.managementGroupCatalog(GovernancePanelCopy.of("en"));
+        assertEquals(List.of("authorization", "mcp", "production-environment"),
+                catalog.stream().map(AuthorizationPolicies.ManagementGroupCatalogEntry::groupId).toList());
+        assertEquals(List.of(ManagementOperations.Access.READ, ManagementOperations.Access.CHANGE),
+                catalog.get(0).levels());
+        assertEquals(List.of(ManagementOperations.Access.READ), catalog.get(1).levels());
+        assertEquals(List.of(ManagementOperations.Access.CHANGE), catalog.get(2).levels());
 
-        when(store.managementOperations(DOMAIN, Set.of(POLICY)))
-                .thenReturn(Set.of(AuthorizationPolicies.READ, "mcp.services.list"));
+        when(store.managementGroups(DOMAIN, Set.of(POLICY))).thenReturn(Map.of(
+                "authorization", ManagementOperations.Access.READ,
+                "mcp", ManagementOperations.Access.READ));
 
-        assertEquals(Set.of(AuthorizationPolicies.READ, "mcp.services.list"),
-                policies.listManagementOperations(readOnlyCtx, POLICY));
+        assertEquals(Map.of(
+                "authorization", ManagementOperations.Access.READ,
+                "mcp", ManagementOperations.Access.READ),
+                policies.listManagementGroups(readOnlyCtx, POLICY));
 
-        policies.replaceManagementOperations(adminCtx, POLICY, Set.of(AuthorizationPolicies.READ, AuthorizationPolicies.CHANGE));
-        verify(store).revokeManagement(DOMAIN, POLICY, "mcp.services.list");
-        verify(store).grantManagement(DOMAIN, POLICY, AuthorizationPolicies.CHANGE);
-        verify(store, never()).revokeManagement(DOMAIN, POLICY, AuthorizationPolicies.READ);
-        verify(store, never()).grantManagement(DOMAIN, POLICY, AuthorizationPolicies.READ);
+        policies.replaceManagementGroups(adminCtx, POLICY, Map.of(
+                "authorization", ManagementOperations.Access.CHANGE));
+        verify(store).revokeManagementGroup(DOMAIN, POLICY, "mcp");
+        verify(store).grantManagementGroup(DOMAIN, POLICY, "authorization", ManagementOperations.Access.CHANGE);
+        verify(store, never()).revokeManagementGroup(DOMAIN, POLICY, "authorization");
 
-        assertThrows(IllegalArgumentException.class,
-                () -> policies.replaceManagementOperations(adminCtx, POLICY, Set.of("unknown.op")));
+        assertEquals(HttpStatus.BAD_REQUEST, assertThrows(ResponseStatusException.class,
+                () -> policies.replaceManagementGroups(adminCtx, POLICY,
+                        Map.of("unknown-group", ManagementOperations.Access.READ))).getStatusCode());
+        assertEquals(HttpStatus.BAD_REQUEST, assertThrows(ResponseStatusException.class,
+                () -> policies.replaceManagementGroups(adminCtx, POLICY,
+                        Map.of("mcp", ManagementOperations.Access.CHANGE))).getStatusCode());
+        assertEquals(HttpStatus.BAD_REQUEST, assertThrows(ResponseStatusException.class,
+                () -> policies.replaceManagementGroups(adminCtx, POLICY,
+                        Map.of("production-environment", ManagementOperations.Access.READ))).getStatusCode());
 
         var forbidden = assertThrows(ResponseStatusException.class,
-                () -> policies.replaceManagementOperations(readOnlyCtx, POLICY, Set.of(AuthorizationPolicies.READ)));
+                () -> policies.replaceManagementGroups(readOnlyCtx, POLICY,
+                        Map.of("authorization", ManagementOperations.Access.READ)));
         assertEquals(HttpStatus.FORBIDDEN, forbidden.getStatusCode());
     }
 
@@ -169,8 +190,9 @@ class AuthorizationPoliciesTest {
 
         policies.replaceObjectGrants(adminCtx, POLICY, List.of(keptAgentUse, newEntry, agentView, createAgent, scopedAction));
 
+        // Ladder normalization keeps only the highest explicit tier (VIEW) for agent-1, revoking the lower USE.
         verify(store).revokeObject(oldEntry);
-        verify(store, never()).revokeObject(keptAgentUse);
+        verify(store).revokeObject(keptAgentUse);
         verify(store, never()).grantObject(keptAgentUse);
         verify(store).grantObject(newEntry);
         verify(store).grantObject(agentView);

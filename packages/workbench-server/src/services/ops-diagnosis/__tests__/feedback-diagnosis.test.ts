@@ -28,12 +28,12 @@ vi.mock("../../product-panels/application-use", async importOriginal => ({
   ...await importOriginal<typeof import("../../product-panels/application-use")>(),
   requirePanelEntry: mocks.requirePanelEntry,
 }));
-vi.mock("../../product-panels/agent-definition-operations", async importOriginal => ({
-  ...await importOriginal<typeof import("../../product-panels/agent-definition-operations")>(),
+vi.mock("../../assistant/definition-operation-owner", async importOriginal => ({
+  ...await importOriginal<typeof import("../../assistant/definition-operation-owner")>(),
   createPanelAgentSession: mocks.createPanelAgentSession,
 }));
-vi.mock("../../product-panels/agent-session-panel", async importOriginal => ({
-  ...await importOriginal<typeof import("../../product-panels/agent-session-panel")>(),
+vi.mock("../../assistant/session-operation-owner", async importOriginal => ({
+  ...await importOriginal<typeof import("../../assistant/session-operation-owner")>(),
   sendSessionMessage: mocks.sendSessionMessage,
 }));
 
@@ -41,6 +41,7 @@ const feedbackId = "0b8c1d1e-58c6-4c0e-9c55-0c7f7a2b1e01";
 const ratedSessionId = "6a1f0e3c-2d4b-4b8e-a1c9-5e7d9f0b2c3d";
 const ratedRunId = "9e2d4c6b-8a0f-4e1d-b3c5-7f9a1b2d4e6f";
 const diagnosisSessionId = "3c5e7a9b-1d2f-4a6c-8e0b-2d4f6a8c0e1a";
+const intentId = "5d7f9b1c-3e5a-4c7e-9a1b-3d5f7b9c1e3a";
 const doctor = { id: "doctor", domain_id: "domain-a", owner_id: null, enabled: true } as NonNullable<Awaited<ReturnType<typeof assistantStore.opsDiagnosis>>>;
 const target = { kind: "object" as const, objectType: FEEDBACK_RECORD, primaryKey: feedbackId };
 const diagnose = () => panelServerOperation(DIAGNOSE_FEEDBACK) as Extract<PanelWriteServerOperation, { targetType: string }>;
@@ -56,16 +57,13 @@ beforeEach(() => {
   mocks.selectFeedbackRows.mockResolvedValue({
     rows: [{ id: feedbackId, threadId: ratedSessionId, runId: ratedRunId, turnKey: `turn.${ratedSessionId}.1` }],
   });
-  mocks.createPanelAgentSession.mockResolvedValue({
-    kind: "success", data: { sessionId: diagnosisSessionId }, created: { objectType: AGENT_SESSION, primaryKey: diagnosisSessionId },
-  });
+  mocks.createPanelAgentSession.mockResolvedValue({ kind: "success", data: { sessionId: diagnosisSessionId } });
   mocks.sendSessionMessage.mockResolvedValue({ kind: "success", data: {} });
   vi.spyOn(assistantStore, "opsDiagnosis").mockResolvedValue(doctor);
 });
 
 it("diagnoses the rated run of the feedback record in a new session of the domain's diagnosis agent", async () => {
   const host = makeHost();
-  const intentId = "intent-1";
 
   const outcome = await diagnose().execute(host, target, {}, intentId);
 
@@ -79,17 +77,33 @@ it("diagnoses the rated run of the feedback record in a new session of the domai
     { ...host.executor.owner, ...host.executor.credentials },
   );
   expect(mocks.createPanelAgentSession).toHaveBeenCalledWith(
-    host, { kind: "object", objectType: AGENT_DEFINITION, primaryKey: doctor.id }, {}, intentId);
+    host, { kind: "object", objectType: AGENT_DEFINITION, primaryKey: doctor.id }, {}, intentId, expect.any(String));
   expect(mocks.sendSessionMessage).toHaveBeenCalledWith(
     host, { kind: "object", objectType: AGENT_SESSION, primaryKey: diagnosisSessionId },
     { message: `Diagnose this Turn (sessionId: ${ratedSessionId}, runId: ${ratedRunId}).` }, intentId);
-  expect(outcome).toMatchObject({ kind: "success", data: { sessionId: diagnosisSessionId } });
+  expect(outcome).toEqual({
+    kind: "success", data: { sessionId: diagnosisSessionId },
+    created: { objectType: AGENT_SESSION, primaryKey: diagnosisSessionId },
+  });
+});
+
+it("creates the session and sends its first turn under separate keys that a repeated intent keeps", async () => {
+  await diagnose().execute(makeHost(), target, {}, intentId);
+  await diagnose().execute(makeHost(), target, {}, intentId);
+  await diagnose().execute(makeHost(), target, {}, "7e9a1c3d-5f7b-4d9e-8b2c-4e6a8c0e2f4b");
+
+  const [sessionKey, repeatedSessionKey, otherSessionKey] = mocks.createPanelAgentSession.mock.calls.map(call => call[4]);
+  const [runKey, repeatedRunKey] = mocks.sendSessionMessage.mock.calls.map(call => call[3]);
+  // The runtime admits sessions and runs under one key space.
+  expect(sessionKey).not.toBe(runKey);
+  expect([repeatedSessionKey, repeatedRunKey]).toEqual([sessionKey, runKey]);
+  expect(otherSessionKey).not.toBe(sessionKey);
 });
 
 it("creates no session when the rated run cannot be resolved as the initiator", async () => {
   mocks.resolveDiagnosisEvidence.mockRejectedValue(new HttpError(404, "Turn not found", "NOT_FOUND"));
 
-  const outcome = await diagnose().execute(makeHost(), target, {}, "intent-2");
+  const outcome = await diagnose().execute(makeHost(), target, {}, intentId);
 
   expect(outcome).toMatchObject({ kind: "refusal", code: "NOT_FOUND" });
   expect(mocks.createPanelAgentSession).not.toHaveBeenCalled();

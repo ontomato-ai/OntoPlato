@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp, defineComponent, h, nextTick, ref } from "vue";
 import { createI18n } from "vue-i18n";
 import ElementPlus from "element-plus";
-import publicEn from "@ontomato/workbench-ui/locales/en";
-import { englishMessages, managerMessageTree } from "@ontomato/ontology-manager/i18n";
+import publicEn from "@ontomato/platform-core/locales/en";
+import { englishMessages, managerMessageTree } from "@ontomato/platform-core/ontology-i18n";
 import type { DirectPanelManifest } from "@ontomato/contracts/panel-manifest";
 import type { DirectProjection } from "@ontomato/contracts/product-panels";
 import type { ProductPanelReadResponse } from "@ontomato/contracts/panel-host";
@@ -22,9 +22,9 @@ import type {
   GraphCanvasNodeViewportBox,
   GraphCanvasStyleOverrides,
 } from "@ontomato/foundation-ui/graph/g6";
-import { createDirectPanelInstance } from "../../../../../packages/apps-sdk/src/panel/direct";
-import PanelMember from "../../../../../packages/apps-sdk/src/panel/PanelMember.vue";
-import { createPanelText } from "../../../../../packages/apps-sdk/src/panel/text";
+import { createDirectPanelInstance } from "@ontomato/panel-runtime/core/direct";
+import PanelMember from "@ontomato/panel-runtime/core/PanelMember.vue";
+import { createPanelText } from "@ontomato/panel-runtime/core/text";
 import ProductAssetGraph from "../../../../../packages/apps-sdk/src/base/ProductAssetGraph.vue";
 import {
   computeProductAssetGraphLayout,
@@ -35,11 +35,11 @@ import {
   type ProductAssetGraphTarget,
 } from "../../../../../packages/apps-sdk/src/base/product-asset-graph-types";
 import { PENDING_GRAPH_EDGE_ID } from "../../../../../packages/apps-sdk/src/base/object-graph-export";
-import type { ObjectListRef } from "../../../../../packages/apps-sdk/src/base/object-list-types";
+import type { ObjectListRef } from "@ontomato/panel-runtime/core/object-list-types";
 import { noOperations } from "./panel-frame";
 
 const savedFiles: Array<{ mime: string; suggestedName: string; size: number }> = [];
-vi.mock("../../../../../packages/apps-sdk/src/panel/save-file", () => ({
+vi.mock("@ontomato/panel-runtime/core/save-file", () => ({
   savePanelFile: (file: { bytes: Uint8Array; mime: string; suggestedName: string }) => {
     savedFiles.push({ mime: file.mime, suggestedName: file.suggestedName, size: file.bytes.byteLength });
   },

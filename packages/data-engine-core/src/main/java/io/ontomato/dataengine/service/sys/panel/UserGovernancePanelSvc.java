@@ -67,6 +67,7 @@ import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.SubjectAttribution;
+import io.ontomato.dataengine.service.authorization.ObjectPermissionVocabulary;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -517,9 +518,10 @@ public class UserGovernancePanelSvc {
                 .map(grant -> grant.target().id()).distinct().sorted().toList();
         var objects = grants.objectGrants().stream().filter(grant -> grant.target().kind() != Kind.ENTRY)
                 .map(grant -> {
-                    String label = grant.target().kind().name() + " · " + grant.verb().name();
+                    String label = ObjectPermissionVocabulary.kindLabel(grant.target().kind(), copy)
+                            + " · " + ObjectPermissionVocabulary.verbLabel(grant.verb(), copy);
                     if (!grant.target().id().isEmpty()) label += " · " + grant.target().id();
-                    if (grant.scope() != null) label += " · " + grant.scope().kind().name();
+                    if (grant.scope() != null) label += " · " + ObjectPermissionVocabulary.scopeLabel(grant.scope(), copy);
                     return label;
                 })
                 .distinct().sorted().toList();
@@ -540,7 +542,7 @@ public class UserGovernancePanelSvc {
         fields.put("orgRoleGrantCount", view.organizationRoleGrants().size());
         fields.put("effectiveRoleCount", view.effectiveRoles().size());
         fields.put("entryPermissionCount", entries.size());
-        fields.put("managementOperationCount", grants.managementOperations().size());
+        fields.put("managementGroupCount", grants.managementGroups().size());
         fields.put("orgShareCount", view.organizationShares().size());
         fields.put("subjectDataFullAccess", view.subjectDataPermission().isFullData());
         fields.put("managedOrgDataFullAccess", view.managedOrganizationDataPermission().isFullData());
@@ -617,29 +619,37 @@ public class UserGovernancePanelSvc {
     // -------------------------------------------------------------------------
 
     /**
-     * Effective permissions held by this member across the six governance categories (optionally filtered by category),
-     * combining direct roles, organization-derived roles, the reserved domain-member role, and organization data shares.
+     * Effective permissions held by this member across the five governance categories (optionally filtered by category),
+     * combining direct roles, organization-derived roles, domain-wide grants, authored objects, platform builtins, and
+     * organization data shares.
      */
     public JSONArray effectiveAccess(
             SubjectContext viewer, String userId, String category, JSONObject workbenchCatalog, GovernancePanelCopy copy) {
         String domainId = viewer.identity().domainId();
-        requireMemberInfo(domainId, userId, copy);
+        UserInfo member = requireMemberInfo(domainId, userId, copy);
         EffectivePermissionView view = userPermissionSvc.getEffectivePermissionView(userId, domainId);
         SubjectAttribution attribution = authorizationPolicies.subjectAttribution(domainId, userId);
         Map<String, SysRole> rolesById = rolesById(domainId, view, attribution);
         return rolePanelSvc.summarizeAccess(
-                viewer, rolesById, attribution, view.effectiveDataPermission(), category, workbenchCatalog, copy);
+                viewer, rolesById, attribution, view.effectiveDataPermission(), category, workbenchCatalog,
+                userId, member.getLoginCode(), copy);
     }
 
     /** Category row counts for this member's effective-permissions filter dropdown. */
     public JSONObject effectiveAccessCounts(String domainId, String userId, GovernancePanelCopy copy) {
+        return effectiveAccessCounts(domainId, userId, null, copy);
+    }
+
+    public JSONObject effectiveAccessCounts(
+            String domainId, String userId, JSONObject workbenchCatalog, GovernancePanelCopy copy) {
         UserInfo member = requireMemberInfo(domainId, userId, copy);
         EffectivePermissionView view = userPermissionSvc.getEffectivePermissionView(userId, domainId);
         SubjectAttribution attribution = authorizationPolicies.subjectAttribution(domainId, userId);
         Map<String, SysRole> rolesById = rolesById(domainId, view, attribution);
         String label = nonBlank(member.getUserName()) == null ? member.getLoginCode() : member.getUserName();
         return rolePanelSvc.summarizeAccessCounts(
-                userId, USER_TYPE, label, domainId, rolesById, attribution, view.effectiveDataPermission(), copy);
+                userId, USER_TYPE, label, domainId, rolesById, attribution, view.effectiveDataPermission(),
+                userId, member.getLoginCode(), workbenchCatalog, copy);
     }
 
     /**
@@ -658,11 +668,26 @@ public class UserGovernancePanelSvc {
         return roles;
     }
 
-    public List<JSONObject> effectiveManagementOperations(String domainId, String userId, GovernancePanelCopy copy) {
+    public List<JSONObject> effectiveManagementGroups(String domainId, String userId, GovernancePanelCopy copy) {
         requireMemberInfo(domainId, userId, copy);
-        return authorizationPolicies.subjectPolicyGrants(domainId, userId).managementOperations().stream()
-                .map(operation -> effectiveRecord(operation.id(), null, operation.name(), operation.id(),
-                        JSONObject.of("id", operation.id(), "name", operation.name(), "access", operation.access().name()), copy))
+        var groupsById = authorizationPolicies.managementGroups().stream()
+                .collect(Collectors.toMap(
+                        io.ontomato.dataengine.service.authorization.ManagementOperations.Group::groupId,
+                        group -> group));
+        return authorizationPolicies.subjectPolicyGrants(domainId, userId).managementGroups().stream()
+                .filter(grant -> groupsById.containsKey(grant.groupId()))
+                .map(grant -> {
+                    var group = groupsById.get(grant.groupId());
+                    String name = PermissionPolicyObjectForm.managementGroupLabel(group.groupId(), copy);
+                    String access = PermissionPolicyObjectForm.managementGroupAccessLabel(group, grant.access(), copy);
+                    return effectiveRecord(group.groupId(), null, name, group.groupId(),
+                            JSONObject.of(
+                                    "id", group.groupId(),
+                                    "name", name,
+                                    "access", access,
+                                    "operationCount", group.operationCount()),
+                            copy);
+                })
                 .toList();
     }
 

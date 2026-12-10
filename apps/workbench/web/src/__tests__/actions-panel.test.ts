@@ -3,7 +3,7 @@ import * as Vue from "vue";
 import { nextTick, ref } from "vue";
 import { createI18n } from "vue-i18n";
 import ElementPlus from "element-plus";
-import publicEn from "@ontomato/workbench-ui/locales/en";
+import publicEn from "@ontomato/platform-core/locales/en";
 import type { SandboxCapabilityStatus } from "@ontomato/contracts/data-adapters";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import { appsSdkComponentCatalogEntrySchema } from "@ontomato/contracts/apps-sdk";
@@ -13,16 +13,16 @@ import type { ProductPanelReadResponse } from "@ontomato/contracts/panel-host";
 import { definePanel } from "@ontomato/contracts/panel-manifest";
 import { panelModuleSpecifiers } from "@ontomato/contracts/panel-module";
 import type { PanelFormDescription } from "@ontomato/contracts/panel-projection";
-import { ACTION, CHECK_ACTION_SANDBOX_PERMISSION, DELETE_ACTION, RE_EXPLAIN_ACTION, SET_ACTION_STATUS, TRIAL_ACTION, platformObjectTypes } from "@ontomato/contracts/platform-object-types";
+import { ACTION, CHANGE_OBJECT_PERMISSION, CHECK_ACTION_SANDBOX_PERMISSION, DELETE_ACTION, PERMISSION_POLICY, RE_EXPLAIN_ACTION, SET_ACTION_STATUS, TRIAL_ACTION, platformObjectTypes } from "@ontomato/contracts/platform-object-types";
 import { platformTypeTableEntrySchema } from "@ontomato/contracts/platform-type-table";
 import type { ProductProjection } from "@ontomato/contracts/product-panels";
 import { randomId } from "@ontomato/contracts/random-id";
-import { codedPanelTarget } from "@ontomato/platform-shell";
+import { codedPanelTarget } from "@ontomato/panel-runtime";
 import { components } from "../../../../../packages/apps-sdk/src/catalogue";
 import { panelModuleFor, type DirectPanelMount } from "../../../../../packages/apps-sdk/src/direct";
-import type { PanelMemberReadRequest } from "../../../../../packages/apps-sdk/src/panel/direct";
-import { applyPanelRequest } from "../../../../../packages/apps-sdk/src/panel/instance";
-import { runPanelModule, useTemplateCompiler } from "../../../../../packages/platform-web/src/panel-module";
+import type { PanelMemberReadRequest } from "@ontomato/panel-runtime/core/direct";
+import { applyPanelRequest } from "@ontomato/panel-runtime/core/instance";
+import { runPanelModule, useTemplateCompiler } from "@ontomato/panel-runtime";
 import catalogSource from "../../../../../packages/builtin-panels/ontology/actions/panel.json";
 import catalogHtml from "../../../../../packages/builtin-panels/ontology/actions/panel.html?raw";
 import catalogModuleSource from "../../../../../packages/builtin-panels/ontology/actions/panel.mjs?raw";
@@ -98,6 +98,20 @@ const actionTypeEntry = platformTypeTableEntrySchema.parse({
   ],
 });
 
+const permissionPolicyTypeEntry = platformTypeTableEntrySchema.parse({
+  ...platformObjectTypes[PERMISSION_POLICY],
+  operations: [
+    {
+      id: CHANGE_OBJECT_PERMISSION,
+      kind: "action",
+      effect: "write",
+      batch: false,
+      inputSchema: { type: "object" },
+      target: { source: "none" },
+    },
+  ],
+});
+
 const catalogue = components.map((component) =>
   appsSdkComponentCatalogEntrySchema.parse({
     ...component,
@@ -116,7 +130,7 @@ function buildPanelFixture(rawManifest: unknown) {
       if (!("component" in definition)) throw new Error(`Expected an authored projection for ${name}`);
       const { projection, placement } = expandPanelAuthoringMember(name, definition, {
         state: authoringManifest.state,
-        typeTable: { objectTypes: { [ACTION]: actionTypeEntry } },
+        typeTable: { objectTypes: { [ACTION]: actionTypeEntry, [PERMISSION_POLICY]: permissionPolicyTypeEntry } },
         components: catalogue,
       });
       projections.set(definition.id!, {
@@ -686,8 +700,8 @@ describe("builtin actions catalog panel (actions)", () => {
     expect(confirmOperation).not.toHaveBeenCalled();
   });
 
-  it("renders a single page-header with New action button, navigates to action-detail on row click, and scopes batch status to checked rows", async () => {
-    const { mount, element, navigated, expandPageComposer } = await mountCatalogPanel();
+  it("renders a single page-header without a manual New action button, navigates to action-detail on row click, and scopes batch status to checked rows", async () => {
+    const { mount, element, navigated } = await mountCatalogPanel();
     const { instance } = mount;
 
     await vi.waitFor(() => {
@@ -697,14 +711,11 @@ describe("builtin actions catalog panel (actions)", () => {
       expect(element.textContent).toContain("Cancel order");
     });
 
-    // New action ConversationEntry lives in <page-header #actions>, without any extra refresh button.
+    // Catalog page-header has no manual create or refresh buttons.
     const header = element.querySelector<HTMLElement>("header.sdk-page-header")!;
     expect(header.textContent).toContain("Define operations on business objects and how they are executed");
-    expect(header.querySelectorAll("button")).toHaveLength(1);
-    const newActionBtn = header.querySelector<HTMLButtonElement>('[data-member="newAction"] button');
-    expect(newActionBtn).not.toBeNull();
-    expect(newActionBtn?.textContent?.trim()).toBe("New action");
-    expect(element.querySelector('[data-member="catalog"] [data-member="newAction"]')).toBeNull();
+    expect(header.querySelectorAll("button")).toHaveLength(0);
+    expect(catalogFixture.manifest.members).not.toHaveProperty("newAction");
 
     // Hit count stays visible next to the search box; description stays single-line and origin is plain text.
     expect(element.querySelector(".ac-count")?.textContent?.trim()).toBe("2 items");
@@ -712,11 +723,6 @@ describe("builtin actions catalog panel (actions)", () => {
     const catalogColumns = (catalogProjection?.config as { columns?: Array<Record<string, unknown>> } | undefined)?.columns ?? [];
     expect(catalogColumns.find((col) => col.key === "label")?.wrap).toBeUndefined();
     expect(catalogColumns.find((col) => col.key === "origin")?.kind).toBeUndefined();
-
-    newActionBtn!.click();
-    await vi.waitFor(() => {
-      expect(expandPageComposer).toHaveBeenCalledTimes(1);
-    });
 
     // Batch status selector and button are not mounted while no rows are checked.
     expect(element.querySelector('[data-member="setStatus"]')).toBeNull();
@@ -938,37 +944,32 @@ describe("builtin action-detail panel (action-detail)", () => {
     expect(systemActionMount.element.querySelector('[data-member="remove"] button')).toBeNull();
   });
 
-  it("supports agent-driven create mode, transitions to edit on save, and clears dirty form before navigating back on delete", async () => {
+  it("does not expose manual create mode and clears dirty edit form before navigating back on delete", async () => {
+    expect(detailFixture.manifest.state).not.toHaveProperty("creating");
+
+    // Bare detail entry without selected shows missing state and mounts no create form.
+    const bareMount = await mountDetailPanel({});
+    await vi.waitFor(() => {
+      expect(bareMount.element.querySelector('[data-member="header"]')).toBeNull();
+      expect(bareMount.element.querySelector('[data-member="remove"]')).toBeNull();
+      expect(bareMount.mount.instance.forms.handle("form")).toBeUndefined();
+    });
+    bareMount.mount.dispose();
+    document.body.innerHTML = "";
+
+    // Dirty the edit form before deleting to verify delete unmounts the dirty form and navigates back without prompt.
     const { mount, element, navigated, confirmLeaveUnsaved } = await mountDetailPanel({
-      initial: { creating: true },
+      initial: { selected: { className: ACTION, primaryKey: "approve-order" } },
       confirmLeave: () => false,
     });
     const { instance } = mount;
 
     await vi.waitFor(() => {
-      expect(element.querySelector("header.sdk-page-header")?.textContent).toContain("New action");
-      expect(element.querySelector('[data-member="header"]')).toBeNull();
-      expect(element.querySelector('[data-member="remove"]')).toBeNull();
-      const form = instance.forms.handle("form");
-      expect(form).toBeDefined();
-      expect(form!.fields.value.length).toBeGreaterThan(0);
-    });
-
-    const formHandle = instance.forms.handle("form")!;
-    formHandle.set("/name", "Created action");
-    formHandle.set("/function/files", [{ path: "main.py", content: SAVED_CODE }]);
-    await nextTick();
-
-    // Save the created action -> transitions to edit mode (`creating: false`, `selected` populated) with header/remove mounted.
-    await instance.forms.submit("form");
-    await vi.waitFor(() => {
-      expect(instance.state.values.value.creating).toBe(false);
-      expect(instance.state.values.value.selected).toEqual({ className: ACTION, primaryKey: "created-action" });
       expect(element.querySelector('[data-member="header"]')).not.toBeNull();
       expect(element.querySelector('[data-member="remove"] button')).not.toBeNull();
+      expect(instance.forms.handle("form")).toBeDefined();
     });
 
-    // Dirty the edit form before deleting to verify delete unmounts the dirty form and navigates back without prompt.
     const editForm = instance.forms.handle("form")!;
     editForm.set("/function/files", [{ path: "main.py", content: EDITED_CODE }]);
     await vi.waitFor(() => {
