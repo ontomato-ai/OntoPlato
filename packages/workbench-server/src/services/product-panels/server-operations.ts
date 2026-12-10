@@ -27,7 +27,6 @@ import { m5ServerOperations } from "../metric-function/panel-operations";
 import { objectDetailOperationOwner } from "./object-detail-operation-owner";
 import { agentSessionServerOperations } from "./agent-session-panel";
 import { platformHomeOperationOwner } from "../platform-home/panel-operations";
-import { ontologyModelServerOperations } from "../ontology-model/model-operations";
 import { ownerOperationCatalog } from "./owner-operation-catalog";
 import { declaredServerOperation } from "./declared-operation-executor";
 import { operationTextFor, type BoundOperation, type OperationOwner } from "./owner-operation";
@@ -268,7 +267,6 @@ const registrations: readonly PanelServerOperation[] = [
   ...dataAdaptersServerOperations,
   ...modelSettingsServerOperations,
   ...m5ServerOperations,
-  ...ontologyModelServerOperations,
   ...agentSessionServerOperations,
   ...productCatalogServerOperations,
   ...operationOwners.flatMap(owner => owner.operations.map(operation => declaredServerOperation(operation, owner, governanceCompositeReads))),
