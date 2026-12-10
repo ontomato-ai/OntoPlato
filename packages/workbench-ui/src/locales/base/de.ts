@@ -557,6 +557,7 @@ export default {
     "attachImages": "Bilder anhängen",
     "attachUnavailable": "Dieser Agent kann weder Dateien noch Bilder verwenden: Er hat keinen Gesprächsarbeitsbereich und sein Modell kann keine Bilder sehen",
     "attachImageAsFile": "Dieses Modell kann keine Bilder sehen; als Datei an den Agenten übergeben",
+    "attachPastedImageName": "Eingefügtes Bild {time}",
     "attachRemove": "Entfernen",
     "attachUploading": "Wird hochgeladen",
     "attachFailed": "Hochladen fehlgeschlagen",

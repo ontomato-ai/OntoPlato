@@ -557,6 +557,7 @@ export default {
     "attachImages": "画像を添付",
     "attachUnavailable": "このエージェントはファイルも画像も使えません。会話のワークスペースがなく、モデルも画像を見られません",
     "attachImageAsFile": "このモデルは画像を見られないため、ファイルとしてエージェントに渡しました",
+    "attachPastedImageName": "貼り付け画像-{time}",
     "attachRemove": "削除",
     "attachUploading": "アップロード中",
     "attachFailed": "アップロードに失敗しました",

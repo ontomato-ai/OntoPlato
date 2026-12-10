@@ -557,6 +557,7 @@ export default {
     "attachImages": "إرفاق صور",
     "attachUnavailable": "لا يستطيع هذا الوكيل استخدام الملفات أو الصور: ليست لديه مساحة عمل للمحادثة ولا يستطيع نموذجه رؤية الصور",
     "attachImageAsFile": "لا يستطيع هذا النموذج رؤية الصور؛ سُلّمت إلى الوكيل كملف",
+    "attachPastedImageName": "صورة ملصقة {time}",
     "attachRemove": "إزالة",
     "attachUploading": "جارٍ الرفع",
     "attachFailed": "تعذّر الرفع",
