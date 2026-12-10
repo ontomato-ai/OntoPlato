@@ -72,15 +72,66 @@ export const ONTOPLATO_SKILL_CALLBACKS = [
 
 export const ontoplatoSkillCallbackSchema = z.enum(ONTOPLATO_SKILL_CALLBACKS);
 export const ontoplatoSkillSelectionScopeSchema = z.enum(["all", "system-only"]);
+
+export const SKILL_SUPPORTED_LOCALES = ["en", "zh-CN", "zh-TW", "ja", "de", "fr", "it", "ar"] as const;
+export type SkillSupportedLocale = (typeof SKILL_SUPPORTED_LOCALES)[number];
+
+function localizedSkillTextSchema(maxLength: number) {
+  const entry = z.string().trim().min(1).max(maxLength);
+  return z
+    .object({
+      en: entry.optional(),
+      "zh-CN": entry.optional(),
+      "zh-TW": entry.optional(),
+      ja: entry.optional(),
+      de: entry.optional(),
+      fr: entry.optional(),
+      it: entry.optional(),
+      ar: entry.optional(),
+    })
+    .strict()
+    .refine((value) => Object.values(value).some((item) => typeof item === "string" && item.length > 0), {
+      message: "At least one locale entry is required",
+    });
+}
+
+/** A composer shortcut declared by a skill package in its `ontoplato.json`. */
+export const ontoplatoSkillShortcutSchema = z
+  .object({
+    id: z
+      .string()
+      .min(1)
+      .max(64)
+      .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+    label: localizedSkillTextSchema(80),
+    prompt: localizedSkillTextSchema(2000),
+    promptWithLatestReport: localizedSkillTextSchema(2000).optional(),
+  })
+  .strict();
+
 export const ontoplatoSkillConfigSchema = z
   .object({
     callbacks: z.array(ontoplatoSkillCallbackSchema).default([]),
     selectionScope: ontoplatoSkillSelectionScopeSchema.default("all"),
+    shortcuts: z.array(ontoplatoSkillShortcutSchema).max(20).default([]),
   })
-  .strict();
+  .strict()
+  .superRefine(({ shortcuts }, ctx) => {
+    const seen = new Set<string>();
+    for (const shortcut of shortcuts) {
+      if (seen.has(shortcut.id)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: `Duplicate shortcut id: ${shortcut.id}`,
+        });
+      }
+      seen.add(shortcut.id);
+    }
+  });
 
 export type OntoplatoSkillCallback = z.infer<typeof ontoplatoSkillCallbackSchema>;
 export type OntoplatoSkillSelectionScope = z.infer<typeof ontoplatoSkillSelectionScopeSchema>;
+export type OntoplatoSkillShortcut = z.infer<typeof ontoplatoSkillShortcutSchema>;
 export type OntoplatoSkillConfig = z.infer<typeof ontoplatoSkillConfigSchema>;
 export const runtimeSkillVersionSchema = z
   .object({

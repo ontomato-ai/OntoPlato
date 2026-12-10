@@ -1,22 +1,13 @@
 // 从原前端词条按已迁入页面的实际使用键生成；后续页面迁入时随之补充。
 export default {
   conversationResults: {
-    "generatePdf": "生成 PDF 报告",
-    "pdfRequest": "请将这条结果整理为可导出 PDF 的报告，保留原有证据、数据来源和分析范围，并返回报告文件链接，以便通过回复下方的“下载 PDF”按钮导出。结果：{source}",
-    "actions": "结果操作",
-    "dashboard": "创建仪表盘",
-    "ppt": "制作 PPT",
+    "dashboard": "生成看板",
     "pdf": "下载 PDF",
-    "openDashboard": "查看仪表盘",
-    "dashboardName": "分析仪表盘",
-    "submitting": "正在提交…",
-    "requestFailed": "操作未能发起，请重试。",
-    "pptRequest": "请先重新读取当前 ontoplato-report 技能，按最新制作流程重新生成这份报告的 PowerPoint。即使已有 PPT 也请重新生成，保留原有证据和分析范围，返回新生成的 .pptx 文件链接。报告：{source}",
+    "dashboardName": "分析看板",
     "dashboardSaved": "已保存到仪表盘，可在仪表盘页面查看。",
     "dashboardSavedWithoutSomeCharts": "仪表盘已保存。未绑定数据源的图表未加入。",
-    "dashboardNeedsData": "当前回复没有可保存的数据，请先查询数据。",
     "openDashboardFailed": "仪表盘已保存，但打开失败，请前往仪表盘页面查看。",
-},
+  },
   ops: {"diagnosis": "诊断对话", "title": "自运维工作台", "turns": "Turn 取证", "logs": "实时日志", "tests": "自动测试", "results": "测试结果", "cases": "测试用例", "dsl": "DSL 执行", "knowledge": "运维知识", "feedback": "用户反馈", "back": "返回对话", "references": "证据引用", "referenceHint": "下载内容是引用清单，不包含日志原文；读取仍受来源权限和保留期限制。", "legacy": "旧工作区尚无运行时引用，请刷新以解析当前证据。", "diagnose": "诊断", "refresh": "刷新引用", "greeting": "要诊断什么问题？", "placeholder": "描述现象，或贴上 Turn Key…", "context": "（当前页面：{page}）", "contextTurn": "Turn {key}", "contextRun": "测试批次 {run}", "contextCase": "测试批次 {run} 的用例 {case}"},
   "common": {
     "edit": "编辑",
@@ -285,7 +276,6 @@ export default {
     "secretDeliveryCopied": "已复制",
     "secretDeliveryDownload": "下载 {filename}",
     "secretDeliveryDownloaded": "已下载",
-    "secretDeliveryClose": "关闭",
     "secretDeliveryConfirmCloseTitle": "尚未下载秘密文件",
     "secretDeliveryConfirmCloseMessage": "你尚未下载生成的秘密文件。关闭后将无法再次获取。确定要关闭吗？",
     "secretDeliveryConfirmCloseAction": "仍然关闭",

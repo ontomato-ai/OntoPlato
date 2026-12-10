@@ -545,6 +545,7 @@ export default {
     "placeholder": "Fragen Sie etwas zu Ihren Daten…",
     "send": "Senden",
     "stop": "Stoppen",
+    "shortcuts": "Kurzbefehle",
     "greeting": "Was möchten Sie wissen?",
     "steps": "{n} Schritt | {n} Schritte",
     "thinking": "Denkt nach",

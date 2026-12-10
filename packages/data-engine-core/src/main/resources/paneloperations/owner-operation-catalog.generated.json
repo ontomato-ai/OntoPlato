@@ -3285,6 +3285,4777 @@
       } ]
     }
   }, {
+    "id" : "platform:Trigger.save",
+    "objectType" : "platform:Trigger",
+    "kind" : "form.save",
+    "effect" : "write",
+    "batch" : false,
+    "target" : {
+      "source" : "draft"
+    },
+    "labelKey" : "platformSchedules.panelManagement.save",
+    "permission" : [ "TRIGGER:VIEW", "TRIGGER:EDIT" ],
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "values" : {
+          "type" : "object",
+          "additionalProperties" : {
+            "anyOf" : [ {
+              "type" : "null"
+            }, {
+              "type" : "boolean"
+            }, {
+              "type" : "number"
+            }, {
+              "type" : "string"
+            }, {
+              "type" : "array",
+              "items" : {
+                "$ref" : "#/properties/values/additionalProperties"
+              }
+            }, {
+              "type" : "object",
+              "additionalProperties" : {
+                "$ref" : "#/properties/values/additionalProperties"
+              }
+            } ]
+          }
+        },
+        "revision" : {
+          "type" : "integer",
+          "exclusiveMinimum" : 0,
+          "minimum" : -9007199254740991,
+          "maximum" : 9007199254740991
+        },
+        "submittedFields" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string",
+            "pattern" : "^(?:\\/(?:[^~/]|~[01])*)+$"
+          }
+        }
+      },
+      "required" : [ "values", "revision" ],
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "anyOf" : [ {
+        "type" : "object",
+        "properties" : {
+          "frequency" : {
+            "anyOf" : [ {
+              "type" : "object",
+              "properties" : {
+                "kind" : {
+                  "type" : "string",
+                  "const" : "interval"
+                },
+                "every" : {
+                  "type" : "integer"
+                },
+                "unit" : {
+                  "type" : "string",
+                  "enum" : [ "minute", "hour", "day" ]
+                }
+              },
+              "required" : [ "kind", "every", "unit" ],
+              "additionalProperties" : false
+            }, {
+              "type" : "object",
+              "properties" : {
+                "kind" : {
+                  "type" : "string",
+                  "const" : "daily"
+                },
+                "time" : {
+                  "type" : "string",
+                  "pattern" : "^([01]\\d|2[0-3]):[0-5]\\d$"
+                }
+              },
+              "required" : [ "kind", "time" ],
+              "additionalProperties" : false
+            }, {
+              "type" : "object",
+              "properties" : {
+                "kind" : {
+                  "type" : "string",
+                  "const" : "weekly"
+                },
+                "weekday" : {
+                  "type" : "integer"
+                },
+                "time" : {
+                  "$ref" : "#/anyOf/0/properties/frequency/anyOf/1/properties/time"
+                }
+              },
+              "required" : [ "kind", "weekday", "time" ],
+              "additionalProperties" : false
+            }, {
+              "type" : "object",
+              "properties" : {
+                "kind" : {
+                  "type" : "string",
+                  "const" : "monthly"
+                },
+                "day" : {
+                  "type" : "integer"
+                },
+                "time" : {
+                  "$ref" : "#/anyOf/0/properties/frequency/anyOf/1/properties/time"
+                }
+              },
+              "required" : [ "kind", "day", "time" ],
+              "additionalProperties" : false
+            }, {
+              "type" : "object",
+              "properties" : {
+                "kind" : {
+                  "type" : "string",
+                  "const" : "cron"
+                },
+                "expression" : {
+                  "type" : "string",
+                  "minLength" : 1
+                }
+              },
+              "required" : [ "kind", "expression" ],
+              "additionalProperties" : false
+            }, {
+              "type" : "object",
+              "properties" : {
+                "kind" : {
+                  "type" : "string",
+                  "const" : "event"
+                }
+              },
+              "required" : [ "kind" ],
+              "additionalProperties" : false
+            } ]
+          },
+          "timeZone" : {
+            "type" : "string",
+            "minLength" : 1
+          },
+          "notifyEmail" : {
+            "anyOf" : [ {
+              "type" : "string",
+              "maxLength" : 320,
+              "format" : "email"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "id" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "description" : {
+            "type" : [ "string", "null" ]
+          },
+          "targetName" : {
+            "type" : [ "string", "null" ]
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "PENDING_REVIEW", "PUBLISHED", "UNUSED" ]
+          },
+          "version" : {
+            "type" : "integer",
+            "exclusiveMinimum" : 0,
+            "minimum" : -9007199254740991,
+            "maximum" : 9007199254740991
+          },
+          "reviewedBy" : {
+            "anyOf" : [ {
+              "$ref" : "#/anyOf/0/properties/timeZone"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "executorId" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "executorName" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "coauthorIds" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/anyOf/0/properties/timeZone"
+            }
+          },
+          "lastFiredAt" : {
+            "anyOf" : [ {
+              "type" : "string",
+              "format" : "date-time"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "creatorId" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "summary" : {
+            "type" : "array",
+            "items" : {
+              "type" : "object",
+              "properties" : {
+                "key" : {
+                  "type" : "string",
+                  "minLength" : 1,
+                  "maxLength" : 256
+                },
+                "label" : {
+                  "$ref" : "#/anyOf/0/properties/timeZone"
+                },
+                "value" : {
+                  "type" : "string"
+                }
+              },
+              "required" : [ "key", "label", "value" ],
+              "additionalProperties" : false
+            },
+            "maxItems" : 100
+          },
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "pause" : {
+            "anyOf" : [ {
+              "type" : "object",
+              "properties" : {
+                "code" : {
+                  "type" : "string",
+                  "enum" : [ "creator_unavailable", "permission_denied", "target_unavailable", "definition_changed", "application_unavailable" ]
+                },
+                "message" : {
+                  "$ref" : "#/anyOf/0/properties/timeZone"
+                }
+              },
+              "required" : [ "code", "message" ],
+              "additionalProperties" : false
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "nextRunAt" : {
+            "anyOf" : [ {
+              "$ref" : "#/anyOf/0/properties/lastFiredAt/anyOf/0"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "revision" : {
+            "$ref" : "#/anyOf/0/properties/version"
+          },
+          "createdAt" : {
+            "$ref" : "#/anyOf/0/properties/lastFiredAt/anyOf/0"
+          },
+          "updatedAt" : {
+            "$ref" : "#/anyOf/0/properties/lastFiredAt/anyOf/0"
+          },
+          "activeRunId" : {
+            "anyOf" : [ {
+              "type" : "string",
+              "format" : "uuid"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "lastRun" : {
+            "anyOf" : [ {
+              "type" : "object",
+              "properties" : {
+                "id" : {
+                  "$ref" : "#/anyOf/0/properties/activeRunId/anyOf/0"
+                },
+                "taskId" : {
+                  "$ref" : "#/anyOf/0/properties/timeZone"
+                },
+                "trigger" : {
+                  "type" : "string",
+                  "enum" : [ "manual", "schedule", "http", "kafka", "rabbitmq", "activemq", "platform", "unknown" ]
+                },
+                "status" : {
+                  "type" : "string",
+                  "enum" : [ "queued", "running", "completed", "failed", "skipped", "cancelled" ]
+                },
+                "scheduledAt" : {
+                  "anyOf" : [ {
+                    "$ref" : "#/anyOf/0/properties/lastFiredAt/anyOf/0"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "startedAt" : {
+                  "$ref" : "#/anyOf/0/properties/lastFiredAt/anyOf/0"
+                },
+                "finishedAt" : {
+                  "anyOf" : [ {
+                    "$ref" : "#/anyOf/0/properties/lastFiredAt/anyOf/0"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "error" : {
+                  "anyOf" : [ {
+                    "type" : "object",
+                    "properties" : {
+                      "code" : {
+                        "type" : "string",
+                        "enum" : [ "credential_invalid", "creator_unavailable", "permission_denied", "target_unavailable", "definition_changed", "application_unavailable", "dependency_unavailable", "start_failed", "run_failed", "cancelled", "interrupted", "autotest_busy", "prior_run_active", "legacy_failure" ]
+                      },
+                      "message" : {
+                        "type" : [ "string", "null" ]
+                      }
+                    },
+                    "required" : [ "code", "message" ],
+                    "additionalProperties" : false
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "resultSummary" : {
+                  "type" : [ "string", "null" ]
+                },
+                "resultLink" : {
+                  "anyOf" : [ {
+                    "type" : "object",
+                    "properties" : {
+                      "appId" : {
+                        "type" : "string",
+                        "pattern" : "^[a-z][a-z0-9-]{0,63}$"
+                      },
+                      "path" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      },
+                      "object" : {
+                        "type" : "object",
+                        "properties" : {
+                          "className" : {
+                            "$ref" : "#/anyOf/0/properties/timeZone"
+                          },
+                          "primaryKey" : {
+                            "$ref" : "#/anyOf/0/properties/timeZone"
+                          }
+                        },
+                        "required" : [ "className", "primaryKey" ],
+                        "additionalProperties" : false
+                      }
+                    },
+                    "required" : [ "appId", "path" ],
+                    "additionalProperties" : false
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "spendTime" : {
+                  "anyOf" : [ {
+                    "type" : "integer",
+                    "minimum" : -9007199254740991,
+                    "maximum" : 9007199254740991
+                  }, {
+                    "type" : "null"
+                  } ]
+                }
+              },
+              "required" : [ "id", "taskId", "trigger", "status", "scheduledAt", "startedAt", "finishedAt", "error", "resultSummary", "resultLink", "spendTime" ],
+              "additionalProperties" : false
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "latestResult" : {
+            "anyOf" : [ {
+              "type" : "object",
+              "properties" : {
+                "runId" : {
+                  "$ref" : "#/anyOf/0/properties/activeRunId/anyOf/0"
+                },
+                "link" : {
+                  "$ref" : "#/anyOf/0/properties/lastRun/anyOf/0/properties/resultLink/anyOf/0"
+                }
+              },
+              "required" : [ "runId", "link" ],
+              "additionalProperties" : false
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "triggerSource" : {
+            "anyOf" : [ {
+              "type" : "object",
+              "properties" : {
+                "kind" : {
+                  "type" : "string",
+                  "const" : "schedule"
+                }
+              },
+              "required" : [ "kind" ],
+              "additionalProperties" : false
+            }, {
+              "type" : "object",
+              "properties" : {
+                "kind" : {
+                  "type" : "string",
+                  "const" : "manual"
+                }
+              },
+              "required" : [ "kind" ],
+              "additionalProperties" : false
+            }, {
+              "type" : "object",
+              "properties" : {
+                "kind" : {
+                  "type" : "string",
+                  "const" : "event"
+                },
+                "ingress" : {
+                  "anyOf" : [ {
+                    "type" : "object",
+                    "properties" : {
+                      "kind" : {
+                        "type" : "string",
+                        "const" : "http"
+                      },
+                      "eventTypes" : {
+                        "type" : "array",
+                        "items" : {
+                          "$ref" : "#/anyOf/0/properties/timeZone"
+                        },
+                        "maxItems" : 64
+                      }
+                    },
+                    "required" : [ "kind" ],
+                    "additionalProperties" : false
+                  }, {
+                    "type" : "object",
+                    "properties" : {
+                      "kind" : {
+                        "type" : "string",
+                        "const" : "kafka"
+                      },
+                      "eventTypes" : {
+                        "$ref" : "#/anyOf/0/properties/triggerSource/anyOf/2/properties/ingress/anyOf/0/properties/eventTypes"
+                      },
+                      "bootstrapServers" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      },
+                      "securityProtocol" : {
+                        "type" : "string",
+                        "enum" : [ "PLAINTEXT", "SSL", "SASL_PLAINTEXT", "SASL_SSL" ]
+                      },
+                      "saslMechanism" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      },
+                      "username" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      },
+                      "password" : {
+                        "type" : "string"
+                      },
+                      "topic" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      },
+                      "consumerGroup" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      }
+                    },
+                    "required" : [ "kind", "bootstrapServers", "topic", "consumerGroup" ],
+                    "additionalProperties" : false
+                  }, {
+                    "type" : "object",
+                    "properties" : {
+                      "kind" : {
+                        "type" : "string",
+                        "const" : "rabbitmq"
+                      },
+                      "eventTypes" : {
+                        "$ref" : "#/anyOf/0/properties/triggerSource/anyOf/2/properties/ingress/anyOf/0/properties/eventTypes"
+                      },
+                      "uri" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      },
+                      "host" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      },
+                      "port" : {
+                        "type" : "integer",
+                        "exclusiveMinimum" : 0,
+                        "maximum" : 65535
+                      },
+                      "vhost" : {
+                        "type" : "string"
+                      },
+                      "username" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      },
+                      "password" : {
+                        "type" : "string"
+                      },
+                      "queue" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      },
+                      "declareQueue" : {
+                        "type" : "boolean"
+                      }
+                    },
+                    "required" : [ "kind", "queue" ],
+                    "additionalProperties" : false
+                  }, {
+                    "type" : "object",
+                    "properties" : {
+                      "kind" : {
+                        "type" : "string",
+                        "const" : "activemq"
+                      },
+                      "eventTypes" : {
+                        "$ref" : "#/anyOf/0/properties/triggerSource/anyOf/2/properties/ingress/anyOf/0/properties/eventTypes"
+                      },
+                      "brokerUrl" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      },
+                      "username" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      },
+                      "password" : {
+                        "type" : "string"
+                      },
+                      "queue" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      }
+                    },
+                    "required" : [ "kind", "brokerUrl", "queue" ],
+                    "additionalProperties" : false
+                  }, {
+                    "type" : "object",
+                    "properties" : {
+                      "kind" : {
+                        "type" : "string",
+                        "const" : "platform"
+                      },
+                      "eventTypes" : {
+                        "$ref" : "#/anyOf/0/properties/triggerSource/anyOf/2/properties/ingress/anyOf/0/properties/eventTypes"
+                      }
+                    },
+                    "required" : [ "kind" ],
+                    "additionalProperties" : false
+                  } ]
+                },
+                "orderingKey" : {
+                  "$ref" : "#/anyOf/0/properties/timeZone"
+                },
+                "maxConcurrency" : {
+                  "type" : "integer",
+                  "exclusiveMinimum" : 0,
+                  "minimum" : -9007199254740991,
+                  "maximum" : 9007199254740991
+                }
+              },
+              "required" : [ "kind", "ingress" ],
+              "additionalProperties" : false
+            } ]
+          },
+          "triggerActivation" : {
+            "type" : "object",
+            "properties" : {
+              "kind" : {
+                "type" : "string",
+                "enum" : [ "workflow", "action", "application", "agentMailbox" ]
+              },
+              "id" : {
+                "$ref" : "#/anyOf/0/properties/timeZone"
+              }
+            },
+            "required" : [ "kind", "id" ],
+            "additionalProperties" : true
+          },
+          "ingressSecretConfigured" : {
+            "type" : "boolean"
+          },
+          "title" : {
+            "type" : "string",
+            "minLength" : 1,
+            "maxLength" : 200
+          },
+          "appId" : {
+            "$ref" : "#/anyOf/0/properties/lastRun/anyOf/0/properties/resultLink/anyOf/0/properties/appId"
+          },
+          "content" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "string"
+            },
+            "propertyNames" : {
+              "minLength" : 1
+            }
+          },
+          "formRevision" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "targetKind" : {
+            "type" : "string",
+            "const" : "application"
+          },
+          "targetId" : {
+            "type" : "null"
+          }
+        },
+        "required" : [ "frequency", "timeZone", "notifyEmail", "id", "description", "targetName", "status", "version", "reviewedBy", "executorId", "coauthorIds", "lastFiredAt", "creatorId", "summary", "enabled", "pause", "nextRunAt", "revision", "createdAt", "updatedAt", "activeRunId", "lastRun", "latestResult", "title", "appId", "content", "formRevision", "targetKind" ],
+        "additionalProperties" : false
+      }, {
+        "type" : "object",
+        "properties" : {
+          "frequency" : {
+            "$ref" : "#/anyOf/0/properties/frequency"
+          },
+          "timeZone" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "notifyEmail" : {
+            "$ref" : "#/anyOf/0/properties/notifyEmail"
+          },
+          "id" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "description" : {
+            "$ref" : "#/anyOf/0/properties/description"
+          },
+          "targetName" : {
+            "$ref" : "#/anyOf/0/properties/targetName"
+          },
+          "status" : {
+            "$ref" : "#/anyOf/0/properties/status"
+          },
+          "version" : {
+            "$ref" : "#/anyOf/0/properties/version"
+          },
+          "reviewedBy" : {
+            "$ref" : "#/anyOf/0/properties/reviewedBy"
+          },
+          "executorId" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "executorName" : {
+            "$ref" : "#/anyOf/0/properties/executorName"
+          },
+          "coauthorIds" : {
+            "$ref" : "#/anyOf/0/properties/coauthorIds"
+          },
+          "lastFiredAt" : {
+            "$ref" : "#/anyOf/0/properties/lastFiredAt"
+          },
+          "creatorId" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "summary" : {
+            "$ref" : "#/anyOf/0/properties/summary"
+          },
+          "enabled" : {
+            "$ref" : "#/anyOf/0/properties/enabled"
+          },
+          "pause" : {
+            "$ref" : "#/anyOf/0/properties/pause"
+          },
+          "nextRunAt" : {
+            "$ref" : "#/anyOf/0/properties/nextRunAt"
+          },
+          "revision" : {
+            "$ref" : "#/anyOf/0/properties/version"
+          },
+          "createdAt" : {
+            "$ref" : "#/anyOf/0/properties/lastFiredAt/anyOf/0"
+          },
+          "updatedAt" : {
+            "$ref" : "#/anyOf/0/properties/lastFiredAt/anyOf/0"
+          },
+          "activeRunId" : {
+            "$ref" : "#/anyOf/0/properties/activeRunId"
+          },
+          "lastRun" : {
+            "$ref" : "#/anyOf/0/properties/lastRun"
+          },
+          "latestResult" : {
+            "$ref" : "#/anyOf/0/properties/latestResult"
+          },
+          "triggerSource" : {
+            "$ref" : "#/anyOf/0/properties/triggerSource"
+          },
+          "triggerActivation" : {
+            "$ref" : "#/anyOf/0/properties/triggerActivation"
+          },
+          "ingressSecretConfigured" : {
+            "$ref" : "#/anyOf/0/properties/ingressSecretConfigured"
+          },
+          "title" : {
+            "type" : "string",
+            "minLength" : 1,
+            "maxLength" : 255
+          },
+          "appId" : {
+            "type" : "null"
+          },
+          "formRevision" : {
+            "type" : "null"
+          },
+          "targetId" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "targetKind" : {
+            "type" : "string",
+            "const" : "action"
+          },
+          "content" : {
+            "type" : "object",
+            "properties" : {
+              "parameters" : {
+                "type" : "object",
+                "additionalProperties" : {
+                  "anyOf" : [ {
+                    "type" : "null"
+                  }, {
+                    "type" : "boolean"
+                  }, {
+                    "type" : "number"
+                  }, {
+                    "type" : "string"
+                  }, {
+                    "type" : "array",
+                    "items" : {
+                      "$ref" : "#/anyOf/1/properties/content/properties/parameters/additionalProperties"
+                    }
+                  }, {
+                    "type" : "object",
+                    "additionalProperties" : {
+                      "$ref" : "#/anyOf/1/properties/content/properties/parameters/additionalProperties"
+                    }
+                  } ]
+                }
+              },
+              "runStartParameters" : {
+                "type" : "array",
+                "items" : {
+                  "$ref" : "#/anyOf/0/properties/timeZone"
+                }
+              }
+            },
+            "required" : [ "parameters" ],
+            "additionalProperties" : false
+          }
+        },
+        "required" : [ "frequency", "timeZone", "notifyEmail", "id", "description", "targetName", "status", "version", "reviewedBy", "executorId", "coauthorIds", "lastFiredAt", "creatorId", "summary", "enabled", "pause", "nextRunAt", "revision", "createdAt", "updatedAt", "activeRunId", "lastRun", "latestResult", "title", "targetId", "targetKind", "content" ],
+        "additionalProperties" : false
+      }, {
+        "type" : "object",
+        "properties" : {
+          "frequency" : {
+            "$ref" : "#/anyOf/0/properties/frequency"
+          },
+          "timeZone" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "notifyEmail" : {
+            "$ref" : "#/anyOf/0/properties/notifyEmail"
+          },
+          "id" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "description" : {
+            "$ref" : "#/anyOf/0/properties/description"
+          },
+          "targetName" : {
+            "$ref" : "#/anyOf/0/properties/targetName"
+          },
+          "status" : {
+            "$ref" : "#/anyOf/0/properties/status"
+          },
+          "version" : {
+            "$ref" : "#/anyOf/0/properties/version"
+          },
+          "reviewedBy" : {
+            "$ref" : "#/anyOf/0/properties/reviewedBy"
+          },
+          "executorId" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "executorName" : {
+            "$ref" : "#/anyOf/0/properties/executorName"
+          },
+          "coauthorIds" : {
+            "$ref" : "#/anyOf/0/properties/coauthorIds"
+          },
+          "lastFiredAt" : {
+            "$ref" : "#/anyOf/0/properties/lastFiredAt"
+          },
+          "creatorId" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "summary" : {
+            "$ref" : "#/anyOf/0/properties/summary"
+          },
+          "enabled" : {
+            "$ref" : "#/anyOf/0/properties/enabled"
+          },
+          "pause" : {
+            "$ref" : "#/anyOf/0/properties/pause"
+          },
+          "nextRunAt" : {
+            "$ref" : "#/anyOf/0/properties/nextRunAt"
+          },
+          "revision" : {
+            "$ref" : "#/anyOf/0/properties/version"
+          },
+          "createdAt" : {
+            "$ref" : "#/anyOf/0/properties/lastFiredAt/anyOf/0"
+          },
+          "updatedAt" : {
+            "$ref" : "#/anyOf/0/properties/lastFiredAt/anyOf/0"
+          },
+          "activeRunId" : {
+            "$ref" : "#/anyOf/0/properties/activeRunId"
+          },
+          "lastRun" : {
+            "$ref" : "#/anyOf/0/properties/lastRun"
+          },
+          "latestResult" : {
+            "$ref" : "#/anyOf/0/properties/latestResult"
+          },
+          "triggerSource" : {
+            "$ref" : "#/anyOf/0/properties/triggerSource"
+          },
+          "triggerActivation" : {
+            "$ref" : "#/anyOf/0/properties/triggerActivation"
+          },
+          "ingressSecretConfigured" : {
+            "$ref" : "#/anyOf/0/properties/ingressSecretConfigured"
+          },
+          "title" : {
+            "$ref" : "#/anyOf/1/properties/title"
+          },
+          "appId" : {
+            "$ref" : "#/anyOf/1/properties/appId"
+          },
+          "formRevision" : {
+            "$ref" : "#/anyOf/1/properties/formRevision"
+          },
+          "targetId" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "targetKind" : {
+            "type" : "string",
+            "const" : "workflow"
+          },
+          "content" : {
+            "type" : "object",
+            "properties" : {
+              "inputs" : {
+                "$ref" : "#/anyOf/1/properties/content/properties/parameters"
+              },
+              "variables" : {
+                "$ref" : "#/anyOf/1/properties/content/properties/parameters"
+              },
+              "requester" : {
+                "type" : [ "string", "null" ]
+              },
+              "goalText" : {
+                "type" : [ "string", "null" ]
+              }
+            },
+            "required" : [ "inputs" ],
+            "additionalProperties" : false
+          }
+        },
+        "required" : [ "frequency", "timeZone", "notifyEmail", "id", "description", "targetName", "status", "version", "reviewedBy", "executorId", "coauthorIds", "lastFiredAt", "creatorId", "summary", "enabled", "pause", "nextRunAt", "revision", "createdAt", "updatedAt", "activeRunId", "lastRun", "latestResult", "title", "targetId", "targetKind", "content" ],
+        "additionalProperties" : false
+      }, {
+        "type" : "object",
+        "properties" : {
+          "frequency" : {
+            "$ref" : "#/anyOf/0/properties/frequency"
+          },
+          "timeZone" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "notifyEmail" : {
+            "$ref" : "#/anyOf/0/properties/notifyEmail"
+          },
+          "id" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "description" : {
+            "$ref" : "#/anyOf/0/properties/description"
+          },
+          "targetName" : {
+            "$ref" : "#/anyOf/0/properties/targetName"
+          },
+          "status" : {
+            "$ref" : "#/anyOf/0/properties/status"
+          },
+          "version" : {
+            "$ref" : "#/anyOf/0/properties/version"
+          },
+          "reviewedBy" : {
+            "$ref" : "#/anyOf/0/properties/reviewedBy"
+          },
+          "executorId" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "executorName" : {
+            "$ref" : "#/anyOf/0/properties/executorName"
+          },
+          "coauthorIds" : {
+            "$ref" : "#/anyOf/0/properties/coauthorIds"
+          },
+          "lastFiredAt" : {
+            "$ref" : "#/anyOf/0/properties/lastFiredAt"
+          },
+          "creatorId" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "summary" : {
+            "$ref" : "#/anyOf/0/properties/summary"
+          },
+          "enabled" : {
+            "$ref" : "#/anyOf/0/properties/enabled"
+          },
+          "pause" : {
+            "$ref" : "#/anyOf/0/properties/pause"
+          },
+          "nextRunAt" : {
+            "$ref" : "#/anyOf/0/properties/nextRunAt"
+          },
+          "revision" : {
+            "$ref" : "#/anyOf/0/properties/version"
+          },
+          "createdAt" : {
+            "$ref" : "#/anyOf/0/properties/lastFiredAt/anyOf/0"
+          },
+          "updatedAt" : {
+            "$ref" : "#/anyOf/0/properties/lastFiredAt/anyOf/0"
+          },
+          "activeRunId" : {
+            "$ref" : "#/anyOf/0/properties/activeRunId"
+          },
+          "lastRun" : {
+            "$ref" : "#/anyOf/0/properties/lastRun"
+          },
+          "latestResult" : {
+            "$ref" : "#/anyOf/0/properties/latestResult"
+          },
+          "triggerSource" : {
+            "$ref" : "#/anyOf/0/properties/triggerSource"
+          },
+          "triggerActivation" : {
+            "$ref" : "#/anyOf/0/properties/triggerActivation"
+          },
+          "ingressSecretConfigured" : {
+            "$ref" : "#/anyOf/0/properties/ingressSecretConfigured"
+          },
+          "title" : {
+            "$ref" : "#/anyOf/1/properties/title"
+          },
+          "appId" : {
+            "$ref" : "#/anyOf/1/properties/appId"
+          },
+          "formRevision" : {
+            "$ref" : "#/anyOf/1/properties/formRevision"
+          },
+          "targetId" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "targetKind" : {
+            "type" : "string",
+            "const" : "agentMailbox"
+          },
+          "content" : {
+            "type" : "object",
+            "properties" : {
+              "instruction" : {
+                "$ref" : "#/anyOf/0/properties/timeZone"
+              },
+              "outputMode" : {
+                "type" : "string",
+                "enum" : [ "text", "json" ]
+              },
+              "timeoutMs" : {
+                "type" : "integer",
+                "minimum" : 1000
+              },
+              "input" : {
+                "$ref" : "#/anyOf/1/properties/content/properties/parameters"
+              },
+              "executeAs" : {
+                "anyOf" : [ {
+                  "$ref" : "#/anyOf/0/properties/timeZone"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "onBehalfOf" : {
+                "anyOf" : [ {
+                  "$ref" : "#/anyOf/0/properties/timeZone"
+                }, {
+                  "type" : "null"
+                } ]
+              }
+            },
+            "required" : [ "instruction" ],
+            "additionalProperties" : false
+          }
+        },
+        "required" : [ "frequency", "timeZone", "notifyEmail", "id", "description", "targetName", "status", "version", "reviewedBy", "executorId", "coauthorIds", "lastFiredAt", "creatorId", "summary", "enabled", "pause", "nextRunAt", "revision", "createdAt", "updatedAt", "activeRunId", "lastRun", "latestResult", "title", "targetId", "targetKind", "content" ],
+        "additionalProperties" : false
+      } ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "request" : {
+      "path" : "/platform/triggers/panel-operation/save",
+      "body" : "call",
+      "response" : "ownerReceipt"
+    },
+    "record" : {
+      "path" : "/platform/triggers/{id}",
+      "method" : "GET",
+      "labelField" : "title",
+      "errorSchema" : {
+        "type" : "object",
+        "properties" : {
+          "error" : {
+            "type" : "object",
+            "properties" : {
+              "code" : {
+                "type" : "string",
+                "enum" : [ "INVALID_REQUEST", "UNAUTHENTICATED", "PERMISSION_DENIED", "INTERACTIVE_LOGIN_REQUIRED", "TASK_NOT_FOUND", "APPLICATION_NOT_FOUND", "IDEMPOTENCY_CONFLICT", "REVISION_CONFLICT", "TASK_RUNNING", "TASK_LIMIT_REACHED", "FIELD_VALIDATION_FAILED", "TARGET_UNAVAILABLE", "DEPENDENCY_UNAVAILABLE", "PREVIEW_WRITE_FORBIDDEN" ]
+              },
+              "message" : {
+                "type" : "string",
+                "minLength" : 1
+              }
+            },
+            "required" : [ "code", "message" ],
+            "additionalProperties" : false
+          },
+          "correlationId" : {
+            "$ref" : "#/properties/error/properties/message"
+          }
+        },
+        "required" : [ "error", "correlationId" ],
+        "additionalProperties" : false,
+        "$schema" : "http://json-schema.org/draft-07/schema#"
+      }
+    },
+    "result" : {
+      "objectTypes" : [ "platform:Trigger" ],
+      "objects" : [ {
+        "from" : "data.id",
+        "objectType" : "platform:Trigger"
+      } ]
+    },
+    "formDraftCheck" : {
+      "type" : "object",
+      "if" : {
+        "required" : [ "submittedFields" ],
+        "properties" : {
+          "submittedFields" : {
+            "type" : "array",
+            "not" : {
+              "type" : "array",
+              "contains" : {
+                "const" : "/task"
+              }
+            }
+          }
+        }
+      },
+      "then" : {
+        "properties" : {
+          "values" : {
+            "type" : "object",
+            "properties" : {
+              "task" : {
+                "type" : "object"
+              }
+            }
+          }
+        },
+        "if" : {
+          "properties" : {
+            "submittedFields" : {
+              "type" : "array",
+              "not" : {
+                "type" : "array",
+                "contains" : {
+                  "const" : "/task/capabilityContent"
+                }
+              }
+            }
+          }
+        },
+        "then" : {
+          "properties" : {
+            "values" : {
+              "type" : "object",
+              "properties" : {
+                "task" : {
+                  "type" : "object",
+                  "properties" : {
+                    "capabilityContent" : {
+                      "type" : "object"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }, {
+    "id" : "triggers.create",
+    "objectType" : "platform:Trigger",
+    "kind" : "form.save",
+    "effect" : "write",
+    "batch" : false,
+    "target" : {
+      "source" : "draft"
+    },
+    "labelKey" : "platformSchedules.panelManagement.create",
+    "permission" : "TRIGGER:CREATE",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "values" : {
+          "type" : "object",
+          "additionalProperties" : {
+            "anyOf" : [ {
+              "type" : "null"
+            }, {
+              "type" : "boolean"
+            }, {
+              "type" : "number"
+            }, {
+              "type" : "string"
+            }, {
+              "type" : "array",
+              "items" : {
+                "$ref" : "#/properties/values/additionalProperties"
+              }
+            }, {
+              "type" : "object",
+              "additionalProperties" : {
+                "$ref" : "#/properties/values/additionalProperties"
+              }
+            } ]
+          }
+        },
+        "submittedFields" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string",
+            "pattern" : "^(?:\\/(?:[^~/]|~[01])*)+$"
+          }
+        }
+      },
+      "required" : [ "values" ],
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "anyOf" : [ {
+        "type" : "object",
+        "properties" : {
+          "frequency" : {
+            "anyOf" : [ {
+              "type" : "object",
+              "properties" : {
+                "kind" : {
+                  "type" : "string",
+                  "const" : "interval"
+                },
+                "every" : {
+                  "type" : "integer"
+                },
+                "unit" : {
+                  "type" : "string",
+                  "enum" : [ "minute", "hour", "day" ]
+                }
+              },
+              "required" : [ "kind", "every", "unit" ],
+              "additionalProperties" : false
+            }, {
+              "type" : "object",
+              "properties" : {
+                "kind" : {
+                  "type" : "string",
+                  "const" : "daily"
+                },
+                "time" : {
+                  "type" : "string",
+                  "pattern" : "^([01]\\d|2[0-3]):[0-5]\\d$"
+                }
+              },
+              "required" : [ "kind", "time" ],
+              "additionalProperties" : false
+            }, {
+              "type" : "object",
+              "properties" : {
+                "kind" : {
+                  "type" : "string",
+                  "const" : "weekly"
+                },
+                "weekday" : {
+                  "type" : "integer"
+                },
+                "time" : {
+                  "$ref" : "#/anyOf/0/properties/frequency/anyOf/1/properties/time"
+                }
+              },
+              "required" : [ "kind", "weekday", "time" ],
+              "additionalProperties" : false
+            }, {
+              "type" : "object",
+              "properties" : {
+                "kind" : {
+                  "type" : "string",
+                  "const" : "monthly"
+                },
+                "day" : {
+                  "type" : "integer"
+                },
+                "time" : {
+                  "$ref" : "#/anyOf/0/properties/frequency/anyOf/1/properties/time"
+                }
+              },
+              "required" : [ "kind", "day", "time" ],
+              "additionalProperties" : false
+            }, {
+              "type" : "object",
+              "properties" : {
+                "kind" : {
+                  "type" : "string",
+                  "const" : "cron"
+                },
+                "expression" : {
+                  "type" : "string",
+                  "minLength" : 1
+                }
+              },
+              "required" : [ "kind", "expression" ],
+              "additionalProperties" : false
+            }, {
+              "type" : "object",
+              "properties" : {
+                "kind" : {
+                  "type" : "string",
+                  "const" : "event"
+                }
+              },
+              "required" : [ "kind" ],
+              "additionalProperties" : false
+            } ]
+          },
+          "timeZone" : {
+            "type" : "string",
+            "minLength" : 1
+          },
+          "notifyEmail" : {
+            "anyOf" : [ {
+              "type" : "string",
+              "maxLength" : 320,
+              "format" : "email"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "id" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "description" : {
+            "type" : [ "string", "null" ]
+          },
+          "targetName" : {
+            "type" : [ "string", "null" ]
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "PENDING_REVIEW", "PUBLISHED", "UNUSED" ]
+          },
+          "version" : {
+            "type" : "integer",
+            "exclusiveMinimum" : 0,
+            "minimum" : -9007199254740991,
+            "maximum" : 9007199254740991
+          },
+          "reviewedBy" : {
+            "anyOf" : [ {
+              "$ref" : "#/anyOf/0/properties/timeZone"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "executorId" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "executorName" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "coauthorIds" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/anyOf/0/properties/timeZone"
+            }
+          },
+          "lastFiredAt" : {
+            "anyOf" : [ {
+              "type" : "string",
+              "format" : "date-time"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "creatorId" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "summary" : {
+            "type" : "array",
+            "items" : {
+              "type" : "object",
+              "properties" : {
+                "key" : {
+                  "type" : "string",
+                  "minLength" : 1,
+                  "maxLength" : 256
+                },
+                "label" : {
+                  "$ref" : "#/anyOf/0/properties/timeZone"
+                },
+                "value" : {
+                  "type" : "string"
+                }
+              },
+              "required" : [ "key", "label", "value" ],
+              "additionalProperties" : false
+            },
+            "maxItems" : 100
+          },
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "pause" : {
+            "anyOf" : [ {
+              "type" : "object",
+              "properties" : {
+                "code" : {
+                  "type" : "string",
+                  "enum" : [ "creator_unavailable", "permission_denied", "target_unavailable", "definition_changed", "application_unavailable" ]
+                },
+                "message" : {
+                  "$ref" : "#/anyOf/0/properties/timeZone"
+                }
+              },
+              "required" : [ "code", "message" ],
+              "additionalProperties" : false
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "nextRunAt" : {
+            "anyOf" : [ {
+              "$ref" : "#/anyOf/0/properties/lastFiredAt/anyOf/0"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "revision" : {
+            "$ref" : "#/anyOf/0/properties/version"
+          },
+          "createdAt" : {
+            "$ref" : "#/anyOf/0/properties/lastFiredAt/anyOf/0"
+          },
+          "updatedAt" : {
+            "$ref" : "#/anyOf/0/properties/lastFiredAt/anyOf/0"
+          },
+          "activeRunId" : {
+            "anyOf" : [ {
+              "type" : "string",
+              "format" : "uuid"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "lastRun" : {
+            "anyOf" : [ {
+              "type" : "object",
+              "properties" : {
+                "id" : {
+                  "$ref" : "#/anyOf/0/properties/activeRunId/anyOf/0"
+                },
+                "taskId" : {
+                  "$ref" : "#/anyOf/0/properties/timeZone"
+                },
+                "trigger" : {
+                  "type" : "string",
+                  "enum" : [ "manual", "schedule", "http", "kafka", "rabbitmq", "activemq", "platform", "unknown" ]
+                },
+                "status" : {
+                  "type" : "string",
+                  "enum" : [ "queued", "running", "completed", "failed", "skipped", "cancelled" ]
+                },
+                "scheduledAt" : {
+                  "anyOf" : [ {
+                    "$ref" : "#/anyOf/0/properties/lastFiredAt/anyOf/0"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "startedAt" : {
+                  "$ref" : "#/anyOf/0/properties/lastFiredAt/anyOf/0"
+                },
+                "finishedAt" : {
+                  "anyOf" : [ {
+                    "$ref" : "#/anyOf/0/properties/lastFiredAt/anyOf/0"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "error" : {
+                  "anyOf" : [ {
+                    "type" : "object",
+                    "properties" : {
+                      "code" : {
+                        "type" : "string",
+                        "enum" : [ "credential_invalid", "creator_unavailable", "permission_denied", "target_unavailable", "definition_changed", "application_unavailable", "dependency_unavailable", "start_failed", "run_failed", "cancelled", "interrupted", "autotest_busy", "prior_run_active", "legacy_failure" ]
+                      },
+                      "message" : {
+                        "type" : [ "string", "null" ]
+                      }
+                    },
+                    "required" : [ "code", "message" ],
+                    "additionalProperties" : false
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "resultSummary" : {
+                  "type" : [ "string", "null" ]
+                },
+                "resultLink" : {
+                  "anyOf" : [ {
+                    "type" : "object",
+                    "properties" : {
+                      "appId" : {
+                        "type" : "string",
+                        "pattern" : "^[a-z][a-z0-9-]{0,63}$"
+                      },
+                      "path" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      },
+                      "object" : {
+                        "type" : "object",
+                        "properties" : {
+                          "className" : {
+                            "$ref" : "#/anyOf/0/properties/timeZone"
+                          },
+                          "primaryKey" : {
+                            "$ref" : "#/anyOf/0/properties/timeZone"
+                          }
+                        },
+                        "required" : [ "className", "primaryKey" ],
+                        "additionalProperties" : false
+                      }
+                    },
+                    "required" : [ "appId", "path" ],
+                    "additionalProperties" : false
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "spendTime" : {
+                  "anyOf" : [ {
+                    "type" : "integer",
+                    "minimum" : -9007199254740991,
+                    "maximum" : 9007199254740991
+                  }, {
+                    "type" : "null"
+                  } ]
+                }
+              },
+              "required" : [ "id", "taskId", "trigger", "status", "scheduledAt", "startedAt", "finishedAt", "error", "resultSummary", "resultLink", "spendTime" ],
+              "additionalProperties" : false
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "latestResult" : {
+            "anyOf" : [ {
+              "type" : "object",
+              "properties" : {
+                "runId" : {
+                  "$ref" : "#/anyOf/0/properties/activeRunId/anyOf/0"
+                },
+                "link" : {
+                  "$ref" : "#/anyOf/0/properties/lastRun/anyOf/0/properties/resultLink/anyOf/0"
+                }
+              },
+              "required" : [ "runId", "link" ],
+              "additionalProperties" : false
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "triggerSource" : {
+            "anyOf" : [ {
+              "type" : "object",
+              "properties" : {
+                "kind" : {
+                  "type" : "string",
+                  "const" : "schedule"
+                }
+              },
+              "required" : [ "kind" ],
+              "additionalProperties" : false
+            }, {
+              "type" : "object",
+              "properties" : {
+                "kind" : {
+                  "type" : "string",
+                  "const" : "manual"
+                }
+              },
+              "required" : [ "kind" ],
+              "additionalProperties" : false
+            }, {
+              "type" : "object",
+              "properties" : {
+                "kind" : {
+                  "type" : "string",
+                  "const" : "event"
+                },
+                "ingress" : {
+                  "anyOf" : [ {
+                    "type" : "object",
+                    "properties" : {
+                      "kind" : {
+                        "type" : "string",
+                        "const" : "http"
+                      },
+                      "eventTypes" : {
+                        "type" : "array",
+                        "items" : {
+                          "$ref" : "#/anyOf/0/properties/timeZone"
+                        },
+                        "maxItems" : 64
+                      }
+                    },
+                    "required" : [ "kind" ],
+                    "additionalProperties" : false
+                  }, {
+                    "type" : "object",
+                    "properties" : {
+                      "kind" : {
+                        "type" : "string",
+                        "const" : "kafka"
+                      },
+                      "eventTypes" : {
+                        "$ref" : "#/anyOf/0/properties/triggerSource/anyOf/2/properties/ingress/anyOf/0/properties/eventTypes"
+                      },
+                      "bootstrapServers" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      },
+                      "securityProtocol" : {
+                        "type" : "string",
+                        "enum" : [ "PLAINTEXT", "SSL", "SASL_PLAINTEXT", "SASL_SSL" ]
+                      },
+                      "saslMechanism" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      },
+                      "username" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      },
+                      "password" : {
+                        "type" : "string"
+                      },
+                      "topic" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      },
+                      "consumerGroup" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      }
+                    },
+                    "required" : [ "kind", "bootstrapServers", "topic", "consumerGroup" ],
+                    "additionalProperties" : false
+                  }, {
+                    "type" : "object",
+                    "properties" : {
+                      "kind" : {
+                        "type" : "string",
+                        "const" : "rabbitmq"
+                      },
+                      "eventTypes" : {
+                        "$ref" : "#/anyOf/0/properties/triggerSource/anyOf/2/properties/ingress/anyOf/0/properties/eventTypes"
+                      },
+                      "uri" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      },
+                      "host" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      },
+                      "port" : {
+                        "type" : "integer",
+                        "exclusiveMinimum" : 0,
+                        "maximum" : 65535
+                      },
+                      "vhost" : {
+                        "type" : "string"
+                      },
+                      "username" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      },
+                      "password" : {
+                        "type" : "string"
+                      },
+                      "queue" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      },
+                      "declareQueue" : {
+                        "type" : "boolean"
+                      }
+                    },
+                    "required" : [ "kind", "queue" ],
+                    "additionalProperties" : false
+                  }, {
+                    "type" : "object",
+                    "properties" : {
+                      "kind" : {
+                        "type" : "string",
+                        "const" : "activemq"
+                      },
+                      "eventTypes" : {
+                        "$ref" : "#/anyOf/0/properties/triggerSource/anyOf/2/properties/ingress/anyOf/0/properties/eventTypes"
+                      },
+                      "brokerUrl" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      },
+                      "username" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      },
+                      "password" : {
+                        "type" : "string"
+                      },
+                      "queue" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      }
+                    },
+                    "required" : [ "kind", "brokerUrl", "queue" ],
+                    "additionalProperties" : false
+                  }, {
+                    "type" : "object",
+                    "properties" : {
+                      "kind" : {
+                        "type" : "string",
+                        "const" : "platform"
+                      },
+                      "eventTypes" : {
+                        "$ref" : "#/anyOf/0/properties/triggerSource/anyOf/2/properties/ingress/anyOf/0/properties/eventTypes"
+                      }
+                    },
+                    "required" : [ "kind" ],
+                    "additionalProperties" : false
+                  } ]
+                },
+                "orderingKey" : {
+                  "$ref" : "#/anyOf/0/properties/timeZone"
+                },
+                "maxConcurrency" : {
+                  "type" : "integer",
+                  "exclusiveMinimum" : 0,
+                  "minimum" : -9007199254740991,
+                  "maximum" : 9007199254740991
+                }
+              },
+              "required" : [ "kind", "ingress" ],
+              "additionalProperties" : false
+            } ]
+          },
+          "triggerActivation" : {
+            "type" : "object",
+            "properties" : {
+              "kind" : {
+                "type" : "string",
+                "enum" : [ "workflow", "action", "application", "agentMailbox" ]
+              },
+              "id" : {
+                "$ref" : "#/anyOf/0/properties/timeZone"
+              }
+            },
+            "required" : [ "kind", "id" ],
+            "additionalProperties" : true
+          },
+          "ingressSecretConfigured" : {
+            "type" : "boolean"
+          },
+          "title" : {
+            "type" : "string",
+            "minLength" : 1,
+            "maxLength" : 200
+          },
+          "appId" : {
+            "$ref" : "#/anyOf/0/properties/lastRun/anyOf/0/properties/resultLink/anyOf/0/properties/appId"
+          },
+          "content" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "string"
+            },
+            "propertyNames" : {
+              "minLength" : 1
+            }
+          },
+          "formRevision" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "targetKind" : {
+            "type" : "string",
+            "const" : "application"
+          },
+          "targetId" : {
+            "type" : "null"
+          }
+        },
+        "required" : [ "frequency", "timeZone", "notifyEmail", "id", "description", "targetName", "status", "version", "reviewedBy", "executorId", "coauthorIds", "lastFiredAt", "creatorId", "summary", "enabled", "pause", "nextRunAt", "revision", "createdAt", "updatedAt", "activeRunId", "lastRun", "latestResult", "title", "appId", "content", "formRevision", "targetKind" ],
+        "additionalProperties" : false
+      }, {
+        "type" : "object",
+        "properties" : {
+          "frequency" : {
+            "$ref" : "#/anyOf/0/properties/frequency"
+          },
+          "timeZone" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "notifyEmail" : {
+            "$ref" : "#/anyOf/0/properties/notifyEmail"
+          },
+          "id" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "description" : {
+            "$ref" : "#/anyOf/0/properties/description"
+          },
+          "targetName" : {
+            "$ref" : "#/anyOf/0/properties/targetName"
+          },
+          "status" : {
+            "$ref" : "#/anyOf/0/properties/status"
+          },
+          "version" : {
+            "$ref" : "#/anyOf/0/properties/version"
+          },
+          "reviewedBy" : {
+            "$ref" : "#/anyOf/0/properties/reviewedBy"
+          },
+          "executorId" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "executorName" : {
+            "$ref" : "#/anyOf/0/properties/executorName"
+          },
+          "coauthorIds" : {
+            "$ref" : "#/anyOf/0/properties/coauthorIds"
+          },
+          "lastFiredAt" : {
+            "$ref" : "#/anyOf/0/properties/lastFiredAt"
+          },
+          "creatorId" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "summary" : {
+            "$ref" : "#/anyOf/0/properties/summary"
+          },
+          "enabled" : {
+            "$ref" : "#/anyOf/0/properties/enabled"
+          },
+          "pause" : {
+            "$ref" : "#/anyOf/0/properties/pause"
+          },
+          "nextRunAt" : {
+            "$ref" : "#/anyOf/0/properties/nextRunAt"
+          },
+          "revision" : {
+            "$ref" : "#/anyOf/0/properties/version"
+          },
+          "createdAt" : {
+            "$ref" : "#/anyOf/0/properties/lastFiredAt/anyOf/0"
+          },
+          "updatedAt" : {
+            "$ref" : "#/anyOf/0/properties/lastFiredAt/anyOf/0"
+          },
+          "activeRunId" : {
+            "$ref" : "#/anyOf/0/properties/activeRunId"
+          },
+          "lastRun" : {
+            "$ref" : "#/anyOf/0/properties/lastRun"
+          },
+          "latestResult" : {
+            "$ref" : "#/anyOf/0/properties/latestResult"
+          },
+          "triggerSource" : {
+            "$ref" : "#/anyOf/0/properties/triggerSource"
+          },
+          "triggerActivation" : {
+            "$ref" : "#/anyOf/0/properties/triggerActivation"
+          },
+          "ingressSecretConfigured" : {
+            "$ref" : "#/anyOf/0/properties/ingressSecretConfigured"
+          },
+          "title" : {
+            "type" : "string",
+            "minLength" : 1,
+            "maxLength" : 255
+          },
+          "appId" : {
+            "type" : "null"
+          },
+          "formRevision" : {
+            "type" : "null"
+          },
+          "targetId" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "targetKind" : {
+            "type" : "string",
+            "const" : "action"
+          },
+          "content" : {
+            "type" : "object",
+            "properties" : {
+              "parameters" : {
+                "type" : "object",
+                "additionalProperties" : {
+                  "anyOf" : [ {
+                    "type" : "null"
+                  }, {
+                    "type" : "boolean"
+                  }, {
+                    "type" : "number"
+                  }, {
+                    "type" : "string"
+                  }, {
+                    "type" : "array",
+                    "items" : {
+                      "$ref" : "#/anyOf/1/properties/content/properties/parameters/additionalProperties"
+                    }
+                  }, {
+                    "type" : "object",
+                    "additionalProperties" : {
+                      "$ref" : "#/anyOf/1/properties/content/properties/parameters/additionalProperties"
+                    }
+                  } ]
+                }
+              },
+              "runStartParameters" : {
+                "type" : "array",
+                "items" : {
+                  "$ref" : "#/anyOf/0/properties/timeZone"
+                }
+              }
+            },
+            "required" : [ "parameters" ],
+            "additionalProperties" : false
+          }
+        },
+        "required" : [ "frequency", "timeZone", "notifyEmail", "id", "description", "targetName", "status", "version", "reviewedBy", "executorId", "coauthorIds", "lastFiredAt", "creatorId", "summary", "enabled", "pause", "nextRunAt", "revision", "createdAt", "updatedAt", "activeRunId", "lastRun", "latestResult", "title", "targetId", "targetKind", "content" ],
+        "additionalProperties" : false
+      }, {
+        "type" : "object",
+        "properties" : {
+          "frequency" : {
+            "$ref" : "#/anyOf/0/properties/frequency"
+          },
+          "timeZone" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "notifyEmail" : {
+            "$ref" : "#/anyOf/0/properties/notifyEmail"
+          },
+          "id" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "description" : {
+            "$ref" : "#/anyOf/0/properties/description"
+          },
+          "targetName" : {
+            "$ref" : "#/anyOf/0/properties/targetName"
+          },
+          "status" : {
+            "$ref" : "#/anyOf/0/properties/status"
+          },
+          "version" : {
+            "$ref" : "#/anyOf/0/properties/version"
+          },
+          "reviewedBy" : {
+            "$ref" : "#/anyOf/0/properties/reviewedBy"
+          },
+          "executorId" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "executorName" : {
+            "$ref" : "#/anyOf/0/properties/executorName"
+          },
+          "coauthorIds" : {
+            "$ref" : "#/anyOf/0/properties/coauthorIds"
+          },
+          "lastFiredAt" : {
+            "$ref" : "#/anyOf/0/properties/lastFiredAt"
+          },
+          "creatorId" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "summary" : {
+            "$ref" : "#/anyOf/0/properties/summary"
+          },
+          "enabled" : {
+            "$ref" : "#/anyOf/0/properties/enabled"
+          },
+          "pause" : {
+            "$ref" : "#/anyOf/0/properties/pause"
+          },
+          "nextRunAt" : {
+            "$ref" : "#/anyOf/0/properties/nextRunAt"
+          },
+          "revision" : {
+            "$ref" : "#/anyOf/0/properties/version"
+          },
+          "createdAt" : {
+            "$ref" : "#/anyOf/0/properties/lastFiredAt/anyOf/0"
+          },
+          "updatedAt" : {
+            "$ref" : "#/anyOf/0/properties/lastFiredAt/anyOf/0"
+          },
+          "activeRunId" : {
+            "$ref" : "#/anyOf/0/properties/activeRunId"
+          },
+          "lastRun" : {
+            "$ref" : "#/anyOf/0/properties/lastRun"
+          },
+          "latestResult" : {
+            "$ref" : "#/anyOf/0/properties/latestResult"
+          },
+          "triggerSource" : {
+            "$ref" : "#/anyOf/0/properties/triggerSource"
+          },
+          "triggerActivation" : {
+            "$ref" : "#/anyOf/0/properties/triggerActivation"
+          },
+          "ingressSecretConfigured" : {
+            "$ref" : "#/anyOf/0/properties/ingressSecretConfigured"
+          },
+          "title" : {
+            "$ref" : "#/anyOf/1/properties/title"
+          },
+          "appId" : {
+            "$ref" : "#/anyOf/1/properties/appId"
+          },
+          "formRevision" : {
+            "$ref" : "#/anyOf/1/properties/formRevision"
+          },
+          "targetId" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "targetKind" : {
+            "type" : "string",
+            "const" : "workflow"
+          },
+          "content" : {
+            "type" : "object",
+            "properties" : {
+              "inputs" : {
+                "$ref" : "#/anyOf/1/properties/content/properties/parameters"
+              },
+              "variables" : {
+                "$ref" : "#/anyOf/1/properties/content/properties/parameters"
+              },
+              "requester" : {
+                "type" : [ "string", "null" ]
+              },
+              "goalText" : {
+                "type" : [ "string", "null" ]
+              }
+            },
+            "required" : [ "inputs" ],
+            "additionalProperties" : false
+          }
+        },
+        "required" : [ "frequency", "timeZone", "notifyEmail", "id", "description", "targetName", "status", "version", "reviewedBy", "executorId", "coauthorIds", "lastFiredAt", "creatorId", "summary", "enabled", "pause", "nextRunAt", "revision", "createdAt", "updatedAt", "activeRunId", "lastRun", "latestResult", "title", "targetId", "targetKind", "content" ],
+        "additionalProperties" : false
+      }, {
+        "type" : "object",
+        "properties" : {
+          "frequency" : {
+            "$ref" : "#/anyOf/0/properties/frequency"
+          },
+          "timeZone" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "notifyEmail" : {
+            "$ref" : "#/anyOf/0/properties/notifyEmail"
+          },
+          "id" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "description" : {
+            "$ref" : "#/anyOf/0/properties/description"
+          },
+          "targetName" : {
+            "$ref" : "#/anyOf/0/properties/targetName"
+          },
+          "status" : {
+            "$ref" : "#/anyOf/0/properties/status"
+          },
+          "version" : {
+            "$ref" : "#/anyOf/0/properties/version"
+          },
+          "reviewedBy" : {
+            "$ref" : "#/anyOf/0/properties/reviewedBy"
+          },
+          "executorId" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "executorName" : {
+            "$ref" : "#/anyOf/0/properties/executorName"
+          },
+          "coauthorIds" : {
+            "$ref" : "#/anyOf/0/properties/coauthorIds"
+          },
+          "lastFiredAt" : {
+            "$ref" : "#/anyOf/0/properties/lastFiredAt"
+          },
+          "creatorId" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "summary" : {
+            "$ref" : "#/anyOf/0/properties/summary"
+          },
+          "enabled" : {
+            "$ref" : "#/anyOf/0/properties/enabled"
+          },
+          "pause" : {
+            "$ref" : "#/anyOf/0/properties/pause"
+          },
+          "nextRunAt" : {
+            "$ref" : "#/anyOf/0/properties/nextRunAt"
+          },
+          "revision" : {
+            "$ref" : "#/anyOf/0/properties/version"
+          },
+          "createdAt" : {
+            "$ref" : "#/anyOf/0/properties/lastFiredAt/anyOf/0"
+          },
+          "updatedAt" : {
+            "$ref" : "#/anyOf/0/properties/lastFiredAt/anyOf/0"
+          },
+          "activeRunId" : {
+            "$ref" : "#/anyOf/0/properties/activeRunId"
+          },
+          "lastRun" : {
+            "$ref" : "#/anyOf/0/properties/lastRun"
+          },
+          "latestResult" : {
+            "$ref" : "#/anyOf/0/properties/latestResult"
+          },
+          "triggerSource" : {
+            "$ref" : "#/anyOf/0/properties/triggerSource"
+          },
+          "triggerActivation" : {
+            "$ref" : "#/anyOf/0/properties/triggerActivation"
+          },
+          "ingressSecretConfigured" : {
+            "$ref" : "#/anyOf/0/properties/ingressSecretConfigured"
+          },
+          "title" : {
+            "$ref" : "#/anyOf/1/properties/title"
+          },
+          "appId" : {
+            "$ref" : "#/anyOf/1/properties/appId"
+          },
+          "formRevision" : {
+            "$ref" : "#/anyOf/1/properties/formRevision"
+          },
+          "targetId" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "targetKind" : {
+            "type" : "string",
+            "const" : "agentMailbox"
+          },
+          "content" : {
+            "type" : "object",
+            "properties" : {
+              "instruction" : {
+                "$ref" : "#/anyOf/0/properties/timeZone"
+              },
+              "outputMode" : {
+                "type" : "string",
+                "enum" : [ "text", "json" ]
+              },
+              "timeoutMs" : {
+                "type" : "integer",
+                "minimum" : 1000
+              },
+              "input" : {
+                "$ref" : "#/anyOf/1/properties/content/properties/parameters"
+              },
+              "executeAs" : {
+                "anyOf" : [ {
+                  "$ref" : "#/anyOf/0/properties/timeZone"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "onBehalfOf" : {
+                "anyOf" : [ {
+                  "$ref" : "#/anyOf/0/properties/timeZone"
+                }, {
+                  "type" : "null"
+                } ]
+              }
+            },
+            "required" : [ "instruction" ],
+            "additionalProperties" : false
+          }
+        },
+        "required" : [ "frequency", "timeZone", "notifyEmail", "id", "description", "targetName", "status", "version", "reviewedBy", "executorId", "coauthorIds", "lastFiredAt", "creatorId", "summary", "enabled", "pause", "nextRunAt", "revision", "createdAt", "updatedAt", "activeRunId", "lastRun", "latestResult", "title", "targetId", "targetKind", "content" ],
+        "additionalProperties" : false
+      } ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "request" : {
+      "path" : "/platform/triggers/panel-operation/create",
+      "body" : "call",
+      "response" : "ownerReceipt",
+      "intentHeader" : "Idempotency-Key"
+    },
+    "record" : {
+      "path" : "/platform/triggers/{id}",
+      "method" : "GET",
+      "labelField" : "title",
+      "errorSchema" : {
+        "type" : "object",
+        "properties" : {
+          "error" : {
+            "type" : "object",
+            "properties" : {
+              "code" : {
+                "type" : "string",
+                "enum" : [ "INVALID_REQUEST", "UNAUTHENTICATED", "PERMISSION_DENIED", "INTERACTIVE_LOGIN_REQUIRED", "TASK_NOT_FOUND", "APPLICATION_NOT_FOUND", "IDEMPOTENCY_CONFLICT", "REVISION_CONFLICT", "TASK_RUNNING", "TASK_LIMIT_REACHED", "FIELD_VALIDATION_FAILED", "TARGET_UNAVAILABLE", "DEPENDENCY_UNAVAILABLE", "PREVIEW_WRITE_FORBIDDEN" ]
+              },
+              "message" : {
+                "type" : "string",
+                "minLength" : 1
+              }
+            },
+            "required" : [ "code", "message" ],
+            "additionalProperties" : false
+          },
+          "correlationId" : {
+            "$ref" : "#/properties/error/properties/message"
+          }
+        },
+        "required" : [ "error", "correlationId" ],
+        "additionalProperties" : false,
+        "$schema" : "http://json-schema.org/draft-07/schema#"
+      }
+    },
+    "result" : {
+      "objectTypes" : [ "platform:Trigger" ],
+      "objects" : [ {
+        "from" : "data.id",
+        "objectType" : "platform:Trigger"
+      } ]
+    },
+    "create" : true,
+    "formTarget" : "draft"
+  }, {
+    "id" : "triggers.runNow",
+    "objectType" : "platform:Trigger",
+    "kind" : "action",
+    "effect" : "write",
+    "batch" : false,
+    "target" : {
+      "source" : "input",
+      "input" : "task"
+    },
+    "labelKey" : "platformSchedules.action.runNow",
+    "permission" : [ "TRIGGER:VIEW", "TRIGGER:USE" ],
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "id" : {
+          "type" : "string",
+          "format" : "uuid"
+        },
+        "taskId" : {
+          "type" : "string",
+          "minLength" : 1
+        },
+        "trigger" : {
+          "type" : "string",
+          "enum" : [ "manual", "schedule", "http", "kafka", "rabbitmq", "activemq", "platform", "unknown" ]
+        },
+        "status" : {
+          "type" : "string",
+          "enum" : [ "queued", "running", "completed", "failed", "skipped", "cancelled" ]
+        },
+        "scheduledAt" : {
+          "anyOf" : [ {
+            "type" : "string",
+            "format" : "date-time"
+          }, {
+            "type" : "null"
+          } ]
+        },
+        "startedAt" : {
+          "$ref" : "#/properties/scheduledAt/anyOf/0"
+        },
+        "finishedAt" : {
+          "anyOf" : [ {
+            "$ref" : "#/properties/scheduledAt/anyOf/0"
+          }, {
+            "type" : "null"
+          } ]
+        },
+        "error" : {
+          "anyOf" : [ {
+            "type" : "object",
+            "properties" : {
+              "code" : {
+                "type" : "string",
+                "enum" : [ "credential_invalid", "creator_unavailable", "permission_denied", "target_unavailable", "definition_changed", "application_unavailable", "dependency_unavailable", "start_failed", "run_failed", "cancelled", "interrupted", "autotest_busy", "prior_run_active", "legacy_failure" ]
+              },
+              "message" : {
+                "type" : [ "string", "null" ]
+              }
+            },
+            "required" : [ "code", "message" ],
+            "additionalProperties" : false
+          }, {
+            "type" : "null"
+          } ]
+        },
+        "resultSummary" : {
+          "type" : [ "string", "null" ]
+        },
+        "resultLink" : {
+          "anyOf" : [ {
+            "type" : "object",
+            "properties" : {
+              "appId" : {
+                "type" : "string",
+                "pattern" : "^[a-z][a-z0-9-]{0,63}$"
+              },
+              "path" : {
+                "$ref" : "#/properties/taskId"
+              },
+              "object" : {
+                "type" : "object",
+                "properties" : {
+                  "className" : {
+                    "$ref" : "#/properties/taskId"
+                  },
+                  "primaryKey" : {
+                    "$ref" : "#/properties/taskId"
+                  }
+                },
+                "required" : [ "className", "primaryKey" ],
+                "additionalProperties" : false
+              }
+            },
+            "required" : [ "appId", "path" ],
+            "additionalProperties" : false
+          }, {
+            "type" : "null"
+          } ]
+        },
+        "spendTime" : {
+          "anyOf" : [ {
+            "type" : "integer",
+            "minimum" : -9007199254740991,
+            "maximum" : 9007199254740991
+          }, {
+            "type" : "null"
+          } ]
+        },
+        "snapshot" : {
+          "type" : "object",
+          "properties" : {
+            "frequency" : {
+              "anyOf" : [ {
+                "type" : "object",
+                "properties" : {
+                  "kind" : {
+                    "type" : "string",
+                    "const" : "interval"
+                  },
+                  "every" : {
+                    "type" : "integer"
+                  },
+                  "unit" : {
+                    "type" : "string",
+                    "enum" : [ "minute", "hour", "day" ]
+                  }
+                },
+                "required" : [ "kind", "every", "unit" ],
+                "additionalProperties" : false
+              }, {
+                "type" : "object",
+                "properties" : {
+                  "kind" : {
+                    "type" : "string",
+                    "const" : "daily"
+                  },
+                  "time" : {
+                    "type" : "string",
+                    "pattern" : "^([01]\\d|2[0-3]):[0-5]\\d$"
+                  }
+                },
+                "required" : [ "kind", "time" ],
+                "additionalProperties" : false
+              }, {
+                "type" : "object",
+                "properties" : {
+                  "kind" : {
+                    "type" : "string",
+                    "const" : "weekly"
+                  },
+                  "weekday" : {
+                    "type" : "integer"
+                  },
+                  "time" : {
+                    "$ref" : "#/properties/snapshot/properties/frequency/anyOf/1/properties/time"
+                  }
+                },
+                "required" : [ "kind", "weekday", "time" ],
+                "additionalProperties" : false
+              }, {
+                "type" : "object",
+                "properties" : {
+                  "kind" : {
+                    "type" : "string",
+                    "const" : "monthly"
+                  },
+                  "day" : {
+                    "type" : "integer"
+                  },
+                  "time" : {
+                    "$ref" : "#/properties/snapshot/properties/frequency/anyOf/1/properties/time"
+                  }
+                },
+                "required" : [ "kind", "day", "time" ],
+                "additionalProperties" : false
+              }, {
+                "type" : "object",
+                "properties" : {
+                  "kind" : {
+                    "type" : "string",
+                    "const" : "cron"
+                  },
+                  "expression" : {
+                    "type" : "string",
+                    "minLength" : 1
+                  }
+                },
+                "required" : [ "kind", "expression" ],
+                "additionalProperties" : false
+              }, {
+                "type" : "object",
+                "properties" : {
+                  "kind" : {
+                    "type" : "string",
+                    "const" : "event"
+                  }
+                },
+                "required" : [ "kind" ],
+                "additionalProperties" : false
+              } ]
+            },
+            "timeZone" : {
+              "$ref" : "#/properties/taskId"
+            },
+            "notifyEmail" : {
+              "anyOf" : [ {
+                "type" : "string",
+                "maxLength" : 320,
+                "format" : "email"
+              }, {
+                "type" : "null"
+              } ]
+            },
+            "title" : {
+              "type" : "string"
+            },
+            "domainId" : {
+              "$ref" : "#/properties/taskId"
+            },
+            "executorId" : {
+              "anyOf" : [ {
+                "$ref" : "#/properties/taskId"
+              }, {
+                "type" : "null"
+              } ]
+            },
+            "version" : {
+              "type" : "integer",
+              "exclusiveMinimum" : 0,
+              "minimum" : -9007199254740991,
+              "maximum" : 9007199254740991
+            },
+            "description" : {
+              "type" : [ "string", "null" ]
+            },
+            "mode" : {
+              "$ref" : "#/properties/taskId"
+            },
+            "source" : {
+              "type" : "object",
+              "additionalProperties" : {
+                "anyOf" : [ {
+                  "type" : "null"
+                }, {
+                  "type" : "boolean"
+                }, {
+                  "type" : "number"
+                }, {
+                  "type" : "string"
+                }, {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/properties/snapshot/properties/source/additionalProperties"
+                  }
+                }, {
+                  "type" : "object",
+                  "additionalProperties" : {
+                    "$ref" : "#/properties/snapshot/properties/source/additionalProperties"
+                  }
+                } ]
+              }
+            },
+            "activation" : {
+              "type" : "object",
+              "properties" : {
+                "kind" : {
+                  "type" : "string",
+                  "enum" : [ "workflow", "action", "application", "agentMailbox" ]
+                },
+                "id" : {
+                  "$ref" : "#/properties/taskId"
+                }
+              },
+              "required" : [ "kind", "id" ],
+              "additionalProperties" : true
+            },
+            "targetKind" : {
+              "type" : "string",
+              "enum" : [ "application", "action", "workflow", "agentMailbox" ]
+            },
+            "targetId" : {
+              "anyOf" : [ {
+                "$ref" : "#/properties/taskId"
+              }, {
+                "type" : "null"
+              } ]
+            },
+            "appId" : {
+              "anyOf" : [ {
+                "$ref" : "#/properties/resultLink/anyOf/0/properties/appId"
+              }, {
+                "type" : "null"
+              } ]
+            },
+            "content" : {
+              "$ref" : "#/properties/snapshot/properties/source"
+            },
+            "formRevision" : {
+              "anyOf" : [ {
+                "$ref" : "#/properties/taskId"
+              }, {
+                "type" : "null"
+              } ]
+            },
+            "creatorId" : {
+              "$ref" : "#/properties/taskId"
+            },
+            "summary" : {
+              "type" : "array",
+              "items" : {
+                "type" : "object",
+                "properties" : {
+                  "key" : {
+                    "type" : "string",
+                    "minLength" : 1,
+                    "maxLength" : 256
+                  },
+                  "label" : {
+                    "$ref" : "#/properties/taskId"
+                  },
+                  "value" : {
+                    "type" : "string"
+                  }
+                },
+                "required" : [ "key", "label", "value" ],
+                "additionalProperties" : false
+              },
+              "maxItems" : 100
+            },
+            "locale" : {
+              "$ref" : "#/properties/taskId"
+            },
+            "taskRevision" : {
+              "$ref" : "#/properties/snapshot/properties/version"
+            }
+          },
+          "required" : [ "frequency", "timeZone", "notifyEmail", "title", "domainId", "executorId", "version", "description", "targetKind", "targetId", "appId", "content", "formRevision", "creatorId", "summary", "locale", "taskRevision" ],
+          "additionalProperties" : false
+        },
+        "result" : {
+          "type" : [ "string", "null" ]
+        },
+        "executionDetails" : {
+          "anyOf" : [ {
+            "$ref" : "#/properties/snapshot/properties/source"
+          }, {
+            "type" : "null"
+          } ]
+        }
+      },
+      "required" : [ "id", "taskId", "trigger", "status", "scheduledAt", "startedAt", "finishedAt", "error", "resultSummary", "resultLink", "spendTime", "snapshot", "result", "executionDetails" ],
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "request" : {
+      "path" : "/platform/triggers/panel-operation/run-now",
+      "body" : "call",
+      "response" : "ownerReceipt",
+      "intentHeader" : "Idempotency-Key"
+    },
+    "record" : {
+      "path" : "/platform/triggers/{id}",
+      "method" : "GET",
+      "labelField" : "title",
+      "errorSchema" : {
+        "type" : "object",
+        "properties" : {
+          "error" : {
+            "type" : "object",
+            "properties" : {
+              "code" : {
+                "type" : "string",
+                "enum" : [ "INVALID_REQUEST", "UNAUTHENTICATED", "PERMISSION_DENIED", "INTERACTIVE_LOGIN_REQUIRED", "TASK_NOT_FOUND", "APPLICATION_NOT_FOUND", "IDEMPOTENCY_CONFLICT", "REVISION_CONFLICT", "TASK_RUNNING", "TASK_LIMIT_REACHED", "FIELD_VALIDATION_FAILED", "TARGET_UNAVAILABLE", "DEPENDENCY_UNAVAILABLE", "PREVIEW_WRITE_FORBIDDEN" ]
+              },
+              "message" : {
+                "type" : "string",
+                "minLength" : 1
+              }
+            },
+            "required" : [ "code", "message" ],
+            "additionalProperties" : false
+          },
+          "correlationId" : {
+            "$ref" : "#/properties/error/properties/message"
+          }
+        },
+        "required" : [ "error", "correlationId" ],
+        "additionalProperties" : false,
+        "$schema" : "http://json-schema.org/draft-07/schema#"
+      }
+    },
+    "result" : {
+      "objectTypes" : [ "platform:Trigger" ],
+      "objects" : [ {
+        "from" : "data.taskId",
+        "objectType" : "platform:Trigger"
+      } ]
+    }
+  }, {
+    "id" : "triggers.setEnabled",
+    "objectType" : "platform:Trigger",
+    "kind" : "action",
+    "effect" : "write",
+    "batch" : false,
+    "target" : {
+      "source" : "input",
+      "input" : "task"
+    },
+    "labelKey" : "platformSchedules.panelManagement.setEnabled",
+    "permission" : [ "TRIGGER:VIEW", "TRIGGER:EDIT" ],
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "enabled" : {
+          "type" : "boolean"
+        },
+        "revision" : {
+          "type" : "integer",
+          "exclusiveMinimum" : 0,
+          "minimum" : -9007199254740991,
+          "maximum" : 9007199254740991
+        }
+      },
+      "required" : [ "enabled", "revision" ],
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "anyOf" : [ {
+        "type" : "object",
+        "properties" : {
+          "frequency" : {
+            "anyOf" : [ {
+              "type" : "object",
+              "properties" : {
+                "kind" : {
+                  "type" : "string",
+                  "const" : "interval"
+                },
+                "every" : {
+                  "type" : "integer"
+                },
+                "unit" : {
+                  "type" : "string",
+                  "enum" : [ "minute", "hour", "day" ]
+                }
+              },
+              "required" : [ "kind", "every", "unit" ],
+              "additionalProperties" : false
+            }, {
+              "type" : "object",
+              "properties" : {
+                "kind" : {
+                  "type" : "string",
+                  "const" : "daily"
+                },
+                "time" : {
+                  "type" : "string",
+                  "pattern" : "^([01]\\d|2[0-3]):[0-5]\\d$"
+                }
+              },
+              "required" : [ "kind", "time" ],
+              "additionalProperties" : false
+            }, {
+              "type" : "object",
+              "properties" : {
+                "kind" : {
+                  "type" : "string",
+                  "const" : "weekly"
+                },
+                "weekday" : {
+                  "type" : "integer"
+                },
+                "time" : {
+                  "$ref" : "#/anyOf/0/properties/frequency/anyOf/1/properties/time"
+                }
+              },
+              "required" : [ "kind", "weekday", "time" ],
+              "additionalProperties" : false
+            }, {
+              "type" : "object",
+              "properties" : {
+                "kind" : {
+                  "type" : "string",
+                  "const" : "monthly"
+                },
+                "day" : {
+                  "type" : "integer"
+                },
+                "time" : {
+                  "$ref" : "#/anyOf/0/properties/frequency/anyOf/1/properties/time"
+                }
+              },
+              "required" : [ "kind", "day", "time" ],
+              "additionalProperties" : false
+            }, {
+              "type" : "object",
+              "properties" : {
+                "kind" : {
+                  "type" : "string",
+                  "const" : "cron"
+                },
+                "expression" : {
+                  "type" : "string",
+                  "minLength" : 1
+                }
+              },
+              "required" : [ "kind", "expression" ],
+              "additionalProperties" : false
+            }, {
+              "type" : "object",
+              "properties" : {
+                "kind" : {
+                  "type" : "string",
+                  "const" : "event"
+                }
+              },
+              "required" : [ "kind" ],
+              "additionalProperties" : false
+            } ]
+          },
+          "timeZone" : {
+            "type" : "string",
+            "minLength" : 1
+          },
+          "notifyEmail" : {
+            "anyOf" : [ {
+              "type" : "string",
+              "maxLength" : 320,
+              "format" : "email"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "id" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "description" : {
+            "type" : [ "string", "null" ]
+          },
+          "targetName" : {
+            "type" : [ "string", "null" ]
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "PENDING_REVIEW", "PUBLISHED", "UNUSED" ]
+          },
+          "version" : {
+            "type" : "integer",
+            "exclusiveMinimum" : 0,
+            "minimum" : -9007199254740991,
+            "maximum" : 9007199254740991
+          },
+          "reviewedBy" : {
+            "anyOf" : [ {
+              "$ref" : "#/anyOf/0/properties/timeZone"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "executorId" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "executorName" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "coauthorIds" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/anyOf/0/properties/timeZone"
+            }
+          },
+          "lastFiredAt" : {
+            "anyOf" : [ {
+              "type" : "string",
+              "format" : "date-time"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "creatorId" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "summary" : {
+            "type" : "array",
+            "items" : {
+              "type" : "object",
+              "properties" : {
+                "key" : {
+                  "type" : "string",
+                  "minLength" : 1,
+                  "maxLength" : 256
+                },
+                "label" : {
+                  "$ref" : "#/anyOf/0/properties/timeZone"
+                },
+                "value" : {
+                  "type" : "string"
+                }
+              },
+              "required" : [ "key", "label", "value" ],
+              "additionalProperties" : false
+            },
+            "maxItems" : 100
+          },
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "pause" : {
+            "anyOf" : [ {
+              "type" : "object",
+              "properties" : {
+                "code" : {
+                  "type" : "string",
+                  "enum" : [ "creator_unavailable", "permission_denied", "target_unavailable", "definition_changed", "application_unavailable" ]
+                },
+                "message" : {
+                  "$ref" : "#/anyOf/0/properties/timeZone"
+                }
+              },
+              "required" : [ "code", "message" ],
+              "additionalProperties" : false
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "nextRunAt" : {
+            "anyOf" : [ {
+              "$ref" : "#/anyOf/0/properties/lastFiredAt/anyOf/0"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "revision" : {
+            "$ref" : "#/anyOf/0/properties/version"
+          },
+          "createdAt" : {
+            "$ref" : "#/anyOf/0/properties/lastFiredAt/anyOf/0"
+          },
+          "updatedAt" : {
+            "$ref" : "#/anyOf/0/properties/lastFiredAt/anyOf/0"
+          },
+          "activeRunId" : {
+            "anyOf" : [ {
+              "type" : "string",
+              "format" : "uuid"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "lastRun" : {
+            "anyOf" : [ {
+              "type" : "object",
+              "properties" : {
+                "id" : {
+                  "$ref" : "#/anyOf/0/properties/activeRunId/anyOf/0"
+                },
+                "taskId" : {
+                  "$ref" : "#/anyOf/0/properties/timeZone"
+                },
+                "trigger" : {
+                  "type" : "string",
+                  "enum" : [ "manual", "schedule", "http", "kafka", "rabbitmq", "activemq", "platform", "unknown" ]
+                },
+                "status" : {
+                  "type" : "string",
+                  "enum" : [ "queued", "running", "completed", "failed", "skipped", "cancelled" ]
+                },
+                "scheduledAt" : {
+                  "anyOf" : [ {
+                    "$ref" : "#/anyOf/0/properties/lastFiredAt/anyOf/0"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "startedAt" : {
+                  "$ref" : "#/anyOf/0/properties/lastFiredAt/anyOf/0"
+                },
+                "finishedAt" : {
+                  "anyOf" : [ {
+                    "$ref" : "#/anyOf/0/properties/lastFiredAt/anyOf/0"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "error" : {
+                  "anyOf" : [ {
+                    "type" : "object",
+                    "properties" : {
+                      "code" : {
+                        "type" : "string",
+                        "enum" : [ "credential_invalid", "creator_unavailable", "permission_denied", "target_unavailable", "definition_changed", "application_unavailable", "dependency_unavailable", "start_failed", "run_failed", "cancelled", "interrupted", "autotest_busy", "prior_run_active", "legacy_failure" ]
+                      },
+                      "message" : {
+                        "type" : [ "string", "null" ]
+                      }
+                    },
+                    "required" : [ "code", "message" ],
+                    "additionalProperties" : false
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "resultSummary" : {
+                  "type" : [ "string", "null" ]
+                },
+                "resultLink" : {
+                  "anyOf" : [ {
+                    "type" : "object",
+                    "properties" : {
+                      "appId" : {
+                        "type" : "string",
+                        "pattern" : "^[a-z][a-z0-9-]{0,63}$"
+                      },
+                      "path" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      },
+                      "object" : {
+                        "type" : "object",
+                        "properties" : {
+                          "className" : {
+                            "$ref" : "#/anyOf/0/properties/timeZone"
+                          },
+                          "primaryKey" : {
+                            "$ref" : "#/anyOf/0/properties/timeZone"
+                          }
+                        },
+                        "required" : [ "className", "primaryKey" ],
+                        "additionalProperties" : false
+                      }
+                    },
+                    "required" : [ "appId", "path" ],
+                    "additionalProperties" : false
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "spendTime" : {
+                  "anyOf" : [ {
+                    "type" : "integer",
+                    "minimum" : -9007199254740991,
+                    "maximum" : 9007199254740991
+                  }, {
+                    "type" : "null"
+                  } ]
+                }
+              },
+              "required" : [ "id", "taskId", "trigger", "status", "scheduledAt", "startedAt", "finishedAt", "error", "resultSummary", "resultLink", "spendTime" ],
+              "additionalProperties" : false
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "latestResult" : {
+            "anyOf" : [ {
+              "type" : "object",
+              "properties" : {
+                "runId" : {
+                  "$ref" : "#/anyOf/0/properties/activeRunId/anyOf/0"
+                },
+                "link" : {
+                  "$ref" : "#/anyOf/0/properties/lastRun/anyOf/0/properties/resultLink/anyOf/0"
+                }
+              },
+              "required" : [ "runId", "link" ],
+              "additionalProperties" : false
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "triggerSource" : {
+            "anyOf" : [ {
+              "type" : "object",
+              "properties" : {
+                "kind" : {
+                  "type" : "string",
+                  "const" : "schedule"
+                }
+              },
+              "required" : [ "kind" ],
+              "additionalProperties" : false
+            }, {
+              "type" : "object",
+              "properties" : {
+                "kind" : {
+                  "type" : "string",
+                  "const" : "manual"
+                }
+              },
+              "required" : [ "kind" ],
+              "additionalProperties" : false
+            }, {
+              "type" : "object",
+              "properties" : {
+                "kind" : {
+                  "type" : "string",
+                  "const" : "event"
+                },
+                "ingress" : {
+                  "anyOf" : [ {
+                    "type" : "object",
+                    "properties" : {
+                      "kind" : {
+                        "type" : "string",
+                        "const" : "http"
+                      },
+                      "eventTypes" : {
+                        "type" : "array",
+                        "items" : {
+                          "$ref" : "#/anyOf/0/properties/timeZone"
+                        },
+                        "maxItems" : 64
+                      }
+                    },
+                    "required" : [ "kind" ],
+                    "additionalProperties" : false
+                  }, {
+                    "type" : "object",
+                    "properties" : {
+                      "kind" : {
+                        "type" : "string",
+                        "const" : "kafka"
+                      },
+                      "eventTypes" : {
+                        "$ref" : "#/anyOf/0/properties/triggerSource/anyOf/2/properties/ingress/anyOf/0/properties/eventTypes"
+                      },
+                      "bootstrapServers" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      },
+                      "securityProtocol" : {
+                        "type" : "string",
+                        "enum" : [ "PLAINTEXT", "SSL", "SASL_PLAINTEXT", "SASL_SSL" ]
+                      },
+                      "saslMechanism" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      },
+                      "username" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      },
+                      "password" : {
+                        "type" : "string"
+                      },
+                      "topic" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      },
+                      "consumerGroup" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      }
+                    },
+                    "required" : [ "kind", "bootstrapServers", "topic", "consumerGroup" ],
+                    "additionalProperties" : false
+                  }, {
+                    "type" : "object",
+                    "properties" : {
+                      "kind" : {
+                        "type" : "string",
+                        "const" : "rabbitmq"
+                      },
+                      "eventTypes" : {
+                        "$ref" : "#/anyOf/0/properties/triggerSource/anyOf/2/properties/ingress/anyOf/0/properties/eventTypes"
+                      },
+                      "uri" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      },
+                      "host" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      },
+                      "port" : {
+                        "type" : "integer",
+                        "exclusiveMinimum" : 0,
+                        "maximum" : 65535
+                      },
+                      "vhost" : {
+                        "type" : "string"
+                      },
+                      "username" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      },
+                      "password" : {
+                        "type" : "string"
+                      },
+                      "queue" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      },
+                      "declareQueue" : {
+                        "type" : "boolean"
+                      }
+                    },
+                    "required" : [ "kind", "queue" ],
+                    "additionalProperties" : false
+                  }, {
+                    "type" : "object",
+                    "properties" : {
+                      "kind" : {
+                        "type" : "string",
+                        "const" : "activemq"
+                      },
+                      "eventTypes" : {
+                        "$ref" : "#/anyOf/0/properties/triggerSource/anyOf/2/properties/ingress/anyOf/0/properties/eventTypes"
+                      },
+                      "brokerUrl" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      },
+                      "username" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      },
+                      "password" : {
+                        "type" : "string"
+                      },
+                      "queue" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      }
+                    },
+                    "required" : [ "kind", "brokerUrl", "queue" ],
+                    "additionalProperties" : false
+                  }, {
+                    "type" : "object",
+                    "properties" : {
+                      "kind" : {
+                        "type" : "string",
+                        "const" : "platform"
+                      },
+                      "eventTypes" : {
+                        "$ref" : "#/anyOf/0/properties/triggerSource/anyOf/2/properties/ingress/anyOf/0/properties/eventTypes"
+                      }
+                    },
+                    "required" : [ "kind" ],
+                    "additionalProperties" : false
+                  } ]
+                },
+                "orderingKey" : {
+                  "$ref" : "#/anyOf/0/properties/timeZone"
+                },
+                "maxConcurrency" : {
+                  "type" : "integer",
+                  "exclusiveMinimum" : 0,
+                  "minimum" : -9007199254740991,
+                  "maximum" : 9007199254740991
+                }
+              },
+              "required" : [ "kind", "ingress" ],
+              "additionalProperties" : false
+            } ]
+          },
+          "triggerActivation" : {
+            "type" : "object",
+            "properties" : {
+              "kind" : {
+                "type" : "string",
+                "enum" : [ "workflow", "action", "application", "agentMailbox" ]
+              },
+              "id" : {
+                "$ref" : "#/anyOf/0/properties/timeZone"
+              }
+            },
+            "required" : [ "kind", "id" ],
+            "additionalProperties" : true
+          },
+          "ingressSecretConfigured" : {
+            "type" : "boolean"
+          },
+          "title" : {
+            "type" : "string",
+            "minLength" : 1,
+            "maxLength" : 200
+          },
+          "appId" : {
+            "$ref" : "#/anyOf/0/properties/lastRun/anyOf/0/properties/resultLink/anyOf/0/properties/appId"
+          },
+          "content" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "string"
+            },
+            "propertyNames" : {
+              "minLength" : 1
+            }
+          },
+          "formRevision" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "targetKind" : {
+            "type" : "string",
+            "const" : "application"
+          },
+          "targetId" : {
+            "type" : "null"
+          }
+        },
+        "required" : [ "frequency", "timeZone", "notifyEmail", "id", "description", "targetName", "status", "version", "reviewedBy", "executorId", "coauthorIds", "lastFiredAt", "creatorId", "summary", "enabled", "pause", "nextRunAt", "revision", "createdAt", "updatedAt", "activeRunId", "lastRun", "latestResult", "title", "appId", "content", "formRevision", "targetKind" ],
+        "additionalProperties" : false
+      }, {
+        "type" : "object",
+        "properties" : {
+          "frequency" : {
+            "$ref" : "#/anyOf/0/properties/frequency"
+          },
+          "timeZone" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "notifyEmail" : {
+            "$ref" : "#/anyOf/0/properties/notifyEmail"
+          },
+          "id" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "description" : {
+            "$ref" : "#/anyOf/0/properties/description"
+          },
+          "targetName" : {
+            "$ref" : "#/anyOf/0/properties/targetName"
+          },
+          "status" : {
+            "$ref" : "#/anyOf/0/properties/status"
+          },
+          "version" : {
+            "$ref" : "#/anyOf/0/properties/version"
+          },
+          "reviewedBy" : {
+            "$ref" : "#/anyOf/0/properties/reviewedBy"
+          },
+          "executorId" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "executorName" : {
+            "$ref" : "#/anyOf/0/properties/executorName"
+          },
+          "coauthorIds" : {
+            "$ref" : "#/anyOf/0/properties/coauthorIds"
+          },
+          "lastFiredAt" : {
+            "$ref" : "#/anyOf/0/properties/lastFiredAt"
+          },
+          "creatorId" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "summary" : {
+            "$ref" : "#/anyOf/0/properties/summary"
+          },
+          "enabled" : {
+            "$ref" : "#/anyOf/0/properties/enabled"
+          },
+          "pause" : {
+            "$ref" : "#/anyOf/0/properties/pause"
+          },
+          "nextRunAt" : {
+            "$ref" : "#/anyOf/0/properties/nextRunAt"
+          },
+          "revision" : {
+            "$ref" : "#/anyOf/0/properties/version"
+          },
+          "createdAt" : {
+            "$ref" : "#/anyOf/0/properties/lastFiredAt/anyOf/0"
+          },
+          "updatedAt" : {
+            "$ref" : "#/anyOf/0/properties/lastFiredAt/anyOf/0"
+          },
+          "activeRunId" : {
+            "$ref" : "#/anyOf/0/properties/activeRunId"
+          },
+          "lastRun" : {
+            "$ref" : "#/anyOf/0/properties/lastRun"
+          },
+          "latestResult" : {
+            "$ref" : "#/anyOf/0/properties/latestResult"
+          },
+          "triggerSource" : {
+            "$ref" : "#/anyOf/0/properties/triggerSource"
+          },
+          "triggerActivation" : {
+            "$ref" : "#/anyOf/0/properties/triggerActivation"
+          },
+          "ingressSecretConfigured" : {
+            "$ref" : "#/anyOf/0/properties/ingressSecretConfigured"
+          },
+          "title" : {
+            "type" : "string",
+            "minLength" : 1,
+            "maxLength" : 255
+          },
+          "appId" : {
+            "type" : "null"
+          },
+          "formRevision" : {
+            "type" : "null"
+          },
+          "targetId" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "targetKind" : {
+            "type" : "string",
+            "const" : "action"
+          },
+          "content" : {
+            "type" : "object",
+            "properties" : {
+              "parameters" : {
+                "type" : "object",
+                "additionalProperties" : {
+                  "anyOf" : [ {
+                    "type" : "null"
+                  }, {
+                    "type" : "boolean"
+                  }, {
+                    "type" : "number"
+                  }, {
+                    "type" : "string"
+                  }, {
+                    "type" : "array",
+                    "items" : {
+                      "$ref" : "#/anyOf/1/properties/content/properties/parameters/additionalProperties"
+                    }
+                  }, {
+                    "type" : "object",
+                    "additionalProperties" : {
+                      "$ref" : "#/anyOf/1/properties/content/properties/parameters/additionalProperties"
+                    }
+                  } ]
+                }
+              },
+              "runStartParameters" : {
+                "type" : "array",
+                "items" : {
+                  "$ref" : "#/anyOf/0/properties/timeZone"
+                }
+              }
+            },
+            "required" : [ "parameters" ],
+            "additionalProperties" : false
+          }
+        },
+        "required" : [ "frequency", "timeZone", "notifyEmail", "id", "description", "targetName", "status", "version", "reviewedBy", "executorId", "coauthorIds", "lastFiredAt", "creatorId", "summary", "enabled", "pause", "nextRunAt", "revision", "createdAt", "updatedAt", "activeRunId", "lastRun", "latestResult", "title", "targetId", "targetKind", "content" ],
+        "additionalProperties" : false
+      }, {
+        "type" : "object",
+        "properties" : {
+          "frequency" : {
+            "$ref" : "#/anyOf/0/properties/frequency"
+          },
+          "timeZone" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "notifyEmail" : {
+            "$ref" : "#/anyOf/0/properties/notifyEmail"
+          },
+          "id" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "description" : {
+            "$ref" : "#/anyOf/0/properties/description"
+          },
+          "targetName" : {
+            "$ref" : "#/anyOf/0/properties/targetName"
+          },
+          "status" : {
+            "$ref" : "#/anyOf/0/properties/status"
+          },
+          "version" : {
+            "$ref" : "#/anyOf/0/properties/version"
+          },
+          "reviewedBy" : {
+            "$ref" : "#/anyOf/0/properties/reviewedBy"
+          },
+          "executorId" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "executorName" : {
+            "$ref" : "#/anyOf/0/properties/executorName"
+          },
+          "coauthorIds" : {
+            "$ref" : "#/anyOf/0/properties/coauthorIds"
+          },
+          "lastFiredAt" : {
+            "$ref" : "#/anyOf/0/properties/lastFiredAt"
+          },
+          "creatorId" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "summary" : {
+            "$ref" : "#/anyOf/0/properties/summary"
+          },
+          "enabled" : {
+            "$ref" : "#/anyOf/0/properties/enabled"
+          },
+          "pause" : {
+            "$ref" : "#/anyOf/0/properties/pause"
+          },
+          "nextRunAt" : {
+            "$ref" : "#/anyOf/0/properties/nextRunAt"
+          },
+          "revision" : {
+            "$ref" : "#/anyOf/0/properties/version"
+          },
+          "createdAt" : {
+            "$ref" : "#/anyOf/0/properties/lastFiredAt/anyOf/0"
+          },
+          "updatedAt" : {
+            "$ref" : "#/anyOf/0/properties/lastFiredAt/anyOf/0"
+          },
+          "activeRunId" : {
+            "$ref" : "#/anyOf/0/properties/activeRunId"
+          },
+          "lastRun" : {
+            "$ref" : "#/anyOf/0/properties/lastRun"
+          },
+          "latestResult" : {
+            "$ref" : "#/anyOf/0/properties/latestResult"
+          },
+          "triggerSource" : {
+            "$ref" : "#/anyOf/0/properties/triggerSource"
+          },
+          "triggerActivation" : {
+            "$ref" : "#/anyOf/0/properties/triggerActivation"
+          },
+          "ingressSecretConfigured" : {
+            "$ref" : "#/anyOf/0/properties/ingressSecretConfigured"
+          },
+          "title" : {
+            "$ref" : "#/anyOf/1/properties/title"
+          },
+          "appId" : {
+            "$ref" : "#/anyOf/1/properties/appId"
+          },
+          "formRevision" : {
+            "$ref" : "#/anyOf/1/properties/formRevision"
+          },
+          "targetId" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "targetKind" : {
+            "type" : "string",
+            "const" : "workflow"
+          },
+          "content" : {
+            "type" : "object",
+            "properties" : {
+              "inputs" : {
+                "$ref" : "#/anyOf/1/properties/content/properties/parameters"
+              },
+              "variables" : {
+                "$ref" : "#/anyOf/1/properties/content/properties/parameters"
+              },
+              "requester" : {
+                "type" : [ "string", "null" ]
+              },
+              "goalText" : {
+                "type" : [ "string", "null" ]
+              }
+            },
+            "required" : [ "inputs" ],
+            "additionalProperties" : false
+          }
+        },
+        "required" : [ "frequency", "timeZone", "notifyEmail", "id", "description", "targetName", "status", "version", "reviewedBy", "executorId", "coauthorIds", "lastFiredAt", "creatorId", "summary", "enabled", "pause", "nextRunAt", "revision", "createdAt", "updatedAt", "activeRunId", "lastRun", "latestResult", "title", "targetId", "targetKind", "content" ],
+        "additionalProperties" : false
+      }, {
+        "type" : "object",
+        "properties" : {
+          "frequency" : {
+            "$ref" : "#/anyOf/0/properties/frequency"
+          },
+          "timeZone" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "notifyEmail" : {
+            "$ref" : "#/anyOf/0/properties/notifyEmail"
+          },
+          "id" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "description" : {
+            "$ref" : "#/anyOf/0/properties/description"
+          },
+          "targetName" : {
+            "$ref" : "#/anyOf/0/properties/targetName"
+          },
+          "status" : {
+            "$ref" : "#/anyOf/0/properties/status"
+          },
+          "version" : {
+            "$ref" : "#/anyOf/0/properties/version"
+          },
+          "reviewedBy" : {
+            "$ref" : "#/anyOf/0/properties/reviewedBy"
+          },
+          "executorId" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "executorName" : {
+            "$ref" : "#/anyOf/0/properties/executorName"
+          },
+          "coauthorIds" : {
+            "$ref" : "#/anyOf/0/properties/coauthorIds"
+          },
+          "lastFiredAt" : {
+            "$ref" : "#/anyOf/0/properties/lastFiredAt"
+          },
+          "creatorId" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "summary" : {
+            "$ref" : "#/anyOf/0/properties/summary"
+          },
+          "enabled" : {
+            "$ref" : "#/anyOf/0/properties/enabled"
+          },
+          "pause" : {
+            "$ref" : "#/anyOf/0/properties/pause"
+          },
+          "nextRunAt" : {
+            "$ref" : "#/anyOf/0/properties/nextRunAt"
+          },
+          "revision" : {
+            "$ref" : "#/anyOf/0/properties/version"
+          },
+          "createdAt" : {
+            "$ref" : "#/anyOf/0/properties/lastFiredAt/anyOf/0"
+          },
+          "updatedAt" : {
+            "$ref" : "#/anyOf/0/properties/lastFiredAt/anyOf/0"
+          },
+          "activeRunId" : {
+            "$ref" : "#/anyOf/0/properties/activeRunId"
+          },
+          "lastRun" : {
+            "$ref" : "#/anyOf/0/properties/lastRun"
+          },
+          "latestResult" : {
+            "$ref" : "#/anyOf/0/properties/latestResult"
+          },
+          "triggerSource" : {
+            "$ref" : "#/anyOf/0/properties/triggerSource"
+          },
+          "triggerActivation" : {
+            "$ref" : "#/anyOf/0/properties/triggerActivation"
+          },
+          "ingressSecretConfigured" : {
+            "$ref" : "#/anyOf/0/properties/ingressSecretConfigured"
+          },
+          "title" : {
+            "$ref" : "#/anyOf/1/properties/title"
+          },
+          "appId" : {
+            "$ref" : "#/anyOf/1/properties/appId"
+          },
+          "formRevision" : {
+            "$ref" : "#/anyOf/1/properties/formRevision"
+          },
+          "targetId" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "targetKind" : {
+            "type" : "string",
+            "const" : "agentMailbox"
+          },
+          "content" : {
+            "type" : "object",
+            "properties" : {
+              "instruction" : {
+                "$ref" : "#/anyOf/0/properties/timeZone"
+              },
+              "outputMode" : {
+                "type" : "string",
+                "enum" : [ "text", "json" ]
+              },
+              "timeoutMs" : {
+                "type" : "integer",
+                "minimum" : 1000
+              },
+              "input" : {
+                "$ref" : "#/anyOf/1/properties/content/properties/parameters"
+              },
+              "executeAs" : {
+                "anyOf" : [ {
+                  "$ref" : "#/anyOf/0/properties/timeZone"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "onBehalfOf" : {
+                "anyOf" : [ {
+                  "$ref" : "#/anyOf/0/properties/timeZone"
+                }, {
+                  "type" : "null"
+                } ]
+              }
+            },
+            "required" : [ "instruction" ],
+            "additionalProperties" : false
+          }
+        },
+        "required" : [ "frequency", "timeZone", "notifyEmail", "id", "description", "targetName", "status", "version", "reviewedBy", "executorId", "coauthorIds", "lastFiredAt", "creatorId", "summary", "enabled", "pause", "nextRunAt", "revision", "createdAt", "updatedAt", "activeRunId", "lastRun", "latestResult", "title", "targetId", "targetKind", "content" ],
+        "additionalProperties" : false
+      } ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "request" : {
+      "path" : "/platform/triggers/panel-operation/enabled",
+      "body" : "call",
+      "response" : "ownerReceipt"
+    },
+    "record" : {
+      "path" : "/platform/triggers/{id}",
+      "method" : "GET",
+      "labelField" : "title",
+      "errorSchema" : {
+        "type" : "object",
+        "properties" : {
+          "error" : {
+            "type" : "object",
+            "properties" : {
+              "code" : {
+                "type" : "string",
+                "enum" : [ "INVALID_REQUEST", "UNAUTHENTICATED", "PERMISSION_DENIED", "INTERACTIVE_LOGIN_REQUIRED", "TASK_NOT_FOUND", "APPLICATION_NOT_FOUND", "IDEMPOTENCY_CONFLICT", "REVISION_CONFLICT", "TASK_RUNNING", "TASK_LIMIT_REACHED", "FIELD_VALIDATION_FAILED", "TARGET_UNAVAILABLE", "DEPENDENCY_UNAVAILABLE", "PREVIEW_WRITE_FORBIDDEN" ]
+              },
+              "message" : {
+                "type" : "string",
+                "minLength" : 1
+              }
+            },
+            "required" : [ "code", "message" ],
+            "additionalProperties" : false
+          },
+          "correlationId" : {
+            "$ref" : "#/properties/error/properties/message"
+          }
+        },
+        "required" : [ "error", "correlationId" ],
+        "additionalProperties" : false,
+        "$schema" : "http://json-schema.org/draft-07/schema#"
+      }
+    },
+    "result" : {
+      "objectTypes" : [ "platform:Trigger" ],
+      "objects" : [ {
+        "from" : "data.id",
+        "objectType" : "platform:Trigger"
+      } ]
+    }
+  }, {
+    "id" : "triggers.setStatus",
+    "objectType" : "platform:Trigger",
+    "kind" : "action",
+    "effect" : "write",
+    "batch" : false,
+    "target" : {
+      "source" : "input",
+      "input" : "task"
+    },
+    "labelKey" : "platformSchedules.panelManagement.setStatus",
+    "permission" : [ "TRIGGER:VIEW", "TRIGGER:EDIT" ],
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "status" : {
+          "type" : "string",
+          "enum" : [ "PENDING_REVIEW", "PUBLISHED", "UNUSED" ]
+        },
+        "revision" : {
+          "type" : "integer",
+          "exclusiveMinimum" : 0,
+          "minimum" : -9007199254740991,
+          "maximum" : 9007199254740991
+        },
+        "enabled" : {
+          "type" : "boolean"
+        }
+      },
+      "required" : [ "status", "revision" ],
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "anyOf" : [ {
+        "type" : "object",
+        "properties" : {
+          "frequency" : {
+            "anyOf" : [ {
+              "type" : "object",
+              "properties" : {
+                "kind" : {
+                  "type" : "string",
+                  "const" : "interval"
+                },
+                "every" : {
+                  "type" : "integer"
+                },
+                "unit" : {
+                  "type" : "string",
+                  "enum" : [ "minute", "hour", "day" ]
+                }
+              },
+              "required" : [ "kind", "every", "unit" ],
+              "additionalProperties" : false
+            }, {
+              "type" : "object",
+              "properties" : {
+                "kind" : {
+                  "type" : "string",
+                  "const" : "daily"
+                },
+                "time" : {
+                  "type" : "string",
+                  "pattern" : "^([01]\\d|2[0-3]):[0-5]\\d$"
+                }
+              },
+              "required" : [ "kind", "time" ],
+              "additionalProperties" : false
+            }, {
+              "type" : "object",
+              "properties" : {
+                "kind" : {
+                  "type" : "string",
+                  "const" : "weekly"
+                },
+                "weekday" : {
+                  "type" : "integer"
+                },
+                "time" : {
+                  "$ref" : "#/anyOf/0/properties/frequency/anyOf/1/properties/time"
+                }
+              },
+              "required" : [ "kind", "weekday", "time" ],
+              "additionalProperties" : false
+            }, {
+              "type" : "object",
+              "properties" : {
+                "kind" : {
+                  "type" : "string",
+                  "const" : "monthly"
+                },
+                "day" : {
+                  "type" : "integer"
+                },
+                "time" : {
+                  "$ref" : "#/anyOf/0/properties/frequency/anyOf/1/properties/time"
+                }
+              },
+              "required" : [ "kind", "day", "time" ],
+              "additionalProperties" : false
+            }, {
+              "type" : "object",
+              "properties" : {
+                "kind" : {
+                  "type" : "string",
+                  "const" : "cron"
+                },
+                "expression" : {
+                  "type" : "string",
+                  "minLength" : 1
+                }
+              },
+              "required" : [ "kind", "expression" ],
+              "additionalProperties" : false
+            }, {
+              "type" : "object",
+              "properties" : {
+                "kind" : {
+                  "type" : "string",
+                  "const" : "event"
+                }
+              },
+              "required" : [ "kind" ],
+              "additionalProperties" : false
+            } ]
+          },
+          "timeZone" : {
+            "type" : "string",
+            "minLength" : 1
+          },
+          "notifyEmail" : {
+            "anyOf" : [ {
+              "type" : "string",
+              "maxLength" : 320,
+              "format" : "email"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "id" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "description" : {
+            "type" : [ "string", "null" ]
+          },
+          "targetName" : {
+            "type" : [ "string", "null" ]
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "PENDING_REVIEW", "PUBLISHED", "UNUSED" ]
+          },
+          "version" : {
+            "type" : "integer",
+            "exclusiveMinimum" : 0,
+            "minimum" : -9007199254740991,
+            "maximum" : 9007199254740991
+          },
+          "reviewedBy" : {
+            "anyOf" : [ {
+              "$ref" : "#/anyOf/0/properties/timeZone"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "executorId" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "executorName" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "coauthorIds" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/anyOf/0/properties/timeZone"
+            }
+          },
+          "lastFiredAt" : {
+            "anyOf" : [ {
+              "type" : "string",
+              "format" : "date-time"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "creatorId" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "summary" : {
+            "type" : "array",
+            "items" : {
+              "type" : "object",
+              "properties" : {
+                "key" : {
+                  "type" : "string",
+                  "minLength" : 1,
+                  "maxLength" : 256
+                },
+                "label" : {
+                  "$ref" : "#/anyOf/0/properties/timeZone"
+                },
+                "value" : {
+                  "type" : "string"
+                }
+              },
+              "required" : [ "key", "label", "value" ],
+              "additionalProperties" : false
+            },
+            "maxItems" : 100
+          },
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "pause" : {
+            "anyOf" : [ {
+              "type" : "object",
+              "properties" : {
+                "code" : {
+                  "type" : "string",
+                  "enum" : [ "creator_unavailable", "permission_denied", "target_unavailable", "definition_changed", "application_unavailable" ]
+                },
+                "message" : {
+                  "$ref" : "#/anyOf/0/properties/timeZone"
+                }
+              },
+              "required" : [ "code", "message" ],
+              "additionalProperties" : false
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "nextRunAt" : {
+            "anyOf" : [ {
+              "$ref" : "#/anyOf/0/properties/lastFiredAt/anyOf/0"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "revision" : {
+            "$ref" : "#/anyOf/0/properties/version"
+          },
+          "createdAt" : {
+            "$ref" : "#/anyOf/0/properties/lastFiredAt/anyOf/0"
+          },
+          "updatedAt" : {
+            "$ref" : "#/anyOf/0/properties/lastFiredAt/anyOf/0"
+          },
+          "activeRunId" : {
+            "anyOf" : [ {
+              "type" : "string",
+              "format" : "uuid"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "lastRun" : {
+            "anyOf" : [ {
+              "type" : "object",
+              "properties" : {
+                "id" : {
+                  "$ref" : "#/anyOf/0/properties/activeRunId/anyOf/0"
+                },
+                "taskId" : {
+                  "$ref" : "#/anyOf/0/properties/timeZone"
+                },
+                "trigger" : {
+                  "type" : "string",
+                  "enum" : [ "manual", "schedule", "http", "kafka", "rabbitmq", "activemq", "platform", "unknown" ]
+                },
+                "status" : {
+                  "type" : "string",
+                  "enum" : [ "queued", "running", "completed", "failed", "skipped", "cancelled" ]
+                },
+                "scheduledAt" : {
+                  "anyOf" : [ {
+                    "$ref" : "#/anyOf/0/properties/lastFiredAt/anyOf/0"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "startedAt" : {
+                  "$ref" : "#/anyOf/0/properties/lastFiredAt/anyOf/0"
+                },
+                "finishedAt" : {
+                  "anyOf" : [ {
+                    "$ref" : "#/anyOf/0/properties/lastFiredAt/anyOf/0"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "error" : {
+                  "anyOf" : [ {
+                    "type" : "object",
+                    "properties" : {
+                      "code" : {
+                        "type" : "string",
+                        "enum" : [ "credential_invalid", "creator_unavailable", "permission_denied", "target_unavailable", "definition_changed", "application_unavailable", "dependency_unavailable", "start_failed", "run_failed", "cancelled", "interrupted", "autotest_busy", "prior_run_active", "legacy_failure" ]
+                      },
+                      "message" : {
+                        "type" : [ "string", "null" ]
+                      }
+                    },
+                    "required" : [ "code", "message" ],
+                    "additionalProperties" : false
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "resultSummary" : {
+                  "type" : [ "string", "null" ]
+                },
+                "resultLink" : {
+                  "anyOf" : [ {
+                    "type" : "object",
+                    "properties" : {
+                      "appId" : {
+                        "type" : "string",
+                        "pattern" : "^[a-z][a-z0-9-]{0,63}$"
+                      },
+                      "path" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      },
+                      "object" : {
+                        "type" : "object",
+                        "properties" : {
+                          "className" : {
+                            "$ref" : "#/anyOf/0/properties/timeZone"
+                          },
+                          "primaryKey" : {
+                            "$ref" : "#/anyOf/0/properties/timeZone"
+                          }
+                        },
+                        "required" : [ "className", "primaryKey" ],
+                        "additionalProperties" : false
+                      }
+                    },
+                    "required" : [ "appId", "path" ],
+                    "additionalProperties" : false
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "spendTime" : {
+                  "anyOf" : [ {
+                    "type" : "integer",
+                    "minimum" : -9007199254740991,
+                    "maximum" : 9007199254740991
+                  }, {
+                    "type" : "null"
+                  } ]
+                }
+              },
+              "required" : [ "id", "taskId", "trigger", "status", "scheduledAt", "startedAt", "finishedAt", "error", "resultSummary", "resultLink", "spendTime" ],
+              "additionalProperties" : false
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "latestResult" : {
+            "anyOf" : [ {
+              "type" : "object",
+              "properties" : {
+                "runId" : {
+                  "$ref" : "#/anyOf/0/properties/activeRunId/anyOf/0"
+                },
+                "link" : {
+                  "$ref" : "#/anyOf/0/properties/lastRun/anyOf/0/properties/resultLink/anyOf/0"
+                }
+              },
+              "required" : [ "runId", "link" ],
+              "additionalProperties" : false
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "triggerSource" : {
+            "anyOf" : [ {
+              "type" : "object",
+              "properties" : {
+                "kind" : {
+                  "type" : "string",
+                  "const" : "schedule"
+                }
+              },
+              "required" : [ "kind" ],
+              "additionalProperties" : false
+            }, {
+              "type" : "object",
+              "properties" : {
+                "kind" : {
+                  "type" : "string",
+                  "const" : "manual"
+                }
+              },
+              "required" : [ "kind" ],
+              "additionalProperties" : false
+            }, {
+              "type" : "object",
+              "properties" : {
+                "kind" : {
+                  "type" : "string",
+                  "const" : "event"
+                },
+                "ingress" : {
+                  "anyOf" : [ {
+                    "type" : "object",
+                    "properties" : {
+                      "kind" : {
+                        "type" : "string",
+                        "const" : "http"
+                      },
+                      "eventTypes" : {
+                        "type" : "array",
+                        "items" : {
+                          "$ref" : "#/anyOf/0/properties/timeZone"
+                        },
+                        "maxItems" : 64
+                      }
+                    },
+                    "required" : [ "kind" ],
+                    "additionalProperties" : false
+                  }, {
+                    "type" : "object",
+                    "properties" : {
+                      "kind" : {
+                        "type" : "string",
+                        "const" : "kafka"
+                      },
+                      "eventTypes" : {
+                        "$ref" : "#/anyOf/0/properties/triggerSource/anyOf/2/properties/ingress/anyOf/0/properties/eventTypes"
+                      },
+                      "bootstrapServers" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      },
+                      "securityProtocol" : {
+                        "type" : "string",
+                        "enum" : [ "PLAINTEXT", "SSL", "SASL_PLAINTEXT", "SASL_SSL" ]
+                      },
+                      "saslMechanism" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      },
+                      "username" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      },
+                      "password" : {
+                        "type" : "string"
+                      },
+                      "topic" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      },
+                      "consumerGroup" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      }
+                    },
+                    "required" : [ "kind", "bootstrapServers", "topic", "consumerGroup" ],
+                    "additionalProperties" : false
+                  }, {
+                    "type" : "object",
+                    "properties" : {
+                      "kind" : {
+                        "type" : "string",
+                        "const" : "rabbitmq"
+                      },
+                      "eventTypes" : {
+                        "$ref" : "#/anyOf/0/properties/triggerSource/anyOf/2/properties/ingress/anyOf/0/properties/eventTypes"
+                      },
+                      "uri" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      },
+                      "host" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      },
+                      "port" : {
+                        "type" : "integer",
+                        "exclusiveMinimum" : 0,
+                        "maximum" : 65535
+                      },
+                      "vhost" : {
+                        "type" : "string"
+                      },
+                      "username" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      },
+                      "password" : {
+                        "type" : "string"
+                      },
+                      "queue" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      },
+                      "declareQueue" : {
+                        "type" : "boolean"
+                      }
+                    },
+                    "required" : [ "kind", "queue" ],
+                    "additionalProperties" : false
+                  }, {
+                    "type" : "object",
+                    "properties" : {
+                      "kind" : {
+                        "type" : "string",
+                        "const" : "activemq"
+                      },
+                      "eventTypes" : {
+                        "$ref" : "#/anyOf/0/properties/triggerSource/anyOf/2/properties/ingress/anyOf/0/properties/eventTypes"
+                      },
+                      "brokerUrl" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      },
+                      "username" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      },
+                      "password" : {
+                        "type" : "string"
+                      },
+                      "queue" : {
+                        "$ref" : "#/anyOf/0/properties/timeZone"
+                      }
+                    },
+                    "required" : [ "kind", "brokerUrl", "queue" ],
+                    "additionalProperties" : false
+                  }, {
+                    "type" : "object",
+                    "properties" : {
+                      "kind" : {
+                        "type" : "string",
+                        "const" : "platform"
+                      },
+                      "eventTypes" : {
+                        "$ref" : "#/anyOf/0/properties/triggerSource/anyOf/2/properties/ingress/anyOf/0/properties/eventTypes"
+                      }
+                    },
+                    "required" : [ "kind" ],
+                    "additionalProperties" : false
+                  } ]
+                },
+                "orderingKey" : {
+                  "$ref" : "#/anyOf/0/properties/timeZone"
+                },
+                "maxConcurrency" : {
+                  "type" : "integer",
+                  "exclusiveMinimum" : 0,
+                  "minimum" : -9007199254740991,
+                  "maximum" : 9007199254740991
+                }
+              },
+              "required" : [ "kind", "ingress" ],
+              "additionalProperties" : false
+            } ]
+          },
+          "triggerActivation" : {
+            "type" : "object",
+            "properties" : {
+              "kind" : {
+                "type" : "string",
+                "enum" : [ "workflow", "action", "application", "agentMailbox" ]
+              },
+              "id" : {
+                "$ref" : "#/anyOf/0/properties/timeZone"
+              }
+            },
+            "required" : [ "kind", "id" ],
+            "additionalProperties" : true
+          },
+          "ingressSecretConfigured" : {
+            "type" : "boolean"
+          },
+          "title" : {
+            "type" : "string",
+            "minLength" : 1,
+            "maxLength" : 200
+          },
+          "appId" : {
+            "$ref" : "#/anyOf/0/properties/lastRun/anyOf/0/properties/resultLink/anyOf/0/properties/appId"
+          },
+          "content" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "string"
+            },
+            "propertyNames" : {
+              "minLength" : 1
+            }
+          },
+          "formRevision" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "targetKind" : {
+            "type" : "string",
+            "const" : "application"
+          },
+          "targetId" : {
+            "type" : "null"
+          }
+        },
+        "required" : [ "frequency", "timeZone", "notifyEmail", "id", "description", "targetName", "status", "version", "reviewedBy", "executorId", "coauthorIds", "lastFiredAt", "creatorId", "summary", "enabled", "pause", "nextRunAt", "revision", "createdAt", "updatedAt", "activeRunId", "lastRun", "latestResult", "title", "appId", "content", "formRevision", "targetKind" ],
+        "additionalProperties" : false
+      }, {
+        "type" : "object",
+        "properties" : {
+          "frequency" : {
+            "$ref" : "#/anyOf/0/properties/frequency"
+          },
+          "timeZone" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "notifyEmail" : {
+            "$ref" : "#/anyOf/0/properties/notifyEmail"
+          },
+          "id" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "description" : {
+            "$ref" : "#/anyOf/0/properties/description"
+          },
+          "targetName" : {
+            "$ref" : "#/anyOf/0/properties/targetName"
+          },
+          "status" : {
+            "$ref" : "#/anyOf/0/properties/status"
+          },
+          "version" : {
+            "$ref" : "#/anyOf/0/properties/version"
+          },
+          "reviewedBy" : {
+            "$ref" : "#/anyOf/0/properties/reviewedBy"
+          },
+          "executorId" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "executorName" : {
+            "$ref" : "#/anyOf/0/properties/executorName"
+          },
+          "coauthorIds" : {
+            "$ref" : "#/anyOf/0/properties/coauthorIds"
+          },
+          "lastFiredAt" : {
+            "$ref" : "#/anyOf/0/properties/lastFiredAt"
+          },
+          "creatorId" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "summary" : {
+            "$ref" : "#/anyOf/0/properties/summary"
+          },
+          "enabled" : {
+            "$ref" : "#/anyOf/0/properties/enabled"
+          },
+          "pause" : {
+            "$ref" : "#/anyOf/0/properties/pause"
+          },
+          "nextRunAt" : {
+            "$ref" : "#/anyOf/0/properties/nextRunAt"
+          },
+          "revision" : {
+            "$ref" : "#/anyOf/0/properties/version"
+          },
+          "createdAt" : {
+            "$ref" : "#/anyOf/0/properties/lastFiredAt/anyOf/0"
+          },
+          "updatedAt" : {
+            "$ref" : "#/anyOf/0/properties/lastFiredAt/anyOf/0"
+          },
+          "activeRunId" : {
+            "$ref" : "#/anyOf/0/properties/activeRunId"
+          },
+          "lastRun" : {
+            "$ref" : "#/anyOf/0/properties/lastRun"
+          },
+          "latestResult" : {
+            "$ref" : "#/anyOf/0/properties/latestResult"
+          },
+          "triggerSource" : {
+            "$ref" : "#/anyOf/0/properties/triggerSource"
+          },
+          "triggerActivation" : {
+            "$ref" : "#/anyOf/0/properties/triggerActivation"
+          },
+          "ingressSecretConfigured" : {
+            "$ref" : "#/anyOf/0/properties/ingressSecretConfigured"
+          },
+          "title" : {
+            "type" : "string",
+            "minLength" : 1,
+            "maxLength" : 255
+          },
+          "appId" : {
+            "type" : "null"
+          },
+          "formRevision" : {
+            "type" : "null"
+          },
+          "targetId" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "targetKind" : {
+            "type" : "string",
+            "const" : "action"
+          },
+          "content" : {
+            "type" : "object",
+            "properties" : {
+              "parameters" : {
+                "type" : "object",
+                "additionalProperties" : {
+                  "anyOf" : [ {
+                    "type" : "null"
+                  }, {
+                    "type" : "boolean"
+                  }, {
+                    "type" : "number"
+                  }, {
+                    "type" : "string"
+                  }, {
+                    "type" : "array",
+                    "items" : {
+                      "$ref" : "#/anyOf/1/properties/content/properties/parameters/additionalProperties"
+                    }
+                  }, {
+                    "type" : "object",
+                    "additionalProperties" : {
+                      "$ref" : "#/anyOf/1/properties/content/properties/parameters/additionalProperties"
+                    }
+                  } ]
+                }
+              },
+              "runStartParameters" : {
+                "type" : "array",
+                "items" : {
+                  "$ref" : "#/anyOf/0/properties/timeZone"
+                }
+              }
+            },
+            "required" : [ "parameters" ],
+            "additionalProperties" : false
+          }
+        },
+        "required" : [ "frequency", "timeZone", "notifyEmail", "id", "description", "targetName", "status", "version", "reviewedBy", "executorId", "coauthorIds", "lastFiredAt", "creatorId", "summary", "enabled", "pause", "nextRunAt", "revision", "createdAt", "updatedAt", "activeRunId", "lastRun", "latestResult", "title", "targetId", "targetKind", "content" ],
+        "additionalProperties" : false
+      }, {
+        "type" : "object",
+        "properties" : {
+          "frequency" : {
+            "$ref" : "#/anyOf/0/properties/frequency"
+          },
+          "timeZone" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "notifyEmail" : {
+            "$ref" : "#/anyOf/0/properties/notifyEmail"
+          },
+          "id" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "description" : {
+            "$ref" : "#/anyOf/0/properties/description"
+          },
+          "targetName" : {
+            "$ref" : "#/anyOf/0/properties/targetName"
+          },
+          "status" : {
+            "$ref" : "#/anyOf/0/properties/status"
+          },
+          "version" : {
+            "$ref" : "#/anyOf/0/properties/version"
+          },
+          "reviewedBy" : {
+            "$ref" : "#/anyOf/0/properties/reviewedBy"
+          },
+          "executorId" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "executorName" : {
+            "$ref" : "#/anyOf/0/properties/executorName"
+          },
+          "coauthorIds" : {
+            "$ref" : "#/anyOf/0/properties/coauthorIds"
+          },
+          "lastFiredAt" : {
+            "$ref" : "#/anyOf/0/properties/lastFiredAt"
+          },
+          "creatorId" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "summary" : {
+            "$ref" : "#/anyOf/0/properties/summary"
+          },
+          "enabled" : {
+            "$ref" : "#/anyOf/0/properties/enabled"
+          },
+          "pause" : {
+            "$ref" : "#/anyOf/0/properties/pause"
+          },
+          "nextRunAt" : {
+            "$ref" : "#/anyOf/0/properties/nextRunAt"
+          },
+          "revision" : {
+            "$ref" : "#/anyOf/0/properties/version"
+          },
+          "createdAt" : {
+            "$ref" : "#/anyOf/0/properties/lastFiredAt/anyOf/0"
+          },
+          "updatedAt" : {
+            "$ref" : "#/anyOf/0/properties/lastFiredAt/anyOf/0"
+          },
+          "activeRunId" : {
+            "$ref" : "#/anyOf/0/properties/activeRunId"
+          },
+          "lastRun" : {
+            "$ref" : "#/anyOf/0/properties/lastRun"
+          },
+          "latestResult" : {
+            "$ref" : "#/anyOf/0/properties/latestResult"
+          },
+          "triggerSource" : {
+            "$ref" : "#/anyOf/0/properties/triggerSource"
+          },
+          "triggerActivation" : {
+            "$ref" : "#/anyOf/0/properties/triggerActivation"
+          },
+          "ingressSecretConfigured" : {
+            "$ref" : "#/anyOf/0/properties/ingressSecretConfigured"
+          },
+          "title" : {
+            "$ref" : "#/anyOf/1/properties/title"
+          },
+          "appId" : {
+            "$ref" : "#/anyOf/1/properties/appId"
+          },
+          "formRevision" : {
+            "$ref" : "#/anyOf/1/properties/formRevision"
+          },
+          "targetId" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "targetKind" : {
+            "type" : "string",
+            "const" : "workflow"
+          },
+          "content" : {
+            "type" : "object",
+            "properties" : {
+              "inputs" : {
+                "$ref" : "#/anyOf/1/properties/content/properties/parameters"
+              },
+              "variables" : {
+                "$ref" : "#/anyOf/1/properties/content/properties/parameters"
+              },
+              "requester" : {
+                "type" : [ "string", "null" ]
+              },
+              "goalText" : {
+                "type" : [ "string", "null" ]
+              }
+            },
+            "required" : [ "inputs" ],
+            "additionalProperties" : false
+          }
+        },
+        "required" : [ "frequency", "timeZone", "notifyEmail", "id", "description", "targetName", "status", "version", "reviewedBy", "executorId", "coauthorIds", "lastFiredAt", "creatorId", "summary", "enabled", "pause", "nextRunAt", "revision", "createdAt", "updatedAt", "activeRunId", "lastRun", "latestResult", "title", "targetId", "targetKind", "content" ],
+        "additionalProperties" : false
+      }, {
+        "type" : "object",
+        "properties" : {
+          "frequency" : {
+            "$ref" : "#/anyOf/0/properties/frequency"
+          },
+          "timeZone" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "notifyEmail" : {
+            "$ref" : "#/anyOf/0/properties/notifyEmail"
+          },
+          "id" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "description" : {
+            "$ref" : "#/anyOf/0/properties/description"
+          },
+          "targetName" : {
+            "$ref" : "#/anyOf/0/properties/targetName"
+          },
+          "status" : {
+            "$ref" : "#/anyOf/0/properties/status"
+          },
+          "version" : {
+            "$ref" : "#/anyOf/0/properties/version"
+          },
+          "reviewedBy" : {
+            "$ref" : "#/anyOf/0/properties/reviewedBy"
+          },
+          "executorId" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "executorName" : {
+            "$ref" : "#/anyOf/0/properties/executorName"
+          },
+          "coauthorIds" : {
+            "$ref" : "#/anyOf/0/properties/coauthorIds"
+          },
+          "lastFiredAt" : {
+            "$ref" : "#/anyOf/0/properties/lastFiredAt"
+          },
+          "creatorId" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "summary" : {
+            "$ref" : "#/anyOf/0/properties/summary"
+          },
+          "enabled" : {
+            "$ref" : "#/anyOf/0/properties/enabled"
+          },
+          "pause" : {
+            "$ref" : "#/anyOf/0/properties/pause"
+          },
+          "nextRunAt" : {
+            "$ref" : "#/anyOf/0/properties/nextRunAt"
+          },
+          "revision" : {
+            "$ref" : "#/anyOf/0/properties/version"
+          },
+          "createdAt" : {
+            "$ref" : "#/anyOf/0/properties/lastFiredAt/anyOf/0"
+          },
+          "updatedAt" : {
+            "$ref" : "#/anyOf/0/properties/lastFiredAt/anyOf/0"
+          },
+          "activeRunId" : {
+            "$ref" : "#/anyOf/0/properties/activeRunId"
+          },
+          "lastRun" : {
+            "$ref" : "#/anyOf/0/properties/lastRun"
+          },
+          "latestResult" : {
+            "$ref" : "#/anyOf/0/properties/latestResult"
+          },
+          "triggerSource" : {
+            "$ref" : "#/anyOf/0/properties/triggerSource"
+          },
+          "triggerActivation" : {
+            "$ref" : "#/anyOf/0/properties/triggerActivation"
+          },
+          "ingressSecretConfigured" : {
+            "$ref" : "#/anyOf/0/properties/ingressSecretConfigured"
+          },
+          "title" : {
+            "$ref" : "#/anyOf/1/properties/title"
+          },
+          "appId" : {
+            "$ref" : "#/anyOf/1/properties/appId"
+          },
+          "formRevision" : {
+            "$ref" : "#/anyOf/1/properties/formRevision"
+          },
+          "targetId" : {
+            "$ref" : "#/anyOf/0/properties/timeZone"
+          },
+          "targetKind" : {
+            "type" : "string",
+            "const" : "agentMailbox"
+          },
+          "content" : {
+            "type" : "object",
+            "properties" : {
+              "instruction" : {
+                "$ref" : "#/anyOf/0/properties/timeZone"
+              },
+              "outputMode" : {
+                "type" : "string",
+                "enum" : [ "text", "json" ]
+              },
+              "timeoutMs" : {
+                "type" : "integer",
+                "minimum" : 1000
+              },
+              "input" : {
+                "$ref" : "#/anyOf/1/properties/content/properties/parameters"
+              },
+              "executeAs" : {
+                "anyOf" : [ {
+                  "$ref" : "#/anyOf/0/properties/timeZone"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "onBehalfOf" : {
+                "anyOf" : [ {
+                  "$ref" : "#/anyOf/0/properties/timeZone"
+                }, {
+                  "type" : "null"
+                } ]
+              }
+            },
+            "required" : [ "instruction" ],
+            "additionalProperties" : false
+          }
+        },
+        "required" : [ "frequency", "timeZone", "notifyEmail", "id", "description", "targetName", "status", "version", "reviewedBy", "executorId", "coauthorIds", "lastFiredAt", "creatorId", "summary", "enabled", "pause", "nextRunAt", "revision", "createdAt", "updatedAt", "activeRunId", "lastRun", "latestResult", "title", "targetId", "targetKind", "content" ],
+        "additionalProperties" : false
+      } ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "request" : {
+      "path" : "/platform/triggers/panel-operation/status",
+      "body" : "call",
+      "response" : "ownerReceipt"
+    },
+    "record" : {
+      "path" : "/platform/triggers/{id}",
+      "method" : "GET",
+      "labelField" : "title",
+      "errorSchema" : {
+        "type" : "object",
+        "properties" : {
+          "error" : {
+            "type" : "object",
+            "properties" : {
+              "code" : {
+                "type" : "string",
+                "enum" : [ "INVALID_REQUEST", "UNAUTHENTICATED", "PERMISSION_DENIED", "INTERACTIVE_LOGIN_REQUIRED", "TASK_NOT_FOUND", "APPLICATION_NOT_FOUND", "IDEMPOTENCY_CONFLICT", "REVISION_CONFLICT", "TASK_RUNNING", "TASK_LIMIT_REACHED", "FIELD_VALIDATION_FAILED", "TARGET_UNAVAILABLE", "DEPENDENCY_UNAVAILABLE", "PREVIEW_WRITE_FORBIDDEN" ]
+              },
+              "message" : {
+                "type" : "string",
+                "minLength" : 1
+              }
+            },
+            "required" : [ "code", "message" ],
+            "additionalProperties" : false
+          },
+          "correlationId" : {
+            "$ref" : "#/properties/error/properties/message"
+          }
+        },
+        "required" : [ "error", "correlationId" ],
+        "additionalProperties" : false,
+        "$schema" : "http://json-schema.org/draft-07/schema#"
+      }
+    },
+    "result" : {
+      "objectTypes" : [ "platform:Trigger" ],
+      "objects" : [ {
+        "from" : "data.id",
+        "objectType" : "platform:Trigger"
+      } ]
+    }
+  }, {
+    "id" : "triggers.delete",
+    "objectType" : "platform:Trigger",
+    "kind" : "action",
+    "effect" : "write",
+    "batch" : false,
+    "target" : {
+      "source" : "input",
+      "input" : "task"
+    },
+    "labelKey" : "platformSchedules.panelManagement.delete",
+    "permission" : [ "TRIGGER:VIEW", "TRIGGER:EDIT" ],
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "revision" : {
+          "type" : "integer",
+          "exclusiveMinimum" : 0,
+          "minimum" : -9007199254740991,
+          "maximum" : 9007199254740991
+        }
+      },
+      "required" : [ "revision" ],
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "id" : {
+          "type" : "string",
+          "minLength" : 1
+        }
+      },
+      "required" : [ "id" ],
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "request" : {
+      "path" : "/platform/triggers/panel-operation/delete",
+      "body" : "call",
+      "response" : "ownerReceipt"
+    },
+    "record" : {
+      "path" : "/platform/triggers/{id}",
+      "method" : "GET",
+      "labelField" : "title",
+      "errorSchema" : {
+        "type" : "object",
+        "properties" : {
+          "error" : {
+            "type" : "object",
+            "properties" : {
+              "code" : {
+                "type" : "string",
+                "enum" : [ "INVALID_REQUEST", "UNAUTHENTICATED", "PERMISSION_DENIED", "INTERACTIVE_LOGIN_REQUIRED", "TASK_NOT_FOUND", "APPLICATION_NOT_FOUND", "IDEMPOTENCY_CONFLICT", "REVISION_CONFLICT", "TASK_RUNNING", "TASK_LIMIT_REACHED", "FIELD_VALIDATION_FAILED", "TARGET_UNAVAILABLE", "DEPENDENCY_UNAVAILABLE", "PREVIEW_WRITE_FORBIDDEN" ]
+              },
+              "message" : {
+                "type" : "string",
+                "minLength" : 1
+              }
+            },
+            "required" : [ "code", "message" ],
+            "additionalProperties" : false
+          },
+          "correlationId" : {
+            "$ref" : "#/properties/error/properties/message"
+          }
+        },
+        "required" : [ "error", "correlationId" ],
+        "additionalProperties" : false,
+        "$schema" : "http://json-schema.org/draft-07/schema#"
+      }
+    },
+    "result" : {
+      "objectTypes" : [ "platform:Trigger" ],
+      "objects" : [ {
+        "from" : "target"
+      } ],
+      "removed" : [ {
+        "from" : "target"
+      } ]
+    },
+    "impact" : {
+      "summaryKey" : "platformSchedules.panelManagement.deleteImpact"
+    },
+    "doneKey" : "platformSchedules.panelManagement.deleted"
+  }, {
     "id" : "platform:BusinessKnowledge.save",
     "objectType" : "platform:BusinessKnowledge",
     "labelKey" : "panels.knowledge.save",
@@ -3608,6 +8379,17 @@
       "panels.confirmation.workflowTerminateRunsOne" : "{count} in-progress run will be terminated.",
       "panels.confirmation.workflowTerminateRunsOther" : "{count} in-progress runs will be terminated.",
       "panels.confirmation.workflowTerminateRunsUnknown" : "Could not check in-progress runs; any in-progress runs will be terminated.",
+      "platformSchedules.action.runNow" : "Run now",
+      "platformSchedules.panelManagement.save" : "Save task",
+      "platformSchedules.panelManagement.create" : "Create task",
+      "platformSchedules.panelManagement.setEnabled" : "Change task status",
+      "platformSchedules.panelManagement.setStatus" : "Change status",
+      "platformSchedules.panelManagement.enabled" : "The task was switched on.",
+      "platformSchedules.panelManagement.disabled" : "The task was switched off.",
+      "platformSchedules.panelManagement.delete" : "Delete task",
+      "platformSchedules.panelManagement.deleteImpact" : "This deletes the task and its execution history.",
+      "platformSchedules.panelManagement.deleted" : "Task “{name}” deleted",
+      "platformSchedules.panelManagement.runStarted" : "The run has started.",
       "panels.knowledge.alreadyApproved" : "This business knowledge entry is already approved.",
       "panels.knowledge.approve" : "Approve",
       "panels.knowledge.approveRefused" : "The owner refused the approval",
@@ -3754,6 +8536,17 @@
       "panels.confirmation.workflowTerminateRunsOne" : "共有 {count} 个进行中的实例会被终止。",
       "panels.confirmation.workflowTerminateRunsOther" : "共有 {count} 个进行中的实例会被终止。",
       "panels.confirmation.workflowTerminateRunsUnknown" : "未能获取进行中的实例数；如存在进行中的实例，操作后将被终止。",
+      "platformSchedules.action.runNow" : "立即运行",
+      "platformSchedules.panelManagement.save" : "保存任务",
+      "platformSchedules.panelManagement.create" : "新建任务",
+      "platformSchedules.panelManagement.setEnabled" : "更改任务状态",
+      "platformSchedules.panelManagement.setStatus" : "修改状态",
+      "platformSchedules.panelManagement.enabled" : "已启用任务。",
+      "platformSchedules.panelManagement.disabled" : "已停用任务。",
+      "platformSchedules.panelManagement.delete" : "删除任务",
+      "platformSchedules.panelManagement.deleteImpact" : "将删除任务和它的执行记录。",
+      "platformSchedules.panelManagement.deleted" : "任务「{name}」已删除",
+      "platformSchedules.panelManagement.runStarted" : "已开始运行。",
       "panels.knowledge.alreadyApproved" : "这条业务知识已审核通过。",
       "panels.knowledge.approve" : "通过",
       "panels.knowledge.approveRefused" : "审批业务知识被拒绝",
@@ -3900,6 +8693,17 @@
       "panels.confirmation.workflowTerminateRunsOne" : "共有 {count} 個進行中的實例會被終止。",
       "panels.confirmation.workflowTerminateRunsOther" : "共有 {count} 個進行中的實例會被終止。",
       "panels.confirmation.workflowTerminateRunsUnknown" : "未能取得進行中的實例數；如存在進行中的實例，操作後將被終止。",
+      "platformSchedules.action.runNow" : "立即執行",
+      "platformSchedules.panelManagement.save" : "儲存任務",
+      "platformSchedules.panelManagement.create" : "新增任務",
+      "platformSchedules.panelManagement.setEnabled" : "變更任務狀態",
+      "platformSchedules.panelManagement.setStatus" : "變更狀態",
+      "platformSchedules.panelManagement.enabled" : "已啟用任務。",
+      "platformSchedules.panelManagement.disabled" : "已停用任務。",
+      "platformSchedules.panelManagement.delete" : "刪除任務",
+      "platformSchedules.panelManagement.deleteImpact" : "將刪除任務及其執行記錄。",
+      "platformSchedules.panelManagement.deleted" : "任務「{name}」已刪除",
+      "platformSchedules.panelManagement.runStarted" : "已開始執行。",
       "panels.knowledge.alreadyApproved" : "這筆業務知識已審核通過。",
       "panels.knowledge.approve" : "通過",
       "panels.knowledge.approveRefused" : "核准業務知識遭拒",
@@ -4046,6 +8850,17 @@
       "panels.confirmation.workflowTerminateRunsOne" : "進行中のインスタンス {count} 件が終了されます。",
       "panels.confirmation.workflowTerminateRunsOther" : "進行中のインスタンス {count} 件が終了されます。",
       "panels.confirmation.workflowTerminateRunsUnknown" : "進行中のインスタンス数を確認できませんでした。進行中のインスタンスがある場合、操作後に終了されます。",
+      "platformSchedules.action.runNow" : "今すぐ実行",
+      "platformSchedules.panelManagement.save" : "タスクを保存",
+      "platformSchedules.panelManagement.create" : "タスクを作成",
+      "platformSchedules.panelManagement.setEnabled" : "タスクの状態を変更",
+      "platformSchedules.panelManagement.setStatus" : "ステータスを変更",
+      "platformSchedules.panelManagement.enabled" : "タスクを有効にしました。",
+      "platformSchedules.panelManagement.disabled" : "タスクを停止しました。",
+      "platformSchedules.panelManagement.delete" : "タスクを削除",
+      "platformSchedules.panelManagement.deleteImpact" : "タスクと実行履歴を削除します。",
+      "platformSchedules.panelManagement.deleted" : "タスク「{name}」を削除しました",
+      "platformSchedules.panelManagement.runStarted" : "実行を開始しました。",
       "panels.knowledge.alreadyApproved" : "この業務知識はすでに承認されています。",
       "panels.knowledge.approve" : "承認",
       "panels.knowledge.approveRefused" : "業務知識の承認が拒否されました",
@@ -4192,6 +9007,17 @@
       "panels.confirmation.workflowTerminateRunsOne" : "{count} instance en cours sera arrêtée.",
       "panels.confirmation.workflowTerminateRunsOther" : "{count} instances en cours seront arrêtées.",
       "panels.confirmation.workflowTerminateRunsUnknown" : "Impossible de vérifier les instances en cours ; toute instance en cours sera arrêtée.",
+      "platformSchedules.action.runNow" : "Exécuter maintenant",
+      "platformSchedules.panelManagement.save" : "Enregistrer la tâche",
+      "platformSchedules.panelManagement.create" : "Créer une tâche",
+      "platformSchedules.panelManagement.setEnabled" : "Modifier l’état de la tâche",
+      "platformSchedules.panelManagement.setStatus" : "Modifier le statut",
+      "platformSchedules.panelManagement.enabled" : "La tâche a été activée.",
+      "platformSchedules.panelManagement.disabled" : "La tâche a été désactivée.",
+      "platformSchedules.panelManagement.delete" : "Supprimer la tâche",
+      "platformSchedules.panelManagement.deleteImpact" : "La tâche et son historique d’exécution seront supprimés.",
+      "platformSchedules.panelManagement.deleted" : "Tâche « {name} » supprimée",
+      "platformSchedules.panelManagement.runStarted" : "L’exécution a commencé.",
       "panels.knowledge.alreadyApproved" : "Cette entrée de connaissance métier est déjà approuvée.",
       "panels.knowledge.approve" : "Approuver",
       "panels.knowledge.approveRefused" : "L’approbation a été refusée",
@@ -4338,6 +9164,17 @@
       "panels.confirmation.workflowTerminateRunsOne" : "{count} laufende Instanz wird beendet.",
       "panels.confirmation.workflowTerminateRunsOther" : "{count} laufende Instanzen werden beendet.",
       "panels.confirmation.workflowTerminateRunsUnknown" : "Die Anzahl laufender Instanzen konnte nicht geprüft werden; laufende Instanzen werden beendet.",
+      "platformSchedules.action.runNow" : "Jetzt ausführen",
+      "platformSchedules.panelManagement.save" : "Aufgabe speichern",
+      "platformSchedules.panelManagement.create" : "Aufgabe erstellen",
+      "platformSchedules.panelManagement.setEnabled" : "Aufgabenstatus ändern",
+      "platformSchedules.panelManagement.setStatus" : "Status ändern",
+      "platformSchedules.panelManagement.enabled" : "Die Aufgabe wurde aktiviert.",
+      "platformSchedules.panelManagement.disabled" : "Die Aufgabe wurde deaktiviert.",
+      "platformSchedules.panelManagement.delete" : "Aufgabe löschen",
+      "platformSchedules.panelManagement.deleteImpact" : "Die Aufgabe und ihr Ausführungsverlauf werden gelöscht.",
+      "platformSchedules.panelManagement.deleted" : "Aufgabe „{name}“ gelöscht",
+      "platformSchedules.panelManagement.runStarted" : "Die Ausführung wurde gestartet.",
       "panels.knowledge.alreadyApproved" : "Dieser Geschäftswissenseintrag wurde bereits genehmigt.",
       "panels.knowledge.approve" : "Genehmigen",
       "panels.knowledge.approveRefused" : "Die Genehmigung wurde abgelehnt",
@@ -4484,6 +9321,17 @@
       "panels.confirmation.workflowTerminateRunsOne" : "{count} istanza in corso verrà terminata.",
       "panels.confirmation.workflowTerminateRunsOther" : "{count} istanze in corso verranno terminate.",
       "panels.confirmation.workflowTerminateRunsUnknown" : "Impossibile verificare le istanze in corso; eventuali istanze in corso verranno terminate.",
+      "platformSchedules.action.runNow" : "Esegui ora",
+      "platformSchedules.panelManagement.save" : "Salva attività",
+      "platformSchedules.panelManagement.create" : "Crea attività",
+      "platformSchedules.panelManagement.setEnabled" : "Modifica lo stato dell’attività",
+      "platformSchedules.panelManagement.setStatus" : "Cambia stato",
+      "platformSchedules.panelManagement.enabled" : "L’attività è stata attivata.",
+      "platformSchedules.panelManagement.disabled" : "L’attività è stata disattivata.",
+      "platformSchedules.panelManagement.delete" : "Elimina attività",
+      "platformSchedules.panelManagement.deleteImpact" : "L’attività e la sua cronologia di esecuzione verranno eliminate.",
+      "platformSchedules.panelManagement.deleted" : "Attività «{name}» eliminata",
+      "platformSchedules.panelManagement.runStarted" : "L’esecuzione è iniziata.",
       "panels.knowledge.alreadyApproved" : "Questa voce di conoscenza aziendale è già stata approvata.",
       "panels.knowledge.approve" : "Approva",
       "panels.knowledge.approveRefused" : "L’approvazione è stata rifiutata",
@@ -4630,6 +9478,17 @@
       "panels.confirmation.workflowTerminateRunsOne" : "سيتم إنهاء مثيل واحد قيد التنفيذ ({count}).",
       "panels.confirmation.workflowTerminateRunsOther" : "سيتم إنهاء {count} مثيلات قيد التنفيذ.",
       "panels.confirmation.workflowTerminateRunsUnknown" : "تعذّر التحقق من المثيلات قيد التنفيذ؛ سيتم إنهاء أي مثيل قيد التنفيذ بعد هذه العملية.",
+      "platformSchedules.action.runNow" : "تشغيل الآن",
+      "platformSchedules.panelManagement.save" : "حفظ المهمة",
+      "platformSchedules.panelManagement.create" : "إنشاء مهمة",
+      "platformSchedules.panelManagement.setEnabled" : "تغيير حالة المهمة",
+      "platformSchedules.panelManagement.setStatus" : "تغيير الحالة",
+      "platformSchedules.panelManagement.enabled" : "تم تفعيل المهمة.",
+      "platformSchedules.panelManagement.disabled" : "تم إيقاف المهمة.",
+      "platformSchedules.panelManagement.delete" : "حذف المهمة",
+      "platformSchedules.panelManagement.deleteImpact" : "سيُحذفُ كلٌّ من المهمة وسجل تنفيذها.",
+      "platformSchedules.panelManagement.deleted" : "تم حذف المهمة «{name}»",
+      "platformSchedules.panelManagement.runStarted" : "بدأ التشغيل.",
       "panels.knowledge.alreadyApproved" : "تمت الموافقة على مدخل معرفة الأعمال هذا بالفعل.",
       "panels.knowledge.approve" : "موافقة",
       "panels.knowledge.approveRefused" : "رُفضت الموافقة على المعرفة التجارية",

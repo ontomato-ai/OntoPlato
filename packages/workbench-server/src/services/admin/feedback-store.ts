@@ -35,8 +35,6 @@ export interface ListFeedbackOptions {
   viewer: AssistantCredentials;
 }
 
-export type FeedbackSelectionOptions = Omit<ListFeedbackOptions, "viewer">;
-
 /** The feedback owner's own row facts before the runtime messages and member names are joined. */
 export interface FeedbackRow {
   id: string;
@@ -80,39 +78,78 @@ export function feedbackTurnKey(input: {
 
 const FEEDBACK_FROM = () =>
   `FROM ${table("assistant_feedback")} f JOIN ${table("assistant_sessions")} s ON s.id=f.session_id JOIN ${table("assistant_turns")} t ON t.id=f.run_id JOIN ${table("assistant_agents")} a ON a.id=s.agent_id`;
+// A keyword ($5) matches the feedback text here, or the facts its owners matched: members ($10), runs whose question
+// matched ($11) and matched answer messages ($12).
 const FEEDBACK_WHERE =
-  `WHERE s.domain_id=$1 AND ($2::text IS NULL OR s.owner_id=$2) AND ($3::text IS NULL OR f.rating=$3) AND ($4::uuid IS NULL OR f.session_id=$4) AND ($5::text IS NULL OR f.text ILIKE '%'||$5||'%') AND ($6::text IS NULL OR CASE WHEN a.kind='regular' THEN 'qa' ELSE 'analysis_task' END=$6) AND ($7::uuid[] IS NULL OR f.target_id=ANY($7)) AND ($8::uuid IS NULL OR f.run_id=$8) AND ($9::uuid IS NULL OR f.id=$9)`;
+  `WHERE s.domain_id=$1 AND ($2::text IS NULL OR s.owner_id=$2) AND ($3::text IS NULL OR f.rating=$3) AND ($4::uuid IS NULL OR f.session_id=$4) AND ($5::text IS NULL OR f.text ILIKE '%'||$5||'%' OR s.owner_id=ANY($10::text[]) OR f.run_id=ANY($11::uuid[]) OR f.target_id=ANY($12::uuid[])) AND ($6::text IS NULL OR CASE WHEN a.kind='regular' THEN 'qa' ELSE 'analysis_task' END=$6) AND ($7::uuid[] IS NULL OR f.target_id=ANY($7)) AND ($8::uuid IS NULL OR f.run_id=$8) AND ($9::uuid IS NULL OR f.id=$9)`;
 
-function filterParams(
-  o: Pick<
-    FeedbackSelectionOptions,
-    "domainId" | "userId" | "rating" | "threadId" | "keyword" | "sourceType" | "targetIds" | "taskId" | "feedbackId"
-  >,
-): (string | number | string[] | null)[] {
+/** The most members the member directory answers for one search. */
+const MEMBER_SEARCH_LIMIT = 100;
+
+type FeedbackFilterOptions = Pick<
+  ListFeedbackOptions,
+  "domainId" | "userId" | "rating" | "threadId" | "keyword" | "sourceType" | "targetIds" | "taskId" | "feedbackId" | "viewer"
+>;
+type WhereParameter = string | number | string[] | null;
+
+interface KeywordMatches {
+  memberIds: string[];
+  questionRunIds: string[];
+  answerIds: string[];
+}
+
+function whereParams(o: FeedbackFilterOptions, keyword: string | null, matches?: KeywordMatches): WhereParameter[] {
   return [
     o.domainId ?? null,
     o.userId ?? null,
     o.rating ?? null,
     o.threadId ?? null,
-    o.keyword ?? null,
+    keyword,
     o.sourceType ?? null,
     o.targetIds ?? null,
     o.taskId ?? null,
     o.feedbackId ?? null,
+    matches?.memberIds ?? null,
+    matches?.questionRunIds ?? null,
+    matches?.answerIds ?? null,
   ];
 }
 
-/** Select the owner's feedback rows without asking any other service for facts. */
+/**
+ * The one filter of the list, the counts and the export. A keyword is matched by each fact's owner: the member
+ * directory matches member names, and the agent runtime matches the question (a run's first user message) and the
+ * rated answer within the runs the other filters leave.
+ */
+async function filterParams(o: FeedbackFilterOptions): Promise<WhereParameter[]> {
+  const keyword = o.keyword?.trim() || null;
+  const others = whereParams(o, null);
+  if (!keyword) return others;
+  const [members, candidates] = await Promise.all([
+    readPrincipalDirectory(o.viewer, { kind: "member", keyword, limit: MEMBER_SEARCH_LIMIT }),
+    getPostgresPool().query<{ run_id: string }>(`SELECT DISTINCT f.run_id ${FEEDBACK_FROM()} ${FEEDBACK_WHERE}`, others),
+  ]);
+  const runIds = candidates.rows.map((row) => row.run_id);
+  const messages = runIds.length
+    ? await new RuntimeClient(o.domainId).searchRunMessages(runIds, keyword)
+    : { firstUserMessageRunIds: [], messageIds: [] };
+  return whereParams(o, keyword, {
+    memberIds: members.options.map(({ id }) => id),
+    questionRunIds: messages.firstUserMessageRunIds,
+    answerIds: messages.messageIds,
+  });
+}
+
+/** Select the owner's feedback rows; a keyword is first matched at the owners of the names and messages. */
 export async function selectFeedbackRows(
-  o: FeedbackSelectionOptions,
+  o: ListFeedbackOptions,
 ): Promise<FeedbackRowPage> {
   const limit = Math.min(500, Math.max(1, o.limit ?? 20)),
     offset = Math.max(0, o.offset ?? 0);
-  const params = filterParams(o);
+  const params = await filterParams(o);
   let paging = "";
   if (!o.all) {
     params.push(limit, offset);
-    paging = " LIMIT $10 OFFSET $11";
+    paging = " LIMIT $13 OFFSET $14";
   }
   const result = await getPostgresPool().query(
     `SELECT f.*,s.owner_id,s.domain_id,a.kind,t.request_seq,count(*) OVER() AS total ${FEEDBACK_FROM()} ${FEEDBACK_WHERE} ORDER BY f.updated_at DESC,f.id DESC${paging}`,
@@ -253,16 +290,18 @@ export async function countFeedback(o: {
   sourceType?: FeedbackSourceType;
   rating?: FeedbackRating;
   keyword?: string;
+  viewer: AssistantCredentials;
 }): Promise<Record<string, number>> {
   const column =
     o.by === "sourceType"
       ? "CASE WHEN a.kind='regular' THEN 'qa' ELSE 'analysis_task' END"
       : "f.rating";
-  const params = filterParams({
+  const params = await filterParams({
     domainId: o.domainId,
     keyword: o.keyword,
     sourceType: o.by === "sourceType" ? undefined : o.sourceType,
     rating: o.by === "rating" ? undefined : o.rating,
+    viewer: o.viewer,
   });
   const result = await getPostgresPool().query<{ key: string; count: string }>(
     `SELECT ${column} AS key, count(*)::text AS count ${FEEDBACK_FROM()} ${FEEDBACK_WHERE} GROUP BY 1`,
