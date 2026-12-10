@@ -22,7 +22,7 @@ import {invalidateProductData} from '@ontomato/contracts/product-invalidation';
 import {installAppBridge} from './app-bridge';
 import type {PanelObjectChange} from './panel-host';
 import type {PanelCandidateOperationSource} from '@ontomato/contracts/panel-host';
-import {panelHumanOperationDispatchResponseSchema,panelHumanOperationPreparationSchema,type PanelHumanOperationConfirmation,type PanelUseRef,type PanelOperationConfirmationResult} from '@ontomato/contracts/panel-agent';
+import {panelHumanOperationDispatchResponseSchema,panelHumanOperationPreparationSchema,type PanelHumanOperationConfirmation,type PanelHumanOperationDispatchResponse,type PanelUseRef,type PanelOperationConfirmationResult} from '@ontomato/contracts/panel-agent';
 import type {PanelOperationImpact} from '@ontomato/contracts/panel-operations';
 import {panelUploadSize} from '@ontomato/contracts/panel-upload';
 import {servePageComposerKey,type PageComposerExpand,type PageComposerRequest,type ServePageComposer} from '@ontomato/agent-shell-ui';
@@ -97,7 +97,7 @@ export function expandDeclaredComposer(entry:PageComposerRequest){
 /** Both mounts use Node's frozen confirmation and dispatch under the same placement. */
 export async function confirmPanelIntent(
   scope:PanelUseRef | PanelCandidateOperationSource,intentId:string,changed?: (change:PanelObjectChange)=>void,admit?:(operationId:string)=>void,
-  options?:{onConfirmed?:()=>void;skipDialog?:boolean;appendTo?:HTMLElement;beforeDispatch?:()=>Promise<void>|void},
+  options?:{onConfirmed?:()=>void;skipDialog?:boolean;appendTo?:HTMLElement;beforeDispatch?:()=>Promise<void>|void;onDispatched?:(response:PanelHumanOperationDispatchResponse)=>void},
 ):Promise<PanelOperationConfirmationResult>{
   const candidate = "kind" in scope;
   const query = new URLSearchParams(candidate ? { source: JSON.stringify(scope) } : scope);
@@ -119,6 +119,8 @@ export async function confirmPanelIntent(
   const answer=await sent.json();
   if(!sent.ok)throw new Error(answer.error?.message??'Operation request failed');
   const response=panelHumanOperationDispatchResponseSchema.parse(answer);
+  // The page hears the answer while it still shows what the write ran on, before the changes below reach it.
+  options?.onDispatched?.(response);
   // What the owner reports changed reaches the page the way a conversation's change does: every shown object is read again.
   const outcome=response.kind==='dispatched'?response.outcome:null;
   const affected=outcome && 'affected' in outcome ? outcome.affected : undefined;

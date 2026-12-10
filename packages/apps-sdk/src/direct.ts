@@ -7,7 +7,7 @@ export type { DirectPanelMount, DirectPanelMountOptions } from "./panel/direct-m
 export {
   createDirectPanelInstance, type DirectPanelInstance, type DirectPanelInstanceOptions, type DirectProjectionReadOptions,
   type MemberDataState, type MemberReadyData, type PanelOperationAffected,
-  type PanelMemberReadRequest, PanelMemberUnavailable, type MemberPlacing, type NestedPanelMount,
+  type PanelMemberReadRequest, PanelMemberUnavailable, PanelNavigationRefused, type MemberPlacing, type NestedPanelMount,
 } from "./panel/direct";
 export {
   isPanelMountCancelledError,

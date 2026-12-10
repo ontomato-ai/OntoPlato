@@ -3,7 +3,7 @@ import { computed, effectScope, onScopeDispose, ref, shallowReactive, shallowRef
 import { ElMessage } from "element-plus/es/components/message/index";
 import { documentVisible, onDocumentVisibility } from "@ontomato/foundation-ui/visibility";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
-import type { PanelManifest, PanelMemberPath } from "@ontomato/contracts/panel-manifest";
+import type { PanelManifest, PanelMemberPath, PanelObjectIdentity } from "@ontomato/contracts/panel-manifest";
 import { OBJECT_TYPE, PRODUCT_PANEL, PRODUCT_PROJECTION } from "@ontomato/contracts/platform-object-types";
 import type { AppMenuGroup, DirectPanelRun } from "@ontomato/platform-shell";
 import { panelOperationAffectedSchema, type PanelCompletedOperation } from "@ontomato/contracts/panel-operations";
@@ -97,7 +97,8 @@ export interface DirectPanelInstanceOptions extends Omit<PanelInstanceOptions, "
   expandPageComposer(entry: PageComposerRequest): unknown;
   /**
    * Opens one of the platform's addresses. When it cannot (not the platform's address, a page the reader may not open, a
-   * guard that stopped it), the host says why on the page and rejects with the same reason.
+   * guard that stopped it), the host says why on the page and rejects with the same reason; a refusal it has said itself
+   * comes as `PanelNavigationRefused`, which nobody need say again.
    */
   navigate(address: string): Promise<void>;
   /**
@@ -130,6 +131,14 @@ export class PanelMemberUnavailable extends Error {
   constructor(readonly status: 403 | 404, message: string) {
     super(message);
     this.name = "PanelMemberUnavailable";
+  }
+}
+
+/** An address the host refused to open after telling the reader why: whoever asked for it need not say it again. */
+export class PanelNavigationRefused extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "PanelNavigationRefused";
   }
 }
 
@@ -486,8 +495,56 @@ export function createDirectPanelInstance(direct: PanelManifest, options: Direct
         ...(appendTo ? { appendTo } : {}),
       });
     });
+  /** The fields holding what the page is about, each with the field holding where the page leaves for once it is removed. */
+  const leaving = new Map(Object.entries(direct.state).flatMap(([name, field]) =>
+    field.leaveWhenRemoved === undefined ? [] : [[name, field.leaveWhenRemoved] as const]));
+  const sameObject = (object: PanelObjectRef, { objectType, primaryKey }: PanelObjectIdentity) =>
+    object.className === objectType && object.primaryKey === primaryKey;
+  /**
+   * Every write this instance runs is confirmed and dispatched here, a person's or an agent's. The page leaves for the
+   * address a declared field names when the write's answer is a success (for a batch, an item that succeeded) whose
+   * owner reports removed what that field held as the write started and still held when the answer came, before the
+   * host let the removed object go. A cancel, refusal or failure (even one reporting changes), a field cleared or set to
+   * another object meanwhile, and a page closed or out of view leave nothing. The receipt is the caller's either way; a
+   * navigation that fails is said in the page's error message.
+   */
+  const confirmOperation: PanelInstanceOptions["confirmOperation"] = async (preparation, hooks) => {
+    if (!leaving.size) return hooks ? options.confirmOperation(preparation, hooks) : options.confirmOperation(preparation);
+    const shown = (name: string) => stateObject(instance.state.values.value[name]);
+    const started = new Map([...leaving.keys()].flatMap((name) => {
+      const object = shown(name);
+      return object ? [[name, object] as const] : [];
+    }));
+    let left: string | undefined;
+    const answer = await options.confirmOperation(preparation, {
+      ...hooks,
+      onDispatched(response) {
+        hooks?.onDispatched?.(response);
+        const outcome = response.kind === "dispatched" ? response.outcome : undefined;
+        const removed = outcome?.kind === "success" ? outcome.affected?.removed ?? []
+          : outcome?.kind === "batch" ? outcome.items.flatMap(({ outcome: item }) => item.kind === "success" ? item.affected?.removed ?? [] : [])
+            : [];
+        left = [...started].find(([name, object]) => {
+          const now = shown(name);
+          return now !== null && sameObject(now, { objectType: object.className, primaryKey: object.primaryKey })
+            && removed.some((identity) => sameObject(object, identity));
+        })?.[0];
+      },
+    });
+    if (left === undefined || instance.isDisposed() || !active) return answer;
+    // The host has let the removed object go by now; a field chosen again since is the reader's next object.
+    const address = instance.state.values.value[leaving.get(left)!];
+    if (shown(left) !== null || typeof address !== "string" || !address) return answer;
+    options.navigate(address).catch((reason: unknown) => {
+      // A refusal the host has already told the reader about is not said twice.
+      if (reason instanceof PanelNavigationRefused) return;
+      notify({ kind: "error", text: reason instanceof Error ? reason.message : String(reason) });
+    });
+    return answer;
+  };
   const instance = createPanelInstance(direct, {
     ...options,
+    confirmOperation,
     overlayRoot: options.overlayRoot,
     notify,
     segmentOf,
