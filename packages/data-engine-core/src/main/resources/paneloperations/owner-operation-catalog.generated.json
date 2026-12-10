@@ -2982,6 +2982,308 @@
         "from" : "target"
       } ]
     }
+  }, {
+    "id" : "platform:Workflow.save",
+    "objectType" : "platform:Workflow",
+    "labelKey" : "panels.workflow.operations.save",
+    "kind" : "form.save",
+    "effect" : "write",
+    "batch" : false,
+    "target" : {
+      "source" : "draft"
+    },
+    "permission" : [ ],
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "values" : {
+          "type" : "object",
+          "additionalProperties" : {
+            "anyOf" : [ {
+              "type" : "null"
+            }, {
+              "type" : "boolean"
+            }, {
+              "type" : "number"
+            }, {
+              "type" : "string"
+            }, {
+              "type" : "array",
+              "items" : {
+                "$ref" : "#/properties/values/additionalProperties"
+              }
+            }, {
+              "type" : "object",
+              "additionalProperties" : {
+                "$ref" : "#/properties/values/additionalProperties"
+              }
+            } ]
+          }
+        },
+        "submittedFields" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string",
+            "pattern" : "^(?:\\/(?:[^~/]|~[01])*)+$"
+          }
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "values" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "id" : {
+          "type" : "string",
+          "minLength" : 1
+        }
+      },
+      "required" : [ "id" ],
+      "additionalProperties" : true,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "create" : true,
+    "formErrorKeys" : {
+      "draft" : "panels.workflow.draftIdPresent",
+      "existing" : "panels.workflow.targetIdMismatch"
+    },
+    "request" : {
+      "path" : "/workflow/panel/save",
+      "failureCode" : "WORKFLOW_SAVE_FAILED",
+      "failureKey" : "panels.workflow.writeFailed",
+      "validationErrorStatus" : 400
+    },
+    "result" : {
+      "fields" : [ "id" ],
+      "objects" : [ {
+        "from" : "data.id",
+        "objectType" : "platform:Workflow"
+      } ],
+      "objectTypes" : [ "platform:Workflow" ]
+    }
+  }, {
+    "id" : "workflows.activate",
+    "objectType" : "platform:Workflow",
+    "labelKey" : "panels.workflow.operations.activate",
+    "kind" : "action",
+    "effect" : "write",
+    "batch" : false,
+    "target" : {
+      "source" : "input",
+      "input" : "workflow"
+    },
+    "permission" : "workflow.lifecycle.change",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "id" : {
+          "type" : "string",
+          "minLength" : 1
+        }
+      },
+      "required" : [ "id" ],
+      "additionalProperties" : true,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "record" : {
+      "path" : "/workflow/query",
+      "failureCode" : "WORKFLOW_READ_FAILED",
+      "failureKey" : "panels.workflow.targetReadFailed",
+      "labelField" : "name",
+      "missing" : {
+        "code" : "WORKFLOW_NOT_FOUND",
+        "reasonKey" : "panels.workflow.notFound"
+      }
+    },
+    "request" : {
+      "path" : "/workflow/activate",
+      "failureCode" : "WORKFLOW_ACTIVATE_FAILED",
+      "failureKey" : "panels.workflow.writeFailed",
+      "targetField" : "id"
+    },
+    "availability" : {
+      "kind" : "conclusions",
+      "read" : "lifecycleState",
+      "missing" : {
+        "code" : "WORKFLOW_NOT_FOUND",
+        "reasonKey" : "panels.workflow.notFound"
+      }
+    },
+    "impact" : {
+      "path" : "/workflow/panel/activate/inspect",
+      "failureCode" : "WORKFLOW_READ_FAILED",
+      "failureKey" : "panels.workflow.targetReadFailed",
+      "fromOwner" : true,
+      "failureStatus" : 404,
+      "ownerRefusalCode" : true
+    },
+    "doneKey" : "panels.workflow.activated",
+    "result" : {
+      "fields" : [ "id" ],
+      "objects" : [ {
+        "from" : "data.id",
+        "objectType" : "platform:Workflow"
+      } ],
+      "objectTypes" : [ "platform:Workflow" ],
+      "messageFromList" : {
+        "field" : "activationNotes",
+        "key" : "panels.workflow.activatedWithNotes",
+        "parameter" : "notes",
+        "separator" : "\n"
+      }
+    }
+  }, {
+    "id" : "workflows.deactivate",
+    "objectType" : "platform:Workflow",
+    "labelKey" : "panels.workflow.operations.deactivate",
+    "kind" : "action",
+    "effect" : "write",
+    "batch" : false,
+    "target" : {
+      "source" : "input",
+      "input" : "workflow"
+    },
+    "permission" : "workflow.lifecycle.change",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "id" : {
+          "type" : "string",
+          "minLength" : 1
+        }
+      },
+      "required" : [ "id" ],
+      "additionalProperties" : true,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "record" : {
+      "path" : "/workflow/query",
+      "failureCode" : "WORKFLOW_READ_FAILED",
+      "failureKey" : "panels.workflow.targetReadFailed",
+      "labelField" : "name",
+      "missing" : {
+        "code" : "WORKFLOW_NOT_FOUND",
+        "reasonKey" : "panels.workflow.notFound"
+      }
+    },
+    "request" : {
+      "path" : "/workflow/deactivate",
+      "failureCode" : "WORKFLOW_DEACTIVATE_FAILED",
+      "failureKey" : "panels.workflow.writeFailed",
+      "targetField" : "id"
+    },
+    "availability" : {
+      "kind" : "conclusions",
+      "read" : "lifecycleState",
+      "missing" : {
+        "code" : "WORKFLOW_NOT_FOUND",
+        "reasonKey" : "panels.workflow.notFound"
+      }
+    },
+    "impact" : {
+      "path" : "/workflow/panel/deactivate/inspect",
+      "failureCode" : "WORKFLOW_READ_FAILED",
+      "failureKey" : "panels.workflow.targetReadFailed",
+      "fromOwner" : true,
+      "failureStatus" : 404,
+      "ownerRefusalCode" : true
+    },
+    "doneKey" : "panels.workflow.deactivated",
+    "result" : {
+      "fields" : [ "id" ],
+      "objects" : [ {
+        "from" : "data.id",
+        "objectType" : "platform:Workflow"
+      } ],
+      "objectTypes" : [ "platform:Workflow" ],
+      "messageFromList" : {
+        "field" : "activationNotes",
+        "key" : "panels.workflow.deactivatedWithNotes",
+        "parameter" : "notes",
+        "separator" : "\n"
+      }
+    }
+  }, {
+    "id" : "workflows.delete",
+    "objectType" : "platform:Workflow",
+    "labelKey" : "panels.workflow.operations.delete",
+    "kind" : "action",
+    "effect" : "write",
+    "batch" : false,
+    "target" : {
+      "source" : "input",
+      "input" : "workflow"
+    },
+    "permission" : [ ],
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "record" : {
+      "path" : "/workflow/query",
+      "failureCode" : "WORKFLOW_READ_FAILED",
+      "failureKey" : "panels.workflow.targetReadFailed",
+      "labelField" : "name",
+      "missing" : {
+        "code" : "WORKFLOW_NOT_FOUND",
+        "reasonKey" : "panels.workflow.notFound"
+      }
+    },
+    "request" : {
+      "path" : "/workflow/delete",
+      "failureCode" : "WORKFLOW_DELETE_FAILED",
+      "failureKey" : "panels.workflow.deleteFailed",
+      "targetField" : "id"
+    },
+    "availability" : {
+      "kind" : "conclusions",
+      "read" : "lifecycleState",
+      "missing" : {
+        "code" : "WORKFLOW_NOT_FOUND",
+        "reasonKey" : "panels.workflow.notFound"
+      }
+    },
+    "impact" : {
+      "path" : "/workflow/panel/delete/inspect",
+      "failureCode" : "WORKFLOW_READ_FAILED",
+      "failureKey" : "panels.workflow.targetReadFailed",
+      "fromOwner" : true,
+      "failureStatus" : 404,
+      "ownerRefusalCode" : true
+    },
+    "doneKey" : "panels.workflow.deleted",
+    "result" : {
+      "fields" : [ ],
+      "objects" : [ {
+        "from" : "target"
+      } ],
+      "objectTypes" : [ "platform:Workflow" ],
+      "removed" : [ {
+        "from" : "target"
+      } ]
+    }
   } ],
   "locales" : {
     "en" : {
@@ -3087,7 +3389,33 @@
       "panels.confirmation.removeUserImpact" : "This removes the selected user from this domain and clears their domain memberships, organization placements, and role assignments.",
       "panels.confirmation.revokeUserApiKeyImpact" : "This revokes all of the member's API keys immediately. Calls that use them stop working.",
       "GeneralSettings.save.failed" : "Unable to save general settings",
-      "GeneralSettings.save.label" : "Save general settings"
+      "GeneralSettings.save.label" : "Save general settings",
+      "panels.workflow.activated" : "Workflow “{name}” activated. Its steps now grant permissions.",
+      "panels.workflow.activatedWithNotes" : "Workflow activated. {notes}",
+      "panels.workflow.deactivated" : "Workflow “{name}” deactivated. Its grants were revoked.",
+      "panels.workflow.deactivatedWithNotes" : "Workflow deactivated. {notes}",
+      "panels.workflow.deleteFailed" : "The owner could not delete the record",
+      "panels.workflow.deleted" : "Workflow “{name}” deleted.",
+      "panels.workflow.draftIdPresent" : "A new object cannot carry an id",
+      "panels.workflow.formError.invalid" : "Invalid workflow form value at {path}.",
+      "panels.workflow.formError.nameRequired" : "Enter a workflow name at {path}.",
+      "panels.workflow.formError.objectRequired" : "Enter a JSON object at {path}.",
+      "panels.workflow.notFound" : "Workflow not found",
+      "panels.workflow.operations.activate" : "Activate",
+      "panels.workflow.operations.deactivate" : "Deactivate",
+      "panels.workflow.operations.delete" : "Delete",
+      "panels.workflow.operations.save" : "Save draft",
+      "panels.workflow.selectionRequired" : "Select a workflow for each operation.",
+      "panels.workflow.targetIdMismatch" : "The values name another object",
+      "panels.workflow.targetReadFailed" : "The owner could not read the target",
+      "panels.workflow.writeFailed" : "Could not update the workflow",
+      "panels.confirmation.activateWorkflowImpact" : "Activate “{name}” and grant the step roles permission to run their actions?",
+      "panels.confirmation.deactivateWorkflowImpact" : "Deactivate “{name}” and revoke the permissions granted by this workflow?",
+      "panels.confirmation.deleteWorkflowImpact" : "Delete “{name}” and all its revisions?",
+      "panels.confirmation.workflowImpactWithTermination" : "{base} {notice}",
+      "panels.confirmation.workflowTerminateRunsOne" : "{count} in-progress run will be terminated.",
+      "panels.confirmation.workflowTerminateRunsOther" : "{count} in-progress runs will be terminated.",
+      "panels.confirmation.workflowTerminateRunsUnknown" : "Could not check in-progress runs; any in-progress runs will be terminated."
     },
     "zh-CN" : {
       "panels.governance.error.addDomainMember" : "属主无法将账号加入域",
@@ -3192,7 +3520,33 @@
       "panels.confirmation.removeUserImpact" : "此操作将把所选成员移出当前域，并清除其域成员身份、组织归属和角色分配。",
       "panels.confirmation.revokeUserApiKeyImpact" : "此操作将立即吊销该成员的全部 API 密钥，使用这些密钥的调用会立即失效。",
       "GeneralSettings.save.failed" : "无法保存通用设置。",
-      "GeneralSettings.save.label" : "保存通用设置"
+      "GeneralSettings.save.label" : "保存通用设置",
+      "panels.workflow.activated" : "流程“{name}”已激活，步骤现已授予权限。",
+      "panels.workflow.activatedWithNotes" : "流程已激活。{notes}",
+      "panels.workflow.deactivated" : "流程“{name}”已失效，其授权已撤回。",
+      "panels.workflow.deactivatedWithNotes" : "流程已失效。{notes}",
+      "panels.workflow.deleteFailed" : "The owner could not delete the record",
+      "panels.workflow.deleted" : "已删除流程“{name}”。",
+      "panels.workflow.draftIdPresent" : "A new object cannot carry an id",
+      "panels.workflow.formError.invalid" : "流程表单 {path} 的值无效。",
+      "panels.workflow.formError.nameRequired" : "请在 {path} 填写流程名称。",
+      "panels.workflow.formError.objectRequired" : "请在 {path} 填写 JSON 对象。",
+      "panels.workflow.notFound" : "工作流不存在",
+      "panels.workflow.operations.activate" : "激活",
+      "panels.workflow.operations.deactivate" : "失效",
+      "panels.workflow.operations.delete" : "删除",
+      "panels.workflow.operations.save" : "保存草稿",
+      "panels.workflow.selectionRequired" : "请为每项操作选择一个工作流。",
+      "panels.workflow.targetIdMismatch" : "The values name another object",
+      "panels.workflow.targetReadFailed" : "The owner could not read the target",
+      "panels.workflow.writeFailed" : "无法更新工作流",
+      "panels.confirmation.activateWorkflowImpact" : "激活“{name}”，并向各步骤角色授予执行相应动作的权限？",
+      "panels.confirmation.deactivateWorkflowImpact" : "使“{name}”失效，并撤回该流程授予的能力权限？",
+      "panels.confirmation.deleteWorkflowImpact" : "删除“{name}”及其所有修订版本？",
+      "panels.confirmation.workflowImpactWithTermination" : "{base}{notice}",
+      "panels.confirmation.workflowTerminateRunsOne" : "共有 {count} 个进行中的实例会被终止。",
+      "panels.confirmation.workflowTerminateRunsOther" : "共有 {count} 个进行中的实例会被终止。",
+      "panels.confirmation.workflowTerminateRunsUnknown" : "未能获取进行中的实例数；如存在进行中的实例，操作后将被终止。"
     },
     "zh-TW" : {
       "panels.governance.error.addDomainMember" : "屬主無法將帳號加入網域",
@@ -3297,7 +3651,33 @@
       "panels.confirmation.removeUserImpact" : "此操作會將所選成員移出目前域，並清除其域成員身分、組織歸屬與角色指派。",
       "panels.confirmation.revokeUserApiKeyImpact" : "此操作會立即撤銷該成員的全部 API 金鑰，使用這些金鑰的呼叫會立即失效。",
       "GeneralSettings.save.failed" : "無法儲存一般設定。",
-      "GeneralSettings.save.label" : "儲存一般設定"
+      "GeneralSettings.save.label" : "儲存一般設定",
+      "panels.workflow.activated" : "流程「{name}」已啟用，步驟已授予權限。",
+      "panels.workflow.activatedWithNotes" : "流程已啟用。{notes}",
+      "panels.workflow.deactivated" : "流程「{name}」已停用，授權已撤回。",
+      "panels.workflow.deactivatedWithNotes" : "流程已停用。{notes}",
+      "panels.workflow.deleteFailed" : "The owner could not delete the record",
+      "panels.workflow.deleted" : "已刪除流程「{name}」。",
+      "panels.workflow.draftIdPresent" : "A new object cannot carry an id",
+      "panels.workflow.formError.invalid" : "流程表單 {path} 的值無效。",
+      "panels.workflow.formError.nameRequired" : "請在 {path} 填寫流程名稱。",
+      "panels.workflow.formError.objectRequired" : "請在 {path} 填寫 JSON 物件。",
+      "panels.workflow.notFound" : "找不到工作流",
+      "panels.workflow.operations.activate" : "啟用",
+      "panels.workflow.operations.deactivate" : "停用",
+      "panels.workflow.operations.delete" : "刪除",
+      "panels.workflow.operations.save" : "儲存草稿",
+      "panels.workflow.selectionRequired" : "請為每項操作選擇一個工作流程。",
+      "panels.workflow.targetIdMismatch" : "The values name another object",
+      "panels.workflow.targetReadFailed" : "The owner could not read the target",
+      "panels.workflow.writeFailed" : "無法更新工作流",
+      "panels.confirmation.activateWorkflowImpact" : "啟用「{name}」，並授予各步驟角色執行相應動作的權限？",
+      "panels.confirmation.deactivateWorkflowImpact" : "停用「{name}」，並撤回此流程授予的能力權限？",
+      "panels.confirmation.deleteWorkflowImpact" : "刪除「{name}」及其所有修訂版本？",
+      "panels.confirmation.workflowImpactWithTermination" : "{base}{notice}",
+      "panels.confirmation.workflowTerminateRunsOne" : "共有 {count} 個進行中的實例會被終止。",
+      "panels.confirmation.workflowTerminateRunsOther" : "共有 {count} 個進行中的實例會被終止。",
+      "panels.confirmation.workflowTerminateRunsUnknown" : "未能取得進行中的實例數；如存在進行中的實例，操作後將被終止。"
     },
     "ja" : {
       "panels.governance.error.addDomainMember" : "オーナーがアカウントをドメインに追加できませんでした",
@@ -3402,7 +3782,33 @@
       "panels.confirmation.removeUserImpact" : "選択したメンバーをこのドメインから削除し、ドメイン所属・組織所属・ロール割り当てを解除します。",
       "panels.confirmation.revokeUserApiKeyImpact" : "このメンバーのすべての API キーを直ちに失効させます。これらのキーを使う呼び出しはすぐに使えなくなります。",
       "GeneralSettings.save.failed" : "一般設定を保存できませんでした。",
-      "GeneralSettings.save.label" : "一般設定を保存"
+      "GeneralSettings.save.label" : "一般設定を保存",
+      "panels.workflow.activated" : "ワークフロー「{name}」を有効にし、ステップの権限を付与しました。",
+      "panels.workflow.activatedWithNotes" : "ワークフローを有効にしました。{notes}",
+      "panels.workflow.deactivated" : "ワークフロー「{name}」を無効にし、付与した権限を取り消しました。",
+      "panels.workflow.deactivatedWithNotes" : "ワークフローを無効にしました。{notes}",
+      "panels.workflow.deleteFailed" : "The owner could not delete the record",
+      "panels.workflow.deleted" : "ワークフロー「{name}」を削除しました。",
+      "panels.workflow.draftIdPresent" : "A new object cannot carry an id",
+      "panels.workflow.formError.invalid" : "ワークフローフォームの {path} の値が無効です。",
+      "panels.workflow.formError.nameRequired" : "{path} にワークフロー名を入力してください。",
+      "panels.workflow.formError.objectRequired" : "{path} に JSON オブジェクトを入力してください。",
+      "panels.workflow.notFound" : "ワークフローが見つかりません",
+      "panels.workflow.operations.activate" : "有効にする",
+      "panels.workflow.operations.deactivate" : "無効にする",
+      "panels.workflow.operations.delete" : "削除",
+      "panels.workflow.operations.save" : "下書きを保存",
+      "panels.workflow.selectionRequired" : "各操作の対象となるワークフローを選択してください。",
+      "panels.workflow.targetIdMismatch" : "The values name another object",
+      "panels.workflow.targetReadFailed" : "The owner could not read the target",
+      "panels.workflow.writeFailed" : "ワークフローを更新できません",
+      "panels.confirmation.activateWorkflowImpact" : "「{name}」を有効にし、各ステップのロールにアクションの実行権限を付与しますか？",
+      "panels.confirmation.deactivateWorkflowImpact" : "「{name}」を無効にし、このワークフローが付与した権限を取り消しますか？",
+      "panels.confirmation.deleteWorkflowImpact" : "「{name}」とすべての改訂版を削除しますか？",
+      "panels.confirmation.workflowImpactWithTermination" : "{base}{notice}",
+      "panels.confirmation.workflowTerminateRunsOne" : "進行中のインスタンス {count} 件が終了されます。",
+      "panels.confirmation.workflowTerminateRunsOther" : "進行中のインスタンス {count} 件が終了されます。",
+      "panels.confirmation.workflowTerminateRunsUnknown" : "進行中のインスタンス数を確認できませんでした。進行中のインスタンスがある場合、操作後に終了されます。"
     },
     "fr" : {
       "panels.governance.error.addDomainMember" : "Le propriétaire n’a pas pu ajouter le compte au domaine",
@@ -3507,7 +3913,33 @@
       "panels.confirmation.removeUserImpact" : "Retire l'utilisateur sélectionné de ce domaine et supprime ses appartenances, affectations organisationnelles et attributions de rôles.",
       "panels.confirmation.revokeUserApiKeyImpact" : "Révoque immédiatement toutes les clés API du membre. Les appels qui les utilisent cessent de fonctionner.",
       "GeneralSettings.save.failed" : "Impossible d’enregistrer les paramètres généraux.",
-      "GeneralSettings.save.label" : "Enregistrer les paramètres généraux"
+      "GeneralSettings.save.label" : "Enregistrer les paramètres généraux",
+      "panels.workflow.activated" : "Processus « {name} » activé. Ses étapes accordent désormais les autorisations.",
+      "panels.workflow.activatedWithNotes" : "Processus activé. {notes}",
+      "panels.workflow.deactivated" : "Processus « {name} » désactivé. Ses autorisations ont été révoquées.",
+      "panels.workflow.deactivatedWithNotes" : "Processus désactivé. {notes}",
+      "panels.workflow.deleteFailed" : "The owner could not delete the record",
+      "panels.workflow.deleted" : "Processus « {name} » supprimé.",
+      "panels.workflow.draftIdPresent" : "A new object cannot carry an id",
+      "panels.workflow.formError.invalid" : "La valeur du formulaire de processus dans {path} est incorrecte.",
+      "panels.workflow.formError.nameRequired" : "Saisissez un nom de processus dans {path}.",
+      "panels.workflow.formError.objectRequired" : "Saisissez un objet JSON dans {path}.",
+      "panels.workflow.notFound" : "Processus introuvable",
+      "panels.workflow.operations.activate" : "Activer",
+      "panels.workflow.operations.deactivate" : "Désactiver",
+      "panels.workflow.operations.delete" : "Supprimer",
+      "panels.workflow.operations.save" : "Enregistrer le brouillon",
+      "panels.workflow.selectionRequired" : "Sélectionnez un workflow pour chaque opération.",
+      "panels.workflow.targetIdMismatch" : "The values name another object",
+      "panels.workflow.targetReadFailed" : "The owner could not read the target",
+      "panels.workflow.writeFailed" : "Impossible de modifier le processus",
+      "panels.confirmation.activateWorkflowImpact" : "Activer « {name} » et autoriser les rôles des étapes à exécuter leurs actions ?",
+      "panels.confirmation.deactivateWorkflowImpact" : "Désactiver « {name} » et révoquer les autorisations accordées par ce processus ?",
+      "panels.confirmation.deleteWorkflowImpact" : "Supprimer « {name} » et toutes ses révisions ?",
+      "panels.confirmation.workflowImpactWithTermination" : "{base} {notice}",
+      "panels.confirmation.workflowTerminateRunsOne" : "{count} instance en cours sera arrêtée.",
+      "panels.confirmation.workflowTerminateRunsOther" : "{count} instances en cours seront arrêtées.",
+      "panels.confirmation.workflowTerminateRunsUnknown" : "Impossible de vérifier les instances en cours ; toute instance en cours sera arrêtée."
     },
     "de" : {
       "panels.governance.error.addDomainMember" : "Der zuständige Dienst konnte das Konto nicht zur Domäne hinzufügen",
@@ -3612,7 +4044,33 @@
       "panels.confirmation.removeUserImpact" : "Entfernt den ausgewählten Benutzer aus dieser Domäne und löscht Domänenmitgliedschaften, Organisationszuordnungen und Rollenzuweisungen.",
       "panels.confirmation.revokeUserApiKeyImpact" : "Widerruft sofort alle API-Schlüssel des Mitglieds. Aufrufe mit diesen Schlüsseln funktionieren danach nicht mehr.",
       "GeneralSettings.save.failed" : "Die allgemeinen Einstellungen konnten nicht gespeichert werden.",
-      "GeneralSettings.save.label" : "Allgemeine Einstellungen speichern"
+      "GeneralSettings.save.label" : "Allgemeine Einstellungen speichern",
+      "panels.workflow.activated" : "Workflow „{name}“ aktiviert. Seine Schritte erteilen jetzt Berechtigungen.",
+      "panels.workflow.activatedWithNotes" : "Workflow aktiviert. {notes}",
+      "panels.workflow.deactivated" : "Workflow „{name}“ deaktiviert. Seine Berechtigungen wurden entzogen.",
+      "panels.workflow.deactivatedWithNotes" : "Workflow deaktiviert. {notes}",
+      "panels.workflow.deleteFailed" : "The owner could not delete the record",
+      "panels.workflow.deleted" : "Workflow „{name}“ gelöscht.",
+      "panels.workflow.draftIdPresent" : "A new object cannot carry an id",
+      "panels.workflow.formError.invalid" : "Der Wert im Workflow-Formular unter {path} ist ungültig.",
+      "panels.workflow.formError.nameRequired" : "Geben Sie unter {path} einen Workflow-Namen ein.",
+      "panels.workflow.formError.objectRequired" : "Geben Sie unter {path} ein JSON-Objekt ein.",
+      "panels.workflow.notFound" : "Workflow nicht gefunden",
+      "panels.workflow.operations.activate" : "Aktivieren",
+      "panels.workflow.operations.deactivate" : "Deaktivieren",
+      "panels.workflow.operations.delete" : "Löschen",
+      "panels.workflow.operations.save" : "Entwurf speichern",
+      "panels.workflow.selectionRequired" : "Wählen Sie für jeden Vorgang einen Workflow aus.",
+      "panels.workflow.targetIdMismatch" : "The values name another object",
+      "panels.workflow.targetReadFailed" : "The owner could not read the target",
+      "panels.workflow.writeFailed" : "Workflow konnte nicht geändert werden",
+      "panels.confirmation.activateWorkflowImpact" : "„{name}“ aktivieren und den Rollen der Schritte die Ausführung ihrer Aktionen erlauben?",
+      "panels.confirmation.deactivateWorkflowImpact" : "„{name}“ deaktivieren und die durch diesen Workflow erteilten Berechtigungen entziehen?",
+      "panels.confirmation.deleteWorkflowImpact" : "„{name}“ und alle zugehörigen Revisionen löschen?",
+      "panels.confirmation.workflowImpactWithTermination" : "{base} {notice}",
+      "panels.confirmation.workflowTerminateRunsOne" : "{count} laufende Instanz wird beendet.",
+      "panels.confirmation.workflowTerminateRunsOther" : "{count} laufende Instanzen werden beendet.",
+      "panels.confirmation.workflowTerminateRunsUnknown" : "Die Anzahl laufender Instanzen konnte nicht geprüft werden; laufende Instanzen werden beendet."
     },
     "it" : {
       "panels.governance.error.addDomainMember" : "Il servizio responsabile non ha potuto aggiungere l’account al dominio",
@@ -3717,7 +4175,33 @@
       "panels.confirmation.removeUserImpact" : "Rimuove l'utente selezionato da questo dominio ed elimina le sue appartenenze, collocazioni organizzative e assegnazioni di ruoli.",
       "panels.confirmation.revokeUserApiKeyImpact" : "Revoca immediatamente tutte le chiavi API del membro. Le chiamate che le usano smettono di funzionare.",
       "GeneralSettings.save.failed" : "Impossibile salvare le impostazioni generali.",
-      "GeneralSettings.save.label" : "Salva le impostazioni generali"
+      "GeneralSettings.save.label" : "Salva le impostazioni generali",
+      "panels.workflow.activated" : "Flusso «{name}» attivato. I passaggi ora concedono i permessi.",
+      "panels.workflow.activatedWithNotes" : "Flusso attivato. {notes}",
+      "panels.workflow.deactivated" : "Flusso «{name}» disattivato. Le sue autorizzazioni sono state revocate.",
+      "panels.workflow.deactivatedWithNotes" : "Flusso disattivato. {notes}",
+      "panels.workflow.deleteFailed" : "The owner could not delete the record",
+      "panels.workflow.deleted" : "Flusso «{name}» eliminato.",
+      "panels.workflow.draftIdPresent" : "A new object cannot carry an id",
+      "panels.workflow.formError.invalid" : "Il valore del modulo del flusso in {path} non è valido.",
+      "panels.workflow.formError.nameRequired" : "Inserisci un nome per il flusso in {path}.",
+      "panels.workflow.formError.objectRequired" : "Inserisci un oggetto JSON in {path}.",
+      "panels.workflow.notFound" : "Flusso di lavoro non trovato",
+      "panels.workflow.operations.activate" : "Attiva",
+      "panels.workflow.operations.deactivate" : "Disattiva",
+      "panels.workflow.operations.delete" : "Elimina",
+      "panels.workflow.operations.save" : "Salva bozza",
+      "panels.workflow.selectionRequired" : "Seleziona un flusso di lavoro per ogni operazione.",
+      "panels.workflow.targetIdMismatch" : "The values name another object",
+      "panels.workflow.targetReadFailed" : "The owner could not read the target",
+      "panels.workflow.writeFailed" : "Impossibile aggiornare il flusso di lavoro",
+      "panels.confirmation.activateWorkflowImpact" : "Attivare «{name}» e autorizzare i ruoli dei passaggi a eseguire le rispettive azioni?",
+      "panels.confirmation.deactivateWorkflowImpact" : "Disattivare «{name}» e revocare i permessi concessi da questo flusso?",
+      "panels.confirmation.deleteWorkflowImpact" : "Eliminare «{name}» e tutte le sue revisioni?",
+      "panels.confirmation.workflowImpactWithTermination" : "{base} {notice}",
+      "panels.confirmation.workflowTerminateRunsOne" : "{count} istanza in corso verrà terminata.",
+      "panels.confirmation.workflowTerminateRunsOther" : "{count} istanze in corso verranno terminate.",
+      "panels.confirmation.workflowTerminateRunsUnknown" : "Impossibile verificare le istanze in corso; eventuali istanze in corso verranno terminate."
     },
     "ar" : {
       "panels.governance.error.addDomainMember" : "تعذّر على المالك إضافة الحساب إلى النطاق",
@@ -3822,7 +4306,33 @@
       "panels.confirmation.removeUserImpact" : "يزيل المستخدم المحدد من هذا النطاق ويمسح عضويات النطاق والانتماءات التنظيمية وتعيينات الأدوار الخاصة به.",
       "panels.confirmation.revokeUserApiKeyImpact" : "يلغي جميع مفاتيح API الخاصة بالعضو فوراً، وتتوقف الاستدعاءات التي تستخدمها عن العمل.",
       "GeneralSettings.save.failed" : "تعذّر حفظ الإعدادات العامة",
-      "GeneralSettings.save.label" : "حفظ الإعدادات العامة"
+      "GeneralSettings.save.label" : "حفظ الإعدادات العامة",
+      "panels.workflow.activated" : "تم تفعيل سير العمل «{name}» وأصبحت خطواته تمنح الأذونات.",
+      "panels.workflow.activatedWithNotes" : "تم تفعيل سير العمل. {notes}",
+      "panels.workflow.deactivated" : "تم إلغاء تفعيل سير العمل «{name}» وسحب أذوناته.",
+      "panels.workflow.deactivatedWithNotes" : "تم إلغاء تفعيل سير العمل. {notes}",
+      "panels.workflow.deleteFailed" : "The owner could not delete the record",
+      "panels.workflow.deleted" : "تم حذف سير العمل «{name}».",
+      "panels.workflow.draftIdPresent" : "A new object cannot carry an id",
+      "panels.workflow.formError.invalid" : "القيمة في {path} ضمن نموذج سير العمل غير صالحة.",
+      "panels.workflow.formError.nameRequired" : "أدخل اسم سير العمل في {path}.",
+      "panels.workflow.formError.objectRequired" : "أدخل كائن JSON في {path}.",
+      "panels.workflow.notFound" : "لم يُعثر على سير العمل",
+      "panels.workflow.operations.activate" : "تفعيل",
+      "panels.workflow.operations.deactivate" : "إلغاء التفعيل",
+      "panels.workflow.operations.delete" : "حذف",
+      "panels.workflow.operations.save" : "حفظ المسودة",
+      "panels.workflow.selectionRequired" : "اختر سير عمل لكل عملية.",
+      "panels.workflow.targetIdMismatch" : "The values name another object",
+      "panels.workflow.targetReadFailed" : "The owner could not read the target",
+      "panels.workflow.writeFailed" : "تعذّر تحديث سير العمل",
+      "panels.confirmation.activateWorkflowImpact" : "هل تريد تفعيل «{name}» ومنح أدوار الخطوات إذن تنفيذ إجراءاتها؟",
+      "panels.confirmation.deactivateWorkflowImpact" : "هل تريد إلغاء تفعيل «{name}» وسحب الأذونات التي منحها؟",
+      "panels.confirmation.deleteWorkflowImpact" : "هل تريد حذف «{name}» وجميع مراجعاته؟",
+      "panels.confirmation.workflowImpactWithTermination" : "{base} {notice}",
+      "panels.confirmation.workflowTerminateRunsOne" : "سيتم إنهاء مثيل واحد قيد التنفيذ ({count}).",
+      "panels.confirmation.workflowTerminateRunsOther" : "سيتم إنهاء {count} مثيلات قيد التنفيذ.",
+      "panels.confirmation.workflowTerminateRunsUnknown" : "تعذّر التحقق من المثيلات قيد التنفيذ؛ سيتم إنهاء أي مثيل قيد التنفيذ بعد هذه العملية."
     }
   }
 }
