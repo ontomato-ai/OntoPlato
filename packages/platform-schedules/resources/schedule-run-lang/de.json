@@ -72,5 +72,19 @@
   },
   "form": {
     "formChanged": "Das Formular der Anwendung hat sich seit dem Öffnen geändert; laden Sie es neu, prüfen Sie die Felder und speichern Sie erneut."
+  },
+  "panelInput": {
+    "object": "Ein Objekt wird erwartet.",
+    "field": "Unerwartetes Feld: {field}",
+    "input": "Eingaben für den Vorgang werden erwartet.",
+    "draft": "Ein Trigger-Entwurf wird erwartet.",
+    "target": "Ein Ziel-Trigger wird erwartet.",
+    "primaryKey": "Die Trigger-ID fehlt.",
+    "intent": "Der Header Idempotency-Key fehlt.",
+    "values": "Formularwerte werden erwartet.",
+    "submittedFields": "submittedFields muss eine Liste sein.",
+    "submittedField": "Das übermittelte Feld ist ungültig.",
+    "revision": "Die Revision ist ungültig.",
+    "request": "Die Anfrage für den Panel-Vorgang ist ungültig."
   }
 }

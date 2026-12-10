@@ -100,63 +100,7 @@
       "revision"
     ],
     "additionalProperties": false,
-    "$schema": "http://json-schema.org/draft-07/schema#",
-    "if": {
-      "required": [
-        "submittedFields"
-      ],
-      "properties": {
-        "submittedFields": {
-          "not": {
-            "contains": {
-              "const": "/task"
-            },
-            "type": "array"
-          }
-        }
-      }
-    },
-    "then": {
-      "properties": {
-        "values": {
-          "properties": {
-            "task": {
-              "type": "object"
-            }
-          },
-          "type": "object"
-        }
-      },
-      "if": {
-        "properties": {
-          "submittedFields": {
-            "not": {
-              "contains": {
-                "const": "/task/capabilityContent"
-              },
-              "type": "array"
-            }
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "values": {
-            "properties": {
-              "task": {
-                "properties": {
-                  "capabilityContent": {
-                    "type": "object"
-                  }
-                },
-                "type": "object"
-              }
-            },
-            "type": "object"
-          }
-        }
-      }
-    }
+    "$schema": "http://json-schema.org/draft-07/schema#"
   },
   "empty": {
     "type": "object",
@@ -2093,6 +2037,53 @@
       "DEPENDENCY_UNAVAILABLE",
       "PREVIEW_WRITE_FORBIDDEN"
     ],
+    "$schema": "http://json-schema.org/draft-07/schema#"
+  },
+  "recordError": {
+    "type": "object",
+    "properties": {
+      "error": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "INVALID_REQUEST",
+              "UNAUTHENTICATED",
+              "PERMISSION_DENIED",
+              "INTERACTIVE_LOGIN_REQUIRED",
+              "TASK_NOT_FOUND",
+              "APPLICATION_NOT_FOUND",
+              "IDEMPOTENCY_CONFLICT",
+              "REVISION_CONFLICT",
+              "TASK_RUNNING",
+              "TASK_LIMIT_REACHED",
+              "FIELD_VALIDATION_FAILED",
+              "TARGET_UNAVAILABLE",
+              "DEPENDENCY_UNAVAILABLE",
+              "PREVIEW_WRITE_FORBIDDEN"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "additionalProperties": false
+      },
+      "correlationId": {
+        "$ref": "#/properties/error/properties/message"
+      }
+    },
+    "required": [
+      "error",
+      "correlationId"
+    ],
+    "additionalProperties": false,
     "$schema": "http://json-schema.org/draft-07/schema#"
   }
 }

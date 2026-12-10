@@ -430,13 +430,24 @@ it("names the trigger in the delete confirmation and confirms removal of the sam
   });
 });
 
-it("rejects an invalid partial trigger draft before creating an intent", async () => {
+it.each([
+  [{ task: false }, ["/task/title"], false],
+  [{ task: { capabilityContent: false } }, ["/task/title"], false],
+  [{ task: false }, ["/task"], true],
+  [{ task: { capabilityContent: false } }, ["/task/capabilityContent"], true],
+  [{ task: false }, undefined, true],
+] as const)("retains the legacy prepare boundary for partial trigger drafts (%#)", async (values, submittedFields, accepted) => {
   const request = { applicationId: "A", useId: "tasks", operationId: "form.save", call: {
-    target: action().call.target, input: { revision: 7, values: { task: { capabilityContent: false } },
-      submittedFields: ["/task/title"] },
+    target: action().call.target, input: { revision: 7, values, ...(submittedFields && { submittedFields: [...submittedFields] }) },
   } };
-  await expect(prepareHumanPanelOperation(owner, credentials, request)).rejects.toBeInstanceOf(z.ZodError);
-  expect(intents.size).toBe(0);
+  const preparation = prepareHumanPanelOperation(owner, credentials, request);
+  if (accepted) {
+    const { intentId } = await preparation;
+    expect(intents.has(intentId)).toBe(true);
+  } else {
+    await expect(preparation).rejects.toBeInstanceOf(z.ZodError);
+    expect(intents.size).toBe(0);
+  }
   expect(ownerWrites()).toHaveLength(0);
 });
 
@@ -465,8 +476,9 @@ it.each([
   } else {
     descriptor = await readPanelOperationDescriptor(owner, credentials, ref);
   }
-  expect(descriptor).toMatchObject({ handlerRef: id, label, effect: "write", batch: false,
-    inputSchema: triggerSchemas[input], resultSchema: triggerSchemas[result] });
+  expect(descriptor).toMatchObject({ handlerRef: id, label, effect: "write", batch: false });
+  expect(descriptor.inputSchema).toEqual(triggerSchemas[input]);
+  expect(descriptor.resultSchema).toEqual(triggerSchemas[result]);
   expect(descriptor.inspectImpact !== undefined).toBe(id === "triggers.delete");
   expect(descriptor).not.toHaveProperty("formInstructions");
   const handler = serverOperations.registeredPanelOperation(id)!.handler;
@@ -489,17 +501,43 @@ it("uses the initiator's display name in self mode",async()=>{
  expect(mocks.request.mock.calls[0][2].message).toBe('Run “Run now” on “Inventory summary” as Alice?');
  expect(mocks.backend.mock.calls.some(([,url])=>url.includes("/platform/agent-execution/options"))).toBe(false);
 });
-it.each([403,404])("refuses an unreadable trigger after one initiator read (%s), without trying the executor",async status=>{
+it.each([
+ ["UNAUTHENTICATED", 401], ["PERMISSION_DENIED", 403], ["TASK_NOT_FOUND", 404], ["DEPENDENCY_UNAVAILABLE", 503],
+] as const)("surfaces a Trigger label read's %s status before dispatch", async (code, status) => {
  const read=vi.fn(async(_url:string,init:NonNullable<Parameters<typeof fetch>[1]>)=>{
    expect(init.method ?? "GET").toBe("GET");
    expect(new Headers(init.headers).get("tk")).toBe("U-token");
    expect(new Headers(init.headers).get("X-API-Key")).toBeNull();
-   return Response.json({error:{code:status===403?"PERMISSION_DENIED":"TASK_NOT_FOUND",message:"Unavailable"},correlationId:"test"},{status});
+   return Response.json({ error: { code, message: "Unavailable" }, correlationId: "test" }, { status });
  });vi.stubGlobal("fetch",read);
- await expect(prepareLiveAction(action())).rejects.toMatchObject({status});
+ await expect(prepareLiveAction(action())).rejects.toMatchObject({ status, code, message: "Unavailable" });
  expect(read).toHaveBeenCalledTimes(1);
  expect(mocks.request).not.toHaveBeenCalled();
 });
+
+it("exposes a Trigger label response's JSON decoding error before creating an intent", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => new Response("<html>Unavailable</html>", { status: 503 })));
+  await expect(prepareLiveAction(action())).rejects.toBeInstanceOf(SyntaxError);
+  expect(intents.size).toBe(0);
+  expect(ownerWrites()).toHaveLength(0);
+});
+
+it("propagates a Trigger label read's transport error before creating an intent", async () => {
+  const failure = new Error("Connection interrupted");
+  vi.stubGlobal("fetch", vi.fn(async () => { throw failure; }));
+  await expect(prepareLiveAction(action())).rejects.toBe(failure);
+  expect(intents.size).toBe(0);
+  expect(ownerWrites()).toHaveLength(0);
+});
+
+it("preserves HTTP status without a business error code when the Trigger label answer has no authority", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () =>
+    Response.json({ error: { code: "UNRECOGNIZED_PROVIDER_ERROR", message: "Unavailable" }, correlationId: "request" }, { status: 503 })));
+  await expect(prepareLiveAction(action())).rejects.toMatchObject({ status: 503, code: undefined });
+  expect(intents.size).toBe(0);
+  expect(ownerWrites()).toHaveLength(0);
+});
+
 it("rejects an unregistered server handler before any question or dispatch",async()=>{
  mocks.projection.mockResolvedValue({id:"run",name:"Other",componentId:"run",binding:{kind:"PlatformOperation",id:"not.registered"},inputs:{task:{kind:"object",objectType:"platform:Trigger"}}});
  await expect(prepareLiveAction({...action(),operationId:"run.registered"})).rejects.toMatchObject({status:422,code:"OPERATION_UNAVAILABLE"});

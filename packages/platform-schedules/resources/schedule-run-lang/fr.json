@@ -72,5 +72,19 @@
   },
   "form": {
     "formChanged": "Le formulaire de l’application a changé depuis son ouverture ; rechargez-le, vérifiez les champs puis enregistrez à nouveau."
+  },
+  "panelInput": {
+    "object": "Un objet est attendu.",
+    "field": "Champ inattendu : {field}",
+    "input": "Les données de l’opération sont attendues.",
+    "draft": "Un brouillon de déclencheur est attendu.",
+    "target": "Un déclencheur cible est attendu.",
+    "primaryKey": "L’identifiant du déclencheur est manquant.",
+    "intent": "L’en-tête Idempotency-Key est manquant.",
+    "values": "Les valeurs du formulaire sont attendues.",
+    "submittedFields": "submittedFields doit être une liste.",
+    "submittedField": "Le champ transmis est invalide.",
+    "revision": "La révision est invalide.",
+    "request": "La requête d’opération du panneau est invalide."
   }
 }

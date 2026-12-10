@@ -72,5 +72,19 @@
   },
   "form": {
     "formChanged": "開啟期間應用表單已變更，請重新載入表單核對後再儲存。"
+  },
+  "panelInput": {
+    "object": "應提供物件。",
+    "field": "不允許的欄位：{field}",
+    "input": "應提供操作輸入。",
+    "draft": "應提供觸發器草稿。",
+    "target": "應提供觸發器目標。",
+    "primaryKey": "缺少觸發器識別碼。",
+    "intent": "缺少 Idempotency-Key。",
+    "values": "應提供表單值。",
+    "submittedFields": "submittedFields 必須是清單。",
+    "submittedField": "提交的欄位無效。",
+    "revision": "版本號無效。",
+    "request": "面板操作請求無效。"
   }
 }

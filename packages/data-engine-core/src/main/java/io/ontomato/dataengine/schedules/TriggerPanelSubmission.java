@@ -1,6 +1,7 @@
 package io.ontomato.dataengine.schedules;
 
 import static io.ontomato.dataengine.schedules.ScheduleJson.*;
+import static io.ontomato.dataengine.schedules.TriggerPanelCopy.invalidInput;
 import static io.ontomato.dataengine.service.FormFields.error;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -23,8 +24,8 @@ record TriggerPanelSubmission(ObjectNode body, boolean enabled) {
   static TriggerPanelSubmission prepare(PlatformTasks tasks, JsonNode existing, JsonNode input,
       String locale, Function<String, String> text) {
     var rawValues = input.path("values");
-    if (!rawValues.isObject()) throw bad("Expected form values");
-    var values = existing.isEmpty() ? ((ObjectNode) rawValues).deepCopy() : project(input);
+    if (!rawValues.isObject()) throw invalidInput(text, "values");
+    var values = existing.isEmpty() ? ((ObjectNode) rawValues).deepCopy() : project(input, text);
     var settings = values.remove("task");
     var fields = new Fields(text);
     if (settings == null) settings = object();
@@ -75,7 +76,7 @@ record TriggerPanelSubmission(ObjectNode body, boolean enabled) {
       if ("action".equals(kind)) {
         activation.set("parameters", choice(draft, stored, "parameters", object()));
         activation.set("runStartParameters", choice(draft, stored, "runStartParameters", array()));
-      } else {
+      } else if ("workflow".equals(kind)) {
         activation.set("inputs", choice(draft, stored, "inputs", object()));
         activation.set("requester", choice(draft, stored, "requester", JSON.getNodeFactory().textNode("")));
         activation.set("goalText", choice(draft, stored, "goalText", JSON.getNodeFactory().textNode("")));
@@ -93,8 +94,8 @@ record TriggerPanelSubmission(ObjectNode body, boolean enabled) {
     else if (!address.isEmpty() && !address.matches("(?i)^(?!\\.)(?!.*\\.\\.)([a-z0-9_'+\\-.]*)[a-z0-9_+-]@([a-z0-9][a-z0-9-]*\\.)+[a-z]{2,}$"))
       fields.add("/task/notifyEmail", "invalid_format", "invalidEmail");
     if ("agentMailbox".equals(kind)) {
-      fields.add("/task/capabilityContent/instruction", "required", "required");
-      fields.add("/task/capabilityContent", "invalid_option", "invalidOption");
+      // The legacy schedule form projected this selection as a workflow without inputs.
+      fields.add("/task/capabilityContent/inputs", "required", "required");
     }
     fields.requireValid();
 
@@ -115,15 +116,15 @@ record TriggerPanelSubmission(ObjectNode body, boolean enabled) {
   }
 
   /** The form fields use JSON Pointers, including keys containing a slash or tilde. */
-  static ObjectNode project(JsonNode input) {
+  static ObjectNode project(JsonNode input, Function<String, String> text) {
     var values = (ObjectNode) input.get("values");
     if (!input.has("submittedFields")) return values.deepCopy();
     var fields = input.get("submittedFields");
-    if (!fields.isArray()) throw bad("Expected submittedFields as a list");
+    if (!fields.isArray()) throw invalidInput(text, "submittedFields");
     var selected = new HashSet<String>();
     for (var field : fields) {
       if (!field.isTextual() || !field.textValue().matches("(?:/(?:[^~/]|~[01])*)+"))
-        throw bad("Invalid submitted field");
+        throw invalidInput(text, "submittedField");
       selected.add(field.textValue());
     }
     return pick(values, "", selected);

@@ -72,5 +72,19 @@
   },
   "form": {
     "formChanged": "Il modulo dell’applicazione è cambiato da quando l’hai aperto; ricaricalo, controlla i campi e salva di nuovo."
+  },
+  "panelInput": {
+    "object": "È richiesto un oggetto.",
+    "field": "Campo imprevisto: {field}",
+    "input": "Sono richiesti i dati dell’operazione.",
+    "draft": "È richiesta una bozza del trigger.",
+    "target": "È richiesto un trigger di destinazione.",
+    "primaryKey": "Manca l’identificatore del trigger.",
+    "intent": "Manca l’intestazione Idempotency-Key.",
+    "values": "Sono richiesti i valori del modulo.",
+    "submittedFields": "submittedFields deve essere un elenco.",
+    "submittedField": "Il campo inviato non è valido.",
+    "revision": "La revisione non è valida.",
+    "request": "La richiesta di operazione del pannello non è valida."
   }
 }

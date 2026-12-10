@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { z } from "zod";
-import { zodToJsonSchema } from "zod-to-json-schema";
-import { panelFormSaveInputSchema } from "../src/panel-projection.ts";
+import { triggerOperationSchemas, triggerOperationSchemasFile } from "./trigger-operation-schemas.mjs";
 import * as contract from "../src/platform-schedules.ts";
 import { formFieldErrorSchema } from "../src/form-fields.ts";
 
@@ -205,23 +203,6 @@ test("service exchanges use stable execution IDs and opaque handles without onli
   roundTrip(contract.platformScheduleValidationSchema, { ...request, summary: examples.creates[1].response.summary, references: null });
 });
 
-test("the Java Trigger operation declarations publish the scheduling wire schemas", async () => {
-  const published = JSON.parse(await readFile(new URL("../src/trigger-operation-schemas.json", import.meta.url), "utf8"));
-  const revision = contract.platformTaskEnabledSchema.shape.revision;
-  const expected = {
-    create: panelFormSaveInputSchema.omit({ revision: true }).strict(),
-    save: panelFormSaveInputSchema.extend({ revision }).strict(),
-    empty: z.object({}).strict(),
-    enabled: contract.platformTaskEnabledSchema,
-    status: contract.platformTaskStatusUpdateSchema,
-    revision: z.object({ revision }).strict(),
-    id: z.object({ id: z.string().min(1) }).strict(),
-    task: contract.platformTaskSchema,
-    run: contract.platformTaskRunSchema,
-    httpErrorCode: contract.platformScheduleHttpErrorCodeSchema,
-  };
-  for (const [name, schema] of Object.entries(expected)) {
-    const { if: _condition, then: _partialDraft, ...wire } = published[name];
-    assert.deepEqual(wire, zodToJsonSchema(schema), name);
-  }
+test("the Java Trigger operation schemas match the generated contracts", async () => {
+  assert.equal(await readFile(triggerOperationSchemasFile, "utf8"), triggerOperationSchemas());
 });

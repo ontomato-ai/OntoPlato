@@ -25,13 +25,15 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
   resultSchema: RuntimeJsonObject;
   create?: boolean;
   formTarget?: "draft";
+  /** Additional checks on a form call during intent preparation, outside its published input description. */
+  formDraftCheck?: RuntimeJsonObject;
   /** A form save that a projection binds by operation ID. */
   formBinding?: "operation";
   permission: string | readonly string[];
   availability?: { kind: "refusal" | "refusals" | "decision"; read: string } | { kind: "owner"; plan: string };
   record?:
     | { path: string; method?: "POST"; failureCode: string; failureKey: string }
-    | { path: string; method: "GET"; labelField: string };
+    | { path: string; method: "GET"; labelField: string; errorSchema: RuntimeJsonObject };
   doneKey?: string;
   fields?: Record<string, { titleKey: string; descriptionKey?: string; format?: string }>;
   impact?: {

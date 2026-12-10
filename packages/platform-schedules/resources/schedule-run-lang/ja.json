@@ -72,5 +72,19 @@
   },
   "form": {
     "formChanged": "画面を開いている間にアプリのフォームが変更されました。最新のフォームを読み込んで内容を確認してから再度保存してください。"
+  },
+  "panelInput": {
+    "object": "オブジェクトを指定してください。",
+    "field": "指定できないフィールド: {field}",
+    "input": "操作の入力を指定してください。",
+    "draft": "トリガーの下書きを指定してください。",
+    "target": "対象のトリガーを指定してください。",
+    "primaryKey": "トリガー ID がありません。",
+    "intent": "Idempotency-Key がありません。",
+    "values": "フォームの値を指定してください。",
+    "submittedFields": "submittedFields はリストで指定してください。",
+    "submittedField": "送信されたフィールドが無効です。",
+    "revision": "リビジョンが無効です。",
+    "request": "パネル操作のリクエストが無効です。"
   }
 }

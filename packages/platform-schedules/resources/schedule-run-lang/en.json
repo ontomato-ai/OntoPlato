@@ -72,5 +72,19 @@
   },
   "form": {
     "formChanged": "The application's form changed since you opened it and has been replaced; check the fields and save again."
+  },
+  "panelInput": {
+    "object": "Expected an object.",
+    "field": "Unexpected field: {field}",
+    "input": "Expected operation input.",
+    "draft": "Expected a draft trigger.",
+    "target": "Expected a trigger target.",
+    "primaryKey": "Missing trigger identifier.",
+    "intent": "Missing Idempotency-Key.",
+    "values": "Expected form values.",
+    "submittedFields": "Expected submittedFields as a list.",
+    "submittedField": "Invalid submitted field.",
+    "revision": "Invalid revision.",
+    "request": "Invalid panel operation request."
   }
 }

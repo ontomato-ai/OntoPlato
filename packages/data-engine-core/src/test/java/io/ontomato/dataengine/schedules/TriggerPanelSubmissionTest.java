@@ -71,7 +71,7 @@ class TriggerPanelSubmissionTest {
   void draftProjectionPreservesEscapedKeysAndAnExplicitEmptySelection() {
     var values = object("a/b~", "value", "ignored", "draft", "task", object("title", "task"));
     assertEquals(object("a/b~", "value", "task", object()),
-        TriggerPanelSubmission.project(object("values", values, "submittedFields", array().add("/a~1b~0"))));
-    assertEquals(object("task", object()), TriggerPanelSubmission.project(object("values", values, "submittedFields", array())));
+        TriggerPanelSubmission.project(object("values", values, "submittedFields", array().add("/a~1b~0")), key -> key));
+    assertEquals(object("task", object()), TriggerPanelSubmission.project(object("values", values, "submittedFields", array()), key -> key));
   }
 }

@@ -7,11 +7,20 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 
 final class TriggerPanelCopy {
   private static final Set<String> LANGUAGES = Set.of("en", "zh-CN", "zh-TW", "ja", "fr", "de", "it", "ar");
 
   private TriggerPanelCopy() {}
+
+  static String inputText(Function<String, String> text, String key) {
+    return text.apply("platformSchedules.panelInput." + key);
+  }
+
+  static ScheduleException invalidInput(Function<String, String> text, String key) {
+    return ScheduleJson.bad(inputText(text, key));
+  }
 
   static String locale(Locale locale) {
     var tag = locale.toLanguageTag();

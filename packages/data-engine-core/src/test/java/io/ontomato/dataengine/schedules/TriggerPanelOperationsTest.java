@@ -15,6 +15,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -74,6 +76,77 @@ class TriggerPanelOperationsTest {
     http.perform(panel("run-now", TARGET, object()).header("Idempotency-Key", INTENT).locale(Locale.TAIWAN))
         .andExpect(status().isAccepted()).andExpect(jsonPath("$.message").value(
             TriggerPanelCopy.messages("zh-TW").get("platformSchedules.runStatus.workflowStarted")));
+  }
+
+  @ParameterizedTest
+  @CsvSource({
+      "queued,runStatus.queued",
+      "running,panelManagement.runStarted",
+      "completed,runStatus.completed",
+      "failed,runStatus.failed",
+      "skipped,runStatus.skipped",
+      "cancelled,runStatus.cancelled"
+  })
+  void manualReceiptUsesTheCallerCopyForTheReturnedState(String state, String key) throws Exception {
+    when(tasks.manual(ID, INTENT, "fr", false)).thenReturn(
+        object("status", state, "taskId", ID, "snapshot", object("targetKind", "action")));
+    http.perform(panel("run-now", TARGET, object()).header("Idempotency-Key", INTENT).locale(Locale.FRENCH))
+        .andExpect(status().isAccepted()).andExpect(jsonPath("$.data.status").value(state))
+        .andExpect(jsonPath("$.message").isString())
+        .andExpect(jsonPath("$.message").value(TriggerPanelCopy.messages("fr").get("platformSchedules." + key)));
+  }
+
+  @ParameterizedTest
+  @CsvSource({"create,mailbox-example", "save,mailbox-example", "create,''", "save,''"})
+  void mailboxSelectionKeepsTheLegacyFieldRefusalWithoutWriting(String operation, String targetId) throws Exception {
+    var draft = "create".equals(operation);
+    if (!draft) when(tasks.detail(ID)).thenReturn(object("id", ID, "title", "Existing trigger",
+        "targetKind", "action", "targetId", "example-action", "content", object()));
+    var input = object("values", object("task", object("title", "Mailbox", "timeZone", "UTC",
+        "targetKind", "agentMailbox", "targetId", targetId,
+        "capabilityContent", object("inputs", object("sample", 3), "requester", "member"))));
+    if (!draft) input.put("revision", 7);
+    var response = http.perform(panel(operation, draft ? object("kind", "draft") : TARGET, input)
+            .header("Idempotency-Key", INTENT))
+        .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.kind").value("refusal"))
+        .andExpect(jsonPath("$.code").value("FIELD_VALIDATION_FAILED"));
+    int inputs = targetId.isEmpty() ? 1 : 0;
+    response.andExpect(jsonPath("$.errors.length()").value(inputs + 1))
+        .andExpect(jsonPath("$.errors[" + inputs + "].field").value("/task/capabilityContent/inputs"))
+        .andExpect(jsonPath("$.errors[" + inputs + "].code").value("required"));
+    if (targetId.isEmpty()) response.andExpect(jsonPath("$.errors[0].field").value("/task/targetId"))
+        .andExpect(jsonPath("$.errors[0].code").value("required"));
+    verify(tasks, never()).create(any(), any(), anyString(), anyBoolean());
+    verify(tasks, never()).update(anyString(), any(), anyString());
+  }
+
+  @Test
+  void panelInputDiagnosticsUseOwnerCopyAndTheRestBoundaryKeepsItsOwnResponse() throws Exception {
+    var panelCopy = TriggerPanelCopy.messages("zh-CN");
+    http.perform(panel("create", object("kind", "object"), object("values", object())).locale(Locale.SIMPLIFIED_CHINESE))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.message").value(panelCopy.get("platformSchedules.panelInput.draft")));
+    when(tasks.detail(ID)).thenReturn(object("id", ID));
+    var malformed = object("values", object(), "revision", 1, "submittedFields", array().add("not-a-pointer"));
+    http.perform(panel("save", TARGET, malformed).locale(Locale.SIMPLIFIED_CHINESE))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.message").value(panelCopy.get("platformSchedules.panelInput.submittedField")));
+    http.perform(post(TriggerPanelOperations.ROUTE + "/create").locale(Locale.SIMPLIFIED_CHINESE)
+            .contentType(MediaType.APPLICATION_JSON).content("{"))
+        .andExpect(status().isBadRequest()).andExpect(jsonPath("$.kind").value("refusal"))
+        .andExpect(jsonPath("$.message").value(panelCopy.get("platformSchedules.panelInput.request")));
+    http.perform(post("/platform/triggers").locale(Locale.SIMPLIFIED_CHINESE).header("Idempotency-Key", INTENT)
+            .contentType(MediaType.APPLICATION_JSON).content("{"))
+        .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error.code").value("INVALID_REQUEST"))
+        .andExpect(jsonPath("$.error.message").value("Invalid request"));
+  }
+
+  @ParameterizedTest
+  @CsvSource({"401,UNAUTHENTICATED", "403,PERMISSION_DENIED", "404,TASK_NOT_FOUND", "503,DEPENDENCY_UNAVAILABLE"})
+  void triggerLabelReadsUseTheLegacyDetailStatusAndEnvelope(int statusCode, String code) throws Exception {
+    when(tasks.detail(ID)).thenThrow(new ScheduleException(statusCode, code, "Unavailable"));
+    http.perform(get("/platform/triggers/{id}", ID)).andExpect(status().is(statusCode))
+        .andExpect(jsonPath("$.error.code").value(code)).andExpect(jsonPath("$.error.message").value("Unavailable"));
   }
 
   @Test

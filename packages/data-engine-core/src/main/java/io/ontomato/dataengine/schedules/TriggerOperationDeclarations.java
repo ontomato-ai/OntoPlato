@@ -21,7 +21,8 @@ public final class TriggerOperationDeclarations {
 
   public static List<Declaration> declarations() {
     return List.of(
-        form(TYPE + ".save", "save", EDIT, SCHEMAS.get("save"), SCHEMAS.get("task")),
+        form(TYPE + ".save", "save", EDIT, SCHEMAS.get("save"), SCHEMAS.get("task"))
+            .fluentPut("formDraftCheck", partialDraftCheck()),
         form("triggers.create", "create", CREATE, SCHEMAS.get("create"), SCHEMAS.get("task"))
             .fluentPut("create", true)
             .fluentPut("formTarget", "draft"),
@@ -39,6 +40,24 @@ public final class TriggerOperationDeclarations {
     ).stream().map(operation -> new Declaration(operation, LABELS)).toList();
   }
 
+  /** A partial submission projects only objects it must traverse. Selected fields remain opaque until the write. */
+  private static JSONObject partialDraftCheck() {
+    return of("type", "object",
+        "if", of("required", List.of("submittedFields"), "properties", of("submittedFields", excludes("/task"))),
+        "then", of("properties", of("values", objectShape("task", of("type", "object"))),
+            "if", of("properties", of("submittedFields", excludes("/task/capabilityContent"))),
+            "then", of("properties", of("values", objectShape("task",
+                objectShape("capabilityContent", of("type", "object")))))));
+  }
+
+  private static JSONObject excludes(String pointer) {
+    return of("type", "array", "not", of("type", "array", "contains", of("const", pointer)));
+  }
+
+  private static JSONObject objectShape(String field, JSONObject schema) {
+    return of("type", "object", "properties", of(field, schema));
+  }
+
   private static JSONObject form(String id, String path, Verb permission, Object input, Object result) {
     return operation(id, path, COPY + path, permission, input, result, "data.id")
         .fluentPut("kind", "form.save").fluentPut("target", of("source", "draft"));
@@ -51,7 +70,7 @@ public final class TriggerOperationDeclarations {
     return of("id", id, "objectType", TYPE, "kind", "action", "effect", "write", "batch", false,
         "target", of("source", "input", "input", "task"), "labelKey", label,
         "permission", permission == CREATE ? "TRIGGER:CREATE" : List.of("TRIGGER:VIEW", "TRIGGER:" + permission), "inputSchema", input, "resultSchema", result,
-        "request", request, "record", of("path", RECORD_PATH, "method", "GET", "labelField", "title"),
+        "request", request, "record", of("path", RECORD_PATH, "method", "GET", "labelField", "title", "errorSchema", SCHEMAS.get("recordError")),
         "result", of("objectTypes", List.of(TYPE), "objects", List.of(of("from", changed, "objectType", TYPE))));
   }
 }

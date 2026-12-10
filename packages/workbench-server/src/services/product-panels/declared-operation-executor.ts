@@ -95,13 +95,13 @@ async function targetLabel(operation: BoundOperation, host: PanelOperationHost, 
   if (record.method === "GET") {
     const path = record.path.replace("{id}", encodeURIComponent(target.primaryKey));
     const response = await host.request(DATA_QUERY_GATEWAY + path, { method: "GET" });
+    const body: unknown = await response.json();
     if (!response.ok) {
-      const refusal = z.object({ error: z.object({ code: identity, message: identity }) })
-        .safeParse(await response.json().catch(() => null));
+      const refusal = objectValidator<{ error: { code: string; message: string } }>(record.errorSchema).safeParse(body);
       if (refusal.success) throw new HttpError(response.status, refusal.data.error.message, refusal.data.error.code);
-      throw new HttpError(response.status, `HTTP ${response.status}`);
+      throw new HttpError(response.status, `HTTP ${response.status}`, undefined, refusal.error.issues);
     }
-    return z.object({ [record.labelField]: identity }).parse(await response.json())[record.labelField];
+    return z.object({ [record.labelField]: identity }).parse(body)[record.labelField];
   }
   return recordLabel.parse(await ownerRecord(host, target, record.path, record.failureCode,
     operation.text(host.locale, record.failureKey))).label;
@@ -314,13 +314,19 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
     (await executeDeclaredWrite(operation, host, target, operation.trimInput ? normalizeInput(input as RuntimeJsonObject, operation.trimInput) : input as RuntimeJsonObject,
       resultSchema, option, intentId)).outcome;
   const write = { ...base, resultSchema, effect: "write" as const, inspectImpact: declaredImpact(operation), execute };
-  if (operation.kind === "form.save") return {
-    ...write, kind: "form.save", batch: false, create: operation.create,
-    ...(operation.fixedForm && { inputForm: fixedInputForm(operation) }),
-    targetSchema: operation.formTarget === "draft" ? panelFormTargetSchema.options[1]
-      : operation.create ? z.discriminatedUnion("kind", [selectedTarget, panelFormTargetSchema.options[1]]) : selectedTarget,
-    draftInput: input => input.values as RuntimeJsonObject,
-  };
+  if (operation.kind === "form.save") {
+    const checkDraft = operation.formDraftCheck && objectValidator(operation.formDraftCheck);
+    return {
+      ...write, kind: "form.save", batch: false, create: operation.create,
+      ...(operation.fixedForm && { inputForm: fixedInputForm(operation) }),
+      targetSchema: operation.formTarget === "draft" ? panelFormTargetSchema.options[1]
+        : operation.create ? z.discriminatedUnion("kind", [selectedTarget, panelFormTargetSchema.options[1]]) : selectedTarget,
+      draftInput(input) {
+        checkDraft?.parse(input);
+        return input.values as RuntimeJsonObject;
+      },
+    };
+  }
   if (operation.target.source !== "input") return { ...write, kind: "action", batch: false, targetSchema: z.null() };
   const action = {
     ...write, kind: "action" as const, targetInput: operation.target.input,

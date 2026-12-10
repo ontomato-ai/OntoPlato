@@ -72,5 +72,19 @@
   },
   "form": {
     "formChanged": "打开期间应用表单已变更，请重新加载表单核对后再保存。"
+  },
+  "panelInput": {
+    "object": "应提供对象。",
+    "field": "不允许的字段：{field}",
+    "input": "应提供操作输入。",
+    "draft": "应提供触发器草稿。",
+    "target": "应提供触发器目标。",
+    "primaryKey": "缺少触发器标识。",
+    "intent": "缺少 Idempotency-Key。",
+    "values": "应提供表单值。",
+    "submittedFields": "submittedFields 必须是列表。",
+    "submittedField": "提交的字段无效。",
+    "revision": "版本号无效。",
+    "request": "面板操作请求无效。"
   }
 }
