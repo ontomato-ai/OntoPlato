@@ -1,7 +1,7 @@
 import { componentModuleImports, componentOfficialSpecifiers, panelModuleImports } from "@ontomato/contracts/panel-module";
 import { beforeEach, expect, it, vi } from "vitest";
 import { createApp, type ComponentInternalInstance, type ComponentOptions, type RenderFunction } from "vue";
-import { clearPanelModuleCaches, evaluateComponentModule, evaluatePanelModule, runPanelModule, useTemplateCompiler } from "../panel-module";
+import { clearPanelModuleCaches, evaluateComponentModule, evaluatePanelModule, runPanelModule, useTemplateCompiler } from "@ontomato/panel-runtime";
 
 vi.mock("@ontomato/contracts/panel-module", async (importOriginal) => {
   const contracts = await importOriginal<typeof import("@ontomato/contracts/panel-module")>();

@@ -1,10 +1,8 @@
 import type { App } from "vue";
 import type { Router } from "vue-router";
 import {
-  managerNavigation, managerRoutes, managerStandaloneRoutes,
-} from "@ontomato/ontology-manager";
-import {
   catalogueEntryAccess, createServiceManager, installAppHost, readRuntimeConfig, installServiceMessages,
+  managerNavigation, managerRoutes, managerStandaloneRoutes,
   platformThemeProperties, startPage, startShellPreferences, applicationPages,
 } from "@ontomato/platform-web";
 import { platformAuth } from "@ontomato/platform-core";

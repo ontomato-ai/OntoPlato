@@ -15,11 +15,11 @@ import type { RuntimeArtifact } from "@ontomato/contracts/agent-runtime-artifact
 import { runtimeIdSchema, type RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import { panelObjectRefSchema } from "@ontomato/contracts/panel-object-ref";
 import { AGENT_DEFINITION, AGENT_SESSION } from "@ontomato/contracts/platform-object-identifiers";
-import { usePanelContext } from "../panel/context";
-import { useMember, useMemberParam, useMemberRead } from "../panel/member";
-import type { MemberDataAppendConsume, MemberDataObserveOptions } from "../panel/direct";
-import type { MemberDataState } from "../panel/member-data-state";
-import { sameSubmissionValue } from "../panel/operation-binding";
+import { usePanelContext } from "@ontomato/panel-runtime/core/context";
+import { useMember, useMemberParam, useMemberRead } from "@ontomato/panel-runtime/core/member";
+import type { MemberDataAppendConsume, MemberDataObserveOptions } from "@ontomato/panel-runtime/core/direct";
+import type { MemberDataState } from "@ontomato/panel-runtime/core/member-data-state";
+import { sameSubmissionValue } from "@ontomato/panel-runtime/core/operation-binding";
 import { agentSessionRunUsage, createAgentSessionReadState, orderAgentSessionProcess, type AgentSessionReplyValue } from "./session-read";
 import { agentSessionReaderControls, sessionReadDenied, useAgentSessionReader } from "./useAgentSessionReader";
 

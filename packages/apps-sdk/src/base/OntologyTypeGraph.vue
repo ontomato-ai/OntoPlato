@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { GraphCanvasStyleOverrides } from "@ontomato/foundation-ui/graph/g6";
 import type { EdgeEndsConfig } from "./object-graph-data";
-import type { ObjectListRef } from "./object-list-types";
+import type { ObjectListRef } from "@ontomato/panel-runtime/core/object-list-types";
 import ObjectGraphCanvas from "./ObjectGraphCanvas.vue";
 
 defineOptions({ inheritAttrs: false });

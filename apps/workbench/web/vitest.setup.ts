@@ -1,3 +1,7 @@
+import { installWorkbenchI18n } from "@ontomato/platform-core/i18n";
+
+if (typeof window !== "undefined") installWorkbenchI18n();
+
 /*
  * happy-dom@20.14.3 overrides `Element.prototype.toString()` to return `this.outerHTML`
  * (Element.js:787) instead of inheriting `Node.prototype.toString()` (`[object ${constructor.name}]`)

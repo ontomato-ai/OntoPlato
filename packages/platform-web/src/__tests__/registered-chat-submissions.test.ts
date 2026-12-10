@@ -1,8 +1,8 @@
 import { nextTick } from "vue";
 import { expect, it, vi } from "vitest";
-import { PanelHost } from "@ontomato/platform-shell";
+import { PanelHost } from "@ontomato/panel-runtime";
 import NativeConversationPanel from "../pages/NativeConversationPanel.vue";
-import { analyst, deferred, mountRegisteredConsumer, sales, sessionRow } from "../../../workbench-ui/src/features/workbench/__tests__/registered-consumer";
+import { analyst, deferred, mountRegisteredConsumer, sales, sessionRow } from "../features/workbench/__tests__/registered-consumer";
 
 it("leaves the bound composer draft alone when an independent registered send succeeds", async () => {
   const session = sessionRow();

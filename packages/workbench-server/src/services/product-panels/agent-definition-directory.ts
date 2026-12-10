@@ -19,7 +19,7 @@ import { isPresetAgentKind } from "../assistant/preset-definitions";
 import { assistantStore, type AssistantOwner, type AgentRow } from "../assistant/store";
 import { createOpsDiagnosisDefinition } from "../ops-diagnosis/panel-model";
 import type { ObjectVisibilityRange } from "../product-governance/authorization";
-import { agentObject, allowedAgents } from "../assistant/authorization";
+import { allowedAgents } from "../assistant/authorization";
 import { ownerEnvelopeSchema } from "./data-query-operations";
 import { operationHost } from "./operation-host";
 import { localReadRegistration, ownerReadRegistration, type RegisteredDataReadRegistration } from "./registered-data-read";
@@ -95,16 +95,6 @@ export function createSystemAgentOwners(owner: AssistantOwner, viewer: Assistant
       if (await diagnosis.matches(primaryKey)) return diagnosis;
     },
   };
-}
-
-export async function agentPolicyDefinition(
-  owner: AssistantOwner, credentials: AssistantCredentials, id: string,
-) {
-  if (id === RETRIEVAL_AGENT_ID) {
-    await createSystemAgentOwners(owner, credentials).retrieval.read();
-    return agentObject({ id, domain_id: owner.domainId, owner_id: null });
-  }
-  return agentObject(await assistantStore.agent(id, owner));
 }
 
 export interface VisibleAgentMcpUsage {

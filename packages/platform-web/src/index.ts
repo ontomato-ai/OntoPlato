@@ -1,3 +1,5 @@
+import "./panel-runtime-setup";
+
 export { default as PlatformShellLayout } from "./PlatformShellLayout.vue";
 export { default as PlatformLayout } from "./PlatformLayout.vue";
 export type { PlatformShownPage } from "./PlatformLayout.vue";
@@ -22,13 +24,13 @@ export {
 export { readRuntimeConfig } from "./config";
 export { installAppHost } from "./app-host";
 export { serviceHome } from "./view";
-export { legacyAdminRoutes, managerLocation, managerViewQuery } from "./admin-routes";
+export { legacyAdminRoutes, managerLocation, managerViewQuery, workbenchAdminRedirects } from "./admin-routes";
 export { observeRoutes } from "./observe-routes";
 export { appBuilderPages, dashboardPages, personalWorkspacePages, schedulePages, workbenchPages } from "./workbench-routes";
 
 export type { NativeLayout } from "./native-layouts";
 export { useApplicationCatalog } from "./catalog";
-export { resolveApplicationEntry } from "./panel-host";
+export { resolveApplicationEntry } from "@ontomato/panel-runtime";
 export { installKeptPageAddressGuard } from "./kept-page-address";
 export { catalogueEntryAccess, hasOntologyServiceEntry, installCatalogueEntryGuard } from "./entry-access";
 export {
@@ -36,4 +38,44 @@ export {
   draftUserScope,
   platformLocalDraftStore,
   type BrowserLocalDraftStoreOptions,
-} from "./local-draft-store";
+} from "@ontomato/panel-runtime";
+export { configurePlatformPanelRuntime } from "./panel-runtime-setup";
+
+export { installWorkbenchContent, workbenchContent, type WorkbenchContent, type WorkbenchFixedText } from "./content";
+export {
+  ontologyServiceAccessKey,
+  openOntologyServiceAccess,
+  useOntologyServiceAccess,
+  type OntologyServiceAccess,
+} from "./ontology-service";
+export { installWorkbenchGuards } from "./workbench-guard";
+export {
+  BusinessWorkbench,
+  UnifiedLayout,
+  PANEL_APPLICATION_PAGE_ID,
+  panelApplicationPageFeature,
+  workbenchFeatures,
+  readRememberedAgent,
+  readRememberedSession,
+  type DashboardSidebarItem,
+} from "./features/workbench";
+export {
+  createManager,
+  provideManager,
+  useManagerClient,
+  useManagerContext,
+  type Manager,
+  type ManagerContext,
+  type ManagerOptions,
+  type ManagerTheme,
+} from "./manager-context";
+export type { ManagerAuthFailureStatus, ManagerCredential, ManagerDataFallbacks } from "./manager-api";
+export { managerRoutes, managerStandaloneRoutes } from "./manager-routes";
+export {
+  managerGroups,
+  managerNavigation,
+  managerPaths,
+  type ManagerEntryRow,
+  type ManagerNavigationGroup,
+  type ManagerNavigationPage,
+} from "./manager-navigation";

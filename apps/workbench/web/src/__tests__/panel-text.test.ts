@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { ref } from "vue";
-import { createPanelText } from "../../../../../packages/apps-sdk/src/panel/text";
+import { createPanelText } from "@ontomato/panel-runtime/core/text";
 
 /*
  * A panel's words follow the platform's language by the platform's own rule, so a panel never shows a third language

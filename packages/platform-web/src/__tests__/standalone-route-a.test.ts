@@ -13,7 +13,7 @@ import ApplicationEntryRoute from "../pages/ApplicationEntryRoute.vue";
 import { applicationFrameHostKey } from "../application-frame-context";
 import { resetApplicationCatalog, useApplicationCatalog } from "../catalog";
 import { panelEntryGuard, unknownAddressRoute } from "../panel-entries";
-import { resolveApplicationEntry } from "../panel-host";
+import { resolveApplicationEntry } from "@ontomato/panel-runtime";
 import { catalogFixture } from "./fixtures";
 
 vi.mock("../pages/PanelApplicationRoute.vue", () => ({

@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, ref, shallowRef, watch, type Component } fro
 import { useI18n } from "vue-i18n";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import type { PanelFormField } from "@ontomato/contracts/panel-projection";
-import { valueAt } from "../panel/form-values";
+import { valueAt } from "@ontomato/panel-runtime/core/form-values";
 import { useFormControls } from "./form-controls";
 
 /**

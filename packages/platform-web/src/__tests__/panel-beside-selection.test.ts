@@ -6,7 +6,7 @@ import { panelAddressState } from "@ontomato/contracts/panel-host";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import { definePanel, type PanelDeepLinkStateValue } from "@ontomato/contracts/panel-manifest";
 import type { ApplicationPanelUse, ProductPanel } from "@ontomato/contracts/product-panels";
-import type { CodedPanelTarget, DirectPanelRun, PanelHostPort } from "@ontomato/platform-shell";
+import type { CodedPanelTarget, DirectPanelRun, PanelHostPort } from "@ontomato/panel-runtime";
 import { installWorkbenchI18n, workbenchI18n } from "@ontomato/platform-core/i18n";
 
 /*
@@ -122,7 +122,8 @@ function createPort(): PanelHostPort {
   };
 }
 
-vi.mock("../panel-host", () => ({
+vi.mock("@ontomato/panel-runtime", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@ontomato/panel-runtime")>()),
   resolveApplicationEntry: async () => ({
     applicationId: "app-a",
     use,

@@ -12,7 +12,7 @@ import { curatedIcon } from "@ontomato/foundation-ui/icons";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import { findPanelFormOption, type PanelFormOption } from "@ontomato/contracts/form-fields";
 import type { PanelFormField } from "@ontomato/contracts/panel-projection";
-import { jsonValuesEqual } from "../panel/form-values";
+import { jsonValuesEqual } from "@ontomato/panel-runtime/core/form-values";
 import FormRetainedChoices from "./FormRetainedChoices.vue";
 import FormSelectCascade from "./FormSelectCascade.vue";
 import FormSelectChecklist from "./FormSelectChecklist.vue";

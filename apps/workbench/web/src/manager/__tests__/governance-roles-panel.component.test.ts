@@ -20,9 +20,9 @@ import {
 } from "@ontomato/contracts/platform-object-types";
 import { installWorkbenchI18n, workbenchI18n } from "@ontomato/platform-core/i18n";
 import { PanelNavigationRefused, panelModuleFor, type DirectPanelMount } from "@ontomato/apps-sdk/direct";
-import { codedPanelTarget } from "../../../../../../packages/platform-shell/src/panel-host";
+import { codedPanelTarget } from "@ontomato/panel-runtime";
 import { components as sdkComponents } from "../../../../../../packages/apps-sdk/src/catalogue";
-import { runPanelModule, useTemplateCompiler } from "../../../../../../packages/platform-web/src/panel-module";
+import { runPanelModule, useTemplateCompiler } from "@ontomato/panel-runtime";
 import rolesPanelSource from "../../../../../../packages/builtin-panels/governance/governance-roles/panel.json";
 import rolesPanelHtml from "../../../../../../packages/builtin-panels/governance/governance-roles/panel.html?raw";
 import rolesPanelModule from "../../../../../../packages/builtin-panels/governance/governance-roles/panel.mjs?raw";

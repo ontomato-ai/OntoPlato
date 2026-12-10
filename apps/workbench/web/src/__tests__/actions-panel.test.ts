@@ -17,12 +17,12 @@ import { ACTION, CHANGE_OBJECT_PERMISSION, CHECK_ACTION_SANDBOX_PERMISSION, DELE
 import { platformTypeTableEntrySchema } from "@ontomato/contracts/platform-type-table";
 import type { ProductProjection } from "@ontomato/contracts/product-panels";
 import { randomId } from "@ontomato/contracts/random-id";
-import { codedPanelTarget } from "@ontomato/platform-shell";
+import { codedPanelTarget } from "@ontomato/panel-runtime";
 import { components } from "../../../../../packages/apps-sdk/src/catalogue";
 import { panelModuleFor, type DirectPanelMount } from "../../../../../packages/apps-sdk/src/direct";
-import type { PanelMemberReadRequest } from "../../../../../packages/apps-sdk/src/panel/direct";
-import { applyPanelRequest } from "../../../../../packages/apps-sdk/src/panel/instance";
-import { runPanelModule, useTemplateCompiler } from "../../../../../packages/platform-web/src/panel-module";
+import type { PanelMemberReadRequest } from "@ontomato/panel-runtime/core/direct";
+import { applyPanelRequest } from "@ontomato/panel-runtime/core/instance";
+import { runPanelModule, useTemplateCompiler } from "@ontomato/panel-runtime";
 import catalogSource from "../../../../../packages/builtin-panels/ontology/actions/panel.json";
 import catalogHtml from "../../../../../packages/builtin-panels/ontology/actions/panel.html?raw";
 import catalogModuleSource from "../../../../../packages/builtin-panels/ontology/actions/panel.mjs?raw";

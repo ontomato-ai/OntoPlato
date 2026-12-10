@@ -29,9 +29,9 @@ import type { DefaultAgent } from "@ontomato/contracts/default-agent";
 import { CLOSED_TARGET, carriedTargetIn, fileContextLine, pageContextLine, samePageAddress } from "@ontomato/contracts/page-context";
 import { panelRecordListSchema } from "@ontomato/contracts/panel-read-values";
 import { useShellLabels } from "@ontomato/platform-core/composables/useShellLabels";
-import { panelContextKey } from "../panel/context";
-import { observePanelInvocation, type PanelWriteResult } from "../panel/instance";
-import { panelMemberKey, useMemberData, useMemberOutput, useMemberParam } from "../panel/member";
+import { panelContextKey } from "@ontomato/panel-runtime/core/context";
+import { observePanelInvocation, type PanelWriteResult } from "@ontomato/panel-runtime/core/instance";
+import { panelMemberKey, useMemberData, useMemberOutput, useMemberParam } from "@ontomato/panel-runtime/core/member";
 import { memberReadError, usePanelAgentConversation } from "./usePanelAgentConversation";
 
 const props = withDefaults(

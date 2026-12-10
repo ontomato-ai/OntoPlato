@@ -9,13 +9,13 @@ import { ElOption, ElSelect } from "element-plus/es/components/select/index";
 import { ElSwitch } from "element-plus/es/components/switch/index";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import { panelUploadExtensions, panelUploadSize } from "@ontomato/contracts/panel-upload";
-import { panelContextKey } from "../panel/context";
-import { isBrowserFile, validatePickedFile } from "../panel/operation-uploads";
+import { panelContextKey } from "@ontomato/panel-runtime/core/context";
+import { isBrowserFile, validatePickedFile } from "@ontomato/panel-runtime/core/operation-uploads";
 import {
   buildOperationInput,
   initialOperationInputDraft,
   type OperationInputField,
-} from "./operation-input-schema";
+} from "@ontomato/panel-runtime/core/operation-input-schema";
 
 /**
  * Built-in parameter dialog opened by `OperationButton` when the owner's operation descriptor declares

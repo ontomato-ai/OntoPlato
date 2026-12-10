@@ -6,8 +6,8 @@ import type { DirectPanelManifest } from "@ontomato/contracts/panel-manifest";
 import type { DirectProjection } from "@ontomato/contracts/product-panels";
 import type { ProductPanelReadResponse } from "@ontomato/contracts/panel-host";
 import { BUSINESS_KNOWLEDGE } from "@ontomato/contracts/platform-object-types";
-import type { DirectPanelMount } from "../../../../../packages/apps-sdk/src/panel/direct-mount";
-import { panelModuleFor } from "../../../../../packages/apps-sdk/src/panel/direct-run";
+import type { DirectPanelMount } from "@ontomato/panel-runtime/core/direct-mount";
+import { panelModuleFor } from "@ontomato/panel-runtime/core/direct-run";
 import { noOperations, directRun } from "./panel-frame";
 
 /*

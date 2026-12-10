@@ -10,10 +10,10 @@ import { AGENT_SESSION } from "@ontomato/contracts/platform-object-identifiers";
 import { randomId } from "@ontomato/contracts/random-id";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import { usePanelAgentConversation } from "../../../apps-sdk/src/chat/usePanelAgentConversation";
-import { panelContextKey, type PanelContext } from "../../../apps-sdk/src/panel/context";
-import type { MemberData, MemberDataAppendConsume } from "../../../apps-sdk/src/panel/direct";
-import { panelMemberKey, type PanelMemberContext } from "../../../apps-sdk/src/panel/member";
-import type { MemberDataState } from "../../../apps-sdk/src/panel/member-data-state";
+import { panelContextKey, type PanelContext } from "@ontomato/panel-runtime/core/context";
+import type { MemberData, MemberDataAppendConsume } from "@ontomato/panel-runtime/core/direct";
+import { panelMemberKey, type PanelMemberContext } from "@ontomato/panel-runtime/core/member";
+import type { MemberDataState } from "@ontomato/panel-runtime/core/member-data-state";
 import AgentChat from "../../../agent-shell-ui/src/components/AgentChat.vue";
 import type { RegisteredConversationActions, ShellLabels } from "../../../agent-shell-ui/src/types";
 

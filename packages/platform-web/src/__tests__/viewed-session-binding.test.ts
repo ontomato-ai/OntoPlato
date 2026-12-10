@@ -23,7 +23,7 @@ import {
   platformObjectTypes,
 } from "@ontomato/contracts/platform-object-types";
 import { platformTypeTableEntrySchema } from "@ontomato/contracts/platform-type-table";
-import { PanelHost } from "@ontomato/platform-shell";
+import { PanelHost } from "@ontomato/panel-runtime";
 import {
   builtinProductProjectionInputSchema,
   productPanelResponseSchema,
@@ -33,14 +33,14 @@ import {
 import type { PresentationFrame } from "@ontomato/contracts/agent-presentation";
 import { workbenchI18n } from "@ontomato/platform-core/i18n";
 import { components } from "../../../apps-sdk/src/catalogue";
-import { noticeStreamDouble } from "../../../workbench-ui/src/features/workbench/__tests__/host-double";
+import { noticeStreamDouble } from "../features/workbench/__tests__/host-double";
 import ApplicationFrameHost from "../ApplicationFrameHost.vue";
 import PanelApplicationRoute from "../pages/PanelApplicationRoute.vue";
 import { APPLICATION_ENTRY_PATH, applicationEntryPageContext, installPlatform, nothingAt, panelSnapshot } from "./panel-frame";
 
 const shared = vi.hoisted(() => ({ stream: null as unknown as ReturnType<typeof noticeStreamDouble> }));
 vi.mock("@ontomato/platform-core/assistant-host", async (original) => {
-  const { assistantHostDouble } = await import("../../../workbench-ui/src/features/workbench/__tests__/host-double");
+  const { assistantHostDouble } = await import("../features/workbench/__tests__/host-double");
   return {
     ...await original<object>(),
     createAssistantClient: () => assistantHostDouble({ sessionRuns: shared.stream.port }),

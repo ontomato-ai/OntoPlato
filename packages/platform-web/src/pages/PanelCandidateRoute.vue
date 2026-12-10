@@ -2,10 +2,10 @@
 import { computed } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
-import { PanelHost, type PanelHostLabels } from "@ontomato/platform-shell";
+import { PanelHost, type PanelHostLabels } from "@ontomato/panel-runtime";
 import { panelAddressState } from "@ontomato/contracts/panel-host";
 import type { DisplayPageAddressInput } from "@ontomato/contracts/agent-presentation";
-import { candidatePanelHost } from "../panel-host";
+import { candidatePanelHost } from "@ontomato/panel-runtime";
 
 /**
  * An author's preview of the panel candidate in one of their workspaces (design 6.2): the workspace's `panel.html`,

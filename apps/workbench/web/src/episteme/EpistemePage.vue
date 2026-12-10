@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { KnowledgeEmptyState } from "@ontomato/workbench-ui/features/episteme";
+import { KnowledgeEmptyState } from "./knowledge";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
@@ -9,7 +9,7 @@ import { randomId } from "@ontomato/contracts/random-id";
 import { readRuntimeConfig } from "@ontomato/platform-web";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { Files, Search, Tags, Network, Upload, RefreshCw, Download, Pencil, Plus, X, FileText, ArrowUpRight, ListChecks, ChevronRight } from "lucide-vue-next";
-import { ObjectKnowledge, ObjectBacklinks, KnowledgeEvidence } from "@ontomato/workbench-ui/features/episteme";
+import { ObjectKnowledge, ObjectBacklinks, KnowledgeEvidence } from "./knowledge";
 import type { BusinessDefinition } from "@ontomato/contracts/business-definitions";
 import type { KnowledgeCitation, KnowledgeBacklink } from "@ontomato/contracts/episteme";
 import DocumentLinks from "./DocumentLinks.vue";

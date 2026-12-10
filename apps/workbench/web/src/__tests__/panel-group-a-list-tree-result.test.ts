@@ -13,18 +13,18 @@ import type {
 } from "@ontomato/contracts/panel-operations";
 import { BUSINESS_KNOWLEDGE, SKILL } from "@ontomato/contracts/platform-object-types";
 import type { PanelHumanOperationDispatchResponse } from "@ontomato/contracts/panel-agent";
-import { createDirectPanelInstance, directPanelContext, type PanelMemberReadRequest } from "../../../../../packages/apps-sdk/src/panel/direct";
-import PanelMember from "../../../../../packages/apps-sdk/src/panel/PanelMember.vue";
+import { createDirectPanelInstance, directPanelContext, type PanelMemberReadRequest } from "@ontomato/panel-runtime/core/direct";
+import PanelMember from "@ontomato/panel-runtime/core/PanelMember.vue";
 import OperationResult from "../../../../../packages/apps-sdk/src/base/OperationResult.vue";
-import { createPanelText } from "../../../../../packages/apps-sdk/src/panel/text";
-import { panelContextKey } from "../../../../../packages/apps-sdk/src/panel/context";
+import { createPanelText } from "@ontomato/panel-runtime/core/text";
+import { panelContextKey } from "@ontomato/panel-runtime/core/context";
 import {
   localDraftStoreKey,
   objectDraftKey,
   objectDraftPrefix,
   type PanelLocalDraftRecord,
   type PanelLocalDraftStore,
-} from "../../../../../packages/apps-sdk/src/panel/local-drafts";
+} from "@ontomato/panel-runtime/core/local-drafts";
 import { noOperations } from "./panel-frame";
 
 const meta = {

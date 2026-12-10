@@ -8,11 +8,11 @@ import type { PanelOwnerOperationDescriptor } from "@ontomato/contracts/panel-op
 import publicEn from "@ontomato/platform-core/locales/en";
 import SegmentedControl from "../../../../../packages/apps-sdk/src/base/SegmentedControl.vue";
 import ScheduledTaskSummaryList from "../../../../../packages/apps-sdk/src/base/ScheduledTaskSummaryList.vue";
-import type { MemberDataState } from "../../../../../packages/apps-sdk/src/panel/direct";
-import type { MemberOperationsState } from "../../../../../packages/apps-sdk/src/panel/member-operations";
-import { panelContextKey } from "../../../../../packages/apps-sdk/src/panel/context";
-import { panelMemberKey, type PanelMemberContext } from "../../../../../packages/apps-sdk/src/panel/member";
-import { createPanelInstance, type PanelInstanceOptions } from "../../../../../packages/apps-sdk/src/panel/instance";
+import type { MemberDataState } from "@ontomato/panel-runtime/core/direct";
+import type { MemberOperationsState } from "@ontomato/panel-runtime/core/member-operations";
+import { panelContextKey } from "@ontomato/panel-runtime/core/context";
+import { panelMemberKey, type PanelMemberContext } from "@ontomato/panel-runtime/core/member";
+import { createPanelInstance, type PanelInstanceOptions } from "@ontomato/panel-runtime/core/instance";
 import { noOperations } from "./panel-frame";
 
 const disposers: (() => void)[] = [];

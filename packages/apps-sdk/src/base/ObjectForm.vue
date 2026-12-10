@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { panelSecretValuePresent, splitPanelSecrets } from "@ontomato/contracts/panel-secrets";
-import { projectionElement } from "../panel/projection-element";
+import { projectionElement } from "@ontomato/panel-runtime/core/projection-element";
 import { Comment, Fragment, Text, computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowReactive, shallowRef, useSlots, watch, type VNode } from "vue";
 import { useI18n } from "vue-i18n";
 import { ElAlert } from "element-plus/es/components/alert/index";
@@ -21,28 +21,28 @@ import {
   type PanelFormField,
   type PanelFormValues,
 } from "@ontomato/contracts/panel-projection";
-import { projectionFormSlotKey, slotInputState, usePanelContext, useProjectionForm, useProjectionSlot } from "../panel/context";
+import { projectionFormSlotKey, slotInputState, usePanelContext, useProjectionForm, useProjectionSlot } from "@ontomato/panel-runtime/core/context";
 import {
   computeDraftBaselineHash,
   objectDraftKey,
   stripSecretDraftValues,
   typeDraftKey,
   useLocalDraftStore,
-} from "../panel/local-drafts";
-import type { FormSubmitOverride, InvalidFormText, PanelFormDraft } from "../panel/forms";
-import type { PanelFieldValue } from "../panel/state";
-import { PlatformObjectRefusal, selectedKey } from "../panel/platform-objects";
-import { cloneJsonValue, jsonValuesEqual, movedPath, valueAt, withValueAt, withoutValueAt } from "../panel/form-values";
+} from "@ontomato/panel-runtime/core/local-drafts";
+import type { FormSubmitOverride, InvalidFormText, PanelFormDraft } from "@ontomato/panel-runtime/core/forms";
+import type { PanelFieldValue } from "@ontomato/panel-runtime/core/state";
+import { PlatformObjectRefusal, selectedKey } from "@ontomato/panel-runtime/core/platform-objects";
+import { cloneJsonValue, jsonValuesEqual, movedPath, valueAt, withValueAt, withoutValueAt } from "@ontomato/panel-runtime/core/form-values";
 import { DataState, type DataStateResult } from "@ontomato/foundation-ui/data-state";
-import { useMember, useMemberObjectRefresh, useMemberOutput } from "../panel/member";
-import { missingOperationDescriptorResult } from "../panel/member-operations";
+import { useMember, useMemberObjectRefresh, useMemberOutput } from "@ontomato/panel-runtime/core/member";
+import { missingOperationDescriptorResult } from "@ontomato/panel-runtime/core/member-operations";
 import {
   classifyDispatchResponseForAction,
   classifyDispatchResponseForConfirmation,
   PanelConfirmationDeferred,
   PanelOperationDeferred,
   type PanelAgentActionContext,
-} from "../panel/instance";
+} from "@ontomato/panel-runtime/core/instance";
 import {
   createDeferredConfirmation,
   matchesExpectedTarget,
@@ -51,7 +51,7 @@ import {
   verifySubmissionUnchanged,
   type SubmissionCheckPhase,
   type SubmissionEvaluator,
-} from "../panel/operation-binding";
+} from "@ontomato/panel-runtime/core/operation-binding";
 import {
   applyActionSaveReadOnly,
   editedInput,
@@ -66,7 +66,7 @@ import {
   FormSaveCancelled,
   type FormSource,
   type FormSaveResult,
-} from "../panel/member-forms";
+} from "@ontomato/panel-runtime/core/member-forms";
 import { formControlsKey } from "./form-controls";
 import { collectFormChangeSummary, type FormChangeSummaryEntry } from "./form-change-summary";
 import { formSecretPaths } from "./form-secret-fields";
@@ -79,7 +79,7 @@ import {
   preserveInactiveVariantValues,
   resolveActiveField,
   validateFormFieldValue,
-} from "./form-placement";
+} from "@ontomato/panel-runtime/core/form-placement";
 import { readConfigString, resolveLocalizedText } from "./localized-text";
 import {
   formFieldsContextKey,
@@ -88,8 +88,8 @@ import {
   type ObjectFormResolvedGroup,
   type ObjectFormSlotScope,
   type ObjectFormUnsavedSwitchMode,
-} from "./object-form-types";
-import { useDataStateLabels } from "./data-state-labels";
+} from "@ontomato/panel-runtime/core/object-form-types";
+import { useDataStateLabels } from "@ontomato/panel-runtime/core/data-state-labels";
 
 /**
  * One object's form, exactly as its owner describes it: the owner's fields at their JSON Pointer paths, its values in

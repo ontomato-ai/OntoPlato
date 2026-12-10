@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { builtinPanelDir } from "@ontomato/builtin-panels";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { awaitsInputs, readParams } from "../../../../../apps-sdk/src/panel/read-params";
+import { awaitsInputs, readParams } from "../../../../../panel-runtime/src/core/read-params";
 import * as panelCheck from "@ontomato/contracts/panel-check";
 import { platformTypeTableEntrySchema } from "@ontomato/contracts/platform-type-table";
 import { builtinApplicationSchema } from "@ontomato/contracts/platform-identity";

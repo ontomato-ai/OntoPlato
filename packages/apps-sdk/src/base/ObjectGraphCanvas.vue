@@ -21,10 +21,10 @@ import {
   type GraphCanvasViewport,
   type LayoutRoom,
 } from "@ontomato/foundation-ui/graph/g6";
-import { usePanelContext } from "../panel/context";
-import { useMember, useMemberOutput, useMemberParam } from "../panel/member";
-import type { PanelFieldValue } from "../panel/state";
-import { savePanelFile } from "../panel/save-file";
+import { usePanelContext } from "@ontomato/panel-runtime/core/context";
+import { useMember, useMemberOutput, useMemberParam } from "@ontomato/panel-runtime/core/member";
+import type { PanelFieldValue } from "@ontomato/panel-runtime/core/state";
+import { savePanelFile } from "@ontomato/panel-runtime/core/save-file";
 import { categorizedGraphView, categoryLegendEntries, toggledCategory } from "./object-graph-categories";
 import { useGraphRecords, type EdgeEndsConfig } from "./object-graph-data";
 import {
@@ -34,7 +34,7 @@ import {
 } from "./object-graph-export";
 import { findDirectedGraphPath } from "./object-graph-path";
 import GraphRelayoutButton from "./GraphRelayoutButton.vue";
-import type { ObjectListRef } from "./object-list-types";
+import type { ObjectListRef } from "@ontomato/panel-runtime/core/object-list-types";
 
 /**
  * The graph as a page draws it (the ontology graph, visual modeling): the owner's node and edge records on the platform's

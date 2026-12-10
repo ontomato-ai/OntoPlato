@@ -11,13 +11,13 @@ import OperationResult from "../../../apps-sdk/src/base/OperationResult.vue";
 import ObjectForm from "../../../apps-sdk/src/base/ObjectForm.vue";
 import PageHeader from "../../../apps-sdk/src/base/PageHeader.vue";
 import { SdkButton } from "../../../apps-sdk/src/ui/SdkButton";
-import { panelContextKey, projectionKey, type PanelContext } from "../../../apps-sdk/src/panel/context";
-import { usePanelFormDraft } from "../../../apps-sdk/src/panel/form-draft";
-import { PanelFormAdapters } from "../../../apps-sdk/src/panel/forms";
-import { createPanelInstance, type PanelInstance, type PanelWriteResult } from "../../../apps-sdk/src/panel/instance";
-import { panelMemberKey, type PanelMemberContext } from "../../../apps-sdk/src/panel/member";
-import type { MemberOperationsState } from "../../../apps-sdk/src/panel/member-operations";
-import { createPanelState } from "../../../apps-sdk/src/panel/state";
+import { panelContextKey, projectionKey, type PanelContext } from "@ontomato/panel-runtime/core/context";
+import { usePanelFormDraft } from "@ontomato/panel-runtime/core/form-draft";
+import { PanelFormAdapters } from "@ontomato/panel-runtime/core/forms";
+import { createPanelInstance, type PanelInstance, type PanelWriteResult } from "@ontomato/panel-runtime/core/instance";
+import { panelMemberKey, type PanelMemberContext } from "@ontomato/panel-runtime/core/member";
+import type { MemberOperationsState } from "@ontomato/panel-runtime/core/member-operations";
+import { createPanelState } from "@ontomato/panel-runtime/core/state";
 
 function makeI18n() {
   return createI18n({

@@ -19,18 +19,18 @@ import {
   USER,
   WORKFLOW,
 } from "@ontomato/contracts/platform-object-types";
-import { createDirectPanelInstance } from "../../../../../packages/apps-sdk/src/panel/direct";
+import { createDirectPanelInstance } from "@ontomato/panel-runtime/core/direct";
 import {
   buildVirtualGridBands,
   computeScrollTopForIndex,
   computeVirtualWindow,
   VIRTUAL_ROW_THRESHOLD,
 } from "../../../../../packages/apps-sdk/src/base/object-list-virtual";
-import PanelMember from "../../../../../packages/apps-sdk/src/panel/PanelMember.vue";
-import { createPanelText } from "../../../../../packages/apps-sdk/src/panel/text";
+import PanelMember from "@ontomato/panel-runtime/core/PanelMember.vue";
+import { createPanelText } from "@ontomato/panel-runtime/core/text";
 import { noOperations } from "./panel-frame";
 import { installWorkbenchI18n } from "@ontomato/platform-core/i18n";
-import type { PanelMemberReadRequest } from "../../../../../packages/apps-sdk/src/panel/direct";
+import type { PanelMemberReadRequest } from "@ontomato/panel-runtime/core/direct";
 
 /*
  * ObjectList, ObjectSummary and SegmentedControl under the Step 2 zero-config member-parameter contract:

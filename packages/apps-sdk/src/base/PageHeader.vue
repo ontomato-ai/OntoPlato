@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, inject } from "vue";
 import { useI18n } from "vue-i18n";
-import { panelContextKey } from "../panel/context";
-import type { PageHeaderDraft, PageHeaderLabels } from "./page-header-types";
+import { panelContextKey } from "@ontomato/panel-runtime/core/context";
+import type { PageHeaderDraft, PageHeaderLabels } from "@ontomato/panel-runtime/core/page-header-types";
 
 /**
  * Pure presentational page header aligned with the platform's page architecture: optional leading badge/icon, explicit
