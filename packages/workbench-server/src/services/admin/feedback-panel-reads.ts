@@ -4,6 +4,7 @@ import type { FeedbackRecord } from "@ontomato/contracts/feedback";
 import { panelReadParameterSchemas, type PanelGroupCounts, type PanelRecord, type PanelRecordQuery } from "@ontomato/contracts/panel-projection";
 import { principalDirectoryResponseSchema } from "@ontomato/contracts/principal-directory";
 import { tForLocale } from "../../i18n";
+import type { AssistantCredentials } from "../../utils/assistant-credentials";
 import { workbenchManagement } from "@ontomato/contracts/workbench-management";
 import { HttpError } from "../../utils/errors";
 import {
@@ -102,10 +103,12 @@ function requireFeedbackApproval(payload: unknown) {
     throw new HttpError(502, "Invalid feedback read approval", "PANEL_READ_OWNER_RESPONSE_INVALID");
 }
 
-async function readFeedbackCounts(domainId: string, locale: string | undefined, params: Record<string, unknown>): Promise<PanelGroupCounts> {
+async function readFeedbackCounts(domainId: string, viewer: AssistantCredentials, params: Record<string, unknown>): Promise<PanelGroupCounts> {
+  const { locale } = viewer;
   const { by, search, sourceType, rating } = countsInputSchema.parse(params);
   const grouped = await countFeedback({
     domainId,
+    viewer,
     by,
     keyword: search || undefined,
     sourceType: sourceType && sourceType !== "all" ? sourceType : undefined,
@@ -151,6 +154,7 @@ function feedbackRecordReadRegistration(method: "query" | "record"): RegisteredD
             limit: effectiveSize,
             offset,
             locale,
+            viewer: context.credentials,
           });
           query = { offset };
         } else {
@@ -161,6 +165,7 @@ function feedbackRecordReadRegistration(method: "query" | "record"): RegisteredD
             feedbackId: primaryKey,
             all: true,
             locale,
+            viewer: context.credentials,
           });
         }
       } catch (error) {
@@ -203,7 +208,7 @@ export const feedbackDataReadRegistrations: RegisteredDataReadRegistration[] = [
     call: defaultRegisteredJavaCall(context),
     present: async payload => {
       requireFeedbackApproval(payload);
-      return readFeedbackCounts(context.owner.domainId, context.credentials.locale, context.params);
+      return readFeedbackCounts(context.owner.domainId, context.credentials, context.params);
     },
   })),
   feedbackRecordReadRegistration("record"),

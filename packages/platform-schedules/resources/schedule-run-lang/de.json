@@ -5,6 +5,7 @@
     "hours": "{h} Std. {m} Min."
   },
   "runStatus": {
+    "queued": "In der Warteschlange",
     "running": "Läuft",
     "completed": "Abgeschlossen",
     "workflowStarted": "Workflow gestartet",
@@ -30,5 +31,60 @@
   },
   "card": {
     "viewResult": "Ergebnis anzeigen"
+  },
+  "action": {
+    "runNow": "Jetzt ausführen"
+  },
+  "panelManagement": {
+    "save": "Aufgabe speichern",
+    "create": "Aufgabe erstellen",
+    "setEnabled": "Aufgabenstatus ändern",
+    "setStatus": "Status ändern",
+    "enabled": "Die Aufgabe wurde aktiviert.",
+    "disabled": "Die Aufgabe wurde deaktiviert.",
+    "delete": "Aufgabe löschen",
+    "deleteImpact": "Die Aufgabe und ihr Ausführungsverlauf werden gelöscht.",
+    "deleted": "Aufgabe „{name}“ gelöscht",
+    "runStarted": "Die Ausführung wurde gestartet."
+  },
+  "panelErrors": {
+    "revisionConflict": "Die Aufgabe wurde geändert. Laden Sie sie vor dem Bearbeiten neu."
+  },
+  "validation": {
+    "required": "Dieses Feld ist erforderlich.",
+    "minLength": "Muss mindestens {min} Zeichen enthalten.",
+    "maxLength": "Darf höchstens {max} Zeichen enthalten.",
+    "minItems": "Wählen Sie mindestens {min} Einträge aus.",
+    "maxItems": "Wählen Sie höchstens {max} Einträge aus.",
+    "minNumber": "Muss mindestens {min} sein.",
+    "gtNumber": "Muss größer als {min} sein.",
+    "maxNumber": "Darf höchstens {max} sein.",
+    "ltNumber": "Muss kleiner als {max} sein.",
+    "invalidInteger": "Geben Sie eine ganze Zahl ein.",
+    "invalidNumber": "Geben Sie eine gültige Zahl ein.",
+    "invalidBoolean": "Wählen Sie Ja oder Nein.",
+    "invalidArray": "Geben Sie eine Liste ein.",
+    "invalidObject": "Geben Sie ein Objekt ein.",
+    "invalidUrl": "Geben Sie eine gültige URL ein.",
+    "invalidEmail": "Geben Sie eine gültige E-Mail-Adresse ein.",
+    "invalidOption": "Wählen Sie eine gültige Option aus.",
+    "invalidFormat": "Ungültiges Format."
+  },
+  "form": {
+    "formChanged": "Das Formular der Anwendung hat sich seit dem Öffnen geändert; laden Sie es neu, prüfen Sie die Felder und speichern Sie erneut."
+  },
+  "panelInput": {
+    "object": "Ein Objekt wird erwartet.",
+    "field": "Unerwartetes Feld: {field}",
+    "input": "Eingaben für den Vorgang werden erwartet.",
+    "draft": "Ein Trigger-Entwurf wird erwartet.",
+    "target": "Ein Ziel-Trigger wird erwartet.",
+    "primaryKey": "Die Trigger-ID fehlt.",
+    "intent": "Der Header Idempotency-Key fehlt.",
+    "values": "Formularwerte werden erwartet.",
+    "submittedFields": "submittedFields muss eine Liste sein.",
+    "submittedField": "Das übermittelte Feld ist ungültig.",
+    "revision": "Die Revision ist ungültig.",
+    "request": "Die Anfrage für den Panel-Vorgang ist ungültig."
   }
 }
