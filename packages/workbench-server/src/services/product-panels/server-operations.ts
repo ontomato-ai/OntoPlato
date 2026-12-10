@@ -34,7 +34,7 @@ import { opsDiagnosisServerOperations } from "../ops-diagnosis/panel-operations"
 import { builderProjectOperationOwner } from "../app-builder/project-operations";
 import { dashboardOperationOwner } from "../dashboard/panel-operations";
 import { skillOperationOwner } from "../skills/panel-operation-owner";
-import { productCatalogServerOperations } from "./catalog-operations";
+import { productCatalogOperationOwner } from "./product-catalog-operation-owner";
 import { HttpError } from "../../utils/errors";
 import { cachedZodToJsonSchema, cachedZodToRuntimeJsonSchema, deepFreeze } from "../../utils/zod-json-schema";
 import { tForLocale } from "../../i18n";
@@ -261,6 +261,7 @@ const operationOwners: OperationOwner[] = [
   platformHomeOperationOwner,
   builderProjectOperationOwner,
   dashboardOperationOwner,
+  productCatalogOperationOwner,
   objectDetailOperationOwner,
   feedbackExportOwner,
   externalMcpOperationOwner,
@@ -270,7 +271,6 @@ const operationOwners: OperationOwner[] = [
 const specialWrites = new Map([["deletePublishedApplication", deletePublishedApplicationOperation]]);
 
 const registrations: readonly PanelServerOperation[] = [
-  ...productCatalogServerOperations,
   ...operationOwners.flatMap(owner => owner.operations.map(operation => declaredServerOperation(operation, owner, governanceCompositeReads, specialWrites))),
   ...opsDiagnosisServerOperations,
 ];

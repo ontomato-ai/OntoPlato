@@ -3,8 +3,8 @@ import { scheduledTaskPanelTextEn as schedulePanelText } from "@ontomato/contrac
 /**
  * The scheduled tasks page's English, under `platformSchedules`.
  *
- * The public English tree carries it (`@ontomato/workbench-ui/locales/en`), so every host loads it with the rest of the
- * platform's words; an edition translates the remaining languages against these keys.
+ * The shared English tree carries it (`@ontomato/platform-core/locales/en`), so every host loads it with the rest of the
+ * platform's words; the remaining locales translate against these keys.
  */
 export default {
   platformSchedules: {
