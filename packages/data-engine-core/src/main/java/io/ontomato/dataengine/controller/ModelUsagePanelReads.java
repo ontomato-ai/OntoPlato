@@ -44,12 +44,12 @@ final class ModelUsagePanelReads {
         var rows = new ArrayList<Map<String, Object>>();
         String defaultModel = settings.getString("defaultModel");
         if (names.contains(defaultModel)) {
-            String label = messages.get(language, MODEL_SETTINGS + "fields.defaultModel");
+            String label = selectionLabel("/defaultSelection", language);
             rows.add(usage("default:" + defaultModel, label, defaultModel, labels));
         }
         String embeddingModel = settings.getString("embeddingModel");
         if (names.contains(embeddingModel)) {
-            String label = messages.get(language, MODEL_SETTINGS + "fields.embeddingModel");
+            String label = selectionLabel("/embeddingModel", language);
             rows.add(usage("embedding:" + embeddingModel, label, embeddingModel, labels));
         }
         var agents = agentModels.getJSONArray("agents");
@@ -80,7 +80,7 @@ final class ModelUsagePanelReads {
 
         var fields = new ArrayList<JSONObject>();
         var chat = choices.choices(library, false, defaultSelection, language);
-        var chatField = field("/defaultSelection", "defaults", text(language, "fields.defaultModel"), false, false,
+        var chatField = field("/defaultSelection", "defaults", selectionLabel("/defaultSelection", language), false, false,
                 schema(selectionSchema()), cascade(chat.options()));
         chatField.put("help", text(language, "fields.defaultModelHelp"));
         if (chat.warning() != null) chatField.put("warning", chat.warning());
@@ -103,7 +103,7 @@ final class ModelUsagePanelReads {
         if (embeddingMissing) embeddingOptions.add(option(embeddingModel, text(language, "usage.unavailable").replace("{name}", embeddingModel),
                 null, text(language, "usage.unavailableReason")));
         var select = JSONObject.of("kind", "select", "options", embeddingOptions, "placeholder", text(language, "usage.noEmbedding"));
-        var embeddingField = field("/embeddingModel", "defaults", text(language, "fields.embeddingModel"), false, false,
+        var embeddingField = field("/embeddingModel", "defaults", selectionLabel("/embeddingModel", language), false, false,
                 schema(JSONObject.of("type", "string")), select);
         String embeddingHelp = text(language, "fields.embeddingModelHelp");
         if (embeddingModel != null && !embeddingMissing) embeddingHelp += " " + text(language, "fields.embeddingRebuildHint");
@@ -125,8 +125,9 @@ final class ModelUsagePanelReads {
             boolean background = BACKGROUND_TASKS.contains(kind);
             boolean readOnly = "retrieval".equals(kind) && !retrieverEditable;
             var task = choices.choices(library, true, tasks.getJSONObject(kind), language);
-            var taskField = field("/taskSelections/" + kind, background ? "backgroundTasks" : "ontologyAgents",
-                    agentLabel(kind, language), true, readOnly, schema(selectionSchema()), cascade(task.options()));
+            String path = "/taskSelections/" + kind;
+            var taskField = field(path, background ? "backgroundTasks" : "ontologyAgents",
+                    selectionLabel(path, language), true, readOnly, schema(selectionSchema()), cascade(task.options()));
             taskField.put("defaultValue", JSONObject.of("modelId", null));
             if (background) taskField.put("help", text(language, "usage.tasks." + kind + ".help"));
             if (task.warning() != null) taskField.put("warning", task.warning());
@@ -214,6 +215,14 @@ final class ModelUsagePanelReads {
 
     private String text(String language, String key) {
         return messages.get(language, MODEL_SETTINGS + key);
+    }
+
+    String selectionLabel(String path, String language) {
+        return switch (path) {
+            case "/defaultSelection" -> text(language, "fields.defaultModel");
+            case "/embeddingModel" -> text(language, "fields.embeddingModel");
+            default -> agentLabel(path.substring("/taskSelections/".length()), language);
+        };
     }
 
     String agentLabel(String kind, String language) {

@@ -611,7 +611,13 @@ public class ModelSettingsController {
     return of("kind", "success", "data", ModelUsagePanelReads.values(settings, updated, null));
   }
 
-  private static JSONObject partialUsage(String code, String message, String path, JSONObject saved) {
+  private JSONObject partialUsage(String code, String message, String path, JSONObject saved) {
+    if (!saved.isEmpty()) {
+      var language = LocaleContextHolder.getLocale().toLanguageTag();
+      var labels = saved.keySet().stream().map(field -> modelUsagePanel.selectionLabel(field, language)).toList();
+      message = text(COPY + "usage.partialSave", "saved", String.join(text(COPY + "usage.savedLabelSeparator"), labels),
+          "failed", modelUsagePanel.selectionLabel(path, language), "reason", message);
+    }
     var receipt = of("kind", "refusal", "code", code, "message", message,
         "errors", List.of(of("field", path, "code", "invalid_option", "message", message)));
     if (!saved.isEmpty()) receipt.put("savedFields", saved);

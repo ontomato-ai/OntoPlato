@@ -402,8 +402,9 @@ it.each([
   const target = { kind: "object", objectType, primaryKey: "domain" } as const;
   const call = {
     target,
-    input: { values: { defaultSelection: { modelId: "alternate" }, taskSelections: { retrieval: { modelId: null } } },
-      submittedFields: ["/defaultSelection", "/taskSelections/retrieval"] },
+    input: { values: { defaultSelection: { modelId: "alternate" },
+      taskSelections: { quality: { modelId: "alternate" }, retrieval: { modelId: null } } },
+    submittedFields: ["/defaultSelection", "/taskSelections/quality", "/taskSelections/retrieval"] },
   };
   const request = { applicationId: "A", useId: "tasks", operationId: "form.save", call };
   mocks.panel.mockResolvedValue({
@@ -412,10 +413,11 @@ it.each([
   });
   mocks.projection.mockResolvedValue({ id: "form", name: "Model usage", componentId: "ObjectForm",
     binding: { kind: "PlatformObjectType", id: objectType }, inputs: { usage: { kind: "object", objectType } } });
+  const message = "Saved Domain default chat model, Question quality check. Could not save Data retrieval (Agent permission is required).";
   const receipt = {
-    kind: "refusal", code: "OBJECT_FORBIDDEN", message: "Edit permission is required",
-    errors: [{ field: "/taskSelections/retrieval", code: "invalid_option", message: "Edit permission is required" }],
-    savedFields: { "/defaultSelection": { modelId: "alternate" } },
+    kind: "refusal", code: "OBJECT_FORBIDDEN", message,
+    errors: [{ field: "/taskSelections/retrieval", code: "invalid_option", message }],
+    savedFields: { "/defaultSelection": { modelId: "alternate" }, "/taskSelections/quality": { modelId: "alternate" } },
   };
   const outcome = { ...receipt, affected: {
     objects: [{ objectType, primaryKey: "domain" }],

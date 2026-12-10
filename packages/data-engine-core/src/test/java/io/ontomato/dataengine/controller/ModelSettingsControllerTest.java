@@ -1,6 +1,7 @@
 package io.ontomato.dataengine.controller;
 
 import io.ontomato.dataengine.service.LangService;
+import io.ontomato.dataengine.service.impl.LangServiceImpl;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess;
 import io.ontomato.dataengine.service.sys.bean.UserDetail;
 
@@ -27,10 +28,15 @@ import io.ontomato.dataengine.service.ai.EmbeddingSelection;
 import io.ontomato.dataengine.service.ai.EmbeddingService;
 import io.ontomato.dataengine.service.vector.VectorRebuildService;
 import io.ontomato.dataengine.service.vector.VectorRebuildTracker;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -801,20 +807,32 @@ class ModelSettingsControllerTest {
     assertFalse(saved.getBooleanValue("sendDimensions"));
   }
 
-  @Test void panelUsageSaveAcknowledgesTheConfirmedDefaultAndEarlierTaskWhenRetrievalIsDenied() throws Exception {
+  @ParameterizedTest
+  @ValueSource(strings = {"en", "zh-CN"})
+  void panelUsageSaveAcknowledgesTheConfirmedDefaultAndEarlierTaskWhenRetrievalIsDenied(String language) throws Exception {
     var mvc = modelOperations();
+    var languagePack = new LangServiceImpl();
+    var entries = com.alibaba.fastjson2.JSON.parseArray(Files.readString(Path.of("conf-defaults/lang", language + ".json")));
+    ReflectionTestUtils.setField(languagePack, "langMap", Map.of(language, entries));
+    ReflectionTestUtils.setField(controller, "modelUsagePanel",
+        new ModelUsagePanelReads(languagePack, new ChatModelChoices(languagePack)));
     permit(Verb.EDIT, false);
     when(runtime.checkChatModelSelections(eq(DOMAIN), anyList()))
         .thenReturn(List.of(new AgentRuntimeClient.ChatModelSelectionCheck(true, true)));
     when(agents.save(eq(DOMAIN), eq("task"), any())).thenReturn(JSONObject.parseObject("""
         {"id":"task","kind":"quality","modelSelection":{"modelId":"alternate"}}
         """));
+    String message = "zh-CN".equals(language)
+        ? "已保存域默认对话模型、问题质量检查。未能保存「取数员」（Agent permission is required）。"
+        : "Saved Domain default chat model, Question quality check. Could not save Data retrieval (Agent permission is required).";
     mvc.perform(panelRequest("save-usage", """
         {"target":{"kind":"object","objectType":"platform:ModelUsage","primaryKey":"domain"},
          "input":{"values":{"defaultSelection":{"modelId":"alternate"},
                             "taskSelections":{"quality":{"modelId":"alternate"},"retrieval":{"modelId":null}}},
                   "submittedFields":["/defaultSelection","/taskSelections"]}}
-        """)).andExpect(status().isOk()).andExpect(jsonPath("$.kind").value("refusal"))
+        """).locale(Locale.forLanguageTag(language))).andExpect(status().isOk()).andExpect(jsonPath("$.kind").value("refusal"))
+        .andExpect(jsonPath("$.message").value(message))
+        .andExpect(jsonPath("$.errors[0].message").value(message))
         .andExpect(jsonPath("$.code").value("OBJECT_FORBIDDEN"))
         .andExpect(jsonPath("$.errors[0].field").value("/taskSelections/retrieval"))
         .andExpect(jsonPath("$.savedFields['/defaultSelection'].modelId").value("alternate"))
@@ -826,8 +844,28 @@ class ModelSettingsControllerTest {
     var ordered = inOrder(runtime, agents);
     ordered.verify(runtime).json(eq(DOMAIN), eq("model-settings"), eq("/v1/models/settings"), eq("PUT"), any(), isNull());
     ordered.verify(agents).save(eq(DOMAIN), eq("task"), any());
+    verify(agents).save(eq(DOMAIN), eq("task"), any());
     verify(agents, never()).save(eq(DOMAIN), eq(OntologyAgentStore.RETRIEVER), any());
     assertEquals("embed", savedSettings().getString("embeddingModel"));
+  }
+
+  @Test void panelUsageSaveKeepsTheOriginalRefusalMessageWhenNoFieldWasSaved() throws Exception {
+    var mvc = modelOperations();
+    permit(Verb.EDIT, true);
+    when(agents.save(eq(DOMAIN), eq(OntologyAgentStore.RETRIEVER), any()))
+        .thenThrow(new AgentHttpException(409, "MODEL_SELECTION_REFUSED", "The requested model selection was refused"));
+    mvc.perform(panelRequest("save-usage", """
+        {"target":{"kind":"object","objectType":"platform:ModelUsage","primaryKey":"domain"},
+         "input":{"values":{"taskSelections":{"retrieval":{"modelId":null}}},
+                  "submittedFields":["/taskSelections/retrieval"]}}
+        """)).andExpect(status().isOk())
+        .andExpect(jsonPath("$.kind").value("refusal"))
+        .andExpect(jsonPath("$.message").value("The requested model selection was refused"))
+        .andExpect(jsonPath("$.errors[0].field").value("/taskSelections/retrieval"))
+        .andExpect(jsonPath("$.errors[0].message").value("The requested model selection was refused"))
+        .andExpect(jsonPath("$.savedFields").doesNotExist());
+    verify(runtime, never()).json(any(), any(), any(), eq("PUT"), any(), any());
+    verify(agents).save(eq(DOMAIN), eq(OntologyAgentStore.RETRIEVER), any());
   }
 
   @Test void panelDiscoveryAndModelTestKeepThePublicReadResultAndSameDomainCredentials() throws Exception {
