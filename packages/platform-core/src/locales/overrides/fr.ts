@@ -582,7 +582,7 @@ export default {
     "typeDetails": {
       "agentDefinition": {
         "definition": "Une configuration d'agent réutilisable qui définit ses instructions, son modèle, ses compétences, ses outils, sa portée de données et son identité d'exécution.",
-        "rules": "La création d’un agent exige le droit de créer des agents. Consulter la liste des agents ou leur configuration exige l’autorisation view sur l’objet. Modifier, supprimer ou gérer les autorisations exige l’autorisation edit sur l’objet. Discuter avec un agent ou l’appeler exige l’autorisation use sur l’objet. Choisir les compétences d’un agent existant exige le droit de modifier cet agent. Le service d’identité d’exécution valide les changements d’utilisateur d’exécution.",
+        "rules": "La création d’un agent exige le droit de créer des agents. Consulter la liste des agents ou leur configuration exige le droit « Consulter » sur l’agent. Modifier, supprimer ou gérer les autorisations exige le droit « Modifier » sur l’agent. Discuter avec un agent ou l’appeler exige le droit « Utiliser » sur l’agent. Choisir les compétences d’un agent existant exige le droit de modifier cet agent. Le service d’identité d’exécution valide les changements d’utilisateur d’exécution.",
         "properties": {
           "id": "L'identifiant stable de la définition d'agent.",
           "name": "Le nom affiché dans les listes et sélecteurs d'agents.",
@@ -601,7 +601,7 @@ export default {
       },
       "application": {
         "definition": "Une unité publiée qui met du contenu à disposition via des entrées d'application.",
-        "rules": "La plateforme maintient les applications intégrées ; lors de l'enregistrement dans un domaine, Java vérifie l'identité du domaine, les chemins attribués et l'autorisation d'utiliser les panneaux référencés. Avant d'ouvrir une entrée, Java vérifie l'admission de l'application et de l'entrée ainsi que l'utilisation du panneau, exige l'autorité de maintenance pour modifier ou supprimer, et exige un Grant d'édition produit pour gérer les accès.",
+        "rules": "La plateforme gère les applications intégrées ; lors de l'enregistrement dans un domaine, Java vérifie l'identité du domaine, les chemins attribués et le droit d'utilisation des panneaux référencés. Avant d'ouvrir une entrée, Java vérifie l'admission de l'application et de l'entrée ainsi que le droit d'utilisation du panneau, et exige le droit de modification pour modifier, supprimer ou gérer les accès.",
         "properties": {
           "id": "L'identifiant stable de l'application.",
           "names": "Les noms d'affichage indexés par code de langue.",
@@ -609,8 +609,8 @@ export default {
           "icon": "L'identifiant d'icône utilisé pour afficher l'application.",
           "source": "Indique si l'application est déclarée par la plateforme ou enregistrée dans un domaine.",
           "canMaintain": "Indique si l'appelant actuel peut modifier l'identité ou supprimer cette application de domaine.",
-          "canEditEntries": "Indique si l'appelant actuel dispose de l'autorité de maintenance pour modifier la table d'entrées de cette application de domaine.",
-          "canGrant": "Indique si l'appelant actuel peut gérer le partage et les Grants de l'application avec l'autorité d'édition produit.",
+          "canEditEntries": "Indique si l'appelant actuel dispose du droit de modification pour éditer la table d'entrées de cette application de domaine.",
+          "canGrant": "Indique si l'appelant actuel peut gérer le partage et les autorisations de l'application grâce au droit de modification.",
           "allowStandalone": "Indique si cette application peut être ouverte en mode autonome sans barre latérale et exposer un lien externe.",
           "externalLink": "Le lien d'entrée autonome exposé lorsque l'ouverture autonome est activée ; omis lorsqu'elle est désactivée.",
           "entry": "Le chemin d'arrivée de l'application avec un moteur de rendu et un chemin d'accueil facultatifs.",
@@ -623,7 +623,7 @@ export default {
       },
       "productProjection": {
         "definition": "Un enregistrement qui lie un composant SDK aux données d'ontologie et aux opérations qu'il peut déclencher.",
-        "rules": "Les personnes enregistrées dans le domaine créent des projections. Le use Grant régit l'utilisation et l'edit Grant régit la modification, le partage et la suppression ; le propriétaire des données ou de l'opération autorise les lectures et écritures métier sous-jacentes.",
+        "rules": "Les personnes enregistrées dans le domaine créent des projections. Le droit d'utilisation régit l'utilisation et le droit de modification régit la modification, le partage et la suppression ; le propriétaire des données ou de l'opération autorise les lectures et écritures métier sous-jacentes.",
         "properties": {
           "id": "L'identifiant stable de la projection.",
           "name": "Le nom affiché dans les listes et sélecteurs de projections.",
@@ -642,12 +642,12 @@ export default {
           "revision": "La révision actuelle servant à détecter les modifications concurrentes lors de l'enregistrement.",
           "createdAt": "La date de création au format ISO 8601.",
           "updatedAt": "La date de dernière mise à jour au format ISO 8601.",
-          "editable": "Indique si le lecteur actuel détient l'edit Grant pour cette projection."
+          "editable": "Indique si le lecteur actuel détient le droit de modification pour cette projection."
         }
       },
       "productPanel": {
         "definition": "Une unité de contenu réutilisable composée de code de page Vue et d'une déclaration de panneau.",
-        "rules": "Les personnes enregistrées dans le domaine créent des panneaux. L'entrée d'application réelle dispose de son propre contrôle d'admission, chaque panneau ou ressource membre exige son propre use Grant (les membres refusés étant masqués individuellement), et modifier, partager ou supprimer un panneau exige son edit Grant ; le propriétaire des données ou de l'opération autorise les lectures et écritures métier.",
+        "rules": "Les personnes enregistrées dans le domaine créent des panneaux. L'entrée d'application réelle dispose de son propre contrôle d'admission, chaque panneau ou ressource membre exige son propre droit d'utilisation (les membres refusés étant masqués individuellement), et modifier, partager ou supprimer un panneau exige son droit de modification ; le propriétaire des données ou de l'opération autorise les lectures et écritures métier.",
         "properties": {
           "id": "L'identifiant stable du panneau.",
           "name": "Le nom affiché dans les listes et sélecteurs de panneaux.",
@@ -662,7 +662,7 @@ export default {
           "revision": "La révision actuelle servant à détecter les modifications concurrentes lors de l'enregistrement.",
           "createdAt": "La date de création au format ISO 8601.",
           "updatedAt": "La date de dernière mise à jour au format ISO 8601.",
-          "editable": "Indique si le lecteur actuel détient l'edit Grant pour ce panneau."
+          "editable": "Indique si le lecteur actuel détient le droit de modification pour ce panneau."
         }
       }
     }

@@ -2404,42 +2404,6 @@
     "value": "{name} · {endpoint}"
   },
   {
-    "key": "panels.productCatalog.grantView",
-    "value": "檢視"
-  },
-  {
-    "key": "panels.productCatalog.application.grantDomain",
-    "value": "本域成員"
-  },
-  {
-    "key": "panels.productCatalog.application.grantVerb",
-    "value": "權限"
-  },
-  {
-    "key": "panels.productCatalog.application.grantUse",
-    "value": "使用"
-  },
-  {
-    "key": "panels.productCatalog.application.grantEdit",
-    "value": "維護"
-  },
-  {
-    "key": "panels.productCatalog.projection.grantDomain",
-    "value": "域內成員"
-  },
-  {
-    "key": "panels.productCatalog.projection.grantVerb",
-    "value": "權限"
-  },
-  {
-    "key": "panels.productCatalog.projection.grantUse",
-    "value": "使用"
-  },
-  {
-    "key": "panels.productCatalog.projection.grantEdit",
-    "value": "編輯"
-  },
-  {
     "key": "panels.workflow.fields.name",
     "value": "流程名稱"
   },

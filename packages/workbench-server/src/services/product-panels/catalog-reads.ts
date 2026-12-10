@@ -439,6 +439,7 @@ export function createProductPanelReadAdapter(
     ownerLabel: string | undefined,
     hiddenUsedByCount: number,
     canViewPermissions?: boolean,
+    levelLabel?: string,
   ): PanelRecord {
     const { panel, unavailable } = result;
     if (unavailable) {
@@ -472,7 +473,8 @@ export function createProductPanelReadAdapter(
     }
     const isBuiltin = isBuiltinProductId(panel.id);
     const isTemplate = Boolean(panel.template);
-    const editableLabel = panel.editable ? panelWord("editable") : applicationOperationText(locale, "panels.productCatalog.application.readOnly");
+    const editableLabel = levelLabel
+      ?? (panel.editable ? panelWord("editable") : applicationOperationText(locale, "panels.productCatalog.application.readOnly"));
     return {
       primaryKey: panel.id,
       className: PRODUCT_PANEL,
@@ -958,6 +960,7 @@ export function toProductProjectionPanelRecord(
     componentLabel?: string;
     canViewPermissions?: boolean;
     permissionSummary?: ObjectPermissionSummary;
+    levelLabel?: string;
     usedByCount?: number;
     hiddenUsedByCount?: number;
   },
@@ -976,7 +979,7 @@ export function toProductProjectionPanelRecord(
     word(row.editable ? "editable" : "readOnly"),
     row.editable,
   );
-  const accessLabel = word(row.editable ? "editable" : "readOnly");
+  const accessLabel = extra?.levelLabel ?? word(row.editable ? "editable" : "readOnly");
   const accessTone = row.editable ? "success" : "info";
   const kindLabel = word(isChart ? "kindChart" : "kindStandard");
   const kindTone = isChart ? "warning" : "info";
@@ -1364,6 +1367,7 @@ export function createProductProjectionReadAdapter(
 
 const productRecordFactsSchema = z.object({
   editable: z.boolean(),
+  levelLabel: z.string().optional(),
   canViewPermissions: z.boolean().optional(),
   shared: z.boolean().optional(),
   ownerLabel: z.string().optional(),
@@ -1391,6 +1395,7 @@ async function prepareProductPanelRecord(
         facts.ownerLabel,
         hiddenCount,
         facts.canViewPermissions ?? facts.editable,
+        facts.levelLabel,
       );
     },
   };
@@ -1481,6 +1486,7 @@ async function prepareProductProjectionRecordRead(
         ownerLabel: facts.ownerLabel ?? projection.ownerId ?? undefined,
         componentLabel: components.get(projection.componentId)?.label,
         canViewPermissions: facts.canViewPermissions ?? facts.editable,
+        levelLabel: facts.levelLabel,
         usedByCount: usage.panels.length + usage.hiddenCount,
         hiddenUsedByCount: usage.hiddenCount,
       });

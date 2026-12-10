@@ -2404,42 +2404,6 @@
     "value": "{name} · {endpoint}"
   },
   {
-    "key": "panels.productCatalog.grantView",
-    "value": "عرض"
-  },
-  {
-    "key": "panels.productCatalog.application.grantDomain",
-    "value": "أعضاء النطاق"
-  },
-  {
-    "key": "panels.productCatalog.application.grantVerb",
-    "value": "الصلاحية"
-  },
-  {
-    "key": "panels.productCatalog.application.grantUse",
-    "value": "استخدام"
-  },
-  {
-    "key": "panels.productCatalog.application.grantEdit",
-    "value": "إدارة"
-  },
-  {
-    "key": "panels.productCatalog.projection.grantDomain",
-    "value": "أعضاء النطاق"
-  },
-  {
-    "key": "panels.productCatalog.projection.grantVerb",
-    "value": "الإذن"
-  },
-  {
-    "key": "panels.productCatalog.projection.grantUse",
-    "value": "استخدام"
-  },
-  {
-    "key": "panels.productCatalog.projection.grantEdit",
-    "value": "تعديل"
-  },
-  {
     "key": "panels.workflow.fields.name",
     "value": "اسم سير العمل"
   },

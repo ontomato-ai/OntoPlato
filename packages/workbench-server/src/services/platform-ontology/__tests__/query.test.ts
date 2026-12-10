@@ -3698,13 +3698,13 @@ describe("platform-ontology composite query", () => {
     expect(policyCenter.edges.find((edge) => edge.relationKind === "permission-policy.can-execute-action")
       ?.authorization).toEqual({
       verb: "EXECUTE",
-      verbLabel: "可执行",
+      verbLabel: "执行",
       scope: "self_organization",
       scopeLabel: "所在组织",
       scopeField: "Order.orgId",
     });
     expect(policyCenter.edges.find((edge) => edge.relationKind === "permission-policy.can-use-object"
-      && edge.to.primaryKey === "proj-1")?.authorization).toEqual({ verb: "EDIT", verbLabel: "可编辑" });
+      && edge.to.primaryKey === "proj-1")?.authorization).toEqual({ verb: "EDIT", verbLabel: "编辑" });
 
     // The edges read the same way from their target side.
     const appIncoming = await readPlatformOntologyNeighbors(owner, credentials, {
@@ -3805,7 +3805,7 @@ describe("platform-ontology composite query", () => {
     const emptyShared = { status: "ready", payload: {} } as const;
     await expect(fromPolicy.present(owner, [actionGrantReply, policyReply, actionNames, emptyShared])).resolves.toMatchObject({
       total: 2, edges: [
-        { relationKind: actionKind, direction: "outgoing", authorization: { verb: "EDIT", verbLabel: "可编辑" } },
+        { relationKind: actionKind, direction: "outgoing", authorization: { verb: "EDIT", verbLabel: "编辑" } },
         { relationKind: actionKind, direction: "outgoing", authorization: {
           verb: "EXECUTE", scope: "self_organization", scopeLabel: "所在组织", scopeField: "Order.orgId",
         } },

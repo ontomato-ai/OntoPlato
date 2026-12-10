@@ -85,13 +85,13 @@ public class DomainMemberPolicy {
         role.setDomainId(domainId);
         role.setRoleName(ROLE_NAME);
         role.setRoleType(ROLE_TYPE);
-        role.setRoleDesc("域成员");
+        role.setRoleDesc("本域全员");
         validateRole(role);
         String roleId = roles.insert(role);
 
         SysPost policy = new SysPost();
         policy.setDomainId(domainId);
-        policy.setPostName("域成员默认对象策略");
+        policy.setPostName("本域全员策略");
         policy.setPostType(PolicyTypes.OBJECT);
         policy.setFullData(0);
         policy.setParentId(SystemUtils.ROOT_PARENT_ID);

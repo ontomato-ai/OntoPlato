@@ -2404,42 +2404,6 @@
     "value": "{name} · {endpoint}"
   },
   {
-    "key": "panels.productCatalog.grantView",
-    "value": "閲覧"
-  },
-  {
-    "key": "panels.productCatalog.application.grantDomain",
-    "value": "ドメインメンバー"
-  },
-  {
-    "key": "panels.productCatalog.application.grantVerb",
-    "value": "権限"
-  },
-  {
-    "key": "panels.productCatalog.application.grantUse",
-    "value": "利用"
-  },
-  {
-    "key": "panels.productCatalog.application.grantEdit",
-    "value": "管理"
-  },
-  {
-    "key": "panels.productCatalog.projection.grantDomain",
-    "value": "ドメインメンバー"
-  },
-  {
-    "key": "panels.productCatalog.projection.grantVerb",
-    "value": "権限"
-  },
-  {
-    "key": "panels.productCatalog.projection.grantUse",
-    "value": "使用"
-  },
-  {
-    "key": "panels.productCatalog.projection.grantEdit",
-    "value": "編集"
-  },
-  {
     "key": "panels.workflow.fields.name",
     "value": "ワークフロー名"
   },

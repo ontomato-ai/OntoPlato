@@ -223,7 +223,9 @@ public final class ObjectAuthorizationController {
             if (target.kind() != kind) throw badRequest("Mismatched product kind.");
             var access = policies.productRecordAccess(subject, target, facts, input.details());
             var result = new LinkedHashMap<String, Object>();
+            var copy = GovernancePanelCopy.of(org.springframework.context.i18n.LocaleContextHolder.getLocale().toLanguageTag());
             result.put("editable", access.editable());
+            result.put("levelLabel", ObjectPermissionVocabulary.verbLabel(access.editable() ? Verb.EDIT : Verb.USE, copy));
             result.put("canViewPermissions", access.editable() || policies.canReadPolicies(subject));
             if (access.shared() != null) result.put("shared", access.shared());
             if (input.details() && facts.ownerId() != null) {
