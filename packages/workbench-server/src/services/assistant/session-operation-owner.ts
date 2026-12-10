@@ -4,7 +4,6 @@ import {
 } from "@ontomato/contracts/agent-host";
 import { runtimeIdSchema } from "@ontomato/contracts/agent-runtime-values";
 import { PREVIEW_WRITE_FORBIDDEN, PREVIEW_WRITE_MESSAGE } from "@ontomato/contracts/execution-context";
-import type { panelOwnerReceiptSchema } from "@ontomato/contracts/panel-agent";
 import { panelDownloadReceiptSchema } from "@ontomato/contracts/panel-download";
 import { panelFileInputSchema } from "@ontomato/contracts/panel-upload";
 import {
@@ -17,15 +16,13 @@ import { RuntimeClient } from "../../infrastructure/agent-runtime/client";
 import { HttpError } from "../../utils/errors";
 import { cachedZodToRuntimeJsonSchema } from "../../utils/zod-json-schema";
 import { panelOperationStore } from "../product-panels/operation-store";
-import type { DeclaredOperation, OperationOwner } from "../product-panels/owner-operation";
+import type { DeclaredOperation, OperationOwner, PanelOwnerReceipt } from "../product-panels/owner-operation";
 import type { PanelImpactInspector, PanelOperationHost, PanelReadServerOperation, PanelRecordTarget } from "../product-panels/server-operations";
 import type { PanelUploadedFile } from "../product-panels/upload-store";
 import { reportDashboardInputSchema } from "./report-input";
 import { cleanSessionDisplayTitle, sessionText } from "./session-display";
 import { agentSessionOperationText as text } from "./session-operation-locales";
 import { assistantStore, type SessionRow } from "./store";
-
-type PanelOwnerReceipt = z.infer<typeof panelOwnerReceiptSchema>;
 
 const sessionTargetSchema = z.object({
   kind: z.literal("object"),

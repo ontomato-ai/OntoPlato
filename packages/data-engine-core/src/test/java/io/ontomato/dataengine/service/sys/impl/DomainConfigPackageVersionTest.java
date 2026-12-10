@@ -51,4 +51,20 @@ class DomainConfigPackageVersionTest {
         assertThrows(RuntimeException.class,
                 () -> DomainConfigPackage.parse(bundle(3, false), tables(false), "d", Locale.ENGLISH));
     }
+
+    @Test
+    void legacyManagementPolicyOperationPackagesAreRejectedInAllEightLocales() {
+        ObjectNode legacy = bundle(4, true);
+        ObjectNode legacyTables = (ObjectNode) legacy.path("tables");
+        legacyTables.remove("management_policy_group");
+        legacyTables.putArray("management_policy_operation");
+
+        for (String tag : List.of("en", "zh-CN", "zh-TW", "ja", "de", "fr", "it", "ar")) {
+            var expected = io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy.of(tag)
+                    .get("domainConfig.error.legacyManagementPolicyOperation");
+            var refusal = assertThrows(DomainConfigPackage.Refusal.class,
+                    () -> DomainConfigPackage.parse(legacy, tables(true), "d", Locale.forLanguageTag(tag)));
+            assertEquals(expected, refusal.getMessage(), tag);
+        }
+    }
 }

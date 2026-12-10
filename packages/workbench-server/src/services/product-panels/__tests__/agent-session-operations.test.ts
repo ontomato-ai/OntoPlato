@@ -377,6 +377,7 @@ it("stages arbitrary files only in an owned session and leaves the path to the r
     expect(staged).toEqual({ ...file, bytes });
     return { uploadId, ...file };
   });
+  vi.spyOn(panelUploadStore, "check").mockResolvedValue(undefined);
   vi.spyOn(panelUploadStore, "read").mockResolvedValue({ ...file, bytes });
   const remove = vi.spyOn(panelUploadStore, "remove").mockResolvedValue(undefined);
   const form = new FormData();
@@ -436,6 +437,7 @@ it("rejects preview multipart staging before touching the upload store", async (
 
 it("refuses preview file and dashboard intents even when dispatched outside preview", async () => {
   const bytes = Buffer.from("temporary file");
+  vi.spyOn(panelUploadStore, "check").mockResolvedValue(undefined);
   vi.spyOn(panelUploadStore, "read").mockResolvedValue({
     name: "README", size: bytes.length, mime: "application/octet-stream", bytes,
   });

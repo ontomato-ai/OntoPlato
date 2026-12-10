@@ -150,12 +150,12 @@ await mountPanel({
       const summary = unwrapSummary(raw);
       if (!summary) return [];
       const items = [];
-      const managementOpCount = positiveCount(summary.managementOpCount);
+      const managementGroupCount = positiveCount(summary.managementGroupCount);
       const objectGrantCount = positiveCount(summary.objectGrantCount);
       const dataRuleCount = positiveCount(summary.dataRuleCount);
       const pendingGrantCount = positiveCount(summary.pendingGrantCount);
-      if (managementOpCount > 0) {
-        items.push({ key: "management", type: "info", text: t("policies.summaryManagement", { count: managementOpCount }) });
+      if (managementGroupCount > 0) {
+        items.push({ key: "management", type: "info", text: t("policies.summaryManagement", { count: managementGroupCount }) });
       }
       if (objectGrantCount > 0) {
         items.push({ key: "objects", type: "primary", text: t("policies.summaryObjects", { count: objectGrantCount }) });

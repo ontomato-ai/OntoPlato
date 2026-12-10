@@ -8247,6 +8247,593 @@
         "from" : "target"
       } ]
     }
+  }, {
+    "id" : "platform:Action.save",
+    "objectType" : "platform:Action",
+    "labelKey" : "panels.action.operations.save",
+    "kind" : "form.save",
+    "effect" : "write",
+    "batch" : false,
+    "target" : {
+      "source" : "draft"
+    },
+    "permission" : [ ],
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "values" : {
+          "type" : "object",
+          "additionalProperties" : {
+            "anyOf" : [ {
+              "type" : "null"
+            }, {
+              "type" : "boolean"
+            }, {
+              "type" : "number"
+            }, {
+              "type" : "string"
+            }, {
+              "type" : "array",
+              "items" : {
+                "$ref" : "#/properties/values/additionalProperties"
+              }
+            }, {
+              "type" : "object",
+              "additionalProperties" : {
+                "$ref" : "#/properties/values/additionalProperties"
+              }
+            } ]
+          }
+        },
+        "submittedFields" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string",
+            "pattern" : "^(?:\\/(?:[^~/]|~[01])*)+$"
+          }
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "values" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "id" : {
+          "type" : "string",
+          "minLength" : 1
+        }
+      },
+      "required" : [ "id" ],
+      "additionalProperties" : true,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "create" : true,
+    "formErrorKeys" : {
+      "draft" : "panels.action.draftIdPresent",
+      "existing" : "panels.action.targetIdMismatch"
+    },
+    "request" : {
+      "path" : "/action/save",
+      "failureCode" : "ACTION_SAVE_FAILED",
+      "failureKey" : "panels.action.saveFailed"
+    },
+    "result" : {
+      "objects" : [ {
+        "from" : "data.id",
+        "objectType" : "platform:Action"
+      } ],
+      "objectTypes" : [ "platform:Action", "platform:Function" ]
+    }
+  }, {
+    "id" : "actions.delete",
+    "objectType" : "platform:Action",
+    "labelKey" : "panels.action.operations.delete",
+    "kind" : "action",
+    "effect" : "write",
+    "batch" : false,
+    "target" : {
+      "source" : "input",
+      "input" : "action"
+    },
+    "permission" : [ ],
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "record" : {
+      "path" : "/action/queryById",
+      "failureCode" : "ACTION_UNAVAILABLE",
+      "failureKey" : "panels.action.targetReadFailed",
+      "labelField" : "name"
+    },
+    "request" : {
+      "path" : "/action/delete",
+      "failureCode" : "ACTION_DELETE_FAILED",
+      "failureKey" : "panels.action.deleteFailed",
+      "targetField" : "id"
+    },
+    "availability" : {
+      "kind" : "refusal",
+      "read" : "deleteRefusal"
+    },
+    "impact" : {
+      "summaryKey" : "panels.confirmation.deleteActionImpact"
+    },
+    "doneKey" : "panels.action.deleted",
+    "result" : {
+      "fields" : [ ],
+      "objects" : [ {
+        "from" : "target"
+      } ],
+      "objectTypes" : [ "platform:Action", "platform:Function" ],
+      "removed" : [ {
+        "from" : "target"
+      } ]
+    }
+  }, {
+    "id" : "actions.setStatus",
+    "objectType" : "platform:Action",
+    "labelKey" : "panels.action.operations.setStatus",
+    "kind" : "action",
+    "effect" : "write",
+    "batch" : true,
+    "target" : {
+      "source" : "input",
+      "input" : "action"
+    },
+    "permission" : [ ],
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "status" : {
+          "type" : "string",
+          "enum" : [ "PENDING_REVIEW", "PUBLISHED", "UNUSED" ],
+          "description" : "Target publication status (PENDING_REVIEW, PUBLISHED, or UNUSED)"
+        }
+      },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#",
+      "required" : [ "status" ]
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "id" : {
+          "type" : "string",
+          "minLength" : 1
+        }
+      },
+      "required" : [ "id" ],
+      "additionalProperties" : true,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "record" : {
+      "path" : "/action/queryById",
+      "failureCode" : "ACTION_UNAVAILABLE",
+      "failureKey" : "panels.action.targetReadFailed",
+      "labelField" : "name"
+    },
+    "inputForm" : {
+      "scope" : "shared",
+      "read" : "setStatusInputDescription"
+    },
+    "impact" : {
+      "path" : "/action/panel/setStatus/inspect",
+      "failureCode" : "ACTION_READ_FAILED",
+      "failureKey" : "panels.action.readFailed",
+      "whenInput" : {
+        "field" : "status",
+        "equals" : "PUBLISHED"
+      },
+      "fromOwner" : true,
+      "failureStatus" : 500,
+      "ownerRefusalCode" : true
+    },
+    "request" : {
+      "path" : "/action/setStatus",
+      "failureCode" : "ACTION_STATUS_FAILED",
+      "failureKey" : "panels.action.statusFailed",
+      "batch" : {
+        "groupBy" : "status",
+        "idsField" : "ids"
+      }
+    },
+    "result" : {
+      "objects" : [ {
+        "from" : "data.id",
+        "objectType" : "platform:Action"
+      } ],
+      "objectTypes" : [ "platform:Action" ]
+    }
+  }, {
+    "id" : "actions.trial",
+    "objectType" : "platform:Action",
+    "labelKey" : "panels.action.operations.trial",
+    "kind" : "action",
+    "effect" : "write",
+    "batch" : false,
+    "target" : {
+      "source" : "input",
+      "input" : "action"
+    },
+    "permission" : [ ],
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "sample" : {
+          "anyOf" : [ {
+            "type" : "string"
+          }, {
+            "type" : "object",
+            "additionalProperties" : {
+              "anyOf" : [ {
+                "type" : "null"
+              }, {
+                "type" : "boolean"
+              }, {
+                "type" : "number"
+              }, {
+                "type" : "string"
+              }, {
+                "type" : "array",
+                "items" : {
+                  "$ref" : "#/properties/sample/anyOf/1/additionalProperties"
+                }
+              }, {
+                "type" : "object",
+                "additionalProperties" : {
+                  "$ref" : "#/properties/sample/anyOf/1/additionalProperties"
+                }
+              } ]
+            }
+          } ],
+          "default" : {
+            "objDatas" : [ ],
+            "relDatas" : [ ],
+            "vectorDatas" : [ ]
+          }
+        },
+        "parameters" : {
+          "$ref" : "#/properties/sample",
+          "default" : { }
+        },
+        "files" : {
+          "type" : "object",
+          "additionalProperties" : {
+            "anyOf" : [ {
+              "anyOf" : [ {
+                "type" : "object",
+                "properties" : {
+                  "kind" : {
+                    "type" : "string",
+                    "const" : "upload"
+                  },
+                  "uploadId" : {
+                    "type" : "string",
+                    "format" : "uuid"
+                  }
+                },
+                "required" : [ "kind", "uploadId" ],
+                "additionalProperties" : false
+              } ]
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "propertyNames" : {
+            "minLength" : 1
+          }
+        }
+      },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "trialId" : {
+          "type" : "string"
+        },
+        "actionId" : {
+          "type" : "string"
+        },
+        "digest" : {
+          "type" : "string"
+        },
+        "status" : {
+          "type" : "string",
+          "enum" : [ "PASSED", "FAILED" ]
+        },
+        "passed" : {
+          "type" : "boolean"
+        },
+        "result" : {
+          "type" : [ "string", "null" ]
+        },
+        "error" : {
+          "type" : [ "string", "null" ]
+        },
+        "spendTime" : {
+          "type" : "number"
+        },
+        "testedAt" : {
+          "type" : "string"
+        },
+        "trialStatus" : {
+          "type" : "string",
+          "enum" : [ "passed", "failed" ]
+        },
+        "trialStatusLabel" : {
+          "type" : "string"
+        }
+      },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#",
+      "required" : [ "trialId", "actionId", "digest", "status", "passed", "result", "error", "spendTime", "testedAt", "trialStatus", "trialStatusLabel" ]
+    },
+    "record" : {
+      "path" : "/action/queryById",
+      "failureCode" : "ACTION_UNAVAILABLE",
+      "failureKey" : "panels.action.targetReadFailed",
+      "labelField" : "name"
+    },
+    "inputForm" : {
+      "scope" : "target",
+      "read" : "trialInputDescription"
+    },
+    "localInputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "sample" : {
+          "type" : "string",
+          "format" : "textarea",
+          "default" : "{\"objDatas\":[],\"relDatas\":[],\"vectorDatas\":[]}"
+        },
+        "parameters" : {
+          "type" : "string",
+          "format" : "textarea",
+          "default" : "{}"
+        }
+      },
+      "additionalProperties" : false
+    },
+    "fields" : {
+      "sample" : {
+        "titleKey" : "panels.action.trial.sampleTitle",
+        "descriptionKey" : "panels.action.trial.sampleHelp"
+      },
+      "parameters" : {
+        "titleKey" : "panels.action.trial.parametersTitle",
+        "descriptionKey" : "panels.action.trial.parametersHelp"
+      }
+    },
+    "request" : {
+      "path" : "/action/trial",
+      "failureCode" : "ACTION_TRIAL_FAILED",
+      "failureKey" : "panels.action.trialFailed",
+      "targetField" : "id",
+      "inputDefaults" : {
+        "sample" : {
+          "objDatas" : [ ],
+          "relDatas" : [ ],
+          "vectorDatas" : [ ]
+        },
+        "parameters" : { }
+      },
+      "multipart" : {
+        "field" : "files",
+        "part" : "file",
+        "map" : "fileMap",
+        "jsonFields" : [ "sample", "parameters" ],
+        "invalidJson" : {
+          "code" : "ACTION_TRIAL_INVALID",
+          "messageKey" : "panels.action.trial.invalidJson"
+        }
+      }
+    },
+    "result" : {
+      "objects" : [ {
+        "from" : "target"
+      } ],
+      "objectTypes" : [ "platform:Action" ]
+    }
+  }, {
+    "id" : "actions.reExplain",
+    "objectType" : "platform:Action",
+    "labelKey" : "panels.action.operations.reExplain",
+    "kind" : "action",
+    "effect" : "write",
+    "batch" : false,
+    "target" : {
+      "source" : "input",
+      "input" : "action"
+    },
+    "permission" : [ ],
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "missingOnly" : {
+          "type" : "boolean"
+        }
+      },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "jobId" : {
+          "type" : "string",
+          "minLength" : 1
+        },
+        "status" : {
+          "type" : "string",
+          "minLength" : 1
+        },
+        "succeeded" : {
+          "type" : "number"
+        },
+        "failed" : {
+          "type" : "number"
+        },
+        "failures" : {
+          "type" : "array",
+          "items" : {
+            "type" : "object",
+            "properties" : {
+              "id" : {
+                "type" : "string"
+              },
+              "name" : {
+                "type" : "string"
+              },
+              "operation" : {
+                "type" : "string"
+              },
+              "message" : {
+                "type" : "string"
+              }
+            },
+            "additionalProperties" : true
+          }
+        }
+      },
+      "additionalProperties" : true,
+      "$schema" : "http://json-schema.org/draft-07/schema#",
+      "required" : [ "jobId", "status" ]
+    },
+    "record" : {
+      "path" : "/action/queryById",
+      "failureCode" : "ACTION_UNAVAILABLE",
+      "failureKey" : "panels.action.targetReadFailed",
+      "labelField" : "name"
+    },
+    "request" : {
+      "path" : "/action/re-explain",
+      "failureCode" : "ACTION_RE_EXPLAIN_FAILED",
+      "failureKey" : "panels.action.reExplainFailed",
+      "targetArrayField" : "ids",
+      "defaults" : {
+        "missingOnly" : false
+      },
+      "job" : "reExplain",
+      "jobErrors" : {
+        "timeout" : {
+          "code" : "ACTION_REEXPLAIN_TIMEOUT",
+          "messageKey" : "panels.action.reExplainTimeout"
+        },
+        "failed" : {
+          "code" : "ACTION_REEXPLAIN_FAILED",
+          "messageKey" : "panels.action.reExplainJobFailed"
+        },
+        "interrupted" : {
+          "code" : "ACTION_REEXPLAIN_INTERRUPTED",
+          "messageKey" : "panels.action.reExplainInterrupted"
+        }
+      }
+    },
+    "result" : {
+      "objects" : [ {
+        "from" : "target"
+      } ],
+      "objectTypes" : [ "platform:Action", "platform:Function" ]
+    }
+  }, {
+    "id" : "actions.checkSandboxPermission",
+    "objectType" : "platform:Action",
+    "labelKey" : "panels.action.operations.checkSandboxPermission",
+    "kind" : "action",
+    "effect" : "write",
+    "batch" : false,
+    "target" : {
+      "source" : "none"
+    },
+    "permission" : "settings.connections.probe-sandbox",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "sandboxCapability" : {
+          "type" : "object",
+          "properties" : {
+            "status" : {
+              "type" : "string",
+              "enum" : [ "passed", "failed", "unsupported", "unchecked" ]
+            },
+            "supported" : {
+              "type" : "boolean"
+            },
+            "canCreateAndDrop" : {
+              "type" : "boolean"
+            },
+            "reason" : {
+              "type" : "string"
+            },
+            "probeNote" : {
+              "type" : "string"
+            },
+            "details" : {
+              "type" : "object",
+              "additionalProperties" : {
+                "anyOf" : [ {
+                  "type" : "null"
+                }, {
+                  "type" : "boolean"
+                }, {
+                  "type" : "number"
+                }, {
+                  "type" : "string"
+                }, {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/properties/sandboxCapability/properties/details/additionalProperties"
+                  }
+                }, {
+                  "type" : "object",
+                  "additionalProperties" : {
+                    "$ref" : "#/properties/sandboxCapability/properties/details/additionalProperties"
+                  }
+                } ]
+              }
+            }
+          },
+          "required" : [ "status", "supported", "canCreateAndDrop", "reason", "probeNote", "details" ],
+          "additionalProperties" : false
+        }
+      },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#",
+      "required" : [ "sandboxCapability" ]
+    },
+    "request" : {
+      "path" : "/businessConfig/checkSandboxPermission",
+      "failureCode" : "SANDBOX_CHECK_FAILED",
+      "failureKey" : "panels.dataAdapters.sandbox.checkFailed",
+      "httpRefusal" : {
+        "status" : 403,
+        "code" : "SANDBOX_CHECK_FORBIDDEN",
+        "messageKey" : "panels.action.sandbox.checkForbidden"
+      }
+    },
+    "result" : {
+      "objects" : [ ],
+      "objectTypes" : [ "platform:Action", "platform:DataAdapterConfig" ]
+    }
   } ],
   "locales" : {
     "en" : {
@@ -8404,7 +8991,35 @@
       "panels.knowledge.readUnavailable" : "The owner could not read the entries",
       "panels.knowledge.save" : "Save",
       "panels.knowledge.saveRefused" : "The owner refused the save",
-      "panels.confirmation.deleteKnowledgeImpact" : "This deletes the selected business knowledge ({count} in total)."
+      "panels.confirmation.deleteKnowledgeImpact" : "This deletes the selected business knowledge ({count} in total).",
+      "panels.action.deleteFailed" : "The owner could not delete the record",
+      "panels.action.deleted" : "Action “{name}” deleted",
+      "panels.action.draftIdPresent" : "A new object cannot carry an id",
+      "panels.action.operations.checkSandboxPermission" : "Check permission",
+      "panels.action.operations.delete" : "Delete",
+      "panels.action.operations.reExplain" : "Re-explain",
+      "panels.action.operations.save" : "Save",
+      "panels.action.operations.setStatus" : "Change status",
+      "panels.action.operations.trial" : "Run sandbox trial",
+      "panels.action.reExplainFailed" : "The owner could not re-explain the action",
+      "panels.action.reExplainInterrupted" : "Action re-explanation was interrupted before completion",
+      "panels.action.reExplainJobFailed" : "The owner failed to re-explain the action",
+      "panels.action.reExplainTimeout" : "Action re-explanation timed out",
+      "panels.action.readFailed" : "The owner could not read the action",
+      "panels.action.sandbox.checkForbidden" : "Ask a domain administrator to check permissions in Data Adapters settings.",
+      "panels.action.saveFailed" : "The owner could not save the record",
+      "panels.action.statusFailed" : "The owner could not change the status",
+      "panels.action.targetIdMismatch" : "The values name another object",
+      "panels.action.targetReadFailed" : "The owner could not read the target",
+      "panels.action.trial.invalidJson" : "Sample data and trial parameters must be valid JSON objects.",
+      "panels.action.trial.parametersHelp" : "Enter a JSON object mapping parameter names to the values to use in the trial.",
+      "panels.action.trial.parametersTitle" : "Trial parameters",
+      "panels.action.trial.sampleHelp" : "Enter a JSON object. Each objDatas item has a technical className and a rows array containing sample records. Use relDatas and vectorDatas for relationship and vector samples.",
+      "panels.action.trial.sampleTitle" : "Sample data",
+      "panels.action.trialFailed" : "The owner could not run the action trial",
+      "panels.confirmation.deleteActionImpact" : "This deletes the selected action with its definition and code explanation, and removes its backing write function if nothing else references it. The owner refuses a system action or one a scheduled task runs.",
+      "panels.confirmation.publishActionImpact" : "Confirm publishing the selected actions. Publishing freezes both the code and the 'This action will only write' list; live execution only allows writes to the confirmed classes, and later re-explanations will not change the frozen scope.",
+      "panels.dataAdapters.sandbox.checkFailed" : "Could not check sandbox permissions."
     },
     "zh-CN" : {
       "panels.governance.error.addDomainMember" : "属主无法将账号加入域",
@@ -8561,7 +9176,35 @@
       "panels.knowledge.readUnavailable" : "无法读取业务知识条目",
       "panels.knowledge.save" : "保存",
       "panels.knowledge.saveRefused" : "保存业务知识被拒绝",
-      "panels.confirmation.deleteKnowledgeImpact" : "此操作将删除所选业务知识（共 {count} 条）。"
+      "panels.confirmation.deleteKnowledgeImpact" : "此操作将删除所选业务知识（共 {count} 条）。",
+      "panels.action.deleteFailed" : "无法删除动作。",
+      "panels.action.deleted" : "动作「{name}」已删除",
+      "panels.action.draftIdPresent" : "新建动作时请移除对象 ID。",
+      "panels.action.operations.checkSandboxPermission" : "检查权限",
+      "panels.action.operations.delete" : "删除",
+      "panels.action.operations.reExplain" : "重新解读",
+      "panels.action.operations.save" : "保存",
+      "panels.action.operations.setStatus" : "修改状态",
+      "panels.action.operations.trial" : "运行沙箱试跑",
+      "panels.action.reExplainFailed" : "无法开始重新解读动作。",
+      "panels.action.reExplainInterrupted" : "动作重新解读已中断，未完成。",
+      "panels.action.reExplainJobFailed" : "动作重新解读失败。",
+      "panels.action.reExplainTimeout" : "动作重新解读超时。",
+      "panels.action.readFailed" : "无法读取动作。",
+      "panels.action.sandbox.checkForbidden" : "请联系域管理员，在数据适配器设置中检查权限。",
+      "panels.action.saveFailed" : "无法保存动作。",
+      "panels.action.statusFailed" : "无法修改动作状态。",
+      "panels.action.targetIdMismatch" : "提交的对象 ID 与所选动作不一致，请移除该 ID 或使用所选动作的 ID。",
+      "panels.action.targetReadFailed" : "无法读取所选动作。",
+      "panels.action.trial.invalidJson" : "样例数据和试跑参数都必须是有效的 JSON 对象。",
+      "panels.action.trial.parametersHelp" : "输入 JSON 对象，以参数名为键，以试跑时使用的值为对应的键值。",
+      "panels.action.trial.parametersTitle" : "试跑参数",
+      "panels.action.trial.sampleHelp" : "输入 JSON 对象。objDatas 的每一项包含技术类名 className 和存放样例记录的 rows 数组。关系和向量样例分别填在 relDatas 和 vectorDatas 中。",
+      "panels.action.trial.sampleTitle" : "样例数据",
+      "panels.action.trialFailed" : "无法运行该动作的沙箱试跑。",
+      "panels.confirmation.deleteActionImpact" : "此操作将删除所选动作及其定义和代码解释；若关联的写函数未被其他对象引用，也会一并删除。系统动作和定时任务在用的动作会被拒绝。",
+      "panels.confirmation.publishActionImpact" : "确认发布所选动作。发布后，代码及「此动作只会写入」清单将立即冻结；线上执行只允许写入已确认的对象类，后续重新解读不会改动已冻结的写入范围。",
+      "panels.dataAdapters.sandbox.checkFailed" : "无法检查沙箱权限。"
     },
     "zh-TW" : {
       "panels.governance.error.addDomainMember" : "屬主無法將帳號加入網域",
@@ -8718,7 +9361,35 @@
       "panels.knowledge.readUnavailable" : "無法讀取業務知識項目",
       "panels.knowledge.save" : "儲存",
       "panels.knowledge.saveRefused" : "儲存業務知識遭拒",
-      "panels.confirmation.deleteKnowledgeImpact" : "這項操作會刪除所選業務知識（共 {count} 條）。"
+      "panels.confirmation.deleteKnowledgeImpact" : "這項操作會刪除所選業務知識（共 {count} 條）。",
+      "panels.action.deleteFailed" : "無法刪除動作。",
+      "panels.action.deleted" : "動作「{name}」已刪除",
+      "panels.action.draftIdPresent" : "建立動作時請移除物件 ID。",
+      "panels.action.operations.checkSandboxPermission" : "檢查權限",
+      "panels.action.operations.delete" : "刪除",
+      "panels.action.operations.reExplain" : "重新解讀",
+      "panels.action.operations.save" : "儲存",
+      "panels.action.operations.setStatus" : "變更狀態",
+      "panels.action.operations.trial" : "執行沙箱試跑",
+      "panels.action.reExplainFailed" : "無法開始重新解讀動作。",
+      "panels.action.reExplainInterrupted" : "動作重新解讀已中斷，未完成。",
+      "panels.action.reExplainJobFailed" : "動作重新解讀失敗。",
+      "panels.action.reExplainTimeout" : "動作重新解讀逾時。",
+      "panels.action.readFailed" : "無法讀取動作。",
+      "panels.action.sandbox.checkForbidden" : "請聯絡網域管理員，在資料轉接器設定中檢查權限。",
+      "panels.action.saveFailed" : "無法儲存動作。",
+      "panels.action.statusFailed" : "無法變更動作狀態。",
+      "panels.action.targetIdMismatch" : "提交的物件 ID 與所選動作不符，請移除此 ID 或使用所選動作的 ID。",
+      "panels.action.targetReadFailed" : "無法讀取所選動作。",
+      "panels.action.trial.invalidJson" : "範例資料與試跑參數都必須是有效的 JSON 物件。",
+      "panels.action.trial.parametersHelp" : "輸入 JSON 物件，將各參數名稱對應到試跑時使用的值。",
+      "panels.action.trial.parametersTitle" : "試跑參數",
+      "panels.action.trial.sampleHelp" : "輸入 JSON 物件。objDatas 的每一項包含技術類別名稱 className 和存放範例記錄的 rows 陣列。關係與向量範例分別填在 relDatas 與 vectorDatas 中。",
+      "panels.action.trial.sampleTitle" : "範例資料",
+      "panels.action.trialFailed" : "無法執行該動作的沙箱試跑。",
+      "panels.confirmation.deleteActionImpact" : "這項操作會刪除所選動作及其定義和程式碼說明；若關聯的寫入函式未被其他物件引用，也會一併刪除。系統動作和排程任務在用的動作會被拒絕。",
+      "panels.confirmation.publishActionImpact" : "確認發布所選動作。發布後，程式碼與「此動作只會寫入」清單將立即凍結；線上執行僅允許寫入已確認的物件類別，後續重新解讀不會改動已凍結的寫入範圍。",
+      "panels.dataAdapters.sandbox.checkFailed" : "無法檢查沙箱權限。"
     },
     "ja" : {
       "panels.governance.error.addDomainMember" : "オーナーがアカウントをドメインに追加できませんでした",
@@ -8875,7 +9546,35 @@
       "panels.knowledge.readUnavailable" : "業務知識の項目を読み取れませんでした",
       "panels.knowledge.save" : "保存",
       "panels.knowledge.saveRefused" : "業務知識の保存が拒否されました",
-      "panels.confirmation.deleteKnowledgeImpact" : "選択したビジネス知識を削除します（合計 {count} 件）。"
+      "panels.confirmation.deleteKnowledgeImpact" : "選択したビジネス知識を削除します（合計 {count} 件）。",
+      "panels.action.deleteFailed" : "アクションを削除できませんでした。",
+      "panels.action.deleted" : "アクション「{name}」を削除しました",
+      "panels.action.draftIdPresent" : "新しいアクションを作成するときは、オブジェクトIDを削除してください。",
+      "panels.action.operations.checkSandboxPermission" : "権限を確認",
+      "panels.action.operations.delete" : "削除",
+      "panels.action.operations.reExplain" : "再解説",
+      "panels.action.operations.save" : "保存",
+      "panels.action.operations.setStatus" : "ステータスを変更",
+      "panels.action.operations.trial" : "サンドボックスで試行",
+      "panels.action.reExplainFailed" : "アクションの再解説を開始できませんでした。",
+      "panels.action.reExplainInterrupted" : "アクションの再解説が完了前に中断されました。",
+      "panels.action.reExplainJobFailed" : "アクションの再解説に失敗しました。",
+      "panels.action.reExplainTimeout" : "アクションの再解説がタイムアウトしました。",
+      "panels.action.readFailed" : "アクションを読み取れませんでした。",
+      "panels.action.sandbox.checkForbidden" : "ドメイン管理者にデータアダプターの設定で権限を確認するよう依頼してください。",
+      "panels.action.saveFailed" : "アクションを保存できませんでした。",
+      "panels.action.statusFailed" : "アクションのステータスを変更できませんでした。",
+      "panels.action.targetIdMismatch" : "入力したオブジェクトIDが選択したアクションと一致しません。IDを削除するか、選択したアクションのIDを指定してください。",
+      "panels.action.targetReadFailed" : "選択したアクションを読み取れませんでした。",
+      "panels.action.trial.invalidJson" : "サンプルデータと試行パラメーターには、有効な JSON オブジェクトを指定してください。",
+      "panels.action.trial.parametersHelp" : "試行で使用する値をパラメーター名に対応付けた JSON オブジェクトを入力してください。",
+      "panels.action.trial.parametersTitle" : "試行パラメーター",
+      "panels.action.trial.sampleHelp" : "JSON オブジェクトを入力してください。objDatas の各要素には、技術クラス名 className とサンプルレコードの配列 rows を指定します。関係やベクトルのサンプルには relDatas と vectorDatas を使用します。",
+      "panels.action.trial.sampleTitle" : "サンプルデータ",
+      "panels.action.trialFailed" : "アクションをサンドボックスで試行できませんでした。",
+      "panels.confirmation.deleteActionImpact" : "選択したアクションを、その定義とコード説明とともに削除します。関連する書き込み関数が他から参照されていない場合はあわせて削除されます。システムアクションと、スケジュールタスクが実行するアクションは拒否されます。",
+      "panels.confirmation.publishActionImpact" : "選択したアクションの公開を確認します。公開するとコードと「このアクションが書き込む対象」一覧が固定され、本番実行では確認済みクラスのみへの書き込みが許可されます。その後の再説明で固定範囲は変更されません。",
+      "panels.dataAdapters.sandbox.checkFailed" : "サンドボックス権限を確認できませんでした。"
     },
     "fr" : {
       "panels.governance.error.addDomainMember" : "Le propriétaire n’a pas pu ajouter le compte au domaine",
@@ -9032,7 +9731,35 @@
       "panels.knowledge.readUnavailable" : "Impossible de lire les entrées de connaissance métier",
       "panels.knowledge.save" : "Enregistrer",
       "panels.knowledge.saveRefused" : "L’enregistrement a été refusé",
-      "panels.confirmation.deleteKnowledgeImpact" : "Cette action supprime les connaissances métier sélectionnées ({count} au total)."
+      "panels.confirmation.deleteKnowledgeImpact" : "Cette action supprime les connaissances métier sélectionnées ({count} au total).",
+      "panels.action.deleteFailed" : "Impossible de supprimer l’action.",
+      "panels.action.deleted" : "Action « {name} » supprimée",
+      "panels.action.draftIdPresent" : "Retirez l’identifiant de l’objet lors de la création d’une action.",
+      "panels.action.operations.checkSandboxPermission" : "Vérifier les autorisations",
+      "panels.action.operations.delete" : "Supprimer",
+      "panels.action.operations.reExplain" : "Ré-expliquer",
+      "panels.action.operations.save" : "Enregistrer",
+      "panels.action.operations.setStatus" : "Modifier le statut",
+      "panels.action.operations.trial" : "Lancer un essai en bac à sable",
+      "panels.action.reExplainFailed" : "Impossible de lancer une nouvelle explication de l’action.",
+      "panels.action.reExplainInterrupted" : "La nouvelle explication de l’action a été interrompue avant la fin.",
+      "panels.action.reExplainJobFailed" : "La nouvelle explication de l’action a échoué.",
+      "panels.action.reExplainTimeout" : "Le délai de la nouvelle explication de l’action a expiré.",
+      "panels.action.readFailed" : "Impossible de lire l’action.",
+      "panels.action.sandbox.checkForbidden" : "Demandez à un administrateur du domaine de vérifier les autorisations dans les paramètres des adaptateurs de données.",
+      "panels.action.saveFailed" : "Impossible d’enregistrer l’action.",
+      "panels.action.statusFailed" : "Impossible de modifier le statut de l’action.",
+      "panels.action.targetIdMismatch" : "L’identifiant fourni ne correspond pas à l’action sélectionnée. Retirez-le ou utilisez l’identifiant de cette action.",
+      "panels.action.targetReadFailed" : "Impossible de lire l’action sélectionnée.",
+      "panels.action.trial.invalidJson" : "Les données d’exemple et les paramètres de l’essai doivent être des objets JSON valides.",
+      "panels.action.trial.parametersHelp" : "Saisissez un objet JSON associant les noms des paramètres aux valeurs utilisées pour l’essai.",
+      "panels.action.trial.parametersTitle" : "Paramètres de l’essai",
+      "panels.action.trial.sampleHelp" : "Saisissez un objet JSON. Chaque élément de objDatas contient le nom technique de la classe (className) et un tableau rows d’enregistrements d’exemple. Utilisez relDatas et vectorDatas pour les exemples de relations et de vecteurs.",
+      "panels.action.trial.sampleTitle" : "Données d’exemple",
+      "panels.action.trialFailed" : "Impossible de lancer l’essai de l’action dans le bac à sable.",
+      "panels.confirmation.deleteActionImpact" : "Cette opération supprime l’action sélectionnée avec sa définition et l’explication de son code, ainsi que la fonction d’écriture associée si aucun autre objet ne la référence. Une action système ou une action exécutée par une tâche planifiée est refusée.",
+      "panels.confirmation.publishActionImpact" : "Confirmez la publication des actions sélectionnées. La publication fige le code ainsi que la liste « Cette action n’écrira que dans » ; l’exécution en production n’autorise l’écriture que dans les classes confirmées et les ré-explications ultérieures ne modifient pas ce périmètre figé.",
+      "panels.dataAdapters.sandbox.checkFailed" : "Impossible de vérifier les autorisations du bac à sable."
     },
     "de" : {
       "panels.governance.error.addDomainMember" : "Der zuständige Dienst konnte das Konto nicht zur Domäne hinzufügen",
@@ -9189,7 +9916,35 @@
       "panels.knowledge.readUnavailable" : "Die Wissenseinträge konnten nicht gelesen werden",
       "panels.knowledge.save" : "Speichern",
       "panels.knowledge.saveRefused" : "Das Speichern wurde abgelehnt",
-      "panels.confirmation.deleteKnowledgeImpact" : "Dadurch wird das ausgewählte Geschäftswissen gelöscht ({count} insgesamt)."
+      "panels.confirmation.deleteKnowledgeImpact" : "Dadurch wird das ausgewählte Geschäftswissen gelöscht ({count} insgesamt).",
+      "panels.action.deleteFailed" : "Die Aktion konnte nicht gelöscht werden.",
+      "panels.action.deleted" : "Aktion „{name}“ gelöscht",
+      "panels.action.draftIdPresent" : "Entfernen Sie beim Erstellen einer Aktion die Objekt-ID.",
+      "panels.action.operations.checkSandboxPermission" : "Berechtigung prüfen",
+      "panels.action.operations.delete" : "Löschen",
+      "panels.action.operations.reExplain" : "Neu erklären",
+      "panels.action.operations.save" : "Speichern",
+      "panels.action.operations.setStatus" : "Status ändern",
+      "panels.action.operations.trial" : "Sandbox-Test ausführen",
+      "panels.action.reExplainFailed" : "Die erneute Erklärung der Aktion konnte nicht gestartet werden.",
+      "panels.action.reExplainInterrupted" : "Die erneute Erklärung der Aktion wurde vor dem Abschluss unterbrochen.",
+      "panels.action.reExplainJobFailed" : "Die erneute Erklärung der Aktion ist fehlgeschlagen.",
+      "panels.action.reExplainTimeout" : "Das Zeitlimit für die erneute Erklärung der Aktion wurde überschritten.",
+      "panels.action.readFailed" : "Die Aktion konnte nicht gelesen werden.",
+      "panels.action.sandbox.checkForbidden" : "Bitten Sie einen Domänenadministrator, die Berechtigungen in den Datenadapter-Einstellungen zu prüfen.",
+      "panels.action.saveFailed" : "Die Aktion konnte nicht gespeichert werden.",
+      "panels.action.statusFailed" : "Der Status der Aktion konnte nicht geändert werden.",
+      "panels.action.targetIdMismatch" : "Die angegebene Objekt-ID passt nicht zur ausgewählten Aktion. Entfernen Sie die ID oder verwenden Sie die ID der ausgewählten Aktion.",
+      "panels.action.targetReadFailed" : "Die ausgewählte Aktion konnte nicht gelesen werden.",
+      "panels.action.trial.invalidJson" : "Beispieldaten und Testparameter müssen gültige JSON-Objekte sein.",
+      "panels.action.trial.parametersHelp" : "Geben Sie ein JSON-Objekt ein, das Parameternamen die beim Test verwendeten Werte zuordnet.",
+      "panels.action.trial.parametersTitle" : "Testparameter",
+      "panels.action.trial.sampleHelp" : "Geben Sie ein JSON-Objekt ein. Jeder Eintrag in objDatas enthält den technischen Klassennamen className und ein Array rows mit Beispieldatensätzen. Verwenden Sie relDatas und vectorDatas für Beziehungs- und Vektordaten.",
+      "panels.action.trial.sampleTitle" : "Beispieldaten",
+      "panels.action.trialFailed" : "Der Sandbox-Probelauf der Aktion konnte nicht ausgeführt werden.",
+      "panels.confirmation.deleteActionImpact" : "Dadurch werden die ausgewählte Aktion sowie ihre Definition und Codeerklärung gelöscht; die zugehörige Schreibfunktion wird mitgelöscht, wenn nichts anderes auf sie verweist. Eine Systemaktion oder eine von einer geplanten Aufgabe ausgeführte Aktion wird abgelehnt.",
+      "panels.confirmation.publishActionImpact" : "Bestätigen Sie die Veröffentlichung der ausgewählten Aktionen. Beim Veröffentlichen werden Code und die Liste „Diese Aktion schreibt nur in“ eingefroren; die Live-Ausführung erlaubt nur Schreibvorgänge in bestätigte Klassen, und spätere Neuerklärungen ändern den eingefrorenen Bereich nicht.",
+      "panels.dataAdapters.sandbox.checkFailed" : "Die Sandbox-Berechtigungen konnten nicht geprüft werden."
     },
     "it" : {
       "panels.governance.error.addDomainMember" : "Il servizio responsabile non ha potuto aggiungere l’account al dominio",
@@ -9346,7 +10101,35 @@
       "panels.knowledge.readUnavailable" : "Impossibile leggere le voci di conoscenza aziendale",
       "panels.knowledge.save" : "Salva",
       "panels.knowledge.saveRefused" : "Il salvataggio è stato rifiutato",
-      "panels.confirmation.deleteKnowledgeImpact" : "Questa azione elimina le conoscenze aziendali selezionate ({count} in totale)."
+      "panels.confirmation.deleteKnowledgeImpact" : "Questa azione elimina le conoscenze aziendali selezionate ({count} in totale).",
+      "panels.action.deleteFailed" : "Impossibile eliminare l’azione.",
+      "panels.action.deleted" : "Azione «{name}» eliminata",
+      "panels.action.draftIdPresent" : "Rimuovi l’ID dell’oggetto quando crei una nuova azione.",
+      "panels.action.operations.checkSandboxPermission" : "Verifica autorizzazioni",
+      "panels.action.operations.delete" : "Elimina",
+      "panels.action.operations.reExplain" : "Riesamina spiegazione",
+      "panels.action.operations.save" : "Salva",
+      "panels.action.operations.setStatus" : "Cambia stato",
+      "panels.action.operations.trial" : "Esegui prova in sandbox",
+      "panels.action.reExplainFailed" : "Impossibile avviare una nuova spiegazione dell’azione.",
+      "panels.action.reExplainInterrupted" : "La nuova spiegazione dell’azione è stata interrotta prima del completamento.",
+      "panels.action.reExplainJobFailed" : "La nuova spiegazione dell’azione non è riuscita.",
+      "panels.action.reExplainTimeout" : "Il tempo a disposizione per la nuova spiegazione dell’azione è scaduto.",
+      "panels.action.readFailed" : "Impossibile leggere l’azione.",
+      "panels.action.sandbox.checkForbidden" : "Chiedi a un amministratore del dominio di verificare le autorizzazioni nelle impostazioni degli adattatori dati.",
+      "panels.action.saveFailed" : "Impossibile salvare l’azione.",
+      "panels.action.statusFailed" : "Impossibile modificare lo stato dell’azione.",
+      "panels.action.targetIdMismatch" : "L’ID dell’oggetto inviato non corrisponde all’azione selezionata. Rimuovilo o usa l’ID dell’azione selezionata.",
+      "panels.action.targetReadFailed" : "Impossibile leggere l’azione selezionata.",
+      "panels.action.trial.invalidJson" : "I dati di esempio e i parametri della prova devono essere oggetti JSON validi.",
+      "panels.action.trial.parametersHelp" : "Inserisci un oggetto JSON che associ i nomi dei parametri ai valori da usare nella prova.",
+      "panels.action.trial.parametersTitle" : "Parametri della prova",
+      "panels.action.trial.sampleHelp" : "Inserisci un oggetto JSON. Ogni elemento di objDatas contiene il nome tecnico della classe (className) e un array rows con i record di esempio. Usa relDatas e vectorDatas per gli esempi di relazioni e vettori.",
+      "panels.action.trial.sampleTitle" : "Dati di esempio",
+      "panels.action.trialFailed" : "Impossibile eseguire la prova dell’azione nella sandbox.",
+      "panels.confirmation.deleteActionImpact" : "Questa operazione elimina l’azione selezionata con la sua definizione e la spiegazione del codice, rimuovendo anche la funzione di scrittura associata se nessun altro oggetto vi fa riferimento. Un’azione di sistema o un’azione eseguita da un’attività pianificata viene rifiutata.",
+      "panels.confirmation.publishActionImpact" : "Conferma la pubblicazione delle azioni selezionate. La pubblicazione blocca sia il codice sia l’elenco «Questa azione scriverà solo in»; l’esecuzione in produzione consente la scrittura solo nelle classi confermate e le spiegazioni successive non modificano l’ambito bloccato.",
+      "panels.dataAdapters.sandbox.checkFailed" : "Impossibile verificare le autorizzazioni della sandbox."
     },
     "ar" : {
       "panels.governance.error.addDomainMember" : "تعذّر على المالك إضافة الحساب إلى النطاق",
@@ -9503,7 +10286,35 @@
       "panels.knowledge.readUnavailable" : "تعذرت قراءة إدخالات المعرفة التجارية",
       "panels.knowledge.save" : "حفظ",
       "panels.knowledge.saveRefused" : "رُفض حفظ المعرفة التجارية",
-      "panels.confirmation.deleteKnowledgeImpact" : "سيؤدي هذا إلى حذف معرفة الأعمال المحددة ({count} في المجموع)."
+      "panels.confirmation.deleteKnowledgeImpact" : "سيؤدي هذا إلى حذف معرفة الأعمال المحددة ({count} في المجموع).",
+      "panels.action.deleteFailed" : "تعذّر حذف الإجراء.",
+      "panels.action.deleted" : "تم حذف الإجراء «{name}»",
+      "panels.action.draftIdPresent" : "أزل معرّف الكائن عند إنشاء إجراء جديد.",
+      "panels.action.operations.checkSandboxPermission" : "التحقق من الأذونات",
+      "panels.action.operations.delete" : "حذف",
+      "panels.action.operations.reExplain" : "إعادة الشرح",
+      "panels.action.operations.save" : "حفظ",
+      "panels.action.operations.setStatus" : "تغيير الحالة",
+      "panels.action.operations.trial" : "تشغيل تجربة في البيئة المعزولة",
+      "panels.action.reExplainFailed" : "تعذّر بدء إعادة شرح الإجراء.",
+      "panels.action.reExplainInterrupted" : "توقفت إعادة شرح الإجراء قبل اكتمالها.",
+      "panels.action.reExplainJobFailed" : "فشلت إعادة شرح الإجراء.",
+      "panels.action.reExplainTimeout" : "انتهت مهلة إعادة شرح الإجراء.",
+      "panels.action.readFailed" : "تعذّرت قراءة الإجراء.",
+      "panels.action.sandbox.checkForbidden" : "اطلب من مسؤول النطاق التحقق من الأذونات في إعدادات محوّلات البيانات.",
+      "panels.action.saveFailed" : "تعذّر حفظ الإجراء.",
+      "panels.action.statusFailed" : "تعذّر تغيير حالة الإجراء.",
+      "panels.action.targetIdMismatch" : "لا يطابق معرّف الكائن المُرسل الإجراء المحدد. استخدم معرّف الإجراء المحدد أو احذف المعرّف من البيانات المُرسلة.",
+      "panels.action.targetReadFailed" : "تعذّرت قراءة الإجراء المحدد.",
+      "panels.action.trial.invalidJson" : "يجب أن تكون بيانات العينة ومعلمات التجربة كائني JSON صالحين.",
+      "panels.action.trial.parametersHelp" : "أدخل كائن JSON يربط أسماء المعلمات بالقيم المستخدمة في التجربة.",
+      "panels.action.trial.parametersTitle" : "معلمات التجربة",
+      "panels.action.trial.sampleHelp" : "أدخل كائن JSON. يتضمن كل عنصر في objDatas اسم الفئة التقني className ومصفوفة rows لسجلات العينة. استخدم relDatas وvectorDatas لعينات العلاقات والمتجهات.",
+      "panels.action.trial.sampleTitle" : "بيانات العينة",
+      "panels.action.trialFailed" : "تعذّر تشغيل التجربة المعزولة للإجراء.",
+      "panels.confirmation.deleteActionImpact" : "سيؤدي هذا إلى حذف الإجراء المحدد مع تعريفه وشرح شيفرته، وحذف دالة الكتابة المرتبطة به أيضًا إذا لم يعد أي كائن آخر يشير إليها. ويُرفض إجراء النظام والإجراء الذي تشغّله مهمة مجدولة.",
+      "panels.confirmation.publishActionImpact" : "أكّد نشر الإجراءات المحددة. يجمّد النشر الشيفرة وقائمة «سيكتب هذا الإجراء فقط في»؛ ولا يسمح التنفيذ الفعلي بالكتابة إلا في الفئات المؤكدة، ولن تغيّر عمليات إعادة الشرح اللاحقة النطاق المجمّد.",
+      "panels.dataAdapters.sandbox.checkFailed" : "تعذّر التحقق من أذونات بيئة الاختبار."
     }
   }
 }
