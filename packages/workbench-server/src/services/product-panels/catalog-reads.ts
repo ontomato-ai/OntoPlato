@@ -1,3 +1,4 @@
+import { applicationOperationText } from "./application-operation-text";
 import { initialPublicationAccessSchema } from "@ontomato/contracts/object-publication";
 import { panelReadParameterSchemas } from "@ontomato/contracts/panel-projection";
 import { productPanelCatalogQuerySchema } from "@ontomato/contracts/product-catalog-query";
@@ -389,7 +390,7 @@ export function createProductPanelReadAdapter(
     const domainWide = domainWideSummaryField(summary);
     const myPermission = myPermissionSummaryField(
       summary,
-      item.editable ? panelWord("editable") : appWord("readOnly"),
+      item.editable ? panelWord("editable") : applicationOperationText(locale, "panels.productCatalog.application.readOnly"),
       item.editable,
     );
     return {
@@ -482,7 +483,7 @@ export function createProductPanelReadAdapter(
     }
     const isBuiltin = isBuiltinProductId(panel.id);
     const isTemplate = Boolean(panel.template);
-    const editableLabel = panel.editable ? panelWord("editable") : appWord("readOnly");
+    const editableLabel = panel.editable ? panelWord("editable") : applicationOperationText(locale, "panels.productCatalog.application.readOnly");
     return {
       primaryKey: panel.id,
       className: PRODUCT_PANEL,

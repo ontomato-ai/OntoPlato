@@ -464,7 +464,10 @@ async function removeCurrentProduct(client: PoolClient, owner: ProductOwner, cre
   await client.query(`DELETE FROM ${t(currentProductTables[kind])} WHERE domain_id=$1 AND id=$2`, [owner.domainId, row.id]);
 }
 
-export async function deleteCurrentProduct(owner: ProductOwner, credentials: AssistantCredentials, kind: CurrentProductKind, id: string, revision: number | undefined) {
+export async function deleteCurrentProduct(
+  owner: ProductOwner, credentials: AssistantCredentials, kind: CurrentProductKind, id: string,
+  revision: number | undefined, confirmedProjectionIds?: ReadonlySet<string>,
+) {
   const cleanup = await transaction(async client => {
     await lockProducts(client, owner);
     const { domainId } = owner;
@@ -480,9 +483,12 @@ export async function deleteCurrentProduct(owner: ProductOwner, credentials: Ass
     const usage = await panelUsers(domainId, id, credentials, client, id);
     if (productInUse(usage)) throw productInUseRefusal(kind, usage, credentials.locale);
 
+    // An application deletion can only cascade to projections shown in its confirmation.
+    const projectionIds = panelProjectionIds(current.definition)
+      .filter(projectionId => confirmedProjectionIds === undefined || confirmedProjectionIds.has(projectionId));
     const { rows: candidates } = await client.query<CurrentProductRow>(
       `SELECT ${currentProductColumns} FROM ${t(currentProductTables.projection)} WHERE domain_id=$1 AND id=ANY($2::text[]) ORDER BY id`,
-      [domainId, panelProjectionIds(current.definition)],
+      [domainId, projectionIds],
     );
     const deletedProjectionIds: string[] = [];
     const retainedProjectionIdsWithoutEdit: string[] = [];
