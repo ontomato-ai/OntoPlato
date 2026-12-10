@@ -2,9 +2,9 @@ import type { Request, Response as ExpressResponse } from "express";
 import { describe, expect, it, vi } from "vitest";
 import { panelHumanOperationDispatchResponseSchema } from "@ontomato/contracts/panel-agent";
 import { GENERAL_SETTINGS, SAVE_GENERAL_SETTINGS } from "@ontomato/contracts/platform-object-types";
-import { systemConfigRouter } from "../../../api/routes/system-config";
-import { describeServerOperation, panelServerOperation } from "../../product-panels/server-operations";
-import { platformTypeEntries } from "../../product-panels/type-table";
+import { systemConfigRouter } from "../system-config";
+import { describeServerOperation, panelServerOperation } from "../../../services/product-panels/server-operations";
+import { platformTypeEntries } from "../../../services/product-panels/type-table";
 
 const operation = panelServerOperation(SAVE_GENERAL_SETTINGS);
 if (operation.kind !== "form.save") throw new Error("Expected a form save");
