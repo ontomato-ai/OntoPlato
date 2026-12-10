@@ -90,6 +90,7 @@ export function operationTextFor(locales: Record<string, Record<string, string>>
 
 type RecordCall = (host: PanelOperationHost, target: PanelRecordTarget, input: RuntimeJsonObject) => Promise<void | RuntimeJsonObject>;
 export interface OwnerOperationCalls {
+  reads?: Record<string, import("./server-operations").PanelReadServerOperation["execute"]>;
   writes: Record<string, RecordCall>;
   labels: Record<string, (host: PanelOperationHost, target: PanelRecordTarget) => Promise<string>>;
   availability?: Record<string, PanelOperationAvailability>;
