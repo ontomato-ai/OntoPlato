@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
-import { ArrowUp, ArrowUpRight, Plus, BookOpen, FileText, MessageSquare, Search, Share2, SlidersHorizontal, Square, Upload } from "lucide-vue-next";
+import { ArrowUp, ArrowUpRight, Plus, BookOpen, Check, ChevronDown, FileText, MessageSquare, Search, Share2, SlidersHorizontal, Square, Upload } from "lucide-vue-next";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { MarkdownView } from "@ontomato/foundation-ui/markdown";
 import { knowledgeAnswerSchema, type KnowledgeAnswer, type KnowledgeCitation } from "@ontomato/contracts/episteme";
@@ -10,11 +10,20 @@ import { useKnowledgeLabels } from "./knowledge-links";
 export interface InquiryTurn { id: string; question: string; answer?: KnowledgeAnswer; error?: string; cancelled?: boolean; feedback?: boolean }
 const props = defineProps<{
   spaceId: string; spaceTitle: string; documentCount: number;
+  floating?: boolean;
   request: (path: string, body?: unknown, signal?: AbortSignal) => Promise<any>;
 }>();
 const emit = defineEmits<{ cite: [citation: KnowledgeCitation]; navigate: [view: string]; upload: []; completed: [turn: InquiryTurn]; selected: [id: string] }>();
 const t = useEpistemeText(), { text } = useKnowledgeLabels();
 const question = ref(""), turns = ref<InquiryTurn[]>([]), loading = ref(false), route = ref<"auto" | "narrative" | "fact" | "mixed">("auto"), version = ref("current");
+const expanded = ref(false), scopeOpen = ref(false);
+const visible = computed(() => !props.floating || expanded.value);
+const modes = computed(() => [
+  { value: "auto", description: text("根据问题选择合适的依据", "Choose the right evidence for your question") },
+  { value: "narrative", description: text("从文档原文中查找依据", "Find supporting passages in documents") },
+  { value: "fact", description: text("查询可访问的业务数据", "Query accessible business data") },
+  { value: "mixed", description: text("结合文档依据与业务数据", "Combine documents with business data") },
+] as const);
 const scroll = ref<HTMLElement>(), input = ref<{ focus: () => void }>();
 let active: AbortController | undefined;
 const routeText = computed(() => t(route.value));
@@ -27,6 +36,9 @@ function sources(answer: KnowledgeAnswer) {
 function sourceNumber(answer: KnowledgeAnswer, source: KnowledgeCitation) { return sources(answer).findIndex(item => item.kind === source.kind && item.id === source.id) + 1; }
 async function toBottom() { await nextTick(); if (scroll.value) scroll.value.scrollTop = scroll.value.scrollHeight; }
 function cancel() { active?.abort(); active = undefined; loading.value = false; }
+function collapse() { expanded.value = false; scopeOpen.value = false; }
+async function expand() { expanded.value = true; await toBottom(); input.value?.focus(); }
+watch(() => props.floating, collapse);
 function reset() { cancel(); turns.value = []; question.value = ""; void nextTick(() => input.value?.focus()); }
 watch(() => props.spaceId, reset);
 onBeforeUnmount(cancel);
@@ -71,13 +83,14 @@ async function feedback(turn: InquiryTurn, helpful: boolean) {
   catch (reason) { turn.feedback = false; ElMessage.error(reason instanceof Error ? reason.message : String(reason)); }
 }
 function onKey(event: KeyboardEvent) { if (event.key === "Enter" && !event.shiftKey && !event.isComposing) { event.preventDefault(); if (!loading.value) void ask(); } }
-defineExpose({ reset, showRecord, focus: () => input.value?.focus() });
+defineExpose({ reset, showRecord, collapse, focus: () => input.value?.focus() });
 </script>
 <template>
-  <section class="knowledge-conversation" :class="{ 'has-turns': turns.length }" :aria-label="t('answerMode')">
-    <header class="conversation-heading"><span><MessageSquare :size="15" />{{ text('知识问答', 'Knowledge inquiry') }}</span><button :title="t('documents')" @click="emit('navigate', 'documents')"><BookOpen :size="14" /><span>{{ spaceTitle }}</span></button></header>
-    <div ref="scroll" class="conversation-scroll" :aria-busy="loading">
-      <div v-if="!turns.length" class="conversation-welcome">
+  <section class="knowledge-conversation" :class="{ 'has-turns': turns.length, floating, expanded: floating && expanded }" :aria-label="t('answerMode')">
+    <button v-if="floating && !expanded" type="button" class="inquiry-launcher" :aria-label="text('展开知识问答', 'Open knowledge inquiry')" :aria-expanded="false" @click="expand"><MessageSquare :size="20" /><span v-if="loading" class="launcher-working" /></button>
+    <header v-show="visible" class="conversation-heading"><span><MessageSquare :size="15" />{{ text('知识问答', 'Knowledge inquiry') }}</span><div class="conversation-heading-actions"><button class="conversation-space" :title="t('documents')" @click="emit('navigate', 'documents')"><BookOpen :size="14" /><span>{{ spaceTitle }}</span></button><button v-if="floating" type="button" class="inquiry-fold" :aria-label="text('收起知识问答', 'Collapse knowledge inquiry')" :aria-expanded="true" @click="collapse"><ChevronDown :size="18" /></button></div></header>
+    <div v-show="visible && (!floating || turns.length > 0)" ref="scroll" class="conversation-scroll" :aria-busy="loading">
+      <div v-if="!turns.length && !floating" class="conversation-welcome">
         <BookOpen class="welcome-mark" :size="28" :stroke-width="1.5" />
         <p class="welcome-eyebrow">{{ text('从资料到理解', 'FROM SOURCES TO UNDERSTANDING') }}</p>
         <h1>{{ text('让知识，成为有据可循的答案', 'Turn knowledge into answers you can verify') }}</h1>
@@ -107,10 +120,23 @@ defineExpose({ reset, showRecord, focus: () => input.value?.focus() });
         </article>
       </div>
     </div>
-    <div class="composer-area">
+    <div v-show="visible" class="composer-area">
       <form class="knowledge-composer" @submit.prevent="ask()">
-        <el-input ref="input" v-model="question" type="textarea" :autosize="{ minRows: 2, maxRows: 6 }" maxlength="4000" resize="none" :disabled="!spaceId" :aria-label="t('query')" :placeholder="text('提出你的问题，例如：这项制度有哪些要求？', 'Ask a question, for example: What does this policy require?')" @keydown="onKey" />
-        <div class="composer-toolbar"><div class="composer-options"><button type="button" :disabled="!spaceId" :title="t('upload')" :aria-label="t('upload')" @click="emit('upload')"><Plus :size="17" /></button><el-popover trigger="click" width="260" placement="top-start"><template #reference><button type="button" class="scope-toggle" :aria-label="t('answerRoute')"><SlidersHorizontal :size="14" /><span>{{ routeText }}</span></button></template><div class="inquiry-scope-form"><label>{{ t('answerRoute') }}</label><el-select v-model="route" :aria-label="t('answerRoute')"><el-option v-for="option in ['auto', 'narrative', 'fact', 'mixed'] as const" :key="option" :value="option" :label="t(option)" /></el-select><template v-if="route !== 'fact'"><label>{{ t('versionScope') }}</label><el-select v-model="version" :aria-label="t('versionScope')"><el-option value="current" :label="t('currentVersions')" /><el-option value="history" :label="t('historicalVersions')" /><el-option value="all" :label="t('allVersions')" /></el-select></template></div></el-popover><span v-if="route !== 'fact'" class="composer-version">{{ versionText }}</span></div><button v-if="loading" type="button" class="send-question" :aria-label="text('停止等待', 'Stop waiting')" @click="stop"><Square :size="15" fill="currentColor" /></button><button v-else type="submit" class="send-question" :disabled="!spaceId || !question.trim()" :aria-label="t('ask')"><ArrowUp :size="18" /></button></div>
+        <el-input ref="input" v-model="question" type="textarea" :autosize="{ minRows: floating ? 1 : 2, maxRows: 6 }" maxlength="4000" resize="none" :disabled="!spaceId" :aria-label="t('query')" :placeholder="text('提出你的问题，例如：这项制度有哪些要求？', 'Ask a question, for example: What does this policy require?')" @keydown="onKey" />
+        <div class="composer-toolbar">
+          <div class="composer-options">
+            <button type="button" :disabled="!spaceId" :title="t('upload')" :aria-label="t('upload')" @click="emit('upload')"><Plus :size="17" /></button>
+            <el-popover v-model:visible="scopeOpen" trigger="click" :width="320" placement="top-start" popper-class="knowledge-scope-popover">
+              <template #reference><button type="button" class="scope-toggle" :aria-label="t('answerRoute')" :aria-expanded="scopeOpen"><SlidersHorizontal :size="14" /><span>{{ routeText }}</span><ChevronDown :size="12" /></button></template>
+              <div class="inquiry-scope-form">
+                <fieldset class="scope-modes"><legend>{{ t('answerRoute') }}</legend><label v-for="mode in modes" :key="mode.value" class="scope-mode" :class="{ selected: route === mode.value }"><input v-model="route" type="radio" name="knowledge-answer-mode" :value="mode.value" /><span><strong>{{ t(mode.value) }}</strong><small>{{ mode.description }}</small></span><Check v-if="route === mode.value" :size="16" aria-hidden="true" /></label></fieldset>
+                <fieldset v-if="route !== 'fact'" class="scope-versions"><legend>{{ t('versionScope') }}</legend><div class="scope-version-options"><label v-for="option in ['current', 'history', 'all'] as const" :key="option" :class="{ selected: version === option }"><input v-model="version" type="radio" name="knowledge-version-scope" :value="option" /><span>{{ t(option === 'current' ? 'currentVersions' : option === 'history' ? 'historicalVersions' : 'allVersions') }}</span></label></div></fieldset>
+              </div>
+            </el-popover>
+            <span v-if="route !== 'fact'" class="composer-version">{{ versionText }}</span>
+          </div>
+          <button v-if="loading" type="button" class="send-question" :aria-label="text('停止等待', 'Stop waiting')" @click="stop"><Square :size="15" fill="currentColor" /></button><button v-else type="submit" class="send-question" :disabled="!spaceId || !question.trim()" :aria-label="t('ask')"><ArrowUp :size="18" /></button>
+        </div>
       </form>
       <p class="composer-hint">{{ text('回答基于所选知识库与可访问的业务事实，请结合引用核对。', 'Answers use this knowledge space and accessible business facts. Check the cited evidence.') }}</p>
     </div>
@@ -119,9 +145,25 @@ defineExpose({ reset, showRecord, focus: () => input.value?.focus() });
 <style scoped>
 .knowledge-conversation { display: flex; flex: 1; flex-direction: column; min-height: 0; min-width: 0; background: var(--el-bg-color); }
 .conversation-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--spacing-md); padding: var(--spacing-lg) var(--spacing-xl); min-height: 28px; flex-shrink: 0; font-size: var(--text-sm); color: var(--el-text-color-secondary); }
-.conversation-heading > span, .conversation-heading > button { display: flex; gap: var(--spacing-sm); align-items: center; min-width: 0; }
-.conversation-heading > button { border: 0; background: transparent; color: inherit; font: inherit; font-size: var(--text-xs); cursor: pointer; max-width: 52%; }
-.conversation-heading > button > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.conversation-heading > span, .conversation-heading-actions, .conversation-heading-actions > button { display: flex; gap: var(--spacing-sm); align-items: center; min-width: 0; }
+.conversation-heading > span { flex-shrink: 0; }
+.conversation-heading-actions { max-width: 60%; }
+.conversation-heading-actions > button { border: 0; background: transparent; color: inherit; font: inherit; font-size: var(--text-xs); cursor: pointer; }
+.conversation-space > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.conversation-space > svg { flex-shrink: 0; }
+.inquiry-fold { flex-shrink: 0; justify-content: center; width: 28px; height: 28px; border-radius: var(--radius-sm); }
+.inquiry-fold:hover { background: var(--el-fill-color-light); }
+.knowledge-conversation.floating { position: absolute; z-index: 12; inset-inline-end: var(--page-gutter); bottom: var(--spacing-lg); width: 44px; height: 44px; flex: none; background: transparent; }
+.knowledge-conversation.floating.expanded { width: min(660px, calc(100% - 2 * var(--page-gutter))); height: auto; max-height: min(640px, calc(100% - var(--spacing-2xl))); border: 1px solid var(--el-border-color); border-radius: var(--radius-lg); background: var(--el-bg-color); box-shadow: var(--elevation-overlay); overflow: hidden; }
+.inquiry-launcher { display: grid; place-items: center; position: relative; flex-shrink: 0; width: 44px; height: 44px; padding: 0; border: 1px solid color-mix(in srgb, var(--on-primary) 22%, var(--el-color-primary)); border-radius: var(--radius-full); background: var(--el-color-primary); color: var(--on-primary); box-shadow: 0 0 0 2px color-mix(in srgb, var(--el-bg-color) 88%, transparent), 0 6px 18px color-mix(in srgb, var(--el-color-primary) 34%, rgba(0, 0, 0, .2)); cursor: pointer; transition: background-color var(--transition-fast), transform var(--transition-fast); }
+.inquiry-launcher:hover { background: var(--brand-primary-hover); transform: translateY(-1px); }
+.launcher-working { position: absolute; top: 2px; right: 2px; width: 7px; height: 7px; border: 2px solid var(--el-bg-color); border-radius: var(--radius-full); background: var(--el-color-success); }
+.floating .conversation-heading { padding: var(--spacing-sm) var(--spacing-lg); border-bottom: 1px solid var(--el-border-color-lighter); }
+.floating .conversation-scroll { flex: 0 1 auto; padding: var(--spacing-lg); }
+.floating .composer-area { padding: var(--spacing-md); }
+.floating .composer-hint { margin-bottom: 0; }
+.floating .inquiry-question { font-size: var(--text-sm); }
+.floating .inquiry-answer { margin-top: var(--spacing-md); }
 .conversation-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--spacing-xl); display: flex; flex-direction: column; }
 .conversation-welcome { width: 100%; max-width: 720px; margin: auto; padding-block: var(--spacing-2xl); box-sizing: border-box; }
 .welcome-mark { color: var(--brand-link, var(--el-color-primary)); margin-bottom: var(--spacing-lg); }
@@ -168,12 +210,31 @@ defineExpose({ reset, showRecord, focus: () => input.value?.focus() });
 .composer-options > button { display: inline-flex; align-items: center; justify-content: center; gap: var(--spacing-xs); padding: var(--spacing-xs); min-height: 28px; min-width: 28px; border: 0; border-radius: var(--radius-sm); background: transparent; font: inherit; font-size: var(--text-xs); color: var(--el-text-color-secondary); cursor: pointer; }
 .composer-options > button:hover { background: var(--el-fill-color-light); }
 .composer-version { color: var(--el-text-color-placeholder); font-size: var(--text-xs); white-space: nowrap; }
+:global(html:root .el-popover.knowledge-scope-popover) { box-sizing: border-box; max-width: calc(100vw - var(--spacing-xl)); max-height: calc(100dvh - var(--spacing-2xl)); overflow-y: auto; padding: var(--spacing-md); border-radius: var(--radius-md); }
+.inquiry-scope-form { display: flex; flex-direction: column; gap: var(--spacing-lg); }
+.inquiry-scope-form fieldset { min-width: 0; padding: 0; margin: 0; border: 0; }
+.inquiry-scope-form legend { margin-bottom: var(--spacing-sm); padding: 0 var(--spacing-sm); color: var(--el-text-color-secondary); font-size: var(--text-xs); line-height: var(--leading-base); }
+.scope-modes { display: flex; flex-direction: column; gap: var(--spacing-xs); }
+.scope-mode { position: relative; display: flex; align-items: center; gap: var(--spacing-sm); min-height: 48px; padding: var(--spacing-sm); border-radius: var(--radius-sm); cursor: pointer; }
+.scope-mode > span { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 2px; }
+.scope-mode strong { color: var(--el-text-color-primary); font-size: var(--text-sm); font-weight: var(--font-medium); line-height: var(--leading-base); }
+.scope-mode small { color: var(--el-text-color-secondary); font-size: var(--text-xs); line-height: var(--leading-base); }
+.scope-mode > svg { flex-shrink: 0; color: var(--el-color-primary); }
+.scope-mode:hover { background: var(--shell-panel-hover, var(--el-fill-color-light)); }
+.scope-mode.selected { background: var(--shell-panel-selected, var(--el-fill-color)); }
+.inquiry-scope-form input[type=radio] { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.inquiry-scope-form label:focus-within { outline: 2px solid var(--el-color-primary); outline-offset: 1px; }
+.inquiry-scope-form .scope-versions { padding-top: var(--spacing-md); border-top: 1px solid var(--el-border-color-lighter); }
+.scope-versions legend { float: left; width: 100%; box-sizing: border-box; }
+.scope-version-options { clear: both; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--spacing-xs); padding: var(--spacing-xs); background: var(--el-fill-color-light); border-radius: var(--radius-sm); }
+.scope-version-options label { position: relative; display: flex; align-items: center; justify-content: center; min-height: 30px; padding-inline: var(--spacing-xs); color: var(--el-text-color-secondary); font-size: var(--text-xs); line-height: var(--leading-base); text-align: center; border-radius: var(--radius-xs); cursor: pointer; }
+.scope-version-options label.selected { background: var(--el-bg-color); color: var(--el-text-color-primary); box-shadow: var(--el-box-shadow-lighter); }
 .send-question { width: 32px; height: 32px; border-radius: var(--radius-full, 50%); border: 0; display: flex; align-items: center; justify-content: center; background: var(--el-text-color-primary); color: var(--el-bg-color); cursor: pointer; flex-shrink: 0; }
 .send-question:disabled { opacity: .3; cursor: not-allowed; }
 .composer-hint { margin: var(--spacing-sm) 0 0; text-align: center; font-size: var(--text-xs); color: var(--el-text-color-secondary); line-height: var(--leading-base); }
 button:focus-visible, summary:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 2px; }
 @keyframes inquiry-pulse { 50% { opacity: .35; } }
-@media (prefers-reduced-motion: reduce) { .working-dot { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .working-dot { animation: none; } .inquiry-launcher { transition: none; } .inquiry-launcher:hover { transform: none; } }
 @container (max-width: 900px) { .knowledge-starters { grid-template-columns: 1fr; } .knowledge-starters > button { display: grid; grid-template-columns: 20px 1fr; column-gap: var(--spacing-md); } .knowledge-starters svg { grid-row: span 2; margin: 0; } .conversation-welcome h1 { font-size: var(--text-2xl); } }
 @container (max-width: 540px) { .conversation-heading { padding-inline: var(--spacing-lg); } .conversation-scroll { padding: var(--spacing-lg); } .composer-area { padding-inline: var(--spacing-lg); } .composer-version { display: none; } }
 </style>

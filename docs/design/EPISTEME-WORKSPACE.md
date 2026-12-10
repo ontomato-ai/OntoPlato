@@ -17,7 +17,7 @@ The default route opens the inquiry. Existing `view`, `documentId`, `passageId` 
 
 The application column uses the existing panel surface and a compact identity. The inquiry is a continuous reading surface, with a restrained welcome, three actionable task starters and a bottom composer. There is one primary submit action. Source references use small numbered controls rather than repeating long document titles beneath every sentence.
 
-The working panel has a thin shared boundary, compact title and expand/close controls. Expanding gives the panel the main area; closing returns to the preserved inquiry. On narrow widths the working surface takes the main area automatically, and the application column opens as an overlay. The main question remains mounted while a source is inspected.
+The working panel fills the main area, with a compact title and a return-to-inquiry control. The inquiry folds into a lower-right button using the shared floating composer visual language. Opening it reveals the preserved inquiry and composer above the page bottom; folding it preserves the draft and pending response without reserving page space. Selecting another workspace folds it again. On narrow widths the application column opens as an overlay. The main question remains mounted while a source is inspected. Answer modes use radio rows with brief descriptions; document version scope is a separate segmented choice.
 
 Use the existing source reader, document graph, review component and governance surfaces. Do not duplicate their mutation logic or move permission checks into the composition layer.
 
@@ -30,7 +30,7 @@ Task starters open actual workspaces or the document upload dialog. They do not 
 ## Acceptance
 
 - New entry opens an inquiry; deep links still identify the same source and version.
-- A draft and answer survive opening, expanding and closing a working panel.
+- A draft and answer survive opening and closing a working panel and folding the floating inquiry.
 - Changing knowledge space clears the previous inquiry and cancels its pending client request.
 - The current scope and answer mode remain visible near the question.
 - History and answer failures offer recovery; insufficient evidence stays explicit.

@@ -57,11 +57,17 @@ describe("Episteme user workflows", () => {
     await flushPromises();
     expect(router.currentRoute.value.query.view).toBe("documents");
     expect(wrapper!.get(".document-title").text()).toBe("Inspection guide");
-    await wrapper!.get('button[aria-label="Expand workspace"]').trigger("click");
+    expect(chat.get("form").isVisible()).toBe(false);
+    await chat.get('button[aria-label="Open knowledge inquiry"]').trigger("click");
+    expect(chat.get("form").isVisible()).toBe(true);
+    expect((chat.get("textarea").element as HTMLTextAreaElement).value).toBe("Check the inspection evidence");
+    wrapper!.getComponent(KnowledgeWorkspaceNav).vm.$emit("navigate", "search");
+    await flushPromises();
+    expect(chat.get("form").isVisible()).toBe(false);
     await wrapper!.get('button[aria-label="Return to inquiry"]').trigger("click");
     await flushPromises();
     expect(router.currentRoute.value.query.view).toBeUndefined();
-    expect(wrapper!.find(".workspace-expanded").exists()).toBe(false);
+    expect(chat.get("form").isVisible()).toBe(true);
     expect((chat.get("textarea").element as HTMLTextAreaElement).value).toBe("Check the inspection evidence");
   });
 
