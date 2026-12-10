@@ -336,17 +336,6 @@ public class AuthorizationPolicies {
             int operationCount,
             List<ManagementGroupOperation> operations) {}
 
-    public void grantManagementGroup(SubjectContext ctx, String policyId, String groupId, ManagementOperations.Access access) {
-        requireManagement(ctx, CHANGE);
-        operations.requireGroupGrant(groupId, access);
-        store.grantManagementGroup(ctx.identity().domainId(), policyId, groupId, access);
-    }
-
-    public void revokeManagementGroup(SubjectContext ctx, String policyId, String groupId) {
-        requireManagement(ctx, CHANGE);
-        store.revokeManagementGroup(ctx.identity().domainId(), policyId, groupId);
-    }
-
     public record SubjectPolicyGrants(List<ManagementGroupGrant> managementGroups,
                                       List<ObjectGrant> objectGrants) {}
 
@@ -424,29 +413,14 @@ public class AuthorizationPolicies {
     @Transactional
     public void replaceManagementGroups(SubjectContext ctx, String policyId, Map<String, ManagementOperations.Access> groups) {
         requireManagement(ctx, CHANGE);
-        groups.forEach(operations::requireGroupGrant);
-        applyManagementGroups(ctx.identity().domainId(), policyId, groups);
-    }
-
-    @Transactional
-    public void replaceManagementGroups(SubjectContext ctx, String policyId, List<ManagementGroupGrant> grants) {
-        requireManagement(ctx, CHANGE);
-        var desired = new LinkedHashMap<String, ManagementOperations.Access>();
-        for (var grant : grants) {
-            if (grant == null) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Management group grant is required.");
-            }
+        for (var entry : groups.entrySet()) {
             try {
-                operations.requireGroupGrant(grant.groupId(), grant.access());
+                operations.requireGroupGrant(entry.getKey(), entry.getValue());
             } catch (IllegalArgumentException invalid) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, invalid.getMessage(), invalid);
             }
-            if (desired.putIfAbsent(grant.groupId(), grant.access()) != null) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        "Duplicate group_id " + grant.groupId() + " for policy_id " + policyId);
-            }
         }
-        applyManagementGroups(ctx.identity().domainId(), policyId, desired);
+        applyManagementGroups(ctx.identity().domainId(), policyId, groups);
     }
 
     /** Restores the complete group grant set for a saved management policy in the caller's transaction. */

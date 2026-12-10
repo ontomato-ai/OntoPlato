@@ -76,6 +76,5 @@ public class AuthorizationSchemaUpgrade implements DataEngineMigration {
                     FOREIGN KEY (domain_id, policy_id) REFERENCES sys_post(domain_id, id) ON DELETE CASCADE
                 )
                 """);
-        jdbc.execute("DROP TABLE IF EXISTS management_policy_operation");
     }
 }

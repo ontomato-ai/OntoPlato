@@ -151,20 +151,15 @@ class AuthorizationPoliciesTest {
         verify(store).grantManagementGroup(DOMAIN, POLICY, "authorization", ManagementOperations.Access.CHANGE);
         verify(store, never()).revokeManagementGroup(DOMAIN, POLICY, "authorization");
 
-        assertThrows(IllegalArgumentException.class,
+        assertEquals(HttpStatus.BAD_REQUEST, assertThrows(ResponseStatusException.class,
                 () -> policies.replaceManagementGroups(adminCtx, POLICY,
-                        Map.of("unknown-group", ManagementOperations.Access.READ)));
-        assertThrows(IllegalArgumentException.class,
+                        Map.of("unknown-group", ManagementOperations.Access.READ))).getStatusCode());
+        assertEquals(HttpStatus.BAD_REQUEST, assertThrows(ResponseStatusException.class,
                 () -> policies.replaceManagementGroups(adminCtx, POLICY,
-                        Map.of("mcp", ManagementOperations.Access.CHANGE)));
-        assertThrows(IllegalArgumentException.class,
+                        Map.of("mcp", ManagementOperations.Access.CHANGE))).getStatusCode());
+        assertEquals(HttpStatus.BAD_REQUEST, assertThrows(ResponseStatusException.class,
                 () -> policies.replaceManagementGroups(adminCtx, POLICY,
-                        Map.of("production-environment", ManagementOperations.Access.READ)));
-        var duplicate = assertThrows(ResponseStatusException.class,
-                () -> policies.replaceManagementGroups(adminCtx, POLICY, List.of(
-                        new ManagementGroupGrant("authorization", ManagementOperations.Access.READ),
-                        new ManagementGroupGrant("authorization", ManagementOperations.Access.CHANGE))));
-        assertEquals(HttpStatus.BAD_REQUEST, duplicate.getStatusCode());
+                        Map.of("production-environment", ManagementOperations.Access.READ))).getStatusCode());
 
         var forbidden = assertThrows(ResponseStatusException.class,
                 () -> policies.replaceManagementGroups(readOnlyCtx, POLICY,

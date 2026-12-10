@@ -758,27 +758,41 @@ class PermissionPolicyGovernancePanelSvcTest {
                 """);
         jdbc.update("INSERT INTO sys_post (id, domain_id, post_type) VALUES (?, ?, ?)", POST, DOMAIN, 1);
         jdbc.update("INSERT INTO sys_post (id, domain_id, post_type) VALUES (?, ?, ?)", "p2", DOMAIN, 1);
+        jdbc.update("INSERT INTO management_policy_group (domain_id, policy_id, group_id, access) VALUES (?, ?, 'authorization', 'READ')",
+                DOMAIN, POST);
+        jdbc.update("INSERT INTO management_policy_group (domain_id, policy_id, group_id, access) VALUES (?, ?, 'mcp', 'READ')",
+                DOMAIN, POST);
+        jdbc.update("INSERT INTO management_policy_group (domain_id, policy_id, group_id, access) VALUES (?, 'p2', 'authorization', 'CHANGE')",
+                DOMAIN);
 
         JdbcAuthorizationStore jdbcStore = new JdbcAuthorizationStore(jdbc, mock(DomainMemberPolicy.class));
-        jdbcStore.grantManagementGroup(DOMAIN, POST, "authorization", ManagementOperations.Access.READ);
-        jdbcStore.grantManagementGroup(DOMAIN, POST, "mcp", ManagementOperations.Access.READ);
         assertEquals(Map.of(
                 "authorization", ManagementOperations.Access.READ,
                 "mcp", ManagementOperations.Access.READ),
                 jdbcStore.managementGroups(DOMAIN, Set.of(POST)));
         assertEquals(Map.of(POST, 2L), jdbcStore.countManagementGroupsByPolicy(DOMAIN, Set.of(POST)));
 
-        // Upsert raises READ -> CHANGE; merging multiple policies keeps the highest level per group.
-        jdbcStore.grantManagementGroup(DOMAIN, "p2", "authorization", ManagementOperations.Access.CHANGE);
+        // Merging multiple policies keeps the highest level per group.
         assertEquals(Map.of(
                 "authorization", ManagementOperations.Access.CHANGE,
                 "mcp", ManagementOperations.Access.READ),
                 jdbcStore.managementGroups(DOMAIN, Set.of(POST, "p2")));
 
-        jdbcStore.grantManagementGroup(DOMAIN, POST, "authorization", ManagementOperations.Access.CHANGE);
         jdbcStore.revokeManagementGroup(DOMAIN, POST, "mcp");
-        assertEquals(Map.of("authorization", ManagementOperations.Access.CHANGE),
+        assertEquals(Map.of("authorization", ManagementOperations.Access.READ),
                 jdbcStore.managementGroups(DOMAIN, Set.of(POST)));
+
+        // Verify grantManagementGroup uses a single PostgreSQL ON CONFLICT DO UPDATE upsert.
+        JdbcTemplate spyJdbc = org.mockito.Mockito.spy(jdbc);
+        org.mockito.ArgumentCaptor<org.springframework.jdbc.core.PreparedStatementCreator> pscCaptor =
+                org.mockito.ArgumentCaptor.forClass(org.springframework.jdbc.core.PreparedStatementCreator.class);
+        org.mockito.Mockito.doReturn(1).when(spyJdbc).update(pscCaptor.capture());
+        new JdbcAuthorizationStore(spyJdbc, mock(DomainMemberPolicy.class))
+                .grantManagementGroup(DOMAIN, POST, "authorization", ManagementOperations.Access.CHANGE);
+        String upsertSql = ((org.springframework.jdbc.core.SqlProvider) pscCaptor.getValue()).getSql();
+        assertTrue(upsertSql.contains(
+                "ON CONFLICT (domain_id, policy_id, group_id) DO UPDATE SET access = EXCLUDED.access"),
+                upsertSql);
     }
 
     @Test

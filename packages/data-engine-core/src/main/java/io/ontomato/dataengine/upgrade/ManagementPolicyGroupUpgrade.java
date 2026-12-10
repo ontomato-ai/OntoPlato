@@ -4,7 +4,7 @@ import io.ontomato.dataengine.migration.DataEngineMigration;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
-/** Replaces per-operation management policy rows with group-level management grants on existing development databases. */
+/** Ensures the group-level management policy table exists on existing databases without dropping legacy tables. */
 @Component
 public record ManagementPolicyGroupUpgrade(JdbcTemplate jdbc) implements DataEngineMigration {
     @Override

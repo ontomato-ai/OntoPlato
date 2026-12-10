@@ -412,18 +412,11 @@ public class JdbcAuthorizationStore {
     public void grantManagementGroup(String domainId, String policyId, String groupId, ManagementOperations.Access access) {
         requireManagementPolicy(domainId, policyId);
         SystemUtils.assertParamNotEmpty(groupId, "groupId");
-        var params = Map.of("domain", domainId, "policy", policyId, "group", groupId, "access", access.name());
-        int updated = jdbc.update("""
-                UPDATE management_policy_group
-                SET access = :access
-                WHERE domain_id = :domain AND policy_id = :policy AND group_id = :group
-                """, params);
-        if (updated == 0) {
-            jdbc.update("""
-                    INSERT INTO management_policy_group (domain_id, policy_id, group_id, access)
-                    VALUES (:domain, :policy, :group, :access)
-                    """, params);
-        }
+        jdbc.update("""
+                INSERT INTO management_policy_group (domain_id, policy_id, group_id, access)
+                VALUES (:domain, :policy, :group, :access)
+                ON CONFLICT (domain_id, policy_id, group_id) DO UPDATE SET access = EXCLUDED.access
+                """, Map.of("domain", domainId, "policy", policyId, "group", groupId, "access", access.name()));
     }
 
     public void revokeManagementGroup(String domainId, String policyId, String groupId) {

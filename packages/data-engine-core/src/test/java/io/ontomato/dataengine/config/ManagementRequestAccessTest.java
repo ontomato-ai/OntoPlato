@@ -355,6 +355,16 @@ class ManagementRequestAccessTest {
         when(policyRows.getById("data")).thenReturn(data);
         body(withJson(post(path), "{\"policyId\":\"data\"}"), 200);
         verify(dataRules).queryList(any());
+
+        // Management replace endpoint rejects duplicate group IDs and invalid groups with 400 at the HTTP boundary.
+        body(withJson(post("/platform/governance/policy-configuration/management/replace"), """
+                {"policyId":"policy","groups":[
+                  {"groupId":"authorization","access":"READ"},
+                  {"groupId":"authorization","access":"CHANGE"}]}
+                """), 400);
+        body(withJson(post("/platform/governance/policy-configuration/management/replace"), """
+                {"policyId":"policy","groups":[{"groupId":"unknown-group","access":"READ"}]}
+                """), 400);
     }
 
     @Test

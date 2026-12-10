@@ -24,19 +24,14 @@ public final class ManagementOperations {
         }
 
         public static Access max(Access first, Access second) {
-            if (first == null) return second;
-            if (second == null) return first;
             return first == CHANGE || second == CHANGE ? CHANGE : READ;
         }
 
         public static Access parse(String value) {
-            if (value == null || value.isBlank()) {
-                throw new IllegalArgumentException("Management access level is required");
-            }
             return switch (value) {
                 case "READ" -> READ;
                 case "CHANGE" -> CHANGE;
-                default -> throw new IllegalArgumentException("Unknown management access level: " + value);
+                case null, default -> throw new IllegalArgumentException("Unknown management access level: " + value);
             };
         }
     }
@@ -55,7 +50,7 @@ public final class ManagementOperations {
 
     public record Group(String groupId, List<Access> levels, List<Operation> operations) {
         public boolean supports(Access access) {
-            return access != null && levels.contains(access);
+            return levels.contains(access);
         }
 
         public boolean supportsRead() {
@@ -72,16 +67,6 @@ public final class ManagementOperations {
 
         public Access highestAccess() {
             return supportsChange() ? Access.CHANGE : Access.READ;
-        }
-
-        public Set<String> operationIdsFor(Access grantedAccess) {
-            var ids = new LinkedHashSet<String>();
-            for (var operation : operations) {
-                if (grantedAccess.satisfies(operation.access())) {
-                    ids.add(operation.id());
-                }
-            }
-            return Set.copyOf(ids);
         }
 
         public Set<String> readOperationIds() {
@@ -182,12 +167,6 @@ public final class ManagementOperations {
             Map<String, Access> grants,
             List<LegacyChangeImpliesRead> changeImpliesRead,
             List<LegacyReconfigurationRequired> reconfigurationRequired) {}
-
-    public boolean allows(String operationId, Map<String, Access> groupGrants) {
-        var operation = require(operationId);
-        var granted = groupGrants.get(operation.group());
-        return granted != null && granted.satisfies(operation.access());
-    }
 
     /**
      * Converts a policy's legacy per-operation IDs into function-group grants under the non-widening rule:
