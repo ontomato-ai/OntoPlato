@@ -229,7 +229,7 @@ async function executeWrite(operation: BoundOperation, host: PanelOperationHost,
         data = runtimeJsonObjectSchema.parse(JSON.parse(response.text));
       } else {
         const envelope = await ownerPost(host, request.path, body, ownerEnvelopeSchema,
-          operation.requestErrorKey && operation.text(host.locale, operation.requestErrorKey, { path: request.path }));
+          operation.requestErrorKey && operation.text(host.locale, operation.requestErrorKey, { path: request.path }), request.validationErrorStatus);
         if (!envelope.success) return ownerWriteFailure(envelope, request.failureCode, operation.text(host.locale, request.failureKey));
         data = runtimeJsonObjectSchema.parse(envelope.data ?? {});
       }

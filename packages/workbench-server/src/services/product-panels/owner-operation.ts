@@ -48,6 +48,7 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
   request?: {
     path: string;
     transport?: "productOwner";
+    validationErrorStatus?: 400;
     dataSchema?: RuntimeJsonObject;
     targetField?: string;
     optionField?: string;
