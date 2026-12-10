@@ -75,7 +75,7 @@ vi.mock("../../../utils/backend-client", async original => ({
 import { createProductPanelReadAdapter, createProductProjectionReadAdapter } from "../catalog-reads";
 
 
-const { productCatalogServerOperations } = await import("../catalog-operations");
+const { panelServerOperation } = await import("../server-operations");
 
 const owner = { domainId: "domain-1", userId: "user-1" };
 const viewer = {
@@ -416,8 +416,8 @@ describe("createProductPanelReadAdapter", () => {
   });
 
   it("supports optional template flag on productPanels.copy and guards productPanels.delete availability", async () => {
-    const copyOp = productCatalogServerOperations.find(op => op.handlerRef === "productPanels.copy");
-    const deleteOp = productCatalogServerOperations.find(op => op.handlerRef === "productPanels.delete");
+    const copyOp = panelServerOperation("productPanels.copy");
+    const deleteOp = panelServerOperation("productPanels.delete");
     expect(copyOp).toBeDefined();
     expect(deleteOp).toBeDefined();
 

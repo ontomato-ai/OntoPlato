@@ -51,7 +51,6 @@ vi.mock("../current", async importOriginal => ({
   saveCurrentProjection: vi.fn(),
 }));
 
-import { productCatalogServerOperations } from "../catalog-operations";
 import { fieldPatterns } from "../catalog-form-input";
 import { panelServerOperation } from "../server-operations";
 import { currentProductUsedBy } from "../catalog";
@@ -74,7 +73,8 @@ const impactHost: PanelOperationHost = {
 const targetInfo = (objectType: string, primaryKey: string, label: string) => ({ target: { objectType, primaryKey }, label });
 
 async function inspectDelete(collection: string, objectType: string, primaryKey: string) {
-  const handler = productCatalogServerOperations.find(op => op.handlerRef === `${collection}.delete`)!;
+  const handler = panelServerOperation(`${collection}.delete`);
+  if (handler.effect !== "write") throw new Error("Expected a write");
   const result = await handler.inspectImpact!.inspect(impactHost, [{
     target: { kind: "object", objectType, primaryKey }, input: { revision: 2 },
   }]);
@@ -357,7 +357,7 @@ it("returns localized constraint messages for overlong panel fields and missing 
     content: { html: "<div></div>", module: 'import { mountPanel } from "@ontomato/sdk/panel"; await mountPanel({});' },
     manifest: { state: {}, members: {} },
   } as never);
-  const panelSave = productCatalogServerOperations.find(op => op.handlerRef === `${PRODUCT_PANEL}.save`)!;
+  const panelSave = panelServerOperation(`${PRODUCT_PANEL}.save`);
   if (panelSave.kind !== "form.save") throw new Error("Expected a form save");
   const overlongPanel = await panelSave.execute(zhHost, { kind: "object", objectType: PRODUCT_PANEL, primaryKey: "p-long" }, {
     revision: 1,
@@ -384,7 +384,7 @@ it("returns localized constraint messages for overlong panel fields and missing 
     name: "Demo", description: "", visibility: "private", componentId: "@ontomato/sdk:ObjectList",
     inputs: {}, outputs: {}, config: {}, data: {},
   }));
-  const projSave = productCatalogServerOperations.find(op => op.handlerRef === `${PRODUCT_PROJECTION}.save`)!;
+  const projSave = panelServerOperation(`${PRODUCT_PROJECTION}.save`);
   if (projSave.kind !== "form.save") throw new Error("Expected a form save");
   const missingComponent = await projSave.execute(zhHost, { kind: "object", objectType: PRODUCT_PROJECTION, primaryKey: "pr-no-comp" }, {
     revision: 1,
@@ -407,7 +407,7 @@ it("returns localized constraint messages for overlong panel fields and missing 
 });
 
 it("exposes a form field lookup failure while refusing invalid values without writing", async () => {
-  const save = productCatalogServerOperations.find(op => op.handlerRef === `${PRODUCT_PANEL}.save`)!;
+  const save = panelServerOperation(`${PRODUCT_PANEL}.save`);
   if (save.kind !== "form.save") throw new Error("Expected a form save");
   const error = new HttpError(503, "Panel form facts are unavailable", "PRODUCT_GOVERNANCE_UNAVAILABLE");
   vi.mocked(readCurrentPanel).mockRejectedValueOnce(error);
