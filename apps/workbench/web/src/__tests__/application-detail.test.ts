@@ -47,13 +47,14 @@ const objectTypes = Object.fromEntries(
       ...entry,
       operations: entry.operations?.map((id) => {
         const form = id.endsWith(".save") || id.endsWith(".create");
+        const untargeted = id === "permissionPolicies.changeObjectPermission";
         return {
           id,
           kind: form ? "form.save" : "action",
           effect: "write",
           batch: false,
           inputSchema: {},
-          target: form ? { source: "draft" } : { source: "input", input: "target" },
+          target: form ? { source: "draft" } : untargeted ? { source: "none" } : { source: "input", input: "target" },
         };
       }),
     }),

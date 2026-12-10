@@ -24,6 +24,7 @@ const TABS = [
   { key: "definition", label: "definition" },
   { key: "derived", label: "derived" },
   { key: "code", label: "code" },
+  { key: "permissions", label: "permissions" },
 ];
 
 const ActionDetail = {

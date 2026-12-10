@@ -8,6 +8,19 @@ import { registerApplicationPanelUsesRequestSchema } from "./product-panels";
 
 export { applicationCatalogueEntriesSchema } from "./product-catalogue-values";
 
+const domainWideEntrySchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  open: z.boolean(),
+}).strict();
+
+const domainWideSummarySchema = z.object({
+  state: z.enum(["all", "partial", "none"]),
+  openCount: z.number().int().nonnegative(),
+  totalCount: z.number().int().nonnegative(),
+  entries: z.array(domainWideEntrySchema),
+}).strict();
+
 const summary = applicationMetadataSchema.pick({ names: true, descriptions: true, icon: true }).extend({
   id: productCurrentIdParamsSchema.shape.id,
   source: z.enum(["builtin", "domain"]),
@@ -18,6 +31,7 @@ const summary = applicationMetadataSchema.pick({ names: true, descriptions: true
   allowStandalone: z.boolean(),
   updatedAt: z.string().optional(),
   ownerName: z.string().optional(),
+  domainWide: domainWideSummarySchema.optional(),
 });
 
 export const applicationCatalogueQueryResultSchema = z.object({

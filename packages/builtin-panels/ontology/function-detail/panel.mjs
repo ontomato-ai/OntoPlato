@@ -11,11 +11,6 @@ const CATALOG_PATH = "/ontology/assets/functions";
 const FUNCTION = "platform:Function";
 const EXPLANATION_POLL_MS = 3000;
 
-const TABS = [
-  { key: "definition", label: "tab.definition" },
-  { key: "code", label: "tab.code" },
-];
-
 function serializeFiles(files) {
   if (!Array.isArray(files)) return "";
   return JSON.stringify(
@@ -84,6 +79,11 @@ await mountPanel({
     const canShowCodeExplanation = computed(
       () => detailReady.value && Boolean(currentOperation.value) && !isProductOperation.value,
     );
+    const tabs = computed(() => [
+      { key: "definition", label: "tab.definition" },
+      ...(canShowCodeExplanation.value ? [{ key: "code", label: "tab.code" }] : []),
+      { key: "permissions", label: "tab.permissions" },
+    ]);
     const filesEditable = computed(() => {
       if (!formMounted.value) return false;
       const handle = instance.forms.handle("definition");
@@ -211,7 +211,7 @@ await mountPanel({
     watch(
       isProductOperation,
       (isProduct) => {
-        if (isProduct && activeTab.value !== "definition") {
+        if (isProduct && activeTab.value === "code") {
           activeTab.value = "definition";
         }
       },
@@ -296,7 +296,7 @@ await mountPanel({
 
     return {
       t,
-      tabs: TABS,
+      tabs,
       activeTab,
       selectedKey,
       isCreate,

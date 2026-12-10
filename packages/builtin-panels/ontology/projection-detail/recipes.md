@@ -7,16 +7,16 @@
 - 单行 `<page-header>`：
   - **查看态**：左侧「返回投影」返回 `/ontology/projections` + 投影名称与共享范围状态（`headerTitle`）；右侧主按钮「编辑」（仅可编辑时显示）+「更多」菜单（含复制、删除；所属类可通过定义中的真实类引用到达）。
   - **编辑态**：右侧收口为单一「取消／保存」退出与提交动作（由 `usePanelFormDraft("form")` 驱动脏态与保存，取消在有未保存改动时走统一离开确认弹窗，不再与放弃按钮重复出现）。
-- 地址深链携带视图与模式状态：`selected`、`tab`（`overview` / `definition` / `usage` / `grants`）、`detailMode`（默认 `"view"`，可切 `"edit"`；从目录点行进入不带 `detailMode`，自动回到查看态）。弹窗状态（`copyDialog`、`grantDialog` 等）为公开状态（`deepLink: false`），智能体可读可改但不写入地址。
+- 地址深链携带视图与模式状态：`selected`、`tab`（`overview` / `definition` / `usage` / `permissions`）、`detailMode`（默认 `"view"`，可切 `"edit"`；从目录点行进入不带 `detailMode`，自动回到查看态）。弹窗状态（`copyDialog` 等）为公开状态（`deepLink: false`），智能体可读可改但不写入地址。
 - 查看态分四个标签：
   - `overview`（概览与预览）：基础属性摘要（`summary`，组件引用可跳转）与原位预览（`preview` 槽位挂载当前选中投影；当投影声明了对象主键或输入端口时，可在预览区输入并按 Enter／点击查看传入临时预览输入）。
   - `definition`（定义与绑定）：数据来处/读法/参数表（`dataList`，来处引用可跳转至能力图谱、对象类、关系类、行动或指标视图）、组件配置表（`configList`）、输入/输出端口表（`inputsList` / `outputsList`）、属主登记的操作表（`operationsList`），以及可展开的完整 JSON 定义（`definitionSummary`）。
   - `usage`（使用方）：列出当前读者可见的使用面板（`usedByList`，点击跳转到面板页），并在存在无权查看的使用面板时提示隐藏数量。
-  - `grants`（权限与共享，仅可编辑时显示）：域内共享开关（`shareEnable` / `shareDisable`）、把投影加进某一份对象策略的区（`grants.title` / `grants.intro`，列为策略 / 权限 / 操作）与行内「从策略中移除」（`grantsList.revoke`），以及先选策略、再用分段控件选 `USE` / `EDIT` 的弹窗（`policyPicker` + `grantVerb` + `grantSubmit`）。
+  - `permissions`（权限，仅 `canViewPermissions` 为真时显示）：统一使用 `ObjectPermissions` 组件（成员 `permissions`，读法 `objectPermissions`，变更操作 `permissionPolicies.changeObjectPermission`），集中查看与管理该投影的本域全员状态、作者/平台内置说明与关联对象策略。
 
 ## 读写都按读者的真实身份
 
-属主在 `record` 读法的 `outputs` 中声明权限与类型结论（`canEdit`、`canGrant`、`canDelete`、`canCopy`、`isBuiltin`、`isChart`、`domainShared`、`revision`、`usedByCount`、`hiddenUsedByCount`）。只读投影隐藏编辑、复制、删除与权限管理入口；缺失、无权限或读取失败均在原位呈现。
+属主在 `record` 读法的 `outputs` 中声明权限与类型结论（`canEdit`、`canViewPermissions`、`canDelete`、`canCopy`、`isBuiltin`、`isChart`、`revision`、`usedByCount`、`hiddenUsedByCount`）。只读投影隐藏编辑、复制与删除入口；缺失、无权限或读取失败均在原位呈现。
 
 ## 编辑投影：只改这次提交的字段
 
@@ -27,15 +27,13 @@
 
 ## 属主登记的操作
 
-五项写操作均绑定在正式操作成员上，作用目标为当前选中的投影（`selected`）：
+三项写操作均绑定在正式操作成员上：
 
 | 成员与操作 | 属主操作 | 输入参数 | 说明 |
 | --- | --- | --- | --- |
 | `copySubmit.copy` | `productProjections.copy` | `{ id, name }` | 复制为一条新的**私有**投影（需具备编辑权且非图投影）；复制成功后仅按属主回执的 `data.id` 切换选中。 |
 | `deleteProjection.delete` | `productProjections.delete` | `{ revision }` | 删除选中投影（入口在页头「更多」菜单与 `page_action` 共用）；由宿主经属主 `inspectImpact` 弹出确认框，列出可见使用面板名称与隐藏引用提示，被任何面板使用时属主拒绝（`PRODUCT_IN_USE`）；删除成功后返回 `/ontology/projections`。 |
-| `grantSubmit.grant` | `productProjections.grant` | `{ policyId, verb: "USE" \| "EDIT" }` | 给所选对象策略授予此投影的使用权或编辑权，两项独立授予。 |
-| `grantsList.revoke` | `productProjections.revoke` | `{ policyId, verb: "USE" \| "EDIT" }` | 撤销授权列表中的所选对象策略的指定权限（域内共享行不可在行内撤销，请使用域内共享开关）。 |
-| `shareEnable.share` / `shareDisable.share` | `productProjections.share` | `{ shared: boolean }` | 开启或关闭此投影的域内使用授权，返回 `{ success: true }`。 |
+| `permissions.change` | `permissionPolicies.changeObjectPermission` | `{ policyId, targetKind, targetKey, level }` | 统一增删改该投影在域内全员策略或普通对象策略中的权限档位。 |
 
 ## 图投影
 

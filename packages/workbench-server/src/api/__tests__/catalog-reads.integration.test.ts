@@ -280,7 +280,7 @@ it("keeps members and editable form values with their current authorized panel",
     primaryKey: "one",
     className: PRODUCT_PANEL,
     label: "Alpha directory",
-    outputs: { canEdit: true, canGrant: true, canDelete: true, isBuiltin: false, revision: 1 },
+    outputs: { canEdit: true, canViewPermissions: true, canDelete: true, isBuiltin: false, revision: 1 },
   });
   expect(z.record(panelManifestSchema.innerType().shape.members).readonly().parse(await adapter.members("one"))).toEqual(manifest.members);
   const sourceFiles = panelReadResultSchemas.panelRecordList.parse(await adapter.sourceFiles("one"));

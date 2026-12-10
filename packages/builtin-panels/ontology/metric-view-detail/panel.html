@@ -246,6 +246,10 @@
       <section v-if="detailReady && activeTab === 'code'" class="mv-detail-section">
         <projection slot="explanation"></projection>
       </section>
+
+      <section v-if="detailReady && activeTab === 'permissions'" class="mv-detail-section" data-tab="permissions">
+        <projection slot="permissions"></projection>
+      </section>
     </div>
 
     <sdk-dialog v-model="dialogOpen" :title="t('metricViews.testTitle')" width="min(920px, calc(100% - 24px))">

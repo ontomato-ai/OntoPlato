@@ -73,13 +73,6 @@ const OWNER_SECTION_BY_KEY = {
   sharing: "execution",
 };
 
-const GRANT_VERBS = new Set(["use", "view", "edit"]);
-const GRANT_DIALOG_RESET = {
-  grantDialog: null,
-  grantPolicy: null,
-  grantPolicyId: null,
-};
-
 function parseAgentAvatar(icon) {
   if (typeof icon !== "string" || !icon.trim()) return DEFAULT_AVATAR;
   try {
@@ -213,7 +206,6 @@ await mountPanel({
       get: () => {
         const raw = values.value.tab;
         if (SECTION_KEYS.includes(raw) && (!creating.value || raw !== "sharing")) return raw;
-        if (raw === "grants" && !creating.value) return "sharing";
         return "basics";
       },
       set: (next) => state.set("tab", SECTION_KEYS.includes(next) ? next : "basics"),
@@ -261,8 +253,7 @@ await mountPanel({
     const headerError = usePanelOutput("header", "errorMessage");
     const agentCategory = usePanelOutput("header", "category");
     const canEditOutput = usePanelOutput("header", "canEdit");
-    const canGrantOutput = usePanelOutput("header", "canGrant");
-    const domainSharedOutput = usePanelOutput("header", "domainShared");
+    const canViewPermissionsOutput = usePanelOutput("header", "canViewPermissions");
     const editFormDraftOutput = usePanelOutput("form", "draft");
     const createFormDraftOutput = usePanelOutput("createForm", "draft");
     const formDraftOutput = computed(() => creating.value ? createFormDraftOutput.value : editFormDraftOutput.value);
@@ -273,8 +264,7 @@ await mountPanel({
     });
     const detailReady = computed(() => creating.value || (Boolean(selectedKey.value) && recordStatus.value === "ready"));
     const canEdit = computed(() => creating.value || canEditOutput.value === true);
-    const canGrant = computed(() => canGrantOutput.value === true);
-    const domainShared = computed(() => domainSharedOutput.value === true);
+    const canViewPermissions = computed(() => canViewPermissionsOutput.value === true);
 
     const recordErrorText = computed(() => {
       const message = typeof headerError.value === "string" ? headerError.value.trim() : "";
@@ -760,73 +750,6 @@ await mountPanel({
       }));
     }
 
-    // Grant dialog state aligned with edit/grant permission and readiness.
-    const grantEntryAllowed = computed(() => detailReady.value && canGrant.value);
-    const grantDialogOpen = computed({
-      get: () => values.value.grantDialog === true && grantEntryAllowed.value,
-      set: (open) => {
-        if (!open) {
-          state.setState(GRANT_DIALOG_RESET);
-        } else if (grantEntryAllowed.value) {
-          state.set("grantDialog", true);
-        }
-      },
-    });
-    const grantVerbModel = computed({
-      get: () => (GRANT_VERBS.has(values.value.grantVerb) ? values.value.grantVerb : "use"),
-      set: (next) => state.set("grantVerb", GRANT_VERBS.has(next) ? next : "use"),
-    });
-    const canSubmitGrant = computed(
-      () => grantEntryAllowed.value && grantDialogOpen.value && Boolean(values.value.grantPolicyId),
-    );
-    const grantVerbOptions = computed(() => [
-      { value: "use", label: t("grants.use") },
-      { value: "view", label: t("grants.view") },
-      { value: "edit", label: t("grants.edit") },
-    ]);
-    const grantVerbDescription = computed(() => t(`grants.levelDesc.${grantVerbModel.value}`));
-
-    watch(
-      () => values.value.grantPolicy?.primaryKey ?? null,
-      policyId => state.set("grantPolicyId", policyId),
-      { immediate: true },
-    );
-
-    // Reset transient grant dialog fields when switching to a different agent unless patched atomically.
-    watch(
-      selectedKey,
-      (next, prev) => {
-        if (!prev || next === prev) return;
-        const patched = state.lastPatchedKeys;
-        const defaults = {
-          ...GRANT_DIALOG_RESET,
-          grantVerb: "use",
-        };
-        const resetPatch = {};
-        for (const [field, fallback] of Object.entries(defaults)) {
-          if (!patched?.has(field) && values.value[field] !== fallback) {
-            resetPatch[field] = fallback;
-          }
-        }
-        if (Object.keys(resetPatch).length > 0) {
-          state.setState(resetPatch);
-        }
-      },
-      { flush: "sync" },
-    );
-
-    // Close any grant dialog if the reader cannot manage grants on this agent.
-    watch(
-      [detailReady, canGrant],
-      ([ready, allowed]) => {
-        if (!ready || allowed) return;
-        if (values.value.grantDialog === true) {
-          state.setState(GRANT_DIALOG_RESET);
-        }
-      },
-      { immediate: true },
-    );
-
     function settledOutcome(receipt) {
       if (!receipt || receipt.decision !== "confirm") return null;
       return receipt.response?.kind === "dispatched" ? receipt.response.outcome ?? null : null;
@@ -871,43 +794,6 @@ await mountPanel({
       await navigate(panelAddress(chatPath.value, { agentId: selectedKey.value })).catch(() => undefined);
     }
 
-    function notifyShareSettled(receipt) {
-      const outcome = settledOutcome(receipt);
-      if (outcome?.kind !== "success") return;
-      notify({ kind: "success", text: t("grants.updated") });
-    }
-
-    const shareEnableOp = usePanelOperation("shareEnable", "share", {
-      available: () => detailReady.value && canGrant.value && !domainShared.value,
-      onSettled: notifyShareSettled,
-    });
-    const shareDisableOp = usePanelOperation("shareDisable", "share", {
-      available: () => detailReady.value && canGrant.value && domainShared.value,
-      onSettled: notifyShareSettled,
-    });
-    const activeShareDescriptor = computed(() => {
-      const current = domainShared.value ? shareDisableOp : shareEnableOp;
-      return current.state.value.status === "ready" ? current.state.value.value?.share ?? null : null;
-    });
-    const shareControlDisabled = computed(() =>
-      !canGrant.value
-      || !activeShareDescriptor.value
-      || Boolean(activeShareDescriptor.value.unavailable)
-      || shareEnableOp.running.value
-      || shareDisableOp.running.value,
-    );
-    const domainShareOptions = computed(() => [
-      { value: "explicit", label: t("grants.audienceExplicit") },
-      { value: "domain", label: t("grants.audienceDomain") },
-    ]);
-    const domainShareModel = computed({
-      get: () => (domainShared.value ? "domain" : "explicit"),
-      set: (next) => {
-        const target = next === "domain" ? shareEnableOp : shareDisableOp;
-        void target.run().catch(() => undefined);
-      },
-    });
-
     function goBack() {
       void navigateBack(catalogPath.value);
     }
@@ -926,21 +812,6 @@ await mountPanel({
       notify({ kind: "success", text: t("detail.saved") });
     }
 
-    function openGrantDialog() {
-      if (!grantEntryAllowed.value) return;
-      state.setState({
-        ...GRANT_DIALOG_RESET,
-        grantVerb: "use",
-        grantDialog: true,
-      });
-    }
-
-    function onGrantAdded(outcome) {
-      if (outcome?.kind !== "success") return;
-      state.setState(GRANT_DIALOG_RESET);
-      notify({ kind: "success", text: t("grants.updated") });
-    }
-
     return {
       t,
       selectedKey,
@@ -948,8 +819,7 @@ await mountPanel({
       formSlot,
       agentCategory,
       canEdit,
-      canGrant,
-      domainShared,
+      canViewPermissions,
       recordStatus,
       detailReady,
       recordErrorText,
@@ -1003,23 +873,12 @@ await mountPanel({
       removeDelegationTarget,
       openDelegationPicker,
       onDelegationPickerConfirm,
-      grantEntryAllowed,
-      grantDialogOpen,
-      grantVerbModel,
-      grantVerbOptions,
-      grantVerbDescription,
-      canSubmitGrant,
       canRunDelete,
-      domainShareModel,
-      domainShareOptions,
-      shareControlDisabled,
       goBack,
       openChat,
       onMoreCommand,
       retry,
       onSaved,
-      openGrantDialog,
-      onGrantAdded,
     };
   },
 });

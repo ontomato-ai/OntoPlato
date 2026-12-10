@@ -113,6 +113,41 @@ const ApplicationsCatalogPanel = {
       instance.state.set("creating", null);
     }
 
+    const domainWideTarget = ref(null);
+    const domainWideDialogOpen = computed({
+      get: () => Boolean(domainWideTarget.value),
+      set: (open) => {
+        if (!open) domainWideTarget.value = null;
+      },
+    });
+    const domainWideDialogTitle = computed(() =>
+      domainWideTarget.value ? t("domainWide.dialogTitle", { name: domainWideTarget.value.label }) : "",
+    );
+    const domainWideEntries = computed(() => domainWideTarget.value?.entries ?? []);
+
+    function tagType(tone) {
+      if (tone === "success" || tone === "warning" || tone === "danger") return tone;
+      return "info";
+    }
+
+    function openDomainWide(row) {
+      if (!row?.primaryKey) return;
+      const raw = row.fields?.domainWideDetail;
+      const detail = raw && typeof raw === "object" && "value" in raw ? raw.value : raw;
+      const entries = Array.isArray(detail?.entries) ? detail.entries : [];
+      domainWideTarget.value = {
+        primaryKey: row.primaryKey,
+        label: row.label || row.primaryKey,
+        entries,
+      };
+    }
+
+    function openDomainWideDetail() {
+      const key = domainWideTarget.value?.primaryKey;
+      domainWideTarget.value = null;
+      if (key) void navigateToDetail(key);
+    }
+
     function onCreated(saved, result) {
       instance.state.set("creating", null);
       notify({ kind: "success", text: result?.message ?? t("notify.created") });
@@ -131,6 +166,13 @@ const ApplicationsCatalogPanel = {
       sortModel,
       openDetail,
       onRowAction,
+      domainWideTarget,
+      domainWideDialogOpen,
+      domainWideDialogTitle,
+      domainWideEntries,
+      tagType,
+      openDomainWide,
+      openDomainWideDetail,
       cancelCopy,
       onCopied,
       startCreate,

@@ -158,14 +158,14 @@
               "width": 130
             },
             {
-              "key": "access",
-              "labelKey": "col.access",
+              "key": "myPermission",
+              "labelKey": "col.myPermission",
               "kind": "tag",
-              "width": 96
+              "width": 104
             },
             {
-              "key": "scope",
-              "labelKey": "col.scope",
+              "key": "domainWide",
+              "labelKey": "col.domainWide",
               "kind": "tag",
               "width": 112
             },
@@ -369,8 +369,6 @@
         "col.objectType": "绑定对象",
         "col.empty": "—",
         "col.owner": "所属人",
-        "col.access": "当前权限",
-        "col.scope": "共享范围",
         "col.updatedAt": "更新时间",
         "list.empty": "没有符合条件的投影",
         "form.createTitle": "新建投影",
@@ -400,7 +398,9 @@
         "chart.appliedHint": "已写入图表来源引用：{card}，可调整名称与说明后保存。",
         "notify.saved": "已保存",
         "notify.created": "已创建投影",
-        "action.back": "返回投影"
+        "action.back": "返回投影",
+        "col.domainWide": "本域全员",
+        "col.myPermission": "我的权限"
       },
       "en": {
         "panel.name": "Projections",
@@ -421,8 +421,6 @@
         "col.objectType": "Object type",
         "col.empty": "—",
         "col.owner": "Owner",
-        "col.access": "Access",
-        "col.scope": "Scope",
         "col.updatedAt": "Updated",
         "list.empty": "No matching projections",
         "form.createTitle": "New projection",
@@ -452,7 +450,9 @@
         "chart.appliedHint": "Chart source reference written: {card}. Adjust name or description and save.",
         "notify.saved": "Saved.",
         "notify.created": "Projection created.",
-        "action.back": "Back to projections"
+        "action.back": "Back to projections",
+        "col.domainWide": "Everyone in domain",
+        "col.myPermission": "My permission"
       },
       "zh-TW": {
         "panel.name": "投影",
@@ -473,8 +473,6 @@
         "col.objectType": "綁定物件",
         "col.empty": "—",
         "col.owner": "所屬人",
-        "col.access": "目前權限",
-        "col.scope": "共享範圍",
         "col.updatedAt": "更新時間",
         "list.empty": "沒有符合條件的投影",
         "form.createTitle": "新建投影",
@@ -504,7 +502,9 @@
         "chart.appliedHint": "已寫入圖表來源引用：{card}。",
         "notify.saved": "已儲存",
         "notify.created": "已建立投影",
-        "action.back": "返回投影"
+        "action.back": "返回投影",
+        "col.domainWide": "本域全員",
+        "col.myPermission": "我的權限"
       },
       "ja": {
         "panel.name": "プロジェクション",
@@ -525,8 +525,6 @@
         "col.objectType": "対象オブジェクト型",
         "col.empty": "—",
         "col.owner": "所有者",
-        "col.access": "権限",
-        "col.scope": "共有範囲",
         "col.updatedAt": "更新日時",
         "list.empty": "一致するプロジェクションがありません",
         "form.createTitle": "新規プロジェクション",
@@ -556,7 +554,9 @@
         "chart.appliedHint": "チャートのソース参照を書き込みました: {card}。名前や説明を調整して保存してください。",
         "notify.saved": "保存しました。",
         "notify.created": "プロジェクションを作成しました。",
-        "action.back": "プロジェクション一覧へ"
+        "action.back": "プロジェクション一覧へ",
+        "col.domainWide": "ドメイン全員",
+        "col.myPermission": "自分の権限"
       },
       "ar": {
         "panel.name": "الإسقاطات",
@@ -577,8 +577,6 @@
         "col.objectType": "نوع الكائن",
         "col.empty": "—",
         "col.owner": "المالك",
-        "col.access": "الصلاحية",
-        "col.scope": "النطاق",
         "col.updatedAt": "آخر تحديث",
         "list.empty": "لا توجد إسقاطات مطابقة",
         "form.createTitle": "إسقاط جديد",
@@ -608,7 +606,9 @@
         "chart.appliedHint": "تمت كتابة مرجع مصدر المخطط: {card}. عدّل الاسم أو الوصف ثم احفظ.",
         "notify.saved": "تم الحفظ.",
         "notify.created": "تم إنشاء الإسقاط.",
-        "action.back": "العودة إلى الإسقاطات"
+        "action.back": "العودة إلى الإسقاطات",
+        "col.domainWide": "جميع أعضاء النطاق",
+        "col.myPermission": "صلاحيتي"
       },
       "fr": {
         "panel.name": "Projections",
@@ -629,8 +629,6 @@
         "col.objectType": "Type d'objet",
         "col.empty": "—",
         "col.owner": "Propriétaire",
-        "col.access": "Accès",
-        "col.scope": "Portée",
         "col.updatedAt": "Mis à jour",
         "list.empty": "Aucune projection correspondante",
         "form.createTitle": "Nouvelle projection",
@@ -660,7 +658,9 @@
         "chart.appliedHint": "Référence de la source du graphique écrite : {card}. Ajustez le nom ou la description, puis enregistrez.",
         "notify.saved": "Enregistré.",
         "notify.created": "Projection créée.",
-        "action.back": "Retour aux projections"
+        "action.back": "Retour aux projections",
+        "col.domainWide": "Tout le domaine",
+        "col.myPermission": "Mon autorisation"
       },
       "de": {
         "panel.name": "Projektionen",
@@ -681,8 +681,6 @@
         "col.objectType": "Objekttyp",
         "col.empty": "—",
         "col.owner": "Eigentümer",
-        "col.access": "Zugriff",
-        "col.scope": "Bereich",
         "col.updatedAt": "Aktualisiert",
         "list.empty": "Keine passenden Projektionen",
         "form.createTitle": "Neue Projektion",
@@ -712,7 +710,9 @@
         "chart.appliedHint": "Referenz der Diagrammquelle geschrieben: {card}. Passen Sie Name oder Beschreibung an und speichern Sie.",
         "notify.saved": "Gespeichert.",
         "notify.created": "Projektion erstellt.",
-        "action.back": "Zurück zu Projektionen"
+        "action.back": "Zurück zu Projektionen",
+        "col.domainWide": "Alle in der Domäne",
+        "col.myPermission": "Meine Berechtigung"
       },
       "it": {
         "panel.name": "Proiezioni",
@@ -733,8 +733,6 @@
         "col.objectType": "Tipo di oggetto",
         "col.empty": "—",
         "col.owner": "Proprietario",
-        "col.access": "Accesso",
-        "col.scope": "Ambito",
         "col.updatedAt": "Aggiornato",
         "list.empty": "Nessuna proiezione corrispondente",
         "form.createTitle": "Nuova proiezione",
@@ -764,7 +762,9 @@
         "chart.appliedHint": "Riferimento all'origine del grafico scritto: {card}. Modifica nome o descrizione e salva.",
         "notify.saved": "Salvato.",
         "notify.created": "Proiezione creata.",
-        "action.back": "Torna alle proiezioni"
+        "action.back": "Torna alle proiezioni",
+        "col.domainWide": "Tutti nel dominio",
+        "col.myPermission": "La mia autorizzazione"
       }
     }
   }

@@ -399,6 +399,22 @@
           "hideWhenUnavailable": true
         },
         "id": "builtin-product-6391d99c-9f5a-4f5e-8958-efc070e8c5f2"
+      },
+      "permissions": {
+        "component": "ObjectPermissions",
+        "target": "selected",
+        "data": {
+          "detail": "objectPermissions"
+        },
+        "operations": {
+          "change": {
+            "operation": "permissionPolicies.changeObjectPermission",
+            "type": "platform:PermissionPolicy"
+          }
+        },
+        "name": "应用权限",
+        "description": "集中查看与管理选中应用的编辑权限与关联对象策略。",
+        "id": "builtin-product-91688d2a-5d18-4b6f-8a3e-2a9d2c4f2288"
       }
     }
   },
@@ -424,6 +440,7 @@
         "tab.identity": "基本信息",
         "tab.entries": "入口",
         "tab.assets": "面板与投影",
+        "tab.permissions": "权限",
         "entries.count": "{count} 个入口",
         "entries.add": "添加入口",
         "entries.editTitle": "编辑入口",
@@ -476,6 +493,7 @@
         "tab.identity": "Basics",
         "tab.entries": "Entries",
         "tab.assets": "Panels & projections",
+        "tab.permissions": "Permissions",
         "entries.count": "{count} entries",
         "entries.add": "Add entry",
         "entries.editTitle": "Edit entry",
@@ -528,6 +546,7 @@
         "tab.identity": "基本資訊",
         "tab.entries": "入口",
         "tab.assets": "面板與投影",
+        "tab.permissions": "權限",
         "entries.count": "{count} 個入口",
         "entries.add": "新增入口",
         "entries.editTitle": "編輯入口",
@@ -580,6 +599,7 @@
         "tab.identity": "基本情報",
         "tab.entries": "入口",
         "tab.assets": "パネルとプロジェクション",
+        "tab.permissions": "権限",
         "entries.count": "{count} 件の入口",
         "entries.add": "入口を追加",
         "entries.editTitle": "入口を編集",
@@ -632,6 +652,7 @@
         "tab.identity": "المعلومات الأساسية",
         "tab.entries": "المداخل",
         "tab.assets": "اللوحات والإسقاطات",
+        "tab.permissions": "الصلاحيات",
         "entries.count": "عدد المداخل: {count}",
         "entries.add": "إضافة مدخل",
         "entries.editTitle": "تحرير المدخل",
@@ -684,6 +705,7 @@
         "tab.identity": "Informations générales",
         "tab.entries": "Entrées",
         "tab.assets": "Panneaux et projections",
+        "tab.permissions": "Autorisations",
         "entries.count": "{count} entrées",
         "entries.add": "Ajouter une entrée",
         "entries.editTitle": "Modifier l'entrée",
@@ -736,6 +758,7 @@
         "tab.identity": "Grunddaten",
         "tab.entries": "Einstiege",
         "tab.assets": "Panels & Projektionen",
+        "tab.permissions": "Berechtigungen",
         "entries.count": "{count} Einstiege",
         "entries.add": "Einstieg hinzufügen",
         "entries.editTitle": "Einstieg bearbeiten",
@@ -788,6 +811,7 @@
         "tab.identity": "Informazioni di base",
         "tab.entries": "Ingressi",
         "tab.assets": "Pannelli e proiezioni",
+        "tab.permissions": "Autorizzazioni",
         "entries.count": "{count} ingressi",
         "entries.add": "Aggiungi ingresso",
         "entries.editTitle": "Modifica ingresso",

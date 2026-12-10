@@ -835,15 +835,18 @@ public class WorkflowController {
     private JSONArray panelGrantRows(SubjectContext subject, Predicate<MemberCapabilityGrantQuery.Grant> includes, String tone) {
         var locale = panelLocale();
         var catalogue = actionNames(subject);
+        Map<String, String> roleNames = authorizationStore == null ? Map.of() : authorizationStore.domainRoleNames(subject.identity().domainId());
+        GovernancePanelCopy copy = GovernancePanelCopy.of(locale);
         var grouped = new LinkedHashMap<String, LinkedHashSet<String>>();
         for (var grant : grants.grantsInDomain(subject.identity().domainId())) {
             if (!includes.test(grant)) continue;
             var capability = new java.util.ArrayList<String>();
             capability.add(actionName(catalogue, grant.capabilityId()));
             if (grant.stepNo() != null && grant.stepNo() != 0) capability.add(grant.stepNo().toString());
-            capability.add(panelText(locale, "scope." + grant.scope().kind()));
+            capability.add(ObjectPermissionVocabulary.scopeLabel(grant.scope(), copy));
             if (grant.scope().field() != null) capability.add(grant.scope().field());
-            grouped.computeIfAbsent(panelGrantRole(grant), role -> new LinkedHashSet<>())
+            String roleDisplay = roleNames.getOrDefault(grant.roleId(), panelGrantRole(grant));
+            grouped.computeIfAbsent(roleDisplay, role -> new LinkedHashSet<>())
                     .add(String.join(" · ", capability));
         }
         var labels = panelFieldLabels(locale, "roleCode", "capabilities");

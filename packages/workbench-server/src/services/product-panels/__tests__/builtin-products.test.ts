@@ -246,51 +246,45 @@ describe("readBuiltinProducts", () => {
       expect(agentDetail.manifest.state.selected?.external).toBe(true);
       expect(agentDetail.manifest.state).toHaveProperty("catalogPath");
       expect(agentDetail.manifest.state.tab?.deepLink).toBe(true);
-      expect(agentDetail.manifest.state.grantDialog?.deepLink).toBe(false);
+      expect(agentDetail.manifest.state).not.toHaveProperty("grantDialog");
+      expect(agentDetail.manifest.state).not.toHaveProperty("grantPolicy");
       expect(agentDetail.manifest.members).toHaveProperty("header");
       expect(agentDetail.manifest.members).toHaveProperty("form");
       expect(agentDetail.manifest.members).toHaveProperty("remove");
-      expect(agentDetail.manifest.members).toHaveProperty("grantsList");
-      expect(agentDetail.manifest.members).toHaveProperty("shareStatusDesc");
-      expect(agentDetail.manifest.members).toHaveProperty("shareEnable");
-      expect(agentDetail.manifest.members).toHaveProperty("shareDisable");
-      const agentProjection = (slot: string) => {
-        const member = agentDetail.manifest.members[slot];
-        if (member && "target" in member && "projectionId" in member.target) {
-          return projections.get(member.target.projectionId);
-        }
-      };
-      expect(agentDetail.manifest.state.grantPolicy?.type).toEqual({ kind: "object", objectType: PERMISSION_POLICY });
-      expect(agentProjection("policyPicker")).toMatchObject({
-        componentId: "@ontomato/sdk:ReferencePicker",
-        data: {
-          options: { source: { type: { id: PERMISSION_POLICY } }, read: "objectPolicyOptions" },
-          selected: { source: { type: { id: PERMISSION_POLICY } }, read: "resolve" },
-        },
-      });
-      for (const detailId of ["builtin-product-ontology-panel-detail", "builtin-product-ontology-projection-detail"]) {
+      expect(agentDetail.manifest.members).toHaveProperty("permissions");
+      expect(agentDetail.manifest.members).not.toHaveProperty("grantsList");
+      expect(agentDetail.manifest.members).not.toHaveProperty("shareStatusDesc");
+      expect(agentDetail.manifest.members).not.toHaveProperty("shareEnable");
+      expect(agentDetail.manifest.members).not.toHaveProperty("shareDisable");
+      for (const detailId of [
+        "builtin-product-agent-detail",
+        "builtin-product-ontology-panel-detail",
+        "builtin-product-ontology-projection-detail",
+        "builtin-product-ontology-metric-view-detail",
+        "builtin-product-ontology-function-detail",
+        "builtin-product-ontology-action-detail",
+        "builtin-product-sdk-components",
+        "builtin-product-ontology-application-detail",
+        "builtin-product-ontology-workflows",
+        "builtin-product-scheduled-tasks",
+      ]) {
         const detail = panels.get(detailId)!;
-        const member = detail.manifest.members.policyPicker;
-        const picker = member && "target" in member && "projectionId" in member.target
+        const member = detail.manifest.members.permissions;
+        const permissionProjection = member && "target" in member && "projectionId" in member.target
           ? projections.get(member.target.projectionId)
           : undefined;
-        expect(picker).toMatchObject({
-          componentId: "@ontomato/sdk:ReferencePicker",
+        expect(permissionProjection, `${detailId} permissions projection`).toMatchObject({
+          componentId: "@ontomato/sdk:ObjectPermissions",
           data: {
-            options: { source: { type: { id: PERMISSION_POLICY } }, read: "objectPolicyOptions" },
-            selected: { source: { type: { id: PERMISSION_POLICY } }, read: "resolve" },
+            detail: { read: "objectPermissions" },
+          },
+          operations: {
+            change: {
+              operation: { kind: "PlatformOperation", id: "permissionPolicies.changeObjectPermission" },
+            },
           },
         });
       }
-      expect(agentProjection("grantSubmit")?.operations).toMatchObject({
-        grant: {
-          operation: { kind: "PlatformOperation", id: "agents.grant" },
-          params: { policyId: { input: "policyId" }, verb: { input: "verb" } },
-        },
-      });
-      expect(agentProjection("grantsList")?.operations?.revoke).toMatchObject({
-        operation: { kind: "PlatformOperation", id: "agents.revoke" },
-      });
       expect(agentDetail.manifest.members).not.toHaveProperty("userPicker");
       expect(agentDetail.manifest.members).not.toHaveProperty("rolePicker");
       expect(agentDetail.content.html).not.toContain('v-if="detailReady" #actions');

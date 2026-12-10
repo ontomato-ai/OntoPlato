@@ -400,12 +400,12 @@ describe("governance-policies & governance-policy-detail built-in panel contract
     expect(detailUse.inMenu).toBe(false);
   }, 30_000);
 
-  it("object picker sends creation field names the owner recognizes", () => {
+  it("object picker lists grantable object kinds and omits edit-only kinds on restricted policies", () => {
     const detailDesc = JSON.parse(readFileSync(resolve(detailPanelDir, "panel.json"), "utf8"));
     expect(detailDesc.manifest.members.objectPicker.data.options.params.field).toEqual({ state: "objectPickerField" });
 
-    const productOptions = pickerKindOptionsFor({
-      key: "product",
+    const allOptions = pickerKindOptionsFor({
+      key: "object",
       kinds: [
         {
           kind: "PANEL",
@@ -413,88 +413,47 @@ describe("governance-policies & governance-policy-detail built-in panel contract
           field: "/panelGrants",
           fieldName: "panelGrants",
           verbs: ["USE", "EDIT", "CREATE"],
+          levels: ["USE", "EDIT"],
+          creationField: "/createKinds",
+        },
+        {
+          kind: "ACTION",
+          label: "Action",
+          field: "/actionGrants",
+          fieldName: "actionGrants",
+          verbs: ["EXECUTE", "EDIT", "CREATE"],
+          levels: ["EDIT"],
+          supportsExecute: true,
           creationField: "/createKinds",
         },
       ],
     });
-    expect(
-      productOptions
-        .filter((option) => option.creationField)
-        .map((option) => [option.creationField, option.value]),
-    ).toEqual([["createKinds", "createKinds"]]);
-
-    const capabilityOptions = pickerKindOptionsFor({
-      key: "capability",
-      kinds: [
-        {
-          kind: "TRIGGER",
-          label: "Trigger",
-          field: "/triggerGrants",
-          fieldName: "triggerGrants",
-          verbs: ["VIEW", "USE", "EDIT", "CREATE"],
-          creationField: "/createCapabilityKinds",
-        },
-        {
-          kind: "WORKFLOW",
-          label: "Workflow",
-          field: "/workflowGrants",
-          fieldName: "workflowGrants",
-          verbs: ["EDIT", "CREATE"],
-          creationField: "/workflowCreate",
-        },
-      ],
-    });
-    expect(
-      capabilityOptions
-        .filter((option) => option.creationField)
-        .map((option) => [option.creationField, option.value]),
-    ).toEqual([
-      ["createCapabilityKinds", "createCapabilityKinds"],
-      ["workflowCreate", "workflowCreate"],
-    ]);
+    expect(allOptions.map((option) => option.value)).toEqual(["all", "panelGrants", "actionGrants"]);
 
     // On a restricted policy (e.g. default member policy where EDIT is disallowed), edit-only kinds
-    // offer only "none" and are omitted from the picker while grantable kinds and creation kinds remain.
-    const restrictedProductOptions = pickerKindOptionsFor(
+    // offer only "none" and are omitted from the picker while grantable kinds remain.
+    const restrictedOptions = pickerKindOptionsFor(
       {
-        key: "product",
+        key: "object",
         kinds: [
-          { kind: "PANEL", label: "Panel", field: "/panelGrants", fieldName: "panelGrants", verbs: ["USE", "CREATE"], creationField: "/createKinds" },
-          { kind: "APPLICATION", label: "Application", field: "/applicationGrants", fieldName: "applicationGrants", verbs: ["CREATE"], creationField: "/createKinds" },
+          { kind: "PANEL", label: "Panel", field: "/panelGrants", fieldName: "panelGrants", verbs: ["USE"], levels: ["USE"], creationField: "/createKinds" },
+          { kind: "APPLICATION", label: "Application", field: "/applicationGrants", fieldName: "applicationGrants", verbs: [], levels: [], creationField: "/createKinds" },
+          { kind: "ACTION", label: "Action", field: "/actionGrants", fieldName: "actionGrants", verbs: ["EXECUTE"], levels: [], supportsExecute: true, creationField: "/createKinds" },
+          { kind: "WORKFLOW", label: "Workflow", field: "/workflowGrants", fieldName: "workflowGrants", verbs: [], levels: [], creationField: "/createKinds" },
+          { kind: "WRITE_FUNCTION", label: "Write Function", field: "/writeFunctionGrants", fieldName: "writeFunctionGrants", verbs: [], levels: [], creationField: "/createKinds" },
+          { kind: "TRIGGER", label: "Trigger", field: "/triggerGrants", fieldName: "triggerGrants", verbs: ["USE"], levels: ["USE"], creationField: "/createKinds" },
         ],
       },
       [
-        { path: "/panelGrants", readOnly: false, control: { options: [{ value: "none" }, { value: "use" }], rows: [] } },
-        { path: "/applicationGrants", readOnly: true, control: { options: [{ value: "none" }], rows: [] } },
-        { path: "/createKinds", readOnly: false, control: { options: [{ value: "PANEL" }, { value: "APPLICATION" }] } },
+        { path: "/objectGrants", readOnly: false },
+        { path: "/createKinds", readOnly: false },
       ],
     );
-    expect(restrictedProductOptions.map((option) => option.value)).toEqual(["panelGrants", "createKinds"]);
-
-    const restrictedCapabilityOptions = pickerKindOptionsFor(
-      {
-        key: "capability",
-        kinds: [
-          { kind: "ACTION", label: "Action", field: "/actionGrants", fieldName: "actionGrants", verbs: ["EXECUTE", "CREATE"], creationField: "/createCapabilityKinds" },
-          { kind: "WORKFLOW", label: "Workflow", field: "/workflowGrants", fieldName: "workflowGrants", verbs: ["CREATE"], creationField: "/workflowCreate" },
-          { kind: "WRITE_FUNCTION", label: "Write Function", field: "/writeFunctionGrants", fieldName: "writeFunctionGrants", verbs: ["CREATE"], creationField: "/createCapabilityKinds" },
-          { kind: "TRIGGER", label: "Trigger", field: "/triggerGrants", fieldName: "triggerGrants", verbs: ["USE", "CREATE"], creationField: "/createCapabilityKinds" },
-        ],
-      },
-      [
-        { path: "/actionGrants", readOnly: false },
-        { path: "/workflowGrants", readOnly: true, control: { options: [{ value: "none" }], rows: [] } },
-        { path: "/writeFunctionGrants", readOnly: true, control: { options: [{ value: "none" }], rows: [] } },
-        { path: "/triggerGrants", readOnly: false, control: { options: [{ value: "none" }, { value: "use" }], rows: [] } },
-        { path: "/createCapabilityKinds", readOnly: false },
-        { path: "/workflowCreate", readOnly: false },
-      ],
-    );
-    expect(restrictedCapabilityOptions.map((option) => option.value)).toEqual([
+    expect(restrictedOptions.map((option) => option.value)).toEqual([
+      "all",
+      "panelGrants",
       "actionGrants",
       "triggerGrants",
-      "createCapabilityKinds",
-      "workflowCreate",
     ]);
   });
 });

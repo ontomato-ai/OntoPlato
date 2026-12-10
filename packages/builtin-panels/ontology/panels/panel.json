@@ -89,10 +89,10 @@
               "width": 120
             },
             {
-              "key": "editable",
-              "labelKey": "list.access",
+              "key": "myPermission",
+              "labelKey": "list.myPermission",
               "kind": "tag",
-              "width": 96
+              "width": 104
             },
             {
               "key": "memberCount",
@@ -100,10 +100,10 @@
               "width": 84
             },
             {
-              "key": "visibility",
-              "labelKey": "list.visibility",
+              "key": "domainWide",
+              "labelKey": "list.domainWide",
               "kind": "tag",
-              "width": 104
+              "width": 112
             },
             {
               "key": "template",
@@ -165,9 +165,7 @@
         "list.template": "Template use",
         "list.name": "Name",
         "list.owner": "Owner",
-        "list.access": "Access",
         "list.members": "Members",
-        "list.visibility": "Scope",
         "list.empty": "No matching panels.",
         "scope.all": "All available",
         "scope.mine": "Mine",
@@ -182,7 +180,9 @@
         "field.updated": "Updated",
         "unavailable.title": "Unavailable panels",
         "unavailable.none": "No unavailable panels.",
-        "notify.created": "Panel created."
+        "notify.created": "Panel created.",
+        "list.domainWide": "Everyone in domain",
+        "list.myPermission": "My permission"
       },
       "zh-CN": {
         "panel.name": "面板",
@@ -193,9 +193,7 @@
         "list.template": "模板用途",
         "list.name": "名称",
         "list.owner": "所属人",
-        "list.access": "当前权限",
         "list.members": "成员数",
-        "list.visibility": "共享范围",
         "list.empty": "暂无匹配的面板。",
         "scope.all": "全部可用",
         "scope.mine": "我的",
@@ -210,7 +208,9 @@
         "field.updated": "更新时间",
         "unavailable.title": "不可用面板",
         "unavailable.none": "没有不可用面板。",
-        "notify.created": "面板已创建。"
+        "notify.created": "面板已创建。",
+        "list.domainWide": "本域全员",
+        "list.myPermission": "我的权限"
       },
       "zh-TW": {
         "panel.name": "面板",
@@ -221,9 +221,7 @@
         "list.template": "範本用途",
         "list.name": "名稱",
         "list.owner": "擁有者",
-        "list.access": "目前權限",
         "list.members": "成員數",
-        "list.visibility": "共享範圍",
         "list.empty": "暫無符合的面板。",
         "scope.all": "全部可用",
         "scope.mine": "我的",
@@ -238,7 +236,9 @@
         "field.updated": "更新時間",
         "unavailable.title": "不可用面板",
         "unavailable.none": "沒有不可用面板。",
-        "notify.created": "面板已建立。"
+        "notify.created": "面板已建立。",
+        "list.domainWide": "本域全員",
+        "list.myPermission": "我的權限"
       },
       "ja": {
         "panel.name": "パネル",
@@ -249,9 +249,7 @@
         "list.template": "テンプレート用途",
         "list.name": "名前",
         "list.owner": "所有者",
-        "list.access": "権限",
         "list.members": "メンバー数",
-        "list.visibility": "範囲",
         "list.empty": "一致するパネルがありません。",
         "scope.all": "利用可能なすべて",
         "scope.mine": "自分のパネル",
@@ -266,7 +264,9 @@
         "field.updated": "更新日時",
         "unavailable.title": "利用できないパネル",
         "unavailable.none": "利用できないパネルはありません。",
-        "notify.created": "パネルを作成しました。"
+        "notify.created": "パネルを作成しました。",
+        "list.domainWide": "ドメイン全員",
+        "list.myPermission": "自分の権限"
       },
       "ar": {
         "panel.name": "اللوحات",
@@ -277,9 +277,7 @@
         "list.template": "القالب",
         "list.name": "الاسم",
         "list.owner": "المالك",
-        "list.access": "الصلاحية",
         "list.members": "الأعضاء",
-        "list.visibility": "النطاق",
         "list.empty": "لا توجد لوحات مطابقة.",
         "scope.all": "الكل",
         "scope.mine": "لوحاتي",
@@ -294,7 +292,9 @@
         "field.updated": "آخر تحديث",
         "unavailable.title": "لوحات غير متاحة",
         "unavailable.none": "لا توجد لوحات غير متاحة.",
-        "notify.created": "تم إنشاء اللوحة."
+        "notify.created": "تم إنشاء اللوحة.",
+        "list.domainWide": "جميع أعضاء النطاق",
+        "list.myPermission": "صلاحيتي"
       },
       "fr": {
         "panel.name": "Panneaux",
@@ -305,9 +305,7 @@
         "list.template": "Modèle",
         "list.name": "Nom",
         "list.owner": "Propriétaire",
-        "list.access": "Accès",
         "list.members": "Membres",
-        "list.visibility": "Portée",
         "list.empty": "Aucun panneau correspondant.",
         "scope.all": "Tous disponibles",
         "scope.mine": "Les miens",
@@ -322,7 +320,9 @@
         "field.updated": "Mis à jour",
         "unavailable.title": "Panneaux indisponibles",
         "unavailable.none": "Aucun panneau indisponible.",
-        "notify.created": "Panneau créé."
+        "notify.created": "Panneau créé.",
+        "list.domainWide": "Tout le domaine",
+        "list.myPermission": "Mon autorisation"
       },
       "de": {
         "panel.name": "Panels",
@@ -333,9 +333,7 @@
         "list.template": "Vorlage",
         "list.name": "Name",
         "list.owner": "Eigentümer",
-        "list.access": "Zugriff",
         "list.members": "Mitglieder",
-        "list.visibility": "Bereich",
         "list.empty": "Keine passenden Panels.",
         "scope.all": "Alle verfügbaren",
         "scope.mine": "Eigene",
@@ -350,7 +348,9 @@
         "field.updated": "Aktualisiert",
         "unavailable.title": "Nicht verfügbare Panels",
         "unavailable.none": "Keine nicht verfügbaren Panels.",
-        "notify.created": "Panel erstellt."
+        "notify.created": "Panel erstellt.",
+        "list.domainWide": "Alle in der Domäne",
+        "list.myPermission": "Meine Berechtigung"
       },
       "it": {
         "panel.name": "Pannelli",
@@ -361,9 +361,7 @@
         "list.template": "Modello",
         "list.name": "Nome",
         "list.owner": "Proprietario",
-        "list.access": "Accesso",
         "list.members": "Membri",
-        "list.visibility": "Ambito",
         "list.empty": "Nessun pannello corrispondente.",
         "scope.all": "Tutti disponibili",
         "scope.mine": "Miei",
@@ -378,7 +376,9 @@
         "field.updated": "Aggiornato",
         "unavailable.title": "Pannelli non disponibili",
         "unavailable.none": "Nessun pannello non disponibile.",
-        "notify.created": "Pannello creato."
+        "notify.created": "Pannello creato.",
+        "list.domainWide": "Tutti nel dominio",
+        "list.myPermission": "La mia autorizzazione"
       }
     }
   }

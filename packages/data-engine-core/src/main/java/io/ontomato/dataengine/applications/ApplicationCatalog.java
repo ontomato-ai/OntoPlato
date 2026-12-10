@@ -458,6 +458,7 @@ public class ApplicationCatalog {
             .filter(id -> id != null && !id.isBlank())
             .distinct().toList();
         var ownerNames = principals.principalNames(subject.actor.domainId(), ownerIds);
+        var domainOpenEntries = access.domainOpenEntryIds(subject.actor.domainId());
         CatalogueKey last = null;
         if (page != null && after == null) {
             int start = (page - 1) * size;
@@ -466,7 +467,8 @@ public class ApplicationCatalog {
                 var row = matched.get(i);
                 var app = row.app();
                 boolean maintain = maintainFlags.get(i);
-                rows.add(catalogueSummary(app, maintain, catalogueEntries(app, subject, maintain, pageKeys).size(), ownerNames));
+                rows.add(catalogueSummary(app, maintain, catalogueEntries(app, subject, maintain, pageKeys).size(), ownerNames,
+                        domainWideEntriesSummary(app, subject, maintain, pageKeys, domainOpenEntries, locale)));
                 last = row.key();
             }
             if (end < total && last != null)
@@ -480,7 +482,8 @@ public class ApplicationCatalog {
             boolean maintain = maintainFlags.get(i);
             if (rows.size() == size)
                 return JSONObject.of("rows", rows, "total", total, "nextCursor", catalogueCursor(last, sort, cursorType));
-            rows.add(catalogueSummary(app, maintain, catalogueEntries(app, subject, maintain, pageKeys).size(), ownerNames));
+            rows.add(catalogueSummary(app, maintain, catalogueEntries(app, subject, maintain, pageKeys).size(), ownerNames,
+                    domainWideEntriesSummary(app, subject, maintain, pageKeys, domainOpenEntries, locale)));
             last = row.key();
         }
         return JSONObject.of("rows", rows, "total", total);
@@ -744,13 +747,38 @@ public class ApplicationCatalog {
         return app.getString("domainId") != null;
     }
 
+    private JSONObject domainWideEntriesSummary(JSONObject app, ApplicationSubject subject, boolean maintain,
+            BuiltinPageKeys pageKeys, Set<String> domainOpenEntries, Locale locale) {
+        var appId = app.getString("id");
+        var visible = actualEntries(app, pageKeys).stream()
+                .filter(entry -> maintain || subject.decision(appId, entry.id()).allowed())
+                .toList();
+        var entries = new ArrayList<JSONObject>(visible.size());
+        int openCount = 0;
+        for (var entry : visible) {
+            boolean open = domainOpenEntries.contains(ApplicationEntryEvents.entryId(appId, entry.id()));
+            if (open) openCount++;
+            String label = localizedText(entry.names(), locale);
+            entries.add(JSONObject.of("id", entry.id(), "label", label != null ? label : entry.id(), "open", open));
+        }
+        int totalCount = visible.size();
+        String state = totalCount > 0 && openCount == totalCount ? "all" : openCount > 0 ? "partial" : "none";
+        return JSONObject.of("state", state, "openCount", openCount, "totalCount", totalCount, "entries", entries);
+    }
+
     private JSONObject catalogueSummary(JSONObject app, boolean maintain, int entryCount, Map<String, String> ownerNames) {
+        return catalogueSummary(app, maintain, entryCount, ownerNames, null);
+    }
+
+    private JSONObject catalogueSummary(JSONObject app, boolean maintain, int entryCount, Map<String, String> ownerNames,
+            JSONObject domainWide) {
         var id = app.getString("id");
         boolean builtin = app.getString("domainId") == null;
         var summary = JSONObject.of("id", id, "names", app.getJSONObject("names"), "descriptions", app.getJSONObject("descriptions"),
             "icon", app.getString("icon"), "source", builtin ? "builtin" : "domain", "canMaintain", maintain,
             "canEditEntries", canEditEntries(app, maintain), "canCopy", canCopy(app), "entryCount", entryCount,
             "allowStandalone", allowsStandalone(app));
+        if (domainWide != null) summary.put("domainWide", domainWide);
         if (app.get("updatedAt") instanceof Instant ts) summary.put("updatedAt", ts.toString());
         var ownerId = app.getString("ownerUserId");
         if (!builtin && ownerId != null && !ownerId.isBlank()) {

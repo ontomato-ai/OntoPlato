@@ -230,6 +230,10 @@
       <section v-if="detailReady && activeTab === 'code'" class="ac-section">
         <projection slot="explanation" @select-ref="onSelectRef"></projection>
       </section>
+
+      <section v-if="detailReady && activeTab === 'permissions'" class="ac-section" data-tab="permissions">
+        <projection slot="permissions"></projection>
+      </section>
     </section>
   </section>
 </div>

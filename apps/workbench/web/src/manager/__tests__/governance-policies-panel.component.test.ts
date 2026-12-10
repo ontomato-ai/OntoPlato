@@ -356,25 +356,21 @@ function makeEditFormDescription(
         },
         matrixField("/actionEditGrants", "Action 编辑"),
         matrixField("/workflowGrants", "工作流"),
-        selectField("/createKinds", "新建产品层对象", []),
-        selectField("/createCapabilityKinds", "新建能力层对象", []),
-        selectField("/workflowCreate", "新建流程", [{ value: "true", label: "新建流程", description: null, disabled: false, disabledReason: null }]),
+        selectField("/createKinds", "可新建对象类型", []),
       ],
       values: {
         postName: policy.postName, postType: policy.postType, postDesc: policy.postDesc,
         entryIds: [...(policy.entryIds ?? [])], panelGrants: {},
         agentGrants: { "0b3a58e3-e523-40d2-982d-8f8d8ed5f869": "use" },
         actionGrants: [], actionEditGrants: {},
-        workflowGrants: {}, createKinds: [], createCapabilityKinds: [], workflowCreate: [],
+        workflowGrants: {}, createKinds: [],
         grantVocabulary: [
           { key: "entry", label: "入口", hint: "入口只能通过「加入口」带出后写入", kinds: [{ kind: "ENTRY", label: "入口", field: "/entryIds", verbs: ["ENTER"] }] },
-          { key: "product", label: "产品层对象", hint: "", kinds: [
+          { key: "object", label: "对象", hint: "", kinds: [
             { kind: "PANEL", label: "面板", field: "/panelGrants", verbs: ["CREATE", "EDIT", "USE"], creationField: "/createKinds" },
             { kind: "AGENT", label: "智能体", field: "/agentGrants", verbs: ["CREATE", "EDIT", "USE", "VIEW"], creationField: "/createKinds" },
-          ] },
-          { key: "capability", label: "能力层对象", hint: "", kinds: [
-            { kind: "ACTION", label: "动作", field: "/actionGrants", verbs: ["CREATE", "EDIT", "EXECUTE"], creationField: "/createCapabilityKinds" },
-            { kind: "WORKFLOW", label: "工作流", field: "/workflowGrants", verbs: ["CREATE", "EDIT"], creationField: "/workflowCreate" },
+            { kind: "ACTION", label: "动作", field: "/actionGrants", verbs: ["CREATE", "EDIT", "EXECUTE"], creationField: "/createKinds" },
+            { kind: "WORKFLOW", label: "工作流", field: "/workflowGrants", verbs: ["CREATE", "EDIT"], creationField: "/createKinds" },
           ] },
         ],
         entryUsage: [], usageRoleCount: policy.roleCount, usageUserCount: policy.roleCount * 2, usageRoles,
@@ -1920,24 +1916,24 @@ describe("governance-policy-detail panel component", () => {
       expect(element.querySelector('[data-action="open-entry-grant-preview"]')).not.toBeNull();
     });
 
-    // The three underline tabs come from the owner's vocabulary, each showing its count.
+    // The two underline tabs come from the owner's vocabulary, each showing its count.
     const tabs = [...element.querySelectorAll<HTMLButtonElement>('[data-grant-tab]')];
-    expect(tabs.map((el) => el.getAttribute("data-grant-tab"))).toEqual(["entry", "product", "capability"]);
-    expect(tabs.map((el) => el.textContent?.replace(/\s+/g, ""))).toEqual(["入口(1)", "产品层对象(1)", "能力层对象(0)"]);
+    expect(tabs.map((el) => el.getAttribute("data-grant-tab"))).toEqual(["entry", "object"]);
+    expect(tabs.map((el) => el.textContent?.replace(/\s+/g, ""))).toEqual(["入口(1)", "对象(1)"]);
     expect(element.querySelector('[data-grant-pane="entry"]')).not.toBeNull();
     expect(element.textContent).toContain("入口只能通过「加入口」带出后写入");
-    expect(element.querySelector('[data-grant-pane="product"]')).toBeNull();
+    expect(element.querySelector('[data-grant-pane="object"]')).toBeNull();
 
-    element.querySelector<HTMLButtonElement>('[data-grant-tab="product"]')!.click();
+    element.querySelector<HTMLButtonElement>('[data-grant-tab="object"]')!.click();
     await flushPromises();
     await Vue.nextTick();
-    const productPane = element.querySelector('[data-grant-pane="product"]')!;
-    expect(productPane).not.toBeNull();
+    const objectPane = element.querySelector('[data-grant-pane="object"]')!;
+    expect(objectPane).not.toBeNull();
     // Localized kind label "智能体" and deleted object badge + readable explanation from owner
-    expect(productPane.textContent).toContain("智能体");
-    expect(productPane.textContent).not.toContain("Agent");
-    expect(productPane.querySelector("[data-missing-badge]")?.textContent?.trim()).toBe("已不存在");
-    expect(productPane.textContent).toContain("该智能体已不存在");
+    expect(objectPane.textContent).toContain("智能体");
+    expect(objectPane.textContent).not.toContain("Agent");
+    expect(objectPane.querySelector("[data-missing-badge]")?.textContent?.trim()).toBe("已不存在");
+    expect(objectPane.textContent).toContain("该智能体已不存在");
 
     element.querySelector<HTMLButtonElement>('[data-grant-tab="entry"]')!.click();
     await flushPromises();

@@ -61,13 +61,14 @@ const objectTypes = Object.fromEntries(
       ...entry,
       operations: entry.operations?.map((id) => {
         const form = id.endsWith(".save") || id.endsWith(".create");
+        const untargeted = id === "permissionPolicies.changeObjectPermission";
         return {
           id,
           kind: form ? "form.save" : "action",
           effect: "write",
           batch: false,
           inputSchema: {},
-          target: form ? { source: "draft" } : { source: "input", input: "target" },
+          target: form ? { source: "draft" } : untargeted ? { source: "none" } : { source: "input", input: "target" },
         };
       }),
     }),
@@ -528,8 +529,17 @@ async function mountProjectionsApp(options: MountOptions = {}) {
         return Response.json({ kind: "dispatched", intentId, outcome });
       }
       const operation = stored.preparation.operationId;
-      if (operation === "shareEnable.share" || operation === "shareDisable.share") {
-        sharedState = operation === "shareEnable.share";
+      if (operation === "permissions.change") {
+        const action = String(stored.input.action ?? "");
+        const objectId = String(stored.input.id ?? "proj-a");
+        if (action === "setDomainWide") {
+          sharedState = stored.input.enabled === true;
+        } else if (action === "setPolicyGrant") {
+          grantedVerbs.clear();
+          grantedVerbs.add(String(stored.input.level ?? "USE"));
+        } else if (action === "removePolicyGrant") {
+          grantedVerbs.clear();
+        }
         return Response.json({
           kind: "dispatched",
           intentId,
@@ -537,20 +547,11 @@ async function mountProjectionsApp(options: MountOptions = {}) {
             kind: "success",
             data: { success: true },
             affected: {
-              objects: [{ objectType: PRODUCT_PROJECTION, primaryKey: stored.targetKey }],
+              objects: [{ objectType: PRODUCT_PROJECTION, primaryKey: objectId }],
               objectTypes: [PRODUCT_PROJECTION],
             },
           },
         });
-      }
-      if (operation === "grantSubmit.grant" || operation === "grantsList.revoke") {
-        const verb = String(stored.input.verb);
-        if (operation === "grantSubmit.grant") grantedVerbs.add(verb);
-        else grantedVerbs.delete(verb);
-        return Response.json({ kind: "dispatched", intentId, outcome: {
-          kind: "success", data: {},
-          affected: { objects: [{ objectType: PRODUCT_PROJECTION, primaryKey: stored.targetKey }], objectTypes: [PRODUCT_PROJECTION] },
-        } });
       }
       return Response.json({ kind: "dispatched", intentId, outcome: { kind: "success", data: {} } });
     }
@@ -609,39 +610,31 @@ async function mountProjectionsApp(options: MountOptions = {}) {
             },
           });
         }
-        if (member === "grantSubmit" || member === "grantsList") {
-          const operation = member === "grantSubmit" ? "grant" : "revoke";
+        if (member === "permissions") {
           return Response.json({
             status: "ready",
             value: {
-              [operation]: {
-                handlerRef: `productProjections.${operation}`,
-                label: operation === "grant" ? "Grant" : "Revoke",
+              change: {
+                handlerRef: "permissionPolicies.changeObjectPermission",
+                label: "Change permission",
                 kind: "action",
                 effect: "write",
                 batch: false,
-                target: { source: "input", input: "target" },
+                target: { source: "none" },
                 inputSchema: {
-                  type: "object", required: ["policyId", "verb"],
-                  properties: { policyId: { type: "string" }, verb: { enum: ["USE", "EDIT"] } },
+                  type: "object",
+                  properties: {
+                    kind: { type: "string" },
+                    id: { type: "string" },
+                    action: { type: "string" },
+                    policyId: { type: ["string", "null"] },
+                    level: { type: ["string", "null"] },
+                    enabled: { type: ["boolean", "null"] },
+                    execute: { type: ["boolean", "null"] },
+                    scope: { type: ["object", "null"] },
+                    edit: { type: ["boolean", "null"] },
+                  },
                 },
-                resultSchema: {},
-              },
-            },
-          });
-        }
-        if (member === "shareEnable" || member === "shareDisable") {
-          return Response.json({
-            status: "ready",
-            value: {
-              share: {
-                handlerRef: "productProjections.share",
-                label: "Share",
-                kind: "action",
-                effect: "write",
-                batch: false,
-                target: { source: "input", input: "target" },
-                inputSchema: { type: "object", properties: { shared: { type: "boolean" } } },
                 resultSchema: {},
               },
             },
@@ -787,7 +780,7 @@ async function mountProjectionsApp(options: MountOptions = {}) {
             fieldLabels: { id: "ID", component: "Component", scope: "Scope", owner: "Owner", revision: "Revision" },
             outputs: {
               canEdit: fixture.canEdit,
-              canGrant: fixture.canGrant,
+              canViewPermissions: fixture.canGrant,
               canDelete: fixture.canDelete,
               canCopy: fixture.canCopy,
               isBuiltin: false,
@@ -800,20 +793,86 @@ async function mountProjectionsApp(options: MountOptions = {}) {
           },
         });
       }
-      if (member === "policyPicker") {
-        return Response.json({ status: "ready", value: body.dataName === "options" ? { options: [policy] } : policy });
-      }
-      if (member === "grantsList") {
-        return Response.json({ status: "ready", value: [
-          ...Array.from(grantedVerbs, verb => ({
-            primaryKey: `${policy.primaryKey}:${verb}`, className: PRODUCT_PROJECTION, label: policy.label,
-            fields: { policyId: policy.primaryKey, verb, verbLabel: verb === "EDIT" ? "Edit" : "Use", revocable: true },
-          })),
-          ...(sharedState ? [{
-            primaryKey: "domain", className: PRODUCT_PROJECTION, label: "Domain",
-            fields: { verb: "USE", verbLabel: "Use", revocable: false },
-          }] : []),
-        ] });
+      if (member === "permissions") {
+        const key = readTargetKey(body);
+        const fixture = FIXTURES[key];
+        if (!fixture) return Response.json({ status: "empty" });
+        const level = Array.from(grantedVerbs)[0];
+        return Response.json({
+          status: "ready",
+          value: {
+            kind: "PROJECTION",
+            kindLabel: "Projection",
+            id: fixture.id,
+            name: fixture.name,
+            canManage: fixture.canGrant,
+            fixedDistribution: false,
+            kindDescriptor: {
+              kind: "PROJECTION",
+              label: "Projection",
+              action: false,
+              supportsDomainWide: true,
+              creatable: true,
+              levels: [
+                { id: "USE", label: "Use" },
+                { id: "EDIT", label: "Edit" },
+              ],
+            },
+            domainWide: {
+              supported: true,
+              enabled: sharedState,
+              level: sharedState ? "USE" : null,
+              levelLabel: sharedState ? "Use" : "Not open",
+              scope: null,
+              affectedUserCount: sharedState ? 8 : 0,
+              hint: null,
+            },
+            authorRow: { authors: [{ id: "u-1", name: "Alice" }], levelLabel: "Edit", userCount: 1 },
+            platformBuiltinRow: null,
+            policies: level
+              ? [{
+                  policyId: policy.primaryKey,
+                  policyName: policy.label,
+                  level,
+                  levelLabel: level === "EDIT" ? "Edit" : "Use",
+                  execute: false,
+                  edit: false,
+                  scope: null,
+                  roles: [{ id: "r-1", name: "Analyst" }],
+                  affectedUserCount: 3,
+                  entries: [],
+                }]
+              : [],
+            candidatePolicies: level ? [] : [{ id: policy.primaryKey, name: policy.label, roles: [{ id: "r-1", name: "Analyst" }], affectedUserCount: 3 }],
+            scopes: [],
+            actionTarget: null,
+            labels: {
+              colAudience: "Audience",
+              colPermission: "Permission",
+              colImpact: "Impact",
+              colActions: "Actions",
+              domainWide: "Everyone in domain",
+              notOpen: "Not open",
+              author: "Author",
+              authorAutomatic: "Automatic",
+              policy: "Policy",
+              addToPolicy: "Add to policy",
+              addToPolicyTitle: "Add {name} to policy",
+              selectPolicy: "Policy",
+              selectPermission: "Permission",
+              remove: "Remove",
+              cancel: "Cancel",
+              confirm: "Confirm",
+              noRoles: "No roles",
+              peopleCount: "{count} people",
+              allPeopleCount: "All {count} people",
+              saved: "Saved",
+              removed: "Removed",
+              domainOpened: "Opened",
+              domainClosed: "Closed",
+            },
+          },
+        });
       }
       if (member === "createForm") {
         return Response.json({ status: "ready", value: formDescription("create", "") });
@@ -1374,61 +1433,44 @@ describe("projections two-entry catalog & detail panels", () => {
         "definition tab mounted on demand",
       );
 
-      // 1. Grants tab mounts on demand when authorized and unmounts when switched away or unauthorized.
-      await present({ tab: "grants" });
-      await waitFor(() => mounted.element.querySelector('[data-tab="grants"]') !== null, "grants tab mounted for authorized projection");
-      const grantsPanel = mounted.element.querySelector<HTMLElement>('[data-tab="grants"]')!;
-      expect(grantsPanel.style.display).not.toBe("none");
+      // 1. Permissions tab mounts on demand when authorized and uses unified ObjectPermissions.
+      await present({ tab: "permissions" });
+      await waitFor(() => mounted.element.querySelector('[data-tab="permissions"] .sdk-obj-perm') !== null, "permissions tab mounted for authorized projection");
+      const permsPanel = mounted.element.querySelector<HTMLElement>('[data-tab="permissions"]')!;
+      expect(permsPanel.style.display).not.toBe("none");
+      expect(permsPanel.textContent).toContain("Everyone in domain");
+      expect(permsPanel.textContent).toContain("Analysts");
 
-      // Domain share toggle & add-to-policy dialog work inside grants tab.
-      await waitFor(() => Boolean(findButton(grantsPanel, "Enable domain sharing")), "shareEnable button ready");
-      expect(grantsPanel.textContent).toContain("Add to a policy");
-      expect(grantsPanel.textContent).toContain("This adds the object to an object policy.");
-      const shareBtn = findButton(grantsPanel, "Enable domain sharing");
-      expect(shareBtn).toBeTruthy();
-      shareBtn!.click();
-      await waitFor(() => dispatchedIntents.some((i) => i.operationId === "shareEnable.share"), "shareEnable dispatched");
-      findButton(grantsPanel, "Add to policy")!.click();
-      await waitFor(() => observed.context?.state?.grantDialog === true && Boolean(document.querySelector(".el-dialog")), "add grant dialog opened");
-      findButton(document.querySelector<HTMLElement>(".el-dialog")!, "Cancel")!.click();
-      await waitFor(() => observed.context?.state?.grantDialog === false, "add grant dialog closed");
-
+      // Domain-wide toggle dispatches permissions.change(setDomainWide).
+      const domainUseBtn = [...permsPanel.querySelectorAll<HTMLButtonElement>(".sdk-obj-perm-fixed-row .sdk-obj-perm-seg-btn")]
+        .find((btn) => btn.textContent?.trim() === "Use")!;
+      domainUseBtn.click();
+      await waitFor(() => dispatchedIntents.some((i) => i.operationId === "permissions.change" && i.input.action === "setDomainWide"), "setDomainWide dispatched");
       expect(dispatchedIntents).toContainEqual(expect.objectContaining({
-        operationId: "shareEnable.share", targetKey: "proj-a", input: { shared: true },
-      }));
-      await waitFor(() => Boolean(findButton(grantsPanel, "Disable domain sharing")), "share status refreshed");
-
-      findButton(grantsPanel, "Add to policy")!.click();
-      const pickerSelector = ".el-dialog .sdk-inline-reference-picker-select .el-select__wrapper";
-      await waitFor(() => Boolean(document.querySelector(pickerSelector)), "policy picker ready");
-      // The level choices are the same inline switcher on every detail page.
-      expect([...document.querySelectorAll<HTMLElement>(".el-dialog .el-segmented__item")]
-        .map((option) => option.textContent?.trim())).toEqual(["Use", "Edit"]);
-      document.querySelector<HTMLElement>(pickerSelector)!.click();
-      const options = () => [...document.querySelectorAll<HTMLElement>(".el-select-dropdown__item")];
-      await waitFor(() => options().some(option => option.textContent?.trim() === "Analysts"), "policy option visible");
-      options().find(option => option.textContent?.trim() === "Analysts")!.click();
-      const grantButton = () => findButton(document.querySelector<HTMLElement>(".el-dialog")!, "Add to policy");
-      await waitFor(() => grantButton()?.disabled === false, "grant enabled after policy selection");
-      grantButton()!.click();
-      await waitFor(() => observed.context?.state?.grantDialog === false, "grant submitted");
-      expect(dispatchedIntents).toContainEqual(expect.objectContaining({
-        operationId: "grantSubmit.grant", targetKey: "proj-a", input: { policyId: "analysts", verb: "USE" },
+        operationId: "permissions.change",
+        input: { kind: "PROJECTION", id: "proj-a", action: "setDomainWide", enabled: true },
       }));
 
-      const rows = () => [...grantsPanel.querySelectorAll<HTMLElement>("tbody tr")];
-      const grantRow = (label: string, verb: string) => rows().find(row =>
-        [...row.querySelectorAll("td")].some(cell => cell.textContent?.trim() === label)
-        && [...row.querySelectorAll("td")].some(cell => cell.textContent?.trim() === verb),
-      );
-      await waitFor(() => Boolean(grantRow("Analysts", "Use")), "independent use row added");
-      expect(grantsPanel.textContent).toContain("Remove from policy");
-      expect(findButton(grantRow("Domain", "Use")!, "Remove from policy")).toBeUndefined();
-      findButton(grantRow("Analysts", "Edit")!, "Remove from policy")!.click();
-      await waitFor(() => !grantRow("Analysts", "Edit"), "edit grant revoked");
-      expect(grantRow("Analysts", "Use")).toBeTruthy();
+      // Switch policy level inline to Use -> dispatches permissions.change(setPolicyGrant).
+      const analystRow = [...permsPanel.querySelectorAll<HTMLElement>(".sdk-obj-perm-table tbody tr")]
+        .find((row) => row.textContent?.includes("Analysts"))!;
+      const useLevelBtn = [...analystRow.querySelectorAll<HTMLButtonElement>(".sdk-obj-perm-seg-btn")]
+        .find((btn) => btn.textContent?.trim() === "Use")!;
+      useLevelBtn.click();
+      await waitFor(() => dispatchedIntents.some((i) => i.operationId === "permissions.change" && i.input.action === "setPolicyGrant"), "setPolicyGrant dispatched");
       expect(dispatchedIntents).toContainEqual(expect.objectContaining({
-        operationId: "grantsList.revoke", targetKey: "proj-a", input: { policyId: "analysts", verb: "EDIT" },
+        operationId: "permissions.change",
+        input: { kind: "PROJECTION", id: "proj-a", action: "setPolicyGrant", policyId: "analysts", level: "USE" },
+      }));
+
+      // Remove policy -> dispatches permissions.change(removePolicyGrant).
+      const removeBtn = [...analystRow.querySelectorAll<HTMLButtonElement>("button")]
+        .find((btn) => btn.textContent?.trim() === "Remove")!;
+      removeBtn.click();
+      await waitFor(() => dispatchedIntents.some((i) => i.operationId === "permissions.change" && i.input.action === "removePolicyGrant"), "removePolicyGrant dispatched");
+      expect(dispatchedIntents).toContainEqual(expect.objectContaining({
+        operationId: "permissions.change",
+        input: { kind: "PROJECTION", id: "proj-a", action: "removePolicyGrant", policyId: "analysts" },
       }));
 
 
