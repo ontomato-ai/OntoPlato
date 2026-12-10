@@ -287,7 +287,7 @@ it("recompiles the upper closure without inheriting a child default through a pe
   expect(metricDependencies("parent")).toEqual([{ objectType: "METRIC", objectKey: "projection-fixed", verb: "USE" }]);
 });
 
-it("emits no entry dependency grants for definition-only reads of functions, metrics, actions, or workflows", async () => {
+it("emits no entry dependency grants for definition-only reads of functions, metrics, agents, actions, or workflows", async () => {
   const client = { query: mocks.query } as unknown as PoolClient;
   rows.set("projection:def-only", {
     kind: "projection", id: "def-only", domainId: owner.domainId, ownerId: owner.userId, revision: 1,
@@ -323,9 +323,8 @@ it("emits no entry dependency grants for definition-only reads of functions, met
   const compile = entryDependencyCompiler(client, owner.domainId);
   const { dependencies: compiled } = await compile("def-panel");
   expect(compiled).toContainEqual({ objectType: "METRIC", objectKey: "m-run", verb: "USE" });
-  expect(compiled).toContainEqual({ objectType: "AGENT", objectKey: "ag-1", verb: "VIEW" });
   expect(compiled).toContainEqual({ objectType: "ACTION", objectKey: "act-run", verb: "EXECUTE" });
-  expect(compiled.some(d => ["fn-1", "m-def", "act-def", "wf-def"].includes(d.objectKey))).toBe(false);
+  expect(compiled.some(d => ["fn-1", "m-def", "ag-1", "act-def", "wf-def"].includes(d.objectKey))).toBe(false);
 });
 
 it("leaves compiled dependencies unchanged when a projection adds a skill library read", async () => {
