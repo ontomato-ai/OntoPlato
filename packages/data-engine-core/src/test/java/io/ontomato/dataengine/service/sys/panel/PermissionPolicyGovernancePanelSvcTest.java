@@ -17,11 +17,13 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -339,6 +341,7 @@ class PermissionPolicyGovernancePanelSvcTest {
         assertTrue(matrix.getJSONArray("options").stream()
                 .map(JSONObject.class::cast).noneMatch(option -> option.containsKey("visible")));
         assertTrue(matrix.getJSONArray("rows").getJSONObject(0).getBooleanValue("disabled"));
+        assertEquals("主键随类可见。", matrix.getJSONArray("rows").getJSONObject(0).getString("disabledReason"));
         assertEquals("amount.total", matrix.getJSONArray("rows").getJSONObject(2).getString("key"));
         JSONObject row = control(children, 1);
         JSONArray groups = row.getJSONArray("variables");
@@ -352,9 +355,7 @@ class PermissionPolicyGovernancePanelSvcTest {
         assertEquals("组织字段", groups.getJSONObject(2).getString("label"));
         assertEquals("{{org.self}}", groups.getJSONObject(2).getJSONArray("items").getJSONObject(0).getString("value"));
         assertEquals("decimal", groups.getJSONObject(3).getJSONArray("items").getJSONObject(1).getString("badge"));
-        JSONObject defaults = data.getJSONObject("values").getJSONObject("dataPermissions").getJSONObject(CLASS);
-        assertEquals(JSONObject.of("id", 0, "amount", 0, "amount.total", 0), defaults.getJSONObject("fieldPermissions"));
-        assertEquals("", defaults.getString("rowPermission"));
+        assertTrue(data.getJSONObject("values").getJSONObject("dataPermissions").isEmpty());
         assertTrue(data.getJSONObject("values").getJSONArray("dataClassSummaries").isEmpty());
     }
 
@@ -1056,9 +1057,11 @@ class PermissionPolicyGovernancePanelSvcTest {
                 "submittedFields", List.of(CLASS_PATH + "/rowPermission")), COPY);
         verify(grants).deleteDataPermissionById("row", DOMAIN);
 
-        assertEquals(CLASS_PATH + "/fieldPermissions", field(assertThrows(GovernancePanelRefusal.class, () ->
-                owner.save(actor, JSONObject.of("id", POST, "dataPermissions",
-                        JSONObject.of(CLASS, JSONObject.of("fieldPermissions", JSONObject.of("id", 0)))), COPY))));
+        // Caller's submitted primary-key value is ignored: with no granted non-PK fields, the matrix rule is deleted.
+        clearInvocations(grants);
+        owner.save(actor, JSONObject.of("id", POST, "dataPermissions",
+                JSONObject.of(CLASS, JSONObject.of("fieldPermissions", JSONObject.of("id", 0)))), COPY);
+        verify(grants).deleteDataPermissionById("matrix", DOMAIN);
     }
 
     @Test
@@ -1121,6 +1124,125 @@ class PermissionPolicyGovernancePanelSvcTest {
 
         doThrow(new IllegalStateException("DB connection lost")).when(grants).saveOrUpdateDataPermission(any(), eq(DOMAIN));
         assertThrows(IllegalStateException.class, () -> transactional.save(actor, input, COPY));
+    }
+
+    @Test
+    void rejectsUnconfiguredAddedDataClassesWithoutWritingAndSavesOnceRemovedOrConfigured() {
+        post.setPostType(PolicyTypes.BUSINESS_DATA);
+        when(admin.getJSONRule(DOMAIN)).thenReturn(JSONObject.parseObject("""
+                {"classDef":[
+                    {"className":"org","showName":"组织机构","attrs":[{"name":"id","type":"varchar","primaryKey":true},{"name":"name","type":"varchar"}]},
+                    {"className":"person","showName":"教职工","attrs":[{"name":"id","type":"varchar","primaryKey":true},{"name":"name","type":"varchar"}]},
+                    {"className":"tech_duty","showName":"职称变动记录","attrs":[{"name":"id","type":"varchar","primaryKey":true},{"name":"duty","type":"varchar"}]}
+                ]}
+                """));
+        when(users.getPermissionAttributeCatalog(DOMAIN)).thenReturn(new PermissionAttributeCatalog(
+                List.of(), List.of(), List.of(), List.of()));
+        when(grants.getAllDataPermissionByPostId(POST, DOMAIN)).thenReturn(List.of());
+
+        // Add 3 classes, configure only person, leave org and tech_duty all-zero -> refused, naming both, nothing written.
+        JSONObject partial = JSONObject.of(
+                "org", JSONObject.of("fieldPermissions", JSONObject.of("id", 0, "name", 0), "rowPermission", ""),
+                "person", JSONObject.of("fieldPermissions", JSONObject.of("id", 0, "name", 1), "rowPermission", ""),
+                "tech_duty", JSONObject.of("fieldPermissions", JSONObject.of("id", 0, "duty", 0), "rowPermission", ""));
+        GovernancePanelRefusal refused = assertThrows(GovernancePanelRefusal.class, () -> owner.save(actor,
+                JSONObject.of("id", POST, "dataPermissions", partial, "submittedFields", List.of("/dataPermissions")), COPY));
+        assertEquals("/dataPermissions", field(refused));
+        assertTrue(refused.getMessage().contains("组织机构"), refused.getMessage());
+        assertTrue(refused.getMessage().contains("职称变动记录"), refused.getMessage());
+        assertFalse(refused.getMessage().contains("教职工"), refused.getMessage());
+        verify(grants, never()).saveOrUpdateDataPermission(any(), any());
+
+        // Remove the 2 unconfigured classes and save -> succeeds, persisting person with primary key automatically visible.
+        JSONObject onlyPerson = JSONObject.of(
+                "person", JSONObject.of("fieldPermissions", JSONObject.of("id", 0, "name", 1), "rowPermission", ""));
+        owner.save(actor, JSONObject.of("id", POST, "dataPermissions", onlyPerson,
+                "submittedFields", List.of("/dataPermissions")), COPY);
+        ArgumentCaptor<SysDataPermission> savedSingle = ArgumentCaptor.forClass(SysDataPermission.class);
+        verify(grants, times(1)).saveOrUpdateDataPermission(savedSingle.capture(), eq(DOMAIN));
+        assertEquals("person", savedSingle.getValue().getClassName());
+        assertEquals(JSONObject.of("id", 1, "name", 1), JSONObject.parseObject(savedSingle.getValue().getPermission()));
+
+        // Configure all 3 classes and save -> all 3 persisted, each with primary key visible.
+        clearInvocations(grants);
+        JSONObject allThree = JSONObject.of(
+                "org", JSONObject.of("fieldPermissions", JSONObject.of("id", 0, "name", 1), "rowPermission", ""),
+                "person", JSONObject.of("fieldPermissions", JSONObject.of("id", 0, "name", 1), "rowPermission", ""),
+                "tech_duty", JSONObject.of("fieldPermissions", JSONObject.of("id", 0, "duty", 1), "rowPermission", ""));
+        owner.save(actor, JSONObject.of("id", POST, "dataPermissions", allThree,
+                "submittedFields", List.of("/dataPermissions")), COPY);
+        ArgumentCaptor<SysDataPermission> savedAll = ArgumentCaptor.forClass(SysDataPermission.class);
+        verify(grants, times(3)).saveOrUpdateDataPermission(savedAll.capture(), eq(DOMAIN));
+        Map<String, JSONObject> byClass = savedAll.getAllValues().stream()
+                .collect(java.util.stream.Collectors.toMap(SysDataPermission::getClassName,
+                        rule -> JSONObject.parseObject(rule.getPermission())));
+        assertEquals(JSONObject.of("id", 1, "name", 1), byClass.get("org"));
+        assertEquals(JSONObject.of("id", 1, "name", 1), byClass.get("person"));
+        assertEquals(JSONObject.of("id", 1, "duty", 1), byClass.get("tech_duty"));
+    }
+
+    @Test
+    void primaryKeyFollowsClassVisibilityOnDescribeSaveAndQueryPermissions() {
+        post.setPostType(PolicyTypes.BUSINESS_DATA);
+        when(admin.getJSONRule(DOMAIN)).thenReturn(JSONObject.parseObject("""
+                {"classDef":[
+                    {"className":"person","showName":"教职工","attrs":[{"name":"id","type":"varchar","primaryKey":true},{"name":"name","type":"varchar"}]},
+                    {"className":"org","showName":"组织机构","attrs":[{"name":"id","type":"varchar","primaryKey":true},{"name":"name","type":"varchar"}]}
+                ]}
+                """));
+        when(users.getPermissionAttributeCatalog(DOMAIN)).thenReturn(new PermissionAttributeCatalog(
+                List.of(), List.of(), List.of(), List.of()));
+        when(grants.getAllDataPermissionByPostId(POST, DOMAIN)).thenReturn(List.of());
+
+        // Save a new class with one visible field (caller sends id=0) -> server writes id=1 so restricted accounts can read object detail.
+        owner.save(actor, JSONObject.of("id", POST, "dataPermissions", JSONObject.of(
+                "person", JSONObject.of("fieldPermissions", JSONObject.of("id", 0, "name", 1), "rowPermission", "")),
+                "submittedFields", List.of("/dataPermissions")), COPY);
+        ArgumentCaptor<SysDataPermission> saved = ArgumentCaptor.forClass(SysDataPermission.class);
+        verify(grants).saveOrUpdateDataPermission(saved.capture(), eq(DOMAIN));
+        assertEquals(JSONObject.of("id", 1, "name", 1), JSONObject.parseObject(saved.getValue().getPermission()));
+
+        // Verify QueryPermissions: granted class exposes primary key for detail; ungranted class exposes neither class nor primary key.
+        var effective = new io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission();
+        var personFields = new io.ontomato.dataengine.service.sys.bean.permission.FieldPermission("person");
+        personFields.mergePermission(saved.getValue().getPermission());
+        effective.addFieldPermission(personFields);
+        assertTrue(io.ontomato.dataengine.service.QueryPermissions.classAllowed(effective, "person"));
+        assertTrue(io.ontomato.dataengine.service.QueryPermissions.allowed(
+                effective, "person", "id", io.ontomato.dataengine.service.QueryPermissions.Use.DETAIL));
+        assertTrue(io.ontomato.dataengine.service.QueryPermissions.allowed(
+                effective, "person", "name", io.ontomato.dataengine.service.QueryPermissions.Use.DETAIL));
+        assertFalse(io.ontomato.dataengine.service.QueryPermissions.classAllowed(effective, "org"));
+        assertFalse(io.ontomato.dataengine.service.QueryPermissions.allowed(
+                effective, "org", "id", io.ontomato.dataengine.service.QueryPermissions.Use.DETAIL));
+
+        // Clearing all non-PK fields on an already-saved class removes the class's matrix rule (primary key becomes invisible too).
+        SysDataPermission storedMatrix = dataRule("m-person", 2, "{\"id\":1,\"name\":1}");
+        storedMatrix.setClassName("person");
+        when(grants.getAllDataPermissionByPostId(POST, DOMAIN)).thenReturn(List.of(storedMatrix));
+        clearInvocations(grants);
+        owner.save(actor, JSONObject.of("id", POST, "dataPermissions", JSONObject.of(
+                "person", JSONObject.of("fieldPermissions", JSONObject.of("id", 1, "name", 0), "rowPermission", "")),
+                "submittedFields", List.of("/dataPermissions")), COPY);
+        verify(grants).deleteDataPermissionById("m-person", DOMAIN);
+        verify(grants, never()).saveOrUpdateDataPermission(any(), any());
+
+        // Legacy saved matrix missing primary key displays id=1 on form read and writes id=1 when saved once.
+        SysDataPermission legacyMatrix = dataRule("m-legacy", 2, "{\"name\":1}");
+        legacyMatrix.setClassName("person");
+        when(grants.getAllDataPermissionByPostId(POST, DOMAIN)).thenReturn(List.of(legacyMatrix));
+        JSONObject legacyForm = owner.form(actor, POST, null, COPY);
+        assertEquals(JSONObject.of("id", 1, "name", 1),
+                legacyForm.getJSONObject("values").getJSONObject("dataPermissions")
+                        .getJSONObject("person").getJSONObject("fieldPermissions"));
+        assertFalse(legacyForm.getJSONObject("values").getJSONObject("dataPermissions").containsKey("org"));
+
+        // An added-but-unconfigured class staged in draft is excluded from dataClassCandidates until removed.
+        JSONObject withDraftOrg = JSONObject.of("dataPermissions", JSONObject.of(
+                "org", JSONObject.of("fieldPermissions", JSONObject.of("id", 0, "name", 0), "rowPermission", "")));
+        assertTrue(owner.dataClassCandidates(DOMAIN, POST, withDraftOrg, null, COPY).getJSONArray("options").isEmpty());
+        assertEquals(1, owner.dataClassCandidates(DOMAIN, POST, JSONObject.of("dataPermissions", new JSONObject()), null, COPY)
+                .getJSONArray("options").size());
     }
 
     private void setupDataCatalog() {
