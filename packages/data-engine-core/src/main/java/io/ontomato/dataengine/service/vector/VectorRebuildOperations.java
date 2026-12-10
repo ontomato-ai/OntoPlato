@@ -8,9 +8,7 @@ import io.ontomato.dataengine.paneloperations.PanelOperationCatalog.LabelSource;
 import io.ontomato.dataengine.service.ModelSettingsPanelCopy;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.ResourceBundle;
-import java.util.TreeMap;
 
 public final class VectorRebuildOperations {
     private static final String TYPE = "platform:ModelUsage";
@@ -28,10 +26,7 @@ public final class VectorRebuildOperations {
     public static List<Declaration> declarations(String permission) {
         var actions = new LabelSource(BUNDLE, COPY + "operations.");
         var messages = new LabelSource(BUNDLE, COPY + "vector.");
-        var fallbacks = new LabelSource(locale -> new TreeMap<>(Map.of(
-                FAILED, "Unable to start vector rebuild",
-                PAUSE_FAILED, "Unable to pause vector rebuild",
-                STATUS_FAILED, "Owner request failed: /businessConfig/vectorRebuildStatus")));
+        var fallbacks = new LabelSource(BUNDLE, "Vector.rebuild.");
         var rebuild = operation("rebuildVectors", permission, "VECTOR_REBUILD_FAILED", FAILED, COPY + "vector.started")
                 .fluentPut("impact", of("fromOwner", true, "nullable", true, "path", IMPACT_PATH, "authErrors", "preserve",
                         "failureCode", "MODEL_SETTINGS_UNAVAILABLE", "failureKey", STATUS_FAILED));

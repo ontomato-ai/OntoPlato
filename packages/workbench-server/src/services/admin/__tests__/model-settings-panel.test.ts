@@ -13,6 +13,8 @@ import {
   MODEL_CONNECTION,
   MODEL_ENTRY,
   MODEL_USAGE,
+  PAUSE_VECTOR_REBUILD,
+  REBUILD_VECTORS,
   TEST_MODEL_CONNECTION,
 } from "@ontomato/contracts/platform-object-types";
 import type { ModelDescription, ModelSettingsData, OntologyAgentModel } from "@ontomato/contracts/model-settings";
@@ -824,4 +826,40 @@ it("uses one owner title for model usage and both vector actions in every langua
       expect(impact?.objects[0]?.label).toBe(await handler.targetLabel!(host, target));
     }
   }
+});
+
+describe("registered vector operation errors", () => {
+  const target = { kind: "object" as const, objectType: MODEL_USAGE, primaryKey: "domain" };
+  const ownerMessage = "Owner refused this request";
+
+  it.each([
+    [REBUILD_VECTORS, "en", "VECTOR_REBUILD_FAILED", "Unable to start vector rebuild"],
+    [REBUILD_VECTORS, "zh-CN", "VECTOR_REBUILD_FAILED", "无法启动向量重建"],
+    [PAUSE_VECTOR_REBUILD, "en", "VECTOR_REBUILD_PAUSE_FAILED", "Unable to pause vector rebuild"],
+    [PAUSE_VECTOR_REBUILD, "zh-CN", "VECTOR_REBUILD_PAUSE_FAILED", "无法暂停向量重建"],
+  ])("localizes a missing %s failure message in %s and preserves the owner's message", async (id, locale, code, fallback) => {
+    const handler = registeredPanelOperation(id)!.handler;
+    if (handler.kind !== "action" || handler.effect !== "write" || handler.batch || handler.targetInput === undefined)
+      throw new Error(id);
+    const host = { ...makeHost(), locale };
+
+    mockFetch.mockResolvedValueOnce(Response.json({ success: false }));
+    expect(await handler.execute(host, target, {}, "intent")).toEqual({ kind: "failure", code, message: fallback });
+    mockFetch.mockResolvedValueOnce(Response.json({ success: false, message: ownerMessage }));
+    expect(await handler.execute(host, target, {}, "intent")).toEqual({ kind: "failure", code, message: ownerMessage });
+  });
+
+  it.each([
+    ["en", "Owner request failed: /businessConfig/vectorRebuildStatus"],
+    ["zh-CN", "属主请求失败：/businessConfig/vectorRebuildStatus"],
+  ])("localizes a missing impact read message in %s and preserves the path and status", async (locale, fallback) => {
+    const handler = registeredPanelOperation(REBUILD_VECTORS)!.handler;
+    if (handler.effect !== "write") throw new Error("Expected a vector write");
+    const inspect = () => handler.inspectImpact!.inspect({ ...makeHost(), locale }, [{ target, input: {} }]);
+
+    mockFetch.mockResolvedValueOnce(Response.json({ success: false }));
+    await expect(inspect()).rejects.toMatchObject({ status: 422, code: "MODEL_SETTINGS_UNAVAILABLE", message: fallback });
+    mockFetch.mockResolvedValueOnce(Response.json({ success: false, message: ownerMessage }));
+    await expect(inspect()).rejects.toMatchObject({ status: 422, code: "MODEL_SETTINGS_UNAVAILABLE", message: ownerMessage });
+  });
 });
