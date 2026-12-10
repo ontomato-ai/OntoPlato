@@ -1,6 +1,6 @@
 <!--
-  Actions catalog: full-width ObjectList with local keyword search, batch status update, and header ConversationEntry
-  for agent-driven action creation. Clicking a row navigates to /ontology/assets/actions/detail.
+  Actions catalog: full-width ObjectList with local keyword search and batch status update. Clicking a row navigates
+  to /ontology/assets/actions/detail.
 -->
 <style>
   [v-cloak] { display: none; }
@@ -27,15 +27,6 @@
     min-width: 0;
     padding: var(--spacing-md) var(--page-gutter) var(--page-content-gap);
   }
-  .ac-new-action .sdk-conversation-entry-btn::before {
-    content: "";
-    width: 15px;
-    height: 15px;
-    flex: none;
-    background-color: currentColor;
-    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 4.1 12 6'/%3E%3Cpath d='m5.1 8-2.9-.8'/%3E%3Cpath d='m6 12-1.9 2'/%3E%3Cpath d='M7.2 2.2 8 5.1'/%3E%3Cpath d='M9.037 9.69a.498.498 0 0 1 .653-.653l11 4.5a.5.5 0 0 1-.074.949l-4.349 1.041a1 1 0 0 0-.74.739l-1.04 4.35a.5.5 0 0 1-.95.074z'/%3E%3C/svg%3E") no-repeat center / contain;
-    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 4.1 12 6'/%3E%3Cpath d='m5.1 8-2.9-.8'/%3E%3Cpath d='m6 12-1.9 2'/%3E%3Cpath d='M7.2 2.2 8 5.1'/%3E%3Cpath d='M9.037 9.69a.498.498 0 0 1 .653-.653l11 4.5a.5.5 0 0 1-.074.949l-4.349 1.041a1 1 0 0 0-.74.739l-1.04 4.35a.5.5 0 0 1-.95.074z'/%3E%3C/svg%3E") no-repeat center / contain;
-  }
   .ac-count {
     color: var(--sdk-text-color-secondary);
     font-size: var(--text-xs);
@@ -47,11 +38,7 @@
 </style>
 <div id="app" v-cloak>
   <section class="ac-page sdk-table-page">
-    <page-header :title="t('pageTitle')" :description="t('pageDescription')">
-      <template #actions>
-        <projection slot="newAction" class="ac-new-action"></projection>
-      </template>
-    </page-header>
+    <page-header :title="t('pageTitle')" :description="t('pageDescription')"></page-header>
     <aside v-show="showSandboxNotice" class="ac-capability" aria-live="polite">
       <div>
         <projection slot="sandboxCapability"></projection>

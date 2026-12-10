@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, inject, ref } from "vue";
 import { ElSwitch } from "element-plus/es/components/switch/index";
-import { appIcon, hasAppIcon } from "@ontomato/platform-shell/icons";
+import { appIcon, hasAppIcon } from "@ontomato/foundation-ui/icons";
 import { panelRowOperationKey } from "@ontomato/contracts/panel-projection";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import { useI18n } from "vue-i18n";

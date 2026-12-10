@@ -479,11 +479,6 @@ public class MetricViewController {
 	}
 
 	@Bean
-	WorkbenchPanelRead metricViewPanelCreateForm() {
-		return WorkbenchPanelRead.form("platform:MetricView", true, metricViewService::form);
-	}
-
-	@Bean
 	WorkbenchPanelRead metricViewPanelAnnotatedExplanation() {
 		return new WorkbenchPanelRead("platform:MetricView", "annotatedExplanation", (subject, parameters) -> {
 			String lang = LocaleContextHolder.getLocale().toLanguageTag();

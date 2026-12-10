@@ -5,7 +5,7 @@ import { definePanel } from "@ontomato/contracts/panel-manifest";
 import { isApplicationPanelUse } from "@ontomato/contracts/product-panels";
 import { platformHostKey, type PlatformPageHost } from "@ontomato/platform-admin";
 import { platformRoutes } from "@ontomato/platform-shell/routes";
-import publicEn from "@ontomato/workbench-ui/locales/en";
+import publicEn from "@ontomato/platform-core/locales/en";
 import { PlatformShellLayout, platformLayoutRoute, unknownAddressRoute } from "@ontomato/platform-web";
 import { registerPlatformRoutes } from "../../../../../packages/platform-web/src/layout-route";
 import { addressLandingGuard, panelEntryGuard } from "../../../../../packages/platform-web/src/panel-entries";

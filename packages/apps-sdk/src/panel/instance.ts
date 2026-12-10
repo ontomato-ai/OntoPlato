@@ -3,7 +3,7 @@ import type { PanelUploadReceipt } from "@ontomato/contracts/panel-upload";
 import type { PanelUploadOptions } from "./operation-uploads";
 import type { PanelObjectIdentity } from "@ontomato/contracts/panel-manifest";
 import { computed, reactive, readonly, ref, shallowReactive, shallowRef, type ComputedRef, type DeepReadonly, type Ref } from "vue";
-import { confirmDanger, confirmUnsavedSwitch } from "@ontomato/platform-shell";
+import { confirmDanger, confirmUnsavedSwitch } from "@ontomato/foundation-ui/overlay";
 import type { PageContext, PageFormSnapshot, PageHighlight } from "@ontomato/contracts/page-context";
 import {
   panelOpenRequestSchema, panelOperationId, type PanelDeepLinkStateValue, type PanelManifest, type PanelMemberPath, type PanelOperationCall,

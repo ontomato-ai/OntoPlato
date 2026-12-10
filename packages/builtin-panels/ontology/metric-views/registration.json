@@ -4,7 +4,7 @@
       "id": "builtin-product-ontology-metric-views",
       "input": {
         "name": "指标视图",
-        "description": "浏览和搜索指标视图目录，进入详情或新建指标视图"
+        "description": "浏览和搜索指标视图目录，进入详情查看、编辑、测试或删除指标视图"
       }
     }
   ]

@@ -40,7 +40,7 @@ Before writing a new metric calculation, check whether one already exists:
 3. **Distinguish draft trial runs from formal execution**: a draft trial run uses the Function's current parameter values and does not issue a formal execution receipt; formal execution requires a **published** metric and the revision number returned by search.
 4. **Watch the blast radius of shared Functions**: multiple MetricViews can share one Function; saving changes to a shared Function through a MetricView affects every metric referencing it, so verify the sharing scope before editing.
 
-When you do need a new metric, start from **Ontology manager → Capabilities → Metric Views**. If an Agent helps generate the query, organize the logic and run business tests per `skills/en/ontoplato-capability-builder/SKILL.md`, and verify the definition and results against known data before publishing.
+When you do need a new metric, organize the query logic and register the MetricView per `skills/en/ontoplato-capability-builder/SKILL.md`; then inspect, refine, and run business tests in **Ontology manager → Capabilities → Metric Views**, verifying the definition and results against known data before publishing.
 
 ## Maintain business knowledge
 

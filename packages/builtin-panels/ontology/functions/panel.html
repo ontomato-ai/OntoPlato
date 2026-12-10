@@ -1,7 +1,6 @@
 <!--
   Functions catalog panel: full-width unpaged ObjectList table backed by platform:Function.list.
-  Clicking a row opens /ontology/assets/functions/detail?selected=<id>; clicking "New function"
-  opens /ontology/assets/functions/detail?mode=create.
+  Clicking a row opens /ontology/assets/functions/detail?selected=<id>.
 -->
 <style>
   [v-cloak] { display: none; }
@@ -28,11 +27,7 @@
 </style>
 <div id="app" v-cloak>
   <section class="fn-page sdk-table-page">
-    <page-header :title="t('panel.name')" :description="t('panel.description')">
-      <template #actions>
-        <sdk-button type="primary" icon="function" @click="startCreate">{{ t("newFunction") }}</sdk-button>
-      </template>
-    </page-header>
+    <page-header :title="t('panel.name')" :description="t('panel.description')"></page-header>
     <div class="fn-catalog sdk-table-page-body">
       <projection slot="list" class="fn-list-slot sdk-table-page-slot" @choose="openDetail">
         <template #filters>

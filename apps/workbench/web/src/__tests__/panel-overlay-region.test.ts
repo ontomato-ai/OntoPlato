@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { computed, createApp, defineComponent, h, nextTick, provide, ref, type Component } from "vue";
 import ElementPlus, { ElMessage } from "element-plus";
 import { createI18n } from "vue-i18n";
-import publicEn from "@ontomato/workbench-ui/locales/en";
+import publicEn from "@ontomato/platform-core/locales/en";
 import { dashboardChartFileSchema } from "@ontomato/contracts/dashboard";
 import { definePanel } from "@ontomato/contracts/panel-manifest";
 import { createPanelOverlayRoot } from "@ontomato/platform-shell";

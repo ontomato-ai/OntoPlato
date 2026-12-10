@@ -11,7 +11,7 @@ import {
   qualifiedTable as table,
 } from "../../infrastructure/postgres";
 import { RuntimeClient } from "../../infrastructure/agent-runtime/client";
-import { messageText } from "../../platform/agent-runtime/runtime";
+import { messageText, questionText } from "../../platform/agent-runtime/runtime";
 import { tForLocale } from "../../i18n";
 import type { AssistantCredentials } from "../../utils/assistant-credentials";
 import { readPrincipalDirectory } from "../identity/principal-directory";
@@ -226,11 +226,7 @@ function completeFeedbackRecordRows(
       ratingLabel: tForLocale(locale, `api.feedback.ratings.${row.rating}`),
       userId: row.userId,
       ...(userName ? { userName } : {}),
-      userInput: messageText(
-        messages.find((m) => m.message.role === "user")?.message ?? {
-          content: "",
-        },
-      ),
+      userInput: questionText(messages),
       assistantOutput: target ? messageText(target.message) : undefined,
       feedbackText: row.feedbackText,
       turnKey: row.turnKey,

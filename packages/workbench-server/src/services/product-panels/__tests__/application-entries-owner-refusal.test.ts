@@ -1,29 +1,27 @@
 import { APPLICATION } from "@ontomato/contracts/platform-object-types";
-import { afterEach, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 
-const { productCatalogServerOperations } = await import("../catalog-operations");
-const save = productCatalogServerOperations.find(operation => operation.handlerRef === `${APPLICATION}.save`)!;
+const { panelServerOperation } = await import("../server-operations");
+const save = panelServerOperation(`${APPLICATION}.save`);
+if (save.effect !== "write" || save.kind !== "form.save") throw new Error("Expected an application form save");
 
 // The owner's refusal as Java sends it, longer than a backend call keeps by default.
 const reason = "Entry 'entry-two' default agent '869d0f4e-9cc1-4176-9d12-496e1f0ad7cf' is disabled.";
 const refusal = {
-  message: reason, code: "PAGE_DEFAULT_AGENT_UNAVAILABLE", success: false,
-  errors: [{ field: "/values/panelUses/1/defaultAgent", code: "target_unavailable", message: reason }],
+  message: reason, code: "PAGE_DEFAULT_AGENT_UNAVAILABLE", kind: "refusal",
+  errors: [{ field: "/panelUses/1/defaultAgent", code: "target_unavailable", message: reason }],
 };
 const use = (id: string, agentId: string) => ({
   id, names: { en: String(id) }, pageKey: id, panelId: `panel-${id}`, path: `/applications/app-one/${id}`,
   defaultAgent: { kind: "id", id: agentId },
 });
 
-afterEach(() => { vi.unstubAllGlobals(); });
-
 it("shows the owner's refusal of an entry's default agent at that entry's row", async () => {
   expect(JSON.stringify(refusal).length).toBeGreaterThan(200);
   const fetch = vi.fn(async () => new Response(JSON.stringify(refusal), { status: 409, headers: { "Content-Type": "application/json" } }));
-  vi.stubGlobal("fetch", fetch);
 
   const outcome = await save.execute(
-    { executor: { owner: { domainId: "domain", userId: "reader" }, credentials: { token: "token", locale: "en" } } } as never,
+    { request: fetch } as never,
     { kind: "object", objectType: APPLICATION, primaryKey: "app-one" } as never,
     { values: {
       entry: { path: "/applications/app-one", renderer: "panels" },

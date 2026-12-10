@@ -4,7 +4,7 @@ import { useI18n } from "vue-i18n";
 import { applicationIconKeys } from "@ontomato/contracts/application-icons";
 import type { DashboardMetricOutput } from "@ontomato/contracts/dashboard";
 import type { PanelFieldTone, PanelRecordFieldValue } from "@ontomato/contracts/panel-projection";
-import { appIcon } from "@ontomato/platform-shell";
+import { appIcon } from "@ontomato/foundation-ui/icons";
 import { panelContextKey, projectionKey } from "../panel/context";
 import { panelMemberKey } from "../panel/member";
 import type { PlatformFieldReference, PlatformObjectRecord } from "../panel/platform-objects";

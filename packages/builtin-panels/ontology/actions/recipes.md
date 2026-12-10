@@ -13,8 +13,8 @@ dedicated detail entry `/ontology/assets/actions/detail`.
   it; read `catalog.rows` and filter it yourself.
 - The checked rows are in `checked`, the targets of the batch status change (`setStatus.setStatus`).
 - Clicking a row navigates to `/ontology/assets/actions/detail?selected=<primaryKey>`.
-- The header's primary **New action** button (`newAction`) opens this page's agent input with an opening line without
-  sending it. There is no blank manual creation form on the catalog page.
+- This catalog does not expose a manual creation button or creation form; new actions are created via platform
+  capability skills or owner APIs (`POST /action/save`).
 
 ## Sandbox permission
 
@@ -31,24 +31,9 @@ dedicated detail entry `/ontology/assets/actions/detail`.
   words on to the reader. Publishing requires both a current code explanation and a passed latest sandbox trial
   for the exact saved code, target and parameter schema.
 
-## Creating an action: the only way
-
-The catalog has no blank manual creation modal. The header's New action button only opens this page's input with an
-opening line; the reader sends the message. The action starts with you:
-
-1. Write the action: its target object type and key parameter (a `TYPE_STRING` parameter carrying the object's primary
-   key), and its write function fields (`name`, typed `parameters`, `logic`, and Python `files` by the owner's protocol).
-   Write scope is derived automatically from the code explanation and frozen on publish (never hand-edited).
-2. Open the detail entry in create mode via `present` at `/ontology/assets/actions/detail` with
-   `{ state: { selected: null, creating: true, activeTab: "definition" } }`, read `form.createForm`, and fill the live
-   `form` via `fill_form` using the individual field paths (`/name`, `/description`, `/target`,
-   `/function/name`, `/function/parameters`, `/function/logic`, `/function/files`).
-   Do **not** pass a whole `function` object or `explanationRef`.
-3. Let the reader review and save in the header, or invoke `page_action` `form.save` when explicitly requested.
-
 ## Saving, trialing and publishing
 
-1. Save the draft (`form.save` in action detail, or `POST /action/save`). Saving does not require a trial and
+1. Save edits (`form.save` in action detail, or `POST /action/save`). Saving does not require a trial and
    generates the code explanation in the background.
 2. Open the saved action's detail and call `page_action` `trial.trial` (`actions.trial`) with `sample` and
    `parameters` as JSON objects. External callers send `{ id, sample, parameters }` to `POST /action/trial`.

@@ -11,7 +11,7 @@ import {
 } from "@ontomato/contracts/panel-host";
 import { readSseData } from "@ontomato/contracts/sse";
 import { workbenchManagement } from "@ontomato/contracts/workbench-management";
-import { workbenchI18n } from "@ontomato/workbench-ui/i18n";
+import { workbenchI18n } from "@ontomato/platform-core/i18n";
 import { writeBundledAppSdkFixture } from "../../../../../packages/workbench-server/src/__tests__/fixtures/bundled-app-sdk";
 import { openPanelLiveReadLoopback } from "../../../../../packages/workbench-server/src/__tests__/fixtures/panel-live-read-loopback";
 import { config } from "../../../../../packages/workbench-server/src/config/application";

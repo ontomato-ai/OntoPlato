@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { mount } from "@vue/test-utils";
 import { createI18n } from "vue-i18n";
 import type { RuntimeArtifact } from "@ontomato/contracts/agent-runtime-artifacts";
-import en from "../../../locales/base/en";
+import en from "@ontomato/platform-core/locales/base/en";
 import ReportActions from "../components/ReportActions.vue";
 
 const i18n = createI18n({ legacy: false, locale: "en", messages: { en } });

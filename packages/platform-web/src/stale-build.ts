@@ -1,7 +1,7 @@
 import { ElButton, ElNotification } from "element-plus";
 import { h } from "vue";
 import { isPanelMountCancelledError } from "@ontomato/platform-shell";
-import { t } from "@ontomato/workbench-ui/i18n";
+import { t } from "@ontomato/platform-core/i18n";
 
 const STALE_BUILD_RELOAD_KEY = "ontology_manager_stale_build_reload";
 

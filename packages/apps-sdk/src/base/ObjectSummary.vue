@@ -5,7 +5,7 @@ import { useI18n } from "vue-i18n";
 import { panelRecordObjectRef, type PanelRecordTagFieldValue } from "@ontomato/contracts/panel-projection";
 import { copyText } from "@ontomato/foundation-ui/clipboard";
 import { DataState, type DataStateResult } from "@ontomato/foundation-ui/data-state";
-import { appIcon } from "@ontomato/platform-shell/icons";
+import { appIcon } from "@ontomato/foundation-ui/icons";
 import { usePanelContext, useProjectionSlot } from "../panel/context";
 import { useMemberData, useMemberOutput } from "../panel/member";
 import type { PlatformChildFieldReference, PlatformFieldReference, PlatformObjectRecord } from "../panel/platform-objects";

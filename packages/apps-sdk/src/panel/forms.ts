@@ -1,5 +1,5 @@
 import { shallowReactive, type Ref } from "vue";
-import { confirmDanger } from "@ontomato/platform-shell";
+import { confirmDanger } from "@ontomato/foundation-ui/overlay";
 import type { ExpectedPageTarget, FormFieldRejection, FormFillOutcome, PageActionOutcome, PageDrift } from "@ontomato/contracts/agent-presentation";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import type { PageFormSnapshot } from "@ontomato/contracts/page-context";

@@ -329,8 +329,8 @@ class AuthorizationPolicyGovernanceControllerTest {
         var grant = new ObjectGrant("selected", target, Verb.EXECUTE, scope);
         policies.validateRestoredObjectGrant(grant, PolicyTypes.OBJECT);
         assertThrows(ResponseStatusException.class, () -> policies.validateRestoredObjectGrant(grant, PolicyTypes.BUSINESS_DATA));
-        assertThrows(ResponseStatusException.class, () -> policies.validateRestoredManagementOperation(AuthorizationPolicies.READ, PolicyTypes.BUSINESS_DATA));
-        assertThrows(IllegalArgumentException.class, () -> policies.validateRestoredManagementOperation("unregistered", PolicyTypes.MANAGEMENT));
+        assertThrows(ResponseStatusException.class, () -> policies.validateRestoredManagementGroup("authorization", "READ", PolicyTypes.BUSINESS_DATA));
+        assertThrows(IllegalArgumentException.class, () -> policies.validateRestoredManagementGroup("unregistered", "READ", PolicyTypes.MANAGEMENT));
         for (Kind kind : List.of(Kind.PANEL, Kind.SKILL)) {
             var invalid = new ObjectGrant("selected", new ObjectTarget(domain, kind, "unapproved"), Verb.VIEW, null);
             assertThrows(ResponseStatusException.class, () -> policies.validateRestoredObjectGrant(invalid, PolicyTypes.OBJECT));
@@ -535,10 +535,10 @@ class AuthorizationPolicyGovernanceControllerTest {
         when(subjects.resolveRoles("domain", "operator")).thenReturn(roles(Set.of("operator-role")));
         when(store.policies("domain", Set.of("operator-role")))
                 .thenReturn(List.of(new PolicyRef("operator-role", "operator-policy", PolicyKind.MANAGEMENT)));
-        var operations = new java.util.HashSet<String>();
-        if (read) operations.add(AuthorizationPolicies.READ);
-        if (change) operations.add(AuthorizationPolicies.CHANGE);
-        when(store.managementOperations("domain", Set.of("operator-policy"))).thenReturn(operations);
+        Map<String, ManagementOperations.Access> groups = change
+                ? Map.of("authorization", ManagementOperations.Access.CHANGE)
+                : read ? Map.of("authorization", ManagementOperations.Access.READ) : Map.of();
+        when(store.managementGroups("domain", Set.of("operator-policy"))).thenReturn(groups);
     }
 
     private static RoleResolution roles(Set<String> ids) {

@@ -248,7 +248,7 @@ class PlatformScheduleTest extends PostgresTestDatabase {
   void altersTargetAndRetainsSnapshotWhileManualDispatchUsesClicker() throws Exception {
     var body = appInput().put("executorId", "bob");
     var key = UUID.randomUUID();
-    when(policy.managementOperations("sales", Set.of("schedule-management"))).thenReturn(Set.of(PlatformTasks.CHANGE));
+    when(policy.managementGroups("sales", Set.of("schedule-management"))).thenReturn(Map.of("trigger", ManagementOperations.Access.CHANGE));
     var created = tasks.create(key, body, "en", false).task();
     assertEquals("PENDING_REVIEW", created.path("status").asText());
     String id = key.toString();
@@ -276,7 +276,7 @@ class PlatformScheduleTest extends PostgresTestDatabase {
     String id = key.toString();
     var publish = object("revision", 1, "status", "PUBLISHED");
     assertThrows(CapabilityDefinitions.Denied.class, () -> tasks.status(id, publish, "en"));
-    when(policy.managementOperations("sales", Set.of("schedule-management"))).thenReturn(Set.of(PlatformTasks.CHANGE));
+    when(policy.managementGroups("sales", Set.of("schedule-management"))).thenReturn(Map.of("trigger", ManagementOperations.Access.CHANGE));
     var published = tasks.status(id, publish, "en");
     assertEquals("alice", published.path("reviewedBy").asText());
     assertTrue(published.path("pause").isNull());
@@ -748,7 +748,7 @@ class PlatformScheduleTest extends PostgresTestDatabase {
     bobPermission.setFullData(true);
     when(permissions.getDataPermission("bob", "sales")).thenReturn(bobPermission);
     when(identity.dataPermission("sales", "bob")).thenReturn(bobPermission);
-    when(policy.managementOperations("sales", Set.of("schedule-management"))).thenReturn(Set.of(PlatformTasks.CHANGE));
+    when(policy.managementGroups("sales", Set.of("schedule-management"))).thenReturn(Map.of("trigger", ManagementOperations.Access.CHANGE));
     var target = new ObjectTarget("sales", Kind.ACTION, "a");
     when(subjects.resolveRoles("sales", "bob")).thenReturn(
         new RoleResolution(Set.of("poster"), Set.of("poster"), List.of(), Set.of(), Map.of(), false));

@@ -7,9 +7,9 @@ import type {
   PanelFieldTone,
   PanelRecordFieldValue,
 } from "@ontomato/contracts/panel-projection";
-import { hasAppIcon } from "@ontomato/platform-shell";
+import { hasAppIcon } from "@ontomato/foundation-ui/icons";
 import { formatReaderDateTime } from "@ontomato/foundation-ui/time";
-import { formatListTime } from "@ontomato/workbench-ui/utils/relative-time";
+import { formatListTime } from "@ontomato/platform-core/utils/relative-time";
 import type { MemberDataState } from "../panel/direct";
 import { readerDataState, type PanelMemberContext } from "../panel/member";
 import type { PlatformObjectRecord } from "../panel/platform-objects";
