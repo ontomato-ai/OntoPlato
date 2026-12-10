@@ -115,7 +115,7 @@ describe("D2 regression suite: unified usePanelOperation, ObjectForm & ObjectLis
           effect: id === "feedback.export" ? "read" : "write",
           batch: false,
           inputSchema: {},
-          target: id === "feedback.export" || id === "autotestCaseSet.create" ? { source: "none" } : { source: "input", input: "target" },
+          target: id === "feedback.export" || id === "autotestCaseSet.create" || id === "autotestCaseSet.addCase" ? { source: "none" } : { source: "input", input: "target" },
         })),
       }),
     ]));

@@ -45,6 +45,13 @@ final class WorkbenchManagementOperations implements ManagementOperations.Contri
     }
 
     @Bean
+    WorkbenchPanelRead feedbackDiagnosisAccess(AuthorizationService authorization) {
+        var evidence = new AuthorizationService.Management(operations.get("opsEvidenceRead").id());
+        return new WorkbenchPanelRead("platform:FeedbackRecord", "diagnosisAccess",
+            (subject, parameters) -> authorization.decide(subject, evidence).allowed());
+    }
+
+    @Bean
     WorkbenchPanelRead publishedMcpPanelList(ManagementRequestAccess management) {
         return managementRead("platform:PublishedMcpService", "list", "publishedMcpRead", management);
     }

@@ -8,7 +8,7 @@ import { panelAuthoringManifestSchema } from "@ontomato/contracts/panel-authorin
 import { panelAddress, type ProductPanelReadRequest } from "@ontomato/contracts/panel-host";
 import { definePanel } from "@ontomato/contracts/panel-manifest";
 import {
-  AUTOTEST_CASE_SET, CREATE_AUTOTEST_CASE_SET, DIAGNOSE_FEEDBACK, EXPORT_FEEDBACK, FEEDBACK_RECORD, platformObjectTypes,
+  ADD_AUTOTEST_CASE, AUTOTEST_CASE_SET, CREATE_AUTOTEST_CASE_SET, DIAGNOSE_FEEDBACK, EXPORT_FEEDBACK, FEEDBACK_RECORD, platformObjectTypes,
 } from "@ontomato/contracts/platform-object-types";
 import { platformTypeTableEntrySchema } from "@ontomato/contracts/platform-type-table";
 import type { ProductProjection } from "@ontomato/contracts/product-panels";
@@ -75,7 +75,7 @@ const caseSetTypeEntry = platformTypeTableEntrySchema.parse({
     effect: "write",
     batch: false,
     inputSchema: { type: "object" },
-    target: id === CREATE_AUTOTEST_CASE_SET ? { source: "none" } : { source: "input", input: "caseSet" },
+    target: id === CREATE_AUTOTEST_CASE_SET || id === ADD_AUTOTEST_CASE ? { source: "none" } : { source: "input", input: "caseSet" },
   })),
 });
 

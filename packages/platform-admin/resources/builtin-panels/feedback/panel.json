@@ -194,34 +194,13 @@
         "description": "Chooses the existing test case set the question is added to.",
         "id": "builtin-product-63e5aac8-d465-43fc-b67b-150c2df1b380"
       },
-      "caseSetSize": {
-        "component": "TypedValue",
-        "target": "addCaseSet",
-        "data": {
-          "record": "record"
-        },
-        "config": {
-          "field": "caseCountText"
-        },
-        "name": "Add to test cases · case count",
-        "description": "Shows how many cases the chosen set holds; its count places the new case after the last one.",
-        "id": "builtin-product-782a710a-f423-48e0-8f2f-70d37be7057f"
-      },
-      "createCaseSet": {
+      "addToCaseSet": {
         "component": "PanelData",
         "type": "platform:AutotestCaseSet",
-        "operation": "autotestCaseSet.create",
-        "name": "Add to test cases · create case set",
-        "description": "Creates the new empty test case set the question is added to.",
-        "id": "builtin-product-4f5234d2-265d-4910-ba9b-504926221ad9"
-      },
-      "appendCase": {
-        "component": "PanelData",
-        "target": "addCaseSet",
-        "operation": "platform:AutotestCaseSet.save",
-        "name": "Add to test cases · append case",
-        "description": "Saves only the slot after the chosen set's last case, so the cases already in the set stay as they are.",
-        "id": "builtin-product-8bcf8f83-e916-43ec-9236-23336d764aa7"
+        "operation": "autotestCaseSet.addCase",
+        "name": "Add to test cases · add case",
+        "description": "Adds the question to the chosen test case set, or to a new set created by name; the owner appends it after the set's last case.",
+        "id": "builtin-product-1b091656-acff-49de-8419-1f284bf1905a"
       }
     }
   },

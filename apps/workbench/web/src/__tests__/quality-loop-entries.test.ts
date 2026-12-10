@@ -8,6 +8,7 @@ import { definePanel, type PanelOperationCall } from "@ontomato/contracts/panel-
 import type { ProductPanelReadRequest } from "@ontomato/contracts/panel-host";
 import { currentPanelRecordSchema, type ProductProjection } from "@ontomato/contracts/product-panels";
 import {
+  ADD_AUTOTEST_CASE,
   AUTOTEST_CASE_SET,
   BUILD_TURN_EVIDENCE,
   CREATE_AUTOTEST_CASE_SET,
@@ -45,7 +46,7 @@ const feedbackUse = panelUse("user-feedback", "user-feedback", "builtin-product-
 const turnUse = panelUse("ops-turn-evidence", "ops-turn-evidence", "builtin-product-ops-turn-evidence", "/ops/turn");
 const uses = [feedbackUse, turnUse];
 const SAVE_CASE_SET = `${AUTOTEST_CASE_SET}.save`;
-const TARGETLESS = new Set([CREATE_AUTOTEST_CASE_SET, EXPORT_FEEDBACK, BUILD_TURN_EVIDENCE]);
+const TARGETLESS = new Set([CREATE_AUTOTEST_CASE_SET, ADD_AUTOTEST_CASE, EXPORT_FEEDBACK, BUILD_TURN_EVIDENCE]);
 const READS = new Set([EXPORT_FEEDBACK, DOWNLOAD_TURN_EVIDENCE]);
 
 const objectTypes = Object.fromEntries(
@@ -108,22 +109,19 @@ const ready = (value: unknown) => Response.json({ status: "ready", value });
 const descriptor = (handlerRef: string, kind: "action" | "form.save", target: object) =>
   ({ kind, handlerRef, label: handlerRef, effect: "write", target, inputSchema: {}, resultSchema: {}, batch: false });
 
-/** What the owners admit each member: the case set writes, the save only once a set is chosen. */
-function admitted(member: string, inputs: Record<string, unknown>) {
-  if (member === "createCaseSet") return { create: descriptor(CREATE_AUTOTEST_CASE_SET, "action", { source: "none" }) };
-  if (member === "appendCase" && inputs.target) return { save: descriptor(SAVE_CASE_SET, "form.save", { source: "input", input: "target" }) };
+/** What the owners admit each member: adding a case, which names its set in the input. */
+function admitted(member: string) {
+  if (member === "addToCaseSet") return { addCase: descriptor(ADD_AUTOTEST_CASE, "action", { source: "none" }) };
   return {};
 }
 
 /** The owners' answers to the panel's data reads, the reader holding the given case set rights. */
 function answerRead(req: ProductPanelReadRequest, rights: { create: boolean; change: boolean }) {
-  if ("operations" in req) return ready(admitted(req.memberPath.at(-1)!.member, req.inputs));
+  if ("operations" in req) return ready(admitted(req.memberPath.at(-1)!.member));
   const member = req.memberPath.at(-1)!.member;
   if (member === "caseSetAccess")
     return ready({ className: AUTOTEST_CASE_SET, primaryKey: "writeAccess", label: "", fields: {}, outputs: rights });
   if (member === "caseSetPicker") return ready([{ ...caseSet, fields: { caseCount: 2 } }]);
-  if (member === "caseSetSize")
-    return ready({ ...caseSet, fields: { caseCountText: "2 cases" }, outputs: { caseCount: 2 } });
   if (member === "list")
     return ready({ rows: [{ className: FEEDBACK_RECORD, primaryKey: feedbackId, label: "Wrong region", fields: { userInputPreview: question } }], total: 1 });
   if (member === "detail")
@@ -248,7 +246,7 @@ describe("adding a question to a test case set", () => {
     const writes: Array<{ operationId: string; call: PanelOperationCall }> = [];
     await open(feedbackUse, builtFeedback, `/ops/feedback?selected=${feedbackId}`, { create: false, change: true }, (operationId, call) => {
       writes.push({ operationId, call });
-      return { kind: "success", data: { id: caseSet.primaryKey, name: caseSet.label, caseCount: 3 } };
+      return { kind: "success", data: { id: caseSet.primaryKey, name: caseSet.label, caseId: "case-3", caseCount: 3 } };
     });
     await vi.waitFor(() => expect(buttonNamed(document, "Add to test cases")).toBeDefined());
     buttonNamed(document, "Add to test cases")!.click();
@@ -262,7 +260,7 @@ describe("adding a question to a test case set", () => {
       return found!;
     });
     option.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    await vi.waitFor(() => expect(field("Test case set").textContent).toContain("2 cases"));
+    await vi.waitFor(() => expect(field("Test case set").textContent).toContain("Regression"));
 
     const add = () => buttonNamed(addCaseDialog()!, "Add")!;
     expect(add().disabled).toBe(true);
@@ -274,21 +272,19 @@ describe("adding a question to a test case set", () => {
     await vi.waitFor(() => expect(add().disabled).toBe(false));
     add().click();
 
+    // The form hands over what the reader typed; where the case lands is the owner's.
     await vi.waitFor(() => expect(writes).toHaveLength(1));
     const [{ operationId, call }] = writes;
-    expect(operationId).toBe("appendCase.save");
-    expect(call.target).toEqual({ kind: "object", objectType: AUTOTEST_CASE_SET, primaryKey: caseSet.primaryKey });
-    expect(call.input).toEqual({
-      values: {
-        cases: [null, null, {
-          caseId: expect.stringMatching(/^case-[0-9a-f]{8}$/),
-          question,
-          judgment: "Names the region with the highest growth",
-          expectedAnswer: "",
-          expectedLogic: "",
-        }],
+    expect(operationId).toBe("addToCaseSet.addCase");
+    expect(call).toEqual({
+      target: null,
+      input: {
+        caseSetId: caseSet.primaryKey,
+        question,
+        judgment: "Names the region with the highest growth",
+        expectedAnswer: "",
+        expectedLogic: "",
       },
-      submittedFields: ["/cases/2"],
     });
     await vi.waitFor(() => expect(document.body.textContent).toContain("Added to “Regression”."));
     expect(buttonNamed(document, "Open test case set")).toBeDefined();

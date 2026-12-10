@@ -183,10 +183,7 @@
       <div class="add-case-field">
         <label class="add-case-label">{{ t("addCase.caseSet") }}</label>
         <sdk-segmented v-if="addCaseCanCreate" v-model="addCaseMode" :options="addCaseModeOptions"></sdk-segmented>
-        <template v-if="addCaseMode === 'existing'">
-          <projection slot="caseSetPicker"></projection>
-          <projection v-if="addCaseChosen" slot="caseSetSize"></projection>
-        </template>
+        <projection v-if="addCaseMode === 'existing'" slot="caseSetPicker"></projection>
         <sdk-input v-else v-model="addCaseNewName" :placeholder="t('addCase.newName')"></sdk-input>
       </div>
       <div class="add-case-field">

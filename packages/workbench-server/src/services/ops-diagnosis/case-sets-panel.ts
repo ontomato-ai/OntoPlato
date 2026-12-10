@@ -21,6 +21,7 @@ import {
   type PanelRecord,
 } from "@ontomato/contracts/panel-projection";
 import {
+  ADD_AUTOTEST_CASE,
   AUTOTEST_CASE_SET,
   CREATE_AUTOTEST_CASE_SET,
   DELETE_AUTOTEST_CASE_SET,
@@ -29,6 +30,7 @@ import {
 import { tForLocale } from "../../i18n";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import {
+  addCase,
   createEmptyCaseSet,
   deleteCaseSet,
   getCaseSet,
@@ -93,6 +95,23 @@ const importCaseSetResultSchema = z.object({
 }).strict();
 
 const saveCaseSetInputSchema = panelFormSaveInputSchema.omit({ revision: true }).strict();
+
+const addCaseInputSchema = z.object({
+  caseSetId: z.string().min(1).optional(),
+  newCaseSetName: z.string().optional(),
+  question: z.string(),
+  judgment: z.string(),
+  expectedAnswer: z.string().optional(),
+  expectedLogic: z.string().optional(),
+}).strict();
+type AddCaseInput = z.infer<typeof addCaseInputSchema>;
+
+const addCaseResultSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  caseId: z.string().min(1),
+  caseCount: z.number().int().positive(),
+}).strict();
 
 const saveCaseSetResultSchema = z.object({
   id: z.string().min(1),
@@ -470,6 +489,17 @@ function caseSetWriteAvailability(right: keyof CaseSetWriteAccess, reasonKey: st
   };
 }
 
+/** Adding one case names exactly one set (an existing one, or a new one by name) and states its question and judgment. */
+function addCaseErrors(input: AddCaseInput, locale?: string): FormFieldError[] {
+  const errors: FormFieldError[] = [];
+  const required = (field: string, key: string) =>
+    errors.push({ field, code: "required", message: tForLocale(locale, `panels.ops.caseSets.errors.${key}`) });
+  if (Boolean(input.newCaseSetName?.trim()) === Boolean(input.caseSetId)) required("/caseSetId", "caseSetChoice");
+  if (!input.question.trim()) required("/question", "newCaseQuestionRequired");
+  if (!input.judgment.trim()) required("/judgment", "newCaseJudgmentRequired");
+  return errors;
+}
+
 function refusalFromError(error: unknown, fallbackCode: string, fallbackMessage: string): SinglePanelOperationOutcome {
   if (error instanceof HttpError && error.status < 500) {
     return {
@@ -734,6 +764,67 @@ export const autotestCaseSetServerOperations = [
         };
       } catch (error) {
         return refusalFromError(error, "SAVE_CASE_SET_REFUSED", tForLocale(host.locale, "panels.ops.caseSets.errors.saveFailed"));
+      }
+    },
+  },
+  {
+    handlerRef: ADD_AUTOTEST_CASE,
+    labelKey: "panels.ops.caseSets.actions.addCase",
+    kind: "action",
+    binding: { kind: "PlatformOperation", id: ADD_AUTOTEST_CASE },
+    effect: "write",
+    batch: false,
+    targetType: AUTOTEST_CASE_SET,
+    targetSchema: z.null(),
+    inputSchema: addCaseInputSchema,
+    resultSchema: addCaseResultSchema,
+    availability: caseSetWriteAvailability("change", "panels.ops.caseSets.errors.changeForbidden"),
+    describeLocalInputSchema(locale) {
+      const text = (key: string, format?: "textarea") => ({ type: "string", title: tForLocale(locale, key), ...(format && { format }) });
+      return {
+        type: "object",
+        properties: {
+          caseSetId: text("panels.ops.fields.caseSet"),
+          newCaseSetName: { ...text("panels.ops.caseSets.fields.newCaseSetName"), description: tForLocale(locale, "panels.ops.caseSets.fields.newCaseSetNameHint") },
+          question: { ...text("panels.ops.fields.question", "textarea"), minLength: 1 },
+          judgment: { ...text("panels.ops.caseSets.fields.judgment", "textarea"), minLength: 1 },
+          expectedAnswer: text("panels.ops.caseSets.fields.expectedAnswer", "textarea"),
+          expectedLogic: text("panels.ops.caseSets.fields.expectedLogic", "textarea"),
+        },
+        required: ["question", "judgment"],
+        additionalProperties: false,
+      };
+    },
+    // Appending is the owner's: it places the case after whatever the set holds when it writes, never at a slot the
+    // caller counted earlier, so a case someone else added meanwhile stays.
+    async execute(host: PanelOperationHost, _target: null, input: Record<string, unknown>): Promise<SinglePanelOperationOutcome> {
+      const parsed = addCaseInputSchema.parse(input);
+      const errors = addCaseErrors(parsed, host.locale);
+      if (errors.length > 0) return { kind: "refusal", code: "INVALID_AUTOTEST_CASE", message: errors[0]!.message, errors };
+      try {
+        const { owner, credentials } = host.executor;
+        await assertManagement(workbenchManagement.opsCaseSetsChange, owner, credentials);
+        const name = parsed.newCaseSetName?.trim();
+        if (name) await assertManagement(workbenchManagement.opsCaseSetsCreate, owner, credentials);
+        else if (!isValidCaseId(parsed.caseSetId!)) throw new HttpError(400, "Invalid case set id");
+        const added = addCase(owner.domainId, name ? { name } : { id: parsed.caseSetId! }, {
+          question: parsed.question.trim(),
+          judgment: parsed.judgment.trim(),
+          ...(parsed.expectedAnswer?.trim() ? { expectedAnswer: parsed.expectedAnswer } : {}),
+          ...(parsed.expectedLogic?.trim() ? { expectedLogic: parsed.expectedLogic } : {}),
+        });
+        if (!added) throw new HttpError(404, tForLocale(host.locale, "panels.ops.caseSets.errors.notFound"), "NOT_FOUND");
+        const { caseSet, caseId } = added;
+        const affected = { objectType: AUTOTEST_CASE_SET, primaryKey: caseSet.id };
+        return {
+          kind: "success",
+          message: tForLocale(host.locale, "panels.ops.caseSets.done.caseAdded", { name: caseSet.name }),
+          data: { id: caseSet.id, name: caseSet.name, caseId, caseCount: caseSet.cases.length },
+          ...(name ? { created: affected } : {}),
+          affected: { objectTypes: [AUTOTEST_CASE_SET], objects: [affected] },
+        };
+      } catch (error) {
+        return refusalFromError(error, "ADD_CASE_REFUSED", tForLocale(host.locale, "panels.ops.caseSets.errors.saveFailed"));
       }
     },
   },

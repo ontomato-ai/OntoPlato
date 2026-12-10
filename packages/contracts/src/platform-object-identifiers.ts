@@ -115,6 +115,7 @@ export const DELETE_TURN_EVIDENCE = "turnEvidence.delete";
 export const DOWNLOAD_TURN_EVIDENCE = "turnEvidence.download";
 export const CREATE_AUTOTEST_CASE_SET = "autotestCaseSet.create";
 export const IMPORT_AUTOTEST_CASE_SET = "autotestCaseSet.import";
+export const ADD_AUTOTEST_CASE = "autotestCaseSet.addCase";
 export const DELETE_AUTOTEST_CASE_SET = "autotestCaseSet.delete";
 export const START_AUTOTEST_RUN = "autotestRun.start";
 export const STOP_AUTOTEST_RUN = "autotestRun.stop";

@@ -97,20 +97,23 @@ it("creates no session when the rated run cannot be resolved as the initiator", 
 });
 
 it.each([
-  { name: "admitted", entry: true, enabled: true, use: true, available: true },
-  { name: "diagnosis entry denied", entry: false, enabled: true, use: true, available: false },
-  { name: "disabled doctor", entry: true, enabled: false, use: true, available: false },
-  { name: "doctor USE denied", entry: true, enabled: true, use: false, available: false },
-])("shows the entry by the same rule as a reply's wrench: $name", async scenario => {
+  { name: "admitted", entry: true, enabled: true, use: true, evidence: true, available: true },
+  { name: "diagnosis entry denied", entry: false, enabled: true, use: true, evidence: true, available: false },
+  { name: "disabled doctor", entry: true, enabled: false, use: true, evidence: true, available: false },
+  { name: "doctor USE denied", entry: true, enabled: true, use: false, evidence: true, available: false },
+  { name: "no evidence read right", entry: true, enabled: true, use: true, evidence: false, available: false },
+])("shows the entry by the reply wrench's rule plus the evidence read right: $name", async scenario => {
   const { workbenchApplications, opsDiagnosisPath } = await import("../../applications/builtins");
   const ops = workbenchApplications.find(app => app.id === "operations")!;
   vi.spyOn(assistantStore, "opsDiagnosis").mockResolvedValue({ ...doctor, enabled: scenario.enabled });
   const visibility = { AGENT: { USE: { all: false, authorId: null, fixed: false, objectIds: scenario.use ? [doctor.id] : [] } } };
   const context = { owner: { domainId: "domain-a", userId: "reviewer" }, credentials: { token: "tok", locale: "en" }, locale: "en" };
 
-  const { refusals } = await refusalsOf(diagnose(), [target], () =>
-    ready([{ ...ops, ...ops.declaration, releaseId: null, entryPaths: scenario.entry ? [opsDiagnosisPath] : [] }], visibility),
-    { context });
+  const { refusals, reads } = await refusalsOf(diagnose(), [target], item => item.call.name === "diagnosisAccess"
+    ? ready(scenario.evidence)
+    : ready([{ ...ops, ...ops.declaration, releaseId: null, entryPaths: scenario.entry ? [opsDiagnosisPath] : [] }], visibility),
+  { context });
 
+  expect(reads).toContainEqual({ call: { type: FEEDBACK_RECORD, name: "diagnosisAccess", parameters: {} } });
   expect(refusals).toEqual([scenario.available ? undefined : { reason: "Turn diagnosis is unavailable." }]);
 });

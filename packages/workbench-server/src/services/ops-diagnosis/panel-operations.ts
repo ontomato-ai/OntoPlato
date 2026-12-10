@@ -468,14 +468,20 @@ export const opsDiagnosisWriteOperations = [
       const row = await readableFeedback(host.initiator, target.primaryKey);
       return row.turnKey || row.id;
     },
+    // The shared turn diagnosis rule, and the evidence read right the rated run is resolved with.
     availability: {
-      shared: turnDiagnosisEntry,
+      shared: {
+        reads: [...turnDiagnosisEntry.reads, { call: { type: FEEDBACK_RECORD, name: "diagnosisAccess", parameters: {} } }],
+        async facts([entry, evidence]) {
+          return { ...await turnDiagnosisEntry.facts([entry!]), evidence: z.boolean().parse(readyPayload(evidence!).payload) };
+        },
+      },
       async local(targets, { owner }, shared) {
-        const canUse = await canStartTurnDiagnosis(owner.domainId, shared);
+        const canUse = shared.evidence && await canStartTurnDiagnosis(owner.domainId, shared);
         return targets.map(() => canUse);
       },
       refuse: turnDiagnosisRefusal,
-    } satisfies PanelOperationAvailability<{ entry: boolean; use: ObjectVisibilityRange }, boolean>,
+    } satisfies PanelOperationAvailability<{ entry: boolean; use: ObjectVisibilityRange; evidence: boolean }, boolean>,
     // The rated run is someone else's as often as not: it is resolved as the initiator before any session is created.
     async execute(host: PanelOperationHost, target: PanelOperationTarget, _input: Record<string, unknown>, intentId: string) {
       const { owner, credentials } = host.executor;
