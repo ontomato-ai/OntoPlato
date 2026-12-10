@@ -9468,6 +9468,554 @@
       } ],
       "objectTypes" : [ "platform:Attribute", "platform:ObjectType" ]
     }
+  }, {
+    "id" : "platform:Application.save",
+    "objectType" : "platform:Application",
+    "kind" : "form.save",
+    "effect" : "write",
+    "batch" : false,
+    "target" : {
+      "source" : "draft"
+    },
+    "labelKey" : "panels.productCatalog.applicationOperation.save",
+    "permission" : [ "domain application creation", "APPLICATION:EDIT" ],
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "values" : {
+          "type" : "object",
+          "additionalProperties" : {
+            "anyOf" : [ {
+              "type" : "null"
+            }, {
+              "type" : "boolean"
+            }, {
+              "type" : "number"
+            }, {
+              "type" : "string"
+            }, {
+              "type" : "array",
+              "items" : {
+                "$ref" : "#/properties/values/additionalProperties"
+              }
+            }, {
+              "type" : "object",
+              "additionalProperties" : {
+                "$ref" : "#/properties/values/additionalProperties"
+              }
+            } ]
+          }
+        },
+        "revision" : {
+          "anyOf" : [ {
+            "type" : "integer",
+            "exclusiveMinimum" : 0,
+            "minimum" : -9007199254740991,
+            "maximum" : 9007199254740991
+          }, {
+            "type" : "string",
+            "minLength" : 1
+          } ]
+        },
+        "submittedFields" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string",
+            "pattern" : "^(?:\\/(?:[^~/]|~[01])*)+$"
+          }
+        }
+      },
+      "required" : [ "values" ],
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "id" : {
+          "type" : "string",
+          "minLength" : 1,
+          "maxLength" : 200
+        }
+      },
+      "required" : [ "id" ],
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "request" : {
+      "path" : "/platform/applications/panel-operation/save",
+      "body" : "call",
+      "response" : "ownerReceipt",
+      "unreadableRefusal" : {
+        "code" : "OWNER_REFUSAL_UNREADABLE",
+        "messageKey" : "panels.productCatalog.applicationOperation.ownerRefusalUnreadable"
+      }
+    },
+    "result" : {
+      "fields" : [ "id" ],
+      "objectTypes" : [ "platform:Application" ],
+      "objects" : [ {
+        "from" : "data.id",
+        "objectType" : "platform:Application"
+      } ],
+      "created" : {
+        "from" : "data.createdId",
+        "objectType" : "platform:Application",
+        "optional" : true
+      }
+    },
+    "create" : true
+  }, {
+    "id" : "applications.addEntry",
+    "objectType" : "platform:Application",
+    "kind" : "action",
+    "effect" : "write",
+    "batch" : false,
+    "target" : {
+      "source" : "input",
+      "input" : "application"
+    },
+    "labelKey" : "panels.productCatalog.applicationOperation.addEntry",
+    "permission" : "APPLICATION:EDIT",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "entry" : {
+          "type" : "object",
+          "properties" : {
+            "id" : {
+              "type" : "string",
+              "minLength" : 1,
+              "maxLength" : 200
+            },
+            "pageKey" : {
+              "$ref" : "#/properties/entry/properties/id"
+            },
+            "panelId" : {
+              "$ref" : "#/properties/entry/properties/id"
+            },
+            "path" : {
+              "allOf" : [ {
+                "type" : "string",
+                "pattern" : "^\\/(?!\\/)"
+              }, {
+                "type" : "string"
+              } ]
+            },
+            "defaultAgent" : {
+              "anyOf" : [ {
+                "type" : "object",
+                "properties" : {
+                  "kind" : {
+                    "type" : "string",
+                    "const" : "id"
+                  },
+                  "id" : {
+                    "type" : "string",
+                    "minLength" : 1,
+                    "maxLength" : 200
+                  }
+                },
+                "required" : [ "kind", "id" ],
+                "additionalProperties" : false
+              }, {
+                "type" : "object",
+                "properties" : {
+                  "kind" : {
+                    "type" : "string",
+                    "const" : "preset"
+                  },
+                  "agentKind" : {
+                    "$ref" : "#/properties/entry/properties/defaultAgent/anyOf/0/properties/id"
+                  }
+                },
+                "required" : [ "kind", "agentKind" ],
+                "additionalProperties" : false
+              } ]
+            },
+            "names" : {
+              "type" : "object",
+              "additionalProperties" : {
+                "type" : "string"
+              }
+            },
+            "inMenu" : {
+              "type" : "boolean"
+            },
+            "descriptions" : {
+              "type" : "object",
+              "additionalProperties" : {
+                "type" : "string"
+              }
+            },
+            "icon" : {
+              "type" : "string"
+            },
+            "inputs" : {
+              "type" : "object",
+              "additionalProperties" : {
+                "anyOf" : [ {
+                  "type" : "object",
+                  "properties" : {
+                    "frameState" : {
+                      "$ref" : "#/properties/entry/properties/id"
+                    }
+                  },
+                  "required" : [ "frameState" ],
+                  "additionalProperties" : false
+                }, {
+                  "type" : "object",
+                  "properties" : {
+                    "literal" : {
+                      "anyOf" : [ {
+                        "type" : "null"
+                      }, {
+                        "type" : "boolean"
+                      }, {
+                        "type" : "number"
+                      }, {
+                        "type" : "string"
+                      }, {
+                        "type" : "array",
+                        "items" : {
+                          "$ref" : "#/properties/entry/properties/inputs/additionalProperties/anyOf/1/properties/literal"
+                        }
+                      }, {
+                        "type" : "object",
+                        "additionalProperties" : {
+                          "$ref" : "#/properties/entry/properties/inputs/additionalProperties/anyOf/1/properties/literal"
+                        }
+                      } ]
+                    }
+                  },
+                  "required" : [ "literal" ],
+                  "additionalProperties" : false
+                } ]
+              },
+              "propertyNames" : {
+                "minLength" : 1,
+                "maxLength" : 200
+              }
+            },
+            "groupKey" : {
+              "type" : "string",
+              "pattern" : "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$"
+            },
+            "pageComposer" : {
+              "type" : "string",
+              "enum" : [ "bottom", "none" ]
+            }
+          },
+          "required" : [ "id", "pageKey", "panelId", "path", "names" ],
+          "additionalProperties" : false
+        }
+      },
+      "required" : [ "entry" ],
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "request" : {
+      "path" : "/platform/applications/panel-operation/addEntry",
+      "body" : "call",
+      "response" : "ownerReceipt",
+      "unreadableRefusal" : {
+        "code" : "OWNER_REFUSAL_UNREADABLE",
+        "messageKey" : "panels.productCatalog.applicationOperation.ownerRefusalUnreadable"
+      }
+    },
+    "result" : {
+      "objectTypes" : [ "platform:Application" ],
+      "objects" : [ {
+        "from" : "target"
+      } ]
+    },
+    "record" : {
+      "path" : "/platform/applications/panel-operation/addEntry/label",
+      "body" : "call",
+      "httpErrors" : "ownerRead",
+      "failureCode" : "APPLICATION_NOT_FOUND",
+      "failureKey" : "panels.productCatalog.application.availabilityUnavailable"
+    }
+  }, {
+    "id" : "applications.updateEntry",
+    "objectType" : "platform:Application",
+    "kind" : "action",
+    "effect" : "write",
+    "batch" : false,
+    "target" : {
+      "source" : "input",
+      "input" : "application"
+    },
+    "labelKey" : "panels.productCatalog.applicationOperation.updateEntry",
+    "permission" : "APPLICATION:EDIT",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "entryId" : {
+          "type" : "string",
+          "minLength" : 1,
+          "maxLength" : 200
+        },
+        "entry" : {
+          "type" : "object",
+          "properties" : {
+            "id" : {
+              "$ref" : "#/properties/entryId"
+            },
+            "pageKey" : {
+              "$ref" : "#/properties/entryId"
+            },
+            "panelId" : {
+              "$ref" : "#/properties/entryId"
+            },
+            "path" : {
+              "allOf" : [ {
+                "type" : "string",
+                "pattern" : "^\\/(?!\\/)"
+              }, {
+                "type" : "string"
+              } ]
+            },
+            "defaultAgent" : {
+              "anyOf" : [ {
+                "type" : "object",
+                "properties" : {
+                  "kind" : {
+                    "type" : "string",
+                    "const" : "id"
+                  },
+                  "id" : {
+                    "type" : "string",
+                    "minLength" : 1,
+                    "maxLength" : 200
+                  }
+                },
+                "required" : [ "kind", "id" ],
+                "additionalProperties" : false
+              }, {
+                "type" : "object",
+                "properties" : {
+                  "kind" : {
+                    "type" : "string",
+                    "const" : "preset"
+                  },
+                  "agentKind" : {
+                    "$ref" : "#/properties/entry/properties/defaultAgent/anyOf/0/properties/id"
+                  }
+                },
+                "required" : [ "kind", "agentKind" ],
+                "additionalProperties" : false
+              } ]
+            },
+            "names" : {
+              "type" : "object",
+              "additionalProperties" : {
+                "type" : "string"
+              }
+            },
+            "inMenu" : {
+              "type" : "boolean"
+            },
+            "descriptions" : {
+              "type" : "object",
+              "additionalProperties" : {
+                "type" : "string"
+              }
+            },
+            "icon" : {
+              "type" : "string"
+            },
+            "inputs" : {
+              "type" : "object",
+              "additionalProperties" : {
+                "anyOf" : [ {
+                  "type" : "object",
+                  "properties" : {
+                    "frameState" : {
+                      "$ref" : "#/properties/entryId"
+                    }
+                  },
+                  "required" : [ "frameState" ],
+                  "additionalProperties" : false
+                }, {
+                  "type" : "object",
+                  "properties" : {
+                    "literal" : {
+                      "anyOf" : [ {
+                        "type" : "null"
+                      }, {
+                        "type" : "boolean"
+                      }, {
+                        "type" : "number"
+                      }, {
+                        "type" : "string"
+                      }, {
+                        "type" : "array",
+                        "items" : {
+                          "$ref" : "#/properties/entry/properties/inputs/additionalProperties/anyOf/1/properties/literal"
+                        }
+                      }, {
+                        "type" : "object",
+                        "additionalProperties" : {
+                          "$ref" : "#/properties/entry/properties/inputs/additionalProperties/anyOf/1/properties/literal"
+                        }
+                      } ]
+                    }
+                  },
+                  "required" : [ "literal" ],
+                  "additionalProperties" : false
+                } ]
+              },
+              "propertyNames" : {
+                "minLength" : 1,
+                "maxLength" : 200
+              }
+            },
+            "groupKey" : {
+              "type" : "string",
+              "pattern" : "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$"
+            },
+            "pageComposer" : {
+              "type" : "string",
+              "enum" : [ "bottom", "none" ]
+            }
+          },
+          "required" : [ "id", "pageKey", "panelId", "path", "names" ],
+          "additionalProperties" : false
+        }
+      },
+      "required" : [ "entryId", "entry" ],
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "request" : {
+      "path" : "/platform/applications/panel-operation/updateEntry",
+      "body" : "call",
+      "response" : "ownerReceipt",
+      "unreadableRefusal" : {
+        "code" : "OWNER_REFUSAL_UNREADABLE",
+        "messageKey" : "panels.productCatalog.applicationOperation.ownerRefusalUnreadable"
+      }
+    },
+    "result" : {
+      "objectTypes" : [ "platform:Application" ],
+      "objects" : [ {
+        "from" : "target"
+      } ]
+    },
+    "record" : {
+      "path" : "/platform/applications/panel-operation/updateEntry/label",
+      "body" : "call",
+      "httpErrors" : "ownerRead",
+      "failureCode" : "APPLICATION_NOT_FOUND",
+      "failureKey" : "panels.productCatalog.application.availabilityUnavailable"
+    }
+  }, {
+    "id" : "applications.deleteEntry",
+    "objectType" : "platform:Application",
+    "kind" : "action",
+    "effect" : "write",
+    "batch" : false,
+    "target" : {
+      "source" : "input",
+      "input" : "application"
+    },
+    "labelKey" : "panels.productCatalog.applicationOperation.deleteEntry",
+    "permission" : "APPLICATION:EDIT",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "entryId" : {
+          "type" : "string",
+          "minLength" : 1,
+          "maxLength" : 200
+        }
+      },
+      "required" : [ "entryId" ],
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "request" : {
+      "path" : "/platform/applications/panel-operation/deleteEntry",
+      "body" : "call",
+      "response" : "ownerReceipt",
+      "unreadableRefusal" : {
+        "code" : "OWNER_REFUSAL_UNREADABLE",
+        "messageKey" : "panels.productCatalog.applicationOperation.ownerRefusalUnreadable"
+      }
+    },
+    "result" : {
+      "objectTypes" : [ "platform:Application" ],
+      "objects" : [ {
+        "from" : "target"
+      } ]
+    },
+    "record" : {
+      "path" : "/platform/applications/panel-operation/deleteEntry/label",
+      "body" : "call",
+      "httpErrors" : "ownerRead",
+      "failureCode" : "APPLICATION_NOT_FOUND",
+      "failureKey" : "panels.productCatalog.application.availabilityUnavailable"
+    }
+  }, {
+    "id" : "applications.delete",
+    "objectType" : "platform:Application",
+    "kind" : "action",
+    "effect" : "write",
+    "batch" : false,
+    "target" : {
+      "source" : "input",
+      "input" : "application"
+    },
+    "labelKey" : "panels.productCatalog.applicationOperation.delete",
+    "permission" : "APPLICATION:EDIT",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "result" : {
+      "objectTypes" : [ "platform:Application" ],
+      "objects" : [ {
+        "from" : "target"
+      } ]
+    },
+    "record" : {
+      "path" : "/platform/applications/panel-operation/delete/label",
+      "body" : "call",
+      "httpErrors" : "ownerRead",
+      "failureCode" : "APPLICATION_NOT_FOUND",
+      "failureKey" : "panels.productCatalog.application.availabilityUnavailable"
+    },
+    "special" : {
+      "implementation" : "deletePublishedApplication",
+      "reason" : "Workbench owns the visible panel and projection candidates and builder source. It inspects them as the reader and uses only the confirmed candidates after removing the published application and project."
+    }
   } ],
   "locales" : {
     "en" : {
@@ -9671,7 +10219,30 @@
       "panels.confirmation.deleteRelationshipImpact" : "This deletes the selected relationship.",
       "panels.confirmation.setPrimaryKeyImpact" : "This makes the selected attribute the primary key of {className}, replacing any existing primary keys.",
       "panels.confirmation.setPrimaryKeyNewTarget" : "{className} · {attribute} (becomes primary key)",
-      "panels.confirmation.setPrimaryKeyReplacedTarget" : "{className} · {attribute} (will lose primary key status)"
+      "panels.confirmation.setPrimaryKeyReplacedTarget" : "{className} · {attribute} (will lose primary key status)",
+      "panels.appBuilder.deletePublished" : "Deleting “{name}” takes the published application offline.",
+      "panels.appBuilder.deletePublishedWithSource" : "Deleting “{name}” takes the published application offline and deletes its source and conversations.",
+      "panels.appBuilder.openingGranted" : "Shared with domain members: {objects}.",
+      "panels.appBuilder.openingPending" : "These items need an administrator’s approval: {objects}.",
+      "panels.productCatalog.application.availabilityUnavailable" : "Unable to verify application permissions.",
+      "panels.productCatalog.application.deleteProductsImpact" : "Only this application uses the panels and projections below ({count}).",
+      "panels.productCatalog.application.deleteProductsOption" : "Also delete these panels and projections",
+      "panels.productCatalog.application.editRequired" : "Application edit permission required",
+      "panels.productCatalog.application.entryUnavailable" : "Application entry is unavailable",
+      "panels.productCatalog.application.panelLabel" : "Panel: {name}",
+      "panels.productCatalog.application.productKept" : "{name} ({reason})",
+      "panels.productCatalog.application.productNotEditable" : "you do not have edit permission",
+      "panels.productCatalog.application.productsKept" : "The application was deleted, but these were not: {items}.",
+      "panels.productCatalog.application.projectionLabel" : "Projection: {name}",
+      "panels.productCatalog.application.readOnly" : "Read only",
+      "panels.productCatalog.applicationOperation.addEntry" : "Add entry",
+      "panels.productCatalog.applicationOperation.delete" : "Delete",
+      "panels.productCatalog.applicationOperation.deleteEntry" : "Delete entry",
+      "panels.productCatalog.applicationOperation.inputInvalid" : "This change could not be saved because some of its values are not valid.",
+      "panels.productCatalog.applicationOperation.invalidObject" : "Enter an object.",
+      "panels.productCatalog.applicationOperation.ownerRefusalUnreadable" : "The owner refused this, but the reason it gave could not be read.",
+      "panels.productCatalog.applicationOperation.save" : "Save",
+      "panels.productCatalog.applicationOperation.updateEntry" : "Edit entry"
     },
     "zh-CN" : {
       "panels.governance.error.addDomainMember" : "属主无法将账号加入域",
@@ -9874,7 +10445,30 @@
       "panels.confirmation.deleteRelationshipImpact" : "此操作将删除所选关系。",
       "panels.confirmation.setPrimaryKeyImpact" : "这将把所选属性设为「{className}」的主键，并替换已有主键。",
       "panels.confirmation.setPrimaryKeyNewTarget" : "{className} · {attribute}（将设为主键）",
-      "panels.confirmation.setPrimaryKeyReplacedTarget" : "{className} · {attribute}（将不再为主键）"
+      "panels.confirmation.setPrimaryKeyReplacedTarget" : "{className} · {attribute}（将不再为主键）",
+      "panels.appBuilder.deletePublished" : "删除「{name}」会将已发布应用下线。",
+      "panels.appBuilder.deletePublishedWithSource" : "删除「{name}」会将已发布应用下线，并删除其源和会话。",
+      "panels.appBuilder.openingGranted" : "本域成员已获使用权：{objects}。",
+      "panels.appBuilder.openingPending" : "以下内容需要管理员确认授权：{objects}。",
+      "panels.productCatalog.application.availabilityUnavailable" : "无法确认应用权限。",
+      "panels.productCatalog.application.deleteProductsImpact" : "下列 {count} 个面板和投影只有这个应用在用。",
+      "panels.productCatalog.application.deleteProductsOption" : "同时删除这些面板和投影",
+      "panels.productCatalog.application.editRequired" : "需要应用编辑权限",
+      "panels.productCatalog.application.entryUnavailable" : "应用入口不可用",
+      "panels.productCatalog.application.panelLabel" : "面板：{name}",
+      "panels.productCatalog.application.productKept" : "{name}（{reason}）",
+      "panels.productCatalog.application.productNotEditable" : "没有编辑权限",
+      "panels.productCatalog.application.productsKept" : "应用已删除，但以下各项没有删掉：{items}。",
+      "panels.productCatalog.application.projectionLabel" : "投影：{name}",
+      "panels.productCatalog.application.readOnly" : "只读",
+      "panels.productCatalog.applicationOperation.addEntry" : "新增入口",
+      "panels.productCatalog.applicationOperation.delete" : "删除",
+      "panels.productCatalog.applicationOperation.deleteEntry" : "删除入口",
+      "panels.productCatalog.applicationOperation.inputInvalid" : "这次修改有些值不合要求，没能保存。",
+      "panels.productCatalog.applicationOperation.invalidObject" : "请填写对象。",
+      "panels.productCatalog.applicationOperation.ownerRefusalUnreadable" : "属主拒绝了这次保存，但它给出的原因读不出来。",
+      "panels.productCatalog.applicationOperation.save" : "保存",
+      "panels.productCatalog.applicationOperation.updateEntry" : "编辑入口"
     },
     "zh-TW" : {
       "panels.governance.error.addDomainMember" : "屬主無法將帳號加入網域",
@@ -10077,7 +10671,30 @@
       "panels.confirmation.deleteRelationshipImpact" : "此操作將刪除所選關係。",
       "panels.confirmation.setPrimaryKeyImpact" : "這會將所選屬性設為「{className}」的主鍵，並取代既有主鍵。",
       "panels.confirmation.setPrimaryKeyNewTarget" : "{className} · {attribute}（將設為主鍵）",
-      "panels.confirmation.setPrimaryKeyReplacedTarget" : "{className} · {attribute}（將不再是主鍵）"
+      "panels.confirmation.setPrimaryKeyReplacedTarget" : "{className} · {attribute}（將不再是主鍵）",
+      "panels.appBuilder.deletePublished" : "刪除「{name}」會將已發佈的應用程式下線。",
+      "panels.appBuilder.deletePublishedWithSource" : "刪除「{name}」會將已發佈的應用程式下線，並刪除其原始碼和對話。",
+      "panels.appBuilder.openingGranted" : "已與網域成員共用：{objects}。",
+      "panels.appBuilder.openingPending" : "下列項目需要管理員核准：{objects}。",
+      "panels.productCatalog.application.availabilityUnavailable" : "無法確認應用程式權限。",
+      "panels.productCatalog.application.deleteProductsImpact" : "下列 {count} 個面板和投影只有這個應用在用。",
+      "panels.productCatalog.application.deleteProductsOption" : "同時刪除這些面板和投影",
+      "panels.productCatalog.application.editRequired" : "需要應用程式編輯權限",
+      "panels.productCatalog.application.entryUnavailable" : "應用程式入口無法使用",
+      "panels.productCatalog.application.panelLabel" : "面板：{name}",
+      "panels.productCatalog.application.productKept" : "{name}（{reason}）",
+      "panels.productCatalog.application.productNotEditable" : "沒有編輯權限",
+      "panels.productCatalog.application.productsKept" : "應用已刪除，但以下各項沒有刪除：{items}。",
+      "panels.productCatalog.application.projectionLabel" : "投影：{name}",
+      "panels.productCatalog.application.readOnly" : "唯讀",
+      "panels.productCatalog.applicationOperation.addEntry" : "新增入口",
+      "panels.productCatalog.applicationOperation.delete" : "刪除",
+      "panels.productCatalog.applicationOperation.deleteEntry" : "刪除入口",
+      "panels.productCatalog.applicationOperation.inputInvalid" : "這次修改有些值不符合要求，未能儲存。",
+      "panels.productCatalog.applicationOperation.invalidObject" : "請填寫物件。",
+      "panels.productCatalog.applicationOperation.ownerRefusalUnreadable" : "屬主拒絕了這次儲存，但它給出的原因讀不出來。",
+      "panels.productCatalog.applicationOperation.save" : "儲存",
+      "panels.productCatalog.applicationOperation.updateEntry" : "編輯入口"
     },
     "ja" : {
       "panels.governance.error.addDomainMember" : "オーナーがアカウントをドメインに追加できませんでした",
@@ -10280,7 +10897,30 @@
       "panels.confirmation.deleteRelationshipImpact" : "選択したリレーションを削除します。",
       "panels.confirmation.setPrimaryKeyImpact" : "選択した属性を {className} の主キーにし、既存の主キーがあれば置き換えます。",
       "panels.confirmation.setPrimaryKeyNewTarget" : "{className} · {attribute}（主キーになります）",
-      "panels.confirmation.setPrimaryKeyReplacedTarget" : "{className} · {attribute}（主キーではなくなります）"
+      "panels.confirmation.setPrimaryKeyReplacedTarget" : "{className} · {attribute}（主キーではなくなります）",
+      "panels.appBuilder.deletePublished" : "「{name}」を削除すると、公開済みのアプリは利用できなくなります。",
+      "panels.appBuilder.deletePublishedWithSource" : "「{name}」を削除すると、公開済みのアプリが利用できなくなり、ソースと会話も削除されます。",
+      "panels.appBuilder.openingGranted" : "ドメインメンバーに共有しました：{objects}。",
+      "panels.appBuilder.openingPending" : "次の項目には管理者の承認が必要です：{objects}。",
+      "panels.productCatalog.application.availabilityUnavailable" : "アプリの権限を確認できません。",
+      "panels.productCatalog.application.deleteProductsImpact" : "以下の {count} 件のパネルとプロジェクションは、このアプリケーションだけが使用しています。",
+      "panels.productCatalog.application.deleteProductsOption" : "これらのパネルとプロジェクションも削除する",
+      "panels.productCatalog.application.editRequired" : "アプリの編集権限が必要です",
+      "panels.productCatalog.application.entryUnavailable" : "アプリの入口は利用できません",
+      "panels.productCatalog.application.panelLabel" : "パネル：{name}",
+      "panels.productCatalog.application.productKept" : "{name}（{reason}）",
+      "panels.productCatalog.application.productNotEditable" : "編集権限がありません",
+      "panels.productCatalog.application.productsKept" : "アプリケーションは削除されましたが、次の項目は削除されませんでした：{items}。",
+      "panels.productCatalog.application.projectionLabel" : "プロジェクション：{name}",
+      "panels.productCatalog.application.readOnly" : "読み取り専用",
+      "panels.productCatalog.applicationOperation.addEntry" : "入口を追加",
+      "panels.productCatalog.applicationOperation.delete" : "削除",
+      "panels.productCatalog.applicationOperation.deleteEntry" : "入口を削除",
+      "panels.productCatalog.applicationOperation.inputInvalid" : "一部の値が正しくないため、この変更は保存できませんでした。",
+      "panels.productCatalog.applicationOperation.invalidObject" : "オブジェクトを入力してください。",
+      "panels.productCatalog.applicationOperation.ownerRefusalUnreadable" : "所有者がこの保存を拒否しましたが、示された理由を読み取れませんでした。",
+      "panels.productCatalog.applicationOperation.save" : "保存",
+      "panels.productCatalog.applicationOperation.updateEntry" : "入口を編集"
     },
     "fr" : {
       "panels.governance.error.addDomainMember" : "Le propriétaire n’a pas pu ajouter le compte au domaine",
@@ -10483,7 +11123,30 @@
       "panels.confirmation.deleteRelationshipImpact" : "Cette opération supprime la relation sélectionnée.",
       "panels.confirmation.setPrimaryKeyImpact" : "L’attribut sélectionné devient la clé primaire de {className} et remplace les éventuelles clés primaires existantes.",
       "panels.confirmation.setPrimaryKeyNewTarget" : "{className} · {attribute} (devient la clé primaire)",
-      "panels.confirmation.setPrimaryKeyReplacedTarget" : "{className} · {attribute} (perd son rôle de clé primaire)"
+      "panels.confirmation.setPrimaryKeyReplacedTarget" : "{className} · {attribute} (perd son rôle de clé primaire)",
+      "panels.appBuilder.deletePublished" : "La suppression de « {name} » met l’application publiée hors ligne.",
+      "panels.appBuilder.deletePublishedWithSource" : "La suppression de « {name} » met l’application publiée hors ligne et supprime son code source et ses conversations.",
+      "panels.appBuilder.openingGranted" : "Partagé avec les membres du domaine : {objects}.",
+      "panels.appBuilder.openingPending" : "Ces éléments nécessitent l’approbation d’un administrateur : {objects}.",
+      "panels.productCatalog.application.availabilityUnavailable" : "Impossible de vérifier les autorisations de l’application.",
+      "panels.productCatalog.application.deleteProductsImpact" : "Seule cette application utilise les panneaux et projections ci-dessous ({count}).",
+      "panels.productCatalog.application.deleteProductsOption" : "Supprimer aussi ces panneaux et projections",
+      "panels.productCatalog.application.editRequired" : "Le droit de modifier l’application est requis",
+      "panels.productCatalog.application.entryUnavailable" : "L’entrée de l’application est indisponible",
+      "panels.productCatalog.application.panelLabel" : "Panneau : {name}",
+      "panels.productCatalog.application.productKept" : "{name} ({reason})",
+      "panels.productCatalog.application.productNotEditable" : "vous n’avez pas le droit de modification",
+      "panels.productCatalog.application.productsKept" : "L’application a été supprimée, mais pas les éléments suivants : {items}.",
+      "panels.productCatalog.application.projectionLabel" : "Projection : {name}",
+      "panels.productCatalog.application.readOnly" : "Lecture seule",
+      "panels.productCatalog.applicationOperation.addEntry" : "Ajouter une entrée",
+      "panels.productCatalog.applicationOperation.delete" : "Supprimer",
+      "panels.productCatalog.applicationOperation.deleteEntry" : "Supprimer l’entrée",
+      "panels.productCatalog.applicationOperation.inputInvalid" : "Cette modification n'a pas pu être enregistrée car certaines valeurs ne sont pas valides.",
+      "panels.productCatalog.applicationOperation.invalidObject" : "Saisissez un objet.",
+      "panels.productCatalog.applicationOperation.ownerRefusalUnreadable" : "Le propriétaire a refusé cet enregistrement, mais la raison indiquée n'a pas pu être lue.",
+      "panels.productCatalog.applicationOperation.save" : "Enregistrer",
+      "panels.productCatalog.applicationOperation.updateEntry" : "Modifier l’entrée"
     },
     "de" : {
       "panels.governance.error.addDomainMember" : "Der zuständige Dienst konnte das Konto nicht zur Domäne hinzufügen",
@@ -10686,7 +11349,30 @@
       "panels.confirmation.deleteRelationshipImpact" : "Dadurch wird die ausgewählte Beziehung gelöscht.",
       "panels.confirmation.setPrimaryKeyImpact" : "Das ausgewählte Attribut wird zum Primärschlüssel von {className} und ersetzt alle bisherigen Primärschlüssel.",
       "panels.confirmation.setPrimaryKeyNewTarget" : "{className} · {attribute} (wird zum Primärschlüssel)",
-      "panels.confirmation.setPrimaryKeyReplacedTarget" : "{className} · {attribute} (verliert den Primärschlüsselstatus)"
+      "panels.confirmation.setPrimaryKeyReplacedTarget" : "{className} · {attribute} (verliert den Primärschlüsselstatus)",
+      "panels.appBuilder.deletePublished" : "Durch das Löschen von „{name}“ wird die veröffentlichte Anwendung offline genommen.",
+      "panels.appBuilder.deletePublishedWithSource" : "Durch das Löschen von „{name}“ wird die veröffentlichte Anwendung offline genommen. Ihr Quellcode und ihre Unterhaltungen werden gelöscht.",
+      "panels.appBuilder.openingGranted" : "Für Domänenmitglieder freigegeben: {objects}.",
+      "panels.appBuilder.openingPending" : "Für diese Elemente ist die Genehmigung eines Administrators erforderlich: {objects}.",
+      "panels.productCatalog.application.availabilityUnavailable" : "Anwendungsberechtigungen konnten nicht überprüft werden.",
+      "panels.productCatalog.application.deleteProductsImpact" : "Nur diese Anwendung verwendet die folgenden Panels und Projektionen ({count}).",
+      "panels.productCatalog.application.deleteProductsOption" : "Diese Panels und Projektionen ebenfalls löschen",
+      "panels.productCatalog.application.editRequired" : "Die Anwendung erfordert eine Bearbeitungsberechtigung",
+      "panels.productCatalog.application.entryUnavailable" : "Der Anwendungseintrag ist nicht verfügbar",
+      "panels.productCatalog.application.panelLabel" : "Panel: {name}",
+      "panels.productCatalog.application.productKept" : "{name} ({reason})",
+      "panels.productCatalog.application.productNotEditable" : "Sie haben keine Bearbeitungsberechtigung",
+      "panels.productCatalog.application.productsKept" : "Die Anwendung wurde gelöscht, folgende Einträge jedoch nicht: {items}.",
+      "panels.productCatalog.application.projectionLabel" : "Projektion: {name}",
+      "panels.productCatalog.application.readOnly" : "Schreibgeschützt",
+      "panels.productCatalog.applicationOperation.addEntry" : "Eintrag hinzufügen",
+      "panels.productCatalog.applicationOperation.delete" : "Löschen",
+      "panels.productCatalog.applicationOperation.deleteEntry" : "Eintrag löschen",
+      "panels.productCatalog.applicationOperation.inputInvalid" : "Diese Änderung konnte nicht gespeichert werden, weil einige Werte ungültig sind.",
+      "panels.productCatalog.applicationOperation.invalidObject" : "Geben Sie ein Objekt ein.",
+      "panels.productCatalog.applicationOperation.ownerRefusalUnreadable" : "Der Eigentümer hat das Speichern abgelehnt, aber der angegebene Grund konnte nicht gelesen werden.",
+      "panels.productCatalog.applicationOperation.save" : "Speichern",
+      "panels.productCatalog.applicationOperation.updateEntry" : "Eintrag bearbeiten"
     },
     "it" : {
       "panels.governance.error.addDomainMember" : "Il servizio responsabile non ha potuto aggiungere l’account al dominio",
@@ -10889,7 +11575,30 @@
       "panels.confirmation.deleteRelationshipImpact" : "Questa operazione elimina la relazione selezionata.",
       "panels.confirmation.setPrimaryKeyImpact" : "L’attributo selezionato diventerà la chiave primaria di {className} e sostituirà eventuali chiavi primarie esistenti.",
       "panels.confirmation.setPrimaryKeyNewTarget" : "{className} · {attribute} (diventerà la chiave primaria)",
-      "panels.confirmation.setPrimaryKeyReplacedTarget" : "{className} · {attribute} (perderà il ruolo di chiave primaria)"
+      "panels.confirmation.setPrimaryKeyReplacedTarget" : "{className} · {attribute} (perderà il ruolo di chiave primaria)",
+      "panels.appBuilder.deletePublished" : "L’eliminazione di “{name}” rende l’applicazione pubblicata non disponibile.",
+      "panels.appBuilder.deletePublishedWithSource" : "L’eliminazione di “{name}” rende l’applicazione pubblicata non disponibile ed elimina il codice sorgente e le conversazioni.",
+      "panels.appBuilder.openingGranted" : "Condiviso con i membri del dominio: {objects}.",
+      "panels.appBuilder.openingPending" : "Questi elementi richiedono l’approvazione di un amministratore: {objects}.",
+      "panels.productCatalog.application.availabilityUnavailable" : "Impossibile verificare le autorizzazioni dell’applicazione.",
+      "panels.productCatalog.application.deleteProductsImpact" : "Solo questa applicazione usa i pannelli e le proiezioni seguenti ({count}).",
+      "panels.productCatalog.application.deleteProductsOption" : "Elimina anche questi pannelli e proiezioni",
+      "panels.productCatalog.application.editRequired" : "È richiesta l’autorizzazione per modificare l’applicazione",
+      "panels.productCatalog.application.entryUnavailable" : "La voce dell’applicazione non è disponibile",
+      "panels.productCatalog.application.panelLabel" : "Pannello: {name}",
+      "panels.productCatalog.application.productKept" : "{name} ({reason})",
+      "panels.productCatalog.application.productNotEditable" : "non hai il permesso di modifica",
+      "panels.productCatalog.application.productsKept" : "L’applicazione è stata eliminata, ma non i seguenti elementi: {items}.",
+      "panels.productCatalog.application.projectionLabel" : "Proiezione: {name}",
+      "panels.productCatalog.application.readOnly" : "Sola lettura",
+      "panels.productCatalog.applicationOperation.addEntry" : "Aggiungi voce",
+      "panels.productCatalog.applicationOperation.delete" : "Elimina",
+      "panels.productCatalog.applicationOperation.deleteEntry" : "Elimina voce",
+      "panels.productCatalog.applicationOperation.inputInvalid" : "Questa modifica non è stata salvata perché alcuni valori non sono validi.",
+      "panels.productCatalog.applicationOperation.invalidObject" : "Inserisci un oggetto.",
+      "panels.productCatalog.applicationOperation.ownerRefusalUnreadable" : "Il proprietario ha rifiutato il salvataggio, ma il motivo indicato non è leggibile.",
+      "panels.productCatalog.applicationOperation.save" : "Salva",
+      "panels.productCatalog.applicationOperation.updateEntry" : "Modifica voce"
     },
     "ar" : {
       "panels.governance.error.addDomainMember" : "تعذّر على المالك إضافة الحساب إلى النطاق",
@@ -11092,7 +11801,30 @@
       "panels.confirmation.deleteRelationshipImpact" : "سيؤدي هذا إلى حذف العلاقة المحددة.",
       "panels.confirmation.setPrimaryKeyImpact" : "سيؤدي هذا إلى جعل السمة المحددة المفتاح الأساسي لـ {className} واستبدال أي مفاتيح أساسية موجودة.",
       "panels.confirmation.setPrimaryKeyNewTarget" : "{className} · {attribute} (ستصبح المفتاح الأساسي)",
-      "panels.confirmation.setPrimaryKeyReplacedTarget" : "{className} · {attribute} (ستفقد صفة المفتاح الأساسي)"
+      "panels.confirmation.setPrimaryKeyReplacedTarget" : "{className} · {attribute} (ستفقد صفة المفتاح الأساسي)",
+      "panels.appBuilder.deletePublished" : "سيؤدي حذف «{name}» إلى إيقاف التطبيق المنشور.",
+      "panels.appBuilder.deletePublishedWithSource" : "سيؤدي حذف «{name}» إلى إيقاف التطبيق المنشور وحذف مصدره ومحادثاته.",
+      "panels.appBuilder.openingGranted" : "تمت المشاركة مع أعضاء النطاق: {objects}.",
+      "panels.appBuilder.openingPending" : "تحتاج هذه العناصر إلى موافقة مسؤول: {objects}.",
+      "panels.productCatalog.application.availabilityUnavailable" : "تعذّر التحقق من صلاحيات التطبيق.",
+      "panels.productCatalog.application.deleteProductsImpact" : "لا يستخدم اللوحات والإسقاطات أدناه ({count}) سوى هذا التطبيق.",
+      "panels.productCatalog.application.deleteProductsOption" : "احذف هذه اللوحات والإسقاطات أيضًا",
+      "panels.productCatalog.application.editRequired" : "يلزم إذن تعديل التطبيق",
+      "panels.productCatalog.application.entryUnavailable" : "مدخل التطبيق غير متاح",
+      "panels.productCatalog.application.panelLabel" : "لوحة: {name}",
+      "panels.productCatalog.application.productKept" : "{name} ({reason})",
+      "panels.productCatalog.application.productNotEditable" : "ليست لديك صلاحية التعديل",
+      "panels.productCatalog.application.productsKept" : "تم حذف التطبيق، لكن لم يتم حذف ما يلي: {items}.",
+      "panels.productCatalog.application.projectionLabel" : "إسقاط: {name}",
+      "panels.productCatalog.application.readOnly" : "للقراءة فقط",
+      "panels.productCatalog.applicationOperation.addEntry" : "إضافة مدخل",
+      "panels.productCatalog.applicationOperation.delete" : "حذف",
+      "panels.productCatalog.applicationOperation.deleteEntry" : "حذف المدخل",
+      "panels.productCatalog.applicationOperation.inputInvalid" : "تعذّر حفظ هذا التغيير لأن بعض قيمه غير صالحة.",
+      "panels.productCatalog.applicationOperation.invalidObject" : "أدخل كائنًا.",
+      "panels.productCatalog.applicationOperation.ownerRefusalUnreadable" : "رفض المالك هذا الحفظ، لكن تعذّرت قراءة السبب الذي قدّمه.",
+      "panels.productCatalog.applicationOperation.save" : "حفظ",
+      "panels.productCatalog.applicationOperation.updateEntry" : "تعديل المدخل"
     }
   }
 }
