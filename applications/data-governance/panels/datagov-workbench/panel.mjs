@@ -29,7 +29,11 @@ await mountPanel({
       if (!frame.value) return;
       clearTimeout(timer);
       phase.value = "loading";
-      const url = new URL(frame.value.dataset.workbenchUrl);
+      // 地址是平台同源路径，{projectId} 由当前页面决定：同一面板服务所有项目、所有部署。
+      const projectMatch = /\/project\/(\d+)(?:\/|\?|$)/.exec(location.href)
+        || /[?&]projectId=(\d+)/.exec(location.href);
+      const template = String(frame.value.dataset.workbenchUrl || "");
+      const url = new URL(template.replace("{projectId}", projectMatch ? projectMatch[1] : "1"), location.origin);
       origin = url.origin;
       token = Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16)).join("-");
       url.searchParams.set("datagovPreviewReady", token);

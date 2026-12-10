@@ -89,6 +89,7 @@ import { requestLogger as accessLogger, errorHandler } from "../api/middleware";
 import { getDefaultLocale, tApp } from "../i18n/index";
 import { echartDir } from "../content/layout";
 import { mountWebDist } from "./web-dist";
+import { mountGovernanceUi } from "./apps-static";
 import { authenticate, resolveSkillResourceDomain } from "../identity";
 import { MODEL_RUNTIME_TOKEN_ENV, modelKeySealKey } from "@ontomato/contracts/model-key-seal";
 
@@ -272,6 +273,8 @@ export function createWorkbenchApp(): Express {
   app.use("/api/workbench-appearance", workbenchAppearanceRouter);
   app.use(errorHandler);
 
+  // The governance SPA is served from this image when the fused bundle is present.
+  mountGovernanceUi(app);
   if (!isDev) mountWebDist(app);
 
   return app;

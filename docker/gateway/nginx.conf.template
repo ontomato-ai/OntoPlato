@@ -59,6 +59,7 @@ server {
   set $workbench ${WORKBENCH_UPSTREAM};
   set $web ${WEB_UPSTREAM};
   set $java ${JAVA_UPSTREAM};
+  set $datagov_api ${DATAGOV_API_UPSTREAM};
   client_max_body_size 0;
   gzip on;
   gzip_comp_level 5;
@@ -102,6 +103,19 @@ server {
     proxy_set_header X-App-Credential $cookie_ontomato_app_entry;
     proxy_set_header X-App-Request-Uri $request_uri;
     proxy_set_header X-Forwarded-Prefix "${PUBLIC_BASE_PATH}";
+  }
+  # 治理界面的自己接口：界面按子路径调用，这里转成治理后端的 /api/*。
+  location ^~ ${PUBLIC_BASE_PATH}/apps/app-datagov-workbench/api/ {
+    rewrite ^${PUBLIC_BASE_PATH}/apps/app-datagov-workbench/api/(.*)$ /api/$1 break;
+    proxy_pass http://$datagov_api;
+    proxy_set_header Host $host;
+  }
+
+  # 融合进平台的治理界面：静态资源随 workbench 镜像发布，属于前端代码，
+  # 不再走应用入口鉴权（原 /apps/ 规则要求平台会话 Cookie，iframe 内无法携带）。
+  location ^~ ${PUBLIC_BASE_PATH}/apps/app-datagov-workbench/ {
+    proxy_pass http://$workbench;
+    proxy_set_header Host $host;
   }
   location ~ ^${PUBLIC_BASE_PATH}/apps/ {
     auth_request /_app_entry_check;
