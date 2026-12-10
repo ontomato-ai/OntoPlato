@@ -631,6 +631,7 @@
 <div id="app" v-cloak>
   <section class="agent-detail-page">
     <page-header :back-label="t('detail.back')" :draft="detailDraft" @back="goBack">
+      <template #leading><span data-application-identity-host="detail"></span></template>
       <template #title>
         <projection
           v-if="selectedKey"

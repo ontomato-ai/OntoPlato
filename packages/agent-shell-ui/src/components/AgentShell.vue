@@ -350,14 +350,16 @@ onMounted(() => {
       <button ref="navToggle" type="button" class="compact-nav-toggle" :aria-expanded="navOpen"
         :aria-controls="navId" @click="toggleNav">
         <PanelLeft :size="16" aria-hidden="true" />
-        <span>{{ title || workbench.label || labels.sessions }}</span>
+        <span data-application-identity-host="compact" />
+        <span class="compact-nav-title">{{ title || workbench.label || labels.sessions }}</span>
       </button>
     </div>
     <!-- The application's own column. A host with its own navigation (the agent settings) fills the slot. -->
     <div v-if="navOpen" class="compact-nav-scrim" aria-hidden="true" @click="closeNav(true)" />
     <ShellColumn :id="navId" :label="title || workbench.label" :class="{ 'compact-nav-open': navOpen }">
       <div class="compact-nav-heading">
-        <span>{{ title || workbench.label || labels.sessions }}</span>
+        <span data-application-identity-host="compact-menu" />
+        <span class="compact-nav-title">{{ title || workbench.label || labels.sessions }}</span>
         <button ref="navClose" type="button" class="compact-nav-close" :aria-label="labels.close" @click="closeNav(true)">
           <X :size="16" aria-hidden="true" />
         </button>
