@@ -202,11 +202,16 @@ async function mountMemberDetailPanel(options?: {
     translate: (key, params) => workbenchI18n().global.t(key, params ?? {}),
     navigate: navigateMock,
     expandPageComposer: () => {},
-    confirmOperation: async (preparation: { intentId: string; operationId: string }) => {
+    confirmOperation: async (
+      preparation: { intentId: string; operationId: string },
+      hooks?: { onDispatched?: (response: never) => void },
+    ) => {
       if (preparation.operationId !== "removeBtn.remove" || !options?.removeOutcome) return { decision: "cancel" as const };
       const outcome = options.removeOutcome(preparation.intentId);
+      const response = { kind: "dispatched" as const, intentId: preparation.intentId, outcome };
+      hooks?.onDispatched?.(response as never);
       if (outcome.affected) mounted?.refresh(null, outcome.affected as never);
-      return { decision: "confirm" as const, response: { kind: "dispatched" as const, intentId: preparation.intentId, outcome } } as never;
+      return { decision: "confirm" as const, response } as never;
     },
     readProjection: async (id) => projections.get(id) as never,
     nested: async () => {

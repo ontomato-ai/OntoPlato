@@ -492,40 +492,42 @@ export function createDirectPanelInstance(direct: PanelManifest, options: Direct
   const sameObject = (object: PanelObjectRef, { objectType, primaryKey }: PanelObjectIdentity) =>
     object.className === objectType && object.primaryKey === primaryKey;
   /**
-   * The writes this instance is confirming now, each with the declared fields the host's refresh let go of while it ran:
-   * the host reports a dispatched write's changes before handing back its receipt, so a field emptied there held, until
-   * then, what the write removed.
-   */
-  const confirming = new Set<Map<string, PanelObjectRef>>();
-  /**
-   * Every write this instance runs is confirmed and dispatched here, a person's or an agent's. When its receipt is a
-   * success whose owner reports removed what a declared field held until this write's changes let it go, the page leaves
-   * for the address that field declares; a batch counts only the items that succeeded. A cancel, refusal or failure
-   * (even one reporting changes), a field emptied or chosen anew by anything else, and a page closed or out of view
-   * leave nothing. The receipt is the caller's either way; a navigation that fails is said by the host as any is.
+   * Every write this instance runs is confirmed and dispatched here, a person's or an agent's. The page leaves for the
+   * address a declared field names when the write's answer is a success (for a batch, an item that succeeded) whose
+   * owner reports removed what that field held as the write started and still held when the answer came, before the
+   * host let the removed object go. A cancel, refusal or failure (even one reporting changes), a field cleared or set to
+   * another object meanwhile, and a page closed or out of view leave nothing. The receipt is the caller's either way; a
+   * navigation that fails is said in the page's error message.
    */
   const confirmOperation: PanelInstanceOptions["confirmOperation"] = async (preparation, hooks) => {
-    const cleared = new Map<string, PanelObjectRef>();
-    confirming.add(cleared);
-    let answer: Awaited<ReturnType<PanelInstanceOptions["confirmOperation"]>>;
-    try {
-      answer = await (hooks ? options.confirmOperation(preparation, hooks) : options.confirmOperation(preparation));
-    } finally {
-      confirming.delete(cleared);
-    }
-    if (!cleared.size || instance.isDisposed() || !active) return answer;
-    const outcome = answer.decision === "confirm" && answer.response.kind === "dispatched" ? answer.response.outcome : undefined;
-    const removed = outcome?.kind === "success" ? outcome.affected?.removed ?? []
-      : outcome?.kind === "batch" ? outcome.items.flatMap(({ outcome: item }) => item.kind === "success" ? item.affected?.removed ?? [] : [])
-        : [];
-    for (const [name, object] of cleared) {
-      const values = instance.state.values.value;
-      const address = values[leaving.get(name)!];
-      if (values[name] !== null && values[name] !== undefined) continue;
-      if (!removed.some((identity) => sameObject(object, identity)) || typeof address !== "string" || !address) continue;
-      void options.navigate(address);
-      break;
-    }
+    if (!leaving.size) return hooks ? options.confirmOperation(preparation, hooks) : options.confirmOperation(preparation);
+    const shown = (name: string) => stateObject(instance.state.values.value[name]);
+    const started = new Map([...leaving.keys()].flatMap((name) => {
+      const object = shown(name);
+      return object ? [[name, object] as const] : [];
+    }));
+    let left: string | undefined;
+    const answer = await options.confirmOperation(preparation, {
+      ...hooks,
+      onDispatched(response) {
+        hooks?.onDispatched?.(response);
+        const outcome = response.kind === "dispatched" ? response.outcome : undefined;
+        const removed = outcome?.kind === "success" ? outcome.affected?.removed ?? []
+          : outcome?.kind === "batch" ? outcome.items.flatMap(({ outcome: item }) => item.kind === "success" ? item.affected?.removed ?? [] : [])
+            : [];
+        left = [...started].find(([name, object]) => {
+          const now = shown(name);
+          return now !== null && sameObject(now, { objectType: object.className, primaryKey: object.primaryKey })
+            && removed.some((identity) => sameObject(object, identity));
+        })?.[0];
+      },
+    });
+    if (left === undefined || instance.isDisposed() || !active) return answer;
+    // The host has let the removed object go by now; a field chosen again since is the reader's next object.
+    const address = instance.state.values.value[leaving.get(left)!];
+    if (shown(left) !== null || typeof address !== "string" || !address) return answer;
+    options.navigate(address).catch((reason: unknown) =>
+      notify({ kind: "error", text: reason instanceof Error ? reason.message : String(reason) }));
     return answer;
   };
   const instance = createPanelInstance(direct, {
@@ -1256,16 +1258,7 @@ export function createDirectPanelInstance(direct: PanelManifest, options: Direct
     refresh(affected: PanelOperationAffected, operation?: PanelCompletedOperation) {
       if (operation) instance.operationCompleted({ operation, affected });
       // What the write removed is let go of first, so nothing below reads it again.
-      if (affected.removed) {
-        const removed = affected.removed;
-        for (const cleared of confirming) {
-          for (const name of leaving.keys()) {
-            const held = stateObject(instance.state.values.value[name]);
-            if (held && removed.some((identity) => sameObject(held, identity))) cleared.set(name, held);
-          }
-        }
-        instance.letGo(removed);
-      }
+      if (affected.removed) instance.letGo(affected.removed);
       const affectedTypes = new Set<string>([
         ...affected.objectTypes,
         ...affected.objects.map((changed) => changed.objectType),

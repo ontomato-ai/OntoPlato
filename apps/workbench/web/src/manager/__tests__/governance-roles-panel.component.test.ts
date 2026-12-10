@@ -2,6 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { flushPromises } from "@vue/test-utils";
 import * as Vue from "vue";
 import { provideGlobalConfig } from "element-plus";
+import { ElMessage } from "element-plus/es/components/message/index";
 import zhCn from "element-plus/es/locale/lang/zh-cn";
 import * as panelCheck from "@ontomato/contracts/panel-check";
 import { panelRowOperationKey } from "@ontomato/contracts/panel-projection";
@@ -710,9 +711,13 @@ async function mountRoleDetailPanel(options?: {
     translate: (key, params) => workbenchI18n().global.t(key, params ?? {}),
     navigate: navigateMock,
     expandPageComposer: () => {},
-    confirmOperation: async (preparation: { intentId: string; operationId: string }) => {
+    confirmOperation: async (
+      preparation: { intentId: string; operationId: string },
+      hooks?: { onDispatched?: (response: never) => void },
+    ) => {
       if (preparation.operationId === "deleteBtn.delete" && options?.deleteAnswer) {
         const answer = await options.deleteAnswer(preparation.intentId);
+        if (answer.decision === "confirm") hooks?.onDispatched?.(answer.response as never);
         const affected = answer.decision === "confirm" ? answer.response.outcome.affected : undefined;
         if (affected) mounted?.refresh(null, affected as never);
         return answer as never;
@@ -1307,6 +1312,51 @@ describe("governance-role-detail built-in panel component", () => {
     expect(dispatchedCalls.filter((call) => call.operationId === "deleteBtn.delete")).toHaveLength(1);
     expect(mounted.instance.state.values.value.selected).toBeNull();
     expect(navigateMock).toHaveBeenCalledTimes(1);
+  }, 20_000);
+
+  it("stays on a role opened while another role's delete ran, even when the receipt removed both", async () => {
+    let release: ((answer: RoleDeleteAnswer) => void) | undefined;
+    const { element, mounted, navigateMock } = await mountRoleDetailPanel({
+      deleteAnswer: () => new Promise<RoleDeleteAnswer>((resolve) => { release = resolve; }),
+    });
+    await clickDetailDelete(element);
+    await vi.waitFor(() => expect(release).toBeDefined());
+    mounted.instance.state.set("selected", { className: ROLE, primaryKey: "role-next" });
+    await Vue.nextTick();
+    const both = [{ objectType: ROLE, primaryKey: "role-custom" }, { objectType: ROLE, primaryKey: "role-next" }];
+    release!({
+      decision: "confirm",
+      response: {
+        kind: "dispatched",
+        intentId: "00000000-0000-4000-8000-000000000001",
+        outcome: { kind: "success", data: {}, affected: { objects: both, objectTypes: [ROLE], removed: both } },
+      },
+    });
+    await flushPromises();
+    await Vue.nextTick();
+    expect(navigateMock).not.toHaveBeenCalled();
+  }, 20_000);
+
+  it("keeps the successful delete and says why when leaving for the catalog fails", async () => {
+    // Messages from earlier tests would absorb these identical ones as repeats instead of showing them here.
+    ElMessage.closeAll();
+    const { element, mounted, dispatchedCalls, navigateMock } = await mountRoleDetailPanel({
+      deleteAnswer: (intentId) => deleted(intentId, "role-custom"),
+    });
+    navigateMock.mockRejectedValueOnce(new Error("角色目录暂不可用"));
+
+    await clickDetailDelete(element);
+
+    await vi.waitFor(() => {
+      expect(navigateMock).toHaveBeenCalledWith("/permissions/roles");
+      expect(document.body.textContent).toContain("角色目录暂不可用");
+      expect(document.body.textContent).toContain("已删除角色");
+    });
+    // The failure is said once, in the page's error message.
+    expect([...document.querySelectorAll(".el-message--error")].filter((message) => message.textContent?.includes("角色目录暂不可用")))
+      .toHaveLength(1);
+    expect(dispatchedCalls.filter((call) => call.operationId === "deleteBtn.delete")).toHaveLength(1);
+    expect(mounted.instance.state.values.value.selected).toBeNull();
   }, 20_000);
 
   it("leaves the deleted role when the batch item that removed it succeeded", async () => {
