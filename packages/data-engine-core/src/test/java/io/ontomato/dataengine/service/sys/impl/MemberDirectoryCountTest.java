@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import io.ontomato.dataengine.dao.sys.SysUserDao;
 import io.ontomato.dataengine.dao.sys.impl.SysDomainMembershipDaoJdbcImpl;
 import io.ontomato.dataengine.service.sys.impl.MemberPermissionPolicyDirectory.PolicyDataPermission;
+import io.ontomato.dataengine.service.authorization.DomainMemberPolicy;
 import io.ontomato.dataengine.service.authorization.PolicyTypes;
 import io.ontomato.dataengine.service.sys.UserPermissionSvc;
 import java.util.List;
@@ -45,7 +46,7 @@ class MemberDirectoryCountTest {
                 PolicyTypes.MANAGEMENT, PolicyTypes.OBJECT, PolicyTypes.BUSINESS_DATA, PolicyTypes.MANAGEMENT);
         jdbc.execute("CREATE TABLE sys_data_permission (post_id VARCHAR, class_name VARCHAR)");
         jdbc.update("INSERT INTO sys_data_permission VALUES ('data', 'Order'), ('object', 'Hidden'), ('management', 'Hidden'), ('other', 'Foreign')");
-        var policies = new MemberPermissionPolicyDirectory(jdbc);
+        var policies = new MemberPermissionPolicyDirectory(jdbc, new DomainMemberPolicy(jdbc));
 
         assertEquals(List.of(new PolicyDataPermission("data", "Order")), policies.listPolicyDataPermissions("A"));
         assertEquals(3, policies.countInDomain("A"));

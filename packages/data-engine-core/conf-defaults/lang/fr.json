@@ -2404,42 +2404,6 @@
     "value": "{name} · {endpoint}"
   },
   {
-    "key": "panels.productCatalog.grantView",
-    "value": "Consulter"
-  },
-  {
-    "key": "panels.productCatalog.application.grantDomain",
-    "value": "Membres du domaine"
-  },
-  {
-    "key": "panels.productCatalog.application.grantVerb",
-    "value": "Permission"
-  },
-  {
-    "key": "panels.productCatalog.application.grantUse",
-    "value": "Utiliser"
-  },
-  {
-    "key": "panels.productCatalog.application.grantEdit",
-    "value": "Administrer"
-  },
-  {
-    "key": "panels.productCatalog.projection.grantDomain",
-    "value": "Membres du domaine"
-  },
-  {
-    "key": "panels.productCatalog.projection.grantVerb",
-    "value": "Autorisation"
-  },
-  {
-    "key": "panels.productCatalog.projection.grantUse",
-    "value": "Utiliser"
-  },
-  {
-    "key": "panels.productCatalog.projection.grantEdit",
-    "value": "Modifier"
-  },
-  {
     "key": "panels.workflow.fields.name",
     "value": "Nom du processus"
   },

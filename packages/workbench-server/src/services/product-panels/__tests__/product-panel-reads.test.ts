@@ -268,7 +268,7 @@ describe("createProductPanelReadAdapter", () => {
         id: "orders-panel",
         owner: "Alice Chen",
         template: "Template",
-        editable: "Editable",
+        editable: "Edit",
         revision: 3,
         objectType: PRODUCT_PANEL,
         hiddenUsedByCount: 2,

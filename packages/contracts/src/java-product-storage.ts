@@ -366,7 +366,7 @@ export const productStorageGraphPolicyGrantSchema = z.object({
   targetKey: z.string(),
   verb: id,
   scope: dependencyScopeSchema.nullish(),
-  levelLabel: z.string().nullish(),
+  levelLabel: z.string().min(1),
   scopeLabel: z.string().nullish(),
 });
 

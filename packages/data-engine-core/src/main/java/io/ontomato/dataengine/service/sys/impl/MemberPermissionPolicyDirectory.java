@@ -2,6 +2,7 @@ package io.ontomato.dataengine.service.sys.impl;
 
 import static io.ontomato.dataengine.service.OntologyNeighborFacts.ID_PADDING;
 
+import io.ontomato.dataengine.service.authorization.DomainMemberPolicy;
 import io.ontomato.dataengine.service.authorization.PolicyTypes;
 import java.util.List;
 import java.util.Set;
@@ -30,24 +31,36 @@ public class MemberPermissionPolicyDirectory {
     private static final String DATA_PERMISSION_ORDER = " ORDER BY permission.post_id, permission.class_name";
 
     private final JdbcTemplate db;
+    private final DomainMemberPolicy domainMemberPolicy;
 
-    public MemberPermissionPolicyDirectory(JdbcTemplate db) {
+    public MemberPermissionPolicyDirectory(JdbcTemplate db, DomainMemberPolicy domainMemberPolicy) {
         this.db = db;
+        this.domainMemberPolicy = domainMemberPolicy;
     }
 
     public List<Policy> listPolicies(String domainId) {
+        String reservedPolicyId = domainMemberPolicy.require(domainId).policyId();
         return db.query("""
             SELECT id, post_name, post_type, full_data, parent_id
             FROM sys_post WHERE domain_id=? ORDER BY id
-            """, (row, index) -> new Policy(row.getString("id"), row.getString("post_name"),
-                row.getObject("post_type", Integer.class), row.getInt("full_data") == 1, row.getString("parent_id")), domainId);
+            """, (row, index) -> {
+                String id = row.getString("id");
+                return new Policy(id,
+                    DomainMemberPolicy.displayName(id.equals(reservedPolicyId), row.getString("post_name")),
+                    row.getObject("post_type", Integer.class), row.getInt("full_data") == 1, row.getString("parent_id"));
+            }, domainId);
     }
 
     public List<PolicyName> policyNamesInDomain(String domainId, Set<String> policyIds) {
         if (policyIds.isEmpty()) return List.of();
+        String reservedPolicyId = domainMemberPolicy.require(domainId).policyId();
         return db.query("SELECT id, post_name FROM sys_post WHERE domain_id=? AND id = ANY (?)",
-            (row, index) -> new PolicyName(row.getString("id"), row.getString("post_name")), domainId,
-            new SqlArrayValue("varchar", policyIds.toArray()));
+            (row, index) -> {
+                String id = row.getString("id");
+                return new PolicyName(id,
+                    DomainMemberPolicy.displayName(id.equals(reservedPolicyId), row.getString("post_name")));
+            },
+            domainId, new SqlArrayValue("varchar", policyIds.toArray()));
     }
 
     public long countInDomain(String domainId) {

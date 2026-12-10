@@ -15,19 +15,19 @@ it("keeps policy edges within the caller's application maintenance scope", async
       { id: "visible/main", applicationId: "visible", names: { en: "Outside" }, pageKey: "main" },
     ],
     policyGrants: [
-      { policyId: "selected", targetKind: "APPLICATION", targetKey: "managed", verb: "EDIT" },
-      { policyId: "selected", targetKind: "ENTRY", targetKey: "managed/main", verb: "ENTER" },
-      { policyId: "outside", targetKind: "ENTRY", targetKey: "visible/main", verb: "ENTER" },
-      { policyId: "outside", targetKind: "PANEL", targetKey: "managed", verb: "USE" },
-      { policyId: "outside", targetKind: "APPLICATION", targetKey: "managed", verb: "USE" },
+      { policyId: "selected", targetKind: "APPLICATION", targetKey: "managed", verb: "EDIT", levelLabel: "Edit" },
+      { policyId: "selected", targetKind: "ENTRY", targetKey: "managed/main", verb: "ENTER", levelLabel: "Enter" },
+      { policyId: "outside", targetKind: "ENTRY", targetKey: "visible/main", verb: "ENTER", levelLabel: "Enter" },
+      { policyId: "outside", targetKind: "PANEL", targetKey: "managed", verb: "USE", levelLabel: "Use" },
+      { policyId: "outside", targetKind: "APPLICATION", targetKey: "managed", verb: "USE", levelLabel: "Use" },
     ],
   };
   const graph = presentAuthorizationEdges(
     { graph: { nodes, edges: [] }, maintainableApplicationIds: new Set(["managed"]) }, facts,
   );
   expect(graph.edges.filter(edge => edge.storage === "governance")).toEqual([
-    { source: "policy:selected", target: "asset:managed", relation: "edit", storage: "governance" },
-    { source: "policy:selected", target: "entry:managed/main", relation: "enter", storage: "governance" },
+    { source: "policy:selected", target: "asset:managed", relation: "edit", storage: "governance", label: "Edit" },
+    { source: "policy:selected", target: "entry:managed/main", relation: "enter", storage: "governance", label: "Enter" },
     { source: "grant:role:reader", target: "policy:selected", relation: "uses-policy", storage: "governance" },
   ]);
   expect(graph.nodes).toContainEqual({ id: "entry:managed/main", kind: "entry", category: "ontology", name: "Main" });

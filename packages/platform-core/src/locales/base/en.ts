@@ -1585,7 +1585,7 @@ export default {
       },
       "application": {
         "definition": "A published unit that makes content available through application entries.",
-        "rules": "The platform maintains built-in applications. The application catalogue is visible to callers who can open an entry or edit the application. Java lists and opens entries based solely on Entry permissions. Workbench checks panel USE when reading a panel and validates USE for referenced panels during registration. Java checks domain identity and assigned paths during registration and requires maintenance authority for edits and deletion.",
+        "rules": "The platform maintains built-in applications. The application catalogue is visible to callers who can open an entry or edit the application. Java lists and opens entries based solely on Entry permissions. Workbench checks panel Use permission when reading a panel and validates Use permission for referenced panels during registration. Java checks domain identity and assigned paths during registration and requires Edit permission for edits and deletion.",
         "properties": {
           "id": "The stable identifier of the application.",
           "names": "Display names keyed by language code.",
@@ -1593,7 +1593,7 @@ export default {
           "icon": "The icon identifier used to display the application.",
           "source": "Whether the application is declared by the platform or registered in a domain.",
           "canMaintain": "Whether the current caller may edit the identity or delete this domain application.",
-          "canEditEntries": "Whether the current caller has maintenance authority to edit this domain panel application's entry table.",
+          "canEditEntries": "Whether the current caller has Edit permission to edit this domain panel application's entry table.",
           "allowStandalone": "Whether this application can be opened standalone without the platform sidebar and expose an external link.",
           "externalLink": "The standalone entry link exposed when standalone opening is enabled; omitted when disabled.",
           "entry": "The application's landing path with an optional renderer and home path.",
@@ -1606,7 +1606,7 @@ export default {
       },
       "productProjection": {
         "definition": "A record that binds an SDK component to ontology data and to operations it can initiate.",
-        "rules": "Domain registrants create projections. A projection's use Grant governs use and its edit Grant governs editing, sharing, and deletion; the data or operation owner authorizes the underlying business reads and writes.",
+        "rules": "Domain registrants create projections. A projection's Use permission governs use and its Edit permission governs editing, sharing, and deletion; the data or operation owner authorizes the underlying business reads and writes.",
         "properties": {
           "id": "The stable identifier of the projection.",
           "name": "The name shown in projection lists and selectors.",
@@ -1625,12 +1625,12 @@ export default {
           "revision": "The current revision used to check for concurrent edits at save time.",
           "createdAt": "The creation time in ISO 8601 format.",
           "updatedAt": "The most recent update time in ISO 8601 format.",
-          "editable": "Whether the current reader has the edit Grant for this projection."
+          "editable": "Whether the current reader has Edit permission for this projection."
         }
       },
       "productPanel": {
         "definition": "A reusable unit of content composed of Vue page code and a panel declaration.",
-        "rules": "Domain registrants create panels. The actual application entry has its own admission check, each panel or member resource requires its own use Grant with denied members withheld individually, and editing, sharing, or deleting a panel requires its edit Grant; the data or operation owner authorizes business reads and writes.",
+        "rules": "Domain registrants create panels. The actual application entry has its own admission check, each panel or member resource requires its own Use permission with denied members withheld individually, and editing, sharing, or deleting a panel requires its Edit permission; the data or operation owner authorizes business reads and writes.",
         "properties": {
           "id": "The stable identifier of the panel.",
           "name": "The name shown in panel lists and selectors.",
@@ -1645,7 +1645,7 @@ export default {
           "revision": "The current revision used to check for concurrent edits at save time.",
           "createdAt": "The creation time in ISO 8601 format.",
           "updatedAt": "The most recent update time in ISO 8601 format.",
-          "editable": "Whether the current reader has the edit Grant for this panel."
+          "editable": "Whether the current reader has Edit permission for this panel."
         }
       }
     }

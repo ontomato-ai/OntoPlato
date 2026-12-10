@@ -34,7 +34,7 @@ export const productProjectionTypeDetail = {
     { name: "revision", type: "integer", description: "The current revision used to check for concurrent edits at save time." },
     { name: "createdAt", type: "string", description: "The creation time in ISO 8601 format." },
     { name: "updatedAt", type: "string", description: "The most recent update time in ISO 8601 format." },
-    { name: "editable", type: "boolean", description: "Whether the current reader has the edit Grant for this projection." },
+    { name: "editable", type: "boolean", description: "Whether the current reader has Edit permission for this projection." },
   ],
-  rules: "Domain registrants create projections. A projection's use Grant governs use and its edit Grant governs editing, sharing, and deletion; the data or operation owner authorizes the underlying business reads and writes.",
+  rules: "Domain registrants create projections. A projection's Use permission governs use and its Edit permission governs editing, sharing, and deletion; the data or operation owner authorizes the underlying business reads and writes.",
 } as const satisfies PlatformTypeDetailDeclaration;

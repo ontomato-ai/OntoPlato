@@ -50,7 +50,7 @@ function normalizeAuthorizationFacts(
       targetKey: grant.targetKey,
       verb: grant.verb,
       ...(grant.scope != null && { scope: grant.scope }),
-      ...(grant.levelLabel != null && { levelLabel: grant.levelLabel }),
+      levelLabel: grant.levelLabel,
       ...(grant.scopeLabel != null && { scopeLabel: grant.scopeLabel }),
     })),
   };

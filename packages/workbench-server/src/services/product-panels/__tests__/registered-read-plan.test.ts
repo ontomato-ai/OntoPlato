@@ -3355,9 +3355,9 @@ it("uses registered catalogue owner facts for drafts, grants, record sharing and
     { type: PRODUCT_PANEL, name: "referenceGraph", key: panel.id, result: "panelRecord",
       reply: { ...panelFacts, payload: entries, visibility: { PANEL: editable, PROJECTION: { USE: range() } } } },
     { type: PRODUCT_PANEL, name: "record", key: panel.id, result: "panelRecord",
-      reply: { ...panelFacts, payload: { editable: true, canViewPermissions: true, shared: true, ownerLabel: "Panel author" } } },
+      reply: { ...panelFacts, payload: { editable: true, levelLabel: "Edit", canViewPermissions: true, shared: true, ownerLabel: "Panel author" } } },
     { type: PRODUCT_PROJECTION, name: "record", key: projection.id, result: "panelRecord",
-      reply: { status: "ready", payload: { editable: false, canViewPermissions: false, ownerLabel: "Projection author" },
+      reply: { status: "ready", payload: { editable: false, levelLabel: "Use", canViewPermissions: false, ownerLabel: "Projection author" },
         visibility: { PANEL: { USE: range() }, COMPONENT: { USE: range() } } } },
     { type: PRODUCT_PANEL, name: "usedBy", key: panel.id, result: "platform:ProductPanel/UsedBy",
       reply: { ...panelFacts, payload: entries } },
@@ -6072,9 +6072,9 @@ it("renders the admitted business product graph directly from Java product-stora
     ],
     entries: [{ id: "app-orders/main", applicationId: "app-orders", pageKey: "main", names: { en: "Enter orders" } }],
     policyGrants: [
-      { policyId: "policy-order", targetKind: "APPLICATION", targetKey: "app-orders", verb: "EDIT" },
-      { policyId: "policy-order", targetKind: "ENTRY", targetKey: "app-orders/main", verb: "ENTER" },
-      { policyId: "policy-unused", targetKind: "APPLICATION", targetKey: "app-unused", verb: "EDIT" },
+      { policyId: "policy-order", targetKind: "APPLICATION", targetKey: "app-orders", verb: "EDIT", levelLabel: "Edit" },
+      { policyId: "policy-order", targetKind: "ENTRY", targetKey: "app-orders/main", verb: "ENTER", levelLabel: "Enter" },
+      { policyId: "policy-unused", targetKind: "APPLICATION", targetKey: "app-unused", verb: "EDIT", levelLabel: "Edit" },
     ],
   };
   const baseGraph = {
@@ -6138,8 +6138,8 @@ it("renders the admitted business product graph directly from Java product-stora
           { id: "action:approve", name: "approve", kind: "action", category: "ontology" },
         ]),
         edges: expect.arrayContaining([
-          { source: "policy:policy-order", target: "asset:app-orders", relation: "edit", storage: "governance" },
-          { source: "policy:policy-order", target: "entry:app-orders/main", relation: "enter", storage: "governance" },
+          { source: "policy:policy-order", target: "asset:app-orders", relation: "edit", storage: "governance", label: "Edit" },
+          { source: "policy:policy-order", target: "entry:app-orders/main", relation: "enter", storage: "governance", label: "Enter" },
           { source: "grant:role:reader", target: "policy:policy-order", relation: "uses-policy", storage: "governance" },
         ]),
       } } } } },
