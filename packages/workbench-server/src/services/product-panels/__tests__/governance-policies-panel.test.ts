@@ -213,12 +213,14 @@ describe("governance-policies & governance-policy-detail built-in panel contract
     // No parent policy and no sort value on the page; both keep the stored values on save.
     expect(detailHtml).not.toContain("'/parentId'");
     expect(detailHtml).not.toContain("'/sort'");
-    // Management operations: one row per function, one column per access class, set through the form handle.
+    // Management function groups: one row per group, columns for group/op-count/view/change, set through the form handle.
     expect(detailHtml).toContain("data-op-table");
-    expect(detailHtml).toContain("data-op-row");
+    expect(detailHtml).toContain("data-op-group-row");
+    expect(detailHtml).toContain('data-action="management-all-readonly"');
+    expect(detailHtml).toContain('data-action="management-clear"');
     expect(detailHtml).toContain('t("detail.accessView")');
     expect(detailHtml).toContain('t("detail.accessChange")');
-    expect(detailMod).toContain('"/managementOperationIds"');
+    expect(detailMod).toContain('"/managementGroups"');
     expect(detailHtml).not.toContain("'/menuIds'");
     expect(detailHtml).not.toContain("'/apiIds'");
     expect(detailHtml).toContain('slot="defaultPolicyBanner"');
@@ -244,7 +246,8 @@ describe("governance-policies & governance-policy-detail built-in panel contract
     expect(detailHtml).toContain('class="policy-tablist"');
     expect(detailHtml).not.toContain('<sdk-segmented');
     expect(detailHtml).toContain('data-action="more-actions"');
-    expect(detailHtml).toContain('t("detail.managementFunctionColumn")');
+    expect(detailHtml).toContain('t("detail.managementGroupColumn")');
+    expect(detailHtml).toContain('t("detail.managementOpsColumn")');
     expect(detailHtml).not.toContain('data-op-group=');
     expect(detailHtml).toContain('<sdk-drawer');
     expect(detailHtml).not.toContain("policy-editor-raw-name");
@@ -265,7 +268,7 @@ describe("governance-policies & governance-policy-detail built-in panel contract
     expect(detailDesc.manifest.state.roleDetailPath).toMatchObject({ external: true, default: "" });
     expect(detailDesc.manifest.state.userAttributesPath).toMatchObject({ external: true, default: "" });
     expect(detailRecipes).toContain("catalogPath");
-    expect(detailRecipes).toContain("/managementOperationIds");
+    expect(detailRecipes).toContain("/managementGroups");
 
     // OperationButton & InfoBanner members
     expect(detailDesc.manifest.members.deletePolicy).toMatchObject({

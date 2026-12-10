@@ -29,8 +29,11 @@ public final class AuthorizationTypes {
 
     public record ObjectGrant(String policyId, ObjectTarget target, Verb verb, GrantScope scope) {}
 
+    public record ManagementGroupGrant(String groupId, ManagementOperations.Access access) {}
+
     /** What one policy brings to a subject, with the roles that carry the policy. */
-    public record PolicyAttribution(String policyId, List<String> roleIds, Set<String> managementOperations,
+    public record PolicyAttribution(String policyId, List<String> roleIds,
+                                    Map<String, ManagementOperations.Access> managementGroups,
                                     List<ObjectGrant> objectGrants) {}
 
     /**

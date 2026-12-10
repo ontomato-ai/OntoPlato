@@ -479,8 +479,10 @@ class DomainConfigImportServicePostgresTest {
         assertParityRefusal("sys_data_permission", "sys_data_permission row 1", "Invalid field permission level 9", bundle ->
                 ((ObjectNode) tables(bundle).path("sys_data_permission").get(0)).put("permission", "{\"name\":9}"));
 
-        assertParityRefusal("management_policy_operation", "management_policy_operation row 1", "Unknown management operation", bundle ->
-                ((ObjectNode) tables(bundle).path("management_policy_operation").get(0)).put("operation_id", "unknown.operation"));
+        assertParityRefusal("management_policy_group", "management_policy_group row 1", "Unknown management group", bundle ->
+                ((ObjectNode) tables(bundle).path("management_policy_group").get(0)).put("group_id", "unknown-group"));
+        assertParityRefusal("management_policy_group unsupported level", "management_policy_group row 1", "does not support", bundle ->
+                ((ObjectNode) tables(bundle).path("management_policy_group").get(0)).put("access", "CHANGE"));
 
         // object_policy_grant: (a) reserved domain_member policy cannot grant VIEW, (b) EXECUTE on unpublished action.
         String reservedPolicyId = jdbc.queryForObject("""
@@ -826,7 +828,7 @@ class DomainConfigImportServicePostgresTest {
         jdbc.update("INSERT INTO sys_role(id, domain_id, role_name, role_type) VALUES ('analyst-role', ?, 'Analyst', 0)", DOMAIN);
         jdbc.update("INSERT INTO sys_role_post_rlt(id, role_id, post_id, post_type) VALUES ('rp-1', 'analyst-role', ?, ?)", POLICY, PolicyTypes.OBJECT);
         jdbc.update("INSERT INTO sys_role_user_rlt(id, role_id, user_id) VALUES ('ru-1', 'analyst-role', 'alice-id')");
-        jdbc.update("INSERT INTO management_policy_operation(domain_id, policy_id, operation_id) VALUES (?, 'mgmt-policy', ?)", DOMAIN, MGMT_OP);
+        jdbc.update("INSERT INTO management_policy_group(domain_id, policy_id, group_id, access) VALUES (?, 'mgmt-policy', 'domain', 'READ')", DOMAIN);
         jdbc.update("INSERT INTO object_policy_grant(domain_id, policy_id, target_kind, target_key, verb, scope) VALUES (?, ?, 'ACTION', 'act-1', 'EXECUTE', '{\"kind\":\"all\"}'::jsonb)", DOMAIN, POLICY);
 
         jdbc.update("INSERT INTO sys_org_unit(id, domain_id, parent_id, name, code) VALUES ('org-root', ?, '0', 'HQ', 'hq')", DOMAIN);

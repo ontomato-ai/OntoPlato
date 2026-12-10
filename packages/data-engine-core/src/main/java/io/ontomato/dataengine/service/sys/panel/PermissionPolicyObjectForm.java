@@ -61,10 +61,8 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class PermissionPolicyObjectForm {
-    static final String MANAGEMENT_OPS_FIELD = "managementOperationIds";
-    static final String MANAGEMENT_OP_ACCESS = "managementOpAccess";
-    private static final String ACCESS_READ = "read";
-    private static final String ACCESS_CHANGE = "change";
+    static final String MANAGEMENT_GROUPS_FIELD = "managementGroups";
+    static final String MANAGEMENT_GROUP_CATALOG = "managementGroupCatalog";
     static final String ENTRIES_FIELD = "entryIds";
     static final String PANELS_FIELD = "panelGrants";
     static final String PROJECTIONS_FIELD = "projectionGrants";
@@ -138,87 +136,150 @@ public class PermissionPolicyObjectForm {
     public record CatalogItem(String id, String label, String description) {}
 
     // -------------------------------------------------------------------------
-    // Interface policy: management operations
+    // Interface policy: management function groups
     // -------------------------------------------------------------------------
 
-    static JSONArray managementOperationOptions(List<ManagementOperations.Operation> catalog, GovernancePanelCopy copy) {
+    static String managementGroupLabel(String groupId, GovernancePanelCopy copy) {
+        return copy.getOrDefault("policy.opGroup." + groupId, groupId);
+    }
+
+    static String managementGroupAccessLabel(
+            ManagementOperations.Group group,
+            ManagementOperations.Access access,
+            GovernancePanelCopy copy) {
+        if (access == ManagementOperations.Access.READ) {
+            return copy.get("policy.access.read");
+        }
+        return group.supportsRead() ? copy.get("policy.access.readAndChange") : copy.get("policy.access.change");
+    }
+
+    static JSONArray managementGroupCatalog(List<ManagementOperations.Group> groups, GovernancePanelCopy copy) {
+        JSONArray catalog = new JSONArray();
+        for (ManagementOperations.Group group : groups) {
+            JSONArray operations = new JSONArray();
+            for (ManagementOperations.Operation op : group.operations()) {
+                operations.add(JSONObject.of(
+                        "id", op.id(),
+                        "name", managementOperationLabel(op, copy),
+                        "access", op.access().name()));
+            }
+            catalog.add(JSONObject.of(
+                    "groupId", group.groupId(),
+                    "name", managementGroupLabel(group.groupId(), copy),
+                    "levels", group.levels().stream().map(Enum::name).toList(),
+                    "operationCount", group.operationCount(),
+                    "operations", operations));
+        }
+        return catalog;
+    }
+
+    static JSONArray managementGroupOptions(List<ManagementOperations.Group> groups, GovernancePanelCopy copy) {
         JSONArray options = new JSONArray();
-        for (ManagementOperations.Operation op : catalog) {
-            String group = op.group();
-            String groupLabel = copy.getOrDefault("policy.opGroup." + group, group);
-            String badge = op.access() == ManagementOperations.Access.READ
-                    ? copy.get("policy.access.read")
-                    : copy.get("policy.access.change");
-            String label = managementOperationLabel(op, copy);
-            JSONObject opt = option(op.id(), label, groupLabel + " · " + badge, null);
-            opt.put("groupPath", List.of(groupLabel));
+        for (ManagementOperations.Group group : groups) {
+            String label = managementGroupLabel(group.groupId(), copy);
+            String badge = managementGroupAccessLabel(group, group.highestAccess(), copy);
+            String countLabel = copy.format("policy.management.groupOpCount", Map.of("count", group.operationCount()));
+            JSONObject opt = option(group.groupId(), label, countLabel + " · " + badge, null);
             opt.put("badge", badge);
             options.add(opt);
         }
         return options;
     }
 
-    public void describeManagementOperations(
-            List<ManagementOperations.Operation> catalog,
-            Set<String> savedOperations,
+    public void describeManagementGroups(
+            List<ManagementOperations.Group> catalog,
+            Map<String, ManagementOperations.Access> savedGroups,
             JSONObject draft,
             GovernancePanelCopy copy,
             JSONArray fields,
             JSONObject values) {
-        JSONArray options = managementOperationOptions(catalog, copy);
-        List<String> allIds = catalog.stream().map(ManagementOperations.Operation::id).toList();
-        List<String> readIds = catalog.stream()
-                .filter(op -> op.access() == ManagementOperations.Access.READ)
-                .map(ManagementOperations.Operation::id)
-                .toList();
-        JSONObject control = JSONObject.of(
-                "kind", "select",
-                "options", options,
-                "multiple", true,
-                "filterable", true,
-                "presentation", "checklist",
-                "presets", JSONArray.of(
-                        preset(copy.get("policy.preset.clearAll"), List.of()),
-                        preset(copy.get("policy.preset.selectAll"), allIds),
-                        preset(copy.get("policy.preset.readOnlyOps"), readIds)));
-        fields.add(field(
-                "/" + MANAGEMENT_OPS_FIELD,
-                copy.get("policy.field.managementOperations"),
-                control,
-                STRING_ARRAY_SCHEMA,
-                false, false, null,
-                copy.format("policy.management.countHelp", Map.of("count", allIds.size())),
-                null, null, null, false));
-        List<String> sortedSaved = savedOperations.stream().sorted().toList();
-        values.put(MANAGEMENT_OPS_FIELD, draft != null && draft.containsKey(MANAGEMENT_OPS_FIELD)
-                ? draft.get(MANAGEMENT_OPS_FIELD) : sortedSaved);
-        // Which column each operation belongs in (view / change), so the page draws two columns without reading labels.
-        JSONObject accessByOperation = new JSONObject();
-        for (ManagementOperations.Operation op : catalog) {
-            accessByOperation.put(op.id(), op.access() == ManagementOperations.Access.READ ? ACCESS_READ : ACCESS_CHANGE);
+        JSONArray rows = new JSONArray();
+        JSONObject savedValue = new JSONObject();
+        int totalOperations = 0;
+        for (ManagementOperations.Group group : catalog) {
+            totalOperations += group.operationCount();
+            rows.add(matrixRow(
+                    group.groupId(),
+                    managementGroupLabel(group.groupId(), copy),
+                    copy.format("policy.management.groupOpCount", Map.of("count", group.operationCount()))));
+            ManagementOperations.Access granted = savedGroups.get(group.groupId());
+            if (granted != null) {
+                savedValue.put(group.groupId(), granted.name());
+            }
         }
-        values.put(MANAGEMENT_OP_ACCESS, accessByOperation);
+        JSONArray options = JSONArray.of(
+                option(TIER_NONE, copy.get("objectPerm.none")),
+                option(ManagementOperations.Access.READ.name(), copy.get("policy.access.read")),
+                option(ManagementOperations.Access.CHANGE.name(), copy.get("policy.access.change")));
+        JSONObject control = JSONObject.of(
+                "kind", "choice-matrix",
+                "presentation", "table",
+                "rowHeader", copy.get("policy.management.groupColumn"),
+                "choiceHeader", copy.get("policy.matrix.accessHeader"),
+                "options", options,
+                "rows", rows);
+        fields.add(field(
+                "/" + MANAGEMENT_GROUPS_FIELD,
+                copy.get("policy.field.managementGroups"),
+                control,
+                TIER_MAP_SCHEMA,
+                false, false, null,
+                copy.format("policy.management.groupHelp", Map.of("groups", catalog.size(), "operations", totalOperations)),
+                null, null, null, false));
+        values.put(MANAGEMENT_GROUPS_FIELD, draft != null && draft.containsKey(MANAGEMENT_GROUPS_FIELD)
+                ? draft.get(MANAGEMENT_GROUPS_FIELD) : savedValue);
+        values.put(MANAGEMENT_GROUP_CATALOG, managementGroupCatalog(catalog, copy));
     }
 
-    public Set<String> parseManagementOperations(
+    public Map<String, ManagementOperations.Access> parseManagementGroups(
             Object submitted,
-            List<ManagementOperations.Operation> catalog,
+            List<ManagementOperations.Group> catalog,
+            Map<String, ManagementOperations.Access> currentGroups,
+            boolean replaceAll,
             List<ObjectNode> errors,
             GovernancePanelCopy copy) {
-        if (!(submitted instanceof Collection<?> items)) {
-            errors.add(fieldError("/" + MANAGEMENT_OPS_FIELD, "invalid_value", copy.get("policy.error.selectionRequired")));
-            return Set.of();
+        if (!(submitted instanceof Map<?, ?> map)) {
+            errors.add(fieldError("/" + MANAGEMENT_GROUPS_FIELD, "invalid_value", copy.get("policy.error.objectRequired")));
+            return Map.of();
         }
-        Set<String> allowed = new LinkedHashSet<>();
-        for (ManagementOperations.Operation op : catalog) allowed.add(op.id());
-        Set<String> selected = new LinkedHashSet<>();
-        for (Object item : items) {
-            if (!(item instanceof String opId) || !allowed.contains(opId)) {
-                errors.add(fieldError("/" + MANAGEMENT_OPS_FIELD, "invalid_option",
-                        copy.format("policy.error.unknownChoice", Map.of("value", Objects.toString(item, "")))));
-            } else {
-                selected.add(opId);
+        Map<String, ManagementOperations.Group> byId = new LinkedHashMap<>();
+        for (ManagementOperations.Group group : catalog) byId.put(group.groupId(), group);
+        Map<String, ManagementOperations.Access> selected = replaceAll
+                ? new LinkedHashMap<>()
+                : new LinkedHashMap<>(currentGroups);
+        for (Map.Entry<?, ?> entry : map.entrySet()) {
+            String groupId = entry.getKey() instanceof String s ? s.trim() : "";
+            String pointer = "/" + MANAGEMENT_GROUPS_FIELD + "/" + groupId;
+            ManagementOperations.Group group = byId.get(groupId);
+            if (group == null) {
+                errors.add(fieldError(pointer, "invalid_option",
+                        copy.format("policy.error.unknownChoice", Map.of("value", Objects.toString(entry.getKey(), "")))));
+                continue;
             }
+            Object raw = entry.getValue();
+            if (raw == null || (raw instanceof String s && (s.isBlank() || TIER_NONE.equals(s)))) {
+                selected.remove(groupId);
+                continue;
+            }
+            ManagementOperations.Access access;
+            if (!(raw instanceof String value)) {
+                errors.add(fieldError(pointer, "invalid_option",
+                        copy.format("policy.error.invalidTier", Map.of("field", managementGroupLabel(groupId, copy)))));
+                continue;
+            }
+            try {
+                access = ManagementOperations.Access.parse(value);
+            } catch (IllegalArgumentException invalid) {
+                errors.add(fieldError(pointer, "invalid_option",
+                        copy.format("policy.error.invalidTier", Map.of("field", managementGroupLabel(groupId, copy)))));
+                continue;
+            }
+            if (!group.supports(access)) {
+                errors.add(fieldError(pointer, "invalid_option",
+                        copy.format("policy.error.invalidTier", Map.of("field", managementGroupLabel(groupId, copy)))));
+                continue;
+            }
+            selected.put(groupId, access);
         }
         return selected;
     }

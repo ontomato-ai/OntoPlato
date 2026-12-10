@@ -125,7 +125,7 @@ export type {
 export { default as EffectivePermissionsView } from "../base/EffectivePermissionsView.vue";
 export { default as ObjectPermissions } from "../base/ObjectPermissions.vue";
 export type {
-  EffectiveManagementOperationItem,
+  EffectiveManagementGroupItem,
   EffectivePermissionDataRow,
   EffectivePermissionOrgRoleGrant,
   EffectivePermissionOrgShareItem,

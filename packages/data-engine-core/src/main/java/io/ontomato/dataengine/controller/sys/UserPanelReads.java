@@ -134,9 +134,9 @@ class UserPanelReads {
     }
 
     @Bean
-    WorkbenchPanelRead memberEffectiveManagementOperations() {
-        return effective("effectiveManagementOperations",
-                (domain, copy, p) -> members.effectiveManagementOperations(domain, primaryKey(p), copy));
+    WorkbenchPanelRead memberEffectiveManagementGroups() {
+        return effective("effectiveManagementGroups",
+                (domain, copy, p) -> members.effectiveManagementGroups(domain, primaryKey(p), copy));
     }
 
     @Bean

@@ -21,7 +21,7 @@ The standalone Members, Roles, and Permission policies lists share one table wor
 
 ## Identify the required grant
 
-Permission policies are divided along three clear boundaries: **Management operations** (view and change granted separately), **Entries and objects** (application entries, panels, projections, components, agents, actions, metrics, triggers, etc.), and **Business data** (row conditions and column permissions per ontology class). When access is denied or a field is missing, ask a domain administrator to check the matching grant for the operation type:
+Permission policies are divided along three clear boundaries: **Interface permissions** (granted by owner-declared function group at View or Change level; granting Change on a mixed group also satisfies View), **Entries and objects** (application entries, panels, projections, components, agents, actions, metrics, triggers, etc.), and **Business data** (row conditions and column permissions per ontology class). When access is denied or a field is missing, ask a domain administrator to check the matching grant for the operation type:
 
 | Operation | Ask the domain administrator to check |
 | --- | --- |
@@ -29,7 +29,7 @@ Permission policies are divided along three clear boundaries: **Management opera
 | Read business objects | Access permission for the corresponding object type in **Business data** policies, plus the required row conditions and field (column) permissions |
 | Search or run a published metric (MetricView) | `USE` permission on that MetricView (`MetricView/USE`) in **Entries and objects** policies, plus **Business data** row/column permissions on the underlying object types (without `MetricView/USE`, even full access to all source data will not allow searching or executing that metric) |
 | Run a business action | Execution grant on the target action and its target objects |
-| Modify members, roles, or system configuration | View and change grants for the corresponding operations in **Management operations** policies |
+| Modify members, roles, or system configuration | View or change grants for the corresponding function groups in **Interface permissions** policies |
 
 Keep the following authorization evaluation rules in mind when diagnosing data differences:
 

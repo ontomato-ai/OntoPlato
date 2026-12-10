@@ -1,7 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { WorkspaceFile } from "@ontomato/contracts/workspaces";
-import { APPLICATION } from "@ontomato/contracts/platform-object-types";
+import {
+  APPLICATION, APPLICATION_CREATE_DRAFT, APPLICATION_DELETE_DRAFT, APPLICATION_PUBLISH_BUILDER_SOURCE,
+  APPLICATION_RESTORE_SOURCE_COMMIT, APPLICATION_ROLLBACK_BUILDER_RELEASE, APPLICATION_SYNC_BUILDER_SOURCE,
+  APPLICATION_UPDATE_BUILDER_META,
+} from "@ontomato/contracts/platform-object-types";
 import { panelRecordListSchema, panelRecordSchema } from "@ontomato/contracts/panel-projection";
 import { isApplicationPanelUse, type ProductPanelInput, type ProductProjectionInput } from "@ontomato/contracts/product-panels";
 import { en } from "../../../i18n/locales/en";
@@ -17,7 +21,6 @@ import { deliverEntryDependencyPublications } from "../../product-panels/entry-d
 import type { applicationCatalogueClient } from "../../product-panels/application-catalogue";
 import { panelServerOperation, registeredPanelOperation, type PanelOperationHost } from "../../product-panels/server-operations";
 import { ApplicationBuilderReadAdapter, applicationBuilderPanelDataReadRegistrations } from "../application-panel-reads";
-import { applicationBuilderServerOperations } from "../application-panel-operations";
 import { appBuilderProjectStore, type AppBuilderProjectRow, type AppBuilderReleaseRow, type OwnedResourceKind } from "../project-store";
 import { applicationAssetsStore, type ApplicationAssetRecord } from "../../application-assets/store";
 import { readApplicationPreviewDescriptor, resolveApplicationPreviewMember } from "../preview-service";
@@ -642,7 +645,8 @@ it("publishes only committed content even while conversations are running and ne
   expect(releases.map(item => item.commitId)).toEqual([committed, initialized, committed]);
 
   // Agent page_action prepareCall freezes current HEAD without committing uncommitted working-tree edits.
-  const publishOp = applicationBuilderServerOperations.find(op => op.handlerRef === "applications.publishBuilderSource")!;
+  const publishOp = panelServerOperation(APPLICATION_PUBLISH_BUILDER_SOURCE);
+  if (publishOp.kind !== "form.save") throw new Error("Expected a form save");
   const preparedCall = await publishOp.prepareCall!(
     { initiator: { owner, credentials }, executor: { owner, credentials }, locale: "en" } as PanelOperationHost,
     { target: { kind: "draft" }, input: { values: { appId: "app-run", icon: "box" }, submittedFields: [] } },
@@ -774,8 +778,9 @@ it("refuses whole-tree rewrites with localized busy reasons and lists uncommitte
     { path: "notes/wip.md", encoding: "utf8", content: "draft" },
   ];
 
-  const restoreOp = applicationBuilderServerOperations.find(op => op.handlerRef === "applications.restoreSourceCommit")!;
-  const syncOp = applicationBuilderServerOperations.find(op => op.handlerRef === "applications.syncBuilderSource")!;
+  const restoreOp = panelServerOperation(APPLICATION_RESTORE_SOURCE_COMMIT);
+  const syncOp = panelServerOperation(APPLICATION_SYNC_BUILDER_SOURCE);
+  if (restoreOp.effect !== "write" || syncOp.effect !== "write") throw new Error("Expected write operations");
   const target = { kind: "object" as const, objectType: APPLICATION, primaryKey: "app-rewrite" };
 
   const restoreImpactZh = await restoreOp.inspectImpact!.inspect(
@@ -816,14 +821,18 @@ it("refuses whole-tree rewrites with localized busy reasons and lists uncommitte
 
   // With the same files as confirmed, restore goes ahead and discards those uncommitted edits.
   ws.working = [...ws.working, { path: "notes/wip.md", encoding: "utf8", content: "draft" }];
-  expect(await execute(restoreOp)(zhHost, target, { commit: firstCommit }, randomUUID(), confirmed)).toMatchObject({ kind: "success" });
+  const refreshed = { objects: [{ objectType: APPLICATION, primaryKey: "app-rewrite" }], objectTypes: [APPLICATION] };
+  expect(await execute(restoreOp)(zhHost, target, { commit: firstCommit }, randomUUID(), confirmed))
+    .toEqual({ kind: "success", data: {}, affected: refreshed });
   expect(ws.head).not.toBe(headBefore);
   expect(ws.working.some(f => f.path === "notes/wip.md")).toBe(false);
 
   // So does sync, confirmed on the now clean working tree.
   const syncImpact = await syncOp.inspectImpact!.inspect(zhHost, [{ target, input: {} }]);
   expect(syncImpact?.basis).toEqual({ discard: [] });
-  expect(await execute(syncOp)(zhHost, target, {}, randomUUID(), syncImpact?.basis)).toMatchObject({ kind: "success" });
+  expect(await execute(syncOp)(zhHost, target, {}, randomUUID(), syncImpact?.basis)).toMatchObject({
+    kind: "success", data: { commit: ws.head, hasConflicts: false, conflictFiles: [], mergedPaths: expect.any(Array) }, affected: refreshed,
+  });
 });
 
 it("keeps drafts private and shares published source only with maintainers, excluding connected apps", async () => {
@@ -846,9 +855,124 @@ it("keeps drafts private and shares published source only with maintainers, excl
   expect((await readProjectList(other, partner, ["app-maintained"])).map(item => item.primaryKey)).toEqual(["app-maintained"]);
 });
 
-it("deletes a draft directly and deletes a published workspace and builder records before its catalogue entry", async () => {
+it("routes registered metadata edits through the project's existing draft and Java permissions", async () => {
+  const update = panelServerOperation(APPLICATION_UPDATE_BUILDER_META);
+  if (update.kind !== "form.save") throw new Error("Expected a form save");
   const draft = await createDraftProject(owner, credentials, { name: "Private draft" });
-  await deleteApplicationBuilderDraft(owner, credentials, draft.appId);
+  vi.spyOn(appBuilderProjectStore, "updateDraftMeta").mockImplementation(async (_domain, appId, draftMeta) => {
+    const project = projects.get(appId)!;
+    project.draftMeta = draftMeta;
+    return project;
+  });
+  const live = published("app-meta");
+  live.declaration.names = { en: "Inventory", "zh-CN": "库存" };
+  live.declaration.descriptions = { en: "Current inventory", "zh-CN": "当前库存" };
+  const edit = (primaryKey: string, actor: { owner: typeof owner; credentials: typeof credentials }, values: object) =>
+    update.execute(
+      { initiator: actor, executor: actor, locale: actor.credentials.locale } as PanelOperationHost,
+      { kind: "object", objectType: APPLICATION, primaryKey }, { values }, randomUUID(),
+    );
+
+  expect(await edit(draft.appId, { owner: other, credentials: partner }, { name: "Private edit" }))
+    .toMatchObject({ kind: "refusal", code: "NOT_FOUND" });
+  expect(await edit(draft.appId, { owner, credentials }, { name: "Private edit" })).toMatchObject({ kind: "success" });
+  expect(projects.get(draft.appId)?.draftMeta?.names.en).toBe("Private edit");
+  expect(await edit("app-meta", { owner: other, credentials: outsider }, { name: "Inventory" }))
+    .toMatchObject({ kind: "refusal", code: "FORBIDDEN" });
+  expect(backendPut).not.toHaveBeenCalled();
+
+  vi.mocked(backendPut).mockResolvedValueOnce(answer({ success: true }));
+  expect(await edit("app-meta", { owner: other, credentials: partner }, { name: "Inventory" })).toEqual({
+    kind: "success", data: {}, affected: { objectTypes: [APPLICATION], objects: [{ objectType: APPLICATION, primaryKey: "app-meta" }] },
+  });
+  expect(backendPut).toHaveBeenCalledWith(
+    "application-catalogue-identity", expect.stringContaining("/platform/applications/app-meta/identity"),
+    { names: live.declaration.names, descriptions: live.declaration.descriptions, icon: live.declaration.icon },
+    expect.objectContaining({ headers: expect.objectContaining({ tk: partner.token }) }),
+  );
+});
+
+it.each(["draft", "published"] as const)("applies only the submitted metadata fields to a %s project", async kind => {
+  const operation = panelServerOperation(APPLICATION_UPDATE_BUILDER_META);
+  if (operation.kind !== "form.save") throw new Error("Expected a form save");
+  const initial = {
+    names: { en: "Current inventory", "zh-CN": "当前库存" },
+    descriptions: { en: "Current description", "zh-CN": "当前说明" },
+    icon: "package",
+  };
+  const draft = kind === "draft" ? await createDraftProject(owner, credentials, { name: "Current inventory" }) : undefined;
+  const appId = draft?.appId ?? "app-meta-submitted";
+  if (draft) {
+    projects.get(appId)!.draftMeta = initial;
+    vi.spyOn(appBuilderProjectStore, "updateDraftMeta").mockImplementation(async (_domain, id, metadata) => {
+      const project = projects.get(id)!;
+      project.draftMeta = metadata;
+      return project;
+    });
+  } else {
+    const live = published(appId);
+    Object.assign(live.declaration, initial);
+    vi.mocked(backendPut).mockImplementation(async (_operation, _url, metadata) => {
+      Object.assign(live.declaration, metadata);
+      return answer({ success: true });
+    });
+  }
+  const target = { kind: "object" as const, objectType: APPLICATION, primaryKey: appId };
+  const actor = kind === "draft" ? { owner, credentials } : { owner: other, credentials: partner };
+  const host = { initiator: actor, executor: actor, locale: credentials.locale } as PanelOperationHost;
+  const edit = (values: object, submittedFields?: string[]) =>
+    operation.execute(host, target, { values, submittedFields }, randomUUID());
+  const metadata = () => draft ? projects.get(appId)!.draftMeta : apps.get(appId)!.declaration;
+  const untouched = { name: "Old inventory", description: "Old description", icon: "wallet" };
+  const workspaceRenames = () => request.mock.calls.filter(([, method]) => method === "PATCH");
+
+  expect(await edit(untouched, ["/icon"])).toMatchObject({ kind: "success" });
+  expect(metadata()).toMatchObject({ names: initial.names, descriptions: initial.descriptions, icon: "wallet" });
+  expect(workspaceRenames()).toEqual([]);
+
+  request.mockClear();
+  vi.mocked(backendPut).mockClear();
+  if (draft) vi.mocked(appBuilderProjectStore.updateDraftMeta).mockClear();
+  expect(await edit(untouched, [])).toMatchObject({ kind: "success" });
+  expect(await edit({ ...untouched, name: " " }, ["/name"])).toMatchObject({
+    kind: "refusal", code: "INVALID_REQUEST", errors: [{ field: "/name", code: "required" }],
+  });
+  expect(backendPut).not.toHaveBeenCalled();
+  if (draft) expect(appBuilderProjectStore.updateDraftMeta).not.toHaveBeenCalled();
+  expect(workspaceRenames()).toEqual([]);
+
+  expect(await edit({ name: "", description: "", icon: "users" }, ["/description"])).toMatchObject({ kind: "success" });
+  expect(metadata()).toMatchObject({ names: initial.names, descriptions: {}, icon: "wallet" });
+  expect(metadata()!.descriptions).toEqual({});
+  expect(workspaceRenames()).toEqual([]);
+
+  expect(await edit({ name: "New inventory", description: "New description" })).toMatchObject({ kind: "success" });
+  expect(metadata()).toMatchObject({
+    names: { en: "New inventory", "zh-CN": "New inventory" },
+    descriptions: { en: "New description", "zh-CN": "New description" },
+    icon: "wallet",
+  });
+  if (draft) expect(workspaceRenames()).toEqual([[`/v1/workspaces/${draft.workspaceId}`, "PATCH", { name: "New inventory" }]]);
+});
+
+it("creates and deletes a draft through registered operations and removes a published workspace before its catalogue entry", async () => {
+  const create = panelServerOperation(APPLICATION_CREATE_DRAFT);
+  const remove = panelServerOperation(APPLICATION_DELETE_DRAFT);
+  if (create.kind !== "form.save" || remove.kind !== "action" || remove.effect !== "write" || remove.batch || remove.targetInput === undefined) {
+    throw new Error("Expected a form save and a single delete action");
+  }
+  const host = { initiator: { owner, credentials }, executor: { owner, credentials }, locale: "en" } as PanelOperationHost;
+  const created = await create.execute(host, { kind: "draft" }, { values: { name: "Private draft" } }, randomUUID());
+  const appId = [...projects.keys()][0]!;
+  const app = { objectType: APPLICATION, primaryKey: appId };
+  const draft = projects.get(appId)!;
+  expect(created).toEqual({
+    kind: "success", data: { id: appId }, created: app, affected: { objects: [app], objectTypes: [APPLICATION] },
+  });
+  const target = { kind: "object" as const, ...app };
+  expect(await remove.execute(host, target, {}, randomUUID())).toEqual({
+    kind: "success", data: {}, affected: { objects: [], objectTypes: [APPLICATION], removed: [app] },
+  });
   expect(timeline).toEqual(["workspace", "sessions", "project"]);
   expect(projects.has(draft.appId)).toBe(false);
   expect(workspaces.has(draft.workspaceId)).toBe(false);
@@ -992,7 +1116,16 @@ it("publishes, rejects missing/invalid assets, rolls back old assets, and previe
   expect(appAssets.get("app-assets")![0]!.bytes.equals(pngV2)).toBe(true);
 
   // Rollback to releaseV1 restores pngV1 through the exact same publish pipeline.
-  await rollbackApplicationBuilderRelease(owner, credentials, "app-assets", releaseV1.releaseId);
+  const rollback = panelServerOperation(APPLICATION_ROLLBACK_BUILDER_RELEASE);
+  if (rollback.kind !== "action" || rollback.effect !== "write" || rollback.batch || rollback.targetInput === undefined) {
+    throw new Error("Expected a targeted write action");
+  }
+  const host = { initiator: { owner, credentials }, executor: { owner, credentials }, locale: "en" } as PanelOperationHost;
+  const app = { objectType: APPLICATION, primaryKey: "app-assets" };
+  expect(await rollback.execute(host, { kind: "object", ...app }, { releaseId: releaseV1.releaseId }, randomUUID())).toMatchObject({
+    kind: "success", data: { appId: "app-assets", commit: commitV1 },
+    affected: { objects: [app], objectTypes: [APPLICATION] },
+  });
   expect(appAssets.get("app-assets")![0]!.bytes.equals(pngV1)).toBe(true);
 });
 
@@ -1064,11 +1197,20 @@ it("fails publish before writing any current definitions when an external panel 
 });
 
 it("registers every builder write on the application type so the action directory can describe it", () => {
-  for (const { handlerRef } of applicationBuilderServerOperations) {
-    expect(registeredPanelOperation(handlerRef)).toMatchObject({
+  for (const handlerRef of [
+    APPLICATION_CREATE_DRAFT, APPLICATION_UPDATE_BUILDER_META, APPLICATION_DELETE_DRAFT, APPLICATION_RESTORE_SOURCE_COMMIT,
+    APPLICATION_SYNC_BUILDER_SOURCE, APPLICATION_PUBLISH_BUILDER_SOURCE, APPLICATION_ROLLBACK_BUILDER_RELEASE,
+  ]) {
+    const registration = registeredPanelOperation(handlerRef)!;
+    expect(registration).toMatchObject({
       targetType: APPLICATION,
       handler: { handlerRef, binding: { kind: "PlatformOperation", id: handlerRef } },
     });
+    if (handlerRef !== APPLICATION_CREATE_DRAFT && handlerRef !== APPLICATION_PUBLISH_BUILDER_SOURCE) {
+      const target = { kind: "object", objectType: APPLICATION, primaryKey: "a".repeat(128) };
+      expect(registration.handler.targetSchema.safeParse(target).success).toBe(true);
+      expect(registration.handler.targetSchema.safeParse({ ...target, primaryKey: target.primaryKey + "a" }).success).toBe(false);
+    }
   }
 });
 

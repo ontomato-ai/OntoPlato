@@ -22,7 +22,6 @@ import { dataAdaptersServerOperations } from "../admin/data-adapters-panel";
 import { modelSettingsServerOperations } from "../admin/model-settings-panel";
 import { externalMcpOperationOwner } from "../mcp/external-mcp-panel";
 import { feedbackExportOwner } from "../admin/feedback-export-operation";
-import { m6ServerOperations } from "../action/panel-operations";
 import { agentDefinitionOperations } from "./agent-definition-operations";
 import { m5ServerOperations } from "../metric-function/panel-operations";
 import { objectDetailOperationOwner } from "./object-detail-operation-owner";
@@ -35,7 +34,7 @@ import { operationTextFor, type BoundOperation, type OperationOwner } from "./ow
 import { governanceCompositeReads } from "../governance/composite-operation-reads";
 import { governanceCompositeWrites } from "../governance/object-permission-reads";
 import { opsDiagnosisServerOperations } from "../ops-diagnosis/panel-operations";
-import { applicationBuilderServerOperations } from "../app-builder/application-panel-operations";
+import { builderProjectOperationOwner } from "../app-builder/project-operations";
 import { dashboardOperationOwner } from "../dashboard/panel-operations";
 import { skillOperationOwner } from "../skills/panel-operation-owner";
 import { productCatalogServerOperations } from "./catalog-operations";
@@ -261,6 +260,7 @@ const operationOwners: OperationOwner[] = [
     calls: { labels: {}, writes: governanceCompositeWrites },
   },
   platformHomeOperationOwner,
+  builderProjectOperationOwner,
   dashboardOperationOwner,
   objectDetailOperationOwner,
   feedbackExportOwner,
@@ -273,13 +273,11 @@ const registrations: readonly PanelServerOperation[] = [
   ...dataAdaptersServerOperations,
   ...modelSettingsServerOperations,
   ...m5ServerOperations,
-  ...m6ServerOperations,
   ...ontologyModelServerOperations,
   ...agentSessionServerOperations,
   ...productCatalogServerOperations,
   ...operationOwners.flatMap(owner => owner.operations.map(operation => declaredServerOperation(operation, owner, governanceCompositeReads))),
   ...opsDiagnosisServerOperations,
-  ...applicationBuilderServerOperations,
 ];
 const jsonSchema = (schema: z.ZodTypeAny) => cachedZodToJsonSchema(schema, { effectStrategy: "input" });
 const runtimeJsonSchema = (schema: z.ZodTypeAny) => cachedZodToRuntimeJsonSchema(schema, { effectStrategy: "input" });

@@ -1181,7 +1181,7 @@ const components: readonly ComponentMetadata[] = [
     data: {
       record: { results: ["panelRecord"], required: true },
       orgShares: { results: ["panelRecordList"], required: false },
-      apiPermissions: { results: ["panelRecordList"], required: false },
+      managementGroups: { results: ["panelRecordList"], required: false },
       subjectData: { results: ["panelRecordList"], required: false },
       managedData: { results: ["panelRecordList"], required: false },
       effectiveData: { results: ["panelRecordList"], required: false },

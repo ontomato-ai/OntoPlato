@@ -62,7 +62,7 @@ describe("governanceCompositeWrites permissionPolicies.changeObjectPermission", 
         id: "builtin-panel",
         action: "setDomainWide",
         enabled: true,
-      }),
+      }, "intent-1"),
     ).rejects.toMatchObject({ status: 400, code: "OBJECT_PERMISSION_CHANGE_REFUSED" });
     expect(backendPost).not.toHaveBeenCalled();
   });
@@ -77,7 +77,7 @@ describe("governanceCompositeWrites permissionPolicies.changeObjectPermission", 
         action: "setPolicyGrant",
         policyId: "pol-1",
         level: "VIEW",
-      }),
+      }, "intent-1"),
     ).rejects.toMatchObject({ status: 404, code: "NOT_FOUND" });
     expect(backendPost).not.toHaveBeenCalled();
   });
@@ -104,7 +104,7 @@ describe("governanceCompositeWrites permissionPolicies.changeObjectPermission", 
       action: "setPolicyGrant",
       policyId: "pol-1",
       level: "EDIT",
-    });
+    }, "intent-1");
 
     expect(result).toEqual({
       kind: "PANEL",

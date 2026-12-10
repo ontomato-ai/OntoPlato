@@ -26,6 +26,9 @@ The request body is JSON. HTTP non-2xx or response `success:false` indicates fai
 | Data field metadata | POST `/admin/getMetas` | `{}`; read classes and fields in `data.classDef` |
 | Policy list | POST `/post/getPostInfoPage` | Same pagination format; `postType=1` management ops, `postType=2` business data, `postType=3` entrypoints & objects |
 | Single policy profile | POST `/post/getPostById` | `{"id":"POLICY_ID"}` |
+| Interface function group catalog | GET `/platform/governance/policy-configuration/management-catalog` | Returns owner-declared function groups (`groupId`, localized name, supported `levels`, operation count, and operation details) |
+| Policy interface function groups | POST `/platform/governance/policy-configuration/management` | `{"policyId":"POLICY_ID"}`; returns granted `{groupId, access}` entries on a `postType=1` policy |
+| Replace policy interface groups | POST `/platform/governance/policy-configuration/management/replace` | `{"policyId":"POLICY_ID","groups":[{"groupId":"members","access":"READ"}]}`; replaces the full set |
 | Policy row/column rules | POST `/platform/governance/policy-configuration/data` | `{"policyId":"POLICY_ID"}`; `data` is an array of rules |
 | Policy object grants | POST `/platform/governance/policy-configuration/objects` | `{"policyId":"POLICY_ID"}`; returns all entrypoint and object grants on a `postType=3` policy |
 | Role list | POST `/role/getRoleInfoPage` | Same pagination format |
@@ -368,7 +371,7 @@ Organization shared grants and position grants uniformly use `grant/save` descri
 | Delete policy | POST `/post/deleteById` | `{"id":"POLICY_ID"}`; does not equal deleting organizations or positions |
 | Delete one row/column config | POST `/platform/governance/policy-configuration/data/delete` | `{"id":"CONFIG_RECORD_ID"}`; read to locate first; cannot use resource name instead of record ID |
 
-Permission policies fall into three types (`PolicyTypes`): management operation policies (`postType=1`, granting view/change per registered management operation), business data policies (`postType=2`, configuring row/field rules per domain class with `fullData=1` for full business data access), and entrypoint & object policies (`postType=3`, granting specific entrypoints and their associated panels, projections, components, agents, Actions, and metrics). After reading the original complete set, add or remove only explicit items for this run; do not grant callers all interfaces or administrator roles just to configure organizational scopes. Multiple policy/rule requests do not constitute a single overall transaction; read back actual state after failures.
+Permission policies fall into three types (`PolicyTypes`): interface permission policies (`postType=1`, granting explicit highest level `READ` or `CHANGE` per owner-declared function group, where `CHANGE` satisfies `READ` in mixed groups), business data policies (`postType=2`, configuring row/field rules per domain class with `fullData=1` for full business data access), and entrypoint & object policies (`postType=3`, granting specific entrypoints and their associated panels, projections, components, agents, Actions, and metrics). After reading the original complete set, add or remove only explicit items for this run; do not grant callers all interfaces or administrator roles just to configure organizational scopes. Multiple policy/rule requests do not constitute a single overall transaction; read back actual state after failures.
 
 ## Result Verification
 

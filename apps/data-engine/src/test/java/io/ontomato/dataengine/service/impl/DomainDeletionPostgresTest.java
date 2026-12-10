@@ -341,7 +341,7 @@ class DomainDeletionPostgresTest {
         jdbc.update("INSERT INTO sys_role_user_rlt(id, role_id, user_id) VALUES (?, ?, 'u1')", "ru-" + d, "role-" + d);
         jdbc.update("INSERT INTO sys_data_permission(id, post_id, data_type, class_name, permission) VALUES (?, ?, 1, '/c', '{}')", "dp-" + d, "post-" + d);
         jdbc.update("INSERT INTO object_policy_grant(domain_id, policy_id, target_kind, target_key, verb, scope) VALUES (?, ?, 'ACTION', 'a1', 'USE', '{}'::jsonb)", d, "post-" + d);
-        jdbc.update("INSERT INTO management_policy_operation(domain_id, policy_id, operation_id) VALUES (?, ?, 'op.read')", d, "post-" + d);
+        jdbc.update("INSERT INTO management_policy_group(domain_id, policy_id, group_id, access) VALUES (?, ?, 'records', 'READ')", d, "post-" + d);
         jdbc.update("INSERT INTO pending_policy_grant(domain_id, policy_id, source, change_item_id, actor_id, entry_key, target_kind, target_key, verb, scope) VALUES (?, ?, 'app', 'c1', 'u1', 'e1', 'ACTION', 'a1', 'USE', '{}'::jsonb)", d, "post-" + d);
         jdbc.update("INSERT INTO json_rule(id, content) VALUES (?, '{}')", d);
         jdbc.update("INSERT INTO business_config(id, content) VALUES (?, '{}')", d);
