@@ -1,5 +1,5 @@
 import { getLocale, resolveLocale } from "../../i18n";
-import type { PanelOperationHost, PanelRecordTarget } from "./server-operations";
+import type { PanelOperationHost, PanelReadServerOperation, PanelRecordTarget } from "./server-operations";
 import type { RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
 import type { PanelOperationDeclaration } from "@ontomato/contracts/panel-operations";
 
@@ -75,6 +75,7 @@ export function operationTextFor(locales: Record<string, Record<string, string>>
 
 type RecordCall = (host: PanelOperationHost, target: PanelRecordTarget, input: RuntimeJsonObject) => Promise<void | RuntimeJsonObject>;
 export interface OwnerOperationCalls {
+  reads?: Record<string, PanelReadServerOperation["execute"]>;
   writes: Record<string, RecordCall>;
   labels: Record<string, (host: PanelOperationHost, target: PanelRecordTarget) => Promise<string>>;
 }

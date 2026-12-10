@@ -2,7 +2,7 @@ import Ajv from "ajv";
 import { z } from "zod";
 import { runtimeJsonObjectSchema, type RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
 import { panelFormTargetSchema, panelObjectIdentitySchema } from "@ontomato/contracts/panel-manifest";
-import type { PanelOperationImpact } from "@ontomato/contracts/panel-operations";
+import { panelReadOperationResultSchema, type PanelOperationImpact } from "@ontomato/contracts/panel-operations";
 import { panelSecretDeliverySchema } from "@ontomato/contracts/panel-agent";
 import { operationAcceptsTargetType } from "@ontomato/contracts/panel-projection";
 import { backendPost } from "../../utils/backend-client";
@@ -15,7 +15,7 @@ import type { AffectedIdentity, BoundOperation, DeclaredOperation, OperationOwne
 import { readyPayload } from "./registered-data-read";
 import type {
   PanelImpactInspector, PanelOperationAvailability, PanelOperationHost, PanelOperationTarget, PanelRecordTarget,
-  PanelServerOperation, SinglePanelOperationOutcome,
+  PanelReadServerOperation, PanelServerOperation, SinglePanelOperationOutcome,
 } from "./server-operations";
 
 const validator = new Ajv();
@@ -239,10 +239,20 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
     ...(operation.fields && { describeLocalInputSchema: (locale?: string) => fieldDescription(operation, locale) }),
   };
   if (operation.effect === "read") {
+    const read = { ...base, kind: "action" as const, effect: "read" as const, batch: false as const, target: operation.target };
+    if (operation.call) {
+      const targetless = operation.target.source === "none";
+      return {
+        ...read, targetType: targetless ? undefined : read.targetType,
+        targetSchema: targetless ? z.undefined() : selectedTarget,
+        resultSchema: panelReadOperationResultSchema,
+        execute: operation.calls!.reads![operation.call.name],
+      };
+    }
     const ownerData = operation.request?.dataSchema ? objectValidator(operation.request.dataSchema) : runtimeJsonObjectSchema;
     const readResult = objectValidator<{ kind: "json"; value: RuntimeJsonObject }>(operation.resultSchema);
     return {
-      ...base, kind: "action", effect: "read", batch: false, target: operation.target, resultSchema: readResult,
+      ...read, resultSchema: readResult,
       targetSchema: operation.target.source === "none" ? panelFormTargetSchema.optional() : selectedTarget,
       async execute(host, call) {
         let value: RuntimeJsonObject;
@@ -256,7 +266,7 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
         }
         return readResult.parse({ kind: "json", value });
       },
-    };
+    } satisfies PanelReadServerOperation;
   }
   const resultSchema = objectValidator(operation.resultSchema);
   const execute = (host: PanelOperationHost, target: PanelOperationTarget | null, input: Record<string, unknown>,

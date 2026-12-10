@@ -663,8 +663,6 @@ export const de = {
   "panels.confirmation.setPrimaryKeyReplacedTarget": "{className} · {attribute} (verliert den Primärschlüsselstatus)",
   "panels.confirmation.deleteRelationshipImpact": "Dadurch wird die ausgewählte Beziehung gelöscht.",
   "panels.feedback.all": "Alle",
-  "panels.feedback.export": "CSV exportieren",
-  "panels.feedback.exportEmpty": "Keine Feedback-Einträge entsprechen den aktuellen Filtern",
   "panels.skill.fields.description": "Beschreibung",
   "panels.skill.fields.source": "Quelle",
   "panels.skill.fields.writeRestriction": "Schreibschutz",

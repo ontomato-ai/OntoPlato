@@ -22,7 +22,7 @@ import { dataAdaptersServerOperations } from "../admin/data-adapters-panel";
 import { generalSettingsOperations } from "../admin/general-settings-panel";
 import { modelSettingsServerOperations } from "../admin/model-settings-panel";
 import { externalMcpServerOperations } from "../mcp/external-mcp-panel";
-import { feedbackExportOperation } from "../admin/feedback-panel-reads";
+import { feedbackExportOwner } from "../admin/feedback-export-operation";
 import { m6ServerOperations } from "../action/panel-operations";
 import { workflowServerOperations } from "../workflow/panel-operations";
 import { agentDefinitionOperations } from "./agent-definition-operations";
@@ -257,6 +257,7 @@ export type PanelServerOperation = PanelWriteServerOperation | PanelReadServerOp
 const operationOwners: OperationOwner[] = [
   { operations: ownerOperationCatalog.operations, text: operationTextFor(ownerOperationCatalog.locales) },
   favoriteOperationOwner,
+  feedbackExportOwner,
 ];
 
 const registrations: readonly PanelServerOperation[] = [
@@ -271,7 +272,6 @@ const registrations: readonly PanelServerOperation[] = [
   ...workflowServerOperations,
   ...m7ServerOperations,
   ...skillServerOperations,
-  feedbackExportOperation,
   skillExportOperation,
   ...ontologyModelServerOperations,
   ...objectDetailOperations,

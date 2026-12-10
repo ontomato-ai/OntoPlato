@@ -663,8 +663,6 @@ export const ar = {
   "panels.confirmation.setPrimaryKeyReplacedTarget": "{className} · {attribute} (ستفقد صفة المفتاح الأساسي)",
   "panels.confirmation.deleteRelationshipImpact": "سيؤدي هذا إلى حذف العلاقة المحددة.",
   "panels.feedback.all": "الكل",
-  "panels.feedback.export": "تصدير CSV",
-  "panels.feedback.exportEmpty": "لا توجد سجلات ملاحظات تطابق عوامل التصفية الحالية",
   "panels.skill.fields.description": "الوصف",
   "panels.skill.fields.source": "المصدر",
   "panels.skill.fields.writeRestriction": "تقييد التعديل",

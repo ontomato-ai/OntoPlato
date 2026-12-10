@@ -663,8 +663,6 @@ export const ja = {
   "panels.confirmation.setPrimaryKeyReplacedTarget": "{className} · {attribute}（主キーではなくなります）",
   "panels.confirmation.deleteRelationshipImpact": "選択したリレーションを削除します。",
   "panels.feedback.all": "すべて",
-  "panels.feedback.export": "CSV をエクスポート",
-  "panels.feedback.exportEmpty": "現在の絞り込み条件に一致するフィードバック記録はありません",
   "panels.skill.fields.description": "説明",
   "panels.skill.fields.source": "提供元",
   "panels.skill.fields.writeRestriction": "編集制限",
