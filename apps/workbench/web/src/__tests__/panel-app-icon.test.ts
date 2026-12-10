@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { ref } from "vue";
 import { createI18n } from "vue-i18n";
-import publicEn from "@ontomato/workbench-ui/locales/en";
+import publicEn from "@ontomato/platform-core/locales/en";
 import type { DirectPanelManifest } from "@ontomato/contracts/panel-manifest";
 import { panelModuleFor, type DirectPanelMount } from "../../../../../packages/apps-sdk/src/direct";
 import { noOperations, directRun } from "./panel-frame";

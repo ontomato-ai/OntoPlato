@@ -3,6 +3,7 @@ import { assertManagement } from "../../identity/management";
 import fs from "node:fs";
 import path from "node:path";
 import AdmZip from "adm-zip";
+import { v5 as uuidv5 } from "uuid";
 import { z } from "zod";
 import { runtimeIdSchema, type RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import { panelDownloadReceiptSchema } from "@ontomato/contracts/panel-download";
@@ -358,7 +359,9 @@ const turnDiagnosisRefusal: PanelOperationAvailability<unknown, boolean>["refuse
 
 /**
  * Opens a quality diagnosis of one run: a new session of the domain's diagnosis agent whose first message names the
- * run. The intent is the idempotency key of both writes, so a repeated dispatch neither creates nor sends twice.
+ * run. The runtime admits sessions and runs under one key space, so, as in a scheduled diagnosis, the first run keeps
+ * the intent's ID and the session's is derived from it: each write has its own key, and a repeated dispatch neither
+ * creates nor sends twice.
  */
 async function startTurnDiagnosis(
   host: PanelOperationHost, { sessionId, runId }: { sessionId: string; runId: string }, intentId: string,
@@ -368,7 +371,8 @@ async function startTurnDiagnosis(
   const doctor = await assistantStore.opsDiagnosis(owner.domainId);
   if (!doctor) throw new HttpError(404, tForLocale(host.locale, "panels.ops.turnDiagnosisUnavailable"), "NOT_FOUND");
   const { createPanelAgentSession } = await import("../product-panels/agent-definition-operations");
-  const created = await createPanelAgentSession(host, { kind: "object", objectType: AGENT_DEFINITION, primaryKey: doctor.id }, {}, intentId);
+  const created = await createPanelAgentSession(host, { kind: "object", objectType: AGENT_DEFINITION, primaryKey: doctor.id }, {},
+    intentId, uuidv5("turn-diagnosis-session", intentId));
   if (created.kind !== "success") return created;
   const diagnosis = { kind: "object" as const, ...created.created! };
   const message = tForLocale(host.locale, "panels.ops.diagnoseTurnPrefill", { sessionId, runId });
@@ -430,7 +434,7 @@ export const opsDiagnosisWriteOperations = [
     targetType: FEEDBACK_RECORD,
     targetInput: "feedback",
     targetSchema: feedbackTargetSchema,
-    inputSchema: emptyInputSchema,
+    inputSchema: emptySchema,
     resultSchema: diagnosisStartedSchema,
     async targetLabel(host: PanelOperationHost, target: PanelRecordTarget) {
       const row = await readableFeedback(host.initiator, target.primaryKey);

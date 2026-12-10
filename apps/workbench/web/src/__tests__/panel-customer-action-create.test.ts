@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
 import { ElMessage } from "element-plus";
-import publicEn from "@ontomato/workbench-ui/locales/en";
+import publicEn from "@ontomato/platform-core/locales/en";
 import type { DirectPanelManifest } from "@ontomato/contracts/panel-manifest";
 import type { DirectProjection } from "@ontomato/contracts/product-panels";
 import type { PanelFormDescription } from "@ontomato/contracts/panel-projection";

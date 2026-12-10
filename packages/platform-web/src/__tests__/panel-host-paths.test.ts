@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { effectScope, nextTick, ref } from "vue";
 import { createMemoryHistory, createRouter } from "vue-router";
-import { installWorkbenchI18n } from "@ontomato/workbench-ui/i18n";
-import publicEn from "@ontomato/workbench-ui/locales/en";
+import { installWorkbenchI18n } from "@ontomato/platform-core/i18n";
+import publicEn from "@ontomato/platform-core/locales/en";
 import en from "element-plus/es/locale/lang/en";
 import type { DirectPanelMount } from "@ontomato/apps-sdk/direct";
 import { definePanel, panelObjectRefSchema } from "@ontomato/contracts/panel-manifest";

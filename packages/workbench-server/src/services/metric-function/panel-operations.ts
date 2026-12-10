@@ -10,13 +10,14 @@ import { panelReadOperationCallSchema, panelReadOperationInputSchema, panelReadO
 import { panelFormTargetSchema } from "@ontomato/contracts/panel-manifest";
 import { panelFormSaveInputSchema } from "@ontomato/contracts/panel-projection";
 import { tForLocale } from "../../i18n";
+import { pollReExplainJob, reExplainInputSchema, reExplainResultSchema } from "./re-explain-job";
 import { HttpError } from "../../utils/errors";
 import type {
   PanelBatchCalls, PanelImpactInspector, PanelOperationTarget, PanelRecordTarget, PanelServerOperation,
   SinglePanelOperationOutcome,
 } from "../product-panels/server-operations";
 import {
-  affected, ownerEnvelopeSchema, ownerGet, ownerPost, ownerRecord, ownerWriteFailure, refusalRead, remove, save, savedIdSchema, targetLabel,
+  affected, ownerEnvelopeSchema, ownerPost, ownerRecord, ownerWriteFailure, refusalRead, remove, save, savedIdSchema, targetLabel,
   valuesForTarget, type DataQueryOperationHost as Host,
 } from "../product-panels/data-query-operations";
 
@@ -64,99 +65,6 @@ const saveInputSchema = panelFormSaveInputSchema.omit({ revision: true })
     explanationRef: z.string().min(1).optional(),
   }).strict();
 const deleteInputSchema = z.object({}).strict();
-export const reExplainInputSchema = z.object({
-  missingOnly: z.boolean().optional(),
-}).strict();
-const reExplainFailureSchema = z.object({
-  id: z.string().optional(),
-  name: z.string().optional(),
-  operation: z.string().optional(),
-  message: z.string().optional(),
-}).passthrough();
-export const reExplainResultSchema = z.object({
-  jobId: z.string().min(1),
-  status: z.string().min(1),
-  succeeded: z.number().optional(),
-  failed: z.number().optional(),
-  failures: z.array(reExplainFailureSchema).optional(),
-}).passthrough();
-
-/**
- * Polling cadence for async re-explain jobs (overridable in unit tests).
- * `timeoutMs` defaults to `null` because timeout and retry budgets are owned solely by the model
- * gateway and the Java job owner's stale-job lifecycle — polling never truncates a running job early.
- */
-export const reExplainPollOptions: { intervalMs: number; timeoutMs: number | null } = {
-  intervalMs: 500,
-  timeoutMs: null,
-};
-
-function delay(ms: number): Promise<void> {
-  if (ms <= 0) return Promise.resolve();
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-export async function pollReExplainJob(
-  host: Host,
-  initial: z.infer<typeof reExplainResultSchema>,
-  options: {
-    targetPrimaryKey?: string;
-    timeoutCode: string;
-    timeoutMessage: string;
-    failedCode: string;
-    failedMessage: string;
-    interruptedCode: string;
-    interruptedMessage: string;
-    affected: ReturnType<typeof affected>;
-  },
-): Promise<SinglePanelOperationOutcome> {
-  let job = initial;
-  const startedAt = Date.now();
-  while (job.status === "running" || job.status === "queued") {
-    if (reExplainPollOptions.timeoutMs !== null && Date.now() - startedAt >= reExplainPollOptions.timeoutMs) {
-      throw new HttpError(504, options.timeoutMessage, options.timeoutCode);
-    }
-    await delay(reExplainPollOptions.intervalMs);
-    const statusEnvelope = await ownerGet(
-      host,
-      `/function/reExplain/${encodeURIComponent(job.jobId)}`,
-      ownerEnvelopeSchema,
-    );
-    if (!statusEnvelope.success) {
-      throw new HttpError(
-        502,
-        statusEnvelope.message ?? "Failed to read re-explain job status",
-        options.failedCode,
-      );
-    }
-    job = reExplainResultSchema.parse(statusEnvelope.data);
-  }
-  const failures = job.failures ?? [];
-  const targetFailure = (options.targetPrimaryKey
-    ? failures.find((entry) => entry.id === options.targetPrimaryKey)
-    : undefined) ?? failures[0];
-  if (targetFailure || (job.failed ?? 0) > 0 || job.status === "failed") {
-    return {
-      kind: "failure",
-      code: options.failedCode,
-      message: targetFailure?.message || options.failedMessage,
-    };
-  }
-  if (job.status === "interrupted" && (job.succeeded ?? 0) === 0) {
-    return {
-      kind: "failure",
-      code: options.interruptedCode,
-      message: options.interruptedMessage,
-    };
-  }
-  const data = runtimeJsonObjectSchema.parse(job);
-  return {
-    kind: "success",
-    data,
-    affected: options.affected,
-  };
-}
-
 /**
  * One owner request's answer: the same outcome for every id it named (the owner turned the whole request down, or the
  * request got no authoritative answer), or the owner's answer per id.
@@ -457,7 +365,7 @@ export const m5ServerOperations = [
         ownerEnvelopeSchema,
       );
       if (!envelope.success) return ownerWriteFailure(envelope, "FUNCTION_RE_EXPLAIN_FAILED", "The owner could not re-explain the function");
-      return pollReExplainJob(host, reExplainResultSchema.parse(envelope.data), {
+      const job = await pollReExplainJob(host, reExplainResultSchema.parse(envelope.data), {
         targetPrimaryKey: target.primaryKey,
         timeoutCode: "FUNCTION_REEXPLAIN_TIMEOUT",
         timeoutMessage: "Function re-explanation timed out",
@@ -465,8 +373,8 @@ export const m5ServerOperations = [
         failedMessage: "The owner failed to re-explain the function",
         interruptedCode: "FUNCTION_REEXPLAIN_INTERRUPTED",
         interruptedMessage: "Function re-explanation was interrupted before completion",
-        affected: affected(FUNCTION, target.primaryKey, [FUNCTION, METRIC_VIEW]),
       });
+      return job.kind === "success" ? { ...job, affected: affected(FUNCTION, target.primaryKey, [FUNCTION, METRIC_VIEW]) } : job;
     },
   },
   {

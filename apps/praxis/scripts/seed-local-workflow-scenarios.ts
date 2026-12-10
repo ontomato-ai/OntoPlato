@@ -417,13 +417,13 @@ async function ensureLocalAgentUse(agentId: string): Promise<void> {
       [domainId, ACTIONS.service],
     );
     await client.query(
-      `INSERT INTO management_policy_operation(domain_id,policy_id,operation_id)
-       SELECT DISTINCT $1,rp.post_id,'members.read'
+      `INSERT INTO management_policy_group(domain_id,policy_id,group_id,access)
+       SELECT DISTINCT $1,rp.post_id,'members','READ'
          FROM sys_role r
          JOIN sys_role_post_rlt rp ON rp.role_id=r.id AND rp.post_type=1
         WHERE r.domain_id=$1
           AND r.role_name IN ('admin','STAFF','HR_SPECIALIST','DEPT_LEADER')
-       ON CONFLICT DO NOTHING`,
+       ON CONFLICT (domain_id,policy_id,group_id) DO NOTHING`,
       [domainId],
     );
     await client.query("COMMIT");

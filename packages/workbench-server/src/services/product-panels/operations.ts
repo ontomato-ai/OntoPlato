@@ -47,6 +47,7 @@ import {
   panelResultProjection, type PanelBatchCalls, type PanelOperationInvocation, type SinglePanelOperationOutcome,
   type PanelWriteServerOperation, type PanelOperationHost, type PanelOperationTarget, type PanelRecordTarget, type PanelImpactInspector,
 } from "./server-operations";
+import { builderOperationText } from "../app-builder/project-operation-locales";
 import { panelConfirmation } from "./confirmation";
 import { operationHost } from "./operation-host";
 import { panelOperationStore as store } from "./operation-store";
@@ -64,7 +65,7 @@ const SETTLED_CONFIRMATION_CODES = new Set([
 function settledQuestionMessage(locale: string | undefined, reason: { code: string; message: string }): string {
   switch (reason.code) {
     case "COMPLETED_IN_DRAWER":
-      return tForLocale(locale, "panels.confirmation.completedInDrawer");
+      return builderOperationText(locale, "panels.appBuilder.completedInDrawer");
     case "USER_CANCELLED":
       return tForLocale(locale, "panels.confirmation.cancelled");
     case "PAGE_VALUES_CHANGED":
@@ -461,8 +462,7 @@ async function ownerImpact(inspector: PanelImpactInspector, host: PanelOperation
 }
 
 /**
- * Hands the owner the files the reader staged for this operation in place of each declared file input pointer.
- * Optional file inputs that were omitted or null stay unchanged.
+ * Checks staged references before an intent is persisted. Reads file bytes for dispatch or an impact inspector.
  */
 async function withStagedFiles(
   owner: AssistantOwner,
@@ -470,6 +470,7 @@ async function withStagedFiles(
   declaredUploads: readonly PanelUploadDeclaration[] | undefined,
   invocation: CheckedInvocation,
   locale?: string,
+  loadBytes = true,
 ): Promise<{ invocation: CheckedInvocation; uploads: { id: string; file: PanelUploadFile }[] }> {
   if (!declaredUploads?.length || !("call" in invocation)) return { invocation, uploads: [] };
   if ("source" in ref)
@@ -480,6 +481,10 @@ async function withStagedFiles(
     const raw = readPanelUploadInput(nextInput, declared.input);
     if (raw === undefined || raw === null) continue;
     const { uploadId } = panelFileInputSchema.parse(raw);
+    if (!loadBytes) {
+      await uploads.check(owner, ref, uploadId, locale, declared.input);
+      continue;
+    }
     const { bytes, ...file } = await uploads.read(owner, ref, uploadId, locale, declared.input);
     nextInput = writePanelUploadInput(nextInput, declared.input, { ...file, bytes });
     stagedUploads.push({ id: uploadId, file });
@@ -652,7 +657,7 @@ export async function prepareHumanPanelOperation(owner: AssistantOwner, credenti
     const { current, location } = await resolveOperationForPreparation(owner, credentials, input);
     const preview = "candidate" in location || runPreview || credentials.executionKind === "preview";
     refuseAgentUpload(current.descriptor.uploads, credentials.locale);
-    const host = operationHost({ owner, credentials: "candidate" in location ? asPreview(credentials) : credentials });
+    const host = operationHost({ owner, credentials: preview ? asPreview(credentials) : credentials });
     let concrete = materializeWriteInvocation(input, current);
     if ("call" in concrete && current.handler.prepareCall) {
       validateInvocation(current.handler, concrete, current.fixedTarget);
@@ -747,7 +752,7 @@ export async function prepareHumanPanelOperation(owner: AssistantOwner, credenti
   const concrete = materializeWriteInvocation(input, current);
   const secrets = redactInvocation(concrete, current, input.secretFields);
   const prepared = confirmationInvocation(validateInvocation(current.handler, concrete, current.fixedTarget), secrets.redacted);
-  const staged = await withStagedFiles(owner, input, current.descriptor.uploads, prepared, credentials.locale);
+  const staged = await withStagedFiles(owner, input, current.descriptor.uploads, prepared, credentials.locale, Boolean(current.handler.inspectImpact));
   const confirmationCredentials = "candidate" in location ? asPreview(credentials) : credentials;
   const { confirmation, basis } = await humanConfirmation(
     current.handler,

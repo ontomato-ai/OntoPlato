@@ -1,4 +1,4 @@
-import { apiUrl } from "@ontomato/workbench-ui";
+import { apiUrl } from "@ontomato/platform-core";
 
 export function readRuntimeConfig() {
   return {

@@ -4,7 +4,7 @@ import { createMemoryHistory, createRouter } from "vue-router";
 import { mount } from "@vue/test-utils";
 import ElementPlus from "element-plus";
 import { pilotPageKey, platformPageAccessKey, type PilotPage } from "@ontomato/platform-shell";
-import { workbenchI18n } from "../../../i18n";
+import { workbenchI18n } from "@ontomato/platform-core/i18n";
 import { ontologyServiceAccessKey, openOntologyServiceAccess } from "../../../app/ontology-service";
 
 import BusinessWorkbench from "../components/BusinessWorkbench.vue";
@@ -24,7 +24,7 @@ vi.mock("@ontomato/agent-shell-ui", async (importOriginal) => ({
   useSessionRunFeed: () => {},
 }));
 vi.mock("../api", () => ({ getWorkbenchAppearance: async () => ({ brand: { name: "", logo: "", subtitle: "" } }) }));
-vi.mock("../assistant-host", async () => {
+vi.mock("@ontomato/platform-core/assistant-host", async () => {
   const { assistantHostDouble } = await import("./host-double");
   return {
     createAssistantClient: () => assistantHostDouble({ agents }),

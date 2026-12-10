@@ -1,4 +1,5 @@
 import { diagnosisOperationText } from "../../ops-diagnosis/operation-locales";
+import { applicationOperationText } from "../application-operation-text";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -14,7 +15,7 @@ import {
   KEEP_TURN_EVIDENCE, METRIC_VIEW, MODEL_CONNECTION, MODEL_ENTRY, MODEL_USAGE, OBJECT_TYPE,
   ONTOLOGY_RELATION_KIND, ONTOLOGY_TYPE, OPS_KNOWLEDGE, ORG_MEMBERSHIP, ORG_POSITION, ORG_UNIT,
   PERMISSION_POLICY, PRODUCT_PANEL, PRODUCT_PROJECTION, PUBLISHED_MCP_SERVICE, RECENT_VISIT,
-  RELATIONSHIP, REMOVE_ORG_MEMBERSHIP, REMOVE_ROLE_MEMBERS, REMOVE_ROLE_POLICIES, REMOVE_USER, RESET_USER_PASSWORD, REVOKE_USER_API_KEY, ROLE, SDK_COMPONENT, SET_ACTION_STATUS,
+  RELATIONSHIP, REMOVE_ORG_MEMBERSHIP, REMOVE_ROLE_MEMBERS, REMOVE_ROLE_POLICIES, REMOVE_USER, RESET_USER_PASSWORD, REVOKE_USER_API_KEY, ROLE, SDK_COMPONENT, SET_ACTION_STATUS, TRIAL_ACTION,
   SET_PRIMARY_KEY, SKILL, TRIGGER, TURN_EVIDENCE, UNKEEP_AUTOTEST_RUN, UNKEEP_TURN_EVIDENCE, USER, WORKFLOW, platformObjectTypes,
 } from "@ontomato/contracts/platform-object-types";
 import { dashboardCardPrimaryKey } from "@ontomato/contracts/dashboard";
@@ -26,6 +27,7 @@ import type { RuntimeSkillRef } from "@ontomato/contracts/agent-runtime-skills";
 import { z } from "zod";
 import { overrideContentPaths } from "../../../content/layout";
 import { tForLocale } from "../../../i18n";
+import { builderOperationText } from "../../app-builder/project-operation-locales";
 import { en } from "../../../i18n/locales/en";
 import { HttpError } from "../../../utils/errors";
 import type { ObjectVisibilityRange } from "../../product-governance/authorization";
@@ -3578,8 +3580,8 @@ it("describes catalogue panel deletion from admitted management ranges without d
     const results = await runPreparedDataReads(credentials, prepared);
     expect(results).toMatchObject([
       { status: "ready", value: { delete: { handlerRef: "productPanels.delete" } } },
-      { status: "ready", value: { delete: { unavailable: { reason: en["panels.productCatalog.application.readOnly"] } } } },
-      { status: "ready", value: { delete: { unavailable: { reason: en["panels.productCatalog.application.availabilityUnavailable"] } } } },
+      { status: "ready", value: { delete: { unavailable: { reason: applicationOperationText("en", "panels.productCatalog.application.readOnly") } } } },
+      { status: "ready", value: { delete: { unavailable: { reason: applicationOperationText("en", "panels.productCatalog.application.availabilityUnavailable") } } } },
       { status: "forbidden", reason: "Placement denied" },
     ]);
     expect(results[0]).not.toHaveProperty("value.delete.unavailable");
@@ -3624,8 +3626,8 @@ it("describes application deletion with catalogue maintenance and masked lookup 
   const results = await runPreparedDataReads(credentials, prepared);
   expect(results).toMatchObject([
     { status: "ready", value: { deleteApp: { handlerRef: "applications.delete" } } },
-    { status: "ready", value: { deleteApp: { unavailable: { reason: en["panels.productCatalog.application.readOnly"] } } } },
-    { status: "ready", value: { deleteApp: { unavailable: { reason: en["panels.productCatalog.application.availabilityUnavailable"] } } } },
+    { status: "ready", value: { deleteApp: { unavailable: { reason: applicationOperationText("en", "panels.productCatalog.application.readOnly") } } } },
+    { status: "ready", value: { deleteApp: { unavailable: { reason: applicationOperationText("en", "panels.productCatalog.application.availabilityUnavailable") } } } },
     { status: "forbidden", reason: "Placement denied" },
     { status: "error", message: "Catalogue failed" },
     { status: "error", code: "PANEL_READ_OWNER_RESPONSE_INVALID" },
@@ -4379,6 +4381,7 @@ it("joins mixed operation facts in one read batch and keeps binding skips separa
     unselected: dynamic("unselected", { input: "pending" }),
     denied: dynamic("denied", { literal: order }),
     status: platform(SET_ACTION_STATUS, ACTION, "draft-action"),
+    trial: platform(TRIAL_ACTION, ACTION, "draft-action"),
     removeAction: platform(DELETE_ACTION, ACTION, "draft-action"),
     removeFunction: platform(DELETE_FUNCTION, FUNCTION, "function-1"),
     removeMetric: platform(DELETE_METRIC_VIEW, METRIC_VIEW, "metric-1"),
@@ -4394,16 +4397,10 @@ it("joins mixed operation facts in one read batch and keeps binding skips separa
     id: "approve", name: "Approve", codeHash: "hash", target: { className: "Order", keyParameter: "order_id" },
     function: { parameters: [{ name: "order_id", type: "TYPE_STRING" }, { name: "amount", type: "TYPE_NUMBER", description: "Amount" }] },
   };
-  const form = {
-    fields: [{
-      path: "/status", label: "Owner title", help: "Owner help", required: false, readOnly: false,
-      valueSchema: { type: "string" },
-      control: { kind: "select", options: [
-        { value: "PUBLISHED", label: "Owner publication label", description: null, disabled: false, disabledReason: null },
-      ] },
-    }],
-    errors: [], values: {}, save: { method: "POST", path: "/api/data-query/action/save", bodySchema: {} },
-  };
+  const form = { inputSchema: { type: "object", properties: { status: {
+    type: "string", title: "Owner title", description: "Owner help",
+    oneOf: [{ const: "PUBLISHED", title: "Owner publication label" }],
+  } } } };
   const ready = (payload: unknown) => ({ status: "ready", payload });
   mocks.locate.mockResolvedValueOnce({ viewer, entries: [{ kind: "ready", entry }] });
   mocks.resolve.mockResolvedValueOnce(placement(operations));
@@ -4419,7 +4416,8 @@ it("joins mixed operation facts in one read batch and keeps binding skips separa
       { status: "ready", payload: { ...execution, target: null, id: "create", name: "Create" } },
       { status: "forbidden", code: "ACTION_TARGET_OUT_OF_SCOPE", error: "Row is outside the scope" },
     ]),
-    ready(form), ready({ reason: "System action" }), ready({ reason: "Referenced function" }), ready({ reason: null }),
+    ready(form), ready({ inputSchema: { type: "object", properties: { files: { type: "object" } } },
+      uploads: [{ input: "/files/doc", maxBytes: 1024 }] }), ready({ reason: "System action" }), ready({ reason: "Referenced function" }), ready({ reason: null }),
     ready({ [REMOVE_USER]: ["Protected member"] }),
     ready({ reason: 42 }),
     { status: "forbidden", code: "OBJECT_FORBIDDEN", error: "Placement denied" },
@@ -4433,7 +4431,8 @@ it("joins mixed operation facts in one read batch and keeps binding skips separa
     { type: ACTION, name: "executionDefinitions", parameters: { actions: [
       { primaryKey: "approve", object: order }, { primaryKey: "create" }, { primaryKey: "denied", object: order },
     ] } },
-    { type: ACTION, name: "createForm", parameters: {} },
+    { type: ACTION, name: "setStatusInputDescription", parameters: {} },
+    { type: ACTION, name: "trialInputDescription", parameters: { primaryKey: "draft-action" } },
     { type: ACTION, name: "deleteRefusal", parameters: { primaryKey: "draft-action" } },
     { type: FUNCTION, name: "deleteRefusal", parameters: { primaryKey: "function-1" } },
     { type: METRIC_VIEW, name: "deleteRefusal", parameters: { primaryKey: "metric-1" } },
@@ -4449,6 +4448,7 @@ it("joins mixed operation facts in one read batch and keeps binding skips separa
       status: { inputSchema: { properties: { status: {
         title: "Owner title", description: "Owner help", oneOf: [{ const: "PUBLISHED", title: "Owner publication label" }],
       } } } },
+      trial: { inputSchema: { properties: { files: { type: "object" } } }, uploads: [{ input: "/files/doc", maxBytes: 1024 }] },
       removeAction: { unavailable: { reason: "System action" } },
       removeFunction: { unavailable: { reason: "Referenced function" } },
       removeMetric: { handlerRef: DELETE_METRIC_VIEW },
@@ -4460,7 +4460,7 @@ it("joins mixed operation facts in one read batch and keeps binding skips separa
   ]);
   const admitted = results[0];
   if (admitted.status !== "ready") throw new Error("Expected admitted buttons");
-  expect(Object.keys(admitted.value as object)).toEqual(["approve", "create", "status", "removeAction", "removeFunction", "removeMetric", "removeMember"]);
+  expect(Object.keys(admitted.value as object)).toEqual(["approve", "create", "status", "trial", "removeAction", "removeFunction", "removeMetric", "removeMember"]);
   expect(admitted.value).toHaveProperty("approve.inputSchema.properties.values.properties.amount.contentMediaType", "application/json");
   expect(admitted.value).not.toHaveProperty("approve.inputSchema.properties.values.properties.order_id");
   expect(admitted.value).not.toHaveProperty("removeMetric.unavailable");
@@ -6316,7 +6316,9 @@ it("describes builder history row actions from the admitted workspace, drift and
   ] });
   const operations: RegisteredDataRead = { source, memberPath: request.memberPath, inputs: {}, operations: true };
   const unavailable = (key: string) => ({
-    available: false, unavailable: { reason: tForLocale(credentials.locale, `panels.appBuilder.${key}`) },
+    available: false, unavailable: {
+      reason: builderOperationText(credentials.locale, `panels.appBuilder.${key}`),
+    },
   });
   try {
     const prepared = await prepareRegisteredDataReads(credentials, [

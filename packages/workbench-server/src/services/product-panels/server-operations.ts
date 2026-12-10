@@ -22,20 +22,19 @@ import { dataAdaptersServerOperations } from "../admin/data-adapters-panel";
 import { modelSettingsServerOperations } from "../admin/model-settings-panel";
 import { externalMcpOperationOwner } from "../mcp/external-mcp-panel";
 import { feedbackExportOwner } from "../admin/feedback-export-operation";
-import { m6ServerOperations } from "../action/panel-operations";
 import { agentDefinitionOperations } from "./agent-definition-operations";
 import { m5ServerOperations } from "../metric-function/panel-operations";
 import { objectDetailOperationOwner } from "./object-detail-operation-owner";
 import { agentSessionServerOperations } from "./agent-session-panel";
-import { favoriteOperationOwner } from "../platform-home/favorite-operations";
-import { ontologyModelServerOperations } from "../ontology-model/model-operations";
+import { platformHomeOperationOwner } from "../platform-home/panel-operations";
 import { ownerOperationCatalog } from "./owner-operation-catalog";
+import { deletePublishedApplicationOperation } from "./application-delete-operation";
 import { declaredServerOperation } from "./declared-operation-executor";
 import { operationTextFor, type BoundOperation, type OperationOwner } from "./owner-operation";
 import { governanceCompositeReads } from "../governance/composite-operation-reads";
 import { diagnosisArtifactOperationOwner, opsDiagnosisServerOperations } from "../ops-diagnosis/panel-operations";
 import { caseSetOperationOwner } from "../ops-diagnosis/case-sets-panel";
-import { applicationBuilderServerOperations } from "../app-builder/application-panel-operations";
+import { builderProjectOperationOwner } from "../app-builder/project-operations";
 import { dashboardOperationOwner } from "../dashboard/panel-operations";
 import { skillOperationOwner } from "../skills/panel-operation-owner";
 import { productCatalogServerOperations } from "./catalog-operations";
@@ -69,7 +68,7 @@ export interface PanelOperationHost {
   skillView?: AssistantSkillView;
   locale?: string;
   requestWorkbench(path: string, init: NonNullable<Parameters<typeof fetch>[1]>): Promise<Response>;
-  request(path: string, init: NonNullable<Parameters<typeof fetch>[1]>): Promise<Response>;
+  request(path: string, init: NonNullable<Parameters<typeof fetch>[1]>, as?: "initiator"): Promise<Response>;
 }
 
 /** A record an operation's availability is decided for, or null for an operation without a target. */
@@ -256,7 +255,8 @@ export type PanelServerOperation = PanelWriteServerOperation | PanelReadServerOp
 
 const operationOwners: OperationOwner[] = [
   { operations: ownerOperationCatalog.operations, text: operationTextFor(ownerOperationCatalog.locales) },
-  favoriteOperationOwner,
+  platformHomeOperationOwner,
+  builderProjectOperationOwner,
   dashboardOperationOwner,
   objectDetailOperationOwner,
   feedbackExportOwner,
@@ -266,18 +266,17 @@ const operationOwners: OperationOwner[] = [
   skillOperationOwner,
 ];
 
+const specialWrites = new Map([["deletePublishedApplication", deletePublishedApplicationOperation]]);
+
 const registrations: readonly PanelServerOperation[] = [
   ...agentDefinitionOperations,
   ...dataAdaptersServerOperations,
   ...modelSettingsServerOperations,
   ...m5ServerOperations,
-  ...m6ServerOperations,
-  ...ontologyModelServerOperations,
   ...agentSessionServerOperations,
   ...productCatalogServerOperations,
-  ...operationOwners.flatMap(owner => owner.operations.map(operation => declaredServerOperation(operation, owner, governanceCompositeReads))),
+  ...operationOwners.flatMap(owner => owner.operations.map(operation => declaredServerOperation(operation, owner, governanceCompositeReads, specialWrites))),
   ...opsDiagnosisServerOperations,
-  ...applicationBuilderServerOperations,
 ];
 const jsonSchema = (schema: z.ZodTypeAny) => cachedZodToJsonSchema(schema, { effectStrategy: "input" });
 const runtimeJsonSchema = (schema: z.ZodTypeAny) => cachedZodToRuntimeJsonSchema(schema, { effectStrategy: "input" });

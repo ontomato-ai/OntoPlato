@@ -274,18 +274,23 @@ export const agentDefinitionOperations = [
       const { agent } = await assistantService.admitAgent(primaryKey, initiator.owner, initiator.credentials);
       return assistantName(agent, initiator.credentials.locale);
     },
-    execute: createPanelAgentSession,
+    execute: (host, target, input, intentId) => createPanelAgentSession(host, target, input, intentId, intentId),
   },
 ] as const satisfies readonly PanelServerOperation[];
 
-export async function createPanelAgentSession(host: PanelOperationHost, target: PanelOperationTarget, input: Record<string, unknown>, intentId: string): Promise<SinglePanelOperationOutcome> {
+/**
+ * Creates a session of the agent under the human intent `intentId`. `sessionId` is the creation's idempotency key and
+ * becomes the session's ID; an operation that also sends in the same intent passes one apart from its run's key.
+ */
+export async function createPanelAgentSession(host: PanelOperationHost, target: PanelOperationTarget, input: Record<string, unknown>,
+  intentId: string, sessionId: string): Promise<SinglePanelOperationOutcome> {
   const { primaryKey: agentId } = targetSchema.parse(target);
   const record = await panelOperationStore.get(host.initiator.owner, intentId);
   if (record.kind === "current" && record.intent.source.kind === "agent-page" && record.intent.source.autoMode) {
     return { kind: "refusal", code: "FORBIDDEN", message: tForLocale(host.locale, "panels.agentDefinition.humanCreateSessionRequired") };
   }
   const response = await host.requestWorkbench("/assistant/sessions", {
-    method: "POST", headers: { "Idempotency-Key": intentId }, body: JSON.stringify({ ...input, agentId }),
+    method: "POST", headers: { "Idempotency-Key": sessionId }, body: JSON.stringify({ ...input, agentId }),
   });
   if (!response.ok) return unsuccessfulWrite(response);
   const { session } = agentHostCreateSessionResponseSchema.parse(await response.json());

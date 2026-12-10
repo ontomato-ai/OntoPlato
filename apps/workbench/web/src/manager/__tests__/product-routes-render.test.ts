@@ -8,7 +8,7 @@ import { registeredContent } from "../../../../../../packages/platform-web/src/_
 import { OPS_DIAGNOSIS_KIND } from "@ontomato/contracts/ops-diagnosis";
 import { agentHostAgentListSchema, agentHostSessionPageSchema } from "@ontomato/contracts/agent-host";
 import type { WorkbenchAppearance } from "@ontomato/contracts/workbench-appearance";
-import { platformAuth } from "@ontomato/workbench-ui";
+import { platformAuth } from "@ontomato/platform-core";
 import { APPLICATION_OPEN_PATH, applicationOpenResponseSchema } from "@ontomato/contracts/product-panels";
 import {
   builtinApplications, catalogPartitionFixture, nativeEntryConflicts,

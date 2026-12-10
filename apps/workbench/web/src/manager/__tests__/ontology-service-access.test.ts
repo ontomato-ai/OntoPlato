@@ -3,8 +3,8 @@ import { catalogueEntryAccess, hasOntologyServiceEntry, useApplicationCatalog } 
 import { productApplicationCatalog } from "./application-catalog";
 
 const { request } = vi.hoisted(() => ({ request: vi.fn() }));
-vi.mock("@ontomato/workbench-ui", async importOriginal => ({
-  ...await importOriginal<typeof import("@ontomato/workbench-ui")>(),
+vi.mock("@ontomato/platform-core", async importOriginal => ({
+  ...await importOriginal<typeof import("@ontomato/platform-core")>(),
   nodeApiRequest: request,
 }));
 

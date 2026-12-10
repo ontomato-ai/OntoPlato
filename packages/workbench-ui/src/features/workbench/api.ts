@@ -1,5 +1,5 @@
 import type { WorkbenchAppearance } from "@ontomato/contracts/workbench-appearance";
-import { nodeApiGet, nodeApiPost } from "../../utils/api";
+import { nodeApiGet, nodeApiPost } from "@ontomato/platform-core/utils/api";
 
 export function getWorkbenchAppearance(): Promise<WorkbenchAppearance> {
   return nodeApiGet("/workbench-appearance");

@@ -7,7 +7,7 @@ import { definePanel } from "@ontomato/contracts/panel-manifest";
 import type { ApplicationOpenResponse, ApplicationPanelUse, ProductPanel } from "@ontomato/contracts/product-panels";
 import { platformRoutes } from "@ontomato/platform-shell/routes";
 import { provideApplicationFrame, type PanelHostPort } from "@ontomato/platform-shell";
-import { installWorkbenchI18n, workbenchI18n } from "@ontomato/workbench-ui/i18n";
+import { installWorkbenchI18n, workbenchI18n } from "@ontomato/platform-core/i18n";
 import PlatformLayout from "../PlatformLayout.vue";
 import PanelApplicationRoute from "../pages/PanelApplicationRoute.vue";
 import { resetApplicationCatalog, useApplicationCatalog } from "../catalog";
@@ -37,8 +37,8 @@ vi.mock("@ontomato/foundation-ui/visibility", () => ({
   },
 }));
 
-vi.mock("@ontomato/workbench-ui/features/workbench/assistant-host", async (importOriginal) => ({
-  ...await importOriginal<typeof import("@ontomato/workbench-ui/features/workbench/assistant-host")>(),
+vi.mock("@ontomato/platform-core/assistant-host", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@ontomato/platform-core/assistant-host")>(),
   createAssistantClient: () => ({ sessionRuns: { subscribe: vi.fn(), detach: vi.fn() } }),
 }));
 

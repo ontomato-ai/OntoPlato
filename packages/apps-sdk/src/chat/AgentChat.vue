@@ -28,7 +28,7 @@ import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values"
 import type { DefaultAgent } from "@ontomato/contracts/default-agent";
 import { CLOSED_TARGET, carriedTargetIn, fileContextLine, pageContextLine, samePageAddress } from "@ontomato/contracts/page-context";
 import { panelRecordListSchema } from "@ontomato/contracts/panel-read-values";
-import { useShellLabels } from "@ontomato/workbench-ui/composables/useShellLabels";
+import { useShellLabels } from "@ontomato/platform-core/composables/useShellLabels";
 import { panelContextKey } from "../panel/context";
 import { observePanelInvocation, type PanelWriteResult } from "../panel/instance";
 import { panelMemberKey, useMemberData, useMemberOutput, useMemberParam } from "../panel/member";

@@ -1,7 +1,7 @@
 import { loadDomainComponent } from "./domain-component";
 import { fetchRegisteredAssetManifest, resolvePanelAssets, type PanelAssetLocator } from "./application-assets";
 import { scanPanelContentAssetReferences } from "@ontomato/contracts/application-assets";
-import { ApiRequestError, nodeApiRequest } from "@ontomato/workbench-ui";
+import { ApiRequestError, nodeApiRequest } from "@ontomato/platform-core";
 import {
   applicationEntryResolutionQuerySchema, applicationOpenResponseSchema, productPanelResponseSchema,
   isApplicationPanelUse,
@@ -44,8 +44,8 @@ import {
   invalidateCachedPanel, invalidateCachedPanelById, invalidateCachedProjection, readCachedProjection,
   reconcileDefinitionCacheWithSnapshot, reconcileMountProjectionBundle, setCachedPanel, type MountProjectionBundle,
 } from "./panel-definition-cache";
-import { workbenchI18n, workbenchLanguage } from "@ontomato/workbench-ui/i18n";
-import { workbenchAuth } from "@ontomato/workbench-ui/utils/auth";
+import { workbenchI18n, workbenchLanguage } from "@ontomato/platform-core/i18n";
+import { workbenchAuth } from "@ontomato/platform-core/utils/auth";
 import { platformLocalDraftStore } from "./local-draft-store";
 import { observePlatformPanelLiveRead } from "./panel-live-reads";
 import type { Router } from "vue-router";
@@ -63,7 +63,7 @@ import {
   createAssistantFeedback,
   createPanelOperationSettings,
   createPreviewAssistantClient,
-} from "@ontomato/workbench-ui/features/workbench/assistant-host";
+} from "@ontomato/platform-core/assistant-host";
 import { createPanelPreviewHost } from "./panel-preview";
 
 /*

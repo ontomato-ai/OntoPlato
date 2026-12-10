@@ -264,6 +264,18 @@ public class ApplicationController {
         return R.of(catalog.catalogueForm(body, current(), locale));
     }
 
+    @PostMapping(ApplicationPanelOperations.WRITE)
+    public ResponseEntity<JSONObject> catalogueOperation(@PathVariable String operation,
+            @RequestBody ApplicationPanelOperations.Call call, Locale locale) {
+        return ApplicationPanelOperations.execute(catalog, current(), locale, operation, call);
+    }
+
+    @PostMapping(ApplicationPanelOperations.LABEL)
+    public R<JSONObject> catalogueOperationLabel(@PathVariable String operation,
+            @RequestBody ApplicationPanelOperations.Call call, Locale locale) {
+        return R.of(ApplicationPanelOperations.label(catalog, current(), locale, operation, call));
+    }
+
     @GetMapping("/platform/applications/{id}/legacy-maintenance")
     public R<?> legacyMaintenance(@PathVariable String id) {
         return R.of(Map.of("legacyWritable", catalog.legacyMaintenance(id, current())));

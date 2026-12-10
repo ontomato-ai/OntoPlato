@@ -238,10 +238,10 @@ public final class AuthorizationService {
     }
 
     private Decision decideManagement(SubjectContext ctx, String operationId) {
-        operations.require(operationId);
-        if (ctx.roles().administrator()
-                || policies.managementOperations(ctx.identity().domainId(), ctx.managementPolicyIds()).contains(operationId))
-            return Decision.ALLOWED;
+        var operation = operations.require(operationId);
+        if (ctx.roles().administrator()) return Decision.ALLOWED;
+        var granted = policies.managementGroups(ctx.identity().domainId(), ctx.managementPolicyIds()).get(operation.group());
+        if (granted != null && granted.satisfies(operation.access())) return Decision.ALLOWED;
         return Decision.denied("MANAGEMENT_FORBIDDEN", "You do not have permission for this management operation.");
     }
 

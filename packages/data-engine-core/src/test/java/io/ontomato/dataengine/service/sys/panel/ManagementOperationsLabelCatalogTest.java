@@ -72,20 +72,38 @@ class ManagementOperationsLabelCatalogTest {
             labels.load(reader);
         }
 
-        var operations = CONTEXT.getBean(ManagementOperations.class).list();
-        var options = PermissionPolicyObjectForm.managementOperationOptions(operations, GovernancePanelCopy.of(language));
-        assertEquals(operations.size(), options.size());
-        for (int index = 0; index < operations.size(); index++) {
-            var operation = operations.get(index);
-            String name = requiredLabel(labels, OPERATION_KEY_PREFIX + operation.id());
-            String group = requiredLabel(labels, GROUP_KEY_PREFIX + operation.group());
-            var option = options.getJSONObject(index);
-            assertEquals(operation.id(), option.getString("value"));
-            assertNotEquals(operation.id(), option.getString("label"));
-            assertEquals(name, option.getString("label"), operation.id());
-            assertEquals(List.of(group), option.getList("groupPath", String.class), operation.id());
-            if ("zh-CN".equals(language) && !publicOperationIds.contains(operation.id())) {
-                assertEquals(operation.name(), name, operation.id());
+        var catalog = CONTEXT.getBean(ManagementOperations.class);
+        var operations = catalog.list();
+        var groups = catalog.groups();
+        var copy = GovernancePanelCopy.of(language);
+        var renderedGroups = PermissionPolicyObjectForm.managementGroupCatalog(groups, copy);
+        var options = PermissionPolicyObjectForm.managementGroupOptions(groups, copy);
+        assertEquals(groups.size(), renderedGroups.size());
+        assertEquals(groups.size(), options.size());
+        for (int index = 0; index < groups.size(); index++) {
+            var group = groups.get(index);
+            String groupLabel = requiredLabel(labels, GROUP_KEY_PREFIX + group.groupId());
+            var entry = renderedGroups.getJSONObject(index);
+            assertEquals(group.groupId(), entry.getString("groupId"));
+            assertNotEquals(group.groupId(), entry.getString("name"));
+            assertEquals(groupLabel, entry.getString("name"), group.groupId());
+            assertEquals(group.operationCount(), entry.getIntValue("operationCount"), group.groupId());
+            assertEquals(group.levels().stream().map(Enum::name).toList(), entry.getList("levels", String.class));
+            assertEquals(groupLabel, options.getJSONObject(index).getString("label"), group.groupId());
+
+            var renderedOps = entry.getJSONArray("operations");
+            assertEquals(group.operations().size(), renderedOps.size());
+            for (int opIndex = 0; opIndex < group.operations().size(); opIndex++) {
+                var operation = group.operations().get(opIndex);
+                String name = requiredLabel(labels, OPERATION_KEY_PREFIX + operation.id());
+                var renderedOp = renderedOps.getJSONObject(opIndex);
+                assertEquals(operation.id(), renderedOp.getString("id"));
+                assertNotEquals(operation.id(), renderedOp.getString("name"));
+                assertEquals(name, renderedOp.getString("name"), operation.id());
+                assertEquals(operation.access().name(), renderedOp.getString("access"), operation.id());
+                if ("zh-CN".equals(language) && !publicOperationIds.contains(operation.id())) {
+                    assertEquals(operation.name(), name, operation.id());
+                }
             }
         }
 
@@ -109,20 +127,31 @@ class ManagementOperationsLabelCatalogTest {
         var bundle = new PropertyResourceBundle(new StringReader("""
                 policy.access.read=Read
                 policy.access.change=Change
+                policy.access.readAndChange=Read, Change
+                policy.management.groupOpCount={count} operations
                 """));
         var constructor = GovernancePanelCopy.class.getDeclaredConstructor(Locale.class, ResourceBundle.class);
         var copy = BeanUtils.instantiateClass(constructor, Locale.ENGLISH, bundle);
-        var operations = CONTEXT.getBean(ManagementOperations.class).list().stream()
+        var catalog = CONTEXT.getBean(ManagementOperations.class);
+        var groups = catalog.groups();
+        var operations = catalog.list().stream()
                 .filter(operation -> publicOperationIds.contains(operation.id()))
                 .toList();
         assertFalse(operations.isEmpty(), "Public management operation catalog is empty");
 
-        var options = PermissionPolicyObjectForm.managementOperationOptions(operations, copy);
-        for (int index = 0; index < operations.size(); index++) {
-            var operation = operations.get(index);
+        var renderedGroups = PermissionPolicyObjectForm.managementGroupCatalog(groups, copy);
+        var renderedNames = new java.util.HashMap<String, String>();
+        for (int i = 0; i < renderedGroups.size(); i++) {
+            var renderedOps = renderedGroups.getJSONObject(i).getJSONArray("operations");
+            for (int j = 0; j < renderedOps.size(); j++) {
+                var op = renderedOps.getJSONObject(j);
+                renderedNames.put(op.getString("id"), op.getString("name"));
+            }
+        }
+        for (var operation : operations) {
             assertTrue(operation.name().matches("[ -~]*[A-Za-z][ -~]*"),
                     operation.id() + " must have an English fallback name");
-            assertEquals(operation.name(), options.getJSONObject(index).getString("label"), operation.id());
+            assertEquals(operation.name(), renderedNames.get(operation.id()), operation.id());
         }
     }
 

@@ -31,6 +31,7 @@
     "@ontomato/markdown": "workspace:*",
     "@ontomato/ontology-manager": "workspace:*",
     "@ontomato/platform-admin": "workspace:*",
+    "@ontomato/platform-core": "workspace:*",
     "@ontomato/platform-shell": "workspace:*",
     "@ontomato/platform-web": "workspace:*",
     "@ontomato/workbench-ui": "workspace:*",

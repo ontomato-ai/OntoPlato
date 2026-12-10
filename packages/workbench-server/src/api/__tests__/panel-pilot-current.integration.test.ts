@@ -292,6 +292,7 @@ const pilotOwnerRead: PanelFixtureRead = async (call, owner, viewer) => {
       return { code, codeHash, explanationVersion, codeSegments };
     }
     if (type === ACTION && name === "query") return ownerData(await owner.post("/action/queryList", {}));
+    if (type === ACTION && name === "setStatusInputDescription") return ownerData(await owner.post("/fixture/action/setStatusInputDescription", parameters));
     if (name === "form" || name === "createForm") return ownerData(await owner.post(`/${root}/${type === ACTION ? "definitionForm" : "form"}`, {
       target: name === "createForm" ? { kind: "draft" } : { kind: "object", objectType: type, primaryKey: key },
       changedField: parameters.changedField ?? null, values: parameters.values,
@@ -628,6 +629,15 @@ beforeAll(async () => {
       } });
     });
   }
+  app.post("/fixture/action/setStatusInputDescription", (req, res) => {
+    expect(req.header("tk")).toBe("pilot-reader");
+    expect(req.header("Accept-Language")).toBe("zh-CN");
+    expect(req.body).toEqual({});
+    res.json({ success: true, data: { inputSchema: { type: "object", properties: {
+      status: { type: "string", title: actionStatusTitle, enum: actionStatusOptions.map(option => option.value),
+        oneOf: actionStatusOptions.map(option => ({ const: option.value, title: option.label })) },
+    }, required: ["status"], additionalProperties: false } } });
+  });
   // The action owner's deletion rule: a system action cannot be deleted.
   app.post("/fixture/action/deleteRefusal", (req, res) => {
     expect(req.header("tk")).toBe("pilot-reader");

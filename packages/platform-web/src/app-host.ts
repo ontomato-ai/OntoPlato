@@ -3,7 +3,7 @@ import {EXECUTION_CONTEXT_HEADER,previewExecutionContextHeader} from '@ontomato/
 import { defineComponent,ref,watch,h,type App } from "vue";
 import { ElCheckbox } from "element-plus";
 import { confirmDanger } from "@ontomato/platform-shell";
-import { workbenchI18n } from "@ontomato/workbench-ui/i18n";
+import { workbenchI18n } from "@ontomato/platform-core/i18n";
 import { APPLICATION } from "@ontomato/contracts/platform-object-types";
 import { HOME_PREFERENCES_CHANGED } from "./features/home/api";
 import type { Router } from "vue-router";
@@ -15,9 +15,9 @@ import {
   type AppHostPreferences,
 } from "@ontomato/contracts/app-host";
 import type { PlatformPreferences } from "@ontomato/platform-admin";
-import { workbenchAuth } from "@ontomato/workbench-ui/utils/auth";
+import { workbenchAuth } from "@ontomato/platform-core/utils/auth";
 import { readRuntimeConfig } from "./config";
-import {fetchWorkbench,nodeApiRequest} from '@ontomato/workbench-ui';
+import { fetchWorkbench, nodeApiRequest } from '@ontomato/platform-core';
 import {invalidateProductData} from '@ontomato/contracts/product-invalidation';
 import {installAppBridge} from './app-bridge';
 import type {PanelObjectChange} from './panel-host';

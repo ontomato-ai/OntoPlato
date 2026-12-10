@@ -1,4 +1,4 @@
-import { platformRoutes as routes } from "@ontomato/platform-shell/routes";
+import { platformRoutes as routes } from "@ontomato/contracts/platform-routes";
 import {
   clearAuth,
   currentCredential,

@@ -23,6 +23,7 @@ import io.ontomato.dataengine.core.bean.Entity;
 import io.ontomato.dataengine.core.db.jdbc.TableDesc;
 import io.ontomato.dataengine.core.exception.ServiceException;
 import io.ontomato.dataengine.service.OwnerRefusal;
+import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
@@ -48,6 +49,7 @@ public record DomainConfigPackage(String sourceDomain, boolean backup, List<Memb
     static final int VERSION = 4;
     /** 5.0 packages: everything of the current format except derived user attribute definitions, which 5.0 had none of. */
     static final int VERSION_WITHOUT_ATTRIBUTE_SOURCES = 3;
+    private static final String LEGACY_MANAGEMENT_OPERATION_TABLE = "management_policy_operation";
     static final String RETAINED_TARGET = "retained_asset_target";
     private static final Pattern VERSION_419 = Pattern.compile("^[vV]?4\\.1\\.9(?:[-+].*)?$");
 
@@ -104,7 +106,12 @@ public record DomainConfigPackage(String sourceDomain, boolean backup, List<Memb
         if (backup && !source.equals(target)) throw invalid("A backup can only be restored to its original domain");
         Set<DomainDataTable> absent = integerEquals(bundle.path("formatVersion"), VERSION_WITHOUT_ATTRIBUTE_SOURCES)
                 ? Set.of(SYS_PERMISSION_ATTR_SOURCE) : Set.of();
-        var tables = parseTables(bundle.path("tables"), source, backup, absent);
+        JsonNode bundleTables = bundle.path("tables");
+        if (bundleTables.isObject() && bundleTables.has(LEGACY_MANAGEMENT_OPERATION_TABLE)) {
+            throw invalid(GovernancePanelCopy.of(locale.toLanguageTag())
+                    .get("domainConfig.error.legacyManagementPolicyOperation"));
+        }
+        var tables = parseTables(bundleTables, source, backup, absent);
         requireTableSet(expectedTables, Set.of());
         var members = parseMembers(bundle.path("users"));
         return new DomainConfigPackage(source, backup, members, tables);

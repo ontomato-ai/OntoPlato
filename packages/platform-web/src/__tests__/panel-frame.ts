@@ -33,8 +33,8 @@ import {
 } from "@ontomato/contracts/platform-schedules";
 import { isApplicationPanelUse, type ApplicationEntryResolution, type ApplicationOpenResponse, type ApplicationPanelUse, type ProductPanel, type ProductProjection } from "@ontomato/contracts/product-panels";
 import type { PlatformPreferences } from "@ontomato/platform-admin";
-import { installWorkbenchI18n, workbenchI18n } from "@ontomato/workbench-ui/i18n";
-import { platformAuth } from "@ontomato/workbench-ui";
+import { installWorkbenchI18n, workbenchI18n } from "@ontomato/platform-core/i18n";
+import { platformAuth } from "@ontomato/platform-core";
 import ElementPlus from "element-plus";
 import { messageConfig } from "element-plus/es/components/config-provider/index";
 import type { Router } from "vue-router";
