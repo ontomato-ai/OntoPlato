@@ -1,6 +1,5 @@
 import { expect, it, vi } from "vitest";
 import { ACTIVATE_WORKFLOW, DEACTIVATE_WORKFLOW, DELETE_WORKFLOW, WORKFLOW } from "@ontomato/contracts/platform-object-types";
-import { en } from "../../../i18n/locales/en";
 import { panelServerOperation, type PanelOperationHost, type PanelWriteServerOperation } from "../../product-panels/server-operations";
 import type { JavaPanelReadResult } from "../../product-panels/java-panel-reads";
 import type { RegisteredDataReadItem } from "../../product-panels/registered-data-read";
@@ -22,12 +21,14 @@ function fakeHost(ownerAnswer: (path: string) => unknown) {
 
 const write = (ref: string) =>
   panelServerOperation(ref) as Extract<PanelWriteServerOperation, { targetType: string }>;
+const lifecycle = (ref: string) =>
+  write(ref) as Extract<PanelWriteServerOperation, { kind: "action"; targetInput: string }>;
 const target = { kind: "object" as const, objectType: WORKFLOW, primaryKey: "wf-1" };
 
-it("saves draft fields in the Java workflow shape and reports the assigned object", async () => {
+it("sends draft form values to Workflow and reports the assigned object", async () => {
   const { host, request } = fakeHost(() => ({ success: true, data: { id: "new", name: "Restock" } }));
   const operation = write(`${WORKFLOW}.save`);
-  const result = await operation.execute(host, { kind: "draft" }, { values: {
+  const values = {
     name: " Restock ",
     runClassName: "LegacyOrder",
     runContract: { className: "Order" },
@@ -36,87 +37,77 @@ it("saves draft fields in the Java workflow shape and reports the assigned objec
       { name: "Check", roleCode: "buyer", invocationChoice: "fixed", actorPolicy: { mode: "rule", parameters: { limit: 20 } } },
       { name: "Order", actionId: "buy", invocationChoice: "automatic", caseScoped: true },
     ],
-  } }, "intent");
-  expect(request.mock.calls[0][0]).toBe("/api/data-query/workflow/save");
-  expect(JSON.parse(String(request.mock.calls[0][1].body))).toEqual({
-    name: "Restock", runClassName: "Order", runContract: { className: "Order" },
-    steps: [
-      { stepNo: 1, name: "Check", roleCode: "buyer", actionType: "execute", invocationMode: "manual", caseScoped: false,
-        actorPolicy: { mode: "rule", principalField: "principal", parameters: { limit: 20 }, parameterBindings: {}, valueMap: {} } },
-      { stepNo: 2, name: "Order", actionId: "buy", actionType: "approve", invocationMode: "automatic", caseScoped: true,
-        actorPolicy: { mode: "none" } },
-    ],
-  });
+  };
+  const result = await operation.execute(host, { kind: "draft" }, { values }, "intent");
+  expect(request.mock.calls[0][0]).toBe("/api/data-query/workflow/panel/save");
+  expect(JSON.parse(String(request.mock.calls[0][1].body))).toEqual(values);
   expect(result).toEqual({
     kind: "success", data: { id: "new" }, created: { objectType: WORKFLOW, primaryKey: "new" },
     affected: { objects: [{ objectType: WORKFLOW, primaryKey: "new" }], objectTypes: [WORKFLOW] },
   });
 });
 
-it("rejects blank workflow names and non-object policy JSON before writing", async () => {
+it("rejects a draft id or a mismatched workflow id before calling the owner", async () => {
   const { host, request } = fakeHost(() => ({ success: true }));
   const operation = write(`${WORKFLOW}.save`);
-  await expect(operation.execute(host, { kind: "draft" }, { values: { name: " " } }, "intent")).rejects.toThrow();
-  for (const field of ["parameters", "parameterBindings", "valueMap"]) {
-    await expect(operation.execute(host, { kind: "draft" }, { values: {
-      name: "Restock",
-      steps: [{ actionId: "buy", actorPolicy: { mode: "rule", [field]: [] } }],
-    } }, "intent")).rejects.toThrow();
-  }
+  const input = { values: { id: "another", name: "Restock" } };
+  await expect(operation.execute(host, { kind: "draft" }, input, "intent")).rejects.toMatchObject({
+    code: "TARGET_ID_MISMATCH", message: "A new object cannot carry an id",
+  });
+  await expect(operation.execute(host, target, input, "intent")).rejects.toMatchObject({
+    code: "TARGET_ID_MISMATCH", message: "The values name another object",
+  });
   expect(request).not.toHaveBeenCalled();
 });
 
-it("describes the lifecycle impact for the selected workflow and only mentions terminated runs when non-zero", async () => {
-  const makeHost = (data: Record<string, unknown>, locale = "en") => {
-    const actor = { owner: { domainId: "d", userId: "reader" }, credentials: { token: "token", locale } };
-    const request = vi.fn<Parameters<PanelOperationHost["request"]>, ReturnType<PanelOperationHost["request"]>>(
-      async () => Response.json({ success: true, data }),
-    );
-    const host: PanelOperationHost = { initiator: actor, executor: actor, locale, request, requestWorkbench: request };
-    return { host, request };
-  };
+it("surfaces the Java form validation error through the existing thrown error path", async () => {
+  const { host, request } = fakeHost(() => ({}));
+  const message = "Enter a workflow name at /name.";
+  const form = write(`${WORKFLOW}.save`);
+  const draft = { kind: "draft" } as const;
+  const input = { values: { name: " " } };
+  request.mockResolvedValueOnce(Response.json({ success: false, code: 400, message }, { status: 400 }));
+  await expect(form.execute(host, draft, input, "intent")).rejects.toMatchObject({ status: 400, message });
+  request.mockResolvedValueOnce(Response.json({ success: false, message: "Owner internal error" }, { status: 503 }));
+  await expect(form.execute(host, draft, input, "intent")).rejects.toMatchObject({
+    status: 503, message: "Owner request failed: /workflow/panel/save",
+  });
+});
 
-  // N == 0: does not mention terminating in-progress runs.
-  for (const id of [ACTIVATE_WORKFLOW, DEACTIVATE_WORKFLOW, DELETE_WORKFLOW]) {
-    const operation = write(id);
-    const { host, request } = makeHost({ id: "wf-1", name: "Restock", status: "DRAFT", activeRunCount: 0 }, "zh-CN");
-    const impact = await operation.inspectImpact?.inspect(host, [{ target, input: {} }]);
-    expect(JSON.parse(String(request.mock.calls[0][1].body))).toEqual({ id: "wf-1", includeActiveRunCount: true });
-    expect(impact).toMatchObject({
-      summary: expect.stringContaining("Restock"),
-      objects: [{ target: { objectType: WORKFLOW, primaryKey: "wf-1" }, label: "Restock" }],
-      total: 1,
-    });
-    expect(impact?.summary).not.toContain("终止");
+it("uses the owner's lifecycle impact without a second name read", async () => {
+  for (const [id, verb] of [[ACTIVATE_WORKFLOW, "activate"], [DEACTIVATE_WORKFLOW, "deactivate"], [DELETE_WORKFLOW, "delete"]]) {
+    const data = {
+      summary: "The selected workflow has 3 in-progress runs.",
+      objects: [{ target: { objectType: WORKFLOW, primaryKey: "wf-1" }, label: "Restock" }], total: 1,
+    };
+    const { host, request } = fakeHost(() => ({ success: true, data }));
+    const calls = [{ target, input: {} }];
+    await expect(write(id).inspectImpact?.inspect(host, calls)).resolves.toEqual(data);
+    expect(request.mock.calls.map(([path, init]) => [path, JSON.parse(String(init.body))])).toEqual([
+      [`/api/data-query/workflow/panel/${verb}/inspect`, { calls }],
+    ]);
   }
+  const { host } = fakeHost(() => ({ success: false, code: "WORKFLOW_NOT_FOUND", message: "Workflow not found" }));
+  await expect(write(DELETE_WORKFLOW).inspectImpact?.inspect(host, [{ target, input: {} }])).rejects.toMatchObject({
+    status: 404, code: "WORKFLOW_NOT_FOUND", message: "Workflow not found",
+  });
+});
 
-  // N == 1 (zh-CN and en) and N == 3 (en plural) across activate, deactivate, delete.
-  for (const id of [ACTIVATE_WORKFLOW, DEACTIVATE_WORKFLOW, DELETE_WORKFLOW]) {
-    const operation = write(id);
-    const zh = await operation.inspectImpact?.inspect(
-      makeHost({ id: "wf-1", name: "Restock", status: "ACTIVE", activeRunCount: 2 }, "zh-CN").host,
-      [{ target, input: {} }],
-    );
-    expect(zh?.summary).toContain("共有 2 个进行中的实例会被终止。");
-
-    const enOne = await operation.inspectImpact?.inspect(
-      makeHost({ id: "wf-1", name: "Restock", status: "ACTIVE", activeRunCount: 1 }, "en").host,
-      [{ target, input: {} }],
-    );
-    expect(enOne?.summary).toContain("1 in-progress run will be terminated.");
-
-    const enMany = await operation.inspectImpact?.inspect(
-      makeHost({ id: "wf-1", name: "Restock", status: "ACTIVE", activeRunCount: 3 }, "en").host,
-      [{ target, input: {} }],
-    );
-    expect(enMany?.summary).toContain("3 in-progress runs will be terminated.");
-
-    const unavailable = await operation.inspectImpact?.inspect(
-      makeHost({ id: "wf-1", name: "Restock", status: "ACTIVE", activeRunCountUnavailable: true }, "zh-CN").host,
-      [{ target, input: {} }],
-    );
-    expect(unavailable?.summary).toContain("未能获取进行中的实例数");
-  }
+it("reads the workflow label from its same-domain record and distinguishes missing and rejected reads", async () => {
+  const operation = lifecycle(DELETE_WORKFLOW);
+  const found = fakeHost(() => ({ success: true, data: { id: "wf-1", name: "Restock" } }));
+  await expect(operation.targetLabel(found.host, target)).resolves.toBe("Restock");
+  expect(found.request.mock.calls.map(([path, init]) => [path, JSON.parse(String(init.body))])).toEqual([
+    ["/api/data-query/workflow/query", { id: "wf-1" }],
+  ]);
+  const missing = fakeHost(() => ({ success: true, data: null }));
+  await expect(operation.targetLabel(missing.host, target)).rejects.toMatchObject({
+    status: 404, code: "WORKFLOW_NOT_FOUND", message: "Workflow not found",
+  });
+  const rejected = fakeHost(() => ({ success: false, message: "Owner read failed" }));
+  await expect(operation.targetLabel(rejected.host, target)).rejects.toMatchObject({
+    status: 404, code: "WORKFLOW_READ_FAILED", message: "Owner read failed",
+  });
 });
 
 it("forwards owner conclusions for known workflows and keeps an incomplete selection unavailable", async () => {
@@ -140,7 +131,7 @@ it("forwards owner conclusions for known workflows and keeps an incomplete selec
   expect(page.refusals).toEqual([refused.unavailable, undefined]);
 
   const missing = await refusalsOf(operation, [second, { ...target, primaryKey: "wf-gone" }], answer);
-  expect(missing.refusals).toEqual([{ reason: en["panels.workflow.notFound"] }, { reason: en["panels.workflow.notFound"] }]);
+  expect(missing.refusals).toEqual([{ reason: "Workflow not found" }, { reason: "Workflow not found" }]);
 });
 
 it("reports activation and deactivation notes and submits each lifecycle action to its owner", async () => {
@@ -153,7 +144,11 @@ it("reports activation and deactivation notes and submits each lifecycle action 
     },
   }));
   const result = await write(ACTIVATE_WORKFLOW).execute(host, target, {}, "intent");
-  expect(result).toMatchObject({ kind: "success", message: "Workflow activated. Generated one query.\nReview query names." });
+  expect(result).toMatchObject({
+    kind: "success", data: { id: "wf-1" }, message: "Workflow activated. Generated one query.\nReview query names.",
+    affected: { objects: [{ objectType: WORKFLOW, primaryKey: "wf-1" }], objectTypes: [WORKFLOW] },
+  });
+  expect(result).not.toHaveProperty("data.activationNotes");
   await expect(write(DEACTIVATE_WORKFLOW).execute(host, target, {}, "intent")).resolves.toMatchObject({
     kind: "success", message: "Workflow deactivated. Could not terminate runs.",
   });
@@ -165,4 +160,8 @@ it("reports activation and deactivation notes and submits each lifecycle action 
     ["/api/data-query/workflow/deactivate", { id: "wf-1" }],
     ["/api/data-query/workflow/delete", { id: "wf-1" }],
   ]);
+  const quiet = fakeHost(() => ({ success: true, data: { id: "wf-1", activationNotes: [] } }));
+  await expect(write(ACTIVATE_WORKFLOW).execute(quiet.host, target, {}, "intent")).resolves.not.toHaveProperty("message");
+  expect(lifecycle(ACTIVATE_WORKFLOW).done?.(quiet.host, "Restock"))
+    .toBe("Workflow “Restock” activated. Its steps now grant permissions.");
 });
