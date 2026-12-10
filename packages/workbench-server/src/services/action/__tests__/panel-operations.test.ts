@@ -1,12 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import type { ZodNull } from "zod";
 import { ACTION, CHECK_ACTION_SANDBOX_PERMISSION, DELETE_ACTION, FUNCTION, RE_EXPLAIN_ACTION, SET_ACTION_STATUS, TRIAL_ACTION } from "@ontomato/contracts/panel-client-requests";
 import { DATA_ADAPTER_CONFIG } from "@ontomato/contracts/platform-object-types";
-import { en } from "../../../i18n/locales/en";
-import { describeServerOperation, operationDeclaration, type PanelOperationHost } from "../../product-panels/server-operations";
+import { describeServerOperation, operationDeclaration, panelServerOperation, type PanelBatchCalls, type PanelOperationHost, type PanelOperationTarget } from "../../product-panels/server-operations";
 import { inputSchemaOf, ready, refusalsOf } from "../../product-panels/__tests__/availability-fixture";
-import { reExplainPollOptions } from "../../metric-function/panel-operations";
-import { m6ServerOperations } from "../panel-operations";
+import { reExplainPollOptions } from "../../metric-function/re-explain-job";
 
 vi.mock("../../assistant/skills", () => ({}));
 
@@ -16,20 +13,31 @@ vi.mock("../../assistant/skills", () => ({}));
  * answer each group received.
  */
 
-// The impact description reads its localized summary through the installed English pack.
+const checkPermission = (() => {
+  const handler = panelServerOperation(CHECK_ACTION_SANDBOX_PERMISSION);
+  if (handler.effect !== "write" || handler.kind !== "action" || handler.targetInput !== undefined) throw new Error("Expected an untargeted write");
+  return { ...handler, execute: (host: PanelOperationHost) => handler.execute(host, null, {}, "intent") };
+})();
 
-type M6Operation = (typeof m6ServerOperations)[number];
-const checkPermission = m6ServerOperations.find((item): item is Extract<M6Operation, { targetSchema: ZodNull }> =>
-  item.handlerRef === CHECK_ACTION_SANDBOX_PERMISSION)!;
-const write = (handlerRef: string) =>
-  m6ServerOperations.find((item): item is Extract<M6Operation, { effect: "write" }> =>
-    item.effect === "write" && item.handlerRef === handlerRef)!;
-const action = (handlerRef: string) =>
-  m6ServerOperations.find((item): item is Extract<M6Operation, { effect: "write"; kind: "action"; batch: false }> =>
-    item.effect === "write" && item.kind === "action" && item.batch === false && item.handlerRef === handlerRef)!;
-const batchAction = (handlerRef: string) =>
-  m6ServerOperations.find((item): item is Extract<M6Operation, { effect: "write"; kind: "action"; batch: true }> =>
-    item.effect === "write" && item.kind === "action" && item.batch === true && item.handlerRef === handlerRef)!;
+const write = (id: string) => {
+  const handler = panelServerOperation(id);
+  if (handler.effect !== "write" || (handler.kind === "action" && handler.targetInput === undefined)) throw new Error("Expected a targeted write");
+  return { ...handler, execute: (host: PanelOperationHost, target: PanelOperationTarget, input: Record<string, unknown>) =>
+    handler.execute(host, target, input, "intent") };
+};
+
+const action = (id: string) => {
+  const handler = write(id);
+  if (handler.kind !== "action" || handler.batch) throw new Error("Expected a single action");
+  return handler;
+};
+
+const batchAction = (id: string) => {
+  const handler = write(id);
+  if (handler.kind !== "action" || !handler.batch) throw new Error("Expected a batch action");
+  return { ...handler, executeBatch: (host: PanelOperationHost, calls: readonly PanelBatchCalls[number][]) =>
+    handler.executeBatch(host, calls, "intent") };
+};
 
 function hostWith(answer: (path: string, init: NonNullable<Parameters<typeof fetch>[1]>) => Response) {
   const sent: { path: string; init: NonNullable<Parameters<typeof fetch>[1]> }[] = [];
@@ -94,14 +102,13 @@ describe("action panel server operations", () => {
   it("declares dynamic trial uploads from owner trialInput facts and submits multipart files to /action/trial", async () => {
     const trial = action(TRIAL_ACTION);
     expect(trial.inputForm?.readsForTarget?.(actionTarget)).toEqual([
-      { call: { type: ACTION, name: "trialInput", parameters: { primaryKey: "a1" } } },
+      { call: { type: ACTION, name: "trialInputDescription", parameters: { primaryKey: "a1" } } },
     ]);
     const factWithFiles = ready({
-      parameters: [
-        { name: "note", type: "TYPE_STRING", description: "Note" },
-        { name: "doc", type: "TYPE_FILE", description: "Source PDF" },
-      ],
-      maxFileBytes: 10 * 1024 * 1024,
+      inputSchema: { type: "object", properties: {
+        files: { type: "object", properties: { doc: { title: "doc", description: "Source PDF" } } },
+      } },
+      uploads: [{ input: "/files/doc", maxBytes: 10 * 1024 * 1024 }],
     });
     const schemaWithFiles = trial.inputForm!.schema([factWithFiles], "en");
     expect((schemaWithFiles.properties as Record<string, unknown>).files).toMatchObject({
@@ -112,10 +119,7 @@ describe("action panel server operations", () => {
       { input: "/files/doc", maxBytes: 10 * 1024 * 1024 },
     ]);
 
-    const factWithoutFiles = ready({
-      parameters: [{ name: "note", type: "TYPE_STRING" }],
-      maxFileBytes: 10 * 1024 * 1024,
-    });
+    const factWithoutFiles = ready({ inputSchema: { type: "object", properties: {} } });
     expect((trial.inputForm!.schema([factWithoutFiles], "en").properties as Record<string, unknown>).files).toBeUndefined();
     expect(trial.inputForm!.uploads?.([factWithoutFiles])).toBeUndefined();
 
@@ -129,7 +133,8 @@ describe("action panel server operations", () => {
     await expect(trial.execute(host, actionTarget, {
       sample: "{}",
       parameters: "{\"note\":\"ok\"}",
-      files: { doc: { name: "trial.pdf", mime: "application/pdf", size: bytes.length, bytes } },
+      files: { doc: { name: "trial.pdf", mime: "application/pdf", size: bytes.length, bytes },
+        unstaged: { kind: "upload", uploadId: "84c443da-3f66-4a7c-ac39-0a0dce42ec1d" } },
     })).resolves.toMatchObject({ kind: "success", data: receipt });
     expect(sent).toHaveLength(1);
     expect(sent[0]!.path).toBe("/api/data-query/action/trial");
@@ -172,24 +177,17 @@ describe("action panel server operations", () => {
   ])("describes status with the Action form labels for $locale and keeps the accepted codes", async ({ locale, title, labels }) => {
     const operation = batchAction(SET_ACTION_STATUS);
     const declaration = operationDeclaration(operation);
-    const options = operation.inputSchema.shape.status.options.map((value, index) => ({
-      value, label: labels[index], description: null, disabled: false, disabledReason: null,
-    }));
-    const form = {
-      fields: [{
-        path: "/status", label: title, required: false, readOnly: false,
-        valueSchema: { type: "string", enum: options.map(option => option.value) },
-        control: { kind: "select", options },
-      }],
-      errors: [],
-      values: {},
-      save: { method: "POST", path: "/api/data-query/action/save", bodySchema: {} },
-    };
+    const options = ["PENDING_REVIEW", "PUBLISHED", "UNUSED"].map((value, index) => ({ value, label: labels[index] }));
+    const form = { inputSchema: {
+      type: "object", required: ["status"],
+      properties: { status: { title, enum: options.map(option => option.value),
+        oneOf: options.map(option => ({ const: option.value, title: option.label })) } },
+    } };
     const reads: unknown[] = [];
-    const inputSchema = inputSchemaOf(operation.inputForm, item => { reads.push(item); return ready(form); }, locale);
+    const inputSchema = inputSchemaOf(operation.inputForm!, item => { reads.push(item); return ready(form); }, locale);
     const descriptor = await describeServerOperation(operation, locale, undefined, undefined, inputSchema);
 
-    expect(reads).toEqual([{ call: { type: ACTION, name: "createForm", parameters: {} } }]);
+    expect(reads).toEqual([{ call: { type: ACTION, name: "setStatusInputDescription", parameters: {} } }]);
     expect(descriptor.inputSchema).toMatchObject({
       required: ["status"],
       properties: { status: {
@@ -308,21 +306,20 @@ describe("action panel server operations", () => {
     const writeScope = "This action will only write: Order";
     const trial = "Recorded trial result";
     const explanation = "Missing explanation";
+    const summary = "Publication freezes the list: This action will only write.";
+    const label = ["Approve order", writeScope, trial, explanation].join(" · ");
     const { host, sent } = hostWith(() => Response.json({ success: true, data: {
-      name: "Approve order", writeScopeSummaryLabel: writeScope,
-      sandboxTrialLabel: trial, explanationMissingLabel: explanation,
+      summary, objects: [{ target: { objectType: ACTION, primaryKey: "a1" }, label }], total: 1,
     } }));
-
-    const impact = await operation.inspectImpact.inspect({ ...host, locale: "en" }, [
-      { target: actionTarget, input: { status: "PUBLISHED" } },
-    ]);
-
-    expect(impact?.summary).toContain("This action will only write");
-    expect(impact?.summary).toContain("freezes");
-    expect(impact?.objects[0]?.label).toContain(writeScope);
-    expect(impact?.objects[0]?.label).toContain(trial);
-    expect(impact?.objects[0]?.label).toContain(explanation);
-    expect(sent[0]?.path).toBe("/api/data-query/action/queryById");
+    const calls = [{ target: actionTarget, input: { status: "PUBLISHED" } }];
+    const impact = await operation.inspectImpact!.inspect(host, calls);
+    expect(impact).toEqual({ summary, objects: [{ target: { objectType: ACTION, primaryKey: "a1" }, label }], total: 1 });
+    expect(sent[0]?.path).toBe("/api/data-query/action/panel/setStatus/inspect");
+    expect(JSON.parse(String(sent[0]?.init.body))).toEqual({ calls });
+    const withoutPublication = hostWith(() => { throw new Error("An unpublished status has no publication preview"); });
+    await expect(operation.inspectImpact!.inspect(withoutPublication.host, [
+      { target: actionTarget, input: { status: "UNUSED" } },
+    ])).resolves.toBeNull();
   });
 
   it("reads the system-action delete reason from its owner", async () => {
@@ -357,9 +354,9 @@ describe("action panel server operations", () => {
     const operation = batchAction(SET_ACTION_STATUS);
     const thirdAction = { kind: "object" as const, objectType: ACTION, primaryKey: "a3" };
     const answered = hostWith(() => Response.json({ success: true, data: { items: [
-      { id: "a1", outcome: "success", data: { id: "a1", status: "PUBLISHED" } },
-      { id: "a2", outcome: "refusal", code: "ACTION_SYSTEM", error: { message: "Cannot modify a system Action" } },
       { id: "a3", outcome: "failure", error: { message: "database unavailable" } },
+      { id: "a2", outcome: "refusal", code: "ACTION_SYSTEM", error: { message: "Cannot modify a system Action" } },
+      { id: "a1", outcome: "success", data: { id: "a1", status: "PUBLISHED" } },
     ] } }));
 
     const outcome = await operation.executeBatch(answered.host, [

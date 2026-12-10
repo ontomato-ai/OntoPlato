@@ -65,7 +65,12 @@ public class BusinessConfigController {
     private static final String CONNECTIONS_READ = "settings.connections.read";
     private static final String CONNECTIONS_CHANGE = "settings.connections.change";
     private static final String CONNECTIONS_TEST = "settings.connections.test";
-    private static final String CONNECTIONS_PROBE = "settings.connections.probe-sandbox";
+    static final String CONNECTIONS_PROBE = "settings.connections.probe-sandbox";
+    public static final String SANDBOX_CHECK_FAILURE = "panels.dataAdapters.sandbox.checkFailed";
+
+    public static LabelSource sandboxPermissionPanelCopy() {
+        return new LabelSource("general_settings_panel", SANDBOX_CHECK_FAILURE);
+    }
     private static final String VECTORS_READ = "settings.vectors.read";
     static final String VECTORS_CHANGE = "settings.vectors.change";
     private static final String DIAGNOSTIC_READ = "records.monitoring.config.read";
