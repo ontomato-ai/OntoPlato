@@ -403,7 +403,7 @@ it.each(systemIds)("checks view and edit separately for system agent %s", async 
   const agent = local.find(agent => agent.id === id)!;
   const record = id === retrievalId
     ? directory.retrievalRecordFromBatch({ retriever: { ...retrieval, editable: false } })
-    : await directory.localRecordFromBatch(agent as Parameters<typeof directory.localRecordFromBatch>[0], {
+    : await directory.localRecordFromBatch(agent as unknown as Parameters<typeof directory.localRecordFromBatch>[0], {
       editable: false, applicationName: "Linked application",
     });
   const expectedApplicationId = id === builderId ? "app-builder" : id === diagnosisId ? "operations" : null;
