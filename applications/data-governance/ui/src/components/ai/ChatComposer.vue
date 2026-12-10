@@ -280,19 +280,10 @@
              把当前模型设为平台默认 / 进入完整「大模型配置」。 -->
         <!-- The platform owns the model: its settings choose it per domain, so the
              fused composer does not offer a second, DataGov-only model list. -->
-        <ComposerModelChip v-if="!fusionShell" :conversation-id="conversationId" />
+        <ComposerModelChip :conversation-id="conversationId" />
         <!-- 自动填入后的那句常驻悬浮提示已去掉（用户 2026-09-25）：
              预填是常态操作，不需要再挂一个气泡解释它。 -->
 
-        <button
-          v-if="fusionShell && canSend"
-          class="c-btn c-platform"
-          type="button"
-          :title="$t('用平台智能体回答')"
-          @click="$emit('platformSend')"
-        >
-          {{ $t('平台智能体') }}
-        </button>
         <button
           v-if="!loading"
           class="c-btn c-send"
@@ -1910,17 +1901,3 @@ watch(() => props.modelValue, (value) => {
   margin-left: 8px;
 }
 </style>
-
-.c-btn.c-platform {
-  height: 28px;
-  padding: 0 10px;
-  border-radius: 14px;
-  font-size: 12px;
-  color: #1d4ed8;
-  background: #eff6ff;
-  border: 1px solid #bfdbfe;
-}
-
-.c-btn.c-platform:hover {
-  background: #dbeafe;
-}

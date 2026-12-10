@@ -109,6 +109,14 @@
           >
             {{ $t('没有匹配的模型') }}
           </p>
+          <template v-if="!candidates.length">
+            <p class="composer-model-empty platform-empty-hint">
+              {{ $t('平台尚未为该域配置模型；配置后这里会列出可切换的模型。') }}
+            </p>
+            <button type="button" class="composer-model-item" @click="openLlmConfig">
+              {{ $t('打开模型配置') }}
+            </button>
+          </template>
         </div>
         <div v-if="!usesOntoPlatoShell" class="composer-model-divider" />
         <button
@@ -121,7 +129,6 @@
           {{ $t('把当前模型设为平台默认') }}
         </button>
         <button
-          v-if="!usesOntoPlatoShell"
           type="button"
           class="composer-model-item"
           @click="handleOpenConfig"
@@ -251,7 +258,8 @@ const chipLabel = computed(() => {
   // chip 上显示**模型标识**（deepseek-v4-pro）：配置名可能是"通用大模型"这种与场景同名的
   // 兜底名，显示它等于没告诉用户"现在用的是哪个模型"（2026-10-08 用户第三次反馈）。
   const label = String(payload.value?.model_name || payload.value?.model_label || '')
-  return label || i18nT('模型')
+  if (label) return label
+  return candidates.value.length ? i18nT('模型') : i18nT('配置模型')
 })
 /** chip 的 tooltip：模型标识（+ 必要时补的别名），不再向用户暴露"配置"这种内部说法。 */
 const currentProfileName = computed(() => String(payload.value?.model_label || ''))

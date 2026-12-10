@@ -71,16 +71,29 @@ def read_platform_settings(args) -> dict:
     if not raw:
         raise SystemExit(f"平台里没有域 {args.domain_id} 的模型设置")
     settings = json.loads(raw)
-    model_id = settings.get("defaultModel")
-    if not model_id:
+    models = settings.get("models") or {}
+    default_id = settings.get("defaultModel")
+    lightweight_id = settings.get("lightweightModel")
+    if not default_id:
         raise SystemExit("平台没有设置默认模型")
-    model = (settings.get("models") or {}).get(model_id)
-    if not model:
-        raise SystemExit(f"平台默认模型 {model_id} 不在模型清单里")
-    connection = (settings.get("connections") or {}).get(model.get("connection"))
-    if not connection or not connection.get("apiBase"):
-        raise SystemExit("平台默认模型缺少连接配置")
-    return {"model": model, "connection": connection}
+    if default_id not in models:
+        raise SystemExit(f"平台默认模型 {default_id} 不在模型清单里")
+    connections = settings.get("connections") or {}
+    resolved = []
+    for model_id, model in models.items():
+        connection = connections.get(model.get("connection"))
+        if not connection or not connection.get("apiBase"):
+            # 连接不完整的模型直接跳过：投影出去也调不通，只会给用户一个坏选项。
+            continue
+        resolved.append({"id": model_id, "model": model, "connection_id": model.get("connection"), "connection": connection})
+    if not resolved:
+        raise SystemExit("平台没有可用的模型连接")
+    return {
+        "models": resolved,
+        "default_id": default_id,
+        "lightweight_id": lightweight_id,
+        "connections": connections,
+    }
 
 
 def decrypt_key(args, sealed: str, token: str) -> str:
@@ -122,13 +135,14 @@ def login(args) -> str:
     return token
 
 
-def upsert(args, token: str, scene: str, name: str, base_url: str, model_name: str, api_key: str) -> str:
+def upsert(args, token: str, scene: str, name: str, base_url: str, model_name: str, api_key: str,
+           *, make_default: bool = True) -> str:
     existing = api(args, "GET", "/api/v1/llm-configs", None, token)
     rows = existing if isinstance(existing, list) else (existing.get("data") or [])
     target = next((row for row in rows if row.get("name") == name), None)
     config = {"context_window_tokens": 128000, "max_input_tokens": 120000, "timeout_seconds": 120}
     body = {"name": name, "scene": scene, "base_url": base_url, "model_name": model_name,
-            "api_key": api_key, "is_active": True, "make_default": True, "config": config}
+            "api_key": api_key, "is_active": True, "make_default": make_default, "config": config}
     if target:
         api(args, "PUT", f"/api/v1/llm-configs/{target['id']}", body, token)
         return f"更新 {target['id']}"
@@ -152,20 +166,46 @@ def main() -> int:
 
     token = read_env_token(args.env_file)
     settings = read_platform_settings(args)
-    api_key = decrypt_key(args, settings["connection"]["apiKey"], token)
-    base_url = settings["connection"]["apiBase"].rstrip("/")
-    model_name = settings["model"].get("model") or settings["model"].get("name")
-    if not model_name:
-        raise SystemExit("平台模型缺少模型名")
-
     access = login(args)
-    results = [
-        upsert(args, access, "default", DEFAULT_NAME, base_url, model_name, api_key),
-        upsert(args, access, "lightweight", LIGHT_NAME, base_url, model_name, api_key),
-    ]
-    print(f"平台模型：{model_name} @ {base_url}")
-    print("通用模型：" + results[0])
-    print("轻量模型：" + results[1])
+
+    key_cache: dict[str, str] = {}
+    default_model = None
+    lightweight_model = None
+    projected: list[str] = []
+    for entry in settings["models"]:
+        connection = entry["connection"]
+        connection_id = str(entry.get("connection_id") or "")
+        if connection_id not in key_cache:
+            key_cache[connection_id] = decrypt_key(args, connection.get("apiKey") or "", token)
+        api_key = key_cache[connection_id]
+        base_url = str(connection.get("apiBase") or "").rstrip("/")
+        model_name = entry["model"].get("model") or entry["model"].get("name")
+        if not model_name:
+            continue
+        is_default = entry["id"] == settings["default_id"]
+        is_lightweight = settings["lightweight_id"] == entry["id"]
+        if is_default:
+            name, scene, make_default = DEFAULT_NAME, "default", True
+            default_model = (model_name, base_url)
+            result = upsert(args, access, scene, name, base_url, model_name, api_key, make_default=make_default)
+        elif is_lightweight:
+            name, scene, make_default = LIGHT_NAME, "lightweight", True
+            lightweight_model = (model_name, base_url)
+            result = upsert(args, access, scene, name, base_url, model_name, api_key, make_default=make_default)
+        else:
+            name, scene, make_default = f"平台模型：{model_name}", "default", False
+            result = upsert(args, access, scene, name, base_url, model_name, api_key, make_default=make_default)
+        projected.append(f"{name} ({model_name}) -> {result}")
+
+    if default_model is None:
+        raise SystemExit("平台默认模型没有可投影的连接")
+    if lightweight_model is None:
+        # 轻量模型未单独配置时，沿用默认模型，保持既有行为。
+        lightweight_model = default_model
+
+    print(f"平台默认模型：{default_model[0]} @ {default_model[1]}")
+    for line in projected:
+        print(line)
     return 0
 
 
