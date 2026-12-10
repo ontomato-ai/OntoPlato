@@ -4,7 +4,7 @@ import { initialEntryCandidatesSchema, initialEntryOpeningResultSchema } from "@
 import { runtimeJsonObjectSchema } from "@ontomato/contracts/agent-runtime-values";
 import {
   applicationCatalogueCreateSchema, applicationCatalogueFormRequestSchema, applicationCatalogueQueryResultSchema,
-  applicationCatalogueRecordSchema, applicationEntriesUpdateSchema, applicationIdentityUpdateSchema,
+  applicationCatalogueRecordSchema, applicationEntriesUpdateSchema, applicationEntryAdmissionSchema, applicationIdentityUpdateSchema,
   type ApplicationCatalogueFormRequest,
 } from "@ontomato/contracts/application-catalogue";
 import type { PanelFormOption } from "@ontomato/contracts/form-fields";
@@ -37,8 +37,8 @@ export function formatApplicationOpeningAccess(
   if (access.granted.length) {
     paragraphs.push(applicationOperationText(locale, "panels.appBuilder.openingGranted", { objects: access.granted.join(", ") }));
   }
-  if (access.pending.length) {
-    paragraphs.push(applicationOperationText(locale, "panels.appBuilder.openingPending", { objects: access.pending.join(", ") }));
+  if (access.notGranted.length) {
+    paragraphs.push(applicationOperationText(locale, "panels.appBuilder.openingNotGranted", { objects: access.notGranted.join(", ") }));
   }
   return paragraphs.length ? paragraphs.join(" ") : undefined;
 }
@@ -221,6 +221,8 @@ export function toApplicationPanelRecord(
         canEditEntries: row.canEditEntries,
         canCopy: row.canCopy,
         openPath: row.entry.home ?? row.entry.path,
+        canReadPolicies: row.canReadPolicies ?? false,
+        ...(row.domainPolicyId !== undefined && { domainPolicyId: row.domainPolicyId }),
       }
     : undefined;
   return {
@@ -259,6 +261,8 @@ export async function presentRegisteredApplicationRecord(
 
 const applicationEntryRowsFactsSchema = applicationCatalogueRecordSchema.pick({
   panelUses: true, groups: true, canEditEntries: true,
+}).extend({
+  entryAdmissions: z.record(z.string(), applicationEntryAdmissionSchema).optional(),
 });
 
 export async function presentRegisteredApplicationEntryRows(
@@ -290,6 +294,12 @@ export async function presentRegisteredApplicationEntryRows(
   return detail.panelUses.map((use): PanelRecord => {
     const displayName = panelRecordFieldText({ kind: "localized", values: use.names }, language, "en");
     const panelEntry = isApplicationPanelUse(use);
+    const admission = detail.entryAdmissions?.[use.id];
+    const accessTone: "success" | "info" | "default" = admission?.state === "domain"
+      ? "success"
+      : admission?.state === "policy"
+        ? "info"
+        : "default";
     return {
       primaryKey: use.id,
       className: APPLICATION_PANEL_USE,
@@ -301,6 +311,8 @@ export async function presentRegisteredApplicationEntryRows(
           ? { kind: "reference", className: PRODUCT_PANEL, primaryKey: use.panelId, label: panels.get(use.panelId) ?? use.panelId }
           : "—",
         group: groupName(use.groupKey),
+        access: admission?.label ?? "",
+        ...(admission && { accessState: admission.state, accessPolicies: admission.policyNames.join(", ") }),
         defaultAgent: panelEntry ? agentLabel(use.defaultAgent) : "—",
         canEdit: detail.canEditEntries,
       },
@@ -308,8 +320,10 @@ export async function presentRegisteredApplicationEntryRows(
         path: word("entryPath"),
         panel: word("entryPanel"),
         group: word("entryGroup"),
+        access: word("entryAccess"),
         defaultAgent: word("entryAgent"),
       },
+      ...(admission && { tones: { access: accessTone } }),
     };
   });
 }

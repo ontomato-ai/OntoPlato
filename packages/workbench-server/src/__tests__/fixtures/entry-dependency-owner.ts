@@ -1,4 +1,4 @@
-import { entryDependencyChangeRequestSchema, type EntryRoots } from "@ontomato/contracts/entry-dependencies";
+import { type EntryRoots } from "@ontomato/contracts/entry-dependencies";
 import type { Express, RequestHandler } from "express";
 import { z } from "zod";
 
@@ -26,9 +26,5 @@ export function mountEntryDependencyOwner(app: Express, {
     const { domainId, panelIds } = parsed.data;
     const affected = entries(domainId).filter(({ roots }) => roots.panelIds.some(id => panelIds.includes(id)));
     res.json({ success: true, data: { entries: affected } });
-  });
-  app.post(prefix + "/permissions/service/entry-dependency-changes", trusted, (req, res) => {
-    if (!entryDependencyChangeRequestSchema.safeParse(req.body).success) { res.sendStatus(400); return; }
-    res.json({ success: true });
   });
 }

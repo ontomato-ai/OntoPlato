@@ -65,7 +65,7 @@ class AuthorizationPoliciesTest {
     }
 
     @Test
-    void firstOpeningUsesOwnershipAndQueuesBorrowedDefinitions() {
+    void firstOpeningUsesOwnershipAndReportsNotGrantedDefinitions() {
         var fixture = openingCandidates();
         var borrower = new SubjectContext(readOnlyCtx.identity(), readOnlyCtx.roles(), Map.of(),
                 Set.of("borrowed-use"), readOnlyCtx.managementPolicyIds());
@@ -73,15 +73,13 @@ class AuthorizationPoliciesTest {
                 .thenReturn(List.of(new ObjectGrant("borrowed-use", fixture.metric().target(), Verb.USE, null)));
         assertTrue(authorization.decide(borrower, new ObjectAccess(fixture.metric().target(), Verb.USE,
                 new OwnerFacts("someone-else", DefinitionState.PUBLISHED))).allowed());
-        var receipt = policies.grantInitialEntries(borrower, Set.of(fixture.entry().id()), fixture.candidates(),
-                Map.of(fixture.entry().id(), "13"));
+        var receipt = policies.grantInitialEntries(borrower, Set.of(fixture.entry().id()), fixture.candidates());
 
         assertEquals(List.of("Runs the report"), receipt.granted());
-        assertEquals(List.of("Borrowed metric"), receipt.pending());
+        assertEquals(List.of("Borrowed metric"), receipt.notGranted());
         verify(store).grantObject(new ObjectGrant(POLICY, fixture.entry(), Verb.ENTER, null));
         verify(store).grantObject(fixture.action());
         verify(store, never()).grantObject(fixture.metric());
-        verify(store).addPendingGrant(new PendingGrant(0, "application", "13", "viewer", fixture.entry(), fixture.metric()));
     }
 
     @Test
@@ -89,14 +87,12 @@ class AuthorizationPoliciesTest {
         var fixture = openingCandidates();
         when(store.managementGroups(DOMAIN, readOnlyCtx.managementPolicyIds()))
                 .thenReturn(Map.of("authorization", ManagementOperations.Access.CHANGE));
-        var receipt = policies.grantInitialEntries(readOnlyCtx, Set.of(fixture.entry().id()), fixture.candidates(),
-                Map.of(fixture.entry().id(), "13"));
+        var receipt = policies.grantInitialEntries(readOnlyCtx, Set.of(fixture.entry().id()), fixture.candidates());
 
         assertEquals(List.of("Runs the report", "Borrowed metric"), receipt.granted());
-        assertTrue(receipt.pending().isEmpty());
+        assertTrue(receipt.notGranted().isEmpty());
         verify(store).grantObject(fixture.action());
         verify(store).grantObject(fixture.metric());
-        verify(store, never()).addPendingGrant(any());
     }
 
     private record OpeningFixture(ObjectTarget entry, ObjectGrant action, ObjectGrant metric,
@@ -218,33 +214,6 @@ class AuthorizationPoliciesTest {
                 new GrantScope(GrantScope.Kind.assigned_to_self, "Ticket", "assignee"));
         assertThrows(IllegalArgumentException.class,
                 () -> policies.replaceObjectGrants(adminCtx, POLICY, List.of(badScope)));
-    }
-
-    @Test
-    void revokesEntriesAndOnlyTheAcceptedObjects() {
-        var entry = new ObjectTarget(DOMAIN, Kind.ENTRY, "app-a/approval");
-        var panelGrant = new ObjectGrant(POLICY, new ObjectTarget(DOMAIN, Kind.PANEL, "panel-1"), Verb.USE, null);
-
-        policies.revokeEntries(adminCtx, POLICY, List.of(entry), List.of(panelGrant), GovernancePanelCopy.of("en"));
-
-        verify(store).revokeObject(new ObjectGrant(POLICY, entry, Verb.ENTER, null));
-        verify(store).revokeObject(panelGrant);
-    }
-
-    @Test
-    void rejectsEntryRemovalThroughTheObjectListAndCrossDomainRemoval() {
-        var entryAsObject = new ObjectGrant(POLICY, new ObjectTarget(DOMAIN, Kind.ENTRY, "app-a/approval"), Verb.ENTER, null);
-        assertThrows(ResponseStatusException.class,
-                () -> policies.revokeEntries(adminCtx, POLICY, List.of(), List.of(entryAsObject), GovernancePanelCopy.of("en")));
-
-        var crossDomain = new ObjectGrant(POLICY, new ObjectTarget("other", Kind.PANEL, "panel-1"), Verb.USE, null);
-        var forbidden = assertThrows(ResponseStatusException.class,
-                () -> policies.revokeEntries(adminCtx, POLICY, List.of(), List.of(crossDomain), GovernancePanelCopy.of("en")));
-        assertEquals(HttpStatus.FORBIDDEN, forbidden.getStatusCode());
-
-        var readOnly = assertThrows(ResponseStatusException.class,
-                () -> policies.revokeEntries(readOnlyCtx, POLICY, List.of(), List.of(), GovernancePanelCopy.of("en")));
-        assertEquals(HttpStatus.FORBIDDEN, readOnly.getStatusCode());
     }
 
     @Test

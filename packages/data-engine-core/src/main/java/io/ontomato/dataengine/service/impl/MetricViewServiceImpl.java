@@ -1,6 +1,7 @@
 package io.ontomato.dataengine.service.impl;
 
 import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
+import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.Selection;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.Create;
@@ -157,7 +158,7 @@ public class MetricViewServiceImpl implements MetricViewService {
       String question, String lang, String domainId, boolean persistence, Selection publication) throws Exception {
     var subject = definitions.current();
     definitions.require(subject, new Create(Kind.METRIC));
-    if (persistence) firstPublication.requireSelection(publication);
+    if (persistence) firstPublication.validateFirstPublication(subject, publication);
     Map<String, Object> jsonRule = generationService.authorizedRule(adminService.getJSONRule(domainId), domainId);
     List<Map<String, Object>> classDefs = (List<Map<String, Object>>) jsonRule.get("classDef");
     String port =
@@ -371,7 +372,7 @@ public class MetricViewServiceImpl implements MetricViewService {
     boolean everPublished = previous != null
         && (previous.isPreviouslyPublished() || MetricView.STATUS_PUBLISHED.equals(previous.getStatus()));
     boolean firstPublish = actor != null && kind != WriteKind.IMPORT && published && !everPublished;
-    if (firstPublish) firstPublication.requireSelection(publication);
+    if (firstPublish) firstPublication.validateFirstPublication(actor, publication);
     if (kind != WriteKind.DOMAIN_CONFIG) metric.setPreviouslyPublished(everPublished || published);
     if (kind != WriteKind.WORKFLOW_PUBLICATION) {
       var source = previous == null ? null : previous.getWorkflowSource();
@@ -889,27 +890,27 @@ public class MetricViewServiceImpl implements MetricViewService {
       values = PanelFormFields.withDraft(current, values);
     }
     boolean needsPublicationAccess = neverPublished && MetricView.STATUS_PUBLISHED.equals(values.getString("status"));
-    List<AuthorizationPolicies.ObjectPolicyCandidate> policyCandidates = List.of();
+    AuthorizationPolicies.FirstPublicationOptions publicationOptions = null;
     if (needsPublicationAccess) {
-      policyCandidates = firstPublication.objectPolicyCandidates(domainId);
+      publicationOptions = firstPublication.firstPublicationOptions(subject, GovernancePanelCopy.of(lang));
       if (values.get("publicationAccess") == null) {
-        values.put("publicationAccess", JSONObject.of("kind", "domain"));
+        values.put("publicationAccess", JSONObject.of("kind", "self"));
       } else if (values.get("publicationAccess") instanceof JSONObject access
-          && "domain".equals(access.getString("kind"))) {
+          && !"policy".equals(access.getString("kind"))) {
         access.remove("policyId");
       }
     } else {
       values.remove("publicationAccess");
     }
     if (hasIncomingValues && request.get("changedField") == null) {
-      errors = MetricViewForm.fieldErrors(values, needsPublicationAccess, policyCandidates, lang, langService);
+      errors = MetricViewForm.fieldErrors(values, needsPublicationAccess, publicationOptions, lang, langService);
     }
     String readOnlyReason = null;
     if (metric.isWorkflowPending()) readOnlyReason = langService.get(lang, "PanelForm.readOnly.workflowPending");
     else if (MetricView.ORIGIN_SYSTEM.equals(metric.getOrigin()))
       readOnlyReason = langService.get(lang, "MetricView.cannotModifySystem");
     return MetricViewForm.describe(
-        values, errors, readOnlyReason, neverPublished, needsPublicationAccess, policyCandidates, lang, langService);
+        values, errors, readOnlyReason, neverPublished, needsPublicationAccess, publicationOptions, lang, langService);
   }
 
   @Override

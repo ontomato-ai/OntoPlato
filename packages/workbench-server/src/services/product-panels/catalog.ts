@@ -26,7 +26,6 @@ import { closeDeletedDefinitionStreams, notifyProductDefinitionChanged } from ".
 import { findPanelUsers, panelReferenceDefinitionSchema, standaloneProjectionFilter } from "./references";
 import { panelsUsingProjection, panelUsers, productInUse, productInUseRefusal } from "./used-by";
 import { removePanelDependencies } from "./entry-dependency-store";
-import { deliverEntryDependencyPublications } from "./entry-dependency-publication";
 
 const cursorSchema = z.discriminatedUnion("sort", [
   z.object({ sort: z.literal("name"), key: z.string().nullable(), id: productCurrentIdParamsSchema.shape.id }).strict(),
@@ -504,14 +503,13 @@ export async function deleteCurrentProduct(
       }
     }
     await removeCurrentProduct(client, owner, credentials, kind, current);
-    await removePanelDependencies(client, domainId, owner.userId, id);
+    await removePanelDependencies(client, domainId, id);
     return { deletedProjectionIds, retainedProjectionIdsWithoutEdit };
   });
   closeDeletedDefinitionStreams(owner.domainId, { kind, id });
   if (!cleanup) return { success: true as const };
   for (const projectionId of cleanup.deletedProjectionIds)
     closeDeletedDefinitionStreams(owner.domainId, { kind: "projection", id: projectionId });
-  await deliverEntryDependencyPublications(owner.domainId);
   return { success: true as const, ...cleanup };
 }
 
@@ -533,7 +531,6 @@ export async function copyCurrentProduct(owner: ProductOwner, credentials: Assis
     return insertCurrentProduct(client, owner, credentials, kind, copy.id, input);
   });
   await notifyProductDefinitionChanged({ kind: "definition-changed", domainId: owner.domainId, target: { kind, id: copy.id } });
-  await deliverEntryDependencyPublications(owner.domainId);
   return currentProductRecord(row, true);
 }
 

@@ -192,7 +192,8 @@ class ModelSettingsControllerTest {
     var roles = new RoleResolution(Set.of(), Set.of(), List.of(), Set.of(), Map.of(), true);
     var admin = new SubjectContext(viewer, roles, Map.of(), Set.of(), Set.of());
     var createGate = new Create(Kind.AGENT);
-    var create = controller.agentDefinitionPanelCreateForm(authorization, mock(AgentExecutionSettings.class), choices);
+    var policies = mock(io.ontomato.dataengine.service.authorization.AuthorizationPolicies.class);
+    var create = controller.agentDefinitionPanelCreateForm(authorization, policies, mock(AgentExecutionSettings.class), choices);
     when(authorization.decide(admin, createGate)).thenReturn(new Decision(true, null, null))
         .thenReturn(new Decision(false, "OBJECT_FORBIDDEN", "Creation revoked"));
     var initial = Map.<String, Object>of("modelSelection", JSONObject.of("modelId", null));
@@ -253,7 +254,8 @@ class ModelSettingsControllerTest {
     when(authorization.decide(admin, new Create(Kind.AGENT))).thenReturn(new Decision(true, null, null));
     when(executions.requireTarget("verified-domain", "invalid"))
         .thenThrow(new AgentHttpException(403, "EXECUTION_USER_INVALID", "Member no longer active"));
-    var read = controller.agentDefinitionPanelCreateForm(authorization, settings, choices);
+    var read = controller.agentDefinitionPanelCreateForm(authorization,
+        mock(io.ontomato.dataengine.service.authorization.AuthorizationPolicies.class), settings, choices);
     var selection = JSONObject.of("modelId", "owner-model", "reasoningLevel", "low");
     Map<String, Object> invalid = Map.of("modelSelection", selection, "validation",
         JSONObject.of("oldExecutionUserId", null, "executionUserId", "invalid", "modelSelection", selection));

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { objectPublicationAccessSchema } from "@ontomato/contracts/object-publication";
+import { firstPublicationAccessSchema } from "@ontomato/contracts/object-publication";
 import type { PanelOperationOutcome } from "@ontomato/contracts/panel-agent";
 import { runtimeJsonObjectSchema, runtimeJsonValueSchema } from "@ontomato/contracts/agent-runtime-values";
 import {
@@ -33,7 +33,7 @@ const deletedSchema = z.object({}).strict();
 const metricImpactSchema = z.object({ name: z.string(), bindings: z.array(z.unknown()) }).passthrough();
 const statusInputSchema = z.object({
   status: z.enum(["PENDING_REVIEW", "PUBLISHED", "UNUSED"]),
-  publicationAccess: objectPublicationAccessSchema.optional(),
+  publicationAccess: firstPublicationAccessSchema.optional(),
 }).strict();
 /**
  * The owner answers one status change per requested id: the saved metric, its refusal under the owner's code, or a
@@ -56,7 +56,7 @@ const metricObjectTarget = z.object({
 const metricSaveTarget = z.discriminatedUnion("kind", [metricObjectTarget, panelFormTargetSchema.options[1]]);
 const saveInputSchema = panelFormSaveInputSchema.omit({ revision: true })
   .extend({
-    publicationAccess: objectPublicationAccessSchema.optional(),
+    publicationAccess: firstPublicationAccessSchema.optional(),
     explanationRef: z.string().min(1).optional(),
   }).strict();
 const deleteInputSchema = z.object({}).strict();

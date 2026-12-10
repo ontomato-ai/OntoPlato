@@ -101,8 +101,8 @@ class DataEngineAccessBaselineTest {
     private static final Map<String, Set<String>> SERVICE_METHODS = Map.of(
             "AgentExecutionController", Set.of("validate", "prepare", "resolve"),
             "ApplicationController", Set.of("panelUsesByPanel", "declare"),
-            "AuthorizationPolicyGovernanceController", Set.of("entryRoots", "grantEntries", "revokeEntries",
-                    "listPending", "resolvePending", "inspectAccess", "graphFacts"),
+            "AuthorizationPolicyGovernanceController", Set.of("entryRoots", "grantEntries",
+                    "inspectAccess", "graphFacts"),
             "AgentChannelController", Set.of("sessionActor", "restore", "list", "prepare", "settle", "cancel", "read"),
             "KnowledgeGovernanceController", Set.of("register", "closePlatform"),
             "OntologyGenerationController", Set.of("authoring", "closeAuthoring"),

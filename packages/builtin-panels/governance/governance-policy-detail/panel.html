@@ -3,16 +3,16 @@
   Full-width single-form, single-transaction editor for one `platform:PermissionPolicy`:
   - Official `PageHeader` with `usePanelBack`-guarded Back button, `ObjectHeader` title + type badge,
     `usePanelFormDraft`-wired Save/Discard bar.
-  - Page header carries the two cross-cutting entries: "待确认的授权（N）" opens the pending dialog,
-    "检查访问" is one link to `#<membersPath>?inspectPolicy=<policyId>` (the check itself lives on the member page).
+  - Page header carries "检查访问" linking to `#<membersPath>?inspectPolicy=<policyId>`.
   - Single `ObjectForm` (`policyForm`) rendering:
-    1) Basic info card (`/postName`, `/postType`, `/postDesc`) — the page carries no parent policy or sort value;
+    1) Basic info dialog (`/postName`, `/postType`, `/postDesc`);
     2) For interface policies (`postType === 1`): Interface permissions card — one table of owner-declared
        function groups (group name, operation count with expandable operation list, View, Change),
        with "All read-only" and "Clear" actions;
     3) For business data policies (`postType === 2`): the per-class column/row rule editor;
-    4) For entry-and-object policies (`postType === 3`): three tabs taken from the owner's kind × verb × tab vocabulary —
-       entries (added only through the entry grant), product-layer objects, capability-layer objects.
+    4) For entry-and-object policies (`postType === 3`): two tabs from the owner's grant vocabulary —
+       entries (4.x menu tree with direct checkboxes, live gap indicator + one-click fill, collapsed
+       companion object summary, and exclusive object revoke + undo) and objects.
 -->
 <style>
   [v-cloak] {
@@ -788,9 +788,17 @@
 .policy-object-desc { color: var(--sdk-text-color-secondary); font-size: var(--text-xs); line-height: 1.4; }
 .policy-preview-entry-text { align-items: baseline; display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .policy-preview-entry-id { color: var(--sdk-text-color-secondary); font-family: var(--font-mono); font-size: var(--text-xs); }
-.policy-entry-group { margin-bottom: var(--spacing-md); }
-.policy-entry-group-title { font-size: var(--text-sm); margin: 0 0 var(--spacing-xs); }
-.policy-entry-row { align-items: center; border-bottom: 1px solid var(--sdk-border-color-lighter); display: flex; justify-content: space-between; padding: var(--spacing-xs) 0; }
+.policy-entry-tree { display: flex; flex-direction: column; gap: var(--spacing-sm); }
+.policy-entry-group { border: 1px solid var(--sdk-border-color-lighter, var(--sdk-border-color)); border-radius: var(--radius-sm); overflow: hidden; }
+.policy-entry-group-head { display: flex; align-items: center; justify-content: space-between; gap: var(--spacing-sm); padding: 8px var(--spacing-md); background: var(--sdk-fill-color-lighter, transparent); border-bottom: 1px solid var(--sdk-border-color-lighter, var(--sdk-border-color)); }
+.policy-entry-group-count { font-size: var(--text-xs, 12px); color: var(--sdk-text-color-secondary); font-variant-numeric: tabular-nums; }
+.policy-entry-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--spacing-xs) var(--spacing-md); padding: 8px var(--spacing-md) 8px var(--spacing-xl, 28px); border-bottom: 1px solid var(--sdk-border-color-lighter, var(--sdk-border-color)); }
+.policy-entry-row:last-child { border-bottom: none; }
+.policy-entry-gap-meta { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-xs); font-size: var(--text-xs, 12px); color: var(--sdk-text-color-secondary); }
+.policy-entry-gap-warn { color: var(--sdk-color-warning); }
+.policy-entry-draft-bar { display: flex; flex-direction: column; gap: var(--spacing-sm); padding: var(--spacing-sm) var(--spacing-md); border: 1px solid var(--sdk-border-color-lighter, var(--sdk-border-color)); border-radius: var(--radius-sm); background: var(--sdk-fill-color-lighter, var(--sdk-bg-color)); }
+.policy-entry-draft-bar-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--spacing-xs); font-size: var(--text-sm, 13px); }
+.policy-entry-draft-bar.is-revoke { border-color: var(--sdk-color-warning-light-5, var(--sdk-color-warning)); }
 .policy-dialog-extra { display: grid; gap: var(--spacing-sm); grid-template-columns: 1fr 1fr; }
 .policy-check-list { border: 1px solid var(--sdk-border-color-lighter); border-radius: var(--radius-md); display: flex; flex-direction: column; max-height: 320px; overflow: auto; }
 .policy-check-row { align-items: center; cursor: pointer; display: flex; gap: var(--spacing-sm); padding: var(--spacing-sm) var(--spacing-md); }
@@ -818,15 +826,6 @@
             {{ t("detail.draftImpact", draftDiff) }}
           </span>
           <template v-if="hasObjectGrants">
-            <sdk-button
-              size="small"
-              :type="pendingItems.length > 0 ? 'warning' : 'default'"
-              plain
-              data-action="open-pending-grants"
-              @click="openPendingDialog"
-            >
-              {{ t("detail.pendingEntry", { count: pendingItems.length }) }}
-            </sdk-button>
             <a class="policy-header-link" :href="inspectHref" data-action="inspect-access-link">
               {{ t("detail.inspectLink") }}
             </a>
@@ -995,29 +994,237 @@
 
                   <template v-if="activeTabDef.key === 'entry'">
                     <div class="policy-table-toolbar">
-                      <span class="policy-toolbar-spacer"></span>
                       <sdk-button
                         size="small"
-                        type="primary"
-                        plain
-                        data-action="open-entry-grant-preview"
-                        @click="openEntryGrantPreview"
+                        :disabled="entryOptions.length === 0"
+                        data-action="entry-select-all"
+                        @click="selectAllEntries"
                       >
-                        {{ t("detail.addEntries") }}
+                        {{ t("detail.entrySelectAll") }}
                       </sdk-button>
+                      <sdk-button
+                        size="small"
+                        :disabled="selectedEntrySet.size === 0"
+                        data-action="entry-clear-all"
+                        @click="clearAllEntries"
+                      >
+                        {{ t("detail.entryClearAll") }}
+                      </sdk-button>
+                      <span class="policy-toolbar-spacer"></span>
+                      <sdk-tag size="small" type="info" effect="plain">
+                        {{ t("detail.entrySelected", entryStats) }}
+                      </sdk-tag>
                     </div>
-                    <div v-if="grantedEntries.length > 0" class="policy-entry-groups">
-                      <section v-for="group in visibleEntryGroups" :key="group.label" class="policy-entry-group">
-                        <h3 class="policy-entry-group-title">{{ group.label }}</h3>
-                        <div v-for="option in entriesInGroup(group)" :key="option.value" class="policy-entry-row">
-                          <span class="policy-entry-name">{{ option.label }}</span>
-                          <sdk-button size="small" text type="danger" @click="openEntryRevoke(option)">
-                            {{ t("detail.remove") }}
-                          </sdk-button>
+
+                    <div v-if="entryAppGroups.length > 1" class="policy-group-bar" data-entry-app-presets>
+                      <span class="policy-group-bar-label">{{ t("detail.entryAppPresets") }}</span>
+                      <div class="policy-group-chips">
+                        <button
+                          v-for="app in entryAppGroups"
+                          :key="app.label"
+                          type="button"
+                          class="policy-group-chip"
+                          :class="{ 'is-all': app.allSelected, 'is-partial': app.partialSelected }"
+                          :data-entry-app-preset="app.label"
+                          @click="toggleEntryAppGroup(app, !app.allSelected)"
+                        >
+                          <span class="policy-group-chip-name">{{ app.label }}</span>
+                          <span class="policy-group-chip-count">{{ app.selectedCount }}/{{ app.totalCount }}</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div
+                      v-if="newlyCheckedEntryIds.length > 0 && broughtCompanionObjects.length > 0"
+                      class="policy-entry-draft-bar"
+                      data-section="entry-brought-summary"
+                    >
+                      <div class="policy-entry-draft-bar-head">
+                        <span>{{ t("detail.entryBroughtSummary", { count: broughtGrantedCount }) }}</span>
+                        <sdk-button
+                          size="small"
+                          text
+                          type="primary"
+                          data-action="toggle-brought-objects"
+                          @click="broughtExpanded = !broughtExpanded"
+                        >
+                          {{ broughtExpanded ? t("detail.entryBroughtCollapse") : t("detail.entryBroughtExpand") }}
+                        </sdk-button>
+                      </div>
+                      <div v-if="broughtExpanded" class="policy-access-list" data-brought-objects-list>
+                        <div
+                          v-for="item in broughtCompanionObjects"
+                          :key="item.key"
+                          class="policy-access-row"
+                          :data-brought-object="item.key"
+                        >
+                          <div class="policy-access-row-main">
+                            <div class="policy-access-row-title">
+                              <sdk-checkbox
+                                v-if="item.grantable"
+                                :model-value="item.checked"
+                                :data-brought-check="item.key"
+                                @update:model-value="(val) => toggleBroughtObject(item, Boolean(val))"
+                              ></sdk-checkbox>
+                              <sdk-tag size="small" type="info" effect="plain">{{ item.kindLabel }}</sdk-tag>
+                              <strong>{{ item.label }}</strong>
+                            </div>
+                            <div class="policy-card-actions">
+                              <sdk-tag v-if="item.fixedByDistribution" size="small" type="info" effect="plain" data-tag="distribution-fixed">
+                                {{ t("detail.entryGrantFixedByDistribution") }}
+                              </sdk-tag>
+                              <sdk-tag v-if="item.workflowAuthorized" size="small" type="warning" effect="plain" data-tag="workflow-authorized">
+                                {{ t("detail.entryGrantWorkflowAuthorized") }}
+                              </sdk-tag>
+                              <sdk-tag v-if="item.alreadyGranted" size="small" type="success" effect="plain" data-tag="already-granted">
+                                {{ t("detail.entryGrantAlreadyGranted") }}
+                              </sdk-tag>
+                            </div>
+                          </div>
+                          <p v-if="item.restriction" class="policy-access-row-meta">{{ item.restriction }}</p>
+                          <div v-if="item.workflowSteps && item.workflowSteps.length > 0" class="policy-access-row-meta">
+                            <span v-for="(ws, wIdx) in item.workflowSteps" :key="wIdx">
+                              {{ t("detail.entryGrantWorkflowStep", { workflow: ws.workflowName, version: ws.version, step: ws.stepNo }) }}
+                            </span>
+                          </div>
+                          <div v-if="item.existingScopes && item.existingScopes.length > 0" class="policy-access-row-meta">
+                            <sdk-tag v-for="(sc, scIdx) in item.existingScopes" :key="scIdx" size="small" effect="plain">
+                              {{ formatGrantScope(sc) }}
+                            </sdk-tag>
+                          </div>
+                          <div v-if="item.grantable && item.requiresScope && item.checked" class="policy-scope-editor">
+                            <sdk-select
+                              class="policy-scope-select"
+                              size="small"
+                              :model-value="item.actionScope.scopeKind"
+                              @update:model-value="(val) => updateBroughtActionScope(item.id, { scopeKind: val })"
+                            >
+                              <sdk-option
+                                v-for="opt in scopeKindOptions"
+                                :key="opt.value"
+                                :label="opt.label"
+                                :value="opt.value"
+                              ></sdk-option>
+                            </sdk-select>
+                            <template v-if="isRelativeScope(item.actionScope.scopeKind)">
+                              <sdk-input
+                                class="policy-scope-input"
+                                size="small"
+                                :model-value="item.actionScope.className"
+                                :placeholder="t('detail.scopeClassPlaceholder')"
+                                @update:model-value="(val) => updateBroughtActionScope(item.id, { className: val })"
+                              ></sdk-input>
+                              <sdk-input
+                                class="policy-scope-input"
+                                size="small"
+                                :model-value="item.actionScope.field"
+                                :placeholder="t('detail.scopeFieldPlaceholder')"
+                                @update:model-value="(val) => updateBroughtActionScope(item.id, { field: val })"
+                              ></sdk-input>
+                            </template>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div
+                      v-if="removedEntryIds.length > 0"
+                      class="policy-entry-draft-bar is-revoke"
+                      data-section="entry-revoke-summary"
+                    >
+                      <div class="policy-entry-draft-bar-head">
+                        <span>
+                          {{
+                            draftRevokedItems.length > 0
+                              ? t("detail.entryRevokeSummary", {
+                                  entries: removedEntryIds.length,
+                                  objects: draftRevokedItems.length,
+                                  names: draftRevokedItems.map((item) => item.label).join("、"),
+                                })
+                              : t("detail.entryRevokeSummaryNoObjects", { entries: removedEntryIds.length })
+                          }}
+                        </span>
+                        <sdk-button
+                          size="small"
+                          text
+                          type="primary"
+                          data-action="undo-entry-revoke"
+                          @click="undoEntryRevoke"
+                        >
+                          {{ t("detail.entryUndo") }}
+                        </sdk-button>
+                      </div>
+                    </div>
+
+                    <div v-if="entryAppGroups.length > 0" class="policy-entry-tree" data-entry-tree>
+                      <section
+                        v-for="group in entryAppGroups"
+                        :key="group.label"
+                        class="policy-entry-group"
+                        :data-entry-app-group="group.label"
+                      >
+                        <header class="policy-entry-group-head">
+                          <sdk-checkbox
+                            :model-value="group.allSelected"
+                            :indeterminate="group.partialSelected"
+                            :data-entry-app-check="group.label"
+                            @update:model-value="(val) => toggleEntryAppGroup(group, Boolean(val))"
+                          >
+                            <strong>{{ group.label }}</strong>
+                          </sdk-checkbox>
+                          <span class="policy-entry-group-count">{{ group.selectedCount }} / {{ group.totalCount }}</span>
+                        </header>
+                        <div
+                          v-for="option in group.options"
+                          :key="option.value"
+                          class="policy-entry-row"
+                          :data-entry-row="option.value"
+                        >
+                          <sdk-checkbox
+                            :model-value="selectedEntrySet.has(option.value)"
+                            :title="entryTechnicalId(option)"
+                            :data-entry-check="option.value"
+                            @update:model-value="(val) => toggleEntry(option.value, Boolean(val))"
+                          >
+                            {{ option.label }}
+                          </sdk-checkbox>
+                          <div
+                            v-if="selectedEntrySet.has(option.value) && entryGapInfo(option.value)"
+                            class="policy-entry-gap-meta"
+                            :data-entry-gap="option.value"
+                          >
+                            <span
+                              v-if="entryGapInfo(option.value).missingCount > 0"
+                              class="policy-entry-gap-warn"
+                              :title="entryGapInfo(option.value).fullMissingNames"
+                            >
+                              {{
+                                t("detail.entryUsageGap", {
+                                  used: entryGapInfo(option.value).usedCount,
+                                  missing: entryGapInfo(option.value).missingCount,
+                                  names: entryGapInfo(option.value).shortMissingNames,
+                                })
+                              }}
+                            </span>
+                            <span v-else>
+                              {{ t("detail.entryUsageComplete", { used: entryGapInfo(option.value).usedCount }) }}
+                            </span>
+                            <sdk-button
+                              v-if="entryGapInfo(option.value).canFill"
+                              size="small"
+                              type="primary"
+                              plain
+                              :loading="fillingEntryId === option.value"
+                              :data-entry-fill="option.value"
+                              @click="fillEntryGap(option.value)"
+                            >
+                              {{ t("detail.entryFill") }}
+                            </sdk-button>
+                          </div>
                         </div>
                       </section>
                     </div>
-                    <sdk-empty v-else :description="t('detail.noEntriesGranted')"></sdk-empty>
+                    <sdk-empty v-else :description="t('detail.noEntriesAvailable')"></sdk-empty>
                   </template>
 
                   <template v-else>
@@ -1294,360 +1501,5 @@
       </template>
     </projection>
 
-    <sdk-dialog
-      :model-value="revokeOpen"
-      :title="revokeEntry ? t('detail.removeEntryTitle', { entry: revokeEntry.label }) : ''"
-      width="640px"
-      @update:model-value="revokeOpen = $event"
-    >
-      <div>
-        <p>{{ t("detail.removeEntryImpact", { roles: revokeImpact.roleCount, users: revokeImpact.userCount }) }}</p>
-        <p>{{ t("detail.removeEntryObjectsHint") }}</p>
-        <div v-if="revokeCandidates.length > 0" class="policy-check-list">
-          <label v-for="item in revokeCandidates" :key="revokeCandidateKey(item)" class="policy-check-row">
-            <sdk-checkbox
-              :model-value="revokeCheckedSet.has(revokeCandidateKey(item))"
-              @update:model-value="(val) => toggleRevokeCandidate(revokeCandidateKey(item), val)"
-            ></sdk-checkbox>
-            <span>{{ item.label }}</span>
-          </label>
-        </div>
-        <p v-else>{{ t("detail.removeEntryNoObjects") }}</p>
-      </div>
-      <template #footer>
-        <sdk-button @click="revokeOpen = false">{{ t("detail.cancel") }}</sdk-button>
-        <sdk-button type="danger" :loading="revokeSubmitting" @click="confirmEntryRevoke">{{ t("detail.confirmRemoveEntry") }}</sdk-button>
-      </template>
-    </sdk-dialog>
-
-    <sdk-dialog
-      :model-value="pendingOpen"
-      :title="t('detail.pendingTitle')"
-      :before-close="closePendingDialog"
-      width="720px"
-      destroy-on-close
-    >
-      <div class="policy-preview-dialog-body" data-dialog="pending-grants">
-        <p class="policy-card-hint">{{ t("detail.pendingHint") }}</p>
-
-        <div class="policy-pending-toolbar">
-          <sdk-tag size="small" :type="pendingItems.length > 0 ? 'warning' : 'info'" effect="plain">
-            {{ t("detail.pendingCount", { count: pendingItems.length }) }}
-          </sdk-tag>
-          <div class="policy-card-actions">
-            <sdk-button
-              v-if="pendingCanManage && pendingSelectedIds.length > 0"
-              size="small"
-              type="primary"
-              :loading="pendingResolving"
-              data-action="pending-batch-confirm"
-              @click="resolveSelectedPending(true)"
-            >
-              {{ t("detail.pendingBatchConfirm", { count: pendingSelectedIds.length }) }}
-            </sdk-button>
-            <sdk-button
-              v-if="pendingCanManage && pendingSelectedIds.length > 0"
-              size="small"
-              :loading="pendingResolving"
-              data-action="pending-batch-ignore"
-              @click="resolveSelectedPending(false)"
-            >
-              {{ t("detail.pendingBatchIgnore", { count: pendingSelectedIds.length }) }}
-            </sdk-button>
-            <sdk-button
-              size="small"
-              :loading="pendingLoading"
-              data-action="pending-refresh"
-              @click="loadPendingGrants"
-            >
-              {{ t("detail.pendingRefresh") }}
-            </sdk-button>
-          </div>
-        </div>
-
-        <sdk-alert
-          v-if="pendingData && !pendingCanManage"
-          type="info"
-          :closable="false"
-          show-icon
-          :title="t('detail.pendingReadOnlyNotice')"
-          data-pending-readonly
-        ></sdk-alert>
-
-        <div v-if="pendingRoleNames.length > 0" class="policy-access-row-meta" data-pending-roles>
-          <span>{{ t("detail.pendingRoleImpact", { roles: pendingRoleNames.join(", ") }) }}</span>
-        </div>
-
-        <sdk-alert v-if="pendingError" type="error" :closable="false" show-icon :title="pendingError"></sdk-alert>
-
-        <p v-if="pendingLoading && !pendingData" class="policy-detail-note">{{ t("detail.pendingLoading") }}</p>
-        <div v-else-if="pendingItems.length > 0" class="policy-access-list">
-          <div v-for="item in pendingItems" :key="item.id" class="policy-access-row" :data-pending-id="item.id">
-            <div class="policy-access-row-main">
-              <div class="policy-access-row-title">
-                <sdk-checkbox
-                  v-if="pendingCanManage"
-                  :model-value="pendingSelectedSet.has(item.id)"
-                  @update:model-value="(val) => togglePendingSelection(item.id, val)"
-                ></sdk-checkbox>
-                <sdk-tag size="small" type="info" effect="plain">{{ item.kindLabel }}</sdk-tag>
-                <sdk-tag size="small" effect="plain">{{ item.verbLabel }}</sdk-tag>
-                <strong>{{ item.label }}</strong>
-              </div>
-              <div class="policy-card-actions">
-                <sdk-button
-                  size="small"
-                  type="primary"
-                  plain
-                  :disabled="!pendingCanManage || pendingResolving"
-                  :data-pending-confirm="item.id"
-                  @click="resolvePendingItems([item], true)"
-                >
-                  {{ t("detail.pendingConfirm") }}
-                </sdk-button>
-                <sdk-button
-                  size="small"
-                  :disabled="!pendingCanManage || pendingResolving"
-                  :data-pending-ignore="item.id"
-                  @click="resolvePendingItems([item], false)"
-                >
-                  {{ t("detail.pendingIgnore") }}
-                </sdk-button>
-              </div>
-            </div>
-            <div class="policy-access-row-meta">
-              <span v-if="item.entryId">{{ t("detail.pendingEntryLabel", { entry: item.entryId }) }}</span>
-              <span>{{ t("detail.pendingSourceLabel", { source: item.source }) }}</span>
-              <span v-if="item.scope">{{ formatGrantScope(item.scope) }}</span>
-            </div>
-            <div
-              v-if="pendingCanManage && item.kind === 'ACTION' && item.verb === 'EXECUTE' && pendingScopes[item.id]"
-              class="policy-scope-editor"
-            >
-              <sdk-select
-                class="policy-scope-select"
-                size="small"
-                :model-value="pendingScopes[item.id].kind"
-                @update:model-value="(val) => setPendingScopeField(item.id, 'kind', val)"
-              >
-                <sdk-option
-                  v-for="opt in scopeKindOptions"
-                  :key="opt.value"
-                  :label="opt.label"
-                  :value="opt.value"
-                ></sdk-option>
-              </sdk-select>
-              <template v-if="isRelativeScope(pendingScopes[item.id].kind)">
-                <sdk-input
-                  class="policy-scope-input"
-                  size="small"
-                  :model-value="pendingScopes[item.id].className"
-                  :placeholder="t('detail.scopeClassPlaceholder')"
-                  @update:model-value="(val) => setPendingScopeField(item.id, 'className', val)"
-                ></sdk-input>
-                <sdk-input
-                  class="policy-scope-input"
-                  size="small"
-                  :model-value="pendingScopes[item.id].field"
-                  :placeholder="t('detail.scopeFieldPlaceholder')"
-                  @update:model-value="(val) => setPendingScopeField(item.id, 'field', val)"
-                ></sdk-input>
-              </template>
-            </div>
-          </div>
-        </div>
-        <sdk-empty v-else :description="t('detail.pendingEmpty')"></sdk-empty>
-      </div>
-    </sdk-dialog>
-
-    <sdk-dialog
-      :model-value="entryPreviewOpen"
-      :title="t('detail.entryGrantPreviewTitle')"
-      :before-close="closeEntryPreview"
-      width="760px"
-      destroy-on-close
-    >
-      <div class="policy-preview-dialog-body" data-dialog="entry-grant-preview">
-        <p class="policy-card-hint">{{ t("detail.entryGrantPreviewHint") }}</p>
-
-        <div class="policy-group-bar">
-          <span class="policy-group-bar-label">{{ t("detail.entryGrantSelectEntries") }}</span>
-          <div v-if="entryAppGroups.length > 0" class="policy-group-chips">
-            <button
-              v-for="app in entryAppGroups"
-              :key="app.label"
-              type="button"
-              class="policy-group-chip"
-              :class="{ 'is-all': previewAppAllSelected(app) }"
-              @click="togglePreviewAppGroup(app)"
-            >
-              <span class="policy-group-chip-name">{{ app.label }}</span>
-            </button>
-          </div>
-          <div class="policy-preview-entry-grid">
-            <sdk-checkbox
-              v-for="opt in entryOptions"
-              :key="String(opt.value)"
-              :model-value="entryPreviewSelectedSet.has(String(opt.value))"
-              :title="entryTechnicalId(opt)"
-              @update:model-value="(val) => togglePreviewEntryId(String(opt.value), val)"
-            >
-              <span class="policy-preview-entry-text">
-                <span class="policy-preview-entry-label">{{ opt.label }}</span>
-                <span v-if="entryTechnicalId(opt) !== opt.label" class="policy-preview-entry-id">{{ entryTechnicalId(opt) }}</span>
-              </span>
-            </sdk-checkbox>
-          </div>
-          <div class="policy-card-actions">
-            <sdk-button
-              size="small"
-              type="primary"
-              plain
-              :loading="entryPreviewLoading"
-              data-action="run-entry-grant-preview"
-              @click="runEntryGrantPreview"
-            >
-              {{ entryPreviewLoading ? t("detail.entryGrantPreviewing") : t("detail.entryGrantPreviewRun") }}
-            </sdk-button>
-          </div>
-        </div>
-
-        <sdk-alert
-          v-if="entryPreviewError"
-          type="error"
-          :closable="false"
-          show-icon
-          :title="entryPreviewError"
-        ></sdk-alert>
-
-        <template v-if="entryPreviewData">
-          <sdk-alert
-            type="info"
-            :closable="false"
-            show-icon
-            :title="
-              previewRoleNames.length > 0
-                ? t('detail.entryGrantRoleImpact', { roles: previewRoleNames.join(', ') })
-                : t('detail.entryGrantNoRoles')
-            "
-            data-preview-role-impact
-          ></sdk-alert>
-
-          <div class="policy-access-row-main">
-            <strong>{{ t("detail.entryGrantCandidatesTitle") }}</strong>
-            <span class="policy-access-row-meta">
-              {{
-                t("detail.entryGrantSummary", {
-                  entries: entryPreviewData.summary.entryCount,
-                  candidates: entryPreviewData.summary.candidateCount,
-                  grantable: entryPreviewData.summary.grantableCount,
-                })
-              }}
-            </span>
-          </div>
-
-          <div v-if="entryPreviewData.candidates.length > 0" class="policy-access-list">
-            <div
-              v-for="cand in entryPreviewData.candidates"
-              :key="candidateKey(cand)"
-              class="policy-access-row"
-              :data-preview-candidate="candidateKey(cand)"
-            >
-              <div class="policy-access-row-main">
-                <div class="policy-access-row-title">
-                  <sdk-checkbox
-                    v-if="cand.grantable || cand.restriction"
-                    :disabled="!cand.grantable"
-                    :model-value="Boolean(previewCandidateChecked[candidateKey(cand)])"
-                    :data-preview-check="candidateKey(cand)"
-                    @update:model-value="(val) => setPreviewCandidateChecked(cand, val)"
-                  ></sdk-checkbox>
-                  <sdk-tag size="small" type="info" effect="plain">{{ cand.kindLabel }}</sdk-tag>
-                  <sdk-tag size="small" effect="plain">{{ cand.verbLabel }}</sdk-tag>
-                  <strong>{{ cand.label }}</strong>
-                </div>
-                <div class="policy-card-actions">
-                  <sdk-tag v-if="cand.fixedByDistribution" size="small" type="info" effect="plain" data-tag="distribution-fixed">
-                    {{ t("detail.entryGrantFixedByDistribution") }}
-                  </sdk-tag>
-                  <sdk-tag v-if="cand.workflowAuthorized" size="small" type="warning" effect="plain" data-tag="workflow-authorized">
-                    {{ t("detail.entryGrantWorkflowAuthorized") }}
-                  </sdk-tag>
-                  <sdk-tag v-if="cand.alreadyGranted" size="small" type="success" effect="plain" data-tag="already-granted">
-                    {{ t("detail.entryGrantAlreadyGranted") }}
-                  </sdk-tag>
-                </div>
-              </div>
-
-              <p v-if="cand.restriction" class="policy-access-row-meta">{{ cand.restriction }}</p>
-              <div v-if="cand.workflowSteps && cand.workflowSteps.length > 0" class="policy-access-row-meta">
-                <span v-for="(ws, wIdx) in cand.workflowSteps" :key="wIdx">
-                  {{ t("detail.entryGrantWorkflowStep", { workflow: ws.workflowName, version: ws.version, step: ws.stepNo }) }}
-                </span>
-              </div>
-
-              <div v-if="cand.existingScopes && cand.existingScopes.length > 0" class="policy-access-row-meta">
-                <sdk-tag v-for="(sc, scIdx) in cand.existingScopes" :key="scIdx" size="small" effect="plain">
-                  {{ formatGrantScope(sc) }}
-                </sdk-tag>
-              </div>
-
-              <div
-                v-if="cand.grantable && cand.requiresScope && previewCandidateChecked[candidateKey(cand)] && previewCandidateScopes[candidateKey(cand)]"
-                class="policy-scope-editor"
-              >
-                <sdk-select
-                  class="policy-scope-select"
-                  size="small"
-                  :model-value="previewCandidateScopes[candidateKey(cand)].kind"
-                  @update:model-value="(val) => setPreviewCandidateScopeField(cand, 'kind', val)"
-                >
-                  <sdk-option
-                    v-for="opt in scopeKindOptions"
-                    :key="opt.value"
-                    :label="opt.label"
-                    :value="opt.value"
-                  ></sdk-option>
-                </sdk-select>
-                <template v-if="isRelativeScope(previewCandidateScopes[candidateKey(cand)].kind)">
-                  <sdk-input
-                    class="policy-scope-input"
-                    size="small"
-                    :model-value="previewCandidateScopes[candidateKey(cand)].className"
-                    :placeholder="t('detail.scopeClassPlaceholder')"
-                    @update:model-value="(val) => setPreviewCandidateScopeField(cand, 'className', val)"
-                  ></sdk-input>
-                  <sdk-input
-                    class="policy-scope-input"
-                    size="small"
-                    :model-value="previewCandidateScopes[candidateKey(cand)].field"
-                    :placeholder="t('detail.scopeFieldPlaceholder')"
-                    @update:model-value="(val) => setPreviewCandidateScopeField(cand, 'field', val)"
-                  ></sdk-input>
-                </template>
-              </div>
-            </div>
-          </div>
-          <sdk-empty v-else :description="t('detail.entryGrantNoCandidates')"></sdk-empty>
-        </template>
-      </div>
-
-      <template #footer>
-        <div class="policy-preview-footer">
-          <sdk-button :disabled="entryPreviewSubmitting" @click="closeEntryPreview">
-            {{ t("detail.entryGrantCancel") }}
-          </sdk-button>
-          <sdk-button
-            type="primary"
-            :disabled="!entryPreviewData || entryPreviewLoading"
-            :loading="entryPreviewSubmitting"
-            data-action="submit-entry-grant-preview"
-            @click="submitEntryGrantPreview"
-          >
-            {{ entryPreviewSubmitting ? t("detail.entryGrantSubmitting") : t("detail.entryGrantSubmit") }}
-          </sdk-button>
-        </div>
-      </template>
-    </sdk-dialog>
   </section>
 </div>

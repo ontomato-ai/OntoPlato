@@ -690,8 +690,11 @@ public class ApplicationCatalog {
             var usedGroups = new HashSet<>(uses.stream().map(ApplicationPanelUse::groupKey).toList());
             groups = groups.stream().filter(group -> usedGroups.contains(group.key())).toList();
         }
-        if (view == CatalogueView.ENTRY_ROWS)
-            return JSONObject.of("panelUses", uses, "groups", groups, "canEditEntries", canEditEntries(app, maintain));
+        if (view == CatalogueView.ENTRY_ROWS) {
+            var copy = GovernancePanelCopy.of(locale != null ? locale.toLanguageTag() : "en");
+            return JSONObject.of("panelUses", uses, "groups", groups, "canEditEntries", canEditEntries(app, maintain),
+                "entryAdmissions", access.entryAdmissions(subject.actor.domainId(), id, uses, copy));
+        }
 
         JSONObject result;
         if (entriesOnly) {
@@ -702,6 +705,12 @@ public class ApplicationCatalog {
                 ? principals.principalNames(subject.actor.domainId(), List.of(ownerId))
                 : Map.<String, String>of();
             result = catalogueSummary(app, maintain, uses.size(), ownerNames, locale);
+            boolean canReadPolicies = access.canReadPolicies(subject.context());
+            result.put("canReadPolicies", canReadPolicies);
+            if (canReadPolicies) {
+                var domainPolicyId = access.domainPolicyId(subject.actor.domainId());
+                if (domainPolicyId != null) result.put("domainPolicyId", domainPolicyId);
+            }
         }
         if (!entriesOnly && includePlatformAgentsInChat(app) != null)
             result.put("includePlatformAgentsInChat", includePlatformAgentsInChat(app));
@@ -1477,18 +1486,6 @@ public class ApplicationCatalog {
         return !panelManaged(app);
     }
 
-    public void requestDomainEntryOpening(String id, String entryKey, boolean open, User user) {
-        transactions.executeWithoutResult(tx -> {
-            lockCatalog();
-            var apps = all();
-            var app = require(apps, id);
-            requireDomainMaintainer(app, user);
-            if (actualEntries(app, new BuiltinPageKeys(apps)).stream().noneMatch(use -> entryKey.equals(use.id())))
-                throw entryNotFound();
-            access.requestDomainEntryOpening(user, ApplicationEntryEvents.entryId(id, entryKey), open);
-        });
-    }
-
     public JSONObject resolveEntry(String path, User user) {
         return resolveEntryByPath(path, new ApplicationSubject(user), false);
     }
@@ -1783,10 +1780,10 @@ public class ApplicationCatalog {
                     .filter(key -> !useIds.contains(key)).toList();
                 if (!removed.isEmpty()) access.retireEntries(user.getDomainId(), entryTargets(id, removed));
             }
-            var changeSequences = ApplicationEntryEvents.append(db, user.getDomainId(), user.getId(),
+            ApplicationEntryEvents.append(db, user.getDomainId(), user.getId(),
                 old == null ? Map.of() : ApplicationEntryEvents.roots(old), ApplicationEntryEvents.roots(stored));
             var openingAccess = openingIds.isEmpty() ? EntryOpeningResult.empty()
-                : access.initialOpenEntries(subject.context(), openingIds, candidates, changeSequences);
+                : access.initialOpenEntries(subject.context(), openingIds, candidates);
             return JSONObject.of("applicationId", id, "entry", entry, "panelUses", uses, "openingAccess", openingAccess);
         });
     }

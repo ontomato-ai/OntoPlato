@@ -5,7 +5,9 @@ import io.ontomato.dataengine.applications.ApplicationCatalog;
 import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.OwnerRefusal;
+import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
+import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.Create;
@@ -320,13 +322,15 @@ public class ModelSettingsController {
   }
 
   @Bean
-  WorkbenchPanelRead agentDefinitionPanelCreateForm(AuthorizationService authorization, AgentExecutionSettings execution,
-      ChatModelChoices choices) {
+  WorkbenchPanelRead agentDefinitionPanelCreateForm(AuthorizationService authorization, AuthorizationPolicies policies,
+      AgentExecutionSettings execution, ChatModelChoices choices) {
     return new WorkbenchPanelRead("platform:AgentDefinition", "createForm", (subject, parameters) -> {
       var create = authorization.decide(subject, new Create(Kind.AGENT));
       if (!create.allowed()) throw new AgentHttpException(403, create.code(), create.reason());
+      var copy = GovernancePanelCopy.of(LocaleContextHolder.getLocale().toLanguageTag());
       var facts = JSONObject.of("canSetExecutionUser", subject.roles().administrator(),
-          "modelChoices", modelChoices(choices, subject, formSelection(parameters.get("modelSelection"), "modelSelection")));
+          "modelChoices", modelChoices(choices, subject, formSelection(parameters.get("modelSelection"), "modelSelection")),
+          "firstPublicationOptions", policies.firstPublicationOptions(subject, copy));
       addAgentFormValidation(facts, subject, parameters, execution);
       return facts;
     });

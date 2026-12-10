@@ -383,8 +383,10 @@ class MetricViewPanelEndpointTest {
     MetricView saved = displayMetric();
     when(metricViewService.save(any(), eq("en"), any(Selection.class))).thenReturn(saved);
     when(metricViewService.save(any(), eq("en"))).thenReturn(saved);
-    when(authorizationPolicies.objectPolicyCandidates("domain"))
-        .thenReturn(List.of(new ObjectPolicyCandidate("pol-1", "Finance Team")));
+    var candidates = List.of(new ObjectPolicyCandidate("pol-1", "Finance Team"));
+    when(authorizationPolicies.firstPublicationOptions(any(), any())).thenReturn(
+        new io.ontomato.dataengine.service.authorization.AuthorizationPolicies.FirstPublicationOptions(
+            Audience.self, "Access scope", "Help", "Policy", "No policies", true, List.of(), candidates));
     stubSubjects();
 
     // Domain scope with stale policyId normalizes cleanly to Selection(domain, null).
@@ -392,13 +394,28 @@ class MetricViewPanelEndpointTest {
         {"name":"Revenue","status":"PUBLISHED","publicationAccess":{"kind":"domain","policyId":"stale-id"},"function":{"name":"calc","operation":"OPERATION_READ"}}""");
     assertTrue(domainResp.getBooleanValue("success"));
     verify(metricViewService).save(any(), eq("en"), eq(new Selection(Audience.domain, null)));
-    verify(authorizationPolicies, never()).objectPolicyCandidates(anyString());
 
     // Policy scope within candidates forwards Selection(policy, policyId).
     JSONObject policyResp = perform("/metricView/save", """
         {"name":"Revenue","status":"PUBLISHED","publicationAccess":{"kind":"policy","policyId":"pol-1"},"function":{"name":"calc","operation":"OPERATION_READ"}}""");
     assertTrue(policyResp.getBooleanValue("success"));
     verify(metricViewService).save(any(), eq("en"), eq(new Selection(Audience.policy, "pol-1")));
+
+    // Non-policy-manager submitting policy is refused at the boundary.
+    clearInvocations(metricViewService);
+    when(authorizationPolicies.firstPublicationOptions(any(), any())).thenReturn(
+        new io.ontomato.dataengine.service.authorization.AuthorizationPolicies.FirstPublicationOptions(
+            Audience.self, "Access scope", "Help", "Policy", "No policies", false, List.of(), List.of()));
+    JSONObject forbiddenPolicy = perform("/metricView/save", """
+        {"name":"Revenue","status":"PUBLISHED","publicationAccess":{"kind":"policy","policyId":"pol-1"},"function":{"name":"calc","operation":"OPERATION_READ"}}""");
+    assertFalse(forbiddenPolicy.getBooleanValue("success"));
+    assertEquals("FIRST_PUBLICATION_POLICY_FORBIDDEN", forbiddenPolicy.getString("code"));
+    verify(metricViewService, never()).save(any(), anyString(), any());
+
+    // Restore policy manager capability for remaining validation assertions.
+    when(authorizationPolicies.firstPublicationOptions(any(), any())).thenReturn(
+        new io.ontomato.dataengine.service.authorization.AuthorizationPolicies.FirstPublicationOptions(
+            Audience.self, "Access scope", "Help", "Policy", "No policies", true, List.of(), candidates));
 
     // Policy outside domain object-policy candidates is rejected on /publicationAccess/policyId via the shared validator.
     clearInvocations(metricViewService);

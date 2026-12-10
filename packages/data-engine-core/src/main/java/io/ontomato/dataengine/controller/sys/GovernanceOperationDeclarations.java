@@ -146,24 +146,13 @@ public final class GovernanceOperationDeclarations {
                         "PERMISSION_POLICY_DELETE_FAILED", "deleteRecord", "deleted",
                         impact("deletePermissionPolicyImpact"), types(POLICY, ROLE))
                         .fluentPut("availability", availability("refusal", "deleteRefusal")),
-                special(POLICY, "permissionPolicies.previewEntryGrant", "policy", AuthorizationPolicies.READ,
-                        schema(of("entryIds", array(ID)), "entryIds"),
-                        "Java authorization owns entry roots, existing grants, workflow action references and grant restrictions; Java governance owns policy usage and role names; Workbench owns object-detail mappings, panel dependencies and the product catalog labels and distribution facts for grant candidates."),
-                policyWrite(POLICY, "permissionPolicies.grantEntries", target("policy"), policyGrantInput(false),
-                        policyCounts("grantedEntryCount", "grantedObjectCount"), "entries:grant", TARGET_ID),
-                special(POLICY, "permissionPolicies.previewEntryRevoke", "policy", AuthorizationPolicies.READ,
-                        schema(of("entryId", ID), "entryId"),
-                        "Java authorization owns entry roots and existing grants and Java governance owns policy usage counts and roles; Workbench owns object-detail mappings and panel dependencies needed to determine which grants are still used by other entries."),
-                policyWrite(POLICY, "permissionPolicies.revokeEntries", target("policy"), policyGrantInput(false),
-                        policyCounts("revokedEntryCount", "revokedObjectCount"), "entries:revoke", TARGET_ID),
-                special(POLICY, "permissionPolicies.listPending", "policy", AuthorizationPolicies.READ, EMPTY,
-                        "Java authorization owns pending grants and change admission and Java governance owns policy usage and role names; Workbench owns the product catalog labels for the pending targets."),
-                operation(POLICY, "permissionPolicies.listPendingSummary", "action", "read", NO_TARGET,
-                        AuthorizationPolicies.READ, EMPTY, JSON_RESULT)
-                        .fluentPut("request", request(POLICY.path("pending/summary"), "PERMISSION_POLICY_PENDING_UNAVAILABLE",
-                                "listPendingGrants").fluentPut("dataSchema", pendingSummary())),
-                policyWrite(POLICY, "permissionPolicies.resolvePending", target("policy"), pendingResolutions(),
-                        schema(of("policyId", ID, "resolvedCount", COUNT), "policyId", "resolvedCount"), "pending:resolve", TARGET_ID),
+                action(POLICY, "permissionPolicies.fillEntryGaps", target("policy"), AuthorizationPolicies.CHANGE,
+                        fillEntryGapsInput(), fillEntryGapsResult())
+                        .fluentPut("record", record(POLICY))
+                        .fluentPut("call", of("name", "permissionPolicies.fillEntryGaps",
+                                "refusalCode", "POLICY_GRANT_WRITE_REFUSED"))
+                        .fluentPut("result", result(POLICY_DEPENDENTS, identity(TARGET_ID, POLICY))
+                                .fluentPut("fields", List.of("policyId", "entryId", "grantedObjectCount"))),
                 action(POLICY, "permissionPolicies.changeObjectPermission", NO_TARGET, AuthorizationPolicies.CHANGE,
                         changeObjectPermissionInput(), changeObjectPermissionResult())
                         .fluentPut("call", of("name", "permissionPolicies.changeObjectPermission",

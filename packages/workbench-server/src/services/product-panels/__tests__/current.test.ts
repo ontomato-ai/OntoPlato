@@ -32,14 +32,13 @@ vi.mock("../../../utils/backend-client", async original => ({
       return { text: JSON.stringify(objectDecisions(body, mocks.decide)) };
     if (endpoint === "object-authorization-first-publication") {
       mocks.publish(body);
-      return { text: JSON.stringify({ status: "granted" }) };
+      return { text: JSON.stringify({ granted: true }) };
     }
     throw new Error(`Unexpected backend endpoint: ${endpoint}`);
   },
 }));
 vi.mock("../../app-builder/access", () => ({ assertAppBuilderAccess: async () => undefined }));
 vi.mock("../definition-stream", () => ({ notifyProductDefinitionChanged: mocks.notify }));
-vi.mock("../entry-dependency-publication", () => ({ deliverEntryDependencyPublications: vi.fn() }));
 import { readCurrentPanel, readCurrentProjection, readCurrentProjectionRecords, saveCurrentPanel, saveCurrentProjection, validateApplicationPanelReferences } from "../current";
 import type { CurrentProductRow } from "../../../infrastructure/product-current";
 import { entryDependencyCompiler } from "../entry-dependency-compiler";
@@ -184,7 +183,6 @@ beforeEach(() => {
       });
       return { rows: [] };
     }
-    if (sql.startsWith("INSERT INTO product_publication_outbox")) return { rows: [] };
     const kind = sql.includes("product_panels") ? "panel" : "projection";
     const key = `${kind}:${args[1]}`;
     if (sql.startsWith("SELECT id,definition")) return { rows: [...rows.entries()]
@@ -330,22 +328,19 @@ it("emits no entry dependency grants for definition-only reads of functions, met
   expect(compiled.some(d => ["fn-1", "m-def", "act-def", "wf-def"].includes(d.objectKey))).toBe(false);
 });
 
-it("does not publish a grant change when a projection adds a skill library read", async () => {
+it("leaves compiled dependencies unchanged when a projection adds a skill library read", async () => {
   await seedProjection();
   const { revision, ...input } = panel();
   await saveCurrentPanel(owner, credentials, "p", input, revision);
   const original = dependencies.get("p");
-  const queued = () => mocks.query.mock.calls.filter(([sql]) => sql.startsWith("INSERT INTO product_publication_outbox")).length;
-  const count = queued();
   await saveCurrentProjection(owner, credentials, "x", registerProductProjectionRequestSchema.parse({
     ...projection(), revision: 1,
     data: { record: { source: { object: { literal: { className: SKILL, primaryKey: "stored-skill" } } }, read: "record", params: {} } },
   }));
   expect(dependencies.get("p")).toEqual(original);
-  expect(queued()).toBe(count);
 });
 
-it("publishes a bound entry change even when the projection leaves the unbound closure unchanged", async () => {
+it("updates bound entry dependencies even when the projection leaves the unbound closure unchanged", async () => {
   const metric = (primaryKey: string) => ({ className: METRIC_VIEW, primaryKey });
   const type = { kind: "object", objectType: METRIC_VIEW } as const;
   const view = {
@@ -377,16 +372,12 @@ it("publishes a bound entry change even when the projection leaves the unbound c
     data: { result: { source: { object: { literal: metric("panel-default") } }, read: "result", params: {} } },
   }));
 
-  const publications = mocks.query.mock.calls.filter(([sql]) => sql.startsWith("INSERT INTO product_publication_outbox"));
   const after = boundDependencies.get(entryId)!.dependencies;
   expect(dependencies.get(panelId)).toBe(unbound);
   expect(before.dependencies).toContainEqual({ objectType: "METRIC", objectKey: "entry-metric", verb: "USE" });
   expect(after.filter(({ objectType }) => objectType === "METRIC")).toEqual([
     { objectType: "METRIC", objectKey: "panel-default", verb: "USE" },
   ]);
-  expect(JSON.parse(String(publications.at(-1)![1][1]))).toMatchObject({
-    panels: [], boundPanels: [{ entryId, panelId, inputs, before: before.dependencies, after }],
-  });
 });
 
 it("excludes placement targets from a nested closure while the parent controls that state field", async () => {

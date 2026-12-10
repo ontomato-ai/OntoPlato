@@ -148,26 +148,37 @@ class ObjectAuthorizationControllerTest {
         when(store.domainPolicy("domain")).thenReturn(new PolicyRef("member", "default", PolicyKind.OBJECT));
         var access = "{\"kind\":\"domain\"}";
         http.perform(rpc(FIRST_PUBLICATION, publication(AUTHOR, access))).andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("granted"));
+                .andExpect(jsonPath("$.granted").value(true));
         http.perform(rpc(FIRST_PUBLICATION, publication(AUTHOR.replace("DRAFT", "PUBLISHED"), access)))
                 .andExpect(status().isBadRequest());
         http.perform(rpc(FIRST_PUBLICATION, publication(AUTHOR.replace("\"user\"", "\"other\""), access)))
                 .andExpect(status().isForbidden());
         verify(store).grantObject(new ObjectGrant("default", AGENT, Verb.USE, null));
-        verify(store, never()).addPendingGrant(any());
     }
 
     @Test
-    void explicitPolicyPublicationRoutesEditorToPendingAndManagerToGrant() throws Exception {
+    void explicitPolicyPublicationRefusesNonManagerAndGrantsForManager() throws Exception {
+        when(store.objectPolicyCandidates("domain")).thenReturn(List.of(
+                new AuthorizationPolicies.ObjectPolicyCandidate("chosen", "Operators")));
         var access = "{\"kind\":\"policy\",\"policyId\":\"chosen\"}";
         var grant = new ObjectGrant("chosen", AGENT, Verb.USE, null);
-        http.perform(rpc(FIRST_PUBLICATION, publication(AUTHOR, access))).andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("pending"));
-        verify(store).addPendingGrant(new PendingGrant(0, "first-publication", "agent", "user", null, grant));
+
+        http.perform(rpc(FIRST_PUBLICATION_OPTIONS, "{}")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.defaultKind").value("self"))
+                .andExpect(jsonPath("$.canSelectPolicy").value(false))
+                .andExpect(jsonPath("$.options.length()").value(2));
+        http.perform(rpc(FIRST_PUBLICATION, publication(AUTHOR, "{\"kind\":\"self\"}"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.granted").value(false));
+        http.perform(rpc(FIRST_PUBLICATION, publication(AUTHOR, access))).andExpect(status().isForbidden());
         verify(store, never()).grantObject(any());
+
         roles(true);
+        http.perform(rpc(FIRST_PUBLICATION_OPTIONS, "{}")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.canSelectPolicy").value(true))
+                .andExpect(jsonPath("$.options.length()").value(3))
+                .andExpect(jsonPath("$.policies[0].id").value("chosen"));
         http.perform(rpc(FIRST_PUBLICATION, publication(AUTHOR, access))).andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("granted"));
+                .andExpect(jsonPath("$.granted").value(true));
         verify(store).grantObject(grant);
     }
 

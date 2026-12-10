@@ -202,7 +202,7 @@ beforeAll(async () => {
   });
   app.post("/authorization/objects/first-publication", (req, res) => {
     if (req.body.target.kind !== "COMPONENT") grants.add(req.body.target.id);
-    res.json({ status: "granted" });
+    res.json({ granted: true });
   });
   app.post("/authorization/objects/retire", (req, res) => {
     grants.delete(req.body.target.id);

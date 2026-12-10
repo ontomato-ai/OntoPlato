@@ -102,7 +102,7 @@ beforeEach(async () => {
   state.requireGrant.mockReset();
   state.requireGrant.mockResolvedValue(undefined);
   await state.pool!.query(`TRUNCATE "${state.schema}".product_panels, "${state.schema}".product_object_details,
-    "${state.schema}".product_panel_entry_dependencies, "${state.schema}".product_publication_outbox`);
+    "${state.schema}".product_panel_entry_dependencies`);
 });
 
 async function addPanel(id: string, definition: object = panel) {

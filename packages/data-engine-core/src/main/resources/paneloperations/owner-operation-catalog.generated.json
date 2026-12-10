@@ -1408,77 +1408,9 @@
       "read" : "deleteRefusal"
     }
   }, {
-    "id" : "permissionPolicies.previewEntryGrant",
+    "id" : "permissionPolicies.fillEntryGaps",
     "objectType" : "platform:PermissionPolicy",
-    "labelKey" : "panels.governance.policy.operations.previewEntryGrant",
-    "kind" : "action",
-    "effect" : "read",
-    "target" : {
-      "source" : "input",
-      "input" : "policy"
-    },
-    "batch" : false,
-    "permission" : "authorization.policies.read",
-    "inputSchema" : {
-      "type" : "object",
-      "properties" : {
-        "entryIds" : {
-          "type" : "array",
-          "items" : {
-            "type" : "string",
-            "minLength" : 1
-          }
-        }
-      },
-      "additionalProperties" : false,
-      "required" : [ "entryIds" ],
-      "$schema" : "http://json-schema.org/draft-07/schema#"
-    },
-    "resultSchema" : {
-      "type" : "object",
-      "properties" : {
-        "kind" : {
-          "type" : "string",
-          "const" : "json"
-        },
-        "value" : {
-          "type" : "object",
-          "additionalProperties" : {
-            "anyOf" : [ {
-              "type" : "null"
-            }, {
-              "type" : "boolean"
-            }, {
-              "type" : "number"
-            }, {
-              "type" : "string"
-            }, {
-              "type" : "array",
-              "items" : {
-                "$ref" : "#/properties/value/additionalProperties"
-              }
-            }, {
-              "type" : "object",
-              "additionalProperties" : {
-                "$ref" : "#/properties/value/additionalProperties"
-              }
-            } ]
-          }
-        }
-      },
-      "additionalProperties" : false,
-      "required" : [ "kind", "value" ],
-      "$schema" : "http://json-schema.org/draft-07/schema#"
-    },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
-    "special" : {
-      "implementation" : "permissionPolicies.previewEntryGrant",
-      "reason" : "Java authorization owns entry roots, existing grants, workflow action references and grant restrictions; Java governance owns policy usage and role names; Workbench owns object-detail mappings, panel dependencies and the product catalog labels and distribution facts for grant candidates."
-    }
-  }, {
-    "id" : "permissionPolicies.grantEntries",
-    "objectType" : "platform:PermissionPolicy",
-    "labelKey" : "panels.governance.policy.operations.grantEntries",
+    "labelKey" : "panels.governance.policy.operations.fillEntryGaps",
     "kind" : "action",
     "effect" : "write",
     "target" : {
@@ -1490,26 +1422,23 @@
     "inputSchema" : {
       "type" : "object",
       "properties" : {
-        "entryIds" : {
-          "type" : "array",
-          "items" : {
-            "type" : "string",
-            "minLength" : 1
-          }
+        "entryId" : {
+          "type" : "string",
+          "minLength" : 1
         },
-        "acceptedObjects" : {
+        "objects" : {
           "type" : "array",
           "items" : {
             "type" : "object",
             "properties" : {
               "kind" : {
-                "$ref" : "#/properties/entryIds/items"
+                "$ref" : "#/properties/entryId"
               },
               "id" : {
                 "type" : "string"
               },
               "verb" : {
-                "$ref" : "#/properties/entryIds/items"
+                "$ref" : "#/properties/entryId"
               },
               "scope" : {
                 "anyOf" : [ {
@@ -1541,7 +1470,7 @@
                         "minLength" : 1
                       },
                       "field" : {
-                        "$ref" : "#/properties/acceptedObjects/items/properties/scope/anyOf/0/anyOf/1/properties/className"
+                        "$ref" : "#/properties/objects/items/properties/scope/anyOf/0/anyOf/1/properties/className"
                       }
                     },
                     "additionalProperties" : false,
@@ -1555,71 +1484,6 @@
             "additionalProperties" : false,
             "required" : [ "kind", "id", "verb" ]
           }
-        }
-      },
-      "additionalProperties" : false,
-      "required" : [ "entryIds", "acceptedObjects" ],
-      "$schema" : "http://json-schema.org/draft-07/schema#"
-    },
-    "resultSchema" : {
-      "type" : "object",
-      "properties" : {
-        "policyId" : {
-          "type" : "string",
-          "minLength" : 1
-        },
-        "grantedEntryCount" : {
-          "type" : "integer",
-          "minimum" : 0
-        },
-        "grantedObjectCount" : {
-          "type" : "integer",
-          "minimum" : 0
-        }
-      },
-      "additionalProperties" : false,
-      "required" : [ "policyId", "grantedEntryCount", "grantedObjectCount" ],
-      "$schema" : "http://json-schema.org/draft-07/schema#"
-    },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
-    "request" : {
-      "path" : "/authorization/policies/entries:grant",
-      "failureCode" : "POLICY_GRANT_WRITE_REFUSED",
-      "failureKey" : "panels.governance.error.ownerRequestFailed",
-      "transport" : "productOwner",
-      "targetField" : "policyId"
-    },
-    "result" : {
-      "objectTypes" : [ "platform:PermissionPolicy", "platform:Role", "platform:User" ],
-      "objects" : [ {
-        "from" : "target.primaryKey",
-        "objectType" : "platform:PermissionPolicy"
-      } ],
-      "fields" : [ "policyId", "grantedEntryCount", "grantedObjectCount" ]
-    },
-    "record" : {
-      "path" : "/panel/governance/policies/record",
-      "failureCode" : "PERMISSION_POLICY_UNAVAILABLE",
-      "failureKey" : "panels.governance.error.readTarget"
-    }
-  }, {
-    "id" : "permissionPolicies.previewEntryRevoke",
-    "objectType" : "platform:PermissionPolicy",
-    "labelKey" : "panels.governance.policy.operations.previewEntryRevoke",
-    "kind" : "action",
-    "effect" : "read",
-    "target" : {
-      "source" : "input",
-      "input" : "policy"
-    },
-    "batch" : false,
-    "permission" : "authorization.policies.read",
-    "inputSchema" : {
-      "type" : "object",
-      "properties" : {
-        "entryId" : {
-          "type" : "string",
-          "minLength" : 1
         }
       },
       "additionalProperties" : false,
@@ -1629,157 +1493,32 @@
     "resultSchema" : {
       "type" : "object",
       "properties" : {
-        "kind" : {
-          "type" : "string",
-          "const" : "json"
-        },
-        "value" : {
-          "type" : "object",
-          "additionalProperties" : {
-            "anyOf" : [ {
-              "type" : "null"
-            }, {
-              "type" : "boolean"
-            }, {
-              "type" : "number"
-            }, {
-              "type" : "string"
-            }, {
-              "type" : "array",
-              "items" : {
-                "$ref" : "#/properties/value/additionalProperties"
-              }
-            }, {
-              "type" : "object",
-              "additionalProperties" : {
-                "$ref" : "#/properties/value/additionalProperties"
-              }
-            } ]
-          }
-        }
-      },
-      "additionalProperties" : false,
-      "required" : [ "kind", "value" ],
-      "$schema" : "http://json-schema.org/draft-07/schema#"
-    },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
-    "special" : {
-      "implementation" : "permissionPolicies.previewEntryRevoke",
-      "reason" : "Java authorization owns entry roots and existing grants and Java governance owns policy usage counts and roles; Workbench owns object-detail mappings and panel dependencies needed to determine which grants are still used by other entries."
-    }
-  }, {
-    "id" : "permissionPolicies.revokeEntries",
-    "objectType" : "platform:PermissionPolicy",
-    "labelKey" : "panels.governance.policy.operations.revokeEntries",
-    "kind" : "action",
-    "effect" : "write",
-    "target" : {
-      "source" : "input",
-      "input" : "policy"
-    },
-    "batch" : false,
-    "permission" : "authorization.policies.change",
-    "inputSchema" : {
-      "type" : "object",
-      "properties" : {
-        "entryIds" : {
-          "type" : "array",
-          "items" : {
-            "type" : "string",
-            "minLength" : 1
-          }
-        },
-        "acceptedObjects" : {
-          "type" : "array",
-          "items" : {
-            "type" : "object",
-            "properties" : {
-              "kind" : {
-                "$ref" : "#/properties/entryIds/items"
-              },
-              "id" : {
-                "type" : "string"
-              },
-              "verb" : {
-                "$ref" : "#/properties/entryIds/items"
-              },
-              "scope" : {
-                "anyOf" : [ {
-                  "anyOf" : [ {
-                    "type" : "object",
-                    "properties" : {
-                      "kind" : {
-                        "type" : "string",
-                        "const" : "all"
-                      },
-                      "className" : {
-                        "type" : "null"
-                      },
-                      "field" : {
-                        "type" : "null"
-                      }
-                    },
-                    "additionalProperties" : false,
-                    "required" : [ "kind" ]
-                  }, {
-                    "type" : "object",
-                    "properties" : {
-                      "kind" : {
-                        "type" : "string",
-                        "enum" : [ "self_organization", "self_subtree", "self_descendants", "initiated_by_self", "assigned_to_self" ]
-                      },
-                      "className" : {
-                        "type" : "string",
-                        "minLength" : 1
-                      },
-                      "field" : {
-                        "$ref" : "#/properties/acceptedObjects/items/properties/scope/anyOf/0/anyOf/1/properties/className"
-                      }
-                    },
-                    "additionalProperties" : false,
-                    "required" : [ "kind", "className", "field" ]
-                  } ]
-                }, {
-                  "type" : "null"
-                } ]
-              }
-            },
-            "additionalProperties" : false,
-            "required" : [ "kind", "id", "verb" ]
-          }
-        }
-      },
-      "additionalProperties" : false,
-      "required" : [ "entryIds", "acceptedObjects" ],
-      "$schema" : "http://json-schema.org/draft-07/schema#"
-    },
-    "resultSchema" : {
-      "type" : "object",
-      "properties" : {
         "policyId" : {
           "type" : "string",
           "minLength" : 1
         },
-        "revokedEntryCount" : {
-          "type" : "integer",
-          "minimum" : 0
+        "entryId" : {
+          "type" : "string",
+          "minLength" : 1
         },
-        "revokedObjectCount" : {
+        "grantedObjectCount" : {
           "type" : "integer",
           "minimum" : 0
         }
       },
       "additionalProperties" : false,
-      "required" : [ "policyId", "revokedEntryCount", "revokedObjectCount" ],
+      "required" : [ "policyId", "entryId", "grantedObjectCount" ],
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
     "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
-    "request" : {
-      "path" : "/authorization/policies/entries:revoke",
-      "failureCode" : "POLICY_GRANT_WRITE_REFUSED",
-      "failureKey" : "panels.governance.error.ownerRequestFailed",
-      "transport" : "productOwner",
-      "targetField" : "policyId"
+    "record" : {
+      "path" : "/panel/governance/policies/record",
+      "failureCode" : "PERMISSION_POLICY_UNAVAILABLE",
+      "failureKey" : "panels.governance.error.readTarget"
+    },
+    "call" : {
+      "name" : "permissionPolicies.fillEntryGaps",
+      "refusalCode" : "POLICY_GRANT_WRITE_REFUSED"
     },
     "result" : {
       "objectTypes" : [ "platform:PermissionPolicy", "platform:Role", "platform:User" ],
@@ -1787,281 +1526,7 @@
         "from" : "target.primaryKey",
         "objectType" : "platform:PermissionPolicy"
       } ],
-      "fields" : [ "policyId", "revokedEntryCount", "revokedObjectCount" ]
-    },
-    "record" : {
-      "path" : "/panel/governance/policies/record",
-      "failureCode" : "PERMISSION_POLICY_UNAVAILABLE",
-      "failureKey" : "panels.governance.error.readTarget"
-    }
-  }, {
-    "id" : "permissionPolicies.listPending",
-    "objectType" : "platform:PermissionPolicy",
-    "labelKey" : "panels.governance.policy.operations.listPending",
-    "kind" : "action",
-    "effect" : "read",
-    "target" : {
-      "source" : "input",
-      "input" : "policy"
-    },
-    "batch" : false,
-    "permission" : "authorization.policies.read",
-    "inputSchema" : {
-      "type" : "object",
-      "properties" : { },
-      "additionalProperties" : false,
-      "$schema" : "http://json-schema.org/draft-07/schema#"
-    },
-    "resultSchema" : {
-      "type" : "object",
-      "properties" : {
-        "kind" : {
-          "type" : "string",
-          "const" : "json"
-        },
-        "value" : {
-          "type" : "object",
-          "additionalProperties" : {
-            "anyOf" : [ {
-              "type" : "null"
-            }, {
-              "type" : "boolean"
-            }, {
-              "type" : "number"
-            }, {
-              "type" : "string"
-            }, {
-              "type" : "array",
-              "items" : {
-                "$ref" : "#/properties/value/additionalProperties"
-              }
-            }, {
-              "type" : "object",
-              "additionalProperties" : {
-                "$ref" : "#/properties/value/additionalProperties"
-              }
-            } ]
-          }
-        }
-      },
-      "additionalProperties" : false,
-      "required" : [ "kind", "value" ],
-      "$schema" : "http://json-schema.org/draft-07/schema#"
-    },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
-    "special" : {
-      "implementation" : "permissionPolicies.listPending",
-      "reason" : "Java authorization owns pending grants and change admission and Java governance owns policy usage and role names; Workbench owns the product catalog labels for the pending targets."
-    }
-  }, {
-    "id" : "permissionPolicies.listPendingSummary",
-    "objectType" : "platform:PermissionPolicy",
-    "labelKey" : "panels.governance.policy.operations.listPendingSummary",
-    "kind" : "action",
-    "effect" : "read",
-    "target" : {
-      "source" : "none"
-    },
-    "batch" : false,
-    "permission" : "authorization.policies.read",
-    "inputSchema" : {
-      "type" : "object",
-      "properties" : { },
-      "additionalProperties" : false,
-      "$schema" : "http://json-schema.org/draft-07/schema#"
-    },
-    "resultSchema" : {
-      "type" : "object",
-      "properties" : {
-        "kind" : {
-          "type" : "string",
-          "const" : "json"
-        },
-        "value" : {
-          "type" : "object",
-          "additionalProperties" : {
-            "anyOf" : [ {
-              "type" : "null"
-            }, {
-              "type" : "boolean"
-            }, {
-              "type" : "number"
-            }, {
-              "type" : "string"
-            }, {
-              "type" : "array",
-              "items" : {
-                "$ref" : "#/properties/value/additionalProperties"
-              }
-            }, {
-              "type" : "object",
-              "additionalProperties" : {
-                "$ref" : "#/properties/value/additionalProperties"
-              }
-            } ]
-          }
-        }
-      },
-      "additionalProperties" : false,
-      "required" : [ "kind", "value" ],
-      "$schema" : "http://json-schema.org/draft-07/schema#"
-    },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
-    "request" : {
-      "path" : "/panel/governance/policies/pending/summary",
-      "failureCode" : "PERMISSION_POLICY_PENDING_UNAVAILABLE",
-      "failureKey" : "panels.governance.error.listPendingGrants",
-      "dataSchema" : {
-        "type" : "object",
-        "properties" : {
-          "total" : {
-            "type" : "integer",
-            "minimum" : 0
-          },
-          "policies" : {
-            "type" : "array",
-            "items" : {
-              "type" : "object",
-              "properties" : {
-                "policyId" : {
-                  "type" : "string",
-                  "minLength" : 1
-                },
-                "policyName" : {
-                  "type" : "string",
-                  "minLength" : 1
-                },
-                "typeLabel" : {
-                  "type" : [ "string", "null" ]
-                },
-                "count" : {
-                  "type" : "integer",
-                  "minimum" : 0
-                }
-              },
-              "additionalProperties" : false,
-              "required" : [ "policyId", "policyName", "count" ]
-            }
-          }
-        },
-        "additionalProperties" : false,
-        "required" : [ "total", "policies" ],
-        "$schema" : "http://json-schema.org/draft-07/schema#"
-      }
-    }
-  }, {
-    "id" : "permissionPolicies.resolvePending",
-    "objectType" : "platform:PermissionPolicy",
-    "labelKey" : "panels.governance.policy.operations.resolvePending",
-    "kind" : "action",
-    "effect" : "write",
-    "target" : {
-      "source" : "input",
-      "input" : "policy"
-    },
-    "batch" : false,
-    "permission" : "authorization.policies.change",
-    "inputSchema" : {
-      "type" : "object",
-      "properties" : {
-        "resolutions" : {
-          "type" : "array",
-          "items" : {
-            "type" : "object",
-            "properties" : {
-              "id" : {
-                "type" : "integer",
-                "exclusiveMinimum" : 0
-              },
-              "confirm" : {
-                "type" : "boolean"
-              },
-              "scope" : {
-                "anyOf" : [ {
-                  "anyOf" : [ {
-                    "type" : "object",
-                    "properties" : {
-                      "kind" : {
-                        "type" : "string",
-                        "const" : "all"
-                      },
-                      "className" : {
-                        "type" : "null"
-                      },
-                      "field" : {
-                        "type" : "null"
-                      }
-                    },
-                    "additionalProperties" : false,
-                    "required" : [ "kind" ]
-                  }, {
-                    "type" : "object",
-                    "properties" : {
-                      "kind" : {
-                        "type" : "string",
-                        "enum" : [ "self_organization", "self_subtree", "self_descendants", "initiated_by_self", "assigned_to_self" ]
-                      },
-                      "className" : {
-                        "type" : "string",
-                        "minLength" : 1
-                      },
-                      "field" : {
-                        "$ref" : "#/properties/resolutions/items/properties/scope/anyOf/0/anyOf/1/properties/className"
-                      }
-                    },
-                    "additionalProperties" : false,
-                    "required" : [ "kind", "className", "field" ]
-                  } ]
-                }, {
-                  "type" : "null"
-                } ]
-              }
-            },
-            "additionalProperties" : false,
-            "required" : [ "id", "confirm" ]
-          }
-        }
-      },
-      "additionalProperties" : false,
-      "required" : [ "resolutions" ],
-      "$schema" : "http://json-schema.org/draft-07/schema#"
-    },
-    "resultSchema" : {
-      "type" : "object",
-      "properties" : {
-        "policyId" : {
-          "type" : "string",
-          "minLength" : 1
-        },
-        "resolvedCount" : {
-          "type" : "integer",
-          "minimum" : 0
-        }
-      },
-      "additionalProperties" : false,
-      "required" : [ "policyId", "resolvedCount" ],
-      "$schema" : "http://json-schema.org/draft-07/schema#"
-    },
-    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
-    "request" : {
-      "path" : "/authorization/policies/pending:resolve",
-      "failureCode" : "POLICY_GRANT_WRITE_REFUSED",
-      "failureKey" : "panels.governance.error.ownerRequestFailed",
-      "transport" : "productOwner",
-      "targetField" : "policyId"
-    },
-    "result" : {
-      "objectTypes" : [ "platform:PermissionPolicy", "platform:Role", "platform:User" ],
-      "objects" : [ {
-        "from" : "target.primaryKey",
-        "objectType" : "platform:PermissionPolicy"
-      } ],
-      "fields" : [ "policyId", "resolvedCount" ]
-    },
-    "record" : {
-      "path" : "/panel/governance/policies/record",
-      "failureCode" : "PERMISSION_POLICY_UNAVAILABLE",
-      "failureKey" : "panels.governance.error.readTarget"
+      "fields" : [ "policyId", "entryId", "grantedObjectCount" ]
     }
   }, {
     "id" : "permissionPolicies.changeObjectPermission",
@@ -10860,6 +10325,16 @@
             "properties" : {
               "kind" : {
                 "type" : "string",
+                "const" : "self"
+              }
+            },
+            "additionalProperties" : false,
+            "required" : [ "kind" ]
+          }, {
+            "type" : "object",
+            "properties" : {
+              "kind" : {
+                "type" : "string",
                 "const" : "domain"
               }
             },
@@ -11206,7 +10681,6 @@
       "panels.governance.error.inspectOrgUnitDeletion" : "The owner could not inspect organization deletion impact",
       "panels.governance.error.inspectRemovalImpact" : "The impact could not be read. Deletion cannot proceed.",
       "panels.governance.error.issueApiKeyBatch" : "The owner could not issue batch API keys",
-      "panels.governance.error.listPendingGrants" : "The owner could not list pending grants",
       "panels.governance.error.ownerRequestFailed" : "Owner request failed: {path}",
       "panels.governance.error.readPolicyImpact" : "The owner could not read the policy impact",
       "panels.governance.error.readTarget" : "The owner could not read the target",
@@ -11245,24 +10719,11 @@
       "panels.governance.policy.error.inspectObjectInvalid" : "An object kind, ID and verb are required.",
       "panels.governance.policy.error.inspectSubjectAndEntryRequired" : "A subject ID and entry ID are required.",
       "panels.governance.policy.error.inspectVerbInvalid" : "Invalid object access verb.",
-      "panels.governance.policy.error.pendingResolutionInvalid" : "Each resolution requires a pending ID and a confirm flag.",
-      "panels.governance.policy.error.pendingResolutionRequired" : "At least one pending resolution is required.",
-      "panels.governance.policy.error.pendingScopeMismatch" : "The selected scope differs from the proposed scope.",
       "panels.governance.policy.error.policyIdRequired" : "A policy ID is required.",
-      "panels.governance.policy.error.removedEntryOutsideDomain" : "Each removed entry must belong to the policy domain.",
-      "panels.governance.policy.error.removedObjectRequired" : "Each removed object requires a kind, ID and verb.",
-      "panels.governance.policy.error.revokeEntryThroughList" : "Entries are removed through the entry list.",
-      "panels.governance.policy.error.revokeInputsRequired" : "Entry IDs and removed objects are required.",
       "panels.governance.policy.operations.changeObjectPermission" : "Change object permission",
       "panels.governance.policy.operations.delete" : "Delete permission policy",
-      "panels.governance.policy.operations.grantEntries" : "Grant access to entries",
+      "panels.governance.policy.operations.fillEntryGaps" : "Fill missing entry objects",
       "panels.governance.policy.operations.inspectAccess" : "Inspect access",
-      "panels.governance.policy.operations.listPending" : "List pending grants",
-      "panels.governance.policy.operations.listPendingSummary" : "List pending grants by policy",
-      "panels.governance.policy.operations.previewEntryGrant" : "Preview entry grants",
-      "panels.governance.policy.operations.previewEntryRevoke" : "Preview entry removal",
-      "panels.governance.policy.operations.resolvePending" : "Resolve pending grants",
-      "panels.governance.policy.operations.revokeEntries" : "Revoke entries and objects",
       "panels.governance.policy.operations.save" : "Save permission policy",
       "panels.governance.role.deleted" : "Role “{name}” deleted",
       "panels.governance.role.operations.addMembers" : "Add members to role",
@@ -11290,7 +10751,7 @@
       "panels.confirmation.deleteOrgPositionImpact" : "This deletes the selected position along with {roleCount} role(s) and {scopeCount} scope assignment(s).",
       "panels.confirmation.deleteOrgUnitImpact" : "This deletes the selected organization unit and {descendantCount} child organization(s), and removes memberships (including locked ones) for {memberCount} member(s), {positionCount} position(s) and their assignments, {grantCount} organization grant(s), and {sharedScopeCount} external shared-scope reference(s).",
       "panels.confirmation.deletePermissionAttributeImpact" : "This deletes the selected derived user attribute. Row rules that reference it get no value for it: a condition using it counts as unknown, as SQL NULL does, so within AND the whole condition fails and within OR only the other branches still let rows through. Members can only see fewer rows, never more. Metrics and functions whose parameters are bound to it refuse to run. Creating an attribute with the same name again restores them.",
-      "panels.confirmation.deletePermissionPolicyImpact" : "This deletes the selected permission policy and its menu, API, and data permission rules.",
+      "panels.confirmation.deletePermissionPolicyImpact" : "This deletes the selected permission policy and its entry, object, interface, and data permission rules.",
       "panels.confirmation.deleteRoleImpact" : "This deletes the selected role and removes its policy and member bindings.",
       "panels.confirmation.issueUserApiKeyBatchImpact" : "This will issue a new API key to {issueCount} of {targetCount} member(s) and revoke all existing keys of {overwriteCount} member(s).",
       "panels.confirmation.removeOrgMembershipImpact" : "This removes the member from this organization and releases their positions in it ({positions}). Only this organization membership is removed; memberships and positions in other organizations are kept.",
@@ -11400,8 +10861,8 @@
       "panels.confirmation.setPrimaryKeyReplacedTarget" : "{className} · {attribute} (will lose primary key status)",
       "panels.appBuilder.deletePublished" : "Deleting “{name}” takes the published application offline.",
       "panels.appBuilder.deletePublishedWithSource" : "Deleting “{name}” takes the published application offline and deletes its source and conversations.",
-      "panels.appBuilder.openingGranted" : "Shared with domain members: {objects}.",
-      "panels.appBuilder.openingPending" : "These items need an administrator’s approval: {objects}.",
+      "panels.appBuilder.openingGranted" : "Opened to everyone in this domain: {objects}.",
+      "panels.appBuilder.openingNotGranted" : "Not opened (you lack permission to grant these; fill them on the policy Entries tab): {objects}.",
       "panels.productCatalog.application.availabilityUnavailable" : "Unable to verify application permissions.",
       "panels.productCatalog.application.deleteProductsImpact" : "Only this application uses the panels and projections below ({count}).",
       "panels.productCatalog.application.deleteProductsOption" : "Also delete these panels and projections",
@@ -11510,7 +10971,6 @@
       "panels.governance.error.inspectOrgUnitDeletion" : "属主无法检查删除组织的影响",
       "panels.governance.error.inspectRemovalImpact" : "无法读取影响，暂时不能删除。",
       "panels.governance.error.issueApiKeyBatch" : "属主无法批量签发 API 密钥",
-      "panels.governance.error.listPendingGrants" : "属主无法列出待处理授权",
       "panels.governance.error.ownerRequestFailed" : "属主请求失败：{path}",
       "panels.governance.error.readPolicyImpact" : "属主无法读取权限策略的影响",
       "panels.governance.error.readTarget" : "属主无法读取目标",
@@ -11549,24 +11009,11 @@
       "panels.governance.policy.error.inspectObjectInvalid" : "必须提供对象类型、ID 和权限动词。",
       "panels.governance.policy.error.inspectSubjectAndEntryRequired" : "必须提供主体 ID 和入口 ID。",
       "panels.governance.policy.error.inspectVerbInvalid" : "对象访问权限动词无效。",
-      "panels.governance.policy.error.pendingResolutionInvalid" : "每项处理决定都必须有待处理授权 ID 和确认标记。",
-      "panels.governance.policy.error.pendingResolutionRequired" : "至少要提供一项待处理授权的处理决定。",
-      "panels.governance.policy.error.pendingScopeMismatch" : "所选范围与提议的范围不一致。",
       "panels.governance.policy.error.policyIdRequired" : "必须提供权限策略 ID。",
-      "panels.governance.policy.error.removedEntryOutsideDomain" : "每个要撤销的入口都必须属于权限策略所在的域。",
-      "panels.governance.policy.error.removedObjectRequired" : "每个要撤销授权的对象都必须有类型、ID 和权限动词。",
-      "panels.governance.policy.error.revokeEntryThroughList" : "请通过入口列表撤销入口授权。",
-      "panels.governance.policy.error.revokeInputsRequired" : "必须提供入口 ID 和要撤销授权的对象。",
       "panels.governance.policy.operations.changeObjectPermission" : "调整对象权限",
       "panels.governance.policy.operations.delete" : "删除权限策略",
-      "panels.governance.policy.operations.grantEntries" : "写入入口与对象授权",
+      "panels.governance.policy.operations.fillEntryGaps" : "补齐入口缺少的对象",
       "panels.governance.policy.operations.inspectAccess" : "检查访问授权",
-      "panels.governance.policy.operations.listPending" : "查看待确认授权",
-      "panels.governance.policy.operations.listPendingSummary" : "按策略查看待确认授权",
-      "panels.governance.policy.operations.previewEntryGrant" : "预览入口带出授权",
-      "panels.governance.policy.operations.previewEntryRevoke" : "预览移除入口授权",
-      "panels.governance.policy.operations.resolvePending" : "处理待确认授权",
-      "panels.governance.policy.operations.revokeEntries" : "移除入口与对象授权",
       "panels.governance.policy.operations.save" : "保存权限策略",
       "panels.governance.role.deleted" : "已删除角色“{name}”",
       "panels.governance.role.operations.addMembers" : "添加角色成员",
@@ -11594,7 +11041,7 @@
       "panels.confirmation.deleteOrgPositionImpact" : "此操作将删除所选岗位及其关联的 {roleCount} 个角色和 {scopeCount} 项范围配置。",
       "panels.confirmation.deleteOrgUnitImpact" : "此操作将删除所选组织单元及其下 {descendantCount} 个子组织，并一并清理 {memberCount} 名成员的组织归属（含已锁定）、{positionCount} 个岗位及任职、{grantCount} 条组织授权和 {sharedScopeCount} 条外部共享范围引用。",
       "panels.confirmation.deletePermissionAttributeImpact" : "此操作将删除所选的派生用户属性。引用它的行规则取不到它的值：用到它的条件按 SQL 的 NULL 处理，在“且”里整个条件不成立，在“或”里只剩其他分支能放行，成员只会少看到数据、不会多看到。参数绑定它的指标和函数会拒绝执行。重新建一个同名属性即可恢复。",
-      "panels.confirmation.deletePermissionPolicyImpact" : "此操作将删除所选权限策略及其菜单、接口和数据权限规则。",
+      "panels.confirmation.deletePermissionPolicyImpact" : "此操作将删除所选权限策略及其入口、对象、接口和数据权限规则。",
       "panels.confirmation.deleteRoleImpact" : "此操作将删除所选角色，并移除其与权限策略和成员的绑定关系。",
       "panels.confirmation.issueUserApiKeyBatchImpact" : "将为 {targetCount} 名目标成员中的 {issueCount} 名各签发一个新 API 密钥，并吊销其中 {overwriteCount} 名成员已有的全部密钥。",
       "panels.confirmation.removeOrgMembershipImpact" : "此操作仅将该成员移出本组织，并解除其在本组织的岗位任职（{positions}），保留其在其他组织的归属与任职。",
@@ -11704,8 +11151,8 @@
       "panels.confirmation.setPrimaryKeyReplacedTarget" : "{className} · {attribute}（将不再为主键）",
       "panels.appBuilder.deletePublished" : "删除「{name}」会将已发布应用下线。",
       "panels.appBuilder.deletePublishedWithSource" : "删除「{name}」会将已发布应用下线，并删除其源和会话。",
-      "panels.appBuilder.openingGranted" : "本域成员已获使用权：{objects}。",
-      "panels.appBuilder.openingPending" : "以下内容需要管理员确认授权：{objects}。",
+      "panels.appBuilder.openingGranted" : "本域全员已获使用权：{objects}。",
+      "panels.appBuilder.openingNotGranted" : "未开放（当前账号无权授予，请在权限策略的入口页签补齐）：{objects}。",
       "panels.productCatalog.application.availabilityUnavailable" : "无法确认应用权限。",
       "panels.productCatalog.application.deleteProductsImpact" : "下列 {count} 个面板和投影只有这个应用在用。",
       "panels.productCatalog.application.deleteProductsOption" : "同时删除这些面板和投影",
@@ -11814,7 +11261,6 @@
       "panels.governance.error.inspectOrgUnitDeletion" : "屬主無法檢查刪除組織的影響",
       "panels.governance.error.inspectRemovalImpact" : "無法讀取影響，暫時無法刪除。",
       "panels.governance.error.issueApiKeyBatch" : "屬主無法批次簽發 API 金鑰",
-      "panels.governance.error.listPendingGrants" : "屬主無法列出待處理授權",
       "panels.governance.error.ownerRequestFailed" : "屬主請求失敗：{path}",
       "panels.governance.error.readPolicyImpact" : "屬主無法讀取權限策略的影響",
       "panels.governance.error.readTarget" : "屬主無法讀取目標",
@@ -11853,24 +11299,11 @@
       "panels.governance.policy.error.inspectObjectInvalid" : "必須提供物件類型、ID 和權限動詞。",
       "panels.governance.policy.error.inspectSubjectAndEntryRequired" : "必須提供主體 ID 和入口 ID。",
       "panels.governance.policy.error.inspectVerbInvalid" : "物件存取權限動詞無效。",
-      "panels.governance.policy.error.pendingResolutionInvalid" : "每項處理決定都必須有待處理授權 ID 和確認標記。",
-      "panels.governance.policy.error.pendingResolutionRequired" : "至少要提供一項待處理授權的處理決定。",
-      "panels.governance.policy.error.pendingScopeMismatch" : "所選範圍與提議的範圍不一致。",
       "panels.governance.policy.error.policyIdRequired" : "必須提供權限策略 ID。",
-      "panels.governance.policy.error.removedEntryOutsideDomain" : "每個要撤銷的入口都必須屬於權限策略所在的網域。",
-      "panels.governance.policy.error.removedObjectRequired" : "每個要撤銷授權的物件都必須有類型、ID 和權限動詞。",
-      "panels.governance.policy.error.revokeEntryThroughList" : "請透過入口清單撤銷入口授權。",
-      "panels.governance.policy.error.revokeInputsRequired" : "必須提供入口 ID 和要撤銷授權的物件。",
       "panels.governance.policy.operations.changeObjectPermission" : "調整物件權限",
       "panels.governance.policy.operations.delete" : "刪除權限策略",
-      "panels.governance.policy.operations.grantEntries" : "寫入入口與物件授權",
+      "panels.governance.policy.operations.fillEntryGaps" : "補齊入口缺少的物件",
       "panels.governance.policy.operations.inspectAccess" : "檢查存取授權",
-      "panels.governance.policy.operations.listPending" : "檢視待確認授權",
-      "panels.governance.policy.operations.listPendingSummary" : "依策略檢視待確認授權",
-      "panels.governance.policy.operations.previewEntryGrant" : "預覽入口帶出授權",
-      "panels.governance.policy.operations.previewEntryRevoke" : "預覽移除入口授權",
-      "panels.governance.policy.operations.resolvePending" : "處理待確認授權",
-      "panels.governance.policy.operations.revokeEntries" : "移除入口與物件授權",
       "panels.governance.policy.operations.save" : "儲存權限策略",
       "panels.governance.role.deleted" : "已刪除角色「{name}」",
       "panels.governance.role.operations.addMembers" : "新增角色成員",
@@ -11898,7 +11331,7 @@
       "panels.confirmation.deleteOrgPositionImpact" : "此操作會刪除所選職位及其關聯的 {roleCount} 個角色與 {scopeCount} 項範圍設定。",
       "panels.confirmation.deleteOrgUnitImpact" : "此操作將刪除所選組織單元及其下 {descendantCount} 個子組織，並一併清理 {memberCount} 名成員的組織歸屬（含已鎖定）、{positionCount} 個崗位及任職、{grantCount} 條組織授權與 {sharedScopeCount} 條外部共享範圍引用。",
       "panels.confirmation.deletePermissionAttributeImpact" : "此操作將刪除所選的衍生使用者屬性。引用它的列規則取不到它的值：用到它的條件比照 SQL 的 NULL 處理，在「且」中整個條件不成立，在「或」中只剩其他分支能放行，成員只會少看到資料、不會多看到。參數綁定它的指標和函式會拒絕執行。重新建立同名屬性即可恢復。",
-      "panels.confirmation.deletePermissionPolicyImpact" : "此操作會刪除所選權限策略及其選單、介面與資料權限規則。",
+      "panels.confirmation.deletePermissionPolicyImpact" : "此操作會刪除所選權限策略及其入口、物件、介面與資料權限規則。",
       "panels.confirmation.deleteRoleImpact" : "此操作會刪除所選角色，並移除其與權限策略及成員的綁定關係。",
       "panels.confirmation.issueUserApiKeyBatchImpact" : "將為 {targetCount} 名目標成員中的 {issueCount} 名各核發一個新 API 金鑰，並撤銷其中 {overwriteCount} 名成員既有的全部金鑰。",
       "panels.confirmation.removeOrgMembershipImpact" : "此操作僅將該成員移出本組織，並解除其在本組織的職位任職（{positions}），保留其在其他組織的歸屬與任職。",
@@ -12008,8 +11441,8 @@
       "panels.confirmation.setPrimaryKeyReplacedTarget" : "{className} · {attribute}（將不再是主鍵）",
       "panels.appBuilder.deletePublished" : "刪除「{name}」會將已發佈的應用程式下線。",
       "panels.appBuilder.deletePublishedWithSource" : "刪除「{name}」會將已發佈的應用程式下線，並刪除其原始碼和對話。",
-      "panels.appBuilder.openingGranted" : "已與網域成員共用：{objects}。",
-      "panels.appBuilder.openingPending" : "下列項目需要管理員核准：{objects}。",
+      "panels.appBuilder.openingGranted" : "本域全員已獲使用權：{objects}。",
+      "panels.appBuilder.openingNotGranted" : "未開放（目前帳號無權授予，請在權限策略的入口頁籤補齊）：{objects}。",
       "panels.productCatalog.application.availabilityUnavailable" : "無法確認應用程式權限。",
       "panels.productCatalog.application.deleteProductsImpact" : "下列 {count} 個面板和投影只有這個應用在用。",
       "panels.productCatalog.application.deleteProductsOption" : "同時刪除這些面板和投影",
@@ -12118,7 +11551,6 @@
       "panels.governance.error.inspectOrgUnitDeletion" : "オーナーが組織の削除による影響を確認できませんでした",
       "panels.governance.error.inspectRemovalImpact" : "影響を確認できないため、削除できません。",
       "panels.governance.error.issueApiKeyBatch" : "オーナーが API キーを一括発行できませんでした",
-      "panels.governance.error.listPendingGrants" : "オーナーが保留中の付与を一覧表示できませんでした",
       "panels.governance.error.ownerRequestFailed" : "オーナーへのリクエストに失敗しました：{path}",
       "panels.governance.error.readPolicyImpact" : "オーナーが権限ポリシーの影響を読み取れませんでした",
       "panels.governance.error.readTarget" : "オーナーが対象を読み取れませんでした",
@@ -12157,24 +11589,11 @@
       "panels.governance.policy.error.inspectObjectInvalid" : "オブジェクトの種類、ID、権限の動詞が必要です。",
       "panels.governance.policy.error.inspectSubjectAndEntryRequired" : "主体 ID とエントリ ID が必要です。",
       "panels.governance.policy.error.inspectVerbInvalid" : "オブジェクトへのアクセス権限の動詞が無効です。",
-      "panels.governance.policy.error.pendingResolutionInvalid" : "各処理には保留中の付与 ID と確認フラグが必要です。",
-      "panels.governance.policy.error.pendingResolutionRequired" : "保留中の付与に対する処理を少なくとも 1 件指定してください。",
-      "panels.governance.policy.error.pendingScopeMismatch" : "選択した範囲が提案された範囲と異なります。",
       "panels.governance.policy.error.policyIdRequired" : "権限ポリシー ID が必要です。",
-      "panels.governance.policy.error.removedEntryOutsideDomain" : "削除する各エントリは権限ポリシーのドメインに属している必要があります。",
-      "panels.governance.policy.error.removedObjectRequired" : "削除する各オブジェクトに種類、ID、権限の動詞が必要です。",
-      "panels.governance.policy.error.revokeEntryThroughList" : "エントリはエントリ一覧から削除してください。",
-      "panels.governance.policy.error.revokeInputsRequired" : "エントリ ID と削除するオブジェクトが必要です。",
       "panels.governance.policy.operations.changeObjectPermission" : "オブジェクト権限を変更",
       "panels.governance.policy.operations.delete" : "権限ポリシーを削除",
-      "panels.governance.policy.operations.grantEntries" : "エントリとオブジェクトに権限を付与",
+      "panels.governance.policy.operations.fillEntryGaps" : "エントリの不足オブジェクトを補完",
       "panels.governance.policy.operations.inspectAccess" : "アクセス権限を検査",
-      "panels.governance.policy.operations.listPending" : "確認待ち権限を表示",
-      "panels.governance.policy.operations.listPendingSummary" : "ポリシー別の未確認承認を一覧表示",
-      "panels.governance.policy.operations.previewEntryGrant" : "エントリ権限付与をプレビュー",
-      "panels.governance.policy.operations.previewEntryRevoke" : "入口の削除をプレビュー",
-      "panels.governance.policy.operations.resolvePending" : "確認待ち権限を処理",
-      "panels.governance.policy.operations.revokeEntries" : "エントリとオブジェクトの権限を削除",
       "panels.governance.policy.operations.save" : "権限ポリシーを保存",
       "panels.governance.role.deleted" : "ロール「{name}」を削除しました",
       "panels.governance.role.operations.addMembers" : "ロールにメンバーを追加",
@@ -12202,7 +11621,7 @@
       "panels.confirmation.deleteOrgPositionImpact" : "選択した役職と、関連する {roleCount} 件のロールおよび {scopeCount} 件の範囲設定を削除します。",
       "panels.confirmation.deleteOrgUnitImpact" : "選択した組織ユニットと配下の {descendantCount} 件の下位組織を削除し、{memberCount} 名のメンバーの所属（ロック済みを含む）、{positionCount} 件の役職と任命、{grantCount} 件の組織権限付与、{sharedScopeCount} 件の外部共有範囲参照も一括削除します。",
       "panels.confirmation.deletePermissionAttributeImpact" : "選択した派生ユーザー属性を削除します。これを参照する行ルールでは値が取得できなくなります。それを使う条件は SQL の NULL と同様に不明として扱われ、AND の中では条件全体が成立せず、OR の中では他の分岐だけが行を通します。メンバーに見えるデータは減るだけで、増えることはありません。パラメーターがこれにバインドされたメトリクスと関数は実行を拒否します。同じ名前の属性を作り直せば元に戻ります。",
-      "panels.confirmation.deletePermissionPolicyImpact" : "選択した権限ポリシーと、そのメニュー・API・データ権限ルールを削除します。",
+      "panels.confirmation.deletePermissionPolicyImpact" : "選択した権限ポリシーと、そのエントリ・オブジェクト・インターフェース・データ権限ルールを削除します。",
       "panels.confirmation.deleteRoleImpact" : "選択したロールを削除し、権限ポリシーおよびメンバーとの紐付けを解除します。",
       "panels.confirmation.issueUserApiKeyBatchImpact" : "対象 {targetCount} 名のうち {issueCount} 名に新しい API キーを 1 つずつ発行し、{overwriteCount} 名の既存キーをすべて失効させます。",
       "panels.confirmation.removeOrgMembershipImpact" : "このメンバーを本組織から外し、本組織での役職（{positions}）を解除します。他の組織への所属と役職は保持されます。",
@@ -12312,8 +11731,8 @@
       "panels.confirmation.setPrimaryKeyReplacedTarget" : "{className} · {attribute}（主キーではなくなります）",
       "panels.appBuilder.deletePublished" : "「{name}」を削除すると、公開済みのアプリは利用できなくなります。",
       "panels.appBuilder.deletePublishedWithSource" : "「{name}」を削除すると、公開済みのアプリが利用できなくなり、ソースと会話も削除されます。",
-      "panels.appBuilder.openingGranted" : "ドメインメンバーに共有しました：{objects}。",
-      "panels.appBuilder.openingPending" : "次の項目には管理者の承認が必要です：{objects}。",
+      "panels.appBuilder.openingGranted" : "ドメイン全員に公開しました：{objects}。",
+      "panels.appBuilder.openingNotGranted" : "未公開（付与権限がないため、権限ポリシーのエントリタブから補完してください）：{objects}。",
       "panels.productCatalog.application.availabilityUnavailable" : "アプリの権限を確認できません。",
       "panels.productCatalog.application.deleteProductsImpact" : "以下の {count} 件のパネルとプロジェクションは、このアプリケーションだけが使用しています。",
       "panels.productCatalog.application.deleteProductsOption" : "これらのパネルとプロジェクションも削除する",
@@ -12422,7 +11841,6 @@
       "panels.governance.error.inspectOrgUnitDeletion" : "Le propriétaire n’a pas pu examiner l’impact de la suppression de l’unité organisationnelle",
       "panels.governance.error.inspectRemovalImpact" : "Impossible de déterminer l’impact. La suppression ne peut pas continuer.",
       "panels.governance.error.issueApiKeyBatch" : "Le propriétaire n’a pas pu émettre les clés API en lot",
-      "panels.governance.error.listPendingGrants" : "Le propriétaire n’a pas pu lister les autorisations en attente",
       "panels.governance.error.ownerRequestFailed" : "Échec de la requête au propriétaire : {path}",
       "panels.governance.error.readPolicyImpact" : "Le propriétaire n’a pas pu lire l’impact de la politique d’autorisation",
       "panels.governance.error.readTarget" : "Le propriétaire n’a pas pu lire la cible",
@@ -12461,24 +11879,11 @@
       "panels.governance.policy.error.inspectObjectInvalid" : "Le type, l’identifiant et le verbe d’autorisation de l’objet sont requis.",
       "panels.governance.policy.error.inspectSubjectAndEntryRequired" : "Un identifiant de sujet et un identifiant d’entrée sont requis.",
       "panels.governance.policy.error.inspectVerbInvalid" : "Le verbe d’accès à l’objet est invalide.",
-      "panels.governance.policy.error.pendingResolutionInvalid" : "Chaque décision doit indiquer l’identifiant de l’autorisation en attente et un indicateur de confirmation.",
-      "panels.governance.policy.error.pendingResolutionRequired" : "Au moins une décision sur une autorisation en attente est requise.",
-      "panels.governance.policy.error.pendingScopeMismatch" : "Le périmètre sélectionné diffère du périmètre proposé.",
       "panels.governance.policy.error.policyIdRequired" : "Un identifiant de politique d’autorisation est requis.",
-      "panels.governance.policy.error.removedEntryOutsideDomain" : "Chaque entrée à retirer doit appartenir au domaine de la politique.",
-      "panels.governance.policy.error.removedObjectRequired" : "Chaque objet à retirer doit avoir un type, un identifiant et un verbe d’autorisation.",
-      "panels.governance.policy.error.revokeEntryThroughList" : "Retirez les entrées depuis la liste des entrées.",
-      "panels.governance.policy.error.revokeInputsRequired" : "Les identifiants des entrées et les objets à retirer sont requis.",
       "panels.governance.policy.operations.changeObjectPermission" : "Modifier la permission d'objet",
       "panels.governance.policy.operations.delete" : "Supprimer la politique d'autorisation",
-      "panels.governance.policy.operations.grantEntries" : "Accorder l'accès aux entrées",
+      "panels.governance.policy.operations.fillEntryGaps" : "Compléter les objets manquants de l’entrée",
       "panels.governance.policy.operations.inspectAccess" : "Inspecter l'accès",
-      "panels.governance.policy.operations.listPending" : "Lister les autorisations en attente",
-      "panels.governance.policy.operations.listPendingSummary" : "Lister les autorisations en attente par stratégie",
-      "panels.governance.policy.operations.previewEntryGrant" : "Prévisualiser les autorisations d'entrée",
-      "panels.governance.policy.operations.previewEntryRevoke" : "Prévisualiser la suppression d’entrées",
-      "panels.governance.policy.operations.resolvePending" : "Traiter les autorisations en attente",
-      "panels.governance.policy.operations.revokeEntries" : "Retirer les entrées et objets",
       "panels.governance.policy.operations.save" : "Enregistrer la politique d'autorisation",
       "panels.governance.role.deleted" : "Rôle « {name} » supprimé",
       "panels.governance.role.operations.addMembers" : "Ajouter des membres au rôle",
@@ -12506,7 +11911,7 @@
       "panels.confirmation.deleteOrgPositionImpact" : "Supprime le poste sélectionné ainsi que {roleCount} rôle(s) et {scopeCount} affectation(s) de périmètre.",
       "panels.confirmation.deleteOrgUnitImpact" : "Supprime l'unité organisationnelle sélectionnée et {descendantCount} sous-organisation(s), ainsi que les appartenances (y compris verrouillées) de {memberCount} membre(s), {positionCount} poste(s) et leurs affectations, {grantCount} attribution(s) d'organisation et {sharedScopeCount} référence(s) de périmètre partagé externe.",
       "panels.confirmation.deletePermissionAttributeImpact" : "Cette action supprime l'attribut utilisateur dérivé sélectionné. Les règles de ligne qui le référencent n'obtiennent plus de valeur : une condition qui l'utilise est inconnue, comme NULL en SQL ; dans un ET toute la condition échoue, dans un OU seules les autres branches laissent passer des lignes. Les membres ne peuvent voir que moins de lignes, jamais plus. Les métriques et fonctions dont un paramètre y est lié refusent de s'exécuter. Recréer un attribut du même nom les rétablit.",
-      "panels.confirmation.deletePermissionPolicyImpact" : "Supprime la politique d'autorisation sélectionnée ainsi que ses règles de menus, d'API et de données.",
+      "panels.confirmation.deletePermissionPolicyImpact" : "Supprime la politique d’autorisation sélectionnée ainsi que ses règles d’entrées, d’objets, d’interfaces et de données.",
       "panels.confirmation.deleteRoleImpact" : "Supprime le rôle sélectionné ainsi que ses liaisons aux politiques et aux membres.",
       "panels.confirmation.issueUserApiKeyBatchImpact" : "Émettra une nouvelle clé API pour {issueCount} sur {targetCount} membre(s) et révoquera toutes les clés existantes de {overwriteCount} membre(s).",
       "panels.confirmation.removeOrgMembershipImpact" : "Retire uniquement le membre de cette organisation et met fin à ses postes dans celle-ci ({positions}). Les appartenances et postes dans les autres organisations sont conservés.",
@@ -12616,8 +12021,8 @@
       "panels.confirmation.setPrimaryKeyReplacedTarget" : "{className} · {attribute} (perd son rôle de clé primaire)",
       "panels.appBuilder.deletePublished" : "La suppression de « {name} » met l’application publiée hors ligne.",
       "panels.appBuilder.deletePublishedWithSource" : "La suppression de « {name} » met l’application publiée hors ligne et supprime son code source et ses conversations.",
-      "panels.appBuilder.openingGranted" : "Partagé avec les membres du domaine : {objects}.",
-      "panels.appBuilder.openingPending" : "Ces éléments nécessitent l’approbation d’un administrateur : {objects}.",
+      "panels.appBuilder.openingGranted" : "Ouvert à tous les membres du domaine : {objects}.",
+      "panels.appBuilder.openingNotGranted" : "Non ouvert (vous n’avez pas l’autorisation d’accorder ces objets ; complétez-les dans l’onglet Entrées de la stratégie) : {objects}.",
       "panels.productCatalog.application.availabilityUnavailable" : "Impossible de vérifier les autorisations de l’application.",
       "panels.productCatalog.application.deleteProductsImpact" : "Seule cette application utilise les panneaux et projections ci-dessous ({count}).",
       "panels.productCatalog.application.deleteProductsOption" : "Supprimer aussi ces panneaux et projections",
@@ -12726,7 +12131,6 @@
       "panels.governance.error.inspectOrgUnitDeletion" : "Der zuständige Dienst konnte die Auswirkungen des Löschens der Organisationseinheit nicht prüfen",
       "panels.governance.error.inspectRemovalImpact" : "Die Auswirkungen konnten nicht ermittelt werden. Der Löschvorgang kann nicht fortgesetzt werden.",
       "panels.governance.error.issueApiKeyBatch" : "Der zuständige Dienst konnte die API-Schlüssel nicht gesammelt ausstellen",
-      "panels.governance.error.listPendingGrants" : "Der zuständige Dienst konnte die ausstehenden Berechtigungen nicht auflisten",
       "panels.governance.error.ownerRequestFailed" : "Die Anfrage an den zuständigen Dienst ist fehlgeschlagen: {path}",
       "panels.governance.error.readPolicyImpact" : "Der zuständige Dienst konnte die Auswirkungen der Berechtigungsrichtlinie nicht lesen",
       "panels.governance.error.readTarget" : "Der zuständige Dienst konnte das Ziel nicht lesen",
@@ -12765,24 +12169,11 @@
       "panels.governance.policy.error.inspectObjectInvalid" : "Objekttyp, Objekt-ID und Berechtigungsverb sind erforderlich.",
       "panels.governance.policy.error.inspectSubjectAndEntryRequired" : "Eine Subjekt-ID und eine Eintrags-ID sind erforderlich.",
       "panels.governance.policy.error.inspectVerbInvalid" : "Ungültiges Zugriffsverb für das Objekt.",
-      "panels.governance.policy.error.pendingResolutionInvalid" : "Jede Entscheidung benötigt die ID der ausstehenden Berechtigung und ein Bestätigungskennzeichen.",
-      "panels.governance.policy.error.pendingResolutionRequired" : "Mindestens eine Entscheidung zu einer ausstehenden Berechtigung ist erforderlich.",
-      "panels.governance.policy.error.pendingScopeMismatch" : "Der ausgewählte Geltungsbereich weicht vom vorgeschlagenen Geltungsbereich ab.",
       "panels.governance.policy.error.policyIdRequired" : "Eine Berechtigungsrichtlinien-ID ist erforderlich.",
-      "panels.governance.policy.error.removedEntryOutsideDomain" : "Jeder zu entfernende Eintrag muss zur Domäne der Richtlinie gehören.",
-      "panels.governance.policy.error.removedObjectRequired" : "Jedes zu entfernende Objekt benötigt einen Typ, eine ID und ein Berechtigungsverb.",
-      "panels.governance.policy.error.revokeEntryThroughList" : "Entfernen Sie Einträge über die Eintragsliste.",
-      "panels.governance.policy.error.revokeInputsRequired" : "Eintrags-IDs und zu entfernende Objekte sind erforderlich.",
       "panels.governance.policy.operations.changeObjectPermission" : "Objektberechtigung ändern",
       "panels.governance.policy.operations.delete" : "Berechtigungsrichtlinie löschen",
-      "panels.governance.policy.operations.grantEntries" : "Zugriff auf Einstiege gewähren",
+      "panels.governance.policy.operations.fillEntryGaps" : "Fehlende Einstiegsobjekte ergänzen",
       "panels.governance.policy.operations.inspectAccess" : "Zugriff prüfen",
-      "panels.governance.policy.operations.listPending" : "Ausstehende Berechtigungen auflisten",
-      "panels.governance.policy.operations.listPendingSummary" : "Ausstehende Berechtigungen je Richtlinie auflisten",
-      "panels.governance.policy.operations.previewEntryGrant" : "Einstiegsberechtigungen prüfen",
-      "panels.governance.policy.operations.previewEntryRevoke" : "Entfernen von Einstiegen vorschauen",
-      "panels.governance.policy.operations.resolvePending" : "Ausstehende Berechtigungen bearbeiten",
-      "panels.governance.policy.operations.revokeEntries" : "Einstiege und Objekte entziehen",
       "panels.governance.policy.operations.save" : "Berechtigungsrichtlinie speichern",
       "panels.governance.role.deleted" : "Rolle „{name}“ gelöscht",
       "panels.governance.role.operations.addMembers" : "Mitglieder zur Rolle hinzufügen",
@@ -12810,7 +12201,7 @@
       "panels.confirmation.deleteOrgPositionImpact" : "Löscht die ausgewählte Position samt {roleCount} Rolle(n) und {scopeCount} Bereichszuordnung(en).",
       "panels.confirmation.deleteOrgUnitImpact" : "Löscht die ausgewählte Organisationseinheit samt {descendantCount} untergeordneter Organisation(en) sowie Mitgliedschaften (einschließlich gesperrter) für {memberCount} Mitglied(er), {positionCount} Position(en) samt Zuweisungen, {grantCount} Organisationsberechtigung(en) und {sharedScopeCount} externe(n) Freigabebereichsverweis(en).",
       "panels.confirmation.deletePermissionAttributeImpact" : "Dies löscht das ausgewählte abgeleitete Benutzerattribut. Zeilenregeln, die darauf verweisen, erhalten keinen Wert mehr: Eine Bedingung, die es verwendet, gilt wie SQL-NULL als unbekannt; in einem UND schlägt die ganze Bedingung fehl, in einem ODER lassen nur die anderen Zweige noch Zeilen durch. Mitglieder sehen dadurch nur weniger Zeilen, nie mehr. Metriken und Funktionen, deren Parameter daran gebunden sind, verweigern die Ausführung. Ein neues Attribut mit demselben Namen stellt sie wieder her.",
-      "panels.confirmation.deletePermissionPolicyImpact" : "Löscht die ausgewählte Berechtigungsrichtlinie sowie ihre Menü-, API- und Datenberechtigungsregeln.",
+      "panels.confirmation.deletePermissionPolicyImpact" : "Löscht die ausgewählte Berechtigungsrichtlinie sowie ihre Einstiegs-, Objekt-, Schnittstellen- und Datenberechtigungsregeln.",
       "panels.confirmation.deleteRoleImpact" : "Löscht die ausgewählte Rolle und entfernt ihre Richtlinien- und Mitgliederzuordnungen.",
       "panels.confirmation.issueUserApiKeyBatchImpact" : "Stellt {issueCount} von {targetCount} Mitglied(ern) je einen neuen API-Schlüssel aus und widerruft alle bestehenden Schlüssel von {overwriteCount} Mitglied(ern).",
       "panels.confirmation.removeOrgMembershipImpact" : "Entfernt das Mitglied nur aus dieser Organisation und hebt seine Positionen darin ({positions}) auf. Zugehörigkeiten und Positionen in anderen Organisationen bleiben erhalten.",
@@ -12920,8 +12311,8 @@
       "panels.confirmation.setPrimaryKeyReplacedTarget" : "{className} · {attribute} (verliert den Primärschlüsselstatus)",
       "panels.appBuilder.deletePublished" : "Durch das Löschen von „{name}“ wird die veröffentlichte Anwendung offline genommen.",
       "panels.appBuilder.deletePublishedWithSource" : "Durch das Löschen von „{name}“ wird die veröffentlichte Anwendung offline genommen. Ihr Quellcode und ihre Unterhaltungen werden gelöscht.",
-      "panels.appBuilder.openingGranted" : "Für Domänenmitglieder freigegeben: {objects}.",
-      "panels.appBuilder.openingPending" : "Für diese Elemente ist die Genehmigung eines Administrators erforderlich: {objects}.",
+      "panels.appBuilder.openingGranted" : "Für alle in dieser Domäne freigegeben: {objects}.",
+      "panels.appBuilder.openingNotGranted" : "Nicht freigegeben (fehlende Berechtigung; ergänzen Sie diese im Tab „Einstiege“ der Richtlinie): {objects}.",
       "panels.productCatalog.application.availabilityUnavailable" : "Anwendungsberechtigungen konnten nicht überprüft werden.",
       "panels.productCatalog.application.deleteProductsImpact" : "Nur diese Anwendung verwendet die folgenden Panels und Projektionen ({count}).",
       "panels.productCatalog.application.deleteProductsOption" : "Diese Panels und Projektionen ebenfalls löschen",
@@ -13030,7 +12421,6 @@
       "panels.governance.error.inspectOrgUnitDeletion" : "Il servizio responsabile non ha potuto verificare l’impatto dell’eliminazione dell’unità organizzativa",
       "panels.governance.error.inspectRemovalImpact" : "Impossibile determinare l’impatto. L’eliminazione non può proseguire.",
       "panels.governance.error.issueApiKeyBatch" : "Il servizio responsabile non ha potuto emettere in blocco le chiavi API",
-      "panels.governance.error.listPendingGrants" : "Il servizio responsabile non ha potuto elencare le autorizzazioni in sospeso",
       "panels.governance.error.ownerRequestFailed" : "Richiesta al servizio responsabile non riuscita: {path}",
       "panels.governance.error.readPolicyImpact" : "Il servizio responsabile non ha potuto leggere l’impatto della politica di autorizzazione",
       "panels.governance.error.readTarget" : "Il servizio responsabile non ha potuto leggere la destinazione",
@@ -13069,24 +12459,11 @@
       "panels.governance.policy.error.inspectObjectInvalid" : "Sono richiesti il tipo, l’ID e il verbo di autorizzazione dell’oggetto.",
       "panels.governance.policy.error.inspectSubjectAndEntryRequired" : "Sono richiesti l’ID del soggetto e l’ID della voce.",
       "panels.governance.policy.error.inspectVerbInvalid" : "Il verbo di accesso all’oggetto non è valido.",
-      "panels.governance.policy.error.pendingResolutionInvalid" : "Ogni decisione richiede l’ID dell’autorizzazione in sospeso e un indicatore di conferma.",
-      "panels.governance.policy.error.pendingResolutionRequired" : "È richiesta almeno una decisione su un’autorizzazione in sospeso.",
-      "panels.governance.policy.error.pendingScopeMismatch" : "L’ambito selezionato è diverso da quello proposto.",
       "panels.governance.policy.error.policyIdRequired" : "È richiesto l’ID della politica di autorizzazione.",
-      "panels.governance.policy.error.removedEntryOutsideDomain" : "Ogni voce da rimuovere deve appartenere al dominio della politica.",
-      "panels.governance.policy.error.removedObjectRequired" : "Ogni oggetto da rimuovere richiede un tipo, un ID e un verbo di autorizzazione.",
-      "panels.governance.policy.error.revokeEntryThroughList" : "Rimuovi le voci dall’elenco delle voci.",
-      "panels.governance.policy.error.revokeInputsRequired" : "Sono richiesti gli ID delle voci e gli oggetti da rimuovere.",
       "panels.governance.policy.operations.changeObjectPermission" : "Modifica permesso oggetto",
       "panels.governance.policy.operations.delete" : "Elimina politica di autorizzazione",
-      "panels.governance.policy.operations.grantEntries" : "Concedi accesso agli ingressi",
+      "panels.governance.policy.operations.fillEntryGaps" : "Completa gli oggetti mancanti della voce",
       "panels.governance.policy.operations.inspectAccess" : "Ispeziona accesso",
-      "panels.governance.policy.operations.listPending" : "Elenca autorizzazioni in sospeso",
-      "panels.governance.policy.operations.listPendingSummary" : "Elenca le autorizzazioni in attesa per policy",
-      "panels.governance.policy.operations.previewEntryGrant" : "Anteprima autorizzazioni di ingresso",
-      "panels.governance.policy.operations.previewEntryRevoke" : "Anteprima della rimozione degli accessi",
-      "panels.governance.policy.operations.resolvePending" : "Gestisci autorizzazioni in sospeso",
-      "panels.governance.policy.operations.revokeEntries" : "Rimuovi ingressi e oggetti",
       "panels.governance.policy.operations.save" : "Salva politica di autorizzazione",
       "panels.governance.role.deleted" : "Ruolo «{name}» eliminato",
       "panels.governance.role.operations.addMembers" : "Aggiungi membri al ruolo",
@@ -13114,7 +12491,7 @@
       "panels.confirmation.deleteOrgPositionImpact" : "Elimina la posizione selezionata insieme a {roleCount} ruoli e {scopeCount} assegnazioni di ambito.",
       "panels.confirmation.deleteOrgUnitImpact" : "Elimina l'unità organizzativa selezionata e {descendantCount} sotto-organizzazioni, rimuovendo inoltre le appartenenze (incluse quelle bloccate) di {memberCount} membri, {positionCount} posizioni con relative assegnazioni, {grantCount} concessioni organizzative e {sharedScopeCount} riferimenti esterni di ambito condiviso.",
       "panels.confirmation.deletePermissionAttributeImpact" : "Questa azione elimina l'attributo utente derivato selezionato. Le regole di riga che lo richiamano non ne ottengono più il valore: una condizione che lo usa è sconosciuta, come NULL in SQL; in un AND l'intera condizione fallisce, in un OR solo gli altri rami lasciano passare righe. I membri possono vedere solo meno righe, mai di più. Metriche e funzioni con parametri legati a esso rifiutano l'esecuzione. Ricreare un attributo con lo stesso nome le ripristina.",
-      "panels.confirmation.deletePermissionPolicyImpact" : "Elimina la politica di autorizzazione selezionata e le relative regole di menu, API e dati.",
+      "panels.confirmation.deletePermissionPolicyImpact" : "Elimina la politica di autorizzazione selezionata e le relative regole di voci, oggetti, interfacce e dati.",
       "panels.confirmation.deleteRoleImpact" : "Elimina il ruolo selezionato e rimuove i suoi collegamenti a politiche e membri.",
       "panels.confirmation.issueUserApiKeyBatchImpact" : "Emetterà una nuova chiave API per {issueCount} su {targetCount} membri e revocherà tutte le chiavi esistenti di {overwriteCount} membri.",
       "panels.confirmation.removeOrgMembershipImpact" : "Rimuove il membro solo da questa organizzazione e rilascia le sue posizioni al suo interno ({positions}). Le appartenenze e le posizioni nelle altre organizzazioni vengono mantenute.",
@@ -13224,8 +12601,8 @@
       "panels.confirmation.setPrimaryKeyReplacedTarget" : "{className} · {attribute} (perderà il ruolo di chiave primaria)",
       "panels.appBuilder.deletePublished" : "L’eliminazione di “{name}” rende l’applicazione pubblicata non disponibile.",
       "panels.appBuilder.deletePublishedWithSource" : "L’eliminazione di “{name}” rende l’applicazione pubblicata non disponibile ed elimina il codice sorgente e le conversazioni.",
-      "panels.appBuilder.openingGranted" : "Condiviso con i membri del dominio: {objects}.",
-      "panels.appBuilder.openingPending" : "Questi elementi richiedono l’approvazione di un amministratore: {objects}.",
+      "panels.appBuilder.openingGranted" : "Aperto a tutti nel dominio: {objects}.",
+      "panels.appBuilder.openingNotGranted" : "Non aperto (non disponi del permesso per concederli; completali nella scheda Voci della policy): {objects}.",
       "panels.productCatalog.application.availabilityUnavailable" : "Impossibile verificare le autorizzazioni dell’applicazione.",
       "panels.productCatalog.application.deleteProductsImpact" : "Solo questa applicazione usa i pannelli e le proiezioni seguenti ({count}).",
       "panels.productCatalog.application.deleteProductsOption" : "Elimina anche questi pannelli e proiezioni",
@@ -13334,7 +12711,6 @@
       "panels.governance.error.inspectOrgUnitDeletion" : "تعذّر على المالك فحص أثر حذف الوحدة المؤسسية",
       "panels.governance.error.inspectRemovalImpact" : "تعذّرت معرفة أثر الحذف. لا يمكن متابعة الحذف.",
       "panels.governance.error.issueApiKeyBatch" : "تعذّر على المالك إصدار مفاتيح API دفعة واحدة",
-      "panels.governance.error.listPendingGrants" : "تعذّر على المالك عرض المنح المعلّقة",
       "panels.governance.error.ownerRequestFailed" : "فشل طلب المالك: {path}",
       "panels.governance.error.readPolicyImpact" : "تعذّر على المالك قراءة أثر سياسة الصلاحيات",
       "panels.governance.error.readTarget" : "تعذّر على المالك قراءة الهدف",
@@ -13373,24 +12749,11 @@
       "panels.governance.policy.error.inspectObjectInvalid" : "يلزم نوع الكائن ومعرّفه وفعل الإذن.",
       "panels.governance.policy.error.inspectSubjectAndEntryRequired" : "يلزم معرّف للكيان ومعرّف للمدخل.",
       "panels.governance.policy.error.inspectVerbInvalid" : "فعل الوصول إلى الكائن غير صالح.",
-      "panels.governance.policy.error.pendingResolutionInvalid" : "يتطلب كل قرار معرّف المنح المعلّق وعلامة تأكيد.",
-      "panels.governance.policy.error.pendingResolutionRequired" : "يلزم قرار واحد على الأقل بشأن المنح المعلّقة.",
-      "panels.governance.policy.error.pendingScopeMismatch" : "النطاق المحدد يختلف عن النطاق المقترح.",
       "panels.governance.policy.error.policyIdRequired" : "معرّف سياسة الصلاحيات مطلوب.",
-      "panels.governance.policy.error.removedEntryOutsideDomain" : "يجب أن ينتمي كل مدخل مراد إزالته إلى نطاق سياسة الصلاحيات.",
-      "panels.governance.policy.error.removedObjectRequired" : "يتطلب كل كائن مراد إزالته نوعًا ومعرّفًا وفعل إذن.",
-      "panels.governance.policy.error.revokeEntryThroughList" : "تُزال المداخل من خلال قائمة المداخل.",
-      "panels.governance.policy.error.revokeInputsRequired" : "معرّفات المداخل والكائنات المراد إزالتها مطلوبة.",
       "panels.governance.policy.operations.changeObjectPermission" : "تعديل صلاحية الكائن",
       "panels.governance.policy.operations.delete" : "حذف سياسة الصلاحيات",
-      "panels.governance.policy.operations.grantEntries" : "منح صلاحية المداخل والكائنات",
+      "panels.governance.policy.operations.fillEntryGaps" : "إكمال الكائنات الناقصة للمدخل",
       "panels.governance.policy.operations.inspectAccess" : "فحص صلاحية الوصول",
-      "panels.governance.policy.operations.listPending" : "عرض الصلاحيات المعلقة",
-      "panels.governance.policy.operations.listPendingSummary" : "عرض التفويضات المعلّقة حسب السياسة",
-      "panels.governance.policy.operations.previewEntryGrant" : "معاينة صلاحيات المداخل",
-      "panels.governance.policy.operations.previewEntryRevoke" : "معاينة إزالة المداخل",
-      "panels.governance.policy.operations.resolvePending" : "معالجة الصلاحيات المعلقة",
-      "panels.governance.policy.operations.revokeEntries" : "إزالة صلاحيات المداخل والكائنات",
       "panels.governance.policy.operations.save" : "حفظ سياسة الصلاحيات",
       "panels.governance.role.deleted" : "تم حذف الدور «{name}»",
       "panels.governance.role.operations.addMembers" : "إضافة أعضاء إلى الدور",
@@ -13418,7 +12781,7 @@
       "panels.confirmation.deleteOrgPositionImpact" : "يحذف المنصب المحدد مع {roleCount} دور و {scopeCount} تعيين نطاق.",
       "panels.confirmation.deleteOrgUnitImpact" : "يحذف الوحدة التنظيمية المحددة و{descendantCount} مؤسسة فرعية تابعة لها، ويزيل عضويات (بما في ذلك المقفلة) لعدد {memberCount} عضوًا، و{positionCount} منصبًا وتعييناته، و{grantCount} تفويضًا تنظيميًا، و{sharedScopeCount} مرجعًا خارجيًا لنطاق مشاركة.",
       "panels.confirmation.deletePermissionAttributeImpact" : "يحذف هذا الإجراء سمة المستخدم المشتقة المحددة. لن تحصل قواعد الصفوف التي تشير إليها على قيمة لها: يُعامل الشرط الذي يستخدمها كقيمة مجهولة مثل NULL في SQL؛ فداخل AND يفشل الشرط كله، وداخل OR تسمح الفروع الأخرى فقط بمرور الصفوف. لن يرى الأعضاء إلا صفوفًا أقل، وليس أكثر أبدًا. وترفض المقاييس والدوال المرتبطة معلماتها بها التنفيذ. إعادة إنشاء سمة بالاسم نفسه تعيدها.",
-      "panels.confirmation.deletePermissionPolicyImpact" : "يحذف سياسة الصلاحيات المحددة وقواعد القوائم وواجهات API والبيانات الخاصة بها.",
+      "panels.confirmation.deletePermissionPolicyImpact" : "يحذف سياسة الصلاحيات المحددة وقواعد المداخل والكائنات والواجهات والبيانات الخاصة بها.",
       "panels.confirmation.deleteRoleImpact" : "يحذف الدور المحدد ويزيل ارتباطاته بالسياسات والأعضاء.",
       "panels.confirmation.issueUserApiKeyBatchImpact" : "سيتم إصدار مفتاح API جديد لكل من {issueCount} من أصل {targetCount} عضو، وإلغاء جميع المفاتيح الحالية لـ {overwriteCount} عضو.",
       "panels.confirmation.removeOrgMembershipImpact" : "يزيل العضو من هذه المؤسسة فقط ويُلغي مناصبه فيها ({positions})، مع الإبقاء على عضوياته ومناصبه في المؤسسات الأخرى.",
@@ -13528,8 +12891,8 @@
       "panels.confirmation.setPrimaryKeyReplacedTarget" : "{className} · {attribute} (ستفقد صفة المفتاح الأساسي)",
       "panels.appBuilder.deletePublished" : "سيؤدي حذف «{name}» إلى إيقاف التطبيق المنشور.",
       "panels.appBuilder.deletePublishedWithSource" : "سيؤدي حذف «{name}» إلى إيقاف التطبيق المنشور وحذف مصدره ومحادثاته.",
-      "panels.appBuilder.openingGranted" : "تمت المشاركة مع أعضاء النطاق: {objects}.",
-      "panels.appBuilder.openingPending" : "تحتاج هذه العناصر إلى موافقة مسؤول: {objects}.",
+      "panels.appBuilder.openingGranted" : "تم الفتح لجميع أعضاء النطاق: {objects}.",
+      "panels.appBuilder.openingNotGranted" : "غير مفتوح (لا تملك صلاحية منحها؛ أكملها من علامة تبويب المداخل في سياسة الصلاحيات): {objects}.",
       "panels.productCatalog.application.availabilityUnavailable" : "تعذّر التحقق من صلاحيات التطبيق.",
       "panels.productCatalog.application.deleteProductsImpact" : "لا يستخدم اللوحات والإسقاطات أدناه ({count}) سوى هذا التطبيق.",
       "panels.productCatalog.application.deleteProductsOption" : "احذف هذه اللوحات والإسقاطات أيضًا",

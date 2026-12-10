@@ -118,7 +118,7 @@ beforeAll(async () => {
   });
   app.post(objectRoute + "/first-publication", (req, res) => {
     checkDefinition(req, req.body, "DRAFT");
-    res.json({ status: "granted" });
+    res.json({ granted: true });
   });
   app.post(objectRoute + "/retire", (req, res) => {
     checkDefinition(req, req.body);
@@ -174,9 +174,7 @@ beforeEach(() => {
     if (sql.includes("FROM product_object_details")) return { rows: [] };
     if (sql.includes("product_bound_entry_panel_dependencies")
       || sql.startsWith("SELECT panel_id,dependencies")
-      || sql.startsWith("INSERT INTO product_panel_entry_dependencies")
-      || sql.startsWith("INSERT INTO product_publication_outbox")
-      || sql.startsWith("SELECT dependency_sequence,dependency_change FROM product_publication_outbox"))
+      || sql.startsWith("INSERT INTO product_panel_entry_dependencies"))
       return { rows: [] };
     const table = (sql.match(/(?:FROM|INTO) (product_panels|product_projections)/)?.[1]) as Table;
     const collection = records[table];

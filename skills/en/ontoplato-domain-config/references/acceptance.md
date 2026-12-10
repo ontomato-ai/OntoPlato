@@ -18,7 +18,7 @@ After completing export, import, publish, or restore between isolated test and t
 
 - [ ] Existing global accounts reuse by exact `loginCode` and join the target domain; absent accounts are created as ordinary accounts without a default password and bound to permission attributes; existing API keys stay valid after both migration and restore.
 - [ ] Organization tree, member locks, position assignments, roles, all three policy types, full-data flags, shared org scopes, and user-attribute row permissions read back consistently, with permission cache invalidated upon transaction commit.
-- [ ] Review `authorizationChanges` and `notices` in the report: verify `removedWorkflowGrants`, `removedProductGrants`, `removedPendingGrants`, and `skippedGrants` are handled or re-granted as needed.
+- [ ] Review `authorizationChanges` and `notices` in the report: verify `removedWorkflowGrants`, `removedProductGrants`, and `skippedGrants` are handled or re-granted as needed.
 
 ## 4. Same-domain backup restore and transactional atomicity
 

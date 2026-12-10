@@ -571,11 +571,12 @@ async function setStatus(asset, id, status, extra = {}) {
   console.log(JSON.stringify(out, null, 2));
 }
 
-// Who may use a MetricView after its first publication: the whole domain, or one authorization policy.
+// Who may use a MetricView after its first publication: only self (default), the whole domain, or one authorization policy.
 function metricPublicationAccess(value) {
+  if (value === 'self') return { kind: 'self' };
   if (value === 'domain') return { kind: 'domain' };
   const policyId = value.startsWith('policy:') ? value.slice('policy:'.length) : '';
-  if (!policyId) die(msg('--access 只接受 domain 或 policy:<policyId>', '--access requires domain or policy:<policyId>'));
+  if (!policyId) die(msg('--access 只接受 self、domain 或 policy:<policyId>', '--access requires self, domain, or policy:<policyId>'));
   return { kind: 'policy', policyId };
 }
 
@@ -986,7 +987,7 @@ if (cmd === 'login') {
   const body = readJsonArg(requireArg(args, 0, 'metric-save <json|@json>'));
   console.log(JSON.stringify(await post('/metricView/save', body), null, 2));
 } else if (cmd === 'metric-set-status') {
-  const usage = 'metric-set-status <metricId> <status> [--access domain|policy:<policyId>]';
+  const usage = 'metric-set-status <metricId> <status> [--access self|domain|policy:<policyId>]';
   const accessIndex = args.indexOf('--access');
   const extra = {};
   if (accessIndex >= 0) extra.publicationAccess = metricPublicationAccess(requireArg(args.splice(accessIndex, 2), 1, usage));
@@ -1298,7 +1299,7 @@ if (cmd === 'login') {
   relationships [class] / relationship <name> / relationship-create|update|delete
   knowledge-search <json>          查业务知识
   metric-list|get|save|delete
-  metric-set-status <id> <status> [--access domain|policy:<policyId>]
+  metric-set-status <id> <status> [--access self|domain|policy:<policyId>]
                                    改指标视图状态；首次发布（PUBLISHED）须带 --access，受众由用户决定
   function-list|get|save|delete
   skills / skill-files <id>        技能目录 / 包内文件
@@ -1386,7 +1387,7 @@ Conceptual Components
   relationships [class] / relationship <name> / relationship-create|update|delete
   knowledge-search <json>          Search business knowledge
   metric-list|get|save|delete
-  metric-set-status <id> <status> [--access domain|policy:<policyId>]
+  metric-set-status <id> <status> [--access self|domain|policy:<policyId>]
                                    Change MetricView status; first publication (PUBLISHED) requires --access, chosen by the user
   function-list|get|save|delete
   skills / skill-files <id>        Skill catalog / files in a skill package

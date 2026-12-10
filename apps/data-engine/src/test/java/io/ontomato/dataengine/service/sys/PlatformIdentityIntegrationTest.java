@@ -29,7 +29,6 @@ import io.ontomato.dataengine.bean.action.Action;
 import io.ontomato.dataengine.bean.workflow.GrantScope;
 import io.ontomato.dataengine.dao.ActionDao;
 import io.ontomato.dataengine.service.AdminService;
-import io.ontomato.dataengine.service.authorization.EntryDependencyChanges;
 import io.ontomato.dataengine.core.db.jdbc.AbsJdbcBaseDao;
 import io.ontomato.dataengine.dao.sys.*;
 import io.ontomato.dataengine.dao.sys.impl.SysPostDaoJdbcImpl;
@@ -286,17 +285,6 @@ class PlatformIdentityIntegrationTest {
                 new ObjectGrant(policyId, new ObjectTarget("domain", Kind.AGENT, "helper"), Verb.USE, null),
                 new ObjectGrant(policyId, new ObjectTarget("domain", Kind.ACTION, "run-report"), Verb.EXECUTE, scope)),
                 Set.copyOf(store.policyObjectGrants("domain", policyId)));
-
-        var changes = new EntryDependencyChanges(store, catalog, transactions, jdbc);
-        changes.run();
-        String sequence = jdbc.queryForObject("""
-                SELECT sequence FROM sys_platform_event WHERE payload ->> 'entryId' = ?
-                """, String.class, entryId);
-        changes.apply(new EntryDependencyChanges.Publication("domain",
-                new EntryDependencyChanges.Source("application", sequence, "author"),
-                List.of(new EntryDependencyChanges.EntryChange(entryId, List.of(), candidates.stream()
-                        .map(item -> new EntryDependencyChanges.Dependency(item.kind(), item.id(), item.verb(), null)).toList()))));
-        assertTrue(store.pendingGrants("domain", policyId).isEmpty());
     }
 
     @Test void firstRegistrationOpeningAndRetirementUseOrdinaryEntryPolicies() throws Exception {
@@ -336,50 +324,24 @@ class PlatformIdentityIntegrationTest {
         assertThrows(ResponseStatusException.class,
             () -> catalog.managePanelUses("app-example", new QueryAccessService.GrantUser("admin", "domain")));
         assertNoLegacyGrantTables();
-        assertEquals(Set.of(policyId), store.entryPolicies(initiallyOpen));
-        assertTrue(store.entryPolicies(restricted).isEmpty());
+        assertEquals(Set.of(policyId), entryPolicyIds(store, initiallyOpen));
+        assertTrue(entryPolicyIds(store, restricted).isEmpty());
 
         store.revokeObject(initialGrant);
         catalog.putPanelUses("app-example", body, author);
-        assertTrue(store.entryPolicies(initiallyOpen).isEmpty());
+        assertTrue(entryPolicyIds(store, initiallyOpen).isEmpty());
 
         var http = MockMvcBuilders.standaloneSetup(new ApplicationController(catalog, identity,
                 new WorkbenchServiceAuthentication("test-service"))).build();
-        var opening = "/platform/applications/app-example/entries/second/domain-opening";
-        http.perform(put("/platform/applications/app-example/entries/missing/domain-opening")
-                .contentType("application/json").content("{\"open\":true}")).andExpect(status().isNotFound());
-        when(identity.getCurrentUser()).thenReturn(new QueryAccessService.GrantUser("outsider", "domain"));
-        http.perform(put(opening).contentType("application/json").content("{\"open\":true}")).andExpect(status().isForbidden());
-        assertTrue(store.pendingGrants("domain", policyId).isEmpty());
-        when(identity.getCurrentUser()).thenReturn(author);
 
-        for (int attempt = 0; attempt < 2; attempt++) {
-            http.perform(put(opening).contentType("application/json").content("{\"open\":true}")).andExpect(status().isNoContent());
-        }
-        var pending = store.pendingGrants("domain", policyId);
-        assertEquals(1, pending.size());
-        assertEquals(restricted, pending.getFirst().entry());
-        assertEquals(restricted, pending.getFirst().grant().target());
-        assertTrue(store.entryPolicies(restricted).isEmpty());
-        http.perform(put(opening).contentType("application/json").content("{\"open\":false}")).andExpect(status().isNoContent());
-        assertTrue(store.pendingGrants("domain", policyId).isEmpty());
-
-        http.perform(put(opening).contentType("application/json").content("{\"open\":true}")).andExpect(status().isNoContent());
-        store.resolvePendingGrant("domain", policyId, store.pendingGrants("domain", policyId).getFirst().id(), true, null);
-        http.perform(put(opening).contentType("application/json").content("{\"open\":true}")).andExpect(status().isNoContent());
-        http.perform(put(opening).contentType("application/json").content("{\"open\":false}")).andExpect(status().isNoContent());
-        assertTrue(store.pendingGrants("domain", policyId).isEmpty());
-        assertEquals(Set.of(policyId), store.entryPolicies(restricted));
-
-        store.addPendingGrant(new PendingGrant(0, "panel-change", "change", "author", restricted,
-                new ObjectGrant(policyId, new ObjectTarget("domain", Kind.PANEL, "new-panel"), Verb.USE, null)));
+        store.grantObject(new ObjectGrant(policyId, restricted, Verb.ENTER, null));
+        assertEquals(Set.of(policyId), entryPolicyIds(store, restricted));
         catalog.putPanelUses("app-example", new ApplicationController.PanelRegistration(entry, List.of(first), declaration, null), author);
-        assertTrue(store.entryPolicies(restricted).isEmpty());
-        assertTrue(store.pendingGrants("domain", policyId).isEmpty());
+        assertTrue(entryPolicyIds(store, restricted).isEmpty());
 
         store.grantObject(initialGrant);
         http.perform(delete("/platform/applications/app-example")).andExpect(status().isNoContent());
-        assertTrue(store.entryPolicies(initiallyOpen).isEmpty());
+        assertTrue(entryPolicyIds(store, initiallyOpen).isEmpty());
         assertNoLegacyGrantTables();
 
         var closed = new ApplicationController.PanelRegistration(entry, List.of(first, second), declaration, List.of());
@@ -388,8 +350,15 @@ class PlatformIdentityIntegrationTest {
             .getBooleanValue("canMaintain"));
         assertThrows(ResponseStatusException.class, () -> catalog.managePanelUses("app-example", author));
         assertNoLegacyGrantTables();
-        assertTrue(store.entryPolicies(initiallyOpen).isEmpty());
-        assertTrue(store.entryPolicies(restricted).isEmpty());
+        assertTrue(entryPolicyIds(store, initiallyOpen).isEmpty());
+        assertTrue(entryPolicyIds(store, restricted).isEmpty());
+    }
+
+    private static Set<String> entryPolicyIds(JdbcAuthorizationStore store, ObjectTarget target) {
+        return store.namedObjectGrants(target).stream()
+                .filter(grant -> grant.verb() == Verb.ENTER)
+                .map(NamedObjectGrant::policyId)
+                .collect(java.util.stream.Collectors.toSet());
     }
 
     @SuppressWarnings("unchecked")

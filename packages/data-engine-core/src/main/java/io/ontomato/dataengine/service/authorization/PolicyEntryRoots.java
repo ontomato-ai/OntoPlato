@@ -11,6 +11,7 @@ import io.ontomato.dataengine.service.authorization.AuthorizationService.Managem
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -24,7 +25,18 @@ public class PolicyEntryRoots {
     public record EntryRootsResult(String policyId, List<EntryRoot> entries, List<ExistingGrant> existingGrants,
                                    Set<String> targetPolicyRoleIds, Map<Verb, String> grantRestrictions,
                                    List<PublishedAction> publishedActions,
-                                   List<WorkflowStepAction> workflowStepActions) {}
+                                   List<WorkflowStepAction> workflowStepActions,
+                                   boolean canManage, String manageRefusal,
+                                   Map<String, List<ExistingGrant>> grantsByPolicy,
+                                   Map<String, Map<Verb, String>> restrictionsByPolicy) {
+        public EntryRootsResult(String policyId, List<EntryRoot> entries, List<ExistingGrant> existingGrants,
+                                Set<String> targetPolicyRoleIds, Map<Verb, String> grantRestrictions,
+                                List<PublishedAction> publishedActions,
+                                List<WorkflowStepAction> workflowStepActions) {
+            this(policyId, entries, existingGrants, targetPolicyRoleIds, grantRestrictions, publishedActions,
+                    workflowStepActions, true, null, Map.of(), Map.of());
+        }
+    }
     public record PublishedAction(String id, String name, String targetClass, String targetKeyField) {}
     public record ExistingGrant(String policyId, Kind kind, String id, Verb verb, GrantScope scope) {}
 
@@ -47,6 +59,10 @@ public class PolicyEntryRoots {
     }
 
     public EntryRootsResult read(SubjectContext ctx, String policyId, Set<String> entryIds, Locale locale) {
+        return read(ctx, policyId, Set.of(), entryIds, locale);
+    }
+
+    public EntryRootsResult read(SubjectContext ctx, String policyId, Set<String> policyIds, Set<String> entryIds, Locale locale) {
         requireRead(ctx);
         var domainId = ctx.identity().domainId();
         var entries = PolicyEntryCatalog.list(catalog, domainId, entryIds, locale);
@@ -61,8 +77,24 @@ public class PolicyEntryRoots {
             roles = policies.policyRoleIds(ctx, targetPolicyId);
         }
         var restrictions = targetPolicyId == null ? Map.<Verb, String>of() : store.objectGrantRestrictions(domainId, targetPolicyId);
+        var changeDecision = authorization.decide(ctx, new Management(AuthorizationPolicies.CHANGE));
+        var grantsByPolicy = new LinkedHashMap<String, List<ExistingGrant>>();
+        var restrictionsByPolicy = new LinkedHashMap<String, Map<Verb, String>>();
+        if (policyIds != null && !policyIds.isEmpty()) {
+            var batchGrants = store.policyObjectGrants(domainId, policyIds);
+            for (var pid : policyIds) {
+                var list = batchGrants.getOrDefault(pid, List.of()).stream()
+                        .map(grant -> new ExistingGrant(grant.policyId(), grant.target().kind(),
+                                grant.target().id(), grant.verb(), grant.scope()))
+                        .toList();
+                grantsByPolicy.put(pid, list);
+                restrictionsByPolicy.put(pid, store.objectGrantRestrictions(domainId, pid));
+            }
+        }
         return new EntryRootsResult(targetPolicyId, entries, existing, roles, restrictions,
-                publishedActions(domainId), inspector.workflowStepActions(domainId));
+                publishedActions(domainId), inspector.workflowStepActions(domainId),
+                changeDecision.allowed(), changeDecision.reason(),
+                Map.copyOf(grantsByPolicy), Map.copyOf(restrictionsByPolicy));
     }
 
     private List<PublishedAction> publishedActions(String domainId) {
@@ -80,5 +112,4 @@ public class PolicyEntryRoots {
         var decision = authorization.decide(ctx, new Management(AuthorizationPolicies.READ));
         if (!decision.allowed()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, decision.reason());
     }
-
 }

@@ -22,7 +22,7 @@ import { assistantStore } from "../assistant/store";
 import { productDefinitionOwnerHeaders, type ProductOwner } from "../product-governance/service-authentication";
 import type { OwnerOperationCalls } from "../product-panels/owner-operation";
 import { ownerReadRegistration, type RegisteredDataReadContext, type RegisteredDataReadRegistration } from "../product-panels/registered-data-read";
-import { loadObjectEntriesByPolicy } from "./policy-access";
+import { fillPolicyEntryGaps, loadObjectEntriesByPolicy } from "./policy-access";
 
 interface ObjectPermissionTarget {
   kind: ObjectPermissionKind;
@@ -141,6 +141,10 @@ export const governanceCompositeWrites: OwnerOperationCalls["writes"] = {
       { headers: productDefinitionOwnerHeaders(host.executor.credentials), retries: 1 },
     );
     return objectPermissionChangeResultSchema.parse(JSON.parse(response.text));
+  },
+  async "permissionPolicies.fillEntryGaps"(host, target, input) {
+    if (!target?.primaryKey) throw new HttpError(400, "Policy target is required", "INVALID_REQUEST");
+    return fillPolicyEntryGaps(host.executor.credentials, host.executor.owner.domainId, target.primaryKey, input);
   },
 };
 

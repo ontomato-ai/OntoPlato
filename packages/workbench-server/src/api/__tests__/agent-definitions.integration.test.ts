@@ -104,7 +104,7 @@ describe("agent definitions on PostgreSQL", () => {
         return { text: JSON.stringify({ ranges: { VIEW: { authorId: owner.userId, fixed: false, all: false, objectIds: viewedKeys } } }) };
       if (endpoint === "object-authorization-retire") return { text: "" };
       if (endpoint === "object-authorization-first-publication")
-        return { text: JSON.stringify({ status: "granted" }) };
+        return { text: JSON.stringify({ granted: true }) };
       throw new Error(`Unexpected backend endpoint: ${endpoint}`);
     });
     state.skillView.mockResolvedValue(certainSkillView);
@@ -240,7 +240,7 @@ describe("agent definitions on PostgreSQL", () => {
       ["object-authorization-decide-batch", { requests: [{ create: "AGENT" }] }],
     ]);
   });
-  it("writes first publication once for domain access, skips it for private, and rejects policy on create", async () => {
+  it("writes first publication once for domain or policy access and skips it for self", async () => {
     const id = randomUUID();
     const input = assistantAgentInputSchema.parse({ ...form, skills: [], publicationAccess: { kind: "domain" } });
     authorization.post.mockClear();
@@ -255,11 +255,14 @@ describe("agent definitions on PostgreSQL", () => {
       ]]);
 
     authorization.post.mockClear();
-    const privateInput = assistantAgentInputSchema.parse({ ...form, skills: [], publicationAccess: { kind: "private" } });
-    await createAgentDefinition(randomUUID(), privateInput, owner, { token: "editor" });
+    const selfInput = assistantAgentInputSchema.parse({ ...form, skills: [], publicationAccess: { kind: "self" } });
+    await createAgentDefinition(randomUUID(), selfInput, owner, { token: "editor" });
     expect(authorization.post.mock.calls.filter(([endpoint]) => endpoint === "object-authorization-first-publication")).toEqual([]);
     expect(assistantAgentInputSchema.safeParse({
       ...form, skills: [], publicationAccess: { kind: "policy", policyId: "analyst-policy" },
+    }).success).toBe(true);
+    expect(assistantAgentInputSchema.safeParse({
+      ...form, skills: [], publicationAccess: { kind: "policy", policyId: "" },
     }).success).toBe(false);
   });
   it("defaults to PI, stores Codex, and preserves the engine on an omitted update", async () => {

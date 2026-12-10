@@ -251,12 +251,6 @@ public class GovernancePanelController {
     // platform:PermissionPolicy
     // -------------------------------------------------------------------------
     @ManagementEndpoint(AuthorizationPolicies.READ)
-    @PostMapping("/policies/pending/summary")
-    public JSONObject policyPendingSummary(
-            @RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang) {
-        return run(() -> policyPanelSvc.pendingSummary(domainId(), copy(lang)));
-    }
-    @ManagementEndpoint(AuthorizationPolicies.READ)
     @PostMapping("/policies/record")
     public JSONObject policyRecord(
             @RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang,

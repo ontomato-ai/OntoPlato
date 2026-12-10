@@ -47,6 +47,7 @@ final class FunctionPanelOperations {
     private static JSONObject save() {
         var input = PanelOperationSchemas.formSaveInput();
         input.getJSONObject("properties").putAll(of("publicationAccess", of("anyOf", List.of(
+                shape(of("kind", of("type", "string", "const", "self")), List.of("kind"), false),
                 shape(of("kind", of("type", "string", "const", "domain")), List.of("kind"), false),
                 shape(of("kind", of("type", "string", "const", "policy"), "policyId", KEY),
                         List.of("kind", "policyId"), false))), "explanationRef", KEY));

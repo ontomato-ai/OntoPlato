@@ -328,14 +328,6 @@ public class ApplicationController {
         authentication.authenticate(request);
         return R.of(catalog.publishValidatedPanelSource(id, body.registration(), current(), create, body.validation()));
     }
-    public record DomainOpening(JsonNode open) {}
-
-    @PutMapping("/platform/applications/{id}/entries/{entryKey}/domain-opening")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void requestDomainEntryOpening(@PathVariable String id, @PathVariable String entryKey, @RequestBody DomainOpening body) {
-        if (body.open() == null || !body.open().isBoolean()) throw ApplicationCatalog.bad("An open boolean is required");
-        catalog.requestDomainEntryOpening(id, entryKey, body.open().booleanValue(), current());
-    }
 
     @DeleteMapping("/platform/applications/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)

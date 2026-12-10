@@ -32,14 +32,16 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class AuthorizationPolicies {
-    public enum Audience { domain, policy }
+    public enum Audience { self, domain, policy }
 
     public record Selection(Audience kind, String policyId) {
+        public static final Selection SELF = new Selection(Audience.self, null);
+
         public Selection {
-            if (kind == null || (kind == Audience.domain ? policyId != null
+            if (kind == null || (kind != Audience.policy ? policyId != null
                     : policyId == null || policyId.isBlank()))
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        "Select domain or supply the target policy id for policy.");
+                        "Select self, domain, or supply the target policy id for policy.");
         }
     }
 
@@ -48,8 +50,17 @@ public class AuthorizationPolicies {
     private static final Set<Kind> FIRST_PUBLICATION_KINDS = Set.of(Kind.PANEL, Kind.PROJECTION, Kind.COMPONENT,
             Kind.METRIC, Kind.READ_FUNCTION, Kind.AGENT);
 
-    public enum PublicationStatus { granted, pending }
     public record ObjectPolicyCandidate(String id, String name) {}
+    public record FirstPublicationOption(Audience kind, String label, String description, boolean disabled, String disabledReason) {}
+    public record FirstPublicationOptions(
+            Audience defaultKind,
+            String fieldLabel,
+            String fieldHelp,
+            String policyFieldLabel,
+            String noPoliciesHelp,
+            boolean canSelectPolicy,
+            List<FirstPublicationOption> options,
+            List<ObjectPolicyCandidate> policies) {}
 
     private final JdbcAuthorizationStore store;
     private final ManagementOperations operations;
@@ -98,19 +109,52 @@ public class AuthorizationPolicies {
         store.revokeObject(grant);
     }
 
-    public void requireSelection(Selection selection) {
-        if (selection == null)
-            throw new OwnerRefusal("FIRST_PUBLICATION_AUDIENCE_REQUIRED", "Choose who can use this definition on first publication.");
-    }
-
     /** Non-reserved entry-and-object policies in the domain that may receive object grants. */
     public List<ObjectPolicyCandidate> objectPolicyCandidates(String domainId) {
         return store.objectPolicyCandidates(domainId);
     }
 
+    /** Owner-authored first-publication audience options and labels for the six supported object kinds. */
+    public FirstPublicationOptions firstPublicationOptions(SubjectContext ctx, GovernancePanelCopy copy) {
+        boolean canSelectPolicy = canManagePolicies(ctx);
+        List<ObjectPolicyCandidate> candidates = canSelectPolicy
+                ? objectPolicyCandidates(ctx.identity().domainId())
+                : List.of();
+        var options = new ArrayList<FirstPublicationOption>();
+        options.add(new FirstPublicationOption(
+                Audience.self,
+                copy.get("firstPublication.option.self"),
+                copy.get("firstPublication.option.self.desc"),
+                false,
+                null));
+        options.add(new FirstPublicationOption(
+                Audience.domain,
+                copy.get("firstPublication.option.domain"),
+                copy.get("firstPublication.option.domain.desc"),
+                false,
+                null));
+        if (canSelectPolicy) {
+            boolean noPolicies = candidates.isEmpty();
+            options.add(new FirstPublicationOption(
+                    Audience.policy,
+                    copy.get("firstPublication.option.policy"),
+                    copy.get("firstPublication.option.policy.desc"),
+                    noPolicies,
+                    noPolicies ? copy.get("firstPublication.noPolicies") : null));
+        }
+        return new FirstPublicationOptions(
+                Audience.self,
+                copy.get("firstPublication.field.label"),
+                copy.get("firstPublication.field.help"),
+                copy.get("firstPublication.policy.label"),
+                copy.get("firstPublication.noPolicies"),
+                canSelectPolicy,
+                List.copyOf(options),
+                candidates);
+    }
+
     public void grantUse(SubjectContext subject, ObjectTarget target, Selection selection) {
-        requireSelection(selection);
-        applyFirstPublication(subject, target, selection.policyId());
+        applyFirstPublication(subject, target, selection == null ? Selection.SELF : selection);
     }
 
     /** Grant domain-wide USE on a platform-published capability (such as generated workflow queries). */
@@ -120,19 +164,34 @@ public class AuthorizationPolicies {
         store.grantObject(new ObjectGrant(store.domainPolicy(target.domainId()).policyId(), target, Verb.USE, null));
     }
 
-    private PublicationStatus applyFirstPublication(SubjectContext ctx, ObjectTarget target, String policyId) {
+    public void validateFirstPublication(SubjectContext ctx, Selection selection) {
+        if (selection == null || selection.kind() != Audience.policy) return;
+        requireManagement(ctx, CHANGE);
+        String policyId = selection.policyId();
+        boolean eligible = objectPolicyCandidates(ctx.identity().domainId()).stream()
+                .anyMatch(candidate -> policyId.equals(candidate.id()));
+        if (!eligible) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Selected policy does not exist or cannot receive object grants in this domain.");
+        }
+    }
+
+    private boolean applyFirstPublication(SubjectContext ctx, ObjectTarget target, Selection selection) {
         if (!FIRST_PUBLICATION_KINDS.contains(target.kind()))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "This object kind has no initial use grant.");
         if (!ctx.identity().domainId().equals(target.domainId()))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The policy and object must be in your domain.");
-        var grant = new ObjectGrant(policyId == null ? store.domainPolicy(target.domainId()).policyId() : policyId,
-                target, Verb.USE, null);
-        if (policyId != null && !authorization.decide(ctx, new Management(CHANGE)).allowed()) {
-            store.addPendingGrant(new PendingGrant(0, "first-publication", target.id(), ctx.identity().userId(), null, grant));
-            return PublicationStatus.pending;
+        Selection effective = selection == null ? Selection.SELF : selection;
+        if (effective.kind() == Audience.self) {
+            return false;
         }
-        store.grantObject(grant);
-        return PublicationStatus.granted;
+        if (effective.kind() == Audience.domain) {
+            store.grantObject(new ObjectGrant(store.domainPolicy(target.domainId()).policyId(), target, Verb.USE, null));
+            return true;
+        }
+        validateFirstPublication(ctx, effective);
+        store.grantObject(new ObjectGrant(effective.policyId(), target, Verb.USE, null));
+        return true;
     }
 
     public boolean canReadPolicies(SubjectContext ctx) {
@@ -231,11 +290,11 @@ public class AuthorizationPolicies {
     }
 
     /** The definition owner calls this with the pre-publication facts on the first transition. */
-    public PublicationStatus firstPublication(SubjectContext ctx, ObjectTarget target, OwnerFacts facts, String policyId) {
+    public boolean firstPublication(SubjectContext ctx, ObjectTarget target, OwnerFacts facts, Selection selection) {
         if (facts.state() != DefinitionState.DRAFT)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "First publication requires a draft object.");
         requireEdit(ctx, target, facts);
-        return applyFirstPublication(ctx, target, policyId);
+        return applyFirstPublication(ctx, target, selection);
     }
 
     private void requireEdit(SubjectContext ctx, ObjectTarget target, OwnerFacts facts) {
@@ -548,7 +607,7 @@ public class AuthorizationPolicies {
 
     public record EntryContentFact(Kind kind, String id, Verb verb, boolean fixed, GrantScope scope, String ownerId, String label) {}
     public record EntryContentCandidates(String entryId, List<EntryContentFact> objects) {}
-    public record EntryOpeningResult(List<String> granted, List<String> pending) {
+    public record EntryOpeningResult(List<String> granted, List<String> notGranted) {
         public static EntryOpeningResult empty() {
             return new EntryOpeningResult(List.of(), List.of());
         }
@@ -556,7 +615,7 @@ public class AuthorizationPolicies {
 
     @Transactional
     public EntryOpeningResult grantInitialEntries(SubjectContext publisher, Set<String> entryIds,
-            List<EntryContentCandidates> candidates, Map<String, String> changeSequences) {
+            List<EntryContentCandidates> candidates) {
         if (entryIds.isEmpty()) return EntryOpeningResult.empty();
         String domain = publisher.identity().domainId();
         String policyId = store.domainPolicy(domain).policyId();
@@ -565,12 +624,10 @@ public class AuthorizationPolicies {
         var existing = new LinkedHashSet<>(store.policyObjectGrants(domain, policyId));
         var entries = entryIds.stream().map(id -> new ObjectTarget(domain, Kind.ENTRY, id)).toList();
         var granted = new LinkedHashMap<ObjectGrant, String>();
-        var pending = new LinkedHashMap<ObjectGrant, String>();
-        var proposals = new ArrayList<PendingGrant>();
+        var notGranted = new LinkedHashMap<ObjectGrant, String>();
         for (var candidate : candidates) {
             if (!entryIds.contains(candidate.entryId()))
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Opening candidates must belong to the requested entries.");
-            var entry = new ObjectTarget(domain, Kind.ENTRY, candidate.entryId());
             for (var object : candidate.objects()) {
                 if (object.fixed() || restrictions.containsKey(object.verb())) continue;
                 var target = new ObjectTarget(domain, object.kind(), object.id());
@@ -579,15 +636,12 @@ public class AuthorizationPolicies {
                 if (mayManage || ownsShareableDefinition(publisher, target, object.ownerId())) {
                     granted.put(grant, object.label());
                 } else {
-                    pending.put(grant, object.label());
-                    proposals.add(new PendingGrant(0, "application", changeSequences.get(entry.id()),
-                            publisher.identity().userId(), entry, new ObjectGrant(policyId, target, object.verb(), null)));
+                    notGranted.put(grant, object.label());
                 }
             }
         }
         grantEntries(domain, policyId, entries, List.copyOf(granted.keySet()), GovernancePanelCopy.of("en"));
-        proposals.forEach(store::addPendingGrant);
-        return new EntryOpeningResult(List.copyOf(granted.values()), List.copyOf(pending.values()));
+        return new EntryOpeningResult(List.copyOf(granted.values()), List.copyOf(notGranted.values()));
     }
 
     private boolean ownsShareableDefinition(SubjectContext publisher, ObjectTarget target, String workbenchOwner) {
@@ -620,56 +674,9 @@ public class AuthorizationPolicies {
                     == OwnershipAdmission.Result.ALLOWED;
     }
 
-    @Transactional
-    public void revokeEntries(SubjectContext ctx, String policyId, List<ObjectTarget> entries,
-            List<ObjectGrant> removedObjects, GovernancePanelCopy copy) {
-        requireManagement(ctx, CHANGE);
-        var domainId = ctx.identity().domainId();
-        var toRevoke = new LinkedHashSet<ObjectGrant>();
-        for (var entry : entries) {
-            if (!domainId.equals(entry.domainId()) || entry.kind() != Kind.ENTRY)
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        copy.get("panels.governance.policy.error.removedEntryOutsideDomain"));
-            toRevoke.add(new ObjectGrant(policyId, entry, Verb.ENTER, null));
-        }
-        for (var objectGrant : removedObjects) {
-            if (!domainId.equals(objectGrant.target().domainId()) || !policyId.equals(objectGrant.policyId()))
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The policy and object must be in your domain.");
-            if (objectGrant.target().kind() == Kind.ENTRY)
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        copy.get("panels.governance.policy.error.revokeEntryThroughList"));
-            toRevoke.add(objectGrant);
-        }
-        for (var grant : toRevoke) {
-            store.revokeObject(grant);
-        }
-    }
-
     public Set<String> policyRoleIds(SubjectContext ctx, String policyId) {
         requireManagement(ctx, READ);
         return store.policyRoleIds(ctx.identity().domainId(), policyId);
-    }
-
-    public List<PendingGrant> listPending(SubjectContext ctx, String policyId) {
-        requireManagement(ctx, READ);
-        return store.pendingGrants(ctx.identity().domainId(), policyId);
-    }
-
-    public void resolvePending(SubjectContext ctx, String policyId, long id, boolean confirm, GrantScope selection,
-            GovernancePanelCopy copy) {
-        requireManagement(ctx, CHANGE);
-        var domainId = ctx.identity().domainId();
-        GrantScope scope = null;
-        if (confirm) {
-            var grant = store.pendingGrant(domainId, policyId, id).grant();
-            scope = grant.scope() == null ? selection : grant.scope();
-            if (selection != null && !selection.equals(scope))
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        copy.get("panels.governance.policy.error.pendingScopeMismatch"));
-            requireGrant(grant.target().kind(), grant.target().id(), grant.verb(), scope, false);
-            requireActionScope(new ObjectGrant(policyId, grant.target(), grant.verb(), scope), copy);
-        }
-        store.resolvePendingGrant(domainId, policyId, id, confirm, scope);
     }
 
     private void requireManagement(SubjectContext ctx, String operation) {
