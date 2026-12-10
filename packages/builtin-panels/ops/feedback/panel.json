@@ -44,6 +44,12 @@
           "sourceType": "sourceType",
           "rating": "rating"
         },
+        "operations": {
+          "diagnose": {
+            "operation": "feedback.diagnose",
+            "target": "row"
+          }
+        },
         "config": {
           "searchable": false,
           "pageSize": 20,
@@ -100,7 +106,7 @@
           ],
           "rowActions": {
             "labelKey": "panel.detail",
-            "width": 72,
+            "width": 128,
             "fixed": "right",
             "items": [
               {
@@ -108,12 +114,18 @@
                 "id": "detail",
                 "labelKey": "panel.detail",
                 "tone": "primary"
+              },
+              {
+                "kind": "operation",
+                "operation": "diagnose",
+                "labelKey": "panel.diagnose",
+                "hideWhenUnavailable": true
               }
             ]
           }
         },
         "name": "Feedback records",
-        "description": "Server-paged list of user feedback records with explicit filter submission",
+        "description": "Server-paged list of user feedback records with explicit filter submission and a row action that diagnoses the rated answer",
         "id": "builtin-product-7e7cfb2c-21fd-4811-a538-086ab691c190"
       },
       "detail": {
@@ -148,6 +160,17 @@
         "name": "Export feedback CSV",
         "description": "Export every feedback record matching the current filters as a CSV file",
         "id": "builtin-product-3af8a57a-c5f5-4dee-b787-ebe81f95bbc3"
+      },
+      "addCase": {
+        "component": "OperationButton",
+        "type": "platform:AutotestCaseSet",
+        "operation": "autotestCaseSet.addCase",
+        "config": {
+          "hideWhenUnavailable": true
+        },
+        "name": "Add to test cases",
+        "description": "Adds the question to a test case set through the platform's input dialog, starting from the original question; the case set owner offers the sets, checks the input and appends after the set's last case.",
+        "id": "builtin-product-761b4752-5f9c-411a-8c37-b17ea2fd4353"
       }
     }
   },
@@ -177,7 +200,8 @@
         "column.userId": "用户",
         "column.turnKey": "对话轮次",
         "column.userInputPreview": "用户提问",
-        "column.assistantOutputPreview": "智能体回答"
+        "column.assistantOutputPreview": "智能体回答",
+        "panel.diagnose": "诊断"
       },
       "en": {
         "panel.name": "User feedback",
@@ -203,7 +227,8 @@
         "column.userId": "User",
         "column.turnKey": "Turn",
         "column.userInputPreview": "Question",
-        "column.assistantOutputPreview": "Answer"
+        "column.assistantOutputPreview": "Answer",
+        "panel.diagnose": "Diagnose"
       },
       "zh-TW": {
         "panel.name": "使用者回饋",
@@ -229,7 +254,8 @@
         "column.userId": "使用者",
         "column.turnKey": "對話輪次",
         "column.userInputPreview": "使用者提問",
-        "column.assistantOutputPreview": "智慧體回答"
+        "column.assistantOutputPreview": "智慧體回答",
+        "panel.diagnose": "診斷"
       },
       "ja": {
         "panel.name": "ユーザーフィードバック",
@@ -255,7 +281,8 @@
         "column.userId": "ユーザー",
         "column.turnKey": "ターン",
         "column.userInputPreview": "ユーザーの質問",
-        "column.assistantOutputPreview": "エージェントの回答"
+        "column.assistantOutputPreview": "エージェントの回答",
+        "panel.diagnose": "診断"
       },
       "de": {
         "panel.name": "Nutzerfeedback",
@@ -281,7 +308,8 @@
         "column.userId": "Benutzer",
         "column.turnKey": "Turn",
         "column.userInputPreview": "Benutzerfrage",
-        "column.assistantOutputPreview": "Agent-Antwort"
+        "column.assistantOutputPreview": "Agent-Antwort",
+        "panel.diagnose": "Diagnostizieren"
       },
       "fr": {
         "panel.name": "Retours des utilisateurs",
@@ -307,7 +335,8 @@
         "column.userId": "Utilisateur",
         "column.turnKey": "Tour",
         "column.userInputPreview": "Question de l'utilisateur",
-        "column.assistantOutputPreview": "Réponse de l'agent"
+        "column.assistantOutputPreview": "Réponse de l'agent",
+        "panel.diagnose": "Diagnostiquer"
       },
       "it": {
         "panel.name": "Feedback degli utenti",
@@ -333,7 +362,8 @@
         "column.userId": "Utente",
         "column.turnKey": "Turno",
         "column.userInputPreview": "Domanda dell'utente",
-        "column.assistantOutputPreview": "Risposta dell'agente"
+        "column.assistantOutputPreview": "Risposta dell'agente",
+        "panel.diagnose": "Diagnostica"
       },
       "ar": {
         "panel.name": "ملاحظات المستخدمين",
@@ -359,7 +389,8 @@
         "column.userId": "المستخدم",
         "column.turnKey": "الدورة",
         "column.userInputPreview": "سؤال المستخدم",
-        "column.assistantOutputPreview": "إجابة الوكيل"
+        "column.assistantOutputPreview": "إجابة الوكيل",
+        "panel.diagnose": "تشخيص"
       }
     }
   }

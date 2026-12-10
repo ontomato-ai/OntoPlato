@@ -2,7 +2,7 @@ import { computed, shallowRef } from "vue";
 import { applicationCatalogSchema, navigationApplicationCatalogSchema, isPanelApplication, isPlatformCatalogApplication, type CatalogApplication } from "@ontomato/contracts/platform-identity";
 import { isNativeApplicationEntry } from "@ontomato/contracts/product-panels";
 import { panelUsePath } from "@ontomato/contracts/panel-host";
-import { nodeApiRequest } from "@ontomato/workbench-ui";
+import { nodeApiRequest } from "@ontomato/platform-core";
 
 const applications = shallowRef<CatalogApplication[]>([]);
 const details = shallowRef<ReadonlyMap<string, CatalogApplication>>(new Map());

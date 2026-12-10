@@ -1,4 +1,4 @@
-import { apiPost } from "../../utils/api";
+import { apiPost } from "@ontomato/platform-core/utils/api";
 
 export const queryViewApi = {
   getMetas: () => apiPost("/admin/getMetas", {}),

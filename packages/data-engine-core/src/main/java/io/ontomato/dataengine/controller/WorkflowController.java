@@ -465,7 +465,7 @@ public class WorkflowController {
                 JSONObject item = new JSONObject();
                 item.put("roleId", role.roleId());
                 item.put("roleCode", role.roleCode());
-                item.put("managementOperations", JSONArray.of(role.managementOperations().toArray()));
+                item.put("managementGroups", JSONArray.from(role.managementGroups()));
                 item.put("canCreateWorkflow", role.canCreateWorkflow());
                 item.put("managementRole", role.managementRole());
                 data.add(item);
@@ -705,13 +705,6 @@ public class WorkflowController {
                     subject, (String) parameters.get("primaryKey"), requestedRevision(parameters));
             return WorkflowPanelForm.describe(langService, panelLocale(), workflowFormFacts(subject), workflow, null);
         });
-    }
-
-    @Bean
-    WorkbenchPanelRead workflowPanelCreateForm() {
-        return new WorkbenchPanelRead(WORKFLOW, "createForm", (subject, parameters) ->
-                WorkflowPanelForm.describe(langService, panelLocale(), workflowFormFacts(subject), null,
-                        (Map<String, Object>) parameters.get("values")));
     }
 
     private JSONObject workflowFormFacts(SubjectContext subject) {

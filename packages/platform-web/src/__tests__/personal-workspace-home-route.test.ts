@@ -4,7 +4,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { createMemoryHistory, createRouter, RouterView } from "vue-router";
 import type { ApplicationPanelUse, ProductPanel } from "@ontomato/contracts/product-panels";
 import { platformRoutes } from "@ontomato/platform-shell/routes";
-import { installWorkbenchI18n, workbenchI18n } from "@ontomato/workbench-ui/i18n";
+import { installWorkbenchI18n, workbenchI18n } from "@ontomato/platform-core/i18n";
 import { useApplicationCatalog } from "../catalog";
 import { platformLayoutRoute } from "../layout-route";
 import { servePanelEntries } from "../panel-entries";

@@ -3,7 +3,7 @@ import { computed, readonly, ref, shallowReactive, shallowRef, watch, type App, 
 import { createI18n } from "vue-i18n";
 import { provideGlobalConfig } from "element-plus/es/components/config-provider/src/hooks/use-global-config";
 import { chartTheme } from "@ontomato/foundation-ui/chart";
-import { installBrandTheme } from "@ontomato/design-tokens";
+import { installBrandTheme, type BrandSource } from "@ontomato/design-tokens";
 import {
   APP_HOST_GLOBAL,
   type AppHost,
@@ -12,7 +12,7 @@ import {
   type AppHostUser,
   type AppPageContext,
 } from "@ontomato/contracts/app-host";
-import MetricViewData from "@ontomato/ontology-manager/app-components/MetricViewData.vue";
+import MetricViewData from "./base/MetricViewData.vue";
 import {
   createActionsClient,
   createManagerRequest,
@@ -21,8 +21,8 @@ import {
   type ActionsClient,
   type ManagerRequest,
   type MetricViewsClient,
-} from "@ontomato/ontology-manager/clients";
-import type { SdkEdition } from "./edition";
+} from "./clients";
+import type { WorkbenchLanguage } from "@ontomato/platform-core/i18n";
 import {connectAppBridge} from './bridge';
 
 /** What an app gets from the platform shell it runs in. */
@@ -113,8 +113,8 @@ function checkPageContext({ page, selection }: AppPageContext) {
     throw new TypeError("setPageContext: selection must be null or { className, primaryKey, name }, each a non-empty string");
 }
 
-type ElementLocale = ReturnType<SdkEdition["language"]["elementLocale"]>;
-type Messages = NonNullable<SdkEdition["language"]["messages"][keyof SdkEdition["language"]["messages"]]>;
+type ElementLocale = ReturnType<WorkbenchLanguage["elementLocale"]>;
+type Messages = NonNullable<WorkbenchLanguage["messages"][keyof WorkbenchLanguage["messages"]]>;
 
 export interface AppLocale {
   messages: Messages;
@@ -122,7 +122,7 @@ export interface AppLocale {
 }
 
 interface ContextAppearance {
-  brand: SdkEdition["brand"];
+  brand: BrandSource;
   defaultLocale: string;
   messages: Record<string, Messages>;
   elementLocale(locale: string): ElementLocale;

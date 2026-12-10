@@ -10,7 +10,7 @@ import { vLoading } from "element-plus/es/components/loading/index";
 import { z } from "zod";
 import type { RuntimeArtifact } from "@ontomato/contracts/agent-runtime-artifacts";
 import { useConversationContinuation } from "@ontomato/agent-shell-ui";
-import { nodeApiGet } from "../../../utils/api";
+import { nodeApiGet } from "@ontomato/platform-core/utils/api";
 /** `title` is the dataset's name as the conversation shows it; the new query's message names the file by it and its path. */
 const props = defineProps<{ artifact: RuntimeArtifact; title: string }>();
 const visible = defineModel<boolean>({ default: false });

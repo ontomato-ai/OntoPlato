@@ -5,15 +5,13 @@ import "./page.css";
 export { default as PlatformShell } from "./PlatformShell.vue";
 export { default as PlatformRail } from "./PlatformRail.vue";
 export { default as PlatformAccountMenu } from "./PlatformAccountMenu.vue";
-export { default as AppMenu } from "./AppMenu.vue";
-export { default as AppPanelPages } from "./AppPanelPages.vue";
+export { AppMenu, AppPanelPages } from "@ontomato/foundation-ui/navigation";
 export { default as PanelHost } from "./PanelHost.vue";
 export { default as PageLoadingPlaceholder } from "./PageLoadingPlaceholder.vue";
 export { default as PlatformPageHeader } from "./PlatformPageHeader.vue";
 export { default as PlatformTabs } from "./PlatformTabs.vue";
 export { default as PlatformBrandMark } from "./PlatformBrandMark.vue";
-export { appIcon, curatedIcon, hasAppIcon, resolveIcon } from "./icons";
-export {default as ApplicationIconPicker} from './ApplicationIconPicker.vue';
+export { appIcon, ApplicationIconPicker, curatedIcon, hasAppIcon, resolveIcon } from "@ontomato/foundation-ui/icons";
 export { platformPath, platformRoutes } from "./routes";
 export { openApplicationKey } from './application-opening';
 export {
@@ -27,7 +25,7 @@ export {
 export { provideApplicationFrame, useApplicationFrame } from "./app-frame";
 export {
   applyTheme, composeThemes, provideApplicationTheme, themeProperties, useApplicationTheme, useAppTheme, type ThemeMode,
-} from "./app-theme";
+} from "@ontomato/foundation-ui/theme";
 export { platformApplicationNameKey, platformPageAccessKey, useApplicationName, usePageAccess } from "./page-access";
 export {
   pageAdmissionKey,
@@ -66,7 +64,7 @@ export {
   type PanelInstanceView,
 } from "./panel-host";
 export { adoptPanelStyle, scopedPanelStyle } from "./panel-content";
-export { confirmDanger, confirmUnsavedSwitch, type UnsavedSwitchDecision } from "./confirm-danger";
+export { confirmDanger, confirmUnsavedSwitch, type UnsavedSwitchDecision } from "@ontomato/foundation-ui/overlay";
 export {
   createPanelBackController,
   hasOpenOverlay,

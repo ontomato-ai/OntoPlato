@@ -3,7 +3,7 @@ import { createApp, h, nextTick, ref } from "vue";
 import { createMemoryHistory, createRouter, RouterView } from "vue-router";
 import ElementPlus from "element-plus";
 import { OBJECT_TYPE } from "@ontomato/contracts/platform-object-types";
-import { workbenchI18n } from "@ontomato/workbench-ui/i18n";
+import { workbenchI18n } from "@ontomato/platform-core/i18n";
 import PanelApplicationRoute from "../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue";
 import type { DisplayObjectRefresh } from "../../../../../packages/agent-shell-ui/src/conversation-display";
 import { panelAnswer,

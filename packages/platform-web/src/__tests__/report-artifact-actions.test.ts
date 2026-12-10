@@ -3,7 +3,7 @@ import { defineComponent, h } from "vue";
 import { mount } from "@vue/test-utils";
 import { createI18n } from "vue-i18n";
 import type { RuntimeArtifact } from "@ontomato/contracts/agent-runtime-artifacts";
-import en from "../../../workbench-ui/src/locales/base/en";
+import en from "@ontomato/platform-core/locales/base/en";
 import ReportArtifactActions from "../../../apps-sdk/src/chat/ReportArtifactActions.vue";
 import { panelContextKey } from "../../../apps-sdk/src/panel/context";
 

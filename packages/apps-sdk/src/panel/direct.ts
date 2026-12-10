@@ -5,7 +5,8 @@ import { documentVisible, onDocumentVisibility } from "@ontomato/foundation-ui/v
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import type { PanelManifest, PanelMemberPath, PanelObjectIdentity } from "@ontomato/contracts/panel-manifest";
 import { OBJECT_TYPE, PRODUCT_PANEL, PRODUCT_PROJECTION } from "@ontomato/contracts/platform-object-types";
-import type { AppMenuGroup, DirectPanelRun } from "@ontomato/platform-shell";
+import type { AppMenuGroup } from "@ontomato/foundation-ui/navigation";
+import type { DirectPanelRun } from "./direct-host";
 import { panelOperationAffectedSchema, type PanelCompletedOperation } from "@ontomato/contracts/panel-operations";
 import { directOwnerRead, type DirectProjectionData } from "@ontomato/contracts/panel-projection";
 import type { ApplicationEntryMenu, CurrentApplicationEntry, DirectProjection } from "@ontomato/contracts/product-panels";

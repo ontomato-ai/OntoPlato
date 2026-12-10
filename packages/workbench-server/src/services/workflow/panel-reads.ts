@@ -11,6 +11,6 @@ const workflowReadyOptions: ContextualReadyPayloadOptions = ({ credentials }) =>
 });
 
 export const workflowDataReadRegistrations = [
-  "count", "list", "query", "record", "graph", "form", "createForm",
+  "count", "list", "query", "record", "graph", "form",
   "grantCaseScopedSteps", "grantInForce", "grantSuperseded", "grantDirect",
 ].map(method => defaultReadRegistration(WORKFLOW, method, workflowReadyOptions));

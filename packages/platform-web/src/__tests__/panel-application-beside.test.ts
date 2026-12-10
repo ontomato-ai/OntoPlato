@@ -8,7 +8,7 @@ import { pilotPageKey, platformPageAccessKey, provideUnsavedChanges } from "@ont
 import { platformRoutes } from "@ontomato/platform-shell/routes";
 import { panelAddress, panelAddressState } from "@ontomato/contracts/panel-host";
 import type { ApplicationPanelUse } from "@ontomato/contracts/product-panels";
-import { installWorkbenchI18n, workbenchI18n } from "@ontomato/workbench-ui/i18n";
+import { installWorkbenchI18n, workbenchI18n } from "@ontomato/platform-core/i18n";
 import { BusinessWorkbench } from "@ontomato/workbench-ui/features/workbench";
 import { pilotPageResolver } from "../pilot-pages";
 import { displayOf } from "../../../workbench-ui/src/features/workbench/__tests__/shell";
@@ -89,7 +89,7 @@ vi.mock("@ontomato/agent-shell-ui", async (importOriginal) => ({
   useSessionRunFeed: () => {},
 }));
 vi.mock("../../../workbench-ui/src/features/workbench/api", () => ({ getWorkbenchAppearance: async () => null }));
-vi.mock("../../../workbench-ui/src/features/workbench/assistant-host", async () => {
+vi.mock("@ontomato/platform-core/assistant-host", async () => {
   const { assistantHostDouble } = await import("../../../workbench-ui/src/features/workbench/__tests__/host-double");
   return {
     createAssistantClient: () => assistantHostDouble({ agents: [agent] }),

@@ -4,7 +4,7 @@ import { createApp, h, nextTick, provide, ref } from "vue";
 import { createMemoryHistory, createRouter, RouterView } from "vue-router";
 import { createI18n } from "vue-i18n";
 import ElementPlus from "element-plus";
-import publicEn from "@ontomato/workbench-ui/locales/en";
+import publicEn from "@ontomato/platform-core/locales/en";
 import { appsSdkComponentCatalogEntrySchema } from "@ontomato/contracts/apps-sdk";
 import { expandPanelAuthoringMember } from "@ontomato/contracts/panel-authoring-expansion";
 import { panelAuthoringManifestSchema } from "@ontomato/contracts/panel-authoring";
@@ -115,7 +115,7 @@ describe("D2 regression suite: unified usePanelOperation, ObjectForm & ObjectLis
           effect: id === "feedback.export" ? "read" : "write",
           batch: false,
           inputSchema: {},
-          target: id === "feedback.export" ? { source: "none" } : { source: "input", input: "target" },
+          target: id === "feedback.export" || id === "autotestCaseSet.create" || id === "autotestCaseSet.addCase" ? { source: "none" } : { source: "input", input: "target" },
         })),
       }),
     ]));

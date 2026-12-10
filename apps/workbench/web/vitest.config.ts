@@ -3,15 +3,13 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import vue from "@vitejs/plugin-vue";
 import { defineConfig } from "vitest/config";
 import { elementComponents } from "../node_modules/@ontomato/apps-sdk/element-components.mjs";
-import { panelAppearance } from "../node_modules/@ontomato/apps-sdk/panel-appearance.mjs";
 import { vitestTimeouts } from "../../../scripts/vitest-defaults";
 
 /*
  * Deduplicate Vue/Element Plus across workspace packages so every component shares one runtime.
  *
- * Platform pages run panels directly on the SDK sources, which require build-time plugins and the product edition.
+ * Platform pages run panels directly on the SDK sources, which require build-time plugins.
  */
-const editionSource = fileURLToPath(new URL("./src/sdk-edition.ts", import.meta.url));
 const panelEntry = fileURLToPath(new URL("../../../packages/apps-sdk/src/entries/panel.ts", import.meta.url));
 
 const rawMaxWorkers = process.env.VITEST_MAX_WORKERS?.trim();
@@ -33,12 +31,11 @@ const serverFileUrls = {
   },
 };
 
-export default defineConfig(async () => ({
-  plugins: [vue(), elementComponents(), await panelAppearance(editionSource), serverFileUrls],
+export default defineConfig({
+  plugins: [vue(), elementComponents(), serverFileUrls],
   resolve: {
     dedupe: ["vue", "vue-router", "vue-i18n", "element-plus", "pinia"],
     alias: [
-      { find: /^apps-sdk:edition$/, replacement: editionSource },
       { find: /^@ontomato\/sdk\/panel$/, replacement: panelEntry },
     ],
   },
@@ -55,4 +52,4 @@ export default defineConfig(async () => ({
     maxWorkers,
     include: ["src/**/__tests__/**/*.test.ts"],
   },
-}));
+});

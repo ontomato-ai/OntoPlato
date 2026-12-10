@@ -247,6 +247,7 @@
             <template #actions>
               <div class="ops-turn-detail-actions">
                 <projection slot="diagnose" :values="{ disabled: hasEvidence !== true }"></projection>
+                <projection slot="addCase" :values="{ initialValues: { question: turnQuestion } }"></projection>
                 <projection slot="keepTurn"></projection>
                 <projection slot="unkeepTurn"></projection>
                 <projection slot="refreshTurn"></projection>

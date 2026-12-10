@@ -8,23 +8,22 @@ import type { PanelOperationActor, PanelOperationHost } from "./server-operation
 
 export function operationHost(initiator: PanelOperationActor, skillView?: AssistantSkillView, executor = initiator): PanelOperationHost {
   const { credentials } = executor;
-  const preview = credentials.executionKind === "preview";
-  const request = (url: string, init: NonNullable<Parameters<typeof fetch>[1]>) => {
+  const request = (url: string, init: NonNullable<Parameters<typeof fetch>[1]>, credentials: PanelOperationActor["credentials"]) => {
     const headers = new Headers(buildBackendHeaders(credentials.token, undefined, credentials.locale, credentials.apiKey, credentials.headers));
     if (init.body instanceof FormData) headers.delete("Content-Type");
     new Headers(init.headers).forEach((value,key) => headers.set(key,value));
-    if (preview) headers.set(EXECUTION_CONTEXT_HEADER, previewExecutionContextHeader);
+    if (credentials.executionKind === "preview") headers.set(EXECUTION_CONTEXT_HEADER, previewExecutionContextHeader);
     return fetch(url,{...init,redirect:"error",headers});
   };
   return {
     locale: credentials.locale,
     initiator, executor, skillView,
-    request: (path, init) => {
+    request: (path, init, as) => {
       const entry = path.slice(DATA_QUERY_GATEWAY.length);
       // Every request a preview executor sends carries its identity; each write entry refuses that identity itself.
-      return request(config.dataQuery.baseUrl.replace(/\/$/u,"") + entry, init);
+      return request(config.dataQuery.baseUrl.replace(/\/$/u,"") + entry, init, as === "initiator" ? initiator.credentials : credentials);
     },
     requestWorkbench: (path, init) =>
-      request(environment.workbenchInternalUrl().replace(/\/$/u,"") + "/api" + path, init),
+      request(environment.workbenchInternalUrl().replace(/\/$/u,"") + "/api" + path, init, credentials),
   };
 }

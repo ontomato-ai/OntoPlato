@@ -3,8 +3,8 @@ import { createApp, defineComponent, h, nextTick } from "vue";
 import ElementPlus from "element-plus";
 import { createMemoryHistory, createRouter } from "vue-router";
 import App from "../App.vue";
-import { useLocale } from "@ontomato/workbench-ui";
-import { installWorkbenchI18n } from "@ontomato/workbench-ui/i18n";
+import { useLocale } from "@ontomato/platform-core";
+import { installWorkbenchI18n } from "@ontomato/platform-core/i18n";
 
 async function mountWithLocale() {
   const i18n = installWorkbenchI18n();

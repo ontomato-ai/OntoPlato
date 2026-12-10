@@ -72,7 +72,7 @@ Source: `packages/data-engine-core/src/main/resources/applications/ontology.json
 | 权限策略（策略） | Permission policies | `applications/permissions.json` (`permissions-policies`) | Singular: `permission policy`. |
 | 组织架构 | Organization | `applications/permissions.json` (`permissions-organization`) | Organizational tree and positions. |
 | 生效权限 | Effective permissions | `workbench-ui` (`base/en.ts`), `platform-admin` (`en.ts`) | Server-computed final permissions on member detail. |
-| 管理操作 | Management operations | `workbench-ui` (`base/en.ts`: `effectivePermissionsManagementOperations`) | One of the three policy categories (view vs. change). |
+| 接口权限 / 功能组 | Interface permissions / Function groups | `workbench-ui` (`base/en.ts`: `effectivePermissionsManagementGroups`) | One of the three policy categories, granted by owner-declared function group (`READ` / `CHANGE`). |
 | 入口与对象 | Entry and object permissions | `workbench-ui` (`base/en.ts`: `effectivePermissionsEntryAndObject`) | Policy category covering app entries, metrics, actions, agents, panels, triggers. |
 | 业务数据 / 数据权限 | Data permissions | `workbench-ui` (`base/en.ts`), `platform-admin` (`en.ts`) | Row filters and column permissions per object type. |
 | 模型 | Models | `applications/settings.json` (`groups.models`) | Settings group. |
@@ -97,6 +97,7 @@ Source: `packages/data-engine-core/src/main/resources/applications/ontology.json
 | DSL 执行 | DSL execution | `workbench-server` (`builtins.ts`) | Direct DSL query diagnostics tool. |
 | 运维知识 | Operations knowledge | `workbench-server` (`builtins.ts`) | Diagnostics knowledge entries. |
 | 用户反馈 | User feedback | `workbench-server` (`builtins.ts`) | Collected conversation feedback entries. |
+| 加入用例 | Add to test cases | `workbench-server` (`i18n/locales/en.ts`: `panels.ops.caseSets.actions.addCase`) | Entry on a user feedback record or Turn evidence detail that appends the question to a test case set. |
 
 ## 4. Preset and System Agents
 

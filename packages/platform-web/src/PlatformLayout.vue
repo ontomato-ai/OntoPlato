@@ -7,7 +7,7 @@ import type { ApplicationOpenResponse } from "@ontomato/contracts/product-panels
 import { useRoute, useRouter, RouterView, RouterLink } from "vue-router";
 import { platformRoutes } from "@ontomato/platform-shell/routes";
 import type { PanelThemeOverrides } from "@ontomato/contracts/panel-manifest";
-import { workbenchAuth } from "@ontomato/workbench-ui/utils/auth";
+import { workbenchAuth } from "@ontomato/platform-core/utils/auth";
 import {
   PlatformPageHeader,
   PlatformShell,

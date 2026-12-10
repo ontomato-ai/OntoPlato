@@ -12,7 +12,7 @@ import type { MemberData } from "../../../apps-sdk/src/panel/direct";
 import { panelMemberKey } from "../../../apps-sdk/src/panel/member";
 import type { MemberDataState } from "../../../apps-sdk/src/panel/member-data-state";
 import type { PlatformObjectRecord } from "../../../apps-sdk/src/panel/platform-objects";
-import { workbenchI18n } from "../i18n";
+import { workbenchI18n } from "@ontomato/platform-core/i18n";
 
 enableAutoUnmount(afterEach);
 
@@ -204,7 +204,7 @@ describe("one display reads a member once", () => {
       data: {
         record: { status: "ready", value: { fields: { directRoles: ["Analyst"] } } },
         orgShares: { status: "empty" },
-        managementOperations: { status: "empty" },
+        managementGroups: { status: "empty" },
         subjectData: { status: "empty" },
         managedData: { status: "empty" },
         effectiveData: { status: "empty" },
@@ -213,13 +213,13 @@ describe("one display reads a member once", () => {
 
     const wrapper = mountIn(member, EffectivePermissionsView, { record: { fields: { directRoles: ["Analyst"] } } });
     expect(wrapper.text()).toContain("Analyst");
-    expect(reads).toEqual(["orgShares", "managementOperations", "subjectData", "managedData", "effectiveData"]);
+    expect(reads).toEqual(["orgShares", "managementGroups", "subjectData", "managedData", "effectiveData"]);
 
     reads.length = 0;
     mountIn(member, EffectivePermissionsView, {
       record: { fields: { directRoles: ["Analyst"] } },
       orgShares: [],
-      managementOperations: [],
+      managementGroups: [],
       subjectData: [],
       managedData: [],
       effectiveData: [],

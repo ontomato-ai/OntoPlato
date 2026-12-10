@@ -379,7 +379,7 @@ beforeEach(() => {
     }
     if (url.endsWith("/workflow/platform-access")) {
       return okJson([
-        { roleId: "r-1", roleCode: "Approver", managementOperations: [], managementRole: false },
+        { roleId: "r-1", roleCode: "Approver", managementGroups: [], managementRole: false },
       ]);
     }
     if (url.endsWith("/platform/governance/organization")) {
@@ -448,7 +448,7 @@ describe("platform-ontology composite query", () => {
     const projection = byId.get(PRODUCT_PROJECTION);
     expect(projection?.definition).toBe(platformTypeDetails[PRODUCT_PROJECTION]?.definition);
     expect(Object.keys(projection?.reads ?? {}).sort()).toEqual([
-      "componentOptions", "configRows", "createForm", "dataRows", "form", "grantRows", "grants",
+      "componentOptions", "configRows", "dataRows", "form", "grantRows", "grants",
       "inputRows", "objectTypeOptions", "operationRows", "outputRows", "query", "record",
       "referenceGraph", "usedBy", "usedByRows",
     ]);
@@ -469,9 +469,10 @@ describe("platform-ontology composite query", () => {
 
     const action = byId.get("platform:Action");
     expect(Object.keys(action?.reads ?? {})).toEqual(expect.arrayContaining([
-      "annotatedExplanation", "createForm", "definition", "derivedConditions", "derivedEffects",
+      "annotatedExplanation", "definition", "derivedConditions", "derivedEffects",
       "derivedParameters", "derivedSummary", "explanation", "form", "list", "record",
     ]));
+    expect(action?.reads).not.toHaveProperty("createForm");
 
     const role = byId.get(ROLE);
     expect(Object.keys(role?.reads ?? {}).sort()).toEqual([
@@ -2994,8 +2995,8 @@ describe("platform-ontology composite query", () => {
     vi.mocked(backendPost).mockImplementation(async (endpoint, url, body, opts) => {
       if (url.endsWith("/workflow/platform-access")) {
         return okJson([
-          { roleId: "r-1", roleCode: "Approver", managementOperations: [], managementRole: false },
-          { roleId: "r-nameless", roleCode: null, managementOperations: [], managementRole: false },
+          { roleId: "r-1", roleCode: "Approver", managementGroups: [], managementRole: false },
+          { roleId: "r-nameless", roleCode: null, managementGroups: [], managementRole: false },
         ]);
       }
       if (url.endsWith("/workflow/grants")) {

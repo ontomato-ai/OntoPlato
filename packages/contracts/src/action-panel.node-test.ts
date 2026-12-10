@@ -56,10 +56,11 @@ test("an action definition is the owner's derived description, header only witho
   assert.equal(actionDefinitionSchema.safeParse({ ...header, verified: true }).success, false);
 });
 
-test("the action type declares its new-action form, definition and explanation reads", () => {
+test("the action type declares its edit form, definition and explanation reads without createForm", () => {
   const reads = platformObjectTypes[ACTION].reads!;
-  assert.deepEqual(reads.createForm, {
-    source: "type", parameterMode: "fixed", params: { values: "panelFormValues", changedField: "changedField" }, result: "panelFormDescription",
+  assert.equal(reads.createForm, undefined);
+  assert.deepEqual(reads.form, {
+    source: "object", parameterMode: "fixed", params: { values: "panelFormValues", changedField: "changedField" }, result: "panelFormDescription",
   });
   assert.deepEqual(reads.definition, { source: "object", parameterMode: "fixed", params: {}, result: "platform:Action/Definition" });
   assert.deepEqual(reads.explanation, { source: "object", parameterMode: "fixed", params: {}, result: "platform:Action/Explanation" });

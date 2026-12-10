@@ -130,6 +130,7 @@ POST /action/find	login-or-service-token	handler-owned
 POST /action/form	login-or-service-token	handler-owned
 POST /action/generateFromNatureLanguage	login-or-service-token	handler-owned
 POST /action/import	login-or-service-token	handler-owned
+POST /action/panel/setStatus/inspect	login-or-service-token	handler-owned
 POST /action/queryById	login-or-service-token	handler-owned
 POST /action/queryList	login-or-service-token	handler-owned
 POST /action/re-explain	login-or-service-token	handler-owned
@@ -179,6 +180,9 @@ POST /authorization/policies/pending:list	login-or-service-token	service-token-a
 POST /authorization/policies/pending:resolve	login-or-service-token	service-token-and-user
 POST /authorization/policies/registered-targets/check	login-or-service-token	domain-operation:authorization.policies.read
 POST /businessConfig/checkSandboxPermission	login-or-service-token	handler-owned
+POST /businessConfig/panel/saveDataAdapter	login-or-service-token	handler-owned
+POST /businessConfig/panel/saveDataAdapterRouting	login-or-service-token	handler-owned
+POST /businessConfig/panel/testDataAdapter	login-or-service-token	handler-owned
 POST /businessConfig/pauseVectorRebuild	login-or-service-token	handler-owned
 POST /businessConfig/rebuildVectors	login-or-service-token	handler-owned
 POST /businessConfig/saveDslCookerTimeout	login-or-service-token	handler-owned
@@ -294,6 +298,9 @@ POST /ontology/model/object-type/create	login-or-service-token	domain-operation:
 POST /ontology/model/object-type/delete	login-or-service-token	domain-operation:ontology-model.change
 POST /ontology/model/object-type/form	login-or-service-token	domain-operation:ontology-model.read
 POST /ontology/model/object-type/update	login-or-service-token	domain-operation:ontology-model.change
+POST /ontology/model/panel-operations/{operation}/impact	login-or-service-token	handler-owned
+POST /ontology/model/panel-operations/{operation}/label	login-or-service-token	handler-owned
+POST /ontology/model/panel-operations/{operation}/write	login-or-service-token	handler-owned
 POST /ontology/model/relationship/create	login-or-service-token	domain-operation:ontology-model.change
 POST /ontology/model/relationship/delete	login-or-service-token	domain-operation:ontology-model.change
 POST /ontology/model/relationship/form	login-or-service-token	domain-operation:ontology-model.read
@@ -382,6 +389,8 @@ POST /platform/agent-channel/session-actor	login-or-service-token	service-token
 POST /platform/agent-channel/settle	login-or-service-token	service-token
 POST /platform/applications/catalogue/form	login-or-service-token	handler-owned
 POST /platform/applications/connected	login-or-service-token	handler-owned
+POST /platform/applications/panel-operation/{operation:addEntry|updateEntry|deleteEntry|delete}/label	login-or-service-token	handler-owned
+POST /platform/applications/panel-operation/{operation:save|addEntry|updateEntry|deleteEntry}	login-or-service-token	handler-owned
 POST /platform/applications/self/declarations	login-or-service-token	service-token
 POST /platform/applications/service/affected-entry-roots	login-or-service-token	service-token
 POST /platform/governance/organization	login-or-service-token	domain-operation:organization.read

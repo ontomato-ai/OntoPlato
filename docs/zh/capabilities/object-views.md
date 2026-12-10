@@ -2,7 +2,7 @@
 
 需要为单个本体对象自定义详情展示布局，或将属性、关联对象、已发布指标视图和业务动作组合到对象详情页时，读本页。
 
-在 OntoPlato 5.0 中，对象详情呈现统一建立在**产品层面板**之上：未配置自定义面板时，平台自动呈现只读默认详情（属性摘要与关联对象）；需要定制时，先在面板管理中创建详情面板，再将其绑定到目标对象类型。
+在 OntoPlato 5.0 中，对象详情呈现统一建立在**产品层面板**之上：未配置自定义面板时，平台自动呈现只读默认详情（属性摘要与关联对象）；需要定制时，通过应用构建（`/app-builder`）或 `ontoplato-app-builder` 技能创建详情面板（或在已有面板详情中复制/从模板创建），再将其绑定到目标对象类型。
 
 ## 打开对象详情
 
@@ -15,7 +15,7 @@
 
 有对象呈现配置权限（`object-details.mapping.change`）的管理员可为业务对象类型绑定自定义详情面板：
 
-1. **准备详情面板**：前往 **本体管理器 → 产品层 → 面板**（`/ontology/panels`），或使用本仓 `skills/zh/ontoplato-app-builder/SKILL.md` 技能创建一张接收当前对象引用 `selected`（`{ className, primaryKey }`）的详情面板。
+1. **准备详情面板**：在 **应用构建**（`/app-builder`）或使用本仓 `skills/zh/ontoplato-app-builder/SKILL.md` 技能创建一张接收当前对象引用 `selected`（`{ className, primaryKey }`）的详情面板（也可在 **本体管理器 → 产品层 → 面板** 中基于已有面板或模板复制并维护）。
 2. **绑定到对象类型**：在 **对象浏览器**（`/browser/data`）表格模式或该类任意对象的详情页（`/browser/views`）点击 **配置呈现**，选择目标详情面板并保存。
 3. **恢复默认视图**：在同一弹窗中点击清除绑定，即可恢复平台内置的只读默认详情（`ObjectSummary` 属性摘要 + `ObjectRelations` 关联对象，点击关联对象可直接在页内切换当前对象）。
 
@@ -34,4 +34,4 @@
 
 - **严格权限校验**：对象属性、关联对象、已发布指标视图与业务动作全部遵循服务端数据权限与入口/对象使用授权。
 - **不静默降级**：当对象类型已绑定自定义详情面板，但该面板不可用或当前用户无使用权时，详情区会原位展示不可用或无权提示，不会静默回落到通用属性列表。
-- **存量对象投影兼容**：`packages/contracts/src/object-views.ts` 与 `packages/ontology-manager/src/object-views/`（`ObjectViewRuntime`）保留用于渲染存量对象投影文档，新对象详情页面请直接使用产品层面板（`builtin-product-object-detail` / `builtin-product-object-detail-body`）与 **配置呈现** 机制。
+- **存量对象投影契约**：`packages/contracts/src/object-views.ts` 保留存量对象投影契约定义；对象详情页面统一使用产品层面板（`builtin-product-object-detail` / `builtin-product-object-detail-body`）与 **配置呈现** 机制。

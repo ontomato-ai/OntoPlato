@@ -7,7 +7,7 @@ import { APP_HOST_GLOBAL, type AppHost } from "@ontomato/contracts/app-host";
 import { EXECUTION_CONTEXT_HEADER } from "@ontomato/contracts/execution-context";
 import { installAppHost, registerBuildPreview, registerLiveFrame } from "../app-host";
 import ApplicationRoute from "../pages/ApplicationRoute.vue";
-vi.mock('@ontomato/workbench-ui',async original=>({...await original<object>(),nodeApiRequest:async()=>Response.json({messageBridge:0})}));
+vi.mock('@ontomato/platform-core',async original=>({...await original<object>(),nodeApiRequest:async()=>Response.json({messageBridge:0})}));
 
 const elements:HTMLIFrameElement[]=[];
 let route:ReturnType<typeof mount>|undefined;

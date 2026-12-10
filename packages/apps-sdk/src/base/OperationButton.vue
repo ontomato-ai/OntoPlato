@@ -2,7 +2,7 @@
 import { computed, inject, onBeforeUnmount, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { ElButton } from "element-plus/es/components/button/index";
-import { appIcon, hasAppIcon } from "@ontomato/platform-shell";
+import { appIcon, hasAppIcon } from "@ontomato/foundation-ui/icons";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import { randomId } from "@ontomato/contracts/random-id";
 import type { PanelOwnerOperationDescriptor, PanelReadOperationResult } from "@ontomato/contracts/panel-operations";
@@ -80,6 +80,12 @@ const props = withDefaults(
     iconOnly?: boolean;
     /** Optional pre-supplied operation parameters (for example a row-scoped `{ sourceId }` for a read-only probe); skips the input dialog when all required inputs are provided. */
     parameters?: Readonly<Record<string, RuntimeJsonValue>>;
+    /**
+     * Editable starting values for the input dialog, by parameter name (for example a question taken from the record on
+     * the page). The dialog still opens for whatever is required, shows these values, and submits what the reader leaves
+     * there; unlike `parameters`, they are neither fixed nor a reason to skip the dialog.
+     */
+    initialValues?: Readonly<Record<string, RuntimeJsonValue>>;
     /** Optional custom surface label for the button; defaults to the owner's formal operation label (confirmation dialogs and agent catalogs always keep the owner's formal label). */
     label?: string;
     /** Optional panel message key resolved via `panel.t` for localized surface labels. */
@@ -95,7 +101,7 @@ const props = withDefaults(
     /** Let the panel describe a successful receipt with its own notification. */
     notifySuccess?: boolean;
   }>(),
-  { type: "default", plain: false, text: false, showBatchCount: true, icon: undefined, parameters: undefined, label: undefined, labelKey: undefined, size: "default", disabled: false, hideWhenUnavailable: false, showResult: true, notifySuccess: true },
+  { type: "default", plain: false, text: false, showBatchCount: true, icon: undefined, parameters: undefined, initialValues: undefined, label: undefined, labelKey: undefined, size: "default", disabled: false, hideWhenUnavailable: false, showResult: true, notifySuccess: true },
 );
 
 const emit = defineEmits<{
@@ -471,6 +477,7 @@ onBeforeUnmount(unregisterAction);
         v-model="inputDialogOpen"
         :title="descriptor?.label"
         :fields="inputFields"
+        :initial-values="initialValues"
         :busy="running"
         @confirm="confirmInput"
       ></operation-input-dialog>
