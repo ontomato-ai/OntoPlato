@@ -304,6 +304,7 @@ class PlatformIdentityIntegrationTest {
         when(subjects.resolveRoles("domain", "admin")).thenReturn(
             new io.ontomato.dataengine.service.authorization.AuthorizationTypes.RoleResolution(Set.of(), Set.of(), List.of(), Set.of(), Map.of(), true));
         var operations = new ManagementOperations(List.of(() -> List.of(
+                new ManagementOperations.Operation(AuthorizationPolicies.READ, "Read policies", ManagementOperations.Access.READ),
                 new ManagementOperations.Operation(AuthorizationPolicies.CHANGE, "Change policies", ManagementOperations.Access.CHANGE))));
         var catalog = catalog(principals, policies, store, new AuthorizationService(subjects, store, operations, null, null));
         var declaration = new ApplicationCatalog.Declaration(Map.of("en", "Example"), Map.of(), "calendar",
