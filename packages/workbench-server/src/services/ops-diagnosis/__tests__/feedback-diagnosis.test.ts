@@ -73,7 +73,7 @@ it("diagnoses the rated run of the feedback record in a new session of the domai
     [workbenchManagement.feedbackRead, host.executor.owner, host.executor.credentials],
     [workbenchManagement.opsEvidenceRead, host.executor.owner, host.executor.credentials],
   ]);
-  expect(mocks.selectFeedbackRows).toHaveBeenCalledWith({ domainId: "domain-a", feedbackId, all: true });
+  expect(mocks.selectFeedbackRows).toHaveBeenCalledWith({ domainId: "domain-a", feedbackId, all: true, viewer: host.executor.credentials });
   expect(mocks.resolveDiagnosisEvidence).toHaveBeenCalledWith(
     { kind: "assistant-run", sessionId: ratedSessionId, runId: ratedRunId },
     { ...host.executor.owner, ...host.executor.credentials },

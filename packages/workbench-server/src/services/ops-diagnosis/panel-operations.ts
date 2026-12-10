@@ -417,7 +417,7 @@ const feedbackTargetSchema = z.object({
 /** The feedback record as the actor may read it; one outside the actor's domain is not found. */
 async function readableFeedback({ owner, credentials }: PanelOperationActor, feedbackId: string) {
   await assertManagement(workbenchManagement.feedbackRead, owner, credentials);
-  const [row] = (await selectFeedbackRows({ domainId: owner.domainId, feedbackId, all: true })).rows;
+  const [row] = (await selectFeedbackRows({ domainId: owner.domainId, feedbackId, all: true, viewer: credentials })).rows;
   if (!row) throw new HttpError(404, "Feedback record not found", "NOT_FOUND");
   return row;
 }
