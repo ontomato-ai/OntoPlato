@@ -36,6 +36,7 @@ import jakarta.servlet.ServletException;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,6 +44,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.context.support.GenericApplicationContext;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -114,6 +116,32 @@ class AdminCountBoundaryTest {
         when(authorization.decide(subject, operation)).thenReturn(new Decision(true, null, null));
         when(knowledge.countBusinessKnowledge("current-domain")).thenReturn(3);
         assertEquals(Map.of("rows", List.of(), "total", 3), read.read(subject, params));
+    }
+
+    @Test
+    void approvalRefusalsReadOnlyTheSelectedIdsFromTheAuthorizedDomain() {
+        var authorization = mock(AuthorizationService.class);
+        var subject = new SubjectContext(new VerifiedIdentity("current-domain", "reader", CredentialLimit.UNRESTRICTED),
+                null, Map.of(), Set.of(), Set.of());
+        var read = controller.businessKnowledgePanelApprovalRefusals(new ManagementRequestAccess(null, authorization, null)).handler();
+        var readPermission = new Management("business-knowledge.read");
+        var ids = List.of("pending", "missing");
+        var params = Map.<String, Object>of("domainId", "other-domain", "inspections",
+                List.of(Map.of("name", "knowledge.approve", "operation", "knowledge.approve", "ids", ids)));
+        when(authorization.decide(subject, readPermission)).thenReturn(new Decision(false, "MANAGEMENT_FORBIDDEN", "denied"));
+        assertEquals(403, assertThrows(ResponseStatusException.class, () -> read.read(subject, params)).getStatusCode().value());
+        verifyNoInteractions(knowledge);
+
+        when(authorization.decide(subject, readPermission)).thenReturn(new Decision(true, null, null));
+        when(knowledge.approvalStatuses("current-domain", ids)).thenReturn(Arrays.asList(0, null));
+        LocaleContextHolder.setLocale(Locale.ENGLISH);
+        try {
+            assertEquals(Map.of("knowledge.approve", Arrays.asList(null, "Business knowledge does not exist or has been deleted.")),
+                    read.read(subject, params));
+        } finally {
+            LocaleContextHolder.resetLocaleContext();
+        }
+        verify(knowledge).approvalStatuses("current-domain", ids);
     }
 
     @Test

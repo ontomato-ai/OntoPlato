@@ -10,6 +10,13 @@ export interface AffectedIdentity {
   optional?: boolean;
 }
 
+interface OwnerReadRequest {
+  path: string;
+  failureCode: string;
+  failureKey: string;
+  httpErrors?: "ownerRead";
+}
+
 export interface DeclaredOperation extends PanelOperationDeclaration {
   objectType: string;
   labelKey: string;
@@ -25,7 +32,7 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
   create?: boolean;
   permission: string | readonly string[];
   availability?: { kind: "refusal" | "refusals" | "decision"; read: string };
-  record?: { path: string; failureCode: string; failureKey: string };
+  record?: OwnerReadRequest & { allowEmptyLabel?: boolean };
   doneKey?: string;
   fields?: Record<string, { titleKey: string; descriptionKey?: string; format?: string }>;
   impact?: {
@@ -38,19 +45,22 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
     list?: { field: string; emptyKey: string; separatorKey: string };
     defaults?: Record<string, number>;
     failureStatus?: number;
+    httpErrors?: "ownerRead";
     ownerRefusalCode?: boolean;
     option?: { labelKey: string; checked: boolean };
   };
   request?: {
     path: string;
     transport?: "productOwner";
-    body?: "input";
+    body?: "input" | "call";
+    prepare?: OwnerReadRequest;
     dataSchema?: RuntimeJsonObject;
     targetField?: string;
     optionField?: string;
     defaults?: RuntimeJsonObject;
     failureCode: string;
     failureKey: string;
+    refusalCode?: string;
   };
   result?: {
     value?: RuntimeJsonObject;

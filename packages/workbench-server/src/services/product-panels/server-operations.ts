@@ -25,7 +25,6 @@ import { feedbackExportOperation } from "../admin/feedback-panel-reads";
 import { m6ServerOperations } from "../action/panel-operations";
 import { workflowServerOperations } from "../workflow/panel-operations";
 import { agentDefinitionOperations } from "./agent-definition-operations";
-import { m7ServerOperations } from "../business-knowledge/panel-operations";
 import { m5ServerOperations } from "../metric-function/panel-operations";
 import { objectDetailOperations } from "./object-detail-operations";
 import { agentSessionServerOperations } from "./agent-session-panel";
@@ -267,7 +266,6 @@ const registrations: readonly PanelServerOperation[] = [
   ...m5ServerOperations,
   ...m6ServerOperations,
   ...workflowServerOperations,
-  ...m7ServerOperations,
   ...skillServerOperations,
   feedbackExportOperation,
   skillExportOperation,
