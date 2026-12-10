@@ -90,7 +90,9 @@ Source: `packages/data-engine-core/src/main/resources/applications/ontology.json
 | 账号（全局账号） | Accounts / Global accounts | `platform-admin` (`en.ts`: `superAdmin.accountsSection`) | Platform-wide user accounts managed in Super Admin Console. |
 | 身份插件 | Identity Plugins | `platform-admin` (`en.ts`: `superAdmin.identityPluginsSection`) | Use lowercase `identity plugin` in running prose. |
 | Turn 取证 | Turn evidence | `workbench-server` (`builtins.ts`) | Evidence inspection view in Operations diagnosis. |
-| 自动测试 | Automatic tests | `workbench-server` (`builtins.ts`) | Contains **Test Execution** (`测试执行`), **Test results** (`测试结果`), **Test cases** (`测试用例`). |
+| 发现问题 | Find issues | `workbench-server` (`builtins.ts`) | Quality diagnosis sidebar group: **User feedback** (`用户反馈`), **Test results** (`测试结果`). |
+| 查原因 | Find the cause | `workbench-server` (`builtins.ts`) | Quality diagnosis sidebar group: **Turn evidence**, **Operations knowledge**, **Live logs**, **DSL execution**. |
+| 回归验证 | Verify fixes | `workbench-server` (`builtins.ts`) | Quality diagnosis sidebar group: **Test cases** (`测试用例`), **Test Execution** (`测试执行`). |
 | 实时日志 | Live logs | `workbench-server` (`builtins.ts`) | Service log viewer in Operations diagnosis. |
 | DSL 执行 | DSL execution | `workbench-server` (`builtins.ts`) | Direct DSL query diagnostics tool. |
 | 运维知识 | Operations knowledge | `workbench-server` (`builtins.ts`) | Diagnostics knowledge entries. |

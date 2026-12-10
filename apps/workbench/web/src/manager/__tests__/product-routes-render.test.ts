@@ -382,7 +382,6 @@ describe("平台的对话", () => {
       kind: "frame-conversation",
       defaultAgent: { kind: "preset", agentKind: "ops-diagnosis" },
     });
-    expect(operationsApp.groups?.map((group: { key: string }) => group.key)).toContain("autotest");
   });
 });
 
