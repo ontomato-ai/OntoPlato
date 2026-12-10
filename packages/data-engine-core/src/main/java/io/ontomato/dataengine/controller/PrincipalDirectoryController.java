@@ -2,8 +2,8 @@ package io.ontomato.dataengine.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
-import io.ontomato.dataengine.service.IdentityPrincipalDirectory;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.sys.impl.MemberPrincipalDirectory;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owned;
 import java.util.List;
 import org.springframework.context.annotation.Bean;
@@ -17,10 +17,10 @@ import org.springframework.web.server.ResponseStatusException;
 public class PrincipalDirectoryController {
     public static final String PATH = "/platform/identity/principals";
 
-    private final IdentityService identity;
-    private final IdentityPrincipalDirectory directory;
+    private final SaTokenIdentityService identity;
+    private final MemberPrincipalDirectory directory;
 
-    public PrincipalDirectoryController(IdentityService identity, IdentityPrincipalDirectory directory) {
+    public PrincipalDirectoryController(SaTokenIdentityService identity, MemberPrincipalDirectory directory) {
         this.identity = identity;
         this.directory = directory;
     }

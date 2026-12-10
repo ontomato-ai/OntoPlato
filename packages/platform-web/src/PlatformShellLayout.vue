@@ -12,8 +12,8 @@ import {
   provideApplicationFrame,
   provideApplicationTheme,
   providePageActions,
-  providePageHeading,
   provideUnsavedChanges,
+  type PilotPageRegistry,
 } from "@ontomato/platform-shell";
 import { usePlatformHost, type PlatformPage } from "@ontomato/platform-admin";
 import PlatformLayout from "./PlatformLayout.vue";
@@ -49,6 +49,8 @@ const props = defineProps<{
   renderers?: Record<string, NativeLayout>;
   /** The edition's mark; its name defaults to the platform's service name. */
   brand?: Omit<PlatformBrand, "name"> & { name?: string };
+  /** Edition-owned native readers that can open beside a conversation. */
+  conversationPages?: PilotPageRegistry;
 }>();
 
 const host = usePlatformHost();
@@ -153,21 +155,8 @@ function pageAt(path: string): PlatformPage | undefined {
     host.navigation.value.pages.find((page) => page.path === path);
 }
 
-/** What a page the navigation does not name says of itself: a panel application's entry, its name and its way back. */
-const heading = providePageHeading();
-
 const shownPage = computed<PlatformShownPage | null>(() => {
   const page = pageAt(route.path);
-  if (heading.value) {
-    return {
-      title: heading.value.title,
-      description: heading.value.backLabel ? null : (heading.value.description ?? (page?.descriptionKey ? t(page.descriptionKey) : null)),
-      named: true,
-      back: heading.value.back,
-      backLabel: heading.value.backLabel,
-      externalLink: heading.value.externalLink,
-    };
-  }
   if (!page) return null;
   return {
     title: t(page.titleKey),
@@ -176,8 +165,15 @@ const shownPage = computed<PlatformShownPage | null>(() => {
   };
 });
 
-/** The account's name in the rail's menu; null in an edition without sign-in. */
-const account = computed(() => host.account && { userName: host.account.userName, signOut: host.account.signOut });
+/** The account in the rail's menu (name, sign-out, own API keys); null in an edition without sign-in. */
+const account = computed(
+  () =>
+    host.account && {
+      userName: host.account.userName,
+      signOut: host.account.signOut,
+      openApiKeys: host.account.openApiKeys,
+    }
+);
 
 const preferences = computed(() => ({
   locales: host.preferences.locales,
@@ -188,11 +184,8 @@ const preferences = computed(() => ({
 }));
 
 const labels = computed(() => ({
-  back: t("common.back"),
   more: t("common.more"),
   collapse: t("common.collapse"),
-  copyExternalLink: t("platform.copyExternalLink"),
-  externalLinkCopied: t("platform.externalLinkCopied"),
   expandRail: t("platform.expandRail"),
   collapseRail: t("platform.collapseRail"),
   applications: t("platform.apps"),
@@ -202,6 +195,7 @@ const labels = computed(() => ({
   account: t("platform.account"),
   language: t("platform.language"),
   theme: { light: t("platform.themeLight"), dark: t("platform.themeDark") },
+  apiKeys: t("apiKeys.title"),
   signOut: t("platform.signOut"),
   opensInNewTab: t("platform.openInNewTab"),
   openStandalone: t("platform.openStandalone"),
@@ -264,7 +258,11 @@ const appTheme = provideApplicationTheme();
  * The pages the platform's assembly can mount beside a conversation: the conversation application asks for one by
  * address and hands over its own navigation, so it never imports another application's page.
  */
-provide(pilotPageKey, resolvePilotPages);
+provide(pilotPageKey, navigate => {
+  const native = props.conversationPages?.(navigate);
+  const panels = resolvePilotPages(navigate);
+  return address => native?.(address) ?? panels(address);
+});
 
 
 /** The one counter a page at its own address sends its message to. */
@@ -366,5 +364,9 @@ const blocked = computed(() => {
     :blocked="catalog.error.value ? { reason: 'no-pages', message: catalog.error.value } : blocked"
     @select-app="selectRailApp"
     @rail-visible="railVisible = $event"
-  />
+  >
+    <template v-if="$slots['application-identity']" #application-identity="scope">
+      <slot name="application-identity" v-bind="scope" />
+    </template>
+  </PlatformLayout>
 </template>

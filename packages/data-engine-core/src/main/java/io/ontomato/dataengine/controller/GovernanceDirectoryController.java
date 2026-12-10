@@ -7,9 +7,9 @@ import io.ontomato.dataengine.service.authorization.ManagementEndpoint;
 import org.springframework.stereotype.Component;
 import io.ontomato.dataengine.service.authorization.ManagementOperations;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess;
-import io.ontomato.dataengine.service.IdentityService;
-import io.ontomato.dataengine.service.OrganizationDirectory;
-import io.ontomato.dataengine.service.PermissionPolicyDirectory;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
+import io.ontomato.dataengine.service.sys.impl.MemberOrganizationDirectory;
+import io.ontomato.dataengine.service.sys.impl.MemberPermissionPolicyDirectory;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -36,12 +36,12 @@ public class GovernanceDirectoryController {
         }
     }
 
-    private final IdentityService identity;
-    private final OrganizationDirectory organization;
-    private final PermissionPolicyDirectory policies;
+    private final SaTokenIdentityService identity;
+    private final MemberOrganizationDirectory organization;
+    private final MemberPermissionPolicyDirectory policies;
 
-    public GovernanceDirectoryController(IdentityService identity, OrganizationDirectory organization,
-        PermissionPolicyDirectory policies) {
+    public GovernanceDirectoryController(SaTokenIdentityService identity, MemberOrganizationDirectory organization,
+        MemberPermissionPolicyDirectory policies) {
         this.identity = identity;
         this.organization = organization;
         this.policies = policies;
@@ -118,13 +118,13 @@ public class GovernanceDirectoryController {
 
     @ManagementEndpoint(AuthorizationPolicies.READ)
     @PostMapping("/platform/governance/role-policies")
-    public Map<String, List<PermissionPolicyDirectory.RolePolicy>> rolePolicies() {
+    public Map<String, List<MemberPermissionPolicyDirectory.RolePolicy>> rolePolicies() {
         return Map.of("rolePolicies", policies.listRolePolicies(identity.getCurrentUser().getDomainId()));
     }
 
     @ManagementEndpoint(AuthorizationPolicies.READ)
     @PostMapping("/platform/governance/policy-data-permissions")
-    public Map<String, List<PermissionPolicyDirectory.PolicyDataPermission>> policyDataPermissions() {
+    public Map<String, List<MemberPermissionPolicyDirectory.PolicyDataPermission>> policyDataPermissions() {
         return Map.of("policyDataPermissions", policies.listPolicyDataPermissions(identity.getCurrentUser().getDomainId()));
     }
 }

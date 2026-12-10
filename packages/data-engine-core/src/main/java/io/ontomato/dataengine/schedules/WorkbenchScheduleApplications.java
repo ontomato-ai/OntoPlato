@@ -1,5 +1,7 @@
 package io.ontomato.dataengine.schedules;
 
+import io.ontomato.dataengine.service.identity.ScheduleIdentity;
+
 import static io.ontomato.dataengine.schedules.ScheduleJson.*;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -120,7 +122,7 @@ public class WorkbenchScheduleApplications {
               path(id) + "/validate",
               object(
                   "content",
-                  definition.content(),
+                  definition.applicationValues(),
                   "formRevision",
                   definition.formRevision(),
                   "timeZone",

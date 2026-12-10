@@ -6,8 +6,8 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { HttpError } from "../../utils/errors";
 import { analysisTask, startAnalysis } from "../../services/assistant/mcp";
-import { workbenchProduct } from "../../product/installed";
 import {
+  ANALYSIS_MCP_SERVER_NAME,
   analysisAgentPublicServiceRoot,
   analysisReportPdfDownloadUrl,
 } from "../../services/mcp/catalog";
@@ -34,7 +34,7 @@ function withAnalysisIdentity(
 }
 function createAnalysisAgentMcpServer(req: Request) {
   const server = new McpServer({
-    name: workbenchProduct().analysisMcpServerName,
+    name: ANALYSIS_MCP_SERVER_NAME,
     version: "1.0.0",
   });
   server.registerTool(

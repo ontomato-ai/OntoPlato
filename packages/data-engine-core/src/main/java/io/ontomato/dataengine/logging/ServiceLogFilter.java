@@ -2,7 +2,7 @@ package io.ontomato.dataengine.logging;
 
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.panelreads.WorkbenchPanelReadsController;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.QueryGrantService;
 import jakarta.servlet.*;
 import jakarta.servlet.http.*;
@@ -27,8 +27,8 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 @Component
 @Order(-300)
 public final class ServiceLogFilter extends OncePerRequestFilter implements WebMvcConfigurer {
-  private final IdentityService identity;
-  public ServiceLogFilter(IdentityService identity) { this.identity = identity; }
+  private final SaTokenIdentityService identity;
+  public ServiceLogFilter(SaTokenIdentityService identity) { this.identity = identity; }
   @Override public void addInterceptors(InterceptorRegistry registry) {
     registry.addInterceptor(new HandlerInterceptor() {
       @Override public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {

@@ -9,7 +9,7 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
 
 import io.ontomato.dataengine.core.bean.SimpleUser;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.QueryGrantService;
 import java.util.List;
 import java.util.Locale;
@@ -29,7 +29,7 @@ class PanelResourcesTest {
     private final RestClient.Builder builder = RestClient.builder().baseUrl("http://workbench")
         .defaultHeader("X-Ontomato-Query-Service-Token", "fixture-service");
     private final MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-    private final IdentityService identity = mock(IdentityService.class);
+    private final SaTokenIdentityService identity = mock(SaTokenIdentityService.class);
     private final PanelResources panels = new PanelResources(builder.build(), identity);
 
     @AfterEach void resetRequest() {

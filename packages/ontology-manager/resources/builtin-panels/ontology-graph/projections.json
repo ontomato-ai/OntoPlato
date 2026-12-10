@@ -300,7 +300,7 @@
       },
       "config": {
         "placeholderKey": "ontologyGraph.sourceObject",
-        "size": "default",
+        "size": "small",
         "clearable": true
       },
       "name": "Relationship path source",
@@ -333,7 +333,7 @@
       },
       "config": {
         "placeholderKey": "ontologyGraph.targetObject",
-        "size": "default",
+        "size": "small",
         "clearable": true
       },
       "name": "Relationship path target",
@@ -968,7 +968,7 @@
       },
       "config": {
         "placeholderKey": "ontologyGraph.sourceObject",
-        "size": "default",
+        "size": "small",
         "clearable": true,
         "groupBy": "layer"
       },
@@ -1002,7 +1002,7 @@
       },
       "config": {
         "placeholderKey": "ontologyGraph.targetObject",
-        "size": "default",
+        "size": "small",
         "clearable": true,
         "groupBy": "layer"
       },

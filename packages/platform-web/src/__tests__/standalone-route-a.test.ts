@@ -8,7 +8,6 @@ import { providePlatformHost, type PlatformNavigation } from "@ontomato/platform
 import { platformRoutes } from "@ontomato/platform-shell/routes";
 import { installWorkbenchI18n } from "@ontomato/workbench-ui/i18n";
 import publicEn from "@ontomato/workbench-ui/locales/en";
-import { installAuthHost } from "@ontomato/workbench-ui/utils/auth";
 import PlatformShellLayout from "../PlatformShellLayout.vue";
 import ApplicationEntryRoute from "../pages/ApplicationEntryRoute.vue";
 import { applicationFrameHostKey } from "../application-frame-context";
@@ -54,23 +53,8 @@ vi.mock("../ApplicationFrameHost.vue", () => ({
   }),
 }));
 
-installAuthHost({
-  getToken: () => null,
-  getApiKey: () => null,
-  responseStatusError: () => null,
-  getUserInfo: () => null,
-  verifySessionOnce: () => Promise.resolve("valid"),
-  handleAuthExpired: () => {},
-});
-installWorkbenchI18n({
-  supported: ["en"],
-  defaultLocale: "en",
-  initialLocale: "en",
-  switchEnabled: false,
-  save: null,
-  messages: { en: publicEn },
-  elementLocale: () => en,
-});
+
+installWorkbenchI18n();
 
 function panelAppRecord(id: string, allowStandalone: boolean) {
   return {

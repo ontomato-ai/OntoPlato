@@ -166,7 +166,7 @@ export const workbenchApplications: BuiltinApplication[] = [
         "inMenu": false,
         "panelId": "builtin-product-agent-settings",
         "path": "/agents/settings",
-        "inputs": { "detailPath": { "literal": "/agents/settings/detail" } },
+        "inputs": { "detailPath": { "literal": "/agents/settings/detail" }, "builderMode": { "literal": true } },
       }, {
         "id": "agents-agent-detail",
         "pageKey": "agents-agent-detail",
@@ -272,7 +272,6 @@ export const workbenchApplications: BuiltinApplication[] = [
         "panelId": "builtin-product-scheduled-tasks",
         "path": "/schedules",
         "icon": "schedule",
-        "inputs": { "schedulesApplication": { "literal": { "className": "platform:Application", "primaryKey": "schedules" } } },
         "names": taskTriggerNames,
         "descriptions": {
           "en": "Schedule application tasks and review their execution history",

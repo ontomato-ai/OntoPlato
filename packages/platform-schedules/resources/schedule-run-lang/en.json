@@ -9,10 +9,11 @@
     "completed": "Completed",
     "workflowStarted": "Workflow started",
     "failed": "Failed",
-    "skipped": "Skipped"
+    "skipped": "Skipped",
+    "cancelled": "Cancelled"
   },
   "runError": {
-    "credential_invalid": "The background credential no longer works",
+    "credential_invalid": "The background credential was rejected or could not be issued",
     "creator_unavailable": "The creator is disabled or no longer in this domain",
     "permission_denied": "The creator lacks a permission it needs",
     "target_unavailable": "What it runs is no longer available",

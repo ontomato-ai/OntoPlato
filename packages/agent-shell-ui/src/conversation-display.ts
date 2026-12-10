@@ -1,17 +1,22 @@
 import { computed, nextTick, shallowRef, watch } from "vue";
-import type {
-  BlockedUnsavedForm,
-  DisplayLoad,
-  DisplayPageAddressInput,
-  DisplaySnapshot,
-  FormFillOutcome,
-  FormFillRequestInput,
-  ObservedPageTarget,
-  PageActionOutcome,
-  PageActionRequestInput,
-  PendingPageActionConfirmation,
-  PresentationFrame,
-  PresentationReceipt,
+import {
+  compactDisplaySnapshot,
+  detectFormRevisionDrift,
+  formLocatorKey,
+  type BlockedUnsavedForm,
+  type CompactSelectedDisplay,
+  type DisplayLoad,
+  type DisplayPageAddressInput,
+  type DisplaySnapshot,
+  type FormFillOutcome,
+  type FormFillRequestInput,
+  type ObservedPageTarget,
+  type PageActionOutcome,
+  type PageActionRequestInput,
+  type PageDrift,
+  type PendingPageActionConfirmation,
+  type PresentationFrame,
+  type PresentationReceipt,
 } from "@ontomato/contracts/agent-presentation";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import { randomId } from "@ontomato/contracts/random-id";
@@ -92,8 +97,8 @@ export interface DisplayPageController {
   guardAgentPresentation?(
     next: { address: string; state?: Readonly<Record<string, RuntimeJsonValue>> },
   ): Promise<{ readonly ok: true } | { readonly ok: false; readonly blockedForms: readonly BlockedUnsavedForm[] }>;
-  /** Applies deep-link overrides before a new address reaches a mounted instance with unsaved edits. */
-  presentationAddress?(address: string, patch: Readonly<Record<string, RuntimeJsonValue>>): string;
+  /** Rewrites a same-page presentation address to preserve viewed session binding and (when dirty) deep-link overrides. */
+  presentationAddress?(address: string, patch?: Readonly<Record<string, RuntimeJsonValue>>): string;
   fillForm?(request: FormFillRequestInput): Promise<FormFillOutcome>;
   executeAction?(request: PageActionRequestInput): Promise<PageActionOutcome>;
   /** Live binding metadata (mount/panel/member/entry instance IDs, checked keys, dashboard board/card IDs) for display snapshots. */
@@ -102,6 +107,7 @@ export interface DisplayPageController {
     readonly panelInstanceId?: string;
     readonly memberInstances?: Readonly<Record<string, string>>;
     readonly entryInstances?: Readonly<Record<string, string>>;
+    readonly formRevisions?: Readonly<Record<string, string>>;
     readonly checkedKeys?: Readonly<Record<string, readonly string[]>>;
     readonly dashboardId?: string;
     readonly cardId?: string;
@@ -140,6 +146,11 @@ export interface ConversationDisplayHost {
   leave: { leaves(address: string | null): boolean; confirm(): Promise<boolean> };
   /** What is shown before anything is opened (the builder opens its workspace beside the conversation). */
   initial?: { page: DisplayPage; view: DisplayView };
+  /**
+   * Optional host-level address rewrite applied before display-driven navigation (same-page and cross-page) so
+   * host-held conversation bindings (e.g. a frame panel's `frame.<session>` state) are never altered by presentation.
+   */
+  preserveAddress?: (address: string) => string;
   /** Maximum milliseconds `fill_form`/`page_action` wait for a navigating or loading page/form/action to become ready (default 5000). */
   readinessTimeoutMs?: number;
 }
@@ -228,18 +239,7 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
   const pageSkill = computed(() => (page.value ? reportedSkill.value : null));
 
   const pendingConfirmations = new Map<string, BoundPageActionConfirmation>();
-
-  function cancelConfirmationsForPage(instance: string, instanceId?: string | null) {
-    for (const [questionId, bound] of pendingConfirmations.entries()) {
-      if (bound.pageInstance === instance && (instanceId === undefined || bound.pageInstanceId === instanceId)) {
-        pendingConfirmations.delete(questionId);
-        void bound.confirmation.cancel({
-          code: "FORM_CONFIRMATION_STALE",
-          message: "The page closed, remounted, or navigated away before confirmation.",
-        }).catch(() => undefined);
-      }
-    }
-  }
+  const seenServerQuestions = new Set<string>();
 
   function commit(next: Shown) {
     const current = shown.value.target;
@@ -258,9 +258,6 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
       }
       for (const instance of pendingStates.keys()) {
         if (next.target?.kind !== "page" || instance !== next.target.instance) pendingStates.delete(instance);
-      }
-      if (current?.kind === "page") {
-        cancelConfirmationsForPage(current.instance, previousPageInstanceId);
       }
     }
     shown.value = next;
@@ -331,6 +328,9 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
     const entryInstances = meta?.entryInstances && Object.keys(meta.entryInstances).length
       ? { ...meta.entryInstances }
       : undefined;
+    const formRevisions = meta?.formRevisions && Object.keys(meta.formRevisions).length
+      ? { ...meta.formRevisions }
+      : undefined;
     const checkedKeys = meta?.checkedKeys && Object.keys(meta.checkedKeys).length
       ? Object.fromEntries(Object.entries(meta.checkedKeys).map(([k, v]) => [k, [...v]]))
       : undefined;
@@ -343,23 +343,173 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
       ...(panelInstanceId ? { panelInstanceId } : {}),
       ...(memberInstances ? { memberInstances } : {}),
       ...(entryInstances ? { entryInstances } : {}),
+      ...(formRevisions ? { formRevisions } : {}),
       ...(checkedKeys ? { checkedKeys } : {}),
       ...(dashboardId ? { dashboardId } : {}),
       ...(cardId ? { cardId } : {}),
     };
   }
 
+  function driftFields(drift: PageDrift | null | undefined) {
+    return drift ? { reobserveRequired: true as const, drift } : {};
+  }
+
+  function withReobserveHint(message: string): string {
+    return /observe_display/i.test(message)
+      ? message
+      : `${message.replace(/\.*$/, ".")} Call observe_display to inspect the current page.`;
+  }
+
+  function pageChangedDrift(message: string): PageDrift {
+    return {
+      reason: "page_changed",
+      message: withReobserveHint(message),
+    };
+  }
+
+  function matchFormOnPage(
+    page: ObservedPageTarget,
+    member: string | undefined,
+    memberPath: readonly string[] | undefined,
+  ) {
+    const forms = page.forms ?? [];
+    const pathKey = memberPath?.length ? memberPath.join(".") : undefined;
+    const matches = forms.filter((form) => {
+      const formPathKey = form.memberPath?.length ? form.memberPath.map((seg) => seg.member).join(".") : "";
+      if (pathKey !== undefined && formPathKey !== pathKey) return false;
+      if (member !== undefined && form.member !== member) return false;
+      return true;
+    });
+    return matches.length === 1 ? matches[0]! : null;
+  }
+
+  function sameTargetIdentity(
+    left: NonNullable<ObservedPageTarget["forms"]>[number]["target"],
+    right: { readonly kind: "object"; readonly objectType: string; readonly primaryKey: string } | { readonly kind: "draft"; readonly objectType: string },
+  ): boolean {
+    if (!left || left.kind !== right.kind || left.objectType !== right.objectType) return false;
+    return left.kind === "draft" || (right.kind === "object" && left.primaryKey === right.primaryKey);
+  }
+
+  function classifyStaleDrift(
+    frameTarget: Extract<PresentationFrame["target"], { kind: "fill_form" | "page_action" }>,
+    currentSnap: DisplaySnapshot,
+    outcomeMessage: string | undefined,
+    fallbackExternalDrift: PageDrift | null,
+  ): PageDrift {
+    const currentPage = currentSnap.known && currentSnap.target?.kind === "page" ? currentSnap.target : null;
+    const baseMessage = outcomeMessage || "The displayed page or form changed since your last observation.";
+    if (!currentPage) {
+      return pageChangedDrift(baseMessage);
+    }
+    if (
+      (frameTarget.expectedPageInstanceId !== undefined && frameTarget.expectedPageInstanceId !== currentPage.pageInstanceId)
+      || (frameTarget.expectedPanelInstanceId !== undefined && frameTarget.expectedPanelInstanceId !== currentPage.panelInstanceId)
+      || (frameTarget.expectedDashboardId !== undefined && frameTarget.expectedDashboardId !== currentPage.dashboardId)
+      || (frameTarget.expectedCardId !== undefined && frameTarget.expectedCardId !== currentPage.cardId)
+    ) {
+      return pageChangedDrift(baseMessage);
+    }
+    if (frameTarget.expectedMemberInstanceId !== undefined && frameTarget.memberPath?.length) {
+      const liveMemberId = currentPage.memberInstances?.[frameTarget.memberPath.join(".")];
+      if (liveMemberId !== frameTarget.expectedMemberInstanceId) {
+        return pageChangedDrift(baseMessage);
+      }
+    }
+    if (frameTarget.expectedTarget !== undefined) {
+      const member = frameTarget.kind === "fill_form" ? frameTarget.member : undefined;
+      const matched = matchFormOnPage(currentPage, member, frameTarget.memberPath);
+      if (matched && !sameTargetIdentity(matched.target, frameTarget.expectedTarget)) {
+        const key = formLocatorKey(matched.member, matched.memberPath);
+        return { reason: "target_changed", forms: [key], message: withReobserveHint(baseMessage) };
+      }
+    }
+    if (frameTarget.kind === "fill_form" && frameTarget.expectedFormInstanceId !== undefined) {
+      const matched = matchFormOnPage(currentPage, frameTarget.member, frameTarget.memberPath);
+      if (!matched || matched.formInstanceId !== frameTarget.expectedFormInstanceId) {
+        const key = matched
+          ? formLocatorKey(matched.member, matched.memberPath)
+          : frameTarget.member ? formLocatorKey(frameTarget.member, frameTarget.memberPath) : undefined;
+        return {
+          reason: "form_replaced",
+          ...(key ? { forms: [key] } : {}),
+          message: withReobserveHint(baseMessage),
+        };
+      }
+    }
+    if (frameTarget.kind === "page_action" && frameTarget.expectedEntryInstanceId !== undefined) {
+      const prefix = frameTarget.memberPath?.length ? `${frameTarget.memberPath.join(".")}.` : "";
+      const fullOp = prefix && !frameTarget.operation.startsWith(prefix)
+        ? `${prefix}${frameTarget.operation}`
+        : frameTarget.operation;
+      const liveEntryId = frameTarget.rowKey !== undefined
+        ? currentPage.entryInstances?.[`row:${fullOp}`] ?? currentPage.entryInstances?.[fullOp]
+        : currentPage.entryInstances?.[fullOp];
+      if (liveEntryId !== frameTarget.expectedEntryInstanceId) {
+        return { reason: "form_replaced", message: withReobserveHint(baseMessage) };
+      }
+    }
+    if (fallbackExternalDrift) {
+      return { ...fallbackExternalDrift, message: withReobserveHint(fallbackExternalDrift.message) };
+    }
+    if (/target|object|draft/i.test(baseMessage)) {
+      return { reason: "target_changed", message: withReobserveHint(baseMessage) };
+    }
+    if (/page|panel|dashboard|card|route|mount/i.test(baseMessage)) {
+      return pageChangedDrift(baseMessage);
+    }
+    if (/modified|edited|reset|reloaded/i.test(baseMessage)) {
+      return { reason: "form_modified_externally", message: withReobserveHint(baseMessage) };
+    }
+    return { reason: "form_replaced", message: withReobserveHint(baseMessage) };
+  }
+
+  function isFormSettlingActionOnDriftedForm(
+    actionTarget: Extract<PresentationFrame["target"], { kind: "page_action" }>,
+    page: ObservedPageTarget,
+    driftedForms: readonly string[] | undefined,
+  ): boolean {
+    if (!driftedForms?.length || actionTarget.rowKey !== undefined) return false;
+    const prefix = actionTarget.memberPath?.length ? `${actionTarget.memberPath.join(".")}.` : "";
+    const fullOp = prefix && !actionTarget.operation.startsWith(prefix)
+      ? `${prefix}${actionTarget.operation}`
+      : actionTarget.operation;
+    const entryId = page.entryInstances?.[fullOp] ?? page.entryInstances?.[actionTarget.operation];
+    if (entryId && page.forms?.length) {
+      const matchedByEntry = page.forms.find((form) => form.formInstanceId === entryId);
+      if (matchedByEntry) {
+        return driftedForms.includes(formLocatorKey(matchedByEntry.member, matchedByEntry.memberPath));
+      }
+    }
+    const suffixMatch = /^(?:(.+)\.)?(save|discard|reset)$/.exec(actionTarget.operation);
+    if (!suffixMatch) return false;
+    const rawMember = suffixMatch[1];
+    const directCandidate = rawMember ? matchFormOnPage(page, rawMember, actionTarget.memberPath) : null;
+    const matched = directCandidate
+      ?? ((rawMember === undefined || rawMember === "form") ? matchFormOnPage(page, undefined, actionTarget.memberPath) : null);
+    if (matched) {
+      return driftedForms.includes(formLocatorKey(matched.member, matched.memberPath));
+    }
+    if (rawMember) {
+      const directKey = formLocatorKey(rawMember, actionTarget.memberPath);
+      if (driftedForms.includes(directKey)) return true;
+    }
+    return !page.forms?.length && driftedForms.length === 1;
+  }
+
   function notOpened(
     reason: NotOpenedReason,
     error?: { code: string; message: string },
     blockedForms?: readonly BlockedUnsavedForm[],
+    drift?: PageDrift | null,
   ): DisplayPresentationResult {
     return {
       status: "not_opened",
       reason,
       ...(blockedForms?.length ? { blockedForms: [...blockedForms] } : {}),
-      current: snapshot(),
+      current: compactDisplaySnapshot(null, snapshot()),
       ...(error ? { error } : {}),
+      ...driftFields(drift),
     };
   }
 
@@ -374,7 +524,10 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
     return location;
   }
 
-  function blockedUnsaved(blockedForms?: readonly BlockedUnsavedForm[]): DisplayPresentationResult {
+  function blockedUnsaved(
+    blockedForms?: readonly BlockedUnsavedForm[],
+    drift?: PageDrift | null,
+  ): DisplayPresentationResult {
     const message = blockedForms?.length
       ? `The current page has unsaved changes in ${blockedForms.map(describeBlockedForm).join(", ")}. Ask the user to save or discard them before changing targets.`
       : "The current page has unsaved changes. Ask the user to save or discard them before navigating away.";
@@ -382,6 +535,7 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
       "blocked_unsaved",
       { code: "UNSAVED_CHANGES", message },
       blockedForms,
+      drift,
     );
   }
 
@@ -425,12 +579,25 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
   }
 
   function openedPageResult(
-    shownNow: Selected,
+    shownNow: CompactSelectedDisplay,
     stateError?: { code: string; message: string },
+    drift?: PageDrift | null,
   ): DisplayPresentationResult {
     return shownNow.load.status === "error"
-      ? { status: "opened", reason: "load_error", current: shownNow, ...(shownNow.load.error ? { error: shownNow.load.error } : {}) }
-      : { status: "opened", reason: "target_selected", current: shownNow, ...(stateError ? { error: stateError } : {}) };
+      ? {
+          status: "opened",
+          reason: "load_error",
+          current: shownNow,
+          ...(shownNow.load.error ? { error: shownNow.load.error } : {}),
+          ...driftFields(drift),
+        }
+      : {
+          status: "opened",
+          reason: "target_selected",
+          current: shownNow,
+          ...(stateError ? { error: stateError } : {}),
+          ...driftFields(drift),
+        };
   }
 
   async function waitForLoadSettle(targetPage: DisplayPage, timeoutMs = 5000): Promise<void> {
@@ -546,9 +713,20 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
   function open(next: DisplayPage, options: { view?: DisplayView; history: DisplayHistory }): Promise<boolean> {
     return inOrder(async () => {
       const view = options.view ?? shown.value.view;
-      const nextTarget: DisplayTarget = { kind: "page", ...next };
+      let targetAddress = next.address;
+      const currentPage = shown.value.target?.kind === "page" ? shown.value.target : null;
+      if (
+        currentPage
+        && currentPage.instance === next.instance
+        && targetAddress.split(/[?#]/, 1)[0] === currentPage.address.split(/[?#]/, 1)[0]
+      ) {
+        targetAddress = controllers.get(next.instance)?.presentationAddress?.(targetAddress, {}) ?? targetAddress;
+      }
+      targetAddress = host.preserveAddress?.(targetAddress) ?? targetAddress;
+      const preserved = targetAddress === next.address ? next : { ...next, address: targetAddress };
+      const nextTarget: DisplayTarget = { kind: "page", ...preserved };
       if (!(await mayLeave(nextTarget))) return false;
-      if (!(await write(next, view, options.history))) return false;
+      if (!(await write(preserved, view, options.history))) return false;
       commit({ target: nextTarget, view, restorable: true });
       return true;
     });
@@ -577,6 +755,8 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
     instance: string,
     startPageInstanceId: string | null,
     operation?: string,
+    beforeSnap: DisplaySnapshot | null = null,
+    externalDrift: PageDrift | null = null,
   ): Promise<DisplayPresentationResult> {
     const stillSamePage =
       shown.value.target?.kind === "page"
@@ -584,20 +764,23 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
       && effectivePageInstanceId(instance) === startPageInstanceId;
     if (outcome.ok && outcome.kind === "awaiting_confirmation") {
       if (!stillSamePage) {
+        const message = "The page closed, remounted, or navigated away while preparing confirmation.";
         await outcome.confirmation.cancel({
           code: "FORM_CONFIRMATION_STALE",
-          message: "The page closed, remounted, or navigated away while preparing confirmation.",
+          message,
         }).catch(() => undefined);
+        const drift = pageChangedDrift(message);
         return {
           status: "not_executed",
           reason: "stale",
           operation: outcome.operation,
           intentId: outcome.intentId,
-          current: snapshot(),
+          current: compactDisplaySnapshot(null, snapshot()),
           error: {
             code: "STALE",
-            message: "The page closed, remounted, or navigated away while preparing confirmation.",
+            message: drift.message,
           },
+          ...driftFields(drift),
         };
       }
       pendingConfirmations.set(outcome.questionId, {
@@ -615,11 +798,13 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
         intentId: outcome.intentId,
         questionId: outcome.questionId,
         label: outcome.label,
-        current: snapshot(),
+        current: compactDisplaySnapshot(beforeSnap, snapshot()),
+        ...driftFields(externalDrift),
       };
     }
     await nextTick();
     await nextTick();
+    const afterSnap = snapshot();
     if (outcome.ok && outcome.kind === "executed") {
       return {
         status: "executed",
@@ -627,7 +812,8 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
         operation: outcome.operation,
         ...(outcome.intentId ? { intentId: outcome.intentId } : {}),
         ...(outcome.outcome !== undefined ? { outcome: outcome.outcome } : {}),
-        current: snapshot(),
+        current: compactDisplaySnapshot(beforeSnap, afterSnap),
+        ...driftFields(externalDrift),
       };
     }
     if ("kind" in outcome && outcome.kind === "partially_executed") {
@@ -638,8 +824,9 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
         ...(outcome.intentId ? { intentId: outcome.intentId } : {}),
         ...(outcome.savedFields?.length ? { savedFields: [...outcome.savedFields] } : {}),
         outcome: outcome.outcome,
-        current: snapshot(),
+        current: compactDisplaySnapshot(beforeSnap, afterSnap),
         error: { code: outcome.code, message: outcome.message },
+        ...driftFields(externalDrift),
       };
     }
     if ("kind" in outcome && outcome.kind === "unknown") {
@@ -649,22 +836,29 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
         operation: outcome.operation,
         ...(outcome.intentId ? { intentId: outcome.intentId } : {}),
         ...(outcome.outcome !== undefined ? { outcome: outcome.outcome } : {}),
-        current: snapshot(),
+        current: compactDisplaySnapshot(beforeSnap, afterSnap),
         error: {
           code: "ACTION_OUTCOME_UNKNOWN",
           message: outcome.message ?? "Operation was dispatched, but its outcome is unknown. Check the intent status without retrying.",
         },
+        ...driftFields(externalDrift),
       };
     }
+    const staleDrift = outcome.reason === "stale"
+      ? (frame.target.kind === "page_action" || frame.target.kind === "fill_form"
+        ? classifyStaleDrift(frame.target, afterSnap, outcome.message, externalDrift)
+        : pageChangedDrift(outcome.message ?? "The displayed page or form changed since your last observation."))
+      : externalDrift;
     return {
       status: "not_executed",
       reason: outcome.reason,
       ...((outcome.operation ?? operation) ? { operation: outcome.operation ?? operation } : {}),
       ...(outcome.intentId ? { intentId: outcome.intentId } : {}),
-      current: snapshot(),
+      current: compactDisplaySnapshot(outcome.reason === "stale" ? null : beforeSnap, afterSnap),
       ...(outcome.message || outcome.code
         ? { error: { code: outcome.code ?? outcome.reason.toUpperCase(), message: outcome.message ?? outcome.reason } }
         : {}),
+      ...driftFields(staleDrift),
     };
   }
 
@@ -820,9 +1014,7 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
     registerPageController(instance: string, controller: DisplayPageController): () => void {
       if (shown.value.target?.kind === "page" && shown.value.target.instance === instance) {
         if (controllerMountedForCurrentPage) {
-          const previousId = pageInstanceId.value;
           pageInstanceId.value = randomId();
-          cancelConfirmationsForPage(instance, previousId);
         }
         controllerMountedForCurrentPage = true;
       }
@@ -866,8 +1058,31 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
     /** Removes and returns the live-bound page confirmation for a conversation question, if this page instance holds it. */
     takePendingActionConfirmation(questionId: string): BoundPageActionConfirmation | null {
       const found = pendingConfirmations.get(questionId) ?? null;
-      if (found) pendingConfirmations.delete(questionId);
+      if (found) {
+        pendingConfirmations.delete(questionId);
+        seenServerQuestions.delete(questionId);
+      }
       return found;
+    },
+
+    /**
+     * Releases local UI confirmation tracking (e.g. non-blocking overlay count) once the server's pending-question
+     * list no longer includes a previously seen question, without calling `cancel()` on the server.
+     */
+    syncPendingQuestions(activeSessionId: string | null, activeQuestionIds: ReadonlySet<string>): void {
+      if (!activeSessionId) return;
+      for (const [questionId, bound] of pendingConfirmations.entries()) {
+        if (bound.sessionId !== activeSessionId) continue;
+        if (activeQuestionIds.has(questionId)) {
+          seenServerQuestions.add(questionId);
+          continue;
+        }
+        if (seenServerQuestions.has(questionId)) {
+          seenServerQuestions.delete(questionId);
+          pendingConfirmations.delete(questionId);
+          bound.confirmation.release?.();
+        }
+      }
     },
 
     /**
@@ -879,6 +1094,7 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
       const immediate = pendingConfirmations.get(questionId);
       if (immediate) {
         pendingConfirmations.delete(questionId);
+        seenServerQuestions.delete(questionId);
         return immediate;
       }
       while (inFlightPageActions.size > 0) {
@@ -887,6 +1103,7 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
         const found = pendingConfirmations.get(questionId);
         if (found) {
           pendingConfirmations.delete(questionId);
+          seenServerQuestions.delete(questionId);
           return found;
         }
         if ([...inFlightPageActions].every((promise) => batch.includes(promise))) break;
@@ -915,6 +1132,10 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
         }
         if (frame.target.kind === "observe") {
           await nextTick();
+          const postTickInactive = verifyActive?.() ?? null;
+          if (postTickInactive) {
+            return { status: "observed", reason: postTickInactive, current: { known: false, reason: postTickInactive } };
+          }
           return { status: "observed", reason: "current_display", current: snapshot() };
         }
         if (frame.target.kind === "page_action") {
@@ -924,7 +1145,7 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
               status: "not_executed",
               reason: "no_page_shown",
               operation: frame.target.operation,
-              current: snapshot(),
+              current: compactDisplaySnapshot(null, snapshot()),
               error: { code: "NO_PAGE_SHOWN", message: "No page is currently open beside the conversation." },
             };
           }
@@ -933,15 +1154,17 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
             frame.target.expectedPageInstanceId !== undefined
             && frame.target.expectedPageInstanceId !== startPageInstanceId
           ) {
+            const drift = pageChangedDrift("The displayed page changed or remounted since the last observation.");
             return {
               status: "not_executed",
               reason: "stale",
               operation: frame.target.operation,
-              current: snapshot(),
+              current: compactDisplaySnapshot(null, snapshot()),
               error: {
                 code: "STALE",
-                message: "The displayed page changed or remounted since the last observation.",
+                message: drift.message,
               },
+              ...driftFields(drift),
             };
           }
           const deadline = Date.now() + readinessTimeoutMs;
@@ -951,19 +1174,21 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
               return { status: "not_executed", reason: waited.reason, operation: frame.target.operation, current: { known: false, reason: waited.reason } };
             }
             if (waited.kind === "stale") {
+              const drift = pageChangedDrift("The page closed, remounted, or navigated away while waiting for readiness.");
               return {
                 status: "not_executed",
                 reason: "stale",
                 operation: frame.target.operation,
-                current: snapshot(),
-                error: { code: "STALE", message: "The page closed, remounted, or navigated away while waiting for readiness." },
+                current: compactDisplaySnapshot(null, snapshot()),
+                error: { code: "STALE", message: drift.message },
+                ...driftFields(drift),
               };
             }
             return {
               status: "not_executed",
               reason: "action_not_ready",
               operation: frame.target.operation,
-              current: snapshot(),
+              current: compactDisplaySnapshot(null, snapshot()),
               error: waited.error ?? { code: "LOAD_ERROR", message: "The page failed to load." },
             };
           }
@@ -974,7 +1199,7 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
               status: "not_executed",
               reason: "unsupported_page",
               operation: frame.target.operation,
-              current: snapshot(),
+              current: compactDisplaySnapshot(null, snapshot()),
               error: { code: "UNSUPPORTED_PAGE", message: "The currently displayed page does not expose a live action controller." },
             };
           }
@@ -988,11 +1213,32 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
             ...(frame.target.expectedMemberInstanceId === undefined ? {} : { expectedMemberInstanceId: frame.target.expectedMemberInstanceId }),
             ...(frame.target.expectedEntryInstanceId === undefined ? {} : { expectedEntryInstanceId: frame.target.expectedEntryInstanceId }),
             ...(frame.target.expectedTarget === undefined ? {} : { expectedTarget: frame.target.expectedTarget }),
+            ...(frame.target.expectedFormRevisions === undefined ? {} : { expectedFormRevisions: frame.target.expectedFormRevisions }),
             ...(frame.target.expectedCheckedKeys === undefined ? {} : { expectedCheckedKeys: frame.target.expectedCheckedKeys }),
             ...(frame.target.expectedDashboardId === undefined ? {} : { expectedDashboardId: frame.target.expectedDashboardId }),
             ...(frame.target.expectedCardId === undefined ? {} : { expectedCardId: frame.target.expectedCardId }),
             agentRun: { sessionId: frame.sessionId, runId: frame.runId, toolCallId: frame.toolCallId },
           };
+          let beforeSnap: DisplaySnapshot = snapshot();
+          let externalDrift: PageDrift | null =
+            beforeSnap.known && beforeSnap.target?.kind === "page"
+              ? detectFormRevisionDrift(frame.target.expectedFormRevisions, beforeSnap.target.formRevisions)
+              : null;
+          if (
+            externalDrift
+            && beforeSnap.known
+            && beforeSnap.target?.kind === "page"
+            && isFormSettlingActionOnDriftedForm(frame.target, beforeSnap.target, externalDrift.forms)
+          ) {
+            return {
+              status: "not_executed",
+              reason: "stale",
+              operation: frame.target.operation,
+              current: compactDisplaySnapshot(null, beforeSnap),
+              error: { code: "STALE", message: externalDrift.message },
+              ...driftFields(externalDrift),
+            };
+          }
           let outcome = await controller.executeAction(actionRequest);
           while (
             !outcome.ok
@@ -1012,12 +1258,14 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
               || nowTarget.instance !== currentTarget.instance
               || effectivePageInstanceId(currentTarget.instance) !== startPageInstanceId
             ) {
+              const drift = pageChangedDrift("The page closed, remounted, or navigated away while waiting for the action.");
               return {
                 status: "not_executed",
                 reason: "stale",
                 operation: frame.target.operation,
-                current: snapshot(),
-                error: { code: "STALE", message: "The page closed, remounted, or navigated away while waiting for the action." },
+                current: compactDisplaySnapshot(null, snapshot()),
+                error: { code: "STALE", message: drift.message },
+                ...driftFields(drift),
               };
             }
             if (load.value.status === "error") {
@@ -1025,13 +1273,33 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
                 status: "not_executed",
                 reason: "action_not_ready",
                 operation: frame.target.operation,
-                current: snapshot(),
+                current: compactDisplaySnapshot(null, snapshot()),
                 error: load.value.error ?? { code: "LOAD_ERROR", message: "The page failed to load." },
+              };
+            }
+            beforeSnap = snapshot();
+            externalDrift =
+              beforeSnap.known && beforeSnap.target?.kind === "page"
+                ? detectFormRevisionDrift(frame.target.expectedFormRevisions, beforeSnap.target.formRevisions)
+                : null;
+            if (
+              externalDrift
+              && beforeSnap.known
+              && beforeSnap.target?.kind === "page"
+              && isFormSettlingActionOnDriftedForm(frame.target, beforeSnap.target, externalDrift.forms)
+            ) {
+              return {
+                status: "not_executed",
+                reason: "stale",
+                operation: frame.target.operation,
+                current: compactDisplaySnapshot(null, beforeSnap),
+                error: { code: "STALE", message: externalDrift.message },
+                ...driftFields(externalDrift),
               };
             }
             outcome = await controller.executeAction(actionRequest);
           }
-          return actionReceipt(outcome, frame, currentTarget.instance, startPageInstanceId, frame.target.operation);
+          return actionReceipt(outcome, frame, currentTarget.instance, startPageInstanceId, frame.target.operation, beforeSnap, externalDrift);
         }
 
         if (frame.target.kind === "fill_form") {
@@ -1040,7 +1308,7 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
             return {
               status: "not_filled",
               reason: "no_page_shown",
-              current: snapshot(),
+              current: compactDisplaySnapshot(null, snapshot()),
               error: { code: "NO_PAGE_SHOWN", message: "No page is currently open beside the conversation." },
             };
           }
@@ -1049,16 +1317,18 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
             frame.target.expectedPageInstanceId !== undefined
             && frame.target.expectedPageInstanceId !== startPageInstanceId
           ) {
+            const drift = pageChangedDrift("The displayed page changed or remounted since the last observation.");
             return {
               status: "not_filled",
               reason: "stale",
               ...(frame.target.member ? { member: frame.target.member } : {}),
               ...(frame.target.memberPath?.length ? { memberPath: [...frame.target.memberPath] } : {}),
-              current: snapshot(),
+              current: compactDisplaySnapshot(null, snapshot()),
               error: {
                 code: "STALE",
-                message: "The displayed page changed or remounted since the last observation.",
+                message: drift.message,
               },
+              ...driftFields(drift),
             };
           }
           const deadline = Date.now() + readinessTimeoutMs;
@@ -1068,17 +1338,19 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
               return { status: "not_filled", reason: waited.reason, current: { known: false, reason: waited.reason } };
             }
             if (waited.kind === "stale") {
+              const drift = pageChangedDrift("The page closed, remounted, or navigated away while waiting for readiness.");
               return {
                 status: "not_filled",
                 reason: "stale",
-                current: snapshot(),
-                error: { code: "STALE", message: "The page closed, remounted, or navigated away while waiting for readiness." },
+                current: compactDisplaySnapshot(null, snapshot()),
+                error: { code: "STALE", message: drift.message },
+                ...driftFields(drift),
               };
             }
             return {
               status: "not_filled",
               reason: "form_not_ready",
-              current: snapshot(),
+              current: compactDisplaySnapshot(null, snapshot()),
               error: waited.error ?? { code: "LOAD_ERROR", message: "The page failed to load." },
             };
           }
@@ -1088,7 +1360,7 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
             return {
               status: "not_filled",
               reason: "unsupported_page",
-              current: snapshot(),
+              current: compactDisplaySnapshot(null, snapshot()),
               error: { code: "UNSUPPORTED_PAGE", message: "The currently displayed page does not expose a live form controller." },
             };
           }
@@ -1103,9 +1375,15 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
             ...(frame.target.expectedMemberInstanceId === undefined ? {} : { expectedMemberInstanceId: frame.target.expectedMemberInstanceId }),
             ...(frame.target.expectedFormInstanceId === undefined ? {} : { expectedFormInstanceId: frame.target.expectedFormInstanceId }),
             ...(frame.target.expectedTarget === undefined ? {} : { expectedTarget: frame.target.expectedTarget }),
+            ...(frame.target.expectedFormRevisions === undefined ? {} : { expectedFormRevisions: frame.target.expectedFormRevisions }),
             ...(frame.target.expectedDashboardId === undefined ? {} : { expectedDashboardId: frame.target.expectedDashboardId }),
             ...(frame.target.expectedCardId === undefined ? {} : { expectedCardId: frame.target.expectedCardId }),
           };
+          let beforeSnap: DisplaySnapshot = snapshot();
+          let externalDrift: PageDrift | null =
+            beforeSnap.known && beforeSnap.target?.kind === "page"
+              ? detectFormRevisionDrift(frame.target.expectedFormRevisions, beforeSnap.target.formRevisions)
+              : null;
           let outcome = await controller.fillForm(fillRequest);
           while (
             !outcome.ok
@@ -1125,27 +1403,35 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
               || nowTarget.instance !== currentTarget.instance
               || effectivePageInstanceId(currentTarget.instance) !== startPageInstanceId
             ) {
+              const drift = pageChangedDrift("The page closed, remounted, or navigated away while waiting for the form.");
               return {
                 status: "not_filled",
                 reason: "stale",
-                current: snapshot(),
-                error: { code: "STALE", message: "The page closed, remounted, or navigated away while waiting for the form." },
+                current: compactDisplaySnapshot(null, snapshot()),
+                error: { code: "STALE", message: drift.message },
+                ...driftFields(drift),
               };
             }
             if (load.value.status === "error") {
               return {
                 status: "not_filled",
                 reason: "form_not_ready",
-                current: snapshot(),
+                current: compactDisplaySnapshot(null, snapshot()),
                 error: load.value.error ?? { code: "LOAD_ERROR", message: "The page failed to load." },
               };
             }
+            beforeSnap = snapshot();
+            externalDrift =
+              beforeSnap.known && beforeSnap.target?.kind === "page"
+                ? detectFormRevisionDrift(frame.target.expectedFormRevisions, beforeSnap.target.formRevisions)
+                : null;
             outcome = await controller.fillForm(fillRequest);
           }
           await nextTick();
           await nextTick();
+          const fillDrift = externalDrift ?? outcome.drift ?? null;
           if (outcome.ok && outcome.write) {
-            return actionReceipt(outcome.write, frame, currentTarget.instance, startPageInstanceId);
+            return actionReceipt(outcome.write, frame, currentTarget.instance, startPageInstanceId, undefined, beforeSnap, fillDrift);
           }
           const stillSamePage =
             shown.value.target?.kind === "page"
@@ -1153,6 +1439,14 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
             && effectivePageInstanceId(currentTarget.instance) === startPageInstanceId;
           if (outcome.ok && stillSamePage) {
             const shownNow = selected();
+            const compactNow = compactDisplaySnapshot(beforeSnap, shownNow, {
+              filledForm: {
+                member: outcome.member,
+                ...(outcome.memberPath?.length ? { memberPath: outcome.memberPath } : {}),
+                requestedValues: frame.target.values,
+                filledFields: outcome.filledFields,
+              },
+            });
             return {
               status: "filled",
               reason: "form_updated",
@@ -1160,21 +1454,30 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
               ...(outcome.memberPath?.length ? { memberPath: [...outcome.memberPath] } : {}),
               filledFields: [...outcome.filledFields],
               ...(outcome.rejectedFields?.length ? { rejectedFields: [...outcome.rejectedFields] } : {}),
-              current: shownNow,
+              current: compactNow,
+              ...driftFields(fillDrift),
             };
           }
+          const afterSnap = snapshot();
+          const finalReason = outcome.ok ? "stale" : outcome.reason;
+          const finalDrift = outcome.ok
+            ? pageChangedDrift("The page closed, remounted, or navigated away while filling the form.")
+            : outcome.reason === "stale"
+              ? classifyStaleDrift(frame.target, afterSnap, outcome.message, fillDrift)
+              : fillDrift;
           return {
             status: "not_filled",
-            reason: outcome.ok ? "stale" : outcome.reason,
+            reason: finalReason,
             ...(outcome.member ? { member: outcome.member } : {}),
             ...(outcome.memberPath?.length ? { memberPath: [...outcome.memberPath] } : {}),
             ...(outcome.rejectedFields?.length ? { rejectedFields: [...outcome.rejectedFields] } : {}),
-            current: snapshot(),
+            current: compactDisplaySnapshot(finalReason === "stale" ? null : beforeSnap, afterSnap),
             ...(!outcome.ok && outcome.message
               ? { error: { code: outcome.reason.toUpperCase(), message: outcome.message } }
               : outcome.ok
-                ? { error: { code: "STALE", message: "The page closed, remounted, or navigated away while filling the form." } }
+                ? { error: { code: "STALE", message: finalDrift!.message } }
                 : {}),
+            ...driftFields(finalDrift),
           };
         }
         const current = shown.value;
@@ -1192,7 +1495,11 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
             if (current.restorable) await write(null, shown.value.view, "replace");
           }
           await nextTick();
-          const shownNow = selected();
+          const postArtifactInactive = verifyActive?.() ?? null;
+          if (postArtifactInactive) {
+            return { status: "not_opened", reason: postArtifactInactive, current: { known: false, reason: postArtifactInactive } };
+          }
+          const shownNow = compactDisplaySnapshot(null, selected());
           return shownNow.load.status === "error"
             ? { status: "opened", reason: "load_error", current: shownNow, ...(shownNow.load.error ? { error: shownNow.load.error } : {}) }
             : { status: "opened", reason: "target_selected", current: shownNow };
@@ -1208,9 +1515,22 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
         const currentPage = current.target?.kind === "page" ? current.target : null;
         const sameInstance =
           currentPage !== null && resolved !== null && currentPage.instance === resolved.instance;
+        const initialSnap = currentPage ? snapshot() : null;
+        const initialExternalDrift =
+          initialSnap?.known && initialSnap.target?.kind === "page"
+            ? detectFormRevisionDrift(frame.target.expectedFormRevisions, initialSnap.target.formRevisions)
+            : null;
 
         if (!sameInstance && host.admit) {
           const admission = await host.admit(rawAddress);
+          const postAdmitInactive = verifyActive?.() ?? null;
+          if (postAdmitInactive) {
+            return {
+              status: "not_opened",
+              reason: postAdmitInactive,
+              current: { known: false, reason: postAdmitInactive },
+            };
+          }
           if (!admission.ok) return notOpened(admission.reason, admission.error);
           if (resolved === null) resolved = host.resolve?.(rawAddress) ?? null;
           let openedEntry = admission.openedEntry;
@@ -1226,12 +1546,14 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
         if (!resolved) return notOpened("unsupported_target");
 
         const nextTarget: DisplayTarget = { kind: "page", ...resolved };
-        if (!sameInstance && dropsUnsaved(nextTarget)) return blockedUnsaved();
+        if (!sameInstance && dropsUnsaved(nextTarget)) return blockedUnsaved(undefined, initialExternalDrift);
 
         // Preserve the user's chosen side-by-side or full-page layout; open side-by-side when no page is open.
         const nextView: DisplayView = current.target?.kind === "page" ? current.view : "side";
 
         let stateError: { code: string; message: string } | undefined;
+        let beforeSnap: DisplaySnapshot | null = sameInstance ? initialSnap : null;
+        let externalDrift: PageDrift | null = null;
         if (sameInstance && currentPage) {
           let controller = controllers.get(resolved.instance);
           let effectiveState: Record<string, RuntimeJsonValue> | undefined;
@@ -1256,8 +1578,15 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
                   current: { known: false, reason: waited.reason },
                 };
               }
-              if (waited.kind === "stale") return notOpened("superseded");
-              return openedPageResult(selected());
+              if (waited.kind === "stale") {
+                return notOpened(
+                  "superseded",
+                  undefined,
+                  undefined,
+                  pageChangedDrift("The page closed, remounted, or navigated away while updating page state."),
+                );
+              }
+              return openedPageResult(compactDisplaySnapshot(null, selected()));
             }
             controller = waited.controller ?? controller;
             const validated = validateControllerState(
@@ -1268,30 +1597,67 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
             if (validated.ok) effectiveState = validated.state;
             else stateError = validated.error;
           }
+          beforeSnap = snapshot();
+          const preMutateFormDrift =
+            beforeSnap.known && beforeSnap.target?.kind === "page"
+              ? detectFormRevisionDrift(frame.target.expectedFormRevisions, beforeSnap.target.formRevisions)
+              : null;
+          const navigatedToDifferentAddress = addressApplies && resolved.address !== currentPage.address;
+          if (!navigatedToDifferentAddress) {
+            const livePageId = effectivePageInstanceId(currentPage.instance);
+            if (frame.target.expectedPageInstanceId !== undefined && frame.target.expectedPageInstanceId !== livePageId) {
+              externalDrift = pageChangedDrift("The displayed page changed or remounted since your last observation.");
+            } else {
+              externalDrift = preMutateFormDrift;
+            }
+          }
           const next = { address: resolved.address, ...(effectiveState ? { state: effectiveState } : {}) };
           const hasStatePatch = effectiveState !== undefined && Object.keys(effectiveState).length > 0;
           const preserveRejectedState = stateError !== undefined && hasRawStatePatch && !addressApplies;
           if (!preserveRejectedState) {
             if (controller?.guardAgentPresentation) {
               const check = await controller.guardAgentPresentation(next);
-              if (!check.ok) return blockedUnsaved(check.blockedForms);
+              // Verify the page is still viewing the initiating session after any async guard wait so a late
+              // presentation from an earlier conversation never mutates the newly viewed conversation.
+              const postGuardInactive = verifyActive?.() ?? null;
+              if (postGuardInactive) {
+                return {
+                  status: "not_opened",
+                  reason: postGuardInactive,
+                  current: { known: false, reason: postGuardInactive },
+                };
+              }
+              if (!check.ok) return blockedUnsaved(check.blockedForms, preMutateFormDrift);
             } else if (controller?.blocksNavigation?.(next)) {
-              return blockedUnsaved(controller.blockedForms?.(next));
+              return blockedUnsaved(controller.blockedForms?.(next), preMutateFormDrift);
             }
             if (addressApplies) {
-              // Apply an explicit address with its live overrides so a mounted component never sees a superseded value.
-              const address = hasStatePatch && sameBasePath && effectiveState
-                ? controller?.presentationAddress?.(resolved.address, effectiveState) ?? resolved.address
+              // Rewrite explicit addresses to preserve viewed session bindings and (when dirty) live overrides.
+              let address = sameBasePath
+                ? controller?.presentationAddress?.(resolved.address, effectiveState ?? {}) ?? resolved.address
                 : resolved.address;
-              if (address !== currentPage.address || !current.restorable || current.view !== nextView) {
+              address = host.preserveAddress?.(address) ?? address;
+              const liveShown = shown.value;
+              const liveAddress = liveShown.target?.kind === "page" && liveShown.target.instance === resolved.instance
+                ? liveShown.target.address
+                : currentPage.address;
+              if (address !== liveAddress || !liveShown.restorable || liveShown.view !== nextView) {
                 const addressTarget: DisplayTarget = { kind: "page", ...resolved, address };
                 commit({ target: addressTarget, view: nextView, restorable: true });
                 const opened = await write(addressTarget, nextView, "replace");
                 if (host.embedded && !opened) {
-                  commit(current);
+                  commit(liveShown);
                   return notOpened("forbidden");
                 }
                 if (hasStatePatch) await nextTick();
+                const postWriteInactive = verifyActive?.() ?? null;
+                if (postWriteInactive) {
+                  return {
+                    status: "not_opened",
+                    reason: postWriteInactive,
+                    current: { known: false, reason: postWriteInactive },
+                  };
+                }
               }
             }
           }
@@ -1306,6 +1672,14 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
           }
           await nextTick();
           await nextTick();
+          const postStateInactive = verifyActive?.() ?? null;
+          if (postStateInactive) {
+            return {
+              status: "not_opened",
+              reason: postStateInactive,
+              current: { known: false, reason: postStateInactive },
+            };
+          }
           const livePage = shown.value.target?.kind === "page" && shown.value.target.instance === resolved.instance
             ? shown.value.target
             : null;
@@ -1314,35 +1688,63 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
             await write(livePage, nextView, "replace");
           }
         } else {
+          const preservedAddress = host.preserveAddress?.(resolved.address) ?? resolved.address;
+          const targetPage: DisplayPage = preservedAddress === resolved.address
+            ? resolved
+            : { ...resolved, address: preservedAddress };
+          const targetDisplay: DisplayTarget = { kind: "page", ...targetPage };
           if (rawState !== undefined && Object.keys(rawState).length > 0) {
-            bufferStatePatch(resolved.instance, rawState);
+            bufferStatePatch(targetPage.instance, rawState);
           } else {
-            pendingStates.delete(resolved.instance);
+            pendingStates.delete(targetPage.instance);
             liveState.value = null;
           }
-          commit({ target: nextTarget, view: nextView, restorable: true });
-          const opened = await write(resolved, nextView, "push");
+          commit({ target: targetDisplay, view: nextView, restorable: true });
+          const opened = await write(targetPage, nextView, "push");
           if (host.embedded && !opened) {
             commit(current);
             return notOpened("forbidden");
           }
-          await waitForLoadSettle(nextTarget);
+          await waitForLoadSettle(targetDisplay);
+          const postLoadInactive = verifyActive?.() ?? null;
+          if (postLoadInactive) {
+            return {
+              status: "not_opened",
+              reason: postLoadInactive,
+              current: { known: false, reason: postLoadInactive },
+            };
+          }
           if (rawState !== undefined && Object.keys(rawState).length > 0) {
             const waited = await waitForPageController(
-              resolved.instance,
-              effectivePageInstanceId(resolved.instance),
+              targetPage.instance,
+              effectivePageInstanceId(targetPage.instance),
               Date.now() + readinessTimeoutMs,
               verifyActive,
             );
+            if (!waited.ok && waited.kind === "inactive") {
+              return {
+                status: "not_opened",
+                reason: waited.reason,
+                current: { known: false, reason: waited.reason },
+              };
+            }
             if (waited.ok && waited.controller) {
-              const validated = validateControllerState(waited.controller, rawState, resolved.address);
+              const validated = validateControllerState(waited.controller, rawState, targetPage.address);
               if (!validated.ok) stateError = validated.error;
             }
           }
         }
 
-        const shownNow = selected();
-        return openedPageResult(shownNow, stateError);
+        const finalInactive = verifyActive?.() ?? null;
+        if (finalInactive) {
+          return {
+            status: "not_opened",
+            reason: finalInactive,
+            current: { known: false, reason: finalInactive },
+          };
+        }
+        const shownNow = compactDisplaySnapshot(beforeSnap, selected());
+        return openedPageResult(shownNow, stateError, externalDrift);
       });
       if (frame.target.kind === "page_action" || frame.target.kind === "fill_form") {
         inFlightPageActions.add(run);

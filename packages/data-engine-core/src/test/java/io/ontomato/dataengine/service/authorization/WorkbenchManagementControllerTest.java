@@ -8,7 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.ontomato.dataengine.config.BaseControllerAdvice;
 import io.ontomato.dataengine.controller.WorkbenchManagementController;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.QueryGrantService;
 import io.ontomato.dataengine.service.WorkbenchServiceAuthentication;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.PolicyKind;
@@ -28,13 +28,13 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 class WorkbenchManagementControllerTest {
     private static final String SERVICE_TOKEN = "test-workbench-credential";
-    private final IdentityService identity = mock(IdentityService.class);
+    private final SaTokenIdentityService identity = mock(SaTokenIdentityService.class);
     private MockMvc mvc;
 
     @BeforeEach
     void createBoundary() throws Exception {
         var subjects = mock(AuthorizationSubjects.class);
-        var policies = mock(AuthorizationStore.class);
+        var policies = mock(JdbcAuthorizationStore.class);
         var mapper = new ObjectMapper();
         var operations = new ManagementOperations(List.of(new WorkbenchManagementOperations(mapper)));
         when(subjects.resolveRoles("domain-a", "canonical-user-a")).thenReturn(

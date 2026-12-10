@@ -20,6 +20,7 @@ import static org.mockito.Mockito.when;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -40,6 +41,7 @@ import io.ontomato.dataengine.config.BusinessConfig;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.dao.AuditLogDao;
 import io.ontomato.dataengine.dao.JSONRuleDao;
+import io.ontomato.dataengine.dataAdapter.ClassNameRejection;
 import io.ontomato.dataengine.dataAdapter.DataAdapter;
 import io.ontomato.dataengine.dataAdapter.DataAdapterProvider;
 import io.ontomato.dataengine.dataAdapter.DataAdapterRegistry;
@@ -169,7 +171,7 @@ class OntologyModelServiceImplTest {
 	}
 
 	@Test
-	void attributeBooleansAcceptTheHistoricalSpellingsAndStringForms() {
+	void attributeBooleansAcceptCanonicalPrimaryKeyAndIgnoreTheUnusedAlias() {
 		var attrs = ((JSONObject) rule.getJSONArray("classDef").get(0)).getJSONArray("attrs");
 		attrs.getJSONObject(0).put("primaryKey", "true");
 		attrs.getJSONObject(1).put("bizzkeyBool", " TRUE ");
@@ -181,7 +183,7 @@ class OntologyModelServiceImplTest {
 		assertEquals(List.of("id", "site_id", "size"), attributes.stream().map(attr -> attr.name()).toList());
 		assertTrue(attributes.get(0).primaryKey());
 		assertTrue(attributes.get(1).businessKey());
-		assertTrue(attributes.get(1).primaryKey());
+		assertFalse(attributes.get(1).primaryKey());
 		assertFalse(attributes.get(1).enable());
 		assertFalse(attributes.get(2).businessKey());
 		assertTrue(attributes.get(2).enable());
@@ -249,17 +251,26 @@ class OntologyModelServiceImplTest {
 	}
 
 	@Test
-	void aClassNameThatIsNotAnIdentifierIsRefusedBeforeAnySave() {
-		var failure = assertThrows(OntologyModelException.class,
-				() -> service.createObjectType(new ObjectTypeCreate("Bad class!", "id", "Bad", ""), user, "en"));
+	void theClassNameFormIsTheTargetAdaptersAloneAndItsRefusalIsWordedInTheRequestersLanguage() {
+		// No platform rule of its own: a path-style name the target source accepts (M3's /namespace/name) is created.
+		var created = service.createObjectType(new ObjectTypeCreate("/plant/Pump", "id", "Pump", ""), user, "zh-CN");
+		assertEquals("/plant/Pump", created.className());
+		verify(adapter).rejectClassName("/plant/Pump");
 
+		clearInvocations(jsonRuleDao);
+		when(adapter.rejectClassName("Motor")).thenReturn(
+				Optional.of(new ClassNameRejection("Admin.class.m3NamespaceError", List.of("plant"))));
+		when(langService.get("zh-CN", "Admin.class.m3NamespaceError")).thenReturn("对象类名要写成 /命名空间/类名，命名空间要用已有类的：%s");
+		var failure = assertThrows(OntologyModelException.class,
+				() -> service.createObjectType(new ObjectTypeCreate("Motor", "id", "Motor", ""), user, "zh-CN"));
 		assertValidation(failure, List.of("/values/className"), List.of("invalid_format"));
+		assertEquals("对象类名要写成 /命名空间/类名，命名空间要用已有类的：plant", fieldErrors(failure).get(0).get("message").asText());
 		verify(jsonRuleDao, never()).save(any(), any());
 	}
 
 	@Test
 	void theAdapterCanRefuseTheClassNameOrPrimaryKeyName() throws Exception {
-		doThrow(new Exception("bad class name")).when(adapter).validateClassNameFormat("Pump");
+		when(adapter.rejectClassName("Pump")).thenReturn(Optional.of(ClassNameRejection.IDENTIFIER));
 		var classFailure = assertThrows(OntologyModelException.class,
 				() -> service.createObjectType(new ObjectTypeCreate("Pump", "pump_no", "Pump", ""), user, "en"));
 		assertValidation(classFailure, List.of("/values/className"), List.of("invalid_format"));
@@ -312,6 +323,47 @@ class OntologyModelServiceImplTest {
 		assertFalse(prettySize(exported).containsKey("options"));
 		adminService.setPrettyJSONRule(exported, "d1");
 		assertFalse(findAttr(findClass(savedRule(), "Device"), "size").containsKey("options"));
+	}
+
+	@Test
+	void nToNRelationshipFieldsSurvivePrettySchemaReadAndWrite() {
+		rule.getJSONObject("relationship_rule").put("device_site_link", JSONObject.of(
+				"fromclass", "Device", "toclass", "Site", "desc", "links",
+				"fromField", "id", "toField", "id",
+				"type", "n:n",
+				"linkTable", "device_site_link_t",
+				"linkTableFromField", "device_id",
+				"linkTableToField", "site_id"));
+
+		var exported = adminService.getPrettyJSONRule("d1");
+		var exportedRelation = exported.getJSONObject("relationshipDefs").getJSONObject("device_site_link");
+		assertFalse(exported.getJSONObject("relationshipDefs").getJSONObject("owns").containsKey("type"));
+		assertEquals(Map.of(
+				"type", "n:n",
+				"linkTable", "device_site_link_t",
+				"linkTableFromField", "device_id",
+				"linkTableToField", "site_id"),
+				Map.of(
+						"type", exportedRelation.getString("type"),
+						"linkTable", exportedRelation.getString("linkTable"),
+						"linkTableFromField", exportedRelation.getString("linkTableFromField"),
+						"linkTableToField", exportedRelation.getString("linkTableToField")));
+
+		adminService.setPrettyJSONRule(exported, "d1");
+		var savedRelationships = (Map<?, ?>)savedRule().get("relationship_rule");
+		var savedRelation = (Map<?, ?>)savedRelationships.get("device_site_link");
+		var savedFkRelation = (Map<?, ?>)savedRelationships.get("owns");
+		assertFalse(savedFkRelation.containsKey("type"));
+		assertEquals(Map.of(
+				"type", "n:n",
+				"linkTable", "device_site_link_t",
+				"linkTableFromField", "device_id",
+				"linkTableToField", "site_id"),
+				Map.of(
+						"type", savedRelation.get("type"),
+						"linkTable", savedRelation.get("linkTable"),
+						"linkTableFromField", savedRelation.get("linkTableFromField"),
+						"linkTableToField", savedRelation.get("linkTableToField")));
 	}
 
 	@Test
@@ -1067,6 +1119,78 @@ class OntologyModelServiceImplTest {
 				.filter(field -> path.equals(field.get("path").asText())).findFirst().orElseThrow();
 	}
 
+	@Test
+	void createObjectTypeWithEpistemeUsesBusinessSourceNotEpistemeAndRespectsSingleVsMultipleBusinessSources() {
+		var platformDb = new io.ontomato.dataengine.core.db.jdbc.JdbcProps();
+		platformDb.setUrl("jdbc:postgresql://platform-pg:5432/ontoplato");
+		platformDb.setUsername("platform");
+		platformDb.setPassword("secret");
+
+		var multi = new io.ontomato.dataengine.dataAdapter.MultiDataSourceAdapterProvider();
+		var pg = new io.ontomato.dataengine.dataAdapter.FakeDataAdapterProvider(
+				"postgresql", "PostgreSQL", List.of("url", "user", "password"));
+		var realRegistry = new DataAdapterRegistry(List.of(pg, multi),
+				new io.ontomato.dataengine.config.DataRagConfig(), platformDb);
+		ReflectionTestUtils.setField(multi, "registry", realRegistry);
+		ReflectionTestUtils.setField(service, "dataAdapterRegistry", realRegistry);
+		ReflectionTestUtils.setField(adminService, "dataAdapterRegistry", realRegistry);
+
+		var episteme = new BusinessConfig.EpistemeStorage();
+		episteme.setSchema("episteme_d1");
+		businessConfig.setEpisteme(episteme);
+
+		// 1. Single-source domain with Episteme installed: creating a new object type succeeds without picking a source.
+		businessConfig.setDataAdapter("postgresql");
+		var bizConn = new io.ontomato.dataengine.dataAdapter.DataAdapterConnection();
+		bizConn.put("url", "jdbc:postgresql://biz-pg:5432/univ");
+		businessConfig.getDataAdapterConnections().put("postgresql", bizConn);
+		var createdSingle = service.createObjectType(
+				new ObjectTypeCreate("Course", "id", "Course", "Course catalog"), user, "en");
+		assertEquals("Course", createdSingle.className());
+		assertEquals("jdbc:postgresql://biz-pg:5432/univ", pg.lastConnection.get("url"));
+
+		// 2. Multi-source domain with 1 business source + built-in ledger + Episteme: succeeds without picking a source.
+		var bizSource = new io.ontomato.dataengine.config.multisource.DataSourceEntry();
+		bizSource.setId("business");
+		bizSource.setAdapterType("postgresql");
+		bizSource.setConnection(bizConn);
+		var ledgerSource = new io.ontomato.dataengine.config.multisource.DataSourceEntry();
+		ledgerSource.setId("ledger");
+		ledgerSource.setAdapterType("postgresql");
+		ledgerSource.setBuiltin(true);
+		ledgerSource.setReadOnly(true);
+		ledgerSource.setConnection(new io.ontomato.dataengine.dataAdapter.DataAdapterConnection());
+		var singleBizMulti = new io.ontomato.dataengine.config.multisource.MultiDataSourceDefinition();
+		singleBizMulti.setDataSources(List.of(bizSource, ledgerSource));
+		singleBizMulti.setClasses(List.of());
+		singleBizMulti.setRelationships(List.of());
+		businessConfig.setDataAdapter("multi");
+		businessConfig.setMultiDataSource(singleBizMulti);
+		var createdMultiSingleBiz = service.createObjectType(
+				new ObjectTypeCreate("OrderItem", "id", "Order Item", ""), user, "en");
+		assertEquals("OrderItem", createdMultiSingleBiz.className());
+
+		// 3. Multi-source domain with 2 business sources and no default source: explicitly rejects unrouted type.
+		var erpSource = new io.ontomato.dataengine.config.multisource.DataSourceEntry();
+		erpSource.setId("erp");
+		erpSource.setAdapterType("postgresql");
+		erpSource.setConnection(bizConn);
+		var twoBizMulti = new io.ontomato.dataengine.config.multisource.MultiDataSourceDefinition();
+		twoBizMulti.setDataSources(List.of(bizSource, erpSource, ledgerSource));
+		twoBizMulti.setClasses(List.of());
+		twoBizMulti.setRelationships(List.of());
+		businessConfig.setMultiDataSource(twoBizMulti);
+		var failure = assertThrows(OntologyModelException.class, () -> service.createObjectType(
+				new ObjectTypeCreate("Shipment", "id", "Shipment", ""), user, "en"));
+		assertValidation(failure, List.of("/values/className"), List.of("invalid_format"));
+
+		// 4. AdminServiceImpl.setPrettyJSONRule never touches businessConfig.episteme.
+		BusinessConfigService cfgSvc = (BusinessConfigService) ReflectionTestUtils.getField(adminService, "businessConfigService");
+		adminService.setPrettyJSONRule(adminService.getPrettyJSONRule("d1"), "d1");
+		verify(cfgSvc, never()).set(any(), anyString());
+		verify(cfgSvc, never()).setEpisteme(any(), anyString());
+	}
+
 	private static List<String> texts(JsonNode array) {
 		List<String> result = new ArrayList<>();
 		array.forEach(node -> result.add(node.asText()));
@@ -1093,10 +1217,14 @@ class OntologyModelServiceImplTest {
 		return saved.getValue();
 	}
 
+	private static List<ObjectNode> fieldErrors(OntologyModelException failure) {
+		return (List<ObjectNode>) failure.details().get("fields");
+	}
+
 	private void assertValidation(OntologyModelException failure, List<String> fields, List<String> codes) {
 		assertEquals(422, failure.status());
 		assertEquals("FIELD_VALIDATION_FAILED", failure.code());
-		var errors = (List<ObjectNode>) failure.details().get("fields");
+		var errors = fieldErrors(failure);
 		assertEquals(fields, errors.stream().map(error -> error.get("field").asText()).toList());
 		assertEquals(codes, errors.stream().map(error -> error.get("code").asText()).toList());
 	}

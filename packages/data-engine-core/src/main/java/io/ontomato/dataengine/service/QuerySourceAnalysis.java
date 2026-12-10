@@ -5,6 +5,7 @@ import static io.ontomato.dataengine.dataAdapter.DslContractViolationException.C
 
 import com.alibaba.fastjson2.*;
 import io.ontomato.dataengine.util.DBSchemaUtil;
+import io.ontomato.dataengine.util.DslUtil;
 import java.util.*;
 import java.util.regex.Pattern;
 
@@ -163,7 +164,9 @@ public final class QuerySourceAnalysis {
         for (Object value : output.getJSONArray("fields")) {
           var field = JSONObject.from(value);
           String key = field.getString("as");
-          if (key == null || fields.containsKey(key)) throw new DslContractViolationException(INVALID_GRAMMAR, "answer.steps", "Unique DSL output aliases are required");
+          if (key == null || fields.containsKey(key)) throw new DslContractViolationException(INVALID_GRAMMAR, "answer.steps",
+              key == null ? "Unique DSL output aliases are required"
+                  : "Unique DSL output aliases are required: duplicate alias [" + key + "]");
           String expression = field.getString("expr"), source;
           if (expression != null) {
             if (LITERAL.matcher(expression.trim()).matches()) {
@@ -234,8 +237,7 @@ public final class QuerySourceAnalysis {
     String field(String variable, String attribute) {
       if (variable == null) {
         var matches = variables.keySet().stream().filter(v -> variables.get(v).containsKey(attribute) ||
-            ownerClasses.containsKey(v) && metadata.get(ownerClasses.get(v)).getJSONArray("attrs").stream()
-              .anyMatch(a -> attribute.equals(JSONObject.from(a).getString("name")))).toList();
+            ownerClasses.containsKey(v) && DslUtil.resolveAttribute(metadata.get(ownerClasses.get(v)), attribute) != null).toList();
         if (matches.size() != 1) throw new DslContractViolationException(INVALID_GRAMMAR, "answer.steps", "Ambiguous DSL field: " + attribute);
         variable = matches.get(0);
       }
@@ -244,9 +246,9 @@ public final class QuerySourceAnalysis {
       if (fields.containsKey(attribute)) return fields.get(attribute);
       String owner = owners.get(variable), name = ownerClasses.get(variable);
       if (owner == null) throw new DslContractViolationException(INVALID_GRAMMAR, "answer.steps", "Unknown temporary table field: " + attribute);
-      var attr = metadata.get(name).getJSONArray("attrs").stream().map(JSONObject::from)
-          .filter(a -> attribute.equals(a.getString("name")) && !Boolean.FALSE.equals(a.getBoolean("enable"))).findFirst()
-          .orElseThrow(() -> new DslContractViolationException(INVALID_GRAMMAR, "answer.steps", "Unknown source attribute: " + attribute));
+      var attr = DslUtil.resolveAttribute(metadata.get(name), attribute);
+      if (attr == null) throw new DslContractViolationException(INVALID_GRAMMAR, "answer.steps",
+          "Unknown source attribute: " + attribute + " on class [" + name + "]");
       String id = node("field", label(attr.get("showName"), attribute), "attrName", attribute);
       edge("contains", owner, id); fields.put(attribute, id); return id;
     }
@@ -272,9 +274,9 @@ public final class QuerySourceAnalysis {
     String fieldLabel(String variable, String attribute) {
       if ("*".equals(attribute)) return "*";
       var definition = metadata.get(ownerClasses.get(variable));
-      if (definition != null) for (Object value : definition.getJSONArray("attrs")) {
-        var attr = JSONObject.from(value);
-        if (Objects.equals(attribute, attr.getString("name"))) return label(attr.get("showName"), attribute);
+      if (definition != null) {
+        var attr = DslUtil.resolveAttribute(definition, attribute);
+        if (attr != null) return label(attr.get("showName"), attribute);
       }
       var fields = variables.get(variable);
       String source = fields == null ? null : fields.get(attribute);
@@ -299,6 +301,13 @@ public final class QuerySourceAnalysis {
         if (function != null) name = function + "(" + name + ")";
         return name + " " + Objects.toString(condition.get("operator"), "=") + " " + valueLabel(condition.get("value"));
       }
+      if (condition.get("query") instanceof String queryText && condition.get("fields") instanceof List<?> names) {
+        String fieldsText = String.join(", ", names.stream()
+            .filter(String.class::isInstance)
+            .map(name -> fieldLabel(variable, (String) name))
+            .toList());
+        return (fieldsText.isEmpty() ? "" : fieldsText + " ") + "matches " + queryText;
+      }
       return String.join(" AND ", condition.values().stream().map(child -> conditionLabel(child, variable)).toList());
     }
 
@@ -310,6 +319,11 @@ public final class QuerySourceAnalysis {
     void conditionFields(Object value, String variable, Set<String> targets) {
       if (value instanceof Map<?, ?> map) {
         if (map.get("field") instanceof String name) targets.add(field(variable, name));
+        if (map.get("fields") instanceof Iterable<?> names) {
+          for (Object item : names) {
+            if (item instanceof String name && !name.isBlank()) targets.add(field(variable, name));
+          }
+        }
         for (Object child : map.values()) conditionFields(child, variable, targets);
       } else if (value instanceof Iterable<?> list) for (Object item : list) conditionFields(item, variable, targets);
     }

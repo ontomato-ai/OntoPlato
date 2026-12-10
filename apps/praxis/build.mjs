@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { cpSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildStamp, docker, imageBuildArgs, imageCacheArgs, imageLabels, parseOptions, readRevision, sourceIdentity, stagingDirectory } from "../../scripts/build-support.mjs";
@@ -11,6 +11,7 @@ const stamp = buildStamp(version, sourceIdentity(root));
 const context = stagingDirectory(root, "praxis", arch, "image");
 const record = collectMetadataContext({ root, appImporter: "apps/praxis", destination: context });
 copyWorkspaceWithInstallMetadata(root, context, record, workspaceOwners(context, record));
+for (const name of ["LICENSE", "NOTICE"]) cpSync(join(root, name), join(context, name));
 docker([
   "buildx", "build", "--provenance=false", "--platform", `linux/${arch}`,
   ...imageCacheArgs(), ...imageBuildArgs(), "--load",

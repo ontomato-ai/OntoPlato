@@ -1,11 +1,17 @@
 package io.ontomato.dataengine.dataAdapter;
+
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
+import io.ontomato.dataengine.service.sys.UserPermissionSvc;
+import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup;
+import io.ontomato.dataengine.service.sys.impl.MemberIdentitySnapshotLookup;
+import io.ontomato.dataengine.service.sys.impl.MemberSubjectAttributeLookup;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import com.alibaba.fastjson2.*;
 import com.sun.net.httpserver.HttpServer;
 import io.ontomato.dataengine.service.*;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
-import io.ontomato.dataengine.service.authorization.AuthorizationStore;
+import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
 import io.ontomato.dataengine.service.authorization.AuthorizationSubjects;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.RoleResolution;
 import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
@@ -109,20 +115,20 @@ class ActionTrialPostgresIntegrationTest {
     jdbc.execute("CREATE EXTENSION IF NOT EXISTS vector");
     var permission=new UserDataPermission();permission.setFullData(true);
     var owner=new QueryAccessService.GrantUser("builder","contract");
-    var identity=mock(IdentityService.class);
+    var identity=mock(SaTokenIdentityService.class);
     when(identity.getCurrentCredentialExpiresAt()).thenReturn(null);
     when(identity.getCurrentUser()).thenReturn(owner);when(identity.getCurrentUserDataPermission()).thenReturn(permission);
     var config=new BusinessConfig();config.setDataAdapter("postgresql");
     var configs=mock(BusinessConfigService.class);when(configs.get("contract")).thenReturn(config);
     var rule=JSON.parseObject(Files.readString(Path.of("../../data-engine-core/src/test/resources/agent-contracts/ontology.json")));
-    var rules=mock(JSONRuleDao.class);when(rules.query("contract")).thenAnswer(call->JSON.parseObject(rule.toJSONString()));
+    var rules=mock(JSONRuleDao.class);when(rules.adapterView(org.mockito.ArgumentMatchers.anyString())).thenCallRealMethod();when(rules.query("contract")).thenAnswer(call->JSON.parseObject(rule.toJSONString()));
     var connection=new DataAdapterConnection();connection.put("url",jdbcUrl+"?currentSchema="+schema+",public");connection.put("user",account[0]);connection.put("password",account[1]);
-    // Persisted enterprise connections can include an unset optional field.
+    // Persisted connections can include an unset optional field.
     connection.put("company",null);
     config.getDataAdapterConnections().put("postgresql",connection);
     var adapter=new PostgreAdapter(connection,rule);
     var queryConfig=new io.ontomato.dataengine.config.DataRagConfig();queryConfig.setDslMightTimeFormats(new String[0]);
-    var registry=new DataAdapterRegistry(List.of(new PostgreAdapterProvider(),new GaussDBAdapterProvider()),queryConfig);
+    var registry=new DataAdapterRegistry(List.of(new PostgreAdapterProvider(),new GaussDBAdapterProvider()),queryConfig,new io.ontomato.dataengine.core.db.jdbc.JdbcProps());
     var vectors=new VectorResourceDao();ReflectionTestUtils.setField(vectors,"jdbcTemplate",jdbc);
     var writes=new WriteFunctionOperationServiceImpl();
     ReflectionTestUtils.setField(writes,"dataRagConfig",queryConfig);
@@ -145,7 +151,7 @@ class ActionTrialPostgresIntegrationTest {
     ReflectionTestUtils.setField(writes,"dataSandboxes",sandboxes);
     var admin=mock(AdminService.class);when(admin.getJSONRule("contract")).thenAnswer(call->JSON.parseObject(rule.toJSONString()));
     var ontology=new OntologyQueryService(admin,null,null,null);ReflectionTestUtils.setField(ontology,"writes",writes);ReflectionTestUtils.setField(ontology,"grants",grants);ReflectionTestUtils.setField(ontology,"executedQueries",new ExecutedQueryTracker());
-    var http=new WriteFunctionOperationController();ReflectionTestUtils.setField(http,"jsonRuleDao",rules);ReflectionTestUtils.setField(http,"writeFunctionOperationService",writes);
+    var http=new WriteFunctionOperationController();ReflectionTestUtils.setField(http,"jsonRuleDao",rules);ReflectionTestUtils.setField(http,"writeFunctionOperationService",writes);ReflectionTestUtils.setField(http,"queryGrantService",grants);
     ontologyHttp=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
     ontologyHttp.createContext("/",exchange->{
       try {
@@ -274,11 +280,14 @@ class ActionTrialPostgresIntegrationTest {
       var actions=spy(new ActionServiceImpl());doReturn(action).when(actions).queryById(action.getId());
       ReflectionTestUtils.setField(actions,"abcProgramService",programs);
       var actionGrants = mock(io.ontomato.dataengine.service.authorization.ActionAuthorization.class);
-      when(actionGrants.requireExecution(any(), any(), any(), any())).thenReturn(CapabilityGrantLookup.Admission.ALL);
+      when(actionGrants.requireExecution(any(), any(), any(), any())).thenReturn(MemberCapabilityGrantLookup.Admission.ALL);
       ReflectionTestUtils.setField(actions, "authorization", actionGrants);
       ReflectionTestUtils.setField(actions, "queries", ontology);
       ReflectionTestUtils.setField(actions, "preconditions", new ActionPreconditionService(mock(DslService.class), admin, ontology));
-      ReflectionTestUtils.setField(actions, "identitySnapshots", (IdentitySnapshotLookup) (actor, domain) -> JSONObject.of("principalId", actor.getId()));
+      var snapshots = mock(MemberIdentitySnapshotLookup.class);
+      when(snapshots.snapshot(any(), anyString())).thenAnswer(call ->
+          JSONObject.of("principalId", call.<io.ontomato.dataengine.core.bean.User>getArgument(0).getId()));
+      ReflectionTestUtils.setField(actions, "identitySnapshots", snapshots);
       ReflectionTestUtils.setField(actions, "workflowRuns", mock(WorkflowRunResolver.class));
       var result=actions.execute(action.getId(),JSONObject.of("id","contract-person-1","age",99),"en",owner,permission,1,target);
       assertNull(result.getError());
@@ -288,14 +297,14 @@ class ActionTrialPostgresIntegrationTest {
       var query=JSON.parseObject("{\"answer\":{\"steps\":[{\"graph\":{\"patterns\":[{\"objects\":[{\"idx\":0,\"variable\":\"p\",\"class\":\"contract_person\"}]}]},\"output\":{\"to_user\":true,\"fields\":[{\"variable\":\"p\",\"field\":\"age\",\"as\":\"age\"}]}}]}}");
       var access=new QueryAccessService.Access(owner,permission,null,null,null).withTarget(target);
       var metrics=spy(new MetricViewServiceImpl());ReflectionTestUtils.setField(metrics,"abcProgramService",programs);ReflectionTestUtils.setField(metrics,"adminService",admin);
-      ReflectionTestUtils.setField(metrics, "subjectValues", new SubjectValueResolver(mock(SubjectAttributeLookup.class)));
+      ReflectionTestUtils.setField(metrics, "subjectValues", new SubjectValueResolver(mock(MemberSubjectAttributeLookup.class)));
       var metricSubjects = mock(AuthorizationSubjects.class);
       when(metricSubjects.resolveRoles(owner.getDomainId(), owner.getId())).thenReturn(
           new RoleResolution(Set.of(), Set.of(), List.of(), Set.of(), Map.of(), false));
-      var metricPolicies = mock(AuthorizationStore.class);
+      var metricPolicies = mock(JdbcAuthorizationStore.class);
       when(metricPolicies.policies(owner.getDomainId(), Set.of())).thenReturn(List.of());
       var metricAuthorization = new AuthorizationService(metricSubjects, metricPolicies,
-          new ManagementOperations(List.of()), mock(CapabilityGrantLookup.class), mock(DataPermissionLookup.class));
+          new ManagementOperations(List.of()), mock(MemberCapabilityGrantLookup.class), mock(UserPermissionSvc.class));
       ReflectionTestUtils.setField(metrics, "definitions", new CapabilityDefinitions(metricAuthorization, identity));
       @SuppressWarnings("unchecked")
       var classDefs = (List<Map<String, Object>>) ontology.rule(access).get("classDef");
@@ -357,7 +366,16 @@ class ActionTrialPostgresIntegrationTest {
         assertNotNull(metrics.testExecute(metric, null, values, "en", owner, permission, 1, target)[0]);
         assertNotNull(metrics.execute("metric-test", null, values, null, "en", owner, permission, 1, target)[0]);
       }
-      function.getReturnDef().setClassNames(List.of("contract_person", "contract_group"));
+      // Unlisted write class inside a real Python sandbox trial must surface the host-owned
+      // write-scope refusal message through query_runtime_grants.query_error rather than a bare RuntimeError.
+      function.setFrozenWriteClasses(List.of("contract_person"));
+      function.setFiles(List.of(new io.ontomato.dataengine.bean.function.FunctionFile("main.py",
+          "# ontomato-python:2\nfrom query_runtime import deleteEdge\ndeleteEdge('person_group','contract_person','contract-person-1','contract_group','contract-group-1')\n")));
+      result = actions.execute(action.getId(), JSONObject.of("id", "contract-person-1", "age", 99), "en", owner, permission, 1, target);
+      assertNotNull(result.getError());
+      assertTrue(result.getError().contains("Code explanation did not list this write") && result.getError().contains("contract_group"), result.getError());
+
+      function.setFrozenWriteClasses(List.of("contract_person", "contract_group"));
       function.setFiles(List.of(new io.ontomato.dataengine.bean.function.FunctionFile("main.py",
           "# ontomato-python:2\nfrom query_runtime import deleteEdge, createEdge\ndeleteEdge('person_group','contract_person','contract-person-1','contract_group','contract-group-1')\ncreateEdge('person_group','contract_person','contract-person-1','contract_group','contract-group-1')\n")));
       result = actions.execute(action.getId(), JSONObject.of("id", "contract-person-1", "age", 99), "en", owner, permission, 1, target); assertNull(result.getError());
@@ -409,7 +427,7 @@ class ActionTrialPostgresIntegrationTest {
    jdbc.update("UPDATE data_sandboxes SET state='READY' WHERE id=?", id);
    int grantsBefore = jdbc.queryForObject("SELECT count(*) FROM query_runtime_grants WHERE context_id=?", Integer.class, id);
    var invalid=JSON.parseObject(JSON.toJSONString(function),Function.class);
-   invalid.getReturnDef().setClassNames(List.of("outside"));
+   invalid.setFrozenWriteClasses(List.of("outside"));
    expectCode("SANDBOX_FORBIDDEN",()->programs.execute(UUID.randomUUID().toString(),invalid,"builder",permission,target.sandboxId(),"en",1,"contract",new ABCProgramService.ExecutionContext(null, null, target)));
    var trialAccess = new QueryAccessService.Access(new QueryAccessService.GrantUser("builder", "contract"),
        permission, null, null, target.expiresAt(), target.classNames(), target);

@@ -10,7 +10,7 @@ status: Design and engineering implementation standard; page acceptance is track
 ## Product Design System & Implementation Standard
 
 Applies to Agent Platform, Ontology Service, Object Browser, Operations Diagnosis, Knowledge Governance, Dashboards,
-Scheduled Tasks, System Settings and Enterprise Edition. [UI-MIGRATION.md](UI-MIGRATION.md) owns the complete route,
+Scheduled Tasks, System Settings and Permissions. [UI-MIGRATION.md](UI-MIGRATION.md) owns the complete route,
 component and acceptance inventory. This document does not assert that every existing page already complies.
 
 ## 1. Purpose and objectives
@@ -25,10 +25,9 @@ do not preserve it through permanent local overrides.
 
 ## 2. Design language
 
-OSS uses **Editorial Enterprise**: warm paper neutrals, olive ink, leaf-green interaction, restrained tomato brand
-signature, thin separators, compact controls and minimal elevation. Enterprise inherits the foundation with neutral
-gray/white and graphite surfaces, indigo interaction and its own restrained auxiliary palette. Neither edition copies
-one reference product. OpenCode, Open WebUI and assistant-ui are conversation implementation references, not standards.
+The product uses **Editorial Enterprise** with neutral gray/white and graphite surfaces, indigo interaction, thin
+separators, compact controls and minimal elevation. It does not copy one reference product. OpenCode, Open WebUI and
+assistant-ui are conversation implementation references, not standards.
 
 Three environments share foundations but retain appropriate composition:
 
@@ -47,12 +46,11 @@ business page is a continuous workspace. Expanded artifacts and side pages have 
 |---|---|
 | Type, spacing, radius, density, shell, elevation, motion | packages/design-tokens/src/foundation.css |
 | Brand types and Element Plus generation | packages/design-tokens/src/index.ts |
-| OSS palette | packages/design-tokens/src/oss.ts |
-| Enterprise palette | enterprise/packages/brand-enterprise |
+| Product palette | packages/design-tokens/src/brand.ts |
 | Shared control/overlay/form treatment | packages/design-tokens/src/components.css |
 | Page composition | Owning page component |
 
-Do not duplicate tokens, invent colour roles in pages, hard-code business colours or add an edition-specific spacing
+Do not duplicate tokens, invent colour roles in pages, hard-code business colours or add a product-specific spacing
 scale. Keep Element Plus mappings and compatibility aliases. Use semantic roles, not names such as green-1 or
 special-button-color. Existing variables such as `--el-bg-color` are the supported semantic API; introducing a second
 `--color-*` layer is unnecessary. Evaluate shared token changes against all consumers.
@@ -108,6 +106,11 @@ from the previous control's bottom to the next label's top, including multiline 
 reserve a single-line control's baseline height. Mixed logic forms use a container gap with zero field margins so
 conditional alerts, JSON textareas, parameter groups and descriptions follow the same rhythm.
 
+A field error wraps within the field's width and pushes later fields down, however long it is; it never overlaps the
+next field's label. Its first line sits in the field's bottom margin, so a one-line error moves nothing; a field nested
+in an array card, inline row or table cell has no margin to spare, so its error takes room from the first line.
+`components.css` owns this for every Element Plus form item; forms do not position errors themselves.
+
 | Radius | Reference | Usage |
 |---|---:|---|
 | xs | 4px | Tags, inline code |
@@ -152,16 +155,13 @@ hover through `--el-fill-color` / `--el-fill-color-light`; selected through `--e
 `--el-border-color` / `--el-border-color-dark`; text through primary/regular/secondary/placeholder. Text interactions
 use `--brand-link`, filled controls `--on-primary`, and shell bands `--shell-*-bg`. The generator owns derived tints.
 
-OSS leaf green means interaction; tomato is a brand moment, never an interaction/category colour. Danger may share
-the accessible tomato-related red only with explicit error/destructive semantics. Dark palettes are designed, not
-inverted. Normal text needs 4.5:1, large text 3:1; meaningful boundaries/focus need non-text contrast. Placeholders
+The product indigo means interaction. Dark palettes are designed, not inverted. Normal text needs 4.5:1, large text 3:1; meaningful boundaries/focus need non-text contrast. Placeholders
 need 4.5:1 on surface/raised. Disabled text remains distinguishable. Check rendered combinations, not tokens alone.
 
 Status uses an explicit label or icon and restrained soft fills. Success, warning and danger express meaning; info is
 neutral. Large summary cards remain neutral with local status marks. Activation/submission uses primary, not success.
 
-Auxiliary hues keep clear chroma alongside the primary: enterprise indigo pairs with violet, emerald, amber and rose;
-OSS green pairs with a warm tomato accent, fresh green, amber and red. Keep light-mode status text readable on its
+Auxiliary hues keep clear chroma alongside the primary: indigo pairs with violet, emerald, amber and rose. Keep light-mode status text readable on its
 tinted fill; use brighter, higher-chroma marks in dark mode rather than dimming the light chart palette. Accent fills
 are pale in light mode and chromatic inset tones in dark mode; neutral metadata retains the info role.
 
@@ -177,12 +177,19 @@ initially collapsed with persisted preference. Icons need accessible labels/tool
 separators: ontology, business, platform settings. Applications own columns, headers and content. The rail carries
 the product's mark, not an application's: the current application is named by its row and its own header.
 
+An edition may add a compact product name beside an existing page or application heading. Keep functional names in
+navigation and preserve the page's title and commands. Product identity must not add a separate row, repeat the
+functional label, or reserve vertical space while a page loads. Show it once per active application and omit it for
+applications without an assigned product name or when access is blocked. Use caption-size neutral text; on narrow
+screens a Chinese interface may omit the English name. Use the existing theme tokens in both light and dark modes.
+Detail headers with a back link omit the product label so long record names and actions keep their space.
+
 Each application shows one frame in its area:
 
 | Application | Frame |
 |---|---|
 | Agent Platform, Operations Diagnosis, Knowledge Governance, App builder | Its own conversation column, then the conversation (§9) |
-| Ontology Service (Ontology Manager), System Settings, Permissions (enterprise) | Its own menu in its column: its name at the top, its pages by group, its own entry at the foot; the page beside it under the page's header |
+| Ontology Service (Ontology Manager), System Settings, Permissions | Its own menu in its column: its name at the top, its pages by group, its own entry at the foot; the page beside it under the page's header |
 | Object Browser, Dashboards, Scheduled Tasks | One page: header and page |
 
 A menu application declares each page once, as a leaf of the navigation: its address, title, one line of description
@@ -310,6 +317,14 @@ Keep option contents constrained to their panel and let the positioning engine h
 | Empty state | Quiet 40px icon, small heading, short description, at most one primary action |
 | Form | Shared labels, required/error/help, spacing, disabled treatment and submit/cancel placement |
 
+Standalone catalog pages (members, roles, permission policies, audit logs and capability/application directories)
+fill the space below their page header regardless of row count. The toolbar and pagination retain their positions;
+only the table viewport scrolls, with sticky column headings. Rows retain the standard height, leaving unused space
+below short results rather than stretching rows. Use the SDK's `sdk-table-page`, `sdk-table-page-body` and
+`sdk-table-page-slot` classes for the complete page-to-projection sizing chain. Tables embedded in details, forms,
+dialogs or mixed-content pages remain content-sized or explicitly bounded by their own container; do not apply a global
+full-height rule to every table.
+
 Table alignment follows data type, numeric values are tabular, long cells use deliberate wrap/truncation, and
 pagination/filter/error/loading treatments are consistent. Preserve readable headers and action reachability at zoom.
 A table fills the width it is given; when its columns need more, it scrolls sideways inside its own border (a row's
@@ -358,12 +373,12 @@ Tools use 13px/20px and restrained inset details. All message actions, including
 the composer floating over a full agent-app page is one compact row (32px control) with what the message carries inside.
 Never apply composer geometry to ordinary inputs. Preserve streaming, cancellation, feedback and artifact behaviour.
 
-The floating composer covers the foot of a full page, so the shell says how much room it takes and each page says where
-its content ends: the `shell-dock-room` class on the vertical scroll area, or `ShellDockRoom` under a bar fixed to the
-foot or in a container whose children are spaced by `gap`. A bar at the foot stays at the foot and is lifted clear; the
-last item of a list, a form or a table's body scrolls clear of the composer. Beside the conversation the room is 0 and
-nothing is left behind. Pages that scroll in the pane need neither: the pane keeps the room for them. No page measures
-the composer, adds a second value or scans the DOM for it.
+The page and what floats over it do not touch (decided 2026-12-09). The floating composer, its folded round button and
+the questions over it float above a full page; no page keeps room for them at its foot, measures them or moves its own
+content out of their way, whether they are folded, expanded or resting on the bottom line. When they cover something —
+the last rows, a pagination bar — the reader folds the composer or drags it or its button elsewhere, and the browser
+remembers that place for every page. Until it is dragged, the folded button starts high enough to clear a full-page
+list's pagination row (`--shell-composer-fab-foot`), so a list's next-page control is never under it by default.
 
 Read-only continuation suggestions show at most three short business-labelled buttons after an answer. They retain
 source run and dataset references, scope and decisions. Analysis and comparison never authorize a write; mutations still

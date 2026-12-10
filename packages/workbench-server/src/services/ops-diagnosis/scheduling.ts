@@ -4,14 +4,13 @@ import type { PlatformScheduleExecutionState, PlatformScheduleExecutionRequest, 
 import { workbenchManagement } from "@ontomato/contracts/workbench-management";
 import { assistantService } from "../assistant/service";
 import { assistantStore } from "../assistant/store";
-import { diagnosisService } from "./service";
 import { withScheduledUserActivity } from "../assistant/scheduled-activity";
 import { checkedForm, completeForm, emptyExecution, instruction, option, scheduledSessionId, select, summarizeFields, type ScheduleApplication, type ScheduleContext, type ScheduleTargetLabelAccess } from "../scheduling/application";
 import { scheduledConversationStatus } from "../scheduling/conversation";
 import { listCaseSets } from "../../platform/diagnosis/autotest/cases/repository";
 import { getActiveRun, isRunActive, startRun } from "../../platform/diagnosis/autotest/runner/run-controller";
 import { loadRunMeta, scheduledRunSource } from "../../platform/diagnosis/autotest/results/store";
-import { workbenchIdentity } from "../../identity/installed";
+import { resolveAutotestActor } from "../../identity";
 import { assertManagement } from "../../identity/management";
 import { agentAllowed, agentInVisibilityRange } from "../assistant/authorization";
 import { HttpError } from "../../utils/errors";
@@ -52,7 +51,7 @@ async function startBatch(input: PlatformScheduleExecutionRequest, context: Sche
     error: { code: "autotest_busy", message: "The previous test batch is still running" },
     resultSummary: "Skipped because the test runner is busy",
   };
-  const actor = await workbenchIdentity().resolveAutotestActor({
+  const actor = await resolveAutotestActor({
     token: context.credentials.token, apiKey: context.credentials.apiKey, domainId: context.owner.domainId,
   });
   if (actor.userId !== context.owner.userId || actor.domainId !== context.owner.domainId)
@@ -193,12 +192,6 @@ export const operationsScheduleApplication: ScheduleApplication = {
     }
     const sessionId = typeof input.handle?.sessionId === "string" ? input.handle.sessionId : scheduledSessionId(input.runId);
     const diagnosisPath = `/ops/diagnosis?frame.sessionId=${sessionId}`;
-    try {
-      return await scheduledConversationStatus(assistantService, input.owner, sessionId, input.runId, "operations", diagnosisPath);
-    } catch (error) {
-      // Read-only fallback for historical scheduled inspections persisted in legacy `ops_sessions`.
-      if (!(error instanceof HttpError && error.status === 404)) throw error;
-      return scheduledConversationStatus(diagnosisService, input.owner, sessionId, input.runId, "operations", diagnosisPath);
-    }
+    return scheduledConversationStatus(assistantService, input.owner, sessionId, input.runId, "operations", diagnosisPath);
   },
 };

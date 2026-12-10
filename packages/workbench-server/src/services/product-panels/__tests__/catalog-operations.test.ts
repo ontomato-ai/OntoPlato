@@ -35,6 +35,20 @@ vi.mock("../application-catalogue", async importOriginal => {
   };
 });
 
+const applicationProducts = vi.hoisted(() => ({ only: vi.fn(), delete: vi.fn() }));
+vi.mock("../application-products", async importOriginal => ({
+  ...await importOriginal<typeof import("../application-products")>(),
+  applicationOnlyProducts: applicationProducts.only,
+  deleteApplicationProducts: applicationProducts.delete,
+}));
+const deletePublishedApplication = vi.hoisted(() => vi.fn());
+vi.mock("../../app-builder/project-service", () => ({ deletePublishedApplication }));
+vi.mock("../../app-builder/project-store", () => ({ appBuilderProjectStore: { findByAppId: async () => undefined } }));
+
+vi.mock("../component-catalogue", async importOriginal => ({
+  ...await importOriginal<typeof import("../component-catalogue")>(),
+  readAuthorComponentCatalogue: async () => new Map(),
+}));
 vi.mock("../catalog", async importOriginal => ({
   ...await importOriginal<typeof import("../catalog")>(),
   currentProductUsedBy: vi.fn(),
@@ -49,20 +63,11 @@ vi.mock("../current", async importOriginal => ({
 
 import { fieldPatterns, productCatalogServerOperations } from "../catalog-operations";
 import { currentProductUsedBy } from "../catalog";
-import { readCurrentPanelLabel, readCurrentProjection } from "../current";
+import { readCurrentPanelLabel, readCurrentProjection, saveCurrentPanel } from "../current";
 import type { PanelOperationHost } from "../server-operations";
-import { installContentLayout } from "../../../content/layout";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
+import { HttpError } from "../../../utils/errors";
 
-installContentLayout({ runtimeRoot: process.cwd(), skillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] });
-configureI18n({
-  defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: true,
-  packs: {
-    en: { ...enLocaleMeta, messages: en },
-    fr: { ...enLocaleMeta, messages: { "panels.productCatalog.save": "Enregistrer" } },
-  },
-});
 
 const { readRegisteredProjectionOperations } = await import("./registered-operations-fixture");
 
@@ -93,24 +98,26 @@ it("names all visible panel users and counts hidden references in the delete imp
   vi.mocked(currentProductUsedBy).mockResolvedValueOnce({
     panels: [{ id: "home", name: "Operations Home" }],
     applicationEntries: [{ entryId: "orders-entry", applicationId: "app-orders", applicationName: "Orders", path: "/applications/app-orders/list" }],
+    applicationFrames: [{ applicationId: "app-framed", applicationName: "Framed" }],
     classNames: ["Order"], hiddenCount: 2,
   });
 
   const impact = await inspectDelete("productPanels", PRODUCT_PANEL, "orders");
-  expect(impact.total).toBe(5);
+  expect(impact.total).toBe(6);
   expect(impact.objects).toEqual(expect.arrayContaining([
     targetInfo(PRODUCT_PANEL, "home", "Operations Home"),
     targetInfo(APPLICATION_PANEL_USE, "orders-entry", "Orders (/applications/app-orders/list)"),
+    targetInfo(APPLICATION, "app-framed", "the frame of application “Framed”"),
     targetInfo(OBJECT_TYPE, "Order", "Order"),
   ]));
-  expect(impact.objects).toHaveLength(3);
+  expect(impact.objects).toHaveLength(4);
   expect(impact.summary).toContain("Orders dashboard");
   expect(impact.summary).toContain("2");
 });
 
 it("always supplies a confirmation for an unreferenced healthy panel", async () => {
   vi.mocked(readCurrentPanelLabel).mockResolvedValue("Orders dashboard");
-  vi.mocked(currentProductUsedBy).mockResolvedValueOnce({ panels: [], applicationEntries: [], classNames: [], hiddenCount: 0 });
+  vi.mocked(currentProductUsedBy).mockResolvedValueOnce({ panels: [], applicationEntries: [], applicationFrames: [], classNames: [], hiddenCount: 0 });
   expect(await inspectDelete("productPanels", PRODUCT_PANEL, "orders")).toMatchObject({
     total: 1, objects: [targetInfo(PRODUCT_PANEL, "orders", "Orders dashboard")],
   });
@@ -401,4 +408,157 @@ it("saves a new entry from submitted fields using the registration DTO", async (
   }, "intent-new-entry");
 
   expect(applicationSaveEntries).toHaveBeenCalledWith("app-1", { entry, panelUses: [use] });
+});
+
+it("returns localized constraint messages for overlong panel fields and missing projection componentId", async () => {
+  const zhHost = { ...impactHost, locale: "zh-CN", executor: { ...impactHost.executor, credentials: { locale: "zh-CN" } } };
+
+  const panelSave = productCatalogServerOperations.find(op => op.handlerRef === `${PRODUCT_PANEL}.save`)!;
+  if (panelSave.kind !== "form.save") throw new Error("Expected a form save");
+  const overlongPanel = await panelSave.execute(zhHost, { kind: "draft", id: "p-long" }, {
+    values: {
+      name: "a".repeat(201),
+      description: "b".repeat(2001),
+      visibility: "private",
+      content: { html: "<div></div>" },
+      manifest: { state: {}, members: {} },
+    },
+  }, "intent-long-panel");
+  expect(overlongPanel).toMatchObject({
+    kind: "refusal",
+    code: "INVALID_REQUEST",
+    errors: [
+      { field: "/name", code: "value_too_long", message: "最多 200 个字符。" },
+      { field: "/description", code: "value_too_long", message: "最多 2000 个字符。" },
+    ],
+  });
+
+  const projSave = productCatalogServerOperations.find(op => op.handlerRef === `${PRODUCT_PROJECTION}.save`)!;
+  if (projSave.kind !== "form.save") throw new Error("Expected a form save");
+  const missingComponent = await projSave.execute(zhHost, { kind: "draft", id: "pr-no-comp" }, {
+    values: {
+      name: "Demo",
+      description: "",
+      visibility: "private",
+      componentId: "",
+      inputs: {},
+      outputs: {},
+      config: {},
+      data: {},
+    },
+  }, "intent-no-comp");
+  expect(missingComponent).toMatchObject({
+    kind: "refusal",
+    code: "INVALID_REQUEST",
+    errors: [{ field: "/componentId", code: "required", message: "此项必填。" }],
+  });
+});
+
+it("accepts private publicationAccess when creating a panel from the form", async () => {
+  const save = productCatalogServerOperations.find(op => op.handlerRef === `${PRODUCT_PANEL}.save`)!;
+  if (save.kind !== "form.save") throw new Error("Expected a form save");
+  vi.mocked(saveCurrentPanel).mockResolvedValueOnce({} as never);
+
+  const outcome = await save.execute(impactHost, { kind: "draft" }, {
+    values: {
+      id: "panel-private",
+      name: "Private Panel",
+      description: "",
+      visibility: "private",
+      publicationAccess: { kind: "private" },
+      content: { html: '<div id="app"></div>', module: 'import { mountPanel } from "@ontomato/sdk/panel"; await mountPanel({});' },
+      manifest: { state: {}, members: {} },
+    },
+  }, "intent-private-panel");
+
+  expect(outcome).toMatchObject({ kind: "success", data: { id: "panel-private" } });
+  expect(saveCurrentPanel).toHaveBeenCalledWith(
+    impactHost.executor.owner,
+    impactHost.executor.credentials,
+    "panel-private",
+    expect.objectContaining({ name: "Private Panel" }),
+    0,
+    { kind: "private" },
+  );
+});
+
+const appDelete = () => productCatalogServerOperations.find(op => op.handlerRef === "applications.delete")!;
+const appTarget = { kind: "object", objectType: APPLICATION, primaryKey: "app-orders" } as const;
+const onlyThisApplication = [
+  { kind: "panel", id: "orders-list", name: "Orders list" },
+  { kind: "projection", id: "orders-table", name: "Orders table" },
+] as const;
+
+function deleteApplication(basis: unknown, option?: boolean) {
+  const operation = appDelete();
+  if (operation.kind !== "action" || operation.targetInput === undefined) throw new Error("Expected a targeted action");
+  return option === undefined
+    ? operation.execute(impactHost, appTarget, {}, "delete-app")
+    : operation.execute(impactHost, appTarget, {}, "delete-app", basis as never, option);
+}
+
+it("lists the panels and projections only the application uses and offers to delete them, checked", async () => {
+  applicationRecord.mockResolvedValue({ id: "app-orders", names: { en: "Orders" }, canMaintain: true, panelUses: [] });
+  applicationProducts.only.mockResolvedValueOnce([...onlyThisApplication]);
+  const impact = await appDelete().inspectImpact!.inspect(impactHost, [{ target: appTarget, input: {} }]);
+  expect(impact).toEqual({
+    summary: "Deleting “Orders” takes the published application offline. Only this application uses the panels and projections below (2).",
+    total: 3,
+    objects: [
+      targetInfo(APPLICATION, "app-orders", "Orders"),
+      targetInfo(PRODUCT_PANEL, "orders-list", "Panel: Orders list"),
+      targetInfo(PRODUCT_PROJECTION, "orders-table", "Projection: Orders table"),
+    ],
+    option: { label: "Also delete these panels and projections", checked: true },
+    basis: { products: onlyThisApplication },
+  });
+  const { basis: _basis, ...shown } = impact!;
+  expect(panelOperationImpactSchema.parse(shown)).toEqual(shown);
+
+  // With nothing only it uses, the confirmation names the application alone and offers no option.
+  applicationProducts.only.mockResolvedValueOnce([]);
+  expect(await appDelete().inspectImpact!.inspect(impactHost, [{ target: appTarget, input: {} }])).toEqual({
+    summary: "Deleting “Orders” takes the published application offline.", total: 1,
+    objects: [targetInfo(APPLICATION, "app-orders", "Orders")],
+  });
+});
+
+it("deletes the application first, then the listed items when the option stays checked, naming what it kept", async () => {
+  deletePublishedApplication.mockReset().mockResolvedValue(undefined);
+  applicationProducts.delete.mockReset().mockResolvedValueOnce({
+    deleted: [onlyThisApplication[1]],
+    kept: [{ ...onlyThisApplication[0], reason: "you do not have edit permission" }],
+  });
+  await expect(deleteApplication({ products: onlyThisApplication }, true)).resolves.toEqual({
+    kind: "success", data: {},
+    message: "The application was deleted, but these were not: Panel: Orders list (you do not have edit permission).",
+    affected: {
+      objects: [{ objectType: APPLICATION, primaryKey: "app-orders" }, { objectType: PRODUCT_PROJECTION, primaryKey: "orders-table" }],
+      objectTypes: [APPLICATION, PRODUCT_PROJECTION],
+      removed: [{ objectType: PRODUCT_PROJECTION, primaryKey: "orders-table" }],
+    },
+  });
+  expect(deletePublishedApplication.mock.invocationCallOrder[0])
+    .toBeLessThan(applicationProducts.delete.mock.invocationCallOrder[0]!);
+  expect(applicationProducts.delete).toHaveBeenCalledWith(impactHost.executor.owner, impactHost.executor.credentials, onlyThisApplication);
+});
+
+it("deletes only the application when the option is unchecked or none was offered", async () => {
+  deletePublishedApplication.mockReset().mockResolvedValue(undefined);
+  applicationProducts.delete.mockReset();
+  const onlyTheApplication = {
+    kind: "success", data: {},
+    affected: { objects: [{ objectType: APPLICATION, primaryKey: "app-orders" }], objectTypes: [APPLICATION] },
+  };
+  await expect(deleteApplication({ products: onlyThisApplication }, false)).resolves.toEqual(onlyTheApplication);
+  await expect(deleteApplication(undefined)).resolves.toEqual(onlyTheApplication);
+  expect(deletePublishedApplication).toHaveBeenCalledTimes(2);
+  expect(applicationProducts.delete).not.toHaveBeenCalled();
+});
+
+it("deletes nothing else when the application's delete is refused, as while a conversation runs", async () => {
+  deletePublishedApplication.mockReset().mockRejectedValue(new HttpError(409, "A conversation is changing this application", "WORKSPACE_BUSY"));
+  applicationProducts.delete.mockReset();
+  await expect(deleteApplication({ products: onlyThisApplication }, true)).resolves.toMatchObject({ kind: "refusal", code: "WORKSPACE_BUSY" });
+  expect(applicationProducts.delete).not.toHaveBeenCalled();
 });

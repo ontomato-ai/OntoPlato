@@ -1,5 +1,7 @@
 package io.ontomato.dataengine.service;
 
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -106,7 +108,7 @@ class UnifiedQueryEntryContractTest {
     });
     http = MockMvcBuilders.standaloneSetup(new OntologyQueryController(authorization, ontology, null, null))
         .setControllerAdvice(new OntologyQueryErrors())
-        .addFilters(new QueryGrantFilter(grants, mock(AgentExecutionAccess.class), mock(IdentityService.class)))
+        .addFilters(new QueryGrantFilter(grants, mock(AgentExecutionAccess.class), mock(SaTokenIdentityService.class)))
         .build();
   }
 
@@ -430,6 +432,37 @@ class UnifiedQueryEntryContractTest {
   private static JSONObject output(String key, String use, String transform) {
     return JSONObject.of("key", key, "transform", transform,
         "sources", JSONArray.of(JSONObject.of("className", EMPLOYEE, "attrName", "salary", "use", use)));
+  }
+
+  @Test
+  void httpBoundaryRejectsArrayConditionsPropertiesAndAcceptsObjectForm() throws Exception {
+    stubSalaries(false);
+    String invalidBody = """
+        {"dsl":{"problem":"active staff","answer":{"steps":[{"graph":{"patterns":[{"objects":[
+          {"idx":0,"variable":"e","class":"/Employee","conditions":{"properties":[
+            {"field":"department","operator":"=","value":"sales"},
+            {"field":"salary","operator":"is not"}
+          ]}}]}]},
+          "output":{"to_user":true,"fields":[{"variable":"e","field":"department","as":"department"}]}}]}}}
+        """;
+    var rejected = http.perform(post(QUERY).contentType("application/json").content(invalidBody))
+        .andExpect(status().isUnprocessableEntity())
+        .andReturn().getResponse().getContentAsString();
+    assertTrue(rejected.contains("conditions.properties"), rejected);
+    assertTrue(rejected.contains("not an array"), rejected);
+    verify(adapter, never()).executeDsl(anyString(), any(), any(), any());
+
+    String validBody = """
+        {"dsl":{"problem":"active staff","answer":{"steps":[{"graph":{"patterns":[{"objects":[
+          {"idx":0,"variable":"e","class":"/Employee","conditions":{"properties":{"operator":"logic","and":[
+            {"field":"department","operator":"=","value":"sales"},
+            {"field":"salary","operator":"is not","value":null}
+          ]}}}]}]},
+          "output":{"to_user":true,"fields":[{"variable":"e","field":"salary","as":"salary"}]}}]}}}
+        """;
+    http.perform(post(QUERY).contentType("application/json").content(validBody))
+        .andExpect(status().isOk());
+    verify(adapter).executeDsl(anyString(), any(), any(), any());
   }
 
   private static JSONObject query(String className, String field) {

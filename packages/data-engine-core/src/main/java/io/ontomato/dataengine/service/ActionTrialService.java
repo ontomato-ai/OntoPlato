@@ -1,5 +1,8 @@
 package io.ontomato.dataengine.service;
 
+import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup;
+import io.ontomato.dataengine.service.sys.impl.MemberIdentitySnapshotLookup;
+
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSONWriter;
@@ -10,6 +13,7 @@ import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.core.exception.ServiceException;
 import io.ontomato.dataengine.service.agent.AgentHttpException;
+import io.ontomato.dataengine.service.impl.FunctionExplanations;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
 import io.ontomato.dataengine.util.DBSchemaUtil;
 import java.util.List;
@@ -26,18 +30,21 @@ public class ActionTrialService {
   @org.springframework.beans.factory.annotation.Autowired
   private OntologyQueryService queries;
 
+  @org.springframework.beans.factory.annotation.Autowired
+  private FunctionExplanations explanations;
+
   private final ActionTrialStore trials;
   private final LangService messages;
   private final ActionService actions;
   private final io.ontomato.dataengine.service.authorization.ActionAuthorization authorization;
   private final DataSandboxService sandboxes;
   private final ActionPreconditionService preconditions;
-  private final IdentitySnapshotLookup identitySnapshots;
+  private final MemberIdentitySnapshotLookup identitySnapshots;
   private final ABCProgramService programs;
 
   public ActionTrialService(ActionTrialStore trials, LangService messages, ActionService actions,
       io.ontomato.dataengine.service.authorization.ActionAuthorization authorization, DataSandboxService sandboxes, ActionPreconditionService preconditions,
-      IdentitySnapshotLookup identitySnapshots, ABCProgramService programs) {
+      MemberIdentitySnapshotLookup identitySnapshots, ABCProgramService programs) {
     this.trials = trials;
     this.messages = messages;
     this.actions = actions;
@@ -82,6 +89,14 @@ public class ActionTrialService {
     var subject = authorization.subject(user);
     authorization.requireEdit(subject, action);
 
+    // Saved-action trials enforce the frozen write scope for published actions and the explained
+    // write scope of the current files for unpublished drafts.
+    boolean published = Action.STATUS_PUBLISHED.equals(action.getStatus());
+    if (published && function.getFrozenWriteClasses() == null) {
+      throw new OwnerRefusal("ACTION_NOT_EXECUTABLE", "Published action write scope is not frozen");
+    }
+    if (!published) explanations.ensure(function, lang);
+
     JSONObject sample;
     try {
       sample = sandboxes.validateSample(sampleInput == null
@@ -112,7 +127,7 @@ public class ActionTrialService {
     } catch (IllegalArgumentException error) {
       throw invalid(error.getMessage());
     }
-    String digest = trials.digest(domain, function.getFiles(), target, function.getParameters());
+    String digest = trials.digest(action);
     String trialId = UUID.randomUUID().toString();
     long expiresAt = System.currentTimeMillis() + timeoutMinutes * 60000L;
     String sandboxId = null;
@@ -153,7 +168,7 @@ public class ActionTrialService {
 
   private PythonExecuteResult execute(String trialId, Action action, Function function, JSONObject params,
       String lang, User user, UserDataPermission permission, int timeoutMinutes, ExecutionTarget target,
-      CapabilityGrantLookup.Admission admission, String callerToken,
+      MemberCapabilityGrantLookup.Admission admission, String callerToken,
       List<ActionExecutionFiles.UploadedFile> uploadedFiles) throws Exception {
     long started = System.currentTimeMillis();
     try {

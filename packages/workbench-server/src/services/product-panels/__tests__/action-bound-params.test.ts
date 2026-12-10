@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PanelOperationIntent } from "@ontomato/contracts/panel-agent";
 import type { RuntimeRun } from "@ontomato/contracts/agent-runtime";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 
 const mocks = vi.hoisted(() => ({
   query: vi.fn(),
@@ -77,12 +76,6 @@ import {
   prepareHumanPanelOperation,
 } from "../operations";
 
-configureI18n({
-  defaultLocale: "en",
-  appTextLocale: "en",
-  languageSwitchEnabled: true,
-  packs: { en: { ...enLocaleMeta, messages: en } },
-});
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const owner = { domainId: "d", userId: "U" };

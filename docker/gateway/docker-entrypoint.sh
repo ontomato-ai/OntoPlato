@@ -1,9 +1,9 @@
 #!/bin/sh
 set -eu
 : "${PUBLIC_BASE_PATH:=}"
-: "${WORKBENCH_UPSTREAM:=ontomato:3000}"
+: "${WORKBENCH_UPSTREAM:=workbench:3000}"
 : "${WEB_UPSTREAM:=$WORKBENCH_UPSTREAM}"
-: "${JAVA_UPSTREAM:=datarag:18087}"
+: "${JAVA_UPSTREAM:=data-engine:18087}"
 : "${WEB_MOUNT:=/}"
 : "${LEGACY_API_PREFIX:=ontomato}"
 : "${TRUSTED_PROXY_CIDR:=127.0.0.1/32}"

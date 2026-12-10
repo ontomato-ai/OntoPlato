@@ -405,6 +405,41 @@ function checkProjectionData(id, projection, component, checks, typeTable, gener
 }
 
 /**
+ * Each output a placement connects is declared by the projection, and its state field accepts the declared type
+ * (the owner's `panelPortAccepts` check at registration). An undeclared name is only exempted when the shared
+ * contracts rule treats it as an implicit read parameter supplied directly by placement state/output bindings.
+ */
+function checkProjectionOutputs(descriptorFile, id, projection, placements, state, checks) {
+  if (typeof checks.implicitProjectionReadParameters !== "function") {
+    throw new Error("Use an SDK release that includes implicitProjectionReadParameters");
+  }
+  for (const [member, placement] of placements) {
+    const { implicit, invalidStateParameter } = checks.implicitProjectionReadParameters(projection, placement, state);
+    if (invalidStateParameter) {
+      const { name, state: field } = invalidStateParameter;
+      throw new Error(
+        `${descriptorFile}: member ${member} read parameter '${name}' (projection ${id}) does not accept state.${field} (${JSON.stringify(state[field]?.type)})`,
+      );
+    }
+    for (const [name, { state: field }] of Object.entries(placement.outputs ?? {})) {
+      const expected = state[field].type;
+      const label = `${descriptorFile}: member ${member} output '${name}' (projection ${id})`;
+      const offered = projection.outputs[name];
+      if (offered === undefined) {
+        if (implicit.has(name)) continue;
+        const declared = Object.keys(projection.outputs);
+        throw new Error(
+          `${label} is not declared in the projection's outputs (${declared.length ? declared.join(", ") : "none"}); state.${field} expects ${JSON.stringify(expected)}. Declare outputs.${name}: ${JSON.stringify(expected)} in projection '${id}', or remove the placement output`,
+        );
+      }
+      if (!checks.panelPortAccepts(expected, offered)) {
+        throw new Error(`${label} offers ${JSON.stringify(offered)}, but state.${field} expects ${JSON.stringify(expected)}`);
+      }
+    }
+  }
+}
+
+/**
  * A registered panel may only set the config keys its component publishes: the catalogue entry generated from
  * `catalogue.ts` is the author-facing documentation, so a key missing from it is not part of the public contract.
  * Platform panels are checked by `checkBuiltinPanelSource` and are not limited to the published keys.
@@ -490,9 +525,25 @@ async function workspaceRegistration({ panel, inline, material, definition }, cl
   return { ...material, projections, panels: [{ ...panel, input: { ...input, ...definition } }] };
 }
 
+/** Every regular source file below the application directory, as the Application Builder workspace stores it. */
+async function applicationSourceFiles(directory, prefix = "") {
+  const files = [];
+  for (const entry of await readdir(resolve(directory, prefix), { withFileTypes: true })) {
+    const path = prefix ? `${prefix}/${entry.name}` : entry.name;
+    if (entry.name === ".git" || entry.isSymbolicLink()) continue;
+    if (entry.isDirectory()) files.push(...await applicationSourceFiles(directory, path));
+    else if (entry.isFile()) files.push({ path, encoding: "base64", content: (await readFile(resolve(directory, path))).toString("base64") });
+  }
+  return files;
+}
+
 export async function registerPanelWorkspace(directory, materialPath, checks, client, onRegistered, loadAuthoring, loadPackage, loadDomainComponent) {
   if ((await readdir(directory)).includes("application.json")) {
-    throw new Error("Publish application source through the Application Builder page after user confirmation.");
+    // An application publishes through its Application Builder project, under the ID its entry path is assigned.
+    const { entry } = await readJson(resolve(directory, "application.json"));
+    const publication = await client.publishApplicationSource(entry.path.split("/")[2], await applicationSourceFiles(directory));
+    await onRegistered("application", publication.appId);
+    return publication;
   }
   const workspace = await readPanelWorkspace(directory, checks, materialPath, loadAuthoring, loadPackage, loadDomainComponent);
   const material = await workspaceRegistration(workspace, client, checks);
@@ -565,6 +616,11 @@ async function readApplicationWorkspace(directory, checks) {
     const file = resolve(projectionsDir, entry.name);
     const id = entry.name.slice(0, -5);
     requireDomainProductId(file, id, checks);
+    if (panels.has(id)) {
+      throw new Error(
+        `${file}: projection ID '${id}' conflicts with panels/${id}/panel.json; panels and projections share one ID space in a domain and cannot use the same ID`,
+      );
+    }
     const rawProjection = await readJson(file);
     const result = checks.productProjectionInputSchema.safeParse(rawProjection);
     if (!result.success) {
@@ -759,6 +815,7 @@ async function checkWorkspacePanel(workspace, applications, records, {
       checkProjectionData(id, record, component, checks, typeTable, checks.sdkGenericPanelReadResultIds ?? []);
       // A domain component is the author's own; only a component the SDK publishes has a documentation list to hold to.
       if (!domainComponentId(record.componentId)) checkProjectionConfig(id, record, component);
+      checkProjectionOutputs(descriptorFile, id, record, placements.get(id), manifest.state, checks);
       if (typeTable) checkOperations(id, record, typeTable, placements.get(id), manifest.state, checks);
       // A conversation entry's opening sentence named by key is the placing panel's own words, in each language it
       // declares: a reused projection's key counts as much as a new one's.

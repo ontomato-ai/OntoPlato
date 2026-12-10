@@ -16,7 +16,7 @@ import { lockProducts } from "../../infrastructure/product-write-lock";
 import { HttpError } from "../../utils/errors";
 import { tForLocale } from "../../i18n";
 import type { ProductOwner } from "../product-governance/service-authentication";
-import type { ObjectPublicationAccess } from "@ontomato/contracts/object-publication";
+import type { InitialPublicationAccess } from "@ontomato/contracts/object-publication";
 import { decideObjects, requireAllowed, requireObject, writeFirstPublication } from "../product-governance/authorization";
 import { applicationAssetsStore } from "../application-assets/store";
 import { assertPanelAssetReferencesExist, type PanelAssetCheckTarget } from "../application-assets/validate";
@@ -176,9 +176,9 @@ export async function requireDirectPanelMember(owner: ProductOwner, credentials:
   return { member, projection: productProjectionSchema.parse(currentProductRecord(row, false)) };
 }
 
-async function currentForSave(owner: ProductOwner, credentials: AssistantCredentials, kind: CurrentProductKind, id: string, revision: number) {
+async function currentForSave(owner: ProductOwner, credentials: AssistantCredentials, kind: CurrentProductKind, id: string, revision: number, client?: PoolClient) {
   domainProductIdSchema.parse(id);
-  const existing = await findCurrentProduct(owner.domainId, kind, id);
+  const existing = await findCurrentProduct(owner.domainId, kind, id, client);
   if (existing) await requireObject({ ...currentDefinition(kind, existing, owner.domainId), verb: "EDIT" }, credentials);
   if ((existing?.revision ?? 0) !== revision) throw new HttpError(409, "Definition changed; reload before saving", "PRODUCT_CONFLICT");
   return existing;
@@ -194,31 +194,37 @@ async function validateProjectionForSave(client: PoolClient, owner: ProductOwner
 }
 
 export async function insertCurrentProduct(client: PoolClient, owner: ProductOwner, credentials: AssistantCredentials,
-  kind: CurrentProductKind, id: string, input: CurrentDefinition, publicationAccess?: ObjectPublicationAccess): Promise<CurrentProductRow> {
+  kind: CurrentProductKind, id: string, input: CurrentDefinition, publicationAccess?: InitialPublicationAccess): Promise<CurrentProductRow> {
   domainProductIdSchema.parse(id);
   await requireObject({ create: definitionKinds[kind] }, credentials);
-  const other = t(currentProductTables[kind === "panel" ? "projection" : "panel"]);
+  const otherKind: CurrentProductKind = kind === "panel" ? "projection" : "panel";
+  const other = t(currentProductTables[otherKind]);
   const collision = await client.query(
     `SELECT id FROM ${other} WHERE domain_id=$1 AND id=$2 LIMIT 1`,
     [owner.domainId, id],
   );
-  if (collision.rows.length) throw new HttpError(409, "Product identity already belongs to another collection", "PRODUCT_ID_CONFLICT");
+  if (collision.rows.length) {
+    throw new HttpError(
+      409,
+      `Product ID '${id}' is already used by a ${otherKind}; panels and projections share one ID space`,
+      "PRODUCT_ID_CONFLICT",
+    );
+  }
   if ("componentId" in input) await validateProjectionForSave(client, owner, credentials, id, input);
   const result = await client.query(`INSERT INTO ${t(currentProductTables[kind])} (domain_id,id,owner_id,definition) VALUES($1,$2,$3,$4::jsonb) ON CONFLICT DO NOTHING RETURNING ${currentProductColumns}`, [owner.domainId, id, owner.userId, JSON.stringify(input)]);
   if (!result.rows.length) throw new HttpError(409, "Definition changed; reload before saving", "PRODUCT_CONFLICT");
   await updatePanelDependencies(client, owner.domainId, owner.userId, kind, id);
   const row = result.rows[0];
-  if (publicationAccess) {
+  if (publicationAccess?.kind === "domain") {
     const object = currentDefinition(kind, row, owner.domainId);
-    await writeFirstPublication({ ...object, ownerFacts: { ...object.ownerFacts, state: "DRAFT" } }, publicationAccess, credentials);
+    await writeFirstPublication({ ...object, ownerFacts: { ...object.ownerFacts, state: "DRAFT" } }, { kind: "domain" }, credentials);
   }
   return row;
 }
 
 async function save(owner: ProductOwner, credentials: AssistantCredentials, kind: CurrentProductKind, id: string,
-  input: CurrentDefinition, revision: number, solePanelId?: string, publicationAccess?: ObjectPublicationAccess) {
-  const row = await transaction(async client => {
-    await lockProducts(client, owner);
+  input: CurrentDefinition, revision: number, solePanelId?: string, publicationAccess?: InitialPublicationAccess, client?: PoolClient) {
+  const write = async (client: PoolClient) => {
     if (revision !== 0 && "componentId" in input) await validateProjectionForSave(client, owner, credentials, id, input);
     if (solePanelId !== undefined) {
       const users = await findPanelUsers(owner.domainId, "projection", id, client);
@@ -231,15 +237,29 @@ async function save(owner: ProductOwner, credentials: AssistantCredentials, kind
     if (!result.rows.length) throw new HttpError(409, "Definition changed; reload before saving", "PRODUCT_CONFLICT");
     await updatePanelDependencies(client, owner.domainId, owner.userId, kind, id);
     return result.rows[0];
+  };
+  if (client) return currentProductRecord(await write(client), true);
+  const row = await transaction(async client => {
+    await lockProducts(client, owner);
+    return write(client);
   });
-  await notifyProductDefinitionChanged({ kind: "definition-changed", domainId: owner.domainId, target: { kind, id } });
-  await deliverEntryDependencyPublications(owner.domainId);
+  await publishCurrentProductChanges(owner.domainId, [{ kind, id }]);
   return currentProductRecord(row, true);
 }
+
+export async function publishCurrentProductChanges(domainId: string, changes: readonly { kind: CurrentProductKind; id: string }[]) {
+  if (!changes.length) return;
+  for (const target of changes) {
+    await notifyProductDefinitionChanged({ kind: "definition-changed", domainId, target });
+  }
+  await deliverEntryDependencyPublications(domainId);
+}
+
+/** With a caller-owned transaction, the caller holds the product lock and publishes changes after commit. */
 export async function saveCurrentProjection(
-  owner: ProductOwner, credentials: AssistantCredentials, id: string, request: RegisterProductProjectionRequest, solePanelId?: string,
+  owner: ProductOwner, credentials: AssistantCredentials, id: string, request: RegisterProductProjectionRequest, solePanelId?: string, client?: PoolClient,
 ) {
-  const existing = await currentForSave(owner, credentials, "projection", id, request.revision);
+  const existing = await currentForSave(owner, credentials, "projection", id, request.revision, client);
   if (!("data" in request)) {
     if (existing?.definition.componentId !== METRIC_CHART_COMPONENT)
       throw new HttpError(400, "Register a chart through its source card", "CHART_SOURCE_REGISTRATION_REQUIRED");
@@ -248,25 +268,26 @@ export async function saveCurrentProjection(
     const { id: _id, domainId: _domainId, ownerId: _ownerId, revision: _revision, editable: _editable,
       createdAt: _createdAt, updatedAt: _updatedAt, ...definition } = current;
     return productProjectionSchema.parse(await save(owner, credentials, "projection", id,
-      { ...definition, name, description, visibility }, revision, solePanelId));
+      { ...definition, name, description, visibility }, revision, solePanelId, undefined, client));
   }
   if (existing?.definition.componentId === METRIC_CHART_COMPONENT)
     throw new HttpError(400, "A registered chart cannot change its component, metric or source", "CHART_SOURCE_IMMUTABLE");
   const { revision, publicationAccess, ...input } = request;
   requireOrdinaryProjection(input);
-  return productProjectionSchema.parse(await save(owner, credentials, "projection", id, input, revision, solePanelId, publicationAccess));
+  return productProjectionSchema.parse(await save(owner, credentials, "projection", id, input, revision, solePanelId, publicationAccess, client));
 }
 
-export async function saveCurrentPanel(owner: ProductOwner, credentials: AssistantCredentials, id: string, input: ProductPanelInput, revision: number, publicationAccess?: ObjectPublicationAccess) {
-  await currentForSave(owner, credentials, "panel", id, revision);
-  return productPanelSchema.parse(await save(owner, credentials, "panel", id, input, revision, undefined, publicationAccess));
+/** With a caller-owned transaction, the caller holds the product lock and publishes changes after commit. */
+export async function saveCurrentPanel(owner: ProductOwner, credentials: AssistantCredentials, id: string, input: ProductPanelInput, revision: number, publicationAccess?: InitialPublicationAccess, client?: PoolClient) {
+  await currentForSave(owner, credentials, "panel", id, revision, client);
+  return productPanelSchema.parse(await save(owner, credentials, "panel", id, input, revision, undefined, publicationAccess, client));
 }
 
 type ApplicationReferences = (ApplicationPanelReferencesRequest & { registrant: AssistantCredentials })
   | (Omit<ApplicationPanelReferencesRequest, "domainId"> & { domainId: null });
 
 /** Validate a domain declaration for its registrant, or a built-in declaration at startup. */
-export async function validateApplicationPanelReferences(request: ApplicationReferences, locale?: string) {
+export async function validateApplicationPanelReferences(request: ApplicationReferences, locale?: string, client?: PoolClient) {
   const { domainId, framePanelId, uses, delivery, theme, frameConversationEntryIds } = request;
   if (theme) {
     const [issue] = themeOverrideProblems(theme);
@@ -276,6 +297,7 @@ export async function validateApplicationPanelReferences(request: ApplicationRef
   }
   if (framePanelId === undefined && !uses.length && !delivery.panels.length && !delivery.projections.length
     && !frameConversationEntryIds?.length) return;
+  if (client) return validateApplicationReferences(client, request, locale);
   await transaction(async client => {
     if (domainId !== null) await lockProducts(client, { domainId });
     await validateApplicationReferences(client, request, locale);
@@ -376,7 +398,7 @@ async function validateApplicationReferences(client: PoolClient,
     const { defaultAgent } = use;
     if (!defaultAgent || domainId === null) continue;
     if (!definitions) {
-      definitions = await assistantStore.channelAgents(domainId);
+      definitions = await assistantStore.channelAgents(domainId, client);
     }
     const unavailable = (reason: "missing" | "disabled" | "missingSkill" | "wrongApplication") => new HttpError(
       409,

@@ -9,7 +9,7 @@ import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
 import io.ontomato.dataengine.service.agent.AgentHttpException;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
 import io.ontomato.dataengine.panelreads.OntologyNeighborScope;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.WorkbenchServiceAuthentication;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owned;
 import io.ontomato.dataengine.service.authorization.ManagementOperations;
@@ -41,9 +41,9 @@ public class ApplicationController {
     public static final String DECLARATIONS = "/platform/applications/self/declarations";
     public static final String PANEL_USES_BY_PANEL = "/platform/applications/panel-uses/by-panel";
     private final ApplicationCatalog catalog;
-    private final IdentityService identity;
+    private final SaTokenIdentityService identity;
     private final WorkbenchServiceAuthentication authentication;
-    public ApplicationController(ApplicationCatalog catalog, IdentityService identity, WorkbenchServiceAuthentication authentication) {
+    public ApplicationController(ApplicationCatalog catalog, SaTokenIdentityService identity, WorkbenchServiceAuthentication authentication) {
         this.catalog = catalog; this.identity = identity; this.authentication = authentication;
     }
     private User current() {
@@ -303,6 +303,29 @@ public class ApplicationController {
             @RequestParam(defaultValue = "false") boolean create, Locale locale) {
         return R.of(catalog.putPanelUses(id, body, current(), create, locale));
     }
+
+    public record SourcePublication(PanelRegistration registration, PanelResources.ValidatedReferences validation) {}
+
+    @PostMapping("/internal/platform/applications/{id}/source-publication")
+    public R<JSONObject> prepareSourcePublication(@PathVariable String id, @RequestBody PanelRegistration body,
+            @RequestParam(defaultValue = "false") boolean create, HttpServletRequest request) {
+        authentication.authenticate(request);
+        return R.of(catalog.preparePanelSource(id, body, current(), create));
+    }
+
+    @PostMapping("/internal/platform/applications/{id}/entry-resolution")
+    public R<JSONObject> candidateEntryResolution(@PathVariable String id, @RequestBody PanelRegistration body,
+            @RequestParam(required = false) String entryId, HttpServletRequest request) {
+        authentication.authenticate(request);
+        return R.of(catalog.candidateEntryResolution(id, body, entryId, current()));
+    }
+
+    @PutMapping("/internal/platform/applications/{id}/source-publication")
+    public R<JSONObject> publishValidatedSource(@PathVariable String id, @RequestBody SourcePublication body,
+            @RequestParam(defaultValue = "false") boolean create, HttpServletRequest request) {
+        authentication.authenticate(request);
+        return R.of(catalog.publishValidatedPanelSource(id, body.registration(), current(), create, body.validation()));
+    }
     public record DomainOpening(JsonNode open) {}
 
     @PutMapping("/platform/applications/{id}/entries/{entryKey}/domain-opening")
@@ -337,7 +360,7 @@ public class ApplicationController {
     }
 
     @GetMapping(PANEL_USES_BY_PANEL)
-    public R<List<ApplicationCatalog.PanelUseLocation>> panelUsesByPanel(HttpServletRequest request,
+    public R<ApplicationCatalog.PanelUsers> panelUsesByPanel(HttpServletRequest request,
             @RequestParam String domainId, @RequestParam String panelId) {
         authentication.authenticate(request);
         if (domainId.isBlank() || panelId.isBlank()) throw ApplicationCatalog.bad("A domain and panel are required");

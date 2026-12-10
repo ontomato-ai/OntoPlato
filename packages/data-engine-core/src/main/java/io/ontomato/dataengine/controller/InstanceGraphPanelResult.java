@@ -4,6 +4,8 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.OwnerRefusal;
+import io.ontomato.dataengine.service.impl.LiveInstanceGraph;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,6 +34,10 @@ final class InstanceGraphPanelResult {
             String code = reply.getString("code");
             if ("GRAPH_VERSION_CHANGED".equals(code)) throw new OwnerRefusal(code, text("graphVersionChanged"));
             if ("GRAPH_SAMPLE_EXPIRED".equals(code)) throw new OwnerRefusal(null, text("graphSampleExpired"));
+            if (LiveInstanceGraph.isClassFailureCode(code)) {
+                String status = LiveInstanceGraph.classStatusForReasonCode(code);
+                throw new OwnerRefusal(code, LiveInstanceGraph.classFailureReason(messages, language, status, code));
+            }
             throw new OwnerRefusal(null, text("graphReadFailed"));
         }
         String status = reply.getString("status");
@@ -59,11 +65,31 @@ final class InstanceGraphPanelResult {
                 "sampleToken", data.getString("sampleToken"), "nodeCount", data.getLongValue("nodeCount"),
                 "relationTypes", data.getJSONArray("relationTypes"), "nodes", nodes(data.getJSONArray("overviewNodes")));
         if (data.containsKey("edgeCount")) result.put("edgeCount", data.get("edgeCount"));
-        result.put("groups", data.getJSONArray("classes").toJavaList(JSONObject.class).stream().map(group ->
-                Map.of("id", group.getString("class"),
-                        "label", Objects.requireNonNullElse(group.getString("classLabel"), group.getString("class")),
-                        "totalCount", group.getLongValue("instanceCount"), "sampleCount", group.getLongValue("sampleCount")))
-                .toList());
+        List<Map<String, Object>> groups = new ArrayList<>();
+        List<String> failures = new ArrayList<>();
+        for (JSONObject group : data.getJSONArray("classes").toJavaList(JSONObject.class)) {
+            String className = group.getString("class");
+            String label = Objects.requireNonNullElse(group.getString("classLabel"), className);
+            String status = Objects.requireNonNullElse(group.getString("status"), "ok");
+            var entry = new LinkedHashMap<String, Object>();
+            entry.put("id", className);
+            entry.put("label", label);
+            entry.put("status", status);
+            entry.put("sampleCount", group.getLongValue("sampleCount"));
+            if ("ok".equals(status)) {
+                entry.put("totalCount", group.getLongValue("instanceCount"));
+            } else {
+                String reasonCode = group.getString("reasonCode");
+                String reason = LiveInstanceGraph.classFailureReason(messages, language, status, reasonCode);
+                if (reason != null && !reason.isBlank()) entry.put("reason", reason);
+                failures.add(LiveInstanceGraph.formatClassFailure(messages, language, className, label, status, reasonCode));
+            }
+            groups.add(entry);
+        }
+        result.put("groups", groups);
+        boolean complete = failures.isEmpty() && (!data.containsKey("complete") || data.getBooleanValue("complete"));
+        result.put("complete", complete);
+        if (!failures.isEmpty()) result.put("failures", failures);
         return withRelations(result, data);
     }
 
@@ -73,20 +99,61 @@ final class InstanceGraphPanelResult {
                 "truncated", data.getBooleanValue("overviewEdgesTruncated")), data);
     }
 
-    private static Map<String, ?> statistics(JSONObject data) {
-        return Map.of("counts", data.getJSONArray("classes").toJavaList(JSONObject.class).stream().map(group ->
-                Map.of("type", group.getString("class"), "layer", "fact", "status", "ok", "count", group.getLongValue("instanceCount")))
-                .toList());
+    private Map<String, ?> statistics(JSONObject data) {
+        List<Map<String, Object>> counts = new ArrayList<>();
+        for (JSONObject group : data.getJSONArray("classes").toJavaList(JSONObject.class)) {
+            String status = Objects.requireNonNullElse(group.getString("status"), "ok");
+            var entry = new LinkedHashMap<String, Object>();
+            entry.put("type", group.getString("class"));
+            entry.put("layer", "fact");
+            entry.put("status", status);
+            if ("ok".equals(status)) {
+                entry.put("count", group.getLongValue("instanceCount"));
+            } else {
+                String reason = LiveInstanceGraph.classFailureReason(messages, language, status, group.getString("reasonCode"));
+                if (reason != null && !reason.isBlank()) entry.put("reason", reason);
+            }
+            counts.add(entry);
+        }
+        return Map.of("counts", counts);
     }
 
     private List<JSONObject> classes(JSONObject data) {
-        var labels = labels("className", "classLabel", "instanceCount", "sampleCount");
+        var labels = labels("className", "classLabel", "instanceCount", "countDisplay", "countStatusLabel", "countReason", "sampleCount");
         return data.getJSONArray("classes").toJavaList(JSONObject.class).stream().map(group -> {
             String className = group.getString("class");
             String label = Objects.requireNonNullElse(group.getString("classLabel"), className);
-            return JSONObject.of("className", OBJECT_TYPE, "primaryKey", className, "label", label, "fieldLabels", labels,
-                    "fields", Map.of("className", className, "classLabel", label,
-                        "instanceCount", group.getLongValue("instanceCount"), "sampleCount", group.getLongValue("sampleCount")));
+            String status = Objects.requireNonNullElse(group.getString("status"), "ok");
+            String statusLabel = Objects.requireNonNullElse(
+                    LiveInstanceGraph.classStatusLabel(messages, language, status), status);
+            String tone = switch (status) {
+                case "ok" -> "success";
+                case "refused" -> "warning";
+                case "unavailable" -> "info";
+                default -> "danger";
+            };
+            var fields = new LinkedHashMap<String, Object>();
+            fields.put("className", className);
+            fields.put("classLabel", label);
+            fields.put("countStatus", status);
+            fields.put("countStatusLabel", statusLabel);
+            fields.put("sampleCount", group.getLongValue("sampleCount"));
+            var record = JSONObject.of("className", OBJECT_TYPE, "primaryKey", className, "label", label,
+                    "fieldLabels", labels, "fields", fields,
+                    "tones", Map.of("countStatus", tone, "countStatusLabel", tone, "countDisplay", tone));
+            if ("ok".equals(status)) {
+                long count = group.getLongValue("instanceCount");
+                fields.put("instanceCount", count);
+                fields.put("countDisplay", String.valueOf(count));
+            } else {
+                String reason = LiveInstanceGraph.classFailureReason(messages, language, status, group.getString("reasonCode"));
+                fields.put("countDisplay", statusLabel);
+                if (reason != null && !reason.isBlank()) {
+                    fields.put("countReason", reason);
+                    record.put("subtitle", reason);
+                }
+            }
+            return record;
         }).toList();
     }
 

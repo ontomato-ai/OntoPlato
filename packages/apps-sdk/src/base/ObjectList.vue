@@ -32,7 +32,6 @@ import { DataState, type DataStateResult } from "@ontomato/foundation-ui/data-st
 import { ElOption, ElSelect } from "element-plus/es/components/select/index";
 import { confirmDanger } from "@ontomato/platform-shell";
 import { appIcon, curatedIcon } from "@ontomato/platform-shell/icons";
-import { formatListTime } from "@ontomato/workbench-ui/utils/relative-time";
 import { slotOutputState, usePanelContext, useProjectionSlot } from "../panel/context";
 import type { PanelFormAdapters } from "../panel/forms";
 import { useLocalDraftStore } from "../panel/local-drafts";
@@ -51,7 +50,7 @@ import {
   PanelSubmissionStaleError,
   type SubmissionEvaluator,
 } from "../panel/operation-binding";
-import { useMember, useMemberData, useMemberOperations, useMemberOutput, useMemberParam, useMemberRefresh } from "../panel/member";
+import { useMember, useMemberData, useMemberOperations, useMemberOutput, useMemberParam, useMemberRead, useMemberRefresh } from "../panel/member";
 import { admittedOperations, missingOperationDescriptorResult } from "../panel/member-operations";
 import { stageOperationUploads } from "../panel/operation-uploads";
 import type {
@@ -71,7 +70,7 @@ import {
   type PanelStateChangeSource,
   type PanelStateWriteResult,
 } from "../panel/state";
-import { resolveValueMapEntry, type ResolvedValueMapEntry } from "./display-value";
+import { formatTypedTime, resolveValueMapEntry, type ResolvedValueMapEntry } from "./display-value";
 import { useContainerWidth } from "./container-width";
 import ListRowSlotHost from "./ListRowSlotHost.vue";
 import ObjectListBatchActions from "./ObjectListBatchActions.vue";
@@ -1449,10 +1448,34 @@ watch(
       }
       loadingMore.value = false;
       pendingAppendCursor = null;
+      // The page number follows the cursor the answer was read at, never the number of clicks.
+      if (usesCursorPages.value) {
+        const index = cursorStack.value.indexOf(activeCursor);
+        cursorStack.value = index >= 0 ? cursorStack.value.slice(0, index + 1) : [...cursorStack.value, activeCursor];
+        currentPage.value = cursorStack.value.length;
+      }
     }
   },
   { immediate: true, flush: "sync" },
 );
+
+// The datum is read again at the page it reads now (the last one loaded); a load-more list also holds the pages before
+// it. When the page is refreshed or a write concerns the list, each of those is read again at its cursor too, so a row
+// the write removed from an earlier page leaves and the rows after it move up.
+if (pageMode === "cursor") {
+  const readRows = useMemberRead("rows");
+  member.data.follow(["rows"], () => {
+    const activeCursor = typeof currentParams.value.cursor === "string" ? currentParams.value.cursor : null;
+    return Promise.all(cursorBatches.value.filter((batch) => batch.cursor !== activeCursor).map(async ({ cursor }) => {
+      const answer = await readRows({ cursor });
+      if (answer.status === "error") throw new Error(answer.message);
+      const ready = answer.status === "ready" ? answer : undefined;
+      const { rows: incoming } = parseReadyDatum(ready);
+      cursorBatches.value = cursorBatches.value.map((batch) =>
+        (batch.cursor === cursor ? { cursor, rows: incoming, rowOperations: ready?.rowOperations } : batch));
+    }));
+  });
+}
 
 const supplementLookup = computed<{
   readonly byIdentity: ReadonlyMap<string, PlatformObjectRecord>;
@@ -1991,8 +2014,6 @@ onBeforeUnmount(() => {
   }
 });
 
-/** From this many characters a text column shrinks to the table's room and ends in an ellipsis rather than set its width. */
-const LONG_TEXT = 24;
 /** A column's text in a row, as the cell shows it. */
 function columnText(row: PlatformObjectRecord, column: ObjectListColumn): string {
   const derived = resolveResultFromCell(row, column);
@@ -2011,42 +2032,26 @@ function columnSubtitleText(row: PlatformObjectRecord, column: ObjectListColumn)
   return column.subtitleEmptyKey ? panel.t(column.subtitleEmptyKey) : "";
 }
 /**
- * How a column is laid out, with no width of its own: one line at its own width by default, so a short value never
- * breaks; a text column whose values (including its optional `subtitleKey` line) run long shrinks to the room left and
- * ends in an ellipsis; a column the panel marks `wrap` runs onto several lines. A table wider than its frame scrolls
- * inside it.
+ * How a column is laid out, with no width of its own: values stay on one line by default; text and reference columns
+ * shrink to the table's room and end in an ellipsis, with the full text in the cell title. A column the panel marks
+ * `wrap` runs onto several lines. A table wider than its frame scrolls inside it.
  */
 const columnFit = computed(() => new Map(visibleColumns.value.map((column) => [column.key,
-  columnCellSlot(column.key) ? (column.wrap ? "sdk-object-list-col-wrap" : "")
-    : column.wrap ? "sdk-object-list-col-wrap"
-      : (column.kind === undefined || column.kind === "text" || column.kind === "reference")
-        && rows.value.some((row) => columnText(row, column).length > LONG_TEXT || columnSubtitleText(row, column).length > LONG_TEXT)
-        ? "sdk-object-list-col-shrink" : ""])));
+  column.wrap ? "sdk-object-list-col-wrap"
+    : column.kind === undefined || column.kind === "text" || column.kind === "reference"
+      ? "sdk-object-list-col-shrink" : ""])));
 /**
- * Format a time column's ISO value in the reader's locale and time zone: relative by default (`formatListTime`), or
- * full local date-time (`datetime`) / local date (`date`). A value that is no time is shown as it is.
+ * Format a declared time column through the shared typed-time implementation. `relative` is ObjectList's
+ * column-contract spelling of the typed-value `relative-time` kind.
  */
-function timeText(value: string, timeFormat?: ObjectListColumn["timeFormat"]): string {
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return value;
-  if (timeFormat === "datetime") {
-    return parsed.toLocaleString(locale.value, {
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-    });
-  }
-  if (timeFormat === "date") {
-    return parsed.toLocaleDateString(locale.value, {
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    });
-  }
-  return formatListTime(value) || value;
+function timeColumnDisplay(row: PlatformObjectRecord, column: ObjectListColumn): { readonly text: string; readonly title?: string } {
+  const kind = column.timeFormat === "date" ? "date" : column.timeFormat === "datetime" ? "datetime" : "relative-time";
+  return formatTypedTime(fieldValue(row, column.key), kind, locale.value);
+}
+
+/** A configured time column's rendered text, or empty when the owner gave no scalar value. */
+function timeColumnText(row: PlatformObjectRecord, column: ObjectListColumn): string {
+  return timeColumnDisplay(row, column).text;
 }
 /** The text a cell's title gives in full: a supplement error for an unpopulated column, a long text column's whole text, or a time column's whole local time. */
 function cellTitle(row: PlatformObjectRecord, column: ObjectListColumn): string | undefined {
@@ -2060,10 +2065,9 @@ function cellTitle(row: PlatformObjectRecord, column: ObjectListColumn): string 
     return supplementError.value;
   }
   if (column.kind === "time") {
-    const value = fieldValue(row, column.key);
-    return value && !Number.isNaN(Date.parse(value)) ? new Date(value).toLocaleString(locale.value) : undefined;
+    return timeColumnDisplay(row, column).title;
   }
-  if (columnFit.value.get(column.key) === "sdk-object-list-col-shrink") {
+  if (props.dynamicColumns || columnFit.value.get(column.key) === "sdk-object-list-col-shrink") {
     const main = columnText(row, column);
     const sub = columnSubtitleText(row, column);
     return sub ? (main ? `${main}\n${sub}` : sub) : main;
@@ -2365,8 +2369,7 @@ function csvCellText(row: PlatformObjectRecord, column: ObjectListColumn): strin
   const mappedLabel = columnMapped(row, column)?.label;
   if (mappedLabel) return mappedLabel;
   if (column.kind === "time") {
-    const value = fieldValue(row, column.key);
-    return value !== "" ? timeText(value, column.timeFormat) : "";
+    return timeColumnText(row, column);
   }
   if (column.kind === "tags") {
     const items = recordFieldArrayItems(row, column.key);
@@ -2546,20 +2549,14 @@ function loadMore() {
 
 function goCursorNext() {
   if (!usesCursorPages.value || !cursorParam || nextCursor.value === undefined) return;
-  const targetCursor = nextCursor.value;
   pendingScrollToTop = true;
-  cursorStack.value = [...cursorStack.value, targetCursor];
-  currentPage.value = cursorStack.value.length;
-  cursorParam.set(targetCursor);
+  cursorParam.set(nextCursor.value);
 }
 
 function goCursorPrev() {
   if (!usesCursorPages.value || !cursorParam || cursorStack.value.length <= 1) return;
-  const nextStack = cursorStack.value.slice(0, -1);
   pendingScrollToTop = true;
-  cursorStack.value = nextStack;
-  currentPage.value = nextStack.length;
-  cursorParam.set(nextStack[nextStack.length - 1] ?? null);
+  cursorParam.set(cursorStack.value[cursorStack.value.length - 2]!);
 }
 
 function onPageSizeChange(nextValue: number | string) {
@@ -3424,7 +3421,7 @@ function resolveResultFromCell(row: PlatformObjectRecord, column: ObjectListColu
 
 const resultFromOperations = computed<ReadonlySet<string>>(() => {
   const names = new Set<string>();
-  for (const col of allColumns.value) {
+  for (const col of visibleColumns.value) {
     if (col.resultFrom?.operation) names.add(col.resultFrom.operation);
   }
   return names;
@@ -3826,6 +3823,7 @@ const saidRowOp = (single: SingleOperationOutcome) => formatOperationOutcome(sin
 
 const topRowActionErrorMessage = computed<string | null>(() => {
   if (props.actionErrorPlacement !== "top") return null;
+  if (lastNoneModeFeedbackConsumedByColumn.value) return null;
   const feedback = noneModeFeedbackState.value;
   if (!feedback) return null;
   if (feedback.error) return feedback.error;
@@ -4092,7 +4090,13 @@ async function executeRowOperation(
       t,
     });
     if (descriptor.effect === "read") {
-      const readResult = await panel.instance.readOperation(operationId, { target, input }, agentContext?.agentRun);
+      const resultDisplayedInRow = resultFromOperations.value.has(operationName) || effectiveRowResultDisplay.value === "expand";
+      const readResult = await panel.instance.readOperation(
+        operationId,
+        { target, input },
+        agentContext?.agentRun,
+        resultDisplayedInRow ? { notifySuccess: false } : undefined,
+      );
       setRowOpState(rowIdKey, operationName, { running: false, result: readResult });
       if (effectiveRowResultDisplay.value === "expand") {
         expandRowKey(rowIdKey);
@@ -4148,6 +4152,8 @@ async function executeRowOperation(
           label: preparation.label,
           staleCode: "ROW_ACTION_CONFIRMATION_STALE",
           isStillValid: deferred.isStillValid,
+          isEntryMounted: deferred.isEntryMounted,
+          hasLiveValueChanged: deferred.hasLiveValueChanged,
           cancel: deferred.cancelNow,
           async dispatchVerified(): Promise<PageActionConfirmedDispatchResult> {
             if (writeRowOpRunning.value || isSharedWriteBusy()) {
@@ -4958,7 +4964,7 @@ defineExpose({
                     :key="column.key"
                     :class="[columnFit.get(column.key), { 'sdk-object-list-col-pinned-left': isPinnedPrimaryColumn(colIndex) }]"
                     :style="columnStyle(column)"
-                    :title="columnCellSlot(column.key) ? undefined : cellTitle(entry.row, column)"
+                    :title="cellTitle(entry.row, column)"
                   >
                     <div class="sdk-object-list-td-body" :class="{ 'has-draft-dot': colIndex === 0 && hasRowDraft(entry.row) }">
                       <span
@@ -5063,7 +5069,7 @@ defineExpose({
                           <mark v-if="part.hit">{{ part.text }}</mark><template v-else>{{ part.text }}</template>
                         </template>
                       </span>
-                      <template v-else-if="column.kind === 'time'">{{ fieldValue(entry.row, column.key) !== '' ? timeText(fieldValue(entry.row, column.key), column.timeFormat) : columnEmpty(column) }}</template>
+                      <template v-else-if="column.kind === 'time'">{{ timeColumnText(entry.row, column) || columnEmpty(column) }}</template>
                       <div v-else class="sdk-object-list-cell" :class="{ 'has-icon': Boolean(columnIconName(entry.row, column)) }">
                         <span v-if="columnIconName(entry.row, column)" class="sdk-object-list-cell-icon" :data-icon="columnIconName(entry.row, column)" aria-hidden="true">
                           <component :is="appIcon(columnIconName(entry.row, column)!)" :size="16" :stroke-width="1.75" />
@@ -5175,7 +5181,7 @@ defineExpose({
                         <mark v-if="part.hit">{{ part.text }}</mark><template v-else>{{ part.text }}</template>
                       </template>
                     </span>
-                    <template v-else-if="column.kind === 'time'">{{ fieldValue(entry.row, column.key) !== '' ? timeText(fieldValue(entry.row, column.key), column.timeFormat) : columnEmpty(column) }}</template>
+                    <template v-else-if="column.kind === 'time'">{{ timeColumnText(entry.row, column) || columnEmpty(column) }}</template>
                     <div v-else class="sdk-object-list-cell" :class="{ 'has-icon': Boolean(columnIconName(entry.row, column)) }">
                       <span v-if="columnIconName(entry.row, column)" class="sdk-object-list-cell-icon" :data-icon="columnIconName(entry.row, column)" aria-hidden="true">
                         <component :is="appIcon(columnIconName(entry.row, column)!)" :size="16" :stroke-width="1.75" />
@@ -5797,7 +5803,7 @@ defineExpose({
               <dl v-if="visibleColumns.length" class="sdk-object-list-card-fields">
                 <template v-for="column in visibleColumns" :key="column.key">
                   <dt class="sdk-object-list-card-field-label">{{ columnLabel(column) }}</dt>
-                  <dd class="sdk-object-list-card-field-value" :title="columnCellSlot(column.key) ? undefined : cellTitle(entry.row, column)">
+                  <dd class="sdk-object-list-card-field-value" :title="cellTitle(entry.row, column)">
                     <list-row-slot-host
                       v-if="columnCellSlot(column.key)"
                       :list-slot="member.key"
@@ -5905,7 +5911,7 @@ defineExpose({
                         <mark v-if="part.hit">{{ part.text }}</mark><template v-else>{{ part.text }}</template>
                       </template>
                     </span>
-                    <template v-else-if="column.kind === 'time'">{{ fieldValue(entry.row, column.key) !== '' ? timeText(fieldValue(entry.row, column.key), column.timeFormat) : columnEmpty(column) }}</template>
+                    <template v-else-if="column.kind === 'time'">{{ timeColumnText(entry.row, column) || columnEmpty(column) }}</template>
                     <span v-else class="sdk-object-list-card-value">
                       <component
                         :is="appIcon(columnMapped(entry.row, column)!.icon!)"
@@ -6413,7 +6419,7 @@ defineExpose({
         <button
           type="button"
           class="sdk-object-list-btn sdk-object-list-prev sdk-object-list-page-pill"
-          :disabled="currentPage <= 1"
+          :disabled="isRefreshingWithPrevious || currentPage <= 1"
           @click="goPage(currentPage - 1)"
         >
           {{ t("platform.listPrevPage") }}
@@ -6427,6 +6433,7 @@ defineExpose({
               class="sdk-object-list-btn sdk-object-list-page-num sdk-object-list-page-pill"
               :class="{ active: item === currentPage }"
               :aria-current="item === currentPage ? 'page' : undefined"
+              :disabled="isRefreshingWithPrevious"
               @click="goPage(item)"
             >
               {{ item }}
@@ -6439,7 +6446,7 @@ defineExpose({
         <button
           type="button"
           class="sdk-object-list-btn sdk-object-list-next sdk-object-list-page-pill"
-          :disabled="!footerHasTotal || currentPage >= totalPages"
+          :disabled="isRefreshingWithPrevious || !footerHasTotal || currentPage >= totalPages"
           @click="goPage(currentPage + 1)"
         >
           {{ t("platform.listNextPage") }}
@@ -6463,17 +6470,19 @@ defineExpose({
         <button
           type="button"
           class="sdk-object-list-btn sdk-object-list-prev sdk-object-list-page-arrow"
-          :disabled="currentPage <= 1"
+          :disabled="isRefreshingWithPrevious || currentPage <= 1"
           :aria-label="t('platform.listPrevPage')"
           @click="goCursorPrev"
         >
           ‹
         </button>
-        <span class="sdk-object-list-page-current" aria-current="page">{{ currentPage }}</span>
+        <span class="sdk-object-list-page-current" aria-current="page">
+          {{ footerHasTotal ? t("platform.listPagination", { page: currentPage, pages: totalPages }) : currentPage }}
+        </span>
         <button
           type="button"
           class="sdk-object-list-btn sdk-object-list-next sdk-object-list-page-arrow"
-          :disabled="nextCursor === undefined"
+          :disabled="isRefreshingWithPrevious || nextCursor === undefined"
           :aria-label="t('platform.listNextPage')"
           @click="goCursorNext"
         >
@@ -6503,10 +6512,10 @@ defineExpose({
     ></operation-input-dialog>
 
     <div
-      v-if="noneModeFeedbackState && ((actionErrorPlacement !== 'top' && (noneModeFeedbackState.error || (noneModeFeedbackState.receipt && !(noneModeFeedbackState.receipt.kind === 'dispatched' && noneModeFeedbackState.receipt.outcome?.kind === 'success')))) || (noneModeFeedbackState.receipt?.kind === 'dispatched' && noneModeFeedbackState.receipt.outcome?.kind === 'batch') || (noneModeFeedbackState.result && !lastNoneModeFeedbackConsumedByColumn))"
+      v-if="noneModeFeedbackState && ((actionErrorPlacement !== 'top' && !lastNoneModeFeedbackConsumedByColumn && (noneModeFeedbackState.error || (noneModeFeedbackState.receipt && !(noneModeFeedbackState.receipt.kind === 'dispatched' && noneModeFeedbackState.receipt.outcome?.kind === 'success')))) || (noneModeFeedbackState.receipt?.kind === 'dispatched' && noneModeFeedbackState.receipt.outcome?.kind === 'batch') || (noneModeFeedbackState.result && !lastNoneModeFeedbackConsumedByColumn))"
       class="sdk-object-list-op-feedback"
     >
-      <p v-if="actionErrorPlacement !== 'top' && noneModeFeedbackState.error" class="sdk-object-list-op-alert" role="alert">{{ noneModeFeedbackState.error }}</p>
+      <p v-if="actionErrorPlacement !== 'top' && noneModeFeedbackState.error && !lastNoneModeFeedbackConsumedByColumn" class="sdk-object-list-op-alert" role="alert">{{ noneModeFeedbackState.error }}</p>
       <OperationResult
         v-if="noneModeFeedbackState.result && !lastNoneModeFeedbackConsumedByColumn"
         :result="noneModeFeedbackState.result"
@@ -6515,7 +6524,7 @@ defineExpose({
       />
       <template v-if="noneModeFeedbackState.receipt && !(noneModeFeedbackState.receipt.kind === 'dispatched' && noneModeFeedbackState.receipt.outcome?.kind === 'success')">
         <OperationBatchReceipt v-if="noneModeFeedbackState.receipt.kind === 'dispatched' && noneModeFeedbackState.receipt.outcome?.kind === 'batch'" :items="noneModeFeedbackState.receipt.outcome.items" :named="noneModeFeedbackState.named ?? []" />
-        <template v-else-if="actionErrorPlacement !== 'top'">
+        <template v-else-if="actionErrorPlacement !== 'top' && !lastNoneModeFeedbackConsumedByColumn">
           <p v-if="noneModeFeedbackState.receipt.kind === 'not-dispatched'" class="sdk-object-list-op-alert" role="alert">{{ noneModeFeedbackState.receipt.message }}</p>
           <p v-else-if="!noneModeFeedbackState.receipt.outcome" class="sdk-object-list-op-alert" role="alert">{{ t("platform.operationUnknown", { message: "" }) }}</p>
           <p v-else-if="noneModeFeedbackState.receipt.outcome.kind !== 'batch'" class="sdk-object-list-op-alert" role="alert" :data-outcome="noneModeFeedbackState.receipt.outcome.kind">{{ saidRowOp(noneModeFeedbackState.receipt.outcome) }}</p>
@@ -6750,6 +6759,8 @@ defineExpose({
 .sdk-object-list-table .sdk-object-list-col-shrink {
   max-width: 28rem;
   min-width: 12em;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .sdk-object-list-col-shrink :is(.sdk-object-list-cell-main, .sdk-object-list-cell-sub, .sdk-object-ref-link) {
   display: block;
@@ -6803,16 +6814,20 @@ defineExpose({
   right: 0;
   background: var(--el-bg-color);
   box-shadow: -4px 0 8px -6px rgba(0, 0, 0, 0.12);
+  transition: background-color var(--transition-fast);
 }
+/* Composite translucent state fills over an opaque surface so scrolled cells cannot show through. */
 .sdk-object-list-table tbody tr:hover .sdk-object-list-actions-fixed {
-  background: var(--ui-fill-tertiary);
+  background: linear-gradient(var(--ui-fill-tertiary), var(--ui-fill-tertiary)), var(--el-bg-color);
 }
 .sdk-object-list-table tbody tr.chosen .sdk-object-list-actions-fixed {
-  background: var(--ui-fill-secondary);
+  background: linear-gradient(var(--ui-fill-secondary), var(--ui-fill-secondary)), var(--el-bg-color);
 }
 .sdk-object-list-card-actions {
   display: flex;
+  flex: 0 0 auto;
   justify-content: flex-end;
+  margin-top: auto;
   padding-top: var(--spacing-xs);
   border-top: 1px solid var(--ui-divider);
 }
@@ -6848,9 +6863,6 @@ defineExpose({
 }
 .sdk-object-list-table tbody tr.is-non-selectable {
   cursor: default;
-}
-.sdk-object-list-table tbody tr.is-non-selectable:hover {
-  background: transparent;
 }
 .sdk-object-list-table tbody tr:hover {
   background: var(--ui-fill-tertiary);
@@ -6968,19 +6980,20 @@ defineExpose({
   z-index: 1;
   background: var(--el-bg-color);
   box-shadow: 4px 0 8px -6px rgba(0, 0, 0, 0.12);
+  transition: background-color var(--transition-fast);
 }
 .sdk-object-list-table th.sdk-object-list-col-pinned-left {
   background: var(--sdk-fill-color, var(--ui-fill-tertiary));
   z-index: 3;
 }
 .sdk-object-list-table tbody tr:hover .sdk-object-list-col-pinned-left {
-  background: var(--ui-fill-tertiary);
+  background: linear-gradient(var(--ui-fill-tertiary), var(--ui-fill-tertiary)), var(--el-bg-color);
 }
 .sdk-object-list-table tbody tr.chosen .sdk-object-list-col-pinned-left {
-  background: var(--ui-fill-secondary);
+  background: linear-gradient(var(--ui-fill-secondary), var(--ui-fill-secondary)), var(--el-bg-color);
 }
 .sdk-object-list-table tbody tr.highlighted .sdk-object-list-col-pinned-left {
-  background: var(--brand-primary-tint, var(--ui-fill-secondary));
+  background: linear-gradient(var(--brand-primary-tint, var(--ui-fill-secondary)), var(--brand-primary-tint, var(--ui-fill-secondary))), var(--el-bg-color);
 }
 .sdk-object-list-primary-link {
   background: none;
@@ -7344,6 +7357,7 @@ defineExpose({
   display: grid;
   flex: 1 1 auto;
   gap: var(--spacing-md);
+  grid-auto-rows: max-content;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 256px), 1fr));
   min-height: 0;
   overflow-y: auto;
@@ -7622,6 +7636,7 @@ defineExpose({
 .sdk-object-list-page-current {
   min-width: 28px;
   height: 28px;
+  padding-inline: var(--spacing-xs);
   display: inline-flex;
   align-items: center;
   justify-content: center;

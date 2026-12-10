@@ -32,18 +32,16 @@ public class PolicyEntryRoots {
     private final AuthorizationPolicies policies;
     private final AuthorizationAccessInspector inspector;
     private final ApplicationCatalog catalog;
-    private final AuthorizationSubjects subjects;
-    private final AuthorizationStore store;
+    private final JdbcAuthorizationStore store;
     private final ActionDao actions;
 
     public PolicyEntryRoots(AuthorizationService authorization, AuthorizationPolicies policies,
-            AuthorizationAccessInspector inspector, ApplicationCatalog catalog, AuthorizationSubjects subjects,
-            AuthorizationStore store, ActionDao actions) {
+            AuthorizationAccessInspector inspector, ApplicationCatalog catalog,
+            JdbcAuthorizationStore store, ActionDao actions) {
         this.authorization = authorization;
         this.policies = policies;
         this.inspector = inspector;
         this.catalog = catalog;
-        this.subjects = subjects;
         this.store = store;
         this.actions = actions;
     }
@@ -51,7 +49,7 @@ public class PolicyEntryRoots {
     public EntryRootsResult read(SubjectContext ctx, String policyId, Set<String> entryIds, Locale locale) {
         requireRead(ctx);
         var domainId = ctx.identity().domainId();
-        var entries = PolicyEntryCatalog.list(catalog, subjects, domainId, entryIds, locale);
+        var entries = PolicyEntryCatalog.list(catalog, domainId, entryIds, locale);
         var targetPolicyId = policyId == null || policyId.isBlank() ? null : policyId;
         var existing = List.<ExistingGrant>of();
         var roles = Set.<String>of();

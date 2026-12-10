@@ -27,6 +27,7 @@ interface InlineOption {
   readonly label: string;
   readonly description?: string;
   readonly meta?: string;
+  readonly metaTone?: string;
   readonly groupKey?: string;
   readonly groupLabel?: string;
   readonly unavailableReason?: string;
@@ -193,11 +194,14 @@ function toRowOption(row: PlatformObjectRecord): InlineOption {
     : null;
   const metaField = metaFieldKey.value;
   const meta = metaField ? formatOptionMeta(rawRecordField(row, metaField)) : undefined;
+  const rawMetaTone = metaField && row.tones ? row.tones[metaField] : undefined;
+  const metaTone = rawMetaTone === "danger" || rawMetaTone === "warning" || rawMetaTone === "info" ? rawMetaTone : undefined;
   return {
     ...object,
     label: row.label || object.primaryKey,
     description: row.subtitle,
     ...(meta !== undefined ? { meta } : {}),
+    ...(metaTone !== undefined ? { metaTone } : {}),
     ...(group && !group.isEmpty ? { groupKey: group.key, groupLabel: group.label } : {}),
   };
 }
@@ -566,7 +570,12 @@ function onSelect(value: string | undefined) {
                     ></span>
                     <span>{{ option.label }}</span>
                   </span>
-                  <span v-if="option.meta" class="sdk-reference-option-meta" data-picker-option-meta>{{ option.meta }}</span>
+                  <span
+                    v-if="option.meta"
+                    class="sdk-reference-option-meta"
+                    :class="option.metaTone ? `is-${option.metaTone}` : undefined"
+                    data-picker-option-meta
+                  >{{ option.meta }}</span>
                 </span>
                 <span v-if="option.description" class="sdk-reference-option-description">{{ option.description }}</span>
               </slot>
@@ -598,7 +607,12 @@ function onSelect(value: string | undefined) {
                     ></span>
                     <span>{{ option.label }}</span>
                   </span>
-                  <span v-if="option.meta" class="sdk-reference-option-meta" data-picker-option-meta>{{ option.meta }}</span>
+                  <span
+                    v-if="option.meta"
+                    class="sdk-reference-option-meta"
+                    :class="option.metaTone ? `is-${option.metaTone}` : undefined"
+                    data-picker-option-meta
+                  >{{ option.meta }}</span>
                 </span>
                 <span v-if="option.description" class="sdk-reference-option-description">{{ option.description }}</span>
               </slot>
@@ -632,7 +646,12 @@ function onSelect(value: string | undefined) {
                 ></span>
                 <span>{{ option.label }}</span>
               </span>
-              <span v-if="option.meta" class="sdk-reference-option-meta" data-picker-option-meta>{{ option.meta }}</span>
+              <span
+                v-if="option.meta"
+                class="sdk-reference-option-meta"
+                :class="option.metaTone ? `is-${option.metaTone}` : undefined"
+                data-picker-option-meta
+              >{{ option.meta }}</span>
             </span>
             <span v-if="option.description" class="sdk-reference-option-description">{{ option.description }}</span>
           </slot>

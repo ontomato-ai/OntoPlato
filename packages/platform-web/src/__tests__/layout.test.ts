@@ -34,12 +34,12 @@ import { catalogFixture, closedAccess, generatedNavigation, partitionOf } from "
 const labels: PlatformShellLabels = {
   expandRail: "Show application names",
   collapseRail: "Hide application names",
-  back: "Back",
   applications: "Applications",
   brand: "Ontomato",
   account: "Account",
   language: "Language",
   theme: { light: "Light", dark: "Dark" },
+  apiKeys: "API keys",
   signOut: "Log out",
   opensInNewTab: "Opens in a new tab",
   openStandalone: "Open standalone",
@@ -48,8 +48,6 @@ const labels: PlatformShellLabels = {
   discard: "Discard",
   unsavedChanges: "Unsaved changes",
   more: "More",
-  copyExternalLink: "Copy external link",
-  externalLinkCopied: "External link copied",
 };
 
 /** The column's words are message keys here; the layout translates them in production, the test reads them raw. */
@@ -75,7 +73,7 @@ afterEach(() => {
 const rowName = (row: { text(): string; attributes(name: string): string | undefined }) =>
   (row.text().replace("Opens in a new tab", "").trim() || row.attributes("aria-label") || "").trim();
 
-async function mountLayout(path: string, granted: string[]) {
+async function mountLayout(path: string, granted: string[], withIdentity = false) {
   const navigation = generatedNavigation();
   const apps = appDeclarations(navigation, closedAccess(granted), partitionOf(), t);
   const router = createRouter({
@@ -85,6 +83,10 @@ async function mountLayout(path: string, granted: string[]) {
   });
   await router.push(path);
   const wrapper = mount(PlatformLayout, {
+    slots: withIdentity ? {
+      "application-identity": ({ application }: { application: { id: string; label: string } }) =>
+        h("div", { class: "identity-probe", "data-app": application.id }, `Product / ${application.label}`),
+    } : {},
     props: {
       apps,
       shownPage: { title: "nav.ontologyManager" },
@@ -101,6 +103,22 @@ async function mountLayout(path: string, granted: string[]) {
 }
 
 describe("the platform layout", () => {
+  it("scopes edition identity to the active application without renaming navigation", async () => {
+    const { wrapper, router, apps } = await mountLayout("/ontology/objects", ["ontology-modeling", "data-browser"], true);
+    const ontology = apps.find(app => app.id === "ontology")!;
+    expect(wrapper.get(".identity-probe").attributes("data-app")).toBe(ontology.id);
+    expect(wrapper.get(".platform-rail").text()).not.toContain("Product /");
+
+    await router.push("/browser/data");
+    await flushPromises();
+    expect(wrapper.findAll(".identity-probe")).toHaveLength(1);
+    expect(wrapper.get(".identity-probe").attributes("data-app")).toBe("browser");
+    expect(wrapper.find(".page-double").exists()).toBe(true);
+
+    await wrapper.setProps({ blocked: { reason: "no-pages", message: "Access unavailable" } });
+    expect(wrapper.find(".identity-probe").exists()).toBe(false);
+  });
+
   it("renders panel applications under App Builder in the second rail group", async () => {
     const { wrapper, router } = await mountLayout("/ontology/objects", ["ontology-modeling"]);
     router.addRoute({ path: "/applications/:applicationId/:panelPath(.*)?", component: page("application") });
@@ -130,14 +148,13 @@ describe("the platform layout", () => {
     expect(groups[1]!.findAll("a[target='_blank']")).toHaveLength(0);
 
     // Its external link: the entry's address with the flag. Opened, the platform's rail is not drawn; the page header
-    // and content are, and the header offers the entry's external link (the application's own frame draws its menu).
-    await wrapper.setProps({ shownPage: { title: "tasks", named: true, externalLink: "/applications/app-panel/tasks" } });
+    // and content are (the application's own frame draws its menu).
+    await wrapper.setProps({ shownPage: { title: "tasks" } });
     await router.push("/applications/app-panel/tasks?standalone=1");
     await flushPromises();
     expect(wrapper.find(".platform-rail").exists()).toBe(false);
     expect(wrapper.find(".platform-app-menu").exists()).toBe(false);
     expect(wrapper.get(".platform-page-header .page-title").text()).toBe("tasks");
-    expect(wrapper.find(".platform-page-header .page-more").exists()).toBe(true);
     expect(wrapper.find(".standalone-header").exists()).toBe(false);
     expect(wrapper.find(".published-page-nav").exists()).toBe(false);
     // The tab stays an external link's as the reader goes on, with no flag in the address.
@@ -224,40 +241,6 @@ describe("the platform layout", () => {
     expect(mounts).toBe(1);
   });
 
-  it("heads a page that names itself with its own title, its description and its way back when it has them", async () => {
-    const router = createRouter({
-      history: createMemoryHistory(),
-      routes: [{ path: "/", component: { render: () => h(RouterView) }, children: [{ path: "/applications/app-a/report", component: { render: () => h("p") } }] }],
-    });
-    await router.push("/applications/app-a/report");
-    const back = vi.fn();
-    const wrapper = mount(PlatformLayout, {
-      props: {
-        apps: [],
-        shownPage: { title: "Governance report", named: true, back },
-        account: null,
-        preferences: { locales: ["en"], locale: "en", setLocale: () => {}, theme: "light", setTheme: () => {} },
-        labels,
-        pageActions: null,
-      },
-      global: { plugins: [router] },
-    });
-    mounted.push(wrapper);
-    await flushPromises();
-    expect(wrapper.find(".platform-page-header .page-title").text()).toBe("Governance report");
-    await wrapper.find(".platform-page-header .page-back").trigger("click");
-    expect(back).toHaveBeenCalledOnce();
-
-    await wrapper.setProps({ shownPage: { title: "Business knowledge", named: true } });
-    expect(wrapper.find(".platform-page-header .page-title").text()).toBe("Business knowledge");
-    expect(wrapper.find(".platform-page-header .page-back").exists()).toBe(false);
-    expect(wrapper.find(".platform-page-header .page-description").exists()).toBe(false);
-
-    // Its entry's description stands under the title, where a native page's does.
-    await wrapper.setProps({ shownPage: { title: "Business knowledge", named: true, description: "Review and maintain knowledge" } });
-    expect(wrapper.find(".platform-page-header .page-description").text()).toBe("Review and maintain knowledge");
-  });
-
   it("marks the current application by the address, keeping it marked on a detail address", async () => {
     const { wrapper, router } = await mountLayout("/ontology/objects/Order", ["ontology-modeling"]);
     expect(rowName(wrapper.find(".rail-row.active"))).toBe("platform.ontologyManager");
@@ -326,7 +309,7 @@ describe("the platform layout", () => {
         props: {
           apps: [],
           loading: true,
-          shownPage: { title: "Tasks", named: true },
+          shownPage: { title: "Tasks" },
           account: null,
           preferences: { locales: ["en"], locale: "en", setLocale: () => {}, theme: "light", setTheme: () => {} },
           labels,

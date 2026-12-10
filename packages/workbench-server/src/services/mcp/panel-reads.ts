@@ -4,10 +4,9 @@ import type { McpToolDesc } from "@ontomato/contracts/mcp";
 import type { PanelRecord } from "@ontomato/contracts/panel-projection";
 import { workbenchManagement } from "@ontomato/contracts/workbench-management";
 import { tForLocale } from "../../i18n";
-import { workbenchProduct } from "../../product/installed";
 import { HttpError } from "../../utils/errors";
 import { ownerReadRegistration, type RegisteredDataReadRegistration } from "../product-panels/registered-data-read";
-import { publishedMcpCatalogue } from "./catalog";
+import { ANALYSIS_MCP_SERVER_NAME, OPS_MCP_SERVER_NAME, publishedMcpCatalogue } from "./catalog";
 
 /** Converts one MCP tool descriptor into a panel record row for `tools` reads. */
 export function mcpToolToPanelRecord(tool: McpToolDesc, locale?: string): PanelRecord {
@@ -46,11 +45,10 @@ export const publishedMcpDataReadRegistrations: RegisteredDataReadRegistration[]
         }
 
         const text = (key: string) => tForLocale(locale, `panels.simplePages.${key}`);
-        const product = workbenchProduct();
         const records: PanelRecord[] = services.map(({ name, title, mcpUrl, tools }) => {
-          const known = name === product.analysisMcpServerName
+          const known = name === ANALYSIS_MCP_SERVER_NAME
             ? { label: text("analysisMcpTitle"), authHint: text("analysisMcpAuth") }
-            : name === product.opsMcpServerName
+            : name === OPS_MCP_SERVER_NAME
               ? { label: text("opsMcpTitle"), authHint: text("opsMcpAuth") }
               : null;
           return {

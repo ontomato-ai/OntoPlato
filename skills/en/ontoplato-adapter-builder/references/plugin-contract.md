@@ -4,7 +4,7 @@ This reference is bundled inside `ontoplato-adapter-builder` so developers worki
 
 ## 1. Directory Layout, SPI Discovery, and Manifest Version Gating
 
-On startup, `datarag` scans `adapters/` under its working directory (host path `backend_data/adapters/`, container mount `/deploy/adapters/`; overridable via environment variable `ONTOMATO_ADAPTER_PLUGINS_DIR` or JVM system property `ontomato.adapters.dir`, with the system property taking precedence):
+On startup, `data-engine` scans `adapters/` under its working directory (host path `backend_data/adapters/`, container mount `/deploy/adapters/`; overridable via environment variable `ONTOMATO_ADAPTER_PLUGINS_DIR` or JVM system property `ontomato.adapters.dir`, with the system property taking precedence):
 
 ```text
 backend_data/adapters/
@@ -31,17 +31,17 @@ Declare runtime-supplied dependencies with `<scope>provided</scope>` and **never
 
 | Dependency | Reference Version / Alignment | Scope | Purpose |
 | --- | --- | --- | --- |
-| `io.ontomato:data-engine-core` | Match target OntoPlato (e.g. `5.0.0-dev`) | `provided` | Public contracts (`DataAdapter`, `DataAdapterProvider`, `DataAdapterPluginLoader`, etc.) |
+| `io.ontomato:data-engine-core` | Match target OntoPlato (e.g. `5.0.0`) | `provided` | Public contracts (`DataAdapter`, `DataAdapterProvider`, `DataAdapterPluginLoader`, etc.) |
 | `com.alibaba.fastjson2:fastjson2` | `2.0.57` | `provided` | `JSONObject` / `JSONArray` method parameters and return values |
 | `org.slf4j:slf4j-api` | Aligned with Spring Boot `3.5.0` (`2.0.17`) | `provided` | Logging API |
-| `io.ontomato:data-adapter-test-support` | Match target OntoPlato (e.g. `5.0.0-dev`) | `test` | Shared contract suite `AbstractDataAdapterTest` and `DataAdapterCapability` |
+| `io.ontomato:data-adapter-test-support` | Match target OntoPlato (e.g. `5.0.0`) | `test` | Shared contract suite `AbstractDataAdapterTest` and `DataAdapterCapability` |
 
-Allowed product contract classes (never depend on `service.*`, `controller.*`, other `dao.*`, enterprise private modules, or Spring Beans):
+Allowed product contract classes (never depend on `service.*`, `controller.*`, other `dao.*`, private product modules, or Spring Beans):
 
 - **Core extension points**: `DataAdapterProvider`, `DataAdapter`, `DataAdapterConnection`, `DataAdapterConnectionField`, `DataAdapterPluginApi`, `DataAdapterPluginLoader`
-- **DSL & validation helpers**: `DslExecutionMode`, `DslRowLimit`, `DslGrammarValidator`, `SqlDslChecks`, `LikePattern`, `DslContractViolationException`, `UnsupportedDataAdapterOperationException`, `ConfigurationProblem`
+- **DSL & validation helpers**: `DslExecutionMode`, `DslRowLimit`, `DslGrammarValidator`, `SqlDslChecks`, `LikePattern`, `DslContractViolationException`, `UnsupportedDataAdapterOperationException` (constructor `new UnsupportedDataAdapterOperationException(String adapterType, String operation)`), `ConfigurationProblem`
 - **Write actions & sandbox (optional)**: `SandboxDataAdapter`, `SandboxTarget`, `SandboxCapability`, `JdbcSandboxArtifacts`, `KeyFieldGraphContract`, `OntologyRelation`
-- **Signature parameters & utilities**: `DataRagConfig`, `BusinessConfig`, `VectorResourceDao`, `UserDataPermission`, `DslUtil` (`getPrimaryKey`, `parseVectorAttr`, `setConditionTimeColumnToCorrectFormat`)
+- **Signature parameters & utilities**: `io.ontomato.dataengine.config.DataRagConfig`, `io.ontomato.dataengine.config.BusinessConfig`, `io.ontomato.dataengine.dao.VectorResourceDao`, `UserDataPermission`, `DslUtil` (`getPrimaryKey`, `parseVectorAttr`, `setConditionTimeColumnToCorrectFormat`)
 
 ## 3. `DataAdapterProvider` Interface Signatures
 
@@ -73,7 +73,6 @@ When implementing `io.ontomato.dataengine.dataAdapter.DataAdapter`, distinguish 
 | Core read | `String executeDsl(String queryJson, String sessionId, DslExecutionMode mode, List<String> generatedMqls) throws Exception` | Render and execute DSL, append generated statement(s) to `generatedMqls`, throw `DslContractViolationException` for unsupported constructs |
 | Sample & validation | `String getSampleDataFileName(String sampleDataDirName, String className)` | Return sample data filename |
 | Sample & validation | `String querySampleDataByClassName(String className, List<String> attrs)` | Read sample rows for one class |
-| Sample & validation | `void validateClassNameFormat(String className) throws Exception` | Validate physical class/table identifier |
 | Sample & validation | `void validatePrimaryKeyName(String attrName) throws Exception` | Validate primary key column identifier |
 | Namespace & DDL | `void createNamespace(String namespace)` / `truncateNamespace(String namespace)` / `dropNamespace(String namespace)` | Throw `UnsupportedDataAdapterOperationException` on read-only adapters |
 | Namespace & DDL | `void createClass(String namespace, Map<String, Object> classDef)` / `createEdgeType(String namespace, String edgeName)` | Same as above |
@@ -91,6 +90,7 @@ When implementing `io.ontomato.dataengine.dataAdapter.DataAdapter`, distinguish 
 | --- | --- |
 | `default JSONObject testConnection() throws Exception` | Runs `DataAdapterConnectionTester` and returns a standard `catalog` structure (non-JDBC must override with `catalog` or `search` shape) |
 | `default boolean timeConditionsAsEpochMillis()` / `default TimeZone timeConditionZone()` | Defaults to `false` / `null` |
+| `default Optional<ClassNameRejection> rejectClassName(String className)` | The only check on a new object class name: refuses anything but a plain identifier (`[A-Za-z_][A-Za-z0-9_]*`) with `ClassNameRejection.IDENTIFIER`. Override only when the source names classes another way (M3 overrides it for `/namespace/name`); the rejection carries a language-pack key and its `%s` values, and the message must say which form the source expects |
 | `default boolean supportsSandbox()` / `default boolean supportsWriteActions()` | Defaults to `false` (`supportsWriteActions()` delegates to `supportsSandbox()`) |
 | `default boolean supportsSandbox(List<String> classes)` | Delegates to `supportsSandbox()` |
 | `default SandboxCapability probeSandboxPermission(String deployTag)` | Probes via `JdbcSandboxArtifacts.probe(...)` when sandbox is supported, else `SandboxCapability.unsupported()` |
@@ -137,3 +137,4 @@ public final class DataAdapterPluginLoader {
 Recommended loader assertions:
 1. Place the packaged plugin JAR (with `OntoPlato-Adapter-Api-Version: 1` and `META-INF/services/...DataAdapterProvider`) plus its JDBC driver JAR into a temp subdirectory `<tmp>/<name>/`, invoke `try (var result = DataAdapterPluginLoader.load(tmp, Set.of(), getClass().getClassLoader()))`, and assert `result.providers()` loads the expected `type()` with `result.skipped()` empty.
 2. Package a second JAR with `OntoPlato-Adapter-Api-Version: 999` in a separate subdirectory, run `load(...)`, and assert it is excluded from `providers()`, recorded in `skipped()` with `declaredApiVersion == "999"`, `expectedApiVersion == DataAdapterPluginApi.VERSION`, and an explicit incompatibility `reason`.
+3. **Same-module classpath isolation tip**: when running `DataAdapterPluginLoader` tests inside the plugin's own Maven module, Surefire puts `target/classes` on the parent test classpath by default, so the provider class loads from the parent classloader and is rejected as not defined by the plugin directory. Configure `<classesDirectory>${project.build.directory}/surefire-empty-classes</classesDirectory>` on `maven-surefire-plugin` (packaging the plugin JAR before the test runs) to verify true isolated directory loading.

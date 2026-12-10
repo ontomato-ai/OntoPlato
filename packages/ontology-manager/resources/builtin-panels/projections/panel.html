@@ -2,25 +2,19 @@
 <style>
   [v-cloak] { display: none; }
   .proj-page {
+    container: proj-page / inline-size;
+  }
+  .proj-page:not(.sdk-table-page) {
     display: flex;
     flex-direction: column;
     min-width: 0;
     min-height: 100%;
     background: var(--sdk-bg-color);
-    container: proj-page / inline-size;
   }
 
   .proj-catalog {
-    display: flex;
-    flex-direction: column;
-    flex: 1 1 auto;
     min-width: 0;
-    min-height: 0;
-    padding: var(--spacing-lg) var(--page-gutter) calc(var(--page-content-gap) + var(--pane-dock-space, 0px));
-  }
-  .proj-list-slot {
-    flex: 1 1 auto;
-    min-height: 0;
+    padding: var(--spacing-lg) var(--page-gutter) var(--page-content-gap);
   }
   .proj-filter-select {
     width: 9.5rem;
@@ -42,7 +36,7 @@
     display: flex;
     flex-direction: column;
     gap: var(--spacing-md);
-    padding: var(--spacing-md) var(--page-gutter) calc(var(--page-content-gap) + var(--pane-dock-space, 0px));
+    padding: var(--spacing-md) var(--page-gutter) var(--page-content-gap);
     min-width: 0;
   }
   .proj-create-card {
@@ -184,7 +178,7 @@
 </style>
 
 <div id="app" v-cloak>
-  <section class="proj-page">
+  <section class="proj-page" :class="{ 'sdk-table-page': !creating }">
     <template v-if="creating">
       <page-header
         key="create-header"
@@ -329,8 +323,8 @@
       </template>
     </page-header>
 
-    <div v-show="!creating" class="proj-catalog">
-      <projection slot="catalogue" class="proj-list-slot" @choose="openDetail" @clear-filters="clearFilters">
+    <div v-show="!creating" class="proj-catalog sdk-table-page-body">
+      <projection slot="catalogue" class="proj-list-slot sdk-table-page-slot" @choose="openDetail" @clear-filters="clearFilters">
         <template #filters>
           <sdk-segmented v-model="scopeModel" :options="scopeOptions" size="default"></sdk-segmented>
           <div class="proj-filter-picker">

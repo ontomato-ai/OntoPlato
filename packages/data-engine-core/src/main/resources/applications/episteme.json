@@ -1,0 +1,41 @@
+{
+  "id": "episteme",
+  "kind": "native",
+  "rail": "top",
+  "category": "business",
+  "sort": 45,
+  "entry": {
+    "entryKey": "episteme",
+    "path": "/episteme",
+    "renderer": "episteme",
+    "home": "/episteme"
+  },
+  "framePanelId": "builtin-product-platform-frame",
+  "allowStandalone": false,
+  "scheduleAdapter": null,
+  "declaration": {
+    "names": {
+      "en": "Ontology-enhanced knowledge base",
+      "zh-CN": "本体增强知识库"
+    },
+    "descriptions": {
+      "en": "Ontology-linked document knowledge and evidence",
+      "zh-CN": "与本体关联的文档知识与证据"
+    },
+    "icon": "book-open",
+    "groups": [],
+    "panelUses": [
+      {
+        "id": "episteme",
+        "pageKey": "episteme",
+        "kind": "native",
+        "path": "/episteme",
+        "icon": "book-open",
+        "names": {
+          "en": "Knowledge library",
+          "zh-CN": "知识库"
+        }
+      }
+    ]
+  }
+}

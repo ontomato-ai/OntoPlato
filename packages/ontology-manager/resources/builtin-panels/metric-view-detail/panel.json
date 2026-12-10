@@ -92,6 +92,8 @@
                 "/name",
                 "/description",
                 "/status",
+                "/publicationAccess/kind",
+                "/publicationAccess/policyId",
                 "/matchQuestions"
               ]
             },
@@ -314,7 +316,7 @@
         "metricViews.retry": "重試",
         "metricViews.sectionDefinition": "指標檢視",
         "metricViews.sectionBindings": "參數綁定",
-        "metricViews.sectionLogic": "函數邏輯",
+        "metricViews.sectionLogic": "函式邏輯",
         "metricViews.sectionLogicEyebrow": "執行定義",
         "metricViews.test": "測試",
         "metricViews.testTitle": "指標檢視測試",
@@ -324,7 +326,7 @@
         "metricViews.testExplicit": "填寫執行參數",
         "metricViews.testBinding": "綁定：{name}",
         "metricViews.testBindingUnnamed": "綁定 {index}",
-        "metricViews.testNoParameters": "目前函數未宣告參數。",
+        "metricViews.testNoParameters": "目前函式未宣告參數。",
         "metricViews.tabDefinition": "定義",
         "metricViews.tabCode": "程式碼解釋",
         "metricViews.explainDraft": "解釋目前草稿",

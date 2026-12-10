@@ -21,7 +21,7 @@
   for master-detail split panes with built-in narrow-screen detail switching and back handling (or `<workbench-layout>`
   for workbench shells); use normal HTML, CSS grid/flex, and Vue for other layouts. Start from a matching
   [page template](../../templates/README.md).
-- **Button classification (Rule 2):**
+- **Button classification:**
   1. **Local UI interaction only** (open/close a create dialog, switch tabs/view modes, navigate, go back, discard
      unsaved draft): write `<sdk-button>` directly in `panel.html` without registering a projection.
   2. **Direct business write** (delete, approve, publish, run task, disable): place an `OperationButton` projection, an
@@ -35,14 +35,15 @@
   - For a single-line `ObjectHeader` inside `#title`, set `config.subtitle: ""` (and `config.statusField` when the
     owner type declares a status field), pass the value the page holds as `:values="{ fallbackTitle: selectedKey }"`
     and place descriptive content in `#description` with `TypedValue`. A value that never changes belongs in the
-    member's `config` instead; no other attribute on `<Projection>` configures the component, and a value written in
-    both places is an offline-check error.
+    projection's `config` instead; no other attribute on `<Projection>` configures the component, and a value written in
+    both places is an offline-check error. If the header shows the primary key, that class has no display field
+    configured; add one following `ontoplato-model-builder`.
   - optional `back-label` + `@back` (wired to `navigateBack(CATALOG_PATH)` on detail entries or `usePanelBack` for panel-local views)
   - Always declare `<template #actions>` for custom actions and put visibility conditions inside. Unmount actions that
     are unavailable in the current view or mode with `v-if` (or gate them with `usePanelOperation(..., { available })`)
     so inactive entries do not remain registered for `page_action`. Use `v-show` only in the specific case where a
-    valid, currently actionable delete button must stay mounted across `letGo` clearing `selected` until its `@done`
-    receipt navigates (or handle post-delete navigation in `usePanelOperation`'s `onSettled` callback).
+    valid, currently actionable delete button must stay mounted while the platform clears the deleted `selected`, until
+    its `@done` receipt navigates (or handle post-delete navigation in `usePanelOperation`'s `onSettled` callback).
   - `:draft="formDraft"` wired to `usePanelFormDraft("form")` for automatic Save, Discard, and unsaved-changes feedback
 
 ```html
@@ -68,10 +69,7 @@ await mountPanel({
 });
 ```
 
-- **Full-width catalog → full-width detail.** Put the catalog in the application menu
-  and give the detail page its own named entry with `inMenu: false`. Clicking a row (`@choose`) builds a
-  flat URL with `panelAddress(DETAIL_PATH, { selected: item.primaryKey })` from `@ontomato/sdk/panel` and calls
-  `navigate(address)`. Put New in the catalog header's top-right actions, open a centered dialog for required fields,
-  and use the saved identity to open the detail entry. Back calls `navigateBack(CATALOG_PATH)`; the host returns to
-  the in-platform previous page when available (falling back to `CATALOG_PATH` on direct open) and refreshes the list
-  on return.
+- **Full-width catalog → full-width detail.** Use the
+  [two-entry template](../../templates/two-entry-catalog-detail/README.md). Declare the detail entry as in
+  [Application source](../../../GUIDE.md#application-source): with `inMenu: false` it still has to be listed in the
+  first publish's `initialOpenEntryIds`.

@@ -10,7 +10,6 @@ import { panelAddress, panelAddressState } from "@ontomato/contracts/panel-host"
 import type { ApplicationPanelUse } from "@ontomato/contracts/product-panels";
 import { installWorkbenchI18n, workbenchI18n } from "@ontomato/workbench-ui/i18n";
 import { BusinessWorkbench } from "@ontomato/workbench-ui/features/workbench";
-import elementEn from "element-plus/es/locale/lang/en";
 import { pilotPageResolver } from "../pilot-pages";
 import { displayOf } from "../../../workbench-ui/src/features/workbench/__tests__/shell";
 
@@ -106,10 +105,7 @@ beforeEach(() => {
 });
 
 beforeAll(() => {
-  installWorkbenchI18n({
-    supported: ["en"], defaultLocale: "en", initialLocale: "en", switchEnabled: false, save: null,
-    messages: { en: {} }, elementLocale: () => elementEn,
-  });
+  installWorkbenchI18n();
 });
 
 

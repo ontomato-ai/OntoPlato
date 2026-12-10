@@ -9,10 +9,6 @@ import {
   AGENT_DEFINITION, AGENT_SESSION, ANSWER_AGENT_SESSION, CANCEL_AGENT_SESSION, CREATE_AGENT_SESSION,
   CREATE_REPORT_DASHBOARD, RENAME_AGENT_SESSION, SEND_AGENT_SESSION, STAGE_SESSION_FILE,
 } from "@ontomato/contracts/platform-object-types";
-import { installContentLayout } from "../../../content/layout";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
-import { installWorkbenchIdentity, workbenchIdentity } from "../../../identity/installed";
 import type { AuthenticatedRequest } from "../../../utils/request-identity";
 import type { ObjectDecisionRequest } from "../../../services/product-governance/authorization";
 import type { AgentRow, SessionRow } from "../../../services/assistant/store";
@@ -171,17 +167,10 @@ let panelRouter: RequestHandler;
 let assistantRouter: RequestHandler;
 
 beforeAll(async () => {
-  configureI18n({ defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: false, packs: { en: { ...enLocaleMeta, messages: en } } });
-  installContentLayout({ runtimeRoot: process.cwd(), skillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] });
-  installWorkbenchIdentity({
-    authenticate,
-    requireDomainId: value => value.domainId!,
-    resolveAutotestActor: unexpectedIdentityCall, resolveMcpCaller: unexpectedIdentityCall,
-    resolveSkillResourceDomain: unexpectedIdentityCall, requireDeploymentMaintenance: unexpectedIdentityCall,
-  });
   vi.stubEnv("DATA_QUERY_BASE_URL", "https://java.test");
   vi.stubEnv("AGENT_RUNTIME_URL", "https://runtime.test");
   vi.stubEnv("AGENT_RUNTIME_CALLBACK_URL", "https://workbench.test");
+  vi.stubEnv("WORKBENCH_INTERNAL_URL", "https://workbench.test");
   vi.stubEnv("ONTOMATO_QUERY_SERVICE_TOKEN", "query-fixture");
   vi.stubEnv("AGENT_RUNTIME_SERVICE_TOKEN", "runtime-fixture");
   ({ panelOperationsRouter: panelRouter } = await import("../product-panels"));
@@ -209,7 +198,7 @@ function request(router: RequestHandler, path: string, init: globalThis.RequestI
       set() { return this; },
       json(body: unknown) { resolve(Response.json(body, { status })); return this; },
     } as unknown as ExpressResponse;
-    workbenchIdentity().authenticate(req, res, error => {
+    authenticate(req, res, error => {
       if (error) reject(error);
       else router(req, res, failure => reject(failure ?? new Error("No matching route: " + path)));
     });
@@ -265,6 +254,13 @@ async function transport(input: Parameters<typeof fetch>[0], init?: globalThis.R
     }
     if (path === "/platform/agent-channel/callers")
       return Response.json({ id: body.id, domainId: owner.domainId });
+    if (path === `/internal/platform/applications/${appId}/entry-resolution`) {
+      // The catalogue resolves the candidate declaration; these operation tests only need its single entry.
+      expect(init?.method).toBe("POST");
+      return Response.json({ success: true, data: {
+        applicationId: appId, use: entry, menu: { singleEntry: true, groups: [], panelUses: [] }, uses: [entry],
+      } });
+    }
     if (path === "/platform/applications/resolve-entry") {
       expect(Object.fromEntries(url.searchParams)).toEqual(use);
       return Response.json({ success: true, data: {

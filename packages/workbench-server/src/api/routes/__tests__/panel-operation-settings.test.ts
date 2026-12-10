@@ -15,8 +15,7 @@ vi.mock("../../../infrastructure/postgres",()=>({getPostgresPool:()=>({query:sta
 vi.mock("../../../services/assistant/skills",()=>({loadedSkillVersion:vi.fn(),readAssistantSkillView:vi.fn()}));
 vi.mock("../../../services/product-panels/current",()=>({readCurrentPanelRecord:vi.fn(),readCurrentProjectionRecord:vi.fn(),requireDirectPanelMember:vi.fn(),validateApplicationPanelReferences:vi.fn(),saveCurrentPanel:vi.fn(),saveCurrentProjection:vi.fn()}));
 vi.mock("../../../utils/request-identity",async original=>({...await original<typeof import("../../../utils/request-identity")>(),requireDomainId:(req:{domainId:string})=>req.domainId}));
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 import { panelOperationsRouter } from "../product-panels";
 import { RuntimeClient } from "../../../infrastructure/agent-runtime/client";
 import { readCurrentPanelRecord, requireDirectPanelMember } from "../../../services/product-panels/current";
@@ -31,7 +30,6 @@ async function listen(app:express.Express) {
  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }
 beforeAll(async()=>{
- configureI18n({defaultLocale:"en",appTextLocale:"en",languageSwitchEnabled:false,packs:{en:{messages:en,...enLocaleMeta}}});
  const actor={id:actorId,domainId:"domain"};
  const repo=nodePath.resolve(nodePath.dirname(fileURLToPath(import.meta.url)),"../../../../../..");
  gateway=spawn(process.execPath,["--import",createRequire(nodePath.join(repo,"packages/agent-runtime/package.json")).resolve("tsx"),
@@ -69,7 +67,7 @@ beforeAll(async()=>{
  });
  identity.post("/platform/agent-channel/restore",(req,res)=>{
    expect(req.body).toEqual({actor,readOnly:true});
-   res.json({userId:"owner",domainId:"domain",expiresAt:0});
+   res.json({userId:"owner",domainId:"domain"});
  });
  state.identityUrl=await listen(identity);
  const host=express();host.use(express.json());

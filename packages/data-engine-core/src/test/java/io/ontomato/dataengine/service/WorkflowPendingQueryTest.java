@@ -1,5 +1,7 @@
 package io.ontomato.dataengine.service;
 
+import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup;
+
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -21,7 +23,7 @@ class WorkflowPendingQueryTest {
         WorkflowStep step = step(1, "院系负责人审批");
 
         JSONObject predicate = WorkflowPendingQuery.pendingPredicate(
-                contract, null, List.of(step), Map.of(1, CapabilityGrantLookup.Admission.ALL));
+                contract, null, List.of(step), Map.of(1, MemberCapabilityGrantLookup.Admission.ALL));
 
         String json = predicate.toJSONString();
         assertFalse(json.contains("院系负责人审批"), json);
@@ -34,7 +36,7 @@ class WorkflowPendingQueryTest {
         WorkflowStep step = step(1, "院系负责人审批");
 
         JSONObject predicate = WorkflowPendingQuery.pendingPredicate(
-                contract, null, List.of(step), Map.of(1, CapabilityGrantLookup.Admission.ALL));
+                contract, null, List.of(step), Map.of(1, MemberCapabilityGrantLookup.Admission.ALL));
 
         String json = predicate.toJSONString();
         assertTrue(json.contains("院系负责人审批"), json);

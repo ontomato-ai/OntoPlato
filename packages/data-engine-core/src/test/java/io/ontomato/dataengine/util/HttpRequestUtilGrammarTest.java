@@ -141,6 +141,28 @@ class HttpRequestUtilGrammarTest {
 		verify(adapter).executeDsl(anyString(), anyString(), any(), any());
 	}
 
+	@Test
+	void arrayConditionsPropertiesIsRejectedBeforeTheAdapterRunsInExecuteDslAndGetNodeIds() throws Exception {
+		DataAdapter adapter = mock(DataAdapter.class);
+		String dsl = """
+				[{"problem":"","answer":{"steps":[{"graph":{"patterns":[{"objects":[{"idx":0,"variable":"s","class":"/Sensor",
+				  "conditions":{"properties":[{"field":"name","operator":"=","value":"alpha"}]}}]}]},
+				  "output":{"fields":[{"variable":"s","field":"id","as":"id"}]}}]}}]""";
+
+		DslExecutionResult result = run(adapter, dsl)[1];
+		assertTrue(result.failed());
+		var error = assertInstanceOf(DslContractViolationException.class, result.failure().cause());
+		assertEquals("steps[0].patterns[0].objects[0].conditions.properties", error.getViolations().getFirst().getDslPath());
+		verify(adapter, never()).executeDsl(anyString(), anyString(), any(), any());
+
+		DslContractViolationException nodeError = org.junit.jupiter.api.Assertions.assertThrows(
+				DslContractViolationException.class,
+				() -> HttpRequestUtil.getNodeIds(adapter, dsl, Map.of("classDef", List.of(SENSOR)),
+						mock(VectorResourceDao.class), mock(UserDataPermission.class), "d1"));
+		assertEquals("steps[0].patterns[0].objects[0].conditions.properties", nodeError.getViolations().getFirst().getDslPath());
+		verify(adapter, never()).executeDsl(anyString(), anyString(), any(), any());
+	}
+
 	private static String threeObjectPattern(String relationships) {
 		return """
 				[{"answer":{"steps":[{"graph":{"patterns":[{"objects":[
@@ -152,8 +174,9 @@ class HttpRequestUtilGrammarTest {
 	}
 
 	@Test
-	void timeseriesOnABucketFieldReachesTheAdapter() throws Exception {
+	void timeseriesOnABucketFieldReachesTheAdapterWhenSupported() throws Exception {
 		DataAdapter adapter = mock(DataAdapter.class);
+		when(adapter.supportsTimeseriesCondition()).thenReturn(true);
 		when(adapter.executeDsl(anyString(), anyString(), any(), any()))
 				.thenReturn("[{\"answer\":[{\"id\":\"S1\"}],\"mqls\":[]}]");
 
@@ -163,5 +186,55 @@ class HttpRequestUtilGrammarTest {
 		assertEquals("S1",
 				results[1].data().getJSONArray("data").getJSONObject(0).getJSONArray("answer")
 						.getJSONObject(0).getString("id"));
+	}
+
+	@Test
+	void timeseriesOnABucketFieldIsRejectedWhenAdapterDoesNotSupportTimeseries() throws Exception {
+		DataAdapter adapter = mock(DataAdapter.class);
+
+		DslExecutionResult[] results = run(adapter, timeseriesDsl("reading"));
+
+		assertTrue(results[1].failed());
+		var error = assertInstanceOf(DslContractViolationException.class, results[1].failure().cause());
+		assertEquals(DslContractViolationException.Code.UNSUPPORTED_CONSTRUCT, error.getViolations().getFirst().getCode());
+		assertTrue(error.getViolations().getFirst().getDslPath().contains("conditions.timeseries"));
+		verify(adapter, never()).executeDsl(anyString(), anyString(), any(), any());
+	}
+
+	@Test
+	void textConditionRewritesForDefaultAdapterAndPassesThroughForSelfHandlingAdapter() throws Exception {
+		String dsl = """
+				[{"problem":"","answer":{"steps":[{"graph":{"patterns":[{"objects":[{"idx":0,"variable":"s","class":"/Sensor",
+				  "conditions":{"text":{"fields":["id","name"],"query":"alpha","operator":"match","boost":1.0}}}]}]},
+				  "output":{"fields":[{"variable":"s","field":"id","as":"id"}]}}]}}]""";
+
+		DataAdapter rewriteAdapter = mock(DataAdapter.class);
+		var rewrittenCaptor = org.mockito.ArgumentCaptor.forClass(String.class);
+		when(rewriteAdapter.executeDsl(rewrittenCaptor.capture(), anyString(), any(), any()))
+				.thenReturn("[{\"answer\":[{\"id\":\"S1\"}],\"mqls\":[]}]");
+		DslExecutionResult rewriteResult = run(rewriteAdapter, dsl)[1];
+		assertFalse(rewriteResult.failed());
+		var rewrittenConditions = com.alibaba.fastjson2.JSONArray.parseArray(rewrittenCaptor.getValue())
+				.getJSONObject(0).getJSONObject("answer").getJSONArray("steps").getJSONObject(0)
+				.getJSONObject("graph").getJSONArray("patterns").getJSONObject(0).getJSONArray("objects")
+				.getJSONObject(0).getJSONObject("conditions");
+		assertFalse(rewrittenConditions.containsKey("text"));
+		var or = rewrittenConditions.getJSONObject("properties").getJSONArray("or");
+		assertEquals(2, or.size());
+		assertEquals("%alpha%", or.getJSONObject(0).getString("value"));
+
+		DataAdapter nativeAdapter = mock(DataAdapter.class);
+		when(nativeAdapter.handlesTextCondition()).thenReturn(true);
+		var nativeCaptor = org.mockito.ArgumentCaptor.forClass(String.class);
+		when(nativeAdapter.executeDsl(nativeCaptor.capture(), anyString(), any(), any()))
+				.thenReturn("[{\"answer\":[{\"id\":\"S1\"}],\"mqls\":[]}]");
+		DslExecutionResult nativeResult = run(nativeAdapter, dsl)[1];
+		assertFalse(nativeResult.failed());
+		var nativeConditions = com.alibaba.fastjson2.JSONArray.parseArray(nativeCaptor.getValue())
+				.getJSONObject(0).getJSONObject("answer").getJSONArray("steps").getJSONObject(0)
+				.getJSONObject("graph").getJSONArray("patterns").getJSONObject(0).getJSONArray("objects")
+				.getJSONObject(0).getJSONObject("conditions");
+		assertEquals("alpha", nativeConditions.getJSONObject("text").getString("query"));
+		assertEquals(List.of("id", "name"), nativeConditions.getJSONObject("text").getList("fields", String.class));
 	}
 }

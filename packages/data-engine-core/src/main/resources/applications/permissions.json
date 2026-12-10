@@ -1,0 +1,246 @@
+{
+  "id": "permissions",
+  "kind": "native",
+  "rail": "bottom",
+  "category": "admin",
+  "sort": 10,
+  "entry": {
+    "path": "/permissions",
+    "renderer": "permissions"
+  },
+  "scheduleAdapter": null,
+  "framePanelId": "builtin-product-platform-frame",
+  "allowStandalone": false,
+  "declaration": {
+    "names": {
+      "en": "Permissions",
+      "zh-CN": "权限管理"
+    },
+    "descriptions": {
+      "en": "Members, roles, permission policies and organization",
+      "zh-CN": "成员、角色、权限策略与组织架构"
+    },
+    "icon": "permissions",
+    "groups": [],
+    "panelUses": [
+      {
+        "id": "permissions-members",
+        "pageKey": "permissions-members",
+        "panelId": "builtin-product-governance-members",
+        "path": "/permissions/members",
+        "icon": "users",
+        "inputs": {
+          "detailPath": { "literal": "/permissions/members/detail" },
+          "roleDetailPath": { "literal": "/permissions/roles/detail" }
+        },
+        "names": {
+          "en": "Members",
+          "zh-CN": "成员",
+          "zh-TW": "成員",
+          "ja": "メンバー",
+          "ar": "الأعضاء",
+          "fr": "Membres",
+          "de": "Mitglieder",
+          "it": "Membri"
+        },
+        "descriptions": {
+          "en": "Manage domain member accounts, roles, and API keys",
+          "zh-CN": "管理本域成员账号、角色与 API Key",
+          "zh-TW": "管理本域成員帳號、角色與 API Key",
+          "ja": "このドメインのメンバーアカウント、ロール、API キーを管理",
+          "ar": "إدارة حسابات أعضاء النطاق والأدوار ومفاتيح API",
+          "fr": "Gérer les comptes des membres du domaine, les rôles et les clés API",
+          "de": "Mitgliedskonten, Rollen und API-Schlüssel der Domäne verwalten",
+          "it": "Gestire gli account dei membri del dominio, i ruoli e le chiavi API"
+        }
+      },
+      {
+        "id": "permissions-member-detail",
+        "names": {
+          "en": "Member detail",
+          "zh-CN": "成员详情",
+          "zh-TW": "成員詳情",
+          "ja": "メンバー詳細",
+          "de": "Mitgliedsdetails",
+          "fr": "Détail du membre",
+          "it": "Dettaglio membro",
+          "ar": "تفاصيل العضو"
+        },
+        "inMenu": false,
+        "pageKey": "permissions-member-detail",
+        "panelId": "builtin-product-governance-member-detail",
+        "path": "/permissions/members/detail",
+        "inputs": {
+          "catalogPath": { "literal": "/permissions/members" },
+          "policiesPath": { "literal": "/permissions/policies" },
+          "policyDetailPath": { "literal": "/permissions/policies/detail" },
+          "roleDetailPath": { "literal": "/permissions/roles/detail" },
+          "organizationPath": { "literal": "/permissions/organization" }
+        }
+      },
+      {
+        "id": "permissions-user-attributes",
+        "pageKey": "permissions-user-attributes",
+        "panelId": "builtin-product-governance-user-attributes",
+        "path": "/permissions/user-attributes",
+        "icon": "tags",
+        "names": {
+          "en": "User attributes",
+          "zh-CN": "用户属性",
+          "zh-TW": "使用者屬性",
+          "ja": "ユーザー属性",
+          "ar": "سمات المستخدم",
+          "fr": "Attributs utilisateur",
+          "de": "Benutzerattribute",
+          "it": "Attributi utente"
+        },
+        "descriptions": {
+          "en": "Define user attributes derived from an ontology class for permission rules",
+          "zh-CN": "定义从本体类派生、供权限规则引用的用户属性",
+          "zh-TW": "定義從本體類別衍生、供權限規則引用的使用者屬性",
+          "ja": "オントロジークラスから派生し、権限ルールで参照するユーザー属性を定義します",
+          "ar": "تعريف سمات مستخدم مشتقة من فئة أنطولوجيا لقواعد الصلاحيات",
+          "fr": "Définir des attributs utilisateur dérivés d'une classe d'ontologie pour les règles d'autorisation",
+          "de": "Aus einer Ontologieklasse abgeleitete Benutzerattribute für Berechtigungsregeln definieren",
+          "it": "Definisci attributi utente derivati da una classe dell'ontologia per le regole di autorizzazione"
+        }
+      },
+      {
+        "id": "permissions-roles",
+        "pageKey": "permissions-roles",
+        "panelId": "builtin-product-governance-roles",
+        "path": "/permissions/roles",
+        "icon": "user-cog",
+        "inputs": {
+          "detailPath": { "literal": "/permissions/roles/detail" }
+        },
+        "names": {
+          "en": "Roles",
+          "zh-CN": "角色",
+          "zh-TW": "角色",
+          "ja": "ロール",
+          "ar": "الأدوار",
+          "fr": "Rôles",
+          "de": "Rollen",
+          "it": "Ruoli"
+        },
+        "descriptions": {
+          "en": "Combine permission policies into roles and assign them to members",
+          "zh-CN": "将权限策略组合为角色并分配给成员",
+          "zh-TW": "將權限策略組合為角色並分配給成員",
+          "ja": "権限ポリシーをロールにまとめてメンバーへ割り当てます",
+          "ar": "تجميع سياسات الصلاحيات في أدوار وتعيينها للأعضاء",
+          "fr": "Regrouper les politiques d'autorisation en rôles et les attribuer aux membres",
+          "de": "Berechtigungsrichtlinien zu Rollen bündeln und Mitgliedern zuweisen",
+          "it": "Combina le policy di autorizzazione in ruoli e assegnale ai membri"
+        }
+      },
+      {
+        "id": "permissions-role-detail",
+        "names": {
+          "en": "Role detail",
+          "zh-CN": "角色详情",
+          "zh-TW": "角色詳情",
+          "ja": "ロール詳細",
+          "de": "Rollendetails",
+          "fr": "Détail du rôle",
+          "it": "Dettaglio ruolo",
+          "ar": "تفاصيل الدور"
+        },
+        "inMenu": false,
+        "pageKey": "permissions-role-detail",
+        "panelId": "builtin-product-governance-role-detail",
+        "path": "/permissions/roles/detail",
+        "inputs": {
+          "catalogPath": { "literal": "/permissions/roles" },
+          "detailPath": { "literal": "/permissions/roles/detail" },
+          "policyDetailPath": { "literal": "/permissions/policies/detail" },
+          "memberDetailPath": { "literal": "/permissions/members/detail" }
+        }
+      },
+      {
+        "id": "permissions-policies",
+        "pageKey": "permissions-policies",
+        "panelId": "builtin-product-governance-policies",
+        "path": "/permissions/policies",
+        "icon": "shield-check",
+        "inputs": {
+          "detailPath": { "literal": "/permissions/policies/detail" }
+        },
+        "names": {
+          "en": "Permission policies",
+          "zh-CN": "权限策略",
+          "zh-TW": "權限策略",
+          "ja": "権限ポリシー",
+          "ar": "سياسات الصلاحيات",
+          "fr": "Politiques d'autorisation",
+          "de": "Berechtigungsrichtlinien",
+          "it": "Policy di autorizzazione"
+        },
+        "descriptions": {
+          "en": "Configure menu, API, and row/column data permission policies",
+          "zh-CN": "配置菜单、API 与数据行列范围策略",
+          "zh-TW": "設定選單、API 與資料行列範圍策略",
+          "ja": "メニュー、API、データの行・列アクセス範囲ポリシーを設定します",
+          "ar": "تكوين سياسات القوائم وواجهات API ونطاقات صفوف وأعمدة البيانات",
+          "fr": "Configurer les politiques de menus, d'API et de portée de données par ligne et colonne",
+          "de": "Menü-, API- sowie Zeilen- und Spaltendatenrichtlinien konfigurieren",
+          "it": "Configura le policy per menu, API e permessi su righe e colonne dei dati"
+        }
+      },
+      {
+        "id": "permissions-policy-detail",
+        "names": {
+          "en": "Permission policy detail",
+          "zh-CN": "权限策略详情",
+          "zh-TW": "權限策略詳情",
+          "ja": "権限ポリシー詳細",
+          "de": "Richtliniendetails",
+          "fr": "Détail de la politique d'autorisation",
+          "it": "Dettaglio policy di autorizzazione",
+          "ar": "تفاصيل سياسة الصلاحيات"
+        },
+        "inMenu": false,
+        "pageKey": "permissions-policy-detail",
+        "panelId": "builtin-product-governance-policy-detail",
+        "path": "/permissions/policies/detail",
+        "inputs": {
+          "userAttributesPath": { "literal": "/permissions/user-attributes" },
+          "catalogPath": { "literal": "/permissions/policies" },
+          "membersPath": { "literal": "/permissions/members" },
+          "roleDetailPath": { "literal": "/permissions/roles/detail" }
+        }
+      },
+      {
+        "id": "permissions-organization",
+        "pageKey": "permissions-organization",
+        "panelId": "builtin-product-governance-organization",
+        "path": "/permissions/organization",
+        "icon": "building-2",
+        "inputs": {
+          "memberDetailPath": { "literal": "/permissions/members/detail" }
+        },
+        "names": {
+          "en": "Organization",
+          "zh-CN": "组织架构",
+          "zh-TW": "組織架構",
+          "ja": "組織構成",
+          "ar": "الهيكل التنظيمي",
+          "fr": "Organisation",
+          "de": "Organisation",
+          "it": "Organizzazione"
+        },
+        "descriptions": {
+          "en": "Organizations, their members and positions",
+          "zh-CN": "组织、组织成员与岗位",
+          "zh-TW": "組織、組織成員與崗位",
+          "ja": "組織、組織のメンバー、職位",
+          "ar": "المؤسسات وأعضاؤها ومناصبها",
+          "fr": "Les organisations, leurs membres et leurs postes",
+          "de": "Organisationen, ihre Mitglieder und Positionen",
+          "it": "Le organizzazioni, i loro membri e le posizioni"
+        }
+      }
+    ]
+  }
+}

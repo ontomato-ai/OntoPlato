@@ -31,6 +31,7 @@ import usageSource from "../../../../../packages/platform-admin/resources/builti
 import usageHtml from "../../../../../packages/platform-admin/resources/builtin-panels/model-usage/panel.html?raw";
 import usageModule from "../../../../../packages/platform-admin/resources/builtin-panels/model-usage/panel.mjs?raw";
 import {
+  humanIntents,
   installPlatform,
   leaveFrame,
   mountPlatformPage,
@@ -169,6 +170,8 @@ async function openBuiltPanel(
   handlers: {
     read: (request: ProductPanelReadRequest) => Response;
     readOperation?: (body: Record<string, unknown>) => Response;
+    /** Node's coordinator for the reader's writes (`humanIntents`). */
+    intents?: (sent: Sent) => Response | undefined;
   },
 ) {
   const router = createRouter({
@@ -238,7 +241,7 @@ async function openBuiltPanel(
     if (path === "/api/product-panels/page-skill") {
       return Response.json({ pageKey: use.pageKey, applicationId: appId, useId: use.id, panelId: use.panelId, skills: [] });
     }
-    return nothingAt(sent);
+    return handlers.intents?.(sent) ?? nothingAt(sent);
   }, router);
 
   useApplicationCatalog().applications.value = [{
@@ -266,6 +269,13 @@ async function openBuiltPanel(
 }
 
 describe("built-in model panels", () => {
+  it("keeps many providers inside the page with the provider list scrolling in the sidebar", () => {
+    const css = connectionsHtml.match(/<style[^>]*>([\s\S]*?)<\/style>/)?.[1] ?? "";
+    expect(css).toMatch(/\.mc-page\s*\{[^}]*height:\s*100%;[^}]*overflow:\s*hidden;/s);
+    expect(css).toMatch(/\.mc-connections-list\s*\{[^}]*flex:\s*1 1 auto;[^}]*min-height:\s*0;[^}]*overflow:\s*hidden;/s);
+    expect(connectionsHtml).toMatch(/<projection\s+[^>]*slot="connections"[^>]*class="mc-connections-list"/s);
+  });
+
   it("mounts the model connections panel with a blank password input, tests a model row, and discovers models", async () => {
     const readOps: Record<string, unknown>[] = [];
     await openBuiltPanel(connectionsUse, builtConnections, {
@@ -555,6 +565,168 @@ describe("built-in model panels", () => {
     });
   });
 
+  /*
+   * The provider's models are a list read from the selected provider (`models`, rows of `platform:ModelEntry`). Deleting
+   * one from its row, the owner names that type among the ones whose lists follow the write; the list is then read again
+   * from the owner and the deleted row leaves without the page being refreshed (reported 2026-12-08: the row stayed).
+   */
+  it("reads the provider's model list again once a row's delete returns, so the deleted model leaves", async () => {
+    const model = (primaryKey: string) => ({
+      primaryKey, className: MODEL_ENTRY, label: primaryKey,
+      fields: { nameParts: [primaryKey], type: "chat", typeLabel: "Chat", specs: { kind: "json", value: { text: "128K", capabilities: [] } } },
+    });
+    let models = ["gpt-4o", "gpt-4.1"];
+    let modelReads = 0;
+    await openBuiltPanel(connectionsUse, builtConnections, {
+      read(request) {
+        const slot = request.memberPath.at(-1)!.member;
+        if ("operations" in request && request.operations) {
+          return Response.json({
+            status: "ready",
+            value: slot === "modelsList"
+              ? {
+                  deleteModel: {
+                    kind: "action", handlerRef: DELETE_MODEL_ENTRY, label: "Delete", effect: "write",
+                    target: { source: "row" }, inputSchema: {}, resultSchema: {}, batch: false,
+                  },
+                }
+              : {},
+          });
+        }
+        if (slot === "connections") {
+          return Response.json({ status: "ready", value: [{ primaryKey: "openai-main", label: "openai-main", fields: {} }] });
+        }
+        if (slot === "modelsList") {
+          modelReads += 1;
+          return Response.json({
+            status: "ready",
+            value: models.map(model),
+            rowOperations: Object.fromEntries(models.map((name) => [`${MODEL_ENTRY}:${name}`, { deleteModel: { available: true } }])),
+          });
+        }
+        return Response.json({ status: "empty" });
+      },
+      // The owner's delete as `modelEntries.delete` answers it: the entry removed, and the types whose lists follow.
+      intents: humanIntents((_operationId, { target }) => {
+        if (target?.kind !== "object") throw new Error("A model's delete names the model it deletes");
+        const removed = { objectType: MODEL_ENTRY, primaryKey: target.primaryKey };
+        models = models.filter((name) => name !== removed.primaryKey);
+        return {
+          kind: "success", data: {},
+          affected: { objects: [removed], objectTypes: [MODEL_CONNECTION, MODEL_ENTRY, MODEL_USAGE], removed: [removed] },
+        };
+      }),
+    });
+
+    const rowNames = () => [...document.querySelectorAll<HTMLElement>("tr[data-row-item='true']")]
+      .map((row) => row.textContent ?? "");
+    const deleteButton = await vi.waitFor(() => {
+      const row = [...document.querySelectorAll<HTMLElement>("tr[data-row-item='true']")]
+        .find((item) => item.textContent?.includes("gpt-4o"));
+      const button = row?.querySelector<HTMLButtonElement>('[data-operation="deleteModel"]');
+      if (!button || button.disabled) throw new Error("The row's delete is not ready");
+      return button;
+    });
+    expect(rowNames()).toHaveLength(2);
+    const readsBefore = modelReads;
+    deleteButton.click();
+
+    await vi.waitFor(() => expect(models).toEqual(["gpt-4.1"]));
+    await vi.waitFor(() => {
+      expect(modelReads).toBeGreaterThan(readsBefore);
+      expect(rowNames()).toHaveLength(1);
+    });
+    expect(rowNames()[0]).toContain("gpt-4.1");
+  });
+
+  /*
+   * The provider's header is the provider's own record: "· N models", and the `modelCount` and `existingModelIds` outputs
+   * the model fetch marks added models by. A model's delete names the provider it belongs to among the objects it
+   * changed, so the header is read again and the fetch no longer offers the deleted model as added (reported
+   * 2026-12-08: the header kept the old count and the fetch still marked the deleted model).
+   */
+  it("reads the provider's own record again once a model's delete names it, so its count and added models follow", async () => {
+    const model = (primaryKey: string) => ({
+      primaryKey, className: MODEL_ENTRY, label: primaryKey,
+      fields: { nameParts: [primaryKey], type: "chat", typeLabel: "Chat", specs: { kind: "json", value: { text: "128K", capabilities: [] } } },
+    });
+    const action = (handlerRef: string, effect: "read" | "write", target: Record<string, unknown>) => ({
+      kind: "action", handlerRef, label: handlerRef, effect, target, inputSchema: {}, resultSchema: {}, batch: false,
+    });
+    let models = ["gpt-4o", "gpt-4.1"];
+    await openBuiltPanel(connectionsUse, builtConnections, {
+      read(request) {
+        const slot = request.memberPath.at(-1)!.member;
+        if ("operations" in request && request.operations) {
+          const value = slot === "modelsList" ? { deleteModel: action(DELETE_MODEL_ENTRY, "write", { source: "row" }) }
+            : slot === "discoverModels" ? { discover: action(DISCOVER_MODEL_CONNECTION, "read", { source: "none" }) }
+            : {};
+          return Response.json({ status: "ready", value });
+        }
+        if (slot === "connections") {
+          return Response.json({ status: "ready", value: [{ primaryKey: "openai-main", label: "openai-main", fields: {} }] });
+        }
+        if (slot === "connectionHeader") {
+          return Response.json({
+            status: "ready",
+            value: {
+              primaryKey: "openai-main", label: "openai-main", subtitle: `OpenAI · ${models.length} models`, fields: {},
+              outputs: { provider: "openai", supportsEmbeddings: true, modelCount: models.length, existingModelIds: JSON.stringify(models) },
+            },
+          });
+        }
+        if (slot === "modelsList") {
+          return Response.json({
+            status: "ready",
+            value: models.map(model),
+            rowOperations: Object.fromEntries(models.map((name) => [`${MODEL_ENTRY}:${name}`, { deleteModel: { available: true } }])),
+          });
+        }
+        return Response.json({ status: "empty" });
+      },
+      readOperation: () => Response.json({ kind: "json", value: { models: [{ id: "gpt-4o" }, { id: "gpt-4.1" }] } }),
+      // The owner's delete as `modelEntries.delete` answers it: the entry removed, and the provider it belonged to.
+      intents: humanIntents((_operationId, { target }) => {
+        if (target?.kind !== "object") throw new Error("A model's delete names the model it deletes");
+        const removed = { objectType: MODEL_ENTRY, primaryKey: target.primaryKey };
+        models = models.filter((name) => name !== removed.primaryKey);
+        return {
+          kind: "success", data: {},
+          affected: {
+            objects: [removed, { objectType: MODEL_CONNECTION, primaryKey: "openai-main" }],
+            objectTypes: [MODEL_CONNECTION, MODEL_ENTRY, MODEL_USAGE],
+            removed: [removed],
+          },
+        };
+      }),
+    });
+
+    const deleteButton = await vi.waitFor(() => {
+      expect(document.body.textContent).toContain("OpenAI · 2 models");
+      const row = [...document.querySelectorAll<HTMLElement>("tr[data-row-item='true']")]
+        .find((item) => item.textContent?.includes("gpt-4o"));
+      const button = row?.querySelector<HTMLButtonElement>('[data-operation="deleteModel"]');
+      if (!button || button.disabled) throw new Error("The row's delete is not ready");
+      return button;
+    });
+    deleteButton.click();
+
+    await vi.waitFor(() => {
+      expect(models).toEqual(["gpt-4.1"]);
+      expect(document.body.textContent).toContain("OpenAI · 1 models");
+    });
+    [...document.querySelectorAll<HTMLButtonElement>("button")]
+      .find((button) => button.textContent?.trim() === "Fetch model list")!.click();
+    const added = (id: string) => [...document.querySelectorAll<HTMLElement>(".mc-discover-row")]
+      .find((row) => row.querySelector(".mc-discover-name")?.textContent?.trim() === id)
+      ?.querySelector(".mc-discover-added") ?? null;
+    await vi.waitFor(() => {
+      expect(added("gpt-4.1")).not.toBeNull();
+      expect(document.querySelectorAll(".mc-discover-row")).toHaveLength(2);
+    });
+    expect(added("gpt-4o")).toBeNull();
+  });
+
   it("mounts model-usage panel, shows domain defaults, vector rebuild banner/button from owner outputs, and agent usages", async () => {
     await openBuiltPanel(usageUse, builtUsage, {
       read(request) {
@@ -697,5 +869,122 @@ describe("built-in model panels", () => {
     const rebuildBtn = [...document.querySelectorAll<HTMLButtonElement>("button")]
       .find((button) => button.textContent?.trim() === "Rebuild vectors");
     expect(rebuildBtn).toBeDefined();
+  });
+
+  it("refreshes model-connections header and list after connectionForm save via owner affected without manual refreshObjects", async () => {
+    let baseUrl = "https://api.openai.com/v1";
+    let headerReads = 0;
+    let modelsReads = 0;
+
+    await openBuiltPanel(connectionsUse, builtConnections, {
+      read(request) {
+        const slot = request.memberPath.at(-1)!.member;
+        if ("operations" in request && request.operations) {
+          if (slot === "connectionForm") {
+            return Response.json({
+              status: "ready",
+              value: {
+                save: {
+                  kind: "form.save",
+                  handlerRef: `${MODEL_CONNECTION}.save`,
+                  label: "Save connection",
+                  effect: "write",
+                  target: { source: "input", input: "target" },
+                  inputSchema: {},
+                  resultSchema: {},
+                  batch: false,
+                },
+              },
+            });
+          }
+          return Response.json({ status: "ready", value: {} });
+        }
+        if (slot === "connections") {
+          return Response.json({
+            status: "ready",
+            value: [{ primaryKey: "openai-main", label: "openai-main", subtitle: baseUrl, fields: {} }],
+          });
+        }
+        if (slot === "connectionHeader") {
+          headerReads += 1;
+          return Response.json({
+            status: "ready",
+            value: {
+              primaryKey: "openai-main",
+              label: "openai-main",
+              subtitle: `OpenAI · ${baseUrl}`,
+              fields: {},
+              outputs: { provider: "openai", supportsEmbeddings: true, modelCount: 1, existingModelIds: '["gpt-4o"]' },
+            },
+          });
+        }
+        if (slot === "connectionForm") {
+          return Response.json({
+            status: "ready",
+            value: {
+              values: { baseUrl },
+              fields: [
+                {
+                  path: "/baseUrl",
+                  label: "Base URL",
+                  required: true,
+                  readOnly: false,
+                  valueSchema: { type: "string" },
+                  control: { kind: "text" },
+                },
+              ],
+              errors: [],
+              save: { method: "POST", path: "/api/data-query/model-settings/save", bodySchema: {} },
+            },
+          });
+        }
+        if (slot === "modelsList") {
+          modelsReads += 1;
+          return Response.json({ status: "ready", value: [] });
+        }
+        return Response.json({ status: "empty" });
+      },
+      intents: humanIntents((operationId, call) => {
+        if (operationId !== "connectionForm.save") throw new Error(`Unexpected operation ${operationId}`);
+        const values = (call.input as { values?: { baseUrl?: string } }).values;
+        baseUrl = values?.baseUrl ?? baseUrl;
+        return {
+          kind: "success",
+          data: { id: "openai-main" },
+          affected: {
+            objects: [{ objectType: MODEL_CONNECTION, primaryKey: "openai-main" }],
+            objectTypes: [MODEL_CONNECTION, MODEL_ENTRY, MODEL_USAGE],
+          },
+        };
+      }),
+    });
+
+    const urlInput = await vi.waitFor(() => {
+      expect(document.body.textContent).toContain("OpenAI · https://api.openai.com/v1");
+      const input = document.querySelector<HTMLInputElement>('[data-field="/baseUrl"] input');
+      if (!input) throw new Error("baseUrl input not mounted");
+      return input;
+    });
+    const headerReadsBefore = headerReads;
+    const modelsReadsBefore = modelsReads;
+
+    urlInput.value = "https://proxy.example.com/v1";
+    urlInput.dispatchEvent(new Event("input", { bubbles: true }));
+    urlInput.dispatchEvent(new Event("change", { bubbles: true }));
+
+    const saveBtn = await vi.waitFor(() => {
+      const btn = [...document.querySelectorAll<HTMLButtonElement>("button")]
+        .find((button) => button.textContent?.trim() === "Save" && !button.disabled);
+      if (!btn) throw new Error("Save button not enabled");
+      return btn;
+    });
+    saveBtn.click();
+
+    await vi.waitFor(() => {
+      expect(document.body.textContent).toContain("OpenAI · https://proxy.example.com/v1");
+    });
+    // Platform affected refreshed header and modelsList once each (no duplicate manual refreshObjects).
+    expect(headerReads - headerReadsBefore).toBe(1);
+    expect(modelsReads - modelsReadsBefore).toBe(1);
   });
 });

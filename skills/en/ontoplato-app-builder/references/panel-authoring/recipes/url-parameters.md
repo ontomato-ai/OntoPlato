@@ -8,7 +8,7 @@
 
 ## Build flat URLs with `panelAddress`
 
-Confirm the destination entry's registered `path` with `node <this-skill>/scripts/ontomato.mjs panel uses <app-id>`, then construct addresses using `panelAddress(path, state)` from `@ontomato/sdk/panel`:
+Take the destination entry's `path` from the `panelUses` in this application's `application.json` (see [Application source](../../../GUIDE.md#application-source)); `panel uses <app-id>` lists only the entries the caller can open. Construct addresses using `panelAddress(path, state)` from `@ontomato/sdk/panel`:
 
 ```js
 import { panelAddress, usePanelContext } from "@ontomato/sdk/panel";
@@ -23,13 +23,4 @@ await navigate(panelAddress("/ontology/map", {
 }));
 ```
 
-| State type / scope | Flat query encoding | Example |
-| --- | --- | --- |
-| Scalar (`string`, `number`, `boolean`) | `<name>=<value>` (omitted when empty or default) | `?tab=entries&sort=updated` |
-| Single-type `object` | `<name>=<primaryKey>` | `?selected=my-app` |
-| Multi-type `object-union` | `<name>=<className>~<primaryKey>` | `?selected=platform:ObjectType~Student` |
-| `child-object` | `<name>=<parentPk>~<childPk>` (or `<parentType>~<parentPk>~<childPk>`) | `?field=Student~name` |
-| `list` | Repeated `<name>` parameters | `?tag=a&tag=b` |
-| Application frame `deepLink` field | `frame.<name>=<value>` | `?frame.term=2026-fall` |
-
-Shell-reserved query parameters (`standalone`, `from`) and `frame.*` parameters are preserved automatically by `panelAddress`; never use them as panel state names. See [State in an address](../RUNTIME.md#state-in-an-address) and the [object reference shapes table](../RUNTIME.md#object-reference-shapes-quick-reference).
+Each `deepLink: true` field becomes its own flat query parameter; the encoding for each state type is in [State in an address](../RUNTIME.md#state-in-an-address). `panelAddress` preserves the shell-reserved query parameters (`standalone`, `from`) and `frame.*` parameters; never use them as panel state names.

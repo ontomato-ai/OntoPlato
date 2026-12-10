@@ -1,0 +1,49 @@
+name: Documentation reminder request
+
+on:
+  pull_request:
+    branches: ["develop", "release/*", "main"]
+    types: [opened, reopened, synchronize, edited]
+    paths:
+      - ".env.example"
+      - "apps/**/.env.example"
+      - "deploy/**"
+      - "**/*compose*.yml"
+      - "**/*compose*.yaml"
+      - "docker/gateway/**"
+      - "apps/**/src/config.ts"
+      - "apps/**/src/env.ts"
+      - "apps/agent-runtime/src/application.ts"
+      - "apps/agent-runtime/src/database.ts"
+      - "**/application*.yml"
+      - "**/application*.yaml"
+      - "**/application.properties"
+      - "packages/workbench-server/src/config/**"
+      - "packages/workbench-server/src/api/**"
+      - "packages/agent-runtime/src/*http.ts"
+      - "packages/agent-runtime/gateway/server.py"
+      - "apps/praxis/src/server.ts"
+      - "**/*Controller.java"
+      - "**/openapi*"
+      - "packages/contracts/**"
+      - "packages/data-adapters/**"
+      - "**/dataAdapter/**"
+      - "**/identity/spi/**"
+
+permissions: {}
+
+jobs:
+  request:
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    steps:
+      - name: Record the pull request number
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: printf '%s\n' "$PR_NUMBER" > pr-number.txt
+
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: docs-reminder-request
+          path: pr-number.txt
+          retention-days: 1

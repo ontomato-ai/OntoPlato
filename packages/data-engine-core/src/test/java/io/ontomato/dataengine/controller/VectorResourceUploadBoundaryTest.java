@@ -45,11 +45,14 @@ import org.springframework.web.server.ResponseStatusException;
 class VectorResourceUploadBoundaryTest {
 
 	private static final JSONObject LIVE_GRANT = JSONObject.of(
-			"domainId", "d1", "purpose", "action-execution", "classNames", List.of("/Doc"));
+			"domainId", "d1", "purpose", "action-execution",
+			"classScopeMode", QueryGrantService.SCOPE_CALLER,
+			"classNames", List.of(), "writeClassNames", List.of("/Doc"));
 	private static final JSONObject SANDBOX_GRANT = JSONObject.of(
 			"domainId", "d1", "purpose", "action-execution",
 			"executionKind", "action-trial", "contextId", "sb-1", "sandboxId", "sb-1",
-			"classNames", List.of("/Doc"));
+			"classScopeMode", QueryGrantService.SCOPE_RESTRICTED,
+			"classNames", List.of("/Doc"), "writeClassNames", List.of("/Doc"));
 
 	@AfterEach
 	void cleanup() {
@@ -155,6 +158,7 @@ class VectorResourceUploadBoundaryTest {
 		var sandboxAdapter = mock(DataAdapter.class);
 		var config = new BusinessConfig();
 
+		when(rules.adapterView(org.mockito.ArgumentMatchers.anyString())).thenCallRealMethod();
 		when(rules.query("d1")).thenReturn(Map.of("classDef", List.of(docClass)));
 		when(configs.get("d1")).thenReturn(config);
 		when(registry.create(config, null)).thenReturn(adapter);

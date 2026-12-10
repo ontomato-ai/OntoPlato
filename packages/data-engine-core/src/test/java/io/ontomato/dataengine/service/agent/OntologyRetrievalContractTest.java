@@ -1,5 +1,10 @@
 package io.ontomato.dataengine.service.agent;
 
+import io.ontomato.dataengine.episteme.EpistemeReadService;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
+import io.ontomato.dataengine.service.sys.UserPermissionSvc;
+import io.ontomato.dataengine.service.sys.impl.MemberSubjectAttributeLookup;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -9,7 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.alibaba.fastjson2.*;
 import com.sun.net.httpserver.HttpServer;
 import io.ontomato.dataengine.controller.*;
-import io.ontomato.dataengine.schedules.ScheduleIdentity;
+import io.ontomato.dataengine.service.identity.ScheduleIdentity;
 import io.ontomato.dataengine.service.*;
 import io.ontomato.dataengine.service.agent.AgentHttpException;
 import io.ontomato.dataengine.service.sys.bean.permission.FieldPermission;
@@ -43,7 +48,7 @@ class OntologyRetrievalContractTest {
   OntologyQueryService ontology;
   QueryOutputService outputs;
   UserDataPermission permission, executorPermission;
-  IdentityService identity;
+  SaTokenIdentityService identity;
   MockMvc http;
   HttpServer server;
   AgentRuntimeClient runtime;
@@ -172,7 +177,7 @@ class OntologyRetrievalContractTest {
             "http://127.0.0.1:" + server.getAddress().getPort(),
             "fixture-host",
             "http://ontology.fixture");
-    identity = mock(IdentityService.class);
+    identity = mock(SaTokenIdentityService.class);
     var user = new QueryAccessService.GrantUser(owner.userId(), owner.domainId());
     when(identity.getCurrentCredentialExpiresAt()).thenReturn(null);
     when(identity.getCurrentUser()).thenReturn(user);
@@ -181,7 +186,7 @@ class OntologyRetrievalContractTest {
     fields.getVisibleFields().addAll(List.of("value", "count"));
     permission.addFieldPermission(fields);
     when(identity.getCurrentUserDataPermission()).thenReturn(permission);
-    var lookup = mock(DataPermissionLookup.class);
+    var lookup = mock(UserPermissionSvc.class);
     when(lookup.getDataPermission(executor.getId(), owner.domainId())).thenAnswer(call -> executorPermission);
     var queries = new QueryAccessService(identity, lookup, grants);
     authorization = new OntologyAgentAccess(queries, identity, grants, store);
@@ -209,7 +214,7 @@ class OntologyRetrievalContractTest {
             outputs,
             jobs,
             quality,
-            authorization, results, mock(AgentChannelRuns.class), changes, retrieverAccess);
+            authorization, results, mock(AgentChannelRuns.class), changes, retrieverAccess, mock(EpistemeReadService.class));
     var host =
         new OntologyAgentHost(
             store,
@@ -321,8 +326,8 @@ class OntologyRetrievalContractTest {
   private String classScopeCaller(List<String> classes, boolean fixedExecutor) {
     String caller = id();
     store.openCaller(caller, owner, JSONObject.of("classNames", classes, "continuationIds", List.of(),
-        "recentUserMessages", List.of("Original user words"), "deadlineAt", Instant.now().plusSeconds(60).toString(),
-        "executionUserId", fixedExecutor ? executor.getId() : null));
+        "recentUserMessages", List.of("Original user words"),
+        "executionUserId", fixedExecutor ? executor.getId() : null), null);
     return caller;
   }
 
@@ -522,9 +527,7 @@ class OntologyRetrievalContractTest {
             "classNames",
             List.of("/sales"),
             "continuationIds",
-            List.of(),
-            "deadlineAt",
-            Instant.now().plusSeconds(60).toString());
+            List.of());
     http.perform(
             post("/ontology/retrieval-callers")
                 .header("tk", "fixture-user")
@@ -637,7 +640,7 @@ class OntologyRetrievalContractTest {
   void explicitCancellationIsObservedStoppedAndEndsTheBusinessProjection() throws Exception {
     String caller = id();
     store.openCaller(caller, owner, JSONObject.of("classNames", List.of(), "continuationIds", List.of(),
-        "deadlineAt", Instant.now().plusSeconds(60).toString(), "recentUserMessages", List.of()));
+        "recentUserMessages", List.of()), null);
     String retrievalId = id();
     String run = postJson("/ontology/retrievals", retrievalId, Map.of("question", "Sales?"), caller).getString("runtimeRunId");
     // Explicit host cancellation is distinct from the parent finishing naturally.
@@ -668,9 +671,8 @@ class OntologyRetrievalContractTest {
                     "classNames",
                     List.of(),
                     "continuationIds",
-                    List.of(),
-                    "deadlineAt",
-                    Instant.now().plusSeconds(60).toString())));
+                    List.of()),
+                null));
     String retrievalId = id();
     var first = postJson("/ontology/retrievals", retrievalId, Map.of("question", "Sales?"), null);
     String run = first.getString("runtimeRunId");
@@ -869,7 +871,7 @@ class OntologyRetrievalContractTest {
     permission.addFieldPermission(payroll);
     String caller = id();
     store.openCaller(caller, owner, JSONObject.of("classNames", List.of("/sales"),
-        "continuationIds", List.of(), "deadlineAt", Instant.now().plusSeconds(60).toString()));
+        "continuationIds", List.of()), null);
     var run = postJson("/ontology/retrievals/skill-runs", id(), Map.of("question", "Sales?"), caller);
     var definitions = List.<Map<String, Object>>of(
         JSONObject.of("className", "/sales", "attrs", JSONArray.of(JSONObject.of("name", "value", "enable", true))),
@@ -886,7 +888,7 @@ class OntologyRetrievalContractTest {
         "data", JSONArray.of(JSONObject.of("answer", JSONArray.of(JSONObject.of("value", 9))))));
     var ontology = new OntologyQueryService(admin, engine, null, null);
     org.springframework.test.util.ReflectionTestUtils.setField(ontology, "grants", grants);
-    org.springframework.test.util.ReflectionTestUtils.setField(retrieval, "outputs", new QueryOutputService(null, null, ontology, null, new io.ontomato.dataengine.service.SubjectValueResolver(org.mockito.Mockito.mock(io.ontomato.dataengine.service.SubjectAttributeLookup.class))));
+    org.springframework.test.util.ReflectionTestUtils.setField(retrieval, "outputs", new QueryOutputService(null, null, ontology, null, new io.ontomato.dataengine.service.SubjectValueResolver(org.mockito.Mockito.mock(io.ontomato.dataengine.service.sys.impl.MemberSubjectAttributeLookup.class))));
     var preparation = JSONObject.of("title", "Sales", "question", "Sales?", "recipe", JSONObject.of("kind", "files",
         "files", JSONArray.of(JSONObject.of("path", "query.json", "content", query.toJSONString())),
         "parameters", new JSONObject(), "columnLabels", JSONObject.of("value", "Value")),
@@ -915,9 +917,9 @@ class OntologyRetrievalContractTest {
     var visible = new io.ontomato.dataengine.service.sys.bean.permission.FieldPermission("/sales");
     visible.getVisibleFields().add("value");
     executorPermission.addFieldPermission(visible);
-    var lookup = mock(DataPermissionLookup.class);
+    var lookup = mock(UserPermissionSvc.class);
     when(lookup.getDataPermission(executor.getId(), owner.domainId())).thenReturn(executorPermission);
-    var identity = mock(IdentityService.class);
+    var identity = mock(SaTokenIdentityService.class);
     when(identity.getCurrentUser()).thenReturn(executor);
     when(identity.getCurrentUserDataPermission()).thenReturn(executorPermission);
     var queries = new QueryAccessService(identity, lookup, grants);
@@ -956,7 +958,7 @@ class OntologyRetrievalContractTest {
       return Map.of("data", List.of(Map.of("answer", rows)));
     });
     org.springframework.test.util.ReflectionTestUtils.setField(retrieval, "outputs", new QueryOutputService(null, null, engine, null,
-        new SubjectValueResolver(mock(SubjectAttributeLookup.class))));
+        new SubjectValueResolver(mock(MemberSubjectAttributeLookup.class))));
 
     var vContext = new OntologyAgentAccess.Context(executorOwner,
         new QueryAccessService.Access(executor, executorPermission, null, null, null, List.of("/sales")),
@@ -971,7 +973,7 @@ class OntologyRetrievalContractTest {
     String caller = id(), session = id(), run = id(), output = id();
     long deadline = Instant.now().plusSeconds(300).toEpochMilli();
     store.openCaller(caller, owner, JSONObject.of("executionUserId", executor.getId(), "classNames", List.of("/sales"),
-        "continuationIds", List.of(), "recentUserMessages", JSONArray.of("U original words"), "deadlineAt", Instant.ofEpochMilli(deadline).toString()));
+        "continuationIds", List.of(), "recentUserMessages", JSONArray.of("U original words")), deadline);
     var selected = new QueryAccessService.Access(executor, executorPermission, null, null, deadline, List.of("/sales"),
         ExecutionTarget.LIVE, executor.getId(), owner.userId());
     var context = new OntologyAgentAccess.Context(owner, selected, null, null, "en", deadline, caller, executor.getId());
@@ -1165,6 +1167,42 @@ class OntologyRetrievalContractTest {
     assertNull(store.run(retrievalId, run, owner).getString("pending_change_kind"));
     verify(runtimeMock).json(eq(owner.domainId()), eq(run), eq("/v1/channel/runs/" + run + "/changed"),
         eq("POST"), eq(JSONObject.of("kind", "delivery")), isNull());
+  }
+
+  @Test
+  void nullCallerDeadlineUpgradesExistingNotNullColumnAndGrantsRetrieverItsFullBudget() throws Exception {
+    store.update("ALTER TABLE ontology_retrieval_callers ALTER COLUMN deadline SET NOT NULL");
+    store.initialize();
+    String caller = id();
+    store.openCaller(caller, owner, JSONObject.of("classNames", List.of("/sales"),
+        "continuationIds", List.of(), "recentUserMessages", List.of()), null);
+    assertNull(store.caller(caller, owner, false).get("deadline"));
+
+    String retrievalId = id(), run = id();
+    var input = JSONObject.of("role", "user", "content", "Sales?", "timestamp", 1);
+    inputs.computeIfAbsent(retrievalId, ignored -> new JSONArray()).add(JSONObject.of("id", run, "message", input));
+    var unboundedContext = new OntologyAgentAccess.Context(
+        owner,
+        new QueryAccessService.Access(new QueryAccessService.GrantUser(owner.userId(), owner.domainId()), permission, null, null, null, List.of()),
+        "fixture-user", null, "en", null, caller);
+    long before = System.currentTimeMillis();
+    retrieval.prepareRun(retrievalId, run, input, run, JSONObject.of("timeoutSeconds", 600), caller, unboundedContext, "live");
+    long runDeadline = Instant.parse(store.run(retrievalId, run, owner).getString("deadline")).toEpochMilli();
+    assertTrue(runDeadline >= before + 590_000L && runDeadline <= System.currentTimeMillis() + 605_000L,
+        "Retriever admitted under a null-deadline caller scope must keep its full 600s budget, got delta=" + (runDeadline - before));
+
+    // When the caller's own credential has a shorter expiry, it still bounds the retriever deadline.
+    String cappedRetrieval = id(), cappedRun = id();
+    inputs.computeIfAbsent(cappedRetrieval, ignored -> new JSONArray()).add(JSONObject.of("id", cappedRun, "message", input));
+    long credentialExpiry = System.currentTimeMillis() + 60_000L;
+    var cappedContext = new OntologyAgentAccess.Context(
+        owner,
+        new QueryAccessService.Access(new QueryAccessService.GrantUser(owner.userId(), owner.domainId()), permission, null, null, credentialExpiry, List.of()),
+        "fixture-user", null, "en", credentialExpiry, caller);
+    retrieval.prepareRun(cappedRetrieval, cappedRun, input, cappedRun, JSONObject.of("timeoutSeconds", 600), caller, cappedContext, "live");
+    long cappedDeadline = Instant.parse(store.run(cappedRetrieval, cappedRun, owner).getString("deadline")).toEpochMilli();
+    assertTrue(cappedDeadline <= credentialExpiry + 1_000L,
+        "Short credential expiry must still cap retriever deadline");
   }
 
   @AfterEach

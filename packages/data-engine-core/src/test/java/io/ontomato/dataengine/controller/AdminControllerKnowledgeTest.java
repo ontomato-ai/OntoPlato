@@ -23,7 +23,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.dao.KnowledgeEntity;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.KnowledgeService;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.agent.PendingKnowledgeService;
@@ -42,10 +42,10 @@ class AdminControllerKnowledgeTest {
 
 	@BeforeEach
 	void wire() {
-		IdentityService identityService = mock(IdentityService.class);
+		SaTokenIdentityService identityService = mock(SaTokenIdentityService.class);
 		when(identityService.getCurrentUser()).thenReturn(user);
 		GenericApplicationContext context = new GenericApplicationContext();
-		context.registerBean(IdentityService.class, () -> identityService);
+		context.registerBean(SaTokenIdentityService.class, () -> identityService);
 		context.refresh();
 		new SpringBeanUtil().setApplicationContext(context);
 

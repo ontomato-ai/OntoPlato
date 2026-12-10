@@ -1,5 +1,4 @@
 export { workbenchI18n, type SupportedLocale, type WorkbenchLanguage } from "./i18n";
-export type { WorkbenchAuthHost } from "./utils/auth";
 export { installWorkbenchContent, type WorkbenchContent } from "./content";
 export {
   ApiRequestError,
@@ -15,7 +14,7 @@ export {
 } from "./utils/api";
 export { apiUrl } from "./utils/api-base";
 export { fetchWorkbench } from "./utils/browser-events";
-export { installErrorPunctuation, type ErrorPunctuation } from "./utils/error-punctuation";
+export { workbenchAuth } from "./utils/auth";
 export { useLocale } from "./composables/useLocale";
 export {
   OPS_DIAGNOSIS_PERMISSION,
@@ -33,3 +32,9 @@ export {
   useOntologyServiceAccess,
   type OntologyServiceAccess,
 } from "./app/ontology-service";
+export { workbenchLanguageProfile, matchBrowserLocale } from "./language";
+export { SUPPORTED_LOCALES, workbenchMessages } from "./messages";
+export { platformAuth } from "./features/auth/platform";
+export { installWorkbenchGuards } from "./router/guard";
+export { workbenchAdminRedirects } from "./router/admin-routes";
+export { startWorkbenchSessionWatcher } from "./session-watcher";

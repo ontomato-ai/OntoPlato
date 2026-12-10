@@ -1,0 +1,92 @@
+[
+  {
+    "id": "demo-manufacturing-rule-01",
+    "title": "Data Scope and Fictional Data Notice",
+    "text": "All names, objects, and records in this domain are fictional demo data generated with a fixed seed. The snapshot is dated 2026-12-06, with orders from 2026-01-01 through 2026-12-06. December contains only six days; use January-November for full-month comparisons.",
+    "tags": [
+      "Manufacturing Demo",
+      "Measurement Definitions"
+    ]
+  },
+  {
+    "id": "demo-manufacturing-rule-02",
+    "title": "Valid Orders and Management Revenue Measure",
+    "text": "Valid orders have sales_order.status other than \"Canceled\". Sum sales_order.amount for net order value. Delivered order value is a management revenue measure in this demo, not recognized accounting revenue. Amounts are in USD excluding tax.",
+    "tags": [
+      "Manufacturing Demo",
+      "Measurement Definitions"
+    ]
+  },
+  {
+    "id": "demo-manufacturing-rule-03",
+    "title": "Gross Profit and Gross Margin Definitions",
+    "text": "Order gross profit = sales_order.amount - sales_order.cost_amount. Aggregate gross margin = total gross profit on valid orders / total net value on valid orders * 100%. Do not average row-level margins. If net value is zero, gross margin is null or not applicable, not 0%.",
+    "tags": [
+      "Manufacturing Demo",
+      "Measurement Definitions"
+    ]
+  },
+  {
+    "id": "demo-manufacturing-rule-04",
+    "title": "Deduplication Across Order Line Joins",
+    "text": "A sales order can have multiple order_line records. After joining lines, products, or suppliers, count distinct sales_order.id and deduplicate order headers before summing order value. Use line net_amount for product sales.",
+    "tags": [
+      "Manufacturing Demo",
+      "Measurement Definitions"
+    ]
+  },
+  {
+    "id": "demo-manufacturing-rule-05",
+    "title": "Order Delays and Delivery Rate Denominators",
+    "text": "Delivered order delay days = max(actual delivery date - promised date, 0). Late-delivery rate = late delivered orders / all delivered orders. Calculate overdue open orders against the snapshot date; canceled order delay is null. Specify whether the period refers to order dates or promised delivery dates.",
+    "tags": [
+      "Manufacturing Demo",
+      "Measurement Definitions"
+    ]
+  },
+  {
+    "id": "demo-manufacturing-rule-06",
+    "title": "Supplier Receipts and Traceability Limits",
+    "text": "purchase_receipt is at planned purchase receipt level. Average delay can include zero values; an average for late receipts requires delay_days > 0. One primary supplier per product is a simplification. No lot allocations link purchase receipts to sales orders; associations are not causal evidence.",
+    "tags": [
+      "Manufacturing Demo",
+      "Measurement Definitions"
+    ]
+  },
+  {
+    "id": "demo-manufacturing-rule-07",
+    "title": "Available Inventory and Demand Gap",
+    "text": "inventory is a plant-product snapshot dated 2026-12-06. available = on_hand - reserved. Low stock means available < safety_stock; safety gap = safety_stock - available. backlog_qty sums line quantities for In Production and Awaiting Scheduling orders. Since reservations are not mapped to orders, backlog_qty - available is only a screening measure, not confirmed stockout quantity.",
+    "tags": [
+      "Manufacturing Demo",
+      "Measurement Definitions"
+    ]
+  },
+  {
+    "id": "demo-manufacturing-rule-08",
+    "title": "Limits of Transfer Recommendations",
+    "text": "Candidate transfers can use another plant's surplus of the same product where available - safety_stock > 0. Transit times, in-transit stock, lots, transfer costs, and reservation matching are not modeled, so executable quantities cannot be confirmed automatically. Recommendations do not execute by default.",
+    "tags": [
+      "Manufacturing Demo",
+      "Measurement Definitions"
+    ]
+  },
+  {
+    "id": "demo-manufacturing-rule-09",
+    "title": "Alert and Downtime Measures",
+    "text": "Alert count counts device_alert events; equipment count counts distinct device.id; work order count counts distinct work_order.id. These measures are not interchangeable. downtime_hours is recorded on work orders; orders on the same equipment may overlap, so their sum is not non-overlapping plant downtime.",
+    "tags": [
+      "Manufacturing Demo",
+      "Measurement Definitions"
+    ]
+  },
+  {
+    "id": "demo-manufacturing-rule-10",
+    "title": "Maintenance Causes and Action Permissions",
+    "text": "Closed work order root_cause values are fictional maintenance records; open work orders use \"Pending Confirmation\". Cite causes only when supported by evidence. Moving a work order to In Progress is an illustrative state change. Real closure requires actual inspection results; this domain does not invent maintenance conclusions.",
+    "tags": [
+      "Manufacturing Demo",
+      "Action Rules"
+    ]
+  }
+]

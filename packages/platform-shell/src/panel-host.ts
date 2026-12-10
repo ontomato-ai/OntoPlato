@@ -14,8 +14,10 @@ import { onDocumentVisibility } from "@ontomato/foundation-ui/visibility";
 import type { PageContext } from "@ontomato/contracts/page-context";
 import type { ApplicationEntryMenu, CurrentApplicationEntry } from "@ontomato/contracts/product-panels";
 import {
+  applicationPanelAddress,
   panelAddress,
   panelAddressState,
+  parseApplicationPanelAddress,
   presentationAppliesAddress,
   restoredPanelAddressState,
   type PanelCurrentUser,
@@ -28,6 +30,7 @@ import {
   normalizeExternalPanelStatePatch,
   normalizePanelDeepLinkState,
   panelStateValueSchema,
+  type PanelDeepLinkStateValue,
   type PanelObjectIdentity,
   type PanelOperation,
   type PanelThemeOverrides,
@@ -202,8 +205,13 @@ export interface DirectPanelMount {
     | { readonly ok: true; readonly changed: boolean }
     | { readonly ok: false; readonly reason: "cancelled" | "blocked_unsaved" | "skipped_auto"; readonly blockedForms: readonly BlockedUnsavedForm[] }
   >;
+  /** State field names bound to an embedded AgentChat's viewed session (including nested panels). */
+  sessionStateKeys?(): ReadonlySet<string>;
   /** Updates any declared public state fields in place (including non-deepLink fields), without reload or writes. */
-  setState?(patch: Readonly<Record<string, RuntimeJsonValue>>): void;
+  setState?(
+    patch: Readonly<Record<string, RuntimeJsonValue>>,
+    options?: { readonly preserveSessionBinding?: boolean },
+  ): void;
   /** Objects it may show changed: it reads again what it shows of them. */
   refresh(target: PanelObjectIdentity | null, affected?: PanelOperationAffected, operation?: PanelCompletedOperation): void;
   /** Projections it places have newer definitions or changed access: it reads them again. */
@@ -217,6 +225,7 @@ export interface DirectPanelMount {
     readonly panelInstanceId?: string;
     readonly memberInstances?: Readonly<Record<string, string>>;
     readonly entryInstances?: Readonly<Record<string, string>>;
+    readonly formRevisions?: Readonly<Record<string, string>>;
     readonly checkedKeys?: Readonly<Record<string, readonly string[]>>;
   };
   isLoading?(): boolean;
@@ -277,7 +286,10 @@ export interface PanelInstanceView {
     address?: string,
   ): Readonly<Record<string, RuntimeJsonValue>>;
   /** Applies a valid live patch to declared public state in place; an invalid patch is dropped as a whole. */
-  applyState(patch: Readonly<Record<string, RuntimeJsonValue>>): void;
+  applyState(
+    patch: Readonly<Record<string, RuntimeJsonValue>>,
+    options?: { readonly preserveSessionBinding?: boolean },
+  ): void;
   /** Returns the dirty forms whose bound inputs would be changed by the proposed address and/or state patch. */
   blockedForms(next: { address: string; state?: Readonly<Record<string, RuntimeJsonValue>> }): readonly BlockedUnsavedForm[];
   /** Whether the proposed address and patch change a dirty form's bound inputs. */
@@ -288,8 +300,10 @@ export interface PanelInstanceView {
   guardAgentPresentation(
     next: Parameters<PanelInstanceView["blocksNavigation"]>[0],
   ): Promise<{ readonly ok: true } | { readonly ok: false; readonly blockedForms: readonly BlockedUnsavedForm[] }>;
-  /** Applies deep-link overrides before the address reaches a panel with unsaved edits. */
-  presentationAddress(address: string, patch: Readonly<Record<string, RuntimeJsonValue>>): string;
+  /** Rewrites a same-page presentation address to preserve any viewed session binding and (when dirty) deep-link overrides. */
+  presentationAddress(address: string, patch?: Readonly<Record<string, RuntimeJsonValue>>): string;
+  /** Rewrites an application address to preserve any viewed session binding held in this frame panel's `frame.*` state. */
+  framePresentationAddress(address: string): string;
   /** Fills explicit fields on a mounted live form through the form's own editing entry. */
   fillForm(request: FormFillRequestInput): Promise<FormFillOutcome>;
   /** Executes a declared operation or local semantic action through the mounted component's own UI entry. */
@@ -300,6 +314,7 @@ export interface PanelInstanceView {
     readonly panelInstanceId?: string;
     readonly memberInstances?: Readonly<Record<string, string>>;
     readonly entryInstances?: Readonly<Record<string, string>>;
+    readonly formRevisions?: Readonly<Record<string, string>>;
     readonly checkedKeys?: Readonly<Record<string, readonly string[]>>;
   };
   /** True while the panel definition, direct mount, or declared members are still loading. */
@@ -450,8 +465,39 @@ export class PanelPersonalStateReadError extends Error {
   }
 }
 
+/**
+ * Raised when a panel's host or overlay root is detached while its component is still preparing to mount.
+ * This is a normal lifecycle cancellation (tab switch, dialog close, route change), never a runtime or asset failure.
+ */
+export class PanelMountCancelledError extends Error {
+  readonly cancelled = true;
+  constructor(message = "The panel was removed before its component mounted") {
+    super(message);
+    this.name = "PanelMountCancelledError";
+  }
+}
+
+export function isPanelMountCancelledError(failure: unknown): failure is PanelMountCancelledError {
+  return failure instanceof PanelMountCancelledError
+    || (failure instanceof Error && failure.name === "PanelMountCancelledError");
+}
+
 function httpStatusOf(failure: unknown) {
   if (failure instanceof Error && "status" in failure && typeof failure.status === "number") return failure.status;
+}
+
+/**
+ * Distinguishes transient connectivity/gateway interruptions from explicit access refusals (401/403/404) or contract
+ * errors so an already-admitted panel keeps its visible DOM and unsaved draft during brief offline windows.
+ */
+export function isTransientTransportFailure(failure: unknown): boolean {
+  if (failure instanceof TypeError) return true;
+  if (typeof DOMException !== "undefined" && failure instanceof DOMException
+    && (failure.name === "AbortError" || failure.name === "NetworkError")) {
+    return true;
+  }
+  const status = httpStatusOf(failure);
+  return status === 0 || status === 408 || status === 502 || status === 503 || status === 504;
 }
 
 /** What a display receipt says when the panel's page could not read what it shows: the failure, with its HTTP status. */
@@ -466,6 +512,14 @@ export function panelUnavailable(failure: unknown): DisplayLoad {
 
 // The bootstrap script can distinguish browser load failures before the SDK starts and sends its own reports.
 const loading: DisplayLoad = { status: "loading" };
+
+/**
+ * Upper bounds on state/address synchronization within one macrotask turn before the event loop yields.
+ * Vue production builds omit `flushJobs` recursion limits, so a cyclic address/state loop would otherwise hang the
+ * main thread and — if interrupted externally — leave Vue's global scheduler deadlocked for the entire shell.
+ */
+const MAX_ADDRESS_SYNC_BURST = 32;
+const MAX_STATE_REPORT_BURST = 200;
 
 /**
  * Loads one panel instance from its source and keeps it current. The instance is this composable's alone: two
@@ -494,12 +548,18 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
   let instanceAddress = "";
   let adoptedExternalAddress = "";
   let pendingDirectAddress: string | null = null;
-  let pendingLiveState: Readonly<Record<string, RuntimeJsonValue>>[] = [];
+  let pendingLiveState: Array<{
+    readonly patch: Readonly<Record<string, RuntimeJsonValue>>;
+    readonly preserveSessionBinding?: boolean;
+  }> = [];
   let appliedExternalEntry: PanelHostState = {};
   /** Whether the instance's reads may run: not while its page is out of view. */
   let bridgeOpen = true;
   let active = true;
-  let author: ReturnType<Extract<PanelDefinitionMode, { kind: "author" }>["definitions"]["observe"]> | undefined;
+  /** True when a background/foreground recheck of an admitted panel hit a transient transport failure while offline. */
+  let recheckInterrupted = false;
+  type AuthorObserverHandle = ReturnType<Extract<PanelDefinitionMode, { kind: "author" }>["definitions"]["observe"]>;
+  let author: AuthorObserverHandle | undefined;
   const pending = new Map<string, ProductDefinitionRevision>();
   /** Fixed projections reported `forbidden` by the latest snapshot: forced re-read so revoked grants show immediately. */
   const pendingForbiddenProjections = new Set<string>();
@@ -512,6 +572,49 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
   let applying = Promise.resolve();
   let settle: () => void = () => {};
   const ready = new Promise<void>((resolve) => (settle = resolve));
+  let addressSyncBurstCount = 0;
+  let stateReportBurstCount = 0;
+  let burstResetTimer: ReturnType<typeof setTimeout> | null = null;
+  let burstAddresses = new Set<string>();
+  let syncLoopBroken = false;
+  let loopTrippedAddresses: ReadonlySet<string> | null = null;
+
+  function scheduleBurstReset() {
+    if (burstResetTimer !== null) return;
+    burstResetTimer = setTimeout(() => {
+      burstResetTimer = null;
+      addressSyncBurstCount = 0;
+      stateReportBurstCount = 0;
+      burstAddresses = new Set();
+      syncLoopBroken = false;
+    }, 0);
+  }
+
+  function clearBurstReset() {
+    if (burstResetTimer !== null) {
+      clearTimeout(burstResetTimer);
+      burstResetTimer = null;
+    }
+    addressSyncBurstCount = 0;
+    stateReportBurstCount = 0;
+    burstAddresses = new Set();
+  }
+
+  function tripSyncLoop(reason: string, currentAddress?: string) {
+    if (syncLoopBroken) return;
+    if (currentAddress !== undefined) burstAddresses.add(currentAddress);
+    if (address.value) burstAddresses.add(address.value);
+    syncLoopBroken = true;
+    loopTrippedAddresses = new Set(burstAddresses);
+    scheduleBurstReset();
+    endDirect();
+    instanceReady = false;
+    pendingDirectAddress = null;
+    reportFrameFailure({
+      code: PANEL_LOAD_ERROR_CODES.scriptThrew,
+      message: reason,
+    });
+  }
 
   function retryPersonalState() {
     personalStateFailure.value = null;
@@ -528,6 +631,13 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
     displayLoad.value = panelUnavailable(personal ? failure.cause : failure);
   }
 
+  function shouldKeepAdmittedOnRecheckFailure(failure: unknown): boolean {
+    if (!isTransientTransportFailure(failure)) return false;
+    if (!direct.value || displayLoad.value.status !== "ready") return false;
+    recheckInterrupted = true;
+    return true;
+  }
+
   /**
    * Reads what this instance needs: its source and the SDK version its definition names. Whatever fails is reported
    * where the panel would have been — a page that cannot say why it is empty is worse than one that says what it could
@@ -542,8 +652,14 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
       if (port.mode.kind === "author") follow(read);
       // A viewer's panel is reconciled with a short read; the instance does not wait for it.
       else if (read.kind === "registered" && !port.sourceReconciled?.())
-        void port.snapshot(read.panel.id).then(snapshot => { if (active) return reconcileSnapshot(snapshot); })
-          .catch(failure => { if (active) reportPanelUnavailable(failure); });
+        void port.snapshot(read.panel.id).then(snapshot => {
+          if (!active) return;
+          recheckInterrupted = false;
+          return reconcileSnapshot(snapshot);
+        }).catch(failure => {
+          if (!active || shouldKeepAdmittedOnRecheckFailure(failure)) return;
+          reportPanelUnavailable(failure);
+        });
     } catch (failure) {
       if (active) reportPanelUnavailable(failure);
     } finally {
@@ -553,6 +669,8 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
 
   /** Shows a source: its component, run in this document, whether or not its definition carries a module. */
   async function adopt(next: HostedPanelSource) {
+    syncLoopBroken = false;
+    loopTrippedAddresses = null;
     personalStateFailure.value = null;
     error.value = "";
     const requested = requestedState(next.panel) as PanelHostState;
@@ -598,7 +716,7 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
    */
   async function adoptCoded(next: HostedPanelSource, requested: PanelHostState, requestedAddress: string) {
     const initialLive = pendingLiveState.length
-      ? pendingLiveState.splice(0)
+      ? pendingLiveState.splice(0).map((entry) => entry.patch)
       : [...(options.liveState?.() ?? [])];
     const mergedLive = mergeValidPublicStatePatches(next.panel, requested, initialLive);
     const livePatch = mergedLive.applied;
@@ -648,7 +766,7 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
       dropStyle?.();
       dropStyle = undefined;
       disposePreparedAssets();
-      if (!active || source.value !== next) return;
+      if (!active || source.value !== next || isPanelMountCancelledError(failure)) return;
       throw failure;
     }
     if (!active || source.value !== next) {
@@ -671,11 +789,11 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
     if (pendingLiveState.length) {
       const lateLive = pendingLiveState.splice(0);
       let base = mount.publicState();
-      for (const patch of lateLive) {
-        const validated = validatePublicStatePatch(next.panel, patch, base);
+      for (const entry of lateLive) {
+        const validated = validatePublicStatePatch(next.panel, entry.patch, base);
         if (!validated.ok) continue;
-        mount.setState?.(validated.value);
-        base = { ...base, ...validated.value };
+        mount.setState?.(validated.value, entry.preserveSessionBinding ? { preserveSessionBinding: true } : undefined);
+        base = mount.publicState();
       }
     }
     syncExternalEntryState();
@@ -759,11 +877,12 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
     if (shown?.kind === "app-candidate") return JSON.stringify([shown.kind, shown.app.id, shown.app.ref, shown.app.entryId]);
   }
 
-  /** What decides how a source is drawn: its content and declaration, not its revision or identity. */
+  /** What decides how a source is drawn: its content, declaration, candidate projections and assets, not its revision or identity. */
   function definitionOf(shown: HostedPanelSource) {
     return {
       content: shown.panel.content,
       manifest: shown.panel.manifest,
+      ...(shown.kind === "app-candidate" && shown.projections && { projections: shown.projections }),
       ...(shown.applicationAssets && { applicationAssets: shown.applicationAssets }),
     };
   }
@@ -773,7 +892,13 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
    * instance runs — what waited for that (a definition change, a refresh, an address the page moved to) happens now.
    */
   function stateReported(next: PanelHostState, fromAddress: string) {
-    if (fromAddress !== instanceAddress) return;
+    if (syncLoopBroken || fromAddress !== instanceAddress) return;
+    stateReportBurstCount += 1;
+    scheduleBurstReset();
+    if (stateReportBurstCount > MAX_STATE_REPORT_BURST) {
+      tripSyncLoop("Panel state synchronization entered a loop and was stopped", fromAddress);
+      return;
+    }
     if (!instanceReady) {
       instanceReady = true;
       displayLoad.value = { status: "ready" };
@@ -784,6 +909,7 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
       }
       if (source.value && panelAddress(options.address(), requestedState(source.value.panel), source.value.panel.manifest) !== adoptedExternalAddress && syncAddress()) return;
     }
+    if (syncLoopBroken) return;
     const deepLinkOnly = source.value
       ? Object.fromEntries(Object.entries(next).filter(([name]) => source.value!.panel.manifest.state[name]?.deepLink))
       : next;
@@ -792,8 +918,18 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
 
   /** The instance's deep-linkable state changed: the address carries it. */
   function reportState(next: PanelHostState) {
+    const nextAddress = panelAddress(options.address(), next, source.value?.panel.manifest);
+    if (nextAddress !== address.value) {
+      burstAddresses.add(nextAddress);
+      addressSyncBurstCount += 1;
+      scheduleBurstReset();
+      if (addressSyncBurstCount > MAX_ADDRESS_SYNC_BURST) {
+        tripSyncLoop("Panel address synchronization entered a loop and was stopped", nextAddress);
+        return;
+      }
+    }
     state.value = next;
-    address.value = panelAddress(options.address(), next, source.value?.panel.manifest);
+    address.value = nextAddress;
   }
 
   function normalizedAssets(manifest: ApplicationAssetManifest | undefined): ApplicationAssetManifest | undefined {
@@ -857,11 +993,18 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
     return advance(snapshotRevisions(snapshot));
   }
 
-  /** A registered panel and its projections; a candidate has no panel record, only the registered projections it names. */
+  function candidateOwnProjectionIds(shown: HostedPanelSource): ReadonlySet<string> | null {
+    if (shown.kind !== "app-candidate" || !shown.projections) return null;
+    return new Set(Object.keys(shown.projections));
+  }
+
+  /** A registered panel and its projections; a candidate follows only formal projections it does not supply itself. */
   function targetsOf(shown: HostedPanelSource): ProductDefinitionTarget[] {
+    const localProjections = candidateOwnProjectionIds(shown);
+    const projectionIds = [...new Set(projectionIdsOf(shown))].filter(id => !localProjections?.has(id));
     return [
       ...(shown.kind === "registered" ? [{ kind: "panel" as const, id: shown.panel.id }] : []),
-      ...projectionIdsOf(shown).map(id => ({ kind: "projection" as const, id })),
+      ...projectionIds.map(id => ({ kind: "projection" as const, id })),
     ];
   }
 
@@ -882,7 +1025,7 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
         const next = pendingCandidate;
         pendingCandidate = null;
         await adopt(next);
-        author?.replace(targetsOf(next));
+        syncAuthorTargets(next);
         return;
       }
       if (shown.kind === "registered") {
@@ -895,7 +1038,7 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
           pendingAssets = null;
           const next = withReplacedAssets(shown, loaded.panel, loaded.applicationAssets);
           await adopt(next);
-          author?.replace(targetsOf(next));
+          syncAuthorTargets(next);
           if (!active || !instanceReady || dirty.value || source.value !== next) return;
         } else if (pendingAssets !== null) {
           const nextAssets = pendingAssets.manifest;
@@ -907,7 +1050,8 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
       }
       const current = source.value;
       if (!current) return;
-      const projectionIds = new Set(projectionIdsOf(current, true));
+      const localProjections = candidateOwnProjectionIds(current);
+      const projectionIds = new Set(projectionIdsOf(current, true).filter(id => !localProjections?.has(id)));
       const directProjections = new Map<string, { id: string; revision?: number }>();
       for (const revision of pending.values()) {
         if (revision.kind === "projection" && projectionIds.has(revision.id)) {
@@ -922,7 +1066,10 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
       const projections = [...directProjections.values()];
       if (!projections.length) return;
       direct.value?.mount.projectionsChanged(projections);
-    }).catch(failure => { if (active) reportPanelUnavailable(failure); });
+    }).catch(failure => {
+      if (!active || shouldKeepAdmittedOnRecheckFailure(failure)) return;
+      reportPanelUnavailable(failure);
+    });
     return applying;
   }
 
@@ -935,10 +1082,12 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
         checkAssets ? port.applicationAssets!() : Promise.resolve(undefined),
       ]);
       if (!active) return;
+      recheckInterrupted = false;
       if (checkAssets) queueChangedAssets(shown, nextAssets);
       await reconcileSnapshot(snapshot);
     } catch (failure) {
-      if (active) reportPanelUnavailable(failure);
+      if (!active || shouldKeepAdmittedOnRecheckFailure(failure)) return;
+      reportPanelUnavailable(failure);
     }
   }
 
@@ -961,9 +1110,47 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
     }
   }
 
-  /** An author's instance follows its definitions on the document's stream while it is shown, and only then. */
+  /** Keeps an author observer aligned with formal targets; a candidate preview never tears down on stream refusal. */
+  function syncAuthorTargets(shown: HostedPanelSource) {
+    if (!shownToReader() || port.mode.kind !== "author") {
+      author?.close();
+      author = undefined;
+      return;
+    }
+    const targets = targetsOf(shown);
+    if (!targets.length) {
+      author?.close();
+      author = undefined;
+      return;
+    }
+    if (author) {
+      author.replace(targets);
+      return;
+    }
+    let handle: AuthorObserverHandle | undefined;
+    let failedSynchronously = false;
+    const onError = shown.kind === "registered"
+      ? reportPanelUnavailable
+      : () => {
+          // Subscription failure on a preview must not tear down the mounted preview; close only the dead stream observer.
+          if (handle) {
+            if (author === handle) author = undefined;
+            handle.close();
+          } else {
+            failedSynchronously = true;
+          }
+        };
+    handle = port.mode.definitions.observe(targets, advance, onError);
+    if (failedSynchronously) {
+      handle.close();
+    } else {
+      author = handle;
+    }
+  }
+
+  /** An author's instance follows its formal definitions on the document's stream while it is shown, and only then. */
   function follow(shown: HostedPanelSource) {
-    if (shownToReader()) author = port.mode.kind === "author" ? port.mode.definitions.observe(targetsOf(shown), advance, reportPanelUnavailable) : undefined;
+    syncAuthorTargets(shown);
   }
 
   /**
@@ -1007,6 +1194,7 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
         checkAssets ? port.applicationAssets!() : Promise.resolve(undefined),
       ]);
       if (!active || !shownToReader()) return;
+      recheckInterrupted = false;
       if (!current) {
         options.withdrawn?.();
         return;
@@ -1026,7 +1214,8 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
       if (snapshot) await reconcileSnapshot(snapshot);
       else if (assetsChanged) await applyPending();
     } catch (failure) {
-      if (active) reportPanelUnavailable(failure);
+      if (!active || shouldKeepAdmittedOnRecheckFailure(failure)) return;
+      reportPanelUnavailable(failure);
     }
   }
 
@@ -1048,10 +1237,22 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
     const shown = source.value;
     if (visible && shown && shownToReader()) resume(shown);
   });
+  const handleOnline = () => {
+    const shown = source.value;
+    if (!active || !shown || !shownToReader() || !recheckInterrupted) return;
+    if (!bridgeOpen) {
+      void reopen(shown);
+      return;
+    }
+    resume(shown);
+  };
+  if (typeof window !== "undefined") window.addEventListener("online", handleOnline);
   void load();
   onScopeDispose(() => {
     active = false;
+    clearBurstReset();
     stopVisibility();
+    if (typeof window !== "undefined") window.removeEventListener("online", handleOnline);
     author?.close();
   });
 
@@ -1096,11 +1297,12 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
   }
 
   function syncAddress(): boolean {
+    if (syncLoopBroken) return false;
     const shown = source.value;
     if (!shown) return false;
     const requested = panelAddress(options.address(), requestedState(shown.panel), shown.panel.manifest);
     if (error.value !== "" || displayLoad.value.status === "error") {
-      if (requested === address.value) return false;
+      if (requested === address.value || loopTrippedAddresses?.has(requested)) return false;
       if (!direct.value) {
         void adopt(shown).catch(failure => {
           if (active) reportPanelUnavailable(failure);
@@ -1110,13 +1312,11 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
       error.value = "";
       displayLoad.value = { status: "ready" };
       instanceReady = true;
-      tellAddress(requested);
-      return true;
+      return tellAddress(requested);
     }
     if (!instanceReady) return false;
     if (requested === address.value) return false;
-    tellAddress(requested);
-    return true;
+    return tellAddress(requested);
   }
   // Compare `initial` by value like `entryInputs`: a parent re-render returning a fresh object with identical
   // contents (for example `panelAddressState(page.reported)` before `@display-address` propagates) must not
@@ -1128,21 +1328,38 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
   watch(() => JSON.stringify(options.entryInputs?.()), syncExternalEntryState);
 
   /** The instance's address changed outside it: the direct instance hears it as a call. */
-  function tellAddress(next: string) {
+  function tellAddress(next: string): boolean {
+    if (syncLoopBroken) return false;
+    burstAddresses.add(next);
+    addressSyncBurstCount += 1;
+    scheduleBurstReset();
+    if (addressSyncBurstCount > MAX_ADDRESS_SYNC_BURST) {
+      tripSyncLoop("Panel address synchronization entered a loop and was stopped", next);
+      return false;
+    }
     instanceAddress = next;
     address.value = next;
     if (direct.value) direct.value.mount.address(next);
     else pendingDirectAddress = next;
+    return true;
+  }
+
+  function sessionKeys(): ReadonlySet<string> {
+    return direct.value?.mount.sessionStateKeys?.() ?? new Set();
   }
 
   function presentationBaseState(
     manifest: HostedPanelSource["panel"]["manifest"],
     current: Readonly<Record<string, RuntimeJsonValue>>,
     targetAddress: string,
+    excludeSessionBinding = false,
   ): Record<string, RuntimeJsonValue> {
     const wired = new Set(options.wired?.() ?? []);
     const restored = restoredPanelAddressState(targetAddress, manifest);
     for (const name of wired) delete restored[name];
+    if (excludeSessionBinding) {
+      for (const name of sessionKeys()) delete restored[name];
+    }
     return { ...current, ...restored };
   }
 
@@ -1155,7 +1372,7 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
       const current = direct.value?.mount.publicState() ?? state.value;
       const base = targetAddress === undefined
         ? current
-        : presentationBaseState(source.value.panel.manifest, current, targetAddress);
+        : presentationBaseState(source.value.panel.manifest, current, targetAddress, true);
       const normalized = validatePublicStatePatch(source.value.panel, patch, base);
       if (!normalized.ok) throw new TypeError(normalized.message);
       return normalized.value;
@@ -1173,18 +1390,27 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
     next: Parameters<PanelInstanceView["blocksNavigation"]>[0],
     manifest: HostedPanelSource["panel"]["manifest"],
     current: Readonly<Record<string, RuntimeJsonValue>>,
+    excludeSessionBinding = false,
   ) {
     const wired = new Set(options.wired?.() ?? []);
+    const excluded = excludeSessionBinding ? sessionKeys() : new Set<string>();
     const restored = next.address !== address.value && presentationAppliesAddress(
       address.value, next.address, next.state !== undefined && Object.keys(next.state).length > 0,
     ) ? restoredPanelAddressState(next.address, manifest) : {};
-    const addressed = Object.fromEntries(Object.entries(restored).filter(([name]) => !wired.has(name)));
+    const addressed = Object.fromEntries(
+      Object.entries(restored).filter(([name]) => !wired.has(name) && !excluded.has(name)),
+    );
     const base = { ...current, ...addressed };
-    const normalized = next.state ? normalizeExternalPanelStatePatch(manifest, next.state, base) : null;
+    const filteredNextState = next.state
+      ? Object.fromEntries(Object.entries(next.state).filter(([name]) => !excluded.has(name)))
+      : null;
+    const normalized = filteredNextState && Object.keys(filteredNextState).length > 0
+      ? normalizeExternalPanelStatePatch(manifest, filteredNextState, base)
+      : null;
     if (normalized && !normalized.ok) throw new TypeError(normalized.message);
     const live = normalized?.ok ? normalized.value : {};
     return Object.fromEntries(Object.entries({ ...addressed, ...live }).filter(([name, value]) =>
-      Object.hasOwn(manifest.state, name) && !wired.has(name)
+      Object.hasOwn(manifest.state, name) && !wired.has(name) && !excluded.has(name)
       && JSON.stringify(current[name]) !== JSON.stringify(value)));
   }
 
@@ -1192,7 +1418,7 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
     if (!dirty.value || !source.value || !direct.value) return [];
     const { mount } = direct.value;
     if (!mount.findBlockedForms) return [];
-    const patch = presentationPatch(next, source.value.panel.manifest, mount.publicState());
+    const patch = presentationPatch(next, source.value.panel.manifest, mount.publicState(), true);
     if (!Object.keys(patch).length) return [];
     return mount.findBlockedForms(patch);
   }
@@ -1204,13 +1430,13 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
   async function guardNavigation(next: Parameters<PanelInstanceView["blocksNavigation"]>[0]): Promise<boolean> {
     if (!dirty.value || !source.value || !direct.value) return true;
     const { mount } = direct.value;
-    const patch = presentationPatch(next, source.value.panel.manifest, mount.publicState());
+    const patch = presentationPatch(next, source.value.panel.manifest, mount.publicState(), false);
     if (!Object.keys(patch).length) return true;
     if (mount.requestStateChange) {
       const result = await mount.requestStateChange(patch, { source: "human" });
       return result.ok;
     }
-    if (blockedForms(next).length === 0) return true;
+    if ((mount.findBlockedForms?.(patch).length ?? 0) === 0) return true;
     return options.confirmLeaveUnsaved ? options.confirmLeaveUnsaved() : true;
   }
 
@@ -1219,7 +1445,7 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
   ): Promise<{ readonly ok: true } | { readonly ok: false; readonly blockedForms: readonly BlockedUnsavedForm[] }> {
     if (!dirty.value || !source.value || !direct.value) return { ok: true };
     const { mount } = direct.value;
-    const patch = presentationPatch(next, source.value.panel.manifest, mount.publicState());
+    const patch = presentationPatch(next, source.value.panel.manifest, mount.publicState(), true);
     if (!Object.keys(patch).length) return { ok: true };
     if (mount.checkAgentStateChange) {
       return mount.checkAgentStateChange(patch);
@@ -1228,24 +1454,96 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
     return blocked.length > 0 ? { ok: false, blockedForms: blocked } : { ok: true };
   }
 
-  function presentationAddress(next: string, patch: Readonly<Record<string, RuntimeJsonValue>>): string {
-    if (!dirty.value || !source.value) return next;
+  function presentationAddress(next: string, patch: Readonly<Record<string, RuntimeJsonValue>> = {}): string {
+    if (!source.value) return next;
     const { manifest } = source.value.panel;
     const current = direct.value?.mount.publicState() ?? state.value;
-    const normalized = normalizeExternalPanelStatePatch(manifest, patch, presentationBaseState(manifest, current, next));
-    if (!normalized.ok) throw new TypeError(normalized.message);
-    const overrides = Object.entries(normalized.value).filter(([name]) => manifest.state[name]?.deepLink);
-    if (overrides.length === 0) return next;
+    const sessionBound = sessionKeys();
     const hashAt = next.indexOf("#");
     const path = hashAt === -1 ? next : next.slice(0, hashAt);
     const hash = hashAt === -1 ? "" : next.slice(hashAt);
-    return panelAddress(path, { ...panelAddressState(path, manifest), ...Object.fromEntries(overrides) }, manifest) + hash;
+    const nextState: Record<string, unknown> = { ...panelAddressState(path, manifest) };
+    let changed = false;
+
+    if (dirty.value && Object.keys(patch).length > 0) {
+      const filteredPatch = Object.fromEntries(
+        Object.entries(patch).filter(([name]) => !sessionBound.has(name)),
+      );
+      if (Object.keys(filteredPatch).length > 0) {
+        const normalized = normalizeExternalPanelStatePatch(
+          manifest,
+          filteredPatch,
+          presentationBaseState(manifest, current, next, true),
+        );
+        if (!normalized.ok) throw new TypeError(normalized.message);
+        for (const [name, value] of Object.entries(normalized.value)) {
+          if (manifest.state[name]?.deepLink) {
+            nextState[name] = value;
+            changed = true;
+          }
+        }
+      }
+    }
+
+    for (const name of sessionBound) {
+      const field = manifest.state[name];
+      if (!field?.deepLink) continue;
+      const liveValue = current[name] ?? null;
+      const inAddress = Object.hasOwn(nextState, name) ? nextState[name] : (field.default ?? null);
+      if (JSON.stringify(inAddress) !== JSON.stringify(liveValue)) {
+        nextState[name] = liveValue;
+        changed = true;
+      }
+    }
+
+    return changed ? panelAddress(path, nextState, manifest) + hash : next;
   }
 
-  function applyState(patch: Readonly<Record<string, RuntimeJsonValue>>) {
+  function framePresentationAddress(next: string): string {
+    if (!source.value) return next;
+    const { manifest } = source.value.panel;
+    const sessionBound = sessionKeys();
+    if (sessionBound.size === 0) return next;
+    const current = direct.value?.mount.publicState() ?? state.value;
+    const hashAt = next.indexOf("#");
+    const rawAddress = hashAt === -1 ? next : next.slice(0, hashAt);
+    const hash = hashAt === -1 ? "" : next.slice(hashAt);
+    const parsed = parseApplicationPanelAddress(rawAddress, { frameManifest: manifest });
+    const nextFrame: Record<string, PanelDeepLinkStateValue> = { ...parsed.frame };
+    let changed = false;
+    for (const name of sessionBound) {
+      const field = manifest.state[name];
+      if (!field?.deepLink) continue;
+      const liveValue = (current[name] ?? null) as PanelDeepLinkStateValue;
+      const inAddress = Object.hasOwn(nextFrame, name) ? nextFrame[name] : (field.default ?? null);
+      if (JSON.stringify(inAddress) !== JSON.stringify(liveValue)) {
+        if (liveValue === null && (field.default === undefined || field.default === null)) {
+          delete nextFrame[name];
+        } else {
+          nextFrame[name] = liveValue;
+        }
+        changed = true;
+      }
+    }
+    if (!changed) return next;
+    return applicationPanelAddress(parsed.path, {
+      frame: nextFrame,
+      state: parsed.state,
+      query: parsed.query,
+      frameManifest: manifest,
+    }) + hash;
+  }
+
+  function applyState(
+    patch: Readonly<Record<string, RuntimeJsonValue>>,
+    applyOptions?: { readonly preserveSessionBinding?: boolean },
+  ) {
     if (!Object.keys(patch).length) return;
     if (!source.value || !direct.value) {
-      pendingLiveState.push({ ...patch });
+      pendingLiveState.push({
+        patch: { ...patch },
+        ...(applyOptions?.preserveSessionBinding ? { preserveSessionBinding: true } : {}),
+      });
       return;
     }
     const validated = validatePublicStatePatch(source.value.panel, patch, direct.value.mount.publicState());
@@ -1253,7 +1551,7 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
     if (!direct.value.mount.setState) {
       throw new Error("This panel mount does not support live state updates");
     }
-    direct.value.mount.setState(validated.value);
+    direct.value.mount.setState(validated.value, applyOptions);
   }
 
   function reportFrameFailure(failure: NonNullable<DisplayLoad["error"]>) {
@@ -1288,6 +1586,7 @@ export function usePanelInstance(port: PanelHostPort, options: PanelInstanceOpti
     guardNavigation,
     guardAgentPresentation,
     presentationAddress,
+    framePresentationAddress,
     fillForm(request) {
       if (!direct.value?.mount.fillForm) {
         return Promise.resolve({

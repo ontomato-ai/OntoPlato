@@ -10,7 +10,6 @@ const mocks=vi.hoisted(()=>({form:vi.fn(),validate:vi.fn(),authorize:vi.fn(),sta
 vi.mock("../../../services/scheduling/applications",()=>({
   scheduleApplication:()=>({id:"fixture",...mocks}),
 }));
-vi.mock("../../../identity/installed",()=>({workbenchIdentity:()=>({requireDomainId:()=>"trusted-domain"})}));
 const servers:Server[]=[];
 afterEach(async()=>{for(const server of servers.splice(0))await new Promise<void>(resolve=>server.close(()=>resolve()));vi.resetAllMocks();vi.unstubAllEnvs();});
 async function app() {

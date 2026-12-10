@@ -23,12 +23,12 @@ public final class EntryDependencyChanges implements DataEngineMigration {
     public record EntryChange(String entryId, List<Dependency> before, List<Dependency> after) {}
     public record Publication(String domainId, Source source, List<EntryChange> entries) {}
 
-    private final AuthorizationStore store;
+    private final JdbcAuthorizationStore store;
     private final ApplicationCatalog applications;
     private final TransactionTemplate transactions;
     private final JdbcTemplate jdbc;
 
-    public EntryDependencyChanges(AuthorizationStore store, ApplicationCatalog applications,
+    public EntryDependencyChanges(JdbcAuthorizationStore store, ApplicationCatalog applications,
                                   TransactionTemplate transactions, JdbcTemplate jdbc) {
         this.store = store;
         this.applications = applications;

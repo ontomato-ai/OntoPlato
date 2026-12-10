@@ -9,9 +9,13 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TimeZone;
+import java.util.TreeSet;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -41,6 +45,8 @@ import lombok.extern.slf4j.Slf4j;
 public class M3Adapter extends SandboxDataAdapter {
 
 	private static final String SCRIPT_PATH = "/script/exec/js?filepath=/matrix/uino/aisearch.js&issys=true";
+	/** A class path, {@code /namespace/name}: neither part may hold a slash, whitespace or a control character. */
+	private static final Pattern CLASS_PATH = Pattern.compile("/([^/\\s\\p{Cntrl}]+)/([^/\\s\\p{Cntrl}]+)");
 
 	private final String mqlUrl;
 	private final String scriptUrl;
@@ -97,6 +103,12 @@ public class M3Adapter extends SandboxDataAdapter {
 	/** M3 stores time conditions as epoch millis, so a literal value must be converted before it is sent. */
 	@Override
 	public boolean timeConditionsAsEpochMillis() {
+		return true;
+	}
+
+	/** M3 natively evaluates {@code conditions.timeseries} conditions. */
+	@Override
+	public boolean supportsTimeseriesCondition() {
 		return true;
 	}
 
@@ -477,23 +489,28 @@ public class M3Adapter extends SandboxDataAdapter {
 		return (sandboxTarget == null ? sandboxId : sandboxTarget.namespace() + "_") + objectId;
 	}
 
+	/**
+	 * M3 names a class by its path, {@code /namespace/name}, and a domain's classes stay in the namespaces its
+	 * model already uses: the domain's connection reads and writes there.
+	 */
 	@Override
-	public void validateClassNameFormat(String className) throws Exception {
-		if (!className.startsWith("/") || className.indexOf(" ") >= 0) {
-			throw new Exception("Invalid object class name format");
-		}
-		String existNamespace = null;
+	public Optional<ClassNameRejection> rejectClassName(String className) {
+		Set<String> namespaces = new TreeSet<>();
 		for (Map<String, Object> classDef : classDefs) {
-			String ns = (String)classDef.get("className");
-			ns = ns.substring(1);
-			ns = ns.substring(0, ns.indexOf("/"));
-			existNamespace = ns;
+			Matcher existing = CLASS_PATH.matcher((String) classDef.get("className"));
+			if (existing.matches()) {
+				namespaces.add(existing.group(1));
+			}
 		}
-		String namespace = className.substring(1);
-		namespace = namespace.substring(0, namespace.indexOf("/"));
-		if (existNamespace != null && !namespace.equals(existNamespace)) {
-			throw new Exception("Invalid object class namespace");
+		Matcher path = CLASS_PATH.matcher(className);
+		if (namespaces.isEmpty()) {
+			return path.matches() ? Optional.empty()
+					: Optional.of(new ClassNameRejection("Admin.class.m3PathError", List.of()));
 		}
+		if (path.matches() && namespaces.contains(path.group(1))) {
+			return Optional.empty();
+		}
+		return Optional.of(new ClassNameRejection("Admin.class.m3NamespaceError", List.of(String.join(", ", namespaces))));
 	}
 
     @Override public void createRecordedNamespaces(String namespace,List<String> classes,java.util.function.Consumer<JSONObject> save) {

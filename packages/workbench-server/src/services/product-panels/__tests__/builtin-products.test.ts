@@ -1,11 +1,11 @@
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import type { PoolClient } from "pg";
 import { describe, expect, it, vi } from "vitest";
 import { components } from "../../../../../apps-sdk/src/catalogue";
 import * as panelCheck from "@ontomato/contracts/panel-check";
 import { PERMISSION_POLICY, SERVICE_LOG } from "@ontomato/contracts/platform-object-types";
-import { installContentLayout } from "../../../content/layout";
 import { workbenchApplications } from "../../applications/builtins";
 
 const { query } = vi.hoisted(() => ({ query: vi.fn<[sql: string, params?: unknown[]], void>() }));
@@ -31,15 +31,9 @@ vi.mock("../../app-builder/sdk", () => ({
   }),
 }));
 
-installContentLayout({
-  runtimeRoot: process.cwd(),
-  skillsRoot: process.cwd(),
-  prompts: [],
-  knowledgeRoot: process.cwd(),
-  runtimeResources: [],
-});
 
 const { readBuiltinProducts, registerBuiltinProducts } = await import("../builtin-products");
+const { compileRegisteredPanelRoots } = await import("../entry-dependency-store");
 
 describe("readBuiltinProducts", () => {
   it("accepts the conversation workbench bindings to the shipped schedules panel", async () => {
@@ -208,6 +202,38 @@ describe("readBuiltinProducts", () => {
 
       expect(panels.size).toBe(entries.length);
       expect(projections.size).toBeGreaterThan(0);
+
+      // Compile every shipped builtin panel through the startup dependency compiler so CI
+      // catches broken builtin references before startup can fail on them.
+      const compiledDependencies = new Map<string, unknown[]>();
+      const now = new Date();
+      const builtinClient = {
+        query: async (sql: string, params?: unknown[]) => {
+          if (sql.includes("builtin_product_panels")) {
+            const id = params?.[0] as string;
+            const definition = panels.get(id);
+            return { rows: definition ? [{ id, domainId: null, ownerId: null, definition, revision: 1, createdAt: now, updatedAt: now }] : [] };
+          }
+          if (sql.includes("builtin_product_projections")) {
+            const id = params?.[0] as string;
+            const definition = projections.get(id);
+            return { rows: definition ? [{ id, domainId: null, ownerId: null, definition, revision: 1, createdAt: now, updatedAt: now }] : [] };
+          }
+          if (sql.includes("product_panel_entry_dependencies")) {
+            const [, panelId, serialized] = params as [string, string, string];
+            compiledDependencies.set(panelId, JSON.parse(serialized) as unknown[]);
+            return { rows: [] };
+          }
+          throw new Error(`Unexpected query in builtin panel compilation check: ${sql}`);
+        },
+      } as unknown as PoolClient;
+      await compileRegisteredPanelRoots(builtinClient, null, [...panels.keys()]);
+      expect(compiledDependencies.size).toBe(panels.size);
+      for (const panelId of panels.keys()) {
+        expect(compiledDependencies.get(panelId)).toContainEqual({ objectType: "PANEL", objectKey: panelId, verb: "USE" });
+      }
+      await expect(compileRegisteredPanelRoots(builtinClient, null, ["builtin-product-missing-panel"]))
+        .rejects.toMatchObject({ status: 404, code: "PRODUCT_UNAVAILABLE" });
       expect(panels.has("builtin-product-ontology-actions")).toBe(true);
       expect(panels.has("builtin-product-ontology-action-detail")).toBe(true);
       expect(panels.has("builtin-product-ontology-metric-views")).toBe(true);
@@ -249,10 +275,24 @@ describe("readBuiltinProducts", () => {
       expect(agentProjection("policyPicker")).toMatchObject({
         componentId: "@ontomato/sdk:ReferencePicker",
         data: {
-          options: { source: { type: { id: PERMISSION_POLICY } }, read: "options" },
+          options: { source: { type: { id: PERMISSION_POLICY } }, read: "objectPolicyOptions" },
           selected: { source: { type: { id: PERMISSION_POLICY } }, read: "resolve" },
         },
       });
+      for (const detailId of ["builtin-product-ontology-panel-detail", "builtin-product-ontology-projection-detail"]) {
+        const detail = panels.get(detailId)!;
+        const member = detail.manifest.members.policyPicker;
+        const picker = member && "target" in member && "projectionId" in member.target
+          ? projections.get(member.target.projectionId)
+          : undefined;
+        expect(picker).toMatchObject({
+          componentId: "@ontomato/sdk:ReferencePicker",
+          data: {
+            options: { source: { type: { id: PERMISSION_POLICY } }, read: "objectPolicyOptions" },
+            selected: { source: { type: { id: PERMISSION_POLICY } }, read: "resolve" },
+          },
+        });
+      }
       expect(agentProjection("grantSubmit")?.operations).toMatchObject({
         grant: {
           operation: { kind: "PlatformOperation", id: "agents.grant" },
@@ -366,7 +406,7 @@ describe("readBuiltinProducts", () => {
 
       const projectionDetailPanel = panels.get("builtin-product-ontology-projection-detail");
       expect(projectionDetailPanel).toBeDefined();
-      expect(projectionDetailPanel!.manifest.state.detailMode?.deepLink).not.toBe(true);
+      expect(projectionDetailPanel!.manifest.state.detailMode?.deepLink).toBe(true);
       expect(projectionDetailPanel!.manifest.state).not.toHaveProperty("deleteDialog");
       expect(projectionDetailPanel!.manifest.members).not.toHaveProperty("deleteSubmit");
       expect(projectionDetailPanel!.manifest.members).toHaveProperty("deleteProjection");
@@ -394,7 +434,7 @@ describe("readBuiltinProducts", () => {
       expect(panelsCatalog!.manifest.members).toHaveProperty("unavailableList");
       expect(panelsCatalog!.manifest.members).toHaveProperty("createForm");
       expect(panelDetail!.manifest.state.selected?.deepLink).toBe(true);
-      expect(panelDetail!.manifest.state.detailMode?.deepLink).toBe(false);
+      expect(panelDetail!.manifest.state.detailMode?.deepLink).toBe(true);
       expect(panelDetail!.manifest.members).toHaveProperty("headerTitle");
       expect(panelDetail!.manifest.members).toHaveProperty("form");
       expect(panelDetail!.manifest.members).toHaveProperty("deletePanel");
@@ -455,7 +495,6 @@ describe("readBuiltinProducts", () => {
         rowSizing: "auto",
         itemHeaderDivider: "none",
         controlsVisibility: "hover",
-        gap: 24,
       });
       expect(pwMemberProjection("favoriteApps")?.config).toMatchObject({
         layout: "cards",

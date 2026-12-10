@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { nextTick } from "vue";
+import { nextTick, ref } from "vue";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import {
   presentationReceiptSchema,
@@ -7,6 +7,7 @@ import {
   type PageActionOutcome,
   type PresentationFrame,
 } from "@ontomato/contracts/agent-presentation";
+import { displayQuestions, shellQuestions } from "../context";
 import { pageContextLine, writtenText } from "../page-context";
 import { useConversationDisplay, type DisplayPage, type DisplayView } from "../conversation-display";
 
@@ -393,6 +394,70 @@ describe("live agent page control (requirement-64995244)", () => {
     expect(applyState).not.toHaveBeenCalled();
   });
 
+  it("discards a late same-page present with not_viewing_session when the viewed session changes during guardAgentPresentation", async () => {
+    const { display, serialized } = setup();
+    await display.present(frame({ kind: "page", address: "/actions?tab=entries" }));
+    const applyState = vi.fn();
+    let releaseGuard!: () => void;
+    const guardGate = new Promise<void>((resolve) => { releaseGuard = resolve; });
+    display.registerPageController("/actions", {
+      applyState,
+      guardAgentPresentation: async () => {
+        await guardGate;
+        return { ok: true };
+      },
+    });
+    const writesBefore = serialized.length;
+
+    let active = true;
+    const latePromise = display.present(
+      frame({ kind: "page", address: "/actions?tab=details", state: { tab: "details" } }),
+      () => (active ? null : "not_viewing_session"),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    active = false;
+    releaseGuard();
+
+    await expect(latePromise).resolves.toEqual({
+      status: "not_opened",
+      reason: "not_viewing_session",
+      current: { known: false, reason: "not_viewing_session" },
+    });
+    expect(serialized).toHaveLength(writesBefore);
+    expect(applyState).not.toHaveBeenCalled();
+    expect(display.page.value?.address).toBe("/actions?tab=entries");
+  });
+
+  it("discards a late cross-page present with not_viewing_session when the viewed session changes during host admission", async () => {
+    let releaseAdmit!: () => void;
+    const admitGate = new Promise<void>((resolve) => { releaseAdmit = resolve; });
+    const { display, serialized } = setup({
+      admit: async (address) => {
+        if (address === "/graph") await admitGate;
+        return { ok: true };
+      },
+    });
+    await display.present(frame({ kind: "page", address: "/actions" }));
+    const writesBefore = serialized.length;
+
+    let active = true;
+    const latePromise = display.present(
+      frame({ kind: "page", address: "/graph" }),
+      () => (active ? null : "not_viewing_session"),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    active = false;
+    releaseAdmit();
+
+    await expect(latePromise).resolves.toEqual({
+      status: "not_opened",
+      reason: "not_viewing_session",
+      current: { known: false, reason: "not_viewing_session" },
+    });
+    expect(serialized).toHaveLength(writesBefore);
+    expect(display.page.value?.address).toBe("/actions");
+  });
+
   it("keeps deferred state patches separate so one invalid package cannot discard a later valid package", async () => {
     const { display } = setup({ readinessTimeoutMs: 20 });
     await display.present(frame({ kind: "page", address: "/actions" }));
@@ -508,10 +573,10 @@ describe("live agent page control (requirement-64995244)", () => {
       questionId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
     });
 
-    // Navigating away cancels the pending confirmation and drops it from memory.
+    // Navigating away does NOT auto-cancel the pending confirmation; server-side frozen intent remains executable.
     await display.present(frame({ kind: "page", address: "/graph" }));
-    expect(cancel).toHaveBeenCalledWith(expect.objectContaining({ code: "FORM_CONFIRMATION_STALE" }));
-    expect(display.takePendingActionConfirmation("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb")).toBeNull();
+    expect(cancel).not.toHaveBeenCalled();
+    expect(display.takePendingActionConfirmation("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb")).not.toBeNull();
     unregister();
   });
 
@@ -1097,6 +1162,375 @@ describe("live agent page control (requirement-64995244)", () => {
     const refreshedSnap = display.snapshot();
     expect(refreshedSnap.known && refreshedSnap.target?.kind === "page" ? refreshedSnap.target.pageInstanceId : undefined).toContain(":mount-v2");
 
+    unregister();
+  });
+
+  it("computes in-place compact form deltas, flags external revision drift on fill/present, and rejects drifted form save/discard/reset as stale", async () => {
+    const formValues = ref<Record<string, unknown>>({
+      name: "Metric A",
+      description: "Initial",
+      function: { name: "fn_a", returnType: "scalar", files: { "main.py": "print(1)\n".repeat(400) } },
+    });
+    let formRev = 1;
+    const dirtyFields = ref<string[]>([]);
+    const display = useConversationDisplay({
+      features: () => [{ id: "metrics", label: "Metrics", icon: "pages", availability: "page", withConversation: true }],
+      resolve: (address) => ({ featureId: "metrics", address, instance: "metrics-instance" }),
+      context: (page) => ({
+        url: page.address,
+        label: "Metrics",
+        selection: [],
+        forms: [
+          {
+            member: "form",
+            formInstanceId: "form-inst-1",
+            target: { kind: "draft", objectType: "platform:MetricView" },
+            dirty: dirtyFields.value.length > 0,
+            ...(dirtyFields.value.length ? { dirtyFields: dirtyFields.value } : {}),
+            values: formValues.value as never,
+          },
+        ],
+      }),
+      leave: { leaves: () => false, confirm: async () => true },
+    });
+
+    await display.navigate("/ontology/metric-views/new", { view: "side", history: "push" });
+    const executeAction = vi.fn(async () => ({ ok: true as const, kind: "executed" as const, operation: "page.refresh" }));
+    const unregister = display.registerPageController("metrics-instance", {
+      applyState: () => {},
+      snapshotMeta: () => ({
+        mountId: "m1",
+        panelInstanceId: "panel-1",
+        entryInstances: { "form.save": "form-inst-1", "form.discard": "form-inst-1", "form.reset": "form-inst-1" },
+        formRevisions: { form: `form-inst-1:${formRev}` },
+      }),
+      async fillForm(request) {
+        const nextFn = { ...(formValues.value.function as Record<string, unknown>) };
+        const filled: string[] = [];
+        for (const [k, v] of Object.entries(request.values)) {
+          if (k === "/function/name") {
+            nextFn.name = v;
+            // Simulate owner linkage updating /function/returnType when /function/name changes.
+            nextFn.returnType = "table";
+            filled.push("/function/name");
+          } else if (k === "/description") {
+            formValues.value = { ...formValues.value, description: v };
+            filled.push("/description");
+          }
+        }
+        formValues.value = { ...formValues.value, function: nextFn };
+        formRev += 1;
+        dirtyFields.value = ["/function/name", "/function/returnType"];
+        return { ok: true, member: "form", filledFields: filled };
+      },
+      executeAction,
+    });
+
+    const pageId = display.pageInstanceId.value!;
+
+    // 1. fill_form without external drift: verbatim /function/name elided, linked /function/returnType reported, huge /function/files omitted.
+    const fillReceipt = await display.present(frame({
+      kind: "fill_form",
+      member: "form",
+      values: { "/function/name": "calc_rev" },
+      expectedPageInstanceId: pageId,
+      expectedFormRevisions: { form: "form-inst-1:1" },
+    }));
+    expect(fillReceipt).toMatchObject({
+      status: "filled",
+      reason: "form_updated",
+      filledFields: ["/function/name"],
+    });
+    expect("reobserveRequired" in fillReceipt).toBe(false);
+    expect(fillReceipt.status === "filled" && fillReceipt.current.known && fillReceipt.current.target?.kind === "page").toBe(true);
+    if (fillReceipt.status === "filled" && fillReceipt.current.known && fillReceipt.current.target?.kind === "page") {
+      const compactForm = fillReceipt.current.target.forms?.[0];
+      expect(compactForm?.changedFields).toEqual({ "/function/returnType": "table" });
+      expect("values" in (compactForm ?? {})).toBe(false);
+    }
+
+    // 2. Simulate user editing the form manually in the browser (formRev advances from 2 -> 3).
+    formValues.value = { ...formValues.value, name: "Manual User Edit" };
+    formRev = 3;
+
+    // 2a. Non-conflicting fill_form still completes, but MUST report reobserveRequired + drift(form_modified_externally).
+    const driftedFill = await display.present(frame({
+      kind: "fill_form",
+      member: "form",
+      values: { "/description": "Agent note" },
+      expectedPageInstanceId: pageId,
+      expectedFormRevisions: { form: "form-inst-1:2" },
+    }));
+    expect(driftedFill).toMatchObject({
+      status: "filled",
+      reobserveRequired: true,
+      drift: { reason: "form_modified_externally", forms: ["form"] },
+    });
+    expect(presentationResultSchema.safeParse(driftedFill).success).toBe(true);
+
+    // 2b. Same-page present state patch also reports reobserveRequired + drift(form_modified_externally).
+    const driftedPresent = await display.present(frame({
+      kind: "page",
+      address: "/ontology/metric-views/new",
+      state: { tab: "preview" },
+      expectedPageInstanceId: pageId,
+      expectedFormRevisions: { form: "form-inst-1:2" },
+    }));
+    expect(driftedPresent).toMatchObject({
+      status: "opened",
+      reobserveRequired: true,
+      drift: { reason: "form_modified_externally", forms: ["form"] },
+    });
+
+    // 2c. Form save / discard / reset against the drifted form are unconditionally rejected as stale + reobserveRequired.
+    for (const op of ["form.save", "form.discard", "form.reset"]) {
+      const blocked = await display.present(frame({
+        kind: "page_action",
+        operation: op,
+        expectedPageInstanceId: pageId,
+        expectedFormRevisions: { form: "form-inst-1:2" },
+      }));
+      expect(blocked).toMatchObject({
+        status: "not_executed",
+        reason: "stale",
+        operation: op,
+        reobserveRequired: true,
+        drift: { reason: "form_modified_externally", forms: ["form"] },
+      });
+    }
+    expect(executeAction).not.toHaveBeenCalled();
+
+    // 2d. Non-settling page action (e.g. page.refresh) still runs and attaches drift warning.
+    const nonFormAction = await display.present(frame({
+      kind: "page_action",
+      operation: "page.refresh",
+      expectedPageInstanceId: pageId,
+      expectedFormRevisions: { form: "form-inst-1:2" },
+    }));
+    expect(nonFormAction).toMatchObject({
+      status: "executed",
+      reobserveRequired: true,
+      drift: { reason: "form_modified_externally", forms: ["form"] },
+    });
+    expect(executeAction).toHaveBeenCalledTimes(1);
+
+    // 3. observe_display still returns complete form values unchanged.
+    const observed = await display.present(frame({ kind: "observe" }));
+    expect(observed.status).toBe("observed");
+    if (observed.status === "observed" && observed.current.known && observed.current.target?.kind === "page") {
+      expect(observed.current.target.forms?.[0]?.values).toMatchObject({ name: "Manual User Edit" });
+    }
+
+    unregister();
+  });
+
+  it("executes the frozen server intent when answering after navigating away or closing the page", async () => {
+    const { display } = setup();
+    await display.present(frame({ kind: "page", address: "/actions" }));
+    const release = vi.fn();
+    const cancel = vi.fn(async () => undefined);
+    const localDispatch = vi.fn(async () => ({ ok: true as const, intentId: "intent-1", outcome: {}, summary: "Local" }));
+    const unregister = display.registerPageController("/actions", {
+      applyState() {},
+      async executeAction() {
+        return {
+          ok: true,
+          kind: "awaiting_confirmation",
+          operation: "publishForm.save",
+          intentId: "intent-1",
+          questionId: "q-closed",
+          label: "发布",
+          confirmation: {
+            intentId: "intent-1",
+            questionId: "q-closed",
+            operationId: "publishForm.save",
+            label: "发布",
+            isStillValid: () => ({ ok: false, reason: "stale", message: "Closed" }),
+            isEntryMounted: () => false,
+            hasLiveValueChanged: () => false,
+            dispatch: localDispatch,
+            cancel,
+            release,
+          },
+        };
+      },
+    });
+    await display.present(frame({ kind: "page_action", operation: "publishForm.save" }));
+    // Navigating away must not auto-cancel.
+    await display.present(frame({ kind: "page", address: "/graph" }));
+    expect(cancel).not.toHaveBeenCalled();
+
+    const baseAnswer = vi.fn(async () => true);
+    const dispatchPendingQuestionIntent = vi.fn(async () => ({
+      kind: "dispatched" as const,
+      response: {
+        kind: "dispatched" as const,
+        intentId: "intent-1",
+        outcome: {
+          kind: "success" as const,
+          data: { appId: "app-demo" },
+          message: "Published",
+          affected: { objects: [{ objectType: "platform:Application", primaryKey: "app-demo" }], objectTypes: ["platform:Application"] },
+        },
+      },
+    }));
+    const questions = displayQuestions(
+      shellQuestions(ref([]), ref(false), baseAnswer),
+      () => display,
+      () => SESSION,
+      {
+        read: vi.fn(async () => true),
+        write: vi.fn(async () => true),
+        dispatchPendingQuestionIntent,
+        cancelPendingQuestionIntent: vi.fn(async () => ({ stale: false })),
+      },
+    );
+
+    const delivered = await questions.answer("q-closed", "执行这项操作", 1);
+    expect(delivered).toBe(true);
+    expect(localDispatch).not.toHaveBeenCalled();
+    expect(dispatchPendingQuestionIntent).toHaveBeenCalledWith("q-closed");
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(baseAnswer).toHaveBeenCalledWith("q-closed", expect.stringContaining("[intent=intent-1: executed"), 1);
+    expect(display.objectRefresh.value?.affected?.objects).toEqual([{ objectType: "platform:Application", primaryKey: "app-demo" }]);
+    unregister();
+  });
+
+  it("refuses execution with PAGE_VALUES_CHANGED display-only notice and skips agent wakeup when live page values changed", async () => {
+    const { display } = setup();
+    await display.present(frame({ kind: "page", address: "/actions" }));
+    const release = vi.fn();
+    const localDispatch = vi.fn(async () => ({ ok: true as const, intentId: "intent-2", outcome: {}, summary: "Local" }));
+    const unregister = display.registerPageController("/actions", {
+      applyState() {},
+      async executeAction() {
+        return {
+          ok: true,
+          kind: "awaiting_confirmation",
+          operation: "publishForm.save",
+          intentId: "intent-2",
+          questionId: "q-edited",
+          label: "发布",
+          confirmation: {
+            intentId: "intent-2",
+            questionId: "q-edited",
+            operationId: "publishForm.save",
+            label: "发布",
+            isStillValid: () => ({ ok: false, reason: "stale", message: "Changed" }),
+            isEntryMounted: () => true,
+            hasLiveValueChanged: () => true,
+            dispatch: localDispatch,
+            cancel: vi.fn(async () => undefined),
+            release,
+          },
+        };
+      },
+    });
+    await display.present(frame({ kind: "page_action", operation: "publishForm.save" }));
+
+    const baseAnswer = vi.fn(async () => true);
+    const onSettled = vi.fn();
+    const dispatchPendingQuestionIntent = vi.fn();
+    const cancelPendingQuestionIntent = vi.fn(async () => ({
+      kind: "settled-notice" as const,
+      stale: true,
+      intentId: "intent-2",
+      code: "PAGE_VALUES_CHANGED",
+      message: "页面上的值已改过，请在页面上提交，或者让智能体按新值重新发起",
+    }));
+    const questions = displayQuestions(
+      shellQuestions(ref([]), ref(false), baseAnswer),
+      () => display,
+      () => SESSION,
+      {
+        read: vi.fn(async () => true),
+        write: vi.fn(async () => true),
+        dispatchPendingQuestionIntent,
+        cancelPendingQuestionIntent,
+      },
+      { onSettled },
+    );
+
+    const handled = await questions.answer("q-edited", "执行这项操作", 1);
+    expect(handled).toBe(true);
+    expect(localDispatch).not.toHaveBeenCalled();
+    expect(dispatchPendingQuestionIntent).not.toHaveBeenCalled();
+    expect(cancelPendingQuestionIntent).toHaveBeenCalledWith(
+      "q-edited",
+      expect.objectContaining({ code: "PAGE_VALUES_CHANGED" }),
+    );
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(onSettled).toHaveBeenCalledTimes(1);
+    expect(baseAnswer).not.toHaveBeenCalled();
+    unregister();
+  });
+
+  it("releases local confirmation without calling cancel when server settles it, and handles late already-settled replies cleanly", async () => {
+    const { display } = setup();
+    await display.present(frame({ kind: "page", address: "/actions" }));
+    const release = vi.fn();
+    const cancel = vi.fn(async () => undefined);
+    const unregister = display.registerPageController("/actions", {
+      applyState() {},
+      async executeAction() {
+        return {
+          ok: true,
+          kind: "awaiting_confirmation",
+          operation: "publishForm.save",
+          intentId: "intent-3",
+          questionId: "q-drawer-done",
+          label: "发布",
+          confirmation: {
+            intentId: "intent-3",
+            questionId: "q-drawer-done",
+            operationId: "publishForm.save",
+            label: "发布",
+            isStillValid: () => ({ ok: true }),
+            isEntryMounted: () => true,
+            hasLiveValueChanged: () => false,
+            dispatch: vi.fn(async () => ({ ok: true as const, intentId: "intent-3", outcome: {}, summary: "ok" })),
+            cancel,
+            release,
+          },
+        };
+      },
+    });
+    await display.present(frame({ kind: "page_action", operation: "publishForm.save" }));
+
+    // Before server lists q-drawer-done, syncPendingQuestions must not drop it prematurely.
+    display.syncPendingQuestions(SESSION, new Set());
+    expect(release).not.toHaveBeenCalled();
+    // Server lists q-drawer-done as pending.
+    display.syncPendingQuestions(SESSION, new Set(["q-drawer-done"]));
+    expect(release).not.toHaveBeenCalled();
+    // Server closes q-drawer-done (user completed publish in drawer) -> release without cancel.
+    display.syncPendingQuestions(SESSION, new Set());
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(cancel).not.toHaveBeenCalled();
+
+    // Late answer against already-settled question does not wake the agent or throw.
+    const baseAnswer = vi.fn(async () => true);
+    const onSettled = vi.fn();
+    const questions = displayQuestions(
+      shellQuestions(ref([]), ref(false), baseAnswer),
+      () => display,
+      () => SESSION,
+      {
+        read: vi.fn(async () => true),
+        write: vi.fn(async () => true),
+        dispatchPendingQuestionIntent: vi.fn(async () => ({
+          kind: "already-settled" as const,
+          intentId: "intent-3",
+          code: "COMPLETED_IN_DRAWER",
+          message: "这次发布已经在抽屉里完成",
+        })),
+        cancelPendingQuestionIntent: vi.fn(async () => ({ stale: false })),
+      },
+      { onSettled },
+    );
+    expect(await questions.answer("q-drawer-done", "执行这项操作", 1)).toBe(true);
+    expect(onSettled).toHaveBeenCalledWith("这次发布已经在抽屉里完成");
+    expect(baseAnswer).not.toHaveBeenCalled();
     unregister();
   });
 });

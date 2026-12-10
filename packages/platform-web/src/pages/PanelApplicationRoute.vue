@@ -5,7 +5,7 @@ import { useI18n } from "vue-i18n";
 import { ElButton } from "element-plus";
 import { DataState } from "@ontomato/foundation-ui/data-state";
 import { onDocumentVisibility } from "@ontomato/foundation-ui/visibility";
-import { PageLoadingPlaceholder, PanelHost, PlatformPageHeader, panelOverlayContainerKey, panelUnavailable, useApplicationFrame, useApplicationTheme, useAppTheme, useUnsavedChanges, type PanelHostLabels, type PanelHostPort, type PanelInstanceView } from "@ontomato/platform-shell";
+import { isTransientTransportFailure, PageLoadingPlaceholder, PanelHost, PlatformPageHeader, panelOverlayContainerKey, panelUnavailable, useApplicationFrame, useApplicationTheme, useAppTheme, useUnsavedChanges, type PanelHostLabels, type PanelHostPort, type PanelInstanceView } from "@ontomato/platform-shell";
 import {
   applicationPanelAddress,
   panelAddressState,
@@ -24,6 +24,7 @@ import type { PageSkillContext } from "@ontomato/contracts/page-context";
 import { APPLICATION, FAVORITE, PRODUCT_PANEL } from "@ontomato/contracts/platform-object-types";
 import { HOME_PREFERENCES_CHANGED, readHomePanel, saveHomePanel } from "../features/home/api";
 import { panelHasInlineConversationEntry, platformPanelHost, resolveApplicationEntry, type PanelObjectChange } from "../panel-host";
+import { registerKeptPageAddressResolver } from "../kept-page-address";
 import { panelEntryInputs, routeOpenedEntry } from "../panel-entries";
 import {
   applicationFrameHostKey,
@@ -103,7 +104,7 @@ watch(host, (nextHost) => {
   if (!nextHost || !pendingControllerState.length) return;
   const patches = pendingControllerState.splice(0);
   try {
-    for (const patch of patches) nextHost.applyState(patch);
+    for (const patch of patches) nextHost.applyState(patch, { preserveSessionBinding: true });
   } catch (error) {
     emit("display-loaded", panelUnavailable(error));
   }
@@ -122,7 +123,7 @@ const pageController: DisplayPageController = {
     return host.value?.guardAgentPresentation?.(next) ?? Promise.resolve({ ok: true });
   },
   presentationAddress(address, patch) {
-    return host.value?.presentationAddress(address, patch) ?? address;
+    return host.value?.presentationAddress(address, patch ?? {}) ?? address;
   },
   validateState(patch, address) {
     return host.value?.validateState(patch, address) ?? { ...patch };
@@ -132,7 +133,7 @@ const pageController: DisplayPageController = {
       pendingControllerState.push({ ...patch });
       return;
     }
-    host.value.applyState(patch);
+    host.value.applyState(patch, { preserveSessionBinding: true });
   },
   fillForm(request) {
     if (!host.value) {
@@ -237,6 +238,8 @@ const kept = ref([]) as Ref<KeptPage[]>;
 const embeddedChatCounts = reactive<Record<string, number>>({});
 let showings = 0;
 const failure = ref("");
+/** Non-blocking notice shown when a background entry recheck hits a transient transport failure while offline. */
+const recheckFailure = ref("");
 const catalog = useApplicationCatalog();
 /**
  * Single opening answer for this application's entry: the admitted use relation, frame panel, theme, visible entry
@@ -286,12 +289,30 @@ const catalogApp = computed(() => catalog.applicationById(props.applicationId));
 const currentResolution = computed(() =>
   resolution.value?.applicationId === props.applicationId ? resolution.value : null,
 );
-/** The catalogue supplies the root route's candidate; the opening result admits it even if it has no menu label. */
-const entryPath = computed(() => {
-  if (openedPath.value !== applicationRootPath(props.applicationId)) return openedPath.value;
+/** Resolves an application root path to its first non-native panel entry path, leaving other paths normalized. */
+function canonicalEntryPath(rawPath: string): string | null {
+  const path = panelUsePath(rawPath);
+  if (path !== applicationRootPath(props.applicationId)) return path;
   const first = catalogApp.value?.panelUses?.find(entry => !isNativeApplicationEntry(entry));
   return first ? panelUsePath(first.path) : null;
-});
+}
+
+/** The catalogue supplies the root route's candidate; the opening result admits it even if it has no menu label. */
+const entryPath = computed(() => canonicalEntryPath(openedPath.value));
+
+if (!props.navigate) {
+  const unregisterKeptAddress = registerKeptPageAddressResolver(router, (to, from) => {
+    const targetPath = canonicalEntryPath(to.path);
+    if (!targetPath) return null;
+    const fromPath = canonicalEntryPath(from.path);
+    // Same page sent to its bare address resets to defaults rather than restoring prior state.
+    if (fromPath === targetPath) return null;
+    const page = kept.value.find((entry) => panelUsePath(entry.use.path) === targetPath);
+    if (!page || page.dirty || !page.reported.includes("?")) return null;
+    return page.reported;
+  });
+  onBeforeUnmount(unregisterKeptAddress);
+}
 
 function revokeEntry(path: string) {
   kept.value = kept.value.filter((page) => panelUsePath(page.use.path) !== path);
@@ -300,6 +321,7 @@ function revokeEntry(path: string) {
   }
   resolution.value = null;
   deniedPath.value = path;
+  recheckFailure.value = "";
   verifying.value = false;
 }
 
@@ -348,9 +370,18 @@ async function requestEntryResolution(
     outerFrame?.reportOpenedEntry(path, answer);
     deniedPath.value = null;
     failure.value = "";
+    recheckFailure.value = "";
     verifying.value = false;
   } catch (error) {
     if (unmounted || epoch !== resolveEpoch || props.applicationId !== applicationId || entryPath.value !== path) return;
+    const alreadyAdmitted = !options.blocking
+      && currentResolution.value !== null
+      && panelUsePath(currentResolution.value.use.path) === path
+      && deniedPath.value !== path;
+    if (alreadyAdmitted && isTransientTransportFailure(error)) {
+      recheckFailure.value = error instanceof Error ? error.message : String(error);
+      return;
+    }
     revokeEntry(path);
     if (!(error instanceof ApiRequestError) || error.status !== 404) {
       failure.value = error instanceof Error ? error.message : String(error);
@@ -387,6 +418,7 @@ watch(() => props.applicationId, (_next, previous) => {
   refreshInFlight = null;
   kept.value = [];
   failure.value = "";
+  recheckFailure.value = "";
   resolution.value = null;
   verifying.value = false;
   deniedPath.value = null;
@@ -401,6 +433,7 @@ watch([() => props.applicationId, entryPath], ([applicationId, path]) => {
   const epoch = ++resolveEpoch;
   deniedPath.value = null;
   failure.value = "";
+  recheckFailure.value = "";
   if (!path) {
     verifying.value = false;
     resolution.value = null;
@@ -412,11 +445,16 @@ watch([() => props.applicationId, entryPath], ([applicationId, path]) => {
 const stopVisibility = onDocumentVisibility((visible) => {
   if (visible) void refreshEntryTable();
 });
+const handleOnline = () => {
+  if (!unmounted && recheckFailure.value) void refreshEntryTable();
+};
+window.addEventListener("online", handleOnline);
 
 onBeforeUnmount(() => {
   unmounted = true;
   clearTransition();
   stopVisibility();
+  window.removeEventListener("online", handleOnline);
 });
 
 const resolvedUse = computed<EntryUse | null>(() => {
@@ -752,6 +790,7 @@ const embeddedDisplay = props.navigate ? null : usePanelConversationDisplay({
   contains: path => path === openedPath.value || path === entryPath.value,
   panel: displayedPanel,
   refresh: changed,
+  preserveAddress: (address) => host.value?.presentationAddress(address, {}) ?? address,
 });
 const feed = outerFrame?.feed ?? (props.navigate ? undefined : usePanelSessionRuns(() => Boolean(use.value), refreshContent));
 
@@ -818,8 +857,9 @@ watch(use, (next, previous) => {
   // A kept page shown again is checked again, and its current placement with it; a new page tells it once its panel is read.
   if (found) found.rechecking = true;
   page.pageSkill = currentResolution.value?.pageSkillContext ?? null;
-  // Its bare address opens a kept page as it was left: the address takes the state the page is at.
-  if (found && !opened.value.includes("?")) reportAddress({ kind: "state", address: found.reported });
+  // Beside a conversation (no router), a bare address still restores a kept page's last state directly; full-page
+  // routes restore the address atomically in `keptPageAddressGuard` during navigation so a fast follow-up push wins.
+  if (props.navigate && found && !opened.value.includes("?")) reportAddress({ kind: "state", address: found.reported });
   emit("context", page.context ?? { url: page.reported, label: pageName.value, selection: [] });
 }, { immediate: true });
 
@@ -962,7 +1002,16 @@ function reportDirty(page: KeptPage, dirty: boolean) {
 <template>
   <div ref="area" class="panel-application-area">
     <EntryResolutionFailure v-if="failure" :failure="{ message: failure, retry: retryEntryResolution }" />
-    <div v-else-if="homeUnavailableBanner" class="panel-application-home-recovery platform-page-gutter" role="alert" data-testid="custom-home-unavailable">
+    <div
+      v-else-if="recheckFailure"
+      class="panel-application-recheck-notice"
+      role="status"
+      data-testid="entry-recheck-notice"
+    >
+      <span class="panel-application-recheck-notice-text">{{ recheckFailure }}</span>
+      <ElButton text size="small" @click="refreshEntryTable">{{ t("common.retry") }}</ElButton>
+    </div>
+    <div v-if="!failure && homeUnavailableBanner" class="panel-application-home-recovery platform-page-gutter" role="alert" data-testid="custom-home-unavailable">
       <p class="panel-application-home-recovery-text">{{ homePanelError || t("home.customHomeUnavailable") }}</p>
       <ElButton
         type="primary"
@@ -974,7 +1023,7 @@ function reportDirty(page: KeptPage, dirty: boolean) {
         {{ t("home.restoreDefaultWorkspace") }}
       </ElButton>
     </div>
-    <p v-else-if="missing" class="panel-application-status platform-page-gutter" role="alert">{{ missing }}</p>
+    <p v-else-if="!failure && missing" class="panel-application-status platform-page-gutter" role="alert">{{ missing }}</p>
     <EntryUnit v-if="!failure && !homeUnavailableBanner">
       <PanelHost
         v-for="page in kept"
@@ -1068,6 +1117,24 @@ function reportDirty(page: KeptPage, dirty: boolean) {
   margin: 0;
   color: var(--el-text-color-primary);
   font-size: var(--text-sm, 14px);
+}
+.panel-application-recheck-notice {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-sm, 8px);
+  padding: 6px var(--page-gutter, 20px);
+  border-bottom: 1px solid var(--el-color-warning-light-5, var(--el-border-color));
+  background: var(--el-color-warning-light-9, var(--el-fill-color-light));
+  color: var(--el-text-color-primary);
+  font-size: var(--text-xs, 12px);
+}
+.panel-application-recheck-notice-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 /* The page's own configuration error, where its composer would be: the reader is told, not left guessing. */
 .page-composer-error {

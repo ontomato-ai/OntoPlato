@@ -3,15 +3,12 @@ import type { AddressInfo } from "node:net";
 import { expect, it, vi } from "vitest";
 import router, { getAnalysisAgentMcpToolCatalog } from "../analysis-agent-mcp";
 import { analysisTask, startAnalysis } from "../../../services/assistant/mcp";
-import { workbenchIdentity } from "../../../identity/installed";
+import { resolveMcpCaller } from "../../../identity";
 import { HttpError } from "../../../utils/errors";
 
 vi.mock("../../../services/assistant/store", () => ({ assistantStore: {} }));
 vi.mock("../../../services/assistant/mcp", () => ({ analysisTask: vi.fn(), startAnalysis: vi.fn() }));
-vi.mock("../../../identity/installed", () => ({ workbenchIdentity: vi.fn() }));
-vi.mock("../../../product/installed", () => ({
-  workbenchProduct: () => ({ analysisMcpServerName: "ontomato-analysis-agents" }),
-}));
+vi.mock("../../../identity", () => ({ resolveMcpCaller: vi.fn() }));
 
 it("keeps the required arguments of the external analysis MCP tools", async () => {
   const tools = await getAnalysisAgentMcpToolCatalog();
@@ -25,9 +22,7 @@ it("returns starting truthfully on get_analysis_task after queued run_analysis a
   const taskId = "22222222-2222-4222-8222-222222222222";
   const threadId = "11111111-1111-4111-8111-111111111111";
   let caller = { userId: "owner-1", domainId: "domain-a", token: "tok-1" };
-  vi.mocked(workbenchIdentity).mockReturnValue({
-    resolveMcpCaller: vi.fn(async () => caller),
-  } as unknown as ReturnType<typeof workbenchIdentity>);
+  vi.mocked(resolveMcpCaller).mockImplementation(async () => caller);
   vi.mocked(startAnalysis).mockResolvedValue({
     id: taskId,
     agentId: "analyst",

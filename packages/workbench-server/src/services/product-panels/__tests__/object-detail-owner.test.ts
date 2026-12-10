@@ -1,8 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { panelFormDescriptionSchema } from "@ontomato/contracts/panel-projection";
 import { OBJECT_TYPE, PRODUCT_PANEL, SAVE_OBJECT_DETAIL_PANEL } from "@ontomato/contracts/platform-object-types";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 import { createObjectDetailReadAdapter } from "../../ontology-model/object-detail-reads";
 import { objectDetailOperations } from "../object-detail-operations";
 import { clearObjectDetail, setObjectDetail } from "../object-detail-write";
@@ -24,9 +23,6 @@ vi.mock("../../../infrastructure/product-current", () => ({
 }));
 vi.mock("../object-detail-write", () => ({ setObjectDetail: state.set, clearObjectDetail: state.clear }));
 
-configureI18n({
-  defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: false, packs: { en: { ...enLocaleMeta, messages: en } },
-});
 const owner = { domainId: "domain", userId: "reader" };
 const panel = { id: "panel-1", name: "Customer details", domainId: owner.domainId, ownerId: "panel-owner" };
 const credentials = { token: "viewer", locale: "en" };

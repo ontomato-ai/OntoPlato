@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, inject, nextTick, onBeforeUnmount, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
+import { ElButton } from "element-plus";
 import {
   AgentPicker,
   ShellComposer,
@@ -271,10 +272,9 @@ async function sendInline(text: string, submit = false) {
     <p v-if="failure" role="alert" class="sdk-conversation-entry-error">{{ failure.message }}</p>
   </div>
   <div v-else class="sdk-conversation-entry">
-    <button
-      type="button"
+    <ElButton
       class="sdk-conversation-entry-btn"
-      :class="{ primary: type === 'primary' }"
+      :type="type"
       :disabled="disabled || opening"
       @click="openComposer"
     >
@@ -295,18 +295,18 @@ async function sendInline(text: string, submit = false) {
         <path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" />
       </svg>
       <span>{{ buttonLabel }}</span>
-    </button>
+    </ElButton>
     <p v-if="failure" role="alert" class="sdk-conversation-entry-error">{{ failure.message }}</p>
   </div>
 </template>
 
 <style scoped>
-/* A primary action is solid; any other is a neutral outline with a quiet fill on hover and press (DESIGN.md). */
 .sdk-conversation-entry {
   align-self: flex-start;
   display: inline-flex;
   flex-direction: column;
-  gap: 6px;
+  min-width: 0;
+  gap: var(--spacing-xs, 4px);
 }
 
 .sdk-conversation-entry-inline {
@@ -316,42 +316,15 @@ async function sendInline(text: string, submit = false) {
 }
 
 .sdk-conversation-entry-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 32px;
-  padding: 6px 14px;
-  border-radius: var(--el-border-radius-base, 6px);
-  border: 1px solid var(--el-border-color, #d4d7de);
-  background: var(--el-fill-color-blank, #ffffff);
-  color: var(--el-text-color-primary, #1f2329);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 1.4;
-  cursor: pointer;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  min-height: var(--control-height, 32px);
+  height: auto;
+  padding-block: 5px;
+  line-height: var(--leading-sm, 20px);
+  white-space: normal;
 }
 
-.sdk-conversation-entry-btn:hover:not(:disabled) {
-  background: var(--el-fill-color-light, #f5f7fa);
-  border-color: var(--el-border-color-hover, #b8bec9);
-}
-
-.sdk-conversation-entry-btn.primary {
-  background: var(--el-color-primary, #2563eb);
-  border-color: var(--el-color-primary, #2563eb);
-  color: #ffffff;
-}
-
-.sdk-conversation-entry-btn.primary:hover:not(:disabled) {
-  background: var(--el-color-primary-light-3, #3b82f6);
-  border-color: var(--el-color-primary-light-3, #3b82f6);
-}
-
-.sdk-conversation-entry-btn:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
+.sdk-conversation-entry-btn :deep(> span) {
+  gap: var(--spacing-xs, 4px);
 }
 
 .sdk-conversation-entry-icon {

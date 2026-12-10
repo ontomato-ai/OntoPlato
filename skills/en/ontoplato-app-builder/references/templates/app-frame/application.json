@@ -11,7 +11,8 @@
     "descriptions": {},
     "groups": [],
     "names": {
-      "en": "Academic planner"
+      "en": "Academic planner",
+      "zh-CN": "教务规划"
     },
     "icon": "graduation-cap"
   },
@@ -22,7 +23,8 @@
       "panelId": "template-academic-courses",
       "path": "/applications/app-academic-planner/courses",
       "names": {
-        "en": "Courses"
+        "en": "Courses",
+        "zh-CN": "课程"
       },
       "inputs": {
         "term": {
@@ -36,7 +38,8 @@
       "panelId": "template-academic-enrollments",
       "path": "/applications/app-academic-planner/enrollments",
       "names": {
-        "en": "Enrollments"
+        "en": "Enrollments",
+        "zh-CN": "选课"
       },
       "inputs": {
         "term": {

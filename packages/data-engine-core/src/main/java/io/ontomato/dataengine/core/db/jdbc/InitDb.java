@@ -1,5 +1,7 @@
 package io.ontomato.dataengine.core.db.jdbc;
 
+import io.ontomato.dataengine.service.sys.impl.SuperAdminSeedImpl;
+
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
@@ -26,7 +28,7 @@ public class InitDb implements InitializingBean, ApplicationContextAware {
 
     final JdbcTemplate jdbcTemplate;
 
-    final SuperAdminSeed superAdminSeed;
+    final SuperAdminSeedImpl superAdminSeed;
 
     @SuppressWarnings("rawtypes")
     Map<String, AbsJdbcBaseDao> daos;

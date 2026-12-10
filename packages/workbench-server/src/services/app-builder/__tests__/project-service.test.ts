@@ -1,40 +1,43 @@
 import { randomUUID } from "node:crypto";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { WorkspaceFile } from "@ontomato/contracts/workspaces";
 import { APPLICATION } from "@ontomato/contracts/platform-object-types";
 import { panelRecordListSchema, panelRecordSchema } from "@ontomato/contracts/panel-projection";
-import type { ProductPanelInput, ProductProjectionInput } from "@ontomato/contracts/product-panels";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { isApplicationPanelUse, type ProductPanelInput, type ProductProjectionInput } from "@ontomato/contracts/product-panels";
+import { en } from "../../../i18n/locales/en";
 import { RuntimeClient } from "../../../infrastructure/agent-runtime/client";
 import { findCurrentProduct, findCurrentProducts, type CurrentProductRow } from "../../../infrastructure/product-current";
-import { backendDelete, backendGet, backendPut } from "../../../utils/backend-client";
+import { backendDelete, backendGet, backendPost, backendPut } from "../../../utils/backend-client";
 import { HttpError } from "../../../utils/errors";
 import { assistantService } from "../../assistant/service";
-import { saveCurrentPanel, saveCurrentProjection } from "../../product-panels/current";
+import { readOwnedSessionDirectoryRecord } from "../../assistant/session-directory";
+import { saveCurrentPanel, saveCurrentProjection, validateApplicationPanelReferences } from "../../product-panels/current";
+import { notifyProductDefinitionChanged } from "../../product-panels/definition-stream";
+import { deliverEntryDependencyPublications } from "../../product-panels/entry-dependency-publication";
 import type { applicationCatalogueClient } from "../../product-panels/application-catalogue";
 import { panelServerOperation, registeredPanelOperation, type PanelOperationHost } from "../../product-panels/server-operations";
 import { ApplicationBuilderReadAdapter, applicationBuilderPanelDataReadRegistrations } from "../application-panel-reads";
 import { applicationBuilderServerOperations } from "../application-panel-operations";
 import { appBuilderProjectStore, type AppBuilderProjectRow, type AppBuilderReleaseRow, type OwnedResourceKind } from "../project-store";
 import { applicationAssetsStore, type ApplicationAssetRecord } from "../../application-assets/store";
-import { readApplicationPreviewDescriptor } from "../preview-service";
+import { readApplicationPreviewDescriptor, resolveApplicationPreviewMember } from "../preview-service";
 import {
-  authorizeBuilderProject, createDraftProject, deleteApplicationBuilderDraft, ensureMaterializedWorkspace, getBuilderProject,
-  publishApplicationBuilderSource, readBuilderSourceFiles, rollbackApplicationBuilderRelease, syncApplicationBuilderSource,
-  updateDraftProjectMeta,
+  authorizeBuilderProject, createDraftProject, deleteApplicationBuilderDraft,
+  ensureMaterializedWorkspace, getBuilderProject, publishApplicationBuilderSource, publishApplicationSourceFiles,
+  readBuilderSourceFiles, readOtherActiveRunCount, restoreApplicationSourceCommit, rollbackApplicationBuilderRelease,
+  syncApplicationBuilderSource, updateDraftProjectMeta, type BuilderProjectDetail,
 } from "../project-service";
 import { decodeFileText, parseApplicationSource, serializeApplicationSource, type ApplicationSourceManifest } from "../source-codec";
 
 vi.mock("../../../core/skills/registry/manager", () => ({ skillRegistryManager: {} }));
 vi.mock("../../../infrastructure/postgres", async original => ({
   ...await original<typeof import("../../../infrastructure/postgres")>(),
-  getPostgresPool: () => ({ connect: async () => ({ query: async () => ({ rows: [] }), release: () => {} }) }),
+  getPostgresPool: () => ({ connect: async () => transactionClient(), query: async () => ({ rows: [] }) }),
 }));
 vi.mock("../access", () => ({ assertAppBuilderAccess: async () => {} }));
 vi.mock("../../../utils/backend-client", async importOriginal => ({
   ...await importOriginal<typeof import("../../../utils/backend-client")>(),
-  backendGet: vi.fn(), backendPut: vi.fn(), backendDelete: vi.fn(),
+  backendGet: vi.fn(), backendPost: vi.fn(), backendPut: vi.fn(), backendDelete: vi.fn(),
 }));
 vi.mock("../../../infrastructure/product-current", async importOriginal => ({
   ...await importOriginal<typeof import("../../../infrastructure/product-current")>(),
@@ -42,11 +45,13 @@ vi.mock("../../../infrastructure/product-current", async importOriginal => ({
 }));
 vi.mock("../../product-panels/current", async importOriginal => ({
   ...await importOriginal<typeof import("../../product-panels/current")>(),
-  saveCurrentPanel: vi.fn(), saveCurrentProjection: vi.fn(),
+  saveCurrentPanel: vi.fn(), saveCurrentProjection: vi.fn(), validateApplicationPanelReferences: vi.fn(),
 }));
+vi.mock("../../product-panels/definition-stream", () => ({ notifyProductDefinitionChanged: vi.fn() }));
+vi.mock("../../product-panels/entry-dependency-publication", () => ({ deliverEntryDependencyPublications: vi.fn() }));
 vi.mock("../../assistant/service", () => ({ assistantService: { deleteWorkspaceSessions: vi.fn() } }));
+vi.mock("../../assistant/session-directory", () => ({ readOwnedSessionDirectoryRecord: vi.fn() }));
 
-configureI18n({ defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: false, packs: { en: { ...enLocaleMeta, messages: en } } });
 
 type OpeningAccess = Awaited<ReturnType<ReturnType<typeof applicationCatalogueClient>["create"]>>;
 
@@ -99,10 +104,40 @@ const apps = new Map<string, ApplicationSourceManifest>();
 const projects = new Map<string, AppBuilderProjectRow>();
 const claims = { panel: new Map<string, string>(), projection: new Map<string, string>() };
 const current = { panel: new Map<string, CurrentProductRow>(), projection: new Map<string, CurrentProductRow>() };
-const workspaces = new Map<string, { slot: string; name: string; commits: Map<string, WorkspaceFile[]>; head: string; working: WorkspaceFile[] }>();
+const workspaces = new Map<string, {
+  slot: string; name: string; commits: Map<string, WorkspaceFile[]>; head: string; working: WorkspaceFile[]; activeRunCount: number;
+}>();
 const appAssets = new Map<string, ApplicationAssetRecord[]>();
 const releases: AppBuilderReleaseRow[] = [];
 const timeline: string[] = [];
+let activeClient: ReturnType<typeof transactionClient> | undefined;
+
+function snapshot<K, V>(map: Map<K, V>) {
+  const entries = [...map];
+  return () => {
+    map.clear();
+    for (const [key, value] of entries) map.set(key, value);
+  };
+}
+
+function transactionClient() {
+  const client = {
+    async query(sql: string) {
+      if (sql === "BEGIN") {
+        activeClient = client;
+        rollbacks = [snapshot(current.panel), snapshot(current.projection), snapshot(claims.panel),
+          snapshot(claims.projection), snapshot(appAssets)];
+      }
+      if (sql === "ROLLBACK") for (const restore of rollbacks) restore();
+      return { rows: [] };
+    },
+    release() { activeClient = undefined; },
+  };
+  let rollbacks: (() => void)[] = [];
+  return client;
+}
+
+afterEach(() => { vi.unstubAllEnvs(); });
 let commitSequence = 0;
 const nextCommit = () => (++commitSequence).toString(16).padStart(40, "0");
 const answer = (body: unknown) => ({ text: JSON.stringify(body), status: 200, statusText: "OK", headers: new Headers() });
@@ -117,30 +152,53 @@ function setResource(kind: OwnedResourceKind, id: string, definition: Record<str
 const request = vi.fn(async function (
   this: RuntimeClient, resource: string, method?: string, input?: unknown,
 ) {
-  const body = input as { name?: string; commit?: string; files?: WorkspaceFile[]; baseline?: WorkspaceFile[] } | undefined;
+  const body = input as { name?: string; commit?: string; runId?: string; files?: WorkspaceFile[]; baseline?: WorkspaceFile[] } | undefined;
   const url = new URL(resource, "http://runtime.test");
   if (url.pathname === "/v1/workspaces/states") {
     const { workspaces: targets } = input as { workspaces: Array<{ id: string; owner: string }> };
     return { states: targets.map(({ id, owner }) => {
       const workspace = workspaces.get(id);
       if (!workspace || workspace.slot !== owner) throw new HttpError(404, "Workspace not found", "NOT_FOUND");
-      return { id, activeRunId: null, updatedAt: date.toISOString() };
+      return { id, activeRunCount: workspace.activeRunCount, updatedAt: date.toISOString() };
     }) };
   }
   const [, , , existingId, action] = url.pathname.split("/");
   const id = existingId ?? randomUUID();
   if (!existingId && method === "POST") {
     const head = nextCommit();
-    workspaces.set(id, { slot: this.workspaceOwnerId!, name: body!.name!, head, commits: new Map([[head, []]]), working: [] });
+    workspaces.set(id, { slot: this.workspaceOwnerId!, name: body!.name!, head, commits: new Map([[head, []]]), working: [], activeRunCount: 0 });
   }
   const ws = workspaces.get(id);
   if (!ws || ws.slot !== this.workspaceOwnerId) throw new HttpError(404, "Workspace not found", "NOT_FOUND");
   if (method === "DELETE") {
+    if (ws.activeRunCount > 0) throw new HttpError(409, "Workspace has an active run", "WORKSPACE_BUSY");
     timeline.push("workspace");
     workspaces.delete(id);
     return { sessionIds: [] };
   }
+  if (action === "uncommitted") {
+    const committed = new Map((ws.commits.get(ws.head) ?? []).map(f => [f.path, `${f.encoding}:${f.content}`]));
+    const working = new Map(ws.working.map(f => [f.path, `${f.encoding}:${f.content}`]));
+    const changed = new Set<string>();
+    for (const [filePath, val] of working) {
+      if (committed.get(filePath) !== val) changed.add(filePath);
+    }
+    for (const filePath of committed.keys()) {
+      if (!working.has(filePath)) changed.add(filePath);
+    }
+    return { files: [...changed].sort((a, b) => a.localeCompare(b)) };
+  }
+  if (action === "restore") {
+    if (ws.activeRunCount > 0) throw new HttpError(409, "Workspace has an active run", "WORKSPACE_BUSY");
+    const targetFiles = ws.commits.get(body!.commit!);
+    if (!targetFiles) throw new HttpError(404, "Commit not found", "NOT_FOUND");
+    ws.head = nextCommit();
+    ws.working = targetFiles.map(f => ({ ...f }));
+    ws.commits.set(ws.head, ws.working);
+    return { commit: ws.head };
+  }
   if (action === "import") {
+    if (ws.activeRunCount > 0) throw new HttpError(409, "Workspace has an active run", "WORKSPACE_BUSY");
     let baselineCommit: string | undefined;
     if (body!.baseline) {
       baselineCommit = nextCommit();
@@ -156,18 +214,28 @@ const request = vi.fn(async function (
   if (!files) throw new Error("Unexpected commit");
   if (action === "export") return { commit: ref, files };
   if (action === "tree") return { files: files.map(file => ({ path: file.path, size: file.content.length })) };
-  return { id, name: ws.name, headCommit: ws.head, activeRunId: null, createdAt: date.toISOString(), updatedAt: date.toISOString() };
+  return { id, name: ws.name, headCommit: ws.head, activeRunCount: ws.activeRunCount, createdAt: date.toISOString(), updatedAt: date.toISOString() };
 });
 
 beforeEach(() => {
   vi.restoreAllMocks();
   vi.clearAllMocks();
+  vi.stubEnv("ONTOMATO_QUERY_SERVICE_TOKEN", "test-service");
   for (const map of [apps, projects, claims.panel, claims.projection, current.panel, current.projection, workspaces, appAssets]) map.clear();
   timeline.length = 0;
   releases.length = 0;
   commitSequence = 0;
   setResource("panel", panelId, originalPanel);
   setResource("projection", projectionId, projection);
+  current.panel.set("builtin-product-platform-frame", {
+    id: "builtin-product-platform-frame",
+    definition: {
+      name: "Platform application frame", description: "Application frame", visibility: "platform",
+      manifest: { components: {}, state: {}, members: {} },
+      content: { html: "<div id=\"app\"></div>", messages: { en: { "panel.name": "Platform application frame" } } },
+    },
+    domainId: null, ownerId: null, revision: 1, createdAt: date, updatedAt: date,
+  });
   vi.spyOn(appBuilderProjectStore, "findByAppId").mockImplementation(async (_domain, id) => projects.get(id) ?? null);
   vi.spyOn(appBuilderProjectStore, "listByAppIds").mockImplementation(async (_domain, ids) =>
     new Map([...projects].filter(([id]) => ids.includes(id))));
@@ -246,6 +314,7 @@ beforeEach(() => {
     const summary = (appId: string, app: ApplicationSourceManifest) => ({
       id: appId, source: "domain", canMaintain: options?.headers?.tk !== "visitor",
       canEditEntries: app.entry.renderer === "panels" && appId !== "app-connected",
+      canCopy: true,
       allowStandalone: app.allowStandalone ?? true, entryCount: app.panelUses.length, names: app.declaration.names, descriptions: app.declaration.descriptions, icon: app.declaration.icon,
     });
     if (id === "catalogue") return answer({ success: true, data: { rows: [...apps].map(([id, app]) => summary(id, app)) } });
@@ -276,16 +345,53 @@ beforeEach(() => {
     }
     return answer({ success: true, data: { ...summary(id, app), groups: app.declaration.groups, entry: app.entry, panelUses: app.panelUses } });
   });
-  vi.mocked(backendPut).mockImplementation(async (operation, raw, values) => {
-    const id = new URL(raw, "http://java.test").pathname.split("/").at(-2)!;
-    apps.set(id, values as ApplicationSourceManifest);
-    if (operation === "application-catalogue-create") {
-      const data: { openingAccess: OpeningAccess } = {
-        openingAccess: { granted: ["Current panel"], pending: ["Borrowed metric"] },
-      };
-      return answer({ success: true, data });
+  vi.mocked(backendPost).mockImplementation(async (_operation, raw, values) => {
+    const url = new URL(raw, "http://java.test");
+    const id = url.pathname.split("/").at(-2)!;
+    const registration = values as ApplicationSourceManifest;
+    if (url.pathname.endsWith("/entry-resolution")) {
+      const uses = registration.panelUses;
+      const panelUses = uses.filter(isApplicationPanelUse);
+      const active = panelUses.find(use => use.id === url.searchParams.get("entryId")) ?? panelUses[0];
+      if (!active) throw new HttpError(404, "Application entry not found", "NOT_FOUND");
+      const visible = uses.filter(use => use.inMenu !== false);
+      const visibleKeys = new Set(visible.map(use => use.groupKey).filter(Boolean));
+      return answer({ success: true, data: {
+        applicationId: id,
+        use: active,
+        framePanelId: registration.framePanelId ?? "builtin-product-platform-frame",
+        ...(registration.theme && { theme: registration.theme }),
+        menu: {
+          names: registration.declaration.names,
+          groups: (registration.declaration.groups ?? []).filter(group => visibleKeys.has(group.key)),
+          panelUses: visible,
+          singleEntry: visible.length === 1,
+        },
+        uses,
+      } });
     }
-    return answer({ success: true });
+    const uses = registration.panelUses.filter(isApplicationPanelUse);
+    const initialOpenEntries = registration.initialOpenEntryIds?.map(entry => ({
+      entryId: `${id}/${entry}`, roots: { panelIds: [uses.find(use => use.id === entry)!.panelId], agentIds: [] },
+    }));
+    return answer({ success: true, data: { references: {
+      domainId: owner.domainId, applicationId: id, framePanelId: registration.framePanelId,
+      uses: uses.map(use => ({ id: use.id, panelId: use.panelId })),
+      delivery: { panels: registration.delivery?.panels ?? [], projections: registration.delivery?.projections ?? [] },
+      ...(initialOpenEntries?.length && { initialOpenEntries }),
+    } } });
+  });
+  vi.mocked(backendPut).mockImplementation(async (_operation, raw, values) => {
+    const id = new URL(raw, "http://java.test").pathname.split("/").at(-2)!;
+    const { registration } = values as { registration: ApplicationSourceManifest };
+    apps.set(id, registration);
+    const data: { openingAccess: OpeningAccess } = {
+      openingAccess: { granted: ["Current panel"], pending: ["Borrowed metric"] },
+    };
+    return answer({ success: true, data });
+  });
+  vi.mocked(validateApplicationPanelReferences).mockImplementation(async (_request, _locale, client) => {
+    expect(client).toBe(activeClient);
   });
   vi.mocked(backendDelete).mockImplementation(async (_operation, raw) => {
     timeline.push("application");
@@ -306,8 +412,129 @@ function editWorkingPanel(project: AppBuilderProjectRow, html: string) {
 function readWorkingPanel(project: AppBuilderProjectRow) {
   return decodeFileText(workspaces.get(project.workspaceId)!.working.find(file => file.path === panelPath)!);
 }
-async function deletePublished(id: string) {
-  const actor = { owner, credentials };
+
+function acceptCurrentProductSaves() {
+  vi.mocked(saveCurrentPanel).mockImplementation(async (_owner, _credentials, id, input, _revision, _access, client) => {
+    expect(client).toBe(activeClient);
+    setResource("panel", id, input);
+    return {
+      ...input, id, domainId: owner.domainId, ownerId: owner.userId, revision: current.panel.get(id)!.revision,
+      createdAt: date.toISOString(), updatedAt: date.toISOString(), editable: true,
+    };
+  });
+  vi.mocked(saveCurrentProjection).mockImplementation(async (_owner, _credentials, id, request, _solePanel, client) => {
+    expect(client).toBe(activeClient);
+    if (!("data" in request)) throw new Error("Expected an ordinary projection");
+    const { revision: _revision, ...input } = request;
+    setResource("projection", id, input);
+    return {
+      ...input, id, domainId: owner.domainId, ownerId: owner.userId, revision: current.projection.get(id)!.revision,
+      createdAt: date.toISOString(), updatedAt: date.toISOString(), editable: true,
+    };
+  });
+}
+
+it("rolls back a failed draft publication and allows the corrected source to be published", async () => {
+  acceptCurrentProductSaves();
+  const draft = await createDraftProject(owner, credentials, { name: "Inventory" });
+  const manifest = application(draft.appId);
+  const firstPanel = "inventory-a-list";
+  const secondPanel = "inventory-b-detail";
+  const newProjection = "inventory-summary";
+  manifest.panelUses[0] = { ...manifest.panelUses.filter(isApplicationPanelUse)[0]!, panelId: firstPanel };
+  manifest.panelUses.push({
+    id: "detail", panelId: secondPanel, pageKey: "detail", path: `${manifest.entry.path}/detail`, names: { en: "Detail" },
+  });
+  manifest.delivery = { ...manifest.delivery!, panels: [firstPanel, secondPanel], projections: [newProjection] };
+  const newPanel = {
+    ...originalPanel,
+    manifest: { ...originalPanel.manifest, members: { summary: { target: { projectionId: newProjection } } } },
+  };
+  const files = serializeApplicationSource({
+    kind: "panel", appId: draft.appId, application: manifest,
+    panels: [{ id: firstPanel, revision: 0, input: newPanel }, { id: secondPanel, revision: 0, input: newPanel }],
+    projections: [{ id: newProjection, revision: 0, input: projection }],
+  });
+  const state = () => ({
+    panels: [...current.panel], projections: [...current.projection], assets: [...appAssets],
+    panelClaims: [...claims.panel], projectionClaims: [...claims.projection], applications: [...apps], releases: [...releases],
+  });
+  const original = state();
+  const savePanel = vi.mocked(saveCurrentPanel).getMockImplementation()!;
+  vi.mocked(saveCurrentPanel).mockImplementation(async (...args) => {
+    if (args[2] === secondPanel && args[3].content.html === newPanel.content.html)
+      throw new HttpError(400, "Invalid output connection", "PANEL_PORT_MISMATCH");
+    return savePanel(...args);
+  });
+
+  await expect(publishApplicationSourceFiles(owner, credentials, draft.appId, files))
+    .rejects.toMatchObject({ code: "PANEL_PORT_MISMATCH" });
+  expect(state()).toEqual(original);
+  expect(notifyProductDefinitionChanged).not.toHaveBeenCalled();
+  expect(deliverEntryDependencyPublications).not.toHaveBeenCalled();
+
+  const corrected = files.map(file => file.path === `panels/${secondPanel}/panel.html`
+    ? { ...file, content: "<section>Corrected</section>\n" }
+    : file);
+  vi.mocked(backendPut).mockRejectedValueOnce(new HttpError(409, "Catalogue refused publication", "CATALOGUE_CONFLICT"));
+  await expect(publishApplicationSourceFiles(owner, credentials, draft.appId, corrected))
+    .rejects.toMatchObject({ code: "CATALOGUE_CONFLICT" });
+  expect(state()).toEqual(original);
+  expect(notifyProductDefinitionChanged).not.toHaveBeenCalled();
+  expect(deliverEntryDependencyPublications).not.toHaveBeenCalled();
+
+  vi.mocked(notifyProductDefinitionChanged).mockImplementation(async () => {
+    expect(activeClient).toBeUndefined();
+    expect(apps.has(draft.appId)).toBe(true);
+  });
+  await expect(publishApplicationSourceFiles(owner, credentials, draft.appId, corrected))
+    .resolves.toMatchObject({ appId: draft.appId });
+  expect(current.panel.has(firstPanel)).toBe(true);
+  expect(current.panel.has(secondPanel)).toBe(true);
+  expect(current.projection.has(newProjection)).toBe(true);
+  expect(deliverEntryDependencyPublications).toHaveBeenCalledWith(owner.domainId);
+});
+
+it("preserves a published application's rows and assets when Java refuses the update", async () => {
+  acceptCurrentProductSaves();
+  const appId = "app-java-refusal";
+  const manifest = published(appId);
+  const changedPanel = { ...originalPanel, name: "Updated inventory" };
+  const changedProjection = { ...projection, name: "Updated summary" };
+  const bytes = Buffer.from("000001000100000000000000", "hex");
+  const previousAsset: ApplicationAssetRecord = {
+    path: "assets/old.png", bytes, size: bytes.length, digest: "a".repeat(64), mime: "image/png",
+  };
+  appAssets.set(appId, [previousAsset]);
+  const files = [
+    ...serializeApplicationSource({
+      kind: "panel", appId, application: manifest,
+      panels: [{ id: panelId, revision: 1, input: changedPanel }],
+      projections: [{ id: projectionId, revision: 1, input: changedProjection }],
+    }),
+    { path: "assets/new.png", encoding: "base64" as const, content: "iVBORw0KGgo=" },
+  ];
+  const oldPanel = current.panel.get(panelId);
+  const oldProjection = current.projection.get(projectionId);
+  vi.mocked(backendPut).mockImplementationOnce(async () => {
+    expect(current.panel.get(panelId)?.definition.name).toBe(changedPanel.name);
+    expect(current.projection.get(projectionId)?.definition.name).toBe(changedProjection.name);
+    expect(appAssets.get(appId)?.map(asset => asset.path)).toEqual(["assets/new.png"]);
+    throw new HttpError(409, "Catalogue refused publication", "CATALOGUE_CONFLICT");
+  });
+
+  await expect(publishApplicationSourceFiles(owner, credentials, appId, files))
+    .rejects.toMatchObject({ code: "CATALOGUE_CONFLICT" });
+  expect(current.panel.get(panelId)).toEqual(oldPanel);
+  expect(current.projection.get(projectionId)).toEqual(oldProjection);
+  expect(appAssets.get(appId)).toEqual([previousAsset]);
+  expect(apps.get(appId)).toEqual(manifest);
+  expect(releases).toEqual([]);
+  expect(notifyProductDefinitionChanged).not.toHaveBeenCalled();
+  expect(deliverEntryDependencyPublications).not.toHaveBeenCalled();
+});
+
+async function deletePublished(id: string, actor = { owner, credentials }) {
   const unused = async () => { throw new Error("Unexpected request"); };
   const host: PanelOperationHost = { initiator: actor, executor: actor, requestWorkbench: unused, request: unused };
   const operation = panelServerOperation("applications.delete");
@@ -367,7 +594,7 @@ it("lists without snapshots or source files and gates detail, publish and rollba
     workspaces: [{ id: project.workspaceId, owner: "app:app-drift" }],
   }]]);
   const presenter = new ApplicationBuilderReadAdapter(owner, credentials);
-  const detail = panelRecordSchema.parse(presenter.presentBuilderProject(await getBuilderProject(owner, credentials, "app-drift")));
+  const detail = panelRecordSchema.parse(presenter.presentBuilderProject(await getBuilderProject(owner, credentials, "app-drift"), 0));
   expect(detail.outputs?.hasDrift).toBe(true);
   expect(detail.fields.driftItems).toMatchObject({ kind: "json", value: [{ kind: "panel", id: panelId, status: "modified" }] });
   const files = presenter.presentSourceFiles(await readBuilderSourceFiles(await authorizeBuilderProject(owner, credentials, "app-drift")));
@@ -383,6 +610,71 @@ it("lists without snapshots or source files and gates detail, publish and rollba
     .rejects.toMatchObject({ code: "APPLICATION_SOURCE_DRIFT", status: 409 });
 });
 
+it("publishes only committed content even while conversations are running and never commits uncommitted edits", async () => {
+  published("app-run");
+  const project = await ensureMaterializedWorkspace(owner, credentials, "app-run");
+  const workspace = workspaces.get(project.workspaceId)!;
+  const initialized = workspace.head;
+  const addNote = (name: string) => {
+    workspace.working = [...workspace.working, { path: `notes/${name}.md`, encoding: "utf8", content: name }];
+  };
+  addNote("committed-change");
+  const committed = nextCommit();
+  workspace.commits.set(committed, workspace.working);
+  workspace.head = committed;
+
+  // Add an uncommitted edit in the working tree: publishing must NOT commit or export it.
+  addNote("uncommitted-draft");
+  expect(await publishApplicationBuilderSource(owner, credentials, "app-run", {})).toMatchObject({ commit: committed });
+  expect(workspace.head).toBe(committed);
+  expect(workspace.commits.get(committed)!.map(file => file.path)).toContain("notes/committed-change.md");
+  expect(workspace.commits.get(committed)!.map(file => file.path)).not.toContain("notes/uncommitted-draft.md");
+  expect(await publishApplicationBuilderSource(owner, credentials, "app-run", { commit: initialized }))
+    .toMatchObject({ commit: initialized });
+
+  // Even when multiple conversations are actively running, publishing succeeds using committed history only.
+  workspace.activeRunCount = 2;
+  const whileRunning = await publishApplicationBuilderSource(owner, credentials, "app-run", {});
+  expect(whileRunning.commit).toBe(committed);
+  expect(workspace.head).toBe(committed);
+  expect(workspace.commits.get(whileRunning.commit)!.map(file => file.path)).not.toContain("notes/uncommitted-draft.md");
+  expect(projects.get("app-run")!.lastSyncedCommit).toBe(whileRunning.commit);
+  expect(releases.map(item => item.commitId)).toEqual([committed, initialized, committed]);
+
+  // Agent page_action prepareCall freezes current HEAD without committing uncommitted working-tree edits.
+  const publishOp = applicationBuilderServerOperations.find(op => op.handlerRef === "applications.publishBuilderSource")!;
+  const preparedCall = await publishOp.prepareCall!(
+    { initiator: { owner, credentials }, executor: { owner, credentials }, locale: "en" } as PanelOperationHost,
+    { target: { kind: "draft" }, input: { values: { appId: "app-run", icon: "box" }, submittedFields: [] } },
+    { agentRun: { runId: randomUUID(), sessionId: randomUUID(), toolCallId: "tc-1" } },
+  );
+  expect((preparedCall.input.values as Record<string, unknown>).commit).toBe(committed);
+  expect(workspace.head).toBe(committed);
+  expect(request.mock.calls.some(([path]) => String(path).endsWith("/commit"))).toBe(false);
+});
+
+it("publishes a source tree from the CLI as a new commit of the builder project it creates from the live application", async () => {
+  const manifest = published("app-cli");
+  const files: WorkspaceFile[] = [
+    ...serializeApplicationSource({
+      kind: "panel", appId: "app-cli", application: manifest,
+      panels: [{ id: panelId, revision: 1, input: originalPanel }],
+      projections: [{ id: projectionId, revision: 1, input: projection }],
+    }),
+    { path: "README.md", encoding: "utf8", content: "Local notes" },
+  ];
+
+  const release = await publishApplicationSourceFiles(owner, credentials, "app-cli", files);
+  const project = projects.get("app-cli")!;
+  const workspace = workspaces.get(project.workspaceId)!;
+  expect(release).toMatchObject({ appId: "app-cli", commit: workspace.head });
+  expect(workspace.commits.get(release.commit)).toEqual(files);
+  expect(project.lastSyncedCommit).toBe(release.commit);
+  expect(backendPut).toHaveBeenCalledWith(
+    "application-catalogue-publish-source", expect.stringContaining("/app-cli/source-publication"), expect.anything(), expect.anything(),
+  );
+});
+
 it("passes the selected entries to the application owner and returns its first opening receipt", async () => {
   const draft = await createDraftProject(owner, credentials, { name: "Inventory" });
   const manifest = { ...application(draft.appId), initialOpenEntryIds: ["main"] };
@@ -396,8 +688,8 @@ it("passes the selected entries to the application owner and returns its first o
   const receipt = await publishApplicationBuilderSource(owner, credentials, draft.appId, { commit: workspace.head });
 
   expect(backendPut).toHaveBeenCalledWith(
-    "application-catalogue-create", expect.stringContaining("/panel-uses?create=true"),
-    expect.objectContaining({ initialOpenEntryIds: ["main"] }), expect.anything(),
+    "application-catalogue-publish-source", expect.stringContaining("/source-publication?create=true"),
+    expect.objectContaining({ registration: expect.objectContaining({ initialOpenEntryIds: ["main"] }) }), expect.anything(),
   );
   expect(receipt.openingAccess).toEqual({ granted: ["Current panel"], pending: ["Borrowed metric"] });
 });
@@ -415,8 +707,8 @@ it("publishes a derived source with identical application payload, panel, projec
   });
   const republished = await publishApplicationBuilderSource(owner, credentials, "app-roundtrip", { commit: context.lastSyncedCommit! });
   expect(republished).not.toHaveProperty("openingAccess");
-  expect(backendPut).not.toHaveBeenCalledWith("application-catalogue-create", expect.anything(), expect.anything(), expect.anything());
-  expect(backendPut).toHaveBeenCalledWith("application-catalogue-publish-source", expect.stringContaining("/panel-uses"), storedApplication, expect.anything());
+  expect(backendPut).toHaveBeenCalledWith("application-catalogue-publish-source", expect.stringContaining("/source-publication?create=false"),
+    expect.objectContaining({ registration: storedApplication }), expect.anything());
   expect(apps.get("app-roundtrip")).toEqual(storedApplication);
   expect(context.lastSyncedFingerprint).toEqual(baseline);
   expect(saveCurrentPanel).not.toHaveBeenCalled();
@@ -427,22 +719,111 @@ it("preserves both sides through repeated synchronization and writes explicit ov
   const app = published("app-sync");
   const project = await ensureMaterializedWorkspace(owner, credentials, "app-sync");
   editWorkingPanel(project, "<section>Unpublished</section>\n");
+  // Commit the unpublished edit so sync merges committed HEAD against live changes.
+  const ws = workspaces.get(project.workspaceId)!;
+  ws.head = nextCommit();
+  ws.commits.set(ws.head, ws.working);
   app.declaration.names.en = "Renamed outside Builder";
-  const merged = await syncApplicationBuilderSource(owner, credentials, "app-sync");
+  const merged = await syncApplicationBuilderSource(owner, credentials, "app-sync", []);
   expect(merged).toMatchObject({ hasConflicts: false, conflictFiles: [], mergedPaths: ["application.json"] });
   expect(readWorkingPanel(project)).toContain("Unpublished");
   expect(parseApplicationSource(workspaces.get(project.workspaceId)!.working)).toMatchObject({
     application: { declaration: { names: { en: "Renamed outside Builder" } } },
   });
-  await syncApplicationBuilderSource(owner, credentials, "app-sync");
+  await syncApplicationBuilderSource(owner, credentials, "app-sync", []);
   expect(readWorkingPanel(project)).toContain("Unpublished");
 
   setResource("panel", panelId, { ...originalPanel, content: { ...originalPanel.content, html: "<section>Live</section>\n" } });
-  const conflict = await syncApplicationBuilderSource(owner, credentials, "app-sync");
+  const conflict = await syncApplicationBuilderSource(owner, credentials, "app-sync", []);
   expect(conflict).toMatchObject({ hasConflicts: true, conflictFiles: [panelPath] });
   expect(readWorkingPanel(project)).toMatch(/<<<<<<<[^\n]*\n<section>Unpublished<\/section>\n=======\n<section>Live<\/section>\n>>>>>>>/);
   await expect(publishApplicationBuilderSource(owner, credentials, "app-sync", { commit: conflict.commit }))
     .rejects.toMatchObject({ code: "SOURCE_MERGE_CONFLICTS" });
+});
+
+it("refuses whole-tree rewrites with localized busy reasons and lists uncommitted files before restore or sync", async () => {
+  const zhCredentials = { ...credentials, locale: "zh-CN" };
+  published("app-rewrite");
+  const project = await ensureMaterializedWorkspace(owner, zhCredentials, "app-rewrite");
+  const ws = workspaces.get(project.workspaceId)!;
+  const firstCommit = ws.head;
+  editWorkingPanel(project, "<section>Committed v2</section>\n");
+  ws.head = nextCommit();
+  ws.commits.set(ws.head, ws.working);
+
+  const draft = await createDraftProject(owner, zhCredentials, { name: "Busy draft" });
+  const draftWs = workspaces.get(draft.workspaceId)!;
+
+  // When conversations are active, every whole-tree rewrite refuses with 409 WORKSPACE_BUSY and localized reason.
+  ws.activeRunCount = 2;
+  draftWs.activeRunCount = 1;
+
+  await expect(restoreApplicationSourceCommit(owner, zhCredentials, "app-rewrite", firstCommit, []))
+    .rejects.toMatchObject({ status: 409, code: "WORKSPACE_BUSY", message: "有对话正在修改这个应用，等它结束后再恢复。" });
+  await expect(syncApplicationBuilderSource(owner, zhCredentials, "app-rewrite", []))
+    .rejects.toMatchObject({ status: 409, code: "WORKSPACE_BUSY", message: "有对话正在修改这个应用，等它结束后再同步。" });
+  await expect(publishApplicationSourceFiles(owner, zhCredentials, "app-rewrite", ws.working))
+    .rejects.toMatchObject({ status: 409, code: "WORKSPACE_BUSY", message: "有对话正在修改这个应用，等它结束后再导入。" });
+  await expect(deleteApplicationBuilderDraft(owner, zhCredentials, draft.appId))
+    .rejects.toMatchObject({ status: 409, code: "WORKSPACE_BUSY", message: "有对话正在修改这个应用，等它结束后再删除草稿。" });
+
+  // When idle with uncommitted working-tree changes, restore and sync inspect-impact list files that will be discarded.
+  ws.activeRunCount = 0;
+  ws.working = [
+    ...ws.working.map(f => f.path === panelPath ? { ...f, content: "<section>Uncommitted edit</section>\n" } : f),
+    { path: "notes/wip.md", encoding: "utf8", content: "draft" },
+  ];
+
+  const restoreOp = applicationBuilderServerOperations.find(op => op.handlerRef === "applications.restoreSourceCommit")!;
+  const syncOp = applicationBuilderServerOperations.find(op => op.handlerRef === "applications.syncBuilderSource")!;
+  const target = { kind: "object" as const, objectType: APPLICATION, primaryKey: "app-rewrite" };
+
+  const restoreImpactZh = await restoreOp.inspectImpact!.inspect(
+    { initiator: { owner, credentials: zhCredentials }, executor: { owner, credentials: zhCredentials }, locale: "zh-CN" } as PanelOperationHost,
+    [{ target, input: { commit: firstCommit } }],
+  );
+  expect(restoreImpactZh?.summary).toContain(panelPath);
+  expect(restoreImpactZh?.summary).toContain("notes/wip.md");
+  expect(restoreImpactZh?.summary).toContain("将被丢弃");
+
+  const syncImpactEn = await syncOp.inspectImpact!.inspect(
+    { initiator: { owner, credentials }, executor: { owner, credentials }, locale: "en" } as PanelOperationHost,
+    [{ target, input: {} }],
+  );
+  expect(syncImpactEn?.summary).toContain(panelPath);
+  expect(syncImpactEn?.summary).toContain("notes/wip.md");
+  expect(syncImpactEn?.summary).toContain("will be discarded");
+
+  // The confirmation keeps the files it showed; execution lists them again and compares the two sets.
+  const confirmed = { discard: ["notes/wip.md", panelPath] };
+  expect(restoreImpactZh?.basis).toEqual(confirmed);
+  expect(syncImpactEn?.basis).toEqual(confirmed);
+  type Execute = (host: PanelOperationHost, target: unknown, input: Record<string, unknown>, intentId: string, basis?: unknown) => Promise<unknown>;
+  const execute = (op: object) => (op as { execute: Execute }).execute.bind(op);
+  const zhHost = { initiator: { owner, credentials: zhCredentials }, executor: { owner, credentials: zhCredentials }, locale: "zh-CN" } as PanelOperationHost;
+
+  // A file left uncommitted after the person confirmed refuses both rewrites and leaves the workspace as it was.
+  ws.working = [...ws.working, { path: "notes/late.md", encoding: "utf8", content: "after confirmation" }];
+  const headBefore = ws.head;
+  const changed = { kind: "refusal", code: "UNCOMMITTED_CHANGED", message: "确认之后工作目录又有了新的改动，这次没有执行，请重新确认。" };
+  expect(await execute(restoreOp)(zhHost, target, { commit: firstCommit }, randomUUID(), confirmed)).toEqual(changed);
+  expect(await execute(syncOp)(zhHost, target, {}, randomUUID(), confirmed)).toEqual(changed);
+  // A file that is no longer uncommitted changes the set too, and so does a confirmation without the files it showed.
+  ws.working = ws.working.filter(f => f.path !== "notes/late.md" && f.path !== "notes/wip.md");
+  expect(await execute(restoreOp)(zhHost, target, { commit: firstCommit }, randomUUID(), confirmed)).toEqual(changed);
+  expect(await execute(restoreOp)(zhHost, target, { commit: firstCommit }, randomUUID(), undefined)).toEqual(changed);
+  expect(ws.head).toBe(headBefore);
+
+  // With the same files as confirmed, restore goes ahead and discards those uncommitted edits.
+  ws.working = [...ws.working, { path: "notes/wip.md", encoding: "utf8", content: "draft" }];
+  expect(await execute(restoreOp)(zhHost, target, { commit: firstCommit }, randomUUID(), confirmed)).toMatchObject({ kind: "success" });
+  expect(ws.head).not.toBe(headBefore);
+  expect(ws.working.some(f => f.path === "notes/wip.md")).toBe(false);
+
+  // So does sync, confirmed on the now clean working tree.
+  const syncImpact = await syncOp.inspectImpact!.inspect(zhHost, [{ target, input: {} }]);
+  expect(syncImpact?.basis).toEqual({ discard: [] });
+  expect(await execute(syncOp)(zhHost, target, {}, randomUUID(), syncImpact?.basis)).toMatchObject({ kind: "success" });
 });
 
 it("keeps drafts private and shares published source only with maintainers, excluding connected apps", async () => {
@@ -461,11 +842,11 @@ it("keeps drafts private and shares published source only with maintainers, excl
   const source = await ensureMaterializedWorkspace(owner, credentials, "app-maintained");
   await expect(ensureMaterializedWorkspace(other, partner, "app-maintained")).resolves.toMatchObject({ workspaceId: source.workspaceId });
   await expect(ensureMaterializedWorkspace(other, outsider, "app-maintained")).rejects.toHaveProperty("status", 403);
-  await expect(syncApplicationBuilderSource(other, partner, "app-maintained")).resolves.toMatchObject({ hasConflicts: false });
+  await expect(syncApplicationBuilderSource(other, partner, "app-maintained", [])).resolves.toMatchObject({ hasConflicts: false });
   expect((await readProjectList(other, partner, ["app-maintained"])).map(item => item.primaryKey)).toEqual(["app-maintained"]);
 });
 
-it("deletes a draft directly and a published app through catalogue deletion before cleaning shared artifacts", async () => {
+it("deletes a draft directly and deletes a published workspace and builder records before its catalogue entry", async () => {
   const draft = await createDraftProject(owner, credentials, { name: "Private draft" });
   await deleteApplicationBuilderDraft(owner, credentials, draft.appId);
   expect(timeline).toEqual(["workspace", "sessions", "project"]);
@@ -479,26 +860,71 @@ it("deletes a draft directly and a published app through catalogue deletion befo
     .rejects.toMatchObject({ status: 409, code: "APPLICATION_PUBLISHED" });
   expect(timeline).toEqual([]);
   expect(await deletePublished("app-delete")).toMatchObject({ kind: "success" });
-  expect(timeline).toEqual(["application", "workspace", "sessions", "project"]);
+  expect(timeline).toEqual(["workspace", "sessions", "project", "application"]);
   expect(assistantService.deleteWorkspaceSessions).toHaveBeenLastCalledWith(owner.domainId, project.workspaceId);
   expect(projects.has("app-delete")).toBe(false);
   expect(workspaces.has(project.workspaceId)).toBe(false);
+  expect(apps.has("app-delete")).toBe(false);
+});
+
+it("preserves the published application and workspace when runtime refuses deletion", async () => {
+  const appId = "app-busy-delete";
+  published(appId);
+  const project = await ensureMaterializedWorkspace(owner, credentials, appId);
+  const workspace = workspaces.get(project.workspaceId)!;
+  // A run starts after any idle snapshot, or just before DELETE if there is no preflight.
+  request.mockImplementationOnce(async function (this: RuntimeClient, resource, method, input) {
+    if (method === "DELETE") {
+      workspace.activeRunCount = 1;
+      return request.call(this, resource, method, input);
+    }
+    const snapshot = await request.call(this, resource, method, input);
+    workspace.activeRunCount = 1;
+    return snapshot;
+  });
+
+  expect(await deletePublished(appId, { owner, credentials: { ...credentials, locale: "zh-CN" } }))
+    .toMatchObject({ kind: "refusal", code: "WORKSPACE_BUSY", message: "有对话正在修改这个应用，等它结束后再删除应用。" });
+  expect(apps.has(appId)).toBe(true);
+  expect(workspaces.has(project.workspaceId)).toBe(true);
+  expect(projects.has(appId)).toBe(true);
+  expect(assistantService.deleteWorkspaceSessions).not.toHaveBeenCalled();
+});
+
+it("retries a failed catalogue deletion after the workspace and builder records are gone", async () => {
+  const appId = "app-retry-delete";
+  published(appId);
+  const project = await ensureMaterializedWorkspace(owner, credentials, appId);
+  const bytes = Buffer.from("image");
+  appAssets.set(appId, [{ path: "assets/logo.png", bytes, size: bytes.length, digest: "a".repeat(64), mime: "image/png" }]);
+  vi.mocked(backendDelete).mockRejectedValueOnce(new HttpError(503, "Catalogue unavailable"));
+
+  await expect(deletePublished(appId)).rejects.toMatchObject({ status: 503 });
+  expect(workspaces.has(project.workspaceId)).toBe(false);
+  expect(projects.has(appId)).toBe(false);
+  expect(appAssets.has(appId)).toBe(false);
+  // The application stays listed, so the same delete entry can retry.
+  expect(apps.has(appId)).toBe(true);
+
+  timeline.length = 0;
+  expect(await deletePublished(appId)).toMatchObject({ kind: "success" });
+  expect(timeline).toEqual(["application"]);
+  expect(apps.has(appId)).toBe(false);
+});
+
+it("keeps the catalogue entry when runtime returns NOT_FOUND but the workspace still exists", async () => {
+  const appId = "app-delete-missing-session";
+  published(appId);
+  const project = await ensureMaterializedWorkspace(owner, credentials, appId);
+  request.mockRejectedValueOnce(new HttpError(404, "Resource not found", "NOT_FOUND"));
+
+  expect(await deletePublished(appId)).toMatchObject({ kind: "refusal", code: "NOT_FOUND" });
+  expect(apps.has(appId)).toBe(true);
+  expect(workspaces.has(project.workspaceId)).toBe(true);
 });
 
 it("publishes, rejects missing/invalid assets, rolls back old assets, and previews binary assets losslessly", async () => {
-  vi.mocked(saveCurrentPanel).mockImplementation(async (_owner, _credentials, id, input) => {
-    setResource("panel", id, input);
-    return {
-      ...input,
-      id,
-      domainId: owner.domainId,
-      ownerId: owner.userId,
-      revision: current.panel.get(id)!.revision,
-      createdAt: date.toISOString(),
-      updatedAt: date.toISOString(),
-      editable: true,
-    };
-  });
+  acceptCurrentProductSaves();
   const pngV1 = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x01, 0xff, 0xfe]);
   const pngV2 = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x02, 0xaa, 0xbb]);
   published("app-assets");
@@ -525,6 +951,9 @@ it("publishes, rejects missing/invalid assets, rolls back old assets, and previe
       mime: "image/png",
       size: pngV1.byteLength,
     });
+    expect(preview.frameCandidate?.app).toEqual({ id: "app-assets", ref: "working", entryId: "main", panel: "frame" });
+    expect(preview.menu?.panelUses.map(entry => entry.id)).toEqual(["main"]);
+    expect(preview.use).toMatchObject({ id: "main", panelId });
   }
 
   const releaseV1 = await publishApplicationBuilderSource(owner, credentials, "app-assets", { commit: commitV1 });
@@ -641,4 +1070,152 @@ it("registers every builder write on the application type so the action director
       handler: { handlerRef, binding: { kind: "PlatformOperation", id: handlerRef } },
     });
   }
+});
+
+it("bundles workspace projections in app preview descriptors for both unpublished drafts and modified published apps", async () => {
+  // 1. Unpublished draft with its own local projection (never published to formal DB).
+  const draft = await createDraftProject(owner, credentials, { name: "Draft With Local Projection" });
+  const draftWs = workspaces.get(draft.workspaceId)!;
+  const localProjectionId = "draft-local-projection";
+  const localPanelId = "draft-local-panel";
+  const draftLocalProjection: ProductProjectionInput = {
+    ...projection,
+    name: "Draft Local Summary",
+    description: "Unpublished workspace projection",
+  };
+  const draftLocalPanel: ProductPanelInput = {
+    ...originalPanel,
+    name: "Draft Panel",
+    manifest: { components: {}, state: {}, members: { summary: { target: { projectionId: localProjectionId } } } },
+  };
+  const draftApp = application(draft.appId);
+  draftApp.panelUses = [{
+    ...draftApp.panelUses[0]!,
+    panelId: localPanelId,
+    path: `/applications/${draft.appId}/main`,
+  }];
+  draftApp.delivery = { panels: [localPanelId], projections: [localProjectionId], agents: [], skills: [], packages: [] };
+  draftWs.working = serializeApplicationSource({
+    kind: "panel",
+    appId: draft.appId,
+    application: draftApp,
+    panels: [{ id: localPanelId, revision: 1, input: draftLocalPanel }],
+    projections: [{ id: localProjectionId, revision: 1, input: draftLocalProjection }],
+    assets: [],
+  });
+
+  vi.mocked(findCurrentProduct).mockClear();
+  const draftPreview = await readApplicationPreviewDescriptor(owner, credentials, draft.appId, { ref: "working" });
+  expect(draftPreview.kind).toBe("panel");
+  if (draftPreview.kind === "panel") {
+    expect(draftPreview.candidate.projections?.[localProjectionId]).toEqual({
+      projection: draftLocalProjection,
+    });
+  }
+  expect(vi.mocked(findCurrentProduct)).not.toHaveBeenCalledWith(owner.domainId, "projection", localProjectionId, undefined);
+
+  // 2. Published app where the workspace modifies an owned projection: preview carries the modified workspace version.
+  published("app-proj-edit");
+  const materialized = await ensureMaterializedWorkspace(owner, credentials, "app-proj-edit");
+  const ws = workspaces.get(materialized.workspaceId)!;
+  const modifiedProjection: ProductProjectionInput = {
+    ...projection,
+    name: "Workspace Edited Summary",
+    description: "Edited in workspace only",
+  };
+  ws.working = ws.working.map(file => file.path === `projections/${projectionId}.json`
+    ? { ...file, encoding: "utf8" as const, content: JSON.stringify(modifiedProjection, null, 2) }
+    : file);
+
+  const editedPreview = await readApplicationPreviewDescriptor(owner, credentials, "app-proj-edit", { ref: "working" });
+  expect(editedPreview.kind).toBe("panel");
+  if (editedPreview.kind === "panel") {
+    expect(editedPreview.candidate.projections?.[projectionId]).toEqual({
+      projection: modifiedProjection,
+    });
+  }
+});
+
+it("uses the platform default frame and Java-computed menu for candidates without an explicit frame", async () => {
+  const draft = await createDraftProject(owner, credentials, { name: "Default Frame Draft" });
+  const ws = workspaces.get(draft.workspaceId)!;
+  ws.working = serializeApplicationSource({
+    kind: "panel",
+    appId: draft.appId,
+    application: (() => {
+      const app = application(draft.appId);
+      delete app.framePanelId;
+      return app;
+    })(),
+    panels: [{ id: panelId, revision: 1, input: originalPanel }],
+    projections: [{ id: projectionId, revision: 1, input: projection }],
+    assets: [],
+  });
+
+  const preview = await readApplicationPreviewDescriptor(owner, credentials, draft.appId, { ref: "working" });
+  expect(preview.kind).toBe("panel");
+  if (preview.kind === "panel") {
+    expect(preview.framePanelId).toBe("builtin-product-platform-frame");
+    expect(preview.frameCandidate?.panel).toMatchObject({ content: { html: expect.stringContaining("app") } });
+    expect(preview.menu?.panelUses.map(use => use.id)).toEqual(["main"]);
+    expect(preview.use?.id).toBe("main");
+  }
+});
+
+it("resolves custom frame members against the frame root in application candidate previews", async () => {
+  const draft = await createDraftProject(owner, credentials, { name: "Framed Draft" });
+  const frameId = "academic-frame";
+  const framePanel: ProductPanelInput = {
+    ...originalPanel,
+    name: "Academic Frame",
+    manifest: { components: {}, state: {}, members: { courses: { target: { projectionId } } } },
+    content: { html: "<div id=\"app\"></div>" },
+  };
+  const app = application(draft.appId);
+  app.framePanelId = frameId;
+  app.delivery = {
+    panels: [panelId, frameId], projections: [projectionId], agents: [], skills: [], packages: [],
+  };
+  const ws = workspaces.get(draft.workspaceId)!;
+  ws.working = serializeApplicationSource({
+    kind: "panel",
+    appId: draft.appId,
+    application: app,
+    panels: [
+      { id: panelId, revision: 1, input: originalPanel },
+      { id: frameId, revision: 1, input: framePanel },
+    ],
+    projections: [{ id: projectionId, revision: 1, input: projection }],
+    assets: [],
+  });
+
+  const placement = await resolveApplicationPreviewMember(
+    owner, credentials, draft.appId,
+    { ref: "working", entryId: "main", panel: "frame" },
+    [{ member: "courses" }],
+  );
+  expect(placement.appPreview?.rootPanelId).toBe(frameId);
+  expect(placement.frameRoot).toBe(true);
+  expect(placement.projection.id).toBe(projectionId);
+});
+
+it("counts the conversations running beside the viewer's own session", async () => {
+  const detail = { workspaceId: "workspace-shared", activeRunCount: 2 } as BuilderProjectDetail;
+  const viewer = vi.mocked(readOwnedSessionDirectoryRecord);
+  viewer.mockReset();
+  const record = (workspace_id: string, status: "running" | "stopped") =>
+    ({ session: { workspace_id }, latestRun: { status } }) as Awaited<ReturnType<typeof readOwnedSessionDirectoryRecord>>;
+
+  viewer.mockResolvedValueOnce(record("workspace-shared", "running"));
+  await expect(readOtherActiveRunCount(owner, detail, "viewer-session")).resolves.toBe(1);
+  // The viewer's turn has not started, so it is not among the counted runs.
+  viewer.mockResolvedValueOnce(record("workspace-shared", "stopped"));
+  await expect(readOtherActiveRunCount(owner, detail, "viewer-session")).resolves.toBe(2);
+  viewer.mockResolvedValueOnce(record("workspace-elsewhere", "running"));
+  await expect(readOtherActiveRunCount(owner, detail, "viewer-session")).resolves.toBe(2);
+  viewer.mockRejectedValueOnce(new HttpError(404, "Conversation not found", "NOT_FOUND"));
+  await expect(readOtherActiveRunCount(owner, detail, "gone-session")).resolves.toBe(2);
+  await expect(readOtherActiveRunCount(owner, detail, null)).resolves.toBe(2);
+  await expect(readOtherActiveRunCount(owner, { ...detail, activeRunCount: 0 }, "viewer-session")).resolves.toBe(0);
+  expect(viewer).toHaveBeenCalledTimes(4);
 });

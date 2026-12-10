@@ -89,6 +89,14 @@
         "action.cancel": "Cancel",
         "action.back": "Back to students",
         "detail.choose": "Choose a student to see their details."
+      },
+      "zh-CN": {
+        "panel.name": "学员名册",
+        "action.create": "新建学员",
+        "action.edit": "编辑学员",
+        "action.cancel": "取消",
+        "action.back": "返回学员列表",
+        "detail.choose": "选择一名学员查看详情。"
       }
     }
   }

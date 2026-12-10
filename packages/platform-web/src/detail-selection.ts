@@ -35,7 +35,7 @@ export interface DetailSelection {
  */
 export const DETAIL_SELECTIONS: readonly DetailSelection[] = [
   // Agent catalog & detail (shared across /ontology/agents and /agents/settings):
-  // legacy `/new` opens the catalog in create mode (`creating=true`), `:agentId` (exempting `detail` and
+  // legacy `/new` opens the editor in create mode (`creating=true`), `:agentId` (exempting `detail` and
   // separate agent-platform subpages) and legacy catalog `?selected=` links forward straight to the non-menu detail entry.
   ...[
     {
@@ -51,7 +51,7 @@ export const DETAIL_SELECTIONS: readonly DetailSelection[] = [
   ].flatMap(({ path, createPath, catalog }): DetailSelection[] => [
     {
       path: createPath,
-      use: catalog,
+      use: `${catalog}/detail`,
       state: (): Record<string, PanelStateValue> => ({ creating: true }),
     },
     {

@@ -18,7 +18,7 @@ import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.dao.JSONRuleDao;
 import io.ontomato.dataengine.dao.KnowledgeEntity;
 import io.ontomato.dataengine.service.AdminService;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.KnowledgeService;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.OwnerRefusal;
@@ -60,10 +60,10 @@ class AdminCountBoundaryTest {
     void wire() {
         var user = mock(User.class);
         when(user.getDomainId()).thenReturn("current-domain");
-        var identity = mock(IdentityService.class);
+        var identity = mock(SaTokenIdentityService.class);
         when(identity.getCurrentUser()).thenReturn(user);
         var context = new GenericApplicationContext();
-        context.registerBean(IdentityService.class, () -> identity);
+        context.registerBean(SaTokenIdentityService.class, () -> identity);
         context.refresh();
         new SpringBeanUtil().setApplicationContext(context);
 
@@ -374,6 +374,7 @@ class AdminCountBoundaryTest {
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.classDef[0].showName").value("  Room title  "))
                 .andExpect(jsonPath("$.data.classDef[0].displayLabel").value("Room title"))
+                .andExpect(jsonPath("$.data.classDef[0].primaryKeyField").value("id"))
                 .andExpect(jsonPath("$.data.classDef[1].classDesc").value("Orders"))
                 .andExpect(jsonPath("$.data.classDef[1].displayLabel").value("Order"))
                 .andExpect(jsonPath("$.data.classDef[2].displayLabel").value("Empty"));

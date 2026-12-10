@@ -5,10 +5,7 @@
 <style>
   [v-cloak] { display: none; }
   .ac-page {
-    display: flex;
-    flex-direction: column;
     min-width: 0;
-    min-height: 100%;
     container: actions-page / inline-size;
   }
   .ac-capability {
@@ -27,12 +24,8 @@
     color: var(--sdk-text-color-secondary);
   }
   .ac-catalog {
-    display: flex;
-    flex-direction: column;
-    flex: 1 1 auto;
     min-width: 0;
-    min-height: 0;
-    padding: var(--spacing-md) var(--page-gutter) calc(var(--page-content-gap) + var(--pane-dock-space, 0px));
+    padding: var(--spacing-md) var(--page-gutter) var(--page-content-gap);
   }
   .ac-new-action .sdk-conversation-entry-btn::before {
     content: "";
@@ -53,7 +46,7 @@
   }
 </style>
 <div id="app" v-cloak>
-  <section class="ac-page">
+  <section class="ac-page sdk-table-page">
     <page-header :title="t('pageTitle')" :description="t('pageDescription')">
       <template #actions>
         <projection slot="newAction" class="ac-new-action"></projection>
@@ -71,8 +64,8 @@
         @done="onSandboxChecked"
       ></projection>
     </aside>
-    <div class="ac-catalog">
-      <projection slot="catalog" @choose="openDetail">
+    <div class="ac-catalog sdk-table-page-body">
+      <projection class="sdk-table-page-slot" slot="catalog" @choose="openDetail">
         <template #status="{ count, loading }">
           <span v-if="!loading" class="ac-count">{{ t('itemCount', { count }) }}</span>
         </template>

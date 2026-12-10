@@ -30,7 +30,6 @@ import PanelMember from "../../../../../packages/apps-sdk/src/panel/PanelMember.
 import { createPanelText } from "../../../../../packages/apps-sdk/src/panel/text";
 import { noOperations } from "./panel-frame";
 import { installWorkbenchI18n } from "@ontomato/workbench-ui/i18n";
-import elementEn from "element-plus/es/locale/lang/en";
 import type { PanelMemberReadRequest } from "../../../../../packages/apps-sdk/src/panel/direct";
 
 /*
@@ -292,7 +291,7 @@ it("pairs zero-config SegmentedControl ordered counts with ObjectList flat statu
   expect(instance.state.values.value.selectedKnowledge).toEqual(knowledge("k-1"));
 
   // Typing search highlights matched UTF-16 ranges safely (zero raw HTML injection) in both list and summary.
-  const searchInput = element.querySelector<HTMLInputElement>('input[type="search"]')!;
+  const searchInput = element.querySelector<HTMLInputElement>('.sdk-object-list-search')!;
   searchInput.value = "Order";
   searchInput.dispatchEvent(new Event("input", { bubbles: true }));
   await vi.waitFor(() => expect(element.querySelectorAll(".sdk-object-list mark").length).toBeGreaterThan(0));
@@ -534,6 +533,174 @@ it("infers cursor pagination and runtime search from query signature, resetting 
   element.querySelector<HTMLTableRowElement>("tbody tr")!.click();
   await nextTick();
   expect(instance.state.values.value.selectedKnowledge).toEqual(knowledge("k-2"));
+});
+
+it("shows cursor pagination position for 62 rows at 20 per page and disables Next on page 4", async () => {
+  const projections: Record<string, DirectProjection> = {
+    "knowledge-cursor-pages": {
+      ...meta,
+      id: "knowledge-cursor-pages",
+      name: "Knowledge pages",
+      componentId: "@ontomato/sdk:ObjectList",
+      inputs: {},
+      outputs: {},
+      config: {
+        columns: [{ key: "label", labelKey: "cols.title" }],
+        pagination: "pages",
+        pageSize: 20,
+        searchable: false,
+      },
+      data: {
+        rows: {
+          source: { type: { kind: "PlatformObjectType", id: BUSINESS_KNOWLEDGE } },
+          read: "query",
+          params: {},
+        },
+      },
+    },
+  };
+  const manifest = definePanel({
+    state: {},
+    members: {
+      list: { target: { projectionId: "knowledge-cursor-pages" } },
+    },
+  });
+
+  const allItems = Array.from({ length: 62 }, (_, index) => ({
+    primaryKey: `k-${index + 1}`,
+    label: `Rule ${index + 1}`,
+    fields: {},
+  }));
+  const { element, reads } = mountDirect(
+    manifest,
+    projections,
+    (request) => {
+      const size = typeof request.runtimeParams?.size === "number" ? request.runtimeParams.size : 20;
+      const cursor = typeof request.runtimeParams?.cursor === "string" ? request.runtimeParams.cursor : null;
+      const page = cursor ? Number(cursor.slice("page-".length)) : 1;
+      const start = (page - 1) * size;
+      const end = start + size;
+      return ready({
+        rows: allItems.slice(start, end),
+        total: allItems.length,
+        ...(end < allItems.length ? { nextCursor: `page-${page + 1}` } : {}),
+      });
+    },
+    { messages: { en: { "cols.title": "Title" } } },
+  );
+
+  const pageLabel = () => element.querySelector(".sdk-object-list-page-current")?.textContent?.replace(/\s+/g, " ").trim();
+  await vi.waitFor(() => expect(element.querySelectorAll("tbody tr")).toHaveLength(20));
+  expect(pageLabel()).toBe("Page 1 of 4");
+
+  const nextButton = element.querySelector<HTMLButtonElement>(".sdk-object-list-next")!;
+  const prevButton = element.querySelector<HTMLButtonElement>(".sdk-object-list-prev")!;
+  expect(prevButton.disabled).toBe(true);
+  expect(nextButton.disabled).toBe(false);
+
+  for (const page of [2, 3, 4]) {
+    nextButton.click();
+    await vi.waitFor(() => expect(pageLabel()).toBe(`Page ${page} of 4`));
+  }
+
+  expect(element.querySelectorAll("tbody tr")).toHaveLength(2);
+  expect(prevButton.disabled).toBe(false);
+  expect(nextButton.disabled).toBe(true);
+  expect(reads.map((request) => request.runtimeParams?.cursor ?? null)).toEqual([null, "page-2", "page-3", "page-4"]);
+});
+
+it("keeps cursor page buttons disabled while a page is read and advances the page from the answer, not from clicks", async () => {
+  const projections: Record<string, DirectProjection> = {
+    "knowledge-slow-pages": {
+      ...meta,
+      id: "knowledge-slow-pages",
+      name: "Knowledge slow pages",
+      componentId: "@ontomato/sdk:ObjectList",
+      inputs: {},
+      outputs: {},
+      config: {
+        columns: [{ key: "label", labelKey: "cols.title" }],
+        pagination: "pages",
+        pageSize: 20,
+        searchable: false,
+      },
+      data: {
+        rows: {
+          source: { type: { kind: "PlatformObjectType", id: BUSINESS_KNOWLEDGE } },
+          read: "query",
+          params: {},
+        },
+      },
+    },
+  };
+  const manifest = definePanel({
+    state: {},
+    members: {
+      list: { target: { projectionId: "knowledge-slow-pages" } },
+    },
+  });
+
+  const allItems = Array.from({ length: 62 }, (_, index) => ({
+    primaryKey: `k-${index + 1}`,
+    label: `Rule ${index + 1}`,
+    fields: {},
+  }));
+  const pageAnswer = (cursor: string | null) => {
+    const page = cursor ? Number(cursor.slice("page-".length)) : 1;
+    const start = (page - 1) * 20;
+    const end = start + 20;
+    return ready({
+      rows: allItems.slice(start, end),
+      total: allItems.length,
+      ...(end < allItems.length ? { nextCursor: `page-${page + 1}` } : {}),
+    });
+  };
+  // Every page after the first answers only when the test releases it, like a slow owner read.
+  const held: Array<() => void> = [];
+  const { element, reads } = mountDirect(
+    manifest,
+    projections,
+    (request) => {
+      const cursor = typeof request.runtimeParams?.cursor === "string" ? request.runtimeParams.cursor : null;
+      if (cursor === null) return pageAnswer(null);
+      return new Promise((resolve) => held.push(() => resolve(pageAnswer(cursor))));
+    },
+    { messages: { en: { "cols.title": "Title" } } },
+  );
+
+  const pageLabel = () => element.querySelector(".sdk-object-list-page-current")?.textContent?.replace(/\s+/g, " ").trim();
+  const nextButton = () => element.querySelector<HTMLButtonElement>(".sdk-object-list-next")!;
+  const prevButton = () => element.querySelector<HTMLButtonElement>(".sdk-object-list-prev")!;
+  await vi.waitFor(() => expect(element.querySelectorAll("tbody tr")).toHaveLength(20));
+  expect(pageLabel()).toBe("Page 1 of 4");
+
+  for (const page of [2, 3, 4]) {
+    for (let click = 0; click < 5; click += 1) {
+      nextButton().click();
+      await nextTick();
+    }
+    expect(nextButton().disabled).toBe(true);
+    expect(prevButton().disabled).toBe(true);
+    expect(pageLabel()).toBe(`Page ${page - 1} of 4`);
+    await vi.waitFor(() => expect(held).toHaveLength(1));
+    held.shift()!();
+    await vi.waitFor(() => expect(pageLabel()).toBe(`Page ${page} of 4`));
+  }
+
+  expect(element.querySelectorAll("tbody tr")).toHaveLength(2);
+  expect(nextButton().disabled).toBe(true);
+  expect(prevButton().disabled).toBe(false);
+  expect(reads.map((request) => request.runtimeParams?.cursor ?? null)).toEqual([null, "page-2", "page-3", "page-4"]);
+
+  prevButton().click();
+  await nextTick();
+  prevButton().click();
+  await nextTick();
+  expect(pageLabel()).toBe("Page 4 of 4");
+  await vi.waitFor(() => expect(held).toHaveLength(1));
+  held.shift()!();
+  await vi.waitFor(() => expect(pageLabel()).toBe("Page 3 of 4"));
+  expect(reads.map((request) => request.runtimeParams?.cursor ?? null)).toEqual([null, "page-2", "page-3", "page-4", "page-3"]);
 });
 
 it("single-binds ObjectList search via outputs.search to deepLink panel state without double reads", async () => {
@@ -804,11 +971,12 @@ it("keeps short columns on one line, ends long text in an ellipsis, and wraps on
   await vi.waitFor(() => expect(element.querySelectorAll("tbody td")).toHaveLength(3));
   const [source, long, answer] = [...element.querySelectorAll<HTMLElement>("tbody td")];
   expect(element.querySelector(".sdk-object-list-table")?.parentElement?.classList.contains("sdk-object-list-table-wrap")).toBe(true);
-  expect(source!.className).toBe("");
+  expect(source!.classList.contains("sdk-object-list-col-shrink")).toBe(true);
+  expect(source!.title).toBe("问答");
   expect(long!.classList.contains("sdk-object-list-col-shrink")).toBe(true);
   expect(long!.title).toBe(question);
   expect(answer!.classList.contains("sdk-object-list-col-wrap")).toBe(true);
-  expect([...element.querySelectorAll<HTMLElement>("thead th")].map((th) => th.className)).toEqual(["", "sdk-object-list-col-shrink", "sdk-object-list-col-wrap"]);
+  expect([...element.querySelectorAll<HTMLElement>("thead th")].map((th) => th.className)).toEqual(["sdk-object-list-col-shrink", "sdk-object-list-col-shrink", "sdk-object-list-col-wrap"]);
 });
 
 it("applies shrink sizing and full title when a column's subtitleKey runs long even if its primary label is short", async () => {
@@ -844,11 +1012,12 @@ it("applies shrink sizing and full title when a column's subtitleKey runs long e
   expect(nameCell!.title).toBe(`Panels\n${subtitle}`);
   expect(ownerCell!.classList.contains("sdk-object-list-col-shrink")).toBe(true);
   expect(ownerCell!.title).toBe(`Platform\n${detail}`);
-  expect(scopeCell!.className).toBe("");
+  expect(scopeCell!.classList.contains("sdk-object-list-col-shrink")).toBe(true);
+  expect(scopeCell!.title).toBe("Domain");
   expect([...element.querySelectorAll<HTMLElement>("thead th")].map((th) => th.className)).toEqual([
     "sdk-object-list-col-shrink",
     "sdk-object-list-col-shrink",
-    "",
+    "sdk-object-list-col-shrink",
   ]);
 });
 
@@ -858,9 +1027,7 @@ it("applies shrink sizing and full title when a column's subtitleKey runs long e
 // — with the whole time as the cell's title, on one line. A value that is no time is shown as it is, an empty one as the
 // column's empty text.
 it("shows a time column so neighbouring times keep their order, the whole time in its title", async () => {
-  installWorkbenchI18n({
-    supported: ["en"], defaultLocale: "en", initialLocale: "en", switchEnabled: false, save: null, messages: { en: publicEn }, elementLocale: () => elementEn,
-  });
+  installWorkbenchI18n();
   vi.useFakeTimers({ toFake: ["Date"] });
   const now = new Date(2026, 10, 22, 12, 0, 0);
   vi.setSystemTime(now);
@@ -2025,7 +2192,7 @@ it("selects the first item on initial load and preserves selection through serve
   await vi.waitFor(() => expect(element.querySelector(".sdk-object-list-item-btn")?.textContent).toContain("Beta Pending"));
   expect(instance.state.values.value.selected).toEqual(knowledge("k-1"));
 
-  const searchInput = element.querySelector<HTMLInputElement>('input[type="search"]')!;
+  const searchInput = element.querySelector<HTMLInputElement>('.sdk-object-list-search')!;
   searchInput.value = "nonexistent";
   searchInput.dispatchEvent(new Event("input", { bubbles: true }));
   await vi.waitFor(() => expect(element.querySelector('[data-state="empty"]')).not.toBeNull());
@@ -2239,7 +2406,7 @@ it("performs zero-request local search across nested/array fields, updates liste
   ]);
 
   // Search by nested JSON property name (simulating searching an ontology object type by one of its attribute names).
-  const searchInput = element.querySelector<HTMLInputElement>('input[type="search"]')!;
+  const searchInput = element.querySelector<HTMLInputElement>('.sdk-object-list-search')!;
   searchInput.value = "loyalty_tier";
   searchInput.dispatchEvent(new Event("input", { bubbles: true }));
   await vi.waitFor(() => expect(element.querySelectorAll(".sdk-object-list-item-btn")).toHaveLength(1));
@@ -2312,7 +2479,7 @@ it("publishes listed refs as a readonly member output and preserves selection th
   // Initial load selects the first item and hides duplicate search input when searchable=false.
   await vi.waitFor(() => expect(instance.state.values.value.selected).toEqual({ className: WORKFLOW, primaryKey: "wf-1" }));
   expect(instance.outputs.list?.listed).toEqual(rows.map(({ primaryKey }) => ({ className: WORKFLOW, primaryKey })));
-  expect(element.querySelector('input[type="search"]')).toBeNull();
+  expect(element.querySelector('.sdk-object-list-search')).toBeNull();
   expect(reads).toHaveLength(1);
 
   instance.state.set("layer", "governance");
@@ -2414,7 +2581,7 @@ it("groups rows by groupBy with live filtered counts, omits zero-count groups, s
   expect(element.querySelectorAll(".sdk-object-list-items .sdk-object-list-item-btn")).toHaveLength(4);
 
   // Local search narrows groups and omits groups whose filtered count drops to 0.
-  const searchInput = element.querySelector<HTMLInputElement>('input[type="search"]')!;
+  const searchInput = element.querySelector<HTMLInputElement>('.sdk-object-list-search')!;
   searchInput.value = "order";
   searchInput.dispatchEvent(new Event("input", { bubbles: true }));
   await vi.waitFor(() => expect(readGroups()).toEqual([{ label: "Fact", count: 2 }]));
@@ -2852,7 +3019,7 @@ it("supports child-object selection, inline child-reference cells with listSepar
   });
 
   // Local search matches child-reference labels without rendering [object Object].
-  const searchInput = element.querySelector<HTMLInputElement>('input[type="search"]')!;
+  const searchInput = element.querySelector<HTMLInputElement>('.sdk-object-list-search')!;
   searchInput.value = "Update order";
   searchInput.dispatchEvent(new Event("input"));
   await vi.waitFor(() => {
@@ -3069,7 +3236,7 @@ it("keeps primary rows usable when supplement errors or is forbidden and exposes
   const errRow = errMount.element.querySelector<HTMLTableRowElement>('tbody tr[data-row-item="true"]')!;
   const nameCell = errRow.querySelector<HTMLTableCellElement>("td:nth-child(1)")!;
   const metricCell = errRow.querySelector<HTMLTableCellElement>("td:nth-child(2)")!;
-  expect(nameCell.getAttribute("title")).toBeNull();
+  expect(nameCell.getAttribute("title")).toBe("Class 101");
   expect(metricCell.textContent?.trim()).toBe("—");
   expect(metricCell.textContent).not.toContain("0");
   expect(metricCell.getAttribute("title")).toBe("Enrollment metrics service timed out");
@@ -3217,4 +3384,47 @@ it("shows the owner's declared display name for a status value and keeps the val
   expect(items[1]!.querySelector(".sdk-object-list-item-head .sdk-object-list-tag")?.textContent?.trim()).toBe("SHIPPED");
   // The record still carries the stored value.
   expect(rows[0]!.fields.status).toBe("APPROVED");
+});
+
+/*
+ * A list read a page at a time and grown with "load more" holds every page it loaded. A write the owner reports for
+ * the list's type reads every loaded page again, not only the last one the list asked for: a row the write removed from
+ * an earlier page leaves, and the rows after it move up (reported 2026-12-08 for lists that stayed stale after a write).
+ */
+it("reads every page a load-more list holds again when a write names its type", async () => {
+  const projections: Record<string, DirectProjection> = {
+    "knowledge-pages": {
+      ...meta,
+      id: "knowledge-pages",
+      name: "Knowledge",
+      componentId: "@ontomato/sdk:ObjectList",
+      inputs: {},
+      outputs: { selected: { kind: "object", objectType: BUSINESS_KNOWLEDGE } },
+      config: { columns: [{ key: "label" }], pageSize: 2 },
+      data: { rows: { source: { type: { kind: "PlatformObjectType", id: BUSINESS_KNOWLEDGE } }, read: "query", params: {} } },
+    },
+  };
+  const manifest = definePanel({
+    state: { selected: { type: { kind: "object", objectType: BUSINESS_KNOWLEDGE } } },
+    members: { list: { target: { projectionId: "knowledge-pages" }, outputs: { selected: { state: "selected" } } } },
+  });
+  let items = ["k-1", "k-2", "k-3", "k-4"];
+  const { instance, element } = mountDirect(manifest, projections, (request) => {
+    const offset = request.runtimeParams?.cursor === "p2" ? 2 : 0;
+    return ready({
+      rows: items.slice(offset, offset + 2).map((primaryKey) => ({ primaryKey, label: primaryKey, fields: {} })),
+      total: items.length,
+      ...(offset + 2 < items.length ? { nextCursor: "p2" } : {}),
+    });
+  });
+  const shown = () => [...element.querySelectorAll("tbody tr")].map((row) => row.textContent?.trim());
+
+  await vi.waitFor(() => expect(shown()).toEqual(["k-1", "k-2"]));
+  element.querySelector<HTMLButtonElement>(".sdk-object-list-load-more")!.click();
+  await vi.waitFor(() => expect(shown()).toEqual(["k-1", "k-2", "k-3", "k-4"]));
+
+  items = ["k-2", "k-3", "k-4"];
+  const removed = { objectType: BUSINESS_KNOWLEDGE, primaryKey: "k-1" };
+  instance.refresh({ objects: [removed], objectTypes: [BUSINESS_KNOWLEDGE], removed: [removed] });
+  await vi.waitFor(() => expect(shown()).toEqual(["k-2", "k-3", "k-4"]));
 });

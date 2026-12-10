@@ -25,7 +25,7 @@ import io.ontomato.dataengine.dataAdapter.DataAdapterConnectionField;
 import io.ontomato.dataengine.dataAdapter.DataAdapterRegistry;
 import io.ontomato.dataengine.dataAdapter.FakeDataAdapterProvider;
 import io.ontomato.dataengine.service.BusinessConfigService;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess;
 import io.ontomato.dataengine.util.SpringBeanUtil;
 
@@ -39,10 +39,10 @@ class BusinessConfigControllerGenericConnectionTest {
 	void setUp() {
 		User user = mock(User.class);
 		when(user.getDomainId()).thenReturn("d1");
-		IdentityService identityService = mock(IdentityService.class);
+		SaTokenIdentityService identityService = mock(SaTokenIdentityService.class);
 		when(identityService.getCurrentUser()).thenReturn(user);
 		GenericApplicationContext context = new GenericApplicationContext();
-		context.registerBean(IdentityService.class, () -> identityService);
+		context.registerBean(SaTokenIdentityService.class, () -> identityService);
 		context.refresh();
 		new SpringBeanUtil().setApplicationContext(context);
 		var management = mock(ManagementRequestAccess.class);
@@ -56,7 +56,7 @@ class BusinessConfigControllerGenericConnectionTest {
 				new FakeDataAdapterProvider("snowflake", "Snowflake",
 						List.of("url", "account", "warehouse", "role", "database", "schema", "user", "password"),
 						Map.of("url", "jdbc:snowflake://acct", "account", "acct")),
-				new RequiredProvider()), new DataRagConfig());
+				new RequiredProvider()), new DataRagConfig(), new io.ontomato.dataengine.core.db.jdbc.JdbcProps());
 		ReflectionTestUtils.setField(controller, "sandboxPermissions", mock(io.ontomato.dataengine.service.SandboxPermissionService.class));
 		ReflectionTestUtils.setField(controller, "businessConfigService", businessConfigService);
 		ReflectionTestUtils.setField(controller, "dataAdapterRegistry", registry);

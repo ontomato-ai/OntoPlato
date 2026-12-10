@@ -40,6 +40,38 @@ async function readTarget(host: PanelOperationHost, target: PanelRecordTarget) {
   return requireWorkflow(workflowSchema.nullish().parse(data), host.locale);
 }
 
+async function readTargetForImpact(host: PanelOperationHost, target: PanelRecordTarget) {
+  const envelope = await ownerPost(
+    host,
+    "/workflow/query",
+    { id: target.primaryKey, includeActiveRunCount: true },
+    ownerEnvelopeSchema,
+  );
+  if (!envelope.success) {
+    throw new HttpError(404, envelope.message ?? "The owner could not read the target", "WORKFLOW_READ_FAILED");
+  }
+  return requireWorkflow(workflowSchema.nullish().parse(envelope.data), host.locale);
+}
+
+function lifecycleImpactSummary(
+  locale: string | undefined,
+  impactKey: (typeof actions)[number]["impactKey"],
+  workflow: { name: string; activeRunCount?: number | null; activeRunCountUnavailable?: boolean | null },
+) {
+  const base = tForLocale(locale, impactKey, { name: workflow.name });
+  if (workflow.activeRunCountUnavailable === true) {
+    const notice = tForLocale(locale, "panels.confirmation.workflowTerminateRunsUnknown");
+    return tForLocale(locale, "panels.confirmation.workflowImpactWithTermination", { base, notice });
+  }
+  const count = workflow.activeRunCount ?? 0;
+  if (count <= 0) return base;
+  const noticeKey = count === 1
+    ? "panels.confirmation.workflowTerminateRunsOne"
+    : "panels.confirmation.workflowTerminateRunsOther";
+  const notice = tForLocale(locale, noticeKey, { count });
+  return tForLocale(locale, "panels.confirmation.workflowImpactWithTermination", { base, notice });
+}
+
 const actions = [
   {
     handlerRef: ACTIVATE_WORKFLOW,
@@ -103,12 +135,10 @@ const workflowActions = actions.map((action): PanelWriteServerOperation => ({
   inspectImpact: {
     handlerRef: `${action.handlerRef}.inspect-impact`,
     async inspect(host, calls) {
-      const objects = await Promise.all(calls.map(async ({ target }) => {
-        const row = await readTarget(host, target as PanelRecordTarget);
-        return { target: { objectType: WORKFLOW, primaryKey: row.id }, label: row.name };
-      }));
+      const rows = await Promise.all(calls.map(({ target }) => readTargetForImpact(host, target as PanelRecordTarget)));
+      const objects = rows.map(row => ({ target: { objectType: WORKFLOW, primaryKey: row.id }, label: row.name }));
       return {
-        summary: tForLocale(host.locale, action.impactKey, { name: objects[0].label }),
+        summary: lifecycleImpactSummary(host.locale, action.impactKey, rows[0]),
         objects,
         total: objects.length,
       };
@@ -124,13 +154,14 @@ const workflowActions = actions.map((action): PanelWriteServerOperation => ({
       return ownerWriteFailure(envelope, `WORKFLOW_${action.verb.toUpperCase()}_FAILED`, workflowText(host.locale)("writeFailed"));
     }
     const { id } = savedIdSchema.parse(envelope.data);
-    const notes = action.verb === "activate" ? activationSchema.parse(envelope.data).activationNotes : null;
+    const notes = activationSchema.parse(envelope.data).activationNotes;
+    const notesKey = action.verb === "activate" ? "activatedWithNotes" : "deactivatedWithNotes";
     return {
       kind: "success",
       data: { id },
       affected: affected(WORKFLOW, id, [WORKFLOW]),
       ...(notes?.length && {
-        message: workflowText(host.locale)("activatedWithNotes", { notes: notes.join("\n") }),
+        message: workflowText(host.locale)(notesKey, { notes: notes.join("\n") }),
       }),
     };
   },

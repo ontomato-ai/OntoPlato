@@ -30,6 +30,7 @@ const hostSchema = z
       providers: z.array(z.string()),
       publishProviders: z.array(z.string()).optional(),
       domainSkills: z.boolean().optional(),
+      domainLifecycle: z.boolean().optional(),
       domainHistory: z.boolean().optional(),
       channelGateway: z.boolean().optional(),
     }),
@@ -84,6 +85,8 @@ export async function startAgentRuntime(sandboxFactory: (store: RuntimeStore, ro
       );
     },
   );
+  // Model timeouts and retries are owned solely by the model gateway; do not cut off requests here.
+  server.requestTimeout = 0;
   let stopping = false;
   const stop = async () => {
     if (stopping) return;

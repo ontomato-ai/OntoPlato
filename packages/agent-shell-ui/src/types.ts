@@ -12,6 +12,7 @@ import type {
   AgentSessionUsage,
 } from "@ontomato/contracts/agent-session-read-values";
 import type { AgentSessionTaskSnapshot } from "@ontomato/contracts/agent-session-task-snapshot";
+import type { PanelQuestionDispatchResponse } from "@ontomato/contracts/panel-agent";
 import type { PageSkillContext } from "@ontomato/contracts/page-context";
 import type { InlineMarkdownNode } from "./artifacts";
 
@@ -188,11 +189,8 @@ export interface ShellFeatureDeclaration {
    */
   withConversation?: boolean;
   /**
-   * The page fills the pane's height and scrolls inside itself (an app frame, an editor). Full, the composer floats over
-   * its foot and the pane leaves the page its whole height: the page marks where its content ends, with the shell's
-   * `shell-dock-room` class on a vertical scroll area or the `ShellDockRoom` component where a class cannot reach, and
-   * the shell keeps the covered room there (`--pane-dock-space`, `usePageDockSpace()`). Other pages scroll in the pane,
-   * which keeps that room for them.
+   * The page fills the pane's height and scrolls inside itself (an app frame, an editor); other pages scroll in the pane.
+   * Either way the composer floats over the page and the page keeps no room for it.
    */
   scrollsItself?: boolean;
   /**
@@ -254,11 +252,19 @@ export interface ShellPanelOperationsPort {
   read(sessionId: string): Promise<boolean | null>;
   /** Resolves to the value the host now holds. */
   write(sessionId: string, confirmBeforeExecute: boolean): Promise<boolean>;
-  /** Cancels a pending agent-page intent bound to a question when the original live page instance is gone. */
+  /** Dispatches the frozen server-side panel operation intent bound to an agent-page confirmation question. */
+  dispatchPendingQuestionIntent?(questionId: string): Promise<PanelQuestionDispatchResponse>;
+  /** Cancels a pending agent-page intent bound to a question (e.g. user declined or live page values changed). */
   cancelPendingQuestionIntent?(
     questionId: string,
     reason: { readonly code: string; readonly message: string },
-  ): Promise<{ readonly stale: boolean; readonly intentId?: string }>;
+  ): Promise<{
+    readonly stale: boolean;
+    readonly intentId?: string;
+    readonly kind?: "settled-notice" | "cancelled" | "already-settled";
+    readonly code?: string;
+    readonly message?: string;
+  }>;
 }
 
 /**
@@ -269,8 +275,6 @@ export interface ShellRunChange {
   sessionId: string;
   runId: string;
   status: RuntimeRunStatus;
-  /** The workspace commit a stopped run saved; null while it runs and for a run that changed no file. */
-  workspaceCommit: string | null;
 }
 
 /** Context passed to the host's message action slot. */
@@ -279,7 +283,6 @@ export interface MessageActionContext {
   runId: string;
   messageId: string;
   text: string;
-  workspaceCommit: string | null;
   workspaceId?: string | null;
 }
 
@@ -378,6 +381,7 @@ export interface ShellLabels {
   failed: string;
   copy: string;
   copied: string;
+  copyFailedManual: string;
   like: string;
   dislike: string;
   feedbackReason: string;

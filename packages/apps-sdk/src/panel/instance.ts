@@ -53,6 +53,7 @@ import type {
 } from "./human-operations";
 import {
   PanelSubmissionStaleError,
+  sameSubmissionValue,
   verifySubmissionUnchanged,
   type SubmissionCheckResult,
   type SubmissionEvaluator,
@@ -141,12 +142,16 @@ export class PanelOperationDeferred extends Error {
   readonly preparation: PanelHumanOperationPreparation;
   readonly named: PanelWriteResult["named"];
   readonly isStillValid: () => SubmissionCheckResult;
+  readonly isEntryMounted: () => boolean;
+  readonly hasLiveValueChanged: () => boolean;
   readonly dispatchNow: () => Promise<PanelOperationConfirmationResult>;
   readonly cancelNow: (reason: { readonly code: string; readonly message: string }) => Promise<void>;
   constructor(input: {
     preparation: PanelHumanOperationPreparation;
     named: PanelWriteResult["named"];
     isStillValid: () => SubmissionCheckResult;
+    isEntryMounted?: () => boolean;
+    hasLiveValueChanged?: () => boolean;
     dispatchNow: () => Promise<PanelOperationConfirmationResult>;
     cancelNow: (reason: { readonly code: string; readonly message: string }) => Promise<void>;
   }) {
@@ -155,6 +160,8 @@ export class PanelOperationDeferred extends Error {
     this.preparation = input.preparation;
     this.named = input.named;
     this.isStillValid = input.isStillValid;
+    this.isEntryMounted = input.isEntryMounted ?? (() => true);
+    this.hasLiveValueChanged = input.hasLiveValueChanged ?? (() => false);
     this.dispatchNow = input.dispatchNow;
     this.cancelNow = input.cancelNow;
   }
@@ -203,6 +210,7 @@ export type PanelMountedActionHandler = (request: {
   readonly input?: Readonly<Record<string, RuntimeJsonValue>>;
   readonly expectedEntryInstanceId?: string;
   readonly expectedTarget?: ExpectedPageTarget;
+  readonly expectedFormRevisions?: Readonly<Record<string, string>>;
   readonly expectedCheckedKeys?: readonly string[];
   readonly agentContext?: PanelAgentActionContext;
 }) => Promise<PanelMountedActionResult>;
@@ -356,8 +364,11 @@ export interface NestedPublisher {
   allDirtyForms?(): readonly AffectedDirtyForm[];
   memberInstances?(): Readonly<Record<string, string>>;
   entryInstances?(): Readonly<Record<string, string>>;
+  formRevisions?(): Readonly<Record<string, string>>;
   checkedKeys?(): Readonly<Record<string, readonly string[]>>;
+  sessionStateKeys?(): ReadonlySet<string>;
   isLoading?(): boolean;
+  readonly pendingActionConfirmationCount?: number;
   fillForm?(request: FormFillRequestInput): Promise<FormFillOutcome>;
   executeAction?(request: PageActionRequestInput): Promise<PageActionOutcome>;
 }
@@ -396,6 +407,8 @@ export interface PanelInstance {
   readonly instanceId: string;
   /** True once this panel instance has been disposed/unmounted. */
   isDisposed(): boolean;
+  /** Reactive count of agent page-action confirmations currently pending on this panel (and its nested panels). */
+  readonly pendingActionConfirmationCount: ComputedRef<number>;
   /** Marks this panel instance as disposed so any pending confirmation or full-auto dispatch is invalidated. */
   markDisposed(): void;
   readonly manifest: PanelManifest;
@@ -456,7 +469,14 @@ export interface PanelInstance {
     patch: Readonly<Record<string, PanelFieldValue>>,
   ): Promise<{ readonly ok: true } | { readonly ok: false; readonly blockedForms: readonly BlockedUnsavedForm[] }>;
   /** Applies an already-authorized host state patch directly without invoking human confirmation dialogs. */
-  applyAuthorizedState(patch: Readonly<Record<string, PanelFieldValue>>): void;
+  applyAuthorizedState(
+    patch: Readonly<Record<string, PanelFieldValue>>,
+    options?: { readonly preserveSessionBinding?: boolean },
+  ): void;
+  /** Declares state fields holding the user's viewed conversation binding (registered by mounted AgentChat members). */
+  registerSessionStateKeys(keys: readonly string[]): () => void;
+  /** State fields on this panel instance bound to an embedded conversation's active session (including nested panels). */
+  sessionStateKeys(): ReadonlySet<string>;
   /** Internal recursion helper for nested panel dependency checks. */
   findAffectedDirtyForms(
     changedKeys: ReadonlySet<string>,
@@ -556,6 +576,8 @@ export interface PanelInstance {
   memberInstances(): Readonly<Record<string, string>>;
   /** Instance IDs of currently mounted action/form/list entries keyed by full operation ID (or `row:<opId>`). */
   entryInstances(): Readonly<Record<string, string>>;
+  /** Revision tokens (`"<formInstanceId>:<editGeneration>"`) of mounted forms keyed by dotted form locator key. */
+  formRevisions(): Readonly<Record<string, string>>;
   /** Current checked row keys (`<className>:<primaryKey>`) per object-list state field (including nested panels). */
   checkedKeys(): Readonly<Record<string, readonly string[]>>;
   /** Posts a conversation confirmation question for a destructive local UI action (e.g. discarding dirty form edits). */
@@ -643,6 +665,40 @@ export function createPanelInstance(manifest: PanelManifest, options: PanelInsta
     return operations.value.find((operation) => operation.id === operationId)?.memberPath;
   }
   const actionHandlers = new Map<string, ReturnType<typeof createActionEntries>>();
+  const pendingConfirmations = reactive(new Set<string>());
+  const pendingActionConfirmationCount = computed(() => {
+    let total = pendingConfirmations.size;
+    for (const publisher of publishers.values()) {
+      total += publisher.value.pendingActionConfirmationCount ?? 0;
+    }
+    return total;
+  });
+
+  function trackConfirmation(confirmation: PendingPageActionConfirmation): PendingPageActionConfirmation {
+    const key = confirmation.questionId;
+    pendingConfirmations.add(key);
+    return {
+      ...confirmation,
+      release() {
+        pendingConfirmations.delete(key);
+        confirmation.release?.();
+      },
+      async dispatch() {
+        try {
+          return await confirmation.dispatch();
+        } finally {
+          pendingConfirmations.delete(key);
+        }
+      },
+      async cancel(reason) {
+        try {
+          await confirmation.cancel(reason);
+        } finally {
+          pendingConfirmations.delete(key);
+        }
+      },
+    };
+  }
 
   function registerActionHandler(
     id: string,
@@ -764,10 +820,29 @@ export function createPanelInstance(manifest: PanelManifest, options: PanelInsta
         const isStillValid: () => SubmissionCheckResult = frozen?.ok && evaluator
           ? () => verifySubmissionUnchanged(frozen, evaluator, "confirm")
           : () => ({ ok: true as const });
+        const isEntryMounted = (): boolean => {
+          if (disposed) return false;
+          if (!frozen?.ok || !evaluator) return true;
+          const current = evaluator("confirm");
+          return current.ok
+            && current.instanceId === frozen.instanceId
+            && current.operationId === frozen.operationId
+            && sameSubmissionValue(current.target, frozen.target);
+        };
+        const hasLiveValueChanged = (): boolean => {
+          if (disposed || !frozen?.ok || !evaluator) return false;
+          const current = evaluator("confirm");
+          if (!current.ok) return false;
+          if (current.instanceId !== frozen.instanceId || current.operationId !== frozen.operationId) return false;
+          if (!sameSubmissionValue(current.target, frozen.target)) return false;
+          return !sameSubmissionValue(current.payload, frozen.payload);
+        };
         throw new PanelOperationDeferred({
           preparation,
           named,
           isStillValid,
+          isEntryMounted,
+          hasLiveValueChanged,
           dispatchNow: async () => {
             if (writeKeys.some((key) => inFlightObjectWrites.has(key))) {
               return {
@@ -1035,7 +1110,8 @@ export function createPanelInstance(manifest: PanelManifest, options: PanelInsta
     const matches = candidates.filter(entry => !entry.matches || entry.matches(request));
     const actionInput = {
       rowKey: request.rowKey, input: request.input, expectedEntryInstanceId: request.expectedEntryInstanceId,
-      expectedTarget: request.expectedTarget, expectedCheckedKeys: request.expectedCheckedKeys,
+      expectedTarget: request.expectedTarget, expectedFormRevisions: request.expectedFormRevisions,
+      expectedCheckedKeys: request.expectedCheckedKeys,
     };
     if (matches.length === 1) {
       const entry = matches[0]!;
@@ -1116,14 +1192,15 @@ export function createPanelInstance(manifest: PanelManifest, options: PanelInsta
         };
       }
       if ("confirmation" in mountedResult) {
+        const confirmation = trackConfirmation(mountedResult.confirmation);
         return {
           ok: true,
           kind: "awaiting_confirmation",
           operation: operation,
-          intentId: mountedResult.confirmation.intentId,
-          questionId: mountedResult.confirmation.questionId,
-          label: mountedResult.confirmation.label,
-          confirmation: mountedResult.confirmation,
+          intentId: confirmation.intentId,
+          questionId: confirmation.questionId,
+          label: confirmation.label,
+          confirmation,
         };
       }
       if (agentContext.completed) {
@@ -1142,7 +1219,7 @@ export function createPanelInstance(manifest: PanelManifest, options: PanelInsta
       return toPageActionOutcome(await execute(agentContext));
     } catch (error) {
       if (error instanceof PanelConfirmationDeferred) {
-        const { confirmation } = error;
+        const confirmation = trackConfirmation(error.confirmation);
         return {
           ok: true,
           kind: "awaiting_confirmation",
@@ -1475,11 +1552,58 @@ export function createPanelInstance(manifest: PanelManifest, options: PanelInsta
     return { sync: false, promise };
   }
 
+  const sessionRegistrations = new Set<readonly string[]>();
+  function registerSessionStateKeys(keys: readonly string[]): () => void {
+    const valid = keys.filter((key) => Object.hasOwn(manifest.state, key));
+    sessionRegistrations.add(valid);
+    return () => {
+      sessionRegistrations.delete(valid);
+    };
+  }
+  function sessionStateKeys(): ReadonlySet<string> {
+    const keys = new Set<string>();
+    for (const group of sessionRegistrations) {
+      for (const key of group) keys.add(key);
+    }
+    for (const [member, publisher] of publishers.entries()) {
+      const childKeys = publisher.value.sessionStateKeys?.();
+      if (!childKeys?.size) continue;
+      const declaration = manifest.members[member];
+      if (!declaration) continue;
+      for (const [childKey, inputBinding] of Object.entries(declaration.inputs ?? {})) {
+        if (!childKeys.has(childKey)) continue;
+        if ("state" in inputBinding) keys.add(inputBinding.state);
+        else if ("output" in inputBinding) {
+          const sourceOutput = manifest.members[inputBinding.output.member]?.outputs?.[inputBinding.output.name];
+          if (sourceOutput) keys.add(sourceOutput.state);
+        }
+      }
+      for (const [childKey, outputBinding] of Object.entries(declaration.outputs ?? {})) {
+        if (childKeys.has(childKey) && outputBinding?.state) keys.add(outputBinding.state);
+      }
+    }
+    return keys;
+  }
+
+  let preservingSessionDepth = 0;
+
   function applyGuardedWrite(
     patch: Readonly<Record<string, PanelFieldValue>>,
     source: PanelStateChangeSource,
   ): PanelStateWriteResult {
-    const step = guardAndCommit(patch, source);
+    let effective = patch;
+    if (preservingSessionDepth > 0) {
+      const protectedKeys = sessionStateKeys();
+      if (protectedKeys.size > 0) {
+        const kept: Record<string, PanelFieldValue> = {};
+        for (const [name, value] of Object.entries(patch)) {
+          if (!protectedKeys.has(name)) kept[name] = value;
+        }
+        if (!Object.keys(kept).length) return true;
+        effective = kept;
+      }
+    }
+    const step = guardAndCommit(effective, source);
     if (step.sync) return step.result.ok;
     return step.promise.then((res) => res.ok);
   }
@@ -1492,9 +1616,33 @@ export function createPanelInstance(manifest: PanelManifest, options: PanelInsta
     return step.sync ? Promise.resolve(step.result) : step.promise;
   }
 
-  function applyAuthorizedState(patch: Readonly<Record<string, PanelFieldValue>>): void {
+  function applyAuthorizedState(
+    patch: Readonly<Record<string, PanelFieldValue>>,
+    applyOptions?: { readonly preserveSessionBinding?: boolean },
+  ): void {
     const { checkedAll } = validateAndDiffPatch(patch);
-    if (Object.keys(checkedAll).length) rawState.setState(checkedAll);
+    if (!Object.keys(checkedAll).length) return;
+    if (!applyOptions?.preserveSessionBinding) {
+      rawState.setState(checkedAll);
+      return;
+    }
+    const protectedKeys = sessionStateKeys();
+    const filtered: Record<string, PanelFieldValue> = {};
+    for (const [name, value] of Object.entries(checkedAll)) {
+      if (!protectedKeys.has(name)) filtered[name] = value;
+    }
+    if (!Object.keys(filtered).length) return;
+    // Keep existing references for session-binding fields so lastPatchedKeys records them as explicitly preserved
+    // without triggering value-change watchers on the conversation binding.
+    for (const key of protectedKeys) {
+      if (Object.hasOwn(manifest.state, key)) filtered[key] = rawState.values.value[key]!;
+    }
+    preservingSessionDepth += 1;
+    try {
+      rawState.setState(filtered);
+    } finally {
+      preservingSessionDepth -= 1;
+    }
   }
 
   const state: PanelStateStore = {
@@ -1584,6 +1732,15 @@ export function createPanelInstance(manifest: PanelManifest, options: PanelInsta
     }
     return result;
   }
+  function formRevisions(): Readonly<Record<string, string>> {
+    const result: Record<string, string> = { ...forms.revisions() };
+    for (const [member, publisher] of publishers.entries()) {
+      for (const [subKey, rev] of Object.entries(publisher.value.formRevisions?.() ?? {})) {
+        result[`${member}.${subKey}`] = rev;
+      }
+    }
+    return result;
+  }
   function checkedKeys(): Readonly<Record<string, readonly string[]>> {
     const result: Record<string, readonly string[]> = {};
     for (const [name, { type }] of Object.entries(manifest.state)) {
@@ -1605,8 +1762,10 @@ export function createPanelInstance(manifest: PanelManifest, options: PanelInsta
     nested: prefix.length > 0,
     isOutputBound: name => boundOutputs.has(name),
     isDisposed: () => disposed,
+    pendingActionConfirmationCount,
     markDisposed() {
       disposed = true;
+      pendingConfirmations.clear();
       secretDeliveries.value = [];
     },
     secretDeliveries: computed(() => secretDeliveries.value),
@@ -1724,6 +1883,8 @@ export function createPanelInstance(manifest: PanelManifest, options: PanelInsta
     findBlockedForms,
     checkAgentStateChange,
     applyAuthorizedState,
+    registerSessionStateKeys,
+    sessionStateKeys,
     findAffectedDirtyForms,
     allDirtyForms,
     formRegistries,
@@ -1746,6 +1907,7 @@ export function createPanelInstance(manifest: PanelManifest, options: PanelInsta
     publicState,
     memberInstances,
     entryInstances,
+    formRevisions,
     checkedKeys,
     ...(options.operations.requestLocalConfirmation
       ? { requestLocalConfirmation: (input: PanelLocalConfirmationRequest) => options.operations.requestLocalConfirmation!(input) }

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { initialEntryOpeningResultSchema } from "@ontomato/contracts/entry-dependencies";
+import { initialEntryCandidatesSchema, initialEntryOpeningResultSchema } from "@ontomato/contracts/entry-dependencies";
 import { runtimeJsonObjectSchema } from "@ontomato/contracts/agent-runtime-values";
 import {
   applicationCatalogueCreateSchema, applicationCatalogueFormRequestSchema, applicationCatalogueQueryResultSchema,
@@ -11,7 +11,10 @@ import { panelFormDescriptionSchema, panelReadParameterSchemas, panelRecordField
 import { APPLICATION, APPLICATION_PANEL_USE, PRODUCT_PANEL } from "@ontomato/contracts/platform-object-types";
 import { applicationCatalogSchema, applicationRootPath, isPlatformCatalogApplication } from "@ontomato/contracts/platform-identity";
 import { localizedApplicationText } from "@ontomato/contracts/application-metadata";
-import { applicationPanelUseSchema, isApplicationPanelUse, registerApplicationPanelUsesRequestSchema, type ApplicationPanelUse } from "@ontomato/contracts/product-panels";
+import {
+  applicationCandidateEntryResolutionSchema, applicationPanelUseSchema, isApplicationPanelUse,
+  registerApplicationPanelUsesRequestSchema, type ApplicationPanelUse,
+} from "@ontomato/contracts/product-panels";
 import { applicationCatalogueSortSchema } from "@ontomato/contracts/product-catalog-query";
 import { config } from "../../config/application";
 import { resolveLocale, tForLocale } from "../../i18n";
@@ -19,6 +22,7 @@ import type { AssistantCredentials } from "../../platform/agent-runtime/runtime"
 import { backendDelete, backendGet, backendPost, backendPut, buildBackendHeaders } from "../../utils/backend-client";
 import { HttpError } from "../../utils/errors";
 import { listDefaultAgentOptions } from "../assistant/default-agents";
+import { productDefinitionOwnerHeaders } from "../product-governance/service-authentication";
 import { readScopedPanelNames, readScopedPanels, readScopedProjectionNames } from "./catalog";
 import { definitionVisibleInRange, type DefinitionVisibilityRange } from "./access";
 import { assetGraphNode, createAssetGraph, panelGraphMembers } from "./asset-graph";
@@ -123,6 +127,7 @@ export function toApplicationPanelRecord(
     entryCount: row.entryCount,
     canMaintain: row.canMaintain,
     canEditEntries: row.canEditEntries,
+    canCopy: row.canCopy,
     allowStandalone: row.allowStandalone,
     sourceKind: row.source,
     source: word(row.source),
@@ -194,6 +199,7 @@ export function toApplicationPanelRecord(
     ? {
         canMaintain: row.canMaintain,
         canEditEntries: row.canEditEntries,
+        canCopy: row.canCopy,
         openPath: row.entry.home ?? row.entry.path,
       }
     : undefined;
@@ -377,6 +383,9 @@ export function applicationCatalogueClient(viewer: AssistantCredentials) {
   });
   const url = (path: string) => config.dataQuery.baseUrl + path;
   const entryPath = (id: string) => `${applicationPath}/${encodeURIComponent(id)}`;
+  const sourcePath = (id: string, create: boolean) =>
+    url(`/internal${entryPath(id)}/source-publication?create=${create}`);
+  const sourceOptions = () => ({ headers: productDefinitionOwnerHeaders(viewer), retries: 1 });
 
   return {
     async navigation() {
@@ -420,10 +429,31 @@ export function applicationCatalogueClient(viewer: AssistantCredentials) {
         applicationEntriesUpdateSchema.parse(values), options());
       ownerSuccessSchema.parse(JSON.parse(response.text));
     },
-    async publishSource(id: string, values: unknown) {
-      const response = await backendPut("application-catalogue-publish-source", url(`${entryPath(id)}/panel-uses`),
-        registerApplicationPanelUsesRequestSchema.parse(values), options());
-      ownerSuccessSchema.parse(JSON.parse(response.text));
+    async candidateEntryResolution(id: string, values: unknown, entryId?: string) {
+      const registration = registerApplicationPanelUsesRequestSchema.parse(values);
+      const query = new URLSearchParams();
+      if (entryId) query.set("entryId", entryId);
+      const response = await backendPost(
+        "application-candidate-entry-resolution",
+        url(`/internal${entryPath(id)}/entry-resolution?${query}`),
+        registration,
+        sourceOptions(),
+      );
+      return ownerData(response.text, applicationCandidateEntryResolutionSchema);
+    },
+    async prepareSourcePublication(id: string, values: unknown, create: boolean) {
+      const registration = (create ? applicationCatalogueCreateSchema : registerApplicationPanelUsesRequestSchema).parse(values);
+      const response = await backendPost("application-catalogue-prepare-source", sourcePath(id, create), registration, sourceOptions());
+      const { references } = ownerData(response.text, z.object({ references: z.record(z.unknown()) }));
+      return { registration, references, create };
+    },
+    async publishSource(id: string, prepared: { registration: unknown; references: unknown; create: boolean },
+      candidates: z.infer<typeof initialEntryCandidatesSchema>,
+    ) {
+      const { registration, references, create } = prepared;
+      const response = await backendPut("application-catalogue-publish-source", sourcePath(id, create),
+        { registration, validation: { references, candidates } }, sourceOptions());
+      return ownerData(response.text, z.object({ openingAccess: initialEntryOpeningResultSchema })).openingAccess;
     },
     async remove(id: string) {
       await backendDelete("application-catalogue-delete", url(entryPath(id)), options());

@@ -3,8 +3,7 @@ import {
   DELETE_FUNCTION, DELETE_METRIC_VIEW, EXPLAIN_FUNCTION_DRAFT, FUNCTION, METRIC_VIEW, RE_EXPLAIN_FUNCTION,
   SET_METRIC_VIEW_STATUS, TEST_EXECUTE_METRIC_VIEW, TEST_METRIC_VIEW,
 } from "@ontomato/contracts/panel-client-requests";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 import type { PanelOperationHost } from "../../product-panels/server-operations";
 import { ready, refusalsOf } from "../../product-panels/__tests__/availability-fixture";
 import { m5ServerOperations, reExplainPollOptions } from "../panel-operations";
@@ -16,10 +15,6 @@ import { m5ServerOperations, reExplainPollOptions } from "../panel-operations";
  */
 
 // The impact descriptions read their localized summaries through the installed English pack.
-configureI18n({
-  defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: false,
-  packs: { en: { messages: en, ...enLocaleMeta } },
-});
 
 type M5Operation = (typeof m5ServerOperations)[number];
 const write = (handlerRef: string) =>
@@ -139,6 +134,33 @@ describe("metric and function panel server operations", () => {
     expect(JSON.parse(String(fn.sent[0]?.init.body))).toEqual({ name: "Revenue query", id: "f1" });
   });
 
+  it("preserves publicationAccess from form values and accepts an explicit top-level publicationAccess", async () => {
+    const fromForm = hostWith(() => Response.json({ success: true, data: { id: "m1", name: "Revenue" } }));
+    await write(`${METRIC_VIEW}.save`).execute(fromForm.host, metricTarget, {
+      values: { status: "PUBLISHED", publicationAccess: { kind: "policy", policyId: "pol-1" } },
+      submittedFields: ["/status", "/publicationAccess/kind", "/publicationAccess/policyId"],
+    });
+    expect(JSON.parse(String(fromForm.sent[0]?.init.body))).toEqual({
+      id: "m1",
+      status: "PUBLISHED",
+      publicationAccess: { kind: "policy", policyId: "pol-1" },
+      submittedFields: ["/status", "/publicationAccess/kind", "/publicationAccess/policyId"],
+    });
+
+    const fromTopLevel = hostWith(() => Response.json({ success: true, data: { id: "m1", name: "Revenue" } }));
+    await write(`${METRIC_VIEW}.save`).execute(fromTopLevel.host, metricTarget, {
+      values: { status: "PUBLISHED" },
+      publicationAccess: { kind: "domain" },
+      submittedFields: ["/status"],
+    });
+    expect(JSON.parse(String(fromTopLevel.sent[0]?.init.body))).toEqual({
+      id: "m1",
+      status: "PUBLISHED",
+      publicationAccess: { kind: "domain" },
+      submittedFields: ["/status"],
+    });
+  });
+
   it("keeps an uncoded write error as a known failure", async () => {
     const operation = write(`${METRIC_VIEW}.save`);
     const { host } = hostWith(() => Response.json({ success: false, message: "The definition store could not complete the write" }));
@@ -161,7 +183,7 @@ describe("metric and function panel server operations", () => {
     expect(await operation.execute(remove.host, metricTarget)).toEqual({
       kind: "success", data: {},
       affected: {
-        objects: [{ objectType: METRIC_VIEW, primaryKey: metricTarget.primaryKey }], objectTypes: [METRIC_VIEW],
+        objects: [{ objectType: METRIC_VIEW, primaryKey: metricTarget.primaryKey }], objectTypes: [METRIC_VIEW, FUNCTION],
         removed: [{ objectType: METRIC_VIEW, primaryKey: metricTarget.primaryKey }],
       },
     });

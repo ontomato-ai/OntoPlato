@@ -12,9 +12,9 @@ export const agentUserRecipientSchema = z.object({ session: agentSessionRefSchem
 export type AgentUserRecipient = z.infer<typeof agentUserRecipientSchema>;
 export const agentExecutionActorRefSchema = z.object({ userId: key, domainId: key }).strict();
 export type AgentExecutionActorRef = z.infer<typeof agentExecutionActorRefSchema>;
-export const agentCallerAdmissionSchema = z.object({ id, deadlineAt: runtimeTimestampSchema }).strict();
+export const agentCallerAdmissionSchema = z.object({ id }).strict();
 export const agentCallerResolveSchema = z.object({ actor: agentActorRefSchema, readOnly: z.boolean().optional() }).strict();
-export const agentCallerIdentitySchema = z.object({ userId: key, domainId: key, expiresAt: z.number() }).strict();
+export const agentCallerIdentitySchema = z.object({ userId: key, domainId: key }).strict();
 /** Private admission transport only; never part of a message, intent, binding or run snapshot. */
 export const agentCredentialSchema = z.object({ token: z.string().nullable(), apiKey: z.string().nullable() }).strict();
 export type AgentCredential = z.infer<typeof agentCredentialSchema>;
@@ -28,7 +28,7 @@ export const agentInputDeliverySchema = z.object({ messageId: id, sessionRef: ag
 export const agentDeliveredFileSchema = z.object({ id, name: z.string().min(1), path: z.string().min(1) }).strict();
 export const agentNotificationSchema = z.object({
   role: z.literal("notification"),
-  kind: z.enum(["agent-message", "agent-result", "agent-question", "agent-answer"]),
+  kind: z.enum(["agent-message", "agent-result", "agent-question", "agent-answer", "session-notice"]),
   source: agentMessageSourceSchema,
   replyTo: id.optional(),
   /** Explicit human delivery; ordinary agent questions keep their existing route. */
@@ -46,7 +46,9 @@ export const agentInputSchema = z.discriminatedUnion("role", [
   z.object({ role: z.literal("user"), content: z.string().min(1), timestamp: z.number().int().nonnegative() }).strict(),
   agentNotificationSchema,
 ]);
-export const agentProviderListRequestSchema = z.object({ providerId: key, actor: agentActorRefSchema, executionActor: agentExecutionActorRefSchema.nullable().optional(), language: key }).strict();
+export const agentDelegationGrantSchema = z.literal("target-list");
+export type AgentDelegationGrant = z.infer<typeof agentDelegationGrantSchema>;
+export const agentProviderListRequestSchema = z.object({ providerId: key, actor: agentActorRefSchema, executionActor: agentExecutionActorRefSchema.nullable().optional(), language: key, agentId: key.optional(), listedAgentIds: z.array(key).optional() }).strict();
 export const agentDirectoryEntrySchema = z.object({
   ref: agentRefSchema, name: key, description: z.string(),
   contextSchema: runtimeJsonObjectSchema.optional(),
@@ -67,10 +69,12 @@ export const agentPrepareRequestSchema = z.object({
   inputId: id, input: agentInputSchema, authority: agentAuthoritySchema, requestedBy: agentExecutionRefSchema.nullable(), root: agentExecutionRefSchema,
   /** Human hosts set this; children inherit it. Older/background/external roots have none. */
   userRecipient: agentUserRecipientSchema.nullable().optional(), context: runtimeJsonObjectSchema.optional(),
-  /** Passed only to the prepare call for the directly admitted run, never part of its intent. */
+  /** Current conversation's live page binding (plus one-shot initialPage for a freshly opened run), never part of its intent. */
   presentationBinding: presentationBindingSchema.optional(),
+  /** Set only by runtime when the direct parent run explicitly listed this target in delegationTargets. */
+  delegationGrant: agentDelegationGrantSchema.optional(),
 }).strict();
-export const agentProviderExecutionSchema = z.object({ execution: agentExecutionRefSchema, actor: agentActorRefSchema, executionActor: agentExecutionActorRefSchema.nullable().optional(), fileId: id.optional() }).strict();
+export const agentProviderExecutionSchema = z.object({ execution: agentExecutionRefSchema, actor: agentActorRefSchema, executionActor: agentExecutionActorRefSchema.nullable().optional(), fileId: id.optional(), delegationGrant: agentDelegationGrantSchema.optional() }).strict();
 export const agentDeliverySchema = z.object({
   /** All host-owned attachments have settled; independent from this execution's status. */
   settled: z.boolean(),
@@ -105,6 +109,8 @@ export const agentRunIntentSchema = z.object({
   createdAt: runtimeTimestampSchema, error: z.string().nullable(), cancelled: z.boolean(), cancelMode: z.literal("model").optional(),
   /** Provider-directory display name captured when a delegated execution was admitted. */
   agentName: key.optional(),
+  /** Present when admitted through the direct parent run's explicit delegationTargets list. */
+  delegationGrant: agentDelegationGrantSchema.optional(),
 }).strict();
 export type AgentRef = z.infer<typeof agentRefSchema>;
 export type AgentSessionRef = z.infer<typeof agentSessionRefSchema>;

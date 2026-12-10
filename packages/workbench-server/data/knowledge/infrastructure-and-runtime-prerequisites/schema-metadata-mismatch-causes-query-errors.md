@@ -1,29 +1,29 @@
-# Schema/Metadata Inconsistency Causes Query Anomalies
+# Schema/元数据不一致导致查询异常
 
-- **Scope**: ontology definitions, visible metadata, query artifacts, and adapter/source mapping disagree with one another, causing rejection, execution errors, missing graph links, or unexpected empty results.
-- **Implementation source**: `packages/data-engine-core/src/main/java/io/ontomato/dataengine/service/OntologyQueryService.java`, `service/impl/AdminServiceImpl.java`, `util/DBSchemaUtil.java`, and the configured data adapters under `packages/data-adapters/`.
+- **适用范围**：本体定义、可见元数据、查询产物和适配器/数据源映射彼此不一致，导致拒绝、执行错误、图谱缺连线或意外空结果。
+- **实现来源**：`packages/data-engine-core/src/main/java/io/ontomato/dataengine/service/OntologyQueryService.java`、`service/impl/AdminServiceImpl.java`、`util/DBSchemaUtil.java`，以及 `packages/data-adapters/` 下当前配置的数据适配器。
 
-## Symptoms
+## 现象
 
-- Query admission reports an unknown or invisible ontology class, field, or relationship.
-- DSL validation rejects the query shape, or the adapter reports that a source table, field, or relationship cannot be resolved.
-- The visible ontology overview lacks an expected class or relationship, or a two-step query cannot read its temporary table.
+- 查询受理报告本体类、字段或关系未知或不可见。
+- DSL 校验拒绝查询形状，或适配器报告源表、字段、关系无法解析。
+- 可见本体概览缺少预期的类或关系，或两步查询读不到自己的临时表。
 
-## Possible Causes and Boundaries
+## 可能原因与边界
 
-- The class, attribute, or relationship is absent or disabled in the stored JSONRule, or a relationship endpoint does not exactly match a defined class.
-- The object is present in raw metadata but hidden from this run by data permission or class scope.
-- Multi-source routing or adapter mapping points a class or relationship at the wrong source, or the source-side name no longer matches the ontology mapping.
-- Leading-slash spelling is normalized to the schema's own spelling and is not by itself a mismatch. Other case, whitespace, or spelling differences are not normalized.
-- A temporary table is known only after an earlier step in the same DSL saves it. Reading any other temporary or unregistered name is not a valid ontology class reference.
+- 存储 JSONRule 中类、属性或关系不存在或被禁用，或关系端点没有精确匹配已定义类。
+- 对象在原始元数据中存在，但因数据权限或类范围对本运行不可见。
+- 多源路由或适配器映射把类/关系指到错误数据源，或源侧名字已不再符合本体映射。
+- 类名前导斜杠会归一到 schema 自己的拼写，本身不是不一致。其它大小写、空白或拼写差异不会归一。
+- 临时表只有同一 DSL 中较早步骤保存过才已知；读取其它临时或未登记名字不是有效的本体类引用。
 
-## Verification and Localization
+## 验证定位
 
-1. Take the actual recipe, query package, or DSL and its `sourceAnalysis` from the failed round's artifact; do not reconstruct the query from the reply text.
-2. Read current raw metadata with `ops.mjs metadata '{"format":"json"}'` and compare canonical class, attribute, relationship, endpoint, and enabled flags exactly.
-3. Separate visible-scope absence from raw-metadata absence before changing anything. For adapter errors, use a narrow read-only query to verify the source-side resolution.
-4. After the owning metadata or mapping is corrected, retest the original question rather than only the edited fragment.
+1. 从失败轮产物取实际配方、查询逻辑包或 DSL 及其 `sourceAnalysis`；不要根据回复文本重建查询。
+2. 用 `ops.mjs metadata '{"format":"json"}'` 读取当前原始元数据，逐项精确比对规范类名、属性、关系、端点和启用标记。
+3. 修改前先区分“可见范围缺失”和“原始元数据缺失”。适配器报错时，用窄只读查询核对源侧解析。
+4. 由归属方修正元数据或映射后，用原问题重测，不只测被编辑的片段。
 
-## When to Exclude
+## 何时排除
 
-- Metadata and query shape are consistent and execution succeeds, but the result is empty or wrong — continue with [Missing data relations or identifier inconsistency causes empty query results](missing-or-inconsistent-data-relations-cause-empty-results.md).
+- 元数据和查询形状一致且执行成功，但结果为空或不对——转 [数据关系缺失或标识不一致导致查询无结果](missing-or-inconsistent-data-relations-cause-empty-results.md)。

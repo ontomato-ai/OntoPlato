@@ -8,12 +8,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import io.ontomato.dataengine.applications.ApplicationCatalog;
 import io.ontomato.dataengine.bean.trigger.Trigger;
 import io.ontomato.dataengine.panelreads.WorkbenchPanelRead.ValueResult;
-import io.ontomato.dataengine.service.IdentityPrincipalDirectory;
-import io.ontomato.dataengine.service.IdentityPrincipalDirectory.PrincipalOption;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.sys.impl.MemberPrincipalDirectory;
+import io.ontomato.dataengine.service.sys.impl.MemberPrincipalDirectory.PrincipalOption;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.RoleResolution;
@@ -29,17 +28,16 @@ import java.util.UUID;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.i18n.LocaleContextHolder;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 class TriggerPanelReadsTest {
   private final TaskStore store = mock(TaskStore.class);
-  private final IdentityService identity = mock(IdentityService.class);
+  private final SaTokenIdentityService identity = mock(SaTokenIdentityService.class);
   private final UserCredentials credentials = mock(UserCredentials.class);
   private final CapabilityDefinitions definitions = mock(CapabilityDefinitions.class);
   private final TriggerCapabilities capabilities = mock(TriggerCapabilities.class);
-  private final IdentityPrincipalDirectory principalNames = mock(IdentityPrincipalDirectory.class);
+  private final MemberPrincipalDirectory principalNames = mock(MemberPrincipalDirectory.class);
   private final TriggerPanelReads reads = new TriggerPanelReads(
       new PlatformTasks(store, identity, null, credentials, null, capabilities, definitions, null));
   private final SubjectContext subject = new SubjectContext(
@@ -67,46 +65,6 @@ class TriggerPanelReadsTest {
   }
 
   @Test
-  void statusUsesReadablePausesAndTheJavaActorsOwnCredentialsIndependently() {
-    var paused = trigger("paused");
-    var unpaused = trigger("unpaused");
-    when(paused.enabled()).thenReturn(true);
-    when(paused.pause()).thenReturn(new TaskStore.Failure("credential_invalid", "Expired"));
-    when(store.candidates("tenant", null, null, null)).thenReturn(List.of(paused, unpaused));
-    when(definitions.canRead(any(), any())).thenAnswer(call -> {
-      SubjectContext actor = call.getArgument(0);
-      ObjectAccess access = call.getArgument(1);
-      assertEquals("tenant", actor.identity().domainId());
-      assertSame(subject.roles(), actor.roles());
-      return "admin".equals(actor.identity().userId()) && "paused".equals(access.target().id());
-    });
-    when(store.executedBy("tenant", "admin")).thenReturn(List.of(unpaused));
-    when(credentials.hasValidKey("tenant", "admin")).thenReturn(true);
-    when(store.executedBy("tenant", "executor")).thenReturn(List.of(paused));
-    var db = mock(JdbcTemplate.class);
-    when(db.queryForObject(anyString(), eq(String.class), eq("schedules")))
-        .thenReturn("""
-            {"en":"Registered English name","zh-CN":"登记的中文名"}
-            """);
-    var applications = new ApplicationCatalog(db, null, null, "{}", null, null, null);
-    var handler = reads.triggerPanelStatus(applications).handler();
-
-    var previousLocale = LocaleContextHolder.getLocaleContext();
-    try {
-      LocaleContextHolder.setLocale(Locale.ENGLISH);
-      assertEquals(object("primaryKey", "schedules-status", "label", "Registered English name", "fields", object(),
-          "outputs", object("hasCredentialPaused", true, "credentialStatus", "valid")), handler.read(subject, Map.of()));
-      LocaleContextHolder.setLocale(Locale.SIMPLIFIED_CHINESE);
-      assertEquals(object("primaryKey", "schedules-status", "label", "登记的中文名", "fields", object(),
-          "outputs", object("hasCredentialPaused", false, "credentialStatus", "renewal-required")),
-          handler.read(subject.withJavaUserId("executor"), Map.of()));
-    } finally {
-      LocaleContextHolder.setLocaleContext(previousLocale);
-    }
-    verifyNoInteractions(identity);
-  }
-
-  @Test
   void countsAndPanelRowsUseTheSameAttentionWithExistingVisibilityAndFilter() {
     var paused = trigger("paused");
     var recent = trigger("recent");
@@ -118,11 +76,16 @@ class TriggerPanelReadsTest {
     }
     when(recent.executor()).thenReturn("member-no-name");
     var frequency = object("kind", "daily", "time", "09:00");
-    when(paused.definition()).thenReturn(new TaskDefinition("paused", null, object(), null, frequency,
-        "UTC", null, null, "workflow", "wf"));
-    when(recent.definition()).thenReturn(new TaskDefinition("recent", "agents", object("agentId", "agent-1"), "v1",
-        frequency, "UTC", null, null, "application", null));
-    when(paused.pause()).thenReturn(new TaskStore.Failure("credential_invalid", "Expired"));
+    when(paused.definition()).thenReturn(new TaskDefinition("paused", null,
+        object("source", object("kind", "schedule"),
+            "activation", object("kind", "workflow", "id", "wf", "inputs", object())),
+        null, frequency, "UTC", null, null, "workflow", "wf"));
+    when(recent.definition()).thenReturn(new TaskDefinition("recent", "agents",
+        object("source", object("kind", "schedule"),
+            "activation", object("kind", "application", "id", "agents", "formRevision", "v1",
+                "values", object("agentId", "agent-a"))),
+        "v1", frequency, "UTC", null, null, "application", null));
+    when(paused.pause()).thenReturn(new TaskStore.Failure("creator_unavailable", "Disabled"));
     when(store.candidates("tenant", null, null, null)).thenReturn(List.of(paused, recent, hidden));
     when(store.candidates("tenant", null, null, Trigger.PUBLISHED)).thenReturn(List.of(paused, recent, hidden));
     when(definitions.canRead(argThat(actor -> actor.identity().userId().equals("admin")),
@@ -142,6 +105,10 @@ class TriggerPanelReadsTest {
     assertEquals("paused", rows.at("/0/task/id").asText());
     assertEquals(object("isRunning", true, "needsIntervention", true, "attentionGroup", "issues"), rows.at("/0/attention"));
     assertEquals("Administrator", rows.at("/0/task/executorName").asText());
+    assertEquals("schedule", rows.at("/0/task/triggerSource/kind").asText());
+    assertEquals("workflow", rows.at("/0/task/triggerActivation/kind").asText());
+    assertEquals("wf", rows.at("/0/task/triggerActivation/id").asText());
+    assertEquals(object(), rows.at("/0/task/content/inputs"));
     assertEquals("member-no-name", rows.at("/1/task/executorName").asText());
     assertEquals("results", rows.at("/1/attention/attentionGroup").asText());
     when(store.runViews(List.of("recent"), "admin"))
@@ -151,6 +118,13 @@ class TriggerPanelReadsTest {
         "scope", "agents", "workspace", "agent", "selectedTask", "recent", "workspaceAgent", "another-agent")));
     assertEquals(1, selected.size());
     assertEquals("recent", selected.at("/0/task/id").asText());
+    var byAgent = JSON.valueToTree(catalogue.read(subject, Map.of(
+        "scope", "agents", "workspace", "agent", "workspaceAgent", "agent-a")));
+    assertEquals(1, byAgent.size());
+    assertEquals("recent", byAgent.at("/0/task/id").asText());
+    var otherAgent = JSON.valueToTree(catalogue.read(subject, Map.of(
+        "scope", "agents", "workspace", "agent", "workspaceAgent", "agent-b")));
+    assertEquals(0, otherAgent.size());
     var lang = mock(LangService.class);
     when(lang.get(anyString(), anyString())).thenAnswer(call -> call.getArgument(1));
     var counts = reads.triggerPanelCounts(lang).handler();
@@ -207,7 +181,10 @@ class TriggerPanelReadsTest {
           {"type": "object", "properties": {
               "kind": {"type": "string", "const": "cron"},
               "expression": {"type": "string", "minLength": 1}
-            }, "required": ["kind", "expression"], "additionalProperties": false}
+            }, "required": ["kind", "expression"], "additionalProperties": false},
+          {"type": "object", "properties": {
+              "kind": {"type": "string", "const": "event"}
+            }, "required": ["kind"], "additionalProperties": false}
         ],
         "$schema": "http://json-schema.org/draft-07/schema#"
         }
@@ -243,8 +220,10 @@ class TriggerPanelReadsTest {
   private record FrequencyCase(Number every, Locale locale, String message) {}
 
   private static JsonNode intervalDraft(Number every) {
-    return object("title", "Report", "targetKind", "workflow", "targetId", "workflow",
-        "notifyEmail", null, "content", object("inputs", object()),
+    return object("title", "Report", "notifyEmail", null,
+        "content", object(
+            "source", object("kind", "schedule"),
+            "activation", object("kind", "workflow", "id", "workflow", "inputs", object())),
         "frequency", object("kind", "interval", "every", every, "unit", "hour"));
   }
 
@@ -304,7 +283,7 @@ class TriggerPanelReadsTest {
     when(definitions.canRead(any(), any())).thenReturn(true);
     when(task.executor()).thenReturn("other");
     when(task.definition()).thenReturn(runDefinition());
-    when(task.pause()).thenReturn(new TaskStore.Failure("credential_invalid", "Private pause reason"));
+    when(task.pause()).thenReturn(new TaskStore.Failure("permission_denied", "Private pause reason"));
     var active = run(task, "running", "admin");
     var completed = run(task, "completed", "admin");
     when(store.history(task, "admin", null, null, 2)).thenReturn(List.of(active), List.of());
@@ -317,7 +296,7 @@ class TriggerPanelReadsTest {
     var focused = assertInstanceOf(JsonNode.class, record.read(subject,
         Map.of("primaryKey", task.id(), "runId", completed.id().toString())));
     assertEquals(completed.id().toString(), focused.get("primaryKey").asText());
-    assertEquals("platformSchedules.runStatus.workflowStarted", focused.at("/fields/status").asText());
+    assertEquals("platformSchedules.runStatus.completed", focused.at("/fields/status").asText());
     assertEquals("Earlier result\n\nSecond paragraph", focused.at("/fields/result").asText());
     assertEquals("/agents/chat?sessionId=old", focused.at("/outputs/resultPath").asText());
     assertEquals(object("kind", "json", "value", completed.resultLink()), focused.at("/fields/resultLink"));
@@ -332,7 +311,10 @@ class TriggerPanelReadsTest {
   }
 
   private static TaskDefinition runDefinition() {
-    return new TaskDefinition("Schedule", "agents", object(), null, object(), "UTC", null, null, "workflow", "workflow");
+    return new TaskDefinition("Schedule", null,
+        object("source", object("kind", "schedule"),
+            "activation", object("kind", "workflow", "id", "workflow", "inputs", object())),
+        null, object(), "UTC", null, null, "workflow", "workflow");
   }
 
   private static TaskStore.Run run(Trigger task, String status, String executor) {
@@ -348,8 +330,10 @@ class TriggerPanelReadsTest {
   @Test
   void formsReadStoredTriggersAndResolveEditAndTargetsForTheSameActor() {
     var task = trigger("editable");
-    when(task.definition()).thenReturn(new TaskDefinition("Saved", "agents", object(), null,
-        object("kind", "daily", "time", "09:00"), "UTC", null, null, "application", null));
+    when(task.definition()).thenReturn(new TaskDefinition("Saved", "agents",
+        object("source", object("kind", "schedule"),
+            "activation", object("kind", "application", "id", "agents", "formRevision", "v1", "values", object())),
+        "v1", object("kind", "daily", "time", "09:00"), "UTC", null, null, "application", null));
     when(store.get("editable", false)).thenReturn(task);
     when(store.runViews(List.of("editable"), "admin")).thenReturn(
         List.of(new TaskStore.RunViews("editable", null, null, null, null)));
@@ -378,8 +362,10 @@ class TriggerPanelReadsTest {
     when(failed.nextRunAt()).thenReturn(Instant.parse("2026-11-27T04:00:00Z"));
     for (var task : List.of(earlier, failed)) {
       var id = task.id();
-      when(task.definition()).thenReturn(new TaskDefinition(id, null, object(), null,
-          object("kind", "daily", "time", "09:00"), "UTC", null, null, "workflow", "wf-1"));
+      when(task.definition()).thenReturn(new TaskDefinition(id, null,
+          object("source", object("kind", "schedule"),
+              "activation", object("kind", "workflow", "id", "wf-1", "inputs", object())),
+          null, object("kind", "daily", "time", "09:00"), "UTC", null, null, "workflow", "wf-1"));
     }
     when(store.ontologyIncoming("tenant", "workflow", "wf-1")).thenReturn(List.of(earlier, failed));
     when(definitions.canRead(any(), any())).thenReturn(true);
@@ -395,7 +381,7 @@ class TriggerPanelReadsTest {
 
   @Test
   void searchesMembersInTheVerifiedDomainAndSlicesTheDirectoryOrder() {
-    var directory = mock(IdentityPrincipalDirectory.class);
+    var directory = mock(MemberPrincipalDirectory.class);
     var handler = reads.triggerMemberOptions(directory).handler();
     when(directory.searchPrincipals("tenant", "Kai", 50))
         .thenReturn(List.of(new PrincipalOption("member-k", "Kai")));
@@ -414,7 +400,7 @@ class TriggerPanelReadsTest {
 
   @Test
   void resolvesHeldMemberIdsByExactMatchInInputOrderIncludingUnavailableDuplicates() {
-    var directory = mock(IdentityPrincipalDirectory.class);
+    var directory = mock(MemberPrincipalDirectory.class);
     var langService = mock(LangService.class);
     var handler = reads.triggerMemberResolve(directory, langService).handler();
     var jordan = new PrincipalOption("member-jordan", "Jordan");

@@ -13,8 +13,8 @@
 
     <artifactId>data-adapter-test-support</artifactId>
 
-    <!-- Shared contract test suite for every data adapter (open-source, enterprise, and
-         third-party). Adapters depend on this in test scope and extend the abstract base test. -->
+    <!-- Shared contract test suite for built-in and third-party data adapters.
+         Adapters depend on this in test scope and extend the abstract base test. -->
     <dependencies>
         <dependency>
             <groupId>io.ontomato</groupId>

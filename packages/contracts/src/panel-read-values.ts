@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { runtimeJsonObjectSchema, runtimeJsonValueSchema } from "./agent-runtime-values";
+import { runtimeJsonObjectSchema, runtimeJsonValueSchema, type RuntimeJsonValue } from "./agent-runtime-values";
 import {
   findPanelFormOption, formFieldErrorSchema, panelFormOptionSchema, panelFormOptionValueSchema,
 } from "./form-fields";
@@ -395,6 +395,13 @@ const objectControl = z.object({
 
 const formSubmitOn = z.enum(["manual", "blur", "change"]).optional();
 
+function isEmptyDefault(value: RuntimeJsonValue): boolean {
+  if (value === null) return true;
+  if (typeof value === "string") return value.trim() === "";
+  if (Array.isArray(value)) return value.length === 0;
+  return typeof value === "object" && Object.keys(value).length === 0;
+}
+
 const fieldShape = z.object({
   path: fieldPath,
   label: z.string().min(1),
@@ -404,7 +411,11 @@ const fieldShape = z.object({
   help: z.string().nullish(),
   /** Non-blocking owner warning shown on this field (for example deprecation or side-effect guidance). */
   warning: z.string().min(1).optional(),
-  defaultValue: runtimeJsonValueSchema.optional(),
+  /**
+   * The owner's real default an edited field resets to. An empty value (null, blank text, `[]`, `{}`) is no default:
+   * the owner omits the field instead. A structured sentinel such as `{ modelId: null }` is a real default.
+   */
+  defaultValue: runtimeJsonValueSchema.refine(value => !isEmptyDefault(value), "An empty value is not a default; omit defaultValue").optional(),
   readOnly: z.boolean(),
   readOnlyReason: z.string().min(1).optional(),
   refreshOnChange: z.boolean().optional(),

@@ -6,24 +6,13 @@
 <style>
   [v-cloak] { display: none; }
   .fn-page {
-    display: flex;
-    flex-direction: column;
     min-width: 0;
-    min-height: 100%;
     background: var(--sdk-bg-color);
     container: fn-page / inline-size;
   }
   .fn-catalog {
-    display: flex;
-    flex-direction: column;
-    flex: 1 1 auto;
     min-width: 0;
-    min-height: 0;
-    padding: var(--spacing-lg) var(--page-gutter) calc(var(--page-content-gap) + var(--pane-dock-space, 0px));
-  }
-  .fn-list-slot {
-    flex: 1 1 auto;
-    min-height: 0;
+    padding: var(--spacing-lg) var(--page-gutter) var(--page-content-gap);
   }
   .fn-count {
     color: var(--sdk-text-color-secondary);
@@ -33,19 +22,19 @@
 
   @container fn-page (max-width: 560px) {
     .fn-catalog {
-      padding-block: var(--spacing-md) calc(var(--page-content-gap) + var(--pane-dock-space, 0px));
+      padding-block: var(--spacing-md) var(--page-content-gap);
     }
   }
 </style>
 <div id="app" v-cloak>
-  <section class="fn-page">
+  <section class="fn-page sdk-table-page">
     <page-header :title="t('panel.name')" :description="t('panel.description')">
       <template #actions>
         <sdk-button type="primary" icon="function" @click="startCreate">{{ t("newFunction") }}</sdk-button>
       </template>
     </page-header>
-    <div class="fn-catalog">
-      <projection slot="list" class="fn-list-slot" @choose="openDetail">
+    <div class="fn-catalog sdk-table-page-body">
+      <projection slot="list" class="fn-list-slot sdk-table-page-slot" @choose="openDetail">
         <template #filters>
           <span v-if="listTotal !== null" class="fn-count" role="status">{{ t("itemCount", { count: listTotal }) }}</span>
         </template>

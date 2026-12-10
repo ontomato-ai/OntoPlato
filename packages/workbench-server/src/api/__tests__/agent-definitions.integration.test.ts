@@ -50,10 +50,6 @@ vi.mock("../../services/assistant/model-panel-form", async original => ({
   ...await original<typeof import("../../services/assistant/model-panel-form")>(),
   readModelChoices: async () => ({ options: [] }),
 }));
-import { configureI18n } from "../../i18n";
-import { en, enLocaleMeta } from "../../i18n/locales/en";
-import { installWorkbenchIdentity } from "../../identity/installed";
-import type { WorkbenchIdentity } from "../../identity/types";
 import assistantRouter from "../routes/assistant";
 import { HttpError } from "../../utils/errors";
 import { createAgentDefinition, filterReadableAgentDefinitions, saveAgentDefinition, saveAgentDefinitionSnapshot, validateAgentDefinition, type AgentDefinitionSkillSelection } from "../../services/assistant/definitions";
@@ -63,7 +59,7 @@ import type { PanelOperationHost } from "../../services/product-panels/server-op
 import { tForLocale } from "../../i18n";
 import { agentDefinitionOperations } from "../../services/product-panels/agent-definition-operations";
 import { ready, refusalsOf } from "../../services/product-panels/__tests__/availability-fixture";
-import { readDiagnosisModel, saveDiagnosisModel } from "../../services/ops-diagnosis/model-settings";
+import { saveOpsDiagnosisModel } from "../../services/ops-diagnosis/model-settings";
 
 const database = process.env.RUNTIME_TEST_DATABASE_URL;
 // A database-backed suite never skips silently: the integration command requires a disposable database.
@@ -96,7 +92,6 @@ describe("agent definitions on PostgreSQL", () => {
       system_prompt text, engine text NOT NULL DEFAULT 'pi', model_selection jsonb, skills jsonb, icon text, class_names jsonb,
       enabled_mcp_service_ids jsonb, delegation_targets jsonb, sort_order integer, execution_user_id text, model_reference_migrated boolean,
       owner_id text, application_id text NOT NULL DEFAULT 'agents')`);
-    await state.pool.query(`CREATE TABLE "${state.schema}".ops_diagnosis_settings (domain_id text PRIMARY KEY, model_selection jsonb NOT NULL, model_reference_migrated boolean)`);
     await state.pool.query(`CREATE TABLE "${state.schema}".skill_writes (agent_id uuid);
       CREATE FUNCTION "${state.schema}".record_skill_write() RETURNS trigger LANGUAGE plpgsql AS $$
         BEGIN INSERT INTO "${state.schema}".skill_writes VALUES (NEW.id); RETURN NEW; END $$;
@@ -115,17 +110,7 @@ describe("agent definitions on PostgreSQL", () => {
     state.skillView.mockResolvedValue(certainSkillView);
     state.hiddenSkills.mockImplementation((_refs, skillView: { hidden?: boolean }) => skillView.hidden === true);
     state.visibleSkills.mockImplementation((refs, skillView: { hidden?: boolean }) => skillView.hidden ? [] : refs);
-    configureI18n({
-      defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: true,
-      packs: {
-        en: { messages: en, ...enLocaleMeta },
-        "zh-CN": { ...enLocaleMeta, messages: {
-          ...en, "panels.agentDefinition.presetCannotDelete": "此智能体为预置智能体",
-        } as typeof en },
-      },
-    });
 
-    installWorkbenchIdentity({ requireDomainId: () => owner.domainId } as unknown as WorkbenchIdentity);
     const app = express();
     app.use(express.json());
     app.use((req, _res, next) => {
@@ -255,22 +240,28 @@ describe("agent definitions on PostgreSQL", () => {
       ["object-authorization-decide-batch", { requests: [{ create: "AGENT" }] }],
     ]);
   });
-  it.each([{ kind: "domain" }, { kind: "policy", policyId: "analyst-policy" }])(
-    "writes first publication once for $kind access", async (publicationAccess) => {
-      const id = randomUUID();
-      const input = assistantAgentInputSchema.parse({ ...form, skills: [], publicationAccess });
-      authorization.post.mockClear();
-      const created = await createAgentDefinition(id, input, owner, { token: "editor" });
-      expect(await createAgentDefinition(id, input, owner, { token: "editor" })).toEqual(created);
-      expect(authorization.post.mock.calls.filter(([endpoint]) => endpoint === "object-authorization-first-publication"))
-        .toEqual([[
-          "object-authorization-first-publication", expect.stringMatching(/\/authorization\/objects\/first-publication$/u),
-          { target: { domainId: owner.domainId, kind: "AGENT", id },
-            ownerFacts: { ownerId: owner.userId, state: "DRAFT" }, access: publicationAccess },
-          expect.objectContaining({ headers: expect.objectContaining({ tk: "editor" }) }),
-        ]]);
-    },
-  );
+  it("writes first publication once for domain access, skips it for private, and rejects policy on create", async () => {
+    const id = randomUUID();
+    const input = assistantAgentInputSchema.parse({ ...form, skills: [], publicationAccess: { kind: "domain" } });
+    authorization.post.mockClear();
+    const created = await createAgentDefinition(id, input, owner, { token: "editor" });
+    expect(await createAgentDefinition(id, input, owner, { token: "editor" })).toEqual(created);
+    expect(authorization.post.mock.calls.filter(([endpoint]) => endpoint === "object-authorization-first-publication"))
+      .toEqual([[
+        "object-authorization-first-publication", expect.stringMatching(/\/authorization\/objects\/first-publication$/u),
+        { target: { domainId: owner.domainId, kind: "AGENT", id },
+          ownerFacts: { ownerId: owner.userId, state: "DRAFT" }, access: { kind: "domain" } },
+        expect.objectContaining({ headers: expect.objectContaining({ tk: "editor" }) }),
+      ]]);
+
+    authorization.post.mockClear();
+    const privateInput = assistantAgentInputSchema.parse({ ...form, skills: [], publicationAccess: { kind: "private" } });
+    await createAgentDefinition(randomUUID(), privateInput, owner, { token: "editor" });
+    expect(authorization.post.mock.calls.filter(([endpoint]) => endpoint === "object-authorization-first-publication")).toEqual([]);
+    expect(assistantAgentInputSchema.safeParse({
+      ...form, skills: [], publicationAccess: { kind: "policy", policyId: "analyst-policy" },
+    }).success).toBe(false);
+  });
   it("defaults to PI, stores Codex, and preserves the engine on an omitted update", async () => {
     const id = randomUUID();
     const input = assistantAgentInputSchema.parse({ ...form, skills: [] });
@@ -291,8 +282,10 @@ describe("agent definitions on PostgreSQL", () => {
   });
   it("round-trips delegation target null, empty, and configured lists through full and panel partial saves", async () => {
     const id = randomUUID();
+    const targetWorkbenchId = randomUUID();
+    await createAgentDefinition(targetWorkbenchId, assistantAgentInputSchema.parse({ ...form, name: "Delegated target", skills: [] }), owner, {});
     const targets = [
-      { providerId: "workbench", agentId: randomUUID() },
+      { providerId: "workbench", agentId: targetWorkbenchId },
       { providerId: "ontology", agentId: "dd3b91b9-9214-4aa6-9937-fb07fd37b232" },
     ];
     const input = assistantAgentInputSchema.parse({ ...form, skills: [] });
@@ -539,12 +532,21 @@ describe("agent definitions on PostgreSQL", () => {
     authorization.post.mockRejectedValueOnce(unavailable);
     await expect(filterReadableAgentDefinitions(owner, credentials, candidates)).rejects.toBe(unavailable);
   });
-  it("keeps diagnosis selection domain-owned and validates changes", async () => {
-    expect(await readDiagnosisModel("diagnosis-a")).toEqual({ modelSelection: { modelId: null } });
-    await saveDiagnosisModel("diagnosis-a", { modelId: "configured" });
-    expect(await readDiagnosisModel("diagnosis-a")).toEqual({ modelSelection: { modelId: "configured" } });
-    expect(await readDiagnosisModel("diagnosis-b")).toEqual({ modelSelection: { modelId: null } });
-    await expect(saveDiagnosisModel("diagnosis-a", { modelId: "test/missing" })).rejects.toMatchObject({ status: 400 });
+  it("keeps diagnosis model selection on assistant_agents per domain and validates changes", async () => {
+    const diagA = randomUUID(), diagB = randomUUID();
+    await state.pool!.query(
+      `INSERT INTO "${state.schema}".assistant_agents (id, domain_id, kind, name, model_selection, application_id)
+       VALUES ($1,'diagnosis-a','ops-diagnosis','Diagnosis','{"modelId":null}'::jsonb,'operations'),
+              ($2,'diagnosis-b','ops-diagnosis','Diagnosis','{"modelId":null}'::jsonb,'operations')`,
+      [diagA, diagB],
+    );
+    await saveOpsDiagnosisModel({ domainId: "diagnosis-a", userId: "admin" }, diagA, { modelId: "configured" });
+    expect((await stored(diagA)).model_selection).toEqual({ modelId: "configured" });
+    expect((await stored(diagB)).model_selection).toEqual({ modelId: null });
+    await expect(saveOpsDiagnosisModel({ domainId: "diagnosis-a", userId: "admin" }, diagA, { modelId: "test/missing" }))
+      .rejects.toMatchObject({ status: 400 });
+    await expect(saveOpsDiagnosisModel({ domainId: "diagnosis-a", userId: "admin" }, diagB, { modelId: "configured" }))
+      .rejects.toMatchObject({ status: 404 });
   });
   it("replays the same definition and refuses the same id from another domain", async () => {
     const id = randomUUID();

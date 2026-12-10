@@ -7,6 +7,7 @@ import {
   previewExecutionContextHeader,
 } from "@ontomato/contracts/execution-context";
 import { DomainRequiredError, type DomainLookup } from "../src/domains.js";
+import { PlatformHttpError } from "../src/provider.js";
 import { createApp, inferRunTarget } from "../src/server.js";
 
 describe("inferRunTarget", () => {
@@ -50,9 +51,9 @@ describe("domain routing", () => {
   it("uses the request domain header for collection reads", async () => {
     const runtime = {
       domainId: "domain-a",
+      singleSubject: null,
       provider: {},
       engine: {},
-      directory: { load: async () => ({ subjects: [], roleIdsByCode: new Map(), singleSubject: null }) },
       assignmentWorker: {},
       revision: 1,
     };
@@ -96,19 +97,198 @@ describe("domain routing", () => {
   });
 });
 
+describe("credential enforcement across reads, writes, inbox and paused fixed steps", () => {
+  it("requires credentials on all business read and write endpoints and accepts x-api-key", async () => {
+    const pausedRun = {
+      id: "run-1",
+      templateRef: "workflow:wf-1",
+      templateVersion: 1,
+      status: "waiting",
+      requester: "alice",
+      updatedAt: "2026-12-02T00:00:00Z",
+      actsOn: [],
+      steps: [
+        {
+          id: "step-3",
+          stepRef: "s3",
+          decider: "fixed",
+          status: "waiting",
+          executor: "requester",
+          assignee: null,
+          assignedTo: "alice",
+          capabilityRef: "action:a3",
+          input: {},
+        },
+      ],
+      events: [],
+    };
+    const tick = vi.fn().mockResolvedValue({ ...pausedRun, status: "completed" });
+    const subjects = vi.fn().mockRejectedValue(new PlatformHttpError(403, "MEMBERS_READ required"));
+    const grants = vi.fn().mockResolvedValue([]);
+    const whoami = vi.fn(async (candidates: Array<{ kind: string; value: string }>) => {
+      const first = candidates[0];
+      if (first?.kind === "apiKey" && first.value === "alice-key") {
+        return { id: "u-alice", loginCode: "alice", credential: first };
+      }
+      if (first?.kind === "token" && first.value === "bob-tk") {
+        return { id: "u-bob", loginCode: "bob", credential: first };
+      }
+      return null;
+    });
+    const runtime = {
+      domainId: "domain-a",
+      singleSubject: null,
+      provider: {
+        whoami,
+        subjects,
+        grants,
+        workflow: vi.fn().mockResolvedValue({
+          id: "wf-1",
+          version: 1,
+          executionActions: { a1: { approvalMode: "auto" } },
+          definition: {
+            schema: "ontomato.workflow.v2",
+            ref: "workflow:wf-1",
+            version: 1,
+            startNode: "s1",
+            nodes: [{
+              kind: "task",
+              id: "s1",
+              name: "Execute action",
+              capability: "action:a1",
+              performer: "service",
+              actor: null,
+              invocationMode: "manual",
+              executionIdentity: "requester",
+              startPolicy: "onEnter",
+              completionPolicy: "singleImmediate",
+              authorization: { roleCode: "EMP" },
+              input: {},
+            }],
+            transitions: [],
+          },
+        }),
+        describe: vi.fn().mockResolvedValue({ ref: "action:a1", approvalMode: "auto" }),
+      },
+      engine: {
+        tick,
+        executorOf: (run: { requester: string }, step: { executor?: string | null }) =>
+          !step.executor || step.executor === "requester" ? run.requester : step.executor,
+      },
+      assignmentWorker: {},
+      revision: 1,
+    };
+    const lookup: DomainLookup = {
+      domainIds: ["domain-a"],
+      defaultDomainId: "domain-a",
+      get: () => runtime as never,
+      forRun: async () => "domain-a",
+      forStep: async () => "domain-a",
+      resolve: async () => runtime as never,
+    };
+    const ledger = {
+      listRuns: async () => [{ id: "run-1", templateRef: "workflow:wf-1", status: "waiting", requester: "alice" }],
+      getRun: async () => pausedRun,
+      getStep: async () => ({ ...pausedRun.steps[0], runRequester: "alice", runTemplateRef: "workflow:wf-1", runTemplateVersion: 1 }),
+    };
+
+    const server = createApp(ledger as never, lookup).listen(0, "127.0.0.1");
+    await new Promise<void>((done) => server.once("listening", done));
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("server did not listen");
+    const base = `http://127.0.0.1:${address.port}`;
+    try {
+      // Unauthenticated business reads must return 401.
+      for (const path of ["/runs", "/runs/run-1", "/inbox", "/subjects", "/steps/step-3/candidates", "/workflows/wf-1/template"]) {
+        const res = await fetch(`${base}${path}`, { headers: { "x-ontomato-domain-id": "domain-a" } });
+        expect(res.status, path).toBe(401);
+      }
+      // Health remains unauthenticated.
+      expect((await fetch(`${base}/health`)).status).toBe(200);
+
+      // API key works on template preview and inbox; paused fixed step shows up in alice's inbox.
+      const templateRes = await fetch(`${base}/workflows/wf-1/template`, {
+        headers: { "x-ontomato-domain-id": "domain-a", "x-api-key": "alice-key" },
+      });
+      expect(templateRes.status).toBe(200);
+
+      const aliceInbox = await fetch(`${base}/inbox`, {
+        headers: { "x-ontomato-domain-id": "domain-a", "x-api-key": "alice-key" },
+      });
+      expect(aliceInbox.status).toBe(200);
+      await expect(aliceInbox.json()).resolves.toEqual([
+        expect.objectContaining({
+          runId: "run-1",
+          stepId: "step-3",
+          stepRef: "s3",
+          decider: "fixed",
+          assignedTo: "alice",
+        }),
+      ]);
+
+      // Bob cannot read Alice's inbox.
+      const crossInbox = await fetch(`${base}/inbox?assignee=alice`, {
+        headers: { "x-ontomato-domain-id": "domain-a", tk: "bob-tk" },
+      });
+      expect(crossInbox.status).toBe(403);
+
+      // Bob's own inbox does not include Alice's paused fixed step.
+      const bobInbox = await fetch(`${base}/inbox`, {
+        headers: { "x-ontomato-domain-id": "domain-a", tk: "bob-tk" },
+      });
+      expect(bobInbox.status).toBe(200);
+      await expect(bobInbox.json()).resolves.toEqual([]);
+
+      // Bob cannot tick Alice's paused fixed step; Alice can tick with her API key.
+      const bobTick = await fetch(`${base}/runs/run-1/tick`, {
+        method: "POST",
+        headers: { "x-ontomato-domain-id": "domain-a", tk: "bob-tk" },
+      });
+      expect(bobTick.status).toBe(403);
+
+      const aliceTick = await fetch(`${base}/runs/run-1/tick`, {
+        method: "POST",
+        headers: { "x-ontomato-domain-id": "domain-a", "x-api-key": "alice-key" },
+      });
+      expect(aliceTick.status).toBe(200);
+      expect(tick).toHaveBeenCalledWith("run-1", {
+        principal: "alice",
+        userId: "u-alice",
+        credential: { kind: "apiKey", value: "alice-key" },
+      });
+
+      // Ordinary member calling /subjects propagates 403 from data-engine.
+      const subjectsRes = await fetch(`${base}/subjects`, {
+        headers: { "x-ontomato-domain-id": "domain-a", tk: "bob-tk" },
+      });
+      expect(subjectsRes.status).toBe(403);
+    } finally {
+      await new Promise<void>((done, reject) => server.close((error) => (error ? reject(error) : done())));
+      server.closeAllConnections?.();
+    }
+  });
+});
+
 describe("preview", () => {
   it("refuses every write to a formal run before reading it or touching the ledger, and leaves reads and live writes alone", async () => {
     const touched: string[] = [];
-    const record = (name: string) => (...args: unknown[]) => {
+    const record = (name: string) => (..._args: unknown[]) => {
       touched.push(name);
-      return Promise.resolve(name === "listRuns" ? [] : name === "workflow" ? Promise.reject(new Error("Workflow not found")) : null);
+      return Promise.resolve(
+        name === "listRuns" ? [] : name === "workflow" ? Promise.reject(new Error("Workflow not found")) : null,
+      );
     };
     const ledger = new Proxy({}, { get: (_target, name) => record(`ledger.${String(name)}`) });
     const runtime = {
       domainId: "domain-a",
-      provider: new Proxy({}, { get: (_target, name) => record(String(name)) }),
+      singleSubject: null,
+      provider: new Proxy({
+        whoami: async ([credential]: Array<{ kind: string; value: string }>) => {
+          touched.push("whoami");
+          return { id: "u-alice", loginCode: "alice", credential };
+        },
+      }, { get: (target, name) => Reflect.get(target, name) ?? record(String(name)) }),
       engine: new Proxy({}, { get: (_target, name) => record(`engine.${String(name)}`) }),
-      directory: null,
       assignmentWorker: {},
       revision: 1,
     };
@@ -147,11 +327,76 @@ describe("preview", () => {
 
       // A live start goes on to resolve its workflow.
       touched.length = 0;
-      expect((await send("/runs", "POST")).status).toBe(404);
-      expect(touched).toEqual(["resolve", "workflow"]);
+      expect((await send("/runs", "POST", { tk: "alice-token" })).status).toBe(404);
+      expect(touched).toEqual(["resolve", "whoami", "workflow"]);
     } finally {
       await new Promise<void>((done, reject) => server.close((error) => (error ? reject(error) : done())));
       server.closeAllConnections?.();
     }
+  });
+});
+
+describe("background run admission", () => {
+  it("returns a persisted pending run without waiting for execution", async () => {
+    const { openJson } = await import("../src/secret-box.js");
+    const secret = "test-background-secret-key";
+    const caller = { id: "user-1", loginCode: "reader", credential: { kind: "token", value: "test-session" } };
+    const ledger = {
+      createRun: vi.fn(async (_domain: string, _input: unknown, _template: unknown, id: string) => id),
+      getRun: vi.fn(async (id: string) => ({ id, status: "pending" })),
+      scheduleBackground: vi.fn().mockResolvedValue(undefined),
+    };
+    const runtime = {
+      domainId: "domain-1",
+      provider: {
+        whoami: vi.fn().mockResolvedValue(caller),
+        registerCaller: vi.fn().mockResolvedValue(undefined),
+        describe: vi.fn().mockResolvedValue({ approvalMode: "auto", deterministic: true }),
+        workflow: vi.fn().mockResolvedValue({
+          id: "wf",
+          version: 1,
+          definition: {
+            schema: "ontomato.workflow.v2",
+            ref: "workflow:wf",
+            version: 1,
+            startNode: "s1",
+            nodes: [{
+              kind: "task",
+              id: "s1",
+              name: "Execute action",
+              capability: "action:action1",
+              performer: "service",
+              actor: null,
+              invocationMode: "manual",
+              executionIdentity: "requester",
+              startPolicy: "onEnter",
+              completionPolicy: "singleImmediate",
+              authorization: { roleCode: "EMP" },
+              input: {},
+            }],
+            transitions: [],
+          },
+        }),
+      },
+      engine: { tick: vi.fn() },
+      backgroundWorker: { drain: vi.fn().mockResolvedValue(undefined) },
+    };
+    const domains = { resolve: vi.fn().mockResolvedValue(runtime) };
+    const server = createApp(ledger as never, domains as never, { backgroundSecret: secret }).listen(0, "127.0.0.1");
+    await new Promise<void>(resolve => server.once("listening", resolve));
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("missing server address");
+    try {
+      const response = await fetch(`http://127.0.0.1:${address.port}/runs`, { method: "POST", headers: { tk: "test-session", "Content-Type": "application/json" }, body: JSON.stringify({ workflowId: "wf", requester: "reader", background: true }) });
+      expect(response.status, await response.clone().text()).toBe(202);
+      const run = (await response.json()) as { id: string; status: string };
+      expect(run).toMatchObject({ id: expect.any(String), status: "pending" });
+      expect(runtime.provider.registerCaller).toHaveBeenCalledWith({ runId: run.id }, caller.credential);
+      expect(ledger.scheduleBackground.mock.calls[0]?.[0]).toBe(run.id);
+      expect(runtime.engine.tick).not.toHaveBeenCalled();
+      const sealed = ledger.scheduleBackground.mock.calls[0]?.[1];
+      expect(sealed).not.toContain("test-session");
+      expect(openJson(sealed, secret)).toEqual({ credential: caller.credential, principal: "reader", userId: caller.id });
+    } finally { await new Promise<void>(resolve => server.close(() => resolve())); }
   });
 });

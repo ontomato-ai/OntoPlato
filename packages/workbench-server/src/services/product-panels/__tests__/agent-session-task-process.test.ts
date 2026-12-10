@@ -21,9 +21,7 @@ import {
 } from "@ontomato/contracts/agent-session-read-values";
 import type { ChannelAgentTask } from "@ontomato/contracts/agent-tasks";
 import { AGENT_SESSION, platformObjectTypes } from "@ontomato/contracts/platform-object-types";
-import { installContentLayout } from "../../../content/layout";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 import { HttpError } from "../../../utils/errors";
 import { assistantStore } from "../../assistant/store";
 import { PanelReadBatchCache } from "../member-path";
@@ -79,7 +77,7 @@ function snapshot(seq: number, stream = streamId, stopped = false): RuntimeRunSn
       id: childRun, sessionId: childSession, domainId: reader.domainId, correlationId: "run-correlation",
       language: "en", status: stopped ? "stopped" : "running", createdAt: time, finishedAt: stopped ? time : null,
       stopReason: stopped ? "stop" : null, errorMessage: null, answerMessageId: stopped ? answerId : null,
-      workspaceCommit: "c".repeat(40), resolvedSkills: [], executionUserId: "private-execution-user",
+      resolvedSkills: [], executionUserId: "private-execution-user",
       definition: {
         systemPrompt: "Private system prompt", modelId: "private-model", reasoningLevel: "low",
         skills: [], sandbox: { limits: codeLimitsSchema.parse({}) }, externalMcp: [],
@@ -155,10 +153,6 @@ function sink() {
 let continuous: NonNullable<RegisteredDataReadRegistration["continuous"]>;
 
 beforeAll(async () => {
-  installContentLayout({ runtimeRoot: process.cwd(), skillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] });
-  configureI18n({
-    defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: false, packs: { en: { ...enLocaleMeta, messages: en } },
-  });
   const { registeredDataReads } = await import("../registered-data-reads");
   continuous = registeredDataReads.find(read => read.typeId === AGENT_SESSION && read.method === "taskProcess")!.continuous!;
 });
@@ -272,7 +266,7 @@ it("resumes the admitted child, replaces its cut when required, and releases the
     second.send(frame(20, { type: "message_end", messageId: answerId, messageSeq: 5, contextSeq: 5,
       message: { ...timestampedAnswer, content: [...timestampedAnswer.content] } }, replacementStreamId));
     second.send(frame(22, { type: "agent_end", status: "stopped", stopReason: "stop", errorMessage: null, answerMessageId: answerId,
-      messages: [instruction], workspaceCommit: "c".repeat(40), outcome: { private: "Private result" } }, replacementStreamId));
+      messages: [instruction], outcome: { private: "Private result" } }, replacementStreamId));
     await vi.waitFor(() => expect(second.cancel).toHaveBeenCalledTimes(1));
     await new Promise<void>(resolve => setImmediate(resolve));
     expect(output.calls.at(-1)).toEqual(["append", {

@@ -216,6 +216,11 @@ public class ArangoAdapter extends SandboxDataAdapter {
 	// ----------------------------------------------------------------------------------
 
 	@Override
+	public boolean handlesTextCondition() {
+		return true;
+	}
+
+	@Override
 	public String executeDsl(String queryJson, String sessionId, DslExecutionMode mode, List<String> generatedMqls) throws Exception {
 		log.debug("[{}] ArangoDB DSL to query: {}", sessionId, queryJson);
 		JSONArray dsls = JSONArray.parseArray(queryJson);
@@ -433,7 +438,8 @@ public class ArangoAdapter extends SandboxDataAdapter {
 			emitted.add(variable);
 			query.variableClasses.put(variable, className);
 			Map<String, String> types = context.attrTypes.getOrDefault(className, Map.of());
-			String filter = conditions(object.getJSONObject("conditions"), variable, types,
+			Set<String> enabled = context.enabledAttrs.getOrDefault(className, Set.of());
+			String filter = conditions(object.getJSONObject("conditions"), variable, types, enabled,
 					"steps[0].graph.patterns[0].objects." + object.getString("variable") + ".conditions", query, true);
 			if (!filter.isEmpty()) {
 				lines.add("FILTER " + filter);
@@ -516,14 +522,10 @@ public class ArangoAdapter extends SandboxDataAdapter {
 	// ----------------------------------------------------------------------------------
 
 	/** Translate one object's conditions block to an AQL predicate, or "" when absent. */
-	private String conditions(JSONObject conditions, String alias, Map<String, String> attrTypes, String path,
-			AqlQuery query, boolean likeWrap) {
+	private String conditions(JSONObject conditions, String alias, Map<String, String> attrTypes,
+			Set<String> enabledAttrs, String path, AqlQuery query, boolean likeWrap) {
 		if (conditions == null) {
 			return "";
-		}
-		if (conditions.getJSONObject("timeseries") != null) {
-			throw new DslContractViolationException(DslContractViolationException.Code.UNSUPPORTED_CONSTRUCT,
-					path + ".timeseries", "the timeseries condition is not implemented by " + getClass().getSimpleName());
 		}
 		List<String> parts = new ArrayList<>();
 		JSONObject properties = conditions.getJSONObject("properties");
@@ -533,22 +535,26 @@ public class ArangoAdapter extends SandboxDataAdapter {
 				parts.add(predicate);
 			}
 		}
-		JSONObject text = conditions.getJSONObject("text");
-		if (text != null) {
-			String raw = text.getString("query");
-			if (raw != null && !raw.trim().isEmpty()) {
-				String param = query.bind(raw.trim());
-				List<String> contains = new ArrayList<>();
-				for (Map.Entry<String, String> attr : attrTypes.entrySet()) {
-					String type = attr.getValue();
-					if ("varchar".equals(type) || "text".equals(type)) {
-						contains.add("CONTAINS(LOWER(" + alias + "." + prop(attr.getKey()) + "), LOWER(" + param + "))");
-					}
+		Object rawText = conditions.get("text");
+		if (rawText != null && !(rawText instanceof Map<?, ?> textMap && textMap.isEmpty())) {
+			List<String> fields = DslAdapterExecution.requireSupportedTextFields(
+					rawText, path + ".text", getClass().getSimpleName());
+			String param = query.bind(((Map<?, ?>) rawText).get("query").toString().trim());
+			List<String> contains = new ArrayList<>();
+			for (String attr : fields) {
+				if (!enabledAttrs.contains(attr)) {
+					throw new DslContractViolationException(DslContractViolationException.Code.INVALID_GRAMMAR,
+							path + ".text.fields", "unknown or disabled text condition field '" + attr + "'");
 				}
-				if (!contains.isEmpty()) {
-					parts.add("(" + String.join(" OR ", contains) + ")");
+				String type = attrTypes.get(attr);
+				if (!"varchar".equals(type) && !"text".equals(type)) {
+					throw new DslContractViolationException(DslContractViolationException.Code.INVALID_GRAMMAR,
+							path + ".text.fields",
+							"text condition field '" + attr + "' has type '" + type + "', expected varchar or text");
 				}
+				contains.add("CONTAINS(LOWER(" + alias + "." + prop(attr) + "), LOWER(" + param + "))");
 			}
+			parts.add("(" + String.join(" OR ", contains) + ")");
 		}
 		return String.join(" AND ", parts);
 	}
@@ -1029,10 +1035,6 @@ public class ArangoAdapter extends SandboxDataAdapter {
 	// ----------------------------------------------------------------------------------
 	// Validation and naming
 	// ----------------------------------------------------------------------------------
-
-	@Override
-	public void validateClassNameFormat(String className) throws Exception {
-	}
 
 	@Override
 	public void validatePrimaryKeyName(String attrName) throws Exception {

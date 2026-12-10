@@ -34,8 +34,9 @@ export {
   registerApplicationPanelUsesRequestSchema, registerProductPanelRequestSchema, registerProductProjectionRequestSchema,
 } from "./product-panels";
 export {
-  directReadDeclaration, directReadRowType, matchPanelRecordItemKey, missingRequiredReadParameters,
-  panelOperationTargetPort, panelReadParameterSchemas, panelRecordItemKey, projectionOperationTargetMatches,
+  directReadDeclaration, directReadRowType, implicitProjectionReadParameters, matchPanelRecordItemKey,
+  missingRequiredReadParameters, panelOperationTargetPort, panelReadParameterSchemas, panelRecordItemKey,
+  projectionOperationTargetMatches,
 } from "./panel-projection";
 export { isSdkGenericPanelReadResult, panelReadResultSchemas, sdkGenericPanelReadResultIds } from "./panel-operations";
 export { PANEL_RESULT_FROM_BINDING, panelComponentAcceptsResult, panelComponentResultsSchema } from "./panel-read-results";

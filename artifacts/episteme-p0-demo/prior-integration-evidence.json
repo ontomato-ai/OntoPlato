@@ -1,0 +1,170 @@
+{
+  "notice": "Prior local integration evidence collected on 2026-12-07; historical reference only and not a substitute for running acceptance against a target deployment. No credentials or runtime identity values are included.",
+  "formats": [
+    {
+      "filename": "chinese-scan.pdf",
+      "passages": 1,
+      "hasLocation": true,
+      "hasRenderedLocation": true
+    },
+    {
+      "filename": "chinese.png",
+      "passages": 1,
+      "hasLocation": true,
+      "hasRenderedLocation": true
+    },
+    {
+      "filename": "manual.doc",
+      "passages": 2,
+      "hasLocation": true,
+      "hasRenderedLocation": true
+    },
+    {
+      "filename": "manual.docx",
+      "passages": 2,
+      "hasLocation": true,
+      "hasRenderedLocation": true
+    },
+    {
+      "filename": "manual.html",
+      "passages": 2,
+      "hasLocation": true,
+      "hasRenderedLocation": false
+    },
+    {
+      "filename": "manual.md",
+      "passages": 2,
+      "hasLocation": true,
+      "hasRenderedLocation": false
+    },
+    {
+      "filename": "manual.pdf",
+      "passages": 1,
+      "hasLocation": true,
+      "hasRenderedLocation": true
+    },
+    {
+      "filename": "manual.png",
+      "passages": 1,
+      "hasLocation": true,
+      "hasRenderedLocation": true
+    },
+    {
+      "filename": "manual.ppt",
+      "passages": 1,
+      "hasLocation": true,
+      "hasRenderedLocation": true
+    },
+    {
+      "filename": "manual.pptx",
+      "passages": 1,
+      "hasLocation": true,
+      "hasRenderedLocation": true
+    },
+    {
+      "filename": "manual.txt",
+      "passages": 1,
+      "hasLocation": true,
+      "hasRenderedLocation": false
+    },
+    {
+      "filename": "manual.xls",
+      "passages": 1,
+      "hasLocation": true,
+      "hasRenderedLocation": true
+    },
+    {
+      "filename": "manual.xlsx",
+      "passages": 1,
+      "hasLocation": true,
+      "hasRenderedLocation": true
+    },
+    {
+      "filename": "scan.pdf",
+      "passages": 1,
+      "hasLocation": true,
+      "hasRenderedLocation": true
+    }
+  ],
+  "security-result": [
+    {
+      "inheritedLabels": true,
+      "modelEgressDenied": true,
+      "externalEgressDenied": true,
+      "unauthenticatedDenied": true,
+      "idempotencyConflictDenied": true
+    }
+  ],
+  "concurrency-result": [
+    {
+      "concurrentReplaySingleVersion": true,
+      "rebuiltPassages": 28
+    }
+  ],
+  "lifecycle-result": [
+    {
+      "versions": true,
+      "diff": true,
+      "dedup": true,
+      "activeVersion": true,
+      "expiry": true,
+      "offline": true
+    }
+  ],
+  "ambiguity-result": [
+    {
+      "ambiguousCandidatesRequireReview": true,
+      "confirmedEvidenceVisible": true,
+      "reviewDueAssignedToOwner": true
+    }
+  ],
+  "mcp-result": [
+    {
+      "tools": [
+        "search_knowledge",
+        "get_passage",
+        "get_document",
+        "get_object_knowledge",
+        "resolve_term",
+        "ingest_document",
+        "submit_feedback"
+      ]
+    },
+    {
+      "templates": [
+        "episteme://document/{id}",
+        "episteme://passage/{id}"
+      ]
+    }
+  ],
+  "mcp-extended-result": [
+    {
+      "tool": "get_passage",
+      "ok": true
+    },
+    {
+      "tool": "get_document",
+      "ok": true
+    },
+    {
+      "tool": "get_object_knowledge",
+      "ok": true
+    },
+    {
+      "tool": "resolve_term",
+      "ok": true
+    },
+    {
+      "tool": "submit_feedback",
+      "ok": true
+    },
+    {
+      "resource": "passage",
+      "ok": true
+    },
+    {
+      "resource": "document",
+      "ok": true
+    }
+  ]
+}

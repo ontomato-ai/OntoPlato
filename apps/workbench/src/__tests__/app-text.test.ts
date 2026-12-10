@@ -1,16 +1,15 @@
-import { configureEnterpriseI18n } from "@enterprise/workbench-server/i18n";
-import { appTextZhCN } from "@enterprise/workbench-server/locales/app-text-zh-CN";
+import { appTextZhCN } from "@ontomato/workbench-server/i18n/app-text-zh-CN";
 import { appTextEn } from "@ontomato/workbench-server/i18n/app-text-en";
-import { getDefaultLocale, resolveLocale, setLocale, t, tApp } from "@ontomato/workbench-server/i18n/index";
+import { getDefaultLocale, resetLocale, resolveLocale, setLocale, t, tApp } from "@ontomato/workbench-server/i18n/index";
 import { en } from "@ontomato/workbench-server/i18n/locales/en";
 import { afterEach, expect, it, vi } from "vitest";
 
-afterEach(() => { vi.unstubAllEnvs(); configureEnterpriseI18n(); });
+afterEach(() => { vi.unstubAllEnvs(); resetLocale(); });
 
 it("defaults deployment locale and app text to English when APP_DEFAULT_LOCALE is unset", () => {
   vi.stubEnv("APP_DEFAULT_LOCALE", "");
   vi.stubEnv("VITE_APP_DEFAULT_LOCALE", "");
-  configureEnterpriseI18n();
+  resetLocale();
   expect(getDefaultLocale()).toBe("en");
   expect(tApp("summary.chain.standard")).toBe(appTextEn["summary.chain.standard"]);
   expect(tApp("foundation.validation.body")).toBe(appTextEn["foundation.validation.body"]);
@@ -21,7 +20,7 @@ it("defaults deployment locale and app text to English when APP_DEFAULT_LOCALE i
 
 it("follows APP_DEFAULT_LOCALE for both defaultLocale and appTextLocale", () => {
   vi.stubEnv("APP_DEFAULT_LOCALE", "zh-CN");
-  configureEnterpriseI18n();
+  resetLocale();
   expect(getDefaultLocale()).toBe("zh-CN");
   for (const locale of ["en", "ja"] as const) {
     setLocale(locale);
@@ -35,12 +34,12 @@ it("follows APP_DEFAULT_LOCALE for both defaultLocale and appTextLocale", () => 
   expect(resolveLocale("zh-SG")).toBe("zh-CN");
 
   vi.stubEnv("APP_DEFAULT_LOCALE", "ja");
-  configureEnterpriseI18n();
+  resetLocale();
   expect(getDefaultLocale()).toBe("ja");
   expect(tApp("summary.chain.standard")).toBe(appTextEn["summary.chain.standard"]);
 });
 
-it("provides enterprise edition text for every shared app-text key", () => {
+it("provides zh-CN text for every shared app-text key", () => {
   const placeholders = (message: string) => (message.match(/\{\w+\}/g) ?? []).sort();
   const entries = Object.entries(appTextEn);
   expect(entries.map(([key]) => key).filter((key) => !Object.hasOwn(appTextZhCN, key))).toEqual([]);

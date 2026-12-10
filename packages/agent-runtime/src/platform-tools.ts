@@ -23,6 +23,7 @@ import type {
   HarnessToolResult,
 } from "./adapters/contract";
 import { channelToolDeclaration } from "./channel";
+import { commitFilesToolDeclaration } from "./workspaces";
 import type { Scope } from "./store";
 
 export type PlatformToolPartialResult = HarnessToolPartialResult;
@@ -121,6 +122,9 @@ export function createPresentationBatchController(): PresentationBatchController
 }
 
 function stepFailureSummary(toolName: string, result: PresentationResult): string | null {
+  if ("reobserveRequired" in result && result.reobserveRequired) {
+    return `${result.status}/reobserve_required`;
+  }
   if (toolName === "present") {
     if (result.status === "opened" && result.reason === "target_selected") return null;
     return `${result.status}/${result.reason}`;
@@ -190,7 +194,7 @@ const PRESENTATION_TOOL_SPECS: ReadonlyArray<{
     declaration: {
       name: "present",
       description:
-        "Show an outputs/ artifact or navigate/update a registered site-relative page in the user's current conversation display right in this round. For a page, this performs a real navigation written to the browser address (preserved on refresh) without changing the user's side-by-side or full-page layout (opens side-by-side if no page is open). Optional state applies to any declared public state field of the page in place (not only deepLink fields) without reloading or triggering business writes, and must not duplicate a state query parameter. Use fill_form to populate a mounted live form and page_action to trigger save or other declared actions. The result reports what the view actually shows at receipt time, including the panel's declared public state values and current live form contents (including unsaved user edits). For an outputs/ artifact card, the display remains temporary and is not saved in the page address.",
+        "Show an outputs/ artifact or navigate/update a registered site-relative page in the user's current conversation display right in this round. For a page, this performs a real navigation written to the browser address (preserved on refresh) without changing the user's side-by-side or full-page layout (opens side-by-side if no page is open). Optional state applies to any declared public state field of the page in place (not only deepLink fields) without reloading or triggering business writes, and must not duplicate a state query parameter. Use fill_form to populate a mounted live form and page_action to trigger save or other declared actions. The receipt reports the current page state and compact form metadata/deltas (full form values are omitted, and newly opened forms carry valuesOmitted: true); call observe_display whenever you need the full form values or if the receipt returns reobserveRequired: true. For an outputs/ artifact card, the display remains temporary and is not saved in the page address.",
       parameters: {
         type: "object",
         required: ["target"],
@@ -208,7 +212,7 @@ const PRESENTATION_TOOL_SPECS: ReadonlyArray<{
     declaration: {
       name: "observe_display",
       description:
-        "Read the latest live state of the page or artifact currently open beside the conversation — including its address, selection, highlights, all declared public state values (tabs, filters, view mode, etc.), and the current live values and unsaved status of any open forms (reflecting any edits the user made mid-round). Call `observe_display` (or `present`) before calling `fill_form` or `page_action`: the platform automatically binds subsequent `fill_form` and `page_action` calls to the latest snapshot delivered in this round so stale requests are rejected instead of operating on a changed page, form, or object. Read-only: does not navigate, reload, change layout, or trigger writes.",
+        "Read the full live state of the page or artifact currently open beside the conversation — including its address, selection, highlights, all declared public state values (tabs, filters, view mode, etc.), and the complete live values and unsaved status of any open forms (reflecting any edits the user made mid-round). Unlike present, fill_form, and page_action (which return compact form deltas), observe_display is the full read channel. Call observe_display when you need full form contents (for example after opening a form with valuesOmitted: true or when a field appears in truncatedFields), before operating if no page context was attached, or whenever a receipt returns reobserveRequired: true / stale. Read-only: does not navigate, reload, change layout, or trigger writes.",
       parameters: {
         type: "object",
         properties: {},
@@ -222,7 +226,7 @@ const PRESENTATION_TOOL_SPECS: ReadonlyArray<{
     declaration: {
       name: "fill_form",
       description:
-        "Fill explicit fields into a live form currently displayed on the page beside the conversation, using the form's own editing entry so changed fields are highlighted, owner-driven dynamic updates run, and manual fields remain unsaved. Changing a field configured to save on blur or change requests the registered save operation for those fields: default mode returns awaiting_confirmation, and full-auto executes after checking the live form. The platform binds this call to the latest page snapshot in this round, starting with the page context attached to the user message. If no page context was attached, use `observe_display` or `present` first. It rejects as `stale` if the page, panel, form, target, or dashboard board/card changed. Keys in `values` are JSON Pointer field paths (e.g. \"/name\") or top-level field names (e.g. \"name\"). When the form has unsaved edits made by the user on any target field, refuses without overwriting (not_filled / blocked_unsaved) — ask the user first and pass overwriteUnsaved: true only after explicit user confirmation.",
+        "Fill explicit fields into a live form currently displayed on the page beside the conversation, using the form's own editing entry so changed fields are highlighted, owner-driven dynamic updates run, and manual fields remain unsaved. Changing a field configured to save on blur or change requests the registered save operation for those fields: default mode returns awaiting_confirmation, and full-auto executes after checking the live form. The receipt returns compact form deltas rather than full form values: fields that landed verbatim are listed in filledFields without repeating their values; only fields normalized, defaulted, or linked by the form/owner appear in changedFields, removedFields, changedSecretFields, or truncatedFields. The platform binds this call to the latest page snapshot in this round, starting with the page context attached to the user message. If no page context was attached, use observe_display or present first. It rejects as stale (with reobserveRequired: true and drift) if the page, panel, form, target, or dashboard board/card changed, and flags reobserveRequired: true if the form was modified externally before this call. Keys in values are JSON Pointer field paths (e.g. \"/name\") or top-level field names (e.g. \"name\"). When the form has unsaved edits made by the user on any target field, refuses without overwriting (not_filled / blocked_unsaved) — ask the user first and pass overwriteUnsaved: true only after explicit user confirmation.",
       parameters: {
         type: "object",
         required: ["values"],
@@ -242,7 +246,7 @@ const PRESENTATION_TOOL_SPECS: ReadonlyArray<{
     declaration: {
       name: "page_action",
       description:
-        "Execute a declared operation or local page action on the page currently displayed beside the conversation, through the exact same UI entry a user clicks (for example saving a live form with its current contents, clicking a bound action button, running a list row/batch action, refreshing data with \"page.refresh\", or discarding form edits with \"<form>.discard\"). Never pass form field values here — fill the form with `fill_form` first, then invoke its save operation. The platform binds this call to the latest page snapshot in this round, starting with the page context attached to the user message. If no page context was attached, use `observe_display` or `present` first. It rejects as `stale` if the page, panel, entry, target object, checked rows, or dashboard board/card changed. For business writes in default mode (and discarding dirty form edits), this asks the user to confirm in the conversation (`awaiting_confirmation`); in full-auto sessions writes execute immediately (`executed`) after verifying page state is unchanged. For list row actions, pass `rowKey` using `<className>:<primaryKey>` (required for mixed-type or dynamic-type lists; plain `<primaryKey>` is allowed on single-type lists). If receipt is missing (`unknown`), check the returned `intentId` instead of retrying.",
+        "Execute a declared operation or local page action on the page currently displayed beside the conversation, through the exact same UI entry a user clicks (for example saving a live form with its current contents, clicking a bound action button, running a list row/batch action, refreshing data with \"page.refresh\", or discarding form edits with \"<form>.discard\"). Never pass form field values here — fill the form with fill_form first, then invoke its save operation. The receipt reports the action outcome and compact form deltas (full form values are omitted; newly opened or target-switched forms carry valuesOmitted: true); call observe_display if you need full form values. The platform binds this call to the latest page snapshot in this round, starting with the page context attached to the user message. If no page context was attached, use observe_display or present first. It rejects as stale (with reobserveRequired: true and drift) if the page, panel, entry, target object, checked rows, dashboard board/card changed, or if a form save/discard/reset targets a form modified externally since your last observation. For business writes in default mode (and discarding dirty form edits), this asks the user to confirm in the conversation (awaiting_confirmation); in full-auto sessions writes execute immediately (executed) after verifying page state is unchanged. For list row actions, pass rowKey using <className>:<primaryKey> (required for mixed-type or dynamic-type lists; plain <primaryKey> is allowed on single-type lists). If receipt is missing (unknown), check the returned intentId instead of retrying.",
       parameters: {
         type: "object",
         required: ["operation"],
@@ -264,8 +268,15 @@ export function presentationToolDeclarations(): RuntimeToolDeclaration[] {
   return PRESENTATION_TOOL_SPECS.map((spec) => spec.declaration);
 }
 
+export type PresentationToolName = "present" | "observe_display" | "fill_form" | "page_action";
+
+export type PresentationNotViewingSessionHandler = (
+  toolName: PresentationToolName,
+  result: PresentationResult,
+) => void;
+
 async function executePresentationCall(
-  toolName: "present" | "observe_display" | "fill_form" | "page_action",
+  toolName: PresentationToolName,
   runId: string,
   callback: RuntimePresentationCallback,
   batch: PresentationBatchController,
@@ -274,6 +285,7 @@ async function executePresentationCall(
   rawInput: Record<string, unknown>,
   signal: AbortSignal,
   fetchImpl: typeof fetch = fetch,
+  onNotViewingSession?: PresentationNotViewingSessionHandler,
 ): Promise<PlatformToolCallResult> {
   return batch.runStep(async () => {
     signal.throwIfAborted();
@@ -316,6 +328,9 @@ async function executePresentationCall(
       if (failureSummary !== null) {
         batch.recordFailure(toolName, failureSummary);
       }
+      if (result.reason === "not_viewing_session" || result.reason === "view_unavailable") {
+        onNotViewingSession?.(toolName, result);
+      }
       return {
         result: {
           content: [{ type: "text" as const, text: JSON.stringify(result) }],
@@ -336,6 +351,7 @@ export function createPresentationTools(
   callback: RuntimePresentationCallback,
   batch: PresentationBatchController = createPresentationBatchController(),
   fetchImpl: typeof fetch = fetch,
+  onNotViewingSession?: PresentationNotViewingSessionHandler,
 ): PlatformTool[] {
   return PRESENTATION_TOOL_SPECS.map((spec) => ({
     declaration: spec.declaration,
@@ -343,11 +359,7 @@ export function createPresentationTools(
     executionMode: "sequential",
     replay: "never",
     execute(call) {
-      const toolName = spec.declaration.name as
-        | "present"
-        | "observe_display"
-        | "fill_form"
-        | "page_action";
+      const toolName = spec.declaration.name as PresentationToolName;
       return executePresentationCall(
         toolName,
         runId,
@@ -358,6 +370,7 @@ export function createPresentationTools(
         call.args,
         call.signal,
         fetchImpl,
+        onNotViewingSession,
       );
     },
   }));
@@ -367,6 +380,7 @@ export interface DeclarePlatformToolsOptions {
   readonly mcpTools?: readonly RuntimeToolDeclaration[];
   readonly hasChannel: boolean;
   readonly hasPresentation: boolean;
+  readonly hasWorkspaceCommit?: boolean;
 }
 
 export interface PlatformToolSurface {
@@ -379,6 +393,7 @@ export function declarePlatformTools(options: DeclarePlatformToolsOptions): Plat
   const tools = [
     ...(options.mcpTools ?? []),
     ...(options.hasChannel ? [channelToolDeclaration()] : []),
+    ...(options.hasWorkspaceCommit ? [commitFilesToolDeclaration()] : []),
     ...(options.hasPresentation ? presentationToolDeclarations() : []),
   ].map((declaration) => runtimeToolDeclarationSchema.parse(declaration));
   assertUniquePlatformToolNames(tools);
@@ -389,8 +404,10 @@ export interface BindPlatformToolsOptions {
   readonly runId: string;
   readonly mcpTools?: readonly PlatformTool[];
   readonly channelTool?: PlatformTool;
+  readonly workspaceCommitTool?: PlatformTool;
   readonly presentationCallback?: RuntimePresentationCallback;
   readonly presentationBatch?: PresentationBatchController;
+  readonly onNotViewingSession?: PresentationNotViewingSessionHandler;
   readonly authorize?: (call: PlatformToolCall) => void | Promise<void>;
   readonly onClose?: () => Promise<void>;
 }
@@ -436,6 +453,7 @@ export function bindPlatformTools(options: BindPlatformToolsOptions): BoundPlatf
   const surface = declarePlatformTools({
     mcpTools: options.mcpTools?.map((tool) => tool.declaration),
     hasChannel: Boolean(options.channelTool),
+    hasWorkspaceCommit: Boolean(options.workspaceCommitTool),
     hasPresentation: Boolean(options.presentationCallback),
   });
   const presentationBatch = options.presentationCallback
@@ -444,8 +462,15 @@ export function bindPlatformTools(options: BindPlatformToolsOptions): BoundPlatf
   const candidates: PlatformTool[] = [
     ...(options.mcpTools ?? []),
     ...(options.channelTool ? [options.channelTool] : []),
+    ...(options.workspaceCommitTool ? [options.workspaceCommitTool] : []),
     ...(options.presentationCallback
-      ? createPresentationTools(options.runId, options.presentationCallback, presentationBatch)
+      ? createPresentationTools(
+          options.runId,
+          options.presentationCallback,
+          presentationBatch,
+          fetch,
+          options.onNotViewingSession,
+        )
       : []),
   ];
   const candidateByName = new Map<string, PlatformTool>();

@@ -20,7 +20,13 @@ export default function (pi) {
       cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
       contextWindow: model.contextWindow,
       maxTokens: model.maxOutputTokens ?? Math.min(16384, model.contextWindow),
-      compat: { supportsDeveloperRole: false, supportsReasoningEffort: false, supportsUsageInStreaming: true },
+      compat: {
+        supportsDeveloperRole: false,
+        supportsReasoningEffort: false,
+        supportsUsageInStreaming: true,
+        // PI sees the gateway alias, so it cannot detect upstream models that require this field.
+        requiresReasoningContentOnAssistantMessages: true,
+      },
     }],
   });
 
@@ -175,9 +181,10 @@ export default function (pi) {
           isError: record.dispatched && event.isError && ctx.signal?.aborted ? null : event.isError,
         }
       : record.platformResult ?? { result: { content: [text(unknownText)], details: {} }, isError: null };
-    await call("toolEnd", { ...toolCall(record), ...result });
+    const endReply = await call("toolEnd", { ...toolCall(record), ...result });
     record.settled = true;
     record.unknown = result.isError === null;
+    if (endReply?.abort) ctx.abort();
     return {
       content: result.isError === null ? [text(unknownText)] : result.result.content,
       structuredContent: result.result.details.data,
@@ -198,11 +205,12 @@ export default function (pi) {
     // before proceeding, so report the pair here without authorizing an action.
     if (!record.started) await call("toolStart", toolCall(record));
     record.unknown = Boolean(record.dispatched && ctx.signal?.aborted);
-    await call("toolEnd", {
+    const endReply = await call("toolEnd", {
       ...toolCall(record),
       result: { content: event.result.content, details: { data: event.result.structuredContent } },
       isError: record.unknown ? null : event.isError,
     });
+    if (endReply?.abort) ctx.abort();
   });
 }
 

@@ -146,6 +146,9 @@ interface HarnessOptions {
   overviewTruncated?: boolean;
   overviewComplete?: boolean;
   overviewFailures?: readonly string[];
+  overviewGroups?: readonly Record<string, unknown>[];
+  overviewNodes?: readonly Record<string, unknown>[];
+  graphSearchClasses?: readonly Record<string, unknown>[];
 }
 
 function mountBrowserRoute(options: HarnessOptions = {}) {
@@ -250,11 +253,11 @@ function mountBrowserRoute(options: HarnessOptions = {}) {
           relationTypes: ["placedBy"],
           ...(options.overviewComplete !== undefined ? { complete: options.overviewComplete } : {}),
           ...(options.overviewFailures ? { failures: options.overviewFailures } : {}),
-          groups: [
-            { id: "Order", label: "Order", totalCount: 12, sampleCount: 1 },
-            { id: "Customer", label: "Customer", totalCount: 5, sampleCount: 1 },
+          groups: options.overviewGroups ?? [
+            { id: "Order", label: "Order", status: "ok", totalCount: 12, sampleCount: 1 },
+            { id: "Customer", label: "Customer", status: "ok", totalCount: 5, sampleCount: 1 },
           ],
-          nodes: [
+          nodes: options.overviewNodes ?? [
             { className: "Order", primaryKey: "ord-1", label: "ORD-001", typeLabel: "Order", layer: "fact" },
             { className: "Customer", primaryKey: "cus-1", label: "Acme Corp", typeLabel: "Customer", layer: "fact" },
           ],
@@ -359,18 +362,34 @@ function mountBrowserRoute(options: HarnessOptions = {}) {
     if (member === "graphSearchClassPicker") {
       return {
         status: "ready",
-        value: [
+        value: options.graphSearchClasses ?? [
           {
             className: OBJECT_TYPE,
             primaryKey: "Order",
             label: "Order Display",
-            fields: { className: "Order", classLabel: "Order Display", instanceCount: 12, sampleCount: 1 },
+            fields: {
+              className: "Order",
+              classLabel: "Order Display",
+              instanceCount: 12,
+              countDisplay: "12",
+              countStatus: "ok",
+              sampleCount: 1,
+            },
+            tones: { countDisplay: "success", countStatus: "success" },
           },
           {
             className: OBJECT_TYPE,
             primaryKey: "Customer",
             label: "Customer Display",
-            fields: { className: "Customer", classLabel: "Customer Display", instanceCount: 5, sampleCount: 1 },
+            fields: {
+              className: "Customer",
+              classLabel: "Customer Display",
+              instanceCount: 5,
+              countDisplay: "5",
+              countStatus: "ok",
+              sampleCount: 1,
+            },
+            tones: { countDisplay: "success", countStatus: "success" },
           },
         ],
       };
@@ -602,7 +621,7 @@ describe("builtin-product-data-browser panel", () => {
       });
       const saved = route.personalStateSaves.at(-1)?.positions as Record<string, { x: number; y: number }>;
       expect(saved?.[orderNodeId]).toEqual({ x: 240, y: 180 });
-      expect(localStorage.length).toBe(0);
+      expect(Object.keys({ ...localStorage }).filter((key) => !key.startsWith("data_agent_"))).toEqual([]);
 
       // Selecting a node switches the permanent inspector to node details with Box icon, key, display class label, and ObjectSummary.
       canvasRecorder.emitSelect?.([orderNodeId]);
@@ -1026,7 +1045,7 @@ describe("builtin-product-data-browser panel", () => {
     expect(instanceGraphProjection?.config?.showHint).not.toBe(false);
     expect(instanceGraphProjection?.config?.showNeighborControls).toBe(false);
     const classPickerProjection = projections.get("builtin-product-9f3c1e20-4b7d-4e92-a814-000000000002");
-    expect(classPickerProjection?.config?.metaField).toBe("instanceCount");
+    expect(classPickerProjection?.config?.metaField).toBe("countDisplay");
     const nodeSummaryProjection = projections.get("builtin-product-9f3c1e20-4b7d-4e92-a814-000000000005");
     expect(nodeSummaryProjection?.config?.density).toBe("compact");
 
@@ -1067,6 +1086,128 @@ describe("builtin-product-data-browser panel", () => {
       orderOption.click();
       await vi.waitFor(() => {
         expect(element.querySelector("[data-graph-search-scope]")?.textContent).toContain("Order Display");
+      });
+    } finally {
+      app.unmount();
+    }
+  });
+
+  it("isolates failed object types, labels them as Read failed with reasons instead of 0, and states totals exclude failed types", async () => {
+    const missingTableReason = "The backing table or view for this object type does not exist in the data source.";
+    const route = mountBrowserRoute({
+      overviewNodeCount: 17,
+      overviewComplete: false,
+      overviewFailures: [`Workflow Run (workflow_run): Read failed — ${missingTableReason}`],
+      overviewGroups: [
+        { id: "Order", label: "Order", status: "ok", totalCount: 12, sampleCount: 1 },
+        { id: "Customer", label: "Customer", status: "ok", totalCount: 5, sampleCount: 1 },
+        { id: "workflow_run", label: "Workflow Run", status: "failed", sampleCount: 0, reason: missingTableReason },
+      ],
+      graphSearchClasses: [
+        {
+          className: OBJECT_TYPE,
+          primaryKey: "Order",
+          label: "Order Display",
+          fields: { className: "Order", classLabel: "Order Display", instanceCount: 12, countDisplay: "12", countStatus: "ok", sampleCount: 1 },
+          tones: { countDisplay: "success" },
+        },
+        {
+          className: OBJECT_TYPE,
+          primaryKey: "Customer",
+          label: "Customer Display",
+          fields: { className: "Customer", classLabel: "Customer Display", instanceCount: 5, countDisplay: "5", countStatus: "ok", sampleCount: 1 },
+          tones: { countDisplay: "success" },
+        },
+        {
+          className: OBJECT_TYPE,
+          primaryKey: "workflow_run",
+          label: "Workflow Run",
+          subtitle: missingTableReason,
+          fields: {
+            className: "workflow_run",
+            classLabel: "Workflow Run",
+            countDisplay: "Read failed",
+            countStatus: "failed",
+            countReason: missingTableReason,
+            sampleCount: 0,
+          },
+          tones: { countDisplay: "danger", countStatus: "danger" },
+        },
+      ],
+    });
+    const { app, element } = await route.open(dataBrowserUse.path);
+    try {
+      // Header stats explicitly declare that failed object types are excluded from the total.
+      await vi.waitFor(() => {
+        const statsText = element.querySelector("[data-graph-stats-summary]")?.textContent ?? "";
+        expect(statsText).toContain("Showing 2 / 17 instances");
+        expect(statsText).toContain("excluding 1 failed");
+      });
+
+      // Visible warning banner shows failed class name and expands to show status + readable reason.
+      const partialBanner = element.querySelector<HTMLElement>('[data-graph-state="classes-failed"]')!;
+      expect(partialBanner).toBeTruthy();
+      expect(partialBanner.textContent).toContain("Workflow Run");
+      expect(partialBanner.textContent).toContain("excluded from totals");
+      const toggleBtn = partialBanner.querySelector<HTMLButtonElement>('[data-graph-action="toggle-failed-classes"]')!;
+      toggleBtn.click();
+      await vi.waitFor(() => {
+        const failedList = element.querySelector("[data-graph-failed-classes]")!;
+        expect(failedList).toBeTruthy();
+        expect(failedList.textContent).toContain("Workflow Run");
+        expect(failedList.textContent).toContain("Read failed");
+        expect(failedList.textContent).toContain(missingTableReason);
+      });
+
+      // Info popover explains that failed types are excluded and lists the failure detail.
+      const infoBtn = element.querySelector<HTMLButtonElement>("[data-graph-info-trigger]")!;
+      expect(infoBtn.classList.contains("is-warning")).toBe(true);
+      infoBtn.click();
+      await vi.waitFor(() => {
+        expect(document.body.textContent).toContain("1 object type(s) failed to read and are excluded from the total:");
+        expect(document.body.textContent).toContain(missingTableReason);
+      });
+
+      // Class picker keeps failed class visible with danger "Read failed" meta (never "0") and readable reason.
+      const pickerTrigger = element.querySelector<HTMLElement>("[data-graph-inspector] .el-select__wrapper")!;
+      pickerTrigger.click();
+      await vi.waitFor(() => {
+        const items = Array.from(document.querySelectorAll<HTMLElement>(".el-select-dropdown__item"));
+        const failedItem = items.find((item) => item.textContent?.includes("Workflow Run"))!;
+        expect(failedItem).toBeTruthy();
+        const failedMeta = failedItem.querySelector<HTMLElement>("[data-picker-option-meta]")!;
+        expect(failedMeta.textContent?.trim()).toBe("Read failed");
+        expect(failedMeta.classList.contains("is-danger")).toBe(true);
+        expect(failedItem.textContent).toContain(missingTableReason);
+        expect(failedMeta.textContent?.trim()).not.toBe("0");
+      });
+    } finally {
+      app.unmount();
+    }
+  });
+
+  it("never renders 0 instances or empty state when every object type fails to read", async () => {
+    const missingTableReason = "The backing table or view for this object type does not exist in the data source.";
+    const route = mountBrowserRoute({
+      overviewNodeCount: 0,
+      overviewComplete: false,
+      overviewNodes: [],
+      overviewFailures: [`Workflow Run (workflow_run): Read failed — ${missingTableReason}`],
+      overviewGroups: [
+        { id: "workflow_run", label: "Workflow Run", status: "failed", sampleCount: 0, reason: missingTableReason },
+      ],
+    });
+    const { app, element } = await route.open(dataBrowserUse.path);
+    try {
+      await vi.waitFor(() => {
+        const statsText = element.querySelector("[data-graph-stats-summary]")?.textContent ?? "";
+        expect(statsText).toContain("1 object type(s) failed to read");
+        expect(statsText).not.toContain("0 instances");
+        const allFailed = element.querySelector('[data-graph-state="all-classes-failed"]')!;
+        expect(allFailed).toBeTruthy();
+        expect(allFailed.textContent).toContain("Workflow Run");
+        expect(allFailed.textContent).toContain("Read failed");
+        expect(allFailed.textContent).toContain(missingTableReason);
       });
     } finally {
       app.unmount();

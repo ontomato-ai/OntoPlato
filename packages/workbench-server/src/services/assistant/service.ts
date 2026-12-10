@@ -13,7 +13,7 @@ import type { AgentPrepareRequest, AgentRunContext } from "@ontomato/contracts/a
 import type { RuntimeSessionSnapshot, RuntimeStartRunRequest } from "@ontomato/contracts/agent-runtime";
 import { prepareAnalystRun } from "./prepare";
 import { prepareAppBuilderRun } from "../app-builder/prepare";
-import { visibilityReader } from "../agent-host/presentation";
+import { releasePresentationRun, visibilityReader } from "../agent-host/presentation";
 import {isAppBuilderKind} from '../app-builder/definition';
 import { isOpsDiagnosisKind } from "../ops-diagnosis/definition";
 import { prepareOpsDiagnosisRun } from "../ops-diagnosis/prepare";
@@ -58,7 +58,7 @@ const db = () => getPostgresPool(),
   ADMISSION_GRACE_MS = 10 * 60_000,
   RECONCILE_PAGE = 200;
 export { publicSnapshot } from "../../platform/agent-runtime/projection";
-import { publicHistoryRuns, publicMessages, publicSnapshot, publicRun, runStatusView } from "../../platform/agent-runtime/projection";
+import { publicMessages, publicSnapshot, publicRun, runStatusView } from "../../platform/agent-runtime/projection";
 type LatestRun = Parameters<typeof runStatusView>[0];
 const sessionView = (s: SessionRow, latestRun: LatestRun | null) =>
   agentHostSessionSchema.parse({
@@ -171,7 +171,6 @@ export const assistantService = {
     const page = await new RuntimeClient(owner.domainId, undefined, owner.userId).history(id, query);
     return {
       ...page,
-      runs: publicHistoryRuns(page.runs),
       session: sessionView(await assistantStore.session(id, owner), page.session.latestRun),
     };
   },
@@ -218,6 +217,7 @@ export const assistantService = {
    * check that could not be admitted stays a quality failure; it never turns the finished reply into a failed one.
    */
   async settleTurn(id: string, owner: AssistantOwner, sessionId: string) {
+    releasePresentationRun("workbench", owner, id);
     await closeAuthoringRun(id, sessionId, owner, "terminal");
     await closeGovernanceWindow(id,owner);
     await this.adoptCited(id, owner, sessionId).catch((error: unknown) => logger.error("Answer quality admission failed", {
@@ -263,6 +263,7 @@ export const assistantService = {
     return !turn.retrieval_scope_id || (await new OntologyRetrievalClient(owner, turn.retrieval_scope_id).replyQuality()).settled;
   },
   async cancelScope(id: string,owner: AssistantOwner,credentials: AssistantCredentials) {
+    releasePresentationRun("workbench", owner, id);
     const turn=await assistantStore.turn(id,owner);
     await closeAuthoringRun(id, turn.session_id, owner, "cancelled");
     await closeGovernanceWindow(id,owner);
@@ -271,7 +272,16 @@ export const assistantService = {
   },
   async prepare(body: AgentPrepareRequest, owner: AssistantOwner, credentials: AssistantCredentials): Promise<RuntimeStartRunRequest> {
     const { sessionId, runId: id, input, authority } = body;
-    const { agent: a } = await this.admitAgent(body.agent.agentId,owner,credentials,authority);
+    const skipUseCheck = body.delegationGrant === "target-list";
+    if (skipUseCheck) {
+      logger.info("Delegated workbench agent admitted via target-list grant", {
+        domainId: owner.domainId,
+        initiator: owner.userId,
+        parent: body.requestedBy,
+        target: body.agent,
+      });
+    }
+    const { agent: a } = await this.admitAgent(body.agent.agentId,owner,credentials,authority,{ skipUseCheck });
     // With a logged-in user present the run reads and writes as that user, and `execution_user_id` is only for unattended
     // automation: this agent's own configuration chooses, for a live run whether it is delegated or not. A preview's run
     // keeps the execution account the runtime binds it to (`executionActor`, null being the initiator's own), so the
@@ -307,14 +317,14 @@ export const assistantService = {
     await assistantStore.admitted(id,message);
     return { ...request,input,executionActor:executionActor(executionUserId,owner.domainId),authority: { classNames: a.class_names,executionKind: preview ? "preview" : "live" } };
   },
-  async admitAgent(id: string, owner: AssistantOwner, credentials: AssistantCredentials, authority?: AgentRunContext["authority"]) {
+  async admitAgent(id: string, owner: AssistantOwner, credentials: AssistantCredentials, authority?: AgentRunContext["authority"], options?: { skipUseCheck?: boolean }) {
     const a = await assistantStore.agent(id,owner);
     if (!a.enabled) throw new HttpError(409,"Agent disabled","AGENT_DISABLED");
     if (authority?.classNames.length) {
       a.class_names = a.class_names.length ? a.class_names.filter(name => authority.classNames.includes(name)) : authority.classNames;
       if (!a.class_names.length) throw new HttpError(403,"No authorized classes in the delegated scope","FORBIDDEN");
     }
-    await requireAgent(a, "USE", credentials);
+    if (!options?.skipUseCheck) await requireAgent(a, "USE", credentials);
     return { agent: a };
   },
   async send(sessionId: string, id: string, input: AgentHostSendRequest, owner: AssistantOwner, credentials: AssistantCredentials, entry: "human" | "background" | "external") {
@@ -341,14 +351,26 @@ export const assistantService = {
       ...(entry === "human" && input.pageSkillContext
         ? { pageSkillContext: input.pageSkillContext } : {}),
     };
-    const accepted = agentHostSendResultSchema.omit({snapshot:true}).parse(await client.request(
-      `/v1/channel/sessions/${sessionId}/runs`, "POST", {
-        channel, credential: { token: credentials.token ?? null, apiKey: credentials.apiKey ?? null },
-        language: resolveLocale(credentials.locale), input: { role: "user", content: input.message, timestamp: Date.now() },
-        replyTo: input.replyTo, selectedOption: input.selectedOption,
-        ...(Object.keys(context).length ? { context } : {}),
-        presentationBinding: entry === "human" ? input.presentationBinding : undefined,
-      }, id));
+    let accepted;
+    try {
+      accepted = agentHostSendResultSchema.omit({snapshot:true}).parse(await client.request(
+        `/v1/channel/sessions/${sessionId}/runs`, "POST", {
+          channel, credential: { token: credentials.token ?? null, apiKey: credentials.apiKey ?? null },
+          language: resolveLocale(credentials.locale), input: { role: "user", content: input.message, timestamp: Date.now() },
+          replyTo: input.replyTo, selectedOption: input.selectedOption,
+          ...(Object.keys(context).length ? { context } : {}),
+          presentationBinding: entry === "human" ? input.presentationBinding : undefined,
+        }, id));
+    } catch (error) {
+      if (input.replyTo && error instanceof HttpError && error.code === "INVALID_REPLY") {
+        const { findSettledAgentPageQuestionMessage } = await import("../product-panels/operations");
+        const settled = await findSettledAgentPageQuestionMessage(owner, credentials.locale, input.replyTo);
+        if (settled) {
+          throw new HttpError(409, settled.message, "CONFIRMATION_ALREADY_SETTLED");
+        }
+      }
+      throw error;
+    }
     return agentHostSendResultSchema.parse({ ...accepted, snapshot: accepted.delivery.delivery === "run" && accepted.delivery.status === "running" ? publicSnapshot(await client.run(accepted.delivery.runId)) : null });
 
   },
@@ -463,6 +485,7 @@ export const assistantService = {
     );
     if (preview) await cancelIntent();
     if (existing) {
+      releasePresentationRun("workbench", owner, id);
       await closeAuthoringRun(id, sessionId, owner, "cancelled");
       await closeGovernanceWindow(id,owner);
     }

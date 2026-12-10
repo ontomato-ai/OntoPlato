@@ -2,10 +2,20 @@ import { randomUUID } from "node:crypto";
 import type { AgentPrepareRequest, AgentRunContext } from "@ontomato/contracts/agent-channel";
 import type { AgentHostObjectChangedFrame, AgentHostSessionLiveFrame } from "@ontomato/contracts/agent-host";
 import { isDirectUserRun } from "@ontomato/contracts/agent-visibility";
-import type {
-  ExpectedPageTarget, FillFormRequest, ObservedPageTarget, ObserveDisplayRequest, PageActionRequest,
-  PresentationBinding, PresentationFrame, PresentationReceipt, PresentationResult,
-  PresentRequest, RuntimePresentationCallback,
+import {
+  stripInternalPresentationBinding,
+  type CompactObservedPageTarget,
+  type ExpectedPageTarget,
+  type FillFormRequest,
+  type ObservedPageTarget,
+  type ObserveDisplayRequest,
+  type PageActionRequest,
+  type PresentationBinding,
+  type PresentationFrame,
+  type PresentationReceipt,
+  type PresentationResult,
+  type PresentRequest,
+  type RuntimePresentationCallback,
 } from "@ontomato/contracts/agent-presentation";
 import { classifyPanelOperationOutcome } from "@ontomato/contracts/panel-agent";
 import { environment } from "../../config/environment";
@@ -33,13 +43,14 @@ interface Connection {
 
 interface AuthorizedRunView {
   viewId: string;
-  expiresAt: number;
 }
+
+type TrackedPageSnapshot = ObservedPageTarget | CompactObservedPageTarget;
 
 const views = new Map<string, Connection>();
 const pendingCalls = new Map<string, Pending>();
 const runViews = new Map<string, AuthorizedRunView>();
-const lastPageSnapshots = new Map<string, ObservedPageTarget>();
+const lastPageSnapshots = new Map<string, TrackedPageSnapshot>();
 const MAX_TRACKED_RUN_SNAPSHOTS = 1000;
 const viewKey = (host: AgentPresentationHost, owner: AgentHostOwner, viewId: string) =>
   JSON.stringify([host, owner.domainId, owner.userId, viewId]);
@@ -49,7 +60,6 @@ const runSnapshotKey = runViewKey;
 export interface LivePresentationRunEligibility {
   readonly host: AgentPresentationHost;
   readonly owner: AgentHostOwner;
-  readonly runId: string;
   readonly sessionId: string;
   readonly channel: Pick<
     AgentRunContext,
@@ -59,14 +69,14 @@ export interface LivePresentationRunEligibility {
 
 /**
  * Shared run-level eligibility rule for live page presentation and browser-side agent confirmation:
- * direct user root run on the matching host, and same initiator/recipient actor and domain.
+ * direct user conversation on the matching host, and same initiator/recipient actor and domain.
  */
 export function isLivePresentationEligibleRun(input: LivePresentationRunEligibility): boolean {
-  const { host, owner, runId, sessionId, channel } = input;
+  const { host, owner, sessionId, channel } = input;
   if (channel.requestedBy) return false;
   if (!isDirectUserRun(channel, sessionId)) return false;
-  if (channel.root.runId !== runId || channel.root.session.sessionId !== sessionId) return false;
-  if (channel.root.session.providerId !== host || channel.agent.providerId !== host) return false;
+  if (channel.root.session.providerId !== host || channel.root.session.sessionId !== sessionId) return false;
+  if (channel.agent.providerId !== host) return false;
   if (!channel.userRecipient) return false;
   if (channel.userRecipient.actor.id !== channel.actor.id) return false;
   if (channel.userRecipient.actor.domainId !== owner.domainId || channel.actor.domainId !== owner.domainId) {
@@ -83,12 +93,8 @@ export function hasActivePresentationForRun(
 ): boolean {
   const key = runViewKey(host, owner, runId);
   const authorized = runViews.get(key);
-  if (authorized) {
-    if (authorized.expiresAt <= Date.now()) {
-      runViews.delete(key);
-    } else if (views.has(viewKey(host, owner, authorized.viewId))) {
-      return true;
-    }
+  if (authorized && views.has(viewKey(host, owner, authorized.viewId))) {
+    return true;
   }
   for (const pending of pendingCalls.values()) {
     if (
@@ -115,7 +121,7 @@ export function releasePresentationRun(
   lastPageSnapshots.delete(key);
 }
 
-function storePageSnapshot(key: string, page: ObservedPageTarget): void {
+function storePageSnapshot(key: string, page: TrackedPageSnapshot): void {
   lastPageSnapshots.delete(key);
   lastPageSnapshots.set(key, page);
   while (lastPageSnapshots.size > MAX_TRACKED_RUN_SNAPSHOTS) {
@@ -128,21 +134,61 @@ function storePageSnapshot(key: string, page: ObservedPageTarget): void {
 function recordDeliveredSnapshot(key: string, result: PresentationResult): void {
   const current = result.current;
   if (!current.known) return;
-  if (current.target?.kind === "page") {
-    storePageSnapshot(key, current.target);
+  // Explicit observation always realigns the run's live page binding.
+  if (result.status === "observed") {
+    if (current.target?.kind === "page") storePageSnapshot(key, current.target);
+    else lastPageSnapshots.delete(key);
     return;
   }
-  lastPageSnapshots.delete(key);
+  // Never advance the page binding on a stale refusal; the agent must re-observe or switch pages explicitly.
+  if (
+    (result.status === "not_filled" || result.status === "not_executed")
+    && result.reason === "stale"
+  ) {
+    return;
+  }
+  const hasDrift = "reobserveRequired" in result && result.reobserveRequired === true;
+  if (current.target?.kind !== "page") {
+    if (hasDrift) return;
+    lastPageSnapshots.delete(key);
+    return;
+  }
+  const nextPage = current.target;
+  if (hasDrift) {
+    const driftedForms = "drift" in result ? result.drift?.forms : undefined;
+    const previous = lastPageSnapshots.get(key);
+    if (!previous || !driftedForms?.length) {
+      // Page-level or untargeted drift: do not silently advance binding until observe_display or explicit present switch.
+      return;
+    }
+    // Preserve pre-drift revisions for drifted forms so subsequent actions keep flagging drift until observe_display.
+    const mergedRevisions: Record<string, string> = { ...(nextPage.formRevisions ?? {}) };
+    for (const formKey of driftedForms) {
+      const prevRev = previous.formRevisions?.[formKey];
+      if (prevRev !== undefined) {
+        mergedRevisions[formKey] = prevRev;
+      } else {
+        delete mergedRevisions[formKey];
+      }
+    }
+    const { formRevisions: _ignored, ...restPage } = nextPage;
+    storePageSnapshot(key, {
+      ...restPage,
+      ...(Object.keys(mergedRevisions).length ? { formRevisions: mergedRevisions } : {}),
+    });
+    return;
+  }
+  storePageSnapshot(key, nextPage);
 }
 
 function formMemberPathKeys(
-  memberPath: NonNullable<ObservedPageTarget["forms"]>[number]["memberPath"],
+  memberPath: NonNullable<TrackedPageSnapshot["forms"]>[number]["memberPath"],
 ): string[] | undefined {
   return memberPath?.length ? memberPath.map((segment) => segment.member) : undefined;
 }
 
 function findMatchingForm(
-  page: ObservedPageTarget,
+  page: TrackedPageSnapshot,
   member: string | undefined,
   memberPath: readonly string[] | undefined,
 ) {
@@ -158,7 +204,7 @@ function findMatchingForm(
 }
 
 function resolveMemberInstanceId(
-  page: ObservedPageTarget,
+  page: TrackedPageSnapshot,
   memberPath: readonly string[] | undefined,
   dottedCandidate?: string,
 ): string | undefined {
@@ -174,12 +220,13 @@ function resolveMemberInstanceId(
   return undefined;
 }
 
-function buildFillFormBasis(page: ObservedPageTarget, input: FillFormRequest): {
+function buildFillFormBasis(page: TrackedPageSnapshot, input: FillFormRequest): {
   expectedPageInstanceId?: string;
   expectedPanelInstanceId?: string;
   expectedMemberInstanceId?: string;
   expectedFormInstanceId?: string;
   expectedTarget?: ExpectedPageTarget;
+  expectedFormRevisions?: Record<string, string>;
   expectedDashboardId?: string;
   expectedCardId?: string;
 } {
@@ -196,17 +243,19 @@ function buildFillFormBasis(page: ObservedPageTarget, input: FillFormRequest): {
     ...(expectedMemberInstanceId ? { expectedMemberInstanceId } : {}),
     ...(expectedFormInstanceId ? { expectedFormInstanceId } : {}),
     ...(expectedTarget ? { expectedTarget } : {}),
+    ...(page.formRevisions && Object.keys(page.formRevisions).length ? { expectedFormRevisions: { ...page.formRevisions } } : {}),
     ...(page.dashboardId ? { expectedDashboardId: page.dashboardId } : {}),
     ...(page.cardId ? { expectedCardId: page.cardId } : {}),
   };
 }
 
-function buildPageActionBasis(page: ObservedPageTarget, input: PageActionRequest): {
+function buildPageActionBasis(page: TrackedPageSnapshot, input: PageActionRequest): {
   expectedPageInstanceId?: string;
   expectedPanelInstanceId?: string;
   expectedMemberInstanceId?: string;
   expectedEntryInstanceId?: string;
   expectedTarget?: ExpectedPageTarget;
+  expectedFormRevisions?: Record<string, string>;
   expectedCheckedKeys?: string[];
   expectedDashboardId?: string;
   expectedCardId?: string;
@@ -225,7 +274,7 @@ function buildPageActionBasis(page: ObservedPageTarget, input: PageActionRequest
     expectedEntryInstanceId = page.entryInstances?.[`row:${fullOp}`] ?? page.entryInstances?.[fullOp];
   } else {
     expectedEntryInstanceId = page.entryInstances?.[fullOp];
-    const formSuffixMatch = /^(?:(.+)\.)?(save|discard)$/.exec(input.operation);
+    const formSuffixMatch = /^(?:(.+)\.)?(save|discard|reset)$/.exec(input.operation);
     if (formSuffixMatch) {
       const formMember = formSuffixMatch[1] === "form" ? undefined : formSuffixMatch[1];
       const matchedForm = findMatchingForm(page, formMember, input.memberPath);
@@ -256,6 +305,7 @@ function buildPageActionBasis(page: ObservedPageTarget, input: PageActionRequest
     ...(expectedMemberInstanceId ? { expectedMemberInstanceId } : {}),
     ...(expectedEntryInstanceId ? { expectedEntryInstanceId } : {}),
     ...(expectedTarget ? { expectedTarget } : {}),
+    ...(page.formRevisions && Object.keys(page.formRevisions).length ? { expectedFormRevisions: { ...page.formRevisions } } : {}),
     ...(expectedCheckedKeys ? { expectedCheckedKeys } : {}),
     ...(page.dashboardId ? { expectedDashboardId: page.dashboardId } : {}),
     ...(page.cardId ? { expectedCardId: page.cardId } : {}),
@@ -293,14 +343,14 @@ export function visibilityReader(body: AgentPrepareRequest): AgentVisibilityRead
 
 export function presentationCallback(
   host: AgentPresentationHost, body: AgentPrepareRequest, owner: AgentHostOwner,
-  credentials: AssistantCredentials, expiresAt: number,
+  credentials: AssistantCredentials,
 ): RuntimePresentationCallback | undefined {
   const binding = body.presentationBinding;
-  if (!binding || body.mode !== "run" || body.input.role !== "user" ||
-      !isLivePresentationEligibleRun({ host, owner, runId: body.runId, sessionId: body.sessionId, channel: body }) ||
+  if (!binding || body.mode !== "run" ||
+      !isLivePresentationEligibleRun({ host, owner, sessionId: body.sessionId, channel: body }) ||
       !views.has(viewKey(host, owner, binding.viewId))) return;
   const { viewId, initialPage } = binding;
-  runViews.set(runViewKey(host, owner, body.runId), { viewId, expiresAt });
+  runViews.set(runViewKey(host, owner, body.runId), { viewId });
   const snapshotKey = runSnapshotKey(host, owner, body.runId);
   if (initialPage) storePageSnapshot(snapshotKey, initialPage);
   else lastPageSnapshots.delete(snapshotKey);
@@ -308,7 +358,7 @@ export function presentationCallback(
   return {
     url: environment.agentRuntime().callbackUrl.replace(/\/$/, "") + path,
     credential: callbackCredential({
-      scope: { purpose: "presentation", host, sessionId: body.sessionId, viewId }, runId: body.runId, expiresAt, token: credentials.token ?? "", apiKey: credentials.apiKey ?? "",
+      scope: { purpose: "presentation", host, sessionId: body.sessionId, viewId }, runId: body.runId, token: credentials.token ?? "", apiKey: credentials.apiKey ?? "",
     }).value,
   };
 }
@@ -370,6 +420,7 @@ export async function requestPresentation(
       await service.ownRun(sessionId, runId, owner);
       const lastSnapshot = lastPageSnapshots.get(snapshotKey);
       if (!lastSnapshot) {
+        const message = "No page snapshot has been observed in this run yet. Call observe_display or present first so the platform can bind this edit to the displayed page.";
         return {
           status: "not_filled",
           reason: "stale",
@@ -378,8 +429,10 @@ export async function requestPresentation(
           current: { known: false, reason: "no_prior_observation" },
           error: {
             code: "STALE",
-            message: "No page snapshot has been observed in this run yet. Call observe_display or present first so the platform can bind this edit to the displayed page.",
+            message,
           },
+          reobserveRequired: true,
+          drift: { reason: "page_changed", message },
         };
       }
       target = {
@@ -394,6 +447,7 @@ export async function requestPresentation(
       await service.ownRun(sessionId, runId, owner);
       const lastSnapshot = lastPageSnapshots.get(snapshotKey);
       if (!lastSnapshot) {
+        const message = "No page snapshot has been observed in this run yet. Call observe_display or present first so the platform can bind this action to the displayed page.";
         return {
           status: "not_executed",
           reason: "stale",
@@ -401,8 +455,10 @@ export async function requestPresentation(
           current: { known: false, reason: "no_prior_observation" },
           error: {
             code: "STALE",
-            message: "No page snapshot has been observed in this run yet. Call observe_display or present first so the platform can bind this action to the displayed page.",
+            message,
           },
+          reobserveRequired: true,
+          drift: { reason: "page_changed", message },
         };
       }
       target = {
@@ -419,10 +475,15 @@ export async function requestPresentation(
       target = { kind: "artifact", artifact };
     } else {
       await service.ownRun(sessionId, runId, owner);
+      const lastSnapshot = lastPageSnapshots.get(snapshotKey);
       target = {
         kind: "page",
         address: input.target,
         ...(input.state === undefined ? {} : { state: input.state }),
+        ...(lastSnapshot?.pageInstanceId ? { expectedPageInstanceId: lastSnapshot.pageInstanceId } : {}),
+        ...(lastSnapshot?.formRevisions && Object.keys(lastSnapshot.formRevisions).length
+          ? { expectedFormRevisions: { ...lastSnapshot.formRevisions } }
+          : {}),
       };
     }
   } catch (error) {
@@ -440,7 +501,7 @@ export async function requestPresentation(
       pendingCalls.delete(key);
       deadline.removeEventListener("abort", abandon);
       recordDeliveredSnapshot(snapshotKey, result);
-      resolve(result);
+      resolve(stripInternalPresentationBinding(result));
     };
     const abandon = () => {
       if (!isPageAction && !isFillForm) {
@@ -499,13 +560,23 @@ export async function requestPresentation(
               return;
             }
             if (intent.invalidated) {
+              const stale = intent.invalidated.code === "FORM_CONFIRMATION_STALE";
               finish({
                 status: "not_executed",
-                reason: intent.invalidated.code === "FORM_CONFIRMATION_STALE" ? "stale" : "cancelled",
+                reason: stale ? "stale" : "cancelled",
                 operation: intent.operation.id,
                 intentId: intent.intentId,
                 current: { known: false, reason: "receipt_missing" },
                 error: intent.invalidated,
+                ...(stale
+                  ? {
+                      reobserveRequired: true as const,
+                      drift: {
+                        reason: "page_changed" as const,
+                        message: `${intent.invalidated.message.replace(/\.*$/, ".")} Call observe_display to inspect the current page.`,
+                      },
+                    }
+                  : {}),
               });
               return;
             }

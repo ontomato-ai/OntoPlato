@@ -1,0 +1,60 @@
+{
+  "start_work": {
+    "name": "DEMO | Start Maintenance Work Order",
+    "description": "Changes only the specified open work order status from Awaiting Assignment to In Progress. Rejects completed, repeated, or out-of-sequence operations. Does not alter root cause or downtime.",
+    "origin": "USER",
+    "status": "PENDING_REVIEW",
+    "approvalMode": "human",
+    "target": {
+      "className": "work_order",
+      "keyParameter": "work_order_id"
+    },
+    "function": {
+      "name": "DEMO | Start Maintenance Work Order",
+      "description": "DEMO | Start Maintenance Work Order",
+      "operation": "OPERATION_WRITE",
+      "parameters": [
+        {
+          "name": "work_order_id",
+          "type": "TYPE_STRING",
+          "description": "Maintenance work order ID"
+        }
+      ],
+      "files": [
+        {
+          "path": "main.py",
+          "content": "# ontomato-python:2\nimport json\nfrom query_runtime import parameters, query, update\nkey = parameters[\"work_order_id\"]\ndsl = {\"problem\": \"Read target maintenance work order\", \"answer\": {\"steps\": [{\"graph\": {\"patterns\": [{\"objects\": [{\"idx\": 0, \"variable\": \"w\", \"class\": \"work_order\", \"conditions\": {\"properties\": {\"operator\": \"logic\", \"and\": [{\"field\": \"id\", \"operator\": \"=\", \"value\": key}]}}}]}]}, \"output\": {\"to_user\": True, \"fields\": [{\"variable\": \"w\", \"field\": \"id\", \"as\": \"id\"}, {\"variable\": \"w\", \"field\": \"status\", \"as\": \"status\"}, {\"variable\": \"w\", \"field\": \"priority\", \"as\": \"priority\"}]}}]}}\nrows = query(dsl)\nif len(rows) != 1:\n    raise ValueError(\"Work order does not exist or is not readable\")\nrow = rows[0]\nif row[\"status\"] == \"Completed\":\n    raise ValueError(\"This operation is not allowed on completed work orders\")\nif row[\"status\"] != \"Awaiting Assignment\":\n    raise ValueError(\"Current status does not allow this operation; repeated or out-of-sequence execution is rejected\")\nupdate(\"work_order\", {\"status\": \"In Progress\"}, {\"operator\": \"logic\", \"and\": [{\"field\": \"id\", \"operator\": \"=\", \"value\": key}, {\"field\": \"status\", \"operator\": \"=\", \"value\": \"Awaiting Assignment\"}]})\nprint(json.dumps({\"work_order_id\": key, \"before\": \"Awaiting Assignment\", \"after\": \"In Progress\", \"changed_field\": \"status\"}, ensure_ascii=False))\n"
+        }
+      ]
+    }
+  },
+  "escalate_work": {
+    "name": "DEMO | Escalate Work Order to P1",
+    "description": "Changes only the specified open work order priority from P2 to P1. Rejects completed, repeated, or invalid operations. Does not alter root cause or downtime.",
+    "origin": "USER",
+    "status": "PENDING_REVIEW",
+    "approvalMode": "human",
+    "target": {
+      "className": "work_order",
+      "keyParameter": "work_order_id"
+    },
+    "function": {
+      "name": "DEMO | Escalate Work Order to P1",
+      "description": "DEMO | Escalate Work Order to P1",
+      "operation": "OPERATION_WRITE",
+      "parameters": [
+        {
+          "name": "work_order_id",
+          "type": "TYPE_STRING",
+          "description": "Maintenance work order ID"
+        }
+      ],
+      "files": [
+        {
+          "path": "main.py",
+          "content": "# ontomato-python:2\nimport json\nfrom query_runtime import parameters, query, update\nkey = parameters[\"work_order_id\"]\ndsl = {\"problem\": \"Read target maintenance work order\", \"answer\": {\"steps\": [{\"graph\": {\"patterns\": [{\"objects\": [{\"idx\": 0, \"variable\": \"w\", \"class\": \"work_order\", \"conditions\": {\"properties\": {\"operator\": \"logic\", \"and\": [{\"field\": \"id\", \"operator\": \"=\", \"value\": key}]}}}]}]}, \"output\": {\"to_user\": True, \"fields\": [{\"variable\": \"w\", \"field\": \"id\", \"as\": \"id\"}, {\"variable\": \"w\", \"field\": \"status\", \"as\": \"status\"}, {\"variable\": \"w\", \"field\": \"priority\", \"as\": \"priority\"}]}}]}}\nrows = query(dsl)\nif len(rows) != 1:\n    raise ValueError(\"Work order does not exist or is not readable\")\nrow = rows[0]\nif row[\"status\"] == \"Completed\":\n    raise ValueError(\"This operation is not allowed on completed work orders\")\nif row[\"priority\"] != \"P2\":\n    raise ValueError(\"Current priority does not allow this operation; repeated or out-of-sequence execution is rejected\")\nupdate(\"work_order\", {\"priority\": \"P1\"}, {\"operator\": \"logic\", \"and\": [{\"field\": \"id\", \"operator\": \"=\", \"value\": key}, {\"field\": \"priority\", \"operator\": \"=\", \"value\": \"P2\"}]})\nprint(json.dumps({\"work_order_id\": key, \"before\": \"P2\", \"after\": \"P1\", \"changed_field\": \"priority\"}, ensure_ascii=False))\n"
+        }
+      ]
+    }
+  }
+}

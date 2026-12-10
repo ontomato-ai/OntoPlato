@@ -1,9 +1,12 @@
 # Praxis × Ontomato 集成开发文档
 
-> 事实基线：企业仓 `feature/ontopraxis` @ `27db9bd6`，开源仓 `feature/ontopraxis` @ `47c1fe56`。
 > 本文只写代码里已经成立的行为。标注「未实现」「没有强制」的地方，是刻意留出的边界，不是遗漏。
-> 路径约定：`praxis/...` 指 `ontomato_enterprise/packages/praxis/...`，`core/...` 指
-> `ontomato/packages/data-engine-core/src/main/java/io/ontomato/dataengine/...`。
+>
+> **2026-12-08 更新：** Workflow v2 与 WorkItem 是当前运行主路径，完整模型、Agent 承办和
+> Trigger 事件入口见 [Workflow v2 运行与集成](./workflow-v2-runtime.md)。本文后续保留的是
+> Provider 依赖面和旧 fixed-step 接口细节；新增接入不要按固定线性步骤建模。
+> 路径约定：`praxis/...` 指 `apps/praxis/...`，`core/...` 指
+> `packages/data-engine-core/src/main/java/io/ontomato/dataengine/...`。
 
 ---
 
@@ -47,50 +50,48 @@ Ontomato（语义/业务平台）                 Praxis（执行面）
   ▼
 gateway（容器）
   ├── /            → workbench :3000（Node）
-  └── /api/*       → datarag :18087（Java，数据引擎）
+  └── /api/*       → data-engine :18087（Java，数据引擎）
                          │
-                         ├── PostgreSQL :5432 / data_agent   （平台表 + agent_runtime）
-                         ├── PostgreSQL :5432 / datarag      （本体、业务配置等）
-                         ├── PostgreSQL :5432 / business     （业务对象）
+                         ├── PostgreSQL :5432 / ontoplato        （平台表 + agent_runtime，可由 POSTGRES_DB 配置）
+                         ├── PostgreSQL :5432 / ontoplato_engine （本体、业务配置等，可由 DATA_ENGINE_DB 配置）
+                         ├── PostgreSQL :5432 / business         （业务对象）
                          └── HTTP → praxis :18600
 
 praxis :18600（Node/tsx，仅监听 127.0.0.1）
-  ├── HTTP → datarag :18087 /api/data-query/*   （读定义、执行 Action）
-  ├── HTTP → datarag :18087 /api/auth/*         （登录、校验 token）
-  └── PostgreSQL :5432 / data_agent             （control + ledger_<domainId>）
+  ├── HTTP → data-engine :18087 /api/data-query/* （读定义、执行 Action）
+  ├── HTTP → data-engine :18087 /api/auth/*       （登录、校验 token）
+  └── PostgreSQL :5432 / ontoplato                （control + ledger_<domainId>）
 
-datarag 内的 PlatformScheduler（Java，每秒）
+data-engine 内的 PlatformScheduler（Java，每秒）
   └── HTTP → praxis :18600 /runs               （带内部 API Key）
 ```
 
 本地启动：
 
 ```bash
-# 企业版整栈（Java + workbench + gateway）
-cd ontomato_enterprise
-export PATH=/usr/local/opt/node@24/bin:$PATH   # 企业仓要求 Node >= 24
+# OntoPlato 整栈（Java + workbench + gateway）
+cd OntoPlato
+export PATH=/usr/local/opt/node@24/bin:$PATH   # 需要 Node >= 24
 pnpm dev:up
 
-# Praxis（独立进程；读 packages/praxis/.env）
+# Praxis（独立进程；读 apps/praxis/.env）
 pnpm dev:praxis
 ```
 
-Praxis 的环境变量见 `packages/praxis/.env.example`。关键项：
+Praxis 的环境变量见 `apps/praxis/.env.example`。关键项：
 
 | 变量 | 作用 | 当前默认 |
 |---|---|---|
 | `PORT` | 监听端口 | `18600` |
-| `DATABASE_URL` | 账本库；企业版与平台共用 `data_agent` | 必填 |
+| `DATABASE_URL` | 账本库；与平台共用 `POSTGRES_DB`（默认 `ontoplato`） | 必填 |
 | `ONTOMATO_BASE_URL` | 平台入口，通常走 gateway | `http://127.0.0.1:8080` |
-| `ONTOPRAXIS_ADMIN_TOKEN` | Ontomato 调用域开通接口的内部凭据 | 开启自动开通时必填 |
-| `ONTOPRAXIS_SECRET_KEY` | `control.praxis_domain` 凭据加密主密钥 | 表驱动模式必填 |
+| `DATA_QUERY_BASE_URL` | 数据引擎私有内网地址，仅用于 `/internal/praxis/*` 后台凭据接口 | 后台派单、Timer 或 Agent 执行时必填 |
+| `ONTOPRAXIS_ADMIN_TOKEN` | Ontomato 与 Praxis 间的内部服务凭据（域开通与后台执行主体凭据申请） | 开启自动开通 / 后台执行时必填 |
+| `ONTOPRAXIS_SECRET_KEY` | `control.praxis_domain` 敏感字段加密主密钥 | 表驱动模式必填 |
 | `ONTOPRAXIS_DOMAIN_REFRESH_MS` | 多实例同步域注册表的间隔 | `3000` |
-| `ONTOMATO_DOMAIN_ID` | 兼容 5.0 的单域模式 | 单域模式必填 |
-| `ONTOMATO_LOGIN_CODE` / `ONTOMATO_PASSWORD` | 服务账号 | `test` / — |
-| `ONTOMATO_PRINCIPAL_CREDENTIALS` | 每个执行主体的登录凭据（JSON） | 空 |
-| `ONTOMATO_EXECUTOR_FALLBACK` | 没配凭据的主体：`deny` 或 `service` | `deny` |
-| `ONTOMATO_ACTION_DEFAULT_APPROVAL` | Action 没写 approvalMode 时的默认 | `human` |
-| `ONTOPRAXIS_REQUIRE_CREDENTIAL` | 写接口是否必须带平台 token | `true` |
+| `ONTOMATO_DOMAIN_ID` | 可选单域模式（无表驱动域时使用） | 可选 |
+| `ONTOPRAXIS_ACTION_DEFAULT_APPROVAL` | Action 没写 approvalMode 时的默认 | `human` |
+| `ONTOPRAXIS_REQUIRE_CREDENTIAL` | 全部业务读/写接口是否必须带平台凭据（`tk` 或 `X-API-Key`） | `true` |
 | `ONTOPRAXIS_SINGLE_SUBJECT` | 无账户目录版本的唯一主体 | 空 |
 | `ONTOPRAXIS_READER_ROLE` / `_PASSWORD` | 单域模式给 Ontomato 读账本的只读角色 | `ontopraxis_reader` / 空 |
 
@@ -177,23 +178,19 @@ Run 收口：completed（全部 done）或 failed（任一 failed / 驳回）
 所有 `/api/data-query/*` 响应统一是 `{ success, data, message }`；`provider.post()` 会剥掉外壳，失败时抛出
 `<path> failed (<status>): <message>`。所有请求都带 `tk` 头（不是 Bearer，除了 Trigger 调 Praxis 时用 Bearer）。
 
-### 5.1 登录
+### 5.1 调用方与后台凭据
 
-`POST /api/auth/doLogin`
+Praxis 不保存平台用户密码，也不调用 `/api/auth/doLogin`。在线请求只接受调用方提交的
+`tk` 或 `X-API-Key`，并由平台实时校验身份与域归属。
 
-```json
-{
-  "loginCode": "<RSA_PKCS1 加密后的 base64>",
-  "password":  "<RSA_PKCS1 加密后的 base64>",
-  "domainId":  "429578005950000"
-}
-```
+无人值守的 Timer、Trigger、Agent 和自动服务节点需要继续按 Run/Step 的执行主体运行时，
+Praxis 使用共享的 `ONTOPRAXIS_ADMIN_TOKEN` 调用 data-engine 的私有接口：
 
-返回 `{ success: true, data: { tk, requiresDomainSelection? } }`。
+- `POST /internal/praxis/step-credential` 按域、流程、发布版本、节点或步骤读取冻结的执行主体。
+- `POST /internal/praxis/run-credential` 按域和 Run、Run 加 WorkItem 或邮箱项坐标，读取平台派发记录或本人登记。平台每次签发前确认执行人仍是本域启用成员。
+- `POST /internal/praxis/caller-registration` 在直接发起 Run、直投邮箱或提交决定时，把坐标绑定到本次已核验的本域成员。服务令牌用于识别 Praxis，成员身份取自本人的凭据。
 
-- 登录公钥默认向目标实例 `GET /api/auth/publicKey` 动态获取（遇重启换钥自动刷新重试一次），也可用 `ONTOMATO_AUTH_PUBLIC_KEY` 覆盖。
-- 每个 principal 的 token 在进程内缓存（`tokens` Map）；**401 时失效并重登一次**，第二次 401 视为真实拒绝。
-- 平台重启后旧 token 全部失效；这个“失效一次 + 重试”是必需的，否则一次重启会变成永久 401。
+两类 Key 均不写入 Praxis 域配置，也不在 worker 间长期缓存。
 
 ### 5.2 校验调用方身份
 
@@ -255,8 +252,8 @@ Run 收口：completed（全部 done）或 failed（任一 failed / 驳回）
 }
 ```
 
-- 企业版：`MemberSubjectDirectory`，角色是 `UserPermissionSvc.getEffectiveRoleIds` 的**有效角色**（含组织/岗位继承）。
-- 开源版：`AnonymousSubjectDirectory`，恒为空数组。
+- 产品侧：`MemberSubjectDirectory`，角色是 `UserPermissionSvc.getEffectiveRoleIds` 的**有效角色**（含组织/岗位继承）。
+- 没有主体目录的域：结果为空数组。
 - Praxis 的 `RoleDirectoryLoader` 缓存这份结果（默认 5 秒）。
 
 ### 5.5 读角色-能力授权（roleCode → roleId 的翻译表）
@@ -291,7 +288,7 @@ Praxis **只用 `roleId` / `roleCode` 的映射**：步骤写的是 code，主�
 ```
 
 - `from` / `to` 可以是 loginCode 或 id，平台内部统一解析成 id（`WorkflowController.subjectId`）。
-- 规则来自企业版组织模型（`MemberAssignmentAuthority`）：甲的授权根节点向下展开，乙的所属单元必须在范围内。
+- 规则来自平台组织模型（`MemberAssignmentAuthority`）：甲的授权根节点向下展开，乙的所属单元必须在范围内。
 - 域内没有组织单元时，约束不成立（允许）；有单元但甲没有任何组织授权时，拒绝。
 - Praxis 只在 **显式指派** 时调用它（创建 Run 的 `assignments`、`/steps/:id/assign`）；定义里写死的
   `principal:` 不再校验，因为那不是“运行时有人在指派”。
@@ -367,7 +364,7 @@ Praxis 没有 OpenAPI，下面是 `src/server.ts` 的实际路由与 zod 校验�
 { "ok": true, "directory": true }
 ```
 
-`directory` 表示是否加载了 `RoleDirectoryLoader`（企业版为 true）。
+`directory` 表示是否加载了 `RoleDirectoryLoader`。
 
 ### 6.2 `POST /runs` — 创建一次执行
 
@@ -560,7 +557,7 @@ tk: <tk>
 1. `assigned_to` 有值 → 必须是这个人；
 2. `assignee = principal:<x>` → 必须是 x；
 3. `assignee = requester` → 必须是 Run 的申请人；
-4. 目录为空（开源版/未加载）→ **放行**，`mode=single-subject`；
+4. 目录为空或未加载 → **放行**，`mode=single-subject`；
 5. `assignee = role:<CODE>` → 取该角色的成员；空成员拒绝；成员不含决定人拒绝。
 
 `mode` 会写进 `step.refused` / 决策事件：
@@ -570,7 +567,7 @@ tk: <tk>
 - `directory`：因为这个人确实持有该角色；
 - `single-subject`：因为没有目录，约束不成立。
 
-第 4 条是刻意的：开源版没有账户目录，如果把“空集”当失败，所有流程都起不来。
+第 4 条是刻意的：域可能没有账户目录，如果把“空集”当失败，所有流程都起不来。
 
 ### 7.3 第三层：业务授权（Ontomato 的门）
 
@@ -593,12 +590,16 @@ Ontomato：你这个主体在这个域被授予了这个 Action，且目标对�
 
 | 步骤 | 执行 Action 的主体 | 凭据来源 |
 |---|---|---|
-| fixed | `step.executor ?? "requester"` → Run 的申请人 | `ONTOMATO_PRINCIPAL_CREDENTIALS[principal]`；缺失则 `deny` |
-| human | 决定人 `decision.decider` | 同上 |
-| Trigger 创建 Run | 只负责创建，不执行 Action；内部 API Key 仅用于 `POST /runs` | `ScheduleIdentity.issueKey` |
+| 固定步骤、服务或 Agent 节点的声明主体 | 发布版本的执行主体 | 匹配的在线凭据或 `step-credential` |
+| Rule / Agent 选人 | 发布版本的选人主体；未声明时使用当前调用方或 Run 的执行身份 | 声明时使用 `step-credential`，后台按 Run 继续时使用 `run-credential` |
+| Trigger 创建 Run 或邮箱项 | 触发器入队快照中的执行人或邮箱执行配置 | 平台派发前生成并保存独立的 Praxis 坐标，重发沿用原坐标；后续按该坐标换钥匙 |
+| 普通 Run 的 requester 与 Timer / Agent worker 推进 | 发起 Run 时登记的本人 | 匹配的在线凭据或 Run 坐标；触发 Run 使用平台派发记录 |
+| 人工决定 | 同一 WorkItem 或旧步骤的决定人 | 在线使用本人凭据，后台按决定登记换钥匙。缺少登记时工作项失败 |
+| 直接投递的 AgentMailbox | 创建邮箱项时登记的本人 | 邮箱项坐标 |
 
-`ONTOMATO_EXECUTOR_FALLBACK=deny`（默认）意味着：**没有为某个主体配置登录凭据，它执行的步骤会失败**，不会静默借用服务账号。
-这是“以谁的身份执行”这件事必须显式化的代价。
+服务和 Agent 节点可选发起人、触发执行人、`system` 或声明的执行主体。平台将 `system` 解析为触发执行人，普通 Run 解析为发起人。以审批人身份回写时，把写入动作配置在审批节点。
+
+Praxis 绝不保存任何平台用户密码、绝不调用 `/api/auth/doLogin`，也不缓存平台 token 或候选人目录。
 
 ---
 
@@ -871,16 +872,47 @@ assigned_to_self
 
 启动成功后，任务触发的运行记录显示「已启动流程」并保存流程运行编号。人工审批、步骤进度和最终结果均从该编号对应的 Praxis 账本读取。启动失败时，失败原因进入任务触发的运行记录。
 
+Task Trigger 与 Workflow 的组合按以下维度覆盖：
+
+| 维度 | 组合 | 语义 |
+|---|---|---|
+| 调用方式 | 手动 Run Now | 当前操作人成为 Run 的 `requester` 和 `executor`，仍复用 Trigger 定义中的工作流、输入和变量 |
+| 调用方式 | Schedule | 到点运行；`requester` 是业务申请人，`executor` 是 Trigger 配置的实际执行人 |
+| 事件来源 | Queue | 事件 id 是幂等键；可用 `orderingKey` 保序，用 `maxConcurrency` 限制并发 |
+| 事件来源 | HTTP Service | 无队列顺序约束，每个事件创建独立 Run，可并发执行 |
+| 事件来源 | Domain Event | 业务对象事件经统一事件入口投递，载荷写入 `variables.event.payload` |
+| 事件来源 | Agent Signal | Agent 信号经同一入口投递，用于把 Agent 完成结果接到人工确认或后续流程 |
+| 流程入口 | 自动前置 | 首节点可以是 `performer=service` 且 `executionIdentity=triggerExecutor`，再进入人工节点 |
+| 流程入口 | 人工前置 | Trigger 只创建 Run；首节点直接是人工待办，不要求先执行服务节点 |
+| 执行身份 | `triggerExecutor` | 使用 Trigger 实际执行人的凭据，不复用业务申请人 |
+| 业务身份 | `requester` / actor | 申请人、人工承办人和 Trigger 执行人可以分别是不同主体 |
+
+事件载荷由 Trigger 注入为：
+
+```json
+{
+  "variables": {
+    "event": {
+      "id": "<event UUID>",
+      "payload": {}
+    }
+  }
+}
+```
+
+`domainEvent` 与 `agentSignal` 当前使用同一个内部事件投递面，区别在事件生产者和业务语义；不需要额外部署
+Kafka、RabbitMQ、Redis 或 SQS 适配器。
+
 ---
 
-## 12. 存储：与企业版共用一个数据库
+## 12. 存储：与平台共用一个数据库
 
 ### 12.1 结构
 
-Praxis 使用 `data_agent`（与企业平台同一个库），靠 schema 隔离：
+Praxis 使用平台主库 `POSTGRES_DB`（默认 `ontoplato`），靠 schema 隔离：
 
 ```
-data_agent
+ontoplato
 ├── public / agent_runtime / ...        # 平台自己的
 ├── control                             # praxis 控制面
 │   ├── ledger_domain(domain_id, schema_name)
@@ -908,7 +940,7 @@ data_agent
 ### 12.2 开通一个域
 
 ```bash
-cd ontomato_enterprise
+cd OntoPlato
 export PATH=/usr/local/opt/node@24/bin:$PATH
 pnpm --filter @ontomato/praxis migrate --domain 429578005950000
 ```
@@ -939,7 +971,7 @@ pnpm --filter @ontomato/praxis migrate --domain 429578005950000
         "readOnly": false,
         "connection": {
           "url": "jdbc:postgresql://127.0.0.1:5432/business?currentSchema=public",
-          "user": "data_agent",
+          "user": "ontoplato",
           "password": "..."
         }
       },
@@ -949,7 +981,7 @@ pnpm --filter @ontomato/praxis migrate --domain 429578005950000
         "adapterType": "postgresql",
         "readOnly": true,
         "connection": {
-          "url": "jdbc:postgresql://127.0.0.1:5432/data_agent?currentSchema=ledger_429578005950000",
+          "url": "jdbc:postgresql://127.0.0.1:5432/ontoplato?currentSchema=ledger_429578005950000",
           "user": "ontopraxis_reader",
           "password": "<ONTOPRAXIS_READER_PASSWORD>"
         }
@@ -1016,9 +1048,9 @@ pnpm --filter @ontomato/praxis migrate --domain 429578005950000
    - `runClassName=foo_request`，`runContract` 指到 `statusField/stepField/assigneeField`；
    - 步骤名必须非空且互不重复（`WorkflowStep.requireDistinctNames`）。
 4. **发布**：`/workflow/activate`，这一步才写授权；DRAFT 不产生 grant。
-5. **配角色/成员**（企业版）：给 EMPLOYEE / DEPT_LEADER 配人和组织范围。
+5. **配角色/成员**：给 EMPLOYEE / DEPT_LEADER 配人和组织范围。
 6. **开账本**：`pnpm --filter @ontomato/praxis migrate --domain <domainId>`。
-7. **配 multiDataSource**：见 §12.3，ledger 源指向 `data_agent`；保存后重启数据引擎。
+7. **配 multiDataSource**：见 §12.3，ledger 源指向平台主库（默认 `ontoplato`）；保存后重启数据引擎。
 8. **配 Praxis 环境**：`ONTOPRAXIS_ADMIN_TOKEN`、`ONTOPRAXIS_SECRET_KEY`、
    `ONTOMATO_BASE_URL`。域配置由 Ontomato 建域后写入 `control.praxis_domain`；
    5.0 环境继续用 legacy `ONTOMATO_DOMAIN_ID`。
@@ -1059,7 +1091,7 @@ curl -s -X POST 127.0.0.1:18600/steps/<stepId>/decide \
 12. **验收**：
     - `GET /runs/<runId>` → `status=completed`；
     - 业务库 `foo_request` → 状态/节点已变；
-    - `data_agent` 的 `ledger_<domainId>` → run/step/decision 行存在；
+    - 平台主库（默认 `ontoplato`）的 `ledger_<domainId>` → run/step/decision 行存在；
     - `step.approved` / `step.done` / `run.status` 事件齐全。
 
 要从任务触发自动启动流程，选择 `targetKind=workflow` 和 `targetId=wf-foo`，在 `content` 中填写申请人和流程输入。发布并启用后，调度器到点向 Praxis 提交启动请求。
@@ -1081,7 +1113,7 @@ curl -s -X POST 127.0.0.1:18600/steps/<stepId>/decide \
 2. 策略自己选（负载、从属、轮转）；
 3. `POST /runs` 的 `assignments: {"s2": "xxx"}` 或 `POST /steps/:id/assign` 把名字传进来。
 
-如果策略需要“按组织从属”选人，Ontomato 已有 `/organization/snapshot`（企业版），但 Praxis 目前**没有调用**它；
+如果策略需要“按组织从属”选人，Ontomato 已有 `/organization/snapshot`，但 Praxis 目前**没有调用**它；
 策略侧自己读，再把结果作为 `principal` 传入。
 
 ### 14.3 新增能力类型（MetricView / Function / Skill）
@@ -1117,7 +1149,7 @@ Model steps are not implemented in this round; declare a fixed or human step.
 
 ### 14.6 后台凭据
 
-工作流启动复用身份服务 `UserCredentials` 按域和执行人保存的后台凭据。需要续期时，由凭据持有人交互登录后在「任务触发」面板续期。
+工作流与触发使用身份服务 `UserCredentials` 保存的后台凭据。发布流程时准备声明主体的 Key，本人登记时准备自己的 Key。定时触发到点时，仍在本域启用的执行人可由调度器补发后台凭据。掉出本域或停用的成员无法继续换钥匙。
 
 ### 14.7 只读接口鉴权
 
@@ -1171,10 +1203,9 @@ Praxis 的 GET 接口目前不校验 token（依赖 127.0.0.1 绑定）。如果
 
 9. **内部 Key 单槽轮换**：见 §14.6；多副本会间歇 401。
 
-10. **读接口无鉴权**：见 §14.7；`/inbox` 可以按任意 `assignee` 查询。
+10. **所有业务读/写接口均强制鉴权**：`/runs*`、`/steps*`、`/inbox`、`/subjects`、`/workflows/:id/template` 均校验调用方 `tk` 或 `X-API-Key` 并核对域归属；`/inbox` 仅返回当前调用主体自己的待办（跨人查询返回 403）。
 
-11. **空角色池 + 显式指派不校验候选集**：`resolveAssignment` 的 `candidates.length > 0` 条件；  
-    但仍过 `canAssign`。要收紧就改这个条件。
+11. **空角色池明确拒绝**：当目录未退化（`degraded=false`）且角色无成员时，显式指派与 `decide` 均拒绝，不会静默放行。
 
 12. **`degraded` 不是“没人”**：空目录与空角色都是空列表，含义相反；策略必须先看 `degraded`。
 
@@ -1207,7 +1238,7 @@ Praxis 的 GET 接口目前不校验 token（依赖 127.0.0.1 绑定）。如果
 
 25. **平台待办与 Praxis Inbox 不自动同步**：见 §11.3；不要假设两者一致。
 
-26. **节点版本**：企业仓要求 Node >= 24；本机默认 `node` 可能是 18，所有 pnpm 命令要显式 PATH。
+26. **节点版本**：仓库要求 Node >= 24；本机默认 `node` 可能是 18，所有 pnpm 命令要显式 PATH。
 
 27. **`scripts/e2e-verify.mjs` 是凭据改造前写的**：POST 不带 token，默认 `ONTOPRAXIS_REQUIRE_CREDENTIAL=true` 会 401。  
     复跑前要补 `Authorization`，或临时把 requireCredential 设为 false（仅沙箱）。
@@ -1219,6 +1250,37 @@ Praxis 的 GET 接口目前不校验 token（依赖 127.0.0.1 绑定）。如果
 
 30. **一个域一个 schema，schema 名由域 id 派生**：`ledger_` + 非字母数字替换为 `_`；  
     域 id 变了就是另一个 schema，不会自动迁移数据。
+
+31. **Agent 提问不停止 Runtime Run，Praxis 主动投影 `waiting_input`**：
+    Agent Runtime 的 `needsInput` 按设计不会停止活动 Run。Praxis Provider 现在只要轮询快照中出现
+    `pendingQuestions` 就立即返回 `waiting_input`，保存 Session/Run，并暂停 WorkItem；不再等待 Runtime
+    进入 `stopped` 才识别问题。
+
+    正式产品入口是“智能体平台”中对应的 Agent 会话：用户从“最近对话”进入原会话，在通用问题面板回答。
+    回答只经过 Agent Runtime，不要求产品层知道 Workflow；Praxis 的 waiting reconciler 检测同一 Session
+    中对应问题的 `agent-answer`，等待恢复后的 Run 结束，再完成 WorkItem。
+
+    waiting reconciler 只在同时满足以下条件时完成 WorkItem：
+    - Session 中没有新的 pending question。
+    - 存在 `replyTo` 精确匹配已记录问题的 `agent-answer`。
+    - 恢复后的 Agent Run 已 `stopped` 且没有错误。
+    - 最新 assistant 输出晚于该回答，避免把提问轮自身的结束文本误当成最终产出。
+
+    专用 answer 和后台 reconciler 都使用 `waiting_input` 条件更新；两者并发时只有一方能完成请求。
+    `GET /runs/:id` 的 WorkItem 暴露结构化 `interaction.kind=agentQuestion`、问题内容和原 Agent Session
+    引用；`GET /inbox` 将此类 WorkItem 作为 `agentQuestion` 事项返回。
+
+    `POST /runs/:runId/work-items/:workItemId/answer` 保留为 API 级恢复能力，供自动化和故障处理使用；
+    产品界面不提供独立的追问列表。Workflow 页面不显示 Agent 追问入口，产品层没有 Workflow 专用路由、
+    Session 来源枚举或问题级映射。
+
+    Workbench 的通用面板操作会调用自身 HTTP API。该自调用使用 `WORKBENCH_INTERNAL_URL`，默认
+    `http://127.0.0.1:${PORT}`；不能复用面向 Docker Runtime 的 `AGENT_RUNTIME_CALLBACK_URL`，后者在本地
+    开发时通常是 `host.docker.internal`，Workbench 自身无法解析。
+
+    2026-12-03 本地验证：Agent 选人、Agent 直接承办、Agent 代办追问、普通 Agent 会话问题面板回答后自动
+    收敛、Trigger.executor 首节点、Agent 输出驱动条件路由六个场景均端到端完成；浏览器也通过 Agent
+    会话问题面板完成提问展示、回答提交和 Workflow 完成验证。
 
 ---
 
@@ -1241,8 +1303,8 @@ curl -s 127.0.0.1:18600/workflows/wf-leave/template
 
 ### 16.3 用 token 走一遍
 
-`packages/praxis/scripts/e2e-client.mjs` 提供 `login(principal)`，它读取 `packages/praxis/.env` 的
-`ONTOMATO_PRINCIPAL_CREDENTIALS` 并做 RSA 加密登录。最小脚本：
+`apps/praxis/scripts/e2e-client.mjs` 提供 `login(principal)`，它读取环境变量
+`E2E_PRINCIPAL_CREDENTIALS` 并做 RSA 加密登录（仅用于本地 E2E 脚本模拟用户登录，Praxis 进程本身不存密码也不登录）。最小脚本：
 
 ```js
 import { login } from "./scripts/e2e-client.mjs";
@@ -1263,7 +1325,7 @@ console.log(r.status, await r.text());
 ### 16.4 看账本
 
 ```bash
-docker exec <pg容器> psql -U data_agent -d data_agent \
+docker exec <pg容器> psql -U ontoplato -d ontoplato \
   -c "select domain_id, schema_name from control.ledger_domain;" \
   -c "select id,status,requester,acts_on_class,acts_on_id from ledger_429578005950000._workflow_run order by created_at desc limit 5;" \
   -c "select step_ref,status,decider,assigned_to,error from ledger_429578005950000._step_run order by ordinal;" \
@@ -1273,7 +1335,7 @@ docker exec <pg容器> psql -U data_agent -d data_agent \
 ### 16.5 验证只读角色
 
 ```bash
-docker exec <pg容器> psql -U ontopraxis_reader -d data_agent \
+docker exec <pg容器> psql -U ontopraxis_reader -d ontoplato \
   -c "select count(*) from ledger_429578005950000.workflow_run;" \
   -c "select count(*) from ledger_429578005950000._workflow_run;"   # 应该被拒绝
 ```
@@ -1281,8 +1343,8 @@ docker exec <pg容器> psql -U ontopraxis_reader -d data_agent \
 ### 16.6 验收“共用数据库”
 
 ```bash
-# 账本行在 data_agent，而不是 ontopraxis
-docker exec <pg容器> psql -U data_agent -d data_agent -tAc \
+# 账本行在平台主库（默认 ontoplato），而不是单独的 ontopraxis 库
+docker exec <pg容器> psql -U ontoplato -d ontoplato -tAc \
   "select count(*) from ledger_429578005950000._workflow_run;"
 ```
 
@@ -1290,7 +1352,7 @@ docker exec <pg容器> psql -U data_agent -d data_agent -tAc \
 
 ## 17. 文件索引
 
-### Praxis（企业仓）
+### Praxis
 
 | 文件 | 内容 |
 |---|---|
@@ -1310,7 +1372,7 @@ docker exec <pg容器> psql -U data_agent -d data_agent -tAc \
 | `scripts/migrate.mjs` | 开域 + 迁移 + 只读授权 |
 | `README.md` | 组件说明（本文是它的展开版） |
 
-### Ontomato（开源仓 / 企业仓）
+### Ontomato
 
 | 文件 | 内容 |
 |---|---|
@@ -1328,9 +1390,9 @@ docker exec <pg容器> psql -U data_agent -d data_agent -tAc \
 | `core/schedules/PlatformScheduler.java` | 到点扫描、准入与运行结算 |
 | `core/schedules/TaskStore.java` | 任务触发定义及运行记录 |
 | `core/service/identity/UserCredentials.java` | 执行人的后台凭据 |
-| 企业 `MemberSubjectDirectory.java` | 企业版主体与有效角色 |
-| 企业 `MemberAssignmentAuthority.java` | 组织范围的指派规则 |
-| 企业 `MemberCapabilityGrantQuery.java` | 企业版授权判定 |
+| `core/service/sys/impl/MemberSubjectDirectory.java` | 主体与有效角色 |
+| `core/service/sys/impl/MemberAssignmentAuthority.java` | 组织范围的指派规则 |
+| `core/service/sys/impl/MemberCapabilityGrantQuery.java` | 授权判定 |
 
 ---
 

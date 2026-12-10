@@ -4,7 +4,7 @@ For conversations in an application, place the official `AgentChat` component, c
 
 Use official SDK blocks for a page whose center is a live conversation. Do not import or copy the platform shell. Official components are not divided into “platform only” and “application usable”: if a platform page uses a page-building block and the catalogue does not offer it, report the missing generic block instead of changing product code or reimplementing it in the panel.
 
-This recipe uses the application-tree format. In an application tree, every component member is a formal projection in `projections/<projectionId>.json`; `manifest.members` only places that projection or another panel. The short inline member syntax in `panel.json` is for platform built-in panels and legacy single-panel registration material, not for a new application tree.
+Every component member below is a projection file in `projections/<projectionId>.json` placed from `manifest.members`; see [FIELDS.md](../FIELDS.md) for both files' fields.
 
 ## Composition
 
@@ -25,15 +25,13 @@ A conversation workbench is normally four cooperating members plus application-s
 4. **Artifact preview beside the conversation** — an `AgentArtifactPreview` projection whose `artifact` input and output are bound to the same panel state as the chat's `artifact` port. Artifact cards in the conversation emit a serializable `{ sessionId, runId, path, title? }` target; the preview resolves content through the signed-in reader's chat host.
 5. **Scheduled-task creation** — nest the platform schedules panel `builtin-product-scheduled-tasks` and bind its public state. This reuses the owner's real create form, validation, permission checks, and result handling instead of copying them.
 
-For a dynamic agent link, bind the optional scalar `agentKind` input to a request state in the placing panel. `AgentChat` resolves it from the authorized `AgentDefinition.conversationCandidates` rows. A supplied `agentId` takes precedence even if that ID is unavailable. `conversationEntry` and the application's `defaultAgent` supply the initial selection. When the placing page consumes a URL request, handle the result through the chat's existing `status`, `error`, and `agentTarget` ports. Preserve the draft on refusal and clear the one-shot request when it settles.
+For a dynamic agent link, bind the optional scalar `agentKind` input to a request state in the placing panel (its resolution is described on `sdk read docs/components/AgentChat.md`). When the placing page consumes a URL request, handle the result through the chat's existing `status`, `error`, and `agentTarget` ports. Preserve the draft on refusal and clear the one-shot request when it settles.
 
 For a separate heading, read the picker's `selectedAgentDisplay` with `usePanelOutput("picker", "selectedAgentDisplay")`. It carries only the selected authorized row's `{ id, name, icon }`. During refresh, the last known row can stay visible for the same selection. A missing selected row or an explicit refusal clears the output. Use it only for the matching agent in the current conversation. Keep each chooser's candidate list and writable selection reference in their existing bindings.
 
 ## Draft text and an external Stop button
 
-To prefill the composer, bind the chat projection’s `draft` input and output to the same string state field. Keep this field local to the open conversation. Writing text only edits the draft. The composer publishes edits, clears the draft on send, restores it on refusal or cancellation, and clears it when switching agents or sessions. A placing application that supports a `?prefill` link consumes the query parameter and writes the text once.
-
-A Stop button outside the chat, such as the one on a paired full-page view, uses the chat member’s read-only `cancelRunId`. Offer Stop when that output has a value. Invoke the registered `cancel` operation on the selected session with that value as `runId`. The component’s own Stop button uses the same selection.
+Bind the chat projection's `draft` input and output to one string state field, local to the open conversation, to prefill the composer; an application that supports a `?prefill` link consumes the query parameter and writes the text there once. A Stop button outside the chat runs the registered `cancel` operation on the selected session with the chat's read-only `cancelRunId` as `runId`, and is offered only while that output has a value.
 
 ## Application-tree skeleton
 
@@ -162,9 +160,7 @@ A Stop button outside the chat, such as the one on a paired full-page view, uses
 }
 ```
 
-The component supplies `before` when loading older messages, `position` when opening live replies, `taskId` for the expanded task card, and `runId` for the run whose artifacts it needs. Set these parameters at read time.
-
-Formal projections write the same target variants as objects: `{ "kind": "page-default" }`, `{ "kind": "id", "id": "…" }`, or `{ "kind": "preset", "agentKind": "…" }`. The `"page-default"` string is only the short inline member shorthand.
+Leave `before`, `position`, `taskId` and `runId` out of `params`: the component supplies them at read time (older messages, live replies, the expanded task card, and the run whose artifacts it needs). `conversationEntry.target` is `{ "kind": "page-default" }`, `{ "kind": "id", "id": "…" }`, or `{ "kind": "preset", "agentKind": "…" }`.
 
 `projections/<preview-projection-uuid>.json`:
 
@@ -214,13 +210,9 @@ The agents list is the same shape with `platform:AgentDefinition.conversationCan
 
 ## Template wiring
 
-A conversation workbench normally gives the chat column a definite height. `<projection>` renders inside the platform's
-`.sdk-panel-member` wrapper, so size that wrapper in the panel CSS when the chat or preview must fill its cell — the
-component inside cannot infer the cell height for you. To adjust the visual appearance of `AgentChat`, `ObjectList`, or
-`AgentPicker` (such as hiding a built-in header button, changing card height, or adjusting colors and spacing), write
-scoped panel CSS under a container class or `[data-member="<slot>"]` using the part names published for this release in
-`docs/components/<Name>.md`; reserve `config` for behavior and data. See
-[Override official component appearance with panel CSS](controls-and-guardrails.md#override-official-component-appearance-with-panel-css).
+Give the chat column a definite height and size the `.sdk-panel-member` wrapper of the chat and preview to fill their
+cells ([Layout](layout-and-page-header.md)). Restyle `AgentChat`, `ObjectList` or `AgentPicker` with scoped panel CSS
+([Override official component appearance](controls-and-guardrails.md#override-official-component-appearance-with-panel-css)).
 
 ```css
 .workbench {
@@ -250,10 +242,7 @@ scoped panel CSS under a container class or `[data-member="<slot>"]` using the p
   </aside>
 
   <section class="chat-column">
-    <projection
-      slot="chat"
-      @run-complete="onRunComplete"
-    >
+    <projection slot="chat">
       <template #header-actions="session">
         <sdk-button
           v-if="session.sessionId && session.hasInitialInstruction"
@@ -270,27 +259,40 @@ scoped panel CSS under a container class or `[data-member="<slot>"]` using the p
 <projection v-if="scheduleCompose" slot="schedules"></projection>
 ```
 
+`panels/conversation-workbench/panel.mjs`:
+
 ```js
-function selectAgent(agent) {
-  instance.state.setState({ selectedAgent: agent, agent: agent.primaryKey, selectedSession: null, session: null, artifact: null });
-}
-function openTask(task) {
-  instance.state.setState({ selectedSession: task, session: task.primaryKey, artifact: null });
-}
-async function prepareSchedule(session) {
-  const instruction = await session.initialInstruction();
-  instance.state.setState({
-    scheduleValues: {
-      "/task/title": session.title ?? "",
-      "/agentId": session.agentId,
-      "/instruction": instruction,
-      "/task/enabled": true
-    },
-    createdTask: null,
-    createCancelled: null,
-    scheduleCompose: "new"
-  });
-}
+import { mountPanel, usePanelContext } from "@ontomato/sdk/panel";
+
+await mountPanel({
+  setup() {
+    const { instance } = usePanelContext();
+    const scheduleCompose = instance.state.field("scheduleCompose");
+
+    function selectAgent(agent) {
+      instance.state.setState({ selectedAgent: agent, agent: agent.primaryKey, selectedSession: null, session: null, artifact: null });
+    }
+    function openTask(task) {
+      instance.state.setState({ selectedSession: task, session: task.primaryKey, artifact: null });
+    }
+    async function prepareSchedule(session) {
+      const instruction = await session.initialInstruction();
+      instance.state.setState({
+        scheduleValues: {
+          "/task/title": session.title ?? "",
+          "/agentId": session.agentId,
+          "/instruction": instruction,
+          "/task/enabled": true,
+        },
+        createdTask: null,
+        createCancelled: null,
+        scheduleCompose: "new",
+      });
+    }
+
+    return { scheduleCompose, selectAgent, openTask, prepareSchedule };
+  },
+});
 ```
 
 Editable schedule defaults use the owner's field pointers. The common task fields are `/task/title`, `/agentId`, `/instruction`, `/task/frequency`, `/task/enabled`, `/task/description`, `/task/executorId`, `/task/coauthorIds`, `/task/timeZone`, and `/task/notifyEmail`. `initialValues` supplies editable defaults; it does not hide or lock fields. Watch `createdTask` and `createCancelled` in the parent panel and clear `scheduleValues` after the attempt is consumed.
@@ -300,16 +302,12 @@ Editable schedule defaults use the owner's field pointers. The common task field
 Read `sdk read docs/components/AgentChat.md` and `AgentArtifactPreview.md` before authoring. In particular:
 
 - `#welcome` and `#conversation-empty` customize the first visible state without replacing the conversation.
-- `#message-actions` renders in the response footer and receives the standard message context, including the run and session identifiers. For actions on a committed workspace revision, use the named `workspaceCommit` when present.
+- `#message-actions` renders in the response footer and receives the standard message context, including the run and session identifiers.
 - `#artifact-link` customizes Markdown artifact cards and `#artifact` customizes the rendered body. Render `<component :is="scope.fallback.component" v-bind="scope.fallback.props" />` for artifacts using the platform rendering.
 - `#artifact-actions` receives `{ artifact, title, caption? }`. A custom slot replaces the host-provided artifact action component. When host actions are sufficient, omit the slot; both `AgentChat` and `AgentArtifactPreview` then render the host component supplied by the mounted conversation.
 - On `AgentChat`, `customInput(text) => boolean` selects which user messages use `#input`. The slot receives `{ inputId, text, queued, run, preparationFailed }`. `inlineArtifactAlreadyShown(runId, path)` can reduce a Markdown artifact link to its label when the application already renders that artifact inline.
 - Both components accept `artifactRenderers` for body renderer overrides by path pattern or extension. Pass these overrides and the chat predicates through the placement's runtime `:values`. `AgentArtifactPreview` also accepts an optional `continueConversation(message): Promise<void>` callback through `:values` for renderers that request continuation. Back that callback with the application's declared session operation.
 - `#header-actions` exposes the current session ID, agent ID, title, origin, whether an initial instruction exists, and the initial-instruction reader.
-
-## Message feedback
-
-In a formal panel, `AgentChat` automatically uses the authenticated host's trusted feedback port for its built-in response feedback. The platform handles calls and storage. Leave the `feedback` prop unset in application panels. An explicit `feedback` prop takes precedence over the injected port (`props.feedback ?? chatHost?.feedback`). The candidate preview host supplies no feedback port.
 
 ## Select reports from run artifacts
 
@@ -321,35 +319,17 @@ To restore historical reports, page the selected session's `history` read using 
 
 ## Conversation result actions
 
-The current `AgentChat` has a built-in reply action row for PDF, dashboard, and PPT delivery. Enable it with
-`config: { "resultActions": true }`. It applies to assistant replies in the selected session and does not replace the
-normal artifact cards, previews, or download control.
+`AgentChat` has a built-in reply action row for PDF, dashboard, and PPT delivery. Enable it with
+`config: { "resultActions": true }` and declare `downloadReportPdf` and `createReportDashboard` against `sessionTarget`
+on the chat projection; without them the control requests a new run through the chat's `send` operation. For an
+application-specific button, call the projection ref's `component.requestArtifactAction(message)`. Use a custom
+`AgentArtifactPreview` or `AgentChat` `#artifact-actions` slot only for extra or different presentation: it replaces the
+host's artifact action component, so do not copy the host buttons into it. Details are on
+`sdk read docs/components/AgentChat.md`.
 
-Declare the owner operations on the chat projection when those direct actions are supported:
-
-| Control | Operation on the selected session | Input |
-| --- | --- | --- |
-| Download PDF | `downloadReportPdf` | `{ artifactId }` from the reply's report artifact |
-| Create dashboard | `createReportDashboard` | `{ artifactId, name }`; use the successful receipt's created dashboard reference |
-
-If `downloadReportPdf` or `createReportDashboard` is not declared, the built-in control requests a new run through the
-same chat `send` operation instead. The request text is generated from the report artifact or reply text. The same
-fallback drives PPT. This requires the selected session, an idle chat, and a send receipt whose delivery is a run; a
-receipt without a new run is not success.
-
-For an application-specific button, call the projection ref's
-`component.requestArtifactAction(message)`. It applies the same session, busy-state, refusal, and new-run admission.
-The app can then render its own progress and error UI in `#message-actions` or `#input`.
-
-Use a custom `AgentArtifactPreview` or `AgentChat` `#artifact-actions` slot only when the application needs extra or
-different presentation. A custom slot takes precedence over the host's artifact action component. Do not copy the host
-buttons into the slot merely to restyle them.
-
-If the application stages a cover file for a custom PPT flow, bind `agentSessions.stageFile` to a
-`FileUploadControl` projection. It is a targeted `batch: false` upload with input `file`, explicit `accept: "any"`, and
-a size limit. Read `response.outcome.data.path` on `@uploaded`; the platform assigns the path relative to the session
-workspace. Cover staging, dashboard creation, and generated result actions run in the formal host. Candidate preview
-cannot execute these report writes.
+For a custom PPT flow that stages a cover file, bind `agentSessions.stageFile` to a `FileUploadControl` projection and
+read `response.outcome.data.path` on `@uploaded`. These report writes run only in the published host, not in candidate
+preview.
 
 ## Scheduled task creation from a session
 

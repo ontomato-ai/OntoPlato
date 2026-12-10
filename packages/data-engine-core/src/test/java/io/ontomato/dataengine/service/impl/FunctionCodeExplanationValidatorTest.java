@@ -40,7 +40,7 @@ class FunctionCodeExplanationValidatorTest {
     var child = segment(null, 2);
     var helper = segment("helpers.py", 2);
     parent.put("children", JSONArray.of(child, helper));
-    var result = JSONObject.of("segs", JSONArray.of(parent));
+    var result = JSONObject.of("segs", JSONArray.of(parent), "operations", new JSONArray(), "negativeEffect", "");
     var invalid = assertThrows(IllegalArgumentException.class, () ->
         FunctionCodeExplanationValidator.validate(Function.OPERATION_WRITE, FILES, result, null, SCHEMA));
     assertTrue(invalid.getMessage().contains("segs[0].children[1].codeRange"));
@@ -54,12 +54,53 @@ class FunctionCodeExplanationValidatorTest {
   }
 
   @Test
+  void rejectsFabricatedOrMissingWriteClassInExplanationAndNormalizesSchemaNames() {
+    List<Map<String, Object>> multiSchema = List.of(
+        Map.of("className", "/Employee", "attrs", List.of(Map.of("name", "id", "enable", true))),
+        Map.of("className", "Department", "attrs", List.of(Map.of("name", "id", "enable", true))));
+
+    // Fail-closed: fabricated class not in domain schema MUST fail validation.
+    var fabricated = JSONObject.of(
+        "segs", JSONArray.of(JSONObject.of(
+            "id", "s1", "file", "main.py", "kind", "UPDATE_OBJECT", "title", "Write ghost",
+            "class", "NonExistentClass", "codeRange", JSONObject.of("start", 1, "end", 2))),
+        "operations", JSONArray.of("Update ghost"), "negativeEffect", "");
+    OwnerRefusal unknown = assertThrows(OwnerRefusal.class, () ->
+        FunctionCodeExplanationValidator.validate(Function.OPERATION_WRITE, FILES, fabricated, null, multiSchema));
+    assertEquals("FUNCTION_EXPLANATION_WRITE_SCOPE_INVALID", unknown.code());
+    assertTrue(unknown.getMessage().contains("NonExistentClass"));
+
+    // Fail-closed: edge write referencing an unknown targetClass MUST fail validation.
+    var fabricatedEdge = JSONObject.of(
+        "segs", JSONArray.of(JSONObject.of(
+            "id", "s1", "file", "main.py", "kind", "CREATE_EDGE", "title", "Link ghost",
+            "relation", "belongs_to", "sourceClass", "Employee", "targetClass", "UnknownTarget",
+            "codeRange", JSONObject.of("start", 1, "end", 2))),
+        "operations", JSONArray.of("Link"), "negativeEffect", "");
+    OwnerRefusal unknownEdge = assertThrows(OwnerRefusal.class, () ->
+        FunctionCodeExplanationValidator.validate(Function.OPERATION_WRITE, FILES, fabricatedEdge, null, multiSchema));
+    assertEquals("FUNCTION_EXPLANATION_WRITE_SCOPE_INVALID", unknownEdge.code());
+    assertTrue(unknownEdge.getMessage().contains("UnknownTarget"));
+
+    // Leading-slash normalization: bare "Employee" resolves to canonical "/Employee".
+    var valid = JSONObject.of(
+        "segs", JSONArray.of(JSONObject.of(
+            "id", "s1", "file", "main.py", "kind", "CREATE_EDGE", "title", "Link dept",
+            "relation", "belongs_to", "sourceClass", "Employee", "targetClass", "/Department",
+            "codeRange", JSONObject.of("start", 1, "end", 2))),
+        "operations", JSONArray.of("Link employee to department"), "negativeEffect", "");
+    var accepted = FunctionCodeExplanationValidator.validate(Function.OPERATION_WRITE, FILES, valid, null, multiSchema);
+    assertEquals(List.of("/Employee", "Department"), ActionDefinitionProjector.writeClasses(accepted.codeSegments()));
+  }
+
+  @Test
   void requiresReadLineageAndRevalidatesStoredGraphAgainstCurrentSchema() {
-    var result = JSONObject.of("segs", JSONArray.of(segment("main.py", 2)));
-    assertThrows(IllegalArgumentException.class, () ->
+    var result = JSONObject.of("segs", JSONArray.of(segment("main.py", 2)),
+        "operations", new JSONArray(), "negativeEffect", "");
+    assertThrows(OwnerRefusal.class, () ->
         FunctionCodeExplanationValidator.validate(Function.OPERATION_READ, FILES, result, null, SCHEMA));
     result.put("outputColumns", JSONArray.of(column("avg", "missing")));
-    assertThrows(IllegalArgumentException.class, () ->
+    assertThrows(OwnerRefusal.class, () ->
         FunctionCodeExplanationValidator.validate(Function.OPERATION_READ, FILES, result, null, SCHEMA));
 
     result.put("outputColumns", JSONArray.of(column("avg", "salary")));

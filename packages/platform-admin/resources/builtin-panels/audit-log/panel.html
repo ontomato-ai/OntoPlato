@@ -1,20 +1,13 @@
 <style>
   [v-cloak] { display: none; }
   .al-page {
-    display: flex;
-    flex-direction: column;
     min-width: 0;
-    min-height: 100%;
     background: var(--sdk-bg-color);
     container: al-page / inline-size;
   }
   .al-body {
-    display: flex;
-    flex-direction: column;
-    flex: 1 1 auto;
     min-width: 0;
-    min-height: 0;
-    padding: var(--spacing-md) var(--page-gutter) calc(var(--page-content-gap) + var(--pane-dock-space, 0px));
+    padding: var(--spacing-md) var(--page-gutter) var(--page-content-gap);
     box-sizing: border-box;
   }
   .al-list-slot {
@@ -97,11 +90,11 @@
 </style>
 
 <div id="app" v-cloak>
-  <section class="al-page">
+  <section class="al-page sdk-table-page">
     <page-header :title="t('panel.name')" :description="t('panel.description')"></page-header>
 
-    <div class="al-body">
-      <projection slot="logList" class="al-list-slot">
+    <div class="al-body sdk-table-page-body">
+      <projection slot="logList" class="al-list-slot sdk-table-page-slot">
         <template #filters>
           <div class="al-toolbar">
             <label class="al-filter">

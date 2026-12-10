@@ -6,24 +6,24 @@ compatibility: Node.js 24+
 
 # Domain Config
 
-This skill delivers one configuration package format (`formatVersion: 3`) and two operations: export and import. The standard flow exports a production domain into a test domain; after governance testing and acceptance, export the test domain and publish it back to production. Every import saves a target backup snapshot first so rolling back is simply importing that backup.
+This skill delivers one configuration package format (`formatVersion: 4`) and two operations: export and import. Format 3 packages exported by 5.0 still import, with no derived user attribute definitions. The standard flow exports a production domain into a test domain; after governance testing and acceptance, export the test domain and publish it back to production. Every import saves a target backup snapshot first so rolling back is simply importing that backup.
 
 Run the bundled script `node <this-skill>/scripts/domain-config.mjs` (where `<this-skill>` is the directory containing this `SKILL.md`), with no platform callback dependency, product checkout, or npm packages required. Business fields and format version come from the backend read-only snapshot, while the script attaches the canonical service URL, running product version, and export timestamp. See the [Domain Migration Verification Checklist](references/acceptance.md) for post-migration checks.
 
 ## Migration scope
 
-Fixed to the 20 domain configuration tables:
+Fixed to the 21 domain configuration tables:
 
 - Complete raw ontology definition (`json_rule`): dataset description, classes, attributes, relationships, and field mappings.
 - All Actions and in-scope Functions. Release packages (`kind: "release"`) include only `PUBLISHED` MetricViews and their parameter presets (`metric_view_binding`), while automatic backups (`kind: "backup"`) include all MetricView states and presets so same-domain restore reproduces original states.
 - Business knowledge (statuses and tags) plus existing retrieval vectors for knowledge, assets, and metric presets.
 - Organization tree, positions, member memberships and protection locks, and position assignments.
-- Roles, management operation policies, entry/object policies, row/column policies, role-policy bindings, direct user roles, organization/position grants and shared scopes, and permission user attributes.
+- Roles, management operation policies, entry/object policies, row/column policies, role-policy bindings, direct user roles, organization/position grants and shared scopes, permission user attributes, and derived user attribute definitions.
 
 **Retained and excluded boundaries:**
 
 - Both release packages and backups exclude workflow-generated metrics (along with their parameter presets and dedicated functions) and product-registered action functions; import retains those assets in the target domain.
-- Release packages (`kind: "release"`) also exclude direct object grants pointing to retained assets; when policies are replaced, grants on the target's previous policies pointing to retained assets are removed and reported so they can be re-granted.
+- Release packages (`kind: "release"`) also exclude direct object grants pointing to retained assets as well as `AGENT`/`TRIGGER` grants keyed to source-domain private instance IDs (reported under `excludedGrants` in the export summary); any `AGENT`/`TRIGGER` grants still present in the package are type-level `CREATE` grants (empty object key) or cross-domain shared built-in object grants, which are intentionally preserved. When policies are replaced, grants on the target's previous policies pointing to retained assets are removed and reported so they can be re-granted.
 - Automatic backups (`kind: "backup"`) preserve direct grants pointing to retained assets in `object_policy_grant` with the transient boolean marker `retained_asset_target: true` (never persisted to DB, allowed only for same-domain backup restore, rejected in release packages).
 - Business A/B databases, business records, attachments, model/embedding settings, data source connections, agents, MCP services, custom domain skills, scheduled triggers, and conversation history stay in their respective environments. Target A/B databases must provide the same classes/tables, fields, and relationship keys expected by the ontology; connection cutover is coordinated by the caller.
 
@@ -83,7 +83,7 @@ node <this-skill>/scripts/domain-config.mjs import production.json production-be
 ```
 
 - Always pass fresh output paths: the script refuses to overwrite existing packages, backups, or `.result.json` reports and creates files with mode `0600`. Never hand-delete tables or mix data across domains.
-- Import sequence: version/format preflight (`/domain-config/preflight/version`) → same-service URL check → fetch target backup snapshot → full preflight (`/domain-config/preflight`) → write local backup → single PostgreSQL transaction validating expected snapshot, resolving members/IDs, running owner validation across all 20 tables, and replacing data → server-side permission cache invalidation upon commit. If target state changes after backup, import aborts cleanly.
+- Import sequence: version/format preflight (`/domain-config/preflight/version`) → same-service URL check → fetch target backup snapshot → full preflight (`/domain-config/preflight`) → write local backup → single PostgreSQL transaction validating expected snapshot, resolving members/IDs, running owner validation across all 21 tables, and replacing data → server-side permission cache invalidation upon commit. If target state changes after backup, import aborts cleanly.
 
 ## Results and rollback
 

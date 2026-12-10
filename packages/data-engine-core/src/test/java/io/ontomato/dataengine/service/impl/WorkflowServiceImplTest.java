@@ -15,23 +15,33 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.bean.action.Action;
 import io.ontomato.dataengine.bean.workflow.RunContract;
 import io.ontomato.dataengine.bean.workflow.StepActorPolicy;
 import io.ontomato.dataengine.bean.workflow.Workflow;
 import io.ontomato.dataengine.bean.workflow.WorkflowStep;
+import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.dao.ActionDao;
 import io.ontomato.dataengine.dao.WorkflowDao;
 import io.ontomato.dataengine.service.AdminService;
-import io.ontomato.dataengine.service.CapabilityGrantLookup;
-import io.ontomato.dataengine.service.WorkflowGrantSink;
+import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup;
+import io.ontomato.dataengine.service.sys.impl.MemberSubjectDirectory;
+import io.ontomato.dataengine.service.sys.impl.MemberWorkflowGrantSink;
+import io.ontomato.dataengine.service.agent.AgentHttpException;
 import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
+import io.ontomato.dataengine.service.identity.AgentExecutionIdentity;
+import io.ontomato.dataengine.service.identity.UserCredentials;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * Activation is the moment a process becomes able to convey authority, so these cases fix what may and
@@ -44,20 +54,28 @@ class WorkflowServiceImplTest {
 
   private WorkflowDao workflows;
   private ActionDao actions;
-  private WorkflowGrantSink grants;
+  private MemberWorkflowGrantSink grants;
   private AdminService admin;
   private WorkflowMetricGenerator metricGenerator;
+  private MemberSubjectDirectory subjects;
+  private AgentExecutionIdentity executionIdentity;
+  private UserCredentials userCredentials;
   private WorkflowServiceImpl service;
 
   @BeforeEach
   void setUp() {
     workflows = mock(WorkflowDao.class);
     actions = mock(ActionDao.class);
-    grants = mock(WorkflowGrantSink.class);
+    grants = mock(MemberWorkflowGrantSink.class);
     admin = mock(AdminService.class);
     metricGenerator = mock(WorkflowMetricGenerator.class);
+    subjects = mock(MemberSubjectDirectory.class);
+    executionIdentity = mock(AgentExecutionIdentity.class);
+    userCredentials = mock(UserCredentials.class);
+    when(subjects.subjectsInDomain(anyString())).thenReturn(List.of());
     service = new WorkflowServiceImpl(workflows, actions, grants, admin, metricGenerator,
-        org.springframework.transaction.support.TransactionOperations.withoutTransaction(), mock(CapabilityDefinitions.class));
+        org.springframework.transaction.support.TransactionOperations.withoutTransaction(),
+        mock(CapabilityDefinitions.class), subjects, executionIdentity, userCredentials);
     Action local = new Action();
     local.setDomainId(DOMAIN);
     local.setStatus(Action.STATUS_PUBLISHED);
@@ -66,6 +84,58 @@ class WorkflowServiceImplTest {
         .thenReturn(new WorkflowMetricGenerator.Generated(List.of(), List.of()));
     when(admin.getJSONRule(DOMAIN))
         .thenReturn(classRule("workflow_instance", "id", "current_node", "status", "assignee_id"));
+  }
+
+  @ParameterizedTest
+  @CsvSource({
+      "service,actor", "service,itemOwner", "service,outcomeOwner",
+      "agent,actor", "agent,itemOwner", "agent,outcomeOwner"
+  })
+  void activationRefusesUnsupportedBackgroundIdentities(String performer, String identity) {
+    var draft = draftWithExecutionIdentity(performer, identity);
+    when(workflows.queryByIdForUpdate("w1", DOMAIN)).thenReturn(draft);
+
+    var refused = assertThrows(IllegalArgumentException.class, () -> service.activate("w1", DOMAIN, "U1"));
+
+    assertEquals("step 1: To write back as the approver, put the write-back action on the approval node. "
+        + "Service and Agent nodes must use the requester, trigger executor, system, or a declared execution principal.",
+        refused.getMessage());
+    verify(workflows, never()).publishVersion(any());
+  }
+
+  @ParameterizedTest
+  @CsvSource({
+      "human,actor",
+      "service,requester", "service,triggerExecutor", "service,system", "service,principal",
+      "agent,requester", "agent,triggerExecutor", "agent,system", "agent,principal"
+  })
+  void activationAllowsSupportedExecutionIdentities(String performer, String identity) {
+    Object configured = identity;
+    if ("principal".equals(identity)) {
+      configured = JSONObject.of("kind", "principal", "id", "u-executor");
+      var member = mock(User.class);
+      when(member.getId()).thenReturn("u-executor");
+      when(executionIdentity.requireTarget(DOMAIN, "u-executor")).thenReturn(member);
+    }
+    var draft = draftWithExecutionIdentity(performer, configured);
+    when(workflows.queryByIdForUpdate("w1", DOMAIN)).thenReturn(draft);
+    when(workflows.publishVersion(draft)).thenReturn(1);
+
+    var activated = service.activate("w1", DOMAIN, "U1");
+
+    assertEquals(Workflow.STATUS_ACTIVE, activated.getStatus());
+    verify(workflows).publishVersion(draft);
+  }
+
+  private static Workflow draftWithExecutionIdentity(String performer, Object identity) {
+    var definition = JSONObject.of("nodes", JSONArray.of(JSONObject.of(
+        "id", "write-back", "name", "Write back", "capability", "action:approve",
+        "performer", performer, "executionIdentity", identity,
+        "authorization", JSONObject.of("roleCode", "LEADER", "scope", "all"))));
+    var draft = workflow();
+    draft.setDefinition(definition);
+    draft.setSteps(ReflectionTestUtils.invokeMethod(WorkflowDao.class, "parseDefinitionSteps", definition));
+    return draft;
   }
 
   @Test
@@ -81,9 +151,22 @@ class WorkflowServiceImplTest {
     assertEquals(Workflow.STATUS_ACTIVE, activated.getStatus());
     assertEquals(1, activated.getVersion());
     verify(workflows).publishVersion(workflow);
-    verify(grants).grant(DOMAIN, "w1", "LEADER", CapabilityGrantLookup.ACTION, "approve", 1, 1, GrantScope.ALL);
-    verify(grants).grant(DOMAIN, "w1", "FINANCE", CapabilityGrantLookup.ACTION, "pay", 1, 2, GrantScope.ALL);
+    verify(grants).grant(DOMAIN, "w1", "LEADER", MemberCapabilityGrantLookup.ACTION, "approve", 1, 1, GrantScope.ALL);
+    verify(grants).grant(DOMAIN, "w1", "FINANCE", MemberCapabilityGrantLookup.ACTION, "pay", 1, 2, GrantScope.ALL);
     verify(workflows).appendEvent(workflow, Workflow.EVENT_ACTIVATED, "U1");
+  }
+
+  @Test
+  void activationTreatsTimerAsControlCapabilityWithoutGrantingAnAction() {
+    Workflow workflow = workflow(step(1, "SYSTEM", "wait:timer"));
+    when(workflows.queryByIdForUpdate("w1", DOMAIN)).thenReturn(workflow);
+    when(workflows.publishVersion(workflow)).thenReturn(1);
+
+    Workflow activated = service.activate("w1", DOMAIN, "U1");
+
+    assertEquals(Workflow.STATUS_ACTIVE, activated.getStatus());
+    verify(grants, never()).grant(anyString(), anyString(), anyString(), anyString(), anyString(),
+        anyInt(), any(), any());
   }
 
   @Test
@@ -116,7 +199,7 @@ class WorkflowServiceImplTest {
     Workflow activated = service.activate("w1", DOMAIN, "U1");
 
     assertEquals(2, activated.getVersion());
-    verify(grants).grant(DOMAIN, "w1", "LEADER", CapabilityGrantLookup.ACTION, "approve", 2, 1, GrantScope.ALL);
+    verify(grants).grant(DOMAIN, "w1", "LEADER", MemberCapabilityGrantLookup.ACTION, "approve", 2, 1, GrantScope.ALL);
     verify(grants, never()).grant(anyString(), anyString(), anyString(), anyString(), anyString(), eq(1), any(), any());
   }
 
@@ -169,6 +252,61 @@ class WorkflowServiceImplTest {
     var refused = assertThrows(IllegalArgumentException.class, () -> service.activate("w1", DOMAIN, "U1"));
 
     assertTrue(refused.getMessage().contains("metricRevision"), refused.getMessage());
+  }
+
+  @Test
+  void anAgentActorPolicyRequiresExecutionPrincipalAndPreparesItsCredentialOnActivate() {
+    WorkflowStep missingPrincipal = step(1, "LEADER", "approve");
+    StepActorPolicy agentPolicy = new StepActorPolicy();
+    agentPolicy.setMode(StepActorPolicy.MODE_AGENT);
+    agentPolicy.setAgentId("agent-1");
+    missingPrincipal.setActorPolicy(agentPolicy);
+    Workflow withoutPrincipal = workflow(missingPrincipal);
+    when(workflows.queryByIdForUpdate("w1", DOMAIN)).thenReturn(withoutPrincipal);
+
+    var refused = assertThrows(IllegalArgumentException.class, () -> service.activate("w1", DOMAIN, "U1"));
+    assertTrue(refused.getMessage().contains("executionPrincipalId"), refused.getMessage());
+
+    agentPolicy.setExecutionPrincipalId("alice-login");
+    User alice = testUser("u-alice", "alice-login", DOMAIN);
+    when(subjects.subjectsInDomain(DOMAIN))
+        .thenReturn(List.of(new MemberSubjectDirectory.Subject("u-alice", "alice-login", "Alice", java.util.Set.of())));
+    when(executionIdentity.requireTarget(DOMAIN, "u-alice")).thenReturn(alice);
+    when(workflows.publishVersion(withoutPrincipal)).thenReturn(1);
+
+    service.activate("w1", DOMAIN, "U1");
+
+    verify(executionIdentity).requireTarget(DOMAIN, "u-alice");
+    verify(userCredentials).prepareForExecutionSetting(alice);
+  }
+
+  @Test
+  void activationRefusesDisabledExecutionPrincipal() {
+    WorkflowStep configured = step(1, "LEADER", "approve");
+    StepActorPolicy rule = new StepActorPolicy();
+    rule.setMode(StepActorPolicy.MODE_RULE);
+    rule.setMetricViewId("metric-1");
+    rule.setMetricRevision("1");
+    rule.setExecutionPrincipalId("ghost");
+    configured.setActorPolicy(rule);
+    Workflow workflow = workflow(configured);
+    when(workflows.queryByIdForUpdate("w1", DOMAIN)).thenReturn(workflow);
+    when(executionIdentity.requireTarget(DOMAIN, "ghost"))
+        .thenThrow(new AgentHttpException(403, "EXECUTION_USER_INVALID", "disabled"));
+
+    var refused = assertThrows(IllegalArgumentException.class, () -> service.activate("w1", DOMAIN, "U1"));
+    assertTrue(refused.getMessage().contains("enabled domain member"), refused.getMessage());
+    verify(userCredentials, never()).prepareForExecutionSetting(any());
+  }
+
+  private static User testUser(String id, String loginCode, String domainId) {
+    return new User() {
+      @Override public String getId() { return id; }
+      @Override public String getLoginCode() { return loginCode; }
+      @Override public String getUserName() { return loginCode; }
+      @Override public boolean isEnable() { return true; }
+      @Override public String getDomainId() { return domainId; }
+    };
   }
 
   @Test
@@ -370,6 +508,23 @@ class WorkflowServiceImplTest {
     assertTrue(activated.getActivationNotes().get(0).contains("boom"), activated.getActivationNotes().toString());
   }
 
+  @Test
+  void aGenerationFailureWithoutMessageStillRecordsNonBlankActivationNote() {
+    Workflow workflow = workflow(step(1, "LEADER", "approve"));
+    when(workflows.queryByIdForUpdate("w1", DOMAIN)).thenReturn(workflow);
+    when(workflows.publishVersion(workflow)).thenReturn(1);
+    when(metricGenerator.generate(any())).thenThrow(new IllegalStateException());
+
+    Workflow activated = service.activate("w1", DOMAIN, "U1");
+
+    assertEquals(Workflow.STATUS_ACTIVE, activated.getStatus());
+    assertEquals(1, activated.getActivationNotes().size());
+    assertTrue(activated.getActivationNotes().get(0).contains("IllegalStateException"),
+        activated.getActivationNotes().toString());
+    assertTrue(!activated.getActivationNotes().get(0).contains("null"),
+        activated.getActivationNotes().toString());
+  }
+
   private static RunContract contract(
       String className, String stepField, String statusField, List<String> open) {
     RunContract contract = new RunContract();
@@ -446,7 +601,7 @@ class WorkflowServiceImplTest {
     when(workflows.queryByIdForUpdate("w1", DOMAIN)).thenReturn(workflow);
     when(workflows.publishVersion(workflow)).thenReturn(1);
     service.activate("w1", DOMAIN, "reviewer");
-    verify(grants).grant(DOMAIN, "w1", "LEADER", CapabilityGrantLookup.ACTION, "approve", 1, 1,
+    verify(grants).grant(DOMAIN, "w1", "LEADER", MemberCapabilityGrantLookup.ACTION, "approve", 1, 1,
         new GrantScope(GrantScope.Kind.self_organization, "Report", "department"));
   }
 

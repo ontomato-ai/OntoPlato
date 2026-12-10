@@ -1,116 +1,129 @@
-# OntoPlato
+<p align="center">
+  <img src="apps/workbench/web/public/ontoplato-mark.svg" alt="OntoPlato" width="96">
+</p>
 
-[English](README.md) | [简体中文](README.zh-CN.md)
+<h1 align="center">OntoPlato</h1>
 
-OntoPlato 是基于开源本体底座 [Ontomato](https://github.com/ontomato-ai/Ontomato) 构建的开源企业级本体平台发行版，在 Ontomato 核心之上扩展了多域身份与 RBAC/ABAC 权限治理、组织数据范围、统一认证插件体系、企业级数据适配器、流程执行引擎（Praxis）与 OntoPlato 工作台发行套件。
+<p align="center">
+  <b>一套企业本体，让智能体可问数、可办事、守权限。</b>
+</p>
 
-## 快速开始
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Modified%20Apache%202.0-0aaeb2" alt="License: Modified Apache 2.0"></a>
+  <a href="https://github.com/ontomato-ai/OntoPlato/tags"><img src="https://img.shields.io/github/v/tag/ontomato-ai/OntoPlato?include_prereleases&label=version&color=0869ed" alt="Version"></a>
+  <a href="docs/zh/deployment/install.md"><img src="https://img.shields.io/badge/docker-amd64%20%7C%20arm64-28bd70" alt="Docker: amd64 | arm64"></a>
+</p>
 
-宿主机需提前安装 **Docker 26+**（含 Docker Compose v2 插件）、**Python 3.8+** 和 `openssl`。
+<p align="center">
+  <a href="README.md">English</a> ·
+  <a href="README.zh-CN.md">简体中文</a>
+</p>
 
-**1. 克隆仓库并初始化 `.env`**（自动识别本机架构为 `amd64` 或 `arm64`，并随机生成数据库密码与模型运行令牌）：
+<p align="center">
+  <a href="#快速上手">快速上手</a> ·
+  <a href="#主要能力">主要能力</a> ·
+  <a href="#系统架构">系统架构</a> ·
+  <a href="docs/zh/README.md">中文文档</a>
+</p>
 
-```bash
-git clone https://github.com/ontomato-ai/OntoPlato.git
-cd OntoPlato/deploy
-cp .env.example .env
-cat >> .env <<EOF
-ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
-ONTOMATO_VERSION=5.0.0-preview
-POSTGRES_PASSWORD=$(openssl rand -hex 16)
-ONTOMATO_MODEL_RUNTIME_TOKEN=$(openssl rand -hex 24)
-EOF
-```
+**OntoPlato** 是开源的企业级本体（语义层）与智能体平台。它将现有数据源中的业务对象、指标口径、业务动作和访问策略组织为统一模型，让人、智能体与应用在同一套业务语义和权限下协作。
 
-**2. 在 `.env` 末尾补充访问地址与初始超管密码**（编辑 `.env` 并填入你自己的服务器地址与强密码）：
+适合希望将 AI 接入企业数据与业务操作的研发团队、实施团队和业务应用构建者。平台提供从理解数据、核对答案到受控执行和应用交付的共同基础。
 
-```dotenv
-PUBLIC_HOST=你的服务器IP或域名
-ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD=你设置的初始超管密码
-```
+## 为什么选择 OntoPlato
 
-**3. 生成服务内部密钥、拉取镜像、执行沙箱预检并启动：**
+- **统一业务语义**：在已有数据源之上定义对象、关系和业务知识，复用指标与动作，减少不同入口各自解释数据、重复实现口径的问题。
+- **答案有据可查**：复用已发布指标，或由取数员提交 DSL / Python 配方，经过正式重跑后交付数据集和执行回执，便于核对来源、范围和计算逻辑。
+- **权限由服务端执行**：按业务域组织资产，统一裁决管理操作、入口与对象访问、行列数据权限。智能体和外部接口同样受约束。
+- **业务能力可持续复用**：将本体与计算逻辑用于对话、对象详情、仪表盘和应用，通过技能、SDK、插件和 MCP 扩展。
 
-```bash
-python3 prepare-env.py .env
-docker compose pull
-python3 prepare-env.py .env --sandbox-preflight
-docker compose up -d --wait
-```
+## 快速上手
 
-- `ARCH` 应与服务器架构一致（`amd64` 或 `arm64`，第 1 步命令已自动识别）。
-- `5.0.0-preview` 为预览标签，其镜像内容会随问题修复持续更新。
-- PostgreSQL（`pgvector/pgvector:pg18`）与可选自动更新 Watchtower（`nickfedor/watchtower:1.23.1`）默认使用 Docker Hub 上游官方镜像（应用镜像默认来自 `ghcr.io/ontomato-ai`）；国内网络如拉不动，请自行配置 Docker 镜像加速或在 `.env` 中覆盖 `POSTGRES_IMAGE` / `WATCHTOWER_IMAGE`。
-- `docker compose up -d --wait` 返回后，请等待约 **30 秒** 再打开浏览器（前约 10 秒工作台尚在启动，网关可能短暂返回 `502`）。
-- 浏览器访问 `http://<PUBLIC_HOST>:3000`，使用账号 `superAdmin` 及第 2 步设置的初始超管密码登录。
+**首次使用建议按“部署实例 → 准备业务域 → 体验完整业务问题”的顺序进行。** 已有可用实例和示例域时，可直接进入第 3 步。
 
-### 首次初始化指引
+| 步骤 | 入口 | 完成后你将获得 |
+| --- | --- | --- |
+| 1. 启动平台 | [安装 OntoPlato](docs/zh/deployment/install.md) | 部署 Docker Compose 服务，完成首次登录并创建独立业务域 |
+| 2. 准备数据与模型 | [配置 OntoPlato](docs/zh/deployment/configuration.md) | 为业务域配置模型和数据源；初次体验也可按下一步教程安装虚构示例数据 |
+| 3. 体验核心设计 | [平台入门体验](docs/zh/manufacturing-demo.md) | 围绕一个业务问题，理解本体、证据追溯、能力复用与权限治理，并保存可再次使用的业务入口 |
 
-新装的系统是空的，登录后的基本步骤如下：
+入门教程提供可复现的制造经营示例及管理员准备步骤，不要求你先接入真实业务数据。示例数据全部虚构；模型服务需要自行配置，模型调用可能产生费用。
 
-1. 使用 `superAdmin` 登录，在 **超管控制台 → 域 → 新建域** 创建第一个业务域并设置域管理员账号与密码。
-2. 退出超管，改用刚创建的域管理员账号登录；在 **系统设置 → 模型 → 服务商和模型** 添加模型服务商与模型，再到 **模型用途** 同时选定**域默认对话模型**和**域向量模型**（两项均需选定才能保存；如所用对话服务商不提供向量模型，请另配一个提供向量模型的服务商）。
-3. 进行业务问数前，还需连接数据源并完成本体建模。详见[配置参考](docs/zh/deployment/configuration.md#configure-a-running-domain)、[模型与数据](docs/zh/capabilities/model-and-data.md)与[快速入门](docs/zh/quickstart.md)。
+如果你的目标不同，可直接选择对应路径：
 
-### 可选外部数据适配器插件
+- **已有业务域，验证外部 Agent 接入**：按[连接与首次查询](docs/zh/quickstart.md)使用 `ontoplato-query` 验证结构和只读查询。
+- **准备参与源码开发**：按[本地开发与构建](docs/zh/deployment/development.md)启动开发环境，并阅读[贡献指南](CONTRIBUTING.md)。
+- **维护或升级现有部署**：阅读[运维](docs/zh/deployment/operations.md)和[版本说明](docs/zh/release-notes/5.0.md)。
 
-OntoPlato 内置开放数据源适配器，并支持通过标准 Java SPI 加载外部数据适配器插件，无需改动公开镜像。如需接入自定义或第三方数据源，将插件子目录（含插件 JAR 与对应的厂商 JDBC 驱动 JAR）放入 `deploy/backend_data/adapters/`（容器内路径 `/deploy/adapters/`），然后重启数据引擎即可：
+## 主要能力
 
-```bash
-docker compose restart datarag
-```
+| 能力 | 用途 | 文档 |
+| --- | --- | --- |
+| 本体与数据接入 | 定义对象、属性、关系与业务知识，映射现有数据源 | [模型与数据](docs/zh/capabilities/model-and-data.md) |
+| 问数与指标 | 自然语言查询、正式数据集、指标复用与候选审核 | [查询与指标](docs/zh/capabilities/query-and-metrics.md) |
+| 动作与流程 | 受控业务写入、工作流与定时任务 | [动作与工作流](docs/zh/capabilities/actions-and-workflows.md) |
+| 权限治理 | 域隔离、角色、入口授权与行列数据权限 | [身份与访问](docs/zh/capabilities/identity-and-access.md) |
+| 应用与工作台 | 个人工作台、仪表盘、面板和业务应用 | [应用与工作台](docs/zh/capabilities/apps-and-workbench.md) |
+| 对象详情 | 围绕单个业务对象组合属性、关联、指标与动作 | [可配置对象视图](docs/zh/capabilities/object-views.md) |
+| 智能体与技能 | 配置智能体、委派范围、领域技能与 MCP 工具 | [智能体与技能](docs/zh/capabilities/agents-and-skills.md) |
 
-目录规范、类加载隔离与插件接口版本规则见[数据适配器插件](docs/zh/capabilities/data-adapter-plugins.md)；达梦、IBM DB2、Oracle 等官方外部适配器见公开插件仓 [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins)。
+<a id="工作原理"></a>
+<a id="一个例子从本体定义到受权取数"></a>
 
-## Agent 技能
+## 系统架构
 
-OntoPlato 将全部 **20 个内置 `ontoplato-*` 技能**统一维护在仓根 [`skills/`](skills/README.md)（`skills/zh/` 与 `skills/en/`），平台内智能体与外部 Agent 共用完全同一份技能源（外部执行技能脚本需 **Node.js 24+**）：
+每个业务域以事实、能力、治理和产品四层组织资产：事实描述对象与关系，能力定义计算与操作，治理约束访问，产品提供人和智能体使用这些能力的入口。下图展示对应的运行时服务分工。
 
-- **安装中文版技能**：
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.svg">
+    <img src="docs/assets/architecture-light.svg" alt="OntoPlato 运行时服务与调用架构" width="960">
+  </picture>
+</p>
 
-```bash
-npx skills add https://github.com/ontomato-ai/OntoPlato/tree/main/skills/zh --skill <ontoplato-*>
-```
+| 服务 | 职责 |
+| --- | --- |
+| `gateway` | 统一网络入口与请求路由 |
+| `workbench` | 浏览器工作台、会话入口、面板、应用与交互资产 |
+| `data-engine` | 本体、数据访问、权限裁决、正式重跑与任务触发 |
+| `agent-runtime` | 智能体运行、隔离沙箱、模型调用、会话与文件产物 |
+| `praxis`（可选） | 工作流实例推进与执行事件记录 |
 
-- **安装英文版技能**：
+数据查询由本体服务统一执行权限裁决：智能体可复用已发布指标，或提交最终配方进行正式重跑，交付数据集与执行回执。业务写入按目标、权限、执行条件及相应确认流程处理。执行回执用于核对取数过程，异步质检评估配方与问题的匹配情况；模型撰写的业务结论仍需核读。
 
-```bash
-npx skills add https://github.com/ontomato-ai/OntoPlato/tree/main/skills/en --skill <ontoplato-*>
-```
+标准部署为单机 Docker Compose，支持 `amd64` 与 `arm64`，使用 PostgreSQL 18 与 `pgvector`。四个核心应用服务及数据库可先启动，模型、业务数据源和扩展按需配置。`agent-runtime` 当前采用单实例架构；工作流执行需启用可选的 Praxis，现有流程能力与限制见对应指南。
 
-例如安装 `ontoplato-query`、`ontoplato-analyst`、`ontoplato-model-builder`、`ontoplato-app-builder`、`ontoplato-workflow-admin` 或 `ontoplato-permission`。也可以直接在运行实例的 **本体管理器 → 能力层 → 技能** 页面浏览全部 20 个内置技能并导出完整技能 ZIP（需要离线渲染 PPT 等完整运行依赖时推荐使用）。完整技能清单与使用说明见 [`skills/README.md`](skills/README.md)。
+生产或稳定测试部署请使用与源码标签配对的固定镜像版本。`latest`、`rc`、`dev` 为滚动通道，分别对应正式发布、发布候选与日常开发。服务通信、数据归属及本体分层详见[系统架构](docs/zh/architecture.md)，部署要求详见[安装指南](docs/zh/deployment/install.md)。
 
-## 文档导航
+<a id="agent-技能"></a>
 
-面向运维人员与 AI Agent 的完整中英文文档维护在 [`docs/`](docs/README.md)：
+## 扩展与集成
 
-- [简体中文文档](docs/zh/README.md) — [快速开始](docs/zh/quickstart.md) · [系统架构](docs/zh/architecture.md) · [安装部署](docs/zh/deployment/install.md) · [配置参考](docs/zh/deployment/configuration.md) · [运维与更新](docs/zh/deployment/operations.md)
-- [English Documentation](docs/en/README.md) — [Quick Start](docs/en/quickstart.md) · [Architecture](docs/en/architecture.md) · [Installation](docs/en/deployment/install.md) · [Configuration](docs/en/deployment/configuration.md) · [Operations](docs/en/deployment/operations.md)
+- **Agent Skills**：平台内智能体与外部 Agent 复用同一套双语技能。优先从运行实例导出版本匹配的完整技能包；目录与安装说明见[技能目录](skills/README.md)。
+- **API 与 MCP**：让外部智能体和系统在域身份与权限约束下调用平台能力，见[接入接口](docs/zh/reference/interfaces.md)。
+- **数据适配器**：内置关系型、文档、搜索和图数据库适配器，也可通过 Java SPI 扩展。各适配器的查询、写回和多源能力存在差异，见[数据适配器插件](docs/zh/capabilities/data-adapter-plugins.md)。
+- **身份集成**：通过身份插件对接外部账密认证、单点登录与目录同步，见[身份插件指南](docs/zh/identity-plugins/development-and-install.md)。官方扩展维护在[插件仓库](https://github.com/ontomato-ai/ontoplato-plugins)。
 
-## 仓库目录结构
+## 文档索引
 
-OntoPlato 为按职能组织的单一仓库（核心底座的早期提交历史保留在 [`ontomato-ai/Ontomato`](https://github.com/ontomato-ai/Ontomato)）：
+[中文文档](docs/zh/README.md)与[English documentation](docs/en/README.md)提供按任务组织的操作指南与接口参考。
 
-- `apps/` — 最终应用入口（`workbench`、`data-engine`、`agent-runtime`、`gateway`、`praxis`）
-- `packages/` — 共享的 TypeScript、Vue 与 Java 代码包（`workbench-server`、`agent-runtime`、`data-engine-core`、含 `m3` 在内的 `data-adapters/*`、`apps-sdk`、`contracts`、`platform-auth`、`skill-scripts` 及 UI 组件包等）。平台支持通过 HTTP 契约接入外部身份插件（见[`docs/zh/identity-plugins/contract-v1.md`](docs/zh/identity-plugins/contract-v1.md)）及通过 Java SPI 接入外部数据适配器插件（见[`docs/zh/capabilities/data-adapter-plugins.md`](docs/zh/capabilities/data-adapter-plugins.md)）；官方身份插件目前不随开源版提供。
-- `applications/` — 内置应用源文件（`data-agent`）
-- `skills/` — 统一内置技能目录（`skills/zh/` 与 `skills/en/`，20 个 `ontoplato-*` 技能对内对外同源；见 [`skills/README.md`](skills/README.md)）
-- `deploy/` — Docker Compose 编排文件、环境变量模板、初始化 SQL、密钥与沙箱预检脚本及插件示例（见 [`deploy/README.md`](deploy/README.md)）
-- `docker/` 与 `dev/` — 容器镜像构建 Dockerfile 与本地开发 Compose 编排
-- `docs/` — 平台能力、部署、配置、插件契约与接口文档
-- `Makefile` — 仓根镜像构建入口（`make build`、`workbench`、`data-engine`、`agent-runtime`、`gateway`、`praxis`）
+| 目标 | 入口 |
+| --- | --- |
+| 理解产品并完成首次体验 | [平台入门体验](docs/zh/manufacturing-demo.md) |
+| 理解架构与设计边界 | [系统架构](docs/zh/architecture.md) |
+| 部署、配置与日常维护 | [安装](docs/zh/deployment/install.md) · [配置](docs/zh/deployment/configuration.md) · [运维](docs/zh/deployment/operations.md) |
+| 开发、构建与发布 | [本地开发](docs/zh/deployment/development.md) · [构建与发布](docs/zh/deployment/build-and-release.md) |
 
-## 本地构建与开发
+## 参与贡献
 
-克隆本仓库后直接在仓根执行依赖安装、测试与构建：
+- **问答、想法、缺陷反馈与功能建议**：[GitHub Issues](https://github.com/ontomato-ai/OntoPlato/issues)
+- **贡献流程、测试规范与贡献者条款**：[`CONTRIBUTING.md`](CONTRIBUTING.md)
+- **本地开发与容器镜像构建**：[本地开发与构建](docs/zh/deployment/development.md) · [构建与发布](docs/zh/deployment/build-and-release.md)
 
-```bash
-pnpm install --frozen-lockfile
-pnpm typecheck
-pnpm test
-```
+## 安全
 
-在仓库根目录执行 `make build`（或单服务目标 `make workbench`、`make data-engine` 等）即可本地构建容器镜像。应用镜像默认发布在 GHCR `ghcr.io/ontomato-ai/ontoplato-*`（可通过 `IMAGE_REGISTRY` 覆盖）。详见[`docs/zh/deployment/build-and-release.md`](docs/zh/deployment/build-and-release.md)。
+请勿在公开的 Issue、讨论区或 Pull Request 中报告安全漏洞。请按 [`SECURITY.md`](SECURITY.md) 的说明，通过本仓库的 **Security → Report a vulnerability** 页面私下提交。
 
 ## 开源协议
 

@@ -14,6 +14,7 @@
   .ops-test-page {
     display: flex;
     flex: 1 1 auto;
+    box-sizing: border-box;
     width: 100%;
     height: 100%;
     min-width: 0;
@@ -295,11 +296,6 @@
     color: var(--sdk-color-danger);
   }
 
-  .ops-test-progress-dock {
-    height: var(--pane-dock-space, 0px);
-    flex-shrink: 0;
-  }
-
   .ops-test-drag-handle {
     width: 5px;
     flex-shrink: 0;
@@ -390,9 +386,6 @@
       min-width: 0;
       flex: 0 0 auto;
       overflow: visible;
-    }
-    .ops-test-progress-dock {
-      display: none;
     }
     .ops-test-form-wrap,
     .ops-test-form-slot,
@@ -585,8 +578,6 @@
           ></metric-card>
         </div>
       </section>
-
-      <div class="ops-test-progress-dock" aria-hidden="true"></div>
     </aside>
 
     <div

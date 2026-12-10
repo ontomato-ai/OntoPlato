@@ -37,14 +37,19 @@ it("keeps the reader across a notification wakeup and distinguishes an inherited
   expect(visibilityReader({ ...direct, userRecipient: null })).toBeUndefined();
 });
 
-it("issues a callback only for the same host's directly admitted human run with a live bound view", () => {
+it("issues a callback for any run in the same user's bound conversation while the view is online", () => {
   vi.stubEnv("AGENT_RUNTIME_SERVICE_TOKEN", "presentation-test-only");
   const view = new AbortController();
   const binding = { viewId: "44444444-4444-4444-8444-444444444444" };
   openPresentationView("workbench", owner, binding.viewId, () => {}, view.signal);
   const bound = { ...direct, presentationBinding: binding };
-  const issue = (body: AgentPrepareRequest, host: "workbench" | "observe" = "workbench") =>
-    presentationCallback(host, body, owner, { token: "fixture" }, Date.now() + 60_000);
+  const followUpRunId = "33333333-3333-4333-8333-333333333333";
+  const answer = {
+    role: "notification", kind: "agent-answer", source: { kind: "user" },
+    replyTo: "55555555-5555-4555-8555-555555555555", selectedOption: 1, content: "Confirm", timestamp: 3,
+  } as const;
+  const issue = (body: AgentPrepareRequest, host: "workbench" = "workbench") =>
+    presentationCallback(host, body, owner, { token: "fixture" });
 
   try {
     expect(issue(bound)?.url).toContain(`/runs/${runId}/presentation-call/${binding.viewId}`);
@@ -52,33 +57,61 @@ it("issues a callback only for the same host's directly admitted human run with 
     expect(isLivePresentationEligibleRun({
       host: "workbench",
       owner,
-      runId,
       sessionId: session.sessionId,
       channel: bound,
     })).toBe(true);
     expect(isLivePresentationEligibleRun({
       host: "workbench",
       owner,
-      runId,
       sessionId: session.sessionId,
       channel: { ...bound, authority: { classNames: [], executionKind: "preview" } },
     })).toBe(true);
+
+    // Follow-up runs in the same conversation (confirmation answers and delegated result wakeups) share the unified check.
+    expect(issue({ ...bound, runId: followUpRunId, input: answer })?.url)
+      .toContain(`/runs/${followUpRunId}/presentation-call/${binding.viewId}`);
+    expect(hasActivePresentationForRun("workbench", owner, followUpRunId)).toBe(true);
+    expect(issue({ ...bound, runId: followUpRunId, input: notification })?.url)
+      .toContain(`/runs/${followUpRunId}/presentation-call/${binding.viewId}`);
+
+    // Missing binding, delegated runs, non-user/unattended runs, mismatched actors, steer, and other hosts are refused.
     expect(issue(direct)).toBeUndefined();
     expect(issue({ ...bound, requestedBy: direct.root })).toBeUndefined();
-    expect(issue({ ...bound, input: notification })).toBeUndefined();
+    expect(issue({ ...bound, userRecipient: null })).toBeUndefined();
+    expect(issue({ ...bound, userRecipient: { session, actor: { id: "99999999-9999-4999-8999-999999999999", domainId: owner.domainId } } })).toBeUndefined();
     expect(issue({ ...bound, mode: "steer" })).toBeUndefined();
-    expect(issue({ ...bound, runId: "33333333-3333-4333-8333-333333333333" })).toBeUndefined();
-    const observe = { ...session, providerId: "observe" };
+    const ontology = { ...session, providerId: "ontology" };
     expect(issue({
-      ...bound, agent: { ...bound.agent, providerId: "observe" },
-      root: { session: observe, runId }, userRecipient: { session: observe, actor },
-    }, "observe")).toBeUndefined();
+      ...bound, agent: { ...bound.agent, providerId: "ontology" },
+      root: { session: ontology, runId }, userRecipient: { session: ontology, actor },
+    }, "workbench")).toBeUndefined();
+
+    // Binding stays active past 10 minutes while the run lives; releasePresentationRun clears it immediately.
+    vi.useFakeTimers();
+    try {
+      vi.advanceTimersByTime(15 * 60_000);
+      expect(hasActivePresentationForRun("workbench", owner, runId)).toBe(true);
+      expect(hasActivePresentationForRun("workbench", owner, followUpRunId)).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+
+    // Closing the view invalidates immediately; reconnecting the same viewId restores availability.
     view.abort();
     expect(hasActivePresentationForRun("workbench", owner, runId)).toBe(false);
+    expect(hasActivePresentationForRun("workbench", owner, followUpRunId)).toBe(false);
     expect(issue(bound)).toBeUndefined();
+    expect(issue({ ...bound, runId: followUpRunId, input: answer })).toBeUndefined();
+
+    const reconnected = new AbortController();
+    openPresentationView("workbench", owner, binding.viewId, () => {}, reconnected.signal);
+    expect(issue({ ...bound, runId: followUpRunId, input: answer })?.url)
+      .toContain(`/runs/${followUpRunId}/presentation-call/${binding.viewId}`);
+    reconnected.abort();
   } finally {
     view.abort();
     releasePresentationRun("workbench", owner, runId);
+    releasePresentationRun("workbench", owner, followUpRunId);
     vi.unstubAllEnvs();
   }
 });
@@ -447,7 +480,7 @@ it.each([
   const request = (toolCallId: string, input: Parameters<typeof requestPresentation>[3]["input"]) =>
     requestPresentation(service, "workbench", owner, { viewId, sessionId: session.sessionId, runId, toolCallId, input }, view.signal);
   const bind = (presentationBinding: AgentPrepareRequest["presentationBinding"]) =>
-    presentationCallback("workbench", { ...direct, presentationBinding }, owner, { token: "fixture" }, Date.now() + 60_000);
+    presentationCallback("workbench", { ...direct, presentationBinding }, owner, { token: "fixture" });
 
   try {
     expect(bind({ viewId, initialPage })).toBeDefined();
@@ -704,5 +737,165 @@ it("rejects fill_form and page_action without prior observation and auto-injects
     ]);
   } finally {
     view.abort();
+  }
+});
+
+it("strips internal binding tokens from compact receipts while keeping formRevisions un-advanced on drift until observe_display", async () => {
+  const view = new AbortController();
+  const binding = { viewId: "77777777-7777-4777-8777-777777777777" };
+  const driftRunId = "88888888-8888-4888-8888-888888888888";
+  const receivedFrames: PresentationFrame["target"][] = [];
+  let step = 0;
+
+  const pageMeta = (rev: string) => ({
+    kind: "page" as const,
+    url: "/ontology/metric-views/new",
+    label: "Metric View",
+    selection: [],
+    pageInstanceId: "page-rev-1",
+    panelInstanceId: "panel-rev-1",
+    memberInstances: { detail: "m-1" },
+    entryInstances: { "form.save": "form-rev-1" },
+    formRevisions: { form: rev },
+  });
+
+  const connectionId = openPresentationView("workbench", owner, binding.viewId, (frame) => {
+    if (frame.type !== "presentation") return;
+    receivedFrames.push(frame.target);
+    step += 1;
+    const observedAt = new Date().toISOString();
+    if (frame.target.kind === "observe") {
+      const rev = step === 1 ? "form-rev-1:1" : "form-rev-1:3";
+      receivePresentation("workbench", owner, session.sessionId, driftRunId, {
+        connectionId,
+        toolCallId: frame.toolCallId,
+        result: {
+          status: "observed",
+          reason: "current_display",
+          current: {
+            known: true,
+            observedAt,
+            placement: "side",
+            target: {
+              ...pageMeta(rev),
+              forms: [{ member: "form", formInstanceId: "form-rev-1", dirty: true, values: { name: "Latest" } }],
+            },
+            load: { status: "ready" },
+          },
+        },
+      });
+      return;
+    }
+    if (frame.target.kind === "fill_form") {
+      receivePresentation("workbench", owner, session.sessionId, driftRunId, {
+        connectionId,
+        toolCallId: frame.toolCallId,
+        result: {
+          status: "filled",
+          reason: "form_updated",
+          member: "form",
+          filledFields: ["/description"],
+          reobserveRequired: true,
+          drift: {
+            reason: "form_modified_externally",
+            forms: ["form"],
+            message: "Form 'form' was modified externally. Call observe_display.",
+          },
+          current: {
+            known: true,
+            observedAt,
+            placement: "side",
+            target: {
+              ...pageMeta("form-rev-1:3"),
+              forms: [{ member: "form", formInstanceId: "form-rev-1", dirty: true, dirtyFields: ["/description"] }],
+            },
+            load: { status: "ready" },
+          },
+        },
+      });
+      return;
+    }
+    receivePresentation("workbench", owner, session.sessionId, driftRunId, {
+      connectionId,
+      toolCallId: frame.toolCallId,
+      result: {
+        status: "not_executed",
+        reason: "stale",
+        operation: "form.save",
+        reobserveRequired: true,
+        drift: {
+          reason: "form_modified_externally",
+          forms: ["form"],
+          message: "Form 'form' was modified externally. Call observe_display.",
+        },
+        current: {
+          known: true,
+          observedAt,
+          placement: "side",
+          target: {
+            ...pageMeta("form-rev-1:3"),
+            forms: [{ member: "form", formInstanceId: "form-rev-1", dirty: true, valuesOmitted: true }],
+          },
+          load: { status: "ready" },
+        },
+      },
+    });
+  }, view.signal);
+
+  const service = {
+    ownRun: vi.fn(async () => {}),
+    resolve: vi.fn(async () => ({ artifact: null })),
+  } as unknown as Parameters<typeof requestPresentation>[0];
+
+  try {
+    // 1. Initial observe_display keeps full shape (pageInstanceId + values) and strips only internal formRevisions.
+    const observed1 = await requestPresentation(
+      service, "workbench", owner,
+      { viewId: binding.viewId, sessionId: session.sessionId, runId: driftRunId, toolCallId: "obs-1", input: { mode: "observe" } },
+      new AbortController().signal,
+    );
+    expect(observed1.current.known && observed1.current.target?.kind === "page").toBe(true);
+    if (observed1.current.known && observed1.current.target?.kind === "page") {
+      expect(observed1.current.target.pageInstanceId).toBe("page-rev-1");
+      expect("formRevisions" in observed1.current.target).toBe(false);
+    }
+
+    // 2. fill_form receives expectedFormRevisions={"form":"form-rev-1:1"}, returns reobserveRequired:true, and strips internal tokens.
+    const filled = await requestPresentation(
+      service, "workbench", owner,
+      { viewId: binding.viewId, sessionId: session.sessionId, runId: driftRunId, toolCallId: "fill-1", input: { mode: "fill_form", member: "form", values: { "/description": "Hi" } } },
+      new AbortController().signal,
+    );
+    expect(receivedFrames[1]).toMatchObject({ expectedFormRevisions: { form: "form-rev-1:1" } });
+    expect(filled).toMatchObject({ status: "filled", reobserveRequired: true });
+    if (filled.current.known && filled.current.target?.kind === "page") {
+      expect("pageInstanceId" in filled.current.target).toBe(false);
+      expect("formRevisions" in filled.current.target).toBe(false);
+      expect("formInstanceId" in (filled.current.target.forms?.[0] ?? {})).toBe(false);
+    }
+
+    // 3. Subsequent page_action WITHOUT observe_display STILL receives pre-drift expectedFormRevisions="form-rev-1:1".
+    await requestPresentation(
+      service, "workbench", owner,
+      { viewId: binding.viewId, sessionId: session.sessionId, runId: driftRunId, toolCallId: "save-1", input: { mode: "page_action", operation: "form.save" } },
+      new AbortController().signal,
+    );
+    expect(receivedFrames[2]).toMatchObject({ expectedFormRevisions: { form: "form-rev-1:1" } });
+
+    // 4. Calling observe_display realigns formRevisions to :3, so the next call receives :3.
+    await requestPresentation(
+      service, "workbench", owner,
+      { viewId: binding.viewId, sessionId: session.sessionId, runId: driftRunId, toolCallId: "obs-2", input: { mode: "observe" } },
+      new AbortController().signal,
+    );
+    await requestPresentation(
+      service, "workbench", owner,
+      { viewId: binding.viewId, sessionId: session.sessionId, runId: driftRunId, toolCallId: "save-2", input: { mode: "page_action", operation: "form.save" } },
+      new AbortController().signal,
+    );
+    expect(receivedFrames[4]).toMatchObject({ expectedFormRevisions: { form: "form-rev-1:3" } });
+  } finally {
+    view.abort();
+    releasePresentationRun("workbench", owner, driftRunId);
   }
 });

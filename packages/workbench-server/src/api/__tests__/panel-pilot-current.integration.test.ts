@@ -23,19 +23,15 @@ import {
 } from "@ontomato/contracts/platform-object-types";
 import { skillEditorAccessRequestSchema } from "@ontomato/contracts/skill-editor-access";
 import { platformScheduleFormSchema, platformTaskListSchema, platformTaskRunSchema, platformTaskSchema, type PlatformTask } from "@ontomato/contracts/platform-schedules";
-import { scheduledTaskPanelMessages, scheduledTaskPanelTextZhCn } from "@ontomato/platform-schedules/panel-text";
 import examples from "../../../../contracts/examples/platform-schedules.json";
 import { writeBundledAppSdkFixture } from "../../__tests__/fixtures/bundled-app-sdk";
 import { mountEntryDependencyOwner } from "../../__tests__/fixtures/entry-dependency-owner";
-import { installContentLayout } from "../../content/layout";
+import { overrideContentPaths } from "../../content/layout";
 import { workbenchApplications } from "../../services/applications/builtins";
-import { configureI18n } from "../../i18n";
-import { en, enLocaleMeta } from "../../i18n/locales/en";
 import { ensureDomainComponentsSchema } from "../../infrastructure/postgres-migrations/20261122-domain-components/schema";
 import { ensureProductPanelsSchema } from "../../infrastructure/postgres-migrations/20261118-product-panels/schema";
 import { mountCurrentProductDecisions, productGrantCheck } from "../../__tests__/fixtures/product-grant-check";
 import { ensureAssistantSchema } from "../../infrastructure/postgres-migrations/20261028-assistant/schema";
-import { ensureOpsDiagnosisSchema } from "../../infrastructure/postgres-migrations/20261029-ops-diagnosis/schema";
 import { ensureAgentExecutionSchema } from "../../infrastructure/postgres-migrations/20261117-agent-execution/schema";
 import { ensureAssistantDefaultPromptSchema } from "../../infrastructure/postgres-migrations/20261105-assistant-default-prompts/schema";
 import { HttpError } from "../../utils/errors";
@@ -316,7 +312,7 @@ const projection = {
 const runIdType = { kind: "scalar", type: "string" } as const;
 const panel = {
   name: "Schedules", description: "", visibility: "domain",
-  content: vuePanelContent("summary", "tasks", "form", "run", "create", "history", "manage", "renew"),
+  content: vuePanelContent("summary", "tasks", "form", "run", "create", "history", "manage"),
   manifest: {
     state: {
       selectedTask: { type: taskType, deepLink: true, external: true, personal: false, default: null },
@@ -329,7 +325,6 @@ const panel = {
       form: { target: { projectionId: "projection-pilot-form" }, inputs: { task: { state: "selectedTask" } } },
       run: { target: { projectionId: "projection-pilot-run" }, inputs: { task: { state: "selectedTask" } } },
       create: { target: { projectionId: "projection-pilot-create-task" }, inputs: { defaultAppId: { state: "app" } } },
-      renew: { target: { projectionId: "projection-pilot-renew-credential" } },
       history: {
         target: { projectionId: "projection-pilot-task-history" },
         inputs: { task: { state: "selectedTask" }, runId: { state: "selectedRunId" } },
@@ -340,25 +335,12 @@ const panel = {
 };
 
 beforeAll(async () => {
-  configureI18n({
-    defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: true,
-    packs: {
-      en: { ...enLocaleMeta, messages: en },
-      "zh-CN": { ...enLocaleMeta, messages: {
-        ...scheduledTaskPanelMessages(scheduledTaskPanelTextZhCn),
-        "assistant.default.knowledge-governance.name": "知识治理",
-        "assistant.skills.unavailable.name": "技能不可用",
-        "assistant.skills.unavailable.reason": "你无法使用此技能。",
-      } },
-    },
-  });
   state.schema = `panel_pilot_${randomUUID().replaceAll("-", "")}`;
   state.pool = new pg.Pool({ connectionString: database });
   await state.pool.query(`CREATE SCHEMA "${state.schema}"`);
   await ensureProductPanelsSchema(state.pool);
   await ensureDomainComponentsSchema(state.pool);
   await ensureAssistantSchema(state.pool);
-  await ensureOpsDiagnosisSchema(state.pool);
   await ensureAssistantDefaultPromptSchema(state.pool);
   await ensureAgentExecutionSchema(state.pool);
   await state.pool.query(
@@ -382,7 +364,7 @@ beforeAll(async () => {
     "---\nname: ontoplato-knowledge-governance\ndescription: Govern business knowledge\n---\n# Knowledge governance\n",
   );
   await writeFile(path.join(enGovDir, "ontoplato.json"), JSON.stringify({ callbacks: ["governance"] }));
-  installContentLayout({
+  overrideContentPaths({
     runtimeRoot: contentRoot, skillsRoot: skillsFixture, knowledgeRoot: contentRoot, runtimeResources: [],
     prompts: [{ from: fileURLToPath(new URL("../../../prompts", import.meta.url)), to: "." }],
   });
@@ -723,11 +705,6 @@ beforeAll(async () => {
       },
     });
   });
-  app.post("/platform/triggers/credential/renew", (req, res) => {
-    expect(req.header("tk")).toBe("pilot-reader");
-    ownerWrites.push("renew");
-    res.sendStatus(204);
-  });
   app.get("/platform/triggers/targets", (req, res) => {
     expect(req.header("tk")).toBe("pilot-reader");
     res.json({ actions: [], workflows: [] });
@@ -756,7 +733,13 @@ beforeAll(async () => {
   app.post("/platform/triggers", (req, res) => {
     expect(req.header("tk")).toBe("pilot-reader");
     expect(req.header("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/);
-    expect(req.body).toMatchObject({ appId: task.appId, content: task.content, title: "New scheduled task" });
+    expect(req.body).toMatchObject({
+      title: "New scheduled task",
+      content: {
+        source: { kind: "schedule" },
+        activation: { kind: "application", id: task.appId, formRevision: task.formRevision, values: task.content },
+      },
+    });
     ownerWrites.push("create");
     res.status(201).json({ ...task, id: createdTaskId, title: req.body.title });
   });
@@ -793,7 +776,10 @@ beforeAll(async () => {
       res.status(409).json({ correlationId: "pilot-conflict", error: { code: "REVISION_CONFLICT", message: "The task changed; reload before editing" } });
       return;
     }
-    expect(req.body.content).toEqual(task.content);
+    expect(req.body.content).toEqual({
+      source: { kind: "schedule" },
+      activation: { kind: "application", id: task.appId, formRevision: task.formRevision, values: task.content },
+    });
     ownerWrites.push("save");
     res.json({ ...task, revision: task.revision + 1 });
   });
@@ -859,16 +845,8 @@ it("registers the packaged schedules panel at startup with the owner form and cr
     expect(receipt).toMatchObject({
       panel: {
         id: "builtin-product-scheduled-tasks",
-        manifest: { members: { newForm: {}, renew: {} } },
+        manifest: { members: { newForm: {} } },
       },
-    });
-    const source = { kind: "registered", applicationId: "schedules", useId: "schedules-tasks" };
-    const applicationRef = { className: "platform:Application", primaryKey: "schedules" };
-    const operations = await request("POST", "product-panels/read", {
-      source, memberPath: [{ member: "renew" }], operations: true, inputs: { application: applicationRef },
-    });
-    expect(await operations.json()).toMatchObject({
-      status: "ready", value: { renewCredential: { kind: "action", effect: "write" } },
     });
   } finally {
     await rm(bundle, { recursive: true, force: true });
@@ -908,15 +886,6 @@ it("reads back stable member keys and named data, and leaves the record intact a
         source: { type: { kind: "PlatformObjectType", id: taskType.objectType } }, read: "createForm", params: { defaultAppId: { input: "defaultAppId" } },
       } },
       operations: { create: { operation: operationRef("triggers.create") } },
-    },
-    "projection-pilot-renew-credential": {
-      ...projection, componentId: "@ontomato/sdk:PanelData", inputs: {}, config: {}, data: {},
-      operations: {
-        renewCredential: {
-          operation: operationRef("triggers.renewCredential"),
-          target: { literal: { className: "platform:Application", primaryKey: "schedules" } },
-        },
-      },
     },
     "projection-pilot-task-history": {
       ...projection, componentId: "@ontomato/sdk:PanelData", config: {}, inputs: { ...projection.inputs, runId: runIdType },
@@ -1050,12 +1019,7 @@ it("reads back stable member keys and named data, and leaves the record intact a
   }, "none")).resolves.toMatchObject({
     outcome: { kind: "refusal", code: "REVISION_CONFLICT", message: "任务已变更，请重新加载后再编辑。" },
   });
-  await expect(dispatchManagement("renew.renewCredential", {
-    kind: "object", objectType: "platform:Application", primaryKey: "schedules",
-  }, {}, "none")).resolves.toMatchObject({
-    outcome: { kind: "success", affected: { objects: [], objectTypes: [taskType.objectType] } },
-  });
-  expect(ownerWrites).toEqual(["save", "runNow", "create", "setEnabled", "delete", "renew"]);
+  expect(ownerWrites).toEqual(["save", "runNow", "create", "setEnabled", "delete"]);
 
   const evidence = process.env.SCHEDULED_TASK_PANEL_HTTP_EVIDENCE;
   if (evidence) {
@@ -1338,20 +1302,20 @@ it("reads agent settings and reference options with the panel viewer", async () 
     status: "ready", value: { save: { kind: "form.save", target: { source: "draft", slot: "definition" } } },
   });
   const disabled = { primaryKey: agentId, label: "Inventory analyst",
-    fields: { name: "Inventory analyst", description: "Inventory summary", icon: "", agentTitle: ["Inventory analyst", ""], enabled: "Disabled", enabledValue: false, delegationProviderId: "workbench", delegationAgentId: agentId, category: "Custom", applicationName: "智能体平台" }, tones: { enabled: "default" } };
+    fields: { name: "Inventory analyst", description: "Inventory summary", icon: "", agentTitle: ["Inventory analyst", ""], enabled: "停用", enabledValue: false, delegationProviderId: "workbench", delegationAgentId: agentId, category: "自建", applicationName: "智能体平台" }, tones: { enabled: "default" } };
   expect(await ready("agents", "rows")).toEqual(expect.arrayContaining([
     expect.objectContaining(disabled),
     expect.objectContaining({ primaryKey: RETRIEVAL_AGENT_ID, outputs: expect.objectContaining({ canEdit: false }) }),
   ]));
   expect(await ready("summary", "record", { agent })).toMatchObject({
-    ...disabled, fieldLabels: { description: "Description", enabled: "Enabled", category: "Category", applicationName: "Application" },
+    ...disabled, fieldLabels: { description: "描述", enabled: "启用", category: "类别", applicationName: "所属应用" },
   });
   const setEnabled = (enabled: boolean) => state.pool!.query(
     `UPDATE "${state.schema}".assistant_agents SET enabled=$2 WHERE id=$1`, [agentId, enabled],
   );
   await setEnabled(true);
   try {
-    const enabled = { ...disabled, fields: { ...disabled.fields, enabled: "Enabled", enabledValue: true }, tones: { enabled: "success" } };
+    const enabled = { ...disabled, fields: { ...disabled.fields, enabled: "启用", enabledValue: true }, tones: { enabled: "success" } };
     expect(await ready("agents", "rows")).toContainEqual(expect.objectContaining(enabled));
     expect(await ready("summary", "record", { agent })).toMatchObject(enabled);
   } finally {
@@ -1380,7 +1344,7 @@ it("reads agent settings and reference options with the panel viewer", async () 
   const unavailableId = randomUUID();
   expect(panelOptionListSchema.parse(await ready("tools", "selected", { values: [unavailableId, mcpServiceId, mcpServiceId] })).options)
     .toEqual([
-      { primaryKey: unavailableId, value: unavailableId, label: unavailableId, unavailable: { reason: "This option is no longer available." } },
+      { primaryKey: unavailableId, value: unavailableId, label: unavailableId, unavailable: { reason: "此选项已不可用。" } },
       service, service,
     ]);
   const users = panelOptionListSchema.parse(await ready("users", "options", { keyword: "Ada", page: { number: 2, size: 5 } }));
@@ -1396,7 +1360,7 @@ it("reads agent settings and reference options with the panel viewer", async () 
   }));
   const skills = panelOptionListSchema.parse(await ready("skills", "selected", { values: [missing, governance, missing] })).options;
   expect(skills.map(option => option.value)).toEqual([missing, governance, missing]);
-  expect(skills[0]).toMatchObject({ label: "技能不可用", unavailable: { reason: "你无法使用此技能。" } });
+  expect(skills[0]).toMatchObject({ label: "不可用技能", unavailable: { reason: "此技能当前不可用。" } });
   expect(skills[0]).toEqual(skills[2]);
   expect(panelOptionListSchema.parse(await ready("draftSkills", "options")).options).toContainEqual(expect.objectContaining({
     value: governance,
@@ -1532,15 +1496,15 @@ it("reads the SDK component catalogue, record, detail tables, and definition fro
   expect(await read("components", "matches", { search: "oBJECTsUMMARY" })).toEqual({
     status: "ready", value: [{
       primaryKey: "@ontomato/sdk:ObjectSummary", label: "ObjectSummary",
-      fields: { package: "@ontomato/sdk", role: "Presentation", panelUsable: "Panel-usable", group: "Details" },
+      fields: { package: "@ontomato/sdk", role: "展示组件", panelUsable: "面板可用", group: "详情" },
       tags: { bindsElement: summary.bindsElement },
       tones: { role: "default", panelUsable: "success" },
       fieldLabels: {
-        package: "SDK package",
-        role: "Role",
-        panelUsable: "Availability",
-        group: "Purpose group",
-        bindsElement: "Applicable object types",
+        package: "SDK 包",
+        role: "角色",
+        panelUsable: "使用范围",
+        group: "用途分组",
+        bindsElement: "适用的对象类型",
       },
     }],
   });
@@ -1565,7 +1529,7 @@ it("reads the SDK component catalogue, record, detail tables, and definition fro
         package: "@ontomato/sdk",
         module: summary.module,
         exportName: summary.exportName,
-        role: "Presentation",
+        role: "展示组件",
         meaning: summary.meaning,
       },
       tags: { bindsElement: summary.bindsElement },
@@ -1573,7 +1537,7 @@ it("reads the SDK component catalogue, record, detail tables, and definition fro
   });
   expect(await read("components", "dataRows", { component })).toMatchObject({
     status: "ready",
-    value: [expect.objectContaining({ primaryKey: "record", label: "record", fields: { required: "Yes" } })],
+    value: [expect.objectContaining({ primaryKey: "record", label: "record", fields: { required: "是" } })],
   });
   expect(await read("components", "configRows", { component })).toEqual({ status: "empty" });
   expect(await read("components", "outputRows", { component })).toMatchObject({
@@ -1585,7 +1549,7 @@ it("reads the SDK component catalogue, record, detail tables, and definition fro
   });
   expect(await read("components", "operationRows", { component })).toEqual({ status: "empty" });
   expect(await read("components", "definition", { component: { ...component, primaryKey: "@ontomato/sdk:Missing" } })).toMatchObject({
-    status: "error", message: "SDK component '@ontomato/sdk:Missing' is not in the current release.",
+    status: "error", message: "当前发行中没有 SDK 组件“@ontomato/sdk:Missing”。",
   });
 });
 

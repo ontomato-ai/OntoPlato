@@ -54,6 +54,20 @@ public interface FunctionCodeExplanationService {
   }
 
   /**
+   * Look up and re-verify an existing ready explanation within the same domain and operation for
+   * identical canonical {@code files} (same {@code codeHash} and current explanation version).
+   * Returns deep-copied fields (applying {@code columnLabels} for read functions), or {@code null}
+   * when no valid same-domain explanation can be reused.
+   */
+  default ExplainedFunction findReusableExplanation(
+      String domainId,
+      String operation,
+      List<FunctionFile> files,
+      JSONObject columnLabels) {
+    return null;
+  }
+
+  /**
    * Verify and load a previously recorded platform explanationRef for the given files & domain.
    * Re-validates that all referenced schema classes/attributes still exist in the domain.
    */
@@ -62,7 +76,7 @@ public interface FunctionCodeExplanationService {
       String operation,
       List<FunctionFile> files,
       JSONObject columnLabels,
-      Owner owner) throws Exception;
+      Owner owner);
 
   /**
    * Fast single-call LLM classification for one-shot data-retrieval Python packages.

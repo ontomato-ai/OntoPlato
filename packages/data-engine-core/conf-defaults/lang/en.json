@@ -468,6 +468,62 @@
     "value": "Sampled"
   },
   {
+    "key": "panels.objectDetail.countDisplay",
+    "value": "Instances"
+  },
+  {
+    "key": "panels.objectDetail.countStatusLabel",
+    "value": "Read status"
+  },
+  {
+    "key": "panels.objectDetail.countReason",
+    "value": "Failure reason"
+  },
+  {
+    "key": "panels.objectDetail.classStatus.ok",
+    "value": "Readable"
+  },
+  {
+    "key": "panels.objectDetail.classStatus.failed",
+    "value": "Read failed"
+  },
+  {
+    "key": "panels.objectDetail.classStatus.refused",
+    "value": "No permission"
+  },
+  {
+    "key": "panels.objectDetail.classStatus.unavailable",
+    "value": "Unavailable"
+  },
+  {
+    "key": "panels.objectDetail.classTableNotFound",
+    "value": "The backing table or view for this object type does not exist in the data source."
+  },
+  {
+    "key": "panels.objectDetail.classColumnNotFound",
+    "value": "A required column for this object type is missing in the data source."
+  },
+  {
+    "key": "panels.objectDetail.classSourceUnavailable",
+    "value": "The data source for this object type is temporarily unavailable."
+  },
+  {
+    "key": "panels.objectDetail.classUnrouted",
+    "value": "This object type is not routed to any data source."
+  },
+  {
+    "key": "panels.objectDetail.classSourceUnsupported",
+    "value": "The current data source does not support reading this object type."
+  },
+  {
+    "key": "panels.objectDetail.classForbidden",
+    "value": "You do not have permission to read this object type."
+  },
+  {
+    "key": "panels.objectDetail.classReadFailed",
+    "value": "Failed to read this object type from the data source."
+  },
+  {
     "key": "panels.ontologyModel.objectTypeUnavailable",
     "value": "This object type no longer exists."
   },
@@ -593,7 +649,7 @@
   },
   {
     "key": "scheduledTasks.error.credential_invalid",
-    "value": "The background credential no longer works. Open Task triggers while signed in to renew it."
+    "value": "The background credential was rejected or could not be issued."
   },
   {
     "key": "scheduledTasks.error.target_unavailable",
@@ -794,6 +850,14 @@
   {
     "key": "Admin.attr.typeError",
     "value": "Invalid attribute type"
+  },
+  {
+    "key": "Admin.model.duplicateAttribute",
+    "value": "Class “%s” (%s) contains duplicate attribute “%s”."
+  },
+  {
+    "key": "Admin.model.emptyAttributeName",
+    "value": "Class “%s” (%s) contains an attribute with an empty name."
   },
   {
     "key": "Admin.attr.exist",
@@ -1233,15 +1297,19 @@
   },
   {
     "key": "Action.publishedIsFrozen",
-    "value": "A published action cannot be changed; publish a new one instead"
+    "value": "A published action's code and write scope are frozen and cannot be changed; create, trial, and publish a new action instead."
   },
   {
     "key": "Action.explanationMissing",
     "value": "Explanation not generated"
   },
   {
-    "key": "Action.explanationRequired",
-    "value": "Generate an explanation for the current action code before publishing."
+    "key": "Action.explanationRunning",
+    "value": "Generating code explanation in the background…"
+  },
+  {
+    "key": "Action.explanationFailed",
+    "value": "Code explanation failed"
   },
   {
     "key": "Action.trialRequired",
@@ -1289,7 +1357,7 @@
   },
   {
     "key": "panels.action.derived.fields.affects",
-    "value": "Changes these object types"
+    "value": "This action will only write"
   },
   {
     "key": "panels.action.derived.fields.group",
@@ -1684,6 +1752,46 @@
     "value": "Unused"
   },
   {
+    "key": "PanelForm.publicationAccess",
+    "value": "Access scope"
+  },
+  {
+    "key": "PanelForm.publicationAccess.help",
+    "value": "Choose who can use this metric on first publication"
+  },
+  {
+    "key": "PanelForm.publicationAccess.domain",
+    "value": "All domain members"
+  },
+  {
+    "key": "PanelForm.publicationAccess.policy",
+    "value": "Specific object policy"
+  },
+  {
+    "key": "PanelForm.publicationAccess.policyId",
+    "value": "Object policy"
+  },
+  {
+    "key": "PanelForm.publicationAccess.noPolicies",
+    "value": "No object policies available in this domain"
+  },
+  {
+    "key": "PanelForm.publicationAccess.required",
+    "value": "Choose an access scope for first publication"
+  },
+  {
+    "key": "PanelForm.publicationAccess.invalidKind",
+    "value": "Access scope must be domain or policy"
+  },
+  {
+    "key": "PanelForm.publicationAccess.policyRequired",
+    "value": "Select an object policy"
+  },
+  {
+    "key": "PanelForm.publicationAccess.invalidPolicy",
+    "value": "Selected object policy does not exist or is not an object policy"
+  },
+  {
     "key": "PanelForm.matchQuestions",
     "value": "Match questions"
   },
@@ -1908,6 +2016,10 @@
     "value": "Describe a write action in conversation; the agent drafts and tests it"
   },
   {
+    "key": "OntologyAgent.useDenied",
+    "value": "The current account does not have permission to use {agent}. Please contact an administrator."
+  },
+  {
     "key": "KnowledgeGovernance.source.currentMessage",
     "value": "Current user message"
   },
@@ -2010,6 +2122,14 @@
   {
     "key": "Admin.class.formatError",
     "value": "An object class name starts with a letter or underscore and holds only letters, digits and underscores"
+  },
+  {
+    "key": "Admin.class.m3PathError",
+    "value": "This domain's data is in M3: write the object class name as /namespace/name, for example /plant/Pump"
+  },
+  {
+    "key": "Admin.class.m3NamespaceError",
+    "value": "This domain's data is in M3: write the object class name as /namespace/name, in the namespace of the existing classes: %s"
   },
   {
     "key": "PanelForm.trigger.namePlaceholder",
@@ -2437,15 +2557,15 @@
   },
   {
     "key": "panels.workflow.scope.self_organization",
-    "value": "My organization"
+    "value": "Own organization only"
   },
   {
     "key": "panels.workflow.scope.self_subtree",
-    "value": "My organization and its subunits"
+    "value": "Own organization and descendants"
   },
   {
     "key": "panels.workflow.scope.self_descendants",
-    "value": "Subunits of my organization"
+    "value": "Descendant organizations only"
   },
   {
     "key": "panels.workflow.scope.initiated_by_self",
@@ -2485,11 +2605,11 @@
   },
   {
     "key": "panels.workflow.systemPrincipal",
-    "value": "Praxis system principal"
+    "value": "Current caller (rule only)"
   },
   {
     "key": "panels.workflow.executionPrincipalHelp",
-    "value": "The policy runs with this principal’s permissions. Leave empty to use the Praxis system principal."
+    "value": "The policy runs with this member’s permissions. Required for agent assignment; leave empty on a rule step to use the current caller."
   },
   {
     "key": "panels.workflow.automaticReserved",
@@ -2668,7 +2788,79 @@
     "value": "Scheduled"
   },
   {
+    "key": "platformSchedules.trigger.http",
+    "value": "HTTP event"
+  },
+  {
+    "key": "platformSchedules.trigger.kafka",
+    "value": "Kafka event"
+  },
+  {
+    "key": "platformSchedules.trigger.rabbitmq",
+    "value": "RabbitMQ event"
+  },
+  {
+    "key": "platformSchedules.trigger.activemq",
+    "value": "ActiveMQ event"
+  },
+  {
+    "key": "platformSchedules.trigger.platform",
+    "value": "Platform event"
+  },
+  {
     "key": "platformSchedules.trigger.unknown",
     "value": "Unknown trigger"
+  },
+  {
+    "key": "Action.writeClassNotInExplanation",
+    "value": "Code explanation did not list this write: {0}. Re-explain the action and retry; if dynamic write classes are still missed, make the written class explicit in code."
+  },
+  {
+    "key": "Action.writeScopeSummary",
+    "value": "This action will only write: {0}"
+  },
+  {
+    "key": "Action.writeScopeNone",
+    "value": "This action will only write: None (no ontology object writes)"
+  },
+  {
+    "key": "Action.writeScopeDriftDetail",
+    "value": "Latest explanation lists ({0}), which differs from the frozen publish scope ({1}). Live execution keeps enforcing the frozen scope; create, trial, and publish a new action to adopt the new scope."
+  },
+  {
+    "key": "panels.action.trial.fields.writeScope",
+    "value": "This action will only write"
+  },
+  {
+    "key": "panels.action.trial.writeScopeNone",
+    "value": "None (no ontology object writes)"
+  },
+  {
+    "key": "panels.action.trial.writeScopePending",
+    "value": "Pending code explanation"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_FILE_TOO_LARGE",
+    "value": "File exceeds the 48 MiB limit"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_INVALID_DATE_RANGE",
+    "value": "Effective end time must be after the start time"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_VERSION_NOT_READY",
+    "value": "This version has not finished processing and cannot be published yet"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_VERSION_FAILED",
+    "value": "This version failed processing and cannot be published"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_DOCUMENT_REVISION_CHANGED",
+    "value": "This document was updated elsewhere. Refresh and try again"
+  },
+  {
+    "key": "Episteme.errors.EPISTEME_PROCESSING_FAILED",
+    "value": "Document processing failed"
   }
 ]

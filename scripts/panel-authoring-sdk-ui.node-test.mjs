@@ -164,13 +164,12 @@ test("every published --sdk-* and platform theme token is backed by design-token
     import { readFileSync } from "node:fs";
     import { join } from "node:path";
     import { SDK_THEME_TOKENS, SDK_PLATFORM_THEME_TOKENS } from ${JSON.stringify(pathToFileURL(join(ROOT, "packages/contracts/src/sdk-ui-map.ts")).href)};
-    import { brandProperties } from ${JSON.stringify(pathToFileURL(join(ROOT, "packages/design-tokens/src/index.ts")).href)};
-    import { ossBrand } from ${JSON.stringify(pathToFileURL(join(ROOT, "packages/design-tokens/src/oss.ts")).href)};
+    import { brandProperties, ontomatoBrand } from ${JSON.stringify(pathToFileURL(join(ROOT, "packages/design-tokens/src/index.ts")).href)};
     const foundation = readFileSync(join(${JSON.stringify(ROOT)}, "packages/design-tokens/src/foundation.css"), "utf8");
     const cssDeclared = new Set([...foundation.matchAll(/(?:^|[\\s;{])(--[a-z0-9-]+)\\s*:/gmu)].map(match => match[1]));
     const missing = [];
     for (const mode of ["light", "dark"]) {
-      const properties = brandProperties(ossBrand, mode);
+      const properties = brandProperties(ontomatoBrand, mode);
       for (const token of SDK_THEME_TOKENS) {
         if (!Object.hasOwn(properties, token.sdk) && !cssDeclared.has(token.sdk)) missing.push(mode + ":" + token.sdk);
       }
@@ -828,6 +827,292 @@ test("panel check accepts standalone ordinary projections that omit data", () =>
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("panel check rejects unknown initialOpenEntryIds and placement outputs the projection or state field does not match", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "ontomato-output-check-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const panelDir = join(dir, "panels", "orders-page");
+  const projectionsDir = join(dir, "projections");
+  mkdirSync(panelDir, { recursive: true });
+  mkdirSync(projectionsDir, { recursive: true });
+  const writeApplication = initialOpenEntryIds => writeFileSync(join(dir, "application.json"), JSON.stringify({
+    declaration: { names: { en: "Orders" }, descriptions: { en: "" }, icon: "app-window", groups: [] },
+    initialOpenEntryIds,
+    entry: { path: "/applications/app-orders", renderer: "panels" },
+    panelUses: [{
+      id: "orders", pageKey: "orders", panelId: "orders-page", path: "/applications/app-orders/orders", names: { en: "Orders" },
+    }],
+  }));
+  const writePanel = stateType => writeFileSync(join(panelDir, "panel.json"), JSON.stringify({
+    name: "Orders",
+    description: "",
+    visibility: "domain",
+    manifest: {
+      state: { picked: { type: stateType } },
+      members: {
+        createBtn: { target: { projectionId: "create-order-btn" }, inputs: {}, outputs: { picked: { state: "picked" } } },
+      },
+    },
+  }));
+  const writeProjection = outputs => writeFileSync(join(projectionsDir, "create-order-btn.json"), JSON.stringify({
+    name: "Create order",
+    description: "",
+    visibility: "domain",
+    componentId: "@ontomato/sdk:OperationButton",
+    inputs: {},
+    outputs,
+    operations: { create: { operation: { kind: "Action", id: "action-create-order" } } },
+    config: { operation: "create" },
+  }));
+  writeFileSync(join(panelDir, "panel.html"), `<div id="app"><projection slot="createBtn"></projection></div>\n`);
+  writeFileSync(join(panelDir, "panel.mjs"), `import { mountPanel } from "@ontomato/sdk/panel";\nawait mountPanel({});\n`);
+  const text = { kind: "scalar", type: "string" };
+  const script = `
+    import { resolve } from "node:path";
+    import * as checks from ${JSON.stringify(CONTRACTS_CHECK_URL)};
+    import { checkPanelWorkspace } from ${JSON.stringify(PANEL_CHECK_URL)};
+    import { componentMetadata } from ${JSON.stringify(pathToFileURL(join(ROOT, "packages/apps-sdk/reference.mjs")).href)};
+    const components = componentMetadata({
+      tsconfig: resolve(${JSON.stringify(ROOT)}, "packages/apps-sdk/tsconfig.json"),
+      source: resolve(${JSON.stringify(ROOT)}, "packages/apps-sdk/src/catalogue.ts"),
+    }).map(({ metadata }) => {
+      const rest = { ...metadata };
+      const config = (metadata.configProps ?? []).map(name => ({ name, type: "json", description: name, required: false }));
+      delete rest.configProps;
+      return { ...rest, ...(config.length ? { config } : {}), ports: { props: [], events: [], slots: [] } };
+    });
+    try {
+      const res = await checkPanelWorkspace(${JSON.stringify(dir)}, { checks, catalogue: { version: "1.0.0", components }, version: "1.0.0" });
+      console.log(JSON.stringify({ status: res.status }));
+    } catch (error) {
+      console.log(JSON.stringify({ error: error.message }));
+    }
+  `;
+  const check = () => JSON.parse(execFileSync(process.execPath, ["--import", TSX_LOADER, "--input-type=module", "-e", script], {
+    cwd: ROOT,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  }));
+  const member = "member createBtn output 'picked' (projection create-order-btn)";
+
+  writeApplication(["orders"]);
+  writePanel(text);
+  writeProjection({ picked: text });
+  assert.deepEqual(check(), { status: "valid" });
+
+  writeApplication(["orders", "order-detail"]);
+  assert.match(check().error, /application\.json: initialOpenEntryIds\[1\] 'order-detail' is not the id of an entry in panelUses \(orders\)/);
+  writeApplication(["orders"]);
+
+  writePanel({ kind: "object", objectType: "Order" });
+  const mismatch = check().error;
+  assert.ok(mismatch.includes(`${member} offers {"kind":"scalar","type":"string"}`), mismatch);
+  assert.ok(mismatch.includes(`state.picked expects {"kind":"object","objectType":"Order"}`), mismatch);
+
+  writePanel(text);
+  writeProjection({});
+  const undeclared = check().error;
+  assert.ok(undeclared.includes(`${member} is not declared in the projection's outputs (none)`), undeclared);
+  assert.ok(undeclared.includes(`state.picked expects {"kind":"scalar","type":"string"}`), undeclared);
+});
+
+test("checkPanelWorkspace matches server implicit read parameter rules for undeclared outputs and rejects panel/projection ID collisions", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "app-check-outputs-and-ids-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const panelDir = join(dir, "panels", "staff-page");
+  const projectionsDir = join(dir, "projections");
+  mkdirSync(panelDir, { recursive: true });
+  mkdirSync(projectionsDir, { recursive: true });
+  const text = { kind: "scalar", type: "string" };
+  const personRef = { kind: "object", objectType: "person" };
+  const metricRef = { kind: "object", objectType: "platform:MetricView" };
+
+  writeFileSync(join(dir, "application.json"), JSON.stringify({
+    declaration: { names: { en: "Staff" }, descriptions: { en: "" }, icon: "app-window", groups: [] },
+    initialOpenEntryIds: ["staff"],
+    entry: { path: "/applications/app-staff", renderer: "panels" },
+    panelUses: [{
+      id: "staff", pageKey: "staff", panelId: "staff-page", path: "/applications/app-staff/staff", names: { en: "Staff" },
+    }],
+  }));
+  writeFileSync(join(panelDir, "panel.html"), `<div id="app"><projection slot="list"></projection></div>\n`);
+  writeFileSync(join(panelDir, "panel.mjs"), `import { mountPanel } from "@ontomato/sdk/panel";\nawait mountPanel({});\n`);
+
+  const script = `
+    import { resolve } from "node:path";
+    import * as checks from ${JSON.stringify(CONTRACTS_CHECK_URL)};
+    import { checkPanelWorkspace } from ${JSON.stringify(PANEL_CHECK_URL)};
+    import { componentMetadata } from ${JSON.stringify(pathToFileURL(join(ROOT, "packages/apps-sdk/reference.mjs")).href)};
+    const components = componentMetadata({
+      tsconfig: resolve(${JSON.stringify(ROOT)}, "packages/apps-sdk/tsconfig.json"),
+      source: resolve(${JSON.stringify(ROOT)}, "packages/apps-sdk/src/catalogue.ts"),
+    }).map(({ metadata }) => {
+      const rest = { ...metadata };
+      const config = (metadata.configProps ?? []).map(name => ({ name, type: "json", description: name, required: false }));
+      delete rest.configProps;
+      return { ...rest, ...(config.length ? { config } : {}), ports: { props: [], events: [], slots: [] } };
+    });
+    try {
+      const res = await checkPanelWorkspace(${JSON.stringify(dir)}, { checks, catalogue: { version: "1.0.0", components }, version: "1.0.0" });
+      console.log(JSON.stringify({ status: res.status }));
+    } catch (error) {
+      console.log(JSON.stringify({ error: error.message }));
+    }
+  `;
+  const check = () => JSON.parse(execFileSync(process.execPath, ["--import", TSX_LOADER, "--input-type=module", "-e", script], {
+    cwd: ROOT,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  }));
+
+  // 1. Regression (staff-list): search is mapped in data.rows.params via input, so it is NOT an implicit read parameter;
+  // wiring outputs.search without declaring projection.outputs.search must fail and tell the author what to declare.
+  writeFileSync(join(panelDir, "panel.json"), JSON.stringify({
+    name: "Staff",
+    description: "",
+    visibility: "domain",
+    manifest: {
+      state: { search: { type: text } },
+      members: {
+        list: {
+          target: { projectionId: "staff-list" },
+          inputs: { search: { state: "search" } },
+          outputs: { search: { state: "search" } },
+        },
+      },
+    },
+  }));
+  writeFileSync(join(projectionsDir, "staff-list.json"), JSON.stringify({
+    name: "Staff list",
+    description: "",
+    visibility: "domain",
+    componentId: "@ontomato/sdk:ObjectList",
+    inputs: { search: text },
+    outputs: {},
+    data: { rows: { source: { type: { kind: "ObjectType", id: "person" } }, read: "query", params: { search: { input: "search" } } } },
+    config: {},
+  }));
+  const mappedParamErr = check().error ?? "";
+  assert.match(mappedParamErr, /output 'search'/, mappedParamErr);
+  assert.match(mappedParamErr, /outputs\.search/, mappedParamErr);
+  assert.ok(mappedParamErr.includes(JSON.stringify(text)), mappedParamErr);
+
+  // 2. Implicit read parameter: unmapped in data.rows.params and directly supplied by placement state/output binding is allowed.
+  writeFileSync(join(projectionsDir, "staff-list.json"), JSON.stringify({
+    name: "Staff list",
+    description: "",
+    visibility: "domain",
+    componentId: "@ontomato/sdk:ObjectList",
+    inputs: {},
+    outputs: {},
+    data: { rows: { source: { type: { kind: "ObjectType", id: "person" } }, read: "query", params: {} } },
+    config: {},
+  }));
+  writeFileSync(join(panelDir, "panel.json"), JSON.stringify({
+    name: "Staff",
+    description: "",
+    visibility: "domain",
+    manifest: {
+      state: { search: { type: text } },
+      members: {
+        list: {
+          target: { projectionId: "staff-list" },
+          outputs: { search: { state: "search" } },
+        },
+      },
+    },
+  }));
+  assert.deepEqual(check(), { status: "valid" });
+
+  // 3. Owner-mode read: a name already declared in projection.inputs is NOT implicit for owner-mode reads.
+  writeFileSync(join(panelDir, "panel.json"), JSON.stringify({
+    name: "Staff",
+    description: "",
+    visibility: "domain",
+    manifest: {
+      state: { metric: { type: metricRef }, region: { type: text } },
+      members: {
+        list: {
+          target: { projectionId: "staff-list" },
+          inputs: { target: { state: "metric" }, region: { state: "region" } },
+          outputs: { region: { state: "region" } },
+        },
+      },
+    },
+  }));
+  writeFileSync(join(projectionsDir, "staff-list.json"), JSON.stringify({
+    name: "Staff metric",
+    description: "",
+    visibility: "domain",
+    componentId: "@ontomato/sdk:MetricCard",
+    inputs: { target: metricRef, region: text },
+    outputs: {},
+    data: { result: { source: { object: { input: "target" } }, read: "result", params: {} } },
+    config: {},
+  }));
+  const ownerModeErr = check().error ?? "";
+  assert.match(ownerModeErr, /output 'region'/, ownerModeErr);
+  assert.match(ownerModeErr, /outputs\.region/, ownerModeErr);
+
+  // 4. Selection input: a read's selection input (e.g. target) is NOT an implicit read parameter.
+  writeFileSync(join(panelDir, "panel.json"), JSON.stringify({
+    name: "Staff",
+    description: "",
+    visibility: "domain",
+    manifest: {
+      state: { metric: { type: metricRef } },
+      members: {
+        list: {
+          target: { projectionId: "staff-list" },
+          inputs: { target: { state: "metric" } },
+          outputs: { target: { state: "metric" } },
+        },
+      },
+    },
+  }));
+  writeFileSync(join(projectionsDir, "staff-list.json"), JSON.stringify({
+    name: "Staff metric",
+    description: "",
+    visibility: "domain",
+    componentId: "@ontomato/sdk:MetricCard",
+    inputs: { target: metricRef },
+    outputs: {},
+    data: { result: { source: { object: { input: "target" } }, read: "result", params: {} } },
+    config: {},
+  }));
+  const selectionInputErr = check().error ?? "";
+  assert.match(selectionInputErr, /output 'target'/, selectionInputErr);
+  assert.match(selectionInputErr, /outputs\.target/, selectionInputErr);
+
+  // 5. Panel & projection ID collision in application source tree must fail and name the colliding ID.
+  writeFileSync(join(panelDir, "panel.json"), JSON.stringify({
+    name: "Staff",
+    description: "",
+    visibility: "domain",
+    manifest: { state: { selected: { type: personRef } }, members: {} },
+  }));
+  const detailPanelDir = join(dir, "panels", "staff-detail");
+  mkdirSync(detailPanelDir, { recursive: true });
+  writeFileSync(join(detailPanelDir, "panel.html"), `<div id="app"></div>\n`);
+  writeFileSync(join(detailPanelDir, "panel.json"), JSON.stringify({
+    name: "Staff detail",
+    description: "",
+    visibility: "domain",
+    manifest: { state: {}, members: {} },
+  }));
+  writeFileSync(join(projectionsDir, "staff-detail.json"), JSON.stringify({
+    name: "Staff detail header",
+    description: "",
+    visibility: "domain",
+    componentId: "@ontomato/sdk:ObjectHeader",
+    inputs: { target: personRef },
+    outputs: {},
+    data: { record: { source: { object: { input: "target" } }, read: "record", params: {} } },
+    config: {},
+  }));
+  const collisionErr = check().error ?? "";
+  assert.match(collisionErr, /staff-detail/, collisionErr);
 });
 
 test("checkPanelWorkspace rejects config keys the SDK catalogue does not publish, and builtin panels stay exempt", (t) => {

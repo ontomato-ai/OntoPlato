@@ -1,116 +1,129 @@
-# OntoPlato
+<p align="center">
+  <img src="apps/workbench/web/public/ontoplato-mark.svg" alt="OntoPlato" width="96">
+</p>
 
-[English](README.md) | [简体中文](README.zh-CN.md)
+<h1 align="center">OntoPlato</h1>
 
-OntoPlato is an open-source ontology platform distribution built on top of [Ontomato](https://github.com/ontomato-ai/Ontomato). It extends the Ontomato core with multi-domain identity and RBAC/ABAC governance, organizational data scopes, identity & roster plugins, enterprise data adapters, workflow execution (Praxis), and the OntoPlato workbench distribution.
+<p align="center">
+  <b>One enterprise ontology. Agents that answer, act, and respect every permission.</b>
+</p>
 
-## Quick Start
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Modified%20Apache%202.0-0aaeb2" alt="License: Modified Apache 2.0"></a>
+  <a href="https://github.com/ontomato-ai/OntoPlato/tags"><img src="https://img.shields.io/github/v/tag/ontomato-ai/OntoPlato?include_prereleases&label=version&color=0869ed" alt="Version"></a>
+  <a href="docs/en/deployment/install.md"><img src="https://img.shields.io/badge/docker-amd64%20%7C%20arm64-28bd70" alt="Docker: amd64 | arm64"></a>
+</p>
 
-Requires **Docker 26+** (with Docker Compose v2), **Python 3.8+**, and `openssl`.
+<p align="center">
+  <a href="README.md">English</a> ·
+  <a href="README.zh-CN.md">简体中文</a>
+</p>
 
-**1. Clone the repository and initialize `.env`** (auto-detects `ARCH` as `amd64` or `arm64`, and generates random database and runtime tokens):
+<p align="center">
+  <a href="#get-started">Get Started</a> ·
+  <a href="#capabilities">Capabilities</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="docs/en/README.md">Documentation</a>
+</p>
 
-```bash
-git clone https://github.com/ontomato-ai/OntoPlato.git
-cd OntoPlato/deploy
-cp .env.example .env
-cat >> .env <<EOF
-ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
-ONTOMATO_VERSION=5.0.0-preview
-POSTGRES_PASSWORD=$(openssl rand -hex 16)
-ONTOMATO_MODEL_RUNTIME_TOKEN=$(openssl rand -hex 24)
-EOF
-```
+**OntoPlato** is an open-source enterprise ontology (semantic layer) and agent platform. It organizes business objects, metric definitions, actions and access policies over existing data sources so people, agents and applications work with the same business meaning and permissions.
 
-**2. Add your access host and initial `superAdmin` password** to `.env` (edit `.env` and append these two lines with your own values):
+It is built for engineering teams, delivery teams and application builders connecting AI to enterprise data and operations. The platform provides a shared foundation for understanding data, verifying answers, performing controlled actions and delivering business applications.
 
-```dotenv
-PUBLIC_HOST=your-server-ip-or-domain
-ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD=your-strong-password
-```
+## Why OntoPlato
 
-**3. Generate internal secrets, pull images, run sandbox preflight, and start:**
+- **Shared business meaning**: Define objects, relationships and business knowledge over existing sources, then reuse metrics and actions across entry points instead of implementing definitions repeatedly.
+- **Traceable answers**: Reuse published metrics or have the Data retrieval agent submit a DSL / Python recipe for a formal rerun, producing a dataset and execution receipt for inspecting sources, scope and calculations.
+- **Server-side permissions**: Organize assets by domain and centrally enforce management operations, entry/object access and row/column data permissions. Agents and external interfaces follow the same rules.
+- **Reusable business capabilities**: Use the ontology and calculations in chat, object details, dashboards and applications; extend them through skills, the SDK, plugins and MCP.
 
-```bash
-python3 prepare-env.py .env
-docker compose pull
-python3 prepare-env.py .env --sandbox-preflight
-docker compose up -d --wait
-```
+## Get Started
 
-- `ARCH` should be `amd64` or `arm64` matching your server architecture (automatically detected in Step 1).
-- `5.0.0-preview` is a preview tag whose contents may be updated as fixes land.
-- PostgreSQL (`pgvector/pgvector:pg18`) and optional Watchtower (`nickfedor/watchtower:1.23.1`) pull from official upstream Docker Hub images (while OntoPlato application images pull from `ghcr.io/ontomato-ai`). If Docker Hub is slow or unreachable in your network, configure a Docker registry mirror or override `POSTGRES_IMAGE` / `WATCHTOWER_IMAGE` in `.env`.
-- Wait about **30 seconds** after `docker compose up -d --wait` completes before opening the browser (the gateway may briefly return `502` for ~10 seconds while the workbench finishes starting).
-- Open `http://<PUBLIC_HOST>:3000` and sign in with `superAdmin` and the `ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD` you set in Step 2.
+**For a first installation, follow “deploy an instance → prepare a domain → explore a complete business question.”** If you already have a working instance and sample domain, start at step 3.
 
-### First-Time Setup
+| Step | Guide | Outcome |
+| --- | --- | --- |
+| 1. Start the platform | [Install OntoPlato](docs/en/deployment/install.md) | Deploy the Docker Compose services, sign in and create an isolated business domain |
+| 2. Prepare data and models | [Configure OntoPlato](docs/en/deployment/configuration.md) | Configure domain models and data sources; the next guide also provides fictional sample data for a first experience |
+| 3. Explore the core design | [Guided introduction](docs/en/manufacturing-demo.md) | Follow a business question through ontology, traceable evidence, capability reuse and governance, then save a reusable business entry point |
 
-A freshly installed instance starts empty:
+The introduction includes a reproducible manufacturing sample and administrator setup instructions, so you do not need to connect real business data first. All sample data is fictional. You must configure a model service; model calls may incur costs.
 
-1. Sign in as `superAdmin` and create your first business domain together with its domain administrator (**Super Admin Console → Domains → Create Domain**).
-2. Sign out and sign in as the domain administrator. Under **System Settings → Models → Providers and Models**, add your model provider(s) and models, then select **both** the domain default chat model and embedding model under **Model Usage** (both must be selected to save; if your chat provider does not offer an embedding model, add a provider that does).
-3. Before running data queries, connect a data source and build an ontology. See [Configuration](docs/en/deployment/configuration.md#configure-a-running-domain), [Model and Data](docs/en/capabilities/model-and-data.md), and [Quick Start Guide](docs/en/quickstart.md) ([中文快速开始](docs/zh/quickstart.md)).
+For a different goal, go directly to the relevant path:
 
-### Optional External Data Adapter Plugins
+- **Verify external Agent access to an existing domain**: Follow [Connection and first query](docs/en/quickstart.md) to inspect the schema and run a read-only query with `ontoplato-query`.
+- **Contribute to the source**: Set up [Local development](docs/en/deployment/development.md) and read the [contribution guide](CONTRIBUTING.md).
+- **Maintain or upgrade an installation**: Read [Operations](docs/en/deployment/operations.md) and the [release notes](docs/en/release-notes/5.0.md).
 
-OntoPlato ships with built-in open data adapters and supports loading additional external data adapters via Java SPI without modifying product images. To install a custom or third-party adapter plugin, place its plugin subdirectory (containing the plugin JAR and any vendor JDBC driver JAR) under `deploy/backend_data/adapters/` (mounted at `/deploy/adapters/` inside the container), and restart the data engine:
+## Capabilities
 
-```bash
-docker compose restart datarag
-```
+| Capability | Purpose | Guide |
+| --- | --- | --- |
+| Ontology and data access | Define objects, attributes, relationships and business knowledge over existing sources | [Model and data](docs/en/capabilities/model-and-data.md) |
+| Queries and metrics | Natural-language queries, formal datasets, metric reuse and candidate review | [Query and metrics](docs/en/capabilities/query-and-metrics.md) |
+| Actions and processes | Controlled writes, workflows and scheduled tasks | [Actions and workflows](docs/en/capabilities/actions-and-workflows.md) |
+| Permission governance | Domain isolation, roles, entry grants and row/column data permissions | [Identity and access](docs/en/capabilities/identity-and-access.md) |
+| Applications and workspace | Personal workspace, dashboards, panels and business applications | [Apps and workbench](docs/en/capabilities/apps-and-workbench.md) |
+| Object details | Combine attributes, related objects, metrics and actions around a business object | [Configurable Object Views](docs/en/capabilities/object-views.md) |
+| Agents and skills | Configure agents, delegation scope, domain skills and MCP tools | [Agents and skills](docs/en/capabilities/agents-and-skills.md) |
 
-See [Data adapter plugins](docs/en/capabilities/data-adapter-plugins.md) for directory layout, isolation, and plugin API version rules, and [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins) for official external adapters (Dameng, IBM DB2, Oracle).
+<a id="how-it-works"></a>
+<a id="example-from-ontology-to-governed-answer"></a>
 
-## Agent Skills
+## Architecture
 
-OntoPlato maintains all **20 built-in `ontoplato-*` Agent Skills** centrally under [`skills/`](skills/README.md) (`skills/zh/` and `skills/en/`), using the exact same files for both in-platform agents and external Agents (external skill scripts require **Node.js 24+**):
+Each business domain organizes assets into facts, capabilities, governance and products: facts describe objects and relationships, capabilities define calculations and actions, governance constrains access, and products provide entry points for people and agents. The diagram shows the runtime service responsibilities.
 
-- **Install Chinese skills**:
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.en.svg">
+    <img src="docs/assets/architecture-light.en.svg" alt="OntoPlato runtime services and call architecture" width="960">
+  </picture>
+</p>
 
-```bash
-npx skills add https://github.com/ontomato-ai/OntoPlato/tree/main/skills/zh --skill <ontoplato-*>
-```
+| Service | Responsibility |
+| --- | --- |
+| `gateway` | Unified network entry point and request routing |
+| `workbench` | Browser workspace, chat entry points, panels, applications and interactive assets |
+| `data-engine` | Ontology, data access, authorization, formal reruns and task triggers |
+| `agent-runtime` | Agent execution, isolated sandbox, model calls, sessions and file artifacts |
+| `praxis` (optional) | Workflow progression and execution event records |
 
-- **Install English skills**:
+The ontology service centrally enforces query permissions. Agents can reuse published metrics or submit a final recipe for a formal rerun that produces a dataset and execution receipt. Business writes follow target, permission and execution-condition checks and the applicable confirmation flow. Receipts support retrieval verification, while asynchronous quality checks assess recipe–question alignment; model-written business conclusions still require review.
 
-```bash
-npx skills add https://github.com/ontomato-ai/OntoPlato/tree/main/skills/en --skill <ontoplato-*>
-```
+The standard deployment uses single-host Docker Compose on `amd64` or `arm64`, with PostgreSQL 18 and `pgvector`. The four core application services and database can start first; models, business data sources and extensions are configured as needed. `agent-runtime` currently uses a single-instance architecture. Workflow execution requires optional Praxis; see its guide for current capabilities and limits.
 
-For example, install `ontoplato-query`, `ontoplato-analyst`, `ontoplato-model-builder`, `ontoplato-app-builder`, `ontoplato-workflow-admin`, or `ontoplato-permission`. You can also browse all 20 built-in skills directly in **Ontology manager → Capabilities → Skill** and export any skill as a complete ZIP package (recommended when you need bundled runtime dependencies such as offline PPT rendering). See [`skills/README.md`](skills/README.md) for the full skill catalog and usage guide.
+Use fixed image versions paired with source tags for production or stable testing. `latest`, `rc` and `dev` are rolling channels for formal releases, release candidates and daily development respectively. See [Architecture](docs/en/architecture.md) for service communication, data ownership and ontology layers, and [Installation](docs/en/deployment/install.md) for deployment requirements.
+
+<a id="agent-skills"></a>
+
+## Extension and Integration
+
+- **Agent Skills**: In-platform and external agents share the same bilingual skills. Prefer exporting a complete, version-matched package from the running instance; see the [skill catalog](skills/README.md).
+- **API and MCP**: Let external agents and systems call platform capabilities under domain identity and permission constraints; see [Interfaces](docs/en/reference/interfaces.md).
+- **Data adapters**: Use built-in relational, document, search and graph database adapters, or extend through Java SPI. Query, writeback and multi-source support differ by adapter; see [Data adapter plugins](docs/en/capabilities/data-adapter-plugins.md).
+- **Identity integration**: Connect external password authentication, single sign-on and directory synchronization through [Identity plugins](docs/en/identity-plugins/development-and-install.md). Official extensions live in the [plugin repository](https://github.com/ontomato-ai/ontoplato-plugins).
 
 ## Documentation
 
-Full bilingual documentation (oriented to both operators and AI agents) is maintained in [`docs/`](docs/README.md):
+[English documentation](docs/en/README.md) and [中文文档](docs/zh/README.md) provide task-oriented operational guides and interface references.
 
-- [简体中文文档](docs/zh/README.md) — [快速开始](docs/zh/quickstart.md) · [系统架构](docs/zh/architecture.md) · [安装部署](docs/zh/deployment/install.md) · [配置参考](docs/zh/deployment/configuration.md) · [运维与更新](docs/zh/deployment/operations.md)
-- [English Documentation](docs/en/README.md) — [Quick Start](docs/en/quickstart.md) · [Architecture](docs/en/architecture.md) · [Installation](docs/en/deployment/install.md) · [Configuration](docs/en/deployment/configuration.md) · [Operations](docs/en/deployment/operations.md)
+| Goal | Guide |
+| --- | --- |
+| Understand the product and complete a first experience | [Guided introduction](docs/en/manufacturing-demo.md) |
+| Understand architecture and design boundaries | [Architecture](docs/en/architecture.md) |
+| Deploy, configure and maintain | [Installation](docs/en/deployment/install.md) · [Configuration](docs/en/deployment/configuration.md) · [Operations](docs/en/deployment/operations.md) |
+| Develop, build and publish | [Local development](docs/en/deployment/development.md) · [Build and release](docs/en/deployment/build-and-release.md) |
 
-## Repository Layout
+## Contributing
 
-OntoPlato is a single monorepo organized by function at the repository root (earlier core commit history is preserved in [`ontomato-ai/Ontomato`](https://github.com/ontomato-ai/Ontomato)):
+- **Questions, ideas, bug reports, and feature proposals**: [GitHub Issues](https://github.com/ontomato-ai/OntoPlato/issues)
+- **Contribution guide, test rules, and contributor terms**: [`CONTRIBUTING.md`](CONTRIBUTING.md)
+- **Local development and container builds**: [Local Development](docs/en/deployment/development.md) · [Build and Release](docs/en/deployment/build-and-release.md)
 
-- `apps/` — Final application entrypoints (`workbench`, `data-engine`, `agent-runtime`, `gateway`, `praxis`)
-- `packages/` — Shared TypeScript, Vue, and Java packages (`workbench-server`, `agent-runtime`, `data-engine-core`, `data-adapters/*` including `m3`, `apps-sdk`, `contracts`, `platform-auth`, `skill-scripts`, and UI packages). OntoPlato supports integrating external identity plugins over its HTTP contract ([`docs/en/identity-plugins/contract-v1.md`](docs/en/identity-plugins/contract-v1.md)) and external data adapter plugins via Java SPI ([`docs/en/capabilities/data-adapter-plugins.md`](docs/en/capabilities/data-adapter-plugins.md)); official identity plugins are not bundled with the open-source distribution at this time.
-- `applications/` — Built-in application sources (`data-agent`)
-- `skills/` — Unified built-in Agent Skills (`skills/zh/` and `skills/en/`, 20 `ontoplato-*` skills shared across in-platform and external Agents; see [`skills/README.md`](skills/README.md))
-- `deploy/` — Docker Compose definitions, environment templates, database init SQL, secret & sandbox preflight scripts, and plugin examples (see [`deploy/README.md`](deploy/README.md))
-- `docker/` & `dev/` — Container build Dockerfiles and local development Compose files
-- `docs/` — Platform capability, deployment, configuration, plugin, and interface documentation
-- `Makefile` — Root image build entry point (`make build`, `workbench`, `data-engine`, `agent-runtime`, `gateway`, `praxis`)
+## Security
 
-## Local Build & Development
-
-Clone this single repository and run commands directly from the repository root:
-
-```bash
-pnpm install --frozen-lockfile
-pnpm typecheck
-pnpm test
-```
-
-To build container images locally from the repository root, run `make build` (or individual targets such as `make workbench`, `make data-engine`). Container images are published to GHCR under `ghcr.io/ontomato-ai/ontoplato-*` (configurable via `IMAGE_REGISTRY`). See [`docs/en/deployment/build-and-release.md`](docs/en/deployment/build-and-release.md) / [`docs/zh/deployment/build-and-release.md`](docs/zh/deployment/build-and-release.md) for build details.
+Do not report security vulnerabilities in public issues, discussions, or pull requests. Report them privately through this repository's **Security → Report a vulnerability** tab as described in [`SECURITY.md`](SECURITY.md).
 
 ## License
 

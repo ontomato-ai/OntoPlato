@@ -54,3 +54,8 @@ test("images workflow keeps BuildKit cache in a dedicated package and read-only 
   assert.match(workflow, /BUILD_CACHE_READ_ONLY:\s*\$\{\{\s*github\.ref != 'refs\/heads\/develop' && github\.ref != 'refs\/heads\/main' && github\.ref_type != 'tag'\s*\}\}/);
   assert.match(registry, /BUILD_CACHE_REF="\$\{BUILD_CACHE_REPO\}:\$\{target\}-\$\{arch\}"/);
 });
+
+test("pr-checks workflow covers develop, release/*, and main pull requests", () => {
+  const workflow = readFileSync(join(github, "workflows", "pr-checks.yml"), "utf8");
+  assert.match(workflow, /branches:\s*\["develop",\s*"release\/\*",\s*"main"\]/);
+});

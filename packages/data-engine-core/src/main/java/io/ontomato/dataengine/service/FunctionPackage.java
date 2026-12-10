@@ -1148,27 +1148,44 @@ public final class FunctionPackage {
   }
 
   public static boolean isExplanationReady(Function function) {
-    if (function == null || function.getFiles() == null || function.getFiles().isEmpty()) return false;
-    // Earlier v2 explanations stored validated empty business meaning as SQL NULL.
-    if (function.getBusinessMeaning() == null
-        && (function.getCodeSegments() == null || function.getCodeSegments().isEmpty())) return false;
-    if (!Integer.valueOf(Function.EXPLANATION_VERSION).equals(function.getExplanationVersion())) return false;
+    return explanationGap(function) == null;
+  }
+
+  /** Why the function's explanation cannot be used for its current files, or null when it is ready. */
+  public static String explanationGap(Function function) {
+    if (function == null || function.getFiles() == null || function.getFiles().isEmpty())
+      return "The function has no files";
+    boolean write = Function.OPERATION_WRITE.equals(function.getOperation());
+    if (write) {
+      // Write functions derive their write scope from structured code segments, so segments are mandatory.
+      if (function.getCodeSegments() == null || function.getCodeSegments().isEmpty())
+        return "The explanation has no code segments";
+    } else {
+      // Earlier v2 read explanations stored validated empty business meaning as SQL NULL.
+      if (function.getBusinessMeaning() == null
+          && (function.getCodeSegments() == null || function.getCodeSegments().isEmpty()))
+        return "The explanation has neither business meaning nor code segments";
+    }
+    if (!Integer.valueOf(Function.EXPLANATION_VERSION).equals(function.getExplanationVersion()))
+      return "The explanation was made by an older explanation version";
     try {
-      if (!Objects.equals(hash(function.getFiles()), function.getCodeHash())) return false;
+      if (!Objects.equals(hash(function.getFiles()), function.getCodeHash()))
+        return "The explanation belongs to other files";
     } catch (IllegalArgumentException invalid) {
-      return false;
+      return invalid.getMessage();
     }
     boolean read = Function.OPERATION_READ.equals(function.getOperation());
     var returns = function.getReturnDef();
     var graph = returns == null ? null : returns.getSourceAnalysis();
-    if (graph == null) return !read;
+    if (graph == null) return read ? "The explanation has no column lineage (sourceAnalysis)" : null;
     try {
       QuerySubgraphContract.validate(graph);
-      if (read && QuerySourceAnalysis.outputKeys(graph).isEmpty()) return false;
+      if (read && QuerySourceAnalysis.outputKeys(graph).isEmpty())
+        return "The explanation names no output columns";
     } catch (IllegalArgumentException invalid) {
-      return false;
+      return "The explanation's column lineage is invalid: " + invalid.getMessage();
     }
-    return true;
+    return null;
   }
 
   public static void requireExplanationReady(Function function, String message) {

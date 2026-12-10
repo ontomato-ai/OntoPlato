@@ -16,6 +16,7 @@ import type { SchedulesApi } from "./api";
 import { applicationDraftErrors, applicationFormErrors, scheduledTaskCreateDescription, scheduledTaskSaveDescription, taskInput, taskInputField } from "./panel-operations";
 import { scheduledTaskFieldLabels, scheduledTaskFrequencyText } from "./panel-text";
 import { mergeTaskSettings, parseScheduledTaskPanelDraft, scheduledTaskPanelSettings, type ScheduledTaskPanelSettings } from "./panel-task-values";
+import { scheduledDraftField, scheduleZodFieldErrors } from "./panel-zod-errors";
 
 export { scheduledTaskDraftFrequency } from "./panel-task-values";
 
@@ -45,7 +46,7 @@ interface TaskCreateFormParams extends TaskFormParams {
 function runStatusTone(status: PlatformTaskRun["status"]): PanelFieldTone {
   if (status === "completed") return "success";
   if (status === "failed") return "danger";
-  if (status === "skipped") return "warning";
+  if (status === "skipped" || status === "cancelled") return "warning";
   return "info";
 }
 
@@ -61,10 +62,23 @@ function formatDuration(ms: number, translate: Translate): string {
   return translate("platformSchedules.duration.hours", { h: Math.floor(whole / 3600), m: Math.floor((whole % 3600) / 60) });
 }
 
+const REDACTED_PAUSE_MESSAGE = "The trigger is paused";
+
 function formatRunError(error: NonNullable<PlatformTaskRun["error"]>, translate: Translate): string {
   const head = translate(`platformSchedules.runError.${error.code}`);
   const detail = error.message?.trim();
   return detail && detail !== head ? `${head}: ${detail}` : head;
+}
+
+function formatPauseReason(pause: NonNullable<PlatformTask["pause"]>, translate: Translate): string {
+  const summary = translate(`platformSchedules.runError.${pause.code}`);
+  const guidanceKey = `platformSchedules.pauseGuidance.${pause.code}`;
+  const guidance = translate(guidanceKey);
+  const detail = pause.message.trim();
+  const base = detail && detail !== REDACTED_PAUSE_MESSAGE && detail !== summary
+    ? `${summary}: ${detail}`
+    : summary;
+  return guidance && guidance !== guidanceKey ? `${base} — ${guidance}` : base;
 }
 
 function previewMarkdownText(value: string): string {
@@ -73,6 +87,46 @@ function previewMarkdownText(value: string): string {
     .replace(/^\s{0,3}(?:#{1,6}\s+|>\s*|[-*+]\s+)/gm, "")
     .replace(/(\*\*|__|`+)(.*?)\1/g, "$2")
     .replace(/\s+/g, " ").trim();
+}
+
+function compactJson(value: unknown, limit = 640): string {
+  if (value === undefined || value === null) return "";
+  const json = JSON.stringify(value);
+  if (!json || json === "{}" || json === "[]") return "";
+  return json.length > limit ? `${json.slice(0, limit - 3)}...` : json;
+}
+
+function triggerLogicText(task: PlatformTask, locale: string): string {
+  const zh = locale.toLowerCase().startsWith("zh");
+  const source = task.triggerSource;
+  const activation = task.triggerActivation;
+  const ingress = source?.kind === "event" ? source.ingress : undefined;
+  const sourceParts = source?.kind === "event" && ingress
+    ? [
+        `event/${ingress.kind}`,
+        ...(ingress.kind === "kafka"
+          ? [`topic=${ingress.topic}`, `consumerGroup=${ingress.consumerGroup}`]
+          : ingress.kind === "rabbitmq" || ingress.kind === "activemq"
+            ? [`queue=${ingress.queue}`]
+            : []),
+        ...(ingress.eventTypes?.length ? [`eventTypes=${ingress.eventTypes.join(",")}`] : []),
+        ...(source.orderingKey ? [`orderingKey=${source.orderingKey}`] : []),
+        ...(source.maxConcurrency !== undefined ? [`maxConcurrency=${source.maxConcurrency}`] : []),
+        ...(task.ingressSecretConfigured ? ["credentials=configured"] : []),
+      ]
+    : [source?.kind ?? (task.frequency.kind === "event" ? "event" : "schedule")];
+  const activationParts = activation
+    ? [activation.kind, activation.id]
+    : [task.targetKind, task.targetId ?? task.appId ?? ""];
+  const activationConfig = activation
+    ? Object.fromEntries(Object.entries(activation).filter(([key]) => !["kind", "id"].includes(key)))
+    : task.content;
+  const config = compactJson(activationConfig);
+  return [
+    `${zh ? "触发来源" : "Source"}: ${sourceParts.join(" · ")}`,
+    `${zh ? "启动目标" : "Activation"}: ${activationParts.filter(Boolean).join(" · ")}`,
+    ...(config ? [`${zh ? "启动参数" : "Parameters"}: ${config}`] : []),
+  ].join("\n");
 }
 
 function taskRecord(
@@ -109,6 +163,7 @@ function taskRecord(
     }
     return "";
   })();
+  const pauseReason = task.pause ? formatPauseReason(task.pause, translate) : "";
   const latestRunId = task.activeRunId ?? task.lastRun?.id ?? "";
   const openPath = latestRunId
     ? `/schedules?taskId=${encodeURIComponent(task.id)}&runId=${encodeURIComponent(latestRunId)}`
@@ -135,6 +190,7 @@ function taskRecord(
       latestResultPath: translate("platformSchedules.panelFields.latestResultPath"),
       latestResultLink: translate("platformSchedules.panelFields.latestResultPath"),
       resultStateLabel: translate("platformSchedules.panelFields.resultStateLabel"),
+      triggerLogic: locale.toLowerCase().startsWith("zh") ? "触发逻辑" : "Trigger logic",
     },
     fields: {
       application: task.appId ?? "",
@@ -152,14 +208,15 @@ function taskRecord(
       coauthorIds: task.coauthorIds.join(", "),
       reviewedBy: task.reviewedBy ?? "",
       settings: task.summary.map(item => `${item.label}: ${item.value}`).join("; "),
-      state: task.enabled ? (task.pause === null ? "on" : `paused: ${task.pause.message}`) : "off",
+      triggerLogic: triggerLogicText(task, locale),
+      state: task.enabled ? (task.pause === null ? "on" : `paused: ${pauseReason}`) : "off",
       stateLabel,
       enabled: task.enabled,
       scheduled,
       revision: task.revision,
       ...(task.activeRunId ? { activeRunId: task.activeRunId } : {}),
       pauseCode: task.pause?.code ?? "",
-      ...(task.pause ? { pauseReason: task.pause.message, pauseMessage: task.pause.message } : {}),
+      ...(task.pause ? { pauseReason, pauseMessage: pauseReason } : {}),
       nextRun: task.nextRunAt ?? "",
       ...(task.nextRunAt ? { nextRunAt: task.nextRunAt } : {}),
       lastRun: task.lastRun?.status ?? "",
@@ -210,7 +267,7 @@ function taskRecord(
 function typedField(field: FormField): PanelFormField {
   const { key, label, required, defaultValue, help } = field;
   const common = { path: taskFieldPath(key), label, required, help, readOnly: false, section: "application",
-    ...(defaultValue === null || defaultValue === "" ? {} : { defaultValue }) };
+    ...(defaultValue === null ? {} : { defaultValue }) };
   return field.type === "select"
     ? { ...common, control: { kind: "select", options: field.options }, valueSchema: { type: "string" },
       refreshOnChange: field.refreshOnChange }
@@ -295,16 +352,11 @@ export async function presentTriggerForm(
   const draft = parseScheduledTaskPanelDraft(params.values ?? {});
   const draftValid = draft.success && frequencyErrors.length === 0;
   const supplied = draftValid ? draft.data.task : {};
-  const draftFieldError = (path: (string | number)[], isParameter = false): FormFieldError => {
-    const field = path.map(key => taskFieldPath(String(key))).join("");
-    const messageKey = isParameter ? "invalidDraftParameter" : "invalidDraftField";
-    return { field, code: "invalid_format", message: translate(`platformSchedules.panelErrors.${messageKey}`, { field }) };
-  };
-  const errors: FormFieldError[] = draft.success ? [] : draft.error.issues.map(issue => {
-    const isParameter = issue.path[0] === "parameters";
-    return draftFieldError(isParameter ? issue.path.slice(1) : issue.path, isParameter);
-  });
-  errors.push(...frequencyErrors.map(field => draftFieldError(["task", "frequency", field])));
+  const errors: FormFieldError[] = draft.success ? [] : scheduleZodFieldErrors(draft.error.issues, translate, scheduledDraftField);
+  errors.push(...frequencyErrors.map(field => ({
+    field: scheduledDraftField(["task", "frequency", field]), code: "invalid_format" as const,
+    message: translate("platformSchedules.validation.invalidFormat"),
+  })));
   const changed = params.changedField;
   const validate = draftValid && params.values !== undefined && changed == null;
   if (!task && supplied.appId === undefined && params.defaultAppId && applications.some(app => app.id === params.defaultAppId && app.available))
@@ -346,11 +398,9 @@ export async function presentTriggerForm(
   if (validate) {
     if (!isApp || form) {
       const parsed = platformTaskInputSchema.safeParse(taskInput(settings, form));
-      if (!parsed.success) errors.push(...parsed.error.issues.map(issue => ({
-        field: taskInputField(issue.path, settings.targetKind), code: "invalid_format" as const, message: issue.message,
-      })));
+      if (!parsed.success) errors.push(...scheduleZodFieldErrors(parsed.error.issues, translate, path => taskInputField(path, settings.targetKind)));
     }
-    if (form) errors.push(...applicationDraftErrors(form, parameters));
+    if (form) errors.push(...applicationDraftErrors(form, parameters, translate));
   }
   const frequencyHelp = translate(task ? "platformSchedules.form.taskZone" : "platformSchedules.form.serviceZone", { zone: settings.timeZone });
   return {

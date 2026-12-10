@@ -24,17 +24,24 @@ import io.ontomato.dataengine.bean.workflow.StepActorPolicy;
 import io.ontomato.dataengine.bean.workflow.Workflow;
 import io.ontomato.dataengine.bean.workflow.WorkflowDirectoryEntry;
 import io.ontomato.dataengine.bean.workflow.WorkflowStep;
+import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.dao.ActionDao;
 import io.ontomato.dataengine.dao.FunctionDao;
 import io.ontomato.dataengine.dao.WorkflowDao;
 import io.ontomato.dataengine.service.AdminService;
-import io.ontomato.dataengine.service.CapabilityGrantLookup;
-import io.ontomato.dataengine.service.WorkflowGrantSink;
+import io.ontomato.dataengine.service.PraxisWorkflowRunClient;
+import io.ontomato.dataengine.service.PraxisWorkflowRunClient.TerminationCause;
+import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup;
+import io.ontomato.dataengine.service.sys.impl.MemberSubjectDirectory;
+import io.ontomato.dataengine.service.sys.impl.MemberWorkflowGrantSink;
 import io.ontomato.dataengine.service.WorkflowService;
+import io.ontomato.dataengine.service.agent.AgentHttpException;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.Create;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
 import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
+import io.ontomato.dataengine.service.identity.AgentExecutionIdentity;
+import io.ontomato.dataengine.service.identity.UserCredentials;
 
 /**
  * Publishes workflows as units of authority.
@@ -49,22 +56,30 @@ public class WorkflowServiceImpl implements WorkflowService {
 
     private final WorkflowDao workflows;
     private final ActionDao actions;
-    private final WorkflowGrantSink grants;
+    private final MemberWorkflowGrantSink grants;
     private final AdminService admin;
     private final WorkflowMetricGenerator metricGenerator;
     private final TransactionOperations transactions;
     private final CapabilityDefinitions definitions;
+    private final MemberSubjectDirectory subjects;
+    private final AgentExecutionIdentity executionIdentity;
+    private final UserCredentials userCredentials;
     @Autowired(required = false)
     private FunctionDao functionDao;
+    @Autowired(required = false)
+    private PraxisWorkflowRunClient praxisRuns;
 
     public WorkflowServiceImpl(
             WorkflowDao workflows,
             ActionDao actions,
-            WorkflowGrantSink grants,
+            MemberWorkflowGrantSink grants,
             AdminService admin,
             WorkflowMetricGenerator metricGenerator,
             TransactionOperations transactions,
-            CapabilityDefinitions definitions) {
+            CapabilityDefinitions definitions,
+            MemberSubjectDirectory subjects,
+            AgentExecutionIdentity executionIdentity,
+            UserCredentials userCredentials) {
         this.workflows = workflows;
         this.actions = actions;
         this.grants = grants;
@@ -72,6 +87,9 @@ public class WorkflowServiceImpl implements WorkflowService {
         this.metricGenerator = metricGenerator;
         this.transactions = transactions;
         this.definitions = definitions;
+        this.subjects = subjects;
+        this.executionIdentity = executionIdentity;
+        this.userCredentials = userCredentials;
     }
 
     @Override
@@ -102,6 +120,11 @@ public class WorkflowServiceImpl implements WorkflowService {
     }
 
     @Override
+    public Workflow queryRevisionById(String id, String domainId) {
+        return workflows.queryRevisionById(id, domainId);
+    }
+
+    @Override
     public List<Workflow> queryList(String status, String domainId) {
         return workflows.queryList(status, domainId);
     }
@@ -117,21 +140,46 @@ public class WorkflowServiceImpl implements WorkflowService {
         return workflows.count(id, id == null || Workflow.STATUS_ACTIVE.equals(status) ? status : null, domainId);
     }
 
+    void setPraxisRuns(PraxisWorkflowRunClient praxisRuns) {
+        this.praxisRuns = praxisRuns;
+    }
+
     @Override
-    public Workflow activate(String id, String domainId, String principalId) {
+    public Integer countActiveRuns(String id, String domainId) {
+        if (praxisRuns == null || id == null || id.isBlank() || domainId == null || domainId.isBlank()) {
+            return 0;
+        }
+        return praxisRuns.countActiveRuns(domainId, id);
+    }
+
+    @Override
+    public Workflow activate(String id, String domainId, String principalId, String locale) {
         Workflow workflow = transactions.execute(status -> publish(id, domainId, principalId));
-        generateReadCapabilities(workflow);
+        List<String> notes = new ArrayList<>();
+        terminateActiveRuns(domainId, workflow.getId(), TerminationCause.SUPERSEDED, workflow.getVersion(), locale, notes);
+        generateReadCapabilities(workflow, notes);
+        if (!notes.isEmpty()) {
+            workflow.setActivationNotes(List.copyOf(notes));
+        }
         return workflow;
     }
 
     private Workflow publish(String id, String domainId, String principalId) {
         Workflow workflow = requireForUpdate(id, domainId);
-        validate(workflow, domainId, true);
+        List<User> executionPrincipals = new ArrayList<>();
+        validate(workflow, domainId, true, executionPrincipals);
+        Set<String> preparedIds = new LinkedHashSet<>();
+        for (User member : executionPrincipals) {
+            if (preparedIds.add(member.getId())) {
+                userCredentials.prepareForExecutionSetting(member);
+            }
+        }
         if (Workflow.STATUS_ACTIVE.equals(workflow.getStatus()))
             grants.revokeActivatedBy(domainId, workflow.getId(), workflow.getVersion());
         int version = workflows.publishVersion(workflow);
         for (WorkflowStep step : workflow.getSteps()) {
-            grants.grant(domainId, workflow.getId(), step.getRoleCode(), CapabilityGrantLookup.ACTION,
+            if (controlStep(step)) continue;
+            grants.grant(domainId, workflow.getId(), step.getRoleCode(), MemberCapabilityGrantLookup.ACTION,
                     step.getActionId(), version, step.getStepNo(), GrantScope.freeze(step.getScope(), workflow.getRunContract()));
         }
         workflow.setStatus(Workflow.STATUS_ACTIVE);
@@ -139,8 +187,11 @@ public class WorkflowServiceImpl implements WorkflowService {
         workflow.setHasDraft(false);
         workflows.updateLifecycle(workflow);
         workflows.appendEvent(workflow, Workflow.EVENT_ACTIVATED, principalId);
-        grants.activated(workflow, principalId);
         return workflow;
+    }
+
+    private static boolean controlStep(WorkflowStep step) {
+        return "wait:timer".equals(step.getActionId());
     }
 
     /**
@@ -150,21 +201,49 @@ public class WorkflowServiceImpl implements WorkflowService {
      * that can act but has no convenient query is usable, while one that was refused activation because
      * a label could not be read is not. The warnings travel back on the response instead.</p>
      */
-    private void generateReadCapabilities(Workflow workflow) {
+    private void generateReadCapabilities(Workflow workflow, List<String> notes) {
         try {
             WorkflowMetricGenerator.Generated generated = metricGenerator.generate(workflow);
             if (!generated.warnings().isEmpty()) {
-                workflow.setActivationNotes(List.copyOf(generated.warnings()));
+                notes.addAll(generated.warnings());
             }
         } catch (RuntimeException error) {
             log.warn("Read capability generation failed for workflow {}", workflow.getId(), error);
-            workflow.setActivationNotes(List.of("查询能力生成失败: " + error.getMessage()));
+            String reason = error.getMessage();
+            notes.add("查询能力生成失败: "
+                    + (reason == null || reason.isBlank() ? error.getClass().getSimpleName() : reason));
+        }
+    }
+
+    private void terminateActiveRuns(
+            String domainId,
+            String workflowId,
+            TerminationCause cause,
+            Integer newVersion,
+            String locale,
+            List<String> notes) {
+        if (praxisRuns == null) {
+            return;
+        }
+        PraxisWorkflowRunClient.TerminationResult result =
+                praxisRuns.terminateActiveRuns(domainId, workflowId, cause, newVersion, locale);
+        if (result.warning() != null && !result.warning().isBlank()) {
+            notes.add(result.warning());
         }
     }
 
     @Override
-    @Transactional
-    public Workflow deactivate(String id, String domainId, String principalId) {
+    public Workflow deactivate(String id, String domainId, String principalId, String locale) {
+        Workflow workflow = transactions.execute(status -> deactivateInTransaction(id, domainId, principalId));
+        List<String> notes = new ArrayList<>();
+        terminateActiveRuns(domainId, workflow.getId(), TerminationCause.DEACTIVATED, null, locale, notes);
+        if (!notes.isEmpty()) {
+            workflow.setActivationNotes(List.copyOf(notes));
+        }
+        return workflow;
+    }
+
+    private Workflow deactivateInTransaction(String id, String domainId, String principalId) {
         Workflow workflow = requireForUpdate(id, domainId);
         if (!Workflow.STATUS_ACTIVE.equals(workflow.getStatus())) {
             throw new IllegalArgumentException("Only an active workflow can be deactivated");
@@ -174,13 +253,20 @@ public class WorkflowServiceImpl implements WorkflowService {
         workflows.updateLifecycle(workflow);
         grants.revokeActivatedBy(domainId, workflow.getId(), workflow.getVersion());
         workflows.appendEvent(workflow, Workflow.EVENT_DEACTIVATED, principalId);
-        grants.deactivated(workflow, principalId);
         return workflow;
     }
 
     @Override
-    @Transactional
-    public void delete(String id, String domainId) {
+    public void delete(String id, String domainId, String locale) {
+        transactions.executeWithoutResult(status -> deleteInTransaction(id, domainId));
+        List<String> notes = new ArrayList<>();
+        terminateActiveRuns(domainId, id, TerminationCause.DELETED, null, locale, notes);
+        if (!notes.isEmpty()) {
+            log.warn("Workflow {} deleted in domain {} with Praxis cleanup warning: {}", id, domainId, notes.getFirst());
+        }
+    }
+
+    private void deleteInTransaction(String id, String domainId) {
         Workflow workflow = requireForUpdate(id, domainId);
         definitions.require(definitions.current(), CapabilityDefinitions.access(workflow, Verb.EDIT));
         if (Workflow.STATUS_ACTIVE.equals(workflow.getStatus())) {
@@ -215,6 +301,10 @@ public class WorkflowServiceImpl implements WorkflowService {
 
     /** A step must name a role and an action that exists in this domain, or activation grants nothing. */
     private void validate(Workflow workflow, String domainId, boolean activating) {
+        validate(workflow, domainId, activating, null);
+    }
+
+    private void validate(Workflow workflow, String domainId, boolean activating, List<User> executionPrincipals) {
         List<String> problems = new ArrayList<>();
         List<WorkflowStep> steps = workflow.getSteps();
         Set<Integer> numbers = new LinkedHashSet<>();
@@ -232,7 +322,7 @@ public class WorkflowServiceImpl implements WorkflowService {
                 }
                 if (step.getActionId() == null || step.getActionId().isBlank()) {
                     problems.add(where + " names no action");
-                } else {
+                } else if (!controlStep(step)) {
                     var row = actions.queryById(step.getActionId());
                     Action action = row == null ? null : (Action) row[0];
                     if (action == null || !domainId.equals(action.getDomainId()))
@@ -252,7 +342,21 @@ public class WorkflowServiceImpl implements WorkflowService {
                 if (step.getActionType() != null && !WorkflowStep.actionTypes().contains(step.getActionType())) {
                     problems.add(where + " has an unknown action type: " + step.getActionType());
                 }
-                validateActorPolicy(step, where, problems);
+                if (activating
+                        && ("service".equals(step.getPerformer()) || "agent".equals(step.getPerformer()))
+                        && step.getExecutionIdentity() instanceof String identity
+                        && Set.of("actor", "itemOwner", "outcomeOwner").contains(identity)) {
+                    problems.add(where + ": To write back as the approver, put the write-back action on the approval node. "
+                            + "Service and Agent nodes must use the requester, trigger executor, system, or a declared execution principal.");
+                }
+                if (activating && step.getExecutor() != null && !"requester".equals(step.getExecutor())) {
+                    resolveExecutionPrincipal(domainId, step.getExecutor(), where, problems, executionPrincipals);
+                }
+                String selectorPrincipal = step.getSelectorExecutionPrincipal();
+                if (activating && selectorPrincipal != null && !selectorPrincipal.isBlank()) {
+                    resolveExecutionPrincipal(domainId, selectorPrincipal, where, problems, executionPrincipals);
+                }
+                validateActorPolicy(step, where, domainId, activating, problems, executionPrincipals);
 
             }
         }
@@ -260,7 +364,13 @@ public class WorkflowServiceImpl implements WorkflowService {
         if (!problems.isEmpty()) throw new IllegalArgumentException(String.join("; ", problems));
     }
 
-    private void validateActorPolicy(WorkflowStep step, String where, List<String> problems) {
+    private void validateActorPolicy(
+            WorkflowStep step,
+            String where,
+            String domainId,
+            boolean activating,
+            List<String> problems,
+            List<User> executionPrincipals) {
         String invocation = step.getInvocationMode();
         if (invocation != null && !WorkflowStep.invocationModes().contains(invocation)) {
             problems.add(where + " has an unknown invocationMode: " + invocation);
@@ -275,15 +385,47 @@ public class WorkflowServiceImpl implements WorkflowService {
             if (policy.getMetricRevision() == null || policy.getMetricRevision().isBlank()) {
                 problems.add(where + " rule actorPolicy requires metricRevision");
             }
+            if (activating && policy.getExecutionPrincipalId() != null && !policy.getExecutionPrincipalId().isBlank()) {
+                resolveExecutionPrincipal(domainId, policy.getExecutionPrincipalId().trim(), where, problems, executionPrincipals);
+            }
             return;
         }
         if (StepActorPolicy.MODE_AGENT.equals(mode)) {
             if (policy.getAgentId() == null || policy.getAgentId().isBlank()) {
                 problems.add(where + " agent actorPolicy requires agentId");
             }
+            if (activating) {
+                if (policy.getExecutionPrincipalId() == null || policy.getExecutionPrincipalId().isBlank()) {
+                    problems.add(where + " agent actorPolicy requires executionPrincipalId");
+                } else {
+                    resolveExecutionPrincipal(domainId, policy.getExecutionPrincipalId().trim(), where, problems, executionPrincipals);
+                }
+            }
             return;
         }
         problems.add(where + " has an unknown actorPolicy.mode: " + mode);
+    }
+
+    private void resolveExecutionPrincipal(
+            String domainId,
+            String configured,
+            String where,
+            List<String> problems,
+            List<User> executionPrincipals) {
+        configured = configured.trim();
+        String targetUserId = configured;
+        for (MemberSubjectDirectory.Subject subject : subjects.subjectsInDomain(domainId)) {
+            if (configured.equals(subject.id()) || configured.equalsIgnoreCase(subject.loginCode())) {
+                targetUserId = subject.id();
+                break;
+            }
+        }
+        try {
+            User member = executionIdentity.requireTarget(domainId, targetUserId);
+            if (executionPrincipals != null) executionPrincipals.add(member);
+        } catch (AgentHttpException invalid) {
+            problems.add(where + " execution principal must be an enabled domain member: " + configured);
+        }
     }
 
     private void validateTarget(WorkflowStep step, Action action, Workflow workflow, List<String> problems) {

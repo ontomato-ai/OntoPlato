@@ -164,7 +164,7 @@ function mountObjectForm({
     scoped: true,
     operations: computed(() => operations.value),
     inputs: computed(() => ({})),
-    data: { read, observe: () => () => {}, use: () => computed(() => ({ status: "awaiting" })) },
+    data: { read, observe: () => () => {}, use: () => computed(() => ({ status: "awaiting" })), follow: () => {} },
   };
 
   const wrapper = mount(ObjectForm, {
@@ -414,7 +414,9 @@ describe("Settings & Data Adapter SDK controls (Package 1)", () => {
     await plainSaveBtn!.trigger("click");
     await flushPromises();
     expect(plain.wrapper.findComponent({ name: "ElAlert" }).exists()).toBe(false);
-    expect(plain.wrapper.find(".sdk-owner-form-refusal-count").exists()).toBe(true);
+    // When every errored field is already visible on screen, the footer omits the redundant "N fields need changing" count.
+    expect(plain.wrapper.find(".sdk-owner-form-refusal-count").exists()).toBe(false);
+    expect(plain.wrapper.findComponent({ name: "ElFormItem" }).props("error")).toBe("主机不能为空");
   });
 
   it("preserves unsaved per-branch edits locally when refreshOnChange switches branches (DA-09)", async () => {

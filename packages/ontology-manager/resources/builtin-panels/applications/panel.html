@@ -2,25 +2,14 @@
 <style>
   [v-cloak] { display: none; }
   .apps-page {
-    display: flex;
-    flex-direction: column;
     min-width: 0;
-    min-height: 100%;
     background: var(--sdk-bg-color);
     container: apps-page / inline-size;
   }
 
   .apps-catalog {
-    display: flex;
-    flex-direction: column;
-    flex: 1 1 auto;
     min-width: 0;
-    min-height: 0;
-    padding: var(--spacing-lg) var(--page-gutter) calc(var(--page-content-gap) + var(--pane-dock-space, 0px));
-  }
-  .apps-list-slot {
-    flex: 1 1 auto;
-    min-height: 0;
+    padding: var(--spacing-lg) var(--page-gutter) var(--page-content-gap);
   }
   .apps-filter-select {
     width: 10.5rem;
@@ -45,7 +34,7 @@
 </style>
 
 <div id="app" v-cloak>
-  <section class="apps-page">
+  <section class="apps-page sdk-table-page">
     <page-header :title="t('panel.name')" :description="t('panel.description')">
       <template #actions>
         <sdk-button text :aria-label="t('action.refresh')" :title="t('action.refresh')" @click="refresh">
@@ -66,8 +55,8 @@
       </template>
     </page-header>
 
-    <div class="apps-catalog">
-      <projection slot="catalogue" class="apps-list-slot" @choose="openDetail" @row-action="onRowAction">
+    <div class="apps-catalog sdk-table-page-body">
+      <projection slot="catalogue" class="apps-list-slot sdk-table-page-slot" @choose="openDetail" @row-action="onRowAction">
         <template #filters>
           <sdk-segmented v-model="scopeModel" :options="scopeOptions" size="default"></sdk-segmented>
           <sdk-select

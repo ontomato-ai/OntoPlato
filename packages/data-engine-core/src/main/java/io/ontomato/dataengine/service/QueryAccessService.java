@@ -1,5 +1,8 @@
 package io.ontomato.dataengine.service;
 
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
+import io.ontomato.dataengine.service.sys.UserPermissionSvc;
+
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSONWriter.Feature;
@@ -15,12 +18,12 @@ import org.springframework.web.server.ResponseStatusException;
 /** HTTP query authorization composes identity/permissions above the grant lifecycle. */
 @Service
 public class QueryAccessService {
-  private final IdentityService identity;
-  private final DataPermissionLookup permissions;
+  private final SaTokenIdentityService identity;
+  private final UserPermissionSvc permissions;
   private final QueryGrantService grants;
 
   public QueryAccessService(
-      IdentityService identity, DataPermissionLookup permissions, QueryGrantService grants) {
+      SaTokenIdentityService identity, UserPermissionSvc permissions, QueryGrantService grants) {
     this.identity = identity;
     this.permissions = permissions;
     this.grants = grants;
@@ -115,7 +118,7 @@ public class QueryAccessService {
       this(user,permission,grant,credential,expiresAt,classNames,ExecutionTarget.LIVE);
     }
     public Access withTarget(ExecutionTarget value) {
-      return new Access(user,permission,grant,credential,expiresAt,!value.classNames().isEmpty()?value.classNames():classNames,value,
+      return new Access(user,permission,grant,credential,expiresAt,value.restricted()?value.classNames():classNames,value,
           value.initiatorUserId()!=null?value.executionUserId():executionUserId,value.initiatorUserId()!=null?value.initiatorUserId():initiatorUserId);
     }
     public Access(User user, UserDataPermission permission, JSONObject grant, String credential, Long expiresAt) {

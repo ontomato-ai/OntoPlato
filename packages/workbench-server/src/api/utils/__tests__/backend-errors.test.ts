@@ -1,7 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { configureI18n } from "../../../i18n";
-import { appTextEn } from "../../../i18n/app-text-en";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 import { DashboardMetricClient } from "../../../services/dashboard/metric-client";
 import { OntologyRetrievalClient } from "../../../services/assistant/ontology-retrieval";
 import { assertAppBuilderAccess } from "../../../services/app-builder/access";
@@ -9,7 +7,6 @@ import { wrap } from "../agent-host";
 
 vi.mock("../../../logging/logger", () => ({ createLogger: () => ({ error() {}, warn() {}, info() {}, debug() {} }) }));
 vi.mock("../../../config/application", () => ({ config: { dataQuery: { baseUrl: "http://engine" } } }));
-configureI18n({ defaultLocale: "en", languageSwitchEnabled: false, appTextLocale: "en", packs: { en: { messages: { ...en, ...appTextEn }, ...enLocaleMeta } } });
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe("backend refusals at HTTP consumers", () => {

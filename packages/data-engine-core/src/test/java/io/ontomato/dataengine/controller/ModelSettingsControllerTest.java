@@ -18,7 +18,7 @@ import io.ontomato.dataengine.applications.ApplicationCatalog;
 import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
-import io.ontomato.dataengine.service.authorization.AuthorizationStore;
+import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
 import io.ontomato.dataengine.service.agent.*;
 import io.ontomato.dataengine.service.identity.AgentExecutionSettings;
 import io.ontomato.dataengine.service.identity.AgentExecutionIdentity;
@@ -429,6 +429,27 @@ class ModelSettingsControllerTest {
     assertSame(directoryFailure, assertThrows(IllegalStateException.class, () -> read.handler().read(subject, Map.of())));
   }
 
+  @Test void delegationCandidatesContributesTheRetrieverOnlyWhenTheBatchSubjectMayUseIt() {
+    var applications = mock(ApplicationCatalog.class);
+    var names = Map.of("agents", "Agents");
+    when(applications.catalogueApplicationNames(eq(subject), any())).thenReturn(names);
+    var read = controller.agentDefinitionDelegationCandidates(applications);
+    permit(Verb.VIEW, true);
+    permit(Verb.USE, false);
+    var denied = (JSONObject) read.handler().read(subject, java.util.Map.of());
+    assertTrue(denied.containsKey("retriever"));
+    assertNull(denied.get("retriever"));
+    verifyNoInteractions(agents, access, management);
+
+    permit(Verb.USE, true);
+    permit(Verb.EDIT, false);
+    when(agents.read("verified-domain", OntologyAgentStore.RETRIEVER))
+        .thenReturn(JSONObject.of("id", OntologyAgentStore.RETRIEVER, "modelSelection", JSONObject.of("modelId", "retriever-model")));
+    var model = ((JSONObject) read.handler().read(subject, java.util.Map.of())).getJSONObject("retriever");
+    assertEquals("retriever-model", model.getJSONObject("modelSelection").getString("modelId"));
+    verify(agents).read("verified-domain", OntologyAgentStore.RETRIEVER);
+  }
+
   @Test void panelRecordRequiresViewAndReadsSharingOnlyForEditorsOfTheStoredTarget() {
     var policies = mock(AuthorizationPolicies.class);
     var applications = mock(ApplicationCatalog.class);
@@ -515,7 +536,7 @@ class ModelSettingsControllerTest {
   }
 
   @Test void panelAgentGrantsAndRowsKeepTheOwnerEditGateAndTheRetrieverViewPrerequisite() {
-    var store = mock(AuthorizationStore.class);
+    var store = mock(JdbcAuthorizationStore.class);
     var policies = new AuthorizationPolicies(store, null, authorization, null, null, null, null, null);
     var read = controller.agentDefinitionPanelGrants(policies);
     var messages = mock(LangService.class);

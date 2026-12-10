@@ -561,6 +561,66 @@ async function praxis(method, path3, body) {
   if (!r.ok) die(msg(`Praxis ${path3} \u5931\u8D25\uFF08HTTP ${r.status}\uFF09`, `Praxis ${path3} failed (HTTP ${r.status})`), json.error || json);
   return json;
 }
+async function praxisTolerant(method, path3, body) {
+  if (DRY) return { ok: true, dryRun: true, data: null };
+  try {
+    await login();
+    const target = new URL(`${PRAXIS}${path3}`);
+    if (DOMAIN && !target.searchParams.has("domainId")) target.searchParams.set("domainId", DOMAIN);
+    const r = await fetch(target, {
+      method,
+      headers: {
+        "content-type": "application/json",
+        ...authHeaders(),
+        ...DOMAIN ? { "x-ontomato-domain-id": DOMAIN } : {}
+      },
+      body: body === void 0 ? void 0 : JSON.stringify(body)
+    });
+    const text = await r.text();
+    let json;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      return { ok: false, error: `HTTP ${r.status}` };
+    }
+    if (!r.ok) return { ok: false, error: json.error || `HTTP ${r.status}` };
+    return { ok: true, data: json };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error) };
+  }
+}
+async function enrichInbox(rawItems) {
+  if (!Array.isArray(rawItems) || rawItems.length === 0) return [];
+  const runIds = [...new Set(rawItems.map((item) => item?.runId).filter(Boolean))];
+  const runsById = /* @__PURE__ */ new Map();
+  await Promise.all(runIds.map(async (runId) => {
+    const res = await praxisTolerant("GET", `/runs/${encodeURIComponent(runId)}`);
+    runsById.set(runId, res.ok ? res.data : null);
+  }));
+  const workflowNames = /* @__PURE__ */ new Map();
+  const workflowsRes = await postTolerant("/workflow/query", {});
+  if (workflowsRes.ok && Array.isArray(workflowsRes.data)) {
+    for (const wf of workflowsRes.data) {
+      if (wf?.id && wf?.name) workflowNames.set(String(wf.id), String(wf.name));
+    }
+  }
+  return rawItems.map((item) => {
+    const run = runsById.get(item.runId) || null;
+    const workflowId = run?.templateRef ? String(run.templateRef).replace(/^workflow:/, "") : null;
+    const workflowName = workflowId && workflowNames.get(workflowId) || run?.model?.name || run?.goalText || null;
+    const node = (run?.model?.nodes || []).find((candidate) => candidate.id === item.nodeId) || null;
+    const nodeName = node?.name || node?.title || null;
+    return {
+      ...item,
+      workflowId,
+      workflowName,
+      nodeName,
+      requester: run?.requester ?? null,
+      actsOn: Array.isArray(run?.actsOn) ? run.actsOn : [],
+      runStatus: run?.status ?? null
+    };
+  });
+}
 function actionFailure(actionId, message) {
   const line = /at program\.py line (\d+)/.exec(message || "");
   return {
@@ -708,7 +768,7 @@ async function workflowOptions(question = "") {
     count: matches.length,
     matches,
     routing: {
-      workflowMatch: "If a business request names a process, stage, role or operation that appears here, use start for a new Run or inbox/pending for an existing Run; do not call the step Action directly.",
+      workflowMatch: "If a business request names a process, stage, role or operation that appears here, use start for a new Run or inbox for an existing Run; do not call the step Action directly.",
       directActionOnly: "Use run only when no ACTIVE workflow is the source of the operation and the Action is a standalone direct capability."
     }
   };
@@ -777,73 +837,38 @@ if (cmd === "login") {
     denied: [],
     note: msg("\u5728\u52A8\u4F5C\u5C5E\u4E3B\u8FD4\u56DE\u7684\u5F53\u524D\u4E3B\u4F53\u53EF\u72EC\u7ACB\u6267\u884C\u52A8\u4F5C\u4E2D\u67E5\u627E\u3002", "Searched across standalone executable Actions returned for the current subject.")
   }, null, 2));
-} else if (cmd === "pending") {
-  const flow = args.includes("--flow") ? args[args.indexOf("--flow") + 1] : void 0;
-  const user = await me();
-  const inbox = await praxis("GET", `/inbox?assignee=${encodeURIComponent(user.loginCode)}`);
-  const actionable = [];
-  for (const item of inbox) {
-    const run = await praxis("GET", `/runs/${encodeURIComponent(item.runId)}`);
-    const target = run.actsOn?.[0];
-    const workflowId = String(run.templateRef || "").replace(/^workflow:/, "");
-    if (!target || flow && workflowId !== flow && !item.stepRef?.includes(flow)) continue;
-    actionable.push({
-      runId: item.runId,
-      stepId: item.stepId,
-      stepRef: item.stepRef,
-      workflowId,
-      targetClass: target.targetClass,
-      targetId: target.targetId,
-      assignedTo: item.assignedTo ?? null
-    });
-  }
-  const limit = Number(args[0] && !args[0].startsWith("--") ? args[0] : 20);
-  const actionableItems = actionable.slice(0, limit);
-  const businessByTarget = /* @__PURE__ */ new Map();
-  if (actionableItems.length) {
-    const metrics = [];
-    let cursor;
-    do {
-      const pageOut = await post("/ontology/query/metrics/search", { workflowPurpose: "pending", limit: 100, cursor });
-      const page = pageOut || {};
-      for (const item of page.items || []) {
-        if (item.workflowSource?.purpose === "pending" && actionableItems.some((pending) => pending.workflowId === item.workflowSource.workflowId)) {
-          metrics.push(item);
-        }
-      }
-      cursor = page.nextCursor;
-    } while (cursor);
-    for (const metric of metrics) {
-      const workflowId = metric.workflowSource.workflowId;
-      const targets = new Set(
-        actionableItems.filter((item) => item.workflowId === workflowId).map((item) => String(item.targetId))
-      );
-      if (!targets.size) continue;
-      const output = await post("/ontology/query/metrics/execute", { id: metric.id, revision: metric.revision });
-      for (const row of output?.rows || []) {
-        const targetId = String(row.id ?? row.run_id ?? "");
-        if (targets.has(targetId)) {
-          businessByTarget.set(`${workflowId}:${targetId}`, {
-            metric: metric.name,
-            revision: metric.revision,
-            row
-          });
-        }
-      }
-    }
-  }
-  const items = actionableItems.map((item) => ({
-    ...item,
-    business: businessByTarget.get(`${item.workflowId}:${item.targetId}`) ?? null
-  }));
-  console.log(JSON.stringify({ count: items.length, items }, null, 2));
 } else if (cmd === "inbox") {
   const user = await me();
-  const items = await praxis("GET", `/inbox?assignee=${encodeURIComponent(user.loginCode)}`);
+  const rawItems = await praxis("GET", `/inbox?assignee=${encodeURIComponent(user.loginCode)}`);
+  const items = await enrichInbox(rawItems);
   console.log(JSON.stringify(items, null, 2));
+} else if (cmd === "item") {
+  const runId = requireArg(args, 0, "item <runId> <workItemId>");
+  const workItemId = requireArg(args, 1, "item <runId> <workItemId>");
+  const run = await praxis("GET", `/runs/${encodeURIComponent(runId)}`);
+  const item = (run.workItems || []).find((candidate) => candidate.id === workItemId);
+  if (!item) die(msg(`WorkItem \u4E0D\u5B58\u5728: ${workItemId}`, `WorkItem not found: ${workItemId}`));
+  const node = (run.model?.nodes || []).find((candidate) => candidate.id === item.nodeId) || null;
+  console.log(JSON.stringify({ runId, runStatus: run.status, item, node }, null, 2));
 } else if (cmd === "runs") {
-  const status = args[0] && !args[0].startsWith("--") ? `?status=${encodeURIComponent(args[0])}` : "";
-  console.log(JSON.stringify(await praxis("GET", `/runs${status}`), null, 2));
+  const query = new URLSearchParams();
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    if (arg === "--mine") {
+      const user = await me();
+      query.set("requester", user.loginCode);
+    } else if (arg === "--workflow") {
+      query.set("workflowId", requireArg(args, i + 1, "runs --workflow <workflowId>"));
+      i += 1;
+    } else if (arg === "--requester") {
+      query.set("requester", requireArg(args, i + 1, "runs --requester <loginCode>"));
+      i += 1;
+    } else if (!arg.startsWith("--") && !query.has("status")) {
+      query.set("status", arg);
+    }
+  }
+  const qs = query.toString();
+  console.log(JSON.stringify(await praxis("GET", `/runs${qs ? `?${qs}` : ""}`), null, 2));
 } else if (cmd === "run-status") {
   console.log(JSON.stringify(await praxis("GET", `/runs/${encodeURIComponent(requireArg(args, 0, "run-status <runId>"))}`), null, 2));
 } else if (cmd === "case") {
@@ -888,11 +913,43 @@ if (cmd === "login") {
   const decider = DRY ? CODE : (await me()).loginCode;
   const body = { verdict, decider, comment: args[2] ?? null };
   console.log(JSON.stringify(await praxis("POST", `/steps/${encodeURIComponent(stepId)}/decide`, body), null, 2));
+} else if (cmd === "decide-item") {
+  const runId = requireArg(args, 0, "decide-item <runId> <workItemId> <approve|reject> [comment]");
+  const workItemId = requireArg(args, 1, "decide-item <runId> <workItemId> <approve|reject> [comment]");
+  const verdict = requireArg(args, 2, "decide-item <runId> <workItemId> <approve|reject> [comment]");
+  if (!["approve", "reject"].includes(verdict)) die(msg("verdict \u53EA\u80FD\u662F approve \u6216 reject", "verdict must be approve or reject"));
+  const decider = DRY ? CODE : (await me()).loginCode;
+  console.log(JSON.stringify(await praxis(
+    "POST",
+    `/runs/${encodeURIComponent(runId)}/work-items/${encodeURIComponent(workItemId)}/decide`,
+    { verdict, decider, comment: args[3] ?? null }
+  ), null, 2));
 } else if (cmd === "assign") {
   const stepId = requireArg(args, 0, "assign <stepId> <principal|--clear>");
   const principal = args[1] === "--clear" ? null : requireArg(args, 1, "assign <stepId> <principal|--clear>");
   const assignedBy = DRY ? CODE : (await me()).loginCode;
   console.log(JSON.stringify(await praxis("POST", `/steps/${encodeURIComponent(stepId)}/assign`, { principal, assignedBy }), null, 2));
+} else if (cmd === "assign-item") {
+  const runId = requireArg(args, 0, "assign-item <runId> <workItemId> <principal>");
+  const workItemId = requireArg(args, 1, "assign-item <runId> <workItemId> <principal>");
+  const principal = requireArg(args, 2, "assign-item <runId> <workItemId> <principal>");
+  const assignedBy = DRY ? CODE : (await me()).loginCode;
+  console.log(JSON.stringify(await praxis(
+    "POST",
+    `/runs/${encodeURIComponent(runId)}/work-items/${encodeURIComponent(workItemId)}/assign`,
+    { principal, assignedBy }
+  ), null, 2));
+} else if (cmd === "answer-item") {
+  const runId = requireArg(args, 0, "answer-item <runId> <workItemId> <message> [--option <n>]");
+  const workItemId = requireArg(args, 1, "answer-item <runId> <workItemId> <message> [--option <n>]");
+  const message = requireArg(args, 2, "answer-item <runId> <workItemId> <message> [--option <n>]");
+  const optionIndex = args.indexOf("--option");
+  const selectedOption = optionIndex >= 0 ? Number(requireArg(args, optionIndex + 1, "answer-item --option <n>")) : void 0;
+  console.log(JSON.stringify(await praxis(
+    "POST",
+    `/runs/${encodeURIComponent(runId)}/work-items/${encodeURIComponent(workItemId)}/answer`,
+    { message, ...selectedOption === void 0 ? {} : { selectedOption } }
+  ), null, 2));
 } else if (cmd === "candidates") {
   const stepId = requireArg(args, 0, "candidates <stepId>");
   console.log(JSON.stringify(await praxis("GET", `/steps/${encodeURIComponent(stepId)}/candidates`), null, 2));
@@ -978,11 +1035,11 @@ if (cmd === "login") {
   action <actionId>                \u770B\u52A8\u4F5C\u5B8C\u6574\u53C2\u6570\uFF08\u7C7B\u578B/\u679A\u4E3E/\u8FD4\u56DE\uFF09
   find <\u9700\u6C42> [className]          \u8BED\u4E49\u627E\u52A8\u4F5C\uFF0C\u5E76\u6807\u8BB0\u6211\u662F\u5426\u6709\u6743\u9650
   dsl <json|@json>                 \u76F4\u63A5\u6267\u884C DSL\uFF08\u7528\u4E8E\u8BFB\u81EA\u5DF1\u7684\u6570\u636E/\u9A8C\u8BC1\u884C\u6743\u9650\uFF09
-  pending [limit] [--flow <id>]    \u5E73\u53F0\u751F\u6210\u7684\u201C\u6211\u7684\u5F85\u529E\u201D\u67E5\u8BE2
 
 \u6267\u884C\uFF08\u4E24\u6761\u8DEF\u5F84\uFF09
   run <actionId> <paramJson>       OntoPlato \u62C9\u5F0F\u6267\u884C\u52A8\u4F5C\uFF1B\u524D\u7F6E\u6761\u4EF6\u5224\u5B9A\u662F\u5426\u8F6E\u5230
-  inbox                            Praxis \u5F85\u529E\uFF08\u6309\u6211\u7684 loginCode\uFF09
+  inbox                            Praxis \u6211\u7684\u5F85\u529E\uFF08\u552F\u4E00\u5F85\u529E\u6765\u6E90\uFF0C\u542B\u6D41\u7A0B\u540D\u3001\u8282\u70B9\u540D\u3001\u53D1\u8D77\u4EBA\u4E0E actsOn\uFF09
+  item <runId> <workItemId>        \u8BFB\u53D6 canonical WorkItem \u4E0E\u8282\u70B9\u5B9A\u4E49
   runs [status] / run-status <id>  \u8D26\u672C\u5217\u8868 / \u5355\u4E2A Run
   start <workflowId> [inputsJson] [--no-auto]  \u4EE5\u6211\u7684\u8EAB\u4EFD\u521B\u5EFA Run
   bind <runId> <targetClass> <targetId>        \u7ED1\u5B9A\u4E1A\u52A1\u5BF9\u8C61\uFF08\u5BA1\u6279\u52A8\u4F5C\u7684 run_id\uFF09
@@ -992,8 +1049,14 @@ if (cmd === "login") {
   case-fill <runId> <json>         \u5F53\u524D\u529E\u7406\u4EBA\u8865\u5199 Case
   case-close <runId>               \u7ED3\u6848\uFF08\u4E4B\u540E Case \u4E0D\u53EF\u518D\u5199\uFF09
   tick <runId>                     \u624B\u52A8\u63A8\u8FDB
-  decide <stepId> approve|reject [comment]   Praxis \u5BA1\u6279\uFF1B\u5F15\u64CE\u6267\u884C\u5BA1\u6279\u52A8\u4F5C
-  assign <stepId> <principal|--clear>        \u8865\u9489/\u6E05\u9489
+  decide-item <runId> <workItemId> approve|reject [comment]
+                                   canonical WorkItem \u5BA1\u6279
+  assign-item <runId> <workItemId> <principal>
+                                   canonical WorkItem \u6539\u9489
+  answer-item <runId> <workItemId> <message> [--option <n>]
+                                   \u56DE\u7B54 Agent waiting_input
+  decide <stepId> approve|reject [comment]   \u65E7\u56FA\u5B9A\u6B65\u9AA4\u517C\u5BB9
+  assign <stepId> <principal|--clear>        \u65E7\u56FA\u5B9A\u6B65\u9AA4\u8865\u9489/\u6E05\u9489
   candidates <stepId>              \u8C01\u53EF\u4EE5\u51B3\u5B9A\u8FD9\u4E00\u6B65
 
 \u4E34\u65F6\u6D41\u7A0B
@@ -1032,11 +1095,11 @@ Identity & Discovery
   action <actionId>                Inspect full Action parameters (types/enums/returns)
   find <query> [className]         Search executable Actions and check permission
   dsl <json|@json>                 Execute DSL directly (read data / verify row permissions)
-  pending [limit] [--flow <id>]    Platform-generated "my pending items" query
 
 Execution (Two Paths)
   run <actionId> <paramJson>       OntoPlato pull-based Action execution (submissionCriteria + grants)
-  inbox                            Praxis inbox (by loginCode)
+  inbox                            Praxis inbox (single source of to-do items, with workflow/node names, requester, and actsOn)
+  item <runId> <workItemId>        Read a canonical WorkItem and its node definition
   runs [status] / run-status <id>  Ledger run list / single Run detail
   start <workflowId> [inputsJson] [--no-auto]  Start a Run as current user
   bind <runId> <targetClass> <targetId>        Bind business object (run_id for approval Actions)
@@ -1046,8 +1109,14 @@ Execution (Two Paths)
   case-fill <runId> <json>         Current assignee updates Case fields
   case-close <runId>               Close Case (read-only afterwards)
   tick <runId>                     Advance Run manually
-  decide <stepId> approve|reject [comment]   Praxis approval decision (engine runs approval Action)
-  assign <stepId> <principal|--clear>        Pin / clear step assignee
+  decide-item <runId> <workItemId> approve|reject [comment]
+                                   Decide a canonical WorkItem
+  assign-item <runId> <workItemId> <principal>
+                                   Assign a canonical WorkItem
+  answer-item <runId> <workItemId> <message> [--option <n>]
+                                   Answer Agent waiting_input
+  decide <stepId> approve|reject [comment]   Legacy fixed-step compatibility
+  assign <stepId> <principal|--clear>        Legacy fixed-step pin / clear
   candidates <stepId>              List eligible approvers for a step
 
 Temporary Workflows
@@ -1063,4 +1132,7 @@ Notes:
 - A temporary workflow uses a uniquely named DRAFT -> ACTIVE -> Run -> deactivate/delete lifecycle.
   It requires workflow save/activate permissions; otherwise configure them with ontoplato-workflow-admin.
 `));
+  if (cmd && !["help", "--help", "-h"].includes(cmd)) {
+    process.exitCode = 1;
+  }
 }

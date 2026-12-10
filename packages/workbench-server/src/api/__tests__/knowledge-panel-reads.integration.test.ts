@@ -17,9 +17,8 @@ import { productPanelOperationsReadResponseSchema } from "@ontomato/contracts/pa
 import { productPanelInputSchema, productProjectionInputSchema } from "@ontomato/contracts/product-panels";
 import { writeBundledAppSdkFixture } from "../../__tests__/fixtures/bundled-app-sdk";
 import { mountEntryDependencyOwner } from "../../__tests__/fixtures/entry-dependency-owner";
-import { installContentLayout } from "../../content/layout";
-import { configureI18n } from "../../i18n";
-import { en, enLocaleMeta } from "../../i18n/locales/en";
+import { overrideContentPaths } from "../../content/layout";
+import { en } from "../../i18n/locales/en";
 import { ensureProductPanelsSchema } from "../../infrastructure/postgres-migrations/20261118-product-panels/schema";
 
 const state = vi.hoisted(() => ({ pool: undefined as pg.Pool | undefined, schema: "", base: "" }));
@@ -369,20 +368,13 @@ const panel = productPanelInputSchema.parse({
 });
 
 beforeAll(async () => {
-  configureI18n({
-    defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: true,
-    packs: {
-      en: { ...enLocaleMeta, messages: { ...en, "panels.knowledge.approve": "Approve", "panels.knowledge.delete": "Delete" } as typeof en },
-      "zh-CN": { ...enLocaleMeta, messages: { ...en, "panels.knowledge.approve": "通过", "panels.knowledge.delete": "删除" } as typeof en },
-    },
-  });
   state.schema = `panel_knowledge_${randomUUID().replaceAll("-", "")}`;
   state.pool = new pg.Pool({ connectionString: database });
   await state.pool.query(`CREATE SCHEMA "${state.schema}"`);
   await ensureProductPanelsSchema(state.pool);
   contentRoot = await mkdtemp(path.join(os.tmpdir(), "panel-knowledge-"));
   await writeBundledAppSdkFixture(contentRoot);
-  installContentLayout({ runtimeRoot: contentRoot, skillsRoot: contentRoot, prompts: [], knowledgeRoot: contentRoot, runtimeResources: [] });
+  overrideContentPaths({ runtimeRoot: contentRoot, skillsRoot: contentRoot, prompts: [], knowledgeRoot: contentRoot, runtimeResources: [] });
 
   const { panelOperationsRouter, productPanelsRouter, productProjectionsRouter } = await import("../routes/product-panels");
   const { ensurePanelOperationsSchema } = await import("../../infrastructure/postgres-migrations/20261118-panel-operations/schema");

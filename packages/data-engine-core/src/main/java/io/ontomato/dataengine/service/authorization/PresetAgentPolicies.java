@@ -9,14 +9,10 @@ import org.springframework.transaction.annotation.Transactional;
 /** Applies the shipped object policies when an owner installs preset agent definitions. */
 @Service
 public class PresetAgentPolicies {
-    public interface RolePolicies {
-        void initialize(String domainId, List<String> ids, boolean grantRoleUse);
-    }
+    private final JdbcAuthorizationStore store;
+    private final PresetAgentRolePolicies roles;
 
-    private final AuthorizationStore store;
-    private final RolePolicies roles;
-
-    public PresetAgentPolicies(AuthorizationStore store, RolePolicies roles) {
+    public PresetAgentPolicies(JdbcAuthorizationStore store, PresetAgentRolePolicies roles) {
         this.store = store;
         this.roles = roles;
     }

@@ -7,8 +7,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import io.ontomato.dataengine.service.WorkbenchServiceAuthentication;
-import io.ontomato.dataengine.service.authorization.AuthorizationStore;
+import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
 import io.ontomato.dataengine.service.authorization.PresetAgentPolicies;
+import io.ontomato.dataengine.service.authorization.PresetAgentRolePolicies;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -20,8 +21,8 @@ class PublishedAgentPresetsControllerTest {
     @Test
     void existingRpcBodySeedsMemberUseAndDelegatesAdministratorPolicies() throws Exception {
         String id = UUID.randomUUID().toString();
-        var store = mock(AuthorizationStore.class);
-        var roles = mock(PresetAgentPolicies.RolePolicies.class);
+        var store = mock(JdbcAuthorizationStore.class);
+        var roles = mock(PresetAgentRolePolicies.class);
         when(store.domainPolicy("domain")).thenReturn(new PolicyRef("members", "default", PolicyKind.OBJECT));
         var mvc = MockMvcBuilders.standaloneSetup(new PublishedAgentPresetsController(
                 new PresetAgentPolicies(store, roles), new WorkbenchServiceAuthentication("service")))

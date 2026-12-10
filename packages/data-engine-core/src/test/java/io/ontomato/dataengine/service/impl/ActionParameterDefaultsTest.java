@@ -5,16 +5,14 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import com.alibaba.fastjson2.JSONObject;
-import io.ontomato.dataengine.bean.PythonExecuteResult;
 import io.ontomato.dataengine.bean.action.Action;
 import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.bean.function.FunctionFile;
 import io.ontomato.dataengine.bean.function.Parameter;
 import io.ontomato.dataengine.service.ABCProgramService;
-import io.ontomato.dataengine.service.IdentityService;
-import io.ontomato.dataengine.service.CapabilityGrantLookup;
+import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup;
 import io.ontomato.dataengine.service.ActionPreconditionService;
-import io.ontomato.dataengine.service.IdentitySnapshotLookup;
+import io.ontomato.dataengine.service.sys.impl.MemberIdentitySnapshotLookup;
 import io.ontomato.dataengine.service.MetricViewBindings;
 import io.ontomato.dataengine.service.QueryAccessService;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
@@ -37,6 +35,7 @@ class ActionParameterDefaultsTest {
     function.setDomainId("domain-a");
     function.setOperation(Function.OPERATION_WRITE);
     function.setFiles(List.of(new FunctionFile("main.py", "# ontomato-python:2\nprint('{\"completed\":true}')\n")));
+    function.setFrozenWriteClasses(List.of());
     function.setParameters(List.of(org, parent));
     return function;
   }
@@ -53,12 +52,12 @@ class ActionParameterDefaultsTest {
     var programs = mock(ABCProgramService.class);
     ReflectionTestUtils.setField(service, "abcProgramService", programs);
     var grants = mock(ActionAuthorization.class);
-    when(grants.requireExecution(any(), any(), any(), any())).thenReturn(CapabilityGrantLookup.Admission.ALL);
+    when(grants.requireExecution(any(), any(), any(), any())).thenReturn(MemberCapabilityGrantLookup.Admission.ALL);
     ReflectionTestUtils.setField(service, "authorization", grants);
     var preconditions = mock(ActionPreconditionService.class);
     when(preconditions.evaluate(any(), any(), any(), any(), any())).thenReturn(new ActionPreconditionService.Verdict(true, List.of()));
     ReflectionTestUtils.setField(service, "preconditions", preconditions);
-    var snapshots = mock(IdentitySnapshotLookup.class);
+    var snapshots = mock(MemberIdentitySnapshotLookup.class);
     when(snapshots.snapshot(any(), any())).thenReturn(new JSONObject());
     ReflectionTestUtils.setField(service, "identitySnapshots", snapshots);
     ReflectionTestUtils.setField(service, "workflowRuns", mock(WorkflowRunResolver.class));

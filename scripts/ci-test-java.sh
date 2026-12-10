@@ -8,25 +8,21 @@ maven_cache="$repo_root/.build/ci-test/maven"
 mkdir -p "$maven_cache"
 
 # App, identity, and upgrade tests share one disposable PostgreSQL database.
+app_tests=apps/data-engine/src/test/java/io/ontomato/dataengine
+core_tests=packages/data-engine-core/src/test/java/io/ontomato/dataengine
+# Run the entire app test tree (all permission, identity, upgrade, and startup tests) plus the
+# core identity and domain-access tests that live in packages/data-engine-core.
 # -am compiles dependencies without running external integration tests from other modules.
-java_tests=$(find apps/data-engine/src/test/java \
-  packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/upgrade \
-  packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/service/authorization/EntryDependencyPublicationTest.java \
-  packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/service/sys/PlatformIdentityIntegrationTest.java \
-  packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/service/sys/impl/MemberDirectoryCountTest.java \
-  packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/service/sys/impl/OrganizationTransactionTest.java \
-  packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/service/sys/impl/RoleCapabilityGrantTest.java \
-  packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/controller/DomainConfigControllerTest.java \
-  packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/service/sys/impl/DomainConfigImportServicePostgresTest.java \
-  packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/service/sys/impl/RoleAndPolicyStoredValidationTest.java \
-  packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/core/utils/EnterpriseAuthCryptoTest.java \
-  packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/core/utils/ProductionLoginCipherTest.java \
-  packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/service/sys/impl/SuperAdminSeedTest.java \
-  packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/service/sys/panel/GovernancePanelCopyAndHelperTest.java \
-  packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/service/identityplugin \
-  packages/data-engine-enterprise/src/test/java/io/ontomato/dataengine/config/ManagementRequestAccessTest.java -type f \
+java_tests=$(find \
+  "$app_tests" \
+  "$core_tests/service/sys/impl/MemberDirectoryCountTest.java" \
+  "$core_tests/service/sys/impl/RoleCapabilityGrantTest.java" \
+  "$core_tests/controller/DomainConfigControllerTest.java" \
+  "$core_tests/service/sys/impl/DomainDataTableGuardTest.java" \
+  "$core_tests/service/sys/impl/RoleAndPolicyStoredValidationTest.java" \
+  "$core_tests/config/ManagementRequestAccessTest.java" -type f \
   \( -name 'Test*.java' -o -name '*Test.java' -o -name '*Tests.java' -o -name '*TestCase.java' \) |
-  sed 's|^.*src/test/java/||; s|/|.|g; s|\.java$||' | paste -sd, -)
+  sort | sed 's|^.*src/test/java/||; s|/|.|g; s|\.java$||' | paste -sd, -)
 
 # Start a disposable pgvector container; the JDK container shares its loopback network.
 postgres=$(docker run --detach --rm "$@" \

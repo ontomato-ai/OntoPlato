@@ -1,5 +1,12 @@
 package io.ontomato.dataengine.schedules;
 
+import io.ontomato.dataengine.service.identity.ScheduleIdentity;
+
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
+import io.ontomato.dataengine.service.sys.UserPermissionSvc;
+import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup;
+import io.ontomato.dataengine.service.sys.impl.MemberIdentitySnapshotLookup;
+
 import static io.ontomato.dataengine.schedules.ScheduleJson.*;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.*;
@@ -13,7 +20,6 @@ import com.sun.net.httpserver.HttpServer;
 import io.ontomato.dataengine.bean.action.Action;
 import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.bean.function.Parameter;
-import io.ontomato.dataengine.bean.function.ReturnDef;
 import io.ontomato.dataengine.bean.workflow.GrantScope;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.service.*;
@@ -53,12 +59,12 @@ import org.springframework.web.server.ResponseStatusException;
 class PlatformScheduleTest extends PostgresTestDatabase {
   private TaskStore store;
   private TransactionTemplate transactions;
-  private final IdentityService identities = mock(IdentityService.class);
+  private final SaTokenIdentityService identities = mock(SaTokenIdentityService.class);
   private final ScheduleIdentity identity = mock(ScheduleIdentity.class);
   private final ScheduleApplications applications = mock(ScheduleApplications.class);
   private final ScheduleApplication provider = mock(ScheduleApplication.class);
   private final AuthorizationSubjects subjects = mock(AuthorizationSubjects.class);
-  private final AuthorizationStore policy = mock(AuthorizationStore.class);
+  private final JdbcAuthorizationStore policy = mock(JdbcAuthorizationStore.class);
   private final ActionService actions = mock(ActionService.class);
   private final ActionAuthorization actionAccess = mock(ActionAuthorization.class);
   private final UserDetail alice = user("alice", "sales");
@@ -76,8 +82,8 @@ class PlatformScheduleTest extends PostgresTestDatabase {
     credentials = new UserCredentials(jdbc, identity, "test-seal");
     var definitions = new CapabilityDefinitions(new AuthorizationService(subjects, policy,
         new ManagementOperations(List.of(new PlatformTasks.Operations())), null, null), identities);
-    when(actionAccess.standalone(any(), any(), any())).thenReturn(CapabilityGrantLookup.Admission.ALL);
-    var capabilities = new TriggerCapabilities(actions, actionAccess, mock(io.ontomato.dataengine.service.WorkflowService.class), definitions, "http://unused");
+    when(actionAccess.standalone(any(), any(), any())).thenReturn(MemberCapabilityGrantLookup.Admission.ALL);
+    var capabilities = new TriggerCapabilities(actions, actionAccess, mock(io.ontomato.dataengine.service.WorkflowService.class), definitions, "http://unused", "praxis-test-token");
     var action = new Action();
     action.setId("a");
     action.setName("Posting");
@@ -98,9 +104,13 @@ class PlatformScheduleTest extends PostgresTestDatabase {
     for (var member : List.of(alice, bob, user("alice", "another-domain"))) {
       when(identity.creator(member.getDomainId(), member.getId())).thenReturn(member);
       when(subjects.resolveRoles(member.getDomainId(), member.getId())).thenAnswer(call ->
-          new RoleResolution(Set.of(), Set.of(), List.of(), Set.of(), Map.of(), false));
+          new RoleResolution(Set.of("schedule-role"), Set.of("schedule-role"), List.of(), Set.of(), Map.of(), false));
     }
-    when(subjects.objectEntitlement(anyString(), any(), eq(Verb.CREATE))).thenReturn(true);
+    when(policy.policies(anyString(), eq(Set.of("schedule-role")))).thenReturn(List.of(
+        new PolicyRef("schedule-role", "schedule-create", PolicyKind.OBJECT),
+        new PolicyRef("schedule-role", "schedule-management", PolicyKind.MANAGEMENT)));
+    when(policy.objectGrants(any(), eq(Verb.CREATE), eq(Set.of("schedule-create"))))
+        .thenAnswer(call -> List.of(new ObjectGrant("schedule-create", call.getArgument(0), Verb.CREATE, null)));
     when(identity.interactiveLogin()).thenReturn(true);
     when(identity.issueKey(alice)).thenReturn("alice-key");
     when(identity.issueKey(bob)).thenReturn("bob-key");
@@ -112,13 +122,30 @@ class PlatformScheduleTest extends PostgresTestDatabase {
     when(provider.asynchronous()).thenReturn(true);
     when(provider.validate(any(), any())).thenAnswer(call -> {
       TaskDefinition def = call.getArgument(0);
-      return new ScheduleApplication.Validation(def.content(), def.formRevision(), def.timeZone(), array(), null);
+      return new ScheduleApplication.Validation(def.applicationValues(), def.formRevision(), def.timeZone(), array(), null);
     });
     auth(alice);
     tasks = new PlatformTasks(store, identities, identity, credentials, applications, capabilities, definitions, transactions);
     ReflectionTestUtils.setField(tasks, "configuredZone", "Asia/Shanghai");
     scheduler = new PlatformScheduler(store, transactions, applications, capabilities, credentials, identity, mock(TaskMail.class));
     http = MockMvcBuilders.standaloneSetup(new PlatformTaskController(tasks, mock(io.ontomato.dataengine.service.LangService.class))).build();
+  }
+
+  @Test
+  void praxisCoordinateIsReservedOnceAndResolvesTheAdmittedExecutor() {
+    var taskId = UUID.randomUUID().toString();
+    var definition = TaskDefinition.input(workflowInput(), "Asia/Shanghai", true);
+    assertTrue(store.insert(taskId, "sales", "alice", "alice", List.of(), definition,
+        null, array(), "en", "PUBLISHED", "alice", null, false));
+    UUID eventId = UUID.randomUUID();
+    var admitted = store.admit(store.get(taskId, false), "bob", eventId, "manual", null);
+    UUID coordinate = store.reservePraxisHandle(admitted.execution());
+
+    assertNotEquals(eventId, coordinate);
+    assertEquals(coordinate, store.reservePraxisHandle(admitted.execution()));
+    assertEquals("bob", store.praxisRun("sales", coordinate, false).orElseThrow().snapshot().executorId());
+    assertTrue(store.praxisRun("sales", coordinate, true).isEmpty());
+    assertTrue(store.praxisRun("another-domain", coordinate, false).isEmpty());
   }
 
   @AfterEach void stop() { scheduler.stop(); }
@@ -135,21 +162,55 @@ class PlatformScheduleTest extends PostgresTestDatabase {
   private void auth(User user) { when(identities.getCurrentUser()).thenReturn(user); }
 
   private static ObjectNode actionInput() {
-    return object("title", "Post balances", "targetKind", "action", "targetId", "a",
-        "content", object("parameters", object("id", 17), "runStartParameters", List.of("at")),
+    return object("title", "Post balances",
+        "content", object(
+            "source", object("kind", "schedule"),
+            "activation", object(
+                "kind", "action",
+                "id", "a",
+                "parameters", object("id", 17),
+                "runStartParameters", List.of("at"))),
         "frequency", object("kind", "interval", "every", 1, "unit", "hour"), "notifyEmail", null);
   }
 
   private static ObjectNode workflowInput() {
-    return object("title", "Start a review", "targetKind", "workflow", "targetId", "wf-review",
-        "content", object("inputs", object()),
+    return object("title", "Start a review",
+        "content", object(
+            "source", object("kind", "schedule"),
+            "activation", object("kind", "workflow", "id", "wf-review", "inputs", object())),
         "frequency", object("kind", "interval", "every", 1, "unit", "hour"), "notifyEmail", null);
   }
 
   private static ObjectNode appInput() {
-    return object("title", "Ask the agent", "targetKind", "application", "appId", "agents", "formRevision", "v1",
-        "content", object("question", "Find anomalies"),
+    return object("title", "Ask the agent",
+        "content", object(
+            "source", object("kind", "schedule"),
+            "activation", object(
+                "kind", "application",
+                "id", "agents",
+                "formRevision", "v1",
+                "values", object("question", "Find anomalies"))),
         "frequency", object("kind", "interval", "every", 1, "unit", "hour"), "notifyEmail", null);
+  }
+
+  private static ObjectNode eventInput() {
+    return object("title", "Review queued work",
+        "content", object(
+            "source", object("kind", "event",
+                "ingress", object("kind", "http", "eventTypes", List.of("work.item.queued"))),
+            "activation", object(
+                "kind", "agentMailbox",
+                "id", "agent-duty",
+                "instruction", "Review the queued item.")),
+        "frequency", object("kind", "event"), "notifyEmail", null);
+  }
+
+  @Test
+  void enabledEventTriggerDoesNotScheduleAWallClockRun() {
+    var key = UUID.randomUUID();
+    var created = tasks.create(key, eventInput(), "en", true).task();
+    assertTrue(created.path("nextRunAt").isNull());
+    assertNull(store.get(key.toString(), false).nextRunAt());
   }
 
   @Test
@@ -187,7 +248,7 @@ class PlatformScheduleTest extends PostgresTestDatabase {
   void altersTargetAndRetainsSnapshotWhileManualDispatchUsesClicker() throws Exception {
     var body = appInput().put("executorId", "bob");
     var key = UUID.randomUUID();
-    when(subjects.managementEntitlement(PlatformTasks.CHANGE)).thenReturn(true);
+    when(policy.managementOperations("sales", Set.of("schedule-management"))).thenReturn(Set.of(PlatformTasks.CHANGE));
     var created = tasks.create(key, body, "en", false).task();
     assertEquals("PENDING_REVIEW", created.path("status").asText());
     String id = key.toString();
@@ -207,7 +268,7 @@ class PlatformScheduleTest extends PostgresTestDatabase {
   }
 
   @Test
-  void coauthorMayEditDraftButDelegationRequiresManagementAndExecutorRenewal() {
+  void coauthorMayEditDraftAndDelegatedPublishSchedulesWithoutPauseUntilAutoIssue() throws Exception {
     var key = UUID.randomUUID();
     var draft = appInput().put("executorId", "bob");
     draft.set("coauthorIds", JSON.valueToTree(List.of("bob")));
@@ -215,18 +276,29 @@ class PlatformScheduleTest extends PostgresTestDatabase {
     String id = key.toString();
     var publish = object("revision", 1, "status", "PUBLISHED");
     assertThrows(CapabilityDefinitions.Denied.class, () -> tasks.status(id, publish, "en"));
-    when(subjects.managementEntitlement(PlatformTasks.CHANGE)).thenReturn(true);
+    when(policy.managementOperations("sales", Set.of("schedule-management"))).thenReturn(Set.of(PlatformTasks.CHANGE));
     var published = tasks.status(id, publish, "en");
     assertEquals("alice", published.path("reviewedBy").asText());
-    assertEquals("credential_invalid", published.at("/pause/code").asText());
-    assertTrue(published.path("nextRunAt").isNull());
-    auth(bob);
-    assertEquals("renewal-required", tasks.list(null, "workflow", null, true, false).path("credentialStatus").asText());
-    tasks.renewOnVisit("en");
-    assertEquals("valid", tasks.list(null, null, null, true, false).path("credentialStatus").asText());
-    assertFalse(tasks.detail(id).path("nextRunAt").isNull());
+    assertTrue(published.path("pause").isNull());
+    assertFalse(published.path("nextRunAt").isNull());
+    assertFalse(credentials.hasValidKey("sales", "bob"));
+
+    var runId = UUID.randomUUID();
+    transactions.executeWithoutResult(tx -> store.admit(store.get(id, true), "bob", runId, "schedule", Instant.now()));
+    when(provider.start(any(), any())).thenReturn(ScheduleForms.execution("completed").put("result", "ok"));
+    scheduler.dispatch(runId);
+    assertTrue(credentials.hasValidKey("sales", "bob"));
+    verify(provider).start(argThat(exec -> "bob".equals(exec.executorId())), argThat(actor -> "bob-key".equals(actor.apiKey())));
+
+    // Creating or enabling a trigger for oneself still requires an interactive login session.
     when(identity.interactiveLogin()).thenReturn(false);
-    assertEquals("INTERACTIVE_LOGIN_REQUIRED", assertThrows(ScheduleException.class, () -> tasks.renewOnVisit("en")).code);
+    var selfCreate = UUID.randomUUID();
+    assertEquals("INTERACTIVE_LOGIN_REQUIRED",
+        assertThrows(io.ontomato.dataengine.service.agent.AgentHttpException.class,
+            () -> tasks.create(selfCreate, appInput(), "en", true)).code());
+    // Legacy renewal endpoint and credentialStatus filter are removed.
+    http.perform(post("/platform/triggers/credential/renew")).andExpect(status().isNotFound());
+    http.perform(get("/platform/triggers").param("includeCredentialStatus", "true")).andExpect(status().isBadRequest());
   }
 
   @Test
@@ -313,19 +385,277 @@ class PlatformScheduleTest extends PostgresTestDatabase {
   }
 
   @Test
-  void applicationRejectionInvalidatesOnlyActualExecutorCredentialAndDoesNotPauseTheirAuthorsDefinition() {
-    credentials.prepareForSetup(bob);
+  void targetRejectionOfPlatformAcceptedKeyDoesNotRotateSharedKeyOrAffectSiblingTask() {
+    credentials.prepareForSetup(alice);
+    reset(identity);
+    when(identity.creator("sales", "alice")).thenReturn(alice);
+    when(identity.creator("sales", "bob")).thenReturn(bob);
+    when(identity.interactiveLogin()).thenReturn(true);
+    when(identity.accepts("alice-key", "sales", "alice")).thenReturn(true);
+    when(identity.issueKey(alice)).thenReturn("alice-key-rotated");
+    when(identity.accepts("alice-key-rotated", "sales", "alice")).thenReturn(true);
+
+    var badTask = UUID.randomUUID();
+    var goodTask = UUID.randomUUID();
+    tasks.create(badTask, appInput().put("title", "Rejecting target"), "en", true);
+    tasks.create(goodTask, appInput().put("title", "Healthy target"), "en", true);
+
+    var badRun = UUID.randomUUID();
+    var goodRun = UUID.randomUUID();
+    transactions.executeWithoutResult(tx -> {
+      store.admit(store.get(badTask.toString(), true), "alice", badRun, "schedule", Instant.now());
+      store.admit(store.get(goodTask.toString(), true), "alice", goodRun, "schedule", Instant.now());
+    });
+    when(provider.start(argThat(exec -> exec != null && badTask.toString().equals(exec.taskId())), any()))
+        .thenThrow(new ScheduleException(401, "UNAUTHENTICATED", "Target rejected key"));
+    when(provider.start(argThat(exec -> exec != null && goodTask.toString().equals(exec.taskId())), any()))
+        .thenReturn(ScheduleForms.execution("completed").put("result", "sibling ok"));
+
+    scheduler.dispatch(badRun);
+    assertEquals("credential_invalid", tasks.detail(badTask.toString(), badRun).at("/error/code").asText());
+    assertEquals("Target rejected a valid background credential",
+        tasks.detail(badTask.toString(), badRun).at("/error/message").asText());
+    assertTrue(tasks.detail(badTask.toString()).path("pause").isNull());
+    assertTrue(credentials.hasValidKey("sales", "alice"));
+    verify(identity, never()).issueKey(alice);
+
+    scheduler.dispatch(goodRun);
+    assertEquals("completed", tasks.detail(goodTask.toString(), goodRun).path("status").asText());
+    verify(provider).start(argThat(exec -> exec != null && goodTask.toString().equals(exec.taskId())),
+        argThat(actor -> "alice-key".equals(actor.apiKey())));
+  }
+
+  @Test
+  void autoReissuesOnceForActiveMemberOnInvalidKeyAndNeverLoops() {
     var id = UUID.randomUUID();
-    when(subjects.managementEntitlement(PlatformTasks.CHANGE)).thenReturn(true);
-    tasks.create(id, appInput().put("executorId", "bob"), "en", true);
-    var runId = UUID.randomUUID();
-    tasks.manual(id.toString(), runId, "en", false);
-    when(provider.start(any(), any())).thenThrow(new ScheduleException(401, "UNAUTHENTICATED", "Key rejected"));
-    scheduler.dispatch(runId);
-    assertEquals("credential_invalid", tasks.detail(id.toString(), runId).at("/error/code").asText());
+    tasks.create(id, appInput(), "en", true);
+    jdbc.update("UPDATE platform_task_credential SET valid=false WHERE domain_id='sales' AND creator_id='alice'");
+
+    reset(identity);
+    when(identity.creator("sales", "alice")).thenReturn(alice);
+    when(identity.issueKey(alice)).thenReturn("alice-key-v2");
+    when(identity.accepts("alice-key-v2", "sales", "alice")).thenReturn(true);
+
+    // 1. Invalidated credential is automatically reissued once and run completes.
+    var run1 = UUID.randomUUID();
+    transactions.executeWithoutResult(tx -> store.admit(store.get(id.toString(), true), "alice", run1, "schedule", Instant.now()));
+    when(provider.start(any(), any())).thenReturn(ScheduleForms.execution("completed").put("result", "reissued ok"));
+    scheduler.dispatch(run1);
+    assertEquals("completed", tasks.detail(id.toString(), run1).path("status").asText());
+    verify(identity, times(1)).issueKey(alice);
+    verify(provider).start(any(), argThat(actor -> "alice-key-v2".equals(actor.apiKey())));
+
+    // 2. Stored key becomes unaccepted by platform during start -> reissues once and retries once.
+    reset(identity, provider);
+    when(identity.creator("sales", "alice")).thenReturn(alice);
+    when(identity.issueKey(alice)).thenReturn("alice-key-v3");
+    when(identity.accepts("alice-key-v2", "sales", "alice")).thenReturn(true, false);
+    when(identity.accepts("alice-key-v3", "sales", "alice")).thenReturn(true);
+    when(provider.remote()).thenReturn(true);
+    when(provider.asynchronous()).thenReturn(true);
+    when(provider.start(any(), argThat(actor -> actor != null && "alice-key-v2".equals(actor.apiKey()))))
+        .thenThrow(new ScheduleException(401, "UNAUTHENTICATED", "Stale key"));
+    when(provider.start(any(), argThat(actor -> actor != null && "alice-key-v3".equals(actor.apiKey()))))
+        .thenReturn(ScheduleForms.execution("completed").put("result", "retried ok"));
+    var run2 = UUID.randomUUID();
+    transactions.executeWithoutResult(tx -> store.admit(store.get(id.toString(), true), "alice", run2, "schedule", Instant.now()));
+    scheduler.dispatch(run2);
+    assertEquals("completed", tasks.detail(id.toString(), run2).path("status").asText());
+    verify(identity, times(1)).issueKey(alice);
+
+    // 3. Reissue once and retry still rejected with unaccepted key -> fails once, never loops, does not pause.
+    reset(identity, provider);
+    when(identity.creator("sales", "alice")).thenReturn(alice);
+    when(identity.issueKey(alice)).thenReturn("alice-key-v4");
+    when(identity.accepts("alice-key-v3", "sales", "alice")).thenReturn(true, false);
+    when(identity.accepts("alice-key-v4", "sales", "alice")).thenReturn(true, false);
+    when(provider.remote()).thenReturn(true);
+    when(provider.asynchronous()).thenReturn(true);
+    when(provider.start(any(), any())).thenThrow(new ScheduleException(401, "UNAUTHENTICATED", "Rejected again"));
+    var run3 = UUID.randomUUID();
+    transactions.executeWithoutResult(tx -> store.admit(store.get(id.toString(), true), "alice", run3, "schedule", Instant.now()));
+    scheduler.dispatch(run3);
+    assertEquals("failed", tasks.detail(id.toString(), run3).path("status").asText());
+    assertEquals("credential_invalid", tasks.detail(id.toString(), run3).at("/error/code").asText());
     assertTrue(tasks.detail(id.toString()).path("pause").isNull());
-    assertTrue(credentials.hasValidKey("sales", "bob"));
-    assertFalse(credentials.hasValidKey("sales", "alice"));
+    verify(identity, times(1)).issueKey(alice);
+    verify(provider, times(2)).start(any(), any());
+  }
+
+  @Test
+  void disabledOrRemovedExecutorNeverGetsReissuedAndAutoRecoversWhenReenabled() {
+    var id = UUID.randomUUID();
+    tasks.create(id, appInput(), "en", true);
+    jdbc.update("UPDATE platform_task_credential SET valid=false WHERE domain_id='sales' AND creator_id='alice'");
+
+    // Disable executor -> pauses with creator_unavailable and never issues a key.
+    reset(identity);
+    var disabledAlice = user("alice", "sales");
+    disabledAlice.setEnable(false);
+    when(identity.creator("sales", "alice")).thenReturn(disabledAlice);
+    var runDisabled = UUID.randomUUID();
+    transactions.executeWithoutResult(tx -> store.admit(store.get(id.toString(), true), "alice", runDisabled, "schedule", Instant.now()));
+    scheduler.dispatch(runDisabled);
+    assertEquals("failed", store.run(runDisabled).status());
+    assertEquals("creator_unavailable", store.run(runDisabled).error().code());
+    var paused = store.get(id.toString(), false);
+    assertEquals("creator_unavailable", paused.pause().code());
+    assertNull(paused.nextRunAt());
+    verify(identity, never()).issueKey(any());
+
+    // Periodic check while still disabled keeps it paused.
+    scheduler.resumeRecoveredPausedTriggers(Instant.now());
+    assertEquals("creator_unavailable", store.get(id.toString(), false).pause().code());
+
+    // Removed from domain also keeps it paused and never issues a key.
+    when(identity.creator("sales", "alice")).thenReturn(null);
+    scheduler.resumeRecoveredPausedTriggers(Instant.now());
+    assertEquals("creator_unavailable", store.get(id.toString(), false).pause().code());
+    assertThrows(UserCredentials.MemberUnavailable.class, () -> credentials.reissueForActiveMember("sales", "alice", null));
+    verify(identity, never()).issueKey(any());
+
+    // Re-enable executor -> recovery unpauses with a future slot without eagerly issuing a key.
+    when(identity.creator("sales", "alice")).thenReturn(alice);
+    when(identity.issueKey(alice)).thenReturn("alice-key-recovered");
+    when(identity.accepts("alice-key-recovered", "sales", "alice")).thenReturn(true);
+    Instant beforeResume = Instant.now();
+    scheduler.resumeRecoveredPausedTriggers(beforeResume);
+    var resumed = store.get(id.toString(), false);
+    assertNull(resumed.pause());
+    assertNotNull(resumed.nextRunAt());
+    assertTrue(resumed.nextRunAt().isAfter(beforeResume));
+    verify(identity, never()).issueKey(any());
+
+    // Next due run automatically reissues the key and completes.
+    var runRecovered = UUID.randomUUID();
+    transactions.executeWithoutResult(tx -> store.admit(store.get(id.toString(), true), "alice", runRecovered, "schedule", Instant.now()));
+    when(provider.start(any(), any())).thenReturn(ScheduleForms.execution("completed").put("result", "recovered ok"));
+    scheduler.dispatch(runRecovered);
+    assertEquals("completed", store.run(runRecovered).status());
+    verify(identity, times(1)).issueKey(alice);
+    verify(provider).start(any(), argThat(actor -> "alice-key-recovered".equals(actor.apiKey())));
+  }
+
+  @Test
+  void unregisteredApplicationPausesOnceThenAutoRecoversWhenRegisteredWithoutCatchUp() {
+    var id = UUID.randomUUID();
+    tasks.create(id, appInput(), "en", true);
+    jdbc.update("UPDATE platform_task_credential SET valid=false WHERE domain_id='sales' AND creator_id='alice'");
+    reset(identity, applications);
+    when(identity.creator("sales", "alice")).thenReturn(alice);
+    when(identity.issueKey(alice)).thenReturn("alice-key-boot");
+    when(identity.accepts("alice-key-boot", "sales", "alice")).thenReturn(true);
+    when(applications.canEnter("agents", alice)).thenReturn(true);
+
+    // Simulate first boot before workbench registers the agents application.
+    var missing = new ScheduleException(404, "APPLICATION_NOT_FOUND",
+        "The scheduled application is not installed in this domain");
+    doThrow(missing).when(applications).require("agents", "sales");
+    var missedSlot = Instant.now().minusSeconds(120).truncatedTo(ChronoUnit.SECONDS);
+    var firstRun = UUID.randomUUID();
+    transactions.executeWithoutResult(tx -> store.admit(store.get(id.toString(), true), "alice", firstRun, "schedule", missedSlot));
+    scheduler.dispatch(firstRun);
+    assertEquals("failed", store.run(firstRun).status());
+    assertEquals("application_unavailable", store.run(firstRun).error().code());
+    var paused = store.get(id.toString(), false);
+    assertEquals("application_unavailable", paused.pause().code());
+    assertNull(paused.nextRunAt());
+    verify(identity, never()).issueKey(any());
+
+    // Recovery check while application is still missing keeps the trigger paused.
+    scheduler.resumeRecoveredPausedTriggers(Instant.now());
+    assertEquals("application_unavailable", store.get(id.toString(), false).pause().code());
+    assertEquals(1, tasks.history(id.toString(), null, 20).path("runs").size());
+
+    // Workbench registers the application -> unified recovery clears pause and schedules next future slot (no catch-up).
+    doReturn(provider).when(applications).require("agents", "sales");
+    Instant beforeResume = Instant.now();
+    scheduler.resumeRecoveredPausedTriggers(beforeResume);
+    var resumed = store.get(id.toString(), false);
+    assertNull(resumed.pause());
+    assertNotNull(resumed.nextRunAt());
+    assertTrue(resumed.nextRunAt().isAfter(beforeResume));
+    assertEquals(1, tasks.history(id.toString(), null, 20).path("runs").size());
+    verify(identity, never()).issueKey(any());
+
+    // Next due run succeeds and auto-reissues the credential on demand.
+    var recoveredRun = UUID.randomUUID();
+    transactions.executeWithoutResult(tx -> store.admit(store.get(id.toString(), true), "alice", recoveredRun, "schedule", resumed.nextRunAt()));
+    when(provider.start(any(), any())).thenReturn(ScheduleForms.execution("completed").put("result", "app recovered"));
+    scheduler.dispatch(recoveredRun);
+    assertEquals("completed", store.run(recoveredRun).status());
+    verify(identity, times(1)).issueKey(alice);
+  }
+
+  @Test
+  void uninstalledApplicationAndManualPauseReasonsStayPausedAcrossRecovery() {
+    var uninstalledId = UUID.randomUUID();
+    var permissionId = UUID.randomUUID();
+    var targetId = UUID.randomUUID();
+    var changedId = UUID.randomUUID();
+    tasks.create(uninstalledId, appInput().put("title", "Uninstalled app"), "en", true);
+    tasks.create(permissionId, appInput().put("title", "Permission denied"), "en", true);
+    tasks.create(targetId, actionInput().put("title", "Target unavailable"), "en", true);
+    tasks.create(changedId, appInput().put("title", "Definition changed"), "en", true);
+
+    jdbc.update("UPDATE trigger_def SET pause_code='application_unavailable',pause_message='App uninstalled',next_run_at=NULL WHERE id=?",
+        uninstalledId.toString());
+    jdbc.update("UPDATE trigger_def SET pause_code='permission_denied',pause_message='Entry denied',next_run_at=NULL WHERE id=?",
+        permissionId.toString());
+    jdbc.update("UPDATE trigger_def SET pause_code='target_unavailable',pause_message='Target removed',next_run_at=NULL WHERE id=?",
+        targetId.toString());
+    jdbc.update("UPDATE trigger_def SET pause_code='definition_changed',pause_message='Form changed',next_run_at=NULL WHERE id=?",
+        changedId.toString());
+
+    // Uninstalled app stays unavailable; everything else (member, action, permissions) is healthy.
+    when(applications.require("agents", "sales")).thenThrow(
+        new ScheduleException(404, "APPLICATION_NOT_FOUND", "The scheduled application is not installed in this domain"));
+
+    scheduler.resumeRecoveredPausedTriggers(Instant.now());
+
+    for (var entry : Map.of(
+        uninstalledId.toString(), "application_unavailable",
+        permissionId.toString(), "permission_denied",
+        targetId.toString(), "target_unavailable",
+        changedId.toString(), "definition_changed").entrySet()) {
+      var trigger = store.get(entry.getKey(), false);
+      assertNotNull(trigger.pause(), entry.getValue());
+      assertEquals(entry.getValue(), trigger.pause().code());
+      assertNull(trigger.nextRunAt(), entry.getValue());
+      assertEquals(1, trigger.revision(), entry.getValue());
+    }
+  }
+
+  @Test
+  void transientDependencyFailureDoesNotPauseTrigger() {
+    var id = UUID.randomUUID();
+    tasks.create(id, appInput(), "en", true);
+    var runId = UUID.randomUUID();
+    transactions.executeWithoutResult(tx -> store.admit(store.get(id.toString(), true), "alice", runId, "schedule", Instant.now()));
+    when(provider.start(any(), any())).thenThrow(new ScheduleException(503, "DEPENDENCY_UNAVAILABLE", "Workbench restarting"));
+    scheduler.dispatch(runId);
+    assertEquals("failed", store.run(runId).status());
+    assertEquals("dependency_unavailable", store.run(runId).error().code());
+    var trigger = store.get(id.toString(), false);
+    assertNull(trigger.pause());
+    assertNotNull(trigger.nextRunAt());
+  }
+
+  @Test
+  void missingApplicationPermissionPausesWithoutIssuingCredential() {
+    var id = UUID.randomUUID();
+    tasks.create(id, appInput(), "en", true);
+    jdbc.update("UPDATE platform_task_credential SET valid=false WHERE domain_id='sales' AND creator_id='alice'");
+    reset(identity);
+    when(identity.creator("sales", "alice")).thenReturn(alice);
+    when(applications.canEnter("agents", alice)).thenReturn(false);
+
+    var runId = UUID.randomUUID();
+    transactions.executeWithoutResult(tx -> store.admit(store.get(id.toString(), true), "alice", runId, "schedule", Instant.now()));
+    scheduler.dispatch(runId);
+    assertEquals("permission_denied", store.run(runId).error().code());
+    assertEquals("permission_denied", store.get(id.toString(), false).pause().code());
+    verify(identity, never()).issueKey(any());
   }
 
   @Test
@@ -394,7 +724,7 @@ class PlatformScheduleTest extends PostgresTestDatabase {
     tasks.manual(id.toString(), runId, "en", false);
 
     var denied = new ActionAuthorization.Denied("ACTION_NOT_GRANTED", "No role grants this action");
-    when(actionAccess.standalone(any(), any(), any())).thenReturn(CapabilityGrantLookup.Admission.DENIED);
+    when(actionAccess.standalone(any(), any(), any())).thenReturn(MemberCapabilityGrantLookup.Admission.DENIED);
     when(actionAccess.requireExecution(any(), any(), any(), any())).thenThrow(denied);
     http.perform(get("/platform/triggers/targets")).andExpect(status().isOk())
         .andExpect(jsonPath("$.actions").isEmpty());
@@ -413,12 +743,12 @@ class PlatformScheduleTest extends PostgresTestDatabase {
   void dueActionSignsAndVerifiesARealRuntimeGrantForItsExecutor() throws Exception {
     var grants = new QueryGrantService(jdbc, "test-signing", new WorkbenchServiceAuthentication("service"));
     grants.initialize();
-    var permissions = mock(DataPermissionLookup.class);
+    var permissions = mock(UserPermissionSvc.class);
     var bobPermission = new UserDataPermission();
     bobPermission.setFullData(true);
     when(permissions.getDataPermission("bob", "sales")).thenReturn(bobPermission);
     when(identity.dataPermission("sales", "bob")).thenReturn(bobPermission);
-    when(subjects.managementEntitlement(PlatformTasks.CHANGE)).thenReturn(true);
+    when(policy.managementOperations("sales", Set.of("schedule-management"))).thenReturn(Set.of(PlatformTasks.CHANGE));
     var target = new ObjectTarget("sales", Kind.ACTION, "a");
     when(subjects.resolveRoles("sales", "bob")).thenReturn(
         new RoleResolution(Set.of("poster"), Set.of("poster"), List.of(), Set.of(), Map.of(), false));
@@ -431,13 +761,18 @@ class PlatformScheduleTest extends PostgresTestDatabase {
     var actionAccess = new ActionAuthorization(authorization, mock(AdminService.class));
     var programs = new ABCProgramServiceImpl();
     var realActions = scheduledActionService(actionAccess, programs);
-    var capabilities = new TriggerCapabilities(realActions, actionAccess, mock(WorkflowService.class), definitions, "http://unused");
+    var capabilities = new TriggerCapabilities(realActions, actionAccess, mock(WorkflowService.class), definitions, "http://unused", "praxis-test-token");
     var service = new PlatformTasks(store, identities, identity, credentials, applications, capabilities, definitions, transactions);
     ReflectionTestUtils.setField(service, "configuredZone", "Asia/Shanghai");
     var key = UUID.randomUUID();
     var input = actionInput().put("executorId", "bob");
-    input.set("content", object("parameters", object("org_id", null, "up", null, "tags", array(), "amounts", array(), "dates", array()),
-        "runStartParameters", List.of("cutoff")));
+    input.set("content", object(
+        "source", object("kind", "schedule"),
+        "activation", object(
+            "kind", "action",
+            "id", "a",
+            "parameters", object("org_id", null, "up", null, "tags", array(), "amounts", array(), "dates", array()),
+            "runStartParameters", List.of("cutoff"))));
     var mvc = MockMvcBuilders.standaloneSetup(new PlatformTaskController(service, mock(io.ontomato.dataengine.service.LangService.class))).build();
     mvc.perform(post("/platform/triggers").header("Idempotency-Key", key).contentType(MediaType.APPLICATION_JSON)
         .content(input.toString())).andExpect(status().isCreated())
@@ -481,7 +816,10 @@ class PlatformScheduleTest extends PostgresTestDatabase {
           assertThrows(OwnerRefusal.class, () -> grants.requireActionOwner(claims, user("bob", "another-domain"), realActions));
           var limit = QueryGrantService.limit(callback);
           assertTrue(limit.permits(new AuthorizationService.Data(List.of("Ledger"))));
-          assertFalse(limit.permits(new AuthorizationService.Data(List.of("AnotherClass"))));
+          assertTrue(limit.permits(new AuthorizationService.Data(List.of("AnotherClass"))));
+          QueryGrantService.requireWriteClasses(claims, "Ledger");
+          assertThrows(ResponseStatusException.class,
+              () -> QueryGrantService.requireWriteClasses(claims, "AnotherClass"));
           signed.set(claims);
           output = "{}";
         } else if (exchange.getRequestURI().getPath().endsWith("/outputs/stdout")) {
@@ -531,7 +869,9 @@ class PlatformScheduleTest extends PostgresTestDatabase {
       assertEquals("live", verified.getString("target"));
       assertEquals("sales", verified.getString("domainId"));
       assertEquals("bob", verified.getString("userId"));
-      assertEquals(List.of("Ledger"), verified.getList("classNames", String.class));
+      assertEquals(QueryGrantService.SCOPE_CALLER, verified.getString("classScopeMode"));
+      assertEquals(List.of(), verified.getList("classNames", String.class));
+      assertEquals(List.of("Ledger"), verified.getList("writeClassNames", String.class));
       var actionExecution = verified.getJSONObject("actionExecution");
       assertEquals("a", actionExecution.getString("actionId"));
       assertNull(actionExecution.get("workflowStep"));
@@ -554,7 +894,7 @@ class PlatformScheduleTest extends PostgresTestDatabase {
     function.setDomainId("sales");
     function.setOperation(Function.OPERATION_WRITE);
     function.setFiles(List.of(new io.ontomato.dataengine.bean.function.FunctionFile("main.py", "# ontomato-python:2\nprint('done')")));
-    function.setReturnDef(com.alibaba.fastjson2.JSON.parseObject("{\"isVoid\":true,\"classNames\":[\"Ledger\"]}", ReturnDef.class));
+    function.setFrozenWriteClasses(List.of("Ledger"));
     function.setParameters(com.alibaba.fastjson2.JSON.parseArray("""
         [{"name":"org_id","type":"TYPE_STRING"},{"name":"up","type":"TYPE_NUMBER"},
          {"name":"tags","type":"TYPE_STRING_ARRAY"},{"name":"amounts","type":"TYPE_NUMBER_ARRAY"},
@@ -565,7 +905,7 @@ class PlatformScheduleTest extends PostgresTestDatabase {
     doReturn(action).when(service).queryById("a");
     doReturn(List.of(action)).when(service).queryList(null, null, null, "sales");
     var queries = mock(OntologyQueryService.class);
-    var snapshots = mock(IdentitySnapshotLookup.class);
+    var snapshots = mock(MemberIdentitySnapshotLookup.class);
     when(snapshots.snapshot(any(), anyString())).thenAnswer(call -> JSONObject.of(
         "principalId", ((User) call.getArgument(0)).getId(), "domainId", call.getArgument(1), "roles", List.of()));
     ReflectionTestUtils.setField(service, "authorization", authorization);

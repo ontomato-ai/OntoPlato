@@ -10,9 +10,7 @@ import {
 } from "@ontomato/contracts/platform-object-types";
 import { panelReadResultSchemas } from "@ontomato/contracts/panel-operations";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { installContentLayout } from "../../../content/layout";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 
 const listCurrentProductsMock = vi.hoisted(() => vi.fn());
 const listProjectionFilterFacetsMock = vi.hoisted(() => vi.fn());
@@ -75,15 +73,6 @@ vi.mock("../../../utils/backend-client", async original => ({
 
 import { createProductPanelReadAdapter, createProductProjectionReadAdapter } from "../catalog-reads";
 
-installContentLayout({ runtimeRoot: process.cwd(), skillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] });
-configureI18n({
-  defaultLocale: "en",
-  appTextLocale: "en",
-  languageSwitchEnabled: true,
-  packs: {
-    en: { ...enLocaleMeta, messages: en },
-  },
-});
 
 const { productCatalogServerOperations } = await import("../catalog-operations");
 
@@ -157,6 +146,7 @@ beforeEach(() => {
     applicationEntries: [
       { applicationId: "app-orders", applicationName: "Orders App", entryId: "entry-1", path: "/applications/app-orders/list" },
     ],
+    applicationFrames: [{ applicationId: "app-framed", applicationName: "Framed App" }],
     panels: [{ id: "panel-home", name: "Operations Home" }],
     classNames: ["Order"],
     hiddenCount: 2,
@@ -364,6 +354,17 @@ describe("createProductPanelReadAdapter", () => {
         }),
       }),
       expect.objectContaining({
+        primaryKey: "app-framed",
+        className: APPLICATION,
+        label: "Framed App",
+        fields: expect.objectContaining({
+          kindLabel: "Application frame",
+          usageKind: "frame",
+          canOpenPath: false,
+          target: { kind: "reference", className: APPLICATION, primaryKey: "app-framed", label: "Framed App" },
+        }),
+      }),
+      expect.objectContaining({
         primaryKey: "panel-home",
         className: PRODUCT_PANEL,
         label: "Operations Home",
@@ -496,6 +497,7 @@ describe("createProductPanelReadAdapter", () => {
       cursor: undefined,
       componentId: "@ontomato/sdk:ObjectList",
       objectType: TRIGGER,
+      standaloneOnly: undefined,
     });
     expect(result.total).toBe(2);
     expect(result.rows[0]?.fields.objectTypes).toContain("Student");
@@ -517,5 +519,39 @@ describe("createProductPanelReadAdapter", () => {
       { key: "Student", className: ONTOLOGY_TYPE, group: en["panels.productCatalog.projection.objectTypeGroupCustom"] },
       { key: TRIGGER, className: ONTOLOGY_TYPE, group: en["platformOntology.layers.capability"] },
     ]);
+
+    listCurrentProductsMock.mockClear();
+    listCurrentProductsMock.mockResolvedValue({ items: [], nextCursor: null, total: 0 });
+    await adapter.query({ scope: "all", sort: "name", standaloneOnly: true });
+    expect(listCurrentProductsMock).toHaveBeenCalledWith(owner, viewer, "projection", expect.objectContaining({
+      standaloneOnly: true,
+    }));
+  });
+
+  it("offers only private and domain publicationAccess options on panel and projection create forms without policyId", async () => {
+    const panelAdapter = createProductPanelReadAdapter(owner, viewer);
+    const projectionAdapter = createProductProjectionReadAdapter(owner, viewer, {
+      record: vi.fn(),
+      facets: vi.fn(),
+      components: vi.fn(async () => new Map()),
+      usage: vi.fn(),
+      graphUsage: vi.fn(),
+    });
+
+    const panelForm = panelAdapter.presentCreateForm({});
+    const projectionForm = await projectionAdapter.presentCreateForm({});
+
+    for (const form of [panelForm, projectionForm]) {
+      expect(form.values.publicationAccess).toEqual({ kind: "private" });
+      const accessField = form.fields.find(field => field.path === "/publicationAccess/kind");
+      expect(accessField?.control).toMatchObject({
+        kind: "select",
+        options: [
+          expect.objectContaining({ value: "private", label: en["panels.agentForm.publication.private"] }),
+          expect.objectContaining({ value: "domain", label: en["panels.agentForm.publication.domain"] }),
+        ],
+      });
+      expect(form.fields.find(field => field.path === "/publicationAccess/policyId")).toBeUndefined();
+    }
   });
 });

@@ -167,7 +167,7 @@ class AgentWritePostgresContractTest {
       functions.initIndex();
       var actions = new ActionDao();
       ReflectionTestUtils.setField(actions, "jdbcTemplate", jdbc);
-      ReflectionTestUtils.setField(actions, "assetLookupPolicy", (AssetLookupPolicy) (database, table) -> true);
+
       ReflectionTestUtils.setField(actions, "functions", functions);
       var embedding = mock(EmbeddingService.class);
       when(embedding.embedding(anyString(), any())).thenReturn(new float[] {0, 1});
@@ -202,6 +202,7 @@ class AgentWritePostgresContractTest {
       var registry = mock(DataAdapterRegistry.class);
       when(registry.create(any(), any())).thenReturn(adapter);
       var rules = mock(JSONRuleDao.class);
+      when(rules.adapterView(org.mockito.ArgumentMatchers.anyString())).thenCallRealMethod();
       when(rules.query("contract")).thenReturn(rule);
       var writes = new WriteFunctionOperationServiceImpl();
       ReflectionTestUtils.setField(writes, "jsonRuleDao", rules);

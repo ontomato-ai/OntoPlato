@@ -40,6 +40,8 @@ const props = withDefaults(
     resolveLabel?: string;
     /** Whether to display the conditional inline resolve button on rows requiring intervention (default `true`). */
     showResolveAction?: boolean;
+    /** Displays state without offering the enabled switch or intervention action. */
+    readonly?: boolean;
     /** Optional panel message key or literal empty state message when no tasks require attention. */
     emptyText?: string;
   }>(),
@@ -48,6 +50,7 @@ const props = withDefaults(
     maxPerGroup: 6,
     resolveLabel: undefined,
     showResolveAction: true,
+    readonly: false,
     emptyText: undefined,
   },
 );
@@ -277,6 +280,7 @@ function statusText(task: ScheduledTaskSummaryItem): string {
   }
   if (task.lastRunStatus === "failed") return translate("ontology.productHomeTaskFailed", isZh.value ? "执行失败" : "Failed");
   if (task.lastRunStatus === "skipped") return translate("ontology.productHomeTaskSkipped", isZh.value ? "已跳过" : "Skipped");
+  if (task.lastRunStatus === "cancelled") return t("platformSchedules.runStatus.cancelled");
   return translate("ontology.productHomeTaskPending", isZh.value ? "待运行" : "Pending");
 }
 
@@ -345,6 +349,7 @@ function applicationIcon(task: ScheduledTaskSummaryItem) {
   if (task.applicationIcon && hasAppIcon(task.applicationIcon)) return appIcon(task.applicationIcon);
   if (task.targetKind === "workflow") return appIcon("workflow");
   if (task.targetKind === "action") return appIcon("play");
+  if (task.targetKind === "agentMailbox") return appIcon("bot");
   const kind = task.applicationType === "agent" ? "bot" : task.applicationType;
   if (kind && hasAppIcon(kind)) return appIcon(kind);
   return appIcon(task.applicationId && hasAppIcon(task.applicationId) ? task.applicationId : "app-window");
@@ -366,6 +371,7 @@ function runStatus(task: ScheduledTaskSummaryItem): string {
     case "completed":
     case "failed":
     case "skipped":
+    case "cancelled":
       return t(`platformSchedules.runStatus.${status}`);
     default:
       return status || t("platformSchedules.card.neverRun");
@@ -496,7 +502,7 @@ async function dispatchCardOperation(task: ScheduledTaskSummaryItem, name: strin
       :result="{ ...staleError, retry: staleError.retry ?? refreshRows ?? undefined }"
       :labels="labels"
     />
-    <DataState :result="resolvedData" :labels="labels" v-slot="{ value }">
+    <DataState v-slot="{ value }" :result="resolvedData" :labels="labels">
       <div v-if="presentation === 'cards'" class="sdk-sts-cards" :aria-busy="cardsRefreshing">
         <article
           v-for="task in value"
@@ -517,7 +523,7 @@ async function dispatchCardOperation(task: ScheduledTaskSummaryItem, name: strin
               <span class="sdk-sts-dot" :class="statusDotClass(task)" aria-hidden="true" />
               {{ task.stateLabel || statusText(task) }}
             </span>
-            <span v-if="!task.statusCode || task.statusCode === 'PUBLISHED'" class="sdk-sts-card-switch" @click.stop>
+            <span v-if="!readonly && (!task.statusCode || task.statusCode === 'PUBLISHED')" class="sdk-sts-card-switch" @click.stop>
               <UnavailableTooltip
                 :reason="switches.get(taskKey(task))?.reason"
                 :label="t('platformSchedules.card.switch', { title: task.title })"
@@ -535,7 +541,7 @@ async function dispatchCardOperation(task: ScheduledTaskSummaryItem, name: strin
           <h3 class="sdk-sts-card-title">
             <button type="button" class="sdk-sts-row-link" @click.stop="handleSelect(task)">{{ task.title }}</button>
           </h3>
-          <p v-if="task.description" class="sdk-sts-card-description">{{ task.description }}</p>
+          <p v-if="task.description" class="sdk-sts-card-description" :title="task.description">{{ task.description }}</p>
           <div v-if="task.pauseMessage || task.lastRunErrorMessage" class="sdk-sts-card-pause" @click.stop>
             <button
               type="button"
@@ -565,7 +571,7 @@ async function dispatchCardOperation(task: ScheduledTaskSummaryItem, name: strin
               <span v-if="task.reviewedBy">{{ task.row?.fieldLabels?.reviewedBy ?? t('platformSchedules.panelFields.reviewedBy') }}: {{ task.reviewedBy }}</span>
               <span v-if="task.coauthorIds">{{ task.row?.fieldLabels?.coauthorIds ?? t('platformSchedules.panelFields.coauthorIds') }}: {{ task.coauthorIds }}</span>
             </p>
-            <p v-if="task.lastRunSummary && !task.lastRunErrorMessage">{{ formatSummaryExcerpt(task.lastRunSummary) }}</p>
+            <p v-if="task.lastRunSummary && !task.lastRunErrorMessage" class="sdk-sts-card-excerpt" :title="formatSummaryExcerpt(task.lastRunSummary)">{{ formatSummaryExcerpt(task.lastRunSummary) }}</p>
           </div>
           <p v-if="operationErrors[taskKey(task)]" class="sdk-sts-card-error" role="alert">{{ operationErrors[taskKey(task)] }}</p>
           <div v-if="cardActions?.items.length || $slots['card-actions'] || $slots['row-actions']" class="sdk-sts-card-actions" @click.stop>
@@ -659,7 +665,7 @@ async function dispatchCardOperation(task: ScheduledTaskSummaryItem, name: strin
             <div class="sdk-sts-row-actions">
               <slot name="row-actions" :task="task" :needs-intervention="needsIntervention(task)">
                 <button
-                  v-if="showResolveAction && needsIntervention(task)"
+                  v-if="!readonly && showResolveAction && needsIntervention(task)"
                   type="button"
                   class="sdk-sts-resolve-btn"
                   data-testid="scheduled-task-resolve"
@@ -738,6 +744,14 @@ async function dispatchCardOperation(task: ScheduledTaskSummaryItem, name: strin
 .sdk-sts-card-meta {
   color: var(--el-text-color-secondary);
   font-size: var(--text-sm, 13px);
+}
+
+.sdk-sts-card-description,
+.sdk-sts-card-meta .sdk-sts-card-excerpt {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
 }
 
 .sdk-sts-card-pause {

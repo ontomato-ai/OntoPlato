@@ -4,7 +4,7 @@ import type {
   HarnessOpenRequest, HarnessPlugin, HarnessProcess, HarnessSession, HarnessSteerResult,
   HarnessTurnInput, HarnessTurnRequest, HarnessTurnResult,
 } from "../contract";
-import { NativeSessionMissing } from "../contract";
+import { NativeSessionMissing, sortToolDeclarations, toolSurfaceSignature } from "../contract";
 import { CodexEvents } from "./events";
 import { historyItems, toolOutput, toolRequest, userInput } from "./items";
 import { CodexRpcError, CodexTransport, deferred, type CodexNotice, type RpcId } from "./transport";
@@ -208,10 +208,12 @@ export function createCodexPlugin(program = binary, entrypoint = launcher): Harn
       const { directories, model, prompt, engineTools, engineRef, previousContext, tools } = request;
       const { token, baseUrl, contextWindow } = model;
       const access = { baseUrl, contextWindow, model: model.model };
+      const sortedTools = sortToolDeclarations(tools);
+      const toolSurface = toolSurfaceSignature(sortedTools, engineTools);
       const process = request.sandbox.spawn("/usr/local/bin/node", [entrypoint], {
         CODEX_GATEWAY_TOKEN: token,
         ONTOMATO_CODEX_BOOT: JSON.stringify({
-          binary: program, directories, model: access, engineTools, resume: engineRef !== null,
+          binary: program, directories, model: access, engineTools, toolSurface, resume: engineRef !== null,
         }),
       });
       const abort = () => process.kill();
@@ -225,7 +227,7 @@ export function createCodexPlugin(program = binary, entrypoint = launcher): Harn
         transport.send({ method: "initialized" });
         const thread = { cwd: directories.workspace, model: access.model, developerInstructions: prompt.system };
         const response = engineRef === null
-          ? await transport.request("thread/start", { ...thread, dynamicTools: tools.map(tool => ({
+          ? await transport.request("thread/start", { ...thread, dynamicTools: sortedTools.map(tool => ({
               type: "function", name: tool.name, description: tool.description, inputSchema: tool.parameters,
             })) })
           : await transport.request("thread/resume", { ...thread, threadId: engineRef, excludeTurns: true }).catch(error => {

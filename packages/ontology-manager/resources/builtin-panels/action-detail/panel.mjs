@@ -1,4 +1,4 @@
-import { computed, nextTick, watch } from "vue";
+import { computed, nextTick, onUnmounted, watch } from "vue";
 import { mountPanel, usePanelContext, usePanelFormDraft, usePanelOutput } from "@ontomato/sdk/panel";
 
 /*
@@ -14,10 +14,10 @@ import { mountPanel, usePanelContext, usePanelFormDraft, usePanelOutput } from "
 const CATALOG_PATH = "/ontology/assets/actions";
 const ACTION_TYPE = "platform:Action";
 const publishParameters = { status: "PUBLISHED" };
+const EXPLANATION_POLL_MS = 3000;
 const publishBlockedMessages = {
   ACTION_TRIAL_REQUIRED: "publishBlockedNotRun",
   ACTION_TRIAL_FAILED: "publishBlockedFailed",
-  ACTION_EXPLANATION_REQUIRED: "publishBlockedExplanation",
 };
 
 const TABS = [
@@ -55,7 +55,14 @@ const ActionDetail = {
     const trialStatus = usePanelOutput("trialSummary", "trialStatus");
     const publishBlockedCode = usePanelOutput("trialSummary", "publishBlockedCode");
     const publishBlockedReason = usePanelOutput("trialSummary", "publishBlockedReason");
+    const explanationStatus = usePanelOutput("trialSummary", "explanationStatus");
+    const explanationError = usePanelOutput("trialSummary", "explanationError");
+    const writeScopeDrift = usePanelOutput("trialSummary", "writeScopeDrift");
+    const writeScopeDriftDetail = usePanelOutput("trialSummary", "writeScopeDriftDetail");
     const trialSummaryReady = computed(() => trialStatus.value != null);
+    // A saved draft can always be trialed: the trial prepares the code explanation itself.
+    const trialDisabled = computed(() => draftDirty.value);
+    const trialDisabledReason = computed(() => (draftDirty.value ? t("trialSaveFirst") : ""));
     const showPublish = computed(() => detailReady.value && trialSummaryReady.value && actionStatus.value !== "PUBLISHED");
     const publishDisabled = computed(() => !trialSummaryReady.value || draftDirty.value || Boolean(publishBlockedCode.value));
     const publishDisabledReason = computed(() => {
@@ -84,20 +91,47 @@ const ActionDetail = {
       });
     });
 
+    let explanationPollTimer = null;
+    function stopExplanationPoll() {
+      if (explanationPollTimer !== null) {
+        clearInterval(explanationPollTimer);
+        explanationPollTimer = null;
+      }
+    }
+
+    watch(
+      () => detailReady.value && explanationStatus.value === "running",
+      (running) => {
+        stopExplanationPoll();
+        if (running) {
+          explanationPollTimer = setInterval(() => {
+            instance.refreshObjects();
+          }, EXPLANATION_POLL_MS);
+        }
+      },
+      { immediate: true },
+    );
+    onUnmounted(stopExplanationPoll);
+
     function goBack() {
       void navigateBack(CATALOG_PATH);
     }
 
+    function onReExplainDone(outcome) {
+      instance.refreshObjects();
+      if (outcome?.kind === "success") {
+        notify({ kind: "success", text: t("reExplainDone") });
+      }
+    }
+
     function onTrialDone(outcome) {
       if (outcome?.kind !== "success") return;
-      instance.refreshObjects();
       if (outcome.data?.passed === true) notify({ kind: "success", text: t("trialPassed") });
       if (outcome.data?.passed === false) notify({ kind: "warning", text: outcome.data.error || t("trialFailed") });
     }
 
     function onPublishDone(outcome) {
       if (outcome?.kind !== "success") return;
-      instance.refreshObjects();
       notify({ kind: "success", text: t("publishedSuccess") });
     }
 
@@ -178,12 +212,19 @@ const ActionDetail = {
       detailDraft,
       draftDirty,
       trialStatus,
+      trialDisabled,
+      trialDisabledReason,
+      explanationStatus,
+      explanationError,
+      writeScopeDrift,
+      writeScopeDriftDetail,
       showPublish,
       publishParameters,
       publishDisabled,
       publishDisabledReason,
       goBack,
       retry: () => instance.refreshObjects(),
+      onReExplainDone,
       onTrialDone,
       onPublishDone,
       onRemoveDone,

@@ -2,9 +2,10 @@ package io.ontomato.dataengine.controller;
 
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owned;
 
-import io.ontomato.dataengine.service.DataSandboxService;
+import io.ontomato.dataengine.config.ControllerConst;
 import io.ontomato.dataengine.service.WriteFunctionOperationService;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
+import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.ExecutionTarget;
 import io.ontomato.dataengine.service.PreviewExecution;
 import io.ontomato.dataengine.service.QueryGrantService;
@@ -47,7 +48,9 @@ import io.ontomato.dataengine.util.SystemUtils;
 @Owned
 public class VectorResourceController {
     @Autowired private WriteFunctionOperationService writes;
-    @Autowired private IdentityService identity;
+    @Autowired private SaTokenIdentityService identity;
+    @Autowired(required = false) private LangService langService;
+    @Autowired(required = false) private QueryGrantService queryGrantService;
 
 
 	@Autowired
@@ -74,7 +77,7 @@ public class VectorResourceController {
         String attrName = requiredText(param, "attrName");
         String objectId = requiredText(param, "objectId");
         String path = requiredText(param, "path");
-        execution.target().requireClasses(List.of(className));
+        checkWriteClasses(execution.claims(), requestLang(request), className);
         if (execution.target().testing()) {
             writes.deleteVector(className, attrName, objectId, Path.of(path).getFileName().toString(),
                     execution.target().sandboxId(), execution.domainId());
@@ -101,11 +104,11 @@ public class VectorResourceController {
             if (target.testing()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only single-resource uploads are supported in a sandbox");
             if (file != null || content != null || className != null || attrName != null || objectId != null || suffix != null || name != null)
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Batch uploads accept only items");
-            return uploadAll(items, execution);
+            return uploadAll(items, execution, requestLang(request));
         }
         if (content == null || className == null || attrName == null || objectId == null)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "content, className, attrName and objectId are required");
-        target.requireClasses(List.of(className));
+        checkWriteClasses(execution.claims(), requestLang(request), className);
         if (file != null && file.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Uploaded file cannot be empty");
         if (file != null && file.getSize() > 10L * 1024L * 1024L)
             throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Uploaded file exceeds 10MB limit");
@@ -131,18 +134,32 @@ public class VectorResourceController {
         }
     }
 
-    private record VectorWrite(String domainId, ExecutionTarget target) {}
+    private record VectorWrite(String domainId, ExecutionTarget target, JSONObject claims) {}
 
     private VectorWrite vectorWrite(HttpServletRequest request) {
         if (request.getAttribute(QueryGrantService.ATTRIBUTE) instanceof JSONObject claims) {
             if (!QueryGrantService.isActionExecution(claims))
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "An action execution grant is required");
-            return new VectorWrite(claims.getString("domainId"), QueryGrantService.target(claims));
+            return new VectorWrite(claims.getString("domainId"), QueryGrantService.target(claims), claims);
         }
         var target = ExecutionTarget.LIVE;
         if (!target.testing())
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "An action execution grant is required for live writes");
-        return new VectorWrite(identity.getCurrentUser().getDomainId(), target);
+        return new VectorWrite(identity.getCurrentUser().getDomainId(), target, null);
+    }
+
+    private void checkWriteClasses(JSONObject claims, String lang, String... names) {
+        if (queryGrantService != null) {
+            queryGrantService.enforceWriteClasses(claims, lang, langService, names);
+        } else {
+            QueryGrantService.requireWriteClasses(claims, lang, langService, names);
+        }
+    }
+
+    private static String requestLang(HttpServletRequest request) {
+        String lang = request == null ? null : request.getHeader(ControllerConst.LANG_HEADER_KEY);
+        if (lang == null || lang.isBlank()) lang = request == null ? null : request.getHeader("Accept-Language");
+        return lang == null || lang.isBlank() ? "en" : lang;
     }
 
 	/**
@@ -150,7 +167,7 @@ public class VectorResourceController {
 	 * resources {@code {content, className, attrName, objectId, name?}}. Each one succeeds or fails on its
 	 * own; {@code data} lists one result per item in order and {@code failed} counts the failures.
 	 */
-    private JSONObject uploadAll(String items, VectorWrite execution) {
+    private JSONObject uploadAll(String items, VectorWrite execution, String lang) {
         JSONArray array;
         try {
             array = JSON.parseArray(items);
@@ -170,7 +187,7 @@ public class VectorResourceController {
             resource.setAttrName(requiredText(item, "attrName"));
             resource.setObjectId(requiredText(item, "objectId"));
             resource.setName(optionalName(item, "name"));
-            execution.target().requireClasses(List.of(resource.getClassName()));
+            checkWriteClasses(execution.claims(), lang, resource.getClassName());
             resources.add(resource);
         }
         List<JSONObject> results = vectorResourceService.saveAndAttachAll(resources, execution.domainId());

@@ -48,9 +48,6 @@ public class MetricViewDao extends BaseDao {
 	private JdbcTemplate jdbcTemplate;
 
 	@Autowired
-	private AssetLookupPolicy assetLookupPolicy;
-
-	@Autowired
 	private EmbeddingService embeddingService;
 
 	@Autowired
@@ -199,9 +196,6 @@ public class MetricViewDao extends BaseDao {
 
 	public Object[] queryById(String id, String domainId) {
         java.util.Objects.requireNonNull(domainId, "Current domain is required");
-		if (!assetLookupPolicy.shouldQuery(jdbcTemplate, TABLE_NAME)) {
-			return null;
-		}
 		MetricView metricView = null;
 		String functionId = null;
 		try {
@@ -226,9 +220,6 @@ public class MetricViewDao extends BaseDao {
 
 	public List<Object[]> queryList(String status, String functionId, String className, String domainId) {
 		List<Object[]> oList = new ArrayList<Object[]>();
-		if (!assetLookupPolicy.shouldQuery(jdbcTemplate, TABLE_NAME)) {
-			return oList;
-		}
 		try {
 			Filter filter = filter(status, functionId, className, domainId);
 			oList = jdbcTemplate.query(
@@ -246,8 +237,7 @@ public class MetricViewDao extends BaseDao {
 
 	/** Find adopted pending-review metrics owned by the exact same creator and domain whose read Function matches codeHash. */
 	public List<Object[]> findAdoptedCandidatesByCreatorAndCodeHash(String domainId, String createdBy, String codeHash) {
-		if (domainId == null || createdBy == null || codeHash == null
-				|| !assetLookupPolicy.shouldQuery(jdbcTemplate, TABLE_NAME)) {
+		if (domainId == null || createdBy == null || codeHash == null) {
 			return List.of();
 		}
 		String selectCols = java.util.Arrays.stream(COLUMNS.split(", "))
@@ -269,7 +259,6 @@ public class MetricViewDao extends BaseDao {
 	}
 
 	public List<MetricView> provenanceCandidates(String domainId, Set<String> memberIds) {
-		if (!assetLookupPolicy.shouldQuery(jdbcTemplate, TABLE_NAME)) return List.of();
 		var ids = memberIds.toArray();
 		return jdbcTemplate.query("SELECT id, name, status, created_by, reviewed_by FROM " + TABLE_NAME
 				+ " WHERE domain_id = ? AND type = 'GENERAL' AND (BTRIM(created_by, ?) = ANY (?) OR BTRIM(reviewed_by, ?) = ANY (?))"
@@ -281,7 +270,6 @@ public class MetricViewDao extends BaseDao {
 	}
 
 	public List<FunctionDependency<MetricView>> functionDependencies(String domainId, String centerId, boolean sourceCenter) {
-		if (!assetLookupPolicy.shouldQuery(jdbcTemplate, TABLE_NAME)) return List.of();
 		String center = sourceCenter ? "id" : "function_id";
 		return jdbcTemplate.query(
 				"SELECT id, name, status, created_by, function_id FROM " + TABLE_NAME
@@ -301,7 +289,7 @@ public class MetricViewDao extends BaseDao {
 	}
 
 	public List<MetricView> definitionDirectoryEntries(String domainId, Set<String> ids) {
-		if (ids.isEmpty() || !assetLookupPolicy.shouldQuery(jdbcTemplate, TABLE_NAME)) return List.of();
+		if (ids.isEmpty()) return List.of();
 		return jdbcTemplate.query("SELECT id, name, status, created_by FROM " + TABLE_NAME
 				+ " WHERE domain_id = ? AND type = 'GENERAL' AND id = ANY (?)",
 				(row, index) -> definitionFacts(row, domainId), domainId, new SqlArrayValue("varchar", ids.toArray()));
@@ -309,9 +297,6 @@ public class MetricViewDao extends BaseDao {
 
 	/** The number of metric views the list filters select, without hydrating bindings or display fields. */
 	public List<MetricView> countCandidates(String status, String functionId, String className, String origin, String domainId) {
-		if (!assetLookupPolicy.shouldQuery(jdbcTemplate, TABLE_NAME)) {
-			return List.of();
-		}
 		Filter filter = filter(status, functionId, className, domainId);
 		String sql = filter.sql;
 		List<Object> params = new ArrayList<>(filter.params);
@@ -357,7 +342,6 @@ public class MetricViewDao extends BaseDao {
 
     /** Model-free published read lookup. Database failures remain failures. */
     public List<Object[]> queryForRetrieval(String domainId,String query,String cursor,List<String> classes,int limit,boolean pending) {
-        if(!assetLookupPolicy.shouldQuery(jdbcTemplate,TABLE_NAME))return List.of();
         StringBuilder sql=new StringBuilder("SELECT "+java.util.Arrays.stream(COLUMNS.split(", ")).map(c->"m."+c).collect(java.util.stream.Collectors.joining(","))+" FROM metric_view m JOIN function f ON f.id=m.function_id AND f.domain_id=m.domain_id WHERE m.type='GENERAL' AND m.domain_id=? AND m.status=? AND f.operation=?");
         List<Object> args=new ArrayList<>(List.of(domainId,MetricView.STATUS_PUBLISHED,Function.OPERATION_READ));
         if (pending) sql.append(" AND m.workflow_source->>'purpose'='pending' AND EXISTS (SELECT 1 FROM workflow w WHERE w.domain_id=m.domain_id AND w.id=m.workflow_source->>'workflowId' AND w.status='ACTIVE' AND w.version=(m.workflow_source->>'version')::integer)");
@@ -462,6 +446,14 @@ public class MetricViewDao extends BaseDao {
     /** Includes unconverted legacy rows so deferred data is never orphan-cleaned. */
     public Set<String> referencedFunctionIds() {
         return new HashSet<>(jdbcTemplate.queryForList("SELECT function_id FROM metric_view", String.class));
+    }
+
+    /** Returns true when any metric_view row (including unconverted legacy rows) still references the given function. */
+    public boolean referencesFunction(String functionId) {
+        if (functionId == null || functionId.isBlank()) return false;
+        return Boolean.TRUE.equals(jdbcTemplate.queryForObject(
+                "SELECT EXISTS(SELECT 1 FROM " + TABLE_NAME + " WHERE function_id = ?)",
+                Boolean.class, functionId));
     }
 
     public boolean exists(String id) {

@@ -70,7 +70,7 @@ function head(dir) {
   return execFileSync("git", ["-C", dir, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
 }
 
-function descriptor(root, component = "data-agent") {
+function descriptor(root, component = "workbench") {
   return {
     repoRoot: root,
     component,
@@ -170,7 +170,7 @@ test("only the --arch flag is accepted and answers help", async () => {
 });
 
 test("the stamp reflects the repo revision and any dirty file dirties it", (t) => {
-  const root = repo(t, "@enterprise/workbench");
+  const root = repo(t, "@ontomato/workbench");
   const stamp = () => buildStamp(VERSION, sourceIdentity(root));
   assert.match(stamp(), new RegExp(`^${VERSION}-\\d{8}-\\d{6}-g${head(root).slice(0, 12)}$`));
   writeFileSync(join(root, "pnpm-lock.yaml"), "lockfileVersion: '9.0'\n# dirty\n");
@@ -178,29 +178,29 @@ test("the stamp reflects the repo revision and any dirty file dirties it", (t) =
 });
 
 test("buildWorkbenchImage builds the final image, writes build-info.json, and tags deploy alias", async (t) => {
-  const root = repo(t, "@enterprise/workbench");
+  const root = repo(t, "@ontomato/workbench");
 
   const docker = fakeDocker(t, root);
   await withDocker({ ...docker, mode: "ok" }, async () => {
     await buildWorkbenchImage(descriptor(root), ["--arch", "amd64"]);
   });
-  assert.equal(readFileSync(join(root, ".build/contexts/workbench/amd64/image/workspace/skills/en/ontoplato-app-builder/SKILL.md"), "utf8"), "@enterprise/workbench");
+  assert.equal(readFileSync(join(root, ".build/contexts/workbench/amd64/image/workspace/skills/en/ontoplato-app-builder/SKILL.md"), "utf8"), "@ontomato/workbench");
   const build = calls(docker.state).find((argv) => argv.includes("buildx"));
   assert.ok(build.includes("--load"));
   assert.equal(build.some((arg) => arg.startsWith("WORKSPACE=")), false);
-  assert.ok(build.includes("APPLICATION=@enterprise/workbench"));
+  assert.ok(build.includes("APPLICATION=@ontomato/workbench"));
   assert.ok(build.includes("TARGETPLATFORM=linux/amd64"));
   assert.ok(build.includes(`APPS_SDK_BUILD=${JSON.stringify({ release: false, product: "ontoplato" })}`));
   assert.ok(build.includes("org.opencontainers.image.version=" + VERSION));
-  assert.ok(build.includes("io.ontomato.component=data-agent"));
+  assert.ok(build.includes("io.ontomato.component=workbench"));
   const tags = build.filter((arg, i) => build[i - 1] === "-t");
   const versionTag = tags.find((tag) =>
-    new RegExp(`^data-agent:${VERSION}-\\d{8}-\\d{6}-g${head(root).slice(0, 12)}-amd64$`).test(tag),
+    new RegExp(`^workbench:${VERSION}-\\d{8}-\\d{6}-g${head(root).slice(0, 12)}-amd64$`).test(tag),
   );
   assert.ok(versionTag, tags.join(","));
-  assert.ok(tags.includes("data-agent:deploy-amd64"), tags.join(","));
+  assert.ok(tags.includes("workbench:deploy-amd64"), tags.join(","));
   const info = JSON.parse(readFileSync(join(root, ".build/contexts/workbench/amd64/image/build-info.json"), "utf8"));
-  assert.equal(info.version, versionTag.slice("data-agent:".length, -"-amd64".length));
+  assert.equal(info.version, versionTag.slice("workbench:".length, -"-amd64".length));
   assert.deepEqual(info.sources, [{ id: "ontoplato", revision: head(root) }]);
 
   // Staging context verification
@@ -297,10 +297,10 @@ test("assemble writes own packages, resources, links and web without pairing met
       "apps/workbench": {
         dependencies: {
           express: { specifier: "^4.0.0", version: "express@4.22.1" },
-          "@enterprise/lib": { specifier: "workspace:*", version: "link:../../packages/ent-lib" },
+          "@ontomato/lib": { specifier: "workspace:*", version: "link:../../packages/app-lib" },
         },
       },
-      "packages/ent-lib": {
+      "packages/app-lib": {
         dependencies: {
           express: { specifier: "^4.0.0", version: "express@4.22.1" },
           "@ontomato/shared": { specifier: "workspace:*", version: "link:../shared" },
@@ -330,11 +330,11 @@ test("assemble writes own packages, resources, links and web without pairing met
   };
   const manifests = {
     "apps/workbench": {
-      name: "@enterprise/workbench",
-      dependencies: { express: "^4.0.0", "@enterprise/lib": "workspace:*" },
+      name: "@ontomato/workbench",
+      dependencies: { express: "^4.0.0", "@ontomato/lib": "workspace:*" },
     },
-    "packages/ent-lib": {
-      name: "@enterprise/lib",
+    "packages/app-lib": {
+      name: "@ontomato/lib",
       dependencies: { express: "^4.0.0", "@ontomato/shared": "workspace:*" },
       optionalDependencies: { "@probe/native": "^1.0.0" },
     },
@@ -351,22 +351,22 @@ test("assemble writes own packages, resources, links and web without pairing met
     writeFileSync(join(absolute, "src/index.ts"), `${body}\n`);
     members.push({ name: manifests[importer].name, path: importer, absolute, manifest: manifests[importer] });
   };
-  own("apps/workbench", "enterprise");
-  own("packages/ent-lib", "lib");
+  own("apps/workbench", "workbench");
+  own("packages/app-lib", "lib");
   own("packages/shared", "shared");
   for (const rel of [
     "packages/shared/skills/SKILL.md",
     "packages/shared/data/knowledge/index.md",
-    "packages/ent-lib/resources/prompts/system.md",
+    "packages/app-lib/resources/prompts/system.md",
   ]) {
     mkdirSync(dirname(join(root, rel)), { recursive: true });
     writeFileSync(join(root, rel), "resource\n");
   }
-  mkdirSync(join(root, "packages/ent-lib/prompts"), { recursive: true });
-  writeFileSync(join(root, "packages/ent-lib/prompts/keep.md"), "keep\n");
-  mkdirSync(join(root, "packages/ent-lib/data"), { recursive: true });
-  writeFileSync(join(root, "packages/ent-lib/data/keep.json"), "{}\n");
-  writeFileSync(join(root, "packages/ent-lib/data/.env"), "S=E\n");
+  mkdirSync(join(root, "packages/app-lib/prompts"), { recursive: true });
+  writeFileSync(join(root, "packages/app-lib/prompts/keep.md"), "keep\n");
+  mkdirSync(join(root, "packages/app-lib/data"), { recursive: true });
+  writeFileSync(join(root, "packages/app-lib/data/keep.json"), "{}\n");
+  writeFileSync(join(root, "packages/app-lib/data/.env"), "S=E\n");
   mkdirSync(join(root, "dist/web"), { recursive: true });
   writeFileSync(join(root, "dist/web/index.html"), "<html>\n");
   mkdirSync(join(root, "dist/apps-sdk/1.0.0"), { recursive: true });
@@ -387,11 +387,11 @@ test("assemble writes own packages, resources, links and web without pairing met
     symlinkSync(target, dest);
   };
   linkDep(join(root, "apps/workbench"), "express", expressDir);
-  linkDep(join(root, "packages/ent-lib"), "express", expressDir);
-  linkDep(join(root, "packages/ent-lib"), "@probe/native", nativeDir);
+  linkDep(join(root, "packages/app-lib"), "express", expressDir);
+  linkDep(join(root, "packages/app-lib"), "@probe/native", nativeDir);
   linkDep(join(root, "packages/shared"), "express", expressDir);
 
-  const record = { appImporter: "apps/workbench", application: "@enterprise/workbench" };
+  const record = { appImporter: "apps/workbench", application: "@ontomato/workbench" };
   const selected = members;
   const armStage = join(dir, "stage-arm64");
   assembleAppStage({
@@ -418,7 +418,7 @@ test("assemble writes own packages, resources, links and web without pairing met
       }),
     /platform is required/,
   );
-  assert.equal(readFileSync(join(armStage, "apps/workbench/src/index.ts"), "utf8"), "enterprise\n");
+  assert.equal(readFileSync(join(armStage, "apps/workbench/src/index.ts"), "utf8"), "workbench\n");
   assert.equal(existsSync(join(armStage, ".image-meta.json")), false);
   assert.equal(existsSync(join(armStage, "dist/web/index.html")), true);
   assert.equal(existsSync(join(armStage, "dist/apps-sdk/1.0.0/sdk.json")), true);
@@ -429,12 +429,12 @@ test("assemble writes own packages, resources, links and web without pairing met
     realpathSync(expressDir),
   );
   assert.equal(
-    realpathSync(join(armStage, "packages/ent-lib/node_modules/@probe/native")),
+    realpathSync(join(armStage, "packages/app-lib/node_modules/@probe/native")),
     realpathSync(nativeDir),
   );
   assert.equal(
-    realpathSync(join(armStage, "apps/workbench/node_modules/@enterprise/lib")),
-    realpathSync(join(armStage, "packages/ent-lib")),
+    realpathSync(join(armStage, "apps/workbench/node_modules/@ontomato/lib")),
+    realpathSync(join(armStage, "packages/app-lib")),
   );
 });
 
@@ -536,20 +536,11 @@ test("every shipped builtin panel and application entry passes stageBuiltinPanel
     import { existsSync, readdirSync, readFileSync } from "node:fs";
     import { join } from "node:path";
     import * as panelCheck from ${JSON.stringify(pathToFileURL(join(repoRoot, "packages/contracts/src/panel-check.ts")).href)};
-    import { installContentLayout, resolveDefaultSkillsRoot } from ${JSON.stringify(pathToFileURL(join(repoRoot, "packages/workbench-server/src/content/layout.ts")).href)};
-    import { workbenchServerResourceRoot } from ${JSON.stringify(pathToFileURL(join(repoRoot, "packages/workbench-server/src/content/resources.ts")).href)};
     import { workbenchApplications } from ${JSON.stringify(pathToFileURL(join(repoRoot, "packages/workbench-server/src/services/applications/builtins.ts")).href)};
     import { checkBuiltinPanelSource } from ${JSON.stringify(pathToFileURL(join(repoRoot, "skills/en/ontoplato-app-builder/scripts/panel-check.mjs")).href)};
     import { javaBuiltinApplications, stageBuiltinPanels } from ${JSON.stringify(pathToFileURL(join(repoRoot, "scripts/workbench/builtin-panels.mjs")).href)};
 
     const root = ${JSON.stringify(repoRoot)};
-    installContentLayout({
-      runtimeRoot: root,
-      prompts: [{ from: join(workbenchServerResourceRoot, "prompts"), to: "." }],
-      skillsRoot: resolveDefaultSkillsRoot(root),
-      knowledgeRoot: join(workbenchServerResourceRoot, "data", "knowledge"),
-      runtimeResources: [{ from: join(workbenchServerResourceRoot, "data", "echart"), to: "echart" }],
-    });
     const { platformTypeEntries } = await import(${JSON.stringify(pathToFileURL(join(repoRoot, "packages/workbench-server/src/services/product-panels/type-table.ts")).href)});
     const draftReadOperationIds = [...platformTypeEntries().values()].flatMap(({ operations = [] }) =>
       operations.filter(({ effect, target }) => effect === "read" && target.source === "draft").map(({ id }) => id));

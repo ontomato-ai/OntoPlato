@@ -133,7 +133,7 @@ html:root .login-page .form-group input:focus {
   box-shadow: var(--control-focus-ring);
   outline: none;
 }
-html:root .platform-shell.enterprise-branded-shell .composer:focus-within {
+html:root .platform-shell.product-branded-shell .composer:focus-within {
   border-color: var(--brand-link);
   box-shadow: var(--control-focus-ring);
 }
@@ -317,11 +317,11 @@ html:root .el-table .el-loading-mask { background: color-mix(in srgb, var(--el-b
 }
 
 /* Keep navigation, selection markers and identity icons independent of the action accent. */
-html:root .enterprise-branded-shell :is(.rail-row.active .rail-icon, .page-row.active .page-icon,
+html:root .product-branded-shell :is(.rail-row.active .rail-icon, .page-row.active .page-icon,
   .nav-item.active svg, .account-avatar, .option-check, .agent-avatar) {
   color: var(--el-text-color-primary);
 }
-html:root .enterprise-branded-shell .account-avatar {
+html:root .product-branded-shell .account-avatar {
   background: var(--ui-fill-secondary);
 }
 :root :is(.el-card, .admin-card, .admin-table) { border-radius: var(--radius-md); }
@@ -330,22 +330,20 @@ html:root .enterprise-branded-shell .account-avatar {
   border-radius: var(--radius-md) !important;
   padding-block: var(--spacing-xs);
 }
-:root .el-drawer__close-btn { min-width: var(--control-height-sm); min-height: var(--control-height-sm); border-radius: var(--radius-sm); }
-:root .el-drawer__close-btn:hover { background: var(--ui-fill-tertiary); }
 
 .platform-shell .data-browser-table { margin-top: var(--spacing-lg); }
 .platform-shell .data-browser .table-feedback { color: var(--el-text-color-secondary); }
 .platform-shell .data-browser .table-feedback [role="alert"] { color: var(--el-color-danger-text); }
 /* Pinned action columns must not cover record identities in narrow permission panes. */
-.enterprise-branded-shell :is(.role-manager, .user-manager, .post-manager) { container: permission-pane / inline-size; }
+.product-branded-shell :is(.role-manager, .user-manager, .post-manager) { container: permission-pane / inline-size; }
 @container permission-pane (max-width: 640px) {
-  .enterprise-branded-shell .admin-table .operation-cell.el-table-fixed-column--right {
+  .product-branded-shell .admin-table .operation-cell.el-table-fixed-column--right {
     position: static !important;
     z-index: auto;
   }
-  .enterprise-branded-shell .admin-table .operation-cell.el-table-fixed-column--right::before { display: none; }
-  .enterprise-branded-shell :is(.role-manager, .user-manager, .post-manager) .pagination { justify-content: flex-start; }
-  .enterprise-branded-shell :is(.role-manager, .user-manager, .post-manager) .pagination .el-pagination__rightwrapper { justify-content: flex-start; }
+  .product-branded-shell .admin-table .operation-cell.el-table-fixed-column--right::before { display: none; }
+  .product-branded-shell :is(.role-manager, .user-manager, .post-manager) .pagination { justify-content: flex-start; }
+  .product-branded-shell :is(.role-manager, .user-manager, .post-manager) .pagination .el-pagination__rightwrapper { justify-content: flex-start; }
 }
 .platform-shell .builder-shell .panel-tab.active { background: var(--ui-fill-secondary); color: var(--el-text-color-primary); }
 .platform-shell .builder-shell .tool-button:hover { background: var(--ui-fill-tertiary); }
@@ -364,23 +362,23 @@ html:root .enterprise-branded-shell .account-avatar {
 :root .el-message { --el-message-text-color: var(--ui-status-text, var(--el-text-color-primary)); }
 :root .el-tag:not(.el-tag--dark, .el-tag--primary) { --el-tag-text-color: var(--ui-status-text, var(--el-text-color-primary)); }
 
-.platform-shell.enterprise-branded-shell .platform-app {
+.platform-shell.product-branded-shell .platform-app {
   margin: var(--spacing-sm) var(--spacing-sm) var(--spacing-sm) 0;
   border: 1px solid var(--shell-app-edge);
   border-radius: var(--shell-app-radius);
 }
-.platform-shell.enterprise-branded-shell.rail-hidden .platform-app { margin: 0; border: 0; border-radius: 0; }
-.enterprise-branded-shell .page-row { gap: var(--spacing-sm); min-height: var(--nav-row-height); padding: var(--spacing-xs) var(--spacing-sm); }
-.enterprise-branded-shell .platform-app-menu { padding: var(--spacing-sm); }
-.enterprise-branded-shell .app-menu-title { padding-inline: var(--spacing-sm); }
-.enterprise-branded-shell .platform-page-header:not(.compact) .page-title,
-.enterprise-branded-shell .sdk-page-header:not(.compact) :is(.sdk-page-header-title, .sdk-page-header-title-slot) { font-size: var(--text-2xl); line-height: var(--spacing-2xl); }
-.enterprise-branded-shell .home-page { max-width: 1240px; padding-block: var(--spacing-2xl) var(--spacing-xl); }
-.enterprise-branded-shell .home-ask { --shell-composer-shadow: var(--elevation-panel); }
-.enterprise-branded-shell .home-brand { margin-bottom: var(--spacing-sm); }
-.enterprise-branded-shell .home-welcome { max-width: var(--shell-content-max); }
-.enterprise-branded-shell .home-square { gap: var(--spacing-md); grid-template-columns: repeat(auto-fill, minmax(min(100%, 216px), 1fr)); }
-.platform-shell.enterprise-branded-shell .personal-home-page {
+.platform-shell.product-branded-shell.rail-hidden .platform-app { margin: 0; border: 0; border-radius: 0; }
+.product-branded-shell .page-row { gap: var(--spacing-sm); min-height: var(--nav-row-height); padding: var(--spacing-xs) var(--spacing-sm); }
+.product-branded-shell .platform-app-menu { padding: var(--spacing-sm); }
+.product-branded-shell .app-menu-title { padding-inline: var(--spacing-sm); }
+.product-branded-shell .platform-page-header:not(.compact) .page-title,
+.product-branded-shell .sdk-page-header:not(.compact) :is(.sdk-page-header-title, .sdk-page-header-title-slot) { font-size: var(--text-2xl); line-height: var(--spacing-2xl); }
+.product-branded-shell .home-page { max-width: 1240px; padding-block: var(--spacing-2xl) var(--spacing-xl); }
+.product-branded-shell .home-ask { --shell-composer-shadow: var(--elevation-panel); }
+.product-branded-shell .home-brand { margin-bottom: var(--spacing-sm); }
+.product-branded-shell .home-welcome { max-width: var(--shell-content-max); }
+.product-branded-shell .home-square { gap: var(--spacing-md); grid-template-columns: repeat(auto-fill, minmax(min(100%, 216px), 1fr)); }
+.platform-shell.product-branded-shell .personal-home-page {
   --home-canvas: var(--ui-canvas);
   --home-surface: var(--el-bg-color);
   --home-hairline: var(--ui-divider);
@@ -391,7 +389,7 @@ html:root .enterprise-branded-shell .account-avatar {
 }
 .platform-shell .personal-home-page.app-page > .app-page-body {
   background: var(--home-canvas);
-  padding-block: var(--spacing-lg) calc(var(--spacing-xl) + var(--pane-dock-space, 0px));
+  padding-block: var(--spacing-lg) var(--spacing-xl);
 }
 .platform-shell .personal-home-page .personal-workspace-intro h1 {
   color: var(--el-text-color-primary);
@@ -404,28 +402,28 @@ html:root .enterprise-branded-shell .account-avatar {
   font-size: var(--text-xs);
   line-height: var(--leading-xs);
 }
-.platform-shell.enterprise-branded-shell .personal-home-page .home-composer .composer {
+.platform-shell.product-branded-shell .personal-home-page .home-composer .composer {
   border-color: var(--home-hairline);
   border-radius: var(--spacing-lg-xl);
   background: var(--home-surface);
   box-shadow: var(--home-input-shadow);
 }
 .personal-home-page .home-composer .composer-button:disabled { background: var(--ui-fill-secondary); color: var(--el-text-color-secondary); }
-.enterprise-branded-shell .workspace-grid.personal-workspace { width: min(100%, 1240px); margin-inline: auto; }
-.platform-shell.enterprise-branded-shell .workspace-grid.personal-workspace {
+.product-branded-shell .workspace-grid.personal-workspace { width: min(100%, 1240px); margin-inline: auto; }
+.platform-shell.product-branded-shell .workspace-grid.personal-workspace {
   gap: var(--product-gap, var(--spacing-xl));
   align-items: start;
 }
-.platform-shell.enterprise-branded-shell .personal-workspace .workspace-column {
+.platform-shell.product-branded-shell .personal-workspace .workspace-column {
   gap: var(--product-gap, var(--spacing-xl));
 }
-.platform-shell.enterprise-branded-shell .personal-workspace .workspace-product {
+.platform-shell.product-branded-shell .personal-workspace .workspace-product {
   border: 1px solid var(--home-hairline);
   border-radius: var(--home-card-radius);
   padding: var(--spacing-lg);
   background: var(--home-surface);
 }
-.platform-shell.enterprise-branded-shell .personal-workspace .workspace-side-column .product-placement > .workspace-section {
+.platform-shell.product-branded-shell .personal-workspace .workspace-side-column .product-placement > .workspace-section {
   border: 1px solid var(--home-hairline);
   border-radius: var(--home-card-radius);
   padding: var(--spacing-md) var(--spacing-lg);
@@ -456,7 +454,7 @@ html:root .enterprise-branded-shell .account-avatar {
   height: auto;
   padding: var(--spacing-xs) var(--spacing-sm);
 }
-.platform-shell.enterprise-branded-shell .personal-workspace .workspace-product > header {
+.platform-shell.product-branded-shell .personal-workspace .workspace-product > header {
   margin-bottom: var(--spacing-sm);
 }
 .platform-shell .personal-home-page .collection-projection { gap: var(--spacing-sm); }
@@ -477,11 +475,11 @@ html:root .enterprise-branded-shell .account-avatar {
   padding: var(--spacing-lg);
   background: var(--home-surface);
 }
-.platform-shell.enterprise-branded-shell .home-tile:not(.home-tile-preview) {
+.platform-shell.product-branded-shell .home-tile:not(.home-tile-preview) {
   border-color: transparent;
   background: var(--ui-fill-quaternary);
 }
-.platform-shell.enterprise-branded-shell .home-tile:not(.home-tile-preview):is(:hover, :focus-within) {
+.platform-shell.product-branded-shell .home-tile:not(.home-tile-preview):is(:hover, :focus-within) {
   background: var(--ui-fill-tertiary);
 }
 .platform-shell :is(.application-gallery, .schedule-page).app-page { background: var(--ui-canvas); }
@@ -507,7 +505,7 @@ html:root.dark {
   --chat-surface: color-mix(in srgb, var(--el-text-color-primary) 4%, var(--el-bg-color));
   --chat-user-bubble: color-mix(in srgb, var(--el-color-primary) 24%, var(--chat-surface));
 }
-.enterprise-branded-shell .agent-shell .shell-main {
+.product-branded-shell .agent-shell .shell-main {
   --shell-conversation-ground: var(--chat-surface);
   background: var(--shell-conversation-ground);
 }
@@ -521,30 +519,30 @@ html:root.dark {
 @media (prefers-reduced-motion: reduce) {
   .platform-shell .business-conversation-shell .compact-nav-scrim { animation: none; }
 }
-.enterprise-branded-shell .page-tabs-bar { gap: var(--spacing-xs); padding-block-end: var(--spacing-xs); }
-.enterprise-branded-shell .page-tab {
+.product-branded-shell .page-tabs-bar { gap: var(--spacing-xs); padding-block-end: var(--spacing-xs); }
+.product-branded-shell .page-tab {
   height: var(--control-height-sm);
   padding-inline: var(--spacing-sm);
   border: 0;
   border-radius: var(--radius-sm);
   color: var(--el-text-color-secondary);
 }
-.enterprise-branded-shell .page-tab:hover { background: var(--ui-fill-tertiary); }
-.enterprise-branded-shell .page-tab.active { background: var(--ui-fill-secondary); color: var(--el-text-color-primary); }
-.enterprise-branded-shell :is(.home-date, .workspace-date) { font-size: var(--text-xs); }
-.enterprise-branded-shell .user-bubble { padding-inline: var(--spacing-md); }
+.product-branded-shell .page-tab:hover { background: var(--ui-fill-tertiary); }
+.product-branded-shell .page-tab.active { background: var(--ui-fill-secondary); color: var(--el-text-color-primary); }
+.product-branded-shell :is(.home-date, .workspace-date) { font-size: var(--text-xs); }
+.product-branded-shell .user-bubble { padding-inline: var(--spacing-md); }
 html:root .ontology-manager .data-browser-table .el-table .el-table__body tr.current-row > td.el-table__cell {
   background: var(--ui-selection-background) !important;
   background-color: var(--ui-selection-background) !important;
 }
-.enterprise-branded-shell .agent-shell .dock { padding-bottom: var(--spacing-lg); }
-.enterprise-branded-shell .composer {
+.product-branded-shell .agent-shell .dock { padding-bottom: var(--spacing-lg); }
+.product-branded-shell .composer {
   border-color: var(--ui-border);
   border-radius: var(--radius-lg);
 }
-.enterprise-branded-shell .composer-body { gap: var(--spacing-sm); padding: var(--spacing-md); }
-.enterprise-branded-shell :is(.composer-controls, .composer-actions) { gap: var(--spacing-xs); }
-.enterprise-branded-shell .composer-button:disabled { background: var(--ui-fill-tertiary); }
+.product-branded-shell .composer-body { gap: var(--spacing-sm); padding: var(--spacing-md); }
+.product-branded-shell :is(.composer-controls, .composer-actions) { gap: var(--spacing-xs); }
+.product-branded-shell .composer-button:disabled { background: var(--ui-fill-tertiary); }
 
 @media (max-width: 760px) {
   html:root {
@@ -558,12 +556,12 @@ html:root .ontology-manager .data-browser-table .el-table .el-table__body tr.cur
 }
 
 @media (max-width: 600px) {
-  .platform-shell.enterprise-branded-shell .platform-app { margin: 0; border: 0; border-radius: 0; }
-  .enterprise-branded-shell .platform-app-menu { padding-inline: var(--page-gutter); }
-  .enterprise-branded-shell .app-menu-title { padding-inline: 0; }
-  .enterprise-branded-shell .home-page { padding-block: var(--spacing-xl); }
+  .platform-shell.product-branded-shell .platform-app { margin: 0; border: 0; border-radius: 0; }
+  .product-branded-shell .platform-app-menu { padding-inline: var(--page-gutter); }
+  .product-branded-shell .app-menu-title { padding-inline: 0; }
+  .product-branded-shell .home-page { padding-block: var(--spacing-xl); }
   .platform-shell .personal-home-page.app-page > .app-page-body { padding-block-start: var(--spacing-md); }
-  .enterprise-branded-shell .composer-body { padding: var(--spacing-sm); }
+  .product-branded-shell .composer-body { padding: var(--spacing-sm); }
 }
 
 @media (prefers-reduced-motion: reduce) {

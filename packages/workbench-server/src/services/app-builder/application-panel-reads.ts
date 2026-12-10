@@ -35,6 +35,7 @@ import {
   prepareBuilderProjectMetadataRead,
   readBuilderCommitPage,
   readBuilderProjectDetail,
+  readOtherActiveRunCount,
   readBuilderProjectStatus,
   readBuilderSourceCommits,
   readBuilderSourceDiff,
@@ -54,9 +55,11 @@ export const builderDraftFieldsSchema = z.object({
 }).strict();
 
 export const builderPublishFieldsSchema = z.object({
+  appId: z.string().min(1).max(128),
   name: workspaceNameSchema.shape.name.optional(),
   icon: applicationDeclarationSchema.shape.icon.optional(),
-  commit: paramsSchema.workspaceCommit,
+  /** Empty publishes the latest content. */
+  commit: paramsSchema.workspaceCommit.nullish(),
 }).strict();
 
 function formDescription(
@@ -96,7 +99,7 @@ export class ApplicationBuilderReadAdapter {
         published: item.published,
         workspaceId: item.workspaceId ?? "",
         busy: item.busy,
-        activeRunId: item.activeRunId ?? "",
+        activeRunCount: item.activeRunCount,
         updatedAt: item.updatedAt,
         canMaintain: true,
         canEditEntries: item.canEditEntries,
@@ -109,7 +112,7 @@ export class ApplicationBuilderReadAdapter {
     }));
   }
 
-  presentBuilderProject(detail: BuilderProjectDetail): PanelRecord {
+  presentBuilderProject(detail: BuilderProjectDetail, otherActiveRunCount: number): PanelRecord {
     const outputs = {
       appId: detail.appId,
       name: detail.name,
@@ -129,7 +132,8 @@ export class ApplicationBuilderReadAdapter {
       conflictCount: detail.conflictFiles.length,
                       canEditEntries: detail.canEditEntries,
       currentReleaseId: detail.currentReleaseId ?? "",
-      activeRunId: detail.activeRunId ?? "",
+      activeRunCount: detail.activeRunCount,
+      otherActiveRunCount,
       driftItemsJson: JSON.stringify(detail.drift.items),
       conflictFilesJson: JSON.stringify(detail.conflictFiles),
       previewEntriesJson: JSON.stringify(detail.previewEntries),
@@ -247,7 +251,6 @@ export class ApplicationBuilderReadAdapter {
           parentId: commit.parentIds[0] ?? "",
           message: commit.message,
           isHead: commit.id === page.headCommit,
-          isPublishable: commit.parentIds.length > 0,
           createdAt: commit.createdAt,
         },
       })),
@@ -318,7 +321,7 @@ export class ApplicationBuilderReadAdapter {
         required: true,
         readOnly: false,
         valueSchema: jsonSchema(builderDraftFieldsSchema.shape.name),
-        control: { kind: "text", maxLength: 200 },
+        control: { kind: "text" },
       },
       {
         path: "/description",
@@ -326,7 +329,7 @@ export class ApplicationBuilderReadAdapter {
         required: false,
         readOnly: false,
         valueSchema: jsonSchema(z.string().max(1000)),
-        control: { kind: "text", multiline: true, maxLength: 1000 },
+        control: { kind: "text", multiline: true },
       },
       {
         path: "/icon",
@@ -357,7 +360,7 @@ export class ApplicationBuilderReadAdapter {
         required: true,
         readOnly: false,
         valueSchema: jsonSchema(builderDraftFieldsSchema.shape.name),
-        control: { kind: "text", maxLength: 200 },
+        control: { kind: "text" },
       },
       {
         path: "/description",
@@ -365,7 +368,7 @@ export class ApplicationBuilderReadAdapter {
         required: false,
         readOnly: false,
         valueSchema: jsonSchema(z.string().max(1000)),
-        control: { kind: "text", multiline: true, maxLength: 1000 },
+        control: { kind: "text", multiline: true },
       },
       {
         path: "/icon",
@@ -386,7 +389,7 @@ export class ApplicationBuilderReadAdapter {
   }
 
   presentBuilderPublishForm(
-    detail: BuilderProjectDetail, commits: readonly WorkspaceCommit[], values?: PanelFormValues, defaultCommit?: string,
+    detail: BuilderProjectDetail, commits: readonly WorkspaceCommit[], values?: PanelFormValues,
   ): PanelFormDescription {
     const options = commits.map(commit => {
       const disabledReason = !commit.parentIds.length ? this.text("initialCommit") : null;
@@ -398,13 +401,18 @@ export class ApplicationBuilderReadAdapter {
         disabledReason,
       };
     });
-    const preferred = defaultCommit ? options.find(opt => opt.value === defaultCommit && !opt.disabled) : undefined;
-    const selected = preferred ?? options.find(opt => !opt.disabled) ?? options[0];
-
     const block = builderPublishBlock(detail);
     const blocked = block && this.text(block);
 
     const fields: PanelFormField[] = [
+      {
+        path: "/appId",
+        label: "appId",
+        required: true,
+        readOnly: true,
+        valueSchema: jsonSchema(builderPublishFieldsSchema.shape.appId),
+        control: { kind: "hidden" },
+      },
       ...(!detail.published
         ? [{
             path: "/name",
@@ -412,7 +420,7 @@ export class ApplicationBuilderReadAdapter {
             required: true,
             readOnly: false,
             valueSchema: jsonSchema(workspaceNameSchema.shape.name),
-            control: { kind: "text" as const, maxLength: 200 },
+            control: { kind: "text" as const },
           }]
         : []),
       {
@@ -426,20 +434,25 @@ export class ApplicationBuilderReadAdapter {
       {
         path: "/commit",
         label: this.text("commit"),
-        required: true,
+        required: false,
         readOnly: false,
         valueSchema: jsonSchema(builderPublishFieldsSchema.shape.commit),
-        control: { kind: "select", options },
+        control: { kind: "select", options, clearable: true, placeholder: this.text("latestCommit") },
       },
     ];
+
+    const draftValues = values ? { ...values } : {};
+    delete draftValues.appId;
+    if (detail.published) delete draftValues.name;
+    if (!options.some(opt => opt.value === draftValues.commit && !opt.disabled)) delete draftValues.commit;
 
     return formDescription(
       blocked ? fields.map(field => ({ ...field, readOnly: true, readOnlyReason: blocked })) : fields,
       {
+        appId: detail.appId,
         ...(!detail.published && { name: detail.name }),
         icon: detail.icon,
-        commit: selected?.value ?? detail.headCommit ?? null,
-        ...values,
+        ...draftValues,
       },
       APPLICATION_PUBLISH_BUILDER_SOURCE,
       `/api/app-builder/projects/${encodeURIComponent(detail.appId)}/publish`,
@@ -509,21 +522,23 @@ export const applicationBuilderPanelDataReadRegistrations: RegisteredDataReadReg
       },
     };
   }),
-  ownerFactsRegistration(APPLICATION, "builderProject", async ({ owner, credentials, selection }) => {
+  ownerFactsRegistration(APPLICATION, "builderProject", async ({ owner, credentials, selection, params }) => {
+    const viewerSession = paramsSchema.agentSessionId.nullish().parse(params.session) ?? null;
     const project = await prepareBuilderProjectFacts(owner, selection.primaryKey!, { live: true });
     const adapter = new ApplicationBuilderReadAdapter(owner, credentials);
     return {
       facts: project.facts,
       async present(_viewer, results) {
         const context = await project.context(results);
-        return adapter.presentBuilderProject(await readBuilderProjectDetail(owner.domainId, context, credentials.locale));
+        const detail = await readBuilderProjectDetail(owner.domainId, context, credentials.locale);
+        return adapter.presentBuilderProject(detail, await readOtherActiveRunCount(owner, detail, viewerSession));
       },
     };
   }),
-  ownerFactsRegistration(APPLICATION, "builderPublishForm", async ({ owner, credentials, selection, params }) => {
-    const project = await prepareBuilderProjectFacts(owner, selection.primaryKey!, { live: true });
+  ownerFactsRegistration(APPLICATION, "builderPublishForm", async ({ owner, credentials, params }) => {
+    const appId = builderPublishFieldsSchema.shape.appId.parse(params.appId);
+    const project = await prepareBuilderProjectFacts(owner, appId, { live: true });
     const values = builderFormValues(params);
-    const defaultCommit = paramsSchema.workspaceCommit.optional().parse(params.defaultCommit);
     const adapter = new ApplicationBuilderReadAdapter(owner, credentials);
     return {
       facts: project.facts,
@@ -531,7 +546,7 @@ export const applicationBuilderPanelDataReadRegistrations: RegisteredDataReadReg
         const context = await project.context(results);
         const detail = await readBuilderProjectDetail(owner.domainId, context, credentials.locale);
         const { items } = await readBuilderCommitPage(context, 0, 50);
-        return adapter.presentBuilderPublishForm(detail, items, values, defaultCommit);
+        return adapter.presentBuilderPublishForm(detail, items, values);
       },
     };
   }),

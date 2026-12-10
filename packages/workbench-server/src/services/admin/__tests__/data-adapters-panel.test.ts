@@ -19,9 +19,9 @@ import {
   TEST_DATA_ADAPTER_CONNECTION,
 } from "@ontomato/contracts/platform-object-types";
 import { platformTypeTableEntrySchema } from "@ontomato/contracts/platform-type-table";
-import { configureI18n } from "../../../i18n";
 import { en } from "../../../i18n/locales/en";
 import {
+  createDataAdapterConfigPanelReadPresenter,
   dataAdaptersServerOperations,
 } from "../data-adapters-panel";
 import { platformTypeEntries } from "../../product-panels/type-table";
@@ -121,14 +121,6 @@ const domainTarget: PanelOperationTarget = {
 };
 
 beforeAll(() => {
-  configureI18n({
-    defaultLocale: "en",
-    appTextLocale: "en",
-    languageSwitchEnabled: false,
-    packs: {
-      en: { messages: en, languageName: "English", outputInstruction: "", conclusionPrefix: "" },
-    },
-  });
 });
 
 beforeEach(() => {
@@ -519,6 +511,121 @@ describe("platform:DataAdapterConfig.save operation", () => {
         { path: "relationships[MOUNTED_ON]", message: "physical edge name conflict" },
       ],
     });
+  });
+});
+
+describe("built-in data sources", () => {
+  const ledger = {
+    id: "ledger",
+    label: "Process ledger",
+    adapterType: "postgresql",
+    readOnly: true,
+    builtin: true,
+    connection: { url: "jdbc:postgresql://ledger:5432/ledger", user: "ledger", password: "******" },
+  };
+  const ledgerRow = { id: "ledger", label: "Process ledger", adapterType: "postgresql" };
+  const crmRow = {
+    id: "crm",
+    label: "CRM DB",
+    readOnly: false,
+    adapter: { adapterType: "postgresql", connection: { url: "jdbc:postgresql://crm:5432/crm", user: "crm", password: "" } },
+  };
+
+  beforeEach(() => {
+    storedConfig.dataAdapter = multiDataSourceType;
+    storedConfig.multiDataSource = {
+      dataSources: [storedConfig.multiDataSource!.dataSources[0]!, ledger],
+      classes: [{ forOntoMap: "Order", sourceId: "crm" }, { forOntoMap: "ProcessRun", sourceId: "ledger" }],
+      relationships: [],
+    };
+    storedSchema = { classDefs: [{ name: "Order" }, { name: "ProcessRun" }], relationshipDefs: {} };
+  });
+
+  function presenter() {
+    return createDataAdapterConfigPanelReadPresenter("en");
+  }
+
+  function facts() {
+    return {
+      config: storedConfig,
+      catalogue: { currentType: multiDataSourceType, adapters: installedAdapters },
+      ontology: storedSchema,
+    };
+  }
+
+  it("shows built-in sources read-only apart from the editable sources", () => {
+    const form = presenter().form(facts(), { primaryKey: "domain" });
+    expect(form.values.dataSources).toEqual([crmRow]);
+    expect(form.values.builtinSources).toEqual([ledgerRow]);
+    const field = form.fields.find((entry) => entry.path === "/builtinSources");
+    expect(field).toMatchObject({ readOnly: true, control: { kind: "object-array", fixedRows: true } });
+    if (field?.control.kind !== "object-array") throw new Error("expected object-array");
+    expect(field.control.itemFields.every((item) => item.readOnly)).toBe(true);
+  });
+
+  it("offers built-in sources as routes but falls back only to the single business source", () => {
+    const form = presenter().routingForm(facts(), { primaryKey: "domain" });
+    const classRoutes = form.fields.find((entry) => entry.path === "/classRoutes");
+    if (classRoutes?.control.kind !== "object-array") throw new Error("expected object-array");
+    const sourceSelect = classRoutes.control.itemFields.find((item) => item.path === "/sourceId");
+    if (sourceSelect?.control.kind !== "select") throw new Error("expected select");
+    expect(sourceSelect.control.options.map((option) => option.value)).toEqual(["ledger", "crm"]);
+    expect(form.values.sourceCatalog).toEqual([{ id: "crm", adapterType: "postgresql" }]);
+    expect(form.sections?.[0]?.hint).toBe(en["panels.dataAdapters.multiSourceSingleFallback"].replace("{id}", "crm"));
+  });
+
+  it("keeps the saved built-in source unchanged when other sources are saved", async () => {
+    const ok = await saveOp().execute(makeHost(), domainTarget, {
+      values: {
+        adapterMode: multiDataSourceType,
+        builtinSources: [ledgerRow],
+        dataSources: [{ ...crmRow, label: "CRM" }],
+        classRoutes: [{ className: "Order", sourceId: "crm" }, { className: "ProcessRun", sourceId: "ledger" }],
+        relationshipRoutes: [],
+      },
+    }, "intent-b1");
+    expect(ok.kind).toBe("success");
+    expect(savedMultiBodies[0]).toMatchObject({
+      dataSources: [
+        { id: "crm", label: "CRM", adapterType: "postgresql", readOnly: false },
+        ledger,
+      ],
+    });
+  });
+
+  it("keeps the saved built-in source unchanged when only routes are saved", async () => {
+    const ok = await saveRoutingOp().execute(makeHost(), domainTarget, {
+      values: { classRoutes: [{ className: "Order", sourceId: "crm" }, { className: "ProcessRun", sourceId: "ledger" }] },
+    }, "intent-b2");
+    expect(ok.kind).toBe("success");
+    expect((savedMultiBodies[0] as MultiDataSourceDefinition).dataSources).toEqual(storedConfig.multiDataSource!.dataSources);
+  });
+
+  it.each([
+    ["removed", []],
+    ["retyped", [{ ...ledgerRow, adapterType: "m3" }]],
+    ["relabelled", [{ ...ledgerRow, label: "Mine" }]],
+  ])("sends the saved built-in source back even when the displayed one is %s", async (_case, builtinSources) => {
+    const ok = await saveOp().execute(makeHost(), domainTarget, {
+      values: { adapterMode: multiDataSourceType, builtinSources, dataSources: [crmRow] },
+    }, "intent-b3");
+    expect(ok.kind).toBe("success");
+    expect((savedMultiBodies[0] as MultiDataSourceDefinition).dataSources[1]).toEqual(ledger);
+  });
+
+  it("refuses an editable source that takes over a built-in source ID", async () => {
+    const refused = await saveOp().execute(makeHost(), domainTarget, {
+      values: {
+        adapterMode: multiDataSourceType,
+        builtinSources: [ledgerRow],
+        dataSources: [crmRow, { ...crmRow, id: "ledger", adapter: { ...crmRow.adapter, connection: { ...crmRow.adapter.connection, password: "secret" } } }],
+      },
+    }, "intent-b4");
+    expect(refused).toMatchObject({
+      kind: "refusal",
+      errors: [{ field: "/dataSources/1/id", code: "already_exists" }],
+    });
+    expect(savedMultiBodies).toEqual([]);
   });
 });
 

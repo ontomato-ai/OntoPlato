@@ -1,14 +1,16 @@
 import type { ProductDefinitionRevision } from "@ontomato/contracts/product-subscriptions";
 import { describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
-import { effectScope, nextTick, ref, shallowRef } from "vue";
+import { defineComponent, effectScope, h, nextTick, ref, shallowRef, watch } from "vue";
 import type { ApplicationPanelUse, ProductPanel } from "@ontomato/contracts/product-panels";
 import { panelAddress, panelAddressState } from "@ontomato/contracts/panel-host";
 import { definePanel } from "@ontomato/contracts/panel-manifest";
 import PanelHost from "../PanelHost.vue";
 import {
+  PanelMountCancelledError,
   usePanelInstance,
   type DirectPanelRun,
+  type HostedPanelSource,
   type PanelHostLabels,
   type PanelHostPort,
 } from "../panel-host";
@@ -1090,5 +1092,487 @@ describe("the panel host", () => {
 
     scope.stop();
     expect(disposedDigests).toEqual([digestV2, digestV1, undefined]);
+  });
+
+  it("treats PanelMountCancelledError as a quiet cancellation rather than a load failure", async () => {
+    const panels = new Map([["panel-p", record("panel-p", "Scheduled tasks", panelP)]]);
+    const stand = platform({ panels, uses: [useRelation("use-a", "schedules", "panel-p", "/a/schedules")] });
+    stand.codedFailure = new PanelMountCancelledError();
+    const scope = effectScope();
+    const a = scope.run(() =>
+      usePanelInstance(stand.port("use-a"), {
+        labels,
+        label: () => "Scheduled tasks",
+        address: () => "/applications/app-a/a/schedules",
+        initial: () => ({}),
+      }),
+    )!;
+    await a.ready;
+    expect(a.error.value).toBe("");
+    expect(a.displayLoad.value.status).not.toBe("error");
+    expect(a.direct.value).toBeNull();
+    scope.stop();
+  });
+
+  it("preserves an admitted panel on transient offline foreground/reopen rechecks, recovers on online, and clears on explicit 403", async () => {
+    let visibilityState: DocumentVisibilityState = "visible";
+    const visSpy = vi.spyOn(document, "visibilityState", "get").mockImplementation(() => visibilityState);
+    const setVisible = (visible: boolean) => {
+      visibilityState = visible ? "visible" : "hidden";
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+
+    const panel = record("panel-p", "Scheduled tasks", panelP);
+    const panels = new Map([["panel-p", panel]]);
+    const stand = platform({ panels, uses: [useRelation("use-a", "schedules", "panel-p", "/a/schedules")] });
+    const basePort = stand.port("use-a");
+    let mode: "ok" | "offline" | "forbidden" = "ok";
+    let snapshotCalls = 0;
+    const shown = ref(true);
+    const reopened = vi.fn();
+
+    const port: PanelHostPort = {
+      ...basePort,
+      mode: { kind: "view" },
+      sourceReconciled: () => true,
+      async current() {
+        if (mode === "offline") throw new TypeError("Failed to fetch");
+        return true;
+      },
+      async snapshot(panelId) {
+        snapshotCalls += 1;
+        if (mode === "offline") throw new TypeError("Failed to fetch");
+        if (mode === "forbidden") {
+          const refused = Object.assign(new Error("Access revoked"), { status: 403 });
+          throw refused;
+        }
+        return basePort.snapshot(panelId);
+      },
+    };
+
+    const scope = effectScope();
+    try {
+      const instance = scope.run(() =>
+        usePanelInstance(port, {
+          labels,
+          label: () => "Scheduled tasks",
+          address: () => "/applications/app-a/a/schedules",
+          initial: () => ({}),
+          shown: () => shown.value,
+          reopened,
+        }),
+      )!;
+      await instance.ready;
+      const initialDirect = instance.direct.value;
+      expect(initialDirect).not.toBeNull();
+      expect(instance.displayLoad.value).toEqual({ status: "ready" });
+
+      // 1. Foreground resume while offline keeps mounted panel intact.
+      setVisible(false);
+      mode = "offline";
+      setVisible(true);
+      await vi.waitFor(() => expect(snapshotCalls).toBe(1));
+      await flushPromises();
+      expect(instance.direct.value).toBe(initialDirect);
+      expect(instance.error.value).toBe("");
+      expect(instance.displayLoad.value).toEqual({ status: "ready" });
+
+      // 2. Network returns -> automatic snapshot recheck runs and keeps the same mount.
+      mode = "ok";
+      window.dispatchEvent(new Event("online"));
+      await vi.waitFor(() => expect(snapshotCalls).toBe(2));
+      await flushPromises();
+      expect(instance.direct.value).toBe(initialDirect);
+      expect(instance.error.value).toBe("");
+
+      // 3. Kept page reopened while offline stays intact until online recovery completes reopen.
+      shown.value = false;
+      await nextTick();
+      mode = "offline";
+      shown.value = true;
+      await vi.waitFor(() => expect(snapshotCalls).toBe(3));
+      await flushPromises();
+      expect(instance.direct.value).toBe(initialDirect);
+      expect(instance.error.value).toBe("");
+      expect(reopened).not.toHaveBeenCalled();
+
+      mode = "ok";
+      window.dispatchEvent(new Event("online"));
+      await vi.waitFor(() => expect(reopened).toHaveBeenCalledTimes(1));
+      expect(instance.direct.value).toBe(initialDirect);
+      expect(instance.error.value).toBe("");
+
+      // 4. Explicit 403 refusal on foreground check immediately clears content and reports unavailable.
+      setVisible(false);
+      mode = "forbidden";
+      setVisible(true);
+      await vi.waitFor(() => expect(instance.error.value).toBe("Access revoked"));
+      expect(instance.displayLoad.value.status).toBe("error");
+    } finally {
+      scope.stop();
+      visSpy.mockRestore();
+    }
+  });
+
+  it("subscribes only to formal projections for app-candidate previews, skips stream when all are local, keeps preview alive on stream 404, and re-adopts when a local projection changes", async () => {
+    let visibilityState: DocumentVisibilityState = "visible";
+    const visSpy = vi.spyOn(document, "visibilityState", "get").mockImplementation(() => visibilityState);
+    const setVisible = (visible: boolean) => {
+      visibilityState = visible ? "visible" : "hidden";
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+
+    const localProjection = {
+      name: "Local Summary",
+      description: "Workspace projection",
+      visibility: "domain" as const,
+      componentId: "@ontomato/sdk:ObjectSummary",
+      inputs: {},
+      outputs: {},
+      config: {},
+      data: {},
+      operations: {},
+    };
+
+    const observedTargets: Array<readonly { kind: "panel" | "projection"; id: string }[]> = [];
+    const errorHandlers: Array<(error: unknown) => void> = [];
+    const closedCount = vi.fn();
+    let mountCount = 0;
+
+    const definitions = {
+      observe(
+        targets: readonly { kind: "panel" | "projection"; id: string }[],
+        _onRevisions: (revisions: readonly { kind: "panel" | "projection"; id: string; revision: number }[]) => void,
+        onError: (error: unknown) => void,
+      ) {
+        observedTargets.push([...targets]);
+        errorHandlers.push(onError);
+        return {
+          replace(next: readonly { kind: "panel" | "projection"; id: string }[]) {
+            observedTargets.push([...next]);
+          },
+          close: closedCount,
+        };
+      },
+    };
+
+    const makeCandidate = (withFormal: boolean, projectionName = "Local Summary"): HostedPanelSource => ({
+      kind: "app-candidate",
+      app: { id: "draft-app", ref: "working", entryId: "main" },
+      panel: {
+        manifest: {
+          components: {},
+          state: {},
+          members: {
+            localSummary: { target: { projectionId: "local-proj" } },
+            ...(withFormal ? { formalSummary: { target: { projectionId: "formal-proj" } } } : {}),
+          },
+        },
+        content: { html: '<div id="app">Preview</div>' },
+      },
+      projections: {
+        "local-proj": { projection: { ...localProjection, name: projectionName } },
+      },
+      previewContext: { kind: "preview" },
+    });
+
+    let currentCandidate = makeCandidate(false);
+    const port: PanelHostPort = {
+      async source() {
+        return currentCandidate;
+      },
+      pageKey: "main",
+      use: null,
+      async panel() {
+        throw new Error("panel() should not be called for candidate");
+      },
+      async snapshot() {
+        throw new Error("snapshot() should not be called for candidate");
+      },
+      async coded(_source, run) {
+        mountCount += 1;
+        run.state({}, run.url());
+        return {
+          address() {},
+          publicState: () => ({}),
+          refresh() {},
+          projectionsChanged() {},
+          activate() {},
+          invoke: async () => undefined,
+          dispose() {},
+        };
+      },
+      mode: { kind: "author", definitions },
+    };
+
+    const scope = effectScope();
+    try {
+      const instance = scope.run(() =>
+        usePanelInstance(port, {
+          labels,
+          label: () => "Draft Preview",
+          address: () => "/app-preview/draft-app/working/main",
+          initial: () => ({}),
+        }),
+      )!;
+      await instance.ready;
+      expect(mountCount).toBe(1);
+      expect(instance.error.value).toBe("");
+      expect(instance.displayLoad.value).toEqual({ status: "ready" });
+      // All projections are supplied by the candidate: no formal stream targets at all.
+      expect(observedTargets).toEqual([]);
+
+      // Editing only a local projection in the workspace triggers re-adoption on foreground resume.
+      currentCandidate = makeCandidate(false, "Local Summary v2");
+      setVisible(false);
+      setVisible(true);
+      await vi.waitFor(() => expect(mountCount).toBe(2));
+      expect(observedTargets).toEqual([]);
+      expect(instance.error.value).toBe("");
+
+      // Adding a formal projection subscribes ONLY to that formal projection (never local-proj).
+      currentCandidate = makeCandidate(true, "Local Summary v2");
+      setVisible(false);
+      setVisible(true);
+      await vi.waitFor(() => expect(mountCount).toBe(3));
+      expect(observedTargets).toEqual([[{ kind: "projection", id: "formal-proj" }]]);
+
+      // A 404 from definition-stream closes only the dead observer and never tears down the preview.
+      errorHandlers.at(-1)!(Object.assign(new Error("Projection 'formal-proj' does not exist"), { status: 404 }));
+      await flushPromises();
+      expect(closedCount).toHaveBeenCalledTimes(1);
+      expect(instance.error.value).toBe("");
+      expect(instance.direct.value).not.toBeNull();
+      expect(instance.displayLoad.value).toEqual({ status: "ready" });
+    } finally {
+      scope.stop();
+      visSpy.mockRestore();
+    }
+  });
+
+  it("stops a runaway address synchronization loop inside the failing panel while keeping sibling shell navigation responsive", async () => {
+    const manifest = definePanel({
+      state: {
+        agentId: { type: { kind: "scalar", type: "string" }, deepLink: true },
+        agent: { type: { kind: "object", objectType: "platform:AgentDefinition" } },
+      },
+      members: {},
+    });
+    const baseAddress = "/app-preview/data-agent/working/main";
+    let mountCalls = 0;
+    let addressPushCalls = 0;
+    const disposeSpy = vi.fn();
+    let triggerAgentSelect: (() => void) | null = null;
+
+    const port: PanelHostPort = {
+      async source() {
+        return {
+          kind: "app-candidate",
+          app: { id: "data-agent", ref: "working", entryId: "main" },
+          panel: { manifest, content: { html: '<div id="app">Looping panel</div>' } },
+          previewContext: { kind: "preview" },
+        };
+      },
+      pageKey: "main",
+      use: null,
+      async panel() {
+        throw new Error("panel() should not be called");
+      },
+      async snapshot() {
+        throw new Error("snapshot() should not be called");
+      },
+      async coded(_source, run) {
+        mountCalls += 1;
+        const panelScope = effectScope(true);
+        const state = ref<Record<string, unknown>>({ agentId: null, agent: null });
+        const currentUrl = ref(run.url());
+        panelScope.run(() => {
+          watch(
+            state,
+            (next) => {
+              run.state(
+                next.agentId ? { agentId: String(next.agentId) } : {},
+                currentUrl.value,
+              );
+            },
+            { deep: true, immediate: true },
+          );
+          watch(
+            () => [state.value.agentId, (state.value.agent as { primaryKey?: string } | null)?.primaryKey],
+            ([id, pk]) => {
+              if (!id && pk) {
+                state.value = { ...state.value, agentId: pk };
+              }
+            },
+          );
+        });
+        triggerAgentSelect = () => {
+          state.value = {
+            ...state.value,
+            agent: { className: "platform:AgentDefinition", primaryKey: "agent-1" },
+          };
+        };
+        return {
+          address(next) {
+            addressPushCalls += 1;
+            currentUrl.value = next;
+            const parsed = panelAddressState(next, manifest);
+            state.value = { ...state.value, agentId: parsed.agentId ?? null };
+          },
+          publicState: () => state.value as Record<string, never>,
+          refresh() {},
+          projectionsChanged() {},
+          activate() {},
+          invoke: async () => undefined,
+          dispose() {
+            disposeSpy();
+            panelScope.stop();
+          },
+        };
+      },
+      mode: { kind: "view" },
+    };
+
+    // Simulate a buggy host wrapper echoing `@display-address` back into `:address` while leaving `:initial` stale,
+    // sitting beside a sibling platform shell view sharing the same Vue runtime scheduler.
+    const activeShellPage = ref("app-builder");
+    const hostAddress = ref(baseAddress);
+    const hostInitial = ref<Record<string, unknown>>({});
+    const loads: Array<{ status: string; message?: string }> = [];
+
+    const ShellHarness = defineComponent({
+      setup() {
+        return () =>
+          h("div", { class: "shell-root" }, [
+            h("nav", { "data-testid": "shell-page" }, activeShellPage.value),
+            h(PanelHost, {
+              port,
+              address: hostAddress.value,
+              initial: hostInitial.value,
+              label: "Preview",
+              labels,
+              language: { locale: "en", fallback: "en" },
+              historyBack: false,
+              "onDisplay-address"(input: { address: string }) {
+                hostAddress.value = input.address;
+              },
+              "onDisplay-loaded"(load: { status: string; error?: { message: string } }) {
+                loads.push({ status: load.status, ...(load.error ? { message: load.error.message } : {}) });
+              },
+            }),
+          ]);
+      },
+    });
+
+    const wrapper = mount(ShellHarness);
+    try {
+      await flushPromises();
+      await nextTick();
+      expect(mountCalls).toBe(1);
+      expect(triggerAgentSelect).not.toBeNull();
+
+      // Trigger the ping-pong loop: panel sets agent -> agentId -> display-address -> stale initial strips agentId -> loop.
+      triggerAgentSelect!();
+      await flushPromises();
+      await nextTick();
+
+      // The circuit-breaker must terminate quickly, dispose only the broken panel, and emit an inline error.
+      expect(addressPushCalls).toBeGreaterThan(0);
+      expect(addressPushCalls).toBeLessThanOrEqual(32);
+      expect(disposeSpy).toHaveBeenCalledTimes(1);
+      expect(loads.at(-1)?.status).toBe("error");
+      expect(wrapper.find('[role="alert"]').text()).toContain("address synchronization entered a loop");
+
+      // Wait past the macrotask reset window: stale addresses from the tripped loop must not trigger auto-remount.
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      await flushPromises();
+      expect(mountCalls).toBe(1);
+
+      // The outer shell sharing Vue's scheduler must remain completely responsive and switch pages normally.
+      activeShellPage.value = "home";
+      await nextTick();
+      expect(wrapper.find('[data-testid="shell-page"]').text()).toBe("home");
+
+      // Navigating to a genuinely distinct external address later can still recover the panel host.
+      hostInitial.value = { agentId: "agent-recovered" };
+      hostAddress.value = `${baseAddress}?agentId=agent-recovered`;
+      await flushPromises();
+      await nextTick();
+      expect(mountCalls).toBe(2);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it("stops a runaway non-deep-link state reporting loop in one panel without deadlocking Vue reactivity", async () => {
+    const manifest = definePanel({
+      state: {
+        counter: { type: { kind: "scalar", type: "number" } },
+      },
+      members: {},
+    });
+    const disposeSpy = vi.fn();
+    let triggerLoop: (() => void) | null = null;
+    const port: PanelHostPort = {
+      async source() {
+        return {
+          kind: "app-candidate",
+          app: { id: "loop-app", ref: "working", entryId: "main" },
+          panel: { manifest, content: { html: '<div id="app">State loop</div>' } },
+          previewContext: { kind: "preview" },
+        };
+      },
+      pageKey: "main",
+      use: null,
+      async panel() {
+        throw new Error("panel() should not be called");
+      },
+      async snapshot() {
+        throw new Error("snapshot() should not be called");
+      },
+      async coded(_source, run) {
+        const currentUrl = run.url();
+        run.state({}, currentUrl);
+        triggerLoop = () => {
+          for (let i = 0; i < 250; i += 1) {
+            run.state({ counter: i }, currentUrl);
+          }
+        };
+        return {
+          address() {},
+          publicState: () => ({}),
+          refresh() {},
+          projectionsChanged() {},
+          activate() {},
+          invoke: async () => undefined,
+          dispose: disposeSpy,
+        };
+      },
+      mode: { kind: "view" },
+    };
+
+    const scope = effectScope();
+    try {
+      const view = scope.run(() =>
+        usePanelInstance(port, {
+          labels,
+          label: () => "State Loop",
+          address: () => "/app-preview/loop-app/working/main",
+          initial: () => ({}),
+        }),
+      )!;
+      await view.ready;
+      expect(view.displayLoad.value).toEqual({ status: "ready" });
+
+      triggerLoop!();
+      await nextTick();
+
+      expect(disposeSpy).toHaveBeenCalledTimes(1);
+      expect(view.direct.value).toBeNull();
+      expect(view.displayLoad.value.status).toBe("error");
+      expect(view.error.value).toContain("state synchronization entered a loop");
+    } finally {
+      scope.stop();
+    }
   });
 });

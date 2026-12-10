@@ -8,6 +8,7 @@ import {
   type FrameConversationEntry,
   type ApplicationEntryResolutionQuery, type ApplicationOpenResponse, type ApplicationPanelUse,
   type BundledPanelProjection, type ProductPanel, type ProductPanelResponse,
+  type ProductProjection, type ProductProjectionRenderResponse,
 } from "@ontomato/contracts/product-panels";
 import {
   panelDefinitionSnapshotSchema, productDefinitionStreamFrameSchema,
@@ -44,7 +45,7 @@ import {
   reconcileDefinitionCacheWithSnapshot, reconcileMountProjectionBundle, setCachedPanel, type MountProjectionBundle,
 } from "./panel-definition-cache";
 import { workbenchI18n, workbenchLanguage } from "@ontomato/workbench-ui/i18n";
-import { authHost } from "@ontomato/workbench-ui/utils/auth";
+import { workbenchAuth } from "@ontomato/workbench-ui/utils/auth";
 import { platformLocalDraftStore } from "./local-draft-store";
 import { observePlatformPanelLiveRead } from "./panel-live-reads";
 import type { Router } from "vue-router";
@@ -57,7 +58,12 @@ import {
   type DisplayObjectChange, type PageCounter, type PanelChatHost, type ServePageComposer,
 } from "@ontomato/agent-shell-ui";
 import type { PanelSessionFeed } from "./panel-session-runs";
-import { createAssistantClient, createAssistantFeedback, createPreviewAssistantClient } from "@ontomato/workbench-ui/features/workbench/assistant-host";
+import {
+  createAssistantClient,
+  createAssistantFeedback,
+  createPanelOperationSettings,
+  createPreviewAssistantClient,
+} from "@ontomato/workbench-ui/features/workbench/assistant-host";
 import { createPanelPreviewHost } from "./panel-preview";
 
 /*
@@ -845,6 +851,28 @@ export function candidatePanelHost(candidate: CandidatePanelSource["workspace"] 
   };
 }
 
+/** Resolves a projection supplied directly by an application candidate without querying formal definitions. */
+function candidateProjectionRenderResponse(
+  source: AppCandidatePanelSource,
+  id: string,
+): ProductProjectionRenderResponse | undefined {
+  const entry = source.projections?.[id];
+  if (!entry) return undefined;
+  return {
+    projection: {
+      ...entry.projection,
+      id,
+      domainId: "preview",
+      ownerId: "preview",
+      revision: 1,
+      createdAt: "",
+      updatedAt: "",
+      editable: true,
+    } as ProductProjection,
+    ...(entry.domainComponent ? { domainComponent: entry.domainComponent } : {}),
+  };
+}
+
 /**
  * Application-scoped candidate preview host: runs a panel from an application's source (or unmaterialized live definition)
  * in author mode under preview context, reading nested members through `source.kind === "app-candidate"`.
@@ -852,8 +880,10 @@ export function candidatePanelHost(candidate: CandidatePanelSource["workspace"] 
 export function appCandidatePanelHost(
   initial: AppCandidatePanelSource,
   pageKey: string,
+  options: { router?: Router } = {},
 ): PanelHostPort<AppCandidatePanelSource> {
   let cached: AppCandidatePanelSource | null = initial;
+  const candidateKey = initial.app.panel === "frame" ? "frameCandidate" : "candidate";
   const query = new URLSearchParams({ ref: initial.app.ref });
   if (initial.app.entryId) query.set("entryId", initial.app.entryId);
   const refreshPath = `/product-panels/preview/app/${encodeURIComponent(initial.app.id)}?${query}`;
@@ -865,11 +895,11 @@ export function appCandidatePanelHost(
         cached = null;
         return current;
       }
-      const descriptor = await json(refreshPath) as { kind?: string; candidate?: unknown };
+      const descriptor = await json(refreshPath) as { kind?: string; candidate?: unknown; frameCandidate?: unknown };
       if (descriptor?.kind !== "panel") {
         throw new Error("Application preview no longer resolves to a panel candidate");
       }
-      return appCandidatePanelSourceSchema.parse(descriptor.candidate);
+      return appCandidatePanelSourceSchema.parse(descriptor[candidateKey]);
     },
     pageKey,
     use: null,
@@ -882,11 +912,13 @@ export function appCandidatePanelHost(
     coded: (source, run, target) => {
       const { global } = workbenchI18n();
       const locator = { kind: "app-candidate" as const, app: source.app };
+      const readCandidateProjection = async (id: string) =>
+        candidateProjectionRenderResponse(source, id) ?? readPlatformProjection(id);
       return mountCoded(withNested({
         manifest: source.panel.manifest,
         run,
         requests: previewRequests,
-        readProjection: readPlatformProjection,
+        readProjection: readCandidateProjection,
         ...(source.domainComponents ? { panelDomainComponents: source.domainComponents } : {}),
         use: null,
         operationSource: locator,
@@ -895,7 +927,7 @@ export function appCandidatePanelHost(
         confirmOperation: confirmCandidateOperation(locator, run),
         // Its conversation entries open the preview's own conversation, whichever composer on the page takes them.
         expandPageComposer: entry => expandDeclaredComposer({ ...entry, preview: true }),
-        navigate: panelNavigator(platformRouter()),
+        navigate: panelNavigator(options.router ?? platformRouter()),
         messages: source.panel.content.messages ?? {},
         locale: global.locale,
         defaultLocale: String(global.fallbackLocale.value),
@@ -987,7 +1019,7 @@ function directOptions(
 
 function readPlatformCurrentUser(): PanelCurrentUser | null {
   try {
-    const name = authHost().getUserInfo()?.userName?.trim();
+    const name = workbenchAuth.getUserInfo()?.userName?.trim();
     return name ? { displayName: name } : null;
   } catch {
     return null;
@@ -1077,7 +1109,7 @@ async function mountNested(
       : undefined);
     overlay = createPanelOverlayRoot(instance, shown, nestedContainer);
     const nestedReadProjection = source.kind === "candidate" || source.kind === "app-candidate"
-      ? (id: string) => readPlatformProjection(id)
+      ? outer.readProjection ?? ((id: string) => readPlatformProjection(id))
       : (id: string) => readCachedProjection(id, () => readPlatformProjection(id), { mountBundle, verifyAccess: true });
     const last = memberPath.at(-1);
     const mount = await withPersonalState(source, placedAt, panel.manifest, run, (opened) => mountCoded(
@@ -1236,6 +1268,7 @@ export function createPanelChatHost(
   options?: Pick<PanelChatHost, "claimComposer" | "display" | "panelOperations" | "pageLinks" | "artifactRenderers" | "artifactActions">,
   newClient: (applicationId?: string) => ReturnType<typeof createAssistantClient> = (applicationId) => createAssistantClient(undefined, { applicationId }),
   feedback: PanelChatHost["feedback"] | null = createAssistantFeedback(),
+  panelOperations: PanelChatHost["panelOperations"] | null = createPanelOperationSettings(),
 ): PanelChatHost {
   const { resolveArtifact, readArtifact } = newClient(applicationId);
   return {
@@ -1244,7 +1277,7 @@ export function createPanelChatHost(
     ...(defaultAgent ? { defaultAgent } : {}),
     claimComposer: options?.claimComposer,
     display: options?.display,
-    panelOperations: options?.panelOperations,
+    panelOperations: options?.panelOperations ?? panelOperations ?? undefined,
     pageLinks: options?.pageLinks,
     artifactRenderers: options?.artifactRenderers,
     artifactActions: options?.artifactActions,
@@ -1253,7 +1286,7 @@ export function createPanelChatHost(
 
 /** The conversations a candidate preview opens are the preview's: every run in them runs as the preview. */
 export function previewPanelChatHost(): PanelChatHost {
-  return createPanelChatHost(undefined, undefined, undefined, () => createPreviewAssistantClient(), null);
+  return createPanelChatHost(undefined, undefined, undefined, () => createPreviewAssistantClient(), null, null);
 }
 
 /**
@@ -1378,12 +1411,12 @@ function createAuthorDefinitions(): PanelAuthorDefinitions {
         if (revision.kind === "panel") invalidateCachedPanelById(revision.id, revision.revision);
         else invalidateCachedProjection(revision.id, revision.revision);
       }
-      for (const observer of observers.keys()) {
+      for (const observer of [...observers.keys()]) {
         const relevant = changed.filter(revision => observer.targets.has(targetKey(revision)));
         if (relevant.length) observer.onRevisions(relevant);
       }
     }, error => {
-      for (const observer of observers.keys()) observer.onError(error);
+      for (const observer of [...observers.keys()]) observer.onError(error);
     });
   }
 

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp, h, nextTick, reactive, ref, type App } from "vue";
 import type {
   AgentSessionMessageRecord, AgentSessionProcessDetail, AgentSessionProcessEntry, AgentSessionReplyItem,
@@ -66,6 +66,7 @@ const labels = {
   failed: "Failed",
   copy: "Copy",
   copied: "Copied",
+  copyFailedManual: "Copy failed. Select and copy it manually.",
   like: "Like",
   dislike: "Dislike",
   feedbackReason: "Reason",
@@ -79,7 +80,7 @@ type Tool = Extract<AgentSessionProcessEntry, { kind: "tool" }>;
 const time = new Date(0).toISOString();
 const cut: AgentSessionRunSnapshotValue = {
   run: { id: runId, status: "running", stopReason: null, errorMessage: null, answerMessageId: null,
-    workspaceCommit: null, createdAt: time, finishedAt: null, process: [] },
+    createdAt: time, finishedAt: null, process: [] },
   cursor: { runId, seq: 1, streamId },
   messages: [{ id: userId, runId, contextSeq: 0, messageSeq: 0, message: { role: "user", content: "Run check", timestamp: 1 } }],
   pendingMessages: [], pendingQuestions: [], artifacts: [],
@@ -212,7 +213,7 @@ describe("generic process entries (run_detail)", () => {
     const { message } = assistant(replyId, 1, "Done.");
     reader.apply(event(6, { type: "message_end", messageId: replyId, messageSeq: 1, contextSeq: 1, message }));
     reader.apply(event(7, { type: "agent_end", status: "stopped", stopReason: "stop",
-      errorMessage: null, answerMessageId: replyId, workspaceCommit: null }));
+      errorMessage: null, answerMessageId: replyId }));
     const item = reply(reader.value);
     const detailBlocks = item.process.filter((block) => block.kind === "detail");
     expect(detailBlocks).toHaveLength(3);
@@ -251,7 +252,7 @@ describe("token usage display", () => {
     const { message } = assistant(replyId, 1, "Answer", { input: 999, output: 999, cacheRead: 0, cacheWrite: 0, totalTokens: 1998 });
     reader.apply(event(4, { type: "message_end", messageId: replyId, messageSeq: 1, contextSeq: 1, message }));
     reader.apply(event(5, { type: "agent_end", status: "stopped", stopReason: "stop",
-      errorMessage: null, answerMessageId: replyId, workspaceCommit: null }));
+      errorMessage: null, answerMessageId: replyId }));
     const item = reply(reader.value);
     expect(item.usage).toEqual({
       counts: { input: 300, output: 130, cacheRead: 20, cacheWrite: 0, reasoning: 10, totalTokens: 460 },
@@ -320,5 +321,42 @@ describe("token usage display", () => {
 
     expect(root.querySelector(".process-unknown")).toBeNull();
     expect(root.querySelector(".end-note")?.textContent).toContain("Stopped");
+  });
+});
+
+describe("copy feedback", () => {
+  function answeredItem() {
+    const reader = createAgentSessionReadState(cut);
+    const { message } = assistant(replyId, 1, "The answer.");
+    reader.apply(event(2, { type: "message_end", messageId: replyId, messageSeq: 1, contextSeq: 1, message }));
+    reader.apply(event(3, { type: "agent_end", status: "stopped", stopReason: "stop",
+      errorMessage: null, answerMessageId: replyId }));
+    return reply(reader.value);
+  }
+
+  it("says copied only when the copy took, and manual selection when nothing copies", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    try {
+      const root = mountResponse(answeredItem());
+      await nextTick();
+      const copyButton = root.querySelector<HTMLButtonElement>('button[aria-label="Copy"]')!;
+      copyButton.click();
+      await vi.waitFor(() => {
+        expect(writeText).toHaveBeenCalledWith("The answer.");
+        expect(root.querySelector(".copy-feedback.copied")?.textContent).toBe("Copied");
+      });
+      expect(root.querySelector(".copy-feedback.failed")).toBeNull();
+
+      writeText.mockRejectedValue(new Error("denied"));
+      copyButton.click();
+      await vi.waitFor(() => {
+        expect(root.querySelector(".copy-feedback.failed")?.textContent).toBe("Copy failed. Select and copy it manually.");
+      });
+      expect(root.querySelector(".copy-feedback.copied")).toBeNull();
+    } finally {
+      if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard);
+    }
   });
 });

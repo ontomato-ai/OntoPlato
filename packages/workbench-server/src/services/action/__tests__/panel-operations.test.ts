@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ZodNull } from "zod";
-import { ACTION, CHECK_ACTION_SANDBOX_PERMISSION, DELETE_ACTION, FUNCTION, SET_ACTION_STATUS, TRIAL_ACTION } from "@ontomato/contracts/panel-client-requests";
+import { ACTION, CHECK_ACTION_SANDBOX_PERMISSION, DELETE_ACTION, FUNCTION, RE_EXPLAIN_ACTION, SET_ACTION_STATUS, TRIAL_ACTION } from "@ontomato/contracts/panel-client-requests";
 import { DATA_ADAPTER_CONFIG } from "@ontomato/contracts/platform-object-types";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 import { describeServerOperation, operationDeclaration, type PanelOperationHost } from "../../product-panels/server-operations";
 import { inputSchemaOf, ready, refusalsOf } from "../../product-panels/__tests__/availability-fixture";
+import { reExplainPollOptions } from "../../metric-function/panel-operations";
 import { m6ServerOperations } from "../panel-operations";
 
 vi.mock("../../assistant/skills", () => ({}));
@@ -17,10 +17,6 @@ vi.mock("../../assistant/skills", () => ({}));
  */
 
 // The impact description reads its localized summary through the installed English pack.
-configureI18n({
-  defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: false,
-  packs: { en: { messages: en, ...enLocaleMeta } },
-});
 
 type M6Operation = (typeof m6ServerOperations)[number];
 const checkPermission = m6ServerOperations.find((item): item is Extract<M6Operation, { targetSchema: ZodNull }> =>
@@ -299,7 +295,7 @@ describe("action panel server operations", () => {
     const { host, sent } = hostWith(() => Response.json({ success: true, data: { name: "Approve order" } }));
 
     expect(await operation.inspectImpact!.inspect({ ...host, locale: "en" }, [{ target: actionTarget, input: {} }])).toEqual({
-      summary: "This deletes the selected action with its definition and code explanation; the write function it uses stays. The owner refuses a system action or one a scheduled task runs.",
+      summary: "This deletes the selected action with its definition and code explanation, and removes its backing write function if nothing else references it. The owner refuses a system action or one a scheduled task runs.",
       objects: [{ target: { objectType: ACTION, primaryKey: "a1" }, label: "Approve order" }],
       total: 1,
     });
@@ -307,18 +303,23 @@ describe("action panel server operations", () => {
     expect(JSON.parse(String(sent[0]?.init.body))).toEqual({ id: "a1" });
   });
 
-  it("shows the owner's trial and missing explanation in the publication review", async () => {
+  it("shows the owner's write scope, trial and missing explanation in the publication review", async () => {
     const operation = batchAction(SET_ACTION_STATUS);
+    const writeScope = "This action will only write: Order";
     const trial = "Recorded trial result";
     const explanation = "Missing explanation";
     const { host, sent } = hostWith(() => Response.json({ success: true, data: {
-      name: "Approve order", sandboxTrialLabel: trial, explanationMissingLabel: explanation,
+      name: "Approve order", writeScopeSummaryLabel: writeScope,
+      sandboxTrialLabel: trial, explanationMissingLabel: explanation,
     } }));
 
-    const impact = await operation.inspectImpact.inspect(host, [
+    const impact = await operation.inspectImpact.inspect({ ...host, locale: "en" }, [
       { target: actionTarget, input: { status: "PUBLISHED" } },
     ]);
 
+    expect(impact?.summary).toContain("This action will only write");
+    expect(impact?.summary).toContain("freezes");
+    expect(impact?.objects[0]?.label).toContain(writeScope);
     expect(impact?.objects[0]?.label).toContain(trial);
     expect(impact?.objects[0]?.label).toContain(explanation);
     expect(sent[0]?.path).toBe("/api/data-query/action/queryById");
@@ -336,7 +337,7 @@ describe("action panel server operations", () => {
     const removed = hostWith(() => Response.json({ success: true }));
     expect(await operation.execute(removed.host, actionTarget, {})).toEqual({
       kind: "success", data: {},
-      affected: { objects: [{ objectType: ACTION, primaryKey: "a1" }], objectTypes: [ACTION], removed: [{ objectType: ACTION, primaryKey: "a1" }] },
+      affected: { objects: [{ objectType: ACTION, primaryKey: "a1" }], objectTypes: [ACTION, FUNCTION], removed: [{ objectType: ACTION, primaryKey: "a1" }] },
     });
     expect(removed.sent[0]?.path).toBe("/api/data-query/action/delete");
     expect(JSON.parse(String(removed.sent[0]?.init.body))).toEqual({ id: "a1" });
@@ -470,5 +471,58 @@ describe("action panel server operations", () => {
         kind: "refusal", code: "ACTION_STATUS_INVALID", message: "status: expected PENDING_REVIEW, PUBLISHED or UNUSED",
       } },
     ] });
+  });
+
+  it("re-explains an action through /action/re-explain without imposing a default poll timeout", async () => {
+    expect(reExplainPollOptions.timeoutMs).toBeNull();
+    const operation = action(RE_EXPLAIN_ACTION);
+    const originalInterval = reExplainPollOptions.intervalMs;
+    reExplainPollOptions.intervalMs = 0;
+    try {
+      let polls = 0;
+      const succeeded = hostWith((path) => {
+        if (path === "/api/data-query/action/re-explain") {
+          return Response.json({ success: true, data: { jobId: "job-1", status: "running" } });
+        }
+        polls++;
+        if (polls === 1) {
+          return Response.json({ success: true, data: { jobId: "job-1", status: "running" } });
+        }
+        return Response.json({
+          success: true,
+          data: { jobId: "job-1", status: "completed", succeeded: 1, skipped: 0, failed: 0, failures: [] },
+        });
+      });
+
+      const outcome = await operation.execute(succeeded.host, actionTarget, {});
+      expect(outcome).toEqual({
+        kind: "success",
+        data: { jobId: "job-1", status: "completed", succeeded: 1, skipped: 0, failed: 0, failures: [] },
+        affected: { objects: [{ objectType: ACTION, primaryKey: "a1" }], objectTypes: [ACTION, FUNCTION] },
+      });
+      expect(succeeded.sent[0]?.path).toBe("/api/data-query/action/re-explain");
+      expect(JSON.parse(String(succeeded.sent[0]?.init.body))).toEqual({ ids: ["a1"], missingOnly: false });
+      expect(succeeded.sent[1]?.path).toBe("/api/data-query/function/reExplain/job-1");
+
+      const failed = hostWith((path) => {
+        if (path === "/api/data-query/action/re-explain") {
+          return Response.json({ success: true, data: { jobId: "job-2", status: "running" } });
+        }
+        return Response.json({
+          success: true,
+          data: {
+            jobId: "job-2", status: "completed", succeeded: 0, skipped: 0, failed: 1,
+            failures: [{ id: "f1", message: "Model timed out" }],
+          },
+        });
+      });
+      expect(await operation.execute(failed.host, actionTarget, {})).toEqual({
+        kind: "failure",
+        code: "ACTION_REEXPLAIN_FAILED",
+        message: "Model timed out",
+      });
+    } finally {
+      reExplainPollOptions.intervalMs = originalInterval;
+    }
   });
 });

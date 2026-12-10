@@ -38,7 +38,7 @@ import io.ontomato.dataengine.dataAdapter.DataAdapterProvider;
 import io.ontomato.dataengine.dataAdapter.DataAdapterRegistry;
 import io.ontomato.dataengine.dataAdapter.SecretCipher;
 import io.ontomato.dataengine.service.BusinessConfigService;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess;
 import io.ontomato.dataengine.util.SpringBeanUtil;
 
@@ -57,10 +57,10 @@ class BusinessConfigControllerTestDataAdapterTest {
 	void setUp() {
 		User user = mock(User.class);
 		when(user.getDomainId()).thenReturn("d1");
-		IdentityService identityService = mock(IdentityService.class);
+		SaTokenIdentityService identityService = mock(SaTokenIdentityService.class);
 		when(identityService.getCurrentUser()).thenReturn(user);
 		GenericApplicationContext context = new GenericApplicationContext();
-		context.registerBean(IdentityService.class, () -> identityService);
+		context.registerBean(SaTokenIdentityService.class, () -> identityService);
 		context.refresh();
 		new SpringBeanUtil().setApplicationContext(context);
 		var management = mock(ManagementRequestAccess.class);
@@ -70,7 +70,7 @@ class BusinessConfigControllerTestDataAdapterTest {
 		businessConfig.setDataAdapter("postgresql");
 		businessConfig.getDataAdapterConnections().clear();
 		when(businessConfigService.get("d1")).thenReturn(businessConfig);
-		DataAdapterRegistry registry = new DataAdapterRegistry(List.of(duckdb, postgresql, m3), new DataRagConfig());
+		DataAdapterRegistry registry = new DataAdapterRegistry(List.of(duckdb, postgresql, m3), new DataRagConfig(), new io.ontomato.dataengine.core.db.jdbc.JdbcProps());
 		ReflectionTestUtils.setField(controller, "sandboxPermissions", permissions);
 		ReflectionTestUtils.setField(controller, "businessConfigService", businessConfigService);
 		ReflectionTestUtils.setField(controller, "dataAdapterRegistry", registry);

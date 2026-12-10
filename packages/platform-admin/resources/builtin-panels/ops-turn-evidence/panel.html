@@ -241,7 +241,7 @@
         <span>{{ t("panel.back") }}</span>
       </button>
 
-      <div v-if="selectedKey" class="ops-turn-detail-scroll shell-dock-room">
+      <div v-if="selectedKey" class="ops-turn-detail-scroll">
         <div class="ops-turn-detail-stack">
           <projection slot="detailHeader" :values="{ fallbackTitle: selectedKey }">
             <template #actions>

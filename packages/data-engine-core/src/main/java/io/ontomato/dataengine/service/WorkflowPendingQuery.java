@@ -1,5 +1,7 @@
 package io.ontomato.dataengine.service;
 
+import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup;
+
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.bean.metricView.MetricView;
@@ -14,10 +16,10 @@ import org.springframework.stereotype.Service;
 @Service
 public class WorkflowPendingQuery {
     private final WorkflowDao workflows;
-    private final CapabilityGrantLookup grants;
+    private final MemberCapabilityGrantLookup grants;
     private final OntologyQueryService ontology;
 
-    public WorkflowPendingQuery(WorkflowDao workflows, CapabilityGrantLookup grants, @Lazy OntologyQueryService ontology) {
+    public WorkflowPendingQuery(WorkflowDao workflows, MemberCapabilityGrantLookup grants, @Lazy OntologyQueryService ontology) {
         this.workflows = workflows;
         this.grants = grants;
         this.ontology = ontology;
@@ -52,7 +54,7 @@ public class WorkflowPendingQuery {
      */
     static JSONObject pendingPredicate(RunContract contract, String workflowId,
                                        java.util.List<WorkflowStep> steps,
-                                       java.util.Map<Integer, CapabilityGrantLookup.Admission> admissions) {
+                                       java.util.Map<Integer, MemberCapabilityGrantLookup.Admission> admissions) {
         boolean statusIsStep = java.util.Objects.equals(contract.getStepField(), contract.getStatusField());
         JSONArray alternatives = new JSONArray();
         boolean admitted = false;

@@ -11,7 +11,6 @@ import io.ontomato.dataengine.service.BusinessConfigService;
 import io.ontomato.dataengine.service.KnowledgeService;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.OwnerRefusal;
-import io.ontomato.dataengine.service.UntitledKnowledgeTitlePrefix;
 import java.sql.Timestamp;
 import java.util.*;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,11 +27,6 @@ public class KnowledgeServiceImpl implements KnowledgeService {
 
   @Autowired private AuditLogDao auditLogDao;
 
-  private final UntitledKnowledgeTitlePrefix untitledKnowledgeTitlePrefix;
-
-    public KnowledgeServiceImpl(UntitledKnowledgeTitlePrefix untitledKnowledgeTitlePrefix) {
-        this.untitledKnowledgeTitlePrefix = untitledKnowledgeTitlePrefix;
-    }
 
 
   @Override
@@ -59,7 +53,7 @@ public class KnowledgeServiceImpl implements KnowledgeService {
         knowledgeEntity.setKnowledgeID(knowledgeid);
         knowledgeEntity.setModifyTime(new Date());
         if(knowledgeTitle == null || knowledgeTitle.isEmpty()){
-            knowledgeEntity.setKnowledgeTitle(untitledKnowledgeTitlePrefix.prefix() + knowledgeid);
+            knowledgeEntity.setKnowledgeTitle("业务知识" + knowledgeid);
         } else {
             knowledgeEntity.setKnowledgeTitle(knowledgeTitle);
         }

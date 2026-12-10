@@ -61,8 +61,8 @@ public class AgentRuntimeClient {
     if (!stream) {
       Duration timeout = Duration.ofSeconds(30);
       if (path.equals("/v1/models/embeddings") || path.equals("/v1/models/chat")) {
-        // The runtime owns request timeouts and retries; a shorter host deadline would truncate them.
-        timeout = path.equals("/v1/models/chat") ? Duration.ofSeconds(120) : null;
+        // The runtime and model gateway own request timeouts and retries; a shorter host deadline would truncate them.
+        timeout = null;
       } else if ((path.equals("/v1/models/test") || path.equals("/v1/models/discover")) && body != null) {
         // One attempt lasts the draft model's timeout, and the gateway may retry it as that model configures.
         var model = JSONObject.from(body).getJSONObject("model");
@@ -296,6 +296,8 @@ public class AgentRuntimeClient {
       return new AgentHttpException(
           status, AgentJson.text(error, "code"), AgentJson.text(error, "message"));
     } catch (RuntimeException invalid) {
+      if (status == 404)
+        return new AgentHttpException(404, "NOT_FOUND", "Runtime returned HTTP 404");
       return new AgentHttpException(
           503, "DEPENDENCY_UNAVAILABLE", "Runtime returned HTTP " + status);
     }

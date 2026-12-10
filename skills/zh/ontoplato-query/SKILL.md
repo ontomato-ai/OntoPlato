@@ -22,8 +22,8 @@ compatibility: 需要 Node.js 24+ 及已授权的 OntoPlato 本体服务凭据�
 
 | 命令 | 接口与输出 |
 | --- | --- |
-| `dataset-desc` | `POST /ontology/query/overview`；输出本体数据集总览说明 |
-| `classes` | `POST /ontology/query/overview`；输出可见对象类名与说明 |
+| `dataset-desc` | `GET /ontology/query/overview`；输出本体数据集总览说明 |
+| `classes` | `GET /ontology/query/overview`；输出可见对象类名与说明 |
 | `schema <class>...` | `POST /ontology/query/schema`；输出指定类的已启用字段与直接关系（省略空字段） |
 | `relationships <class>...` | `POST /ontology/query/schema`；仅输出指定类的直接关系 |
 | `distinct-values <class> <attribute> [--like text] [--limit n]` | `POST /ontology/query/distinct-values`；输出字段枚举值与完整性标记（`--limit` 默认 100） |
@@ -53,7 +53,7 @@ compatibility: 需要 Node.js 24+ 及已授权的 OntoPlato 本体服务凭据�
 - 关系 `relationship` 与所属对象放在同一模式内。每条边通过 `from` 和 `to` 指向关系声明的源对象与目标对象 `idx`。请从 `schema` 读取 `fromclass`/`fromField` 与 `toclass`/`toField`：边将 `from` 对象的 `fromField` 连接到 `to` 对象的 `toField`（自关联如 `id` → `parent_id` 时，父节点为 `from`、子节点为 `to`）。`type` 填写已声明关系名数组（`["*"]` 表示全部），`min_hops: 1`，关系型外键列 `max_hops: 1`；支持多跳遍历的数据源中 `-1` 表示不限跳数。多对象模式中边必须连通全部对象；单对象可省略 `relationship`；无关联对象请分开查询。
 - 对象的 `conditions` 可包含 `properties`、`text`、`vector`、`timeseries`，不同类型条件之间按 AND 组合，省略的类型不加约束。
 - 属性条件包含 `field`、`operator`、`value`，值类型须与字段声明一致。支持操作符：`=`、`!=`、`>`、`>=`、`<`、`<=`、`between`（两值数组）、`like`、`not like`、`in`（数组）、`is` 与 `is not`（搭配 JSON `null`）。列表排除请用 `not` 包裹 `in`。复合逻辑使用 `operator: "logic"` 及 `and`、`or`、`not` 数组（`not` 中只放 1 条子条件；否定多条时在内部套单个 `and`/`or`）。文本按字典序比较（`'100' < '45'`）；以文本存储的数字如需数值比较或 `avg`/`sum`，请按 `ontoplato-data-retrieval` 改用 Python 逻辑包转换。`null` 不匹配 `=`、`!=`、`like`、`not like`、`in`（即使在 `not` 下）；需保留空值行时用 `or` 显式加 `is null`。
-- 全文条件 `text` 接受 `fields`（字段数组）、`query`、`operator`（`match`、`phrase` 或 `fuzzy`）和 `boost`（权重）。
+- 全文条件 `text` 接受 `fields`（字段数组）、`query`、`operator`（`match`、`phrase` 或 `fuzzy`）和 `boost`（权重）。在关系型数据库数据源上，`text` 语义为对指定（或调用人有权查看的全部启用 `varchar`/`text`）字段做子串匹配（等价于这些字段上的 `like` 逻辑或），仅支持 `operator: "match"`（或省略）与默认 `boost: 1.0`（或省略），不做相关性排序；传入 `phrase`、`fuzzy`、非 `1.0` 的 `boost`，或目标类没有可搜索的已授权 `varchar`/`text` 字段时会直接报错，不会静默忽略。
 - 向量条件 `vector.properties` 使用 `operator: "logic"` 与 `and`/`or` 数组；每项指定向量字段 `field`、文本 `query` 与可选 `topK`（1–50，默认 20）。它在全类范围查找最接近 `query` 的 `topK` 份文件并保留其所属对象（同一对象拥有多份命中文件只计一次，返回对象数可能少于 `topK`）。向量检索无相关性阈值也不返回分值，即使没有直接相关文件仍会返回最近邻。
 - 时序条件 `timeseries.properties` 使用 `operator: "logic"` 与 `and`/`or` 数组；每项指定桶字段 `field`、`time_range`、`conditions` 与非空 `asserts` 数组。`time_range` 的 `start`/`end` 格式为 `yyyy-MM-dd HH:mm:ss`（`end` 为空表示当前时间）。指标条件按 AND 组合，每项含 `metric`、`operator`、`value`（`name` 支持 `=`/`like` 配字符串或 `in` 配字符串数组；`value` 支持 `=`/`>`/`>=`/`<`/`<=` 配数值）。每条断言含 `function`（`avg`/`sum`/`max`/`min`）、`interval`（正整数加 `m`/`h`/`d`/`w`/`M`/`y`）、数值比较 `operator` 与 `value`，多条断言按 AND 作用于过滤后的时序。
 

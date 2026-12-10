@@ -15,6 +15,8 @@ import org.springframework.stereotype.Component;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 
+import lombok.extern.slf4j.Slf4j;
+
 import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.bean.function.Parameter;
 import io.ontomato.dataengine.bean.function.ReturnDef;
@@ -36,6 +38,7 @@ import io.ontomato.dataengine.service.MetricViewService;
  * being active keeps them. They are regenerated on every activation so their steps and statuses follow
  * the revision in force; a stale query naming a step the process no longer has would be worse than none.</p>
  */
+@Slf4j
 @Component
 public class WorkflowMetricGenerator {
 
@@ -79,12 +82,14 @@ public class WorkflowMetricGenerator {
         try {
             names.add(upsert(existing, myPending(workflow, contract, labels, classDefs)));
         } catch (Exception error) {
-            warnings.add("「我的待办」生成失败: " + error.getMessage());
+            log.warn("Failed to generate pending metric view for workflow {}", workflow.getId(), error);
+            warnings.add("「我的待办」生成失败: " + failureReason(error));
         }
         try {
             names.add(upsert(existing, runById(workflow, contract, labels, classDefs)));
         } catch (Exception error) {
-            warnings.add("「单据详情」生成失败: " + error.getMessage());
+            log.warn("Failed to generate detail metric view for workflow {}", workflow.getId(), error);
+            warnings.add("「单据详情」生成失败: " + failureReason(error));
         }
         return new Generated(names, warnings);
     }
@@ -112,6 +117,9 @@ public class WorkflowMetricGenerator {
                 List.of("我有什么待办", "我的待办", "待办列表", workflow.getName()),
                 files, List.of(), explanation);
         metric.setWorkflowSource(new WorkflowSource(workflow.getId(), workflow.getVersion(), WorkflowSource.Purpose.pending));
+        if (workflow.getCreatedBy() != null && !workflow.getCreatedBy().isBlank()) {
+            metric.setCreatedBy(workflow.getCreatedBy());
+        }
         return metric;
     }
 
@@ -143,6 +151,9 @@ public class WorkflowMetricGenerator {
                 List.of(runId),
                 explanation);
         metric.setWorkflowSource(new WorkflowSource(workflow.getId(), workflow.getVersion(), WorkflowSource.Purpose.detail));
+        if (workflow.getCreatedBy() != null && !workflow.getCreatedBy().isBlank()) {
+            metric.setCreatedBy(workflow.getCreatedBy());
+        }
         return metric;
     }
 
@@ -197,7 +208,15 @@ public class WorkflowMetricGenerator {
             if (same.getFunction() != null) metric.getFunction().setId(same.getFunction().getId());
         }
         MetricView saved = metrics.publishWorkflowMetric(metric, LANG);
-        return saved == null ? metric.getName() : saved.getName();
+        if (saved == null) {
+            throw new IllegalStateException("publishWorkflowMetric returned no metric");
+        }
+        return saved.getName() == null ? metric.getName() : saved.getName();
+    }
+
+    private static String failureReason(Throwable error) {
+        String message = error.getMessage();
+        return message == null || message.isBlank() ? error.getClass().getSimpleName() : message;
     }
 
     /**

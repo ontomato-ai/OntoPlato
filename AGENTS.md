@@ -10,9 +10,9 @@ This repository is the unified OntoPlato monorepo.
 | `packages/` | Shared TypeScript, Vue, and Java packages (`workbench-server`, `agent-runtime`, `data-engine-core`, `data-adapters/*`, `apps-sdk`, `contracts`, `platform-auth`, `skill-scripts`, UI packages, etc.). |
 | `applications/` | Built-in application sources (`data-agent`). |
 | `skills/` | Unified bilingual built-in Agent Skills (`skills/zh/` and `skills/en/`). |
-| `deploy/` | Public Docker Compose orchestration, `.env.example`, `initdb.sql`, `prepare-env.py`, `runtime_policy.py`, and plugin examples. |
+| `deploy/` | Public Docker Compose orchestration, `.env.example`, `initdb.sh`, `prepare-env.py`, `runtime_policy.py`, and plugin examples. |
 | `docker/` & `dev/` | Container build Dockerfiles (`workbench`, `data-engine`, `gateway`) and local development Compose files (`postgres`, `gateway`). |
-| `docs/` | Bilingual documentation for operators, developers, and AI agents. |
+| `docs/` | Public documentation, the single source for operators, developers, and AI agents: `docs/zh/` and `docs/en/` (kept in step), `docs/assets/` (diagrams), and `docs/design/` (product UI and agent-interaction design standards for contributors). |
 | `Makefile` | Root image build Makefile (`build`, `workbench`, `data-engine`, `agent-runtime`, `gateway`, `praxis`). |
 | `.github/` & `scripts/` | Public GitHub Actions workflows, Maven CI settings, GHCR image build/smoke/publish script (`scripts/registry.sh`), dev/build tooling, and script/workflow tests. |
 | `CONTRIBUTING.md` & `SECURITY.md` | Contribution guidelines (including test writing rules and contributor license terms) and private security disclosure policy. |
@@ -20,8 +20,11 @@ This repository is the unified OntoPlato monorepo.
 ## Engineering Conventions
 
 - Write commit messages (`type: description`) and new or changed source-code comments in English.
+- Branch and image channels: `develop` is the daily development branch (pushes publish `:dev`); `release/<major>.<minor>` carries RC stabilization and same-minor patch fixes via PRs (merge every fix back to `develop` via a merge commit, never squashed; `v<major>.<minor>.<patch>-rc.<N>` tags on `release/*` publish `<version>` and `:rc` without updating `:latest` or `main`); `main` holds formal releases only (no direct changes or PRs; fast-forward from `release/<major>.<minor>` and tag `v<major>.<minor>.<patch>` to publish `<version>` and `:latest`).
 - Follow the testing principles in [`CONTRIBUTING.md`](CONTRIBUTING.md#tests); do not run unfiltered database/model Java tests locally.
 - Spring's Jackson converter binds nested JSON request objects/arrays as `Map` and `List` (never fastjson `JSONObject`/`JSONArray`); HTTP boundary tests must exercise the real message converter.
+
+- After changing service code, rebuild the affected Docker images, recreate the local services with those images, and verify their UI/API behavior before reporting completion. Source changes or a successful image build alone do not satisfy local deployment verification.
 
 ## Public Repository Hygiene
 

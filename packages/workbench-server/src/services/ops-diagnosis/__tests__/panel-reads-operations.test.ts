@@ -27,11 +27,8 @@ import {
   UNKEEP_AUTOTEST_RUN,
   UNKEEP_TURN_EVIDENCE,
 } from "@ontomato/contracts/platform-object-types";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
 import { BackendResponseError, BackendUnavailableError } from "../../../utils/backend-client";
 import { HttpError } from "../../../utils/errors";
-import { installWorkbenchIdentity } from "../../../identity/installed";
 import { buildTurnWorkspace } from "../../../platform/diagnosis/observe/workspaces/builder";
 import { loadManifest, saveManifest } from "../../../platform/diagnosis/observe/workspaces/store";
 import {
@@ -55,14 +52,6 @@ import {
   opsKnowledgeFileReads,
   turnEvidenceReads,
 } from "../panel-reads";
-import { registerDslResultSectionProvider } from "../panel-operations";
-
-configureI18n({
-  defaultLocale: "en",
-  appTextLocale: "en",
-  languageSwitchEnabled: false,
-  packs: { en: { ...enLocaleMeta, messages: en } },
-});
 
 const mocks = vi.hoisted(() => ({
   assertManagement: vi.fn(),
@@ -323,18 +312,6 @@ beforeEach(() => {
   fs.mkdirSync(path.join(mocks.knowledgeDir, "guides"), { recursive: true });
   fs.writeFileSync(path.join(mocks.knowledgeDir, "index.md"), "# Ops Guide\n\nSee [Logs](./guides/logs.md).", "utf8");
   fs.writeFileSync(path.join(mocks.knowledgeDir, "guides/logs.md"), "---\ntitle: Log Guide\n---\nCheck logs.", "utf8");
-
-  installWorkbenchIdentity({
-    authenticate: (_req, _res, next) => next(),
-    resolveAutotestActor: async () => ({ userId: "user-1", domainId: "domain-a" }),
-    resolveMcpCaller: async () => ({ userId: "user-1", domainId: "domain-a" }),
-    resolveSkillResourceDomain: async () => ({ ok: true, domainId: "domain-a" }),
-    requireDeploymentMaintenance: (_req, _res, next) => next(),
-    requireDomainId: ({ domainId }) => {
-      if (!domainId) throw new HttpError(403, "Domain required");
-      return domainId;
-    },
-  });
 });
 
 afterEach(() => {
@@ -691,7 +668,7 @@ describe("Observe and Autotest panel owner reads and operations", () => {
 
     const call = { target: { kind: "draft" as const }, input: { draft: { dsl: DEFAULT_DSL_QUERY_TEXT }, parameters: {} } };
     const descriptor = await describeServerOperation(executeOp, host.locale, "executeDsl");
-    expect(descriptor.resultSections?.map(({ id }) => id)).toEqual(["table", "raw"]);
+    expect(descriptor.resultSections?.map(({ id }) => id)).toEqual(["table", "mql", "raw"]);
 
     mocks.backendPost.mockRejectedValueOnce(new BackendUnavailableError("dsl/executeV1"));
     await expect(executeOp.execute(host, call)).rejects.toMatchObject({ status: 503, code: "DSL_EXECUTION_FAILED" });
@@ -713,11 +690,15 @@ describe("Observe and Autotest panel owner reads and operations", () => {
       expect(panelReadOperationResultSchema.parse(await executeOp.execute(host, call))).toMatchObject({
         kind: "sections",
         defaultSectionId: "raw",
-        sections: [{ id: "table", columns: [], rows: [] }, { id: "raw", value }],
+        sections: [
+          { id: "table", columns: [], rows: [] },
+          { id: "mql", kind: "code", language: "javascript", content: "" },
+          { id: "raw", value },
+        ],
       });
     }
 
-    // Default response returns 2 sections: records table followed by raw JSON.
+    // Response returns 3 sections: records table, MQL statements, and raw JSON.
     const backendPayload = {
       success: true,
       data: {
@@ -728,14 +709,14 @@ describe("Observe and Autotest panel owner reads and operations", () => {
               { id: "s1", count: 3, active: true, meta: { region: "east" } },
               { id: "s2", count: 0, active: false, meta: null },
             ],
-            generatedQuery: "db.servers.find({})",
+            mqls: ["MATCH (n:Server) RETURN n"],
           },
         ],
       },
     };
     mocks.backendPost.mockResolvedValue(backendJson(backendPayload));
 
-    const twoSections = panelReadOperationResultSchema.parse(await executeOp.execute(host, {
+    const threeSections = panelReadOperationResultSchema.parse(await executeOp.execute(host, {
       target: { kind: "draft" },
       input: { draft: { dsl: '{"problem":"List servers","answer":{"steps":[]}}' }, parameters: {} },
     }));
@@ -744,7 +725,7 @@ describe("Observe and Autotest panel owner reads and operations", () => {
       { problem: "List servers", answer: { steps: [] } },
       expect.objectContaining({ token: "tok" }),
     );
-    expect(twoSections).toMatchObject({
+    expect(threeSections).toMatchObject({
       kind: "sections",
       sections: [
         {
@@ -763,6 +744,14 @@ describe("Observe and Autotest panel owner reads and operations", () => {
           ],
         },
         {
+          id: "mql",
+          label: "MQL Statement",
+          kind: "code",
+          language: "javascript",
+          content: "MATCH (n:Server) RETURN n",
+          emptyText: "No MQL",
+        },
+        {
           id: "raw",
           label: "Raw response",
           kind: "json",
@@ -770,34 +759,6 @@ describe("Observe and Autotest panel owner reads and operations", () => {
         },
       ],
     });
-
-    const generatedSection = { id: "generated-query", label: "Generated query", kind: "code", language: "javascript" } as const;
-    const unregister = registerDslResultSectionProvider({
-      describe: () => generatedSection,
-      build: ({ payload }) => ({
-        ...generatedSection,
-        content: (payload as { data?: Array<{ generatedQuery?: string }> })?.data?.[0]?.generatedQuery ?? "",
-      }),
-    });
-    try {
-      const threeSections = await executeOp.execute(host, {
-        target: { kind: "draft" },
-        input: { draft: { dsl: DEFAULT_DSL_QUERY_TEXT }, parameters: {} },
-      });
-      expect(threeSections.kind).toBe("sections");
-      if (threeSections.kind === "sections") {
-        expect(threeSections.sections.map((s) => s.id)).toEqual(["table", "generated-query", "raw"]);
-        expect(threeSections.sections[1]).toEqual({
-          id: "generated-query",
-          label: "Generated query",
-          kind: "code",
-          language: "javascript",
-          content: "db.servers.find({})",
-        });
-      }
-    } finally {
-      unregister();
-    }
 
     mocks.assertManagement.mockRejectedValueOnce(new HttpError(403, "Forbidden", "PERMISSION_DENIED"));
     await expect(executeOp.execute(host, call)).rejects.toMatchObject({ status: 403, code: "PERMISSION_DENIED" });

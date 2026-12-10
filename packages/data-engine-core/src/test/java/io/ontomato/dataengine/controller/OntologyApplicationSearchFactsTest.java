@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.*;
 
 import io.ontomato.dataengine.applications.ApplicationCatalog;
-import io.ontomato.dataengine.service.authorization.AuthorizationStore;
+import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
 class OntologyApplicationSearchFactsTest {
     @Test
     void readsDomainUseKeysOnlyForTheRequestedProductKind() {
-        var store = mock(AuthorizationStore.class);
+        var store = mock(JdbcAuthorizationStore.class);
         var subject = mock(SubjectContext.class);
         when(subject.identity()).thenReturn(new VerifiedIdentity("domain-a", "reader", CredentialLimit.UNRESTRICTED));
         when(store.domainPolicy("domain-a")).thenReturn(new PolicyRef(null, "domain-policy", PolicyKind.OBJECT));
@@ -40,7 +40,7 @@ class OntologyApplicationSearchFactsTest {
     @Test
     void readsOnlyDomainEnterGrantsForTheSubjectsVisibleEntries() throws Exception {
         var catalog = mock(ApplicationCatalog.class);
-        var store = mock(AuthorizationStore.class);
+        var store = mock(JdbcAuthorizationStore.class);
         var subject = mock(SubjectContext.class);
         String domain = "domain-a";
         String policyId = "domain-policy";
@@ -68,7 +68,7 @@ class OntologyApplicationSearchFactsTest {
     @Test
     void restrictsSharedApplicationAndPanelFactsToRequestedEndpoints() {
         var catalog = mock(ApplicationCatalog.class);
-        var store = mock(AuthorizationStore.class);
+        var store = mock(JdbcAuthorizationStore.class);
         var subject = mock(SubjectContext.class);
         var domain = "domain-a";
         var policy = "domain-policy";

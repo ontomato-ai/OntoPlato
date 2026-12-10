@@ -4,7 +4,6 @@ import type {
 } from "@ontomato/contracts/agent-runtime-business-callbacks";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import { environment } from "../../config/environment";
-import { getQueryTimeoutMs } from "../../config/query-settings";
 import { callbackCredential, type CallbackScope } from "../agent-runtime/callback-credential";
 import type { AssistantOwner } from "./store";
 
@@ -12,7 +11,6 @@ function sealedCallback(
   basePath: string,
   scope: CallbackScope,
   runId: string,
-  expiresAt: number,
   initiatorCredentials: AssistantCredentials,
 ): RuntimeBusinessCallback {
   const root = environment.agentRuntime().callbackUrl.replace(/\/$/, "");
@@ -23,7 +21,6 @@ function sealedCallback(
     credential: callbackCredential({
       scope,
       runId,
-      expiresAt,
       token: initiatorCredentials.token ?? "",
       apiKey: initiatorCredentials.apiKey ?? "",
     }).value,
@@ -38,29 +35,29 @@ export function executionBusinessCallbacks(
   _owner: AssistantOwner,
   initiatorCredentials: AssistantCredentials,
   runId: string,
-  options: { scope?: "full" | "app-builder" | "authoring-only"; expiresAt?: number; pageControl?: boolean; retrieval?: boolean; knowledgeSubmit?: boolean } = {},
+  options: { scope?: "full" | "app-builder" | "authoring-only"; pageControl?: boolean; retrieval?: boolean; knowledgeSubmit?: boolean } = {},
 ): RuntimeBusinessCallbacks {
   const scope = options.scope ?? "full";
-  const expiresAt = options.expiresAt ?? Date.now() + getQueryTimeoutMs();
   const base = `/api/assistant/executions/${runId}`;
-  const authoring = sealedCallback(`${base}/authoring`, { purpose: "execution", capability: "authoring" }, runId, expiresAt, initiatorCredentials);
+  const authoring = sealedCallback(`${base}/authoring`, { purpose: "execution", capability: "authoring" }, runId, initiatorCredentials);
   if (scope === "authoring-only") return { authoring };
-  const workbench = sealedCallback(`${base}/workbench`, { purpose: "execution", capability: "workbench" }, runId, expiresAt, initiatorCredentials);
-  const ontology = sealedCallback(`${base}/ontology`, { purpose: "execution", capability: "ontology" }, runId, expiresAt, initiatorCredentials);
+  const workbench = sealedCallback(`${base}/workbench`, { purpose: "execution", capability: "workbench" }, runId, initiatorCredentials);
+  const ontology = sealedCallback(`${base}/ontology`, { purpose: "execution", capability: "ontology" }, runId, initiatorCredentials);
   const panelCallbacks = options.pageControl ? {
-    panelOperations: sealedCallback(`${base}/panels`, { purpose: "execution", capability: "panels" }, runId, expiresAt, initiatorCredentials),
+    panelOperations: sealedCallback(`${base}/panels`, { purpose: "execution", capability: "panels" }, runId, initiatorCredentials),
   } : {};
   if (scope === "app-builder") return { workbench, ontology, authoring, ...panelCallbacks };
   return {
     workbench,
     ontology,
+    knowledge: sealedCallback(`${base}/knowledge`, { purpose: "execution", capability: "knowledge" }, runId, initiatorCredentials),
     ...panelCallbacks,
     authoring,
     ...(options.retrieval ? {
-      retrieval: sealedCallback(`${base}/retrieval`, { purpose: "execution", capability: "retrieval" }, runId, expiresAt, initiatorCredentials),
+      retrieval: sealedCallback(`${base}/retrieval`, { purpose: "execution", capability: "retrieval" }, runId, initiatorCredentials),
     } : {}),
     ...(options.knowledgeSubmit ? {
-      knowledgeSubmit: sealedCallback(`${base}/knowledge-submit`, { purpose: "execution", capability: "knowledge-submit" }, runId, expiresAt, initiatorCredentials),
+      knowledgeSubmit: sealedCallback(`${base}/knowledge-submit`, { purpose: "execution", capability: "knowledge-submit" }, runId, initiatorCredentials),
     } : {}),
   };
 }
@@ -69,9 +66,8 @@ export function executionBusinessCallbacks(
 export function governanceBusinessCallback(
   sessionId: string,
   runId: string,
-  expiresAt: number,
   initiatorCredentials: AssistantCredentials,
 ): RuntimeBusinessCallback {
   const callbackPath = `/api/assistant/sessions/${sessionId}/governance-window`;
-  return sealedCallback(callbackPath, { purpose: "governance", sessionId }, runId, expiresAt, initiatorCredentials);
+  return sealedCallback(callbackPath, { purpose: "governance", sessionId }, runId, initiatorCredentials);
 }

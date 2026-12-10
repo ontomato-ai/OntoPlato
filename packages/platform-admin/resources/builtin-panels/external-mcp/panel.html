@@ -1,18 +1,13 @@
 <style>
   [v-cloak] { display: none; }
   .em-page {
-    display: flex;
-    flex-direction: column;
     min-width: 0;
-    min-height: 100%;
     background: var(--sdk-bg-color);
     container: em-page / inline-size;
   }
   .em-body {
-    display: flex;
-    flex-direction: column;
     gap: var(--page-content-gap, var(--spacing-md));
-    padding: var(--spacing-md) var(--page-gutter) calc(var(--page-content-gap) + var(--pane-dock-space, 0px));
+    padding: var(--spacing-md) var(--page-gutter) var(--page-content-gap);
     min-width: 0;
   }
   .em-form-wrap {
@@ -80,7 +75,7 @@
 </style>
 
 <div id="app" v-cloak>
-  <section class="em-page">
+  <section class="em-page sdk-table-page">
     <page-header
       :title="t('panel.name')"
       :description="t('panel.description')"
@@ -91,8 +86,9 @@
       </template>
     </page-header>
 
-    <div class="em-body">
+    <div class="em-body sdk-table-page-body">
       <projection
+        class="sdk-table-page-slot"
         slot="services"
         @row-action="onRowAction"
         @operation-done="onServiceOperationDone"

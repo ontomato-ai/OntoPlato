@@ -320,10 +320,16 @@ export function usePanelAgentConversation(options: ConversationOptions) {
     }, path.length > 1 || path[0].selection ? { memberPath: path } : undefined);
     if (receipt.decision === "cancel") return null;
     const response = receipt.response;
-    if (response.kind === "not-dispatched") throw new Error(response.message);
+    if (response.kind === "not-dispatched") {
+      const err = new Error(response.message) as Error & { code?: string };
+      err.code = response.code;
+      throw err;
+    }
     const outcome = response.outcome;
     if (outcome?.kind === "success") return { receipt, data: outcome.data };
-    throw new Error(outcome && "message" in outcome ? outcome.message : options.loadFailed());
+    const err = new Error(outcome && "message" in outcome ? outcome.message : options.loadFailed()) as Error & { code?: string };
+    if (outcome && "code" in outcome && typeof outcome.code === "string") err.code = outcome.code;
+    throw err;
   }
 
   async function deliver(
@@ -405,6 +411,9 @@ export function usePanelAgentConversation(options: ConversationOptions) {
       return delivery;
     } catch (reason) {
       if (sequence === sendSequence && stillInContext()) {
+        if (reason instanceof Error && (reason as { code?: string }).code === "CONFIRMATION_ALREADY_SETTLED") {
+          void reader.refreshTail();
+        }
         sendError.value = report(reason);
         restoreDraft?.();
       }

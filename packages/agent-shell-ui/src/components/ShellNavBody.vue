@@ -222,7 +222,7 @@ onBeforeUnmount(() => {
         The head: the agent the conversation runs on, chosen here — the one place in the application that changes it — or,
         for an application that runs on a single agent, its name.
       -->
-      <div class="nav-head">
+      <div class="nav-head" data-application-identity-host>
         <AgentPicker
           v-if="hasPicker"
           :agents="agents"

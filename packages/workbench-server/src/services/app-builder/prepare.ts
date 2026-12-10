@@ -28,7 +28,7 @@ export async function prepareAppBuilderRun({ a, turn, input, owner, credentials,
         "Current SDK (browser paths):\n" + JSON.stringify(sdk),
         ...(currentPage ? ["Current panel placement for this turn (data):\n" + JSON.stringify(currentPage)] : [])].join("\n\n"),
       a.model_selection, skills, credentials.locale, [], pageControl,
-    ) },
+    ), delegationTargets: a.delegation_targets ?? [...APP_BUILDER.delegationTargets] },
     businessCallbacks: executionBusinessCallbacks(owner, credentials, turn.id, { scope: "app-builder", pageControl }),
   };
 }

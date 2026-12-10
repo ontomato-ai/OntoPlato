@@ -18,7 +18,6 @@ import {
 } from "@ontomato/contracts/platform-object-types";
 import type { ModelDescription, ModelSettingsData, OntologyAgentModel } from "@ontomato/contracts/model-settings";
 import { panelFormDescriptionSchema, type PanelFormValues } from "@ontomato/contracts/panel-projection";
-import { configureI18n } from "../../../i18n";
 import { en } from "../../../i18n/locales/en";
 import {
   modelSettingsDataReadRegistrations,
@@ -118,14 +117,6 @@ function readOp(id: string): PanelReadServerOperation {
 }
 
 beforeAll(() => {
-  configureI18n({
-    defaultLocale: "en",
-    appTextLocale: "en",
-    languageSwitchEnabled: false,
-    packs: {
-      en: { messages: en, languageName: "English", outputInstruction: "", conclusionPrefix: "" },
-    },
-  });
 });
 
 beforeEach(() => {
@@ -255,6 +246,73 @@ describe("model settings owner writes, impact confirmation, and draft reads", ()
     expect(savedBodies).toHaveLength(0);
   });
 
+  it("localizes a blank API key in the actor's language using the validation issue key", async () => {
+    const save = writeOp(`${MODEL_CONNECTION}.save`);
+    const outcome = await save.execute({ ...makeHost(), locale: "zh-CN" }, { kind: "draft" }, {
+      values: { name: "openai-backup", provider: "openai", apiKey: "" },
+    }, "idempotency-key");
+    expect(outcome).toMatchObject({
+      kind: "refusal",
+      errors: [expect.objectContaining({ field: "/apiKey", message: "请填写 API 密钥。" })],
+    });
+    expect(JSON.stringify(outcome)).not.toContain("An API key is required");
+  });
+
+  it("localizes connection and embedding dimension validation errors in zh-CN and skips untouched fields on create-form refresh", async () => {
+    const zhHost = { ...makeHost(), locale: "zh-CN" };
+    const saveConn = writeOp(`${MODEL_CONNECTION}.save`);
+    const blankConn = await saveConn.execute(zhHost, { kind: "draft" }, {
+      values: { name: "", provider: "openai", apiKey: "" },
+    }, "intent-zh-conn");
+    expect(blankConn).toMatchObject({
+      kind: "refusal",
+      code: "INVALID_CONNECTION",
+      errors: [
+        { field: "/name", code: "required", message: "此项必填。" },
+        { field: "/apiKey", code: "required", message: "请填写 API 密钥。" },
+      ],
+    });
+
+    const saveModel = writeOp(`${MODEL_ENTRY}.save`);
+    const blankDimensions = await saveModel.execute(
+      zhHost,
+      { kind: "object", objectType: MODEL_ENTRY, primaryKey: "embed-3" },
+      { values: { dimensions: null } },
+      "intent-zh-dim",
+    );
+    expect(blankDimensions).toMatchObject({
+      kind: "refusal",
+      code: "INVALID_MODEL",
+      errors: [{ field: "/dimensions", code: "required", message: "此项必填。" }],
+    });
+
+    // Create-model form draft refresh and refreshOnChange on /capabilities must not show /name required error.
+    const createModelReg = modelSettingsDataReadRegistrations.find(
+      item => item.typeId === MODEL_CONNECTION && item.method === "createModelForm",
+    )!;
+    const renderCreateModel = async (params: Record<string, unknown>) => {
+      const ctx = {
+        owner: { domainId: "d1", userId: "u1" },
+        credentials: { locale: "zh-CN" },
+        selection: { kind: "platform", typeId: MODEL_CONNECTION, method: "createModelForm", primaryKey: "openai-main" },
+        params,
+      } as never;
+      const plan = await createModelReg.plan(ctx);
+      return plan.present(
+        plan.reads.map(() => ({ status: "ready", payload: storedSettings })),
+        ctx,
+      ) as { errors: unknown[] };
+    };
+    // Refreshing on /capabilities returns all current errors; ObjectForm alone decides which untouched required errors to display.
+    expect((await renderCreateModel({ values: { name: "", model: "", type: "chat", capabilities: ["vision"] }, changedField: "/capabilities" })).errors).toEqual([
+      { field: "/name", code: "required", message: "此项必填。" },
+      { field: "/model", code: "required", message: "此项必填。" },
+    ]);
+    expect((await renderCreateModel({ values: { name: "", model: "", type: "chat" }, changedField: null })).errors).toContainEqual(
+      { field: "/name", code: "required", message: "此项必填。" },
+    );
+  });
+
   it.each([
     { input: "omitted", values: {}, apiKey: "******1234" },
     { input: "blank", values: { apiKey: "" }, apiKey: "******1234" },
@@ -322,7 +380,16 @@ describe("model settings owner writes, impact confirmation, and draft reads", ()
       { values: { name: "gpt-4o-renamed" } },
       "intent-4",
     );
-    expect(renamed.kind).toBe("success");
+    // The provider's own reads (its model count and names) follow its model, so the receipt names it too.
+    expect(renamed).toMatchObject({
+      kind: "success",
+      affected: {
+        objects: [
+          { objectType: MODEL_ENTRY, primaryKey: "gpt-4o-renamed" },
+          { objectType: MODEL_CONNECTION, primaryKey: "openai-main" },
+        ],
+      },
+    });
     expect(storedSettings.defaultModel).toBe("gpt-4o-renamed");
     expect(storedSettings.models["gpt-4o"]).toBeUndefined();
 
@@ -333,7 +400,16 @@ describe("model settings owner writes, impact confirmation, and draft reads", ()
       {},
       "intent-5",
     );
-    expect(deleted.kind).toBe("success");
+    expect(deleted).toMatchObject({
+      kind: "success",
+      affected: {
+        objects: [
+          { objectType: MODEL_ENTRY, primaryKey: "gpt-4o-renamed" },
+          { objectType: MODEL_CONNECTION, primaryKey: "openai-main" },
+        ],
+        removed: [{ objectType: MODEL_ENTRY, primaryKey: "gpt-4o-renamed" }],
+      },
+    });
     expect(storedSettings.defaultModel).toBeNull();
   });
 
@@ -564,7 +640,11 @@ describe("model settings owner writes, impact confirmation, and draft reads", ()
       { values: { defaultSelection: { modelId: "claude-sonnet" }, embeddingModel: null } },
       "intent-6",
     );
-    expect(saved.kind).toBe("success");
+    // A provider's model rows tag the domain's default models, so lists of models follow the save.
+    expect(saved).toMatchObject({
+      kind: "success",
+      affected: { objects: [{ objectType: MODEL_USAGE, primaryKey: "domain" }], objectTypes: [MODEL_USAGE, MODEL_CONNECTION, MODEL_ENTRY] },
+    });
     expect(storedSettings.defaultModel).toBe("claude-sonnet");
     expect(storedSettings.embeddingModel).toBeNull();
 
@@ -735,5 +815,20 @@ describe("built-in model panels validation", () => {
     for (const use of modelUses) {
       expect(panels.has(use.panelId!)).toBe(true);
     }
+  });
+
+  it("displays each default provider's single-source API base URL and keeps optional providers non-required", async () => {
+    const { defaultApiBase, modelProviderSchema, requiresApiBase } = await import("@ontomato/contracts/model-settings");
+    for (const provider of modelProviderSchema.options) {
+      const defaultUrl = defaultApiBase(provider);
+      if (defaultUrl) {
+        expect(PROVIDER_SPECS[provider].apiBasePlaceholder).toBe(defaultUrl);
+        expect(requiresApiBase(provider)).toBe(false);
+      } else {
+        expect(requiresApiBase(provider)).toBe(true);
+        expect(PROVIDER_SPECS[provider].apiBasePlaceholder.length).toBeGreaterThan(0);
+      }
+    }
+    expect(PROVIDER_SPECS.moonshot.apiBasePlaceholder).toBe("https://api.moonshot.cn/v1");
   });
 });

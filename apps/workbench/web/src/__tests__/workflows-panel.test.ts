@@ -5,7 +5,11 @@ import { appsSdkComponentCatalogEntrySchema } from "@ontomato/contracts/apps-sdk
 import { expandPanelAuthoringMember } from "@ontomato/contracts/panel-authoring-expansion";
 import { panelAuthoringManifestSchema } from "@ontomato/contracts/panel-authoring";
 import { definePanel } from "@ontomato/contracts/panel-manifest";
-import { panelAddress, type ProductPanelReadRequest } from "@ontomato/contracts/panel-host";
+import {
+  panelAddress,
+  productPanelOperationsReadResponseSchema,
+  type ProductPanelReadRequest,
+} from "@ontomato/contracts/panel-host";
 import type { ProductProjection } from "@ontomato/contracts/product-panels";
 import {
   ACTIVATE_WORKFLOW,
@@ -83,6 +87,9 @@ const { members: authoring, ...manifest } = panelAuthoringManifestSchema.parse(s
 const catalogue = components.map((component) =>
   appsSdkComponentCatalogEntrySchema.parse({
     ...component,
+    ...(component.componentId === "OperationButton"
+      ? { config: [{ name: "operation", type: "string", required: true, description: "Operation local name" }] }
+      : {}),
     ports: { props: [], events: [], slots: [] },
   }),
 );
@@ -123,7 +130,12 @@ const workflowsPanel = {
 
 type DataReadRequest = Extract<ProductPanelReadRequest, { dataName: string }>;
 
-function workflowRow(id: string, name: string, stepsSummary = "Submit -> Approve") {
+function workflowRow(
+  id: string,
+  name: string,
+  stepsSummary = "Submit -> Approve",
+  fields: Record<string, unknown> = {},
+) {
   return {
     primaryKey: id,
     label: name,
@@ -141,6 +153,9 @@ function workflowRow(id: string, name: string, stepsSummary = "Submit -> Approve
       label: name,
       statusBadges: ["Active"],
       statusCode: "ACTIVE",
+      hasDraft: false,
+      showDraft: false,
+      canViewPublished: true,
       canActivate: false,
       canDeactivate: true,
       version: "v2",
@@ -148,6 +163,7 @@ function workflowRow(id: string, name: string, stepsSummary = "Submit -> Approve
       grantsSummary: "1 role grant in force",
       createdBy: "Alice",
       reviewedBy: "Bob",
+      ...fields,
     },
     tones: {
       statusBadges: "success",
@@ -215,7 +231,22 @@ function mountWorkflowsRoute(onRead: (body: DataReadRequest) => Response | Promi
     }
     if (path === "/api/product-panels/read") {
       const body = request.body as ProductPanelReadRequest;
-      if ("operations" in body) return Response.json({ status: "ready", value: {} });
+      if ("operations" in body) {
+        const publish = {
+          kind: "action",
+          handlerRef: "workflows.activate",
+          label: "Publish",
+          effect: "write",
+          target: { source: "input", input: "workflow" },
+          inputSchema: {},
+          resultSchema: {},
+          batch: false,
+        };
+        return Response.json(productPanelOperationsReadResponseSchema.parse({
+          status: "ready",
+          value: { activate: publish },
+        }));
+      }
       return onRead(body);
     }
     return nothingAt(request);
@@ -451,5 +482,489 @@ describe("workflows builtin panel effective grants modal", () => {
     expect(html).not.toContain(".sdk-object-list-table");
     expect(html).not.toMatch(/\.wf-steps-summary\s*\{[^}]*min\(/);
     expect(html).toMatch(/\.wf-steps-summary\s*\{[^}]*max-width:\s*186px;/);
+  });
+
+  it("offers separate published and draft views and labels the selected source", async () => {
+    const requestedRevisions: unknown[] = [];
+    const route = mountWorkflowsRoute((body) => {
+      const member = body.memberPath[0]?.member;
+      if (member === "catalog") {
+        return Response.json({
+          status: "ready",
+          value: {
+            rows: [workflowRow("wf-dual", "Dual revision workflow", undefined, {
+              statusBadges: ["Active", "Draft"],
+              hasDraft: true,
+              showDraft: true,
+              version: "v2",
+            })],
+            total: 1,
+          },
+        });
+      }
+      if (member === "publishedGraphSource" || member === "draftGraphSource") {
+        const revision = body.runtimeParams?.revision
+          ?? (member === "publishedGraphSource" ? "published" : "draft");
+        requestedRevisions.push(revision);
+        return Response.json({
+          status: "ready",
+          value: {
+            primaryKey: "wf-dual",
+            label: "Dual revision workflow",
+            fields: {
+              viewDescription: revision === "published"
+                ? "Published workflow description"
+                : "Draft workflow description",
+              viewRevision: revision,
+              viewStatus: "ACTIVE",
+              viewVersion: revision === "published" ? 2 : 3,
+              graph: {
+                kind: "json",
+                value: {
+                  schema: "ontomato.workflow.v2",
+                  startNode: revision === "published" ? "published-start" : "draft-start",
+                  nodes: [{ id: revision === "published" ? "published-start" : "draft-start", name: "Start", kind: "task" }],
+                  transitions: [],
+                },
+              },
+            },
+          },
+        });
+      }
+      return Response.json({ status: "empty" });
+    });
+
+    const root = await route.open();
+    const published = await vi.waitFor(() => {
+      const button = root.querySelector<HTMLButtonElement>('[data-local-action="viewPublished"]');
+      expect(button).not.toBeNull();
+      return button!;
+    });
+    const draft = root.querySelector<HTMLButtonElement>('[data-local-action="viewDraft"]');
+    expect(draft).not.toBeNull();
+    expect(published.textContent).toContain("View current published");
+    expect(draft!.textContent).toContain("View draft");
+
+    published.click();
+    await vi.waitFor(() => {
+      expect(document.body.textContent).toContain("Active revision v2 (frozen)");
+      expect(document.body.textContent).toContain("published-start");
+      expect(document.body.textContent).toContain("Published workflow description");
+    });
+    expect(document.body.querySelector("[data-workflow-draft-actions]")).toBeNull();
+    document.body.querySelector<HTMLButtonElement>(".el-dialog__footer button")?.click();
+    await vi.waitFor(() => {
+      expect(document.body.querySelector("[data-workflow-graph]")).toBeNull();
+    });
+
+    draft!.click();
+    await vi.waitFor(() => {
+      expect(document.body.textContent).toContain("Current draft (not published)");
+      expect(document.body.textContent).toContain("draft-start");
+      expect(document.body.textContent).toContain("Draft workflow description");
+    });
+    const publish = await vi.waitFor(() => {
+      const button = document.body.querySelector<HTMLButtonElement>("[data-workflow-draft-actions] button");
+      expect(button).not.toBeNull();
+      expect(button!.textContent).toContain("Publish");
+      return button!;
+    });
+    expect(publish.disabled).toBe(false);
+    expect(requestedRevisions).toEqual(expect.arrayContaining(["published", "draft"]));
+  });
+
+  it("renders a read-only workflow graph without exposing test scenarios in the product", async () => {
+    const route = mountWorkflowsRoute((body) => {
+      const member = body.memberPath[0]?.member;
+      if (member === "catalog") {
+        return Response.json({
+          status: "ready",
+          value: { rows: [workflowRow("wf-graph", "Employee review")], total: 1 },
+        });
+      }
+      if (member === "publishedGraphSource" || member === "draftGraphSource") {
+        return Response.json({
+          status: "ready",
+          value: {
+            primaryKey: "wf-graph",
+            label: "Employee review",
+            fields: {
+              graph: {
+                kind: "json",
+                value: {
+                  schema: "ontomato.workflow.v2",
+                  startNode: "employee-check",
+                  nodes: [
+                    {
+                      id: "employee-check",
+                      name: "员工核对",
+                      kind: "task",
+                      performer: "human",
+                      capability: "action:check",
+                      actor: {
+                        expansion: { kind: "items", source: "items" },
+                        multiplicity: "perUnit",
+                        eligible: { kind: "itemOwner" },
+                        dispatch: "assign",
+                      },
+                      completionPolicy: "all",
+                    },
+                    {
+                      id: "hr-review",
+                      name: "HR 验收",
+                      kind: "task",
+                      performer: "human",
+                      capability: "action:review",
+                      completionPolicy: "all",
+                    },
+                  ],
+                  transitions: [{ from: "employee-check", to: "hr-review", outcome: "completed" }],
+                },
+              },
+            },
+          },
+        });
+      }
+      return Response.json({ status: "empty" });
+    });
+
+    const root = await route.open();
+    const view = await vi.waitFor(() => {
+      const button = root.querySelector<HTMLButtonElement>('[data-local-action="viewPublished"]');
+      expect(button).not.toBeNull();
+      return button!;
+    });
+    expect(root.querySelector('[data-action="new-workflow"]')).toBeNull();
+    view.click();
+
+    const graph = await vi.waitFor(() => {
+      const element = document.body.querySelector<HTMLElement>("[data-workflow-graph]");
+      expect(element).not.toBeNull();
+      expect(element!.textContent).toContain("2 nodes");
+      return element!;
+    });
+    const node = await vi.waitFor(() => {
+      const element = graph.querySelector<HTMLElement>('[data-node-id="employee-check"]');
+      expect(element).not.toBeNull();
+      return element!;
+    });
+    node.click();
+    await vi.waitFor(() => {
+      expect(document.body.querySelector("[data-workflow-node-detail]")).not.toBeNull();
+    });
+    const nodeDetail = document.body.querySelector("[data-workflow-node-detail]");
+    expect(nodeDetail?.textContent).toContain("perUnit");
+    expect(nodeDetail?.textContent).toContain("Eligible subjects");
+    expect(nodeDetail?.textContent).toContain("Expansion");
+    expect(nodeDetail?.textContent).toContain("Dispatch");
+    expect(nodeDetail?.textContent).toContain("Selector");
+    expect(document.body.textContent).not.toContain("Workflow details");
+    const nodeDialog = document.body.querySelector("[data-workflow-node-detail]")?.closest(".el-dialog");
+    nodeDialog?.querySelector<HTMLButtonElement>(".el-dialog__footer button")?.click();
+    await vi.waitFor(() => {
+      expect(document.body.querySelector("[data-workflow-node-detail]")).toBeNull();
+    });
+
+    const edge = graph.querySelector<SVGGElement>("[data-edge-id]");
+    expect(edge).not.toBeNull();
+    edge!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await vi.waitFor(() => {
+      expect(document.body.querySelector("[data-workflow-edge-detail]")).not.toBeNull();
+    });
+    expect(document.body.querySelector("[data-workflow-edge-detail]")?.textContent).toContain("employee-check");
+    expect(document.body.querySelector("[data-workflow-edge-detail]")?.textContent).toContain("hr-review");
+    expect(root.querySelector("[data-workflow-scenarios]")).toBeNull();
+    expect(root.textContent).not.toContain("Test scenarios");
+  });
+
+  it("lays a long serial workflow out vertically so it stays narrow", async () => {
+    const nodes = Array.from({ length: 10 }, (_, index) => ({
+      id: `step-${index}`,
+      name: `Step ${index + 1}`,
+      kind: "task",
+      performer: "human",
+      capability: "action:check",
+    }));
+    const route = mountWorkflowsRoute((body) => {
+      const member = body.memberPath[0]?.member;
+      if (member === "catalog") {
+        return Response.json({
+          status: "ready",
+          value: { rows: [workflowRow("wf-long-graph", "Long workflow")], total: 1 },
+        });
+      }
+      if (member === "publishedGraphSource" || member === "draftGraphSource") {
+        return Response.json({
+          status: "ready",
+          value: {
+            primaryKey: "wf-long-graph",
+            label: "Long workflow",
+            fields: {
+              graph: {
+                kind: "json",
+                value: {
+                  schema: "ontomato.workflow.v2",
+                  startNode: "step-0",
+                  nodes,
+                  transitions: [
+                    ...nodes.slice(1).map((node, index) => ({
+                      from: `step-${index}`,
+                      to: node.id,
+                      outcome: "completed",
+                    })),
+                    { from: "step-9", to: "step-2", outcome: "rejected" },
+                  ],
+                },
+              },
+            },
+          },
+        });
+      }
+      return Response.json({ status: "empty" });
+    });
+
+    const root = await route.open();
+    const view = await vi.waitFor(() => {
+      const button = root.querySelector<HTMLButtonElement>('[data-local-action="viewPublished"]');
+      expect(button).not.toBeNull();
+      return button!;
+    });
+    view.click();
+
+    const graph = await vi.waitFor(() => {
+      const element = document.body.querySelector<HTMLElement>("[data-workflow-graph]");
+      expect(element).not.toBeNull();
+      expect(element!.textContent).toContain("10 nodes");
+      return element!;
+    });
+    const stage = graph.querySelector<HTMLElement>(".wf-graph-stage")!;
+    const width = Number.parseFloat(stage.style.width);
+    const height = Number.parseFloat(stage.style.height);
+    const tops = [...stage.querySelectorAll<HTMLElement>(".wf-graph-node")]
+      .map(node => node.style.top);
+    expect(width).toBeLessThanOrEqual(360);
+    expect(height).toBeGreaterThan(width);
+    expect(height).toBeLessThan(1000);
+    expect(new Set(tops).size).toBe(nodes.length);
+  });
+
+  it("renders a published workflow without viewDescription and keeps its version badge", async () => {
+    const route = mountWorkflowsRoute((body) => {
+      const member = body.memberPath[0]?.member;
+      if (member === "catalog") {
+        return Response.json({
+          status: "ready",
+          value: { rows: [workflowRow("wf-episteme", "Episteme ingest", undefined, { version: "v1" })], total: 1 },
+        });
+      }
+      if (member === "publishedGraphSource") {
+        return Response.json({
+          status: "ready",
+          value: {
+            primaryKey: "wf-episteme",
+            label: "Episteme ingest",
+            fields: {
+              viewRevision: "published",
+              viewStatus: "ACTIVE",
+              viewVersion: 1,
+              graph: {
+                kind: "json",
+                value: {
+                  schema: "ontomato.workflow.v2",
+                  startNode: "s1",
+                  nodes: [
+                    { id: "s1", name: "Parse", kind: "task", performer: "service", capability: "action:a1" },
+                    { id: "s2", name: "Extract", kind: "task", performer: "service", capability: "action:a2" },
+                    { id: "s3", name: "Index", kind: "task", performer: "service", capability: "action:a3" },
+                    { id: "s4", name: "Publish", kind: "task", performer: "service", capability: "action:a4" },
+                  ],
+                  transitions: [
+                    { from: "s1", to: "s2", outcome: "completed", priority: 0, isDefault: true },
+                    { from: "s2", to: "s3", outcome: "completed", priority: 0, isDefault: true },
+                    { from: "s3", to: "s4", outcome: "completed", priority: 0, isDefault: true },
+                  ],
+                },
+              },
+            },
+          },
+        });
+      }
+      return Response.json({ status: "empty" });
+    });
+
+    const root = await route.open();
+    const view = await vi.waitFor(() => {
+      const button = root.querySelector<HTMLButtonElement>('[data-local-action="viewPublished"]');
+      expect(button).not.toBeNull();
+      return button!;
+    });
+    view.click();
+
+    await vi.waitFor(() => {
+      const graph = document.body.querySelector<HTMLElement>("[data-workflow-graph]");
+      expect(graph).not.toBeNull();
+      expect(graph!.textContent).toContain("4 nodes");
+      expect(graph!.textContent).toContain("Active revision v1 (frozen)");
+    });
+    expect(document.body.textContent).not.toContain("v—");
+    expect(document.body.querySelector(".wf-workflow-description")).toBeNull();
+  });
+
+  it("never leaks raw Zod JSON if viewDescription arrives as null from an unpatched response", async () => {
+    const route = mountWorkflowsRoute((body) => {
+      const member = body.memberPath[0]?.member;
+      if (member === "catalog") {
+        return Response.json({
+          status: "ready",
+          value: { rows: [workflowRow("wf-null-desc", "Null description workflow", undefined, { version: "v1" })], total: 1 },
+        });
+      }
+      if (member === "publishedGraphSource") {
+        return Response.json({
+          status: "ready",
+          value: {
+            primaryKey: "wf-null-desc",
+            label: "Null description workflow",
+            fields: {
+              viewDescription: null,
+              viewRevision: "published",
+              viewStatus: "ACTIVE",
+              viewVersion: 1,
+              graph: {
+                kind: "json",
+                value: {
+                  schema: "ontomato.workflow.v2",
+                  startNode: "s1",
+                  nodes: [{ id: "s1", name: "Start", kind: "task" }],
+                  transitions: [],
+                },
+              },
+            },
+          },
+        });
+      }
+      return Response.json({ status: "empty" });
+    });
+
+    const root = await route.open();
+    const view = await vi.waitFor(() => {
+      const button = root.querySelector<HTMLButtonElement>('[data-local-action="viewPublished"]');
+      expect(button).not.toBeNull();
+      return button!;
+    });
+    view.click();
+
+    const errorBox = await vi.waitFor(() => {
+      const element = document.body.querySelector<HTMLElement>("[data-workflow-graph-error]");
+      expect(element).not.toBeNull();
+      return element!;
+    });
+    expect(errorBox.textContent).toContain("The workflow definition could not be read because its data format is invalid.");
+    expect(document.body.textContent).not.toContain("invalid_union");
+    expect(document.body.textContent).not.toContain("viewDescription");
+    expect(document.body.textContent).not.toContain("v—");
+    expect(document.body.textContent).toContain("Active revision (frozen)");
+  });
+
+  it("replaces raw Zod validation JSON errors with a readable message and avoids v—", async () => {
+    const rawZodPayload = JSON.stringify([
+      {
+        code: "invalid_union",
+        unionErrors: [{ issues: [{ code: "invalid_type", expected: "string", received: "null", path: ["fields", "viewDescription"], message: "Expected string, received null" }] }],
+        path: ["fields", "viewDescription"],
+        message: "Invalid input",
+      },
+    ]);
+    const route = mountWorkflowsRoute((body) => {
+      const member = body.memberPath[0]?.member;
+      if (member === "catalog") {
+        return Response.json({
+          status: "ready",
+          value: { rows: [workflowRow("wf-broken", "Broken workflow", undefined, { version: "v1" })], total: 1 },
+        });
+      }
+      if (member === "publishedGraphSource") {
+        return Response.json({
+          status: "error",
+          code: "PANEL_READ_OWNER_RESPONSE_INVALID",
+          message: rawZodPayload,
+        });
+      }
+      return Response.json({ status: "empty" });
+    });
+
+    const root = await route.open();
+    const view = await vi.waitFor(() => {
+      const button = root.querySelector<HTMLButtonElement>('[data-local-action="viewPublished"]');
+      expect(button).not.toBeNull();
+      return button!;
+    });
+    view.click();
+
+    const errorBox = await vi.waitFor(() => {
+      const element = document.body.querySelector<HTMLElement>("[data-workflow-graph-error]");
+      expect(element).not.toBeNull();
+      return element!;
+    });
+    expect(errorBox.textContent).toContain("The workflow definition could not be read because its data format is invalid.");
+    expect(document.body.textContent).not.toContain("invalid_union");
+    expect(document.body.textContent).not.toContain("viewDescription");
+    expect(document.body.textContent).not.toContain("Expected string, received null");
+    expect(document.body.textContent).not.toContain("v—");
+    expect(document.body.textContent).toContain("Active revision (frozen)");
+  });
+
+  it("shows a readable message for non-v2 or empty definitions while preserving the revision version", async () => {
+    const route = mountWorkflowsRoute((body) => {
+      const member = body.memberPath[0]?.member;
+      if (member === "catalog") {
+        return Response.json({
+          status: "ready",
+          value: { rows: [workflowRow("wf-legacy", "Legacy workflow", undefined, { version: "v1" })], total: 1 },
+        });
+      }
+      if (member === "publishedGraphSource") {
+        return Response.json({
+          status: "ready",
+          value: {
+            primaryKey: "wf-legacy",
+            label: "Legacy workflow",
+            fields: {
+              viewRevision: "published",
+              viewStatus: "ACTIVE",
+              viewVersion: 1,
+              graph: {
+                kind: "json",
+                value: {
+                  schema: null,
+                  startNode: null,
+                  nodes: [],
+                  transitions: [],
+                },
+              },
+            },
+          },
+        });
+      }
+      return Response.json({ status: "empty" });
+    });
+
+    const root = await route.open();
+    const view = await vi.waitFor(() => {
+      const button = root.querySelector<HTMLButtonElement>('[data-local-action="viewPublished"]');
+      expect(button).not.toBeNull();
+      return button!;
+    });
+    view.click();
+
+    const errorBox = await vi.waitFor(() => {
+      const element = document.body.querySelector<HTMLElement>("[data-workflow-graph-error]");
+      expect(element).not.toBeNull();
+      return element!;
+    });
+    expect(errorBox.textContent).toContain("This workflow has no readable v2 graph.");
+    expect(document.body.textContent).toContain("Active revision v1 (frozen)");
+    expect(document.body.textContent).not.toContain("v—");
+    expect(document.body.querySelector("details")).toBeNull();
   });
 });

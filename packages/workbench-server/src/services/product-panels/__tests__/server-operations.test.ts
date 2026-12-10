@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { zodToJsonSchema } from "zod-to-json-schema";
 import { AGENT_DEFINITION, isPlatformFormSaveOperation, platformFormSaveOperations, platformObjectTypes } from "@ontomato/contracts/platform-object-types";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 
 const rawRef = vi.hoisted(() => ({
   zodToJsonSchema: undefined as typeof zodToJsonSchema | undefined,
@@ -24,12 +23,6 @@ import {
 } from "../server-operations";
 import { operationHost } from "../operation-host";
 
-configureI18n({
-  defaultLocale: "en",
-  appTextLocale: "en",
-  languageSwitchEnabled: true,
-  packs: { en: { ...enLocaleMeta, messages: en } },
-});
 
 const zodToJsonSchemaSpy = vi.mocked(zodToJsonSchema);
 

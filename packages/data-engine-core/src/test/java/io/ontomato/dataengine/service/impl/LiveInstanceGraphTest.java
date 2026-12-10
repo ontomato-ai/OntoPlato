@@ -4,11 +4,15 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.alibaba.fastjson2.JSON;
@@ -22,6 +26,7 @@ import io.ontomato.dataengine.dataAdapter.DslContractViolationException;
 import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.ExecutionTarget;
 import io.ontomato.dataengine.service.BusinessConfigService;
+import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
 
 class LiveInstanceGraphTest {
@@ -258,7 +263,7 @@ class LiveInstanceGraphTest {
              "relationship_rule":{}}
             """));
         when(adapters.create(any(), any())).thenReturn(adapter);
-        var limits = new java.util.LinkedHashMap<String, Integer>();
+        var limits = new java.util.concurrent.ConcurrentHashMap<String, Integer>();
         when(adapter.executeDsl(anyString(), anyString(), any(), anyList())).thenAnswer(call -> {
             JSONObject step = JSON.parseArray(call.getArgument(0, String.class)).getJSONObject(0)
                     .getJSONObject("answer").getJSONArray("steps").getJSONObject(0);
@@ -425,5 +430,104 @@ class LiveInstanceGraphTest {
         assertEquals("unavailable", missingStatus.getString("status"));
         assertEquals("Unmapped link", missingStatus.getString("label"));
         assertEquals("RELATION_MISSING_JOIN_FIELDS", missingStatus.getString("reasonCode"));
+    }
+
+    @Test void singleClassFailureIsIsolatedAcrossSummaryStatisticsSearchAndGetClassAndCount() throws Exception {
+        var admin = mock(AdminService.class);
+        var configs = mock(BusinessConfigService.class);
+        var adapters = mock(DataAdapterRegistry.class);
+        var adapter = mock(DataAdapter.class);
+        when(configs.get("test-partial")).thenReturn(new BusinessConfig());
+        when(admin.getJSONRule("test-partial")).thenReturn(JSONObject.parseObject("""
+            {"classDef":[
+              {"className":"student","showName":"Student","attrs":[{"name":"id","primaryKey":true},{"name":"name","type":"varchar","bizzkey":true}]},
+              {"className":"campus","showName":"Campus","attrs":[{"name":"id","primaryKey":true},{"name":"name","type":"varchar","bizzkey":true}]},
+              {"className":"workflow_run","showName":"Workflow Run","attrs":[{"name":"id","primaryKey":true}]}],
+             "relationship_rule":{}}
+            """));
+        when(adapters.create(any(), any())).thenReturn(adapter);
+        when(adapter.executeDsl(anyString(), anyString(), any(), anyList())).thenAnswer(call -> {
+            JSONObject step = JSON.parseArray(call.getArgument(0, String.class)).getJSONObject(0)
+                    .getJSONObject("answer").getJSONArray("steps").getJSONObject(0);
+            String type = step.getJSONObject("graph").getJSONArray("patterns").getJSONObject(0)
+                    .getJSONArray("objects").getJSONObject(0).getString("class");
+            if ("workflow_run".equals(type)) {
+                throw new SQLException("ERROR: relation \"workflow_run\" does not exist", "42P01");
+            }
+            JSONObject output = step.getJSONObject("output");
+            JSONArray rows = new JSONArray();
+            if ("count".equals(output.getJSONArray("fields").getJSONObject(0).getString("function"))) {
+                rows.add(JSONObject.of("cnt", "student".equals(type) ? 447 : 3));
+            } else {
+                rows.add(JSONObject.of("pk", type + "-1", "name", type + " sample"));
+            }
+            return JSONArray.of(JSONObject.of("answer", rows)).toJSONString();
+        });
+
+        var graph = new LiveInstanceGraph(admin, configs, adapters);
+
+        // 1. instanceGraph/summary keeps readable classes and isolates the broken class without turning it into 0.
+        JSONObject summary = graph.query("summary", new JSONObject(), fullPermission(), "test-partial", ExecutionTarget.LIVE);
+        assertTrue(summary.getBooleanValue("success"), summary.toJSONString());
+        JSONObject summaryData = summary.getJSONObject("data");
+        assertEquals(450L, summaryData.getLongValue("nodeCount"));
+        assertFalse(summaryData.getBooleanValue("complete"));
+        assertEquals(1, summaryData.getJSONArray("failedClasses").size());
+        assertEquals("workflow_run", summaryData.getJSONArray("failedClasses").getJSONObject(0).getString("class"));
+        assertEquals("CLASS_TABLE_NOT_FOUND", summaryData.getJSONArray("failedClasses").getJSONObject(0).getString("reasonCode"));
+        assertEquals(2, summaryData.getJSONArray("overviewNodes").size());
+
+        Map<String, JSONObject> summaryClasses = new LinkedHashMap<>();
+        for (Object raw : summaryData.getJSONArray("classes")) {
+            JSONObject item = (JSONObject) raw;
+            summaryClasses.put(item.getString("class"), item);
+        }
+        assertEquals(3, summaryClasses.size());
+        assertEquals("ok", summaryClasses.get("student").getString("status"));
+        assertEquals(447L, summaryClasses.get("student").getLong("instanceCount"));
+        assertEquals("ok", summaryClasses.get("campus").getString("status"));
+        assertEquals(3L, summaryClasses.get("campus").getLong("instanceCount"));
+        assertEquals("failed", summaryClasses.get("workflow_run").getString("status"));
+        assertNull(summaryClasses.get("workflow_run").get("instanceCount"));
+        assertEquals("CLASS_TABLE_NOT_FOUND", summaryClasses.get("workflow_run").getString("reasonCode"));
+
+        // 2. getClassAndCount delegates to the same LiveInstanceGraph.statistics fault-isolation pipeline.
+        var langService = mock(LangService.class);
+        when(langService.get("en", "panels.objectDetail.classTableNotFound"))
+                .thenReturn("The backing table or view for this object type does not exist in the data source.");
+        var dataService = new DataServiceImpl();
+        ReflectionTestUtils.setField(dataService, "liveInstanceGraph", graph);
+        ReflectionTestUtils.setField(dataService, "langService", langService);
+
+        JSONObject classAndCount = dataService.getClassAndCount("en", fullPermission(), "test-partial");
+        assertTrue(classAndCount.getBooleanValue("success"), classAndCount.toJSONString());
+        assertEquals(450L, classAndCount.getLongValue("totalCount"));
+        assertFalse(classAndCount.getBooleanValue("complete"));
+        assertEquals(1, classAndCount.getIntValue("excludedFailedClassCount"));
+        assertEquals(1, classAndCount.getJSONArray("failedClasses").size());
+
+        Map<String, Map<?, ?>> countByClass = new LinkedHashMap<>();
+        for (Object raw : classAndCount.getJSONArray("data")) {
+            Map<?, ?> entry = (Map<?, ?>) raw;
+            countByClass.put((String) entry.get("className"), entry);
+        }
+        assertEquals(3, countByClass.size());
+        assertEquals("ok", countByClass.get("student").get("status"));
+        assertEquals(447L, countByClass.get("student").get("count"));
+        assertEquals("failed", countByClass.get("workflow_run").get("status"));
+        assertNull(countByClass.get("workflow_run").get("count"));
+        assertEquals("CLASS_TABLE_NOT_FOUND", countByClass.get("workflow_run").get("reasonCode"));
+        assertEquals(
+                "The backing table or view for this object type does not exist in the data source.",
+                countByClass.get("workflow_run").get("reason"));
+
+        // 3. Domain-wide search skips unreadable classes; explicit search on a broken class reports the failure code.
+        JSONObject allSearch = graph.query("search", JSONObject.of("term", "sample"), fullPermission(), "test-partial", ExecutionTarget.LIVE);
+        assertTrue(allSearch.getBooleanValue("success"), allSearch.toJSONString());
+        assertEquals(2, allSearch.getJSONObject("data").getJSONArray("nodes").size());
+
+        JSONObject failedClassSearch = graph.query("search", JSONObject.of("class", "workflow_run", "term", ""), fullPermission(), "test-partial", ExecutionTarget.LIVE);
+        assertFalse(failedClassSearch.getBooleanValue("success"));
+        assertEquals("CLASS_TABLE_NOT_FOUND", failedClassSearch.getString("code"));
     }
 }

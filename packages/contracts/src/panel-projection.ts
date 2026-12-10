@@ -7,8 +7,8 @@ import {
 } from "./panel-read-values";
 import {
   applicationCatalogueScopeSchema, applicationCatalogueSortSchema, applicationFormSectionSchema,
-  productCatalogQuerySchema, productPanelCatalogQuerySchema, productProjectionComponentFilterSchema,
-  productProjectionObjectTypeFilterSchema,
+  productCatalogQuerySchema, productPanelCatalogQuerySchema, productProjectionCatalogQuerySchema,
+  productProjectionComponentFilterSchema, productProjectionObjectTypeFilterSchema,
 } from "./product-catalog-query";
 import { z } from "zod";
 import { workspaceCommitSchema, workspacePathSchema } from "./workspaces";
@@ -22,7 +22,7 @@ import { formValuesSchema } from "./form-fields";
 import { bindingKey } from "./panel-client-requests";
 import {
   directPanelPortTypeSchema, objectUnionTypes, panelMessageKeySchema, panelObjectRefSchema,
-  panelOperationId, panelPortAccepts, type DirectPanelPortType, type PanelManifest, type PanelMember,
+  panelOperationId, panelPortAccepts, panelStateInputType, type DirectPanelPortType, type PanelManifest, type PanelMember,
   type PanelMemberInput, type PanelMemberItemKey, type PanelObjectRef, type PanelOperation,
   type PanelStateOperation,
 } from "./panel-manifest";
@@ -312,6 +312,7 @@ export const panelReadParameterSchemas = {
   productTemplate: productPanelCatalogQuerySchema.shape.template.unwrap(),
   productProjectionComponent: productProjectionComponentFilterSchema,
   productProjectionObjectType: productProjectionObjectTypeFilterSchema,
+  productProjectionStandalone: productProjectionCatalogQuerySchema.shape.standaloneOnly.unwrap(),
   applicationScope: applicationCatalogueScopeSchema,
   applicationSort: applicationCatalogueSortSchema,
   applicationGalleryCategory: z.enum(["all", "business", "agents", "build", "admin"]),
@@ -330,6 +331,7 @@ export const panelReadParameterSchemas = {
   agentId: runtimeIdSchema,
   taskId: runtimeIdSchema,
   runId: runtimeIdSchema,
+  agentSessionId: runtimeIdSchema,
   agentIds: z.array(runtimeIdSchema),
   agentKinds: z.array(z.string().trim().min(1)),
   sessionOrigins: z.array(sessionOriginSchema).describe("Omit to include sessions from any origin."),
@@ -373,6 +375,7 @@ export const panelReadParameterSchemas = {
   functionOperation: z.enum(["OPERATION_READ", "OPERATION_WRITE", "OPERATION_PRODUCT"]),
   metricViewStatus: z.enum(["PENDING_REVIEW", "PUBLISHED", "UNUSED"]),
   metricViewOrigin: z.enum(["USER", "SYSTEM"]),
+  workflowRevision: z.string().regex(/^(draft|published)$/),
 };
 
 export type ServiceLogSourceRole = z.infer<typeof panelReadParameterSchemas.logSource>;
@@ -394,6 +397,7 @@ export function panelReadInputMatches(parameter: PanelReadParameterId, input: Re
     case "agentId":
     case "taskId":
     case "runId":
+    case "agentSessionId":
     case "sessionWorkspace":
     case "agentSkillTarget":
     case "workspaceCommit":
@@ -418,6 +422,7 @@ export function panelReadInputMatches(parameter: PanelReadParameterId, input: Re
     case "functionOperation":
     case "metricViewStatus":
     case "metricViewOrigin":
+    case "workflowRevision":
     case "productScope":
     case "productSort":
     case "productProjectionComponent":
@@ -434,6 +439,7 @@ export function panelReadInputMatches(parameter: PanelReadParameterId, input: Re
     case "sessionOrigins":
       return input?.kind === "json" || (input?.kind === "list" && input.items.kind === "scalar" && input.items.type === "string");
     case "productTemplate":
+    case "productProjectionStandalone":
     case "favoritesOnly":
       return input?.kind === "scalar" && input.type === "boolean";
     case "size":
@@ -534,6 +540,57 @@ export function readParameterUsesStateField(
 ): boolean {
   const binding = source && "input" in source ? member.inputs?.[source.input] : source;
   return binding !== undefined && "field" in binding;
+}
+
+export interface ImplicitProjectionReadParameters {
+  /** Binding names supplied directly to a read parameter by placement state/output wiring (allowed without projection declaration). */
+  implicit: Set<string>;
+  /** Fixed-mode implicit names not declared in `projection.inputs` (satisfies candidate input coverage). */
+  coveredFixedInputs: Set<string>;
+  /** First state-bound implicit read parameter whose state type does not match the read parameter's expected type. */
+  invalidStateParameter?: { name: string; state: string };
+}
+
+/**
+ * Determine which placement input/output names are supplied directly as implicit read parameters without
+ * being declared on the projection's own `inputs` or `outputs`. Shared by server reference validation
+ * and offline `panel check` so both enforce the exact same port compatibility rule.
+ */
+export function implicitProjectionReadParameters(
+  projection: DirectProjectionPorts,
+  wiring: Pick<PanelMember, "inputs" | "outputs">,
+  state: Record<string, Pick<PanelManifest["state"][string], "type">>,
+  options?: { hasCandidates?: boolean },
+): ImplicitProjectionReadParameters {
+  const implicit = new Set<string>();
+  const coveredFixedInputs = new Set<string>();
+  const reads = Object.values(projection.data ?? {}).flatMap(datum => {
+    const declaration = directReadDeclaration(projection, datum);
+    return declaration ? [{ datum, declaration }] : [];
+  });
+  for (const name of new Set([...Object.keys(wiring.inputs ?? {}), ...Object.keys(wiring.outputs ?? {})])) {
+    for (const { datum, declaration } of reads) {
+      const selectionInput = "object" in datum.source && "input" in datum.source.object ? datum.source.object.input : undefined;
+      if (options?.hasCandidates && declaration.parameterMode === "owner" && !Object.hasOwn(wiring.outputs ?? {}, name)) continue;
+      if (
+        !Object.hasOwn(datum.params, name)
+        && (name === selectionInput
+          || (declaration.parameterMode === "owner"
+            && (Object.hasOwn(projection.inputs, name) || Object.hasOwn(projection.outputs, name))))
+      ) {
+        continue;
+      }
+      const binding = authoredReadParameterSource(datum.params, name, wiring);
+      const parameter = panelReadParameterId(declaration, name);
+      if (!binding || !parameter || (!("state" in binding) && !("output" in binding))) continue;
+      if ("state" in binding && !panelReadInputMatches(parameter, panelStateInputType(binding, state[binding.state]?.type))) {
+        return { implicit, coveredFixedInputs, invalidStateParameter: { name, state: binding.state } };
+      }
+      implicit.add(name);
+      if (declaration.parameterMode === "fixed" && !Object.hasOwn(projection.inputs, name)) coveredFixedInputs.add(name);
+    }
+  }
+  return { implicit, coveredFixedInputs };
 }
 
 /** Registration checks the projection, its placement and the active catalogue for a required parameter's source. */

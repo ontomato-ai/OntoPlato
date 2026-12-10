@@ -1,0 +1,24 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { flushPromises, mount } from "@vue/test-utils";
+import { createI18n } from "vue-i18n";
+import { createMemoryHistory, createRouter } from "vue-router";
+import IngestionNotifications from "../IngestionNotifications.vue";
+const notification = vi.hoisted(() => vi.fn().mockReturnValue({ close: vi.fn() }));
+vi.mock("element-plus", () => ({ ElNotification: notification }));
+vi.mock("@ontomato/platform-auth", () => ({ getToken: () => "session", getApiKey: () => null, getUserInfo: () => ({ userId: "reader", domainId: "domain" }) }));
+vi.mock("@ontomato/platform-web", () => ({ readRuntimeConfig: () => ({ apiBase: "/api" }) }));
+afterEach(() => { sessionStorage.clear(); vi.unstubAllGlobals(); vi.useRealTimers(); notification.mockClear(); });
+it("notifies from the shell after a pending upload finishes on another page", async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => [{ id: "run1", documentId: "doc1", title: "Document", state: "completed" }] }));
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: "/home", component: { template: "<div />" } }] });
+  await router.push("/home");
+  const wrapper = mount(IngestionNotifications, { global: { plugins: [router, createI18n({ legacy: false, locale: "zh", messages: { zh: {} } })] } });
+  await flushPromises();
+  window.dispatchEvent(new CustomEvent("episteme-ingestion-submitted", { detail: { spaceId: "s1", tasks: [{ runId: "run1", state: "pending" }] } }));
+  await flushPromises();
+  expect(notification).toHaveBeenCalledWith(expect.objectContaining({ type: "success", onClick: expect.any(Function) }));
+  await vi.advanceTimersByTimeAsync(3500); await flushPromises();
+  expect(notification).toHaveBeenCalledTimes(1);
+  wrapper.unmount();
+});

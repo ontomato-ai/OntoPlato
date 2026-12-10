@@ -1,4 +1,4 @@
-import { managerDestination } from "@ontomato/platform-admin/legacy-manager";
+import { managerDestination } from "@ontomato/platform-shell/legacy-manager";
 /*
  * 平台页面地址契约：统一文档在 P/，旧 Manager 地址只在接收外部回跳时转换。
  * 两页都从自己的 API 根推出同一个部署根，不另设页面地址配置。

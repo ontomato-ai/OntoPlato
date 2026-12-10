@@ -1,14 +1,24 @@
+import type { AgentRef } from "@ontomato/contracts/agent-channel";
 import { defaultAssistantSkills } from "../../config/assistant-defaults";
 import { platformSkillRef, type RuntimeSkillRef } from "@ontomato/contracts/agent-runtime-skills";
+import { RETRIEVAL_AGENT_ID } from "@ontomato/contracts/product-governance";
 import { APP_BUILDER, APP_BUILDER_KIND } from "../app-builder/definition";
 import { OPS_DIAGNOSIS, OPS_DIAGNOSIS_KIND } from "../ops-diagnosis/definition";
 import { GOVERNANCE_KIND, GOVERNANCE_SKILLS } from "./governance-definition";
 
+export const RETRIEVER_AGENT_REF: AgentRef = { providerId: "ontology", agentId: RETRIEVAL_AGENT_ID };
+
 const DEFAULT_PAGE_OPERATOR_SKILL = platformSkillRef("ontoplato-page-operator");
+const DEFAULT_WORKFLOW_OPERATOR_SKILL = platformSkillRef("ontoplato-workflow-operator");
 
 const withPageOperator = (skills: readonly RuntimeSkillRef[]): RuntimeSkillRef[] => [
   ...skills.filter(skill => skill.name !== DEFAULT_PAGE_OPERATOR_SKILL.name),
   DEFAULT_PAGE_OPERATOR_SKILL,
+];
+
+const withWorkflowOperator = (skills: readonly RuntimeSkillRef[]): RuntimeSkillRef[] => [
+  ...skills.filter(skill => skill.name !== DEFAULT_WORKFLOW_OPERATOR_SKILL.name),
+  DEFAULT_WORKFLOW_OPERATOR_SKILL,
 ];
 
 export const presetAgentDefinitions = {
@@ -17,7 +27,8 @@ export const presetAgentDefinitions = {
     applicationId: "agents",
     name: "Assistant",
     description: "Ask questions about your data",
-    skills: defaultAssistantSkills,
+    skills: withWorkflowOperator(defaultAssistantSkills),
+    delegationTargets: [RETRIEVER_AGENT_REF] as readonly AgentRef[],
   },
   analysis: {
     kind: "analysis",
@@ -25,6 +36,7 @@ export const presetAgentDefinitions = {
     name: "Analyst",
     description: "Investigate questions and produce reports",
     skills: defaultAssistantSkills.filter(skill => skill.name !== DEFAULT_PAGE_OPERATOR_SKILL.name),
+    delegationTargets: [RETRIEVER_AGENT_REF] as readonly AgentRef[],
   },
   [GOVERNANCE_KIND]: {
     kind: GOVERNANCE_KIND,
@@ -32,6 +44,7 @@ export const presetAgentDefinitions = {
     name: "Knowledge governance",
     description: "Review business knowledge with traceable evidence",
     skills: withPageOperator(GOVERNANCE_SKILLS),
+    delegationTargets: [] as readonly AgentRef[],
   },
 } as const;
 
@@ -42,7 +55,13 @@ export function isPresetAgentKind(kind: string): kind is PresetAgentKind {
 }
 
 export type PresetAgent = {
-  kind: string; applicationId: string; name: string; description: string; skills: readonly RuntimeSkillRef[]; icon?: string;
+  kind: string;
+  applicationId: string;
+  name: string;
+  description: string;
+  skills: readonly RuntimeSkillRef[];
+  delegationTargets: readonly AgentRef[];
+  icon?: string;
 };
 
 /**

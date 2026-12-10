@@ -2,8 +2,7 @@ package io.ontomato.dataengine.applications;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.JsonNode;
-import io.ontomato.dataengine.service.DataSandboxService;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.QueryGrantService;
 import io.ontomato.dataengine.service.agent.OntologyAgentAccess;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.EntryContentCandidates;
@@ -41,15 +40,15 @@ public class PanelResources {
     }
 
     private final RestClient http;
-    private final IdentityService identity;
+    private final SaTokenIdentityService identity;
     @Autowired
     public PanelResources(
         @Value("${WORKBENCH_INTERNAL_URL:${AGENT_RUNTIME_CALLBACK_URL:http://127.0.0.1:3000}}") String url,
-        @Value("${ONTOMATO_QUERY_SERVICE_TOKEN:}") String token, IdentityService identity) {
+        @Value("${ONTOMATO_QUERY_SERVICE_TOKEN:}") String token, SaTokenIdentityService identity) {
         this(client(url, token), identity);
     }
 
-    PanelResources(RestClient http, IdentityService identity) {
+    PanelResources(RestClient http, SaTokenIdentityService identity) {
         this.http = http;
         this.identity = identity;
     }
@@ -61,14 +60,15 @@ public class PanelResources {
             .defaultHeader("X-Ontomato-Query-Service-Token", token).build();
     }
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    private record UseReference(String id, String panelId, Map<String, Map<String, Object>> inputs,
+    record UseReference(String id, String panelId, Map<String, Map<String, Object>> inputs,
                                 DefaultAgentTarget defaultAgent, String icon, String pageComposer) {}
     public record InitialEntryRoot(String entryId, ApplicationEntryEvents.Roots roots) {}
-    private record DeliveryReferences(List<String> panels, List<String> projections) {}
+    record DeliveryReferences(List<String> panels, List<String> projections) {}
     private record IconReference(String kind, String domainId, String icon) {}
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    private record References(String domainId, String applicationId, String framePanelId, List<UseReference> uses, List<String> frameConversationEntryIds, DeliveryReferences delivery,
+    record References(String domainId, String applicationId, String framePanelId, List<UseReference> uses, List<String> frameConversationEntryIds, DeliveryReferences delivery,
                               JsonNode theme, String icon, List<InitialEntryRoot> initialOpenEntries) {}
+    record ValidatedReferences(References references, List<EntryContentCandidates> candidates) {}
 
     public void requireCurrent(String domain, String framePanelId, List<ApplicationPanelUse> uses,
                                ApplicationCatalog.Delivery delivery, JsonNode theme, String icon, Locale locale) {
@@ -82,12 +82,7 @@ public class PanelResources {
             ApplicationCatalog.Delivery delivery, JsonNode theme, String icon, Locale locale,
             List<InitialEntryRoot> initialOpenEntries) {
         var headers = registrationHeaders(domain);
-        var references = new References(domain, applicationId, framePanelId,
-            uses.stream().filter(ApplicationPanelUse::panelEntry).map(use -> new UseReference(use.id(), use.panelId(), use.inputs(), use.defaultAgent(), use.icon(), use.pageComposer())).toList(),
-            uses.stream().filter(ApplicationPanelUse::frameConversationEntry).map(ApplicationPanelUse::id).toList(),
-            delivery == null ? new DeliveryReferences(List.of(), List.of())
-                : new DeliveryReferences(delivery.panels(), delivery.projections()), theme, icon,
-            initialOpenEntries.isEmpty() ? null : initialOpenEntries);
+        var references = registrationReferences(domain, applicationId, framePanelId, uses, delivery, theme, icon, initialOpenEntries);
         if (initialOpenEntries.isEmpty()) {
             submit(references, uses, headers, locale, Void.class);
             return List.of();
@@ -95,11 +90,21 @@ public class PanelResources {
         return List.of(submit(references, uses, headers, locale, EntryContentCandidates[].class));
     }
 
-    private HttpHeaders registrationHeaders(String domain) {
+    static References registrationReferences(String domain, String applicationId, String framePanelId, List<ApplicationPanelUse> uses,
+            ApplicationCatalog.Delivery delivery, JsonNode theme, String icon, List<InitialEntryRoot> initialOpenEntries) {
+        return new References(domain, applicationId, framePanelId,
+            uses.stream().filter(ApplicationPanelUse::panelEntry).map(use -> new UseReference(use.id(), use.panelId(), use.inputs(), use.defaultAgent(), use.icon(), use.pageComposer())).toList(),
+            uses.stream().filter(ApplicationPanelUse::frameConversationEntry).map(ApplicationPanelUse::id).toList(),
+            delivery == null ? new DeliveryReferences(List.of(), List.of())
+                : new DeliveryReferences(delivery.panels(), delivery.projections()), theme, icon,
+            initialOpenEntries.isEmpty() ? null : initialOpenEntries);
+    }
+
+    HttpHeaders registrationHeaders(String domain) {
         var user = identity.getCurrentUser();
         if (user == null || !user.isEnable() || !(RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes))
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "An authenticated registration request is required");
-        if (!domain.equals(user.getDomainId()))
+        if (domain == null || !domain.equals(user.getDomainId()))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Application registration must be in the registrant's domain");
         var servlet = attributes.getRequest();
         if (servlet.getAttribute(QueryGrantService.ATTRIBUTE) != null)

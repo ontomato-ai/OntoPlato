@@ -1,6 +1,6 @@
 <!--
   Agents catalog panel: full-width searchable ObjectList table backed by platform:AgentDefinition.list,
-  rendering 28px agent avatars in the name cell, plus a centered creation dialog gated by the owner's
+  rendering 28px agent avatars in the name cell, with editor creation gated by the owner's
   createForm admission rule.
   Shared by Ontology Manager (/ontology/agents -> /ontology/agents/detail) and
   Agent Platform (/agents/settings -> /agents/settings/detail) via the entry-wired `detailPath` input.
@@ -8,24 +8,13 @@
 <style>
   [v-cloak] { display: none; }
   .agents-page {
-    display: flex;
-    flex-direction: column;
     min-width: 0;
-    min-height: 100%;
     background: var(--sdk-bg-color);
     container: agents-page / inline-size;
   }
   .agents-catalog {
-    display: flex;
-    flex-direction: column;
-    flex: 1 1 auto;
     min-width: 0;
-    min-height: 0;
-    padding: var(--spacing-lg) var(--page-gutter) calc(var(--page-content-gap) + var(--pane-dock-space, 0px));
-  }
-  .agents-list-slot {
-    flex: 1 1 auto;
-    min-height: 0;
+    padding: var(--spacing-lg) var(--page-gutter) var(--page-content-gap);
   }
   .agents-new-wrap {
     display: inline-flex;
@@ -65,28 +54,15 @@
     color: var(--sdk-color-danger-text);
     font-size: var(--text-sm);
   }
-  .agents-create-body .sdk-owner-form,
-  .agents-create-body .sdk-owner-form-inner {
-    height: auto;
-  }
-  .agents-create-body .sdk-owner-form-body {
-    overflow: visible;
-  }
-  .agents-create-body .sdk-owner-form-actions {
-    border-top: 0;
-    margin-block-start: var(--spacing-sm);
-    padding-block: var(--spacing-xs) 0;
-  }
-
   @container agents-page (max-width: 560px) {
     .agents-catalog {
-      padding-block: var(--spacing-md) calc(var(--page-content-gap) + var(--pane-dock-space, 0px));
+      padding-block: var(--spacing-md) var(--page-content-gap);
     }
   }
 </style>
 <div id="app" v-cloak>
-  <section class="agents-page">
-    <page-header :title="t('panel.name')" :description="t('panel.description')">
+  <section class="agents-page sdk-table-page">
+    <page-header :title="title" :description="t('panel.description')">
       <template #actions>
         <sdk-button text :aria-label="t('action.refresh')" :title="t('action.refresh')" @click="refresh">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -100,6 +76,7 @@
           v-if="listStatus !== 'forbidden'"
           :disabled="!createUnavailableReason"
           :content="createUnavailableReason"
+          :popper-style="{ width: 'max-content' }"
           placement="bottom"
         >
           <span class="agents-new-wrap" :title="createUnavailableReason || undefined">
@@ -116,8 +93,8 @@
     </page-header>
 
     <p v-if="listStatus === 'forbidden'" class="agents-forbidden" role="alert">{{ t("agents.accessDenied") }}</p>
-    <div v-show="listStatus !== 'forbidden'" class="agents-catalog">
-      <projection slot="list" class="agents-list-slot" @choose="openDetail">
+    <div v-show="listStatus !== 'forbidden'" class="agents-catalog sdk-table-page-body">
+      <projection slot="list" class="agents-list-slot sdk-table-page-slot" @choose="openDetail">
         <template #cell-agentTitle="{ value, displayText }">
           <span class="agents-name-cell" :title="agentCellName(value, displayText)">
             <span class="agents-avatar" :style="avatarStyle(agentCellIcon(value))" aria-hidden="true">
@@ -178,26 +155,6 @@
       </projection>
     </div>
 
-    <sdk-dialog
-      v-model="createDialog"
-      :title="t('agents.new')"
-      width="540px"
-      append-to-body
-      destroy-on-close
-    >
-      <div class="agents-create-body">
-        <projection
-          v-if="createDialog"
-          slot="createForm"
-          @saved="onCreated"
-          @discarded="cancelCreate"
-          @cancel="cancelCreate"
-        >
-          <template #default>
-            <object-form-fields :fields="['/name', '/description']"></object-form-fields>
-          </template>
-        </projection>
-      </div>
-    </sdk-dialog>
+
   </section>
 </div>

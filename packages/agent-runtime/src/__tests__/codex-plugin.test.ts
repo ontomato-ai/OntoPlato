@@ -1,9 +1,13 @@
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { createInterface } from "node:readline";
+import { fileURLToPath } from "node:url";
 import { expect, it, vi } from "vitest";
 import { codeLimitsSchema } from "@ontomato/contracts/agent-runtime-code";
-import { NativeSessionMissing } from "../adapters/contract";
+import { NativeSessionMissing, NativeSessionRebuildRequired, toolSurfaceSignature } from "../adapters/contract";
 import type { HarnessEvent, HarnessOpenRequest, HarnessProcess, HarnessTurnHost, HarnessTurnInput } from "../adapters/contract";
 import { codexPlugin } from "../adapters/codex";
 import { deferred } from "../adapters/codex/transport";
@@ -93,6 +97,79 @@ it("adds product developer instructions when starting and resuming without overr
 it("signals an absent Codex rollout and propagates other resume errors", async () => {
   await expect(fixture(() => {}).open("missing")).rejects.toBeInstanceOf(NativeSessionMissing);
   await expect(fixture(() => {}).open("unreadable")).rejects.toMatchObject({ code: -32603 });
+});
+
+it("signals NativeSessionRebuildRequired with reason=tools-changed when launch reports a changed tool surface", async () => {
+  const stdin = new PassThrough();
+  const stdout = new PassThrough();
+  const done = deferred<number | null>();
+  const proc: HarnessProcess = {
+    stdin, stdout, stderr: new PassThrough(), channel: new PassThrough(), exited: done.promise,
+    kill() { stdin.end(); stdout.end(); done.resolve(null); },
+  };
+  const pending = codexPlugin.open({
+    sessionId: "session", domainId: "domain", engineRef: "thread", previousContext: null,
+    sandbox: {
+      spawn: () => {
+        queueMicrotask(() => {
+          stdout.write(JSON.stringify({
+            jsonrpc: "2.0",
+            method: "ontomato/native_session_rebuild",
+            params: { reason: "tools-changed" },
+          }) + "\n");
+        });
+        return proc;
+      },
+    },
+    model: { model: "test", baseUrl: "http://127.0.0.1:9999/v1", contextWindow: 128000, maxOutputTokens: null, token: "lease" },
+    directories: { workspace: "/workspace", state: "/state", skills: [] },
+    prompt: { system: "Test prompt" }, engineTools: false, language: "en",
+    tools: [{ name: "r14_platform", description: "Test", parameters: { type: "object" } }],
+    limits: codeLimitsSchema.parse({}), signal: new AbortController().signal,
+  });
+  await expect(pending).rejects.toMatchObject({
+    name: NativeSessionRebuildRequired.name,
+    reason: "tools-changed",
+  });
+});
+
+it("detects missing state vs changed tool-surface in codex launch.mjs", () => {
+  const launcher = fileURLToPath(new URL("../adapters/codex/launch.mjs", import.meta.url));
+  const state = mkdtempSync(join(tmpdir(), "codex-launch-surface-"));
+  const runLauncher = (toolSurface: string) =>
+    execFileSync(process.execPath, [launcher], {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        CODEX_GATEWAY_TOKEN: "lease",
+        ONTOMATO_CODEX_BOOT: JSON.stringify({
+          binary: "/nonexistent/codex",
+          directories: { workspace: state, state, skills: [] },
+          model: { baseUrl: "http://127.0.0.1:9999/v1", contextWindow: 128000, model: "test" },
+          engineTools: false,
+          toolSurface,
+          resume: true,
+        }),
+      },
+    }).trim();
+  try {
+    const surfaceA = toolSurfaceSignature([{ name: "agent", description: "Agent", parameters: { type: "object" } }], false);
+    const surfaceB = toolSurfaceSignature([
+      { name: "agent", description: "Agent", parameters: { type: "object" } },
+      { name: "observe_display", description: "Observe", parameters: { type: "object" } },
+    ], false);
+
+    // Absent tool-surface file -> native_session_missing.
+    expect(JSON.parse(runLauncher(surfaceA))).toEqual({ jsonrpc: "2.0", method: "ontomato/native_session_missing" });
+
+    // Persisted tool-surface differs from current run -> native_session_rebuild (tools-changed).
+    writeFileSync(join(state, "tool-surface"), surfaceA);
+    expect(JSON.parse(runLauncher(surfaceB))).toEqual({
+      jsonrpc: "2.0", method: "ontomato/native_session_rebuild", params: { reason: "tools-changed" },
+    });
+  } finally {
+    rmSync(state, { recursive: true, force: true });
+  }
 });
 
 it("replays Codex 0.171.0 parallel tool calls, consumes identical steers by client ID and uses the final item once", async () => {

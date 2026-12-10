@@ -7,9 +7,7 @@ import type { ProductPanelReadRequest } from "@ontomato/contracts/panel-host";
 import { ATTRIBUTE, DASHBOARD_CARD, DELETE_ATTRIBUTE, EXTERNAL_MCP_SERVICE, METRIC_VIEW, OBJECT_TYPE, RELATIONSHIP } from "@ontomato/contracts/platform-object-types";
 import { workbenchManagement } from "@ontomato/contracts/workbench-management";
 import { HttpError } from "../../../utils/errors";
-import { installContentLayout } from "../../../content/layout";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 
 const mocks = vi.hoisted(() => ({
   get: vi.fn(), post: vi.fn(), query: vi.fn(), list: vi.fn(), run: vi.fn(), executor: vi.fn(),
@@ -54,11 +52,6 @@ let assistantExecutionRouter: typeof import("../assistant-execution").assistantE
 const authenticate = vi.fn<Parameters<RequestHandler>, ReturnType<RequestHandler>>();
 
 beforeAll(async () => {
-  configureI18n({
-    defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: false,
-    packs: { en: { ...enLocaleMeta, messages: en } },
-  });
-  installContentLayout({ runtimeRoot: tmpdir(), skillsRoot: tmpdir(), prompts: [], knowledgeRoot: tmpdir(), runtimeResources: [] });
   const { createProductPanelReadRouter } = await import("../product-panel-data");
   readRouter = createProductPanelReadRouter(authenticate);
   ({ assistantExecutionRouter } = await import("../assistant-execution"));
@@ -547,7 +540,13 @@ it.each(["metric", "card result", "card form", "card metric source", "customer r
     : cardRead === "metricSource" ? { fields: { metric: { primaryKey: metricId, label: "Metric" } } } : output;
   expect(await postCallback()).toMatchObject({ status: 200, body: { status: "ready", value: expected } });
   expect(mocks.get).toHaveBeenCalledWith("resolve-panel-entry", expect.stringContaining("/platform/applications/resolve-entry?"), expect.anything());
-  expect(mocks.executor).toHaveBeenCalledWith({ userId: "reader", domainId: "domain-a" }, runId, expect.objectContaining({ token: "reader-token" }), sessionId);
+  expect(mocks.executor).toHaveBeenCalledWith(
+    { userId: "reader", domainId: "domain-a" },
+    runId,
+    expect.objectContaining({ token: "reader-token" }),
+    sessionId,
+    expect.objectContaining({ sessionId, status: "running" }),
+  );
   expect(placementChecks.splice(0)).toEqual(["reader-token"]);
   expect(ownerPaths.splice(0)).toEqual(["/internal/workbench-panel-reads", "/internal/workbench-panel-reads"]);
 

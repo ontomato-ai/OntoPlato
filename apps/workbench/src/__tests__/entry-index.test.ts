@@ -13,7 +13,7 @@ function renderTags(tags: HtmlTagDescriptor[]): string[] {
   });
 }
 
-describe("enterprise workbench entry index.html", () => {
+describe("workbench entry index.html", () => {
   it("injects the stale-entry recovery script into head via Vite config", async () => {
     const webRoot = path.resolve(__dirname, "../../web");
     const config = await resolveConfig({ configFile: path.join(webRoot, "vite.config.ts") }, "build");

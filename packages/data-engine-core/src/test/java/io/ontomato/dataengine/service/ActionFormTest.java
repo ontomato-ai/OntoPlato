@@ -187,6 +187,9 @@ class ActionFormTest {
     assertEquals(Function.OPERATION_WRITE, values.getJSONObject("function").getString("operation"));
     assertEquals("/action/save", form.getJSONObject("save").getString("path"));
     assertEquals(List.of(), form.get("errors"));
+    for (Object item : form.getJSONArray("fields")) {
+      assertNotEquals("/function/returnDef/classNames", ((JSONObject) item).getString("path"));
+    }
   }
 
   @SuppressWarnings("unchecked")

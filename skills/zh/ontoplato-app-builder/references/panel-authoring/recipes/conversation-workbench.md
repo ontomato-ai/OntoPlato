@@ -1,43 +1,41 @@
-# Compose a conversation workbench page
+# 搭建会话工作台页面
 
-For conversations in an application, place the official `AgentChat` component, customize it with style overrides and slots, and request an enhancement to `AgentChat` if it lacks a capability the application needs.
+在应用中做对话时，放置官方 `AgentChat` 组件，用样式复写与插槽定制；它缺少应用所需能力时，向平台申请增强 `AgentChat`。
 
-Use official SDK blocks for a page whose center is a live conversation. Do not import or copy the platform shell. Official components are not divided into “platform only” and “application usable”: if a platform page uses a page-building block and the catalogue does not offer it, report the missing generic block instead of changing product code or reimplementing it in the panel.
+以实时对话为中心的页面使用官方 SDK 积木搭建，不要导入或复制平台外壳。官方组件不分“仅平台可用”和“应用可用”：平台页面用到的页面积木若目录中没有提供，应反馈缺失的通用积木，而不是改产品代码或在面板里重新实现。
 
-This recipe uses the application-tree format. In an application tree, every component member is a formal projection in `projections/<projectionId>.json`; `manifest.members` only places that projection or another panel. The short inline member syntax in `panel.json` is for platform built-in panels and legacy single-panel registration material, not for a new application tree.
+下文每个组件成员都是 `projections/<projectionId>.json` 中的投影文件，由 `manifest.members` 放置；两类文件的字段见 [FIELDS.md](../FIELDS.md)。
 
-## Composition
+## 组成
 
-A conversation workbench is normally four cooperating members plus application-specific slot content:
+会话工作台通常由四个协作成员加上应用自己的插槽内容组成：
 
-1. **Agent navigation** — an `ObjectList` projection bound to `platform:AgentDefinition.conversationCandidates`, so the list and the composer use the same entry-scoped results. Its `choose` event carries the selected agent object reference. Bind it to `agentTarget` and use its primary key for the `agentId` deep link. For a switcher in a column header, use an `AgentPicker` projection with `config.variant: "head"`. Bind `data.rows` to `platform:AgentDefinition.conversationCandidates` and both `inputs.selected` and `outputs.selected` to the same `agentTarget` state as the chat. The compact header trigger shows the selected name and a chevron. The expanded menu uses labels, descriptions and avatars from the read. The picker writes the reference the reader clicks, and the chat resolves the default. A `ConversationEntry` slot that already has candidates can still pass `agents`, `agentId` and `label` and handle `select`.
-2. **All-task/session list** — an `ObjectList` projection bound to `platform:AgentSession.tasks`. Pass explicit read parameters instead of relying on server-side page exceptions:
-   - `search`: keyword;
-   - `limit`: page size;
-   - `cursor`: the owner cursor;
-   - `agentId` / `agentIds`: one or several agent UUIDs;
-   - `agentKinds`: one or several agent kinds;
-   - `origins`: an array such as `["user", "scheduled"]` (the third origin is `delegated`; omit the parameter for no origin restriction);
-   - `workspaceId`: a workspace UUID or the literal `"none"`.
+1. **助手导航** —— 一个绑定 `platform:AgentDefinition.conversationCandidates` 的 `ObjectList` 投影，使列表与输入框使用同一份按入口限定的结果。它的 `choose` 事件携带所选助手的对象引用：写入 `agentTarget`，并以其主键作为 `agentId` 深链。列头切换器用 `config.variant: "head"` 的 `AgentPicker` 投影：`data.rows` 绑定 `platform:AgentDefinition.conversationCandidates`，`inputs.selected` 与 `outputs.selected` 都接到与对话相同的 `agentTarget` 状态。紧凑的列头触发器显示所选名称与下拉箭头，展开菜单使用读法返回的标签、描述与头像。选择器写入读者点击的引用，默认值由对话解析。已有候选的 `ConversationEntry` 插槽仍可传入 `agents`、`agentId` 与 `label` 并处理 `select`。
+2. **全部任务/会话列表** —— 一个绑定 `platform:AgentSession.tasks` 的 `ObjectList` 投影。显式传入读参数，不要依赖服务端的页面特例：
+   - `search`：关键字；
+   - `limit`：每页条数；
+   - `cursor`：属主游标；
+   - `agentId` / `agentIds`：一个或多个助手 UUID；
+   - `agentKinds`：一个或多个助手种类；
+   - `origins`：数组，如 `["user", "scheduled"]`（第三种来源是 `delegated`；不限来源时省略该参数）；
+   - `workspaceId`：工作区 UUID，或字面量 `"none"`。
 
-   A row's `primaryKey` is the chat session ID for both user-started and scheduled-origin sessions. Bind row activation with `@choose` and write that key to the chat's `sessionId` state. Useful row fields include `title`, `agentId`, `agentName`, `agentKind`, `origin`, `workspaceId`, `createdAt`, `updatedAt`, `favorite`, `status`, `running`, `runningStatus`, and `latestRun`. The owner output `openPath` is the platform conversation shell's address; an embedded workbench normally uses the session identity itself instead of navigating there.
-3. **Conversation center** — an `AgentChat` projection. Declare its initial selection in `conversationEntry`. Bind `agentTarget` and `sessionTarget` to the selected objects, `agentId` and `sessionId` to their deep-link keys, and `artifact` to the preview selection. Set `"pageComposer": "none"` on the application entry. The chat owns platform session history; the panel must not duplicate it. Opening a cross-agent historical session makes the chat emit `update:agentId`. Enable `config.resultActions` only when the application offers the built-in PDF, dashboard, or PPT follow-up actions.
-4. **Artifact preview beside the conversation** — an `AgentArtifactPreview` projection whose `artifact` input and output are bound to the same panel state as the chat's `artifact` port. Artifact cards in the conversation emit a serializable `{ sessionId, runId, path, title? }` target; the preview resolves content through the signed-in reader's chat host.
-5. **Scheduled-task creation** — nest the platform schedules panel `builtin-product-scheduled-tasks` and bind its public state. This reuses the owner's real create form, validation, permission checks, and result handling instead of copying them.
+   无论用户发起还是定时来源的会话，行的 `primaryKey` 都是对话会话 ID。用 `@choose` 接行激活，并把该键写入对话的 `sessionId` 状态。常用行字段有 `title`、`agentId`、`agentName`、`agentKind`、`origin`、`workspaceId`、`createdAt`、`updatedAt`、`favorite`、`status`、`running`、`runningStatus` 与 `latestRun`。属主输出 `openPath` 是平台对话外壳的地址；内嵌工作台通常直接使用会话标识，而不跳转过去。
+3. **对话中心** —— 一个 `AgentChat` 投影。在 `conversationEntry` 中声明其初始选择。`agentTarget` 与 `sessionTarget` 接到所选对象，`agentId` 与 `sessionId` 接到它们的深链键，`artifact` 接到预览的选中项。在应用入口上设 `"pageComposer": "none"`。对话自己持有平台会话历史，面板不得重复。打开跨助手的历史会话时，对话会发出 `update:agentId`。只有应用提供内置的 PDF、仪表盘或 PPT 后续动作时才开启 `config.resultActions`。
+4. **对话旁的产物预览** —— 一个 `AgentArtifactPreview` 投影，其 `artifact` 输入与输出接到与对话 `artifact` 端口相同的面板状态。对话中的产物卡片发出可序列化的 `{ sessionId, runId, path, title? }` 目标；预览经已登录读者的对话宿主解析内容。
+5. **定时任务创建** —— 嵌套平台定时任务面板 `builtin-product-scheduled-tasks` 并绑定其公开状态。这样复用属主真实的新建表单、校验、权限检查与结果处理，而不是复制它们。
 
-For a dynamic agent link, bind the optional scalar `agentKind` input to a request state in the placing panel. `AgentChat` resolves it from the authorized `AgentDefinition.conversationCandidates` rows. A supplied `agentId` takes precedence even if that ID is unavailable. `conversationEntry` and the application's `defaultAgent` supply the initial selection. When the placing page consumes a URL request, handle the result through the chat's existing `status`, `error`, and `agentTarget` ports. Preserve the draft on refusal and clear the one-shot request when it settles.
+做动态助手链接时，把可选的标量输入 `agentKind` 接到放置方面板中的请求状态（解析方式见 `sdk read docs/components/AgentChat.md`）。放置页消费 URL 请求时，通过对话已有的 `status`、`error` 与 `agentTarget` 端口处理结果：被拒时保留草稿，请求结束后清掉这次性请求。
 
-For a separate heading, read the picker's `selectedAgentDisplay` with `usePanelOutput("picker", "selectedAgentDisplay")`. It carries only the selected authorized row's `{ id, name, icon }`. During refresh, the last known row can stay visible for the same selection. A missing selected row or an explicit refusal clears the output. Use it only for the matching agent in the current conversation. Keep each chooser's candidate list and writable selection reference in their existing bindings.
+需要单独的标题时，用 `usePanelOutput("picker", "selectedAgentDisplay")` 读取选择器的 `selectedAgentDisplay`。它只携带所选已授权行的 `{ id, name, icon }`。刷新期间，同一选择可继续显示上次已知的行；所选行缺失或被明确拒绝时清空该输出。只对当前对话中匹配的助手使用它。各选择器的候选列表与可写选择引用保持原有绑定。
 
-## Draft text and an external Stop button
+## 草稿文本与外部停止按钮
 
-To prefill the composer, bind the chat projection’s `draft` input and output to the same string state field. Keep this field local to the open conversation. Writing text only edits the draft. The composer publishes edits, clears the draft on send, restores it on refusal or cancellation, and clears it when switching agents or sessions. A placing application that supports a `?prefill` link consumes the query parameter and writes the text once.
+把对话投影的 `draft` 输入与输出接到同一个只属于当前对话的字符串状态字段，即可预填输入框；支持 `?prefill` 链接的应用消费该查询参数并把文本写入一次。对话外的停止按钮以对话的只读输出 `cancelRunId` 作为 `runId`，对所选会话执行已登记的 `cancel` 操作，且只在该输出有值时提供。
 
-A Stop button outside the chat, such as the one on a paired full-page view, uses the chat member’s read-only `cancelRunId`. Offer Stop when that output has a value. Invoke the registered `cancel` operation on the selected session with that value as `runId`. The component’s own Stop button uses the same selection.
+## 应用目录树骨架
 
-## Application-tree skeleton
-
-`application.json` excerpt:
+`application.json` 片段：
 
 ```json
 {
@@ -55,7 +53,7 @@ A Stop button outside the chat, such as the one on a paired full-page view, uses
 }
 ```
 
-`panels/conversation-workbench/panel.json` excerpt:
+`panels/conversation-workbench/panel.json` 片段：
 
 ```json
 {
@@ -119,7 +117,7 @@ A Stop button outside the chat, such as the one on a paired full-page view, uses
 }
 ```
 
-`projections/<chat-projection-uuid>.json`:
+`projections/<chat-projection-uuid>.json`：
 
 ```json
 {
@@ -162,11 +160,9 @@ A Stop button outside the chat, such as the one on a paired full-page view, uses
 }
 ```
 
-The component supplies `before` when loading older messages, `position` when opening live replies, `taskId` for the expanded task card, and `runId` for the run whose artifacts it needs. Set these parameters at read time.
+`before`、`position`、`taskId` 与 `runId` 不要写进 `params`：组件在读取时自行提供（加载更早消息、打开实时回复、展开的任务卡片，以及需要产物的那次运行）。`conversationEntry.target` 取 `{ "kind": "page-default" }`、`{ "kind": "id", "id": "…" }` 或 `{ "kind": "preset", "agentKind": "…" }`。
 
-Formal projections write the same target variants as objects: `{ "kind": "page-default" }`, `{ "kind": "id", "id": "…" }`, or `{ "kind": "preset", "agentKind": "…" }`. The `"page-default"` string is only the short inline member shorthand.
-
-`projections/<preview-projection-uuid>.json`:
+`projections/<preview-projection-uuid>.json`：
 
 ```json
 {
@@ -181,7 +177,7 @@ Formal projections write the same target variants as objects: `{ "kind": "page-d
 }
 ```
 
-`projections/<tasks-projection-uuid>.json`:
+`projections/<tasks-projection-uuid>.json`：
 
 ```json
 {
@@ -210,17 +206,11 @@ Formal projections write the same target variants as objects: `{ "kind": "page-d
 }
 ```
 
-The agents list is the same shape with `platform:AgentDefinition.conversationCandidates` and usually a compact list layout. Use `@choose` for both lists; no raw row record reaches panel code.
+助手列表形状相同，改绑 `platform:AgentDefinition.conversationCandidates`，通常用紧凑列表布局。两个列表都用 `@choose`；面板代码拿不到原始行记录。
 
-## Template wiring
+## 模板接线
 
-A conversation workbench normally gives the chat column a definite height. `<projection>` renders inside the platform's
-`.sdk-panel-member` wrapper, so size that wrapper in the panel CSS when the chat or preview must fill its cell — the
-component inside cannot infer the cell height for you. To adjust the visual appearance of `AgentChat`, `ObjectList`, or
-`AgentPicker` (such as hiding a built-in header button, changing card height, or adjusting colors and spacing), write
-scoped panel CSS under a container class or `[data-member="<slot>"]` using the part names published for this release in
-`docs/components/<Name>.md`; reserve `config` for behavior and data. See
-[Override official component appearance with panel CSS](controls-and-guardrails.md#override-official-component-appearance-with-panel-css).
+给对话列一个确定的高度，并让对话与预览的 `.sdk-panel-member` 外壳撑满各自单元格（[布局](layout-and-page-header.md)）。`AgentChat`、`ObjectList` 或 `AgentPicker` 的外观用限定作用域的面板 CSS 复写（[用面板 CSS 覆盖官方组件外观](controls-and-guardrails.md#用面板-css-覆盖官方组件外观)）。
 
 ```css
 .workbench {
@@ -250,15 +240,12 @@ scoped panel CSS under a container class or `[data-member="<slot>"]` using the p
   </aside>
 
   <section class="chat-column">
-    <projection
-      slot="chat"
-      @run-complete="onRunComplete"
-    >
+    <projection slot="chat">
       <template #header-actions="session">
         <sdk-button
           v-if="session.sessionId && session.hasInitialInstruction"
           @click="prepareSchedule(session)"
-        >Schedule from session</sdk-button>
+        >从会话创建定时任务</sdk-button>
       </template>
     </projection>
   </section>
@@ -270,89 +257,74 @@ scoped panel CSS under a container class or `[data-member="<slot>"]` using the p
 <projection v-if="scheduleCompose" slot="schedules"></projection>
 ```
 
+`panels/conversation-workbench/panel.mjs`：
+
 ```js
-function selectAgent(agent) {
-  instance.state.setState({ selectedAgent: agent, agent: agent.primaryKey, selectedSession: null, session: null, artifact: null });
-}
-function openTask(task) {
-  instance.state.setState({ selectedSession: task, session: task.primaryKey, artifact: null });
-}
-async function prepareSchedule(session) {
-  const instruction = await session.initialInstruction();
-  instance.state.setState({
-    scheduleValues: {
-      "/task/title": session.title ?? "",
-      "/agentId": session.agentId,
-      "/instruction": instruction,
-      "/task/enabled": true
-    },
-    createdTask: null,
-    createCancelled: null,
-    scheduleCompose: "new"
-  });
-}
+import { mountPanel, usePanelContext } from "@ontomato/sdk/panel";
+
+await mountPanel({
+  setup() {
+    const { instance } = usePanelContext();
+    const scheduleCompose = instance.state.field("scheduleCompose");
+
+    function selectAgent(agent) {
+      instance.state.setState({ selectedAgent: agent, agent: agent.primaryKey, selectedSession: null, session: null, artifact: null });
+    }
+    function openTask(task) {
+      instance.state.setState({ selectedSession: task, session: task.primaryKey, artifact: null });
+    }
+    async function prepareSchedule(session) {
+      const instruction = await session.initialInstruction();
+      instance.state.setState({
+        scheduleValues: {
+          "/task/title": session.title ?? "",
+          "/agentId": session.agentId,
+          "/instruction": instruction,
+          "/task/enabled": true,
+        },
+        createdTask: null,
+        createCancelled: null,
+        scheduleCompose: "new",
+      });
+    }
+
+    return { scheduleCompose, selectAgent, openTask, prepareSchedule };
+  },
+});
 ```
 
-Editable schedule defaults use the owner's field pointers. The common task fields are `/task/title`, `/agentId`, `/instruction`, `/task/frequency`, `/task/enabled`, `/task/description`, `/task/executorId`, `/task/coauthorIds`, `/task/timeZone`, and `/task/notifyEmail`. `initialValues` supplies editable defaults; it does not hide or lock fields. Watch `createdTask` and `createCancelled` in the parent panel and clear `scheduleValues` after the attempt is consumed.
+可编辑的定时任务默认值使用属主的字段指针。常用任务字段有 `/task/title`、`/agentId`、`/instruction`、`/task/frequency`、`/task/enabled`、`/task/description`、`/task/executorId`、`/task/coauthorIds`、`/task/timeZone` 与 `/task/notifyEmail`。`initialValues` 只提供可编辑的默认值，不隐藏也不锁定字段。在父面板中监听 `createdTask` 与 `createCancelled`，这次尝试被消费后清空 `scheduleValues`。
 
-## Generic extension points
+## 通用扩展点
 
-Read `sdk read docs/components/AgentChat.md` and `AgentArtifactPreview.md` before authoring. In particular:
+编写前先读 `sdk read docs/components/AgentChat.md` 与 `AgentArtifactPreview.md`。尤其是：
 
-- `#welcome` and `#conversation-empty` customize the first visible state without replacing the conversation.
-- `#message-actions` renders in the response footer and receives the standard message context, including the run and session identifiers. For actions on a committed workspace revision, use the named `workspaceCommit` when present.
-- `#artifact-link` customizes Markdown artifact cards and `#artifact` customizes the rendered body. Render `<component :is="scope.fallback.component" v-bind="scope.fallback.props" />` for artifacts using the platform rendering.
-- `#artifact-actions` receives `{ artifact, title, caption? }`. A custom slot replaces the host-provided artifact action component. When host actions are sufficient, omit the slot; both `AgentChat` and `AgentArtifactPreview` then render the host component supplied by the mounted conversation.
-- On `AgentChat`, `customInput(text) => boolean` selects which user messages use `#input`. The slot receives `{ inputId, text, queued, run, preparationFailed }`. `inlineArtifactAlreadyShown(runId, path)` can reduce a Markdown artifact link to its label when the application already renders that artifact inline.
-- Both components accept `artifactRenderers` for body renderer overrides by path pattern or extension. Pass these overrides and the chat predicates through the placement's runtime `:values`. `AgentArtifactPreview` also accepts an optional `continueConversation(message): Promise<void>` callback through `:values` for renderers that request continuation. Back that callback with the application's declared session operation.
-- `#header-actions` exposes the current session ID, agent ID, title, origin, whether an initial instruction exists, and the initial-instruction reader.
+- `#welcome` 与 `#conversation-empty` 定制首屏状态，不替换对话本身。
+- `#message-actions` 渲染在回复底部，接收标准消息上下文（含运行与会话标识）。
+- `#artifact-link` 定制 Markdown 产物卡片，`#artifact` 定制渲染出的正文。沿用平台渲染的产物写 `<component :is="scope.fallback.component" v-bind="scope.fallback.props" />`。
+- `#artifact-actions` 接收 `{ artifact, title, caption? }`。自定义该插槽会替换宿主提供的产物动作组件；宿主动作够用时省略该插槽，`AgentChat` 与 `AgentArtifactPreview` 就会渲染已挂载对话提供的宿主组件。
+- 在 `AgentChat` 上，`customInput(text) => boolean` 选出哪些用户消息使用 `#input`，该插槽接收 `{ inputId, text, queued, run, preparationFailed }`。应用已在行内渲染某个产物时，`inlineArtifactAlreadyShown(runId, path)` 可把对应 Markdown 产物链接缩成只显示标签。
+- 两个组件都接受 `artifactRenderers`，按路径模式或扩展名覆盖正文渲染器。这些覆盖与对话判定函数都经放置处的运行期 `:values` 传入。`AgentArtifactPreview` 还可经 `:values` 接收可选回调 `continueConversation(message): Promise<void>`，供请求继续对话的渲染器使用；该回调由应用已声明的会话操作支撑。
+- `#header-actions` 暴露当前会话 ID、助手 ID、标题、来源、是否有初始指令以及初始指令读取函数。
 
-## Message feedback
+## 从运行产物中选报告
 
-In a formal panel, `AgentChat` automatically uses the authenticated host's trusted feedback port for its built-in response feedback. The platform handles calls and storage. Leave the `feedback` prop unset in application panels. An explicit `feedback` prop takes precedence over the injected port (`props.feedback ?? chatHost?.feedback`). The candidate preview host supplies no feedback port.
+`@run-complete` 对打开中的对话所观察到的每次运行发出一次 `{ sessionId, runId, ok, artifacts? }`；历史运行通过 history 读取。`runArtifacts({ runId })` 读取成功时返回该次运行的完整列表，没有产物时为 `[]`；读取失败时发出 `error` 且不带 `artifacts`。读取失败时保持当前选中。运行结果 `ok` 与产物能否读取互不相关。
 
-## Select reports from run artifacts
+做自动预览时，只考虑所选会话的完成事件，并按应用自己的报告约定挑选 `artifacts`。例如按 `createdAt` 与 `seq` 选出最新的 `report.md` 或 `report-*.md`，把共享的 `artifact` 状态设为 `{ sessionId, runId, path, title? }`。
 
-`@run-complete` emits `{ sessionId, runId, ok, artifacts? }` once for a run observed by the open chat. Historical runs are read through history. A successful `runArtifacts({ runId })` read returns the full list for the run, including `[]` when it produced no artifacts. A failed read emits `error` and leaves `artifacts` absent. Keep the current selection on read failure. The run outcome `ok` and artifact read availability are independent.
+要恢复历史报告，用 `before` 翻页读取所选会话的 `history`，列出其 `runs`；对每次相关运行在该会话上读取 `runArtifacts({ runId })`，并把读取失败呈现出来。把选中的报告目标交给 `AgentArtifactPreview`，由宿主按 `sessionId`、`runId` 与 `path` 解析。`latestRun` 只覆盖一次运行，不能据此确定会话的报告历史。
 
-For automatic preview, consider completions for the selected session and apply the application's report convention to `artifacts`. For example, pick the newest `report.md` or `report-*.md` by `createdAt` and `seq` and set the shared `artifact` state to `{ sessionId, runId, path, title? }`.
+<a id="conversation-result-actions"></a>
 
-To restore historical reports, page the selected session's `history` read using `before` to enumerate its `runs`. Read `runArtifacts({ runId })` on that session for each relevant run and surface read failures. Pass the selected report target to `AgentArtifactPreview` to resolve through the host by `sessionId`, `runId`, and `path`. `latestRun` covers only one run and cannot establish the session's report history.
+## 会话结果动作
 
-## Conversation result actions
+`AgentChat` 自带针对回复的 PDF、仪表盘与 PPT 交付动作行。用 `config: { "resultActions": true }` 开启，并在对话投影上针对 `sessionTarget` 声明 `downloadReportPdf` 与 `createReportDashboard`；未声明时，该控件改为经对话的 `send` 操作请求一次新运行。应用自有按钮调用投影 ref 的 `component.requestArtifactAction(message)`。只有需要额外或不同的呈现时，才自定义 `AgentArtifactPreview` 或 `AgentChat` 的 `#artifact-actions` 插槽：它会替换宿主的产物动作组件，因此不要把宿主按钮抄进去。详见 `sdk read docs/components/AgentChat.md`。
 
-The current `AgentChat` has a built-in reply action row for PDF, dashboard, and PPT delivery. Enable it with
-`config: { "resultActions": true }`. It applies to assistant replies in the selected session and does not replace the
-normal artifact cards, previews, or download control.
+自定义 PPT 流程需要暂存封面文件时，把 `agentSessions.stageFile` 绑定到 `FileUploadControl` 投影，并在 `@uploaded` 中读取 `response.outcome.data.path`。这些报告写入只在正式发布的宿主中执行，候选预览中不能执行。
 
-Declare the owner operations on the chat projection when those direct actions are supported:
+## 从会话创建定时任务
 
-| Control | Operation on the selected session | Input |
-| --- | --- | --- |
-| Download PDF | `downloadReportPdf` | `{ artifactId }` from the reply's report artifact |
-| Create dashboard | `createReportDashboard` | `{ artifactId, name }`; use the successful receipt's created dashboard reference |
+优先使用上文嵌套的定时任务面板。它已负责应用/目标选择、频率控件、校验、新建操作、取消与新建对象回执。父面板只提供由会话派生的 `initialValues`，并观察 `createdTask` / `createCancelled`。拿到 `createdTask` 后，按应用自己的导航规则回到对话或选中新建的任务。
 
-If `downloadReportPdf` or `createReportDashboard` is not declared, the built-in control requests a new run through the
-same chat `send` operation instead. The request text is generated from the report artifact or reply text. The same
-fallback drives PPT. This requires the selected session, an idle chat, and a send receipt whose delivery is a run; a
-receipt without a new run is not success.
-
-For an application-specific button, call the projection ref's
-`component.requestArtifactAction(message)`. It applies the same session, busy-state, refusal, and new-run admission.
-The app can then render its own progress and error UI in `#message-actions` or `#input`.
-
-Use a custom `AgentArtifactPreview` or `AgentChat` `#artifact-actions` slot only when the application needs extra or
-different presentation. A custom slot takes precedence over the host's artifact action component. Do not copy the host
-buttons into the slot merely to restyle them.
-
-If the application stages a cover file for a custom PPT flow, bind `agentSessions.stageFile` to a
-`FileUploadControl` projection. It is a targeted `batch: false` upload with input `file`, explicit `accept: "any"`, and
-a size limit. Read `response.outcome.data.path` on `@uploaded`; the platform assigns the path relative to the session
-workspace. Cover staging, dashboard creation, and generated result actions run in the formal host. Candidate preview
-cannot execute these report writes.
-
-## Scheduled task creation from a session
-
-Prefer the nested schedules panel shown above. It already owns application/target choices, frequency control, validation, create operation, cancellation, and the created-object receipt. The parent supplies only session-derived `initialValues` and observes `createdTask` / `createCancelled`. After `createdTask`, return to the conversation or select the created task according to the application's own navigation rule.
-
-Use a standalone `ObjectForm` only when the page needs a materially different creation flow. In that case bind `platform:Trigger.createForm` and the `triggers.create` operation explicitly; do not copy the schedules panel's form logic into panel code.
+只有页面需要明显不同的新建流程时，才单独使用 `ObjectForm`。此时显式绑定 `platform:Trigger.createForm` 与 `triggers.create` 操作；不要把定时任务面板的表单逻辑抄进面板代码。

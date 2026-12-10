@@ -2,7 +2,7 @@ package io.ontomato.dataengine.migration;
 
 import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.BusinessConfigService;
-import io.ontomato.dataengine.service.DomainSvc;
+import io.ontomato.dataengine.service.impl.DomainSvcImpl;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class DomainConfigurationInitialization implements DataEngineMigration {
 
-    private final DomainSvc domains;
+    private final DomainSvcImpl domains;
     private final AdminService ontology;
     private final BusinessConfigService businessConfig;
 

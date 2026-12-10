@@ -16,7 +16,7 @@ const code = (text) => [...text.matchAll(/```python\r?\n([\s\S]*?)```/g)].map((m
 for (const entry of entries) {
   test(`Chinese ${entry} keeps the public template contract`, () => {
     const english = readFileSync(resolve(repoRoot, "packages/data-engine-core", promptRoot, "en", entry), "utf8");
-    const chinese = readFileSync(resolve(repoRoot, "packages/data-engine-enterprise", promptRoot, "zh", entry), "utf8");
+    const chinese = readFileSync(resolve(repoRoot, "packages/data-engine-core", promptRoot, "zh", entry), "utf8");
     assert.deepEqual(placeholders(chinese), placeholders(english), "Template placeholders must stay aligned");
     assert.deepEqual(code(chinese), code(english), "Protocol examples must stay byte-identical");
   });

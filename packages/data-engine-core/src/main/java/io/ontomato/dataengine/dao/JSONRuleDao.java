@@ -12,6 +12,7 @@ import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSONWriter.Feature;
 
 import io.ontomato.dataengine.service.OntologyModelService;
+import io.ontomato.dataengine.util.DslUtil;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 
@@ -140,5 +141,17 @@ public class JSONRuleDao {
 		Map<String, Object> jsonRule = JSONObject.parseObject(content);
 		if (jsonRule != null) OntologyModelService.normalizeRuleAttributeTypes(jsonRule, false);
 		return jsonRule;
+	}
+
+	/**
+	 * The domain's ontomap as data adapters receive it ({@link DslUtil#adapterView}): the one entry through which
+	 * code that hands class definitions to an adapter reads a domain's model.
+	 */
+	public Map<String, Object> adapterView(String domainId) {
+		Map<String, Object> jsonRule = query(domainId);
+		if (jsonRule == null) {
+			throw new IllegalStateException("Ontology rule is not initialized for domain " + domainId);
+		}
+		return DslUtil.adapterView(jsonRule);
 	}
 }

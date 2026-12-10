@@ -1,64 +1,66 @@
-name: ${COMPOSE_PROJECT_NAME:-data-agent-v4}
+name: ${COMPOSE_PROJECT_NAME:-ontoplato}
 
 # Final runnable images. Build and publish before deployment.
 
 x-database-environment: &database-environment
   POSTGRES_HOST: postgres
   POSTGRES_PORT: "5432"
-  POSTGRES_USER: data_agent
-  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD 未设置}
+  POSTGRES_USER: ${POSTGRES_USER:-ontoplato}
+  POSTGRES_DB: ${POSTGRES_DB:-ontoplato}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is not set}
 
 services:
   postgres:
-    container_name: ${POSTGRES_CONTAINER_NAME:-data-agent-postgres-v4}
     image: ${POSTGRES_IMAGE:-pgvector/pgvector:pg18}
     platform: linux/${ARCH:?ARCH not set}
     pull_policy: missing
     restart: unless-stopped
-    # 宿主端口由升级脚本选空闲端口写入 .env：旧 3.1 PostgreSQL 升级后仍运行并占着原端口；只绑本机。
+    # Bind PostgreSQL to loopback only; change POSTGRES_PORT in .env when running multiple stacks on one host.
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     environment:
-      POSTGRES_DB: data_agent
-      POSTGRES_USER: data_agent
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD 未设置}
+      POSTGRES_DB: ${POSTGRES_DB:-ontoplato}
+      POSTGRES_USER: ${POSTGRES_USER:-ontoplato}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is not set}
+      DATA_ENGINE_DB: ${DATA_ENGINE_DB:-ontoplato_engine}
       TZ: ${TZ:-Asia/Shanghai}
     volumes:
       - postgres18_data:/var/lib/postgresql
-      # 仅在空数据卷首次初始化时执行：创建后端库 datarag；POSTGRES_DB 由镜像入口创建。
-      - ./initdb.sql:/docker-entrypoint-initdb.d/create-databases.sql:ro
+      # Runs only on first initialization of an empty volume to create DATA_ENGINE_DB;
+      # POSTGRES_DB is created by the official PostgreSQL entrypoint.
+      - ./initdb.sh:/docker-entrypoint-initdb.d/create-databases.sh:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U data_agent -d data_agent"]
+      test: ["CMD-SHELL", 'pg_isready -h 127.0.0.1 -U "$${POSTGRES_USER:-ontoplato}" -d "$${POSTGRES_DB:-ontoplato}"']
       interval: 5s
       timeout: 5s
       retries: 10
     networks:
-      - data-agent-network
+      - ontoplato-network
 
-  datarag:
-    container_name: ${DATARAG_CONTAINER_NAME:-datarag-v4}
-    image: ${DATA_ENGINE_IMAGE:-${IMAGE_REGISTRY:-ghcr.io/ontomato-ai}/ontoplato-data-engine:${ONTOMATO_VERSION:?ONTOMATO_VERSION 未设置}}
+  data-engine:
+    image: ${DATA_ENGINE_IMAGE:-${IMAGE_REGISTRY:-ghcr.io/ontomato-ai}/ontoplato-data-engine:${ONTOMATO_VERSION:?ONTOMATO_VERSION is not set}}
     platform: linux/${ARCH:?ARCH not set}
     pull_policy: missing
     restart: unless-stopped
-    # 共用 .env；保留未设置与空串的区别，容器内部地址在此固定。
+    # Share .env while keeping unset vs. empty distinctions; internal service URLs are fixed below.
     env_file:
       - .env
     environment:
       ONTOPRAXIS_BASE_URL: http://praxis:18600
       ONTOPRAXIS_ADMIN_TOKEN: ${PRAXIS_ADMIN_TOKEN:-}
       AGENT_RUNTIME_URL: http://agent-runtime:3001
-      WORKBENCH_INTERNAL_URL: http://data-agent:3000
+      WORKBENCH_INTERNAL_URL: http://workbench:3000
       AGENT_RUNTIME_ONTOLOGY_TOKEN: ${AGENT_RUNTIME_ONTOLOGY_TOKEN:?Run the deployment configuration preparation first}
       ONTOMATO_QUERY_SERVICE_TOKEN: ${ONTOMATO_QUERY_SERVICE_TOKEN:?Run the deployment configuration preparation first}
       ONTOMATO_QUERY_SIGNING_KEY: ${ONTOMATO_QUERY_SIGNING_KEY:?Run the deployment configuration preparation first}
       ONTOMATO_CASE_SIGNING_KEY: ${ONTOMATO_CASE_SIGNING_KEY:?Run the deployment configuration preparation first}
       SA_TOKEN_JWT_SECRET: ${SA_TOKEN_JWT_SECRET:?Run the deployment configuration preparation first}
       ONTOMATO_AUTH_SALT: ${ONTOMATO_AUTH_SALT:?Run the deployment configuration preparation first}
-      ONTOMATO_QUERY_CALLBACK_URL: http://datarag:18087
+      ONTOMATO_QUERY_CALLBACK_URL: http://data-engine:18087
       ONTOMATO_SKILLS_DIR: /app/skills
       PUBLIC_BASE_PATH: ${PUBLIC_BASE_PATH:-}
-      NODE_ID: ${NODE_ID:-datarag}
+      NODE_ID: ${NODE_ID:-data-engine}
+      DATA_ENGINE_DB: ${DATA_ENGINE_DB:-ontoplato_engine}
       <<: *database-environment
       TZ: ${TZ:-Asia/Shanghai}
     volumes:
@@ -69,22 +71,22 @@ services:
         max-size: "50m"
         max-file: "5"
     healthcheck:
-      # 专用就绪接口 /health（免登录且免授权码），只证明 HTTP 就绪，不代表授权通过。
+      # Dedicated unauthenticated /health endpoint verifies HTTP readiness only.
       test: ["CMD-SHELL", "curl -fsS --max-time 3 http://127.0.0.1:18087/health | grep -q '\"success\":true'"]
       interval: 10s
       timeout: 5s
       retries: 5
-      # 启动宽限期：这段时间内检查失败不计数，检查一通过就算健康；慢机器或首次初始化空库时，
-      # 后端就绪可能超过 retries × interval（约 50 秒），没有宽限期会被判为不健康，前端随之起不来。
+      # Startup grace period: failed checks are ignored until ready or expired so first-time
+      # schema initialization on slower hosts does not mark data-engine unhealthy prematurely.
       start_period: 120s
     depends_on:
       postgres:
         condition: service_healthy
     networks:
-      - data-agent-network
+      - ontoplato-network
 
   agent-runtime:
-    image: ${AGENT_RUNTIME_IMAGE:-${IMAGE_REGISTRY:-ghcr.io/ontomato-ai}/ontoplato-agent-runtime:${ONTOMATO_VERSION:?ONTOMATO_VERSION 未设置}}
+    image: ${AGENT_RUNTIME_IMAGE:-${IMAGE_REGISTRY:-ghcr.io/ontomato-ai}/ontoplato-agent-runtime:${ONTOMATO_VERSION:?ONTOMATO_VERSION is not set}}
     platform: linux/${ARCH:?ARCH not set}
     pull_policy: missing
     restart: unless-stopped
@@ -94,10 +96,10 @@ services:
       - ${AGENT_RUNTIME_LSM:-no-new-privileges=true}
     environment:
       <<: *database-environment
-      AGENT_RUNTIME_DATABASE: data_agent
+      AGENT_RUNTIME_DATABASE: ${AGENT_RUNTIME_DATABASE:-${POSTGRES_DB:-ontoplato}}
       AGENT_RUNTIME_SCHEMA: agent_runtime
       AGENT_RUNTIME_HOSTS: '[{"id":"workbench","token":"${AGENT_RUNTIME_SERVICE_TOKEN:?Run the deployment configuration preparation first}","providers":["platform"],"publishProviders":["platform"],"domainSkills":true},{"id":"ontology","token":"${AGENT_RUNTIME_ONTOLOGY_TOKEN:?Run the deployment configuration preparation first}","providers":["platform"],"publishProviders":["platform"],"domainHistory":true,"channelGateway":true}]'
-      AGENT_CHANNEL_PROVIDERS: '[{"id":"workbench","hostId":"workbench","url":"http://data-agent:3000/internal/agent-channel","token":"${ONTOMATO_QUERY_SERVICE_TOKEN:?Run the deployment configuration preparation first}"},{"id":"observe","hostId":"workbench","url":"http://data-agent:3000/internal/agent-channel","token":"${ONTOMATO_QUERY_SERVICE_TOKEN:?Run the deployment configuration preparation first}"},{"id":"ontology","hostId":"ontology","url":"http://datarag:18087/platform/agent-channel","token":"${ONTOMATO_QUERY_SERVICE_TOKEN:?Run the deployment configuration preparation first}"}]'
+      AGENT_CHANNEL_PROVIDERS: '[{"id":"workbench","hostId":"workbench","url":"http://workbench:3000/internal/agent-channel","token":"${ONTOMATO_QUERY_SERVICE_TOKEN:?Run the deployment configuration preparation first}"},{"id":"ontology","hostId":"ontology","url":"http://data-engine:18087/platform/agent-channel","token":"${ONTOMATO_QUERY_SERVICE_TOKEN:?Run the deployment configuration preparation first}"}]'
       LLM_BASE_URL: ${LLM_BASE_URL:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_MODEL: ${LLM_MODEL:-}
@@ -119,11 +121,10 @@ services:
       postgres:
         condition: service_healthy
     networks:
-      - data-agent-network
+      - ontoplato-network
 
-  data-agent:
-    container_name: ${APP_CONTAINER_NAME:-data-agent-app-v4}
-    image: ${WORKBENCH_IMAGE:-${IMAGE_REGISTRY:-ghcr.io/ontomato-ai}/ontoplato-workbench:${ONTOMATO_VERSION:?ONTOMATO_VERSION 未设置}}
+  workbench:
+    image: ${WORKBENCH_IMAGE:-${IMAGE_REGISTRY:-ghcr.io/ontomato-ai}/ontoplato-workbench:${ONTOMATO_VERSION:?ONTOMATO_VERSION is not set}}
     platform: linux/${ARCH:?ARCH not set}
     pull_policy: missing
     restart: unless-stopped
@@ -132,14 +133,15 @@ services:
     environment:
       <<: *database-environment
       PUBLIC_BASE_PATH: ${PUBLIC_BASE_PATH:-}
-      DATA_QUERY_BASE_URL: http://datarag:18087
+      DATA_QUERY_BASE_URL: http://data-engine:18087
       AGENT_RUNTIME_URL: http://agent-runtime:3001
       AGENT_RUNTIME_SERVICE_TOKEN: ${AGENT_RUNTIME_SERVICE_TOKEN:?Run the deployment configuration preparation first}
       ONTOMATO_QUERY_SERVICE_TOKEN: ${ONTOMATO_QUERY_SERVICE_TOKEN:?Run the deployment configuration preparation first}
-      AGENT_RUNTIME_CALLBACK_URL: http://data-agent:3000
+      AGENT_RUNTIME_CALLBACK_URL: http://workbench:3000
+      WORKBENCH_INTERNAL_URL: http://127.0.0.1:3000
       ONTOMATO_SKILLS_DIR: /app/skills
       PRAXIS_UPSTREAM: http://praxis:18600
-      # 容器内固定监听 3000，覆盖 .env 的 PORT；PORT 只决定上面的宿主端口。
+      # Always listen on port 3000 inside the container; PORT in .env controls the published gateway port.
       PORT: "3000"
       ONTOLOGY_INITIAL_ROUTE: ${ONTOLOGY_INITIAL_ROUTE:-}
       NODE_ENV: production
@@ -147,6 +149,13 @@ services:
     shm_size: "1gb"
     volumes:
       - ./frontend_data:/app/data
+    healthcheck:
+      # Dedicated unauthenticated /api/health endpoint verifies HTTP readiness after startup completes.
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health',{signal:AbortSignal.timeout(4000)}).then(async r=>{if(!r.ok)process.exit(1);const b=await r.json();if(b?.status!=='ok'||typeof b?.build?.version!=='string'||!b.build.version.trim())process.exit(1);process.exit(0)}).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
     logging:
       driver: json-file
       options:
@@ -157,33 +166,30 @@ services:
         condition: service_healthy
       postgres:
         condition: service_healthy
-      datarag:
+      data-engine:
         condition: service_healthy
     networks:
-      - data-agent-network
+      - ontoplato-network
 
   praxis:
     profiles: [praxis]
-    image: ${PRAXIS_IMAGE:-${IMAGE_REGISTRY:-ghcr.io/ontomato-ai}/ontoplato-praxis:${ONTOMATO_VERSION:?ONTOMATO_VERSION 未设置}}
+    image: ${PRAXIS_IMAGE:-${IMAGE_REGISTRY:-ghcr.io/ontomato-ai}/ontoplato-praxis:${ONTOMATO_VERSION:?ONTOMATO_VERSION is not set}}
     platform: linux/${ARCH:?ARCH not set}
     pull_policy: missing
     restart: unless-stopped
     expose:
       - "18600"
     environment:
-      POSTGRES_USER: data_agent
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD 未设置}
+      <<: *database-environment
       ONTOPRAXIS_HOST: 0.0.0.0
       ONTOMATO_BASE_URL: http://gateway${PUBLIC_BASE_PATH:-}
+      ONTOMATO_LANGUAGE: ${PRAXIS_LANGUAGE:-zh-CN}
+      DATA_QUERY_BASE_URL: http://data-engine:18087
       ONTOPRAXIS_ADMIN_TOKEN: ${PRAXIS_ADMIN_TOKEN:-}
       ONTOPRAXIS_SECRET_KEY: ${PRAXIS_SECRET_KEY:-}
       ONTOMATO_CASE_SIGNING_KEY: ${ONTOMATO_CASE_SIGNING_KEY:?Run the deployment configuration preparation first}
       ONTOPRAXIS_DOMAIN_REFRESH_MS: ${PRAXIS_DOMAIN_REFRESH_MS:-3000}
       ONTOMATO_DOMAIN_ID: ${PRAXIS_DOMAIN_ID:-}
-      ONTOMATO_LOGIN_CODE: ${PRAXIS_LOGIN_CODE:-}
-      ONTOMATO_PASSWORD: ${PRAXIS_PASSWORD:-}
-      ONTOMATO_PRINCIPAL_CREDENTIALS: ${PRAXIS_PRINCIPAL_CREDENTIALS:-}
-      ONTOMATO_EXECUTOR_FALLBACK: ${PRAXIS_EXECUTOR_FALLBACK:-deny}
       ONTOPRAXIS_READER_PASSWORD: ${PRAXIS_READER_PASSWORD:-}
       ONTOPRAXIS_READER_ROLE: ${PRAXIS_READER_ROLE:-ontopraxis_reader}
     healthcheck:
@@ -201,10 +207,10 @@ services:
         max-size: "50m"
         max-file: "5"
     networks:
-      - data-agent-network
+      - ontoplato-network
 
   gateway:
-    image: ${GATEWAY_IMAGE:-${IMAGE_REGISTRY:-ghcr.io/ontomato-ai}/ontoplato-gateway:${ONTOMATO_VERSION:?ONTOMATO_VERSION 未设置}}
+    image: ${GATEWAY_IMAGE:-${IMAGE_REGISTRY:-ghcr.io/ontomato-ai}/ontoplato-gateway:${ONTOMATO_VERSION:?ONTOMATO_VERSION is not set}}
     platform: linux/${ARCH:?ARCH not set}
     pull_policy: missing
     restart: unless-stopped
@@ -215,21 +221,22 @@ services:
     ports:
       - "${PORT:-3000}:80"
     environment:
-      WORKBENCH_UPSTREAM: data-agent:3000
+      WORKBENCH_UPSTREAM: workbench:3000
+      JAVA_UPSTREAM: data-engine:18087
       LEGACY_API_PREFIX: data-agent
       PUBLIC_BASE_PATH: ${PUBLIC_BASE_PATH:-}
       TRUSTED_PROXY_CIDR: ${TRUSTED_PROXY_CIDR:-127.0.0.1/32}
     depends_on:
-      data-agent:
-        condition: service_started
-      datarag:
+      workbench:
+        condition: service_healthy
+      data-engine:
         condition: service_healthy
     networks:
-      - data-agent-network
+      - ontoplato-network
 
 volumes:
   postgres18_data:
 
 networks:
-  data-agent-network:
+  ontoplato-network:
     driver: bridge

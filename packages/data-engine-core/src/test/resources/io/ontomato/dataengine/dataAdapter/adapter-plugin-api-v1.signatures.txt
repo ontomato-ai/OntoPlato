@@ -1,4 +1,11 @@
 # Pinned public contract signatures for DataAdapterPluginApi.VERSION = 1
+io.ontomato.dataengine.dataAdapter.ClassNameRejection | CTOR | public (java.lang.String, java.util.List<java.lang.String>)
+io.ontomato.dataengine.dataAdapter.ClassNameRejection | FIELD | public static final io.ontomato.dataengine.dataAdapter.ClassNameRejection IDENTIFIER
+io.ontomato.dataengine.dataAdapter.ClassNameRejection | METHOD | public final boolean equals(java.lang.Object)
+io.ontomato.dataengine.dataAdapter.ClassNameRejection | METHOD | public final int hashCode()
+io.ontomato.dataengine.dataAdapter.ClassNameRejection | METHOD | public final java.lang.String toString()
+io.ontomato.dataengine.dataAdapter.ClassNameRejection | METHOD | public java.lang.String messageKey()
+io.ontomato.dataengine.dataAdapter.ClassNameRejection | METHOD | public java.util.List<java.lang.String> values()
 io.ontomato.dataengine.dataAdapter.ConfigurationProblem | CTOR | public (java.lang.String, java.lang.String)
 io.ontomato.dataengine.dataAdapter.ConfigurationProblem | METHOD | public final boolean equals(java.lang.Object)
 io.ontomato.dataengine.dataAdapter.ConfigurationProblem | METHOD | public final int hashCode()
@@ -23,12 +30,13 @@ io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public abstract void d
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public abstract void insertObjects(java.lang.String, java.util.Map<java.lang.String, java.lang.Object>, com.alibaba.fastjson2.JSONArray) throws java.lang.Exception
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public abstract void truncateNamespace(java.lang.String)
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public abstract void updateObjects(java.lang.String, java.util.Map<java.lang.String, java.lang.Object>, com.alibaba.fastjson2.JSONObject, com.alibaba.fastjson2.JSONObject) throws java.lang.Exception
-io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public abstract void validateClassNameFormat(java.lang.String) throws java.lang.Exception
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public abstract void validatePrimaryKeyName(java.lang.String) throws java.lang.Exception
+io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public boolean handlesTextCondition()
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public boolean requiresSandboxEdgeResource(io.ontomato.dataengine.dataAdapter.OntologyRelation)
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public boolean supportsSandbox()
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public boolean supportsSandbox(java.util.List<java.lang.String>)
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public boolean supportsSandboxRelationship(java.lang.String)
+io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public boolean supportsTimeseriesCondition()
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public boolean supportsWriteActions()
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public boolean timeConditionsAsEpochMillis()
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public com.alibaba.fastjson2.JSONObject createRecordedClass(java.lang.String, java.util.Map<java.lang.String, java.lang.Object>)
@@ -42,6 +50,7 @@ io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public java.lang.Strin
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public java.util.List<com.alibaba.fastjson2.JSONObject> listSandboxArtifacts(java.lang.String)
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public java.util.List<io.ontomato.dataengine.dataAdapter.ConfigurationProblem> validateOntoMap(java.util.Map<java.lang.String, java.lang.Object>)
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public java.util.Map<java.lang.String, java.lang.Object> query(com.alibaba.fastjson2.JSONObject, java.lang.String, java.lang.String, io.ontomato.dataengine.dao.VectorResourceDao, io.ontomato.dataengine.config.DataRagConfig, io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission) throws java.lang.Exception
+io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public java.util.Optional<io.ontomato.dataengine.dataAdapter.ClassNameRejection> rejectClassName(java.lang.String)
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public java.util.TimeZone timeConditionZone()
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public void createNamespace(java.lang.String, java.util.List<java.lang.String>)
 io.ontomato.dataengine.dataAdapter.DataAdapter | METHOD | public void createRecordedNamespaces(java.lang.String, java.util.List<java.lang.String>, java.util.function.Consumer<com.alibaba.fastjson2.JSONObject>)

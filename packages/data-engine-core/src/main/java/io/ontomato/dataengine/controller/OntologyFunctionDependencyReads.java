@@ -12,7 +12,7 @@ import io.ontomato.dataengine.service.OntologyNeighborFacts.Link;
 import io.ontomato.dataengine.service.OntologyNeighborFacts.Name;
 import io.ontomato.dataengine.service.authorization.ActionAuthorization;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
-import io.ontomato.dataengine.service.authorization.AuthorizationStore;
+import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
 import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess;
@@ -78,7 +78,7 @@ class OntologyFunctionDependencyReads {
     }
 
     @Bean
-    WorkbenchPanelRead ontologyPolicyGrantActionNames(AuthorizationStore store) {
+    WorkbenchPanelRead ontologyPolicyGrantActionNames(JdbcAuthorizationStore store) {
         return new WorkbenchPanelRead(ONTOLOGY, "policyGrantActionNames", (subject, parameters) -> {
             var scope = OntologyNeighborScope.parse(parameters, POLICY, ACTION);
             if (!scope.outgoing())

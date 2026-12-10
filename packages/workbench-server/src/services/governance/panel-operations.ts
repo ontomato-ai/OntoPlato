@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { runtimeJsonObjectSchema, type RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
 import type { PanelOperationOutcome } from "@ontomato/contracts/panel-agent";
-import { panelFormTargetSchema } from "@ontomato/contracts/panel-manifest";
+import { panelFormTargetSchema, panelObjectIdentitySchema, type PanelObjectIdentity } from "@ontomato/contracts/panel-manifest";
 import { panelFormSaveInputSchema } from "@ontomato/contracts/panel-projection";
 import {
   ADD_ORG_UNIT_MEMBER,
@@ -11,9 +11,9 @@ import {
   DELETE_ORG_GRANT,
   DELETE_ORG_POSITION,
   DELETE_ORG_UNIT,
+  DELETE_PERMISSION_ATTRIBUTE,
   DELETE_PERMISSION_POLICY,
   DELETE_ROLE,
-  GENERATE_USER_API_KEY,
   GRANT_MEMBER_ACCESS,
   GRANT_POLICY_ENTRIES,
   REVOKE_POLICY_ENTRIES,
@@ -26,11 +26,11 @@ import {
   ORG_MEMBERSHIP,
   ORG_POSITION,
   ORG_UNIT,
+  PERMISSION_ATTRIBUTE,
   PERMISSION_POLICY,
   PREVIEW_POLICY_ENTRY_GRANT,
   PREVIEW_POLICY_ENTRY_REVOKE,
   READ_MEMBER_ACCESS_CONTEXT,
-  REGENERATE_USER_API_KEY,
   REMOVE_ORG_MEMBERSHIP,
   REMOVE_ROLE_MEMBERS,
   REMOVE_ROLE_POLICIES,
@@ -68,6 +68,7 @@ import {
   type DataQueryOperationHost as Host,
 } from "../product-panels/data-query-operations";
 import { readyPayload } from "../product-panels/registered-data-read";
+import { objectDecisionSchema, type Decision } from "../product-governance/authorization";
 import { readMemberAccessContext } from "./panel-reads";
 import { loadPolicyWorkbenchCatalog } from "./policy-catalog";
 import {
@@ -92,7 +93,7 @@ import {
 } from "./policy-access";
 
 /*
- * Enterprise governance owners as panel server operations: form saves, destructive/impactful actions with confirmation
+ * Governance owners as panel server operations: form saves, destructive/impactful actions with confirmation
  * inspection, permission-matrix writes, and organization membership/position/grant mutations. Every write posts through
  * the data-query governance owner, preserving coded refusals, field errors, and unavailability reasons in the caller's
  * locale.
@@ -112,6 +113,22 @@ const policyUsageSchema = z.object({
   verbLabels: z.record(z.string(), z.string()),
 }).strict();
 const jsonReadResultSchema = z.object({ kind: z.literal("json"), value: runtimeJsonObjectSchema });
+/** The organization unit a membership or position write belongs to, as the owner's answer names it. */
+const ownerOrgUnitSchema = z.object({ orgId: z.string().min(1) }).passthrough();
+const ownerOrgUnit = (data: unknown) => ({ objectType: ORG_UNIT, primaryKey: ownerOrgUnitSchema.parse(data).orgId });
+/** The unit or position holding a grant, as the owner's answer names it. */
+const ownerGrantRecipientSchema = z.object({ recipient: panelObjectIdentitySchema }).passthrough();
+/** The objects of one type a relation write links or unlinks; each one's own record changes with it. */
+const identities = (objectType: string, primaryKeys: readonly string[]) =>
+  primaryKeys.map(primaryKey => ({ objectType, primaryKey }));
+const ownerChangedIds = z.array(z.string().min(1));
+/** The roles a user save joined or left, as the owner's answer names them. */
+const ownerUserRolesSchema = z.object({ changedRoleIds: ownerChangedIds }).passthrough();
+/** The members and policies a role save gained or lost, as the owner's answer names them. */
+const ownerRoleRelationsSchema = z.object({ changedUserIds: ownerChangedIds, changedPolicyIds: ownerChangedIds }).passthrough();
+/** Position rows show their grant's roles and scopes, so lists of positions follow a position's grant. */
+const grantTypes = (recipient: PanelObjectIdentity) =>
+  [ORG_GRANT, ORG_UNIT, ...(recipient.objectType === ORG_POSITION ? [ORG_POSITION] : [])];
 
 async function readPolicyUsage(host: PanelOperationHost, policyId: string) {
   const envelope = await ownerPost(host, "/panel/governance/policies/usage", { id: policyId }, ownerEnvelopeSchema);
@@ -175,13 +192,6 @@ const addUserMemberInputSchema = z.object({
   loginCode: z.string().min(1).optional(),
   roleIds: z.array(z.string().min(1)).optional(),
 }).strict();
-
-const apiKeyResultSchema = z.object({
-  id: z.string().min(1),
-  loginCode: z.string(),
-  userName: z.string(),
-}).strict();
-const ownerApiKeyResultSchema = apiKeyResultSchema.extend({ apiKey: z.string().min(1) });
 
 const issueApiKeyBatchInputSchema = z.object({
   scope: z.enum(["all", "selected"]),
@@ -307,17 +317,36 @@ function simpleTargetImpact(
   };
 }
 
+const deleteOrgUnitImpactSchema = z.object({
+  descendantCount: z.number().int().nonnegative(),
+  memberCount: z.number().int().nonnegative(),
+  positionCount: z.number().int().nonnegative(),
+  grantCount: z.number().int().nonnegative(),
+  sharedScopeCount: z.number().int().nonnegative(),
+}).passthrough();
+
 const deleteOrgUnitImpact: PanelImpactInspector = {
   handlerRef: `${DELETE_ORG_UNIT}.inspect-impact`,
   async inspect(host, calls) {
     const target = calls[0]!.target as PanelRecordTarget;
     const label = await governanceTargetLabel(host, target, "/panel/governance/org-units/record", "ORG_UNIT_UNAVAILABLE");
     const envelope = await ownerPost(host, "/panel/governance/org-units/delete/inspect", { id: target.primaryKey }, ownerEnvelopeSchema);
-    const memberCount = envelope.success && typeof (envelope.data as { memberCount?: unknown })?.memberCount === "number"
-      ? (envelope.data as { memberCount: number }).memberCount
-      : 0;
+    if (!envelope.success) {
+      throw new HttpError(
+        502,
+        envelope.message ?? "The owner could not inspect organization deletion impact",
+        "ORG_UNIT_DELETE_INSPECT_FAILED",
+      );
+    }
+    const impact = deleteOrgUnitImpactSchema.parse(envelope.data);
     return {
-      summary: tForLocale(host.locale, "panels.confirmation.deleteOrgUnitImpact", { memberCount }),
+      summary: tForLocale(host.locale, "panels.confirmation.deleteOrgUnitImpact", {
+        descendantCount: impact.descendantCount,
+        memberCount: impact.memberCount,
+        positionCount: impact.positionCount,
+        grantCount: impact.grantCount,
+        sharedScopeCount: impact.sharedScopeCount,
+      }),
       objects: [{ target: { objectType: target.objectType, primaryKey: target.primaryKey }, label }],
       total: 1,
     };
@@ -400,12 +429,13 @@ async function postAction(
   return onSuccess(runtimeJsonObjectSchema.parse(envelope.data));
 }
 
-async function writeRoleRelation(
+async function writeRoleRelation<T extends Record<string, unknown>>(
   host: Host,
   path: string,
   target: PanelOperationTarget,
   input: Record<string, unknown>,
-  inputSchema: z.ZodType<Record<string, unknown>>,
+  inputSchema: z.ZodType<T>,
+  related: (ids: T) => PanelObjectIdentity[],
   failureCode: string,
   fallbackMessage: string,
 ): Promise<SinglePanelOperationOutcome> {
@@ -422,17 +452,22 @@ async function writeRoleRelation(
       return {
         kind: "success",
         data: parsed,
-        affected: affected(ROLE, target.primaryKey, [ROLE, USER, PERMISSION_POLICY]),
+        // The users or policies linked or unlinked show the role in their own records too.
+        affected: {
+          objects: [{ objectType: ROLE, primaryKey: target.primaryKey }, ...related(ids)],
+          objectTypes: [ROLE, USER, PERMISSION_POLICY],
+        },
       };
     },
   );
 }
 
-function roleRelationOperation(options: {
+function roleRelationOperation<T extends Record<string, unknown>>(options: {
   handlerRef: string;
   labelKey: string;
   path: string;
-  inputSchema: z.ZodType<Record<string, unknown>>;
+  inputSchema: z.ZodType<T>;
+  related: (ids: T) => PanelObjectIdentity[];
   resultSchema: z.ZodType<Record<string, unknown>>;
 }) {
   return {
@@ -457,12 +492,28 @@ function roleRelationOperation(options: {
         target,
         input,
         options.inputSchema,
+        options.related,
         "ROLE_RELATION_WRITE_FAILED",
         "The owner could not update the role assignments",
       );
     },
   };
 }
+
+/**
+ * Defining derived user attributes needs the management operation and the owner's own rule (a domain administrator
+ * or a member with full data access); the owner answers both in one decision, shared by every target.
+ */
+const permissionAttributeDefineAvailability: PanelOperationAvailability<Decision> = {
+  shared: {
+    reads: [{ call: { type: PERMISSION_ATTRIBUTE, name: "defineAccess", parameters: {} } }],
+    facts: ([result]) => objectDecisionSchema.parse(readyPayload(result!).payload),
+  },
+  refuse: ({ shared }) => shared.allowed ? undefined : { reason: shared.reason },
+};
+
+/** A derived attribute feeds row rules and the member pages that show it, so both re-read after it changes. */
+const PERMISSION_ATTRIBUTE_DEPENDENTS = [PERMISSION_ATTRIBUTE, PERMISSION_POLICY, USER];
 
 async function removeWithAffected(
   host: Host,
@@ -495,62 +546,6 @@ async function removeUser(host: Host, target: PanelOperationTarget): Promise<Sin
   );
 }
 
-function issueUserApiKeyOperation(regenerate: boolean): PanelServerOperation {
-  const handlerRef = regenerate ? REGENERATE_USER_API_KEY : GENERATE_USER_API_KEY;
-  const labelKey = regenerate
-    ? "panels.governance.user.operations.regenerateApiKey"
-    : "panels.governance.user.operations.generateApiKey";
-  return {
-    handlerRef,
-    labelKey,
-    kind: "action",
-    binding: { kind: "PlatformOperation", id: handlerRef },
-    effect: "write",
-    batch: false,
-    targetType: USER,
-    targetSchema: objectTarget(USER),
-    inputSchema: emptyInputSchema,
-    resultSchema: apiKeyResultSchema,
-    targetInput: "user",
-    targetLabel: (host, target) => governanceTargetLabel(host, target, "/panel/governance/users/record", "USER_UNAVAILABLE"),
-    ...(regenerate && { inspectImpact: simpleTargetImpact(
-      `${handlerRef}.inspect-impact`,
-      "panels.confirmation.regenerateUserApiKeyImpact",
-      "/panel/governance/users/record",
-      "USER_UNAVAILABLE",
-    ) }),
-    availability: memberOperationRefusals(handlerRef),
-    async execute(host, target) {
-      const { primaryKey } = target as PanelRecordTarget;
-      return postAction(
-        host,
-        regenerate ? "/panel/governance/users/regenerate-api-key" : "/panel/governance/users/generate-api-key",
-        { id: primaryKey },
-        "USER_API_KEY_FAILED",
-        "The owner could not issue the API key",
-        data => {
-          const { apiKey, ...member } = ownerApiKeyResultSchema.parse(data);
-          const summaryKey = regenerate ? "panels.governance.user.apiKeyRegenerated" : "panels.governance.user.apiKeyGenerated";
-          return {
-            kind: "success",
-            data: member,
-            affected: affected(USER, primaryKey, [USER]),
-            secret: {
-              title: tForLocale(host.locale, labelKey),
-              summary: tForLocale(host.locale, summaryKey, { name: member.loginCode }),
-              items: [{
-                label: tForLocale(host.locale, "panels.governance.user.apiKeyLabel"),
-                value: apiKey,
-                hint: tForLocale(host.locale, "panels.governance.user.apiKeyHint"),
-              }],
-            },
-          };
-        },
-      );
-    },
-  };
-}
-
 export const governanceServerOperations = [
   // -------------------------------------------------------------------------
   // platform:User
@@ -570,7 +565,8 @@ export const governanceServerOperations = [
     draftInput: (input: Record<string, unknown>) => saveInputSchema.parse(input).values,
     create: true,
     execute(host: Host, target: PanelOperationTarget, input: Record<string, unknown>): Promise<SinglePanelOperationOutcome> {
-      return save(host, "/panel/governance/users/save", target, saveBody(target, input), "USER_SAVE_FAILED", USER, [USER, ROLE]);
+      return save(host, "/panel/governance/users/save", target, saveBody(target, input), "USER_SAVE_FAILED", USER, [USER, ROLE],
+        data => identities(ROLE, ownerUserRolesSchema.parse(data).changedRoleIds));
     },
   },
   {
@@ -673,13 +669,16 @@ export const governanceServerOperations = [
         data => {
           const parsed = runtimeJsonObjectSchema.parse(data);
           const saved = savedIdSchema.parse(parsed);
-          return { kind: "success", data: parsed, affected: affected(USER, saved.id, [USER, ROLE]) };
+          return {
+            kind: "success",
+            data: parsed,
+            // The roles the account joins show it among their members.
+            affected: { objects: [{ objectType: USER, primaryKey: saved.id }, ...identities(ROLE, body.roleIds ?? [])], objectTypes: [USER, ROLE] },
+          };
         },
       );
     },
   },
-  issueUserApiKeyOperation(false),
-  issueUserApiKeyOperation(true),
   {
     handlerRef: REVOKE_USER_API_KEY,
     labelKey: "panels.governance.user.operations.revokeApiKey",
@@ -709,7 +708,7 @@ export const governanceServerOperations = [
         "/panel/governance/users/revoke-api-key",
         { id: target.primaryKey },
         "USER_API_KEY_FAILED",
-        "The owner could not revoke the API key",
+        "The owner could not revoke the member's API keys",
         data => {
           const parsed = runtimeJsonObjectSchema.parse(data);
           savedIdSchema.parse(parsed);
@@ -836,6 +835,57 @@ export const governanceServerOperations = [
   },
 
   // -------------------------------------------------------------------------
+  // platform:PermissionAttribute
+  // -------------------------------------------------------------------------
+  {
+    handlerRef: `${PERMISSION_ATTRIBUTE}.save`,
+    labelKey: "panels.governance.permissionAttribute.operations.save",
+    kind: "form.save",
+    binding: { kind: "PlatformObjectType", id: PERMISSION_ATTRIBUTE },
+    effect: "write",
+    batch: false,
+    targetType: PERMISSION_ATTRIBUTE,
+    targetSchema: saveTarget(PERMISSION_ATTRIBUTE),
+    inputSchema: saveInputSchema,
+    resultSchema: savedIdSchema,
+    draftInput: (input: Record<string, unknown>) => saveInputSchema.parse(input).values,
+    create: true,
+    availability: permissionAttributeDefineAvailability,
+    execute(host: Host, target: PanelOperationTarget, input: Record<string, unknown>): Promise<SinglePanelOperationOutcome> {
+      return save(host, "/panel/governance/permission-attributes/save", target, saveBody(target, input),
+        "PERMISSION_ATTRIBUTE_SAVE_FAILED", PERMISSION_ATTRIBUTE, PERMISSION_ATTRIBUTE_DEPENDENTS);
+    },
+  },
+  {
+    handlerRef: DELETE_PERMISSION_ATTRIBUTE,
+    labelKey: "panels.governance.permissionAttribute.operations.delete",
+    kind: "action",
+    binding: { kind: "PlatformOperation", id: DELETE_PERMISSION_ATTRIBUTE },
+    effect: "write",
+    batch: false,
+    targetType: PERMISSION_ATTRIBUTE,
+    targetSchema: objectTarget(PERMISSION_ATTRIBUTE),
+    inputSchema: emptyInputSchema,
+    resultSchema: emptyResultSchema,
+    targetInput: "attribute",
+    targetLabel: (host: Host, target: PanelRecordTarget) => governanceTargetLabel(host, target,
+      "/panel/governance/permission-attributes/record", "PERMISSION_ATTRIBUTE_UNAVAILABLE"),
+    done: (host, name) => tForLocale(host.locale, "panels.governance.permissionAttribute.deleted", { name }),
+    inspectImpact: simpleTargetImpact(
+      `${DELETE_PERMISSION_ATTRIBUTE}.inspect-impact`,
+      "panels.confirmation.deletePermissionAttributeImpact",
+      "/panel/governance/permission-attributes/record",
+      "PERMISSION_ATTRIBUTE_UNAVAILABLE",
+    ),
+    availability: permissionAttributeDefineAvailability,
+    async execute(host: Host, target: PanelOperationTarget): Promise<SinglePanelOperationOutcome> {
+      if (target.kind !== "object") throw new Error("Delete acts on a selected user attribute");
+      return removeWithAffected(host, "/panel/governance/permission-attributes/delete", target,
+        "PERMISSION_ATTRIBUTE_DELETE_FAILED", PERMISSION_ATTRIBUTE_DEPENDENTS);
+    },
+  },
+
+  // -------------------------------------------------------------------------
   // platform:Role
   // -------------------------------------------------------------------------
   {
@@ -853,7 +903,11 @@ export const governanceServerOperations = [
 
     create: true,
     execute(host: Host, target: PanelOperationTarget, input: Record<string, unknown>): Promise<SinglePanelOperationOutcome> {
-      return save(host, "/panel/governance/roles/save", target, saveBody(target, input), "ROLE_SAVE_FAILED", ROLE, [ROLE, USER, ORG_GRANT]);
+      return save(host, "/panel/governance/roles/save", target, saveBody(target, input), "ROLE_SAVE_FAILED", ROLE,
+        [ROLE, USER, ORG_GRANT, PERMISSION_POLICY], data => {
+          const { changedUserIds, changedPolicyIds } = ownerRoleRelationsSchema.parse(data);
+          return [...identities(USER, changedUserIds), ...identities(PERMISSION_POLICY, changedPolicyIds)];
+        });
     },
   },
   {
@@ -889,6 +943,7 @@ export const governanceServerOperations = [
     labelKey: "panels.governance.role.operations.addMembers",
     path: "/panel/governance/roles/add-members",
     inputSchema: roleMembersInputSchema,
+    related: ({ userIds }) => identities(USER, userIds),
     resultSchema: savedIdSchema,
   }),
   roleRelationOperation({
@@ -896,6 +951,7 @@ export const governanceServerOperations = [
     labelKey: "panels.governance.role.operations.removeMembers",
     path: "/panel/governance/roles/remove-members",
     inputSchema: roleMembersInputSchema,
+    related: ({ userIds }) => identities(USER, userIds),
     resultSchema: savedIdSchema,
   }),
   roleRelationOperation({
@@ -903,6 +959,7 @@ export const governanceServerOperations = [
     labelKey: "panels.governance.role.operations.addPolicies",
     path: "/panel/governance/roles/add-policies",
     inputSchema: rolePoliciesInputSchema,
+    related: ({ policyIds }) => identities(PERMISSION_POLICY, policyIds),
     resultSchema: savedIdSchema,
   }),
   roleRelationOperation({
@@ -910,6 +967,7 @@ export const governanceServerOperations = [
     labelKey: "panels.governance.role.operations.removePolicies",
     path: "/panel/governance/roles/remove-policies",
     inputSchema: rolePoliciesInputSchema,
+    related: ({ policyIds }) => identities(PERMISSION_POLICY, policyIds),
     resultSchema: savedIdSchema,
   }),
 
@@ -1315,12 +1373,15 @@ export const governanceServerOperations = [
       if (!envelope.success) {
         return ownerWriteFailure(envelope, "ORG_MEMBERSHIP_REMOVE_FAILED", "The owner could not remove the member from the organization unit");
       }
+      const membership = { objectType: ORG_MEMBERSHIP, primaryKey: target.primaryKey };
       return {
         kind: "success",
         data: {},
+        // The unit's own reads (member count, members, position holders) lose the member too.
         affected: {
-          ...affected(ORG_MEMBERSHIP, target.primaryKey, [ORG_MEMBERSHIP, ORG_UNIT, ORG_POSITION, ORG_GRANT]),
-          removed: [{ objectType: ORG_MEMBERSHIP, primaryKey: target.primaryKey }],
+          objects: [membership, ownerOrgUnit(envelope.data)],
+          objectTypes: [ORG_MEMBERSHIP, ORG_UNIT, ORG_POSITION, ORG_GRANT],
+          removed: [membership],
         },
       };
     },
@@ -1344,6 +1405,7 @@ export const governanceServerOperations = [
 
     create: true,
     execute(host: Host, target: PanelOperationTarget, input: Record<string, unknown>): Promise<SinglePanelOperationOutcome> {
+      // The unit's own reads (position count, positions, the positions its members hold) follow its positions.
       return save(
         host,
         "/panel/governance/org-positions/save",
@@ -1352,6 +1414,7 @@ export const governanceServerOperations = [
         "ORG_POSITION_SAVE_FAILED",
         ORG_POSITION,
         [ORG_POSITION, ORG_UNIT],
+        data => [ownerOrgUnit(data)],
       );
     },
   },
@@ -1378,12 +1441,15 @@ export const governanceServerOperations = [
       if (!envelope.success) {
         return ownerWriteFailure(envelope, "ORG_POSITION_DELETE_FAILED", "The owner could not delete the organization position");
       }
+      const position = { objectType: ORG_POSITION, primaryKey: target.primaryKey };
       return {
         kind: "success",
         data: {},
+        // The unit's own reads (position count, positions) lose the position too.
         affected: {
-          ...affected(ORG_POSITION, target.primaryKey, [ORG_POSITION, ORG_UNIT, ORG_GRANT]),
-          removed: [{ objectType: ORG_POSITION, primaryKey: target.primaryKey }],
+          objects: [position, ownerOrgUnit(envelope.data)],
+          objectTypes: [ORG_POSITION, ORG_UNIT, ORG_GRANT],
+          removed: [position],
         },
       };
     },
@@ -1413,7 +1479,9 @@ export const governanceServerOperations = [
       }
       const data = runtimeJsonObjectSchema.parse(envelope.data);
       const id = savedIdSchema.parse(data).id;
-      const base = affected(ORG_GRANT, id, [ORG_GRANT, ORG_UNIT]);
+      // The holder's own reads (its grant count, roles and scopes) follow its grant.
+      const { recipient } = ownerGrantRecipientSchema.parse(data);
+      const base = { objects: [{ objectType: ORG_GRANT, primaryKey: id }, recipient], objectTypes: grantTypes(recipient) };
       return {
         kind: "success",
         data,
@@ -1450,13 +1518,13 @@ export const governanceServerOperations = [
       if (!envelope.success) {
         return ownerWriteFailure(envelope, "ORG_GRANT_DELETE_FAILED", "The owner could not delete the organization grant");
       }
+      const grant = { objectType: ORG_GRANT, primaryKey: target.primaryKey };
+      const { recipient } = ownerGrantRecipientSchema.parse(envelope.data);
       return {
         kind: "success",
         data: {},
-        affected: {
-          ...affected(ORG_GRANT, target.primaryKey, [ORG_GRANT, ORG_UNIT]),
-          removed: [{ objectType: ORG_GRANT, primaryKey: target.primaryKey }],
-        },
+        // The holder's own reads (its grant count, roles and scopes) lose the grant too.
+        affected: { objects: [grant, recipient], objectTypes: grantTypes(recipient), removed: [grant] },
       };
     },
   },

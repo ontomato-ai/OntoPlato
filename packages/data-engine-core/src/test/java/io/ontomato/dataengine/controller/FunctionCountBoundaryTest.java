@@ -12,12 +12,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.dao.FunctionDao;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.CredentialLimit;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.VerifiedIdentity;
-import io.ontomato.dataengine.service.authorization.AuthorizationStore;
+import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
 import io.ontomato.dataengine.service.authorization.AuthorizationSubjects;
 import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
 import io.ontomato.dataengine.service.impl.FunctionServiceImpl;
@@ -36,7 +36,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 class FunctionCountBoundaryTest {
     private final FunctionDao dao = mock(FunctionDao.class);
-    private final AuthorizationStore policies = mock(AuthorizationStore.class);
+    private final JdbcAuthorizationStore policies = mock(JdbcAuthorizationStore.class);
     private MockMvc mvc;
     private FunctionController controller;
     private FunctionServiceImpl service;
@@ -47,10 +47,10 @@ class FunctionCountBoundaryTest {
         var user = mock(User.class);
         when(user.getId()).thenReturn("reader");
         when(user.getDomainId()).thenReturn("domain-a");
-        var identity = mock(IdentityService.class);
+        var identity = mock(SaTokenIdentityService.class);
         when(identity.getCurrentUser()).thenReturn(user);
         var context = new GenericApplicationContext();
-        context.registerBean(IdentityService.class, () -> identity);
+        context.registerBean(SaTokenIdentityService.class, () -> identity);
         context.refresh();
         new SpringBeanUtil().setApplicationContext(context);
 

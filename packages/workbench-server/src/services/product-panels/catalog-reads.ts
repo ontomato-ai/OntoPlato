@@ -1,7 +1,7 @@
+import { initialPublicationAccessSchema } from "@ontomato/contracts/object-publication";
 import { panelReadParameterSchemas } from "@ontomato/contracts/panel-projection";
 import { productPanelCatalogQuerySchema } from "@ontomato/contracts/product-catalog-query";
 import { principalDirectoryResponseSchema, type PrincipalDirectoryRequest } from "@ontomato/contracts/principal-directory";
-import { objectPublicationAccessSchema } from "@ontomato/contracts/object-publication";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { runtimeJsonObjectSchema, runtimeJsonValueSchema } from "@ontomato/contracts/agent-runtime-values";
@@ -112,13 +112,16 @@ function panelCatalogueInput(params: Record<string, unknown>) {
 
 function projectionCatalogueInput(params: Record<string, unknown>) {
   return productProjectionCatalogQuerySchema.parse({
-    ...catalogueQuery(params), componentId: params.componentId, objectType: params.objectType,
+    ...catalogueQuery(params),
+    componentId: params.componentId,
+    objectType: params.objectType,
+    standaloneOnly: params.standaloneOnly,
   });
 }
 
 type CataloguePage = Awaited<ReturnType<typeof listCurrentProducts>>;
 
-function formFields(locale: string | undefined, editable: boolean, creating: boolean, builtin: boolean, audience: unknown) {
+function formFields(locale: string | undefined, editable: boolean, creating: boolean, builtin: boolean) {
   const label = (name: string) => tForLocale(locale, `panels.productCatalog.${name}`);
   const field = (path: string, schema: z.ZodTypeAny, control: PanelFormField["control"],
     { required = true, readOnly = !editable, help, labelKey = path.split("/").at(-1)!, labelText, refreshOnChange }: {
@@ -134,12 +137,9 @@ function formFields(locale: string | undefined, editable: boolean, creating: boo
     field("/description", common.description, { kind: "text", multiline: true }),
   ];
   if (creating) {
-    fields.push(field("/publicationAccess/kind", z.enum(["domain", "policy"]), {
-      kind: "select", options: ["domain", "policy"].map(value => option(value, publicationLabel(value))),
-    }, { labelText: publicationLabel("label"), refreshOnChange: true }));
-    if (audience && typeof audience === "object" && "kind" in audience && audience.kind === "policy")
-      fields.push(field("/publicationAccess/policyId", objectPublicationAccessSchema.options[1].shape.policyId,
-        { kind: "text" }, { labelText: publicationLabel("policyId") }));
+    fields.push(field("/publicationAccess/kind", initialPublicationAccessSchema.shape.kind, {
+      kind: "select", options: initialPublicationAccessSchema.shape.kind.options.map(value => option(value, publicationLabel(value))),
+    }, { labelText: publicationLabel("label") }));
   } else if (builtin) {
     fields.push(field("/visibility", productVisibilitySchema, { kind: "text" }, { readOnly: true }));
   }
@@ -302,7 +302,7 @@ function panelCatalogueContent(owner: ProductOwner, viewer: AssistantCredentials
       }])), panels };
     },
     usage,
-    graphUsage: id => usage(id).catch(() => ({ applicationEntries: [], panels: [], classNames: [], hiddenCount: 0 })),
+    graphUsage: id => usage(id).catch(() => ({ applicationEntries: [], applicationFrames: [], panels: [], classNames: [], hiddenCount: 0 })),
     async graphLabels() {
       const [projections, panels] = await Promise.all([
         listCurrentProductNames(owner, viewer, "projection"),
@@ -403,7 +403,7 @@ export function createProductPanelReadAdapter(
   }
 
   function describeForm(id: string, values: Record<string, unknown>, editable: boolean, revision?: number) {
-    const { field, fields } = formFields(viewer.locale, editable, revision === undefined, values.visibility === "platform", values.publicationAccess);
+    const { field, fields } = formFields(viewer.locale, editable, revision === undefined, values.visibility === "platform");
     const { content, manifest, template, theme } = productPanelInputSchema.shape;
     const manifestShape = manifest.innerType().shape;
     return formResult("panel", id, [
@@ -526,7 +526,7 @@ export function createProductPanelReadAdapter(
     const id = draftId(params.values);
 
     return describeForm(id, {
-      name: "", description: "", visibility: "private", publicationAccess: { kind: "domain" }, template: false,
+      name: "", description: "", visibility: "private", publicationAccess: { kind: "private" }, template: false,
       content: {
         html: '<div id="app"><section></section></div>',
         module: 'import { mountPanel } from "@ontomato/sdk/panel";\nawait mountPanel({});',
@@ -701,6 +701,22 @@ export function createProductPanelReadAdapter(
           tones: { kindLabel: "info" },
         });
       }
+      for (const frame of usage.applicationFrames) {
+        rows.push({
+          primaryKey: frame.applicationId,
+          className: APPLICATION,
+          label: frame.applicationName,
+          fields: {
+            kindLabel: panelWord("usageFrame"),
+            usageKind: "frame",
+            target: { kind: "reference", className: APPLICATION, primaryKey: frame.applicationId, label: frame.applicationName },
+            path: frame.applicationId,
+            canOpenPath: false,
+          },
+          fieldLabels,
+          tones: { kindLabel: "info" },
+        });
+      }
       for (const item of usage.panels) {
         rows.push({
           primaryKey: item.id,
@@ -750,8 +766,9 @@ export function createProductPanelReadAdapter(
         graph.addNode(node);
         graph.addEdge(center.id, node.id, "contains");
       }
-      for (const entry of usage.applicationEntries) {
-        const node = assetGraphNode("application", { id: entry.applicationId, name: entry.applicationName });
+      // An application reaches the panel the same way through an entry or as its frame.
+      for (const app of [...usage.applicationEntries, ...usage.applicationFrames]) {
+        const node = assetGraphNode("application", { id: app.applicationId, name: app.applicationName });
         graph.addNode(node);
         graph.addEdge(node.id, center.id, "navigates");
       }
@@ -1075,7 +1092,7 @@ export function createProductProjectionReadAdapter(
   }
 
   async function describeForm(id: string, values: Record<string, unknown>, editable: boolean, revision?: number, chart = false) {
-    const { field, fields } = formFields(viewer.locale, editable, revision === undefined, values.visibility === "platform", values.publicationAccess);
+    const { field, fields } = formFields(viewer.locale, editable, revision === undefined, values.visibility === "platform");
     if (chart) return formResult("projection", id, fields, values, revision);
     const schema = directProjectionPortsSchema.shape;
     if (revision === undefined && values.componentId === METRIC_CHART_COMPONENT) {
@@ -1122,7 +1139,7 @@ export function createProductProjectionReadAdapter(
     const id = draftId(params.values);
 
     return describeForm(id, {
-      name: "", description: "", visibility: "private", publicationAccess: { kind: "domain" }, componentId: "",
+      name: "", description: "", visibility: "private", publicationAccess: { kind: "private" }, componentId: "",
       inputs: {}, outputs: {}, config: {}, data: {}, ...params.values, id,
     }, true);
   }
@@ -1503,7 +1520,7 @@ async function prepareProductProjectionCatalogueQuery(
       const directory = requireReadyCatalogueFact(directoryFact);
       const names = ids.length ? principalDirectoryResponseSchema.parse(directory.payload).options : [];
       const { USE, EDIT } = directory.visibility!.PROJECTION;
-      const listed = await listCurrentProjectionsInRanges(subject, input, { USE, EDIT });
+      const listed = await listCurrentProjectionsInRanges(subject, viewer, input, { USE, EDIT });
       const byId = new Map(names.map(({ id, name }) => [id, name]));
       const pageNames = new Map(listed.items.flatMap(({ ownerId }) => ownerId === null ? [] : [[ownerId, byId.get(ownerId) ?? ownerId] as const]));
       const components = await readAuthorComponentCatalogueInRange(subject.domainId, directory.visibility!.COMPONENT.USE);

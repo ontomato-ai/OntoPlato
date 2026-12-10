@@ -1,5 +1,7 @@
 package io.ontomato.dataengine.core.db.jdbc;
 
+import io.ontomato.dataengine.service.sys.impl.SuperAdminSeedImpl;
+
 import javax.sql.DataSource;
 
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -31,7 +33,7 @@ public class JdbcConfig {
     }
 
     @Bean("jdbcInitDb")
-    InitDb initDb(JdbcProps props, JdbcTemplate jdbcTemplate, SuperAdminSeed superAdminSeed) {
+    InitDb initDb(JdbcProps props, JdbcTemplate jdbcTemplate, SuperAdminSeedImpl superAdminSeed) {
         return new InitDb(props, jdbcTemplate, superAdminSeed);
     }
 

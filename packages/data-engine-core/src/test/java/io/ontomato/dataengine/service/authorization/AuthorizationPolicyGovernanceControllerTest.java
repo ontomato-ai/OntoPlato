@@ -27,9 +27,9 @@ import io.ontomato.dataengine.dao.WorkflowDao;
 import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
 import io.ontomato.dataengine.schedules.TaskStore;
 import io.ontomato.dataengine.service.AdminService;
-import io.ontomato.dataengine.service.CapabilityGrantLookup;
-import io.ontomato.dataengine.service.DataPermissionLookup;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup;
+import io.ontomato.dataengine.service.sys.UserPermissionSvc;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.QueryGrantService;
 import io.ontomato.dataengine.service.WorkbenchServiceAuthentication;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.Decision;
@@ -56,9 +56,9 @@ class AuthorizationPolicyGovernanceControllerTest {
     private static final ObjectTarget ACTION = new ObjectTarget("domain", Kind.ACTION, "approve");
     private static final GrantScope SELF = new GrantScope(GrantScope.Kind.assigned_to_self, "Order", "assignee");
 
-    private final IdentityService identity = mock(IdentityService.class);
+    private final SaTokenIdentityService identity = mock(SaTokenIdentityService.class);
     private final AuthorizationSubjects subjects = mock(AuthorizationSubjects.class);
-    private final AuthorizationStore store = mock(AuthorizationStore.class);
+    private final JdbcAuthorizationStore store = mock(JdbcAuthorizationStore.class);
     private final ApplicationCatalog catalog = mock(ApplicationCatalog.class);
     private final WorkflowDao workflows = mock(WorkflowDao.class);
     private final TaskStore triggers = mock(TaskStore.class);
@@ -74,11 +74,11 @@ class AuthorizationPolicyGovernanceControllerTest {
     @BeforeEach
     void setUp() {
         var operations = new ManagementOperations(List.of(new AuthorizationPolicies.Operations()));
-        var grants = mock(CapabilityGrantLookup.class);
-        authorization = new AuthorizationService(subjects, store, operations, grants, mock(DataPermissionLookup.class));
+        var grants = mock(MemberCapabilityGrantLookup.class);
+        authorization = new AuthorizationService(subjects, store, operations, grants, mock(UserPermissionSvc.class));
         policies = new AuthorizationPolicies(store, operations, authorization, actions, admin, null, null, null);
-        var inspector = new AuthorizationAccessInspector(authorization, store, subjects, policies, workflows, grants, actions);
-        entryRoots = new PolicyEntryRoots(authorization, policies, inspector, catalog, subjects, store, actions);
+        var inspector = new AuthorizationAccessInspector(authorization, store, policies, workflows, grants, actions);
+        entryRoots = new PolicyEntryRoots(authorization, policies, inspector, catalog, store, actions);
         controller = new AuthorizationPolicyGovernanceController(new WorkbenchServiceAuthentication("workbench"),
                 identity, authorization, policies, inspector, catalog, store, entryRoots, workflows, triggers);
         var beans = new DefaultListableBeanFactory();
@@ -178,7 +178,6 @@ class AuthorizationPolicyGovernanceControllerTest {
                 application("app", "domain", "root", "frame", "agent"),
                 application("shared", null, "same", "same", null),
                 application("foreign", "other", "other-panel", "other-frame", "other-agent"), agents));
-        when(subjects.entryEntitlement(ENTRY)).thenReturn(true);
         when(store.policyObjectGrants("domain", "selected")).thenReturn(List.of(grant(ENTRY, Verb.ENTER, null)));
         when(store.policyRoleIds("domain", "selected")).thenReturn(Set.of("reviewer"));
         when(actions.queryList(null, null, null, "domain")).thenReturn(List.of(
@@ -202,7 +201,6 @@ class AuthorizationPolicyGovernanceControllerTest {
                 .andExpect(jsonPath("$.entries[0].panelIds[0]").value("root"))
                 .andExpect(jsonPath("$.entries[0].panelIds[1]").value("frame"))
                 .andExpect(jsonPath("$.entries[0].agentIds[0]").value("agent"))
-                .andExpect(jsonPath("$.entries[0].entryEntitlement").value(true))
                 .andExpect(jsonPath("$.existingGrants[0].policyId").value("selected"))
                 .andExpect(jsonPath("$.existingGrants[0].verb").value("ENTER"))
                 .andExpect(jsonPath("$.targetPolicyRoleIds[0]").value("reviewer"))
@@ -489,9 +487,13 @@ class AuthorizationPolicyGovernanceControllerTest {
     }
 
     private void permissions(boolean read, boolean change) {
-        when(subjects.resolveRoles("domain", "operator")).thenReturn(roles(Set.of()));
-        when(subjects.managementEntitlement(AuthorizationPolicies.READ)).thenReturn(read);
-        when(subjects.managementEntitlement(AuthorizationPolicies.CHANGE)).thenReturn(change);
+        when(subjects.resolveRoles("domain", "operator")).thenReturn(roles(Set.of("operator-role")));
+        when(store.policies("domain", Set.of("operator-role")))
+                .thenReturn(List.of(new PolicyRef("operator-role", "operator-policy", PolicyKind.MANAGEMENT)));
+        var operations = new java.util.HashSet<String>();
+        if (read) operations.add(AuthorizationPolicies.READ);
+        if (change) operations.add(AuthorizationPolicies.CHANGE);
+        when(store.managementOperations("domain", Set.of("operator-policy"))).thenReturn(operations);
     }
 
     private static RoleResolution roles(Set<String> ids) {

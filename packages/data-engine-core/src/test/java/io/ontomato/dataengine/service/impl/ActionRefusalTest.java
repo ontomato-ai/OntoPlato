@@ -15,6 +15,7 @@ import io.ontomato.dataengine.bean.function.FunctionFile;
 import io.ontomato.dataengine.bean.function.ReturnDef;
 import io.ontomato.dataengine.dao.ActionDao;
 import io.ontomato.dataengine.dao.FunctionDao;
+import io.ontomato.dataengine.dao.MetricViewDao;
 import io.ontomato.dataengine.service.FunctionPackage;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.OwnerFieldRefusal;
@@ -46,23 +47,29 @@ class ActionRefusalTest {
   private final ActionServiceImpl service = new ActionServiceImpl();
   private final ActionDao actionDao = mock(ActionDao.class);
   private final FunctionDao functionDao = mock(FunctionDao.class);
+  private final MetricViewDao metricViewDao = mock(MetricViewDao.class);
+  private final OntologyAgentStore store = mock(OntologyAgentStore.class);
   private final LangService langService = mock(LangService.class);
   private final OntologyGenerationService generationService = mock(OntologyGenerationService.class);
   private final OntologyScheduleReferences scheduledReferences = mock(OntologyScheduleReferences.class);
 
   @BeforeEach
   void setup() {
-    OntologyAgentStore store = mock(OntologyAgentStore.class);
     when(store.transaction(any())).thenAnswer(call -> call.<Supplier<?>>getArgument(0).get());
     ReflectionTestUtils.setField(service, "store", store);
     ReflectionTestUtils.setField(service, "authorization", mock(ActionAuthorization.class));
     ReflectionTestUtils.setField(service, "actionDao", actionDao);
     ReflectionTestUtils.setField(service, "functionDao", functionDao);
+    ReflectionTestUtils.setField(service, "metricViewDao", metricViewDao);
     ReflectionTestUtils.setField(service, "langService", langService);
     ReflectionTestUtils.setField(service, "generationService", generationService);
     ReflectionTestUtils.setField(service, "scheduledReferences", scheduledReferences);
+    ReflectionTestUtils.setField(service, "explanations", mock(FunctionExplanations.class));
     when(langService.get(anyString(), anyString())).thenAnswer(call -> call.getArgument(1));
     when(scheduledReferences.referencesAction(anyString())).thenReturn(false);
+    when(scheduledReferences.references(anyString())).thenReturn(false);
+    when(actionDao.referencesFunction(anyString())).thenReturn(false);
+    when(metricViewDao.referencesFunction(anyString())).thenReturn(false);
   }
 
   @Test
@@ -291,6 +298,85 @@ class ActionRefusalTest {
     assertEquals("Function.cannotBeEmpty", error.getMessage());
     assertEquals("/function", error.errors().get(0).get("field").asText());
     assertEquals("required", error.errors().get(0).get("code").asText());
+  }
+
+  @Test
+  void deleteRemovesUnreferencedBackingFunctionInSameTransaction() {
+    Action stored = action("a1", Action.ORIGIN_USER, Action.STATUS_PENDING_REVIEW);
+    when(actionDao.queryById("a1")).thenReturn(new Object[] {stored, "f-a1"});
+    when(functionDao.queryById("f-a1")).thenReturn(stored.getFunction());
+
+    service.delete("a1", "en", new QueryAccessService.GrantUser("author", "domain-a"));
+
+    var order = inOrder(store, actionDao, functionDao);
+    order.verify(store).transaction(any());
+    order.verify(actionDao).lock("a1", "domain-a");
+    order.verify(functionDao).lock("f-a1");
+    order.verify(actionDao).delete("a1");
+    order.verify(functionDao).delete("f-a1");
+  }
+
+  @Test
+  void deletePreservesBackingFunctionWhenReferencedByAnotherActionMetricViewOrTrigger() {
+    var user = new QueryAccessService.GrantUser("author", "domain-a");
+    Action stored = action("a1", Action.ORIGIN_USER, Action.STATUS_PENDING_REVIEW);
+    when(actionDao.queryById("a1")).thenReturn(new Object[] {stored, "f-a1"});
+    when(functionDao.queryById("f-a1")).thenReturn(stored.getFunction());
+
+    when(actionDao.referencesFunction("f-a1")).thenReturn(true);
+    service.delete("a1", "en", user);
+    verify(actionDao).delete("a1");
+    verify(functionDao, never()).delete("f-a1");
+
+    clearInvocations(actionDao, functionDao);
+    when(actionDao.referencesFunction("f-a1")).thenReturn(false);
+    when(metricViewDao.referencesFunction("f-a1")).thenReturn(true);
+    service.delete("a1", "en", user);
+    verify(actionDao).delete("a1");
+    verify(functionDao, never()).delete("f-a1");
+
+    clearInvocations(actionDao, functionDao);
+    when(metricViewDao.referencesFunction("f-a1")).thenReturn(false);
+    when(scheduledReferences.references("f-a1")).thenReturn(true);
+    service.delete("a1", "en", user);
+    verify(actionDao).delete("a1");
+    verify(functionDao, never()).delete("f-a1");
+
+    clearInvocations(actionDao, functionDao);
+    when(scheduledReferences.references("f-a1")).thenReturn(false);
+    service.delete("a1", "en", user);
+    verify(actionDao).delete("a1");
+    verify(functionDao).delete("f-a1");
+  }
+
+  @Test
+  void deletePreservesSystemOrNonWriteFunctionAndExpiredCleanupRemovesUnreferencedFunction() {
+    var user = new QueryAccessService.GrantUser("author", "domain-a");
+
+    Action withSystemFn = action("a-sysfn", Action.ORIGIN_USER, Action.STATUS_PENDING_REVIEW);
+    withSystemFn.getFunction().setOrigin(Function.ORIGIN_SYSTEM);
+    when(actionDao.queryById("a-sysfn")).thenReturn(new Object[] {withSystemFn, "f-a-sysfn"});
+    when(functionDao.queryById("f-a-sysfn")).thenReturn(withSystemFn.getFunction());
+    service.delete("a-sysfn", "en", user);
+    verify(actionDao).delete("a-sysfn");
+    verify(functionDao, never()).delete("f-a-sysfn");
+
+    Action withReadFn = action("a-readfn", Action.ORIGIN_USER, Action.STATUS_PENDING_REVIEW);
+    withReadFn.getFunction().setOperation(Function.OPERATION_READ);
+    when(actionDao.queryById("a-readfn")).thenReturn(new Object[] {withReadFn, "f-a-readfn"});
+    when(functionDao.queryById("f-a-readfn")).thenReturn(withReadFn.getFunction());
+    service.delete("a-readfn", "en", user);
+    verify(actionDao).delete("a-readfn");
+    verify(functionDao, never()).delete("f-a-readfn");
+
+    Action expired = action("a-exp", Action.ORIGIN_USER, Action.STATUS_PENDING_REVIEW);
+    expired.setAdopted(false);
+    expired.setModifyTimestamp(1_000L);
+    when(actionDao.queryById("a-exp")).thenReturn(new Object[] {expired, "f-a-exp"});
+    when(functionDao.queryById("f-a-exp")).thenReturn(expired.getFunction());
+    service.deleteExpiredUnpublishedAction("a-exp", "domain-a", 100_000L, 10_000L);
+    verify(actionDao).delete("a-exp");
+    verify(functionDao).delete("f-a-exp");
   }
 
   private static Action action(String id, String origin, String status) {

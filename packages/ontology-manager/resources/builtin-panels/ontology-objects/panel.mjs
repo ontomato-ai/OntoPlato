@@ -304,14 +304,12 @@ await mountPanel({
     function onDetailPanelSaved() {
       configureViewDialog.value = false;
       notify({ kind: "success", text: t("ot.detailPanelSaved") });
-      instance.refreshObjects();
     }
 
     function onDetailPanelCleared(outcome) {
       if (outcome?.kind !== "success") return;
       configureViewDialog.value = false;
       notify({ kind: "success", text: t("ot.detailPanelCleared") });
-      instance.refreshObjects();
     }
 
     const openPanelsDirectory = () => {

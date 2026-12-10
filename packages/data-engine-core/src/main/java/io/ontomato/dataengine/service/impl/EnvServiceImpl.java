@@ -28,7 +28,6 @@ import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSONWriter.Feature;
 import io.ontomato.dataengine.bean.VectorResource;
 import io.ontomato.dataengine.bean.action.Action;
-import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.bean.metricView.MetricView;
 import io.ontomato.dataengine.config.BusinessConfig;
 import io.ontomato.dataengine.config.DataRagConfig;
@@ -38,22 +37,21 @@ import io.ontomato.dataengine.core.utils.ProductionLoginCipher;
 import io.ontomato.dataengine.dao.ActionDao;
 import io.ontomato.dataengine.dao.FunctionDao;
 import io.ontomato.dataengine.util.SystemUtils;
+import io.ontomato.dataengine.dao.JSONRuleDao;
 import io.ontomato.dataengine.dao.VectorResourceDao;
 import io.ontomato.dataengine.dataAdapter.DataAdapter;
 import io.ontomato.dataengine.dataAdapter.DataAdapterRegistry;
 import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.BusinessConfigService;
 import io.ontomato.dataengine.service.EnvService;
-import io.ontomato.dataengine.service.ProductionEnvironmentLoginPolicy;
 import io.ontomato.dataengine.service.VectorResourceService;
-import io.ontomato.dataengine.util.CodeHashUtil;
 import io.ontomato.dataengine.util.DslUtil;
 import io.ontomato.dataengine.util.HttpRequestUtil;
 import io.ontomato.dataengine.util.ZipBundleUtil;
 
 import lombok.extern.slf4j.Slf4j;
 import io.ontomato.dataengine.service.SchemaImportAuthorization;
-import io.ontomato.dataengine.service.SchemaPermissionService;
+import io.ontomato.dataengine.service.sys.impl.SchemaPermissionServiceImpl;
 
 @Slf4j
 @Service
@@ -70,12 +68,12 @@ public class EnvServiceImpl implements EnvService {
 	
 	@Autowired
 	private AdminService adminService;
-	
-	@Autowired
-	private SchemaPermissionService schemaPermissionService;
 
 	@Autowired
-	private ProductionEnvironmentLoginPolicy productionEnvironmentLoginPolicy;
+	private JSONRuleDao jsonRuleDao;
+	
+	@Autowired
+	private SchemaPermissionServiceImpl schemaPermissionService;
 
 	@Autowired
 	private VectorResourceDao vectorResourceDao;
@@ -113,35 +111,10 @@ public class EnvServiceImpl implements EnvService {
 		if (ret.getBoolean("success")) {
 			SchemaImportAuthorization authorization = schemaPermissionService.prepareImport(user);
 			
-			// Write jsonRule and supplement primaryKey at the same time
-			JSONObject prettyJsonRule = ret.getJSONObject("data");
-			JSONArray prettyClassDefs = prettyJsonRule.getJSONArray("classDefs");
-			for (int i = 0; i < prettyClassDefs.size(); i++) {
-				JSONObject prettyClassDef = prettyClassDefs.getJSONObject(i);
-				JSONArray attrDefs = prettyClassDef.getJSONArray("attrs");
-				boolean hasPk = false;
-				JSONObject firstAttrDef = null;
-				for (int j = 0; j < attrDefs.size(); j++) {
-					JSONObject attrDef = attrDefs.getJSONObject(j);
-					if (attrDef.getBoolean("enable") == null || attrDef.getBoolean("enable")) {
-						if (attrDef.getBoolean("primaryKey") != null && attrDef.getBoolean("primaryKey")) {
-							hasPk = true;
-						}
-						if (firstAttrDef == null) {
-							firstAttrDef = attrDef;
-						}
-					}
-				}
-				if (!hasPk) {
-					if (firstAttrDef != null) {
-						firstAttrDef.put("primaryKey", true);
-					}
-				}
-			}
-			adminService.setPrettyJSONRule(prettyJsonRule, domainId);
-			
+			adminService.setPrettyJSONRule(ret.getJSONObject("data"), domainId);
+
 			// Create namespace
-			Map<String, Object> jsonRule = adminService.getJSONRule(domainId);
+			Map<String, Object> jsonRule = jsonRuleDao.adapterView(domainId);
 			List<Map<String, Object>> classDefs = (List<Map<String, Object>>)jsonRule.get("classDef");
 			String namespace = ((String)classDefs.get(0).get("className")).trim();
 			if (namespace.startsWith("/")) {
@@ -173,9 +146,7 @@ public class EnvServiceImpl implements EnvService {
 	}
 	
 	private String getProductionEnvTk() throws Exception {
-		if (!productionEnvironmentLoginPolicy.shouldLogin(dataRagConfig.getProductionEnvUser())) {
-			return "";
-		}
+
 		String user = dataRagConfig.getProductionEnvUser();
 		String pwd = dataRagConfig.getProductionEnvPwd();
 		if (user == null || pwd == null) {
@@ -313,7 +284,7 @@ public class EnvServiceImpl implements EnvService {
 			JSONArray relDatas = data.getJSONArray("relDatas");
 
 			// Check object data
-			Map<String, Object> jsonRule = adminService.getJSONRule(domainId);
+			Map<String, Object> jsonRule = jsonRuleDao.adapterView(domainId);
 			List<Map<String, Object>> classDefs = (List<Map<String, Object>>)jsonRule.get("classDef");
 			Map<String, Map<String, Object>> classDefMap = new HashMap<String, Map<String, Object>>();
 			for (Map<String, Object> classDef : classDefs) {
@@ -327,7 +298,7 @@ public class EnvServiceImpl implements EnvService {
 				if (classDef != null) {
 					Set<String> attrNameSet = new HashSet<String>();
 					Set<String> vectorAttrs = new HashSet<String>();
-					String pk = "id";
+					String pk = DslUtil.getPrimaryKey(classDef);
 					List<Map<String, Object>> attrDefs = (List<Map<String, Object>>)classDef.get("attrs");
 					for (Map<String, Object> attrDef : attrDefs) {
 						if (attrDef.get("enable") == null || (Boolean)attrDef.get("enable")) {
@@ -335,9 +306,6 @@ public class EnvServiceImpl implements EnvService {
 							attrNameSet.add(attrName);
 							if ("vector".equals(attrDef.get("type"))) {
 								vectorAttrs.add(attrName);
-							}
-							if (attrDef.get("primaryKey") != null && (Boolean)attrDef.get("primaryKey")) {
-								pk = attrName;
 							}
 						}
 					}

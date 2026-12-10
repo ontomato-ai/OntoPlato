@@ -122,6 +122,21 @@ class OfflineDataEngineMigrationTest {
   }
 
   @Test
+  void vectorTablesCheckWritesAReportWithoutAssemblingRuntimeDaos(@TempDir Path output) throws Exception {
+    var report = output.resolve("vector-tables.json");
+    var beans = OfflineDataEngineMigration.run(new String[] {
+        Application.class.getName(), "vector-tables", "check", report.toString()});
+    assertFalse(beans.contains("runtimeCleanup"));
+    assertFalse(beans.contains("businessConfigDao"));
+    assertFalse(beans.contains("dataEngineMigrationRunner"));
+    var result = JSON.parseObject(Files.readString(report));
+    assertFalse(result.getBooleanValue("applied"));
+    assertEquals(0, result.getIntValue("scannedTables"));
+    assertEquals(0, result.getIntValue("unresolvedRows"));
+    assertEquals(List.of(), executed);
+  }
+
+  @Test
   void functionCommandRemovesOnlyTheEmptyDomainRowWithoutStartingRuntime(@TempDir Path output)
       throws Exception {
     var input = output.resolve("functions.jsonl");

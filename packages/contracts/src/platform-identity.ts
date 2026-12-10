@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { applicationMetadataSchema } from "./application-metadata";
+import { applicationEntryRootsChangedSchema } from "./entry-dependencies";
 import { applicationMenuEntrySchema, panelApplicationEntryUseSchema } from "./product-panels";
 
 const names = applicationMetadataSchema.shape.names;
@@ -56,11 +57,35 @@ export function isPlatformCatalogApplication(app: Pick<CatalogApplication, "kind
   return app.kind !== "hosted" && (app.kind !== "product" || isPanelApplication(app));
 }
 
-export const accountDeletionPageSchema = z.object({
-  events: z.array(z.object({
-    sequence, type: z.literal("account.deleted"), userId: z.string().min(1), occurredAt: z.string().datetime(),
-  })),
+export const accountDeletedEventSchema = z.object({
+  sequence,
+  type: z.literal("account.deleted"),
+  userId: z.string().min(1),
+  occurredAt: z.string().datetime(),
+});
+export type AccountDeletedEvent = z.infer<typeof accountDeletedEventSchema>;
+
+export const domainDeletedEventSchema = z.object({
+  sequence,
+  type: z.literal("domain.deleted"),
+  domainId: z.string().min(1),
+  domainName: z.string(),
+  actorId: z.string().min(1),
+  actorLoginCode: z.string().nullable().optional(),
+  occurredAt: z.string().datetime(),
+});
+export type DomainDeletedEvent = z.infer<typeof domainDeletedEventSchema>;
+
+export const platformEventSchema = z.discriminatedUnion("type", [
+  accountDeletedEventSchema,
+  domainDeletedEventSchema,
+  applicationEntryRootsChangedSchema,
+]);
+export type PlatformEvent = z.infer<typeof platformEventSchema>;
+
+export const platformEventPageSchema = z.object({
+  events: z.array(platformEventSchema),
   nextCursor: sequence,
   hasMore: z.boolean(),
 });
-export type AccountDeletionPage = z.infer<typeof accountDeletionPageSchema>;
+export type PlatformEventPage = z.infer<typeof platformEventPageSchema>;

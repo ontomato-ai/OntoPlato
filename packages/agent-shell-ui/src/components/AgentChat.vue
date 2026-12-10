@@ -101,6 +101,16 @@ const questions = shellQuestions(
   computed(() => props.conversation.sending),
   (requestId, text, selectedOption) => props.actions.answerQuestion(requestId, text, selectedOption),
 );
+watch(
+  [() => props.conversation.sessionId, () => props.conversation.pendingQuestions],
+  ([sessionId, pending]) => {
+    display()?.syncPendingQuestions?.(
+      sessionId,
+      new Set(pending.map((item) => item.requestId)),
+    );
+  },
+  { immediate: true },
+);
 provide(shellContextKey, {
   labels: toRef(props, "labels"),
   get workspaceId() { return props.conversation.session?.workspaceId ?? null; },
@@ -129,7 +139,13 @@ provide(shellContextKey, {
     const current = display();
     return current ? displayLink(current, props.pageLinks)(href) : props.pageLinks?.(href) ?? null;
   },
-  questions: displayQuestions(questions, display, () => props.conversation.sessionId, props.panelOperations),
+  questions: displayQuestions(
+    questions,
+    display,
+    () => props.conversation.sessionId,
+    props.panelOperations,
+    { onSettled: () => props.actions.retry() },
+  ),
 });
 </script>
 

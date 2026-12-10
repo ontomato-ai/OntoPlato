@@ -24,7 +24,7 @@ import io.ontomato.dataengine.service.MetricSettlementService;
 import io.ontomato.dataengine.service.OntologyQueryService;
 import io.ontomato.dataengine.service.QueryAccessService;
 import io.ontomato.dataengine.service.SubjectValueResolver;
-import io.ontomato.dataengine.service.SubjectAttributeLookup;
+import io.ontomato.dataengine.service.sys.impl.MemberSubjectAttributeLookup;
 import io.ontomato.dataengine.dao.MetricViewDao;
 import io.ontomato.dataengine.dao.FunctionDao;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -75,7 +75,7 @@ class CheckServiceV2ImplTest {
     when(langService.get(anyString(), anyString())).thenReturn("English");
     when(jobs.settle(any())).thenAnswer(invocation -> work(invocation.getArgument(0)));
     ReflectionTestUtils.setField(checks, "settlements", new MetricSettlementService(
-        metricViewService, ontology, generationService, new SubjectValueResolver(mock(SubjectAttributeLookup.class))));
+        metricViewService, ontology, generationService, new SubjectValueResolver(mock(MemberSubjectAttributeLookup.class))));
     when(generationService.executionAccess(DOMAIN)).thenReturn(
         new QueryAccessService.Access(new QueryAccessService.GrantUser("reader", DOMAIN), null, null, null, null));
     when(generationService.settleMetricView(anyString(), anyString(), eq("en"), eq(DOMAIN)))
@@ -254,13 +254,13 @@ class CheckServiceV2ImplTest {
     when(functions.queryById("function-1")).thenReturn(metric.getFunction());
     MetricViewServiceImpl writer = new MetricViewServiceImpl();
     ReflectionTestUtils.setField(writer, "definitions", io.ontomato.dataengine.service.authorization.CapabilityDefinitionTestSupport.allowedDefinitions("domain-a", "user-1"));
-    ReflectionTestUtils.setField(writer, "firstPublication", mock(io.ontomato.dataengine.service.authorization.DefinitionFirstPublication.class));
+    ReflectionTestUtils.setField(writer, "firstPublication", mock(io.ontomato.dataengine.service.authorization.AuthorizationPolicies.class));
     ReflectionTestUtils.setField(writer, "metricViewDao", dao);
     ReflectionTestUtils.setField(writer, "functionDao", functions);
     ReflectionTestUtils.setField(writer, "transactionManager", transactions);
-    ReflectionTestUtils.setField(writer, "subjectValues", new SubjectValueResolver(mock(SubjectAttributeLookup.class)));
+    ReflectionTestUtils.setField(writer, "subjectValues", new SubjectValueResolver(mock(MemberSubjectAttributeLookup.class)));
     ReflectionTestUtils.setField(checks, "settlements", new MetricSettlementService(
-        writer, ontology, generationService, new SubjectValueResolver(mock(SubjectAttributeLookup.class))));
+        writer, ontology, generationService, new SubjectValueResolver(mock(MemberSubjectAttributeLookup.class))));
     when(ontology.metric(eq("metric-1"), eq("revision-1"), any())).thenReturn(metric);
     checks.generateCandidates(scoredCheck(), List.of(program()), JSONArray.of(metricRecipe()), DOMAIN);
     verify(dao).lock("metric-1", DOMAIN);

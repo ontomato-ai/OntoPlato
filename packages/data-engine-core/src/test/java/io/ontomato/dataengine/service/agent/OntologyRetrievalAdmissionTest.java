@@ -1,5 +1,9 @@
 package io.ontomato.dataengine.service.agent;
 
+import io.ontomato.dataengine.episteme.EpistemeReadService;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
+import io.ontomato.dataengine.service.sys.UserPermissionSvc;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -20,7 +24,7 @@ class OntologyRetrievalAdmissionTest {
         when(retrieverAccess.subject(new OntologyAgentStore.Owner("executor", "domain"))).thenReturn(subject);
         doThrow(new AgentHttpException(403, "OBJECT_FORBIDDEN", "Denied"))
             .when(retrieverAccess).require(subject, Verb.USE);
-        var service = new OntologyRetrievalService(store, null, null, null, null, null, null, null, null, null, null, null, retrieverAccess);
+        var service = new OntologyRetrievalService(store, null, null, null, null, null, null, null, null, null, null, null, retrieverAccess, mock(EpistemeReadService.class));
         var user = new QueryAccessService.GrantUser("executor", "domain");
         var access = new QueryAccessService.Access(user, null, null, null, null);
         var context = new OntologyAgentAccess.Context(new OntologyAgentStore.Owner("initiator", "domain"),
@@ -31,9 +35,9 @@ class OntologyRetrievalAdmissionTest {
         verifyNoInteractions(store);
     }
     @Test void retrievalAdmissionDoesNotGrantTheExecutorQueryAccess() {
-        var identity = mock(IdentityService.class);
+        var identity = mock(SaTokenIdentityService.class);
         when(identity.getCurrentUser()).thenReturn(new QueryAccessService.GrantUser("executor", "domain"));
-        var queries = new QueryAccessService(identity, mock(DataPermissionLookup.class), mock(QueryGrantService.class));
+        var queries = new QueryAccessService(identity, mock(UserPermissionSvc.class), mock(QueryGrantService.class));
         var request = new MockHttpServletRequest();
 
         assertEquals("executor", queries.forRetrievalAdmission(request).user().getId());

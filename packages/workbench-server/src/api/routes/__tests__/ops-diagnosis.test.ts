@@ -1,29 +1,15 @@
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import express from "express";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import opsDiagnosisRouter from "../ops-diagnosis";
 import * as evidence from "../../../services/ops-diagnosis/evidence";
-import { installWorkbenchIdentity } from "../../../identity/installed";
-import type { WorkbenchIdentity } from "../../../identity/types";
-import { HttpError } from "../../../utils/errors";
 import type { AuthenticatedRequest } from "../../../utils/request-identity";
 
 const { requireManagement } = vi.hoisted(() => ({
   requireManagement: vi.fn((): express.RequestHandler => (_req, _res, next) => next()),
 }));
 vi.mock("../../../identity/management", () => ({ requireManagement }));
-
-const identity = {
-  requireDomainId(value: { domainId?: string | null }) {
-    if (!value.domainId) throw new HttpError(401, "Domain required", "UNAUTHENTICATED");
-    return value.domainId;
-  },
-} as unknown as WorkbenchIdentity;
-
-beforeAll(() => {
-  installWorkbenchIdentity(identity);
-});
 
 // Matches the JSON structure produced by MaintenanceUtil.collectAll() for GET /maintenance/getserviceinfo.
 const backendRunningHealth = {

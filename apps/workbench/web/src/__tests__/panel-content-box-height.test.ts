@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { h, ref } from "vue";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { definePanel } from "@ontomato/contracts/panel-manifest";
-import { provideApplicationFrame, providePageHeading } from "@ontomato/platform-shell";
+import { provideApplicationFrame } from "@ontomato/platform-shell";
 import PlatformLayout from "../../../../../packages/platform-web/src/PlatformLayout.vue";
 import PanelApplicationRoute from "../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue";
 import {
@@ -37,21 +37,19 @@ const stylesOf = (relative: string) =>
 const layoutLabels = {
   expandRail: "Expand",
   collapseRail: "Collapse",
-  back: "Back",
   applications: "Applications",
   brand: "Ontomato",
   account: "Account",
   language: "Language",
   theme: { light: "Light", dark: "Dark" },
   signOut: "Sign out",
+  apiKeys: "API keys",
   opensInNewTab: "Opens in a new tab",
   pages: "Pages",
   save: "Save",
   discard: "Discard",
   unsavedChanges: "Unsaved changes",
   more: "More",
-  copyExternalLink: "Copy external link",
-  externalLinkCopied: "Copied",
 };
 
 const agent = { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", name: "Analyst", description: "", icon: null, enabled: true, applicationId: "agents" };
@@ -83,7 +81,6 @@ describe("host content-box height stylesheets", () => {
     const composerCss = stylesOf("../../../../../packages/agent-shell-ui/src/components/PageComposer.vue");
     expect(composerCss).toMatch(/\.page-ask\s*\{[^}]*pointer-events:\s*none;/s);
     expect(composerCss).not.toMatch(/\.page-ask\s*\{[^}]*position:\s*sticky;/s);
-    expect(composerCss).toMatch(/\.page-ask:has\(\.composer-unfold\)\s*\{[^}]*height:\s*0;[^}]*padding:\s*0;/s);
 
     const layoutCss = stylesOf("../../../../../packages/platform-web/src/PlatformLayout.vue");
     // Conventional pages keep body scrolling and vertical padding.
@@ -111,12 +108,8 @@ describe("host content-box height stylesheets", () => {
 
     const routeCss = stylesOf("../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue");
     expect(routeCss).toMatch(/\.panel-application-area\s*\{[^}]*position:\s*relative;/s);
-    expect(routeCss).not.toContain("--pane-dock-space");
     expect(routeCss).not.toContain("--panel-host-padding-");
     expect(routeCss).not.toContain(".panel-page-foot");
-
-    const paneCss = stylesOf("../../../../../packages/agent-shell-ui/src/components/ShellPagePane.vue");
-    expect(paneCss).toContain(".pane-dock:has(> .composer-unfold:only-child)");
   });
 });
 
@@ -180,12 +173,11 @@ describe("host content-box structure across full-page, beside-conversation, and 
       () =>
         h({
           setup() {
-            const heading = providePageHeading();
             const framed = provideApplicationFrame();
             return () =>
               h(PlatformLayout, {
                 apps: [],
-                shownPage: heading.value ? { title: heading.value.title, named: true } : null,
+                shownPage: null,
                 account: null,
                 preferences: { locales: ["en"], locale: "en", setLocale: () => {}, theme: "light", setTheme: () => {} },
                 labels: layoutLabels,
@@ -280,12 +272,11 @@ describe("host content-box structure across full-page, beside-conversation, and 
       () =>
         h({
           setup() {
-            const heading = providePageHeading();
             const framed = provideApplicationFrame();
             return () =>
               h(PlatformLayout, {
                 apps: [],
-                shownPage: heading.value ? { title: heading.value.title, named: true } : null,
+                shownPage: null,
                 account: null,
                 preferences: { locales: ["en"], locale: "en", setLocale: () => {}, theme: "light", setTheme: () => {} },
                 labels: layoutLabels,

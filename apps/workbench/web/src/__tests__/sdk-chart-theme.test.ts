@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { APP_HOST_GLOBAL, type AppHost, type AppHostPreferences } from "@ontomato/contracts/app-host";
-import { enterpriseBrand } from "@enterprise/brand-enterprise";
+import { ontomatoBrand } from "@ontomato/design-tokens";
 import { chartTheme } from "@ontomato/foundation-ui/chart";
 import { createAppContext } from "../../../../../packages/apps-sdk/src/hosted-context";
 
-const inMode = (mode: "light" | "dark") => ({ color: enterpriseBrand.dataviz[mode], textStyle: { color: enterpriseBrand[mode].ink } });
+const inMode = (mode: "light" | "dark") => ({ color: ontomatoBrand.dataviz[mode], textStyle: { color: ontomatoBrand[mode].ink } });
 
 // Apps draw their charts in `context.chartTheme`: the platform's one chart theme, in this product's SDK with the brand's
 // chart colours and ink of the theme the platform shows, and a switch of the platform's theme reaches it.
@@ -23,7 +23,6 @@ describe("the apps SDK's chart theme", () => {
       navigate: () => {},
       onAuthFailure: () => {},
       setPageContext: () => {},
-      subscribeFrameInsets: () => () => {},
     };
     Object.assign(window, { [APP_HOST_GLOBAL]: host });
     const context = createAppContext();

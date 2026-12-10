@@ -2,9 +2,12 @@
   [v-cloak] { display: none; }
   .mc-page {
     display: flex;
+    flex: 1 1 auto;
     flex-direction: column;
+    height: 100%;
     min-width: 0;
-    min-height: 100%;
+    min-height: 0;
+    overflow: hidden;
     background: var(--sdk-bg-color);
     container: mc-page / inline-size;
   }
@@ -13,7 +16,7 @@
     flex: 1;
     min-height: 0;
     min-width: 0;
-    padding: var(--spacing-md) var(--page-gutter) calc(var(--page-content-gap) + var(--pane-dock-space, 0px));
+    padding: var(--spacing-md) var(--page-gutter) var(--page-content-gap);
     box-sizing: border-box;
   }
   .mc-split {
@@ -35,6 +38,11 @@
     padding: var(--spacing-md);
     background: var(--sdk-fill-color-light);
     border-inline-end: 1px solid var(--sdk-border-color, var(--ui-border));
+  }
+  .mc-connections-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
   }
   .mc-detail-pane {
     min-width: 0;
@@ -245,11 +253,17 @@
   }
   @container mc-page (max-width: 760px) {
     .mc-split {
-      grid-template-columns: minmax(0, 1fr);
+      display: flex;
+      flex-direction: column;
     }
     .mc-sidebar {
+      flex: 0 1 auto;
+      max-height: 45%;
       border-inline-end: 0;
       border-bottom: 1px solid var(--sdk-border-color, var(--ui-border));
+    }
+    .mc-detail-pane {
+      flex: 1 1 auto;
     }
   }
 </style>
@@ -265,7 +279,7 @@
     <div class="mc-body">
       <div class="mc-split">
         <aside class="mc-sidebar" :aria-label="t('connections.title')">
-          <projection slot="connections">
+          <projection slot="connections" class="mc-connections-list">
             <template #toolbar-actions>
               <sdk-button
                 icon="plus"

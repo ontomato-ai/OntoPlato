@@ -4,10 +4,18 @@ import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owne
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import io.ontomato.dataengine.openapi.OntologyQueryOpenApi;
 import io.ontomato.dataengine.service.*;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.Map;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.Resource;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
@@ -15,6 +23,8 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Owned
 public class OntologyQueryController {
+  public static final String OPENAPI_PATH = "/openapi.json";
+
   @ExceptionHandler(SandboxException.class)
   public ResponseEntity<JSONObject> sandboxFailure(SandboxException failure) {
     return ResponseEntity.status(failure.getStatusCode()).body(JSONObject.of("code",failure.getCode(),"message",failure.getReason()));
@@ -46,22 +56,52 @@ public class OntologyQueryController {
     String caller = request.getHeader("X-Ontomato-Retrieval-Caller-Id");
     return access.grant() == null && caller != null ? agentAccess.scopedQuery(access, caller) : access;
   }
+  @GetMapping(OPENAPI_PATH)
+  public ResponseEntity<Resource> openApi(HttpServletRequest request) {
+    authorization.access(request);
+    return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON)
+        .body(new ClassPathResource(OntologyQueryOpenApi.RESOURCE));
+  }
+
+  @Operation(summary = "Get the visible ontology overview",
+      responses = @ApiResponse(responseCode = "200", description = "Successful query",
+          content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/Overview"))))
   @GetMapping("/ontology/query/overview")
   public Object overview(HttpServletRequest request) {
     return ontology.overview(access(request));
   }
+  @Operation(summary = "Get the schema of visible ontology classes",
+      requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+          content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/SchemaRequest"))),
+      responses = @ApiResponse(responseCode = "200", description = "Successful query",
+          content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/OntologySchema"))))
   @PostMapping("/ontology/query/schema")
   public Object schema(@RequestBody JSONObject body, HttpServletRequest request) {
     return ontology.schema(body.getList("classNames", String.class), access(request));
   }
+  @Operation(summary = "Recall published metrics for a natural-language question",
+      requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+          content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/MetricRecallRequest"))),
+      responses = @ApiResponse(responseCode = "200", description = "Successful query",
+          content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/MetricRecall"))))
   @PostMapping("/ontology/query/metrics/recall")
   public Object recall(@RequestBody JSONObject body, HttpServletRequest request) {
     return ontology.recall(body, access(request));
   }
+  @Operation(summary = "List distinct values of a text attribute",
+      requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+          content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/DistinctValuesRequest"))),
+      responses = @ApiResponse(responseCode = "200", description = "Successful query",
+          content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/DistinctValues"))))
   @PostMapping("/ontology/query/distinct-values")
   public Object distinct(@RequestBody JSONObject body, HttpServletRequest request) {
     return ontology.distinct(body, access(request));
   }
+  @Operation(summary = "Run one read-only ontology DSL query",
+      requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+          content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/DslRequest"))),
+      responses = @ApiResponse(responseCode = "200", description = "Successful query",
+          content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/DslResult"))))
   @PostMapping("/ontology/query/execute-dsl")
   public Object executeDsl(@RequestBody JSONObject body, HttpServletRequest request) {
     if (body.size() != 1 || !(body.get("dsl") instanceof Map<?, ?> dsl) || dsl.isEmpty())
@@ -84,6 +124,11 @@ public class OntologyQueryController {
       }
     }
   }
+  @Operation(summary = "Search published metrics",
+      requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+          content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/MetricSearchRequest"))),
+      responses = @ApiResponse(responseCode = "200", description = "Successful query",
+          content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/MetricSearch"))))
   @PostMapping("/ontology/query/metrics/search")
   public Object metrics(@RequestBody JSONObject body, HttpServletRequest request) {
     return ontology.metrics(body, access(request));
@@ -107,11 +152,21 @@ public class OntologyQueryController {
     return metricForms.parse(body.getString("id"), body.getString("revision"), body.getJSONObject("parameters"),
         body.getJSONObject("values"), access(request), language(request));
   }
+  @Operation(summary = "Search business knowledge",
+      requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+          content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/KnowledgeSearchRequest"))),
+      responses = @ApiResponse(responseCode = "200", description = "Successful query",
+          content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/KnowledgeSearch"))))
   @PostMapping("/ontology/query/knowledge/search")
   public Object knowledge(@RequestBody JSONObject body, HttpServletRequest request) {
     return ontology.knowledge(body, access(request));
   }
 
+  @Operation(summary = "Run a published metric at a specific revision",
+      requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+          content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/MetricExecuteRequest"))),
+      responses = @ApiResponse(responseCode = "200", description = "Successful query",
+          content = @Content(mediaType = "application/json", schema = @Schema(ref = "#/components/schemas/MetricResult"))))
   @PostMapping("/ontology/query/metrics/execute")
   public Object metric(@RequestBody JSONObject body, HttpServletRequest request) throws Exception {
     return outputs.executeMetric(body, access(request), language(request));

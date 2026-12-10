@@ -1,7 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { ACTIVATE_WORKFLOW, DEACTIVATE_WORKFLOW, DELETE_WORKFLOW, WORKFLOW } from "@ontomato/contracts/platform-object-types";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 import { panelServerOperation, type PanelOperationHost, type PanelWriteServerOperation } from "../../product-panels/server-operations";
 import type { JavaPanelReadResult } from "../../product-panels/java-panel-reads";
 import type { RegisteredDataReadItem } from "../../product-panels/registered-data-read";
@@ -11,10 +10,6 @@ vi.mock("../../assistant/skills", () => ({
   readAssistantSkillView: vi.fn(), loadedSkillVersion: vi.fn(),
 }));
 
-configureI18n({
-  defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: false,
-  packs: { en: { ...enLocaleMeta, messages: en } },
-});
 
 function fakeHost(ownerAnswer: (path: string) => unknown) {
   const actor = { owner: { domainId: "d", userId: "reader" }, credentials: { token: "token", locale: "en" } };
@@ -71,17 +66,56 @@ it("rejects blank workflow names and non-object policy JSON before writing", asy
   expect(request).not.toHaveBeenCalled();
 });
 
-it("describes the lifecycle impact for the selected workflow", async () => {
-  const host = (status: string, hasDraft = false) =>
-    fakeHost(() => ({ success: true, data: { id: "wf-1", name: "Restock", status, hasDraft } })).host;
+it("describes the lifecycle impact for the selected workflow and only mentions terminated runs when non-zero", async () => {
+  const makeHost = (data: Record<string, unknown>, locale = "en") => {
+    const actor = { owner: { domainId: "d", userId: "reader" }, credentials: { token: "token", locale } };
+    const request = vi.fn<Parameters<PanelOperationHost["request"]>, ReturnType<PanelOperationHost["request"]>>(
+      async () => Response.json({ success: true, data }),
+    );
+    const host: PanelOperationHost = { initiator: actor, executor: actor, locale, request, requestWorkbench: request };
+    return { host, request };
+  };
+
+  // N == 0: does not mention terminating in-progress runs.
   for (const id of [ACTIVATE_WORKFLOW, DEACTIVATE_WORKFLOW, DELETE_WORKFLOW]) {
     const operation = write(id);
-    const impact = await operation.inspectImpact?.inspect(host("DRAFT"), [{ target, input: {} }]);
+    const { host, request } = makeHost({ id: "wf-1", name: "Restock", status: "DRAFT", activeRunCount: 0 }, "zh-CN");
+    const impact = await operation.inspectImpact?.inspect(host, [{ target, input: {} }]);
+    expect(JSON.parse(String(request.mock.calls[0][1].body))).toEqual({ id: "wf-1", includeActiveRunCount: true });
     expect(impact).toMatchObject({
       summary: expect.stringContaining("Restock"),
       objects: [{ target: { objectType: WORKFLOW, primaryKey: "wf-1" }, label: "Restock" }],
       total: 1,
     });
+    expect(impact?.summary).not.toContain("终止");
+  }
+
+  // N == 1 (zh-CN and en) and N == 3 (en plural) across activate, deactivate, delete.
+  for (const id of [ACTIVATE_WORKFLOW, DEACTIVATE_WORKFLOW, DELETE_WORKFLOW]) {
+    const operation = write(id);
+    const zh = await operation.inspectImpact?.inspect(
+      makeHost({ id: "wf-1", name: "Restock", status: "ACTIVE", activeRunCount: 2 }, "zh-CN").host,
+      [{ target, input: {} }],
+    );
+    expect(zh?.summary).toContain("共有 2 个进行中的实例会被终止。");
+
+    const enOne = await operation.inspectImpact?.inspect(
+      makeHost({ id: "wf-1", name: "Restock", status: "ACTIVE", activeRunCount: 1 }, "en").host,
+      [{ target, input: {} }],
+    );
+    expect(enOne?.summary).toContain("1 in-progress run will be terminated.");
+
+    const enMany = await operation.inspectImpact?.inspect(
+      makeHost({ id: "wf-1", name: "Restock", status: "ACTIVE", activeRunCount: 3 }, "en").host,
+      [{ target, input: {} }],
+    );
+    expect(enMany?.summary).toContain("3 in-progress runs will be terminated.");
+
+    const unavailable = await operation.inspectImpact?.inspect(
+      makeHost({ id: "wf-1", name: "Restock", status: "ACTIVE", activeRunCountUnavailable: true }, "zh-CN").host,
+      [{ target, input: {} }],
+    );
+    expect(unavailable?.summary).toContain("未能获取进行中的实例数");
   }
 });
 
@@ -109,11 +143,20 @@ it("forwards owner conclusions for known workflows and keeps an incomplete selec
   expect(missing.refusals).toEqual([{ reason: en["panels.workflow.notFound"] }, { reason: en["panels.workflow.notFound"] }]);
 });
 
-it("reports activation notes and submits each lifecycle action to its owner", async () => {
-  const { host, request } = fakeHost(() => ({ success: true, data: { id: "wf-1", activationNotes: ["Generated one query.", "Review query names."] } }));
+it("reports activation and deactivation notes and submits each lifecycle action to its owner", async () => {
+  const { host, request } = fakeHost(path => ({
+    success: true,
+    data: {
+      id: "wf-1",
+      ...(path === "/api/data-query/workflow/activate" && { activationNotes: ["Generated one query.", "Review query names."] }),
+      ...(path === "/api/data-query/workflow/deactivate" && { activationNotes: ["Could not terminate runs."] }),
+    },
+  }));
   const result = await write(ACTIVATE_WORKFLOW).execute(host, target, {}, "intent");
   expect(result).toMatchObject({ kind: "success", message: "Workflow activated. Generated one query.\nReview query names." });
-  await expect(write(DEACTIVATE_WORKFLOW).execute(host, target, {}, "intent")).resolves.toMatchObject({ kind: "success" });
+  await expect(write(DEACTIVATE_WORKFLOW).execute(host, target, {}, "intent")).resolves.toMatchObject({
+    kind: "success", message: "Workflow deactivated. Could not terminate runs.",
+  });
   await expect(write(DELETE_WORKFLOW).execute(host, target, {}, "intent")).resolves.toMatchObject({
     kind: "success", affected: { removed: [{ objectType: WORKFLOW, primaryKey: "wf-1" }] },
   });

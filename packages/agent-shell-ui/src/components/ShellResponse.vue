@@ -23,6 +23,8 @@ const shell = inject(shellContextKey)!;
 const labels = computed(() => shell.labels.value);
 
 const copied = ref(false);
+const copyFailed = ref(false);
+let copyTimer: ReturnType<typeof setTimeout> | null = null;
 const usageOpen = ref(false);
 const rating = ref<ShellFeedbackValue | null>(null);
 const reasonOpen = ref(false);
@@ -64,7 +66,6 @@ const messageActionScope = computed<MessageActionContext>(() => ({
   runId: props.item.runId,
   messageId: props.item.answerMessageId!,
   text: props.item.answerText,
-  workspaceCommit: props.item.workspaceCommit,
   workspaceId: shell.workspaceId,
 }));
 const target = computed(() =>
@@ -93,7 +94,10 @@ watch(
   },
   { immediate: true },
 );
-onBeforeUnmount(() => ticker && clearInterval(ticker));
+onBeforeUnmount(() => {
+  if (ticker) clearInterval(ticker);
+  if (copyTimer) clearTimeout(copyTimer);
+});
 function pad2(value: number) {
   return String(value).padStart(2, "0");
 }
@@ -145,9 +149,14 @@ watch(target, async (next) => {
 }, { immediate: true });
 
 async function copy() {
-  if (!(await copyText(props.item.answerText))) return;
-  copied.value = true;
-  setTimeout(() => (copied.value = false), 1500);
+  copied.value = await copyText(props.item.answerText);
+  copyFailed.value = !copied.value;
+  if (copyTimer) clearTimeout(copyTimer);
+  copyTimer = setTimeout(() => {
+    copied.value = false;
+    copyFailed.value = false;
+    copyTimer = null;
+  }, 1800);
 }
 
 async function rate(value: "like" | "dislike") {
@@ -249,6 +258,8 @@ async function submit(value: ShellFeedbackValue) {
           <Check v-if="copied" :size="15" />
           <Copy v-else :size="15" />
         </button>
+        <span v-if="copied" class="copy-feedback copied">{{ labels.copied }}</span>
+        <span v-else-if="copyFailed" class="copy-feedback failed">{{ labels.copyFailedManual }}</span>
         <template v-if="feedback">
           <button
             type="button"
@@ -478,6 +489,17 @@ button.process-toggle:focus-visible {
   margin-left: -6px;
 }
 /* Message-action slots use the same button styles as the reply's own controls. */
+.copy-feedback {
+  font-size: 12px;
+  white-space: nowrap;
+}
+.copy-feedback.copied {
+  color: var(--el-color-success);
+}
+.copy-feedback.failed {
+  color: var(--el-color-warning);
+}
+
 .actions :deep(.shell-message-action) {
   appearance: none;
   display: grid;

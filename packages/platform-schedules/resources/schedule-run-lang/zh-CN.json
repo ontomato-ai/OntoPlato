@@ -9,10 +9,11 @@
     "completed": "完成",
     "workflowStarted": "已启动流程",
     "failed": "失败",
-    "skipped": "已跳过"
+    "skipped": "已跳过",
+    "cancelled": "已取消"
   },
   "runError": {
-    "credential_invalid": "后台凭证已失效",
+    "credential_invalid": "后台凭证被拒绝或无法签发",
     "creator_unavailable": "创建人已停用或不在当前域",
     "permission_denied": "创建人已失去所需权限",
     "target_unavailable": "要运行的内容已不可用",

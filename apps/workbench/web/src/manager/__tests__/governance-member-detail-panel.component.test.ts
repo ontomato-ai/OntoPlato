@@ -14,14 +14,13 @@ import {
   USER,
 } from "@ontomato/contracts/platform-object-types";
 import { installWorkbenchI18n, workbenchI18n } from "@ontomato/workbench-ui/i18n";
-import publicEn from "@ontomato/workbench-ui/locales/en";
 import { panelModuleFor, type DirectPanelMount } from "@ontomato/apps-sdk/direct";
 import { codedPanelTarget } from "../../../../../../packages/platform-shell/src/panel-host";
 import { components as sdkComponents } from "../../../../../../packages/apps-sdk/src/catalogue";
 import { runPanelModule, useTemplateCompiler } from "../../../../../../packages/platform-web/src/panel-module";
-import memberDetailPanelSource from "../../../../../../packages/platform-admin-enterprise/resources/builtin-panels/governance-member-detail/panel.json";
-import memberDetailPanelHtml from "../../../../../../packages/platform-admin-enterprise/resources/builtin-panels/governance-member-detail/panel.html?raw";
-import memberDetailPanelModule from "../../../../../../packages/platform-admin-enterprise/resources/builtin-panels/governance-member-detail/panel.mjs?raw";
+import memberDetailPanelSource from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-member-detail/panel.json";
+import memberDetailPanelHtml from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-member-detail/panel.html?raw";
+import memberDetailPanelModule from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-member-detail/panel.mjs?raw";
 
 const STAMP = "2026-11-27T00:00:00.000Z";
 
@@ -88,15 +87,7 @@ const cleanups: Array<() => void> = [];
 
 beforeAll(async () => {
   await useTemplateCompiler();
-  installWorkbenchI18n({
-    supported: ["zh-CN", "en"],
-    defaultLocale: "zh-CN",
-    initialLocale: "zh-CN",
-    switchEnabled: false,
-    save: null,
-    messages: { "zh-CN": publicEn, en: publicEn },
-    elementLocale: () => zhCn,
-  });
+  installWorkbenchI18n();
 });
 
 beforeEach(() => {
@@ -185,6 +176,7 @@ async function mountMemberDetailPanel() {
         policiesPath: "/permissions/policies",
         policyDetailPath: "/permissions/policies/detail",
         roleDetailPath: "/permissions/roles/detail",
+        organizationPath: "/permissions/organization",
       },
       state: () => {},
       context: () => {},
@@ -288,6 +280,24 @@ async function mountMemberDetailPanel() {
       }
       if (slot === "editForm") {
         return { status: "ready", value: { fields: [], values: {} } as never };
+      }
+      if (slot === "grantSources") {
+        return {
+          status: "ready",
+          value: [
+            {
+              primaryKey: "position:pos-lead",
+              label: "岗位「公司 / 华东组 / 组长」",
+              subtitle: "公司 / 华东组",
+              fields: {
+                source: "岗位「公司 / 华东组 / 组长」",
+                organization: { kind: "reference", className: "platform:OrgUnit", primaryKey: "org-east", label: "公司 / 华东组" },
+                roles: [{ kind: "reference", className: ROLE, primaryKey: "r-lead", label: "组长角色" }],
+                shares: ["华东组直属成员（3 人）"],
+              },
+            },
+          ] as never,
+        };
       }
       if (slot === "effectiveSummary" || slot === "effectiveSourceBanner") {
         return {
@@ -426,6 +436,19 @@ describe("governance-member-detail built-in panel component", () => {
     summaryRoleLink.click();
     await flushPromises();
     expect(navigateMock).toHaveBeenCalledWith("/permissions/roles/detail?selected=r-member");
+
+    // Grants from organizations and positions: each names whose data it shares and opens the giving organization.
+    await vi.waitFor(() => {
+      expect(element.textContent).toContain("来自组织和岗位的授权");
+      expect(element.textContent).toContain("岗位「公司 / 华东组 / 组长」");
+      expect(element.textContent).toContain("华东组直属成员（3 人）");
+    }, { timeout: 5_000 });
+    const organizationLink = [...element.querySelectorAll<HTMLButtonElement>(".sdk-object-ref-link")].find(
+      (btn) => btn.textContent?.trim() === "公司 / 华东组",
+    )!;
+    organizationLink.click();
+    await flushPromises();
+    expect(navigateMock).toHaveBeenCalledWith("/permissions/organization?selectedOrg=org-east&tab=grants");
   }, 20_000);
 
   it("localizes distribution rules and decision reasons in the access inspection result", async () => {

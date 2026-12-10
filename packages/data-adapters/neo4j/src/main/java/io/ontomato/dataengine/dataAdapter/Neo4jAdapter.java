@@ -89,6 +89,11 @@ public class Neo4jAdapter extends SandboxDataAdapter {
 		throw new UnsupportedOperationException("Neo4j is not a JDBC data source");
 	}
 
+	@Override
+	public boolean handlesTextCondition() {
+		return true;
+	}
+
 	/** Probes the Bolt connection and reports the installed labels as the source's "tables". */
 	@Override
 	public JSONObject testConnection() throws Exception {
@@ -325,12 +330,6 @@ public class Neo4jAdapter extends SandboxDataAdapter {
 		if (conditions == null) {
 			return "";
 		}
-		if (conditions.getJSONObject("timeseries") != null) {
-			throw new DslContractViolationException(
-					DslContractViolationException.Code.UNSUPPORTED_CONSTRUCT,
-					"conditions.timeseries",
-					"the timeseries condition is not implemented by " + getClass().getSimpleName());
-		}
 		StringBuilder where = new StringBuilder();
 		if (conditions.getJSONObject("properties") != null) {
 			String props = buildConditionTree(conditions.getJSONObject("properties"), alias, attrTypeMap, query);
@@ -338,26 +337,33 @@ public class Neo4jAdapter extends SandboxDataAdapter {
 				where.append(props);
 			}
 		}
-		if (conditions.getJSONObject("text") != null) {
-			JSONObject text = conditions.getJSONObject("text");
-			String raw = text.getString("query");
-			if (raw != null && !raw.trim().isEmpty()) {
-				String param = query.next();
-				query.params.put(param, raw.trim());
-				List<String> parts = new ArrayList<>();
-				for (String enableAttr : enableAttrs) {
-					String type = attrTypeMap.get(enableAttr);
-					if ("varchar".equals(type) || "text".equals(type)) {
-						parts.add(alias + "." + enableAttr + " contains $" + param);
-					}
+		Object rawText = conditions.get("text");
+		if (rawText != null && !(rawText instanceof Map<?, ?> textMap && textMap.isEmpty())) {
+			List<String> fields = DslAdapterExecution.requireSupportedTextFields(
+					rawText, "conditions.text", getClass().getSimpleName());
+			String param = query.next();
+			query.params.put(param, ((Map<?, ?>) rawText).get("query").toString().trim());
+			List<String> parts = new ArrayList<>();
+			for (String attr : fields) {
+				if (enableAttrs == null || !enableAttrs.contains(attr)) {
+					throw new DslContractViolationException(
+							DslContractViolationException.Code.INVALID_GRAMMAR,
+							"conditions.text.fields",
+							"unknown or disabled text condition field '" + attr + "'");
 				}
-				if (!parts.isEmpty()) {
-					if (!where.isEmpty()) {
-						where.append(" and ");
-					}
-					where.append("(").append(String.join(" or ", parts)).append(")");
+				String type = attrTypeMap == null ? null : attrTypeMap.get(attr);
+				if (!"varchar".equals(type) && !"text".equals(type)) {
+					throw new DslContractViolationException(
+							DslContractViolationException.Code.INVALID_GRAMMAR,
+							"conditions.text.fields",
+							"text condition field '" + attr + "' has type '" + type + "', expected varchar or text");
 				}
+				parts.add(alias + "." + attr + " contains $" + param);
 			}
+			if (!where.isEmpty()) {
+				where.append(" and ");
+			}
+			where.append("(").append(String.join(" or ", parts)).append(")");
 		}
 		return where.toString();
 	}
@@ -682,10 +688,6 @@ public class Neo4jAdapter extends SandboxDataAdapter {
 	@Override
 	public String sandboxObjectId(String sandboxId, String objectId) {
 		return objectId;
-	}
-
-	@Override
-	public void validateClassNameFormat(String className) throws Exception {
 	}
 
     @Override public JSONObject createRecordedClass(String namespace,Map<String,Object> definition) {

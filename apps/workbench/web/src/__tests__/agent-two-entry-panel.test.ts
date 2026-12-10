@@ -1,3 +1,4 @@
+import { EditorView } from "../../../../../packages/foundation-ui/node_modules/@codemirror/view";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h, nextTick, onBeforeUnmount } from "vue";
 import { createMemoryHistory, createRouter, RouterView } from "vue-router";
@@ -356,7 +357,7 @@ function appUses(appId: "ontology" | "agents"): {
     return {
       catalogUse: {
         ...panelUse("agents-agent-settings", "agents-agent-settings", compiledCatalog.panel.id, "/agents/settings"),
-        inputs: { detailPath: { literal: "/agents/settings/detail" } },
+        inputs: { detailPath: { literal: "/agents/settings/detail" }, builderMode: { literal: true } },
       },
       detailUse: {
         ...panelUse("agents-agent-detail", "agents-agent-detail", compiledDetail.panel.id, "/agents/settings/detail"),
@@ -897,7 +898,6 @@ describe("agent-settings & agent-detail two-entry builtin panels", () => {
     ]) {
       expect(text).not.toMatch(/usePanelData|PanelData|two-pane-layout/);
     }
-    expect(Object.keys(catalogSource.manifest.state).sort()).toEqual(["creating", "detailPath", "search"]);
     expect(catalogSource.manifest.state.search.deepLink).toBe(true);
     expect(catalogSource.manifest.state.creating.deepLink).toBe(true);
     expect(catalogSource.manifest.state.detailPath.external).toBe(true);
@@ -905,6 +905,7 @@ describe("agent-settings & agent-detail two-entry builtin panels", () => {
       "catalogPath",
       "chatPath",
       "classChecked",
+      "creating",
       "delegationPickerOpen",
       "delegationPickerSelected",
       "grantDialog",
@@ -942,7 +943,11 @@ describe("agent-settings & agent-detail two-entry builtin panels", () => {
     ] as const) {
       expect(detailSource.manifest.state[key]).not.toHaveProperty("deepLink", true);
     }
-    expect(detailSource.manifest.members.policyPicker.type).toBe("platform:PermissionPolicy");
+    expect(detailSource.manifest.members.policyPicker).toMatchObject({
+      component: "ReferencePicker",
+      type: "platform:PermissionPolicy",
+      data: { options: "objectPolicyOptions", selected: "resolve" },
+    });
     expect(detailSource.manifest.members.remove.config.hideWhenUnavailable).toBe(true);
     // All 8 locales in agent-detail panel messages maintain exact key parity.
     const messageLocales = Object.keys(detailSource.content.messages).sort();
@@ -1004,57 +1009,54 @@ describe("agent-settings & agent-detail two-entry builtin panels", () => {
     }
   });
 
-  it("opens centered create dialog with /name and /description, guards unsaved close, and jumps to detail on create", async () => {
+  it.each(["agents", "ontology"] as const)("opens the full %s editor before creating and keeps unsaved values until the first save", async (appId) => {
     let submitted: Record<string, unknown> | null = null;
-    const app = mountTwoEntryApp({
-      appId: "agents",
-      onCreated: (values) => { submitted = values; },
-    });
+    const app = mountTwoEntryApp({ appId, onCreated: values => { submitted = values; } });
+    const detailPath = appId === "agents" ? "/agents/settings/detail" : "/ontology/agents/detail";
     const page = await app.open();
     try {
       await vi.waitFor(() => {
         expect(page.element.querySelectorAll(".sdk-object-list-table tbody tr")).toHaveLength(3);
       });
-
       const newBtn = [...page.element.querySelectorAll<HTMLButtonElement>(".sdk-page-header button")]
-        .find((btn) => btn.textContent?.includes("New agent"))!;
-      expect(newBtn).toBeTruthy();
+        .find(btn => btn.textContent?.includes("New agent"))!;
       newBtn.click();
-
       await vi.waitFor(() => {
-        expect(document.querySelector('.agents-create-body [data-field="/name"] input')).toBeTruthy();
-        expect(document.querySelector('.agents-create-body [data-field="/description"] textarea')).toBeTruthy();
+        expect(app.router.currentRoute.value.path).toBe(detailPath);
+        expect(page.element.querySelector('[data-field="/name"] input')).toBeTruthy();
       });
-      // Only /name and /description are shown in the minimal creation dialog.
-      expect(document.querySelector('.agents-create-body [data-field="/systemPrompt"]')).toBeNull();
-      expect(document.querySelector('.agents-create-body [data-field="/classNames"]')).toBeNull();
-
-      const nameInput = document.querySelector<HTMLInputElement>('.agents-create-body [data-field="/name"] input')!;
+      expect(submitted).toBeNull();
+      expect(page.element.querySelector(".agent-detail-dropdown-danger")).toBeNull();
+      expect(document.querySelector(".el-dialog")).toBeNull();
+      const promptSection = [...page.element.querySelectorAll<HTMLButtonElement>(".agent-detail-nav-item")]
+        .find(btn => btn.textContent?.trim() === detailSource.content.messages.en["section.prompt"])!;
+      expect(promptSection).toBeTruthy();
+      promptSection.click();
+      await vi.waitFor(() => expect(page.element.querySelector('[data-field="/systemPrompt"] .cm-content')).toBeTruthy());
+      const prompt = page.element.querySelector<HTMLElement>('[data-field="/systemPrompt"] .cm-content')!;
+      EditorView.findFromDOM(prompt)!.dispatch({ changes: { from: 0, insert: "Explain forecasts using the supplied evidence." } });
+      const basics = page.element.querySelector<HTMLButtonElement>(".agent-detail-nav-item")!;
+      basics.click();
+      await nextTick();
+      const nameInput = page.element.querySelector<HTMLInputElement>('[data-field="/name"] input')!;
       nameInput.value = "Forecast Helper";
       nameInput.dispatchEvent(new Event("input"));
       await nextTick();
-
-      // Clicking Cancel / closing while dirty prompts confirmation; Keep keeps draft.
-      const closeBtn = document.querySelector<HTMLButtonElement>(".el-dialog__headerbtn");
-      expect(closeBtn).toBeTruthy();
-      closeBtn!.click();
+      const back = page.element.querySelector<HTMLButtonElement>(".sdk-page-header-back")!;
+      expect(back).toBeTruthy();
+      back.click();
       await answerLeaveConfirm("keep");
-      expect(document.querySelector<HTMLInputElement>('.agents-create-body [data-field="/name"] input')?.value).toBe("Forecast Helper");
-
-      // Submit Create -> navigates to /agents/settings/detail?selected=<CREATED_ID>.
-      const createBtn = [...document.querySelectorAll<HTMLButtonElement>(".agents-create-body .sdk-owner-form-actions button")]
-        .find((btn) => btn.textContent?.trim() === "Create")!;
-      expect(createBtn).toBeTruthy();
-      createBtn.click();
-
+      expect(page.element.querySelector<HTMLInputElement>('[data-field="/name"] input')?.value).toBe("Forecast Helper");
+      const save = [...page.element.querySelectorAll<HTMLButtonElement>(".sdk-page-header-draft button")]
+        .find(btn => btn.textContent?.trim() === "Save")!;
+      expect(save).toBeTruthy();
+      save.click();
       await vi.waitFor(() => {
-        expect(app.router.currentRoute.value.path).toBe("/agents/settings/detail");
         expect(app.router.currentRoute.value.query.selected).toBe(CREATED_ID);
+        expect(app.router.currentRoute.value.query.creating).toBeUndefined();
       });
-      expect(submitted).toMatchObject({ name: "Forecast Helper" });
-    } finally {
-      page.app.unmount();
-    }
+      expect(submitted).toMatchObject({ name: "Forecast Helper", systemPrompt: "Explain forecasts using the supplied evidence." });
+    } finally { page.app.unmount(); }
   });
 
   it("hides New agent and shows alert when catalog list read is forbidden", async () => {
@@ -1177,19 +1179,20 @@ describe("agent-settings & agent-detail two-entry builtin panels", () => {
         expect(page.element.querySelector<HTMLInputElement>('[data-field="/name"] input')?.value).toBe("Sales Analyst");
       });
       expect(page.element.querySelector(".agent-detail-savebar")).toBeNull();
+      expect(page.element.querySelector(".sdk-page-header-unsaved")).toBeNull();
 
-      // Dirty edit appears in the sticky save bar and guards Back navigation.
+      // Dirty edit appears in the page header draft controls and guards Back navigation.
       const nameInput = page.element.querySelector<HTMLInputElement>('[data-field="/name"] input')!;
       nameInput.value = "Sales Analyst v2";
       nameInput.dispatchEvent(new Event("input"));
-      const savebar = await vi.waitFor(() => {
-        const found = page.element.querySelector<HTMLElement>(".agent-detail-savebar");
-        if (!found) throw new Error("Expected sticky save bar for the dirty form");
+      const headerDraft = await vi.waitFor(() => {
+        const found = page.element.querySelector<HTMLElement>(".sdk-page-header-draft");
+        if (!found || !found.querySelector(".sdk-page-header-unsaved")) {
+          throw new Error("Expected page header draft controls for the dirty form");
+        }
         return found;
       });
-      expect(savebar.textContent).toContain("1 unsaved change");
-      expect(savebar.textContent).toContain("Name");
-      expect([...savebar.querySelectorAll<HTMLButtonElement>("button")].map((button) => button.textContent?.trim()))
+      expect([...headerDraft.querySelectorAll<HTMLButtonElement>("button")].map((button) => button.textContent?.trim()))
         .toEqual(expect.arrayContaining(["Discard", "Save"]));
 
       const backBtn = page.element.querySelector<HTMLButtonElement>(".sdk-page-header-back")!;
@@ -1200,8 +1203,8 @@ describe("agent-settings & agent-detail two-entry builtin panels", () => {
       expect(app.router.currentRoute.value.path).toBe("/ontology/agents/detail");
       expect(page.element.querySelector<HTMLInputElement>('[data-field="/name"] input')?.value).toBe("Sales Analyst v2");
 
-      // Discard through the save bar so we can test View class and Delete cleanly.
-      const discardBtn = [...savebar.querySelectorAll<HTMLButtonElement>("button")]
+      // Discard through the page header so we can test View class and Delete cleanly.
+      const discardBtn = [...headerDraft.querySelectorAll<HTMLButtonElement>("button")]
         .find((btn) => btn.textContent?.trim() === "Discard")!;
       expect(discardBtn).toBeTruthy();
       discardBtn.click();
@@ -1213,7 +1216,7 @@ describe("agent-settings & agent-detail two-entry builtin panels", () => {
       [...discardBox.querySelectorAll<HTMLButtonElement>("button")].find((btn) => btn.textContent?.trim() === "Discard")!.click();
       await vi.waitFor(() => {
         expect(page.element.querySelector<HTMLInputElement>('[data-field="/name"] input')?.value).toBe("Sales Analyst");
-        expect(page.element.querySelector(".agent-detail-savebar")).toBeNull();
+        expect(page.element.querySelector(".sdk-page-header-unsaved")).toBeNull();
       });
 
       // View class button is omitted from the editor header in both entries (AG-13).
@@ -1422,6 +1425,9 @@ describe("agent-settings & agent-detail two-entry builtin panels", () => {
         expect(page.element.textContent).toContain("feature access gate");
         expect(page.element.textContent).toContain("Domain Admin");
       });
+      const screenHead = page.element.querySelector(".agent-detail-screen-head")?.textContent ?? "";
+      expect(screenHead).toContain("Manage audience and policy access.");
+      expect(screenHead).not.toContain("execution identity");
       expect(detailSectionButton(page, "Permissions & sharing").getAttribute("aria-current")).toBe("page");
       expect(page.element.querySelector('[data-tab="grants"]')).toBeNull();
     } finally {
@@ -1461,9 +1467,11 @@ describe("agent-settings & agent-detail two-entry builtin panels", () => {
         const nameInput = page.element.querySelector<HTMLInputElement>('[data-field="/name"] input')!;
         nameInput.value = "Encoded Agent v2";
         nameInput.dispatchEvent(new Event("input"));
-        const savebar = await vi.waitFor(() => {
-          const found = page.element.querySelector<HTMLElement>(".agent-detail-savebar");
-          if (!found) throw new Error("Expected sticky save bar for dirty form");
+        const headerDraft = await vi.waitFor(() => {
+          const found = page.element.querySelector<HTMLElement>(".sdk-page-header-draft");
+          if (!found || !found.querySelector(".sdk-page-header-unsaved")) {
+            throw new Error("Expected page header draft controls for dirty form");
+          }
           return found;
         });
 
@@ -1474,7 +1482,7 @@ describe("agent-settings & agent-detail two-entry builtin panels", () => {
         expect(app.router.currentRoute.value.path).toBe("/ontology/agents/detail");
 
         // Discard changes, then navigate to chat.
-        const discardBtn = [...savebar.querySelectorAll<HTMLButtonElement>("button")]
+        const discardBtn = [...headerDraft.querySelectorAll<HTMLButtonElement>("button")]
           .find((btn) => btn.textContent?.trim() === "Discard")!;
         discardBtn.click();
         const discardBox = await vi.waitFor(() => {
@@ -1484,7 +1492,7 @@ describe("agent-settings & agent-detail two-entry builtin panels", () => {
         });
         [...discardBox.querySelectorAll<HTMLButtonElement>("button")].find((btn) => btn.textContent?.trim() === "Discard")!.click();
         await vi.waitFor(() => {
-          expect(page.element.querySelector(".agent-detail-savebar")).toBeNull();
+          expect(page.element.querySelector(".sdk-page-header-unsaved")).toBeNull();
         });
 
         chatBtn.click();

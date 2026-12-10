@@ -10,13 +10,17 @@ import { createServer, type Server } from "node:http";
 import { createServer as createNetServer, type AddressInfo } from "node:net";
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdtemp, mkdir } from "node:fs/promises";
+import { mkdtemp, mkdir, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
-import { runtimeRunSnapshotSchema, runtimeSessionSnapshotSchema } from "@ontomato/contracts/agent-runtime";
-import { runtimeSessionRunFrameSchema, type RuntimeSessionRunFrame } from "@ontomato/contracts/agent-runtime-events";
+import { RUNTIME_DOMAIN_TABLES, RUNTIME_NON_DOMAIN_TABLES } from "../domain-data";
+import { domainSkillDirectory } from "../skills";
+import { workspaceDirectory } from "../workspaces";
+import { sessionSandboxDirectory } from "../sandbox";
+import { runtimeRunSchema, runtimeRunSnapshotSchema, runtimeSessionSnapshotSchema } from "@ontomato/contracts/agent-runtime";
+import { runtimeEventEnvelopeSchema, runtimeSessionRunFrameSchema, type RuntimeSessionRunFrame } from "@ontomato/contracts/agent-runtime-events";
 import { codeExecutionSchema, codeLimitsSchema, codeExecutionVirtualAddressSpaceBytes } from "@ontomato/contracts/agent-runtime-code";
 const database = process.env.RUNTIME_TEST_DATABASE_URL;
 const repo = path.resolve(
@@ -121,6 +125,7 @@ describe("standard runtime real HTTP/PG/processes", () => {
               token,
               providers: ["workbench"],
               publishProviders: ["workbench"],
+              domainSkills: true,
             },
             { id: "b", token: "other-host", providers: ["workbench"] },
           ]),
@@ -917,5 +922,233 @@ ${logs}`);
     });
     expect(late.status).toBe(409);
     expect(await late.json()).toMatchObject({ error: { code: "RUN_CLOSED" } });
+  });
+  it("migration 7 strips the rc.10 workspaceCommit from runs and agent_end events so strict reads succeed, and reruns harmlessly", async () => {
+    const ids = [(await run(await session(), "MCP")).id, (await run(await session(), "MCP")).id];
+    for (const id of ids) await settle(id);
+    const pool = new pg.Pool({ connectionString: database });
+    const table = (name: string) => `"${schema}"."${name}"`;
+    const stored = async () => ({
+      runs: (await pool.query(`SELECT id,run FROM ${table("runs")} WHERE id=ANY($1::uuid[]) ORDER BY id`, [ids])).rows,
+      ends: (await pool.query(
+        `SELECT run_id,envelope FROM ${table("events")} WHERE run_id=ANY($1::uuid[]) AND envelope->'event'->>'type'='agent_end' ORDER BY run_id`,
+        [ids],
+      )).rows,
+    });
+    try {
+      await stop();
+      // The shape rc.10 wrote: the run record and its agent_end event both carry workspaceCommit, a commit or null.
+      for (const [id, commit] of [[ids[0]!, "a".repeat(40)], [ids[1]!, null]] as const) {
+        await pool.query(`UPDATE ${table("runs")} SET run=jsonb_set(run,'{workspaceCommit}',$2::jsonb) WHERE id=$1`, [id, JSON.stringify(commit)]);
+        await pool.query(
+          `UPDATE ${table("events")} SET envelope=jsonb_set(envelope,'{event,workspaceCommit}',$2::jsonb) WHERE run_id=$1 AND envelope->'event'->>'type'='agent_end'`,
+          [id, JSON.stringify(commit)],
+        );
+      }
+      await pool.query(`DELETE FROM ${table("schema_migrations")} WHERE version=7`);
+      const legacy = await stored();
+      expect(legacy.runs).toHaveLength(2);
+      expect(legacy.ends).toHaveLength(2);
+      for (const row of legacy.runs) expect(runtimeRunSchema.safeParse(row.run).success).toBe(false);
+      for (const row of legacy.ends) expect(runtimeEventEnvelopeSchema.safeParse(row.envelope).success).toBe(false);
+
+      await startProcess();
+      const migrated = await stored();
+      for (const row of migrated.runs) {
+        expect(row.run).not.toHaveProperty("workspaceCommit");
+        runtimeRunSchema.parse(row.run);
+      }
+      for (const row of migrated.ends) {
+        expect(row.envelope.event).not.toHaveProperty("workspaceCommit");
+        runtimeEventEnvelopeSchema.parse(row.envelope);
+      }
+      for (const id of ids) {
+        const read = await api(`/v1/runs/${id}`);
+        expect(read.status).toBe(200);
+        runtimeRunSnapshotSchema.parse(read.body);
+      }
+
+      // Applying migration 7 again over migrated data changes nothing.
+      await stop();
+      await pool.query(`DELETE FROM ${table("schema_migrations")} WHERE version=7`);
+      await startProcess();
+      expect(await stored()).toEqual(migrated);
+      expect((await pool.query(`SELECT count(*)::int AS c FROM ${table("schema_migrations")} WHERE version=7`)).rows[0].c).toBe(1);
+    } finally {
+      if (child.exitCode !== null || child.signalCode !== null) await startProcess();
+      await pool.end();
+    }
+  });
+  it("runs two conversations bound to one workspace at once and refuses restore with 409 WORKSPACE_BUSY meanwhile", async () => {
+    const owner = { "x-workspace-owner-id": "builder-owner" };
+    const created = await api("/v1/workspaces", { name: "shared-ws" }, owner);
+    expect(created.status).toBe(201);
+    const workspaceId = created.body.id as string;
+    const head = created.body.headCommit as string;
+    const restore = () => api(`/v1/workspaces/${workspaceId}/restore`, { commit: head }, owner);
+    const busy = { status: 409, body: { error: { code: "WORKSPACE_BUSY" } } };
+
+    // A row lock held by an admission in flight makes the whole-tree write fail at once (55P03), answered as busy.
+    const pool = new pg.Pool({ connectionString: database });
+    const admission = await pool.connect();
+    try {
+      await admission.query("BEGIN");
+      await admission.query(`SELECT id FROM "${schema}"."workspaces" WHERE id=$1 FOR SHARE`, [workspaceId]);
+      expect(await restore()).toMatchObject(busy);
+      await admission.query("ROLLBACK");
+    } finally {
+      admission.release();
+      await pool.end();
+    }
+
+    const bound = async () => {
+      const id = randomUUID();
+      expect((await api("/v1/sessions", { workspaceId }, { ...owner, "idempotency-key": id })).status).toBe(201);
+      return id;
+    };
+    const sessions = [await bound(), await bound()];
+    hold = true;
+    let runs: Array<{ id: string }> = [];
+    try {
+      runs = await Promise.all(sessions.map(id => run(id, "hold the turn open")));
+      for (const { id } of runs) expect((await api(`/v1/runs/${id}`)).body.run.status).toBe("running");
+      expect((await api(`/v1/workspaces/${workspaceId}`, undefined, owner)).body.activeRunCount).toBe(2);
+      expect(await restore()).toMatchObject(busy);
+    } finally {
+      for (const { id } of runs) await api(`/v1/runs/${id}/cancel`, {});
+      hold = false;
+    }
+    for (const { id } of runs) expect((await settle(id)).run.stopReason).toBe("aborted");
+    expect((await api(`/v1/workspaces/${workspaceId}`, undefined, owner)).body.activeRunCount).toBe(0);
+    expect(await restore()).toMatchObject({ status: 200, body: { commit: head } });
+  });
+  it("removes a workspace index.lock left by a killed runtime when it starts again", async () => {
+    const created = await api("/v1/workspaces", { name: "crashed-ws" }, { "x-workspace-owner-id": "builder-owner" });
+    expect(created.status).toBe(201);
+    const lock = path.join(workspaceDirectory(root, { hostId: "a", domainId: "domain-a" }, created.body.id), "repository.git", "index.lock");
+    await stop("SIGKILL");
+    await writeFile(lock, "");
+    await startProcess();
+    await expect(stat(lock)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+  it("cleans every runtime domain table and disk directory on DELETE /v1/domains/:domainId without touching other domains or provider skills", async () => {
+    const victim = "domain-delete-victim";
+    const victimHeaders = { "x-domain-id": victim };
+    const hostBHeaders = { authorization: "Bearer other-host", "x-domain-id": victim };
+
+    // Verify real PostgreSQL schema matches RUNTIME_DOMAIN_TABLES ∪ RUNTIME_NON_DOMAIN_TABLES.
+    const pool = new pg.Pool({ connectionString: database });
+    try {
+      const schemaTables = (
+        await pool.query<{ table_name: string }>(
+          "SELECT table_name FROM information_schema.tables WHERE table_schema=$1 AND table_type='BASE TABLE'",
+          [schema],
+        )
+      ).rows.map((r) => r.table_name);
+      const classified = new Set([
+        ...RUNTIME_DOMAIN_TABLES.map((spec) => spec.table),
+        ...RUNTIME_NON_DOMAIN_TABLES,
+      ]);
+      expect(schemaTables.filter((name) => !classified.has(name))).toEqual([]);
+
+      // Unprivileged host "b" must receive 403 FORBIDDEN.
+      const denied = await fetch(url + `/v1/domains/${encodeURIComponent(victim)}`, {
+        method: "DELETE",
+        headers: { authorization: "Bearer other-host", "x-correlation-id": "delete-denied" },
+      });
+      expect(denied.status).toBe(403);
+
+      // Seed victim domain across BOTH host "a" and host "b", plus model_settings, workspace, code execution, and domain skill.
+      expect((await api("/v1/models/settings", {
+        connections: { fixture: { provider: "custom_openai", apiBase: base + "/v1", apiKey: "sk-fixture-key-1234" } },
+        models: { "deepseek-chat": { connection: "fixture", model: "deepseek-chat", type: "chat",
+          maxOutputTokens: 4096, contextWindow: 16000 } },
+        defaultModel: "deepseek-chat", embeddingModel: null,
+      }, victimHeaders, "PUT")).status).toBe(200);
+      const ws = await api("/v1/workspaces", { name: "victim-ws" }, { ...victimHeaders, "x-workspace-owner-id": "u1" }, "POST");
+      expect(ws.status).toBe(201);
+      const wsId = ws.body.id as string;
+
+      const sessionA = randomUUID();
+      expect((await api("/v1/sessions", {}, { ...victimHeaders, "idempotency-key": sessionA })).status).toBe(201);
+      const runA = randomUUID();
+      expect((await api(`/v1/sessions/${sessionA}/runs`, input("hello victim"), { ...victimHeaders, "idempotency-key": runA })).status).toBe(202);
+      const settledA = await (async () => {
+        const waited = await api(`/v1/runs/${runA}/status?waitFor=stopped&timeoutMs=20000`, undefined, victimHeaders);
+        expect(waited.status).toBe(200);
+        return waited.body.run;
+      })();
+      expect(settledA.status).toBe("stopped");
+
+      const sessionB = randomUUID();
+      expect((await api("/v1/sessions", {}, { ...hostBHeaders, "idempotency-key": sessionB })).status).toBe(201);
+
+      const domainSkill = {
+        skill: { namespace: { kind: "domain", domainId: victim }, name: "victim-skill" },
+        files: [{ path: "SKILL.md", content: "---\nname: victim-skill\ndescription: Victim skill\n---\nBody" }],
+      };
+      expect((await api("/v1/skills", domainSkill, victimHeaders, "POST")).status).toBe(201);
+
+      const codeId = randomUUID();
+      expect(
+        (await api("/v1/code-executions", {
+          language: "python",
+          files: [{ path: "main.py", content: "print('victim-code')" }],
+          entry: "main.py",
+          arguments: [],
+          outputPaths: [],
+          libraries: [],
+          environment: { values: {}, secrets: {} },
+          limits: codeLimitsSchema.parse({}),
+        }, { ...victimHeaders, "idempotency-key": codeId })).status,
+      ).toBe(202);
+      await waitFor("victim code execution stops", async () => {
+        const r = await api(`/v1/code-executions/${codeId}`, undefined, victimHeaders);
+        return r.body.status === "stopped";
+      });
+
+      const wsDir = workspaceDirectory(root, { hostId: "a", domainId: victim }, wsId);
+      const skillDir = domainSkillDirectory(path.join(root, "skills"), victim);
+      expect((await stat(wsDir)).isDirectory()).toBe(true);
+      expect((await stat(skillDir)).isDirectory()).toBe(true);
+
+      // Delete victim domain via authorized host "a", then repeat idempotently.
+      const deleted = await fetch(url + `/v1/domains/${encodeURIComponent(victim)}`, {
+        method: "DELETE",
+        headers: { authorization: `Bearer ${token}`, "x-correlation-id": "delete-victim-1" },
+      });
+      expect(deleted.status).toBe(204);
+      const deletedAgain = await fetch(url + `/v1/domains/${encodeURIComponent(victim)}`, {
+        method: "DELETE",
+        headers: { authorization: `Bearer ${token}`, "x-correlation-id": "delete-victim-2" },
+      });
+      expect(deletedAgain.status).toBe(204);
+
+      // Assert every single RUNTIME_DOMAIN_TABLES table has 0 rows for victim.
+      for (const spec of RUNTIME_DOMAIN_TABLES) {
+        const sql = spec.table === "skills"
+          ? `SELECT count(*)::int AS c FROM "${schema}"."skills" WHERE identity::jsonb->'namespace'->>'kind'='domain' AND identity::jsonb->'namespace'->>'domainId'=$1`
+          : `SELECT count(*)::int AS c FROM "${schema}"."${spec.table}" WHERE domain_id=$1`;
+        const { rows } = await pool.query<{ c: number }>(sql, [victim]);
+        expect(rows[0]!.c, `residual rows in ${spec.table}`).toBe(0);
+      }
+
+      // Disk directories for workspace, session sandbox, and domain skill must be gone.
+      await expect(stat(wsDir)).rejects.toThrow();
+      await expect(stat(skillDir)).rejects.toThrow();
+      await expect(stat(sessionSandboxDirectory(root, { hostId: "a", domainId: victim }, sessionA))).rejects.toThrow();
+
+      // Provider skills and other domains (domain-a) must remain intact.
+      const providerSkills = await pool.query<{ c: number }>(
+        `SELECT count(*)::int AS c FROM "${schema}"."skills" WHERE identity::jsonb->'namespace'->>'kind'='provider'`,
+      );
+      expect(providerSkills.rows[0]!.c).toBeGreaterThan(0);
+      const survivingSessions = await pool.query<{ c: number }>(
+        `SELECT count(*)::int AS c FROM "${schema}"."sessions" WHERE domain_id='domain-a'`,
+      );
+      expect(survivingSessions.rows[0]!.c).toBeGreaterThan(0);
+    } finally {
+      await pool.end();
+    }
   });
 });

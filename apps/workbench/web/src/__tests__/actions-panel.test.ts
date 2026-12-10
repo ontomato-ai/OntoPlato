@@ -13,7 +13,7 @@ import type { ProductPanelReadResponse } from "@ontomato/contracts/panel-host";
 import { definePanel } from "@ontomato/contracts/panel-manifest";
 import { panelModuleSpecifiers } from "@ontomato/contracts/panel-module";
 import type { PanelFormDescription } from "@ontomato/contracts/panel-projection";
-import { ACTION, CHECK_ACTION_SANDBOX_PERMISSION, DELETE_ACTION, SET_ACTION_STATUS, TRIAL_ACTION, platformObjectTypes } from "@ontomato/contracts/platform-object-types";
+import { ACTION, CHECK_ACTION_SANDBOX_PERMISSION, DELETE_ACTION, RE_EXPLAIN_ACTION, SET_ACTION_STATUS, TRIAL_ACTION, platformObjectTypes } from "@ontomato/contracts/platform-object-types";
 import { platformTypeTableEntrySchema } from "@ontomato/contracts/platform-type-table";
 import type { ProductProjection } from "@ontomato/contracts/product-panels";
 import { randomId } from "@ontomato/contracts/random-id";
@@ -73,6 +73,14 @@ const actionTypeEntry = platformTypeTableEntrySchema.parse({
     },
     {
       id: TRIAL_ACTION,
+      kind: "action",
+      effect: "write",
+      batch: false,
+      inputSchema: { type: "object" },
+      target: { source: "input", input: "action" },
+    },
+    {
+      id: RE_EXPLAIN_ACTION,
       kind: "action",
       effect: "write",
       batch: false,
@@ -370,6 +378,14 @@ interface MountDetailOptions {
   locale?: "en" | "zh-CN";
   headerResponse?: ProductPanelReadResponse | (() => Promise<ProductPanelReadResponse>);
   removeUnavailable?: { reason: string } | null;
+  trialSummaryOutputs?: Record<string, RuntimeJsonValue>;
+  trialSummaryResponse?: () => ProductPanelReadResponse;
+  onConfirmOperation?: (operationId: string) => {
+    kind: "success";
+    message?: string;
+    data: Record<string, RuntimeJsonValue>;
+    affected: { objects: Array<{ objectType: string; primaryKey: string }>; objectTypes: string[] };
+  } | null;
   formFiles?: Array<{ path: string; content: string }>;
   derivedData?: {
     summary?: unknown;
@@ -449,6 +465,18 @@ async function mountDetailPanel(options: MountDetailOptions = {}) {
     navigate,
     nested: noOperations.nested,
     confirmOperation: async (preparation) => {
+      const custom = options.onConfirmOperation?.(preparation.operationId);
+      if (custom) {
+        currentMount?.refresh(null, custom.affected);
+        return {
+          decision: "confirm",
+          response: {
+            kind: "dispatched",
+            intentId: preparation.intentId,
+            outcome: custom,
+          },
+        };
+      }
       if (preparation.operationId === "form.save") {
         return {
           decision: "confirm",
@@ -529,17 +557,18 @@ async function mountDetailPanel(options: MountDetailOptions = {}) {
             } as never,
           };
         }
-        if (member === "trial" || member === "publish") {
+        if (member === "trial" || member === "publish" || member === "reExplain") {
           const trial = member === "trial";
+          const reExplain = member === "reExplain";
           return {
             status: "ready",
             value: {
-              [trial ? "trial" : "setStatus"]: {
+              [reExplain ? "reExplain" : trial ? "trial" : "setStatus"]: {
                 kind: "action",
-                handlerRef: trial ? TRIAL_ACTION : SET_ACTION_STATUS,
-                label: trial ? "Run sandbox trial" : "Change status",
+                handlerRef: reExplain ? RE_EXPLAIN_ACTION : trial ? TRIAL_ACTION : SET_ACTION_STATUS,
+                label: reExplain ? "Re-explain" : trial ? "Run sandbox trial" : "Change status",
                 effect: "write",
-                batch: !trial,
+                batch: !trial && !reExplain,
                 target: { source: "input", input: "action" },
                 inputSchema: {},
                 resultSchema: {},
@@ -556,6 +585,7 @@ async function mountDetailPanel(options: MountDetailOptions = {}) {
         return { status: "ready", value: catalogRows[0] as never };
       }
       if (member === "trialSummary") {
+        if (options.trialSummaryResponse) return options.trialSummaryResponse();
         return {
           status: "ready",
           value: {
@@ -565,6 +595,7 @@ async function mountDetailPanel(options: MountDetailOptions = {}) {
             outputs: {
               actionStatus: "PENDING_REVIEW", trialStatus: "notRun",
               publishBlockedCode: "ACTION_TRIAL_REQUIRED", publishBlockedReason: "Sandbox trial required.",
+              ...options.trialSummaryOutputs,
             },
           },
         };
@@ -1261,5 +1292,129 @@ describe("builtin action-detail panel (action-detail)", () => {
       expect(zhMount.element.querySelector('[data-member="derivedConditions"]')?.textContent)
         .toContain("没有推导出提交条件。");
     });
+  });
+
+  it("renders the re-explain button and surfaces explanation running and failure notices", async () => {
+    const failedMount = await mountDetailPanel({
+      initial: { selected: { className: ACTION, primaryKey: "approve-order" } },
+      trialSummaryOutputs: {
+        explanationStatus: "failed",
+        explanationError: "Gateway timeout after retries",
+        publishBlockedCode: "ACTION_TRIAL_REQUIRED",
+        publishBlockedReason: "Sandbox trial required.",
+      },
+    });
+    await vi.waitFor(() => {
+      expect(failedMount.element.querySelector('[data-member="reExplain"] button')?.textContent)
+        .toContain("Re-explain");
+      expect(failedMount.element.querySelector('.ac-trial-bar [role="alert"]')?.textContent)
+        .toContain("Gateway timeout after retries");
+    });
+
+    const runningMount = await mountDetailPanel({
+      initial: { selected: { className: ACTION, primaryKey: "approve-order" } },
+      trialSummaryOutputs: {
+        explanationStatus: "running",
+        explanationError: null,
+        publishBlockedCode: "ACTION_TRIAL_REQUIRED",
+        publishBlockedReason: "Sandbox trial required.",
+      },
+    });
+    await vi.waitFor(() => {
+      expect(runningMount.element.querySelector('.ac-trial-bar [role="status"]')?.textContent)
+        .toContain("Generating code explanation in the background");
+      // A saved draft can be trialed while its explanation runs: the trial prepares the explanation itself.
+      const trialButton = runningMount.element.querySelector('[data-member="trial"] button') as HTMLButtonElement | null;
+      expect(trialButton?.disabled).toBe(false);
+    });
+
+    const driftMount = await mountDetailPanel({
+      initial: { selected: { className: ACTION, primaryKey: "approve-order" } },
+      trialSummaryOutputs: {
+        actionStatus: "PUBLISHED",
+        explanationStatus: "ready",
+        writeScopeDrift: true,
+        writeScopeDriftDetail: "Latest explanation lists (Order, Task), which differs from the frozen publish scope (Order).",
+      },
+    });
+    await vi.waitFor(() => {
+      expect(driftMount.element.querySelector('.ac-explain-banner.is-warning[role="alert"]')?.textContent)
+        .toContain("frozen publish scope (Order)");
+    });
+  });
+
+  it("refreshes trial and publish status via owner affected receipts without manual refreshObjects", async () => {
+    let actionStatus = "PENDING_REVIEW";
+    let trialStatus = "notRun";
+    let publishBlockedCode: string | null = "ACTION_TRIAL_REQUIRED";
+    let publishBlockedReason: string | null = "Sandbox trial required.";
+
+    const mounted = await mountDetailPanel({
+      initial: { selected: { className: ACTION, primaryKey: "approve-order" } },
+      trialSummaryResponse: () => ({
+        status: "ready",
+        value: {
+          primaryKey: "approve-order",
+          label: "Approve order",
+          fields: { trialStatus: trialStatus === "passed" ? "Passed" : "Not yet run" },
+          outputs: {
+            actionStatus,
+            trialStatus,
+            publishBlockedCode,
+            publishBlockedReason,
+          },
+        },
+      }),
+      onConfirmOperation(operationId) {
+        if (operationId === "trial.trial") {
+          trialStatus = "passed";
+          publishBlockedCode = null;
+          publishBlockedReason = null;
+          return {
+            kind: "success",
+            data: { passed: true } as Record<string, RuntimeJsonValue>,
+            affected: {
+              objects: [{ objectType: ACTION, primaryKey: "approve-order" }],
+              objectTypes: [ACTION],
+            },
+          };
+        }
+        if (operationId === "publish.setStatus") {
+          actionStatus = "PUBLISHED";
+          return {
+            kind: "success",
+            data: { id: "approve-order", status: "PUBLISHED" } as Record<string, RuntimeJsonValue>,
+            affected: {
+              objects: [{ objectType: ACTION, primaryKey: "approve-order" }],
+              objectTypes: [ACTION],
+            },
+          };
+        }
+        return null;
+      },
+    });
+
+    const refreshSpy = vi.spyOn(mounted.mount.instance, "refreshObjects");
+
+    const trialButton = await vi.waitFor(() => {
+      const btn = mounted.element.querySelector<HTMLButtonElement>('[data-member="trial"] button');
+      const pub = mounted.element.querySelector<HTMLButtonElement>('[data-member="publish"] button');
+      if (!btn || btn.disabled || !pub || !pub.disabled) throw new Error("Initial trial/publish buttons not ready");
+      return btn;
+    });
+    trialButton.click();
+
+    const publishButton = await vi.waitFor(() => {
+      const pub = mounted.element.querySelector<HTMLButtonElement>('[data-member="publish"] button');
+      if (!pub || pub.disabled) throw new Error("Publish button not enabled after affected refresh");
+      expect(mounted.element.textContent).toContain("Passed");
+      return pub;
+    });
+    publishButton.click();
+
+    await vi.waitFor(() => {
+      expect(mounted.element.querySelector('[data-member="publish"]')).toBeNull();
+    });
+    expect(refreshSpy).not.toHaveBeenCalled();
   });
 });

@@ -414,6 +414,11 @@ class M3AdapterTest extends AbstractDataAdapterTest {
 
 	/** The DSL read path resolves M3 classes as {@code /<namespace>/<class>}. */
 	@Override
+	protected String readClassName(String plainClassName) {
+		return m3Class(plainClassName);
+	}
+
+	@Override
 	protected JSONObject readObject(int graphIdx, String variable, int idx) {		JSONObject object = new JSONObject();
 		object.put("class", m3Class(graphClass(graphIdx)));
 		object.put("variable", variable);

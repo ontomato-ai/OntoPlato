@@ -3,6 +3,7 @@ import { loadConfig, loadLegacyDomainConfig } from "./config.js";
 import { createPool } from "./db.js";
 import { createDomainAdminRouter } from "./domain-admin.js";
 import { DomainProvisioner } from "./domain-provisioner.js";
+import { StartupDomainReconciler } from "./domain-reconciler.js";
 import { PraxisDomainStore } from "./domain-store.js";
 import { PraxisDomains } from "./domains.js";
 import { Ledger } from "./ledger.js";
@@ -14,10 +15,20 @@ const ledger = new Ledger(pool);
 const store = new PraxisDomainStore(pool, config.ONTOPRAXIS_SECRET_KEY);
 const provisioner = new DomainProvisioner(pool, store);
 const domains = new PraxisDomains(ledger, config, { store });
+const reconciler = new StartupDomainReconciler({
+  dataQueryBaseUrl: config.DATA_QUERY_BASE_URL,
+  adminToken: config.ONTOPRAXIS_ADMIN_TOKEN,
+  secretKey: config.ONTOPRAXIS_SECRET_KEY,
+  store,
+  provisioner,
+  domains,
+});
 await domains.initialize(loadLegacyDomainConfig(config));
 
 const app = createApp(ledger, domains, {
   requireCredential: config.ONTOPRAXIS_REQUIRE_CREDENTIAL,
+  backgroundSecret: config.ONTOPRAXIS_SECRET_KEY,
+  adminToken: config.ONTOPRAXIS_ADMIN_TOKEN,
 });
 app.use(
   "/internal/domains",
@@ -26,6 +37,8 @@ app.use(
     store,
     provisioner,
     domains,
+    ledger,
+    defaultLanguage: config.ONTOMATO_LANGUAGE,
   }),
 );
 
@@ -39,8 +52,10 @@ const server = app.listen(
   },
 );
 domains.start();
+reconciler.start();
 
 const stop = async () => {
+  reconciler.stop();
   domains.stop();
   server.close();
   await pool.end();

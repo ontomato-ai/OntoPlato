@@ -622,11 +622,40 @@ var page = { pageNum: 1, pageSize: 200, cdt: "" };
 var PRAXIS_LEDGER_CLASSES = [
   "workflow_run",
   "workflow_case",
-  "assignment_request",
   "step_run",
+  "node_instance",
+  "node_transition",
+  "work_item",
+  "artifact",
   "approval_decision",
   "model_decision",
-  "context_assembly"
+  "context_assembly",
+  "assignment_request",
+  "agent_execution_request",
+  "agent_mailbox_item"
+];
+var PRAXIS_LEDGER_RELATIONSHIPS = [
+  "workflow_run_workflow_case",
+  "workflow_run_steps",
+  "workflow_run_nodes",
+  "workflow_run_transitions",
+  "workflow_run_work_items",
+  "workflow_run_artifacts",
+  "node_instance_work_items",
+  "node_instance_artifacts",
+  "node_instance_outgoing_transitions",
+  "work_item_artifacts",
+  "workflow_run_approvals",
+  "step_run_approvals",
+  "workflow_run_model_decisions",
+  "step_run_model_decisions",
+  "workflow_run_contexts",
+  "step_run_contexts",
+  "workflow_run_assignments",
+  "step_run_assignments",
+  "workflow_run_agent_requests",
+  "node_instance_agent_requests",
+  "work_item_agent_requests"
 ];
 function queryString(params) {
   const query = new URLSearchParams();
@@ -661,7 +690,9 @@ function praxisMultiSourceDefinition(input) {
       'praxis-multisource-save requires both business and ledger sources (or dataSources entries with id="business" and id="ledger")'
     ));
   }
-  for (const [id, source] of [["business", business], ["ledger", ledger]]) {
+  const builtInLedger = ledger.builtin === true;
+  const validatedSources = builtInLedger ? [["business", business]] : [["business", business], ["ledger", ledger]];
+  for (const [id, source] of validatedSources) {
     if (!source.adapterType || String(source.adapterType).trim() === "" || source.adapterType === "multi") {
       die(msg(`${id} \u6E90\u5FC5\u987B\u6307\u5B9A\u5DF2\u5B89\u88C5\u7684\u975E multi adapterType`, `${id} source must specify an installed non-multi adapterType`));
     }
@@ -684,6 +715,17 @@ function praxisMultiSourceDefinition(input) {
   if (new Set(classes.map((route) => route.forOntoMap)).size !== classes.length) {
     die(msg("businessClasses \u4E0E ledgerClasses \u542B\u91CD\u590D\u7C7B\u540D\uFF1B\u4E00\u4E2A\u7C7B\u53EA\u80FD\u8DEF\u7531\u5230\u4E00\u4E2A\u6E90", "Duplicate class names between businessClasses and ledgerClasses; each class can route to only one source"));
   }
+  const ledgerEntry = builtInLedger ? {
+    id: "ledger",
+    ...ledger.label ? { label: ledger.label } : {},
+    builtin: true
+  } : {
+    id: "ledger",
+    label: ledger.label || msg("Praxis \u8D26\u672C\uFF08\u53EA\u8BFB\uFF09", "Praxis Ledger (Read-only)"),
+    adapterType: ledger.adapterType,
+    readOnly: true,
+    connection: ledger.connection
+  };
   return {
     dataSources: [
       {
@@ -693,13 +735,7 @@ function praxisMultiSourceDefinition(input) {
         readOnly: false,
         connection: business.connection
       },
-      {
-        id: "ledger",
-        label: ledger.label || msg("Praxis \u8D26\u672C\uFF08\u53EA\u8BFB\uFF09", "Praxis Ledger (Read-only)"),
-        adapterType: ledger.adapterType,
-        readOnly: true,
-        connection: ledger.connection
-      }
+      ledgerEntry
     ],
     classes,
     relationships: Array.isArray(body.relationships) ? body.relationships : []
@@ -753,18 +789,24 @@ async function trialAction(id, jsonArg) {
   console.log(JSON.stringify(data, null, 2));
   if (data && data.passed === false) process.exit(1);
 }
-async function setActionStatus(id, status) {
-  const res = await post("/action/setStatus", { ids: [id], status });
+async function setStatus(asset, id, status, extra = {}) {
+  const res = await post(`/${asset}/setStatus`, { ids: [id], status, ...extra });
   if (DRY) return;
   const item = res?.items?.[0];
   if (!item || item.outcome !== "success") {
     const reason = item?.error?.message || item?.message || item?.code || msg("\u672A\u77E5\u62D2\u7EDD\u539F\u56E0", "Unknown rejection reason");
-    die(msg(`action ${status} \u5931\u8D25 (${id}): ${reason}`, `action ${status} failed (${id}): ${reason}`), item);
+    die(msg(`${asset} ${status} \u5931\u8D25 (${id}): ${reason}`, `${asset} ${status} failed (${id}): ${reason}`), item);
   }
   const saved = item.data || {};
   const out = { id: saved.id || item.id || id, status: saved.status || status };
   if (saved.codeHash !== void 0) out.codeHash = saved.codeHash;
   console.log(JSON.stringify(out, null, 2));
+}
+function metricPublicationAccess(value) {
+  if (value === "domain") return { kind: "domain" };
+  const policyId = value.startsWith("policy:") ? value.slice("policy:".length) : "";
+  if (!policyId) die(msg("--access \u53EA\u63A5\u53D7 domain \u6216 policy:<policyId>", "--access requires domain or policy:<policyId>"));
+  return { kind: "policy", policyId };
 }
 function rowsOf(data) {
   if (Array.isArray(data)) return data;
@@ -843,8 +885,14 @@ if (cmd === "login") {
     }, null, 2));
   }
 } else if (cmd === "domain-praxis-check") {
+  if (!DRY) await login();
   const domainId = args[0] || DOMAIN;
-  if (!domainId) die(msg("domain-praxis-check \u9700\u8981 domainId\uFF08superAdmin \u8DE8\u57DF\u68C0\u67E5\u65F6\u5FC5\u987B\u663E\u5F0F\u4F20\u5165\uFF09", "domain-praxis-check requires domainId (pass explicitly for cross-domain superAdmin checks)"));
+  if (!domainId) {
+    die(msg(
+      "domain-praxis-check \u9700\u8981\u76EE\u6807\u57DF\u7684\u57DF\u6210\u5458\u51ED\u636E\uFF08\u8BF7\u4F7F\u7528\u8BE5\u57DF\u7BA1\u7406\u5458/\u6210\u5458\u8D26\u53F7\u5E76\u4F20\u5165\u6216\u63A8\u5BFC domainId\uFF09",
+      "domain-praxis-check requires credentials belonging to the target domain (sign in as a member of that domain)"
+    ));
+  }
   const runs = await praxisGet("/runs?limit=1", domainId);
   console.log(JSON.stringify({ ok: true, domainId, praxis: PRAXIS, runs: Array.isArray(runs) ? runs.length : void 0 }, null, 2));
 } else if (cmd === "schema-overview") {
@@ -891,10 +939,10 @@ if (cmd === "login") {
   const relationship = requireArg(args, 0, "relationship <relationship>");
   console.log(JSON.stringify(await get(`/ontology/model/relationship${queryString({ relationship })}`), null, 2));
 } else if (cmd === "relationship-create") {
-  const body = requireObject(readJsonArg(requireArg(args, 0, "relationship-create <json>{relationship,fromclass,toclass,desc,fromField,toField}")), "relationship-create");
+  const body = requireObject(readJsonArg(requireArg(args, 0, "relationship-create <json>{relationship,fromclass,toclass,desc,fromField,toField} (join fields only; n:n via ontoplato-model-builder)")), "relationship-create");
   console.log(JSON.stringify(await post("/ontology/model/relationship/create", body), null, 2));
 } else if (cmd === "relationship-update") {
-  const body = requireObject(readJsonArg(requireArg(args, 0, "relationship-update <json>{relationship,desc,fromField,toField}")), "relationship-update");
+  const body = requireObject(readJsonArg(requireArg(args, 0, "relationship-update <json>{relationship,desc,fromField,toField} (does not edit type/linkTable*; n:n via ontoplato-model-builder)")), "relationship-update");
   console.log(JSON.stringify(await post("/ontology/model/relationship/update", body), null, 2));
 } else if (cmd === "relationship-delete") {
   const relationship = requireArg(args, 0, "relationship-delete <relationship>");
@@ -1006,16 +1054,12 @@ if (cmd === "login") {
   const ids = requireArg(args, 0, "user-delete <userId1,userId2>").split(",").map((s) => s.trim()).filter(Boolean);
   await post("/user/deleteByIds", ids);
   console.log(JSON.stringify({ ok: true, userIds: ids }, null, 2));
-} else if (cmd === "user-apikey") {
-  const userId = requireArg(args, 0, "user-apikey <userId>");
-  const apiKey = await post("/user/generateApiKey", { userId });
-  console.log(JSON.stringify({ userId, apiKey, note: msg("\u660E\u6587\u53EA\u8FD4\u56DE\u4E00\u6B21", "Plaintext is returned only once") }, null, 2));
 } else if (cmd === "business-config") {
   console.log(JSON.stringify(await get("/businessConfig/getConfig"), null, 2));
 } else if (cmd === "datasource-multi") {
   const body = readJsonArg(requireArg(args, 0, "datasource-multi <json>{dataSources,classes,relationships}"));
   await post("/businessConfig/useMultiDataSource", body);
-  console.log(JSON.stringify({ ok: true, note: msg("multiSource \u5DF2\u4FDD\u5B58\uFF1B\u8FD0\u884C\u4E2D\u7684\u6570\u636E\u5F15\u64CE\u53EF\u80FD\u9700\u8981\u91CD\u542F\u624D\u4F1A\u6362\u8FDE\u63A5", "multiSource saved; a running data engine may need a restart to apply new connections") }, null, 2));
+  console.log(JSON.stringify({ ok: true, note: msg("multiSource \u5DF2\u4FDD\u5B58\uFF1B\u65B0\u67E5\u8BE2\u4F1A\u4F7F\u7528\u6700\u65B0\u914D\u7F6E", "multiSource saved; subsequent queries use the new configuration") }, null, 2));
 } else if (cmd === "praxis-multisource-save") {
   const definition = praxisMultiSourceDefinition(readJsonArg(requireArg(args, 0, msg("praxis-multisource-save <json> \u6216 reference \u793A\u4F8B", "praxis-multisource-save <json>"))));
   await post("/businessConfig/useMultiDataSource", definition);
@@ -1023,21 +1067,47 @@ if (cmd === "login") {
     ok: true,
     businessClasses: definition.classes.filter((route) => route.sourceId === "business").map((route) => route.forOntoMap),
     ledgerClasses: definition.classes.filter((route) => route.sourceId === "ledger").map((route) => route.forOntoMap),
-    note: msg("multiSource \u5DF2\u4FDD\u5B58\uFF1B\u8FD0\u884C\u4E2D\u7684\u6570\u636E\u5F15\u64CE\u5FC5\u987B\u91CD\u542F\u540E\u624D\u4F1A\u5EFA\u7ACB\u65B0\u8FDE\u63A5", "multiSource saved; restart the data engine to establish the new connections")
+    note: msg("multiSource \u5DF2\u4FDD\u5B58\uFF1B\u65B0\u67E5\u8BE2\u4F1A\u4F7F\u7528\u6700\u65B0\u914D\u7F6E", "multiSource saved; subsequent queries use the new configuration")
   }, null, 2));
 } else if (cmd === "praxis-multisource-check") {
   const config = await get("/businessConfig/getConfig");
+  const schema = await get("/admin/getSchema");
   const definition = config?.multiDataSource;
   const checks = [];
   const sources = new Map((definition?.dataSources || []).map((source) => [source.id, source]));
   const routes = new Map((definition?.classes || []).map((route) => [route.forOntoMap.replace(/^\/+/, ""), route.sourceId]));
   checks.push({ check: "dataAdapter=multi", ok: config?.dataAdapter === "multi", value: config?.dataAdapter });
-  checks.push({ check: "business source", ok: sources.has("business") && sources.get("business")?.readOnly !== true, value: sources.get("business")?.label });
-  checks.push({ check: "ledger source readOnly", ok: sources.has("ledger") && sources.get("ledger")?.readOnly === true, value: sources.get("ledger")?.label });
+  checks.push({
+    check: "business source",
+    ok: sources.has("business") && sources.get("business")?.readOnly !== true && sources.get("business")?.adapterType && sources.get("business")?.adapterType !== "multi",
+    value: sources.get("business")?.label
+  });
+  checks.push({
+    check: "ledger source readOnly",
+    ok: sources.has("ledger") && sources.get("ledger")?.readOnly === true && sources.get("ledger")?.adapterType && sources.get("ledger")?.adapterType !== "multi",
+    value: sources.get("ledger")?.label
+  });
   const missingLedger = PRAXIS_LEDGER_CLASSES.filter((className) => routes.get(className) !== "ledger");
   checks.push({ check: "Praxis ledger routes", ok: missingLedger.length === 0, value: { missing: missingLedger } });
+  const classNames = new Set(schema?.classList || []);
+  const missingClasses = PRAXIS_LEDGER_CLASSES.filter((className) => !classNames.has(className));
+  checks.push({ check: "Praxis ontology classes", ok: missingClasses.length === 0, value: { missing: missingClasses } });
+  const relationships = new Set(Object.keys(schema?.relationshipDefs || {}));
+  const missingRelationships = PRAXIS_LEDGER_RELATIONSHIPS.filter((name) => !relationships.has(name));
+  checks.push({
+    check: "Praxis ontology relationships",
+    ok: missingRelationships.length === 0,
+    value: { missing: missingRelationships }
+  });
   const ok = checks.every((check) => check.ok);
-  console.log(JSON.stringify({ ok, checks }, null, 2));
+  console.log(JSON.stringify({
+    ok,
+    expected: {
+      ledgerClasses: PRAXIS_LEDGER_CLASSES.length,
+      ledgerRelationships: PRAXIS_LEDGER_RELATIONSHIPS.length
+    },
+    checks
+  }, null, 2));
   if (!ok) process.exitCode = 2;
 } else if (cmd === "org-tree") {
   console.log(JSON.stringify(await get("/organization/snapshot"), null, 2));
@@ -1124,9 +1194,11 @@ if (cmd === "login") {
   const body = readJsonArg(requireArg(args, 0, "metric-save <json|@json>"));
   console.log(JSON.stringify(await post("/metricView/save", body), null, 2));
 } else if (cmd === "metric-set-status") {
-  const id = requireArg(args, 0, "metric-set-status <metricId> <status>");
-  const status = requireArg(args, 1, "metric-set-status <metricId> <status>");
-  console.log(JSON.stringify(await post("/metricView/setStatus", { ids: [id], status }), null, 2));
+  const usage = "metric-set-status <metricId> <status> [--access domain|policy:<policyId>]";
+  const accessIndex = args.indexOf("--access");
+  const extra = {};
+  if (accessIndex >= 0) extra.publicationAccess = metricPublicationAccess(requireArg(args.splice(accessIndex, 2), 1, usage));
+  await setStatus("metricView", requireArg(args, 0, usage), requireArg(args, 1, usage), extra);
 } else if (cmd === "metric-delete") {
   const id = requireArg(args, 0, "metric-delete <metricId>");
   console.log(JSON.stringify(await post("/metricView/delete", { id }), null, 2));
@@ -1170,11 +1242,11 @@ if (cmd === "login") {
   const body = readJsonArg(requireArg(args, 0, "action-reexplain <json>{ids:[...]}"));
   console.log(JSON.stringify(await post("/action/re-explain", { ...body, missingOnly: body.missingOnly ?? false }), null, 2));
 } else if (cmd === "action-publish") {
-  await setActionStatus(requireArg(args, 0, "action-publish <actionId>"), "PUBLISHED");
+  await setStatus("action", requireArg(args, 0, "action-publish <actionId>"), "PUBLISHED");
 } else if (cmd === "action-retire") {
-  await setActionStatus(requireArg(args, 0, "action-retire <actionId>"), "UNUSED");
+  await setStatus("action", requireArg(args, 0, "action-retire <actionId>"), "UNUSED");
 } else if (cmd === "wf-save") {
-  const body = readJsonArg(requireArg(args, 0, "wf-save <json>{name,steps,runClassName,runContract,temporary,caseFormSchema}"));
+  const body = readJsonArg(requireArg(args, 0, "wf-save <json>{name,definition,steps,runClassName,runContract,temporary,caseFormSchema}"));
   const data = await post("/workflow/save", body);
   console.log(JSON.stringify({ id: data.id, name: data.name, status: data.status, version: data.version }, null, 2));
 } else if (cmd === "wf-query") {
@@ -1234,11 +1306,11 @@ if (cmd === "login") {
   console.log(JSON.stringify(result, null, 2));
 } else if (cmd === "verify") {
   const workflowId = requireArg(args, 0, "verify <workflowId>");
-  const [workflow, grants, subjects, roles] = await Promise.all([
+  const [workflow, subjects, roles, publishedMetrics] = await Promise.all([
     post("/workflow/query", { id: workflowId, status: "ACTIVE" }),
-    post("/workflow/grants", {}),
     post("/workflow/subjects", {}),
-    post("/role/getRoleInfoPage", page)
+    post("/role/getRoleInfoPage", page),
+    post("/metricView/queryList", { status: "PUBLISHED" })
   ]);
   const roleIdsByCode = /* @__PURE__ */ new Map();
   for (const role of rowsOf(roles)) {
@@ -1248,14 +1320,94 @@ if (cmd === "login") {
     roleIdsByCode.get(code).add(role.id);
   }
   const subjectRoleIds = new Set((subjects || []).flatMap((s) => s.roleIds || []));
-  const inForceRoleCodes = new Set(
-    (grants || []).filter((grant) => grant.inForce).map((grant) => String(grant.roleCode || "").toUpperCase()).filter(Boolean)
-  );
   const checks = [];
   checks.push({ check: "status=ACTIVE", ok: workflow?.status === "ACTIVE", value: workflow?.status });
   checks.push({ check: "version>=1", ok: Number(workflow?.version) >= 1, value: workflow?.version });
-  checks.push({ check: "activationNotes empty", ok: !(workflow?.activationNotes || []).length, value: workflow?.activationNotes });
   checks.push({ check: "runContract or temporary declared", ok: Boolean(workflow?.runContract) || workflow?.temporary === true, value: workflow?.runContract || workflow?.temporary });
+  const definition = workflow?.definition;
+  checks.push({ check: "definition present", ok: Boolean(definition), value: definition ? "ontomato.workflow.v2" : "missing" });
+  if (definition) {
+    const nodes = Array.isArray(definition.nodes) ? definition.nodes : [];
+    const transitions = Array.isArray(definition.transitions) ? definition.transitions : [];
+    const nodeIds = nodes.map((node) => String(node?.id || ""));
+    const nodeIdSet = new Set(nodeIds.filter(Boolean));
+    checks.push({ check: "definition schema", ok: definition.schema === "ontomato.workflow.v2", value: definition.schema });
+    checks.push({ check: "definition nodes", ok: nodes.length > 0, value: nodes.length });
+    checks.push({ check: "definition node IDs unique", ok: nodeIdSet.size === nodeIds.length && nodeIds.every(Boolean), value: nodeIds });
+    checks.push({ check: "definition startNode", ok: nodeIdSet.has(String(definition.startNode || "")), value: definition.startNode });
+    const brokenTransitions = transitions.filter((transition) => !nodeIdSet.has(String(transition?.from || "")) || !nodeIdSet.has(String(transition?.to || "")));
+    checks.push({ check: "definition transition endpoints", ok: brokenTransitions.length === 0, value: brokenTransitions });
+    const completion = (value) => ["singleImmediate", "all", "any", "manual"].includes(value) || value && typeof value === "object" && (value.kind === "quorum" && Number(value.count) > 0 || value.kind === "percentage" && Number(value.percent) > 0 && Number(value.percent) <= 100);
+    for (const node of nodes) {
+      const id = String(node?.id || "<missing>");
+      checks.push({ check: `node ${id} capability`, ok: typeof node?.capability === "string" && node.capability.length > 0, value: node?.capability });
+      checks.push({ check: `node ${id} performer`, ok: ["human", "service", "agent"].includes(node?.performer), value: node?.performer });
+      checks.push({ check: `node ${id} completionPolicy`, ok: completion(node?.completionPolicy), value: node?.completionPolicy });
+      if (node?.performer === "human") {
+        checks.push({ check: `node ${id} actor`, ok: Boolean(node?.actor), value: node?.actor || "missing" });
+        checks.push({ check: `node ${id} executionIdentity`, ok: node?.executionIdentity === "actor", value: node?.executionIdentity });
+      }
+      if (node?.performer === "service") {
+        checks.push({ check: `node ${id} actor`, ok: !node?.actor, value: node?.actor || null });
+      }
+      if (node?.performer === "agent") {
+        checks.push({ check: `node ${id} agent config`, ok: Boolean(node?.agent?.id && node?.agent?.instruction), value: node?.agent || "missing" });
+        if (node?.executionIdentity === "actor") {
+          checks.push({ check: `node ${id} actor proxy`, ok: Boolean(node?.actor), value: node?.actor || "missing" });
+        }
+      }
+      if (node?.actor) {
+        const expansion = node.actor.expansion?.kind;
+        const multiplicity = node.actor.multiplicity;
+        const dispatch = node.actor.dispatch;
+        const eligible = node.actor.eligible?.kind;
+        const selector = node.actor.selector?.kind;
+        checks.push({ check: `node ${id} actor expansion`, ok: ["none", "actors", "items", "outcomes"].includes(expansion), value: expansion });
+        checks.push({ check: `node ${id} actor multiplicity`, ok: ["single", "perUnit"].includes(multiplicity), value: multiplicity });
+        checks.push({ check: `node ${id} actor dispatch`, ok: ["assign", "preset", "claim"].includes(dispatch), value: dispatch });
+        checks.push({ check: `node ${id} actor timing`, ok: ["onRunCreate", "onEnter", "onClaim"].includes(node.actor.timing), value: node.actor.timing });
+        checks.push({
+          check: `node ${id} actor expansion/multiplicity`,
+          ok: !(expansion === "none" && multiplicity === "perUnit") && !(expansion !== "none" && multiplicity === "single"),
+          value: { expansion, multiplicity }
+        });
+        checks.push({ check: `node ${id} actors assign`, ok: expansion !== "actors" || dispatch === "assign", value: dispatch });
+        checks.push({ check: `node ${id} itemOwner expansion`, ok: eligible !== "itemOwner" || expansion === "items", value: { eligible, expansion } });
+        checks.push({ check: `node ${id} outcomeOwner expansion`, ok: eligible !== "outcomeOwner" || expansion === "outcomes", value: { eligible, expansion } });
+        checks.push({ check: `node ${id} selector dispatch`, ok: !["rule", "agent"].includes(selector) || dispatch === "assign", value: { selector, dispatch } });
+        if (expansion === "outcomes") {
+          checks.push({
+            check: `node ${id} outcome sourceNode`,
+            ok: nodeIdSet.has(String(node.actor.expansion.sourceNode || "")),
+            value: node.actor.expansion.sourceNode
+          });
+        }
+      }
+    }
+    checks.push({
+      check: "steps grant projection",
+      ok: Array.isArray(workflow?.steps) && workflow.steps.length > 0,
+      value: Array.isArray(workflow?.steps) ? workflow.steps.length : 0
+    });
+  }
+  if (workflow?.runContract) {
+    const wfVersion = Number(workflow?.version);
+    const generated = rowsOf(publishedMetrics).filter(
+      (m) => m?.workflowSource?.workflowId === workflowId && Number(m?.workflowSource?.version) === wfVersion
+    );
+    const pendingMetric = generated.find((m) => m?.workflowSource?.purpose === "pending");
+    const detailMetric = generated.find((m) => m?.workflowSource?.purpose === "detail");
+    checks.push({
+      check: "workflow pending MetricView generated",
+      ok: Boolean(pendingMetric),
+      value: pendingMetric ? pendingMetric.id : "missing (inspect wf-activate activationNotes and ensure domain embedding model is configured)"
+    });
+    checks.push({
+      check: "workflow detail MetricView generated",
+      ok: Boolean(detailMetric),
+      value: detailMetric ? detailMetric.id : "missing (inspect wf-activate activationNotes and ensure domain embedding model is configured)"
+    });
+  }
   for (const step of workflow?.steps || []) {
     const code = String(step.roleCode || "").toUpperCase();
     const roleIds = roleIdsByCode.get(code) || /* @__PURE__ */ new Set();
@@ -1280,12 +1432,10 @@ if (cmd === "login") {
     }
     if (policyMode === "agent") {
       checks.push({ check: `step ${step.stepNo} agentId`, ok: Boolean(policy.agentId), value: policy.agentId });
-    }
-    if (step.caseScoped === true && (policyMode === "rule" || policyMode === "agent")) {
       checks.push({
-        check: `step ${step.stepNo} role ${step.roleCode} has in-force grant for actor resolution`,
-        ok: inForceRoleCodes.has(code),
-        value: inForceRoleCodes.has(code) ? "resolvable" : "caseScoped steps write no grant; add an in-force ordinary grant for this role"
+        check: `step ${step.stepNo} agent executionPrincipalId`,
+        ok: Boolean(String(policy.executionPrincipalId || "").trim()),
+        value: policy.executionPrincipalId || "missing (agent routing requires an enabled domain member as executionPrincipalId)"
       });
     }
   }
@@ -1317,11 +1467,10 @@ if (cmd === "login") {
   users                            \u7528\u6237\u5206\u9875
   user-save <json>                 \u65B0\u5EFA/\u4FEE\u6539\u7528\u6237\uFF08\u65B0\u5EFA\u5FC5\u987B\u6709 loginPasswd\uFF09
   user-delete <id1,id2>            \u5220\u9664\u7528\u6237
-  user-apikey <userId>             \u751F\u6210 OntoPlato API Key\uFF08\u660E\u6587\u53EA\u8FD4\u56DE\u4E00\u6B21\uFF09
   business-config                  \u5F53\u524D\u4E1A\u52A1\u914D\u7F6E
   datasource-multi <json>          \u914D\u7F6E multiSource\uFF08\u4E1A\u52A1 + \u8D26\u672C\uFF09
   praxis-multisource-save <json>   \u7528 business/ledger \u53CC\u6E90\u6A21\u677F\u4FDD\u5B58 multiSource
-  praxis-multisource-check         \u6838\u5BF9\u53CC\u6E90\u4E0E 7 \u4E2A Praxis ledger \u89C6\u56FE\u8DEF\u7531
+  praxis-multisource-check         \u6838\u5BF9\u53CC\u6E90\u300113 \u4E2A Praxis ledger \u89C6\u56FE\u4E0E 21 \u6761\u672C\u4F53\u5173\u7CFB
   org-tree                         \u7EC4\u7EC7\u5FEB\u7167\uFF08\u5355\u4F4D/\u5C97\u4F4D/\u6210\u5458/\u6388\u6743\uFF09
   org-unit-save <json>             \u5EFA/\u6539\u7EC4\u7EC7\u5355\u4F4D
   org-unit-delete <id>             \u5220\u7EC4\u7EC7\u5355\u4F4D
@@ -1354,7 +1503,9 @@ if (cmd === "login") {
   attributes [class] / attribute-create|update|delete|primary-key
   relationships [class] / relationship <name> / relationship-create|update|delete
   knowledge-search <json>          \u67E5\u4E1A\u52A1\u77E5\u8BC6
-  metric-list|get|save|set-status|delete
+  metric-list|get|save|delete
+  metric-set-status <id> <status> [--access domain|policy:<policyId>]
+                                   \u6539\u6307\u6807\u89C6\u56FE\u72B6\u6001\uFF1B\u9996\u6B21\u53D1\u5E03\uFF08PUBLISHED\uFF09\u987B\u5E26 --access\uFF0C\u53D7\u4F17\u7531\u7528\u6237\u51B3\u5B9A
   function-list|get|save|delete
   skills / skill-files <id>        \u6280\u80FD\u76EE\u5F55 / \u5305\u5185\u6587\u4EF6
   skill-import <zip> [--overwrite] / skill-export <id> <zip> / skill-delete <id>
@@ -1367,7 +1518,7 @@ if (cmd === "login") {
   action-reexplain <json>          \u5237\u65B0\u52A8\u4F5C\u89E3\u91CA
   action-publish <id>              \u89E3\u8BFB\u5C31\u7EEA\u4E14\u5F53\u524D\u7248\u672C\u8BD5\u8DD1\u901A\u8FC7\u540E\u7F6E\u4E3A PUBLISHED\uFF08setStatus\uFF09
   action-retire <id>               \u628A\u52A8\u4F5C\u7F6E\u4E3A UNUSED\uFF08\u9000\u4F11\uFF0C\u4E0D\u5220\uFF09\uFF08setStatus\uFF09
-  wf-save <json>                   \u5B58\u6D41\u7A0B\u8349\u7A3F
+  wf-save <json>                   \u5B58\u6D41\u7A0B\u8349\u7A3F\uFF08definition \u4E3A v2 \u8FD0\u884C\u56FE\uFF0Csteps \u4E3A\u6388\u6743\u6295\u5F71\uFF09
   wf-query [id]                    \u67E5\u6D41\u7A0B
   wf-activate <id>                 \u6FC0\u6D3B\uFF1A\u51BB\u7ED3\u7248\u672C + \u843D\u6388\u6743
   wf-deactivate <id>               \u5931\u6548\uFF1A\u56DE\u6536\u8BE5\u7248\u672C\u6388\u6743
@@ -1404,11 +1555,10 @@ Subjects & Organization
   users                            List users (paged)
   user-save <json>                 Create/update user (new user requires loginPasswd)
   user-delete <id1,id2>            Delete users
-  user-apikey <userId>             Generate OntoPlato API Key (shown once)
   business-config                  Read current business configuration
   datasource-multi <json>          Configure multiSource (business + ledger)
   praxis-multisource-save <json>   Save multiSource using the business/ledger template
-  praxis-multisource-check         Verify multiSource and all 7 Praxis ledger routes
+  praxis-multisource-check         Verify multiSource and all 13 Praxis ledger views/classes + 21 relations
   org-tree                         Organization snapshot (units/positions/members/grants)
   org-unit-save <json>             Create/update org unit
   org-unit-delete <id>             Delete org unit
@@ -1441,7 +1591,9 @@ Conceptual Components
   attributes [class] / attribute-create|update|delete|primary-key
   relationships [class] / relationship <name> / relationship-create|update|delete
   knowledge-search <json>          Search business knowledge
-  metric-list|get|save|set-status|delete
+  metric-list|get|save|delete
+  metric-set-status <id> <status> [--access domain|policy:<policyId>]
+                                   Change MetricView status; first publication (PUBLISHED) requires --access, chosen by the user
   function-list|get|save|delete
   skills / skill-files <id>        Skill catalog / files in a skill package
   skill-import <zip> [--overwrite] / skill-export <id> <zip> / skill-delete <id>
@@ -1454,7 +1606,7 @@ Capabilities & Workflows
   action-reexplain <json>          Refresh Action code explanation
   action-publish <id>              Publish Action once explained and trial-passed (setStatus)
   action-retire <id>               Retire Action to UNUSED without deleting (setStatus)
-  wf-save <json>                   Save workflow draft
+  wf-save <json>                   Save draft (definition=v2 runtime graph, steps=grant projection)
   wf-query [id]                    Query workflows
   wf-activate <id>                 Activate: freeze version + apply grants
   wf-deactivate <id>               Deactivate: revoke grants for that version

@@ -5,9 +5,7 @@ import { agentChannelService } from "../../agent-host/channel";
 import { RuntimeClient } from "../../../infrastructure/agent-runtime/client";
 import type { RuntimeArtifact } from "@ontomato/contracts/agent-runtime-artifacts";
 import { HttpError } from "../../../utils/errors";
-import { configureI18n } from "../../../i18n";
-import { appTextEn } from "../../../i18n/app-text-en";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 
 const backendRoute = vi.hoisted(() => new Map<string, () => unknown>());
 const backendCalls = vi.hoisted(() => [] as Array<{ method: string; path: string; body?: unknown }>);
@@ -36,12 +34,6 @@ vi.mock("../../agent-host/caller", () => ({
   })),
 }));
 
-configureI18n({
-  defaultLocale: "en",
-  languageSwitchEnabled: false,
-  appTextLocale: "en",
-  packs: { en: { messages: { ...en, ...appTextEn }, ...enLocaleMeta } },
-});
 
 const owner: AssistantOwner = { domainId: "domain-a", userId: "77777777-7777-4777-8777-777777777777" };
 const sessionId = "11111111-1111-4111-8111-111111111111";

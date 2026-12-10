@@ -10,7 +10,7 @@ import io.ontomato.dataengine.applications.ApplicationCatalog;
 import io.ontomato.dataengine.applications.ApplicationCatalog.PanelReadRegistration;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.dataAdapter.DslContractViolationException;
-import io.ontomato.dataengine.service.DataPermissionLookup;
+import io.ontomato.dataengine.service.sys.UserPermissionSvc;
 import io.ontomato.dataengine.service.OntologyModelException;
 import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.PythonRows;
@@ -73,13 +73,13 @@ final class WorkbenchPanelReads {
     private final WorkbenchPanelReadExecutor executor;
     private final QueryAccessService queries;
     private final AgentExecutionScope executionScope;
-    private final DataPermissionLookup dataPermissions;
+    private final UserPermissionSvc dataPermissions;
     private final ObjectMapper json;
     private final Map<ReadKey, WorkbenchReadRegistration> handlers;
 
     WorkbenchPanelReads(ApplicationCatalog applications, AuthorizationService authorization,
                         WorkbenchPanelReadExecutor executor, QueryAccessService queries, AgentExecutionScope executionScope,
-                        DataPermissionLookup dataPermissions, ObjectMapper json, List<WorkbenchReadRegistration> handlers) {
+                        UserPermissionSvc dataPermissions, ObjectMapper json, List<WorkbenchReadRegistration> handlers) {
         this.applications = applications;
         this.authorization = authorization;
         this.executor = executor;
@@ -205,7 +205,7 @@ final class WorkbenchPanelReads {
                 var access = capture(queryAccess);
                 var result = executor.submit(deadline, () -> {
                     try {
-                        if (callerScope != null && access.expiresAt() <= System.currentTimeMillis())
+                        if (callerScope != null && access.expiresAt() != null && access.expiresAt() <= System.currentTimeMillis())
                             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "The user credential expired");
                         return invokeQuery(access, item, query, language, admission);
                     } catch (Exception failure) {

@@ -4,7 +4,7 @@
 
 ## 1. 目录结构、SPI 发现与 Manifest 版本门控
 
-`datarag` 启动时扫描工作目录下的 `adapters/`（部署目录 `backend_data/adapters/`，容器内挂载 `/deploy/adapters/`；可通过环境变量 `ONTOMATO_ADAPTER_PLUGINS_DIR` 或 JVM 系统属性 `ontomato.adapters.dir` 覆盖，系统属性优先）：
+`data-engine` 启动时扫描工作目录下的 `adapters/`（部署目录 `backend_data/adapters/`，容器内挂载 `/deploy/adapters/`；可通过环境变量 `ONTOMATO_ADAPTER_PLUGINS_DIR` 或 JVM 系统属性 `ontomato.adapters.dir` 覆盖，系统属性优先）：
 
 ```text
 backend_data/adapters/
@@ -27,21 +27,21 @@ OntoPlato-Adapter-Api-Version: 1
 
 ## 2. 编译与测试依赖版本参考
 
-外部插件应以 `<scope>provided</scope>` 声明运行期由 `datarag` 提供的依赖，**切勿**将产品 JAR、`fastjson2` 或 `slf4j` 打入插件目录：
+外部插件应以 `<scope>provided</scope>` 声明运行期由 `data-engine` 提供的依赖，**切勿**将产品 JAR、`fastjson2` 或 `slf4j` 打入插件目录：
 
 | 依赖 | 建议版本 / 对齐基准 | Scope | 用途 |
 | --- | --- | --- | --- |
-| `io.ontomato:data-engine-core` | 与目标 OntoPlato 一致（如 `5.0.0-dev`） | `provided` | `DataAdapter`、`DataAdapterProvider`、`DataAdapterPluginLoader` 等公开契约 |
+| `io.ontomato:data-engine-core` | 与目标 OntoPlato 一致（如 `5.0.0`） | `provided` | `DataAdapter`、`DataAdapterProvider`、`DataAdapterPluginLoader` 等公开契约 |
 | `com.alibaba.fastjson2:fastjson2` | `2.0.57` | `provided` | `JSONObject` / `JSONArray` 接口参数与返回值 |
 | `org.slf4j:slf4j-api` | 与 Spring Boot `3.5.0` 对齐（`2.0.17`） | `provided` | 日志接口 |
-| `io.ontomato:data-adapter-test-support` | 与目标 OntoPlato 一致（如 `5.0.0-dev`） | `test` | 共享契约测试基类 `AbstractDataAdapterTest` 与 `DataAdapterCapability` |
+| `io.ontomato:data-adapter-test-support` | 与目标 OntoPlato 一致（如 `5.0.0`） | `test` | 共享契约测试基类 `AbstractDataAdapterTest` 与 `DataAdapterCapability` |
 
-允许使用的产品公开契约类（严禁依赖 `service.*`、`controller.*`、其他 `dao.*`、企业私有模块或 Spring Bean）：
+允许使用的产品公开契约类（严禁依赖 `service.*`、`controller.*`、其他 `dao.*`、产品私有模块或 Spring Bean）：
 
 - **核心扩展点**：`DataAdapterProvider`、`DataAdapter`、`DataAdapterConnection`、`DataAdapterConnectionField`、`DataAdapterPluginApi`、`DataAdapterPluginLoader`
-- **DSL 与校验辅助**：`DslExecutionMode`、`DslRowLimit`、`DslGrammarValidator`、`SqlDslChecks`、`LikePattern`、`DslContractViolationException`、`UnsupportedDataAdapterOperationException`、`ConfigurationProblem`
+- **DSL 与校验辅助**：`DslExecutionMode`、`DslRowLimit`、`DslGrammarValidator`、`SqlDslChecks`、`LikePattern`、`DslContractViolationException`、`UnsupportedDataAdapterOperationException`（构造方法 `new UnsupportedDataAdapterOperationException(String adapterType, String operation)`）、`ConfigurationProblem`
 - **写动作与沙箱（可选）**：`SandboxDataAdapter`、`SandboxTarget`、`SandboxCapability`、`JdbcSandboxArtifacts`、`KeyFieldGraphContract`、`OntologyRelation`
-- **签名参数与工具**：`DataRagConfig`、`BusinessConfig`、`VectorResourceDao`、`UserDataPermission`、`DslUtil`（`getPrimaryKey`、`parseVectorAttr`、`setConditionTimeColumnToCorrectFormat`）
+- **签名参数与工具**：`io.ontomato.dataengine.config.DataRagConfig`、`io.ontomato.dataengine.config.BusinessConfig`、`io.ontomato.dataengine.dao.VectorResourceDao`、`UserDataPermission`、`DslUtil`（`getPrimaryKey`、`parseVectorAttr`、`setConditionTimeColumnToCorrectFormat`）
 
 ## 3. `DataAdapterProvider` 接口签名
 
@@ -73,7 +73,6 @@ public interface DataAdapterProvider {
 | 核心读 | `String executeDsl(String queryJson, String sessionId, DslExecutionMode mode, List<String> generatedMqls) throws Exception` | 渲染并执行 DSL 查询，记录生成语句到 `generatedMqls`，不支持的构造抛 `DslContractViolationException` |
 | 样例与命名校验 | `String getSampleDataFileName(String sampleDataDirName, String className)` | 返回样例数据文件名 |
 | 样例与命名校验 | `String querySampleDataByClassName(String className, List<String> attrs)` | 读取单类样例数据 |
-| 样例与命名校验 | `void validateClassNameFormat(String className) throws Exception` | 校验物理类/表名合法性 |
 | 样例与命名校验 | `void validatePrimaryKeyName(String attrName) throws Exception` | 校验主键字段名合法性 |
 | 命名空间与 DDL | `void createNamespace(String namespace)` / `truncateNamespace(String namespace)` / `dropNamespace(String namespace)` | 只读适配器抛 `UnsupportedDataAdapterOperationException` |
 | 命名空间与 DDL | `void createClass(String namespace, Map<String, Object> classDef)` / `createEdgeType(String namespace, String edgeName)` | 同上 |
@@ -91,6 +90,7 @@ public interface DataAdapterProvider {
 | --- | --- |
 | `default JSONObject testConnection() throws Exception` | 调用 `DataAdapterConnectionTester` 探活并返回标准 `catalog` 结构（非 JDBC 须覆写为 `catalog` 或 `search` 结构） |
 | `default boolean timeConditionsAsEpochMillis()` / `default TimeZone timeConditionZone()` | 默认 `false` / `null` |
+| `default Optional<ClassNameRejection> rejectClassName(String className)` | 新建对象类名的唯一判定：不是普通标识符（`[A-Za-z_][A-Za-z0-9_]*`）就返回 `ClassNameRejection.IDENTIFIER`。只有类名写法不同的数据源才覆写（M3 覆写为 `/命名空间/类名`）；拒绝原因是语言包键加 `%s` 取值，文案要写明这个数据源要的格式 |
 | `default boolean supportsSandbox()` / `default boolean supportsWriteActions()` | 默认 `false`（`supportsWriteActions()` 委托给 `supportsSandbox()`） |
 | `default boolean supportsSandbox(List<String> classes)` | 委托给 `supportsSandbox()` |
 | `default SandboxCapability probeSandboxPermission(String deployTag)` | 支持沙箱时经 `JdbcSandboxArtifacts.probe(...)` 探测，否则返回 `SandboxCapability.unsupported()` |
@@ -137,3 +137,4 @@ public final class DataAdapterPluginLoader {
 典型验证要点：
 1. 将打包出的插件 JAR（含 `OntoPlato-Adapter-Api-Version: 1` 与 `META-INF/services/...DataAdapterProvider`）和 JDBC 驱动 JAR 放入临时目录 `<tmp>/<name>/`，调用 `try (var result = DataAdapterPluginLoader.load(tmp, Set.of(), getClass().getClassLoader()))` 验证 `result.providers()` 加载到目标 `type()` 且 `result.skipped()` 为空。
 2. 构造一个 Manifest 头改为 `OntoPlato-Adapter-Api-Version: 999` 的测试 JAR 放入独立子目录，再次调用 `load(...)`，验证 `result.providers()` 不包含它、`result.skipped()` 含 1 条记录且 `declaredApiVersion == "999"`、`expectedApiVersion == DataAdapterPluginApi.VERSION`、`reason` 清晰说明版本不兼容。
+3. **同模块类路径隔离提示**：在插件自身 Maven 模块内运行 `DataAdapterPluginLoader` 测试时，Surefire 默认会把 `target/classes` 放进测试父类路径，导致 `DataAdapterProvider` 实现被父类加载器优先加载并被加载器以“未由插件目录定义”拒绝。在 `maven-surefire-plugin` 中配置 `<classesDirectory>${project.build.directory}/surefire-empty-classes</classesDirectory>`（并在 `test` 阶段前先执行 `package` 产出插件 JAR），即可真实模拟外部插件目录隔离加载。

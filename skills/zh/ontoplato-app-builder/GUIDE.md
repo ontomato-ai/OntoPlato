@@ -1,26 +1,12 @@
 # 构建面板应用技术指南
 
-**应用 ID 必须以 `app-` 开头；应用路径和入口路径一律放在 `/applications/<app-id>/` 下。**
-
-以下命令均通过 `node <this-skill>/scripts/ontomato.mjs` 运行（`<this-skill>` 指本技能 `SKILL.md` 所在目录）：
-
-```text
-sdk current
-sdk read docs/components.md
-sdk read docs/components/<Name>.md
-panel type <id> [--read <name>]
-panel check <dir>
-```
-
-查看当前 SDK 发行信息用 `sdk current`，查看对象类型与读法/操作用 `panel type`；没有 `sdk list`，也没有顶层 `read ObjectType`。
-
-遵循[产品层与应用组装标准](references/standard.md)与当前 SDK 文档，保持业务逻辑与权限裁决归属资源拥有者，通过发现命令与属主接口获取真实的技术名称、ID、参数与关系。新建面板从[面板开发指南](references/panel-authoring/guide.md)与[页面模板](references/templates/README.md)入手；搬迁已有页面请配合阅读[把已有页面搬进产品层](references/migrate-existing-page.md)与[应用拆解指南](references/app-standard/guide.md)。成员绑定见 [FIELDS.md](references/panel-authoring/FIELDS.md)，运行时钩子与助手交互见 [RUNTIME.md](references/panel-authoring/RUNTIME.md)。
+本文是 [SKILL.md](SKILL.md) 的技术细节：连接方式、命令、应用源码结构与发布。命令均通过 `node <this-skill>/scripts/ontomato.mjs <command>` 运行（`<this-skill>` 指 `SKILL.md` 所在目录）。
 
 ## 连接与工作区
 
 运行 `node <this-skill>/scripts/ontomato.mjs <command>`。JSON 参数支持内联 JSON 或 `@file`；可用 `--lang <tag>` 指定响应语言。
 
-- **平台内运行**：宿主自动注入 `ONTOMATO_WORKBENCH_URL`、`ONTOMATO_ONTOLOGY_URL` 及会话凭据，CLI 自动解析当前工作区。直接编辑挂载的 `work/` 目录，不要将其导入自身、不要执行 `git commit`、不要写入凭据；运行时在有改动的轮次结束后自动生成一次提交（以用户请求首行作为提交说明），无改动不生成提交。
+- **平台内运行**：宿主自动注入 `ONTOMATO_WORKBENCH_URL`、`ONTOMATO_ONTOLOGY_URL` 及会话凭据，CLI 自动解析当前工作区。直接编辑挂载的 `work/` 目录，不要将其导入自身、不要执行 `git commit`、不要写入凭据。用 `commit_files` 提交（路径相对于 `work/`），规则见 [SKILL.md 预览、发布与同步](SKILL.md#预览发布与同步)。
 - **平台外直连**：将 `ONTOMATO_URL` 设为部署根地址（含部署前缀，或配置 `application.yml` 中的 `envUrl`），并设置 `ONTOMATO_TK`（浏览器会话令牌）或 `ONTOMATO_API_KEY`（API Key 优先）。本地预览与发布流程见[检查、预览与发布](references/panel-authoring/recipes/register-and-open.md)。
 
 工作区即应用源码树。业务定义留在后端，不要复制到工作区充当第二事实源；下载的参考文档与临时文件放在源码树之外。
@@ -40,23 +26,7 @@ panel check <dir>
 
 若部署无路径前缀则仅填源地址；令牌过期后重新登录再取即可。
 
-## 面板与应用入口
-
-在应用中集成对话时，放置官方 `AgentChat` 组件并通过样式复写与插槽定制；缺少所需能力时向平台申请增强。
-
-构建智能体切换器时，将官方 `AgentPicker` 投影的 `rows` 绑定到 `AgentDefinition.conversationCandidates`，并将两端的 `selected` 端口接到对话的 `agentTarget`。如需独立标题，读取 `selectedAgentDisplay` 只读输出（含 `{ id, name, icon }`）。
-
-需要为回复提供 PDF、仪表盘、PPT 等后续动作时，优先在 `AgentChat` 配置中设 `resultActions: true`；自有按钮可调用投影 ref 的 `component.requestArtifactAction(message)`。`AgentChat` 与 `AgentArtifactPreview` 在未自定义 `#artifact-actions` 插槽时默认保留宿主提供的产物动作，自定义插槽会覆盖它，请勿重复绘制。详见[会话结果动作](references/panel-authoring/recipes/conversation-workbench.md#conversation-result-actions)。
-
-构建管理页时，挑选匹配的[页面模板](references/templates/README.md)（多列目录配全宽详情优先选 [two-entry-catalog-detail](references/templates/two-entry-catalog-detail/README.md)），参考[管理页配方](references/management-pages.md)或运行 `panel scaffold`：
-
-1. **先查读法与操作**：运行 `panel type <type-id>` 对照 SDK 组件数据端口。客户本体类只能经由通用读法（`query`、`record`、`form`、`createForm`）、指标视图（`MetricView`，声明 `sourceObjectTypes` 以支持写后自动刷新）和动作（`Action`，含目标动作与无目标动作）绑定；`platform:*` 类型使用平台内置读法与管理操作。
-2. **遵守边界与复用顺序**：
-   - 组件选型、面板 CSS 外观复写与 `config`/插槽/自定义组件的边界遵循[组件与资产复用顺序](references/panel-authoring/recipes/component-vs-panel-responsibility.md#组件与资产复用顺序权威规则)。
-   - 公开状态与扁平 URL 参数遵循[公开状态与 `deepLink` 规则](references/panel-authoring/recipes/url-parameters.md#公开状态与-deeplink-规则权威规则)。
-   - 面板仅负责布局（`@container`/Flex/Grid、`<two-pane-layout>`、`<page-header>`）与联动（`usePanelFormDraft`、`usePanelOutput`、`usePanelContext().notify()`），禁止读取原始业务记录字段、业务计算、直接 `fetch`/`XMLHttpRequest` 及第三方 UI 标签（`el-*`、`--el-*`、`v-loading`、`element-plus`）。
-3. 运行 `panel check <目录>` 校验源码、声明与绑定。
-4. 保留源码提交，在应用构建器中预览，并在用户确认后通过页面发布。
+## 命令
 
 | 命令 | 说明 |
 | --- | --- |
@@ -71,8 +41,8 @@ panel check <dir>
 | `panel delete application\|panel <id>` | 通过属主删除试制应用或面板 |
 | `panel projections [--q <text>] [--component <id>] [--object-type <typeId>] [--scope all\|mine\|shared] [--sort updated\|name] [--limit <n>] [--cursor <token>]` | 先全量过滤再分页检索已授权投影 |
 | `panel projection <id>`、`panel get <id>` | 读取已授权投影或面板定义（含当前修订号） |
-| `panel applications`、`panel uses <applicationId>` | 查看应用导航目录与可见入口关系 |
-| `panel scaffold <type> <dir> [--id <app-id>] [--operation <id>] [--batch <id>]` | 按类型表生成目录页 + 详情页脚手架 |
+| `panel applications`、`panel uses <applicationId>` | 查看应用导航目录；`panel uses` 只列调用者自己能进入的入口，不能用来核对入口声明（本应用的入口以 `application.json` 为准） |
+| `panel scaffold <type> <dir> [--id <app-id>] [--operation <id>] [--batch <id>]` | 按类型表生成目录页 + 详情页脚手架（`initialOpenEntryIds` 已列入两个入口）；只为带 `form.save` 的平台类型生成编辑/新建表单，客户类只生成只读页 |
 | `panel check <dir> [--sdk-dir <release-dir>]` | 校验应用源码与绑定；带 `--sdk-dir` 时离线校验并列出未解析引用 |
 
 ### 自定义域组件
@@ -121,10 +91,12 @@ assets/
   <图片或视频文件>
 ```
 
-- `application.json` 存放完整应用定义：`declaration` 含多语言 `names`/`descriptions`、`icon`（从 `sdk icons` 选取，如 `"app-window"`；`"chat"` 与 `"settings"` 仅限平台内置）与 `groups`；`entry` 仅含 `path` 与 `renderer: "panels"`（**严禁写 `entry.home` 或 `entryKey`**，由平台按已准入 `panelUses` 派生）；保留 `panelUses` 及存在的 `allowStandalone`、`framePanelId`、`theme`、`delivery`。
+- `application.json` 存放完整应用定义：`declaration` 含多语言 `names`/`descriptions`、`icon`（从 `sdk icons` 选取，如 `"app-window"`；`"chat"` 与 `"settings"` 仅限平台内置）与 `groups`；`entry` 仅含 `path` 与 `renderer: "panels"`（**严禁写 `entry.home` 或 `entryKey`**，由平台派生）；保留 `panelUses` 及存在的 `allowStandalone`、`framePanelId`、`theme`、`delivery`。
 - `panels/<panelId>/panel.json` 在应用目录树中必须包含 `name`、`description`、`visibility`（`"private"` 或 `"domain"`，禁止 `publicationAccess`）与 `manifest`（可选 `template`、`theme`、`content.messages`）；`manifest.members` 通过 `target: { projectionId: "…" }` 放置正式投影或按 ID 引用面板（简写内联成员仅用于平台内置面板与旧单面板登记材料）。
-- `projections/<projectionId>.json` 存放本应用自有投影的完整定义；跨应用复用时在消费方仅引用已登记的面板 ID 或投影 ID，不复制源码。
-- 每个 `panelUse` 含稳定 `id`、域内唯一 `pageKey`、`panelId`、`path` 与多语言 `names`；详情页等不进菜单的入口设 `inMenu: false`；首次发布用 `initialOpenEntryIds` 指定默认向域成员开放的入口 ID（空数组表示默认受限）。
+- `projections/<projectionId>.json` 存放本应用自有投影的完整定义；跨应用复用时在消费方仅引用已登记的面板 ID 或投影 ID，不复制源码。同一个域内面板 ID 和投影 ID 共用一个 ID 空间，面板和投影不能同 ID。
+- 每个入口（`panelUse`）含稳定 `id`、域内唯一 `pageKey`、`panelId`、`path` 与多语言 `names`（必填，菜单、页面目录和权限策略都用它显示）。
+- **进不进菜单和谁能进是两回事。** `inMenu: false` 只让入口不出现在应用菜单，用于详情页这类要带对象、从别的页面跳进来的入口；它照常按地址打开、照常判准入。谁能进入只看权限策略里对该入口的授权，进菜单、应用拥有者、域管理员都不会因此放行。
+- **`initialOpenEntryIds` 只在首次发布（创建应用）时生效**：所列入口向本域全体成员开放。用户要能进的入口都要列入，包括 `inMenu: false` 的详情页；空数组表示全部受限。应用创建后再发布会忽略该字段，之后新增的入口由管理员在权限策略里授权。
 
 ### 应用静态资源
 
@@ -134,56 +106,32 @@ assets/
 
 运行 `panel check <应用根目录>` 校验源码、绑定与静态资源（`--sdk-dir` 支持离线校验并用 `unchecked` 报告未解析引用；`--type-table` 同时核对属主操作声明）。组件页与 `components.json` 中的驼峰 `config` 键与 `panel check` 完全同源，若报未公开键请按报错里的 `documented config keys` 修正。
 
-在应用构建器中检查候选版本并保留源码提交，通过页面已登记的**发布（Publish）**操作上线；若平台报告存在漂移（drift），先执行**同步（Sync）**并在源码中解决冲突后再发布。发布后打开已声明入口验收实际页面。
+在应用构建器中预览候选版本，经用户同意后通过页面已登记的**发布（Publish）**操作上线（默认在对话里确认，全自动会话免确认）；若平台报告存在漂移（drift），先执行**同步（Sync）**并在源码中解决冲突后再发布。发布后打开已声明入口验收实际页面。
 
-兼容旧单面板根目录（`panel.json` + `panel.html` + `registration.json`）的约束（每份材料仅限一个面板、子面板先登记、更新带当前 `revision` 等）见[检查、预览与发布](references/panel-authoring/recipes/register-and-open.md)。内置面板校验见[平台页面改造](references/platform-development.md#check-built-in-panels)。
+- **平台内运行**：发布只包含已提交的内容，未提交的改动不会被发布；发布表单不选提交即发布最新一次提交。
+- **平台外运行**：`panel check` 零报错后运行 `panel register <应用目录>`，源码作为该应用的应用构建器项目的新提交按同一规则发布，见[检查、预览与发布](references/panel-authoring/recipes/register-and-open.md)。
+
+兼容旧单面板根目录（`panel.json` + `panel.html` + `registration.json`）的约束（每份材料仅限一个面板、子面板先登记、更新带当前 `revision` 等）见[检查、预览与发布](references/panel-authoring/recipes/register-and-open.md)。内置面板校验见[平台页面改造](references/platform-development.md#检查内置面板)。
 
 ## 发现与保存业务能力
 
 | 命令 | 用途 |
 | --- | --- |
 | `dataset-desc`、`classes` | 查看当前域及可用对象类 |
-| `schema <class> ...`、`relationships <class> ...` | 查看技术属性、类型与真实关系映射 |
+| `schema <class> ...`、`relationships <class> ...` | 查看技术属性、字段说明，以及关系名称、两端与描述；关系的 `type/linkTable*` 从 `ontoplato-model-builder` 的 `get-ontomap` 核对 |
 | `distinct-values <class> <attribute> [--like <pattern>] [--limit <n>]` | 在当前用户权限下查询单属性去重值 |
 | `execute-dsl <json or @file>` | 在当前用户权限下按 `ontoplato-query` DSL 规范查询实时数据 |
 | `function list/get/save/delete` | 管理 Function 定义（`OPERATION_READ` / `OPERATION_WRITE`） |
-| `metric-view find/get/generate/save/publish/delete` | 发现、沙箱校验（`generate [--save]`）、保存、发布与删除 MetricView |
+| `metric-view find/get/generate/save/publish/delete` | 发现、沙箱校验（`generate [--save]`）、保存、发布（首次发布带 `--access domain\|policy:<policyId>`）与删除 MetricView |
 | `action context` / `action find/get/save/trial/publish/delete/re-explain` | 查看 Python 协议与 helper、保存草稿、沙箱试跑、发布与重解 Action |
 | `metric-view execute <id> [<params>] [--binding <id>]` | 执行指标视图读取数据 |
 | `action execute <id> [<params>] [--file <path> ...]` | 在授权范围内执行业务写动作（文件走 multipart，向量参数用 `{className, attrName, text, fileId, uploadFile}`） |
 
-优先复用已有指标与动作。新建 Action 严格遵循单一路线的三步闭环：
+优先复用已有指标与动作。动作、指标视图与函数怎样编写、试跑和发布，以 `ontoplato-capability-builder` 技能为准（含函数包格式与完整样例）；上表是本技能脚本提供的对应命令。
 
-1. **保存草稿（`action save`）**：立即保存为 `PENDING_REVIEW` 并在后台生成代码解释；创建省略 `id`，更新传 `id`；切勿直接传 `status: "PUBLISHED"`。顶层必须包含内嵌 `function` 对象及目标对象类 `target`（`keyParameter` 必须对应 `function.parameters` 中声明的某 `string` 参数）。最小完整 JSON 样例：
+`relationships` 只供应用发现关系标识与两端，不写入 ontomap，也不返回 `fk`、`n:n`、`graph` 的物理实现。需要核对或修改关系存储格式时使用 `ontoplato-model-builder`。
 
-```json
-{
-  "name": "update_org_name",
-  "description": "按主键更新组织名称",
-  "target": { "className": "org", "keyParameter": "org_id" },
-  "function": {
-    "name": "update_org_name_fn",
-    "description": "更新组织名称",
-    "operation": "OPERATION_WRITE",
-    "parameters": [
-      { "name": "org_id", "type": "string", "description": "组织主键" },
-      { "name": "name", "type": "string", "description": "新组织名称" }
-    ],
-    "files": [
-      {
-        "path": "main.py",
-        "content": "# ontomato-python:2\nfrom query_runtime import update_objects\n\ndef main(params):\n    update_objects('org', {'name': params['name']}, {'id': params['org_id']})\n    return {'ok': True}\n"
-      }
-    ]
-  }
-}
-```
-
-2. **沙箱试跑（`action trial <id> [--sample <JSON|@file>] [--parameters <JSON|@file>]`）**：调用 `POST /action/trial`，在隔离业务库沙箱中加载样本、校验前置条件、执行并按规范摘要 `(domainId, codeHash, target, parameters)` 记录试跑回执后自动销毁沙箱。修改代码、目标或参数声明后须重新试跑。
-3. **发布门禁（`action publish <id>`）**：通过 `POST /action/setStatus` 发布前，需在 `action get <id>` 中确认当前 `codeHash` 已有非空 `codeSegments` 且 `trialStatus === "passed"`（解释尚未就绪可运行 `action re-explain --missing --id <id>`）。
-4. **角色执行授权（绑定到面板前的必经前提）**：Action 发布后默认尚未授予任何角色执行权——未授角色前，`action execute` 会返回 `403 ACTION_NOT_GRANTED`，`panel type <class>` 不会在 `operations` 中暴露该 Action，将其绑定到 `ObjectForm` 也会在 `panel check` 时报 `not declared in the type table`。请先通过 `ontoplato-permission` 的 `postType=3` 策略接口（`POST /authorization/policies/entries:grant`，`kind:"ACTION", verb:"EXECUTE", scope:{"kind":"all"}`）或 `/governance/policies` 为目标角色授执行权，再运行 `panel type` 与 `panel check`。若对象类当前没有任何已授权写 Action，`panel scaffold` 只会生成 `ObjectSummary` 只读详情页而非 `ObjectForm` 编辑表单。
-
-Action 编排 Praxis 流程时，使用 `query_runtime` 的 `praxis_*` 脚手架与平台注入的 `ONTOMATO_PRAXIS_URL` / `ONTOMATO_CALLER_TK`（绝不把 caller token 写入 `function.parameters`、日志、本体对象或返回值），详细输入输出与幂等查询模式见 `ontoplato-workflow-admin` 技能的 `references/praxis-helpers.md`。
+动作要绑定进面板，执行权须授给使用该面板的角色：`panel type` 只列出调用者有执行权的动作，未列出的动作在 `panel check` 报 `not declared in the type table`。
 
 ## 智能体委派
 
@@ -206,25 +154,7 @@ Action 编排 Praxis 流程时，使用 `query_runtime` 的 `praxis_*` 脚手架
 | `panel check` | 必填目录；旧单面板模式配 `--material`；离线校验配 `--sdk-dir`（及可选 `--type-table`）。 |
 | `workspace list/commits/sessions/tree/create/get/rename/delete/content/diff/restore/import` | 除 `list` 外均须传所需 ID/路径/提交信息；不自动臆造缺失 ID 或 commit。 |
 
-Python helper 模块由平台在执行 Action 时注入（不随技能包分发），通过 `action context` 阅读协议与 helper 说明。写 helper 的 `where` 必须是非空条件对象（绝不能是数组）；`appendVector` / `updateVector` 必填非空 `text`（省略 `fileBase64` 时以 UTF-8 文本落盘为附件，提供 `fileBase64` 时仍需 `text` 用于向量化）。
 
-## 预览写保护与动作试跑样本
+## 预览写保护
 
-应用与面板预览（以及预览中打开的对话和委派智能体）按当前用户权限读取实时数据，但**禁止任何正式业务写入**，违者返回 `PREVIEW_WRITE_FORBIDDEN`（禁止执行 Action、立即触发器、发起/推进流程或写正式对象/向量；定义保存/发布/删除与工作区文件编辑仍按常规权限放行）。验证 Action 行为请使用 `action trial`，完整样本格式如下（替换为你当前本体 `schema` 中的真实类名与字段名）：
-
-```json
-{
-  "objDatas": [{
-    "className": "celestial_body",
-    "rows": [
-      {"id": "e2e-body-1", "name": "Sample A", "description": "Original A"},
-      {"id": "e2e-body-2", "name": "Sample B", "description": "Original B"},
-      {"id": "e2e-body-3", "name": "Sample C", "description": "Original C"}
-    ]
-  }],
-  "relDatas": [],
-  "vectorDatas": []
-}
-```
-
-向量样本项使用 `{className, objectId, attrName, text}`。真实业务写入行为须在发布后的正式面板与目标用户权限下验收。
+应用与面板预览（以及预览中打开的对话和委派智能体）按当前用户权限读取实时数据，但**禁止任何正式业务写入**，违者返回 `PREVIEW_WRITE_FORBIDDEN`（禁止执行 Action、立即触发器、发起/推进流程或写正式对象/向量；定义保存/发布/删除与工作区文件编辑仍按常规权限放行）。验证动作行为用沙箱试跑（见 `ontoplato-capability-builder`）；真实业务写入在发布后的正式页面以目标用户权限验收。

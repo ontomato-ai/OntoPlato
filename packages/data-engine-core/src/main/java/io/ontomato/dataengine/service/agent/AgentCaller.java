@@ -1,20 +1,23 @@
 package io.ontomato.dataengine.service.agent;
 
 import com.alibaba.fastjson2.*;
-import io.ontomato.dataengine.schedules.ScheduleIdentity;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.identity.ScheduleIdentity;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
 import java.time.Instant;
 import java.util.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
-/** Owns caller identity and expiry. Retrieval-specific context remains with the retrieval host. */
+/** Owns caller identity and optional initiating credential expiry. Retrieval-specific context remains with the retrieval host. */
 @Service
 public class AgentCaller {
+  private static final Logger LOG = LoggerFactory.getLogger(AgentCaller.class);
   private final JdbcTemplate jdbc;
   private final ScheduleIdentity identities;
-  private final IdentityService identity;
+  private final SaTokenIdentityService identity;
   private final RetrieverAccess retrieverAccess;
   @org.springframework.beans.factory.annotation.Autowired
   private io.ontomato.dataengine.service.DataSandboxService contexts;
@@ -22,28 +25,25 @@ public class AgentCaller {
   @org.springframework.beans.factory.annotation.Autowired
   private AgentExecutionAccess executions;
 
-  public AgentCaller(JdbcTemplate jdbc, ScheduleIdentity identities, IdentityService identity, RetrieverAccess retrieverAccess) {
+  public AgentCaller(JdbcTemplate jdbc, ScheduleIdentity identities, SaTokenIdentityService identity, RetrieverAccess retrieverAccess) {
     this.jdbc=jdbc; this.identities=identities; this.identity=identity; this.retrieverAccess=retrieverAccess;
   }
-  public record Actor(String id, io.ontomato.dataengine.core.bean.User user, long expiresAt) {
+  public record Actor(String id, io.ontomato.dataengine.core.bean.User user, Long expiresAt) {
     public OntologyAgentStore.Owner owner() { return new OntologyAgentStore.Owner(user.getId(),user.getDomainId()); }
   }
-  public JSONObject open(String id, String deadline) {
+  public JSONObject open(String id) {
     var user=identity.getCurrentUser();
     if (user==null || !user.isEnable() || user.getDomainId()==null) throw new AgentHttpException(401,"UNAUTHENTICATED","A current domain member is required");
-    Long credentialExpiry=identity.getCurrentCredentialExpiresAt();
-    long expires=Instant.parse(deadline).toEpochMilli();
-    return capture(id,user,credentialExpiry==null?expires:Math.min(expires,credentialExpiry));
+    return capture(id,user,identity.getCurrentCredentialExpiresAt());
   }
   public JSONObject open(String id,OntologyAgentAccess.Context context) {
     var user=identities.creator(context.owner().domainId(),context.owner().userId());
-    long expires=context.expiresAt()==null?System.currentTimeMillis()+600_000:context.expiresAt();
-    return capture(id,user,expires);
+    return capture(id,user,context.expiresAt());
   }
-  private JSONObject capture(String id,io.ontomato.dataengine.core.bean.User user,long expires) {
+  private JSONObject capture(String id,io.ontomato.dataengine.core.bean.User user,Long expires) {
     if (user==null || !user.isEnable() || user.getDomainId()==null) throw new AgentHttpException(403,"CALLER_INVALID","Agent caller is no longer an enabled domain member");
-    if (expires<=System.currentTimeMillis()) throw new AgentHttpException(403,"CALLER_EXPIRED","The initiating credential has expired; please start again");
-    jdbc.update("INSERT INTO ontology_retrieval_callers(id,user_id,domain_id,input_hash,input,closed,deadline) VALUES(?,?,?,'','{}',false,?::timestamptz) ON CONFLICT DO NOTHING", UUID.fromString(id),user.getId(),user.getDomainId(),Instant.ofEpochMilli(expires).toString());
+    if (expires!=null && expires<=System.currentTimeMillis()) throw new AgentHttpException(403,"CALLER_EXPIRED","The initiating credential has expired; please start again");
+    jdbc.update("INSERT INTO ontology_retrieval_callers(id,user_id,domain_id,input_hash,input,closed,deadline) VALUES(?,?,?,'','{}',false,?::timestamptz) ON CONFLICT DO NOTHING", UUID.fromString(id),user.getId(),user.getDomainId(),expires==null?null:Instant.ofEpochMilli(expires).toString());
     var existing=jdbc.queryForMap("SELECT user_id,domain_id FROM ontology_retrieval_callers WHERE id=?",UUID.fromString(id));
     if (!user.getId().equals(existing.get("user_id")) || !user.getDomainId().equals(existing.get("domain_id"))) throw new AgentHttpException(403,"FORBIDDEN","Caller belongs to another identity");
     return JSONObject.of("id",id,"domainId",user.getDomainId());
@@ -54,8 +54,9 @@ public class AgentCaller {
     var rows=jdbc.queryForList("SELECT user_id,domain_id,deadline FROM ontology_retrieval_callers WHERE id=? AND domain_id=?",UUID.fromString(AgentJson.id(ref.getString("id"))),domain);
     if (rows.isEmpty()) throw AgentHttpException.missing();
     var row=rows.getFirst();
-    long expires=((java.sql.Timestamp)row.get("deadline")).getTime();
-    if (execution && expires<=System.currentTimeMillis()) throw new AgentHttpException(403,"CALLER_EXPIRED","The initiating credential has expired; please start again");
+    var rawDeadline=(java.sql.Timestamp)row.get("deadline");
+    Long expires=rawDeadline==null?null:rawDeadline.getTime();
+    if (execution && expires!=null && expires<=System.currentTimeMillis()) throw new AgentHttpException(403,"CALLER_EXPIRED","The initiating credential has expired; please start again");
     var user=execution?identity.getCurrentUser():identities.creator(domain,(String)row.get("user_id"));
     if (execution && (user==null || !row.get("user_id").equals(user.getId()) || !domain.equals(user.getDomainId()))) throw new AgentHttpException(401,"CALLER_CREDENTIAL_INVALID","The initiating credential is invalid or expired; please start again");
     if (user==null || !user.isEnable() || !domain.equals(user.getDomainId())) throw new AgentHttpException(403,"CALLER_INVALID","Agent caller is no longer an enabled domain member");
@@ -63,18 +64,23 @@ public class AgentCaller {
   }
   public JSONObject workbench(JSONObject ref,String domain,boolean readOnly) {
     var actor=restore(ref,domain,!readOnly);
-    return JSONObject.of("userId",identities.hostOwner(actor.user().getId()),"domainId",domain,"expiresAt",actor.expiresAt());
+    return JSONObject.of("userId",identities.hostOwner(actor.user().getId()),"domainId",domain);
   }
   public void requireQuery(Actor actor) { requireQueryUser(actor.user()); }
   public void requireQueryUser(io.ontomato.dataengine.core.bean.User user) {identity.requireQueryAccess(user.getId(),user.getDomainId());}
   public OntologyAgentAccess.Context query(JSONObject ref,String domain,String language,JSONObject authority,JSONObject requestedBy,JSONObject root) { return query(ref,domain,language,authority,requestedBy,root,null); }
   public OntologyAgentAccess.Context generation(JSONObject ref,String domain,String language,JSONObject authority,JSONObject requestedBy,JSONObject root) { return generation(ref,domain,language,authority,requestedBy,root,null); }
-  public OntologyAgentAccess.Context query(JSONObject ref,String domain,String language,JSONObject authority,JSONObject requestedBy,JSONObject root,JSONObject executionActor) { return execution(ref,domain,language,authority,requestedBy,root,executionActor,Purpose.QUERY); }
-  public OntologyAgentAccess.Context generation(JSONObject ref,String domain,String language,JSONObject authority,JSONObject requestedBy,JSONObject root,JSONObject executionActor) { return execution(ref,domain,language,authority,requestedBy,root,executionActor,Purpose.GENERATION); }
+  public OntologyAgentAccess.Context query(JSONObject ref,String domain,String language,JSONObject authority,JSONObject requestedBy,JSONObject root,JSONObject executionActor) { return execution(ref,domain,language,authority,requestedBy,root,executionActor,Purpose.QUERY,false); }
+  public OntologyAgentAccess.Context generation(JSONObject ref,String domain,String language,JSONObject authority,JSONObject requestedBy,JSONObject root,JSONObject executionActor) { return execution(ref,domain,language,authority,requestedBy,root,executionActor,Purpose.GENERATION,false); }
   /** Retrieval admission handles the parent class ceiling and the executor's permissions together. */
   public OntologyAgentAccess.Context retrieval(JSONObject ref,String domain,String language,JSONObject authority,
       JSONObject requestedBy,JSONObject root,JSONObject executionActor) {
-    return execution(ref,domain,language,authority,requestedBy,root,executionActor,Purpose.RETRIEVAL);
+    return execution(ref,domain,language,authority,requestedBy,root,executionActor,Purpose.RETRIEVAL,false);
+  }
+  /** Listed target-list delegation skips retriever USE while keeping initiator/executor identity and data permissions. */
+  public OntologyAgentAccess.Context retrieval(JSONObject ref,String domain,String language,JSONObject authority,
+      JSONObject requestedBy,JSONObject root,JSONObject executionActor,boolean skipUseCheck) {
+    return execution(ref,domain,language,authority,requestedBy,root,executionActor,Purpose.RETRIEVAL,skipUseCheck);
   }
 
   private enum Purpose { QUERY, GENERATION, RETRIEVAL }
@@ -84,18 +90,29 @@ public class AgentCaller {
     if(!actor.owner().domainId().equals(executionActor.getString("domainId"))) throw new AgentHttpException(403,"CROSS_DOMAIN","Execution user belongs to another domain");
     return executions.require(actor.owner().domainId(), AgentJson.text(executionActor,"userId"));
   }
-  private OntologyAgentAccess.Context execution(JSONObject ref,String domain,String language,JSONObject authority,JSONObject requestedBy,JSONObject root,JSONObject executionActor,Purpose purpose) {
+  private OntologyAgentAccess.Context execution(JSONObject ref,String domain,String language,JSONObject authority,JSONObject requestedBy,JSONObject root,JSONObject executionActor,Purpose purpose,boolean skipUseCheck) {
     var actor=restore(ref,domain);
     var executor=executionUser(actor,executionActor);
     boolean query = purpose != Purpose.GENERATION;
     if (purpose == Purpose.QUERY) requireQueryUser(executor);
-    if (purpose == Purpose.RETRIEVAL)
-      retrieverAccess.require(retrieverAccess.subject(new OntologyAgentStore.Owner(executor.getId(), domain)), Verb.USE);
+    if (purpose == Purpose.RETRIEVAL) {
+      if (skipUseCheck) {
+        var parentSession = requestedBy == null ? null : requestedBy.getJSONObject("session");
+        LOG.info("Delegated retrieval admitted via target-list grant: domain={}, initiator={}, executor={}, parentProvider={}, parentSession={}, parentRun={}, target={}",
+            domain, actor.owner().userId(), executor.getId(),
+            parentSession == null ? null : parentSession.getString("providerId"),
+            parentSession == null ? null : parentSession.getString("sessionId"),
+            requestedBy == null ? null : requestedBy.getString("runId"),
+            OntologyAgentStore.RETRIEVER);
+      } else {
+        retrieverAccess.require(retrieverAccess.subject(new OntologyAgentStore.Owner(executor.getId(), domain)), Verb.USE);
+      }
+    }
     var permission=identities.dataPermission(domain,executor.getId());
     var classes=authority.getList("classNames",String.class);
     if(purpose == Purpose.QUERY) classes=io.ontomato.dataengine.service.QueryAccessService.classScope(permission,classes);
     var target=io.ontomato.dataengine.service.ExecutionTarget.LIVE;
-    long expires=actor.expiresAt();
+    Long expires=actor.expiresAt();
     var access=new io.ontomato.dataengine.service.QueryAccessService.Access(executor,permission,null,null,expires,classes,target,executionActor==null?null:executor.getId(),actor.owner().userId());
     String scope=null;
     for (String candidate:query?new LinkedHashSet<>(requestedBy==null?List.of(root.getString("runId")):List.of(root.getString("runId"),requestedBy.getString("runId"))):List.<String>of()) {

@@ -101,6 +101,8 @@ node <this-skill>/scripts/client.mjs relationship-update '{
 node <this-skill>/scripts/client.mjs relationship-delete leave_request_belongs_to_employee
 ```
 
+`relationship-create/update` 只写入描述和两端连接列，类型化 `relationship` 读取也不返回存储实现。它们不接受或返回 `type`、`linkTable`、`linkTableFromField`、`linkTableToField`；省略连接列时，图数据源可推断为 `graph`。需要创建、修改或核对 `n:n` 时，使用 `ontoplato-model-builder` 的 `get-ontomap` / `set-ontomap`，不要在类型化关系接口里伪造中间表字段。`datasource-multi` / `praxis-multisource-save` 里的 `relationships` 只是物理边名路由，也不是 ontomap 关系定义。
+
 删除对象类型前先用 `object-type` 和 `relationship` 读引用。当前关系、动作目标、指标和流程可能引用它；页面会拒绝有引用的删除，客户端如实返回拒绝原因。
 
 可视化建模只是这些模型读取和保存操作的另一张页面。不要把画布状态当作独立定义，也不要在页面之外另建一套图模型。
@@ -150,6 +152,12 @@ node <this-skill>/scripts/client.mjs skill-delete <skillId>
 ```
 
 产品内置技能和由 provider 提供的技能只读。导入同名域技能时必须显式加 `--overwrite`；删除前先看 `skill-files`，并在能力图谱中核对是否仍被智能体引用。
+
+## 任务触发
+
+Trigger 的顶层结构固定为 `title / description / executorId / content.source / content.activation / frequency / timeZone / notifyEmail`；`targetKind/targetId` 是旧控制面字段，不属于 Trigger v2 请求体。定时入口使用 `source.kind=schedule`，手动、事件入口分别是 `manual`、`event`，事件入口还必须使用 `frequency.kind=event`。
+
+完整 HTTP、CloudEvent、Kafka、RabbitMQ、ActiveMQ、Workflow 和 AgentMailbox 示例见[Trigger 与 HTTP/MQ 示例](examples/trigger-ingress.md)。
 
 ## 保存后的核对
 

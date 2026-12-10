@@ -1,7 +1,7 @@
 <!--
   Agent detail panel: full-width edit-on-open detail entry for a single platform:AgentDefinition.
   The page header owns Back, ObjectHeader, Chat with this agent, and the overflow Delete action.
-  Six left-navigation sections drive one grouped owner form; Save/Discard live in the sticky save bar.
+  Six left-navigation sections drive one grouped owner form; Save/Discard live in the page header draft controls.
   Permissions & sharing is the sixth screen and also holds the execution identity field.
   Shared by /ontology/agents/detail and /agents/settings/detail via entry-wired `catalogPath`.
 -->
@@ -42,7 +42,7 @@
     flex-direction: column;
     gap: var(--page-content-gap);
     min-width: 0;
-    padding: var(--page-content-gap) var(--page-gutter) calc(var(--page-content-gap) + var(--pane-dock-space, 0px));
+    padding: var(--page-content-gap) var(--page-gutter) var(--page-content-gap);
   }
   .agent-detail-card {
     display: flex;
@@ -415,40 +415,6 @@
     padding: var(--spacing-lg);
     overflow-y: auto;
   }
-  .agent-detail-savebar {
-    position: sticky;
-    top: 0;
-    z-index: 10;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--spacing-md);
-    margin: calc(var(--spacing-lg) * -1) calc(var(--spacing-lg) * -1) 0;
-    padding: var(--spacing-sm) var(--spacing-lg);
-    border-bottom: 1px solid var(--sdk-color-warning-light-5);
-    background: var(--sdk-color-warning-light-9);
-  }
-  .agent-detail-savebar-copy {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: var(--spacing-xs);
-    min-width: 0;
-    color: var(--sdk-text-color-primary);
-    font-size: var(--text-sm);
-  }
-  .agent-detail-savebar-items {
-    min-width: 0;
-    overflow-wrap: anywhere;
-    color: var(--sdk-text-color-secondary);
-    font-size: var(--text-xs);
-  }
-  .agent-detail-savebar-actions {
-    display: flex;
-    flex: 0 0 auto;
-    align-items: center;
-    gap: var(--spacing-xs);
-  }
   .agent-detail-screen-head {
     display: flex;
     align-items: flex-start;
@@ -644,11 +610,6 @@
     .agent-detail-screen {
       padding: var(--spacing-md);
     }
-    .agent-detail-savebar {
-      top: 0;
-      margin: calc(var(--spacing-md) * -1) calc(var(--spacing-md) * -1) 0;
-      padding-inline: var(--spacing-md);
-    }
   }
 
   @container agent-detail-page (max-width: 640px) {
@@ -659,7 +620,7 @@
       align-self: flex-end;
     }
     .agent-detail-body {
-      padding-block: var(--spacing-md) calc(var(--page-content-gap) + var(--pane-dock-space, 0px));
+      padding-block: var(--spacing-md) var(--page-content-gap);
     }
     .agent-detail-card,
     .agent-detail-share-bar {
@@ -669,7 +630,7 @@
 </style>
 <div id="app" v-cloak>
   <section class="agent-detail-page">
-    <page-header :back-label="t('detail.back')" @back="goBack">
+    <page-header :back-label="t('detail.back')" :draft="detailDraft" @back="goBack">
       <template #title>
         <projection
           v-if="selectedKey"
@@ -682,10 +643,10 @@
             </span>
           </template>
         </projection>
-        <h1 v-else class="agent-detail-title">{{ t("panel.name") }}</h1>
+        <h1 v-else class="agent-detail-title">{{ creating ? t("detail.new") : t("panel.name") }}</h1>
       </template>
       <template #actions>
-        <sdk-button v-if="detailReady" type="primary" @click="openChat">{{ t("action.chatWithAgent") }}</sdk-button>
+        <sdk-button v-if="detailReady && !creating" type="primary" @click="openChat">{{ t("action.chatWithAgent") }}</sdk-button>
         <sdk-dropdown v-if="canRunDelete" trigger="click" placement="bottom-end" @command="onMoreCommand">
           <sdk-button :aria-label="t('action.more')">···</sdk-button>
           <template #dropdown>
@@ -728,28 +689,15 @@
         </nav>
 
         <section ref="screenRef" class="agent-detail-screen">
-          <div v-if="detailDraft && detailDraft.dirty" class="agent-detail-savebar" role="status">
-            <div class="agent-detail-savebar-copy">
-              <strong>{{ t("savebar.unsaved", { count: dirtyItemCount }) }}</strong>
-              <span v-if="dirtyItemLabels.length" class="agent-detail-savebar-items">{{ dirtyItemLabels.join(", ") }}</span>
-            </div>
-            <div class="agent-detail-savebar-actions">
-              <sdk-button size="small" :disabled="detailDraft.saving" @click="discardDraft">{{ t("savebar.discard") }}</sdk-button>
-              <sdk-button size="small" type="primary" :loading="detailDraft.saving" :disabled="detailDraft.canSave === false" @click="saveDraft">
-                {{ t("savebar.save") }}
-              </sdk-button>
-            </div>
-          </div>
-
           <header class="agent-detail-screen-head">
             <div class="agent-detail-screen-titlebox">
               <h2>{{ activeSectionLabel }}</h2>
               <p v-if="activeSectionHint">{{ activeSectionHint }}</p>
             </div>
             <sdk-button
-              v-if="agentCategory === 'preset' && canEdit"
+              v-if="agentCategory === 'preset' && canEdit && activeSectionHasDefaults"
               size="small"
-              :disabled="!activeSectionHasDefaults"
+              :disabled="activeSectionAtDefaults"
               @click="resetActiveSectionDefaults"
             >
               {{ t("action.resetDefaults") }}
@@ -790,7 +738,7 @@
 
           <section class="agent-detail-card agent-detail-form-card">
             <div class="agent-detail-form">
-            <projection slot="form" :values="{ activeGroup: activeSection }" @update:active-group="activeSection = $event" @saved="onSaved">
+            <projection :slot="formSlot" :key="formSlot" :values="{ activeGroup: activeSection }" @update:active-group="activeSection = $event" @saved="onSaved">
               <template #field-icon="{ field, value, error, changed, disabled, set }">
                 <sdk-form-item
                   :label="field.label"

@@ -9,9 +9,6 @@ import {
   DELETE_AUTOTEST_CASE_SET,
   IMPORT_AUTOTEST_CASE_SET,
 } from "@ontomato/contracts/platform-object-types";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
-import { installWorkbenchIdentity } from "../../../identity/installed";
 import { getCaseSet } from "../../../platform/diagnosis/autotest/cases/repository";
 import { workbenchManagement } from "@ontomato/contracts/workbench-management";
 import { HttpError } from "../../../utils/errors";
@@ -22,12 +19,6 @@ import {
 } from "../../product-panels/server-operations";
 import { createRegisteredAutotestCaseSetReadAdapter } from "../case-sets-panel";
 
-configureI18n({
-  defaultLocale: "en",
-  appTextLocale: "en",
-  languageSwitchEnabled: false,
-  packs: { en: { ...enLocaleMeta, messages: en } },
-});
 
 const mocks = vi.hoisted(() => ({
   assertManagement: vi.fn(),
@@ -75,18 +66,6 @@ beforeEach(() => {
   tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "ops-case-sets-panel-"));
   mocks.autotestDataDir = path.join(tempRoot, "autotest");
   mocks.assertManagement.mockReset().mockResolvedValue(undefined);
-
-  installWorkbenchIdentity({
-    authenticate: (_req, _res, next) => next(),
-    resolveAutotestActor: async () => ({ userId: "user-1", domainId: "domain-a" }),
-    resolveMcpCaller: async () => ({ userId: "user-1", domainId: "domain-a" }),
-    resolveSkillResourceDomain: async () => ({ ok: true, domainId: "domain-a" }),
-    requireDeploymentMaintenance: (_req, _res, next) => next(),
-    requireDomainId: ({ domainId }) => {
-      if (!domainId) throw new HttpError(403, "Domain required");
-      return domainId;
-    },
-  });
 });
 
 afterEach(() => {
@@ -169,7 +148,7 @@ describe("AutotestCaseSet panel reads and operations", () => {
         question: "How many orders?",
         expectedAnswer: "42",
         expectedLogic: "",
-        judgment: "A result counts as correct",
+        judgment: "有结果就算对",
       },
     ]);
 
@@ -353,7 +332,7 @@ describe("AutotestCaseSet panel reads and operations", () => {
         caseId: "c1",
         question: "How many users?",
         expectedAnswer: "10",
-        judgment: "A result counts as correct",
+        judgment: "有结果就算对",
       },
       {
         caseId: "c2",

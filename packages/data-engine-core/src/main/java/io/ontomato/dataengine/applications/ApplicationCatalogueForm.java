@@ -63,6 +63,10 @@ final class ApplicationCatalogueForm {
         return new ApplicationCatalogueForm(requested).copy.getString("error.notFound");
     }
 
+    String builtinCopyNotAllowedMessage() {
+        return copy.getString("error.builtinCopyNotAllowed");
+    }
+
     JSONObject identity(JSONObject app, JSONObject draft) {
         var values = draft == null ? JSONObject.of("names", app.getJSONObject("names"),
             "descriptions", app.getJSONObject("descriptions"), "icon", app.getString("icon"),
@@ -124,7 +128,6 @@ final class ApplicationCatalogueForm {
         var values = draft == null ? JSONObject.of(
             "declaration", JSONObject.of("names", new JSONObject(), "descriptions", new JSONObject(),
                 "icon", "pages", "groups", List.of()),
-            "shared", false,
             "allowStandalone", true,
             "entry", JSONObject.of("path", ApplicationCatalog.assignedPanelRoot(id), "renderer", "panels"),
             "initialOpenEntryIds", List.of(), "panelUses", List.of()) : draft;
@@ -133,10 +136,6 @@ final class ApplicationCatalogueForm {
         metadata.add(groupsField());
         fields.addFirst(field("/declaration", "identity", PanelFormFields.object(metadata, null), DECLARATION_SCHEMA, true));
         fields.add(field("/initialOpenEntryIds", "applicationAccess", PanelFormFields.stringArray(), STRING_ARRAY, true));
-        fields.add(field("/shared", "initialGrant", PanelFormFields.select(JSONArray.of(
-            PanelFormFields.option(false, copy.getString("initialGrant.private")),
-            PanelFormFields.option(true, copy.getString("initialGrant.domain")))),
-            BOOLEAN, false, "initialGrant.help"));
         fields.add(allowStandaloneField());
         return describe(fields, values, draft == null ? List.of() : entryErrors(id, draft, null, conflicts),
             APPLICATIONS + id + "/panel-uses?create=true", registrationSchema(true));
@@ -230,7 +229,6 @@ final class ApplicationCatalogueForm {
             "declaration", DECLARATION_SCHEMA,
             "framePanelId", STRING, "theme", OBJECT, "delivery", OBJECT, "allowStandalone", BOOLEAN);
         if (create) {
-            props.put("shared", BOOLEAN);
             props.put("initialOpenEntryIds", STRING_ARRAY);
         }
         return objectSchema(props,

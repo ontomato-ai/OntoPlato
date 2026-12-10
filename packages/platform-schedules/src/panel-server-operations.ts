@@ -4,7 +4,7 @@ import type { PanelOperationOutcome } from "@ontomato/contracts/panel-agent";
 import { platformTaskEnabledSchema, platformTaskRunSchema, platformTaskSchema, platformTaskStatusUpdateSchema } from "@ontomato/contracts/platform-schedules";
 import { RUN_NOW } from "@ontomato/contracts/panel-client-requests";
 import {
-  APPLICATION, CREATE_TRIGGER, DELETE_TRIGGER, RENEW_TRIGGER_CREDENTIAL, TRIGGER, SET_TRIGGER_ENABLED, SET_TRIGGER_STATUS,
+  CREATE_TRIGGER, DELETE_TRIGGER, TRIGGER, SET_TRIGGER_ENABLED, SET_TRIGGER_STATUS,
 } from "@ontomato/contracts/platform-object-types";
 import { panelFormSaveInputSchema } from "@ontomato/contracts/panel-projection";
 import type { PlatformSchedulesHost } from "./host";
@@ -25,6 +25,7 @@ async function targetLabel(host: Host, target: Target): Promise<string> {
 }
 
 function panelFieldPath(field: string): string {
+  if (field.startsWith("/content/activation/values/")) return field.slice("/content/activation/values".length);
   if (field.startsWith("/content/")) return field.slice("/content".length);
   return field;
 }
@@ -90,13 +91,6 @@ const scheduledTaskSaveOperation = {
     return scheduledTaskPanelSubmission(values, submittedFields);
   },
   formInstructions: "Use the owner form values and current trigger revision. Trigger settings and native target inputs are under task; application fields remain at the root. Send submittedFields for partial edits.",
-  execute(host: Host, target: Target, input: Record<string, unknown>, _intentId: string) {
-    const { values, revision, submittedFields } = saveInput.parse(input);
-    return outcome(async () => {
-      const data = await scheduledTaskPanelOperations(host).save(target.primaryKey, values, revision, submittedFields);
-      return { data, taskId: data.id };
-    });
-  },
 } as const;
 
 const scheduledTaskCreate = {
@@ -113,13 +107,6 @@ const scheduledTaskCreate = {
   draftInput: (input: Record<string, unknown>) => createInput.parse(input).values,
   formInstructions: "Use the owner create form. Set task.enabled to false to save pending review without publishing. Application fields remain at the root.",
   create: true,
-  execute(host: Host, _target: Extract<PanelOperationCall["target"], { kind: "draft" }>, input: Record<string, unknown>, intentId: string) {
-    const { values } = createInput.parse(input);
-    return outcome(async () => {
-      const data = await scheduledTaskPanelOperations(host).create(values, intentId);
-      return { data, taskId: data.id, created: { objectType: TRIGGER, primaryKey: data.id } };
-    });
-  },
 } as const;
 
 const scheduledTaskSetEnabled = {
@@ -138,15 +125,15 @@ const scheduledTaskSetEnabled = {
 } as const;
 
 const deleteInput = z.object({ revision }).strict();
-export function createScheduledTaskServerOperations<OperationHost extends Host>(
-  translate: (locale: string | undefined, key: string, params?: Record<string, string>) => string,
-  renewalTargetLabel: (host: OperationHost) => Promise<string>,
+export function createScheduledTaskServerOperations(
+  translate: (locale: string | undefined, key: string, params?: Record<string, string | number>) => string,
 ) {
+  const panelOperations = (host: Host) => scheduledTaskPanelOperations(host, (key, params) => translate(host.locale, key, params));
   const runNow = {
     ...scheduledTaskRunNowOperation,
     execute(host: Host, target: Target, _input: Record<string, unknown>, intentId: string) {
       return outcome(async () => {
-        const data = await scheduledTaskPanelOperations(host).runNow(target.primaryKey, intentId);
+        const data = await panelOperations(host).runNow(target.primaryKey, intentId);
         const key = data.status === "running" ? "platformSchedules.panelRunStarted" : taskRunStatusKey(data);
         return { data, taskId: data.taskId, message: translate(host.locale, key) };
       });
@@ -157,7 +144,7 @@ export function createScheduledTaskServerOperations<OperationHost extends Host>(
     execute(host: Host, target: Target, input: Record<string, unknown>) {
       const change = platformTaskEnabledSchema.parse(input);
       return outcome(async () => {
-        const data = await scheduledTaskPanelOperations(host).setEnabled(target.primaryKey, change);
+        const data = await panelOperations(host).setEnabled(target.primaryKey, change);
         const key = change.enabled ? "enabled" : "disabled";
         return { data, taskId: data.id, message: translate(host.locale, `platformSchedules.panelManagement.${key}`) };
       });
@@ -166,8 +153,12 @@ export function createScheduledTaskServerOperations<OperationHost extends Host>(
   return [
     {
       ...scheduledTaskSaveOperation,
-      async execute(...[host, target, input, intentId]: Parameters<typeof scheduledTaskSaveOperation.execute>) {
-        const result = await scheduledTaskSaveOperation.execute(host, target, input, intentId);
+      async execute(host: Host, target: Target, input: Record<string, unknown>, _intentId: string) {
+        const { values, revision, submittedFields } = saveInput.parse(input);
+        const result = await outcome(async () => {
+          const data = await panelOperations(host).save(target.primaryKey, values, revision, submittedFields);
+          return { data, taskId: data.id };
+        });
         if (result.kind !== "refusal") return result;
         if (result.code === "REVISION_CONFLICT") {
           return { kind: "refusal", code: result.code, message: translate(host.locale, "platformSchedules.panelErrors.revisionConflict") } as const;
@@ -179,7 +170,16 @@ export function createScheduledTaskServerOperations<OperationHost extends Host>(
       },
     },
     runNow,
-    scheduledTaskCreate,
+    {
+      ...scheduledTaskCreate,
+      execute(host: Host, _target: Extract<PanelOperationCall["target"], { kind: "draft" }>, input: Record<string, unknown>, intentId: string) {
+        const { values } = createInput.parse(input);
+        return outcome(async () => {
+          const data = await panelOperations(host).create(values, intentId);
+          return { data, taskId: data.id, created: { objectType: TRIGGER, primaryKey: data.id } };
+        });
+      },
+    },
     setEnabled,
     {
       handlerRef: SET_TRIGGER_STATUS,
@@ -197,30 +197,8 @@ export function createScheduledTaskServerOperations<OperationHost extends Host>(
       execute(host: Host, target: Target, input: Record<string, unknown>) {
         const change = platformTaskStatusUpdateSchema.parse(input);
         return outcome(async () => {
-          const data = await scheduledTaskPanelOperations(host).setStatus(target.primaryKey, change);
+          const data = await panelOperations(host).setStatus(target.primaryKey, change);
           return { data, taskId: data.id };
-        });
-      },
-    },
-    {
-      handlerRef: RENEW_TRIGGER_CREDENTIAL,
-      labelKey: "platformSchedules.panelManagement.renewCredential",
-      kind: "action",
-      binding: { kind: "PlatformOperation", id: RENEW_TRIGGER_CREDENTIAL },
-      effect: "write",
-      batch: false,
-      targetType: APPLICATION,
-      targetInput: "application",
-      targetSchema: z.object({
-        kind: z.literal("object"), objectType: z.literal(APPLICATION), primaryKey: z.literal("schedules"),
-      }).strict(),
-      inputSchema: z.object({}).strict(),
-      resultSchema: z.object({}).strict(),
-      targetLabel: renewalTargetLabel,
-      execute(host: Host) {
-        return outcome(async () => {
-          await scheduledTaskPanelOperations(host).renewCredential();
-          return { data: {} };
         });
       },
     },
@@ -255,7 +233,7 @@ export function createScheduledTaskServerOperations<OperationHost extends Host>(
       execute(host: Host, target: Target, input: Record<string, unknown>) {
         const { revision } = deleteInput.parse(input);
         return outcome(async () => {
-          await scheduledTaskPanelOperations(host).remove(target.primaryKey, revision);
+          await panelOperations(host).remove(target.primaryKey, revision);
           return { data: { id: target.primaryKey }, taskId: target.primaryKey, removed: true };
         });
       },

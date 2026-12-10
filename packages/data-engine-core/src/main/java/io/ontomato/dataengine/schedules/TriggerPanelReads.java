@@ -4,13 +4,12 @@ import static io.ontomato.dataengine.schedules.ScheduleJson.*;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import io.ontomato.dataengine.applications.ApplicationCatalog;
 import io.ontomato.dataengine.bean.trigger.Trigger;
 import io.ontomato.dataengine.dao.ActionDao;
 import io.ontomato.dataengine.panelreads.OntologyNeighborScope;
 import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
-import io.ontomato.dataengine.service.IdentityPrincipalDirectory;
-import io.ontomato.dataengine.service.IdentityPrincipalDirectory.PrincipalOption;
+import io.ontomato.dataengine.service.sys.impl.MemberPrincipalDirectory;
+import io.ontomato.dataengine.service.sys.impl.MemberPrincipalDirectory.PrincipalOption;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.OntologyNeighborFacts.Name;
 import io.ontomato.dataengine.service.OwnerRefusal;
@@ -103,7 +102,7 @@ class TriggerPanelReads {
   @Bean
   WorkbenchPanelRead triggerPanelCount() {
     return new WorkbenchPanelRead(TYPE, "count", (subject, parameters) -> {
-      var count = tasks.list(subject.asJavaUser(), null, null, null, false, true);
+      var count = tasks.list(subject.asJavaUser(), null, null, null, true);
       return object("rows", array(), "total", count.get("total"));
     });
   }
@@ -112,7 +111,7 @@ class TriggerPanelReads {
   WorkbenchPanelRead triggerInstanceDirectory() {
     return new WorkbenchPanelRead(TYPE, "instanceDirectory", (subject, parameters) -> {
       var directory = array();
-      tasks.list(subject.asJavaUser(), null, null, null, false, false).get("tasks").forEach(task ->
+      tasks.list(subject.asJavaUser(), null, null, null, false).get("tasks").forEach(task ->
           directory.add(object("id", task.get("id"), "title", task.get("title"), "targetKind", task.get("targetKind"),
               "enabled", task.get("enabled"), "status", task.get("status"), "version", task.get("version"))));
       return directory;
@@ -120,20 +119,20 @@ class TriggerPanelReads {
   }
 
   @Bean
-  WorkbenchPanelRead triggerPanelList(IdentityPrincipalDirectory directory) {
+  WorkbenchPanelRead triggerPanelList(MemberPrincipalDirectory directory) {
     return new WorkbenchPanelRead(TYPE, "list", (subject, parameters) -> withExecutorNames(subject.identity().domainId(),
         tasks.panelRows(subject.asJavaUser(), null, null, null, null, null), directory));
   }
 
   @Bean
-  WorkbenchPanelRead triggerPanelCatalogue(IdentityPrincipalDirectory directory) {
+  WorkbenchPanelRead triggerPanelCatalogue(MemberPrincipalDirectory directory) {
     return new WorkbenchPanelRead(TYPE, "catalogue", (subject, parameters) -> withExecutorNames(subject.identity().domainId(),
         tasks.panelRows(subject.asJavaUser(), optional(parameters, "scope"), optional(parameters, "status"),
             optional(parameters, "workspace"), optional(parameters, "selectedTask"), optional(parameters, "workspaceAgent")), directory));
   }
 
   private static List<PlatformTasks.PanelRow> withExecutorNames(String domain, List<PlatformTasks.PanelRow> rows,
-      IdentityPrincipalDirectory directory) {
+      MemberPrincipalDirectory directory) {
     var ids = rows.stream().map(row -> row.task().path("executorId").asText()).collect(java.util.stream.Collectors.toSet());
     var names = directory.principalNames(domain, ids);
     for (var row : rows) executorName(row.task(), names);
@@ -141,7 +140,7 @@ class TriggerPanelReads {
   }
 
   private static ObjectNode withExecutorName(String domain, JsonNode task,
-      IdentityPrincipalDirectory directory) {
+      MemberPrincipalDirectory directory) {
     var id = task.path("executorId").asText();
     executorName(task, directory.principalNames(domain, Set.of(id)));
     return (ObjectNode) task;
@@ -165,19 +164,13 @@ class TriggerPanelReads {
   }
 
   @Bean
-  WorkbenchPanelRead triggerPanelStatus(ApplicationCatalog applications) {
-    return new WorkbenchPanelRead(TYPE, "status", (subject, parameters) ->
-        tasks.panelStatus(subject.asJavaUser(), applications.builtinName("schedules", LocaleContextHolder.getLocale())));
-  }
-
-  @Bean
-  WorkbenchPanelRead triggerPanelRecord(IdentityPrincipalDirectory directory) {
+  WorkbenchPanelRead triggerPanelRecord(MemberPrincipalDirectory directory) {
     return new WorkbenchPanelRead(TYPE, "record", (subject, parameters) -> withExecutorName(subject.identity().domainId(),
         tasks.detail(subject.asJavaUser(), required(parameters, "primaryKey")), directory));
   }
 
   @Bean
-  WorkbenchPanelRead triggerPanelRecordFacts(IdentityPrincipalDirectory directory) {
+  WorkbenchPanelRead triggerPanelRecordFacts(MemberPrincipalDirectory directory) {
     return new WorkbenchPanelRead(TYPE, "panelRecord", (subject, parameters) -> {
       var row = tasks.panelRecord(subject.asJavaUser(), required(parameters, "primaryKey"));
       executorName(row.task(),
@@ -243,7 +236,7 @@ class TriggerPanelReads {
   }
 
   @Bean
-  WorkbenchPanelRead triggerMemberOptions(IdentityPrincipalDirectory directory) {
+  WorkbenchPanelRead triggerMemberOptions(MemberPrincipalDirectory directory) {
     return new WorkbenchPanelRead(TYPE, "memberOptions", (subject, parameters) -> {
       var page = (Map<?, ?>) parameters.getOrDefault("page", Map.of("number", 1, "size", 50));
       double number = ((Number) page.get("number")).doubleValue();
@@ -259,7 +252,7 @@ class TriggerPanelReads {
   }
 
   @Bean
-  WorkbenchPanelRead triggerMemberResolve(IdentityPrincipalDirectory directory, LangService langService) {
+  WorkbenchPanelRead triggerMemberResolve(MemberPrincipalDirectory directory, LangService langService) {
     return new WorkbenchPanelRead(TYPE, "memberResolve", (subject, parameters) -> {
       var ids = memberIds(parameters.get("values"));
       var domain = subject.identity().domainId();

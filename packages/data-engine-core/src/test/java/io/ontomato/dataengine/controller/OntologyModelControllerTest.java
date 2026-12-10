@@ -31,7 +31,7 @@ import com.alibaba.fastjson2.JSON;
 
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.service.FormFields;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.OntologyModelException;
 import io.ontomato.dataengine.service.OntologyModelService;
 import io.ontomato.dataengine.service.OntologyModelService.AttributeUpdate;
@@ -61,11 +61,11 @@ class OntologyModelControllerTest {
 
 	@BeforeEach
 	void wire() {
-		IdentityService identityService = mock(IdentityService.class);
+		SaTokenIdentityService identityService = mock(SaTokenIdentityService.class);
 		when(identityService.getCurrentUser()).thenReturn(user);
 		when(user.getDomainId()).thenReturn(DOMAIN);
 		GenericApplicationContext context = new GenericApplicationContext();
-		context.registerBean(IdentityService.class, () -> identityService);
+		context.registerBean(SaTokenIdentityService.class, () -> identityService);
 		context.refresh();
 		new SpringBeanUtil().setApplicationContext(context);
 		ReflectionTestUtils.setField(controller, "identityService", identityService);

@@ -32,7 +32,6 @@ class OntologyGenerationControllerTest {
     run.put("executionUserId", "user-1");
     run.put("domainId", "domain-1");
     run.put("classNames", List.of("person"));
-    run.put("expiresAt", 1_900_000_000_000L);
     return run;
   }
 

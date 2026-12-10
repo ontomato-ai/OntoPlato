@@ -213,7 +213,7 @@ class WorkflowMetricGeneratorTest {
     var dao = mock(io.ontomato.dataengine.dao.WorkflowDao.class);
     when(dao.pendingRevision(DOMAIN,"w1",2)).thenReturn(
         new io.ontomato.dataengine.dao.WorkflowDao.PendingRevision(flow.getRunContract(), List.of(), true));
-    var grants = mock(io.ontomato.dataengine.service.CapabilityGrantLookup.class);
+    var grants = mock(io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup.class);
     var query = new io.ontomato.dataengine.service.WorkflowPendingQuery(dao, grants, null);
     var access = new io.ontomato.dataengine.service.QueryAccessService.Access(
         new io.ontomato.dataengine.service.QueryAccessService.GrantUser("user", DOMAIN),
@@ -222,5 +222,29 @@ class WorkflowMetricGeneratorTest {
         () -> query.execute("test",metric,new com.alibaba.fastjson2.JSONObject(),access,"en"));
     assertTrue(error.getMessage().contains("workflowRefField"));
     verifyNoInteractions(grants);
+  }
+
+  @Test
+  void propagatesWorkflowAuthorAndReportsExplicitWarningsOnFailure() {
+    Workflow flow = workflow(contract());
+    flow.setCreatedBy("author-1");
+
+    WorkflowMetricGenerator.Generated ok = generator.generate(flow);
+    assertTrue(ok.warnings().isEmpty());
+    var saved = ArgumentCaptor.forClass(MetricView.class);
+    verify(metrics, times(2)).publishWorkflowMetric(saved.capture(), anyString());
+    assertTrue(saved.getAllValues().stream().allMatch(metric -> "author-1".equals(metric.getCreatedBy())));
+
+    when(metrics.publishWorkflowMetric(any(), anyString()))
+        .thenThrow(new IllegalStateException())
+        .thenReturn(null);
+
+    WorkflowMetricGenerator.Generated failed = generator.generate(flow);
+
+    assertTrue(failed.names().isEmpty());
+    assertEquals(2, failed.warnings().size());
+    assertTrue(failed.warnings().get(0).contains("IllegalStateException"), failed.warnings().toString());
+    assertTrue(!failed.warnings().get(0).contains("null"), failed.warnings().toString());
+    assertTrue(failed.warnings().get(1).contains("publishWorkflowMetric returned no metric"), failed.warnings().toString());
   }
 }

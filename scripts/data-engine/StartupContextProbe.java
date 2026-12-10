@@ -3,8 +3,8 @@ import com.alibaba.fastjson2.JSONObject;
 import com.sun.net.httpserver.HttpServer;
 import io.ontomato.dataengine.controller.OntologyQueryController;
 import io.ontomato.dataengine.dataAdapter.SecretCipher;
-import io.ontomato.dataengine.service.DataPermissionLookup;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.sys.UserPermissionSvc;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.PythonExecuteService;
 import io.ontomato.dataengine.service.QueryGrantService;
 import java.net.InetSocketAddress;
@@ -118,8 +118,8 @@ class StartupContextProbe {
                 "The startup check must not change the edition with a profile");
           if (context.getDefaultListableBeanFactory().isAllowCircularReferences())
             throw new AssertionError("Circular references must remain disabled");
-          Object identity = context.getBean(IdentityService.class),
-              permissions = context.getBean(DataPermissionLookup.class);
+          Object identity = context.getBean(SaTokenIdentityService.class),
+              permissions = context.getBean(UserPermissionSvc.class);
           if (!Class.forName(args[0]).isInstance(identity)
               || !Class.forName(args[1]).isInstance(permissions))
             throw new AssertionError("Wrong edition identity/permission implementation");
@@ -147,6 +147,8 @@ class StartupContextProbe {
           if (response.statusCode() != 200)
             throw new AssertionError(
                 "Health HTTP " + response.statusCode() + ": " + response.body());
+          if (java.util.Arrays.asList(args).contains("--verify-episteme"))
+            verifyEpisteme(port, context);
           System.out.println(
               "FULL_CONTEXT_STARTED identity="
                   + identity.getClass().getName()
@@ -163,4 +165,69 @@ class StartupContextProbe {
       runtime.stop(0);
     }
   }
+  /** Exercise fresh-domain installation through the real HTTP, identity and authorization stack. */
+  private static void verifyEpisteme(int port, ServletWebServerApplicationContext context) throws Exception {
+    String root = "http://127.0.0.1:" + port;
+    String platformToken = login(root, "superAdmin", "startup-superadmin-fixture", null);
+    var created = request(root, "/domain/create", platformToken, JSONObject.of(
+        "domainName", "Knowledge bootstrap fixture", "domainDesc", "",
+        "adminLoginCode", "knowledge-fixture-admin", "adminPassword",
+        io.ontomato.dataengine.core.utils.UserEncryptUtil.encrypt("knowledge-fixture-password")));
+    if (!Boolean.TRUE.equals(created.getBoolean("success")))
+      throw new AssertionError("Domain bootstrap failed: " + created);
+    String domain = created.getJSONObject("data").getString("id");
+    String token = login(root, "knowledge-fixture-admin", "knowledge-fixture-password", domain);
+    var navigation = request(root, "/platform/applications?purpose=navigation", token, null);
+    if (!navigation.toJSONString().contains("\"id\":\"episteme\""))
+      throw new AssertionError("Built-in knowledge application is absent: " + navigation);
+    var capabilities = request(root, "/episteme/capabilities", token, null);
+    for (String operation : java.util.List.of("save-space", "register", "publish", "save-term"))
+      if (!capabilities.containsKey(operation))
+        throw new AssertionError("Missing administrator operation " + operation + ": " + capabilities);
+    var spaces = requestArray(root, "/episteme/query", token, JSONObject.of("kind", "space"));
+    if (spaces.size() != 1 || spaces.getJSONObject(0).getString("owner_id") == null)
+      throw new AssertionError("Default knowledge space is unreadable: " + spaces);
+    // Startup reconciliation has no request identity and must preserve the installed space and grants.
+    context.getBean(io.ontomato.dataengine.episteme.EpistemeStartupReconciler.class).initializeDomain(domain);
+    if (!spaces.equals(requestArray(root, "/episteme/query", token, JSONObject.of("kind", "space"))))
+      throw new AssertionError("Reconciliation changed the knowledge space");
+    // Simulate a registered domain whose physical storage is missing.
+    context.getBean(org.springframework.jdbc.core.JdbcTemplate.class).execute("DROP SCHEMA \""
+        + io.ontomato.dataengine.episteme.EpistemeSchema.schema(domain) + "\" CASCADE");
+    context.getBean(io.ontomato.dataengine.episteme.EpistemeStartupReconciler.class).initializeDomain(domain);
+    var restored = requestArray(root, "/episteme/query", token, JSONObject.of("kind", "space"));
+    if (restored.size() != 1 || !spaces.getJSONObject(0).getString("owner_id")
+        .equals(restored.getJSONObject(0).getString("owner_id")))
+      throw new AssertionError("Startup bootstrap did not restore an administrator-owned space: " + restored);
+    System.out.println("EPISTEME_BOOTSTRAP_VERIFIED navigation=visible administrator=authorized spaces=1 startup=installed");
+  }
+
+  private static String login(String root, String code, String password, String domain) throws Exception {
+    var result = request(root, "/sso/doLogin", null, JSONObject.of("loginCode",
+        io.ontomato.dataengine.core.utils.UserEncryptUtil.encrypt(code), "password",
+        io.ontomato.dataengine.core.utils.UserEncryptUtil.encrypt(password), "domainId", domain));
+    String token = result.getJSONObject("data") == null ? null : result.getJSONObject("data").getString("tk");
+    if (token == null) throw new AssertionError("Fixture login failed: " + result);
+    return token;
+  }
+
+  private static JSONObject request(String root, String path, String token, JSONObject body) throws Exception {
+    return JSON.parseObject(http(root, path, token, body));
+  }
+
+  private static com.alibaba.fastjson2.JSONArray requestArray(String root, String path, String token, JSONObject body) throws Exception {
+    return JSON.parseArray(http(root, path, token, body));
+  }
+
+  private static String http(String root, String path, String token, JSONObject body) throws Exception {
+    var request = HttpRequest.newBuilder(URI.create(root + path)).timeout(Duration.ofSeconds(20));
+    if (token != null) request.header(cn.dev33.satoken.SaManager.getConfig().getTokenName(), token);
+    if (body != null) request.header("Content-Type", "application/json")
+        .POST(HttpRequest.BodyPublishers.ofString(body.toJSONString()));
+    var response = HttpClient.newHttpClient().send(request.build(), HttpResponse.BodyHandlers.ofString());
+    if (response.statusCode() != 200)
+      throw new AssertionError(path + " returned HTTP " + response.statusCode() + ": " + response.body());
+    return response.body();
+  }
+
 }

@@ -10,7 +10,7 @@ import {
   AGENT_SESSION, APPLICATION, APPLICATION_CREATE_DRAFT, APPLICATION_DELETE_DRAFT, APPLICATION_PANEL_USE,
   APPLICATION_PUBLISH_BUILDER_SOURCE, APPLICATION_RESTORE_SOURCE_COMMIT,
   APPLICATION_ROLLBACK_BUILDER_RELEASE, APPLICATION_SYNC_BUILDER_SOURCE, APPLICATION_UPDATE_BUILDER_META,
-  ONTOLOGY_TYPE, PRODUCT_PANEL, PRODUCT_PROJECTION, RENEW_TRIGGER_CREDENTIAL, RESET_HOME_PANEL,
+  ONTOLOGY_TYPE, PRODUCT_PANEL, PRODUCT_PROJECTION, RESET_HOME_PANEL,
   SDK_COMPONENT, SET_HOME_PANEL,
 } from "../platform-object-identifiers";
 import {
@@ -89,6 +89,7 @@ export const productCatalogueTypes: Readonly<Record<string, OwnerObjectDeclarati
           ...catalogueQuery.params,
           componentId: "productProjectionComponent",
           objectType: "productProjectionObjectType",
+          standaloneOnly: "productProjectionStandalone",
         },
         result: sdkResults.panelRecordQuery,
       },
@@ -192,6 +193,7 @@ export const productCatalogueTypes: Readonly<Record<string, OwnerObjectDeclarati
         outputs: {
           canMaintain: { kind: "scalar", type: "boolean" },
           canEditEntries: { kind: "scalar", type: "boolean" },
+          canCopy: { kind: "scalar", type: "boolean" },
           openPath: { kind: "scalar", type: "string" },
         },
       },
@@ -214,7 +216,8 @@ export const productCatalogueTypes: Readonly<Record<string, OwnerObjectDeclarati
       builderProject: {
         source: "object",
         parameterMode: "fixed",
-        params: {},
+        // The viewer's own conversation, left out of otherActiveRunCount.
+        params: { session: "agentSessionId" },
         result: sdkResults.panelRecord,
         outputs: {
           appId: { kind: "scalar", type: "string" },
@@ -235,7 +238,8 @@ export const productCatalogueTypes: Readonly<Record<string, OwnerObjectDeclarati
           conflictCount: { kind: "scalar", type: "number" },
           canEditEntries: { kind: "scalar", type: "boolean" },
           currentReleaseId: { kind: "scalar", type: "string" },
-          activeRunId: { kind: "scalar", type: "string" },
+          activeRunCount: { kind: "scalar", type: "number" },
+          otherActiveRunCount: { kind: "scalar", type: "number" },
           driftItemsJson: { kind: "scalar", type: "string" },
           conflictFilesJson: { kind: "scalar", type: "string" },
           previewEntriesJson: { kind: "scalar", type: "string" },
@@ -293,9 +297,10 @@ export const productCatalogueTypes: Readonly<Record<string, OwnerObjectDeclarati
         result: sdkResults.panelFormDescription,
       },
       builderPublishForm: {
-        source: "object",
+        source: "type",
         parameterMode: "fixed",
-        params: { ...definitionFormParams, defaultCommit: "workspaceCommit" },
+        params: { ...definitionFormParams, appId: "keyword" },
+        requiredParams: ["appId"],
         result: sdkResults.panelFormDescription,
       },
     },
@@ -305,7 +310,6 @@ export const productCatalogueTypes: Readonly<Record<string, OwnerObjectDeclarati
       APPLICATION_CREATE_DRAFT, APPLICATION_UPDATE_BUILDER_META, APPLICATION_DELETE_DRAFT,
       APPLICATION_RESTORE_SOURCE_COMMIT, APPLICATION_SYNC_BUILDER_SOURCE,
       APPLICATION_PUBLISH_BUILDER_SOURCE, APPLICATION_ROLLBACK_BUILDER_RELEASE,
-      RENEW_TRIGGER_CREDENTIAL,
     ],
   },
   [APPLICATION_PANEL_USE]: {

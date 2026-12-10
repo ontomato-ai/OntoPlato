@@ -1,5 +1,7 @@
 package io.ontomato.dataengine.service;
 
+import io.ontomato.dataengine.service.sys.impl.MemberSubjectAttributeLookup;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -30,14 +32,14 @@ import io.ontomato.dataengine.core.bean.User;
 public class SubjectValueResolver {
 
     /** The sources a reference may name. */
-    public static final String ACCOUNT = SubjectAttributeLookup.ACCOUNT;
-    public static final String PRINCIPAL = SubjectAttributeLookup.PRINCIPAL;
+    public static final String ACCOUNT = MemberSubjectAttributeLookup.ACCOUNT;
+    public static final String PRINCIPAL = MemberSubjectAttributeLookup.PRINCIPAL;
 
-    private static final Set<String> SOURCES = Set.of(ACCOUNT, PRINCIPAL, SubjectAttributeLookup.ORG);
+    private static final Set<String> SOURCES = Set.of(ACCOUNT, PRINCIPAL, MemberSubjectAttributeLookup.ORG);
 
-    private final SubjectAttributeLookup subjects;
+    private final MemberSubjectAttributeLookup subjects;
 
-    public SubjectValueResolver(SubjectAttributeLookup subjects) {
+    public SubjectValueResolver(MemberSubjectAttributeLookup subjects) {
         this.subjects = subjects;
     }
 
@@ -88,7 +90,7 @@ public class SubjectValueResolver {
             }
             requireKnownSource(reference, text);
             requireKnownAccountField(reference, text);
-            if (SubjectAttributeLookup.ORG.equals(reference.source())) OrganizationScope.fromAttribute(reference.attribute());
+            if (MemberSubjectAttributeLookup.ORG.equals(reference.source())) OrganizationScope.fromAttribute(reference.attribute());
             return;
         }
         if (value instanceof List<?> items) {
@@ -136,7 +138,7 @@ public class SubjectValueResolver {
     private Object resolve(SubjectReference.Parsed reference, String text, User user) {
         requireKnownSource(reference, text);
         requireKnownAccountField(reference, text);
-        if (SubjectAttributeLookup.ORG.equals(reference.source()))
+        if (MemberSubjectAttributeLookup.ORG.equals(reference.source()))
             return subjects.organizationCodes(user, OrganizationScope.fromAttribute(reference.attribute()));
         Object value = subjects.attribute(user, reference.source(), reference.attribute());
         if (value == null) {
@@ -181,14 +183,11 @@ public class SubjectValueResolver {
         }
     }
 
-    /**
-     * Account field names are edition-specific, so only the edition can check them. An edition that
-     * reports no list (a custom implementation) is not second-guessed: execution still fails closed.
-     */
+    /** Validates account fields before persisting a subject reference. */
     private void requireKnownAccountField(SubjectReference.Parsed reference, String text) {
         if (!ACCOUNT.equals(reference.source())) return;
         List<String> fields = subjects.supportedAccountFields();
-        if (fields != null && !fields.isEmpty() && !fields.contains(reference.attribute())) {
+        if (!fields.contains(reference.attribute())) {
             throw new IllegalArgumentException(
                     "Unknown account field in " + text + "; allowed: " + String.join(", ", fields));
         }

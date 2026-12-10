@@ -9,7 +9,43 @@ import {
   runtimeTimestampSchema,
   type RuntimeJsonValue,
 } from "./agent-runtime-values";
-import { pageContextSchema } from "./page-context";
+import {
+  COMPACT_FORM_FIELD_MAX_CHARS,
+  COMPACT_FORM_PREVIEW_MAX_CHARS,
+  COMPACT_FORM_TOTAL_MAX_CHARS,
+  compactFormSnapshot,
+  compactFormSnapshotSchema,
+  compactFormTruncatedFieldSchema,
+  compactJsonValuesEqual,
+  detectFormRevisionDrift,
+  formLocatorKey,
+  pageDriftReasonSchema,
+  pageDriftSchema,
+  type CompactFormDiffOptions,
+  type CompactFormSnapshot,
+  type CompactFormTruncatedField,
+  type PageDrift,
+  type PageDriftReason,
+} from "./compact-page-receipt";
+import { pageContextSchema, type PageFormSnapshot } from "./page-context";
+
+export {
+  COMPACT_FORM_FIELD_MAX_CHARS,
+  COMPACT_FORM_PREVIEW_MAX_CHARS,
+  COMPACT_FORM_TOTAL_MAX_CHARS,
+  compactFormSnapshot,
+  compactFormSnapshotSchema,
+  compactFormTruncatedFieldSchema,
+  detectFormRevisionDrift,
+  formLocatorKey,
+  pageDriftReasonSchema,
+  pageDriftSchema,
+  type CompactFormDiffOptions,
+  type CompactFormSnapshot,
+  type CompactFormTruncatedField,
+  type PageDrift,
+  type PageDriftReason,
+};
 
 const outputPathSchema = runtimeRelativePathSchema.refine(
   (path) => path.startsWith("outputs/"),
@@ -150,6 +186,8 @@ export const observedPageTargetSchema = pageContextSchema.extend({
   memberInstances: z.record(runtimeKeySchema, runtimeKeySchema).optional(),
   /** Unique instance IDs of mounted action/list/form entries keyed by full operation ID (or `row:<opId>`). */
   entryInstances: z.record(runtimeKeySchema, runtimeKeySchema).optional(),
+  /** Internal form edit revision tokens (`"<formInstanceId>:<editGeneration>"`) keyed by form locator key; stripped before returning to the model. */
+  formRevisions: z.record(runtimeKeySchema, runtimeKeySchema).optional(),
   /** Current checked row keys (`<className>:<primaryKey>`) per list-of-object state field. */
   checkedKeys: z.record(runtimeKeySchema, z.array(runtimeKeySchema)).optional(),
   /** Current dashboard board ID on dashboard pages. */
@@ -159,15 +197,40 @@ export const observedPageTargetSchema = pageContextSchema.extend({
 });
 export type ObservedPageTarget = z.infer<typeof observedPageTargetSchema>;
 
+export const compactObservedPageTargetSchema = pageContextSchema.omit({ forms: true }).extend({
+  kind: z.literal("page"),
+  /** Unique ID of this mounted page instance; reported to workbench-server and stripped before returning to the model. */
+  pageInstanceId: runtimeKeySchema.optional(),
+  /** Unique ID of the mounted top-level direct panel instance; stripped before returning to the model. */
+  panelInstanceId: runtimeKeySchema.optional(),
+  /** Unique instance IDs of mounted nested panel members; stripped before returning to the model. */
+  memberInstances: z.record(runtimeKeySchema, runtimeKeySchema).optional(),
+  /** Unique instance IDs of mounted action/list/form entries; stripped before returning to the model. */
+  entryInstances: z.record(runtimeKeySchema, runtimeKeySchema).optional(),
+  /** Internal form edit revision tokens (`"<formInstanceId>:<editGeneration>"`) keyed by form locator key; stripped before returning to the model. */
+  formRevisions: z.record(runtimeKeySchema, runtimeKeySchema).optional(),
+  /** Current checked row keys (`<className>:<primaryKey>`) per list-of-object state field. */
+  checkedKeys: z.record(runtimeKeySchema, z.array(runtimeKeySchema)).optional(),
+  /** Current dashboard board ID on dashboard pages. */
+  dashboardId: runtimeKeySchema.optional(),
+  /** Current selected or parameter-dialog card ID on dashboard pages. */
+  cardId: runtimeKeySchema.optional(),
+  /** Compact form summaries carrying only step-level deltas rather than full form values or save payloads. */
+  forms: z.array(compactFormSnapshotSchema).max(20).readonly().optional(),
+}).strict();
+export type CompactObservedPageTarget = z.infer<typeof compactObservedPageTargetSchema>;
+
+const artifactDisplayTargetSchema = z.object({
+  kind: z.literal("artifact"),
+  runId: runtimeIdSchema,
+  path: outputPathSchema,
+  title: z.string(),
+}).strict();
+
 const selectedDisplaySchema = observedDisplaySchema.extend({
   placement: z.enum(["side", "overlay", "full-page"]),
   target: z.discriminatedUnion("kind", [
-    z.object({
-      kind: z.literal("artifact"),
-      runId: runtimeIdSchema,
-      path: outputPathSchema,
-      title: z.string(),
-    }).strict(),
+    artifactDisplayTargetSchema,
     observedPageTargetSchema,
   ]),
   load: displayLoadSchema,
@@ -179,11 +242,33 @@ export const displaySnapshotSchema = z.union([
 ]);
 export type DisplaySnapshot = z.infer<typeof displaySnapshotSchema>;
 
+const compactSelectedDisplaySchema = observedDisplaySchema.extend({
+  placement: z.enum(["side", "overlay", "full-page"]),
+  target: z.discriminatedUnion("kind", [
+    artifactDisplayTargetSchema,
+    compactObservedPageTargetSchema,
+  ]),
+  load: displayLoadSchema,
+});
+export type CompactSelectedDisplay = z.infer<typeof compactSelectedDisplaySchema>;
+export const compactDisplaySnapshotSchema = z.union([
+  unobservedDisplaySchema,
+  observedDisplaySchema.extend({ target: z.null() }),
+  compactSelectedDisplaySchema,
+]);
+export type CompactDisplaySnapshot = z.infer<typeof compactDisplaySnapshotSchema>;
+
+const driftReceiptFields = {
+  reobserveRequired: z.literal(true).optional(),
+  drift: pageDriftSchema.optional(),
+};
+
 const openedResultSchema = z.object({
   status: z.literal("opened"),
   reason: z.enum(["target_selected", "load_error"]),
-  current: selectedDisplaySchema,
+  current: compactSelectedDisplaySchema,
   error: displayErrorSchema.optional(),
+  ...driftReceiptFields,
 }).strict();
 export const blockedUnsavedFormSchema = z.object({
   member: runtimeKeySchema,
@@ -209,8 +294,9 @@ const notOpenedResultSchema = z.object({
     "forbidden", "not_found", "unsupported_target", "outside_embedded_host", "blocked_unsaved", "superseded", "previous_step_failed",
   ]),
   blockedForms: z.array(blockedUnsavedFormSchema).min(1).optional(),
-  current: displaySnapshotSchema,
+  current: compactDisplaySnapshotSchema,
   error: displayErrorSchema.optional(),
+  ...driftReceiptFields,
 }).strict();
 const observedDisplayResultSchema = z.object({
   status: z.literal("observed"),
@@ -237,6 +323,7 @@ export interface FormFillRequestInput {
   readonly expectedMemberInstanceId?: string;
   readonly expectedFormInstanceId?: string;
   readonly expectedTarget?: ExpectedPageTarget;
+  readonly expectedFormRevisions?: Readonly<Record<string, string>>;
   readonly expectedDashboardId?: string;
   readonly expectedCardId?: string;
 }
@@ -250,6 +337,7 @@ export type FormFillOutcome =
       readonly filledFields: readonly string[];
       readonly write?: PageActionOutcome;
       readonly rejectedFields?: readonly FormFieldRejection[];
+      readonly drift?: PageDrift;
     }
   | {
       readonly ok: false;
@@ -264,6 +352,7 @@ export type FormFillOutcome =
       readonly memberPath?: readonly string[];
       readonly rejectedFields?: readonly FormFieldRejection[];
       readonly message?: string;
+      readonly drift?: PageDrift;
     };
 
 const filledResultSchema = z.object({
@@ -273,7 +362,8 @@ const filledResultSchema = z.object({
   memberPath: z.array(runtimeKeySchema).min(1).optional(),
   filledFields: z.array(runtimeKeySchema),
   rejectedFields: z.array(formFieldRejectionSchema).optional(),
-  current: selectedDisplaySchema,
+  current: compactSelectedDisplaySchema,
+  ...driftReceiptFields,
 }).strict();
 const notFilledResultSchema = z.object({
   status: z.literal("not_filled"),
@@ -295,8 +385,9 @@ const notFilledResultSchema = z.object({
   member: runtimeKeySchema.optional(),
   memberPath: z.array(runtimeKeySchema).min(1).optional(),
   rejectedFields: z.array(formFieldRejectionSchema).optional(),
-  current: displaySnapshotSchema,
+  current: compactDisplaySnapshotSchema,
   error: displayErrorSchema.optional(),
+  ...driftReceiptFields,
 }).strict();
 /** In-browser request to execute a declared or local page action on a mounted panel. */
 export interface PageActionRequestInput {
@@ -309,6 +400,7 @@ export interface PageActionRequestInput {
   readonly expectedMemberInstanceId?: string;
   readonly expectedEntryInstanceId?: string;
   readonly expectedTarget?: ExpectedPageTarget;
+  readonly expectedFormRevisions?: Readonly<Record<string, string>>;
   readonly expectedCheckedKeys?: readonly string[];
   readonly expectedDashboardId?: string;
   readonly expectedCardId?: string;
@@ -343,6 +435,14 @@ export interface PendingPageActionConfirmation {
   readonly questionId: string;
   readonly operationId: string;
   readonly label: string;
+  /** True for browser-only local UI actions (such as dirty-form discard) that have no server-side frozen intent to dispatch. */
+  readonly localOnly?: boolean;
+  /** Whether the live page entry is still open and its submission values differ from the frozen input. */
+  hasLiveValueChanged?(): boolean;
+  /** Whether the original mounted entry that prepared this confirmation is still mounted on the page. */
+  isEntryMounted?(): boolean;
+  /** Releases local UI tracking (e.g. overlay suppression counter) without cancelling the server intent. */
+  release?(): void;
   isStillValid(): { readonly ok: true } | { readonly ok: false; readonly reason: string; readonly message: string };
   dispatch(): Promise<PageActionConfirmedDispatchResult>;
   cancel(reason: { readonly code: string; readonly message: string }): Promise<void>;
@@ -409,7 +509,8 @@ const pageActionExecutedResultSchema = z.object({
   operation: runtimeKeySchema,
   intentId: runtimeIdSchema.optional(),
   outcome: z.unknown().optional(),
-  current: displaySnapshotSchema,
+  current: compactDisplaySnapshotSchema,
+  ...driftReceiptFields,
 }).strict();
 const pageActionPartiallyExecutedResultSchema = z.object({
   status: z.literal("partially_executed"),
@@ -418,8 +519,9 @@ const pageActionPartiallyExecutedResultSchema = z.object({
   intentId: runtimeIdSchema.optional(),
   savedFields: z.array(runtimeKeySchema).optional(),
   outcome: z.unknown(),
-  current: displaySnapshotSchema,
+  current: compactDisplaySnapshotSchema,
   error: displayErrorSchema,
+  ...driftReceiptFields,
 }).strict();
 const pageActionAwaitingConfirmationResultSchema = z.object({
   status: z.literal("awaiting_confirmation"),
@@ -428,7 +530,8 @@ const pageActionAwaitingConfirmationResultSchema = z.object({
   intentId: runtimeIdSchema,
   questionId: runtimeIdSchema,
   label: runtimeKeySchema,
-  current: displaySnapshotSchema,
+  current: compactDisplaySnapshotSchema,
+  ...driftReceiptFields,
 }).strict();
 const pageActionNotExecutedResultSchema = z.object({
   status: z.literal("not_executed"),
@@ -451,8 +554,9 @@ const pageActionNotExecutedResultSchema = z.object({
   ]),
   operation: runtimeKeySchema.optional(),
   intentId: runtimeIdSchema.optional(),
-  current: displaySnapshotSchema,
+  current: compactDisplaySnapshotSchema,
   error: displayErrorSchema.optional(),
+  ...driftReceiptFields,
 }).strict();
 const pageActionUnknownResultSchema = z.object({
   status: z.literal("unknown"),
@@ -460,8 +564,9 @@ const pageActionUnknownResultSchema = z.object({
   operation: runtimeKeySchema,
   intentId: runtimeIdSchema.optional(),
   outcome: z.unknown().optional(),
-  current: displaySnapshotSchema,
+  current: compactDisplaySnapshotSchema,
   error: displayErrorSchema.optional(),
+  ...driftReceiptFields,
 }).strict();
 const unknownResultSchema = z.object({
   status: z.literal("unknown"),
@@ -508,6 +613,8 @@ export const presentationFrameSchema = z.object({
       kind: z.literal("page"),
       address: pageAddressSchema,
       state: runtimeJsonObjectSchema.optional(),
+      expectedPageInstanceId: runtimeKeySchema.optional(),
+      expectedFormRevisions: z.record(runtimeKeySchema, runtimeKeySchema).optional(),
     }).strict(),
     z.object({ kind: z.literal("observe") }).strict(),
     z.object({
@@ -521,6 +628,7 @@ export const presentationFrameSchema = z.object({
       expectedMemberInstanceId: runtimeKeySchema.optional(),
       expectedFormInstanceId: runtimeKeySchema.optional(),
       expectedTarget: expectedPageTargetSchema.optional(),
+      expectedFormRevisions: z.record(runtimeKeySchema, runtimeKeySchema).optional(),
       expectedDashboardId: runtimeKeySchema.optional(),
       expectedCardId: runtimeKeySchema.optional(),
     }).strict(),
@@ -535,6 +643,7 @@ export const presentationFrameSchema = z.object({
       expectedMemberInstanceId: runtimeKeySchema.optional(),
       expectedEntryInstanceId: runtimeKeySchema.optional(),
       expectedTarget: expectedPageTargetSchema.optional(),
+      expectedFormRevisions: z.record(runtimeKeySchema, runtimeKeySchema).optional(),
       expectedCheckedKeys: z.array(runtimeKeySchema).optional(),
       expectedDashboardId: runtimeKeySchema.optional(),
       expectedCardId: runtimeKeySchema.optional(),
@@ -550,3 +659,121 @@ export const presentationReceiptSchema = z.object({
   result: observedResultSchema,
 }).strict();
 export type PresentationReceipt = z.infer<typeof presentationReceiptSchema>;
+
+export interface CompactDisplaySnapshotOptions {
+  readonly filledForm?: {
+    readonly member: string;
+    readonly memberPath?: readonly string[];
+    readonly requestedValues: Readonly<Record<string, RuntimeJsonValue>>;
+    readonly filledFields: readonly string[];
+  };
+}
+
+type SelectedDisplay = Extract<DisplaySnapshot, { placement: unknown }>;
+
+function matchBeforeForm(
+  beforePage: ObservedPageTarget | null,
+  afterPage: ObservedPageTarget,
+  afterForm: PageFormSnapshot,
+): PageFormSnapshot | null {
+  const beforeForms = beforePage?.forms;
+  if (!beforePage || !beforeForms?.length) return null;
+  const afterKey = formLocatorKey(afterForm.member, afterForm.memberPath);
+  if (afterForm.formInstanceId) {
+    return beforeForms.find(
+      (candidate) =>
+        candidate.formInstanceId === afterForm.formInstanceId
+        && formLocatorKey(candidate.member, candidate.memberPath) === afterKey,
+    ) ?? null;
+  }
+  if (beforePage.pageInstanceId !== afterPage.pageInstanceId) return null;
+  return beforeForms.find(
+    (candidate) =>
+      !candidate.formInstanceId
+      && formLocatorKey(candidate.member, candidate.memberPath) === afterKey
+      && compactJsonValuesEqual(candidate.target, afterForm.target),
+  ) ?? null;
+}
+
+/** Projects a live display snapshot into its compact form-delta representation by diffing `before` and `after` in place. */
+export function compactDisplaySnapshot<T extends DisplaySnapshot>(
+  before: DisplaySnapshot | null,
+  after: T,
+  options?: CompactDisplaySnapshotOptions,
+): T extends SelectedDisplay ? CompactSelectedDisplay : CompactDisplaySnapshot {
+  type Result = T extends SelectedDisplay ? CompactSelectedDisplay : CompactDisplaySnapshot;
+  if (!after.known || after.target === null || after.target.kind !== "page") {
+    return after as unknown as Result;
+  }
+  const afterPage = after.target;
+  if (!afterPage.forms?.length) {
+    const { forms: _empty, ...rest } = afterPage;
+    return { ...after, target: rest } as unknown as Result;
+  }
+  const beforePage = before?.known && before.target?.kind === "page" ? before.target : null;
+  const filledKey = options?.filledForm
+    ? formLocatorKey(options.filledForm.member, options.filledForm.memberPath)
+    : null;
+  const forms = afterPage.forms.map((afterForm) => {
+    const beforeForm = matchBeforeForm(beforePage, afterPage, afterForm);
+    const diffOptions: CompactFormDiffOptions | undefined =
+      filledKey !== null
+      && options?.filledForm
+      && formLocatorKey(afterForm.member, afterForm.memberPath) === filledKey
+        ? {
+            requestedValues: options.filledForm.requestedValues,
+            filledFields: options.filledForm.filledFields,
+          }
+        : undefined;
+    return compactFormSnapshot(beforeForm, afterForm, diffOptions);
+  });
+  return {
+    ...after,
+    target: {
+      ...afterPage,
+      forms,
+    },
+  } as unknown as Result;
+}
+
+/**
+ * Strips host-internal binding tokens before a presentation receipt is returned to the model.
+ * - `observe_display` keeps its full external shape (stripping only internal `formRevisions`).
+ * - `present`, `fill_form`, and `page_action` strip all opaque instance/entry/revision tokens that models cannot pass back.
+ */
+export function stripInternalPresentationBinding<T extends PresentationResult>(result: T): T {
+  const current = result.current;
+  if (!current.known || current.target === null || current.target.kind !== "page") {
+    return result;
+  }
+  if (result.status === "observed") {
+    const { formRevisions: _revisions, ...pageWithoutRevisions } = current.target;
+    return {
+      ...result,
+      current: {
+        ...current,
+        target: pageWithoutRevisions,
+      },
+    };
+  }
+  const {
+    pageInstanceId: _pageInstanceId,
+    panelInstanceId: _panelInstanceId,
+    memberInstances: _memberInstances,
+    entryInstances: _entryInstances,
+    formRevisions: _formRevisions,
+    forms,
+    ...publicPage
+  } = current.target as CompactObservedPageTarget;
+  const strippedForms = forms?.map(({ formInstanceId: _formInstanceId, ...rest }) => rest);
+  return {
+    ...result,
+    current: {
+      ...current,
+      target: {
+        ...publicPage,
+        ...(strippedForms?.length ? { forms: strippedForms } : {}),
+      },
+    },
+  };
+}

@@ -1,12 +1,15 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { panelOperationImpactSchema } from "@ontomato/contracts/panel-operations";
 import { PRODUCT_PANEL } from "@ontomato/contracts/platform-object-types";
 import { panelRecordListSchema, panelRecordSchema } from "@ontomato/contracts/panel-projection";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { writeBundledAppSdkFixture } from "../../../__tests__/fixtures/bundled-app-sdk";
+import { overrideContentPaths } from "../../../content/layout";
 import type { ProductProjection } from "@ontomato/contracts/product-panels";
 import type { ObjectDecisionRequest } from "../../product-governance/authorization";
-import { installContentLayout } from "../../../content/layout";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 import { HttpError } from "../../../utils/errors";
 import type { CurrentProductRow } from "../../../infrastructure/product-current";
 import type { PanelReadBatchCache } from "../member-path";
@@ -42,7 +45,10 @@ vi.mock("../../product-governance/authorization", async original => ({
   },
   retireObject: mocks.retire,
 }));
-vi.mock("../used-by", () => ({ panelUsers: mocks.panelUsers, panelsUsingProjection: mocks.panelsUsingProjection }));
+vi.mock("../used-by", async importOriginal => ({
+  ...await importOriginal<typeof import("../used-by")>(),
+  panelUsers: mocks.panelUsers, panelsUsingProjection: mocks.panelsUsingProjection,
+}));
 vi.mock("../../platform-home/store", () => ({
   platformHomeStore: { homePanelId: mocks.homePanelId },
 }));
@@ -82,13 +88,16 @@ const stored = [
   { ...storedPanel("nameless-panel", owner.userId), definition: {} },
 ];
 
-installContentLayout({ runtimeRoot: process.cwd(), skillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] });
-configureI18n({
-  defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: false,
-  packs: { en: { ...enLocaleMeta, messages: en } },
-});
 
 const { productCatalogServerOperations } = await import("../catalog-operations");
+
+let runtimeRoot: string;
+beforeAll(async () => {
+  runtimeRoot = await mkdtemp(path.join(os.tmpdir(), "catalog-reads-"));
+  await writeBundledAppSdkFixture(runtimeRoot);
+  overrideContentPaths({ runtimeRoot, skillsRoot: runtimeRoot, prompts: [], knowledgeRoot: runtimeRoot, runtimeResources: [] });
+});
+afterAll(() => rm(runtimeRoot, { recursive: true }));
 
 beforeEach(() => {
   const rows = new Map(stored.map(panel => [panel.id, panel]));
@@ -120,7 +129,7 @@ beforeEach(() => {
     });
   });
   mocks.retire.mockReset();
-  mocks.panelUsers.mockReset().mockResolvedValue({ panels: [], applicationEntries: [], classNames: [], hiddenCount: 0 });
+  mocks.panelUsers.mockReset().mockResolvedValue({ panels: [], applicationEntries: [], applicationFrames: [], classNames: [], hiddenCount: 0 });
   mocks.panelsUsingProjection.mockReset().mockResolvedValue({ panels: [], hiddenCount: 0 });
   mocks.homePanelId.mockReset().mockResolvedValue(null);
   mocks.readHomePanel.mockReset().mockResolvedValue(null);
@@ -378,6 +387,7 @@ it("builds local referenceGraph payloads for panels and projections (PN-03, PJ-0
   mocks.panelUsers.mockResolvedValueOnce({
     panels: [{ id: "parent-panel", name: "Parent dashboard" }],
     applicationEntries: [{ applicationId: "app-ops", applicationName: "Operations", entryId: "main", path: "/operations" }],
+    applicationFrames: [{ applicationId: "app-framed", applicationName: "Framed" }],
     classNames: ["Order"],
     hiddenCount: 0,
   });
@@ -387,11 +397,13 @@ it("builds local referenceGraph payloads for panels and projections (PN-03, PJ-0
     "asset:healthy-panel",
     "asset:parent-panel",
     "asset:app-ops",
+    "asset:app-framed",
     "object-type:Order",
   ]));
   expect(panelGraph.edges).toEqual(expect.arrayContaining([
     expect.objectContaining({ source: "asset:parent-panel", target: "asset:healthy-panel" }),
     expect.objectContaining({ source: "asset:app-ops", target: "asset:healthy-panel" }),
+    expect.objectContaining({ source: "asset:app-framed", target: "asset:healthy-panel", relation: "navigates" }),
   ]));
 
   const projAdapter = createProductProjectionReadAdapter(owner, credentials);
@@ -439,4 +451,98 @@ it("builds local referenceGraph payloads for panels and projections (PN-03, PJ-0
     expect.objectContaining({ source: "asset:healthy-panel", target: "asset:proj-orders" }),
     expect.objectContaining({ source: "asset:proj-orders", target: "object-type:Order" }),
   ]));
+});
+
+it("filters standaloneOnly projections via the save-time member check, keeping unused declared inputs and dropping unsatisfied inputs/params or unparsable definitions", async () => {
+  const rowOf = (id: string, definition: Record<string, unknown>) => ({
+    id,
+    ownerId: owner.userId,
+    name: definition.name as string,
+    description: "",
+    visibility: "private" as const,
+    revision: 1,
+    updatedAt: new Date("2026-11-24"),
+    sortKey: (definition.name as string).toLowerCase(),
+    editable: true,
+    componentId: definition.componentId as string,
+    definition,
+    afterCursor: true,
+  });
+
+  const standalonePlain = rowOf("proj-standalone", {
+    name: "Orders list",
+    description: "",
+    visibility: "private",
+    componentId: "@ontomato/sdk:ObjectList",
+    inputs: {},
+    outputs: {},
+    data: {
+      rows: { source: { type: { kind: "ObjectType", id: "Order" } }, read: "query", params: {} },
+    },
+    config: {},
+  });
+  const unusedDeclaredInput = rowOf("proj-unused-input", {
+    name: "Orders list with unused input",
+    description: "",
+    visibility: "private",
+    componentId: "@ontomato/sdk:ObjectList",
+    inputs: { filter: { kind: "scalar", type: "string" } },
+    outputs: {},
+    data: {
+      rows: { source: { type: { kind: "ObjectType", id: "Order" } }, read: "query", params: {} },
+    },
+    config: {},
+  });
+  const operationNeedsInput = rowOf("proj-op-needs-input", {
+    name: "Delete panel button",
+    description: "",
+    visibility: "private",
+    componentId: "@ontomato/sdk:OperationButton",
+    inputs: { panel: { kind: "object", objectType: PRODUCT_PANEL } },
+    outputs: {},
+    data: {},
+    operations: {
+      delete: {
+        target: { input: "panel" },
+        operation: { kind: "PlatformOperation", id: "productPanels.delete" },
+      },
+    },
+    config: {},
+  });
+  const readMissingRequiredParam = rowOf("proj-read-needs-param", {
+    name: "Panel source file reader",
+    description: "",
+    visibility: "private",
+    componentId: "@ontomato/sdk:ObjectTextReader",
+    inputs: { panel: { kind: "object", objectType: PRODUCT_PANEL } },
+    outputs: {},
+    data: {
+      record: { source: { object: { input: "panel" } }, read: "sourceFile", params: {} },
+    },
+    config: {},
+  });
+
+  // A stored definition that the current schema rejects (here: no data or config) must not fail the whole page.
+  const unparsable = rowOf("proj-unparsable", {
+    name: "Outdated definition",
+    description: "",
+    visibility: "private",
+    componentId: "@ontomato/sdk:ObjectList",
+  });
+
+  mocks.query.mockResolvedValueOnce({
+    rows: [standalonePlain, unparsable, unusedDeclaredInput, operationNeedsInput, readMissingRequiredParam],
+  });
+
+  const page = await listCurrentProducts(owner, credentials, "projection", {
+    q: "",
+    scope: "all",
+    sort: "name",
+    limit: 20,
+    standaloneOnly: true,
+  });
+
+  expect(page.total).toBe(2);
+  expect(page.nextCursor).toBeNull();
+  expect(page.items.map(item => item.id)).toEqual(["proj-standalone", "proj-unused-input"]);
 });

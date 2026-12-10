@@ -23,7 +23,7 @@ import io.ontomato.dataengine.bean.metricView.MetricViewContent;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.service.FunctionPackage;
 import io.ontomato.dataengine.service.OntologyQueryService;
-import io.ontomato.dataengine.service.SubjectAttributeLookup;
+import io.ontomato.dataengine.service.sys.impl.MemberSubjectAttributeLookup;
 import io.ontomato.dataengine.service.SubjectValueResolver;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
 
@@ -40,7 +40,7 @@ class MetricViewServiceImplPartialResultTest {
 		ReflectionTestUtils.setField(service, "ontologyQueryService", ontology);
 		// Direct construction skips Spring, so the resolver is wired by hand; literal values need no lookup.
 		ReflectionTestUtils.setField(service, "subjectValues",
-				new SubjectValueResolver(mock(SubjectAttributeLookup.class)));
+				new SubjectValueResolver(mock(MemberSubjectAttributeLookup.class)));
 		when(user.getId()).thenReturn("user-1");
 		when(user.getDomainId()).thenReturn("domain");
 	}

@@ -1,5 +1,8 @@
 package io.ontomato.dataengine.service.agent;
 
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
+import io.ontomato.dataengine.service.identity.ScheduleIdentity;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -26,7 +29,6 @@ import org.junit.jupiter.api.*;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -40,12 +42,12 @@ class GovernanceWindowTest extends PostgresTestDatabase {
   private KnowledgeGovernanceService governance;
   private MockMvc http;
   private String token;
-  private IdentityService identity;
+  private SaTokenIdentityService identity;
   private AuthorizationService authorization;
   private LangService language;
   private AgentExecutionAccess executions;
   private QueryGrantService grants;
-  private io.ontomato.dataengine.schedules.ScheduleIdentity identities;
+  private ScheduleIdentity identities;
 
   @BeforeEach void setup() throws Exception {
     server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
@@ -72,11 +74,12 @@ class GovernanceWindowTest extends PostgresTestDatabase {
     grants.initialize();
     var definitions=mock(OntologyAgentDefinitions.class);
     when(definitions.resource(anyString())).thenCallRealMethod();
-    identity=mock(IdentityService.class);
+    identity=mock(SaTokenIdentityService.class);
     language=mock(LangService.class);
     when(language.get(any(),anyString())).thenAnswer(call->call.getArgument(1));
     executions=mock(AgentExecutionAccess.class);
-    identities=mock(io.ontomato.dataengine.schedules.ScheduleIdentity.class,CALLS_REAL_METHODS);
+    identities=mock(ScheduleIdentity.class);
+    doCallRealMethod().when(identities).hostOwner(anyString());
     var user = new QueryAccessService.GrantUser(owner.userId(),owner.domainId());
     when(identity.getCurrentUser()).thenReturn(user);
     when(identities.creator(owner.domainId(),owner.userId())).thenReturn(user);
@@ -96,16 +99,19 @@ class GovernanceWindowTest extends PostgresTestDatabase {
   }
   @AfterEach void stopFixture() {if(server!=null)server.stop(0);}
   private JSONObject binding(String id) {
-    return JSONObject.of("recordId",record,"domainId",owner.domainId(),"ownerId",owner.userId(),"runtimeHostId","workbench","sessionId",session,"runId",id,"expiresAt",Instant.now().plusSeconds(900).toString());
+    return JSONObject.of("recordId",record,"domainId",owner.domainId(),"ownerId",owner.userId(),"runtimeHostId","workbench","sessionId",session,"runId",id);
   }
   private void open() throws Exception {open(binding(run));}
   private void open(JSONObject input) throws Exception {
+    long before = System.currentTimeMillis();
     var response=http.perform(post("/ontology/ai/knowledge-governance/platform-windows")
       .header("X-Ontomato-Query-Service-Token","service").contentType(MediaType.APPLICATION_JSON).content(input.toJSONString()))
       .andExpect(status().isOk()).andReturn().getResponse();
     var result=JSONObject.parseObject(response.getContentAsString());
     assertEquals(session,result.getString("sessionId"));
-    assertEquals(Instant.parse(input.getString("expiresAt")).toEpochMilli(),Instant.parse(result.getString("expiresAt")).toEpochMilli());
+    long expiresAt = Instant.parse(result.getString("expiresAt")).toEpochMilli();
+    assertTrue(expiresAt >= before + 590_000 && expiresAt <= System.currentTimeMillis() + 605_000,
+        "Governance token should expire ~10 minutes from issuance");
     token=result.getString("token");
     assertNotNull(token);
   }
@@ -232,5 +238,17 @@ class GovernanceWindowTest extends PostgresTestDatabase {
       .contentType(MediaType.APPLICATION_JSON).content(input.toJSONString())).andExpect(status().isNotFound());
     verifyNoInteractions(executions);
     assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM ontology_governance_records",Integer.class));
+  }
+  @Test void platformWindowStoresNullDeadlineWhenCredentialHasNoExpiryAndUpgradesExistingNotNullColumn() throws Exception {
+    jdbc.execute("ALTER TABLE ontology_governance_windows ALTER COLUMN expires_at SET NOT NULL");
+    governance.initialize();
+    when(identity.getCurrentCredentialExpiresAt()).thenReturn(null);
+    open();
+    assertNull(jdbc.queryForObject("SELECT expires_at FROM ontology_governance_windows WHERE run_id=?::uuid", Object.class, run));
+    // Re-opening the same running window issues a fresh 10-minute token.
+    open();
+    change("still active past 10 minutes");
+    runtimeState.set("stopped");
+    unchangedAfterRejection();
   }
 }

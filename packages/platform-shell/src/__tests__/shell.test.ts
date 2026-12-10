@@ -6,12 +6,12 @@ import type { PlatformAccount, PlatformApp, PlatformPreferences, PlatformShellLa
 const labels: PlatformShellLabels = {
   expandRail: "Expand applications",
   collapseRail: "Collapse applications",
-  back: "Back",
   applications: "Applications",
   brand: "Ontomato",
   account: "Account",
   language: "Language",
   theme: { light: "Light", dark: "Dark" },
+  apiKeys: "API keys",
   signOut: "Sign out",
   opensInNewTab: "Opens in a new tab",
   openStandalone: "Open standalone",
@@ -20,11 +20,9 @@ const labels: PlatformShellLabels = {
   discard: "Discard",
   unsavedChanges: "Unsaved changes",
   more: "More",
-  copyExternalLink: "Copy external link",
-  externalLinkCopied: "External link copied",
 };
 
-/** The enterprise rail in display order: the ontology applications, the business ones, the platform's own settings. */
+/** The product rail in display order: the ontology applications, the business ones, the platform's own settings. */
 const apps: PlatformApp[] = [
   { id: "ontology", label: "Ontology manager", icon: "ontology", rail: "top" },
   { id: "objects", label: "Object browser", icon: "objects", rail: "top" },
@@ -38,8 +36,8 @@ const apps: PlatformApp[] = [
   { id: "settings", label: "System settings", icon: "settings", rail: "bottom" },
 ];
 
-/** The same rail without the enterprise edition's permission centre and external application. */
-const openSourceApps: PlatformApp[] = apps.filter((app) => app.id !== "permissions" && app.id !== "governance");
+/** The same rail without the permission centre and external application. */
+const reducedApps: PlatformApp[] = apps.filter((app) => app.id !== "permissions" && app.id !== "governance");
 
 function preferences(overrides: Partial<PlatformPreferences> = {}): PlatformPreferences {
   return {
@@ -142,7 +140,7 @@ describe("platform rail", () => {
   });
 
   it("draws no external application when the edition has none", async () => {
-    const root = await mount(PlatformRail, { apps: openSourceApps, activeAppId: "agents", account, preferences: preferences(), labels, collapsed: false });
+    const root = await mount(PlatformRail, { apps: reducedApps, activeAppId: "agents", account, preferences: preferences(), labels, collapsed: false });
     expect(root.querySelector(".rail-row.external")).toBeNull();
   });
 
@@ -452,6 +450,27 @@ describe("account menu", () => {
     // Exactly one sign-out: the account owns it, the menu does not also report one of its own.
     expect(signOut).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it("offers the account's API keys only when the host provides them, between the theme and sign out", async () => {
+    const without = await mount(PlatformAccountMenu, { account, preferences: preferences(), labels });
+    expect(without.textContent).not.toContain("API keys");
+    app?.unmount();
+
+    const openApiKeys = vi.fn();
+    const onClose = vi.fn();
+    const root = await mount(PlatformAccountMenu, {
+      account: { userName: "Ada", signOut: vi.fn(), openApiKeys },
+      preferences: preferences(),
+      labels,
+      onClose,
+    });
+    const rows = [...root.querySelectorAll<HTMLButtonElement>('.platform-account-menu > [role="menuitem"]')];
+    expect(rows.map((row) => row.textContent?.trim())).toEqual(["Dark", "API keys", "Sign out"]);
+    rows[1]?.click();
+    // The host opens its own dialog; the menu only closes.
+    expect(openApiKeys).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
 

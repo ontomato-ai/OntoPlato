@@ -1,11 +1,12 @@
 package io.ontomato.dataengine.service;
 
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
+
 import io.ontomato.dataengine.service.agent.AgentJson;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import com.alibaba.fastjson2.*;
 import io.ontomato.dataengine.config.BusinessConfig;
-import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.dao.VectorResourceDao;
 import io.ontomato.dataengine.dataAdapter.*;
 import io.ontomato.dataengine.service.agent.AgentHttpException;
@@ -37,7 +38,7 @@ public class DataSandboxService {
   private final ConcurrentHashMap<String,ReentrantReadWriteLock> locks=new ConcurrentHashMap<>();
   public ReentrantReadWriteLock lock(String id) { return locks.computeIfAbsent(id,key->new ReentrantReadWriteLock()); }
   private final JdbcTemplate jdbc;
-  private final IdentityService identity;
+  private final SaTokenIdentityService identity;
   private final JSONRuleDao schemas;
   private final BusinessConfigService configs;
   private final QueryGrantService grants;
@@ -50,7 +51,7 @@ public class DataSandboxService {
   @Autowired private VectorResourceDao vectorResourceDao;
   @Autowired @Lazy private WriteFunctionOperationService writes;
 
-  public DataSandboxService(JdbcTemplate jdbc, IdentityService identity,
+  public DataSandboxService(JdbcTemplate jdbc, SaTokenIdentityService identity,
       JSONRuleDao schemas, BusinessConfigService configs, QueryGrantService grants, RuntimeCodeClient runtime,
       SandboxDeployment deployment) {
     this.jdbc=jdbc; this.identity=identity; this.schemas=schemas; this.deployment=deployment;
@@ -250,6 +251,14 @@ public class DataSandboxService {
     return record;
   }
 
+  /** Extends an active sandbox's expiration while its owning lifecycle is still running. */
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  public boolean extend(String id, String domain, long expiresAt) {
+    return jdbc.update(
+        "UPDATE data_sandboxes SET expires_at = GREATEST(expires_at, ?) WHERE id=? AND domain_id=? AND state IN ('PREPARING','READY')",
+        expiresAt, id, domain) == 1;
+  }
+
   @Transactional(propagation = Propagation.NOT_SUPPORTED)
   public void close(String id, String domain) {
     var operation = deployment.operationLock();
@@ -434,7 +443,7 @@ public class DataSandboxService {
       var classes = data.getList("classNames", String.class);
       var rule = data.getJSONObject("binding").getJSONObject("rule");
       var resources = data.getJSONArray("resources");
-      var definitions = ((List<Map<String,Object>>) rule.get("classDef")).stream()
+      var definitions = ((List<Map<String,Object>>) DslUtil.adapterView(rule).get("classDef")).stream()
           .filter(cls -> classes.contains(cls.get("className"))).toList();
       adapter.validateSandboxClasses(namespace, definitions);
       adapter.createRecordedNamespaces(namespace, classes, resource -> {
@@ -503,7 +512,7 @@ public class DataSandboxService {
         relDatas = body.getList("relDatas", Map.class),
         vectorDatas = body.getList("vectorDatas", Map.class);
     // Check the object data
-    Map<String, Object> jsonRule = schemas.query(domainId);
+    Map<String, Object> jsonRule = schemas.adapterView(domainId);
     List<Map<String, Object>> classDefs = (List<Map<String, Object>>) jsonRule.get("classDef");
     Map<String, Map<String, Object>> classDefMap = new HashMap<String, Map<String, Object>>();
     for (Map<String, Object> classDef : classDefs) {

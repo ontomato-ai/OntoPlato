@@ -22,7 +22,7 @@ ontomato:
     production-env-user: ${PRODUCTION_ENV_USER:}
     production-env-pwd: ${PRODUCTION_ENV_PASSWORD:}
     jdbc:
-      url: ${DATA_ENGINE_JDBC_URL:jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/datarag}
+      url: ${DATA_ENGINE_JDBC_URL:jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${DATA_ENGINE_DB:ontoplato_engine}}
       username: ${POSTGRES_USER:}
       password: ${POSTGRES_PASSWORD:}
       driver-class-name: ${DATA_ENGINE_JDBC_DRIVER:org.postgresql.Driver}

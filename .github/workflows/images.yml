@@ -1,16 +1,18 @@
 name: Images
 
-# develop pushes publish the edge images; v* tags publish <version> and latest
-# (a numbered prerelease such as v5.0.0-preview.1 also moves 5.0.0-preview).
+# develop pushes publish the moving dev tag;
+# v<major>.<minor>.<patch>-rc.<N> tags (on a release/* branch) publish <version> and rc;
+# v<major>.<minor>.<patch> tags (on main) publish <version> and latest;
+# other v* tag shapes do not build or publish images.
 # ci/** branch pushes build, smoke-test and rehearse the publish: they push the per-build
-# tags (which contain "-", so mirrors skipping "*-*" ignore them) and assemble the
-# multi-architecture <build> tag, but never move edge, latest or a version.
+# tags (which contain "-ci", so mirrors excluding CI build tags ignore them) and assemble
+# the multi-architecture <build> tag, but never move dev, rc, latest, or a version.
 # One checkout at repository root.
 # Steps live in scripts/registry.sh; this file only decides when and where they run.
 #
 # Checks and builds run side by side; nothing is published until both pass.
 # Runs of one ref queue behind each other: the running one finishes, and only the
-# newest pending run is kept, so an older commit never overwrites a newer edge.
+# newest pending run is kept, so an older commit never overwrites a newer dev image.
 
 on:
   workflow_dispatch:
@@ -34,22 +36,26 @@ jobs:
     if: github.ref_type == 'branch' && !startsWith(github.ref_name, 'ci/') && vars.IMAGES_AUTO_BUILD != 'false'
     uses: ./.github/workflows/pr-checks.yml
 
-  # The public docs must link to this release, not to develop.
+  # Release/RC tags must match vX.Y.Z (on main) or vX.Y.Z-rc.N (on release/*)
+  # and their public docs must not link to develop. Other v* tags skip publishing.
   tag-guard:
     if: github.ref_type == 'tag'
     runs-on: ubuntu-24.04
+    outputs:
+      publish: ${{ steps.guard.outputs.publish }}
     steps:
       - uses: actions/checkout@v5
-      - name: Check the doc links
-        run: |
-          if grep -rnE 'github\.com/ontomato-ai/Ontomato/(blob|tree)/develop/' docs; then
-            echo "docs still link to Ontomato develop" >&2
-            exit 1
-          fi
+        with:
+          fetch-depth: 0
+      - name: Fetch main and release branches
+        run: git fetch --no-tags origin '+refs/heads/main:refs/remotes/origin/main' '+refs/heads/release/*:refs/remotes/origin/release/*'
+      - name: Validate tag shape, doc links, and branch ancestry
+        id: guard
+        run: bash scripts/registry.sh guard
 
   build:
     needs: [tag-guard]
-    if: ${{ !cancelled() && (needs.tag-guard.result == 'success' || (github.ref_type == 'branch' && (github.event_name != 'push' || github.ref != 'refs/heads/develop' || vars.IMAGES_AUTO_BUILD != 'false'))) }}
+    if: ${{ !cancelled() && ((needs.tag-guard.result == 'success' && needs.tag-guard.outputs.publish == 'true') || (github.ref_type == 'branch' && (github.event_name != 'push' || github.ref != 'refs/heads/develop' || vars.IMAGES_AUTO_BUILD != 'false'))) }}
     strategy:
       fail-fast: false
       matrix:
@@ -98,7 +104,7 @@ jobs:
           BUILD_CACHE_READ_ONLY: ${{ github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/main' && github.ref_type != 'tag' }}
         run: bash scripts/registry.sh build "$ARCH"
 
-      - name: Add the OntoPlato license layer
+      - name: Verify the OntoPlato license files and labels
         run: bash scripts/registry.sh license "$ARCH"
 
       - name: Start the stack from the built images
@@ -117,11 +123,17 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
   index:
-    needs: [checks, build]
-    if: ${{ !cancelled() && needs.build.result == 'success' && (github.ref == 'refs/heads/develop' || github.ref_type == 'tag' || startsWith(github.ref, 'refs/heads/ci/')) && (github.ref_type == 'tag' || startsWith(github.ref, 'refs/heads/ci/') || needs.checks.result == 'success') }}
+    needs: [checks, tag-guard, build]
+    if: ${{ !cancelled() && needs.build.result == 'success' && (github.ref == 'refs/heads/develop' || (github.ref_type == 'tag' && needs.tag-guard.outputs.publish == 'true') || startsWith(github.ref, 'refs/heads/ci/')) && (github.ref_type == 'tag' || startsWith(github.ref, 'refs/heads/ci/') || needs.checks.result == 'success') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Fetch main and release branches
+        if: github.ref_type == 'tag'
+        run: git fetch --no-tags origin '+refs/heads/main:refs/remotes/origin/main' '+refs/heads/release/*:refs/remotes/origin/release/*'
 
       - uses: docker/setup-buildx-action@v4
 

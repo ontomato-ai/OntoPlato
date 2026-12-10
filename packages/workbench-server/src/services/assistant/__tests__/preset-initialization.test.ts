@@ -20,6 +20,7 @@ vi.mock("../../../infrastructure/product-current", () => ({ findCurrentProduct: 
 vi.mock("../../../utils/backend-client", () => ({ backendGet: mocks.get, backendPost: mocks.post }));
 
 import { initializeDomainPresetAgents, initializeExistingDomainPresetAgents } from "../preset-initialization";
+import { RETRIEVER_AGENT_REF } from "../preset-definitions";
 
 it("publishes only newly inserted presets and never restores withdrawn access on startup", async () => {
   const domains = new Map([
@@ -28,6 +29,7 @@ it("publishes only newly inserted presets and never restores withdrawn access on
   ]);
   const granted = new Set<string>();
   const orderWrites: { domainId: string; kind: string; order: number }[] = [];
+  const insertedDelegationTargets = new Map<string, unknown>();
   mocks.get.mockResolvedValue({ text: JSON.stringify([...domains.keys()]) });
   mocks.query.mockResolvedValue({ rows: [], rowCount: 0 });
 
@@ -39,9 +41,11 @@ it("publishes only newly inserted presets and never restores withdrawn access on
         const agents = staged.get(second)!;
         if (agents.has(kind)) return { rows: [] };
         agents.set(kind, first);
+        insertedDelegationTargets.set(`${second}:${kind}`, JSON.parse(params[7]));
         return { rows: [{ id: first }] };
       }
       expect(sql).not.toContain("assistant_preset_upgrades");
+      expect(sql).not.toContain("ops_diagnosis_settings");
       if (sql.includes("SET sort_order")) orderWrites.push({ domainId: params[0], kind: params[1], order: Number(params[2]) });
       return { rows: [] };
     };
@@ -78,4 +82,18 @@ it("publishes only newly inserted presets and never restores withdrawn access on
     "regular", "analysis", "knowledge-governance", "app-builder", "ops-diagnosis",
   ]);
   expect(places.map(row => row.order)).toEqual([0, 1, 2, 3, 4]);
+
+  // Every newly installed preset carries explicit non-null delegation targets rather than NULL.
+  expect(insertedDelegationTargets.get("pending:analysis")).toEqual([RETRIEVER_AGENT_REF]);
+  expect(insertedDelegationTargets.get("pending:knowledge-governance")).toEqual([]);
+  expect(insertedDelegationTargets.get("pending:app-builder")).toEqual([]);
+  expect(insertedDelegationTargets.get("pending:ops-diagnosis")).toEqual([]);
+
+  domains.set("fresh", new Map());
+  await initializeDomainPresetAgents("fresh");
+  expect(insertedDelegationTargets.get("fresh:regular")).toEqual([RETRIEVER_AGENT_REF]);
+  expect(insertedDelegationTargets.get("fresh:analysis")).toEqual([RETRIEVER_AGENT_REF]);
+  expect(insertedDelegationTargets.get("fresh:knowledge-governance")).toEqual([]);
+  expect(insertedDelegationTargets.get("fresh:app-builder")).toEqual([]);
+  expect(insertedDelegationTargets.get("fresh:ops-diagnosis")).toEqual([]);
 });

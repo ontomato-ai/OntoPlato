@@ -1,14 +1,13 @@
 <script setup lang="ts">
 import { computed, provide, ref, shallowRef, watch } from "vue";
-import { clearExternalLinkTab, copyExternalLink, externalLinkTab, rememberExternalLinkTab } from "./external-link";
+import { clearExternalLinkTab, externalLinkTab, rememberExternalLinkTab } from "./external-link";
 import { allowsStandalone } from "@ontomato/contracts/platform-identity";
 import type { PanelCurrentUser } from "@ontomato/contracts/panel-host";
 import type { ApplicationOpenResponse } from "@ontomato/contracts/product-panels";
 import { useRoute, useRouter, RouterView, RouterLink } from "vue-router";
-import { Link } from "lucide-vue-next";
 import { platformRoutes } from "@ontomato/platform-shell/routes";
 import type { PanelThemeOverrides } from "@ontomato/contracts/panel-manifest";
-import { authHost } from "@ontomato/workbench-ui/utils/auth";
+import { workbenchAuth } from "@ontomato/workbench-ui/utils/auth";
 import {
   PlatformPageHeader,
   PlatformShell,
@@ -38,16 +37,6 @@ export interface PlatformShownPage {
   description?: string | null;
   /** The page draws its own header (the ontology manager's pages, the conversation). */
   ownHeader?: boolean;
-  /**
-   * The page named itself (a panel application's entry): its title stands whether or not the application has a menu.
-   */
-  named?: boolean;
-  /** Back to where the reader came from, for a page the application's menu does not reach. */
-  back?: () => void;
-  /** Optional custom label for the header back control (for example a detail view returning to its catalog). */
-  backLabel?: string;
-  /** The entry's external link (its address with its state), which the header's "more" offers to copy. */
-  externalLink?: string;
 }
 
 const props = defineProps<{
@@ -79,7 +68,7 @@ const currentUser = computed<PanelCurrentUser | null>(() => {
   const fromAccount = props.account?.userName?.trim();
   if (fromAccount) return { displayName: fromAccount };
   try {
-    const fromAuth = authHost().getUserInfo()?.userName?.trim();
+    const fromAuth = workbenchAuth.getUserInfo()?.userName?.trim();
     return fromAuth ? { displayName: fromAuth } : null;
   } catch {
     return null;
@@ -121,11 +110,6 @@ const activeApp = computed(() => props.apps.find((app) => app.id === activeAppId
  * tab stays so as the reader goes to another entry, another application or a conversation; each entry is admitted as
  * ever.
  */
-/** The header's "more": the entry's external link, when the page shown is an entry of an application. */
-const moreActions = computed(() => props.shownPage?.externalLink
-  ? [{ id: "copy-external-link", label: props.labels.copyExternalLink, icon: Link,
-    onClick: () => void copyExternalLink(props.shownPage!.externalLink!, { copied: props.labels.externalLinkCopied, title: props.labels.copyExternalLink }) }]
-  : []);
 const activeOpenedEntry = shallowRef<{ path: string; entry: ApplicationOpenResponse } | null>(null);
 const currentOpenedEntry = computed<ApplicationOpenResponse | null>(() => {
   const entryPath = routeEntryPath(route);
@@ -201,10 +185,9 @@ const applicationFrame = computed<ApplicationFrameSpec | null>(() => {
  */
 const hasFrameMenu = computed(() => Boolean(applicationFrame.value && !applicationFrame.value.singleEntry));
 const headerTitle = computed(() =>
-  (props.shownPage?.named || hasFrameMenu.value ? props.shownPage?.title : activeApp.value?.label) ?? props.shownPage?.title ?? "");
-// A page that names itself with a description of its own (a panel entry's) says it, as the page it names.
+  (hasFrameMenu.value ? props.shownPage?.title : activeApp.value?.label) ?? props.shownPage?.title ?? "");
 const headerDescription = computed(() =>
-  (hasFrameMenu.value || (props.shownPage?.named && props.shownPage.description) ? props.shownPage?.description : activeApp.value?.description)
+  (hasFrameMenu.value ? props.shownPage?.description : activeApp.value?.description)
     ?? props.shownPage?.description ?? null,
 );
 const headerShown = computed(() => !props.blocked && props.shownPage !== null && !props.shownPage.ownHeader && !props.appFramed);
@@ -234,6 +217,7 @@ const headerLabels = computed(() => ({
       render: ApplicationFrameHost keeps the page in place and moves it into `<current-entry>` once the frame attaches.
     -->
     <div ref="appBody" class="platform-app-body">
+      <slot v-if="activeApp && !blocked" name="application-identity" :application="activeApp" />
       <ApplicationFrameHost
         :frame="applicationFrame"
         :opened-entry="currentOpenedEntry"
@@ -248,10 +232,7 @@ const headerLabels = computed(() => ({
             :actions="pageActions?.actions"
             :draft="pageActions?.draft ?? null"
             :labels="headerLabels"
-            :back-label="shownPage?.back ? (shownPage.backLabel ?? labels.back) : undefined"
-            :more="moreActions"
             :more-label="labels.more"
-            @back="shownPage?.back?.()"
             @save="pageActions?.draft?.save()"
             @discard="pageActions?.draft?.discard()"
           />

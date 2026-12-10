@@ -51,7 +51,7 @@ class DataAdapterPluginLoaderTest {
 				"com.example.beta", "BetaProvider", "beta", "Beta DB",
 				String.valueOf(DataAdapterPluginApi.VERSION), "jdbc:beta:");
 
-		try (DataAdapterRegistry registry = new DataAdapterRegistry(new DataRagConfig(), pluginsDir)) {
+		try (DataAdapterRegistry registry = new DataAdapterRegistry(new DataRagConfig(), pluginsDir, new io.ontomato.dataengine.core.db.jdbc.JdbcProps())) {
 			assertTrue(registry.isInstalled("alpha"));
 			assertTrue(registry.isInstalled("beta"));
 			assertTrue(registry.isInstalled("multi"));
@@ -113,7 +113,7 @@ class DataAdapterPluginLoaderTest {
 				"com.example.stray", "StrayProvider", "stray", "Stray DB",
 				String.valueOf(DataAdapterPluginApi.VERSION), "jdbc:stray:");
 
-		try (DataAdapterRegistry registry = new DataAdapterRegistry(new DataRagConfig(), pluginsDir)) {
+		try (DataAdapterRegistry registry = new DataAdapterRegistry(new DataRagConfig(), pluginsDir, new io.ontomato.dataengine.core.db.jdbc.JdbcProps())) {
 			assertTrue(registry.isInstalled("gooddb"));
 			assertFalse(registry.isInstalled("future"));
 			assertFalse(registry.isInstalled("noheader"));
@@ -151,7 +151,7 @@ class DataAdapterPluginLoaderTest {
 				"com.example.dup", "DupMultiProvider", "multi", "Shadow Multi",
 				String.valueOf(DataAdapterPluginApi.VERSION), "jdbc:dup:");
 
-		try (DataAdapterRegistry registry = new DataAdapterRegistry(new DataRagConfig(), pluginsDir)) {
+		try (DataAdapterRegistry registry = new DataAdapterRegistry(new DataRagConfig(), pluginsDir, new io.ontomato.dataengine.core.db.jdbc.JdbcProps())) {
 			assertTrue(registry.isInstalled("multi"));
 			assertEquals("Multi-Source", registry.provider("multi").label());
 			assertEquals(1, registry.skippedPlugins().size());
@@ -216,7 +216,6 @@ class DataAdapterPluginLoaderTest {
 				        @Override public String executeDsl(String queryJson, String sessionId, DslExecutionMode mode, List<String> generatedMqls) { return "{}"; }
 				        @Override public String getSampleDataFileName(String sampleDataDirName, String className) { return ""; }
 				        @Override public String querySampleDataByClassName(String className, List<String> attrs) { return "[]"; }
-				        @Override public void validateClassNameFormat(String className) {}
 				        @Override public void validatePrimaryKeyName(String attrName) {}
 				        @Override public void createNamespace(String namespace) {}
 				        @Override public void truncateNamespace(String namespace) {}

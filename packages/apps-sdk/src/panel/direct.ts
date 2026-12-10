@@ -7,9 +7,9 @@ import type { PanelManifest, PanelMemberPath } from "@ontomato/contracts/panel-m
 import { OBJECT_TYPE, PRODUCT_PANEL, PRODUCT_PROJECTION } from "@ontomato/contracts/platform-object-types";
 import type { AppMenuGroup, DirectPanelRun } from "@ontomato/platform-shell";
 import { panelOperationAffectedSchema, type PanelCompletedOperation } from "@ontomato/contracts/panel-operations";
-import { authoredReadParameterSource, directObjectSourceType, directReadDeclaration, directOwnerRead, readParameterUsesStateField, type DirectProjectionData } from "@ontomato/contracts/panel-projection";
+import { directOwnerRead, type DirectProjectionData } from "@ontomato/contracts/panel-projection";
 import type { ApplicationEntryMenu, CurrentApplicationEntry, DirectProjection } from "@ontomato/contracts/product-panels";
-import type { PanelCurrentUser, PanelDataState, ProductPanelLiveReadItem, ProductPanelNestedReadRequest, ProductPanelReadRequest, ProductPanelReadResponse } from "@ontomato/contracts/panel-host";
+import type { PanelCurrentUser, ProductPanelLiveReadItem, ProductPanelNestedReadRequest, ProductPanelReadRequest, ProductPanelReadResponse } from "@ontomato/contracts/panel-host";
 import { isDomainComponentId } from "@ontomato/contracts/product-record-id";
 import { createPanelInstance, type PanelInstance, type PanelInstanceOptions, type PanelOperationCompletion, type PublisherPath } from "./instance";
 import type { ComponentPackageReader } from "./component-packages";
@@ -22,6 +22,26 @@ import type { PanelMemberContext } from "./member";
 import { portsOf } from "./ports-of";
 import { memberInputValue, slotInputValues } from "./ports";
 import { memberComponentId } from "./projection-element";
+import {
+  awaitsInputs,
+  memberReadKey,
+  paramValues,
+  readParams,
+  runValues,
+  sourceObject,
+  type MemberInputs,
+  type MemberPlacement,
+} from "./read-params";
+
+export {
+  awaitsInputs,
+  memberReadKey,
+  paramValues,
+  readParams,
+  runValues,
+  type MemberInputs,
+  type MemberPlacement,
+};
 
 /*
  * A panel drawn directly in the platform's own document (design 4.2): the instance holds its state and its members'
@@ -39,12 +59,6 @@ export type PanelOperationAffected = ReturnType<typeof panelOperationAffectedSch
 import { withMemberReadRetry, type MemberDataState, type MemberReadyData } from "./member-data-state";
 
 export { withMemberReadRetry, type MemberDataState, type MemberReadyData };
-
-/** A projection input's value: a JSON value as the member and the run supply it; absent while nothing is supplied. */
-export type MemberInputs = Readonly<Record<string, RuntimeJsonValue>>;
-
-/** A member's placement as a read's parameters see it: the panel state its inputs and outputs bind. */
-export type MemberPlacement = Pick<PanelManifest["members"][string], "inputs" | "outputs">;
 
 export interface DirectProjectionReadOptions {
   /** True when the member picks its projection from public panel state rather than a fixed manifest target. */
@@ -188,6 +202,12 @@ export interface MemberData {
   read(name: string, params: MemberInputs, inputs?: MemberInputs): Promise<MemberDataState>;
   /** Re-read one named datum (or all active data of this member when `name` is omitted) without reloading other members. */
   refresh?(name?: string): void;
+  /**
+   * Keeps what a component reads itself (`read`) as current as a shown datum: `reread` runs when the page is refreshed,
+   * and when an operation's reported changes concern one of the data `names` (by the rules a shown datum is read again
+   * by) or what `shows` says the component shows. It is followed until the calling scope ends.
+   */
+  follow(names: readonly string[], reread: () => unknown, shows?: (affected: PanelOperationAffected) => boolean): void;
 }
 
 export interface DirectPanelInstance extends PanelInstance {
@@ -269,112 +289,6 @@ export interface DirectPanelInstance extends PanelInstance {
   readonly registerBackHandler?: DirectPanelRun["registerBackHandler"];
   /** Unified host confirmation for leaving unsaved edits. */
   readonly confirmLeaveUnsaved?: DirectPanelRun["confirmLeaveUnsaved"];
-}
-
-/**
- * What a datum's read takes now, parameter by parameter of its owner's signature, from three places in this order: the
- * projection's own mapping (a literal, or one of its inputs); the member's panel state of the same name (an input or an
- * output bound to it), which is the author's binding though the projection writes no mapping; and the member's own value
- * the component set (`params`), which the platform checks against the component's catalogue as a run-time parameter.
- */
-export function readParams(
-  projection: DirectProjection,
-  data: DirectProjectionData,
-  member: MemberPlacement,
-  inputs: MemberInputs,
-  own: MemberInputs,
-  ignoreImplicitParams?: readonly string[],
-) {
-  const values: Record<string, RuntimeJsonValue | null> = {};
-  const runtime: Record<string, RuntimeJsonValue> = {};
-  // What goes to the owner as the author's: the projection's own inputs, and the member's state bound to a parameter.
-  const authored: Record<string, RuntimeJsonValue> = Object.fromEntries(Object.keys(projection.inputs)
-    .filter((name) => Object.hasOwn(inputs, name)).map((name) => [name, inputs[name]!]));
-  const declaration = directReadDeclaration(projection, data);
-  const signature = declaration?.parameterMode === "fixed" ? Object.keys(declaration.params) : [];
-  for (const param of new Set([...Object.keys(data.params), ...signature])) {
-    if (ignoreImplicitParams?.includes(param) && !Object.hasOwn(data.params, param)) {
-      values[param] = null;
-      continue;
-    }
-    // The contract's one rule for where an authored value comes from: the mapping, else the member's state of the name.
-    const source = authoredReadParameterSource(data.params, param, member);
-    if (source && "literal" in source) values[param] = source.literal;
-    else if (source && "input" in source) values[param] = inputs[source.input] ?? null;
-    else if (source) {
-      values[param] = inputs[param] ?? null;
-      if (Object.hasOwn(inputs, param)) authored[param] = inputs[param]!;
-    }
-    else if (own[param] !== undefined && own[param] !== null) values[param] = runtime[param] = own[param];
-    else values[param] = null;
-  }
-  return { values, runtime, authored };
-}
-
-/** What a datum reads now, as one comparable text: it is read again only when this changes. */
-export const memberReadKey = (
-  projection: DirectProjection,
-  data: DirectProjectionData,
-  member: MemberPlacement,
-  inputs: MemberInputs,
-  own: MemberInputs,
-  ignoreImplicitParams?: readonly string[],
-) =>
-  JSON.stringify([sourceObject(data, inputs) ?? null, readParams(projection, data, member, inputs, own, ignoreImplicitParams).values]);
-
-/** The value each of a datum's read parameters takes now (see `readParams`). */
-export function paramValues(
-  projection: DirectProjection,
-  data: DirectProjectionData,
-  member: MemberPlacement,
-  inputs: MemberInputs,
-  own: MemberInputs,
-  ignoreImplicitParams?: readonly string[],
-) {
-  return readParams(projection, data, member, inputs, own, ignoreImplicitParams).values;
-}
-
-/**
- * A component's own values for one read, by parameter name: those the projection maps to an input go to that input; the
- * rest are the component's run-time values.
- */
-export function runValues(projection: DirectProjection, name: string, params: MemberInputs) {
-  const data = projection.data[name];
-  if (!data) throw new Error(`Projection ${projection.id} declares no datum '${name}'`);
-  const inputs: Record<string, RuntimeJsonValue> = {};
-  const own: Record<string, RuntimeJsonValue> = {};
-  for (const [param, value] of Object.entries(params)) {
-    const source = data.params[param];
-    if (source && "input" in source) inputs[source.input] = value;
-    else own[param] = value;
-  }
-  return { inputs, own };
-}
-
-/**
- * Whether a datum waits for what its read cannot go without: the object it is read from, or a parameter its owner
- * requires (a type to list objects of, a node to expand). A waiting datum is read nowhere; a literal is always there.
- */
-export function awaitsInputs(
-  projection: DirectProjection,
-  data: DirectProjectionData,
-  member: MemberPlacement,
-  inputs: MemberInputs,
-  own: MemberInputs,
-  ignoreImplicitParams?: readonly string[],
-): boolean {
-  if ("object" in data.source) {
-    const target = stateObject(sourceObject(data, inputs));
-    if (!target || target.className !== directObjectSourceType(projection, data.source.object)) return true;
-  }
-  const values = paramValues(projection, data, member, inputs, own, ignoreImplicitParams);
-  const declaration = directReadDeclaration(projection, data);
-  const required = declaration?.parameterMode === "fixed" ? declaration.requiredParams ?? [] : [];
-  // An empty state, an unmapped parameter and a literal null all leave a required parameter without a value.
-  return required.some(param => values[param] == null) || Object.entries(values).some(([param, value]) =>
-    value == null
-    && !(ignoreImplicitParams?.includes(param) && !Object.hasOwn(data.params, param))
-    && readParameterUsesStateField(authoredReadParameterSource(data.params, param, member), member));
 }
 
 /** One read of a member's — a named datum, or the operations it can do — without the panel, which the host fills in. */
@@ -462,11 +376,32 @@ export async function readMemberDatum(
   };
 }
 
-/** The object a datum is read from now, when its source is one: the literal, or the input that holds it. */
-function sourceObject(data: DirectProjectionData, inputs: MemberInputs): PanelFieldValue | undefined {
-  if (!("object" in data.source)) return undefined;
-  const object = data.source.object;
-  return "literal" in object ? object.literal : (inputs[object.input] as PanelFieldValue | undefined);
+/**
+ * Whether an operation's reported changes concern a datum as it is read now: the object it is read from changed; a type
+ * whose lists follow the write is one it lists (the type it is read from, or the type of the rows its read lists, such
+ * as an object's children); or its owner returns the value's source types (`sourceTypes`; none returned, any type may
+ * affect it) and one of them changed.
+ */
+function concernsDatum(
+  projection: DirectProjection,
+  data: DirectProjectionData,
+  inputs: MemberInputs,
+  affected: PanelOperationAffected,
+  affectedTypes: ReadonlySet<string>,
+  sourceTypes?: readonly string[],
+): boolean {
+  const object = stateObject(sourceObject(data, inputs));
+  if (object && affected.objects.some((changed) => changed.objectType === object.className && changed.primaryKey === object.primaryKey)) {
+    return true;
+  }
+  const declaration = directOwnerRead(projection, data);
+  const listedTypes = [
+    ...("type" in data.source ? [data.source.type.id] : []),
+    ...(declaration?.rowType ? [declaration.rowType] : []),
+  ];
+  if (listedTypes.some((type) => affected.objectTypes.includes(type))) return true;
+  return !!declaration?.rereadOnObjectTypes && affectedTypes.size > 0
+    && (sourceTypes === undefined || sourceTypes.some((type) => affectedTypes.has(type)));
 }
 
 /** Whether a member's admitted operations may have changed for the object types reported by an operation's refresh. */
@@ -561,11 +496,12 @@ export function createDirectPanelInstance(direct: PanelManifest, options: Direct
   });
   /** Continuous observations whose sources follow this instance's active state. */
   const continuous = new Set<{ pause(): void; resume(): void }>();
-  /** Every datum shown now, with how to read it again when an operation reports its source changed. */
+  /**
+   * Everything shown now — every datum, and what components read themselves — with whether an operation's reported
+   * changes concern it and how to read it again.
+   */
   const shown = new Set<{
-    data: DirectProjectionData;
-    inputs: () => MemberInputs;
-    rereadsFor(changedTypes: ReadonlySet<string>): boolean;
+    concerns(affected: PanelOperationAffected, affectedTypes: ReadonlySet<string>): boolean;
     reread(): Promise<void>;
     pauseReread(): void;
     resumeReread(): void;
@@ -688,8 +624,11 @@ export function createDirectPanelInstance(direct: PanelManifest, options: Direct
         allDirtyForms: () => placed.allDirtyForms(),
         memberInstances: () => placed.memberInstances(),
         entryInstances: () => placed.entryInstances(),
+        formRevisions: () => placed.formRevisions(),
         checkedKeys: () => placed.checkedKeys(),
+        sessionStateKeys: () => placed.sessionStateKeys(),
         isLoading: () => mount.isLoading?.() ?? false,
+        pendingActionConfirmationCount: placed.pendingActionConfirmationCount.value,
         fillForm: (request) => placed.fillForm(request),
         executeAction: (request) => placed.executeAction(request),
       }))));
@@ -1090,12 +1029,8 @@ export function createDirectPanelInstance(direct: PanelManifest, options: Direct
               })
             : undefined;
           const entry = {
-            data: entryData,
-            inputs,
-            rereadsFor(changedTypes: ReadonlySet<string>) {
-              return !!declaration?.rereadOnObjectTypes && changedTypes.size > 0
-                && (refresh.sourceTypes === undefined || refresh.sourceTypes.some(type => changedTypes.has(type)));
-            },
+            concerns: (affected: PanelOperationAffected, affectedTypes: ReadonlySet<string>) =>
+              concernsDatum(projection, entryData, inputs(), affected, affectedTypes, refresh.sourceTypes),
             reread,
             pauseReread,
             resumeReread,
@@ -1250,6 +1185,18 @@ export function createDirectPanelInstance(direct: PanelManifest, options: Direct
           }
           for (const set of readers.values()) for (const fn of set) fn();
         },
+        follow(names, reread, shows) {
+          const entry = {
+            concerns: (affected: PanelOperationAffected, affectedTypes: ReadonlySet<string>) =>
+              names.some((name) => concernsDatum(projection, projection.data[name]!, inputs(), affected, affectedTypes))
+              || (shows !== undefined && shows(affected)),
+            reread: async () => { await reread(); },
+            pauseReread: () => {},
+            resumeReread: () => {},
+          };
+          shown.add(entry);
+          onScopeDispose(() => shown.delete(entry));
+        },
       };
     },
     memberOperations(member: string, projection: DirectProjection, inputs: () => MemberInputs) {
@@ -1272,15 +1219,8 @@ export function createDirectPanelInstance(direct: PanelManifest, options: Direct
         ...affected.objects.map((changed) => changed.objectType),
         ...(affected.removed?.map((removed) => removed.objectType) ?? []),
       ]);
-      for (const { data, inputs, rereadsFor, reread } of shown) {
-        const object = stateObject(sourceObject(data, inputs()));
-        if (object && affected.objects.some((changed) => changed.objectType === object.className && changed.primaryKey === object.primaryKey)) {
-          reread();
-        } else if ("type" in data.source && affected.objectTypes.includes(data.source.type.id)) {
-          reread();
-        } else if (rereadsFor(affectedTypes)) {
-          reread();
-        }
+      for (const entry of shown) {
+        if (entry.concerns(affected, affectedTypes)) void entry.reread();
       }
       if (affectedTypes.size > 0) {
         for (const entry of operationReads) {

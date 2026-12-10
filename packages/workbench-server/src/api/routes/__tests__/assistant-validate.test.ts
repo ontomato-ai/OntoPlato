@@ -1,10 +1,7 @@
 import express, { type NextFunction, type Request, type Response } from "express";
 import { createServer, type Server } from "node:http";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
-import type { WorkbenchIdentity } from "../../../identity/types";
-import { installWorkbenchIdentity } from "../../../identity/installed";
+import { en } from "../../../i18n/locales/en";
 import { EXECUTION_CONTEXT_HEADER } from "@ontomato/contracts/execution-context";
 import { AGENT_DEFINITION } from "@ontomato/contracts/platform-object-types";
 import { errorHandler } from "../../middleware/error-handler";
@@ -36,7 +33,6 @@ vi.mock("../../../services/assistant/authorization", () => ({
 }));
 import assistantRouter from "../assistant";
 
-configureI18n({ defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: false, packs: { en: { messages: en, ...enLocaleMeta } } });
 const followChoice = { value: { modelId: null }, label: "Follow domain default", description: null, disabled: false, disabledReason: null };
 beforeEach(() => {
   mocks.choices.mockResolvedValue({ options: [followChoice] });
@@ -50,19 +46,6 @@ afterEach(async () => {
   for (const server of servers.splice(0)) await new Promise<void>((resolve) => server.close(() => resolve()));
   vi.resetAllMocks();
 });
-installWorkbenchIdentity({
-  requireDomainId: (identity: { domainId?: string | null }) => identity.domainId ?? "domain",
-  async assertPermission({ token }: { token?: string }) {
-    if (token === "bob") throw new HttpError(403, "Denied", "FORBIDDEN");
-  },
-  requirePermission: () => (req: Request, res: Response, next: NextFunction) => {
-    if ((req as { userId?: string }).userId !== "alice") {
-      res.status(403).json({ error: { code: "FORBIDDEN", message: "Denied" } });
-      return;
-    }
-    next();
-  },
-} as unknown as WorkbenchIdentity);
 const createDraftTarget = { objectType: AGENT_DEFINITION };
 const form = { name: "Agent", description: "", icon: null, enabled: true, systemPrompt: "Prompt", skills: [] };
 async function app() {

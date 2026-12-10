@@ -1,13 +1,13 @@
 # Pull final images from the publication registry.
 services:
-  data-agent:
-    image: ${WORKBENCH_IMAGE:-${IMAGE_REGISTRY:-ghcr.io/ontomato-ai}/ontoplato-workbench:${ONTOMATO_VERSION:?ONTOMATO_VERSION 未设置}}
-  datarag:
-    image: ${DATA_ENGINE_IMAGE:-${IMAGE_REGISTRY:-ghcr.io/ontomato-ai}/ontoplato-data-engine:${ONTOMATO_VERSION:?ONTOMATO_VERSION 未设置}}
+  workbench:
+    image: ${WORKBENCH_IMAGE:-${IMAGE_REGISTRY:-ghcr.io/ontomato-ai}/ontoplato-workbench:${ONTOMATO_VERSION:?ONTOMATO_VERSION is not set}}
+  data-engine:
+    image: ${DATA_ENGINE_IMAGE:-${IMAGE_REGISTRY:-ghcr.io/ontomato-ai}/ontoplato-data-engine:${ONTOMATO_VERSION:?ONTOMATO_VERSION is not set}}
   agent-runtime:
-    image: ${AGENT_RUNTIME_IMAGE:-${IMAGE_REGISTRY:-ghcr.io/ontomato-ai}/ontoplato-agent-runtime:${ONTOMATO_VERSION:?ONTOMATO_VERSION 未设置}}
+    image: ${AGENT_RUNTIME_IMAGE:-${IMAGE_REGISTRY:-ghcr.io/ontomato-ai}/ontoplato-agent-runtime:${ONTOMATO_VERSION:?ONTOMATO_VERSION is not set}}
   praxis:
     profiles: [praxis]
-    image: ${PRAXIS_IMAGE:-${IMAGE_REGISTRY:-ghcr.io/ontomato-ai}/ontoplato-praxis:${ONTOMATO_VERSION:?ONTOMATO_VERSION 未设置}}
+    image: ${PRAXIS_IMAGE:-${IMAGE_REGISTRY:-ghcr.io/ontomato-ai}/ontoplato-praxis:${ONTOMATO_VERSION:?ONTOMATO_VERSION is not set}}
   gateway:
-    image: ${GATEWAY_IMAGE:-${IMAGE_REGISTRY:-ghcr.io/ontomato-ai}/ontoplato-gateway:${ONTOMATO_VERSION:?ONTOMATO_VERSION 未设置}}
+    image: ${GATEWAY_IMAGE:-${IMAGE_REGISTRY:-ghcr.io/ontomato-ai}/ontoplato-gateway:${ONTOMATO_VERSION:?ONTOMATO_VERSION is not set}}

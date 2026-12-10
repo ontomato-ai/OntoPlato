@@ -43,6 +43,8 @@ export interface PlatformShortcutReadFailure {
 export interface PlatformAccount {
   userName: string;
   signOut(): void;
+  /** Opens the account's own API keys; the host owns the dialog. Without it the menu has no API key row. */
+  openApiKeys?(): void;
 }
 
 /** Theme and language, owned by the host; the account menu changes them. */
@@ -115,15 +117,10 @@ export interface PlatformBrand {
 }
 
 export interface PlatformShellLabels {
-  /** The way back on a page the reader reached from elsewhere. */
-  back: string;
   /** The page header's "more" button and rail overflow toggle. */
   more: string;
   /** Label for collapsing an expanded list in the rail. */
   collapse?: string;
-  /** The header's item that copies the entry's external link, and what it says once copied. */
-  copyExternalLink: string;
-  externalLinkCopied: string;
   /** Name of the control that expands the rail. */
   expandRail: string;
   /** Name of the control that collapses the rail. */
@@ -141,6 +138,8 @@ export interface PlatformShellLabels {
   account: string;
   language: string;
   theme: { light: string; dark: string };
+  /** The account menu's row that opens the account's own API keys. */
+  apiKeys: string;
   signOut: string;
   /** Accessible name of the mark on rows that open in a new tab; without it the mark is decorative. */
   opensInNewTab?: string;

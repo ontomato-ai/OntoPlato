@@ -70,6 +70,7 @@ const ApplicationDetailPanel = {
     const recordError = usePanelOutput("headerTitle", "errorMessage");
     const canMaintainOutput = usePanelOutput("headerTitle", "canMaintain");
     const canEditEntriesOutput = usePanelOutput("headerTitle", "canEditEntries");
+    const canCopyOutput = usePanelOutput("headerTitle", "canCopy");
     const openPathOutput = usePanelOutput("headerTitle", "openPath");
 
     const entryTotalOutput = usePanelOutput("entriesList", "total");
@@ -79,6 +80,7 @@ const ApplicationDetailPanel = {
     const recordReady = computed(() => recordStatus.value === "ready");
     const canMaintain = computed(() => canMaintainOutput.value === true);
     const canEditEntries = computed(() => canEditEntriesOutput.value === true);
+    const canCopy = computed(() => canCopyOutput.value === true);
     const openPath = computed(() => (typeof openPathOutput.value === "string" ? openPathOutput.value : ""));
 
     const entryTotal = computed(() => (typeof entryTotalOutput.value === "number" ? entryTotalOutput.value : null));
@@ -161,19 +163,16 @@ const ApplicationDetailPanel = {
     }
 
     function onSaved() {
-      instance.refreshObjects();
       notify({ kind: "success", text: t("notify.saved") });
     }
 
     function onEntriesFormSaved() {
       entriesViewModel.value = "list";
-      instance.refreshObjects();
       notify({ kind: "success", text: t("entries.saved") });
     }
 
     function onEntryFormSaved() {
       editingEntryId.value = "";
-      instance.refreshObjects();
       notify({ kind: "success", text: t("entries.saved") });
     }
 
@@ -237,7 +236,6 @@ const ApplicationDetailPanel = {
         copyDialog: false,
         ...(saved?.primaryKey ? { selected: { className: APPLICATION, primaryKey: saved.primaryKey } } : {}),
       });
-      instance.refreshObjects();
       notify({ kind: "success", text: result?.message ?? t("notify.copied") });
     }
 
@@ -283,6 +281,7 @@ const ApplicationDetailPanel = {
       recordErrorText,
       canMaintain,
       canEditEntries,
+      canCopy,
       openPath,
       entryTotal,
       usedPanelsTotal,

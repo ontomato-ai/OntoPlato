@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { fieldIssue } from "./zod-field-rules";
 
 /** JSON-only values cross the process boundary; undefined and non-finite numbers do not. */
 export type RuntimeJsonValue =
@@ -10,16 +11,18 @@ export type RuntimeJsonValue =
   | {
       [key: string]: RuntimeJsonValue;
     };
-export const runtimeJsonValueSchema: z.ZodType<RuntimeJsonValue> = z.lazy(() =>
-  z.union([
+let cachedRuntimeJsonValueSchema: z.ZodType<RuntimeJsonValue> | undefined;
+export const runtimeJsonValueSchema: z.ZodType<RuntimeJsonValue> = z.lazy(() => {
+  cachedRuntimeJsonValueSchema ??= z.union([
     z.null(),
     z.boolean(),
     z.number().finite(),
     z.string(),
     z.array(runtimeJsonValueSchema),
     z.record(runtimeJsonValueSchema),
-  ]),
-);
+  ]);
+  return cachedRuntimeJsonValueSchema;
+});
 export const runtimeJsonObjectSchema = z.record(runtimeJsonValueSchema);
 export type RuntimeJsonObject = Record<string, RuntimeJsonValue>;
 export const runtimeIdSchema = z.string().uuid();
@@ -53,7 +56,7 @@ export const runtimeHttpUrlSchema = z
     z.string().refine((value) => {
       const url = new URL(value);
       return !url.username && !url.password && !url.hash;
-    }, "Credentials and fragments do not belong in a service URL"),
+    }, { message: "Credentials and fragments do not belong in a service URL", ...fieldIssue("invalidUrl", "invalidUrl") }),
   );
 export const runtimeRelativePathSchema = z
   .string()

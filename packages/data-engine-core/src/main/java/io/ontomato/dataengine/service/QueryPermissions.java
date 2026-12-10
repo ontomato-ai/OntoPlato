@@ -2,9 +2,12 @@ package io.ontomato.dataengine.service;
 
 import io.ontomato.dataengine.dataAdapter.DslContractViolationException;
 import static io.ontomato.dataengine.dataAdapter.DslContractViolationException.Code.INVALID_GRAMMAR;
+import static io.ontomato.dataengine.dataAdapter.DslContractViolationException.Code.UNSUPPORTED_CONSTRUCT;
 
 import com.alibaba.fastjson2.*;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
+import io.ontomato.dataengine.util.DBSchemaUtil;
+import io.ontomato.dataengine.util.DslUtil;
 import java.util.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -16,13 +19,21 @@ public final class QueryPermissions {
   public record Source(String className, String attrName, Use use) {}
 
   public static Map<String, Object> visibleRule(Map<String, Object> original, UserDataPermission permission, List<String> scope) {
+    return visibleRule(original, permission, scope,
+        scope == null || scope.isEmpty() ? ExecutionTarget.ClassScopeMode.CALLER : ExecutionTarget.ClassScopeMode.RESTRICTED);
+  }
+
+  public static Map<String, Object> visibleRule(Map<String, Object> original, UserDataPermission permission,
+      List<String> scope, ExecutionTarget.ClassScopeMode mode) {
     Map<String, Object> result = new LinkedHashMap<>(original);
     List<Map<String, Object>> visible = new ArrayList<>();
     Set<String> names = new HashSet<>();
+    boolean restricted = mode == ExecutionTarget.ClassScopeMode.RESTRICTED;
     for (Object value : (List<?>) original.get("classDef")) {
       var definition = JSONObject.from(value);
       String name = definition.getString("className");
-      if (!QueryPermissions.classAllowed(permission, name) || scope != null && !scope.isEmpty() && !scope.contains(name)) continue;
+      if (!QueryPermissions.classAllowed(permission, name)
+          || (restricted && (scope == null || !scope.contains(name)))) continue;
       var copy = new JSONObject(definition);
       copy.put("attrs", definition.getJSONArray("attrs").stream().map(JSONObject::from)
           .filter(a -> !Boolean.FALSE.equals(a.getBoolean("enable")) && QueryPermissions.fieldAvailable(permission, name, a.getString("name"))).toList());
@@ -93,6 +104,113 @@ public final class QueryPermissions {
       }
   }
 
+  /**
+   * Resolve and authorize {@code conditions.text.fields} before source analysis and adapter creation.
+   * Explicit fields must exist, be enabled, pass field authorization (403 on denial, same as property
+   * conditions), and have type {@code varchar} or {@code text}. Omitted or empty {@code fields} expands
+   * to all enabled {@code varchar}/{@code text} attributes permitted for {@link Use#DETAIL}, failing
+   * explicitly when none is available.
+   */
+  @SuppressWarnings("unchecked")
+  public static void resolveTextConditions(JSONObject dsl, List<Map<String, Object>> definitions, UserDataPermission permission) {
+    if (dsl == null || definitions == null) return;
+    Object rawAnswer = dsl.get("answer");
+    if (!(rawAnswer instanceof Map<?, ?> answer)) return;
+    Object rawSteps = answer.get("steps");
+    if (!(rawSteps instanceof List<?> steps)) return;
+    Map<String, Map<String, Object>> metadata = new HashMap<>();
+    for (Map<String, Object> def : definitions) {
+      if (def != null && def.get("className") instanceof String name) metadata.put(name, def);
+    }
+    for (int s = 0; s < steps.size(); s++) {
+      if (!(steps.get(s) instanceof Map<?, ?> step)) continue;
+      if (!(step.get("graph") instanceof Map<?, ?> graph)) continue;
+      if (!(graph.get("patterns") instanceof List<?> patterns)) continue;
+      for (int p = 0; p < patterns.size(); p++) {
+        if (!(patterns.get(p) instanceof Map<?, ?> pattern)) continue;
+        if (!(pattern.get("objects") instanceof List<?> objects)) continue;
+        for (int o = 0; o < objects.size(); o++) {
+          if (!(objects.get(o) instanceof Map<?, ?> object)) continue;
+          if (!(object.get("conditions") instanceof Map<?, ?> conditions)) continue;
+          Object rawText = conditions.get("text");
+          if (rawText == null) continue;
+          String textPath = "steps[" + s + "].patterns[" + p + "].objects[" + o + "].conditions.text";
+          if (!(rawText instanceof Map<?, ?> textMap)) {
+            throw new DslContractViolationException(INVALID_GRAMMAR, textPath,
+                "`conditions.text` must be an object with `query`");
+          }
+          if (textMap.isEmpty()) continue;
+          Object rawQuery = textMap.get("query");
+          if (!(rawQuery instanceof String query) || query.isBlank()) {
+            throw new DslContractViolationException(INVALID_GRAMMAR, textPath + ".query",
+                "`conditions.text` requires a non-empty string `query`");
+          }
+          Object rawClass = object.get("class");
+          if (!(rawClass instanceof String classNameRaw)) continue;
+          String className = DBSchemaUtil.normalizeClassName(classNameRaw, definitions);
+          Map<String, Object> classDef = metadata.get(className);
+          if (classDef == null) continue;
+          requireClass(permission, className);
+          Map<String, Map<String, Object>> attrsByName = new LinkedHashMap<>();
+          if (classDef.get("attrs") instanceof List<?> attrs) {
+            for (Object item : attrs) {
+              if (item instanceof Map<?, ?> attr && attr.get("name") instanceof String attrName) {
+                attrsByName.put(attrName, (Map<String, Object>) attr);
+              }
+            }
+          }
+          Object rawFields = textMap.get("fields");
+          if (rawFields != null && !(rawFields instanceof List<?>)) {
+            throw new DslContractViolationException(INVALID_GRAMMAR, textPath + ".fields",
+                "`conditions.text.fields` must be an array of field names");
+          }
+          List<?> explicit = (List<?>) rawFields;
+          List<String> resolved = new ArrayList<>();
+          if (explicit != null && !explicit.isEmpty()) {
+            Set<String> seen = new LinkedHashSet<>();
+            for (int i = 0; i < explicit.size(); i++) {
+              Object item = explicit.get(i);
+              if (!(item instanceof String fieldName) || fieldName.isBlank()) {
+                throw new DslContractViolationException(INVALID_GRAMMAR, textPath + ".fields[" + i + "]",
+                    "`conditions.text.fields` entries must be non-empty strings");
+              }
+              Map<String, Object> attr = DslUtil.resolveAttribute(classDef, fieldName);
+              if (attr == null) {
+                throw new DslContractViolationException(INVALID_GRAMMAR, textPath + ".fields[" + i + "]",
+                    "Unknown source attribute: " + fieldName + " on class [" + className + "]");
+              }
+              if (!fieldAvailable(permission, className, fieldName)) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Field is outside the authorized scope");
+              }
+              String type = attr.get("type") instanceof String t ? t : null;
+              if (!"varchar".equals(type) && !"text".equals(type)) {
+                throw new DslContractViolationException(INVALID_GRAMMAR, textPath + ".fields[" + i + "]",
+                    "text condition field `" + fieldName + "` of class `" + className + "` is of type `"
+                        + type + "`, not `varchar` or `text`");
+              }
+              if (seen.add(fieldName)) resolved.add(fieldName);
+            }
+          } else {
+            for (var entry : attrsByName.entrySet()) {
+              String attrName = entry.getKey();
+              Map<String, Object> attr = entry.getValue();
+              if (Boolean.FALSE.equals(attr.get("enable"))) continue;
+              String type = attr.get("type") instanceof String t ? t : null;
+              if (!"varchar".equals(type) && !"text".equals(type)) continue;
+              if (allowed(permission, className, attrName, Use.DETAIL)) resolved.add(attrName);
+            }
+            if (resolved.isEmpty()) {
+              throw new DslContractViolationException(UNSUPPORTED_CONSTRUCT, textPath + ".fields",
+                  "the text query needs at least one authorized enabled varchar or text attribute on `"
+                      + className + "`, and none is available");
+            }
+          }
+          ((Map<String, Object>) textMap).put("fields", new JSONArray(resolved));
+        }
+      }
+    }
+  }
+
   public static Map<String, Set<Source>> sources(JSONObject graph) {
     QuerySubgraphContract.validate(graph);
     Map<String, JSONObject> nodes = new LinkedHashMap<>();
@@ -132,9 +250,9 @@ public final class QueryPermissions {
       String attribute = nodes.get(edge.getString("target")).getString("attrName");
       if (!fieldAvailable(permission, name, attribute))
         throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Field is outside the authorized scope");
-      if (metadata.get(name).getJSONArray("attrs").stream().map(JSONObject::from)
-          .noneMatch(a -> attribute.equals(a.getString("name")) && !Boolean.FALSE.equals(a.getBoolean("enable"))))
-        throw new DslContractViolationException(INVALID_GRAMMAR, "answer.steps.output.fields", "Unknown source attribute: " + attribute);
+      if (DslUtil.resolveAttribute(metadata.get(name), attribute) == null)
+        throw new DslContractViolationException(INVALID_GRAMMAR, "answer.steps.output.fields",
+            "Unknown source attribute: " + attribute + " on class [" + name + "]");
     }
   }
 

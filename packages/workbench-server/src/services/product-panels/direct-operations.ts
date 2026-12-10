@@ -453,7 +453,15 @@ async function resolveCandidatePlacement(
   const { resolveApplicationPreviewMember } = await import("../app-builder/preview-service");
   const placement = await resolveApplicationPreviewMember(owner, credentials, source.app.id, source.app, memberPath, { exactSource: true });
   const { id, ref, entryId, workspaceId, rootPanelId } = placement.appPreview;
-  return { placement, source: { kind: "app-candidate" as const, app: { id, ref, entryId } }, workspaceId, rootPanelId };
+  return {
+    placement,
+    source: {
+      kind: "app-candidate" as const,
+      app: { id, ref, entryId, ...(source.app.panel ? { panel: source.app.panel } : {}) },
+    },
+    workspaceId,
+    rootPanelId,
+  };
 }
 
 export async function declaredCandidateOperation(
@@ -465,7 +473,12 @@ export async function declaredCandidateOperation(
   const current = await resolvePlacedOperation(actor, {
     panel, member, projection, slot: memberPath.at(-1)!.member,
     nested: { memberPath, ...("id" in panel && { publisherPanelId: panel.id }) },
-  }, { id: panelOperationId(memberPath.map(segment => segment.member), name), name, target, trail, candidate: true });
+  }, {
+    id: panelOperationId(memberPath.map(segment => segment.member), name), name, target, trail,
+    use: (placement as { entry?: ApplicationPanelUse }).entry,
+    isFrameRoot: (placement as { frameRoot?: boolean }).frameRoot,
+    candidate: true,
+  });
   return { ...current, rootPanelId, source, workspaceId };
 }
 

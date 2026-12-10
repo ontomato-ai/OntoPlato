@@ -31,15 +31,13 @@ import {
 import { panelOperationDescriptorResponseSchema } from "@ontomato/contracts/panel-agent";
 import { platformTypeTableResponseSchema } from "@ontomato/contracts/platform-type-table";
 import { isBuiltinProductId } from "@ontomato/contracts/product-record-id";
-import { installWorkbenchIdentity } from "../../identity/installed";
-import type { WorkbenchIdentity } from "../../identity/types";
 import { panelManifestSchema, type PanelManifest } from "@ontomato/contracts/panel-manifest";
 import {
   panelDefinitionSnapshotSchema, productDefinitionStreamFrameSchema, productDefinitionStreamRequestSchema,
   type ProductDefinitionRevision,
 } from "@ontomato/contracts/product-subscriptions";
 import scheduleExamples from "../../../../contracts/examples/platform-schedules.json";
-import { installContentLayout } from "../../content/layout";
+import { overrideContentPaths } from "../../content/layout";
 import { writeBundledAppSdkFixture } from "../../__tests__/fixtures/bundled-app-sdk";
 import { mountEntryDependencyOwner } from "../../__tests__/fixtures/entry-dependency-owner";
 import { readSseFrames } from "../../infrastructure/agent-runtime/client";
@@ -49,8 +47,7 @@ import { ensureDomainComponentsSchema } from "../../infrastructure/postgres-migr
 import { ensureProductPanelsSchema } from "../../infrastructure/postgres-migrations/20261118-product-panels/schema";
 import { productGrantCheck } from "../../__tests__/fixtures/product-grant-check";
 import { ensurePanelOperationsSchema } from "../../infrastructure/postgres-migrations/20261118-panel-operations/schema";
-import { configureI18n } from "../../i18n";
-import { en, enLocaleMeta } from "../../i18n/locales/en";
+import { en } from "../../i18n/locales/en";
 import { vuePanelContent } from "../../__tests__/fixtures/vue-panel";
 
 const state = vi.hoisted(() => ({ pool: undefined as pg.Pool | undefined, schema: "", base: "", denyCustomerTypes: false, operationFrameId: "" }));
@@ -103,16 +100,6 @@ let builtinUses: (typeof builtinUse)[] = [];
 let framedEntryRegistered = false;
 
 beforeAll(async () => {
-  configureI18n({
-    defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: false,
-    packs: {
-      en: { ...enLocaleMeta, messages: en },
-      "zh-CN": { ...enLocaleMeta, messages: {
-        "panels.productCatalog.defaultAgent.missing": "这个默认智能体在本域不存在。",
-        "panels.productCatalog.defaultAgent.disabled": "这个默认智能体已停用。",
-      } },
-    },
-  });
   state.schema = `direct_panel_host_${randomUUID().replaceAll("-", "")}`;
   state.pool = new pg.Pool({ connectionString: database });
   await state.pool.query(`CREATE SCHEMA "${state.schema}"`);
@@ -134,7 +121,7 @@ beforeAll(async () => {
     path.join(operatorDir, "ontoplato.json"),
     JSON.stringify({ callbacks: ["page-control"] }),
   );
-  installContentLayout({ runtimeRoot: contentRoot, skillsRoot: publicSkillsRoot, prompts: [], knowledgeRoot: contentRoot, runtimeResources: [] });
+  overrideContentPaths({ runtimeRoot: contentRoot, skillsRoot: publicSkillsRoot, prompts: [], knowledgeRoot: contentRoot, runtimeResources: [] });
 
   const { panelOperationsRouter, productPanelsInternalRouter, productPanelsRouter, productProjectionsRouter } = await import("../routes/product-panels");
   const { appBuilderRouter } = await import("../routes/app-builder");
@@ -163,17 +150,15 @@ beforeAll(async () => {
     ["host-reader", "pilot"], ["host-no-entry", "pilot"], ["domain-component-reader", "pilot"],
     ["another-domain-reader", "another-domain"],
   ]);
-  const authenticate: WorkbenchIdentity["authenticate"] = (req, res, next) => {
-    const token = req.header("tk");
-    const domainId = token && callerDomains.get(token);
+  app.post("/sso/verify", (req, res) => {
+    const token = String(req.body?.tk || "");
+    const domainId = callerDomains.get(token);
     if (!domainId) {
       res.sendStatus(401);
       return;
     }
-    Object.assign(req, { token, domainId, userId: token === "host-reader" ? "reader" : token, locale: "en" });
-    next();
-  };
-  installWorkbenchIdentity({ authenticate } as WorkbenchIdentity);
+    res.json({ success: true, data: { id: token === "host-reader" ? "reader" : token, domainId, roles: [] } });
+  });
   const hasBuiltinEntry = (token?: string) => token === "host-reader" || token === "another-domain-reader";
   const allowed = (id: string, verb: string, token?: string) => isBuiltinProductId(id)
     ? (hasBuiltinEntry(token) || token === "host-no-entry") && verb === "use"
@@ -471,7 +456,7 @@ it("registers the shipped ontology catalogues with addressable creation, preview
     type: { kind: "object", objectType: "platform:ProductProjection" }, deepLink: true,
   });
   expect(projectionDetail.manifest.state.detailMode).toMatchObject({
-    type: { kind: "scalar", type: "string" }, deepLink: false,
+    type: { kind: "scalar", type: "string" }, deepLink: true,
   });
   expect(projectionDetail.manifest.members.preview?.target).toEqual({ fromState: "selected", candidates: { rule: "usable" } });
   const panelDetailResponse = await request("GET", "product-panels/builtin-product-ontology-panel-detail");
@@ -482,7 +467,7 @@ it("registers the shipped ontology catalogues with addressable creation, preview
     type: { kind: "object", objectType: "platform:ProductPanel" }, deepLink: true,
   });
   expect(panelDetail.manifest.state.detailMode).toMatchObject({
-    type: { kind: "scalar", type: "string" }, deepLink: false,
+    type: { kind: "scalar", type: "string" }, deepLink: true,
   });
   expect(panelDetail.manifest.members.preview?.target).toEqual({ fromState: "previewTarget", candidates: { rule: "usable" } });
   const application = definitions.get("applications")!;

@@ -2,9 +2,10 @@ import { z } from "zod";
 import type {
   RuntimeImage, RuntimeMessage, RuntimeText,
 } from "@ontomato/contracts/agent-runtime-messages";
-import type {
-  HarnessOpenRequest, HarnessPlugin, HarnessProcess, HarnessSession, HarnessSteerResult,
-  HarnessToolCallResult, HarnessTurnInput, HarnessTurnRequest, HarnessTurnResult, HarnessUnsettledToolCall,
+import {
+  sortToolDeclarations,
+  type HarnessOpenRequest, type HarnessPlugin, type HarnessProcess, type HarnessSession, type HarnessSteerResult,
+  type HarnessToolCallResult, type HarnessTurnInput, type HarnessTurnRequest, type HarnessTurnResult, type HarnessUnsettledToolCall,
 } from "../contract";
 import { PiEvents } from "./events";
 import { PiTransport, deferred, type PiBridgeFrame, type PiRpcFrame } from "./transport";
@@ -193,10 +194,10 @@ class PiSession implements HarnessSession {
       }
       case "toolEnd": {
         const { toolCallId, toolName, isError, result } = request.data;
-        if (isError === null) break;
+        if (isError === null) return { abort: active.interrupt !== undefined };
         await host.emit({ type: "tool_execution_end", toolCallId, toolName, isError, result });
         calls.delete(toolCallId);
-        break;
+        return { abort: active.interrupt !== undefined };
       }
     }
   }
@@ -252,7 +253,7 @@ async function open(request: HarnessOpenRequest): Promise<HarnessSession> {
     const { engineRef, previousContext, directories, model, prompt, tools, engineTools } = request;
     transport.send({
       type: "init",
-      data: { engineRef, previousContext, directories, model, prompt, tools, engineTools },
+      data: { engineRef, previousContext, directories, model, prompt, tools: sortToolDeclarations(tools), engineTools },
     });
     const reply = await transport.rpc("get_state");
     if (!reply.success) throw new Error(reply.error);

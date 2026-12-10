@@ -38,7 +38,7 @@ public class EmbeddingService {
         return embedAll(null, contents, domain);
     }
 
-    private List<float[]> embedAll(EmbeddingSelection expected, List<String> contents, String domain) {
+    public List<float[]> embedAll(EmbeddingSelection expected, List<String> contents, String domain) {
         try {
             var result = runtime.json(domain, "embedding", "/v1/models/embeddings", "POST", JSONObject.of("texts", contents), null);
             var actual = new EmbeddingSelection(result.getString("modelId"), result.getInteger("dimensions"));

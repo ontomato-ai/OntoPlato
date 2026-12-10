@@ -37,6 +37,7 @@ import { usePanelContext } from "../panel/context";
 import type { MemberDataState } from "../panel/direct";
 import { useMember, useMemberOutput, useMemberParam, useMemberRead, type PanelMemberContext } from "../panel/member";
 import { savePanelFile } from "../panel/save-file";
+import GraphRelayoutButton from "./GraphRelayoutButton.vue";
 import type {
   PlatformGraphEdge,
   PlatformGraphNeighborsQuery,
@@ -51,16 +52,15 @@ import {
   placeExpandedNeighbors,
   summarizeGraphRelations,
 } from "./ontology-graph-layout";
+import { mergeNodePositions, sanitizeSavedPositions } from "./graph-positions";
 import {
   buildAggregatedOverviewEdges,
   isLargeGraph,
   isOverviewGroupAnchorId,
   layoutGrid,
   layoutGroupedOverview,
-  mergeNodePositions,
   placeGroupHeadings,
   placeRadialNeighbor,
-  sanitizeSavedPositions,
   type OverviewEdgeInput,
   type OverviewHeadingInput,
   type OverviewHeadingPlacement,
@@ -1066,7 +1066,7 @@ const overviewGroupHeadings = computed<OverviewHeadingPlacement[]>(() => {
   const headingInputs: OverviewHeadingInput[] = [...pointsByGroup.entries()].map(([groupId, points]) => {
     const meta = groupMetaById.get(groupId);
     const label = meta?.label ?? typeDisplayName(groupId);
-    const countText = meta && meta.totalCount !== points.length
+    const countText = meta && typeof meta.totalCount === "number" && meta.totalCount !== points.length
       ? `${points.length} / ${meta.totalCount}`
       : `${points.length}`;
     const width = Math.min(
@@ -1221,8 +1221,31 @@ const reportedEdgeCount = computed(() => {
   return canvasEdges.value.length;
 });
 
-const overviewComplete = computed<boolean>(() => overviewData.value?.complete ?? true);
-const overviewFailures = computed<readonly string[]>(() => overviewData.value?.failures ?? []);
+const overviewFailedGroups = computed(() =>
+  overviewGroups.value.filter((group) => group.status !== undefined && group.status !== "ok"),
+);
+const overviewComplete = computed<boolean>(
+  () => (overviewData.value?.complete ?? true) && overviewFailedGroups.value.length === 0,
+);
+const overviewFailures = computed<readonly string[]>(() => {
+  const explicit = overviewData.value?.failures ?? [];
+  if (explicit.length > 0) return explicit;
+  return overviewFailedGroups.value.map((group) => {
+    const statusText = classStatusText(group.status);
+    return group.reason ? `${group.label}: ${statusText} — ${group.reason}` : `${group.label}: ${statusText}`;
+  });
+});
+const failedClassesExpanded = ref(false);
+
+function classStatusText(status: string | undefined): string {
+  if (status === "refused") return t("platform.graphStatusRefused");
+  if (status === "unavailable") return t("platform.graphStatusUnavailable");
+  return t("platform.graphStatusFailed");
+}
+
+function formatFailedGroupNames(groups: readonly { readonly id: string; readonly label: string }[]): string {
+  return groups.map((group) => group.label || group.id).join(", ");
+}
 
 const activeSelectedNode = computed<PanelObjectValue | null>(() => {
   if (activeMode.value === "overview") {
@@ -1322,8 +1345,10 @@ useMemberOutput("groups", () =>
   overviewGroups.value.map((group) => ({
     id: group.id,
     label: group.label,
-    totalCount: group.totalCount,
+    ...(group.totalCount !== undefined ? { totalCount: group.totalCount } : {}),
     sampleCount: group.sampleCount,
+    ...(group.status !== undefined ? { status: group.status } : {}),
+    ...(group.reason !== undefined ? { reason: group.reason } : {}),
   })),
 );
 useMemberOutput("relationKinds", () => availableRelationKinds.value);
@@ -1369,12 +1394,6 @@ const activeRelationStatuses = computed<readonly PlatformGraphRelationStatus[] |
 
 const relationSummary = computed(() =>
   activeRelationStatuses.value ? summarizeGraphRelations(activeRelationStatuses.value) : null,
-);
-
-const overviewOmittedRelations = computed<readonly PlatformGraphRelationStatus[]>(() =>
-  activeMode.value === "overview"
-    ? overviewRelations.value.filter((entry) => entry.status !== "ok")
-    : [],
 );
 
 const focusedNodeLabel = computed(() => {
@@ -2090,16 +2109,15 @@ async function downloadPng() {
   });
 }
 
-const stopRefresh = panel.instance.onObjectChanged((target) => {
-  if (target === null) reload();
-});
+// The graph reads its own data, and is read again as a shown datum is: when the page is refreshed, when a write concerns
+// the data it reads, and when a write names a node it shows or the type of one (the nodes it shows are a list of them).
+member.data.follow(Object.keys(member.projection.data), reload, (affected) =>
+  [...overviewNodes.value.values(), ...instanceNodes.value.values()].some((node) =>
+    affected.objectTypes.includes(node.className)
+    || affected.objects.some((object) => object.objectType === node.className && object.primaryKey === node.primaryKey)));
 
 onMounted(() => {
   if (rootEl.value) paletteSize.value = readGraphPalette(rootEl.value).length;
-});
-
-onBeforeUnmount(() => {
-  stopRefresh();
 });
 </script>
 
@@ -2163,20 +2181,50 @@ onBeforeUnmount(() => {
       {{ errorMessage }}
     </div>
     <div
+      v-if="activeMode === 'overview' && overviewData?.status === 'READY' && overviewFailedGroups.length > 0 && drawnNodeCount > 0"
+      class="sdk-ontology-graph-notice is-warning sdk-ontology-graph-partial-failure"
+      role="alert"
+      data-graph-state="classes-failed"
+    >
+      <div class="sdk-ontology-graph-partial-failure-head">
+        <span>
+          {{
+            t("platform.graphOverviewClassesFailed", {
+              count: overviewFailedGroups.length,
+              classes: formatFailedGroupNames(overviewFailedGroups),
+            })
+          }}
+        </span>
+        <button
+          type="button"
+          class="sdk-ontology-graph-notice-action"
+          :aria-expanded="failedClassesExpanded"
+          data-graph-action="toggle-failed-classes"
+          @click="failedClassesExpanded = !failedClassesExpanded"
+        >
+          {{
+            failedClassesExpanded
+              ? t("platform.graphOverviewClassesFailedHide")
+              : t("platform.graphOverviewClassesFailedDetails")
+          }}
+        </button>
+      </div>
+      <ul v-if="failedClassesExpanded" class="sdk-ontology-graph-failed-list" data-graph-failed-classes>
+        <li v-for="group in overviewFailedGroups" :key="group.id" class="sdk-ontology-graph-failed-item">
+          <strong>{{ group.label }}</strong>
+          <span v-if="group.label !== group.id" class="sdk-ontology-graph-failed-id">({{ group.id }})</span>
+          <span class="sdk-ontology-graph-failed-status">{{ classStatusText(group.status) }}</span>
+          <span v-if="group.reason" class="sdk-ontology-graph-failed-reason">{{ group.reason }}</span>
+        </li>
+      </ul>
+    </div>
+    <div
       v-if="activeMode === 'overview' && overviewData?.status === 'READY' && overviewEdgesTruncated"
       class="sdk-ontology-graph-notice is-info"
       role="status"
       data-graph-state="edges-truncated"
     >
       {{ t("platform.graphEdgesTruncated") }}
-    </div>
-    <div
-      v-if="activeMode === 'overview' && overviewData?.status === 'READY' && overviewOmittedRelations.length > 0 && !loading && !loadingConnections"
-      class="sdk-ontology-graph-notice is-muted"
-      role="status"
-      data-graph-state="overview-relations-omitted"
-    >
-      {{ t("platform.graphOverviewRelationsOmitted", { count: overviewOmittedRelations.length, relations: formatRelationNames(overviewOmittedRelations) }) }}
     </div>
 
     <template v-if="relationSummary && !loading">
@@ -2231,6 +2279,34 @@ onBeforeUnmount(() => {
         {{ t("platform.graphRefresh") }}
       </el-button>
     </el-empty>
+    <div
+      v-else-if="activeMode === 'overview' && overviewData?.status === 'READY' && overviewFailedGroups.length > 0 && drawnNodeCount === 0"
+      class="sdk-ontology-graph-all-failed"
+      role="alert"
+      data-graph-state="all-classes-failed"
+    >
+      <div class="sdk-ontology-graph-notice is-error sdk-ontology-graph-partial-failure">
+        <div class="sdk-ontology-graph-partial-failure-head">
+          <strong>{{ t("platform.graphOverviewAllClassesFailed", { count: overviewFailedGroups.length }) }}</strong>
+          <button
+            type="button"
+            class="sdk-ontology-graph-notice-action"
+            data-graph-action="refresh"
+            @click="reload"
+          >
+            {{ t("platform.graphRefresh") }}
+          </button>
+        </div>
+        <ul class="sdk-ontology-graph-failed-list" data-graph-failed-classes>
+          <li v-for="group in overviewFailedGroups" :key="group.id" class="sdk-ontology-graph-failed-item">
+            <strong>{{ group.label }}</strong>
+            <span v-if="group.label !== group.id" class="sdk-ontology-graph-failed-id">({{ group.id }})</span>
+            <span class="sdk-ontology-graph-failed-status">{{ classStatusText(group.status) }}</span>
+            <span v-if="group.reason" class="sdk-ontology-graph-failed-reason">{{ group.reason }}</span>
+          </li>
+        </ul>
+      </div>
+    </div>
     <el-empty
       v-else-if="!loading && !forbidden && !errorMessage && drawnNodeCount === 0"
       :description="t('platform.graphEmpty')"
@@ -2554,19 +2630,12 @@ onBeforeUnmount(() => {
           </div>
         </el-popover>
 
-        <button
-          type="button"
+        <GraphRelayoutButton
           class="sdk-ontology-graph-tool"
-          data-graph-action="relayout"
+          :positions="positionsParam.value.value"
           :disabled="loading || rendering || expanding"
-          :title="t('platform.graphRelayout')"
-          :aria-label="t('platform.graphRelayout')"
           @click="relayout"
-        >
-          <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-            <path d="M13.5 8a5.5 5.5 0 1 1-1.3-3.55M13.5 2.5v2.75h-2.75" />
-          </svg>
-        </button>
+        />
 
         <span class="sdk-ontology-graph-tool-sep" aria-hidden="true" />
 
@@ -2818,6 +2887,66 @@ onBeforeUnmount(() => {
 .sdk-ontology-graph-notice.is-muted {
   background: var(--el-fill-color-lighter);
   color: var(--el-text-color-secondary);
+}
+
+.sdk-ontology-graph-partial-failure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+}
+
+.sdk-ontology-graph-partial-failure-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-sm);
+  flex-wrap: wrap;
+}
+
+.sdk-ontology-graph-failed-list {
+  margin: 0;
+  padding-inline-start: 18px;
+  max-height: 140px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sdk-ontology-graph-failed-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.sdk-ontology-graph-failed-id {
+  font-family: var(--font-mono);
+  color: var(--el-text-color-secondary);
+}
+
+.sdk-ontology-graph-failed-status {
+  padding: 0 5px;
+  border-radius: var(--radius-xs, 4px);
+  background: var(--el-color-danger-light-9);
+  color: var(--el-color-danger);
+  font-weight: var(--font-medium, 500);
+}
+
+.sdk-ontology-graph-failed-reason {
+  color: var(--el-text-color-regular);
+}
+
+.sdk-ontology-graph-all-failed {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--spacing-lg);
+}
+
+.sdk-ontology-graph-all-failed > .sdk-ontology-graph-notice {
+  width: min(640px, 100%);
 }
 
 .sdk-ontology-graph-skeleton {

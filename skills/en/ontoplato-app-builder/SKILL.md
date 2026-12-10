@@ -23,17 +23,20 @@ Build an application in three stages:
 | Area | Skill |
 | --- | --- |
 | Build ontology, mappings, and import business/test data | `ontoplato-model-builder` |
-| Author Actions or MetricViews | `ontoplato-capability-builder` (or this skill's [GUIDE.md](GUIDE.md): `action save` → `action trial` → `action publish` and `metric-view generate`) |
+| Author Actions, MetricViews, and Functions | `ontoplato-capability-builder` (this skill's matching script commands are in [GUIDE.md](GUIDE.md#discover-and-save-business-capabilities)) |
 | Build and publish multi-step business workflows and triggers | `ontoplato-workflow-admin` |
-| Set up organizations, roles, and menu/API/row/column permissions | `ontoplato-permission` |
+| Set up organizations, roles, and entry, object, API, and row/column permissions | `ontoplato-permission` |
 | Data analysis, delegated retrieval, and agent configuration | `ontoplato-analyst`, `ontoplato-agent-builder` |
 
 ## Publishing and synchronization
 
-Full applications (containing `application.json`) **cannot** be published via CLI `panel register`—running `panel register` on a full application directory is rejected by design (`panel register` is only for legacy single-panel material directories). Full application publication always requires human confirmation on the Application Builder page:
+Inside the platform, each conversation commits its own source changes:
 
-- **In-platform runs**: changes in `work/` are automatically recorded as source commits. Select that commit in Application Builder and use the page's registered **Preview**, **Publish**, and **Sync** operations to validate and release (see [Check, preview, and publish](references/panel-authoring/recipes/register-and-open.md) and [GUIDE.md](GUIDE.md#check-preview-and-publish)). Under standard §2.4.2, an agent may request Publish or Sync and the page submits after user confirmation; always use this flow when updating a published application.
-- **External runs**: completing discovery (`panel type`), scaffolding (`panel scaffold`), and zero-error validation (`panel check`) completes the external CLI portion of this skill; hand the validated application source directory back to the Application Builder page (import/sync to a workspace) for human preview and confirmation—**never attempt to bypass UI publish confirmation**.
+- **When to commit**: commit after finishing a complete change and passing checks such as `panel check`.
+- **How to commit**: call `commit_files` with only the files you changed (created, modified, or deleted) and a clear commit message.
+- **Commit before publishing**: publishing includes only committed content; uncommitted changes are not published.
+
+A full application (with `application.json`) is published only through Application Builder and needs the user's agreement: inside the platform the user clicks the page's **Publish**, or the agent requests that operation after the user agrees in the conversation (confirmed in the conversation by default, without confirmation in full-auto sessions); outside the platform `panel register <app dir>` hands it to Application Builder to publish. Steps: [GUIDE.md Check, preview, and publish](GUIDE.md#check-preview-and-publish).
 
 ## Essential commands
 
@@ -79,11 +82,11 @@ Start here: pick the row for your task and read only that recipe or component pa
 | Select a child record or browse files, text, and annotated code | [Child records](references/panel-authoring/recipes/child-records.md) · `sdk read docs/components/ObjectTree.md` · `ObjectTextReader.md` · `AnnotatedCode.md` |
 | Place the official `AgentChat` or a conversation entry on a page; customize with CSS and slots | [Conversation entries](references/panel-authoring/recipes/conversation-entries.md) · `sdk read docs/components/ConversationEntry.md` · `sdk read docs/components/AgentChat.md` |
 | Offer PDF, dashboard, PPT, or another follow-up action from a completed reply | Set `AgentChat` `config.resultActions: true`, or call `component.requestArtifactAction(message)` on the projection ref; omit `#artifact-actions` to keep host defaults · [Conversation result actions](references/panel-authoring/recipes/conversation-workbench.md#conversation-result-actions) |
-| Compose a conversation workbench with agent/task navigation, `AgentPicker`, or artifact preview | [Conversation workbench](references/panel-authoring/recipes/conversation-workbench.md) · [Selected agent read-only display](GUIDE.md#panels-and-application-uses) · `sdk read docs/components/AgentArtifactPreview.md` |
+| Compose a conversation workbench with agent/task navigation, `AgentPicker`, or artifact preview | [Conversation workbench](references/panel-authoring/recipes/conversation-workbench.md) · `sdk read docs/components/AgentArtifactPreview.md` |
 | Handle narrow containers, availability gating, and compact slot projections | [Availability & narrow containers](references/panel-authoring/recipes/availability-and-narrow-containers.md) |
 | Run `panel check` offline against an installed SDK release | [Offline check & SDK docs](references/panel-authoring/recipes/offline-check-and-sdk-docs.md) |
+| Declare application entries, menu placement, and who may enter | [Application source](GUIDE.md#application-source) |
 | Check, preview, and publish application source | [Check, preview, and publish](references/panel-authoring/recipes/register-and-open.md) · [Application source](GUIDE.md#application-source) |
-| Debug a blank panel, empty list, or form that will not fill or save | [Troubleshooting](references/panel-authoring/recipes/troubleshooting.md) |
 | Understand what the page assistant receives and verify assistant control | [Assistant context](references/panel-authoring/recipes/assistant-context.md) · [Runtime hooks](references/panel-authoring/RUNTIME.md) |
 | Author customer Actions / MetricViews, full CLI contract, or management page recipes | [Technical guide](GUIDE.md) · [Management page recipes](references/management-pages.md) · [Full standard](references/standard.md) |
 
@@ -95,8 +98,8 @@ Start here: pick the row for your task and read only that recipe or component pa
 2. **Reads through projections, writes through declared operations.** Never render raw ontology records in panel HTML or call business APIs. Use `<sdk-button>` for local UI actions only; every business write invokes a declared member operation, every inline `ObjectForm` must bind an operation or have its draft referenced via `draft`/`operationDrafts`, and post-action updates/navigation rely strictly on the operation outcome (never inferred from list changes).
 3. **No business calculations or judgments in panels or components.** Calculations, metrics, and thresholds belong in MetricViews, Actions, or platform built-in reads. Use `usePanelOutput` / `usePanelOutputs` only for wiring, visibility/equality/zero checks, or text-only slots; never present loaded row counts as a paged `total`.
 4. **No automatic writes on display.** Writes occur only on explicit user action or an explicit agent `page_action`.
-5. **Reuse first, CSS for appearance, `config` for behavior and data.** Follow the [component and asset reuse order](references/panel-authoring/recipes/component-vs-panel-responsibility.md#component-and-asset-reuse-order-authoritative-rule); give every `ObjectList` column an explicit `labelKey` in `content.messages`.
+5. **Reuse first, CSS for appearance, `config` for behavior and data.** Follow the [component and asset reuse order](references/panel-authoring/recipes/component-vs-panel-responsibility.md#component-and-asset-reuse-order-authoritative-rule); `ObjectList` column labels default to the ontology display names; set `labelKey` (with entries in `content.messages`) only to rename a column.
 6. **Public state, `deepLink`, and human-only operations.** Follow the [public state and `deepLink` rules](references/panel-authoring/recipes/url-parameters.md#public-state-and-deeplink-rules-authoritative-rule) to separate view-restoration state from dialog/edit state. Under standard §2.4.2, only the human chooses local files to upload and enters/receives secrets.
 7. **Custom component contract.** Domain components never call business APIs directly and must clearly declare `meaning`, data ports, config, inputs, outputs, and operations.
 
-Read [Application design](references/application-design.md) before designing or polishing a panel. For delegated retrieval, use `ontoplato-analyst` and follow [Agent delegation](GUIDE.md#agent-delegation). When an Action starts or advances a Praxis workflow, use the `query_runtime` `praxis_*` helpers with platform-injected `ONTOMATO_PRAXIS_URL` and `ONTOMATO_CALLER_TK` (never declare the caller token as an Action parameter, print it, or expose it in a panel), and read `references/praxis-helpers.md` in `ontoplato-workflow-admin` before writing the Action (the runtime's `helpers` output remains authoritative for exact signatures).
+Read [Application design](references/application-design.md) before designing or polishing a panel. For delegated retrieval, use `ontoplato-analyst` and follow [Agent delegation](GUIDE.md#agent-delegation).

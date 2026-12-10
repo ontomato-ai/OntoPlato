@@ -60,7 +60,7 @@ function workspaceFixture(t) {
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const root = join(dir, "ontoplato");
   repository(root, "ontoplato");
-  json(join(root, "apps/workbench/package.json"), { name: "@enterprise/workbench" });
+  json(join(root, "apps/workbench/package.json"), { name: "@ontomato/workbench" });
   json(join(root, "packages/core/package.json"), { name: "@ontomato/core" });
   text(join(root, "src/index.ts"), "export {};\n");
   text(join(root, ".env"), "SECRET=1\n");
@@ -92,7 +92,7 @@ test("collects only package metadata from the Git root", (t) => {
   for (const absent of ["node_modules", ".build", "src", ".env", ".npmrc"])
     assert.equal(existsSync(join(destination, "sources", absent)), false, absent);
   assert.equal(record.appImporter, "apps/workbench");
-  assert.equal(record.application, "@enterprise/workbench");
+  assert.equal(record.application, "@ontomato/workbench");
 });
 
 test("records content hashes for tracked and untracked metadata", (t) => {
@@ -109,7 +109,7 @@ test("records content hashes for tracked and untracked metadata", (t) => {
     digest(join(fixture.root, "pnpm-lock.yaml")),
   );
   assert.deepEqual(JSON.parse(readFileSync(join(destination, "inputs.json"), "utf8")), record);
-  assert.equal(record.application, "@enterprise/workbench");
+  assert.equal(record.application, "@ontomato/workbench");
 });
 
 test("source edits and commits preserve dependency inputs", (t) => {
@@ -130,7 +130,7 @@ test("build context reuses install metadata for test script edits and keeps comp
     scripts: { test: "node --test first.test.mjs" },
   };
   const hookManifest = {
-    name: "@enterprise/workbench",
+    name: "@ontomato/workbench",
     scripts: { prepare: "pnpm run generate", generate: "node -e 'process.exit(0)'" },
   };
   json(join(fixture.root, "apps/workbench/package.json"), hookManifest);
@@ -166,7 +166,7 @@ test("copies the current bytes of modified dependency metadata", (t) => {
   const destination = join(fixture.dir, "context");
   const record = collect(fixture.root, destination);
 
-  assert.equal(record.application, "@enterprise/workbench");
+  assert.equal(record.application, "@ontomato/workbench");
   assert.deepEqual(
     readFileSync(join(destination, "sources/pnpm-lock.yaml")),
     readFileSync(join(fixture.root, "pnpm-lock.yaml")),
@@ -352,9 +352,13 @@ test("workspaceOwners derives transitive workspace dependencies and scopes insta
     dependencies: { "@ontomato/shared": "workspace:*" },
   });
   text(join(root, "packages/contracts/src/index.ts"), "export const contracts = 1;\n");
+  text(join(root, "packages/contracts/src/index.node-test.ts"), "export const t = 1;\n");
+  text(join(root, "packages/contracts/src/index.spec.ts"), "export const s = 1;\n");
+  text(join(root, "packages/contracts/gateway/test_helper.py"), "assert True\n");
+  text(join(root, "apps/praxis/test/server.test.ts"), "export const pt = 1;\n");
   json(join(root, "packages/shared/package.json"), { name: "@ontomato/shared" });
   text(join(root, "packages/shared/src/index.ts"), "export const shared = 1;\n");
-  json(join(root, "apps/workbench/package.json"), { name: "@enterprise/workbench" });
+  json(join(root, "apps/workbench/package.json"), { name: "@ontomato/workbench" });
   text(join(root, "apps/workbench/src/index.ts"), "export const workbench = 1;\n");
   commit(root, "owners fixture");
 
@@ -369,6 +373,10 @@ test("workspaceOwners derives transitive workspace dependencies and scopes insta
   copyWorkspaceWithInstallMetadata(root, context, record, owners);
   assert.equal(existsSync(join(context, "workspace/apps/praxis/src/index.ts")), true);
   assert.equal(existsSync(join(context, "workspace/packages/contracts/src/index.ts")), true);
+  assert.equal(existsSync(join(context, "workspace/packages/contracts/src/index.node-test.ts")), false);
+  assert.equal(existsSync(join(context, "workspace/packages/contracts/src/index.spec.ts")), false);
+  assert.equal(existsSync(join(context, "workspace/packages/contracts/gateway/test_helper.py")), false);
+  assert.equal(existsSync(join(context, "workspace/apps/praxis/test/server.test.ts")), false);
   assert.equal(existsSync(join(context, "workspace/packages/shared/src/index.ts")), true);
   assert.equal(existsSync(join(context, "workspace/apps/workbench/package.json")), true);
   assert.equal(existsSync(join(context, "workspace/apps/workbench/src/index.ts")), false);

@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { runtimeSkillKey, type RuntimeSkillSelection } from "@ontomato/contracts/agent-runtime-skills";
-import { installContentLayout } from "../../content/layout";
+import { overrideContentPaths } from "../../content/layout";
 import { SkillScanner } from "../../core/skills/discovery/scanner";
 import { readSkillPackage } from "../../core/skills/package";
 import type { QueryableClient } from "../../infrastructure/postgres-migrations/helpers";
@@ -217,7 +217,7 @@ describe("runOfflineAgentsAndSkillsUpgrade", () => {
       "---\nname: ontoplato-query\ndescription: Query ontology\n---\n# Query\nBody\n",
     );
 
-    installContentLayout({
+    overrideContentPaths({
       runtimeRoot: tempRoot,
       prompts: [{ from: promptsRoot, to: "." }],
       skillsRoot: publicSkills,

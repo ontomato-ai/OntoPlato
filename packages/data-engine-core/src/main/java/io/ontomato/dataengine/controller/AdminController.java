@@ -18,6 +18,7 @@ import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.agent.PendingKnowledgeService;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess;
 import io.ontomato.dataengine.service.authorization.ManagementOperations;
+import io.ontomato.dataengine.util.DslUtil;
 import io.ontomato.dataengine.util.SystemUtils;
 
 import lombok.extern.slf4j.Slf4j;
@@ -38,7 +39,7 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.OntologyModelService;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
 import io.ontomato.dataengine.config.ControllerConst;
@@ -69,7 +70,7 @@ public class AdminController {
 	private KnowledgeService knowledgeService;
 
 	@Autowired
-	private IdentityService identityService;
+	private SaTokenIdentityService identityService;
 
 	@Autowired
 	private LangService langService;
@@ -247,6 +248,7 @@ public class AdminController {
 					var definition = new JSONObject(classes.getJSONObject(i));
 					definition.put("displayLabel", OntologyModelService.objectTypeLabel(
 							definition.getString("className"), definition.getString("showName")));
+					definition.put("primaryKeyField", DslUtil.getPrimaryKey(definition));
 					labelledClasses.add(definition);
 				}
 				metadata.put("classDef", labelledClasses);

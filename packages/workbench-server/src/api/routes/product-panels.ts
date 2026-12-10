@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import {
   cancelPanelOperationIntentRequestSchema, createPanelHumanOperationIntentRequestSchema, dispatchPanelHumanOperationIntentRequestSchema,
   inspectPanelOperationImpactRequestSchema, localPanelConfirmationRequestSchema, panelHumanOperationDispatchResponseSchema, panelHumanOperationIntentParamsSchema,
-  panelOperationDescriptorResponseSchema, panelOperationRefSchema, panelUseRefSchema,
+  panelOperationDescriptorResponseSchema, panelOperationRefSchema, panelQuestionDispatchResponseSchema, panelUseRefSchema,
   panelUploadRequestSchema, readPanelOperationRequestSchema, readPanelOperationResponseSchema, updatePanelOperationSettingsRequestSchema,
 } from "@ontomato/contracts/panel-agent";
 import { PANEL_UPLOAD_MAX_BYTES, PANEL_UPLOADS_PATH, panelUploadReceiptSchema } from "@ontomato/contracts/panel-upload";
@@ -15,7 +15,7 @@ import {
 } from "@ontomato/contracts/panel-host";
 import {
   cancelHumanPanelOperation, cancelPendingAgentPageQuestion, claimPendingLocalConfirmation,
-  dispatchHumanPanelOperation, inspectPanelOperationImpact, ownPanelSettings, prepareHumanPanelOperation,
+  dispatchHumanPanelOperation, dispatchPendingAgentPageQuestion, inspectPanelOperationImpact, ownPanelSettings, prepareHumanPanelOperation,
   projectPanelOperationIntent, readPanelOperation, readPanelOperationDescriptor, registerPendingLocalConfirmation, stagePanelUpload,
 } from "../../services/product-panels/operations";
 import { panelOperationStore } from "../../services/product-panels/operation-store";
@@ -40,10 +40,10 @@ import { mountProductCatalog } from "./product-catalog";
 import { mountPanelPersonalState } from "./panel-personal-state";
 import { context, wrap } from "../utils/agent-host";
 import { parseRegistration } from "../utils/registration";
-import { getApiKeyFromRequest, getLocaleFromRequest, getTokenFromRequest } from "../utils/request";
+import { getApiKeyFromRequest, getLocaleFromRequest, getTokenFromRequest } from "../../utils/request";
 import { buildAttachmentContentDisposition } from "../utils/http";
 import { platformService } from "../middleware/platform-service";
-import { workbenchIdentity } from "../../identity/installed";
+import { authenticate } from "../../identity";
 import {
   readCurrentPanelRecord, readCurrentProjectionRecord, saveCurrentPanel, saveCurrentProjection,
   validateApplicationPanelReferences,
@@ -250,7 +250,7 @@ productProjectionsRouter.put("/:id", wrap(async (req, res) => {
 export const productPanelsInternalRouter = Router();
 productPanelsInternalRouter.use(platformService);
 productPanelsInternalRouter.post("/validate-references",
-  (req, res, next) => req.body?.kind === "icon" ? next() : workbenchIdentity().authenticate(req, res, next),
+  (req, res, next) => req.body?.kind === "icon" ? next() : authenticate(req, res, next),
   wrap(async (req, res) => {
     if (req.body?.kind === "icon") {
       parseRegistration(applicationIconValidationRequestSchema, req.body, "Application icon");
@@ -359,7 +359,7 @@ panelOperationsRouter.get("/panel-operation-intents/:intentId", wrap(async (req,
   const { owner, credentials } = context(req);
   const { intentId } = panelHumanOperationIntentParamsSchema.parse(req.params);
   const scope = "source" in req.query
-    ? dispatchPanelHumanOperationIntentRequestSchema.required().parse({
+    ? dispatchPanelHumanOperationIntentRequestSchema.pick({ source: true }).required().parse({
       ...req.query, source: parseOperationQueryJson(req.query.source, "candidate source"),
     }).source
     : Object.keys(req.query).length ? panelUseRefSchema.parse(req.query) : undefined;
@@ -368,9 +368,9 @@ panelOperationsRouter.get("/panel-operation-intents/:intentId", wrap(async (req,
 panelOperationsRouter.post("/panel-operations/intents/:intentId/dispatch", wrap(async (req, res) => {
   const { owner, credentials } = context(req);
   const { intentId } = panelHumanOperationIntentParamsSchema.parse(req.params);
-  const { source } = dispatchPanelHumanOperationIntentRequestSchema.parse(req.body);
+  const { source, option } = dispatchPanelHumanOperationIntentRequestSchema.parse(req.body);
   res.set("Cache-Control", "no-store").json(panelHumanOperationDispatchResponseSchema.parse(
-    await dispatchHumanPanelOperation(owner, credentials, intentId, source),
+    await dispatchHumanPanelOperation(owner, credentials, intentId, source, option),
   ));
 }));
 panelOperationsRouter.post("/panel-operations/intents/:intentId/cancel", wrap(async (req, res) => {
@@ -379,11 +379,18 @@ panelOperationsRouter.post("/panel-operations/intents/:intentId/cancel", wrap(as
   const reason = cancelPanelOperationIntentRequestSchema.parse(req.body);
   res.json(await cancelHumanPanelOperation(owner, intentId, reason));
 }));
+panelOperationsRouter.post("/panel-operations/questions/:questionId/dispatch", wrap(async (req, res) => {
+  const { owner, credentials } = context(req);
+  const questionId = z.string().uuid().parse(req.params.questionId);
+  res.set("Cache-Control", "no-store").json(panelQuestionDispatchResponseSchema.parse(
+    await dispatchPendingAgentPageQuestion(owner, credentials, questionId),
+  ));
+}));
 panelOperationsRouter.post("/panel-operations/questions/:questionId/cancel-if-pending", wrap(async (req, res) => {
-  const { owner } = context(req);
+  const { owner, credentials } = context(req);
   const questionId = z.string().uuid().parse(req.params.questionId);
   const reason = cancelPanelOperationIntentRequestSchema.parse(req.body);
-  res.json(await cancelPendingAgentPageQuestion(owner, questionId, reason));
+  res.json(await cancelPendingAgentPageQuestion(owner, credentials, questionId, reason));
 }));
 panelOperationsRouter.post("/panel-operations/local-confirmations", wrap(async (req, res) => {
   const { owner, credentials } = context(req);
@@ -397,7 +404,7 @@ panelOperationsRouter.post("/panel-operations/local-confirmations", wrap(async (
   }
   const preview = run.channel.authority.executionKind === "preview";
   if (preview && (!isLivePresentationEligibleRun({
-    host: "workbench", owner, runId: input.agentRun.runId, sessionId: run.sessionId, channel: run.channel,
+    host: "workbench", owner, sessionId: run.sessionId, channel: run.channel,
   }) || !hasActivePresentationForRun("workbench", owner, input.agentRun.runId))) {
     throw new HttpError(422, PREVIEW_WRITE_MESSAGE, PREVIEW_WRITE_FORBIDDEN);
   }
@@ -417,7 +424,7 @@ panelOperationsRouter.post("/panel-operations/local-confirmations", wrap(async (
       source: { session: { providerId: run.channel.agent.providerId, sessionId: run.sessionId }, runId: input.agentRun.runId },
       ...questionPrompt,
     }, questionId);
-    registerPendingLocalConfirmation(owner, questionId, intentId);
+    registerPendingLocalConfirmation(owner, questionId, intentId, root.sessionId);
   }
   res.json({ intentId, questionId, autoMode, label: input.operationLabel });
 }));

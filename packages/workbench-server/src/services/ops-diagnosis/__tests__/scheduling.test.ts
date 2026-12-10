@@ -13,13 +13,12 @@ const mocks = vi.hoisted(() => ({
 const diagnosisId = "64348621-8f48-4734-b498-a265598c19f0";
 vi.mock("../../assistant/service", () => ({ assistantService: { create: mocks.create, send: mocks.run } }));
 vi.mock("../../assistant/store", () => ({ assistantStore: { opsDiagnosis: mocks.opsDiagnosis } }));
-vi.mock("../service", () => ({ diagnosisService: { create: vi.fn(), send: vi.fn() } }));
 vi.mock("../../assistant/authorization", () => ({ agentAllowed: mocks.grantAllowed }));
 vi.mock("../../scheduling/conversation", () => ({ scheduledConversationStatus: mocks.status }));
 vi.mock("../../../platform/diagnosis/autotest/runner/run-controller", () => ({ getActiveRun: mocks.active, isRunActive: mocks.busy, startRun: mocks.start }));
 vi.mock("../../../platform/diagnosis/autotest/results/store", () => ({ loadRunMeta: mocks.meta, scheduledRunSource: mocks.source }));
 vi.mock("../../../platform/diagnosis/autotest/cases/repository", () => ({ listCaseSets: mocks.cases }));
-vi.mock("../../../identity/installed", () => ({ workbenchIdentity: () => ({ resolveAutotestActor: mocks.actor }) }));
+vi.mock("../../../identity", () => ({ resolveAutotestActor: mocks.actor }));
 vi.mock("../../../identity/management", () => ({ assertManagement: mocks.management }));
 const owner={ userId:"alice", domainId:"sales" }, context={owner,credentials:{apiKey:"internal",locale:"zh-CN"}};
 function input():PlatformScheduleExecutionRequest {
@@ -119,4 +118,15 @@ it("blocks scheduled inspection when diagnosis use grant is missing", async () =
   await expect(application.validate(request,context)).rejects.toMatchObject({status:422});
   await expect(application.start(request,context)).rejects.toMatchObject({status:422});
   expect(mocks.create).not.toHaveBeenCalled();
+});
+it("reads scheduled inspection status only from the unified assistant host", async () => {
+  const request = inspectionInput();
+  const sessionId = randomUUID();
+  mocks.status.mockResolvedValue({ status: "succeeded", summary: "ok", resultLink: { appId: "operations", path: `/ops/diagnosis?frame.sessionId=${sessionId}` } });
+  const result = await application.status({ taskId: request.taskId, runId: request.runId, owner, handle: { sessionId } });
+  expect(result).toMatchObject({ status: "succeeded" });
+  expect(mocks.status).toHaveBeenCalledTimes(1);
+  mocks.status.mockRejectedValueOnce(new HttpError(404, "Conversation not found", "NOT_FOUND"));
+  await expect(application.status({ taskId: request.taskId, runId: request.runId, owner, handle: { sessionId } }))
+    .rejects.toMatchObject({ status: 404 });
 });

@@ -160,6 +160,8 @@ export const panelHumanOperationIntentParamsSchema = z.object({ intentId: runtim
 /** The host dispatches the stored call by intent ID from its current candidate when applicable. */
 export const dispatchPanelHumanOperationIntentRequestSchema = z.object({
   source: panelCandidateOperationSourceSchema.optional(),
+  /** The person's answer to the confirmation's option; left out, the option keeps its starting value. */
+  option: z.boolean().optional(),
 }).strict();
 
 const rejectedFormFields = {
@@ -320,6 +322,11 @@ const humanIntentFactsSchema = commonIntentFactsSchema.extend({
   ]),
   /** The host reads the frozen decision and names from Node for the same request. */
   confirmation: panelHumanOperationConfirmationSchema,
+  /**
+   * Owner facts a single call's confirmation was decided on, kept off the preparation and handed back to the owner when
+   * it executes, so it can refuse instead of acting on facts that changed after the person confirmed.
+   */
+  basis: runtimeJsonValueSchema.optional(),
   /** Set when an unexecuted confirmation is cancelled or invalidated because page/form state changed. */
   invalidated: z.object({ code: key, message: z.string() }).strict().optional(),
 });
@@ -380,6 +387,21 @@ export const panelHumanOperationDispatchResponseSchema = z.discriminatedUnion("k
   dispatchedResponseSchema, notDispatchedResponseSchema,
 ]);
 export type PanelHumanOperationDispatchResponse = z.infer<typeof panelHumanOperationDispatchResponseSchema>;
+
+export const panelQuestionDispatchResponseSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("not-panel-operation") }).strict(),
+  z.object({
+    kind: z.literal("already-settled"),
+    intentId: runtimeIdSchema,
+    code: key,
+    message: z.string(),
+  }).strict(),
+  z.object({
+    kind: z.literal("dispatched"),
+    response: panelHumanOperationDispatchResponseSchema,
+  }).strict(),
+]);
+export type PanelQuestionDispatchResponse = z.infer<typeof panelQuestionDispatchResponseSchema>;
 
 /** A person's decision about a prepared write, with the dispatch receipt when it proceeds. */
 export const panelOperationConfirmationResultSchema = z.discriminatedUnion("decision", [

@@ -1,7 +1,9 @@
 package io.ontomato.dataengine.controller;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -19,10 +21,10 @@ import io.ontomato.dataengine.service.ActionService;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
-import io.ontomato.dataengine.service.CapabilityGrantQuery;
-import io.ontomato.dataengine.service.PlatformAccessQuery;
+import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantQuery;
+import io.ontomato.dataengine.service.sys.impl.MemberPlatformAccessQuery;
 import io.ontomato.dataengine.service.QueryAccessService;
-import io.ontomato.dataengine.service.SubjectDirectory;
+import io.ontomato.dataengine.service.sys.impl.MemberSubjectDirectory;
 import io.ontomato.dataengine.service.WorkflowService;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.CredentialLimit;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
@@ -44,9 +46,9 @@ import org.springframework.web.server.ResponseStatusException;
 
 class WorkflowCountBoundaryTest {
     private final WorkflowService workflows = mock(WorkflowService.class);
-    private final SubjectDirectory subjects = mock(SubjectDirectory.class);
-    private final PlatformAccessQuery access = mock(PlatformAccessQuery.class);
-    private final CapabilityGrantQuery grants = mock(CapabilityGrantQuery.class);
+    private final MemberSubjectDirectory subjects = mock(MemberSubjectDirectory.class);
+    private final MemberPlatformAccessQuery access = mock(MemberPlatformAccessQuery.class);
+    private final MemberCapabilityGrantQuery grants = mock(MemberCapabilityGrantQuery.class);
     private final ActionService actions = mock(ActionService.class);
     private final WorkflowDao workflowDao = mock(WorkflowDao.class);
     private final ManagementRequestAccess management = mock(ManagementRequestAccess.class);
@@ -58,7 +60,7 @@ class WorkflowCountBoundaryTest {
         when(workflows.count("wf", "ACTIVE", "domain")).thenReturn(1L);
         when(subjects.countInDomain("domain")).thenReturn(4L);
         when(access.countRolesInDomain("domain")).thenReturn(5L);
-        when(grants.countRolesInDomain("domain")).thenReturn(new CapabilityGrantQuery.RoleCounts(3, 2));
+        when(grants.countRolesInDomain("domain")).thenReturn(new MemberCapabilityGrantQuery.RoleCounts(3, 2));
         var user = new QueryAccessService.GrantUser("member", "domain");
         when(management.require("workflow.grants.read")).thenReturn(user);
 
@@ -119,9 +121,9 @@ class WorkflowCountBoundaryTest {
         clearInvocations(management, workflows);
         doNothing().when(management).require(subject, WorkflowController.READ);
         doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN)).when(management).require(subject, GovernanceDirectoryController.ROLES_READ);
-        var step = new CapabilityGrantQuery.WorkflowStepLink("role-1", null, "wf-1", 2, "3", GrantScope.ALL);
-        var outgoing = new CapabilityGrantQuery.WorkflowStepLinks(List.of(step), List.of(workflow));
-        var incoming = new CapabilityGrantQuery.WorkflowStepLinks(List.of(step), List.of());
+        var step = new MemberCapabilityGrantQuery.WorkflowStepLink("role-1", null, "wf-1", 2, "3", GrantScope.ALL);
+        var outgoing = new MemberCapabilityGrantQuery.WorkflowStepLinks(List.of(step), List.of(workflow));
+        var incoming = new MemberCapabilityGrantQuery.WorkflowStepLinks(List.of(step), List.of());
         when(grants.workflowStepLinks("domain", "role-1", true)).thenReturn(outgoing);
         when(grants.workflowStepLinks("domain", "wf-1", false)).thenReturn(incoming);
         assertEquals(outgoing, edge.read(subject, params));
@@ -143,7 +145,7 @@ class WorkflowCountBoundaryTest {
 
         assertThrows(ResponseStatusException.class, () -> read.handler().read(subject, Map.of()));
         verifyNoInteractions(subjects);
-        var member = new SubjectDirectory.MemberIdentity("m", "member", "Member");
+        var member = new MemberSubjectDirectory.MemberIdentity("m", "member", "Member");
         when(subjects.memberIdentitiesInDomain("domain")).thenReturn(List.of(member));
         assertEquals(List.of(member), read.handler().read(subject, Map.of("domainId", "outside")));
         verify(subjects).memberIdentitiesInDomain("domain");
@@ -171,9 +173,9 @@ class WorkflowCountBoundaryTest {
         var subject = new SubjectContext(new VerifiedIdentity("domain", "member", CredentialLimit.UNRESTRICTED),
                 null, Map.of(), Set.of(), Set.of());
         when(access.rolesInDomain("domain"))
-                .thenReturn(List.of(new PlatformAccessQuery.RoleAccess("current-role", "Reviewer", Set.of("unused"), true, true)));
+                .thenReturn(List.of(new MemberPlatformAccessQuery.RoleAccess("current-role", "Reviewer", Set.of("unused"), true, true)));
         when(grants.grantsInDomain("domain")).thenReturn(List.of(
-                new CapabilityGrantQuery.Grant("deleted-role", null, "ACTION", "action", null,
+                new MemberCapabilityGrantQuery.Grant("deleted-role", null, "ACTION", "action", null,
                         "workflow", "1", 1, null, false)));
         var controller = controller();
         var parameters = Map.<String, Object>of("domainId", "outside");
@@ -222,10 +224,10 @@ class WorkflowCountBoundaryTest {
         workflow.setSteps(List.of(step));
         when(workflows.queryById("wf", "domain")).thenReturn(workflow);
         when(grants.grantsInDomain("domain")).thenReturn(List.of(
-                new CapabilityGrantQuery.Grant("r", "buyer", "ACTION", "purchase", null, "wf", "1", 1, GrantScope.ALL, true),
-                new CapabilityGrantQuery.Grant("r", "buyer", "ACTION", "archive", null, "wf", "0", 2, GrantScope.ALL, false),
-                new CapabilityGrantQuery.Grant("r2", "direct", "ACTION", "purchase", null, null, null, null, GrantScope.ALL, true),
-                new CapabilityGrantQuery.Grant("r3", "other", "ACTION", "archive", null, "other", "0", 2, GrantScope.ALL, true)));
+                new MemberCapabilityGrantQuery.Grant("r", "buyer", "ACTION", "purchase", null, "wf", "1", 1, GrantScope.ALL, true),
+                new MemberCapabilityGrantQuery.Grant("r", "buyer", "ACTION", "archive", null, "wf", "0", 2, GrantScope.ALL, false),
+                new MemberCapabilityGrantQuery.Grant("r2", "direct", "ACTION", "purchase", null, null, null, null, GrantScope.ALL, true),
+                new MemberCapabilityGrantQuery.Grant("r3", "other", "ACTION", "archive", null, "other", "0", 2, GrantScope.ALL, true)));
 
         var controller = controller();
         LangService labels = (locale, key) -> key.substring("panels.workflow.".length());
@@ -277,6 +279,8 @@ class WorkflowCountBoundaryTest {
         assertEquals(list.get(1), row);
         var fields = row.getJSONObject("fields");
         assertEquals(List.of("status.ACTIVE", "status.DRAFT"), fields.get("statusBadges"));
+        assertTrue(fields.getBooleanValue("showDraft"));
+        assertTrue(fields.getBooleanValue("canViewPublished"));
         assertEquals("grantsUnavailable", fields.get("grantsSummary"));
 
         var handler = (WorkbenchPanelRead.RowOperationsHandler) controller.workflowPanelQuery().handler();
@@ -310,12 +314,65 @@ class WorkflowCountBoundaryTest {
         verifyNoInteractions(grants, subjects);
     }
 
+    @Test
+    void publishedGraphReadsTheFrozenRevisionWhileDraftReadsTheEditableRow() {
+        var controller = controller();
+        var subject = new SubjectContext(new VerifiedIdentity("domain", "member", CredentialLimit.UNRESTRICTED),
+                null, Map.of(), Set.of(), Set.of());
+        var editable = workflow("revisable", "ACTIVE", true);
+        editable.setDefinition(JSONObject.of("schema", "ontomato.workflow.v2", "startNode", "draft-start",
+                "nodes", new JSONArray(), "transitions", new JSONArray()));
+        var published = workflow("revisable", "ACTIVE", false);
+        published.setDefinition(JSONObject.of("schema", "ontomato.workflow.v2", "startNode", "published-start",
+                "nodes", new JSONArray(), "transitions", new JSONArray()));
+        when(workflows.queryById("revisable", "domain")).thenReturn(editable);
+        when(workflows.queryRevisionById("revisable", "domain")).thenReturn(published);
+
+        var handler = controller.workflowPanelGraph().handler();
+        var draft = (JSONObject) handler.read(subject, Map.of("primaryKey", "revisable", "revision", "draft"));
+        var frozen = (JSONObject) handler.read(subject, Map.of("primaryKey", "revisable", "revision", "published"));
+
+        assertEquals("draft", draft.getJSONObject("fields").getString("viewRevision"));
+        assertEquals("draft-start", draft.getJSONObject("fields").getJSONObject("graph")
+                .getJSONObject("value").getString("startNode"));
+        assertEquals("published", frozen.getJSONObject("fields").getString("viewRevision"));
+        assertEquals("published-start", frozen.getJSONObject("fields").getJSONObject("graph")
+                .getJSONObject("value").getString("startNode"));
+        assertThrows(OwnerRefusal.class, () -> {
+            when(workflows.queryRevisionById("missing", "domain")).thenReturn(null);
+            handler.read(subject, Map.of("primaryKey", "missing", "revision", "published"));
+        });
+    }
+
+    @Test
+    void graphOmitsNullOptionalFieldsSoPanelRecordValidationSucceeds() {
+        var controller = controller();
+        var subject = new SubjectContext(new VerifiedIdentity("domain", "member", CredentialLimit.UNRESTRICTED),
+                null, Map.of(), Set.of(), Set.of());
+        var published = workflow("episteme-ingest", "ACTIVE", false);
+        published.setDescription(null);
+        published.setDefinition(null);
+        when(workflows.queryRevisionById("episteme-ingest", "domain")).thenReturn(published);
+
+        var handler = controller.workflowPanelGraph().handler();
+        var record = (JSONObject) handler.read(subject, Map.of("primaryKey", "episteme-ingest", "revision", "published"));
+        var fields = record.getJSONObject("fields");
+
+        assertFalse(fields.containsKey("viewDescription"));
+        assertTrue(fields.values().stream().noneMatch(java.util.Objects::isNull));
+        assertEquals("published", fields.getString("viewRevision"));
+        assertEquals("ACTIVE", fields.getString("viewStatus"));
+        assertEquals(2, fields.getInteger("viewVersion"));
+        assertTrue(fields.getJSONObject("graph").getJSONObject("value").getJSONArray("nodes").isEmpty());
+    }
+
     private static Workflow workflow(String id, String status, boolean hasDraft) {
         var workflow = new Workflow();
         workflow.setId(id);
         workflow.setName(id);
         workflow.setStatus(status);
         workflow.setHasDraft(hasDraft);
+        workflow.setVersion(Workflow.STATUS_DRAFT.equals(status) ? 0 : 2);
         return workflow;
     }
 

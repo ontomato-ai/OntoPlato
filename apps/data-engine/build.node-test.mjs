@@ -57,22 +57,28 @@ test("data-engine staging includes unified payload/skills and POM omits classpat
   assert.ok(existsSync(resolve(app.repoRoot, skillsResource[0])), "Unified skills directory must exist at repository root");
 });
 
-test("data-engine bake definition forwards MVNW_REPOURL to the export stage when set", () => {
+test("data-engine bake definition forwards the wrapper repository and exact release documentation tag to Maven", () => {
   const app = describe({ parsed: buildOptions });
   const image = {
     recipe: "/tmp/recipe.Dockerfile",
     context: "/tmp/context",
     platform: "linux/amd64",
-    tags: ["datarag:deploy-amd64"],
+    tags: ["data-engine:deploy-amd64"],
     labels: {},
     args: { ONTOMATO_PRODUCT_VERSION: "5.0.0", ONTOMATO_PRODUCT_BUILD: "5.0.0" },
     reactor: { REACTOR_DIR: "ontoplato", APP_MODULE: "apps/data-engine" },
   };
-  const withRepoUrl = bakeDefinition(app, image, { MVNW_REPOURL: "https://repository.apache.org/content/repositories/releases" });
-  assert.equal(withRepoUrl.target.export.args.MVNW_REPOURL, "https://repository.apache.org/content/repositories/releases");
+  const tagged = bakeDefinition(app, image, {
+    MVNW_REPOURL: "https://repository.apache.org/content/repositories/releases",
+    GITHUB_REF_TYPE: "tag",
+    GITHUB_REF_NAME: "v5.1.0-rc.1",
+  });
+  assert.equal(tagged.target.export.args.MVNW_REPOURL, "https://repository.apache.org/content/repositories/releases");
+  assert.equal(tagged.target.export.args.ONTOMATO_QUERY_DOCS_TAG, "v5.1.0-rc.1");
 
-  const withoutRepoUrl = bakeDefinition(app, image, {});
-  assert.equal("MVNW_REPOURL" in withoutRepoUrl.target.export.args, false);
+  const branch = bakeDefinition(app, image, { GITHUB_REF_TYPE: "branch", GITHUB_REF_NAME: "develop" });
+  assert.equal("MVNW_REPOURL" in branch.target.export.args, false);
+  assert.equal("ONTOMATO_QUERY_DOCS_TAG" in branch.target.export.args, false);
 });
 
 test("data-engine bake cache imports for every target and exports once from image", () => {

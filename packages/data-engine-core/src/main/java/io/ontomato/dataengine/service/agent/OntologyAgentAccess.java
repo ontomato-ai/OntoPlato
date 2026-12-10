@@ -1,5 +1,7 @@
 package io.ontomato.dataengine.service.agent;
 
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
+
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.service.*;
@@ -29,13 +31,13 @@ public class OntologyAgentAccess {
   }
 
   private final QueryAccessService queries;
-  private final IdentityService identity;
+  private final SaTokenIdentityService identity;
   private final QueryGrantService grants;
   private final OntologyAgentStore store;
 
   public OntologyAgentAccess(
       QueryAccessService queries,
-      IdentityService identity,
+      SaTokenIdentityService identity,
       QueryGrantService grants,
       OntologyAgentStore store) {
     this.queries = queries;
@@ -161,23 +163,35 @@ public class OntologyAgentAccess {
   }
 
   private static QueryAccessService.Access scopedQuery(QueryAccessService.Access access, JSONObject caller, boolean useStoredClasses) {
-    if (!(caller.get("closed") instanceof Boolean closed) || !(caller.get("deadline") instanceof String expires))
+    if (!(caller.get("closed") instanceof Boolean closed))
       throw invalidCallerScope();
     if (closed) throw new AgentHttpException(409, "RETRIEVAL_RUN_CLOSED", "Caller is closed");
-    long deadline;
-    try {
-      deadline = Instant.parse(expires).toEpochMilli();
-    } catch (DateTimeParseException | ArithmeticException invalidDeadline) {
-      throw invalidCallerScope();
+    Object rawDeadline = caller.get("deadline");
+    Long deadline = null;
+    if (rawDeadline != null) {
+      if (!(rawDeadline instanceof String expires)) throw invalidCallerScope();
+      try {
+        deadline = Instant.parse(expires).toEpochMilli();
+      } catch (DateTimeParseException | ArithmeticException invalidDeadline) {
+        throw invalidCallerScope();
+      }
+      if (deadline <= System.currentTimeMillis()) throw new AgentHttpException(403, "CALLER_EXPIRED", "Caller has expired");
     }
-    if(deadline<=System.currentTimeMillis())throw new AgentHttpException(403,"CALLER_EXPIRED","Caller has expired");
     // Access normalizes null to an empty list. Only an explicit stored list may represent no extra restriction.
     if (!(caller.getJSONObject("input").get("classNames") instanceof List<?> storedClasses)
         || storedClasses.stream().anyMatch(value -> !(value instanceof String name) || name.isBlank()))
       throw invalidCallerScope();
     var classes = useStoredClasses ? storedClasses.stream().map(String.class::cast).toList() : access.classNames();
+    Long effectiveExpiry;
+    if (access.expiresAt() == null) {
+      effectiveExpiry = deadline;
+    } else if (deadline == null) {
+      effectiveExpiry = access.expiresAt();
+    } else {
+      effectiveExpiry = Math.min(access.expiresAt(), deadline);
+    }
     return new QueryAccessService.Access(access.user(), access.permission(), access.grant(), access.credential(),
-        access.expiresAt()==null?deadline:Math.min(access.expiresAt(),deadline), classes, access.target(),
+        effectiveExpiry, classes, access.target(),
         caller.getJSONObject("input").getString("executionUserId"), access.initiatorUserId()==null?access.user().getId():access.initiatorUserId());
   }
 

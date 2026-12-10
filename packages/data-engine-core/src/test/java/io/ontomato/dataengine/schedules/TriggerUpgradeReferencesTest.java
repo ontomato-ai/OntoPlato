@@ -18,7 +18,7 @@ class TriggerUpgradeReferencesTest {
          "title":"builtin-product-ontology-triggers", "help":"platform:ScheduledTask~old",
          "members":{"save":{"operation":"platform:ScheduledTask.save"},"create":{"operation":"platform:ScheduledTask.create"},
                     "enable":{"operation":"platform:ScheduledTask.setEnabled"},"delete":{"handlerRef":"platform:ScheduledTask.delete"},
-                    "run":{"operation":"schedules.runNow"},"renew":{"operation":"schedules.renewCredential"},
+                    "run":{"operation":"schedules.runNow"},
                     "detail":{"data":{"record":"runRecord"},"description":"schedules.runNow"}}}
         """);
     var issues = new ArrayList<String>();
@@ -31,7 +31,7 @@ class TriggerUpgradeReferencesTest {
          "title":"builtin-product-ontology-triggers", "help":"platform:ScheduledTask~old",
          "members":{"save":{"operation":"platform:Trigger.save"},"create":{"operation":"triggers.create"},
                     "enable":{"operation":"triggers.setEnabled"},"delete":{"handlerRef":"triggers.delete"},
-                    "run":{"operation":"triggers.runNow"},"renew":{"operation":"triggers.renewCredential"},
+                    "run":{"operation":"triggers.runNow"},
                     "detail":{"data":{"record":"runRecord"},"description":"schedules.runNow"}}}
         """), data);
     assertTrue(issues.isEmpty());

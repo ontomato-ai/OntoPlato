@@ -2,33 +2,38 @@ import type { initialEntryOpeningResultSchema } from "@ontomato/contracts/entry-
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { z } from "zod";
+import type { PoolClient } from "pg";
 import { domainApplicationIconSchema, recommendApplicationIcon } from "@ontomato/contracts/application-icons";
 import { applicationCatalogueQueryResultSchema } from "@ontomato/contracts/application-catalogue";
 import { localizedApplicationText } from "@ontomato/contracts/application-metadata";
 import {
-  builtinProductPanelInputSchema, isApplicationPanelUse, isBuiltinProductId, METRIC_CHART_COMPONENT,
+  applicationPanelReferencesRequestSchema, builtinProductPanelInputSchema, isApplicationPanelUse, isBuiltinProductId, METRIC_CHART_COMPONENT,
   productPanelInputSchema,
   type ProductPanelInput, type ProductProjectionInput,
 } from "@ontomato/contracts/product-panels";
 import {
   workspaceCommitSchema, workspaceExportSchema, workspaceSchema, workspaceSourceDiffResultSchema, workspaceStateBatchResponseSchema,
+  workspaceUncommittedSchema,
   type Workspace, type WorkspaceCommitPage,
   type WorkspaceFile, type WorkspaceTree,
 } from "@ontomato/contracts/workspaces";
 import { APPLICATION } from "@ontomato/contracts/platform-object-types";
-import { supportedLocales, resolveLocale } from "../../i18n";
+import { supportedLocales, resolveLocale, tForLocale } from "../../i18n";
 import { RuntimeClient } from "../../infrastructure/agent-runtime/client";
 import { transaction } from "../../infrastructure/postgres-transaction";
-import { findCurrentProduct, findCurrentProducts } from "../../infrastructure/product-current";
+import { findCurrentProduct, findCurrentProducts, type CurrentProductKind } from "../../infrastructure/product-current";
+import { lockProducts } from "../../infrastructure/product-write-lock";
+import { createLogger } from "../../logging/logger";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import { HttpError } from "../../utils/errors";
 import type { JavaPanelRead, JavaPanelReadResult } from "../product-panels/java-panel-reads";
 import type { AssistantOwner } from "../assistant/store";
 import { applicationAssetsStore, type ApplicationAssetRecord } from "../application-assets/store";
 import { assertPanelAssetReferencesExist, decodeWorkspaceFileBytes, type PanelAssetCheckTarget } from "../application-assets/validate";
+import { readInitialEntryCandidates } from "../governance/policy-access";
 import { storedPanelAuthoringDefinition } from "../product-panels/entry-dependency-compiler";
 import { applicationCatalogueClient } from "../product-panels/application-catalogue";
-import { saveCurrentPanel, saveCurrentProjection } from "../product-panels/current";
+import { publishCurrentProductChanges, saveCurrentPanel, saveCurrentProjection, validateApplicationPanelReferences } from "../product-panels/current";
 import { assertAppBuilderAccess } from "./access";
 import { readAdmittedLiveApplicationSnapshot, readBuilderApplicationMetadata, readLiveApplicationSnapshot, type LiveSnapshotResult } from "./live-snapshot";
 import {
@@ -44,6 +49,41 @@ import {
 import { threeWayMergeFiles } from "./three-way-merge";
 
 const PREFERRED_FILES = [APPLICATION_SOURCE_FILE, "panel.json", "panel.html"];
+const logger = createLogger("app-builder-publication");
+
+type BusyReasonKey = "busyRestore" | "busySync" | "busyImport" | "busyDeleteDraft" | "busyDeleteApp";
+
+function busyError(locale: string | undefined, key: BusyReasonKey): HttpError {
+  return new HttpError(409, tForLocale(locale, `panels.appBuilder.${key}`), "WORKSPACE_BUSY");
+}
+
+async function rethrowWorkspaceBusy<T>(
+  locale: string | undefined,
+  key: BusyReasonKey,
+  fn: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await fn();
+  } catch (error) {
+    if (error instanceof HttpError && error.status === 409 && error.code === "WORKSPACE_BUSY") {
+      throw busyError(locale, key);
+    }
+    throw error;
+  }
+}
+
+/**
+ * Refuses a whole-tree rewrite when the uncommitted files it would discard are no longer the set the person confirmed:
+ * acting on the new set would discard changes nobody agreed to lose.
+ */
+async function assertConfirmedDiscard(
+  runtime: RuntimeClient, workspaceId: string, locale: string | undefined, confirmed: readonly string[],
+) {
+  const current = workspaceUncommittedSchema.parse(await runtime.request(`/v1/workspaces/${workspaceId}/uncommitted`)).files;
+  const expected = new Set(confirmed);
+  if (new Set(current).size !== expected.size || current.some(file => !expected.has(file)))
+    throw new HttpError(409, tForLocale(locale, "panels.appBuilder.uncommittedChanged"), "UNCOMMITTED_CHANGED");
+}
 
 export interface BuilderProjectSummary {
   appId: string;
@@ -54,7 +94,7 @@ export interface BuilderProjectSummary {
   published: boolean;
   workspaceId: string | null;
   busy: boolean;
-  activeRunId: string | null;
+  activeRunCount: number;
   updatedAt: string;
   canEditEntries: boolean;
 }
@@ -81,8 +121,8 @@ export interface BuilderProjectDetail extends BuilderProjectSummary {
   currentReleaseId: string | null;
 }
 
+/** Why the publish form cannot submit. Publishing reads committed history and is not blocked by active runs. */
 export function builderPublishBlock(detail: BuilderProjectDetail) {
-  if (detail.busy) return "busy";
   if (!detail.materialized) return "notMaterialized";
   if (detail.drift.hasDrift) return "driftBlocking";
   if (detail.hasConflicts) return "conflictsBlocking";
@@ -247,8 +287,8 @@ export async function mergeBuilderProjects(
       icon: draft.draftMeta.icon,
       published: false,
       workspaceId: draft.workspaceId,
-      busy: ws?.activeRunId !== null && ws?.activeRunId !== undefined,
-      activeRunId: ws?.activeRunId ?? null,
+      busy: (ws?.activeRunCount ?? 0) > 0,
+      activeRunCount: ws?.activeRunCount ?? 0,
       updatedAt: ws?.updatedAt ?? draft.updatedAt,
       canEditEntries: false,
     });
@@ -265,8 +305,8 @@ export async function mergeBuilderProjects(
       icon: row.icon,
       published: true,
       workspaceId: bound?.workspaceId ?? null,
-      busy: ws?.activeRunId !== null && ws?.activeRunId !== undefined,
-      activeRunId: ws?.activeRunId ?? null,
+      busy: (ws?.activeRunCount ?? 0) > 0,
+      activeRunCount: ws?.activeRunCount ?? 0,
       updatedAt: ws?.updatedAt ?? row.updatedAt ?? bound?.updatedAt ?? new Date(0).toISOString(),
       canEditEntries: row.canEditEntries,
     });
@@ -322,7 +362,8 @@ export async function readBuilderProjectStatus(ctx: AuthorizedProjectContext, lo
     published: ctx.published,
     materialized: workspace !== null,
     workspaceId,
-    busy: Boolean(workspace?.activeRunId),
+    busy: (workspace?.activeRunCount ?? 0) > 0,
+    activeRunCount: workspace?.activeRunCount ?? 0,
     headCommit: workspace?.headCommit ?? null,
   };
 }
@@ -394,8 +435,8 @@ export async function readBuilderProjectDetail(
     icon,
     published: ctx.published,
     workspaceId: project?.workspaceId ?? null,
-    busy: workspace?.activeRunId !== null && workspace?.activeRunId !== undefined,
-    activeRunId: workspace?.activeRunId ?? null,
+    busy: (workspace?.activeRunCount ?? 0) > 0,
+    activeRunCount: workspace?.activeRunCount ?? 0,
     updatedAt: workspace?.updatedAt ?? project?.updatedAt ?? new Date().toISOString(),
     canEditEntries: live?.applicationMeta.canEditEntries ?? false,
     sourceKind,
@@ -413,6 +454,25 @@ export async function readBuilderProjectDetail(
   };
 }
 
+/**
+ * Conversations running in the workspace other than the viewer's own. The owner answers it, not the page: the page
+ * cannot tell whether its own turn is already counted, because a turn is counted only once it has started.
+ */
+export async function readOtherActiveRunCount(
+  owner: AssistantOwner, detail: BuilderProjectDetail, viewerSessionId: string | null,
+): Promise<number> {
+  if (!viewerSessionId || !detail.workspaceId || detail.activeRunCount === 0) return detail.activeRunCount;
+  const { readOwnedSessionDirectoryRecord } = await import("../assistant/session-directory");
+  const viewer = await readOwnedSessionDirectoryRecord(owner, viewerSessionId).catch((error: unknown) => {
+    // A session the viewer no longer has, or never had, is not one of the counted conversations.
+    if (error instanceof HttpError && error.status === 404) return null;
+    throw error;
+  });
+  const viewerRunning = viewer?.session.workspace_id === detail.workspaceId && viewer.latestRun?.status === "running";
+  // The count and the viewer's status are two reads; a turn starting between them must not make the count negative.
+  return Math.max(0, detail.activeRunCount - Number(viewerRunning));
+}
+
 export function readBuilderProjectDrift(ctx: AuthorizedProjectContext, locale?: string): DriftReport {
   const { appId, live, project } = ctx;
   if (!live || !project?.lastSyncedFingerprint) return { hasDrift: false, items: [] };
@@ -427,14 +487,13 @@ export function builderRestoreBlock(
   state: Pick<BuilderProjectDetail, "materialized" | "busy" | "headCommit">, commit: unknown,
 ) {
   if (!state.materialized) return "notMaterialized";
-  if (state.busy) return "busy";
+  if (state.busy) return "busyRestore";
   if (commit === state.headCommit) return "currentCommit";
 }
 
 export function builderRollbackBlock(
-  state: Pick<BuilderProjectDetail, "busy" | "drift" | "currentReleaseId">, releaseId: unknown,
+  state: Pick<BuilderProjectDetail, "drift" | "currentReleaseId">, releaseId: unknown,
 ) {
-  if (state.busy) return "busy";
   if (state.drift.hasDrift) return "driftBlocking";
   if (state.currentReleaseId && releaseId === state.currentReleaseId) return "currentRelease";
 }
@@ -585,7 +644,7 @@ export async function readBuilderSourceCommits(ctx: AuthorizedProjectContext, of
     ctx.runtime.request(`/v1/workspaces/${ctx.project.workspaceId}`).then(v => workspaceSchema.parse(v)),
     readBuilderCommitPage(ctx, offset, limit),
   ]);
-  return { headCommit: ws.headCommit, ...page, busy: Boolean(ws.activeRunId) };
+  return { headCommit: ws.headCommit, ...page, busy: ws.activeRunCount > 0 };
 }
 
 export async function readBuilderCommitPage(ctx: AuthorizedProjectContext, offset: number, limit: number) {
@@ -603,18 +662,31 @@ export async function readBuilderSourceDiff(ctx: AuthorizedProjectContext, targe
   ));
 }
 
+export async function listBuilderUncommittedFiles(
+  owner: AssistantOwner,
+  credentials: AssistantCredentials,
+  appId: string,
+): Promise<string[]> {
+  const ctx = await authorizeBuilderProject(owner, credentials, appId, { skipLiveRead: true });
+  if (!ctx.project) return [];
+  return workspaceUncommittedSchema.parse(
+    await ctx.runtime.request(`/v1/workspaces/${ctx.project.workspaceId}/uncommitted`),
+  ).files;
+}
+
 export async function restoreApplicationSourceCommit(
   owner: AssistantOwner,
   credentials: AssistantCredentials,
   appId: string,
   commit: string,
+  confirmedDiscard: readonly string[],
 ): Promise<{ commit: string }> {
   const ctx = await authorizeBuilderProject(owner, credentials, appId, { skipLiveRead: true });
   if (!ctx.project) throw new HttpError(409, "No source history to restore", "SOURCE_NOT_MATERIALIZED");
-  const ws = workspaceSchema.parse(await ctx.runtime.request(`/v1/workspaces/${ctx.project.workspaceId}`));
-  if (ws.activeRunId) throw new HttpError(409, "A conversation is currently modifying this application", "WORKSPACE_BUSY");
+  await assertConfirmedDiscard(ctx.runtime, ctx.project.workspaceId, credentials.locale, confirmedDiscard);
   const saved = z.object({ commit: workspaceCommitSchema }).parse(
-    await ctx.runtime.request(`/v1/workspaces/${ctx.project.workspaceId}/restore`, "POST", { commit }),
+    await rethrowWorkspaceBusy(credentials.locale, "busyRestore", () =>
+      ctx.runtime.request(`/v1/workspaces/${ctx.project!.workspaceId}/restore`, "POST", { commit })),
   );
   return saved;
 }
@@ -622,13 +694,15 @@ export async function restoreApplicationSourceCommit(
 /**
  * Synchronizes current live platform definitions into the application's source repository
  * using a 3-way merge anchored at `last_synced_commit`.
- * Preserves unpublished local changes alongside platform edits; emits standard conflict markers
- * on overlapping divergent changes and returns the list of conflicted files.
+ * Preserves committed unpublished changes alongside platform edits; discards uncommitted working-tree
+ * edits after user confirmation, emits standard conflict markers on overlapping divergent changes,
+ * and returns the list of conflicted files.
  */
 export async function syncApplicationBuilderSource(
   owner: AssistantOwner,
   credentials: AssistantCredentials,
   appId: string,
+  confirmedDiscard: readonly string[],
 ): Promise<{ commit: string; mergedPaths: string[]; conflictFiles: string[]; hasConflicts: boolean }> {
   const { project: existing, runtime, published } = await authorizeBuilderProject(owner, credentials, appId, { skipLiveRead: true });
   if (!published) {
@@ -647,9 +721,6 @@ export async function syncApplicationBuilderSource(
   }
 
   const ws = workspaceSchema.parse(await runtime.request(`/v1/workspaces/${existing.workspaceId}`));
-  if (ws.activeRunId) {
-    throw new HttpError(409, "A conversation is currently modifying this application", "WORKSPACE_BUSY");
-  }
 
   const live = await readLiveApplicationSnapshot(owner.domainId, appId, credentials, { claimUnclaimed: true });
 
@@ -659,7 +730,7 @@ export async function syncApplicationBuilderSource(
     existing.lastSyncedCommit
       ? readWorkspaceFiles(runtime, existing.workspaceId, existing.lastSyncedCommit)
       : Promise.resolve<WorkspaceFile[]>([]),
-    readWorkspaceFiles(runtime, existing.workspaceId),
+    readWorkspaceFiles(runtime, existing.workspaceId, ws.headCommit),
   ]);
   const theirsFiles = serializeApplicationSource(live.snapshot);
 
@@ -668,12 +739,14 @@ export async function syncApplicationBuilderSource(
     ? `Sync current platform definition with ${merged.conflictFiles.length} conflict(s)`
     : "Sync current definition from platform";
 
+  await assertConfirmedDiscard(runtime, existing.workspaceId, credentials.locale, confirmedDiscard);
   const saved = z.object({ commit: workspaceCommitSchema, baselineCommit: workspaceCommitSchema }).parse(
-    await runtime.request(`/v1/workspaces/${existing.workspaceId}/import`, "POST", {
-      files: merged.files,
-      baseline: theirsFiles,
-      message,
-    }),
+    await rethrowWorkspaceBusy(credentials.locale, "busySync", () =>
+      runtime.request(`/v1/workspaces/${existing.workspaceId}/import`, "POST", {
+        files: merged.files,
+        baseline: theirsFiles,
+        message,
+      })),
   );
 
   await appBuilderProjectStore.markSynced(owner.domainId, appId, liveFingerprint, saved.baselineCommit, false);
@@ -717,6 +790,7 @@ async function validateCommitPanelAssetReferences(
   manifest: ApplicationSourceManifest,
   ownedPanels: readonly { id: string; input: ProductPanelInput }[],
   assets: readonly ApplicationAssetRecord[],
+  client: PoolClient,
 ): Promise<void> {
   const ownedMap = new Map(ownedPanels.map(panel => [panel.id, panel.input]));
   const visited = new Set<string>();
@@ -729,7 +803,7 @@ async function validateCommitPanelAssetReferences(
     for (const id of batch) visited.add(id);
 
     const externalIds = batch.filter(id => !ownedMap.has(id));
-    const externalRows = externalIds.length ? await findCurrentProducts(domainId, "panel", externalIds) : new Map();
+    const externalRows = externalIds.length ? await findCurrentProducts(domainId, "panel", externalIds, client) : new Map();
     const next: string[] = [];
 
     for (const panelId of batch) {
@@ -773,77 +847,19 @@ async function applyPanelSourceToPlatform(
   owner: AssistantOwner,
   credentials: AssistantCredentials,
   appId: string,
+  commit: string,
   isPublished: boolean,
   manifest: ApplicationSourceManifest,
   panels: Array<{ id: string; input: ProductPanelInput }>,
   projections: Array<{ id: string; input: ProductProjectionInput }>,
   assets: readonly ApplicationAssetRecord[],
   overrides?: { name?: string; icon?: string },
-): Promise<EntryOpeningAccess | undefined> {
+): Promise<BuilderPublication> {
   const { initialOpenEntryIds: requestedOpenEntries, ...definition } = manifest;
   const initialOpenEntryIds = isPublished ? null : requestedOpenEntries;
   if (initialOpenEntryIds === undefined) {
     throw new HttpError(400, "Choose the entries to open to the domain in initialOpenEntryIds", "APPLICATION_ENTRY_OPENING_REQUIRED");
   }
-  await validateCommitPanelAssetReferences(owner.domainId, manifest, panels, assets);
-  // Claim the source resources before publishing any current definitions.
-  const claimed: OwnedResourceRef[] = [
-    ...panels.filter(p => !isBuiltinProductId(p.id)).map((p): OwnedResourceRef => ({ kind: "panel", resourceId: p.id })),
-    ...projections.filter(p => !isBuiltinProductId(p.id)).map((p): OwnedResourceRef => ({ kind: "projection", resourceId: p.id })),
-  ];
-  if (claimed.length > 0) {
-    await transaction(async client => {
-      const owners = await appBuilderProjectStore.claimUnclaimedResources(owner.domainId, appId, claimed, client);
-      assertNoForeignResourceOwnership(appId, owners.panels, owners.projections);
-    });
-  }
-
-  // Save projections first, because panels can reference them.
-  for (const { id, input } of projections) {
-    if (isBuiltinProductId(id)) continue;
-    const existing = await findCurrentProduct(owner.domainId, "projection", id);
-    if (existing && filesAreCanonicalEqual(existing.definition, input)) continue;
-    const revision = existing?.revision ?? 0;
-    if (existing && existing.definition.componentId === METRIC_CHART_COMPONENT) {
-      const existingDef = existing.definition as Record<string, unknown>;
-      const inputRec = input as unknown as Record<string, unknown>;
-      if (
-        inputRec.componentId !== METRIC_CHART_COMPONENT ||
-        !filesAreCanonicalEqual(existingDef.data, inputRec.data) ||
-        existingDef.metricId !== inputRec.metricId
-      ) {
-        throw new HttpError(
-          400,
-          `Chart projection '${id}' cannot change its component, metric, or source during publish`,
-          "CHART_SOURCE_IMMUTABLE",
-        );
-      }
-      await saveCurrentProjection(owner, credentials, id, {
-        componentId: METRIC_CHART_COMPONENT,
-        name: input.name,
-        description: input.description,
-        visibility: input.visibility,
-        revision,
-      });
-    } else {
-      await saveCurrentProjection(owner, credentials, id, { ...input, revision });
-    }
-  }
-
-  // Save only changed panels.
-  for (const { id, input } of panels) {
-    if (isBuiltinProductId(id)) continue;
-    const existing = await findCurrentProduct(owner.domainId, "panel", id);
-    if (existing && filesAreCanonicalEqual(existing.definition, input)) continue;
-    await saveCurrentPanel(owner, credentials, id, input, existing?.revision ?? 0);
-  }
-
-  // Replace current application assets before Java validates the application's panel references,
-  // restoring previous assets if Java rejects registration.
-  const previousAssets = isPublished ? await applicationAssetsStore.listAll(owner.domainId, appId) : [];
-  await applicationAssetsStore.replaceAll(owner.domainId, appId, assets);
-
-  // Publish the complete application through its catalogue owner.
   const java = applicationCatalogueClient(credentials);
   const effectiveDeclaration = {
     ...manifest.declaration,
@@ -851,23 +867,101 @@ async function applyPanelSourceToPlatform(
     ...(overrides?.icon ? { icon: overrides.icon } : {}),
   };
 
-  const registration = { ...definition, declaration: effectiveDeclaration };
-  try {
-    if (initialOpenEntryIds === null) {
-      await java.publishSource(appId, registration);
-      return undefined;
-    }
-    return await java.create(appId, { ...registration, initialOpenEntryIds });
-  } catch (error) {
-    await applicationAssetsStore.replaceAll(owner.domainId, appId, previousAssets);
-    throw error;
+  const registration = {
+    ...definition, declaration: effectiveDeclaration,
+    ...(initialOpenEntryIds !== null && { initialOpenEntryIds }),
+  };
+  const prepared = await java.prepareSourcePublication(appId, registration, !isPublished);
+  const references = applicationPanelReferencesRequestSchema.parse(prepared.references);
+  const { domainId } = owner;
+  if (references.domainId !== domainId || references.applicationId !== appId) {
+    throw new HttpError(502, "Prepared registration belongs to a different application or domain", "APPLICATION_REGISTRATION_MISMATCH");
   }
+  const claimed: OwnedResourceRef[] = [
+    ...panels.filter(p => !isBuiltinProductId(p.id)).map((p): OwnedResourceRef => ({ kind: "panel", resourceId: p.id })),
+    ...projections.filter(p => !isBuiltinProductId(p.id)).map((p): OwnedResourceRef => ({ kind: "projection", resourceId: p.id })),
+  ];
+  const changes: { kind: CurrentProductKind; id: string }[] = [];
+  const publication = await transaction(async client => {
+    await lockProducts(client, owner);
+    await validateCommitPanelAssetReferences(domainId, manifest, panels, assets, client);
+    if (claimed.length) {
+      const owners = await appBuilderProjectStore.claimUnclaimedResources(domainId, appId, claimed, client);
+      assertNoForeignResourceOwnership(appId, owners.panels, owners.projections);
+    }
+
+    // Save projections first, because panels can reference them.
+    for (const { id, input } of projections) {
+      if (isBuiltinProductId(id)) continue;
+      const existing = await findCurrentProduct(owner.domainId, "projection", id, client);
+      if (existing && filesAreCanonicalEqual(existing.definition, input)) continue;
+      const revision = existing?.revision ?? 0;
+      if (existing && existing.definition.componentId === METRIC_CHART_COMPONENT) {
+        const existingDef = existing.definition as Record<string, unknown>;
+        const inputRec = input as unknown as Record<string, unknown>;
+        if (
+          inputRec.componentId !== METRIC_CHART_COMPONENT ||
+          !filesAreCanonicalEqual(existingDef.data, inputRec.data) ||
+          existingDef.metricId !== inputRec.metricId
+        ) {
+          throw new HttpError(
+            400,
+            `Chart projection '${id}' cannot change its component, metric, or source during publish`,
+            "CHART_SOURCE_IMMUTABLE",
+          );
+        }
+        await saveCurrentProjection(owner, credentials, id, {
+          componentId: METRIC_CHART_COMPONENT,
+          name: input.name,
+          description: input.description,
+          visibility: input.visibility,
+          revision,
+        }, undefined, client);
+      } else {
+        await saveCurrentProjection(owner, credentials, id, { ...input, revision }, undefined, client);
+      }
+      changes.push({ kind: "projection", id });
+    }
+
+    // Save only changed panels.
+    for (const { id, input } of panels) {
+      if (isBuiltinProductId(id)) continue;
+      const existing = await findCurrentProduct(owner.domainId, "panel", id, client);
+      if (existing && filesAreCanonicalEqual(existing.definition, input)) continue;
+      await saveCurrentPanel(owner, credentials, id, input, existing?.revision ?? 0, undefined, client);
+      changes.push({ kind: "panel", id });
+    }
+
+    await applicationAssetsStore.replaceAll(domainId, appId, assets, client);
+    // Java preflights its own constraints and supplies the exact references for Workbench to validate.
+    // Java's normal callback uses a different connection and cannot read these pending writes.
+    await validateApplicationPanelReferences({ ...references, registrant: credentials }, credentials.locale, client);
+    const candidates = references.initialOpenEntries
+      ? await readInitialEntryCandidates(domainId, references.initialOpenEntries, credentials.locale, client)
+      : [];
+    const openingAccess = await java.publishSource(appId, prepared, candidates);
+
+    const freshLive = await readLiveApplicationSnapshot(domainId, appId, credentials, { ownedOnly: true, client });
+    const freshFingerprint = computeLiveFingerprint(freshLive.snapshot);
+    await appBuilderProjectStore.markSynced(domainId, appId, freshFingerprint, commit, true, client);
+    const release = await appBuilderProjectStore.recordRelease({
+      domainId, appId, commitId: commit, publishedBy: owner.userId,
+    }, client);
+    return { appId, releaseId: release.id, commit, ...(!isPublished && { openingAccess }) };
+  });
+  try {
+    await publishCurrentProductChanges(domainId, changes);
+  } catch (error) {
+    logger.error("Could not deliver committed application definition changes", error, { domainId, appId });
+  }
+  return publication;
 }
 
 /**
- * Publishes a specific git commit of the application's source repository to the live platform.
+ * Publishes a committed revision of the application's source repository to the live platform:
+ * the chosen commit, or the latest HEAD commit when none is chosen. Uncommitted working-tree
+ * changes are never published, and active conversations do not block publishing.
  * Enforces:
- * - No active agent run (`WORKSPACE_BUSY`).
  * - No unresolved 3-way merge conflict markers (`SOURCE_MERGE_CONFLICTS`).
  * - Server-side drift gate for published apps (`409 APPLICATION_SOURCE_DRIFT` with `driftItems`).
  * - Single-application resource ownership (`409 RESOURCE_OWNED_BY_ANOTHER_APP`).
@@ -876,16 +970,14 @@ export async function publishApplicationBuilderSource(
   owner: AssistantOwner,
   credentials: AssistantCredentials,
   appId: string,
-  input: { commit: string; name?: string; icon?: string },
+  input: { commit?: string | null; name?: string; icon?: string },
 ): Promise<BuilderPublication> {
   const ctx = await authorizeBuilderProject(owner, credentials, appId);
   if (!ctx.project) {
     throw new HttpError(409, "No source repository exists to publish", "SOURCE_NOT_MATERIALIZED");
   }
-  const ws = workspaceSchema.parse(await ctx.runtime.request(`/v1/workspaces/${ctx.project.workspaceId}`));
-  if (ws.activeRunId) {
-    throw new HttpError(409, "A conversation is currently modifying this application", "WORKSPACE_BUSY");
-  }
+  const workspacePath = `/v1/workspaces/${ctx.project.workspaceId}`;
+  const ws = workspaceSchema.parse(await ctx.runtime.request(workspacePath));
 
   // Enforce server-side drift gate BEFORE touching any live resource.
   if (ctx.published && ctx.live && ctx.project.lastSyncedFingerprint) {
@@ -910,9 +1002,8 @@ export async function publishApplicationBuilderSource(
     }
   }
 
-  const exported = workspaceExportSchema.parse(
-    await ctx.runtime.request(`/v1/workspaces/${ctx.project.workspaceId}/export`, "POST", { commit: input.commit }),
-  );
+  const commit = input.commit ?? ws.headCommit;
+  const exported = workspaceExportSchema.parse(await ctx.runtime.request(`${workspacePath}/export`, "POST", { commit }));
   const conflicted = detectConflictMarkers(exported.files);
   if (conflicted.length > 0) {
     throw new HttpError(
@@ -928,12 +1019,12 @@ export async function publishApplicationBuilderSource(
     throw new HttpError(400, "This commit has no publishable application files", "COMMIT_NOT_PUBLISHABLE");
   }
 
-  let openingAccess: EntryOpeningAccess | undefined;
   if (parsed.kind === "panel-app") {
-    openingAccess = await applyPanelSourceToPlatform(
+    return applyPanelSourceToPlatform(
       owner,
       credentials,
       appId,
+      commit,
       ctx.published,
       parsed.application,
       parsed.panels,
@@ -941,7 +1032,7 @@ export async function publishApplicationBuilderSource(
       parsed.assets,
       { name: input.name, icon: input.icon },
     );
-  } else if (parsed.kind === "legacy-single-panel") {
+  } else {
     // Read-only compatibility for legacy single-panel roots: wrap into canonical single-entry panel app.
     const panelId = `panel-${appId.replace(/^app-/, "")}`;
     const displayName = input.name?.trim()
@@ -973,10 +1064,11 @@ export async function publishApplicationBuilderSource(
       visibility: "private",
       ...parsed.panel,
     };
-    openingAccess = await applyPanelSourceToPlatform(
+    return applyPanelSourceToPlatform(
       owner,
       credentials,
       appId,
+      commit,
       ctx.published,
       manifest,
       [{ id: panelId, input: panelInput }],
@@ -984,21 +1076,27 @@ export async function publishApplicationBuilderSource(
       parsed.assets,
     );
   }
+}
 
-  // Re-read authoritative live snapshot and update baseline fingerprint + clear draft_meta.
-  const freshLive = await readLiveApplicationSnapshot(owner.domainId, appId, credentials, { ownedOnly: true });
-  const freshFingerprint = computeLiveFingerprint(freshLive.snapshot);
-  const release = await transaction(async client => {
-    await appBuilderProjectStore.markSynced(owner.domainId, appId, freshFingerprint, input.commit, true, client);
-    return appBuilderProjectStore.recordRelease({
-      domainId: owner.domainId,
-      appId,
-      commitId: input.commit,
-      publishedBy: owner.userId,
-    }, client);
-  });
-
-  return { appId, releaseId: release.id, commit: input.commit, ...(openingAccess && { openingAccess }) };
+/**
+ * Publishes a source tree from outside the platform through the application's builder project: the tree becomes a new
+ * commit of that project (created from the live application when missing) and the commit is published.
+ */
+export async function publishApplicationSourceFiles(
+  owner: AssistantOwner,
+  credentials: AssistantCredentials,
+  appId: string,
+  files: WorkspaceFile[],
+): Promise<BuilderPublication> {
+  const project = await ensureMaterializedWorkspace(owner, credentials, appId);
+  const { commit } = z.object({ commit: workspaceCommitSchema }).parse(
+    await rethrowWorkspaceBusy(credentials.locale, "busyImport", () =>
+      appRuntimeClient(owner, appId).request(`/v1/workspaces/${project.workspaceId}/import`, "POST", {
+        files,
+        message: "Import application source",
+      })),
+  );
+  return publishApplicationBuilderSource(owner, credentials, appId, { commit });
 }
 
 /**
@@ -1035,17 +1133,18 @@ export function readBuilderSourceReleases(domainId: string, ctx: AuthorizedProje
   return appBuilderProjectStore.listReleases(domainId, ctx.appId);
 }
 
-async function assertBuilderWorkspaceIdle(runtime: RuntimeClient, workspaceId: string) {
-  const workspace = workspaceSchema.parse(await runtime.request(`/v1/workspaces/${workspaceId}`));
-  if (workspace.activeRunId) throw new HttpError(409, "A conversation is currently modifying this application", "WORKSPACE_BUSY");
-}
-
-export async function assertPublishedBuilderWorkspaceIdle(owner: AssistantOwner, credentials: AssistantCredentials, appId: string) {
+export async function deletePublishedApplication(owner: AssistantOwner, credentials: AssistantCredentials, appId: string) {
+  const catalogue = applicationCatalogueClient(credentials);
   const project = await appBuilderProjectStore.findByAppId(owner.domainId, appId);
-  if (!project || project.draftMeta) return;
-  const application = await applicationCatalogueClient(credentials).record(appId);
-  if (!application.canMaintain) throw new HttpError(403, "Application edit permission required", "PRODUCT_FORBIDDEN");
-  await assertBuilderWorkspaceIdle(appRuntimeClient(owner, appId), project.workspaceId);
+  if (project) {
+    const application = await catalogue.record(appId);
+    if (!application.canMaintain) throw new HttpError(403, "Application edit permission required", "PRODUCT_FORBIDDEN");
+    await deleteBuilderWorkspace(owner, credentials, project, "busyDeleteApp");
+    await deleteBuilderRecords(owner.domainId, appId);
+  }
+  // Last, so a failed removal leaves the application listed and its delete entry can retry.
+  // Without a builder project only this call runs, and the catalogue checks edit permission itself.
+  await catalogue.remove(appId);
 }
 
 /** Deletes an unpublished draft project (creator-only). */
@@ -1058,30 +1157,44 @@ export async function deleteApplicationBuilderDraft(
   if (ctx.published || !ctx.project?.draftMeta) {
     throw new HttpError(409, "Use applications.delete to remove a published application", "APPLICATION_PUBLISHED");
   }
-  await assertBuilderWorkspaceIdle(ctx.runtime, ctx.project.workspaceId);
-  await cleanupApplicationBuilderArtifacts(owner, credentials, appId);
+  await deleteBuilderWorkspace(owner, credentials, ctx.project, "busyDeleteDraft");
+  await deleteBuilderRecords(owner.domainId, appId);
 }
 
-/**
- * Cleans up any builder project, workspace, sessions and owned-resource claims
- * for `appId`. Invoked both when deleting a draft and by `applications.delete` after removing a
- * published application from Java `ApplicationCatalog`.
- */
-export async function cleanupApplicationBuilderArtifacts(
+function runtimeResourceMissing(error: unknown): boolean {
+  return error instanceof HttpError && error.status === 404 && error.code === "NOT_FOUND";
+}
+
+async function deleteBuilderWorkspace(
   owner: AssistantOwner,
   credentials: AssistantCredentials,
-  appId: string,
+  project: AppBuilderProjectRow,
+  reasonKey: "busyDeleteDraft" | "busyDeleteApp",
 ): Promise<void> {
-  const project = await appBuilderProjectStore.findByAppId(owner.domainId, appId);
-  if (project) {
-    const runtime = appRuntimeClient(owner, appId);
-    await runtime.request(`/v1/workspaces/${project.workspaceId}`, "DELETE");
-    const { assistantService } = await import("../assistant/service");
-    await assistantService.deleteWorkspaceSessions(owner.domainId, project.workspaceId);
+  const runtime = appRuntimeClient(owner, project.appId);
+  const resource = `/v1/workspaces/${project.workspaceId}`;
+  try {
+    await rethrowWorkspaceBusy(credentials.locale, reasonKey, () => runtime.request(resource, "DELETE"));
+  } catch (error) {
+    if (!runtimeResourceMissing(error)) throw error;
+    // A retry can find the workspace already gone. DELETE can also return NOT_FOUND for a session.
+    const workspaceExists = await runtime.request(resource).then(
+      () => true,
+      lookupError => {
+        if (runtimeResourceMissing(lookupError)) return false;
+        throw lookupError;
+      },
+    );
+    if (workspaceExists) throw error;
   }
+  const { assistantService } = await import("../assistant/service");
+  await assistantService.deleteWorkspaceSessions(owner.domainId, project.workspaceId);
+}
+
+async function deleteBuilderRecords(domainId: string, appId: string): Promise<void> {
   await transaction(async client => {
-    await applicationAssetsStore.deleteAll(owner.domainId, appId, client);
-    await appBuilderProjectStore.deleteProject(owner.domainId, appId, client);
+    await applicationAssetsStore.deleteAll(domainId, appId, client);
+    await appBuilderProjectStore.deleteProject(domainId, appId, client);
   });
 }
 

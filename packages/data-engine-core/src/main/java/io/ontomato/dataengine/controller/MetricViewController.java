@@ -4,7 +4,8 @@ import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owne
 
 import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
-import io.ontomato.dataengine.service.authorization.DefinitionFirstPublication.Selection;
+import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
+import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.Selection;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
 import static io.ontomato.dataengine.service.authorization.CapabilityDefinitions.access;
 
@@ -22,7 +23,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
-import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;
@@ -46,7 +46,6 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.bean.PythonExecuteResult;
-import io.ontomato.dataengine.bean.function.Parameter;
 import io.ontomato.dataengine.bean.metricView.MetricView;
 import io.ontomato.dataengine.bean.metricView.MetricViewContent;
 import io.ontomato.dataengine.config.BusinessConfig;
@@ -59,11 +58,9 @@ import io.ontomato.dataengine.service.MetricViewForm;
 import io.ontomato.dataengine.service.MetricViewService;
 import io.ontomato.dataengine.service.PanelFormFields;
 import io.ontomato.dataengine.service.OwnerRefusal;
-import io.ontomato.dataengine.service.SessionCancelledException;
-import io.ontomato.dataengine.service.SubjectDirectory;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.sys.impl.MemberSubjectDirectory;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
-import io.ontomato.dataengine.util.SseEmitterUtil;
 import io.ontomato.dataengine.util.SystemUtils;
 
 import lombok.extern.slf4j.Slf4j;
@@ -82,7 +79,7 @@ public class MetricViewController {
     }
 
 	@Autowired
-    private IdentityService identityService;
+    private SaTokenIdentityService identityService;
 	
 	@Autowired
 	private BusinessConfigService businessConfigService;
@@ -91,6 +88,9 @@ public class MetricViewController {
 	private MetricViewService metricViewService;
 
     @Autowired private CapabilityDefinitions definitions;
+
+	@Autowired
+	private AuthorizationPolicies authorizationPolicies;
 	
 	@Autowired
 	private LangService langService;
@@ -99,7 +99,7 @@ public class MetricViewController {
 	private BackendSessionEntrance sessionEntrance;
 
 	@Autowired
-	private SubjectDirectory subjectDirectory;
+	private MemberSubjectDirectory subjectDirectory;
 
 	@Autowired
 	private ObjectMapper objectMapper;
@@ -173,7 +173,15 @@ public class MetricViewController {
 			if (metricView.getFunction() != null) {
 				metricView.getFunction().setDomainId(user.getDomainId());
 			}
-			Selection publication = objectMapper.convertValue(param.get("publicationAccess"), Selection.class);
+			Object rawPublicationAccess = param.get("publicationAccess");
+			Selection publication = (rawPublicationAccess != null && MetricView.STATUS_PUBLISHED.equals(metricView.getStatus()))
+					? MetricViewForm.validatePublicationAccess(
+							rawPublicationAccess,
+							() -> authorizationPolicies.objectPolicyCandidates(user.getDomainId()),
+							lang,
+							langService)
+						.requireSelection()
+					: null;
             MetricView saved = (explanationRef == null && publication == null)
                     ? metricViewService.save(metricView, lang)
                     : (explanationRef == null

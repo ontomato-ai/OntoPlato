@@ -1,0 +1,34 @@
+{
+  "duration": {
+    "seconds": "{n} 秒",
+    "minutes": "{m} 分 {s} 秒",
+    "hours": "{h} 時間 {m} 分"
+  },
+  "runStatus": {
+    "running": "実行中",
+    "completed": "完了",
+    "workflowStarted": "ワークフローを開始しました",
+    "failed": "失敗",
+    "skipped": "スキップ",
+    "cancelled": "キャンセル済み"
+  },
+  "runError": {
+    "credential_invalid": "バックグラウンド認証情報が拒否されたか、発行できませんでした",
+    "creator_unavailable": "作成者が無効化されているか、このドメインに存在しません",
+    "permission_denied": "作成者に必要な権限がありません",
+    "target_unavailable": "実行対象が利用できなくなりました",
+    "definition_changed": "実行対象が変更されたため確認が必要です",
+    "application_unavailable": "アプリケーションがインストールされていません",
+    "dependency_unavailable": "依存するサービスが利用できませんでした",
+    "start_failed": "開始できませんでした",
+    "run_failed": "エラーで終了しました",
+    "cancelled": "キャンセルされました",
+    "interrupted": "中断されました。再実行前に処理結果を確認してください",
+    "autotest_busy": "前回のテストバッチがまだ実行中です",
+    "prior_run_active": "このタスクの前回の実行がまだ進行中です",
+    "legacy_failure": "アップグレード前に失敗しました"
+  },
+  "card": {
+    "viewResult": "結果を表示"
+  }
+}

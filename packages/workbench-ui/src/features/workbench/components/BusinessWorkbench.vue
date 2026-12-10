@@ -155,14 +155,16 @@ let displayNavigation: string | null = null;
  * route replaces the address unless it follows a link.
  */
 async function serialize(page: DisplayPage | null, view: DisplayView, history: DisplayHistory): Promise<boolean> {
-  const { page: _page, ...rest } = route.query;
+  const { page: _page, pageView: _pageView, ...rest } = route.query;
+  const preserveConversation = page && router.resolve(page.address).meta.preserveConversation === true;
+  const pageQuery = page ? { page: page.address, ...(preserveConversation && view === "full" ? { pageView: "full" } : {}) } : {};
   const to: RouteLocationRaw = props.conversationPath
-    ? page && view === "full"
+    ? page && view === "full" && !preserveConversation
       ? page.address
-      : { path: props.conversationPath, query: page ? { page: page.address } : {}, hash: route.hash }
-    : page && view === "full" && display.view.value === "side"
+      : { path: props.conversationPath, query: pageQuery, hash: route.hash }
+    : page && view === "full" && display.view.value === "side" && !preserveConversation
       ? page.address
-      : { query: page ? { ...rest, page: page.address } : rest, hash: route.hash };
+      : { query: { ...rest, ...pageQuery }, hash: route.hash };
   const destination = router.resolve(to);
   const target = destination.fullPath;
   displayNavigation = target;
@@ -225,6 +227,9 @@ watch(
   () => {
     const embedded = queryText(route.query.page);
     if (embedded && pilot(embedded)) {
+      if (router.resolve(embedded).meta.preserveConversation === true) {
+        return { address: embedded, view: route.query.pageView === "full" ? "full" as const : "side" as const };
+      }
       return props.conversationPath
         ? { address: embedded, view: "side" as const }
         : { address: embedded, view: undefined };
@@ -452,6 +457,9 @@ function openLinkedSession(id: string) {
 watch(
   () => route.query.sessionId,
   (id, previous) => {
+    // Display-driven navigation (agent present / side-pane links) never alters the viewed conversation.
+    if (displayNavigation !== null) return;
+    if (props.conversationPath && route.path !== props.conversationPath) return;
     if (requestedAgent() || requestedAgentKind()) return;
     if (typeof id === "string" && id !== conversationId.value) openLinkedSession(id);
     else if (id == null && typeof previous === "string") {
@@ -460,6 +468,7 @@ watch(
       conversationId.value = null;
     }
   },
+  { flush: "sync" },
 );
 
 const displayedConversationArtifact = computed<AgentArtifactTarget | null>(() => {

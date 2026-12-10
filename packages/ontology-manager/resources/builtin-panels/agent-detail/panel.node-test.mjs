@@ -43,13 +43,11 @@ test("agent detail has no top-level configuration/grants tab pair", () => {
   assert.equal(html.includes("<sdk-tab-pane"), false);
 });
 
-test("unsaved changes are owned by the sticky save bar rather than the page header", () => {
-  assert.match(html, /agent-detail-savebar/u);
-  assert.match(html, /savebar\.unsaved/u);
-  assert.match(html, /savebar\.discard/u);
-  assert.match(html, /savebar\.save/u);
+test("unsaved changes are owned by the page header draft controls rather than a hand-drawn save bar", () => {
+  assert.equal(html.includes("agent-detail-savebar"), false);
+  assert.equal(html.includes("savebar."), false);
   const header = html.match(/<page-header\b[^>]*>/u)?.[0] ?? "";
-  assert.equal(header.includes(":draft"), false);
+  assert.match(header, /:draft="detailDraft"/u);
 });
 
 test("chat asks the user to save a dirty draft before navigating and honors default or configured chatPath", async () => {
@@ -63,6 +61,7 @@ test("chat asks the user to save a dirty draft before navigating and honors defa
     "catalogPath",
     "chatPath",
     "classChecked",
+    "creating",
     "delegationPickerOpen",
     "delegationPickerSelected",
     "grantDialog",
@@ -233,7 +232,7 @@ test("capabilities use shared picker dialogs while the owner form still carries 
   assert.match(html, /<template #field-enabledMcpServiceIds="/u);
   assert.match(html, /<template #field-delegationTargets="/u);
   assert.equal(members.delegationPicker.type, "platform:AgentDefinition");
-  assert.equal(members.delegationPicker.data.rows, "list");
+  assert.equal(members.delegationPicker.data.rows, "delegationCandidates");
   assert.equal(members.delegationTargets.data.rows, "list");
   assert.match(html, /delegation.emptyRestricted/u);
   assert.match(html, /slot="skillPicker"/u);
@@ -246,10 +245,12 @@ test("detail polish keeps scroll reset, plural save text, bounded scope controls
   assert.match(moduleSource, /screenRef\.value\.scrollTop = 0/u);
 
   const messages = panel.content.messages;
-  assert.equal(messages.en["savebar.unsaved"], "{count} unsaved change | {count} unsaved changes");
-  assert.equal(messages["zh-CN"]["savebar.unsaved"], "{count} 项未保存");
+  assert.equal(messages.en["sectionHint.sharingSystem"], "Manage audience and policy access.");
+  assert.equal(messages["zh-CN"]["sectionHint.sharingSystem"], "管理谁能用和策略授权。");
+  assert.equal(messages["zh-CN"]["sectionHint.sharingSystem"].includes("执行身份"), false);
   for (const locale of Object.values(messages)) {
     assert.equal(typeof locale["form.avatarPreview"], "string");
+    assert.equal(typeof locale["sectionHint.sharingSystem"], "string");
     for (const key of ["skills.addTitle", "skills.addConfirm", "tools.addTitle", "tools.addConfirm"]) {
       assert.equal(locale[key].includes("{count}"), false, `${key} does not imply a delta count`);
     }
@@ -267,6 +268,14 @@ test("detail polish keeps scroll reset, plural save text, bounded scope controls
   assert.match(html, /agent-detail-scope-mode-switch/u);
   assert.match(html, /max-width: min\(400px, 100%\)/u);
   assert.match(html, /agent-detail-class-picker \{[\s\S]*?padding-bottom: var\(--spacing-md\)/u);
+});
+
+test("preset section reset offers the owner's declared defaults and compares them through the SDK", () => {
+  assert.match(html, /v-if="agentCategory === 'preset' && canEdit && activeSectionHasDefaults"/u);
+  assert.match(html, /:disabled="activeSectionAtDefaults"/u);
+  // The owner's contract admits only real defaults; the panel asks whether one is declared and reads values via the SDK.
+  assert.match(moduleSource, /field\.defaultValue !== undefined && !field\.readOnly/u);
+  assert.match(moduleSource, /jsonValuesEqual\(valueAt\(values, field\.path\), field\.defaultValue\)/u);
 });
 
 test("all panel messages keep the same keys in every locale", () => {

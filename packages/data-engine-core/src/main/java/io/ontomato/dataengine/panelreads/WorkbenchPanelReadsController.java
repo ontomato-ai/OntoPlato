@@ -10,7 +10,7 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import io.ontomato.dataengine.applications.ApplicationCatalog.PanelReadRegistration;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.logging.ServiceLogContext;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.QueryGrantService;
 import io.ontomato.dataengine.service.WorkbenchServiceAuthentication;
 import io.ontomato.dataengine.service.agent.AgentExecutionScope;
@@ -97,10 +97,10 @@ public final class WorkbenchPanelReadsController {
     }
 
     private final WorkbenchServiceAuthentication workbench;
-    private final IdentityService identity;
+    private final SaTokenIdentityService identity;
     private final AuthorizationService authorization;
     private final WorkbenchPanelReads reads;
-    WorkbenchPanelReadsController(WorkbenchServiceAuthentication workbench, IdentityService identity,
+    WorkbenchPanelReadsController(WorkbenchServiceAuthentication workbench, SaTokenIdentityService identity,
                                   AuthorizationService authorization, WorkbenchPanelReads reads) {
         this.workbench = workbench;
         this.identity = identity;

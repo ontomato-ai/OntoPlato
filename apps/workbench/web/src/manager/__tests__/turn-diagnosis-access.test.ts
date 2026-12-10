@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { catalogueEntryAccess, useApplicationCatalog } from "@ontomato/platform-web";
 import { platformRoutes } from "@ontomato/platform-shell/routes";
-import { enterpriseApplicationCatalog } from "./application-catalog";
+import { productApplicationCatalog } from "./application-catalog";
 
 const { request } = vi.hoisted(() => ({ request: vi.fn() }));
 vi.mock("@ontomato/workbench-ui", async importOriginal => ({
@@ -17,9 +17,9 @@ beforeEach(() => {
   catalog.error.value = null;
 });
 
-describe("企业回合诊断入口", () => {
+describe("回合诊断入口", () => {
   it("并发读取共用一次目录请求，加载后按诊断入口显示", async () => {
-    request.mockResolvedValue(Response.json({ success: true, data: enterpriseApplicationCatalog(["observer"]) }));
+    request.mockResolvedValue(Response.json({ success: true, data: productApplicationCatalog(["observer"]) }));
     const access = catalogueEntryAccess();
     expect(access.canEnter(platformRoutes.diagnosis.path)).toBe(false);
     await Promise.all([access.load(), access.load()]);

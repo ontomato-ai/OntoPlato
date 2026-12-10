@@ -1,6 +1,8 @@
 package io.ontomato.dataengine.config;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import io.ontomato.dataengine.config.multisource.MultiDataSourceDefinition;
@@ -11,6 +13,23 @@ import lombok.Data;
 
 @Data
 public class BusinessConfig {
+
+	/**
+	 * Managed Episteme knowledge-base storage metadata for a domain.
+	 *
+	 * <p>Owned exclusively by {@code EpistemeSchema} and persisted only through
+	 * {@code BusinessConfigService#setEpisteme}. Holds no database credentials: the platform
+	 * PostgreSQL connection is resolved from {@code JdbcProps} at runtime.</p>
+	 */
+	@Data
+	public static class EpistemeStorage {
+
+		/** Dedicated PostgreSQL schema name ({@code episteme_<hash>}) for this domain. */
+		private String schema;
+
+		/** Additional non-{@code episteme_*} classes provisioned into this schema by approved schema proposals. */
+		private List<String> managedClasses = new ArrayList<>();
+	}
 
 	
 	private int knowledgeMaxResult;
@@ -31,6 +50,9 @@ public class BusinessConfig {
      * {@link MultiDataSourceDefinition} for why it lives here rather than in the ontomap.</p>
      */
     private MultiDataSourceDefinition multiDataSource;
+
+    /** Managed Episteme storage metadata; {@code null} when Episteme is not installed in this domain. */
+    private EpistemeStorage episteme;
 
 	public static BusinessConfig from(
 			DataRagConfig dataRagConfig) {

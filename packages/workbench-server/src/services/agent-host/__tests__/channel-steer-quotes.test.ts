@@ -38,7 +38,6 @@ it("excludes queued unclaimed unattended messages when updating retrieval user q
   vi.mocked(restoreAgentCaller).mockResolvedValue({
     owner,
     credentials: { token: "tok" },
-    expiresAt: Date.now() + 60_000,
   });
   vi.mocked(assistantService.ownRun).mockResolvedValue(undefined as never);
   vi.mocked(assistantStore.session).mockResolvedValue({ agent_id: "analyst" } as Awaited<ReturnType<typeof assistantStore.session>>);
@@ -54,7 +53,6 @@ it("excludes queued unclaimed unattended messages when updating retrieval user q
     stopReason: null,
     errorMessage: null,
     answerMessageId: null,
-    workspaceCommit: null,
     createdAt: "2026-11-24T05:00:00.000Z",
     finishedAt: null,
     resolvedSkills: [{ skill: { namespace: { kind: "provider", provider: "platform" }, name: "ontoplato-query" }, digest: "d1", description: "Ontology retrieval" }],

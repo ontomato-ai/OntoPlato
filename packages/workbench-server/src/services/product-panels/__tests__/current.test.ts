@@ -2,9 +2,8 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { writeBundledAppSdkFixture } from "../../../__tests__/fixtures/bundled-app-sdk";
-import { installContentLayout } from "../../../content/layout";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { overrideContentPaths } from "../../../content/layout";
+import { en } from "../../../i18n/locales/en";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { productPanelNestedReadResponseSchema, type ProductPanelNestedReadRequest } from "@ontomato/contracts/panel-host";
 import { productPanelInputSchema, registerProductPanelRequestSchema, registerProductProjectionRequestSchema } from "@ontomato/contracts/product-panels";
@@ -46,7 +45,7 @@ import { entryDependencyCompiler } from "../entry-dependency-compiler";
 import { readBoundEntryDependencies, saveBoundEntryDependencies } from "../entry-dependency-store";
 import { readNestedPanel } from "../member-path";
 
-installContentLayout({ runtimeRoot: process.cwd(), skillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] });
+overrideContentPaths({ runtimeRoot: process.cwd(), skillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] });
 const { generatePanelPageDescription } = await import("../skill-package");
 
 const owner = { domainId: "domain", userId: "author" }, credentials = { token: "caller", locale: "en" };
@@ -137,12 +136,9 @@ it("propagates a candidate lookup failure and preserves a fixed projection refus
 
 let runtimeRoot: string;
 beforeAll(async () => {
-  configureI18n({ defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: false, packs: {
-    en: { ...enLocaleMeta, messages: en },
-  } });
   runtimeRoot = await mkdtemp(path.join(os.tmpdir(), "current-product-"));
   await writeBundledAppSdkFixture(runtimeRoot);
-  installContentLayout({ runtimeRoot, skillsRoot: runtimeRoot, prompts: [], knowledgeRoot: runtimeRoot, runtimeResources: [] });
+  overrideContentPaths({ runtimeRoot, skillsRoot: runtimeRoot, prompts: [], knowledgeRoot: runtimeRoot, runtimeResources: [] });
 });
 afterAll(() => rm(runtimeRoot, { recursive: true }));
 
@@ -202,7 +198,10 @@ beforeEach(() => {
       return { rows: stored?.domainId === args[0] ? [stored] : [] };
     }
     if (sql.startsWith("SELECT id FROM") && sql.includes("ANY")) return { rows: (args[1] as string[]).filter(id => rows.has(`panel:${id}`)).map(id => ({ id })) };
-    if (sql.startsWith("SELECT id FROM")) return { rows: [] };
+    if (sql.startsWith("SELECT id FROM")) {
+      const stored = rows.get(key);
+      return { rows: stored && stored.domainId === args[0] ? [{ id: stored.id }] : [] };
+    }
     if (sql.startsWith("INSERT INTO product_") && !rows.has(key)) {
       const row = { id: String(args[1]), domainId: String(args[0]), ownerId: String(args[2]), definition: JSON.parse(String(args[3])),
         revision: 1, createdAt: new Date(), updatedAt: new Date() };
@@ -689,4 +688,111 @@ it("fails registration reference validation when a second application reuses a p
     size: 128,
   }]);
   await expect(validateApplicationPanelReferences(requestFor("app-second"))).resolves.toBeUndefined();
+});
+
+it("reports the conflicting ID and occupying collection when a panel and projection share an ID", async () => {
+  await saveCurrentProjection(owner, credentials, "staff-detail", projection());
+  const { revision, ...panelInput } = panel();
+  await expect(
+    saveCurrentPanel(owner, credentials, "staff-detail", {
+      ...panelInput,
+      manifest: { state: {}, members: {} },
+    }, revision),
+  ).rejects.toMatchObject({
+    status: 409,
+    code: "PRODUCT_ID_CONFLICT",
+    message: expect.stringMatching(/staff-detail.*projection/i),
+  });
+
+  await saveCurrentPanel(owner, credentials, "staff-list", {
+    ...panelInput,
+    manifest: { state: {}, members: {} },
+  }, revision);
+  await expect(
+    saveCurrentProjection(owner, credentials, "staff-list", projection()),
+  ).rejects.toMatchObject({
+    status: 409,
+    code: "PRODUCT_ID_CONFLICT",
+    message: expect.stringMatching(/staff-list.*panel/i),
+  });
+});
+
+it("emits localized structured PANEL_PORT_MISMATCH errors directly from save-time reference validation", async () => {
+  await saveCurrentProjection(owner, credentials, "proj-op-input", {
+    name: "Delete panel action",
+    description: "",
+    visibility: "private",
+    revision: 0,
+    componentId: "@ontomato/sdk:OperationButton",
+    inputs: { panel: { kind: "object", objectType: "platform:ProductPanel" } },
+    outputs: {},
+    data: {},
+    operations: {
+      remove: {
+        target: { input: "panel" },
+        operation: { kind: "PlatformOperation", id: "productPanels.delete" },
+      },
+    },
+    config: {},
+  });
+  await saveCurrentProjection(owner, credentials, "proj-missing-param", {
+    name: "Panel source reader",
+    description: "",
+    visibility: "private",
+    revision: 0,
+    componentId: "@ontomato/sdk:ObjectTextReader",
+    inputs: { panel: { kind: "object", objectType: "platform:ProductPanel" } },
+    outputs: {},
+    data: {
+      record: { source: { object: { input: "panel" } }, read: "sourceFile", params: {} },
+    },
+    config: {},
+  });
+
+  const { revision, ...basePanel } = panel();
+
+  const zhOpError = await saveCurrentPanel(owner, { ...credentials, locale: "zh-CN" }, "panel-bad-op", {
+    ...basePanel,
+    manifest: { state: {}, members: { "3": { target: { projectionId: "proj-op-input" }, inputs: {} } } },
+  }, revision).catch(err => err);
+  expect(zhOpError).toMatchObject({
+    status: 400,
+    code: "PANEL_PORT_MISMATCH",
+    details: {
+      slot: "3",
+      issueCode: "operationMissingInput",
+      params: { operation: "remove", input: "panel" },
+    },
+  });
+  expect(zhOpError.message).toContain("槽位「3」");
+  expect(zhOpError.message).toContain("remove");
+  expect(zhOpError.message).toContain("panel");
+  expect(zhOpError.message).not.toMatch(/expects input|not connected/i);
+
+  const zhParamError = await saveCurrentPanel(owner, { ...credentials, locale: "zh-CN" }, "panel-bad-param", {
+    ...basePanel,
+    manifest: { state: {}, members: { source: { target: { projectionId: "proj-missing-param" }, inputs: {} } } },
+  }, revision).catch(err => err);
+  expect(zhParamError).toMatchObject({
+    status: 400,
+    code: "PANEL_PORT_MISMATCH",
+    details: {
+      slot: "source",
+      issueCode: "dataMissingParam",
+      params: { data: "record", param: "path" },
+    },
+  });
+  expect(zhParamError.message).toContain("槽位「source」");
+  expect(zhParamError.message).toContain("path");
+  expect(zhParamError.message).not.toMatch(/requires parameter/i);
+
+  const enOpError = await saveCurrentPanel(owner, { ...credentials, locale: "en" }, "panel-bad-op-en", {
+    ...basePanel,
+    manifest: { state: {}, members: { "3": { target: { projectionId: "proj-op-input" }, inputs: {} } } },
+  }, revision).catch(err => err);
+  expect(enOpError).toMatchObject({
+    status: 400,
+    code: "PANEL_PORT_MISMATCH",
+    message: "Slot '3': operation 'remove' expects input 'panel', but it is not connected",
+  });
 });

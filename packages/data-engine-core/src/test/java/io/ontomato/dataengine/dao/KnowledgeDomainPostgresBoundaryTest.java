@@ -11,7 +11,6 @@ import io.ontomato.dataengine.config.BusinessConfig;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.service.BusinessConfigService;
 import io.ontomato.dataengine.service.LangService;
-import io.ontomato.dataengine.service.UntitledKnowledgeTitlePrefix;
 import io.ontomato.dataengine.service.ai.EmbeddingService;
 import io.ontomato.dataengine.service.impl.KnowledgeServiceImpl;
 import io.ontomato.dataengine.service.vector.VectorRebuildTracker;
@@ -33,7 +32,7 @@ class KnowledgeDomainPostgresBoundaryTest extends PostgresTestDatabase {
         ReflectionTestUtils.setField(dao, "retrievalGate", gate);
         dao.insertKnowledge("shared-id", "owner", "Original", "Original body", List.of("kept"), 0, 1, new Date(1000));
         var before = jdbc.queryForMap("SELECT * FROM knowledgeindex WHERE knowledge_id = 'shared-id'");
-        KnowledgeServiceImpl service = new KnowledgeServiceImpl(new UntitledKnowledgeTitlePrefix("Untitled "));
+        KnowledgeServiceImpl service = new KnowledgeServiceImpl();
         ReflectionTestUtils.setField(service, "knowledgeDao", dao);
         ReflectionTestUtils.setField(service, "auditLogDao", mock(AuditLogDao.class));
         BusinessConfigService config = mock(BusinessConfigService.class);

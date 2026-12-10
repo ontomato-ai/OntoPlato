@@ -1,0 +1,64 @@
+name: Documentation reminder
+
+# The privileged workflow reads the request as data and uses the current GitHub PR metadata.
+on:
+  workflow_run:
+    workflows: ["Documentation reminder request"]
+    types: [completed]
+
+permissions:
+  actions: read
+  pull-requests: write
+
+concurrency:
+  group: docs-reminder-${{ github.event.workflow_run.head_repository.id }}-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+jobs:
+  remind:
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    steps:
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: docs-reminder-request
+          path: request
+          github-token: ${{ github.token }}
+          run-id: ${{ github.event.workflow_run.id }}
+
+      - name: Remind the author to review public documentation
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        with:
+          script: |
+            const fs = require("node:fs");
+            const { workflow_run: run } = context.payload;
+            const number = fs.readFileSync("request/pr-number.txt", "utf8").trim();
+            if (!/^[1-9]\d*$/.test(number)) return;
+            const issue = { ...context.repo, issue_number: Number(number) };
+            const pr = { ...context.repo, pull_number: issue.issue_number };
+            const { data: pull } = await github.rest.pulls.get(pr);
+            if (pull.state !== "open" || pull.head.sha !== run.head_sha ||
+                pull.head.repo?.id !== run.head_repository.id) return;
+
+            const files = await github.paginate(github.rest.pulls.listFiles, {
+              ...pr, per_page: 100,
+            });
+            const docsChanged = files.some(({ filename, previous_filename }) =>
+              filename.startsWith("docs/") || previous_filename?.startsWith("docs/"));
+            const marker = "<!-- ontoplato-documentation-reminder -->";
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              ...issue, per_page: 100,
+            });
+            const existing = comments.find(({ user, body }) =>
+              user?.login === "github-actions[bot]" && body?.startsWith(marker));
+            if (docsChanged && existing) {
+              await github.rest.issues.deleteComment({ ...context.repo, comment_id: existing.id });
+            } else if (!docsChanged && !existing) {
+              await github.rest.issues.createComment({
+                ...issue,
+                body: marker + "\nThis PR changes configuration, interfaces, plugins, or deployment files. " +
+                  "Please update the relevant pages in `docs/zh` and `docs/en`, " +
+                  "or explain in the PR description why no documentation update is needed.",
+              });
+            }

@@ -11,9 +11,10 @@ export interface AssignmentWorkerOptions {
  * Durable actor-policy worker.
  *
  * <p>Agent calls are deliberately outside `Engine.tick`: a model can be slow or unavailable, and a
- * workflow request must not hold a database transaction while it runs. The queue row is the durable
- * boundary; this worker claims one request, asks the configured Agent for a proposal, validates it
- * against the live candidate set, and only then moves the step from routing to waiting.</p>
+ * workflow request must not hold a database transaction while it runs. Because no caller is online,
+ * the worker requests the step's declared execution principal API key from data-engine using only
+ * workflow coordinates, reads live step candidates under that key, asks the Agent for a proposal,
+ * validates it against the live candidate set, and moves the step from routing to waiting.</p>
  */
 export class AssignmentWorker {
   private timer?: ReturnType<typeof setInterval>;
@@ -24,7 +25,7 @@ export class AssignmentWorker {
     private readonly ledger: Ledger,
     private readonly provider: Pick<
       OntomatoProvider,
-      "actorCandidates" | "resolveAgentActor"
+      "stepCredential" | "stepCandidates" | "resolveAgentActor"
     >,
     private readonly engine: Pick<Engine, "tick">,
     private readonly domainId: string,
@@ -52,8 +53,9 @@ export class AssignmentWorker {
     this.draining = true;
     try {
       for (;;) {
+        if (this.stopped) break;
         const request = await this.ledger.claimAgentAssignment(this.domainId);
-        if (!request) break;
+        if (!request || this.stopped) break;
         let runId = request.runId;
         try {
           if (request.policy.mode !== "agent" || !request.policy.agentId) {
@@ -61,29 +63,52 @@ export class AssignmentWorker {
           }
           const run = await this.ledger.getRun(request.runId);
           if (!run) throw new Error("Run not found");
+          if (!run.templateVersion) {
+            throw new Error("The run has no frozen workflow version");
+          }
           const step = await this.ledger.getStep(request.stepId);
           if (!step) throw new Error("Step not found");
           if (step.status !== "routing") throw new Error(`Step is ${step.status}, not routing`);
-          const candidates = await this.provider.actorCandidates(step.assignee);
-          if (candidates.length === 0) throw new Error("No eligible actor candidates");
-          const proposal = await this.provider.resolveAgentActor(request.policy, {
-            runId: request.runId,
-            stepId: request.stepId,
-            stepRef: step.stepRef,
-            requester: run.requester,
-            roleCode: step.assignee?.startsWith("role:")
-              ? step.assignee.slice("role:".length)
-              : null,
-            candidates,
-            businessRef: run.actsOn[0]
-              ? {
-                  className: run.actsOn[0].targetClass,
-                  targetId: run.actsOn[0].targetId,
-                }
-              : null,
-          });
-          const selected = candidates.find((candidate) =>
-            samePrincipal(candidate.loginCode, proposal.principal),
+          const workflowId = run.templateRef.slice("workflow:".length);
+          const stepNo = Number(step.stepRef.slice(1));
+          const credential = await this.provider.stepCredential(
+            workflowId,
+            run.templateVersion,
+            stepNo,
+          );
+          const candidateResult = await this.provider.stepCandidates(
+            workflowId,
+            run.templateVersion,
+            stepNo,
+            credential,
+          );
+          if (candidateResult.candidates.length === 0) {
+            throw new Error("No eligible actor candidates");
+          }
+          const proposal = await this.provider.resolveAgentActor(
+            request.policy,
+            {
+              runId: request.runId,
+              stepId: request.stepId,
+              stepRef: step.stepRef,
+              requester: run.requester,
+              roleCode:
+                candidateResult.roleCode ??
+                (step.assignee?.startsWith("role:") ? step.assignee.slice("role:".length) : null),
+              candidates: candidateResult.candidates,
+              businessRef: run.actsOn[0]
+                ? {
+                    className: run.actsOn[0].targetClass,
+                    targetId: run.actsOn[0].targetId,
+                  }
+                : null,
+            },
+            credential,
+          );
+          const selected = candidateResult.candidates.find(
+            (candidate) =>
+              candidate.id === proposal.principal ||
+              samePrincipal(candidate.loginCode, proposal.principal),
           );
           if (!selected) {
             throw new Error(

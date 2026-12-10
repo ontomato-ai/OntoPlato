@@ -80,12 +80,11 @@ public class PlatformTaskController {
       @RequestParam(required = false) String targetKind,
       @RequestParam(required = false) String status,
       @RequestParam(defaultValue = "false") boolean countOnly,
-      @RequestParam(defaultValue = "false") boolean includeCredentialStatus,
       jakarta.servlet.http.HttpServletRequest request) {
     if (request.getParameterMap().keySet().stream()
-        .anyMatch(key -> !java.util.Set.of("appId", "targetKind", "status", "countOnly", "includeCredentialStatus").contains(key)))
+        .anyMatch(key -> !java.util.Set.of("appId", "targetKind", "status", "countOnly").contains(key)))
       throw ScheduleJson.bad("Unknown list filter");
-    return service.list(appId, targetKind, status, includeCredentialStatus, countOnly);
+    return service.list(appId, targetKind, status, countOnly);
   }
 
   @GetMapping("/targets")
@@ -96,12 +95,6 @@ public class PlatformTaskController {
   @PostMapping("/applications/{appId}/form")
   public JsonNode form(@PathVariable String appId, @RequestBody JsonNode input, Locale locale) {
     return service.form(appId, input, locale.toLanguageTag());
-  }
-
-  @PostMapping("/credential/renew")
-  public ResponseEntity<Void> renew(Locale locale) {
-    service.renewOnVisit(locale.toLanguageTag());
-    return ResponseEntity.noContent().build();
   }
 
   @PostMapping
@@ -151,6 +144,40 @@ public class PlatformTaskController {
       @PathVariable String id, @RequestHeader("Idempotency-Key") UUID key, Locale locale,
       jakarta.servlet.http.HttpServletRequest request) {
     return ResponseEntity.accepted().body(service.manual(id, key, locale.toLanguageTag(), PreviewExecution.isPreview(request)));
+  }
+
+  /** Event-driven triggers accept one idempotent event per call. */
+  @PostMapping("/{id}/events")
+  public ResponseEntity<JsonNode> event(
+      @PathVariable String id,
+      @RequestHeader(value = "Idempotency-Key", required = false) UUID key,
+      @RequestBody(required = false) JsonNode input,
+      Locale locale,
+      jakarta.servlet.http.HttpServletRequest request) {
+    var event = CloudEvent.parse(input, key);
+    return ResponseEntity.accepted().body(
+        service.event(id, event.id(), event, locale.toLanguageTag(),
+            PreviewExecution.isPreview(request)));
+  }
+
+  @PostMapping("/{id}/runs/{runId}/cancel")
+  public JsonNode cancel(
+      @PathVariable String id,
+      @PathVariable UUID runId,
+      @RequestBody(required = false) JsonNode input,
+      Locale locale) {
+    return service.cancel(id, runId, input == null ? ScheduleJson.object() : input,
+        locale.toLanguageTag());
+  }
+
+  @PostMapping("/{id}/runs/{runId}/retry")
+  public ResponseEntity<JsonNode> retry(
+      @PathVariable String id,
+      @PathVariable UUID runId,
+      @RequestHeader("Idempotency-Key") UUID retryId,
+      Locale locale) {
+    return ResponseEntity.accepted().body(
+        service.retry(id, runId, retryId, locale.toLanguageTag()));
   }
 
   @GetMapping("/{id}/runs")

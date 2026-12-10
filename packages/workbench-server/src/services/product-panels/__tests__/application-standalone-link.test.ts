@@ -1,15 +1,6 @@
 import { APPLICATION } from "@ontomato/contracts/platform-object-types";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { applicationStandaloneLink, toApplicationPanelRecord } from "../application-catalogue";
-
-beforeAll(() => configureI18n({
-  defaultLocale: "en",
-  appTextLocale: "en",
-  languageSwitchEnabled: false,
-  packs: { en: { ...enLocaleMeta, messages: en } },
-}));
 
 const java = vi.hoisted(() => ({ form: vi.fn(), saveIdentity: vi.fn(), saveEntries: vi.fn() }));
 vi.mock("../application-catalogue", async importOriginal => ({
@@ -28,6 +19,7 @@ describe("application standalone link owner read and save routing", () => {
     source: "domain" as const,
     canMaintain: true,
     canEditEntries: true,
+    canCopy: true,
     entryCount: 1,
     allowStandalone: true,
     entry: { path: "/applications/app-sales", renderer: "panels" },

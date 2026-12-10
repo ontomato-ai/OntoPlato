@@ -1,8 +1,11 @@
+import { Agent } from "undici";
 import { modelDescriptionResponseSchema } from "@ontomato/contracts/model-settings";
 import { runtimeEmbeddingsResponseSchema, type RuntimeEmbeddingsResponse } from "@ontomato/contracts/runtime-embeddings";
 import type { RuntimeModelDiscoveryRequest, RuntimeModelDiscoveryResponse } from "@ontomato/contracts/runtime-model-test";
 import { RuntimeError } from "./errors";
 import type { LitellmEntry, ModelLease } from "./model";
+
+const gatewayDispatcher = new Agent({ headersTimeout: 0, bodyTimeout: 0 });
 
 /**
  * The runtime's side of the model gateway. Every model call of a domain goes through it: a lease names the models the
@@ -56,7 +59,9 @@ export class ModelGatewayClient {
   async chatMessages(
     lease: ModelLease,
     model: string,
-    messages: Array<{ role: "system" | "user" | "assistant"; content: string }>,
+    messages: Array<{ role: "system" | "user" | "assistant"; content: string | (
+      { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } }
+    )[] }>,
     correlationId: string,
     signal: AbortSignal,
     code = "MODEL_CHAT_FAILED",
@@ -99,13 +104,22 @@ export class ModelGatewayClient {
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${lease.token}`, "X-Correlation-Id": correlationId },
       body: JSON.stringify(body),
       signal,
-    });
+      dispatcher: gatewayDispatcher,
+    } as NonNullable<Parameters<typeof fetch>[1]> & { dispatcher: Agent });
   }
 
-  /** The body of a successful answer; the gateway's own error text and status otherwise. */
+  /**
+   * Decode gateway responses. Upstream provider auth rejections are normalized by the model gateway
+   * to HTTP 502 (`MODEL_PROVIDER_AUTH_REJECTED`); never forward any gateway 401/403 status as
+   * platform authentication or authorization failure.
+   */
   private async reply(response: Response, code: string): Promise<unknown> {
     if (response.ok) return await response.json();
-    const body = await response.json().catch(() => null) as { error?: { message?: string } } | null;
-    throw new RuntimeError(response.status, code, body?.error?.message ?? `Model gateway returned HTTP ${response.status}`);
+    const body = await response.json().catch(() => null) as { error?: { code?: string; message?: string } } | null;
+    const status = response.status === 401 || response.status === 403 ? 502 : response.status;
+    const errorCode = body?.error?.code === "MODEL_PROVIDER_AUTH_REJECTED" && code !== "MODEL_TEST_FAILED"
+      ? "MODEL_PROVIDER_AUTH_REJECTED"
+      : code;
+    throw new RuntimeError(status, errorCode, body?.error?.message ?? `Model gateway returned HTTP ${response.status}`);
   }
 }

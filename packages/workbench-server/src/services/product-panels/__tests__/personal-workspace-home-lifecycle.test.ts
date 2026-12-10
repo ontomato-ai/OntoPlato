@@ -8,9 +8,7 @@ import { matchesDirectPanelValue } from "@ontomato/contracts/panel-manifest";
 import { RESET_HOME_PANEL, SET_HOME_PANEL } from "@ontomato/contracts/platform-object-types";
 import type { ProductPanel } from "@ontomato/contracts/product-panels";
 import { components } from "../../../../../apps-sdk/src/catalogue";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
-import { installContentLayout } from "../../../content/layout";
+import { en } from "../../../i18n/locales/en";
 import { workbenchApplications } from "../../applications/builtins";
 
 /*
@@ -88,19 +86,6 @@ vi.mock("../../../infrastructure/product-current", async (importOriginal) => {
   };
 });
 
-configureI18n({
-  defaultLocale: "en",
-  appTextLocale: "en",
-  languageSwitchEnabled: false,
-  packs: { en: { messages: en, ...enLocaleMeta } },
-});
-installContentLayout({
-  runtimeRoot: process.cwd(),
-  skillsRoot: process.cwd(),
-  prompts: [],
-  knowledgeRoot: process.cwd(),
-  runtimeResources: [],
-});
 
 const { readBuiltinProducts } = await import("../builtin-products");
 const { requirePanelEntry, requirePanelUseEntry } = await import("../application-use");

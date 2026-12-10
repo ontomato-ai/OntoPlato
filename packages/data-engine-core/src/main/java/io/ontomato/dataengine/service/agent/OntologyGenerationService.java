@@ -1,5 +1,7 @@
 package io.ontomato.dataengine.service.agent;
 
+import io.ontomato.dataengine.service.sys.UserPermissionSvc;
+
 import static io.ontomato.dataengine.service.agent.OntologyAgentStore.*;
 
 import com.alibaba.fastjson2.*;
@@ -35,7 +37,7 @@ public class OntologyGenerationService {
   private final SessionRegistryService sessions;
   private final GenerationOperations operations;
   private final RuntimeCodeClient code;
-  private final DataPermissionLookup permissions;
+  private final UserPermissionSvc permissions;
   private final Set<String> active = java.util.concurrent.ConcurrentHashMap.newKeySet();
   private final CleanupRetry cleanupRetries = new CleanupRetry();
   /** How long a stop wait may last before the business, cancel and deadline checks run again. */
@@ -50,7 +52,7 @@ public class OntologyGenerationService {
       QueryGrantService grants,
       SessionRegistryService sessions,
       GenerationOperations operations,
-      RuntimeCodeClient code, @Lazy DataPermissionLookup permissions,ObjectProvider<AgentCaller> callers,ObjectProvider<AgentChannelRuns> channel) {
+      RuntimeCodeClient code, @Lazy UserPermissionSvc permissions,ObjectProvider<AgentCaller> callers,ObjectProvider<AgentChannelRuns> channel) {
     this.callers=callers; this.channel=channel;
     this.store = store;
     this.runtime = runtime;
@@ -456,17 +458,17 @@ public class OntologyGenerationService {
   private void reconcileCancellation(String session, String run, Owner owner,boolean interruptRuntime) {
     boolean interrupted = Thread.interrupted();
     try {
-      tolerateMissing(() -> grants.revoke(owner.domainId(), run));
-      tolerateMissing(() -> sessions.markSessionCancelled(run, System.currentTimeMillis()));
+      CleanupRetry.tolerateMissing(() -> grants.revoke(owner.domainId(), run));
+      CleanupRetry.tolerateMissing(() -> sessions.markSessionCancelled(run, System.currentTimeMillis()));
       for (var test :
           store.rows(
               "SELECT execution_id FROM ontology_generation_tests WHERE run_id=?", uuid(run))) {
         grants.revoke(owner.domainId(), test.getString("execution_id"));
-        tolerateMissing(() -> code.closeIntent(owner.domainId(), test.getString("execution_id")));
+        CleanupRetry.tolerateMissing(() -> code.closeIntent(owner.domainId(), test.getString("execution_id")));
       }
       var intent=store.run(session,run,owner);
       if (interruptRuntime && !intent.getBooleanValue("external") && (intent.getJSONObject("observed_state")==null || !"stopped".equals(intent.getJSONObject("observed_state").getString("status"))))
-        tolerateMissing(
+        CleanupRetry.tolerateMissing(
             () ->
                 runtime.json(
                     owner.domainId(),
@@ -477,7 +479,7 @@ public class OntologyGenerationService {
                     null));
       var g = store.one("SELECT * FROM ontology_generations WHERE run_id=?", uuid(run));
       if (g.getString("sandbox_id") != null)
-        tolerateMissing(() -> operations.dropSandbox(g.getString("sandbox_id"), owner.domainId()));
+        CleanupRetry.tolerateMissing(() -> operations.dropSandbox(g.getString("sandbox_id"), owner.domainId()));
       store.transaction(
           () -> {
             store.update(
@@ -490,45 +492,13 @@ public class OntologyGenerationService {
           });
       cleanupRetries.succeeded(run);
     } catch (Exception error) {
-      String reason = failureReason(error);
+      String reason = CleanupRetry.failureReason(error);
       if (cleanupRetries.failed(run, reason))
         LOG.warn("Generation cleanup awaits reconciliation: {} ({})", run, reason, error);
       else LOG.debug("Generation cleanup retry suppressed: {} ({})", run, reason);
     } finally {
       if (interrupted) Thread.currentThread().interrupt();
     }
-  }
-
-  @FunctionalInterface
-  private interface CleanupStep {
-    void run() throws Exception;
-  }
-
-  /** A missing remote resource already has the end state cleanup wants, so it is not a failure. */
-  private static void tolerateMissing(CleanupStep step) throws Exception {
-    try {
-      step.run();
-    } catch (Exception error) {
-      if (!notFound(error)) throw error;
-    }
-  }
-
-  private static boolean notFound(Throwable error) {
-    for (Throwable cause = error; cause != null; cause = cause.getCause()) {
-      if (cause instanceof AgentHttpException http && http.status() == 404) return true;
-      if (cause.getCause() == cause) break;
-    }
-    return false;
-  }
-
-  /** A stable key for the failure, so an unchanged cause does not warn again on every retry. */
-  private static String failureReason(Throwable error) {
-    Throwable cause = error;
-    while (cause.getCause() != null && cause.getCause() != cause) cause = cause.getCause();
-    if (cause instanceof AgentHttpException http)
-      return "HTTP " + http.status() + " " + http.code() + ": " + http.getMessage();
-    String message = cause.getMessage();
-    return cause.getClass().getSimpleName() + (message == null ? "" : ": " + message);
   }
 
   @org.springframework.scheduling.annotation.Scheduled(fixedDelay = 1000)

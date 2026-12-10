@@ -24,8 +24,18 @@ const dynamicSchema = `ledger_${dynamicDomain.replace(/[^A-Za-z0-9_]/g, "_")}`;
 const pool = url ? createPool(url) : null;
 const ledger = pool ? new Ledger(pool) : null;
 const executed: Array<{ ref: string; input: Record<string, unknown>; as: string }> = [];
+const credentialFixture = {
+  async runCredential() {
+    return { principal: "alice", userId: "alice", credential: { kind: "token" as const, value: "alice" } };
+  },
+  async workflowExecutionCredential(_workflow: string, _version: number, step: number | string) {
+    throw new Error(`No execution principal configured for step ${step}`);
+  },
+  async closeRegistration() {},
+};
 const engine = ledger
   ? new Engine(ledger, {
+      ...credentialFixture,
       async execute(ref, input, as) {
         executed.push({ ref, input, as });
         return { ok: true, ref };
@@ -65,6 +75,9 @@ const template: RunTemplate = {
     },
   ],
 };
+
+const aliceCred = { principal: "alice", credential: { kind: "token" as const, value: "tk-alice" } };
+const bobCred = { principal: "bob", credential: { kind: "token" as const, value: "tk-bob" } };
 
 describe.skipIf(!pool || !ledger || !engine)("ledger + engine", () => {
   beforeAll(() => {
@@ -117,7 +130,7 @@ describe.skipIf(!pool || !ledger || !engine)("ledger + engine", () => {
       template,
     );
 
-    let run = await engine!.tick(runId);
+    let run = await engine!.tick(runId, aliceCred);
     expect(run.status).toBe("waiting");
     expect(run.steps.map((step) => step.status)).toEqual(["done", "waiting", "blocked"]);
     expect(executed.map((call) => call.ref)).toEqual(["action:a1"]);
@@ -126,17 +139,18 @@ describe.skipIf(!pool || !ledger || !engine)("ledger + engine", () => {
 
     const waiting = run.steps.find((step) => step.decider === "human")!;
     await ledger!.decide(waiting.id, "bob", "approve", "ok");
-    run = await engine!.tick(runId);
+    run = await engine!.tick(runId, bobCred);
 
+    // Bob's verified decision executes s2. The registration supplies Alice's credential for s3.
     expect(run.status).toBe("completed");
     expect(run.steps.map((step) => step.status)).toEqual(["done", "done", "done"]);
-    // A decided human step executes its action too: the business object must move, not just the ledger.
     expect(executed.map((call) => call.ref)).toEqual(["action:a1", "action:a2", "action:a3"]);
     expect(executed[1]?.input).toMatchObject({ decision: "approved", comment: "ok" });
-    // The approver acts, not the requester.
     expect(executed[1]?.as).toBe("bob");
-    expect(run.endedAt).not.toBeNull();
     expect(run.events.filter((event) => event.kind === "step.approved")).toHaveLength(1);
+
+    expect(executed[2]?.as).toBe("alice");
+    expect(run.endedAt).not.toBeNull();
   });
 
   it("stores actsOn as a reference property", async () => {
@@ -206,18 +220,19 @@ describe.skipIf(!pool || !ledger || !engine)("ledger + engine", () => {
       caseTemplate,
     );
 
-    let run = await engine!.tick(runId);
+    let run = await engine!.tick(runId, aliceCred);
     const waiting = run.steps.find((step) => step.decider === "human")!;
     expect(waiting.assignedTo).toBeNull();
     await ledger!.decide(waiting.id, "bob", "approve", "ok");
 
-    run = await engine!.tick(runId);
+    run = await engine!.tick(runId, bobCred);
     expect(run.status).toBe("completed");
     expect(executed.find((call) => call.ref === "action:a2")?.as).toBe("bob");
   });
 
   it("binds an unbound Run from the target returned by a creating Action", async () => {
     const creatingEngine = new Engine(ledger!, {
+      ...credentialFixture,
       async execute() {
         return {
           targetClass: "tech_gwdj_apply",
@@ -235,7 +250,7 @@ describe.skipIf(!pool || !ledger || !engine)("ledger + engine", () => {
       template,
     );
 
-    const run = await creatingEngine.tick(runId);
+    const run = await creatingEngine.tick(runId, aliceCred);
     expect(run.actsOn).toEqual([
       { targetClass: "tech_gwdj_apply", targetId: "tga-created" },
     ]);
@@ -261,10 +276,10 @@ describe.skipIf(!pool || !ledger || !engine)("ledger + engine", () => {
       { templateRef: template.ref, templateHash: template.hash, requester: "alice" },
       template,
     );
-    let run = await engine!.tick(runId);
+    let run = await engine!.tick(runId, aliceCred);
     const waiting = run.steps.find((step) => step.decider === "human")!;
     await ledger!.decide(waiting.id, "bob", "reject", "not allowed");
-    run = await engine!.tick(runId);
+    run = await engine!.tick(runId, bobCred);
 
     expect(run.status).toBe("failed");
     expect(run.error).toMatch(/Rejected by bob/);
@@ -304,18 +319,12 @@ describe.skipIf(!pool || !ledger || !engine)("ledger + engine", () => {
       initial: [
         {
           domainId: domain,
-          loginCode: "service-a",
-          password: "a",
-          executorFallback: "deny",
           singleSubject: null,
           readerRole: null,
           readerPassword: null,
         },
         {
           domainId: secondDomain,
-          loginCode: "service-b",
-          password: "b",
-          executorFallback: "deny",
           singleSubject: null,
           readerRole: null,
           readerPassword: null,
@@ -394,10 +403,7 @@ describe.skipIf(!pool || !ledger || !engine)("ledger + engine", () => {
           "content-type": "application/json",
           "x-ontopraxis-admin-token": "admin-token",
         },
-        body: JSON.stringify({
-          loginCode: "dynamic-admin",
-          password: "admin",
-        }),
+        body: JSON.stringify({}),
       });
       expect(provisioned.status).toBe(200);
       await expect(provisioned.json()).resolves.toMatchObject({
@@ -425,15 +431,74 @@ describe.skipIf(!pool || !ledger || !engine)("ledger + engine", () => {
         expect.objectContaining({ id: runId }),
       ]);
 
-      const disabled = await fetch(`${base}/internal/domains/${dynamicDomain}`, {
+      const deleted = await fetch(`${base}/internal/domains/${dynamicDomain}`, {
         method: "DELETE",
         headers: { "x-ontopraxis-admin-token": "admin-token" },
       });
-      expect(disabled.status).toBe(200);
+      expect(deleted.status).toBe(200);
+      await expect(deleted.json()).resolves.toMatchObject({
+        domainId: dynamicDomain,
+        status: "deleted",
+        schemaName: dynamicSchema,
+        readerRole: "ontopraxis_reader_test_dynamic_domain",
+      });
       const health = await fetch(`${base}/health`);
       await expect(health.json()).resolves.toMatchObject({
         domains: expect.not.arrayContaining([dynamicDomain]),
       });
+
+      // Verify schema, control rows, and dedicated reader role are physically removed.
+      const schemaCount = await pool!.query(
+        "SELECT 1 FROM information_schema.schemata WHERE schema_name = $1",
+        [dynamicSchema],
+      );
+      expect(schemaCount.rowCount).toBe(0);
+      const roleCount = await pool!.query(
+        "SELECT 1 FROM pg_roles WHERE rolname = $1",
+        ["ontopraxis_reader_test_dynamic_domain"],
+      );
+      expect(roleCount.rowCount).toBe(0);
+      const praxisRowCount = await pool!.query(
+        "SELECT 1 FROM control.praxis_domain WHERE domain_id = $1",
+        [dynamicDomain],
+      );
+      expect(praxisRowCount.rowCount).toBe(0);
+      const ledgerRowCount = await pool!.query(
+        "SELECT 1 FROM control.ledger_domain WHERE domain_id = $1",
+        [dynamicDomain],
+      );
+      expect(ledgerRowCount.rowCount).toBe(0);
+      const migrationRowCount = await pool!.query(
+        "SELECT 1 FROM control.schema_migration WHERE schema_name = $1",
+        [dynamicSchema],
+      );
+      expect(migrationRowCount.rowCount).toBe(0);
+      const runIndexCount = await pool!.query(
+        "SELECT 1 FROM control.run_index WHERE domain_id = $1",
+        [dynamicDomain],
+      );
+      expect(runIndexCount.rowCount).toBe(0);
+      const stepIndexCount = await pool!.query(
+        "SELECT 1 FROM control.step_index WHERE domain_id = $1",
+        [dynamicDomain],
+      );
+      expect(stepIndexCount.rowCount).toBe(0);
+
+      // Repeating DELETE on an already deleted domain is idempotent.
+      const deletedAgain = await fetch(`${base}/internal/domains/${dynamicDomain}`, {
+        method: "DELETE",
+        headers: { "x-ontopraxis-admin-token": "admin-token" },
+      });
+      expect(deletedAgain.status).toBe(200);
+
+      // Existing sibling test domains remain intact.
+      const siblingSchemas = await pool!.query(
+        "SELECT schema_name FROM information_schema.schemata WHERE schema_name = ANY($1::text[]) ORDER BY schema_name",
+        [[schema, secondSchema]],
+      );
+      expect(siblingSchemas.rows.map((row) => row.schema_name)).toEqual(
+        [schema, secondSchema].sort(),
+      );
     } finally {
       await new Promise<void>((resolve, reject) =>
         server.close((error) => (error ? reject(error) : resolve())),
@@ -453,7 +518,7 @@ describe.skipIf(!pool || !ledger || !engine)("ledger + engine", () => {
       { templateRef: template.ref, templateHash: template.hash, requester: "alice" },
       pinned,
     );
-    const run = await engine!.tick(runId);
+    const run = await engine!.tick(runId, aliceCred);
     const waiting = run.steps.find((step) => step.decider === "human")!;
     // The definition still says role:DEPT_LEADER; only the pin names a person.
     expect(waiting.assignee).toBe("role:DEPT_LEADER");
@@ -472,7 +537,7 @@ describe.skipIf(!pool || !ledger || !engine)("ledger + engine", () => {
       { templateRef: template.ref, templateHash: template.hash, requester: "alice" },
       pinned,
     );
-    const run = await engine!.tick(runId);
+    const run = await engine!.tick(runId, aliceCred);
     const waiting = run.steps.find((step) => step.decider === "human")!;
 
     // Carol holds DEPT_LEADER too, so she would pass a role check — the pin is what stops her.
@@ -512,7 +577,8 @@ describe.skipIf(!pool || !ledger || !engine)("ledger + engine", () => {
     });
 
     await ledger!.decide(waiting.id, "bob", "approve", null, verifyAs("bob"));
-    const final = await engine!.tick(runId);
+    await engine!.tick(runId, bobCred);
+    const final = await engine!.tick(runId, aliceCred);
     expect(final.status).toBe("completed");
     // The refused attempt is still in the record next to the real decision.
     expect(final.events.some((event) => event.kind === "step.refused")).toBe(true);
@@ -525,7 +591,7 @@ describe.skipIf(!pool || !ledger || !engine)("ledger + engine", () => {
       { templateRef: template.ref, templateHash: template.hash, requester: "alice" },
       template,
     );
-    let run = await engine!.tick(runId);
+    let run = await engine!.tick(runId, aliceCred);
     const waiting = run.steps.find((step) => step.decider === "human")!;
     expect(waiting.assignedTo).toBeNull();
 
@@ -549,7 +615,7 @@ describe.skipIf(!pool || !ledger || !engine)("ledger + engine", () => {
       { templateRef: template.ref, templateHash: template.hash, requester: "alice" },
       template,
     );
-    const run = await engine!.tick(runId);
+    const run = await engine!.tick(runId, aliceCred);
     const done = run.steps.find((step) => step.stepRef === "s1")!;
     await expect(ledger!.assignStep(done.id, "bob", "supervisor")).rejects.toThrow(
       /no longer waiting/,
@@ -562,7 +628,7 @@ describe.skipIf(!pool || !ledger || !engine)("ledger + engine", () => {
       { templateRef: template.ref, templateHash: template.hash, requester: "alice" },
       template,
     );
-    const run = await engine!.tick(runId);
+    const run = await engine!.tick(runId, aliceCred);
     const waiting = run.steps.find((step) => step.decider === "human")!;
     const step = await ledger!.getStep(waiting.id);
     expect(step).toMatchObject({
@@ -593,6 +659,7 @@ describe.skipIf(!pool || !ledger || !engine)("ledger + engine", () => {
       ),
     };
     const ruleEngine = new Engine(ledger!, {
+      ...credentialFixture,
       async execute(ref, input, as) {
         executed.push({ ref, input, as });
         return { ok: true, ref };
@@ -606,7 +673,7 @@ describe.skipIf(!pool || !ledger || !engine)("ledger + engine", () => {
       { templateRef: template.ref, templateHash: template.hash, requester: "alice" },
       ruleTemplate,
     );
-    const run = await ruleEngine.tick(runId);
+    const run = await ruleEngine.tick(runId, aliceCred);
     expect(run.status).toBe("waiting");
     expect(run.steps.find((step) => step.stepRef === "s2")?.assignedTo).toBe("bob");
     expect(run.events).toContainEqual(
@@ -629,7 +696,7 @@ describe.skipIf(!pool || !ledger || !engine)("ledger + engine", () => {
       { templateRef: template.ref, templateHash: template.hash, requester: "alice" },
       automaticTemplate,
     );
-    const run = await engine!.tick(runId);
+    const run = await engine!.tick(runId, aliceCred);
     expect(run.status).toBe("failed");
     expect(run.steps.find((step) => step.stepRef === "s2")?.error).toMatch(
       /Automatic actor invocation is not implemented/,
@@ -646,6 +713,7 @@ describe.skipIf(!pool || !ledger || !engine)("ledger + engine", () => {
               actorPolicy: {
                 mode: "agent",
                 agentId: "agent-1",
+                executionPrincipalId: "u-admin",
                 instruction: "choose the leader",
               },
               invocationMode: "manual",
@@ -658,7 +726,7 @@ describe.skipIf(!pool || !ledger || !engine)("ledger + engine", () => {
       { templateRef: template.ref, templateHash: template.hash, requester: "alice" },
       agentTemplate,
     );
-    const run = await engine!.tick(runId);
+    const run = await engine!.tick(runId, aliceCred);
     expect(run.status).toBe("routing");
     expect(run.steps.find((step) => step.stepRef === "s2")?.status).toBe("routing");
     const request = await ledger!.claimAgentAssignment(domain);

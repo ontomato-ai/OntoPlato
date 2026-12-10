@@ -48,7 +48,7 @@ it("shows a record-driven banner only when its field has content and still rende
     },
     inputs: computed(() => ({})),
     operations: computed(() => ({ status: "ready", value: {} })),
-    data: { use: () => datum, observe: () => () => {}, read: async () => datum.value },
+    data: { use: () => datum, observe: () => () => {}, read: async () => datum.value, follow: () => {} },
   };
   const global = { plugins: [i18n], provide: { [panelMemberKey as symbol]: () => member } };
   const bodyNotice = mount(InfoBanner, { props: { field: "reason", titleKey: "noticeTitle", hideWhenEmpty: true }, global });
@@ -100,7 +100,7 @@ it("hides a template banner whose bound field has no value, and draws it once th
     },
     inputs: computed(() => ({})),
     operations: computed(() => ({ status: "ready", value: {} })),
-    data: { use: () => datum, observe: () => () => {}, read: async () => datum.value },
+    data: { use: () => datum, observe: () => () => {}, read: async () => datum.value, follow: () => {} },
   };
   const global = { plugins: [i18n], provide: { [panelMemberKey as symbol]: () => member } };
   // The personal workspace board's notice as its panel declares it: a template sentence driven by `missingCount`, which
@@ -148,7 +148,7 @@ it("keeps a hideWhenEmpty template banner whose read failed, while forbidden, aw
     },
     inputs: computed(() => ({})),
     operations: computed(() => ({ status: "ready", value: {} })),
-    data: { use: () => computed(() => datum.value), observe: () => () => {}, read: async () => datum.value },
+    data: { use: () => computed(() => datum.value), observe: () => () => {}, read: async () => datum.value, follow: () => {} },
   };
   const notice = mount(InfoBanner, {
     props: { template: "{missingCount} followed cards are unavailable.", hideWhenEmpty: true },

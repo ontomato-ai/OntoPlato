@@ -2,8 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { TRIGGER } from "@ontomato/contracts/panel-client-requests";
 import { panelReadResultSchemas } from "@ontomato/contracts/panel-operations";
 import examples from "../../../../../contracts/examples/platform-schedules.json";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 import { unwrapReadDirective } from "../../product-panels/read-directive";
 import { triggerDataReadRegistrations } from "../registered-trigger-reads";
 import { triggerFixture } from "./fixtures";
@@ -15,7 +14,6 @@ vi.mock("../../../identity/management", () => ({ assertManagement: vi.fn(async (
 const directory = vi.hoisted(() => ({ agents: vi.fn(), caseSets: vi.fn(), opsDiagnosis: vi.fn() }));
 vi.mock("../../assistant/store", () => ({ assistantStore: { agents: directory.agents, opsDiagnosis: directory.opsDiagnosis } }));
 vi.mock("../../assistant/service", () => ({ assistantService: {} }));
-vi.mock("../../ops-diagnosis/service", () => ({ diagnosisService: {} }));
 vi.mock("../../assistant/authorization", async original => ({
   ...await original<typeof import("../../assistant/authorization")>(),
   allowedAgents: async (agents: { permitted: boolean }[]) => agents.filter(agent => agent.permitted),
@@ -36,10 +34,6 @@ const catalogue = {
   })),
 };
 
-configureI18n({
-  defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: false,
-  packs: { en: { ...enLocaleMeta, messages: en } },
-});
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -226,14 +220,16 @@ it("passes an explicit frequency to Java and retains its draft-field refusal and
     ...triggerFormFacts(),
   ]));
   expect(form.fields.find(field => field.path === "/task/frequency")?.valueSchema).toEqual(frequencyValueSchema);
-  expect(form.save.bodySchema).toMatchObject({ anyOf: [
-    { properties: { frequency: { anyOf: [
-      { properties: { every: { type: "integer", maximum: 37 } } },
-      expect.any(Object), expect.any(Object), expect.any(Object), expect.any(Object),
-    ] } } },
-    { properties: { frequency: { $ref: "#/anyOf/0/properties/frequency" } } },
-    { properties: { frequency: { $ref: "#/anyOf/0/properties/frequency" } } },
-  ] });
+  expect(form.save.bodySchema).toMatchObject({
+    properties: {
+      frequency: {
+        anyOf: [
+          { properties: { every: { type: "integer", maximum: 37 } } },
+          expect.any(Object), expect.any(Object), expect.any(Object), expect.any(Object), expect.any(Object),
+        ],
+      },
+    },
+  });
   expect(form.errors).toContainEqual({ field: "/task/frequency/every", code: "invalid_format",
-    message: "The draft has an invalid value for /task/frequency/every. Use the fields and values shown in the task form." });
+    message: "Invalid format." });
 });

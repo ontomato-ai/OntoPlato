@@ -10,6 +10,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TimeZone;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.function.Predicate;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
@@ -20,6 +22,7 @@ import io.ontomato.dataengine.bean.DslConsanguinity;
 import io.ontomato.dataengine.bean.VectorResource;
 import io.ontomato.dataengine.dataAdapter.DslGrammarValidator;
 import io.ontomato.dataengine.dao.VectorResourceDao;
+import io.ontomato.dataengine.service.OntologyModelService;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -408,6 +411,10 @@ public class DslUtil {
 					attrIndicatorsMap.put(attrName, indicators);
 				}
 			}
+			String pk = getPrimaryKey(classDef);
+			if (resolveAttribute(classDef, pk) != null) {
+				attrsMap.putIfAbsent(pk, new String[] {className, pk});
+			}
 			classAttrsMap.put(className, attrsMap);
 			if (attrIndicatorsMap.size() > 0) {
 				classAttrIndicatorsMap.put(className, attrIndicatorsMap);
@@ -766,6 +773,14 @@ public class DslUtil {
 		}
 	}
 
+	/** Implicit primary-key field name used when a class declares no enabled primary-key attribute. */
+	public static final String DEFAULT_PRIMARY_KEY = "id";
+
+	public static boolean isDeclaredPrimaryKey(Map<String, Object> attribute) {
+		Object value = attribute.get("primaryKey");
+		return Boolean.TRUE.equals(value) || value instanceof String text && "true".equalsIgnoreCase(text.trim());
+	}
+
 	/**
 	 * Resolve the primary-key field name of a class definition.
 	 *
@@ -773,19 +788,121 @@ public class DslUtil {
 	 * so that the result stays identical to the historical hard-coded {@code "id"} for classes without an explicit
 	 * primary key.</p>
 	 */
+	@SuppressWarnings("unchecked")
 	public static String getPrimaryKey(Map<String, Object> classDef) {
-		String pk = "id";
-		if (classDef != null && classDef.get("attrs") != null) {
-			List<Map<String, Object>> attrDefs = (List<Map<String, Object>>)classDef.get("attrs");
-			for (Map<String, Object> attrDef : attrDefs) {
-				if (attrDef.get("enable") == null || (Boolean)attrDef.get("enable")) {
-					if (attrDef.get("primaryKey") != null && (Boolean)attrDef.get("primaryKey")) {
-						pk = (String)attrDef.get("name");
+		if (classDef == null || !(classDef.get("attrs") instanceof List<?> attrDefs)) {
+			return DEFAULT_PRIMARY_KEY;
+		}
+		return resolvePrimaryKey(
+				(List<Map<String, Object>>) attrDefs,
+				attr -> attr.get("enable") == null || Boolean.TRUE.equals(attr.get("enable")),
+				DslUtil::isDeclaredPrimaryKey,
+				attr -> (String) attr.get("name"));
+	}
+
+	/**
+	 * Resolve the primary-key field name from typed {@link OntologyModelService.AttributeView} metadata
+	 * using the same single convention as {@link #getPrimaryKey(Map)}.
+	 */
+	public static String getPrimaryKey(List<OntologyModelService.AttributeView> attributes) {
+		if (attributes == null) {
+			return DEFAULT_PRIMARY_KEY;
+		}
+		return resolvePrimaryKey(
+				attributes,
+				OntologyModelService.AttributeView::enable,
+				OntologyModelService.AttributeView::primaryKey,
+				OntologyModelService.AttributeView::name);
+	}
+
+	private static <T> String resolvePrimaryKey(
+			Iterable<T> attributes,
+			Predicate<T> enabled,
+			Predicate<T> primaryKey,
+			Function<T, String> name) {
+		String pk = DEFAULT_PRIMARY_KEY;
+		for (T attr : attributes) {
+			if (enabled.test(attr) && primaryKey.test(attr)) {
+				pk = name.apply(attr);
+			}
+		}
+		return pk;
+	}
+
+	/**
+	 * Resolve an enabled attribute of {@code classDef} by name, falling back to the implicit
+	 * primary-key convention ({@link #getPrimaryKey(Map)}) only when no attribute with that name is
+	 * declared on the class (never overriding an explicitly disabled attribute).
+	 */
+	@SuppressWarnings("unchecked")
+	public static Map<String, Object> resolveAttribute(Map<String, Object> classDef, String attrName) {
+		if (classDef == null || attrName == null) {
+			return null;
+		}
+		boolean declared = false;
+		if (classDef.get("attrs") instanceof List<?> rawAttrs) {
+			for (Object item : rawAttrs) {
+				if (!(item instanceof Map<?, ?> rawAttr)) {
+					continue;
+				}
+				Map<String, Object> attrDef = (Map<String, Object>) rawAttr;
+				if (attrName.equals(attrDef.get("name"))) {
+					declared = true;
+					if (!Boolean.FALSE.equals(attrDef.get("enable"))) {
+						return attrDef;
 					}
 				}
 			}
 		}
-		return pk;
+		if (!declared && attrName.equals(getPrimaryKey(classDef))) {
+			return implicitPrimaryKeyAttribute(attrName);
+		}
+		return null;
+	}
+
+	private static Map<String, Object> implicitPrimaryKeyAttribute(String name) {
+		return Map.of(
+				"name", name,
+				"showName", name,
+				"type", "varchar",
+				"enable", true,
+				"primaryKey", true);
+	}
+
+	/**
+	 * The ontomap as handed to a data adapter: the same model, except that every class whose primary key is
+	 * the implicit {@code id} convention, and which declares no attribute of that name, carries it as an
+	 * explicit enabled varchar primary-key attribute (the one {@link #resolveAttribute} resolves).
+	 *
+	 * <p>Adapters type conditions and columns from {@code classDef.attrs}; this view is how the implicit key
+	 * reaches every adapter, built-in or plugin, without each one re-deriving the convention. The stored
+	 * model is never changed: the view copies every class it extends.</p>
+	 */
+	@SuppressWarnings("unchecked")
+	public static Map<String, Object> adapterView(Map<String, Object> jsonRule) {
+		if (jsonRule == null || !(jsonRule.get("classDef") instanceof List<?> classDefs)) {
+			return jsonRule;
+		}
+		JSONArray viewDefs = new JSONArray();
+		for (Object item : classDefs) {
+			Map<String, Object> classDef = (Map<String, Object>) item;
+			String pk = getPrimaryKey(classDef);
+			// Same reading as resolveAttribute: a class without an attrs list declares no attribute.
+			List<Map<String, Object>> attrs = classDef.get("attrs") instanceof List<?> declared
+					? (List<Map<String, Object>>) declared : List.of();
+			if (attrs.stream().anyMatch(attr -> pk.equals(attr.get("name")))) {
+				viewDefs.add(classDef);
+				continue;
+			}
+			JSONArray viewAttrs = new JSONArray(attrs);
+			viewAttrs.add(implicitPrimaryKeyAttribute(pk));
+			JSONObject viewDef = new JSONObject(classDef);
+			viewDef.put("attrs", viewAttrs);
+			viewDefs.add(viewDef);
+		}
+		JSONObject view = new JSONObject(jsonRule);
+		view.put("classDef", viewDefs);
+		return view;
 	}
 
 	/**

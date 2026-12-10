@@ -52,7 +52,7 @@ class DuckDBVectorAttrTest {
 		BusinessConfig businessConfig = new BusinessConfig();
 		businessConfig.setDataAdapter("duckdb");
 		businessConfig.getDataAdapterConnections().put("duckdb", connection);
-		DataAdapterRegistry registry = new DataAdapterRegistry(List.of(new DuckDBAdapterProvider()), new DataRagConfig());
+		DataAdapterRegistry registry = new DataAdapterRegistry(List.of(new DuckDBAdapterProvider()), new DataRagConfig(), new io.ontomato.dataengine.core.db.jdbc.JdbcProps());
 		adapter = registry.create(businessConfig, JSON_RULE);
 
 		adapter.createClass("", PRODUCT);
@@ -64,6 +64,7 @@ class DuckDBVectorAttrTest {
 		adapter.insertObjects("", PRODUCT, new JSONArray(List.of(shared, other)));
 
 		JSONRuleDao jsonRuleDao = mock(JSONRuleDao.class);
+		when(jsonRuleDao.adapterView(org.mockito.ArgumentMatchers.anyString())).thenCallRealMethod();
 		when(jsonRuleDao.query("d1")).thenReturn(JSON_RULE);
 		BusinessConfigService businessConfigService = mock(BusinessConfigService.class);
 		when(businessConfigService.get("d1")).thenReturn(businessConfig);

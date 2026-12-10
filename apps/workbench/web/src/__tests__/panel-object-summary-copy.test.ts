@@ -181,3 +181,26 @@ it("defaults to comfortable airy density and supports explicit compact density",
   expect(compactSummary.dataset.density).toBe("compact");
   expect(compactSummary.classList.contains("sdk-object-summary-compact")).toBe(true);
 });
+
+it("warns to copy manually when a copyable field cannot be copied", async () => {
+  const writeText = vi.fn().mockRejectedValue(new Error("denied"));
+  const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  try {
+    const rootEl = await mountSummary({
+      primaryKey: "app-sales",
+      className: APPLICATION,
+      label: "Sales",
+      fields: { id: "app-sales" },
+      fieldLabels: { id: "Application ID" },
+    });
+    const button = rootEl.querySelector<HTMLButtonElement>(".sdk-object-summary-copy-btn")!;
+    button.click();
+    await vi.waitFor(() => {
+      expect(document.body.textContent).toContain("Copy failed. Select and copy it manually.");
+    });
+    expect(button.classList.contains("copied")).toBe(false);
+  } finally {
+    if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard);
+  }
+});

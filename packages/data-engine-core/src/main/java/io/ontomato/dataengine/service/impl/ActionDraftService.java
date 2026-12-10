@@ -17,7 +17,7 @@ import io.ontomato.dataengine.dao.ActionDao;
 import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.ActionFunctionAdmission;
 import io.ontomato.dataengine.service.FunctionPackage;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.agent.AgentHttpException;
 import io.ontomato.dataengine.service.agent.AgentJson;
@@ -55,7 +55,7 @@ public class ActionDraftService {
   private final AdminService admin;
   private final ActionServiceImpl actions;
   private final LangService langService;
-  private final IdentityService identity;
+  private final SaTokenIdentityService identity;
   private final ActionDao actionDao;
 
   public ActionDraftService(
@@ -64,7 +64,7 @@ public class ActionDraftService {
       AdminService admin,
       ActionServiceImpl actions,
       LangService langService,
-      IdentityService identity,
+      SaTokenIdentityService identity,
       ActionDao actionDao) {
     this.store = store;
     this.runtime = runtime;
@@ -139,11 +139,10 @@ public class ActionDraftService {
     JSONObject result = parse(resultText);
     String name = result.getString("name");
     String logic = result.getString("logic");
-    JSONArray classNames = result.getJSONArray("classNames");
     JSONArray rawParameters = result.getJSONArray("parameters");
-    if (name == null || name.isBlank() || logic == null || classNames == null || classNames.isEmpty())
+    if (name == null || name.isBlank() || logic == null)
       throw new AgentHttpException(422, "INVALID_RESULT",
-          "result.json must contain name, logic and a non-empty classNames array");
+          "result.json must contain name and logic");
     if (rawParameters == null)
       throw new AgentHttpException(422, "INVALID_RESULT", "result.json must contain parameters");
 
@@ -179,7 +178,6 @@ public class ActionDraftService {
     function.setLogic(logic);
     ReturnDef returnDef = new ReturnDef();
     returnDef.setIsVoid(true);
-    returnDef.setClassNames(classNames.toList(String.class));
     function.setReturnDef(returnDef);
 
     Action action = new Action();
@@ -189,15 +187,18 @@ public class ActionDraftService {
     action.setStatus(Action.STATUS_PENDING_REVIEW);
     action.setDomainId(owner.domainId());
     action.setCreatedBy(owner.userId());
+    function.setCreatedBy(owner.userId());
     action.setSubmissionCriteria(result.getJSONObject("submissionCriteria"));
     action.setTarget(result.getObject("target", io.ontomato.dataengine.bean.action.ActionTarget.class));
     actionDao.validateDefinition(action);
     boolean explanationMissing = false;
-    try {
-      actions.explainForDraft(action, lang);
-    } catch (Exception error) {
-      explanationMissing = true;
-      log.warn("Draft explanation failed for action run {}: {}", runId, error.getMessage());
+    if (!actions.reuseExplanationForDraft(action)) {
+      try {
+        actions.explainForDraft(action, lang);
+      } catch (Exception error) {
+        explanationMissing = true;
+        log.warn("Draft explanation failed for action run {}: {}", runId, error.getMessage());
+      }
     }
     if (!explanationMissing) {
       function.setCodeHash(codeHash);
@@ -287,7 +288,7 @@ public class ActionDraftService {
     Owner owner = owner();
     authorization.requireCreate(authorization.subject(owner.domainId(), owner.userId()));
     Action saved = store.transaction(() -> saveSnapshot(draftId, owner, lang));
-    actions.completeDraftInBackground(saved, owner, lang);
+    actions.completeDraftInBackground(saved, lang);
     return saved;
   }
 
@@ -310,6 +311,7 @@ public class ActionDraftService {
     action.setDomainId(owner.domainId());
     if (!FunctionPackage.isExplanationReady(function)) ActionServiceImpl.clearExplanation(action);
     action.setCreatedBy(owner.userId());
+    function.setCreatedBy(owner.userId());
     action.setCoauthorIds(null);
     action.setReviewedBy(null);
     action.setStatus(Action.STATUS_PENDING_REVIEW);

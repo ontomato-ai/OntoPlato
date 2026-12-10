@@ -28,6 +28,7 @@ import PanelApplicationRoute from "../../../../../packages/platform-web/src/page
 import outerSource from "../../../../../packages/ontology-manager/resources/builtin-panels/object-detail/panel.json";
 import outerHtml from "../../../../../packages/ontology-manager/resources/builtin-panels/object-detail/panel.html?raw";
 import outerModule from "../../../../../packages/ontology-manager/resources/builtin-panels/object-detail/panel.mjs?raw";
+import bodyProjections from "../../../../../packages/ontology-manager/resources/builtin-panels/object-detail-body/projections.json";
 import bodySource from "../../../../../packages/ontology-manager/resources/builtin-panels/object-detail-body/panel.json";
 import bodyHtml from "../../../../../packages/ontology-manager/resources/builtin-panels/object-detail-body/panel.html?raw";
 import bodyModule from "../../../../../packages/ontology-manager/resources/builtin-panels/object-detail-body/panel.mjs?raw";
@@ -146,6 +147,10 @@ function expandPanel(
 }
 
 const projections = new Map<string, ProductProjection>();
+for (const { id, input } of bodyProjections) {
+  projections.set(id, { ...input, id, domainId: null, ownerId: null, revision: 1,
+    createdAt: "2026-11-25T00:00:00.000Z", updatedAt: "2026-11-25T00:00:00.000Z", editable: false } as ProductProjection);
+}
 const bodyPanel = expandPanel(
   "builtin-product-object-detail-body",
   "Object detail body",
@@ -204,6 +209,7 @@ function mountDetailRoute(options: HarnessOptions = {}) {
   const unavailableReason = options.unavailableReason ?? "";
   const canConfigure = options.canConfigure ?? true;
   const intentCalls: Array<{ operationId: string; target?: unknown; input: unknown }> = [];
+  const readMembers: string[] = [];
 
   const router = createRouter({
     history: createMemoryHistory(),
@@ -292,6 +298,7 @@ function mountDetailRoute(options: HarnessOptions = {}) {
     if (path === "/api/product-panels/read") {
       const body = request.body as ProductPanelReadRequest;
       const member = body.memberPath.at(-1)?.member;
+      if (!("operations" in body) && member) readMembers.push(member);
       if ("operations" in body) {
         if (member === "addFavorite") {
           return Response.json({
@@ -380,6 +387,11 @@ function mountDetailRoute(options: HarnessOptions = {}) {
             fieldLabels: { code: "Order code", status: "Status" },
           },
         });
+      }
+      if (member === "knowledge") {
+        return Response.json({ status: "ready", value: [{ className: "episteme_passage", primaryKey: "evidence-1",
+          label: "Order handbook", fields: { text: "Check the delivery contact before dispatch." },
+          outputs: { sourcePath: "/episteme?documentId=dispatch&passageId=evidence-1" } }] });
       }
       if (member === "defaultRelations") {
         const node = body.inputs?.node as { className?: string; primaryKey?: string } | undefined;
@@ -520,7 +532,7 @@ function mountDetailRoute(options: HarnessOptions = {}) {
     return mountPlatformPage(() => h(RouterView), router);
   }
 
-  return { router, open, intentCalls };
+  return { router, open, intentCalls, readMembers };
 }
 
 afterEach(() => {
@@ -540,6 +552,13 @@ describe("builtin object-detail and object-detail-body panels", () => {
         expect(element.querySelector("header")?.textContent).toContain("Order #1");
         expect(element.textContent).toContain("ORD-1");
         expect(element.textContent).toContain("Acme Corp");
+        expect(element.textContent).toContain("Check the delivery contact before dispatch.");
+        const knowledge = element.querySelector('[aria-label="Related knowledge"]');
+        const evidence = [...(knowledge?.querySelectorAll("button") ?? [])].find((button) =>
+          button.textContent?.includes("Check the delivery contact before dispatch."),
+        );
+        expect(evidence).toBeDefined();
+        expect(evidence?.querySelector("button, a, [tabindex]")).toBeNull();
         const star = element.querySelector<HTMLButtonElement>('.sdk-page-header-title-slot button[aria-label="Add to favorites"]');
         expect(star).toBeTruthy();
         expect(star?.disabled).toBe(false);
@@ -685,6 +704,48 @@ describe("builtin object-detail and object-detail-body panels", () => {
       await vi.waitFor(() => expect(fromBrowser.router.currentRoute.value.fullPath).toBe("/browser/data/Order"));
     } finally {
       pageB.app.unmount();
+    }
+  });
+
+  it("clears detail panel binding and refreshes body via owner affected without re-reading unrelated favoriteStatus", async () => {
+    const route = mountDetailRoute({ panelStatus: "configured", canConfigure: true });
+    const { app, element } = await route.open(
+      panelAddress(detailUse.path, {
+        selected: { className: "Order", primaryKey: "ord-1" },
+      }),
+    );
+    try {
+      await vi.waitFor(() => {
+        expect(element.textContent).toContain("Custom order view for ord-1");
+      });
+
+      const configBtn = Array.from(element.querySelectorAll<HTMLButtonElement>("button")).find((btn) =>
+        btn.textContent?.includes("Configure presentation"),
+      )!;
+      configBtn.click();
+
+      const clearBtn = await vi.waitFor(() => {
+        const btn = Array.from(document.querySelectorAll<HTMLButtonElement>(".el-dialog button")).find((item) =>
+          item.textContent?.includes("Restore default detail"),
+        );
+        if (!btn || btn.disabled) throw new Error("Clear detail panel button not ready");
+        return btn;
+      });
+      const favoriteReadsBefore = route.readMembers.filter((m) => m === "favoriteStatus").length;
+      clearBtn.click();
+
+      await vi.waitFor(() => {
+        expect(route.intentCalls).toContainEqual(expect.objectContaining({
+          operationId: "clearDetailPanel.clearDetailPanel",
+        }));
+        expect(element.textContent).not.toContain("Custom order view for ord-1");
+        expect(element.textContent).toContain("ORD-1");
+        expect(element.textContent).toContain("Acme Corp");
+      });
+      // No manual refreshObjects(): unrelated platform:Favorite member was not re-read.
+      expect(route.readMembers.filter((m) => m === "favoriteStatus").length).toBe(favoriteReadsBefore);
+    } finally {
+      app.unmount();
     }
   });
 });

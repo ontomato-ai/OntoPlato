@@ -253,6 +253,13 @@ export function createSdkOverlay<T extends Component>(options: {
           delete forwarded["append-to"];
           forwarded.appendTo = appendTo && appendTo !== "body" ? appendTo : targetRoot;
         }
+        if ((panel?.instance?.pendingActionConfirmationCount?.value ?? 0) > 0) {
+          forwarded.modal = false;
+          delete forwarded["modal-penetrable"];
+          forwarded.modalPenetrable = true;
+          delete forwarded["lock-scroll"];
+          forwarded.lockScroll = false;
+        }
         if (panel?.overlayShown?.value === false) {
           delete forwarded["close-on-press-escape"];
           forwarded.closeOnPressEscape = false;

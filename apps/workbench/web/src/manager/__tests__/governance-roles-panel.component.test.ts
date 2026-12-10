@@ -18,17 +18,16 @@ import {
   WORKFLOW,
 } from "@ontomato/contracts/platform-object-types";
 import { installWorkbenchI18n, workbenchI18n } from "@ontomato/workbench-ui/i18n";
-import publicEn from "@ontomato/workbench-ui/locales/en";
 import { panelModuleFor, type DirectPanelMount } from "@ontomato/apps-sdk/direct";
 import { codedPanelTarget } from "../../../../../../packages/platform-shell/src/panel-host";
 import { components as sdkComponents } from "../../../../../../packages/apps-sdk/src/catalogue";
 import { runPanelModule, useTemplateCompiler } from "../../../../../../packages/platform-web/src/panel-module";
-import rolesPanelSource from "../../../../../../packages/platform-admin-enterprise/resources/builtin-panels/governance-roles/panel.json";
-import rolesPanelHtml from "../../../../../../packages/platform-admin-enterprise/resources/builtin-panels/governance-roles/panel.html?raw";
-import rolesPanelModule from "../../../../../../packages/platform-admin-enterprise/resources/builtin-panels/governance-roles/panel.mjs?raw";
-import roleDetailPanelSource from "../../../../../../packages/platform-admin-enterprise/resources/builtin-panels/governance-role-detail/panel.json";
-import roleDetailPanelHtml from "../../../../../../packages/platform-admin-enterprise/resources/builtin-panels/governance-role-detail/panel.html?raw";
-import roleDetailPanelModule from "../../../../../../packages/platform-admin-enterprise/resources/builtin-panels/governance-role-detail/panel.mjs?raw";
+import rolesPanelSource from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-roles/panel.json";
+import rolesPanelHtml from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-roles/panel.html?raw";
+import rolesPanelModule from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-roles/panel.mjs?raw";
+import roleDetailPanelSource from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-role-detail/panel.json";
+import roleDetailPanelHtml from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-role-detail/panel.html?raw";
+import roleDetailPanelModule from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-role-detail/panel.mjs?raw";
 
 /*
  * 治理层「角色」列表面板（builtin-product-governance-roles）与「角色详情」面板
@@ -248,15 +247,7 @@ const cleanups: Array<() => void> = [];
 
 beforeAll(async () => {
   await useTemplateCompiler();
-  installWorkbenchI18n({
-    supported: ["zh-CN", "en"],
-    defaultLocale: "zh-CN",
-    initialLocale: "zh-CN",
-    switchEnabled: false,
-    save: null,
-    messages: { "zh-CN": publicEn, en: publicEn },
-    elementLocale: () => zhCn,
-  });
+  installWorkbenchI18n();
 });
 
 beforeEach(() => {
@@ -913,9 +904,12 @@ describe("governance-roles list built-in panel component", () => {
     expect(writeText).toHaveBeenCalledWith("10001");
     expect(navigateMock).not.toHaveBeenCalled();
 
-    // Description preserves full text in hover title
+    // Description uses ObjectList's shared single-line truncation and full-text hover title.
     const thirdRow = element.querySelectorAll("tbody tr")[2]!;
-    expect(thirdRow.querySelector(".roles-desc-text")?.getAttribute("title")).toBe(
+    const descCell = thirdRow.querySelector<HTMLTableCellElement>("td:nth-child(3)");
+    expect(thirdRow.querySelector(".roles-desc-text")).toBeNull();
+    expect(descCell?.classList.contains("sdk-object-list-col-shrink")).toBe(true);
+    expect(descCell?.getAttribute("title")).toBe(
       "被组织授权引用的角色，长描述用于验证单行省略和悬停全文展示是否完整保留",
     );
 

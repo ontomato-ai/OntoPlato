@@ -17,6 +17,8 @@ export const appBuilderEn: TranslationMessages = {
   "panels.appBuilder.syncImpact": ({ name } = {}) =>
     `Merge the current definition into “${name}” source while preserving unpublished edits.`,
   "panels.appBuilder.publish": "Publish",
+  "panels.appBuilder.publishConfirmationSummary": ({ name, commit } = {}) =>
+    `Publish “${name}” at commit ${commit}.`,
   "panels.appBuilder.openingGranted": ({ objects } = {}) => `Shared with domain members: ${objects}.`,
   "panels.appBuilder.openingPending": ({ objects } = {}) => `These items need an administrator’s approval: ${objects}.`,
   "panels.appBuilder.rollbackRelease": "Roll back release",
@@ -27,7 +29,17 @@ export const appBuilderEn: TranslationMessages = {
   "panels.appBuilder.description": "Description",
   "panels.appBuilder.icon": "Application icon",
   "panels.appBuilder.commit": "Commit to publish",
-  "panels.appBuilder.busy": "This application has an active conversation run.",
+  "panels.appBuilder.latestCommit": "Latest content",
+  "panels.appBuilder.busyRestore": "A conversation is currently modifying this application. Wait for it to finish before restoring.",
+  "panels.appBuilder.busySync": "A conversation is currently modifying this application. Wait for it to finish before syncing.",
+  "panels.appBuilder.busyImport": "A conversation is currently modifying this application. Wait for it to finish before importing.",
+  "panels.appBuilder.busyDeleteDraft": "A conversation is currently modifying this application. Wait for it to finish before deleting the draft.",
+  "panels.appBuilder.busyDeleteApp": "A conversation is currently modifying this application. Wait for it to finish before deleting the application.",
+  "panels.appBuilder.uncommittedDiscard": ({ files } = {}) =>
+    `Uncommitted changes in these files will be discarded: ${files}.`,
+  "panels.appBuilder.uncommittedDiscardMore": ({ files, count, more } = {}) =>
+    `Uncommitted changes in ${count} files will be discarded: ${files}, and ${more} more.`,
+  "panels.appBuilder.uncommittedChanged": "The working directory changed after you confirmed, so this was not done. Please confirm again.",
   "panels.appBuilder.statusBusy": "Running",
   "panels.appBuilder.unpublishedBadge": "Unpublished",
   "panels.appBuilder.idle": "Idle",
@@ -71,6 +83,8 @@ export const appBuilderZhCN: TranslationMessages = {
   "panels.appBuilder.syncImpact": ({ name } = {}) =>
     `将当前定义合并到「${name}」源码中，并保留源里尚未发布的修改。`,
   "panels.appBuilder.publish": "发布",
+  "panels.appBuilder.publishConfirmationSummary": ({ name, commit } = {}) =>
+    `发布应用「${name}」，提交 ${commit}`,
   "panels.appBuilder.openingGranted": ({ objects } = {}) => `本域成员已获使用权：${objects}。`,
   "panels.appBuilder.openingPending": ({ objects } = {}) => `以下内容需要管理员确认授权：${objects}。`,
   "panels.appBuilder.rollbackRelease": "回滚发布版本",
@@ -81,7 +95,17 @@ export const appBuilderZhCN: TranslationMessages = {
   "panels.appBuilder.description": "应用说明",
   "panels.appBuilder.icon": "应用图标",
   "panels.appBuilder.commit": "要发布的提交",
-  "panels.appBuilder.busy": "该应用有正在执行中的对话。",
+  "panels.appBuilder.latestCommit": "最新内容",
+  "panels.appBuilder.busyRestore": "有对话正在修改这个应用，等它结束后再恢复。",
+  "panels.appBuilder.busySync": "有对话正在修改这个应用，等它结束后再同步。",
+  "panels.appBuilder.busyImport": "有对话正在修改这个应用，等它结束后再导入。",
+  "panels.appBuilder.busyDeleteDraft": "有对话正在修改这个应用，等它结束后再删除草稿。",
+  "panels.appBuilder.busyDeleteApp": "有对话正在修改这个应用，等它结束后再删除应用。",
+  "panels.appBuilder.uncommittedDiscard": ({ files } = {}) =>
+    `以下未提交的文件改动将被丢弃：${files}。`,
+  "panels.appBuilder.uncommittedDiscardMore": ({ files, count, more } = {}) =>
+    `以下 ${count} 个未提交的文件改动将被丢弃：${files} 等（其余 ${more} 个）。`,
+  "panels.appBuilder.uncommittedChanged": "确认之后工作目录又有了新的改动，这次没有执行，请重新确认。",
   "panels.appBuilder.statusBusy": "运行中",
   "panels.appBuilder.unpublishedBadge": "未发布",
   "panels.appBuilder.idle": "空闲",

@@ -7,7 +7,6 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { workbenchManagement } from "@ontomato/contracts/workbench-management";
 import { PANEL_LIVE_READS_PATH, productPanelLiveReadFrameSchema, type ProductPanelLiveReadFrame } from "@ontomato/contracts/panel-host";
 import { readSseData } from "@ontomato/contracts/sse";
-import { installWorkbenchIdentity } from "@ontomato/workbench-server";
 import { createWorkbenchApp } from "@ontomato/workbench-server/http/create-app";
 import { DomainSkillRegistryManager, skillRegistryManager } from "@ontomato/workbench-server/core/skills/registry/manager";
 import { skillManager } from "@ontomato/workbench-server/services/skills/skill-manager";
@@ -16,7 +15,6 @@ import { workbenchApplications } from "@ontomato/workbench-server/services/appli
 import { syncRuntimeDefaultResources } from "@ontomato/workbench-server/platform/runtime-defaults";
 import { runtimeRoot } from "@ontomato/workbench-server/content/layout";
 import { writeBundledAppSdkFixture } from "../../../../packages/workbench-server/src/__tests__/fixtures/bundled-app-sdk";
-import { enterpriseIdentity } from "@enterprise/workbench-server/identity";
 
 vi.mock("@ontomato/workbench-server/infrastructure/postgres", async () => {
   const [{ readFileSync }, { expandPanelAuthoringMember }, { panelAuthoringManifestSchema }, { appsSdkComponentCatalogEntrySchema },
@@ -89,7 +87,6 @@ vi.mock("@ontomato/workbench-server/infrastructure/postgres", async () => {
   };
 });
 
-installWorkbenchIdentity(enterpriseIdentity);
 const app = createWorkbenchApp();
 
 const realFetch = globalThis.fetch;
@@ -203,9 +200,14 @@ describe("server authentication boundary", () => {
       });
     }
 
-    for (const endpoint of ["/logs", "/runtime-logs", "/turns", "/autotest/runs", "/agent/knowledge"]) {
+    for (const endpoint of ["/logs", "/runtime-logs", "/turns", "/autotest/runs"]) {
       expect((await observe(endpoint)).status).toBe(403);
     }
+
+    // Legacy 4.x `/api/observe/agent/*` and `POST /api/observe/diagnoses` endpoints are removed.
+    expect((await observe("/agent/agents")).status).toBe(404);
+    expect((await observe("/agent/knowledge")).status).toBe(404);
+    expect((await observe("/diagnoses", "POST", {})).status).toBe(404);
 
     expect((await observe("/evidence/health")).status).toBe(403);
     expect(requested.at(-1)).toBe(workbenchManagement.opsEvidenceRead.id);
@@ -266,7 +268,6 @@ describe("server authentication boundary", () => {
     expect((await observe("/log-source-config", "PUT", {})).status).toBe(403);
 
     const writes = [
-      ["/diagnoses", "POST", {}, workbenchManagement.opsDiagnosisCreate],
       ["/evidence/query", "POST", {}, workbenchManagement.opsDslExecute],
       ["/turns", "POST", { force: true }, workbenchManagement.opsTurnEvidenceRefresh],
       ["/autotest/case-sets", "POST", { name: "empty" }, workbenchManagement.opsCaseSetsCreate],

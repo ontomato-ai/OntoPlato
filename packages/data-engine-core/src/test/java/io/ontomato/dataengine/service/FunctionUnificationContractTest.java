@@ -1,5 +1,7 @@
 package io.ontomato.dataengine.service;
 
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
+
 import static io.ontomato.dataengine.service.authorization.CapabilityDefinitionTestSupport.allowedDefinitions;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -18,7 +20,6 @@ import io.ontomato.dataengine.bean.action.Action;
 import io.ontomato.dataengine.bean.action.BusinessMeaning;
 import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.bean.function.FunctionFile;
-import io.ontomato.dataengine.bean.function.Parameter;
 import io.ontomato.dataengine.bean.function.ReturnDef;
 import io.ontomato.dataengine.controller.FunctionController;
 import io.ontomato.dataengine.core.bean.User;
@@ -26,7 +27,8 @@ import io.ontomato.dataengine.dao.ActionDao;
 import io.ontomato.dataengine.dao.FunctionDao;
 import io.ontomato.dataengine.dao.MetricViewDao;
 import io.ontomato.dataengine.service.agent.OntologyAgentStore.Owner;
-import io.ontomato.dataengine.service.authorization.DefinitionFirstPublication;
+import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
+import io.ontomato.dataengine.service.impl.FunctionExplanations;
 import io.ontomato.dataengine.service.impl.FunctionServiceImpl;
 import io.ontomato.dataengine.service.scheduling.OntologyScheduleReferences;
 import io.ontomato.dataengine.service.sys.bean.permission.FieldPermission;
@@ -40,6 +42,7 @@ import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 /**
@@ -88,8 +91,9 @@ class FunctionUnificationContractTest {
     var admin = mock(AdminService.class);
     var lang = mock(LangService.class);
     ReflectionTestUtils.setField(service, "definitions", allowedDefinitions(DOMAIN, "u1"));
-    ReflectionTestUtils.setField(service, "firstPublication", mock(DefinitionFirstPublication.class));
+    ReflectionTestUtils.setField(service, "firstPublication", mock(AuthorizationPolicies.class));
     ReflectionTestUtils.setField(service, "functionDao", functionDao);
+    ReflectionTestUtils.setField(service, "transactionManager", mock(PlatformTransactionManager.class));
     ReflectionTestUtils.setField(service, "metricViewDao", mock(MetricViewDao.class));
     ReflectionTestUtils.setField(service, "actionDao", mock(ActionDao.class));
     ReflectionTestUtils.setField(service, "scheduledTasks", mock(OntologyScheduleReferences.class));
@@ -123,19 +127,22 @@ class FunctionUnificationContractTest {
   }
 
   @Test
-  void publishedPythonFunctionRequiresExplanationRefWhileUnpublishedDraftMaySaveUnexplained() throws Exception {
+  void publishedPythonFunctionIsExplainedOnSaveWhileUnpublishedDraftMaySaveUnexplained() throws Exception {
     var service = new FunctionServiceImpl();
     var functionDao = mock(FunctionDao.class);
-    var firstPub = mock(DefinitionFirstPublication.class);
+    var firstPub = mock(AuthorizationPolicies.class);
     var explainer = mock(FunctionCodeExplanationService.class);
+    var explanations = mock(FunctionExplanations.class);
     var lang = mock(LangService.class);
     ReflectionTestUtils.setField(service, "definitions", allowedDefinitions(DOMAIN, "u1"));
     ReflectionTestUtils.setField(service, "firstPublication", firstPub);
     ReflectionTestUtils.setField(service, "functionDao", functionDao);
+    ReflectionTestUtils.setField(service, "transactionManager", mock(PlatformTransactionManager.class));
     ReflectionTestUtils.setField(service, "metricViewDao", mock(MetricViewDao.class));
     ReflectionTestUtils.setField(service, "actionDao", mock(ActionDao.class));
     ReflectionTestUtils.setField(service, "scheduledTasks", mock(OntologyScheduleReferences.class));
     ReflectionTestUtils.setField(service, "explanationService", explainer);
+    ReflectionTestUtils.setField(service, "explanations", explanations);
     ReflectionTestUtils.setField(service, "langService", lang);
     when(functionDao.save(any(), anyString())).thenAnswer(call -> call.getArgument(0));
     when(lang.get(anyString(), anyString())).thenAnswer(call -> call.getArgument(1));
@@ -147,20 +154,22 @@ class FunctionUnificationContractTest {
     fn.setOperation(Function.OPERATION_READ);
     fn.setFiles(files);
 
-    // Creating as published (requiresSelection == false -> published == true) without explanationRef is refused.
-    when(firstPub.requiresSelection()).thenReturn(false);
-    OwnerRefusal refused = assertThrows(OwnerRefusal.class, () -> service.save(fn, null, "en", null));
-    assertEquals("FUNCTION_EXPLANATION_REQUIRED", refused.code());
+    // Publishing without an explanationRef explains the files on the spot and fails with the reason when it cannot.
+    var audience = new AuthorizationPolicies.Selection(AuthorizationPolicies.Audience.domain, null);
+    doThrow(new OwnerRefusal("FUNCTION_EXPLANATION_FAILED", "Code explanation failed: Model request timed out"))
+        .when(explanations).ensure(any(), eq("en"));
+    OwnerRefusal refused = assertThrows(OwnerRefusal.class, () -> service.save(fn, null, "en", audience));
+    assertEquals("FUNCTION_EXPLANATION_FAILED", refused.code());
+    verify(explanations).ensure(fn, "en");
+    verify(functionDao, never()).save(any(), anyString());
 
-    // Creating as unpublished draft (requiresSelection == true and selection == null) saves with cleared explanation.
-    when(firstPub.requiresSelection()).thenReturn(true);
     Function draft = service.save(fn, null, "en", null);
+    verify(explanations, times(1)).ensure(any(), any());
     assertFalse(draft.isPublished());
     assertNull(draft.getCodeHash());
     assertNull(draft.getCodeSegments());
 
     // Providing a verified explanationRef succeeds for a published save.
-    when(firstPub.requiresSelection()).thenReturn(false);
     JSONObject graph = QuerySourceAnalysis.fromDsl(JSON.parseObject(PURE_DSL), classDefs());
     when(explainer.loadVerifiedExplanation(eq("ref-ok"), eq(Function.OPERATION_READ), eq(files), isNull(), eq(new Owner("u1", DOMAIN))))
         .thenReturn(new FunctionCodeExplanationService.ExplainedFunction(
@@ -170,7 +179,7 @@ class FunctionUnificationContractTest {
             graph,
             FunctionPackage.hash(files),
             Function.EXPLANATION_VERSION));
-    Function published = service.save(fn, "ref-ok", "en", null);
+    Function published = service.save(fn, "ref-ok", "en", audience);
     assertTrue(published.isPublished());
     assertTrue(FunctionPackage.isExplanationReady(published));
     assertNull(published.getCodeSegments());
@@ -517,10 +526,10 @@ class FunctionUnificationContractTest {
     var user = mock(User.class);
     when(user.getId()).thenReturn("u1");
     when(user.getDomainId()).thenReturn(DOMAIN);
-    var identity = mock(IdentityService.class);
+    var identity = mock(SaTokenIdentityService.class);
     when(identity.getCurrentUser()).thenReturn(user);
     var ctx = new GenericApplicationContext();
-    ctx.registerBean(IdentityService.class, () -> identity);
+    ctx.registerBean(SaTokenIdentityService.class, () -> identity);
     ctx.refresh();
     new SpringBeanUtil().setApplicationContext(ctx);
     ReflectionTestUtils.setField(controller, "definitions", mock(io.ontomato.dataengine.service.authorization.CapabilityDefinitions.class));

@@ -24,7 +24,6 @@ export {
   type PlatformPageActions,
   type PlatformPageDraft,
 } from "./page-actions";
-export { providePageHeading, usePageHeading, type PlatformPageHeading } from "./page-heading";
 export { provideApplicationFrame, useApplicationFrame } from "./app-frame";
 export {
   applyTheme, composeThemes, provideApplicationTheme, themeProperties, useApplicationTheme, useAppTheme, type ThemeMode,
@@ -38,13 +37,17 @@ export {
   type PageAdmissionChecker,
   type PageAdmissionResult,
   type PilotPage,
+  type PilotPageRegistry,
   type PilotPageResolver,
 } from "./pilot-pages";
 export {
   codedPanelTarget,
   createPanelOverlayRoot,
+  isPanelMountCancelledError,
+  isTransientTransportFailure,
   newPanelInstanceName,
   panelHostKey,
+  PanelMountCancelledError,
   panelUnavailable,
   PanelPersonalStateReadError,
   panelOverlayContainerKey,

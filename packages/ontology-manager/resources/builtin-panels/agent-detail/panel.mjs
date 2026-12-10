@@ -1,12 +1,14 @@
 import { computed, h, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import {
   appIcon,
+  jsonValuesEqual,
   mountPanel,
   panelAddress,
   usePanelContext,
   usePanelFormDraft,
   usePanelOperation,
   usePanelOutput,
+  valueAt,
 } from "@ontomato/sdk/panel";
 
 const DEFAULT_CATALOG_PATH = "/ontology/agents";
@@ -184,7 +186,7 @@ const AvatarGlyph = {
  * Agent detail panel: full-width edit-on-open view for one platform:AgentDefinition.
  * - Opens via ?selected=<id> from either /ontology/agents/detail or /agents/settings/detail.
  * - Shows the owner's form as six left-navigated screens, keeps the header avatar and title synced
- *   with the live draft, and owns Save/Discard in the sticky save bar beneath the header.
+ *   with the live draft, and delegates Save/Discard to the page header's draft controls.
  * - The prompt editor grows with its content up to 420px and its preview replaces it in place;
  *   skills and external tools use selected tables plus the shared PickerDialog backed by owner reads.
  * - Readers with `view` only see read-only fields. Editors with grant access manage audience,
@@ -201,13 +203,15 @@ await mountPanel({
     const chatPath = computed(() => resolvePanelPath(values.value.chatPath, DEFAULT_CHAT_PATH));
 
     const selected = computed(() => values.value.selected ?? null);
+    const creating = computed(() => values.value.creating === true && !selected.value);
+    const formSlot = computed(() => creating.value ? "createForm" : "form");
     const selectedKey = computed(() => selected.value?.primaryKey ?? "");
 
     const activeSection = computed({
       get: () => {
         const raw = values.value.tab;
-        if (SECTION_KEYS.includes(raw)) return raw;
-        if (raw === "grants") return "sharing";
+        if (SECTION_KEYS.includes(raw) && (!creating.value || raw !== "sharing")) return raw;
+        if (raw === "grants" && !creating.value) return "sharing";
         return "basics";
       },
       set: (next) => state.set("tab", SECTION_KEYS.includes(next) ? next : "basics"),
@@ -217,12 +221,16 @@ await mountPanel({
       await nextTick();
       if (screenRef.value) screenRef.value.scrollTop = 0;
     });
-    const sections = computed(() => SECTION_KEYS.map((key) => ({
+    const sections = computed(() => SECTION_KEYS.filter(key => !creating.value || key !== "sharing").map((key) => ({
       key,
       label: t(`section.${key}`),
     })));
     const activeSectionLabel = computed(() => t(`section.${activeSection.value}`));
-    const activeSectionHint = computed(() => t(`sectionHint.${activeSection.value}`));
+    const activeSectionHint = computed(() =>
+      activeSection.value === "sharing" && agentCategory.value === "system"
+        ? t("sectionHint.sharingSystem")
+        : t(`sectionHint.${activeSection.value}`),
+    );
     const enabledStatusOptions = computed(() => [
       { value: "enabled", label: t("form.statusEnabled") },
       { value: "disabled", label: t("form.statusDisabled") },
@@ -253,14 +261,16 @@ await mountPanel({
     const canEditOutput = usePanelOutput("header", "canEdit");
     const canGrantOutput = usePanelOutput("header", "canGrant");
     const domainSharedOutput = usePanelOutput("header", "domainShared");
-    const formDraftOutput = usePanelOutput("form", "draft");
+    const editFormDraftOutput = usePanelOutput("form", "draft");
+    const createFormDraftOutput = usePanelOutput("createForm", "draft");
+    const formDraftOutput = computed(() => creating.value ? createFormDraftOutput.value : editFormDraftOutput.value);
 
     const recordStatus = computed(() => {
       if (!selectedKey.value) return "empty";
       return headerStatus.value ?? "loading";
     });
-    const detailReady = computed(() => Boolean(selectedKey.value) && recordStatus.value === "ready");
-    const canEdit = computed(() => canEditOutput.value === true);
+    const detailReady = computed(() => creating.value || (Boolean(selectedKey.value) && recordStatus.value === "ready"));
+    const canEdit = computed(() => creating.value || canEditOutput.value === true);
     const canGrant = computed(() => canGrantOutput.value === true);
     const domainShared = computed(() => domainSharedOutput.value === true);
 
@@ -269,11 +279,11 @@ await mountPanel({
       return message || t("detail.loadError");
     });
 
-    const detailDraft = usePanelFormDraft("form", {
+    const detailDraft = usePanelFormDraft(formSlot, {
       when: () => detailReady.value && canEdit.value,
     });
 
-    const formHandle = computed(() => instance.forms.handle("form") ?? null);
+    const formHandle = computed(() => instance.forms.handle(formSlot.value) ?? null);
     const dirtyItems = computed(() => {
       const handle = formHandle.value;
       if (!handle) return [];
@@ -284,17 +294,7 @@ await mountPanel({
         return { path, section, label: field?.label ?? path.replace(/^\//, "") };
       });
     });
-    const dirtyItemCount = computed(() => dirtyItems.value.length || (detailDraft.value?.dirty ? 1 : 0));
-    const dirtyItemLabels = computed(() => dirtyItems.value.map((item) => item.label));
     const dirtySectionKeys = computed(() => [...new Set(dirtyItems.value.map((item) => item.section))]);
-
-    function saveDraft() {
-      detailDraft.value?.save?.();
-    }
-
-    function discardDraft() {
-      detailDraft.value?.discard?.();
-    }
 
     const activeSectionFields = computed(() => {
       const handle = formHandle.value;
@@ -302,15 +302,20 @@ await mountPanel({
       const ownerSection = OWNER_SECTION_BY_KEY[activeSection.value];
       return handle.fields.value.filter((field) => field.section === ownerSection);
     });
-    const activeSectionHasDefaults = computed(() =>
-      activeSectionFields.value.some((field) => field.defaultValue !== undefined && !field.readOnly),
+    const activeSectionDefaultFields = computed(() =>
+      activeSectionFields.value.filter((field) => field.defaultValue !== undefined && !field.readOnly),
     );
+    const activeSectionHasDefaults = computed(() => activeSectionDefaultFields.value.length > 0);
+    const activeSectionAtDefaults = computed(() => {
+      const values = formHandle.value?.values.value ?? null;
+      return activeSectionDefaultFields.value.length > 0
+        && activeSectionDefaultFields.value.every((field) => jsonValuesEqual(valueAt(values, field.path), field.defaultValue));
+    });
 
     function resetActiveSectionDefaults() {
       const handle = formHandle.value;
       if (!handle) return;
-      for (const field of activeSectionFields.value) {
-        if (field.defaultValue === undefined || field.readOnly) continue;
+      for (const field of activeSectionDefaultFields.value) {
         handle.set(field.path, JSON.parse(JSON.stringify(field.defaultValue)));
       }
     }
@@ -324,6 +329,7 @@ await mountPanel({
     const toolOptionsRef = shallowRef(null);
     const resolvedHeldTools = shallowRef([]);
     const delegationOptionsRef = shallowRef(null);
+    const delegationPickerOptionsRef = shallowRef(null);
 
     if (hasMemberContext) {
       let active = true;
@@ -348,10 +354,14 @@ await mountPanel({
         if (!active) return;
         delegationOptionsRef.value = member.data.use("rows");
       }).catch(() => undefined);
+      void instance.memberContext("delegationPicker").then((member) => {
+        if (!active) return;
+        delegationPickerOptionsRef.value = member.data.use("rows");
+      }).catch(() => undefined);
     }
 
     const liveDraftValues = computed(() => {
-      const handle = instance.forms.handle("form");
+      const handle = instance.forms.handle(formSlot.value);
       const current = handle?.values.value ?? formDraftOutput.value;
       return current && typeof current === "object" && !Array.isArray(current) ? current : null;
     });
@@ -457,7 +467,7 @@ await mountPanel({
     watch(
       () => values.value.classChecked,
       (refs) => {
-        const handle = instance.forms.handle("form");
+        const handle = instance.forms.handle(formSlot.value);
         if (!handle) return;
         const names = classNamesOfRefs(refs);
         const current = selectedClassNames(handle.values.value.classNames);
@@ -665,11 +675,18 @@ await mountPanel({
       return key ? [{ providerId: ref.providerId, agentId: ref.agentId }] : [];
     });
     const delegationOptionsState = computed(() => delegationOptionsRef.value?.value ?? null);
-    const delegationRows = computed(() => {
-      const current = delegationOptionsState.value;
+    const delegationPickerOptionsState = computed(() => delegationPickerOptionsRef.value?.value ?? null);
+    const readRowsFromState = (current) => {
       if (current?.status !== "ready") return [];
       if (Array.isArray(current.value)) return current.value;
       return Array.isArray(current.value?.rows) ? current.value.rows : [];
+    };
+    const delegationRows = computed(() => {
+      const merged = new Map();
+      for (const row of [...readRowsFromState(delegationOptionsState.value), ...readRowsFromState(delegationPickerOptionsState.value)]) {
+        if (row && typeof row.primaryKey === "string" && !merged.has(row.primaryKey)) merged.set(row.primaryKey, row);
+      }
+      return [...merged.values()];
     });
     const delegationLoading = computed(() => !delegationOptionsState.value || delegationOptionsState.value.status === "loading");
     const delegationError = computed(() => {
@@ -829,14 +846,14 @@ await mountPanel({
     }
 
     const removeOp = usePanelOperation("remove", "delete", {
-      available: () => detailReady.value,
+      available: () => detailReady.value && !creating.value,
       onSettled: onRemoveSettled,
     });
     const deleteDescriptor = computed(() =>
       removeOp.state.value.status === "ready" ? removeOp.state.value.value?.delete ?? null : null,
     );
     const canRunDelete = computed(() =>
-      detailReady.value && Boolean(deleteDescriptor.value) && !deleteDescriptor.value.unavailable,
+      !creating.value && detailReady.value && Boolean(deleteDescriptor.value) && !deleteDescriptor.value.unavailable,
     );
 
     function onMoreCommand(command) {
@@ -856,7 +873,6 @@ await mountPanel({
       const outcome = settledOutcome(receipt);
       if (outcome?.kind !== "success") return;
       notify({ kind: "success", text: t("grants.updated") });
-      instance.refreshObjects();
     }
 
     const shareEnableOp = usePanelOperation("shareEnable", "share", {
@@ -898,8 +914,13 @@ await mountPanel({
       instance.refreshObjects();
     }
 
-    function onSaved() {
-      instance.refreshObjects();
+    function onSaved(saved) {
+      if (creating.value && saved?.primaryKey) {
+        void navigate(panelAddress(resolvePanelPath(values.value.catalogPath, DEFAULT_CATALOG_PATH) + "/detail", {
+          selected: saved.primaryKey,
+        })).catch(() => undefined);
+        return;
+      }
       notify({ kind: "success", text: t("detail.saved") });
     }
 
@@ -916,12 +937,13 @@ await mountPanel({
       if (outcome?.kind !== "success") return;
       state.setState(GRANT_DIALOG_RESET);
       notify({ kind: "success", text: t("grants.updated") });
-      instance.refreshObjects();
     }
 
     return {
       t,
       selectedKey,
+      creating,
+      formSlot,
       agentCategory,
       canEdit,
       canGrant,
@@ -936,12 +958,9 @@ await mountPanel({
       activeSectionLabel,
       activeSectionHint,
       enabledStatusOptions,
-      dirtyItemCount,
-      dirtyItemLabels,
       dirtySectionKeys,
-      saveDraft,
-      discardDraft,
       activeSectionHasDefaults,
+      activeSectionAtDefaults,
       resetActiveSectionDefaults,
       liveIcon,
       liveTitle,

@@ -39,9 +39,9 @@ import io.ontomato.dataengine.logging.ServiceLogFilter;
 import io.ontomato.dataengine.logging.ServiceLogFormat;
 import io.ontomato.dataengine.logging.ServiceLogStore;
 import io.ontomato.dataengine.service.AdminService;
-import io.ontomato.dataengine.service.DataPermissionLookup;
+import io.ontomato.dataengine.service.sys.UserPermissionSvc;
 import io.ontomato.dataengine.service.DataSandboxService;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.MetricParameterForms;
 import io.ontomato.dataengine.service.MetricViewService;
 import io.ontomato.dataengine.service.OntologyQueryService;
@@ -111,9 +111,9 @@ class WorkbenchPanelReadsTest {
         "frame", false);
     private final ApplicationCatalog applications = mock(ApplicationCatalog.class);
     private final AuthorizationService authorization = mock(AuthorizationService.class);
-    private final IdentityService identity = mock(IdentityService.class);
+    private final SaTokenIdentityService identity = mock(SaTokenIdentityService.class);
     private final AgentExecutionIdentity executionIdentity = mock(AgentExecutionIdentity.class);
-    private final DataPermissionLookup dataPermissions = mock(DataPermissionLookup.class);
+    private final UserPermissionSvc dataPermissions = mock(UserPermissionSvc.class);
     private final DataSandboxService sandboxes = mock(DataSandboxService.class);
     private final WorkbenchPanelRead.Handler customer = mock(WorkbenchPanelRead.Handler.class);
     private final WorkbenchPanelRead.CallerScopedHandler relationship = mock(WorkbenchPanelRead.CallerScopedHandler.class);
@@ -747,12 +747,16 @@ class WorkbenchPanelReadsTest {
         });
         when(customer.read(eq(subject.withLiveDataPermission(permission)), any()))
             .thenReturn("visible customer")
-            .thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "Customer read denied"));
+            .thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "Customer read denied"))
+            .thenThrow(new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Class [person] contains duplicate attribute [sex]"));
 
         var item = directRead("customer:ObjectType", "query");
-        http.perform(request(batch(item, item))).andExpect(status().isOk())
+        http.perform(request(batch(item, item, item))).andExpect(status().isOk())
             .andExpect(jsonPath("$.results[0].payload").value("visible customer"))
-            .andExpect(jsonPath("$.results[1].status").value("forbidden"));
+            .andExpect(jsonPath("$.results[1].status").value("forbidden"))
+            .andExpect(jsonPath("$.results[2].status").value("error"))
+            .andExpect(jsonPath("$.results[2].error").value("Class [person] contains duplicate attribute [sex]"));
         verify(dataPermissions).getDataPermission("u", "d");
         verifyNoInteractions(applications);
     }
@@ -836,8 +840,10 @@ class WorkbenchPanelReadsTest {
     }
 
     private static JSONObject caller(String executor, List<String> classes, Instant deadline) {
-        return JSONObject.of("user_id", "initiator", "deadline", deadline.toString(), "closed", false,
+        var row = JSONObject.of("user_id", "initiator", "closed", false,
                 "input", JSONObject.of("executionUserId", executor, "classNames", classes));
+        row.put("deadline", deadline == null ? null : deadline.toString());
+        return row;
     }
 
     private static String metricRead(String name, String id) {
@@ -870,6 +876,12 @@ class WorkbenchPanelReadsTest {
         source.setAsGroupBy(false);
         var returns = new ReturnDef();
         returns.setOutKeyRefs(List.of(source));
+        returns.setSourceAnalysis(io.ontomato.dataengine.service.FunctionPackage.toSourceAnalysis(
+            com.alibaba.fastjson2.JSONArray.of(JSONObject.of("key", "value", "transform", "Project object ID",
+                "sources", com.alibaba.fastjson2.JSONArray.of(
+                    JSONObject.of("className", className, "attrName", "id", "use", "detail")))),
+            null, List.of(JSONObject.of("className", className,
+                "attrs", List.of(JSONObject.of("name", "id"))))));
         var threshold = new Parameter();
         threshold.setName("threshold");
         threshold.setType(Parameter.TYPE_NUMBER);
@@ -922,6 +934,33 @@ class WorkbenchPanelReadsTest {
         verify(callers).serviceCaller(CALLER, "d");
         verify(outputs).executeMetric(argThat(body -> "org".equals(body.getString("id"))), any(), any());
         verifyNoMoreInteractions(outputs);
+    }
+
+    @Test
+    void callerScopeWithNullDeadlineServesQueryAndMetadataReadsWithoutNpe() throws Exception {
+        authenticated();
+        registration();
+        metricAccess();
+        stubMetric("org");
+        when(authorization.decide(same(subject), any())).thenReturn(new Decision(true, null, null));
+        when(dataPermissions.getDataPermission("u", "d")).thenReturn(new UserDataPermission());
+        when(callers.serviceCaller(CALLER, "d")).thenReturn(caller("u", List.of("org"), null));
+        when(relationship.read(any(), any(), any())).thenReturn("owner facts");
+        when(metricResult.read(any(), any(), any())).thenAnswer(call -> {
+            var access = call.<QueryAccessService.Access>getArgument(0);
+            assertNull(access.expiresAt());
+            assertEquals(List.of("org"), access.classNames());
+            return new WorkbenchPanelRead.ValueResult(Map.of("ok", true), null, null);
+        });
+
+        http.perform(request(batch(relationshipRead(), directMetricRead("result", "org")))
+                .header(AgentExecutionScope.CALLER_HEADER, CALLER))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.results[0].status").value("ready"))
+            .andExpect(jsonPath("$.results[0].payload").value("owner facts"))
+            .andExpect(jsonPath("$.results[1].status").value("ready"))
+            .andExpect(jsonPath("$.results[1].payload.ok").value(true));
+        verify(relationship).read(any(), any(), argThat(target -> target.expiresAt() == null && target.classNames().equals(List.of("org"))));
     }
 
     @Test

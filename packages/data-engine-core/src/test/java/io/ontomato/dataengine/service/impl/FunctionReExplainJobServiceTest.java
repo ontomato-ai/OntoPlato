@@ -7,11 +7,15 @@ import static org.mockito.Mockito.*;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import io.ontomato.dataengine.bean.action.Action;
 import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.bean.function.ReturnDef;
+import io.ontomato.dataengine.dao.ActionDao;
 import io.ontomato.dataengine.dao.FunctionDao;
+import io.ontomato.dataengine.dao.JSONRuleDao;
 import io.ontomato.dataengine.service.FunctionCodeExplanationService;
 import io.ontomato.dataengine.service.FunctionCodeExplanationService.ExplainedFunction;
+import io.ontomato.dataengine.service.FunctionExplanationStatus;
 import io.ontomato.dataengine.service.FunctionPackage;
 import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.QueryAccessService.GrantUser;
@@ -27,14 +31,17 @@ import io.ontomato.dataengine.service.authorization.CapabilityDefinitionTestSupp
 import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.test.util.ReflectionTestUtils;
 
 class FunctionReExplainJobServiceTest {
   @Test
@@ -45,6 +52,7 @@ class FunctionReExplainJobServiceTest {
     var capabilities = mock(CapabilityDefinitions.class);
     var jobs = new FunctionReExplainJobServiceImpl(store, mock(SessionRegistryService.class), dao, explanations,
         capabilities, mock(AuditLogDao.class));
+    ReflectionTestUtils.setField(jobs, "explanationStatus", new FunctionExplanationStatus());
     try {
       var ready = function("already-ready");
       var forbidden = function("forbidden");
@@ -118,6 +126,7 @@ class FunctionReExplainJobServiceTest {
     var audit = mock(AuditLogDao.class);
     var jobs = new FunctionReExplainJobServiceImpl(store, mock(SessionRegistryService.class),
         functions, mock(FunctionCodeExplanationService.class), capabilities, audit);
+    ReflectionTestUtils.setField(jobs, "explanationStatus", new FunctionExplanationStatus());
     try {
       var forbidden = function("forbidden");
       var user = new GrantUser("author", "domain");
@@ -143,6 +152,7 @@ class FunctionReExplainJobServiceTest {
     when(sessions.getNodeId()).thenReturn("local");
     var jobs = new FunctionReExplainJobServiceImpl(store, sessions, mock(FunctionDao.class),
         mock(FunctionCodeExplanationService.class), capabilities, mock(AuditLogDao.class));
+    ReflectionTestUtils.setField(jobs, "explanationStatus", new FunctionExplanationStatus());
     try {
       jobs.initialize();
       verify(store).update(contains("ADD COLUMN IF NOT EXISTS updated_at"));
@@ -185,6 +195,7 @@ class FunctionReExplainJobServiceTest {
     var capabilities = mock(CapabilityDefinitions.class);
     var jobs = new FunctionReExplainJobServiceImpl(store, mock(SessionRegistryService.class),
         dao, explanations, capabilities, audit);
+    ReflectionTestUtils.setField(jobs, "explanationStatus", new FunctionExplanationStatus());
     try {
       var graph = FunctionPackage.toSourceAnalysis(JSONArray.of(column("avg", "salary")), null, SCHEMA);
       var accepted = new ExplainedFunction(null, JSONArray.of(segment("main.py", 2)), null, graph,
@@ -270,6 +281,7 @@ class FunctionReExplainJobServiceTest {
     var audit = mock(AuditLogDao.class);
     var jobs = new FunctionReExplainJobServiceImpl(store, mock(SessionRegistryService.class),
         dao, explanations, mock(CapabilityDefinitions.class), audit);
+    ReflectionTestUtils.setField(jobs, "explanationStatus", new FunctionExplanationStatus());
     try {
       when(dao.queryExecutableByDomain("domain")).thenReturn(List.of(function("missing")));
       when(store.transaction(any())).thenAnswer(call -> call.<Supplier<?>>getArgument(0).get());
@@ -298,6 +310,7 @@ class FunctionReExplainJobServiceTest {
     var explanations = mock(FunctionCodeExplanationService.class);
     var jobs = new FunctionReExplainJobServiceImpl(store, mock(SessionRegistryService.class), dao, explanations,
         mock(CapabilityDefinitions.class), mock(AuditLogDao.class));
+    ReflectionTestUtils.setField(jobs, "explanationStatus", new FunctionExplanationStatus());
     try {
       var missing = function("missing");
       var keep = function("keep");
@@ -354,6 +367,7 @@ class FunctionReExplainJobServiceTest {
     var checkStarted = new CountDownLatch(1);
     var jobs = new FunctionReExplainJobServiceImpl(store, sessions, dao, explanations,
         mock(CapabilityDefinitions.class), mock(AuditLogDao.class));
+    ReflectionTestUtils.setField(jobs, "explanationStatus", new FunctionExplanationStatus());
     try {
       when(dao.queryExecutableByDomain("first")).thenReturn(List.of());
       when(explanations.hasConfiguredModel("first")).thenAnswer(call -> {
@@ -415,7 +429,9 @@ class FunctionReExplainJobServiceTest {
     var capabilities = mock(CapabilityDefinitions.class);
     var audit = mock(AuditLogDao.class);
     var worker = new FunctionReExplainJobServiceImpl(store, ownerNode, dao, explanations, capabilities, audit);
+    ReflectionTestUtils.setField(worker, "explanationStatus", new FunctionExplanationStatus());
     var reader = new FunctionReExplainJobServiceImpl(store, otherNode, dao, explanations, capabilities, audit);
+    ReflectionTestUtils.setField(reader, "explanationStatus", new FunctionExplanationStatus());
     var enteredModel = new CountDownLatch(1);
     var releaseModel = new CountDownLatch(1);
     var interrupted = new AtomicBoolean();
@@ -471,6 +487,7 @@ class FunctionReExplainJobServiceTest {
     var audit = mock(AuditLogDao.class);
     var jobs = new FunctionReExplainJobServiceImpl(store, mock(SessionRegistryService.class), dao,
         explanations, mock(CapabilityDefinitions.class), audit);
+    ReflectionTestUtils.setField(jobs, "explanationStatus", new FunctionExplanationStatus());
     try {
       var first = function("first");
       var second = function("second");
@@ -500,8 +517,296 @@ class FunctionReExplainJobServiceTest {
       assertEquals(2, state.getJSONObject("modelFailure").getIntValue("attempts"));
       verify(dao, never()).queryById("untouched");
       verify(explanations, never()).explainFunction(eq(untouched), anyString());
-      verify(audit).save(argThat(event -> "model_unavailable".equals(
+      verify(audit, timeout(5_000)).save(argThat(event -> "model_unavailable".equals(
           JSONObject.parseObject(event.getParamter()).getString("outcome"))), eq("domain"));
+    } finally {
+      jobs.stop();
+    }
+  }
+
+  @Test
+  void backfillStopsOnGatewayProviderAuthRejection502() throws Exception {
+    var store = jobStore();
+    var dao = mock(FunctionDao.class);
+    var explanations = mock(FunctionCodeExplanationService.class);
+    var audit = mock(AuditLogDao.class);
+    var jobs = new FunctionReExplainJobServiceImpl(store, mock(SessionRegistryService.class), dao,
+        explanations, mock(CapabilityDefinitions.class), audit);
+    ReflectionTestUtils.setField(jobs, "explanationStatus", new FunctionExplanationStatus());
+    try {
+      var first = function("first");
+      var second = function("second");
+      var untouched = function("untouched");
+      when(dao.queryExecutableByDomain("domain")).thenReturn(List.of(first, second, untouched));
+      when(dao.queryById("first")).thenReturn(first);
+      when(dao.queryById("second")).thenReturn(second);
+      when(explanations.hasConfiguredModel("domain")).thenReturn(true);
+      var authRejected = new AgentHttpException(502, "MODEL_PROVIDER_AUTH_REJECTED",
+          "Model provider rejected authentication. Check the API key, API base URL, and model access in model settings.");
+      when(explanations.explainFunction(first, "en")).thenThrow(authRejected);
+      when(explanations.explainFunction(second, "en")).thenThrow(authRejected);
+      when(store.transaction(any())).thenAnswer(call -> call.<Supplier<?>>getArgument(0).get());
+      var terminal = new CompletableFuture<JSONObject>();
+      when(store.update(startsWith("UPDATE function_reexplain_jobs SET state="), any(), any())).thenAnswer(call -> {
+        JSONObject state = JSONObject.parseObject(call.getArgument(1, String.class));
+        if (!"running".equals(state.getString("status"))) terminal.complete(state);
+        return 1;
+      });
+
+      jobs.startBackfill(List.of("domain"), "superAdmin", "Operator", "en");
+      var state = terminal.get(5, TimeUnit.SECONDS);
+      assertEquals("model_unavailable", state.getString("status"));
+      assertEquals("MODEL_PROVIDER_AUTH_REJECTED", state.getJSONObject("modelFailure").getString("code"));
+      assertEquals(2, state.getJSONObject("modelFailure").getIntValue("attempts"));
+      verify(dao, never()).queryById("untouched");
+    } finally {
+      jobs.stop();
+    }
+  }
+
+  @Test
+  void startAuthorizedUsesCallerAuthorizerTracksRunningAndPersistsFailureError() throws Exception {
+    var store = jobStore();
+    var dao = mock(FunctionDao.class);
+    var explanations = mock(FunctionCodeExplanationService.class);
+    var capabilities = mock(CapabilityDefinitions.class);
+    var status = new FunctionExplanationStatus();
+    var jobs = new FunctionReExplainJobServiceImpl(store, mock(SessionRegistryService.class),
+        dao, explanations, capabilities, mock(AuditLogDao.class));
+    ReflectionTestUtils.setField(jobs, "explanationStatus", status);
+    try {
+      var fn = function("action-fn");
+      fn.setOperation(Function.OPERATION_WRITE);
+      when(dao.queryById("action-fn")).thenReturn(fn);
+      when(store.transaction(any())).thenAnswer(call -> call.<Supplier<?>>getArgument(0).get());
+      var authCalls = new AtomicInteger();
+      var completed = new CompletableFuture<JSONObject>();
+      when(store.update(startsWith("UPDATE function_reexplain_jobs SET state="), any(), any())).thenAnswer(call -> {
+        JSONObject state = JSONObject.parseObject(call.getArgument(1, String.class));
+        if (!"running".equals(state.getString("status"))) completed.complete(state);
+        return 1;
+      });
+      when(explanations.explainFunction(fn, "en")).thenAnswer(call -> {
+        assertTrue(status.isRunning(fn));
+        throw new IllegalStateException("Model request timed out");
+      });
+
+      jobs.startAuthorized(List.of("action-fn"), false, new GrantUser("action-author", "domain"), "en",
+          candidate -> authCalls.incrementAndGet());
+
+      var finalState = completed.get(5, TimeUnit.SECONDS);
+      assertEquals("completed", finalState.getString("status"));
+      assertEquals(1, finalState.getIntValue("failed"));
+      assertEquals(2, authCalls.get());
+      verifyNoInteractions(capabilities);
+      verify(dao).updateExplanationError("action-fn", "domain", "Model request timed out");
+      assertFalse(status.isRunning(fn));
+    } finally {
+      jobs.stop();
+    }
+  }
+
+  @Test
+  void backfillFreezesValidPublishedWriteActionsAndUnpublishesInvalidOrUnexplainedOnes() throws Exception {
+    var store = jobStore();
+    var dao = mock(FunctionDao.class);
+    var actionDao = mock(ActionDao.class);
+    var schemas = mock(JSONRuleDao.class);
+    var explanations = mock(FunctionCodeExplanationService.class);
+    var audit = mock(AuditLogDao.class);
+    var jobs = new FunctionReExplainJobServiceImpl(store, mock(SessionRegistryService.class),
+        dao, explanations, mock(CapabilityDefinitions.class), audit, actionDao, schemas);
+    ReflectionTestUtils.setField(jobs, "explanationStatus", new FunctionExplanationStatus());
+    try {
+      String hash = FunctionPackage.hash(FILES);
+      when(schemas.query("domain")).thenReturn(Map.of("classDef", List.of(Map.of("className", "Order"))));
+      when(explanations.hasConfiguredModel("domain")).thenReturn(true);
+
+      // 1. Valid published write action -> explained during backfill, then frozen to ["Order"].
+      var fnOk = function("fn-ok");
+      fnOk.setOperation(Function.OPERATION_WRITE);
+      fnOk.setPublished(true);
+      var actOk = new Action();
+      actOk.setId("act-ok");
+      actOk.setName("Approve Order");
+      actOk.setDomainId("domain");
+      actOk.setStatus(Action.STATUS_PUBLISHED);
+
+      // 2. Published write action whose explanation lists a class absent from domain schema -> unpublished.
+      var fnGhost = function("fn-ghost");
+      fnGhost.setOperation(Function.OPERATION_WRITE);
+      fnGhost.setPublished(true);
+      fnGhost.setCodeSegments(JSONArray.of(JSONObject.of("id", "s1", "file", "main.py",
+          "kind", "UPDATE_OBJECT", "title", "Ghost write", "class", "GhostClass",
+          "codeRange", JSONObject.of("start", 1, "end", 1))));
+      fnGhost.setCodeHash(hash);
+      fnGhost.setExplanationVersion(Function.EXPLANATION_VERSION);
+      var actGhost = new Action();
+      actGhost.setId("act-ghost");
+      actGhost.setName("Ghost Action");
+      actGhost.setDomainId("domain");
+      actGhost.setStatus(Action.STATUS_PUBLISHED);
+
+      // 3. Published write action whose explanation fails -> unpublished.
+      var fnFail = function("fn-fail");
+      fnFail.setOperation(Function.OPERATION_WRITE);
+      fnFail.setPublished(true);
+      var actFail = new Action();
+      actFail.setId("act-fail");
+      actFail.setName("Broken Action");
+      actFail.setDomainId("domain");
+      actFail.setStatus(Action.STATUS_PUBLISHED);
+
+      // 4. Published write action referencing an unpublished upgrade placeholder -> unpublished.
+      var fnPlaceholder = function("fn-placeholder");
+      fnPlaceholder.setOperation(Function.OPERATION_WRITE);
+      fnPlaceholder.setPublished(false);
+      var actPlaceholder = new Action();
+      actPlaceholder.setId("act-placeholder");
+      actPlaceholder.setName("Placeholder Action");
+      actPlaceholder.setDomainId("domain");
+      actPlaceholder.setStatus(Action.STATUS_PUBLISHED);
+
+      // 5. Already-frozen published write action -> untouched.
+      var fnFrozen = function("fn-frozen");
+      fnFrozen.setOperation(Function.OPERATION_WRITE);
+      fnFrozen.setPublished(true);
+      fnFrozen.setFrozenWriteClasses(List.of("Order"));
+      var actFrozen = new Action();
+      actFrozen.setId("act-frozen");
+      actFrozen.setName("Frozen Action");
+      actFrozen.setDomainId("domain");
+      actFrozen.setStatus(Action.STATUS_PUBLISHED);
+
+      when(dao.queryExecutableByDomain("domain")).thenReturn(List.of(fnOk, fnGhost, fnFail));
+      when(dao.queryById("fn-ok")).thenReturn(fnOk);
+      when(dao.queryById("fn-ghost")).thenReturn(fnGhost);
+      when(dao.queryById("fn-fail")).thenReturn(fnFail);
+      when(dao.queryById("fn-placeholder")).thenReturn(fnPlaceholder);
+      when(dao.queryById("fn-frozen")).thenReturn(fnFrozen);
+
+      JSONArray okSegs = JSONArray.of(JSONObject.of("id", "s1", "file", "main.py",
+          "kind", "UPDATE_OBJECT", "title", "Update Order", "class", "Order",
+          "codeRange", JSONObject.of("start", 1, "end", 1)));
+      when(explanations.explainFunction(fnOk, "en")).thenReturn(
+          new ExplainedFunction(null, okSegs, null, null, hash, Function.EXPLANATION_VERSION));
+      when(dao.updateExplanation(eq("fn-ok"), eq("domain"), eq(okSegs), any(), any(), anyString(),
+          eq(hash), eq(Function.EXPLANATION_VERSION))).thenAnswer(call -> {
+        fnOk.setCodeSegments(okSegs);
+        fnOk.setCodeHash(hash);
+        fnOk.setExplanationVersion(Function.EXPLANATION_VERSION);
+        return 1;
+      });
+      when(explanations.explainFunction(fnFail, "en"))
+          .thenThrow(new OwnerRefusal("FUNCTION_EXPLANATION_OUTPUT_INVALID", "invalid segments"));
+      doAnswer(call -> {
+        fnFail.setExplanationError(call.getArgument(2));
+        return null;
+      }).when(dao).updateExplanationError(eq("fn-fail"), eq("domain"), anyString());
+
+      when(actionDao.queryList(Action.STATUS_PUBLISHED, null, null, "domain")).thenReturn(List.of(
+          new Object[]{actOk, "fn-ok"},
+          new Object[]{actGhost, "fn-ghost"},
+          new Object[]{actFail, "fn-fail"},
+          new Object[]{actPlaceholder, "fn-placeholder"},
+          new Object[]{actFrozen, "fn-frozen"}));
+      when(actionDao.queryById("act-ok")).thenReturn(new Object[]{actOk, "fn-ok"});
+      when(actionDao.queryById("act-ghost")).thenReturn(new Object[]{actGhost, "fn-ghost"});
+      when(actionDao.queryById("act-fail")).thenReturn(new Object[]{actFail, "fn-fail"});
+      when(actionDao.queryById("act-placeholder")).thenReturn(new Object[]{actPlaceholder, "fn-placeholder"});
+      when(actionDao.queryById("act-frozen")).thenReturn(new Object[]{actFrozen, "fn-frozen"});
+      when(store.transaction(any())).thenAnswer(call -> call.<Supplier<?>>getArgument(0).get());
+
+      var completed = new CompletableFuture<JSONObject>();
+      when(store.update(startsWith("UPDATE function_reexplain_jobs SET state="), any(), any())).thenAnswer(call -> {
+        JSONObject state = JSONObject.parseObject(call.getArgument(1, String.class));
+        if (!"running".equals(state.getString("status"))) completed.complete(state);
+        return 1;
+      });
+
+      jobs.startBackfill(List.of("domain"), "superAdmin", "Operator", "en");
+      var state = completed.get(5, TimeUnit.SECONDS);
+
+      assertEquals("completed_with_failures", state.getString("status"));
+      verify(dao).freezeWriteClasses("fn-ok", "domain", List.of("Order"));
+      verify(dao, never()).freezeWriteClasses(eq("fn-frozen"), anyString(), anyList());
+      verify(dao, never()).freezeWriteClasses(eq("fn-ghost"), anyString(), anyList());
+      verify(dao, never()).freezeWriteClasses(eq("fn-fail"), anyString(), anyList());
+      verify(dao, never()).freezeWriteClasses(eq("fn-placeholder"), anyString(), anyList());
+
+      assertEquals(Action.STATUS_PUBLISHED, actOk.getStatus());
+      assertEquals(Action.STATUS_PUBLISHED, actFrozen.getStatus());
+      assertEquals(Action.STATUS_PENDING_REVIEW, actGhost.getStatus());
+      assertEquals(Action.STATUS_PENDING_REVIEW, actFail.getStatus());
+      assertEquals(Action.STATUS_PENDING_REVIEW, actPlaceholder.getStatus());
+      verify(actionDao, times(3)).updateStatus(any());
+
+      JSONArray frozen = state.getJSONArray("frozenActions");
+      assertEquals(1, frozen.size());
+      assertEquals("act-ok", frozen.getJSONObject(0).getString("actionId"));
+      assertEquals(List.of("Order"), frozen.getJSONObject(0).getList("writeClasses", String.class));
+
+      JSONArray unpublished = state.getJSONArray("unpublishedActions");
+      assertEquals(3, unpublished.size());
+      var codesByAction = new java.util.HashMap<String, String>();
+      for (int i = 0; i < unpublished.size(); i++) {
+        JSONObject item = unpublished.getJSONObject(i);
+        codesByAction.put(item.getString("actionId"), item.getString("code"));
+      }
+      assertEquals("FUNCTION_EXPLANATION_WRITE_SCOPE_INVALID", codesByAction.get("act-ghost"));
+      assertEquals("ACTION_EXPLANATION_NOT_READY", codesByAction.get("act-fail"));
+      assertEquals("ACTION_FUNCTION_PLACEHOLDER", codesByAction.get("act-placeholder"));
+      assertNull(state.getJSONArray("unfrozenPublishedActions"));
+    } finally {
+      jobs.stop();
+    }
+  }
+
+  @Test
+  void backfillRecordsUnfrozenPublishedActionsWhenDomainModelIsNotConfigured() throws Exception {
+    var store = jobStore();
+    var dao = mock(FunctionDao.class);
+    var actionDao = mock(ActionDao.class);
+    var schemas = mock(JSONRuleDao.class);
+    var explanations = mock(FunctionCodeExplanationService.class);
+    var audit = mock(AuditLogDao.class);
+    var jobs = new FunctionReExplainJobServiceImpl(store, mock(SessionRegistryService.class),
+        dao, explanations, mock(CapabilityDefinitions.class), audit, actionDao, schemas);
+    ReflectionTestUtils.setField(jobs, "explanationStatus", new FunctionExplanationStatus());
+    try {
+      var fnPending = function("fn-pending");
+      fnPending.setOperation(Function.OPERATION_WRITE);
+      fnPending.setPublished(true);
+      var actPending = new Action();
+      actPending.setId("act-pending");
+      actPending.setName("Pending Action");
+      actPending.setDomainId("domain");
+      actPending.setStatus(Action.STATUS_PUBLISHED);
+
+      when(explanations.hasConfiguredModel("domain")).thenReturn(false);
+      when(dao.queryExecutableByDomain("domain")).thenReturn(List.of(fnPending));
+      when(dao.queryById("fn-pending")).thenReturn(fnPending);
+      when(actionDao.queryList(Action.STATUS_PUBLISHED, null, null, "domain"))
+          .thenReturn(List.<Object[]>of(new Object[]{actPending, "fn-pending"}));
+      when(actionDao.queryById("act-pending")).thenReturn(new Object[]{actPending, "fn-pending"});
+      when(store.transaction(any())).thenAnswer(call -> call.<Supplier<?>>getArgument(0).get());
+
+      var completed = new CompletableFuture<JSONObject>();
+      when(store.update(startsWith("UPDATE function_reexplain_jobs SET state="), any(), any())).thenAnswer(call -> {
+        JSONObject state = JSONObject.parseObject(call.getArgument(1, String.class));
+        if (!"running".equals(state.getString("status"))) completed.complete(state);
+        return 1;
+      });
+
+      jobs.startBackfill(List.of("domain"), "superAdmin", "Operator", "en");
+      var state = completed.get(5, TimeUnit.SECONDS);
+
+      assertEquals("skipped", state.getString("status"));
+      assertEquals(Action.STATUS_PUBLISHED, actPending.getStatus());
+      JSONArray unfrozen = state.getJSONArray("unfrozenPublishedActions");
+      assertEquals(1, unfrozen.size());
+      assertEquals("act-pending", unfrozen.getJSONObject(0).getString("actionId"));
+      assertEquals("MODEL_NOT_CONFIGURED", unfrozen.getJSONObject(0).getString("reason"));
     } finally {
       jobs.stop();
     }

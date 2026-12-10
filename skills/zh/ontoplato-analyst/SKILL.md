@@ -16,7 +16,7 @@ compatibility: 需要 Node.js 24+；平台内使用宿主注入上下文与凭�
 - **跨技能分工**：
   - 本体结构、业务知识检索与已发布指标查询/执行，统一遵循 `ontoplato-query` 技能（`node <ontoplato-query>/scripts/ontomato.mjs <command>`），本技能不重复其参数与 DSL 细节；
   - 图表制作使用 `ontoplato-chart`，分析报告撰写使用 `ontoplato-report`；
-  - 流程待办办理与动作执行统一遵循 `ontoplato-workflow-operator` 技能（本技能随包 CLI 仅保留轻量 `pending`/`actions`/`run` 入口，见[动作命令速查](references/actions.md)）。
+  - 待办和审批用 `ontoplato-workflow-operator`（独立动作轻量命令见[动作命令速查](references/actions.md)）。
 
 ## 回答业务数据问题
 
@@ -27,7 +27,7 @@ compatibility: 需要 Node.js 24+；平台内使用宿主注入上下文与凭�
 1. **同一回合并行发起两件事**：
    - 使用原生 `agent` 工具启动取数员一次：`op: "start"`，`agent: {"providerId":"ontology","agentId":"dd3b91b9-9214-4aa6-9937-fb07fd37b232"}`，在 `message` 中保留用户原话，仅补全当前对话已确立的指代（如“它”“该学院”）、已设定时间/范围或正在延续的前序数据集。同一计算（分子与分母、总数与分布）保持在一次取数内完成，确保基于同一口径人群；
    - 同步调用 `ontoplato-query` 召回已发布指标：`node <ontoplato-query>/scripts/ontomato.mjs recall-metrics "<question>"`。
-   `start` 返回 `taskId`、`sessionRef` 与 `status`；`recall-metrics` 返回 `items` 或错误。
+   `start` 返回 `taskId`、`sessionRef` 与 `status`；`recall-metrics` 返回 `items` 或错误。若 `start` 失败（例如提示当前账号没有取数员的使用权）且无精确匹配的已发布指标，直接将失败原因原样转告用户并结束本轮，不要自行改派其他智能体，也不要改用 `ontoplato-query` 自行拼写 DSL 取数。
 2. **判断已发布指标是否精确匹配**：只有当指标在相同人群与口径下直接回答原问题时才算匹配（例如覆盖全校组织的指标不能直接回答“各学院”问题，除非它带有可收窄到学院的参数）。若还需你二次过滤、重新分组或加免责说明才能凑合使用，则不算匹配，交给取数员即可。确认匹配时通过 `ontoplato-query` 执行：
    `node <ontoplato-query>/scripts/ontomato.mjs run-metric <id> --revision <revision> --question "<question>"`（使用默认预设传 `--binding <preset id>`，修改参数时用 `--params @values.json` 传完整参数对象）。它会写出 `outputs/metrics/<key>.dataset.json` 并输出 `{path,title,rowCount,columns,truncation,receiptId}`。仅在运行成功且确实回答原问题时，解析该 JSON 文件读取 `rows`，再用原生 `agent` 工具 `op: "cancel"` 取消取数员后作答；否则继续等待取数员。
 3. **等待与核读结果**：使用原生 `agent` 工具 `op: "wait"`（传 `taskId`），等待前用一句简短提示告知用户取数员正在查询。`wait` 会在取数完成、取数员发来提问或用户插话时返回：
@@ -73,6 +73,6 @@ compatibility: 需要 Node.js 24+；平台内使用宿主注入上下文与凭�
 | `agent send --session <providerId>/<sessionId>\|parent --message <text\|@file> [--reply-to <questionId>] [--steer] [--needs-input --default-assumption <text>]` | 按稳定问题 ID 回复取数员提问，或续接/引导同一会话 |
 | `agent cancel <taskId>` | 取消当前任务及其派生的子任务，保留已接受结果 |
 
-涉及流程待办与动作办理请优先使用 `ontoplato-workflow-operator` 技能；本技能随包 CLI 同时保留了 `pending`、`actions`、`run` 三个轻量命令，详见[动作命令速查](references/actions.md)。
+待办和审批用 `ontoplato-workflow-operator`；本技能随包 CLI 仅保留 `actions` 与 `run` 两个独立动作轻量命令，详见[动作命令速查](references/actions.md)。
 
 平台外也可直接接入 OntoPlato 分析智能体 MCP 服务（Streamable HTTP，地址 `<envUrl>/mcp/analysis-agents`），提供 `list_analysis_agents`、`run_analysis`、`get_analysis_task`、`get_analysis_report_pdf` 四个工具。

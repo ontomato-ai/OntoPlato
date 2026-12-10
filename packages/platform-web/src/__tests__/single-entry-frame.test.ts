@@ -4,7 +4,6 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { createMemoryHistory, createRouter } from "vue-router";
 import type { DirectPanelRun, PlatformPreferences, PlatformShellLabels } from "@ontomato/platform-shell";
 import type { CatalogApplication } from "@ontomato/contracts/platform-identity";
-import { installAuthHost } from "@ontomato/workbench-ui/utils/auth";
 import { appDeclarations } from "../partition";
 import { catalogPartition } from "../native-layouts";
 import { resetApplicationCatalog, useApplicationCatalog } from "../catalog";
@@ -56,16 +55,14 @@ const labels: PlatformShellLabels = {
   expandRail: "Expand",
   collapseRail: "Collapse",
   account: "Account",
+  apiKeys: "API keys",
   signOut: "Sign out",
   language: "Language",
   theme: { light: "Light", dark: "Dark" },
   save: "Save",
   discard: "Discard",
   unsavedChanges: "Unsaved",
-  back: "Back",
   more: "More",
-  copyExternalLink: "Copy link",
-  externalLinkCopied: "Copied",
 };
 
 const preferences: PlatformPreferences = {
@@ -80,14 +77,7 @@ describe("singleEntry application frame behavior", () => {
   beforeEach(() => {
     capturedMenus.length = 0;
     resetApplicationCatalog();
-    installAuthHost({
-      getToken: () => null,
-      getApiKey: () => null,
-      getUserInfo: () => null,
-      responseStatusError: () => null,
-      verifySessionOnce: async () => "valid",
-      handleAuthExpired: () => {},
-    });
+
   });
 
   it("computes singleEntry from total declared pages in partition.ts, not filtered permissions", () => {

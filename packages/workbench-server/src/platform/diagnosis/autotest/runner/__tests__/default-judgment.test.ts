@@ -2,15 +2,17 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { installContentLayout } from "../../../../../content/layout";
+import { overrideContentPaths } from "../../../../../content/layout";
 import { workbenchServerResourceRoot } from "../../../../../content/resources";
 import { syncDefaultPrompts } from "../../../../../core/prompts/loader";
-import { configureI18n } from "../../../../../i18n";
-import { appTextEn } from "../../../../../i18n/app-text-en";
-import { en, enLocaleMeta } from "../../../../../i18n/locales/en";
 import { executeSingleCase } from "../single-case";
 
-const OSS_DEFAULT = "A result counts as correct";
+const { defaultJudgment: PROTOCOL_DEFAULT } = JSON.parse(
+  fs.readFileSync(
+    path.join(workbenchServerResourceRoot, "prompts", "autotest", "answer-evaluator", "protocol.json"),
+    "utf8",
+  ),
+) as { defaultJudgment: string };
 
 const mocks = vi.hoisted(() => ({
   executeApiChat: vi.fn(),
@@ -24,21 +26,10 @@ vi.mock("../../../observe/workspaces/turn-evidence-workspace", () => ({
   buildTurnEvidenceWorkspace: mocks.buildTurnEvidenceWorkspace,
 }));
 
-const runtimeRoot = fs.mkdtempSync(path.join(os.tmpdir(), "oss-judgment-"));
+const runtimeRoot = fs.mkdtempSync(path.join(os.tmpdir(), "autotest-judgment-"));
 
 beforeAll(() => {
-  configureI18n({
-    defaultLocale: "en",
-    languageSwitchEnabled: false,
-    appTextLocale: "en",
-    packs: {
-      en: {
-        messages: { ...en, ...appTextEn },
-        ...enLocaleMeta,
-      },
-    },
-  });
-  installContentLayout({
+  overrideContentPaths({
     runtimeRoot,
     prompts: [{ from: path.join(workbenchServerResourceRoot, "prompts"), to: "." }],
     skillsRoot: path.join(os.tmpdir(), "no-public-skills"),
@@ -78,22 +69,22 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe("OSS default judgment", () => {
+describe("autotest default judgment", () => {
   it("uses the protocol value when the case omits judgment", async () => {
     const result = await run("omitted");
     expect(mocks.evaluateAnswer).not.toHaveBeenCalled();
     expect(result.answerEvaluation).toMatchObject({
       passed: true,
-      analysis: OSS_DEFAULT,
+      analysis: PROTOCOL_DEFAULT,
       answerSummary: "Result produced",
     });
-    expect(report("omitted")).toContain(OSS_DEFAULT);
+    expect(report("omitted")).toContain(PROTOCOL_DEFAULT);
   });
 
   it("keeps the shortcut when the case repeats the protocol value", async () => {
-    const result = await run("explicit", OSS_DEFAULT);
+    const result = await run("explicit", PROTOCOL_DEFAULT);
     expect(mocks.evaluateAnswer).not.toHaveBeenCalled();
-    expect(result.answerEvaluation).toMatchObject({ analysis: OSS_DEFAULT, answerSummary: "Result produced" });
+    expect(result.answerEvaluation).toMatchObject({ analysis: PROTOCOL_DEFAULT, answerSummary: "Result produced" });
   });
 
   it("calls the evaluator when judgment is not the protocol value", async () => {
@@ -104,7 +95,7 @@ describe("OSS default judgment", () => {
     const text = report("custom");
     expect(text).toContain("model-analysis");
     expect(text).toContain("must name the region");
-    expect(text).not.toContain(OSS_DEFAULT);
+    expect(text).not.toContain(PROTOCOL_DEFAULT);
   });
 });
 

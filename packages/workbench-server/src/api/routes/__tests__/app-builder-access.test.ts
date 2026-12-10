@@ -5,13 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { CatalogApplication } from "@ontomato/contracts/platform-identity";
-import type { WorkbenchIdentity } from "../../../identity/types";
-import { installWorkbenchIdentity } from "../../../identity/installed";
 import { appBuilderRouter } from "../app-builder";
-import { installContentLayout } from "../../../content/layout";
-import { configureI18n } from "../../../i18n";
-import { appTextEn } from "../../../i18n/app-text-en";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { overrideContentPaths } from "../../../content/layout";
+import { en } from "../../../i18n/locales/en";
 
 const fixture = vi.hoisted(() => ({
   builderAgent: "11111111-1111-4111-8111-111111111111",
@@ -19,6 +15,8 @@ const fixture = vi.hoisted(() => ({
   regularAgent: "33333333-3333-4333-8333-333333333333",
   regularSession: "44444444-4444-4444-8444-444444444444",
 }));
+const publishApplicationSourceFiles = vi.hoisted(() => vi.fn());
+vi.mock("../../../services/app-builder/project-service", () => ({ publishApplicationSourceFiles }));
 vi.mock("../../../services/product-panels/type-table", () => ({
   readPanelTypeTable: async () => ({ objectTypes: {}, resultSchemas: {} }),
 }));
@@ -40,16 +38,9 @@ const builder: CatalogApplication = {
 };
 
 beforeAll(async () => {
-  configureI18n({ defaultLocale: "en", languageSwitchEnabled: false, appTextLocale: "en", packs: { en: { messages: { ...en, ...appTextEn }, ...enLocaleMeta } } });
   runtimeRoot = mkdtempSync(path.join(os.tmpdir(), "app-builder-access-"));
-  installContentLayout({ runtimeRoot, skillsRoot: runtimeRoot, prompts: [], knowledgeRoot: runtimeRoot, runtimeResources: [] });
+  overrideContentPaths({ runtimeRoot, skillsRoot: runtimeRoot, knowledgeRoot: runtimeRoot });
   const { default: assistantRouter } = await import("../assistant");
-  installWorkbenchIdentity({
-    requireDomainId: () => "domain-a",
-    requirePermission: () => {
-      throw new Error("App Builder must use application entry authorization");
-    },
-  } as unknown as WorkbenchIdentity);
   const app = express();
   app.use(express.json());
   app.use((req, _res, next) => {
@@ -128,4 +119,23 @@ it.each([["session", 201], ["run", 202]] as const)("keeps regular assistant %s a
   vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("catalog unavailable"); }));
   expect((await request(entry, {}, true)).status).toBe(status);
   expect((await request(entry)).status).toBe(status);
+});
+
+it("hands a CLI source tree to the application's builder publish", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ success: true, data: [builder] })));
+  const files = [{ path: "application.json", encoding: "utf8", content: "{}" }];
+  publishApplicationSourceFiles.mockResolvedValueOnce({ appId: "app-demo", releaseId: "r", commit: "c" });
+  const publish = (appId: string, body: unknown) => realFetch(`${base}/api/app-builder/projects/${appId}/publish-source`, {
+    method: "POST", headers: { tk: "synthetic-token", "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+
+  const response = await publish("app-demo", { files });
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ appId: "app-demo", releaseId: "r", commit: "c" });
+  expect(publishApplicationSourceFiles).toHaveBeenCalledWith(
+    { domainId: "domain-a", userId: "alice" }, expect.objectContaining({ token: "synthetic-token" }), "app-demo", files,
+  );
+  expect((await publish("builtin", { files })).status).toBe(400);
+  expect((await publish("app-demo", { files, message: "extra" })).status).toBe(400);
+  expect(publishApplicationSourceFiles).toHaveBeenCalledTimes(1);
 });

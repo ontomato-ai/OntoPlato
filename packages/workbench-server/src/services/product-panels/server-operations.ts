@@ -1,6 +1,6 @@
 import type { z } from "zod";
 import type { PanelDownloadFile } from "@ontomato/contracts/panel-download";
-import type { PanelOperationOutcome } from "@ontomato/contracts/panel-agent";
+import type { PanelAgentRunRef, PanelHumanOperationIntent, PanelOperationOutcome } from "@ontomato/contracts/panel-agent";
 import type { PanelFormTarget, PanelOperationCall } from "@ontomato/contracts/panel-manifest";
 import type { PanelRecord } from "@ontomato/contracts/panel-projection";
 import {
@@ -52,10 +52,13 @@ export interface PanelImpactInspector {
   handlerRef: string;
   /**
    * What the calls affect, or null when this call needs no confirmation. A declared file input arrives as the staged
-   * `PanelUploadedFile`.
+   * `PanelUploadedFile`. For a single call, `basis` names the owner facts the confirmation shows; the intent keeps it and
+   * `execute` receives it back, so the owner can compare them with the facts at execution time. A single call's `option`
+   * is answered by the person confirming, and `execute` receives the answer after the basis.
    */
-  inspect(host: PanelOperationHost, calls: readonly PanelOperationCall[]): Promise<z.infer<typeof panelOperationImpactSchema> | null>;
+  inspect(host: PanelOperationHost, calls: readonly PanelOperationCall[]): Promise<PanelOwnerImpact | null>;
 }
+export type PanelOwnerImpact = z.infer<typeof panelOperationImpactSchema> & { basis?: RuntimeJsonValue };
 export interface PanelOperationActor {
   owner: AssistantOwner;
   credentials: AssistantCredentials;
@@ -137,6 +140,38 @@ interface ServerOperation extends OperationInputDescription {
   /** The owner allows this operation from an admitted candidate panel. */
   candidatePreview?: true;
   inspectImpact?: PanelImpactInspector;
+  /**
+   * Optional owner normalization when preparing an intent (e.g. freezing the latest committed
+   * revision into the call so later confirmation executes the exact snapshot the user approved).
+   */
+  prepareCall?(
+    host: PanelOperationHost,
+    call: PanelOperationCall,
+    context: { readonly agentRun?: PanelAgentRunRef },
+  ): Promise<PanelOperationCall>;
+  /**
+   * Optional agent-confirmation description (target label and/or summary) without altering human direct-click
+   * confirmation gating via `inspectImpact`.
+   */
+  describeConfirmation?(
+    host: PanelOperationHost,
+    call: PanelOperationCall,
+  ): Promise<{ readonly target?: string; readonly summary?: string } | null>;
+  /**
+   * Optional rule declaring which pending agent-page intents for the same owner are superseded when this call
+   * succeeds (e.g. completing a publish in the drawer settles pending chat publish confirmations for the same app).
+   */
+  supersedesPending?(
+    host: PanelOperationHost,
+    call: PanelOperationCall,
+    outcome: PanelOperationOutcome,
+    source: PanelHumanOperationIntent["source"],
+  ): {
+    readonly handlerRef: string;
+    readonly matchInputValues: Readonly<Record<string, unknown>>;
+    readonly code: string;
+    readonly message: string;
+  } | null;
   /** Whether the operation can act, in one declaration; absent means always available. */
   availability?: PanelOperationAvailability;
   inputSchema: z.ZodType<Record<string, unknown>>;
@@ -149,13 +184,13 @@ type TargetTypeConstraint =
   | { targetType?: undefined; targetTypes: PanelOperationTargetTypes };
 type TargetedExecution = TargetTypeConstraint & {
   targetSchema: z.ZodType<PanelOperationTarget>;
-  execute(host: PanelOperationHost, target: PanelOperationTarget, input: Record<string, unknown>, intentId: string): Promise<SinglePanelOperationOutcome>;
+  execute(host: PanelOperationHost, target: PanelOperationTarget, input: Record<string, unknown>, intentId: string, basis?: RuntimeJsonValue, option?: boolean): Promise<SinglePanelOperationOutcome>;
 };
 /** A declared upload input holds the staged `PanelUploadedFile`, which is discarded once the call succeeds. */
 interface UntargetedExecution {
   targetType?: string;
   targetSchema: z.ZodType<null>;
-  execute(host: PanelOperationHost, target: null, input: Record<string, unknown>, intentId: string): Promise<SinglePanelOperationOutcome>;
+  execute(host: PanelOperationHost, target: null, input: Record<string, unknown>, intentId: string, basis?: RuntimeJsonValue, option?: boolean): Promise<SinglePanelOperationOutcome>;
 }
 export type PanelWriteServerOperation = ServerOperation & (
   TargetedExecution & {

@@ -2,6 +2,8 @@ import type { ConversationDisplay } from "./conversation-display";
 import type { ShellPanelOperationsPort } from "./types";
 import { inject, onBeforeUnmount, onMounted, reactive, type InjectionKey, type Ref, type Slot } from "vue";
 import type { AgentPendingQuestion } from "@ontomato/contracts/agent-channel";
+import { classifyPanelOperationDispatch, type PanelHumanOperationDispatchResponse } from "@ontomato/contracts/panel-agent";
+import type { PageActionConfirmedDispatchResult } from "@ontomato/contracts/agent-presentation";
 import type { RuntimeArtifact } from "@ontomato/contracts/agent-runtime-artifacts";
 import type {
   ArtifactRendererOverride,
@@ -99,25 +101,10 @@ export const messageContextKey: InjectionKey<Ref<MessageContext>> = Symbol("agen
 export const panelArtifactContentKey: InjectionKey<Readonly<Ref<boolean>>> = Symbol("agent-shell-panel-artifact-content");
 
 /**
- * How much of a full page's foot the shell's floating composer covers, in pixels; 0 beside the conversation. The pane
- * also sets it on itself as `--pane-dock-space`, for the page's styles.
- */
-export const pageDockSpaceKey: InjectionKey<Readonly<Ref<number>>> = Symbol("page-dock-space");
-
-/**
  * The persistent page-pane element (`contain: layout`) that stays mounted while the pane navigates between pages, so
  * panel overlays and cross-panel toasts belong to the pane rather than a single route instance.
  */
 export const pagePaneElementKey: InjectionKey<Readonly<Ref<HTMLElement | null>>> = Symbol("page-pane-element");
-
-/**
- * The room a page in the shell's page pane keeps after its own scrolling content, for a page that scrolls itself
- * (`ShellFeatureDeclaration.scrollsItself`) and hands it on, e.g. to the app in a frame. The pages themselves mark
- * where the content ends with the `shell-dock-room` class or the `ShellDockRoom` component, which read the same value.
- */
-export function usePageDockSpace() {
-  return inject(pageDockSpaceKey)!;
-}
 
 /** Artifact overrides can use the conversation capability even through a renderer wrapper. */
 export function useConversationContinuation() {
@@ -140,26 +127,122 @@ export function useDisplayPlacement(element: Ref<HTMLElement | null>) {
   onBeforeUnmount(() => release?.());
 }
 
-/** Use the mounted page's prepared operation when the reader answers its confirmation. */
+const SETTLED_CONFIRMATION_CODES = new Set([
+  "COMPLETED_IN_DRAWER",
+  "USER_CANCELLED",
+  "PAGE_VALUES_CHANGED",
+  "ALREADY_DISPATCHED",
+]);
+
+/** Diagnostic only: the server owns the reader-facing text for this code and writes it in the reader's language. */
+const PAGE_VALUES_CHANGED_MESSAGE = "The reader changed the values on the page before confirming.";
+
+function formatLocalDispatchReceipt(dispatched: PageActionConfirmedDispatchResult): string {
+  const codePrefix = !dispatched.ok && dispatched.code ? `${dispatched.code}: ` : "";
+  const staleHint = !dispatched.ok && dispatched.reason === "stale"
+    && !/observe_display|re-observe|reobserve/i.test(dispatched.message)
+    ? " Page content has changed; re-observe the current page before continuing."
+    : "";
+  const savedSuffix = !dispatched.ok && dispatched.savedFields?.length
+    ? ` (savedFields: ${dispatched.savedFields.join(", ")})`
+    : "";
+  return dispatched.ok
+    ? `[intent=${dispatched.intentId}: executed - ${dispatched.summary}]`
+    : `[intent=${dispatched.intentId}: ${dispatched.reason} - ${codePrefix}${dispatched.message}${staleHint}${savedSuffix}]`;
+}
+
+function formatServerDispatchReceipt(response: PanelHumanOperationDispatchResponse): string {
+  const classified = classifyPanelOperationDispatch(response);
+  if (classified.kind === "executed") {
+    return `[intent=${response.intentId}: executed - ${classified.summary}]`;
+  }
+  if (classified.kind === "partial") {
+    const savedSuffix = classified.savedFields?.length ? ` (savedFields: ${classified.savedFields.join(", ")})` : "";
+    return `[intent=${response.intentId}: partial - ${classified.code}: ${classified.summary}${savedSuffix}]`;
+  }
+  if (classified.kind === "unknown") {
+    return `[intent=${response.intentId}: unknown - ${classified.code}: ${classified.message}]`;
+  }
+  return `[intent=${response.intentId}: failed - ${classified.code}: ${classified.message}]`;
+}
+
+/** Use the mounted page's prepared operation or frozen server intent when the reader answers its confirmation. */
 export function displayQuestions(
   base: ShellQuestions,
   display: () => ConversationDisplay | null,
   sessionId: () => string | null,
   panelOperations?: ShellPanelOperationsPort,
+  hooks?: { readonly onSettled?: (message?: string) => void },
 ): ShellQuestions {
   return {
     ...base,
     async answer(requestId, answer, selectedOption) {
       const current = display();
       const bound = await current?.waitPendingActionConfirmation(requestId);
-      if (bound && current) {
-        if (selectedOption === 1) {
-          const sameSession = bound.sessionId === sessionId();
-          const samePage =
-            current.page.value?.instance === bound.pageInstance
-            && current.pageInstanceId.value === bound.pageInstanceId;
-          if (!sameSession || !samePage) {
-            const reason = "The page or conversation changed after confirmation was requested.";
+      const sameSession = bound ? bound.sessionId === sessionId() : false;
+      const samePage = Boolean(
+        bound
+        && current
+        && sameSession
+        && current.page.value?.instance === bound.pageInstance
+        && current.pageInstanceId.value === bound.pageInstanceId,
+      );
+
+      if (selectedOption === 1) {
+        // 1. Live entry is still open on the page and the user modified values -> execute neither version, post a
+        // display-only notice, close the confirmation, and never wake the agent.
+        if (bound && sameSession && bound.confirmation.hasLiveValueChanged?.()) {
+          const reason = { code: "PAGE_VALUES_CHANGED", message: PAGE_VALUES_CHANGED_MESSAGE };
+          if (panelOperations?.cancelPendingQuestionIntent) {
+            await panelOperations.cancelPendingQuestionIntent(requestId, reason).catch(() => undefined);
+          } else {
+            await bound.confirmation.cancel(reason).catch(() => undefined);
+          }
+          bound.confirmation.release?.();
+          hooks?.onSettled?.();
+          return true;
+        }
+
+        // 2. Live mounted entry is still valid (or local-only confirmation) -> execute through component handler so
+        // local component state settles cleanly.
+        if (
+          bound
+          && samePage
+          && (bound.confirmation.localOnly || (bound.confirmation.isEntryMounted?.() !== false && bound.confirmation.isStillValid().ok))
+        ) {
+          const dispatched = await bound.confirmation.dispatch();
+          if (!dispatched.ok && dispatched.code && SETTLED_CONFIRMATION_CODES.has(dispatched.code)) {
+            hooks?.onSettled?.(dispatched.message);
+            return true;
+          }
+          return base.answer(requestId, `${answer} ${formatLocalDispatchReceipt(dispatched)}`, selectedOption);
+        }
+
+        // 3. Entry closed, unmounted, rebuilt, or navigated away -> execute the frozen server-side intent directly.
+        if (!bound?.confirmation.localOnly && panelOperations?.dispatchPendingQuestionIntent) {
+          const result = await panelOperations.dispatchPendingQuestionIntent(requestId);
+          if (result.kind === "not-panel-operation") {
+            return base.answer(requestId, answer, selectedOption);
+          }
+          bound?.confirmation.release?.();
+          if (result.kind === "already-settled") {
+            hooks?.onSettled?.(result.message);
+            return true;
+          }
+          if (
+            result.response.kind === "dispatched"
+            && result.response.outcome?.kind === "success"
+            && result.response.outcome.affected
+          ) {
+            current?.refreshObjects({ target: null, affected: result.response.outcome.affected });
+          }
+          return base.answer(requestId, `${answer} ${formatServerDispatchReceipt(result.response)}`, selectedOption);
+        }
+
+        // 4. Fallback for local-only confirmations whose entry closed or hosts without server dispatch port.
+        if (bound) {
+          if (!samePage) {
+            const reason = "The page or conversation changed after confirmation was requested. Page content has changed; re-observe the current page before continuing.";
             await bound.confirmation.cancel({ code: "FORM_CONFIRMATION_STALE", message: reason }).catch(() => undefined);
             return base.answer(
               requestId,
@@ -168,34 +251,35 @@ export function displayQuestions(
             );
           }
           const dispatched = await bound.confirmation.dispatch();
-          const codePrefix = !dispatched.ok && dispatched.code ? `${dispatched.code}: ` : "";
-          const savedSuffix = !dispatched.ok && dispatched.savedFields?.length
-            ? ` (savedFields: ${dispatched.savedFields.join(", ")})`
-            : "";
-          const note = dispatched.ok
-            ? `[intent=${dispatched.intentId}: executed - ${dispatched.summary}]`
-            : `[intent=${dispatched.intentId}: ${dispatched.reason} - ${codePrefix}${dispatched.message}${savedSuffix}]`;
-          return base.answer(requestId, `${answer} ${note}`, selectedOption);
+          if (!dispatched.ok && dispatched.code && SETTLED_CONFIRMATION_CODES.has(dispatched.code)) {
+            hooks?.onSettled?.(dispatched.message);
+            return true;
+          }
+          return base.answer(requestId, `${answer} ${formatLocalDispatchReceipt(dispatched)}`, selectedOption);
         }
-        await bound.confirmation
-          .cancel({ code: "USER_CANCELLED", message: "User declined confirmation." })
-          .catch(() => undefined);
         return base.answer(requestId, answer, selectedOption);
       }
+
+      // Declining or replying without approving settles the pending confirmation cleanly.
+      const cancelReason = { code: "USER_CANCELLED", message: "User declined confirmation." };
       if (panelOperations?.cancelPendingQuestionIntent) {
-        const reason = selectedOption === 1
-          ? { code: "FORM_CONFIRMATION_STALE", message: "The original page instance is no longer open (reloaded, closed, or in another tab)." }
-          : { code: "USER_CANCELLED", message: "User declined confirmation." };
         const checked = await panelOperations
-          .cancelPendingQuestionIntent(requestId, reason)
-          .catch(() => ({ stale: false as const, intentId: undefined }));
-        if (checked.stale && selectedOption === 1) {
-          return base.answer(
-            requestId,
-            `${answer} [intent=${checked.intentId ?? "unknown"}: stale - ${reason.message}]`,
-            selectedOption,
-          );
+          .cancelPendingQuestionIntent(requestId, cancelReason)
+          .catch(() => ({ stale: false as const }));
+        if ("kind" in checked && checked.kind === "already-settled") {
+          bound?.confirmation.release?.();
+          hooks?.onSettled?.(checked.message);
+          return true;
         }
+        if (checked.stale) {
+          bound?.confirmation.release?.();
+        } else if (bound) {
+          await bound.confirmation.cancel(cancelReason).catch(() => undefined);
+        }
+        return base.answer(requestId, answer, selectedOption);
+      }
+      if (bound) {
+        await bound.confirmation.cancel(cancelReason).catch(() => undefined);
       }
       return base.answer(requestId, answer, selectedOption);
     },

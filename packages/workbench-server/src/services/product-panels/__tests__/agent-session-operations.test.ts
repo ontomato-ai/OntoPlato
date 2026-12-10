@@ -13,11 +13,8 @@ import {
   panelHumanOperationPreparationSchema, panelOperationIntentSchema, panelOperationOutcomeSchema,
   type PanelAgentRunRef, type PanelOperationIntent,
 } from "@ontomato/contracts/panel-agent";
-import { installContentLayout } from "../../../content/layout";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
-import { installWorkbenchIdentity } from "../../../identity/installed";
-import type { WorkbenchIdentity } from "../../../identity/types";
+import { overrideContentPaths } from "../../../content/layout";
+import { en } from "../../../i18n/locales/en";
 import { RuntimeClient } from "../../../infrastructure/agent-runtime/client";
 import { HttpError } from "../../../utils/errors";
 import type { AuthenticatedRequest } from "../../../utils/request-identity";
@@ -94,7 +91,7 @@ function runningSnapshot(sessionKey: string): RuntimeRunSnapshot {
     run: {
       id: runId, sessionId: sessionKey, status: "running", domainId: owner.domainId, correlationId: runId,
       language: "en", createdAt: time.toISOString(), finishedAt: null, stopReason: null, errorMessage: null,
-      answerMessageId: null, workspaceCommit: null, resolvedSkills: [],
+      answerMessageId: null, resolvedSkills: [],
       channel: {
         agent: { providerId: "workbench", agentId }, actor, authority: { classNames: [], executionKind: "live" },
         requestedBy: null, root: { session, runId }, userRecipient: { session, actor },
@@ -108,36 +105,19 @@ function runningSnapshot(sessionKey: string): RuntimeRunSnapshot {
   };
 }
 
-function unexpectedIdentityCall(): never {
-  throw new Error("Unexpected identity operation");
-}
-
 beforeAll(async () => {
-  configureI18n({ defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: false, packs: { en: { ...enLocaleMeta, messages: en } } });
-  installContentLayout({ runtimeRoot: process.cwd(), skillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] });
-  const identity: WorkbenchIdentity = {
-    authenticate(req, res, next) {
-      if (req.header("tk") !== token) return void res.sendStatus(401);
-      Object.assign(req, {
-        ...owner, userName: "Alice", roles: [], token, apiKey: req.header("X-API-Key") ?? "", locale: "en",
-      } satisfies Pick<AuthenticatedRequest, "domainId" | "userId" | "userName" | "roles" | "token" | "apiKey" | "locale">);
-      next();
-    },
-    requireDomainId({ domainId }) {
-      if (!domainId) throw new HttpError(403, "A domain is required", "FORBIDDEN");
-      return domainId;
-    },
-    resolveAutotestActor: unexpectedIdentityCall,
-    resolveMcpCaller: unexpectedIdentityCall,
-    resolveSkillResourceDomain: unexpectedIdentityCall,
-    requireDeploymentMaintenance: unexpectedIdentityCall,
+  const authenticate: express.RequestHandler = (req, res, next) => {
+    if (req.header("tk") !== token) return void res.sendStatus(401);
+    Object.assign(req, {
+      ...owner, userName: "Alice", roles: [], token, apiKey: req.header("X-API-Key") ?? "", locale: "en",
+    } satisfies Pick<AuthenticatedRequest, "domainId" | "userId" | "userName" | "roles" | "token" | "apiKey" | "locale">);
+    next();
   };
-  installWorkbenchIdentity(identity);
   const { panelOperationsRouter } = await import("../../../api/routes/product-panels");
   const { default: assistantRouter } = await import("../../../api/routes/assistant");
   const app = express();
   app.use(express.json());
-  app.use(identity.authenticate);
+  app.use(authenticate);
   app.use("/api", panelOperationsRouter);
   app.use("/api/assistant", assistantRouter);
   server = createServer(app);
@@ -165,6 +145,7 @@ beforeEach(() => {
   };
   saveSession(sessionId, owner, agentId);
   vi.stubEnv("AGENT_RUNTIME_CALLBACK_URL", origin);
+  vi.stubEnv("WORKBENCH_INTERNAL_URL", origin);
   const member = { target: { projectionId: "chat-projection" }, inputs: { session: { state: "session" }, agent: { state: "agent" } } };
   mocks.entry.mockResolvedValue({ use, framePanelId: "frame" });
   mocks.panel.mockResolvedValue({

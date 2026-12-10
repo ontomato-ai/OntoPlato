@@ -5,9 +5,7 @@ vi.mock("../../product-governance/authorization", async original => ({
 import { beforeAll, expect, it, vi } from "vitest";
 import { applicationCatalogueRecordSchema } from "@ontomato/contracts/application-catalogue";
 import { panelFormDescriptionSchema, panelRecordListSchema, panelRecordQuerySchema, panelRecordSchema } from "@ontomato/contracts/panel-projection";
-import { installContentLayout } from "../../../content/layout";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 import { backendGet } from "../../../utils/backend-client";
 import { readPrincipalDirectory } from "../../identity/principal-directory";
 import {
@@ -63,18 +61,6 @@ const view = { fixed: false, all: true, authorId: null, objectIds: [] };
 const viewer = { token: "reader-token", locale: "en" };
 
 beforeAll(() => {
-  installContentLayout({ runtimeRoot: process.cwd(), skillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] });
-  configureI18n({
-    defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: false,
-    packs: {
-      en: { ...enLocaleMeta, messages: en },
-      fr: { ...enLocaleMeta, messages: {
-        "panels.productCatalog.application.source": "Origine",
-        "panels.productCatalog.application.builtin": "Intégrée",
-        "panels.productCatalog.application.readOnly": "Lecture seule",
-      } },
-    },
-  });
 });
 
 it("refreshes the projection form from the component's typed configuration and preserves existing custom values", async () => {
@@ -126,6 +112,7 @@ const applicationSummary = {
   source: "builtin" as const,
   canMaintain: false,
   canEditEntries: false,
+  canCopy: false,
   entryCount: 3,
   allowStandalone: true,
 };
@@ -138,7 +125,7 @@ it("maps a Java catalogue row to typed fields with localized display values and 
     fields: {
       names: { kind: "localized", values: applicationSummary.names },
       descriptions: { kind: "localized", values: applicationSummary.descriptions },
-      icon: "layout-grid", entryCount: 3, canMaintain: false, canEditEntries: false,
+      icon: "layout-grid", entryCount: 3, canMaintain: false, canEditEntries: false, canCopy: false,
       sourceKind: "builtin", source: "Intégrée", maintenance: "Lecture seule",
     },
     fieldLabels: { source: "Origine" },
@@ -164,7 +151,7 @@ it("loads the authorized frame label only when the owner includes a frame panel"
   expect(row.fields).not.toHaveProperty("framePanel");
 
   const panels = applicationCatalogueRecordSchema.parse({
-    ...legacy, source: "domain", canMaintain: true, canEditEntries: true,
+    ...legacy, source: "domain", canMaintain: true, canEditEntries: true, canCopy: true,
     entry: { ...legacy.entry, renderer: "panels", home: "/applications/app-public/start", entryKey: "start" },
     framePanelId: "frame-panel",
   });
@@ -172,8 +159,9 @@ it("loads the authorized frame label only when the owner includes a frame panel"
     fields: {
       home: "/applications/app-public/start", renderer: "panels",
       framePanel: { kind: "reference", className: "platform:ProductPanel", primaryKey: "frame-panel", label: "Authorized frame" },
-      canMaintain: true, canEditEntries: true,
+      canMaintain: true, canEditEntries: true, canCopy: true,
     },
+    outputs: { canMaintain: true, canEditEntries: true, canCopy: true },
     tones: { maintenance: "success" },
   });
   expect(loadNames.mock.calls).toEqual([[owner.domainId, ["frame-panel"], view]]);

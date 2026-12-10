@@ -1,54 +1,24 @@
-# Layout, `<page-header>`, and container responsiveness
+# 布局、`<page-header>` 与容器响应式
 
-- **Host content box.** Every entry (full page or beside a conversation) receives a content box with no host page
-  header, host padding, or outer card frame. Style outer gutter and layout directly in your panel CSS (for example
-  `padding: var(--spacing-lg) var(--page-gutter) var(--page-content-gap)`). The platform floats the page composer above
-  the viewport without consuming your content box — do not reserve extra bottom padding for it.
-- **Container-driven responsiveness.** Prefer container-relative sizing and CSS `@container` rather than
-  `window.innerWidth` or viewport units (`vh`/`vw`/`dvh`) so the same code works full-page, embedded in another panel,
-  and beside a conversation. When the container has no definite height, grow naturally with content; when it has a
-  definite height, either grow and let the outer container scroll or fill the container and scroll the needed sub-region.
-- **Projection member boxes & component appearance.** Every `<projection>` renders inside the platform's
-  `.sdk-panel-member[data-member="<slot>"]` wrapper. That wrapper is part of the panel's own layout: when a member must
-  fill a definite-height grid or flex cell, constrain the wrapper explicitly (for example
-  `.chat-column > .sdk-panel-member { height: 100%; min-height: 0; }`). Without that declaration the member box grows
-  with its content; the component inside cannot infer the cell height for you. To adjust an official component's visual
-  appearance (size, spacing, colors, arrangement, or hiding a built-in part), write scoped panel CSS targeting
-  `[data-member="<slot>"]` and the component's published part names from `docs/components/<Name>.md` (or override
-  `--sdk-*` theme tokens) rather than asking for appearance `config` options; see
-  [Override official component appearance with panel CSS](controls-and-guardrails.md#override-official-component-appearance-with-panel-css).
-- **Reuse SDK layout components when they fit.** Use `<two-pane-layout>` (`sdk read docs/components/TwoPaneLayout.md`)
-  for master-detail split panes with built-in narrow-screen detail switching and back handling (or `<workbench-layout>`
-  for workbench shells); use normal HTML, CSS grid/flex, and Vue for other layouts. Start from a matching
-  [page template](../../templates/README.md).
-- **Button classification (Rule 2):**
-  1. **Local UI interaction only** (open/close a create dialog, switch tabs/view modes, navigate, go back, discard
-     unsaved draft): write `<sdk-button>` directly in `panel.html` without registering a projection.
-  2. **Direct business write** (delete, approve, publish, run task, disable): place an `OperationButton` projection, an
-     `ObjectList` `config.rowActions` item, or an `ObjectHeader` `operations` item calling a declared member binding.
-  3. **Form save / discard**: use `ObjectForm`'s own bar (`config.actions: "footer" | "create-only"`) or wire the form
-     member to `<page-header :draft="usePanelFormDraft('form')">` (so both save and discard operate on the exact same
-     form member without creating a separate save projection).
-- **Pure presentational `<page-header>`.** Place `<page-header>` at the top of `panel.html` when the page needs a
-  header (omit it for headerless pages):
-  - `title` (string) or `#title` slot (for example `<projection slot="headerTitle"></projection>` using `ObjectHeader`)
-  - For a single-line `ObjectHeader` inside `#title`, set `config.subtitle: ""` (and `config.statusField` when the
-    owner type declares a status field), pass the value the page holds as `:values="{ fallbackTitle: selectedKey }"`
-    and place descriptive content in `#description` with `TypedValue`. A value that never changes belongs in the
-    member's `config` instead; no other attribute on `<Projection>` configures the component, and a value written in
-    both places is an offline-check error.
-  - optional `back-label` + `@back` (wired to `navigateBack(CATALOG_PATH)` on detail entries or `usePanelBack` for panel-local views)
-  - Always declare `<template #actions>` for custom actions and put visibility conditions inside. Unmount actions that
-    are unavailable in the current view or mode with `v-if` (or gate them with `usePanelOperation(..., { available })`)
-    so inactive entries do not remain registered for `page_action`. Use `v-show` only in the specific case where a
-    valid, currently actionable delete button must stay mounted across `letGo` clearing `selected` until its `@done`
-    receipt navigates (or handle post-delete navigation in `usePanelOperation`'s `onSettled` callback).
-  - `:draft="formDraft"` wired to `usePanelFormDraft("form")` for automatic Save, Discard, and unsaved-changes feedback
+- **宿主内容盒。** 每个入口（整页或对话旁）拿到的内容盒都不带宿主页头、宿主内边距或外层卡片框。外边距与布局直接写在面板 CSS 中（例如 `padding: var(--spacing-lg) var(--page-gutter) var(--page-content-gap)`）。平台把页面输入框浮在视口之上，不占用内容盒——不要为它预留额外的底部内边距。
+- **按容器响应。** 优先使用相对容器的尺寸与 CSS `@container`，不要用 `window.innerWidth` 或视口单位（`vh`/`vw`/`dvh`），使同一份代码在整页、嵌入其他面板与对话旁都能用。容器没有确定高度时随内容自然增高；有确定高度时，要么增高并让外层容器滚动，要么撑满容器并让所需的子区域滚动。
+- **投影成员盒与组件外观。** 每个 `<projection>` 都渲染在平台的 `.sdk-panel-member[data-member="<slot>"]` 外壳中。这层外壳属于面板自己的布局：成员需要撑满确定高度的 grid 或 flex 单元格时，显式约束这层外壳（例如 `.chat-column > .sdk-panel-member { height: 100%; min-height: 0; }`）。不写这条声明，成员盒就随内容增高；里面的组件无法替你推断单元格高度。调整官方组件的视觉外观（尺寸、间距、颜色、排布或隐藏某个内置部件）时，针对 `[data-member="<slot>"]` 与 `docs/components/<Name>.md` 公布的部件类名写限定作用域的面板 CSS（或覆盖 `--sdk-*` 主题变量），不要为外观申请 `config` 选项；见[用面板 CSS 覆盖官方组件外观](controls-and-guardrails.md#用面板-css-覆盖官方组件外观)。
+- **合适时复用 SDK 布局组件。** 主从分栏用 `<two-pane-layout>`（`sdk read docs/components/TwoPaneLayout.md`），自带窄屏详情切换与返回处理（工作台外壳用 `<workbench-layout>`）；其他布局用普通 HTML、CSS grid/flex 与 Vue。从匹配的[页面模板](../../templates/README.md)起步。
+- **按钮分类：**
+  1. **仅本地界面交互**（打开/关闭新建弹窗、切换页签/视图模式、导航、返回、放弃未保存草稿）：在 `panel.html` 中直接写 `<sdk-button>`，不登记投影。
+  2. **直接业务写入**（删除、审批、发布、运行任务、停用）：放置 `OperationButton` 投影、`ObjectList` 的 `config.rowActions` 项，或调用已声明成员绑定的 `ObjectHeader` `operations` 项。
+  3. **表单保存 / 放弃**：用 `ObjectForm` 自带的操作栏（`config.actions: "footer" | "create-only"`），或把表单成员接到 `<page-header :draft="usePanelFormDraft('form')">`（保存与放弃都作用于同一个表单成员，无需另建保存投影）。
+- **纯展示的 `<page-header>`。** 页面需要页头时把 `<page-header>` 放在 `panel.html` 顶部（无页头的页面省略）：
+  - `title`（字符串）或 `#title` 插槽（例如用 `ObjectHeader` 的 `<projection slot="headerTitle"></projection>`）
+  - `#title` 中放单行 `ObjectHeader` 时，设 `config.subtitle: ""`（属主类型声明了状态字段时再设 `config.statusField`），把页面持有的值以 `:values="{ fallbackTitle: selectedKey }"` 传入，描述性内容用 `TypedValue` 放进 `#description`。永不变化的值改写在投影的 `config` 中；`<Projection>` 上没有其他属性能配置组件，同一个值写在两处会被离线校验报错。抬头显示主键说明该类未配显示字段，按 `ontoplato-model-builder` 补上。
+  - 可选 `back-label` + `@back`（详情入口接 `navigateBack(CATALOG_PATH)`，面板内视图接 `usePanelBack`）
+  - 自定义操作一律声明 `<template #actions>`，可见条件写在插槽内部。当前视图或模式下不可用的操作用 `v-if` 卸载（或用 `usePanelOperation(..., { available })` 门控），使不活跃的入口不再登记给 `page_action`。只有一种情况用 `v-show`：当前确实可执行的删除按钮，需要在平台清除已删除的 `selected` 期间保持挂载，直到其 `@done` 回执完成导航（或在 `usePanelOperation` 的 `onSettled` 回调里处理删除后的导航）。
+  - `:draft="formDraft"` 接 `usePanelFormDraft("form")`，自动提供保存、放弃与未保存提示
 
 ```html
 <page-header :title="selectedTitle" :back-label="t('detail.back')" :draft="formDraft" @back="goBack">
   <template #actions>
-    <!-- Unmount mode-invalid actions with v-if; use v-show only when keeping an active delete mounted until @done navigates. -->
+    <!-- 模式下无效的操作用 v-if 卸载；只有需要让可执行的删除保持挂载直到 @done 导航时才用 v-show。 -->
     <projection v-if="deleteAllowed" v-show="selectedKey && ready" slot="remove" @done="onRemoveDone"></projection>
   </template>
 </page-header>
@@ -61,17 +31,11 @@ await mountPanel({
   setup() {
     const { navigateBack } = usePanelContext();
     const formDraft = usePanelFormDraft("form");
-    // Steps back to the in-platform previous page when available, else falls back to CATALOG_PATH, with unified unsaved-changes guard.
+    // 有站内上一页时后退一步，否则回到 CATALOG_PATH，并走统一的未保存修改保护。
     const goBack = () => navigateBack(CATALOG_PATH);
     return { formDraft, goBack };
   },
 });
 ```
 
-- **Full-width catalog → full-width detail.** Put the catalog in the application menu
-  and give the detail page its own named entry with `inMenu: false`. Clicking a row (`@choose`) builds a
-  flat URL with `panelAddress(DETAIL_PATH, { selected: item.primaryKey })` from `@ontomato/sdk/panel` and calls
-  `navigate(address)`. Put New in the catalog header's top-right actions, open a centered dialog for required fields,
-  and use the saved identity to open the detail entry. Back calls `navigateBack(CATALOG_PATH)`; the host returns to
-  the in-platform previous page when available (falling back to `CATALOG_PATH` on direct open) and refreshes the list
-  on return.
+- **全宽目录 → 全宽详情。** 使用[双入口模板](../../templates/two-entry-catalog-detail/README.md)。详情入口按[应用源码结构](../../../GUIDE.md#应用源码结构)声明：设 `inMenu: false` 后同样要列入首次发布的 `initialOpenEntryIds`。

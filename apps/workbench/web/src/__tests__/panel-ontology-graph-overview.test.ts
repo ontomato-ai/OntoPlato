@@ -726,8 +726,11 @@ it("persists dragged coordinates in per-person json positions state, restores th
   expect(canvasRecorder.nodes.find((n) => n.id === l1Id)).toBeDefined();
 
   // Clicking Relayout clears personal positions and restores computed layout coordinates
-  element.querySelector<HTMLButtonElement>('[data-graph-action="relayout"]')!.click();
+  const relayout = element.querySelector<HTMLButtonElement>('[data-graph-action="relayout"]')!;
+  expect(relayout.disabled).toBe(false);
+  relayout.click();
   await vi.waitFor(() => expect(instance.state.values.value.positions).toBeNull());
+  await vi.waitFor(() => expect(relayout.disabled).toBe(true));
   expect(canvasRecorder.nodes.find((n) => n.id === f1Id)?.x).not.toBe(444);
   expect(canvasRecorder.nodes.find((n) => n.id === o1Id)?.x).not.toBe(777);
 
@@ -859,8 +862,8 @@ it("exposes overview diagnostics outputs, clickable group headings, NOT_GENERATE
   expect(factoryHeading!.classList.contains("is-selected")).toBe(true);
 });
 
-it("displays an overview notice listing omitted relationships and their reasons from deferred connections", async () => {
-  const { element } = mountDirect(
+it("keeps drawable overview relationships when another relationship is unavailable", async () => {
+  mountDirect(
     overviewManifest(),
     { "sampled-graph": overviewProjection() },
     (request) => {
@@ -897,11 +900,7 @@ it("displays an overview notice listing omitted relationships and their reasons 
   );
 
   await vi.waitFor(() => {
-    const notice = element.querySelector("[data-graph-state='overview-relations-omitted']");
-    expect(notice).not.toBeNull();
-    expect(notice?.textContent).toContain("1");
-    expect(notice?.textContent).toContain("Related task");
-    expect(notice?.textContent).toContain("This relationship does not declare join fields; add them to read it.");
+    expect(canvasRecorder.edges).toHaveLength(1);
   });
 });
 

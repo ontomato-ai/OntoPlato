@@ -16,7 +16,7 @@ Here `<this-skill>` is the directory containing this `SKILL.md`:
 - **Cross-skill boundaries**:
   - Ontology structure, business knowledge search, and published metric lookup/execution belong to the `ontoplato-query` skill (`node <ontoplato-query>/scripts/ontomato.mjs <command>`); do not duplicate its query options or DSL rules here.
   - Charts belong to `ontoplato-chart`, and reports belong to `ontoplato-report`.
-  - Workflow pending work and action execution belong to `ontoplato-workflow-operator` (this skill's bundled CLI keeps thin `pending`/`actions`/`run` wrappers documented in [action command reference](references/actions.md)).
+  - To-do items and approvals use `ontoplato-workflow-operator` (standalone action wrappers are documented in [action command reference](references/actions.md)).
 
 ## Answering Business Data Questions
 
@@ -27,7 +27,7 @@ You do not read business knowledge directly; the retriever starts with it. When 
 1. **Run both calls in parallel in one turn**:
    - Start the retriever once with native `agent`: `op: "start"`, `agent: {"providerId":"ontology","agentId":"dd3b91b9-9214-4aa6-9937-fb07fd37b232"}`, and the user's own wording in `message`, adding only what this conversation established (what "it" or "that college" refers to, an already-set time/scope, or an earlier dataset being continued). Keep one calculation together (numerator with denominator, total with breakdown) so it runs over one population.
    - Simultaneously recall published metrics via `ontoplato-query`: `node <ontoplato-query>/scripts/ontomato.mjs recall-metrics "<question>"`.
-   `start` returns `taskId`, `sessionRef`, and `status`; `recall-metrics` returns `items` or an error.
+   `start` returns `taskId`, `sessionRef`, and `status`; `recall-metrics` returns `items` or an error. If `start` fails (for example, when the current account does not have permission to use the retriever) and no published metric matches exactly, relay the failure reason directly to the user and end the turn without delegating to another agent or writing DSL queries through `ontoplato-query`.
 2. **Check whether a recalled metric fits exactly**: A metric fits only when it directly answers the question as asked over the same population (for example, a metric over all organizations does not answer a question about colleges unless one of its parameters narrows it to colleges). If you would have to filter, regroup, or caveat its output to make it fit, it does not fit—leave the question to the retriever. When one fits, run it through `ontoplato-query`:
    `node <ontoplato-query>/scripts/ontomato.mjs run-metric <id> --revision <revision> --question "<question>"` (pass `--binding <preset id>` to use a preset unchanged, or `--params @values.json` with every parameter value when changing one). It writes `outputs/metrics/<key>.dataset.json` and prints `{path,title,rowCount,columns,truncation,receiptId}`. Only when execution succeeds and truly answers the original question should you parse that JSON file to read `rows`, cancel the retriever with native `agent` (`op: "cancel"`, its `taskId`), and answer; otherwise keep waiting for the retriever.
 3. **Wait and read delivered datasets**: Wait for the retriever with native `agent` (`op: "wait"`, its `taskId`), telling the user in one short line that the retriever is querying before waiting. `wait` returns when the retriever finishes, asks a question, or the user sends a message:
@@ -73,6 +73,6 @@ Outside the platform, orchestrate the retriever via `node <this-skill>/scripts/o
 | `agent send --session <providerId>/<sessionId>\|parent --message <text\|@file> [--reply-to <questionId>] [--steer] [--needs-input --default-assumption <text>]` | Answer a retriever question by stable question ID, or continue/steer that session |
 | `agent cancel <taskId>` | Cancel the task and its delegated descendants while keeping accepted results |
 
-For workflow pending items and action execution, prefer the `ontoplato-workflow-operator` skill; this skill's bundled CLI also retains thin `pending`, `actions`, and `run` commands documented in [action command reference](references/actions.md).
+To-do items and approvals use `ontoplato-workflow-operator`; this skill's bundled CLI retains only thin `actions` and `run` wrappers for standalone Actions, documented in [action command reference](references/actions.md).
 
 Outside the platform, OntoPlato also exposes analysis agents as a Streamable HTTP MCP server at `<envUrl>/mcp/analysis-agents` with four tools: `list_analysis_agents`, `run_analysis`, `get_analysis_task`, and `get_analysis_report_pdf`.

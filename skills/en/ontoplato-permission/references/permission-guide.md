@@ -31,7 +31,7 @@ Provide the following roster to the Agent along with the target environment and 
 
 For interfaces and examples, see [General User and Credential APIs](api.md#general-user-and-credential-apis). Administrators can still maintain account profiles individually in "Permission Center → Members".
 
-External authentication (LDAP, CAS, OIDC, etc.) and directory synchronization are integrated through out-of-process identity plugins registered in `backend_data/identity-plugins.yaml`; auto-provisioning, target domains, domain membership revocation, and global deletion are governed by deployment policy. See [SKILL.md](../SKILL.md) and [Directory Plugin Synchronization](api.md#directory-plugin-synchronization).
+External authentication (LDAP, CAS, OIDC, etc.) and directory synchronization are integrated through JAR identity plugins installed in `backend_data/identity-plugins/<id>/` and registered in `backend_data/identity-plugins.yaml`; auto-provisioning, target domains, domain membership revocation, and global deletion are governed by deployment policy. See [SKILL.md](../SKILL.md) and [Directory Plugin Synchronization](api.md#directory-plugin-synchronization).
 
 ## 3. Create Organizations, Add Members, and Assign Positions
 
@@ -39,7 +39,7 @@ Establish the organization tree in "Permission Center → Organizational Structu
 
 Select an organization and add existing personnel of the current domain in "Members". One person can join multiple organizations; memberships have equal status, without distinguishing primary or concurrent roles. Newly added relationships are unlocked by default. To retain this affiliation, click "Lock" on the member row; the UI displays "Locked". To remove it later, click "Unlock" first, then "Remove from this Organization". Locks protect only this specific user-organization relationship, without affecting that individual's transfers in other organizations.
 
-Establish positions in "Permissions and Responsibilities" and manually select assignees. A position can have multiple assignees or remain vacant; assignees must already belong to this organization. Assignments do not change membership affiliations, and position names do not automatically generate permissions. Assignments are retained as long as the user remains a member of that organization; truly leaving the organization automatically revokes all assignments in that organization.
+Establish positions on the "Positions" tab and manually select assignees. A position can have multiple assignees or remain vacant; assignees must already belong to this organization. Assignments do not change membership affiliations, and position names do not automatically generate permissions. Assignments are retained as long as the user remains a member of that organization; truly leaving the organization automatically revokes all assignments in that organization.
 
 The Agent maintains members using the same set of general interfaces; adjusting all affiliations for an individual at once uses [Complete Organization Membership Replacement](api.md#complete-organization-membership-replacement). For example, if an employee belongs to North Region per roster, is manually added to the Sales Department and locked, with positions manually assigned in both: transferring away from North Region revokes the North position, while the locked Sales Department relationship and position are preserved. Company synchronization does not automatically lock relationships or assign positions.
 
@@ -47,48 +47,52 @@ Before enabling directory plugin synchronization, explicitly lock extra affiliat
 
 ## 4. Configure Grants Within the Same Organization
 
-The "Permissions" tab of the selected organization is divided into two sections:
+The "Members" and "Positions" tabs of the selected organization only hold its structure. All grants are in one table on the "Grants" tab, in this order:
 
-- **Organization Public Permissions**: Fixed two rows: "Direct members only" and "Organization and sub-organization members". Grants inherited from parent organizations are displayed read-only below.
-- **Positions**: One row per position, showing assignees, roles, and "Can view whose data", configured on the position row.
+- "All members of the organization and descendants" and "Direct members of the organization", two rows every organization has;
+- one row per position of the organization;
+- grants inherited from parent organizations, read-only; "Edit in source organization" switches to the organization that gives the grant.
 
-Each row has two independent entry points:
+The "Given to" cell of each row says who that is now. "Edit" (or "Set permissions" on the Positions tab) opens one dialog that edits the whole grant:
 
-| Entry Point | Configured Content |
+| Part | Configured Content |
 | --- | --- |
-| Set Roles | Existing roles. Permission definitions are still maintained in "Roles" and "Permission Policies". |
-| Set Data Scopes | Based on organization (Sub-organizations / Current & sub-organizations / Current level only), Designated organizations (including sub-organizations), Designated organizations (current level only), Assignees of designated positions, Designated members. Combinations are supported. |
+| Roles | Existing roles. Permission definitions are still maintained in "Roles" and "Permission Policies". |
+| Can also see data of · By organization position | One choice: No extra sharing / Direct members / All members and descendants / Descendant organizations only. Options name the organization and its head count. |
+| Can also see data of · Also specify | Searchable multiple choice: organization and descendants, direct members of an organization, positions, members. |
+
+While the data scope is being changed, the dialog states whose data will be added once saved.
 
 **Roles** provide functional, field, and base row permissions that these individuals can personally use. **Data Scopes** only add data rows obtained by individuals within the selected scope via organization grants, without bringing in their personal special approvals, other organization sources, or functional/field permissions.
 
 Roles and data scopes for the same object constitute a single grant in the system; clearing both is equivalent to deleting that grant. When a position is deleted, its own roles and data scopes are deleted together; a position cannot be deleted if assignees remain or if it is referenced by data scopes of other grants.
 
-**Based on organization** uses each person's own organization as a baseline: when granted by members, it is each member's organization; when granted by position, it is the position's organization. When one person belongs to multiple organizations, they are expanded separately and unioned.
+**By organization position** is counted from: the organization itself for a grant to its direct members, the position's organization for a position grant, and each person's own organization for a grant to all members and descendants. When one person belongs to multiple organizations, they are expanded separately and unioned. The three choices nest, so only one is chosen; older data storing several relative scopes is folded on opening into the one covering the same people ("and descendants", or "direct members" together with "descendants only", both fold into "and descendants").
 
-**Designated organizations, positions, or members** can span organizations across the current domain; for example, a Sales VP can be granted data of an R&D team without joining R&D. When designating positions or members, only organization grants obtained by them in that organization are calculated.
+**Organizations, positions, or members specified in addition** can span organizations across the current domain; for example, a Sales VP can be granted data of an R&D team without joining R&D. When designating positions or members, only organization grants obtained by them in that organization are calculated.
 
 ### Default: Higher-Level Organization Members Can View Lower-Level Organization Data
 
-When creating a root organization, the system automatically adds a "Sub-organizations of the current organization" data scope to the "Organization and sub-organization members" row of that root organization; this is also added during upgrades from 4.0.x. Effects:
+When creating a root organization, the system automatically chooses "Descendant organizations only" by organization position on the "All members of the organization and descendants" row of that root organization; this is also added during upgrades from 4.0.x. Effects:
 
 - Direct members of the Sales Department (General Manager, Vice General Manager) automatically view data rows obtained by East China and North China members via organization grants;
 - East China members can view East China's sub-organizations;
 - Members of bottom-level organizations have no subordinates and view no additional data;
 - Colleagues within the same organization cannot view each other's data.
 
-This is a regular grant that can be modified or removed. When colleagues within a department need to view each other's data, select "Current & sub-organizations" for that department.
+This is a regular grant that can be modified or removed. When colleagues within a department need to view each other's data, choose "All members and descendants" by organization position for that department.
 
 ### Specific Individuals Viewing Only Partial Subordinates
 
 All grants take the union; narrow scopes will not narrow broad scopes. For instance, if a VP should only manage East China but resides in Sales, they will be covered by the root organization's default grant. To implement this division of duties:
 
-1. Remove "Sub-organizations of the current organization" from the root organization;
+1. Change "Descendant organizations only" on the root organization to "No extra sharing";
 2. Reconfigure by position or department where needed. For example:
 
 | Location | Data Scope |
 | --- | --- |
-| General Manager Position | Sub-organizations of the current organization (or "Designated organization (including sub-organizations): Sales") |
-| Vice General Manager Position | Designated organization (including sub-organizations): East China |
+| General Manager Position | By organization position: descendant organizations of Sales only (or also specify "Organization and descendants: Sales") |
+| Vice General Manager Position | Also specify "Organization and descendants: East China" |
 
 Position personnel turnover only requires updating assignees.
 
@@ -121,14 +125,17 @@ Global activation/deactivation and global account deletion are executed by domai
 
 ## 7. Batch Acquire API Keys
 
-If the deployment provides "Batch Generate and Export Keys" under "Permission Center → Members", use that entry point, selecting checked members or all members in the current domain. Selection can accumulate across pages, and re-searching clears selection; all members in the domain is unaffected by search or pagination. Batch scope excludes built-in domain administrators and disabled accounts; administrators themselves still use individual entry points.
+Each member creates and deletes their own Keys from "API Key" in the bottom-left avatar menu and can hold several per domain; administrators act only to issue Keys for members or to cut off access.
 
-By default, existing Keys are skipped; explicit regeneration can be selected, displaying affected member counts and reconfirming before re-issuing. Successful execution automatically downloads a CSV listing domain, login account, name, processing result, and new Key; skipped entries have an empty Key. After closing the result modal, you can still click "Download Current Results"; plaintext is cleared upon refreshing, switching away from the Members tab, or navigating away from the page, preventing re-download. If download fails, you can retry downloading current results without re-issuing. If that page entry point is absent, use only the APIs below that the current deployment supports. A missing endpoint or a different response contract is a version mismatch; this document does not establish deployment state.
+If the deployment provides "Batch Generate and Export Keys" under "Permission Center → Members", use that entry point, selecting checked members or all members in the current domain. Selection can accumulate across pages, and re-searching clears selection; all members in the domain is unaffected by search or pagination. Batch scope excludes built-in domain administrators and disabled accounts; administrators manage their own Keys from the avatar menu too.
+
+By default, members who already have a Key are skipped; revoking existing Keys and re-issuing can be selected explicitly, displaying affected member counts and reconfirming before it runs. Successful execution automatically downloads a CSV listing domain, login account, name, processing result, and new Key; skipped entries have an empty Key. After closing the result modal, you can still click "Download Current Results"; plaintext is cleared upon refreshing, switching away from the Members tab, or navigating away from the page, preventing re-download. If download fails, you can retry downloading current results without re-issuing. If that page entry point is absent, use only the APIs below that the current deployment supports. A missing endpoint or a different response contract is a version mismatch; this document does not establish deployment state.
 
 When specifying the current domain and member roster to the Agent:
 
 - Keys are issued only to members without Keys by default; members with existing Keys are skipped without affecting active credentials.
-- Explicitly request re-issuance when key replacement is needed; old Keys become invalid immediately.
+- Explicitly request re-issuance when key replacement is needed; all of the member's existing Keys become invalid immediately and one new Key is issued.
+- When a member's Key leaks, use "Revoke all API keys" on the member row or detail page; all of the member's Keys in this domain stop working immediately. Revoking Keys is not enough when a member leaves (they can still sign in and create new Keys): remove them from the domain or disable the account.
 - Plaintext is returned only once in the issuance response and saved by the Agent to the specified delivery file. The server stores hashes and cannot export original Keys again.
 - When validation fails for the entire batch, nothing is written; when responses are lost, verify issuance status first—individuals needing plaintext recovery can only be explicitly re-issued.
 

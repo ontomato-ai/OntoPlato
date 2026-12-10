@@ -76,6 +76,11 @@ export const ontologyModelTypes: Readonly<Record<string, OwnerObjectDeclaration>
         ...customerQuery, params: { className: "className", ...customerQueryParams }, requiredParams: ["className"],
         outputs: { detailPath: ontologyInstanceDetailPath },
       },
+      instanceKnowledge: {
+        source: "type", parameterMode: "fixed", params: { object: "graphNode" },
+        requiredParams: ["object"], result: sdkResults.panelRecordList,
+        outputs: { sourcePath: { kind: "scalar", type: "string" } },
+      },
       instanceRecord: {
         source: "type", parameterMode: "fixed", params: { object: "graphNode" },
         requiredParams: ["object"], result: sdkResults.panelRecord,

@@ -1,0 +1,322 @@
+<!--
+  Governance members catalog panel: full-width table backed by platform:User.query with cross-page
+  multi-selection, batch removal, batch API key issuance, per-row detail/permissions navigation and
+  owner-governed secret/API-key/removal operations, plus create-member and add-existing-account dialogs.
+-->
+<style>
+  [v-cloak] { display: none; }
+  .members-page {
+    min-width: 0;
+    container: members-page / inline-size;
+  }
+  .members-body {
+    gap: var(--spacing-md);
+    min-width: 0;
+    padding: var(--spacing-md) var(--page-gutter) var(--page-content-gap);
+    box-sizing: border-box;
+  }
+  .members-catalog {
+    min-width: 0;
+  }
+  .members-header-actions {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--component-gap);
+  }
+  .members-btn-icon {
+    margin-inline-end: 6px;
+    flex-shrink: 0;
+  }
+  .members-toolbar {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-sm);
+    min-width: 0;
+  }
+  .members-search-input {
+    width: 200px;
+    max-width: 100%;
+  }
+  .members-toolbar-action-wrap {
+    display: inline-flex;
+  }
+  .members-dialog-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-md);
+    max-height: min(68vh, 42rem);
+    overflow-y: auto;
+    padding-inline-end: 4px;
+    min-width: 0;
+  }
+  .members-dialog-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--spacing-sm);
+  }
+  .members-field-group {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-xs);
+    min-width: 0;
+  }
+  .members-field-label {
+    font-size: var(--text-sm);
+    font-weight: var(--font-medium);
+    color: var(--sdk-text-color-primary);
+  }
+  .members-required-mark {
+    color: var(--sdk-color-danger, #f56c6c);
+    margin-inline-end: 2px;
+  }
+  .members-field-hint {
+    margin: 0;
+    font-size: var(--text-xs);
+    line-height: var(--leading-xs);
+    color: var(--sdk-text-color-secondary);
+  }
+  .members-radio-stack {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--spacing-xs);
+  }
+  .members-role-picker {
+    min-width: 0;
+    max-height: 12.5rem;
+    overflow: auto;
+    border: 1px solid var(--sdk-border-color, var(--ui-border));
+    border-radius: var(--radius-sm);
+  }
+  @container members-page (max-width: 36rem) {
+    .members-body {
+      padding: var(--spacing-sm) var(--spacing-md) var(--spacing-md);
+    }
+    .members-search-input {
+      width: 100%;
+    }
+  }
+</style>
+
+<div id="app" v-cloak>
+  <section class="members-page sdk-table-page">
+    <page-header :title="t('panel.title')" :description="t('panel.description')">
+      <template #actions>
+        <div class="members-header-actions">
+          <sdk-button @click="openAddMember">
+            <svg class="members-btn-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+              <circle cx="9" cy="7" r="4" />
+              <line x1="19" x2="19" y1="8" y2="14" />
+              <line x1="22" x2="16" y1="11" y2="11" />
+            </svg>
+            <span>{{ t('action.addExisting') }}</span>
+          </sdk-button>
+          <sdk-button type="primary" icon="plus" @click="startCreate">{{ t('action.create') }}</sdk-button>
+        </div>
+      </template>
+    </page-header>
+
+    <div class="members-body sdk-table-page-body">
+      <div class="members-catalog sdk-table-page-slot">
+        <projection class="sdk-table-page-slot" slot="list" @choose="openDetail" @row-action="onRowAction" @navigate="onListNavigate">
+          <template #filters>
+            <div class="members-toolbar">
+              <sdk-input
+                v-model="draftSearch"
+                type="search"
+                clearable
+                class="members-search-input"
+                :placeholder="t('panel.searchPlaceholder')"
+                :aria-label="t('panel.searchPlaceholder')"
+                @keydown.enter="applySearch"
+                @clear="applySearch"
+              ></sdk-input>
+              <sdk-button icon="search" @click="applySearch">{{ t('action.query') }}</sdk-button>
+            </div>
+          </template>
+          <template #batch-actions>
+            <projection slot="batchRemove"></projection>
+          </template>
+          <template #toolbar-actions>
+            <sdk-tooltip
+              :disabled="!batchApiKeyUnavailableReason"
+              :content="batchApiKeyUnavailableReason"
+              placement="top"
+            >
+              <span class="members-toolbar-action-wrap">
+                <sdk-button
+                  size="small"
+                  :disabled="Boolean(batchApiKeyUnavailableReason)"
+                  :title="batchApiKeyUnavailableReason || undefined"
+                  @click="openBatchApiKey"
+                >
+                  {{ t('action.batchApiKey') }}
+                </sdk-button>
+              </span>
+            </sdk-tooltip>
+          </template>
+
+        </projection>
+      </div>
+    </div>
+
+    <!-- Create new member modal with unsaved-changes guard -->
+    <sdk-dialog
+      :model-value="creating"
+      :before-close="beforeCloseCreate"
+      :close-on-click-modal="!createDraft?.saving"
+      :close-on-press-escape="!createDraft?.saving"
+      :show-close="!createDraft?.saving"
+      :title="t('create.title')"
+      width="min(650px, calc(100% - 2rem))"
+      append-to-body
+      destroy-on-close
+      @update:model-value="onCreateDialogModelChange"
+    >
+      <div v-if="creating" class="members-dialog-body">
+        <projection
+          slot="createForm"
+          @saved="onCreateSaved"
+          @cancel="requestCloseCreate"
+          @discarded="closeCreateImmediate"
+        ></projection>
+      </div>
+      <template #footer>
+        <div class="members-dialog-footer">
+          <sdk-button :disabled="Boolean(createDraft?.saving)" @click="requestCloseCreate">{{ t('action.cancel') }}</sdk-button>
+          <sdk-button
+            type="primary"
+            :disabled="!createDraft?.canSave"
+            :loading="Boolean(createDraft?.saving)"
+            @click="saveCreate"
+          >
+            {{ t('action.save') }}
+          </sdk-button>
+        </div>
+      </template>
+    </sdk-dialog>
+
+    <!-- Add existing platform account modal -->
+    <sdk-dialog
+      :model-value="addingMember"
+      :before-close="beforeCloseAddMember"
+      :close-on-click-modal="!addMemberBusy"
+      :close-on-press-escape="!addMemberBusy"
+      :show-close="!addMemberBusy"
+      :title="t('addMember.title')"
+      width="min(520px, calc(100% - 2rem))"
+      append-to-body
+      destroy-on-close
+      @update:model-value="onAddMemberDialogModelChange"
+    >
+      <div v-if="addingMember" class="members-dialog-body">
+        <info-banner tone="info" compact :text="t('addMember.intro')"></info-banner>
+
+        <div class="members-field-group">
+          <label class="members-field-label">
+            <span class="members-required-mark" aria-hidden="true">*</span>{{ t('addMember.accountLabel') }}
+          </label>
+          <projection slot="addAccountPicker"></projection>
+          <p class="members-field-hint">{{ t('addMember.accountHint') }}</p>
+        </div>
+
+        <div class="members-field-group">
+          <label class="members-field-label">{{ t('addMember.rolesLabel') }}</label>
+          <div class="members-role-picker">
+            <projection slot="addRolePicker"></projection>
+          </div>
+        </div>
+      </div>
+      <template #footer>
+        <div class="members-dialog-footer">
+          <sdk-button :disabled="addMemberBusy" @click="closeAddMember">{{ t('action.cancel') }}</sdk-button>
+          <projection
+            v-if="addingMember"
+            slot="addMemberSubmit"
+            :values="{ disabled: !addAccountKey }"
+            @done="onAddMemberDone"
+          ></projection>
+        </div>
+      </template>
+    </sdk-dialog>
+
+    <!-- Batch generate & export API keys modal -->
+    <sdk-dialog
+      :model-value="batchApiKeyDialog"
+      :before-close="beforeCloseBatchApiKey"
+      :close-on-click-modal="!batchApiKeyBusy"
+      :close-on-press-escape="!batchApiKeyBusy"
+      :show-close="!batchApiKeyBusy"
+      :title="t('batchApiKey.title')"
+      width="min(560px, calc(100% - 2rem))"
+      append-to-body
+      destroy-on-close
+      @update:model-value="onBatchApiKeyDialogModelChange"
+    >
+      <div v-if="batchApiKeyDialog" class="members-dialog-body">
+        <info-banner tone="info" compact :text="t('batchApiKey.intro')"></info-banner>
+
+        <div class="members-field-group">
+          <label class="members-field-label">{{ t('batchApiKey.scopeLabel') }}</label>
+          <sdk-radio-group v-model="batchScopeModel" class="members-radio-stack">
+            <sdk-radio value="selected" :disabled="checkedCount === 0">
+              {{ checkedCount > 0 ? t('batchApiKey.scopeSelected', { count: checkedCount }) : t('batchApiKey.scopeSelectedEmpty') }}
+            </sdk-radio>
+            <sdk-radio value="all">
+              {{ t('batchApiKey.scopeAll') }}
+            </sdk-radio>
+          </sdk-radio-group>
+        </div>
+
+        <div class="members-field-group">
+          <label class="members-field-label">{{ t('batchApiKey.existingLabel') }}</label>
+          <sdk-radio-group v-model="batchRegenerateModel" class="members-radio-stack">
+            <sdk-radio :value="false">{{ t('batchApiKey.skipExisting') }}</sdk-radio>
+            <sdk-radio :value="true">{{ t('batchApiKey.regenerateExisting') }}</sdk-radio>
+          </sdk-radio-group>
+          <p v-if="batchRegenerateModel" class="members-field-hint">{{ t('batchApiKey.regenerateHint') }}</p>
+        </div>
+      </div>
+      <template #footer>
+        <div class="members-dialog-footer">
+          <sdk-button :disabled="batchApiKeyBusy" @click="closeBatchApiKey">{{ t('action.cancel') }}</sdk-button>
+          <projection
+            v-if="batchApiKeyDialog"
+            slot="batchApiKeySubmit"
+            :values="{ disabled: batchApiKeySubmitDisabled }"
+            @done="onBatchApiKeyDone"
+          ></projection>
+        </div>
+      </template>
+    </sdk-dialog>
+
+    <sdk-dialog
+      :model-value="assigningRoles"
+      :title="t('row.assignRoles')"
+      width="min(520px, calc(100% - 2rem))"
+      :before-close="beforeCloseAssignRoles"
+      :close-on-click-modal="!assignRolesDraft?.saving"
+      :close-on-press-escape="!assignRolesDraft?.saving"
+      :show-close="!assignRolesDraft?.saving"
+      append-to-body
+      destroy-on-close
+      @update:model-value="onAssignRolesDialogModelChange"
+    >
+      <projection v-if="assigningRoles" slot="assignRolesForm" @saved="onAssignRolesSaved"></projection>
+      <template #footer>
+        <div class="members-dialog-footer">
+          <sdk-button :disabled="Boolean(assignRolesDraft?.saving)" @click="requestCloseAssignRoles">{{ t('action.cancel') }}</sdk-button>
+          <sdk-button type="primary" :disabled="!assignRolesDraft?.canSave" :loading="Boolean(assignRolesDraft?.saving)" @click="saveAssignRoles">
+            {{ t('action.save') }}
+          </sdk-button>
+        </div>
+      </template>
+    </sdk-dialog>
+
+  </section>
+</div>

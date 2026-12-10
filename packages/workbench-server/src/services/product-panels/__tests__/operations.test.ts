@@ -1,8 +1,7 @@
 import { AGENT_EXECUTION_HEADER } from "@ontomato/contracts/agent-runtime-business-callbacks";
 import { z } from "zod";
 import { HttpError } from "../../../utils/errors";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 import * as serverOperations from "../server-operations";
 import { agentDefinitionOperations } from "../agent-definition-operations";
 import rawExamples from "../../../../../contracts/examples/platform-schedules.json";
@@ -19,8 +18,23 @@ import { runtimeJsonObjectSchema } from "@ontomato/contracts/agent-runtime-value
 import type { RuntimeRun } from "@ontomato/contracts/agent-runtime";
 import { openPresentationView } from "../../agent-host/presentation";
 const mocks = vi.hoisted(() => ({createDefinition:vi.fn(), projectDefinition:vi.fn(), assertPermission:vi.fn(),query:vi.fn(),backend:vi.fn(),run:vi.fn(),session:vi.fn(),request:vi.fn(),resolve:vi.fn(),panel:vi.fn(),projection:vi.fn(),pages:vi.fn(),restore:vi.fn(),sessionActor:vi.fn()}));
+vi.mock("../../../i18n", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../../i18n")>();
+  const synthetic: Record<string, Record<string, string>> = {
+    en: { "test.perform": "Perform", "test.batch": "Set status", "test.previewMetric": "Preview the metric results" },
+    fr: { "test.previewMetric": "Aperçu des résultats" },
+  };
+  return {
+    ...actual,
+    tForLocale: (locale: string | undefined, key: string, params?: Record<string, unknown>) =>
+      synthetic[actual.resolveLocale(locale)]?.[key] ?? synthetic.en[key] ?? actual.tForLocale(locale, key, params),
+  };
+});
 vi.mock("../../../infrastructure/postgres",()=>({getPostgresPool:()=>({query:mocks.query}),qualifiedTable:(name:string)=>name}));
-vi.mock("../../../config/environment",()=>({environment:{agentRuntime:()=>({callbackUrl:"http://workbench.test",queryServiceToken:"fixture-service"})}}));
+vi.mock("../../../config/environment",()=>({environment:{
+  agentRuntime:()=>({callbackUrl:"http://workbench.test",queryServiceToken:"fixture-service"}),
+  workbenchInternalUrl:()=>"http://workbench.test",
+}}));
 vi.mock("../../../config/application",()=>({config:{dataQuery:{baseUrl:"http://owner.test"}}}));
 vi.mock("../../../infrastructure/agent-runtime/client",()=>({RuntimeClient:class{run=mocks.run;session=mocks.session;request=mocks.request;}}));
 vi.mock("../../assistant/store",()=>({assistantStore:{turn:async()=>({}),findAgent:async()=>undefined}}));
@@ -28,7 +42,6 @@ vi.mock("../../assistant/service",()=>({assistantService:{}}));
 vi.mock("../../skills/skill-manager",()=>({skillManager:{}}));
 vi.mock("../../skills/view",()=>({readSkillView:vi.fn()}));
 vi.mock("../../assistant/execution-setting",()=>({resolveAgentExecution:mocks.resolve}));
-vi.mock("../../../identity/installed", () => ({ assertPermission: mocks.assertPermission }));
 vi.mock("../../assistant/definitions", () => ({
   agentDefinitionPermissions: ["analysis-agent"],
   createAgentDefinitionSnapshot: mocks.createDefinition,
@@ -69,13 +82,6 @@ import { productCatalogServerOperations } from "../catalog-operations";
 import { panelOperationStore } from "../operation-store";
 import { readRegisteredProjectionOperations } from "./registered-operations-fixture";
 import { requireDirectPanelMember } from "../current";
-configureI18n({
-  defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: true,
-  packs: {
-    en: { ...enLocaleMeta, messages: { ...en, "test.perform": "Perform", "test.batch": "Set status", "test.previewMetric": "Preview the metric results" } },
-    fr: { ...enLocaleMeta, messages: { "test.previewMetric": "Aperçu des résultats" } },
-  },
-});
 const uuid=(n:number)=>`00000000-0000-4000-8000-${String(n).padStart(12,"0")}`;
 const owner={domainId:"d",userId:"U"},credentials={token:"U-token",locale:"en"};
 const session={providerId:"workbench",sessionId:uuid(1)},root={providerId:"ontology",sessionId:uuid(2)};
@@ -409,6 +415,93 @@ it("dispatches through the registered owner without a resource-specific coordina
  expect(await dispatchHumanPanelOperation(owner, credentials, intentId)).toMatchObject({kind:"dispatched",outcome:{kind:"success",data:{done:true}}});
  expect(handler.execute).toHaveBeenCalledWith(expect.objectContaining({executor:{owner,credentials}}),input.call.target,input.call.input,intentId);
  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("keeps an owner's confirmation basis in the intent, off the preparation, and hands it back to execute", async () => {
+  const basis = { discard: ["notes/wip.md"] };
+  const impact = { summary: "Discards notes/wip.md", total: 1, objects: [] };
+  const handler = {
+    handlerRef: "test.perform", labelKey: "test.perform", kind: "action" as const,
+    binding: { kind: "PlatformOperation" as const, id: "test.perform" }, effect: "write" as const, batch: false as const,
+    targetInput: "task", targetType: "test:Thing",
+    targetSchema: z.object({ kind: z.literal("object"), objectType: z.literal("test:Thing"), primaryKey: z.string() }),
+    inputSchema: z.object({ value: z.number() }), resultSchema: z.object({ done: z.boolean() }),
+    targetLabel: vi.fn(async () => "Thing"),
+    inspectImpact: { handlerRef: "test.perform.impact", inspect: vi.fn(async () => ({ ...impact, basis })) },
+    execute: vi.fn(async () => ({ kind: "success" as const, data: { done: true } })),
+  };
+  mockRegisteredOperation(handler);
+  const panel = await mocks.panel(); panel.manifest.state.task.type.objectType = "test:Thing";
+  mocks.projection.mockResolvedValue({ id: "run", name: "Perform", componentId: "run", binding: handler.binding,
+    inputs: { task: { kind: "object", objectType: handler.targetType } } });
+  const { intentId: _unused, ...request } = { ...action(), operationId: "run.perform",
+    call: { target: { kind: "object" as const, objectType: handler.targetType, primaryKey: "opaque-key" }, input: { value: 7 } } };
+  const prepared = await prepareHumanPanelOperation(owner, credentials, request);
+  expect(prepared.confirmation).toEqual({ kind: "impact", impact });
+  expect(JSON.stringify(prepared)).not.toContain("basis");
+  expect(intents.get(prepared.intentId)).toMatchObject({ basis });
+  expect(await dispatchHumanPanelOperation(owner, credentials, prepared.intentId))
+    .toMatchObject({ kind: "dispatched", outcome: { kind: "success" } });
+  expect(handler.execute).toHaveBeenCalledWith(expect.anything(), request.call.target, request.call.input, prepared.intentId, basis);
+});
+
+function optionOwner(option?: { label: string; checked: boolean }) {
+  const basis = { products: [] };
+  const handler = {
+    handlerRef: "test.perform", labelKey: "test.perform", kind: "action" as const,
+    binding: { kind: "PlatformOperation" as const, id: "test.perform" }, effect: "write" as const, batch: false as const,
+    targetInput: "task", targetType: "test:Thing",
+    targetSchema: z.object({ kind: z.literal("object"), objectType: z.literal("test:Thing"), primaryKey: z.string() }),
+    inputSchema: z.object({ value: z.number() }), resultSchema: z.object({ done: z.boolean() }),
+    targetLabel: vi.fn(async () => "Thing"),
+    inspectImpact: { handlerRef: "test.perform.impact", inspect: vi.fn(async () => ({
+      summary: "Deletes the thing", total: 1, objects: [], ...(option && { option }), basis,
+    })) },
+    execute: vi.fn(async () => ({ kind: "success" as const, data: { done: true } })),
+  };
+  mockRegisteredOperation(handler);
+  return { handler, basis };
+}
+
+async function optionRequest(handler: { binding: { kind: "PlatformOperation"; id: string }; targetType: string }) {
+  const panel = await mocks.panel(); panel.manifest.state.task.type.objectType = "test:Thing";
+  mocks.projection.mockResolvedValue({ id: "run", name: "Perform", componentId: "run", binding: handler.binding,
+    inputs: { task: { kind: "object", objectType: handler.targetType } } });
+  const { intentId: _unused, ...request } = { ...action(), operationId: "run.perform",
+    call: { target: { kind: "object" as const, objectType: handler.targetType, primaryKey: "opaque-key" }, input: { value: 7 } } };
+  return request;
+}
+
+it("hands the person's answer to the owner's option to execute, or the option's starting value when none is given", async () => {
+  const option = { label: "Also delete these panels and projections", checked: true };
+  const { handler, basis } = optionOwner(option);
+  const request = await optionRequest(handler);
+  const unchecked = await prepareHumanPanelOperation(owner, credentials, request);
+  expect(unchecked.confirmation).toEqual({ kind: "impact", impact: { summary: "Deletes the thing", total: 1, objects: [], option } });
+  await dispatchHumanPanelOperation(owner, credentials, unchecked.intentId, undefined, false);
+  expect(handler.execute).toHaveBeenLastCalledWith(expect.anything(), request.call.target, request.call.input, unchecked.intentId, basis, false);
+
+  const unanswered = await prepareHumanPanelOperation(owner, credentials, request);
+  await dispatchHumanPanelOperation(owner, credentials, unanswered.intentId);
+  expect(handler.execute).toHaveBeenLastCalledWith(expect.anything(), request.call.target, request.call.input, unanswered.intentId, basis, true);
+});
+
+it("asks a conversation's confirmation question with the option's starting value and runs with it", async () => {
+  const { handler, basis } = optionOwner({ label: "Also delete these panels and projections", checked: true });
+  const request = await optionRequest(handler);
+  const prepared = await prepareLiveAction({ ...request, intentId: uuid(61) });
+  const question = mocks.request.mock.calls.find(([path]) => path === "/v1/channel/user-questions")?.[2] as { message: string };
+  expect(question.message).toContain("Checked: Also delete these panels and projections");
+  await dispatchHumanPanelOperation(owner, credentials, prepared.intentId);
+  expect(handler.execute).toHaveBeenLastCalledWith(expect.anything(), request.call.target, request.call.input, prepared.intentId, basis, true);
+});
+
+it("refuses an answer to a confirmation that offers no option, before anything runs", async () => {
+  const { handler } = optionOwner();
+  const prepared = await prepareHumanPanelOperation(owner, credentials, await optionRequest(handler));
+  await expect(dispatchHumanPanelOperation(owner, credentials, prepared.intentId, undefined, false))
+    .rejects.toMatchObject({ status: 400, code: "INVALID_REQUEST" });
+  expect(handler.execute).not.toHaveBeenCalled();
 });
 
 it("freezes the owner write description with a named target and a result schema", async () => {
@@ -1406,6 +1499,7 @@ it("names the specific application entry in deleteEntry confirmation prompts", a
             allowStandalone: false,
             canMaintain: true,
             canEditEntries: true,
+            canCopy: true,
             entryCount: 2,
             updatedAt: "",
             entry: { path: "/orders", home: "/orders/list" },

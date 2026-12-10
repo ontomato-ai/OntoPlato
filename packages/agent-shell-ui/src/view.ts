@@ -52,7 +52,6 @@ export interface ResponseItem {
   kind: "response";
   key: string;
   runId: string;
-  workspaceCommit: string | null;
   /** Everything the run did except its answer's text, in order; it streams here while the run is active. */
   process: ProcessBlock[];
   running: boolean;
@@ -218,7 +217,7 @@ export function registeredConversationItems(conversation: RegisteredConversation
     const pending = run.id === pendingRunId ? pendingMessages : [];
     const answer = visibleAnswer(run, records);
     items.push({
-      kind: "response", key: run.id, runId: run.id, workspaceCommit: run.workspaceCommit,
+      kind: "response", key: run.id, runId: run.id,
       process: registeredProcess(run, [...records, ...pending], delegated),
       running: run.status === "running",
       end: run.status === "stopped" ? { stopReason: run.stopReason, errorMessage: run.errorMessage } : null,

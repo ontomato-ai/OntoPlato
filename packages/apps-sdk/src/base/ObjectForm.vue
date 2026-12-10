@@ -7,8 +7,9 @@ import { ElAlert } from "element-plus/es/components/alert/index";
 import { ElButton } from "element-plus/es/components/button/index";
 import { ElForm } from "element-plus/es/components/form/index";
 import { confirmDanger } from "@ontomato/platform-shell";
-import type { FormFieldRejection, PageActionConfirmedDispatchResult } from "@ontomato/contracts/agent-presentation";
+import type { FormFieldRejection, PageActionConfirmedDispatchResult, PageDrift } from "@ontomato/contracts/agent-presentation";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
+import type { FormFieldError } from "@ontomato/contracts/form-fields";
 import { randomId } from "@ontomato/contracts/random-id";
 import type { PanelFormTarget } from "@ontomato/contracts/panel-manifest";
 import {
@@ -20,7 +21,7 @@ import {
   type PanelFormField,
   type PanelFormValues,
 } from "@ontomato/contracts/panel-projection";
-import { projectionFormSlotKey, slotInputState, usePanelContext, useProjectionForm, useProjectionObjectRefresh, useProjectionSlot } from "../panel/context";
+import { projectionFormSlotKey, slotInputState, usePanelContext, useProjectionForm, useProjectionSlot } from "../panel/context";
 import {
   computeDraftBaselineHash,
   objectDraftKey,
@@ -33,7 +34,7 @@ import type { PanelFieldValue } from "../panel/state";
 import { PlatformObjectRefusal, selectedKey } from "../panel/platform-objects";
 import { cloneJsonValue, jsonValuesEqual, movedPath, valueAt, withValueAt, withoutValueAt } from "../panel/form-values";
 import { DataState, type DataStateResult } from "@ontomato/foundation-ui/data-state";
-import { useMember, useMemberOutput } from "../panel/member";
+import { useMember, useMemberObjectRefresh, useMemberOutput } from "../panel/member";
 import { missingOperationDescriptorResult } from "../panel/member-operations";
 import {
   classifyDispatchResponseForAction,
@@ -46,6 +47,7 @@ import {
   createDeferredConfirmation,
   matchesExpectedTarget,
   PanelSubmissionStaleError,
+  sameSubmissionValue,
   verifySubmissionUnchanged,
   type SubmissionCheckPhase,
   type SubmissionEvaluator,
@@ -187,6 +189,8 @@ const props = withDefaults(defineProps<{
   emptyText?: string;
   /** Optional heading (panel message key or plain text) shown above the change comparison table when `showChangeSummary` is enabled. */
   changeSummaryTitle?: string;
+  /** Optional submit button label (panel message key or plain text), overriding the default Create / Save text. */
+  submitLabel?: string;
   /**
    * Persist unsaved non-secret edits in the platform local draft store across reloads, keyed by
    * `(objectType, primaryKey, formId)` (or `(objectType, formId)` for create/singleton forms). Defaults to `false`.
@@ -220,6 +224,7 @@ const props = withDefaults(defineProps<{
   columns: 1,
   showChangeSummary: false,
   changeSummaryTitle: undefined,
+  submitLabel: undefined,
   persistDraft: undefined,
   unsavedSwitchMode: undefined,
   disabled: false,
@@ -593,6 +598,11 @@ const canSettle = computed(() => dirty.value || submitted.value.size > 0);
 const isCreate = computed(() => target.value?.kind === "draft");
 /** Whether every non-hidden field in the owner's form description is read-only. */
 const allReadOnly = computed(() => drawn.value.length > 0 && drawn.value.every((field) => field.readOnly));
+/** Whether the owner explicitly locked every visible field with a read-only reason, blocking create submission too. */
+const ownerBlocked = computed(() => {
+  const raw = ownerShown.value?.fields.filter((field) => field.control.kind !== "hidden") ?? [];
+  return raw.length > 0 && raw.every((field) => field.readOnly && Boolean(field.readOnlyReason));
+});
 /**
  * Distinct top-level field paths modified in this draft (union of draft-marked `changed`, effective pruned diffs,
  * and active unparseable `invalid` fields, falling back to explicitly `submitted` fields).
@@ -618,10 +628,88 @@ const controlsBusy = computed(() => saving.value || props.disabled);
 
 /** Whether this form component has mounted and performed its initial load. */
 let mounted = false;
+/** Whether the reader has attempted to save this form since the current target was adopted. */
+const hasSubmittedAttempt = ref(false);
+/** Ref-counted set of field paths currently mounted in the DOM (used to know whether errored fields are visible). */
+const mountedFieldCounts = new Map<string, number>();
+const mountedFieldPaths = shallowRef<ReadonlySet<string>>(new Set());
 
-/** The owner's field errors, by the field each names. */
-const fieldMessages = (list: readonly { field: string; message: string }[]) =>
-  Object.fromEntries(list.map(({ field, message }) => [field, message]));
+function registerMountedField(path: string): () => void {
+  const nextCount = (mountedFieldCounts.get(path) ?? 0) + 1;
+  mountedFieldCounts.set(path, nextCount);
+  if (nextCount === 1) mountedFieldPaths.value = new Set(mountedFieldCounts.keys());
+  let active = true;
+  return () => {
+    if (!active) return;
+    active = false;
+    const count = (mountedFieldCounts.get(path) ?? 1) - 1;
+    if (count <= 0) {
+      mountedFieldCounts.delete(path);
+      mountedFieldPaths.value = new Set(mountedFieldCounts.keys());
+    } else {
+      mountedFieldCounts.set(path, count);
+    }
+  };
+}
+
+function isPathTouched(path: string): boolean {
+  for (const edited of editedPaths.value) {
+    if (pathsOverlap(edited, path)) return true;
+  }
+  for (const marked of changed.value) {
+    if (pathsOverlap(marked, path)) return true;
+  }
+  for (const sub of submitted.value) {
+    if (pathsOverlap(sub, path)) return true;
+  }
+  return false;
+}
+
+/**
+ * The owner's field errors eligible for display: before a submit attempt, untouched fields do not show `required`
+ * errors, and responses to an in-flight `refreshOnChange` ask drop errors on fields edited after that ask started.
+ */
+function visibleOwnerErrors(
+  list: readonly FormFieldError[],
+  options?: { afterAskAt?: number },
+): Readonly<Record<string, string>> {
+  const afterAskAt = options?.afterAskAt;
+  const entries: [string, string][] = [];
+  for (const item of list) {
+    if (afterAskAt !== undefined) {
+      let editedAfter = false;
+      for (const [editedPath, at] of editedAt) {
+        if (at > afterAskAt && pathsOverlap(editedPath, item.field)) {
+          editedAfter = true;
+          break;
+        }
+      }
+      if (editedAfter) continue;
+    }
+    if (item.code === "required" && !hasSubmittedAttempt.value && !isPathTouched(item.field)) {
+      continue;
+    }
+    entries.push([item.field, item.message]);
+  }
+  return Object.fromEntries(entries);
+}
+
+/** Clears stale server errors overlapping an edited field immediately; clears field-only refusal once all are gone. */
+function clearFieldErrors(path: string) {
+  const current = Object.entries(errors.value);
+  if (!current.length) return;
+  const remaining = current.filter(([at]) => !pathsOverlap(at, path));
+  if (remaining.length === current.length) return;
+  errors.value = Object.fromEntries(remaining);
+  if (
+    remaining.length === 0
+    && refusal.value instanceof PlatformObjectRefusal
+    && Object.keys(refusal.value.fields).length > 0
+    && refusal.value.details.length === 0
+  ) {
+    refusal.value = null;
+  }
+}
 
 function adopt(
   baseline: PanelFormDescription,
@@ -631,6 +719,7 @@ function adopt(
 ) {
   branchDrafts.clear();
   humanBlurEdits.clear();
+  hasSubmittedAttempt.value = false;
   submitted.value = written;
   editedPaths.value = new Set();
   userEditedPaths.value = new Set();
@@ -644,7 +733,7 @@ function adopt(
   changed.value = marked;
   refusal.value = null;
   // The owner's verdict on the values it returned: a field it does not accept says why, on that field.
-  errors.value = fieldMessages(shown.errors);
+  errors.value = visibleOwnerErrors(shown.errors);
   invalid.value = {};
   failure.value = null;
   loading.value = false;
@@ -734,6 +823,7 @@ function tryRestoreLocalDraft(forTarget: PanelFormTarget, baseline: PanelFormDes
   submitted.value = restoredChanged;
   editedPaths.value = new Set(restoredChanged);
   userEditedPaths.value = new Set(restoredChanged);
+  editGeneration += 1;
   draftBaselineHash = stored.baselineHash;
   restoredDraftState.value = {
     stale,
@@ -956,6 +1046,7 @@ async function handleDiscardAction(
     questionId,
     operationId: frozen.operationId,
     label: created.label,
+    localOnly: true,
     staleCode: "FORM_CONFIRMATION_STALE",
     isStillValid: () => verifySubmissionUnchanged(frozen, evaluateDiscardSubmission, "confirm"),
     cancel: async (reason) => {
@@ -1039,6 +1130,13 @@ watch(saveOperationName, (name) => {
       if (!admittedSave.value) {
         return missingOperationDescriptorResult(member.operations.value, name);
       }
+      if (ownerBlocked.value) {
+        return {
+          ok: false,
+          reason: "action_unavailable",
+          message: [...sharedReadOnlyReasons.value][0] ?? "The form is currently read-only.",
+        };
+      }
       if (!isCreate.value && !canSettle.value) {
         return { ok: false, reason: "action_unavailable", message: "The form has no unsaved changes to save." };
       }
@@ -1121,7 +1219,8 @@ function reread() {
         pendingRefresh = true;
         return;
       }
-      adopt(answer);
+      // Refreshing a create-form draft never triggers validation errors.
+      adopt(current.kind === "draft" ? { ...answer, errors: [] } : answer);
     },
     (reason: unknown) => {
       if (reading !== latestRead) return;
@@ -1142,14 +1241,18 @@ async function refreshDraft(): Promise<void> {
   const answer = await forms.describe({ target: current, values: prunedValues.value, changedField: null });
   if (reading !== latestRead) return;
   if (!canSettle.value && generation === editGeneration) {
-    adopt(answer);
+    adopt(current.kind === "draft" ? { ...answer, errors: [] } : answer);
     return;
   }
   const previouslyPruned = prunedValues.value;
   ownerShown.value = answer;
   description.value = fixDescription(answer);
-  if (!jsonValuesEqual(previouslyPruned, prunedValues.value)) values.value = prunedValues.value;
-  errors.value = fieldMessages(answer.errors);
+  if (!jsonValuesEqual(previouslyPruned, prunedValues.value)) {
+    values.value = prunedValues.value;
+    editGeneration += 1;
+  }
+  // Refreshing a create-form draft never triggers validation errors.
+  if (current.kind !== "draft") errors.value = visibleOwnerErrors(answer.errors);
 }
 onBeforeUnmount(panel.instance.onOperationCompleted(async ({ operation }) => {
   const into = target.value;
@@ -1167,7 +1270,7 @@ onBeforeUnmount(panel.instance.onOperationCompleted(async ({ operation }) => {
   });
 }));
 
-useProjectionObjectRefresh((id) => id === key.value, () => {
+useMemberObjectRefresh((id) => id === key.value, () => {
   pendingRefresh = true;
   refreshWhenClean();
 });
@@ -1247,6 +1350,7 @@ async function drainFieldSaves() {
       } catch (reason) {
         if (reason instanceof FormSaveCancelled) {
           values.value = assignFormValue(values.value, path, baseline);
+          editGeneration += 1;
           clearCommittedFieldMarks([path]);
           syncLocalDraft();
           if (resolved.field.refreshOnChange) askOwner(path);
@@ -1353,6 +1457,7 @@ function edit(path: string, next: PanelFormValues, source: "user" | "agent" = "u
   editGeneration += 1;
   values.value = next;
   editedAt.set(path, ++edits);
+  clearFieldErrors(path);
   syncLocalDraft();
   if (field?.refreshOnChange) askOwner(path, previousBranchKey);
 }
@@ -1455,8 +1560,10 @@ function askOwner(changedField: string, previousBranchKey: string | null = null)
       const kept = valueAt(localDraft, edited);
       return kept === undefined ? withoutValueAt(all, edited) : withValueAt(all, edited, kept);
     }, baseValues);
-    values.value = preserveInactiveVariantValues(description.value.fields, localDraft, replayed);
-    errors.value = fieldMessages(answer.errors);
+    const nextValues = preserveInactiveVariantValues(description.value.fields, localDraft, replayed);
+    if (!jsonValuesEqual(localDraft, nextValues)) editGeneration += 1;
+    values.value = nextValues;
+    errors.value = visibleOwnerErrors(answer.errors, { afterAskAt: askedAt });
     syncLocalDraft();
   }, (reason) => {
     if (reading === latestRead) fail(reason, () => askOwner(changedField, previousBranchKey));
@@ -1496,6 +1603,7 @@ function markInvalid(path: string, text: InvalidFormText | null) {
     );
     return;
   }
+  clearFieldErrors(path);
   userEditedPaths.value = new Set([...userEditedPaths.value, path]);
   const field = activeFieldAt(fields.value, values.value, path);
   if (field && submitMode(field) === "blur") humanBlurEdits.add(path);
@@ -1720,7 +1828,11 @@ provide(formFieldsContextKey, {
 });
 
 const topLevelPaths = computed(() => new Set(fields.value.map((field) => field.path)));
-const hasDefaults = computed(() => fields.value.some((field) => field.control.kind !== "hidden" && field.defaultValue !== undefined));
+// A new object has nothing to reset: whatever a field holds is its first value.
+const allowFieldReset = computed(() => !isCreate.value);
+const hasDefaults = computed(() =>
+  allowFieldReset.value && fields.value.some((field) => field.control.kind !== "hidden" && field.defaultValue !== undefined),
+);
 
 function hasRenderedNodes(nodes: readonly VNode[]): boolean {
   return nodes.some((node) => {
@@ -1777,6 +1889,7 @@ provide(formControlsKey, {
   layout: computed(() => props.layout),
   labelPosition: effectiveLabelPosition,
   showRequiredMark: computed(() => props.showRequiredMark),
+  allowFieldReset,
   hasDefaults,
   sharedReadOnlyReasons,
   isTopLevel: (path) => topLevelPaths.value.has(path),
@@ -1787,6 +1900,7 @@ provide(formControlsKey, {
   remove,
   reorder,
   invalid: markInvalid,
+  registerMountedField,
   resolveFieldSlot(field, absolutePath, disabled, arrayPath, index) {
     const { dotName, rawName } = fieldSlotNames("field", field, absolutePath, arrayPath);
     const exactSlot = slots[dotName] ?? slots[rawName];
@@ -2013,13 +2127,28 @@ useProjectionForm({
       pending.clear();
     };
 
+    let midFillDrift: PageDrift | null = null;
+    const formLocator = () => panel.instance.memberPathOf(slot.slot).map((segment) => segment.member).join(".");
+
     while (pending.size > 0) {
       if (unmounted || targetKey(target.value) !== startTargetKey) {
+        midFillDrift = {
+          reason: "form_replaced",
+          forms: [formLocator()],
+          message: "The form target changed or closed while filling fields. Call observe_display to inspect the current page.",
+        };
         rejectRemaining("unknown_field", (pointer) => `Field ${pointer} was not applied because the form target changed or closed.`);
         break;
       }
       const loopFailure = failure.value as { reason: Error; retry: () => void } | null;
       if (latestRead !== startReading || loopFailure || saving.value) {
+        if (latestRead !== startReading) {
+          midFillDrift = {
+            reason: "form_modified_externally",
+            forms: [formLocator()],
+            message: "The form reloaded while filling fields. Call observe_display to inspect the current form.",
+          };
+        }
         const detail = loopFailure
           ? `form refresh failed: ${loopFailure.reason.message}`
           : saving.value
@@ -2045,10 +2174,20 @@ useProjectionForm({
         const editsAfter = edits;
         await waitForOwnerAsk();
         if (unmounted || targetKey(target.value) !== startTargetKey) {
+          midFillDrift = {
+            reason: "form_replaced",
+            forms: [formLocator()],
+            message: "The form target changed or closed while refreshing fields. Call observe_display to inspect the current page.",
+          };
           rejectRemaining("unknown_field", (remaining) => `Field ${remaining} was not applied because the form target changed or closed.`);
           break;
         }
         if (edits !== editsAfter) {
+          midFillDrift = {
+            reason: "form_modified_externally",
+            forms: [formLocator()],
+            message: "The form was edited externally while refreshing fields. Call observe_display to inspect the current form.",
+          };
           rejectRemaining("read_only", (remaining) => `Field ${remaining} was not applied because the form was edited during refresh.`);
           break;
         }
@@ -2085,10 +2224,20 @@ useProjectionForm({
         ok: true,
         filledFields,
         ...(rejectedFields.length ? { rejectedFields } : {}),
+        ...(midFillDrift ? { drift: midFillDrift } : {}),
         write: writeOutcome,
       };
     }
     if (filledFields.length === 0) {
+      if (midFillDrift) {
+        return {
+          ok: false,
+          reason: "stale",
+          rejectedFields,
+          message: midFillDrift.message,
+          drift: midFillDrift,
+        };
+      }
       return {
         ok: false,
         reason: "all_fields_rejected",
@@ -2100,6 +2249,7 @@ useProjectionForm({
       ok: true,
       filledFields,
       ...(rejectedFields.length ? { rejectedFields } : {}),
+      ...(midFillDrift ? { drift: midFillDrift } : {}),
     };
   },
   submit: (override) => write(override),
@@ -2140,6 +2290,7 @@ useProjectionForm({
     restore: (draft) => restoreDraft(draft as PanelFormDraft),
     clearLocalDraft: () => clearLocalDraft(target.value),
   },
+  revision: () => editGeneration,
   snapshot() {
     if (!opened.value) return null;
     const currentTarget = target.value;
@@ -2253,12 +2404,18 @@ const refusalFoot = computed(() => {
       problems.push(detail.path !== undefined ? { path: detail.path, message: detail.message } : { message: detail.message });
     }
   }
-  return { title: refusal.value.message, fields: [...onFields], said, problems };
+  // Only show the footer "N fields need changing" counter when at least one errored field is not currently visible
+  // (for example on an inactive tab or step). When every errored field is already on screen, avoid duplicate noise.
+  const hiddenFields = [...onFields].filter((field) => !mountedFieldPaths.value.has(field));
+  const footFields = hiddenFields.length > 0 ? [...onFields] : [];
+  if (!footFields.length && !said.length && !problems.length) return null;
+  return { title: refusal.value.message, fields: footFields, hiddenFields, said, problems };
 });
 const formElement = ref<HTMLElement | null>(null);
 /** Takes the reader to the first field, in the form's order, that the refusal's messages are on. */
 async function showFirstRefused() {
-  const refused = new Set(refusalFoot.value?.fields ?? []);
+  const hidden = new Set(refusalFoot.value?.hiddenFields ?? []);
+  const refused = hidden.size ? hidden : new Set(refusalFoot.value?.fields ?? []);
   if (!refused.size) return;
   if ((effectivePresentation.value === "tabs" || effectivePresentation.value === "steps") && resolvedGroups.value.length > 0) {
     const targetGroup = resolvedGroups.value.find((group) =>
@@ -2277,6 +2434,7 @@ async function showFirstRefused() {
 }
 
 function showRefusal(reason: unknown) {
+  hasSubmittedAttempt.value = true;
   refusal.value = reason instanceof Error ? reason : new Error(String(reason));
   errors.value = reason instanceof PlatformObjectRefusal ? reason.fields : {};
 }
@@ -2388,29 +2546,37 @@ async function settleFieldSave(into: PanelFormTarget, payload: PanelFormValues, 
     syncLocalDraft();
   }
 
-  // A subsequent partial save must read the owner's new revision even when other draft fields are still dirty.
-  const rereadSavedForm = async () => {
-    const reading = ++latestRead;
-    try {
-      const answer = await describeBaseline(into, reading);
-      if (reading !== latestRead || unmounted || target.value !== into) return;
-      accept(answer);
-      ownerShown.value = answer;
-      description.value = fixDescription(answer);
-      pendingRefresh = false;
-      failure.value = null;
-    } catch (reason) {
-      if (reading === latestRead && !unmounted) fail(reason, () => void rereadSavedForm());
-    }
-  };
   const baseline = ownerOpened.value!;
   const redacted = splitPanelSecrets(payload, formSecretPaths(fields.value, payload)).redacted;
   accept({
     ...baseline,
     values: paths.reduce((next, path) => assignFormValue(next, path, valueAt(redacted, path)), baseline.values),
   });
-  await rereadSavedForm();
+  // A subsequent partial save must read the owner's new revision even when other draft fields are still dirty.
+  await rereadSaved(into, (answer) => {
+    accept(answer);
+    ownerShown.value = answer;
+    description.value = fixDescription(answer);
+  });
   emit("saved", { className: objectType, primaryKey: saved.primaryKey }, saved);
+}
+
+/**
+ * Reads the form a save wrote from its owner again and takes the owner's answer before the save is reported: what the
+ * form shows after a save is the owner's reading, never the values sent, as the owner normalizes them and derives other
+ * fields from them. Only the latest read of the target still shown is taken; a failed read is shown with its retry.
+ */
+async function rereadSaved(into: PanelFormTarget, take: (answer: PanelFormDescription) => void) {
+  const reading = ++latestRead;
+  try {
+    const answer = await describeBaseline(into, reading);
+    if (reading !== latestRead || unmounted || target.value !== into) return;
+    take(answer);
+    pendingRefresh = false;
+    failure.value = null;
+  } catch (reason) {
+    if (reading === latestRead && !unmounted) fail(reason, () => void rereadSaved(into, take));
+  }
 }
 
 /** Finish the save for the target it started with, whether the page button or the agent requested it. */
@@ -2422,13 +2588,14 @@ function settleSave(into: PanelFormTarget, payloadValues: PanelFormValues, optio
     const stillShowingTarget = !unmounted && target.value === into && fixedValues.value === fixed;
     if (stillShowingTarget) {
       restoredDraftState.value = null;
-      if (createdWithoutKey) {
-        adopt(ownerOpened.value!);
+      if (into.kind === "object" || createdWithoutKey) {
+        // The saved object, or a create that names no object, after which the owner's create form is shown afresh.
+        await rereadSaved(into, adopt);
       } else {
+        // A create that names the new object: the form settles on what it sent, then the panel state it edits moves to
+        // the new object, which the form reads as any target. A switch waiting on this save reads where it goes instead.
         adopt({ ...ownerShown.value!, values: splitPanelSecrets(payloadValues, formSecretPaths(fields.value, payloadValues)).redacted, errors: [] });
-        if (into.kind === "draft" && !options?.allowPendingSwitch) {
-          moveTo({ kind: "object", objectType, primaryKey: saved.primaryKey! });
-        }
+        if (!options?.allowPendingSwitch) moveTo({ kind: "object", objectType, primaryKey: saved.primaryKey! });
       }
     }
     if (!stillShowingTarget || createdWithoutKey) {
@@ -2476,7 +2643,9 @@ async function write(
     if (isStillSameForm()) {
       if (refusalReason instanceof PlatformObjectRefusal) {
         if (paths && agentContext) {
-          for (const [path, value] of Object.entries(refusalReason.savedFields)) values.value = assignFormValue(values.value, path, value);
+          const savedEntries = Object.entries(refusalReason.savedFields);
+          for (const [path, value] of savedEntries) values.value = assignFormValue(values.value, path, value);
+          if (savedEntries.length > 0) editGeneration += 1;
         }
         takeSavedFields(refusalReason);
       }
@@ -2574,6 +2743,32 @@ async function write(
     if (reason instanceof PanelOperationDeferred) {
       const deferred = reason;
       const { preparation } = deferred;
+      const frozenValues = JSON.parse(JSON.stringify(payloadValues));
+      const frozenRedactedValues = JSON.parse(JSON.stringify(
+        splitPanelSecrets(values.value, formSecretPaths(fields.value, values.value)).redacted,
+      )) as Record<string, unknown>;
+      const frozenTarget = effectiveTarget.value ? JSON.parse(JSON.stringify(effectiveTarget.value)) : null;
+      const frozenSnapshotTarget = into.kind === "object"
+        ? { kind: "object" as const, objectType: into.objectType, primaryKey: into.primaryKey }
+        : { kind: "draft" as const, objectType };
+      const isEntryMounted = () =>
+        !unmounted
+        && mounted
+        && !panel.instance.isDisposed()
+        && sameSubmissionValue(effectiveTarget.value ?? null, frozenTarget);
+      const hasLiveValueChanged = () => {
+        if (panel.instance.isDisposed()) return false;
+        if (!unmounted && mounted) {
+          if (!sameSubmissionValue(effectiveTarget.value ?? null, frozenTarget)) return false;
+          return !sameSubmissionValue(submissionValues(), frozenValues) || Object.keys(submissionInvalid()).length > 0;
+        }
+        // If the original form unmounted (e.g. a refresh rebuilt the projection with a new key while the drawer
+        // stayed open), check the live form mounted in the same slot; closed or untouched rebuilt forms do not block.
+        const liveSnap = panel.instance.forms.snapshot(slot.slot);
+        if (!liveSnap || !liveSnap.dirty) return false;
+        if (!sameSubmissionValue(liveSnap.target ?? null, frozenSnapshotTarget)) return false;
+        return !sameSubmissionValue(liveSnap.values, frozenRedactedValues);
+      };
       const confirmation = createDeferredConfirmation({
         intentId: preparation.intentId,
         questionId: preparation.questionId!,
@@ -2581,6 +2776,8 @@ async function write(
         label: preparation.label,
         staleCode: "FORM_CONFIRMATION_STALE",
         isStillValid: deferred.isStillValid,
+        isEntryMounted,
+        hasLiveValueChanged,
         cancel: deferred.cancelNow,
         async dispatchVerified(): Promise<PageActionConfirmedDispatchResult> {
           dispatchingConfirmation = true;
@@ -2687,6 +2884,20 @@ const resolvedChangeSummaryTitle = computed(() => {
   const title = props.changeSummaryTitle?.trim();
   if (!title) return "";
   return panel.t(title);
+});
+
+const resolvedSubmitLabel = computed(() => {
+  const configured = (props.submitLabel ?? readConfigString(projectionConfig.value, "submitLabel", "submit-label"))?.trim();
+  if (configured) {
+    return resolveLocalizedText({
+      key: configured,
+      locale: locale.value,
+      panelText: panel.t,
+      t,
+      te,
+    });
+  }
+  return isCreate.value ? t("platform.create") : t("platform.save");
 });
 
 const prevStepLabel = computed(() => (te("platform.formPrevStep") ? t("platform.formPrevStep") : "Previous"));
@@ -3061,16 +3272,16 @@ const slotScope = computed<ObjectFormSlotScope>(() => ({
           :discard="confirmDiscard"
           :cancel="cancelCreate"
         >
-          <span v-if="canSettle" class="sdk-owner-form-unsaved" role="status">
+          <span v-if="canSettle && !isCreate" class="sdk-owner-form-unsaved" role="status">
             {{ t("platform.formChangedCount", { count: changedCount }, changedCount) }}
           </span>
           <template v-if="isCreate">
             <el-button text :disabled="props.disabled || saving" @click="cancelCreate">{{ t("platform.cancel") }}</el-button>
-            <el-button type="primary" :disabled="props.disabled || asking || saveUnavailable" :loading="saving" @click="saveFromForm">{{ t("platform.create") }}</el-button>
+            <el-button type="primary" :disabled="props.disabled || asking || saveUnavailable || ownerBlocked" :loading="saving" @click="saveFromForm">{{ resolvedSubmitLabel }}</el-button>
           </template>
           <template v-else>
             <el-button :disabled="props.disabled || saving || !canSettle" @click="confirmDiscard">{{ t("platform.discard") }}</el-button>
-            <el-button type="primary" :disabled="props.disabled || !canSettle || asking || saveUnavailable" :loading="saving" @click="saveFromForm">{{ t("platform.save") }}</el-button>
+            <el-button type="primary" :disabled="props.disabled || !canSettle || asking || saveUnavailable" :loading="saving" @click="saveFromForm">{{ resolvedSubmitLabel }}</el-button>
           </template>
         </slot>
       </div>

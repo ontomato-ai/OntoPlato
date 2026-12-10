@@ -78,14 +78,13 @@
                 "/files",
                 "/parameters",
                 "/returnDef/columnLabels",
-                "/returnDef/classNames",
                 "/logic"
               ]
             }
           ]
         },
         "name": "函数定义",
-        "description": "属主给出的读/写函数字段；左侧为基本信息与操作类型，右侧为函数逻辑（多文件代码包、顶层参数、读函数列标签或写函数返回类与逻辑说明），保存走 platform:Function.save。",
+        "description": "属主给出的读/写函数字段；左侧为基本信息与操作类型，右侧为函数逻辑（多文件代码包、顶层参数、读函数列标签与逻辑说明），保存走 platform:Function.save。",
         "id": "builtin-product-c13d625c-cb14-45d3-8d6c-2765c8616a11"
       },
       "explanation": {
@@ -190,7 +189,9 @@
         "explanation.segments": "Code segments",
         "explanation.summary": "Business meaning",
         "explanation.noSummary": "The owner recorded no business meaning for this function.",
-        "explanation.kinds": "Segment kinds"
+        "explanation.kinds": "Segment kinds",
+        "explanation.running": "Generating code explanation in the background…",
+        "explanation.failed": "Code explanation failed"
       },
       "zh-CN": {
         "panel.name": "函数详情",
@@ -220,26 +221,28 @@
         "explanation.segments": "代码分段",
         "explanation.summary": "业务含义",
         "explanation.noSummary": "属主没有记录该函数的业务含义。",
-        "explanation.kinds": "分段种类"
+        "explanation.kinds": "分段种类",
+        "explanation.running": "正在后台生成代码解读…",
+        "explanation.failed": "代码解读失败"
       },
       "zh-TW": {
-        "panel.name": "函數詳情",
-        "detail.back": "返回函數",
-        "newFunction": "新建函數",
+        "panel.name": "函式詳情",
+        "detail.back": "返回函式",
+        "newFunction": "新建函式",
         "tab.definition": "定義",
         "tab.code": "程式碼解釋",
         "action.reExplain": "重新解釋",
         "action.explainDraft": "解釋目前草稿",
         "action.delete": "刪除",
         "action.retry": "重試",
-        "section.basic": "函數",
-        "section.logic": "函數邏輯",
+        "section.basic": "函式",
+        "section.logic": "函式邏輯",
         "section.logicEyebrow": "執行定義",
-        "detail.loading": "正在讀取該函數…",
-        "detail.forbidden": "目前帳號無權讀取該函數。",
-        "detail.loadError": "讀取該函數失敗。",
-        "detail.missing": "函數不存在或已刪除。",
-        "saved": "函數已儲存",
+        "detail.loading": "正在讀取該函式…",
+        "detail.forbidden": "目前帳號無權讀取該函式。",
+        "detail.loadError": "讀取該函式失敗。",
+        "detail.missing": "函式不存在或已刪除。",
+        "saved": "函式已儲存",
         "reExplainDone": "重新解釋已完成。",
         "draftExplain.hint": "儲存前可先點擊「解釋目前草稿」以產生並附帶最新的程式碼解釋憑證。",
         "draftExplain.ready": "目前草稿已完成解釋，點擊「儲存」時將自動附帶解釋憑證。",
@@ -249,8 +252,10 @@
         "explanation.staleHint": "表單中的檔案包與產生此解釋時的版本不一致；儲存或重新解釋後將會更新。",
         "explanation.segments": "程式碼分段",
         "explanation.summary": "業務含義",
-        "explanation.noSummary": "屬主未記錄該函數的業務含義。",
-        "explanation.kinds": "分段種類"
+        "explanation.noSummary": "屬主未記錄該函式的業務含義。",
+        "explanation.kinds": "分段種類",
+        "explanation.running": "正在背景產生程式碼解讀…",
+        "explanation.failed": "程式碼解讀失敗"
       },
       "ja": {
         "panel.name": "関数詳細",
@@ -280,7 +285,9 @@
         "explanation.segments": "コードセグメント",
         "explanation.summary": "業務上の意味",
         "explanation.noSummary": "この関数の業務上の意味は記録されていません。",
-        "explanation.kinds": "セグメント種別"
+        "explanation.kinds": "セグメント種別",
+        "explanation.running": "バックグラウンドでコード解説を生成しています…",
+        "explanation.failed": "コード解説の生成に失敗しました"
       },
       "ar": {
         "panel.name": "تفاصيل الدالة",
@@ -310,7 +317,9 @@
         "explanation.segments": "مقاطع الشيفرة",
         "explanation.summary": "المعنى التجاري",
         "explanation.noSummary": "لم يسجل المالك أي معنى تجاري لهذه الدالة.",
-        "explanation.kinds": "أنواع المقاطع"
+        "explanation.kinds": "أنواع المقاطع",
+        "explanation.running": "جارٍ إنشاء شرح الكود في الخلفية…",
+        "explanation.failed": "فشل إنشاء شرح الكود"
       },
       "fr": {
         "panel.name": "Détails de la fonction",
@@ -340,7 +349,9 @@
         "explanation.segments": "Segments de code",
         "explanation.summary": "Signification métier",
         "explanation.noSummary": "Le propriétaire n'a enregistré aucune signification métier pour cette fonction.",
-        "explanation.kinds": "Types de segments"
+        "explanation.kinds": "Types de segments",
+        "explanation.running": "Génération de l'explication du code en arrière-plan…",
+        "explanation.failed": "Échec de l'explication du code"
       },
       "de": {
         "panel.name": "Funktionsdetails",
@@ -370,7 +381,9 @@
         "explanation.segments": "Code-Segmente",
         "explanation.summary": "Geschäftliche Bedeutung",
         "explanation.noSummary": "Der Eigentümer hat für diese Funktion keine geschäftliche Bedeutung hinterlegt.",
-        "explanation.kinds": "Segmentarten"
+        "explanation.kinds": "Segmentarten",
+        "explanation.running": "Code-Erklärung wird im Hintergrund erstellt…",
+        "explanation.failed": "Code-Erklärung fehlgeschlagen"
       },
       "it": {
         "panel.name": "Dettagli funzione",
@@ -400,7 +413,9 @@
         "explanation.segments": "Segmenti di codice",
         "explanation.summary": "Significato aziendale",
         "explanation.noSummary": "Il proprietario non ha registrato alcun significato aziendale per questa funzione.",
-        "explanation.kinds": "Tipi di segmenti"
+        "explanation.kinds": "Tipi di segmenti",
+        "explanation.running": "Generazione della spiegazione del codice in background…",
+        "explanation.failed": "Generazione della spiegazione del codice non riuscita"
       }
     }
   }

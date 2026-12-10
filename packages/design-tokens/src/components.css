@@ -1,4 +1,4 @@
-/* Shared visual treatment for both editions and the embedded Manager. Layout stays with the owning component. */
+/* Shared visual treatment for the product and the embedded Manager. Layout stays with the owning component. */
 
 /* The page's text and background in both modes, for the workbench and for every app built on the apps SDK alike: the
    one place they are set. The page's height and scrolling stay with the page. */
@@ -24,7 +24,10 @@ body {
 
 /* Match the tooltip surface and motion across pages, including teleported hints. */
 html:root .el-popper.el-tooltip[role="tooltip"]:not(.el-select__popper, .el-dropdown__popper, .el-popover, .el-cascader__dropdown) {
+  /* Panel overlays can have a zero-width host; measure hints from their text instead of that host. */
+  width: max-content;
   max-width: min(320px, calc(100vw - 16px));
+  box-sizing: border-box;
   padding: var(--spacing-xs) var(--spacing-sm);
   border: 0 !important;
   border-radius: var(--radius-sm);
@@ -34,6 +37,8 @@ html:root .el-popper.el-tooltip[role="tooltip"]:not(.el-select__popper, .el-drop
   backdrop-filter: none !important;
   font-size: var(--text-xs) !important;
   line-height: 1.2 !important;
+  white-space: normal;
+  word-break: normal;
   overflow-wrap: anywhere;
   transition-property: opacity;
 }
@@ -157,6 +162,22 @@ html.dark .el-loading-mask {
 .dialog-close:hover { color: var(--el-text-color-primary); background: var(--el-fill-color-light); }
 .dialog-close:active { background: var(--el-fill-color); }
 
+/* Drawer close buttons own a square target; browser button padding must not offset the icon. */
+:root .el-drawer__close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  box-sizing: border-box;
+  width: var(--control-height-sm);
+  height: var(--control-height-sm);
+  padding: 0;
+  border-radius: var(--radius-sm);
+}
+:root .el-drawer__close-btn:hover {
+  background: var(--el-fill-color-light);
+}
+
 /* Overlay close icons are neutral controls, including in portaled overlays. */
 :root :is(.el-dialog__headerbtn, .el-message-box__headerbtn, .el-drawer__close-btn) {
   color: var(--el-text-color-secondary);
@@ -213,6 +234,16 @@ html:root :is(.el-dialog__headerbtn, .el-message-box__headerbtn, .el-drawer__clo
   --el-input-height: var(--control-height-sm);
   font-size: var(--text-sm);
 }
+.el-input .el-input__inner[type="search"]::-webkit-search-cancel-button {
+  display: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.el-input .el-input__inner[type="search"]::-ms-clear {
+  display: none;
+  width: 0;
+  height: 0;
+}
 .el-select--small {
   --el-select-input-font-size: var(--text-sm);
   --el-select-input-font-size-small: var(--text-sm);
@@ -235,6 +266,23 @@ html:root :is(.el-dialog__headerbtn, .el-message-box__headerbtn, .el-drawer__clo
 
 .el-form-item {
   margin-bottom: var(--spacing-lg);
+}
+
+/* A field error stays in the layout so a long one wraps within the field and pushes the next field down instead of
+   overlapping its label. A field's first error line still sits in the field's bottom margin, exactly where Element Plus
+   draws its absolutely positioned single-line error, so a one-line error moves nothing: the -0.2em top margin puts the
+   first line where line-height 1 put it, and the bottom margin cancels the box's first line. A nested field (array card,
+   inline row, table cell) has no bottom margin to spare, so every line of its error takes room. */
+.el-form-item__error:not(.el-form-item__error--inline) {
+  position: static;
+  width: 100%;
+  margin: -0.2em 0 calc(-2px - 1.2em);
+  padding-top: 2px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.el-form-item .el-form-item .el-form-item__error:not(.el-form-item__error--inline) {
+  margin-bottom: 0;
 }
 
 .el-form-item__content,

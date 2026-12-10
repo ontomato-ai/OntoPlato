@@ -231,6 +231,8 @@ describe("offline 4.1.9 runtime upgrade", () => {
     expect(domain.models[0]!.warnings).toEqual([
       "multiple_api_keys_truncated",
       "stream_false_converted_to_complete",
+      "custom_request_parameters_null:stop_reason",
+      "custom_request_parameters_nested_objects:nested",
       "unmapped_fields:metadata,reasoningEffort",
     ]);
     expect(domain.models[1]!.warnings).toContain("max_tokens_superseded_by_max_completion_tokens");
@@ -548,5 +550,84 @@ describe("offline 4.1.9 runtime upgrade", () => {
     ]) {
       expect(serialized).not.toContain(secret);
     }
+  });
+
+  it("forces complete responseMode when domain nodeModelStreamingEnabled is false and flags streaming conflicts and null/nested customRequestParameters", async () => {
+    const store = new FakeRuntimeStore();
+    const result = await runOfflineRuntimeUpgrade(store, TOKEN, {
+      domains: [
+        {
+          domainId: "domain-non-streaming",
+          nodeModelStreamingEnabled: false,
+          models: [
+            {
+              name: "plain-chat",
+              modelName: "qwen-max",
+              baseUrl: "https://llm.example.test/v1",
+              apiKeys: ["sk-key-1"],
+              customRequestParameters: {
+                thinking: { enabled: true, budget: null },
+                top_k: 40,
+              },
+            },
+            {
+              name: "stream-conflict-chat",
+              modelName: "deepseek-chat",
+              baseUrl: "https://llm.example.test/v1",
+              apiKeys: ["sk-key-1"],
+              customRequestParameters: { stream: true, seed: null },
+            },
+          ],
+          agents: { general: { model: "plain-chat" } },
+        },
+        {
+          domainId: "domain-streaming-on",
+          nodeModelStreamingEnabled: true,
+          models: [
+            {
+              name: "model-complete-conflict",
+              modelName: "qwen-plus",
+              baseUrl: "https://llm.example.test/v1",
+              apiKeys: ["sk-key-2"],
+              customRequestParameters: { stream: false },
+            },
+          ],
+          agents: { general: { model: "model-complete-conflict" } },
+        },
+      ],
+      mcpServices: [],
+    });
+
+    const disabledDomain = result.domains[0]!;
+    const openedDisabled = openStored(store, "domain-non-streaming");
+    expect(openedDisabled.models["qwen-max"]).toMatchObject({
+      type: "chat",
+      responseMode: "complete",
+    });
+    expect(openedDisabled.models["deepseek-chat"]).toMatchObject({
+      type: "chat",
+      responseMode: "complete",
+    });
+    expect(disabledDomain.models[0]!.warnings).toEqual([
+      "custom_request_parameters_null:thinking.budget",
+      "custom_request_parameters_nested_objects:thinking",
+      "domain_streaming_disabled_converted_to_complete",
+    ]);
+    expect(disabledDomain.models[1]!.warnings).toEqual([
+      "stream_true_removed",
+      "custom_request_parameters_null:seed",
+      "domain_streaming_conflict_with_stream_true",
+    ]);
+
+    const enabledDomain = result.domains[1]!;
+    const openedEnabled = openStored(store, "domain-streaming-on");
+    expect(openedEnabled.models["qwen-plus"]).toMatchObject({
+      type: "chat",
+      responseMode: "complete",
+    });
+    expect(enabledDomain.models[0]!.warnings).toEqual([
+      "stream_false_converted_to_complete",
+      "domain_streaming_conflict_with_stream_false",
+    ]);
   });
 });

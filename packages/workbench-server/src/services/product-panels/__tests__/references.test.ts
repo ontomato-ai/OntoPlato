@@ -2,7 +2,6 @@ import { definePanel, type DirectPanelPortType, type PanelMember } from "@ontoma
 import { productProjectionInputSchema, type BuiltinProductPanelInput, type BuiltinProductProjectionInput, type ProductPanelInput } from "@ontomato/contracts/product-panels";
 import type { PoolClient } from "pg";
 import { beforeAll, expect, it, vi } from "vitest";
-import { installContentLayout } from "../../../content/layout";
 import {
   findPanelUsers, findProjectionPanelUsers, productReferenceKey, validateCurrentProductReferences,
   validateBuiltinProductReferences, validateObjectDetailPanelMapping, validatePersonalPlacement,
@@ -13,7 +12,6 @@ vi.mock("../../app-builder/access", () => ({ assertAppBuilderAccess: async () =>
 vi.mock("../../product-governance/service-authentication", () => ({ requireProductGrant: async () => undefined }));
 
 beforeAll(() => {
-  installContentLayout({ runtimeRoot: process.cwd(), skillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] });
 });
 
 const owner = { domainId: "domain-1", userId: "user-1" };
@@ -106,7 +104,7 @@ it.each(["app-ops-model", "sample-ontology-graph-panel", "missing-manifest"])("r
   const parent = { ...leaf, manifest: definePanel({ state: {}, members: { child: { target } } }) };
   const unavailable = { status: 404, code: "PRODUCT_UNAVAILABLE" };
   await expect(validateCurrentProductReferences(owner, viewer, "panel", "new-parent", parent, client)).rejects.toMatchObject(unavailable);
-  await expect(validateObjectDetailPanelMapping(owner.domainId, "Example", panelId, client)).rejects.toMatchObject(unavailable);
+  await expect(validateObjectDetailPanelMapping(owner.domainId, "Example", panelId, client, undefined)).rejects.toMatchObject(unavailable);
   await expect(validatePersonalPlacement(owner, viewer, parent, new Set(), "child", { id: "placement", target }, client)).rejects.toMatchObject(unavailable);
 });
 
@@ -203,4 +201,50 @@ it("protects the whole candidate group when a connected projection is updated", 
   await expect(validateCurrentProductReferences(owner, viewer, "projection", editableId,
     { ...platform, inputs: { target: businessType } }, client,
   )).rejects.toMatchObject({ status: 409, code: "PRODUCT_PORT_IN_USE" });
+});
+
+it("rejects an undeclared placement output when the read parameter is already mapped in data.params, while allowing an unmapped implicit parameter", async () => {
+  const stringType = { kind: "scalar", type: "string" } as const;
+  const staffPanel = (wiredInputs: PanelMember["inputs"]) => storedClient([{
+    id: "staff-page",
+    definition: {
+      ...leaf,
+      manifest: {
+        state: { search: { type: stringType } },
+        members: {
+          list: {
+            target: { projectionId: "staff-list" },
+            ...(wiredInputs ? { inputs: wiredInputs } : {}),
+            outputs: { search: { state: "search" } },
+          },
+        },
+      },
+    },
+  }]);
+
+  const mappedProjection = productProjectionInputSchema.parse({
+    ...projection,
+    componentId: "@ontomato/sdk:ObjectList",
+    inputs: { search: stringType },
+    outputs: {},
+    data: { rows: { source: { type: { kind: "ObjectType", id: "person" } }, read: "query", params: { search: { input: "search" } } } },
+  });
+  await expect(
+    validateCurrentProductReferences(owner, viewer, "projection", "staff-list", mappedProjection, staffPanel({ search: { state: "search" } })),
+  ).rejects.toMatchObject({
+    status: 409,
+    code: "PRODUCT_PORT_IN_USE",
+    message: expect.stringContaining("output 'search' does not match its connected field"),
+  });
+
+  const implicitProjection = productProjectionInputSchema.parse({
+    ...projection,
+    componentId: "@ontomato/sdk:ObjectList",
+    inputs: {},
+    outputs: {},
+    data: { rows: { source: { type: { kind: "ObjectType", id: "person" } }, read: "query", params: {} } },
+  });
+  await expect(
+    validateCurrentProductReferences(owner, viewer, "projection", "staff-list", implicitProjection, staffPanel(undefined)),
+  ).resolves.toBeUndefined();
 });

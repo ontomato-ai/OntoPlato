@@ -17,10 +17,8 @@ import {
 } from "@ontomato/contracts/product-panels";
 import { writeBundledAppSdkFixture } from "../../../__tests__/fixtures/bundled-app-sdk";
 import { config } from "../../../config/application";
-import { installContentLayout } from "../../../content/layout";
-import { configureI18n } from "../../../i18n";
-import { appTextEn } from "../../../i18n/app-text-en";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { overrideContentPaths } from "../../../content/layout";
+import { en } from "../../../i18n/locales/en";
 import type { CurrentProductRow } from "../../../infrastructure/product-current";
 
 const db = vi.hoisted(() => ({ query: vi.fn(), release: vi.fn() }));
@@ -67,6 +65,7 @@ function panelDefinition(projectionId?: string) {
 let records: Record<Table, Map<string, CurrentProductRow>>;
 let grants: Map<string, Grant[]>;
 let locations: Map<string, Location[]>;
+let frames: Map<string, { applicationId: string; names: Record<string, string> }[]>;
 let deregistered: string[];
 let server: Server;
 let base: string;
@@ -86,13 +85,9 @@ function editGrant(id: string, grant: Grant, remove: boolean) {
 }
 
 beforeAll(async () => {
-  configureI18n({
-    defaultLocale: "en", languageSwitchEnabled: false, appTextLocale: "en",
-    packs: { en: { messages: { ...en, ...appTextEn }, ...enLocaleMeta } },
-  });
   root = await mkdtemp(join(tmpdir(), "catalog-owners-"));
   await writeBundledAppSdkFixture(root);
-  installContentLayout({ runtimeRoot: root, skillsRoot: root, prompts: [], knowledgeRoot: root, runtimeResources: [] });
+  overrideContentPaths({ runtimeRoot: root, skillsRoot: root, prompts: [], knowledgeRoot: root, runtimeResources: [] });
   const { productPanelsRouter, productProjectionsRouter } = await import("../product-panels");
   const app = express();
   app.use(express.json());
@@ -166,7 +161,8 @@ beforeAll(async () => {
   app.get("/java/platform/applications/panel-uses/by-panel", (req, res) => {
     expect(req.get("X-Ontomato-Query-Service-Token")).toBe("governance");
     expect(req.query.domainId).toBe("domain");
-    res.json({ success: true, data: locations.get(String(req.query.panelId)) ?? [] });
+    const panelId = String(req.query.panelId);
+    res.json({ success: true, data: { entries: locations.get(panelId) ?? [], frames: frames.get(panelId) ?? [] } });
   });
   app.use("/api", (req, _res, next) => {
     const caller = req.get("tk");
@@ -202,6 +198,7 @@ beforeEach(() => {
   records = { product_panels: new Map(), product_projections: new Map() };
   grants = new Map();
   locations = new Map();
+  frames = new Map();
   deregistered = [];
   db.query.mockReset().mockImplementation((sql: string, values: unknown[] = []) => {
     if (["BEGIN", "COMMIT", "ROLLBACK"].includes(sql) || sql.includes("pg_advisory_xact_lock"))
@@ -441,7 +438,7 @@ it("localizes entries using a panel, falling back to English, and returns the sa
   const path = "product-panels/panel";
   const used = await (await request(path + "/used-by", "GET", undefined, "alice", "zh-CN")).json();
   expect(used).toEqual({
-    panels: [], hiddenCount: 0, classNames: [],
+    panels: [], hiddenCount: 0, classNames: [], applicationFrames: [],
     applicationEntries: [
       { applicationId: local.applicationId, path: local.path, entryId: local.useId, applicationName: "应用甲" },
       { applicationId: fallback.applicationId, path: fallback.path, entryId: fallback.useId, applicationName: "App B" },
@@ -451,6 +448,23 @@ it("localizes entries using a panel, falling back to English, and returns the sa
   expect(denied.status).toBe(409);
   expect(productPanelInUseErrorSchema.parse(await denied.json()).details).toEqual(used);
   expect(deregistered).toEqual([]);
+});
+
+it("refuses to delete a panel another application frames its entries with, naming that application", async () => {
+  seed("product_panels", "frame", "alice", panelDefinition());
+  frames.set("frame", [{ applicationId: "app-framed", names: { en: "Framed", "zh-CN": "带外框的应用" } }]);
+  const path = "product-panels/frame";
+  const used = await (await request(path + "/used-by", "GET", undefined, "alice", "zh-CN")).json();
+  expect(used).toEqual({
+    panels: [], hiddenCount: 0, classNames: [], applicationEntries: [],
+    applicationFrames: [{ applicationId: "app-framed", applicationName: "带外框的应用" }],
+  });
+  const denied = await request(path + "?revision=2", "DELETE", undefined, "alice", "zh-CN");
+  expect(denied.status).toBe(409);
+  const refusal = productPanelInUseErrorSchema.parse(await denied.json());
+  expect(refusal.details).toEqual(used);
+  expect(refusal.error).toBe("面板仍被应用“带外框的应用”的外框使用，不能删除。");
+  expect(records.product_panels.has("frame")).toBe(true);
 });
 
 it("requires edit and the current revision, and unregisters a chart projection and closes its author stream", async () => {

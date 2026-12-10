@@ -8,11 +8,14 @@ import { Router, type Request, type RequestHandler } from "express";
 import type { ZodType } from "zod";
 import { resolveLocale } from "../../i18n";
 import { runWithLogContext } from "../../logging/log-context";
+import { createLogger } from "../../logging/logger";
 import { continuousErrorResponse } from "../../services/product-panels/registered-data-read";
 import { admitPreparedDataReads, continuousRegistrationFor, prepareRegisteredDataReads, runPreparedDataReads, type RegisteredDataRead } from "../../services/product-panels/registered-read-plan";
 import { openSseResponse } from "../../utils/sse";
 import { context, wrap } from "../utils/agent-host";
-import { getApiKeyFromRequest, getLocaleFromRequest, getTokenFromRequest } from "../utils/request";
+import { getApiKeyFromRequest, getLocaleFromRequest, getTokenFromRequest } from "../../utils/request";
+
+const logger = createLogger("product-panels");
 
 function isRegisteredRead(read: ProductPanelReadRequest): read is RegisteredDataRead {
   return read.source.kind === "registered" || read.source.kind === "frame";
@@ -232,7 +235,7 @@ export function createProductPanelReadRouter(authenticate: RequestHandler) {
           }));
           if (renewed) send({ kind: "heartbeat", at: Date.now() });
         })().catch(error => {
-          console.error(error);
+          logger.error("Product panel live read recheck failed", error instanceof Error ? error : new Error(String(error)));
         }).finally(() => {
           rechecking = false;
         });

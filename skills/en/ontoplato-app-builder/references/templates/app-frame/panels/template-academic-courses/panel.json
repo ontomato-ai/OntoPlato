@@ -31,6 +31,10 @@
       "en": {
         "panel.name": "Courses",
         "col.name": "Course"
+      },
+      "zh-CN": {
+        "panel.name": "课程",
+        "col.name": "课程"
       }
     }
   }

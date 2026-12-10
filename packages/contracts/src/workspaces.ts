@@ -9,19 +9,20 @@ export const workspaceNameSchema = z.object({ name: z.string().trim().min(1).max
 export const workspaceFileSchema = z.object({ path: workspacePathSchema, content: z.string(), encoding: z.enum(["utf8", "base64"]) }).strict();
 export const workspaceImportSchema = z.object({ files: z.array(workspaceFileSchema), baseline: z.array(workspaceFileSchema).optional(), message: z.string().trim().min(1).max(200) }).strict();
 export const workspaceRestoreSchema = z.object({ commit: workspaceCommitSchema }).strict();
+export const workspaceUncommittedSchema = z.object({ files: z.array(workspacePathSchema) }).strict();
 export const workspaceReadSchema = z.object({ commit: workspaceCommitSchema.optional() }).strict();
 export const workspaceContentSchema = workspaceReadSchema.extend({ path: workspacePathSchema });
 export const workspaceDiffSchema = z.object({ from: workspaceCommitSchema, to: z.union([workspaceCommitSchema, z.literal("working")]) }).strict();
 export const workspacePageSchema = z.object({ offset: z.coerce.number().int().nonnegative().default(0), limit: z.coerce.number().int().min(1).max(100).default(30) }).strict();
 export const workspaceSchema = z.object({
   id: workspaceIdSchema, name: z.string(), headCommit: workspaceCommitSchema,
-  activeRunId: workspaceIdSchema.nullable(), createdAt: z.string(), updatedAt: z.string(),
+  activeRunCount: z.number().int().nonnegative(), createdAt: z.string(), updatedAt: z.string(),
 }).strict();
 export const workspaceStateBatchRequestSchema = z.object({
   workspaces: z.array(z.object({ id: workspaceIdSchema, owner: z.string().min(1) }).strict()),
 }).strict();
 export const workspaceStateBatchResponseSchema = z.object({
-  states: z.array(workspaceSchema.pick({ id: true, activeRunId: true, updatedAt: true })),
+  states: z.array(workspaceSchema.pick({ id: true, activeRunCount: true, updatedAt: true })),
 }).strict();
 export const workspaceSourceDiffQuerySchema = z.object({
   target: z.union([z.enum(["latest", "working"]), workspaceCommitSchema]),
@@ -40,6 +41,7 @@ export const hostedAppIdSchema = z.string().regex(/^app-[a-zA-Z0-9-]+$/);
 export type WorkspaceFile = z.infer<typeof workspaceFileSchema>;
 export type WorkspaceExport = z.infer<typeof workspaceExportSchema>;
 export type Workspace = z.infer<typeof workspaceSchema>;
+export type WorkspaceUncommitted = z.infer<typeof workspaceUncommittedSchema>;
 export const WORKSPACE_FILE_BYTES = 8 * 1024 * 1024;
 export const WORKSPACE_TOTAL_BYTES = 20 * 1024 * 1024;
 

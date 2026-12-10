@@ -145,12 +145,13 @@ it("saves through the owner's operation, marks the fields the owner refused, and
   const before = reads.filter((read) => read.dataName === "form").length;
   await instance.invoke("form.save");
   await nextTick();
-  // The receipt rereads nothing itself; what it changed reaches the instance through the host's refresh port, once.
-  expect(reads.filter((read) => read.dataName === "form").length).toBe(before);
-  instance.refresh({ objects: [{ objectType: TRIGGER, primaryKey: "t-1" }], objectTypes: [TRIGGER] });
-  await vi.waitFor(() => expect(reads.filter((read) => read.dataName === "form").length).toBe(before + 1));
-  await nextTick();
+  // The form reads what it saved from the owner again before the save is reported; what the save changed also reaches
+  // the instance through the host's refresh port, which reads it once more.
   expect(reads.filter((read) => read.dataName === "form").length).toBe(before + 1);
+  instance.refresh({ objects: [{ objectType: TRIGGER, primaryKey: "t-1" }], objectTypes: [TRIGGER] });
+  await vi.waitFor(() => expect(reads.filter((read) => read.dataName === "form").length).toBe(before + 2));
+  await nextTick();
+  expect(reads.filter((read) => read.dataName === "form").length).toBe(before + 2);
 });
 
 it("runs run-now through the owner's operation for the selected task, and says what the owner said of it", async () => {
@@ -247,6 +248,38 @@ it("keeps what the reader types when the first read of the form is answered afte
   await new Promise((resolve) => setTimeout(resolve, 20));
   expect(formReads).toBe(before);
   expect(input(element, "/note").value).toBe("Typed while the first read was on its way");
+  expect(instance.dirty()).toBe(true);
+});
+
+/*
+ * A write elsewhere that names the form's object type among those that follow it (another task saved, a list's row
+ * deleted) may change what the form shows of its own task — the choices its fields offer, a value derived from the
+ * others. The form reads again while the reader has changed nothing, and leaves an edit in progress as it is.
+ */
+it("reads the form again when a write names its object type, and keeps an unsaved edit when one does", async () => {
+  let name = "t-1";
+  let formReads = 0;
+  const { instance, element } = open((request) => {
+    if (request.operations) return admitted(request);
+    formReads += 1;
+    return ready(form(name));
+  }, { selectedTask: task("t-1") });
+  await vi.waitFor(() => expect(input(element, "/name")?.value).toBe("t-1"));
+
+  name = "t-1 as another write left it";
+  const elsewhere = { objects: [{ objectType: TRIGGER, primaryKey: "t-2" }], objectTypes: [TRIGGER] };
+  instance.refresh(elsewhere);
+  await vi.waitFor(() => expect(input(element, "/name").value).toBe("t-1 as another write left it"));
+
+  const note = input(element, "/note");
+  note.value = "Typed before the write";
+  note.dispatchEvent(new Event("input"));
+  await nextTick();
+  const before = formReads;
+  instance.refresh(elsewhere);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(formReads).toBe(before);
+  expect(input(element, "/note").value).toBe("Typed before the write");
   expect(instance.dirty()).toBe(true);
 });
 

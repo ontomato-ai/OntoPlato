@@ -1,6 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 import { HttpError } from "../../../utils/errors";
 import { RuntimeClient } from "../../../infrastructure/agent-runtime/client";
 import { assistantService } from "../service";
@@ -25,7 +24,6 @@ const now = new Date("2026-11-25T00:00:00Z");
 let persisted: SessionRow | undefined;
 let sessionRuntime: RuntimeClient;
 
-configureI18n({ defaultLocale: "en", appTextLocale: "en", languageSwitchEnabled: false, packs: { en: { messages: en, ...enLocaleMeta } } });
 
 beforeEach(() => {
   vi.restoreAllMocks();
@@ -46,7 +44,7 @@ beforeEach(() => {
     throw new Error(sql);
   });
   vi.spyOn(RuntimeClient.prototype, "request").mockResolvedValue({
-    id: workspaceId, name: "App workspace", activeRunId: null, headCommit: "a".repeat(40),
+    id: workspaceId, name: "App workspace", activeRunCount: 0, headCommit: "a".repeat(40),
     createdAt: now.toISOString(), updatedAt: now.toISOString(),
   });
   const recordRuntime = (client: RuntimeClient) => { sessionRuntime = client; };

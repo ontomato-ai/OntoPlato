@@ -11,13 +11,14 @@ import {
   type inspectPanelOperationImpactRequestSchema,
   type CreatePanelHumanOperationIntentRequest,
   type PanelHumanOperationConfirmation, type PanelHumanOperationDispatchResponse, type PanelHumanOperationIntent,
-  type PanelHumanOperationPreparation,
+  type PanelHumanOperationPreparation, type PanelQuestionDispatchResponse,
   type PanelAgentRunRef, type PanelOperationIntent, type PanelOperationRef, type ReadPanelOperationRequest,
   type PanelCandidateOperationRef, type PanelCandidateOperationSource, type RegisteredPanelOperationRef,
   type PanelUseRef, type BatchItemOperationOutcome, type PanelOperationOutcome, type StoredPanelOperationIntent,
 } from "@ontomato/contracts/panel-agent";
 import { hasPanelSecretInput, normalizePanelSecretPointer, panelSchemaSecretPaths, panelSecretPathsOverlap, panelSecretValuePresent, restorePanelSecrets, splitPanelSecrets } from "@ontomato/contracts/panel-secrets";
 import { panelOperationImpactSchema } from "@ontomato/contracts/panel-operations";
+import { runtimeJsonValueSchema, type RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import { panelFormDescriptionSchema, type PanelFormField } from "@ontomato/contracts/panel-projection";
 import { EXECUTE_OBJECT_ACTION } from "@ontomato/contracts/platform-object-types";
 import {
@@ -26,6 +27,7 @@ import {
 } from "@ontomato/contracts/panel-upload";
 import type { PanelObjectIdentity, PanelOperationCall } from "@ontomato/contracts/panel-manifest";
 import { RuntimeClient } from "../../infrastructure/agent-runtime/client";
+import { createLogger } from "../../logging/logger";
 import { HttpError } from "../../utils/errors";
 import { tForLocale } from "../../i18n";
 import { requireFormFieldNames } from "../../utils/form-field-names";
@@ -50,6 +52,43 @@ import { operationHost } from "./operation-host";
 import { panelOperationStore as store } from "./operation-store";
 import { panelUploadStore as uploads } from "./upload-store";
 import { panelSecretStore } from "./secret-store";
+
+const logger = createLogger("panel-operations");
+const SETTLED_CONFIRMATION_CODES = new Set([
+  "COMPLETED_IN_DRAWER",
+  "USER_CANCELLED",
+  "PAGE_VALUES_CHANGED",
+  "ALREADY_DISPATCHED",
+]);
+
+function settledQuestionMessage(locale: string | undefined, reason: { code: string; message: string }): string {
+  switch (reason.code) {
+    case "COMPLETED_IN_DRAWER":
+      return tForLocale(locale, "panels.confirmation.completedInDrawer");
+    case "USER_CANCELLED":
+      return tForLocale(locale, "panels.confirmation.cancelled");
+    case "PAGE_VALUES_CHANGED":
+      return tForLocale(locale, "panels.confirmation.valuesChanged");
+    case "ALREADY_DISPATCHED":
+      return tForLocale(locale, "panels.confirmation.alreadyExecuted");
+    default:
+      return reason.message;
+  }
+}
+
+async function postSessionNotice(
+  owner: AssistantOwner,
+  sessionId: string,
+  questionId: string,
+  content: string,
+): Promise<void> {
+  await new RuntimeClient(owner.domainId, undefined, owner.userId).request(
+    `/v1/channel/sessions/${encodeURIComponent(sessionId)}/notices`,
+    "POST",
+    { content, replyTo: questionId },
+    randomUUID(),
+  );
+}
 
 async function requireAgentPanelUse(owner: AssistantOwner, credentials: AssistantCredentials,
   ref: PanelUseRef & Pick<RegisteredPanelOperationRef, "root">) {
@@ -413,9 +452,12 @@ function concreteCalls(invocation: CheckedInvocation): readonly PanelOperationCa
   return "calls" in invocation ? invocation.calls : [invocation.call];
 }
 
+/** What the owner says the calls affect, apart from the facts it decided that on. */
 async function ownerImpact(inspector: PanelImpactInspector, host: PanelOperationHost, calls: readonly PanelOperationCall[]) {
-  const impact = await inspector.inspect(host, calls);
-  return impact && panelOperationImpactSchema.parse(impact);
+  const inspected = await inspector.inspect(host, calls);
+  if (!inspected) return null;
+  const { basis, ...impact } = inspected;
+  return { impact: panelOperationImpactSchema.parse(impact), basis: basis === undefined ? undefined : runtimeJsonValueSchema.parse(basis) };
 }
 
 /**
@@ -504,7 +546,7 @@ export async function inspectPanelOperationImpact(owner: AssistantOwner, credent
     await withStagedFiles(owner, input, current.descriptor.uploads, confirmationInvocation(
       validateInvocation(handler, concrete, fixedTarget), redactInvocation(concrete, current).redacted,
     ), credentials.locale);
-  const impact = staged && await ownerImpact(handler.inspectImpact!, operationHost({ owner, credentials }), concreteCalls(staged.invocation));
+  const impact = staged && (await ownerImpact(handler.inspectImpact!, operationHost({ owner, credentials }), concreteCalls(staged.invocation)))?.impact;
   if (!impact) throw new HttpError(422, "The owner has no impact description for this operation", "OPERATION_IMPACT_UNAVAILABLE");
   return impact;
 }
@@ -547,16 +589,22 @@ export async function projectPanelOperationIntent(
   return { ...record.intent, outcome: await presentOutcome(record.intent, owner, credentials) };
 }
 
+/** The confirmation to show and, for a single call, the owner facts it was decided on, kept for its execution. */
 async function humanConfirmation(
   handler: PanelWriteServerOperation, host: PanelOperationHost, invocation: CheckedInvocation, stagedUploads?: readonly PanelUploadFile[],
-): Promise<PanelHumanOperationConfirmation> {
+): Promise<{ confirmation: PanelHumanOperationConfirmation; basis?: RuntimeJsonValue }> {
   if ("call" in invocation) {
     // A call whose owner finds nothing to confirm goes ahead; an inspected upload also names the files it hands over.
     const details = handler.inspectImpact && await ownerImpact(handler.inspectImpact, host, [invocation.call]);
     const confirmationUploads = stagedUploads?.length
       ? [stagedUploads[0]!, ...stagedUploads.slice(1)] as [PanelUploadFile, ...PanelUploadFile[]]
       : undefined;
-    return details ? { kind: "impact", impact: details, ...(confirmationUploads && { uploads: confirmationUploads }) } : { kind: "none" };
+    return details
+      ? {
+          confirmation: { kind: "impact", impact: details.impact, ...(confirmationUploads && { uploads: confirmationUploads }) },
+          ...(details.basis !== undefined && { basis: details.basis }),
+        }
+      : { confirmation: { kind: "none" } };
   }
   const { executable } = await partitionBatch(host, invocation);
   const skippedCount = invocation.calls.length - executable.length;
@@ -567,16 +615,16 @@ async function humanConfirmation(
     }))),
     executable.length > 0 && handler.inspectImpact && ownerImpact(handler.inspectImpact, host, executable),
   ]);
-  return {
+  return { confirmation: {
     kind: "batch",
     targets: { objects, total: executable.length },
-    ...(details && { impact: details }),
+    ...(details && { impact: details.impact }),
     ...(skippedCount > 0 && {
       skippedSummary: tForLocale(host.locale, "panels.confirmation.skipped", {
         count: new Intl.NumberFormat(host.locale).format(skippedCount),
       }),
     }),
-  };
+  } };
 }
 
 export async function prepareHumanPanelOperation(owner: AssistantOwner, credentials: AssistantCredentials,
@@ -597,22 +645,26 @@ export async function prepareHumanPanelOperation(owner: AssistantOwner, credenti
     }
     const { run, channel, root } = await requireActivePageRun(owner, input.agentRun);
     const runPreview = channel.authority.executionKind === "preview";
-    if (runPreview && !isLivePresentationEligibleRun({ host: "workbench", owner, runId: run.id, sessionId: run.sessionId, channel }))
+    if (runPreview && !isLivePresentationEligibleRun({ host: "workbench", owner, sessionId: run.sessionId, channel }))
       throw new HttpError(422, PREVIEW_WRITE_MESSAGE, PREVIEW_WRITE_FORBIDDEN);
     // The operation is the preview's when either the run it is for or the trusted request preparing it is one: whoever
     // confirms it later, the write it executes reaches its entry as the preview.
     const { current, location } = await resolveOperationForPreparation(owner, credentials, input);
     const preview = "candidate" in location || runPreview || credentials.executionKind === "preview";
     refuseAgentUpload(current.descriptor.uploads, credentials.locale);
-    const concrete = materializeWriteInvocation(input, current);
+    const host = operationHost({ owner, credentials: "candidate" in location ? asPreview(credentials) : credentials });
+    let concrete = materializeWriteInvocation(input, current);
+    if ("call" in concrete && current.handler.prepareCall) {
+      validateInvocation(current.handler, concrete, current.fixedTarget);
+      concrete = { call: await current.handler.prepareCall(host, concrete.call, { agentRun: input.agentRun }) };
+    }
     const secrets = redactInvocation(concrete, current, input.secretFields);
     if (!(current.isFormSave && "call" in concrete) &&
         secrets.secrets.some(values => [...values.values()].some(panelSecretValuePresent))) {
       requireHumanSecretInput(credentials.locale);
     }
     const prepared = confirmationInvocation(validateInvocation(current.handler, concrete, current.fixedTarget), secrets.redacted);
-    const host = operationHost({ owner, credentials: "candidate" in location ? asPreview(credentials) : credentials });
-    const confirmation = await humanConfirmation(current.handler, host, prepared);
+    const { confirmation, basis } = await humanConfirmation(current.handler, host, prepared);
     const settings = await store.settings(owner, root);
     const autoMode = !preview && !settings.confirmBeforeExecute;
     const questionId = autoMode ? null : randomUUID();
@@ -626,12 +678,19 @@ export async function prepareHumanPanelOperation(owner: AssistantOwner, credenti
       const targets = confirmation.kind === "batch" && (!impact || confirmation.skippedSummary)
         ? confirmation.targets
         : impact;
-      const target = targets
-        ? namedTargets(targets.objects.map((object) => object.label), targets.total, credentials.locale)
-        : await confirmationTarget(current.handler, host, prepared, current.operation.label);
+      const described = "call" in prepared && current.handler.describeConfirmation
+        ? await current.handler.describeConfirmation(host, prepared.call)
+        : null;
+      const target = described?.target
+        ?? (targets
+          ? namedTargets(targets.objects.map((object) => object.label), targets.total, credentials.locale)
+          : await confirmationTarget(current.handler, host, prepared, current.operation.label));
+      // The conversation shows no checkbox: the option runs with its starting value, said in the question.
+      const option = confirmation.kind === "impact" ? confirmation.impact.option : undefined;
       const impactSummary = [
-        impact?.summary ?? await confirmationInputSummary(owner, credentials, current, prepared),
+        described?.summary ?? impact?.summary ?? await confirmationInputSummary(owner, credentials, current, prepared),
         confirmation.kind === "batch" ? confirmation.skippedSummary : undefined,
+        option && tForLocale(credentials.locale, option.checked ? "panels.confirmation.optionChecked" : "panels.confirmation.optionUnchecked", { label: option.label }),
       ].filter(Boolean).join("\n");
       questionPrompt = await panelConfirmation(credentials, {
         operation: current.operation.label,
@@ -661,6 +720,7 @@ export async function prepareHumanPanelOperation(owner: AssistantOwner, credenti
       ...secrets.redacted,
       ...(secrets.paths.length && { redactedSecretFields: secrets.paths }),
       confirmation,
+      ...(basis !== undefined && { basis }),
       dispatched: false,
       outcome: null,
     };
@@ -689,7 +749,7 @@ export async function prepareHumanPanelOperation(owner: AssistantOwner, credenti
   const prepared = confirmationInvocation(validateInvocation(current.handler, concrete, current.fixedTarget), secrets.redacted);
   const staged = await withStagedFiles(owner, input, current.descriptor.uploads, prepared, credentials.locale);
   const confirmationCredentials = "candidate" in location ? asPreview(credentials) : credentials;
-  const confirmation = await humanConfirmation(
+  const { confirmation, basis } = await humanConfirmation(
     current.handler,
     operationHost({ owner, credentials: confirmationCredentials }),
     staged.invocation,
@@ -706,6 +766,7 @@ export async function prepareHumanPanelOperation(owner: AssistantOwner, credenti
     ...secrets.redacted,
     ...(secrets.paths.length && { redactedSecretFields: secrets.paths }),
     confirmation,
+    ...(basis !== undefined && { basis }),
     dispatched: false,
     outcome: null,
   };
@@ -717,15 +778,50 @@ const pendingLocalConfirmations = new Map<string, {
   readonly domainId: string;
   readonly userId: string;
   readonly intentId: string;
+  readonly sessionId?: string;
   readonly createdAt: number;
+}>();
+const settledLocalConfirmations = new Map<string, {
+  readonly domainId: string;
+  readonly userId: string;
+  readonly intentId: string;
+  readonly code: string;
+  readonly message: string;
 }>();
 const MAX_PENDING_LOCAL_CONFIRMATIONS = 1000;
 
-export function registerPendingLocalConfirmation(owner: AssistantOwner, questionId: string, intentId: string): void {
+function recordSettledLocalConfirmation(
+  owner: AssistantOwner,
+  questionId: string,
+  intentId: string,
+  code: string,
+  message: string,
+): void {
+  settledLocalConfirmations.set(questionId, {
+    domainId: owner.domainId,
+    userId: owner.userId,
+    intentId,
+    code,
+    message,
+  });
+  while (settledLocalConfirmations.size > MAX_PENDING_LOCAL_CONFIRMATIONS) {
+    const oldest = settledLocalConfirmations.keys().next().value;
+    if (oldest === undefined) break;
+    settledLocalConfirmations.delete(oldest);
+  }
+}
+
+export function registerPendingLocalConfirmation(
+  owner: AssistantOwner,
+  questionId: string,
+  intentId: string,
+  sessionId?: string,
+): void {
   pendingLocalConfirmations.set(questionId, {
     domainId: owner.domainId,
     userId: owner.userId,
     intentId,
+    ...(sessionId ? { sessionId } : {}),
     createdAt: Date.now(),
   });
   while (pendingLocalConfirmations.size > MAX_PENDING_LOCAL_CONFIRMATIONS) {
@@ -755,24 +851,205 @@ export async function cancelHumanPanelOperation(owner: AssistantOwner, id: strin
   return { intentId: id, cancelled };
 }
 
-export async function cancelPendingAgentPageQuestion(owner: AssistantOwner, questionId: string, reason: { code: string; message: string }) {
-  const cancelled = await store.cancelPendingAgentPageQuestion(owner, questionId, reason);
-  if (cancelled) return { stale: true as const, intentId: cancelled.intentId };
+export async function findSettledAgentPageQuestionMessage(
+  owner: AssistantOwner,
+  locale: string | undefined,
+  questionId: string,
+): Promise<{ readonly code: string; readonly message: string } | null> {
+  const record = await store.findAgentPageQuestion?.(owner, questionId);
+  if (record?.kind === "current") {
+    if (record.intent.invalidated) {
+      return {
+        code: record.intent.invalidated.code,
+        message: settledQuestionMessage(locale, record.intent.invalidated),
+      };
+    }
+    if (record.intent.dispatched) {
+      return {
+        code: "ALREADY_DISPATCHED",
+        message: tForLocale(locale, "panels.confirmation.alreadyExecuted"),
+      };
+    }
+  }
+  if (record?.kind === "confirmation-expired") {
+    return {
+      code: PANEL_CONFIRMATION_EXPIRED,
+      message: tForLocale(locale, "panels.confirmation.cancelled"),
+    };
+  }
+  const settledLocal = settledLocalConfirmations.get(questionId);
+  if (settledLocal && settledLocal.domainId === owner.domainId && settledLocal.userId === owner.userId) {
+    return {
+      code: settledLocal.code,
+      message: settledQuestionMessage(locale, settledLocal),
+    };
+  }
+  return null;
+}
+
+export async function dispatchPendingAgentPageQuestion(
+  owner: AssistantOwner,
+  credentials: AssistantCredentials,
+  questionId: string,
+): Promise<PanelQuestionDispatchResponse> {
+  const record = await store.findAgentPageQuestion?.(owner, questionId);
+  if (!record) {
+    const settledLocal = settledLocalConfirmations.get(questionId);
+    if (settledLocal && settledLocal.domainId === owner.domainId && settledLocal.userId === owner.userId) {
+      return {
+        kind: "already-settled",
+        intentId: settledLocal.intentId,
+        code: settledLocal.code,
+        message: settledQuestionMessage(credentials.locale, settledLocal),
+      };
+    }
+    return { kind: "not-panel-operation" };
+  }
+  if (record.kind === "confirmation-expired") {
+    return {
+      kind: "already-settled",
+      intentId: record.intentId,
+      code: PANEL_CONFIRMATION_EXPIRED,
+      message: tForLocale(credentials.locale, "panels.confirmation.cancelled"),
+    };
+  }
+  if (record.kind !== "current") {
+    return { kind: "not-panel-operation" };
+  }
+  const { intent } = record;
+  if (intent.invalidated) {
+    return {
+      kind: "already-settled",
+      intentId: intent.intentId,
+      code: intent.invalidated.code,
+      message: settledQuestionMessage(credentials.locale, intent.invalidated),
+    };
+  }
+  if (intent.dispatched) {
+    return {
+      kind: "already-settled",
+      intentId: intent.intentId,
+      code: "ALREADY_DISPATCHED",
+      message: tForLocale(credentials.locale, "panels.confirmation.alreadyExecuted"),
+    };
+  }
+  const response = await dispatchHumanPanelOperation(
+    owner,
+    credentials,
+    intent.intentId,
+    "candidate" in intent ? intent.candidate.ref.source : undefined,
+  );
+  if (response.kind === "not-dispatched" && SETTLED_CONFIRMATION_CODES.has(response.code)) {
+    return {
+      kind: "already-settled",
+      intentId: response.intentId,
+      code: response.code,
+      message: settledQuestionMessage(credentials.locale, { code: response.code, message: response.message }),
+    };
+  }
+  return { kind: "dispatched", response };
+}
+
+export async function cancelPendingAgentPageQuestion(
+  owner: AssistantOwner,
+  credentials: AssistantCredentials,
+  questionId: string,
+  reason: { code: string; message: string },
+) {
+  const normalizedReason = reason.code === "PAGE_VALUES_CHANGED"
+    ? { code: reason.code, message: tForLocale(credentials.locale, "panels.confirmation.valuesChanged") }
+    : reason.code === "USER_CANCELLED"
+      ? { code: reason.code, message: tForLocale(credentials.locale, "panels.confirmation.cancelled") }
+      : reason;
+  const cancelled = await store.cancelPendingAgentPageQuestion(owner, questionId, normalizedReason);
+  if (cancelled) {
+    if (normalizedReason.code === "PAGE_VALUES_CHANGED") {
+      if (cancelled.intent?.source.kind === "agent-page") {
+        const targetSessionId = cancelled.intent.source.rootSession?.sessionId ?? cancelled.intent.source.sessionId;
+        await postSessionNotice(owner, targetSessionId, questionId, normalizedReason.message);
+      }
+      return {
+        kind: "settled-notice" as const,
+        stale: true as const,
+        intentId: cancelled.intentId,
+        code: normalizedReason.code,
+        message: normalizedReason.message,
+      };
+    }
+    if (normalizedReason.code === "USER_CANCELLED") {
+      return {
+        kind: "cancelled" as const,
+        stale: true as const,
+        intentId: cancelled.intentId,
+        code: normalizedReason.code,
+        message: normalizedReason.message,
+      };
+    }
+    return { stale: true as const, intentId: cancelled.intentId };
+  }
   const local = pendingLocalConfirmations.get(questionId);
   if (local && local.domainId === owner.domainId && local.userId === owner.userId) {
     pendingLocalConfirmations.delete(questionId);
+    recordSettledLocalConfirmation(owner, questionId, local.intentId, normalizedReason.code, normalizedReason.message);
+    if (normalizedReason.code === "PAGE_VALUES_CHANGED") {
+      if (local.sessionId) {
+        await postSessionNotice(owner, local.sessionId, questionId, normalizedReason.message);
+      }
+      return {
+        kind: "settled-notice" as const,
+        stale: true as const,
+        intentId: local.intentId,
+        code: normalizedReason.code,
+        message: normalizedReason.message,
+      };
+    }
+    if (normalizedReason.code === "USER_CANCELLED") {
+      return {
+        kind: "cancelled" as const,
+        stale: true as const,
+        intentId: local.intentId,
+        code: normalizedReason.code,
+        message: normalizedReason.message,
+      };
+    }
     return { stale: true as const, intentId: local.intentId };
+  }
+  const existing = await store.findAgentPageQuestion?.(owner, questionId);
+  if (existing?.kind === "current" && (existing.intent.invalidated || existing.intent.dispatched)) {
+    const code = existing.intent.invalidated?.code ?? "ALREADY_DISPATCHED";
+    const message = existing.intent.invalidated
+      ? settledQuestionMessage(credentials.locale, existing.intent.invalidated)
+      : tForLocale(credentials.locale, "panels.confirmation.alreadyExecuted");
+    return { kind: "already-settled" as const, stale: true as const, intentId: existing.intent.intentId, code, message };
+  }
+  const settledLocal = settledLocalConfirmations.get(questionId);
+  if (settledLocal && settledLocal.domainId === owner.domainId && settledLocal.userId === owner.userId) {
+    return {
+      kind: "already-settled" as const,
+      stale: true as const,
+      intentId: settledLocal.intentId,
+      code: settledLocal.code,
+      message: settledQuestionMessage(credentials.locale, settledLocal),
+    };
   }
   return { stale: false as const };
 }
 
+/** The answer to a single call's confirmation option: the person's, or the option's starting value when none was given. */
+function confirmedOption(confirmation: PanelHumanOperationConfirmation, answer: boolean | undefined) {
+  const option = confirmation.kind === "impact" ? confirmation.impact.option : undefined;
+  if (!option && answer !== undefined) throw new HttpError(400, "This confirmation offers no option", "INVALID_REQUEST");
+  return option && (answer ?? option.checked);
+}
+
 export async function dispatchHumanPanelOperation(
-  owner: AssistantOwner, credentials: AssistantCredentials, id: string, source?: PanelCandidateOperationSource,
+  owner: AssistantOwner, credentials: AssistantCredentials, id: string, source?: PanelCandidateOperationSource, optionAnswer?: boolean,
 ): Promise<PanelHumanOperationDispatchResponse> {
   const record = await store.get(owner, id);
   if (record.kind !== "current")
     throw new HttpError(403, "This intent was not prepared for human dispatch", "FORBIDDEN");
   const { intent } = record;
+  const option = confirmedOption(intent.confirmation, optionAnswer);
   const ref = "candidate" in intent
     ? intent.candidate.ref
     : { ...intent.use, root: intent.root, operationId: intent.operation.id, memberPath: intent.operation.memberPath };
@@ -810,8 +1087,33 @@ export async function dispatchHumanPanelOperation(
   // does not lift the preview's refusal at the entry it reaches.
   const executor = "candidate" in intent || intent.source.executionKind === "preview" ? asPreview(credentials) : credentials;
   const host = operationHost({ owner, credentials: executor }, view);
-  const result = await claimAndExecutePanel(owner, host, claimedIntent, current.handler, staged.invocation);
+  const result = await claimAndExecutePanel(owner, host, claimedIntent, current.handler, staged.invocation, option);
   const outcome = result?.persistedOutcome;
+  if (outcome?.kind === "success" && "call" in staged.invocation && current.handler.supersedesPending) {
+    const rule = current.handler.supersedesPending(host, staged.invocation.call, outcome, intent.source);
+    if (rule) {
+      const settled = await store.invalidatePendingMatchingIntents(
+        owner,
+        id,
+        { handlerRef: rule.handlerRef, matchInputValues: rule.matchInputValues },
+        { code: rule.code, message: rule.message },
+      );
+      for (const superseded of settled) {
+        if (superseded.source.kind !== "agent-page" || !superseded.source.questionId) continue;
+        const targetSessionId = superseded.source.rootSession?.sessionId ?? superseded.source.sessionId;
+        try {
+          await postSessionNotice(owner, targetSessionId, superseded.source.questionId, rule.message);
+        } catch (error) {
+          logger.warn("Failed to post display-only session notice for superseded confirmation", {
+            intentId: superseded.intentId,
+            questionId: superseded.source.questionId,
+            sessionId: targetSessionId,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
+      }
+    }
+  }
   if (outcome?.kind === "success" && intent.panelId !== null &&
     intent.source.kind === "agent-page" && intent.source.rootSession && "call" in staged.invocation) {
     const { target: preparedTarget } = staged.invocation;
@@ -1011,7 +1313,7 @@ function redactSavedFormFields(outcome: SinglePanelOperationOutcome, paths: read
 }
 
 async function claimAndExecutePanel(owner: AssistantOwner, host: PanelOperationHost, intent: PanelOperationIntent,
-  handler: PanelWriteServerOperation, prepared: CheckedInvocation,
+  handler: PanelWriteServerOperation, prepared: CheckedInvocation, option?: boolean,
 ) {
   // The name the owner's completion sentence gives, read while the target is still there; a target that cannot be read
   // fails here, before anything is claimed or written.
@@ -1025,7 +1327,7 @@ async function claimAndExecutePanel(owner: AssistantOwner, host: PanelOperationH
     if ("calls" in prepared) {
       outcome = await executeAvailableBatch(host, prepared, id);
     } else {
-      outcome = await executeOwner(handler, host, prepared.target, prepared.call.input, id);
+      outcome = await executeOwner(handler, host, prepared.target, prepared.call.input, id, intent.basis, option);
       if (handler.kind === "form.save" && intent.redactedSecretFields?.length) {
         outcome = redactSavedFormFields(outcome, intent.redactedSecretFields.filter(path => path.startsWith("/values/")));
       }
@@ -1060,10 +1362,14 @@ function writtenObjects(outcome: BatchItemOperationOutcome, targets: readonly Pa
 }
 /** The checked target was parsed by this handler's own target schema, so it is the one its `execute` takes. */
 function executeOwner(handler: PanelWriteServerOperation, host: PanelOperationHost, target: PanelOperationTarget | null,
-  input: Record<string, unknown>, intentId: string,
+  input: Record<string, unknown>, intentId: string, basis: RuntimeJsonValue | undefined, option?: boolean,
 ): Promise<SinglePanelOperationOutcome> {
-  const execute = handler.execute as (host: PanelOperationHost, target: PanelOperationTarget | null, input: Record<string, unknown>, intentId: string) => Promise<SinglePanelOperationOutcome>;
-  return execute.call(handler, host, target, input, intentId);
+  const execute = handler.execute as (host: PanelOperationHost, target: PanelOperationTarget | null, input: Record<string, unknown>, intentId: string, basis?: RuntimeJsonValue, option?: boolean) => Promise<SinglePanelOperationOutcome>;
+  // Only an owner that gave a basis or an option when confirming gets them back.
+  if (option !== undefined) return execute.call(handler, host, target, input, intentId, basis, option);
+  return basis === undefined
+    ? execute.call(handler, host, target, input, intentId)
+    : execute.call(handler, host, target, input, intentId, basis);
 }
 /** Exact human owner, independent of readable/admin access and of any old run's liveness. */
 export async function ownPanelSettings(owner: AssistantOwner, root: AgentSessionRef) {

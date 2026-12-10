@@ -118,9 +118,13 @@ export function createDeferredConfirmation(input: {
   readonly questionId: string;
   readonly operationId: string;
   readonly label: string;
+  readonly localOnly?: boolean;
   readonly staleCode?: string;
   readonly isStillValid: () => SubmissionCheckResult;
+  readonly isEntryMounted?: () => boolean;
+  readonly hasLiveValueChanged?: () => boolean;
   readonly cancel: (reason: { readonly code: string; readonly message: string }) => Promise<void>;
+  readonly release?: () => void;
   readonly dispatchVerified: () => Promise<PageActionConfirmedDispatchResult>;
 }): PendingPageActionConfirmation {
   return {
@@ -128,7 +132,11 @@ export function createDeferredConfirmation(input: {
     questionId: input.questionId,
     operationId: input.operationId,
     label: input.label,
+    ...(input.localOnly ? { localOnly: true } : {}),
     isStillValid: input.isStillValid,
+    ...(input.isEntryMounted ? { isEntryMounted: input.isEntryMounted } : {}),
+    ...(input.hasLiveValueChanged ? { hasLiveValueChanged: input.hasLiveValueChanged } : {}),
+    ...(input.release ? { release: input.release } : {}),
     async dispatch(): Promise<PageActionConfirmedDispatchResult> {
       const check = input.isStillValid();
       if (!check.ok) {

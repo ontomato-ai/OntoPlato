@@ -217,7 +217,7 @@ JDBC URL 不要带 `serverTimezone=Asia/Shanghai` 这类地区化参数。
 
 `get-ontomap` 调用 `GET /api/data-query/admin/getSchema`；`set-ontomap` 调用 `POST /api/data-query/admin/setSchema`，请求体即完整 ontomap 对象，**整份替换**该域的 ontomap（不与旧值合并）。
 
-> **回读规范化说明**：`get-ontomap` 返回服务端规范化后的对象——显式提交的关系 `"type": "fk"` 在回读时可能省略（按 `fromField`/`toField` 推断为 `fk`），每个类对象还会带回服务端字段（如 `classToCard: null`、`instanceToCard: null`）。核对写入是否生效时，以语义与字段结构等价为准，而非原始 JSON 字符串逐字相等。
+> **回读说明**：`get-ontomap` 返回服务端规范化后的对象，关系上实际存在的 `type`、`linkTable`、`linkTableFromField`、`linkTableToField` 会原样回读；每个类对象可能带回服务端字段（如 `classToCard: null`、`instanceToCard: null`）。核对写入是否生效时，以语义与字段结构等价为准，而非原始 JSON 字符串逐字相等；编辑时须保留回读到的关系字段。
 
 | 字段 | 写法与语义 |
 | --- | --- |
@@ -232,7 +232,7 @@ JDBC URL 不要带 `serverTimezone=Asia/Shanghai` 这类地区化参数。
 | 属性的 `desc` | 模型读取的字段说明，用业务语言写清含义、单位和枚举取值。 |
 | 属性的 `options` | 可选值清单，仅用于 `varchar`/`text` 和数值属性，格式 `[{"value": …, "label": …, "tone": …}]`。`value` 必填、属性内唯一且类型与属性一致；`label` 为替代显示名；`tone` 取 `default`、`info`、`success`、`warning`、`danger` 之一。仅影响展示，不参与数据校验；无可选值时省略该键。 |
 | `type` | 取 `varchar`、`text`、`int`、`long`、`double`、`date`、`timestamp`、`vector` 之一，按真实列映射选取。`vector` 存 JSON 数组形式的资源引用文本（含 `path`、`text` 与可选 `name`），不按等值/范围比较。 |
-| `bizzKey` | 在 DSL 查询漏选该列时，`true` 会自动补入结果（取数员生成的 SQL 不读此标志）。需要保留的关键业务列设 `true`，其余设 `false`。 |
+| `bizzKey` | 类的显示字段（业务键）：建类时通过 `set-ontomap`（或本体管理界面属性上的「业务键」）把一个让人认得出该对象的属性（如姓名、名称、单号）设为 `true`（拿不准就问用户）；没配时，界面上对象一律显示主键。DSL 查询漏选该列时 `true` 也会自动补入结果（取数员生成的 SQL 不读此标志），其余属性设 `false`。 |
 | `enable` | `true` 才纳入 schema 文本与 SQL，`false` 隐藏该列；缺省按启用处理，建议显式写 `true`。 |
 | `primaryKey` | 每个类**恰好一个** `true`，且必须满足 `enable: true`、`type: "varchar"`，否则保存失败。类型声明不转换底层数据；源键不是字符型时需先用获准的数据工具建立兼容映射（如视图或字符串主键列）。 |
 | 关系的 key | 关系类型标识符（字母、数字、`_`），按 `来源类_动词_目标类` 写成主谓宾短语（如 `emp_belongs_to_dept`），不要只拼两端类名（`emp_dept`）。模型将其复制进 DSL，真实语义由 `desc` 承载。 |

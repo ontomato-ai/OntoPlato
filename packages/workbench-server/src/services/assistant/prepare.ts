@@ -15,7 +15,6 @@ import {executionCallerCredentials} from "./execution";
 import { resolveLocale } from "../../i18n";
 import { recentUserMessages } from "./user-quotes";
 import { OntologyRetrievalClient } from "./ontology-retrieval";
-import { getQueryTimeoutMs } from "../../config/query-settings";
 import { agentVisibilityPrompt, type AgentVisibilityReader } from "../agent-host/visibility";
 import { createLogger } from "../../logging/logger";
 
@@ -57,7 +56,7 @@ export async function prepareAnalystRun({ a, session, turn, input, inputId, onto
   const userMessages=retrieval?recentUserMessages((await client.session(sessionId)).messages,inputId):[];
   if (retrieval) mark("session-context");
   const opened=await new OntologyRetrievalClient(owner,id).open({classNames:turn.class_names,continuationIds:[...continuationIds].sort(),
-    deadlineAt:new Date(new Date(turn.created_at).getTime()+getQueryTimeoutMs()).toISOString(),recentUserMessages:userMessages,executionUserId},credentials);
+    recentUserMessages:userMessages,executionUserId},credentials);
   await assistantStore.recordRetrievalScope(id,owner,opened.id);
   mark("retrieval-scope");
   turn.retrieval_scope_id=opened.id;
@@ -76,6 +75,7 @@ export async function prepareAnalystRun({ a, session, turn, input, inputId, onto
     : "";
   // Runtime keeps the exact system prompt in the persisted run definition.
   const instructions = effectiveSystemPrompt(a, resolveLocale(credentials.locale))
+    + "\n\nWhen document knowledge tools are available, use them for questions about uploaded documents, regulations, procedures, or an object's linked knowledge. Discover the readable knowledge spaces first; for object questions resolve the type and object ID instead of guessing. For a document knowledge audit, call inspect_knowledge_health in the selected space and report findings within the returned scope. Every factual summary of document evidence must include a clickable Markdown citation copied from the tool's citation field (or the exact source_url), with its page or section. Do not replace links with plain document names or say 'click below' without supplying links. Distinguish document claims from verified business facts. Counts, absence claims, and grouping must be supported by the returned scope and rows; a top-k search is not an exhaustive inventory. Use document titles already returned by search/object knowledge instead of reading each document again. If no evidence is returned, state that limitation."
     + (retrieval ? "\n\nInitial ontology context:\n" + ontologyContext : "")
     + dataScopeContext + externalContext + pageContext;
   const artifactInstructions = [
@@ -88,7 +88,6 @@ export async function prepareAnalystRun({ a, session, turn, input, inputId, onto
       governance: governanceBusinessCallback(
         session.id,
         id,
-        new Date(turn.created_at).getTime() + getQueryTimeoutMs(),
         credentials,
       ),
     }),

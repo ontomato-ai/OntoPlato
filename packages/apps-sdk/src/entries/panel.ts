@@ -4,6 +4,7 @@
 export { panelManifestSchema, definePanel, panelOperationId } from "@ontomato/contracts/panel-manifest";
 /** Build a panel address with flat named query parameters (e.g. `panelAddress("/ontology/objects", { selected: id })`). */
 export { panelAddress } from "@ontomato/contracts/panel-host";
+export { copyText } from "@ontomato/foundation-ui/clipboard";
 export type {
   PanelManifest,
   PanelOperation,
@@ -43,6 +44,8 @@ export { applyPanelRequest } from "../panel/instance";
 export { defineComponentMeta } from "../components";
 export type { ComponentCatalogue, ComponentMetadata, ComponentPort, ComponentPorts, ComponentRole } from "../components";
 export type { PanelFormAdapter, PanelFormHandle } from "../panel/forms";
+/** Read a form value at a field's JSON Pointer path, and compare form values as JSON (key order ignored). */
+export { valueAt, jsonValuesEqual } from "../panel/form-values";
 export type { PanelOperationBinding } from "../panel/types";
 export type { PanelProjectionRegistration, ProjectionPorts } from "../panel/ports";
 export type { MemberOperations, MemberOperationsState } from "../panel/member-operations";

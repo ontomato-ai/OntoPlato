@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import type { RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
 import { createPresentationBatchController, createPresentationTools } from "../platform-tools";
 
 const callback = {
@@ -42,6 +43,7 @@ describe("presentation tools schema & same-batch sequential early-stop", () => {
       "expectedFormInstanceId",
       "expectedEntryInstanceId",
       "expectedTarget",
+      "expectedFormRevisions",
       "expectedCheckedKeys",
       "expectedDashboardId",
       "expectedCardId",
@@ -275,6 +277,107 @@ describe("presentation tools schema & same-batch sequential early-stop", () => {
       status: "not_executed",
       reason: "previous_step_failed",
       operation: "remove.delete",
+    });
+  });
+
+  it("stops subsequent batched steps when a filled receipt reports reobserveRequired: true", async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse({
+        status: "filled",
+        reason: "form_updated",
+        member: "form",
+        filledFields: ["/description"],
+        reobserveRequired: true,
+        drift: {
+          reason: "form_modified_externally",
+          forms: ["form"],
+          message: "Form was modified externally. Call observe_display.",
+        },
+        current: samplePageSnapshot,
+      }),
+    );
+    const batch = createPresentationBatchController();
+    const tools = createPresentationTools("r1", callback, batch, fetchMock as unknown as typeof fetch);
+    const fillForm = tools.find((t) => t.declaration.name === "fill_form")!;
+    const pageAction = tools.find((t) => t.declaration.name === "page_action")!;
+    const signal = new AbortController().signal;
+
+    const first = await fillForm.execute({
+      toolCallId: "d1",
+      toolName: "fill_form",
+      args: { values: { "/description": "ok" } },
+      signal,
+    });
+    const second = await pageAction.execute({
+      toolCallId: "d2",
+      toolName: "page_action",
+      args: { operation: "form.save" },
+      signal,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(JSON.parse((first.result.content[0] as { text: string }).text)).toMatchObject({
+      status: "filled",
+      reobserveRequired: true,
+    });
+    expect(JSON.parse((second.result.content[0] as { text: string }).text)).toMatchObject({
+      status: "not_executed",
+      reason: "previous_step_failed",
+      operation: "form.save",
+    });
+  });
+
+  type StopTestCase = {
+    name: "present" | "observe_display" | "fill_form" | "page_action";
+    reason: "not_viewing_session" | "view_unavailable";
+    args: RuntimeJsonObject;
+    body: Record<string, unknown>;
+  };
+
+  it.each<StopTestCase>(
+    (["not_viewing_session", "view_unavailable"] as const).flatMap((reason): StopTestCase[] => [
+      {
+        name: "present",
+        reason,
+        args: { target: "/applications/crm/contacts" },
+        body: { status: "not_opened", reason, current: { known: false, reason } },
+      },
+      {
+        name: "observe_display",
+        reason,
+        args: {},
+        body: { status: "observed", reason, current: { known: false, reason } },
+      },
+      {
+        name: "fill_form",
+        reason,
+        args: { member: "form", values: { "/name": "Alice" } },
+        body: { status: "not_filled", reason, member: "form", current: { known: false, reason } },
+      },
+      {
+        name: "page_action",
+        reason,
+        args: { operation: "form.save" },
+        body: { status: "not_executed", reason, operation: "form.save", current: { known: false, reason } },
+      },
+    ]),
+  )("notifies onNotViewingSession and stops the batch when $name returns $reason", async ({ name, reason, args, body }) => {
+    const fetchMock = vi.fn(async () => jsonResponse(body));
+    const onNotViewingSession = vi.fn();
+    const batch = createPresentationBatchController();
+    const tools = createPresentationTools("r1", callback, batch, fetchMock as unknown as typeof fetch, onNotViewingSession);
+    const tool = tools.find((t) => t.declaration.name === name)!;
+    const observe = tools.find((t) => t.declaration.name === "observe_display")!;
+    const signal = new AbortController().signal;
+
+    await tool.execute({ toolCallId: "n1", toolName: name, args, signal });
+    const followUp = await observe.execute({ toolCallId: "n2", toolName: "observe_display", args: {}, signal });
+
+    expect(onNotViewingSession).toHaveBeenCalledTimes(1);
+    expect(onNotViewingSession).toHaveBeenCalledWith(name, expect.objectContaining({ reason }));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(JSON.parse((followUp.result.content[0] as { text: string }).text)).toMatchObject({
+      status: "observed",
+      reason: "previous_step_failed",
     });
   });
 });

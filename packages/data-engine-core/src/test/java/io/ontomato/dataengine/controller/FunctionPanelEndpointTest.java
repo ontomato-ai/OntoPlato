@@ -15,7 +15,7 @@ import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.service.FormFields;
 import io.ontomato.dataengine.service.FunctionService;
-import io.ontomato.dataengine.service.IdentityService;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.OwnerFieldRefusal;
@@ -39,10 +39,10 @@ class FunctionPanelEndpointTest {
   void setup() {
     User user = mock(User.class);
     when(user.getDomainId()).thenReturn("domain");
-    IdentityService identityService = mock(IdentityService.class);
+    SaTokenIdentityService identityService = mock(SaTokenIdentityService.class);
     when(identityService.getCurrentUser()).thenReturn(user);
     GenericApplicationContext context = new GenericApplicationContext();
-    context.registerBean(IdentityService.class, () -> identityService);
+    context.registerBean(SaTokenIdentityService.class, () -> identityService);
     context.refresh();
     new SpringBeanUtil().setApplicationContext(context);
     ReflectionTestUtils.setField(controller, "definitions", io.ontomato.dataengine.service.authorization.CapabilityDefinitionTestSupport.allowedDefinitions("domain", "user-1"));

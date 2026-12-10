@@ -1,0 +1,275 @@
+{
+  "groups": [
+    {
+      "key": "ontology",
+      "names": {
+        "en": "Ontology",
+        "zh-CN": "本体",
+        "zh-TW": "本體",
+        "ja": "オントロジー",
+        "ar": "الأنطولوجيا",
+        "fr": "Ontologie",
+        "de": "Ontologie",
+        "it": "Ontologia"
+      },
+      "sort": 0
+    },
+    {
+      "key": "knowledge",
+      "names": {
+        "en": "Knowledge",
+        "zh-CN": "知识",
+        "zh-TW": "知識",
+        "ja": "ナレッジ",
+        "ar": "المعرفة",
+        "fr": "Connaissances",
+        "de": "Wissen",
+        "it": "Conoscenza"
+      },
+      "sort": 1
+    }
+  ],
+  "names": {
+    "zh-CN": "本体管理器",
+    "en": "Ontology manager",
+    "ja": "オントロジーマネージャー",
+    "ar": "مدير الأنطولوجيا",
+    "zh-TW": "本體管理器",
+    "fr": "Gestionnaire d'ontologie",
+    "de": "Ontologie-Manager",
+    "it": "Gestore ontologia"
+  },
+  "descriptions": {
+    "ja": "オントロジーをモデリングし、指標・関数・アクション・ワークフロー・スキルを管理",
+    "ar": "نمذجة الأنطولوجيا وإدارة مؤشراتها ودوالها وإجراءاتها وسير عملها ومهاراتها",
+    "zh-TW": "建模本體，管理指標、函式、動作、流程與技能",
+    "fr": "Modélisez l’ontologie et gérez ses mesures, fonctions, actions, workflows et compétences",
+    "de": "Ontologie modellieren und ihre Kennzahlen, Funktionen, Aktionen, Workflows und Skills verwalten",
+    "it": "Modella l’ontologia e gestiscine metriche, funzioni, azioni, workflow e skill"
+  },
+  "panelUses": [
+    {
+      "id": "ontology-members",
+      "pageKey": "ontology-members",
+      "panelId": "builtin-product-governance-members",
+      "path": "/ontology/members",
+      "icon": "users",
+      "groupKey": "governance",
+      "inputs": {
+        "detailPath": { "literal": "/ontology/members/detail" },
+        "roleDetailPath": { "literal": "/ontology/roles/detail" }
+      },
+      "names": {
+        "en": "Members",
+        "zh-CN": "成员",
+        "zh-TW": "成員",
+        "ja": "メンバー",
+        "ar": "الأعضاء",
+        "fr": "Membres",
+        "de": "Mitglieder",
+        "it": "Membri"
+      },
+      "descriptions": {
+        "en": "Manage domain member accounts, roles, and API keys",
+        "zh-CN": "管理本域成员账号、角色与 API Key",
+        "zh-TW": "管理本域成員帳號、角色與 API Key",
+        "ja": "このドメインのメンバーアカウント、ロール、API キーを管理",
+        "ar": "إدارة حسابات أعضاء النطاق والأدوار ومفاتيح API",
+        "fr": "Gérer les comptes des membres du domaine, les rôles et les clés API",
+        "de": "Mitgliedskonten, Rollen und API-Schlüssel der Domäne verwalten",
+        "it": "Gestire gli account dei membri del dominio, i ruoli e le chiavi API"
+      }
+    },
+    {
+      "id": "ontology-member-detail",
+      "names": {
+        "en": "Member detail",
+        "zh-CN": "成员详情",
+        "zh-TW": "成員詳情",
+        "ja": "メンバー詳細",
+        "de": "Mitgliedsdetails",
+        "fr": "Détail du membre",
+        "it": "Dettaglio membro",
+        "ar": "تفاصيل العضو"
+      },
+      "inMenu": false,
+      "pageKey": "ontology-member-detail",
+      "panelId": "builtin-product-governance-member-detail",
+      "path": "/ontology/members/detail",
+      "inputs": {
+        "catalogPath": { "literal": "/ontology/members" },
+        "policiesPath": { "literal": "/ontology/policies" },
+        "policyDetailPath": { "literal": "/ontology/policies/detail" },
+        "roleDetailPath": { "literal": "/ontology/roles/detail" },
+        "organizationPath": { "literal": "/ontology/organization" }
+      }
+    },
+    {
+      "id": "ontology-user-attributes",
+      "pageKey": "ontology-user-attributes",
+      "panelId": "builtin-product-governance-user-attributes",
+      "path": "/ontology/user-attributes",
+      "icon": "tags",
+      "groupKey": "governance",
+      "names": {
+        "en": "User attributes",
+        "zh-CN": "用户属性",
+        "zh-TW": "使用者屬性",
+        "ja": "ユーザー属性",
+        "ar": "سمات المستخدم",
+        "fr": "Attributs utilisateur",
+        "de": "Benutzerattribute",
+        "it": "Attributi utente"
+      },
+      "descriptions": {
+        "en": "Define user attributes derived from an ontology class for permission rules",
+        "zh-CN": "定义从本体类派生、供权限规则引用的用户属性",
+        "zh-TW": "定義從本體類別衍生、供權限規則引用的使用者屬性",
+        "ja": "オントロジークラスから派生し、権限ルールで参照するユーザー属性を定義します",
+        "ar": "تعريف سمات مستخدم مشتقة من فئة أنطولوجيا لقواعد الصلاحيات",
+        "fr": "Définir des attributs utilisateur dérivés d'une classe d'ontologie pour les règles d'autorisation",
+        "de": "Aus einer Ontologieklasse abgeleitete Benutzerattribute für Berechtigungsregeln definieren",
+        "it": "Definisci attributi utente derivati da una classe dell'ontologia per le regole di autorizzazione"
+      }
+    },
+    {
+      "id": "ontology-roles",
+      "pageKey": "ontology-roles",
+      "panelId": "builtin-product-governance-roles",
+      "path": "/ontology/roles",
+      "icon": "user-cog",
+      "groupKey": "governance",
+      "inputs": {
+        "detailPath": { "literal": "/ontology/roles/detail" }
+      },
+      "names": {
+        "en": "Roles",
+        "zh-CN": "角色",
+        "zh-TW": "角色",
+        "ja": "ロール",
+        "ar": "الأدوار",
+        "fr": "Rôles",
+        "de": "Rollen",
+        "it": "Ruoli"
+      },
+      "descriptions": {
+        "en": "Combine permission policies into roles and assign them to members",
+        "zh-CN": "将权限策略组合为角色并分配给成员",
+        "zh-TW": "將權限策略組合為角色並分配給成員",
+        "ja": "権限ポリシーをロールにまとめてメンバーへ割り当てます",
+        "ar": "تجميع سياسات الصلاحيات في أدوار وتعيينها للأعضاء",
+        "fr": "Regrouper les politiques d'autorisation en rôles et les attribuer aux membres",
+        "de": "Berechtigungsrichtlinien zu Rollen bündeln und Mitgliedern zuweisen",
+        "it": "Combina le policy di autorizzazione in ruoli e assegnale ai membri"
+      }
+    },
+    {
+      "id": "ontology-role-detail",
+      "names": {
+        "en": "Role detail",
+        "zh-CN": "角色详情",
+        "zh-TW": "角色詳情",
+        "ja": "ロール詳細",
+        "de": "Rollendetails",
+        "fr": "Détail du rôle",
+        "it": "Dettaglio ruolo",
+        "ar": "تفاصيل الدور"
+      },
+      "inMenu": false,
+      "pageKey": "ontology-role-detail",
+      "panelId": "builtin-product-governance-role-detail",
+      "path": "/ontology/roles/detail",
+      "inputs": {
+        "catalogPath": { "literal": "/ontology/roles" },
+        "detailPath": { "literal": "/ontology/roles/detail" },
+        "policyDetailPath": { "literal": "/ontology/policies/detail" },
+        "memberDetailPath": { "literal": "/ontology/members/detail" }
+      }
+    },
+    {
+      "id": "ontology-policies",
+      "pageKey": "ontology-policies",
+      "panelId": "builtin-product-governance-policies",
+      "path": "/ontology/policies",
+      "icon": "shield-check",
+      "groupKey": "governance",
+      "inputs": {
+        "detailPath": { "literal": "/ontology/policies/detail" }
+      },
+      "names": {
+        "en": "Permission policies",
+        "zh-CN": "权限策略",
+        "zh-TW": "權限策略",
+        "ja": "権限ポリシー",
+        "ar": "سياسات الصلاحيات",
+        "fr": "Politiques d'autorisation",
+        "de": "Berechtigungsrichtlinien",
+        "it": "Policy di autorizzazione"
+      },
+      "descriptions": {
+        "en": "Configure menu, API, and row/column data permission policies",
+        "zh-CN": "配置菜单、API 与数据行列范围策略",
+        "zh-TW": "設定選單、API 與資料行列範圍策略",
+        "ja": "メニュー、API、データの行・列アクセス範囲ポリシーを設定します",
+        "ar": "تكوين سياسات القوائم وواجهات API ونطاقات صفوف وأعمدة البيانات",
+        "fr": "Configurer les politiques de menus, d'API et de portée de données par ligne et colonne",
+        "de": "Menü-, API- sowie Zeilen- und Spaltendatenrichtlinien konfigurieren",
+        "it": "Configura le policy per menu, API e permessi su righe e colonne dei dati"
+      }
+    },
+    {
+      "id": "ontology-policy-detail",
+      "names": {
+        "en": "Permission policy detail",
+        "zh-CN": "权限策略详情",
+        "zh-TW": "權限策略詳情",
+        "ja": "権限ポリシー詳細",
+        "de": "Richtliniendetails",
+        "fr": "Détail de la politique d'autorisation",
+        "it": "Dettaglio policy di autorizzazione",
+        "ar": "تفاصيل سياسة الصلاحيات"
+      },
+      "inMenu": false,
+      "pageKey": "ontology-policy-detail",
+      "panelId": "builtin-product-governance-policy-detail",
+      "path": "/ontology/policies/detail",
+      "inputs": {
+        "userAttributesPath": { "literal": "/ontology/user-attributes" },
+        "catalogPath": { "literal": "/ontology/policies" },
+        "membersPath": { "literal": "/ontology/members" },
+        "roleDetailPath": { "literal": "/ontology/roles/detail" }
+      }
+    },
+    {
+      "id": "ontology-organization",
+      "pageKey": "ontology-organization",
+      "panelId": "builtin-product-governance-organization",
+      "path": "/ontology/organization",
+      "icon": "building-2",
+      "groupKey": "governance",
+      "inputs": {
+        "memberDetailPath": { "literal": "/ontology/members/detail" }
+      },
+      "names": {
+        "en": "Organization",
+        "zh-CN": "组织架构",
+        "zh-TW": "組織架構",
+        "ja": "組織構成",
+        "ar": "الهيكل التنظيمي",
+        "fr": "Organisation",
+        "de": "Organisation",
+        "it": "Organizzazione"
+      },
+      "descriptions": {
+        "en": "Organizations, their members and positions",
+        "zh-CN": "组织、组织成员与岗位",
+        "zh-TW": "組織、組織成員與崗位",
+        "ja": "組織、組織のメンバー、職位",
+        "ar": "المؤسسات وأعضاؤها ومناصبها",
+        "fr": "Les organisations, leurs membres et leurs postes",
+        "de": "Organisationen, ihre Mitglieder und Positionen",
+        "it": "Le organizzazioni, i loro membri e le posizioni"
+      }
+    }
+  ]
+}

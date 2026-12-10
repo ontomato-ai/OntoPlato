@@ -1,5 +1,17 @@
+import { scheduledTaskPanelMessages, scheduledTaskPanelText } from "@ontomato/platform-schedules/panel-text";
 import { appBuilderEn, appBuilderZhCN } from "./locales/app-builder";
+import { appTextEn } from "./app-text-en";
+import { appTextZhCN } from "./app-text-zh-CN";
+import { ar, arLocaleMeta } from "./locales/ar";
+import { de, deLocaleMeta } from "./locales/de";
+import { en, enLocaleMeta } from "./locales/en";
+import { fr, frLocaleMeta } from "./locales/fr";
+import { it, itLocaleMeta } from "./locales/it";
+import { ja, jaLocaleMeta } from "./locales/ja";
+import { zhCN, zhCNLocaleMeta } from "./locales/zh-CN";
+import { zhTW, zhTWLocaleMeta } from "./locales/zh-TW";
 import { createLogger } from "../logging/logger";
+
 export type Locale = "zh-CN" | "en" | "ja" | "ar" | "zh-TW" | "fr" | "de" | "it";
 
 export type TranslationValue = string | ((params?: Record<string, any>) => string);
@@ -15,58 +27,93 @@ export interface LocalePack {
   conclusionPrefix: string;
 }
 
-const packs = new Map<Locale, LocalePack>();
-let defaultLocale: Locale = "en";
-let currentLocale: Locale = "en";
-let appTextLocale: Locale;
-let switchEnabled = false;
-let configured = false;
+const LOCALES: readonly Locale[] = ["zh-CN", "en", "ja", "ar", "zh-TW", "fr", "de", "it"];
 
-export function configureI18n(input: {
-  defaultLocale: Locale;
-  packs: Partial<Record<Locale, LocalePack>>;
-  /** The host decides whether users may switch languages; the language given by the caller is passed through to DataRAG as-is. The OSS build is fixed to English. */
-  languageSwitchEnabled: boolean;
-  /** Language for app-level text (default errors, logs, and non-request artifacts). Follows deployment default; independent of per-request setLocale. */
-  appTextLocale: Locale;
-}): void {
-  const selected = input.packs[input.defaultLocale];
-  if (!selected) throw new Error(`Default locale ${input.defaultLocale} has no pack`);
-  const appPack = input.packs[input.appTextLocale];
-  if (!appPack) throw new Error(`App text locale ${input.appTextLocale} has no pack`);
-  packs.clear();
-  for (const [locale, pack] of Object.entries(input.packs) as Array<[Locale, LocalePack | undefined]>) {
-    if (pack) packs.set(locale, pack);
-  }
-  defaultLocale = input.defaultLocale;
-  currentLocale = input.defaultLocale;
-  appTextLocale = input.appTextLocale;
-  switchEnabled = input.languageSwitchEnabled;
-  configured = true;
-}
+const packs = new Map<Locale, LocalePack>([
+  [
+    "zh-CN",
+    {
+      messages: {
+        ...zhCN,
+        ...appTextZhCN,
+        ...scheduledTaskPanelMessages(scheduledTaskPanelText["zh-CN"]),
+      },
+      ...zhCNLocaleMeta,
+    },
+  ],
+  [
+    "en",
+    {
+      messages: {
+        ...en,
+        ...appTextEn,
+      },
+      ...enLocaleMeta,
+    },
+  ],
+  [
+    "ja",
+    {
+      messages: { ...ja, ...scheduledTaskPanelMessages(scheduledTaskPanelText["ja"]) },
+      ...jaLocaleMeta,
+    },
+  ],
+  [
+    "ar",
+    {
+      messages: { ...ar, ...scheduledTaskPanelMessages(scheduledTaskPanelText["ar"]) },
+      ...arLocaleMeta,
+    },
+  ],
+  [
+    "zh-TW",
+    {
+      messages: { ...zhTW, ...scheduledTaskPanelMessages(scheduledTaskPanelText["zh-TW"]) },
+      ...zhTWLocaleMeta,
+    },
+  ],
+  [
+    "fr",
+    {
+      messages: { ...fr, ...scheduledTaskPanelMessages(scheduledTaskPanelText["fr"]) },
+      ...frLocaleMeta,
+    },
+  ],
+  [
+    "de",
+    {
+      messages: { ...de, ...scheduledTaskPanelMessages(scheduledTaskPanelText["de"]) },
+      ...deLocaleMeta,
+    },
+  ],
+  [
+    "it",
+    {
+      messages: { ...it, ...scheduledTaskPanelMessages(scheduledTaskPanelText["it"]) },
+      ...itLocaleMeta,
+    },
+  ],
+]);
 
-function assertConfigured(): void {
-  if (!configured) throw new Error("Workbench i18n is not configured");
-}
-
-export function languageSwitchEnabled(): boolean {
-  assertConfigured();
-  return switchEnabled;
-}
+let currentLocale: Locale | undefined;
 
 export function supportedLocales(): Locale[] {
-  assertConfigured();
-  return [...packs.keys()];
+  return [...LOCALES];
 }
 
 export function getDefaultLocale(): Locale {
-  assertConfigured();
-  return defaultLocale;
+  const requested = process.env.APP_DEFAULT_LOCALE || process.env.VITE_APP_DEFAULT_LOCALE;
+  const normalized = requested?.trim();
+  return LOCALES.includes(normalized as Locale) ? (normalized as Locale) : "en";
 }
 
-/** Only registered locales are accepted; exact match first, then primary/script match (zh-HK/zh-Hant -> zh-TW, other zh-* -> zh-CN, en-US -> en), otherwise fall back to the deployment default locale. */
+function appTextLocale(): Locale {
+  return getDefaultLocale() === "zh-CN" ? "zh-CN" : "en";
+}
+
+/** Only supported locales are accepted; exact match first, then primary/script match (zh-HK/zh-Hant -> zh-TW, other zh-* -> zh-CN, en-US -> en), otherwise fall back to the deployment default locale. */
 export function resolveLocale(locale: string | undefined): Locale {
-  assertConfigured();
+  const defaultLocale = getDefaultLocale();
   const trimmed = locale?.trim().replace(/_/g, "-");
   if (!trimmed) return defaultLocale;
   if (packs.has(trimmed as Locale)) return trimmed as Locale;
@@ -90,31 +137,33 @@ export function setLocale(locale: Locale): void {
   currentLocale = resolveLocale(locale);
 }
 
+export function resetLocale(): void {
+  currentLocale = undefined;
+}
+
 export function getLocale(): Locale {
-  assertConfigured();
-  return currentLocale;
+  return currentLocale ?? getDefaultLocale();
 }
 
 export function getLanguageName(locale?: string): string {
   const target = locale ? resolveLocale(locale) : getLocale();
-  return packs.get(target)?.languageName || packs.get(defaultLocale)?.languageName || target;
+  return packs.get(target)?.languageName || packs.get(getDefaultLocale())?.languageName || target;
 }
 
 export function getOutputLanguageInstruction(locale?: string): string {
   const target = locale ? resolveLocale(locale) : getLocale();
-  return packs.get(target)?.outputInstruction || packs.get(defaultLocale)?.outputInstruction || target;
+  return packs.get(target)?.outputInstruction || packs.get(getDefaultLocale())?.outputInstruction || target;
 }
 
 export function getConclusionPrefix(locale?: string): string {
   const target = locale ? resolveLocale(locale) : getLocale();
-  return packs.get(target)?.conclusionPrefix || packs.get(defaultLocale)?.conclusionPrefix || target;
+  return packs.get(target)?.conclusionPrefix || packs.get(getDefaultLocale())?.conclusionPrefix || target;
 }
 
 function translate(locale: Locale, key: string, params?: Record<string, any>): string {
-  assertConfigured();
   const message = packs.get(locale)?.messages[key]
-    || packs.get(defaultLocale)?.messages[key]
-    || packs.get(appTextLocale)?.messages[key]
+    || packs.get(getDefaultLocale())?.messages[key]
+    || packs.get(appTextLocale())?.messages[key]
     || (locale === "zh-CN" ? appBuilderZhCN : appBuilderEn)[key];
   if (!message) {
     createLogger("i18n").warn(`Missing translation key: ${key}`);
@@ -131,9 +180,9 @@ export function t(key: string, params?: Record<string, any>): string {
   return translate(getLocale(), key, params);
 }
 
-/** Fixed app text. Reads the appTextLocale installed by configureI18n, not the current request locale. */
+/** Fixed app text. Follows deployment default locale (zh-CN or en), independent of per-request setLocale. */
 export function tApp(key: string, params?: Record<string, any>): string {
-  return translate(appTextLocale, key, params);
+  return translate(appTextLocale(), key, params);
 }
 
 export function tForLocale(

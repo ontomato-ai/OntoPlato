@@ -158,8 +158,8 @@ export const assistantStore = {
     );
     return rows.map(row => row.id);
   },
-  async channelAgents(domainId: string): Promise<AgentRow[]> {
-    return (await db().query(
+  async channelAgents(domainId: string, client: Pick<pg.PoolClient, "query"> = db()): Promise<AgentRow[]> {
+    return (await client.query(
       `SELECT * FROM ${table("assistant_agents")} WHERE domain_id=$1 ORDER BY sort_order,name,id`,
       [domainId],
     )).rows;

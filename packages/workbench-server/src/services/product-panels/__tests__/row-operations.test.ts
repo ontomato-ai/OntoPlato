@@ -6,8 +6,8 @@ import {
   type PanelOperationIntent,
 } from "@ontomato/contracts/panel-agent";
 import {
-  AGENT_DEFINITION, APPLICATION, BUSINESS_KNOWLEDGE, GENERATE_USER_API_KEY, ORG_UNIT, PRODUCT_PANEL,
-  REGENERATE_USER_API_KEY, REMOVE_USER, REVOKE_USER_API_KEY, TRIGGER, USER,
+  AGENT_DEFINITION, APPLICATION, BUSINESS_KNOWLEDGE, ORG_UNIT, PRODUCT_PANEL,
+  REMOVE_USER, REVOKE_USER_API_KEY, TRIGGER, USER,
 } from "@ontomato/contracts/platform-object-types";
 import type { PanelRecord } from "@ontomato/contracts/panel-projection";
 import { panelRowOperationKey } from "@ontomato/contracts/panel-projection";
@@ -15,13 +15,28 @@ import type { ApplicationPanelUse, ProductPanel, ProductProjection } from "@onto
 import { runtimeJsonObjectSchema } from "@ontomato/contracts/agent-runtime-values";
 import type { RuntimeRun } from "@ontomato/contracts/agent-runtime";
 import { components as sdkComponents } from "../../../../../apps-sdk/src/catalogue";
-import { installContentLayout } from "../../../content/layout";
-import { configureI18n } from "../../../i18n";
-import { en, enLocaleMeta } from "../../../i18n/locales/en";
+import { en } from "../../../i18n/locales/en";
 import { HttpError } from "../../../utils/errors";
 import type { CurrentProductKind, CurrentProductRow } from "../../../infrastructure/product-current";
 import * as serverOperations from "../server-operations";
 import { triggerFixture } from "../../scheduling/__tests__/fixtures";
+
+vi.mock("../../../i18n", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../../i18n")>();
+  const synthetic: Record<string, string> = {
+    "test.deleteRow": "Delete item",
+    "test.revokeGrant": "Revoke grant",
+    "test.archive": "Archive item",
+    "test.inspectTask": "Inspect task",
+    "test.deletePanel": "Delete panel",
+    "test.detachPanel": "Detach panel",
+  };
+  return {
+    ...actual,
+    tForLocale: (locale: string | undefined, key: string, params?: Record<string, unknown>) =>
+      synthetic[key] ?? actual.tForLocale(locale, key, params),
+  };
+});
 
 const mocks = vi.hoisted(() => ({
   query: vi.fn(),
@@ -132,28 +147,8 @@ import {
 } from "../operations";
 let readPanelData: typeof import("../registered-read-plan").readPanelData;
 
-configureI18n({
-  defaultLocale: "en",
-  appTextLocale: "en",
-  languageSwitchEnabled: true,
-  packs: {
-    en: {
-      ...enLocaleMeta,
-      messages: {
-        ...en,
-        "test.deleteRow": "Delete item",
-        "test.revokeGrant": "Revoke grant",
-        "test.archive": "Archive item",
-        "test.inspectTask": "Inspect task",
-        "test.deletePanel": "Delete panel",
-        "test.detachPanel": "Detach panel",
-      },
-    },
-  },
-});
 
 beforeAll(async () => {
-  installContentLayout({ runtimeRoot: process.cwd(), skillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] });
   ({ readPanelData } = await import("../registered-read-plan"));
 });
 
@@ -498,8 +493,6 @@ describe("list row-scoped operations, batch availability, and server-pinned inje
       data: { rows: { source: { type: { kind: "PlatformObjectType", id: USER } }, read: "query", params: {} } },
       operations: {
         remove: { operation: { kind: "PlatformOperation", id: REMOVE_USER }, target: { row: true } },
-        issue: { operation: { kind: "PlatformOperation", id: GENERATE_USER_API_KEY }, target: { row: true } },
-        regenerate: { operation: { kind: "PlatformOperation", id: REGENERATE_USER_API_KEY }, target: { row: true } },
         revoke: { operation: { kind: "PlatformOperation", id: REVOKE_USER_API_KEY }, target: { row: true } },
       },
     }));
@@ -508,7 +501,7 @@ describe("list row-scoped operations, batch availability, and server-pinned inje
     const memberReads: unknown[][] = [];
     mocks.javaRead.mockImplementation(async (_viewer: unknown, reads: readonly unknown[]) => {
       memberReads.push([...reads]);
-      const operations = [GENERATE_USER_API_KEY, REGENERATE_USER_API_KEY, REMOVE_USER, REVOKE_USER_API_KEY];
+      const operations = [REMOVE_USER, REVOKE_USER_API_KEY];
       return { viewer: owner, results: [{ status: "ready", payload: { rows, total: size }, rowOperations: {
         [USER]: Object.fromEntries(rows.map(row => [row.primaryKey,
           Object.fromEntries(operations.map(operation => [operation, { available: true }]))])),
@@ -523,7 +516,7 @@ describe("list row-scoped operations, batch availability, and server-pinned inje
     expect(res).toMatchObject({ status: "ready", value: { rows, total: size } });
     expect(mocks.backendGet).not.toHaveBeenCalled();
     expect(mocks.backendPost).not.toHaveBeenCalled();
-    // The owner answers all four operations' row conclusions in the same admitted Java batch, independent of page size.
+    // The owner answers both operations' row conclusions in the same admitted Java batch, independent of page size.
     expect(mocks.javaRead).toHaveBeenCalledTimes(1);
     expect(memberReads).toHaveLength(1);
     expect(memberReads[0]).toHaveLength(1);
@@ -531,7 +524,7 @@ describe("list row-scoped operations, batch availability, and server-pinned inje
       source: { kind: "registered", applicationId: "A", useId: "tasks" },
       call: {
         type: USER, name: "query", parameters: {},
-        rowOperations: [GENERATE_USER_API_KEY, REGENERATE_USER_API_KEY, REMOVE_USER, REVOKE_USER_API_KEY],
+        rowOperations: [REMOVE_USER, REVOKE_USER_API_KEY],
       },
     });
   });

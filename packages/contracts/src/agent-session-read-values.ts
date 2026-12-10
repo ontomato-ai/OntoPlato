@@ -79,7 +79,7 @@ export const agentSessionMessageSchema = z.discriminatedUnion("role", [
   agentSessionAssistantMessageSchema,
   z.object({
     role: z.literal("notification"),
-    kind: z.enum(["agent-message", "agent-result", "agent-question", "agent-answer"]),
+    kind: z.enum(["agent-message", "agent-result", "agent-question", "agent-answer", "session-notice"]),
     source: messageSourceSchema,
     replyTo: runtimeIdSchema.optional(),
     selectedOption: z.number().int().nonnegative().optional(),
@@ -202,7 +202,6 @@ export const agentSessionRunStateSchema = z.object({
   stopReason: runtimeStopReasonSchema.nullable(),
   errorMessage: z.string().nullable(),
   answerMessageId: runtimeIdSchema.nullable(),
-  workspaceCommit: z.string().nullable(),
   createdAt: runtimeTimestampSchema,
   finishedAt: runtimeTimestampSchema.nullable(),
 }).strict();
@@ -324,7 +323,6 @@ export const agentSessionPublicEventSchema = z.discriminatedUnion("type", [
     stopReason: runtimeStopReasonSchema,
     errorMessage: z.string().nullable(),
     answerMessageId: runtimeIdSchema.nullable(),
-    workspaceCommit: z.string().nullable(),
   }).strict(),
 ]);
 export type AgentSessionPublicEvent = z.infer<typeof agentSessionPublicEventSchema>;

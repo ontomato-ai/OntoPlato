@@ -1,0 +1,207 @@
+<!--
+  Governance Roles panel (`builtin-product-governance-roles`).
+  Full-width table workspace: clicking any row navigates to role detail (`detailPath`),
+  row actions collapse Delete into the `···` overflow menu with owner-supplied unavailability reasons,
+  and the header Create button opens a create-only name/description modal that jumps into the newly created
+  role's detail page upon save.
+-->
+<style>
+  .roles-page {
+    min-width: 0;
+  }
+
+  .roles-shell {
+    min-width: 0;
+    padding: var(--spacing-md) var(--page-gutter) var(--page-content-gap);
+    box-sizing: border-box;
+    container-name: roles-shell;
+    container-type: inline-size;
+  }
+
+  .roles-table-wrap {
+    min-width: 0;
+  }
+
+
+  .roles-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-sm);
+    min-width: 0;
+  }
+
+  .roles-search-input {
+    width: 200px;
+    max-width: 100%;
+  }
+
+  .roles-id-cell {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .roles-id-value {
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    color: var(--sdk-text-color-secondary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+  }
+
+  .roles-copy-btn {
+    min-inline-size: 24px;
+    min-block-size: 24px;
+    padding: 2px;
+    flex: none;
+  }
+
+  .roles-empty-value {
+    color: var(--sdk-text-color-placeholder);
+  }
+
+  .roles-create-body .sdk-owner-form,
+  .roles-create-body .sdk-owner-form-inner {
+    height: auto;
+  }
+
+  .roles-create-body .sdk-owner-form-body {
+    overflow: visible;
+  }
+
+  .roles-dialog-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--spacing-sm);
+  }
+
+  @container roles-shell (max-width: 640px) {
+    .roles-toolbar {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .roles-search-input {
+      width: 100%;
+    }
+  }
+</style>
+
+<div id="app" class="roles-page sdk-table-page">
+  <page-header :title="t('panel.name')">
+    <template #actions>
+      <sdk-button type="primary" data-test="create-role-btn" @click="openCreateDialog">
+        {{ t('roles.create') }}
+      </sdk-button>
+    </template>
+  </page-header>
+
+  <div class="roles-shell sdk-table-page-body">
+    <div class="roles-table-wrap sdk-table-page-slot">
+      <projection class="sdk-table-page-slot" slot="rolesList" @choose="openDetail">
+        <template #filters>
+          <div class="roles-toolbar">
+            <sdk-input
+              v-model="draftSearch"
+              class="roles-search-input"
+              :placeholder="t('roles.searchPlaceholder')"
+              clearable
+              data-test="roles-search-input"
+              @keyup.enter="applySearch"
+              @clear="applySearch"
+            />
+            <sdk-button data-test="roles-query-btn" @click="applySearch">
+              {{ t('common.query') }}
+            </sdk-button>
+          </div>
+        </template>
+
+        <template #cell-roleId="{ value }">
+          <span v-if="value" class="roles-id-cell">
+            <span class="roles-id-value" :title="String(value)">{{ value }}</span>
+            <sdk-button
+              text
+              size="small"
+              class="roles-copy-btn"
+              :title="copiedId === String(value) ? t('roles.copied') : t('roles.copyId')"
+              :aria-label="copiedId === String(value) ? t('roles.copied') : t('roles.copyId')"
+              data-test="copy-role-id-btn"
+              @click.stop="copyRoleId(String(value))"
+            >
+              <svg
+                v-if="copiedId === String(value)"
+                viewBox="0 0 24 24"
+                width="14"
+                height="14"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <polyline points="20 6 9 17 4 12"></polyline>
+              </svg>
+              <svg
+                v-else
+                viewBox="0 0 24 24"
+                width="14"
+                height="14"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+              </svg>
+            </sdk-button>
+          </span>
+          <span v-else class="roles-empty-value">{{ t('common.emptyValue') }}</span>
+        </template>
+      </projection>
+    </div>
+  </div>
+
+  <sdk-dialog
+    :model-value="creating"
+    :title="t('roles.create')"
+    width="520px"
+    :close-on-click-modal="false"
+    :before-close="handleDialogClose"
+    append-to-body
+    destroy-on-close
+  >
+    <div v-if="creating" class="roles-create-body">
+      <projection slot="createRoleForm" @saved="onCreated">
+        <template #default>
+          <object-form-fields :fields="['/roleName', '/roleDesc']"></object-form-fields>
+        </template>
+      </projection>
+    </div>
+
+    <template #footer>
+      <div class="roles-dialog-footer">
+        <sdk-button :disabled="Boolean(createDraft?.saving)" @click="requestCloseDialog">
+          {{ t('common.cancel') }}
+        </sdk-button>
+        <sdk-button
+          type="primary"
+          :loading="Boolean(createDraft?.saving)"
+          :disabled="!createDraft?.canSave"
+          data-test="role-dialog-confirm-btn"
+          @click="submitCreateForm"
+        >
+          {{ t('common.confirm') }}
+        </sdk-button>
+      </div>
+    </template>
+  </sdk-dialog>
+</div>

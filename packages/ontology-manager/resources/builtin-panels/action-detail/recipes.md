@@ -3,7 +3,7 @@
 This non-menu detail page at `/ontology/assets/actions/detail` inspects and edits one domain action (`platform:Action`):
 its definition form, the definition the owner derives from its explained code, its annotated code explanation, and
 deletion. The single-row page header carries the back link to `/ontology/assets/actions`, the action title/status
-(`header.record`), sandbox trial, publish, delete, and the Save/Discard controls wired to `form`.
+(`header.record`), re-explain, sandbox trial, publish, delete, and the Save/Discard controls wired to `form`.
 
 ## Seeing what is on the page
 
@@ -29,17 +29,22 @@ deletion. The single-row page header carries the back link to `/ontology/assets/
 ## Saving, trialing and publishing
 
 1. Save the draft with `page_action` `form.save` (owner endpoint `POST /action/save`). Saving does not require a trial.
-   Saving changed code generates a current explanation in the background. Wait for the save before trialing.
-2. Trial the saved action with `page_action` `trial.trial` (`actions.trial`, targeting `selected`). Supply `sample`
-   and `parameters` as JSON objects. An external caller uses `POST /action/trial` with `{ id, sample, parameters }`.
-   A sample can contain `objDatas`, `relDatas`, and `vectorDatas`. Each item in `objDatas` has a technical
-   `className` and a `rows` array. Include the primary keys and attributes the action uses. `parameters` maps
-   each parameter name to its trial value. The owner opens the sandbox, loads the sample, runs the action,
-   records its receipt, and closes the sandbox in the same call. Use the receipt's `passed` and `error` to report
-   the result, and `trialSummary.record` to read the latest status before publishing.
+   Saving changed code generates a current explanation in the background; if explanation fails or needs to be refreshed,
+   trigger `page_action` `reExplain.reExplain` (`actions.reExplain`, targeting `selected`). Wait for the save before trialing.
+2. Trial the saved action with `page_action` `trial.trial` (`actions.trial`, targeting `selected`). Trial and publish
+   prepare the code explanation automatically and report the reason if it cannot be generated. Supply `sample` and
+   `parameters` as JSON objects. An external caller uses `POST /action/trial`
+   with `{ id, sample, parameters }`. A sample can contain `objDatas`, `relDatas`, and `vectorDatas`. Each item in
+   `objDatas` has a technical `className` and a `rows` array. Include the primary keys and attributes the action uses.
+   `parameters` maps each parameter name to its trial value. The owner opens the sandbox, loads the sample, enforces the
+   exact write classes extracted from the code explanation (reads follow the caller's own permissions within the sample),
+   runs the action, records its receipt, and closes the sandbox in the same call. If trial reports an unlisted write
+   class, refresh the explanation with `reExplain.reExplain` (or make dynamic class writes explicit in code) rather than
+   trying to override the scope manually.
 3. Publish using `page_action` `publish.setStatus` with `input.status: "PUBLISHED"` (or catalog `setStatus.setStatus`).
-   The owner requires an up-to-date code explanation and a passed latest trial for the exact saved code,
-   target and parameter schema. Report the owner's reason if publication is blocked.
+   The confirmation dialog shows "This action will only write: …"; once published, both the code and that write list
+   are frozen and enforced in live execution. Subsequent re-explanations on a published action only flag drift and never
+   change the frozen write scope. Report the owner's reason if publication is blocked.
 
 ## Form field paths (`form.form` / `form.createForm`)
 
@@ -50,10 +55,10 @@ The live `form` exposes these field paths for `fill_form`:
 - `/target` (nullable object `{ className, keyParameter }`, or leaf paths `/target/className` and `/target/keyParameter`)
 - `/function/name`
 - `/function/parameters`
-- `/function/returnDef/classNames`
 - `/function/logic`
 - `/function/files`
 
+Write scope is derived automatically from the code explanation (never hand-edited as `/function/returnDef/classNames`).
 Do **not** pass a whole `/function` object as one field, and do **not** pass `explanationRef` in `fill_form`.
 
 ## Editing an action: fill the live form, the reader saves (or confirms)
@@ -84,8 +89,8 @@ The owner refuses changes to a published action's files at `/function/files`.
   `/ontology/assets/actions`.
 - A system action has no delete. The owner refuses to delete an action a scheduled task references and says why; tell
   the reader in its words and do not work around it.
-- Deleting removes the action with its definition and code explanation. The write function it references is a separate
-  asset and is not deleted with it.
+- Deleting removes the action with its definition and code explanation, and deletes its backing write function in the
+  same transaction when no other action, metric view, or scheduled task references it (system functions are preserved).
 
 ## Returning to the catalog
 
