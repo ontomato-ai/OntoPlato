@@ -23,9 +23,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.springframework.http.HttpStatus;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.server.ResponseStatusException;
 
 class ApplicationPanelOperationsTest {
     private final ApplicationCatalog catalog = mock(ApplicationCatalog.class);
@@ -126,6 +128,17 @@ class ApplicationPanelOperationsTest {
         assertEquals(List.of("replacement", "hidden"), changes.getAllValues().getFirst().panelUses().stream()
             .map(ApplicationPanelUse::id).toList());
         assertEquals(List.of("hidden"), changes.getAllValues().getLast().panelUses().stream().map(ApplicationPanelUse::id).toList());
+    }
+
+    @Test
+    void propagatesReferenceOwnerUnavailabilityThroughTheAuthorizedWrite() throws Exception {
+        when(catalog.putPanelUses(eq("app-orders"), any(PanelRegistration.class), same(user), eq(false), eq(Locale.ENGLISH)))
+            .thenThrow(new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Panel reference owner unavailable"));
+
+        submit("save", target, of("values", of("entry", entry, "panelUses", List.of(use("first")))))
+            .andExpect(status().isServiceUnavailable())
+            .andExpect(jsonPath("$.message").value("Panel reference owner unavailable"))
+            .andExpect(jsonPath("$.kind").doesNotExist());
     }
 
     @Test

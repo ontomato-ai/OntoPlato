@@ -52,7 +52,12 @@ vi.mock("../../assistant/definitions", () => ({
 vi.mock("../../assistant/skills",()=>({
   readAssistantSkillView: mocks.pages,
 }));
-vi.mock("../../../utils/backend-client",()=>({backendGet:mocks.backend,backendPost:mocks.backend,buildBackendHeaders:(token:string,_x:unknown,_l:unknown,key:string,headers:object)=>({...headers,...(token?{tk:token}:{}),...(key?{"X-API-Key":key}:{})})}));
+vi.mock("../../../utils/backend-client", async importOriginal => ({
+  BackendResponseError: (await importOriginal<typeof import("../../../utils/backend-client")>()).BackendResponseError,
+  backendGet: mocks.backend, backendPost: mocks.backend,
+  buildBackendHeaders: (token: string, _x: unknown, _l: unknown, key: string, headers: object) =>
+    ({ ...headers, ...(token ? { tk: token } : {}), ...(key ? { "X-API-Key": key } : {}) }),
+}));
 vi.mock("../../agent-host/caller",()=>({restoreAgentCaller:mocks.restore,readAgentSessionActor:mocks.sessionActor}));
 vi.mock("../current",()=>({
   readCurrentPanelRecord: mocks.panel,
@@ -690,6 +695,60 @@ it.each([
   expect(await executeLiveAction(input)).toMatchObject({
     kind: "dispatched", outcome: { kind, code },
   });
+});
+
+it.each([
+  {
+    name: "a complete 503 with the reference owner's reason",
+    response: () => Response.json({ message: "Panel reference owner unavailable" }, { status: 503 }),
+    outcome: { kind: "unknown", message: "Panel reference owner unavailable" },
+  },
+  {
+    name: "a 503 that carries a refusal-shaped body",
+    response: () => Response.json({ kind: "refusal", code: "PRODUCT_WRITE_REFUSED", message: "Panel reference owner unavailable" }, { status: 503 }),
+    outcome: { kind: "unknown", message: "Panel reference owner unavailable" },
+  },
+  {
+    name: "a gateway error",
+    response: () => Response.json({ error: { message: "Application owner gateway unavailable" } }, { status: 502 }),
+    outcome: { kind: "unknown", message: "Application owner gateway unavailable" },
+  },
+  {
+    name: "a complete but invalid 409",
+    response: () => new Response("<html>Bad response</html>", { status: 409 }),
+    outcome: { kind: "refusal", code: "OWNER_REFUSAL_UNREADABLE", message: "The owner refused this, but the reason it gave could not be read." },
+  },
+  {
+    name: "a 409 interrupted during body read",
+    response: () => new Response(new ReadableStream<Uint8Array>({
+      start(controller) { controller.enqueue(new TextEncoder().encode('{"kind":')); },
+      pull(controller) { controller.error(new Error("Connection lost reading owner receipt")); },
+    }), { status: 409 }),
+    outcome: { kind: "unknown", message: "Connection lost reading owner receipt" },
+  },
+])("preserves the application intent outcome for $name", async ({ response, outcome }) => {
+  const objectType = "platform:Application";
+  mocks.panel.mockResolvedValue({
+    id: "P", manifest: { state: {}, members: { form: { target: { projectionId: "form" } } } },
+  });
+  mocks.projection.mockResolvedValue({ id: "form", binding: { kind: "PlatformObjectType", id: objectType }, inputs: {} });
+  const write = vi.fn(async (url: string, init: RequestInit) => {
+    expect(url).toBe("http://owner.test/platform/applications/panel-operation/save");
+    expect(new Headers(init.headers).get("tk")).toBe(credentials.token);
+    return response();
+  });
+  vi.stubGlobal("fetch", write);
+  const prepared = await prepareHumanPanelOperation(owner, credentials, {
+    applicationId: "A", useId: "tasks", operationId: "form.save",
+    call: { target: { kind: "draft" }, input: { values: {
+      declaration: { names: { en: "Orders" }, descriptions: {}, icon: "folder", groups: [] },
+      entry: { path: "/applications/app-orders", renderer: "panels" }, panelUses: [], initialOpenEntryIds: [],
+    } } },
+  });
+  await expect(dispatchHumanPanelOperation(owner, credentials, prepared.intentId))
+    .resolves.toMatchObject({ kind: "dispatched", outcome });
+  expect(intents.get(prepared.intentId)).toMatchObject({ dispatched: true, outcome });
+  expect(write).toHaveBeenCalledOnce();
 });
 
 function installBatchOwner(

@@ -79,6 +79,8 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
     refusalCode?: string;
     intentHeader?: "Idempotency-Key";
     response?: "ownerReceipt";
+    /** Localized refusal for a fully received 4xx body that cannot be read as an owner refusal. */
+    unreadableRefusal?: { code: string; messageKey: string };
   };
   result?: {
     value?: RuntimeJsonObject;

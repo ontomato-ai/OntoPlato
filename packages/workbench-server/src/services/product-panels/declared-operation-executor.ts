@@ -6,7 +6,7 @@ import { DATA_QUERY_GATEWAY } from "@ontomato/contracts/panel-client-requests";
 import { panelOperationImpactSchema, type PanelOperationImpact, type PanelReadOperationResult } from "@ontomato/contracts/panel-operations";
 import { panelOwnerReceiptSchema, panelSecretDeliverySchema } from "@ontomato/contracts/panel-agent";
 import { operationAcceptsTargetType, panelFormDescriptionSchema } from "@ontomato/contracts/panel-projection";
-import { backendPost } from "../../utils/backend-client";
+import { BackendResponseError, backendPost } from "../../utils/backend-client";
 import { config } from "../../config/application";
 import { HttpError } from "../../utils/errors";
 import { objectDecisionSchema } from "../product-governance/authorization";
@@ -274,6 +274,26 @@ function success(operation: BoundOperation, host: PanelOperationHost, context: R
 
 type DeclaredWriteOutcome = Extract<SinglePanelOperationOutcome, { kind: "success" | "refusal" | "failure" }>;
 
+async function readOwnerReceipt(response: Response, operation: BoundOperation, locale?: string) {
+  const unreadable = operation.request!.unreadableRefusal;
+  if (!unreadable || response.ok) return panelOwnerReceiptSchema.parse(await response.json());
+
+  // A read error leaves the write uncertain. Only a complete 4xx can be an unreadable refusal.
+  const detail = await response.text();
+  if (response.status < 400 || response.status >= 500)
+    throw new BackendResponseError(response.status, detail, response.headers);
+
+  let body: unknown;
+  try {
+    body = JSON.parse(detail);
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+  }
+  const receipt = panelOwnerReceiptSchema.safeParse(body);
+  if (receipt.success && receipt.data.kind === "refusal") return receipt.data;
+  return { kind: "refusal" as const, code: unreadable.code, message: operation.text(locale, unreadable.messageKey) };
+}
+
 async function prepareWrites(operation: BoundOperation, host: PanelOperationHost,
   calls: readonly { target: PanelOperationTarget | null; input: Record<string, unknown> }[],
 ) {
@@ -307,13 +327,7 @@ export async function executeDeclaredWrite(operation: BoundOperation, host: Pane
           headers: { "Content-Type": "application/json", ...(request.intentHeader && { [request.intentHeader]: intentId! }) },
           body: JSON.stringify(body),
         });
-        const refusalUnreadable = request.failureKey && response.status >= 400 && response.status < 500;
-        const payload: unknown = refusalUnreadable ? await response.json().catch(() => undefined) : await response.json();
-        const parsed = panelOwnerReceiptSchema.safeParse(payload);
-        if (refusalUnreadable && !parsed.success)
-          return { outcome: { kind: "refusal", code: request.failureCode!, message: operation.text(host.locale, request.failureKey!) } };
-        if (!parsed.success) throw parsed.error;
-        const receipt = parsed.data;
+        const receipt = await readOwnerReceipt(response, operation, host.locale);
         if (receipt.kind !== "success") return { outcome: receipt, ownerStatus: response.status };
         if (!response.ok) throw new HttpError(response.status, "An unsuccessful owner response carried a success receipt", "OWNER_UNAVAILABLE");
         ({ data, message } = receipt);

@@ -8325,8 +8325,10 @@
       "path" : "/platform/applications/panel-operation/save",
       "body" : "call",
       "response" : "ownerReceipt",
-      "failureCode" : "OWNER_REFUSAL_UNREADABLE",
-      "failureKey" : "panels.productCatalog.applicationOperation.ownerRefusalUnreadable"
+      "unreadableRefusal" : {
+        "code" : "OWNER_REFUSAL_UNREADABLE",
+        "messageKey" : "panels.productCatalog.applicationOperation.ownerRefusalUnreadable"
+      }
     },
     "result" : {
       "fields" : [ "id" ],
@@ -8501,8 +8503,10 @@
       "path" : "/platform/applications/panel-operation/addEntry",
       "body" : "call",
       "response" : "ownerReceipt",
-      "failureCode" : "OWNER_REFUSAL_UNREADABLE",
-      "failureKey" : "panels.productCatalog.applicationOperation.ownerRefusalUnreadable"
+      "unreadableRefusal" : {
+        "code" : "OWNER_REFUSAL_UNREADABLE",
+        "messageKey" : "panels.productCatalog.applicationOperation.ownerRefusalUnreadable"
+      }
     },
     "result" : {
       "objectTypes" : [ "platform:Application" ],
@@ -8679,8 +8683,10 @@
       "path" : "/platform/applications/panel-operation/updateEntry",
       "body" : "call",
       "response" : "ownerReceipt",
-      "failureCode" : "OWNER_REFUSAL_UNREADABLE",
-      "failureKey" : "panels.productCatalog.applicationOperation.ownerRefusalUnreadable"
+      "unreadableRefusal" : {
+        "code" : "OWNER_REFUSAL_UNREADABLE",
+        "messageKey" : "panels.productCatalog.applicationOperation.ownerRefusalUnreadable"
+      }
     },
     "result" : {
       "objectTypes" : [ "platform:Application" ],
@@ -8730,8 +8736,10 @@
       "path" : "/platform/applications/panel-operation/deleteEntry",
       "body" : "call",
       "response" : "ownerReceipt",
-      "failureCode" : "OWNER_REFUSAL_UNREADABLE",
-      "failureKey" : "panels.productCatalog.applicationOperation.ownerRefusalUnreadable"
+      "unreadableRefusal" : {
+        "code" : "OWNER_REFUSAL_UNREADABLE",
+        "messageKey" : "panels.productCatalog.applicationOperation.ownerRefusalUnreadable"
+      }
     },
     "result" : {
       "objectTypes" : [ "platform:Application" ],

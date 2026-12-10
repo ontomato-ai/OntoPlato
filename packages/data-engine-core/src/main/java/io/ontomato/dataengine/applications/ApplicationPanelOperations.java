@@ -25,10 +25,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.PropertyResourceBundle;
 import java.util.ResourceBundle;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.regex.Pattern;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.server.ResponseStatusException;
@@ -50,7 +48,7 @@ public final class ApplicationPanelOperations {
     private ApplicationPanelOperations() {}
 
     public static List<Declaration> declarations() {
-        var labels = new LabelSource(ApplicationPanelOperations::labels);
+        var labels = new LabelSource(BUNDLE, "");
         var save = operation(TYPE + ".save", "save")
             .fluentPut("kind", "form.save").fluentPut("target", of("source", "draft")).fluentPut("create", true)
             .fluentPut("permission", List.of("domain application creation", "APPLICATION:EDIT"))
@@ -72,7 +70,7 @@ public final class ApplicationPanelOperations {
             "target", of("source", "input", "input", "application"), "labelKey", COPY + "applicationOperation." + name,
             "permission", "APPLICATION:EDIT", "inputSchema", inputSchema(name), "resultSchema", SCHEMAS.get("delete"),
             "request", of("path", ROUTE + "/" + name, "body", "call", "response", "ownerReceipt",
-                "failureCode", "OWNER_REFUSAL_UNREADABLE", "failureKey", COPY + "applicationOperation.ownerRefusalUnreadable"),
+                "unreadableRefusal", of("code", "OWNER_REFUSAL_UNREADABLE", "messageKey", COPY + "applicationOperation.ownerRefusalUnreadable")),
             "result", of("objectTypes", List.of(TYPE), "objects", List.of(of("from", "target"))));
         if (!"save".equals(name)) op.put("record", of("path", ROUTE + "/" + name + "/label", "body", "call",
             "httpErrors", "ownerRead", "failureCode", "APPLICATION_NOT_FOUND", "failureKey", COPY + "application.availabilityUnavailable"));
@@ -90,18 +88,6 @@ public final class ApplicationPanelOperations {
         ((ObjectNode) schema.get("properties")).set("entry", entry);
         ((ArrayNode) schema.get("required")).add("entry");
         return schema;
-    }
-
-    static Map<String, String> labels(String tag) {
-        var suffix = "en".equals(tag) ? "" : "_" + tag.replace('-', '_');
-        try (var input = ApplicationPanelOperations.class.getResourceAsStream("/" + BUNDLE + suffix + ".properties")) {
-            var bundle = new PropertyResourceBundle(input);
-            var words = new TreeMap<String, String>();
-            bundle.keySet().forEach(key -> words.put(key, bundle.getString(key)));
-            return words;
-        } catch (IOException error) {
-            throw new UncheckedIOException(error);
-        }
     }
 
     private static JsonNode schemas() {
@@ -145,6 +131,7 @@ public final class ApplicationPanelOperations {
             return ResponseEntity.status(refusal.getStatusCode()).body(refusal(PanelResources.DEFAULT_AGENT_UNAVAILABLE,
                 refusal.getReason()).fluentPut("errors", List.of(FormFields.error(field, "target_unavailable", refusal.getReason()))));
         } catch (ResponseStatusException refusal) {
+            if (!refusal.getStatusCode().is4xxClientError()) throw refusal;
             var code = refusal.getStatusCode().value() == 403 ? "FORBIDDEN" : "PRODUCT_WRITE_REFUSED";
             return ResponseEntity.status(refusal.getStatusCode()).body(refusal(code, refusal.getReason()));
         } catch (JsonMappingException invalid) {
