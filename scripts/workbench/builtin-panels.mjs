@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -36,6 +36,7 @@ export function javaBuiltinApplications(sources) {
 }
 
 export async function stageBuiltinPanels({ directory, members, applications, checks, checkSource }) {
+  rmSync(directory, { recursive: true, force: true });
   const builtinEntryIds = new Set(applications.flatMap(({ declaration }) =>
     (declaration?.panelUses ?? []).map(use => use.id)));
   const panels = new Map();

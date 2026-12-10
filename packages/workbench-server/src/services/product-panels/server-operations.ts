@@ -20,14 +20,14 @@ import type { AssistantCredentials } from "../../platform/agent-runtime/runtime"
 import type { OntologyElementRef } from "@ontomato/contracts/product-panels";
 import { dataAdaptersServerOperations } from "../admin/data-adapters-panel";
 import { modelSettingsServerOperations } from "../admin/model-settings-panel";
-import { externalMcpServerOperations } from "../mcp/external-mcp-panel";
+import { externalMcpOperationOwner } from "../mcp/external-mcp-panel";
 import { feedbackExportOwner } from "../admin/feedback-export-operation";
 import { m6ServerOperations } from "../action/panel-operations";
 import { agentDefinitionOperations } from "./agent-definition-operations";
 import { m5ServerOperations } from "../metric-function/panel-operations";
 import { objectDetailOperationOwner } from "./object-detail-operation-owner";
 import { agentSessionServerOperations } from "./agent-session-panel";
-import { favoriteOperationOwner } from "../platform-home/favorite-operations";
+import { platformHomeOperationOwner } from "../platform-home/panel-operations";
 import { ontologyModelServerOperations } from "../ontology-model/model-operations";
 import { ownerOperationCatalog } from "./owner-operation-catalog";
 import { declaredServerOperation } from "./declared-operation-executor";
@@ -255,10 +255,11 @@ export type PanelServerOperation = PanelWriteServerOperation | PanelReadServerOp
 
 const operationOwners: OperationOwner[] = [
   { operations: ownerOperationCatalog.operations, text: operationTextFor(ownerOperationCatalog.locales) },
-  favoriteOperationOwner,
+  platformHomeOperationOwner,
   dashboardOperationOwner,
   objectDetailOperationOwner,
   feedbackExportOwner,
+  externalMcpOperationOwner,
   skillOperationOwner,
 ];
 
@@ -266,7 +267,6 @@ const registrations: readonly PanelServerOperation[] = [
   ...agentDefinitionOperations,
   ...dataAdaptersServerOperations,
   ...modelSettingsServerOperations,
-  ...externalMcpServerOperations,
   ...m5ServerOperations,
   ...m6ServerOperations,
   ...ontologyModelServerOperations,
