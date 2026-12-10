@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { runtimeSkillKey, runtimeSkillRefSchema, type RuntimeSkillRef } from "@ontomato/contracts/agent-runtime-skills";
+import { runtimeSkillKey, runtimeSkillSelectionSchema, type RuntimeSkillSelection } from "@ontomato/contracts/agent-runtime-skills";
 import {
   panelReadParameterSchemas,
   type PanelOption,
@@ -23,9 +23,9 @@ import { type SkillView } from "./view";
  *   marking read-only provider and public packages in each row.
  */
 
-/** The values a form already holds, each a complete skill reference, in their submitted order. */
+/** The values a form already holds, each a skill selection, in their submitted order. */
 export interface SkillResolveRequest {
-  values: readonly RuntimeSkillRef[];
+  values: readonly RuntimeSkillSelection[];
   /** The values are a system agent's own skills: one reserved for system agents is not unavailable to it. */
   systemAgent?: boolean;
 }
@@ -122,7 +122,8 @@ export function createSkillReadAdapter(
       const { label, reason } = unavailable();
       return {
         options: values.map((held): PanelOption => {
-          const skill = runtimeSkillRefSchema.parse(held);
+          // A held value is a selection; whether it is loaded at the start is no part of which skill it is.
+          const { preload: _preload, ...skill } = runtimeSkillSelectionSchema.parse(held);
           const visible = catalogue.get(runtimeSkillKey(skill));
           return visible
             ? { primaryKey: runtimeSkillKey(skill), value: skill, label: visible.title, description: visible.description,

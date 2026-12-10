@@ -23,6 +23,7 @@ import {
   runtimeEventSubscriptionSchema,
   runtimeSessionStatusesRequestSchema,
   runtimeRunMessagesRequestSchema,
+  runtimeRunMessageSearchRequestSchema,
   runtimeRunStatusQuerySchema,
 } from "@ontomato/contracts/agent-runtime";
 import { runtimeIdSchema } from "@ontomato/contracts/agent-runtime-values";
@@ -717,6 +718,10 @@ export function createRuntimeHttp(runtime: AgentRuntime) {
   app.post("/v1/runs/messages", route(async (req, res) => {
     const { runIds } = runtimeRunMessagesRequestSchema.parse(req.body);
     res.json({ runs: await runtime.store.runMessages(scope(req).scope, runIds) });
+  }));
+  app.post("/v1/runs/messages/search", route(async (req, res) => {
+    const { runIds, text } = runtimeRunMessageSearchRequestSchema.parse(req.body);
+    res.json(await runtime.store.searchRunMessages(scope(req).scope, runIds, text));
   }));
   app.get("/v1/runs/:runId/final-reply", route(async (req, res) => {
     res.json(await runtime.store.finalReply(scope(req).scope, runtimeIdSchema.parse(req.params.runId)));

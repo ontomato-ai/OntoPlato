@@ -39,6 +39,7 @@ export {
   type DisplayView,
 } from "./conversation-display";
 export { artifactReferenceKey, openArtifactForReference } from "./artifact-trail";
+export { latestReportPathInConversation, resolveShortcutPrompt } from "./shortcuts";
 export { useAgentNav, type AgentNav, type AgentNavOptions } from "./useAgentNav";
 export { useSessionRunFeed, type SessionRunFeedOptions } from "./useSessionRunFeed";
 export {
@@ -50,7 +51,7 @@ export {
   type SessionRunPort,
 } from "./host";
 export type { PageSkillContext } from "@ontomato/contracts/page-context";
-export type { AgentArtifactTarget, AgentHostAgent, AgentRunComplete } from "@ontomato/contracts/agent-host";
+export type { AgentArtifactTarget, AgentHostAgent, AgentRunComplete, AgentSkillShortcut } from "@ontomato/contracts/agent-host";
 export type {
   ArtifactActionsSlotScope,
   ArtifactLinkSlotScope,

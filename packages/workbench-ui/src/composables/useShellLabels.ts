@@ -48,6 +48,7 @@ return computed<ShellLabels>(() => ({
   placeholder: t("assistant.placeholder"),
   send: t("assistant.send"),
   stop: t("assistant.stop"),
+  shortcuts: t("assistant.shortcuts"),
   greeting: t("assistant.greeting"),
   steps: (count) => t("assistant.steps", { n: count }, count),
   thinking: t("assistant.thinking"),

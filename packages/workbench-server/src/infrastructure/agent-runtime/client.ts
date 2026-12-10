@@ -15,6 +15,7 @@ import {
   runtimeCancelResponseSchema,
   runtimeSessionStatusesResponseSchema,
   runtimeRunMessagesResponseSchema,
+  runtimeRunMessageSearchResponseSchema,
   type RuntimeStartRunRequest,
 } from "@ontomato/contracts/agent-runtime";
 import {
@@ -194,6 +195,11 @@ export class RuntimeClient {
     return runtimeRunMessagesResponseSchema.parse(
       await this.request("/v1/runs/messages", "POST", { runIds: ids }),
     ).runs;
+  }
+  async searchRunMessages(runIds: string[], text: string) {
+    return runtimeRunMessageSearchResponseSchema.parse(
+      await this.request("/v1/runs/messages/search", "POST", { runIds, text }),
+    );
   }
   async channelIntent(id: string) {
     return agentRunIntentSchema.parse(

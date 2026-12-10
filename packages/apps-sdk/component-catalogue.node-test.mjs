@@ -692,6 +692,7 @@ test("the built SDK's components.json is the catalogue its contract declares", (
     });
     assert.deepEqual(declared.get("AgentArtifactPreview").inputs, {
       artifact: { kind: "json" },
+      sessionTarget: { kind: "object", objectType: "platform:AgentSession" },
     });
     assert.deepEqual(declared.get("AgentArtifactPreview").outputs, {
       artifact: { kind: "json" },
@@ -715,7 +716,7 @@ test("the built SDK's components.json is the catalogue its contract declares", (
     // platform-fixed styles, deleted props, and duplicate wiring/locale-map props stay out of `components.json`
     // and `docs/components/<ComponentId>.md`.
     const excludedAuthorConfigs = [
-      ["AgentChat", ["client", "agentId", "agent", "labels", "sessionId", "artifact"]],
+      ["AgentChat", ["client", "agentId", "agent", "labels", "sessionId", "artifact", "resultActions"]],
       ["AgentArtifactPreview", ["client", "labels", "artifact"]],
       ["ObjectList", ["leadingIconKind", "leadingIconSize", "skeletonCount", "tabsVariant", "inlineRename", "expandedKeys", "searchSubmit", "rowToneMap", "rowActionIconVariant"]],
       ["GroupedGrid", ["sectionColumns", "sectionRowHeights", "sectionOrder", "sectionMinColSpans", "sectionResizeAxes"]],
