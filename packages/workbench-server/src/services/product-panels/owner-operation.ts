@@ -1,7 +1,8 @@
 import { getLocale, resolveLocale } from "../../i18n";
-import type { PanelOperationHost, PanelRecordTarget } from "./server-operations";
+import type { PanelImpactInspector, PanelOperationHost, PanelRecordTarget, SinglePanelOperationOutcome } from "./server-operations";
 import type { RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
 import type { PanelOperationDeclaration } from "@ontomato/contracts/panel-operations";
+import type { HttpError } from "../../utils/errors";
 
 /** Select an identity (or identities) from the target, submitted input or owner receipt. */
 export interface AffectedIdentity {
@@ -14,7 +15,7 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
   objectType: string;
   labelKey: string;
   requestErrorKey?: string;
-  call?: { name: string; refusalCode?: string };
+  call?: { name: string; refusalCode?: string; refusal?: string };
   targetLabelCall?: string;
   targetErrorKey?: string;
   trimInput?: readonly string[];
@@ -28,7 +29,7 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
   record?: { path: string; failureCode: string; failureKey: string };
   doneKey?: string;
   fields?: Record<string, { titleKey: string; descriptionKey?: string; format?: string }>;
-  impact?: {
+  impact?: { call: string } | {
     summaryKey: string;
     dataSchema?: RuntimeJsonObject;
     path?: string;
@@ -57,6 +58,8 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
     fields?: string[];
     objectTypes: string[];
     objects: AffectedIdentity[];
+    created?: AffectedIdentity;
+    message?: { key: string; params?: Record<string, { from: string; emptyKey?: string }> };
     removed?: AffectedIdentity[];
     removeWhen?: string;
     includeTargetType?: boolean;
@@ -76,10 +79,12 @@ export function operationTextFor(locales: Record<string, Record<string, string>>
   };
 }
 
-type RecordCall = (host: PanelOperationHost, target: PanelRecordTarget, input: RuntimeJsonObject) => Promise<void | RuntimeJsonObject>;
+type RecordCall = (host: PanelOperationHost, target: PanelRecordTarget, input: Record<string, unknown>) => Promise<void | RuntimeJsonObject>;
 export interface OwnerOperationCalls {
   writes: Record<string, RecordCall>;
   labels: Record<string, (host: PanelOperationHost, target: PanelRecordTarget) => Promise<string>>;
+  refusals?: Record<string, (error: HttpError, host: PanelOperationHost) => Extract<SinglePanelOperationOutcome, { kind: "refusal" }>>;
+  impacts?: Record<string, PanelImpactInspector["inspect"]>;
 }
 
 export interface OperationOwner {
