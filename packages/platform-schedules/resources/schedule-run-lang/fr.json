@@ -30,5 +30,46 @@
   },
   "card": {
     "viewResult": "Voir le résultat"
+  },
+  "action": {
+    "runNow": "Exécuter maintenant"
+  },
+  "panelManagement": {
+    "save": "Enregistrer la tâche",
+    "create": "Créer une tâche",
+    "setEnabled": "Modifier l’état de la tâche",
+    "setStatus": "Modifier le statut",
+    "enabled": "La tâche a été activée.",
+    "disabled": "La tâche a été désactivée.",
+    "delete": "Supprimer la tâche",
+    "deleteImpact": "La tâche et son historique d’exécution seront supprimés.",
+    "deleted": "Tâche « {name} » supprimée",
+    "runStarted": "L’exécution a commencé."
+  },
+  "panelErrors": {
+    "revisionConflict": "La tâche a changé. Rechargez-la avant de la modifier."
+  },
+  "validation": {
+    "required": "Ce champ est obligatoire.",
+    "minLength": "Doit contenir au moins {min} caractères.",
+    "maxLength": "Doit contenir au maximum {max} caractères.",
+    "minItems": "Sélectionnez au moins {min} éléments.",
+    "maxItems": "Sélectionnez au maximum {max} éléments.",
+    "minNumber": "Doit être supérieur ou égal à {min}.",
+    "gtNumber": "Doit être supérieur à {min}.",
+    "maxNumber": "Doit être inférieur ou égal à {max}.",
+    "ltNumber": "Doit être inférieur à {max}.",
+    "invalidInteger": "Saisissez un nombre entier.",
+    "invalidNumber": "Saisissez un nombre valide.",
+    "invalidBoolean": "Choisissez oui ou non.",
+    "invalidArray": "Saisissez une liste.",
+    "invalidObject": "Saisissez un objet.",
+    "invalidUrl": "Saisissez une URL valide.",
+    "invalidEmail": "Saisissez une adresse e-mail valide.",
+    "invalidOption": "Sélectionnez une option valide.",
+    "invalidFormat": "Format invalide."
+  },
+  "form": {
+    "formChanged": "Le formulaire de l’application a changé depuis son ouverture ; rechargez-le, vérifiez les champs puis enregistrez à nouveau."
   }
 }

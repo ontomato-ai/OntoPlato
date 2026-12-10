@@ -31,7 +31,6 @@ import { objectDetailOperations } from "./object-detail-operations";
 import { agentSessionServerOperations } from "./agent-session-panel";
 import { favoriteOperationOwner } from "../platform-home/favorite-operations";
 import { ontologyModelServerOperations } from "../ontology-model/model-operations";
-import { scheduledTaskServerOperations } from "../scheduling/panel-operations";
 import { ownerOperationCatalog } from "./owner-operation-catalog";
 import { declaredServerOperation } from "./declared-operation-executor";
 import { operationTextFor, type BoundOperation, type OperationOwner } from "./owner-operation";
@@ -259,7 +258,6 @@ const operationOwners: OperationOwner[] = [
 ];
 
 const registrations: readonly PanelServerOperation[] = [
-  ...scheduledTaskServerOperations,
   ...agentDefinitionOperations,
   ...dataAdaptersServerOperations,
   ...modelSettingsServerOperations,

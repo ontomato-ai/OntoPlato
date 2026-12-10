@@ -1,0 +1,130 @@
+package io.ontomato.dataengine.schedules;
+
+import static io.ontomato.dataengine.schedules.ScheduleJson.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.ontomato.dataengine.service.LangService;
+import io.ontomato.dataengine.service.PreviewExecution;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+class TriggerPanelOperationsTest {
+  private static final String ID = "legacy:correct status";
+  private static final UUID INTENT = UUID.fromString("00000000-0000-4000-8000-000000000014");
+  private static final ObjectNode TARGET = object("kind", "object", "objectType", "platform:Trigger", "primaryKey", ID);
+  private final PlatformTasks tasks = mock(PlatformTasks.class);
+  private final LangService lang = mock(LangService.class);
+  private final MockMvc http =
+      MockMvcBuilders.standaloneSetup(new PlatformTaskController(tasks, lang)).build();
+
+  private MockHttpServletRequestBuilder panel(String action, JsonNode target,
+      JsonNode input) {
+    return post(TriggerPanelOperations.ROUTE + "/" + action)
+        .contentType(MediaType.APPLICATION_JSON).content(object("target", target, "input", input).toString());
+  }
+
+  @Test
+  void draftCreationUsesTheOperationIntentAndKeepsPendingReview() throws Exception {
+    when(tasks.create(eq(INTENT), any(), eq("en"), eq(false))).thenAnswer(invocation -> {
+      JsonNode body = invocation.getArgument(1);
+      assertEquals(object("kind", "action", "id", "correct-status", "parameters", object("count", 3),
+          "runStartParameters", array().add("requestedAt")), body.at("/content/activation"));
+      return new PlatformTasks.Created(object("id", INTENT.toString()), true);
+    });
+    var input = parse("""
+        {"values":{"task":{"title":"Correct status","targetKind":"action","targetId":"correct-status","timeZone":"UTC",
+         "enabled":false,"capabilityContent":{"parameters":{"count":3},"runStartParameters":["requestedAt"]}}},
+         "submittedFields":[]}
+        """);
+    http.perform(panel("create", object("kind", "draft", "id", "client-draft"), input).header("Idempotency-Key", INTENT))
+        .andExpect(status().isCreated()).andExpect(jsonPath("$.data.id").value(INTENT.toString()));
+    http.perform(panel("create", TARGET, input).header("Idempotency-Key", INTENT))
+        .andExpect(status().isBadRequest()).andExpect(jsonPath("$.kind").value("refusal"));
+  }
+
+  @Test
+  void manualUsesCallerPreviewAndLocalizesTheReturnedWorkflowOutcome() throws Exception {
+    when(tasks.manual(ID, INTENT, "zh-TW", true)).thenThrow(
+        new ScheduleException(422, PreviewExecution.WRITE_CODE, PreviewExecution.WRITE_MESSAGE));
+    http.perform(panel("run-now", TARGET, object()).header("Idempotency-Key", INTENT)
+            .header(PreviewExecution.HEADER, "preview").locale(Locale.TAIWAN))
+        .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value(PreviewExecution.WRITE_CODE));
+
+    when(tasks.manual(ID, INTENT, "zh-TW", false)).thenReturn(
+        object("status", "completed", "taskId", ID, "snapshot", object("targetKind", "workflow")));
+    http.perform(panel("run-now", TARGET, object()).header("Idempotency-Key", INTENT).locale(Locale.TAIWAN))
+        .andExpect(status().isAccepted()).andExpect(jsonPath("$.message").value(
+            TriggerPanelCopy.messages("zh-TW").get("platformSchedules.runStatus.workflowStarted")));
+  }
+
+  @Test
+  void lifecycleAndRemovalUseTheSameRevisionAndKeepTheLegacyDeleteStatus() throws Exception {
+    var enabled = object("enabled", false, "revision", 7);
+    var change = object("status", "PUBLISHED", "enabled", false, "revision", 8);
+    when(tasks.enabled(ID, enabled, "fr")).thenReturn(object("id", ID));
+    when(tasks.status(ID, change, "en")).thenReturn(object("id", ID));
+    http.perform(panel("enabled", TARGET, enabled).locale(Locale.FRENCH))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.message").value(
+            TriggerPanelCopy.messages("fr").get("platformSchedules.panelManagement.disabled")));
+    http.perform(panel("status", TARGET, change)).andExpect(status().isOk()).andExpect(jsonPath("$.data.id").value(ID));
+    http.perform(panel("delete", TARGET, object("revision", 7))).andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.id").value(ID));
+    verify(tasks).delete(ID, "\"7\"");
+    http.perform(delete("/platform/triggers/{id}", ID).header("If-Match", "\"8\""))
+        .andExpect(status().isNoContent());
+    verify(tasks).delete(ID, "\"8\"");
+  }
+
+  @Test
+  void saveUsesTheObservedRevisionAndReturnsAFieldRefusalForAnOwnerFrequencyBound() throws Exception {
+    var current = parse("""
+        {"id":"legacy:correct status","targetKind":"action","targetId":"correct-status","title":"Correct status",
+         "timeZone":"UTC","revision":8,"content":{"parameters":{"count":3}}}
+        """);
+    when(tasks.detail(ID)).thenReturn(current);
+    when(lang.get("en", "platformSchedules.frequency.aboveMaximum")).thenReturn("Must be at most {limit}.");
+    when(tasks.update(eq(ID), any(), eq("en"))).thenAnswer(invocation -> {
+      JsonNode body = invocation.getArgument(1);
+      assertEquals(7, body.get("revision").intValue());
+      assertEquals(object("count", 3), body.at("/content/activation/parameters"));
+      throw new ScheduleException(400, "INVALID_REQUEST", "Invalid every",
+          Map.of("fields", new TaskDefinition.FrequencyBound("every", true, 1000)));
+    });
+    var input = parse("""
+        {"revision":7,"submittedFields":["/task/frequency"],
+         "values":{"task":{"frequency":{"kind":"interval","every":1001,"unit":"hour"}}}}
+        """);
+    http.perform(panel("save", TARGET, input)).andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.code").value("FIELD_VALIDATION_FAILED"))
+        .andExpect(jsonPath("$.errors[0].field").value("/task/frequency/every"))
+        .andExpect(jsonPath("$.errors[0].code").value("invalid_format"));
+  }
+
+  @Test
+  void knownDependencyFailureAndFieldRefusalRetainTheirClassification() throws Exception {
+    var input = object("enabled", true, "revision", 7);
+    when(tasks.enabled(ID, input, "en")).thenThrow(
+        new ScheduleException(503, "DEPENDENCY_UNAVAILABLE", "Owner unavailable"),
+        new ScheduleException(422, "FIELD_VALIDATION_FAILED", "Check the form", Map.of("fields",
+            array().add(object("field", "/content/activation/values/instruction", "code", "required", "message", "Required")))),
+        new ScheduleException(503, "UNRECOGNIZED_PROVIDER_ERROR", "Owner unavailable"));
+    http.perform(panel("enabled", TARGET, input)).andExpect(status().isServiceUnavailable())
+        .andExpect(jsonPath("$.kind").value("failure")).andExpect(jsonPath("$.details.code").value("DEPENDENCY_UNAVAILABLE"));
+    http.perform(panel("enabled", TARGET, input)).andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.kind").value("refusal")).andExpect(jsonPath("$.errors[0].field").value("/instruction"));
+    http.perform(panel("enabled", TARGET, input)).andExpect(status().isServiceUnavailable())
+        .andExpect(jsonPath("$.kind").doesNotExist());
+  }
+}

@@ -23,9 +23,12 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
   fixedForm?: { primaryKey: string; read: string };
   resultSchema: RuntimeJsonObject;
   create?: boolean;
+  formTarget?: "draft";
   permission: string | readonly string[];
   availability?: { kind: "refusal" | "refusals" | "decision"; read: string };
-  record?: { path: string; failureCode: string; failureKey: string };
+  record?:
+    | { path: string; method?: "POST"; failureCode: string; failureKey: string }
+    | { path: string; method: "GET"; labelField: string };
   doneKey?: string;
   fields?: Record<string, { titleKey: string; descriptionKey?: string; format?: string }>;
   impact?: {
@@ -44,13 +47,15 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
   request?: {
     path: string;
     transport?: "productOwner";
-    body?: "input";
+    body?: "input" | "call";
     dataSchema?: RuntimeJsonObject;
     targetField?: string;
     optionField?: string;
     defaults?: RuntimeJsonObject;
-    failureCode: string;
-    failureKey: string;
+    failureCode?: string;
+    failureKey?: string;
+    intentHeader?: "Idempotency-Key";
+    response?: "ownerReceipt";
   };
   result?: {
     value?: RuntimeJsonObject;

@@ -30,5 +30,46 @@
   },
   "card": {
     "viewResult": "Visualizza risultato"
+  },
+  "action": {
+    "runNow": "Esegui ora"
+  },
+  "panelManagement": {
+    "save": "Salva attività",
+    "create": "Crea attività",
+    "setEnabled": "Modifica lo stato dell’attività",
+    "setStatus": "Cambia stato",
+    "enabled": "L’attività è stata attivata.",
+    "disabled": "L’attività è stata disattivata.",
+    "delete": "Elimina attività",
+    "deleteImpact": "L’attività e la sua cronologia di esecuzione verranno eliminate.",
+    "deleted": "Attività «{name}» eliminata",
+    "runStarted": "L’esecuzione è iniziata."
+  },
+  "panelErrors": {
+    "revisionConflict": "L’attività è cambiata. Ricaricala prima di modificarla."
+  },
+  "validation": {
+    "required": "Questo campo è obbligatorio.",
+    "minLength": "Deve contenere almeno {min} caratteri.",
+    "maxLength": "Può contenere al massimo {max} caratteri.",
+    "minItems": "Seleziona almeno {min} elementi.",
+    "maxItems": "Seleziona al massimo {max} elementi.",
+    "minNumber": "Deve essere almeno {min}.",
+    "gtNumber": "Deve essere maggiore di {min}.",
+    "maxNumber": "Deve essere al massimo {max}.",
+    "ltNumber": "Deve essere minore di {max}.",
+    "invalidInteger": "Inserisci un numero intero.",
+    "invalidNumber": "Inserisci un numero valido.",
+    "invalidBoolean": "Scegli sì o no.",
+    "invalidArray": "Inserisci un elenco.",
+    "invalidObject": "Inserisci un oggetto.",
+    "invalidUrl": "Inserisci un URL valido.",
+    "invalidEmail": "Inserisci un indirizzo e-mail valido.",
+    "invalidOption": "Seleziona un'opzione valida.",
+    "invalidFormat": "Formato non valido."
+  },
+  "form": {
+    "formChanged": "Il modulo dell’applicazione è cambiato da quando l’hai aperto; ricaricalo, controlla i campi e salva di nuovo."
   }
 }

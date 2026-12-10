@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { runtimeJsonObjectSchema, type RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
-import { formFieldPointer, formValuesSchema } from "@ontomato/contracts/form-fields";
+import { runtimeJsonObjectSchema } from "@ontomato/contracts/agent-runtime-values";
+import { formValuesSchema } from "@ontomato/contracts/form-fields";
 import type { PanelFormValues } from "@ontomato/contracts/panel-projection";
 import { platformTaskFrequencySchema, platformTaskListQuerySchema, type PlatformTask } from "@ontomato/contracts/platform-schedules";
 import { frequencyDraft, frequencyOf } from "./frequency";
@@ -93,24 +93,4 @@ export function mergeTaskSettings(current: PanelSettings, supplied: ScheduledTas
       ? { inputs: draft?.inputs ?? stored.inputs ?? {}, requester: draft?.requester ?? stored.requester ?? "", goalText: draft?.goalText ?? stored.goalText ?? "" }
       : {};
   return { ...current, ...supplied, targetKind, ...selected, capabilityContent: content };
-}
-
-export function scheduledTaskPanelSubmission(values: Readonly<PanelFormValues>, submittedFields?: readonly string[]): PanelFormValues {
-  if (submittedFields === undefined) return values;
-  const { task, ...parameters } = values;
-  const selected = new Set(submittedFields);
-  const includes = (path: string) => selected.has(path);
-  const pick = (value: unknown, path: string, nested: string): [string, RuntimeJsonValue][] => Object.entries(runtimeJsonObjectSchema.parse(value))
-    .flatMap(([key, child]) => {
-      const field = formFieldPointer(`${path}/`, key);
-      if (includes(field)) return [[key, child]];
-      if (key === nested) {
-        const parts = pick(child, field, "");
-        if (parts.length) return [[key, Object.fromEntries(parts)]];
-      }
-      return [];
-    });
-  const settings = task === undefined || includes("/task") ? task : Object.fromEntries(pick(task, "/task", "capabilityContent"));
-  const content = Object.fromEntries(Object.entries(parameters).filter(([key]) => includes(formFieldPointer("/", key))));
-  return { ...content, ...(settings !== undefined && { task: settings }) };
 }
