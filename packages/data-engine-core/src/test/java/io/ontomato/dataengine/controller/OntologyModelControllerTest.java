@@ -17,8 +17,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
+import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -489,14 +493,94 @@ class OntologyModelControllerTest {
 		assertEquals("MODEL_UNAVAILABLE", failure.at("/details/code").asText());
 	}
 
+	@Test
+	void panelMissingAttributeEditKeepsTheFieldNameAndUsesTheRequestLanguage() throws Exception {
+		var access = mock(ManagementRequestAccess.class);
+		var selected = object("kind", "object", "objectType", "platform:Attribute",
+				"primaryKey", "[\"Device\",\"site_id\"]");
+		var call = object("target", selected, "input", object("values", object("showName", "Site"),
+				"submittedFields", List.of("/showName")));
+		var messages = Map.of("en", "Attribute site_id not found", "zh-CN", "属性 site_id 不存在");
+		for (var entry : messages.entrySet()) {
+			when(service.attributes("Device", DOMAIN, entry.getKey())).thenReturn(List.of());
+			var refusal = panel(access, "platform:Attribute.save/write", call, entry.getKey(), 404);
+			assertEquals("refusal", refusal.at("/kind").asText());
+			assertEquals("ATTRIBUTE_NOT_FOUND", refusal.at("/code").asText());
+			assertEquals(entry.getValue(), refusal.at("/message").asText());
+		}
+	}
+
+	@Test
+	void panelMissingPrimaryKeyImpactUsesTheRequestLanguage() throws Exception {
+		var access = mock(ManagementRequestAccess.class);
+		var target = object("kind", "object", "objectType", "platform:Attribute",
+				"primaryKey", "[\"Device\",\"site_id\"]");
+		var body = object("calls", List.of(object("target", target, "input", object())));
+		var messages = Map.of("en", "Attribute not found", "zh-TW", "屬性不存在");
+		for (var entry : messages.entrySet()) {
+			String lang = entry.getKey();
+			when(service.objectType("Device", DOMAIN, lang)).thenReturn(
+					new ObjectTypeView("Device", "Device", "", 0, 0, 0, Map.of(), List.of()));
+			when(service.attributes("Device", DOMAIN, lang)).thenReturn(List.of());
+			var error = panel(access, "attributes.setPrimaryKey/impact", body, lang, 404);
+			assertEquals("ATTRIBUTE_NOT_FOUND", error.at("/error/code").asText());
+			assertEquals(entry.getValue(), error.at("/error/message").asText());
+		}
+	}
+
+	@Test
+	void panelLocalizesGenericInvalidRequestsAndKeepsExplicitOwnerReasons() throws Exception {
+		var access = mock(ManagementRequestAccess.class);
+		var unknown = panel(access, "unknown/label", object("id", "Device"), "fr", 404);
+		assertEquals("NOT_FOUND", unknown.at("/error/code").asText());
+		assertEquals("Requête invalide", unknown.at("/error/message").asText());
+
+		var invalid = panel(access, "platform:ObjectType.save/write", object("target", object("kind", "draft")), "fr", 400);
+		assertEquals("INVALID_REQUEST", invalid.at("/code").asText());
+		assertEquals("Requête invalide", invalid.at("/message").asText());
+		assertEquals("Requête invalide", invalid.at("/details/message").asText());
+
+		when(service.createObjectType(any(), eq(user), eq("fr"))).thenThrow(
+				new OntologyModelException(400, "INVALID_REQUEST", "Nom réservé", Map.of("className", "Device")));
+		var call = object("target", object("kind", "draft"), "input", object("values", object("className", "Device")));
+		var refused = panel(access, "platform:ObjectType.save/write", call, "fr", 400);
+		assertEquals("INVALID_REQUEST", refused.at("/code").asText());
+		assertEquals("Nom réservé", refused.at("/message").asText());
+		assertEquals("Device", refused.at("/details/className").asText());
+	}
+
+	@Test
+	void panelErrorBundlesCarryAllMessagesAndKeepTheFieldPlaceholder() throws Exception {
+		String prefix = "ontologyModel.panelErrors.";
+		var placeholder = Pattern.compile("\\{(\\w+)\\}");
+		for (var locale : List.of("", "_zh_CN", "_zh_TW", "_ar", "_fr", "_de", "_it", "_ja")) {
+			var copy = new Properties();
+			try (var reader = new InputStreamReader(getClass().getResourceAsStream(
+					"/ontology_model_panel" + locale + ".properties"), StandardCharsets.UTF_8)) {
+				copy.load(reader);
+			}
+			for (var key : List.of("attributeNotFound", "namedAttributeNotFound", "invalidRequest")) {
+				String message = copy.getProperty(prefix + key, "");
+				assertFalse(message.isBlank(), locale + " " + key);
+				var names = placeholder.matcher(message).results().map(match -> match.group(1)).toList();
+				assertEquals("namedAttributeNotFound".equals(key) ? List.of("name") : List.of(), names, locale + " " + key);
+			}
+		}
+	}
+
 	private JsonNode panel(ManagementRequestAccess access, String operation, ObjectNode body, int expectedStatus)
+			throws Exception {
+		return panel(access, operation, body, "en", expectedStatus);
+	}
+
+	private JsonNode panel(ManagementRequestAccess access, String operation, ObjectNode body, String lang, int expectedStatus)
 			throws Exception {
 		var converter = new MappingJackson2HttpMessageConverter();
 		var mapper = converter.getObjectMapper();
 		var boundary = MockMvcBuilders.standaloneSetup(new OntologyModelPanelOperations(controller, access, mapper))
 				.setMessageConverters(converter).build();
 		var response = boundary.perform(post(OntologyModelPanelDeclarations.PATH + "/" + operation)
-				.header("Accept-Language", "en")
+				.header("Accept-Language", lang)
 				.contentType(MediaType.APPLICATION_JSON).content(body.toString()))
 				.andExpect(status().is(expectedStatus)).andReturn().getResponse();
 		return mapper.readTree(response.getContentAsByteArray());

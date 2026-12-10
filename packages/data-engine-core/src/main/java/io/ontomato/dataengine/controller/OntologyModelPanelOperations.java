@@ -47,6 +47,8 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @RequestMapping(PATH)
 public class OntologyModelPanelOperations {
+    private static final String ERRORS = "ontologyModel.panelErrors.";
+
     private final OntologyModelController model;
     private final ManagementRequestAccess access;
     private final ObjectMapper json;
@@ -134,7 +136,7 @@ public class OntologyModelPanelOperations {
         var impact = switch (declared) {
             case DELETE_OBJECT_TYPE -> objectTypeImpact(id, lang, request);
             case DELETE_ATTRIBUTE, DELETE_RELATIONSHIP -> new Impact(
-                    text(lang, declared == OntologyModelPanelDeclarations.Operation.DELETE_ATTRIBUTE
+                    confirmation(lang, declared == OntologyModelPanelDeclarations.Operation.DELETE_ATTRIBUTE
                             ? "deleteAttributeImpact" : "deleteRelationshipImpact", Map.of()),
                     List.of(new ImpactObject(new Identity(declared.type, id), targetLabel(declared, id, lang, request))));
             case SAVE_ATTRIBUTE -> saveAttributeImpact(call, lang, request);
@@ -143,7 +145,8 @@ public class OntologyModelPanelOperations {
                 var owner = readObjectType(key.className(), lang, request);
                 var attributes = readAttributes(key.className(), lang, request);
                 var next = attributes.stream().filter(view -> view.name().equals(key.name())).findFirst()
-                        .orElseThrow(() -> OntologyModelException.notFound("ATTRIBUTE_NOT_FOUND", "Attribute not found"));
+                        .orElseThrow(() -> OntologyModelException.notFound("ATTRIBUTE_NOT_FOUND",
+                                text(lang, ERRORS + "attributeNotFound", Map.of())));
                 yield primaryKeyImpact(lang, "setPrimaryKeyImpact", owner.displayLabel(), attributeIdentity(next),
                         attributeLabel(next), primaryKeys(attributes, key.name()));
             }
@@ -203,7 +206,8 @@ public class OntologyModelPanelOperations {
                 var attributes = readAttributes(key.className(), lang, request);
                 var current = findAttribute(attributes, key.name());
                 if (input.submittedFields() != null) {
-                    if (current == null) throw OntologyModelException.notFound("ATTRIBUTE_NOT_FOUND", "Attribute " + key.name() + " not found");
+                    if (current == null) throw OntologyModelException.notFound("ATTRIBUTE_NOT_FOUND",
+                            text(lang, ERRORS + "namedAttributeNotFound", Map.of("name", key.name())));
                     values = input.edited(object("showName", current.showName(), "attrDesc", current.attrDesc(),
                             "enable", current.enable(), "businessKey", current.businessKey(), "primaryKey", current.primaryKey()));
                 }
@@ -289,7 +293,7 @@ public class OntologyModelPanelOperations {
         var view = model.objectType(id, lang, request);
         var related = impact.relationships().stream()
                 .map(relation -> new ImpactObject(relationshipIdentity(relation.relationship()), relationshipLabel(relation))).toList();
-        return new Impact(text(lang, "deleteObjectTypeImpact",
+        return new Impact(confirmation(lang, "deleteObjectTypeImpact",
                 Map.of("attributes", view.attributeCount(), "relationships", related.size())),
                 withFirst(new ImpactObject(objectTypeIdentity(view.className()), view.displayLabel()), related));
     }
@@ -321,10 +325,10 @@ public class OntologyModelPanelOperations {
 
     private static Impact primaryKeyImpact(String lang, String summary, String classLabel, Identity target,
             String label, List<AttributeView> replaced) {
-        var next = new ImpactObject(target, text(lang, "setPrimaryKeyNewTarget", Map.of("className", classLabel, "attribute", label)));
+        var next = new ImpactObject(target, confirmation(lang, "setPrimaryKeyNewTarget", Map.of("className", classLabel, "attribute", label)));
         var others = replaced.stream().map(view -> new ImpactObject(attributeIdentity(view),
-                text(lang, "setPrimaryKeyReplacedTarget", Map.of("className", classLabel, "attribute", attributeLabel(view))))).toList();
-        return new Impact(text(lang, summary, Map.of("className", classLabel)), withFirst(next, others));
+                confirmation(lang, "setPrimaryKeyReplacedTarget", Map.of("className", classLabel, "attribute", attributeLabel(view))))).toList();
+        return new Impact(confirmation(lang, summary, Map.of("className", classLabel)), withFirst(next, others));
     }
 
     private String targetLabel(OntologyModelPanelDeclarations.Operation operation, String id, String lang,
@@ -445,6 +449,10 @@ public class OntologyModelPanelOperations {
         return new Receipt(view, withFirst(identity, related), null, draft ? identity : null);
     }
 
+    private static String confirmation(String lang, String key, Map<String, ?> params) {
+        return text(lang, "panels.confirmation." + key, params);
+    }
+
     private static String text(String lang, String key, Map<String, ?> params) {
         var requested = lang == null ? Locale.ENGLISH : Locale.forLanguageTag(lang.trim().replace('_', '-'));
         if ("zh".equals(requested.getLanguage())) {
@@ -453,7 +461,7 @@ public class OntologyModelPanelOperations {
         }
         String result = ResourceBundle.getBundle(COPY, requested,
                 ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES))
-                .getString("panels.confirmation." + key);
+                .getString(key);
         for (var param : params.entrySet()) {
             result = result.replace("{" + param.getKey() + "}", String.valueOf(param.getValue()));
         }
@@ -464,10 +472,15 @@ public class OntologyModelPanelOperations {
             IllegalArgumentException.class, HttpMessageNotReadableException.class, ServletRequestBindingException.class})
     public ResponseEntity<JsonNode> failure(Exception error, HttpServletRequest request) {
         var response = model.failure(error);
+        var detail = (ObjectNode) response.getBody().get("error");
+        String code = detail.get("code").textValue();
+        if (error instanceof HttpMessageNotReadableException || error instanceof ServletRequestBindingException
+                || (error instanceof ResponseStatusException && ("INVALID_REQUEST".equals(code) || "NOT_FOUND".equals(code)))) {
+            String lang = request.getHeader(ControllerConst.LANG_HEADER_KEY);
+            detail.put("message", text(lang, ERRORS + "invalidRequest", Map.of()));
+        }
         if (!request.getRequestURI().endsWith("/write")) return response;
 
-        var detail = response.getBody().get("error");
-        String code = detail.get("code").textValue();
         String message = detail.get("message").textValue();
         if (code.equals("FIELD_VALIDATION_FAILED") || detail.has("fields")) {
             var errors = json.createArrayNode();

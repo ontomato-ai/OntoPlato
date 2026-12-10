@@ -20,7 +20,6 @@ import {
 import { writeBundledAppSdkFixture } from "../../__tests__/fixtures/bundled-app-sdk";
 import { mountEntryDependencyOwner } from "../../__tests__/fixtures/entry-dependency-owner";
 import { overrideContentPaths } from "../../content/layout";
-import { en } from "../../i18n/locales/en";
 import { ensureProductPanelsSchema } from "../../infrastructure/postgres-migrations/20261118-product-panels/schema";
 
 const state = vi.hoisted(() => ({ pool: undefined as pg.Pool | undefined, schema: "", base: "" }));
@@ -64,6 +63,9 @@ function seed() {
 
 const touching = (className: string) =>
   [...model.relationships].filter(([, rel]) => rel.fromclass === className || rel.toclass === className);
+const relationshipUsingAttribute = (className: string, name: string) =>
+  [...model.relationships].find(([, rel]) =>
+    (rel.fromclass === className && rel.fromField === name) || (rel.toclass === className && rel.toField === name))?.[0];
 const classLabel = (className: string) => model.classes.get(className)?.showName || className;
 const relationshipView = ([relationship, rel]: [string, typeof model.relationships extends Map<string, infer V> ? V : never]) => ({
   relationship, ...rel, fromShowName: classLabel(rel.fromclass), toShowName: classLabel(rel.toclass),
@@ -198,10 +200,9 @@ function javaOwner(app: express.Express) {
     reader(req);
     const { primaryKey } = req.body.target;
     const [className, name] = JSON.parse(primaryKey);
-    const user = [...model.relationships].find(([, rel]) =>
-      (rel.fromclass === className && rel.fromField === name) || (rel.toclass === className && rel.toField === name));
-    if (user) {
-      const error = { code: "ATTRIBUTE_IN_USE", message: `Attribute ${name} joins relationship ${user[0]}`, relationships: [user[0]] };
+    const relationship = relationshipUsingAttribute(className, name);
+    if (relationship) {
+      const error = { code: "ATTRIBUTE_IN_USE", message: `Attribute ${name} joins relationship ${relationship}`, relationships: [relationship] };
       res.status(409).json({ kind: "refusal", code: error.code, message: error.message, details: error });
       return;
     }
@@ -284,7 +285,19 @@ beforeAll(async () => {
     Object.assign(req, { domainId: "model", userId: "reader", userName: "Model Reader", token: "model-reader", locale: req.header("Accept-Language") });
     next();
   };
-  mountWorkbenchPanelReadsOwner(app, { token: "fixture-service", viewer: () => ({ domainId: "model", userId: "reader", userName: "Model Reader" }), read: modelOwnerRead });
+  mountWorkbenchPanelReadsOwner(app, {
+    token: "fixture-service",
+    viewer: () => ({ domainId: "model", userId: "reader", userName: "Model Reader" }),
+    read: (call, owner, viewer) => {
+      if (call.type !== ATTRIBUTE || call.name !== "operationRefusals") return modelOwnerRead(call, owner, viewer);
+      expect(call.parameters.operation).toBe(DELETE_ATTRIBUTE);
+      return (call.parameters.primaryKeys as string[]).map(primaryKey => {
+        const [className, name] = JSON.parse(primaryKey);
+        const relationship = relationshipUsingAttribute(className, name);
+        return relationship ? `This attribute is used by these relationships: ${relationship}.` : null;
+      });
+    },
+  });
   const { createProductPanelReadRouter } = await import("../routes/product-panel-data");
   app.use("/api", createProductPanelReadRouter(authenticate));
   app.use("/api", authenticate);
@@ -459,6 +472,7 @@ it("creates, refuses and deletes model objects through the panel coordinator aga
 
   const target = (literal: { className: string; primaryKey: string }) =>
     ({ kind: "object", objectType: literal.className, primaryKey: literal.primaryKey });
+  expect((await operations("removeAttribute")).delete.unavailable?.reason).toContain("contains");
   const inUse = await operate("removeAttribute.delete", { target: target(joinAttribute), input: {} });
   expect(inUse.confirmation).toMatchObject({ kind: "impact", impact: {
     objects: [{ target: { objectType: ATTRIBUTE, primaryKey: joinAttribute.primaryKey }, label: "Warehouse · CODE" }], total: 1,
