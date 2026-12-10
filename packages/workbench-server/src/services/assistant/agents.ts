@@ -10,7 +10,7 @@ import { assistantStore, type AgentRow, type AssistantOwner } from "./store";
 import { isPresetAgentKind } from "./preset-definitions";
 import { assistantDescription, assistantName } from "./labels";
 import { skillRegistryManager } from "../../core/skills/registry/manager";
-import { effectiveAssistantSkills, hasDeclaredSkillCallback } from "./skills";
+import { collectSkillShortcuts, effectiveAssistantSkills, hasDeclaredSkillCallback } from "./skills";
 import { requirePanelEntry } from "../product-panels/application-use";
 import { locateViaJava } from "../product-panels/java-panel-reads";
 import { HttpError } from "../../utils/errors";
@@ -61,16 +61,23 @@ async function readAssistantAgents(
   const definitions = admitted.filter(agent => agent.application_id === applicationId ||
     (includePlatformAgents && agent.application_id === AGENTS_APPLICATION));
   const builder = definitions.find(agent => isAppBuilderKind(agent.kind));
-  const options = await new RuntimeClient(owner.domainId, undefined, owner.userId).modelOptions();
+  const [options, registry] = await Promise.all([
+    new RuntimeClient(owner.domainId, undefined, owner.userId).modelOptions(),
+    skillRegistryManager.forDomain(owner.domainId, credentials.locale),
+  ]);
   const vision = new Set(options.models.flatMap(model => model.type === "chat" && model.vision ? [model.name] : []));
-  const summary = (agent: AgentRow) => ({
-    id: agent.id, name: assistantName(agent, credentials.locale), description: assistantDescription(agent, credentials.locale),
-    icon: agent.icon, enabled: agent.enabled, applicationId: agent.application_id,
-    ...(isPresetAgentKind(agent.kind) || isOpsDiagnosisKind(agent.kind) || isAppBuilderKind(agent.kind) ? { kind: agent.kind } : {}),
-    ...(isAppBuilderKind(agent.kind) && { workspaceBound: true }),
-    // Every workbench agent runs in a runtime session sandbox, so each has a workspace to receive files in.
-    attachments: { files: true, images: vision.has(agent.model_selection.modelId ?? options.defaultModel ?? "") },
-  });
+  const summary = (agent: AgentRow) => {
+    const shortcuts = collectSkillShortcuts(effectiveAssistantSkills(agent), registry, credentials.locale);
+    return {
+      id: agent.id, name: assistantName(agent, credentials.locale), description: assistantDescription(agent, credentials.locale),
+      icon: agent.icon, enabled: agent.enabled, applicationId: agent.application_id,
+      ...(isPresetAgentKind(agent.kind) || isOpsDiagnosisKind(agent.kind) || isAppBuilderKind(agent.kind) ? { kind: agent.kind } : {}),
+      ...(isAppBuilderKind(agent.kind) && { workspaceBound: true }),
+      // Every workbench agent runs in a runtime session sandbox, so each has a workspace to receive files in.
+      attachments: { files: true, images: vision.has(agent.model_selection.modelId ?? options.defaultModel ?? "") },
+      ...(shortcuts.length ? { shortcuts } : {}),
+    };
+  };
   if (!page || !entry) return assistantAgentListSchema.parse({
     agents: definitions.map(summary),
     ...(builder?.enabled && { presetAgentIds: { "app-builder": builder.id } }),
@@ -79,7 +86,6 @@ async function readAssistantAgents(
   // An entry's explicit defaultAgent registration selects the default candidate. Without one the platform regular is
   // only the fallback for applications that admit platform agents; applications narrowed to their own agents have no
   // registered default, and their candidates simply speak for themselves.
-  const registry = await skillRegistryManager.forDomain(owner.domainId, credentials.locale);
   const candidates = definitions.filter(agent => agent.enabled
     && hasDeclaredSkillCallback(effectiveAssistantSkills(agent), registry, "page-control"));
   const registration = "defaultAgent" in entry.use ? entry.use.defaultAgent : undefined;

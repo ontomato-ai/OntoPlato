@@ -5,6 +5,7 @@
     "hours": "{h} 時間 {m} 分"
   },
   "runStatus": {
+    "queued": "キュー待ち",
     "running": "実行中",
     "completed": "完了",
     "workflowStarted": "ワークフローを開始しました",
@@ -30,5 +31,60 @@
   },
   "card": {
     "viewResult": "結果を表示"
+  },
+  "action": {
+    "runNow": "今すぐ実行"
+  },
+  "panelManagement": {
+    "save": "タスクを保存",
+    "create": "タスクを作成",
+    "setEnabled": "タスクの状態を変更",
+    "setStatus": "ステータスを変更",
+    "enabled": "タスクを有効にしました。",
+    "disabled": "タスクを停止しました。",
+    "delete": "タスクを削除",
+    "deleteImpact": "タスクと実行履歴を削除します。",
+    "deleted": "タスク「{name}」を削除しました",
+    "runStarted": "実行を開始しました。"
+  },
+  "panelErrors": {
+    "revisionConflict": "タスクが変更されました。再読み込みしてから編集してください。"
+  },
+  "validation": {
+    "required": "この項目は必須です。",
+    "minLength": "{min} 文字以上で入力してください。",
+    "maxLength": "{max} 文字以内で入力してください。",
+    "minItems": "{min} 件以上選択してください。",
+    "maxItems": "{max} 件以下にしてください。",
+    "minNumber": "{min} 以上にしてください。",
+    "gtNumber": "{min} より大きい値にしてください。",
+    "maxNumber": "{max} 以下にしてください。",
+    "ltNumber": "{max} 未満にしてください。",
+    "invalidInteger": "整数を入力してください。",
+    "invalidNumber": "有効な数値を入力してください。",
+    "invalidBoolean": "はいまたはいいえを選択してください。",
+    "invalidArray": "リストを入力してください。",
+    "invalidObject": "オブジェクトを入力してください。",
+    "invalidUrl": "有効な URL を入力してください。",
+    "invalidEmail": "有効なメールアドレスを入力してください。",
+    "invalidOption": "有効な選択肢を選んでください。",
+    "invalidFormat": "形式が正しくありません。"
+  },
+  "form": {
+    "formChanged": "画面を開いている間にアプリのフォームが変更されました。最新のフォームを読み込んで内容を確認してから再度保存してください。"
+  },
+  "panelInput": {
+    "object": "オブジェクトを指定してください。",
+    "field": "指定できないフィールド: {field}",
+    "input": "操作の入力を指定してください。",
+    "draft": "トリガーの下書きを指定してください。",
+    "target": "対象のトリガーを指定してください。",
+    "primaryKey": "トリガー ID がありません。",
+    "intent": "Idempotency-Key がありません。",
+    "values": "フォームの値を指定してください。",
+    "submittedFields": "submittedFields はリストで指定してください。",
+    "submittedField": "送信されたフィールドが無効です。",
+    "revision": "リビジョンが無効です。",
+    "request": "パネル操作のリクエストが無効です。"
   }
 }

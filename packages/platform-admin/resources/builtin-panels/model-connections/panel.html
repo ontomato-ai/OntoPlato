@@ -489,12 +489,11 @@
           </p>
         </template>
       </div>
-      <template #footer>
+      <template v-if="!discoverError" #footer>
         <div class="mc-dialog-footer">
-          <sdk-button v-if="!discoverError" text type="primary" @click="addManuallyFromDiscover">
+          <sdk-button text type="primary" @click="addManuallyFromDiscover">
             {{ t('discover.manual') }}
           </sdk-button>
-          <sdk-button @click="discoverOpen = false">{{ t('discover.close') }}</sdk-button>
         </div>
       </template>
     </sdk-dialog>

@@ -1,22 +1,13 @@
 // 从原前端词条按已迁入页面的实际使用键生成；后续页面迁入时随之补充。
 export default {
   conversationResults: {
-    "generatePdf": "Crea rapporto PDF",
-    "pdfRequest": "Organizza questo risultato in un rapporto da esportare in PDF, conservando prove, fonti e ambito. Restituisci il link al rapporto per esportarlo con Scarica PDF sotto la risposta. Risultato: {source}",
-    "actions": "Azioni del risultato",
     "dashboard": "Crea dashboard",
-    "ppt": "Crea PPT",
     "pdf": "Scarica PDF",
-    "openDashboard": "Visualizza dashboard",
     "dashboardName": "Dashboard di analisi",
-    "submitting": "Invio in corso…",
-    "requestFailed": "Impossibile avviare questa azione. Riprova.",
-    "pptRequest": "Rileggi la skill attuale ontoplato-report e rigenera il PowerPoint di questo rapporto, anche se esiste già. Mantieni prove e ambito e restituisci il link al nuovo file .pptx. Rapporto: {source}",
     "dashboardSaved": "Salvato nelle tue dashboard.",
     "dashboardSavedWithoutSomeCharts": "Dashboard salvata. I grafici senza origine dati sono stati omessi.",
-    "dashboardNeedsData": "Questa risposta non contiene dati da salvare. Interroga prima i dati.",
     "openDashboardFailed": "Dashboard salvata, ma impossibile aprirla. Visita la pagina delle dashboard.",
-},
+  },
   ops: {"diagnosis": "Chat di diagnosi", "title": "Area di auto-gestione", "turns": "Evidenze del turno", "logs": "Log in tempo reale", "tests": "Test automatici", "results": "Risultati dei test", "cases": "Casi di test", "dsl": "Esecuzione DSL", "knowledge": "Conoscenza operativa", "feedback": "Feedback degli utenti", "back": "Torna alla chat", "references": "Riferimenti alle evidenze", "referenceHint": "Il download è un elenco di riferimenti senza il testo dei log; la lettura resta limitata dai permessi della fonte e dalla conservazione.", "legacy": "L'area di lavoro precedente non ha ancora riferimenti di esecuzione; aggiorna per risolvere le evidenze attuali.", "diagnose": "Diagnostica", "refresh": "Aggiorna riferimenti", "greeting": "Cosa vuoi diagnosticare?", "placeholder": "Descrivi il problema o incolla una chiave Turn…", "context": "(Pagina corrente: {page})", "contextTurn": "Turn {key}", "contextRun": "lotto di test {run}", "contextCase": "caso {case} del lotto di test {run}"},
   "common": {
     "edit": "Modifica",
@@ -285,7 +276,6 @@ export default {
     "secretDeliveryCopied": "Copiato",
     "secretDeliveryDownload": "Scarica {filename}",
     "secretDeliveryDownloaded": "Scaricato",
-    "secretDeliveryClose": "Chiudi",
     "secretDeliveryConfirmCloseTitle": "File dei segreti non scaricato",
     "secretDeliveryConfirmCloseMessage": "Non hai ancora scaricato il file dei segreti generato. Dopo la chiusura non potrai più recuperarlo. Chiudere comunque?",
     "secretDeliveryConfirmCloseAction": "Chiudi comunque",

@@ -545,6 +545,7 @@ export default {
     "placeholder": "問問你的資料…",
     "send": "傳送",
     "stop": "停止",
+    "shortcuts": "快捷指令",
     "greeting": "想了解什麼？",
     "steps": "{n} 個步驟",
     "thinking": "思考中",
