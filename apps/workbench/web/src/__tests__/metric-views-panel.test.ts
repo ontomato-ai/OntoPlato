@@ -10,10 +10,12 @@ import { panelAuthoringManifestSchema } from "@ontomato/contracts/panel-authorin
 import { panelAddress, type ProductPanelReadRequest } from "@ontomato/contracts/panel-host";
 import { definePanel } from "@ontomato/contracts/panel-manifest";
 import {
+  CHANGE_OBJECT_PERMISSION,
   DELETE_METRIC_VIEW,
   EXPLAIN_FUNCTION_DRAFT,
   FUNCTION,
   METRIC_VIEW,
+  PERMISSION_POLICY,
   TEST_EXECUTE_METRIC_VIEW,
   TEST_METRIC_VIEW,
   platformObjectTypes,
@@ -114,6 +116,20 @@ const functionTypeEntry = platformTypeTableEntrySchema.parse({
   }],
 });
 
+const permissionPolicyTypeEntry = platformTypeTableEntrySchema.parse({
+  ...platformObjectTypes[PERMISSION_POLICY],
+  operations: [
+    {
+      id: CHANGE_OBJECT_PERMISSION,
+      kind: "action",
+      effect: "write",
+      batch: false,
+      inputSchema: { type: "object" },
+      target: { source: "none" },
+    },
+  ],
+});
+
 const catalogue = components.map((component) =>
   appsSdkComponentCatalogEntrySchema.parse({
     ...component,
@@ -139,7 +155,7 @@ function buildPanel(
       if (!("component" in definition)) throw new Error(`Expected an authored projection for ${memberName}`);
       const { projection, placement } = expandPanelAuthoringMember(memberName, definition, {
         state: manifest.state,
-        typeTable: { objectTypes: { [METRIC_VIEW]: metricViewTypeEntry, [FUNCTION]: functionTypeEntry } },
+        typeTable: { objectTypes: { [METRIC_VIEW]: metricViewTypeEntry, [FUNCTION]: functionTypeEntry, [PERMISSION_POLICY]: permissionPolicyTypeEntry } },
         components: catalogue,
       });
       projections.set(definition.id!, {

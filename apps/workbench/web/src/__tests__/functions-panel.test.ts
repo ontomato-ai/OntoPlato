@@ -10,7 +10,7 @@ import {
   panelAddressState,
   type ProductPanelReadRequest,
 } from "@ontomato/contracts/panel-host";
-import { DELETE_FUNCTION, EXPLAIN_FUNCTION_DRAFT, FUNCTION, RE_EXPLAIN_FUNCTION, platformObjectTypes } from "@ontomato/contracts/platform-object-types";
+import { CHANGE_OBJECT_PERMISSION, DELETE_FUNCTION, EXPLAIN_FUNCTION_DRAFT, FUNCTION, PERMISSION_POLICY, RE_EXPLAIN_FUNCTION, platformObjectTypes } from "@ontomato/contracts/platform-object-types";
 import { platformTypeTableEntrySchema } from "@ontomato/contracts/platform-type-table";
 import type { ProductProjection } from "@ontomato/contracts/product-panels";
 import { provideUnsavedChanges } from "@ontomato/platform-shell";
@@ -93,6 +93,20 @@ const functionTypeEntry = platformTypeTableEntrySchema.parse({
   ],
 });
 
+const permissionPolicyTypeEntry = platformTypeTableEntrySchema.parse({
+  ...platformObjectTypes[PERMISSION_POLICY],
+  operations: [
+    {
+      id: CHANGE_OBJECT_PERMISSION,
+      kind: "action",
+      effect: "write",
+      batch: false,
+      inputSchema: { type: "object" },
+      target: { source: "none" },
+    },
+  ],
+});
+
 const catalogue = components.map((component) =>
   appsSdkComponentCatalogEntrySchema.parse({
     ...component,
@@ -117,7 +131,7 @@ function buildBuiltinPanel(
       if (!("component" in definition)) throw new Error(`Expected an authored projection for ${memberName}`);
       const { projection, placement } = expandPanelAuthoringMember(memberName, definition, {
         state: manifest.state,
-        typeTable: { objectTypes: { [FUNCTION]: functionTypeEntry } },
+        typeTable: { objectTypes: { [FUNCTION]: functionTypeEntry, [PERMISSION_POLICY]: permissionPolicyTypeEntry } },
         components: catalogue,
       });
       projections.set(definition.id!, {
@@ -977,15 +991,17 @@ describe("Functions two-entry panels (catalog -> detail)", () => {
     });
     try {
       await vi.waitFor(() => {
-        expect(app.element.querySelectorAll(".fn-tab")).toHaveLength(2);
+        expect(app.element.querySelectorAll(".fn-tab")).toHaveLength(3);
         expect(app.element.querySelector('[data-member="reExplain"] button')).not.toBeNull();
       });
 
-      // Switch to an OPERATION_PRODUCT function: tabs, re-explain, and explain-draft disappear and activeTab resets.
+      // Switch to an OPERATION_PRODUCT function: code explanation tab, re-explain, and explain-draft disappear and activeTab resets to definition.
       await app.router.push(panelAddress(DETAIL_PATH, { selected: "fn-prod-1", activeTab: "code" }));
       await vi.waitFor(() => {
         expect(app.element.querySelector('[data-field="/name"] input')).not.toBeNull();
-        expect(app.element.querySelectorAll(".fn-tab")).toHaveLength(0);
+        const tabs = [...app.element.querySelectorAll(".fn-tab")];
+        expect(tabs).toHaveLength(2);
+        expect(tabs[0]?.getAttribute("aria-selected")).toBe("true");
       });
       expect(app.element.querySelector('[data-member="reExplain"]')).toBeNull();
       expect(app.element.querySelector(".fn-draft-explain-bar")).toBeNull();
