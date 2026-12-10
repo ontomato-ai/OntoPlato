@@ -207,10 +207,12 @@ POST /dsl/getNodeIds	login-or-service-token	handler-owned
 POST /episteme/candidates	login-or-service-token	handler-owned
 POST /episteme/check-object	login-or-service-token	handler-owned
 POST /episteme/claim-current	login-or-service-token	handler-owned
+POST /episteme/document-links	login-or-service-token	handler-owned
 POST /episteme/egress	login-or-service-token	handler-owned
 POST /episteme/index/rebuild	login-or-service-token	domain-operation:episteme.install
 POST /episteme/index/update	login-or-service-token	handler-owned
 POST /episteme/install	login-or-service-token	domain-operation:episteme.install
+POST /episteme/object-backlinks	login-or-service-token	handler-owned
 POST /episteme/object-coverage	login-or-service-token	handler-owned
 POST /episteme/object-facts	login-or-service-token	handler-owned
 POST /episteme/object-knowledge	login-or-service-token	handler-owned
@@ -218,6 +220,7 @@ POST /episteme/object-options	login-or-service-token	handler-owned
 POST /episteme/object-types	login-or-service-token	handler-owned
 POST /episteme/query	login-or-service-token	handler-owned
 POST /episteme/read-capabilities	login-or-service-token	handler-owned
+POST /episteme/reextraction-plan	login-or-service-token	handler-owned
 POST /episteme/refresh-model	login-or-service-token	domain-operation:episteme.install
 POST /episteme/revalidate	login-or-service-token	handler-owned
 POST /episteme/search	login-or-service-token	handler-owned

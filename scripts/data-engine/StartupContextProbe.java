@@ -191,14 +191,14 @@ class StartupContextProbe {
     context.getBean(io.ontomato.dataengine.episteme.EpistemeStartupReconciler.class).initializeDomain(domain);
     if (!spaces.equals(requestArray(root, "/episteme/query", token, JSONObject.of("kind", "space"))))
       throw new AssertionError("Reconciliation changed the knowledge space");
-    // Simulate an existing domain with no installed storage; startup must install without a session.
+    // Simulate a registered domain whose physical storage is missing.
     context.getBean(org.springframework.jdbc.core.JdbcTemplate.class).execute("DROP SCHEMA \""
         + io.ontomato.dataengine.episteme.EpistemeSchema.schema(domain) + "\" CASCADE");
     context.getBean(io.ontomato.dataengine.episteme.EpistemeStartupReconciler.class).initializeDomain(domain);
     var restored = requestArray(root, "/episteme/query", token, JSONObject.of("kind", "space"));
     if (restored.size() != 1 || !spaces.getJSONObject(0).getString("owner_id")
         .equals(restored.getJSONObject(0).getString("owner_id")))
-      throw new AssertionError("Startup bootstrap did not restore an administrator-owned space");
+      throw new AssertionError("Startup bootstrap did not restore an administrator-owned space: " + restored);
     System.out.println("EPISTEME_BOOTSTRAP_VERIFIED navigation=visible administrator=authorized spaces=1 startup=installed");
   }
 

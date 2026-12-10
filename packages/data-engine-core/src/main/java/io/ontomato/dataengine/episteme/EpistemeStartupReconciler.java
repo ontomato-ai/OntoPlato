@@ -116,6 +116,9 @@ public class EpistemeStartupReconciler implements ApplicationRunner {
         }
 
         String actorUserId = resolveActorUserId(domainId);
+        if (drift.missingTables().contains("episteme_space")) {
+            schema.initializeDefaultSpace(domainId, actorUserId);
+        }
         EpistemeActions.ReconcileResult actionResult = actions.reconcile(domainId, actorUserId);
         EpistemeGovernance.ReconcileResult governanceResult =
                 governance.reconcile(domainId, drift.newlyAddedColumnsByTable());
