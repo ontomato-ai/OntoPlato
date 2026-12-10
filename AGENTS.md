@@ -7,7 +7,7 @@ This repository is the unified OntoPlato monorepo.
 | Directory / File | Role |
 | --- | --- |
 | `apps/` | Final application entrypoints: `workbench`, `data-engine`, `agent-runtime`, `gateway`, `praxis`. |
-| `packages/` | Shared TypeScript, Vue, and Java packages (`workbench-server`, `agent-runtime`, `data-engine-core`, `data-adapters/*`, `apps-sdk`, `contracts`, `platform-auth`, `skill-scripts`, UI packages, etc.). |
+| `packages/` | Shared TypeScript, Vue, and Java packages: Java/backend (`data-engine-core`, `data-adapters/*`, `workbench-server`, `agent-runtime`, `skill-scripts`) plus the strictly layered frontend and product-layer packages below. |
 | `applications/` | Built-in application sources (`data-agent`). |
 | `skills/` | Unified bilingual built-in Agent Skills (`skills/zh/` and `skills/en/`). |
 | `deploy/` | Public Docker Compose orchestration, `.env.example`, `initdb.sh`, `prepare-env.py`, `runtime_policy.py`, and plugin examples. |
@@ -16,6 +16,23 @@ This repository is the unified OntoPlato monorepo.
 | `Makefile` | Root image build Makefile (`build`, `workbench`, `data-engine`, `agent-runtime`, `gateway`, `praxis`). |
 | `.github/` & `scripts/` | Public GitHub Actions workflows, Maven CI settings, GHCR image build/smoke/publish script (`scripts/registry.sh`), dev/build tooling, and script/workflow tests. |
 | `CONTRIBUTING.md` & `SECURITY.md` | Contribution guidelines (including test writing rules and contributor license terms) and private security disclosure policy. |
+
+### Frontend & Product-Layer Package Architecture
+
+Frontend and product-layer packages follow a strict unidirectional dependency hierarchy enforced by `no-restricted-imports` rules in root [`eslint.config.js`](eslint.config.js) (verified by `scripts/eslint-layer-guards.node-test.mjs`):
+
+| Layer | Packages | Responsibility |
+| --- | --- | --- |
+| **Layer 0** | `contracts`, `design-tokens`, `markdown`, `service-logging`, `model-directory` | Pure contracts, design tokens, Markdown parser wrapper, logging, and model directory; no upward dependencies. |
+| **Layer 1A** | `platform-auth`, `platform-core` | Frontend runtime core: authentication state, HTTP client (`nodeApiRequest`/`ApiRequestError`), i18n and base locales, theme, time formatting, and `assistant-host` client. |
+| **Layer 1B** | `foundation-ui`, `agent-shell-ui` | Pure reusable UI components and the shared agent conversation shell; zero host/router/store dependencies. |
+| **Layer 2A** | `panel-runtime` | Single product-layer panel host and direct rendering core (`PanelHost.vue`, definition cache, live reads, preview, static assets, local drafts); routing and navigation are injected via ports. |
+| **Layer 2B** | `apps-sdk` | Official SDK UI component catalogue and versioned SDK release build (`dist/apps-sdk`); depends downward on Layer 0–2A only, never on Layer 3–4 or `workbench-server`. |
+| **Layer 3** | `platform-shell`, `platform-web` | Thin platform shell (rail, account area, page header/tabs) and platform assembly (startup, route guards, conversation shell, and native fallback page assembly). |
+| **Layer 4A** | `builtin-panels` | All built-in product panel definitions grouped by domain (`ontology/`, `governance/`, `settings/`, `ops/`, `workspace/`, `agents/`, `schedules/`); scripts import only `vue` and public `@ontomato/sdk/*` contracts. |
+| **Layer 4B** | `platform-admin`, `apps/workbench/web` | Retained domainless ops/login native pages (`SuperAdminConsole`, `SystemMonitorPage`, login/callback, site appearance) and the unified browser entrypoint (including `episteme`). |
+
+Server packages (`workbench-server`, `agent-runtime`) depend only on Layer 0 shared packages and never import frontend packages.
 
 ## Engineering Conventions
 
