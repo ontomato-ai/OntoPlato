@@ -1,15 +1,15 @@
-import { diagnosisOperationMessages } from "../../services/ops-diagnosis/operation-locales";
-import mcpCatalog from "../../../../agent-runtime/src/mcp-operation-catalog.json" with { type: "json" };
-import { supportedLocales } from "../index";
-import { en } from "../locales/en";
+import { diagnosisOperationMessages } from "../services/ops-diagnosis/operation-locales";
+import mcpCatalog from "../../../agent-runtime/src/mcp-operation-catalog.json" with { type: "json" };
+import { supportedLocales } from "../i18n/index";
+import { en } from "../i18n/locales/en";
 import { describe, expect, it } from "vitest";
-import { ar } from "../locales/ar";
-import { de } from "../locales/de";
-import { fr } from "../locales/fr";
-import { it as italian } from "../locales/it";
-import { ja } from "../locales/ja";
-import { zhCN } from "../locales/zh-CN";
-import { zhTW } from "../locales/zh-TW";
+import { ar } from "../i18n/locales/ar";
+import { de } from "../i18n/locales/de";
+import { fr } from "../i18n/locales/fr";
+import { it as italian } from "../i18n/locales/it";
+import { ja } from "../i18n/locales/ja";
+import { zhCN } from "../i18n/locales/zh-CN";
+import { zhTW } from "../i18n/locales/zh-TW";
 
 const isPlatformOntologyKey = (key: string) => key.startsWith("platformOntology.")
   || key.startsWith("panels.platformOntology.");
