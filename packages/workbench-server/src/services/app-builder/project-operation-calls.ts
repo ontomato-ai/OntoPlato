@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { PanelFormSaveInput } from "@ontomato/contracts/panel-projection";
 import { APPLICATION, APPLICATION_PUBLISH_BUILDER_SOURCE } from "@ontomato/contracts/platform-object-types";
 import { workspaceCommitSchema, workspaceIdSchema, workspaceRestoreSchema } from "@ontomato/contracts/workspaces";
 import { HttpError } from "../../utils/errors";
@@ -142,6 +143,8 @@ function formRefusal(error: HttpError) {
   };
 }
 
+const builderMetaPatchSchema = builderDraftFieldsSchema.partial({ name: true });
+
 export const builderOperationCalls: OwnerOperationCalls = {
   writes: {
     createDraft: ({ executor, locale }, _target, input) => formWrite(locale, async () => {
@@ -150,7 +153,12 @@ export const builderOperationCalls: OwnerOperationCalls = {
       return { id: appId };
     }),
     updateMeta: ({ executor, locale }, target: PanelRecordTarget, input) => formWrite(locale, async () => {
-      await updateBuilderProjectMeta(executor.owner, executor.credentials, target.primaryKey, builderDraftFieldsSchema.parse(input.values));
+      const { values, submittedFields } = input as PanelFormSaveInput;
+      const submitted = submittedFields === undefined ? values
+        : Object.fromEntries(Object.entries(values).filter(([field]) => submittedFields.includes(`/${field}`)));
+      const schema = submittedFields === undefined || submittedFields.includes("/name")
+        ? builderDraftFieldsSchema : builderMetaPatchSchema;
+      await updateBuilderProjectMeta(executor.owner, executor.credentials, target.primaryKey, schema.parse(submitted));
     }),
     async restore({ executor }, target: PanelRecordTarget, input, _intentId, confirmation) {
       const discard = confirmedDiscard(confirmation?.basis, executor.credentials.locale);

@@ -892,6 +892,69 @@ it("routes registered metadata edits through the project's existing draft and Ja
   );
 });
 
+it.each(["draft", "published"] as const)("applies only the submitted metadata fields to a %s project", async kind => {
+  const operation = panelServerOperation(APPLICATION_UPDATE_BUILDER_META);
+  if (operation.kind !== "form.save") throw new Error("Expected a form save");
+  const initial = {
+    names: { en: "Current inventory", "zh-CN": "当前库存" },
+    descriptions: { en: "Current description", "zh-CN": "当前说明" },
+    icon: "package",
+  };
+  const draft = kind === "draft" ? await createDraftProject(owner, credentials, { name: "Current inventory" }) : undefined;
+  const appId = draft?.appId ?? "app-meta-submitted";
+  if (draft) {
+    projects.get(appId)!.draftMeta = initial;
+    vi.spyOn(appBuilderProjectStore, "updateDraftMeta").mockImplementation(async (_domain, id, metadata) => {
+      const project = projects.get(id)!;
+      project.draftMeta = metadata;
+      return project;
+    });
+  } else {
+    const live = published(appId);
+    Object.assign(live.declaration, initial);
+    vi.mocked(backendPut).mockImplementation(async (_operation, _url, metadata) => {
+      Object.assign(live.declaration, metadata);
+      return answer({ success: true });
+    });
+  }
+  const target = { kind: "object" as const, objectType: APPLICATION, primaryKey: appId };
+  const actor = kind === "draft" ? { owner, credentials } : { owner: other, credentials: partner };
+  const host = { initiator: actor, executor: actor, locale: credentials.locale } as PanelOperationHost;
+  const edit = (values: object, submittedFields?: string[]) =>
+    operation.execute(host, target, { values, submittedFields }, randomUUID());
+  const metadata = () => draft ? projects.get(appId)!.draftMeta : apps.get(appId)!.declaration;
+  const untouched = { name: "Old inventory", description: "Old description", icon: "wallet" };
+  const workspaceRenames = () => request.mock.calls.filter(([, method]) => method === "PATCH");
+
+  expect(await edit(untouched, ["/icon"])).toMatchObject({ kind: "success" });
+  expect(metadata()).toMatchObject({ names: initial.names, descriptions: initial.descriptions, icon: "wallet" });
+  expect(workspaceRenames()).toEqual([]);
+
+  request.mockClear();
+  vi.mocked(backendPut).mockClear();
+  if (draft) vi.mocked(appBuilderProjectStore.updateDraftMeta).mockClear();
+  expect(await edit(untouched, [])).toMatchObject({ kind: "success" });
+  expect(await edit({ ...untouched, name: " " }, ["/name"])).toMatchObject({
+    kind: "refusal", code: "INVALID_REQUEST", errors: [{ field: "/name", code: "required" }],
+  });
+  expect(backendPut).not.toHaveBeenCalled();
+  if (draft) expect(appBuilderProjectStore.updateDraftMeta).not.toHaveBeenCalled();
+  expect(workspaceRenames()).toEqual([]);
+
+  expect(await edit({ name: "", description: "", icon: "users" }, ["/description"])).toMatchObject({ kind: "success" });
+  expect(metadata()).toMatchObject({ names: initial.names, descriptions: {}, icon: "wallet" });
+  expect(metadata()!.descriptions).toEqual({});
+  expect(workspaceRenames()).toEqual([]);
+
+  expect(await edit({ name: "New inventory", description: "New description" })).toMatchObject({ kind: "success" });
+  expect(metadata()).toMatchObject({
+    names: { en: "New inventory", "zh-CN": "New inventory" },
+    descriptions: { en: "New description", "zh-CN": "New description" },
+    icon: "wallet",
+  });
+  if (draft) expect(workspaceRenames()).toEqual([[`/v1/workspaces/${draft.workspaceId}`, "PATCH", { name: "New inventory" }]]);
+});
+
 it("creates and deletes a draft through registered operations and removes a published workspace before its catalogue entry", async () => {
   const create = panelServerOperation(APPLICATION_CREATE_DRAFT);
   const remove = panelServerOperation(APPLICATION_DELETE_DRAFT);

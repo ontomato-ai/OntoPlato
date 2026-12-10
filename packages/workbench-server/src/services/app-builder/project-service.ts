@@ -571,9 +571,10 @@ export async function updateBuilderProjectMeta(
   owner: AssistantOwner,
   credentials: AssistantCredentials,
   appId: string,
-  input: { name: string; description?: string; icon?: string },
+  input: { name?: string; description?: string; icon?: string },
 ): Promise<void> {
   const ctx = await authorizeBuilderProject(owner, credentials, appId, { skipLiveRead: true });
+  if (input.name === undefined && input.description === undefined && input.icon === undefined) return;
   if (!ctx.published) {
     await updateDraftProjectMeta(owner, credentials, appId, input);
     return;
@@ -582,11 +583,11 @@ export async function updateBuilderProjectMeta(
   const detail = await getBuilderProjectStatus(owner, credentials, appId);
   if (input.icon && input.icon !== detail.icon) domainApplicationIconSchema.parse(input.icon);
 
-  const name = input.name.trim();
+  const name = input.name?.trim();
   const description = input.description?.trim();
   const currentDescription = detail.descriptions[credentials.locale ?? "en"] ?? Object.values(detail.descriptions)[0] ?? "";
   await applicationCatalogueClient(credentials).saveIdentity(appId, {
-    names: name === detail.name ? detail.names : defaultLocalizedMap(name),
+    names: name === undefined || name === detail.name ? detail.names : defaultLocalizedMap(name),
     descriptions: description === undefined || description === currentDescription ? detail.descriptions
       : description ? defaultLocalizedMap(description) : {},
     icon: input.icon ?? detail.icon,
