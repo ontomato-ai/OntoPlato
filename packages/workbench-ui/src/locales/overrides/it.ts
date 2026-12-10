@@ -276,7 +276,6 @@ export default {
     "secretDeliveryCopied": "Copiato",
     "secretDeliveryDownload": "Scarica {filename}",
     "secretDeliveryDownloaded": "Scaricato",
-    "secretDeliveryClose": "Chiudi",
     "secretDeliveryConfirmCloseTitle": "File dei segreti non scaricato",
     "secretDeliveryConfirmCloseMessage": "Non hai ancora scaricato il file dei segreti generato. Dopo la chiusura non potrai più recuperarlo. Chiudere comunque?",
     "secretDeliveryConfirmCloseAction": "Chiudi comunque",

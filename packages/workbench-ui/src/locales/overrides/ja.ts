@@ -276,7 +276,6 @@ export default {
     "secretDeliveryCopied": "コピー済み",
     "secretDeliveryDownload": "{filename} をダウンロード",
     "secretDeliveryDownloaded": "ダウンロード済み",
-    "secretDeliveryClose": "閉じる",
     "secretDeliveryConfirmCloseTitle": "シークレットファイルが未ダウンロードです",
     "secretDeliveryConfirmCloseMessage": "生成されたシークレットファイルがまだダウンロードされていません。閉じると再度取得できなくなります。閉じてもよろしいですか？",
     "secretDeliveryConfirmCloseAction": "このまま閉じる",

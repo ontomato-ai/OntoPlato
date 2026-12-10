@@ -452,7 +452,6 @@ export default {
     "secretDeliveryCopied": "Copied",
     "secretDeliveryDownload": "Download {filename}",
     "secretDeliveryDownloaded": "Downloaded",
-    "secretDeliveryClose": "Close",
     "secretDeliveryConfirmCloseTitle": "Secret file not downloaded",
     "secretDeliveryConfirmCloseMessage": "You have not downloaded the generated secret file yet. After closing, you cannot retrieve it again. Close anyway?",
     "secretDeliveryConfirmCloseAction": "Close anyway",

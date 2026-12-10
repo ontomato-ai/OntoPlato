@@ -552,7 +552,8 @@ describe("workflows builtin panel effective grants modal", () => {
       expect(document.body.textContent).toContain("Published workflow description");
     });
     expect(document.body.querySelector("[data-workflow-draft-actions]")).toBeNull();
-    document.body.querySelector<HTMLButtonElement>(".el-dialog__footer button")?.click();
+    document.body.querySelector("[data-workflow-graph]")!.closest(".el-dialog")!
+      .querySelector<HTMLButtonElement>(".el-dialog__headerbtn")!.click();
     await vi.waitFor(() => {
       expect(document.body.querySelector("[data-workflow-graph]")).toBeNull();
     });
@@ -660,7 +661,7 @@ describe("workflows builtin panel effective grants modal", () => {
     expect(nodeDetail?.textContent).toContain("Selector");
     expect(document.body.textContent).not.toContain("Workflow details");
     const nodeDialog = document.body.querySelector("[data-workflow-node-detail]")?.closest(".el-dialog");
-    nodeDialog?.querySelector<HTMLButtonElement>(".el-dialog__footer button")?.click();
+    nodeDialog!.querySelector<HTMLButtonElement>(".el-dialog__headerbtn")!.click();
     await vi.waitFor(() => {
       expect(document.body.querySelector("[data-workflow-node-detail]")).toBeNull();
     });

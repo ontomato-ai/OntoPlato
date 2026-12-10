@@ -833,11 +833,11 @@ describe("builtin-product-dashboards panel", () => {
       expect(document.body.textContent).toContain("Published");
     });
 
-    const closeBtn = document.querySelector<HTMLButtonElement>('[data-action="close-metric-source"]')!;
-    expect(closeBtn).not.toBeNull();
-    closeBtn.click();
+    const sourceDialog = [...document.querySelectorAll<HTMLElement>(".el-dialog")]
+      .find((dialog) => dialog.textContent?.includes("Total Revenue · Metric source"))!;
+    sourceDialog.querySelector<HTMLButtonElement>(".el-dialog__headerbtn")!.click();
     await vi.waitFor(() => {
-      expect(document.querySelector('[data-action="close-metric-source"]')).toBeNull();
+      expect(document.body.textContent).not.toContain("Total Revenue · Metric source");
     });
   });
 

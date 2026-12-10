@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.PropertyResourceBundle;
 import java.util.ResourceBundle;
+import java.util.function.Function;
 
 /** Exports the Java owners' operation declarations and copy for the Workbench package. */
 public final class PanelOperationCatalog {
@@ -19,8 +20,16 @@ public final class PanelOperationCatalog {
 
     private PanelOperationCatalog() {}
 
-    /** Selects keys by prefix from a UTF-8 properties bundle, retaining the original keys. */
-    public record LabelSource(String bundle, String prefix) {}
+    /** Selects localized owner keys from a UTF-8 bundle or from the owner's resource reader. */
+    public record LabelSource(String bundle, String prefix, Function<String, Map<String, String>> localized) {
+        public LabelSource(String bundle, String prefix) {
+            this(bundle, prefix, null);
+        }
+
+        public LabelSource(Function<String, Map<String, String>> localized) {
+            this(null, null, localized);
+        }
+    }
 
     public record Declaration(Map<String, Object> operation, List<LabelSource> labels) {
         public Declaration(Map<String, Object> operation, LabelSource... labels) {
@@ -36,6 +45,10 @@ public final class PanelOperationCatalog {
 
         var labelSources = declarations.stream().flatMap(declaration -> declaration.labels().stream()).distinct().toList();
         for (LabelSource source : labelSources) {
+            if (source.localized() != null) {
+                for (String locale : LOCALES) locales.get(locale).putAll(source.localized().apply(locale));
+                continue;
+            }
             var keys = bundle(source.bundle(), "en").keySet().stream()
                     .filter(key -> key.startsWith(source.prefix())).sorted().toList();
             for (String locale : LOCALES) {

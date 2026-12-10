@@ -5,6 +5,7 @@
     "hours": "{h} 小时 {m} 分"
   },
   "runStatus": {
+    "queued": "已排队",
     "running": "运行中",
     "completed": "完成",
     "workflowStarted": "已启动流程",
@@ -30,5 +31,60 @@
   },
   "card": {
     "viewResult": "查看结果"
+  },
+  "action": {
+    "runNow": "立即运行"
+  },
+  "panelManagement": {
+    "save": "保存任务",
+    "create": "新建任务",
+    "setEnabled": "更改任务状态",
+    "setStatus": "修改状态",
+    "enabled": "已启用任务。",
+    "disabled": "已停用任务。",
+    "delete": "删除任务",
+    "deleteImpact": "将删除任务和它的执行记录。",
+    "deleted": "任务「{name}」已删除",
+    "runStarted": "已开始运行。"
+  },
+  "panelErrors": {
+    "revisionConflict": "任务已变更，请重新加载后再编辑。"
+  },
+  "validation": {
+    "required": "此项必填。",
+    "minLength": "至少 {min} 个字符。",
+    "maxLength": "最多 {max} 个字符。",
+    "minItems": "至少选择 {min} 项。",
+    "maxItems": "最多选择 {max} 项。",
+    "minNumber": "不能小于 {min}。",
+    "gtNumber": "必须大于 {min}。",
+    "maxNumber": "不能大于 {max}。",
+    "ltNumber": "必须小于 {max}。",
+    "invalidInteger": "请输入整数。",
+    "invalidNumber": "请输入有效数字。",
+    "invalidBoolean": "请选择是或否。",
+    "invalidArray": "请填写列表。",
+    "invalidObject": "请填写对象。",
+    "invalidUrl": "请输入有效的网址。",
+    "invalidEmail": "请输入有效的邮箱地址。",
+    "invalidOption": "请选择有效选项。",
+    "invalidFormat": "格式不正确。"
+  },
+  "form": {
+    "formChanged": "打开期间应用表单已变更，请重新加载表单核对后再保存。"
+  },
+  "panelInput": {
+    "object": "应提供对象。",
+    "field": "不允许的字段：{field}",
+    "input": "应提供操作输入。",
+    "draft": "应提供触发器草稿。",
+    "target": "应提供触发器目标。",
+    "primaryKey": "缺少触发器标识。",
+    "intent": "缺少 Idempotency-Key。",
+    "values": "应提供表单值。",
+    "submittedFields": "submittedFields 必须是列表。",
+    "submittedField": "提交的字段无效。",
+    "revision": "版本号无效。",
+    "request": "面板操作请求无效。"
   }
 }

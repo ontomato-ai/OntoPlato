@@ -252,6 +252,21 @@ export const runtimeRunMessagesResponseSchema = z
   })
   .strict();
 export type RuntimeRunMessages = z.infer<typeof runtimeRunMessagesResponseSchema>["runs"];
+/** Case-insensitive search of the given runs' message text; a run outside the caller's scope matches nothing. */
+export const runtimeRunMessageSearchRequestSchema = z
+  .object({
+    runIds: z.array(runtimeIdSchema),
+    text: z.string().min(1),
+  })
+  .strict();
+export const runtimeRunMessageSearchResponseSchema = z
+  .object({
+    // Runs whose first user message contains the text.
+    firstUserMessageRunIds: z.array(runtimeIdSchema),
+    // Messages whose text contains it: a string content or the text parts, never the message's JSON structure.
+    messageIds: z.array(runtimeIdSchema),
+  })
+  .strict();
 /** Without waitFor the current state is returned at once; with it, at stop or after timeoutMs. */
 export const runtimeRunStatusQuerySchema = z
   .object({

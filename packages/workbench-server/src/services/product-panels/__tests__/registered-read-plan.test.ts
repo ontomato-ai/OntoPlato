@@ -2317,6 +2317,7 @@ it("reads OpsKnowledge files only with the second batch item's management approv
 it("keeps feedback reads within the verified domain and requires the feedback batch approval", async () => {
   const postgres = await import("../../../infrastructure/postgres");
   const { RuntimeClient } = await import("../../../infrastructure/agent-runtime/client");
+  const directory = await import("../../identity/principal-directory");
   const feedbackId = "11111111-1111-4111-8111-111111111111";
   const missingId = "22222222-2222-4222-8222-222222222222";
   const sessionId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -2344,6 +2345,12 @@ it("keeps feedback reads within the verified domain and requires the feedback ba
       { id: "input", message: { role: "user", content: input } },
       { id: targetId, message: { role: "assistant", content: "Answer" } },
     ] })) as Awaited<ReturnType<typeof RuntimeClient.prototype.runMessages>>;
+  });
+  const members = vi.spyOn(directory, "readPrincipalDirectory")
+    .mockResolvedValue({ options: [{ id: "author", name: "Author Name", kind: "member" }] });
+  const search = vi.spyOn(RuntimeClient.prototype, "searchRunMessages").mockImplementation(async function (this: InstanceType<typeof RuntimeClient>) {
+    expect(this.domainId).toBe(viewer.domainId);
+    return { firstUserMessageRunIds: [runId], messageIds: [targetId] };
   });
   const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);
@@ -2404,12 +2411,15 @@ it("keeps feedback reads within the verified domain and requires the feedback ba
       { status: "ready", value: { primaryKey: feedbackId, fields: { userId: "Author Name", assistantOutput: "Answer" } } },
     ]);
     expect(query.mock.calls.map(([, parameters]) => parameters)).toEqual(expect.arrayContaining([
-      [viewer.domainId, null, null, null, null, null, null, null, missingId],
-      [viewer.domainId, null, null, null, null, null, null, null, null, 20, 0],
-      [viewer.domainId, null, "like", null, "Helpful", "qa", null, null, null, 1, 1],
-      [viewer.domainId, null, null, null, null, null, null, null, feedbackId],
+      [viewer.domainId, null, null, null, null, null, null, null, missingId, null, null, null],
+      [viewer.domainId, null, null, null, null, null, null, null, null, null, null, null, 20, 0],
+      [viewer.domainId, null, "like", null, null, "qa", null, null, null, null, null, null],
+      [viewer.domainId, null, "like", null, "Helpful", "qa", null, null, null, ["author"], [runId], [targetId], 1, 1],
+      [viewer.domainId, null, null, null, null, null, null, null, feedbackId, null, null, null],
     ]));
-    expect(query).toHaveBeenCalledTimes(5);
+    expect(query).toHaveBeenCalledTimes(6);
+    expect(members.mock.calls).toEqual([[credentials, { kind: "member", keyword: "Helpful", limit: 100 }]]);
+    expect(search.mock.calls).toEqual([[[runId], "Helpful"]]);
     expect(runtime.mock.calls.map(([ids]) => ids)).toEqual([[runId], [runId]]);
     const batchCalls = mocks.read.mock.lastCall?.[1].map((read: { call: unknown }) => read.call).filter(Boolean);
     expect(batchCalls.filter((call: { type: string }) => call.type === USER)).toEqual([
@@ -2426,6 +2436,8 @@ it("keeps feedback reads within the verified domain and requires the feedback ba
   } finally {
     pool.mockRestore();
     runtime.mockRestore();
+    members.mockRestore();
+    search.mockRestore();
   }
 });
 

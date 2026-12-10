@@ -276,7 +276,6 @@ export default {
     "secretDeliveryCopied": "Copié",
     "secretDeliveryDownload": "Télécharger {filename}",
     "secretDeliveryDownloaded": "Téléchargé",
-    "secretDeliveryClose": "Fermer",
     "secretDeliveryConfirmCloseTitle": "Fichier de secrets non téléchargé",
     "secretDeliveryConfirmCloseMessage": "Vous n’avez pas encore téléchargé le fichier de secrets généré. Après fermeture, vous ne pourrez plus le récupérer. Fermer quand même ?",
     "secretDeliveryConfirmCloseAction": "Fermer quand même",
