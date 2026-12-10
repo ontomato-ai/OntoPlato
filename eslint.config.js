@@ -99,7 +99,7 @@ export default [
   {
     // Browser code and shared contracts must also work on plain HTTP intranet deployments.
     files: [
-      "packages/{contracts,apps-sdk,design-tokens,foundation-ui,agent-shell-ui,ontology-manager,platform-admin,platform-core,platform-schedules,platform-shell,platform-web,workbench-ui}/src/**/*.{ts,js,vue}",
+      "packages/{contracts,apps-sdk,design-tokens,foundation-ui,agent-shell-ui,panel-runtime,platform-admin,platform-core,platform-shell,platform-web}/src/**/*.{ts,js,vue}",
     ],
     rules: {
       "no-restricted-properties": [
@@ -112,46 +112,11 @@ export default [
     },
   },
   {
-    files: ["packages/{agent-shell-ui,foundation-ui,ontology-manager,platform-core,platform-schedules,platform-web,workbench-ui}/src/**/*.{ts,vue}"],
+    files: ["packages/{agent-shell-ui,foundation-ui,panel-runtime,platform-core,platform-web}/src/**/*.{ts,vue}"],
     rules: {
       // DOM type names (such as RequestInit) are not runtime globals; undefined identifiers
       // are checked by vue-tsc.
       "no-undef": "off",
-    },
-  },
-  {
-    // The platform scheduled tasks page is a platform UI package: it takes the host's request function
-    // (whose signature uses DOM type names, not runtime globals) and depends on no host application.
-    files: ["packages/platform-schedules/src/**/*.{ts,vue}"],
-    rules: {
-      "no-restricted-imports": restrict([
-        {
-          regex:
-            "^@ontomato/(?!(contracts|design-tokens|foundation-ui)(/|$))|(^|/)(workbench-ui|workbench-server|ontology-manager|platform-admin|agent-shell-ui)(/|$)",
-          message:
-            "platform-schedules may depend on contracts, design tokens, the shared foundation components and UI libraries only; hosts inject the request function, the applications and the way to a result",
-        },
-      ]),
-    },
-  },
-  {
-    // Manager components consume only what the Manager installs in the page (context, client, text
-    // helpers) and report navigation through events; they do not depend on the router, the page's
-    // vue-i18n instance or a store. Only the route table, the frame around the pages and the context
-    // module bind them to the service page's one router and one vue-i18n (2026-11-04 shell unification).
-    files: ["packages/ontology-manager/src/**/*.{ts,vue}"],
-    ignores: [
-      "packages/ontology-manager/src/routes.ts",
-      "packages/ontology-manager/src/context.ts",
-      "packages/ontology-manager/src/**/__tests__/**",
-    ],
-    rules: {
-      "no-restricted-imports": restrict([
-        {
-          regex: "^(vue-router|vue-i18n|pinia)(/|$)",
-          message: "Manager components must not depend on the router, the page's vue-i18n or a store; use the Manager context, its text helpers and events",
-        },
-      ]),
     },
   },
   {

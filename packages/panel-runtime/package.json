@@ -1,0 +1,47 @@
+{
+  "name": "@ontomato/panel-runtime",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./direct": "./src/direct.ts",
+    "./direct-host": "./src/core/direct-host.ts",
+    "./panel-entry": "./src/panel-entry.ts",
+    "./bridge": "./src/core/bridge.ts",
+    "./sdk-catalog": "./src/sdk-catalog.ts",
+    "./host-ports": "./src/host-ports.ts",
+    "./core/*": "./src/core/*.ts",
+    "./core/PanelMember.vue": "./src/core/PanelMember.vue",
+    "./core/ProjectionApi.vue": "./src/core/ProjectionApi.vue",
+    "./core/panel-member.css": "./src/core/panel-member.css"
+  },
+  "scripts": {
+    "typecheck": "vue-tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ontomato/agent-shell-ui": "workspace:*",
+    "@ontomato/contracts": "workspace:*",
+    "@ontomato/design-tokens": "workspace:*",
+    "@ontomato/foundation-ui": "workspace:*",
+    "@ontomato/platform-core": "workspace:*",
+    "@vue/compiler-dom": "3.5.30",
+    "element-plus": "2.13.6",
+    "parse5": "8.0.1",
+    "vue": "3.5.30",
+    "vue-i18n": "10.0.8",
+    "vue-router": "5.0.4"
+  },
+  "devDependencies": {
+    "@ontomato/builtin-panels": "workspace:*",
+    "@types/node": "22.19.15",
+    "@vitejs/plugin-vue": "5.2.4",
+    "@vue/test-utils": "2.5.1",
+    "happy-dom": "20.14.3",
+    "typescript": "5.9.3",
+    "vite": "5.4.21",
+    "vitest": "1.6.0",
+    "vue-tsc": "3.2.6"
+  }
+}

@@ -1,4 +1,4 @@
-import type { WorkbenchContent } from "@ontomato/workbench-ui";
+import type { WorkbenchContent } from "@ontomato/platform-web";
 
 /**
  * Static workbench web content (MCP server names, observe log source, and

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ElNotification } from "element-plus";
-import { PanelMountCancelledError } from "@ontomato/platform-shell";
+import { PanelMountCancelledError } from "@ontomato/panel-runtime";
 import { isStaleBuildPreloadError, reloadOnStaleBuild } from "../stale-build";
 
 vi.mock("@ontomato/platform-core/i18n", () => ({ t: (key: string) => key }));

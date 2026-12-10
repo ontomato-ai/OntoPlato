@@ -5,7 +5,7 @@ import publicEn from "@ontomato/platform-core/locales/en";
 import type { DirectPanelManifest } from "@ontomato/contracts/panel-manifest";
 import type { ApplicationEntryMenu, CurrentApplicationEntry } from "@ontomato/contracts/product-panels";
 import type { ProductPanelReadResponse } from "@ontomato/contracts/panel-host";
-import type { DirectPanelRun } from "@ontomato/platform-shell";
+import type { DirectPanelRun } from "@ontomato/panel-runtime";
 import { panelModuleFor, type DirectPanelMount } from "../../../../../packages/apps-sdk/src/direct";
 import { noOperations, directRun } from "./panel-frame";
 

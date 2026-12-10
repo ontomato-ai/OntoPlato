@@ -18,10 +18,10 @@ type ObjectPermissionPolicyGrantRow = ObjectPermissionDetail["policies"][number]
 import type { PanelOwnerOperationDescriptor } from "@ontomato/contracts/panel-operations";
 import { DataState, type DataStateResult } from "@ontomato/foundation-ui/data-state";
 import { panelAddress } from "@ontomato/contracts/panel-host";
-import { panelContextKey, projectionKey } from "../panel/context";
-import { panelMemberKey, useMemberData, useMemberOutput } from "../panel/member";
-import { useDataStateLabels } from "./data-state-labels";
-import { useOperationRunner, type OperationOutcome } from "./operation-dispatch";
+import { panelContextKey, projectionKey } from "@ontomato/panel-runtime/core/context";
+import { panelMemberKey, useMemberData, useMemberOutput } from "@ontomato/panel-runtime/core/member";
+import { useDataStateLabels } from "@ontomato/panel-runtime/core/data-state-labels";
+import { useOperationRunner, type OperationOutcome } from "@ontomato/panel-runtime/core/operation-dispatch";
 
 const DEFAULT_POLICY_DETAIL_PATH = "/permissions/policies/detail";
 

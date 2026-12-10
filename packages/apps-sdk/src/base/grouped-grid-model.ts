@@ -1,4 +1,4 @@
-import type { PlatformObjectRecord } from "../panel/platform-objects";
+import type { PlatformObjectRecord } from "@ontomato/panel-runtime/core/platform-objects";
 import type {
   GroupedGridGroup,
   GroupedGridGroupSummary,
@@ -10,7 +10,7 @@ import type {
   GroupedGridStaticGroupConfig,
   GroupedGridStaticItemConfig,
 } from "./grouped-grid-types";
-import type { ObjectListRef } from "./object-list-types";
+import type { ObjectListRef } from "@ontomato/panel-runtime/core/object-list-types";
 
 function rawRecordField(row: PlatformObjectRecord, key: string): unknown {
   if (key === "primaryKey") return row.primaryKey;

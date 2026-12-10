@@ -1,6 +1,6 @@
 import { defineComponent, inject, provide, type PropType } from "vue";
-import { overlayFormScopeKey, type OverlayFormScope } from "../panel/context";
-import type { PanelFormAdapters } from "../panel/forms";
+import { overlayFormScopeKey, type OverlayFormScope } from "@ontomato/panel-runtime/core/context";
+import type { PanelFormAdapters } from "@ontomato/panel-runtime/core/forms";
 
 export interface RowDetailFormRegistration {
   readonly slot: string;

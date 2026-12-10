@@ -12,10 +12,10 @@ import type {
   PanelReadOperationResult,
   PanelReadOperationSectionDeclaration,
 } from "@ontomato/contracts/panel-operations";
-import { panelContextKey } from "../panel/context";
-import { panelMemberKey } from "../panel/member";
-import { admittedOperations } from "../panel/member-operations";
-import type { PanelProjectionRegistration } from "../panel/ports";
+import { panelContextKey } from "@ontomato/panel-runtime/core/context";
+import { panelMemberKey } from "@ontomato/panel-runtime/core/member";
+import { admittedOperations } from "@ontomato/panel-runtime/core/member-operations";
+import type { PanelProjectionRegistration } from "@ontomato/panel-runtime/core/ports";
 import {
   defaultOperationSectionId,
   formatOperationJson,

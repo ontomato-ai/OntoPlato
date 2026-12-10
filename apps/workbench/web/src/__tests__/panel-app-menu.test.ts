@@ -5,8 +5,8 @@ import publicEn from "@ontomato/platform-core/locales/en";
 import type { ApplicationEntryMenu, CurrentApplicationEntry } from "@ontomato/contracts/product-panels";
 import type { AppMenuGroup } from "@ontomato/platform-shell";
 import AppMenu from "../../../../../packages/apps-sdk/src/base/AppMenu.vue";
-import { panelContextKey, type PanelContext } from "../../../../../packages/apps-sdk/src/panel/context";
-import { prepareTemplateComponents } from "../../../../../packages/apps-sdk/src/panel/template-components";
+import { panelContextKey, type PanelContext } from "@ontomato/panel-runtime/core/context";
+import { prepareTemplateComponents } from "@ontomato/panel-runtime/core/template-components";
 import { baseComponents } from "../../../../../packages/apps-sdk/src/base-components";
 
 const i18n = (locale = "en") =>

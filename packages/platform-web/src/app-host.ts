@@ -20,12 +20,13 @@ import { readRuntimeConfig } from "./config";
 import { fetchWorkbench, nodeApiRequest } from '@ontomato/platform-core';
 import {invalidateProductData} from '@ontomato/contracts/product-invalidation';
 import {installAppBridge} from './app-bridge';
-import type {PanelObjectChange} from './panel-host';
+import type {PanelObjectChange} from '@ontomato/panel-runtime';
 import type {PanelCandidateOperationSource} from '@ontomato/contracts/panel-host';
 import {panelHumanOperationDispatchResponseSchema,panelHumanOperationPreparationSchema,type PanelHumanOperationConfirmation,type PanelHumanOperationDispatchResponse,type PanelUseRef,type PanelOperationConfirmationResult} from '@ontomato/contracts/panel-agent';
 import type {PanelOperationImpact} from '@ontomato/contracts/panel-operations';
 import {panelUploadSize} from '@ontomato/contracts/panel-upload';
 import {servePageComposerKey,type PageComposerExpand,type PageComposerRequest,type ServePageComposer} from '@ontomato/agent-shell-ui';
+import { configurePlatformPanelRuntime } from "./panel-runtime-setup";
 
 const executionBindings = new WeakMap<object, AppExecutionContext>();
 const publishedFrames=new WeakMap<object,string>();
@@ -202,6 +203,7 @@ export function installAppHost(options: {
   const { preferences } = options;
   hostRouter = options.router;
   hostPreferences = preferences;
+  configurePlatformPanelRuntime();
   const current = (): AppHostPreferences => ({ locale: preferences.locale.value, theme: preferences.theme.value });
   (window as Window & { [APP_HOST_GLOBAL]?: AppHost })[APP_HOST_GLOBAL] = {
     snapshot() {

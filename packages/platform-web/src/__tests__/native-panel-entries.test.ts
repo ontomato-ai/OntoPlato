@@ -12,9 +12,10 @@ import { defineComponent, h, shallowRef, type Component, type PropType } from "v
 import { mount } from "@vue/test-utils";
 import { createI18n } from "vue-i18n";
 import { useConversationDisplay } from "@ontomato/agent-shell-ui";
-import { PanelHost, pilotPageKey, platformPageAccessKey } from "@ontomato/platform-shell";
-import { BusinessWorkbench } from "@ontomato/workbench-ui/features/workbench";
-import { ontologyServiceAccessKey, openOntologyServiceAccess } from "../../../workbench-ui/src/app/ontology-service";
+import { pilotPageKey, platformPageAccessKey } from "@ontomato/platform-shell";
+import { PanelHost } from "@ontomato/panel-runtime";
+import { BusinessWorkbench } from "@ontomato/platform-web/features/workbench";
+import { ontologyServiceAccessKey, openOntologyServiceAccess } from "../ontology-service";
 import type { PanelHumanOperationPreparation } from "@ontomato/contracts/panel-agent";
 import type { ProductPanelLiveReadItem } from "@ontomato/contracts/panel-host";
 import ElementPlus, { ElMessageBox } from "element-plus";

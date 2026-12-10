@@ -6,7 +6,7 @@ import { isPanelApplication } from "@ontomato/contracts/platform-identity";
 import { isNativeApplicationEntry, type ApplicationOpenResponse, type ApplicationPanelUse } from "@ontomato/contracts/product-panels";
 import { platformRoutes } from "@ontomato/platform-shell/routes";
 import { useApplicationCatalog } from "./catalog";
-import { resolveApplicationEntry } from "./panel-host";
+import { resolveApplicationEntry } from "@ontomato/panel-runtime";
 import { startPage } from "./shell";
 import { clearEntryResolutionFailure, entryResolutionFailureFor, noteEntryResolutionFailure } from "./entry-resolution-failure";
 import EntryResolutionFailure from "./EntryResolutionFailure.vue";

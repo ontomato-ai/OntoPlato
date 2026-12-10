@@ -11,12 +11,12 @@ import {
   type PanelRecord,
   type PanelRecordQuery,
 } from "@ontomato/contracts/panel-projection";
-import { usePanelContext, useProjectionSlot } from "../panel/context";
-import { useLocalDraftStore } from "../panel/local-drafts";
-import { useMember, useMemberData, useMemberParam, useMemberRead } from "../panel/member";
-import type { PlatformObjectOption, PlatformObjectRecord } from "../panel/platform-objects";
-import { projectionElement } from "../panel/projection-element";
-import { stateObject, type PanelFieldValue, type PanelObjectRef } from "../panel/state";
+import { usePanelContext, useProjectionSlot } from "@ontomato/panel-runtime/core/context";
+import { useLocalDraftStore } from "@ontomato/panel-runtime/core/local-drafts";
+import { useMember, useMemberData, useMemberParam, useMemberRead } from "@ontomato/panel-runtime/core/member";
+import type { PlatformObjectOption, PlatformObjectRecord } from "@ontomato/panel-runtime/core/platform-objects";
+import { projectionElement } from "@ontomato/panel-runtime/core/projection-element";
+import { stateObject, type PanelFieldValue, type PanelObjectRef } from "@ontomato/panel-runtime/core/state";
 import { readConfigString, resolveLocalizedText } from "./localized-text";
 import { resolveGroupForRecord } from "./object-list-local";
 import { rawRecordField } from "./record-field";

@@ -8,7 +8,7 @@ import type { DirectProjection } from "@ontomato/contracts/product-panels";
 import type { ProductPanelReadResponse } from "@ontomato/contracts/panel-host";
 import type { PanelFormField } from "@ontomato/contracts/panel-projection";
 import { AGENT_DEFINITION } from "@ontomato/contracts/panel-client-requests";
-import { mountDirectPanel } from "../../../../../packages/apps-sdk/src/panel/direct-mount";
+import { mountDirectPanel } from "@ontomato/panel-runtime/core/direct-mount";
 import { directRun, noOperations } from "./panel-frame";
 
 /*

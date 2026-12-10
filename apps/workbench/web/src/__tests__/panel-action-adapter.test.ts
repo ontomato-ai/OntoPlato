@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { actionAdapters } from "../../../../../packages/apps-sdk/src/panel/action";
-import { PlatformObjectRefusal, type PlatformRequests } from "../../../../../packages/apps-sdk/src/panel/platform-objects";
+import { actionAdapters } from "@ontomato/panel-runtime/core/action";
+import { PlatformObjectRefusal, type PlatformRequests } from "@ontomato/panel-runtime/core/platform-objects";
 
 /*
  * The action resource adapter against a fake owner: its form description's errors pass the strict schema, and a save

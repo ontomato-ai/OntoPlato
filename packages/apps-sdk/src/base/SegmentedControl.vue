@@ -5,8 +5,8 @@ import { ElDropdown, ElDropdownItem, ElDropdownMenu } from "element-plus/es/comp
 import type { PanelGroupCounts } from "@ontomato/contracts/panel-projection";
 import { dropdownBoundaryOptions } from "@ontomato/foundation-ui/overlay";
 import { appIcon } from "@ontomato/foundation-ui/icons";
-import { panelContextKey } from "../panel/context";
-import { panelMemberKey, useMemberData, useMemberParam } from "../panel/member";
+import { panelContextKey } from "@ontomato/panel-runtime/core/context";
+import { panelMemberKey, useMemberData, useMemberParam } from "@ontomato/panel-runtime/core/member";
 import type { SegmentedControlOption } from "./segmented-control-types";
 
 type ScalarValue = string | number | boolean;

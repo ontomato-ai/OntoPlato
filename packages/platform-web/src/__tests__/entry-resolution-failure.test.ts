@@ -13,7 +13,7 @@ const ensureCatalogMock = vi.fn(async () => {});
 const ensureApplicationMock = vi.fn();
 const catalogApplications = ref<Array<Record<string, unknown>>>([]);
 
-vi.mock("../panel-host", () => ({
+vi.mock("@ontomato/panel-runtime", () => ({
   resolveApplicationEntry: (query: { path?: string }) => resolveApplicationEntryMock(query),
 }));
 vi.mock("../catalog", () => ({

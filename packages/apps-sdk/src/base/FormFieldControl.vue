@@ -11,7 +11,7 @@ import {
   panelFormObjectActiveVariant,
   type PanelFormField,
 } from "@ontomato/contracts/panel-projection";
-import { admitsNull, cloneJsonValue, schemaMaxLength, valueAt } from "../panel/form-values";
+import { admitsNull, cloneJsonValue, schemaMaxLength, valueAt } from "@ontomato/panel-runtime/core/form-values";
 import { agentAvatar, avatarIconOptions, darkAvatarColorOptions, lightAvatarColorOptions, storedAgentAvatar } from "@ontomato/agent-shell-ui/avatar";
 import { useDarkMode } from "@ontomato/foundation-ui/theme";
 import { useFormControls } from "./form-controls";

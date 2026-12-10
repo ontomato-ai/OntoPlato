@@ -20,7 +20,7 @@ import { platformTypeTableEntrySchema } from "@ontomato/contracts/platform-type-
 import { useConversationDisplay } from "../../../../../packages/agent-shell-ui/src/conversation-display";
 import { components } from "../../../../../packages/apps-sdk/src/catalogue";
 import { useApplicationCatalog } from "../../../../../packages/platform-web/src/catalog";
-import { clearPanelDefinitionCache } from "../../../../../packages/platform-web/src/panel-definition-cache";
+import { clearPanelDefinitionCache } from "@ontomato/panel-runtime";
 import PanelApplicationRoute from "../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue";
 import catalogSource from "../../../../../packages/builtin-panels/ontology/skills-library/panel.json";
 import catalogHtml from "../../../../../packages/builtin-panels/ontology/skills-library/panel.html?raw";

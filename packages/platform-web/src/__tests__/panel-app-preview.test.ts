@@ -3,7 +3,7 @@ import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { defineComponent, h, nextTick } from "vue";
 import type { DisplayLoad, DisplayPageAddressInput } from "@ontomato/contracts/agent-presentation";
 import type { PageContext } from "@ontomato/contracts/page-context";
-import type { PanelHostPort } from "@ontomato/platform-shell";
+import type { PanelHostPort } from "@ontomato/panel-runtime";
 import {
   AppPreview,
   panelPreviewHostKey,
@@ -16,8 +16,8 @@ import {
 import { ApiRequestError } from "@ontomato/platform-core";
 import { installWorkbenchI18n } from "@ontomato/platform-core/i18n";
 import en from "@ontomato/platform-core/locales/en";
-import { panelContextKey, type PanelContext } from "../../../apps-sdk/src/panel/context";
-import { panelMemberKey, type PanelMemberContext } from "../../../apps-sdk/src/panel/member";
+import { panelContextKey, type PanelContext } from "@ontomato/panel-runtime/core/context";
+import { panelMemberKey, type PanelMemberContext } from "@ontomato/panel-runtime/core/member";
 
 const mocks = vi.hoisted(() => ({
   nodeApiGet: vi.fn(),
@@ -38,12 +38,11 @@ vi.mock("@ontomato/platform-core", async (importOriginal) => {
   };
 });
 
-vi.mock("../panel-host", () => ({
+vi.mock("../../../panel-runtime/src/host/panel-host", () => ({
   appCandidatePanelHost: mocks.appCandidatePanelHost,
 }));
 
-vi.mock("@ontomato/platform-shell", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@ontomato/platform-shell")>();
+vi.mock("../../../panel-runtime/src/host/PanelHost.vue", () => {
   const StubPanelHost = defineComponent({
     name: "PanelHost",
     props: {
@@ -67,8 +66,7 @@ vi.mock("@ontomato/platform-shell", async (importOriginal) => {
     },
   });
   return {
-    ...actual,
-    PanelHost: StubPanelHost,
+    default: StubPanelHost,
   };
 });
 
@@ -77,7 +75,7 @@ import {
   defaultResolvePreview,
   detectLegacySdkError,
   type ResolvedPreviewTarget,
-} from "../panel-preview";
+} from "../../../panel-runtime/src/host/panel-preview";
 
 const i18n = installWorkbenchI18n()
 
