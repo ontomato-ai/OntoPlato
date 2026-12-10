@@ -7,11 +7,7 @@ import {
 } from "@ontomato/contracts/agent-runtime-mcp";
 import { runtimeIdSchema, type RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import type { FormFieldError } from "@ontomato/contracts/form-fields";
-import { panelFormTargetSchema } from "@ontomato/contracts/panel-manifest";
-import {
-  panelReadOperationJsonResultSchema,
-  type panelReadOperationCallSchema,
-} from "@ontomato/contracts/panel-operations";
+import type { PanelReadOperationResult } from "@ontomato/contracts/panel-operations";
 import {
   panelFormSaveInputSchema,
   type PanelFormDescription,
@@ -20,31 +16,20 @@ import {
   type PanelOption,
   type PanelRecord,
 } from "@ontomato/contracts/panel-projection";
-import {
-  CHECK_EXTERNAL_MCP_SERVICE,
-  CREATE_EXTERNAL_MCP_SERVICE,
-  DELETE_EXTERNAL_MCP_SERVICE,
-  EXTERNAL_MCP_SERVICE,
-} from "@ontomato/contracts/platform-object-types";
+import { CREATE_EXTERNAL_MCP_SERVICE, EXTERNAL_MCP_SERVICE } from "@ontomato/contracts/platform-object-types";
 import { workbenchManagement } from "@ontomato/contracts/workbench-management";
 import { assertManagement } from "../../identity/management";
 import { zodIssuesToFieldErrors } from "../../utils/zod-field-errors";
 import { tForLocale } from "../../i18n";
 import { RuntimeClient } from "../../infrastructure/agent-runtime/client";
-import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
-import { HttpError } from "../../utils/errors";
+import { HttpError, toErrorMessage } from "../../utils/errors";
 import { cachedZodToRuntimeJsonSchema } from "../../utils/zod-json-schema";
 import type { AssistantOwner } from "../assistant/store";
 import type { VisibleAgentMcpUsage } from "../product-panels/agent-definition-directory";
 import { localReadRegistration, type RegisteredDataReadContext, type RegisteredDataReadRegistration, type RegisteredLocalDataRead } from "../product-panels/registered-data-read";
-import type {
-  PanelImpactInspector,
-  PanelOperationHost,
-  PanelOperationTarget,
-  PanelRecordTarget,
-  PanelServerOperation,
-  SinglePanelOperationOutcome,
-} from "../product-panels/server-operations";
+import { operationTextFor, type DeclaredOperation, type OperationOwner, type OwnerOperationCalls } from "../product-panels/owner-operation";
+import type { PanelOperationHost, PanelRecordTarget } from "../product-panels/server-operations";
+import catalog from "../../../../agent-runtime/src/mcp-operation-catalog.json" with { type: "json" };
 import { mcpToolToPanelRecord } from "./panel-reads";
 
 type FormInputs = Pick<PanelFormRequest, "values" | "changedField">;
@@ -55,17 +40,8 @@ interface HeaderDraftRow {
   storedName?: string;
 }
 
-const SAVE_EXTERNAL_MCP_OP = `${EXTERNAL_MCP_SERVICE}.save`;
-const emptyInputSchema = z.object({}).strict();
+const operationText = operationTextFor(catalog.locales);
 const saveInputSchema = panelFormSaveInputSchema.omit({ revision: true }).strict();
-const savedIdSchema = z.object({ id: runtimeIdSchema }).strict();
-const checkResultSchema = panelReadOperationJsonResultSchema.options[1];
-const objectTargetSchema = z.object({
-  kind: z.literal("object"),
-  objectType: z.literal(EXTERNAL_MCP_SERVICE),
-  primaryKey: runtimeIdSchema,
-}).strict();
-const draftTargetSchema = panelFormTargetSchema.options[1];
 
 const headerRowSchema = z.object({
   name: z.string(),
@@ -81,18 +57,6 @@ const externalMcpFormValuesSchema = z.object({
 
 function createRuntime(owner: AssistantOwner) {
   return new RuntimeClient(owner.domainId, undefined, owner.userId);
-}
-
-async function readSafeAgentUsages(
-  owner: AssistantOwner,
-  viewer: AssistantCredentials,
-): Promise<VisibleAgentMcpUsage> {
-  try {
-    const { readVisibleAgentMcpUsages } = await import("../product-panels/agent-definition-directory");
-    return await readVisibleAgentMcpUsages(owner, viewer);
-  } catch {
-    return { hasVisibleAgents: false, byServiceId: new Map() };
-  }
 }
 
 function toServiceRecord(
@@ -177,7 +141,7 @@ function parseExternalMcpDraft(
   payload?: McpServiceWrite;
   errors: FormFieldError[];
 } {
-  const t = (key: string) => tForLocale(locale, `panels.externalMcp.errors.${key}`);
+  const t = (key: string) => operationText(locale, `panels.externalMcp.errors.${key}`);
   const name = typeof raw.name === "string" ? raw.name : "";
   const url = typeof raw.url === "string" ? raw.url : "";
   const headers = normalizeHeaderRows(raw.headers);
@@ -409,58 +373,21 @@ async function externalMcpOptions(owner: AssistantOwner): Promise<PanelOption[]>
   }));
 }
 
-function mapSaveError(error: unknown, locale?: string): SinglePanelOperationOutcome {
-  if (error instanceof HttpError) {
-    if (error.code === "MCP_NAME_EXISTS") {
-      const message = tForLocale(locale, "panels.externalMcp.errors.nameExists");
-      return {
-        kind: "refusal",
-        code: "MCP_NAME_EXISTS",
-        message,
-        errors: [{ field: "/name", code: "already_exists", message }],
-      };
-    }
-    if (error.status === 404) {
-      return {
-        kind: "refusal",
-        code: "NOT_FOUND",
-        message: tForLocale(locale, "panels.externalMcp.errors.notFound"),
-      };
-    }
-    if (error.status === 400 || error.status === 422) {
-      return {
-        kind: "refusal",
-        code: error.code ?? "INVALID_REQUEST",
-        message: error.message,
-      };
-    }
+const saveRefusal: NonNullable<OwnerOperationCalls["refusals"]>[string] = (error, { locale }) => {
+  if (error.code === "INVALID_EXTERNAL_MCP") {
+    return { kind: "refusal", code: error.code, message: error.message, errors: error.details as FormFieldError[] };
+  }
+  if (error.code === "MCP_NAME_EXISTS") {
+    const message = operationText(locale, "panels.externalMcp.errors.nameExists");
+    return { kind: "refusal", code: error.code, message, errors: [{ field: "/name", code: "already_exists", message }] };
+  }
+  if (error.status === 404) {
+    return { kind: "refusal", code: "NOT_FOUND", message: operationText(locale, "panels.externalMcp.errors.notFound") };
+  }
+  if (error.status === 400 || error.status === 422) {
+    return { kind: "refusal", code: error.code ?? "INVALID_REQUEST", message: error.message };
   }
   throw error;
-}
-
-const deleteExternalMcpImpact: PanelImpactInspector = {
-  handlerRef: `${DELETE_EXTERNAL_MCP_SERVICE}.inspect-impact`,
-  async inspect(host, calls) {
-    await assertManagement(workbenchManagement.mcpServicesDelete, host.executor.owner, host.executor.credentials);
-    const target = calls[0]!.target as PanelRecordTarget;
-    const runtime = createRuntime(host.executor.owner);
-    const [{ services }, usage] = await Promise.all([
-      runtime.mcpServices(),
-      readSafeAgentUsages(host.executor.owner, host.executor.credentials),
-    ]);
-    const service = services.find((item) => item.id === target.primaryKey);
-    const label = service?.name ?? target.primaryKey;
-    const usedNames = usage.byServiceId.get(target.primaryKey) ?? [];
-    const base = tForLocale(host.locale, "panels.externalMcp.impact.deleteService", { name: label });
-    const summary = usedNames.length > 0
-      ? `${base} ${tForLocale(host.locale, "panels.externalMcp.impact.affectedAgents", { names: usedNames.join(", ") })}`
-      : base;
-    return {
-      summary,
-      objects: [{ target: { objectType: EXTERNAL_MCP_SERVICE, primaryKey: target.primaryKey }, label }],
-      total: 1,
-    };
-  },
 };
 
 function mergeSubmittedUpdate(
@@ -480,147 +407,52 @@ function mergeSubmittedUpdate(
   return merged;
 }
 
-export const externalMcpServerOperations: readonly PanelServerOperation[] = [
-  {
-    handlerRef: CREATE_EXTERNAL_MCP_SERVICE,
-    labelKey: "panels.externalMcp.operations.create",
-    kind: "form.save",
-    effect: "write",
-    batch: false,
-    binding: { kind: "PlatformObjectType", id: EXTERNAL_MCP_SERVICE },
-    targetType: EXTERNAL_MCP_SERVICE,
-    targetSchema: draftTargetSchema,
-    inputSchema: saveInputSchema,
-    resultSchema: savedIdSchema,
-    draftInput: (input) => saveInputSchema.parse(input).values,
-    create: true,
-    async execute(
-      host: PanelOperationHost,
-      _target: PanelOperationTarget,
-      input: Record<string, unknown>,
-    ): Promise<SinglePanelOperationOutcome> {
-      await assertManagement(workbenchManagement.mcpServicesCreate, host.executor.owner, host.executor.credentials);
-      const { values } = saveInputSchema.parse(input);
-      const evaluated = parseExternalMcpDraft(values, true, null, host.locale);
-      if (evaluated.errors.length > 0 || !evaluated.payload) {
-        return {
-          kind: "refusal",
-          code: "INVALID_EXTERNAL_MCP",
-          message: evaluated.errors[0]?.message ?? tForLocale(host.locale, "panels.externalMcp.errors.invalidHeaders"),
-          errors: evaluated.errors,
-        };
-      }
-      const runtime = createRuntime(host.executor.owner);
-      try {
-        const saved = await runtime.saveMcpService(evaluated.payload);
-        return {
-          kind: "success",
-          data: { id: saved.service.id },
-          created: { objectType: EXTERNAL_MCP_SERVICE, primaryKey: saved.service.id },
-          affected: {
-            objectTypes: [EXTERNAL_MCP_SERVICE],
-            objects: [{ objectType: EXTERNAL_MCP_SERVICE, primaryKey: saved.service.id }],
-          },
-        };
-      } catch (error) {
-        return mapSaveError(error, host.locale);
-      }
+async function saveService(host: PanelOperationHost, input: z.infer<typeof saveInputSchema>, target?: PanelRecordTarget) {
+  const { owner, credentials } = host.executor;
+  await assertManagement(target ? workbenchManagement.mcpServicesChange : workbenchManagement.mcpServicesCreate, owner, credentials);
+  const runtime = createRuntime(owner);
+  const existing = target ? await findService(runtime, target.primaryKey) : null;
+  const values = existing ? mergeSubmittedUpdate(toInitialFormValues(existing), input.values, input.submittedFields) : input.values;
+  const { payload, errors } = parseExternalMcpDraft(values, !target, existing, host.locale);
+  if (!payload) throw new HttpError(422, errors[0]!.message, "INVALID_EXTERNAL_MCP", errors);
+
+  const { service } = target
+    ? await runtime.saveMcpService(payload, target.primaryKey)
+    : await runtime.saveMcpService(payload);
+  return { id: service.id };
+}
+
+const calls: OwnerOperationCalls = {
+  writes: {
+    create: (host, _target, input) => saveService(host, input as z.infer<typeof saveInputSchema>),
+    save: (host, target, input) => saveService(host, input as z.infer<typeof saveInputSchema>, target),
+    async delete(host, target) {
+      const { owner, credentials } = host.executor;
+      await assertManagement(workbenchManagement.mcpServicesDelete, owner, credentials);
+      await createRuntime(owner).deleteMcpService(target.primaryKey);
     },
   },
-  {
-    handlerRef: SAVE_EXTERNAL_MCP_OP,
-    labelKey: "panels.externalMcp.operations.save",
-    kind: "form.save",
-    effect: "write",
-    batch: false,
-    binding: { kind: "PlatformObjectType", id: EXTERNAL_MCP_SERVICE },
-    targetType: EXTERNAL_MCP_SERVICE,
-    targetSchema: objectTargetSchema,
-    inputSchema: saveInputSchema,
-    resultSchema: savedIdSchema,
-    draftInput: (input) => saveInputSchema.parse(input).values,
-    async execute(
-      host: PanelOperationHost,
-      target: PanelOperationTarget,
-      input: Record<string, unknown>,
-    ): Promise<SinglePanelOperationOutcome> {
-      if (target.kind !== "object") {
-        throw new Error("Saving an external MCP service requires a selected service");
-      }
-      await assertManagement(workbenchManagement.mcpServicesChange, host.executor.owner, host.executor.credentials);
-      const runtime = createRuntime(host.executor.owner);
-      let existing: McpServiceView;
-      try {
-        existing = await findService(runtime, target.primaryKey);
-      } catch (error) {
-        return mapSaveError(error, host.locale);
-      }
-      const { values, submittedFields } = saveInputSchema.parse(input);
-      const base = toInitialFormValues(existing);
-      const evaluated = parseExternalMcpDraft(
-        mergeSubmittedUpdate(base, values, submittedFields),
-        false,
-        existing,
-        host.locale,
-      );
-      if (evaluated.errors.length > 0 || !evaluated.payload) {
-        return {
-          kind: "refusal",
-          code: "INVALID_EXTERNAL_MCP",
-          message: evaluated.errors[0]?.message ?? tForLocale(host.locale, "panels.externalMcp.errors.invalidHeaders"),
-          errors: evaluated.errors,
-        };
-      }
-      try {
-        const saved = await runtime.saveMcpService(evaluated.payload, target.primaryKey);
-        return {
-          kind: "success",
-          data: { id: saved.service.id },
-          affected: {
-            objectTypes: [EXTERNAL_MCP_SERVICE],
-            objects: [{ objectType: EXTERNAL_MCP_SERVICE, primaryKey: saved.service.id }],
-          },
-        };
-      } catch (error) {
-        return mapSaveError(error, host.locale);
-      }
+  refusals: {
+    save: saveRefusal,
+    delete(error, host) {
+      if (error.status !== 404) throw error;
+      return { kind: "refusal", code: "NOT_FOUND", message: operationText(host.locale, "panels.externalMcp.errors.notFound") };
     },
   },
-  {
-    handlerRef: CHECK_EXTERNAL_MCP_SERVICE,
-    labelKey: "panels.externalMcp.operations.check",
-    kind: "action",
-    effect: "read",
-    batch: false,
-    binding: { kind: "PlatformOperation", id: CHECK_EXTERNAL_MCP_SERVICE },
-    target: { source: "input", input: "service" },
-    targetType: EXTERNAL_MCP_SERVICE,
-    targetSchema: objectTargetSchema,
-    inputSchema: emptyInputSchema,
-    resultSchema: checkResultSchema,
-    async execute(
-      host: PanelOperationHost,
-      call: z.infer<typeof panelReadOperationCallSchema>,
-    ): Promise<z.infer<typeof checkResultSchema>> {
-      if (call.target?.kind !== "object") {
-        throw new Error("Checking an external MCP service requires a selected service");
-      }
-      await assertManagement(workbenchManagement.mcpServicesRead, host.executor.owner, host.executor.credentials);
-      const id = validateServiceId(call.target.primaryKey);
-      const t = (key: string, params?: Record<string, unknown>) =>
-        tForLocale(host.locale, `panels.externalMcp.${key}`, params);
-      const runtime = createRuntime(host.executor.owner);
+  reads: {
+    async check(host, call): Promise<Extract<PanelReadOperationResult, { kind: "json" }>> {
+      const { owner, credentials } = host.executor;
+      await assertManagement(workbenchManagement.mcpServicesRead, owner, credentials);
+      const id = (call.target as PanelRecordTarget).primaryKey;
+      const t = (key: string, params?: Record<string, unknown>) => operationText(host.locale, `panels.externalMcp.${key}`, params);
       try {
-        const { tools } = await runtime.mcpTools(id, new AbortController().signal);
+        const { tools } = await createRuntime(owner).mcpTools(id, new AbortController().signal);
         return {
-          kind: "json" as const,
+          kind: "json",
           value: {
             reachable: true,
             toolCount: tools.length,
-            status: {
-              label: t("status.available"),
-              tone: "success",
-            },
+            status: { label: t("status.available"), tone: "success" },
           },
           message: t("check.ok", { count: tools.length }),
         };
@@ -629,76 +461,59 @@ export const externalMcpServerOperations: readonly PanelServerOperation[] = [
           ? error.message.trim()
           : t("status.unreachable");
         return {
-          kind: "json" as const,
+          kind: "json",
           value: {
             reachable: false,
             toolCount: 0,
             error: reason,
-            status: {
-              label: t("status.unreachable"),
-              tone: "danger",
-            },
+            status: { label: t("status.unreachable"), tone: "danger" },
           },
           message: t("check.failed", { reason }),
         };
       }
     },
   },
-  {
-    handlerRef: DELETE_EXTERNAL_MCP_SERVICE,
-    labelKey: "panels.externalMcp.operations.delete",
-    kind: "action",
-    effect: "write",
-    batch: false,
-    binding: { kind: "PlatformOperation", id: DELETE_EXTERNAL_MCP_SERVICE },
-    targetType: EXTERNAL_MCP_SERVICE,
-    targetSchema: objectTargetSchema,
-    inputSchema: emptyInputSchema,
-    resultSchema: emptyInputSchema,
-    targetInput: "service",
-    inspectImpact: deleteExternalMcpImpact,
-    async targetLabel(host, target) {
-      const runtime = createRuntime(host.executor.owner);
-      try {
-        const service = await findService(runtime, target.primaryKey);
-        return service.name;
-      } catch {
-        return target.primaryKey;
-      }
-    },
-    async execute(
-      host: PanelOperationHost,
-      target: PanelOperationTarget,
-    ): Promise<SinglePanelOperationOutcome> {
-      if (target.kind !== "object") {
-        throw new Error("Deleting an external MCP service requires a selected service");
-      }
-      await assertManagement(workbenchManagement.mcpServicesDelete, host.executor.owner, host.executor.credentials);
-      const runtime = createRuntime(host.executor.owner);
-      try {
-        await runtime.deleteMcpService(target.primaryKey);
-      } catch (error) {
-        if (error instanceof HttpError && error.status === 404) {
-          return {
-            kind: "refusal",
-            code: "NOT_FOUND",
-            message: tForLocale(host.locale, "panels.externalMcp.errors.notFound"),
-          };
-        }
-        throw error;
-      }
-      return {
-        kind: "success",
-        data: {},
-        affected: {
-          objectTypes: [EXTERNAL_MCP_SERVICE],
-          objects: [{ objectType: EXTERNAL_MCP_SERVICE, primaryKey: target.primaryKey }],
-          removed: [{ objectType: EXTERNAL_MCP_SERVICE, primaryKey: target.primaryKey }],
-        },
-      };
+  labels: {
+    async service(host, target) {
+      const { services } = await createRuntime(host.executor.owner).mcpServices();
+      return services.find(service => service.id === target.primaryKey)?.name ?? target.primaryKey;
     },
   },
-];
+  impacts: {
+    async delete(host, [call]) {
+      const { owner, credentials } = host.executor;
+      await assertManagement(workbenchManagement.mcpServicesDelete, owner, credentials);
+      const target = call.target as PanelRecordTarget;
+      const { primaryKey } = target;
+      const { readVisibleAgentMcpUsages } = await import("../product-panels/agent-definition-directory");
+      const [label, usage] = await Promise.all([
+        calls.labels.service(host, target),
+        readVisibleAgentMcpUsages(owner, credentials).catch((error: unknown) => {
+          const message = operationText(host.locale, "panels.externalMcp.impact.referencesUnavailable", { reason: toErrorMessage(error) });
+          const failure = error instanceof HttpError ? error : undefined;
+          throw new HttpError(failure?.status ?? 500, message, failure?.code);
+        }),
+      ]);
+      const usedNames = usage.byServiceId.get(primaryKey) ?? [];
+      const base = operationText(host.locale, "panels.externalMcp.impact.deleteService", { name: label });
+      const summary = usedNames.length > 0
+        ? `${base} ${operationText(host.locale, "panels.externalMcp.impact.affectedAgents", { names: usedNames.join(", ") })}`
+        : base;
+      return { summary, objects: [{ target: { objectType: EXTERNAL_MCP_SERVICE, primaryKey }, label }], total: 1 };
+    },
+  },
+};
+
+export const externalMcpOperationOwner: OperationOwner = {
+  operations: catalog.operations as unknown as DeclaredOperation[],
+  text: operationText,
+  calls,
+  targetPrimaryKeySchema: runtimeIdSchema,
+  inputSchemas: {
+    [CREATE_EXTERNAL_MCP_SERVICE]: saveInputSchema,
+    [`${EXTERNAL_MCP_SERVICE}.save`]: saveInputSchema,
+  },
+};
 
 function externalMcpDirectoryRegisteredRead(
   read: (

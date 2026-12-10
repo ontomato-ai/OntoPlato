@@ -20,7 +20,7 @@ import type { AssistantCredentials } from "../../platform/agent-runtime/runtime"
 import type { OntologyElementRef } from "@ontomato/contracts/product-panels";
 import { dataAdaptersServerOperations } from "../admin/data-adapters-panel";
 import { modelSettingsServerOperations } from "../admin/model-settings-panel";
-import { externalMcpServerOperations } from "../mcp/external-mcp-panel";
+import { externalMcpOperationOwner } from "../mcp/external-mcp-panel";
 import { feedbackExportOwner } from "../admin/feedback-export-operation";
 import { m6ServerOperations } from "../action/panel-operations";
 import { agentDefinitionOperations } from "./agent-definition-operations";
@@ -257,13 +257,13 @@ const operationOwners: OperationOwner[] = [
   dashboardOperationOwner,
   objectDetailOperationOwner,
   feedbackExportOwner,
+  externalMcpOperationOwner,
 ];
 
 const registrations: readonly PanelServerOperation[] = [
   ...agentDefinitionOperations,
   ...dataAdaptersServerOperations,
   ...modelSettingsServerOperations,
-  ...externalMcpServerOperations,
   ...m5ServerOperations,
   ...m6ServerOperations,
   ...m7ServerOperations,

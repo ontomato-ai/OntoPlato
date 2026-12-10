@@ -340,7 +340,7 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
     : inputValidator;
   const selectedTarget = z.object({
     kind: z.literal("object"), objectType: z.literal(operation.objectType),
-    primaryKey: operation.fixedForm ? z.literal(operation.fixedForm.primaryKey) : identity,
+    primaryKey: operation.fixedForm ? z.literal(operation.fixedForm.primaryKey) : owner.targetPrimaryKeySchema ?? identity,
   }).strict();
   const base = {
     handlerRef: operation.id, labelKey: operation.labelKey, declared: operation,

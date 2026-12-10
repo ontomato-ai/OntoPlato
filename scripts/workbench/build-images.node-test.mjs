@@ -27,10 +27,19 @@ const VERSION = "9.9.9-test";
 const ownerOperationCatalogPath = "packages/data-engine-core/src/main/resources/paneloperations/owner-operation-catalog.generated.json";
 const ownerOperationCatalog = { operations: [{ id: "fixture-operation" }], locales: { en: { "fixture.label": "Fixture" } } };
 
-function writeOwnerOperationCatalog(root) {
-  const file = join(root, ownerOperationCatalogPath);
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, JSON.stringify(ownerOperationCatalog));
+const mcpOperationCatalogPath = "packages/agent-runtime/src/mcp-operation-catalog.json";
+const mcpOperationCatalog = { operations: [{ id: "externalMcp.check" }], locales: { en: { "fixture.mcp": "Check" } } };
+const ownerOperationCatalogs = {
+  [ownerOperationCatalogPath]: ownerOperationCatalog,
+  [mcpOperationCatalogPath]: mcpOperationCatalog,
+};
+
+function writeOwnerOperationCatalogs(root) {
+  for (const [path, catalog] of Object.entries(ownerOperationCatalogs)) {
+    const file = join(root, path);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, JSON.stringify(catalog));
+  }
 }
 
 function repo(t, appName) {
@@ -71,7 +80,7 @@ packages: {}
   );
   mkdirSync(join(dir, "skills/en/ontoplato-app-builder"), { recursive: true });
   writeFileSync(join(dir, "skills/en/ontoplato-app-builder/SKILL.md"), appName);
-  writeOwnerOperationCatalog(dir);
+  writeOwnerOperationCatalogs(dir);
   git(["add", "."]);
   git(["-c", "user.name=wb", "-c", "user.email=wb@t", "commit", "-m", "init"]);
   return dir;
@@ -234,10 +243,9 @@ test("buildWorkbenchImage builds the final image, writes build-info.json, and ta
   ]) {
     assert.equal(existsSync(join(ctx, rel)), true, rel);
   }
-  assert.deepEqual(
-    readFileSync(join(ctx, "workspace", ownerOperationCatalogPath)),
-    readFileSync(join(root, ownerOperationCatalogPath)),
-  );
+  for (const path of Object.keys(ownerOperationCatalogs)) {
+    assert.deepEqual(readFileSync(join(ctx, "workspace", path)), readFileSync(join(root, path)), path);
+  }
 });
 
 test("an early Docker failure rejects without writing output", async (t) => {
@@ -370,7 +378,7 @@ test("assemble writes own packages, resources, links and web without pairing met
   own("apps/workbench", "workbench");
   own("packages/app-lib", "lib");
   own("packages/shared", "shared");
-  writeOwnerOperationCatalog(root);
+  writeOwnerOperationCatalogs(root);
   const loader = "packages/app-lib/src/services/product-panels/owner-operation-catalog.ts";
   mkdirSync(dirname(join(root, loader)), { recursive: true });
   copyFileSync(new URL("../../packages/workbench-server/src/services/product-panels/owner-operation-catalog.ts", import.meta.url),
@@ -445,10 +453,9 @@ test("assemble writes own packages, resources, links and web without pairing met
   assert.equal(existsSync(join(armStage, "dist/apps-sdk/1.0.0/sdk.json")), true);
   assert.equal(readFileSync(join(armStage, "dist/builtin-panels/index.json"), "utf8"), '["catalogue"]\n');
   assert.equal(existsSync(join(armStage, "dist/builtin-panels/catalogue/panel.json")), true);
-  assert.deepEqual(
-    readFileSync(join(armStage, ownerOperationCatalogPath)),
-    readFileSync(join(root, ownerOperationCatalogPath)),
-  );
+  for (const path of Object.keys(ownerOperationCatalogs)) {
+    assert.deepEqual(readFileSync(join(armStage, path)), readFileSync(join(root, path)), path);
+  }
   const catalogModule = await import(pathToFileURL(join(armStage, loader)).href);
   assert.deepEqual(catalogModule.ownerOperationCatalog, ownerOperationCatalog);
   assert.equal(

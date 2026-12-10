@@ -1,3 +1,4 @@
+import { DELETE_EXTERNAL_MCP_SERVICE, EXTERNAL_MCP_SERVICE } from "@ontomato/contracts/platform-object-types";
 import { AGENT_EXECUTION_HEADER } from "@ontomato/contracts/agent-runtime-business-callbacks";
 import { z } from "zod";
 import { HttpError } from "../../../utils/errors";
@@ -8,7 +9,7 @@ import rawExamples from "../../../../../contracts/examples/platform-schedules.js
 import {platformTaskSchema} from "@ontomato/contracts/platform-schedules";
 import triggerSchemas from "../../../../../contracts/src/trigger-operation-schemas.json";
 import triggerEnglish from "../../../../../platform-schedules/resources/schedule-run-lang/en.json";
-import { beforeEach, afterEach, expect, it, vi } from "vitest";
+import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { type CreatePanelHumanOperationIntentRequest, type PanelOperationIntent } from "@ontomato/contracts/panel-agent";
 import { agentHostObjectChangedFrameSchema } from "@ontomato/contracts/agent-host";
 import type { PanelOperationCall } from "@ontomato/contracts/panel-manifest";
@@ -19,7 +20,7 @@ import { panelReadOperationInputSchema, panelReadOperationResultSchema } from "@
 import { runtimeJsonObjectSchema } from "@ontomato/contracts/agent-runtime-values";
 import type { RuntimeRun } from "@ontomato/contracts/agent-runtime";
 import { openPresentationView } from "../../agent-host/presentation";
-const mocks = vi.hoisted(() => ({createDefinition:vi.fn(), projectDefinition:vi.fn(), assertPermission:vi.fn(),query:vi.fn(),backend:vi.fn(),run:vi.fn(),session:vi.fn(),request:vi.fn(),resolve:vi.fn(),panel:vi.fn(),projection:vi.fn(),pages:vi.fn(),restore:vi.fn(),sessionActor:vi.fn()}));
+const mocks = vi.hoisted(() => ({createDefinition:vi.fn(), projectDefinition:vi.fn(), assertPermission:vi.fn(),query:vi.fn(),backend:vi.fn(),run:vi.fn(),session:vi.fn(),request:vi.fn(),resolve:vi.fn(),panel:vi.fn(),projection:vi.fn(),pages:vi.fn(),restore:vi.fn(),sessionActor:vi.fn(),mcpServices:vi.fn(),deleteMcpService:vi.fn(),channelAgents:vi.fn(),allowedAgents:vi.fn()}));
 vi.mock("../../../i18n", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../../i18n")>();
   const synthetic: Record<string, Record<string, string>> = {
@@ -38,8 +39,14 @@ vi.mock("../../../config/environment",()=>({environment:{
   workbenchInternalUrl:()=>"http://workbench.test",
 }}));
 vi.mock("../../../config/application",()=>({config:{dataQuery:{baseUrl:"http://owner.test"}}}));
-vi.mock("../../../infrastructure/agent-runtime/client",()=>({RuntimeClient:class{run=mocks.run;session=mocks.session;request=mocks.request;}}));
-vi.mock("../../assistant/store",()=>({assistantStore:{turn:async()=>({}),findAgent:async()=>undefined}}));
+vi.mock("../../../infrastructure/agent-runtime/client",()=>({RuntimeClient:class{run=mocks.run;session=mocks.session;request=mocks.request;mcpServices=mocks.mcpServices;deleteMcpService=mocks.deleteMcpService;}}));
+vi.mock("../../assistant/store",()=>({assistantStore:{turn:async()=>({}),findAgent:async()=>undefined,channelAgents:mocks.channelAgents}}));
+vi.mock("../../assistant/authorization", async original => ({
+  ...await original<typeof import("../../assistant/authorization")>(), allowedAgents: mocks.allowedAgents,
+}));
+vi.mock("../../../identity/management", async original => ({
+  ...await original<typeof import("../../../identity/management")>(), assertManagement: mocks.assertPermission,
+}));
 vi.mock("../../assistant/service",()=>({assistantService:{}}));
 vi.mock("../../skills/skill-manager",()=>({skillManager:{}}));
 vi.mock("../../skills/view",()=>({readSkillView:vi.fn()}));
@@ -427,6 +434,62 @@ it("names the trigger in the delete confirmation and confirms removal of the sam
   const { intentId } = await prepareHumanPanelOperation(owner, credentials, request);
   expect(await dispatchHumanPanelOperation(owner, credentials, intentId)).toMatchObject({
     outcome: { kind: "success", data: { id }, affected: { removed: [{ objectType: target.objectType, primaryKey: id }] } },
+  });
+});
+
+describe("external MCP delete confirmation", () => {
+  const service = { id: uuid(46), name: "Orders MCP", url: "https://mcp.example.com/mcp", headers: {} };
+  const target = { kind: "object" as const, objectType: EXTERNAL_MCP_SERVICE, primaryKey: service.id };
+  const request = { applicationId: "A", useId: "tasks", operationId: "run.delete", call: { target, input: {} } };
+
+  beforeEach(() => {
+    mocks.panel.mockResolvedValue({ id: "P", manifest: {
+      state: { service: { type: { kind: "object", objectType: EXTERNAL_MCP_SERVICE } } },
+      members: { run: { target: { projectionId: "run" }, inputs: { service: { state: "service" } } } },
+    } });
+    mocks.projection.mockResolvedValue({ id: "run", name: "Delete", componentId: "run",
+      binding: { kind: "PlatformOperation", id: DELETE_EXTERNAL_MCP_SERVICE },
+      inputs: { service: { kind: "object", objectType: EXTERNAL_MCP_SERVICE } } });
+    mocks.mcpServices.mockResolvedValue({ services: [service] });
+    mocks.channelAgents.mockResolvedValue([]);
+    mocks.allowedAgents.mockResolvedValue([]);
+  });
+
+  it("offers the basic confirmation and deletes after consent when no visible agent references the service", async () => {
+    const { intentId, confirmation } = await prepareHumanPanelOperation(owner, credentials, request);
+    expect(confirmation).toMatchObject({ kind: "impact", impact: { summary: 'Delete external MCP service “Orders MCP”?' } });
+    expect(mocks.deleteMcpService).not.toHaveBeenCalled();
+    expect(await dispatchHumanPanelOperation(owner, credentials, intentId)).toMatchObject({
+      outcome: { kind: "success", data: {}, affected: { removed: [{ objectType: EXTERNAL_MCP_SERVICE, primaryKey: service.id }] } },
+    });
+    expect(mocks.deleteMcpService).toHaveBeenCalledWith(service.id);
+  });
+
+  it("lists only visible agents that reference the service", async () => {
+    const visible = { id: uuid(47), kind: "custom", name: "Sales Agent", enabled_mcp_service_ids: [service.id] };
+    const hidden = { ...visible, id: uuid(48), name: "Private Agent" };
+    const unrelated = { ...visible, id: uuid(49), name: "Unrelated Agent", enabled_mcp_service_ids: [] };
+    const agents = [hidden, visible, unrelated];
+    mocks.channelAgents.mockResolvedValue(agents);
+    mocks.allowedAgents.mockResolvedValue([visible, unrelated]);
+
+    const { confirmation } = await prepareHumanPanelOperation(owner, credentials, request);
+    expect(confirmation).toMatchObject({ kind: "impact", impact: { summary: expect.stringContaining("Sales Agent") } });
+    expect(JSON.stringify(confirmation)).not.toMatch(/Private Agent|Unrelated Agent/u);
+    expect(mocks.allowedAgents).toHaveBeenCalledWith(agents, "VIEW", credentials);
+    expect(mocks.deleteMcpService).not.toHaveBeenCalled();
+  });
+
+  it("blocks confirmation on reference read failure and preserves the reason in the interface language", async () => {
+    const french = { ...credentials, locale: "fr" };
+    mocks.allowedAgents.mockRejectedValue(new HttpError(503, "Le service d’autorisation est indisponible.", "FIXTURE_UNAVAILABLE"));
+
+    await expect(prepareHumanPanelOperation(owner, french, request)).rejects.toMatchObject({
+      status: 503, code: "FIXTURE_UNAVAILABLE",
+      message: expect.stringMatching(/Impossible de vérifier les références.*Le service d’autorisation est indisponible\./u),
+    });
+    expect(intents.size).toBe(0);
+    expect(mocks.deleteMcpService).not.toHaveBeenCalled();
   });
 });
 
