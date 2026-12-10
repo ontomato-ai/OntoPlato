@@ -77,6 +77,11 @@ export function diagnosisEvidenceCallback(runId: string, executionCredentials: A
   return sealedCallback("/api/observe/evidence", { purpose: "diagnosis-evidence" }, runId, executionCredentials);
 }
 
+/** The skill callbacks a run prepared here can declare (`skillBusinessCallbacks`); a skill needing another is not loaded. */
+export const RUN_SKILL_CALLBACKS: ReadonlySet<OntoplatoSkillCallback> = new Set<OntoplatoSkillCallback>([
+  "retrieval", "knowledge-submit", "governance", "page-control", "diagnosis-evidence",
+]);
+
 /**
  * The callbacks a run declares from its skills: the run's own channels, and one for each callback a loaded skill names
  * in its `ontoplato.json`. Every agent whose skills are chosen by their declarations is wired this way; what each call

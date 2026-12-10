@@ -62,6 +62,8 @@ export function platformSkillRef(name: string): RuntimeSkillRef {
 /** Optional runtime callback channels a skill package may declare in its `ontoplato.json`. */
 export const ONTOPLATO_SKILL_CALLBACKS = [
   "retrieval",
+  /** The retriever's own retrieval session, which only the ontology service's retriever runs provide. */
+  "retrieval-session",
   "knowledge-submit",
   "governance",
   "page-control",

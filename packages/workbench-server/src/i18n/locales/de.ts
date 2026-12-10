@@ -402,7 +402,7 @@ export const de = {
   "panels.agentForm.publication.domain": "Domänenmitglieder",
   "panels.agentForm.editReadOnly": "Zum Ändern der Einstellungen benötigen Sie die Bearbeitungsberechtigung für diesen Agenten.",
   "panels.agentForm.executionReadOnly": "Nur die Domänen-Governance-Administration darf den ausführenden Benutzer ändern.",
-  "panels.agentForm.systemReadOnly": "Systemagenten werden von der Plattform definiert und können nicht geändert werden.",
+  "panels.agentForm.systemReadOnly": "Die Definition eines Systemagenten legt die Plattform fest; nur sein Modell kann geändert werden.",
   "panels.agentForm.sections.basics": "Grundlagen",
   "panels.agentForm.sections.model": "Modell",
   "panels.agentForm.sections.modelHint": "Das Modell dieses Agenten. Folgt er dem Domänenstandard, ändert es sich mit dem Standard.",

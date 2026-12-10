@@ -1,4 +1,4 @@
 {
-  "callbacks": [],
+  "callbacks": ["retrieval-session"],
   "selectionScope": "system-only"
 }

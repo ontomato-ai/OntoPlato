@@ -33,7 +33,7 @@ test("ontoplatoSkillConfigSchema applies defaults and enforces strict callback a
       selectionScope: "system-only",
     }),
     {
-      callbacks: ["retrieval", "knowledge-submit", "governance", "page-control", "diagnosis-evidence"],
+      callbacks: ["retrieval", "retrieval-session", "knowledge-submit", "governance", "page-control", "diagnosis-evidence"],
       selectionScope: "system-only",
     },
   );

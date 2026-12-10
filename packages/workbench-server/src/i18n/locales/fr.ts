@@ -402,7 +402,7 @@ export const fr = {
   "panels.agentForm.publication.domain": "Membres du domaine",
   "panels.agentForm.editReadOnly": "Vous devez disposer de l’autorisation de modification de cet agent pour changer ses paramètres.",
   "panels.agentForm.executionReadOnly": "Seule l’administration de la gouvernance du domaine peut changer l’utilisateur d’exécution.",
-  "panels.agentForm.systemReadOnly": "Les agents système sont définis par la plateforme et ne peuvent pas être modifiés.",
+  "panels.agentForm.systemReadOnly": "La définition d’un agent système est fixée par la plateforme ; seul son modèle peut être modifié.",
   "panels.agentForm.sections.basics": "Informations de base",
   "panels.agentForm.sections.model": "Modèle",
   "panels.agentForm.sections.modelHint": "Le modèle utilisé par cet agent. S’il suit la valeur par défaut du domaine, il change avec elle.",
