@@ -1360,7 +1360,7 @@ export const zhTW = {
   "panels.ops.fields.size": "大小",
   "panels.ops.fields.updatedAt": "更新時間",
   "panels.ops.fields.turnKey": "Turn Key",
-  "panels.ops.fields.turnKeyHint": "輸入 Turn Key（threadId/turnId）以擷取證據引用。",
+  "panels.ops.fields.turnKeyHint": "輸入 Turn Key（turn.<會話號>.<序號>）以擷取證據引用。",
   "panels.ops.fields.question": "問題",
   "panels.ops.fields.status": "狀態",
   "panels.ops.fields.retention": "保留狀態",

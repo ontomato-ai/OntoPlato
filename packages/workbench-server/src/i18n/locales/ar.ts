@@ -1296,7 +1296,7 @@ export const ar = {
   "panels.ops.fields.size": "الحجم",
   "panels.ops.fields.updatedAt": "وقت التحديث",
   "panels.ops.fields.turnKey": "مفتاح الجولة",
-  "panels.ops.fields.turnKeyHint": "أدخل مفتاح الجولة (threadId/turnId) لجمع مراجع الأدلة.",
+  "panels.ops.fields.turnKeyHint": "أدخل مفتاح الجولة (turn.<معرّف الجلسة>.<الرقم التسلسلي>) لجمع مراجع الأدلة.",
   "panels.ops.fields.question": "السؤال",
   "panels.ops.fields.status": "الحالة",
   "panels.ops.fields.retention": "الحفظ",

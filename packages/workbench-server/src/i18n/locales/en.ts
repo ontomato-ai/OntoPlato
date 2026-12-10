@@ -1128,7 +1128,7 @@ export const en = {
   "panels.ops.fields.size": "Size",
   "panels.ops.fields.updatedAt": "Updated at",
   "panels.ops.fields.turnKey": "Turn key",
-  "panels.ops.fields.turnKeyHint": "Enter a Turn key (threadId/turnId) to collect evidence references.",
+  "panels.ops.fields.turnKeyHint": "Enter a Turn key (turn.<session ID>.<sequence number>) to collect evidence references.",
   "panels.ops.fields.question": "Question",
   "panels.ops.fields.status": "Status",
   "panels.ops.fields.retention": "Retention",

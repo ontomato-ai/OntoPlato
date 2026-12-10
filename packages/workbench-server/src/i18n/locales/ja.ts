@@ -1295,7 +1295,7 @@ export const ja = {
   "panels.ops.fields.size": "サイズ",
   "panels.ops.fields.updatedAt": "更新日時",
   "panels.ops.fields.turnKey": "Turn キー",
-  "panels.ops.fields.turnKeyHint": "証跡参照を収集する Turn キー（threadId/turnId）を入力してください。",
+  "panels.ops.fields.turnKeyHint": "証跡参照を収集する Turn キー（turn.<セッションID>.<連番>）を入力してください。",
   "panels.ops.fields.question": "質問",
   "panels.ops.fields.status": "ステータス",
   "panels.ops.fields.retention": "保持",

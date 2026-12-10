@@ -1385,7 +1385,7 @@ export const fr = {
   "panels.ops.fields.size": "Taille",
   "panels.ops.fields.updatedAt": "Mis à jour le",
   "panels.ops.fields.turnKey": "Clé de tour",
-  "panels.ops.fields.turnKeyHint": "Saisissez une clé de tour (threadId/turnId) pour collecter les références de preuves.",
+  "panels.ops.fields.turnKeyHint": "Saisissez une clé de tour (turn.<ID de session>.<numéro de séquence>) pour collecter les références de preuves.",
   "panels.ops.fields.question": "Question",
   "panels.ops.fields.status": "Statut",
   "panels.ops.fields.retention": "Conservation",

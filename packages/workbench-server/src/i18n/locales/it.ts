@@ -1381,7 +1381,7 @@ export const it = {
   "panels.ops.fields.size": "Dimensione",
   "panels.ops.fields.updatedAt": "Aggiornato il",
   "panels.ops.fields.turnKey": "Chiave turno",
-  "panels.ops.fields.turnKeyHint": "Inserisci una chiave turno (threadId/turnId) per raccogliere i riferimenti delle evidenze.",
+  "panels.ops.fields.turnKeyHint": "Inserisci una chiave turno (turn.<ID sessione>.<numero progressivo>) per raccogliere i riferimenti delle evidenze.",
   "panels.ops.fields.question": "Domanda",
   "panels.ops.fields.status": "Stato",
   "panels.ops.fields.retention": "Conservazione",

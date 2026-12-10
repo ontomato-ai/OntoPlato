@@ -1280,7 +1280,7 @@ export const zhCN = {
   "panels.ops.fields.size": "大小",
   "panels.ops.fields.updatedAt": "更新时间",
   "panels.ops.fields.turnKey": "Turn Key",
-  "panels.ops.fields.turnKeyHint": "输入 Turn Key（threadId/turnId）以采集证据引用。",
+  "panels.ops.fields.turnKeyHint": "输入 Turn Key（turn.<会话号>.<序号>）以采集证据引用。",
   "panels.ops.fields.question": "问题",
   "panels.ops.fields.status": "状态",
   "panels.ops.fields.retention": "保留状态",
