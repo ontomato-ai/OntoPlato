@@ -195,7 +195,7 @@ interface MockGrantRow {
 const DEFAULT_AGENTS: MockAgent[] = [
   { id: CUSTOM_ID, name: "Sales Analyst", description: "Analyzes sales orders", enabled: true, category: "custom", systemPrompt: "Be concise" },
   { id: PRESET_ID, name: "Ontology Assistant", description: "Product built-in assistant", enabled: true, category: "preset", systemPrompt: "Help model ontology" },
-  { id: SYSTEM_ID, name: "Operations Diagnosis", description: "Diagnoses runtime failures", enabled: true, category: "system", domainShared: true },
+  { id: SYSTEM_ID, name: "Quality Diagnosis", description: "Diagnoses runtime failures", enabled: true, category: "system", domainShared: true },
 ];
 
 function agentRecord(agent: MockAgent) {
@@ -981,7 +981,7 @@ describe("agent-settings & agent-detail two-entry builtin panels", () => {
       await vi.waitFor(() => {
         expect(page.element.querySelectorAll(".sdk-object-list-table tbody tr")).toHaveLength(1);
       });
-      expect(page.element.querySelector(".sdk-object-list-table tbody tr")?.textContent).toContain("Operations Diagnosis");
+      expect(page.element.querySelector(".sdk-object-list-table tbody tr")?.textContent).toContain("Quality Diagnosis");
 
       // Unmatched search shows noMatch text cleanly.
       searchInput!.value = "nonexistent-xyz";
@@ -1101,7 +1101,7 @@ describe("agent-settings & agent-detail two-entry builtin panels", () => {
     const page = await app.open();
     try {
       await vi.waitFor(() => {
-        expect(page.element.querySelector<HTMLInputElement>('[data-field="/name"] input')?.value).toBe("Operations Diagnosis");
+        expect(page.element.querySelector<HTMLInputElement>('[data-field="/name"] input')?.value).toBe("Quality Diagnosis");
       });
       expect([...page.element.querySelectorAll<HTMLElement>(".agent-detail-nav-item")]
         .map((item) => item.textContent?.trim())).toEqual([
@@ -1119,7 +1119,7 @@ describe("agent-settings & agent-detail two-entry builtin panels", () => {
         expect(page.element.querySelector('[data-field="/modelSelection"] .sdk-form-cascade-value')?.textContent?.trim())
           .toBe("openai/gpt-4o · Default (omit)");
       });
-      expect(page.element.textContent).toContain("Operations Diagnosis");
+      expect(page.element.textContent).toContain("Quality Diagnosis");
       expect(page.element.textContent).toContain("System");
       expect(page.element.textContent).toContain("only support changing their model configuration");
       expect(page.element.querySelector('[data-field="/systemPrompt"]')).toBeNull();
