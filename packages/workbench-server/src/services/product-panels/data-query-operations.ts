@@ -67,9 +67,14 @@ export function refusalRead(type: string, name: string): PanelOperationAvailabil
 
 /** The owner's record for one target; an unreadable target is the owner's error, never an id standing in for a name. */
 export async function ownerRecord(host: DataQueryOperationHost, target: PanelRecordTarget, path: string, code: string,
-  unavailable = "The owner could not read the target"): Promise<unknown> {
-  const response = await requestOwnerPost(host, path, { id: target.primaryKey });
-  if (response.status === 403) throw new BackendResponseError(response.status, await response.text());
+  unavailable = "The owner could not read the target", httpErrors?: "ownerRead"): Promise<unknown> {
+  return ownerReadPost(host, path, { id: target.primaryKey }, code, unavailable, httpErrors);
+}
+
+export async function ownerReadPost(host: DataQueryOperationHost, path: string, input: unknown, code: string,
+  unavailable: string, httpErrors?: "ownerRead"): Promise<unknown> {
+  const response = await requestOwnerPost(host, path, input);
+  if (response.status === 403 && httpErrors !== "ownerRead") throw new BackendResponseError(response.status, await response.text());
   if (!response.ok) {
     const body = await response.json() as { message?: string; error?: { message?: string } } | null;
     throw new HttpError(response.status, body?.message ?? body?.error?.message ?? unavailable, code);

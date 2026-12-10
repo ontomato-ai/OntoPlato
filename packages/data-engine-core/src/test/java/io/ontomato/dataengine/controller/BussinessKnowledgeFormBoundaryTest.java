@@ -7,11 +7,13 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -26,6 +28,7 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 
 import io.ontomato.dataengine.core.bean.User;
+import io.ontomato.dataengine.config.BaseControllerAdvice;
 import io.ontomato.dataengine.dao.KnowledgeEntity;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.KnowledgeService;
@@ -129,6 +132,66 @@ class BussinessKnowledgeFormBoundaryTest {
 		JSONObject created = JSON.parseObject(create.getContentAsString());
 		assertTrue(created.getBooleanValue("success"), create.getContentAsString());
 		assertEquals("knowledge_1", created.getJSONObject("data").getString("id"));
+	}
+
+	@Test
+	void declaredSaveKeepsUntouchedFieldsAndRejectsAConflictingId() throws Exception {
+		var entity = new KnowledgeEntity();
+		entity.setKnowledgeID("k1");
+		entity.setKnowledgeTitle("Refund rule");
+		entity.setKnowledgeText("Within 7 days");
+		entity.setKnowledgeTags(List.of("Business"));
+		entity.setStatus(0);
+		when(knowledge.getBussinessKnowledge("domain-a")).thenReturn(Map.of("k1", entity));
+		when(knowledge.addBussinessKnowledge("", "", "Within 30 days", 1, List.of(), user)).thenReturn("k-new");
+		var mvc = MockMvcBuilders.standaloneSetup(controller)
+				.setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
+		var selected = JSONObject.of("kind", "object", "objectType", BussinessKnowledgeForm.OBJECT_TYPE, "primaryKey", "k1");
+		var save = post(BusinessKnowledgePanelOperations.PATH + "/save").header("Accept-Language", "en")
+				.contentType(MediaType.APPLICATION_JSON);
+
+		var input = JSONObject.of("values", JSONObject.of("knowledgeID", "other", "knowledgeTitle", "Stale",
+				"knowledgeText", "Within 14 days", "knowledgeTags", List.of("Updated"), "status", 1),
+				"submittedFields", List.of("/knowledgeText", "/knowledgeTags/0"));
+		mvc.perform(save.content(JSONObject.of("target", selected, "input", input).toJSONString()))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.data").isEmpty());
+		verify(knowledge).editBussinessKnowledge("k1", "Refund rule", "Within 14 days", 0, List.of("Updated"), user);
+
+		input.put("submittedFields", List.of("/knowledgeID"));
+		mvc.perform(save.content(JSONObject.of("target", selected, "input", input).toJSONString()))
+				.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("TARGET_ID_MISMATCH"))
+				.andExpect(jsonPath("$.message").value("The values name another entry"));
+
+		var draft = JSONObject.of("kind", "draft");
+		var draftInput = JSONObject.of("values", JSONObject.of("knowledgeID", "", "knowledgeText", "Within 30 days"));
+		mvc.perform(save.content(JSONObject.of("target", draft, "input", draftInput).toJSONString()))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.data.id").value("k-new"));
+		draftInput.getJSONObject("values").put("knowledgeID", "k1");
+		mvc.perform(save.content(JSONObject.of("target", draft, "input", draftInput).toJSONString()))
+				.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("TARGET_ID_MISMATCH"))
+				.andExpect(jsonPath("$.message").value("A new entry cannot carry a knowledge id"));
+	}
+
+	@Test
+	void malformedPanelRequestsKeepTheirSpecificLocalizedBadRequestReasons() throws Exception {
+		var mvc = MockMvcBuilders.standaloneSetup(controller)
+				.setControllerAdvice(new BaseControllerAdvice())
+				.setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
+		record InvalidCall(String path, String body, String reason) {}
+		var cases = List.of(
+				new InvalidCall("/save", "{}", "需要指定业务知识目标"),
+				new InvalidCall("/save", "{\"target\":{\"kind\":\"draft\"}}", "需要提供业务知识表单值"),
+				new InvalidCall("/save", "{\"target\":{\"kind\":\"draft\"},\"input\":{\"values\":{},\"submittedFields\":[\"invalid\"]}}",
+						"需要提供有效的已提交字段指针"),
+				new InvalidCall("/record", "{}", "需要提供业务知识 ID"),
+				new InvalidCall("/prepare-approval", "{\"calls\":[]}", "需要提供针对所选业务知识的调用"),
+				new InvalidCall("/inspect-delete", "{\"calls\":[{\"target\":{\"kind\":\"draft\"}}]}", "需要指定业务知识目标"));
+		for (var item : cases) {
+			mvc.perform(post(BusinessKnowledgePanelOperations.PATH + item.path())
+						.header("Accept-Language", "zh-CN").locale(Locale.SIMPLIFIED_CHINESE)
+						.contentType(MediaType.APPLICATION_JSON).content(item.body()))
+					.andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").value(item.reason()));
+		}
 	}
 
 	@Test
