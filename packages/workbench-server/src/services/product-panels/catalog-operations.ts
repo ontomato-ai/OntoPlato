@@ -42,6 +42,8 @@ import { applySubmittedFields } from "./submitted-form-values";
 import { createProductPanelReadAdapter, createProductProjectionReadAdapter } from "./catalog-reads";
 import { ownerEnvelopeSchema, ownerWriteFailure } from "./data-query-operations";
 import { readyPayload } from "./registered-data-read";
+import type { PanelOperationAffected } from "@ontomato/contracts/panel-operations";
+import { applicationOnlyProducts, applicationProductSchema, deleteApplicationProducts, type ApplicationProduct } from "./application-products";
 import type {
   PanelImpactInspector, PanelOperationAvailability, PanelOperationHost, PanelRecordTarget, PanelWriteServerOperation,
   SinglePanelOperationOutcome,
@@ -163,17 +165,17 @@ function checkDefaultAgentShapes(values: Record<string, unknown>) {
   if (errors.length) throw new FieldRefusal({ kind: "refusal", code: "APPLICATION_ENTRY_INVALID", message: errors[0]!.message, errors });
 }
 
-async function write(
-  type: string, run: () => Promise<{ primaryKey: string; data: OutcomeData; created?: boolean; message?: string }>, locale?: string,
-): Promise<SinglePanelOperationOutcome> {
+type WriteResult = { primaryKey: string; data: OutcomeData; created?: boolean; message?: string; affected?: PanelOperationAffected };
+
+async function write(type: string, run: () => Promise<WriteResult>, locale?: string): Promise<SinglePanelOperationOutcome> {
   try {
-    const { primaryKey, data, created, message } = await run();
+    const { primaryKey, data, created, message, affected } = await run();
     const identity = { objectType: type, primaryKey };
     return {
       kind: "success", data,
       ...(message && { message }),
       ...(created && { created: identity }),
-      affected: { objects: [identity], objectTypes: [type] },
+      affected: affected ?? { objects: [identity], objectTypes: [type] },
     };
   } catch (error) {
     if (error instanceof FieldRefusal) return error.outcome;
@@ -202,6 +204,8 @@ function deleteProductImpact(kind: "panel" | "projection", collection: string): 
         ? await readCurrentPanelLabel(owner, credentials, primaryKey)
         : (await readCurrentProjection(owner, credentials, primaryKey)).name;
       const usage = await currentProductUsedBy(owner, credentials, kind, primaryKey);
+      const word = (key: string, params: Record<string, string | number>) =>
+        tForLocale(locale ?? credentials.locale, `panels.productCatalog.${key}`, params);
       const objects = usage.panels.map(({ id, name }) => ({ target: { objectType: PRODUCT_PANEL, primaryKey: id }, label: name }));
       if ("applicationEntries" in usage) {
         for (const entry of usage.applicationEntries) {
@@ -210,12 +214,16 @@ function deleteProductImpact(kind: "panel" | "projection", collection: string): 
             label: `${entry.applicationName} (${entry.path})`,
           });
         }
+        for (const frame of usage.applicationFrames) {
+          objects.push({
+            target: { objectType: APPLICATION, primaryKey: frame.applicationId },
+            label: word("usedBy.frame", { application: frame.applicationName }),
+          });
+        }
         for (const className of usage.classNames) {
           objects.push({ target: { objectType: OBJECT_TYPE, primaryKey: className }, label: className });
         }
       }
-      const word = (key: string, params: Record<string, string | number>) =>
-        tForLocale(locale ?? credentials.locale, `panels.productCatalog.${key}`, params);
       const total = objects.length + usage.hiddenCount;
       if (!total) {
         return {
@@ -513,10 +521,13 @@ const applicationSave: PanelWriteServerOperation = {
   },
 };
 
+type ApplicationActionDone = Pick<WriteResult, "message" | "affected">;
+
 function applicationAction<Input extends Record<string, unknown>>(
   name: "delete" | "grant" | "share" | "addEntry" | "updateEntry" | "deleteEntry",
   inputSchema: z.ZodType<Input>,
-  run: (actor: PanelOperationHost["executor"], id: string, input: Input) => Promise<void>,
+  run: (actor: PanelOperationHost["executor"], id: string, input: Input, confirmed: { basis?: RuntimeJsonValue; option?: boolean })
+    => Promise<void | ApplicationActionDone>,
   extra?: Pick<PanelWriteServerOperation, "availability" | "inspectImpact">,
 ): PanelWriteServerOperation {
   const handlerRef = `applications.${name}`;
@@ -549,11 +560,11 @@ function applicationAction<Input extends Record<string, unknown>>(
       }
       return appLabel;
     },
-    async execute({ locale, executor }, target, input) {
+    async execute({ locale, executor }, target, input, _intentId, basis, option) {
       return write(APPLICATION, async () => {
         const { primaryKey } = writeInput(applicationTarget, target);
-        await run(executor, primaryKey, writeInput(inputSchema, input));
-        return { primaryKey, data: {} };
+        const done = await run(executor, primaryKey, writeInput(inputSchema, input), { basis, option });
+        return { primaryKey, data: {}, ...done };
       }, locale ?? executor.credentials.locale);
     },
   };
@@ -656,14 +667,35 @@ const applicationDeletion: PanelOperationAvailability<undefined, boolean | undef
   refuse: ({ facts, locale }) => applicationDeleteRefusal(facts, locale),
 };
 
+const applicationDeleteBasisSchema = z.object({ products: z.array(applicationProductSchema) }).strict();
+const productObjectType = { panel: PRODUCT_PANEL, projection: PRODUCT_PROJECTION } as const;
+const productLabel = ({ kind, name }: ApplicationProduct, locale?: string) =>
+  tForLocale(locale, `panels.productCatalog.application.${kind}Label`, { name });
+
 const applicationOperations: readonly PanelWriteServerOperation[] = [
   applicationSave,
   applicationAction(
     "delete",
     noData,
-    async ({ owner, credentials }, id) => {
+    async ({ owner, credentials }, id, _input, { basis, option }) => {
       const { deletePublishedApplication } = await import("../app-builder/project-service");
       await deletePublishedApplication(owner, credentials, id);
+      if (!option) return;
+      const listed = applicationDeleteBasisSchema.parse(basis).products;
+      const { deleted, kept } = await deleteApplicationProducts(owner, credentials, listed);
+      const language = credentials.locale;
+      const removed = deleted.map(({ kind, id: primaryKey }) => ({ objectType: productObjectType[kind], primaryKey }));
+      return {
+        ...(kept.length && { message: tForLocale(language, "panels.productCatalog.application.productsKept", {
+          items: new Intl.ListFormat(language, { type: "conjunction" }).format(kept.map(item => tForLocale(language,
+            "panels.productCatalog.application.productKept", { name: productLabel(item, language), reason: item.reason }))),
+        }) }),
+        affected: {
+          objects: [{ objectType: APPLICATION, primaryKey: id }, ...removed],
+          objectTypes: [APPLICATION, ...new Set(removed.map(item => item.objectType))],
+          removed,
+        },
+      };
     },
     {
       inspectImpact: {
@@ -673,13 +705,24 @@ const applicationOperations: readonly PanelWriteServerOperation[] = [
           const detail = await applicationCatalogueClient(initiator.credentials).record(primaryKey);
           if (!detail.canMaintain) throw new HttpError(403, "Application edit permission required", "PRODUCT_FORBIDDEN");
           const { appBuilderProjectStore } = await import("../app-builder/project-store");
-          const project = await appBuilderProjectStore.findByAppId(initiator.owner.domainId, primaryKey);
+          const [project, products] = await Promise.all([
+            appBuilderProjectStore.findByAppId(initiator.owner.domainId, primaryKey),
+            applicationOnlyProducts(initiator.owner, initiator.credentials, detail),
+          ]);
           const language = locale ?? initiator.credentials.locale;
           const label = localizedApplicationText(detail.names, language) ?? primaryKey;
+          const summary = tForLocale(language, project ? "panels.appBuilder.deletePublishedWithSource" : "panels.appBuilder.deletePublished", { name: label });
+          const application = { target: { objectType: APPLICATION, primaryKey }, label };
+          if (!products.length) return { summary, total: 1, objects: [application] };
+          // Listed as they stand now; when the delete runs, each is judged again by the single-item delete.
           return {
-            summary: tForLocale(language, project ? "panels.appBuilder.deletePublishedWithSource" : "panels.appBuilder.deletePublished", { name: label }),
-            total: 1,
-            objects: [{ target: { objectType: APPLICATION, primaryKey }, label }],
+            summary: `${summary} ${tForLocale(language, "panels.productCatalog.application.deleteProductsImpact", { count: products.length })}`,
+            total: 1 + products.length,
+            objects: [application, ...products.map(item => ({
+              target: { objectType: productObjectType[item.kind], primaryKey: item.id }, label: productLabel(item, language),
+            }))],
+            option: { label: tForLocale(language, "panels.productCatalog.application.deleteProductsOption"), checked: true },
+            basis: { products },
           };
         },
       },

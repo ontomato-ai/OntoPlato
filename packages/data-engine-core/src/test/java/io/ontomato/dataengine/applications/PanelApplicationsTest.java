@@ -577,13 +577,14 @@ class PanelApplicationsTest {
             .andExpect(status().isForbidden());
         mvc.perform(get(ApplicationController.PANEL_USES_BY_PANEL).header(WorkbenchServiceAuthentication.HEADER, "service-fixture")
             .param("domainId", "domain").param("panelId", "panel-p"))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(2))
-            .andExpect(jsonPath("$.data[0].applicationId").value("app-panel-a"))
-            .andExpect(jsonPath("$.data[0].names.en").value("Local app"))
-            .andExpect(jsonPath("$.data[0].names['zh-CN']").value("域内应用"))
-            .andExpect(jsonPath("$.data[0].useId").value("use-tasks"))
-            .andExpect(jsonPath("$.data[0].path").value("/applications/app-panel-a/tasks"))
-            .andExpect(jsonPath("$.data[1].applicationId").value("ontology"));
+            .andExpect(status().isOk()).andExpect(jsonPath("$.data.entries.length()").value(2))
+            .andExpect(jsonPath("$.data.entries[0].applicationId").value("app-panel-a"))
+            .andExpect(jsonPath("$.data.entries[0].names.en").value("Local app"))
+            .andExpect(jsonPath("$.data.entries[0].names['zh-CN']").value("域内应用"))
+            .andExpect(jsonPath("$.data.entries[0].useId").value("use-tasks"))
+            .andExpect(jsonPath("$.data.entries[0].path").value("/applications/app-panel-a/tasks"))
+            .andExpect(jsonPath("$.data.entries[1].applicationId").value("ontology"))
+            .andExpect(jsonPath("$.data.frames.length()").value(0));
     }
 
     @Test void deleteRespectsDomainMaintenanceAndRemovesTheApplicationWithItsPanelUses() throws Exception {
@@ -620,8 +621,8 @@ class PanelApplicationsTest {
         retirement.verify(db).update("DELETE FROM sys_application WHERE id=? AND domain_id=?", "app-panel-a", "domain");
         mvc.perform(get(ApplicationController.PANEL_USES_BY_PANEL).header(WorkbenchServiceAuthentication.HEADER, "service-fixture")
             .param("domainId", "domain").param("panelId", "panel-p"))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(1))
-            .andExpect(jsonPath("$.data[0].applicationId").value("ontology"));
+            .andExpect(status().isOk()).andExpect(jsonPath("$.data.entries.length()").value(1))
+            .andExpect(jsonPath("$.data.entries[0].applicationId").value("ontology"));
     }
 
     @Test void preservesEntryIconAndRejectsBlankEntryIcon() {
