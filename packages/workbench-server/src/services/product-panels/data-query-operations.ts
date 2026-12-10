@@ -42,11 +42,11 @@ export async function ownerGet<Envelope>(
 }
 
 export async function ownerPost<Envelope>(
-  host: DataQueryOperationHost, path: string, body: unknown, schema: z.ZodType<Envelope>,
+  host: DataQueryOperationHost, path: string, body: unknown, schema: z.ZodType<Envelope>, unavailable?: string,
 ): Promise<Envelope> {
   const response = await requestOwnerPost(host, path, body);
   if (response.status === 403) throw new BackendResponseError(response.status, await response.text());
-  if (!response.ok) throw new HttpError(response.status, `Owner request failed: ${path}`, "OWNER_UNAVAILABLE");
+  if (!response.ok) throw new HttpError(response.status, unavailable ?? `Owner request failed: ${path}`, "OWNER_UNAVAILABLE");
   return schema.parse(await response.json());
 }
 
@@ -64,15 +64,16 @@ export function refusalRead(type: string, name: string): PanelOperationAvailabil
 }
 
 /** The owner's record for one target; an unreadable target is the owner's error, never an id standing in for a name. */
-export async function ownerRecord(host: DataQueryOperationHost, target: PanelRecordTarget, path: string, code: string): Promise<unknown> {
+export async function ownerRecord(host: DataQueryOperationHost, target: PanelRecordTarget, path: string, code: string,
+  unavailable = "The owner could not read the target"): Promise<unknown> {
   const response = await requestOwnerPost(host, path, { id: target.primaryKey });
   if (response.status === 403) throw new BackendResponseError(response.status, await response.text());
   if (!response.ok) {
     const body = await response.json() as { message?: string; error?: { message?: string } } | null;
-    throw new HttpError(response.status, body?.message ?? body?.error?.message ?? "The owner could not read the target", code);
+    throw new HttpError(response.status, body?.message ?? body?.error?.message ?? unavailable, code);
   }
   const envelope = ownerEnvelopeSchema.parse(await response.json());
-  if (!envelope.success) throw new HttpError(404, envelope.message ?? "The owner could not read the target", code);
+  if (!envelope.success) throw new HttpError(404, envelope.message ?? unavailable, code);
   return envelope.data;
 }
 
@@ -81,14 +82,15 @@ export async function targetLabel(host: DataQueryOperationHost, target: PanelRec
 }
 
 /** A save writes the chosen target: an existing id must match, and a new object carries none. */
-export function valuesForTarget(target: PanelOperationTarget, values: Record<string, unknown>): Record<string, unknown> {
+export function valuesForTarget(target: PanelOperationTarget, values: Record<string, unknown>,
+  messages?: { draft: string; existing: string }): Record<string, unknown> {
   if (target.kind === "draft") {
     if (Object.hasOwn(values, "id"))
-      throw new HttpError(400, "A new object cannot carry an id", "TARGET_ID_MISMATCH");
+      throw new HttpError(400, messages?.draft ?? "A new object cannot carry an id", "TARGET_ID_MISMATCH");
     return values;
   }
   if (Object.hasOwn(values, "id") && values.id !== target.primaryKey)
-    throw new HttpError(400, "The values name another object", "TARGET_ID_MISMATCH");
+    throw new HttpError(400, messages?.existing ?? "The values name another object", "TARGET_ID_MISMATCH");
   return { ...values, id: target.primaryKey };
 }
 

@@ -6,13 +6,14 @@
 // install of the same lock), and copies the built web output and apps SDK. The launch
 // script and the empty data mount point are placed by the recipe, not here.
 import {
+  copyFileSync,
   cpSync,
   existsSync,
   mkdirSync,
   readFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
-import { join, posix, relative, resolve, sep } from "node:path";
+import { dirname, join, posix, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { output } from "../build-support.mjs";
 import { productionClosure } from "./production-graph.mjs";
@@ -71,6 +72,13 @@ export function copyMember(from, to) {
   }
 }
 
+export function copyOwnerOperationCatalog(fromRoot, toRoot) {
+  const catalog = "packages/data-engine-core/src/main/resources/paneloperations/owner-operation-catalog.generated.json";
+  const destination = join(toRoot, catalog);
+  mkdirSync(dirname(destination), { recursive: true });
+  copyFileSync(join(fromRoot, catalog), destination);
+}
+
 // Pure assembly: bindings plus the pnpm-reported members plus the binding
 // index from this builder's own install become stage directories, the link
 // plan, and the member copies.
@@ -119,6 +127,7 @@ export function assembleAppStage({
   const { plan, copies } = stagePlan(graph, members, index);
   for (const copy of copies) copyMember(copy.from, join(stageRoot, copy.to));
   if (record.web !== false) {
+    copyOwnerOperationCatalog(root, stageRoot);
     for (const output of ["dist/web", "dist/apps-sdk"])
       cpSync(join(root, output), join(stageRoot, output), { recursive: true });
     const builtinPanels = "dist/builtin-panels";

@@ -16,6 +16,7 @@ import {
 } from "../build-support.mjs";
 import { collectMetadataContext, copyWorkspaceWithInstallMetadata } from "../pnpm-workspace-context.mjs";
 import { javaBuiltinApplications } from "./builtin-panels.mjs";
+import { copyOwnerOperationCatalog } from "./stage-app.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SCRIPTS = dirname(HERE);
@@ -100,6 +101,7 @@ export async function buildWorkbenchImage(app, args) {
     sources: [{ id: "ontoplato", revision: source.revision }],
   })}\n`);
   copyWorkspaceWithInstallMetadata(app.repoRoot, context, record);
+  copyOwnerOperationCatalog(app.repoRoot, join(context, "workspace"));
   cpSync(
     resolveSkillsRoot(app.repoRoot),
     join(context, "workspace", "skills"),

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   chmodSync,
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -22,6 +23,15 @@ import { assembleAppStage, stageDirectory } from "./stage-app.mjs";
 import { javaBuiltinApplications, stageBuiltinPanels } from "./builtin-panels.mjs";
 
 const VERSION = "9.9.9-test";
+
+const ownerOperationCatalogPath = "packages/data-engine-core/src/main/resources/paneloperations/owner-operation-catalog.generated.json";
+const ownerOperationCatalog = { operations: [{ id: "fixture-operation" }], locales: { en: { "fixture.label": "Fixture" } } };
+
+function writeOwnerOperationCatalog(root) {
+  const file = join(root, ownerOperationCatalogPath);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, JSON.stringify(ownerOperationCatalog));
+}
 
 function repo(t, appName) {
   const dir = mkdtempSync(join(tmpdir(), "p4-wb-"));
@@ -61,6 +71,7 @@ packages: {}
   );
   mkdirSync(join(dir, "skills/en/ontoplato-app-builder"), { recursive: true });
   writeFileSync(join(dir, "skills/en/ontoplato-app-builder/SKILL.md"), appName);
+  writeOwnerOperationCatalog(dir);
   git(["add", "."]);
   git(["-c", "user.name=wb", "-c", "user.email=wb@t", "commit", "-m", "init"]);
   return dir;
@@ -223,6 +234,10 @@ test("buildWorkbenchImage builds the final image, writes build-info.json, and ta
   ]) {
     assert.equal(existsSync(join(ctx, rel)), true, rel);
   }
+  assert.deepEqual(
+    readFileSync(join(ctx, "workspace", ownerOperationCatalogPath)),
+    readFileSync(join(root, ownerOperationCatalogPath)),
+  );
 });
 
 test("an early Docker failure rejects without writing output", async (t) => {
@@ -287,7 +302,7 @@ test("the app launcher fills Python commands only when unset; explicit and empty
   assert.match(unset.stdout, /^replay=\S+ hot=\S+\n$/);
 });
 
-test("assemble writes own packages, resources, links and web without pairing metadata", (t) => {
+test("assemble writes own packages, resources, links and web without pairing metadata", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "p4-assemble-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const root = join(dir, "ontoplato");
@@ -335,6 +350,7 @@ test("assemble writes own packages, resources, links and web without pairing met
     },
     "packages/app-lib": {
       name: "@ontomato/lib",
+      type: "module",
       dependencies: { express: "^4.0.0", "@ontomato/shared": "workspace:*" },
       optionalDependencies: { "@probe/native": "^1.0.0" },
     },
@@ -354,6 +370,11 @@ test("assemble writes own packages, resources, links and web without pairing met
   own("apps/workbench", "workbench");
   own("packages/app-lib", "lib");
   own("packages/shared", "shared");
+  writeOwnerOperationCatalog(root);
+  const loader = "packages/app-lib/src/services/product-panels/owner-operation-catalog.ts";
+  mkdirSync(dirname(join(root, loader)), { recursive: true });
+  copyFileSync(new URL("../../packages/workbench-server/src/services/product-panels/owner-operation-catalog.ts", import.meta.url),
+    join(root, loader));
   for (const rel of [
     "packages/shared/skills/SKILL.md",
     "packages/shared/data/knowledge/index.md",
@@ -424,6 +445,12 @@ test("assemble writes own packages, resources, links and web without pairing met
   assert.equal(existsSync(join(armStage, "dist/apps-sdk/1.0.0/sdk.json")), true);
   assert.equal(readFileSync(join(armStage, "dist/builtin-panels/index.json"), "utf8"), '["catalogue"]\n');
   assert.equal(existsSync(join(armStage, "dist/builtin-panels/catalogue/panel.json")), true);
+  assert.deepEqual(
+    readFileSync(join(armStage, ownerOperationCatalogPath)),
+    readFileSync(join(root, ownerOperationCatalogPath)),
+  );
+  const catalogModule = await import(pathToFileURL(join(armStage, loader)).href);
+  assert.deepEqual(catalogModule.ownerOperationCatalog, ownerOperationCatalog);
   assert.equal(
     realpathSync(join(armStage, "apps/workbench/node_modules/express")),
     realpathSync(expressDir),
