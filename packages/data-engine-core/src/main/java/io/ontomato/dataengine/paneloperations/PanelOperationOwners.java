@@ -3,6 +3,7 @@ package io.ontomato.dataengine.paneloperations;
 import io.ontomato.dataengine.controller.BusinessConfigController;
 import io.ontomato.dataengine.controller.WorkflowPanelOperations;
 import io.ontomato.dataengine.controller.sys.GovernanceOperationDeclarations;
+import io.ontomato.dataengine.schedules.TriggerOperationDeclarations;
 import java.util.List;
 import java.util.stream.Stream;
 
@@ -12,7 +13,8 @@ final class PanelOperationOwners {
 
     static List<PanelOperationCatalog.Declaration> declarations() {
         return Stream.of(GovernanceOperationDeclarations.declarations(),
-                BusinessConfigController.panelOperationDeclarations(), WorkflowPanelOperations.declarations())
+                BusinessConfigController.panelOperationDeclarations(), WorkflowPanelOperations.declarations(),
+                TriggerOperationDeclarations.declarations())
                 .flatMap(List::stream).toList();
     }
 }

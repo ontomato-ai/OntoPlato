@@ -41,7 +41,7 @@ export const workbenchPermissions = {
     ownerApplication: "agents",
     groupKey: "app-capabilities",
   },
-  // The operations agent and its work live in operations diagnosis; observer opens that page.
+  // The operations agent and its work live in quality diagnosis; observer opens that page.
   systemAgents: {
     permissions: ["observer"],
     path: routes.ops.path,

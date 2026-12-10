@@ -11,7 +11,7 @@ export const OPS_DIAGNOSIS_SKILL: RuntimeSkillRef = platformSkillRef("ontoplato-
 export const OPS_DIAGNOSIS = {
   kind: OPS_DIAGNOSIS_KIND,
   applicationId: "operations",
-  name: "Operations diagnosis",
+  name: "Quality diagnosis",
   description: "Read evidence and diagnose faults",
   icon: "wrench",
   skills: [

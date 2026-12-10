@@ -44,7 +44,7 @@ export const en = {
   ...platformOntologyEn,
   "panels.simplePages.published": "Published",
   "panels.simplePages.analysisMcpTitle": "Agent service",
-  "panels.simplePages.opsMcpTitle": "Operations agent service",
+  "panels.simplePages.opsMcpTitle": "Quality diagnosis agent service",
   "panels.simplePages.mcpUrl": "Service address",
   "panels.simplePages.status": "Status",
   "panels.simplePages.availableTools": "Available tools",
@@ -82,7 +82,7 @@ export const en = {
   "panels.externalMcp.check.failed": "Service unreachable: {reason}",
   "panels.externalMcp.impact.deleteService": "Delete external MCP service “{name}”?",
   "panels.externalMcp.impact.affectedAgents": "Currently referenced by agents: {names}.",
-  "panels.simplePages.diagnosisAgent": "Operations diagnosis",
+  "panels.simplePages.diagnosisAgent": "Quality diagnosis",
   "panels.simplePages.defaultBuilderAgentName": "App builder",
   "panels.simplePages.invalidGeneral": "Enter a valid setting value.",
   "panels.simplePages.builderDescription": "Application design, code generation and publishing conversations",
@@ -93,7 +93,7 @@ export const en = {
   "panels.ops.dsl.mqlStatement": "MQL Statement",
   "panels.ops.dsl.noMql": "No MQL",
   "panels.simplePages.analysisMcpAuth": "Connect with a platform API key to discover agents, start tasks and retrieve results.",
-  "panels.simplePages.opsMcpAuth": "Callers need an API key or a login token, plus permission to use the operations diagnosis agent. Call send with a message to start a session; pass the returned sessionId to continue it, and call send with only the sessionId to fetch the result of a run that is still in progress.",
+  "panels.simplePages.opsMcpAuth": "Callers need an API key or a login token, plus permission to use the quality diagnosis agent. Call send with a message to start a session; pass the returned sessionId to continue it, and call send with only the sessionId to fetch the result of a run that is still in progress.",
   ...scheduledTaskPanelMessages(scheduledTaskPanelTextEn),
   "panels.sdkComponent.componentId": "Component ID",
   "panels.sdkComponent.package": "SDK package",
@@ -1190,9 +1190,9 @@ export const en = {
   "assistant.skills.unavailable.reason": "This skill is not available to you.",
   "assistant.skills.systemRestricted.reason": "This skill is reserved for a system agent and cannot be selected for another agent.",
   "mcp.catalog.analysisTitle": "Agent Platform Agents MCP",
-  "mcp.catalog.opsTitle": "Agent Platform Ops Agent MCP",
+  "mcp.catalog.opsTitle": "Agent Platform Quality Diagnosis Agent MCP",
 
-  // Operations diagnosis panels
+  // Quality diagnosis panels
   "panels.ops.kept": "Kept",
   "panels.ops.alreadyKept": "Already marked as kept.",
   "panels.ops.notKept": "Not marked as kept.",

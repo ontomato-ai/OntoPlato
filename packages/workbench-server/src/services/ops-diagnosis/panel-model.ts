@@ -10,7 +10,7 @@ import { saveOpsDiagnosisModel } from "./model-settings";
 export function createOpsDiagnosisDefinition(owner: AssistantOwner, viewer: AssistantCredentials) {
   const stored = async () => {
     const agent = await assistantStore.opsDiagnosis(owner.domainId);
-    if (!agent) throw new HttpError(404, "Operations diagnosis unavailable", "NOT_FOUND");
+    if (!agent) throw new HttpError(404, "Quality diagnosis unavailable", "NOT_FOUND");
     return agent;
   };
   const read = async () => {

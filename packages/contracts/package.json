@@ -15,6 +15,7 @@
     "generate:panel-runtime-reference": "node --import tsx scripts/panel-runtime-reference.mjs",
     "generate:query-subgraph": "node scripts/query-subgraph-schema.mjs",
     "check:query-subgraph": "node scripts/check-query-subgraph.mjs",
+    "generate:trigger-operation-schemas": "node --import tsx scripts/trigger-operation-schemas.mjs",
     "check:platform-schedules": "node --import tsx --test scripts/platform-schedules.node-test.mjs"
   },
   "dependencies": {

@@ -72,7 +72,7 @@ export default {
     "openInNewTab": "Opens in a new tab",
     "pages": "Pages",
     "agentPlatform": "Agent platform",
-    "operations": "Operations diagnosis",
+    "operations": "Quality diagnosis",
     "governance": "Knowledge governance",
     "objectBrowser": "Object browser",
     "ontologyManager": "Ontology manager",

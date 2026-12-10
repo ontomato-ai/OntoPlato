@@ -187,7 +187,7 @@ const appIcons: Record<string, Component> = {
   home: House,
   /** 智能体平台 */
   agents: Sparkles,
-  /** 运维诊断 */
+  /** 质量诊断 */
   diagnosis: ScanEye,
   /** 知识治理 */
   knowledge: BookOpen,

@@ -26,7 +26,7 @@ const uuidSchema = z.string().uuid();
 
 async function requireDiagnosisAgent(owner: AgentHostOwner, credentials: AssistantCredentials): Promise<AgentRow> {
   const agent = await assistantStore.opsDiagnosis(owner.domainId);
-  if (!agent) throw new HttpError(404, "Operations diagnosis unavailable", "NOT_FOUND");
+  if (!agent) throw new HttpError(404, "Quality diagnosis unavailable", "NOT_FOUND");
   if (agent.enabled === false) throw new HttpError(409, "Agent disabled", "AGENT_DISABLED");
   await requireAgent(agent, "USE", credentials);
   return agent;
