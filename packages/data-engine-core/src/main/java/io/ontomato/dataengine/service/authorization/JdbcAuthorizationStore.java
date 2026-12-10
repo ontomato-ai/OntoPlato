@@ -206,6 +206,15 @@ public class JdbcAuthorizationStore {
                 String.class));
     }
 
+    /** The grants, in every domain, of object policies that admit entering the entry with this key. */
+    public List<ObjectGrant> entryGrantsInAllDomains(String entryKey) {
+        return jdbc.query("""
+                SELECT g.* FROM object_policy_grant g
+                JOIN sys_post p ON p.id = g.policy_id AND p.domain_id = g.domain_id AND p.post_type = :objectType
+                WHERE g.target_kind = 'ENTRY' AND g.target_key = :entry AND g.verb = 'ENTER'
+                """, withObjectType(Map.of("entry", entryKey)), (rs, row) -> readGrant(rs));
+    }
+
     public void withdrawEntryOpening(ObjectTarget entry, String policyId, String source) {
         jdbc.update("""
                 DELETE FROM pending_policy_grant

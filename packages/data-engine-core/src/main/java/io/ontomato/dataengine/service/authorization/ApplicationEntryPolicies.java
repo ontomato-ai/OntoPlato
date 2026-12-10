@@ -91,6 +91,20 @@ public class ApplicationEntryPolicies {
         }
     }
 
+    /**
+     * Grants the built-in entry {@code added} to every object policy, in every domain, that admits entering
+     * {@code companion}: how an entry declared after domains were created reaches those who can already enter the page it
+     * belongs with. A domain created later gets it from the default grants instead. Each such backfill runs once, as a
+     * data engine migration, so an administrator who later revokes the entry keeps it revoked.
+     */
+    @Transactional
+    public void grantAlongside(String companion, String added) {
+        for (ObjectGrant grant : store.entryGrantsInAllDomains(companion)) {
+            store.grantObject(new ObjectGrant(grant.policyId(),
+                    new ObjectTarget(grant.target().domainId(), Kind.ENTRY, added), Verb.ENTER, null));
+        }
+    }
+
     @Transactional
     public void requestDomainEntryOpening(User user, String targetKey, boolean open) {
         String domainId = user.getDomainId();
