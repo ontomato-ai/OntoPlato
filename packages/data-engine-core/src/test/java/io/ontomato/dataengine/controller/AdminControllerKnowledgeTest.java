@@ -2,6 +2,8 @@ package io.ontomato.dataengine.controller;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -12,12 +14,15 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.support.GenericApplicationContext;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import com.alibaba.fastjson2.JSONObject;
@@ -26,6 +31,7 @@ import io.ontomato.dataengine.dao.KnowledgeEntity;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.KnowledgeService;
 import io.ontomato.dataengine.service.LangService;
+import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.agent.PendingKnowledgeService;
 import io.ontomato.dataengine.util.SpringBeanUtil;
 
@@ -133,6 +139,88 @@ class AdminControllerKnowledgeTest {
 		assertEquals("11111111-1111-4111-8111-111111111111", submission.getString("sessionId"));
 		assertEquals("22222222-2222-4222-8222-222222222222", submission.getString("runId"));
 		assertEquals("学院算到学校这一级", submission.getString("quote"));
+	}
+
+	@Test
+	void preparesOnlySelectedApprovalsFromOneDomainSnapshotWithoutWriting() {
+		var pending = knowledgeService.getBussinessKnowledge("domain-a").get("k1");
+		var approved = new KnowledgeEntity();
+		approved.setKnowledgeID("approved");
+		approved.setKnowledgeTitle("Already approved");
+		approved.setKnowledgeText("Approved rule");
+		approved.setStatus(1);
+		var untagged = new KnowledgeEntity();
+		untagged.setKnowledgeID("untagged");
+		untagged.setKnowledgeTitle("Legacy rule");
+		untagged.setKnowledgeText("Legacy body");
+		when(knowledgeService.getBussinessKnowledge("domain-a")).thenReturn(Map.of(
+				"k1", pending, "approved", approved, "untagged", untagged));
+		when(submissions.submissions("domain-a")).thenReturn(Map.of("k1", JSONObject.of(
+				"session_id", "session", "run_id", "run", "quote", "Evidence")));
+
+		LocaleContextHolder.setLocale(Locale.ENGLISH);
+		try {
+			var reply = controller.preparePanelKnowledgeApproval(calls("k1", "outside", "approved", "untagged"));
+			var results = reply.getJSONArray("data");
+			var body = results.getJSONObject(0).getJSONObject("body");
+			assertEquals(List.of("Business"), body.getList("knowledgeTags", String.class));
+			assertEquals(1, body.getIntValue("status"));
+			assertEquals(JSONObject.of("sessionId", "session", "runId", "run", "quote", "Evidence"), body.getJSONObject("submission"));
+			assertEquals("Business knowledge outside is not in this domain", results.getJSONObject(1).getJSONObject("refusal").getString("message"));
+			assertEquals("This business knowledge entry is already approved.", results.getJSONObject(2).getJSONObject("refusal").getString("message"));
+			assertEquals(List.of(), results.getJSONObject(3).getJSONObject("body").getList("knowledgeTags", String.class));
+			assertNull(untagged.getKnowledgeTags());
+			verify(submissions).submissions("domain-a");
+			verifyNothingSaved();
+		} finally {
+			LocaleContextHolder.resetLocaleContext();
+		}
+	}
+
+	@Test
+	void approvalNormalizesLegacyTagsAndKeepsOtherFields() {
+		var entry = JSONObject.of("knowledgeID", "k1", "knowledgeTags", null, "status", 0, "ownerExtension",
+				JSONObject.of("source", "import"));
+		var approved = BusinessKnowledgePanelOperations.approvalValues(entry);
+		assertEquals(JSONObject.of("knowledgeID", "k1", "knowledgeTags", List.of(), "status", 1, "ownerExtension",
+				JSONObject.of("source", "import")), approved);
+		assertEquals(0, entry.getIntValue("status"));
+	}
+
+	@Test
+	void refusesApprovalPreparationWhenTheDomainSnapshotContainsMalformedTags() {
+		var pending = knowledgeService.getBussinessKnowledge("domain-a").get("k1");
+		var entry = new KnowledgeEntity();
+		entry.setKnowledgeID("malformed");
+		entry.setKnowledgeTitle("Older entry");
+		entry.setKnowledgeText("Body");
+		entry.setKnowledgeTags(Arrays.asList("topic", null));
+		when(knowledgeService.getBussinessKnowledge("domain-a")).thenReturn(Map.of("k1", pending, "malformed", entry));
+		var failure = assertThrows(OwnerRefusal.class, () -> controller.preparePanelKnowledgeApproval(calls("k1")));
+		assertEquals("PANEL_READ_OWNER_RESPONSE_INVALID", failure.code());
+		verifyNothingSaved();
+	}
+
+	@Test
+	void deleteImpactNamesOnlyTheSelectedEntriesAndRefusesAnOutsideTarget() {
+		LocaleContextHolder.setLocale(Locale.ENGLISH);
+		try {
+			var reply = controller.inspectPanelKnowledgeDelete(calls("k1"));
+			assertEquals(JSONObject.of("total", 1, "summary", "This deletes the selected business knowledge (1 in total).",
+					"objects", List.of(JSONObject.of("target", JSONObject.of("objectType", BussinessKnowledgeForm.OBJECT_TYPE,
+							"primaryKey", "k1"), "label", "Refund rule"))), reply.getJSONObject("data"));
+			var refused = controller.inspectPanelKnowledgeDelete(calls("k1", "outside"));
+			assertEquals("KNOWLEDGE_UNAVAILABLE", refused.getString("code"));
+			verify(knowledgeService, never()).delBussinessKnowledge(any(), any());
+		} finally {
+			LocaleContextHolder.resetLocaleContext();
+		}
+	}
+
+	private static BusinessKnowledgePanelOperations.SelectedCalls calls(String... ids) {
+		return new BusinessKnowledgePanelOperations.SelectedCalls(Arrays.stream(ids).map(id ->
+				new BusinessKnowledgePanelOperations.SelectedCall(new BusinessKnowledgePanelOperations.Target(
+						"object", BussinessKnowledgeForm.OBJECT_TYPE, id))).toList());
 	}
 
 	@Test

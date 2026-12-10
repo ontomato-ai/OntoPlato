@@ -34,7 +34,7 @@
   <rect x="728" y="80" width="216" height="72" rx="8" fill="#1b2218" stroke="#34402f"/>
   <text x="742" y="104" font-size="13.5" font-weight="700" fill="#e7eee0">外部系统与客户端</text>
   <text x="742" y="124" font-size="11" fill="#9aa792">REST API 调用</text>
-  <text x="742" y="141" font-size="11" fill="#9aa792">对外 MCP（分析 / 运维）</text>
+  <text x="742" y="141" font-size="11" fill="#9aa792">对外 MCP（分析 / 质量诊断）</text>
 
   <!-- ==================== GATEWAY BAR ==================== -->
   <rect x="136" y="186" width="808" height="36" rx="8" fill="#1d2b15" stroke="#78b43c" stroke-width="1.2"/>
@@ -51,7 +51,7 @@
   <text x="150" y="284" font-size="14" font-weight="700" fill="#e7eee0">工作台服务（Node.js）</text>
   <text x="150" y="305" font-size="11" fill="#b4c2ab">· 托管统一前端静态资源、公共对话外壳与面板运行</text>
   <text x="150" y="325" font-size="11" fill="#b4c2ab">· 智能体定义、会话索引、反馈、仪表盘、面板与组件包</text>
-  <text x="150" y="345" font-size="11" fill="#b4c2ab">· 技能目录管理、对外 MCP 发布、运维诊断与接口代理</text>
+  <text x="150" y="345" font-size="11" fill="#b4c2ab">· 技能目录管理、对外 MCP 发布、质量诊断与接口代理</text>
   <text x="150" y="366" font-size="10.5" fill="#9fd46a">负责应用体验与智能体编排，权限裁决转调本体服务</text>
 
   <!-- Data Engine -->
