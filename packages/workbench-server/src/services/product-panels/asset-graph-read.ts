@@ -1,47 +1,30 @@
-import { z } from "zod";
+import type { ProductStorageGraphAuthorization } from "@ontomato/contracts/java-product-storage";
 import type { PanelRecord } from "@ontomato/contracts/panel-projection";
 import { OBJECT_TYPE } from "@ontomato/contracts/platform-object-types";
 import { localizedApplicationText } from "@ontomato/contracts/application-metadata";
-import { productPanelSchema, productProjectionSchema } from "@ontomato/contracts/product-panels";
 import type { ProductGraph } from "@ontomato/contracts/product-graph";
 import { resolveLocale } from "../../i18n";
-import { getPostgresPool } from "../../infrastructure/postgres";
+import { readStoredProductGraph } from "../../infrastructure/product-storage-client";
+import type { AssistantCredentials } from "../../utils/assistant-credentials";
 import { assistantName } from "../assistant/labels";
 import { assistantStore } from "../assistant/store";
 import { readDefinition } from "../business-definitions/definitions";
-import { productGraphAuthorizationFactsSchema } from "../governance/policy-access";
+import { type ProductGraphAuthorizationFacts } from "../governance/policy-access";
 import { presentAuthorizationEdges } from "../product-assets/ontology";
 import type { ProductOwner } from "../product-governance/service-authentication";
-import { buildProductAssetGraph, resolveObjectTypeLabel, type AssetGraphSources } from "./asset-graph";
-import { definitionVisibleInRange } from "./access";
-import { objectVisibilityRangeSchema } from "../product-governance/authorization";
-import { javaPanelReadResultSchema, type JavaPanelRead, type JavaPanelReadResult } from "./java-panel-reads";
-import type { PanelReadSelection } from "./registered-data-read";
-import { ownerReadRegistration, type RegisteredDataReadRegistration } from "./registered-data-read";
-import { readCurrentDefinitionRows } from "./current";
-import { currentProductRecord, type CurrentProductRow } from "../../infrastructure/product-current";
-import { listObjectDetailPanelMappings } from "./object-detail";
-
-/** The records the catalogues can show: an unreadable definition is left to its own page, as the catalogues do. */
-function readableDefinitions<T>(rows: readonly CurrentProductRow[], schema: { safeParse: (value: unknown) => { success: boolean; data?: T } }) {
-  return rows.flatMap(row => {
-    const parsed = schema.safeParse(currentProductRecord(row, false));
-    return parsed.success && parsed.data ? [parsed.data] : [];
-  });
-}
+import { buildProductAssetGraphFromStorage, resolveObjectTypeLabel } from "./asset-graph";
+import { localReadRegistration, type PanelReadSelection, type RegisteredDataReadRegistration } from "./registered-data-read";
 
 async function resolveDefinitionGraphName(owner: ProductOwner, id: string, locale: string) {
   const definition = await readDefinition(owner, id);
   return resolveObjectTypeLabel(definition.objectType, locale) ?? definition.name;
 }
 
-async function resolveGraphNames(
-  owner: ProductOwner, graph: ProductGraph, locale: string,
-  javaName: (node: ProductGraph["nodes"][number]) => string | undefined | Promise<string | undefined>,
-) {
+async function resolveDefinitionNodeNames(owner: ProductOwner, graph: ProductGraph, locale: string) {
   await Promise.all(graph.nodes.map(async node => {
+    if (node.kind !== "definition") return;
     try {
-      const name = node.kind === "definition" ? await resolveDefinitionGraphName(owner, node.name, locale) : await javaName(node);
+      const name = await resolveDefinitionGraphName(owner, node.name, locale);
       if (name) node.name = name;
     } catch {
       // Keep the source ID when display metadata is unavailable.
@@ -49,138 +32,97 @@ async function resolveGraphNames(
   }));
 }
 
-const applicationReferencesSchema = z.array(z.object({
-  id: z.string(), names: z.record(z.string()), canMaintain: z.boolean(),
-  framePanelId: z.string().optional(), panelIds: z.array(z.string()), defaultAgentIds: z.array(z.string()),
-}));
-type ApplicationReferences = z.infer<typeof applicationReferencesSchema>;
-
-async function readLocalGraphSources(domainId: string) {
-  const [agents, objectDetailMappings] = await Promise.all([
-    assistantStore.agents(domainId),
-    listObjectDetailPanelMappings(domainId, getPostgresPool()),
-  ]);
-  return { agents, objectDetailMappings };
-}
-
-function assembleProductAssetGraph(
-  panels: AssetGraphSources["panels"], projections: AssetGraphSources["projections"],
-  applications: ApplicationReferences, { agents, objectDetailMappings }: Awaited<ReturnType<typeof readLocalGraphSources>>,
-  locale: string,
-) {
-  const graph = buildProductAssetGraph({
-    panels,
-    projections,
-    applications: applications.map(app => ({
-      ...app, name: localizedApplicationText(app.names, locale) ?? app.id,
-    })),
-    agents: agents.filter(agent => agent.enabled).map(agent => ({ id: agent.id, name: assistantName(agent, locale) })),
-    objectDetailMappings,
-    objectTypeLabel: className => resolveObjectTypeLabel(className, locale) ?? className,
-  });
-  return { graph, maintainableApplicationIds: new Set(applications.filter(app => app.canMaintain).map(app => app.id)) };
-}
-
-function candidateDefinitions(panelRows: readonly CurrentProductRow[], projectionRows: readonly CurrentProductRow[]) {
+function normalizeAuthorizationFacts(
+  auth: ProductStorageGraphAuthorization | null | undefined,
+): ProductGraphAuthorizationFacts | undefined {
+  if (!auth) return undefined;
   return {
-    panels: readableDefinitions(panelRows, productPanelSchema),
-    projections: readableDefinitions(projectionRows, productProjectionSchema).map(projection => ({
-      ...projection, shared: false,
+    rolePolicies: auth.rolePolicies,
+    ...(auth.domainPolicyId != null && { domainPolicyId: auth.domainPolicyId }),
+    ...(auth.policyNames != null && { policyNames: auth.policyNames }),
+    ...(auth.roleNames != null && { roleNames: auth.roleNames }),
+    ...(auth.domainSharedByKind != null && { domainSharedByKind: auth.domainSharedByKind }),
+    ...(auth.domainWideLabel != null && { domainWideLabel: auth.domainWideLabel }),
+    entries: auth.entries,
+    policyGrants: auth.policyGrants.map(grant => ({
+      policyId: grant.policyId,
+      targetKind: grant.targetKind,
+      targetKey: grant.targetKey,
+      verb: grant.verb,
+      ...(grant.scope != null && { scope: grant.scope }),
+      ...(grant.levelLabel != null && { levelLabel: grant.levelLabel }),
+      ...(grant.scopeLabel != null && { scopeLabel: grant.scopeLabel }),
     })),
   };
-}
-
-const graphFactsSchema = z.object({
-  panels: javaPanelReadResultSchema,
-  projections: javaPanelReadResultSchema,
-  applications: javaPanelReadResultSchema,
-  authorization: javaPanelReadResultSchema,
-  objectTypes: z.record(javaPanelReadResultSchema),
-  actions: z.record(javaPanelReadResultSchema),
-  metrics: z.record(javaPanelReadResultSchema),
-});
-
-function graphReferences(panels: AssetGraphSources["panels"], projections: AssetGraphSources["projections"],
-  mappings: AssetGraphSources["objectDetailMappings"], locale: string,
-) {
-  // Before authorization removes candidates, select labels only from the possible business graph.
-  // Removing candidates can detach a standalone projection, but cannot add an ontology reference.
-  const candidates = buildProductAssetGraph({
-    panels, projections, objectDetailMappings: mappings,
-    applications: [], agents: [], objectTypeLabel: id => id,
-  });
-  const objectTypes: string[] = [];
-  const actions: string[] = [];
-  const metrics: string[] = [];
-  for (const node of candidates.nodes) {
-    if (node.kind === "object-type" && resolveObjectTypeLabel(node.name, locale) === undefined) objectTypes.push(node.name);
-    if (node.kind === "action") actions.push(node.name);
-    if (node.kind === "metric") metrics.push(node.name);
-  }
-  return {
-    panelIds: panels.map(panel => panel.id),
-    projectionIds: projections.map(projection => projection.id),
-    objectTypes,
-    actions,
-    metrics,
-  };
-}
-
-function fact<T>(result: JavaPanelReadResult | undefined, schema: z.ZodType<T>): T | undefined {
-  return result?.status === "ready" ? schema.parse(result.payload) : undefined;
 }
 
 function presentProductAssetGraph(graph: ProductGraph): PanelRecord {
-  return { className: OBJECT_TYPE, primaryKey: "product-graph", label: "Product graph",
-    fields: { graph: { kind: "json", value: graph } } };
+  return {
+    className: OBJECT_TYPE,
+    primaryKey: "product-graph",
+    label: "Product graph",
+    fields: { graph: { kind: "json", value: graph } },
+  };
 }
 
 export function isProductAssetGraphRead(selection: PanelReadSelection) {
   return selection.typeId === OBJECT_TYPE && selection.method === "productGraph";
 }
 
-export async function prepareProductAssetGraphRead(owner: ProductOwner, locale?: string) {
+export async function readProductAssetGraph(
+  owner: ProductOwner,
+  credentials: AssistantCredentials,
+): Promise<PanelRecord> {
+  const locale = credentials.locale;
   const language = resolveLocale(locale);
   const { domainId } = owner;
-  const [panelRows, projectionRows, local] = await Promise.all([
-    readCurrentDefinitionRows(domainId, "panel"),
-    readCurrentDefinitionRows(domainId, "projection"),
-    readLocalGraphSources(domainId),
+
+  const [facts, agents] = await Promise.all([
+    readStoredProductGraph({ domainId, locale: language }, credentials),
+    assistantStore.agents(domainId),
   ]);
-  const { panels, projections } = candidateDefinitions(panelRows, projectionRows);
-  const call: NonNullable<JavaPanelRead["call"]> = {
-    type: OBJECT_TYPE, name: "productGraph", parameters: graphReferences(panels, projections, local.objectDetailMappings, language),
-  };
-  return {
-    call,
-    async present(payload: unknown) {
-      const facts = graphFactsSchema.parse(payload);
-      const panelUse = fact(facts.panels, objectVisibilityRangeSchema);
-      const projectionUse = fact(facts.projections, objectVisibilityRangeSchema);
-      const readablePanels = panelUse && new Set(panelRows.filter(row => definitionVisibleInRange(row, panelUse, domainId)).map(({ id }) => id));
-      const readableProjections = projectionUse && new Set(projectionRows.filter(row => definitionVisibleInRange(row, projectionUse, domainId)).map(({ id }) => id));
-      const authFacts = fact(facts.authorization, productGraphAuthorizationFactsSchema);
-      const domainSharedProjections = new Set(authFacts?.domainSharedByKind?.PROJECTION ?? []);
-      const result = assembleProductAssetGraph(
-        panels.filter(panel => readablePanels?.has(panel.id)),
-        projections
-          .filter(projection => readableProjections?.has(projection.id))
-          .map(projection => ({ ...projection, shared: domainSharedProjections.has(projection.id) })),
-        fact(facts.applications, applicationReferencesSchema) ?? [], local, language,
-      );
-      await resolveGraphNames(owner, result.graph, language, node => {
-        switch (node.kind) {
-          case "object-type": return fact(facts.objectTypes[node.id.slice("object-type:".length)], z.string());
-          case "action": return fact(facts.actions[node.name], z.string());
-          case "metric": return fact(facts.metrics[node.name], z.string());
-        }
-      });
-      return presentProductAssetGraph(presentAuthorizationEdges(result, authFacts, locale));
-    },
-  };
+
+  const graph = buildProductAssetGraphFromStorage({
+    panels: facts.panels.map(panel => ({
+      id: panel.id,
+      name: panel.name,
+      ...(panel.revision != null && { revision: panel.revision }),
+      ...(panel.template != null && { template: panel.template }),
+      references: panel.references,
+    })),
+    projections: facts.projections.map(projection => ({
+      id: projection.id,
+      name: projection.name,
+      ...(projection.revision != null && { revision: projection.revision }),
+      ...(projection.shared !== undefined && { shared: projection.shared }),
+      references: projection.references,
+    })),
+    applications: facts.applications.map(app => ({
+      id: app.id,
+      name: localizedApplicationText(app.names, language) ?? app.id,
+      ...(app.framePanelId != null && { framePanelId: app.framePanelId }),
+      panelIds: app.panelIds,
+      defaultAgentIds: app.defaultAgentIds,
+    })),
+    agents: agents
+      .filter(agent => agent.enabled)
+      .map(agent => ({ id: agent.id, name: assistantName(agent, language) })),
+    objectDetailMappings: facts.objectDetailMappings,
+    objectTypeLabel: className => resolveObjectTypeLabel(className, language) ?? facts.objectTypes[className] ?? className,
+    actionLabel: actionId => facts.actions[actionId] ?? actionId,
+    metricLabel: metricId => facts.metrics[metricId] ?? metricId,
+  });
+
+  await resolveDefinitionNodeNames(owner, graph, language);
+  const maintainableApplicationIds = new Set(
+    facts.applications.filter(app => app.canMaintain).map(app => app.id),
+  );
+  const authFacts = normalizeAuthorizationFacts(facts.authorization);
+  return presentProductAssetGraph(presentAuthorizationEdges({ graph, maintainableApplicationIds }, authFacts, locale));
 }
 
 export const assetGraphDataReadRegistrations: RegisteredDataReadRegistration[] = [
-  ownerReadRegistration(OBJECT_TYPE, "productGraph", ({ owner, credentials }) =>
-    prepareProductAssetGraphRead(owner, credentials.locale)),
+  localReadRegistration(OBJECT_TYPE, "productGraph", {
+    read: (owner, _ranges, _facts, credentials) => readProductAssetGraph(owner, credentials),
+  }),
 ];

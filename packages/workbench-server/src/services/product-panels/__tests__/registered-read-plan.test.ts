@@ -1574,28 +1574,35 @@ it("counts Node-owned components only using the second call's visibility range",
   const ready = { status: "ready" as const, value: { rows: [], total: 2 } };
   const sdk = await import("../../app-builder/sdk");
   const packages = await import("../../component-packages/store");
-  const postgres = await import("../../../infrastructure/postgres");
+  const storageClient = await import("../../../infrastructure/product-storage-client");
   const catalogueSpy = vi.spyOn(sdk, "readCurrentAppSdkComponents").mockResolvedValue({
     version: "1.0.0", digest: "a".repeat(64), catalogue: { version: "1.0.0", components: [] },
   });
   const packageSpy = vi.spyOn(packages, "listComponentPackages").mockResolvedValue([]);
-  const query = vi.fn(async () => ({ rows: [{ total: 2 }] }));
-  const pool = vi.spyOn(postgres, "getPostgresPool").mockReturnValue({ query } as unknown as ReturnType<typeof postgres.getPostgresPool>);
+  const listStoredSpy = vi.spyOn(storageClient, "listStoredProducts").mockResolvedValue({
+    items: [],
+    total: 2,
+    nextCursor: null,
+  });
   mocks.locate.mockResolvedValueOnce({ viewer, entries: [{ kind: "ready", entry }] });
   mocks.resolve.mockResolvedValueOnce({ inputs: {}, projection: {} });
   mocks.prepare.mockResolvedValueOnce({ declaration: { result: "panelRecordQuery" }, params: {}, selection: { typeId: SDK_COMPONENT, method: "count" } });
   mocks.read.mockResolvedValueOnce({ viewer, results: [{ status: "ready", visibility: { COMPONENT: { USE: range } } }] });
   try {
     const prepared = await prepareRegisteredDataReads(credentials, [request]);
-    expect(query).not.toHaveBeenCalled();
+    expect(listStoredSpy).not.toHaveBeenCalled();
     expect(await runPreparedDataReads(credentials, prepared)).toEqual([ready]);
     expect(mocks.read.mock.lastCall?.[1][0]).toMatchObject({ visibleKinds: [{ kind: "COMPONENT", verbs: ["USE"] }] });
     expect(mocks.read.mock.lastCall?.[1][0]).not.toHaveProperty("call");
-    expect(query).toHaveBeenCalledWith(expect.stringContaining("domain_components"), [viewer.domainId, range.all, range.objectIds, range.authorId]);
+    expect(listStoredSpy).toHaveBeenCalledWith(expect.objectContaining({
+      domainId: viewer.domainId,
+      kind: "COMPONENT",
+      ids: range.objectIds,
+    }));
   } finally {
     catalogueSpy.mockRestore();
     packageSpy.mockRestore();
-    pool.mockRestore();
+    listStoredSpy.mockRestore();
   }
 });
 
@@ -3012,7 +3019,10 @@ it("labels application panel references with USE or EDIT and expands graph edges
       state: {}, members: Object.fromEntries(Object.entries(targets).map(([key, target]) => [key, { target }])),
     } },
   });
-  const definitions = new Map([
+  const definitions = new Map<string, ReturnType<typeof panel> | {
+    id: string; domainId: string; ownerId: string; revision: number; createdAt: Date; updatedAt: Date;
+    definition: Record<string, unknown>;
+  }>([
     [framePanelId, panel(framePanelId, "Frame", {})],
     ["panel-use", panel("panel-use", "Overview", {
       child: { panelId: "panel-child" },
@@ -3022,15 +3032,18 @@ it("labels application panel references with USE or EDIT and expands graph edges
     ["panel-edit", panel("panel-edit", "Manage", { restricted: { projectionId: "projection-edit-only" } })],
     ["panel-hidden", panel("panel-hidden", "Hidden name", { restricted: { projectionId: "projection-secret" } })],
     ["panel-child", panel("panel-child", "Child", {})],
+    ["projection-visible", {
+      id: "projection-visible", domainId: viewer.domainId, ownerId: "author", revision: 1, createdAt: time, updatedAt: time,
+      definition: { name: "Visible projection", description: "", visibility: "domain", componentId: "@ontomato/sdk:ObjectList", inputs: {}, outputs: {}, data: {}, config: {} },
+    }],
   ]);
   const productRows = async (_domain: string, _kind: string, ids: string[]) =>
-    new Map(ids.map(id => [id, definitions.get(id)]));
-  mocks.currentProducts.mockImplementationOnce(productRows).mockImplementationOnce(productRows).mockImplementationOnce(productRows);
-  const query = vi.fn(async (sql: string) => {
-    expect(sql).toContain("p.id = ANY($2::text[])");
-    expect(sql).toContain("p.id = ANY($3::text[])");
-    return { rows: [{ id: "projection-visible", name: "Visible projection" }] };
-  });
+    new Map(ids.flatMap(id => {
+      const row = definitions.get(id);
+      return row ? [[id, row] as const] : [];
+    }));
+  mocks.currentProducts.mockImplementation(productRows);
+  const query = vi.fn(async () => ({ rows: [] }));
   const pool = vi.spyOn(postgres, "getPostgresPool")
     .mockReturnValue({ query } as unknown as ReturnType<typeof postgres.getPostgresPool>);
   const auth = await import("../../product-governance/authorization");
@@ -3092,10 +3105,9 @@ it("labels application panel references with USE or EDIT and expands graph edges
       [viewer.domainId, "panel", panelIds],
       [viewer.domainId, "panel", [framePanelId, ...panelIds]],
       [viewer.domainId, "panel", ["panel-child"]],
+      [viewer.domainId, "projection", ["projection-visible", "projection-hidden"]],
     ]);
-    expect(query.mock.calls).toEqual([
-      [expect.any(String), [viewer.domainId, ["projection-visible", "projection-hidden"], ["projection-visible"]]],
-    ]);
+    expect(query).not.toHaveBeenCalled();
     expect(mocks.read.mock.lastCall?.[1]).toMatchObject(cases.map(({ method, id }) => ({
       call: { type: APPLICATION, name: method, parameters: { primaryKey: id } },
       visibleKinds: [{ kind: "PANEL", verbs: method === "referenceGraph" ? ["USE", "VIEW"] : ["VIEW"] },
@@ -3116,6 +3128,8 @@ it("reads registered product panel and projection contents with their original v
   });
   const componentId = "@ontomato/sdk:ObjectList";
   const proj = product("projection-use", {
+    name: "Visible projection",
+    description: "Admitted description",
     componentId,
     data: { rows: { read: "list", source: { type: { kind: "PlatformObjectType", id: OBJECT_TYPE } }, params: {} } },
     inputs: { keyword: { kind: "scalar", type: "string" } },
@@ -3134,18 +3148,44 @@ it("reads registered product panel and projection contents with their original v
   const rows = new Map([parent, editable, broken, proj, { ...proj, id: "projection-hidden" }].map(row => [row.id, row]));
   mocks.currentProduct.mockImplementation(async (_domain, _kind, id) => rows.get(id as string));
   mocks.currentProducts.mockImplementation(async (_domain, _kind, ids: string[]) => new Map(ids.map(id => [id, rows.get(id)])));
-  const query = vi.fn(async (sql: string, args: unknown[]) => {
-    expect(args[0]).toBe(viewer.domainId);
-    if (sql.includes('definition->>\'name\' AS name, definition->>\'description\'')) {
-      expect(args.slice(1)).toEqual([[proj.id, "projection-hidden"], [proj.id]]);
-      return { rows: [{ id: proj.id, name: "Visible projection", description: "Admitted description", componentId }] };
-    }
-    if (sql.includes(" AS editable FROM ")) {
-      expect(args.slice(1)).toEqual([[parent.id, editable.id, broken.id], [editable.id, broken.id]]);
-      return { rows: [{ ...broken, editable: true }] };
-    }
-    if (sql.startsWith("SELECT id,definition FROM")) return { rows: [parent, editable] };
-    if (sql.includes("product_object_details")) return { rows: [] };
+  const storageClient = await import("../../../infrastructure/product-storage-client");
+  const toRecord = (kind: "PANEL" | "PROJECTION", row: typeof parent) => ({
+    domainId: row.domainId ?? viewer.domainId,
+    kind,
+    id: row.id,
+    ownerId: row.ownerId ?? "author",
+    name: typeof row.definition.name === "string" ? row.definition.name : "",
+    status: "ACTIVE",
+    revision: row.revision,
+    storageVersion: String(row.revision),
+    definition: row.definition,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  });
+  const readUsedBySpy = vi.spyOn(storageClient, "readStoredProductUsedBy").mockResolvedValue({
+    applications: [],
+    frames: [],
+    panels: [
+      { domainId: viewer.domainId, id: parent.id, name: parent.id, builtin: false },
+      { domainId: viewer.domainId, id: editable.id, name: "Editable child", builtin: false },
+    ],
+    projections: [],
+    objectDetails: [],
+    components: [],
+  });
+  const listStoredSpy = vi.spyOn(storageClient, "listStoredProducts").mockImplementation(async req => {
+    expect(req.domainId).toBe(viewer.domainId);
+    if (req.kind === "OBJECT_DETAIL") return { items: [], total: 0, nextCursor: null };
+    const source = req.kind === "PROJECTION"
+      ? [proj, { ...proj, id: "projection-hidden" }]
+      : [parent, editable, broken];
+    const items = source
+      .filter(r => (!req.ids || req.ids.includes(r.id)) && (!req.ownerIds || req.ownerIds.includes(r.ownerId)))
+      .map(r => toRecord(req.kind as "PANEL" | "PROJECTION", r));
+    return { items, total: items.length, nextCursor: null };
+  });
+  const query = vi.fn(async (sql: string) => {
+    if (sql.includes("user_preferences")) return { rows: [] };
     throw new Error("Unexpected owner SQL: " + sql);
   });
   const pool = vi.spyOn(postgres, "getPostgresPool")
@@ -3228,12 +3268,16 @@ it("reads registered product panel and projection contents with their original v
   } finally {
     mocks.currentProduct.mockReset();
     mocks.currentProducts.mockReset();
+    readUsedBySpy.mockRestore();
+    listStoredSpy.mockRestore();
+    summariesSpy.mockRestore();
     pool.mockRestore();
   }
 });
 
 it("uses registered catalogue owner facts for drafts, grants, record sharing and application references", async () => {
   const postgres = await import("../../../infrastructure/postgres");
+  const storageClient = await import("../../../infrastructure/product-storage-client");
   const components = vi.spyOn(await import("../component-catalogue"), "readAuthorComponentCatalogueInRange").mockResolvedValue(new Map());
   const time = new Date("2026-11-26T00:00:00Z");
   const row = (id: string, definition: Record<string, unknown>) => ({
@@ -3251,10 +3295,31 @@ it("uses registered catalogue owner facts for drafts, grants, record sharing and
   mocks.currentProduct.mockImplementation(async (_domain, _kind, id) => owned.get(id as string));
   mocks.currentProducts.mockImplementation(async (_domain, _kind, ids: string[]) =>
     new Map(ids.map(id => [id, owned.get(id)!])));
-  const query = vi.fn(async (sql: string, args: unknown[]) => {
-    expect(args[0]).toBe(viewer.domainId);
-    if (sql.startsWith("SELECT id,definition FROM")) return { rows: [parent] };
-    if (sql.includes("product_object_details")) return { rows: [] };
+  const readUsedBySpy = vi.spyOn(storageClient, "readStoredProductUsedBy").mockResolvedValue({
+    applications: [],
+    frames: [],
+    panels: [{ domainId: viewer.domainId, id: parent.id, name: parent.id, builtin: false }],
+    projections: [],
+    objectDetails: [],
+    components: [],
+  });
+  const listStoredSpy = vi.spyOn(storageClient, "listStoredProducts").mockImplementation(async req => {
+    expect(req.domainId).toBe(viewer.domainId);
+    if (req.kind === "PANEL") {
+      return {
+        items: [{
+          domainId: viewer.domainId, kind: "PANEL", id: parent.id, ownerId: parent.ownerId,
+          name: parent.id, status: "ACTIVE", revision: parent.revision, storageVersion: String(parent.revision),
+          definition: parent.definition, createdAt: time.toISOString(), updatedAt: time.toISOString(),
+        }],
+        total: 1,
+        nextCursor: null,
+      };
+    }
+    return { items: [], total: 0, nextCursor: null };
+  });
+  const query = vi.fn(async (sql: string) => {
+    if (sql.includes("user_preferences")) return { rows: [] };
     throw new Error("Unexpected owner SQL: " + sql);
   });
   const pool = vi.spyOn(postgres, "getPostgresPool")
@@ -3334,73 +3399,84 @@ it("uses registered catalogue owner facts for drafts, grants, record sharing and
   } finally {
     mocks.currentProduct.mockReset();
     mocks.currentProducts.mockReset();
+    readUsedBySpy.mockRestore();
+    listStoredSpy.mockRestore();
+    summariesSpy.mockRestore();
     components.mockRestore();
     pool.mockRestore();
   }
 });
 
 it("resolves catalogue author candidates before pagination and searches only the visible panel authors", async () => {
-  const postgres = await import("../../../infrastructure/postgres");
+  const storageClient = await import("../../../infrastructure/product-storage-client");
   const components = vi.spyOn(await import("../component-catalogue"), "readAuthorComponentCatalogueInRange").mockResolvedValue(new Map());
   const time = new Date("2026-11-26T00:00:00Z");
+  const earlier = new Date("2026-11-25T00:00:00Z");
   const cursor = Buffer.from(JSON.stringify({ sort: "updated", id: "cursor-panel", key: time.toISOString() })).toString("base64url");
   const authorIds = Array.from({ length: 125 }, (_, index) => "author-" + index);
   const projectionAuthor = viewer.userId;
+  const panelDefinition = {
+    name: "Does not match the author search", description: "", visibility: "domain", template: true,
+    content: { html: "<main></main>" }, manifest: { state: {}, members: {} },
+  };
   const panel = {
     id: "one-panel", name: "Does not match the author search", description: "", visibility: "domain", revision: 4,
-    ownerId: authorIds.at(-1), domainId: viewer.domainId, updatedAt: time, createdAt: time, sortKey: time.toISOString(),
-    editable: true, template: true, definition: {
-      name: "Does not match the author search", description: "", visibility: "domain",
-      content: { html: "<main></main>" }, manifest: { state: {}, members: {} },
-    },
+    ownerId: authorIds.at(-1)!, domainId: viewer.domainId, updatedAt: earlier, createdAt: earlier,
+    definition: panelDefinition,
   };
+  const panelCandidates = [
+    ...authorIds.slice(0, -1).map((authorId, i) => ({
+      domainId: viewer.domainId, kind: "PANEL" as const, id: `other-panel-${i}`, ownerId: authorId,
+      name: "Other", status: "ACTIVE", revision: 1, storageVersion: "1",
+      createdAt: earlier.toISOString(), updatedAt: earlier.toISOString(),
+      definition: panelDefinition,
+    })),
+    {
+      domainId: viewer.domainId, kind: "PANEL" as const, id: "ada-before-cursor", ownerId: authorIds.at(-1)!,
+      name: "Does not match the author search", status: "ACTIVE", revision: 4, storageVersion: "4",
+      createdAt: time.toISOString(), updatedAt: new Date("2026-11-27T00:00:00Z").toISOString(),
+      definition: panelDefinition,
+    },
+    {
+      domainId: viewer.domainId, kind: "PANEL" as const, id: panel.id, ownerId: panel.ownerId,
+      name: panel.name, status: "ACTIVE", revision: 4, storageVersion: "4",
+      createdAt: earlier.toISOString(), updatedAt: earlier.toISOString(),
+      definition: panelDefinition,
+    },
+    {
+      domainId: viewer.domainId, kind: "PANEL" as const, id: "lookahead", ownerId: panel.ownerId,
+      name: panel.name, status: "ACTIVE", revision: 4, storageVersion: "4",
+      createdAt: earlier.toISOString(), updatedAt: earlier.toISOString(),
+      definition: panelDefinition,
+    },
+  ];
   const projection = {
     id: "one-projection", name: "Projection matches", description: "", visibility: "domain", revision: 1,
-    ownerId: projectionAuthor, updatedAt: time, sortKey: time.toISOString(),
-    editable: false, componentId: "@ontomato/sdk:ObjectList",
+    ownerId: projectionAuthor, updatedAt: time,
     definition: {
-      componentId: "@ontomato/sdk:ObjectList",
+      name: "Projection matches", description: "", visibility: "domain",
+      componentId: "@ontomato/sdk:ObjectList", inputs: {}, outputs: {}, config: {},
       data: { rows: { source: { type: { kind: "PlatformObjectType", id: OBJECT_TYPE } }, read: "list", params: {} } },
     },
   };
-  const query = vi.fn(async (sql: string, args: unknown[]) => {
-    expect(args[0]).toBe(viewer.domainId);
-    if (sql.startsWith("SELECT DISTINCT")) {
-      expect(sql).not.toMatch(/LIMIT|OFFSET|UNION ALL/);
-      expect(sql).toContain("p.domain_id=$1");
-      expect(sql).toContain("COALESCE(owner_id=");
-      expect(args).toContain(viewer.userId);
-      if (sql.includes("product_projections")) {
-        expect(sql).toContain("definition->>'componentId' =");
-        expect(args).toContain("@ontomato/sdk:ObjectList");
-        expect(args).toContain("Projection");
-        expect(args).toContain(OBJECT_TYPE);
-        return { rows: [{ ownerId: projectionAuthor }] };
-      }
-      expect(sql).toContain("(updated_at,p.id) <");
-      expect(sql).toContain("definition->'template'");
-      expect(sql).not.toContain("strpos(lower(");
-      expect(args).toEqual([viewer.domainId, "shared", viewer.userId, true, time.toISOString(), "cursor-panel"]);
-      return { rows: authorIds.map(ownerId => ({ ownerId })) };
+  const listStoredSpy = vi.spyOn(storageClient, "listStoredProducts").mockImplementation(async req => {
+    expect(req.domainId).toBe(viewer.domainId);
+    if (req.kind === "PROJECTION") {
+      return {
+        items: [{
+          domainId: viewer.domainId, kind: "PROJECTION", id: projection.id, ownerId: projectionAuthor,
+          name: projection.name, status: "ACTIVE", revision: 1, storageVersion: "1",
+          createdAt: time.toISOString(), updatedAt: time.toISOString(), definition: projection.definition,
+        }],
+        total: 1,
+        nextCursor: null,
+      };
     }
-    if (sql.includes("product_projections")) {
-      expect(sql).toContain("strpos(lower(");
-      expect(sql).not.toContain("OR p.owner_id = ANY(");
-      expect(args).toContain("Projection");
-      expect(args).toContain(OBJECT_TYPE);
-      return { rows: sql.startsWith("SELECT COUNT") ? [{ total: 1 }] : [projection] };
-    }
-    expect(sql).toContain("OR p.owner_id = ANY(");
-    expect(sql).toContain("definition->'template'");
-    expect(args).toContainEqual([authorIds.at(-1)]);
-    expect(args).toContain("Ada");
-    if (sql.startsWith("SELECT COUNT")) return { rows: [{ total: 3 }] };
-    expect(args).toContain("cursor-panel");
-    expect(args.slice(-2)).toEqual([2, 0]);
-    return { rows: [panel, { ...panel, id: "lookahead" }] };
+    const items = panelCandidates.filter(item =>
+      (!req.ids || req.ids.includes(item.id)) && (!req.ownerIds || req.ownerIds.includes(item.ownerId)),
+    );
+    return { items, total: items.length, nextCursor: null };
   });
-  const pool = vi.spyOn(postgres, "getPostgresPool")
-    .mockReturnValue({ query } as unknown as ReturnType<typeof postgres.getPostgresPool>);
   const auth = await import("../../product-governance/authorization");
   const summariesSpy = vi.spyOn(auth, "readObjectPermissionSummaries").mockImplementation(async items =>
     items.map(item => ({
@@ -3418,7 +3494,7 @@ it("resolves catalogue author candidates before pagination and searches only the
   const panelParams = { search: "Ada", scope: "shared", sort: "updated", template: true, size: 1, cursor };
   const projectionParams = { search: "Projection", scope: "mine", componentId: "@ontomato/sdk:ObjectList", objectType: OBJECT_TYPE, size: 1 };
   const range = (...objectIds: string[]) => ({ fixed: false, all: false, objectIds, authorId: null });
-  const use = { VIEW: range(panel.id), EDIT: range(panel.id) };
+  const use = { VIEW: range(...panelCandidates.map(item => item.id)), EDIT: range(...panelCandidates.map(item => item.id)) };
   const labels = (...options: { id: string; name: string }[]) => ({
     options: options.map(option => ({ ...option, kind: "member" })),
   });
@@ -3436,7 +3512,7 @@ it("resolves catalogue author candidates before pagination and searches only the
     });
   }
   mocks.read.mockImplementationOnce(async () => {
-    expect(query.mock.calls).toHaveLength(3);
+    expect(listStoredSpy.mock.calls).toHaveLength(3);
     return { viewer, results: [
       placement, { status: "ready", payload: labels(
         { id: authorIds[0], name: "Unplaced author" }, { id: authorIds.at(-1)!, name: "Ada" },
@@ -3465,11 +3541,10 @@ it("resolves catalogue author candidates before pagination and searches only the
     ]);
     expect(calls[1].visibleKinds).toEqual([{ kind: "PANEL", verbs: ["VIEW", "EDIT"] }]);
     expect(calls[4].visibleKinds).toEqual([{ kind: "PROJECTION", verbs: ["USE", "EDIT"] }, { kind: "COMPONENT", verbs: ["USE"] }]);
-    expect(query.mock.calls).toHaveLength(7);
     expect(fetch).not.toHaveBeenCalled();
   } finally {
     summariesSpy.mockRestore();
-    pool.mockRestore();
+    listStoredSpy.mockRestore();
     components.mockRestore();
   }
 });
@@ -4943,16 +5018,36 @@ it("reads SDK releases and current domain components with only the returned COMP
     row(denied, viewer.domainId, "other", "Match ungranted"),
     row(foreign, "another-domain", viewer.userId, "Match foreign"),
   ];
-  const query = vi.fn(async (sql: string, args: unknown[]) => {
-    expect(sql).toContain("domain_components");
-    expect(args[0]).toBe(viewer.domainId);
-    if (sql.includes("id=$2")) return { rows: rows.filter(row => row.domainId === args[0] && row.id === args[1]) };
-    expect(sql).toContain("domain_id=$1 AND ($2::boolean OR id=ANY($3::text[]) OR owner_id=$4)");
-    expect(args).toEqual([viewer.domainId, false, [allowed, foreign], viewer.userId]);
-    return { rows: rows.filter(row => row.domainId === args[0] && ((args[2] as string[]).includes(row.id) || row.ownerId === args[3]))
-      .sort((left, right) => left.definition.name.localeCompare(right.definition.name)) };
+  const storageClient = await import("../../../infrastructure/product-storage-client");
+  const toRecord = (r: ReturnType<typeof row>) => ({
+    domainId: r.domainId,
+    kind: "COMPONENT" as const,
+    id: r.id,
+    ownerId: r.ownerId,
+    name: r.definition.name,
+    status: "ACTIVE",
+    revision: r.revision,
+    storageVersion: String(r.revision),
+    definition: r.definition,
+    createdAt: time.toISOString(),
+    updatedAt: time.toISOString(),
   });
-  const pool = vi.spyOn(postgres, "getPostgresPool").mockReturnValue({ query } as unknown as ReturnType<typeof postgres.getPostgresPool>);
+  const getStoredSpy = vi.spyOn(storageClient, "getStoredProduct").mockImplementation(async (domainId, kind, id) => {
+    expect(kind).toBe("COMPONENT");
+    expect(domainId).toBe(viewer.domainId);
+    const found = rows.find(r => r.domainId === domainId && r.id === id);
+    return found ? toRecord(found) : undefined;
+  });
+  const listStoredSpy = vi.spyOn(storageClient, "listStoredProducts").mockImplementation(async req => {
+    expect(req.kind).toBe("COMPONENT");
+    expect(req.domainId).toBe(viewer.domainId);
+    const matched = rows.filter(r =>
+      r.domainId === req.domainId
+      && (!req.ids || req.ids.includes(r.id))
+      && (!req.ownerIds || req.ownerIds.includes(r.ownerId)),
+    );
+    return { items: matched.map(toRecord), total: matched.length, nextCursor: null };
+  });
   const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);
   const range = { fixed: true, all: false, objectIds: [allowed, foreign], authorId: viewer.userId };
@@ -4975,7 +5070,8 @@ it("reads SDK releases and current domain components with only the returned COMP
       mocks.prepare.mockResolvedValueOnce({ declaration: { result }, params, selection: { ...selection, typeId: SDK_COMPONENT } });
     }
     mocks.read.mockImplementationOnce(async () => {
-      expect(query).not.toHaveBeenCalled();
+      expect(getStoredSpy).not.toHaveBeenCalled();
+      expect(listStoredSpy).not.toHaveBeenCalled();
       return { viewer, results: cases.map(({ response }) => response) };
     });
     const prepared = await prepareRegisteredDataReads(credentials, cases.map(() => request));
@@ -5000,7 +5096,8 @@ it("reads SDK releases and current domain components with only the returned COMP
     }
     expect(fetch).not.toHaveBeenCalled();
   } finally {
-    pool.mockRestore();
+    getStoredSpy.mockRestore();
+    listStoredSpy.mockRestore();
     packageSpy.mockRestore();
     catalogueSpy.mockRestore();
   }
@@ -5953,34 +6050,62 @@ it("uses admitted builder project facts for detail, publish and operations witho
   }
 });
 
-it("renders the admitted business product graph with scoped edges and preserves it when edge facts fail", async () => {
-  const current = await import("../current");
-  const details = await import("../object-detail");
+it("renders the admitted business product graph directly from Java product-storage/product-graph and preserves it when authorization facts are absent", async () => {
+  const storageClient = await import("../../../infrastructure/product-storage-client");
   const postgres = await import("../../../infrastructure/postgres");
-  const now = new Date("2026-11-26");
-  const row = (id: string, definition: object) => ({
-    id, domainId: viewer.domainId, ownerId: viewer.userId, revision: 1, createdAt: now, updatedAt: now,
-    definition: { visibility: "domain", name: id, description: "", ...definition },
-  });
-  const panel = (id: string, members: object) => row(id, { content: { html: "<div />" }, manifest: { state: {}, members } });
-  const panels = [
-    panel("order-panel", { main: { target: { projectionId: "order-view" } } }),
-    panel("unused-panel", {}),
-  ];
-  const order = { source: { type: { kind: "ObjectType", id: "Order" } }, read: "query", params: {} };
-  const projections = [row("order-view", {
-    componentId: "@ontomato/sdk:MetricChart", metricId: "order-metric", inputs: {}, outputs: {}, config: {}, data: { rows: order },
-    operations: { approve: { operation: { kind: "Action", id: "approve" } } },
-  })];
-  const definitions = vi.spyOn(current, "readCurrentDefinitionRows").mockImplementation(async (_domain, kind) =>
-    kind === "panel" ? panels : projections);
-  const mappings = vi.spyOn(details, "listObjectDetailPanelMappings").mockResolvedValue([]);
-  const pool = vi.spyOn(postgres, "getPostgresPool").mockReturnValue({} as ReturnType<typeof postgres.getPostgresPool>);
+  const pool = vi.spyOn(postgres, "getPostgresPool").mockReturnValue({
+    query: vi.fn(async () => ({ rows: [] })),
+  } as unknown as ReturnType<typeof postgres.getPostgresPool>);
   const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);
   mocks.agents.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+  const edgeFacts = {
+    rolePolicies: [
+      { roleId: "reader", policyId: "policy-order", kind: "OBJECT" as const },
+      { roleId: "unused-role", policyId: "policy-unused", kind: "OBJECT" as const },
+    ],
+    entries: [{ id: "app-orders/main", applicationId: "app-orders", pageKey: "main", names: { en: "Enter orders" } }],
+    policyGrants: [
+      { policyId: "policy-order", targetKind: "APPLICATION", targetKey: "app-orders", verb: "EDIT" },
+      { policyId: "policy-order", targetKind: "ENTRY", targetKey: "app-orders/main", verb: "ENTER" },
+      { policyId: "policy-unused", targetKind: "APPLICATION", targetKey: "app-unused", verb: "EDIT" },
+    ],
+  };
+  const baseGraph = {
+    panels: [
+      {
+        id: "order-panel",
+        name: "order-panel",
+        revision: 1,
+        references: [{ targetKind: "PROJECTION" as const, targetId: "order-view", usage: "member.projection" as const }],
+      },
+    ],
+    projections: [
+      {
+        id: "order-view",
+        name: "order-view",
+        revision: 1,
+        references: [
+          { targetKind: "OBJECT_TYPE" as const, targetId: "Order", usage: "projection.object-type" as const },
+          { targetKind: "METRIC" as const, targetId: "order-metric", usage: "projection.metric" as const },
+          { targetKind: "ACTION" as const, targetId: "approve", usage: "projection.action" as const },
+        ],
+      },
+    ],
+    objectDetailMappings: [],
+    applications: [
+      { id: "app-orders", names: { en: "app-orders" }, canMaintain: true, panelIds: ["order-panel"], defaultAgentIds: [] },
+      { id: "app-unused", names: { en: "app-unused" }, canMaintain: true, panelIds: ["unused-panel"], defaultAgentIds: [] },
+    ],
+    objectTypes: { Order: "Orders" },
+    actions: {},
+    metrics: { "order-metric": "Order count" },
+  };
+  const readGraphSpy = vi.spyOn(storageClient, "readStoredProductGraph")
+    .mockResolvedValueOnce({ ...baseGraph, authorization: edgeFacts })
+    .mockResolvedValueOnce({ ...baseGraph, authorization: null });
   mocks.locate.mockImplementationOnce(async () => {
-    expect(definitions).not.toHaveBeenCalled();
+    expect(readGraphSpy).not.toHaveBeenCalled();
     return { viewer, entries: [{ kind: "ready", entry }] };
   });
   for (const member of ["with-edges", "failed-edges"]) {
@@ -5992,46 +6117,9 @@ it("renders the admitted business product graph with scoped edges and preserves 
       selection: { typeId: OBJECT_TYPE, method: "productGraph" }, params: {},
     });
   }
-
-  const app = (id: string, panelId: string) => ({
-    id, names: { en: id }, canMaintain: true, panelIds: [panelId], defaultAgentIds: [],
-  });
-  const range = { fixed: false, all: true, objectIds: [], authorId: null };
-  const edgeFacts = {
-    rolePolicies: [
-      { roleId: "reader", policyId: "policy-order", kind: "OBJECT" },
-      { roleId: "unused-role", policyId: "policy-unused", kind: "OBJECT" },
-    ],
-    entries: [{ id: "app-orders/main", applicationId: "app-orders", pageKey: "main", names: { en: "Enter orders" } }],
-    policyGrants: [
-      { policyId: "policy-order", targetKind: "APPLICATION", targetKey: "app-orders", verb: "EDIT" },
-      { policyId: "policy-order", targetKind: "ENTRY", targetKey: "app-orders/main", verb: "ENTER" },
-      { policyId: "policy-unused", targetKind: "APPLICATION", targetKey: "app-unused", verb: "EDIT" },
-    ],
-  };
-  const ready = (payload: unknown) => ({ status: "ready" as const, payload });
-  const reply = (call: JavaPanelRead["call"], usable: boolean): JavaPanelReadResult => {
-    expect(call).toEqual({
-      type: OBJECT_TYPE, name: "productGraph", parameters: {
-        panelIds: ["order-panel", "unused-panel"], projectionIds: ["order-view"],
-        objectTypes: ["Order"], actions: ["approve"], metrics: ["order-metric"],
-      },
-    });
-    return ready({
-      panels: ready(range),
-      projections: ready(range),
-      applications: ready([app("app-orders", "order-panel"), app("app-unused", "unused-panel")]),
-      authorization: usable ? ready(edgeFacts) : { status: "forbidden", error: "No authorization facts" },
-      objectTypes: { Order: ready("Orders") },
-      actions: { approve: { status: "forbidden", error: "No action definition access" } },
-      metrics: { "order-metric": ready("Order count") },
-    });
-  };
   mocks.read.mockImplementationOnce(async (_viewer, batch: JavaPanelRead[]) => ({
-    viewer, results: batch.map(({ call, uses, visibleKinds }) => {
-      expect(visibleKinds).toBeUndefined();
-      return reply(call, uses[0].target.id === "with-edges");
-    }),
+    viewer,
+    results: batch.map(() => ({ status: "ready" as const })),
   }));
   try {
     const prepared = await prepareRegisteredDataReads(credentials, [request, request]);
@@ -6056,14 +6144,12 @@ it("renders the admitted business product graph with scoped edges and preserves 
     expect(JSON.stringify(results)).not.toContain("policy-unused");
     expect(JSON.stringify(results)).not.toContain("app-unused");
     expect(JSON.stringify(results[1])).not.toContain("policy:policy-order");
-    const [, batch] = mocks.read.mock.lastCall!;
-    expect(batch).toHaveLength(2);
+    expect(readGraphSpy).toHaveBeenCalledTimes(2);
     expect(mocks.read).toHaveBeenCalledTimes(1);
     expect(fetch).not.toHaveBeenCalled();
   } finally {
     pool.mockRestore();
-    mappings.mockRestore();
-    definitions.mockRestore();
+    readGraphSpy.mockRestore();
   }
 });
 

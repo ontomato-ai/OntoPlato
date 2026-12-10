@@ -55,9 +55,6 @@ export const WORKBENCH_DOMAIN_TABLES: readonly WorkbenchDomainTableSpec[] = [
   },
   { table: "product_home", deleteSql: (t) => `DELETE FROM ${t("product_home")} WHERE domain_id=$1` },
   { table: "product_user_overlays", deleteSql: (t) => `DELETE FROM ${t("product_user_overlays")} WHERE domain_id=$1` },
-  { table: "product_panels", deleteSql: (t) => `DELETE FROM ${t("product_panels")} WHERE domain_id=$1` },
-  { table: "product_projections", deleteSql: (t) => `DELETE FROM ${t("product_projections")} WHERE domain_id=$1` },
-  { table: "product_object_details", deleteSql: (t) => `DELETE FROM ${t("product_object_details")} WHERE domain_id=$1` },
   {
     table: "product_panel_entry_dependencies",
     deleteSql: (t) => `DELETE FROM ${t("product_panel_entry_dependencies")} WHERE domain_id=$1`,
@@ -70,7 +67,6 @@ export const WORKBENCH_DOMAIN_TABLES: readonly WorkbenchDomainTableSpec[] = [
     table: "product_publication_outbox",
     deleteSql: (t) => `DELETE FROM ${t("product_publication_outbox")} WHERE domain_id=$1`,
   },
-  { table: "domain_components", deleteSql: (t) => `DELETE FROM ${t("domain_components")} WHERE domain_id=$1` },
   { table: "panel_operation_intents", deleteSql: (t) => `DELETE FROM ${t("panel_operation_intents")} WHERE domain_id=$1` },
   {
     table: "panel_operation_settings",
@@ -128,8 +124,6 @@ export const WORKBENCH_DOMAIN_TABLES: readonly WorkbenchDomainTableSpec[] = [
 export const WORKBENCH_NON_DOMAIN_TABLES: ReadonlySet<string> = new Set([
   "schema_migrations",
   "platform_event_cursor",
-  "builtin_product_panels",
-  "builtin_product_projections",
   "user_preferences",
   "kv_store",
   "workbench_service_log",

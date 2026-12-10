@@ -1,0 +1,436 @@
+import { z } from "zod";
+import { entryDependencySchema } from "./entry-dependencies";
+import {
+  GOVERNED_PRODUCT_KINDS,
+  REFERENCE_TARGET_KINDS,
+  REFERENCE_USAGES,
+  governedProductKindSchema,
+  productReferenceEdgeSchema,
+  referenceTargetKindSchema,
+  referenceUsageSchema,
+  type GovernedProductKind,
+  type ProductReferenceEdge,
+  type ReferenceTargetKind,
+  type ReferenceUsage,
+} from "./product-reference-edges";
+
+export {
+  GOVERNED_PRODUCT_KINDS,
+  REFERENCE_TARGET_KINDS,
+  REFERENCE_USAGES,
+  governedProductKindSchema,
+  productReferenceEdgeSchema,
+  referenceTargetKindSchema,
+  referenceUsageSchema,
+  type GovernedProductKind,
+  type ProductReferenceEdge,
+  type ReferenceTargetKind,
+  type ReferenceUsage,
+};
+
+export const JAVA_PRODUCT_STORAGE_BASE_PATH = "/internal/product-storage";
+
+export const JAVA_PRODUCT_STORAGE_PATHS = {
+  get: `${JAVA_PRODUCT_STORAGE_BASE_PATH}/get`,
+  revisions: `${JAVA_PRODUCT_STORAGE_BASE_PATH}/revisions`,
+  list: `${JAVA_PRODUCT_STORAGE_BASE_PATH}/list`,
+  upsert: `${JAVA_PRODUCT_STORAGE_BASE_PATH}/upsert`,
+  batchUpsert: `${JAVA_PRODUCT_STORAGE_BASE_PATH}/batch-upsert`,
+  delete: `${JAVA_PRODUCT_STORAGE_BASE_PATH}/delete`,
+  usedBy: `${JAVA_PRODUCT_STORAGE_BASE_PATH}/references/used-by`,
+  migrate: `${JAVA_PRODUCT_STORAGE_BASE_PATH}/migrate`,
+  productGraph: `${JAVA_PRODUCT_STORAGE_BASE_PATH}/product-graph`,
+} as const;
+
+export const PRODUCT_STORAGE_ERROR_CODES = [
+  "ID_CONFLICT",
+  "REVISION_CONFLICT",
+  "OBJECT_IN_USE",
+] as const;
+
+export const productStorageErrorCodeSchema = z.enum(PRODUCT_STORAGE_ERROR_CODES);
+export type ProductStorageErrorCode = z.infer<typeof productStorageErrorCodeSchema>;
+
+const id = z.string().min(1);
+const jsonObjectSchema = z.record(z.unknown());
+const dependencyScopeSchema = entryDependencySchema.shape.scope.unwrap();
+
+/** Revision-only metadata returned by `/revisions` and embedded in full stored records. */
+export const storedProductRevisionSchema = z.object({
+  domainId: id,
+  kind: governedProductKindSchema,
+  id,
+  ownerId: z.string(),
+  name: z.string(),
+  status: z.string().min(1),
+  revision: z.number().int().positive(),
+  storageVersion: z.string().min(1),
+  createdAt: z.string().min(1),
+  updatedAt: z.string().min(1),
+}).strict();
+
+export type StoredProductRevision = z.infer<typeof storedProductRevisionSchema>;
+
+/** Stored governed product object record returned by Java product storage endpoints. */
+export const storedProductRecordSchema = storedProductRevisionSchema.extend({
+  definition: jsonObjectSchema.nullish(),
+  references: z.array(productReferenceEdgeSchema).nullish(),
+}).strict();
+
+export type StoredProductRecord = z.infer<typeof storedProductRecordSchema>;
+
+export const productStorageKnownRevisionSchema = z.object({
+  revision: z.number().int().positive(),
+  storageVersion: z.string().min(1).nullish(),
+}).strict();
+
+export type ProductStorageKnownRevision = z.infer<typeof productStorageKnownRevisionSchema>;
+
+export const productStorageCursorSchema = z.object({
+  key: z.string(),
+  id,
+}).strict();
+
+export type ProductStorageCursor = z.infer<typeof productStorageCursorSchema>;
+
+export const productStorageTargetFilterSchema = z.object({
+  targetKind: referenceTargetKindSchema,
+  targetIds: z.array(id),
+  usage: referenceUsageSchema.nullish(),
+}).strict();
+
+export type ProductStorageTargetFilter = z.infer<typeof productStorageTargetFilterSchema>;
+
+export const productStorageFirstPublicationSchema = z.object({
+  access: z.enum(["private", "domain", "policy"]),
+  policyId: id.nullish(),
+}).strict();
+
+export type ProductStorageFirstPublication = z.infer<typeof productStorageFirstPublicationSchema>;
+
+export const productStorageUsedBySchema = z.object({
+  applications: z.array(z.object({
+    id,
+    names: z.record(z.string(), z.string()),
+    entryIds: z.array(id),
+  }).strict()),
+  frames: z.array(z.object({
+    id,
+    names: z.record(z.string(), z.string()),
+  }).strict()),
+  panels: z.array(z.object({
+    domainId: id.nullable(),
+    id,
+    name: z.string(),
+    builtin: z.boolean(),
+  }).strict()),
+  projections: z.array(z.object({
+    domainId: id.nullable(),
+    id,
+    name: z.string(),
+    builtin: z.boolean(),
+  }).strict()),
+  objectDetails: z.array(z.object({
+    domainId: id,
+    className: id,
+  }).strict()),
+  components: z.array(z.object({
+    domainId: id,
+    id,
+    name: z.string(),
+  }).strict()),
+}).strict();
+
+export type ProductStorageUsedBy = z.infer<typeof productStorageUsedBySchema>;
+
+export const productStorageObjectInUseErrorSchema = z.object({
+  code: z.literal("OBJECT_IN_USE"),
+  message: z.string(),
+  usedBy: productStorageUsedBySchema,
+}).strict();
+
+export type ProductStorageObjectInUseError = z.infer<typeof productStorageObjectInUseErrorSchema>;
+
+// 1. POST /internal/product-storage/get
+export const productStorageGetRequestSchema = z.object({
+  domainId: id,
+  kind: governedProductKindSchema,
+  ids: z.array(id),
+  knownRevisions: z.record(id, productStorageKnownRevisionSchema).nullish(),
+  includeReferences: z.boolean().optional(),
+}).strict();
+
+export type ProductStorageGetRequest = z.infer<typeof productStorageGetRequestSchema>;
+
+export const productStorageGetResponseSchema = z.object({
+  items: z.array(storedProductRecordSchema),
+  unchangedIds: z.array(id),
+}).strict();
+
+export type ProductStorageGetResponse = z.infer<typeof productStorageGetResponseSchema>;
+
+// 2. POST /internal/product-storage/revisions
+export const productStorageRevisionTargetSchema = z.object({
+  kind: governedProductKindSchema,
+  id,
+}).strict();
+
+export type ProductStorageRevisionTarget = z.infer<typeof productStorageRevisionTargetSchema>;
+
+export const productStorageRevisionsRequestSchema = z.object({
+  domainId: id,
+  targets: z.array(productStorageRevisionTargetSchema),
+}).strict();
+
+export type ProductStorageRevisionsRequest = z.infer<typeof productStorageRevisionsRequestSchema>;
+
+export const productStorageRevisionsResponseSchema = z.object({
+  items: z.array(storedProductRevisionSchema),
+}).strict();
+
+export type ProductStorageRevisionsResponse = z.infer<typeof productStorageRevisionsResponseSchema>;
+
+// 3. POST /internal/product-storage/list
+export const productStorageListSortSchema = z.enum(["updated", "name"]);
+export type ProductStorageListSort = z.infer<typeof productStorageListSortSchema>;
+
+export const productStorageListRequestSchema = z.object({
+  domainId: id.nullish(),
+  allDomains: z.boolean().optional(),
+  kind: governedProductKindSchema,
+  ids: z.array(id).nullish(),
+  ownerIds: z.array(id).nullish(),
+  status: z.string().min(1).nullish(),
+  query: z.string().nullish(),
+  targetFilter: productStorageTargetFilterSchema.nullish(),
+  includeDefinition: z.boolean().optional(),
+  includeReferences: z.boolean().optional(),
+  sort: productStorageListSortSchema.optional(),
+  cursor: productStorageCursorSchema.nullish(),
+  offset: z.number().int().nonnegative().nullish(),
+  limit: z.number().int().positive().nullish(),
+}).strict();
+
+export type ProductStorageListRequest = z.infer<typeof productStorageListRequestSchema>;
+
+export const productStorageListResponseSchema = z.object({
+  items: z.array(storedProductRecordSchema),
+  total: z.number().int().nonnegative(),
+  nextCursor: productStorageCursorSchema.nullable(),
+}).strict();
+
+export type ProductStorageListResponse = z.infer<typeof productStorageListResponseSchema>;
+
+// 4. POST /internal/product-storage/upsert
+export const productStorageUpsertRequestSchema = z.object({
+  domainId: id,
+  kind: governedProductKindSchema,
+  id,
+  ownerId: z.string().min(1),
+  name: z.string(),
+  status: z.string().min(1).optional(),
+  expectedRevision: z.number().int().nonnegative().nullable(),
+  definition: jsonObjectSchema,
+  references: z.array(productReferenceEdgeSchema),
+  firstPublication: productStorageFirstPublicationSchema.nullish(),
+  enforceUserAuthorization: z.boolean().optional(),
+}).strict();
+
+export type ProductStorageUpsertRequest = z.infer<typeof productStorageUpsertRequestSchema>;
+
+export const productStorageUpsertResponseSchema = z.object({
+  record: storedProductRecordSchema,
+  created: z.boolean(),
+}).strict();
+
+export type ProductStorageUpsertResponse = z.infer<typeof productStorageUpsertResponseSchema>;
+
+// 5. POST /internal/product-storage/batch-upsert
+export const productStorageBatchUpsertItemSchema = productStorageUpsertRequestSchema
+  .omit({ domainId: true })
+  .extend({ domainId: id.optional() })
+  .strict();
+
+export type ProductStorageBatchUpsertItem = z.infer<typeof productStorageBatchUpsertItemSchema>;
+
+export const productStorageBatchUpsertRequestSchema = z.object({
+  domainId: id,
+  items: z.array(productStorageBatchUpsertItemSchema),
+  enforceUserAuthorization: z.boolean().optional(),
+}).strict();
+
+export type ProductStorageBatchUpsertRequest = z.infer<typeof productStorageBatchUpsertRequestSchema>;
+
+export const productStorageBatchUpsertResponseSchema = z.object({
+  records: z.array(storedProductRecordSchema),
+}).strict();
+
+export type ProductStorageBatchUpsertResponse = z.infer<typeof productStorageBatchUpsertResponseSchema>;
+
+// 6. POST /internal/product-storage/delete
+export const productStorageDeleteRequestSchema = z.object({
+  domainId: id,
+  kind: governedProductKindSchema,
+  id,
+  expectedRevision: z.number().int().positive().nullish(),
+  cascadeExclusiveProjections: z.boolean().optional(),
+  ignoreReferrers: z.array(productStorageRevisionTargetSchema).nullish(),
+  enforceUserAuthorization: z.boolean().optional(),
+}).strict();
+
+export type ProductStorageDeleteRequest = z.infer<typeof productStorageDeleteRequestSchema>;
+
+export const productStorageDeletedItemSchema = z.object({
+  kind: governedProductKindSchema,
+  id,
+  revision: z.number().int().positive(),
+}).strict();
+
+export type ProductStorageDeletedItem = z.infer<typeof productStorageDeletedItemSchema>;
+
+export const productStorageDeleteResponseSchema = z.object({
+  deleted: z.array(productStorageDeletedItemSchema),
+}).strict();
+
+export type ProductStorageDeleteResponse = z.infer<typeof productStorageDeleteResponseSchema>;
+
+// 7. POST /internal/product-storage/references/used-by
+export const productStorageUsedByRequestSchema = z.object({
+  domainId: id.nullable(),
+  targetKind: referenceTargetKindSchema,
+  targetId: id,
+  allDomains: z.boolean().optional(),
+}).strict();
+
+export type ProductStorageUsedByRequest = z.infer<typeof productStorageUsedByRequestSchema>;
+
+export const productStorageUsedByResponseSchema = productStorageUsedBySchema;
+export type ProductStorageUsedByResponse = ProductStorageUsedBy;
+
+// 8. POST /internal/product-storage/migrate
+export const productStorageMigrateItemSchema = z.object({
+  domainId: id,
+  kind: governedProductKindSchema,
+  id,
+  ownerId: z.string(),
+  name: z.string(),
+  status: z.string().min(1).optional(),
+  revision: z.number().int().positive(),
+  definition: jsonObjectSchema,
+  createdAt: z.string().min(1),
+  updatedAt: z.string().min(1),
+  references: z.array(productReferenceEdgeSchema),
+}).strict();
+
+export type ProductStorageMigrateItem = z.infer<typeof productStorageMigrateItemSchema>;
+
+export const productStorageMigrateRequestSchema = z.object({
+  items: z.array(productStorageMigrateItemSchema),
+}).strict();
+
+export type ProductStorageMigrateRequest = z.infer<typeof productStorageMigrateRequestSchema>;
+
+export const productStorageSkippedDomainItemSchema = z.object({
+  domainId: id,
+  kind: governedProductKindSchema,
+  id,
+}).strict();
+
+export type ProductStorageSkippedDomainItem = z.infer<typeof productStorageSkippedDomainItemSchema>;
+
+export const productStorageMigrateResponseSchema = z.object({
+  inserted: z.number().int().nonnegative(),
+  skippedExisting: z.number().int().nonnegative(),
+  skippedMissingDomains: z.array(productStorageSkippedDomainItemSchema),
+}).strict();
+
+export type ProductStorageMigrateResponse = z.infer<typeof productStorageMigrateResponseSchema>;
+
+// 9. POST /internal/product-storage/product-graph
+export const productStorageProductGraphRequestSchema = z.object({
+  domainId: id,
+  locale: z.string().min(1).nullish(),
+}).strict();
+
+export type ProductStorageProductGraphRequest = z.infer<typeof productStorageProductGraphRequestSchema>;
+
+export const productStorageGraphPolicyGrantSchema = z.object({
+  policyId: id,
+  targetKind: id,
+  targetKey: z.string(),
+  verb: id,
+  scope: dependencyScopeSchema.nullish(),
+  levelLabel: z.string().nullish(),
+  scopeLabel: z.string().nullish(),
+});
+
+export const productStorageGraphAuthorizationSchema = z.object({
+  rolePolicies: z.array(z.object({
+    roleId: id,
+    policyId: id,
+    kind: z.enum(["MANAGEMENT", "OBJECT"]),
+  })),
+  domainPolicyId: id.nullish(),
+  policyNames: z.record(z.string(), z.string()).nullish(),
+  roleNames: z.record(z.string(), z.string()).nullish(),
+  domainSharedByKind: z.record(z.string(), z.array(z.string())).nullish(),
+  domainWideLabel: z.string().nullish(),
+  entries: z.array(z.object({
+    id,
+    applicationId: id,
+    names: z.record(z.string(), z.string()),
+    pageKey: id,
+  })),
+  policyGrants: z.array(productStorageGraphPolicyGrantSchema),
+});
+
+export type ProductStorageGraphAuthorization = z.infer<typeof productStorageGraphAuthorizationSchema>;
+
+export const productStorageGraphPanelSchema = z.object({
+  id,
+  name: z.string(),
+  revision: z.number().int().positive().nullish(),
+  template: z.boolean().nullish(),
+  builtin: z.boolean().optional(),
+  references: z.array(productReferenceEdgeSchema),
+}).strict();
+
+export type ProductStorageGraphPanel = z.infer<typeof productStorageGraphPanelSchema>;
+
+export const productStorageGraphProjectionSchema = z.object({
+  id,
+  name: z.string(),
+  revision: z.number().int().positive().nullish(),
+  shared: z.boolean().optional(),
+  builtin: z.boolean().optional(),
+  references: z.array(productReferenceEdgeSchema),
+}).strict();
+
+export type ProductStorageGraphProjection = z.infer<typeof productStorageGraphProjectionSchema>;
+
+export const productStorageGraphApplicationSchema = z.object({
+  id,
+  names: z.record(z.string(), z.string()),
+  canMaintain: z.boolean(),
+  framePanelId: id.nullish(),
+  panelIds: z.array(id),
+  defaultAgentIds: z.array(id),
+}).strict();
+
+export type ProductStorageGraphApplication = z.infer<typeof productStorageGraphApplicationSchema>;
+
+export const productStorageProductGraphResponseSchema = z.object({
+  panels: z.array(productStorageGraphPanelSchema),
+  projections: z.array(productStorageGraphProjectionSchema),
+  objectDetailMappings: z.array(z.object({
+    className: id,
+    panelId: id,
+  }).strict()),
+  applications: z.array(productStorageGraphApplicationSchema),
+  authorization: productStorageGraphAuthorizationSchema.nullish(),
+  objectTypes: z.record(z.string(), z.string()),
+  actions: z.record(z.string(), z.string()),
+  metrics: z.record(z.string(), z.string()),
+}).strict();
+
+export type ProductStorageProductGraphResponse = z.infer<typeof productStorageProductGraphResponseSchema>;

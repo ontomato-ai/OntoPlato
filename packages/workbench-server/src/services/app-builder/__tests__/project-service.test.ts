@@ -15,7 +15,9 @@ import { backendDelete, backendGet, backendPost, backendPut } from "../../../uti
 import { HttpError } from "../../../utils/errors";
 import { assistantService } from "../../assistant/service";
 import { readOwnedSessionDirectoryRecord } from "../../assistant/session-directory";
-import { saveCurrentPanel, saveCurrentProjection, validateApplicationPanelReferences } from "../../product-panels/current";
+import { saveCurrentPanel, saveCurrentProjection, validateApplicationPanelReferences, validateProjectionForSave } from "../../product-panels/current";
+import { validateCurrentProductReferences } from "../../product-panels/references";
+import { clearProductStorageCache } from "../../../infrastructure/product-storage-client";
 import { notifyProductDefinitionChanged } from "../../product-panels/definition-stream";
 import { deliverEntryDependencyPublications } from "../../product-panels/entry-dependency-publication";
 import type { applicationCatalogueClient } from "../../product-panels/application-catalogue";
@@ -49,6 +51,11 @@ vi.mock("../../../infrastructure/product-current", async importOriginal => ({
 vi.mock("../../product-panels/current", async importOriginal => ({
   ...await importOriginal<typeof import("../../product-panels/current")>(),
   saveCurrentPanel: vi.fn(), saveCurrentProjection: vi.fn(), validateApplicationPanelReferences: vi.fn(),
+  validateProjectionForSave: vi.fn(),
+}));
+vi.mock("../../product-panels/references", async importOriginal => ({
+  ...await importOriginal<typeof import("../../product-panels/references")>(),
+  validateCurrentProductReferences: vi.fn(),
 }));
 vi.mock("../../product-panels/definition-stream", () => ({ notifyProductDefinitionChanged: vi.fn() }));
 vi.mock("../../product-panels/entry-dependency-publication", () => ({ deliverEntryDependencyPublications: vi.fn() }));
@@ -223,6 +230,7 @@ const request = vi.fn(async function (
 beforeEach(() => {
   vi.restoreAllMocks();
   vi.clearAllMocks();
+  clearProductStorageCache();
   vi.stubEnv("ONTOMATO_QUERY_SERVICE_TOKEN", "test-service");
   for (const map of [apps, projects, claims.panel, claims.projection, current.panel, current.projection, workspaces, appAssets]) map.clear();
   timeline.length = 0;
@@ -310,6 +318,8 @@ beforeEach(() => {
     throw new Error("Unexpected panel save");
   });
   vi.mocked(saveCurrentProjection).mockRejectedValue(new Error("Unexpected projection save"));
+  vi.mocked(validateProjectionForSave).mockResolvedValue(undefined);
+  vi.mocked(validateCurrentProductReferences).mockResolvedValue(undefined);
   vi.mocked(assistantService.deleteWorkspaceSessions).mockImplementation(async () => { timeline.push("sessions"); });
   vi.mocked(backendGet).mockImplementation(async (_operation, raw, options) => {
     const { pathname, searchParams } = new URL(raw, "http://java.test");
@@ -350,6 +360,77 @@ beforeEach(() => {
   });
   vi.mocked(backendPost).mockImplementation(async (_operation, raw, values) => {
     const url = new URL(raw, "http://java.test");
+    if (url.pathname === "/authorization/objects/decide-batch") {
+      const { requests } = values as { requests: unknown[] };
+      return answer({ decisions: requests.map(() => ({ allowed: true })) });
+    }
+    if (url.pathname === "/internal/product-storage/list") {
+      const { kind, domainId, ids } = values as { kind: "PANEL" | "PROJECTION" | "COMPONENT" | "OBJECT_DETAIL"; domainId?: string; ids?: string[] };
+      if (kind !== "PANEL" && kind !== "PROJECTION") return answer({ items: [], total: 0, nextCursor: null });
+      const map = kind === "PANEL" ? current.panel : current.projection;
+      const items = [...map.values()]
+        .filter(row => (!domainId || row.domainId === domainId) && (!ids || ids.includes(row.id)))
+        .map(row => ({
+          domainId: row.domainId ?? owner.domainId,
+          kind,
+          id: row.id,
+          ownerId: row.ownerId ?? owner.userId,
+          name: typeof row.definition.name === "string" ? row.definition.name : "",
+          status: "ACTIVE",
+          revision: row.revision,
+          storageVersion: String(row.revision),
+          definition: row.definition,
+          createdAt: row.createdAt.toISOString(),
+          updatedAt: row.updatedAt.toISOString(),
+        }));
+      return answer({ items, total: items.length, nextCursor: null });
+    }
+    if (url.pathname === "/internal/product-storage/get") {
+      const { kind, domainId, ids } = values as { kind: "PANEL" | "PROJECTION"; domainId: string; ids: string[] };
+      const map = kind === "PANEL" ? current.panel : current.projection;
+      const items = ids.flatMap(id => {
+        const row = map.get(id);
+        return row && row.domainId === domainId ? [{
+          domainId: row.domainId,
+          kind,
+          id: row.id,
+          ownerId: row.ownerId ?? owner.userId,
+          name: typeof row.definition.name === "string" ? row.definition.name : "",
+          status: "ACTIVE",
+          revision: row.revision,
+          storageVersion: String(row.revision),
+          definition: row.definition,
+          createdAt: row.createdAt.toISOString(),
+          updatedAt: row.updatedAt.toISOString(),
+        }] : [];
+      });
+      return answer({ items, unchangedIds: [] });
+    }
+    if (url.pathname === "/internal/product-storage/batch-upsert") {
+      const { domainId, items } = values as {
+        domainId: string;
+        items: Array<{ kind: "PANEL" | "PROJECTION"; id: string; ownerId: string; name: string; definition: Record<string, unknown> }>;
+      };
+      const records = items.map(item => {
+        const kind: OwnedResourceKind = item.kind === "PANEL" ? "panel" : "projection";
+        setResource(kind, item.id, item.definition);
+        const saved = current[kind].get(item.id)!;
+        return {
+          domainId,
+          kind: item.kind,
+          id: item.id,
+          ownerId: item.ownerId,
+          name: item.name,
+          status: "ACTIVE",
+          revision: saved.revision,
+          storageVersion: String(saved.revision),
+          definition: saved.definition,
+          createdAt: saved.createdAt.toISOString(),
+          updatedAt: saved.updatedAt.toISOString(),
+        };
+      });
+      return answer({ records });
+    }
     const id = url.pathname.split("/").at(-2)!;
     const registration = values as ApplicationSourceManifest;
     if (url.pathname.endsWith("/entry-resolution")) {
@@ -463,11 +544,9 @@ it("rolls back a failed draft publication and allows the corrected source to be 
     panelClaims: [...claims.panel], projectionClaims: [...claims.projection], applications: [...apps], releases: [...releases],
   });
   const original = state();
-  const savePanel = vi.mocked(saveCurrentPanel).getMockImplementation()!;
-  vi.mocked(saveCurrentPanel).mockImplementation(async (...args) => {
-    if (args[2] === secondPanel && args[3].content.html === newPanel.content.html)
+  vi.mocked(validateCurrentProductReferences).mockImplementation(async (_owner, _credentials, kind, id, input) => {
+    if (kind === "panel" && id === secondPanel && "content" in input && input.content.html === newPanel.content.html)
       throw new HttpError(400, "Invalid output connection", "PANEL_PORT_MISMATCH");
-    return savePanel(...args);
   });
 
   await expect(publishApplicationSourceFiles(owner, credentials, draft.appId, files))

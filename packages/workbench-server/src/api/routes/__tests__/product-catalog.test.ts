@@ -20,6 +20,8 @@ import { config } from "../../../config/application";
 import { overrideContentPaths } from "../../../content/layout";
 import { en } from "../../../i18n/locales/en";
 import type { CurrentProductRow } from "../../../infrastructure/product-current";
+import { clearProductStorageCache } from "../../../infrastructure/product-storage-client";
+import { storedPanelTargets } from "../../../services/product-panels/references";
 
 const db = vi.hoisted(() => ({ query: vi.fn(), release: vi.fn() }));
 vi.mock("../../../infrastructure/postgres", () => ({
@@ -132,6 +134,132 @@ beforeAll(async () => {
     const panelId = String(req.query.panelId);
     res.json({ success: true, data: { entries: locations.get(panelId) ?? [], frames: frames.get(panelId) ?? [] } });
   });
+  const toStorageRecord = (kind: "PANEL" | "PROJECTION", row: CurrentProductRow) => ({
+    domainId: row.domainId ?? "domain",
+    kind,
+    id: row.id,
+    ownerId: row.ownerId ?? "alice",
+    name: typeof row.definition.name === "string" ? row.definition.name : "",
+    status: "ACTIVE",
+    revision: row.revision,
+    storageVersion: String(row.revision),
+    definition: row.definition,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  });
+  const computeUsedBy = (kind: "PANEL" | "PROJECTION", id: string, excludePanelId?: string) => {
+    const targetKind = kind === "PANEL" ? "panel" : "projection";
+    const panels = [...records.product_panels.values()]
+      .filter(row => row.id !== excludePanelId
+        && storedPanelTargets(row.id, row.definition).some(t => t.kind === targetKind && t.id === id))
+      .map(row => ({ domainId: row.domainId ?? "domain", id: row.id, name: String(row.definition.name ?? row.id), builtin: false }));
+    const appMap = new Map<string, { id: string; names: Record<string, string>; entryIds: string[] }>();
+    const appFrames: Array<{ id: string; names: Record<string, string> }> = [];
+    if (kind === "PANEL") {
+      for (const entry of locations.get(id) ?? []) {
+        const existing = appMap.get(entry.applicationId) ?? { id: entry.applicationId, names: entry.names, entryIds: [] };
+        existing.entryIds.push(entry.useId);
+        appMap.set(entry.applicationId, existing);
+      }
+      for (const frame of frames.get(id) ?? []) {
+        appFrames.push({ id: frame.applicationId, names: frame.names });
+      }
+    }
+    return {
+      applications: [...appMap.values()],
+      frames: appFrames,
+      panels,
+      projections: [],
+      objectDetails: [],
+      components: [],
+    };
+  };
+  app.post("/java/internal/product-storage/get", (req, res) => {
+    const { domainId, kind, ids } = req.body as { domainId: string; kind: "PANEL" | "PROJECTION"; ids: string[] };
+    const table: Table = kind === "PANEL" ? "product_panels" : "product_projections";
+    const items = ids.flatMap(id => {
+      const row = records[table].get(id);
+      return row && row.domainId === domainId ? [toStorageRecord(kind, row)] : [];
+    });
+    res.json({ items, unchangedIds: [] });
+  });
+  app.post("/java/internal/product-storage/revisions", (req, res) => {
+    const { domainId, targets } = req.body as { domainId: string; targets: Array<{ kind: "PANEL" | "PROJECTION"; id: string }> };
+    const items = targets.flatMap(({ kind, id }) => {
+      const table: Table = kind === "PANEL" ? "product_panels" : "product_projections";
+      const row = records[table].get(id);
+      if (!row || row.domainId !== domainId) return [];
+      const { definition: _def, ...revisionItem } = toStorageRecord(kind, row);
+      return [revisionItem];
+    });
+    res.json({ items });
+  });
+  app.post("/java/internal/product-storage/list", (req, res) => {
+    const { domainId, kind, ownerIds, ids } = req.body as {
+      domainId?: string; kind: "PANEL" | "PROJECTION" | "OBJECT_DETAIL" | "COMPONENT"; ownerIds?: string[]; ids?: string[];
+    };
+    if (kind !== "PANEL" && kind !== "PROJECTION") {
+      res.json({ items: [], total: 0, nextCursor: null });
+      return;
+    }
+    const table: Table = kind === "PANEL" ? "product_panels" : "product_projections";
+    const items = [...records[table].values()]
+      .filter(row => (!domainId || row.domainId === domainId)
+        && (!ownerIds || ownerIds.includes(row.ownerId ?? ""))
+        && (!ids || ids.includes(row.id)))
+      .map(row => toStorageRecord(kind, row));
+    res.json({ items, total: items.length, nextCursor: null });
+  });
+  app.post("/java/internal/product-storage/references/used-by", (req, res) => {
+    const { targetKind, targetId } = req.body as { targetKind: "PANEL" | "PROJECTION"; targetId: string };
+    res.json(computeUsedBy(targetKind, targetId, targetKind === "PANEL" ? targetId : undefined));
+  });
+  app.post("/java/internal/product-storage/upsert", (req, res) => {
+    const { domainId, kind, id, ownerId, definition, expectedRevision } = req.body as {
+      domainId: string; kind: "PANEL" | "PROJECTION"; id: string; ownerId: string; definition: Record<string, unknown>; expectedRevision?: number | null;
+    };
+    const table: Table = kind === "PANEL" ? "product_panels" : "product_projections";
+    const otherTable: Table = kind === "PANEL" ? "product_projections" : "product_panels";
+    if (records[otherTable].has(id) || (expectedRevision === 0 && records[table].has(id))) {
+      res.status(409).json({ code: "ID_CONFLICT", message: "ID already exists" });
+      return;
+    }
+    const existing = records[table].get(id);
+    if (expectedRevision !== null && expectedRevision !== undefined && (existing?.revision ?? 0) !== expectedRevision) {
+      res.status(409).json({ code: "REVISION_CONFLICT", message: "Revision mismatch" });
+      return;
+    }
+    const timestamp = new Date("2026-11-20T00:00:00Z");
+    const row: CurrentProductRow = existing
+      ? { ...existing, definition, revision: existing.revision + 1, updatedAt: timestamp }
+      : { id, ownerId, domainId, definition, revision: 1, createdAt: timestamp, updatedAt: timestamp };
+    records[table].set(id, row);
+    res.json({ created: !existing, record: toStorageRecord(kind, row) });
+  });
+  app.post("/java/internal/product-storage/delete", (req, res) => {
+    const { kind, id, expectedRevision } = req.body as {
+      kind: "PANEL" | "PROJECTION"; id: string; expectedRevision?: number | null;
+    };
+    const table: Table = kind === "PANEL" ? "product_panels" : "product_projections";
+    const existing = records[table].get(id);
+    if (!existing) {
+      res.status(404).json({ code: "OBJECT_NOT_FOUND", message: "Not found" });
+      return;
+    }
+    if (expectedRevision !== null && expectedRevision !== undefined && existing.revision !== expectedRevision) {
+      res.status(409).json({ code: "REVISION_CONFLICT", message: "Revision mismatch" });
+      return;
+    }
+    const usedBy = computeUsedBy(kind, id, kind === "PANEL" ? id : undefined);
+    if (usedBy.panels.length > 0 || usedBy.objectDetails.length > 0 || usedBy.applications.length > 0 || usedBy.frames.length > 0) {
+      res.status(409).json({ code: "OBJECT_IN_USE", message: "Object in use", usedBy });
+      return;
+    }
+    records[table].delete(id);
+    deregistered.push(id);
+    grants.delete(id);
+    res.json({ deleted: [{ kind, id, revision: existing.revision }] });
+  });
   app.use("/api", (req, _res, next) => {
     const caller = req.get("tk");
     Object.assign(req, { userId: caller, token: caller, domainId: "domain", locale: req.get("Accept-Language") ?? "en" });
@@ -163,86 +291,23 @@ function seed(table: Table, id: string, ownerId: string, definition: Record<stri
 }
 
 beforeEach(() => {
+  clearProductStorageCache();
   records = { product_panels: new Map(), product_projections: new Map() };
   grants = new Map();
   locations = new Map();
   frames = new Map();
   deregistered = [];
-  db.query.mockReset().mockImplementation((sql: string, values: unknown[] = []) => {
+  db.query.mockReset().mockImplementation((sql: string) => {
     if (["BEGIN", "COMMIT", "ROLLBACK"].includes(sql) || sql.includes("pg_advisory_xact_lock"))
       return { rows: [] };
-    if (sql.includes("FROM product_object_details")) return { rows: [] };
-    if (sql.includes("product_bound_entry_panel_dependencies")
+    if (sql.includes("user_preferences")
+      || sql.includes("product_bound_entry_panel_dependencies")
       || sql.startsWith("SELECT panel_id,dependencies")
       || sql.startsWith("INSERT INTO product_panel_entry_dependencies")
+      || sql.startsWith("DELETE FROM product_panel_entry_dependencies")
       || sql.startsWith("INSERT INTO product_publication_outbox")
       || sql.startsWith("SELECT dependency_sequence,dependency_change FROM product_publication_outbox"))
       return { rows: [] };
-    const table = (sql.match(/(?:FROM|INTO) (product_panels|product_projections)/)?.[1]) as Table;
-    const collection = records[table];
-    const id = String(values[1]);
-    if (sql.startsWith("SELECT id,domain_id")) {
-      const ids = Array.isArray(values[1]) ? values[1] : [id];
-      return { rows: ids.flatMap(key => {
-        const row = collection.get(key);
-        return row?.domainId === values[0] ? [row] : [];
-      }) };
-    }
-    if (table === "product_panels" && sql.startsWith("SELECT id,definition FROM")) {
-      return { rows: [...records.product_panels.values()]
-        .filter(row => row.domainId === values[0])
-        .sort((a, b) => a.id.localeCompare(b.id))
-        .map(({ id, definition }) => ({ id, definition })) };
-    }
-    if (sql.includes('AS "sortKey"') || sql.startsWith("SELECT COUNT(*)::int AS total")) {
-      const projectionCatalog = table === "product_projections";
-      const domain = values[0];
-      const filterStart = Number(/\$(\d+)='all'/.exec(sql)![1]) - 1;
-      const [scope, caller, query, template, component, type] = values.slice(filterStart) as
-        [string, string, string, boolean | null, string | null, string | null];
-      const componentId = projectionCatalog ? component : null;
-      const objectType = projectionCatalog ? type : null;
-      const [key, position, limit] = values.slice(-4) as [string | null, string | null, number];
-      const sortByName = sql.includes("ORDER BY lower");
-      const order = sortByName ? 1 : -1;
-      const canEdit = (row: CurrentProductRow) => row.ownerId === caller || allowed(row.id, "edit", caller);
-      const rows = [...collection.values()].filter(row => row.domainId === domain &&
-        (row.ownerId === caller || allowed(row.id, "use", caller) || !projectionCatalog && canEdit(row)))
-        .filter(row => template === null || Boolean(row.definition.template) === template)
-        .filter(row => scope === "all" || (scope === "mine") === (row.ownerId === caller))
-        .filter(row => componentId === null || row.definition.componentId === componentId)
-        .filter(row => objectType === null || projectionBoundObjectTypes(row.definition).includes(objectType))
-        .map(row => ({
-          id: row.id, ownerId: row.ownerId, revision: row.revision, updatedAt: row.updatedAt, editable: canEdit(row),
-          name: String(row.definition.name), description: String(row.definition.description), visibility: row.definition.visibility,
-          ...(sql.includes('AS "componentId"') ? { componentId: row.definition.componentId, definition: row.definition } : {}),
-          ...(sql.includes("AS binding") ? { binding: row.definition.binding ?? null } : {}),
-          // The panel catalogue reads each record's definition to set an unreadable one apart.
-          ...(sql.includes(",definition,") ? {
-            definition: row.definition, domainId: row.domainId, createdAt: row.createdAt,
-            template: row.definition.template ?? null,
-          } : {}),
-          sortKey: sortByName ? String(row.definition.name).toLowerCase() : row.updatedAt.toISOString(),
-        }))
-        .filter(row => [row.name, row.description].some(text => text.toLowerCase().includes(query.toLowerCase())));
-      if (sql.startsWith("SELECT COUNT(*)::int AS total")) return { rows: [{ total: rows.length }] };
-      return { rows: rows
-        .filter(row => key === null || order * (row.sortKey.localeCompare(key) || row.id.localeCompare(position!)) > 0)
-        .sort((a, b) => order * (a.sortKey.localeCompare(b.sortKey) || a.id.localeCompare(b.id))).slice(0, limit) };
-    }
-    if (sql.startsWith("SELECT id FROM") && sql.includes("LIMIT 1"))
-      return { rows: collection.has(id) ? [{ id }] : [] };
-    if (sql.startsWith("INSERT INTO")) {
-      const timestamp = new Date("2026-11-20T00:00:00Z");
-      const row = { id, ownerId: String(values[2]), domainId: String(values[0]), definition: JSON.parse(values[3] as string),
-        revision: 1, createdAt: timestamp, updatedAt: timestamp };
-      collection.set(id, row);
-      return { rows: [row] };
-    }
-    if (sql.startsWith("DELETE FROM")) {
-      collection.delete(id);
-      return { rows: [] };
-    }
     throw new Error(`Unexpected SQL: ${sql}`);
   });
 });

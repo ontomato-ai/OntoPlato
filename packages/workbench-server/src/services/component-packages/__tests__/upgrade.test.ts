@@ -4,10 +4,17 @@ import { productReferenceKey } from "../../product-panels/references";
 import { checkComponentPackageUpgrade } from "../upgrade";
 
 const mocks = vi.hoisted(() => ({
-  query: vi.fn(), findProjectionPanelUsers: vi.fn(), usableCurrentIds: vi.fn(),
+  query: vi.fn(),
+  listStoredProducts: vi.fn(),
+  findProjectionPanelUsers: vi.fn(),
+  usableCurrentIds: vi.fn(),
 }));
 vi.mock("../../../infrastructure/postgres-transaction", () => ({
   transaction: (read: (client: { query: typeof mocks.query }) => unknown) => read({ query: mocks.query }),
+}));
+vi.mock("../../../infrastructure/product-storage-client", async original => ({
+  ...await original<typeof import("../../../infrastructure/product-storage-client")>(),
+  listStoredProducts: mocks.listStoredProducts,
 }));
 vi.mock("../../product-panels/references", async (original) => ({
   ...await original<typeof import("../../product-panels/references")>(),
@@ -39,9 +46,27 @@ const panelUse = (record: typeof alphaPanel) =>
 
 beforeEach(() => {
   vi.resetAllMocks();
-  mocks.query.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({ rows: [alpha, beta].map(ref => ({
-    ...ref, component: component.componentId, definition: { inputs: { value } },
-  })) }).mockResolvedValueOnce({ rows: [] });
+  const now = new Date(0).toISOString();
+  mocks.query.mockResolvedValue({ rows: [] });
+  mocks.listStoredProducts.mockImplementation(async ({ kind }: { kind: string }) => {
+    if (kind === "PROJECTION") {
+      const items = [alpha, beta].map(ref => ({
+        domainId: ref.domainId,
+        kind: "PROJECTION" as const,
+        id: ref.id,
+        ownerId: "owner",
+        name: ref.id,
+        status: "ACTIVE",
+        revision: 1,
+        storageVersion: "1",
+        createdAt: now,
+        updatedAt: now,
+        definition: { componentId: component.componentId, inputs: { value } },
+      }));
+      return { items, total: items.length, nextCursor: null };
+    }
+    return { items: [], total: 0, nextCursor: null };
+  });
   mocks.findProjectionPanelUsers.mockResolvedValue(new Map([
     [productReferenceKey(alpha), new Map([panelUse(alphaPanel), panelUse(hiddenPanel)])],
     [productReferenceKey(beta), new Map([panelUse(betaPanel)])],

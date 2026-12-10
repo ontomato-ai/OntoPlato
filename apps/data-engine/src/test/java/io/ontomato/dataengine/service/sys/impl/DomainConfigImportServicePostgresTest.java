@@ -5,9 +5,10 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.sun.net.httpserver.HttpServer;
+import java.net.InetSocketAddress;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.sun.net.httpserver.HttpServer;
 import io.ontomato.dataengine.bean.action.Action;
 import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.bean.metricView.MetricView;
@@ -26,6 +27,8 @@ import io.ontomato.dataengine.dao.MetricViewDao;
 import io.ontomato.dataengine.dao.sys.*;
 import io.ontomato.dataengine.dao.sys.impl.*;
 import io.ontomato.dataengine.service.BuiltinProductIds;
+import io.ontomato.dataengine.productstorage.GovernedProductStorageService;
+import io.ontomato.dataengine.productstorage.ProductStorageTypes;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.sys.impl.MemberSubjectAttributeLookup;
@@ -51,7 +54,6 @@ import io.ontomato.dataengine.service.vector.VectorRebuildService;
 import io.ontomato.dataengine.service.vector.VectorRebuildStatus;
 import io.ontomato.dataengine.test.PostgresTestDatabase;
 import io.ontomato.dataengine.upgrade.AuthorizationSchemaUpgrade;
-import java.net.InetSocketAddress;
 import java.sql.Timestamp;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -209,16 +211,19 @@ class DomainConfigImportServicePostgresTest {
         dataPermissions = new PostPermissionSvcImpl(postDao, new SysDataPermissionDaoJdbcImpl(jdbc), rowPermissions);
 
         registrations = mock(AuthorizationPolicyGovernanceController.class);
+        var products = mock(GovernedProductStorageService.class);
+        when(products.registered(anyString(), any(), anyString())).thenAnswer(call -> {
+            ProductStorageTypes.Kind kind = call.getArgument(1);
+            return (kind == ProductStorageTypes.Kind.PANEL || kind == ProductStorageTypes.Kind.PROJECTION)
+                    && BuiltinProductIds.isValid(call.getArgument(2));
+        });
         workbenchServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         workbenchServer.createContext("/api/platform/governance/registered-targets/check", exchange -> {
             JsonNode body = json.readTree(exchange.getRequestBody());
             List<Map<String, String>> matches = new java.util.ArrayList<>();
             for (JsonNode target : body.path("targets")) {
                 String kind = target.path("kind").asText();
-                String key = target.path("key").asText();
-                if (("PANEL".equals(kind) || "PROJECTION".equals(kind)) && BuiltinProductIds.isValid(key)) {
-                    matches.add(Map.of("kind", kind, "key", key));
-                }
+                assertTrue("AGENT".equals(kind) || "SKILL".equals(kind));
             }
             byte[] response = json.writeValueAsBytes(Map.of("matches", matches));
             exchange.getResponseHeaders().set("Content-Type", "application/json");
@@ -233,11 +238,12 @@ class DomainConfigImportServicePostgresTest {
         imports = new DomainConfigImportService(jdbc, transactions, json, users, functions, metrics, vectors,
                 mock(OntologyScheduleReferences.class), registrations, authorization, admin, actions, knowledge, organizations,
                 new PostSvcImpl(postDao, dataPermissions, rolePosts, domainPolicy), roles, dataPermissions,
-                workbenchUrl);
+                products, workbenchUrl);
     }
 
     @AfterEach
     void close() {
+        if (workbenchServer != null) workbenchServer.stop(0);
         if (workbenchServer != null) workbenchServer.stop(0);
         database.close();
     }

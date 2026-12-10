@@ -12,8 +12,8 @@ import {
 import { RETRIEVAL_AGENT_ID } from "@ontomato/contracts/product-governance";
 import { isDomainComponentId } from "@ontomato/contracts/product-record-id";
 import { config } from "../../config/application";
-import { getPostgresPool, qualifiedTable as t } from "../../infrastructure/postgres";
 import { backendPost } from "../../utils/backend-client";
+import { findDomainComponent } from "../domain-components/store";
 import { loadCurrentProduct } from "../product-panels/current";
 import { HttpError } from "../../utils/errors";
 import { validateAgentDefinitionId } from "../assistant/definition-target";
@@ -72,17 +72,13 @@ async function resolveWorkbenchTargetForDomain(
         fixedDistribution: true,
       };
     }
-    const { rows } = await getPostgresPool().query<{ id: string; owner_id: string | null; definition: Record<string, unknown> }>(
-      `SELECT id, owner_id, definition FROM ${t("domain_components")} WHERE domain_id = $1 AND id = $2 LIMIT 1`,
-      [owner.domainId, primaryKey],
-    );
-    const row = rows[0];
+    const row = await findDomainComponent(owner.domainId, primaryKey);
     if (!row) throw new HttpError(404, "Component not found", "NOT_FOUND");
     return {
       kind,
       id: primaryKey,
       name: localizedProductName(row.definition ?? {}, primaryKey, locale),
-      ownerFacts: { ownerId: row.owner_id, state: "PUBLISHED" },
+      ownerFacts: { ownerId: row.ownerId, state: "PUBLISHED" },
       fixedDistribution: false,
     };
   }

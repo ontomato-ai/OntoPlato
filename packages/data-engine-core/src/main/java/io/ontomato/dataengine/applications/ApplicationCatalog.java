@@ -1403,7 +1403,11 @@ public class ApplicationCatalog {
     }
 
     public PanelUsers panelUsesByPanel(String domainId, String panelId) {
-        var applications = applicationsInDomain(domainId);
+        return panelUsesByPanel(domainId, panelId, false);
+    }
+
+    public PanelUsers panelUsesByPanel(String domainId, String panelId, boolean allDomains) {
+        var applications = allDomains ? all() : applicationsInDomain(domainId);
         var entries = applications.stream().filter(ApplicationCatalog::isPanelSkillApplication)
             .flatMap(app -> app.getList("panelUses", ApplicationPanelUse.class).stream()
                 .filter(use -> use.panelEntry() && panelId.equals(use.panelId()))

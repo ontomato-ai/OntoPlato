@@ -34,13 +34,6 @@ function collectWorkbenchMigrationTables(): Set<string> {
     for (const m of text.matchAll(/DROP\s+TABLE(?:\s+IF\s+EXISTS)?\s+\$\{[^}]+\(["']([a-zA-Z0-9_]+)["']\)\}/gi)) {
       dropped.add(m[1]!.toLowerCase());
     }
-    // Handle dynamic template loops like `for (const name of ["product_projections", "product_panels"])`.
-    if (file.endsWith(path.join("20261118-product-panels", "schema.ts"))) {
-      for (const name of ["product_projections", "product_panels"]) {
-        created.add(name);
-        created.add(`builtin_${name}`);
-      }
-    }
   }
   for (const name of dropped) created.delete(name);
   return created;

@@ -8,10 +8,16 @@ import { domainApplicationIconSchema, recommendApplicationIcon } from "@ontomato
 import { applicationCatalogueQueryResultSchema } from "@ontomato/contracts/application-catalogue";
 import { localizedApplicationText } from "@ontomato/contracts/application-metadata";
 import {
-  applicationPanelReferencesRequestSchema, builtinProductPanelInputSchema, isApplicationPanelUse, isBuiltinProductId, METRIC_CHART_COMPONENT,
+  applicationPanelReferencesRequestSchema, builtinProductPanelInputSchema, chartProjectionSchema, isApplicationPanelUse, isBuiltinProductId, METRIC_CHART_COMPONENT,
   productPanelInputSchema,
   type ProductPanelInput, type ProductProjectionInput,
 } from "@ontomato/contracts/product-panels";
+import type { ProductStorageBatchUpsertItem } from "@ontomato/contracts/java-product-storage";
+import { domainProductIdSchema } from "@ontomato/contracts/product-record-id";
+import {
+  extractPanelReferenceEdges,
+  extractProjectionReferenceEdges,
+} from "@ontomato/contracts/product-reference-edges";
 import {
   workspaceCommitSchema, workspaceExportSchema, workspaceSchema, workspaceSourceDiffResultSchema, workspaceStateBatchResponseSchema,
   workspaceUncommittedSchema,
@@ -22,7 +28,8 @@ import { APPLICATION } from "@ontomato/contracts/platform-object-types";
 import { supportedLocales, resolveLocale, tForLocale } from "../../i18n";
 import { RuntimeClient } from "../../infrastructure/agent-runtime/client";
 import { transaction } from "../../infrastructure/postgres-transaction";
-import { findCurrentProduct, findCurrentProducts, type CurrentProductKind } from "../../infrastructure/product-current";
+import { currentProductRecord, findCurrentProducts, type CurrentProductKind } from "../../infrastructure/product-current";
+import { batchUpsertStoredProducts } from "../../infrastructure/product-storage-client";
 import { lockProducts } from "../../infrastructure/product-write-lock";
 import { createLogger } from "../../logging/logger";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
@@ -34,7 +41,17 @@ import { assertPanelAssetReferencesExist, decodeWorkspaceFileBytes, type PanelAs
 import { readInitialEntryCandidates } from "../governance/policy-access";
 import { storedPanelAuthoringDefinition } from "../product-panels/entry-dependency-compiler";
 import { applicationCatalogueClient } from "../product-panels/application-catalogue";
-import { publishCurrentProductChanges, saveCurrentPanel, saveCurrentProjection, validateApplicationPanelReferences } from "../product-panels/current";
+import {
+  publishCurrentProductChanges,
+  requireOrdinaryProjection,
+  translateStorageWriteConflict,
+  validateApplicationPanelReferences,
+  validateProjectionForSave,
+} from "../product-panels/current";
+import { currentDefinition } from "../product-panels/access";
+import { requireObject } from "../product-governance/authorization";
+import { updatePanelDependencies } from "../product-panels/entry-dependency-store";
+import { validateCurrentProductReferences } from "../product-panels/references";
 import { assertAppBuilderAccess } from "./access";
 import { readAdmittedLiveApplicationSnapshot, readBuilderApplicationMetadata, readLiveApplicationSnapshot, type LiveSnapshotResult } from "./live-snapshot";
 import {
@@ -920,12 +937,29 @@ async function applyPanelSourceToPlatform(
       assertNoForeignResourceOwnership(appId, owners.panels, owners.projections);
     }
 
-    // Save projections first, because panels can reference them.
+    // Prepare, validate, and collect all changed projections & panels before writing atomically to Java.
+    const domainProjectionIds = projections.filter(p => !isBuiltinProductId(p.id)).map(p => p.id);
+    const domainPanelIds = panels.filter(p => !isBuiltinProductId(p.id)).map(p => p.id);
+    const [existingProjections, existingPanels] = await Promise.all([
+      findCurrentProducts(domainId, "projection", domainProjectionIds, client),
+      findCurrentProducts(domainId, "panel", domainPanelIds, client),
+    ]);
+
+    const pendingProjections = new Map<string, ProductProjectionInput>();
+    const pendingPanels = new Map<string, ProductPanelInput>();
+    const batchItems: ProductStorageBatchUpsertItem[] = [];
+
     for (const { id, input } of projections) {
       if (isBuiltinProductId(id)) continue;
-      const existing = await findCurrentProduct(owner.domainId, "projection", id, client);
+      const existing = existingProjections.get(id);
       if (existing && filesAreCanonicalEqual(existing.definition, input)) continue;
-      const revision = existing?.revision ?? 0;
+      domainProductIdSchema.parse(id);
+      if (existing) {
+        await requireObject({ ...currentDefinition("projection", existing, domainId), verb: "EDIT" }, credentials);
+      } else {
+        await requireObject({ create: "PROJECTION" }, credentials);
+      }
+      let effectiveInput: ProductProjectionInput;
       if (existing && existing.definition.componentId === METRIC_CHART_COMPONENT) {
         const existingDef = existing.definition as Record<string, unknown>;
         const inputRec = input as unknown as Record<string, unknown>;
@@ -940,26 +974,82 @@ async function applyPanelSourceToPlatform(
             "CHART_SOURCE_IMMUTABLE",
           );
         }
-        await saveCurrentProjection(owner, credentials, id, {
-          componentId: METRIC_CHART_COMPONENT,
+        const current = chartProjectionSchema.parse(currentProductRecord(existing, true));
+        const {
+          id: _id, domainId: _domainId, ownerId: _ownerId, revision: _revision, editable: _editable,
+          createdAt: _createdAt, updatedAt: _updatedAt, ...definition
+        } = current;
+        effectiveInput = {
+          ...definition,
           name: input.name,
           description: input.description,
           visibility: input.visibility,
-          revision,
-        }, undefined, client);
+        };
       } else {
-        await saveCurrentProjection(owner, credentials, id, { ...input, revision }, undefined, client);
+        requireOrdinaryProjection(input);
+        effectiveInput = input;
       }
+      await validateProjectionForSave(client, owner, credentials, id, effectiveInput);
+      pendingProjections.set(id, effectiveInput);
+      batchItems.push({
+        kind: "PROJECTION",
+        id,
+        ownerId: owner.userId,
+        name: effectiveInput.name ?? "",
+        status: "ACTIVE",
+        expectedRevision: existing?.revision ?? 0,
+        definition: effectiveInput as unknown as Record<string, unknown>,
+        references: extractProjectionReferenceEdges(effectiveInput),
+        ...(existing ? {} : { firstPublication: { access: "private", policyId: null } }),
+        enforceUserAuthorization: true,
+      });
       changes.push({ kind: "projection", id });
     }
 
-    // Save only changed panels.
     for (const { id, input } of panels) {
       if (isBuiltinProductId(id)) continue;
-      const existing = await findCurrentProduct(owner.domainId, "panel", id, client);
+      const existing = existingPanels.get(id);
       if (existing && filesAreCanonicalEqual(existing.definition, input)) continue;
-      await saveCurrentPanel(owner, credentials, id, input, existing?.revision ?? 0, undefined, client);
+      domainProductIdSchema.parse(id);
+      if (existing) {
+        await requireObject({ ...currentDefinition("panel", existing, domainId), verb: "EDIT" }, credentials);
+      } else {
+        await requireObject({ create: "PANEL" }, credentials);
+      }
+      pendingPanels.set(id, input);
+      batchItems.push({
+        kind: "PANEL",
+        id,
+        ownerId: owner.userId,
+        name: input.name ?? "",
+        status: "ACTIVE",
+        expectedRevision: existing?.revision ?? 0,
+        definition: input as unknown as Record<string, unknown>,
+        references: extractPanelReferenceEdges(input),
+        ...(existing ? {} : { firstPublication: { access: "private", policyId: null } }),
+        enforceUserAuthorization: true,
+      });
       changes.push({ kind: "panel", id });
+    }
+
+    const pendingOverrides = { panels: pendingPanels, projections: pendingProjections };
+    for (const [id, input] of pendingProjections) {
+      await validateCurrentProductReferences(owner, credentials, "projection", id, input, client, pendingOverrides);
+    }
+    for (const [id, input] of pendingPanels) {
+      await validateCurrentProductReferences(owner, credentials, "panel", id, input, client, pendingOverrides);
+    }
+
+    if (batchItems.length > 0) {
+      try {
+        await batchUpsertStoredProducts({ domainId, items: batchItems, enforceUserAuthorization: true }, credentials);
+      } catch (error) {
+        const first = changes[0]!;
+        translateStorageWriteConflict(error, first.kind, first.id);
+      }
+      for (const change of changes) {
+        await updatePanelDependencies(client, domainId, owner.userId, change.kind, change.id);
+      }
     }
 
     await applicationAssetsStore.replaceAll(domainId, appId, assets, client);

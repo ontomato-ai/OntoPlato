@@ -8,23 +8,26 @@ import { domainComponentRecord, listVisibleDomainComponents } from "../store";
 
 const mocks = vi.hoisted(() => ({
   query: vi.fn(),
+  getStoredProduct: vi.fn(),
+  listStoredProducts: vi.fn(),
+  upsertStoredProduct: vi.fn(),
   requireObject: vi.fn(),
-  writeFirstPublication: vi.fn(),
   decideObjects: vi.fn(),
 }));
 vi.mock("../../../infrastructure/postgres", () => ({
   getPostgresPool: () => ({ query: mocks.query }),
   qualifiedTable: (table: string) => table,
 }));
-vi.mock("../../../infrastructure/postgres-transaction", () => ({
-  transaction: (callback: (client: { query: typeof mocks.query }) => unknown) => callback({ query: mocks.query }),
+vi.mock("../../../infrastructure/product-storage-client", async original => ({
+  ...await original<typeof import("../../../infrastructure/product-storage-client")>(),
+  getStoredProduct: mocks.getStoredProduct,
+  listStoredProducts: mocks.listStoredProducts,
+  upsertStoredProduct: mocks.upsertStoredProduct,
 }));
-vi.mock("../../../infrastructure/product-write-lock", () => ({ lockProducts: async () => {} }));
 vi.mock("../../product-panels/component-users", () => ({ findComponentUsers: vi.fn(), declarationChanges: vi.fn() }));
 vi.mock("../../product-governance/authorization", async original => ({
   ...await original<typeof import("../../product-governance/authorization")>(),
   requireObject: mocks.requireObject,
-  writeFirstPublication: mocks.writeFirstPublication,
   decideObjects: mocks.decideObjects,
   requireAllowed: (decision: { allowed: boolean }) => {
     if (!decision.allowed) throw new Error("USE denied");
@@ -188,43 +191,66 @@ describe("domain component authorization", () => {
   it("checks CREATE and assigns the selected publication access only on registration", async () => {
     const publicationAccess = { kind: "policy" as const, policyId: "policy" };
     const createRequest = registerDomainComponentRequestSchema.parse({ ...definition, publicationAccess });
-    let stored: unknown;
-    mocks.query.mockImplementation(async (sql, parameters) => {
-      if (sql.startsWith("SELECT id FROM")) return { rows: [] };
-      if (sql.startsWith("INSERT")) {
-        stored = JSON.parse(parameters[3]);
-        return { rows: [row] };
-      }
-      if (sql.startsWith("SELECT")) return { rows: [row] };
-      if (sql.startsWith("UPDATE")) return { rows: [{ ...row, revision: 2 }] };
-      throw new Error(sql);
+    const nowIso = row.createdAt.toISOString();
+    const storedRecord = (revision: number, def: Record<string, unknown> = definition as unknown as Record<string, unknown>) => ({
+      domainId: owner.domainId,
+      kind: "COMPONENT" as const,
+      id,
+      ownerId: owner.userId,
+      name: String(def.name ?? ""),
+      status: "ACTIVE",
+      revision,
+      storageVersion: String(revision),
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      definition: def,
     });
+    mocks.upsertStoredProduct
+      .mockResolvedValueOnce({ record: storedRecord(1), created: true })
+      .mockResolvedValueOnce({ record: storedRecord(2, { ...definition, name: "Renamed" }), created: false });
+    mocks.getStoredProduct.mockResolvedValue(storedRecord(1));
 
     await expect(registerDomainComponent(owner, credentials, createRequest)).resolves.toMatchObject({ revision: 1 });
     expect(mocks.requireObject).toHaveBeenCalledWith({ create: "COMPONENT" }, credentials);
-    expect(stored).not.toHaveProperty("publicationAccess");
-    expect(mocks.writeFirstPublication).toHaveBeenCalledWith({
-      target: { domainId: owner.domainId, kind: "COMPONENT", id },
-      ownerFacts: { ownerId: owner.userId, state: "DRAFT" },
-    }, publicationAccess, credentials);
+    expect(mocks.upsertStoredProduct).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      domainId: owner.domainId,
+      kind: "COMPONENT",
+      id,
+      expectedRevision: 0,
+      firstPublication: { access: "policy", policyId: "policy" },
+      enforceUserAuthorization: true,
+    }), credentials);
+    expect(mocks.upsertStoredProduct.mock.calls[0]![0].definition).not.toHaveProperty("publicationAccess");
 
-    mocks.writeFirstPublication.mockClear();
     const update = updateDomainComponentRequestSchema.parse({ ...definition, name: "Renamed", revision: 1 });
     await expect(updateDomainComponent(owner, credentials, id, update)).resolves.toMatchObject({ revision: 2 });
     expect(mocks.requireObject).toHaveBeenCalledWith({
       target: { domainId: owner.domainId, kind: "COMPONENT", id },
       ownerFacts: { ownerId: owner.userId, state: "PUBLISHED" }, verb: "EDIT",
     }, credentials);
-    expect(mocks.writeFirstPublication).not.toHaveBeenCalled();
+    expect(mocks.upsertStoredProduct.mock.calls[1]![0].firstPublication).toBeUndefined();
   });
 
   it("uses USE to filter the list and preserves a missing author on legacy records", async () => {
     const missingAuthor = { ...row, ownerId: null, definition: { ...definition, visibility: "private" } };
     const deniedId = "domain-component:00000000-0000-0000-0000-000000000002";
-    const legacyShared = { ...row, id: deniedId, definition: {
-      ...definition, declaration: { ...definition.declaration, componentId: deniedId }, visibility: "domain",
-    } };
-    mocks.query.mockResolvedValue({ rows: [missingAuthor, legacyShared] });
+    const nowIso = row.createdAt.toISOString();
+    mocks.listStoredProducts.mockResolvedValue({
+      items: [
+        {
+          domainId: owner.domainId, kind: "COMPONENT", id, ownerId: "", name: definition.name, status: "ACTIVE",
+          revision: 1, storageVersion: "1", createdAt: nowIso, updatedAt: nowIso,
+          definition: { ...definition, visibility: "private" },
+        },
+        {
+          domainId: owner.domainId, kind: "COMPONENT", id: deniedId, ownerId: owner.userId, name: definition.name, status: "ACTIVE",
+          revision: 1, storageVersion: "1", createdAt: nowIso, updatedAt: nowIso,
+          definition: { ...definition, declaration: { ...definition.declaration, componentId: deniedId }, visibility: "domain" },
+        },
+      ],
+      total: 2,
+      nextCursor: null,
+    });
     mocks.decideObjects.mockResolvedValue([
       { allowed: true }, { allowed: false }, { allowed: true }, { allowed: true },
     ]);

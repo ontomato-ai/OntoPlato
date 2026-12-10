@@ -1,61 +1,138 @@
-import type { PoolClient } from "pg";
-import { getPostgresPool, qualifiedTable as t } from "./postgres";
+import type {
+  ProductStorageListSort,
+  ProductStorageTargetFilter,
+  StoredProductRecord,
+} from "@ontomato/contracts/java-product-storage";
 import type { ProductDefinitionChangedEvent } from "@ontomato/contracts/product-panels";
-import { BUILTIN_PRODUCT_ID_PREFIX, isBuiltinProductId } from "@ontomato/contracts/product-record-id";
+import { isBuiltinProductId } from "@ontomato/contracts/product-record-id";
+import {
+  getBuiltinProduct,
+  getBuiltinProducts,
+  listBuiltinProducts,
+} from "./builtin-product-registry";
+import {
+  getStoredProduct,
+  getStoredProducts,
+  listStoredProducts,
+} from "./product-storage-client";
 
 export type CurrentProductKind = ProductDefinitionChangedEvent["target"]["kind"];
-export const currentProductTables = { projection: "product_projections", panel: "product_panels" } as const;
-export const builtinProductTables = { projection: "builtin_product_projections", panel: "builtin_product_panels" } as const;
-export const currentProductColumns = `id,domain_id AS "domainId",owner_id AS "ownerId",definition,revision,created_at AS "createdAt",updated_at AS "updatedAt"`;
-const storageVersionColumn = 'xmin::text AS "storageVersion"';
-const definitionColumns = "id,definition,revision,created_at,updated_at";
 
-/** Both classes of current record have the same columns for catalogues and reverse lookups. */
-export function currentProductRows(kind: CurrentProductKind, selection?: { domainWhere: string; includeBuiltins: boolean }) {
-  const domain = `SELECT domain_id,owner_id,${definitionColumns} FROM ${t(currentProductTables[kind])} AS p
-    WHERE NOT starts_with(id,'${BUILTIN_PRODUCT_ID_PREFIX}')${selection ? ` AND (${selection.domainWhere})` : ""}`;
-  const fixed = `SELECT NULL::text AS domain_id,NULL::text AS owner_id,${definitionColumns} FROM ${t(builtinProductTables[kind])}`;
-  return `(${domain}${!selection || selection.includeBuiltins ? ` UNION ALL ${fixed}` : ""})`;
-}
 export interface CurrentProductRow {
-  id: string; domainId: string | null; ownerId: string | null; definition: Record<string, unknown>;
-  revision: number; createdAt: Date; updatedAt: Date;
+  id: string;
+  domainId: string | null;
+  ownerId: string | null;
+  definition: Record<string, unknown>;
+  revision: number;
+  createdAt: Date;
+  updatedAt: Date;
   storageVersion?: string;
 }
 
-export async function findCurrentProduct(domain: string | null, kind: CurrentProductKind, id: string,
-  client: Pick<PoolClient, "query"> = getPostgresPool()): Promise<CurrentProductRow | undefined> {
+export function toGovernedKind(kind: CurrentProductKind): "PANEL" | "PROJECTION" {
+  return kind === "panel" ? "PANEL" : "PROJECTION";
+}
+
+export function storedRecordToCurrentProductRow(record: StoredProductRecord): CurrentProductRow {
+  return {
+    id: record.id,
+    domainId: record.domainId,
+    ownerId: record.ownerId || null,
+    definition: (record.definition ?? {}) as Record<string, unknown>,
+    revision: record.revision,
+    createdAt: new Date(record.createdAt),
+    updatedAt: new Date(record.updatedAt),
+    storageVersion: record.storageVersion,
+  };
+}
+
+export async function findCurrentProduct(
+  domain: string | null,
+  kind: CurrentProductKind,
+  id: string,
+  _client?: unknown,
+): Promise<CurrentProductRow | undefined> {
   if (isBuiltinProductId(id)) {
-    const result = await client.query<CurrentProductRow>(
-      `SELECT NULL::text AS "domainId",NULL::text AS "ownerId",id,definition,revision,
-         created_at AS "createdAt",updated_at AS "updatedAt",${storageVersionColumn}
-       FROM ${t(builtinProductTables[kind])} WHERE id=$1`, [id],
-    );
-    return result.rows[0];
+    return getBuiltinProduct(kind, id);
   }
-  const result = await client.query(`SELECT ${currentProductColumns},${storageVersionColumn} FROM ${t(currentProductTables[kind])} WHERE domain_id=$1 AND id=$2`, [domain, id]);
-  return result.rows[0];
+  if (domain === null) return undefined;
+  const record = await getStoredProduct(domain, toGovernedKind(kind), id);
+  return record ? storedRecordToCurrentProductRow(record) : undefined;
 }
 
 export async function findCurrentProducts(
-  domain: string | null, kind: CurrentProductKind, ids: readonly string[],
-  client: Pick<PoolClient, "query"> = getPostgresPool(),
+  domain: string | null,
+  kind: CurrentProductKind,
+  ids: readonly string[],
+  _client?: unknown,
 ): Promise<Map<string, CurrentProductRow>> {
-  const builtinIds: string[] = [], domainIds: string[] = [];
-  for (const id of new Set(ids)) (isBuiltinProductId(id) ? builtinIds : domainIds).push(id);
-  const [builtin, scoped] = await Promise.all([
-    builtinIds.length && client.query<CurrentProductRow>(
-      `SELECT NULL::text AS "domainId",NULL::text AS "ownerId",id,definition,revision,
-         created_at AS "createdAt",updated_at AS "updatedAt",${storageVersionColumn}
-       FROM ${t(builtinProductTables[kind])} WHERE id = ANY($1::text[])`, [builtinIds],
-    ),
-    domainIds.length && client.query<CurrentProductRow>(
-      `SELECT ${currentProductColumns},${storageVersionColumn} FROM ${t(currentProductTables[kind])} WHERE domain_id = $1 AND id = ANY($2::text[])`,
-      [domain, domainIds],
-    ),
-  ]);
-  const rows = [...(builtin ? builtin.rows : []), ...(scoped ? scoped.rows : [])];
-  return new Map(rows.map(row => [row.id, row]));
+  const builtinIds: string[] = [];
+  const domainIds: string[] = [];
+  for (const id of new Set(ids)) {
+    (isBuiltinProductId(id) ? builtinIds : domainIds).push(id);
+  }
+  const result = new Map<string, CurrentProductRow>();
+  if (builtinIds.length) {
+    for (const [id, row] of getBuiltinProducts(kind, builtinIds)) {
+      result.set(id, row);
+    }
+  }
+  if (domain !== null && domainIds.length) {
+    const records = await getStoredProducts(domain, toGovernedKind(kind), domainIds);
+    for (const [id, record] of records) {
+      result.set(id, storedRecordToCurrentProductRow(record));
+    }
+  }
+  return result;
+}
+
+export interface ListCurrentProductRowsOptions {
+  includeBuiltins?: boolean;
+  ids?: readonly string[];
+  ownerIds?: readonly string[];
+  targetFilter?: ProductStorageTargetFilter;
+  includeDefinition?: boolean;
+  includeReferences?: boolean;
+  sort?: ProductStorageListSort;
+}
+
+export async function listCurrentProductRows(
+  domain: string | null,
+  kind: CurrentProductKind,
+  options: ListCurrentProductRowsOptions = {},
+): Promise<CurrentProductRow[]> {
+  const {
+    includeBuiltins = true,
+    ids,
+    ownerIds,
+    targetFilter,
+    includeDefinition = true,
+    includeReferences = false,
+    sort = "name",
+  } = options;
+
+  const idSet = ids ? new Set(ids) : null;
+  const domainIds = ids ? ids.filter(id => !isBuiltinProductId(id)) : undefined;
+
+  const domainRows = domain !== null && (domainIds === undefined || domainIds.length > 0)
+    ? (await listStoredProducts({
+        domainId: domain,
+        allDomains: false,
+        kind: toGovernedKind(kind),
+        ...(domainIds !== undefined && { ids: domainIds }),
+        ...(ownerIds !== undefined && { ownerIds: [...ownerIds] }),
+        ...(targetFilter !== undefined && { targetFilter }),
+        includeDefinition,
+        includeReferences,
+        sort,
+      })).items.map(storedRecordToCurrentProductRow)
+    : [];
+
+  const builtinRows = includeBuiltins && ownerIds === undefined
+    ? listBuiltinProducts(kind).filter(row => !idSet || idSet.has(row.id))
+    : [];
+
+  return [...domainRows, ...builtinRows];
 }
 
 export function currentProductRecord(row: CurrentProductRow, editable: boolean) {
@@ -67,6 +144,14 @@ export function currentProductRecord(row: CurrentProductRow, editable: boolean) 
         return { ...def, manifest: restManifest };
       })()
     : def;
-  return { ...normalized, id: row.id, domainId: row.domainId, ownerId: row.ownerId, revision: row.revision,
-    createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(), editable: row.domainId !== null && editable };
+  return {
+    ...normalized,
+    id: row.id,
+    domainId: row.domainId,
+    ownerId: row.ownerId,
+    revision: row.revision,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+    editable: row.domainId !== null && editable,
+  };
 }

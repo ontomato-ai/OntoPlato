@@ -284,6 +284,8 @@ export async function startWorkbench(
   await syncRuntimeDefaultResources();
   syncDefaultPrompts();
   await initializeConnection();
+  const { migrateProductObjectsToJavaStorage } = await import("../services/product-panels/migrate-to-java-storage");
+  await migrateProductObjectsToJavaStorage();
   const { registerBuiltinProducts, installRegisteredPanelDependencies } = await import("../services/product-panels/builtin-products");
   await registerBuiltinProducts();
   // Production images carry the apps SDK next to the web pages; development serves neither from a build.
