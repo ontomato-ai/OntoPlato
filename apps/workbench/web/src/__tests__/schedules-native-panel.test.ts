@@ -17,12 +17,12 @@ import { useApplicationCatalog } from "../../../../../packages/platform-web/src/
 import { DETAIL_SELECTIONS, detailSelectionGuard } from "../../../../../packages/platform-web/src/detail-selection";
 import { panelEntryGuard, unknownAddressRoute } from "../../../../../packages/platform-web/src/panel-entries";
 import { catalogFixture } from "../../../../../packages/platform-web/src/__tests__/fixtures";
-import source from "../../../../../packages/platform-schedules/resources/builtin-panels/schedules/panel.json";
-import html from "../../../../../packages/platform-schedules/resources/builtin-panels/schedules/panel.html?raw";
-import module from "../../../../../packages/platform-schedules/resources/builtin-panels/schedules/panel.mjs?raw";
-import runDetailSource from "../../../../../packages/platform-schedules/resources/builtin-panels/scheduled-task-run-detail/panel.json";
-import runDetailHtml from "../../../../../packages/platform-schedules/resources/builtin-panels/scheduled-task-run-detail/panel.html?raw";
-import runDetailModule from "../../../../../packages/platform-schedules/resources/builtin-panels/scheduled-task-run-detail/panel.mjs?raw";
+import source from "../../../../../packages/builtin-panels/schedules/schedules/panel.json";
+import html from "../../../../../packages/builtin-panels/schedules/schedules/panel.html?raw";
+import module from "../../../../../packages/builtin-panels/schedules/schedules/panel.mjs?raw";
+import runDetailSource from "../../../../../packages/builtin-panels/schedules/scheduled-task-run-detail/panel.json";
+import runDetailHtml from "../../../../../packages/builtin-panels/schedules/scheduled-task-run-detail/panel.html?raw";
+import runDetailModule from "../../../../../packages/builtin-panels/schedules/scheduled-task-run-detail/panel.mjs?raw";
 import { createTriggerReadPresenter } from "../../../../../packages/platform-schedules/src/panel-reads";
 import { confirmDiscard, sentPanelReadItems, humanIntents, installPlatform, leaveFrame, mountPlatformPage, nothingAt, panelAnswer, panelRecord, panelSnapshot } from "./panel-frame";
 

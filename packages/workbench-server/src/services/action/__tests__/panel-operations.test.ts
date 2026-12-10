@@ -130,17 +130,18 @@ describe("action panel server operations", () => {
     ]);
     const factWithFiles = ready({
       inputSchema: { type: "object", properties: {
-        files: { type: "object", properties: { doc: { title: "doc", description: "Source PDF" } } },
+        files: { type: "object", properties: { doc: { title: "doc", description: "Source PDF" }, table: { title: "table" } } },
       } },
-      uploads: [{ input: "/files/doc", maxBytes: 10 * 1024 * 1024 }],
+      uploads: [{ input: "/files/doc", maxBytes: 10 * 1024 * 1024 }, { input: "/files/table", maxBytes: 10 * 1024 * 1024 }],
     });
     const schemaWithFiles = trial.inputForm!.schema([factWithFiles], "en");
     expect((schemaWithFiles.properties as Record<string, unknown>).files).toMatchObject({
       type: "object",
-      properties: { doc: { title: "doc", description: "Source PDF" } },
+      properties: { doc: { title: "doc", description: "Source PDF" }, table: { title: "table" } },
     });
     expect(trial.inputForm!.uploads?.([factWithFiles])).toEqual([
       { input: "/files/doc", maxBytes: 10 * 1024 * 1024 },
+      { input: "/files/table", maxBytes: 10 * 1024 * 1024 },
     ]);
 
     const factWithoutFiles = ready({ inputSchema: { type: "object", properties: {} } });
@@ -154,10 +155,12 @@ describe("action panel server operations", () => {
     };
     const { host, sent } = hostWith(() => Response.json({ success: true, data: receipt }));
     const bytes = Buffer.from("%PDF-trial");
+    const rows = Buffer.from("id,status\na1,pending");
     await expect(trial.execute(host, actionTarget, {
       sample: "{}",
       parameters: "{\"note\":\"ok\"}",
       files: { doc: { name: "trial.pdf", mime: "application/pdf", size: bytes.length, bytes },
+        table: { name: "rows.csv", mime: "text/csv", size: rows.length, bytes: rows },
         unstaged: { kind: "upload", uploadId: "84c443da-3f66-4a7c-ac39-0a0dce42ec1d" } },
     })).resolves.toMatchObject({ kind: "success", data: receipt });
     expect(sent).toHaveLength(1);
@@ -166,10 +169,10 @@ describe("action panel server operations", () => {
     expect(body).toBeInstanceOf(FormData);
     expect(body.get("id")).toBe("a1");
     expect(JSON.parse(String(body.get("parameters")))).toEqual({ note: "ok" });
-    expect(JSON.parse(String(body.get("fileMap")))).toEqual({ doc: 0 });
-    const uploaded = body.getAll("file")[0] as File;
-    expect(uploaded.name).toBe("trial.pdf");
-    expect(Buffer.from(await uploaded.arrayBuffer())).toEqual(bytes);
+    expect(JSON.parse(String(body.get("fileMap")))).toEqual({ doc: 0, table: 1 });
+    const uploaded = body.getAll("file") as File[];
+    expect(uploaded.map(file => file.name)).toEqual(["trial.pdf", "rows.csv"]);
+    expect(await Promise.all(uploaded.map(async file => Buffer.from(await file.arrayBuffer())))).toEqual([bytes, rows]);
   });
 
   it("checks sandbox permission with an empty POST and invalidates both panels", async () => {

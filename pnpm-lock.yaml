@@ -128,6 +128,9 @@ importers:
       '@ontomato/apps-sdk':
         specifier: workspace:*
         version: link:../../packages/apps-sdk
+      '@ontomato/builtin-panels':
+        specifier: workspace:*
+        version: link:../../packages/builtin-panels
       '@ontomato/design-tokens':
         specifier: workspace:*
         version: link:../../packages/design-tokens
@@ -377,6 +380,8 @@ importers:
       vue-tsc:
         specifier: 3.2.6
         version: 3.2.6(typescript@5.9.3)
+
+  packages/builtin-panels: {}
 
   packages/contracts:
     dependencies:
@@ -730,6 +735,9 @@ importers:
         specifier: 8.0.1
         version: 8.0.1
     devDependencies:
+      '@ontomato/builtin-panels':
+        specifier: workspace:*
+        version: link:../builtin-panels
       '@ontomato/design-tokens':
         specifier: workspace:*
         version: link:../design-tokens
@@ -815,6 +823,9 @@ importers:
         specifier: 5.0.4
         version: 5.0.4(@vue/compiler-sfc@3.5.30)(pinia@3.0.4(typescript@5.9.3)(vue@3.5.30(typescript@5.9.3)))(vue@3.5.30(typescript@5.9.3))
     devDependencies:
+      '@ontomato/builtin-panels':
+        specifier: workspace:*
+        version: link:../builtin-panels
       '@types/node':
         specifier: 22.19.15
         version: 22.19.15
@@ -974,6 +985,9 @@ importers:
         specifier: 3.25.2
         version: 3.25.2(zod@3.25.76)
     devDependencies:
+      '@ontomato/builtin-panels':
+        specifier: workspace:*
+        version: link:../builtin-panels
       '@types/adm-zip':
         specifier: 0.5.8
         version: 0.5.8

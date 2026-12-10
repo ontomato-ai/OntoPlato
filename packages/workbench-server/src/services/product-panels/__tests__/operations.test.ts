@@ -1,3 +1,4 @@
+import AdmZip from "adm-zip";
 import { AGENT_EXECUTION_HEADER } from "@ontomato/contracts/agent-runtime-business-callbacks";
 import { z } from "zod";
 import { HttpError } from "../../../utils/errors";
@@ -12,7 +13,7 @@ import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import { type CreatePanelHumanOperationIntentRequest, type PanelOperationIntent } from "@ontomato/contracts/panel-agent";
 import { agentHostObjectChangedFrameSchema } from "@ontomato/contracts/agent-host";
 import type { PanelOperationCall } from "@ontomato/contracts/panel-manifest";
-import { ACTION, AGENT_DEFINITION, APPROVE_KNOWLEDGE, BUSINESS_KNOWLEDGE, EXPLAIN_FUNCTION_DRAFT, TRIAL_ACTION } from "@ontomato/contracts/panel-client-requests";
+import { ACTION, AGENT_DEFINITION, APPROVE_KNOWLEDGE, BUSINESS_KNOWLEDGE, EXPLAIN_FUNCTION_DRAFT, IMPORT_SKILL, SKILL, TRIAL_ACTION } from "@ontomato/contracts/panel-client-requests";
 import { m5ServerOperations } from "../../metric-function/panel-operations";
 import { EXECUTION_CONTEXT_HEADER } from "@ontomato/contracts/execution-context";
 import { panelReadOperationInputSchema, panelReadOperationResultSchema } from "@ontomato/contracts/panel-operations";
@@ -20,6 +21,7 @@ import { runtimeJsonObjectSchema } from "@ontomato/contracts/agent-runtime-value
 import type { RuntimeRun } from "@ontomato/contracts/agent-runtime";
 import { openPresentationView } from "../../agent-host/presentation";
 import { workbenchLogging } from "../../../logging/logger";
+const skillImport = vi.hoisted(() => ({ inspectImport: vi.fn(), importSkill: vi.fn() }));
 const mocks = vi.hoisted(() => ({createDefinition:vi.fn(), projectDefinition:vi.fn(), assertPermission:vi.fn(),query:vi.fn(),backend:vi.fn(),run:vi.fn(),session:vi.fn(),request:vi.fn(),resolve:vi.fn(),panel:vi.fn(),projection:vi.fn(),pages:vi.fn(),restore:vi.fn(),sessionActor:vi.fn()}));
 vi.mock("../../../i18n", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../../i18n")>();
@@ -42,7 +44,7 @@ vi.mock("../../../config/application",()=>({config:{dataQuery:{baseUrl:"http://o
 vi.mock("../../../infrastructure/agent-runtime/client",()=>({RuntimeClient:class{run=mocks.run;session=mocks.session;request=mocks.request;}}));
 vi.mock("../../assistant/store",()=>({assistantStore:{turn:async()=>({}),findAgent:async()=>undefined}}));
 vi.mock("../../assistant/service",()=>({assistantService:{}}));
-vi.mock("../../skills/skill-manager",()=>({skillManager:{}}));
+vi.mock("../../skills/skill-manager",()=>({skillManager:skillImport}));
 vi.mock("../../skills/view",()=>({readSkillView:vi.fn()}));
 vi.mock("../../assistant/execution-setting",()=>({resolveAgentExecution:mocks.resolve}));
 vi.mock("../../assistant/definitions", () => ({
@@ -79,7 +81,7 @@ vi.mock("../current",()=>({
 }));
 import {
   dispatchHumanPanelOperation, inspectPanelOperationImpact, ownPanelSettings,
-  prepareHumanPanelOperation, projectPanelOperationIntent, readPanelOperation, readPanelOperationDescriptor,
+  prepareHumanPanelOperation, projectPanelOperationIntent, readPanelOperation, readPanelOperationDescriptor, stagePanelUpload,
 } from "../operations";
 import { productCatalogServerOperations } from "../catalog-operations";
 import { panelOperationStore } from "../operation-store";
@@ -826,6 +828,98 @@ it("rejects an owner declaring a staged file on a batch operation", () => {
   const { handler } = serverOperations.registeredPanelOperation("agentSessions.stageFile")!;
   const invalidBatch = { ...handler, batch: true } as serverOperations.PanelServerOperation;
   expect(() => serverOperations.operationDeclaration(invalidBatch)).toThrow(/cannot declare an upload for a batch/);
+});
+
+it("validates skill ZIP handles before staging is resolved and gives the declared write the same bytes after confirmation", async () => {
+  const operation = { applicationId: "A", useId: "tasks", operationId: "run.import" };
+  const binding = { kind: "PlatformOperation", id: IMPORT_SKILL };
+  mocks.projection.mockResolvedValue({
+    id: "run", name: "Import skill", componentId: "run", binding, inputs: {}, data: {},
+    operations: { import: { operation: binding }, other: { operation: binding } },
+  });
+  const fixtureQuery = mocks.query.getMockImplementation()!;
+  let staged: { domainId: string; userId: string; id: string; operation: unknown; name: string; mime: string; size: number; bytes: Buffer } | undefined;
+  let expired = false;
+  mocks.query.mockImplementation(async (sql: string, args: unknown[]) => {
+    if (sql.startsWith("DELETE FROM panel_operation_uploads WHERE expires_at")) return { rows: [] };
+    if (sql.startsWith("INSERT INTO panel_operation_uploads")) {
+      const [domainId, id, userId, operation, name, mime, size, bytes, ttl] = args;
+      expect(ttl).toBe(15);
+      staged = { domainId, userId, id, operation, name, mime, size, bytes } as NonNullable<typeof staged>;
+      return { rows: [] };
+    }
+    if (sql.startsWith("SELECT operation,name,mime,size,bytes FROM panel_operation_uploads")) {
+      expect(sql).toContain("WHERE domain_id=$1 AND owner_id=$2 AND id=$3 AND expires_at > now()");
+      const [domainId, userId, id] = args;
+      return { rows: !expired && staged?.id === id && staged?.domainId === domainId && staged?.userId === userId ? [staged] : [] };
+    }
+    if (sql.startsWith("DELETE FROM panel_operation_uploads WHERE domain_id")) {
+      expect(args).toEqual([owner.domainId, owner.userId, staged!.id]);
+      staged = undefined;
+      return { rows: [] };
+    }
+    return fixtureQuery(sql, args);
+  });
+  const archive = new AdmZip();
+  archive.addFile("SKILL.md", Buffer.from("---\nname: synthetic-skill\ndescription: Test skill\n---\n"));
+  const bytes = archive.toBuffer();
+  skillImport.inspectImport.mockResolvedValueOnce(null).mockResolvedValue({ id: "synthetic-skill", title: "Synthetic skill" });
+  skillImport.importSkill.mockRejectedValueOnce(new HttpError(409, "Skill exists", "SKILL_EXISTS", { skillId: "synthetic-skill" }))
+    .mockResolvedValue({ id: "synthetic-skill", title: "Synthetic skill" });
+
+  await expect(stagePanelUpload(owner, credentials, operation, { name: "skill.txt", bytes }))
+    .rejects.toMatchObject({ code: "UPLOAD_TYPE_UNSUPPORTED" });
+  await expect(stagePanelUpload(owner, credentials, operation, { name: "large.zip", bytes: Buffer.alloc(20 * 1024 * 1024 + 1) }))
+    .rejects.toMatchObject({ code: "UPLOAD_TOO_LARGE" });
+  await expect(stagePanelUpload(owner, credentials, operation, { name: "skill.zip", bytes }, { input: "/other" }))
+    .rejects.toMatchObject({ code: "OPERATION_UPLOAD_UNSUPPORTED" });
+  const receipt = await stagePanelUpload(owner, credentials, operation, { name: "skill.zip", bytes });
+  expect(staged?.operation).toEqual({ ...operation, input: "/file" });
+  const request = (overwrite?: boolean) => ({
+    ...operation, call: { target: null, input: { file: { kind: "upload", uploadId: receipt.uploadId }, overwrite } },
+  });
+  await expect(prepareHumanPanelOperation(owner, credentials, {
+    ...operation, call: { target: null, input: { file: { ...receipt, bytes } } },
+  })).rejects.toThrow();
+  await expect(prepareHumanPanelOperation({ ...owner, userId: "other" }, credentials, request()))
+    .rejects.toMatchObject({ code: "UPLOAD_NOT_FOUND" });
+  await expect(prepareHumanPanelOperation(owner, credentials, { ...request(), operationId: "run.other" }))
+    .rejects.toMatchObject({ code: "UPLOAD_NOT_FOUND" });
+  await expect(prepareLiveAction({ ...request(), intentId: uuid(80) }))
+    .rejects.toMatchObject({ code: "AGENT_UPLOAD_UNSUPPORTED" });
+  expect(skillImport.inspectImport).not.toHaveBeenCalled();
+
+  const first = await prepareHumanPanelOperation(owner, credentials, request());
+  expect(first.confirmation).toEqual({ kind: "none" });
+  expect(await dispatchHumanPanelOperation(owner, credentials, first.intentId)).toMatchObject({
+    outcome: { kind: "refusal", code: "SKILL_EXISTS", details: { skillId: "synthetic-skill" } },
+  });
+  expect(staged?.id).toBe(receipt.uploadId);
+
+  const overwrite = await prepareHumanPanelOperation(owner, credentials, request(true));
+  expect(overwrite.confirmation).toEqual({
+    kind: "impact",
+    impact: {
+      summary: "This replaces the existing skill Synthetic skill with the uploaded package.",
+      objects: [{ target: { objectType: SKILL, primaryKey: "synthetic-skill" }, label: "Synthetic skill" }],
+      total: 1,
+    },
+    uploads: [{ name: "skill.zip", mime: "application/zip", size: bytes.length }],
+  });
+  expect(intents.get(overwrite.intentId)).toMatchObject({ call: request(true).call });
+  expired = true;
+  await expect(dispatchHumanPanelOperation(owner, credentials, overwrite.intentId))
+    .rejects.toMatchObject({ code: "UPLOAD_NOT_FOUND" });
+  expect(intents.get(overwrite.intentId)?.dispatched).toBe(false);
+  expired = false;
+  expect(await dispatchHumanPanelOperation(owner, credentials, overwrite.intentId)).toMatchObject({
+    outcome: { kind: "success", data: { id: "synthetic-skill", title: "Synthetic skill" } },
+  });
+  expect(skillImport.inspectImport.mock.calls).toEqual([
+    [owner.domainId, bytes, credentials, false], [owner.domainId, bytes, credentials, true],
+  ]);
+  expect(skillImport.importSkill.mock.calls).toEqual(skillImport.inspectImport.mock.calls);
+  expect(staged).toBeUndefined();
 });
 
 it("adds owner availability only to a live descriptor for the selected record", async () => {

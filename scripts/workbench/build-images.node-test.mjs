@@ -484,8 +484,8 @@ test("only formal CI tags select the base SDK version", () => {
 test("the panel bundle contains the panels referenced by the built-in entry declarations", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "builtin-panel-bundle-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const owner = join(root, "packages/page-owner");
-  const panelFolder = join(owner, "resources/builtin-panels/catalogue");
+  const owner = join(root, "packages/builtin-panels");
+  const panelFolder = join(owner, "ontology/catalogue");
   const javaDirectory = join(root, "packages/data-engine-core/src/main/resources/applications");
   mkdirSync(panelFolder, { recursive: true });
   mkdirSync(javaDirectory, { recursive: true });
@@ -513,7 +513,7 @@ test("the panel bundle contains the panels referenced by the built-in entry decl
 
   const options = {
     directory: join(root, "dist/builtin-panels"),
-    members: [{ name: "@ontomato/page-owner", absolute: owner }],
+    members: [{ name: "@ontomato/builtin-panels", absolute: owner }],
     applications,
     checks: {
       builtinApplicationPanelUseSchema: { safeParse: () => ({ success: true }) },
@@ -526,7 +526,7 @@ test("the panel bundle contains the panels referenced by the built-in entry decl
   await stageBuiltinPanels(options);
   const [relative] = JSON.parse(readFileSync(join(options.directory, "index.json"), "utf8"));
   assert.deepEqual(JSON.parse(readFileSync(join(options.directory, relative, "projections.json"), "utf8")), projections);
-  assert.equal(relative, "@ontomato/page-owner/catalogue");
+  assert.equal(relative, "ontology/catalogue");
   for (const file of ["registration.json", "panel.json", "panel.html", "panel.mjs", "recipes.md"]) {
     assert.equal(readFileSync(join(options.directory, relative, file), "utf8"), readFileSync(join(panelFolder, file), "utf8"));
   }

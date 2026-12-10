@@ -39,9 +39,9 @@ import { DETAIL_SELECTIONS, detailSelectionGuard } from "../../../../../packages
 import { panelEntryGuard, unknownAddressRoute } from "../../../../../packages/platform-web/src/panel-entries";
 import { catalogFixture } from "../../../../../packages/platform-web/src/__tests__/fixtures";
 import PanelApplicationRoute from "../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue";
-import schedulesSource from "../../../../../packages/platform-schedules/resources/builtin-panels/schedules/panel.json";
-import schedulesHtml from "../../../../../packages/platform-schedules/resources/builtin-panels/schedules/panel.html?raw";
-import schedulesModule from "../../../../../packages/platform-schedules/resources/builtin-panels/schedules/panel.mjs?raw";
+import schedulesSource from "../../../../../packages/builtin-panels/schedules/schedules/panel.json";
+import schedulesHtml from "../../../../../packages/builtin-panels/schedules/schedules/panel.html?raw";
+import schedulesModule from "../../../../../packages/builtin-panels/schedules/schedules/panel.mjs?raw";
 import {
   humanIntents,
   installPlatform,
