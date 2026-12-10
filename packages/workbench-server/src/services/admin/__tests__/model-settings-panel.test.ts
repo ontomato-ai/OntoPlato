@@ -288,6 +288,47 @@ describe("registered Java model settings operations", () => {
     }
   });
 
+  it.each([
+    [DISCOVER_MODEL_CONNECTION, { draft: { name: "provider" } }, { models: [{ id: "model" }] }, "discover"],
+    [TEST_MODEL_CONNECTION, { modelName: "model" }, { type: "embedding", dimensions: 1536 }, "test"],
+  ] as const)("%s refuses supplied targets and forwards the complete declared read result", async (id, input, value, path) => {
+    const { handler, targetType } = registeredPanelOperation(id)!;
+    if (handler.effect !== "read") throw new Error("Expected a declared read");
+    expect(targetType).toBeUndefined();
+    const data = { kind: "json", value };
+    const request = vi.fn(async () => Response.json({ success: true, data }));
+    expect(handler.targetSchema.parse(undefined)).toBeUndefined();
+    expect(handler.targetSchema.safeParse({ kind: "draft", id: "draft" }).success).toBe(false);
+    expect(handler.targetSchema.safeParse({ kind: "object", objectType: MODEL_CONNECTION, primaryKey: "provider" }).success).toBe(false);
+    expect(await handler.execute({ ...makeHost(), request }, { target: undefined, input })).toEqual(data);
+    expect(request).toHaveBeenCalledWith(`/api/data-query/internal/panel/model-settings/${path}`, expect.objectContaining({
+      body: JSON.stringify(input),
+    }));
+  });
+
+  it.each([
+    [401, "UNAUTHENTICATED", "A current user credential is required"],
+    [403, "FORBIDDEN", "Model test permission is required"],
+    [422, "MODEL_TEST_FAILED", "The provider rejected the test"],
+  ])("preserves status and code %s from the Java read owner", async (status, code, message) => {
+    const { handler } = registeredPanelOperation(TEST_MODEL_CONNECTION)!;
+    if (handler.effect !== "read") throw new Error("Expected a declared read");
+    const request = vi.fn(async () => Response.json({ error: { code, message } }, { status }));
+    await expect(handler.execute({ ...makeHost(), request }, { target: undefined, input: { modelName: "model" } }))
+      .rejects.toMatchObject({ status, code, message });
+  });
+
+  it.each([401, 403])("preserves the structured Java write authentication error %s", async status => {
+    const { handler } = registeredPanelOperation(`${MODEL_USAGE}.save`)!;
+    if (handler.kind !== "form.save") throw new Error("Expected the model usage form");
+    const target = { kind: "object", objectType: MODEL_USAGE, primaryKey: "domain" } as const;
+    const code = status === 401 ? "UNAUTHENTICATED" : "FORBIDDEN";
+    const message = "Current model management identity is required";
+    const request = vi.fn(async () => Response.json({ success: false, code, message }, { status }));
+    await expect(handler.execute({ ...makeHost(), request }, target, { values: {} }, "model-usage"))
+      .rejects.toMatchObject({ status, code, message });
+  });
+
   it("reports the created entry and refreshes the selected provider", async () => {
     const { handler } = registeredPanelOperation(ADD_MODEL_ENTRY)!;
     if (handler.kind !== "form.save") throw new Error("Expected the add-model form");
@@ -319,13 +360,15 @@ describe("registered Java model settings operations", () => {
       message: "Edit permission is required",
       errors: [{ field: "/taskSelections/retrieval", code: "invalid_option", message: "Edit permission is required" }],
       savedFields: { "/defaultSelection": { modelId: "new-model" } },
+    };
+    const request = vi.fn(async () => Response.json(receipt));
+    expect(await handler.execute({ ...makeHost(), request }, target, { values: {} }, "model-usage")).toEqual({
+      ...receipt,
       affected: {
         objects: [{ objectType: MODEL_USAGE, primaryKey: "domain" }],
         objectTypes: [MODEL_USAGE, MODEL_CONNECTION, MODEL_ENTRY],
       },
-    };
-    const request = vi.fn(async () => Response.json(receipt));
-    expect(await handler.execute({ ...makeHost(), request }, target, { values: {} }, "model-usage")).toEqual(receipt);
+    });
   });
 });
 

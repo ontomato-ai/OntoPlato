@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.paneloperations.PanelOperationCatalog.Declaration;
 import io.ontomato.dataengine.paneloperations.PanelOperationCatalog.LabelSource;
 import io.ontomato.dataengine.paneloperations.PanelOperationSchemas;
+import io.ontomato.dataengine.service.ModelSettingsPanelCopy;
 import java.util.List;
 import java.util.ResourceBundle;
 import org.springframework.context.i18n.LocaleContextHolder;
@@ -12,15 +13,17 @@ import static com.alibaba.fastjson2.JSONObject.of;
 
 final class ModelSettingsPanelOperations {
     static final String PATH = "/internal/panel/model-settings";
+    static final String DISCOVER_PATH = PATH + "/discover";
+    static final String TEST_PATH = PATH + "/test";
     static final String WRITE = PATH + "/{operation:save-connection|delete-connection|add-model|save-model|delete-model|save-usage}";
     static final String IMPACT = PATH + "/impact/{operation:delete-connection|save-model|delete-model|save-usage}";
     static final String CONNECTION = "platform:ModelConnection";
     static final String ENTRY = "platform:ModelEntry";
     static final String USAGE = "platform:ModelUsage";
     static final String COPY = "panels.modelSettings.";
-    private static final String BUNDLE = "model_settings_panel";
+    private static final String BUNDLE = "model_settings_operations";
     private static final String SCHEMA = "http://json-schema.org/draft-07/schema#";
-    private static final String TITLE = COPY + "usageTitle";
+    private static final String TITLE = ModelSettingsPanelCopy.USAGE_TITLE;
     private static final JSONObject EMPTY = schema(of(), List.of());
     private static final JSONObject NAME = of("type", "string", "minLength", 1);
     private static final JSONObject STRING = of("type", "string");
@@ -59,7 +62,7 @@ final class ModelSettingsPanelOperations {
                                 List.of("type", "dimensions")))));
         var labels = new LabelSource(BUNDLE, COPY + "operations.");
         return List.of(saveConnection, deleteConnection, discover, test, add, save, delete, usage).stream()
-                .map(operation -> new Declaration(operation, labels, new LabelSource(BUNDLE, TITLE))).toList();
+                .map(operation -> new Declaration(operation, labels, ModelSettingsPanelCopy.USAGE_TITLE_SOURCE)).toList();
     }
 
     private static JSONObject form(String id, String type, String label, String path, JSONObject shape, JSONObject result) {

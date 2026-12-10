@@ -1652,6 +1652,9 @@ test("HTTP owner refusals and failures preserve acknowledged form fields", () =>
     const partial = { ...previous, savedFields: { "/defaultSelection": { modelId: "chat" } } };
     assert.deepEqual(panelOwnerReceiptSchema.parse(previous), previous);
     assert.deepEqual(panelOwnerReceiptSchema.parse(partial), partial);
+    const affected = { objects: [], objectTypes: [] };
+    assert.equal(panelOwnerReceiptSchema.safeParse({ ...partial, affected }).success, false);
+    assert.deepEqual(panelOperationOutcomeSchema.parse({ ...partial, affected }), { ...partial, affected });
     assert.equal(panelOwnerReceiptSchema.safeParse({ ...previous, savedFields: { defaultSelection: "chat" } }).success, false);
   }
   const success = { kind: "success", data: { id: "trigger-1" }, message: "Started" };

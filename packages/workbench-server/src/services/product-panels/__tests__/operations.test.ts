@@ -392,7 +392,12 @@ it.each([
   expect(ownerWrites()).toHaveLength(1);
 });
 
-it.each(["human", "agent"])("keeps the Java model usage partial refusal in the %s dispatch", async actor => {
+it.each([
+  { actor: "human", reply: "partial" },
+  { actor: "agent", reply: "partial" },
+  { actor: "human", reply: "network error" },
+  { actor: "human", reply: "malformed receipt" },
+])("projects the Java model usage $reply in the $actor dispatch", async ({ actor, reply }) => {
   const objectType = "platform:ModelUsage";
   const target = { kind: "object", objectType, primaryKey: "domain" } as const;
   const call = {
@@ -411,9 +416,16 @@ it.each(["human", "agent"])("keeps the Java model usage partial refusal in the %
     kind: "refusal", code: "OBJECT_FORBIDDEN", message: "Edit permission is required",
     errors: [{ field: "/taskSelections/retrieval", code: "invalid_option", message: "Edit permission is required" }],
     savedFields: { "/defaultSelection": { modelId: "alternate" } },
-    affected: { objects: [{ objectType, primaryKey: "domain" }], objectTypes: [objectType] },
   };
-  const write = vi.fn(() => Response.json(receipt));
+  const outcome = { ...receipt, affected: {
+    objects: [{ objectType, primaryKey: "domain" }],
+    objectTypes: [objectType, "platform:ModelConnection", "platform:ModelEntry"],
+  } };
+  const write = vi.fn(() => {
+    if (reply === "network error") throw new Error("Runtime connection lost");
+    if (reply === "malformed receipt") return Response.json({ kind: "refusal", savedFields: receipt.savedFields });
+    return Response.json(receipt);
+  });
   vi.stubGlobal("fetch", vi.fn(async (url, init) => {
     const path = new URL(url).pathname;
     if (path === "/internal/panel/model-settings/impact/save-usage") {
@@ -427,7 +439,7 @@ it.each(["human", "agent"])("keeps the Java model usage partial refusal in the %
     expect(JSON.parse(init.body)).toEqual(call);
     return write();
   }));
-  if (actor === "human") {
+  if (actor === "human" && reply === "partial") {
     const { intentId } = await prepareHumanPanelOperation(owner, credentials, request);
     expect(await cancelHumanPanelOperation(owner, intentId, { code: "CANCELLED", message: "Cancelled" }))
       .toMatchObject({ cancelled: true });
@@ -437,9 +449,15 @@ it.each(["human", "agent"])("keeps the Java model usage partial refusal in the %
     ? await prepareLiveAction({ ...request, intentId: uuid(94) })
     : await prepareHumanPanelOperation(owner, credentials, request);
   expect(preparation.confirmation.kind).toBe("impact");
-  expect(await dispatchHumanPanelOperation(owner, credentials, preparation.intentId))
-    .toMatchObject({ outcome: receipt });
-  expect(intents.get(preparation.intentId)?.outcome).toEqual(receipt);
+  const dispatched = await dispatchHumanPanelOperation(owner, credentials, preparation.intentId);
+  if (reply === "partial") {
+    expect(dispatched).toMatchObject({ outcome });
+    expect(intents.get(preparation.intentId)?.outcome).toEqual(outcome);
+  } else {
+    expect(dispatched).toMatchObject({ outcome: { kind: "unknown" } });
+    expect(intents.get(preparation.intentId)?.outcome).not.toHaveProperty("savedFields");
+    expect(intents.get(preparation.intentId)?.outcome).not.toHaveProperty("affected");
+  }
   expect(write).toHaveBeenCalledTimes(1);
 });
 

@@ -35,6 +35,7 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
   /** The fixed instance and owner form read that supplies the description of its values. */
   fixedForm?: { primaryKey: string; read: string };
   resultSchema: RuntimeJsonObject;
+  readTarget?: "none";
   create?: boolean;
   formTarget?: "draft";
   /** Additional checks on a form call during intent preparation, outside its published input description. */
@@ -79,6 +80,7 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
     refusalCode?: string;
     intentHeader?: "Idempotency-Key";
     response?: "ownerReceipt";
+    forbidden?: "httpError";
   };
   result?: {
     value?: RuntimeJsonObject;

@@ -821,7 +821,7 @@ class ModelSettingsControllerTest {
         .andExpect(jsonPath("$.savedFields['/taskSelections/quality'].modelId").value("alternate"))
         .andExpect(jsonPath("$.savedFields['/taskSelections/retrieval']").doesNotExist())
         .andExpect(jsonPath("$.savedFields['/embeddingModel']").doesNotExist())
-        .andExpect(jsonPath("$.affected.objects[0].primaryKey").value("domain"));
+        .andExpect(jsonPath("$.affected").doesNotExist());
 
     var ordered = inOrder(runtime, agents);
     ordered.verify(runtime).json(eq(DOMAIN), eq("model-settings"), eq("/v1/models/settings"), eq("PUT"), any(), isNull());
@@ -972,5 +972,40 @@ class ModelSettingsControllerTest {
     assertNull(saved.get("defaultModel"));
     assertNull(saved.get("embeddingModel"));
     verify(agents, never()).save(any(), any(), any());
+  }
+
+  @Test void panelReadsAdaptTheOwnersErrorWhileTheExistingApiKeepsItsErrorEnvelope() throws Exception {
+    var mvc = modelOperations();
+    when(runtime.json(eq(DOMAIN), eq("model-discovery"), eq("/v1/models/discover"), eq("POST"), any(), isNull()))
+        .thenThrow(new AgentHttpException(422, "MODEL_DISCOVERY_FAILED", "Provider refused discovery"));
+    mvc.perform(panelRequest("discover", """
+        {"draft":{"name":"provider","provider":"openai"}}
+        """)).andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.error.code").value("MODEL_DISCOVERY_FAILED"))
+        .andExpect(jsonPath("$.error.message").value("Provider refused discovery"))
+        .andExpect(jsonPath("$.code").doesNotExist());
+    mvc.perform(post("/model-settings/discover").contentType(MediaType.APPLICATION_JSON).content("{}"))
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.success").value(false))
+        .andExpect(jsonPath("$.code").value("MODEL_DISCOVERY_FAILED"));
+
+    when(runtime.json(eq(DOMAIN), eq("model-discovery"), eq("/v1/models/discover"), eq("POST"), any(), isNull()))
+        .thenThrow(new AgentHttpException(200, "MODEL_DISCOVERY_FAILED", "Provider refused discovery"));
+    mvc.perform(panelRequest("discover", """
+        {"draft":{"name":"provider","provider":"openai"}}
+        """)).andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.error.code").value("MODEL_DISCOVERY_FAILED"));
+    mvc.perform(post("/model-settings/discover").contentType(MediaType.APPLICATION_JSON).content("{}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.success").value(false))
+        .andExpect(jsonPath("$.code").value("MODEL_DISCOVERY_FAILED"));
+
+    when(runtime.testModel(eq(DOMAIN), any())).thenReturn(java.util.concurrent.CompletableFuture.failedFuture(
+        new AgentHttpException(429, "MODEL_TEST_FAILED", "Provider refused the test")));
+    var test = mvc.perform(panelRequest("test", "{\"modelName\":\"chat\"}"))
+        .andExpect(request().asyncStarted()).andReturn();
+    mvc.perform(asyncDispatch(test)).andExpect(status().isTooManyRequests())
+        .andExpect(jsonPath("$.error.code").value("MODEL_TEST_FAILED"))
+        .andExpect(jsonPath("$.error.message").value("Provider refused the test"));
   }
 }

@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.applications.ApplicationCatalog;
 import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
 import io.ontomato.dataengine.service.LangService;
+import io.ontomato.dataengine.service.ModelSettingsPanelCopy;
 import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
@@ -198,17 +199,17 @@ public class ModelSettingsController {
   @PostMapping("/model-settings/test")
   @Owned
   public DeferredResult<Object> test(@RequestBody JSONObject body) {
-    return testModel(body, Function.identity());
+    return testModel(body, Function.identity(), this::failure);
   }
 
-  private DeferredResult<Object> testModel(JSONObject body, Function<JSONObject, ?> present) {
+  private DeferredResult<Object> testModel(JSONObject body, Function<JSONObject, ?> present, Function<Throwable, ?> refuse) {
     var upstream = runtime.testModel(management.require(TEST).getDomainId(), body);
     var result = new DeferredResult<Object>(0L);
     result.onCompletion(() -> upstream.cancel(true));
     result.onError(error -> upstream.cancel(true));
     upstream.whenComplete((value, error) -> {
       if (error == null) result.setResult(success(present.apply(value)));
-      else result.setResult(failure(error));
+      else result.setResult(refuse.apply(error));
     });
     return result;
   }
@@ -613,11 +614,7 @@ public class ModelSettingsController {
   private static JSONObject partialUsage(String code, String message, String path, JSONObject saved) {
     var receipt = of("kind", "refusal", "code", code, "message", message,
         "errors", List.of(of("field", path, "code", "invalid_option", "message", message)));
-    if (!saved.isEmpty()) {
-      receipt.put("savedFields", saved);
-      receipt.put("affected", of("objects", List.of(of("objectType", USAGE, "primaryKey", "domain")),
-          "objectTypes", List.of(USAGE, CONNECTION, ENTRY)));
-    }
+    if (!saved.isEmpty()) receipt.put("savedFields", saved);
     return receipt;
   }
 
@@ -693,7 +690,7 @@ public class ModelSettingsController {
       default -> throw new IllegalStateException(operation);
     }
     if (notes.isEmpty()) return success(null);
-    String label = USAGE.equals(type) ? text(COPY + "usageTitle") : key;
+    String label = USAGE.equals(type) ? ModelSettingsPanelCopy.usageTitle(LocaleContextHolder.getLocale()) : key;
     return success(of("summary", String.join(" ", notes), "total", 1,
         "objects", List.of(of("target", of("objectType", type, "primaryKey", key), "label", label))));
   }
@@ -703,7 +700,7 @@ public class ModelSettingsController {
     return success(of("label", input.get("id")));
   }
 
-  @PostMapping(PATH + "/discover")
+  @PostMapping(DISCOVER_PATH)
   public JSONObject panelDiscover(@RequestBody JSONObject input) throws Exception {
     String domain = management.require(READ).getDomainId();
     var settings = readSettings(domain);
@@ -712,7 +709,7 @@ public class ModelSettingsController {
         "model-discovery", "/v1/models/discover", "POST", body, null)));
   }
 
-  @PostMapping(PATH + "/test")
+  @PostMapping(TEST_PATH)
   public DeferredResult<Object> panelTest(@RequestBody JSONObject input) throws Exception {
     var settings = readSettings(management.require(READ).getDomainId());
     boolean draft = input.containsKey("draft");
@@ -731,7 +728,7 @@ public class ModelSettingsController {
     String prompt = str(parameters.get("prompt"));
     body.put("prompt", prompt == null || prompt.isBlank() ? "Hello" : prompt);
     body.put("model", entry);
-    return testModel(body, ModelSettingsController::readResult);
+    return testModel(body, ModelSettingsController::readResult, this::panelReadFailure);
   }
 
   private static JSONObject connectionRequest(JSONObject draft, JSONObject settings) {
@@ -808,7 +805,19 @@ public class ModelSettingsController {
   }
 
   @ExceptionHandler(Exception.class)
+  public ResponseEntity<Object> requestFailure(Exception error, HttpServletRequest request) {
+    var mapping = request.getAttribute(org.springframework.web.servlet.HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
+    return DISCOVER_PATH.equals(mapping) || TEST_PATH.equals(mapping) ? panelReadFailure(error) : failure(error);
+  }
+
   public ResponseEntity<Object> failure(Exception error) { return failure((Throwable) error); }
+
+  private ResponseEntity<Object> panelReadFailure(Throwable error) {
+    var reply = failure(error);
+    var body = (JSONObject) reply.getBody();
+    var status = reply.getStatusCode().is2xxSuccessful() ? HttpStatus.UNPROCESSABLE_ENTITY : reply.getStatusCode();
+    return ResponseEntity.status(status).body(of("error", of("code", body.get("code"), "message", body.get("message"))));
+  }
 
   private ResponseEntity<Object> failure(Throwable error) {
     while (error instanceof java.util.concurrent.CompletionException && error.getCause() != null) error = error.getCause();
