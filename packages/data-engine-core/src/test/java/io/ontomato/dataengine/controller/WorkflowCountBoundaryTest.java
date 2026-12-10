@@ -245,18 +245,18 @@ class WorkflowCountBoundaryTest {
         assertEquals(1, current.size());
         var currentRow = current.getJSONObject(0);
         assertEquals("Buyer Role", currentRow.getJSONObject("fields").getString("roleCode"));
-        assertEquals(List.of("purchase · 1 · All"), currentRow.getJSONObject("fields").get("capabilities"));
+        assertEquals(List.of("purchase · 1 · All data"), currentRow.getJSONObject("fields").get("capabilities"));
         assertEquals(currentRow.getJSONObject("fields").get("capabilities"), currentRow.getJSONObject("tags").get("capabilities"));
 
         var previous = (JSONArray) controller.workflowPanelGrantSuperseded().handler().read(subject, params);
         assertEquals(1, previous.size());
-        assertEquals(List.of("archive · 2 · All"), previous.getJSONObject(0).getJSONObject("fields").get("capabilities"));
+        assertEquals(List.of("archive · 2 · All data"), previous.getJSONObject(0).getJSONObject("fields").get("capabilities"));
         assertEquals("info", previous.getJSONObject(0).getJSONObject("tones").getString("capabilities"));
 
         var direct = (JSONArray) controller.workflowPanelGrantDirect().handler().read(subject, params);
         assertEquals(1, direct.size());
         assertEquals("Direct Role", direct.getJSONObject(0).getJSONObject("fields").getString("roleCode"));
-        assertEquals(List.of("purchase · All"), direct.getJSONObject(0).getJSONObject("fields").get("capabilities"));
+        assertEquals(List.of("purchase · All data"), direct.getJSONObject(0).getJSONObject("fields").get("capabilities"));
         assertEquals("success", direct.getJSONObject(0).getJSONObject("tones").getString("capabilities"));
         verify(management, times(4)).require(subject, WorkflowController.READ);
     }
