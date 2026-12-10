@@ -90,6 +90,7 @@ beforeEach(() => {
   vi.mocked(assistantStore.channelAgents).mockResolvedValue([
     { id: "preset-agent", kind: "regular", name: "Assistant", owner_id: null },
     { id: "custom-agent", kind: "custom", name: "Order helper", owner_id: "agent-owner" },
+    { id: "viewed-agent", kind: "custom", name: "Reviewed helper", owner_id: "agent-owner" },
   ] as AgentRow[]);
   query.mockImplementation(async (sql: string) => {
     if (sql.includes("product_object_details")) return { rows: [{ className: "Order", panelId: "order-detail" }] };
@@ -102,6 +103,9 @@ beforeEach(() => {
         { objectType: "COMPONENT", objectKey: "@ontomato/sdk:ObjectList", verb: "USE" },
         { objectType: "AGENT", objectKey: "preset:regular", verb: "USE" },
         { objectType: "AGENT", objectKey: "custom-agent", verb: "USE" },
+        { objectType: "AGENT", objectKey: "viewed-agent", verb: "VIEW" },
+        { objectType: "METRIC", objectKey: "m-def-only", verb: "VIEW" },
+        { objectType: "READ_FUNCTION", objectKey: "fn-def-only", verb: "VIEW" },
         { objectType: "WORKFLOW", objectKey: "approval", verb: "VIEW" },
         { objectType: "ACTION", objectKey: "standalone", verb: "EXECUTE" },
       ] },
@@ -137,14 +141,16 @@ afterEach(() => {
 });
 
 describe("policy access", () => {
-  it("keeps a candidate visible but unselectable when Java says the policy cannot accept it", async () => {
+  it("keeps a candidate visible but unselectable when Java says the policy cannot accept it, and never emits definition-read VIEW grants", async () => {
     const reason = "The default domain policy cannot grant VIEW or EDIT.";
     post.mockResolvedValueOnce(json({ ...rootFacts, grantRestrictions: { VIEW: reason } }));
     const record = await previewEntryGrant(viewer, domainId, policyId, [entryId]);
-    expect(structuredField(record, "candidates")).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: "approval", verb: "VIEW", restriction: reason, grantable: false, defaultSelected: false }),
+    const candidates = structuredField(record, "candidates") as Array<{ id: string; verb: string }>;
+    expect(candidates).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: "viewed-agent", verb: "VIEW", restriction: reason, grantable: false, defaultSelected: false }),
       expect.objectContaining({ id: "order-list", verb: "USE", grantable: true, defaultSelected: true }),
     ]));
+    expect(candidates.some(c => ["approval", "m-def-only", "fn-def-only"].includes(c.id))).toBe(false);
   });
 
   it("combines registered roots, scoped detail mappings and the saved closure in a grant preview", async () => {
@@ -265,6 +271,7 @@ describe("policy access", () => {
     }, expect.anything());
     const inspectBody = post.mock.calls.find(([, url]) => url.endsWith("/access:inspect"))?.[2] as { items: Array<{ kind: string; id: string }> };
     expect(inspectBody.items.some(item => item.kind === "COMPONENT" && item.id === "@ontomato/sdk:ObjectList")).toBe(false);
+    expect(inspectBody.items.some(item => ["approval", "m-def-only", "fn-def-only"].includes(item.id))).toBe(false);
     expect(structuredField(record, "entry")).toMatchObject({ id: entryId, label: "Orders", allowed: false });
     expect(structuredField(record, "items")).toEqual(expect.arrayContaining([{ ...standalone, label: "Submit order" }]));
     expect(structuredField(record, "missingGrantableItems")).toEqual([{ kind: "PROJECTION", id: "order-list", verb: "USE", label: "Order list" }]);

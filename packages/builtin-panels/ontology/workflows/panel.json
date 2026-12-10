@@ -22,6 +22,13 @@
         },
         "default": "draft"
       },
+      "viewTab": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "default": "graph"
+      },
       "inspectingGrants": {
         "type": {
           "kind": "object",
@@ -362,6 +369,22 @@
         "name": "Direct domain grants",
         "description": "Capability grants created directly in this domain without a workflow owner.",
         "id": "builtin-product-ontology-workflows-grants-direct"
+      },
+      "permissions": {
+        "component": "ObjectPermissions",
+        "target": "viewing",
+        "data": {
+          "detail": "objectPermissions"
+        },
+        "operations": {
+          "change": {
+            "operation": "permissionPolicies.changeObjectPermission",
+            "type": "platform:PermissionPolicy"
+          }
+        },
+        "name": "Workflow permissions",
+        "description": "Inspect and manage edit permissions and object policies for the viewed workflow.",
+        "id": "builtin-product-20498e9e-cf94-489e-8a12-4533c03c4669"
       }
     }
   },
@@ -381,7 +404,7 @@
         "col.createdBy": "Created by",
         "col.reviewedBy": "Last activated by",
         "col.actions": "Actions",
-        "col.roleCode": "Role code",
+        "col.roleCode": "Role",
         "col.stepName": "Step name",
         "col.actionName": "Action",
         "col.capabilities": "Capabilities",
@@ -424,6 +447,7 @@
         "grants.refresh": "Refresh authority",
         "readonly.label": "Read only",
         "graph.title": "Workflow graph",
+        "tab.permissions": "Permissions",
         "graph.loading": "Loading workflow graph",
         "graph.unavailable": "This workflow has no readable v2 graph.",
         "graph.invalidDefinition": "The workflow definition could not be read because its data format is invalid.",
@@ -486,7 +510,7 @@
         "col.createdBy": "创建人",
         "col.reviewedBy": "最近激活人",
         "col.actions": "操作",
-        "col.roleCode": "角色编码",
+        "col.roleCode": "角色",
         "col.stepName": "步骤名",
         "col.actionName": "动作",
         "col.capabilities": "能力",
@@ -529,6 +553,7 @@
         "grants.refresh": "刷新授权",
         "readonly.label": "只读展示",
         "graph.title": "工作流图",
+        "tab.permissions": "权限",
         "graph.loading": "正在读取工作流图",
         "graph.unavailable": "该工作流没有可读取的 v2 图定义。",
         "graph.invalidDefinition": "工作流定义格式异常，无法解析流程结构。",
@@ -591,7 +616,7 @@
         "col.createdBy": "建立者",
         "col.reviewedBy": "最近啟用者",
         "col.actions": "操作",
-        "col.roleCode": "角色代碼",
+        "col.roleCode": "角色",
         "col.stepName": "步驟名稱",
         "col.actionName": "動作",
         "col.capabilities": "能力",
@@ -634,6 +659,7 @@
         "grants.refresh": "重新整理授權",
         "readonly.label": "唯讀顯示",
         "graph.title": "工作流圖",
+        "tab.permissions": "權限",
         "graph.loading": "正在讀取工作流圖",
         "graph.unavailable": "該工作流沒有可讀取的 v2 圖定義。",
         "graph.invalidDefinition": "工作流定義格式異常，無法解析流程結構。",
@@ -696,7 +722,7 @@
         "col.createdBy": "作成者",
         "col.reviewedBy": "最終有効化者",
         "col.actions": "操作",
-        "col.roleCode": "ロールコード",
+        "col.roleCode": "ロール",
         "col.stepName": "ステップ名",
         "col.actionName": "アクション",
         "col.capabilities": "能力",
@@ -739,6 +765,7 @@
         "grants.refresh": "権限を更新",
         "readonly.label": "読み取り専用",
         "graph.title": "ワークフローグラフ",
+        "tab.permissions": "権限",
         "graph.loading": "ワークフローグラフを読み込み中",
         "graph.unavailable": "このワークフローには読み取り可能な v2 グラフがありません。",
         "graph.invalidDefinition": "データ形式が無効なため、ワークフロー定義を読み取れませんでした。",
@@ -801,7 +828,7 @@
         "col.createdBy": "أنشأه",
         "col.reviewedBy": "آخر من فعّله",
         "col.actions": "الإجراءات",
-        "col.roleCode": "رمز الدور",
+        "col.roleCode": "الدور",
         "col.stepName": "اسم الخطوة",
         "col.actionName": "الإجراء",
         "col.capabilities": "القدرات",
@@ -844,6 +871,7 @@
         "grants.refresh": "تحديث الأذونات",
         "readonly.label": "للقراءة فقط",
         "graph.title": "مخطط سير العمل",
+        "tab.permissions": "الصلاحيات",
         "graph.loading": "جارٍ تحميل مخطط سير العمل",
         "graph.unavailable": "لا يحتوي سير العمل هذا على مخطط v2 قابل للقراءة.",
         "graph.invalidDefinition": "تعذّرت قراءة تعريف سير العمل لأن تنسيق بياناته غير صالح.",
@@ -906,7 +934,7 @@
         "col.createdBy": "Créé par",
         "col.reviewedBy": "Dernière activation par",
         "col.actions": "Actions",
-        "col.roleCode": "Code du rôle",
+        "col.roleCode": "Rôle",
         "col.stepName": "Nom de l'étape",
         "col.actionName": "Action",
         "col.capabilities": "Capacités",
@@ -949,6 +977,7 @@
         "grants.refresh": "Actualiser les autorisations",
         "readonly.label": "Lecture seule",
         "graph.title": "Graphe du workflow",
+        "tab.permissions": "Autorisations",
         "graph.loading": "Chargement du graphe du workflow",
         "graph.unavailable": "Ce workflow n'a pas de graphe v2 lisible.",
         "graph.invalidDefinition": "Impossible de lire la définition du workflow : son format de données n'est pas valide.",
@@ -1011,7 +1040,7 @@
         "col.createdBy": "Erstellt von",
         "col.reviewedBy": "Zuletzt aktiviert von",
         "col.actions": "Aktionen",
-        "col.roleCode": "Rollencode",
+        "col.roleCode": "Rolle",
         "col.stepName": "Schrittname",
         "col.actionName": "Aktion",
         "col.capabilities": "Fähigkeiten",
@@ -1054,6 +1083,7 @@
         "grants.refresh": "Berechtigungen aktualisieren",
         "readonly.label": "Schreibgeschützt",
         "graph.title": "Workflow-Graph",
+        "tab.permissions": "Berechtigungen",
         "graph.loading": "Workflow-Graph wird geladen",
         "graph.unavailable": "Dieser Workflow hat keinen lesbaren v2-Graphen.",
         "graph.invalidDefinition": "Die Workflow-Definition konnte nicht gelesen werden, da ihr Datenformat ungültig ist.",
@@ -1116,7 +1146,7 @@
         "col.createdBy": "Creato da",
         "col.reviewedBy": "Ultima attivazione di",
         "col.actions": "Azioni",
-        "col.roleCode": "Codice ruolo",
+        "col.roleCode": "Ruolo",
         "col.stepName": "Nome passaggio",
         "col.actionName": "Azione",
         "col.capabilities": "Capacità",
@@ -1159,6 +1189,7 @@
         "grants.refresh": "Aggiorna permessi",
         "readonly.label": "Sola lettura",
         "graph.title": "Grafo del workflow",
+        "tab.permissions": "Autorizzazioni",
         "graph.loading": "Caricamento del grafo del workflow",
         "graph.unavailable": "Questo workflow non ha un grafo v2 leggibile.",
         "graph.invalidDefinition": "Impossibile leggere la definizione del workflow perché il formato dei dati non è valido.",

@@ -85,7 +85,7 @@ function candidateDefinitions(panelRows: readonly CurrentProductRow[], projectio
   return {
     panels: readableDefinitions(panelRows, productPanelSchema),
     projections: readableDefinitions(projectionRows, productProjectionSchema).map(projection => ({
-      ...projection, shared: projection.visibility === "domain",
+      ...projection, shared: false,
     })),
   };
 }
@@ -159,9 +159,13 @@ export async function prepareProductAssetGraphRead(owner: ProductOwner, locale?:
       const projectionUse = fact(facts.projections, objectVisibilityRangeSchema);
       const readablePanels = panelUse && new Set(panelRows.filter(row => definitionVisibleInRange(row, panelUse, domainId)).map(({ id }) => id));
       const readableProjections = projectionUse && new Set(projectionRows.filter(row => definitionVisibleInRange(row, projectionUse, domainId)).map(({ id }) => id));
+      const authFacts = fact(facts.authorization, productGraphAuthorizationFactsSchema);
+      const domainSharedProjections = new Set(authFacts?.domainSharedByKind?.PROJECTION ?? []);
       const result = assembleProductAssetGraph(
         panels.filter(panel => readablePanels?.has(panel.id)),
-        projections.filter(projection => readableProjections?.has(projection.id)),
+        projections
+          .filter(projection => readableProjections?.has(projection.id))
+          .map(projection => ({ ...projection, shared: domainSharedProjections.has(projection.id) })),
         fact(facts.applications, applicationReferencesSchema) ?? [], local, language,
       );
       await resolveGraphNames(owner, result.graph, language, node => {
@@ -171,7 +175,7 @@ export async function prepareProductAssetGraphRead(owner: ProductOwner, locale?:
           case "metric": return fact(facts.metrics[node.name], z.string());
         }
       });
-      return presentProductAssetGraph(presentAuthorizationEdges(result, fact(facts.authorization, productGraphAuthorizationFactsSchema), locale));
+      return presentProductAssetGraph(presentAuthorizationEdges(result, authFacts, locale));
     },
   };
 }

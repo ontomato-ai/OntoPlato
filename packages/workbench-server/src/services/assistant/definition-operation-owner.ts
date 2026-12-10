@@ -9,7 +9,6 @@ import { RETRIEVAL_AGENT_ID } from "@ontomato/contracts/product-governance";
 import { cachedZodToRuntimeJsonSchema } from "../../utils/zod-json-schema";
 import { agentDefinitionOperationText } from "./definition-operation-locales";
 import { HttpError } from "../../utils/errors";
-import { replaceAgentLevel, setAgentDomainUse } from "../product-governance/authorization";
 import { requireAgent } from "./authorization";
 import { assistantName } from "./labels";
 import { assistantStore, type AgentRow } from "./store";
@@ -24,7 +23,7 @@ import { readyPayload } from "../product-panels/registered-data-read";
 import { panelOperationStore } from "../product-panels/operation-store";
 import { AgentDefinitionFieldError, agentDefinitionSave, parseAgentDefinitionForm, parseAgentDefinitionUpdateForm } from "./definition-form-schema";
 import { modelSelectionWrite, systemFormValues } from "./model-panel-form";
-import { agentPolicyDefinition, createSystemAgentOwners } from "../product-panels/agent-definition-directory";
+import { createSystemAgentOwners } from "../product-panels/agent-definition-directory";
 
 const resultSchema = z.union([assistantAgentDefinitionSchema, modelSelectionWrite]);
 const inputSchema = panelFormSaveInputSchema.omit({ revision: true }).strict();
@@ -116,11 +115,6 @@ const deleteAvailability: PanelOperationAvailability<undefined, AgentDeletionFac
   },
 };
 
-const policyInput = z.object({ policyId: z.string().trim().min(1) }).strict();
-const grantInput = policyInput.extend({ verb: z.enum(["use", "view", "edit"]) });
-const verbs = { use: "USE", view: "VIEW", edit: "EDIT" } as const;
-
-const shareInput = z.object({ shared: z.boolean() }).strict();
 const saveId = `${AGENT_DEFINITION}.save`;
 
 async function saveDefinition(host: PanelOperationHost, target: PanelOperationTarget, input: Record<string, unknown>,
@@ -157,20 +151,10 @@ async function saveDefinition(host: PanelOperationHost, target: PanelOperationTa
   }
 }
 
-function changeAgentAccess<Input>(
-  mutate: (definition: Awaited<ReturnType<typeof agentPolicyDefinition>>, credentials: PanelOperationHost["executor"]["credentials"], input: Input) => Promise<void>,
-) {
-  return async ({ executor: { owner, credentials } }: PanelOperationHost, { primaryKey }: PanelRecordTarget, input: Record<string, unknown>) => {
-    await mutate(await agentPolicyDefinition(owner, credentials, primaryKey), credentials, input as Input);
-    return {};
-  };
-}
-
 const createSessionInput = agentHostCreateSessionSchema.omit({ agentId: true });
 const createSessionResult = z.object({ sessionId: agentHostCreateSessionResponseSchema.shape.session.shape.id }).strict();
 const schema = (value: z.ZodTypeAny) => cachedZodToRuntimeJsonSchema(value, { effectStrategy: "input" });
 const targetIdentity = { from: "target" };
-const definitionRefresh = { objects: [targetIdentity], objectTypes: [AGENT_DEFINITION] };
 
 function definitionAction(id: string, label: string, input: z.ZodTypeAny, output: z.ZodTypeAny,
   extra: Pick<DeclaredOperation, "call" | "targetLabelCall" | "result" | "candidatePreview" | "doneKey" | "impact" | "availability">): DeclaredOperation {
@@ -195,11 +179,6 @@ async function admittedAgentLabel({ initiator }: PanelOperationHost, { primaryKe
   return assistantName(agent, initiator.credentials.locale);
 }
 
-const accessAction = (id: "grant" | "revoke" | "share", input: z.ZodTypeAny) =>
-  definitionAction(`agents.${id}`, id, input, emptyResultSchema, {
-    call: { name: id, refusalCode: "PRODUCT_WRITE_REFUSED" }, targetLabelCall: "definition", result: definitionRefresh,
-  });
-
 export const agentDefinitionOperationOwner: OperationOwner = {
   operations: [
     {
@@ -215,21 +194,15 @@ export const agentDefinitionOperationOwner: OperationOwner = {
       call: { name: "deleteDefinition", response: "ownerReceipt" }, targetLabelCall: "definition",
       doneKey: "panels.agentDefinition.deleted", impact: { call: "deleteDefinition" },
       availability: { kind: "owner", plan: "deleteDefinition" },
-      result: { ...definitionRefresh, removed: [targetIdentity] },
+      result: { objects: [targetIdentity], removed: [targetIdentity], objectTypes: [AGENT_DEFINITION] },
     }),
-    accessAction("grant", grantInput),
-    accessAction("revoke", policyInput),
-    accessAction("share", shareInput),
     definitionAction(CREATE_AGENT_SESSION, "createSession", createSessionInput, createSessionResult, {
       call: { name: "createPanelAgentSession", response: "ownerReceipt" }, targetLabelCall: "admittedAgent", candidatePreview: true,
       result: { created: { objectType: AGENT_SESSION, from: "data.sessionId" } },
     }),
   ],
   text: agentDefinitionOperationText,
-  inputSchemas: {
-    [saveId]: inputSchema, "agents.grant": grantInput, "agents.revoke": policyInput, "agents.share": shareInput,
-    [CREATE_AGENT_SESSION]: createSessionInput,
-  },
+  inputSchemas: { [saveId]: inputSchema, [CREATE_AGENT_SESSION]: createSessionInput },
   resultSchemas: { [saveId]: resultSchema, [CREATE_AGENT_SESSION]: createSessionResult },
   formHooks: {
     [saveId]: {
@@ -248,12 +221,6 @@ export const agentDefinitionOperationOwner: OperationOwner = {
       saveDefinition: (host, target, input, intentId) => saveDefinition(host, target!, input, intentId),
       deleteDefinition,
       createPanelAgentSession: (host, target, input, intentId) => createPanelAgentSession(host, target!, input, intentId, intentId),
-      grant: changeAgentAccess<z.infer<typeof grantInput>>((definition, credentials, { policyId, verb }) =>
-        replaceAgentLevel(definition, policyId, verbs[verb], credentials)),
-      revoke: changeAgentAccess<z.infer<typeof policyInput>>((definition, credentials, { policyId }) =>
-        replaceAgentLevel(definition, policyId, null, credentials)),
-      share: changeAgentAccess<z.infer<typeof shareInput>>((definition, credentials, { shared }) =>
-        setAgentDomainUse(definition, shared, credentials)),
     },
   },
 };

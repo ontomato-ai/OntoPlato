@@ -2,9 +2,6 @@ import { operationTextFor } from "../product-panels/owner-operation";
 
 export const agentDefinitionOperationLocales = {
   "ar": {
-    "panels.agentDefinition.grant": "منح الوصول إلى الوكيل",
-    "panels.agentDefinition.revoke": "إلغاء الوصول إلى الوكيل",
-    "panels.agentDefinition.share": "مشاركة الوكيل مع النطاق",
     "panels.agentDefinition.save": "حفظ الوكيل",
     "panels.agentDefinition.invalidSystemModelSelection": "اختيار نموذج وكيل النظام غير صالح",
     "panels.agentDefinition.systemModelSelectionOnly": "لا يمكن تغيير سوى اختيار النموذج",
@@ -18,9 +15,6 @@ export const agentDefinitionOperationLocales = {
     "panels.agentDefinition.deleted": "تم حذف الوكيل «{name}»",
   },
   "de": {
-    "panels.agentDefinition.grant": "Zugriff auf den Agenten gewähren",
-    "panels.agentDefinition.revoke": "Zugriff auf den Agenten entziehen",
-    "panels.agentDefinition.share": "Agenten in der Domäne freigeben",
     "panels.agentDefinition.save": "Agent speichern",
     "panels.agentDefinition.invalidSystemModelSelection": "Ungültige Modellauswahl für den Systemagenten",
     "panels.agentDefinition.systemModelSelectionOnly": "Nur die Modellauswahl kann geändert werden",
@@ -34,9 +28,6 @@ export const agentDefinitionOperationLocales = {
     "panels.agentDefinition.deleted": "Agent „{name}“ gelöscht",
   },
   "en": {
-    "panels.agentDefinition.grant": "Grant agent access",
-    "panels.agentDefinition.revoke": "Revoke agent access",
-    "panels.agentDefinition.share": "Share agent with domain",
     "panels.agentDefinition.save": "Save agent",
     "panels.agentDefinition.invalidSystemModelSelection": "Invalid system agent model selection",
     "panels.agentDefinition.systemModelSelectionOnly": "Only the model selection can be changed",
@@ -50,9 +41,6 @@ export const agentDefinitionOperationLocales = {
     "panels.agentDefinition.deleted": "Agent “{name}” deleted",
   },
   "fr": {
-    "panels.agentDefinition.grant": "Accorder l’accès à l’agent",
-    "panels.agentDefinition.revoke": "Révoquer l’accès à l’agent",
-    "panels.agentDefinition.share": "Partager l’agent avec le domaine",
     "panels.agentDefinition.save": "Enregistrer l’agent",
     "panels.agentDefinition.invalidSystemModelSelection": "La sélection du modèle de l’agent système est invalide",
     "panels.agentDefinition.systemModelSelectionOnly": "Seule la sélection du modèle peut être modifiée",
@@ -66,9 +54,6 @@ export const agentDefinitionOperationLocales = {
     "panels.agentDefinition.deleted": "Agent « {name} » supprimé",
   },
   "it": {
-    "panels.agentDefinition.grant": "Concedi accesso all’agente",
-    "panels.agentDefinition.revoke": "Revoca accesso all’agente",
-    "panels.agentDefinition.share": "Condividi l’agente con il dominio",
     "panels.agentDefinition.save": "Salva agente",
     "panels.agentDefinition.invalidSystemModelSelection": "Selezione del modello dell’agente di sistema non valida",
     "panels.agentDefinition.systemModelSelectionOnly": "È possibile modificare solo la selezione del modello",
@@ -82,9 +67,6 @@ export const agentDefinitionOperationLocales = {
     "panels.agentDefinition.deleted": "Agente «{name}» eliminato",
   },
   "ja": {
-    "panels.agentDefinition.grant": "エージェントへのアクセスを付与",
-    "panels.agentDefinition.revoke": "エージェントへのアクセスを取り消す",
-    "panels.agentDefinition.share": "エージェントをドメイン内で共有",
     "panels.agentDefinition.save": "エージェントを保存",
     "panels.agentDefinition.invalidSystemModelSelection": "システムエージェントのモデル選択が無効です",
     "panels.agentDefinition.systemModelSelectionOnly": "変更できるのはモデルの選択のみです",
@@ -98,9 +80,6 @@ export const agentDefinitionOperationLocales = {
     "panels.agentDefinition.deleted": "エージェント「{name}」を削除しました",
   },
   "zh-CN": {
-    "panels.agentDefinition.grant": "授予智能体权限",
-    "panels.agentDefinition.revoke": "撤销智能体权限",
-    "panels.agentDefinition.share": "与本域共享智能体",
     "panels.agentDefinition.save": "保存智能体",
     "panels.agentDefinition.invalidSystemModelSelection": "系统智能体的模型选择无效",
     "panels.agentDefinition.systemModelSelectionOnly": "只能修改模型选择",
@@ -114,9 +93,6 @@ export const agentDefinitionOperationLocales = {
     "panels.agentDefinition.deleted": "智能体「{name}」已删除",
   },
   "zh-TW": {
-    "panels.agentDefinition.grant": "授予智慧體權限",
-    "panels.agentDefinition.revoke": "撤銷智慧體權限",
-    "panels.agentDefinition.share": "與本網域共用智慧體",
     "panels.agentDefinition.save": "儲存智慧體",
     "panels.agentDefinition.invalidSystemModelSelection": "系統智慧體的模型選擇無效",
     "panels.agentDefinition.systemModelSelectionOnly": "只能修改模型選擇",

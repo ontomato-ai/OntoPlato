@@ -1,6 +1,6 @@
 import { sdkGenericPanelReadResultShapes as sdkResults } from "../panel-operations";
 import {
-  ADD_ORG_UNIT_MEMBER, ADD_ROLE_MEMBERS, DELETE_PERMISSION_ATTRIBUTE, PERMISSION_ATTRIBUTE, ADD_ROLE_POLICIES, ADD_USER_MEMBER, DELETE_ORG_GRANT,
+  ADD_ORG_UNIT_MEMBER, ADD_ROLE_MEMBERS, CHANGE_OBJECT_PERMISSION, DELETE_PERMISSION_ATTRIBUTE, PERMISSION_ATTRIBUTE, ADD_ROLE_POLICIES, ADD_USER_MEMBER, DELETE_ORG_GRANT,
   DELETE_ORG_POSITION, DELETE_ORG_UNIT, DELETE_PERMISSION_POLICY, DELETE_ROLE,
   GRANT_MEMBER_ACCESS, GRANT_POLICY_ENTRIES, INSPECT_MEMBER_ACCESS, INSPECT_POLICY_ACCESS,
   ISSUE_USER_API_KEY_BATCH, LIST_PENDING_POLICY_GRANTS, LIST_PENDING_POLICY_GRANTS_SUMMARY, ORG_GRANT,
@@ -21,8 +21,7 @@ const governancePageQuery = {
 const effectiveAccessCountOutputs = {
   entryCount: { kind: "scalar", type: "number" },
   systemInterfaceCount: { kind: "scalar", type: "number" },
-  productObjectCount: { kind: "scalar", type: "number" },
-  capabilityObjectCount: { kind: "scalar", type: "number" },
+  objectCount: { kind: "scalar", type: "number" },
   businessDataCount: { kind: "scalar", type: "number" },
   workflowStepCount: { kind: "scalar", type: "number" },
   totalCount: { kind: "scalar", type: "number" },
@@ -102,7 +101,6 @@ export const governanceTypes: Readonly<Record<string, OwnerObjectDeclaration>> =
       objectGrantCandidates: {
         source: "object", parameterMode: "fixed",
         params: { field: "objectGrantField", values: "panelFormValues", keyword: "keyword" },
-        requiredParams: ["field"],
         result: sdkResults.panelOptionList,
       },
       dataClassCandidates: {
@@ -115,7 +113,7 @@ export const governanceTypes: Readonly<Record<string, OwnerObjectDeclaration>> =
       `${PERMISSION_POLICY}.save`, DELETE_PERMISSION_POLICY,
       PREVIEW_POLICY_ENTRY_GRANT, GRANT_POLICY_ENTRIES, REVOKE_POLICY_ENTRIES, PREVIEW_POLICY_ENTRY_REVOKE,
       LIST_PENDING_POLICY_GRANTS, LIST_PENDING_POLICY_GRANTS_SUMMARY, RESOLVE_PENDING_POLICY_GRANT,
-      INSPECT_POLICY_ACCESS,
+      CHANGE_OBJECT_PERMISSION, INSPECT_POLICY_ACCESS,
     ],
   },
   [ORG_UNIT]: {

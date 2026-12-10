@@ -14,6 +14,10 @@ import { mountPanel, panelAddress, usePanelBack, usePanelContext, usePanelOutput
 /** The capability map's type mode, opened at the platform's SDK component class. */
 const CAPABILITY_MAP = "/ontology/assets/capability-map";
 const COMPONENT_CLASS = "platform:SDKComponent";
+const DETAIL_TABS = [
+  { key: "overview", label: "tab.overview" },
+  { key: "permissions", label: "tab.permissions" },
+];
 
 /** Locate the nearest scrollable ancestor of the panel root, falling back to the document scrolling element. */
 function findScrollContainer(start) {
@@ -49,6 +53,10 @@ await mountPanel({
 
     const selected = computed(() => instance.state.values.value.selected ?? null);
     const selectedKey = computed(() => selected.value?.primaryKey ?? "");
+    const activeTab = computed({
+      get: () => (instance.state.values.value.activeTab === "permissions" ? "permissions" : "overview"),
+      set: (value) => instance.state.set("activeTab", value === "permissions" ? "permissions" : "overview"),
+    });
 
     // Read-only readiness signals from ObjectHeader; detail sections mount once the selected component resolves.
     const headerStatus = usePanelOutput("header", "status");
@@ -130,6 +138,8 @@ await mountPanel({
       search,
       countText,
       selectedKey,
+      detailTabs: DETAIL_TABS,
+      activeTab,
       recordStatus,
       recordReady,
       missingDescription,

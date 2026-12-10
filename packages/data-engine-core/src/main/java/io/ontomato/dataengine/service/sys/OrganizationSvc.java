@@ -104,6 +104,9 @@ public interface OrganizationSvc {
     Map<String, Map<OrganizationScope, List<String>>> memberCodes(Collection<String> userIds, Set<OrganizationScope> scopes, String domainId);
     List<String> codesFromRoots(Collection<String> roots, OrganizationScope scope, String domainId);
 
+    /** Active domain users holding each requested role via organization or position role grants. */
+    Map<String, Set<String>> roleUsersFromOrganizationGrants(String domainId, Set<String> roleIds);
+
     OrganizationSnapshot getSnapshot(String domainId);
 
     /**

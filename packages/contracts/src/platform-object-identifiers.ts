@@ -173,6 +173,7 @@ export const LIST_PENDING_POLICY_GRANTS = "permissionPolicies.listPending";
 /** Pending grants across the domain, grouped by policy: the policy list page's header entry. */
 export const LIST_PENDING_POLICY_GRANTS_SUMMARY = "permissionPolicies.listPendingSummary";
 export const RESOLVE_PENDING_POLICY_GRANT = "permissionPolicies.resolvePending";
+export const CHANGE_OBJECT_PERMISSION = "permissionPolicies.changeObjectPermission";
 export const INSPECT_POLICY_ACCESS = "permissionPolicies.inspectAccess";
 export const DELETE_ORG_UNIT = "orgUnits.delete";
 export const ADD_ORG_UNIT_MEMBER = "orgUnits.addMember";

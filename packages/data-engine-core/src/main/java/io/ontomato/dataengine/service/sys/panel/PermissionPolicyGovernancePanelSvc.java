@@ -45,6 +45,8 @@ import io.ontomato.dataengine.service.authorization.AuthorizationTypes.ObjectGra
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
 import io.ontomato.dataengine.service.authorization.DomainMemberPolicy;
 import io.ontomato.dataengine.service.authorization.ManagementOperations;
+import io.ontomato.dataengine.service.authorization.ObjectPermissionService;
+import io.ontomato.dataengine.service.authorization.ObjectPermissionVocabulary;
 import io.ontomato.dataengine.service.authorization.PolicyTypeLabels;
 import io.ontomato.dataengine.service.authorization.PolicyTypes;
 import io.ontomato.dataengine.service.sys.PostSvc;
@@ -104,6 +106,7 @@ public class PermissionPolicyGovernancePanelSvc {
     private final WorkflowStepGrantDao workflowStepGrantDao;
     private final ActionDao actionDao;
     private final MemberPermissionPolicyDirectory policyDirectory;
+    private final ObjectPermissionService objectPermissionService;
 
     public JSONObject options(String domainId, GovernancePanelCopy copy) {
         List<SysPost> policies = domainPolicies(domainId);
@@ -328,11 +331,7 @@ public class PermissionPolicyGovernancePanelSvc {
         if (existing != null) {
             Set<String> roleIds = policyRoleIds(domainId, existing.getId());
             values.put("usageRoleCount", roleIds.size());
-            values.put("usageUserCount", roleIds.isEmpty() ? 0 : roleUserDao
-                    .queryList(CSysRoleUserRlt.builder().roleIds(roleIds).build()).stream()
-                    .map(SysRoleUserRlt::getUserId)
-                    .collect(Collectors.toSet())
-                    .size());
+            values.put("usageUserCount", countAffectedUsers(domainId, roleIds));
             JSONArray usageRoles = new JSONArray();
             Map<String, SysRole> rolesById = policyRolesById(domainId, roleIds);
             for (String roleId : roleIds) {
@@ -360,11 +359,7 @@ public class PermissionPolicyGovernancePanelSvc {
         String domainId = actor.getDomainId();
         SysPost existing = requirePolicy(domainId, policyId, copy);
         Set<String> roleIds = policyRoleIds(domainId, existing.getId());
-        int userCount = roleIds.isEmpty() ? 0 : roleUserDao
-                .queryList(CSysRoleUserRlt.builder().roleIds(roleIds).build()).stream()
-                .map(SysRoleUserRlt::getUserId)
-                .collect(Collectors.toSet())
-                .size();
+        int userCount = countAffectedUsers(domainId, roleIds);
         JSONArray roles = new JSONArray();
         Map<String, SysRole> rolesById = policyRolesById(domainId, roleIds);
         for (String roleId : roleIds) {
@@ -377,6 +372,17 @@ public class PermissionPolicyGovernancePanelSvc {
                 "roles", roles,
                 "kindLabels", PermissionPolicyGrantVocabulary.kindLabels(copy),
                 "verbLabels", PermissionPolicyGrantVocabulary.verbLabels(copy));
+    }
+
+    private int countAffectedUsers(String domainId, Set<String> roleIds) {
+        if (roleIds.isEmpty()) return 0;
+        if (objectPermissionService != null) {
+            return objectPermissionService.countPolicyAffectedUsers(domainId, roleIds);
+        }
+        return roleUserDao.queryList(CSysRoleUserRlt.builder().roleIds(roleIds).build()).stream()
+                .map(SysRoleUserRlt::getUserId)
+                .collect(Collectors.toSet())
+                .size();
     }
 
     public JSONObject objectGrantCandidates(
@@ -417,12 +423,19 @@ public class PermissionPolicyGovernancePanelSvc {
             String id = item.getString("id");
             String label = item.getString("label");
             String description = item.getString("description");
+            String kind = item.getString("kind");
+            String kindLabel = item.getString("kindLabel");
+            String field = item.getString("field");
             if (!needle.isEmpty()
                     && !id.toLowerCase(Locale.ROOT).contains(needle)
                     && !label.toLowerCase(Locale.ROOT).contains(needle)
-                    && (description == null || !description.toLowerCase(Locale.ROOT).contains(needle))) continue;
+                    && (description == null || !description.toLowerCase(Locale.ROOT).contains(needle))
+                    && (kindLabel == null || !kindLabel.toLowerCase(Locale.ROOT).contains(needle))) continue;
             JSONObject option = JSONObject.of("primaryKey", id, "value", id, "label", label);
             if (description != null) option.put("description", description);
+            if (kind != null) option.put("kind", kind);
+            if (kindLabel != null) option.put("kindLabel", kindLabel);
+            if (field != null) option.put("field", field);
             options.add(option);
         }
         return JSONObject.of("options", options, "total", options.size());
@@ -457,7 +470,7 @@ public class PermissionPolicyGovernancePanelSvc {
 
         AuthorizationService.SubjectContext ctx = null;
         Map<String, ManagementOperations.Access> managementGroups = null;
-        List<ObjectGrant> objectGrants = null;
+        PermissionPolicyObjectForm.ObjectGrantChanges objectGrantChanges = null;
         List<PermissionPolicyDataForm.RuleChange> rules = List.of();
 
         if (patch.containsKey(PermissionPolicyObjectForm.MANAGEMENT_GROUPS_FIELD)) {
@@ -479,7 +492,7 @@ public class PermissionPolicyGovernancePanelSvc {
             ctx = ctx == null ? subjectContext(actor) : ctx;
             List<ObjectGrant> currentGrants = authorizationPolicies.listObjectGrants(ctx, id);
             Map<Verb, String> restrictions = authorizationPolicies.objectGrantRestrictions(ctx, id);
-            objectGrants = objectForm.mergeObjectGrantChanges(domainId, id, currentGrants, restrictions, patch, errors, copy);
+            objectGrantChanges = objectForm.diffObjectGrantChanges(domainId, id, currentGrants, restrictions, patch, errors, copy);
         }
 
         if (patch.containsKey("dataPermissions")) {
@@ -502,8 +515,8 @@ public class PermissionPolicyGovernancePanelSvc {
         if (managementGroups != null) {
             authorizationPolicies.replaceManagementGroups(ctx, id, managementGroups);
         }
-        if (objectGrants != null) {
-            authorizationPolicies.replaceObjectGrants(ctx, id, objectGrants);
+        if (objectGrantChanges != null && !objectGrantChanges.isEmpty()) {
+            authorizationPolicies.applyObjectGrantChanges(ctx, id, objectGrantChanges.toRemove(), objectGrantChanges.toAdd());
         }
         dataForm.save(domainId, rules, copy);
         return JSONObject.of("id", id);
@@ -676,6 +689,9 @@ public class PermissionPolicyGovernancePanelSvc {
             item.put("actionId", grant.actionId());
             item.put("actionName", actionNames.getOrDefault(grant.actionId(), grant.actionId()));
             item.put("scopeKind", grant.scope() == null ? "all" : grant.scope().kind().name());
+            item.put("scopeLabel", grant.scope() == null
+                    ? ObjectPermissionVocabulary.scopeKindLabel(io.ontomato.dataengine.bean.workflow.GrantScope.Kind.all, copy)
+                    : ObjectPermissionVocabulary.scopeLabel(grant.scope(), copy));
             item.put("sourceLabel", copy.get("policy.workflowStep.source"));
             result.add(item);
         }

@@ -11,6 +11,7 @@ const CATALOG_PATH = "/ontology/assets/metrics";
 const TABS = [
   { key: "definition", label: "metricViews.tabDefinition" },
   { key: "code", label: "metricViews.tabCode" },
+  { key: "permissions", label: "metricViews.tabPermissions" },
 ];
 
 function serializeFiles(files) {

@@ -31,6 +31,7 @@ import { deletePublishedApplicationOperation } from "./application-delete-operat
 import { declaredServerOperation } from "./declared-operation-executor";
 import { operationTextFor, type BoundOperation, type OperationOwner } from "./owner-operation";
 import { governanceCompositeReads } from "../governance/composite-operation-reads";
+import { governanceCompositeWrites } from "../governance/object-permission-reads";
 import { opsDiagnosisServerOperations } from "../ops-diagnosis/panel-operations";
 import { builderProjectOperationOwner } from "../app-builder/project-operations";
 import { dashboardOperationOwner } from "../dashboard/panel-operations";
@@ -254,7 +255,11 @@ export type PanelServerOperation = PanelWriteServerOperation | PanelReadServerOp
 const operationOwners: OperationOwner[] = [
   agentSessionOperationOwner,
   agentDefinitionOperationOwner,
-  { operations: ownerOperationCatalog.operations, text: operationTextFor(ownerOperationCatalog.locales) },
+  {
+    operations: ownerOperationCatalog.operations,
+    text: operationTextFor(ownerOperationCatalog.locales),
+    calls: { labels: {}, writes: governanceCompositeWrites },
+  },
   platformHomeOperationOwner,
   builderProjectOperationOwner,
   dashboardOperationOwner,

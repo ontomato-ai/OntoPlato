@@ -32,6 +32,20 @@ public final class GovernanceOperationDeclarations {
     private static final Owner POSITION = new Owner("OrgPosition", "orgPosition", "org-positions", "ORG_POSITION");
     private static final Owner GRANT = new Owner("OrgGrant", "orgGrant", "org-grants", "ORG_GRANT");
     private static final List<String> POLICY_DEPENDENTS = types(POLICY, ROLE, MEMBER);
+    private static final List<String> OBJECT_PERMISSION_DEPENDENTS = List.of(
+            "platform:PermissionPolicy",
+            "platform:Role",
+            "platform:User",
+            "platform:ProductPanel",
+            "platform:ProductProjection",
+            "platform:SDKComponent",
+            "platform:AgentDefinition",
+            "platform:MetricView",
+            "platform:Function",
+            "platform:Action",
+            "platform:Workflow",
+            "platform:Trigger",
+            "platform:Application");
     private static final List<String> ATTRIBUTE_DEPENDENTS = types(ATTRIBUTE, POLICY, MEMBER);
 
     private GovernanceOperationDeclarations() {}
@@ -150,6 +164,12 @@ public final class GovernanceOperationDeclarations {
                                 "listPendingGrants").fluentPut("dataSchema", pendingSummary())),
                 policyWrite(POLICY, "permissionPolicies.resolvePending", target("policy"), pendingResolutions(),
                         schema(of("policyId", ID, "resolvedCount", COUNT), "policyId", "resolvedCount"), "pending:resolve", TARGET_ID),
+                action(POLICY, "permissionPolicies.changeObjectPermission", NO_TARGET, AuthorizationPolicies.CHANGE,
+                        changeObjectPermissionInput(), changeObjectPermissionResult())
+                        .fluentPut("call", of("name", "permissionPolicies.changeObjectPermission",
+                                "refusalCode", "OBJECT_PERMISSION_CHANGE_REFUSED"))
+                        .fluentPut("result", result(OBJECT_PERMISSION_DEPENDENTS, identity("data.policyId", POLICY))
+                                .fluentPut("fields", List.of("kind", "id", "policyId", "action", "changed"))),
                 special(POLICY, "permissionPolicies.inspectAccess", "policy", AuthorizationPolicies.READ, inspectAccess(true),
                         "Java authorization owns the selected policy's entry roots, workflow action references and effective-access decisions; Workbench owns object-detail mappings, panel dependencies, product catalog labels and distribution facts used to construct and present the decision."));
     }

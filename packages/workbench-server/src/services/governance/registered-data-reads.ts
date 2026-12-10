@@ -16,8 +16,8 @@ async function effectiveAccessCall({ selection, params, owner, credentials, cach
     type: selection.typeId, name: selection.method,
     parameters: withPrimaryKey(selection, {
       ...(category && { category }),
-      workbenchCatalog: await cache.read("governance-workbench-catalog",
-        () => loadPolicyWorkbenchCatalog(owner.domainId, credentials.locale)),
+      workbenchCatalog: await cache.read("governance-workbench-catalog-distribution",
+        () => loadPolicyWorkbenchCatalog(owner.domainId, credentials.locale, true)),
     }),
   };
 }
@@ -42,6 +42,13 @@ export const governanceDataReadRegistrations: RegisteredDataReadRegistration[] =
   defaultReadRegistration(ORG_UNIT, "positions"),
   defaultReadRegistration(USER, "query"),
   customJavaRead(USER, "effectiveAccess", effectiveAccessCall),
+  customJavaRead(USER, "effectiveAccessCounts", async ({ selection, owner, credentials, cache }) => ({
+    type: USER, name: "effectiveAccessCounts",
+    parameters: withPrimaryKey(selection, {
+      workbenchCatalog: await cache.read("governance-workbench-catalog-distribution",
+        () => loadPolicyWorkbenchCatalog(owner.domainId, credentials.locale, true)),
+    }),
+  })),
   customJavaRead(ROLE, "effectiveAccess", effectiveAccessCall),
   defaultReadRegistration(ROLE, "options"),
   defaultReadRegistration(ROLE, "resolve"),

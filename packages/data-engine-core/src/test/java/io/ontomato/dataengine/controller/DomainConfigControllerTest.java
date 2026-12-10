@@ -163,7 +163,7 @@ class DomainConfigControllerTest {
         var tables = (ObjectNode) bundle.path("tables");
         tables.withArray("sys_post").addObject().put("id", "policy").put("domain_id", "source").put("post_type", 3);
         var grant = tables.withArray("object_policy_grant").addObject().put("domain_id", "source").put("policy_id", "policy")
-                .put("target_kind", "METRIC").put("target_key", "removed-metric").put("verb", "VIEW").putNull("scope");
+                .put("target_kind", "METRIC").put("target_key", "removed-metric").put("verb", "USE").putNull("scope");
         try (var sa = mockStatic(StpUtil.class)) {
             sa.when(StpUtil::getTokenValue).thenReturn("session");
             mvc.perform(post("/domain-config/preflight").contentType(MediaType.APPLICATION_JSON)

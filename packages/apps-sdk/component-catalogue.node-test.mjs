@@ -106,6 +106,7 @@ const DECLARED_DATA = {
   ObjectTree: { files: ["panelRecordList", "panelRecordQuery"], rows: ["panelRecordList", "panelRecordQuery"] },
   ObjectTextReader: { sources: ["panelRecordList"], page: ["panelRecordQuery"], record: ["panelRecord"] },
   AnnotatedCode: { content: ["platform:Action/AnnotatedCode"] },
+  ObjectPermissions: { detail: ["platform:PermissionPolicy/ObjectPermissions"] },
 };
 
 test("the built SDK's components.json is the catalogue its contract declares", (t) => {
@@ -837,7 +838,7 @@ test("the built SDK's components.json is the catalogue its contract declares", (
     for (const included of [
       "ObjectList", "ObjectForm", "ConversationEntry", "AgentChat", "AgentArtifactPreview", "AgentPicker",
       "AppPreview", "PageHeader", "MarkdownView", "TestcaseWorkbench", "ScheduledTaskSummaryList",
-      "EffectivePermissionsView", "ProductAssetGraph", "OntologyTypeGraph", "ModelingGraphEditor",
+      "EffectivePermissionsView", "ObjectPermissions", "ProductAssetGraph", "OntologyTypeGraph", "ModelingGraphEditor",
     ]) {
       const entry = catalogue.components.find((c) => c.componentId === included);
       assert.equal(entry?.panelUsable, true, `${included} must publish panelUsable === true`);
