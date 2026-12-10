@@ -1309,6 +1309,29 @@ describe("governance-role-detail built-in panel component", () => {
     expect(navigateMock).toHaveBeenCalledTimes(1);
   }, 20_000);
 
+  it("leaves the deleted role when the batch item that removed it succeeded", async () => {
+    const removedRole = { objectType: ROLE, primaryKey: "role-custom" };
+    const { element, navigateMock } = await mountRoleDetailPanel({
+      deleteAnswer: (intentId) => ({
+        decision: "confirm",
+        response: {
+          kind: "dispatched",
+          intentId,
+          outcome: {
+            kind: "batch",
+            items: [{
+              target: removedRole,
+              outcome: { kind: "success", data: {}, affected: { objects: [removedRole], objectTypes: [ROLE], removed: [removedRole] } },
+            }],
+            affected: { objects: [removedRole], objectTypes: [ROLE], removed: [removedRole] },
+          },
+        },
+      }),
+    });
+    await clickDetailDelete(element);
+    await vi.waitFor(() => expect(navigateMock).toHaveBeenCalledWith("/permissions/roles"));
+  }, 20_000);
+
   it("leaves the deleted role after an agent's delete is confirmed in the conversation", async () => {
     const { element, mounted, navigateMock } = await mountRoleDetailPanel({
       deleteAnswer: (intentId) => deleted(intentId, "role-custom"),
@@ -1330,7 +1353,38 @@ describe("governance-role-detail built-in panel component", () => {
   }, 20_000);
 
   it("stays on the role when its delete is cancelled, refused, fails or removes another role", async () => {
+    const removedRole = { objectType: ROLE, primaryKey: "role-custom" };
     const answers: Array<(intentId: string) => RoleDeleteAnswer> = [
+      // A failure may still report what it changed (a partial save): only a success leaves.
+      (intentId) => ({
+        decision: "confirm",
+        response: {
+          kind: "dispatched",
+          intentId,
+          outcome: {
+            kind: "failure",
+            code: "ROLE_DELETE_FAILED",
+            message: "删除失败",
+            affected: { objects: [removedRole], objectTypes: [ROLE], removed: [removedRole] },
+          },
+        },
+      }),
+      // Only the item that removed this role vouches for it, not another item's success or the batch's summary.
+      (intentId) => ({
+        decision: "confirm",
+        response: {
+          kind: "dispatched",
+          intentId,
+          outcome: {
+            kind: "batch",
+            items: [
+              { target: { objectType: ROLE, primaryKey: "role-other" }, outcome: { kind: "success", data: {} } },
+              { target: removedRole, outcome: { kind: "failure", code: "ROLE_DELETE_FAILED", message: "删除失败" } },
+            ],
+            affected: { objects: [removedRole], objectTypes: [ROLE], removed: [removedRole] },
+          },
+        },
+      }),
       () => ({ decision: "cancel" }),
       (intentId) => ({
         decision: "confirm",
@@ -1352,7 +1406,6 @@ describe("governance-role-detail built-in panel component", () => {
         await flushPromises();
         await Vue.nextTick();
         expect(navigateMock).not.toHaveBeenCalled();
-        expect(mounted.instance.state.values.value.selected).toEqual({ className: ROLE, primaryKey: "role-custom" });
       } finally {
         mounted.dispose();
         document.body.innerHTML = "";
@@ -1375,6 +1428,22 @@ describe("governance-role-detail built-in panel component", () => {
     expect(moved.navigateMock).not.toHaveBeenCalled();
     expect(moved.mounted.instance.state.values.value.selected).toEqual({ className: ROLE, primaryKey: "role-next" });
     moved.mounted.dispose();
+    document.body.innerHTML = "";
+
+    // Cleared by hand while the delete ran: an empty field is not the one this delete let go of.
+    release = undefined;
+    const cleared = await mountRoleDetailPanel({
+      deleteAnswer: () => new Promise<RoleDeleteAnswer>((resolve) => { release = resolve; }),
+    });
+    await clickDetailDelete(cleared.element);
+    await vi.waitFor(() => expect(release).toBeDefined());
+    cleared.mounted.instance.state.set("selected", null);
+    await Vue.nextTick();
+    release!(deleted("00000000-0000-4000-8000-000000000001", "role-custom"));
+    await flushPromises();
+    await Vue.nextTick();
+    expect(cleared.navigateMock).not.toHaveBeenCalled();
+    cleared.mounted.dispose();
     document.body.innerHTML = "";
 
     release = undefined;

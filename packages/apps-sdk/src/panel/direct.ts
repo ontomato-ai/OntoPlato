@@ -1,9 +1,9 @@
 import type { PageComposerRequest } from "@ontomato/agent-shell-ui";
-import { computed, effectScope, nextTick, onScopeDispose, ref, shallowReactive, shallowRef, watch, type Component, type ComputedRef, type EffectScope, type Ref } from "vue";
+import { computed, effectScope, onScopeDispose, ref, shallowReactive, shallowRef, watch, type Component, type ComputedRef, type EffectScope, type Ref } from "vue";
 import { ElMessage } from "element-plus/es/components/message/index";
 import { documentVisible, onDocumentVisibility } from "@ontomato/foundation-ui/visibility";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
-import type { PanelManifest, PanelMemberPath } from "@ontomato/contracts/panel-manifest";
+import type { PanelManifest, PanelMemberPath, PanelObjectIdentity } from "@ontomato/contracts/panel-manifest";
 import { OBJECT_TYPE, PRODUCT_PANEL, PRODUCT_PROJECTION } from "@ontomato/contracts/platform-object-types";
 import type { AppMenuGroup, DirectPanelRun } from "@ontomato/platform-shell";
 import { panelOperationAffectedSchema, type PanelCompletedOperation } from "@ontomato/contracts/panel-operations";
@@ -487,32 +487,45 @@ export function createDirectPanelInstance(direct: PanelManifest, options: Direct
       });
     });
   /** The fields holding what the page is about, each with the field holding where the page leaves for once it is removed. */
-  const leaving = Object.entries(direct.state).flatMap(([name, field]) =>
-    field.leaveWhenRemoved === undefined ? [] : [{ name, to: field.leaveWhenRemoved }]);
+  const leaving = new Map(Object.entries(direct.state).flatMap(([name, field]) =>
+    field.leaveWhenRemoved === undefined ? [] : [[name, field.leaveWhenRemoved] as const]));
+  const sameObject = (object: PanelObjectRef, { objectType, primaryKey }: PanelObjectIdentity) =>
+    object.className === objectType && object.primaryKey === primaryKey;
   /**
-   * Every write this instance runs is confirmed and dispatched here, a person's or an agent's: when its owner reports
-   * removed the object a declared field held as the write started, the page leaves for the address that field declares.
-   * A refusal, a failure or a cancel removes nothing; a receipt arriving after the page closed, went out of view or moved
-   * on to another object leaves nothing either. The host has by then let the removed object go (the field is cleared).
+   * The writes this instance is confirming now, each with the declared fields the host's refresh let go of while it ran:
+   * the host reports a dispatched write's changes before handing back its receipt, so a field emptied there held, until
+   * then, what the write removed.
+   */
+  const confirming = new Set<Map<string, PanelObjectRef>>();
+  /**
+   * Every write this instance runs is confirmed and dispatched here, a person's or an agent's. When its receipt is a
+   * success whose owner reports removed what a declared field held until this write's changes let it go, the page leaves
+   * for the address that field declares; a batch counts only the items that succeeded. A cancel, refusal or failure
+   * (even one reporting changes), a field emptied or chosen anew by anything else, and a page closed or out of view
+   * leave nothing. The receipt is the caller's either way; a navigation that fails is said by the host as any is.
    */
   const confirmOperation: PanelInstanceOptions["confirmOperation"] = async (preparation, hooks) => {
-    const held = leaving.flatMap(({ name, to }) => {
-      const object = stateObject(instance.state.values.value[name]);
-      return object ? [{ name, to, object }] : [];
-    });
-    const answer = await (hooks ? options.confirmOperation(preparation, hooks) : options.confirmOperation(preparation));
+    const cleared = new Map<string, PanelObjectRef>();
+    confirming.add(cleared);
+    let answer: Awaited<ReturnType<PanelInstanceOptions["confirmOperation"]>>;
+    try {
+      answer = await (hooks ? options.confirmOperation(preparation, hooks) : options.confirmOperation(preparation));
+    } finally {
+      confirming.delete(cleared);
+    }
+    if (!cleared.size || instance.isDisposed() || !active) return answer;
     const outcome = answer.decision === "confirm" && answer.response.kind === "dispatched" ? answer.response.outcome : undefined;
-    const removed = outcome && "affected" in outcome ? outcome.affected?.removed ?? [] : [];
-    if (!removed.length || instance.isDisposed() || !active) return answer;
-    const same = (a: PanelObjectRef, b: PanelObjectRef) => a.className === b.className && a.primaryKey === b.primaryKey;
-    const left = held.find(({ name, object }) => {
-      const now = stateObject(instance.state.values.value[name]);
-      return removed.some(({ objectType, primaryKey }) => same({ className: objectType, primaryKey }, object))
-        && (now === null || same(now, object));
-    });
-    const address = left && instance.state.values.value[left.to];
-    // After the cleared field has reached the page's address, so the step taken is from the detail it left.
-    if (typeof address === "string" && address) void nextTick(() => options.navigate(address)).catch(() => undefined);
+    const removed = outcome?.kind === "success" ? outcome.affected?.removed ?? []
+      : outcome?.kind === "batch" ? outcome.items.flatMap(({ outcome: item }) => item.kind === "success" ? item.affected?.removed ?? [] : [])
+        : [];
+    for (const [name, object] of cleared) {
+      const values = instance.state.values.value;
+      const address = values[leaving.get(name)!];
+      if (values[name] !== null && values[name] !== undefined) continue;
+      if (!removed.some((identity) => sameObject(object, identity)) || typeof address !== "string" || !address) continue;
+      void options.navigate(address);
+      break;
+    }
     return answer;
   };
   const instance = createPanelInstance(direct, {
@@ -1243,7 +1256,16 @@ export function createDirectPanelInstance(direct: PanelManifest, options: Direct
     refresh(affected: PanelOperationAffected, operation?: PanelCompletedOperation) {
       if (operation) instance.operationCompleted({ operation, affected });
       // What the write removed is let go of first, so nothing below reads it again.
-      if (affected.removed) instance.letGo(affected.removed);
+      if (affected.removed) {
+        const removed = affected.removed;
+        for (const cleared of confirming) {
+          for (const name of leaving.keys()) {
+            const held = stateObject(instance.state.values.value[name]);
+            if (held && removed.some((identity) => sameObject(held, identity))) cleared.set(name, held);
+          }
+        }
+        instance.letGo(removed);
+      }
       const affectedTypes = new Set<string>([
         ...affected.objectTypes,
         ...affected.objects.map((changed) => changed.objectType),

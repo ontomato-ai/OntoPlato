@@ -55,7 +55,10 @@ function buildExpandedPanel(panelSource: { manifest: { state: Record<string, unk
     const typed = def as { id: string; name?: string; description?: string };
     const { projection, placement } = panelCheck.expandPanelAuthoringMember(member, def as never, {
       state: state as never,
-      components: sdkComponents as never,
+      // The built catalogue declares OperationButton's `operation` config, from which expansion names the local operation.
+      components: sdkComponents.map((component) => component.componentId === "OperationButton"
+        ? { ...component, config: [{ name: "operation", type: "string", required: true, description: "Operation local name" }] }
+        : component) as never,
       typeTable: { objectTypes: typeEntries } as never,
     });
     projections.set(typed.id, {

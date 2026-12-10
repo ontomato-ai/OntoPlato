@@ -113,7 +113,6 @@
         "target": "selected",
         "operation": "users.remove",
         "config": {
-          "operation": "remove",
           "type": "danger",
           "text": true,
           "icon": "trash"
