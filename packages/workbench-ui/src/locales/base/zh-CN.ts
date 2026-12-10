@@ -557,6 +557,7 @@ export default {
     "attachImages": "添加图片",
     "attachUnavailable": "当前智能体用不上文件和图片：它没有对话工作区，模型也看不了图片",
     "attachImageAsFile": "当前模型看不了图片，已作为文件交给智能体",
+    "attachPastedImageName": "粘贴图片-{time}",
     "attachRemove": "移除",
     "attachUploading": "正在上传",
     "attachFailed": "上传失败",

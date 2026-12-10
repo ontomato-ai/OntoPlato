@@ -5,6 +5,7 @@ import { fileName, formatSize } from "../artifacts";
 import { artifactReferenceKey, openArtifactForReference } from "../artifact-trail";
 import { shellContextKey } from "../context";
 import { artifactIcon } from "../icons";
+import { renderImageThumbnail } from "../image-thumbnail";
 import type { SentAttachment } from "../view";
 
 /**
@@ -21,7 +22,13 @@ watch(() => props.files, (files) => {
   for (const { artifact } of files) {
     if (!isUserAttachmentImage(artifact.mediaType) || artifact.path in thumbnails) continue;
     thumbnails[artifact.path] = "";
-    void shell.readArtifact(artifact).then((blob) => { thumbnails[artifact.path] = URL.createObjectURL(blob); });
+    void shell.readArtifact(artifact).then(async (blob) => {
+      try {
+        thumbnails[artifact.path] = URL.createObjectURL(await renderImageThumbnail(blob, 96));
+      } catch {
+        delete thumbnails[artifact.path];
+      }
+    });
   }
 }, { immediate: true });
 onBeforeUnmount(() => Object.values(thumbnails).forEach((url) => url && URL.revokeObjectURL(url)));

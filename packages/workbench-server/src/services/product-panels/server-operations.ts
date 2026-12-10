@@ -21,7 +21,7 @@ import type { OntologyElementRef } from "@ontomato/contracts/product-panels";
 import { dataAdaptersServerOperations } from "../admin/data-adapters-panel";
 import { modelSettingsServerOperations } from "../admin/model-settings-panel";
 import { externalMcpServerOperations } from "../mcp/external-mcp-panel";
-import { feedbackExportOperation } from "../admin/feedback-panel-reads";
+import { feedbackExportOwner } from "../admin/feedback-export-operation";
 import { m6ServerOperations } from "../action/panel-operations";
 import { agentDefinitionOperations } from "./agent-definition-operations";
 import { m5ServerOperations } from "../metric-function/panel-operations";
@@ -36,7 +36,7 @@ import { operationTextFor, type BoundOperation, type OperationOwner } from "./ow
 import { governanceCompositeReads } from "../governance/composite-operation-reads";
 import { opsDiagnosisServerOperations } from "../ops-diagnosis/panel-operations";
 import { applicationBuilderServerOperations } from "../app-builder/application-panel-operations";
-import { dashboardServerOperations } from "../dashboard/panel-operations";
+import { dashboardOperationOwner } from "../dashboard/panel-operations";
 import { skillExportOperation, skillServerOperations } from "../skills/panel-operations";
 import { productCatalogServerOperations } from "./catalog-operations";
 import { HttpError } from "../../utils/errors";
@@ -254,7 +254,9 @@ export type PanelServerOperation = PanelWriteServerOperation | PanelReadServerOp
 const operationOwners: OperationOwner[] = [
   { operations: ownerOperationCatalog.operations, text: operationTextFor(ownerOperationCatalog.locales) },
   favoriteOperationOwner,
+  dashboardOperationOwner,
   objectDetailOperationOwner,
+  feedbackExportOwner,
 ];
 
 const registrations: readonly PanelServerOperation[] = [
@@ -266,14 +268,12 @@ const registrations: readonly PanelServerOperation[] = [
   ...m5ServerOperations,
   ...m6ServerOperations,
   ...skillServerOperations,
-  feedbackExportOperation,
   skillExportOperation,
   ...ontologyModelServerOperations,
   ...agentSessionServerOperations,
   ...productCatalogServerOperations,
   ...operationOwners.flatMap(owner => owner.operations.map(operation => declaredServerOperation(operation, owner, governanceCompositeReads))),
   ...opsDiagnosisServerOperations,
-  ...dashboardServerOperations,
   ...applicationBuilderServerOperations,
 ];
 const jsonSchema = (schema: z.ZodTypeAny) => cachedZodToJsonSchema(schema, { effectStrategy: "input" });

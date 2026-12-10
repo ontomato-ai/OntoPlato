@@ -18,7 +18,6 @@ import {
 } from "@ontomato/contracts/platform-object-types";
 import { CHART_SOURCE_IN_USE } from "@ontomato/contracts/product-panels";
 import { overrideContentPaths } from "../../../content/layout";
-import { en } from "../../../i18n/locales/en";
 import { HttpError } from "../../../utils/errors";
 import type { PanelOperationHost, PanelWriteServerOperation } from "../../product-panels/server-operations";
 
@@ -75,7 +74,6 @@ vi.mock("../validation", () => ({
 
 import { installDashboardChartProjectionReferences } from "../projection-references";
 import { createDashboardCardOwnerReadAdapter, createDashboardReadAdapter } from "../panel-reads";
-import { dashboardServerOperations } from "../panel-operations";
 
 let panelServerOperationLabel: typeof import("../../product-panels/server-operations").panelServerOperationLabel;
 let registeredPanelOperation: typeof import("../../product-panels/server-operations").registeredPanelOperation;
@@ -161,7 +159,7 @@ function sampleDashboard(): DashboardDetail {
 }
 
 function findOperation(id: string) {
-  const op = dashboardServerOperations.find(entry => entry.handlerRef === id);
+  const op = registeredPanelOperation(id)?.handler;
   if (!op) throw new Error(`Missing operation ${id}`);
   return op as PanelWriteServerOperation & {
     execute(host: PanelOperationHost, target: unknown, input: Record<string, unknown>, intentId: string): ReturnType<PanelWriteServerOperation["execute"]>;
@@ -269,10 +267,12 @@ describe("dashboard panel server operations", () => {
 
   it("creates, renames, saves layout atomically with name, and inserts groups at insertIndex", async () => {
     const createOp = findOperation(CREATE_DASHBOARD);
-    const created = await createOp.execute(host, null as never, { name: "New Board" }, "intent-1");
+    const created = await createOp.execute(host, null, { name: "  New Board  " }, "intent-1");
     expect(created).toMatchObject({
       kind: "success",
       created: { objectType: DASHBOARD, primaryKey: "dash-new" },
+      data: { id: "dash-new", name: "New Board" },
+      affected: { objects: [{ objectType: DASHBOARD, primaryKey: "dash-new" }], objectTypes: [DASHBOARD] },
     });
 
     const createGroupOp = findOperation(CREATE_DASHBOARD_GROUP);
@@ -329,7 +329,22 @@ describe("dashboard panel server operations", () => {
       { target: { kind: "object", objectType: DASHBOARD, primaryKey: "dash-1" }, input: {} },
     ]);
     expect(impact?.total).toBe(2);
-    expect(impact?.objects).toHaveLength(2);
+    expect(impact?.objects.map(({ target }) => target)).toEqual(["m-card-1", "c-card-1"].map(cardId => ({
+      objectType: DASHBOARD_CARD,
+      primaryKey: dashboardCardPrimaryKey({ dashboardId: "dash-1", cardId }),
+    })));
+
+    const deleteGroupOp = findOperation(DELETE_DASHBOARD_GROUP);
+    const calls = [{ target: { kind: "object" as const, objectType: DASHBOARD, primaryKey: "dash-1" }, input: { groupId: "g-empty" } }];
+    const splitHost = { ...host, executor: { ...host.executor, owner: { ...owner, userId: "another-user" } } };
+    const emptyGroup = await deleteGroupOp.inspectImpact!.inspect(splitHost, calls);
+    expect(emptyGroup).toMatchObject({
+      total: 1,
+      objects: [{ target: { objectType: DASHBOARD, primaryKey: "dash-1" } }],
+    });
+    await expect(deleteGroupOp.execute(splitHost, calls[0].target, calls[0].input, "intent-group")).resolves.toMatchObject({
+      kind: "refusal",
+    });
 
     mocks.findChartReferences.mockResolvedValue(["metric-chart-abc"]);
     const refusedBoard = await deleteBoardOp.execute(
