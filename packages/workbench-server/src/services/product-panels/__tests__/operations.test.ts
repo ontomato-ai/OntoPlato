@@ -1197,7 +1197,7 @@ it("freezes a localized input schema read from its owner facts and dispatches th
   const { handler, request } = installBatchOwner();
   const inputForm: serverOperations.PanelOperationInputForm = {
     reads: [{ call: { type: "platform:Trigger", name: "statusForm", parameters: {} } }],
-    schema: (_results, locale) => ({
+    schema: (_results, { locale }) => ({
       type: "object",
       properties: { status: { type: "number", title: locale === "fr" ? "Statut" : "Status" } },
     }),

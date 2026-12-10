@@ -235,7 +235,7 @@ export function turnEvidenceReads(owner: ProductOwner, locale: string | undefine
           hasEvidence: hasEvidence ? "info" : "warning",
           ...(kept ? { keptLabel: "info" as const } : {}),
         },
-        outputs: { status, kept, hasEvidence },
+        outputs: { status, kept, hasEvidence, question: manifest.question ?? "" },
       };
     },
 

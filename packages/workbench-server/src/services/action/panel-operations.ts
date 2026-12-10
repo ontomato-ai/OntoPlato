@@ -370,7 +370,7 @@ export const m6ServerOperations = [
     inputForm: {
       reads: [],
       readsForTarget: (target) => [{ call: { type: ACTION, name: "trialInput", parameters: { primaryKey: target.primaryKey } } }],
-      schema: (results, locale) => renderActionTrialInputSchema(readyPayload(results[0]!).payload, locale),
+      schema: (results, { locale }) => renderActionTrialInputSchema(readyPayload(results[0]!).payload, locale),
       uploads: (results) => renderActionTrialUploads(readyPayload(results[0]!).payload),
     },
     async execute(host: PanelOperationHost, target: PanelOperationTarget, input: Record<string, unknown>): Promise<SinglePanelOperationOutcome> {
