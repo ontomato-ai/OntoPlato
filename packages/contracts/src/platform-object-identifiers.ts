@@ -165,14 +165,7 @@ export const REMOVE_ROLE_MEMBERS = "roles.removeMembers";
 export const ADD_ROLE_POLICIES = "roles.addPolicies";
 export const REMOVE_ROLE_POLICIES = "roles.removePolicies";
 export const DELETE_PERMISSION_POLICY = "permissionPolicies.delete";
-export const PREVIEW_POLICY_ENTRY_GRANT = "permissionPolicies.previewEntryGrant";
-export const GRANT_POLICY_ENTRIES = "permissionPolicies.grantEntries";
-export const REVOKE_POLICY_ENTRIES = "permissionPolicies.revokeEntries";
-export const PREVIEW_POLICY_ENTRY_REVOKE = "permissionPolicies.previewEntryRevoke";
-export const LIST_PENDING_POLICY_GRANTS = "permissionPolicies.listPending";
-/** Pending grants across the domain, grouped by policy: the policy list page's header entry. */
-export const LIST_PENDING_POLICY_GRANTS_SUMMARY = "permissionPolicies.listPendingSummary";
-export const RESOLVE_PENDING_POLICY_GRANT = "permissionPolicies.resolvePending";
+export const FILL_POLICY_ENTRY_GAPS = "permissionPolicies.fillEntryGaps";
 export const CHANGE_OBJECT_PERMISSION = "permissionPolicies.changeObjectPermission";
 export const INSPECT_POLICY_ACCESS = "permissionPolicies.inspectAccess";
 export const DELETE_ORG_UNIT = "orgUnits.delete";

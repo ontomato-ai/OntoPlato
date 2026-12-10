@@ -70,29 +70,6 @@ class GovernancePanelControllerTest {
     }
 
     @Test
-    void readsPendingGrantsAcrossTheDomainForTheListPageHeader() throws Exception {
-        User caller = mock(User.class);
-        when(caller.getDomainId()).thenReturn("d1");
-        PermissionPolicyGovernancePanelSvc policies = mock(PermissionPolicyGovernancePanelSvc.class);
-        when(policies.pendingSummary(eq("d1"), any())).thenReturn(JSONObject.of(
-                "total", 3,
-                "policies", List.of(JSONObject.of("policyId", "p1", "policyName", "Policy", "count", 3))));
-        var mvc = MockMvcBuilders.standaloneSetup(new GovernancePanelController(null, null, policies, null, null, null))
-                .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
-
-        try (var identity = mockStatic(SystemUtils.class)) {
-            identity.when(SystemUtils::getCurUser).thenReturn(caller);
-            mvc.perform(post("/panel/governance/policies/pending/summary")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content("{}"))
-                    .andExpect(status().isOk())
-                    .andExpect(content().json("""
-                            {"success":true,"data":{"total":3,"policies":[{"policyId":"p1","policyName":"Policy","count":3}]}}
-                            """, org.springframework.test.json.JsonCompareMode.STRICT));
-        }
-    }
-
-    @Test
     void bindsPolicySaveThroughJacksonAndMapsForbiddenStatus() throws Exception {
         User caller = mock(User.class);
         when(caller.getDomainId()).thenReturn("d1");

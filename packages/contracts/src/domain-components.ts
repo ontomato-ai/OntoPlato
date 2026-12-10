@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { componentDeclarationSchema } from "./apps-sdk";
 import { domainComponentIdSchema, domainComponentSourceSchema } from "./domain-component-runtime";
-import { objectPublicationAccessSchema } from "./object-publication";
+import { firstPublicationAccessSchema } from "./object-publication";
 import { productCurrentIdParamsSchema } from "./product-record-id";
 
 export const DOMAIN_COMPONENTS_PATH = "/api/domain-components";
@@ -21,7 +21,7 @@ export const domainComponentInputSchema = z.object({
 export type DomainComponentInput = z.infer<typeof domainComponentInputSchema>;
 
 export const registerDomainComponentRequestSchema = domainComponentInputSchema.extend({
-  publicationAccess: objectPublicationAccessSchema,
+  publicationAccess: firstPublicationAccessSchema.optional(),
   declaration: declaration.extend({ componentId: domainComponentIdSchema.optional() }),
 });
 export const updateDomainComponentRequestSchema = domainComponentInputSchema.extend({ revision });

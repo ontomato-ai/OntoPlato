@@ -44,9 +44,6 @@ public final class AuthorizationTypes {
 
     public record NamedObjectGrant(String policyId, String policyName, ObjectTarget target, Verb verb, GrantScope scope) {}
 
-    public record PendingGrant(long id, String source, String changeKey, String actorId,
-                               ObjectTarget entry, ObjectGrant grant) {}
-
     public record RoleSource(String grantId, String grantType, String sourceId, String orgId, String roleId) {}
 
     /** Role facts for the resolved subject, including its domain administration status. */

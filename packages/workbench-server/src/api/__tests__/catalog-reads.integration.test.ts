@@ -305,6 +305,10 @@ beforeAll(async () => {
       grantRestrictions: {},
       publishedActions: [],
       workflowStepActions: [],
+      canManage: true,
+      manageRefusal: null,
+      grantsByPolicy: {},
+      restrictionsByPolicy: {},
     });
   });
   app.post("/java/platform/applications/catalogue/form", (req, res) => {

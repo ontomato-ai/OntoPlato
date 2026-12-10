@@ -16,12 +16,8 @@ const RELATIVE_SCOPE_KINDS = new Set([
   "self_descendants",
 ]);
 
-function candidateKey(item) {
+function objectItemKey(item) {
   return `${item.kind}:${item.id}:${item.verb}`;
-}
-
-function unwrapReadJson(result) {
-  return result.value;
 }
 
 function isWriteSuccess(answer) {
@@ -38,16 +34,6 @@ function writeOutcomeError(answer) {
     return outcome.message.trim();
   }
   return "";
-}
-
-function buildGrantScope(draft) {
-  const kind = typeof draft?.kind === "string" ? draft.kind : "all";
-  if (kind === "all") return { kind: "all" };
-  if (!RELATIVE_SCOPE_KINDS.has(kind)) return null;
-  const className = typeof draft?.className === "string" ? draft.className.trim() : "";
-  const field = typeof draft?.field === "string" ? draft.field.trim() : "";
-  if (!className || !field) return null;
-  return { kind, className, field };
 }
 
 function escapePointer(segment) {
@@ -278,50 +264,68 @@ await mountPanel({
     }
 
     // -------------------------------------------------------------------------
-    // Entry-and-object policy: entries (through the entry grant only), pending, access inspection
+    // Entry-and-object policy: 4.x menu tree, live gaps, companion objects, revoke & undo
     // -------------------------------------------------------------------------
     const entryField = computed(() => findField("/entryIds"));
     const hasObjectGrants = computed(() => hasGrantVocabulary.value && Boolean(entryField.value));
-    const entryOptions = computed(() => {
-      if (!entryField.value) return [];
-      return entryField.value.control.options;
-    });
-    const selectedEntrySet = computed(() => new Set(arrayFieldValues(formValues.value, "entryIds")));
+    const entryOptions = computed(() => (entryField.value ? entryField.value.control.options : []));
+    const selectedEntrySet = computed(() => new Set(arrayFieldValues(formValues.value, "entryIds") ?? []));
     const entryStats = computed(() => ({
       selected: selectedEntrySet.value.size,
       total: entryOptions.value.length,
     }));
-    const grantedEntries = computed(() =>
-      entryOptions.value.filter((option) => selectedEntrySet.value.has(option.value)),
-    );
     const entryAppGroups = computed(() => {
       const byApp = new Map();
       for (const option of entryOptions.value) {
+        const access = entryAccessById.value.get(option.value);
+        const rawValue = String(option.value);
+        const appId = access?.appId ?? (rawValue.includes("/") ? rawValue.slice(0, rawValue.indexOf("/")) : rawValue);
         const appLabel = option.groupPath[0];
-        let app = byApp.get(appLabel);
+        let app = byApp.get(appId);
         if (!app) {
-          app = { label: appLabel, values: [] };
-          byApp.set(appLabel, app);
+          app = { appId, label: appLabel, values: [], options: [] };
+          byApp.set(appId, app);
         }
         app.values.push(option.value);
+        app.options.push(option);
       }
       const selectedSet = selectedEntrySet.value;
       return [...byApp.values()].map((app) => {
         const selectedCount = app.values.filter((val) => selectedSet.has(val)).length;
         return {
+          appId: app.appId,
           label: app.label,
           values: app.values,
+          options: app.options,
           selectedCount,
           totalCount: app.values.length,
           allSelected: app.values.length > 0 && selectedCount === app.values.length,
+          partialSelected: selectedCount > 0 && selectedCount < app.values.length,
         };
       });
     });
 
-    const visibleEntryGroups = computed(() => entryAppGroups.value.filter((group) => group.selectedCount > 0));
-    function entriesInGroup(group) {
-      return entryOptions.value.filter((item) => group.values.includes(item.value) && selectedEntrySet.value.has(item.value));
+    function entryTechnicalId(option) {
+      return option.description || String(option.value);
     }
+
+    const kindMetaByKind = computed(() => {
+      const map = new Map();
+      for (const tab of tabDefs.value) {
+        for (const kind of tab.kinds) {
+          map.set(kind.kind, kind);
+        }
+      }
+      return map;
+    });
+
+    const entryAccess = computed(() => formValues.value.entryAccess ?? null);
+    const entryAccessById = computed(() => {
+      const entries = entryAccess.value?.entries ?? [];
+      return new Map(entries.map((item) => [item.entryId, item]));
+    });
+    const entryAccessCanManage = computed(() => Boolean(entryAccess.value?.canManage));
+
     function editableTierOptions(row) {
       return row.tierOptions.filter((option) => option.value !== "none");
     }
@@ -723,52 +727,6 @@ await mountPanel({
       instance.state.set("pickedObjects", []);
     }
 
-    const revokeOpen = ref(false);
-    const revokeEntry = ref(null);
-    const revokeImpact = ref({ roleCount: 0, userCount: 0, roles: [] });
-    const revokeCandidates = ref([]);
-    const revokeChecked = ref([]);
-    const revokeSubmitting = ref(false);
-    const revokeCheckedSet = computed(() => new Set(revokeChecked.value));
-
-    function revokeCandidateKey(item) {
-      return `${item.kind}\0${item.id}\0${item.verb}\0${JSON.stringify(item.scope)}`;
-    }
-
-    async function openEntryRevoke(option) {
-      const entryId = String(option.value);
-      const payload = unwrapReadJson(await previewEntryRevokeOp.run({ entryId }));
-      revokeEntry.value = { id: entryId, label: option.label };
-      revokeCandidates.value = payload.objects;
-      revokeImpact.value = payload.impact;
-      revokeChecked.value = payload.objects.map(revokeCandidateKey);
-      revokeOpen.value = true;
-    }
-
-    function toggleRevokeCandidate(key, checked) {
-      const next = new Set(revokeChecked.value);
-      if (checked) next.add(key);
-      else next.delete(key);
-      revokeChecked.value = [...next];
-    }
-
-    async function confirmEntryRevoke() {
-      if (!revokeEntry.value) return;
-      revokeSubmitting.value = true;
-      try {
-        const acceptedObjects = revokeCandidates.value
-          .filter((item) => revokeCheckedSet.value.has(revokeCandidateKey(item)))
-          .map(({ kind, id, verb, scope }) => ({ kind, id, verb, ...(scope ? { scope } : {}) }));
-        const answer = await revokeEntriesOp.run({ entryIds: [revokeEntry.value.id], acceptedObjects });
-        if (isWriteSuccess(answer)) {
-          notify({ kind: "success", text: t("detail.entryRevokeSuccess") });
-          revokeOpen.value = false;
-        }
-      } finally {
-        revokeSubmitting.value = false;
-      }
-    }
-
     // -------------------------------------------------------------------------
     // Business data policy: data permissions per class
     // -------------------------------------------------------------------------
@@ -902,8 +860,8 @@ await mountPanel({
       }
     }
     function dataClassHasUnsavedChanges(item) {
-      if (!baselineValues) return false;
-      const saved = baselineValues.dataPermissions?.[item.className];
+      if (!baselineValues.value) return false;
+      const saved = baselineValues.value.dataPermissions?.[item.className];
       if (!saved) return true;
       return JSON.stringify(saved) !== JSON.stringify(classDraftEntry(item.className));
     }
@@ -948,15 +906,25 @@ await mountPanel({
       users: formValues.value.usageUserCount,
     }));
 
-    let baselineValues = null;
-    watch([detailReady, formValues], ([ready, values]) => {
-      if (ready && !baselineValues && values && Object.keys(values).length > 0) {
-        baselineValues = JSON.parse(JSON.stringify(values));
-      }
-    }, { immediate: true });
+    const baselineValues = ref(null);
+    watch(
+      [detailReady, formValues, () => Boolean(formHandle.value?.dirty.value)],
+      ([ready, values, dirty]) => {
+        if (ready && !dirty && values && Object.keys(values).length > 0) {
+          baselineValues.value = JSON.parse(JSON.stringify(values));
+        }
+      },
+      { immediate: true },
+    );
     watch(selectedKey, () => {
       moreActionsOpen.value = false;
-      baselineValues = null;
+      baselineValues.value = null;
+      broughtExpanded.value = false;
+    });
+    watch(() => Boolean(formHandle.value?.dirty.value), (dirty) => {
+      if (!dirty) {
+        broughtExpanded.value = false;
+      }
     });
 
     function diffLeafCounts(base, current) {
@@ -993,11 +961,20 @@ await mountPanel({
 
     const draftDiff = computed(() => {
       const empty = { added: 0, modified: 0, removed: 0, roles: usageCounts.value.roles, users: usageCounts.value.users };
-      if (!baselineValues || !formHandle.value?.dirty.value) return empty;
+      if (!baselineValues.value || !formHandle.value?.dirty.value) return empty;
       const total = { ...empty };
       for (const key of Object.keys(formValues.value)) {
-        if (["grantVocabulary", "grantRestrictionNotice", "managementGroupCatalog", "usageRoles", "usageRoleCount", "usageUserCount"].includes(key)) continue;
-        const part = diffLeafCounts(baselineValues[key], formValues.value[key]);
+        if ([
+          "grantVocabulary",
+          "grantRestrictionNotice",
+          "managementGroupCatalog",
+          "usageRoles",
+          "usageRoleCount",
+          "usageUserCount",
+          "entryUsage",
+          "entryAccess",
+        ].includes(key)) continue;
+        const part = diffLeafCounts(baselineValues.value[key], formValues.value[key]);
         total.added += part.added;
         total.modified += part.modified;
         total.removed += part.removed;
@@ -1028,19 +1005,16 @@ await mountPanel({
     }
 
     function onSaved() {
-      baselineValues = null;
+      broughtExpanded.value = false;
       notify({ kind: "success", text: t("detail.saved") });
     }
 
     // -------------------------------------------------------------------------
-    // Entry grant preview: pick entries, preview the objects they bring, then write once
+    // Direct entry selection, live gaps, fill-gaps, companion choices, revoke & undo
     // -------------------------------------------------------------------------
-    const previewEntryGrantOp = usePanelOperation("policyAccess", "previewEntryGrant", { entry: false });
-    const grantEntriesOp = usePanelOperation("policyAccess", "grantEntries", { entry: false });
-    const previewEntryRevokeOp = usePanelOperation("policyAccess", "previewEntryRevoke", { entry: false });
-    const revokeEntriesOp = usePanelOperation("policyAccess", "revokeEntries", { entry: false });
-    const listPendingOp = usePanelOperation("policyAccess", "listPending", { entry: false });
-    const resolvePendingOp = usePanelOperation("policyAccess", "resolvePending", { entry: false });
+    const fillEntryGapsOp = usePanelOperation("policyAccess", "fillEntryGaps", { entry: false });
+    const fillingEntryId = ref("");
+    const broughtExpanded = ref(false);
 
     const scopeKindOptions = computed(() => {
       const itemFields = findField("/actionGrants")?.control?.itemFields ?? [];
@@ -1062,293 +1036,265 @@ await mountPanel({
       return RELATIVE_SCOPE_KINDS.has(kind);
     }
 
-    const entryPreviewOpen = ref(false);
-    const entryPreviewSelectedIds = ref([]);
-    const entryPreviewLoading = ref(false);
-    const entryPreviewSubmitting = ref(false);
-    const entryPreviewError = ref("");
-    const entryPreviewData = ref(null);
-    const previewCandidateChecked = ref({});
-    const previewCandidateScopes = ref({});
-
-    const entryPreviewSelectedSet = computed(() => new Set(entryPreviewSelectedIds.value));
-    const previewRoleNames = computed(() =>
-      (entryPreviewData.value?.targetPolicyRoles ?? []).map((role) => role.name),
+    const savedEntrySet = computed(() => new Set(baselineValues.value?.entryIds ?? formValues.value.entryIds ?? []));
+    const newlyCheckedEntryIds = computed(() =>
+      [...selectedEntrySet.value].filter((entryId) => !savedEntrySet.value.has(entryId)),
+    );
+    const removedEntryIds = computed(() =>
+      [...savedEntrySet.value].filter((entryId) => !selectedEntrySet.value.has(entryId)),
     );
 
-    function entryTechnicalId(option) {
-      return option.description || String(option.value);
-    }
-
-    function togglePreviewEntryId(entryId, checked) {
-      const next = new Set(entryPreviewSelectedIds.value);
-      if (checked) next.add(entryId);
-      else next.delete(entryId);
-      entryPreviewSelectedIds.value = [...next];
-    }
-
-    function togglePreviewAppGroup(appGroup) {
-      if (!appGroup?.values?.length) return;
-      const next = new Set(entryPreviewSelectedIds.value);
-      const allIn = appGroup.values.every((val) => next.has(val));
-      for (const val of appGroup.values) {
-        if (allIn) next.delete(val);
-        else next.add(val);
-      }
-      entryPreviewSelectedIds.value = [...next];
-    }
-
-    function previewAppAllSelected(appGroup) {
-      return Boolean(appGroup?.values?.length) && appGroup.values.every((val) => entryPreviewSelectedSet.value.has(val));
-    }
-
-    function openEntryGrantPreview() {
-      entryPreviewError.value = "";
-      entryPreviewData.value = null;
-      previewCandidateChecked.value = {};
-      previewCandidateScopes.value = {};
-      const current = [...selectedEntrySet.value];
-      entryPreviewSelectedIds.value = current.length > 0 ? current : entryOptions.value.slice(0, 1).map((o) => String(o.value));
-      entryPreviewOpen.value = true;
-      if (entryPreviewSelectedIds.value.length > 0) {
-        void runEntryGrantPreview();
-      }
-    }
-
-    function closeEntryPreview(done) {
-      if (entryPreviewSubmitting.value) return;
-      entryPreviewOpen.value = false;
-      if (typeof done === "function") done();
-    }
-
-    async function runEntryGrantPreview() {
-      if (!entryPreviewSelectedIds.value.length) {
-        entryPreviewError.value = t("detail.entryGrantSelectAtLeastOne");
-        return;
-      }
-      entryPreviewLoading.value = true;
-      entryPreviewError.value = "";
-      try {
-        const raw = await previewEntryGrantOp.run({ entryIds: [...entryPreviewSelectedIds.value] });
-        const payload = unwrapReadJson(raw);
-        entryPreviewData.value = payload;
-        const checkedMap = {};
-        const scopeMap = {};
-        for (const item of payload.candidates) {
-          const key = candidateKey(item);
-          checkedMap[key] = Boolean(item.defaultSelected);
-          if (item.requiresScope) {
-            const existingScope = item.existingScopes[0];
-            scopeMap[key] = {
-              kind: existingScope ? existingScope.kind : item.defaultScope.kind,
-              className: existingScope ? existingScope.className : item.targetClass,
-              field: existingScope ? existingScope.field : "",
-            };
-          }
-        }
-        previewCandidateChecked.value = checkedMap;
-        previewCandidateScopes.value = scopeMap;
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        entryPreviewError.value = t("detail.entryGrantFailed", { message });
-      } finally {
-        entryPreviewLoading.value = false;
-      }
-    }
-
-    function setPreviewCandidateChecked(item, checked) {
-      previewCandidateChecked.value = {
-        ...previewCandidateChecked.value,
-        [candidateKey(item)]: Boolean(checked),
+    const companionChoices = computed(() => {
+      const raw = formValues.value.entryCompanionChoices;
+      if (!raw || typeof raw !== "object") return { excluded: [], actionScopes: {} };
+      return {
+        excluded: Array.isArray(raw.excluded) ? raw.excluded : [],
+        actionScopes: raw.actionScopes && typeof raw.actionScopes === "object" ? raw.actionScopes : {},
       };
+    });
+
+    const excludedCompanionKeySet = computed(() =>
+      new Set(companionChoices.value.excluded.map((item) => objectItemKey(item))),
+    );
+
+    function setCompanionChoices(handle, next) {
+      const cleanExcluded = next.excluded ?? [];
+      const cleanScopes = next.actionScopes ?? {};
+      handle.set("/entryCompanionChoices", {
+        excluded: cleanExcluded,
+        actionScopes: cleanScopes,
+      });
     }
 
-    function setPreviewCandidateScopeField(item, fieldName, value) {
-      const key = candidateKey(item);
-      const current = previewCandidateScopes.value[key];
-      previewCandidateScopes.value = {
-        ...previewCandidateScopes.value,
-        [key]: { ...current, [fieldName]: value },
-      };
+    function fieldNameForObjectKind(kind) {
+      return kindMetaByKind.value.get(kind)?.fieldName ?? null;
     }
 
-    async function submitEntryGrantPreview() {
-      if (!entryPreviewSelectedIds.value.length) {
-        entryPreviewError.value = t("detail.entryGrantSelectAtLeastOne");
-        return;
+    function isObjectGrantedInValues(values, obj) {
+      if (!values) return false;
+      if (obj.kind === "ACTION" && obj.verb === "EXECUTE") {
+        return Array.isArray(values.actionGrants) && values.actionGrants.some((row) => row.actionId === obj.id);
       }
-      const candidates = entryPreviewData.value.candidates;
-      const acceptedObjects = [];
-      for (const item of candidates) {
-        if (!item.grantable) continue;
-        const key = candidateKey(item);
-        if (!previewCandidateChecked.value[key]) continue;
-        if (item.requiresScope) {
-          const scope = buildGrantScope(previewCandidateScopes.value[key]);
-          if (!scope) {
-            entryPreviewError.value = t("detail.entryGrantScopeRequired");
-            return;
-          }
-          acceptedObjects.push({ kind: item.kind, id: item.id, verb: item.verb, scope });
-        } else {
-          acceptedObjects.push({ kind: item.kind, id: item.id, verb: item.verb });
+      const fieldName = fieldNameForObjectKind(obj.kind);
+      if (!fieldName) return false;
+      const tier = values[fieldName]?.[obj.id];
+      return Boolean(tier && tier !== "none");
+    }
+
+    function isObjectGrantedInDraft(obj) {
+      return isObjectGrantedInValues(formValues.value, obj);
+    }
+
+    function objectKeysUsedByEntries(entryIds) {
+      const keys = new Set();
+      for (const entryId of entryIds) {
+        const access = entryAccessById.value.get(entryId);
+        for (const obj of access?.objects ?? []) {
+          if (obj.grantable) keys.add(objectItemKey(obj));
         }
       }
-      entryPreviewSubmitting.value = true;
-      entryPreviewError.value = "";
-      try {
-        const answer = await grantEntriesOp.run({
-          entryIds: [...entryPreviewSelectedIds.value],
-          acceptedObjects,
-        });
-        if (isWriteSuccess(answer)) {
-          const data = answer.response.outcome.data;
-          notify({
-            kind: "success",
-            text: t("detail.entryGrantSuccess", {
-              entries: data.grantedEntryCount,
-              objects: data.grantedObjectCount,
-            }),
+      return keys;
+    }
+
+    function pruneCompanionChoicesForEntries(handle, orderedNext) {
+      const nextNewlyChecked = orderedNext.filter((entryId) => !savedEntrySet.value.has(entryId));
+      const candidateKeys = new Set();
+      const candidateActionIds = new Set();
+      for (const entryId of nextNewlyChecked) {
+        const access = entryAccessById.value.get(entryId);
+        for (const obj of access?.objects ?? []) {
+          if (!obj.grantable || obj.alreadyGranted) continue;
+          candidateKeys.add(objectItemKey(obj));
+          if (obj.kind === "ACTION" && obj.verb === "EXECUTE") candidateActionIds.add(obj.id);
+        }
+      }
+      const current = companionChoices.value;
+      const nextExcluded = current.excluded.filter((item) => candidateKeys.has(objectItemKey(item)));
+      const nextScopes = Object.fromEntries(
+        Object.entries(current.actionScopes).filter(([actionId]) => candidateActionIds.has(actionId)),
+      );
+      if (
+        nextExcluded.length !== current.excluded.length
+        || Object.keys(nextScopes).length !== Object.keys(current.actionScopes).length
+      ) {
+        setCompanionChoices(handle, { excluded: nextExcluded, actionScopes: nextScopes });
+      }
+    }
+
+    function applyEntrySelection(targetIds, checked) {
+      const handle = formHandle.value;
+      if (!handle || !targetIds.length) return;
+      const nextSet = new Set(selectedEntrySet.value);
+      for (const id of targetIds) {
+        if (checked) nextSet.add(id);
+        else nextSet.delete(id);
+      }
+      const orderedNext = entryOptions.value.map((opt) => opt.value).filter((id) => nextSet.has(id));
+      for (const id of nextSet) {
+        if (!orderedNext.includes(id)) orderedNext.push(id);
+      }
+      handle.set("/entryIds", orderedNext);
+      pruneCompanionChoicesForEntries(handle, orderedNext);
+    }
+
+    function toggleEntry(entryId, checked) {
+      applyEntrySelection([entryId], checked);
+    }
+
+    function toggleEntryAppGroup(appGroup, checked) {
+      applyEntrySelection(appGroup.values, checked);
+    }
+
+    function selectAllEntries() {
+      applyEntrySelection(entryOptions.value.map((opt) => opt.value), true);
+    }
+
+    function clearAllEntries() {
+      applyEntrySelection([...selectedEntrySet.value], false);
+    }
+
+    function undoEntryRevoke() {
+      const handle = formHandle.value;
+      if (!handle || !removedEntryIds.value.length) return;
+      const nextSet = new Set(selectedEntrySet.value);
+      for (const id of removedEntryIds.value) nextSet.add(id);
+      const orderedNext = entryOptions.value.map((opt) => opt.value).filter((id) => nextSet.has(id));
+      for (const id of nextSet) {
+        if (!orderedNext.includes(id)) orderedNext.push(id);
+      }
+      handle.set("/entryIds", orderedNext);
+    }
+
+    const broughtCompanionObjects = computed(() => {
+      if (!newlyCheckedEntryIds.value.length) return [];
+      const byKey = new Map();
+      const excluded = excludedCompanionKeySet.value;
+      const scopes = companionChoices.value.actionScopes;
+      for (const entryId of newlyCheckedEntryIds.value) {
+        const access = entryAccessById.value.get(entryId);
+        for (const obj of access?.objects ?? []) {
+          const key = objectItemKey(obj);
+          if (byKey.has(key)) continue;
+          const kindMeta = kindMetaByKind.value.get(obj.kind);
+          const isNewGrant = Boolean(obj.grantable && !obj.alreadyGranted);
+          const customScope = scopes[obj.id];
+          byKey.set(key, {
+            ...obj,
+            key,
+            kindLabel: kindMeta?.label ?? obj.kind,
+            isNewGrant,
+            checked: isNewGrant && !excluded.has(key),
+            actionScope: {
+              scopeKind: customScope?.kind ?? "all",
+              className: customScope?.className ?? obj.targetClass ?? "",
+              field: customScope?.field ?? "",
+            },
           });
-          entryPreviewOpen.value = false;
-          void loadPendingGrants();
-        } else {
-          const err = writeOutcomeError(answer);
-          if (err) entryPreviewError.value = t("detail.entryGrantFailed", { message: err });
         }
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        entryPreviewError.value = t("detail.entryGrantFailed", { message });
-      } finally {
-        entryPreviewSubmitting.value = false;
       }
-    }
+      return [...byKey.values()];
+    });
 
-    // -------------------------------------------------------------------------
-    // Pending grants: the page header carries the entry, its dialog carries the work
-    // -------------------------------------------------------------------------
-    const pendingOpen = ref(false);
-    const pendingLoading = ref(false);
-    const pendingResolving = ref(false);
-    const pendingError = ref("");
-    const pendingData = ref({ canManage: true, targetPolicyRoleIds: [], targetPolicyRoles: [], items: [] });
-    const pendingSelectedIds = ref([]);
-    const pendingScopes = ref({});
-
-    const pendingItems = computed(() => pendingData.value.items);
-    const pendingCanManage = computed(() => pendingData.value.canManage !== false);
-    const pendingRoleNames = computed(() =>
-      (pendingData.value.targetPolicyRoles ?? []).map((role) => role.name),
-    );
-    const pendingSelectedSet = computed(() => new Set(pendingSelectedIds.value));
-
-    async function loadPendingGrants() {
-      if (!detailReady.value || !hasObjectGrants.value || !selectedKey.value) return;
-      pendingLoading.value = true;
-      pendingError.value = "";
-      try {
-        const raw = await listPendingOp.run({});
-        const payload = unwrapReadJson(raw);
-        pendingData.value = payload;
-        pendingSelectedIds.value = [];
-        const scopeMap = {};
-        for (const item of payload.items) {
-          if (item.kind === "ACTION" && item.verb === "EXECUTE") {
-            scopeMap[item.id] = {
-              kind: item.scope ? item.scope.kind : "all",
-              className: item.scope ? item.scope.className : "",
-              field: item.scope ? item.scope.field : "",
-            };
-          }
-        }
-        pendingScopes.value = scopeMap;
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        pendingError.value = message;
-      } finally {
-        pendingLoading.value = false;
-      }
-    }
-
-    watch(
-      [detailReady, hasObjectGrants, selectedKey],
-      ([ready, isObjectPolicy, key]) => {
-        if (ready && isObjectPolicy && key) {
-          void loadPendingGrants();
-        } else {
-          pendingData.value = { canManage: true, targetPolicyRoleIds: [], targetPolicyRoles: [], items: [] };
-          pendingSelectedIds.value = [];
-          pendingError.value = "";
-          pendingOpen.value = false;
-        }
-      },
-      { immediate: true },
+    const broughtGrantedCount = computed(() =>
+      broughtCompanionObjects.value.filter((item) => item.isNewGrant && item.checked).length,
     );
 
-    function openPendingDialog() {
-      pendingOpen.value = true;
-      void loadPendingGrants();
+    const draftRevokedItems = computed(() => {
+      if (!removedEntryIds.value.length) return [];
+      const remainingKeys = objectKeysUsedByEntries([...selectedEntrySet.value]);
+      const byKey = new Map();
+      for (const entryId of removedEntryIds.value) {
+        const access = entryAccessById.value.get(entryId);
+        for (const obj of access?.objects ?? []) {
+          if (!obj.grantable || !obj.alreadyGranted) continue;
+          const key = objectItemKey(obj);
+          if (remainingKeys.has(key) || byKey.has(key)) continue;
+          byKey.set(key, {
+            key,
+            kind: obj.kind,
+            id: obj.id,
+            verb: obj.verb,
+            label: obj.label,
+            existingScopes: obj.existingScopes ?? [],
+          });
+        }
+      }
+      return [...byKey.values()];
+    });
+
+    function toggleBroughtObject(item, checked) {
+      const handle = formHandle.value;
+      if (!handle || !item.isNewGrant) return;
+      const current = companionChoices.value;
+      const key = item.key;
+      const nextExcluded = checked
+        ? current.excluded.filter((entry) => objectItemKey(entry) !== key)
+        : current.excluded.some((entry) => objectItemKey(entry) === key)
+          ? current.excluded
+          : [...current.excluded, { kind: item.kind, id: item.id, verb: item.verb }];
+      setCompanionChoices(handle, { excluded: nextExcluded, actionScopes: current.actionScopes });
     }
 
-    function closePendingDialog(done) {
-      if (pendingResolving.value) return;
-      pendingOpen.value = false;
-      if (typeof done === "function") done();
+    function updateBroughtActionScope(actionId, patch) {
+      const handle = formHandle.value;
+      if (!handle) return;
+      const current = companionChoices.value;
+      const existing = current.actionScopes[actionId];
+      const nextKind = patch.scopeKind ?? existing?.kind ?? "all";
+      const nextScope = nextKind === "all"
+        ? { kind: "all" }
+        : {
+            kind: nextKind,
+            className: patch.className ?? existing?.className ?? "",
+            field: patch.field ?? existing?.field ?? "",
+          };
+      setCompanionChoices(handle, {
+        excluded: current.excluded,
+        actionScopes: { ...current.actionScopes, [actionId]: nextScope },
+      });
     }
 
-    function togglePendingSelection(id, checked) {
-      const next = new Set(pendingSelectedIds.value);
-      if (checked) next.add(id);
-      else next.delete(id);
-      pendingSelectedIds.value = [...next];
-    }
-
-    function setPendingScopeField(id, fieldName, value) {
-      const current = pendingScopes.value[id];
-      pendingScopes.value = {
-        ...pendingScopes.value,
-        [id]: { ...current, [fieldName]: value },
+    function entryGapInfo(entryId) {
+      const access = entryAccessById.value.get(entryId);
+      if (!access || access.usedCount <= 0) return null;
+      const isSaved = savedEntrySet.value.has(entryId);
+      const excluded = excludedCompanionKeySet.value;
+      const missingObjects = access.objects.filter((obj) => {
+        if (!obj.grantable) return false;
+        if (isSaved) return !obj.alreadyGranted && !isObjectGrantedInDraft(obj);
+        return !obj.alreadyGranted && excluded.has(objectItemKey(obj));
+      });
+      const names = missingObjects.map((obj) => obj.label);
+      const shortNames = names.length > 3 ? `${names.slice(0, 3).join("、")}…` : names.join("、");
+      const canFill = isSaved && entryAccessCanManage.value && access.missingCount > 0;
+      return {
+        usedCount: access.usedCount,
+        missingCount: missingObjects.length,
+        shortMissingNames: shortNames,
+        fullMissingNames: names.join("、"),
+        canFill,
       };
     }
 
-    async function resolvePendingItems(items, confirm) {
-      if (!pendingCanManage.value || !items.length) return;
-      const resolutions = [];
-      for (const item of items) {
-        if (confirm && item.kind === "ACTION" && item.verb === "EXECUTE") {
-          const scope = buildGrantScope(pendingScopes.value[item.id]);
-          if (!scope) {
-            pendingError.value = t("detail.entryGrantScopeRequired");
-            return;
-          }
-          resolutions.push({ id: item.id, confirm: true, scope });
-        } else {
-          resolutions.push({ id: item.id, confirm: Boolean(confirm) });
-        }
-      }
-      pendingResolving.value = true;
-      pendingError.value = "";
+    async function fillEntryGap(entryId) {
+      if (fillingEntryId.value) return;
+      fillingEntryId.value = entryId;
       try {
-        const answer = await resolvePendingOp.run({ resolutions });
+        const answer = await fillEntryGapsOp.run({ entryId });
         if (isWriteSuccess(answer)) {
-          const count = answer.response.outcome.data.resolvedCount;
-          notify({ kind: "success", text: t("detail.pendingResolved", { count }) });
-          await loadPendingGrants();
+          const count = answer.response.outcome.data?.grantedObjectCount ?? 0;
+          instance.refreshObjects();
+          notify({ kind: "success", text: t("detail.entryFillSuccess", { count }) });
         } else {
           const err = writeOutcomeError(answer);
-          if (err) pendingError.value = t("detail.pendingResolveFailed", { message: err });
+          if (err) notify({ kind: "error", text: t("detail.entryFillFailed", { message: err }) });
         }
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        pendingError.value = t("detail.pendingResolveFailed", { message });
+        notify({ kind: "error", text: t("detail.entryFillFailed", { message }) });
       } finally {
-        pendingResolving.value = false;
+        fillingEntryId.value = "";
       }
-    }
-
-    function resolveSelectedPending(confirm) {
-      const chosen = pendingItems.value.filter((item) => pendingSelectedSet.value.has(item.id));
-      void resolvePendingItems(chosen, confirm);
     }
 
     return {
@@ -1400,16 +1346,6 @@ await mountPanel({
       pickerTierOptions,
       openGrantPicker,
       confirmGrantPicker,
-      openEntryRevoke,
-      revokeOpen,
-      revokeEntry,
-      revokeImpact,
-      revokeCandidates,
-      revokeCheckedSet,
-      revokeCandidateKey,
-      toggleRevokeCandidate,
-      confirmEntryRevoke,
-      revokeSubmitting,
       hasManagementGroupsField,
       managementGroupRows,
       managementGroupStats,
@@ -1423,10 +1359,24 @@ await mountPanel({
       entryOptions,
       entryStats,
       selectedEntrySet,
-      grantedEntries,
       entryAppGroups,
-      visibleEntryGroups,
-      entriesInGroup,
+      entryTechnicalId,
+      toggleEntry,
+      toggleEntryAppGroup,
+      selectAllEntries,
+      clearAllEntries,
+      newlyCheckedEntryIds,
+      removedEntryIds,
+      broughtExpanded,
+      broughtCompanionObjects,
+      broughtGrantedCount,
+      toggleBroughtObject,
+      updateBroughtActionScope,
+      draftRevokedItems,
+      undoEntryRevoke,
+      entryGapInfo,
+      fillingEntryId,
+      fillEntryGap,
       editableTierOptions,
       inspectHref,
       userAttributesHref,
@@ -1457,48 +1407,9 @@ await mountPanel({
       roleDetailHref,
       retry,
       onSaved,
-      candidateKey,
       scopeKindOptions,
       isRelativeScope,
       formatGrantScope,
-      entryPreviewOpen,
-      entryPreviewSelectedIds,
-      entryPreviewSelectedSet,
-      entryPreviewLoading,
-      entryPreviewSubmitting,
-      entryPreviewError,
-      entryPreviewData,
-      previewRoleNames,
-      entryTechnicalId,
-      previewCandidateChecked,
-      previewCandidateScopes,
-      togglePreviewEntryId,
-      togglePreviewAppGroup,
-      previewAppAllSelected,
-      openEntryGrantPreview,
-      closeEntryPreview,
-      runEntryGrantPreview,
-      setPreviewCandidateChecked,
-      setPreviewCandidateScopeField,
-      submitEntryGrantPreview,
-      pendingOpen,
-      pendingLoading,
-      pendingResolving,
-      pendingError,
-      pendingData,
-      pendingItems,
-      pendingCanManage,
-      pendingRoleNames,
-      pendingSelectedIds,
-      pendingSelectedSet,
-      pendingScopes,
-      openPendingDialog,
-      closePendingDialog,
-      loadPendingGrants,
-      togglePendingSelection,
-      setPendingScopeField,
-      resolvePendingItems,
-      resolveSelectedPending,
     };
   },
 });

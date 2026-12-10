@@ -44,23 +44,6 @@ public class AuthorizationSchemaUpgrade implements DataEngineMigration {
                 )
                 """);
         ensureManagementPolicyGroupTable(jdbc);
-        jdbc.execute("""
-                CREATE TABLE IF NOT EXISTS pending_policy_grant (
-                    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-                    domain_id varchar(64) NOT NULL REFERENCES sys_domain(id) ON DELETE CASCADE,
-                    policy_id varchar(64) NOT NULL,
-                    source text NOT NULL,
-                    change_item_id text NOT NULL,
-                    actor_id text NOT NULL,
-                    entry_key text NOT NULL,
-                    target_kind text NOT NULL,
-                    target_key text NOT NULL,
-                    verb text NOT NULL,
-                    scope jsonb NOT NULL,
-                    UNIQUE (domain_id, policy_id, source, change_item_id, entry_key, target_kind, target_key, verb, scope),
-                    FOREIGN KEY (domain_id, policy_id) REFERENCES sys_post(domain_id, id) ON DELETE CASCADE
-                )
-                """);
         jdbc.queryForList("SELECT id FROM sys_domain", String.class)
                 .forEach(domainId -> DomainMemberPolicy.create(domainId, roles, policies, links));
     }

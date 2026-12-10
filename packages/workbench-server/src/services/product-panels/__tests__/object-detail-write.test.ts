@@ -17,8 +17,7 @@ vi.mock("../../product-governance/authorization", async original => ({
 }));
 vi.mock("../object-detail", () => ({ requireDetailPanel: state.requirePanel, findObjectDetailPanelId: async () => "old" }));
 vi.mock("../references", () => ({ validateObjectDetailPanelMapping: state.validate }));
-vi.mock("../entry-dependency-store", () => ({ compileRegisteredPanelRoots: vi.fn(), queueDependencyPublication: vi.fn() }));
-vi.mock("../entry-dependency-publication", () => ({ deliverEntryDependencyPublications: vi.fn() }));
+vi.mock("../entry-dependency-store", () => ({ compileRegisteredPanelRoots: vi.fn() }));
 
 const owner = { domainId: "domain", userId: "modeler" };
 const viewer = { token: "modeling-token" };

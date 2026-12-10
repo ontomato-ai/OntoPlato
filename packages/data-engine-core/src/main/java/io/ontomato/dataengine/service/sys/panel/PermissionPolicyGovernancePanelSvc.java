@@ -202,28 +202,6 @@ public class PermissionPolicyGovernancePanelSvc {
         return new QueryPage(recordQuery(rows, page.getTotalRows()), pageIds, childCounts);
     }
 
-    /** Pending grants across the domain, grouped by the policy that carries them, for the list page header. */
-    public JSONObject pendingSummary(String domainId, GovernancePanelCopy copy) {
-        List<SysPost> policies = domainPolicies(domainId);
-        Set<String> ids = policies.stream().map(SysPost::getId).collect(Collectors.toCollection(LinkedHashSet::new));
-        Map<String, Long> counts = ids.isEmpty()
-                ? Map.of()
-                : authorizationStore.countPendingGrantsByPolicy(domainId, ids);
-        long total = 0;
-        JSONArray groups = new JSONArray();
-        for (SysPost post : policies) {
-            long count = counts.getOrDefault(post.getId(), 0L);
-            if (count <= 0) continue;
-            total += count;
-            groups.add(JSONObject.of(
-                    "policyId", post.getId(),
-                    "policyName", Objects.toString(post.getPostName(), post.getId()),
-                    "typeLabel", typeLabel(post.getPostType(), copy),
-                    "count", count));
-        }
-        return JSONObject.of("total", total, "policies", groups);
-    }
-
     public JSONObject record(String domainId, String policyId, GovernancePanelCopy copy) {
         SysPost post = requirePolicy(domainId, policyId, copy);
         SysPost parent = post.getParentId() != null && !SystemUtils.ROOT_PARENT_ID.equals(post.getParentId())
@@ -265,15 +243,13 @@ public class PermissionPolicyGovernancePanelSvc {
     private record PermissionCounts(
             Map<String, Long> managementGroups,
             Map<String, Long> objectGrants,
-            Map<String, Long> pendingGrants,
             Map<String, Long> dataRules) {}
 
     private PermissionCounts permissionCounts(String domainId, Set<String> ids) {
-        if (ids.isEmpty()) return new PermissionCounts(Map.of(), Map.of(), Map.of(), Map.of());
+        if (ids.isEmpty()) return new PermissionCounts(Map.of(), Map.of(), Map.of());
         return new PermissionCounts(
                 authorizationStore.countManagementGroupsByPolicy(domainId, ids),
                 authorizationStore.countObjectGrantsByPolicy(domainId, ids),
-                authorizationStore.countPendingGrantsByPolicy(domainId, ids),
                 dataPermissionDao.queryList(CSysDataPermission.builder().postIds(ids).build()).stream()
                         .collect(Collectors.groupingBy(SysDataPermission::getPostId, Collectors.counting())));
     }
@@ -487,12 +463,14 @@ public class PermissionPolicyGovernancePanelSvc {
                     errors, copy);
         }
 
-        boolean hasObjectGrantChanges = PermissionPolicyObjectForm.OBJECT_GRANT_FIELDS.stream().anyMatch(patch::containsKey);
+        boolean hasObjectGrantChanges = PermissionPolicyObjectForm.OBJECT_GRANT_FIELDS.stream().anyMatch(patch::containsKey)
+                || request.get("entryCompanionChanges") != null;
         if (hasObjectGrantChanges) {
             ctx = ctx == null ? subjectContext(actor) : ctx;
             List<ObjectGrant> currentGrants = authorizationPolicies.listObjectGrants(ctx, id);
             Map<Verb, String> restrictions = authorizationPolicies.objectGrantRestrictions(ctx, id);
-            objectGrantChanges = objectForm.diffObjectGrantChanges(domainId, id, currentGrants, restrictions, patch, errors, copy);
+            objectGrantChanges = objectForm.diffObjectGrantChanges(
+                    domainId, id, currentGrants, restrictions, patch, request.get("entryCompanionChanges"), errors, copy);
         }
 
         if (patch.containsKey("dataPermissions")) {
@@ -526,7 +504,9 @@ public class PermissionPolicyGovernancePanelSvc {
         List<String> pointers = new ArrayList<>();
         if (!request.containsKey("submittedFields")) {
             for (String key : request.keySet()) {
-                if (!"id".equals(key)) pointers.add("/" + PanelFormFields.pointer(key));
+                if (!"id".equals(key) && !"entryCompanionChanges".equals(key)) {
+                    pointers.add("/" + PanelFormFields.pointer(key));
+                }
             }
         } else if (request.get("submittedFields") instanceof List<?> submitted) {
             for (Object pointer : submitted) {
@@ -540,13 +520,7 @@ public class PermissionPolicyGovernancePanelSvc {
             errors.add(fieldError("/submittedFields", "invalid_option", copy.get("policy.error.invalidField")));
         }
         List<String> allowed = new ArrayList<>();
-        String entriesPointer = "/" + PermissionPolicyObjectForm.ENTRIES_FIELD;
         for (String pointer : pointers) {
-            // An entry-and-object policy writes entries only through the entry grant; the field itself is a view.
-            if (entriesPointer.equals(pointer) && existing != null && policyType(existing) == PolicyTypes.OBJECT) {
-                errors.add(fieldError(pointer, "invalid_option", copy.get("policy.error.entriesGrantOnly")));
-                continue;
-            }
             boolean appliesToPolicy = existing != null && switch (policyType(existing)) {
                 case PolicyTypes.MANAGEMENT -> MANAGEMENT_GROUP_POINTER.matcher(pointer).matches();
                 case PolicyTypes.OBJECT -> PermissionPolicyObjectForm.OBJECT_GRANT_POINTERS.contains(pointer)
@@ -771,12 +745,10 @@ public class PermissionPolicyGovernancePanelSvc {
         }
         long mgmtCount = counts.managementGroups().getOrDefault(post.getId(), 0L);
         long objCount = counts.objectGrants().getOrDefault(post.getId(), 0L);
-        long pendingCount = counts.pendingGrants().getOrDefault(post.getId(), 0L);
         long dataRuleCount = counts.dataRules().getOrDefault(post.getId(), 0L);
         JSONObject summary = JSONObject.of(
                 "managementGroupCount", mgmtCount,
                 "objectGrantCount", objCount,
-                "pendingGrantCount", pendingCount,
                 "dataRuleCount", dataRuleCount);
         fields.putAll(summary);
         fields.put("permissionSummary", jsonField(summary));
@@ -801,7 +773,6 @@ public class PermissionPolicyGovernancePanelSvc {
         labels.put("childCount", copy.get("policy.field.childCount"));
         labels.put("managementGroupCount", copy.get("policy.field.managementGroups"));
         labels.put("objectGrantCount", copy.get("policy.field.objectGrantCount"));
-        labels.put("pendingGrantCount", copy.get("policy.field.pendingGrantCount"));
         labels.put("dataRuleCount", copy.get("policy.field.dataRuleCount"));
         return labels;
     }

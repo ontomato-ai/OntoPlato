@@ -417,9 +417,6 @@ function buildAuthorizationNotices(client, kind, authorizationChanges) {
   if (authorizationChanges.skippedGrants?.length > 0) {
     notices.push(english(client) ? `Skipped ${authorizationChanges.skippedGrants.length} retained-asset grant(s) because the target asset no longer exists; see authorizationChanges.skippedGrants.` : `\u56E0\u5BF9\u5E94\u4FDD\u7559\u8D44\u4EA7\u5DF2\u4E0D\u5B58\u5728\uFF0C\u8DF3\u8FC7 ${authorizationChanges.skippedGrants.length} \u6761\u4FDD\u7559\u8D44\u4EA7\u6388\u6743\uFF1B\u660E\u7EC6\u89C1 authorizationChanges.skippedGrants\u3002`);
   }
-  if (authorizationChanges.removedPendingGrants > 0) {
-    notices.push(english(client) ? `Removed ${authorizationChanges.removedPendingGrants} pending grant(s) with deleted policies.` : `\u6709 ${authorizationChanges.removedPendingGrants} \u6761\u5F85\u5BA1\u6279\u6388\u6743\u968F\u88AB\u5220\u9664\u7684\u7B56\u7565\u4E00\u5E76\u79FB\u9664\u3002`);
-  }
   return notices;
 }
 async function importBundle(client, bundle, backupFile) {

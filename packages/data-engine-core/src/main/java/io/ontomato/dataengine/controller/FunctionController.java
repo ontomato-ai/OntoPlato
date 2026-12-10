@@ -4,7 +4,10 @@ import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owne
 
 import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
+import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.Selection;
+import io.ontomato.dataengine.service.MetricViewForm;
+import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.Create;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
@@ -74,6 +77,8 @@ public class FunctionController {
 
     @Autowired private CapabilityDefinitions definitions;
 
+    @Autowired private AuthorizationPolicies authorizationPolicies;
+
 	@Autowired
 	private LangService langService;
 
@@ -121,7 +126,16 @@ public class FunctionController {
 		JSONObject ret = new JSONObject();
 		try {
 			User user = SystemUtils.getCurUser();
-			Selection publication = objectMapper.convertValue(param.get("publicationAccess"), Selection.class);
+			Object rawPublication = param.get("publicationAccess");
+			boolean explicitPublish = Boolean.TRUE.equals(param.getBoolean("publish"));
+			Selection publication = null;
+			if (rawPublication != null) {
+				var options = authorizationPolicies.firstPublicationOptions(definitions.current(), GovernancePanelCopy.of(lang));
+				publication = MetricViewForm.validatePublicationAccess(rawPublication, options, lang, langService).requireSelection();
+			} else if (explicitPublish) {
+				var options = authorizationPolicies.firstPublicationOptions(definitions.current(), GovernancePanelCopy.of(lang));
+				publication = new Selection(options.defaultKind(), null);
+			}
 			String explanationRef = param.getString("explanationRef");
 			JSONObject values = submittedValues(param, user.getDomainId(), lang);
             Function function = Function.fromInput(values);

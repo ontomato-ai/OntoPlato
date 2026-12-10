@@ -232,7 +232,23 @@ const pilotOwnerRead: PanelFixtureRead = async (call, owner, viewer) => {
       expect(parameters.validation).toBeUndefined();
       expect(parameters.modelSelection).toEqual({ modelId: null });
       const { canSetExecutionUser } = await owner.get("/platform/agent-execution/options");
-      return { canSetExecutionUser, modelChoices: await modelChoices() };
+      return {
+        canSetExecutionUser,
+        modelChoices: await modelChoices(),
+        firstPublicationOptions: {
+          defaultKind: "self",
+          fieldLabel: "首次发布可见范围",
+          fieldHelp: "仅在首次发布时生效。",
+          policyFieldLabel: "权限策略",
+          noPoliciesHelp: "当前域没有可用策略。",
+          canSelectPolicy: false,
+          options: [
+            { kind: "self", label: "仅自己", description: null, disabled: false, disabledReason: null },
+            { kind: "domain", label: "本域全员", description: null, disabled: false, disabledReason: null },
+          ],
+          policies: [],
+        },
+      };
     }
     if (name === "record" || name === "deleteAvailability" || name === "form") {
       const requests = ["VIEW", "EDIT"].map(verb => ({
@@ -1334,7 +1350,7 @@ it("reads agent settings and reference options with the panel viewer", async () 
   expect(form.values).toMatchObject({ name: "Inventory analyst", enabled: false, skills: [] });
   expect(form.fields.find(field => field.path === "/executionUserId")?.readOnly).toBe(true);
   expect(panelFormDescriptionSchema.parse(await ready("definition", "createForm")).values).toMatchObject({
-    name: "", enabled: true, modelSelection: { modelId: null }, skills: [], publicationAccess: { kind: "private" },
+    name: "", enabled: true, modelSelection: { modelId: null }, skills: [], publicationAccess: { kind: "self" },
   });
   // The empty choice, following the domain's default model, comes first (原页面对照《智能体设置》, f3468a825).
   for (const answer of [form, createForm]) {

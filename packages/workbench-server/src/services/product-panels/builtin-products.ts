@@ -28,10 +28,9 @@ import {
   compileRegisteredPanelRoots, deleteBoundEntryDependencies, installBuiltinPanelDependencies,
   removePanelDependencies, saveBoundEntryDependencies,
 } from "./entry-dependency-store";
-import { deliverPendingEntryDependencyPublications, readAffectedEntryRoots } from "./entry-dependency-publication";
+import { readAffectedEntryRoots } from "./entry-dependency-publication";
 
 const logger = createLogger("builtin-products");
-const STARTUP_DEPENDENCY_ACTOR_ID = "system:workbench-startup";
 
 const workspaceIdentity = z.object({
   panels: z.array(z.object({
@@ -196,7 +195,7 @@ export async function installRegisteredPanelDependencies() {
             await client.query("ROLLBACK TO SAVEPOINT compile_registered_panel");
             await client.query("RELEASE SAVEPOINT compile_registered_panel");
             failedPanels.add(panelId);
-            await removePanelDependencies(client, domainId, STARTUP_DEPENDENCY_ACTOR_ID, panelId);
+            await removePanelDependencies(client, domainId, panelId);
             runWithLogContext({ domainId }, () => {
               logger.warn(
                 `Skipped registered panel '${panelId}' in domain '${domainId}' during startup dependency compilation: ${error.message}`,
@@ -234,5 +233,4 @@ export async function installRegisteredPanelDependencies() {
       }
     }
   });
-  await deliverPendingEntryDependencyPublications();
 }

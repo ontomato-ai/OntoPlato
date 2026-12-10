@@ -41,6 +41,7 @@ public final class ObjectAuthorizationController {
     public static final String READ_RANGES = "/authorization/objects/read-ranges";
     private static final Set<Kind> CATALOGUE_KINDS = Set.of(Kind.PANEL, Kind.PROJECTION, Kind.AGENT);
     public static final String FIRST_PUBLICATION = "/authorization/objects/first-publication";
+    public static final String FIRST_PUBLICATION_OPTIONS = "/authorization/objects/first-publication-options";
     public static final String SKILL_EDITOR_ACCESS = "/authorization/objects/skill-editor-access";
     public static final String RETIRE = "/authorization/objects/retire";
     public static final String VOCABULARY = "/authorization/objects/vocabulary";
@@ -54,7 +55,7 @@ public final class ObjectAuthorizationController {
     public record RangesInput(Kind kind, Set<Verb> verbs) {}
     public record RangesResult(Map<Verb, ObjectVisibilityRange> ranges) {}
     public record PublicationInput(ObjectTarget target, OwnerFacts ownerFacts, Selection access) {}
-    public record PublicationResult(AuthorizationPolicies.PublicationStatus status) {}
+    public record PublicationResult(boolean granted) {}
     public record RetireInput(ObjectTarget target, OwnerFacts ownerFacts) {}
     private record ProductRecordInput(ObjectTarget target, OwnerFacts ownerFacts, boolean details) {}
     public record SkillEditorAccessInput(String agentTarget, ObjectTarget target, OwnerFacts ownerFacts) {}
@@ -95,14 +96,19 @@ public final class ObjectAuthorizationController {
         return new RangesResult(authorization.readObjectRanges(authorization.resolveSubject(actor), input.kind(), input.verbs()));
     }
 
+    @PostMapping(FIRST_PUBLICATION_OPTIONS)
+    public AuthorizationPolicies.FirstPublicationOptions firstPublicationOptions(HttpServletRequest request) {
+        var actor = actor(request);
+        return policies.firstPublicationOptions(authorization.resolveSubject(actor), copy(request));
+    }
+
     @PostMapping(FIRST_PUBLICATION)
     public PublicationResult firstPublication(HttpServletRequest request, @RequestBody PublicationInput input) {
         var actor = actor(request);
         requireFacts(actor, input.target(), input.ownerFacts());
-        var access = input.access();
-        if (access == null) throw badRequest("Select domain access or supply an object policy ID.");
+        var access = input.access() == null ? Selection.SELF : input.access();
         return new PublicationResult(policies.firstPublication(authorization.resolveSubject(actor),
-                input.target(), input.ownerFacts(), access.policyId()));
+                input.target(), input.ownerFacts(), access));
     }
 
     @PostMapping(VOCABULARY)

@@ -6,7 +6,6 @@ import { HttpError } from "../../../utils/errors";
 const mocks = vi.hoisted(() => ({
   query: vi.fn(),
   readAffectedEntryRoots: vi.fn(),
-  deliverPendingEntryDependencyPublications: vi.fn(),
   lockProducts: vi.fn(),
   compileRegisteredPanelRoots: vi.fn(),
   removePanelDependencies: vi.fn(),
@@ -37,7 +36,6 @@ vi.mock("../entry-dependency-store", async original => ({
 }));
 vi.mock("../entry-dependency-publication", () => ({
   readAffectedEntryRoots: mocks.readAffectedEntryRoots,
-  deliverPendingEntryDependencyPublications: mocks.deliverPendingEntryDependencyPublications,
 }));
 
 const { installRegisteredPanelDependencies } = await import("../builtin-products");
@@ -57,7 +55,6 @@ describe("installRegisteredPanelDependencies", () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
-    mocks.deliverPendingEntryDependencyPublications.mockResolvedValue(undefined);
     warnRecords.length = 0;
     unsubscribe = workbenchLogging.subscribe(record => {
       if (record.level === "WARN" && record.module === "builtin-products") {
@@ -108,7 +105,7 @@ describe("installRegisteredPanelDependencies", () => {
     ]);
 
     expect(mocks.removePanelDependencies).toHaveBeenCalledTimes(1);
-    expect(mocks.removePanelDependencies).toHaveBeenCalledWith(expect.anything(), "domain-a", "system:workbench-startup", brokenId);
+    expect(mocks.removePanelDependencies).toHaveBeenCalledWith(expect.anything(), "domain-a", brokenId);
     expect(warnRecords).toHaveLength(1);
     expect(warnRecords[0]).toMatchObject({
       domainId: "domain-a",
@@ -118,7 +115,6 @@ describe("installRegisteredPanelDependencies", () => {
     expect(warnRecords[0]!.line).toContain('domainId="domain-a"');
     expect(warnRecords[0]!.line).toContain(brokenId);
     expect(warnRecords[0]!.line).toContain(reason);
-    expect(mocks.deliverPendingEntryDependencyPublications).toHaveBeenCalledTimes(1);
   });
 
   it("isolates a broken bound domain panel root and clears its stale bound dependency row", async () => {

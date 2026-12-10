@@ -127,11 +127,6 @@ function buildAuthorizationNotices(client, kind, authorizationChanges) {
       ? `Skipped ${authorizationChanges.skippedGrants.length} retained-asset grant(s) because the target asset no longer exists; see authorizationChanges.skippedGrants.`
       : `因对应保留资产已不存在，跳过 ${authorizationChanges.skippedGrants.length} 条保留资产授权；明细见 authorizationChanges.skippedGrants。`);
   }
-  if (authorizationChanges.removedPendingGrants > 0) {
-    notices.push(english(client)
-      ? `Removed ${authorizationChanges.removedPendingGrants} pending grant(s) with deleted policies.`
-      : `有 ${authorizationChanges.removedPendingGrants} 条待审批授权随被删除的策略一并移除。`);
-  }
   return notices;
 }
 

@@ -3,7 +3,6 @@ package io.ontomato.dataengine.service.sys.panel;
 import static io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind;
 import static io.ontomato.dataengine.service.authorization.AuthorizationTypes.ObjectGrant;
 import static io.ontomato.dataengine.service.authorization.AuthorizationTypes.ObjectTarget;
-import static io.ontomato.dataengine.service.authorization.AuthorizationTypes.PendingGrant;
 import static io.ontomato.dataengine.service.authorization.AuthorizationTypes.PolicyKind;
 import static io.ontomato.dataengine.service.authorization.AuthorizationTypes.PolicyRef;
 import static io.ontomato.dataengine.service.authorization.AuthorizationTypes.RoleResolution;
@@ -309,7 +308,7 @@ class PermissionPolicyGovernancePanelSvcTest {
         assertFalse(grantsByKind.containsKey("SKILL"));
         assertEquals(PermissionPolicyGrantVocabulary.Tab.ENTRY.key(),
                 fieldByPath(objects.getJSONArray("fields"), "/entryIds").getString("section"));
-        assertTrue(fieldByPath(objects.getJSONArray("fields"), "/entryIds").getBooleanValue("readOnly"));
+        assertFalse(fieldByPath(objects.getJSONArray("fields"), "/entryIds").getBooleanValue("readOnly"));
         assertEquals(PermissionPolicyGrantVocabulary.Tab.OBJECT.key(),
                 fieldByPath(objects.getJSONArray("fields"), "/agentGrants").getString("section"));
         assertEquals(PermissionPolicyGrantVocabulary.Tab.OBJECT.key(),
@@ -719,31 +718,6 @@ class PermissionPolicyGovernancePanelSvcTest {
     }
 
     @Test
-    void listsPendingGrantsAcrossTheDomainGroupedByPolicy() {
-        SysPost data = policy("p2", "业务数据策略", "0", 2);
-        data.setPostType(PolicyTypes.BUSINESS_DATA);
-        when(postDao.queryList(any())).thenReturn(List.of(post, data));
-        store.setPendingCounts(Map.of(POST, 3L, "p2", 1L));
-
-        JSONObject summary = owner.pendingSummary(DOMAIN, COPY);
-        assertEquals(4, summary.getIntValue("total"));
-        JSONArray groups = summary.getJSONArray("policies");
-        assertEquals(2, groups.size());
-        // Grouped in the list page's own order: by policy name.
-        assertEquals(POST, groups.getJSONObject(0).getString("policyId"));
-        assertEquals("Policy", groups.getJSONObject(0).getString("policyName"));
-        assertEquals(COPY.get("policy.type.management"), groups.getJSONObject(0).getString("typeLabel"));
-        assertEquals(3, groups.getJSONObject(0).getIntValue("count"));
-        assertEquals("p2", groups.getJSONObject(1).getString("policyId"));
-        assertEquals(COPY.get("policy.type.businessData"), groups.getJSONObject(1).getString("typeLabel"));
-        assertEquals(1, groups.getJSONObject(1).getIntValue("count"));
-
-        store.setPendingCounts(Map.of());
-        assertEquals(0, owner.pendingSummary(DOMAIN, COPY).getIntValue("total"));
-        assertTrue(owner.pendingSummary(DOMAIN, COPY).getJSONArray("policies").isEmpty());
-    }
-
-    @Test
     void jdbcAuthorizationStorePersistsManagementGroupsInManagementPolicyGroupTable() {
         org.h2.jdbcx.JdbcDataSource dataSource = new org.h2.jdbcx.JdbcDataSource();
         dataSource.setURL("jdbc:h2:mem:mgmt-" + java.util.UUID.randomUUID()
@@ -896,13 +870,16 @@ class PermissionPolicyGovernancePanelSvcTest {
         assertEquals("/dataPermissions", field(dataRefused));
 
         List<ObjectGrant> stored = store.policyObjectGrants(DOMAIN, POST);
-        // Entries have one writer only: the entry grant operation, not this form.
+        // Submitting /entryIds directly writes entry ENTER grants in the same transaction.
         assertTrue(stored.stream().noneMatch(grant -> grant.target().kind() == Kind.ENTRY));
-        GovernancePanelRefusal entriesRefused = assertThrows(GovernancePanelRefusal.class, () -> owner.save(actor,
-                JSONObject.of("id", POST, "entryIds", List.of("app-1/home"), "submittedFields", List.of("/entryIds")), COPY));
-        assertEquals("/entryIds", field(entriesRefused));
-        assertEquals("POLICY_INVALID_INPUT", entriesRefused.code());
-        assertTrue(entriesRefused.getMessage().contains("加入口"));
+        owner.save(actor, JSONObject.of("id", POST, "entryIds", List.of("app-1/home"), "submittedFields", List.of("/entryIds")), COPY);
+        assertTrue(store.policyObjectGrants(DOMAIN, POST).contains(
+                new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.ENTRY, "app-1/home"), Verb.ENTER, null)));
+        owner.save(actor, JSONObject.of("id", POST, "entryIds", List.of(), "submittedFields", List.of("/entryIds")), COPY);
+        assertTrue(store.policyObjectGrants(DOMAIN, POST).stream().noneMatch(grant -> grant.target().kind() == Kind.ENTRY));
+        GovernancePanelRefusal unknownEntry = assertThrows(GovernancePanelRefusal.class, () -> owner.save(actor,
+                JSONObject.of("id", POST, "entryIds", List.of("app-1/unknown"), "submittedFields", List.of("/entryIds")), COPY));
+        assertEquals("/entryIds", field(unknownEntry));
         // Single explicit tier stored per object; ladder expands on read.
         assertTrue(stored.contains(new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.PANEL, "panel-1"), Verb.USE, null)));
         assertFalse(stored.contains(new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.PANEL, "panel-1"), Verb.EDIT, null)));
@@ -1789,15 +1766,6 @@ class PermissionPolicyGovernancePanelSvcTest {
         }
 
         @Override
-        public Set<String> entryPolicies(ObjectTarget entry) {
-            Set<String> out = new LinkedHashSet<>();
-            objectGrants.forEach((pid, set) -> {
-                if (set.stream().anyMatch(g -> g.target().equals(entry) && g.verb() == Verb.ENTER)) out.add(pid);
-            });
-            return out;
-        }
-
-        @Override
         public Set<String> policyRoleIds(String domainId, String policyId) {
             Set<String> out = new LinkedHashSet<>();
             for (var entry : rolePolicies.entrySet()) {
@@ -1822,16 +1790,6 @@ class PermissionPolicyGovernancePanelSvcTest {
             for (String pid : policyIds) {
                 long cnt = managementGroups.getOrDefault(pid, Map.of()).size();
                 if (cnt > 0) counts.put(pid, cnt);
-            }
-            return counts;
-        }
-
-        @Override
-        public Map<String, Long> countPendingGrantsByPolicy(String domainId, Set<String> policyIds) {
-            Map<String, Long> counts = new LinkedHashMap<>();
-            for (String pid : policyIds) {
-                long count = pendingCounts.getOrDefault(pid, 0L);
-                if (count > 0) counts.put(pid, count);
             }
             return counts;
         }
@@ -1864,11 +1822,5 @@ class PermissionPolicyGovernancePanelSvcTest {
         public void revokeManagementGroup(String domainId, String policyId, String groupId) {
             managementGroups.getOrDefault(policyId, Map.of()).remove(groupId);
         }
-
-        @Override public List<PendingGrant> pendingGrants(String domainId, String policyId) { return List.of(); }
-        @Override public PendingGrant pendingGrant(String domainId, String policyId, long id) { throw new UnsupportedOperationException(); }
-        @Override public void addPendingGrant(PendingGrant pending) {}
-        @Override public void closePendingGrants(ObjectTarget entry, ObjectTarget target, Verb verb, GrantScope scope) {}
-        @Override public void resolvePendingGrant(String domainId, String policyId, long id, boolean confirm, GrantScope scope) {}
     }
 }

@@ -46,12 +46,6 @@ final class GovernanceOperationSchemas {
         return of("$ref", pointer);
     }
 
-    static JSONObject pendingSummary() {
-        var policy = object(of("policyId", ID, "policyName", ID,
-                "typeLabel", of("type", List.of("string", "null")), "count", COUNT), false, "policyId", "policyName", "count");
-        return schema(of("total", COUNT, "policies", array(policy)), "total", "policies");
-    }
-
     static JSONObject membershipResult(boolean includesLock) {
         var properties = of("id", ID, "orgId", ID, "userId", ID);
         if (includesLock) properties.put("locked", BOOLEAN);
@@ -87,11 +81,20 @@ final class GovernanceOperationSchemas {
         return schema(properties, "entryIds", "acceptedObjects");
     }
 
-    static JSONObject pendingResolutions() {
-        return schema(of("resolutions", array(object(of(
-                "id", of("type", "integer", "exclusiveMinimum", 0), "confirm", BOOLEAN,
-                "scope", grantScope("#/properties/resolutions/items/properties/scope")),
-                false, "id", "confirm"))), "resolutions");
+    static JSONObject fillEntryGapsInput() {
+        var firstId = ref("#/properties/entryId");
+        return schema(of(
+                "entryId", ID,
+                "objects", array(object(of(
+                        "kind", firstId, "id", of("type", "string"), "verb", firstId,
+                        "scope", grantScope("#/properties/objects/items/properties/scope")),
+                        false, "kind", "id", "verb"))),
+                "entryId");
+    }
+
+    static JSONObject fillEntryGapsResult() {
+        return schema(of("policyId", ID, "entryId", ID, "grantedObjectCount", COUNT),
+                "policyId", "entryId", "grantedObjectCount");
     }
 
     static JSONObject changeObjectPermissionInput() {

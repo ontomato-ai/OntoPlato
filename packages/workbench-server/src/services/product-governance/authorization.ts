@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { ObjectPublicationAccess } from "@ontomato/contracts/object-publication";
+import { firstPublicationOptionsSchema, type FirstPublicationAccess, type FirstPublicationOptions } from "@ontomato/contracts/object-publication";
 import {
   objectPermissionSummariesResponseSchema,
   type ObjectPermissionKind,
@@ -92,10 +92,15 @@ export async function requireObject(request: ObjectDecisionRequest, credentials:
   requireAllowed(await decideObject(request, credentials));
 }
 
+export async function readFirstPublicationOptions(credentials: AssistantCredentials): Promise<FirstPublicationOptions> {
+  requireOrdinaryObjectCredential(credentials);
+  return firstPublicationOptionsSchema.parse(await post("first-publication-options", {}, credentials));
+}
+
 export async function writeFirstPublication(
-  definition: ObjectDefinition, access: ObjectPublicationAccess, credentials: AssistantCredentials,
+  definition: ObjectDefinition, access: FirstPublicationAccess, credentials: AssistantCredentials,
 ) {
-  return z.object({ status: z.enum(["granted", "pending"]) })
+  return z.object({ granted: z.boolean() })
     .parse(await post("first-publication", { ...definition, access }, credentials));
 }
 

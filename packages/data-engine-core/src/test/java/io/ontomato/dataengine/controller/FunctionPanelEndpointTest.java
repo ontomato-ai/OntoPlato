@@ -26,7 +26,10 @@ import io.ontomato.dataengine.service.MetricViewService;
 import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.OwnerFieldRefusal;
 import io.ontomato.dataengine.service.agent.OntologyAgentStore.Owner;
+import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.Audience;
+import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.FirstPublicationOptions;
+import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.ObjectPolicyCandidate;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.Selection;
 import io.ontomato.dataengine.util.SpringBeanUtil;
 import java.nio.charset.StandardCharsets;
@@ -45,6 +48,7 @@ import org.springframework.web.server.ResponseStatusException;
 class FunctionPanelEndpointTest {
   private final FunctionService functionService = mock(FunctionService.class);
   private final LangService langService = mock(LangService.class);
+  private final AuthorizationPolicies authorizationPolicies = mock(AuthorizationPolicies.class);
   private final FunctionController controller = new FunctionController();
 
   @BeforeEach
@@ -60,6 +64,7 @@ class FunctionPanelEndpointTest {
     new SpringBeanUtil().setApplicationContext(context);
     ReflectionTestUtils.setField(controller, "definitions", io.ontomato.dataengine.service.authorization.CapabilityDefinitionTestSupport.allowedDefinitions("domain", "user-1"));
     ReflectionTestUtils.setField(controller, "functionService", functionService);
+    ReflectionTestUtils.setField(controller, "authorizationPolicies", authorizationPolicies);
     ReflectionTestUtils.setField(controller, "langService", langService);
     ReflectionTestUtils.setField(controller, "objectMapper", new ObjectMapper());
     when(langService.get(anyString(), anyString())).thenAnswer(call -> call.getArgument(1));
@@ -231,6 +236,8 @@ class FunctionPanelEndpointTest {
     stored.setDescription("Saved description");
     when(functionService.queryById("f1")).thenReturn(stored);
     var selection = new Selection(Audience.policy, "readers");
+    when(authorizationPolicies.firstPublicationOptions(any(), any())).thenReturn(new FirstPublicationOptions(
+        Audience.self, "", "", "", "", true, List.of(), List.of(new ObjectPolicyCandidate("readers", "Readers"))));
     when(functionService.save(any(), eq("run-123"), eq("en"), eq(selection))).thenReturn(stored);
 
     var response = perform("/internal/panel/function/save", """
@@ -239,6 +246,7 @@ class FunctionPanelEndpointTest {
          "submittedFields":["/logic"],"publicationAccess":{"kind":"policy","policyId":" readers "},
          "explanationRef":"run-123"}}""");
 
+    assertTrue(response.getBooleanValue("success"), response::toJSONString);
     assertEquals("f1", response.getJSONObject("data").getString("id"));
     var saved = org.mockito.ArgumentCaptor.forClass(Function.class);
     verify(functionService).save(saved.capture(), eq("run-123"), eq("en"), eq(selection));
@@ -249,6 +257,8 @@ class FunctionPanelEndpointTest {
   @Test
   void panelSaveKeepsFormPublicationAndOmitsAClearedExplanationReference() throws Exception {
     var selection = new Selection(Audience.domain, null);
+    when(authorizationPolicies.firstPublicationOptions(any(), any())).thenReturn(new FirstPublicationOptions(
+        Audience.self, "", "", "", "", false, List.of(), List.of()));
     when(functionService.save(any(), eq("en"), eq(selection)))
         .thenReturn(function("f1", "Revenue query", Function.OPERATION_READ));
 
@@ -257,8 +267,28 @@ class FunctionPanelEndpointTest {
           {"target":{"kind":"draft"},"input":{"values":{"name":"Revenue query","operation":"OPERATION_READ",
            "publicationAccess":{"kind":"domain"},"explanationRef":%s}}}
           """.formatted(cleared));
+      assertTrue(response.getBooleanValue("success"), response::toJSONString);
       assertEquals("f1", response.getJSONObject("data").getString("id"));
     }
+  }
+
+  @Test
+  void panelSaveWithoutPublicationAccessUsesTheDraftPathUnlessExplicitlyPublishing() throws Exception {
+    var stored = function("f1", "Revenue query", Function.OPERATION_READ);
+    when(functionService.save(any(), eq("en"))).thenReturn(stored);
+    when(functionService.save(any(), eq("en"), eq(Selection.SELF))).thenReturn(stored);
+    when(authorizationPolicies.firstPublicationOptions(any(), any())).thenReturn(new FirstPublicationOptions(
+        Audience.self, "", "", "", "", false, List.of(), List.of()));
+
+    var draft = perform("/internal/panel/function/save", """
+        {"target":{"kind":"draft"},"input":{"values":{"name":"Revenue query","operation":"OPERATION_READ"}}}""");
+    assertTrue(draft.getBooleanValue("success"), draft::toJSONString);
+    verifyNoInteractions(authorizationPolicies);
+
+    var published = perform("/internal/panel/function/save", """
+        {"target":{"kind":"draft"},"input":{"values":{"name":"Revenue query","operation":"OPERATION_READ"},"publish":true}}""");
+    assertTrue(published.getBooleanValue("success"), published::toJSONString);
+    verify(functionService).save(any(), eq("en"), eq(Selection.SELF));
   }
 
   @Test

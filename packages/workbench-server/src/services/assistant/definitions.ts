@@ -388,12 +388,12 @@ export async function createAgentDefinitionSnapshot(
         ],
       );
       if (!inserted) throw new HttpError(409, "Idempotency key reused", "IDEMPOTENCY_CONFLICT");
-      if (input.publicationAccess?.kind === "domain") {
+      if (input.publicationAccess && input.publicationAccess.kind !== "self") {
         const object = agentObject(inserted);
         await writeFirstPublication({
           ...object,
           ownerFacts: { ...object.ownerFacts, state: "DRAFT" },
-        }, { kind: "domain" }, credentials);
+        }, input.publicationAccess, credentials);
       }
       return agentDefinitionFromRow(inserted);
     });

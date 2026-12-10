@@ -1,11 +1,29 @@
 import { z } from "zod";
 
-export const objectPublicationAccessSchema = z.discriminatedUnion("kind", [
+/** Who may use a definition on first publication across the six unified kinds. Default is "self". */
+export const firstPublicationAccessSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("self") }).strict(),
   z.object({ kind: z.literal("domain") }).strict(),
   z.object({ kind: z.literal("policy"), policyId: z.string().trim().min(1) }).strict(),
 ]);
-export type ObjectPublicationAccess = z.infer<typeof objectPublicationAccessSchema>;
+export type FirstPublicationAccess = z.infer<typeof firstPublicationAccessSchema>;
 
-/** Who may use a panel, projection, or agent when it is first published: only its author or every domain member. */
-export const initialPublicationAccessSchema = z.object({ kind: z.enum(["private", "domain"]) }).strict();
-export type InitialPublicationAccess = z.infer<typeof initialPublicationAccessSchema>;
+export const firstPublicationOptionSchema = z.object({
+  kind: z.enum(["self", "domain", "policy"]),
+  label: z.string(),
+  description: z.string().nullable().optional(),
+  disabled: z.boolean(),
+  disabledReason: z.string().nullable().optional(),
+});
+
+export const firstPublicationOptionsSchema = z.object({
+  defaultKind: z.enum(["self", "domain", "policy"]),
+  fieldLabel: z.string(),
+  fieldHelp: z.string(),
+  policyFieldLabel: z.string(),
+  noPoliciesHelp: z.string(),
+  canSelectPolicy: z.boolean(),
+  options: z.array(firstPublicationOptionSchema),
+  policies: z.array(z.object({ id: z.string().min(1), name: z.string() })),
+});
+export type FirstPublicationOptions = z.infer<typeof firstPublicationOptionsSchema>;

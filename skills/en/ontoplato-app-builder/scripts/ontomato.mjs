@@ -114,11 +114,12 @@ async function withAuthoring(api, kind, work) {
   }
 }
 
-// Who may use a MetricView after its first publication: the whole domain, or one authorization policy.
+// Who may use a definition after its first publication: only me (self), all domain members, or one object policy.
 function publicationAccess(value) {
+  if (value === "self") return { kind: "self" };
   if (value === "domain") return { kind: "domain" };
   const policyId = value.startsWith("policy:") ? value.slice("policy:".length) : "";
-  if (!policyId) die("--access requires domain or policy:<policyId>");
+  if (!policyId) die("--access requires self, domain, or policy:<policyId>");
   return { kind: "policy", policyId };
 }
 
@@ -236,7 +237,7 @@ async function assetCommand(api, prefix, argv) {
   if (sub === "publish") {
     const access = prefix === "metricView" ? takeOption(rest, "--access") : null;
     if (rest.length !== 1) {
-      die(prefix === "action" ? "Usage: action publish <id>" : "Usage: metric-view publish <id> [--access domain|policy:<policyId>]");
+      die(prefix === "action" ? "Usage: action publish <id>" : "Usage: metric-view publish <id> [--access self|domain|policy:<policyId>]");
     }
     const body = { ids: rest, status: "PUBLISHED" };
     if (access !== null) body.publicationAccess = publicationAccess(access);
@@ -311,13 +312,15 @@ async function componentCommand(api, [command, ...args]) {
   const id = definition.declaration?.componentId;
   if (revision !== null && (!id || !Number.isSafeInteger(Number(revision)) || Number(revision) <= 0))
     die("Component update requires a saved component ID and a positive revision");
-  if (revision === null && !publicationAccess)
-    die('Component registration requires publicationAccess in component.json: {"kind":"domain"} or {"kind":"policy","policyId":"..."}');
-  const body = { ...definition, source: { template, module }, ...(revision === null ? { publicationAccess } : { revision: Number(revision) }) };
+  const body = {
+    ...definition,
+    source: { template, module },
+    ...(revision === null ? (publicationAccess ? { publicationAccess } : {}) : { revision: Number(revision) }),
+  };
   const { component } = await workbench(api, revision === null ? "POST" : "PUT", domainComponentPath(revision === null ? undefined : id), body);
   if (!id) {
     definition.declaration.componentId = component.declaration.componentId;
-    fs.writeFileSync(file, JSON.stringify({ ...definition, publicationAccess }, null, 2) + "\n");
+    fs.writeFileSync(file, JSON.stringify({ ...definition, ...(publicationAccess ? { publicationAccess } : {}) }, null, 2) + "\n");
   }
   print({ componentId: component.declaration.componentId, revision: component.revision });
 }
@@ -566,7 +569,7 @@ function usage() {
   metric-view find <class> [<question>]
   metric-view get <id>
   metric-view save <json|@file>
-  metric-view publish <id> [--access domain|policy:<policyId>]   # first publication requires --access
+  metric-view publish <id> [--access self|domain|policy:<policyId>]   # optional; defaults to self on first publication
   metric-view delete <id>
   action context
   action trial <id> [--sample <json|@file>] [--parameters <json|@file>]

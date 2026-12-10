@@ -53,19 +53,15 @@ import org.springframework.web.server.ResponseStatusException;
 @Owned
 @RequestMapping("/authorization/policies")
 public class AuthorizationPolicyGovernanceController {
-    public record EntryRootsRequest(String policyId, Set<String> entryIds) {}
+    public record EntryRootsRequest(String policyId, Set<String> policyIds, Set<String> entryIds) {
+        public EntryRootsRequest(String policyId, Set<String> entryIds) {
+            this(policyId, Set.of(), entryIds);
+        }
+    }
     public record GrantItem(Kind kind, String id, Verb verb, GrantScope scope) {}
-    public record GrantEntriesRequest(String policyId, List<String> entryIds, List<GrantItem> acceptedObjects) {}
+    public record GrantEntriesRequest(String policyId, List<String> entryIds, List<GrantItem> acceptedObjects,
+                                      String requireGrantedEntryId) {}
     public record GrantEntriesResult(String policyId, int grantedEntryCount, int grantedObjectCount) {}
-    public record RevokeEntriesResult(String policyId, int revokedEntryCount, int revokedObjectCount) {}
-    public record PolicyRequest(String policyId) {}
-    public record PendingItem(long id, String source, String changeKey, String actorId, String entryId,
-                              Kind kind, String targetId, Verb verb, GrantScope scope) {}
-    public record PendingResult(String policyId, boolean canManage, Set<String> targetPolicyRoleIds,
-                                List<PendingItem> items) {}
-    public record Resolution(Long id, Boolean confirm, GrantScope scope) {}
-    public record ResolvePendingRequest(String policyId, List<Resolution> resolutions) {}
-    public record ResolvePendingResult(String policyId, int resolvedCount) {}
     public record PolicyGrantFact(String policyId, Kind targetKind, String targetKey, Verb verb, GrantScope scope,
                                   String levelLabel, String scopeLabel) {}
     public record GraphFacts(List<PolicyRef> rolePolicies, String domainPolicyId,
@@ -116,6 +112,7 @@ public class AuthorizationPolicyGovernanceController {
     public PolicyEntryRoots.EntryRootsResult entryRoots(HttpServletRequest request, @RequestBody EntryRootsRequest input, Locale locale) {
         var ctx = authorization.resolveSubject(actor(request));
         return entryRoots.read(ctx, input.policyId(),
+                input.policyIds() == null ? Set.of() : input.policyIds(),
                 input.entryIds() == null ? Set.of() : input.entryIds(), locale);
     }
 
@@ -137,65 +134,12 @@ public class AuthorizationPolicyGovernanceController {
                 throw badRequest(copy.get("panels.governance.policy.error.acceptedObjectRequired"));
             return new ObjectGrant(policyId, new ObjectTarget(domainId, item.kind(), item.id()), item.verb(), item.scope());
         }).distinct().toList();
-        policies.grantEntries(ctx, policyId, entries, grants, copy);
+        if (entries.isEmpty() && blank(input.requireGrantedEntryId())) {
+            throw badRequest(copy.get("panels.governance.policy.error.entryIdRequired"));
+        }
+        policies.grantEntries(ctx, policyId, entries, grants,
+                blank(input.requireGrantedEntryId()) ? null : input.requireGrantedEntryId().trim(), copy);
         return new GrantEntriesResult(policyId, entries.size(), grants.size());
-    }
-
-    @Transactional
-    @PostMapping("/entries:revoke")
-    public RevokeEntriesResult revokeEntries(HttpServletRequest request, @RequestBody GrantEntriesRequest input) {
-        var ctx = authorization.resolveSubject(actor(request));
-        var copy = copy(request);
-        var policyId = requirePolicyId(input.policyId(), copy);
-        if (input.entryIds() == null || input.acceptedObjects() == null)
-            throw badRequest(copy.get("panels.governance.policy.error.revokeInputsRequired"));
-
-        var domainId = ctx.identity().domainId();
-        var entries = input.entryIds().stream().map(id -> {
-            if (blank(id)) throw badRequest(copy.get("panels.governance.policy.error.entryIdRequired"));
-            return new ObjectTarget(domainId, Kind.ENTRY, id);
-        }).distinct().toList();
-        var grants = input.acceptedObjects().stream().map(item -> {
-            if (item == null || item.kind() == null || item.kind() == Kind.ENTRY || item.verb() == null || item.id() == null)
-                throw badRequest(copy.get("panels.governance.policy.error.removedObjectRequired"));
-            return new ObjectGrant(policyId, new ObjectTarget(domainId, item.kind(), item.id()), item.verb(), item.scope());
-        }).distinct().toList();
-        policies.revokeEntries(ctx, policyId, entries, grants, copy);
-        return new RevokeEntriesResult(policyId, entries.size(), grants.size());
-    }
-
-    @PostMapping("/pending:list")
-    public PendingResult listPending(HttpServletRequest request, @RequestBody PolicyRequest input) {
-        var ctx = authorization.resolveSubject(actor(request));
-        var copy = copy(request);
-        var policyId = requirePolicyId(input.policyId(), copy);
-        var items = policies.listPending(ctx, policyId).stream().map(item -> {
-            var grant = item.grant();
-            return new PendingItem(item.id(), item.source(), item.changeKey(), item.actorId(),
-                    item.entry() == null ? null : item.entry().id(), grant.target().kind(), grant.target().id(),
-                    grant.verb(), grant.scope());
-        }).toList();
-        var roles = policies.policyRoleIds(ctx, policyId);
-        var canManage = authorization.decide(ctx, new Management(AuthorizationPolicies.CHANGE)).allowed();
-        return new PendingResult(policyId, canManage, roles, items);
-    }
-
-    @Transactional
-    @PostMapping("/pending:resolve")
-    public ResolvePendingResult resolvePending(HttpServletRequest request, @RequestBody ResolvePendingRequest input) {
-        var ctx = authorization.resolveSubject(actor(request));
-        var copy = copy(request);
-        var policyId = requirePolicyId(input.policyId(), copy);
-        if (input.resolutions() == null || input.resolutions().isEmpty())
-            throw badRequest(copy.get("panels.governance.policy.error.pendingResolutionRequired"));
-        for (var resolution : input.resolutions()) {
-            if (resolution == null || resolution.id() == null || resolution.id() <= 0 || resolution.confirm() == null)
-                throw badRequest(copy.get("panels.governance.policy.error.pendingResolutionInvalid"));
-        }
-        for (var resolution : input.resolutions()) {
-            policies.resolvePending(ctx, policyId, resolution.id(), resolution.confirm(), resolution.scope(), copy);
-        }
-        return new ResolvePendingResult(policyId, input.resolutions().size());
     }
 
     @PostMapping("/access:inspect")

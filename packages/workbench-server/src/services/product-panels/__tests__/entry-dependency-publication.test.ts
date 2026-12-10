@@ -1,17 +1,12 @@
 import { expect, it, vi } from "vitest";
-import {
-  applicationEntryRootsChangedSchema, entryDependencyChangeRequestSchema, type EntryDependency,
-} from "@ontomato/contracts/entry-dependencies";
+import { applicationEntryRootsChangedSchema, type EntryDependency } from "@ontomato/contracts/entry-dependencies";
 import { METRIC_VIEW } from "@ontomato/contracts/platform-object-types";
-import { deliverEntryDependencyPublications, publishApplicationEntryRoots } from "../entry-dependency-publication";
+import { syncApplicationEntryBoundDependencies } from "../entry-dependency-publication";
 
 const mocks = vi.hoisted(() => ({
   compile: vi.fn(),
-  readPanels: vi.fn(),
-  readBound: vi.fn(),
   saveBound: vi.fn(),
   deleteBound: vi.fn(),
-  post: vi.fn(),
   query: vi.fn(),
 }));
 vi.mock("../../../config/environment", () => ({
@@ -22,39 +17,29 @@ vi.mock("../../../infrastructure/postgres-transaction", () => ({
   transaction: (action: (client: unknown) => Promise<void>) => action({ query: mocks.query }),
 }));
 vi.mock("../../../infrastructure/product-write-lock", () => ({ lockProducts: vi.fn() }));
-vi.mock("../../../utils/backend-client", () => ({ backendPost: mocks.post }));
 vi.mock("../entry-dependency-compiler", async original => ({
   ...await original<typeof import("../entry-dependency-compiler")>(),
   entryDependencyCompiler: () => mocks.compile,
 }));
 vi.mock("../entry-dependency-store", async original => ({
   ...await original<typeof import("../entry-dependency-store")>(),
-  readCompiledPanelDependencies: mocks.readPanels,
-  readBoundEntryDependencies: mocks.readBound,
   saveBoundEntryDependencies: mocks.saveBound,
   deleteBoundEntryDependencies: mocks.deleteBound,
 }));
-vi.mock("../object-detail", () => ({ listObjectDetailPanelMappings: async () => [] }));
 
 const dependency = (objectType: EntryDependency["objectType"], objectKey: string): EntryDependency =>
   ({ objectType, objectKey, verb: "USE" });
 const metric = (primaryKey: string) => ({ literal: { className: METRIC_VIEW, primaryKey } });
 
-it("publishes the literal-only delta and keeps a distinct unbound frame placement", async () => {
-  mocks.post.mockClear();
+it("recompiles and saves bound entry dependencies when entry roots change", async () => {
   const panel = dependency("PANEL", "shared");
-  const previous = dependency("METRIC", "old-metric");
   const added = dependency("METRIC", "new-metric");
-  const frameDefault = dependency("METRIC", "frame-default");
   const root = { panelIds: ["shared"], agentIds: [] };
   const before = { panelId: "shared", inputs: { metric: metric("old-metric") }, alsoUnbound: true };
   const after = { ...before, inputs: { metric: metric("new-metric") } };
-  mocks.readPanels.mockResolvedValue(new Map([["shared", { dependencies: [panel, frameDefault] }]]));
-  mocks.readBound.mockResolvedValue(new Map([["app/orders", { ...before, dependencies: [panel, previous] }]]));
   mocks.compile.mockResolvedValue({ dependencies: [panel, added] });
-  mocks.post.mockResolvedValue({ text: JSON.stringify({ success: true }) });
 
-  await publishApplicationEntryRoots(applicationEntryRootsChangedSchema.parse({
+  await syncApplicationEntryBoundDependencies(applicationEntryRootsChangedSchema.parse({
     type: "application.entry-roots.changed", sequence: "2", occurredAt: "2026-11-26T00:00:00Z",
     domainId: "domain", actorId: "author", entryId: "app/orders",
     before: { ...root, boundPanelRoot: before }, after: { ...root, boundPanelRoot: after },
@@ -63,52 +48,23 @@ it("publishes the literal-only delta and keeps a distinct unbound frame placemen
   expect(mocks.compile).toHaveBeenCalledTimes(1);
   expect(mocks.compile).toHaveBeenCalledWith("shared", after.inputs);
   expect(mocks.saveBound).toHaveBeenCalledWith(expect.anything(), "domain", "app/orders", after, { dependencies: [panel, added] });
-  const publication = entryDependencyChangeRequestSchema.parse(mocks.post.mock.calls[0][2]);
-  expect(publication.entries).toEqual([{
-    entryId: "app/orders", before: [frameDefault, previous, panel], after: [frameDefault, added, panel],
-  }]);
+  expect(mocks.deleteBound).not.toHaveBeenCalled();
 });
 
-it("publishes a saved panel dependency change only for its affected entry", async () => {
-  mocks.post.mockClear();
-  const content = dependency("PANEL", "content");
-  const before = dependency("METRIC", "old");
-  const after = dependency("METRIC", "new");
-  const roots = { panelIds: ["content"], agentIds: [] };
-  mocks.post.mockResolvedValueOnce({ text: JSON.stringify({ success: true, data: { entries: [{ entryId: "app/use", roots }] } }) })
-    .mockResolvedValueOnce({ text: JSON.stringify({ success: true }) });
-  mocks.readPanels.mockResolvedValue(new Map([["content", { dependencies: [after, content] }]]));
-  mocks.readBound.mockResolvedValue(new Map());
-  mocks.query.mockResolvedValueOnce({ rows: [{ dependency_sequence: "2", dependency_change: {
-    source: { kind: "panel", id: "content", actorId: "author" },
-    panels: [{ panelId: "content", before: [before, content], after: [after, content] }],
-  } }] });
-  await deliverEntryDependencyPublications("domain");
-  const publication = entryDependencyChangeRequestSchema.parse(mocks.post.mock.calls[1][2]);
-  expect(publication.entries).toEqual([{ entryId: "app/use", before: [before, content], after: [after, content] }]);
-});
-
-it("publishes a removed bound panel without recompiling it when the outbox already holds the deletion", async () => {
-  mocks.post.mockClear();
+it("deletes bound entry dependencies when a bound panel root is removed", async () => {
   mocks.compile.mockReset();
-  mocks.compile.mockRejectedValue(new Error("Should not recompile a deleted bound panel"));
-  const panel = dependency("PANEL", "broken-panel");
-  const removed = dependency("PROJECTION", "deleted-projection");
-  const bound = { panelId: "broken-panel", inputs: { metric: metric("m1") }, alsoUnbound: false };
-  const roots = { panelIds: ["broken-panel"], agentIds: [], boundPanelRoot: bound };
-  mocks.post.mockResolvedValueOnce({ text: JSON.stringify({ success: true, data: { entries: [{ entryId: "app/broken", roots }] } }) })
-    .mockResolvedValueOnce({ text: JSON.stringify({ success: true }) });
-  mocks.readPanels.mockResolvedValue(new Map());
-  mocks.readBound.mockResolvedValue(new Map());
-  mocks.query.mockResolvedValueOnce({ rows: [{ dependency_sequence: "3", dependency_change: {
-    source: { kind: "panel", id: "broken-panel", actorId: "system:workbench-startup" },
-    panels: [{ panelId: "broken-panel", before: [panel, removed], after: [] }],
-    boundPanels: [{ entryId: "app/broken", panelId: "broken-panel", inputs: bound.inputs, before: [panel, removed], after: [] }],
-  } }] });
+  mocks.saveBound.mockReset();
+  mocks.deleteBound.mockReset();
+  const root = { panelIds: ["shared"], agentIds: [] };
+  const before = { panelId: "shared", inputs: { metric: metric("old-metric") }, alsoUnbound: false };
 
-  await deliverEntryDependencyPublications("domain");
+  await syncApplicationEntryBoundDependencies(applicationEntryRootsChangedSchema.parse({
+    type: "application.entry-roots.changed", sequence: "3", occurredAt: "2026-11-26T00:00:00Z",
+    domainId: "domain", actorId: "author", entryId: "app/orders",
+    before: { ...root, boundPanelRoot: before }, after: root,
+  }));
 
   expect(mocks.compile).not.toHaveBeenCalled();
-  const publication = entryDependencyChangeRequestSchema.parse(mocks.post.mock.calls[1][2]);
-  expect(publication.entries).toEqual([{ entryId: "app/broken", before: [panel, removed], after: [] }]);
+  expect(mocks.saveBound).not.toHaveBeenCalled();
+  expect(mocks.deleteBound).toHaveBeenCalledWith(expect.anything(), "domain", "app/orders");
 });
