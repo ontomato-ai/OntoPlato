@@ -1,8 +1,10 @@
-import { createApp, h } from "vue";
+import { computed, createApp, h, nextTick, ref } from "vue";
 import { createI18n } from "vue-i18n";
 import ElementPlus from "element-plus";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ObjectPermissionChangeInput, ObjectPermissionDetail } from "@ontomato/contracts/object-policy-access";
+import { panelContextKey, projectionKey } from "@ontomato/panel-runtime/core/context";
+import { panelMemberKey } from "@ontomato/panel-runtime/core/member";
 import ObjectPermissions from "../../../../../packages/apps-sdk/src/base/ObjectPermissions.vue";
 
 const BASE_LABELS: Record<string, string> = {
@@ -269,5 +271,201 @@ describe("ObjectPermissions shared component", () => {
     expect(container.textContent).toContain("Platform built-in");
     expect(container.querySelector(".sdk-obj-perm-seg")).toBeNull();
     expect(container.querySelector(".sdk-obj-perm-footer")).toBeNull();
+  });
+
+  it("refreshes the entire permissions table from the owner after toggling domain-wide or updating a policy row", async () => {
+    const initialDetail: ObjectPermissionDetail = {
+      kind: "PANEL",
+      kindLabel: "Panel",
+      id: "panel-sales",
+      name: "Sales Panel",
+      canManage: true,
+      fixedDistribution: false,
+      kindDescriptor: {
+        kind: "PANEL",
+        label: "Panel",
+        action: false,
+        supportsDomainWide: true,
+        creatable: true,
+        levels: [{ id: "USE", label: "Use" }, { id: "EDIT", label: "Edit" }],
+      },
+      scopes: [],
+      labels: BASE_LABELS,
+      domainWide: {
+        supported: true,
+        enabled: false,
+        level: null,
+        levelLabel: "Not open",
+        scope: null,
+        affectedUserCount: 0,
+        hint: null,
+      },
+      authorRow: {
+        authors: [{ id: "u-1", name: "Alice" }],
+        levelLabel: "Edit",
+        userCount: 1,
+      },
+      platformBuiltinRow: null,
+      policies: [
+        {
+          policyId: "pol-sales",
+          policyName: "Sales Policy",
+          level: "USE",
+          levelLabel: "Use",
+          execute: false,
+          edit: false,
+          scope: null,
+          roles: [{ id: "r-1", name: "Sales Rep" }],
+          affectedUserCount: 6,
+          entries: [],
+        },
+      ],
+      candidatePolicies: [],
+      actionTarget: null,
+    };
+
+    const detailState = ref({ status: "ready" as const, value: initialDetail });
+    let ownerSnapshot: ObjectPermissionDetail = initialDetail;
+    const refreshCalls: Array<string | undefined> = [];
+    const dispatchCalls: unknown[] = [];
+
+    const memberContext = {
+      key: "permissions",
+      projection: {
+        id: "proj-permissions",
+        componentId: "@ontomato/sdk:ObjectPermissions",
+        data: { detail: { source: { object: { input: "selected" } }, read: "objectPermissions" } },
+        operations: { change: { operation: { kind: "PlatformOperation", id: "permissionPolicies.changeObjectPermission" } } },
+        config: {},
+      },
+      inputs: computed(() => ({})),
+      data: {
+        use: () => detailState,
+        refresh: vi.fn((name?: string) => {
+          refreshCalls.push(name);
+          detailState.value = { status: "ready", value: ownerSnapshot };
+        }),
+      },
+      operations: computed(() => ({
+        status: "ready",
+        value: {
+          change: {
+            kind: "action",
+            handlerRef: "permissionPolicies.changeObjectPermission",
+            label: "Change object permission",
+            effect: "write",
+            target: { source: "none" },
+            inputSchema: {
+              type: "object",
+              properties: {
+                kind: { type: "string" },
+                id: { type: "string" },
+                action: { type: "string" },
+                enabled: { type: "boolean" },
+                policyId: { type: "string" },
+                level: { type: "string" },
+              },
+            },
+            resultSchema: {},
+            batch: false,
+          },
+        },
+      })),
+    };
+
+    const panelContext = {
+      manifest: { state: {}, members: { permissions: { target: { projectionId: "proj-permissions" } } } },
+      notify: vi.fn(),
+      navigate: vi.fn(),
+      instance: {
+        instanceId: "inst-1",
+        isDisposed: () => false,
+        state: { values: computed(() => ({})) },
+        operationIdOf: (slot: string, name: string) => `${slot}.${name}`,
+        memberPathOf: (slot: string) => [{ member: slot }],
+        setMemberOutput: vi.fn(),
+        refreshObjects: vi.fn(),
+        writeOperation: vi.fn(async (_operationId: string, request: { call: { input: Record<string, unknown> } }) => {
+          const input = request.call.input;
+          dispatchCalls.push(input);
+          if (input.action === "setDomainWide") {
+            ownerSnapshot = {
+              ...ownerSnapshot,
+              domainWide: {
+                ...ownerSnapshot.domainWide,
+                enabled: true,
+                level: "USE",
+                levelLabel: "Use",
+                affectedUserCount: 12,
+              },
+            };
+          } else if (input.action === "setPolicyGrant") {
+            ownerSnapshot = {
+              ...ownerSnapshot,
+              policies: ownerSnapshot.policies.map((row) =>
+                row.policyId === input.policyId
+                  ? { ...row, level: "EDIT", levelLabel: "Edit", affectedUserCount: 9 }
+                  : row,
+              ),
+            };
+          }
+          return {
+            decision: "confirm",
+            named: {},
+            response: {
+              kind: "dispatched",
+              outcome: { kind: "success", data: { changed: true } },
+            },
+          };
+        }),
+      },
+    };
+
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const i18n = createI18n({ legacy: false, locale: "en", messages: { en: {} } });
+    const app = createApp({
+      setup() {
+        return () => h(ObjectPermissions);
+      },
+    });
+    app.provide(panelContextKey, panelContext as never);
+    app.provide(projectionKey, { slot: "permissions", projection: memberContext.projection } as never);
+    app.provide(panelMemberKey, () => memberContext as never);
+    app.use(i18n).use(ElementPlus).mount(container);
+    cleanup = () => {
+      app.unmount();
+      container.remove();
+    };
+
+    // Initial state: domain-wide is not open and shows "—".
+    const domainRow = () => container.querySelector<HTMLTableRowElement>("tbody tr.sdk-obj-perm-fixed-row")!;
+    expect(domainRow().querySelector(".sdk-obj-perm-impact")!.textContent?.trim()).toBe("—");
+
+    // 1. Toggle domain-wide to Use -> refreshes from owner and updates active state + impact column.
+    const useBtn = [...domainRow().querySelectorAll<HTMLButtonElement>(".sdk-obj-perm-seg-btn")]
+      .find((btn) => btn.textContent?.trim() === "Use")!;
+    useBtn.click();
+    await vi.waitFor(() => {
+      expect(refreshCalls).toEqual(["detail"]);
+    });
+    await nextTick();
+
+    expect(domainRow().querySelector(".sdk-obj-perm-impact")!.textContent?.trim()).toBe("All 12 people");
+    expect(useBtn.classList.contains("is-active")).toBe(true);
+
+    // 2. Change policy row tier to Edit -> refreshes from owner and updates active tier + impact column.
+    const policyRow = () => [...container.querySelectorAll<HTMLTableRowElement>("tbody tr")].at(-1)!;
+    const editBtn = [...policyRow().querySelectorAll<HTMLButtonElement>(".sdk-obj-perm-seg-btn")]
+      .find((btn) => btn.textContent?.trim() === "Edit")!;
+    editBtn.click();
+    await vi.waitFor(() => {
+      expect(refreshCalls).toEqual(["detail", "detail"]);
+    });
+    await nextTick();
+
+    expect(editBtn.classList.contains("is-active")).toBe(true);
+    expect(policyRow().querySelector(".sdk-obj-perm-impact")!.textContent).toContain("9 people");
+    expect(dispatchCalls).toHaveLength(2);
   });
 });

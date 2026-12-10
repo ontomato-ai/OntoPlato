@@ -185,6 +185,7 @@ export interface RawGrant {
   stepNo?: number | null;
   activatedByWorkflowVersion?: string | null;
   scope?: RawGrantScope | null;
+  scopeLabel?: string | null;
   inForce: boolean;
 }
 
@@ -574,6 +575,7 @@ function parseGrant(row: Record<string, unknown>, inForce = row.inForce === true
     stepNo: typeof row.stepNo === "number" ? row.stepNo : null,
     activatedByWorkflowVersion: asString(row.activatedByWorkflowVersion) ?? null,
     scope: kind ? { kind, className: asString(scope?.className), field: asString(scope?.field) } : null,
+    scopeLabel: asString(row.scopeLabel) ?? null,
     inForce,
   };
 }

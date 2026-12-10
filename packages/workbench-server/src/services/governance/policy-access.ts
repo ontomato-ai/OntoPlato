@@ -3,7 +3,7 @@ import type { PoolClient } from "pg";
 import type { RuntimeJsonObject, RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import { entryDependencySchema, entryRootsSchema, initialEntryCandidatesSchema, type InitialEntryRoot } from "@ontomato/contracts/entry-dependencies";
 import { panelRecordSchema, type PanelRecord, type PanelRecordFieldValue } from "@ontomato/contracts/panel-projection";
-import { isDomainComponentId } from "@ontomato/contracts/product-record-id";
+import { isBuiltinProductId, isDomainComponentId } from "@ontomato/contracts/product-record-id";
 import { config } from "../../config/application";
 import { getPostgresPool } from "../../infrastructure/postgres";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
@@ -39,6 +39,8 @@ const entryRootsResultSchema = z.object({
   manageRefusal: z.string().nullish(),
   grantsByPolicy: z.record(id, z.array(policyGrantSchema)),
   restrictionsByPolicy: z.record(id, z.record(id, z.string())),
+  objectNames: z.record(id, z.record(id, z.string())).optional(),
+  scopes: z.array(z.object({ id, label: z.string() })).optional(),
 });
 
 const inspectedItemSchema = itemKeySchema.extend({
@@ -270,12 +272,22 @@ async function entryContext(domainId: string, roots: EntryRootsResult, entryIds:
   return { ...roots, entries, items, direct, steps, entrySteps, entryObjects };
 }
 
-function labelFor(catalog: PolicyWorkbenchCatalog, actions: EntryRootsResult["publishedActions"] = []) {
+function labelFor(
+  catalog: PolicyWorkbenchCatalog,
+  actions: EntryRootsResult["publishedActions"] = [],
+  objectNames: EntryRootsResult["objectNames"] = {},
+) {
   const byId = (options: { id: string; label: string }[]) => new Map(options.map(option => [option.id, option.label]));
   const labels: Partial<Record<string, Map<string, string>>> = {
-    PANEL: byId(catalog.panels), PROJECTION: byId(catalog.projections), COMPONENT: byId(catalog.components),
-    AGENT: byId(catalog.agents), ACTION: byId(actions.map(({ id, name }) => ({ id, label: name }))),
+    PANEL: byId(catalog.panels),
+    PROJECTION: byId(catalog.projections),
+    COMPONENT: byId(catalog.components),
+    AGENT: byId(catalog.agents),
+    ACTION: byId(actions.map(({ id, name }) => ({ id, label: name }))),
   };
+  for (const [kind, names] of Object.entries(objectNames ?? {})) {
+    if (!labels[kind]) labels[kind] = new Map(Object.entries(names));
+  }
   return (kind: string, id: string) => labels[kind]?.get(id) ?? id;
 }
 
@@ -283,8 +295,17 @@ function fixedProduct({ kind, id }: ItemKey, { fixedProductIds }: WorkbenchObjec
   return (kind === "PANEL" || kind === "PROJECTION") && fixedProductIds[kind].has(id);
 }
 
+function isBuiltinProduct({ kind, id }: ItemKey) {
+  return (kind === "PANEL" || kind === "PROJECTION") && isBuiltinProductId(id);
+}
+
+function isRetiredBuiltinProduct(item: ItemKey, objects: WorkbenchObjects) {
+  return isBuiltinProduct(item) && !fixedProduct(item, objects);
+}
+
 function fixedByDistribution(item: ItemKey, objects: WorkbenchObjects) {
   return fixedProduct(item, objects)
+    || isBuiltinProduct(item)
     || (item.kind === "COMPONENT" && !isDomainComponentId(item.id))
     || (item.kind === "AGENT" && (item.id.startsWith("preset:") || objects.presetAgentIds.has(item.id)));
 }
@@ -359,7 +380,7 @@ function computePolicyEntryAccess(
   canManage: boolean,
   manageRefusal: string | null,
 ): PolicyEntryAccess {
-  const label = labelFor(objects.catalog, context.publishedActions);
+  const label = labelFor(objects.catalog, context.publishedActions, context.objectNames);
   const actions = new Map(context.publishedActions.map(action => [action.id, action]));
   const grantedEntries = new Set(
     existingGrants.filter(grant => grant.kind === "ENTRY" && grant.verb === "ENTER").map(grant => grant.id),
@@ -372,7 +393,9 @@ function computePolicyEntryAccess(
     for (const [key, [step]] of wfStepsMap) {
       if (!allItems.has(key)) allItems.set(key, { kind: "ACTION", id: step.actionId, verb: "EXECUTE" });
     }
-    const entryObjects: PolicyEntryAccessObject[] = [...allItems].map(([key, item]) => {
+    const entryObjects: PolicyEntryAccessObject[] = [...allItems]
+      .filter(([, item]) => !isRetiredBuiltinProduct(item, objects))
+      .map(([key, item]) => {
       const existing = matchingExistingGrants(existingGrants, item);
       const alreadyGranted = existing.length > 0;
       const fixed = fixedByDistribution(item, objects);
@@ -434,13 +457,15 @@ export async function readInitialEntryCandidates(domainId: string, entries: Init
   const label = labelFor(objects.catalog);
   return initialEntryCandidatesSchema.parse([...entryObjects].map(([entryId, candidates]) => ({
     entryId,
-    objects: [...candidates.values()].map(item => ({
-      ...item,
-      fixed: fixedByDistribution(item, objects),
-      scope: executeAction(item) ? defaultActionGrantScope : null,
-      ownerId: objects.ownerIds[item.kind as keyof WorkbenchObjects["ownerIds"]]?.get(item.id) ?? null,
-      label: label(item.kind, item.id),
-    })),
+    objects: [...candidates.values()]
+      .filter(item => !isRetiredBuiltinProduct(item, objects))
+      .map(item => ({
+        ...item,
+        fixed: fixedByDistribution(item, objects),
+        scope: executeAction(item) ? defaultActionGrantScope : null,
+        ownerId: objects.ownerIds[item.kind as keyof WorkbenchObjects["ownerIds"]]?.get(item.id) ?? null,
+        label: label(item.kind, item.id),
+      })),
   })));
 }
 
@@ -767,7 +792,7 @@ export async function inspectPolicyAccessPayload(
     }),
   }, inspectResultSchema);
 
-  const label = labelFor(objects.catalog, context.publishedActions);
+  const label = labelFor(objects.catalog, context.publishedActions, context.objectNames);
   const actions = new Map(context.publishedActions.map(action => [action.id, action]));
   const items = result.items.map(item => ({ ...item, label: label(item.kind, item.id) }));
   const missingGrantableItems = items.filter(item =>
@@ -805,5 +830,6 @@ export async function listPolicyEntriesWithAccess(viewer: AssistantCredentials) 
   return {
     entries: roots.entries.map(({ entryId, appId, label, entryEntitlement }) => ({ entryId, appId, label, entryEntitlement })),
     canManage: roots.canManage,
+    scopes: roots.scopes ?? [],
   };
 }

@@ -19,7 +19,7 @@ import type { PanelOwnerOperationDescriptor } from "@ontomato/contracts/panel-op
 import { DataState, type DataStateResult } from "@ontomato/foundation-ui/data-state";
 import { panelAddress } from "@ontomato/contracts/panel-host";
 import { panelContextKey, projectionKey } from "@ontomato/panel-runtime/core/context";
-import { panelMemberKey, useMemberData, useMemberOutput } from "@ontomato/panel-runtime/core/member";
+import { panelMemberKey, useMemberData, useMemberOutput, useMemberRefresh } from "@ontomato/panel-runtime/core/member";
 import { useDataStateLabels } from "@ontomato/panel-runtime/core/data-state-labels";
 import { useOperationRunner, type OperationOutcome } from "@ontomato/panel-runtime/core/operation-dispatch";
 
@@ -71,6 +71,7 @@ const dataStateLabels = useDataStateLabels();
 const detailDatum = props.detail === undefined && member.value?.projection.data?.detail
   ? useMemberData("detail")
   : null;
+const refreshDetail = detailDatum ? useMemberRefresh("detail") : null;
 
 const detailState = computed<DataStateResult<ObjectPermissionDetail>>(() => {
   if (props.detail !== undefined) {
@@ -108,15 +109,21 @@ const { running, run } = useOperationRunner({
   notifySuccess: () => false,
   onDone: (_name, answered) => {
     emit("done", answered);
-    if (answered.kind === "success" && pendingSuccessKey.value && panel) {
-      const message = label(pendingSuccessKey.value);
-      if (message) panel.notify({ kind: "success", text: message });
+    if (answered.kind === "success") {
+      refreshDetail?.();
+      if (pendingSuccessKey.value && panel) {
+        const message = label(pendingSuccessKey.value);
+        if (message) panel.notify({ kind: "success", text: message });
+      }
     }
     pendingSuccessKey.value = null;
   },
 });
 
-const busy = computed(() => running.value);
+const refreshingDetail = computed(() =>
+  Boolean(detailDatum && detailDatum.value.status === "ready" && detailDatum.value.refreshing),
+);
+const busy = computed(() => running.value || refreshingDetail.value);
 const labels = computed<Record<string, string>>(() => resolvedDetail.value?.labels ?? {});
 const canManage = computed(() => Boolean(resolvedDetail.value?.canManage));
 const isAction = computed(() => Boolean(resolvedDetail.value?.kindDescriptor.action));
@@ -222,7 +229,7 @@ async function dispatchChange(payload: ObjectPermissionChangeInput, successKey: 
 
 async function setDomainWide(enabled: boolean) {
   const current = resolvedDetail.value;
-  if (!current || !canManage.value || busy.value) return;
+  if (!current || !canManage.value || busy.value || current.domainWide.enabled === enabled) return;
   if (isAction.value) {
     if (!enabled) {
       await dispatchChange(

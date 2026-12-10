@@ -146,7 +146,7 @@ async function mountMemberDetailPanel(options?: {
           category: "流程步骤",
           object: "报销审批",
           permission: "1. 财务审核",
-          scope: "全部",
+          scope: "全部数据",
           sources: [
             { kind: "reference", className: ROLE, primaryKey: "r-analyst", label: "业务分析师" },
           ],
@@ -263,6 +263,14 @@ async function mountMemberDetailPanel(options?: {
               kind: "json",
               value: {
                 entries: [{ entryId: "app/home", label: "Home (/home)" }],
+                scopes: [
+                  { id: "all", label: "全部数据" },
+                  { id: "initiated_by_self", label: "本人发起" },
+                  { id: "assigned_to_self", label: "分配给本人" },
+                  { id: "self_organization", label: "所在组织" },
+                  { id: "self_subtree", label: "所在组织及下级" },
+                  { id: "self_descendants", label: "仅下级组织" },
+                ],
                 fillPolicies: [],
                 canManage: false,
                 preselectedPolicyId: null,

@@ -172,14 +172,9 @@ await mountPanel({
         + t("access.fillImpactMembers", { members: policy.memberNames.join(", ") || "—" });
     });
 
-    const scopeKindOptions = computed(() => [
-      { value: "all", label: t("access.scopeAll") },
-      { value: "initiated_by_self", label: t("access.scopeInitiatedBySelf") },
-      { value: "assigned_to_self", label: t("access.scopeAssignedToSelf") },
-      { value: "self_organization", label: t("access.scopeSelfOrganization") },
-      { value: "self_subtree", label: t("access.scopeSelfSubtree") },
-      { value: "self_descendants", label: t("access.scopeSelfDescendants") },
-    ]);
+    const scopeKindOptions = computed(() =>
+      (accessContext.value?.scopes ?? []).map((scope) => ({ value: scope.id, label: scope.label })),
+    );
 
     function scopeKindLabel(kind) {
       const match = scopeKindOptions.value.find((option) => option.value === kind);

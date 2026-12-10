@@ -120,7 +120,7 @@ export const zhCN = {
   "platformOntology.relationVerbs.create": "可新建",
   "platformOntology.relationVerbs.execute": "可执行",
   "platformOntology.relationVerbs.enter": "可进入",
-  "platformOntology.scopes.all": "全部",
+  "platformOntology.scopes.all": "全部数据",
   "platformOntology.scopes.self_organization": "所在组织",
   "platformOntology.scopes.self_subtree": "所在组织及下级",
   "platformOntology.scopes.self_descendants": "仅下级组织",

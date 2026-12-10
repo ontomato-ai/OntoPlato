@@ -1924,6 +1924,7 @@ export function evaluateWorkflowStepOwnership(
           stepNo: grant.stepNo,
           ...(grant.activatedByWorkflowVersion ? { version: Number(grant.activatedByWorkflowVersion) } : {}),
           ...scopeAuthorization(locale, grant.scope),
+          ...(grant.scopeLabel ? { scopeLabel: grant.scopeLabel } : {}),
         },
       });
     }

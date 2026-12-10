@@ -346,7 +346,7 @@ function makeEditFormDescription(
             kind: "object-array", presentation: "table", defaultItem: { actionId: "", scopeKind: "all", className: "", field: "" },
             itemFields: [
               actionItemField("/actionId", "Action", { kind: "select", multiple: false, options: actionOptions }),
-              actionItemField("/scopeKind", "范围", { kind: "select", multiple: false, options: [{ value: "all", label: "全部", description: null, disabled: false, disabledReason: null }] }),
+              actionItemField("/scopeKind", "范围", { kind: "select", multiple: false, options: [{ value: "all", label: "全部数据", description: null, disabled: false, disabledReason: null }] }),
               actionItemField("/className", "类", { kind: "text", multiline: false }, false),
               actionItemField("/field", "字段", { kind: "text", multiline: false }, false),
             ],

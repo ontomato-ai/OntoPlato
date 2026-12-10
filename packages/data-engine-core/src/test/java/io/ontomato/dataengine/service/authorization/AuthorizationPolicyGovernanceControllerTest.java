@@ -24,6 +24,8 @@ import io.ontomato.dataengine.config.ManagementEndpointConfig;
 import io.ontomato.dataengine.controller.AuthorizationPolicyGovernanceController;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.dao.ActionDao;
+import io.ontomato.dataengine.dao.FunctionDao;
+import io.ontomato.dataengine.dao.MetricViewDao;
 import io.ontomato.dataengine.dao.WorkflowDao;
 import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
 import io.ontomato.dataengine.schedules.TaskStore;
@@ -65,6 +67,8 @@ class AuthorizationPolicyGovernanceControllerTest {
     private final WorkflowDao workflows = mock(WorkflowDao.class);
     private final TaskStore triggers = mock(TaskStore.class);
     private final ActionDao actions = mock(ActionDao.class);
+    private final MetricViewDao metrics = mock(MetricViewDao.class);
+    private final FunctionDao functions = mock(FunctionDao.class);
     private final AdminService admin = mock(AdminService.class);
     private final User user = mock(User.class);
     private MockMvc http;
@@ -80,7 +84,7 @@ class AuthorizationPolicyGovernanceControllerTest {
         authorization = new AuthorizationService(subjects, store, operations, grants, mock(UserPermissionSvc.class));
         policies = new AuthorizationPolicies(store, operations, authorization, actions, admin, null, null, null);
         var inspector = new AuthorizationAccessInspector(authorization, store, policies, workflows, grants, actions);
-        entryRoots = new PolicyEntryRoots(authorization, policies, inspector, catalog, store, actions);
+        entryRoots = new PolicyEntryRoots(authorization, policies, inspector, catalog, store, actions, metrics, functions);
         controller = new AuthorizationPolicyGovernanceController(new WorkbenchServiceAuthentication("workbench"),
                 identity, authorization, policies, inspector, catalog, store, entryRoots, workflows, triggers);
         var beans = new DefaultListableBeanFactory();
