@@ -126,7 +126,7 @@ beforeAll(async () => {
   );
   overrideContentPaths({ runtimeRoot: contentRoot, skillsRoot: publicSkillsRoot, prompts: [], knowledgeRoot: contentRoot, runtimeResources: [] });
 
-  const { panelOperationsRouter, productPanelsInternalRouter, productPanelsRouter, productProjectionsRouter } = await import("../routes/product-panels");
+  const { panelOperationsRouter, productPanelsRouter, productProjectionsRouter } = await import("../routes/product-panels");
   const { appBuilderRouter } = await import("../routes/app-builder");
   const app = express();
   app.use(express.json());
@@ -334,33 +334,11 @@ beforeAll(async () => {
   app.use("/api/product-projections", productProjectionsRouter);
   app.use("/api", panelOperationsRouter);
   app.use("/api", appBuilderRouter);
-  app.use("/internal/product-panels", productPanelsInternalRouter);
   app.use(errorHandler);
   server = await new Promise<Server>(resolve => {
     const started = app.listen(0, "127.0.0.1", () => resolve(started));
   });
   state.base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-});
-
-it("reports the allowed icons when the domain application registration preflight rejects a choice", async () => {
-  const request = { kind: "icon", domainId: "pilot" };
-  const validate = (body: object) => fetch(state.base + APPLICATION_PANEL_REFERENCES_PATH, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Ontomato-Query-Service-Token": "fixture-service" },
-    body: JSON.stringify(body),
-  });
-  expect((await validate({ ...request, icon: "settings" })).status).toBe(204);
-  for (const icon of ["not-an-icon"]) {
-    const response = await validate({ ...request, icon });
-    expect(response.status).toBe(400);
-    const { error } = await response.json();
-    expect(error.code).toBe("INVALID_REQUEST");
-    expect(error.message).toContain("field 'icon'");
-    expect(error.message).toContain(`icon '${icon}'`);
-    expect(error.message).toContain(`Choose one of ${domainApplicationIconKeys.join(", ")}`);
-  }
-  expect((await validate({ ...request, icon: domainApplicationIconKeys[0] })).status).toBe(204);
-  expect((await validate({ ...request, icon: "settings", uses: [] })).status).toBe(400);
 });
 
 it("refuses a platform panel whose entry names an opening sentence one of its languages lacks", async () => {

@@ -1,5 +1,13 @@
 import { APPLICATION } from "@ontomato/contracts/platform-object-types";
-import { expect, it, vi } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
+
+beforeAll(() => {
+  vi.stubEnv("ONTOMATO_QUERY_SERVICE_TOKEN", "test-service-token");
+});
+
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
 
 const { panelServerOperation } = await import("../server-operations");
 const save = panelServerOperation(`${APPLICATION}.save`);

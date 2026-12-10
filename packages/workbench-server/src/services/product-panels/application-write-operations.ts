@@ -2,14 +2,14 @@ import { z } from "zod";
 import { panelOwnerReceiptSchema } from "@ontomato/contracts/panel-agent";
 import { APPLICATION } from "@ontomato/contracts/platform-object-types";
 import { applicationPanelReferencesRequestSchema } from "@ontomato/contracts/product-panels";
-import { config } from "../../config/application";
 import { tForLocale } from "../../i18n";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
-import { BackendResponseError, backendPost } from "../../utils/backend-client";
+import { AuthFailedError, BackendResponseError } from "../../utils/backend-client";
 import { HttpError } from "../../utils/errors";
 import { readInitialEntryCandidates } from "../governance/policy-access";
-import { productDefinitionOwnerHeaders } from "../product-governance/service-authentication";
+import { productGovernanceServiceHeaders } from "../product-governance/service-authentication";
 import { validateApplicationPanelReferences } from "./current";
+import { requestOwnerPost } from "./data-query-operations";
 import { ownerReceiptOutcome, type DeclaredWriteOutcome, type SpecialWrite } from "./declared-operation-executor";
 import type { BoundOperation, PanelOwnerReceipt } from "./owner-operation";
 import type { PanelOperationHost, PanelOperationTarget } from "./server-operations";
@@ -62,8 +62,29 @@ function parseRefusalBody(detail: string, allowCompletedEnvelope: boolean): Pane
   return undefined;
 }
 
-function operationUrl(operationName: string, stage: "prepare" | "commit"): string {
-  return `${config.dataQuery.baseUrl}/internal/platform/applications/panel-operation/${operationName}/${stage}`;
+function operationPath(operationName: string, stage: "prepare" | "commit"): string {
+  return `/internal/platform/applications/panel-operation/${operationName}/${stage}`;
+}
+
+async function readNonOkStage(
+  response: Response,
+  allowCompletedEnvelope: boolean,
+  operation: BoundOperation,
+  host: PanelOperationHost,
+  target: PanelOperationTarget | null,
+  input: Record<string, unknown>,
+  locale?: string,
+): Promise<DeclaredWriteOutcome> {
+  // A read error leaves the write uncertain. Only a complete non-401 4xx can be a refusal.
+  const detail = await response.text();
+  if (response.status === 401) {
+    throw new AuthFailedError("Authentication failed", 401, detail, response.headers);
+  }
+  if (response.status < 400 || response.status >= 500) {
+    throw new BackendResponseError(response.status, detail, response.headers);
+  }
+  const refusal = parseRefusalBody(detail, allowCompletedEnvelope);
+  return refusal ? ownerReceiptOutcome(operation, host, target, input, refusal) : unreadableRefusal(locale);
 }
 
 export const applicationPanelWriteOperation: SpecialWrite = {
@@ -76,33 +97,22 @@ export const applicationPanelWriteOperation: SpecialWrite = {
     const operationName = OPERATION_NAMES[operation.id];
     if (!operationName) throw new Error(`Unsupported application panel write operation: ${operation.id}`);
 
-    const locale = host.locale ?? host.executor.credentials.locale;
-    const credentials: AssistantCredentials = locale
-      ? { ...host.executor.credentials, locale }
-      : host.executor.credentials;
-    const headers = productDefinitionOwnerHeaders(credentials);
+    const locale = host.locale ?? host.executor?.credentials.locale;
+    const headers = productGovernanceServiceHeaders();
 
-    let prepared: z.infer<typeof prepareResponseSchema>;
-    try {
-      const response = await backendPost(
-        `application-panel-operation-${operationName}-prepare`,
-        operationUrl(operationName, "prepare"),
-        { target, input },
-        { headers, retries: 1 },
-      );
-      prepared = prepareResponseSchema.parse(JSON.parse(response.text));
-    } catch (error) {
-      if (error instanceof BackendResponseError && error.status >= 400 && error.status < 500) {
-        const refusal = parseRefusalBody(error.detail, true);
-        return refusal ? ownerReceiptOutcome(operation, host, target, input, refusal) : unreadableRefusal(locale);
-      }
-      throw error;
+    const prepareResponse = await requestOwnerPost(host, operationPath(operationName, "prepare"), { target, input }, { headers });
+    if (!prepareResponse.ok) {
+      return readNonOkStage(prepareResponse, true, operation, host, target, input, locale);
     }
+    const prepared = prepareResponseSchema.parse(await prepareResponse.json());
 
     if (prepared.kind === "completed") {
       return ownerReceiptOutcome(operation, host, target, input, prepared.receipt);
     }
 
+    const credentials: AssistantCredentials = locale
+      ? { ...host.executor.credentials, locale }
+      : host.executor.credentials;
     const { domainId } = host.executor.owner;
     let parsedReferences: z.infer<typeof applicationPanelReferencesRequestSchema>;
     try {
@@ -147,29 +157,24 @@ export const applicationPanelWriteOperation: SpecialWrite = {
       ? await readInitialEntryCandidates(domainId, parsedReferences.initialOpenEntries, locale)
       : [];
 
-    try {
-      const response = await backendPost(
-        `application-panel-operation-${operationName}-commit`,
-        operationUrl(operationName, "commit"),
-        {
-          applicationId: prepared.applicationId,
-          createOnly: prepared.createOnly,
-          registration: prepared.registration,
-          validation: {
-            references: prepared.references,
-            candidates,
-          },
+    const commitResponse = await requestOwnerPost(
+      host,
+      operationPath(operationName, "commit"),
+      {
+        applicationId: prepared.applicationId,
+        createOnly: prepared.createOnly,
+        registration: prepared.registration,
+        validation: {
+          references: prepared.references,
+          candidates,
         },
-        { headers, retries: 1 },
-      );
-      const receipt = panelOwnerReceiptSchema.parse(JSON.parse(response.text));
-      return ownerReceiptOutcome(operation, host, target, input, receipt);
-    } catch (error) {
-      if (error instanceof BackendResponseError && error.status >= 400 && error.status < 500) {
-        const refusal = parseRefusalBody(error.detail, false);
-        return refusal ? ownerReceiptOutcome(operation, host, target, input, refusal) : unreadableRefusal(locale);
-      }
-      throw error;
+      },
+      { headers },
+    );
+    if (!commitResponse.ok) {
+      return readNonOkStage(commitResponse, false, operation, host, target, input, locale);
     }
+    const receipt = panelOwnerReceiptSchema.parse(await commitResponse.json());
+    return ownerReceiptOutcome(operation, host, target, input, receipt);
   },
 };

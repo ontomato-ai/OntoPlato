@@ -1,3 +1,4 @@
+import { DATA_QUERY_GATEWAY } from "@ontomato/contracts/panel-client-requests";
 import { APPLICATION } from "@ontomato/contracts/platform-object-types";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthFailedError, BackendResponseError } from "../../../utils/backend-client";
@@ -9,18 +10,10 @@ import { ownerOperationCatalog } from "../owner-operation-catalog";
 import type { PanelOperationHost, PanelWriteServerOperation } from "../server-operations";
 
 const mocks = vi.hoisted(() => ({
-  backendPost: vi.fn(),
+  request: vi.fn(),
   validateApplicationPanelReferences: vi.fn(),
   readInitialEntryCandidates: vi.fn(),
 }));
-
-vi.mock("../../../utils/backend-client", async importOriginal => {
-  const actual = await importOriginal<typeof import("../../../utils/backend-client")>();
-  return {
-    ...actual,
-    backendPost: mocks.backendPost,
-  };
-});
 
 vi.mock("../current", () => ({
   validateApplicationPanelReferences: mocks.validateApplicationPanelReferences,
@@ -63,16 +56,9 @@ function createHost(locale = "en"): PanelOperationHost {
     executor: { owner, credentials },
     locale,
     requestWorkbench: vi.fn(),
-    request: vi.fn(),
+    request: mocks.request,
   };
 }
-
-const responseText = (payload: unknown) => ({
-  text: JSON.stringify(payload),
-  status: 200,
-  statusText: "OK",
-  headers: new Headers({ "content-type": "application/json" }),
-});
 
 describe("applicationPanelWrite special panel operations", () => {
   beforeAll(() => {
@@ -90,7 +76,7 @@ describe("applicationPanelWrite special panel operations", () => {
   });
 
   it("completes an identity-only save directly from /prepare without local validation or /commit", async () => {
-    mocks.backendPost.mockResolvedValueOnce(responseText({
+    mocks.request.mockResolvedValueOnce(Response.json({
       kind: "completed",
       receipt: { kind: "success", data: { id: "app-orders" } },
     }));
@@ -107,16 +93,15 @@ describe("applicationPanelWrite special panel operations", () => {
         objectTypes: [APPLICATION],
       },
     });
-    expect(mocks.backendPost).toHaveBeenCalledTimes(1);
-    expect(mocks.backendPost).toHaveBeenCalledWith(
-      "application-panel-operation-save-prepare",
-      expect.stringContaining("/internal/platform/applications/panel-operation/save/prepare"),
-      { target, input },
+    expect(mocks.request).toHaveBeenCalledTimes(1);
+    expect(mocks.request).toHaveBeenCalledWith(
+      `${DATA_QUERY_GATEWAY}/internal/platform/applications/panel-operation/save/prepare`,
       expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ target, input }),
         headers: expect.objectContaining({
+          "Content-Type": "application/json",
           "X-Ontomato-Query-Service-Token": "service-token-1",
-          tk: "tok-1",
-          "Accept-Language": "en",
         }),
       }),
     );
@@ -148,15 +133,15 @@ describe("applicationPanelWrite special panel operations", () => {
       objects: [{ kind: "PANEL", id: "panel-main", verb: "USE", fixed: false, scope: null, ownerId: "user-1", label: "Orders" }],
     }];
 
-    mocks.backendPost
-      .mockResolvedValueOnce(responseText({
+    mocks.request
+      .mockResolvedValueOnce(Response.json({
         kind: "needsValidation",
         applicationId: "app-orders",
         createOnly: true,
         registration,
         references,
       }))
-      .mockResolvedValueOnce(responseText({
+      .mockResolvedValueOnce(Response.json({
         kind: "success",
         data: { id: "app-orders", createdId: "app-orders" },
         message: "Opened Orders.",
@@ -186,21 +171,20 @@ describe("applicationPanelWrite special panel operations", () => {
       "zh-CN",
     );
     expect(mocks.readInitialEntryCandidates).toHaveBeenCalledWith("dom-1", initialOpenEntries, "zh-CN");
-    expect(mocks.backendPost).toHaveBeenNthCalledWith(
+    expect(mocks.request).toHaveBeenNthCalledWith(
       2,
-      "application-panel-operation-save-commit",
-      expect.stringContaining("/internal/platform/applications/panel-operation/save/commit"),
-      {
-        applicationId: "app-orders",
-        createOnly: true,
-        registration,
-        validation: { references, candidates },
-      },
+      `${DATA_QUERY_GATEWAY}/internal/platform/applications/panel-operation/save/commit`,
       expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          applicationId: "app-orders",
+          createOnly: true,
+          registration,
+          validation: { references, candidates },
+        }),
         headers: expect.objectContaining({
+          "Content-Type": "application/json",
           "X-Ontomato-Query-Service-Token": "service-token-1",
-          tk: "tok-1",
-          "Accept-Language": "zh-CN",
         }),
       }),
     );
@@ -222,15 +206,15 @@ describe("applicationPanelWrite special panel operations", () => {
       uses: [],
       delivery: { panels: [], projections: [] },
     };
-    mocks.backendPost
-      .mockResolvedValueOnce(responseText({
+    mocks.request
+      .mockResolvedValueOnce(Response.json({
         kind: "needsValidation",
         applicationId: "app-orders",
         createOnly: false,
         registration,
         references,
       }))
-      .mockResolvedValueOnce(responseText({ kind: "success", data: {} }));
+      .mockResolvedValueOnce(Response.json({ kind: "success", data: {} }));
 
     const outcome = await operation.execute(createHost(), target as never, input, `intent-${opName}`);
 
@@ -242,24 +226,22 @@ describe("applicationPanelWrite special panel operations", () => {
         objectTypes: [APPLICATION],
       },
     });
-    expect(mocks.backendPost).toHaveBeenNthCalledWith(
+    expect(mocks.request).toHaveBeenNthCalledWith(
       1,
-      `application-panel-operation-${opName}-prepare`,
-      expect.stringContaining(`/internal/platform/applications/panel-operation/${opName}/prepare`),
-      { target, input },
-      expect.anything(),
+      `${DATA_QUERY_GATEWAY}/internal/platform/applications/panel-operation/${opName}/prepare`,
+      expect.objectContaining({ body: JSON.stringify({ target, input }) }),
     );
-    expect(mocks.backendPost).toHaveBeenNthCalledWith(
+    expect(mocks.request).toHaveBeenNthCalledWith(
       2,
-      `application-panel-operation-${opName}-commit`,
-      expect.stringContaining(`/internal/platform/applications/panel-operation/${opName}/commit`),
-      {
-        applicationId: "app-orders",
-        createOnly: false,
-        registration,
-        validation: { references, candidates: [] },
-      },
-      expect.anything(),
+      `${DATA_QUERY_GATEWAY}/internal/platform/applications/panel-operation/${opName}/commit`,
+      expect.objectContaining({
+        body: JSON.stringify({
+          applicationId: "app-orders",
+          createOnly: false,
+          registration,
+          validation: { references, candidates: [] },
+        }),
+      }),
     );
     expect(mocks.readInitialEntryCandidates).not.toHaveBeenCalled();
   });
@@ -279,7 +261,7 @@ describe("applicationPanelWrite special panel operations", () => {
       uses: [{ id: "entry-two", panelId: "panel-two", defaultAgent: { kind: "id", id: "agent-disabled" } }],
       delivery: { panels: [], projections: [] },
     };
-    mocks.backendPost.mockResolvedValueOnce(responseText({
+    mocks.request.mockResolvedValueOnce(Response.json({
       kind: "needsValidation",
       applicationId: "app-orders",
       createOnly: false,
@@ -300,7 +282,7 @@ describe("applicationPanelWrite special panel operations", () => {
       message: reason,
       errors: [{ field: "/panelUses/1/defaultAgent", code: "target_unavailable", message: reason }],
     });
-    expect(mocks.backendPost).toHaveBeenCalledTimes(1);
+    expect(mocks.request).toHaveBeenCalledTimes(1);
   });
 
   it("converts other 4xx validation errors into refusals without calling /commit", async () => {
@@ -314,7 +296,7 @@ describe("applicationPanelWrite special panel operations", () => {
       uses: [{ id: "entry-one", panelId: "panel-secret" }],
       delivery: { panels: [], projections: [] },
     };
-    mocks.backendPost.mockResolvedValueOnce(responseText({
+    mocks.request.mockResolvedValueOnce(Response.json({
       kind: "needsValidation",
       applicationId: "app-orders",
       createOnly: false,
@@ -333,7 +315,7 @@ describe("applicationPanelWrite special panel operations", () => {
       code: "OBJECT_FORBIDDEN",
       message: "Panel 'panel-secret': Forbidden",
     });
-    expect(mocks.backendPost).toHaveBeenCalledTimes(1);
+    expect(mocks.request).toHaveBeenCalledTimes(1);
   });
 
   it("preserves structured 4xx refusal receipts and reports unreadable 4xx bodies on /commit", async () => {
@@ -344,20 +326,20 @@ describe("applicationPanelWrite special panel operations", () => {
       message: "Invalid entry",
       errors: [{ field: "/panelUses/0/path", code: "invalid_format", message: "Invalid path" }],
     };
-    mocks.backendPost.mockResolvedValueOnce(responseText({ kind: "completed", receipt: refusal }));
+    mocks.request.mockResolvedValueOnce(Response.json({ kind: "completed", receipt: refusal }));
     expect(await saveOperation.execute(createHost(), target as never, { values: {} }, "intent-refusal")).toEqual(refusal);
 
     const registration = { entry: { path: "/applications/app-orders", renderer: "panels" }, panelUses: [] };
     const references = { domainId: "dom-1", applicationId: "app-orders", uses: [], delivery: { panels: [], projections: [] } };
-    mocks.backendPost
-      .mockResolvedValueOnce(responseText({
+    mocks.request
+      .mockResolvedValueOnce(Response.json({
         kind: "needsValidation",
         applicationId: "app-orders",
         createOnly: false,
         registration,
         references,
       }))
-      .mockRejectedValueOnce(new BackendResponseError(409, "<html>Bad gateway</html>"));
+      .mockResolvedValueOnce(new Response("<html>Bad gateway</html>", { status: 409 }));
 
     expect(await saveOperation.execute(createHost(), target as never, { values: registration }, "intent-unreadable")).toEqual({
       kind: "refusal",
@@ -368,11 +350,11 @@ describe("applicationPanelWrite special panel operations", () => {
 
   it("rethrows 401 and 5xx backend errors instead of swallowing them into refusals", async () => {
     const target = { kind: "object" as const, objectType: APPLICATION, primaryKey: "app-orders" };
-    mocks.backendPost.mockRejectedValueOnce(new AuthFailedError("Expired", 401));
+    mocks.request.mockResolvedValueOnce(Response.json({ message: "Expired" }, { status: 401 }));
     await expect(saveOperation.execute(createHost(), target as never, { values: {} }, "intent-401"))
       .rejects.toBeInstanceOf(AuthFailedError);
 
-    mocks.backendPost.mockRejectedValueOnce(new BackendResponseError(503, "Down"));
+    mocks.request.mockResolvedValueOnce(Response.json({ message: "Down" }, { status: 503 }));
     await expect(saveOperation.execute(createHost(), target as never, { values: {} }, "intent-503"))
       .rejects.toBeInstanceOf(BackendResponseError);
   });

@@ -1,5 +1,5 @@
 import { APPLICATION } from "@ontomato/contracts/platform-object-types";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 const request = vi.fn();
 const { panelServerOperation } = await import("../server-operations");
@@ -8,6 +8,14 @@ if (save.effect !== "write" || save.kind !== "form.save") throw new Error("Expec
 const target = { kind: "object" as const, objectType: APPLICATION, primaryKey: "app-one" };
 const run = () => save.execute({ request } as never, target as never,
   { values: { icon: "folder" }, submittedFields: ["/icon"] }, "intent-one");
+
+beforeAll(() => {
+  vi.stubEnv("ONTOMATO_QUERY_SERVICE_TOKEN", "test-service-token");
+});
+
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
 
 beforeEach(() => {
   vi.resetAllMocks();
