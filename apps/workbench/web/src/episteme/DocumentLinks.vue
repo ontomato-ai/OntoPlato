@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { KnowledgeEmptyState } from "./knowledge";
+import { PlatformTabs } from "@ontomato/platform-shell";
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { ArrowRight, FileText, Network, List, Search, Box, ChevronRight } from "lucide-vue-next";
 import { KnowledgeEvidence, groupBacklinks, useKnowledgeLabels } from "./knowledge";
@@ -61,10 +62,7 @@ onBeforeUnmount(() => { generation++; expansion++; });
   <section v-loading="loading" class="document-links" :aria-busy="loading || expanding">
     <header class="connections-heading">
       <div><h2>{{ t('localGraph') }}</h2><p class="hint">{{ t('localGraphHint') }}</p></div>
-      <el-radio-group v-model="layout" :aria-label="text('关系展示方式', 'Connection view')" size="small">
-        <el-radio-button value="graph"><Network :size="14" aria-hidden="true" />{{ text('关系图', 'Graph') }}</el-radio-button>
-        <el-radio-button value="list"><List :size="14" aria-hidden="true" />{{ text('列表', 'List') }}</el-radio-button>
-      </el-radio-group>
+      <PlatformTabs class="connection-views" :active-id="layout" :label="text('关系展示方式', 'Connection view')" variant="segmented" :tabs="[{ id: 'graph', label: text('关系图', 'Graph'), icon: Network }, { id: 'list', label: text('列表', 'List'), icon: List }]" @select="layout = $event" />
     </header>
     <el-alert v-if="error" type="error" :title="error" :closable="false" show-icon>
       <el-button link @click="selected ? expand(selected) : load()">{{ text('重试', 'Retry') }}</el-button>
@@ -143,8 +141,7 @@ h4 { font-size: var(--text-sm); font-weight: var(--font-medium); color: var(--el
 .hint { color: var(--el-text-color-secondary); font-size: var(--text-sm); line-height: var(--leading-base); }
 .connections-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--spacing-lg); margin-bottom: var(--spacing-lg); }
 .connections-heading .hint { margin-top: var(--spacing-xs); max-width: 64ch; }
-.connections-heading :deep(.el-radio-button__inner) { display: inline-flex; align-items: center; gap: var(--spacing-xs); }
-.connections-heading .el-radio-group { flex-shrink: 0; }
+.connection-views { flex-shrink: 0; }
 .connections-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--spacing-md); margin-block: var(--spacing-lg) var(--spacing-md); }
 .connections-toolbar .el-input { width: min(100%, 360px); }
 .connection-count { font-size: var(--text-caption); color: var(--el-text-color-secondary); font-variant-numeric: tabular-nums; }

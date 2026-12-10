@@ -4,7 +4,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch 
 import { useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { getToken, getApiKey, getUserInfo } from "@ontomato/platform-auth";
-import { AppMenu, PlatformPageHeader, confirmDanger, useUnsavedChanges, type PlatformPageAction } from "@ontomato/platform-shell";
+import { AppMenu, PlatformPageHeader, PlatformTabs, confirmDanger, useUnsavedChanges, type PlatformPageAction } from "@ontomato/platform-shell";
 import { randomId } from "@ontomato/contracts/random-id";
 import { readRuntimeConfig } from "@ontomato/platform-web";
 import { ElMessage, ElMessageBox } from "element-plus";
@@ -467,10 +467,7 @@ watch(citationTab, async () => { await nextTick(); scrollToPassage(); });
           </div><footer v-if="visibleDocuments.length > 20" class="table-footer"><el-pagination v-model:current-page="page" :page-size="20" :total="visibleDocuments.length" layout="prev, pager, next" /></footer>
         </section>
         <section v-else-if="!embedded && !isReader && view === 'search'" class="page-body platform-page-gutter">
-          <el-radio-group v-model="searchMode" :aria-label="t('searchView')">
-            <el-radio-button value="search">{{ t('search') }}</el-radio-button>
-            <el-radio-button value="answer">{{ t('answerMode') }}</el-radio-button>
-          </el-radio-group>
+          <PlatformTabs :active-id="searchMode" :label="t('searchView')" variant="segmented" :tabs="[{ id: 'search', label: t('search') }, { id: 'answer', label: t('answerMode') }]" @select="searchMode = $event as 'search' | 'answer'" />
           <KnowledgeAnswerPanel v-if="searchMode === 'answer'" :space-id="space" :request="request" @cite="showAnswerCitation" />
           <template v-else>
           <form class="search-form" @submit.prevent="run(search)"><div class="search-line"><el-input v-model="query" clearable :placeholder="t('searchPlaceholder')" :aria-label="t('searchPlaceholder')"><template #prefix><Search :size="16" /></template></el-input><el-button type="primary" native-type="submit" :disabled="!query.trim() || !validDefinitionParameters">{{ t('search') }}</el-button><el-button :aria-expanded="advanced" @click="advanced = !advanced">{{ t('filters') }}</el-button></div>
@@ -497,13 +494,13 @@ watch(citationTab, async () => { await nextTick(); scrollToPassage(); });
         </section>
         <section v-else-if="isReader" class="reader">
           <div v-if="embedded" class="citation-toolbar platform-page-gutter">
-            <el-radio-group v-model="citationTab" :aria-label="t('readingView')" size="small"><el-radio-button value="passages">{{ t('citedPassages') }}</el-radio-button><el-radio-button value="source">{{ t('source') }}</el-radio-button></el-radio-group>
+            <PlatformTabs :active-id="citationTab" :label="t('readingView')" variant="segmented" :tabs="[{ id: 'passages', label: t('citedPassages') }, { id: 'source', label: t('source') }]" @select="citationTab = $event" />
             <a class="text-link open-library" :href="libraryLink" target="_blank" rel="noopener noreferrer">{{ t('openLibrary') }}<ArrowUpRight :size="14" /></a>
           </div>
           <div class="reader-toolbar platform-page-gutter"><el-select v-model="version" :aria-label="t('version')"><el-option v-for="item in versions" :key="item.id" :value="item.id" :label="versionOptionLabel(item)" /></el-select><el-tag v-if="currentVersionState === 'failed'" type="danger" effect="light">{{ t('processingFailed') }}</el-tag><el-tag v-else-if="currentVersionState !== 'indexed'" type="info" effect="light">{{ t('processing') }}</el-tag><el-tag v-else-if="version !== selected!.document.current_version_id" type="warning" effect="light">{{ t('oldVersion') }}</el-tag><el-tag v-else size="small" effect="light" :type="selected!.document.state === 'active' ? 'success' : 'info'">{{ stateLabel(selected!.document.state) }}</el-tag><span v-if="embedded && activePassage" class="citation-location">{{ locationLabel(activePassage.location) }}</span></div>
           <div v-if="currentVersionState === 'failed' && currentVersionError" class="error-banner platform-page-gutter"><el-alert :title="currentVersionError" type="error" show-icon :closable="false" /></div>
           <div class="reader-columns" :class="{ 'connections-view': !embedded && readerTab === 'links' }">
-            <section v-show="embedded ? citationTab === 'source' : readerTab !== 'links'" class="original-pane" :aria-label="t('source')"><div class="pane-heading"><h2>{{ t('source') }}</h2><span v-if="location.page" class="muted">{{ locationLabel(activePassage?.location) }}</span></div><div v-loading="sourceLoading" class="original-scroll"><el-alert v-if="sourceError" :title="sourceError" type="warning" :closable="false" /><div v-if="sourceUrl" class="source-preview"><img :src="sourceUrl" :alt="t('source')" @load="event => { sourceWidth = (event.target as HTMLImageElement).naturalWidth; sourceHeight = (event.target as HTMLImageElement).naturalHeight; }" /><div v-if="location.bbox" class="source-highlight" :style="sourceStyle" /></div><div v-else-if="!sourceLoading" class="text-document"><div v-if="!embedded" class="text-document-title"><FileText :size="20" /><h2>{{ currentVersion?.filename }}</h2></div><article v-for="passage in visiblePassages" :id="`source-${passage.id}`" :key="passage.id" class="text-source-passage" :class="{ selected: passage.id === selectedPassage }"><MarkdownView v-if="isMarkdownSource" :content="passage.text" /><p v-else class="reading-text">{{ passage.text }}</p></article><KnowledgeEmptyState v-if="!visiblePassages.length" :description="currentVersionState === 'failed' ? t('processingFailed') : currentVersionState !== 'indexed' ? t('processing') : t('noPassages')" /></div></div></section>
+            <section v-show="embedded ? citationTab === 'source' : readerTab !== 'links'" class="original-pane" :aria-label="t('source')"><div class="pane-heading"><h2>{{ t('source') }}</h2><span v-if="location.page" class="muted">{{ locationLabel(activePassage?.location) }}</span></div><div v-loading="sourceLoading" class="original-scroll"><el-alert v-if="sourceError" :title="sourceError" type="warning" :closable="false" /><div v-if="sourceUrl" class="source-preview"><img :src="sourceUrl" :alt="t('source')" @load="event => { sourceWidth = (event.target as HTMLImageElement).naturalWidth; sourceHeight = (event.target as HTMLImageElement).naturalHeight; }" /><div v-if="location.bbox" class="source-highlight" :style="sourceStyle" /></div><div v-else-if="!sourceLoading" class="text-document"><div v-if="!embedded" class="text-document-title"><FileText :size="20" /><h2>{{ currentVersion?.filename }}</h2></div><article v-for="passage in visiblePassages" :id="`source-${passage.id}`" :key="passage.id" class="text-source-passage" :class="{ selected: passage.id === selectedPassage, 'section-heading': isMarkdownSource && /^#{1,6}\s/.test(passage.text) }"><MarkdownView v-if="isMarkdownSource" :content="passage.text" /><p v-else class="reading-text">{{ passage.text }}</p></article><KnowledgeEmptyState v-if="!visiblePassages.length" :description="currentVersionState === 'failed' ? t('processingFailed') : currentVersionState !== 'indexed' ? t('processing') : t('noPassages')" /></div></div></section>
             <section v-show="!embedded || citationTab === 'passages'" class="evidence-pane"><el-tabs v-if="!embedded" v-model="readerTab" class="reader-tabs"><el-tab-pane :label="`${t('passages')} (${visiblePassages.length})`" name="passages" /><el-tab-pane :label="`${t('review')} (${visibleReview.length})`" name="review" /><el-tab-pane :label="t('compare')" name="compare" /><el-tab-pane :label="t('localGraph')" name="links" /></el-tabs>
               <div class="evidence-scroll" :aria-label="embedded ? t('citedPassages') : undefined">
                 <CitationExcerpt v-if="embedded" :passages="visiblePassages" :selected-id="selectedPassage" :markdown="isMarkdownSource" :image="passageImage" @source="citationTab = 'source'" /><DocumentLinks v-else-if="readerTab === 'links'" :document-id="selected!.document.id" :document-title="selected!.document.title" :version-id="version" :space-id="space" :request="request" @open="value => showPassageCitation(value.documentId, value.passageId, undefined, value.versionId)" /><template v-else-if="readerTab === 'passages'"><KnowledgeEmptyState v-if="!visiblePassages.length" :description="currentVersionState === 'failed' ? t('processingFailed') : currentVersionState !== 'indexed' ? t('processing') : t('noPassages')" /><article v-for="(passage, index) in visiblePassages" :id="`passage-${passage.id}`" :key="passage.id" class="passage" :class="{ highlighted: passage.id === selectedPassage }" :data-selected="passage.id === selectedPassage"><button type="button" class="text-link passage-heading" :aria-pressed="passage.id === selectedPassage" @click="selectPassage(passage.id)"><span class="passage-number">{{ String(index + 1).padStart(2, '0') }}</span>{{ heading(passage.heading_path) || t('passages') }}</button><img v-if="passage.id === selectedPassage && passageImage" class="passage-image" :src="passageImage" :alt="t('source')" /><el-tag v-if="passage.description_state === 'generated'" size="small" effect="light">{{ t('visualDescription') }}</el-tag><StructuredTable v-if="passage.kind === 'table' && passage.structure_json && passage.structure_json !== 'null'" :value="passage.structure_json" /><span v-else class="reading-text">{{ passage.text }}</span><span class="source-caption">{{ locationLabel(passage.location) }}</span></article></template>
@@ -565,13 +562,14 @@ watch(citationTab, async () => { await nextTick(); scrollToPassage(); });
 .episteme { display: flex; height: 100%; min-height: 0; overflow: hidden; color: var(--el-text-color-primary); background: transparent; }
 .passage-image { display: block; max-width: 100%; max-height: 320px; object-fit: contain; margin-block: var(--spacing-sm); }
 .citation-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--spacing-sm); padding-block: var(--spacing-md); border-bottom: 1px solid var(--el-border-color); }
-.open-library { display: inline-flex; align-items: center; gap: var(--spacing-xs); font-size: var(--text-sm); }
+.open-library { display: inline-flex; align-items: center; gap: var(--spacing-xs); font-size: var(--text-sm); color: var(--el-text-color-secondary); text-decoration: none; }
+.open-library:hover { color: var(--el-color-primary); }
 .citation-reader .reader-columns { display: flex; overflow: hidden; }
 .citation-reader .original-pane, .citation-reader .evidence-pane { flex: 1; min-height: 0; max-height: none; border: 0; }
-.citation-reader .reader-toolbar { padding-block: var(--spacing-sm); border-bottom-color: var(--el-border-color-lighter); }
+.citation-reader .reader-toolbar { padding-block: var(--spacing-xs) var(--spacing-md); border-bottom-color: var(--el-border-color-lighter); }
 .citation-reader .reader-toolbar .el-select { width: 110px; min-width: 0; }
 .citation-location { color: var(--el-text-color-secondary); font-size: var(--text-caption); margin-inline-start: auto; }
-.citation-reader .citation-toolbar { padding-block: var(--spacing-sm); border-bottom: 0; }
+.citation-reader .citation-toolbar { padding-block: var(--spacing-md) var(--spacing-xs); border-bottom: 0; }
 .citation-reader .pane-heading { display: none; }
 .citation-reader .original-scroll { background: var(--el-bg-color); padding: var(--spacing-lg) var(--page-gutter); }
 .citation-reader .text-document { padding: 0; border: 0; }
@@ -638,8 +636,12 @@ watch(citationTab, async () => { await nextTick(); scrollToPassage(); });
 .source-highlight { position: absolute; background: color-mix(in srgb, var(--el-color-warning) 22%, transparent); border: 2px solid var(--el-color-warning); pointer-events: none; box-sizing: border-box; }
 .text-document { background: var(--el-bg-color); padding: clamp(16px, 3vw, 36px); border: 1px solid var(--el-border-color-light); border-radius: var(--radius-xs); }
 .text-document-title { display: flex; align-items: center; gap: 10px; padding-bottom: 20px; border-bottom: 1px solid var(--el-border-color-lighter); overflow-wrap: anywhere; }
-.text-source-passage { padding: 4px 12px; border-left: 2px solid transparent; }
-.text-source-passage h3 { font-weight: 600; margin-block: 20px 8px; }
+.text-source-passage { padding: 5px 12px; border-left: 2px solid transparent; }
+.text-source-passage + .text-source-passage.section-heading { padding-top: 18px; }
+.text-source-passage :deep(.markdown-view) { --ms-leading-body: 1.65; }
+.text-source-passage :deep(.markdown-view :is(p, h1, h2, h3, h4, h5, h6, ul, ol, blockquote)) { margin-block: 0; }
+.text-source-passage :deep(.markdown-view .list-item) { margin-block: 3px; }
+.text-source-passage :deep(.markdown-view blockquote) { margin-inline: 0; padding-inline-start: 12px; }
 .text-source-passage.selected { border-left-color: var(--el-color-primary); background: var(--el-color-primary-light-9); }
 .reader-tabs { padding-inline: 16px; }
 .reader-tabs :deep(.el-tabs__header) { margin-bottom: 0; }

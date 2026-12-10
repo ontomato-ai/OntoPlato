@@ -60,7 +60,7 @@ it("preserves the chosen object's evidence when switching between graph and list
   render(async path => path === "/document-links" ? { objects } : { links: [related] });
   await flushPromises(); await wrapper!.findAll("button.object")[0].trigger("click"); await flushPromises();
   await wrapper!.get("button.document").trigger("click"); await flushPromises();
-  wrapper!.getComponent({ name: "ElRadioGroup" }).vm.$emit("update:modelValue", "list"); await flushPromises();
+  await wrapper!.get('.connection-views [role="tab"]:last-child').trigger("click"); await flushPromises();
   expect(wrapper!.get("button.object[aria-pressed='true']").text()).toContain("A");
   expect(wrapper!.findAllComponents(KnowledgeEvidence).some(row => row.props("link").documentId === "manual")).toBe(true);
 });
