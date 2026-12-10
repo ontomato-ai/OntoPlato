@@ -1,3 +1,5 @@
+import { getLocale, resolveLocale } from "../../i18n";
+import type { PanelOperationHost, PanelRecordTarget } from "./server-operations";
 import type { RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
 import type { PanelOperationDeclaration } from "@ontomato/contracts/panel-operations";
 
@@ -11,7 +13,11 @@ export interface AffectedIdentity {
 export interface DeclaredOperation extends PanelOperationDeclaration {
   objectType: string;
   labelKey: string;
-  requestErrorKey: string;
+  requestErrorKey?: string;
+  call?: { name: string; refusalCode?: string };
+  targetLabelCall?: string;
+  targetErrorKey?: string;
+  trimInput?: readonly string[];
   formErrorKeys?: { draft: string; existing: string };
   resultSchema: RuntimeJsonObject;
   create?: boolean;
@@ -44,14 +50,39 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
     failureKey: string;
   };
   result?: {
+    value?: RuntimeJsonObject;
     fields?: string[];
     objectTypes: string[];
     objects: AffectedIdentity[];
     removed?: AffectedIdentity[];
     removeWhen?: string;
-    includeType?: { from: string; objectType: string };
+    includeTargetType?: boolean;
+    includeType?: { from: string; objectType: string; addType?: string };
     download?: { from: string; titleKey: string; summaryKey: string };
   };
   /** The owning service supplies a composite result when it needs facts outside the Java owner. */
   special?: { implementation: string; reason: string };
 }
+
+export type OperationText = (locale: string | undefined, key: string, params?: Record<string, unknown>) => string;
+
+export function operationTextFor(locales: Record<string, Record<string, string>>): OperationText {
+  return (locale, key, params) => {
+    const text = locales[locale ? resolveLocale(locale) : getLocale()][key];
+    return params ? text.replace(/\{(\w+)\}/g, (_, name: string) => String(params[name])) : text;
+  };
+}
+
+type RecordCall = (host: PanelOperationHost, target: PanelRecordTarget, input: RuntimeJsonObject) => Promise<void | RuntimeJsonObject>;
+export interface OwnerOperationCalls {
+  writes: Record<string, RecordCall>;
+  labels: Record<string, (host: PanelOperationHost, target: PanelRecordTarget) => Promise<string>>;
+}
+
+export interface OperationOwner {
+  operations: readonly DeclaredOperation[];
+  text: OperationText;
+  calls?: OwnerOperationCalls;
+}
+
+export type BoundOperation = DeclaredOperation & Pick<OperationOwner, "text" | "calls">;
