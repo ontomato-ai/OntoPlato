@@ -5,6 +5,7 @@ import { GENERAL_SETTINGS, SAVE_GENERAL_SETTINGS } from "@ontomato/contracts/pla
 import { systemConfigRouter } from "../system-config";
 import { describeServerOperation, panelServerOperation } from "../../../services/product-panels/server-operations";
 import { platformTypeEntries } from "../../../services/product-panels/type-table";
+import { readerContext } from "../../../services/product-panels/__tests__/availability-fixture";
 
 const operation = panelServerOperation(SAVE_GENERAL_SETTINGS);
 if (operation.kind !== "form.save") throw new Error("Expected a form save");
@@ -93,7 +94,7 @@ describe("GeneralSettings.save", () => {
     const inputSchema = form.schema([{
       status: "ready",
       payload: { values: {}, errors: [], fields: [], save: { method: "POST", path: "/api/system-config/general", bodySchema } },
-    }]);
+    }], readerContext);
     const author = platformTypeEntries().get(GENERAL_SETTINGS)?.operations?.find(item => item.id === SAVE_GENERAL_SETTINGS);
     expect(author).toMatchObject({ kind: "form.save", effect: "write", batch: false });
     for (const locale of ["en", "zh-CN", "zh-TW", "ja", "fr", "de", "it", "ar"]) {

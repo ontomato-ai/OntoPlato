@@ -5,6 +5,7 @@ import { HttpError } from "../../utils/errors";
 import { applicationCatalogueClient } from "./application-catalogue";
 import { applicationOperationText } from "./application-operation-text";
 import { applicationOnlyProducts, applicationProductSchema, deleteApplicationProducts, type ApplicationProduct } from "./application-products";
+import { catalogWriteRefusal } from "./catalog-write-refusal";
 import { readyPayload } from "./registered-data-read";
 import type { SpecialWrite } from "./declared-operation-executor";
 import type { PanelOperationAvailability, PanelRecordTarget } from "./server-operations";
@@ -61,7 +62,7 @@ export const deletePublishedApplicationOperation: SpecialWrite = {
       basis: { products },
     };
   },
-  async execute({ executor: { owner, credentials } }, target, basis, option) {
+  async execute({ locale, executor: { owner, credentials } }, target, basis, option) {
     const id = target.primaryKey;
     try {
       const { deletePublishedApplication } = await import("../app-builder/project-service");
@@ -86,7 +87,7 @@ export const deletePublishedApplicationOperation: SpecialWrite = {
       };
     } catch (error) {
       if (!(error instanceof HttpError) || error.status < 400 || error.status >= 500) throw error;
-      return { kind: "refusal", code: error.code ?? "PRODUCT_WRITE_REFUSED", message: error.message };
+      return catalogWriteRefusal(error, locale ?? credentials.locale);
     }
   },
 };

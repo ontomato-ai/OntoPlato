@@ -4,7 +4,6 @@
   "version": "1.1.2",
   "type": "module",
   "exports": {
-    ".": "./src/edition.ts",
     "./direct": "./src/direct.ts",
     "./sdk": "./src/entries/sdk.ts",
     "./ui": "./src/entries/ui.ts",

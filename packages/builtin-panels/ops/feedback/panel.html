@@ -62,6 +62,12 @@
   .feedback-dialog-detail {
     min-width: 0;
   }
+  .feedback-dialog-footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--spacing-sm);
+  }
 </style>
 
 <div id="app" v-cloak>
@@ -110,7 +116,12 @@
     </p>
 
     <div class="feedback-table-wrap">
-      <projection slot="list" class="feedback-list-fill" @row-action="onRowAction"></projection>
+      <projection
+        slot="list"
+        class="feedback-list-fill"
+        @row-action="onRowAction"
+        @operation-done="onListOperationDone"
+      ></projection>
     </div>
   </section>
 
@@ -125,5 +136,10 @@
     <div v-if="selected" class="feedback-dialog-detail">
       <projection slot="detail"></projection>
     </div>
+    <template #footer>
+      <div class="feedback-dialog-footer">
+        <projection slot="addCase" :values="{ initialValues: { question: detailQuestion } }"></projection>
+      </div>
+    </template>
   </sdk-dialog>
 </div>

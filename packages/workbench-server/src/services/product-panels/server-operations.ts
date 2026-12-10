@@ -20,14 +20,14 @@ import type { AssistantCredentials } from "../../platform/agent-runtime/runtime"
 import type { OntologyElementRef } from "@ontomato/contracts/product-panels";
 import { dataAdaptersServerOperations } from "../admin/data-adapters-panel";
 import { modelSettingsServerOperations } from "../admin/model-settings-panel";
-import { externalMcpServerOperations } from "../mcp/external-mcp-panel";
+import { externalMcpOperationOwner } from "../mcp/external-mcp-panel";
 import { feedbackExportOwner } from "../admin/feedback-export-operation";
 import { m6ServerOperations } from "../action/panel-operations";
 import { agentDefinitionOperations } from "./agent-definition-operations";
 import { m5ServerOperations } from "../metric-function/panel-operations";
 import { objectDetailOperationOwner } from "./object-detail-operation-owner";
 import { agentSessionServerOperations } from "./agent-session-panel";
-import { favoriteOperationOwner } from "../platform-home/favorite-operations";
+import { platformHomeOperationOwner } from "../platform-home/panel-operations";
 import { ontologyModelServerOperations } from "../ontology-model/model-operations";
 import { ownerOperationCatalog } from "./owner-operation-catalog";
 import { deletePublishedApplicationOperation } from "./application-delete-operation";
@@ -37,7 +37,7 @@ import { governanceCompositeReads } from "../governance/composite-operation-read
 import { opsDiagnosisServerOperations } from "../ops-diagnosis/panel-operations";
 import { applicationBuilderServerOperations } from "../app-builder/application-panel-operations";
 import { dashboardOperationOwner } from "../dashboard/panel-operations";
-import { skillExportOperation, skillServerOperations } from "../skills/panel-operations";
+import { skillOperationOwner } from "../skills/panel-operation-owner";
 import { productCatalogServerOperations } from "./catalog-operations";
 import { HttpError } from "../../utils/errors";
 import { cachedZodToJsonSchema, cachedZodToRuntimeJsonSchema, deepFreeze } from "../../utils/zod-json-schema";
@@ -119,11 +119,14 @@ export interface PanelOperationAvailability<Shared = unknown, Facts = unknown> {
   }): PanelOperationRefusal | undefined;
 }
 
-/** An input schema (and optional dynamic upload slots) derived from owner facts. */
+/**
+ * An input schema (and optional dynamic upload slots) derived from owner facts and the reader they are read for, so an
+ * owner can offer the reader's own domain's choices in the language the reader reads.
+ */
 export interface PanelOperationInputForm {
   reads: readonly RegisteredDataReadItem[];
   readsForTarget?(target: PanelRecordTarget): readonly RegisteredDataReadItem[];
-  schema(results: readonly JavaPanelReadResult[], locale?: string): PanelOwnerOperationDescriptor["inputSchema"];
+  schema(results: readonly JavaPanelReadResult[], reader: PanelOperationFactsContext): PanelOwnerOperationDescriptor["inputSchema"];
   uploads?(results: readonly JavaPanelReadResult[]): PanelOwnerOperationDescriptor["uploads"];
 }
 interface OperationInputDescription {
@@ -253,10 +256,12 @@ export type PanelServerOperation = PanelWriteServerOperation | PanelReadServerOp
 
 const operationOwners: OperationOwner[] = [
   { operations: ownerOperationCatalog.operations, text: operationTextFor(ownerOperationCatalog.locales) },
-  favoriteOperationOwner,
+  platformHomeOperationOwner,
   dashboardOperationOwner,
   objectDetailOperationOwner,
   feedbackExportOwner,
+  externalMcpOperationOwner,
+  skillOperationOwner,
 ];
 
 const specialWrites = new Map([["deletePublishedApplication", deletePublishedApplicationOperation]]);
@@ -265,11 +270,8 @@ const registrations: readonly PanelServerOperation[] = [
   ...agentDefinitionOperations,
   ...dataAdaptersServerOperations,
   ...modelSettingsServerOperations,
-  ...externalMcpServerOperations,
   ...m5ServerOperations,
   ...m6ServerOperations,
-  ...skillServerOperations,
-  skillExportOperation,
   ...ontologyModelServerOperations,
   ...agentSessionServerOperations,
   ...productCatalogServerOperations,
@@ -311,7 +313,7 @@ function requireDeclaredUploadInputs(handler: PanelServerOperation) {
   if (!uploads?.length) return;
   if (handler.batch)
     throw new Error(`Owner operation '${handler.handlerRef}' cannot declare an upload for a batch`);
-  const rootSchema = jsonSchema(handler.inputSchema);
+  const rootSchema = handler.declared?.inputSchema ?? jsonSchema(handler.inputSchema);
   for (const upload of uploads) {
     if (!schemaHasPointer(rootSchema, upload.input))
       throw new Error(`Owner operation '${handler.handlerRef}' declares upload input '${upload.input}' outside its input schema`);

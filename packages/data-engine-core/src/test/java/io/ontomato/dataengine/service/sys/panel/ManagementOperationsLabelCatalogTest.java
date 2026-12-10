@@ -95,6 +95,13 @@ class ManagementOperationsLabelCatalogTest {
                 .collect(Collectors.toSet());
         var registeredIds = operations.stream().map(ManagementOperations.Operation::id).collect(Collectors.toSet());
         assertEquals(registeredIds, declaredIds);
+
+        var declaredGroups = labels.stringPropertyNames().stream()
+                .filter(key -> key.startsWith(GROUP_KEY_PREFIX))
+                .map(key -> key.substring(GROUP_KEY_PREFIX.length()))
+                .collect(Collectors.toSet());
+        var registeredGroups = operations.stream().map(ManagementOperations.Operation::group).collect(Collectors.toSet());
+        assertEquals(registeredGroups, declaredGroups);
     }
 
     @Test

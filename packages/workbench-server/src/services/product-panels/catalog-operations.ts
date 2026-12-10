@@ -18,12 +18,10 @@ import {
   registerProductPanelRequestSchema, registerProductProjectionRequestSchema,
 } from "@ontomato/contracts/product-panels";
 import { parseDashboardCardPrimaryKey } from "@ontomato/contracts/dashboard";
-import { APPLICATION, APPLICATION_PANEL_USE, DASHBOARD_CARD, OBJECT_TYPE, PRODUCT_PANEL, PRODUCT_PROJECTION, RESET_HOME_PANEL, SET_HOME_PANEL } from "@ontomato/contracts/platform-object-types";
-import { saveHomePanel } from "../platform-home/service";
+import { APPLICATION, APPLICATION_PANEL_USE, DASHBOARD_CARD, OBJECT_TYPE, PRODUCT_PANEL, PRODUCT_PROJECTION } from "@ontomato/contracts/platform-object-types";
 import { dashboardChartSources } from "../dashboard/chart-sources";
 import { createChartProjectionService } from "./chart-sources";
 import { HttpError } from "../../utils/errors";
-import { BackendResponseError } from "../../utils/backend-client";
 import { zodIssuesToFieldErrors } from "../../utils/zod-field-errors";
 import { createLogger } from "../../logging/logger";
 import { tForLocale } from "../../i18n";
@@ -34,7 +32,7 @@ import {
 import { readCurrentPanel, readCurrentPanelLabel, readCurrentProjection, requireCurrentProduct, saveCurrentPanel, saveCurrentProjection } from "./current";
 import { applySubmittedFields } from "./submitted-form-values";
 import { createProductPanelReadAdapter, createProductProjectionReadAdapter } from "./catalog-reads";
-import { ownerEnvelopeSchema, ownerWriteFailure } from "./data-query-operations";
+import { catalogWriteRefusal } from "./catalog-write-refusal";
 import { readyPayload } from "./registered-data-read";
 import type { PanelOperationAffected } from "@ontomato/contracts/panel-operations";
 import { applicationOperationText } from "./application-operation-text";
@@ -105,38 +103,6 @@ async function inputRefusal({ issues, fields, input }: InputRefusal, locale?: st
 
 const logger = createLogger("product-catalog-operations");
 
-/**
- * A Java owner's refusal keeps the fields it names, at the panel form's own paths. A refusal body that cannot be read as
- * the owner's refusal is reported as such, with the raw body logged, rather than passing for an ordinary refusal.
- */
-function ownerRefusal(error: BackendResponseError, locale?: string): Extract<SinglePanelOperationOutcome, { kind: "refusal" }> {
-  const plain = { kind: "refusal" as const, code: error.code ?? "PRODUCT_WRITE_REFUSED", message: error.message };
-  let body: unknown;
-  try { body = JSON.parse(error.detail); } catch { return unreadable(error, locale); }
-  if (typeof body !== "object" || body === null) return unreadable(error, locale);
-  if (!("errors" in body)) return plain;
-  const envelope = ownerEnvelopeSchema.safeParse({ ...body, success: false });
-  if (!envelope.success) return unreadable(error, locale);
-  try {
-    const outcome = ownerWriteFailure(envelope.data, "PRODUCT_WRITE_REFUSED", error.message);
-    if (outcome.kind !== "refusal") return unreadable(error, locale);
-    if (!outcome.errors) return outcome;
-    // The owner names a field under its form values (/values/...); the panel form addresses the field itself.
-    const errors = outcome.errors.map(item => ({ ...item, field: item.field.replace(/^\/values(?=\/)/, "") }));
-    return { ...outcome, errors };
-  } catch {
-    return unreadable(error, locale);
-  }
-}
-
-function unreadable(error: BackendResponseError, locale?: string): Extract<SinglePanelOperationOutcome, { kind: "refusal" }> {
-  logger.warn("An application owner refused a write with a body that is not its refusal", {
-    status: error.status, code: error.code, message: error.message, body: error.detail.slice(0, 4096),
-  });
-  // The reader is told in their language; what the owner sent stays in the log.
-  return { kind: "refusal", code: "OWNER_REFUSAL_UNREADABLE", message: tForLocale(locale, "panels.productCatalog.ownerRefusalUnreadable") };
-}
-
 type WriteResult = { primaryKey: string; data: OutcomeData; created?: boolean; message?: string; affected?: PanelOperationAffected };
 
 async function write(type: string, run: () => Promise<WriteResult>, locale?: string): Promise<SinglePanelOperationOutcome> {
@@ -151,17 +117,7 @@ async function write(type: string, run: () => Promise<WriteResult>, locale?: str
     };
   } catch (error) {
     if (error instanceof InputRefusal) return await inputRefusal(error, locale);
-    if (error instanceof BackendResponseError && error.status >= 400 && error.status < 500) return ownerRefusal(error, locale);
-    if (error instanceof HttpError && error.status >= 400 && error.status < 500) {
-      return {
-        kind: "refusal",
-        code: error.code ?? "PRODUCT_WRITE_REFUSED",
-        message: error.message,
-        ...(error.code === "PANEL_PORT_MISMATCH" && {
-          errors: [{ field: "/manifest/members", code: "invalid_format" as const, message: error.message }],
-        }),
-      };
-    }
+    if (error instanceof HttpError && error.status >= 400 && error.status < 500) return catalogWriteRefusal(error, locale);
     throw error;
   }
 }
@@ -382,67 +338,7 @@ function productOperations(kind: "panel" | "projection", type: string, collectio
   ];
 }
 
-const panelHomeTarget = z.object({
-  kind: z.literal("object"),
-  objectType: z.literal(PRODUCT_PANEL),
-  primaryKey: z.string().min(1),
-}).strict();
-
-const panelHomeOperations: readonly PanelWriteServerOperation[] = [
-  {
-    handlerRef: SET_HOME_PANEL,
-    binding: { kind: "PlatformOperation", id: SET_HOME_PANEL },
-    labelKey: "panels.productCatalog.panel.setAsHome",
-    kind: "action",
-    effect: "write",
-    batch: false,
-    targetType: PRODUCT_PANEL,
-    targetInput: "panel",
-    targetSchema: panelHomeTarget,
-    inputSchema: noData,
-    resultSchema: z.object({ homePanelId: z.string().min(1) }).strict(),
-    async targetLabel(host, { primaryKey }) {
-      try {
-        const panel = await readCurrentPanel(host.initiator.owner, host.initiator.credentials, primaryKey);
-        return panel.name || panel.id;
-      } catch {
-        return primaryKey;
-      }
-    },
-    done(host, name) {
-      return tForLocale(host.locale, "panels.productCatalog.panel.setAsHomeDone", { name });
-    },
-    async execute({ locale, executor }, target) {
-      return write(PRODUCT_PANEL, async () => {
-        const { primaryKey } = writeInput(panelHomeTarget, target);
-        await saveHomePanel(executor.owner, executor.credentials, primaryKey);
-        return { primaryKey, data: { homePanelId: primaryKey } };
-      }, locale ?? executor.credentials.locale);
-    },
-  },
-  {
-    handlerRef: RESET_HOME_PANEL,
-    binding: { kind: "PlatformOperation", id: RESET_HOME_PANEL },
-    labelKey: "panels.productCatalog.panel.resetHome",
-    kind: "action",
-    effect: "write",
-    batch: false,
-    targetType: PRODUCT_PANEL,
-    targetSchema: z.null(),
-    inputSchema: noData,
-    resultSchema: z.object({ homePanelId: z.null() }).strict(),
-    async execute(host: PanelOperationHost) {
-      const { locale, executor } = host;
-      return write(PRODUCT_PANEL, async () => {
-        await saveHomePanel(executor.owner, executor.credentials, null);
-        return { primaryKey: "default", data: { homePanelId: null } };
-      }, locale ?? executor.credentials.locale);
-    },
-  },
-];
-
 export const productCatalogServerOperations: readonly PanelWriteServerOperation[] = [
   ...productOperations("projection", PRODUCT_PROJECTION, "productProjections"),
   ...productOperations("panel", PRODUCT_PANEL, "productPanels"),
-  ...panelHomeOperations,
 ];
