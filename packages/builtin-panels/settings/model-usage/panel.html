@@ -80,14 +80,13 @@
             <projection
               v-if="rebuildAlive"
               slot="pauseVectorRebuild"
-              :values="{ disabled: !canPause, label: t('vector.pause') }"
+              :values="{ disabled: !canPause }"
               @done="onRebuildPaused"
             ></projection>
             <projection
               v-else-if="canRebuild || canResume"
               slot="rebuildVectors"
-              :values="{ label: canResume ? t('vector.resume') : t('vector.rebuild') }"
-              @done="onRebuildStarted"
+              :values="canResume ? { label: t('vector.resume') } : undefined"
             ></projection>
           </div>
         </div>
