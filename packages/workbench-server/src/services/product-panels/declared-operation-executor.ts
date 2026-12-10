@@ -10,7 +10,7 @@ import { config } from "../../config/application";
 import { HttpError } from "../../utils/errors";
 import { objectDecisionSchema } from "../product-governance/authorization";
 import { productDefinitionOwnerHeaders } from "../product-governance/service-authentication";
-import { ownerEnvelopeSchema, ownerPost, ownerRecord, ownerWriteFailure, refusalRead, valuesForTarget } from "./data-query-operations";
+import { ownerCodeRead, ownerEnvelopeSchema, ownerPost, ownerRecord, ownerWriteFailure, refusalRead, valuesForTarget } from "./data-query-operations";
 import type { AffectedIdentity, BoundOperation, DeclaredOperation, OperationOwner } from "./owner-operation";
 import { readyPayload } from "./registered-data-read";
 import type {
@@ -18,7 +18,7 @@ import type {
   PanelServerOperation, SinglePanelOperationOutcome,
 } from "./server-operations";
 
-const validator = new Ajv();
+const validator = new Ajv({ allowUnionTypes: true });
 const identity = panelObjectIdentitySchema.shape.primaryKey;
 
 /** The published JSON schema is also the validator at the call boundary. */
@@ -79,6 +79,24 @@ function declaredAvailability(operation: BoundOperation): PanelOperationAvailabi
     };
     return gate;
   }
+  if (availability.kind === "refusals" && availability.parameters === "primaryKeys") {
+    const keyParts = availability.primaryKeyParts && z.array(z.string().min(1)).length(availability.primaryKeyParts);
+    const plan: PanelOperationAvailability<undefined, string | null> = {
+      read: targets => {
+        const primaryKeys = targets.map(target => {
+          const key = target!.primaryKey;
+          if (keyParts) keyParts.parse(JSON.parse(key));
+          return key;
+        });
+        return {
+          reads: [{ call: { type, name, parameters: { operation: id, primaryKeys } } }],
+          facts: ([result]) => z.array(z.string().nullable()).length(targets.length).parse(readyPayload(result).payload),
+        };
+      },
+      refuse: ({ facts }) => facts === null ? undefined : { reason: facts },
+    };
+    return plan;
+  }
   const perTarget: PanelOperationAvailability<undefined, string | null> = {
     read: targets => ({
       reads: [{ call: { type, name, parameters: { inspections: [{
@@ -108,7 +126,9 @@ function bodyFor(operation: BoundOperation, locale: string | undefined, target: 
 async function targetLabel(operation: BoundOperation, host: PanelOperationHost, target: PanelRecordTarget) {
   if (operation.targetLabelCall) return operation.calls!.labels[operation.targetLabelCall](host, target);
   const record = operation.record!;
-  const data = await ownerRecord(host, target, record.path, record.failureCode, operation.text(host.locale, record.failureKey));
+  const data = record.httpErrors === "ownerCode"
+    ? await ownerCodeRead(host, record.path, { id: target.primaryKey })
+    : await ownerRecord(host, target, record.path, record.failureCode, operation.text(host.locale, record.failureKey));
   if (data == null && record.missing) throw new HttpError(404, operation.text(host.locale, record.missing.reasonKey), record.missing.code);
   const field = record.labelField ?? "label";
   return z.object({ [field]: z.string().min(1) }).parse(data)[field];
@@ -129,7 +149,13 @@ function declaredImpact(operation: BoundOperation): PanelImpactInspector | undef
   };
   if (impact.fromOwner) return {
     handlerRef: `${operation.id}.inspect-impact`,
-    inspect: async (host, calls) => panelOperationImpactSchema.parse(await readImpact(host, impact.path, { calls })),
+    async inspect(host, calls) {
+      const data = impact.httpErrors === "ownerCode"
+        ? await ownerCodeRead(host, impact.path, { calls })
+        : await readImpact(host, impact.path, { calls });
+      const schema = impact.nullable ? panelOperationImpactSchema.nullable() : panelOperationImpactSchema;
+      return schema.parse(data);
+    },
   };
   const facts = impact.dataSchema && objectValidator(impact.dataSchema);
   return {
@@ -180,18 +206,23 @@ function selectedIdentities(items: AffectedIdentity[], context: ResultContext) {
   return items.flatMap(item => {
     const value = selected(context, item.from);
     if (value === undefined && item.optional) return [];
-    if (!item.objectType) return [panelObjectIdentitySchema.parse(value)];
-    return (Array.isArray(value) ? value : [value]).map(id => ({ objectType: item.objectType!, primaryKey: identity.parse(id) }));
+    const values = Array.isArray(value) ? value : [value];
+    if (!item.objectType) return values.map(id => panelObjectIdentitySchema.parse(id));
+    return values.map(id => ({ objectType: item.objectType!, primaryKey: identity.parse(id) }));
   });
 }
 
 function success(operation: BoundOperation, host: PanelOperationHost, context: ResultContext): Extract<SinglePanelOperationOutcome, { kind: "success" }> {
   const result = operation.result!;
-  const data = result.fields ? Object.fromEntries(result.fields.map(name => [name, context.data[name]])) : context.data;
+  const data = result.valueField ? runtimeJsonObjectSchema.parse(context.data[result.valueField])
+    : result.fields ? Object.fromEntries(result.fields.map(name => [name, context.data[name]])) : context.data;
   const objectTypes = [...result.objectTypes];
   if (result.includeTargetType) objectTypes.push((context.target as PanelRecordTarget).objectType);
-  if (result.includeType && panelObjectIdentitySchema.parse(selected(context, result.includeType.from)).objectType === result.includeType.objectType)
-    objectTypes.push(result.includeType.addType ?? result.includeType.objectType);
+  if (result.includeType) {
+    const { from, optional, objectType, addType } = result.includeType;
+    const objects = selectedIdentities([{ from, optional }], context);
+    if (objects.some(object => object.objectType === objectType)) objectTypes.push(addType ?? objectType);
+  }
   const removed = result.removed && (!result.removeWhen || selected(context, result.removeWhen) === true)
     ? selectedIdentities(result.removed, context) : undefined;
   const download = result.download;

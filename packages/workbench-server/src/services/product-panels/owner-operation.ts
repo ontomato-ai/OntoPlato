@@ -32,14 +32,19 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
   formBinding?: "operation";
   permission: string | readonly string[];
   availability?:
-    | { kind: "refusal" | "refusals" | "decision"; read: string }
+    | { kind: "refusal" | "decision"; read: string }
+    | { kind: "refusals"; read: string; parameters?: "primaryKeys"; primaryKeyParts?: number }
     | { kind: "owner"; plan: string }
     | { kind: "conclusions"; read: string; missing: MissingOwnerObject };
-  record?: { path: string; labelField?: string; missing?: MissingOwnerObject; failureCode: string; failureKey: string };
+  record?: { path: string; labelField?: string; missing?: MissingOwnerObject } & (
+    { failureCode: string; failureKey: string; httpErrors?: never } | { httpErrors: "ownerCode" }
+  );
   doneKey?: string;
   fields?: Record<string, { titleKey: string; descriptionKey?: string; format?: string }>;
   impact?: ImpactFailure & (
-    | { fromOwner: true; path: string; failureCode: string; failureKey: string }
+    | { fromOwner: true; path: string; nullable?: boolean } & (
+        { failureCode: string; failureKey: string; httpErrors?: never } | { httpErrors: "ownerCode" }
+      )
     | {
         fromOwner?: false;
         summaryKey: string;
@@ -65,13 +70,14 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
   };
   result?: {
     value?: RuntimeJsonObject;
+    valueField?: string;
     fields?: string[];
     objectTypes: string[];
     objects: AffectedIdentity[];
     removed?: AffectedIdentity[];
     removeWhen?: string;
     includeTargetType?: boolean;
-    includeType?: { from: string; objectType: string; addType?: string };
+    includeType?: AffectedIdentity & { objectType: string; addType?: string };
     messageFromList?: { field: string; key: string; parameter: string; separator: string };
     download?: { from: string; titleKey: string; summaryKey: string };
   };
