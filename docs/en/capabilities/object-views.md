@@ -2,7 +2,7 @@
 
 Read this page when you need to customize the detail layout for an individual ontology object, or combine attributes, linked objects, published MetricViews, and business actions on an object detail page.
 
-In OntoPlato 5.0, object detail rendering is unified on top of **product-layer panels**: when no custom panel is configured, the platform automatically renders a read-only default detail view (attribute summary and linked objects); when customization is needed, create a detail panel in panel management and bind it to the target object type.
+In OntoPlato 5.0, object detail rendering is unified on top of **product-layer panels**: when no custom panel is configured, the platform automatically renders a read-only default detail view (attribute summary and linked objects); when customization is needed, create a detail panel via **App builder** (`/app-builder`) or `ontoplato-app-builder` (or copy / derive from a template in panel details) and bind it to the target object type.
 
 ## Open object details
 
@@ -15,7 +15,7 @@ In OntoPlato 5.0, object detail rendering is unified on top of **product-layer p
 
 Administrators with object presentation configuration permission (`object-details.mapping.change`) can bind a custom detail panel to a business object type:
 
-1. **Prepare a detail panel**: go to **Ontology manager → Products → Panels** (`/ontology/panels`), or use `skills/en/ontoplato-app-builder/SKILL.md` in this repository to create a detail panel that accepts the current object reference `selected` (`{ className, primaryKey }`).
+1. **Prepare a detail panel**: create a detail panel that accepts the current object reference `selected` (`{ className, primaryKey }`) via **App builder** (`/app-builder`) or `skills/en/ontoplato-app-builder/SKILL.md` in this repository (or copy / create from a template and maintain it in **Ontology manager → Products → Panels**).
 2. **Bind to the object type**: click **Configure presentation** in **Object browser** (`/browser/data`) table mode or on any detail page (`/browser/views`) of that class, select the target detail panel, and save.
 3. **Restore the default view**: click clear binding in the same dialog to restore the platform's built-in read-only default detail view (`ObjectSummary` attribute summary + `ObjectRelations` linked objects, where clicking a linked object switches the current object in place).
 

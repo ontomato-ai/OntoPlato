@@ -1,75 +1,36 @@
 import { presentedRegisteredDataRead, type RegisteredDataReadRegistration } from "../product-panels/registered-data-read";
 import { z } from "zod";
 import {
-  dataAdapterTestResultSchema,
-  multiDataSourceRejectionSchema,
   multiDataSourceType,
   sandboxCapabilitySchema,
-  type ConfigurationProblem,
   type DataAdapterConnection,
   type DataAdapterInfo,
   type DataSourceEntry,
   type MultiDataSourceDefinition,
 } from "@ontomato/contracts/data-adapters";
 import type { FormFieldError, PanelFormOption } from "@ontomato/contracts/form-fields";
-import { DATA_QUERY_GATEWAY } from "@ontomato/contracts/panel-client-requests";
 import {
-  panelReadOperationInputSchema,
-  panelReadOperationSectionsResultSchema,
-  type PanelReadOperationFieldItem,
-  type PanelReadOperationSectionsResult,
-  type panelReadOperationCallSchema,
-} from "@ontomato/contracts/panel-operations";
-import {
-  panelFormSaveInputSchema,
   type PanelFormDescription,
   type PanelFormField,
   type PanelFormRequest,
   type PanelFormSection,
   type PanelFormValues,
 } from "@ontomato/contracts/panel-projection";
-import {
-  ACTION,
-  CHECK_DATA_ADAPTER_SANDBOX_PERMISSION,
-  DATA_ADAPTER_CONFIG,
-  SAVE_DATA_ADAPTER_ROUTING,
-  TEST_DATA_ADAPTER_CONNECTION,
-} from "@ontomato/contracts/platform-object-types";
+import { DATA_ADAPTER_CONFIG } from "@ontomato/contracts/platform-object-types";
 import { tForLocale } from "../../i18n";
 import { HttpError } from "../../utils/errors";
 import { cachedZodToRuntimeJsonSchema } from "../../utils/zod-json-schema";
-import {
-  affected,
-  ownerEnvelopeSchema,
-  ownerPost,
-  ownerWriteFailure,
-  type DataQueryOperationHost,
-} from "../product-panels/data-query-operations";
-import {
-  checkSandboxPermission, sandboxPermissionResultSchema,
-} from "../product-panels/sandbox-permission";
-import { operationHost } from "../product-panels/operation-host";
-import type {
-  PanelOperationActor,
-  PanelOperationHost,
-  PanelOperationTarget,
-  PanelReadServerOperation,
-  PanelServerOperation,
-  SinglePanelOperationOutcome,
-} from "../product-panels/server-operations";
+import { ownerOperationCatalog } from "../product-panels/owner-operation-catalog";
+import { operationTextFor } from "../product-panels/owner-operation";
 
 /*
- * Domain data adapter owner for the built-in `data-adapters` settings panel (`platform:DataAdapterConfig`).
- * Java authorizes configuration operations, the installed-adapter catalogue, and the ontology outline.
- * Saved secret fields stay masked on the backend (`******`),
- * are presented as blank inputs on edit forms, and are restored on blank submission so unchanged secrets
- * are never overwritten or echoed into form values.
+ * Presents the Java configuration owner's form reads for the data adapters settings panel.
+ * Saved connection secrets are represented as blank inputs.
  */
 
 const DOMAIN_KEY = "domain";
 const SECRET_MASK = "******";
-const SANDBOX_AFFECTED_TYPES = [DATA_ADAPTER_CONFIG, ACTION];
-const SAVE_OP = `${DATA_ADAPTER_CONFIG}.save`;
+const adapterText = operationTextFor(ownerOperationCatalog.locales);
 const SECRET_NAME_RE = /(password|secret|token|private.?key|access.?key|api.?key)/i;
 const FULL_WIDTH_FIELD_NAMES = new Set(["url", "jdbcUrl", "hosts", "httpPath", "privateKey", "serverHostname"]);
 
@@ -195,31 +156,6 @@ type MultiSourceRowDraft = {
   };
 };
 
-const dataAdapterTargetSchema = z.object({
-  kind: z.literal("object"),
-  objectType: z.literal(DATA_ADAPTER_CONFIG),
-  primaryKey: z.literal(DOMAIN_KEY),
-}).strict();
-
-const saveInputSchema = panelFormSaveInputSchema.omit({ revision: true }).strict();
-const saveCapabilitySchema = z.object({ sandboxCapability: sandboxCapabilitySchema.optional() });
-const saveResultSchema = saveCapabilitySchema.extend({ adapterMode: z.string() }).strict();
-
-function savedConfig(adapterMode: string, data: unknown): SinglePanelOperationOutcome {
-  return {
-    kind: "success",
-    data: { adapterMode, ...saveCapabilitySchema.optional().parse(data) },
-    affected: affected(DATA_ADAPTER_CONFIG, DOMAIN_KEY, SANDBOX_AFFECTED_TYPES),
-  };
-}
-const testParamsSchema = z.object({
-  sourceId: z.string().nullish(),
-}).passthrough();
-
-const envelopeWithDataSchema = ownerEnvelopeSchema.extend({
-  data: z.unknown().optional(),
-});
-
 function escapeJsonPointer(token: string): string {
   return token.replaceAll("~", "~0").replaceAll("/", "~1");
 }
@@ -268,8 +204,7 @@ function fieldLabel(field: NormalizedFieldInfo, locale?: string): string {
   if (field.label) return field.label;
   const key = KNOWN_FIELD_LABEL_KEYS[field.name];
   if (key) {
-    const translated = tForLocale(locale, key);
-    if (translated && translated !== key) return translated;
+    return adapterText(locale, key);
   }
   return humanizeFieldName(field.name);
 }
@@ -353,58 +288,9 @@ function buildConnectionField(
   };
 }
 
-async function readJavaGet<T>(
-  host: DataQueryOperationHost,
-  path: string,
-  schema: z.ZodType<T, z.ZodTypeDef, unknown>,
-  errorCode: string,
-  fallbackMessage: string,
-): Promise<T> {
-  const response = await host.request(`${DATA_QUERY_GATEWAY}${path}`, { method: "GET" });
-  if (!response.ok) {
-    throw new HttpError(response.status, fallbackMessage, errorCode);
-  }
-  const envelope = envelopeWithDataSchema.parse(await response.json());
-  if (!envelope.success) {
-    throw new HttpError(422, envelope.message ?? fallbackMessage, errorCode);
-  }
-  return schema.parse(envelope.data ?? {});
-}
-
-async function readBusinessConfig(host: DataQueryOperationHost): Promise<BusinessConfigView> {
-  return readJavaGet(
-    host,
-    "/businessConfig/getConfig",
-    businessConfigPayloadSchema,
-    "DATA_ADAPTER_CONFIG_UNAVAILABLE",
-    "Unable to read business configuration",
-  );
-}
-
-async function readDataAdapters(host: DataQueryOperationHost) {
-  return readJavaGet(
-    host,
-    "/businessConfig/dataAdapters",
-    dataAdaptersPayloadSchema,
-    "DATA_ADAPTERS_UNAVAILABLE",
-    "Unable to read installed data adapters",
-  );
-}
-
-async function readOntologyOutline(host: DataQueryOperationHost): Promise<OntologyOutline> {
-  return readJavaGet(
-    host,
-    "/admin/getSchema",
-    ontologyOutlineSchema,
-    "ONTOLOGY_SCHEMA_UNAVAILABLE",
-    "Unable to read ontology schema",
-  );
-}
-
 /*
  * Built-in sources (`builtin: true`) are recognized and resolved by the data engine
- * (`BusinessConfigController.resolveBuiltInSources`). The panel only displays them; saves send the
- * saved entries back unchanged, and only the remaining sources are editable.
+ * (`BusinessConfigController.resolveBuiltInSources`). The panel displays them apart from the editable sources.
  */
 function builtinSourcesOf(stored: MultiDataSourceDefinition | null): DataSourceEntry[] {
   return (stored?.dataSources ?? []).filter((entry) => entry.builtin === true);
@@ -523,116 +409,21 @@ function normalizeSourceCatalogFromIncoming(raw: unknown): SourceCatalogEntry[] 
   return entries;
 }
 
-function resolveConnectionPayload(
+function connectionErrors(
   adapter: DataAdapterInfo,
-  draftConn: Record<string, unknown>,
-  storedConn: DataAdapterConnection | undefined,
-  pathPrefix: string,
+  draft: Record<string, string>,
+  stored: DataAdapterConnection | undefined,
   locale?: string,
-): { connection: DataAdapterConnection; errors: FormFieldError[] } {
-  const t = (key: string, params?: Record<string, unknown>) => tForLocale(locale, key, params);
-  const connection: DataAdapterConnection = {};
-  const errors: FormFieldError[] = [];
-
-  for (const field of normalizeAdapterFields(adapter)) {
-    const rawValue = typeof draftConn[field.name] === "string" ? (draftConn[field.name] as string) : "";
-    const fieldPath = `${pathPrefix}/${escapeJsonPointer(field.name)}`;
-    const label = fieldLabel(field, locale);
-
-    if (field.secret) {
-      if (rawValue === "") {
-        if (hasSavedSecretValue(storedConn, field.name)) {
-          connection[field.name] = SECRET_MASK;
-        } else if (field.required) {
-          errors.push({
-            field: fieldPath,
-            code: "required",
-            message: t("panels.dataAdapters.errors.fieldRequired", { field: label }),
-          });
-        }
-      } else {
-        connection[field.name] = rawValue;
-      }
-    } else {
-      if (rawValue.trim() === "") {
-        if (field.required) {
-          errors.push({
-            field: fieldPath,
-            code: "required",
-            message: t("panels.dataAdapters.errors.fieldRequired", { field: label }),
-          });
-        } else if (rawValue !== "") {
-          connection[field.name] = rawValue;
-        }
-      } else {
-        connection[field.name] = rawValue;
-      }
-    }
-  }
-
-  return { connection, errors };
-}
-
-function mapMultiSourceProblemToFieldError(
-  problem: ConfigurationProblem,
-  submittedSources: readonly MultiSourceRowDraft[],
-  ontology: OntologyOutline,
-): FormFieldError {
-  const { path, detail } = problem;
-  const message = `${path}: ${detail}`;
-
-  if (path === "multiDataSource") {
-    return { field: "/adapterMode", code: "invalid_format", message };
-  }
-  if (path === "dataSources") {
-    return { field: "/dataSources", code: "invalid_array", message };
-  }
-  const sourceMatch = /^dataSources\[(.+)\]$/.exec(path);
-  if (sourceMatch) {
-    const key = sourceMatch[1]!;
-    const numeric = /^\d+$/.test(key) ? Number(key) : -1;
-    const index = numeric >= 0 && numeric < submittedSources.length
-      ? numeric
-      : submittedSources.findIndex((row) => row.id.trim() === key);
-    if (index >= 0) {
-      const lower = detail.toLowerCase();
-      if (lower.includes("adapter") || lower.includes("multi source") || lower.includes("installed")) {
-        return { field: `/dataSources/${index}/adapter/adapterType`, code: "invalid_option", message };
-      }
-      if (lower.includes("id")) {
-        return { field: `/dataSources/${index}/id`, code: lower.includes("duplicate") ? "already_exists" : "invalid_format", message };
-      }
-      return { field: `/dataSources/${index}`, code: "invalid_object", message };
-    }
-    return { field: "/dataSources", code: "invalid_array", message };
-  }
-
-  const classMatch = /^(?:classDef|classes)\[(.+)\]$/.exec(path);
-  if (classMatch) {
-    const className = classMatch[1]!;
-    const classIndex = ontology.classNames.indexOf(className);
-    if (classIndex >= 0) {
-      return { field: `/classRoutes/${classIndex}/sourceId`, code: "invalid_option", message };
-    }
-    return { field: "/adapterMode", code: "invalid_option", message };
-  }
-
-  const relMatch = /^(?:relationshipDef|relationships)\[(.+)\]$/.exec(path);
-  if (relMatch) {
-    const relName = relMatch[1]!;
-    const relIndex = ontology.relationships.findIndex((rel) => rel.name === relName);
-    if (relIndex >= 0) {
-      const lower = detail.toLowerCase();
-      return {
-        field: lower.includes("edge") ? `/relationshipRoutes/${relIndex}/realEdge` : `/relationshipRoutes/${relIndex}`,
-        code: "invalid_format",
-        message,
-      };
-    }
-    return { field: "/relationshipRoutes", code: "invalid_array", message };
-  }
-
-  return { field: "/adapterMode", code: "invalid_format", message };
+): FormFieldError[] {
+  return normalizeAdapterFields(adapter).flatMap((field) => {
+    const value = draft[field.name] ?? "";
+    const missing = field.secret ? value === "" && !hasSavedSecretValue(stored, field.name) : value.trim() === "";
+    return field.required && missing ? [{
+      field: `/connection/${escapeJsonPointer(field.name)}`,
+      code: "required",
+      message: adapterText(locale, "panels.dataAdapters.errors.fieldRequired", { field: fieldLabel(field, locale) }),
+    }] : [];
+  });
 }
 
 const dataAdapterFactsSchema = z.object({ config: businessConfigPayloadSchema, catalogue: dataAdaptersPayloadSchema });
@@ -669,7 +460,7 @@ function dataAdapterConfigPresentation(locale?: string) {
           label: adapterMode,
           description: null,
           disabled: true,
-          disabledReason: t("panels.dataAdapters.errors.adapterNotInstalled", { type: adapterMode }),
+          disabledReason: adapterText(locale, "panels.dataAdapters.errors.adapterNotInstalled", { type: adapterMode }),
         });
       }
 
@@ -938,7 +729,7 @@ function dataAdapterConfigPresentation(locale?: string) {
         : [];
 
       const errors = incoming && !switchedMode && selectedAdapter
-        ? resolveConnectionPayload(selectedAdapter, connectionValues, storedConn, "/connection", locale).errors
+        ? connectionErrors(selectedAdapter, connectionValues, storedConn, locale)
         : [];
 
       return {
@@ -1005,7 +796,7 @@ function dataAdapterConfigPresentation(locale?: string) {
             label: sourceId,
             description: null,
             disabled: true,
-            disabledReason: t("panels.dataAdapters.errors.unknownSource", { id: sourceId }),
+            disabledReason: adapterText(locale, "panels.dataAdapters.errors.unknownSource", { id: sourceId }),
           });
         }
       }
@@ -1203,478 +994,6 @@ export function createDataAdapterConfigPanelReadPresenter(locale?: string) {
     },
   };
 }
-
-async function readDataAdapterFacts(host: DataQueryOperationHost): Promise<DataAdapterFacts> {
-  const [config, catalogue] = await Promise.all([readBusinessConfig(host), readDataAdapters(host)]);
-  return { config, catalogue };
-}
-
-export const dataAdaptersServerOperations: readonly PanelServerOperation[] = [
-  {
-    handlerRef: SAVE_OP,
-    labelKey: "panels.dataAdapters.operations.save",
-    kind: "form.save",
-    effect: "write",
-    batch: false,
-    binding: { kind: "PlatformObjectType", id: DATA_ADAPTER_CONFIG },
-    targetType: DATA_ADAPTER_CONFIG,
-    targetSchema: dataAdapterTargetSchema,
-    inputSchema: saveInputSchema,
-    resultSchema: saveResultSchema,
-    draftInput: (input) => saveInputSchema.parse(input).values,
-    async execute(
-      host: PanelOperationHost,
-      _target: PanelOperationTarget,
-      input: Record<string, unknown>,
-    ): Promise<SinglePanelOperationOutcome> {
-      const locale = host.locale;
-      const t = (key: string, params?: Record<string, unknown>) => tForLocale(locale, key, params);
-      const { values } = saveInputSchema.parse(input);
-      const [config, adaptersData] = await Promise.all([
-        readBusinessConfig(host),
-        readDataAdapters(host),
-      ]);
-      const adapters = adaptersData.adapters;
-      const adapterMode = typeof values.adapterMode === "string" ? values.adapterMode.trim() : "";
-      const selected = adapters.find((a) => a.type === adapterMode);
-      if (!selected) {
-        const message = t("panels.dataAdapters.errors.adapterNotInstalled", { type: adapterMode || "—" });
-        return {
-          kind: "refusal",
-          code: "INVALID_DATA_ADAPTER",
-          message,
-          errors: [{ field: "/adapterMode", code: "invalid_option", message }],
-        };
-      }
-
-      if (adapterMode === multiDataSourceType) {
-        const sourceAdapters = adapters.filter((a) => a.type !== multiDataSourceType);
-        const adapterByType = new Map(sourceAdapters.map((a) => [a.type, a]));
-        const rows = normalizeMultiSourceRowsFromIncoming(values.dataSources, sourceAdapters);
-
-        const errors: FormFieldError[] = [];
-        const storedBuiltinSources = builtinSourcesOf(config.multiDataSource);
-        const builtinIds = new Set(storedBuiltinSources.map((entry) => entry.id));
-        const storedSourcesById = new Map(
-          editableSourcesOf(config.multiDataSource).map((entry) => [entry.id, entry]),
-        );
-        const seenIds = new Set<string>();
-        const builtSources: DataSourceEntry[] = [];
-
-        if (rows.length === 0) {
-          errors.push({
-            field: "/dataSources",
-            code: "required",
-            message: t("panels.dataAdapters.errors.noDataSources"),
-          });
-        }
-
-        for (let index = 0; index < rows.length; index++) {
-          const row = rows[index]!;
-          const id = row.id.trim();
-          if (!id) {
-            errors.push({
-              field: `/dataSources/${index}/id`,
-              code: "required",
-              message: t("panels.dataAdapters.errors.sourceIdRequired"),
-            });
-          } else if (builtinIds.has(id)) {
-            errors.push({
-              field: `/dataSources/${index}/id`,
-              code: "already_exists",
-              message: t("panels.dataAdapters.errors.builtinSourceIdReserved", { id }),
-            });
-          } else if (seenIds.has(id)) {
-            errors.push({
-              field: `/dataSources/${index}/id`,
-              code: "already_exists",
-              message: t("panels.dataAdapters.errors.duplicateSourceId", { id }),
-            });
-          } else {
-            seenIds.add(id);
-          }
-
-          const adapterInfo = adapterByType.get(row.adapter.adapterType);
-          if (!adapterInfo) {
-            errors.push({
-              field: `/dataSources/${index}/adapter/adapterType`,
-              code: "invalid_option",
-              message: t("panels.dataAdapters.errors.adapterNotInstalled", { type: row.adapter.adapterType || "—" }),
-            });
-            continue;
-          }
-
-          const storedEntry = id ? storedSourcesById.get(id) : undefined;
-          const storedConn = storedEntry && storedEntry.adapterType === adapterInfo.type
-            ? storedEntry.connection
-            : undefined;
-          const resolved = resolveConnectionPayload(
-            adapterInfo,
-            row.adapter.connection,
-            storedConn,
-            `/dataSources/${index}/adapter/connection`,
-            locale,
-          );
-          errors.push(...resolved.errors);
-          builtSources.push({
-            id,
-            label: row.label,
-            adapterType: adapterInfo.type,
-            readOnly: row.readOnly,
-            connection: resolved.connection,
-          });
-        }
-
-        if (errors.length > 0) {
-          return {
-            kind: "refusal",
-            code: "INVALID_MULTI_DATA_SOURCE",
-            message: errors[0]!.message,
-            errors,
-          };
-        }
-
-        // Submit routes synced from `routingForm` when present, or preserve stored routes so
-        // saving data sources never depends on `/admin/getSchema`.
-        const classes = Array.isArray(values.classRoutes)
-          ? [...extractIncomingClassRoutes(values.classRoutes).entries()].flatMap(([className, rawSourceId]) => {
-              const sourceId = rawSourceId.trim();
-              return sourceId ? [{ forOntoMap: className, sourceId }] : [];
-            })
-          : (config.multiDataSource?.classes ?? []).map(({ forOntoMap, sourceId }) => ({ forOntoMap, sourceId }));
-
-        const relationships = Array.isArray(values.relationshipRoutes)
-          ? [...extractIncomingRealEdges(values.relationshipRoutes).entries()].flatMap(([name, rawEdge]) => {
-              const realEdge = rawEdge.trim();
-              return realEdge ? [{ forOntoMap: name, realEdge }] : [];
-            })
-          : (config.multiDataSource?.relationships ?? []).map(({ forOntoMap, realEdge }) => ({ forOntoMap, realEdge }));
-
-        // Editable sources keep their submitted positions so data engine problems located by
-        // position still map to the submitted rows; built-in sources follow unchanged.
-        const definition: MultiDataSourceDefinition = {
-          dataSources: [...builtSources, ...storedBuiltinSources],
-          classes,
-          relationships,
-        };
-        const envelope = await ownerPost(host, "/businessConfig/useMultiDataSource", definition, envelopeWithDataSchema);
-        if (!envelope.success) {
-          const rejection = multiDataSourceRejectionSchema.safeParse(envelope);
-          if (rejection.success && rejection.data.data.problems.length > 0) {
-            const problems = rejection.data.data.problems;
-            const emptyOutline: OntologyOutline = { classNames: [], relationships: [] };
-            const mappedErrors = problems.map((problem) => mapMultiSourceProblemToFieldError(problem, rows, emptyOutline));
-            const summary = problems.map((p) => `${p.path}: ${p.detail}`).join("; ");
-            return {
-              kind: "refusal",
-              code: "MULTI_DATA_SOURCE_REJECTED",
-              message: t("panels.dataAdapters.errors.multiSourceRejected", { details: summary }),
-              errors: mappedErrors,
-              details: { problems: problems.map((p) => ({ path: p.path, message: p.detail })) },
-            };
-          }
-          return ownerWriteFailure(envelope, "MULTI_DATA_SOURCE_SAVE_FAILED", t("panels.dataAdapters.errors.saveFailed"));
-        }
-
-        return savedConfig(multiDataSourceType, envelope.data);
-      }
-
-      // Single-source save
-      const draftConn = isPlainObject(values.connection) ? values.connection : {};
-      const storedConn = config.dataAdapterConnections[selected.type];
-      const resolved = resolveConnectionPayload(selected, draftConn, storedConn, "/connection", locale);
-      if (resolved.errors.length > 0) {
-        return {
-          kind: "refusal",
-          code: "INVALID_DATA_ADAPTER",
-          message: resolved.errors[0]!.message,
-          errors: resolved.errors,
-        };
-      }
-
-      const payload = { type: selected.type, ...resolved.connection };
-      const envelope = await ownerPost(host, "/businessConfig/useDataAdapter", payload, envelopeWithDataSchema);
-      if (!envelope.success) {
-        return ownerWriteFailure(envelope, "DATA_ADAPTER_SAVE_FAILED", t("panels.dataAdapters.errors.saveFailed"));
-      }
-      return savedConfig(selected.type, envelope.data);
-    },
-  },
-  {
-    handlerRef: SAVE_DATA_ADAPTER_ROUTING,
-    labelKey: "panels.dataAdapters.operations.saveRouting",
-    kind: "form.save",
-    effect: "write",
-    batch: false,
-    binding: { kind: "PlatformObjectType", id: DATA_ADAPTER_CONFIG },
-    targetType: DATA_ADAPTER_CONFIG,
-    targetSchema: dataAdapterTargetSchema,
-    inputSchema: saveInputSchema,
-    resultSchema: saveResultSchema,
-    draftInput: (input) => saveInputSchema.parse(input).values,
-    async execute(
-      host: PanelOperationHost,
-      _target: PanelOperationTarget,
-      input: Record<string, unknown>,
-    ): Promise<SinglePanelOperationOutcome> {
-      const locale = host.locale;
-      const t = (key: string, params?: Record<string, unknown>) => tForLocale(locale, key, params);
-      const { values } = saveInputSchema.parse(input);
-      const [config, adaptersData, ontology] = await Promise.all([
-        readBusinessConfig(host),
-        readDataAdapters(host),
-        readOntologyOutline(host),
-      ]);
-      const storedSources = config.multiDataSource?.dataSources ?? [];
-      if (storedSources.length === 0) {
-        return {
-          kind: "refusal",
-          code: "INVALID_MULTI_DATA_SOURCE",
-          message: t("panels.dataAdapters.multiSourceSaveSourcesFirst"),
-          errors: [],
-        };
-      }
-
-      const incomingClassRoutes = extractIncomingClassRoutes(values.classRoutes);
-      const classes = ontology.classNames.flatMap((className) => {
-        const sourceId = incomingClassRoutes.get(className)?.trim() ?? "";
-        return sourceId ? [{ forOntoMap: className, sourceId }] : [];
-      });
-
-      const incomingRealEdges = extractIncomingRealEdges(values.relationshipRoutes);
-      const relationships = ontology.relationships.flatMap(({ name }) => {
-        const realEdge = incomingRealEdges.get(name)?.trim() ?? "";
-        return realEdge ? [{ forOntoMap: name, realEdge }] : [];
-      });
-
-      const definition: MultiDataSourceDefinition = {
-        dataSources: storedSources,
-        classes,
-        relationships,
-      };
-      const envelope = await ownerPost(host, "/businessConfig/useMultiDataSource", definition, envelopeWithDataSchema);
-      if (!envelope.success) {
-        const rejection = multiDataSourceRejectionSchema.safeParse(envelope);
-        if (rejection.success && rejection.data.data.problems.length > 0) {
-          const problems = rejection.data.data.problems;
-          const sourceAdapters = adaptersData.adapters.filter((a) => a.type !== multiDataSourceType);
-          const rows = normalizeMultiSourceRowsFromStored(config.multiDataSource, sourceAdapters);
-          const mappedErrors = problems.map((problem) => mapMultiSourceProblemToFieldError(problem, rows, ontology));
-          const summary = problems.map((p) => `${p.path}: ${p.detail}`).join("; ");
-          return {
-            kind: "refusal",
-            code: "MULTI_DATA_SOURCE_REJECTED",
-            message: t("panels.dataAdapters.errors.multiSourceRejected", { details: summary }),
-            errors: mappedErrors,
-            details: { problems: problems.map((p) => ({ path: p.path, message: p.detail })) },
-          };
-        }
-        return ownerWriteFailure(envelope, "MULTI_DATA_SOURCE_SAVE_FAILED", t("panels.dataAdapters.errors.saveFailed"));
-      }
-
-      return savedConfig(multiDataSourceType, envelope.data);
-    },
-  },
-  {
-    handlerRef: CHECK_DATA_ADAPTER_SANDBOX_PERMISSION,
-    labelKey: "panels.dataAdapters.operations.checkSandboxPermission",
-    kind: "action",
-    effect: "write",
-    batch: false,
-    binding: { kind: "PlatformOperation", id: CHECK_DATA_ADAPTER_SANDBOX_PERMISSION },
-    targetType: DATA_ADAPTER_CONFIG,
-    targetSchema: dataAdapterTargetSchema,
-    targetInput: "config",
-    targetLabel: async (host) => tForLocale(host.locale, "panels.dataAdapters.sandbox.title"),
-    inputSchema: z.object({}).strict(),
-    resultSchema: sandboxPermissionResultSchema,
-    execute: (host) => checkSandboxPermission(host, SANDBOX_AFFECTED_TYPES),
-  },
-  {
-    handlerRef: TEST_DATA_ADAPTER_CONNECTION,
-    labelKey: "panels.dataAdapters.operations.testConnection",
-    kind: "action",
-    effect: "read",
-    batch: false,
-    binding: { kind: "PlatformOperation", id: TEST_DATA_ADAPTER_CONNECTION },
-    target: { source: "draft" },
-    targetSchema: dataAdapterTargetSchema.optional(),
-    inputSchema: panelReadOperationInputSchema,
-    resultSchema: panelReadOperationSectionsResultSchema,
-    describeResultSections(locale) {
-      const t = (key: string, params?: Record<string, unknown>) => tForLocale(locale, key, params);
-      return [
-        { id: "summary", label: t("panels.dataAdapters.record.summary"), kind: "fields" as const },
-        { id: "objects", label: t("panels.dataAdapters.test.colName"), kind: "records" as const },
-      ];
-    },
-    async execute(
-      host: PanelOperationHost,
-      call: z.infer<typeof panelReadOperationCallSchema>,
-    ): Promise<PanelReadOperationSectionsResult> {
-      const locale = host.locale;
-      const t = (key: string, params?: Record<string, unknown>) => tForLocale(locale, key, params);
-      const { draft, parameters } = panelReadOperationInputSchema.parse(call.input);
-      const { sourceId: rawSourceId } = testParamsSchema.parse(parameters);
-      const [config, adaptersData] = await Promise.all([
-        readBusinessConfig(host),
-        readDataAdapters(host),
-      ]);
-      const adapters = adaptersData.adapters;
-      const adapterMode = typeof draft.adapterMode === "string" && draft.adapterMode.trim()
-        ? draft.adapterMode.trim()
-        : (config.dataAdapter || adaptersData.currentType);
-
-      let targetAdapter: DataAdapterInfo | undefined;
-      let resolvedConn: DataAdapterConnection;
-      let testedSourceId: string | undefined;
-
-      if (adapterMode === multiDataSourceType) {
-        const sourceAdapters = adapters.filter((a) => a.type !== multiDataSourceType);
-        const rows = normalizeMultiSourceRowsFromIncoming(draft.dataSources, sourceAdapters);
-        const requestedId = typeof rawSourceId === "string" ? rawSourceId.trim() : "";
-        let row: MultiSourceRowDraft | undefined;
-        if (requestedId) {
-          row = rows.find((item) => item.id.trim() === requestedId);
-          if (!row) {
-            throw new HttpError(422, t("panels.dataAdapters.errors.unknownSource", { id: requestedId }), "DATA_SOURCE_NOT_FOUND");
-          }
-        } else if (rows.length === 1 && rows[0]!.id.trim()) {
-          row = rows[0]!;
-        } else {
-          throw new HttpError(422, t("panels.dataAdapters.test.selectSource"), "DATA_SOURCE_REQUIRED");
-        }
-        testedSourceId = row.id.trim();
-        targetAdapter = sourceAdapters.find((a) => a.type === row!.adapter.adapterType);
-        if (!targetAdapter) {
-          throw new HttpError(
-            422,
-            t("panels.dataAdapters.errors.adapterNotInstalled", { type: row.adapter.adapterType || "—" }),
-            "INVALID_DATA_ADAPTER",
-          );
-        }
-        const storedSource = (config.multiDataSource?.dataSources ?? []).find(
-          (entry) => entry.id === testedSourceId && entry.adapterType === targetAdapter!.type,
-        );
-        const resolved = resolveConnectionPayload(
-          targetAdapter,
-          row.adapter.connection,
-          storedSource?.connection,
-          "/connection",
-          locale,
-        );
-        if (resolved.errors.length > 0) {
-          throw new HttpError(422, resolved.errors[0]!.message, "INVALID_DATA_ADAPTER");
-        }
-        resolvedConn = resolved.connection;
-      } else {
-        targetAdapter = adapters.find((a) => a.type === adapterMode);
-        if (!targetAdapter) {
-          throw new HttpError(
-            422,
-            t("panels.dataAdapters.errors.adapterNotInstalled", { type: adapterMode || "—" }),
-            "INVALID_DATA_ADAPTER",
-          );
-        }
-        const draftConn = isPlainObject(draft.connection) ? draft.connection : {};
-        const storedConn = config.dataAdapterConnections[targetAdapter.type];
-        const resolved = resolveConnectionPayload(targetAdapter, draftConn, storedConn, "/connection", locale);
-        if (resolved.errors.length > 0) {
-          throw new HttpError(422, resolved.errors[0]!.message, "INVALID_DATA_ADAPTER");
-        }
-        resolvedConn = resolved.connection;
-      }
-
-      const payload = { type: targetAdapter.type, ...resolvedConn, ...(testedSourceId ? { sourceId: testedSourceId } : {}) };
-      const envelope = await ownerPost(host, "/businessConfig/testDataAdapter", payload, envelopeWithDataSchema);
-      if (!envelope.success) {
-        throw new HttpError(
-          422,
-          envelope.message ?? t("panels.dataAdapters.test.failed"),
-          "DATA_ADAPTER_TEST_FAILED",
-        );
-      }
-      const report = dataAdapterTestResultSchema.safeParse(envelope.data);
-      if (!report.success) {
-        throw new HttpError(502, t("panels.dataAdapters.test.invalidReport"), "INVALID_TEST_REPORT");
-      }
-
-      const data = report.data;
-      const summaryItems: PanelReadOperationFieldItem[] = [
-        { label: t("panels.dataAdapters.test.duration"), value: `${data.elapsedMs} ms` },
-      ];
-      if (data.kind === "catalog") {
-        summaryItems.push(
-          { label: t("panels.dataAdapters.test.database"), value: `${data.databaseProduct} ${data.databaseVersion}`.trim() },
-          { label: t("panels.dataAdapters.test.driver"), value: `${data.driverName} ${data.driverVersion}`.trim() },
-        );
-        if (data.catalog !== null) {
-          summaryItems.push({ label: t("panels.dataAdapters.test.catalog"), value: data.catalog });
-        }
-        if (data.schema !== null) {
-          summaryItems.push({ label: t("panels.dataAdapters.test.schema"), value: data.schema });
-        }
-        return {
-          kind: "sections" as const,
-          banner: {
-            tone: "success" as const,
-            title: t("panels.dataAdapters.test.succeeded"),
-          },
-          sections: [
-            {
-              id: "summary",
-              label: t("panels.dataAdapters.record.summary"),
-              kind: "fields" as const,
-              items: summaryItems,
-            },
-            {
-              id: "objects",
-              label: t("panels.dataAdapters.test.tablesHeading", { count: data.tables.length }),
-              kind: "records" as const,
-              columns: [
-                { key: "name", label: t("panels.dataAdapters.test.colName") },
-                { key: "type", label: t("panels.dataAdapters.test.colType") },
-              ],
-              rows: data.tables.map((table) => ({ name: table.name, type: table.type })),
-              emptyText: t("panels.dataAdapters.test.noTables"),
-            },
-          ],
-        };
-      }
-
-      summaryItems.push({
-        label: t("panels.dataAdapters.test.searchEngine"),
-        value: `${data.databaseProduct} ${data.databaseVersion ?? ""}`.trim(),
-      });
-      if (data.clusterName !== null) {
-        summaryItems.push({ label: t("panels.dataAdapters.test.cluster"), value: data.clusterName });
-      }
-      return {
-        kind: "sections" as const,
-        banner: {
-          tone: "success" as const,
-          title: t("panels.dataAdapters.test.succeeded"),
-        },
-        sections: [
-          {
-            id: "summary",
-            label: t("panels.dataAdapters.record.summary"),
-            kind: "fields" as const,
-            items: summaryItems,
-          },
-          {
-            id: "objects",
-            label: t("panels.dataAdapters.test.indicesHeading", { count: data.indices.length }),
-            kind: "records" as const,
-            columns: [{ key: "name", label: t("panels.dataAdapters.test.colName") }],
-            rows: data.indices.map((index) => ({ name: index })),
-            emptyText: t("panels.dataAdapters.test.noIndices"),
-          },
-        ],
-      };
-    },
-  } satisfies PanelReadServerOperation,
-];
 
 export const dataAdapterDataReadRegistrations: RegisteredDataReadRegistration[] = [
   presentedRegisteredDataRead(DATA_ADAPTER_CONFIG, "form", createDataAdapterConfigPanelReadPresenter),

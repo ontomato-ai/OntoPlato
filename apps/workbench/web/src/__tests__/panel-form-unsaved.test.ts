@@ -6,7 +6,7 @@ import publicEn from "@ontomato/platform-core/locales/en";
 import type { DirectPanelManifest } from "@ontomato/contracts/panel-manifest";
 import type { DirectProjection } from "@ontomato/contracts/product-panels";
 import type { ProductPanelReadResponse } from "@ontomato/contracts/panel-host";
-import { FUNCTION } from "@ontomato/contracts/platform-object-types";
+import { AGENT_DEFINITION } from "@ontomato/contracts/platform-object-types";
 import { mountDirectPanel } from "../../../../../packages/apps-sdk/src/panel/direct-mount";
 import { panelContextKey } from "../../../../../packages/apps-sdk/src/panel/context";
 import { usePanelBack } from "../../../../../packages/apps-sdk/src/panel/back";
@@ -21,13 +21,13 @@ import { directRun, noOperations } from "./panel-frame";
 const record = { domainId: "d", ownerId: "o", revision: 1, createdAt: "", updatedAt: "", editable: false, visibility: "domain" as const, description: "" };
 const projection: DirectProjection = {
   ...record, id: "app-form", name: "Application", componentId: "@ontomato/sdk:ObjectForm",
-  inputs: { app: { kind: "object", objectType: FUNCTION }, values: { kind: "json" }, changedField: { kind: "scalar", type: "string" } },
+  inputs: { app: { kind: "object", objectType: AGENT_DEFINITION }, values: { kind: "json" }, changedField: { kind: "scalar", type: "string" } },
   outputs: {}, config: {},
   data: { form: { source: { object: { input: "app" } }, read: "form", params: { values: { input: "values" }, changedField: { input: "changedField" } } } },
-  operations: { save: { operation: { kind: "PlatformOperation", id: `${FUNCTION}.save` }, target: { input: "app" } } },
+  operations: { save: { operation: { kind: "PlatformOperation", id: `${AGENT_DEFINITION}.save` }, target: { input: "app" } } },
 };
 const manifest: DirectPanelManifest = {
-  state: { app: { type: { kind: "object", objectType: FUNCTION }, personal: false, deepLink: true, external: false } },
+  state: { app: { type: { kind: "object", objectType: AGENT_DEFINITION }, personal: false, deepLink: true, external: false } },
   members: { form: { target: { projectionId: projection.id }, inputs: { app: { state: "app" } } } },
 };
 const text = (path: string, label: string, advanced?: true) => ({
@@ -41,7 +41,7 @@ const fields = [
     control: { kind: "object-array", itemFields: [text("/title", "Title"), text("/inputs", "Inputs", true)] },
   },
 ];
-const save = { kind: "form.save", handlerRef: `${FUNCTION}.save`, label: "Save", effect: "write", target: { source: "input", input: "app" }, inputSchema: {}, resultSchema: {}, batch: false };
+const save = { kind: "form.save", handlerRef: `${AGENT_DEFINITION}.save`, label: "Save", effect: "write", target: { source: "input", input: "app" }, inputSchema: {}, resultSchema: {}, batch: false };
 
 afterEach(() => {
   document.body.innerHTML = "";
@@ -50,7 +50,7 @@ afterEach(() => {
 function open(errors: { field: string; code: string; message: string }[]) {
   const mount = mountDirectPanel({
     manifest,
-    run: directRun({ pageKey: "apps", url: () => "/apps", label: () => "Apps", initial: { app: { className: FUNCTION, primaryKey: "a-1" } } }),
+    run: directRun({ pageKey: "apps", url: () => "/apps", label: () => "Apps", initial: { app: { className: AGENT_DEFINITION, primaryKey: "a-1" } } }),
     messages: {}, locale: ref("en"), defaultLocale: "en",
     requests: { request: async () => Response.json({ projection }) },
     use: { applicationId: "app", useId: "apps" },
@@ -106,7 +106,7 @@ it("reports live form contents and unsaved user edits reactively in instance.pag
     {
       member: "form",
       formInstanceId: expect.any(String),
-      target: { kind: "object", objectType: FUNCTION, primaryKey: "a-1" },
+      target: { kind: "object", objectType: AGENT_DEFINITION, primaryKey: "a-1" },
       dirty: false,
       values: { name: "Orders", slug: "orders", entries: [{ title: "Home", inputs: "{}" }] },
     },
@@ -118,7 +118,7 @@ it("reports live form contents and unsaved user edits reactively in instance.pag
     {
       member: "form",
       formInstanceId: expect.any(String),
-      target: { kind: "object", objectType: FUNCTION, primaryKey: "a-1" },
+      target: { kind: "object", objectType: AGENT_DEFINITION, primaryKey: "a-1" },
       dirty: true,
       dirtyFields: ["/name"],
       values: { name: "Orders (edited mid-round)", slug: "orders", entries: [{ title: "Home", inputs: "{}" }] },
@@ -136,11 +136,11 @@ it("returns to list cleanly when confirming leave on a dirty form with createFor
     id: "app-dual-form",
     data: {
       form: projection.data.form,
-      createForm: { source: { type: { kind: "PlatformObjectType", id: FUNCTION } }, read: "createForm", params: { values: { input: "values" }, changedField: { input: "changedField" } } },
+      createForm: { source: { type: { kind: "PlatformObjectType", id: AGENT_DEFINITION } }, read: "createForm", params: { values: { input: "values" }, changedField: { input: "changedField" } } },
     },
   };
   const dualManifest: DirectPanelManifest = {
-    state: { app: { type: { kind: "object", objectType: FUNCTION }, personal: false, deepLink: true, external: false } },
+    state: { app: { type: { kind: "object", objectType: AGENT_DEFINITION }, personal: false, deepLink: true, external: false } },
     members: { form: { target: { projectionId: dualProjection.id }, inputs: { app: { state: "app" } } } },
   };
   let allowLeave = false;
@@ -148,7 +148,7 @@ it("returns to list cleanly when confirming leave on a dirty form with createFor
   const mount = mountDirectPanel({
     manifest: dualManifest,
     run: {
-      ...directRun({ pageKey: "apps", url: () => "/apps", label: () => "Apps", initial: { app: { className: FUNCTION, primaryKey: "a-1" } } }),
+      ...directRun({ pageKey: "apps", url: () => "/apps", label: () => "Apps", initial: { app: { className: AGENT_DEFINITION, primaryKey: "a-1" } } }),
       confirmLeaveUnsaved,
     },
     messages: {}, locale: ref("en"), defaultLocale: "en",
@@ -199,7 +199,7 @@ it("returns to list cleanly when confirming leave on a dirty form with createFor
   allowLeave = false;
   expect(await backHandle.back()).toBe(false);
   expect(confirmLeaveUnsaved).toHaveBeenCalledTimes(1);
-  expect(mount.instance.state.values.value.app).toEqual({ className: FUNCTION, primaryKey: "a-1" });
+  expect(mount.instance.state.values.value.app).toEqual({ className: AGENT_DEFINITION, primaryKey: "a-1" });
 
   // Confirm leave: discards cleanly, returns to list, does not re-prompt or revert selection.
   allowLeave = true;

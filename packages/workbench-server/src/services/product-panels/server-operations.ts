@@ -18,14 +18,13 @@ import type { AssistantSkillView } from "../assistant/skills";
 import type { AssistantOwner } from "../assistant/store";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import type { OntologyElementRef } from "@ontomato/contracts/product-panels";
-import { dataAdaptersServerOperations } from "../admin/data-adapters-panel";
 import { modelSettingsServerOperations } from "../admin/model-settings-panel";
 import { externalMcpOperationOwner } from "../mcp/external-mcp-panel";
 import { feedbackExportOwner } from "../admin/feedback-export-operation";
 import { agentDefinitionOperationOwner } from "../assistant/definition-operation-owner";
 import { m5ServerOperations } from "../metric-function/panel-operations";
 import { objectDetailOperationOwner } from "./object-detail-operation-owner";
-import { agentSessionServerOperations } from "./agent-session-panel";
+import { agentSessionOperationOwner } from "../assistant/session-operation-owner";
 import { platformHomeOperationOwner } from "../platform-home/panel-operations";
 import { ownerOperationCatalog } from "./owner-operation-catalog";
 import { deletePublishedApplicationOperation } from "./application-delete-operation";
@@ -253,6 +252,8 @@ export interface PanelReadServerOperation extends OperationInputDescription {
 export type PanelServerOperation = PanelWriteServerOperation | PanelReadServerOperation;
 
 const operationOwners: OperationOwner[] = [
+  agentSessionOperationOwner,
+  agentDefinitionOperationOwner,
   { operations: ownerOperationCatalog.operations, text: operationTextFor(ownerOperationCatalog.locales) },
   platformHomeOperationOwner,
   builderProjectOperationOwner,
@@ -261,16 +262,13 @@ const operationOwners: OperationOwner[] = [
   feedbackExportOwner,
   externalMcpOperationOwner,
   skillOperationOwner,
-  agentDefinitionOperationOwner,
 ];
 
 const specialWrites = new Map([["deletePublishedApplication", deletePublishedApplicationOperation]]);
 
 const registrations: readonly PanelServerOperation[] = [
-  ...dataAdaptersServerOperations,
   ...modelSettingsServerOperations,
   ...m5ServerOperations,
-  ...agentSessionServerOperations,
   ...productCatalogServerOperations,
   ...operationOwners.flatMap(owner => owner.operations.map(operation => declaredServerOperation(operation, owner, governanceCompositeReads, specialWrites))),
   ...opsDiagnosisServerOperations,

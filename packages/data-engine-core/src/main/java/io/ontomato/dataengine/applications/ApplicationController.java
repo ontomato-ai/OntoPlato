@@ -203,25 +203,15 @@ public class ApplicationController {
 
     @Bean
     WorkbenchPanelRead applicationPanelForm(ObjectMapper json) {
-        return applicationPanelFormRead(false, json);
-    }
-
-    @Bean
-    WorkbenchPanelRead applicationPanelCreateForm(ObjectMapper json) {
-        return applicationPanelFormRead(true, json);
-    }
-
-    private WorkbenchPanelRead applicationPanelFormRead(boolean draft, ObjectMapper json) {
-        return new WorkbenchPanelRead("platform:Application", draft ? "createForm" : "form", (subject, parameters) -> {
+        return new WorkbenchPanelRead("platform:Application", "form", (subject, parameters) -> {
             var input = new JSONObject(parameters);
-            var targetKind = draft ? "draft" : "object";
-            if (!(input.get("target") instanceof Map<?, ?> target) || !targetKind.equals(target.get("kind"))
+            if (!(input.get("target") instanceof Map<?, ?> target) || !"object".equals(target.get("kind"))
                     || input.containsKey("values") && !(input.get("values") instanceof Map<?, ?>))
-                throw ApplicationCatalog.bad("An application " + targetKind + " form target and optional values object are required");
+                throw ApplicationCatalog.bad("An application object form target and optional values object are required");
 
             var locale = LocaleContextHolder.getLocale();
             var formTarget = input.getJSONObject("target").toJavaObject(CatalogueFormTarget.class);
-            var section = draft ? "create" : (String) input.get("section");
+            var section = (String) input.get("section");
             var entryId = (String) input.get("entryId");
             var values = input.getJSONObject("values");
             if (Boolean.TRUE.equals(input.get("mergeCurrentValues"))) {

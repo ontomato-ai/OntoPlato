@@ -32,8 +32,8 @@ vi.mock("../../assistant/definition-operation-owner", async importOriginal => ({
   ...await importOriginal<typeof import("../../assistant/definition-operation-owner")>(),
   createPanelAgentSession: mocks.createPanelAgentSession,
 }));
-vi.mock("../../product-panels/agent-session-panel", async importOriginal => ({
-  ...await importOriginal<typeof import("../../product-panels/agent-session-panel")>(),
+vi.mock("../../assistant/session-operation-owner", async importOriginal => ({
+  ...await importOriginal<typeof import("../../assistant/session-operation-owner")>(),
   sendSessionMessage: mocks.sendSessionMessage,
 }));
 
