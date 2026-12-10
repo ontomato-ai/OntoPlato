@@ -118,7 +118,7 @@ beforeAll(async () => {
   fakeStorage.mount(app, {
     token: "fixture-service",
     onUpsert: (_req, { created, record }) => {
-      if (created && record.kind !== "OBJECT_DETAIL") grants.set(record.id, record.ownerId);
+      if (created && record.kind !== "OBJECT_DETAIL" && record.ownerId !== null) grants.set(record.id, record.ownerId);
     },
     onDelete: (_req, deleted) => {
       for (const item of deleted) {
@@ -416,10 +416,32 @@ it("reads a selected nested panel or projection and freezes its actual publisher
   }], dataName: "rows", inputs: {} });
   expect(await outside.json()).toMatchObject({ status: "error", message: expect.stringContaining("outside this member's candidates") });
 
-  await state.pool!.query(
-    `INSERT INTO "${state.schema}".assistant_agents (id, domain_id, kind, name, owner_id, system_prompt)
-     VALUES ($1, 'test-domain', 'custom', 'Nested analyst', 'author', 'Analyze the nested panel data')`, [nestedAgentId],
-  );
+  fakeStorage.seed({
+    domainId: "test-domain",
+    kind: "AGENT",
+    id: nestedAgentId,
+    ownerId: "author",
+    name: "Nested analyst",
+    status: "ACTIVE",
+    definition: {
+      kind: "custom",
+      name: "Nested analyst",
+      description: "",
+      icon: null,
+      enabled: true,
+      systemPrompt: "Analyze the nested panel data",
+      engine: "pi",
+      modelSelection: { modelId: null },
+      skills: [],
+      classNames: [],
+      enabledMcpServiceIds: [],
+      delegationTargets: null,
+      sortOrder: 0,
+      applicationId: "agents",
+      executionUserId: null,
+      modelReferenceMigrated: true,
+    },
+  });
   const memberPath = [detail, { member: "approve" }];
   const query = new URLSearchParams({ ...use, operationId: "detail.approve.remove", memberPath: JSON.stringify(memberPath) });
   const descriptor = await request("GET", `panel-operations/descriptor?${query}`, "author");

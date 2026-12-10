@@ -3,7 +3,7 @@ import { mountCurrentProductDecisions } from "../../__tests__/fixtures/product-g
 import { agentObjectDecisions } from "../../__tests__/fixtures/agent-object-decisions";
 import { mockApplicationEntry } from "../../__tests__/fixtures/application-entry";
 import { randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
@@ -66,6 +66,7 @@ let server: Server | undefined;
 let contentRoot: string;
 let skillsRoot: string;
 const resourceIds = new Set<string>();
+const fakeStorage = createFakeJavaProductStorage();
 const domainId = "m7-owner-domain";
 const panelId = "panel-m7-owners";
 const feedbackIds = {
@@ -242,26 +243,60 @@ beforeAll(async () => {
     "---\nname: builtin-skill\ndescription: Platform built-in skill\n---\nBuilt-in\n",
   );
 
-  const domainSkillDir = path.join(contentRoot, "data", "domain-skills", domainId, "custom-domain-skill");
-  await mkdir(path.join(domainSkillDir, "scripts"), { recursive: true });
-  await writeFile(
-    path.join(domainSkillDir, "SKILL.md"),
-    "---\nname: custom-domain-skill\ndescription: Custom domain helper\n---\nBody\n",
-  );
-  await writeFile(path.join(domainSkillDir, "scripts", "main.mjs"), "export const ok = true;\n");
+  fakeStorage.clear();
+  fakeStorage.seed({
+    domainId,
+    kind: "SKILL",
+    id: "custom-domain-skill",
+    ownerId: null,
+    name: "custom-domain-skill",
+    status: "ACTIVE",
+    definition: {
+      files: [
+        {
+          path: "SKILL.md",
+          content: "---\nname: custom-domain-skill\ndescription: Custom domain helper\n---\nBody\n",
+        },
+        {
+          path: "scripts/main.mjs",
+          content: "export const ok = true;\n",
+        },
+      ],
+    },
+  });
 
-
-
-  // Seed PG feedback rows and referencing agents.
+  // Seed PG feedback rows and referencing agents in unified product storage.
   const regularAgentId = randomUUID();
   const domainSkillRef = { namespace: { kind: "domain", domainId }, name: "custom-domain-skill" };
-  await state.pool.query(
-    `INSERT INTO "${state.schema}".assistant_agents (id, domain_id, kind, name, description, system_prompt, skills)
-     VALUES ($1,$2,'regular','QA','QA','prompt','[]'::jsonb),
-            ($3,$2,'analysis','Sales Analyst','Analyst','prompt',$4::jsonb),
-            ($5,$2,'app-builder','Builder','Builder','prompt',$4::jsonb)`,
-    [regularAgentId, domainId, agentIds.readable, JSON.stringify([domainSkillRef]), agentIds.appBuilder],
-  );
+  const seedAgent = (id: string, kind: string, name: string, description: string, skills: unknown[]) => fakeStorage.seed({
+    domainId,
+    kind: "AGENT",
+    id,
+    ownerId: null,
+    name,
+    status: "ACTIVE",
+    definition: {
+      kind,
+      name,
+      description,
+      icon: null,
+      enabled: true,
+      systemPrompt: "prompt",
+      engine: "pi",
+      modelSelection: { modelId: null },
+      skills,
+      classNames: [],
+      enabledMcpServiceIds: [],
+      delegationTargets: null,
+      sortOrder: 0,
+      applicationId: "agents",
+      executionUserId: null,
+      modelReferenceMigrated: true,
+    },
+  });
+  seedAgent(regularAgentId, "regular", "QA", "QA", []);
+  seedAgent(agentIds.readable, "analysis", "Sales Analyst", "Analyst", [domainSkillRef]);
+  seedAgent(agentIds.appBuilder, "app-builder", "Builder", "Builder", [domainSkillRef]);
 
   resourceIds.add(regularAgentId).add(agentIds.readable).add(agentIds.appBuilder);
 
@@ -297,7 +332,6 @@ beforeAll(async () => {
 
   const app = express();
   app.use(express.json());
-  const fakeStorage = createFakeJavaProductStorage();
   fakeStorage.mount(app, {
     token: "fixture-service",
     onUpsert: (_req, { record }) => { resourceIds.add(record.id); },
@@ -713,7 +747,7 @@ it("serves feedback, governance, and skill library reads plus skills.delete over
   } finally {
     managementOperations.add(workbenchManagement.skillLibraryChange.id);
   }
-  expect((await stat(path.join(contentRoot, "data", "domain-skills", domainId, "custom-domain-skill"))).isDirectory()).toBe(true);
+  expect(fakeStorage.get(domainId, "SKILL", "custom-domain-skill")).toBeDefined();
 
   const publicIntent = await (await request("POST", "panel-operations/intents", {
     applicationId: "app-m7",
@@ -730,7 +764,7 @@ it("serves feedback, governance, and skill library reads plus skills.delete over
     },
   });
 
-  // Successful delete removes disk directory and cleans referencing agent skills in real PG.
+  // Successful delete removes stored domain skill and cleans referencing agent skills.
   const deleteIntent = await (await request("POST", "panel-operations/intents", {
     applicationId: "app-m7",
     useId: "owners",
@@ -756,12 +790,8 @@ it("serves feedback, governance, and skill library reads plus skills.delete over
       },
     },
   });
-  await expect(stat(path.join(contentRoot, "data", "domain-skills", domainId, "custom-domain-skill"))).rejects.toThrow();
-  const agentRows = await state.pool!.query<{ id: string; skills: unknown[] }>(
-    `SELECT id, skills FROM "${state.schema}".assistant_agents WHERE id=$1`,
-    [agentIds.readable],
-  );
-  expect(agentRows.rows[0]?.skills).toEqual([]);
+  expect(fakeStorage.get(domainId, "SKILL", "custom-domain-skill")).toBeUndefined();
+  expect(fakeStorage.get(domainId, "AGENT", agentIds.readable)?.definition?.skills).toEqual([]);
 });
 
 // Runs after the panel above is registered.

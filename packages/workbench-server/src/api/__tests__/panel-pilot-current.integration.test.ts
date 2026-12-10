@@ -69,6 +69,7 @@ let server: Server;
 let contentRoot: string;
 let cataloguePath: string;
 const resourceIds = new Set<string>();
+const fakeStorage = createFakeJavaProductStorage();
 const projectionId = "projection-pilot-summary";
 const panelId = "panel-schedules-pilot";
 const graphPanelId = "panel-ontology-pilot";
@@ -362,10 +363,33 @@ beforeAll(async () => {
   await ensureAssistantSchema(state.pool);
   await ensureAssistantDefaultPromptSchema(state.pool);
   await ensureAgentExecutionSchema(state.pool);
-  await state.pool.query(
-    `INSERT INTO "${state.schema}".assistant_agents (id,domain_id,kind,name,description,system_prompt,enabled)
-     VALUES ($1,'pilot','custom','Inventory analyst','Inventory summary','Read inventory',false)`, [agentId],
-  );
+  fakeStorage.clear();
+  fakeStorage.seed({
+    domainId: "pilot",
+    kind: "AGENT",
+    id: agentId,
+    ownerId: null,
+    name: "Inventory analyst",
+    status: "DISABLED",
+    definition: {
+      kind: "custom",
+      name: "Inventory analyst",
+      description: "Inventory summary",
+      icon: null,
+      enabled: false,
+      systemPrompt: "Read inventory",
+      engine: "pi",
+      modelSelection: { modelId: null },
+      skills: [],
+      classNames: [],
+      enabledMcpServiceIds: [],
+      delegationTargets: null,
+      sortOrder: 0,
+      applicationId: "agents",
+      executionUserId: null,
+      modelReferenceMigrated: true,
+    },
+  });
   contentRoot = await mkdtemp(path.join(os.tmpdir(), "panel-pilot-"));
   cataloguePath = await writeBundledAppSdkFixture(contentRoot);
   const skillsFixture = path.join(contentRoot, "skills");
@@ -393,7 +417,6 @@ beforeAll(async () => {
   await ensurePanelOperationsSchema(state.pool);
   const app = express();
   app.use(express.json());
-  const fakeStorage = createFakeJavaProductStorage();
   fakeStorage.mount(app, {
     token: "fixture-service",
     onUpsert: (_req, { record }) => { resourceIds.add(record.id); },
@@ -1335,16 +1358,19 @@ it("reads agent settings and reference options with the panel viewer", async () 
   expect(await ready("summary", "record", { agent })).toMatchObject({
     ...disabled, fieldLabels: { description: "描述", enabled: "启用", category: "类别", applicationName: "所属应用" },
   });
-  const setEnabled = (enabled: boolean) => state.pool!.query(
-    `UPDATE "${state.schema}".assistant_agents SET enabled=$2 WHERE id=$1`, [agentId, enabled],
-  );
-  await setEnabled(true);
+  const setEnabled = (enabled: boolean) => {
+    fakeStorage.updateRaw("pilot", "AGENT", agentId, current => ({
+      status: enabled ? "ACTIVE" : "DISABLED",
+      definition: { ...current.definition!, enabled },
+    }));
+  };
+  setEnabled(true);
   try {
     const enabled = { ...disabled, fields: { ...disabled.fields, enabled: "启用", enabledValue: true }, tones: { enabled: "success" } };
     expect(await ready("agents", "rows")).toContainEqual(expect.objectContaining(enabled));
     expect(await ready("summary", "record", { agent })).toMatchObject(enabled);
   } finally {
-    await setEnabled(false);
+    setEnabled(false);
   }
   const form = panelFormDescriptionSchema.parse(await ready("definition", "form", { agent }));
   const createForm = panelFormDescriptionSchema.parse(await ready("definition", "createForm"));
@@ -1405,12 +1431,10 @@ it("reads agent settings and reference options with the panel viewer", async () 
   expect(await dispatched.json()).toMatchObject({
     kind: "dispatched", outcome: { kind: "success", data: { name: "Renamed analyst", description: "Inventory summary" } },
   });
-  const { rows } = await state.pool!.query(
-    `SELECT name, description, enabled, system_prompt, skills FROM "${state.schema}".assistant_agents WHERE id=$1`, [agentId],
-  );
-  expect(rows).toEqual([{
-    name: "Renamed analyst", description: "Inventory summary", enabled: false, system_prompt: "Read inventory", skills: [],
-  }]);
+  const storedAgent = fakeStorage.get("pilot", "AGENT", agentId);
+  expect(storedAgent?.definition).toMatchObject({
+    name: "Renamed analyst", description: "Inventory summary", enabled: false, systemPrompt: "Read inventory", skills: [],
+  });
 
   state.allowAgentCreation = false;
   expect(await read("definition", "createForm")).toEqual({ status: "forbidden", reason: expect.stringMatching(/\S/u) });
