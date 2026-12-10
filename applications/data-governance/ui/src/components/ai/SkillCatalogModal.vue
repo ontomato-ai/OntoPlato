@@ -20,6 +20,40 @@ const loadError = ref('')
 const skills = ref<any[]>([])
 const search = ref('')
 const editingBuiltin = ref<{ id: string; label: string } | null>(null)
+const fusionShell = import.meta.env.VITE_DATAGOV_SHELL === 'ontoplato'
+
+const detailOpen = ref(false)
+const detailLoading = ref(false)
+const detailSkill = ref<any>(null)
+const detailContent = ref('')
+const detailError = ref('')
+
+async function openSkillDetail(skill: any) {
+  if (!skill) return
+  detailSkill.value = skill
+  detailContent.value = ''
+  detailError.value = ''
+  detailOpen.value = true
+  detailLoading.value = true
+  try {
+    const res = await skillsApi.getContent(skill.skill_id)
+    const content = typeof res === 'string' ? res : (res?.content ?? res?.data?.content ?? res?.markdown ?? '')
+    detailContent.value = String(content || '')
+  } catch (err: any) {
+    detailError.value = err?.response?.data?.message || err?.message || t('技能详情加载失败')
+  } finally {
+    detailLoading.value = false
+  }
+}
+
+function openPlatformSkillLibrary() {
+  try {
+    const origin = window.parent && window.parent !== window ? window.parent.location.origin : window.location.origin
+    window.open(origin + '/#/ontology/skills', '_blank', 'noopener,noreferrer')
+  } catch {
+    window.open('/#/ontology/skills', '_blank', 'noopener,noreferrer')
+  }
+}
 
 const EDIT_CLICK_COUNT = 5
 const EDIT_CLICK_GAP_MS = 1000
@@ -215,7 +249,18 @@ watch([filteredSkills, pageSize], () => {
           :placeholder="$t('搜索 Skill 名称 / 描述')"
           allow-clear
         />
-        <span class="catalog-count">{{ $t('\u007b0\u007d 个 Skill', [skills.length]) }}</span>
+        <div class="catalog-toolbar-right">
+          <a-button
+            v-if="fusionShell"
+            type="link"
+            size="small"
+            class="platform-skill-link"
+            @click="openPlatformSkillLibrary"
+          >
+            {{ $t('前往本体管理器技能库 ↗') }}
+          </a-button>
+          <span class="catalog-count">{{ $t('\u007b0\u007d 个 Skill', [skills.length]) }}</span>
+        </div>
       </div>
 
       <div class="upload-card">
@@ -257,7 +302,7 @@ watch([filteredSkills, pageSize], () => {
                 <span class="scope-group-count">{{ items.length }}</span>
               </div>
               <div class="skill-grid">
-                <div v-for="skill in items" :key="skill.skill_id" class="skill-card">
+                <div v-for="skill in items" :key="skill.skill_id" class="skill-card skill-card--clickable" @click="openSkillDetail(skill)">
                   <div class="skill-card-title">
                     <span class="skill-name">{{ skill.display_name || skill.name || skill.skill_id }}</span>
                     <span class="skill-version">v{{ skill.version || '1.0.0' }}</span>
@@ -269,7 +314,7 @@ watch([filteredSkills, pageSize], () => {
                     ></span>
                     <a-button
                       v-if="skill.source_scope !== 'builtin' && (skill.source_scope === 'user_published' || skill.source_scope === 'project_published' || isSuperuser)"
-                      type="link" size="small" danger @click="removeSkill(skill)"
+                      type="link" size="small" danger @click.stop="removeSkill(skill)"
                     > {{ $t('删除') }} </a-button>
                   </div>
                   <div class="skill-desc">{{ skill.description || $t('暂无描述') }}</div>
@@ -293,6 +338,26 @@ watch([filteredSkills, pageSize], () => {
       </a-spin>
     </div>
   </a-modal>
+  <a-drawer
+    v-model:open="detailOpen"
+    :width="640"
+    :title="detailSkill?.display_name || detailSkill?.name || detailSkill?.skill_id || $t('Skill 详情')"
+    destroy-on-close
+  >
+    <div v-if="detailSkill" class="skill-detail">
+      <div class="skill-detail-meta">
+        <a-tag :color="scopeTone[detailSkill.source_scope] || 'default'">{{ scopeLabel[detailSkill.source_scope] || detailSkill.source_scope }}</a-tag>
+        <span class="skill-detail-version">v{{ detailSkill.version || '1.0.0' }}</span>
+        <span class="skill-detail-id">{{ detailSkill.skill_id }}</span>
+      </div>
+      <p v-if="detailSkill.description" class="skill-detail-desc">{{ detailSkill.description }}</p>
+      <a-spin :spinning="detailLoading">
+        <div v-if="detailError" class="catalog-load-error">{{ detailError }}</div>
+        <pre v-else-if="detailContent" class="skill-detail-md">{{ detailContent }}</pre>
+        <a-empty v-else-if="!detailLoading" :description="$t('暂无技能正文内容')" />
+      </a-spin>
+    </div>
+  </a-drawer>
   <BuiltinSkillMarkdownEditor
     v-if="open && isSuperuser && editingBuiltin"
     :skill-id="editingBuiltin.id"
@@ -340,6 +405,18 @@ watch([filteredSkills, pageSize], () => {
 
 .catalog-pagination { display: flex; align-items: center; justify-content: center; gap: 10px; padding-top: 4px; }
 .catalog-pagination-total { font-size: 12px; color: #94a3b8; }
+
+.catalog-toolbar-right { display: flex; align-items: center; gap: 10px; }
+.platform-skill-link { padding-inline: 4px; font-size: 13px; color: #0869ed; }
+.skill-card--clickable { cursor: pointer; transition: border-color .15s ease, background-color .15s ease; }
+.skill-card--clickable:hover { border-color: #0869ed; background: #f8faff; }
+.skill-detail { display: flex; flex-direction: column; gap: 12px; }
+.skill-detail-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.skill-detail-version { font-size: 12px; color: #64748b; }
+.skill-detail-id { font-size: 12px; color: #94a3b8; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.skill-detail-desc { margin: 0; padding: 10px 12px; border-radius: 8px; background: #f8fafc; color: #334155; font-size: 13px; line-height: 1.5; }
+.skill-detail-md { margin: 0; padding: 12px 14px; border: 1px solid #e2e8f0; border-radius: 8px; background: #ffffff; color: #0f172a; font-size: 12.5px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; max-height: calc(100vh - 240px); overflow-y: auto; }
+
 </style>
 
 

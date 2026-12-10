@@ -4021,9 +4021,13 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
 .shell-left--ontoplato .shell-menu-row:hover .shell-menu-item-icon {
   color: #080808;
 }
-.shell-left--ontoplato .shell-menu-row.active,
-.shell-left--ontoplato .shell-menu-row.active .shell-menu-item {
+.shell-left--ontoplato .shell-menu-row.active {
   background: rgba(0, 0, 0, 0.07);
+  color: #080808;
+  font-weight: 600;
+}
+.shell-left--ontoplato .shell-menu-row.active .shell-menu-item {
+  background: transparent;
   color: #080808;
   font-weight: 600;
 }
