@@ -15,8 +15,14 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.ontomato.dataengine.bean.PythonExecuteResult;
 import io.ontomato.dataengine.bean.metricView.MetricView;
+import io.ontomato.dataengine.bean.metricView.MetricViewBinding;
+import io.ontomato.dataengine.bean.metricView.MetricViewContent;
+import io.ontomato.dataengine.config.BusinessConfig;
 import io.ontomato.dataengine.core.bean.User;
+import io.ontomato.dataengine.service.BusinessConfigService;
+import io.ontomato.dataengine.service.ExecutionTarget;
 import io.ontomato.dataengine.service.FormFields;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.LangService;
@@ -26,6 +32,8 @@ import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.OwnerFieldRefusal;
 import io.ontomato.dataengine.service.sys.impl.MemberSubjectDirectory;
 import io.ontomato.dataengine.service.agent.AgentExecutionScope;
+import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
+import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
 import io.ontomato.dataengine.util.SpringBeanUtil;
 import java.util.HashMap;
 import java.util.List;
@@ -33,11 +41,14 @@ import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.http.MediaType;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.server.ResponseStatusException;
 
 /** The panel endpoints reach the owner with Jackson-bound bodies and return the panel's envelope. */
 class MetricViewPanelEndpointTest {
@@ -45,16 +56,18 @@ class MetricViewPanelEndpointTest {
   private final AuthorizationPolicies authorizationPolicies = mock(AuthorizationPolicies.class);
   private final MemberSubjectDirectory subjectDirectory = mock(MemberSubjectDirectory.class);
   private final LangService langService = mock(LangService.class);
-  private final MetricViewController controller =
-      new MetricViewController(mock(AgentExecutionScope.class));
+  private final AgentExecutionScope executionScope = mock(AgentExecutionScope.class);
+  private final MetricViewController controller = new MetricViewController(executionScope);
+  private final User user = mock(User.class);
+  private final UserDataPermission permission = new UserDataPermission();
 
   @BeforeEach
   void setup() {
-    User user = mock(User.class);
     when(user.getId()).thenReturn("reviewer");
     when(user.getDomainId()).thenReturn("domain");
     SaTokenIdentityService identityService = mock(SaTokenIdentityService.class);
     when(identityService.getCurrentUser()).thenReturn(user);
+    when(identityService.getCurrentUserDataPermission()).thenReturn(permission);
     GenericApplicationContext context = new GenericApplicationContext();
     context.registerBean(SaTokenIdentityService.class, () -> identityService);
     context.refresh();
@@ -67,6 +80,116 @@ class MetricViewPanelEndpointTest {
     ReflectionTestUtils.setField(controller, "langService", langService);
     ReflectionTestUtils.setField(controller, "objectMapper", new ObjectMapper());
     when(langService.get(anyString(), anyString())).thenAnswer(call -> call.getArgument(1));
+  }
+
+  @Test
+  void panelSaveBindsTheOwnerIdentityAndPreservesSubmittedFieldsAndPublicationArguments() throws Exception {
+    MetricView stored = displayMetric();
+    var function = new io.ontomato.dataengine.bean.function.Function();
+    function.setId("f1");
+    function.setOperation(io.ontomato.dataengine.bean.function.Function.OPERATION_READ);
+    stored.setFunction(function);
+    when(metricViewService.queryById("m1", "domain")).thenReturn(stored);
+    when(authorizationPolicies.objectPolicyCandidates("domain")).thenReturn(
+        List.of(new ObjectPolicyCandidate("pol-1", "Reviewers")));
+    var selection = new Selection(Audience.policy, "pol-1");
+    when(metricViewService.save(any(), eq("explanation"), eq("en"), eq(selection)))
+        .thenAnswer(call -> call.getArgument(0));
+    stubSubjects();
+
+    var response = perform(MetricViewPanelOperations.SAVE_PATH, """
+        {"target":{"kind":"object","objectType":"platform:MetricView","primaryKey":"m1"},
+         "input":{"values":{"name":"Should not be submitted","description":"Weekly revenue",
+                           "publicationAccess":{"kind":"domain"},"explanationRef":null},
+                  "submittedFields":["/description"],"publicationAccess":{"kind":"policy","policyId":"pol-1"},
+                  "explanationRef":"explanation"}}""");
+    assertTrue(response.getBooleanValue("success"), response.toJSONString());
+    var data = response.getJSONObject("data");
+    assertEquals("m1", data.getString("id"));
+    assertEquals("Revenue", data.getString("name"));
+    assertEquals("Weekly revenue", data.getString("description"));
+    assertEquals("f1", data.getJSONObject("function").getString("id"));
+
+    var refused = perform(MetricViewPanelOperations.SAVE_PATH, """
+        {"target":{"kind":"draft"},"input":{"values":{"id":"m1"}}}""", 400);
+    assertEquals("TARGET_ID_MISMATCH", refused.getString("code"));
+  }
+
+  @Test
+  void panelDeleteImpactUsesTheSelectedMetricsBindingsAndRequiresOwnerReadAccess() throws Exception {
+    var first = displayMetric();
+    first.setBindings(List.of(new MetricViewBinding(), new MetricViewBinding()));
+    var second = new MetricView();
+    second.setId("m2");
+    second.setName("Orders");
+    second.setBindings(List.of(new MetricViewBinding()));
+    when(metricViewService.queryById("m1", "domain")).thenReturn(first);
+    when(metricViewService.queryById("m2", "domain")).thenReturn(second);
+    String call = """
+        {"calls":[{"target":{"kind":"object","objectType":"platform:MetricView","primaryKey":"m2"},"input":{}},
+                  {"target":{"kind":"object","objectType":"platform:MetricView","primaryKey":"m1"},"input":{}}]}""";
+    var impact = perform(MetricViewPanelOperations.DELETE_IMPACT_PATH, call).getJSONObject("data");
+    assertEquals(2, impact.getIntValue("total"));
+    assertTrue(impact.getString("summary").contains("3"));
+    assertEquals(List.of("m2", "m1"), impact.getJSONArray("objects").stream()
+        .map(item -> JSONObject.from(item).getJSONObject("target").getString("primaryKey")).toList());
+
+    var definitions = (CapabilityDefinitions) ReflectionTestUtils.getField(controller, "definitions");
+    doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN)).when(definitions).requireRead(any(), any());
+    perform(MetricViewPanelOperations.DELETE_IMPACT_PATH, call, 403);
+    verify(metricViewService, never()).delete(any(), any(), any());
+  }
+
+  @Test
+  void panelMarkdownTrialSetsOnlyNamedParameterOverridesAndKeepsTheOwnerRefusal() throws Exception {
+    stubTrialContext();
+    var content = new MetricViewContent();
+    content.setMd("| total |\n| 9 |");
+    when(metricViewService.test(any(), eq("en"), eq(user), same(permission), eq(1), eq(ExecutionTarget.LIVE)))
+        .thenReturn(content).thenThrow(new OwnerRefusal("PREVIEW_WRITE_FORBIDDEN", "DSL error at answer.steps"));
+    String call = """
+        {"input":{"draft":{"name":"Revenue","function":{"operation":"OPERATION_READ","parameters":[
+          {"name":"year","type":"TYPE_NUMBER","value":2025},{"name":"region","type":"TYPE_STRING","value":"east"}]}},
+          "parameters":{"year":null,"unknown":1}}}""";
+    var data = perform(MetricViewPanelOperations.TEST_PATH, call).getJSONObject("data");
+    assertEquals(JSONObject.of("kind", "markdown", "markdown", "| total |\n| 9 |"), data);
+    var draft = ArgumentCaptor.forClass(MetricView.class);
+    verify(metricViewService).test(draft.capture(), eq("en"), eq(user), same(permission), eq(1), eq(ExecutionTarget.LIVE));
+    var parameters = draft.getValue().getFunction().getParameters();
+    assertEquals(2, parameters.size());
+    assertNull(parameters.getFirst().getValue());
+    assertEquals("east", parameters.getLast().getValue());
+    assertEquals("PREVIEW_WRITE_FORBIDDEN", perform(MetricViewPanelOperations.TEST_PATH, call).getString("code"));
+  }
+
+  @Test
+  void panelExecutionTrialKeepsBindingParametersAndPartialJsonAndPropagatesPermissionDenial() throws Exception {
+    stubTrialContext();
+    var run = new PythonExecuteResult();
+    run.setPartialQuery(JSONObject.of("rowLimit", 20000, "truncationHint", "Narrow the time range"));
+    when(metricViewService.testExecute(any(), eq("b1"), eq(JSONObject.of("year", 2026)),
+        eq("en"), eq(user), same(permission), eq(1), eq(ExecutionTarget.LIVE)))
+        .thenReturn(new Object[]{JSONArray.of(JSONObject.of("total", 9)), run})
+        .thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN));
+    String call = """
+        {"target":{"kind":"object","objectType":"platform:MetricView","primaryKey":"m1"},
+         "input":{"draft":{"id":"m1","name":"Revenue","function":{"operation":"OPERATION_READ"}},
+                  "parameters":{"year":2026},"bindingId":"b1"}}""";
+    var data = perform(MetricViewPanelOperations.TEST_EXECUTE_PATH, call).getJSONObject("data");
+    assertEquals("json", data.getString("kind"));
+    assertEquals(9, data.getJSONArray("value").getJSONObject(0).getIntValue("total"));
+    assertEquals(20000, data.getJSONObject("truncation").getIntValue("rowLimit"));
+    assertEquals("Narrow the time range", data.getJSONObject("truncation").getString("hint"));
+    perform(MetricViewPanelOperations.TEST_EXECUTE_PATH, call, 403);
+  }
+
+  private void stubTrialContext() {
+    var service = mock(BusinessConfigService.class);
+    var config = mock(BusinessConfig.class);
+    when(config.getDslCookerTimeout()).thenReturn(60000L);
+    when(service.get("domain")).thenReturn(config);
+    ReflectionTestUtils.setField(controller, "businessConfigService", service);
+    when(executionScope.target(any(), eq(user), same(permission), eq(ExecutionTarget.LIVE))).thenReturn(ExecutionTarget.LIVE);
   }
 
   @Test
@@ -455,13 +578,17 @@ class MetricViewPanelEndpointTest {
   }
 
   private JSONObject perform(String path, String body) throws Exception {
+    return perform(path, body, 200);
+  }
+
+  private JSONObject perform(String path, String body, int expectedStatus) throws Exception {
     var mvc = MockMvcBuilders.standaloneSetup(controller)
         .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
     var response = mvc.perform(post(path)
             .header("Accept-Language", "en")
             .contentType(MediaType.APPLICATION_JSON)
             .content(body))
-        .andExpect(status().isOk()).andReturn().getResponse();
+        .andExpect(status().is(expectedStatus)).andReturn().getResponse();
     return JSON.parseObject(response.getContentAsString());
   }
 }

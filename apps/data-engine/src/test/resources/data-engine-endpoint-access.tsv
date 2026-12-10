@@ -250,6 +250,10 @@ POST /metricView/find	login-or-service-token	handler-owned
 POST /metricView/form	login-or-service-token	handler-owned
 POST /metricView/generateFromNatureLanguage	login-or-service-token	handler-owned
 POST /metricView/import	login-or-service-token	handler-owned
+POST /metricView/panel/delete/inspect	login-or-service-token	handler-owned
+POST /metricView/panel/save	login-or-service-token	handler-owned
+POST /metricView/panel/test	login-or-service-token	handler-owned
+POST /metricView/panel/testExecute	login-or-service-token	handler-owned
 POST /metricView/queryById	login-or-service-token	handler-owned
 POST /metricView/queryList	login-or-service-token	handler-owned
 POST /metricView/save	login-or-service-token	handler-owned
