@@ -318,7 +318,10 @@ const activeAgent = computed(() => {
     ? (chatHost?.defaultAgent ?? { kind: "preset" as const, agentKind: "regular" })
     : target;
   if (!defaultAgent) return null;
-  return matchingAgent(defaultAgent) ?? (pageDefault && rememberedMissing ? agents.value[0] ?? null : null);
+  const selectedDefault = matchingAgent(defaultAgent);
+  if (!rememberedMissing) return selectedDefault;
+  if (!pageDefault) return null;
+  return selectedDefault ?? agents.value[0] ?? null;
 });
 const status = computed(() => {
   if (!chat || !artifactPort || chat.accessDenied.value) return "error";
