@@ -285,7 +285,6 @@ export default {
     "secretDeliveryCopied": "تم النسخ",
     "secretDeliveryDownload": "تنزيل {filename}",
     "secretDeliveryDownloaded": "تم التنزيل",
-    "secretDeliveryClose": "إغلاق",
     "secretDeliveryConfirmCloseTitle": "لم يتم تنزيل ملف الأسرار",
     "secretDeliveryConfirmCloseMessage": "لم تقم بتنزيل ملف الأسرار المُنشأ بعد. بعد الإغلاق، لن تتمكن من استعادته مرة أخرى. هل تريد الإغلاق على أي حال؟",
     "secretDeliveryConfirmCloseAction": "إغلاق على أي حال",

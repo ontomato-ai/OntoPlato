@@ -285,7 +285,6 @@ export default {
     "secretDeliveryCopied": "Kopiert",
     "secretDeliveryDownload": "{filename} herunterladen",
     "secretDeliveryDownloaded": "Heruntergeladen",
-    "secretDeliveryClose": "Schließen",
     "secretDeliveryConfirmCloseTitle": "Geheimnisdatei nicht heruntergeladen",
     "secretDeliveryConfirmCloseMessage": "Sie haben die erzeugte Geheimnisdatei noch nicht heruntergeladen. Nach dem Schließen können Sie sie nicht erneut abrufen. Trotzdem schließen?",
     "secretDeliveryConfirmCloseAction": "Trotzdem schließen",
