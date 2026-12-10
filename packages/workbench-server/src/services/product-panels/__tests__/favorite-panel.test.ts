@@ -96,7 +96,7 @@ vi.mock("../../assistant/store", () => ({
 
 import { favoriteDataReadRegistrations, readFavoriteStatus } from "../../platform-home/panel-reads";
 import { readViaJava, type JavaPanelReadResult } from "../java-panel-reads";
-import { favoriteServerOperations } from "../favorite-panel";
+import { registeredPanelOperation } from "../server-operations";
 import { PanelReadBatchCache } from "../member-path";
 
 
@@ -133,7 +133,11 @@ async function listFavorites(targetGroup: "objects" | "sessions" | "dashboardCar
     : [];
   return await presentFavoriteRead("list", { targetGroup }, facts) as PanelRecord[];
 }
-const [addOp, removeOp, moveOp] = favoriteServerOperations;
+const [addOp, removeOp, moveOp] = [ADD_FAVORITE, REMOVE_FAVORITE, MOVE_FAVORITE].map(id => {
+  const handler = registeredPanelOperation(id)!.handler;
+  if (handler.effect !== "write" || handler.kind !== "action" || !handler.targetInput) throw new Error(id);
+  return handler;
+});
 
 beforeEach(() => {
   state.favorites = [];

@@ -6,10 +6,14 @@ import {
 } from "@ontomato/contracts/platform-object-types";
 import { HttpError } from "../../utils/errors";
 import { ownerEnvelopeSchema, ownerPost } from "../product-panels/data-query-operations";
-import { operationText, type SpecialRead } from "../product-panels/declared-operation-executor";
+import type { SpecialRead } from "../product-panels/declared-operation-executor";
+import { ownerOperationCatalog } from "../product-panels/owner-operation-catalog";
+import { operationTextFor } from "../product-panels/owner-operation";
 import type { PanelOperationHost } from "../product-panels/server-operations";
 import { readMemberAccessContext } from "./panel-reads";
 import { inspectPolicyAccessPayload, listPendingPolicyGrantsPayload, policyEntryRevokePreviewPayload, previewEntryGrantPayload } from "./policy-access";
+
+const operationText = operationTextFor(ownerOperationCatalog.locales);
 
 const usageSchema = z.object({
   roleCount: z.number().int().nonnegative(), userCount: z.number().int().nonnegative(),

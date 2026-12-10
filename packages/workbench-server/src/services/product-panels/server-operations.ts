@@ -30,12 +30,12 @@ import { m7ServerOperations } from "../business-knowledge/panel-operations";
 import { m5ServerOperations } from "../metric-function/panel-operations";
 import { objectDetailOperations } from "./object-detail-operations";
 import { agentSessionServerOperations } from "./agent-session-panel";
-import { favoriteServerOperations } from "./favorite-panel";
+import { favoriteOperationOwner } from "../platform-home/favorite-operations";
 import { ontologyModelServerOperations } from "../ontology-model/model-operations";
 import { scheduledTaskServerOperations } from "../scheduling/panel-operations";
 import { ownerOperationCatalog } from "./owner-operation-catalog";
-import { declaredServerOperation, operationText } from "./declared-operation-executor";
-import type { DeclaredOperation } from "./owner-operation";
+import { declaredServerOperation } from "./declared-operation-executor";
+import { operationTextFor, type BoundOperation, type OperationOwner } from "./owner-operation";
 import { governanceCompositeReads } from "../governance/composite-operation-reads";
 import { opsDiagnosisServerOperations } from "../ops-diagnosis/panel-operations";
 import { applicationBuilderServerOperations } from "../app-builder/application-panel-operations";
@@ -130,7 +130,7 @@ export interface PanelOperationInputForm {
   uploads?(results: readonly JavaPanelReadResult[]): PanelOwnerOperationDescriptor["uploads"];
 }
 interface OperationInputDescription {
-  declared?: DeclaredOperation;
+  declared?: BoundOperation;
   secretFields?: readonly string[];
   describeLocalInputSchema?(locale?: string): PanelOwnerOperationDescriptor["inputSchema"];
   /** The input schema as owner facts give it; the platform reads them with the operation's availability. */
@@ -254,7 +254,11 @@ export interface PanelReadServerOperation extends OperationInputDescription {
 
 export type PanelServerOperation = PanelWriteServerOperation | PanelReadServerOperation;
 
-/** Each feature branch adds one entry for its owner's descriptor module. The coordinator owns this structure. */
+const operationOwners: OperationOwner[] = [
+  { operations: ownerOperationCatalog.operations, text: operationTextFor(ownerOperationCatalog.locales) },
+  favoriteOperationOwner,
+];
+
 const registrations: readonly PanelServerOperation[] = [
   ...scheduledTaskServerOperations,
   ...agentDefinitionOperations,
@@ -271,10 +275,9 @@ const registrations: readonly PanelServerOperation[] = [
   skillExportOperation,
   ...ontologyModelServerOperations,
   ...objectDetailOperations,
-  ...favoriteServerOperations,
   ...agentSessionServerOperations,
   ...productCatalogServerOperations,
-  ...ownerOperationCatalog.operations.map(operation => declaredServerOperation(operation, governanceCompositeReads)),
+  ...operationOwners.flatMap(owner => owner.operations.map(operation => declaredServerOperation(operation, owner, governanceCompositeReads))),
   ...opsDiagnosisServerOperations,
   ...dashboardServerOperations,
   ...applicationBuilderServerOperations,
@@ -362,7 +365,7 @@ function requirePanelOperationLabelKey(handler: PanelServerOperation) {
 
 export function panelServerOperationLabel(handler: PanelServerOperation, locale?: string): string {
   const key = requirePanelOperationLabelKey(handler);
-  const label = handler.declared ? operationText(locale, key) : tForLocale(locale, key);
+  const label = handler.declared ? handler.declared.text(locale, key) : tForLocale(locale, key);
   if (!label.trim() || label === key) throw new Error(`Owner operation '${handler.handlerRef}' has no label for '${key}'`);
   return label;
 }
