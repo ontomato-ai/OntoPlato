@@ -1,7 +1,7 @@
 import Ajv from "ajv";
 import { panelOwnerReceiptSchema, panelSecretDeliverySchema, type PanelOperationOutcome } from "@ontomato/contracts/panel-agent";
 import { z } from "zod";
-import { runtimeIdSchema, runtimeJsonObjectSchema, runtimeTimestampSchema, type RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
+import { runtimeIdSchema, runtimeJsonObjectSchema, runtimeTimestampSchema, type RuntimeJsonObject, type RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import { panelFormTargetSchema, panelObjectIdentitySchema, panelOperationUnavailableSchema } from "@ontomato/contracts/panel-manifest";
 import { DATA_QUERY_GATEWAY } from "@ontomato/contracts/panel-client-requests";
 import {
@@ -16,7 +16,7 @@ import { objectDecisionSchema } from "../product-governance/authorization";
 import { productDefinitionOwnerHeaders } from "../product-governance/service-authentication";
 import { pollReExplainJob, reExplainResultSchema } from "../metric-function/re-explain-job";
 import { ownerCodeRead, ownerEnvelopeSchema, ownerPost, ownerReadPost, ownerWriteFailure, refusalRead, valuesForTarget } from "./data-query-operations";
-import type { AffectedIdentity, BoundOperation, DeclaredOperation, OperationOwner, OwnerReadRequest } from "./owner-operation";
+import type { AffectedIdentity, BoundOperation, DeclaredOperation, OperationOwner, OwnerReadRequest, PanelOwnerReceipt } from "./owner-operation";
 import { readyPayload } from "./registered-data-read";
 import type { PanelUploadedFile } from "./upload-store";
 import type {
@@ -178,10 +178,7 @@ function declaredImpact(operation: BoundOperation): PanelImpactInspector | undef
   if (!impact) return;
   if ("call" in impact) return {
     handlerRef: `${operation.id}.inspect-impact`,
-    async inspect(host, calls) {
-      const result = await operation.calls!.impacts![impact.call](host, calls);
-      return result === null ? null : panelOperationImpactSchema.parse(result);
-    },
+    inspect: operation.calls!.impacts![impact.call],
   };
   const readImpact = async (host: PanelOperationHost, path: string, body: unknown) => {
     const response = await ownerPost(host, path, body, ownerEnvelopeSchema,
@@ -292,7 +289,8 @@ function success(operation: BoundOperation, host: PanelOperationHost, context: R
   const download = result.download;
   const note = result.messageFromList;
   const lines = note && z.array(z.string()).nullish().parse(context.data[note.field]);
-  const created = result.created ? selectedIdentities([result.created], context)[0]
+  const created = result.created === false ? undefined
+    : result.created ? selectedIdentities([result.created], context)[0]
     : operation.kind === "form.save" && context.target?.kind === "draft"
       ? { objectType: operation.objectType, primaryKey: identity.parse(data.id) }
       : undefined;
@@ -425,7 +423,7 @@ async function prepareWrites(operation: BoundOperation, host: PanelOperationHost
 /** The direct settings route also projects the owner's transport status onto its public HTTP response. */
 export async function executeDeclaredWrite(operation: BoundOperation, host: PanelOperationHost, target: PanelOperationTarget | null,
   input: Record<string, unknown>, resultSchema: z.ZodTypeAny, option?: boolean, intentId?: string,
-  prepared?: z.infer<typeof preparedWriteSchema>): Promise<{ outcome: DeclaredWriteOutcome; ownerStatus?: unknown }> {
+  prepared?: z.infer<typeof preparedWriteSchema>, basis?: RuntimeJsonValue): Promise<{ outcome: DeclaredWriteOutcome; ownerStatus?: unknown }> {
   if (prepared && "refusal" in prepared) return { outcome: { kind: "refusal", ...prepared.refusal } };
   let data: RuntimeJsonObject;
   let message: string | undefined;
@@ -433,8 +431,15 @@ export async function executeDeclaredWrite(operation: BoundOperation, host: Pane
   const refusal = operation.call?.refusal;
   try {
     if (operation.call) {
-      const receipt = await operation.calls!.writes[operation.call.name](host, target as PanelRecordTarget | null, input);
-      data = operation.result!.value ?? (receipt as RuntimeJsonObject);
+      const receipt = await operation.calls!.writes[operation.call.name](host, target as PanelRecordTarget | null, input, intentId!,
+        basis !== undefined || option !== undefined ? { basis, option } : undefined);
+      if (operation.call.response === "ownerReceipt") {
+        const response = receipt as PanelOwnerReceipt;
+        if (response.kind !== "success") return { outcome: response };
+        ({ data, message } = response);
+      } else {
+        data = operation.result!.value ?? (receipt as RuntimeJsonObject);
+      }
     } else {
       const request = operation.request!;
       const body = prepared?.body ?? bodyFor(operation, host.locale, target, { ...request.inputDefaults, ...input });
@@ -551,7 +556,8 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
   const { fixedForm, targetKey } = operation;
   const primaryKey = fixedForm ? z.literal(fixedForm.primaryKey)
     : targetKey === undefined ? identity
-      : "const" in targetKey ? z.literal(targetKey.const) : runtimeIdSchema;
+      : "const" in targetKey ? z.literal(targetKey.const)
+        : "maxLength" in targetKey ? z.string().min(1).max(targetKey.maxLength) : runtimeIdSchema;
   const selectedTarget = z.object({
     kind: z.literal("object"), objectType: z.literal(operation.objectType), primaryKey,
   }).strict();
@@ -603,29 +609,31 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
   const uploads = operation.kind === "action" && !operation.batch ? operation.uploads : undefined;
   const resultSchema = objectValidator(operation.resultSchema);
   const execute = async (host: PanelOperationHost, target: PanelOperationTarget | null, input: Record<string, unknown>,
-    intentId: string, _basis?: unknown, option?: boolean) => {
+    intentId: string, basis?: RuntimeJsonValue, option?: boolean) => {
     const prepared = await prepareWrites(operation, host, [{ target, input }]);
-    return runWrite(host, target, input, intentId, option, prepared?.[0]);
+    return runWrite(host, target, input, intentId, option, prepared?.[0], basis);
   };
   const runWrite = async (host: PanelOperationHost, target: PanelOperationTarget | null, input: Record<string, unknown>,
-    intentId: string, option?: boolean, prepared?: z.infer<typeof preparedWriteSchema>) => {
+    intentId: string, option?: boolean, prepared?: z.infer<typeof preparedWriteSchema>, basis?: RuntimeJsonValue) => {
     // Uploaded inputs have already been validated as references and resolved against the staging store.
     const normalized = operation.call && uploads?.length ? input : nativeInput ? inputSchema.parse(input)
       : operation.trimInput ? normalizeInput(input as RuntimeJsonObject, operation.trimInput) : input;
-    return (await executeDeclaredWrite(operation, host, target, normalized, resultSchema, option, intentId, prepared)).outcome;
+    return (await executeDeclaredWrite(operation, host, target, normalized, resultSchema, option, intentId, prepared, basis)).outcome;
   };
   const write = { ...base, inputSchema, resultSchema, effect: "write" as const, inspectImpact: declaredImpact(operation), execute };
   if (operation.kind === "form.save") {
     const checkDraft = operation.formDraftCheck && objectValidator(operation.formDraftCheck);
+    const hooks = owner.formHooks?.[operation.id];
     return {
       ...write, kind: "form.save", batch: false, create: operation.create,
       ...(operation.fixedForm && { inputForm: fixedInputForm(operation) }),
       targetSchema: operation.formTarget === "draft" ? panelFormTargetSchema.options[1]
         : operation.create ? z.discriminatedUnion("kind", [selectedTarget, panelFormTargetSchema.options[1]]) : selectedTarget,
-      draftInput(input) {
+      ...hooks,
+      draftInput: hooks?.draftInput ?? (input => {
         checkDraft?.parse(input);
         return input.values as RuntimeJsonObject;
-      },
+      }),
     };
   }
   if (operation.target.source !== "input") return { ...write, kind: "action", batch: false, uploads, targetSchema: z.null() };

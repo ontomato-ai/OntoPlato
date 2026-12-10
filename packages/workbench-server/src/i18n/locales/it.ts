@@ -1593,7 +1593,6 @@ export const it = {
   "panels.confirmation.default": "Questa operazione verrà eseguita solo se scegli di avviarla.",
   "panels.confirmation.message": "Eseguire «{operation}» su «{target}» come {executor}?",
   "query.retrieval.cancelled": "Il recupero dei dati è stato annullato.",
-  "panels.appBuilder.commitNotPublishable": "Questo commit non contiene file dell'applicazione pubblicabili.",
   "query.retrieval.failed": "Impossibile completare il recupero dei dati. Riprova.",
   "query.retrieval.interrupted": "Il recupero dei dati è stato interrotto. Riprova.",
   "query.retrieval.startFailed": "Impossibile avviare il recupero dei dati. Riprova.",
