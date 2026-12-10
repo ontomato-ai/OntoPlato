@@ -24,7 +24,7 @@ const ownerFieldErrorsSchema = z.array(formFieldErrorSchema).optional();
 
 export type DataQueryOperationHost = Pick<PanelOperationHost, "request">;
 
-export type OwnerAuthErrorPolicy = "preserve";
+export type OwnerAuthErrorPolicy = "preserve" | "forbiddenHttpError";
 const ownerAuthErrorSchema = z.object({ code: z.unknown(), message: z.string().nullish() });
 
 export async function requestOwnerPost(host: DataQueryOperationHost, path: string, body: unknown,
@@ -35,6 +35,8 @@ export async function requestOwnerPost(host: DataQueryOperationHost, path: strin
     headers: { "Content-Type": "application/json", ...options?.headers },
     body: JSON.stringify(body),
   });
+  if (options?.authErrors === "forbiddenHttpError" && response.status === 403)
+    throw new BackendResponseError(response.status, await response.text());
   if (options?.authErrors === "preserve" && (response.status === 401 || response.status === 403)) {
     const { code, message } = ownerAuthErrorSchema.parse(await response.json());
     throw new HttpError(response.status, message ?? `Owner request failed: ${path}`,

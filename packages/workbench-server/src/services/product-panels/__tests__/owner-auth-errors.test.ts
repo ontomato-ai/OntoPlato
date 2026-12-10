@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { ownerEnvelopeSchema, ownerPost } from "../data-query-operations";
+import { ownerEnvelopeSchema, ownerPost, requestOwnerPost } from "../data-query-operations";
 import { declaredServerOperation } from "../declared-operation-executor";
 import type { DeclaredOperation } from "../owner-operation";
 import type { PanelOperationHost } from "../server-operations";
@@ -21,6 +21,22 @@ it.each([
   await expect(ownerPost(hostWith(request), path, {}, ownerEnvelopeSchema, undefined, undefined, "preserve"))
     .rejects.toMatchObject({ status, code, message: body.message });
   expect(request).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  { body: "", code: "FORBIDDEN" },
+  { body: '{ "error": { "code": "CONNECTIONS_CHANGE_DENIED", "message": "Management permission required" } }\n',
+    code: "CONNECTIONS_CHANGE_DENIED", message: "Management permission required" },
+])("preserves a 403 with code $code and its full HTTP body", async ({ body, ...error }) => {
+  const host = hostWith(async () => new Response(body, { status: 403 }));
+  await expect(requestOwnerPost(host, path, {}, { authErrors: "forbiddenHttpError" }))
+    .rejects.toMatchObject({ status: 403, detail: body, ...error });
+});
+
+it("leaves the response untouched for a 401 with the 403-only policy", async () => {
+  const response = new Response(null, { status: 401 });
+  await expect(requestOwnerPost(hostWith(async () => response), path, {}, { authErrors: "forbiddenHttpError" }))
+    .resolves.toBe(response);
 });
 
 it("keeps the default 401 handling for an owner without the policy", async () => {
