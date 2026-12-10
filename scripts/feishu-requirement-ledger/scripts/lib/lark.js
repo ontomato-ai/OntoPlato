@@ -184,6 +184,8 @@ function loadConfig(explicitPath) {
       base_url: file.base_url || '',
       base_name: file.base_name || '',
       table_name: file.table_name || '',
+      task_table_id: file.task_table_id || '',
+      task_table_name: file.task_table_name || '',
       as: file.as === 'bot' ? 'bot' : 'user',
       operator: file.operator || '',
     },
@@ -472,6 +474,48 @@ function setViewGroup(baseToken, tableId, viewId, groupConfig, cfg) {
   return data || {};
 }
 
+/** 新建视图：{ name, type: grid|kanban } */
+function createView(baseToken, tableId, view, cfg) {
+  const { data } = runCli([
+    'base', '+view-create',
+    '--base-token', baseToken,
+    '--table-id', tableId,
+    '--json', JSON.stringify(view),
+    '--format', 'json',
+    ...identityFlag(cfg),
+  ]);
+  return data || {};
+}
+
+/** 重命名视图 */
+function renameView(baseToken, tableId, viewId, name, cfg) {
+  const { data } = runCli([
+    'base', '+view-rename',
+    '--base-token', baseToken,
+    '--table-id', tableId,
+    '--view-id', viewId,
+    '--name', name,
+    '--format', 'json',
+    ...identityFlag(cfg),
+  ]);
+  return data || {};
+}
+
+/** 设置视图可见字段（完整有序列表，遗漏即隐藏） */
+function setViewVisibleFields(baseToken, tableId, viewId, fields, cfg) {
+  const payload = JSON.stringify({ visible_fields: fields });
+  const { data } = runCli([
+    'base', '+view-set-visible-fields',
+    '--base-token', baseToken,
+    '--table-id', tableId,
+    '--view-id', viewId,
+    '--json', payload,
+    '--format', 'json',
+    ...identityFlag(cfg),
+  ]);
+  return data || {};
+}
+
 module.exports = {
   SKILL_ROOT,
   DEFAULT_CONFIG,
@@ -493,6 +537,9 @@ module.exports = {
   listViews,
   getViewGroup,
   setViewGroup,
+  createView,
+  renameView,
+  setViewVisibleFields,
   createRecords,
   updateRecords,
   createTable,

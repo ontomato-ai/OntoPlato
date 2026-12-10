@@ -53,13 +53,20 @@ skill's README).
    description of "current problem → target → done criteria", priority and owner. Search first
    (`--action list --query ...`, duplicate candidates in the add response) and update the existing
    record instead of adding a duplicate.
-2. **After finishing**, close it out (`--action update`): set `状态` and `进度` to what actually
-   happened, and write a `备注` with what changed, what was verified, what remains, and the
-   commit/PR or files touched. A task is not done until its record says so.
-3. **Never** hand-write or invent `需求ID` (Feishu auto-numbers it, read-only), never delete records,
-   and never rewrite history: correct a record by updating fields.
-4. The grid view stays grouped by `模块` (`--action view --group-by 模块`); `doctor` checks it.
-5. Ledger coordinates live in the skill's local `config.json`, which is git-ignored and never
+2. **Then break it into tasks** (`--action task --op add --req R-...`): one task per independently
+   verifiable change, each with a `类型` (前端 / 后端 / 数据 / 算法模型 / 测试 / 部署运维 / 文档),
+   owner and due date. Split frontend and backend separately; do not start coding before the
+   requirement has at least one task.
+3. **After finishing**, close the tasks first (`--action task --op update --id T-...`) and then the
+   requirement (`--action update`): real `状态` and `进度` (the requirement percentage follows its
+   tasks), and a `备注` with what changed, what was verified, what remains, and the commit/PR or
+   files touched. A task is not done until its record says so.
+4. **Never** hand-write or invent `需求ID` / `任务ID` (Feishu auto-numbers them, read-only), never
+   delete records, and never rewrite history: correct a record by updating fields.
+5. The requirement view stays grouped by `模块` and the task views stay grouped by `状态` /
+   `所属需求` (`--action view`, `--action task-init`); `doctor` checks both tables, the two-way link
+   and the requirement grouping.
+6. Ledger coordinates live in the skill's local `config.json`, which is git-ignored and never
    committed; each machine signs in with its own Feishu identity.
 
 ## Common Local Commands

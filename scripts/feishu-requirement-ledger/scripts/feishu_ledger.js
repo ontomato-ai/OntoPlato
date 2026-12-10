@@ -13,14 +13,24 @@ const {
   FIELDS,
   FIELD_BY_NAME,
   FIELD_NAMES,
+  TASK_FIELDS,
+  TASK_FIELD_NAMES,
+  TASK_KIND_OPTIONS,
   STATUS_OPTIONS,
   buildTableFields,
   buildFieldJson,
+  buildTaskFieldJson,
+  buildTaskTableFields,
   diffFields,
+  diffTaskFields,
   describeFields,
   formatMs,
   rowFromRecord,
+  rowFromTaskRecord,
   toCellValues,
+  toTaskCellValues,
+  normalizeTaskFields,
+  coerceKind,
   nextRequirementId,
   normalizeFields,
   parseDateToMs,
@@ -42,6 +52,9 @@ const {
   listViews,
   getViewGroup,
   setViewGroup,
+  createView,
+  renameView,
+  setViewVisibleFields,
   createRecords,
   updateRecords,
   createBase,
@@ -72,6 +85,7 @@ const KNOWN_FLAGS = new Set([
   'fields', 'set', 'id', 'keep-updated',
   'query', 'overdue', 'stale-days', 'limit', 'sort', 'module',
   'view-id', 'group-by', 'clear',
+  'req', 'op', 'kind', 'change', 'task-table-name',
   ...Object.keys(FLAG_TO_FIELD),
 ]);
 
@@ -102,7 +116,10 @@ function parseArgs(argv) {
 
 function assertKnownFlags(opts) {
   const unknown = Object.keys(opts).filter((k) => k !== '_' && !KNOWN_FLAGS.has(k));
-  if (unknown.length) throw new Error(`未知参数：${unknown.map((k) => '--' + k).join('、')}（--action help 查看可用参数）`);
+  if (unknown.length) {
+    const hint = opts._ && opts._.length ? `；如果这是取值（取值本身以 -- 开头），改用 --flag=value 写法` : '';
+    throw new Error(`未知参数：${unknown.map((k) => '--' + k).join('、')}（--action help 查看可用参数）${hint}`);
+  }
 }
 
 function printJson(obj) {
@@ -575,6 +592,28 @@ function actionDoctor(opts) {
     push('视图按模块分组', false, e.message, '确认当前身份能读视图配置');
   }
 
+  if (!cfg.task_table_id) {
+    push('任务表已配置', false, '未配置（任务清单不可用）', '运行 `--action task-init` 建表并写入 config.json');
+  } else {
+    try {
+      const taskOnline = listFields(cfg.base_token, cfg.task_table_id, cfg);
+      const tdrift = diffTaskFields(taskOnline);
+      push('任务表字段契约',
+        !tdrift.missing.length && !tdrift.typeMismatch.length,
+        tdrift.missing.length || tdrift.typeMismatch.length
+          ? `缺失：${tdrift.missing.join('、') || '无'}；类型不符：${tdrift.typeMismatch.join('、') || '无'}`
+          : `全部 ${TASK_FIELDS.length} 个字段就位`,
+        '运行 `--action task-init` 补字段');
+      const taskLink = taskOnline.some((f) => (f.name || f.field_name) === '所属需求' && String(f.type) === 'link');
+      const reqLink = online.some((f) => (f.name || f.field_name) === '任务' && String(f.type) === 'link');
+      push('需求↔任务双向关联', taskLink && reqLink,
+        taskLink && reqLink ? '已建立' : `任务表${taskLink ? '有' : '缺'}「所属需求」，需求表${reqLink ? '有' : '缺'}「任务」`,
+        '运行 `--action task-init` 建关联');
+    } catch (e) {
+      push('任务表字段契约', false, e.message, '检查 config.json 的 task_table_id 与权限');
+    }
+  }
+
   return { ok: checks.every((c) => c.ok), checks, fields: online.map((f) => ({ name: f.name || f.field_name, type: f.type })), cfg };
 }
 
@@ -944,6 +983,393 @@ function actionView(opts) {
   return { ok: true, action: 'view', view: target.name, group, before, url: recordUrl(cfg, '') };
 }
 
+// ---------------- tasks ----------------
+
+function requireTaskTable(cfg) {
+  if (!cfg.task_table_id) {
+    throw new LedgerError('尚未配置任务表', {
+      type: 'not_bound',
+      hint: '运行 `node scripts/feishu_ledger.js --action task-init` 建表并写入 config.json',
+    });
+  }
+}
+
+function taskUrl(cfg, recordId) {
+  const base = String(cfg.base_url || '').split('?')[0].replace(/\/$/, '');
+  if (!base) return '';
+  const q = [`table=${cfg.task_table_id}`];
+  if (recordId) q.push(`record=${recordId}`);
+  return `${base}?${q.join('&')}`;
+}
+
+function cellEscape(s) {
+  return String(s ?? '').replace(/\|/g, '\\|').replace(/\n+/g, ' ');
+}
+
+/** 读任务表，并把「所属需求」的 record_id 映射回需求编号 */
+function readTasks(cfg, opts = {}) {
+  const raw = listRecords(cfg.base_token, cfg.task_table_id, cfg, {
+    maxRecords: Number(opts['max-records'] || 4000),
+  });
+  const tasks = raw.map(rowFromTaskRecord);
+  const reqRows = readRows(cfg, { 'max-records': 4000 });
+  const byRecord = new Map(reqRows.map((r) => [r.record_id, r.id]));
+  for (const t of tasks) t.req_id = byRecord.get(t.req_record_ids[0] || '') || '';
+  return tasks;
+}
+
+function findRequirement(cfg, id) {
+  const rows = readRows(cfg);
+  const hit = rows.find((r) => String(r.id).toUpperCase() === String(id).toUpperCase());
+  if (!hit) throw new Error(`找不到需求 ${id}；台账现有：${rows.slice(0, 5).map((r) => r.id).join('、')}…`);
+  return hit;
+}
+
+function taskPreview(row, changes) {
+  const lines = ['📌 准备写入任务'];
+  if (!changes) {
+    lines.push(
+      `新增 ${row.id} ｜ ${row.req_id || '-'} ｜ ${row.title} ｜ 类型：${row.kind} ｜ 负责人：${row.owner} ｜ 状态：${row.status} ｜ 进度：${row.progress ?? 0}% ｜ 优先级：${row.priority}${row.due ? ` ｜ 计划完成：${row.due}` : ''}`
+    );
+  } else {
+    lines.push(`更新 ${row.id} ｜ ${row.title}`);
+    for (const [k, v] of Object.entries(changes)) lines.push(`- ${k}：${v.from} → ${v.to}`);
+  }
+  return lines.join('\n');
+}
+
+function renderTaskTable(tasks) {
+  if (!tasks.length) return '_没有符合条件的任务。_';
+  const head =
+    '| 任务ID | 需求 | 任务标题 | 类型 | 状态 | 进度 | 负责人 | 计划完成 | 最近更新 |\n' +
+    '| --- | --- | --- | --- | --- | --- | --- | --- | --- |';
+  const rows = tasks.map(
+    (t) =>
+      `| ${cellEscape(t.id)} | ${cellEscape(t.req_id || '-')} | ${cellEscape(t.title)} | ${cellEscape(t.kind)} | ${cellEscape(t.status)} | ${
+        t.progress === null ? '-' : t.progress + '%'
+      } | ${cellEscape(t.owner)} | ${cellEscape(t.due || '-')} | ${cellEscape(t.updated || '-')} |`
+  );
+  return [head, ...rows].join('\n');
+}
+
+async function taskAdd(opts, cfg) {
+  if (!opts.req || opts.req === true) throw new Error('task add 需要 --req R-20261210-0001（所属需求）');
+  const req = findRequirement(cfg, String(opts.req));
+  const input = {
+    任务标题: opts.title,
+    任务描述: opts.desc,
+    类型: opts.kind,
+    状态: opts.status,
+    进度: opts.progress,
+    优先级: opts.priority,
+    负责人: opts.owner,
+    计划完成: opts.due,
+    备注: opts.note,
+    关键改动: opts.change,
+    所属需求: [{ id: req.record_id }],
+  };
+  const { fields, warnings } = normalizeTaskFields(input, { partial: false });
+  fields['最近更新'] = parseDateToMs('today');
+  if (!fields['操作人']) fields['操作人'] = operatorName(cfg);
+  const cells = toTaskCellValues(fields);
+  const row = {
+    id: '(自动编号)',
+    req_id: req.id,
+    title: fields['任务标题'],
+    kind: fields['类型'],
+    status: fields['状态'],
+    progress: fields['进度'],
+    owner: fields['负责人'],
+    priority: fields['优先级'],
+    due: fields['计划完成'] ? formatMs(fields['计划完成']) : '',
+  };
+
+  if (opts['dry-run']) {
+    return {
+      ok: true, dry_run: true, action: 'task', op: 'add', record_id: null,
+      predicted_id: '(自动编号)', cells,
+      preview: taskPreview(row), warnings,
+      note: '干跑：未写入飞书。确认后去掉 --dry-run 再执行一次。',
+    };
+  }
+
+  const [recordId] = createRecords(cfg.base_token, cfg.task_table_id, [cells], cfg);
+  const written = { ...row, id: '', record_id: recordId || '' };
+  if (recordId) {
+    try {
+      await sleep(1500);
+      const hit = readTasks(cfg).find((t) => t.record_id === recordId);
+      if (hit) {
+        written.id = hit.id;
+        written.req_id = hit.req_id || written.req_id;
+      }
+    } catch (e) {
+      written.id = '';
+    }
+  }
+  return {
+    ok: true, action: 'task', op: 'add', record_id: recordId || '',
+    row: written, cells, warnings,
+    url: taskUrl(cfg, recordId),
+    preview: taskPreview(written.id ? written : { ...written, id: '(自动编号，点击链接可见)' }),
+  };
+}
+
+function taskUpdate(opts, cfg) {
+  if (!opts.id || opts.id === true) throw new Error('task update 需要 --id T-20261210-0001');
+  const tasks = readTasks(cfg);
+  const row = tasks.find((t) => String(t.id).toUpperCase() === String(opts.id).toUpperCase());
+  if (!row) throw new Error(`找不到任务 ${opts.id}`);
+
+  const input = {
+    任务标题: opts.title,
+    任务描述: opts.desc,
+    类型: opts.kind,
+    状态: opts.status,
+    进度: opts.progress,
+    优先级: opts.priority,
+    负责人: opts.owner,
+    计划完成: opts.due,
+    备注: opts.note,
+    关键改动: opts.change,
+  };
+  if (opts.req) {
+    const req = findRequirement(cfg, String(opts.req));
+    input['所属需求'] = [{ id: req.record_id }];
+  }
+  const { fields, warnings } = normalizeTaskFields(input, { partial: true });
+  if (!Object.keys(fields).length) throw new Error('没有要更新的任务字段');
+
+  const before = {
+    任务标题: row.title,
+    所属需求: row.req_id,
+    类型: row.kind,
+    状态: row.status,
+    进度: row.progress,
+    优先级: row.priority,
+    负责人: row.owner,
+    计划完成: row.due,
+    备注: row.note,
+    关键改动: row.change,
+    任务描述: row.desc,
+  };
+  const changes = {};
+  for (const [key, value] of Object.entries(fields)) {
+    const after = key === '计划完成' ? formatMs(value) : key === '所属需求' ? String(opts.req) : value;
+    if (String(before[key] ?? '') === String(after ?? '')) {
+      delete fields[key];
+      continue;
+    }
+    changes[key] = { from: before[key] ?? '', to: after };
+  }
+  if (!Object.keys(fields).length) throw new Error(`${opts.id} 这些字段本来就是目标值，没有实际变化`);
+
+  fields['最近更新'] = parseDateToMs('today');
+  const cells = toTaskCellValues(fields);
+  const preview = taskPreview(row, changes);
+
+  if (opts['dry-run']) {
+    return { ok: true, dry_run: true, action: 'task', op: 'update', record_id: row.record_id, changes, cells, preview, warnings, note: '干跑：未写入飞书。' };
+  }
+  const { ignored } = updateRecords(cfg.base_token, cfg.task_table_id, { [row.record_id]: cells }, cfg);
+  return {
+    ok: true, action: 'task', op: 'update', record_id: row.record_id,
+    changes, cells, preview,
+    url: taskUrl(cfg, row.record_id),
+    warnings: ignored.length ? [...warnings, `以下字段被忽略：${ignored.join('、')}`] : warnings,
+  };
+}
+
+function taskList(opts, cfg) {
+  let tasks = readTasks(cfg);
+  if (opts.req) tasks = tasks.filter((t) => String(t.req_id).toUpperCase() === String(opts.req).toUpperCase());
+  if (opts.status) tasks = tasks.filter((t) => t.status === String(opts.status));
+  if (opts.owner) tasks = tasks.filter((t) => String(t.owner).includes(String(opts.owner)));
+  if (opts.kind) tasks = tasks.filter((t) => t.kind === String(opts.kind));
+  const rank = { P0: 0, P1: 1, P2: 2, P3: 3 };
+  tasks.sort((a, b) => (rank[a.priority] ?? 9) - (rank[b.priority] ?? 9) || String(a.id).localeCompare(String(b.id)));
+  return { ok: true, count: tasks.length, rows: tasks, table: renderTaskTable(tasks) };
+}
+
+function taskReport(opts, cfg) {
+  const tasks = readTasks(cfg);
+  const reqs = readRows(cfg);
+  const byReq = new Map();
+  for (const t of tasks) {
+    const key = t.req_id || '(未关联需求)';
+    const cur = byReq.get(key) || { req: key, total: 0, done: 0, doing: 0, waiting: 0, progress: 0, kinds: {} };
+    cur.total += 1;
+    if (t.status === '已完成') cur.done += 1;
+    else if (t.status === '进行中') cur.doing += 1;
+    else if (t.status === '待排期') cur.waiting += 1;
+    if (typeof t.progress === 'number') cur.progress += t.progress;
+    cur.kinds[t.kind] = (cur.kinds[t.kind] || 0) + 1;
+    byReq.set(key, cur);
+  }
+  const lines = ['## 需求 × 任务', ''];
+  const head = '| 需求 | 任务 | 已完成 | 进行中 | 待排期 | 平均进度 | 前端/后端 |\n| --- | --- | --- | --- | --- | --- | --- |';
+  const withTasks = [...byReq.values()].sort((a, b) => String(a.req).localeCompare(String(b.req)));
+  if (!withTasks.length) lines.push('_还没有任务记录。_');
+  else {
+    lines.push(head);
+    for (const r of withTasks) {
+      lines.push(
+        `| ${cellEscape(r.req)} | ${r.total} | ${r.done} | ${r.doing} | ${r.waiting} | ${Math.round(r.progress / r.total)}% | ${
+          r.kinds['前端'] || 0
+        }/${r.kinds['后端'] || 0} |`
+      );
+    }
+  }
+  const unowned = tasks.filter((t) => (!t.owner || t.owner === '待定') && t.status !== '已完成' && t.status !== '已搁置');
+  if (unowned.length) {
+    lines.push('', `### 没派人的任务（${unowned.length}）`);
+    lines.push(renderTaskTable(unowned));
+  }
+  const unlinked = tasks.filter((t) => !t.req_id);
+  if (unlinked.length) {
+    lines.push('', `### 没挂需求的任务（${unlinked.length}）`);
+    lines.push(renderTaskTable(unlinked));
+  }
+  const withoutTasks = reqs.filter((r) => !byReq.has(r.id) && r.status !== '已完成' && r.status !== '已搁置');
+  const summary = {
+    requirements_total: reqs.length,
+    tasks_total: tasks.length,
+    tasks_done: tasks.filter((t) => t.status === '已完成').length,
+    tasks_doing: tasks.filter((t) => t.status === '进行中').length,
+    requirements_without_tasks: withoutTasks.length,
+    requirements_without_tasks_ids: withoutTasks.map((r) => r.id),
+    kinds: tasks.reduce((acc, t) => ({ ...acc, [t.kind]: (acc[t.kind] || 0) + 1 }), {}),
+  };
+  return { ok: true, summary, markdown: lines.join('\n') };
+}
+
+async function actionTask(opts) {
+  const { cfg } = loadCtx(opts);
+  requireBinding(cfg);
+  requireTaskTable(cfg);
+  const op = String(opts.op || (opts._ && opts._[0]) || '').toLowerCase();
+  if (op === 'add' || op === 'create') return taskAdd(opts, cfg);
+  if (op === 'update' || op === 'set') return taskUpdate(opts, cfg);
+  if (op === 'list' || op === 'ls') return taskList(opts, cfg);
+  if (op === 'report' || op === 'rollup') return taskReport(opts, cfg);
+  throw new Error('task 需要子命令：add | update | list | report（例：--action task --op add --req R-20261210-0001 --title "..."）');
+}
+
+/** 建/补任务表、关联与三个视图，并把 task_table_id 写进 config.json */
+function actionTaskInit(opts) {
+  const { configPath, cfg } = loadCtx(opts);
+  requireBinding(cfg);
+  const tableName = String(opts['task-table-name'] || '任务');
+  const dryRun = Boolean(opts['dry-run']);
+  const reqTableId = cfg.table_id;
+
+  let taskTableId = cfg.task_table_id;
+  let created = false;
+  if (!taskTableId) {
+    const tables = listTables(cfg.base_token, cfg);
+    const hit = tables.find((t) => (t.name || t.table_name) === tableName);
+    taskTableId = hit ? hit.table_id || hit.id : '';
+  }
+  if (!taskTableId) {
+    if (dryRun) {
+      return {
+        ok: true, dry_run: true, action: 'task-init',
+        plan: { base_token: cfg.base_token, table_name: tableName, fields: buildTaskTableFields(reqTableId) },
+        note: '干跑：未建表、未改 config.json',
+      };
+    }
+    const data = createTable(cfg.base_token, tableName, buildTaskTableFields(reqTableId), cfg);
+    taskTableId =
+      (data.table && (data.table.id || data.table.table_id)) ||
+      data.table_id ||
+      ((Array.isArray(data.tables) && data.tables[0] && (data.tables[0].table_id || data.tables[0].id)) || '');
+    if (!taskTableId) {
+      const tables = listTables(cfg.base_token, cfg);
+      const hit = tables.find((t) => (t.name || t.table_name) === tableName);
+      taskTableId = hit ? hit.table_id || hit.id : '';
+    }
+    if (!taskTableId) throw new Error('任务表已创建但没拿到 table_id，请手动 --action task-init 重试或检查表名');
+    created = true;
+  }
+
+  let online = [];
+  try {
+    online = listFields(cfg.base_token, taskTableId, cfg);
+  } catch (e) {
+    online = [];
+  }
+  const drift = diffTaskFields(online);
+  const addedFields = [];
+  if (!dryRun) {
+    for (const name of drift.missing) {
+      createField(cfg.base_token, taskTableId, buildTaskFieldJson(name, reqTableId), cfg);
+      addedFields.push(name);
+    }
+  }
+
+  const viewPlan = [
+    {
+      name: '任务总表', type: 'grid', group: '状态',
+      visible: ['任务ID', '任务标题', '所属需求', '类型', '状态', '进度', '优先级', '负责人', '计划完成', '最近更新'],
+    },
+    {
+      name: '按需求', type: 'grid', group: '所属需求',
+      visible: ['任务ID', '任务标题', '所属需求', '类型', '状态', '进度', '负责人', '计划完成'],
+    },
+    {
+      name: '看板', type: 'kanban', group: '状态',
+      visible: ['任务ID', '任务标题', '类型', '负责人', '计划完成'],
+    },
+  ];
+  const viewsOut = [];
+  if (!dryRun) {
+    let views = listViews(cfg.base_token, taskTableId, cfg);
+    for (let i = 0; i < viewPlan.length; i++) {
+      const spec = viewPlan[i];
+      let target = views.find((v) => String(v.name) === spec.name);
+      if (!target && i === 0 && views.length === 1) {
+        // 新建表的默认视图改成「任务总表」，避免多出一个空视图
+        renameView(cfg.base_token, taskTableId, views[0].id || views[0].name, spec.name, cfg);
+        target = { ...views[0], name: spec.name };
+      }
+      if (!target) {
+        const createdView = createView(cfg.base_token, taskTableId, { name: spec.name, type: spec.type }, cfg);
+        target = { id: createdView.id || createdView.view_id, name: spec.name };
+        views = listViews(cfg.base_token, taskTableId, cfg);
+      }
+      const viewId = target.id || target.name;
+      setViewGroup(cfg.base_token, taskTableId, viewId, [{ field: spec.group, desc: false }], cfg);
+      setViewVisibleFields(cfg.base_token, taskTableId, viewId, spec.visible, cfg);
+      viewsOut.push({ name: spec.name, type: spec.type, grouped_by: spec.group, view_id: viewId });
+    }
+  }
+
+  let saved = configPath;
+  if (!dryRun) {
+    saved = saveConfig(
+      {
+        task_table_id: taskTableId,
+        task_table_name: tableName,
+        task_views: viewPlan.map((v) => v.name),
+      },
+      configPath
+    );
+  }
+
+  return {
+    ok: true,
+    action: 'task-init',
+    task_table_id: taskTableId,
+    created_table: created,
+    added_fields: addedFields,
+    contract: { missing: drift.missing, type_mismatch: drift.typeMismatch, extra: drift.extra },
+    views: dryRun ? viewPlan.map((v) => ({ name: v.name, type: v.type, grouped_by: v.group })) : viewsOut,
+    url: cfg.base_url ? `${String(cfg.base_url).split('?')[0]}?table=${taskTableId}` : '',
+    config_path: saved,
+    note: dryRun ? '干跑：未建表、未补字段、未改 config.json' : '任务表就绪；之后用 `--action task` 记账',
+  };
+}
+
 // ---------------- selftest ----------------
 
 function selftest() {
@@ -1100,6 +1526,44 @@ function selftest() {
     assertEq(mismatch.typeMismatch.length, 1);
   });
 
+  check('任务字段契约', () => {
+    const fields = buildTaskTableFields('tblReq');
+    assertEq(fields[0].name, '任务ID');
+    assertEq(fields[0].type, 'auto_number');
+    assertEq(fields.find((f) => f.name === '所属需求').type, 'link');
+    assertEq(fields.find((f) => f.name === '所属需求').link_table, 'tblReq');
+    assertEq(fields.find((f) => f.name === '所属需求').bidirectional, true);
+    assertEq(fields.find((f) => f.name === '类型').options.length, TASK_KIND_OPTIONS.length);
+    const online = fields.map((f) => ({ name: f.name, type: f.type }));
+    assertEq(diffTaskFields(online).missing, []);
+    assertEq(diffTaskFields(online.filter((f) => f.name !== '备注')).missing, ['备注']);
+    assertEq(buildTaskFieldJson('所属需求', 'tblX').link_table, 'tblX');
+  });
+
+  check('任务归一与 CellValue', () => {
+    const { fields } = normalizeTaskFields(
+      { 任务标题: '拆工时', 所属需求: [{ id: 'rec1' }], 类型: '后端', 状态: '进行中', 进度: 40 },
+      { nowMs: new Date(2026, 11, 10).getTime() }
+    );
+    assertEq(fields['类型'], '后端');
+    assertEq(fields['负责人'], '待定');
+    assertEq(fields['状态'], '进行中');
+    const cells = toTaskCellValues(fields);
+    assertEq(cells['状态'], ['进行中']);
+    assertEq(cells['所属需求'], [{ id: 'rec1' }]);
+    assert(cells['任务ID'] === undefined, '任务ID 是自动编号，不应写入');
+    assertEq(coerceKind('服务端'), '后端');
+    assertEq(coerceKind('运维'), '部署运维');
+    assertThrows(() => coerceKind('随便'), /不合法/, '未知类型应拒绝');
+    const row = rowFromTaskRecord({
+      record_id: 'recT',
+      fields: { 任务ID: 'T-20261210-0001', 任务标题: 'x', 所属需求: [{ id: 'recR' }], 类型: ['前端'], 状态: ['进行中'], 进度: 30 },
+    });
+    assertEq(row.req_record_ids, ['recR']);
+    assertEq(row.kind, '前端');
+    assertEq(row.progress, 30);
+  });
+
   check('逾期与停滞判定', () => {
     const now = new Date(2026, 11, 9).getTime();
     const base = { id: 'R-0001', title: 't', owner: '张三', status: '进行中', progress: 20, priority: 'P1' };
@@ -1203,6 +1667,8 @@ const ACTIONS = {
   list: actionList,
   report: actionReport,
   view: actionView,
+  task: actionTask,
+  'task-init': actionTaskInit,
 };
 
 const HELP = [
@@ -1220,6 +1686,11 @@ const HELP = [
   '  --action list [--status 进行中 --module 融合迁移 --owner 张三 --priority P1 --query 关键词 --overdue --stale-days 7 --limit 50 --sort priority|due|updated|id]',
   '  --action report [--stale-days 7]',
   '  --action view [--group-by 模块] [--view-id "表格"] [--clear]   把视图按字段分组（默认模块），--clear 清除分组',
+  '  --action task-init [--task-table-name "任务"]               建/补任务表、双向关联与三个视图，写入 config.json',
+  '  --action task --op add --req R-20261210-0001 --title "..." [--kind 后端 --status 进行中 --progress 40 --owner 张三 --due 2026-12-20 --desc "..." --note "..." --change "改动文件"] [--dry-run]',
+  '  --action task --op update --id T-20261210-0001 [--status 已完成 --progress 100 --note "..." --req R-... ...] [--dry-run]',
+  '  --action task --op list [--req R-20261210-0001 --status 进行中 --kind 后端 --owner 张三]',
+  '  --action task --op report                                   需求×任务汇总、没派人的任务、没挂需求的任务',
   '  --action selftest',
   '',
   '  通用：--json 机器可读 / --dry-run / --as user|bot / --config <path>',
@@ -1395,6 +1866,40 @@ async function run(opts) {
     if (json) printJson(result);
     else if (result.cleared) process.stdout.write(`已清除分组：视图 ${result.view}\n`);
     else process.stdout.write(`视图 ${result.view} 已按「${result.group[0].field}」分组\n`);
+    return;
+  }
+
+  if (action === 'task-init') {
+    if (json) printJson(result);
+    else if (result.dry_run) {
+      process.stdout.write(`干跑（任务表）\n  表名：${result.plan.table_name}（${result.plan.fields.length} 字段）\n  关联：所属需求 → 需求表，反向列「任务」\n未调用飞书。去掉 --dry-run 执行。\n`);
+    } else {
+      process.stdout.write(
+        [
+          `任务表就绪：${result.task_table_id}${result.created_table ? '（新建）' : '（复用）'}`,
+          result.added_fields.length ? `补字段：${result.added_fields.join('、')}` : '',
+          `视图：${result.views.map((v) => `${v.name}(${v.grouped_by})`).join(' / ')}`,
+          result.url ? `链接：${result.url}` : '',
+          `配置已写入：${result.config_path}`,
+        ].filter(Boolean).join('\n') + '\n'
+      );
+    }
+    return;
+  }
+
+  if (action === 'task') {
+    if (json) printJson(result);
+    else if (result.markdown) process.stdout.write(result.markdown + '\n');
+    else if (result.table) {
+      process.stdout.write(result.table + '\n');
+      process.stdout.write(`\n共 ${result.count} 条任务\n`);
+    } else {
+      if (result.preview) process.stdout.write(result.preview + '\n');
+      if (result.url) process.stdout.write(`链接：${result.url}\n`);
+      for (const w of result.warnings || []) process.stdout.write(`⚠ ${w}\n`);
+      if (result.dry_run) process.stdout.write('（干跑：未写入飞书，确认后去掉 --dry-run）\n');
+      if (!result.dry_run) process.stdout.write('✅ 已写入任务表\n');
+    }
     return;
   }
 

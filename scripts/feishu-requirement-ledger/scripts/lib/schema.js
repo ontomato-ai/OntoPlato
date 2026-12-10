@@ -114,6 +114,90 @@ const READ_ONLY_TYPES = new Set([
   'button',
 ]);
 
+/** 任务类型：前端 / 后端 / 数据 / 算法模型 / 测试 / 部署运维 / 文档 */
+const TASK_KIND_OPTIONS = ['前端', '后端', '数据', '算法模型', '测试', '部署运维', '文档'];
+
+/**
+ * 任务表契约。第一个字段是主字段。
+ * 「所属需求」是 link 字段：建表时把 link_table 换成需求表 id，双向关联会在需求表生成「任务」列。
+ */
+const TASK_FIELDS = [
+  {
+    name: '任务ID',
+    type: 'auto_number',
+    style: {
+      rules: [
+        { type: 'text', text: 'T-' },
+        { type: 'created_time', date_format: 'yyyyMMdd' },
+        { type: 'text', text: '-' },
+        { type: 'incremental_number', length: 4 },
+      ],
+    },
+    desc: '飞书自动编号 T-20261210-0001，只读，不手填',
+  },
+  { name: '任务标题', type: 'text', desc: '一句话动宾短语' },
+  { name: '所属需求', type: 'link', link_table: '__REQUIREMENT_TABLE__', desc: '关联到需求表的记录（双向）' },
+  { name: '任务描述', type: 'text', desc: '做什么 + 完成标准' },
+  {
+    name: '类型',
+    type: 'select',
+    multiple: false,
+    options: TASK_KIND_OPTIONS.map((name) => ({ name })),
+    desc: '前端 / 后端 / 数据 / 算法模型 / 测试 / 部署运维 / 文档',
+  },
+  {
+    name: '状态',
+    type: 'select',
+    multiple: false,
+    options: STATUS_OPTIONS.map((name) => ({ name })),
+    desc: '待排期 / 进行中 / 待验收 / 已完成 / 已搁置',
+  },
+  {
+    name: '进度',
+    type: 'number',
+    style: { type: 'plain', precision: 0, percentage: false, thousands_separator: false },
+    desc: '0-100 整数',
+  },
+  {
+    name: '优先级',
+    type: 'select',
+    multiple: false,
+    options: PRIORITY_OPTIONS.map((name) => ({ name })),
+    desc: 'P0 最高，默认 P2',
+  },
+  { name: '负责人', type: 'text', desc: '未定写「待定」' },
+  { name: '计划完成', type: 'datetime', style: { format: 'yyyy/MM/dd' }, desc: '计划交付日期' },
+  { name: '最近更新', type: 'datetime', style: { format: 'yyyy/MM/dd' }, desc: '每次写入自动置当天' },
+  { name: '备注', type: 'text', desc: '阻塞、依赖、链接' },
+  { name: '关键改动', type: 'text', desc: '改动文件 / 接口，便于追溯' },
+  { name: '操作人', type: 'text', desc: '哪个同事/AI 写的' },
+];
+
+const TASK_FIELD_BY_NAME = new Map(TASK_FIELDS.map((f) => [f.name, f]));
+const TASK_FIELD_NAMES = TASK_FIELDS.map((f) => f.name);
+
+const TASK_KIND_ALIASES = {
+  前端: '前端',
+  ui: '前端',
+  界面: '前端',
+  后端: '后端',
+  服务端: '后端',
+  接口: '后端',
+  数据: '数据',
+  数据集: '数据',
+  算法: '算法模型',
+  模型: '算法模型',
+  算法模型: '算法模型',
+  测试: '测试',
+  qa: '测试',
+  验证: '测试',
+  部署: '部署运维',
+  运维: '部署运维',
+  部署运维: '部署运维',
+  文档: '文档',
+  说明书: '文档',
+};
+
 /** 建表用：lark-cli `+table-create --fields` */
 function buildTableFields() {
   return FIELDS.map((f) => {
@@ -390,10 +474,184 @@ function describeFields(fields) {
   return out;
 }
 
+// ---------------- 任务表 ----------------
+
+function coerceKind(value) {
+  const raw = String(value ?? '').trim();
+  if (!raw) return null;
+  if (TASK_KIND_OPTIONS.includes(raw)) return raw;
+  const hit = TASK_KIND_ALIASES[raw] || TASK_KIND_ALIASES[raw.toLowerCase()];
+  if (hit) return hit;
+  throw new Error(`任务类型「${raw}」不合法，可选：${TASK_KIND_OPTIONS.join(' / ')}`);
+}
+
+/** 建任务表 / 补字段用：link 字段需要需求表 id */
+function buildTaskFieldJson(name, requirementTableId) {
+  const def = TASK_FIELD_BY_NAME.get(name);
+  if (!def) throw new Error(`未知任务字段 ${name}`);
+  const out = { type: def.type, name: def.name };
+  if (def.options) out.options = def.options.map((o) => ({ ...o }));
+  if (def.multiple !== undefined) out.multiple = def.multiple;
+  if (def.style) out.style = JSON.parse(JSON.stringify(def.style));
+  if (def.desc) out.description = def.desc;
+  if (def.type === 'link') {
+    out.link_table = requirementTableId || def.link_table;
+    out.bidirectional = true;
+    out.bidirectional_link_field_name = '任务';
+  }
+  return out;
+}
+
+function buildTaskTableFields(requirementTableId) {
+  return TASK_FIELDS.map((f) => buildTaskFieldJson(f.name, requirementTableId));
+}
+
+/** 任务表线上字段 vs 契约 */
+function diffTaskFields(online) {
+  const byName = new Map((online || []).map((f) => [f.name || f.field_name, f]));
+  const missing = [];
+  const typeMismatch = [];
+  const extra = [];
+  for (const def of TASK_FIELDS) {
+    const hit = byName.get(def.name);
+    if (!hit) missing.push(def.name);
+    else if (String(hit.type) !== def.type) typeMismatch.push(`${def.name}(线上 ${hit.type} ≠ 契约 ${def.type})`);
+  }
+  for (const name of byName.keys()) if (!TASK_FIELD_BY_NAME.has(name)) extra.push(name);
+  return { missing, typeMismatch, extra };
+}
+
+/**
+ * 归一任务字段。link 字段（所属需求）直接传 [{id: record_id}]。
+ * @returns {{fields:object, warnings:string[]}}
+ */
+function normalizeTaskFields(input, opts = {}) {
+  const { partial = false, nowMs = Date.now() } = opts;
+  const fields = {};
+  const warnings = [];
+
+  for (const [key, rawValue] of Object.entries(input || {})) {
+    if (rawValue === undefined) continue;
+    const def = TASK_FIELD_BY_NAME.get(key);
+    if (!def) throw new Error(`未知任务字段「${key}」，可用字段：${TASK_FIELD_NAMES.join('、')}`);
+    if (key === '最近更新') continue; // 由写入流程统一维护
+    if (READ_ONLY_TYPES.has(def.type)) {
+      warnings.push(`「${key}」由飞书自动生成，写入值已忽略`);
+      continue;
+    }
+    if (def.type === 'link') {
+      if (Array.isArray(rawValue) && rawValue.length) fields[key] = rawValue;
+      continue;
+    }
+    if (def.type === 'select') {
+      const v = key === '类型' ? coerceKind(rawValue) : key === '状态' ? coerceStatus(rawValue) : coercePriority(rawValue);
+      if (v) fields[key] = v;
+    } else if (def.type === 'number') {
+      const v = coerceProgress(rawValue);
+      if (v !== null) fields[key] = v;
+    } else if (def.type === 'datetime') {
+      const v = parseDateToMs(rawValue, nowMs);
+      if (v !== null) fields[key] = v;
+    } else {
+      const v = cellText(rawValue).trim();
+      if (v) fields[key] = v;
+    }
+  }
+
+  const explicitProgress =
+    input && input['进度'] !== undefined && input['进度'] !== null && String(input['进度']).trim() !== '';
+
+  if (!partial) {
+    if (!fields['任务标题']) throw new Error('新增任务必须提供「任务标题」');
+    if (!fields['负责人']) fields['负责人'] = '待定';
+    if (!fields['优先级']) fields['优先级'] = 'P2';
+    if (!fields['状态']) fields['状态'] = inferStatus(fields['进度']) || '待排期';
+    if (fields['进度'] === undefined) fields['进度'] = fields['状态'] === STATUS_DONE ? 100 : 0;
+  }
+
+  if (fields['状态'] === STATUS_DONE && fields['进度'] !== undefined && fields['进度'] < 100) {
+    if (explicitProgress) warnings.push(`状态=已完成 但进度=${fields['进度']}，已按 100 写入`);
+    fields['进度'] = 100;
+  }
+  if (partial && fields['状态'] === STATUS_DONE && fields['进度'] === undefined) fields['进度'] = 100;
+
+  return { fields, warnings };
+}
+
+/** 任务字段 → lark-cli CellValue（link 传 [{id}]，select 传数组） */
+function toTaskCellValues(fields) {
+  const out = {};
+  for (const [name, value] of Object.entries(fields)) {
+    const def = TASK_FIELD_BY_NAME.get(name);
+    if (!def) throw new Error(`未知任务字段「${name}」`);
+    if (value === null || value === undefined || value === '') continue;
+    if (READ_ONLY_TYPES.has(def.type)) continue;
+    if (def.type === 'link') {
+      out[name] = value;
+      continue;
+    }
+    if (def.type === 'select') out[name] = [String(value)];
+    else if (def.type === 'number') out[name] = Number(value);
+    else if (def.type === 'datetime') out[name] = Number(value);
+    else out[name] = String(value);
+  }
+  return out;
+}
+
+/** link 单元格 → record_id 列表（兼容 [{id}]、{record_ids:[]}、字符串） */
+function linkRecordIds(value) {
+  if (!value) return [];
+  if (typeof value === 'string') return [value];
+  if (Array.isArray(value)) return value.map((v) => (typeof v === 'string' ? v : (v && (v.id || v.record_id)) || '')).filter(Boolean);
+  if (typeof value === 'object') {
+    if (Array.isArray(value.record_ids)) return value.record_ids;
+    if (value.id || value.record_id) return [value.id || value.record_id];
+  }
+  return [];
+}
+
+/** lark-cli 任务记录 → 任务行（req_id 由调用方用记录映射补上） */
+function rowFromTaskRecord(record) {
+  const rec = record || {};
+  const flat = rec.fields && typeof rec.fields === 'object' ? rec.fields : rec;
+  const dueMs = cellDateMs(flat['计划完成']);
+  const updMs = cellDateMs(flat['最近更新']);
+  return {
+    record_id: rec.record_id || rec.id || '',
+    id: cellText(flat['任务ID']).trim(),
+    title: cellText(flat['任务标题']).trim(),
+    req_record_ids: linkRecordIds(flat['所属需求']),
+    req_id: '',
+    desc: cellText(flat['任务描述']).trim(),
+    kind: cellSelect(flat['类型']) || '未分类',
+    status: cellSelect(flat['状态']) || '待排期',
+    progress: (() => {
+      try {
+        return coerceProgress(flat['进度']);
+      } catch (e) {
+        return null;
+      }
+    })(),
+    priority: cellSelect(flat['优先级']) || 'P2',
+    owner: cellText(flat['负责人']).trim() || '待定',
+    due_ms: dueMs,
+    due: formatMs(dueMs),
+    updated_ms: updMs,
+    updated: formatMs(updMs),
+    note: cellText(flat['备注']).trim(),
+    change: cellText(flat['关键改动']).trim(),
+    operator: cellText(flat['操作人']).trim(),
+  };
+}
+
 module.exports = {
   FIELDS,
   FIELD_NAMES,
   FIELD_BY_NAME,
+  TASK_FIELDS,
+  TASK_FIELD_NAMES,
+  TASK_FIELD_BY_NAME,
+  TASK_KIND_OPTIONS,
   STATUS_OPTIONS,
   PRIORITY_OPTIONS,
   STATUS_DONE,
@@ -401,9 +659,13 @@ module.exports = {
   ID_PATTERN,
   buildTableFields,
   buildFieldJson,
+  buildTaskFieldJson,
+  buildTaskTableFields,
   diffFields,
+  diffTaskFields,
   coerceStatus,
   coercePriority,
+  coerceKind,
   coerceProgress,
   parseDateToMs,
   formatMs,
@@ -412,6 +674,10 @@ module.exports = {
   cellDateMs,
   toCellValues,
   rowFromRecord,
+  rowFromTaskRecord,
+  normalizeTaskFields,
+  toTaskCellValues,
+  linkRecordIds,
   nextRequirementId,
   inferStatus,
   normalizeFields,

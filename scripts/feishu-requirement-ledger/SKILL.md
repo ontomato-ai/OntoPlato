@@ -22,6 +22,7 @@ description: |
 8. **写明操作人**：第一次用先问用户「你叫什么（张三 / 张三的AI）」，登记后每次写入自动带上；没登记不许写。
 9. **写后不要立刻断言失败**：飞书表格更新是异步生效的，写完立刻 `get` 可能还是旧值（等 1–3 秒再读）；写入是否成功以 CLI 返回 `ok` 为准。
 10. **每个任务前后都要动台账**：开工前登记需求（标题 / 模块 / 描述 / 优先级 / 负责人），收工后改状态、进度，并在「备注」写清改了什么、剩什么、动过哪些文件或提交。
+11. **需求要拆成任务**：动手前把这一步拆成任务（类型必填：前端 / 后端 / 数据 / 算法模型 / 测试 / 部署运维 / 文档）并挂到需求上；收工先结任务，再按任务回报需求进度，不要直接手填需求百分比。
 
 > 在本仓库里，技能随代码走：源码在 `scripts/feishu-requirement-ledger/`，`config.json`（表坐标）与 `dist/` 不入库，每台机器各自保留。
 
@@ -38,7 +39,7 @@ node scripts/feishu_ledger.js --action setup --json
 | 安装 CLI | 本机没有 `lark-cli` 就直接 `npm i -g @larksuite/cli` |
 | 本机应用 | 本机没有应用配置时，自动发起「创建自己的应用」（浏览器点一次，不需要共享 secret）；已配置则跳过 |
 | 用户授权 | 未登录时自动起设备码流程 → 出二维码 → 把 `verification_url` 与 `qr_path` 给用户**扫一次** |
-| 自检 | 跑一遍 `doctor`，返回 10 项结果 |
+| 自检 | 跑一遍 `doctor`，返回 12 项结果 |
 
 **身份原则**：默认 `as: user`，每个人用自己的飞书身份登录、写入记录显示本人（`created_by` / `updated_by` 只读）。技能不打包、不传递任何 `app_secret`。
 
@@ -114,26 +115,49 @@ node scripts/feishu_ledger.js --action init --url "https://<租户>.feishu.cn/ba
 
 ## 2. 任务登记（开工 / 收工）
 
-每个任务在仓库里都对应一条需求记录，开工前建、收工后收口：
+需求是「一件事」，任务是一条需求拆出来的「一步」。开工前先登记需求，再把这一步拆成任务；收工先结任务，再回报需求。
 
 ```bash
-# 开工：登记任务
+# 开工：登记需求
 node scripts/feishu_ledger.js --action add \
   --title "把需求台账接进仓库规则" \
   --module "工程流程" --priority P2 --owner 待定 \
   --desc "现状 + 目标 + 完成标准" --dry-run --json
 
-# 收工：更新状态与备注
-node scripts/feishu_ledger.js --action update --id R-20261209-0003 \
-  --status 已完成 --progress 100 \
-  --note "改了 A/B/C 文件，落地 X；剩 Y 待确认" --dry-run --json
+# 拆任务（每条任务挂一条需求）
+node scripts/feishu_ledger.js --action task --op add --req R-20261210-0001 \
+  --title "接口加域归属校验" --kind 后端 --status 进行中 --progress 40 \
+  --owner 张三 --desc "改 A 接口并补拒绝路径测试" --change "packages/x/a.ts"
+
+# 收工：先结任务，再改需求
+node scripts/feishu_ledger.js --action task --op update --id T-20261210-0002 \
+  --status 已完成 --progress 100 --note "已合入，见 commit abc123"
+node scripts/feishu_ledger.js --action update --id R-20261210-0001 \
+  --status 已完成 --progress 100 --note "改了 A/B/C，任务 T-...0002 完结"
 ```
 
-- 开工登记不算完成：状态先给「待排期」或「进行中」，进度按实际。
-- 收工的「备注」写三件事：动了什么、验证过什么、还剩什么（含 commit / 链接）。
-- 同一件事只留一条记录；发现重复先 `update` 那条，不要再 `add`。
+- 需求状态先给「待排期」或「进行中」，不要一登记就写完成。
+- 需求进度按任务算：全部任务完成才把需求拉到 100，别手填一个漂亮数字。
+- 任务类型只能选：前端 / 后端 / 数据 / 算法模型 / 测试 / 部署运维 / 文档。
+- 任务的「备注」写阻塞与依赖；收工写动了什么、验证过什么（含 commit）。
+- 收工备注写三件事：动了什么、验证过什么、还剩什么。
+- 同一件事只留一条需求；发现重复先 `update` 那条，不要再 `add`。
 
-## 3. 新增需求
+## 3. 任务表（首次一次性）
+
+```bash
+node scripts/feishu_ledger.js --action task-init            # 建表 + 双向关联 + 三个视图，写 config.json
+node scripts/feishu_ledger.js --action task --op list       # 任务清单
+node scripts/feishu_ledger.js --action task --op list --req R-20261210-0001
+node scripts/feishu_ledger.js --action task --op report     # 需求×任务汇总、没派人的任务、没挂需求的任务
+```
+
+- 任务表默认名「任务」，字段契约见 `references/field-schema.md`；`task-init` 是幂等的，缺表建表、缺字段补字段、缺视图建视图。
+- 「所属需求」是双向关联：任务表填了需求，需求表的「任务」列会自动出现这条任务；点该列即可看到这条需求下的所有任务。
+- 三个视图：`任务总表`（按状态分组）、`按需求`（按所属需求分组，相当于展开需求看任务）、`看板`（按状态分栏）。
+- 需求表仍按模块分组；`doctor` 会同时校验两张表、双向关联和模块分组。
+
+## 4. 新增需求
 
 ```bash
 node scripts/feishu_ledger.js --action add \
@@ -155,7 +179,7 @@ node scripts/feishu_ledger.js --action add \
 - 一次超过 10 条：先列清单让用户挑。
 - 编号由飞书按「日期 + 递增序号」生成（`R-20261209-0001`），回执里的编号是写入后回读的。
 
-## 4. 更新需求
+## 5. 更新需求
 
 ```bash
 node scripts/feishu_ledger.js --action update --id R-20261209-0003 \
@@ -164,7 +188,7 @@ node scripts/feishu_ledger.js --action update --id R-20261209-0003 \
 
 预览形如 `状态：进行中 → 已完成`。确认后去掉 `--dry-run`。用户只说「推进到 60%」就只改进度。
 
-## 5. 视图按模块分组
+## 6. 视图按模块分组
 
 ```bash
 node scripts/feishu_ledger.js --action view --group-by 模块 --dry-run
@@ -174,7 +198,7 @@ node scripts/feishu_ledger.js --action view --view-id "表格" --clear # 清除�
 
 `doctor` 的「视图按模块分组」一项会检查这件事；分组只影响展示，不改数据。
 
-## 6. 查询与汇报
+## 7. 查询与汇报
 
 ```bash
 node scripts/feishu_ledger.js --action list --owner 张三 --json
@@ -186,7 +210,7 @@ node scripts/feishu_ledger.js --action report --stale-days 7
 
 汇报时给 Markdown 表，先说结论（几条逾期、谁最堵、哪件事没动），别复述全部字段。
 
-## 7. 多人多 AI 协作
+## 8. 多人多 AI 协作
 
 | 场景 | 做法 |
 | --- | --- |
@@ -198,7 +222,7 @@ node scripts/feishu_ledger.js --action report --stale-days 7
 | 编号相撞 | 已不适用：`需求ID` 是飞书自动编号（`R-` + 创建日期 + 4 位递增序号，如 `R-20261209-0001`），多人并发也不会撞号。老表若还是文本编号，按 field-schema.md 的「编号」一节换掉 |
 | 新人加入 | 装 CLI → `config init`（绑定共享应用）→ `auth login` → `--action init --url` 绑同一张表 → `doctor` |
 
-## 8. 判定规则（AI 侧口径，脚本只做兜底）
+## 9. 判定规则（AI 侧口径，脚本只做兜底）
 
 | 字段 | 规则 |
 | --- | --- |
@@ -212,10 +236,12 @@ node scripts/feishu_ledger.js --action report --stale-days 7
 | 计划完成 | 用户给日期就用；「这周」→本周五；「下周」→下周五；没提→留空，别编 |
 | 最近更新 | 脚本自动写当天，禁止手填 |
 | 备注 | 阻塞点、依赖方、链接；没有就不写 |
+| 任务类型 | 前端=页面/交互/样式；后端=接口/服务/权限校验；数据=取数/同步/迁移脚本；算法模型=提示词/模型调用/评测；测试=用例与验收；部署运维=镜像/编排/环境；文档=说明与 SOP |
+| 任务粒度 | 一条任务一个能独立验收的改动；跨前后端就拆两条；预计超过一人日再往下拆一层 |
 
 不确定的字段宁可留空（负责人写「待定」），也不要编造后写入。
 
-## 9. 失败处理
+## 10. 失败处理
 
 | 现象 | 处理 |
 | --- | --- |
@@ -228,7 +254,7 @@ node scripts/feishu_ledger.js --action report --stale-days 7
 | 写入后内容不对 | `--action get --id R-xxxxxxxx-xxxx` 核对，用 `update` 改正 |
 | 视图分组失败（field not supported） | 换一个 grid 视图再试：`--action view --view-id "<视图名>" --group-by 模块`；分栏/画册视图对分组字段有限制 |
 
-## 10. 文件
+## 11. 文件
 
 - `scripts/feishu_ledger.js` — 台账 CLI（零依赖，Node 18+）
 - `scripts/lib/lark.js` — lark-cli 适配（找 CLI、解析 JSON 信封、分页/分批、视图分组、错误翻译）
