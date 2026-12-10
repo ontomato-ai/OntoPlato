@@ -5234,8 +5234,8 @@ it("describes clearing a detail panel using the current domain's mapping and man
   const results = await runPreparedDataReads(credentials, prepared);
   expect(results).toMatchObject([
     { status: "ready", value: { clear: { handlerRef: operation } } },
-    { status: "ready", value: { clear: { unavailable: { reason: en["panels.objectDetail.unconfigured"] } } } },
-    { status: "ready", value: { clear: { unavailable: { reason: en["panels.objectDetail.configureForbidden"] } } } },
+    { status: "ready", value: { clear: { unavailable: { reason: "Default read-only detail" } } } },
+    { status: "ready", value: { clear: { unavailable: { reason: "Ontology modeling permission is required." } } } },
     { status: "forbidden", reason: "Placement denied" },
     { status: "error", code: "PANEL_READ_OWNER_RESPONSE_INVALID" },
   ]);

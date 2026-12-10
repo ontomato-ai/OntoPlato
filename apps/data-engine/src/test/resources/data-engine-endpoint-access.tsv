@@ -452,6 +452,8 @@ POST /workflow/candidates	login-or-service-token	handler-owned
 POST /workflow/deactivate	login-or-service-token	handler-owned
 POST /workflow/delete	login-or-service-token	handler-owned
 POST /workflow/grants	login-or-service-token	handler-owned
+POST /workflow/panel/save	login-or-service-token	handler-owned
+POST /workflow/panel/{verb:activate|deactivate|delete}/inspect	login-or-service-token	handler-owned
 POST /workflow/platform-access	login-or-service-token	domain-operation:roles.read
 POST /workflow/query	login-or-service-token	handler-owned
 POST /workflow/save	login-or-service-token	handler-owned

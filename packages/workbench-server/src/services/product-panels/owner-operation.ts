@@ -1,7 +1,8 @@
 import { getLocale, resolveLocale } from "../../i18n";
-import type { PanelOperationHost, PanelRecordTarget } from "./server-operations";
+import type { PanelOperationAvailability, PanelOperationHost, PanelRecordTarget } from "./server-operations";
 import type { RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
 import type { PanelOperationDeclaration } from "@ontomato/contracts/panel-operations";
+import type { z } from "zod";
 
 /** Select an identity (or identities) from the target, submitted input or owner receipt. */
 export interface AffectedIdentity {
@@ -17,6 +18,10 @@ interface OwnerReadRequest {
   httpErrors?: "ownerRead";
 }
 
+type MissingOwnerObject = { code: string; reasonKey: string };
+
+type ImpactFailure = { failureCode?: string; failureKey?: string; failureStatus?: number; ownerRefusalCode?: boolean };
+
 export interface DeclaredOperation extends PanelOperationDeclaration {
   objectType: string;
   labelKey: string;
@@ -30,30 +35,35 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
   fixedForm?: { primaryKey: string; read: string };
   resultSchema: RuntimeJsonObject;
   create?: boolean;
+  /** A form save that a projection binds by operation ID. */
+  formBinding?: "operation";
   permission: string | readonly string[];
-  availability?: { kind: "refusal" | "refusals" | "decision"; read: string };
-  record?: OwnerReadRequest & { allowEmptyLabel?: boolean };
+  availability?:
+    | { kind: "refusal" | "refusals" | "decision"; read: string }
+    | { kind: "owner"; plan: string }
+    | { kind: "conclusions"; read: string; missing: MissingOwnerObject };
+  record?: OwnerReadRequest & { labelField?: string; missing?: MissingOwnerObject; allowEmptyLabel?: boolean };
   doneKey?: string;
   fields?: Record<string, { titleKey: string; descriptionKey?: string; format?: string }>;
-  impact?: {
-    summaryKey: string;
-    dataSchema?: RuntimeJsonObject;
-    path?: string;
-    failureCode?: string;
-    failureKey?: string;
-    totalField?: string;
-    list?: { field: string; emptyKey: string; separatorKey: string };
-    defaults?: Record<string, number>;
-    failureStatus?: number;
-    httpErrors?: "ownerRead";
-    ownerRefusalCode?: boolean;
-    option?: { labelKey: string; checked: boolean };
-  };
+  impact?: ImpactFailure & (
+    | ({ fromOwner: true } & OwnerReadRequest)
+    | {
+        fromOwner?: false;
+        summaryKey: string;
+        dataSchema?: RuntimeJsonObject;
+        path?: string;
+        totalField?: string;
+        list?: { field: string; emptyKey: string; separatorKey: string };
+        defaults?: Record<string, number>;
+        option?: { labelKey: string; checked: boolean };
+      }
+  );
   request?: {
     path: string;
     transport?: "productOwner";
     body?: "input" | "call";
     prepare?: OwnerReadRequest;
+    validationErrorStatus?: 400;
     dataSchema?: RuntimeJsonObject;
     targetField?: string;
     optionField?: string;
@@ -71,6 +81,7 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
     removeWhen?: string;
     includeTargetType?: boolean;
     includeType?: { from: string; objectType: string; addType?: string };
+    messageFromList?: { field: string; key: string; parameter: string; separator: string };
     download?: { from: string; titleKey: string; summaryKey: string };
   };
   /** The owning service supplies a composite result when it needs facts outside the Java owner. */
@@ -90,12 +101,15 @@ type RecordCall = (host: PanelOperationHost, target: PanelRecordTarget, input: R
 export interface OwnerOperationCalls {
   writes: Record<string, RecordCall>;
   labels: Record<string, (host: PanelOperationHost, target: PanelRecordTarget) => Promise<string>>;
+  availability?: Record<string, PanelOperationAvailability>;
 }
 
 export interface OperationOwner {
   operations: readonly DeclaredOperation[];
   text: OperationText;
   calls?: OwnerOperationCalls;
+  /** Native input schemas by operation ID when the owner already validates the boundary in Zod. */
+  inputSchemas?: Readonly<Record<string, z.ZodType<RuntimeJsonObject>>>;
 }
 
 export type BoundOperation = DeclaredOperation & Pick<OperationOwner, "text" | "calls">;

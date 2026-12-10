@@ -23,10 +23,9 @@ import { modelSettingsServerOperations } from "../admin/model-settings-panel";
 import { externalMcpServerOperations } from "../mcp/external-mcp-panel";
 import { feedbackExportOperation } from "../admin/feedback-panel-reads";
 import { m6ServerOperations } from "../action/panel-operations";
-import { workflowServerOperations } from "../workflow/panel-operations";
 import { agentDefinitionOperations } from "./agent-definition-operations";
 import { m5ServerOperations } from "../metric-function/panel-operations";
-import { objectDetailOperations } from "./object-detail-operations";
+import { objectDetailOperationOwner } from "./object-detail-operation-owner";
 import { agentSessionServerOperations } from "./agent-session-panel";
 import { favoriteOperationOwner } from "../platform-home/favorite-operations";
 import { ontologyModelServerOperations } from "../ontology-model/model-operations";
@@ -255,6 +254,7 @@ export type PanelServerOperation = PanelWriteServerOperation | PanelReadServerOp
 const operationOwners: OperationOwner[] = [
   { operations: ownerOperationCatalog.operations, text: operationTextFor(ownerOperationCatalog.locales) },
   favoriteOperationOwner,
+  objectDetailOperationOwner,
 ];
 
 const registrations: readonly PanelServerOperation[] = [
@@ -265,12 +265,10 @@ const registrations: readonly PanelServerOperation[] = [
   ...externalMcpServerOperations,
   ...m5ServerOperations,
   ...m6ServerOperations,
-  ...workflowServerOperations,
   ...skillServerOperations,
   feedbackExportOperation,
   skillExportOperation,
   ...ontologyModelServerOperations,
-  ...objectDetailOperations,
   ...agentSessionServerOperations,
   ...productCatalogServerOperations,
   ...operationOwners.flatMap(owner => owner.operations.map(operation => declaredServerOperation(operation, owner, governanceCompositeReads))),

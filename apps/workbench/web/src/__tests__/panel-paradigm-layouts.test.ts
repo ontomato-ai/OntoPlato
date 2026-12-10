@@ -333,7 +333,9 @@ describe("ObjectHeader", () => {
     await nextTick();
 
     expect(mounted.container.querySelector(".sdk-object-header-title")?.textContent).toBe("New Relation Type");
+    expect(mounted.container.querySelector(".sdk-object-header-title")?.getAttribute("title")).toBe("New Relation Type");
     expect(mounted.container.querySelector(".sdk-object-header-subtitle")?.textContent).toBe("relation.new");
+    expect(mounted.container.querySelector(".sdk-object-header-subtitle")?.getAttribute("title")).toBe("relation.new");
     const status = mounted.container.querySelector<HTMLElement>(".sdk-object-header-status")!;
     expect(status.textContent?.trim()).toBe("Draft");
     expect(status.dataset.tone).toBe("warning");
