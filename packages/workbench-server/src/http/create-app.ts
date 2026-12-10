@@ -20,6 +20,7 @@ import assistantRouter, { assistantInternalRouter, assistantQualityRouter } from
 import { createDatagovSyncRouter } from "../api/routes/datagov-sync";
 import { createDatagovSourcesRouter } from "../api/routes/datagov-sources";
 import { createDatagovSessionRouter } from "../api/routes/datagov-session";
+import { createDomainMembersRouter } from "../api/routes/domain-members";
 import { scheduleApplicationsRouter, scheduleExecutionStatus } from "../api/routes/schedule-applications";
 import { startAssistantReconciliation } from "../services/assistant/service";
 import { registerAssistantSkills } from "../services/assistant/skills";
@@ -188,6 +189,8 @@ export function createWorkbenchApp(): Express {
   );
 
   app.use("/api/health", createHealthRouter());
+  // Machine-to-machine: the governance backend signs the domain, the platform never sees a browser session here.
+  app.use("/api/domain-members", createDomainMembersRouter());
 
   app.get("/config.js", (_req: Request, res: Response) => {
     res.type("application/javascript");
@@ -237,6 +240,7 @@ export function createWorkbenchApp(): Express {
   app.use("/api/datagov-sync", createDatagovSyncRouter());
   app.use("/api/datagov-sources", createDatagovSourcesRouter());
   app.use("/api/datagov-session", createDatagovSessionRouter());
+  app.use("/api/domain-members", createDomainMembersRouter());
   app.use("/api/assistant", assistantRouter);
   app.use("/api/platform/schedule-applications", scheduleApplicationsRouter);
   app.use("/api/platform/home", platformHomeRouter);

@@ -15,6 +15,8 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+
+import httpx
 import json
 import os
 import secrets
@@ -115,9 +117,53 @@ async def _role_for(db: AsyncSession, claims: dict) -> Role:
     return role
 
 
+async def _assert_platform_member(domain_id: str, user_id: str, login: str = "") -> None:
+    """每次换会话都向平台确认一次成员资格。
+
+    平台是成员关系的唯一来源：把读者移出域之后，下一次换会话必须立刻失效，
+    而不是等本地缓存或下一次开通。未配置时直接拒绝（融合部署必须配置）。
+    """
+    base = os.environ.get("PLATFORM_MEMBERS_URL", "").strip().rstrip("/")
+    if not base:
+        raise AppException(503, "platform_membership_unconfigured: 缺少 PLATFORM_MEMBERS_URL")
+    secret = _secret()
+    timestamp = str(int(time.time()))
+    signature = hmac.new(secret, f"{domain_id}.{timestamp}".encode(), hashlib.sha256).hexdigest()
+    try:
+        async with httpx.AsyncClient(timeout=8.0) as client:
+            response = await client.get(
+                f"{base}/{domain_id}",
+                headers={
+                    "x-platform-timestamp": timestamp,
+                    "x-platform-signature": signature,
+                },
+            )
+    except httpx.HTTPError as exc:
+        raise AppException(503, f"platform_membership_unavailable: {exc}") from exc
+    if response.status_code == 401:
+        raise AppException(503, "platform_membership_rejected: 平台拒绝这次成员查询")
+    if response.status_code >= 500:
+        raise AppException(503, "platform_membership_unavailable: 平台成员服务不可用")
+    if response.status_code != 200:
+        raise AppException(403, "platform_membership_forbidden: 平台成员查询失败")
+    members = response.json().get("members") or []
+    # 平台侧的 sub 可能带数字用户 id，也可能只有登录名；两者都算成员。
+    wanted = {value for value in (user_id, login) if value}
+    if not any(
+        wanted & {str(item.get("userId") or ""), str(item.get("loginCode") or ""), str(item.get("userName") or "")}
+        and item.get("active", True)
+        for item in members
+    ):
+        raise AppException(403, "platform_membership_revoked: 你已不在该域的成员列表中")
+
+
 @router.post("/session", response_model=PlatformSessionResponse)
 async def platform_session(payload: PlatformSessionRequest, db: AsyncSession = Depends(get_db)) -> PlatformSessionResponse:
     claims = read_assertion(payload.assertion)
+    domain_claim = str(claims.get("domainId") or "")
+    subject_claim = str(claims.get("sub") or "")
+    claim_domain, _, claim_user = subject_claim.partition(":")
+    await _assert_platform_member(domain_claim or claim_domain, claim_user or subject_claim, str(claims.get("login") or ""))
     subject = str(claims["sub"])
     username = _local_username(claims)
     created = False

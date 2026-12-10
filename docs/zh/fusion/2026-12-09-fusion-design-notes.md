@@ -70,3 +70,20 @@
 1. **R-20261209-0016 旧数据源迁移** —— 不再适用。数据源页回退后，数据源仍由本产品后端提供，平台侧不再有"连接目录"承接方，迁移脚本没有落点。旧源继续留在原表，仅按 0023 的口径做只读标记。
 2. **R-20261209-0023 数据源页** —— 不改代码。既然平台连接不参与数据源，页面保持原样即为正确；只在有旧源的项目里给"只读冻结"标记（如后续确需）。
 3. **R-20261209-0024 表端点游标** —— 端点已随扩展 jar 下线（404），关闭。
+
+## 九、0017 已落地：平台成员在每次换会话时校验（2026-12-10）
+
+| 层 | 实现 |
+| --- | --- |
+| 平台 | `GET /api/domain-members/:domainId`（workbench-server，机器对机器）：用 `DATAGOV_ASSERTION_SECRET` 对 `domainId.timestamp` 做 HMAC，120 秒时钟偏差内有效；直接查 `sys_domain_membership` + `sys_user`（库 `ontoplato_engine`） |
+| 治理后端 | `platform_bridge._assert_platform_member`：每次 `/api/v1/platform/session` 都调用平台成员接口；非成员返回 403 `platform_membership_revoked`；平台不可达返回 503（失败即拒绝，不降级放行） |
+| 部署 | workbench 增加 `DATAGOV_ASSERTION_SECRET`、`DATA_ENGINE_DATABASE_URL`、`DATAGOV_API_URL`、`DATAGOV_SYNC_READ_SOCKET` 与 `./live-sync-ipc:/sync` 挂载；后端增加 `PLATFORM_MEMBERS_URL` 与 `PLATFORM_ASSERTION_SECRET` |
+
+实测：
+
+- 成员（df-zckuid-a）换会话 200，拿到 access token；
+- 伪造非成员断言（`641489841650000:999999999999999999`）→ 403 `platform_membership_revoked`；
+- 无签名访问成员接口 → 401；
+- 验收脚本五项全过（平台/后端/会话/预览/旅程）。
+
+注意：调试过程中断言密钥曾出现在终端输出里，**该环境密钥应当轮换**（同时更新平台与后端两份）。
