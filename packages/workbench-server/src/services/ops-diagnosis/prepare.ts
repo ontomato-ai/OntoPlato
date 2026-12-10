@@ -7,6 +7,7 @@ import { agentVisibilityPrompt } from "../agent-host/visibility";
 import { callbackCredential } from "../agent-runtime/callback-credential";
 import type { AssistantPreparation } from "../assistant/prepare";
 import { publishPlatformSkillsForLocale, validateCurrentPageContext } from "../assistant/skills";
+import { diagnosisEvidenceCallback } from "../assistant/execution-callback";
 import { OPS_DIAGNOSIS, opsDiagnosisSystemPrompt } from "./definition";
 
 /**
@@ -54,25 +55,7 @@ export async function prepareOpsDiagnosisRun({
   // initiating caller (`executionCredentials === credentials`). Using `executionCredentials` preserves that
   // identity while honoring an explicit preview execution actor when invoked from a preview run.
   const businessCallbacks: RuntimeBusinessCallbacks = {
-    ...(diagnosisEvidence
-      ? (() => {
-          const evidenceUrl = callbackRoot + "/api/observe/evidence";
-          return {
-            workbench: {
-              owner: "workbench" as const,
-              baseUrl: evidenceUrl,
-              pathPrefix: new URL(evidenceUrl).pathname,
-              credentialHeader: "X-Ontomato-Callback-Credential",
-              credential: callbackCredential({
-                scope: { purpose: "diagnosis-evidence" },
-                runId: turn.id,
-                token: executionCredentials.token ?? "",
-                apiKey: executionCredentials.apiKey ?? "",
-              }).value,
-            },
-          };
-        })()
-      : {}),
+    ...(diagnosisEvidence && { diagnosisEvidence: diagnosisEvidenceCallback(turn.id, executionCredentials) }),
     ...(pageControl
       ? (() => {
           const panelPath = `/api/assistant/executions/${turn.id}/panels`;

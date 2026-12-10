@@ -440,7 +440,7 @@ test("entry scripts work directly from src/ across callback and external modes",
       jsonReply(res, 200, { agents: [{ id: "a1", name: "A" }], nextCursor: null });
     } else if (req.url === "/api/assistant/executions/run-1/workbench/api/assistant/agent-definitions") {
       jsonReply(res, 200, { agents: [{ id: "a2", name: "B" }], nextCursor: null });
-    } else if (req.url === "/workbench/health?" || req.url === "/api/observe/evidence/health?") {
+    } else if (req.url === "/diagnosisEvidence/health?" || req.url === "/api/observe/evidence/health?") {
       jsonReply(res, 200, { ok: true });
     } else if (req.url === "/read") {
       jsonReply(res, 200, { status: "ready", received: req.body });
@@ -512,13 +512,13 @@ test("entry scripts work directly from src/ across callback and external modes",
         env: {
           ...baseEnv,
           ONTOMATO_SKILL_SCENARIO: "platform",
-          ONTOMATO_WORKBENCH_URL: `${base}/workbench`,
+          ONTOMATO_DIAGNOSIS_EVIDENCE_URL: `${base}/diagnosisEvidence`,
           ONTOMATO_EXECUTION_CALLBACK: "ops-cb",
           ONTOMATO_TK: "ops-cb",
           ONTOMATO_SESSION_ID: "sess-ops",
         },
       });
-      assert.equal(requests.at(-1).url, "/workbench/health?");
+      assert.equal(requests.at(-1).url, "/diagnosisEvidence/health?");
       assert.equal(requests.at(-1).headers["x-ontomato-callback-credential"], "ops-cb");
       assert.equal(requests.at(-1).headers.tk, undefined);
 
