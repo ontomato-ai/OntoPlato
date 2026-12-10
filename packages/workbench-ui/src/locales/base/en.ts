@@ -4,22 +4,13 @@ import platformSchedules from "@ontomato/platform-schedules/locales/en";
 // Generated from the original frontend messages using the keys the migrated pages actually use; extended as more pages are migrated.
 export default {
   conversationResults: {
-    "generatePdf": "Create PDF report",
-    "pdfRequest": "Turn this result into a report for PDF export, preserving its evidence, data sources and scope. Return the generated report file link so I can use Download PDF below the reply. Result: {source}",
-    "actions": "Result actions",
     "dashboard": "Create dashboard",
-    "ppt": "Create PPT",
     "pdf": "Download PDF",
-    "openDashboard": "View dashboard",
     "dashboardName": "Analysis dashboard",
-    "submitting": "Submitting…",
-    "requestFailed": "Could not start this action. Please try again.",
-    "pptRequest": "Read the current ontoplato-report skill and regenerate this report as a downloadable PowerPoint, even if a PPT already exists. Preserve evidence and scope; return the newly generated .pptx link. Report: {source}",
     "dashboardSaved": "Saved to your dashboards.",
     "dashboardSavedWithoutSomeCharts": "Dashboard saved. Charts without a data source were left out.",
-    "dashboardNeedsData": "This reply has no data to save. Query data first.",
     "openDashboardFailed": "The dashboard was saved, but could not be opened. Open it from the dashboard page.",
-},
+  },
   skills: {
     diagnostics: {
       record_missing: "The source record is missing.",
@@ -461,7 +452,6 @@ export default {
     "secretDeliveryCopied": "Copied",
     "secretDeliveryDownload": "Download {filename}",
     "secretDeliveryDownloaded": "Downloaded",
-    "secretDeliveryClose": "Close",
     "secretDeliveryConfirmCloseTitle": "Secret file not downloaded",
     "secretDeliveryConfirmCloseMessage": "You have not downloaded the generated secret file yet. After closing, you cannot retrieve it again. Close anyway?",
     "secretDeliveryConfirmCloseAction": "Close anyway",
@@ -911,6 +901,7 @@ export default {
     "placeholder": "Ask anything about your data…",
     "send": "Send",
     "stop": "Stop",
+    "shortcuts": "Shortcuts",
     "greeting": "What would you like to know?",
     "steps": "{n} step | {n} steps",
     "thinking": "Thinking",
@@ -922,6 +913,7 @@ export default {
     "attachImages": "Attach images",
     "attachUnavailable": "This agent can't use files or images: it has no conversation workspace and its model can't see images",
     "attachImageAsFile": "This model can't see images; given to the agent as a file",
+    "attachPastedImageName": "Pasted image {time}",
     "attachRemove": "Remove",
     "attachUploading": "Uploading",
     "attachFailed": "Upload failed",

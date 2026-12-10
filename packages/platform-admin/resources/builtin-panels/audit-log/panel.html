@@ -73,11 +73,6 @@
     min-width: 0;
     overflow-wrap: anywhere;
   }
-  .al-dialog-footer {
-    display: flex;
-    justify-content: flex-end;
-    gap: var(--spacing-sm);
-  }
   @container al-page (max-width: 640px) {
     .al-toolbar {
       flex-direction: column;
@@ -168,11 +163,6 @@
       <div class="al-dialog-body">
         <projection v-if="detailOpen" slot="logDetail"></projection>
       </div>
-      <template #footer>
-        <div class="al-dialog-footer">
-          <sdk-button @click="closeDetail">{{ t('action.close') }}</sdk-button>
-        </div>
-      </template>
     </sdk-dialog>
   </section>
 </div>
