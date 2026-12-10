@@ -4,7 +4,7 @@ import { effectiveSystemPrompt } from "../assistant/prompts";
 import { executionBusinessCallbacks } from "../assistant/execution-callback";
 import type { AssistantPreparation } from "../assistant/prepare";
 import { publishPlatformSkillsForLocale, validateCurrentPageContext } from "../assistant/skills";
-import { APP_BUILDER } from "./definition";
+import { APP_BUILDER, appBuilderSkills } from "./definition";
 import { currentAppSdk } from "./sdk";
 import { agentVisibilityPrompt } from "../agent-host/visibility";
 
@@ -14,7 +14,7 @@ export async function prepareAppBuilderRun({ a, turn, input, owner, credentials,
     pageSkillContext
       ? validateCurrentPageContext(owner.domainId, credentials, pageSkillContext, owner.userId)
       : Promise.resolve(null),
-    publishPlatformSkillsForLocale(APP_BUILDER.skills, credentials.locale),
+    appBuilderSkills(credentials.locale).then(skills => publishPlatformSkillsForLocale(skills, credentials.locale)),
   ]);
   const currentPage = prepared;
   const pageControl = published.callbacks.has("page-control");

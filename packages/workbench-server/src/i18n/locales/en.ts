@@ -184,6 +184,7 @@ export const en = {
   "panels.agentForm.publication.domain": "Domain members",
   "panels.agentForm.editReadOnly": "You need edit permission for this agent to change its settings.",
   "panels.agentForm.executionReadOnly": "Only a domain governance administrator may change the execution user.",
+  "panels.agentForm.systemReadOnly": "System agents are defined by the platform and cannot be changed.",
   "panels.agentForm.sections.basics": "Basics",
   "panels.agentForm.sections.model": "Model",
   "panels.agentForm.sections.modelHint": "The model this agent uses. Following the domain default, it changes when the default does.",

@@ -206,6 +206,8 @@ await mountPanel({
     const creating = computed(() => values.value.creating === true && !selected.value);
     const formSlot = computed(() => creating.value ? "createForm" : "form");
     const selectedKey = computed(() => selected.value?.primaryKey ?? "");
+    // The skill catalogue reads name the agent being edited, or `draft` while a new one is created.
+    watch(selectedKey, (key) => state.set("skillTarget", key || "draft"), { immediate: true });
 
     const activeSection = computed({
       get: () => {

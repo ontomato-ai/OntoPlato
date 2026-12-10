@@ -132,6 +132,13 @@
         },
         "deepLink": true,
         "default": false
+      },
+      "skillTarget": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "deepLink": false
       }
     },
     "members": {
@@ -233,8 +240,7 @@
             "read": "options",
             "params": {
               "agentTarget": {
-                "state": "selected",
-                "field": "primaryKey"
+                "state": "skillTarget"
               }
             }
           }
@@ -260,8 +266,7 @@
             "read": "options",
             "params": {
               "agentTarget": {
-                "state": "selected",
-                "field": "primaryKey"
+                "state": "skillTarget"
               }
             }
           },
@@ -269,8 +274,7 @@
             "read": "resolve",
             "params": {
               "agentTarget": {
-                "state": "selected",
-                "field": "primaryKey"
+                "state": "skillTarget"
               }
             }
           }

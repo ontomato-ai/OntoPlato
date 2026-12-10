@@ -1,4 +1,6 @@
 import { z } from "zod";
+import type { AgentRef } from "@ontomato/contracts/agent-channel";
+import type { RuntimeSkillRef } from "@ontomato/contracts/agent-runtime-skills";
 import { RETRIEVAL_AGENT_ID } from "@ontomato/contracts/product-governance";
 import { AGENT_DEFINITION } from "@ontomato/contracts/platform-object-types";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
@@ -11,7 +13,7 @@ import {
   createSystemAgentOwners, retrievalDefinition, retrieverFactsSchema, type SystemAgent,
 } from "../product-panels/agent-definition-directory";
 import { formParams, ownerReadRegistration } from "../product-panels/registered-data-read";
-import { agentFormExecutionFactsSchema, prepareAgentDefinitionFormFromFacts } from "./definition-form";
+import { agentFormExecutionFactsSchema, prepareAgentDefinitionFormFromFacts, systemAgentDefinitionFields } from "./definition-form";
 import { validateAgentDefinitionId } from "./definition-target";
 import { agentDefinitionFromRow } from "./definitions";
 import { formJsonSchema, modelChoicesSchema, modelSelectionField, systemFormValues, type ModelChoices } from "./model-panel-form";
@@ -21,8 +23,12 @@ const localEditFormFactsSchema = agentFormExecutionFactsSchema.extend({ editable
 const systemEditFormFactsSchema = z.object({ editable: z.boolean(), modelChoices: modelChoicesSchema });
 const retrievalFormFactsSchema = z.object({ retriever: retrieverFactsSchema, modelChoices: modelChoicesSchema });
 
+/** What a system agent defined in this service runs with; the page shows it but nobody can change it. */
+type SystemAgentDefinition = { systemPrompt: string; skills: RuntimeSkillRef[]; delegationTargets: AgentRef[] };
+
 function systemAgentForm(
   agent: SystemAgent, inputs: Pick<PanelFormRequest, "values">, canEdit: boolean, modelChoices: ModelChoices, locale?: string,
+  definition?: SystemAgentDefinition,
 ): PanelFormDescription {
   const { name, description, modelSelection } = agent;
   const text = (key: string) => tForLocale(locale, `panels.agentForm.${key}`);
@@ -35,6 +41,10 @@ function systemAgentForm(
     sections: [
       { key: "basics", title: text("sections.basics") },
       { key: "model", title: text("sections.model"), hint: text("sections.modelHint") },
+      ...(definition ? [
+        { key: "prompt", title: text("sections.prompt"), hint: text("sections.promptHint") },
+        { key: "capabilities", title: text("sections.capabilities"), hint: text("sections.capabilitiesHint") },
+      ] : []),
     ],
     fields: [
       readOnlyField("name"),
@@ -43,8 +53,9 @@ function systemAgentForm(
         ...modelSelectionField(modelChoices, locale), section: "model",
         ...(!canEdit && { readOnly: true, readOnlyReason: text("editReadOnly") }),
       },
+      ...(definition ? systemAgentDefinitionFields(locale) : []),
     ],
-    values: { name, description, modelSelection: inputs.values?.modelSelection ?? modelSelection },
+    values: { name, description, modelSelection: inputs.values?.modelSelection ?? modelSelection, ...definition },
     errors: [],
     save: {
       method: "PUT",
@@ -87,15 +98,15 @@ async function agentDefinitionFormRead(
   const systems = createSystemAgentOwners(owner, credentials);
   const system = isAppBuilderKind(agent.kind) ? systems.builder : isOpsDiagnosisKind(agent.kind) ? systems.diagnosis : undefined;
   if (system) {
-    const definition = await system.read();
+    const [systemAgent, definition] = await Promise.all([system.read(), system.definition()]);
     return {
       call: {
         type: AGENT_DEFINITION, name: "form",
-        parameters: { ...ownerFacts, modelSelection: definition.modelSelection, ...shown } as Record<string, RuntimeJsonValue>,
+        parameters: { ...ownerFacts, modelSelection: systemAgent.modelSelection, ...shown } as Record<string, RuntimeJsonValue>,
       },
       present(payload) {
         const { editable, modelChoices } = systemEditFormFactsSchema.parse(payload);
-        return systemAgentForm(definition, inputs, editable, modelChoices, credentials.locale);
+        return systemAgentForm(systemAgent, inputs, editable, modelChoices, credentials.locale, definition);
       },
     };
   }
