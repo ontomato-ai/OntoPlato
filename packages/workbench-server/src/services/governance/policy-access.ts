@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { PoolClient } from "pg";
-import { runtimeJsonValueSchema, type RuntimeJsonObject, type RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
+import type { RuntimeJsonObject, RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import { entryDependencySchema, entryRootsSchema, initialEntryCandidatesSchema, type InitialEntryRoot } from "@ontomato/contracts/entry-dependencies";
 import { panelRecordSchema, type PanelRecord, type PanelRecordFieldValue } from "@ontomato/contracts/panel-projection";
 import { isDomainComponentId } from "@ontomato/contracts/product-record-id";
@@ -17,58 +17,6 @@ const id = z.string().min(1);
 const scope = entryDependencySchema.shape.scope.unwrap();
 const itemKeySchema = z.object({ kind: id, id: z.string(), verb: id });
 const policyGrantSchema = itemKeySchema.extend({ policyId: id, scope: scope.nullable() });
-const acceptedObjectSchema = itemKeySchema.extend({ scope: scope.nullish() }).strict();
-
-const actionTargetSchema = z.object({
-  actionId: id,
-  className: id,
-  objectId: id,
-  fields: z.record(z.string(), runtimeJsonValueSchema).optional(),
-}).strict();
-
-export const previewPolicyEntryGrantInputSchema = z.object({
-  entryIds: z.array(id),
-}).strict();
-export const grantPolicyEntriesInputSchema = z.object({
-  entryIds: z.array(id),
-  acceptedObjects: z.array(acceptedObjectSchema),
-}).strict();
-export const grantPolicyEntriesResultSchema = z.object({
-  policyId: id,
-  grantedEntryCount: z.number().int().nonnegative(),
-  grantedObjectCount: z.number().int().nonnegative(),
-});
-export const revokePolicyEntriesInputSchema = grantPolicyEntriesInputSchema;
-export const revokePolicyEntriesResultSchema = z.object({
-  policyId: id,
-  revokedEntryCount: z.number().int().nonnegative(),
-  revokedObjectCount: z.number().int().nonnegative(),
-});
-export const resolvePendingPolicyGrantsInputSchema = z.object({
-  resolutions: z.array(z.object({ id: z.number().int().positive(), confirm: z.boolean(), scope: scope.nullish() }).strict()),
-}).strict();
-export const resolvePendingPolicyGrantsResultSchema = z.object({
-  policyId: id,
-  resolvedCount: z.number().int().nonnegative(),
-});
-export const inspectPolicyAccessInputSchema = z.object({
-  subjectId: id,
-  entryId: id,
-  actionTargets: z.array(actionTargetSchema).optional(),
-}).strict();
-export const memberAccessContextInputSchema = z.object({
-  inspectingPolicyId: id.optional(),
-}).strict();
-export const inspectMemberAccessInputSchema = z.object({
-  entryId: id,
-  actionTargets: z.array(actionTargetSchema).optional(),
-}).strict();
-export const grantMemberAccessInputSchema = z.object({
-  policyId: id,
-  entryIds: z.array(id),
-  acceptedObjects: z.array(acceptedObjectSchema),
-}).strict();
-
 const publishedActionSchema = z.object({
   id, name: z.string(), targetClass: z.string().nullish(), targetKeyField: z.string().nullish(),
 });
@@ -157,7 +105,11 @@ type ItemKey = z.infer<typeof itemKeySchema>;
 type EntryRootsResult = z.infer<typeof entryRootsResultSchema>;
 type WorkflowStep = z.infer<typeof workflowStepSchema>;
 type WorkbenchObjects = Awaited<ReturnType<typeof readPolicyWorkbenchObjects>>;
-type InspectionInput = z.infer<typeof inspectPolicyAccessInputSchema>;
+interface InspectionInput {
+  subjectId: string;
+  entryId: string;
+  actionTargets?: { actionId: string; className: string; objectId: string; fields?: RuntimeJsonObject }[];
+}
 
 const objectDetailPrefix = "object-detail:";
 const itemKey = ({ kind, id, verb }: ItemKey) => JSON.stringify([kind, id, verb]);
@@ -403,18 +355,6 @@ export async function previewEntryGrant(viewer: AssistantCredentials, domainId: 
   return policyRecord(policyId, await previewEntryGrantPayload(viewer, domainId, policyId, entryIds));
 }
 
-export function grantPolicyEntries(viewer: AssistantCredentials, policyId: string, input: unknown) {
-  return policyPost(viewer, "entries:grant", {
-    policyId: id.parse(policyId), ...grantPolicyEntriesInputSchema.parse(input),
-  }, grantPolicyEntriesResultSchema);
-}
-
-export function revokePolicyEntries(viewer: AssistantCredentials, policyId: string, input: unknown) {
-  return policyPost(viewer, "entries:revoke", {
-    policyId: id.parse(policyId), ...revokePolicyEntriesInputSchema.parse(input),
-  }, revokePolicyEntriesResultSchema);
-}
-
 export async function listPendingPolicyGrantsPayload(
   viewer: AssistantCredentials, domainId: string, policyId: string,
 ): Promise<RuntimeJsonObject> {
@@ -427,12 +367,6 @@ export async function listPendingPolicyGrantsPayload(
 
 export async function listPendingPolicyGrants(viewer: AssistantCredentials, domainId: string, policyId: string) {
   return policyRecord(policyId, await listPendingPolicyGrantsPayload(viewer, domainId, policyId));
-}
-
-export function resolvePendingPolicyGrants(viewer: AssistantCredentials, policyId: string, input: unknown) {
-  return policyPost(viewer, "pending:resolve", {
-    policyId: id.parse(policyId), ...resolvePendingPolicyGrantsInputSchema.parse(input),
-  }, resolvePendingPolicyGrantsResultSchema);
 }
 
 function ownerIdFor(item: ItemKey, { ownerIds }: WorkbenchObjects) {

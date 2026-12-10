@@ -928,6 +928,9 @@ importers:
       adm-zip:
         specifier: 0.5.17
         version: 0.5.17
+      ajv:
+        specifier: 8.18.0
+        version: 8.18.0
       archiver:
         specifier: 8.0.0
         version: 8.0.0
