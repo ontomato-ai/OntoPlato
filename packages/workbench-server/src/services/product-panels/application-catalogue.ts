@@ -14,6 +14,7 @@ import { applicationCatalogSchema, applicationRootPath, isPlatformCatalogApplica
 import { localizedApplicationText } from "@ontomato/contracts/application-metadata";
 import {
   applicationCandidateEntryResolutionSchema, applicationPanelUseSchema, isApplicationPanelUse,
+  panelApplicationEntrySchema, panelApplicationEntryUseSchema,
   registerApplicationPanelUsesRequestSchema, type ApplicationPanelUse,
 } from "@ontomato/contracts/product-panels";
 import { applicationCatalogueSortSchema } from "@ontomato/contracts/product-catalog-query";
@@ -71,6 +72,12 @@ const querySchema = z.object({
   size: z.number().int().min(1).max(100).optional(),
 }).strict();
 const catalogueCountSchema = z.object({ total: z.number().int().nonnegative() }).strict();
+const publishedPanelUsesSchema = z.object({
+  applicationId: z.string().min(1),
+  entry: panelApplicationEntrySchema,
+  panelUses: z.array(panelApplicationEntryUseSchema),
+  openingAccess: initialEntryOpeningResultSchema,
+});
 
 type ApplicationCataloguePage = z.infer<typeof applicationCatalogueQueryResultSchema>;
 type ApplicationCatalogueRow = ApplicationCataloguePage["rows"][number];
@@ -473,6 +480,14 @@ export function applicationCatalogueClient(viewer: AssistantCredentials) {
       const response = await backendPost("application-catalogue-prepare-source", sourcePath(id, create), registration, sourceOptions());
       const { references } = ownerData(response.text, z.object({ references: z.record(z.unknown()) }));
       return { registration, references, create };
+    },
+    async publishPanelUses(id: string, prepared: { registration: unknown; references: unknown; create: boolean },
+      candidates: z.infer<typeof initialEntryCandidatesSchema>,
+    ) {
+      const { registration, references, create } = prepared;
+      const response = await backendPut("application-catalogue-publish-source", sourcePath(id, create),
+        { registration, validation: { references, candidates } }, sourceOptions());
+      return ownerData(response.text, publishedPanelUsesSchema);
     },
     async publishSource(id: string, prepared: { registration: unknown; references: unknown; create: boolean },
       candidates: z.infer<typeof initialEntryCandidatesSchema>,

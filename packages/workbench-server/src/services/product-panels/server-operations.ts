@@ -26,7 +26,8 @@ import { agentSessionOperationOwner } from "../assistant/session-operation-owner
 import { platformHomeOperationOwner } from "../platform-home/panel-operations";
 import { ownerOperationCatalog } from "./owner-operation-catalog";
 import { deletePublishedApplicationOperation } from "./application-delete-operation";
-import { declaredServerOperation } from "./declared-operation-executor";
+import { applicationPanelWriteOperation } from "./application-write-operations";
+import { declaredServerOperation, type SpecialWrite } from "./declared-operation-executor";
 import { operationTextFor, type BoundOperation, type OperationOwner } from "./owner-operation";
 import { governanceCompositeReads } from "../governance/composite-operation-reads";
 import { governanceCompositeWrites } from "../governance/object-permission-reads";
@@ -271,7 +272,10 @@ const operationOwners: OperationOwner[] = [
   skillOperationOwner,
 ];
 
-const specialWrites = new Map([["deletePublishedApplication", deletePublishedApplicationOperation]]);
+const specialWrites = new Map<string, SpecialWrite>([
+  ["deletePublishedApplication", deletePublishedApplicationOperation],
+  ["applicationPanelWrite", applicationPanelWriteOperation],
+]);
 
 const registrations: readonly PanelServerOperation[] = [
   ...operationOwners.flatMap(owner => owner.operations.map(operation => declaredServerOperation(operation, owner, governanceCompositeReads, specialWrites))),

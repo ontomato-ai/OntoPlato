@@ -23,8 +23,7 @@ import { Router, type RequestHandler } from "express";
 import multer from "multer";
 import { z } from "zod";
 import {
-  APPLICATION_OPEN_PATH, APPLICATION_REGISTRANT_HEADER, applicationEntryResolutionQuerySchema,
-  applicationIconValidationRequestSchema, applicationPanelReferencesRequestSchema,
+  APPLICATION_OPEN_PATH, applicationEntryResolutionQuerySchema,
   chartProjectionLookupResponseSchema, chartProjectionTemplateSchema, METRIC_CHART_COMPONENT,
   isApplicationPanelUse, isFrameConversationEntry, PLATFORM_CONVERSATION_PANEL_ID,
   PROJECTION_REUSE_PANEL_HEADER,
@@ -42,14 +41,10 @@ import { context, wrap } from "../utils/agent-host";
 import { parseRegistration } from "../utils/registration";
 import { getApiKeyFromRequest, getLocaleFromRequest, getTokenFromRequest } from "../../utils/request";
 import { buildAttachmentContentDisposition } from "../utils/http";
-import { platformService } from "../middleware/platform-service";
-import { authenticate } from "../../identity";
 import { readFirstPublicationOptions } from "../../services/product-governance/authorization";
 import {
   readCurrentPanelRecord, readCurrentProjectionRecord, saveCurrentPanel, saveCurrentProjection,
-  validateApplicationPanelReferences,
 } from "../../services/product-panels/current";
-import { readInitialEntryCandidates } from "../../services/governance/policy-access";
 import { HttpError } from "../../utils/errors";
 import { readBundledPanelProjections } from "../../services/product-panels/bundled-projections";
 import { bundledPanelProjectionIds, renderDefinitionJson } from "../../services/product-panels/render-definitions";
@@ -256,28 +251,6 @@ productProjectionsRouter.put("/:id", wrap(async (req, res) => {
   const projection = await saveCurrentProjection(c.owner, c.credentials, id, request, solePanelId);
   res.json({ projection });
 }));
-export const productPanelsInternalRouter = Router();
-productPanelsInternalRouter.use(platformService);
-productPanelsInternalRouter.post("/validate-references",
-  (req, res, next) => req.body?.kind === "icon" ? next() : authenticate(req, res, next),
-  wrap(async (req, res) => {
-    if (req.body?.kind === "icon") {
-      parseRegistration(applicationIconValidationRequestSchema, req.body, "Application icon");
-    } else {
-      const request = parseRegistration(applicationPanelReferencesRequestSchema, req.body, "Application registration");
-      const { owner, credentials } = context(req);
-      if (!owner.userId || owner.userId !== req.header(APPLICATION_REGISTRANT_HEADER) || owner.domainId !== request.domainId)
-        throw new HttpError(403, "Registration credentials must match the authenticated registrant and domain", "APPLICATION_REGISTRANT_MISMATCH");
-      const locale = getLocaleFromRequest(req);
-      await validateApplicationPanelReferences({ ...request, registrant: credentials }, locale);
-      if (request.initialOpenEntries) {
-        res.json(await readInitialEntryCandidates(request.domainId, request.initialOpenEntries, locale));
-        return;
-      }
-    }
-    res.sendStatus(204);
-  }),
-);
 
 export const panelOperationsRouter = Router();
 function parseOperationQueryJson(value: unknown, label: string): unknown {

@@ -341,7 +341,30 @@ function success(operation: BoundOperation, host: PanelOperationHost, context: R
   };
 }
 
-type DeclaredWriteOutcome = Extract<SinglePanelOperationOutcome, { kind: "success" | "refusal" | "failure" }>;
+export type DeclaredWriteOutcome = Extract<SinglePanelOperationOutcome, { kind: "success" | "refusal" | "failure" }>;
+
+export function ownerReceiptOutcome(
+  operation: BoundOperation,
+  host: PanelOperationHost,
+  target: PanelOperationTarget | null,
+  input: Record<string, unknown>,
+  receipt: PanelOwnerReceipt,
+): DeclaredWriteOutcome {
+  if (receipt.kind !== "success") {
+    const acknowledgement = receipt.savedFields && Object.keys(receipt.savedFields).length > 0;
+    const objectTypes = operation.result?.objectTypes;
+    if (acknowledgement && target?.kind === "object" && objectTypes !== undefined) {
+      const affected = {
+        objects: [{ objectType: target.objectType, primaryKey: target.primaryKey }],
+        objectTypes: objectTypes === "affected" ? [target.objectType] : objectTypes,
+      };
+      return { ...receipt, affected };
+    }
+    return receipt;
+  }
+  const outcome = success(operation, host, { target, input, data: receipt.data });
+  return receipt.message === undefined ? outcome : { ...outcome, message: receipt.message };
+}
 
 async function readOwnerReceipt(response: Response, operation: BoundOperation, locale?: string) {
   const unreadable = operation.request!.unreadableRefusal;
@@ -599,11 +622,25 @@ function fixedInputForm(operation: BoundOperation): PanelOperationInputForm {
   };
 }
 
-export interface SpecialWrite {
-  availability: PanelOperationAvailability;
-  inspect(host: PanelOperationHost, calls: readonly PanelOperationCall[]): Promise<PanelOwnerImpact>;
-  execute(host: PanelOperationHost, target: PanelRecordTarget, basis?: RuntimeJsonValue, option?: boolean): Promise<DeclaredWriteOutcome>;
-}
+export type SpecialWrite =
+  | {
+      availability: PanelOperationAvailability;
+      inspect(host: PanelOperationHost, calls: readonly PanelOperationCall[]): Promise<PanelOwnerImpact>;
+      execute(host: PanelOperationHost, target: PanelRecordTarget, basis?: RuntimeJsonValue, option?: boolean): Promise<DeclaredWriteOutcome>;
+    }
+  | {
+      availability?: PanelOperationAvailability;
+      inspect?(host: PanelOperationHost, calls: readonly PanelOperationCall[]): Promise<PanelOwnerImpact>;
+      executeOperation(
+        operation: BoundOperation,
+        host: PanelOperationHost,
+        target: PanelOperationTarget | null,
+        input: Record<string, unknown>,
+        intentId: string,
+        basis?: RuntimeJsonValue,
+        option?: boolean,
+      ): Promise<DeclaredWriteOutcome>;
+    };
 
 export type SpecialRead = (host: PanelOperationHost, id: string, input: RuntimeJsonObject) => Promise<RuntimeJsonObject>;
 
@@ -733,7 +770,9 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
   const execute = async (host: PanelOperationHost, target: PanelOperationTarget | null, input: Record<string, unknown>,
     intentId: string, basis?: RuntimeJsonValue, option?: boolean) => {
     if (special) {
-      const outcome = await special.execute(host, target as PanelRecordTarget, basis, option);
+      const outcome = "executeOperation" in special
+        ? await special.executeOperation(operation, host, target, input, intentId, basis, option)
+        : await special.execute(host, target as PanelRecordTarget, basis, option);
       if (outcome.kind === "success") resultSchema.parse(outcome.data);
       return outcome;
     }
@@ -750,7 +789,7 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
   const write = {
     ...base, inputSchema, resultSchema, effect: "write" as const,
     candidatePreview: operation.candidatePreview,
-    inspectImpact: special ? { handlerRef: `${operation.id}.inspect-impact`, inspect: special.inspect } : declaredImpact(operation),
+    inspectImpact: special?.inspect ? { handlerRef: `${operation.id}.inspect-impact`, inspect: special.inspect } : declaredImpact(operation),
     execute,
   };
   if (operation.kind === "form.save") {
