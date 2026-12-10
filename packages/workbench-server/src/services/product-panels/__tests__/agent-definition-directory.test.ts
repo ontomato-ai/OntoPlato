@@ -508,18 +508,48 @@ it("routes model saves to the three owners with the initiator's credentials", as
   });
 });
 
-it("reads the stored retriever model for an empty selection and refuses other selected fields", async () => {
+it("reads the stored retriever model for an empty selection", async () => {
   const host = operationHost(requester);
   const values = { modelSelection: { modelId: "unsaved-model" }, name: "Unsaved name" };
   await expect(save.execute(host, target(retrievalId), { values, submittedFields: [] }, "intent")).resolves.toEqual({
     kind: "success", data: { modelSelection },
     affected: { objects: [{ objectType: AGENT_DEFINITION, primaryKey: retrievalId }], objectTypes: [AGENT_DEFINITION] },
   });
-  await expect(save.execute(host, target(retrievalId), { values, submittedFields: ["/name"] }, "intent")).resolves.toEqual({
-    kind: "refusal", code: "INVALID_REQUEST", message: "Only the model selection can be changed",
-  });
   expect(retrievalRead).toHaveBeenCalledTimes(1);
   expect(retrievalWrite).not.toHaveBeenCalled();
+});
+
+it.each([
+  {
+    locale: "en", hostLocale: undefined,
+    invalid: "Invalid system agent model selection", selectionOnly: "Only the model selection can be changed",
+  },
+  {
+    locale: "zh-CN", hostLocale: "zh-CN",
+    invalid: "系统智能体的模型选择无效", selectionOnly: "只能修改模型选择",
+  },
+])("uses the request locale for system model save refusals and writes valid selections in $locale", async ({ hostLocale, invalid, selectionOnly }) => {
+  const initiator = { owner, credentials: { ...credentials, locale: hostLocale ? "en" : "zh-CN" } };
+  const executor = { owner, credentials: { token: "executor-token", locale: "en" } };
+  const host = { ...operationHost(initiator, undefined, executor), locale: hostLocale };
+  const selected = target(retrievalId);
+  const values = { modelSelection, name: "Read-only name" };
+  await expect(save.execute(host, selected, { values, submittedFields: ["/name"] }, "intent")).resolves.toEqual({
+    kind: "refusal", code: "INVALID_REQUEST", message: selectionOnly,
+  });
+  await expect(save.execute(host, selected, {
+    values: { modelSelection: { modelId: 42 } }, submittedFields: ["/modelSelection"],
+  }, "intent")).resolves.toEqual({ kind: "refusal", code: "INVALID_REQUEST", message: invalid });
+  expect(fetchOwner).not.toHaveBeenCalled();
+
+  await expect(save.execute(host, selected, { values, submittedFields: ["/modelSelection"] }, "intent")).resolves.toEqual({
+    kind: "success", data: { modelSelection },
+    affected: { objects: [{ objectType: AGENT_DEFINITION, primaryKey: retrievalId }], objectTypes: [AGENT_DEFINITION] },
+  });
+  expect(retrievalWrite).toHaveBeenCalledTimes(1);
+  const [[, request]] = fetchOwner.mock.calls;
+  expect(request).toMatchObject({ method: "PUT", body: JSON.stringify({ modelSelection }) });
+  expect(new Headers(request?.headers).get("tk")).toBe(initiator.credentials.token);
 });
 
 it("removes the transitional types from the platform contract", () => {

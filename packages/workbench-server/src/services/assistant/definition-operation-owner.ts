@@ -40,9 +40,10 @@ function draftInput(input: Record<string, unknown>, target: PanelOperationTarget
   return otherValues;
 }
 
-function parseSystemModelSelection(values: unknown) {
+function parseSystemModelSelection(values: unknown, locale: string | undefined) {
   const parsed = systemFormValues.safeParse(values);
-  if (!parsed.success) throw new HttpError(400, "Invalid system agent model selection", "INVALID_REQUEST");
+  if (!parsed.success)
+    throw new HttpError(400, agentDefinitionOperationText(locale, "panels.agentDefinition.invalidSystemModelSelection"), "INVALID_REQUEST");
   return parsed.data.modelSelection;
 }
 
@@ -125,6 +126,7 @@ const saveId = `${AGENT_DEFINITION}.save`;
 async function saveDefinition(host: PanelOperationHost, target: PanelOperationTarget, input: Record<string, unknown>,
   intentId: string): Promise<PanelOwnerReceipt> {
   const { owner, credentials } = host.executor;
+  const locale = host.locale ?? credentials.locale;
   const { values, submittedFields } = input as z.infer<typeof inputSchema>;
   try {
     if (target.kind === "object") {
@@ -134,15 +136,14 @@ async function saveDefinition(host: PanelOperationHost, target: PanelOperationTa
         if (target.primaryKey !== RETRIEVAL_AGENT_ID)
           await requireAgent(await assistantStore.agent(target.primaryKey, caller.owner), "EDIT", caller.credentials);
         if (submittedFields?.some(path => path !== "/modelSelection"))
-          throw new HttpError(400, "Only the model selection can be changed", "INVALID_REQUEST");
+          throw new HttpError(400, agentDefinitionOperationText(locale, "panels.agentDefinition.systemModelSelectionOnly"), "INVALID_REQUEST");
         const data = submittedFields?.length === 0
           ? { modelSelection: (await source.read()).modelSelection }
-          : await source.save(target.primaryKey, parseSystemModelSelection(values));
+          : await source.save(target.primaryKey, parseSystemModelSelection(values, locale));
         return { kind: "success", data: { value: data, savedId: target.primaryKey } };
       }
     }
     const selection = { credentials: host.initiator.credentials, view: host.skillView! };
-    const locale = host.locale ?? credentials.locale;
     const saved = target.kind === "draft"
       ? await createAgentDefinitionSnapshot(intentId, parseAgentDefinitionForm(values, locale), owner, credentials, selection)
       : await saveAgentDefinitionSnapshot(target.primaryKey,
