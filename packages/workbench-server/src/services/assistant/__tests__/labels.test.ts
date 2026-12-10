@@ -13,7 +13,7 @@ it("localizes shipped preset and system agent names with the requested locale", 
     .toBe("zh-CN:assistant.default.knowledge-governance.name");
   expect(assistantName({ kind: "app-builder", name: "App builder" }, "zh-CN"))
     .toBe("zh-CN:panels.simplePages.defaultBuilderAgentName");
-  expect(assistantName({ kind: "ops-diagnosis", name: "Operations diagnosis" }, "zh-CN"))
+  expect(assistantName({ kind: "ops-diagnosis", name: "Quality diagnosis" }, "zh-CN"))
     .toBe("zh-CN:panels.simplePages.diagnosisAgent");
 });
 

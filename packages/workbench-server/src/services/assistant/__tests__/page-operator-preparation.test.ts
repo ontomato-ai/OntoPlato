@@ -42,7 +42,7 @@ writeSkill(enRoot, "ontoplato-page-operator", "Operate pages", "Page Operator", 
 writeSkill(enRoot, "ontoplato-query", "Query ontology", "Ontology Query", { callbacks: ["retrieval"] });
 writeSkill(enRoot, "ontoplato-knowledge-submit", "Submit knowledge", "Knowledge Submit", { callbacks: ["knowledge-submit"] });
 writeSkill(enRoot, "ontoplato-knowledge-governance", "Govern knowledge", "Knowledge Governance", { callbacks: ["governance"] });
-writeSkill(enRoot, "ontoplato-ops-diagnosis", "Diagnose operations", "Ops Diagnosis", {
+writeSkill(enRoot, "ontoplato-ops-diagnosis", "Diagnose operations", "Quality Diagnosis", {
   callbacks: ["diagnosis-evidence"],
   selectionScope: "system-only",
 });

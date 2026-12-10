@@ -417,7 +417,7 @@ describe("ops-test-run builtin panel, LogTerminal, and ObjectForm.disabled", () 
       rail: "apps" as const,
       category: "admin" as const,
       sort: 30,
-      names: { en: "Operations diagnosis" },
+      names: { en: "Quality diagnosis" },
       descriptions: {},
       icon: "activity",
       entry: { path: "/ops", renderer: "operations" },

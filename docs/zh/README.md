@@ -48,7 +48,7 @@
 | 智能体构建 | Agent Builder | [智能体与技能](capabilities/agents-and-skills.md#配置智能体技能与-mcp) |
 | 应用构建 | App builder | [应用与工作台](capabilities/apps-and-workbench.md#查找应用搭建与-sdk-参考) |
 | 本体管理器 | Ontology manager | [模型与数据](capabilities/model-and-data.md) |
-| 运维诊断 | Operations diagnosis | [智能体与技能](capabilities/agents-and-skills.md#定位一次运行的问题) |
+| 质量诊断 | Quality diagnosis | [智能体与技能](capabilities/agents-and-skills.md#定位一次运行的问题) |
 | 权限管理 | Permissions | [身份与访问](capabilities/identity-and-access.md) |
 | 系统设置 | System settings | [配置 OntoPlato](deployment/configuration.md) |
 | 本体、对象类型、属性、关系类型 | Ontology, object type, attribute, relation type | [模型与数据](capabilities/model-and-data.md) |

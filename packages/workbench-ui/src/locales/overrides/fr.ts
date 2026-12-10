@@ -71,7 +71,7 @@ export default {
     "openInNewTab": "S'ouvre dans un nouvel onglet",
     "pages": "Pages",
     "agentPlatform": "Plateforme d'agents",
-    "operations": "Diagnostic d'exploitation",
+    "operations": "Diagnostic qualité",
     "governance": "Gouvernance des connaissances",
     "objectBrowser": "Navigateur d'objets",
     "ontologyManager": "Gestionnaire d'ontologie",
