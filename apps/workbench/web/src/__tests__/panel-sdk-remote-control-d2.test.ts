@@ -115,7 +115,7 @@ describe("D2 regression suite: unified usePanelOperation, ObjectForm & ObjectLis
           effect: id === "feedback.export" ? "read" : "write",
           batch: false,
           inputSchema: {},
-          target: id === "feedback.export" ? { source: "none" } : { source: "input", input: "target" },
+          target: id === "feedback.export" || id === "autotestCaseSet.create" ? { source: "none" } : { source: "input", input: "target" },
         })),
       }),
     ]));
@@ -214,6 +214,7 @@ describe("D2 regression suite: unified usePanelOperation, ObjectForm & ObjectLis
             },
           });
         }
+        if (member === "caseSetAccess") return Response.json({ status: "empty" });
         return Response.json({ status: "ready", value: [] });
       }
       if (request.path === "/api/panel-operations/read") {

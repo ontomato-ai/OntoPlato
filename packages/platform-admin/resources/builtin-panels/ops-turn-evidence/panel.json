@@ -28,6 +28,12 @@
           "type": "string"
         },
         "deepLink": true
+      },
+      "addCaseSet": {
+        "type": {
+          "kind": "object",
+          "objectType": "platform:AutotestCaseSet"
+        }
       }
     },
     "members": {
@@ -339,6 +345,62 @@
         "name": "Artifact file viewer",
         "description": "Renders the selected artifact file automatically as Markdown, JSON/code, CSV/TSV table, or plain text.",
         "id": "builtin-product-9d3e5b21-4c7a-4e8f-b120-7a9c3e5f1017"
+      },
+      "caseSetAccess": {
+        "component": "PanelData",
+        "type": "platform:AutotestCaseSet",
+        "data": {
+          "access": "writeAccess"
+        },
+        "name": "Test case set write access",
+        "description": "Not drawn; whether the reader may create and edit test case sets, which decides whether the add-to-test-cases entry and its new-set choice show.",
+        "id": "builtin-product-31908a7e-0492-4e0c-9d6f-1885f00628f2"
+      },
+      "caseSetPicker": {
+        "component": "ReferencePicker",
+        "type": "platform:AutotestCaseSet",
+        "data": {
+          "rows": "list"
+        },
+        "state": {
+          "selected": "addCaseSet"
+        },
+        "config": {
+          "placeholderKey": "addCase.pickCaseSet",
+          "size": "default"
+        },
+        "name": "Add to test cases · case set picker",
+        "description": "Chooses the existing test case set the question is added to.",
+        "id": "builtin-product-4a154a06-5fc3-4f78-8d7a-f5cef92551b4"
+      },
+      "caseSetSize": {
+        "component": "TypedValue",
+        "target": "addCaseSet",
+        "data": {
+          "record": "record"
+        },
+        "config": {
+          "field": "caseCountText"
+        },
+        "name": "Add to test cases · case count",
+        "description": "Shows how many cases the chosen set holds; its count places the new case after the last one.",
+        "id": "builtin-product-30445fdb-6f68-4b11-8e06-a207bd92cefd"
+      },
+      "createCaseSet": {
+        "component": "PanelData",
+        "type": "platform:AutotestCaseSet",
+        "operation": "autotestCaseSet.create",
+        "name": "Add to test cases · create case set",
+        "description": "Creates the new empty test case set the question is added to.",
+        "id": "builtin-product-bd298b0e-bf31-4adf-80a0-283fd59f9c46"
+      },
+      "appendCase": {
+        "component": "PanelData",
+        "target": "addCaseSet",
+        "operation": "platform:AutotestCaseSet.save",
+        "name": "Add to test cases · append case",
+        "description": "Saves only the slot after the chosen set's last case, so the cases already in the set stay as they are.",
+        "id": "builtin-product-322ea689-5df1-4c5c-836e-db31a85295fe"
       }
     }
   },
@@ -370,7 +432,25 @@
         "panel.filesTitle": "Artifact files",
         "panel.filesEmpty": "No artifact files",
         "panel.filesNoMatch": "No matching artifact files",
-        "panel.fileSelectHint": "Select an artifact file on the left to inspect"
+        "panel.fileSelectHint": "Select an artifact file on the left to inspect",
+        "addCase.open": "Add to test cases",
+        "addCase.title": "Add this question to a test case set",
+        "addCase.caseSet": "Test case set",
+        "addCase.existing": "Existing set",
+        "addCase.new": "New set",
+        "addCase.pickCaseSet": "Select a test case set",
+        "addCase.newName": "Name of the new set",
+        "addCase.question": "Question",
+        "addCase.judgment": "Judgment criteria",
+        "addCase.judgmentHint": "Required. Describe what a correct answer must contain; automated tests judge each run by it.",
+        "addCase.expectedAnswer": "Expected answer (optional)",
+        "addCase.expectedLogic": "Expected logic (optional)",
+        "addCase.cancel": "Cancel",
+        "addCase.save": "Add",
+        "addCase.saved": "Added to “{name}”.",
+        "addCase.openCaseSet": "Open test case set",
+        "addCase.close": "Close",
+        "addCase.failed": "The question could not be added."
       },
       "zh-CN": {
         "panel.title": "Turn 取证",
@@ -398,7 +478,25 @@
         "panel.filesTitle": "产物文件",
         "panel.filesEmpty": "暂无产物文件",
         "panel.filesNoMatch": "没有匹配的产物文件",
-        "panel.fileSelectHint": "从左侧文件树选择产物文件查看内容"
+        "panel.fileSelectHint": "从左侧文件树选择产物文件查看内容",
+        "addCase.open": "加入用例",
+        "addCase.title": "把这道题加入测试用例集",
+        "addCase.caseSet": "用例集",
+        "addCase.existing": "已有用例集",
+        "addCase.new": "新建用例集",
+        "addCase.pickCaseSet": "选择用例集",
+        "addCase.newName": "新用例集名称",
+        "addCase.question": "问题",
+        "addCase.judgment": "判定标准",
+        "addCase.judgmentHint": "必填。写清正确回答应满足什么，自动测试按它判定每次运行的对错。",
+        "addCase.expectedAnswer": "期望答案（可选）",
+        "addCase.expectedLogic": "期望逻辑（可选）",
+        "addCase.cancel": "取消",
+        "addCase.save": "加入",
+        "addCase.saved": "已加入「{name}」。",
+        "addCase.openCaseSet": "打开用例集",
+        "addCase.close": "关闭",
+        "addCase.failed": "未能加入这道题。"
       },
       "zh-TW": {
         "panel.title": "Turn 取證",
@@ -426,7 +524,25 @@
         "panel.filesTitle": "產物檔案",
         "panel.filesEmpty": "尚無產物檔案",
         "panel.filesNoMatch": "沒有符合的產物檔案",
-        "panel.fileSelectHint": "從左側檔案樹選擇產物檔案檢視內容"
+        "panel.fileSelectHint": "從左側檔案樹選擇產物檔案檢視內容",
+        "addCase.open": "加入測試案例",
+        "addCase.title": "將這道題加入測試案例集",
+        "addCase.caseSet": "案例集",
+        "addCase.existing": "既有案例集",
+        "addCase.new": "新增案例集",
+        "addCase.pickCaseSet": "選擇案例集",
+        "addCase.newName": "新案例集名稱",
+        "addCase.question": "問題",
+        "addCase.judgment": "判定標準",
+        "addCase.judgmentHint": "必填。寫清楚正確回答應滿足什麼，自動測試依此判定每次執行的對錯。",
+        "addCase.expectedAnswer": "預期答案（選填）",
+        "addCase.expectedLogic": "預期邏輯（選填）",
+        "addCase.cancel": "取消",
+        "addCase.save": "加入",
+        "addCase.saved": "已加入「{name}」。",
+        "addCase.openCaseSet": "開啟案例集",
+        "addCase.close": "關閉",
+        "addCase.failed": "無法加入這道題。"
       },
       "ja": {
         "panel.title": "Turn エビデンス",
@@ -454,7 +570,25 @@
         "panel.filesTitle": "アーティファクトファイル",
         "panel.filesEmpty": "アーティファクトファイルがありません",
         "panel.filesNoMatch": "一致するファイルがありません",
-        "panel.fileSelectHint": "左側のツリーからファイルを選択して内容を確認してください"
+        "panel.fileSelectHint": "左側のツリーからファイルを選択して内容を確認してください",
+        "addCase.open": "テストケースに追加",
+        "addCase.title": "この質問をテストケースセットに追加",
+        "addCase.caseSet": "テストケースセット",
+        "addCase.existing": "既存のセット",
+        "addCase.new": "新しいセット",
+        "addCase.pickCaseSet": "テストケースセットを選択",
+        "addCase.newName": "新しいセットの名前",
+        "addCase.question": "質問",
+        "addCase.judgment": "判定基準",
+        "addCase.judgmentHint": "必須。正しい回答が満たすべき内容を書いてください。自動テストはこれで各実行の正誤を判定します。",
+        "addCase.expectedAnswer": "期待される回答（任意）",
+        "addCase.expectedLogic": "期待されるロジック（任意）",
+        "addCase.cancel": "キャンセル",
+        "addCase.save": "追加",
+        "addCase.saved": "「{name}」に追加しました。",
+        "addCase.openCaseSet": "テストケースセットを開く",
+        "addCase.close": "閉じる",
+        "addCase.failed": "質問を追加できませんでした。"
       },
       "de": {
         "panel.title": "Turn-Nachweise",
@@ -482,7 +616,25 @@
         "panel.filesTitle": "Artefaktdateien",
         "panel.filesEmpty": "Keine Artefaktdateien",
         "panel.filesNoMatch": "Keine passenden Artefaktdateien",
-        "panel.fileSelectHint": "Wählen Sie links eine Artefaktdatei zum Anzeigen aus"
+        "panel.fileSelectHint": "Wählen Sie links eine Artefaktdatei zum Anzeigen aus",
+        "addCase.open": "Zu Testfällen hinzufügen",
+        "addCase.title": "Diese Frage einem Testfallsatz hinzufügen",
+        "addCase.caseSet": "Testfallsatz",
+        "addCase.existing": "Vorhandener Satz",
+        "addCase.new": "Neuer Satz",
+        "addCase.pickCaseSet": "Testfallsatz auswählen",
+        "addCase.newName": "Name des neuen Satzes",
+        "addCase.question": "Frage",
+        "addCase.judgment": "Bewertungskriterien",
+        "addCase.judgmentHint": "Pflichtfeld. Beschreiben Sie, was eine richtige Antwort enthalten muss; automatisierte Tests bewerten jeden Lauf danach.",
+        "addCase.expectedAnswer": "Erwartete Antwort (optional)",
+        "addCase.expectedLogic": "Erwartete Logik (optional)",
+        "addCase.cancel": "Abbrechen",
+        "addCase.save": "Hinzufügen",
+        "addCase.saved": "Zu „{name}“ hinzugefügt.",
+        "addCase.openCaseSet": "Testfallsatz öffnen",
+        "addCase.close": "Schließen",
+        "addCase.failed": "Die Frage konnte nicht hinzugefügt werden."
       },
       "fr": {
         "panel.title": "Preuves de Turn",
@@ -510,7 +662,25 @@
         "panel.filesTitle": "Fichiers d'artefacts",
         "panel.filesEmpty": "Aucun fichier d'artefact",
         "panel.filesNoMatch": "Aucun fichier correspondant",
-        "panel.fileSelectHint": "Sélectionnez un fichier d'artefact à gauche pour l'inspecter"
+        "panel.fileSelectHint": "Sélectionnez un fichier d'artefact à gauche pour l'inspecter",
+        "addCase.open": "Ajouter aux cas de test",
+        "addCase.title": "Ajouter cette question à un jeu de cas de test",
+        "addCase.caseSet": "Jeu de cas de test",
+        "addCase.existing": "Jeu existant",
+        "addCase.new": "Nouveau jeu",
+        "addCase.pickCaseSet": "Sélectionnez un jeu de cas de test",
+        "addCase.newName": "Nom du nouveau jeu",
+        "addCase.question": "Question",
+        "addCase.judgment": "Critères d'évaluation",
+        "addCase.judgmentHint": "Obligatoire. Décrivez ce qu'une réponse correcte doit contenir ; les tests automatisés jugent chaque exécution selon ces critères.",
+        "addCase.expectedAnswer": "Réponse attendue (facultatif)",
+        "addCase.expectedLogic": "Logique attendue (facultatif)",
+        "addCase.cancel": "Annuler",
+        "addCase.save": "Ajouter",
+        "addCase.saved": "Ajoutée à « {name} ».",
+        "addCase.openCaseSet": "Ouvrir le jeu de cas de test",
+        "addCase.close": "Fermer",
+        "addCase.failed": "La question n'a pas pu être ajoutée."
       },
       "it": {
         "panel.title": "Evidenze Turn",
@@ -538,7 +708,25 @@
         "panel.filesTitle": "File artefatti",
         "panel.filesEmpty": "Nessun file artefatto",
         "panel.filesNoMatch": "Nessun file corrispondente",
-        "panel.fileSelectHint": "Seleziona un file artefatto a sinistra per visualizzarlo"
+        "panel.fileSelectHint": "Seleziona un file artefatto a sinistra per visualizzarlo",
+        "addCase.open": "Aggiungi ai casi di test",
+        "addCase.title": "Aggiungi questa domanda a un set di casi di test",
+        "addCase.caseSet": "Set di casi di test",
+        "addCase.existing": "Set esistente",
+        "addCase.new": "Nuovo set",
+        "addCase.pickCaseSet": "Seleziona un set di casi di test",
+        "addCase.newName": "Nome del nuovo set",
+        "addCase.question": "Domanda",
+        "addCase.judgment": "Criteri di valutazione",
+        "addCase.judgmentHint": "Obbligatorio. Descrivi cosa deve contenere una risposta corretta; i test automatici valutano ogni esecuzione in base a questo.",
+        "addCase.expectedAnswer": "Risposta attesa (facoltativa)",
+        "addCase.expectedLogic": "Logica attesa (facoltativa)",
+        "addCase.cancel": "Annulla",
+        "addCase.save": "Aggiungi",
+        "addCase.saved": "Aggiunta a «{name}».",
+        "addCase.openCaseSet": "Apri il set di casi di test",
+        "addCase.close": "Chiudi",
+        "addCase.failed": "Impossibile aggiungere la domanda."
       },
       "ar": {
         "panel.title": "أدلة Turn",
@@ -566,7 +754,25 @@
         "panel.filesTitle": "ملفات المخرجات",
         "panel.filesEmpty": "لا توجد ملفات مخرجات",
         "panel.filesNoMatch": "لا توجد ملفات مطابقة",
-        "panel.fileSelectHint": "اختر ملف مخرجات من الشجرة لعرض محتواه"
+        "panel.fileSelectHint": "اختر ملف مخرجات من الشجرة لعرض محتواه",
+        "addCase.open": "إضافة إلى حالات الاختبار",
+        "addCase.title": "إضافة هذا السؤال إلى مجموعة حالات اختبار",
+        "addCase.caseSet": "مجموعة حالات الاختبار",
+        "addCase.existing": "مجموعة موجودة",
+        "addCase.new": "مجموعة جديدة",
+        "addCase.pickCaseSet": "اختر مجموعة حالات اختبار",
+        "addCase.newName": "اسم المجموعة الجديدة",
+        "addCase.question": "السؤال",
+        "addCase.judgment": "معيار التقييم",
+        "addCase.judgmentHint": "مطلوب. صف ما يجب أن تتضمنه الإجابة الصحيحة؛ تحكم الاختبارات التلقائية على كل تشغيل وفقًا له.",
+        "addCase.expectedAnswer": "الإجابة المتوقعة (اختياري)",
+        "addCase.expectedLogic": "المنطق المتوقع (اختياري)",
+        "addCase.cancel": "إلغاء",
+        "addCase.save": "إضافة",
+        "addCase.saved": "تمت الإضافة إلى «{name}».",
+        "addCase.openCaseSet": "فتح مجموعة حالات الاختبار",
+        "addCase.close": "إغلاق",
+        "addCase.failed": "تعذّرت إضافة السؤال."
       }
     }
   }

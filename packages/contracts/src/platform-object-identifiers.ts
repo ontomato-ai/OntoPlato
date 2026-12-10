@@ -106,6 +106,7 @@ export const DELETE_SKILL = "skills.delete";
 export const IMPORT_SKILL = "skills.import";
 export const EXPORT_SKILL = "skills.export";
 export const EXPORT_FEEDBACK = "feedback.export";
+export const DIAGNOSE_FEEDBACK = "feedback.diagnose";
 export const BUILD_TURN_EVIDENCE = "turnEvidence.build";
 export const REFRESH_TURN_EVIDENCE = "turnEvidence.refresh";
 export const KEEP_TURN_EVIDENCE = "turnEvidence.keep";

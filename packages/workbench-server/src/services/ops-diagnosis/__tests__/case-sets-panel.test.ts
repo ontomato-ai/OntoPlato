@@ -17,6 +17,7 @@ import {
   type PanelOperationHost,
   type PanelWriteServerOperation,
 } from "../../product-panels/server-operations";
+import { ready, refusalsOf } from "../../product-panels/__tests__/availability-fixture";
 import { createRegisteredAutotestCaseSetReadAdapter } from "../case-sets-panel";
 
 
@@ -364,6 +365,48 @@ describe("AutotestCaseSet panel reads and operations", () => {
       "intent-5",
     );
     expect(crossDomain.kind).toBe("refusal");
+  });
+
+  it("appends a submitted case after the last one and keeps every case already in the set", async () => {
+    const host = makeHost("domain-a");
+    const created = await globalWrite(CREATE_AUTOTEST_CASE_SET).execute(host, null, { name: "Regression" }, "intent-create");
+    const id = (created as Extract<typeof created, { kind: "success" }>).created!.primaryKey;
+    const target = { kind: "object" as const, objectType: AUTOTEST_CASE_SET, primaryKey: id };
+    const saveOp = objectWrite(`${AUTOTEST_CASE_SET}.save`);
+    const existing = [
+      { caseId: "c1", question: "How many users?", judgment: "Exactly 10" },
+      { caseId: "c2", question: "Total revenue?", judgment: "Within 1%" },
+    ];
+    await saveOp.execute(host, target, { values: { name: "Regression", cases: existing } }, "intent-existing");
+
+    const added = { caseId: "case-1a2b3c4d", question: "Which region grew most?", judgment: "Names the region", expectedAnswer: "", expectedLogic: "" };
+    const appended = await saveOp.execute(host, target, {
+      values: { cases: [null, null, added] },
+      submittedFields: ["/cases/2"],
+    }, "intent-append");
+
+    expect(appended).toMatchObject({ kind: "success", data: { id, name: "Regression", caseCount: 3 } });
+    expect(getCaseSet(id, "domain-a")!.cases).toEqual([
+      ...existing,
+      { caseId: "case-1a2b3c4d", question: "Which region grew most?", judgment: "Names the region" },
+    ]);
+  });
+
+  it("admits creating and editing case sets by the reader's own create and change rights", async () => {
+    const target = { kind: "object" as const, objectType: AUTOTEST_CASE_SET, primaryKey: "set-1" };
+    const writeAccess = { call: { type: AUTOTEST_CASE_SET, name: "writeAccess", parameters: {} } };
+    const refusal = async (operation: string, rights: { create: boolean; change: boolean }) => {
+      const op = panelServerOperation(operation)!;
+      const { refusals: [refused], reads } = await refusalsOf(op, [operation === CREATE_AUTOTEST_CASE_SET ? null : target], () => ready(rights));
+      expect(reads).toEqual([writeAccess]);
+      return refused;
+    };
+    expect(await refusal(CREATE_AUTOTEST_CASE_SET, { create: true, change: false })).toBeUndefined();
+    expect(await refusal(CREATE_AUTOTEST_CASE_SET, { create: false, change: true }))
+      .toEqual({ reason: "You do not have permission to create test case sets." });
+    expect(await refusal(`${AUTOTEST_CASE_SET}.save`, { create: false, change: true })).toBeUndefined();
+    expect(await refusal(`${AUTOTEST_CASE_SET}.save`, { create: true, change: false }))
+      .toEqual({ reason: "You do not have permission to edit test case sets." });
   });
 
   it("inspects delete impact and deletes owned case sets while blocking cross-domain deletes", async () => {

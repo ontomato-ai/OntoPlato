@@ -1,4 +1,11 @@
-import { localReadRegistration, managedRegisteredOpsRead, type RegisteredDataReadRegistration } from "../product-panels/registered-data-read";
+import {
+  defaultRegisteredJavaCall,
+  localReadRegistration,
+  managedRegisteredOpsRead,
+  ownerReadRegistration,
+  readyPayload,
+  type RegisteredDataReadRegistration,
+} from "../product-panels/registered-data-read";
 import { workbenchManagement, type WorkbenchManagementOperation } from "@ontomato/contracts/workbench-management";
 import { assertManagement } from "../../identity/management";
 import { z } from "zod";
@@ -37,6 +44,8 @@ import { cachedZodToRuntimeJsonSchema } from "../../utils/zod-json-schema";
 import type { ProductOwner } from "../product-governance/service-authentication";
 import type {
   PanelImpactInspector,
+  PanelOperationAvailability,
+  PanelOperationFactsRead,
   PanelOperationHost,
   PanelOperationTarget,
   PanelRecordTarget,
@@ -445,6 +454,22 @@ export function createRegisteredAutotestCaseSetReadAdapter(owner: ProductOwner, 
   });
 }
 
+const caseSetWriteAccessSchema = z.object({ create: z.boolean(), change: z.boolean() }).strict();
+type CaseSetWriteAccess = z.infer<typeof caseSetWriteAccessSchema>;
+
+/** The reader's rights to create and to edit case sets, as the authorization owner decides them. */
+const caseSetWriteAccess: PanelOperationFactsRead<CaseSetWriteAccess> = {
+  reads: [{ call: { type: AUTOTEST_CASE_SET, name: "writeAccess", parameters: {} } }],
+  facts: ([result]) => caseSetWriteAccessSchema.parse(readyPayload(result!).payload),
+};
+
+function caseSetWriteAvailability(right: keyof CaseSetWriteAccess, reasonKey: string): PanelOperationAvailability<CaseSetWriteAccess> {
+  return {
+    shared: caseSetWriteAccess,
+    refuse: ({ shared, locale }) => shared[right] ? undefined : { reason: tForLocale(locale, reasonKey) },
+  };
+}
+
 function refusalFromError(error: unknown, fallbackCode: string, fallbackMessage: string): SinglePanelOperationOutcome {
   if (error instanceof HttpError && error.status < 500) {
     return {
@@ -500,6 +525,7 @@ export const autotestCaseSetServerOperations = [
     targetSchema: z.null(),
     inputSchema: createCaseSetInputSchema,
     resultSchema: createCaseSetResultSchema,
+    availability: caseSetWriteAvailability("create", "panels.ops.caseSets.errors.createForbidden"),
     describeLocalInputSchema(locale) {
       return {
         type: "object",
@@ -648,6 +674,7 @@ export const autotestCaseSetServerOperations = [
     targetSchema: caseSetTargetSchema,
     inputSchema: saveCaseSetInputSchema,
     resultSchema: saveCaseSetResultSchema,
+    availability: caseSetWriteAvailability("change", "panels.ops.caseSets.errors.changeForbidden"),
     draftInput: (input) => saveCaseSetInputSchema.parse(input).values,
     async execute(
       host: PanelOperationHost,
@@ -769,4 +796,14 @@ export const autotestCaseSetDataReadRegistrations: RegisteredDataReadRegistratio
   localReadRegistration(AUTOTEST_CASE_SET, "form",
     managedRegisteredOpsRead(createRegisteredAutotestCaseSetReadAdapter, (reads, key, params) =>
       reads.form(key, params as NonNullable<Parameters<typeof reads.form>[1]>))),
+  ownerReadRegistration(AUTOTEST_CASE_SET, "writeAccess", context => ({
+    call: defaultRegisteredJavaCall(context),
+    present: async (payload): Promise<PanelRecord> => ({
+      className: AUTOTEST_CASE_SET,
+      primaryKey: "writeAccess",
+      label: "",
+      fields: {},
+      outputs: caseSetWriteAccessSchema.parse(payload),
+    }),
+  })),
 ];

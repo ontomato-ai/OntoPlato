@@ -190,7 +190,7 @@ function feedbackRecordReadRegistration(method: "query" | "record"): RegisteredD
           }
           const found = page.records[0];
           if (!found) throw new HttpError(404, "Feedback record not found", "NOT_FOUND");
-          return feedbackRow(found, feedbackFieldLabels(locale));
+          return { ...feedbackRow(found, feedbackFieldLabels(locale)), outputs: { userInput: found.userInput ?? "" } };
         },
       };
     },

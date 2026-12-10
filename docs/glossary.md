@@ -95,6 +95,7 @@ Source: `packages/data-engine-core/src/main/resources/applications/ontology.json
 | DSL 执行 | DSL execution | `workbench-server` (`builtins.ts`) | Direct DSL query diagnostics tool. |
 | 运维知识 | Operations knowledge | `workbench-server` (`builtins.ts`) | Diagnostics knowledge entries. |
 | 用户反馈 | User feedback | `workbench-server` (`builtins.ts`) | Collected conversation feedback entries. |
+| 加入用例 | Add to test cases | `platform-admin` (`builtin-panels/feedback/panel.json`, `builtin-panels/ops-turn-evidence/panel.json`: `addCase.open`) | Entry on a user feedback record or Turn evidence detail that appends the question to a test case set. |
 
 ## 4. Preset and System Agents
 

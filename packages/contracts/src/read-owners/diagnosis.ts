@@ -1,7 +1,7 @@
 import { sdkGenericPanelReadResultShapes as sdkResults } from "../panel-operations";
 import {
   AUTOTEST_CASE_ARTIFACT, AUTOTEST_CASE_SET, AUTOTEST_RUN, BUILD_TURN_EVIDENCE, CREATE_AUTOTEST_CASE_SET,
-  DELETE_AUTOTEST_CASE_SET, DELETE_AUTOTEST_RUN, DELETE_TURN_EVIDENCE, DOWNLOAD_AUTOTEST_CASE_ARTIFACT,
+  DELETE_AUTOTEST_CASE_SET, DIAGNOSE_FEEDBACK, DELETE_AUTOTEST_RUN, DELETE_TURN_EVIDENCE, DOWNLOAD_AUTOTEST_CASE_ARTIFACT,
   DOWNLOAD_AUTOTEST_RUN, DOWNLOAD_TURN_EVIDENCE, DSL_QUERY, EXECUTE_DSL_QUERY, EXPORT_FEEDBACK,
   FEEDBACK_RECORD, IMPORT_AUTOTEST_CASE_SET, KEEP_AUTOTEST_RUN, KEEP_TURN_EVIDENCE, OPS_KNOWLEDGE,
   SERVICE_LOG, START_AUTOTEST_RUN, STOP_AUTOTEST_RUN,
@@ -25,9 +25,12 @@ export const feedbackRecordTypes: Readonly<Record<string, OwnerObjectDeclaration
         params: { by: "feedbackCountField", search: "keyword", sourceType: "feedbackSourceType", rating: "feedbackRating" },
         requiredParams: ["by"], result: sdkResults.panelGroupCounts,
       },
-      record: { source: "object", parameterMode: "fixed", params: {}, result: sdkResults.panelRecord },
+      record: {
+        source: "object", parameterMode: "fixed", params: {}, result: sdkResults.panelRecord,
+        outputs: { userInput: { kind: "scalar", type: "string" } },
+      },
     },
-    operations: [EXPORT_FEEDBACK],
+    operations: [EXPORT_FEEDBACK, DIAGNOSE_FEEDBACK],
   },
 };
 
@@ -59,6 +62,7 @@ export const diagnosisTypes: Readonly<Record<string, OwnerObjectDeclaration>> = 
           status: { kind: "scalar", type: "string" },
           kept: { kind: "scalar", type: "boolean" },
           hasEvidence: { kind: "scalar", type: "boolean" },
+          question: { kind: "scalar", type: "string" },
         },
       },
       evidenceRuns: { source: "object", parameterMode: "fixed", params: {}, result: sdkResults.panelRecordList },
@@ -91,6 +95,14 @@ export const diagnosisTypes: Readonly<Record<string, OwnerObjectDeclaration>> = 
         source: "object", parameterMode: "fixed",
         params: { ...definitionFormParams, editMode: "autotestCaseEditMode" },
         result: sdkResults.panelFormDescription,
+      },
+      // Whether the reader may create case sets and edit them, as pages decide which write entries to show.
+      writeAccess: {
+        source: "type", parameterMode: "fixed", params: {}, result: sdkResults.panelRecord,
+        outputs: {
+          create: { kind: "scalar", type: "boolean" },
+          change: { kind: "scalar", type: "boolean" },
+        },
       },
     },
     operations: [

@@ -160,6 +160,15 @@ final class WorkbenchManagementOperations implements ManagementOperations.Contri
     }
 
     @Bean
+    WorkbenchPanelRead autotestCaseSetWriteAccess(AuthorizationService authorization) {
+        var create = new AuthorizationService.Management(operations.get("opsCaseSetsCreate").id());
+        var change = new AuthorizationService.Management(operations.get("opsCaseSetsChange").id());
+        return new WorkbenchPanelRead("platform:AutotestCaseSet", "writeAccess", (subject, parameters) -> Map.of(
+            "create", authorization.decide(subject, create).allowed(),
+            "change", authorization.decide(subject, change).allowed()));
+    }
+
+    @Bean
     WorkbenchPanelRead autotestRunList(ManagementRequestAccess management) {
         return managementRead("platform:AutotestRun", "list", "opsRunsRead", management);
     }
