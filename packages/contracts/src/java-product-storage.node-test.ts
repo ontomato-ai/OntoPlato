@@ -8,6 +8,8 @@ import {
   productStorageDeleteResponseSchema,
   productStorageGetRequestSchema,
   productStorageGetResponseSchema,
+  productStorageInitializePresetAgentsRequestSchema,
+  productStorageInitializePresetAgentsResponseSchema,
   productStorageListRequestSchema,
   productStorageListResponseSchema,
   productStorageMigrateRequestSchema,
@@ -47,6 +49,7 @@ const sampleUsedBy = {
   projections: [{ domainId: "univ_demo", id: "proj-1", name: "Orders", builtin: false }],
   objectDetails: [{ domainId: "univ_demo", className: "Order" }],
   components: [{ domainId: "univ_demo", id: "domain-component:card", name: "Card" }],
+  agents: [{ domainId: "univ_demo", id: "agent-1", name: "Analyst" }],
 };
 
 test("java-product-storage exposes the canonical internal endpoint paths", () => {
@@ -60,6 +63,7 @@ test("java-product-storage exposes the canonical internal endpoint paths", () =>
     usedBy: "/internal/product-storage/references/used-by",
     migrate: "/internal/product-storage/migrate",
     productGraph: "/internal/product-storage/product-graph",
+    initializePresetAgents: "/internal/product-storage/initialize-preset-agents",
   });
 });
 
@@ -128,6 +132,7 @@ test("validates upsert, batch-upsert, delete, used-by, and conflict error contra
     enforceUserAuthorization: true,
   };
   assert.deepEqual(productStorageUpsertRequestSchema.parse(upsertReq), upsertReq);
+  assert.equal(productStorageUpsertRequestSchema.safeParse({ ...upsertReq, ownerId: null }).success, true);
   assert.equal(productStorageUpsertRequestSchema.safeParse({ ...upsertReq, expectedRevision: null }).success, true);
   assert.equal(productStorageUpsertRequestSchema.safeParse({ ...upsertReq, expectedRevision: -1 }).success, false);
   assert.deepEqual(
@@ -253,4 +258,12 @@ test("validates migrate and product-graph request/response contracts", () => {
     metrics: { "metric-1": "Revenue" },
   };
   assert.deepEqual(productStorageProductGraphResponseSchema.parse(graphRes), graphRes);
+
+  assert.deepEqual(productStorageInitializePresetAgentsRequestSchema.parse({ domainIds: ["univ_demo"] }), {
+    domainIds: ["univ_demo"],
+  });
+  assert.deepEqual(
+    productStorageInitializePresetAgentsResponseSchema.parse({ domainsProcessed: 1, insertedCount: 5, updatedCount: 0 }),
+    { domainsProcessed: 1, insertedCount: 5, updatedCount: 0 },
+  );
 });

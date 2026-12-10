@@ -4,6 +4,7 @@ import {
   productStorageBatchUpsertRequestSchema,
   productStorageDeleteRequestSchema,
   productStorageGetRequestSchema,
+  productStorageInitializePresetAgentsRequestSchema,
   productStorageListRequestSchema,
   productStorageMigrateRequestSchema,
   productStorageProductGraphRequestSchema,
@@ -19,7 +20,9 @@ import {
   type StoredProductRevision,
 } from "@ontomato/contracts/java-product-storage";
 import {
+  extractAgentReferenceEdges,
   extractDomainComponentReferenceEdges,
+  extractDomainSkillReferenceEdges,
   extractObjectDetailReferenceEdges,
   extractPanelReferenceEdges,
   extractProjectionReferenceEdges,
@@ -36,7 +39,7 @@ export interface SeedStoredProductInput {
   domainId: string;
   kind: GovernedProductKind;
   id: string;
-  ownerId?: string;
+  ownerId?: string | null;
   name?: string;
   status?: string;
   revision?: number;
@@ -82,6 +85,8 @@ function extractStoredReferences(
   definition: Record<string, unknown>,
 ): ProductReferenceEdge[] {
   if (kind === "COMPONENT") return extractDomainComponentReferenceEdges(definition);
+  if (kind === "AGENT") return extractAgentReferenceEdges(definition);
+  if (kind === "SKILL") return extractDomainSkillReferenceEdges(definition);
   if (kind === "OBJECT_DETAIL") {
     const panelId = typeof definition.panelId === "string" ? definition.panelId : "";
     return extractObjectDetailReferenceEdges(id, panelId);
@@ -122,7 +127,8 @@ function isUsedByNonEmpty(usedBy: ProductStorageUsedBy): boolean {
     || usedBy.panels.length > 0
     || usedBy.projections.length > 0
     || usedBy.objectDetails.length > 0
-    || usedBy.components.length > 0;
+    || usedBy.components.length > 0
+    || usedBy.agents.length > 0;
 }
 
 /**
@@ -159,6 +165,7 @@ export function createFakeJavaProductStorage(initialOptions: FakeJavaProductStor
     const projections: ProductStorageUsedBy["projections"] = [];
     const objectDetails: ProductStorageUsedBy["objectDetails"] = [];
     const components: ProductStorageUsedBy["components"] = [];
+    const agents: ProductStorageUsedBy["agents"] = [];
 
     for (const record of records.values()) {
       if (!allDomains && domainId !== null && record.domainId !== domainId) continue;
@@ -182,6 +189,8 @@ export function createFakeJavaProductStorage(initialOptions: FakeJavaProductStor
         objectDetails.push({ domainId: record.domainId, className: record.id });
       } else if (record.kind === "COMPONENT") {
         components.push({ domainId: record.domainId, id: record.id, name: record.name });
+      } else if (record.kind === "AGENT") {
+        agents.push({ domainId: record.domainId, id: record.id, name: record.name });
       }
     }
 
@@ -192,6 +201,7 @@ export function createFakeJavaProductStorage(initialOptions: FakeJavaProductStor
       projections: projections.sort((a, b) => (a.domainId ?? "").localeCompare(b.domainId ?? "") || a.id.localeCompare(b.id)),
       objectDetails: objectDetails.sort((a, b) => a.domainId.localeCompare(b.domainId) || a.className.localeCompare(b.className)),
       components: components.sort((a, b) => a.domainId.localeCompare(b.domainId) || a.id.localeCompare(b.id)),
+      agents: agents.sort((a, b) => a.domainId.localeCompare(b.domainId) || a.id.localeCompare(b.id)),
     };
   }
 
@@ -211,7 +221,7 @@ export function createFakeJavaProductStorage(initialOptions: FakeJavaProductStor
       domainId: input.domainId,
       kind: input.kind,
       id: input.id,
-      ownerId: input.ownerId ?? "owner",
+      ownerId: input.ownerId === undefined ? "owner" : input.ownerId,
       name: input.name ?? deriveName(definition),
       status: input.status ?? "PUBLISHED",
       revision: input.revision ?? 1,
@@ -369,7 +379,7 @@ export function createFakeJavaProductStorage(initialOptions: FakeJavaProductStor
         if (record.kind !== kind) return false;
         if (!allDomains && domainId && record.domainId !== domainId) return false;
         if (idSet && !idSet.has(record.id)) return false;
-        if (ownerSet && !ownerSet.has(record.ownerId)) return false;
+        if (ownerSet && (record.ownerId === null || !ownerSet.has(record.ownerId))) return false;
         if (status && record.status !== status) return false;
         if (targetFilter && targetIdSet) {
           const refs = record.references ?? [];
@@ -658,6 +668,17 @@ export function createFakeJavaProductStorage(initialOptions: FakeJavaProductStor
         actions: {},
         metrics: {},
       });
+    });
+
+    // 10. POST /internal/product-storage/initialize-preset-agents
+    app.post(prefix + JAVA_PRODUCT_STORAGE_PATHS.initializePresetAgents, checkToken, (req, res) => {
+      const parsed = productStorageInitializePresetAgentsRequestSchema.safeParse(req.body ?? {});
+      if (!parsed.success) {
+        res.status(400).json({ code: "INVALID_REQUEST", message: parsed.error.message });
+        return;
+      }
+      const requestedDomains = parsed.data.domainIds ?? [...new Set([...records.values()].map(r => r.domainId))];
+      res.json({ domainsProcessed: requestedDomains.length, insertedCount: 0, updatedCount: 0 });
     });
   }
 

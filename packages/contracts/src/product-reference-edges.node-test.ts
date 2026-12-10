@@ -12,7 +12,9 @@ import { platformObjectTypes } from "./platform-object-types";
 import { METRIC_CHART_COMPONENT, projectionBoundObjectTypes } from "./product-panels";
 import {
   builtinProductCatalogSchema,
+  extractAgentReferenceEdges,
   extractDomainComponentReferenceEdges,
+  extractDomainSkillReferenceEdges,
   extractObjectDetailReferenceEdges,
   extractPanelReferenceEdges,
   extractProjectionReferenceEdges,
@@ -119,6 +121,23 @@ test("extractPanelReferenceEdges tolerates damaged or incomplete definitions wit
     { targetKind: "PANEL", targetId: "panel-1", usage: "member.panel" },
     { targetKind: "PROJECTION", targetId: "proj-1", usage: "member.projection" },
   ]);
+});
+
+test("extractAgentReferenceEdges emits only domain skill references and ignores provider skills and delegation targets", () => {
+  assert.deepEqual(extractAgentReferenceEdges({
+    skills: [
+      { namespace: { kind: "provider", provider: "platform" }, name: "ontoplato-query" },
+      { namespace: { kind: "domain", domainId: "univ_demo" }, name: "zeta-skill" },
+      { namespace: { kind: "domain", domainId: "univ_demo" }, name: "alpha-skill", preload: true },
+      { namespace: { kind: "domain", domainId: "univ_demo" }, name: "alpha-skill" },
+    ],
+    delegationTargets: [{ providerId: "workbench", agentId: "other-agent" }],
+  }), [
+    { targetKind: "SKILL", targetId: "alpha-skill", usage: "agent.skill" },
+    { targetKind: "SKILL", targetId: "zeta-skill", usage: "agent.skill" },
+  ]);
+  assert.deepEqual(extractAgentReferenceEdges(null), []);
+  assert.deepEqual(extractDomainSkillReferenceEdges({ files: [] }), []);
 });
 
 test("extractProjectionReferenceEdges extracts component, object types, actions, metrics, read functions, agents, and dashboard cards", () => {

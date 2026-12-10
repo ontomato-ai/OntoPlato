@@ -40,6 +40,7 @@ export const JAVA_PRODUCT_STORAGE_PATHS = {
   usedBy: `${JAVA_PRODUCT_STORAGE_BASE_PATH}/references/used-by`,
   migrate: `${JAVA_PRODUCT_STORAGE_BASE_PATH}/migrate`,
   productGraph: `${JAVA_PRODUCT_STORAGE_BASE_PATH}/product-graph`,
+  initializePresetAgents: `${JAVA_PRODUCT_STORAGE_BASE_PATH}/initialize-preset-agents`,
 } as const;
 
 export const PRODUCT_STORAGE_ERROR_CODES = [
@@ -60,7 +61,7 @@ export const storedProductRevisionSchema = z.object({
   domainId: id,
   kind: governedProductKindSchema,
   id,
-  ownerId: z.string(),
+  ownerId: z.string().nullable(),
   name: z.string(),
   status: z.string().min(1),
   revision: z.number().int().positive(),
@@ -139,6 +140,11 @@ export const productStorageUsedBySchema = z.object({
     id,
     name: z.string(),
   }).strict()),
+  agents: z.array(z.object({
+    domainId: id,
+    id,
+    name: z.string(),
+  }).strict()).default([]),
 }).strict();
 
 export type ProductStorageUsedBy = z.infer<typeof productStorageUsedBySchema>;
@@ -226,7 +232,7 @@ export const productStorageUpsertRequestSchema = z.object({
   domainId: id,
   kind: governedProductKindSchema,
   id,
-  ownerId: z.string().min(1),
+  ownerId: z.string().min(1).nullable(),
   name: z.string(),
   status: z.string().min(1).optional(),
   expectedRevision: z.number().int().nonnegative().nullable(),
@@ -312,7 +318,7 @@ export const productStorageMigrateItemSchema = z.object({
   domainId: id,
   kind: governedProductKindSchema,
   id,
-  ownerId: z.string(),
+  ownerId: z.string().min(1).nullable(),
   name: z.string(),
   status: z.string().min(1).optional(),
   revision: z.number().int().positive(),
@@ -434,3 +440,18 @@ export const productStorageProductGraphResponseSchema = z.object({
 }).strict();
 
 export type ProductStorageProductGraphResponse = z.infer<typeof productStorageProductGraphResponseSchema>;
+
+// 10. POST /internal/product-storage/initialize-preset-agents
+export const productStorageInitializePresetAgentsRequestSchema = z.object({
+  domainIds: z.array(id).optional(),
+}).strict();
+
+export type ProductStorageInitializePresetAgentsRequest = z.infer<typeof productStorageInitializePresetAgentsRequestSchema>;
+
+export const productStorageInitializePresetAgentsResponseSchema = z.object({
+  domainsProcessed: z.number().int().nonnegative(),
+  insertedCount: z.number().int().nonnegative(),
+  updatedCount: z.number().int().nonnegative(),
+}).strict();
+
+export type ProductStorageInitializePresetAgentsResponse = z.infer<typeof productStorageInitializePresetAgentsResponseSchema>;
