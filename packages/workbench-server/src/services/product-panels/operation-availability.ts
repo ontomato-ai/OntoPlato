@@ -197,7 +197,7 @@ export async function readDirectInputSchema(
   form: PanelOperationInputForm, context: PanelOperationFactsContext,
 ): Promise<PanelOwnerOperationDescriptor["inputSchema"]> {
   const [results] = await readDirect(context, [form]);
-  return form.schema(results!, context.locale);
+  return form.schema(results!, context);
 }
 
 interface RowOperation {

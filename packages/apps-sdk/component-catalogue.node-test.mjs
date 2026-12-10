@@ -466,6 +466,9 @@ test("the built SDK's components.json is the catalogue its contract declares", (
     assert.equal(opLabel?.required, false);
     assert.match(opLabel?.type ?? "", /string/);
     assert.equal(declared.get("OperationButton").config.find(prop => prop.name === "placement"), undefined);
+    const opInitialValues = declared.get("OperationButton").config.find(prop => prop.name === "initialValues");
+    assert.equal(opInitialValues?.required, false);
+    assert.match(opInitialValues?.description ?? "", /neither fixed nor a reason to skip the dialog/u);
     const subtitleLines = declared.get("ObjectList").config.find(prop => prop.name === "subtitleLines");
     assert.equal(subtitleLines?.required, false);
     assert.match(subtitleLines?.type ?? "", /number/);

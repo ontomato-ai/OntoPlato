@@ -8,9 +8,11 @@ import { definePanel } from "@ontomato/contracts/panel-manifest";
 import type { ProductPanelReadRequest } from "@ontomato/contracts/panel-host";
 import { currentPanelRecordSchema, type ProductProjection } from "@ontomato/contracts/product-panels";
 import {
+  ADD_AUTOTEST_CASE,
   AUTOTEST_CASE_ARTIFACT,
   AUTOTEST_RUN,
   BUILD_TURN_EVIDENCE,
+  CREATE_AUTOTEST_CASE_SET,
   DOWNLOAD_AUTOTEST_RUN,
   DOWNLOAD_TURN_EVIDENCE,
   OPS_KNOWLEDGE,
@@ -48,7 +50,7 @@ const knowledgeUse = panelUse("ops-knowledge", "ops-knowledge", "builtin-product
 const turnUse = panelUse("ops-turn-evidence", "ops-turn-evidence", "builtin-product-ops-turn-evidence", "/ops/turn");
 const resultsUse = panelUse("ops-autotest-results", "ops-autotest-results", "builtin-product-ops-autotest-results", "/ops/results");
 
-const TARGETLESS_OPS = new Set([BUILD_TURN_EVIDENCE]);
+const TARGETLESS_OPS = new Set([BUILD_TURN_EVIDENCE, CREATE_AUTOTEST_CASE_SET, ADD_AUTOTEST_CASE]);
 const READ_OPS = new Set([DOWNLOAD_TURN_EVIDENCE, DOWNLOAD_AUTOTEST_RUN]);
 
 const objectTypes = Object.fromEntries(

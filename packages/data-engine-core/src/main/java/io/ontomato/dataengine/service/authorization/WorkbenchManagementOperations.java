@@ -45,6 +45,13 @@ final class WorkbenchManagementOperations implements ManagementOperations.Contri
     }
 
     @Bean
+    WorkbenchPanelRead feedbackDiagnosisAccess(AuthorizationService authorization) {
+        var evidence = new AuthorizationService.Management(operations.get("opsEvidenceRead").id());
+        return new WorkbenchPanelRead("platform:FeedbackRecord", "diagnosisAccess",
+            (subject, parameters) -> authorization.decide(subject, evidence).allowed());
+    }
+
+    @Bean
     WorkbenchPanelRead publishedMcpPanelList(ManagementRequestAccess management) {
         return managementRead("platform:PublishedMcpService", "list", "publishedMcpRead", management);
     }
@@ -157,6 +164,15 @@ final class WorkbenchManagementOperations implements ManagementOperations.Contri
     @Bean
     WorkbenchPanelRead autotestCaseSetForm(ManagementRequestAccess management) {
         return managementRead("platform:AutotestCaseSet", "form", "opsCaseSetsRead", management);
+    }
+
+    @Bean
+    WorkbenchPanelRead autotestCaseSetWriteAccess(AuthorizationService authorization) {
+        var create = new AuthorizationService.Management(operations.get("opsCaseSetsCreate").id());
+        var change = new AuthorizationService.Management(operations.get("opsCaseSetsChange").id());
+        return new WorkbenchPanelRead("platform:AutotestCaseSet", "writeAccess", (subject, parameters) -> Map.of(
+            "create", authorization.decide(subject, create).allowed(),
+            "change", authorization.decide(subject, change).allowed()));
     }
 
     @Bean
