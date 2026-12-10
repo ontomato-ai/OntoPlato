@@ -92,7 +92,7 @@ const { readBuiltinProducts } = await import("../builtin-products");
 const { requirePanelEntry, requirePanelUseEntry } = await import("../application-use");
 const { requireRegisteredPanelRoot } = await import("../member-path");
 const { readHomePanelRecord } = await import("../../platform-home/panel-reads");
-const { productCatalogServerOperations } = await import("../catalog-operations");
+const { panelServerOperation } = await import("../server-operations");
 
 const owner = { domainId: "dom-1", userId: "user-1" };
 const credentials = { token: "test-token", locale: "en" };
@@ -200,10 +200,9 @@ describe("personal workspace home panel lifecycle", () => {
     expect(matchesDirectPanelValue(customPanel.manifest.state.layout!.type, customLayoutState)).toBe(true);
 
     // 3. Set as Home via the registered `productPanels.setAsHome` server operation.
-    const setAsHomeOp = productCatalogServerOperations.find((op) => op.handlerRef === SET_HOME_PANEL)!;
-    const resetHomeOp = productCatalogServerOperations.find((op) => op.handlerRef === RESET_HOME_PANEL)!;
-    expect(setAsHomeOp).toBeDefined();
-    expect(resetHomeOp).toBeDefined();
+    const setAsHomeOp = panelServerOperation(SET_HOME_PANEL);
+    const resetHomeOp = panelServerOperation(RESET_HOME_PANEL);
+    if (setAsHomeOp.effect !== "write" || resetHomeOp.effect !== "write") throw new Error("Expected home panel writes");
 
     const opHost = {
       locale: "en",
