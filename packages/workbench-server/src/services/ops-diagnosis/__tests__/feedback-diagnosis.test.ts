@@ -109,7 +109,7 @@ it.each([
   const visibility = { AGENT: { USE: { all: false, authorId: null, fixed: false, objectIds: scenario.use ? [doctor.id] : [] } } };
   const context = { owner: { domainId: "domain-a", userId: "reviewer" }, credentials: { token: "tok", locale: "en" }, locale: "en" };
 
-  const { refusals, reads } = await refusalsOf(diagnose(), [target], item => item.call.name === "diagnosisAccess"
+  const { refusals, reads } = await refusalsOf(diagnose(), [target], item => item.call?.name === "diagnosisAccess"
     ? ready(scenario.evidence)
     : ready([{ ...ops, ...ops.declaration, releaseId: null, entryPaths: scenario.entry ? [opsDiagnosisPath] : [] }], visibility),
   { context });
