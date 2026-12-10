@@ -94,27 +94,24 @@ public class JdbcAuthorizationStore {
     }
 
     public List<NamedObjectGrant> namedObjectGrants(ObjectTarget target) {
+        String reservedPolicyId = domainPolicy(target.domainId()).policyId();
         return jdbc.query("""
-                SELECT g.policy_id, p.post_name,
-                       EXISTS (
-                           SELECT 1 FROM sys_role_post_rlt rp
-                           JOIN sys_role r ON r.id = rp.role_id
-                           WHERE rp.post_id = p.id AND r.domain_id = p.domain_id AND r.role_type = :reservedRoleType
-                       ) AS reserved,
-                       g.domain_id, g.target_kind, g.target_key, g.verb, g.scope
+                SELECT g.policy_id, p.post_name, g.domain_id, g.target_kind, g.target_key, g.verb, g.scope
                 FROM object_policy_grant g
                 JOIN sys_post p ON p.id = g.policy_id AND p.domain_id = g.domain_id AND p.post_type = :objectType
                 WHERE g.domain_id = :domain AND g.target_kind = :kind AND g.target_key = :target AND g.verb <> 'CREATE'
                 ORDER BY p.post_name, g.policy_id, g.verb
-                """, withObjectType(Map.of("domain", target.domainId(), "kind", target.kind().name(),
-                        "target", target.id(), "reservedRoleType", DomainMemberPolicy.ROLE_TYPE)),
-                (rs, row) -> new NamedObjectGrant(
-                        rs.getString("policy_id"),
-                        DomainMemberPolicy.displayPolicyName(rs.getBoolean("reserved"), rs.getString("post_name")),
-                        new ObjectTarget(rs.getString("domain_id"), Kind.valueOf(rs.getString("target_kind")),
-                                rs.getString("target_key")),
-                        Verb.valueOf(rs.getString("verb")),
-                        JSON.parseObject(rs.getString("scope"), GrantScope.class)));
+                """, withObjectType(Map.of("domain", target.domainId(), "kind", target.kind().name(), "target", target.id())),
+                (rs, row) -> {
+                    String policyId = rs.getString("policy_id");
+                    return new NamedObjectGrant(
+                            policyId,
+                            DomainMemberPolicy.displayName(policyId.equals(reservedPolicyId), rs.getString("post_name")),
+                            new ObjectTarget(rs.getString("domain_id"), Kind.valueOf(rs.getString("target_kind")),
+                                    rs.getString("target_key")),
+                            Verb.valueOf(rs.getString("verb")),
+                            JSON.parseObject(rs.getString("scope"), GrantScope.class));
+                });
     }
 
     public List<ObjectGrant> objectGrantsForTargets(String domainId, Kind kind, Set<String> targetIds, Set<String> policyIds) {
@@ -131,19 +128,13 @@ public class JdbcAuthorizationStore {
     }
 
     public Map<String, String> domainObjectPolicyNames(String domainId) {
+        String reservedPolicyId = domainPolicy(domainId).policyId();
         Map<String, String> names = new HashMap<>();
         jdbc.query("SELECT id, post_name FROM sys_post WHERE domain_id = :domain AND post_type = :objectType",
                 withObjectType(Map.of("domain", domainId)), rs -> {
-                    names.put(rs.getString("id"), rs.getString("post_name"));
+                    String id = rs.getString("id");
+                    names.put(id, DomainMemberPolicy.displayName(id.equals(reservedPolicyId), rs.getString("post_name")));
                 });
-        Set<String> reserved = members.reservedPolicyIds(domainId, names.keySet());
-        if (reserved != null) {
-            for (String policyId : reserved) {
-                if (names.containsKey(policyId)) {
-                    names.put(policyId, DomainMemberPolicy.displayPolicyName(true, names.get(policyId)));
-                }
-            }
-        }
         return Map.copyOf(names);
     }
 
@@ -152,7 +143,7 @@ public class JdbcAuthorizationStore {
         jdbc.query("SELECT id, role_name, role_type FROM sys_role WHERE domain_id = :domain",
                 Map.of("domain", domainId), rs -> {
                     boolean reserved = DomainMemberPolicy.isReservedRoleType(rs.getObject("role_type", Integer.class));
-                    names.put(rs.getString("id"), DomainMemberPolicy.displayRoleName(reserved, rs.getString("role_name")));
+                    names.put(rs.getString("id"), DomainMemberPolicy.displayName(reserved, rs.getString("role_name")));
                 });
         return Map.copyOf(names);
     }
@@ -172,7 +163,7 @@ public class JdbcAuthorizationStore {
                 """, Map.of("domain", domainId, "policies", policyIds), rs -> {
             boolean reserved = DomainMemberPolicy.isReservedRoleType(rs.getObject("role_type", Integer.class));
             byPolicy.computeIfAbsent(rs.getString("policy_id"), ignored -> new java.util.ArrayList<>())
-                    .add(new RoleName(rs.getString("role_id"), DomainMemberPolicy.displayRoleName(reserved, rs.getString("role_name"))));
+                    .add(new RoleName(rs.getString("role_id"), DomainMemberPolicy.displayName(reserved, rs.getString("role_name"))));
         });
         return byPolicy;
     }

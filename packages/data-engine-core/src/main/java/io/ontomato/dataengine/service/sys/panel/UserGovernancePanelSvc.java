@@ -527,7 +527,7 @@ public class UserGovernancePanelSvc {
                 .distinct().sorted().toList();
 
         Map<String, String> roleNames = view.effectiveRoles().stream()
-                .collect(Collectors.toMap(SysRole::getId, role -> DomainMemberPolicy.displayRoleName(role, copy)));
+                .collect(Collectors.toMap(SysRole::getId, role -> DomainMemberPolicy.displayName(DomainMemberPolicy.isReservedRole(role), role.getRoleName(), copy)));
         JSONObject fields = new JSONObject();
         fields.put("directRoles", view.directRoles().stream().map(role -> roleReference(role, copy)).toList());
         fields.put("organizationRoleGrants", view.organizationRoleGrants().stream()
@@ -741,7 +741,7 @@ public class UserGovernancePanelSvc {
     }
 
     private static JSONObject roleReference(SysRole role, GovernancePanelCopy copy) {
-        return ref(ROLE_TYPE, role.getId(), DomainMemberPolicy.displayRoleName(role, copy));
+        return ref(ROLE_TYPE, role.getId(), DomainMemberPolicy.displayName(DomainMemberPolicy.isReservedRole(role), role.getRoleName(), copy));
     }
 
     private static String path(Map<String, List<String>> paths, String id) {

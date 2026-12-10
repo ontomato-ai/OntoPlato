@@ -31,41 +31,36 @@ public class MemberPermissionPolicyDirectory {
     private static final String DATA_PERMISSION_ORDER = " ORDER BY permission.post_id, permission.class_name";
 
     private final JdbcTemplate db;
+    private final DomainMemberPolicy domainMemberPolicy;
 
-    public MemberPermissionPolicyDirectory(JdbcTemplate db) {
+    public MemberPermissionPolicyDirectory(JdbcTemplate db, DomainMemberPolicy domainMemberPolicy) {
         this.db = db;
+        this.domainMemberPolicy = domainMemberPolicy;
     }
 
     public List<Policy> listPolicies(String domainId) {
+        String reservedPolicyId = domainMemberPolicy.require(domainId).policyId();
         return db.query("""
-            SELECT p.id, p.post_name, p.post_type, p.full_data, p.parent_id,
-                   EXISTS (
-                       SELECT 1 FROM sys_role_post_rlt rp
-                       JOIN sys_role r ON r.id = rp.role_id
-                       WHERE rp.post_id = p.id AND r.domain_id = p.domain_id AND r.role_type = ?
-                   ) AS reserved
-            FROM sys_post p WHERE p.domain_id=? ORDER BY p.id
-            """, (row, index) -> new Policy(row.getString("id"),
-                DomainMemberPolicy.displayPolicyName(row.getBoolean("reserved"), row.getString("post_name")),
-                row.getObject("post_type", Integer.class), row.getInt("full_data") == 1, row.getString("parent_id")),
-            DomainMemberPolicy.ROLE_TYPE, domainId);
+            SELECT id, post_name, post_type, full_data, parent_id
+            FROM sys_post WHERE domain_id=? ORDER BY id
+            """, (row, index) -> {
+                String id = row.getString("id");
+                return new Policy(id,
+                    DomainMemberPolicy.displayName(id.equals(reservedPolicyId), row.getString("post_name")),
+                    row.getObject("post_type", Integer.class), row.getInt("full_data") == 1, row.getString("parent_id"));
+            }, domainId);
     }
 
     public List<PolicyName> policyNamesInDomain(String domainId, Set<String> policyIds) {
         if (policyIds.isEmpty()) return List.of();
-        return db.query("""
-            SELECT p.id, p.post_name,
-                   EXISTS (
-                       SELECT 1 FROM sys_role_post_rlt rp
-                       JOIN sys_role r ON r.id = rp.role_id
-                       WHERE rp.post_id = p.id AND r.domain_id = p.domain_id AND r.role_type = ?
-                   ) AS reserved
-            FROM sys_post p WHERE p.domain_id=? AND p.id = ANY (?)
-            """,
-            (row, index) -> new PolicyName(row.getString("id"),
-                DomainMemberPolicy.displayPolicyName(row.getBoolean("reserved"), row.getString("post_name"))),
-            DomainMemberPolicy.ROLE_TYPE, domainId,
-            new SqlArrayValue("varchar", policyIds.toArray()));
+        String reservedPolicyId = domainMemberPolicy.require(domainId).policyId();
+        return db.query("SELECT id, post_name FROM sys_post WHERE domain_id=? AND id = ANY (?)",
+            (row, index) -> {
+                String id = row.getString("id");
+                return new PolicyName(id,
+                    DomainMemberPolicy.displayName(id.equals(reservedPolicyId), row.getString("post_name")));
+            },
+            domainId, new SqlArrayValue("varchar", policyIds.toArray()));
     }
 
     public long countInDomain(String domainId) {

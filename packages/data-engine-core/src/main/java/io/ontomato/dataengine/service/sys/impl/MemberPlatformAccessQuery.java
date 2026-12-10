@@ -37,7 +37,8 @@ public class MemberPlatformAccessQuery {
 
     public List<RoleName> roleNamesInDomain(String domainId, Set<String> roleIds) {
         return roles.getByIds(roleIds).stream().filter(role -> domainId.equals(role.getDomainId()))
-            .map(role -> new RoleName(role.getId(), DomainMemberPolicy.displayRoleName(role))).toList();
+            .map(role -> new RoleName(role.getId(), DomainMemberPolicy.displayName(DomainMemberPolicy.isReservedRole(role), role.getRoleName())))
+            .toList();
     }
 
     public List<RoleAccess> rolesInDomain(String domainId) {
@@ -59,7 +60,7 @@ public class MemberPlatformAccessQuery {
                     .toList();
             boolean canCreateWorkflow = policies.stream().anyMatch(policy -> policy.kind() == PolicyKind.OBJECT
                     && workflowPolicies.contains(policy.policyId()));
-            return new RoleAccess(role.getId(), DomainMemberPolicy.displayRoleName(role), managementGroups,
+            return new RoleAccess(role.getId(), DomainMemberPolicy.displayName(DomainMemberPolicy.isReservedRole(role), role.getRoleName()), managementGroups,
                     Integer.valueOf(1).equals(role.getRoleType()), canCreateWorkflow);
         }).toList();
     }

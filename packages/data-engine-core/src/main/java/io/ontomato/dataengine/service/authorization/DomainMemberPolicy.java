@@ -48,43 +48,15 @@ public class DomainMemberPolicy {
         return Integer.valueOf(ROLE_TYPE).equals(roleType);
     }
 
-    public static String domainWideDisplayName() {
-        return domainWideDisplayName(GovernancePanelCopy.of(LocaleContextHolder.getLocale().toLanguageTag()));
-    }
-
     public static String domainWideDisplayName(GovernancePanelCopy copy) {
         return copy.get("objectPerm.domainWide");
     }
 
-    public static String displayRoleName(SysRole role) {
-        return role == null ? null : displayRoleName(isReservedRole(role), role.getRoleName());
+    public static String displayName(boolean reserved, String storedName) {
+        return displayName(reserved, storedName, GovernancePanelCopy.of(LocaleContextHolder.getLocale().toLanguageTag()));
     }
 
-    public static String displayRoleName(SysRole role, GovernancePanelCopy copy) {
-        return role == null ? null : displayRoleName(isReservedRole(role), role.getRoleName(), copy);
-    }
-
-    public static String displayRoleName(boolean reserved, String storedName) {
-        return reserved ? domainWideDisplayName() : storedName;
-    }
-
-    public static String displayRoleName(boolean reserved, String storedName, GovernancePanelCopy copy) {
-        return reserved ? domainWideDisplayName(copy) : storedName;
-    }
-
-    public static String displayPolicyName(SysPost post, boolean reserved) {
-        return post == null ? null : displayPolicyName(reserved, post.getPostName());
-    }
-
-    public static String displayPolicyName(SysPost post, boolean reserved, GovernancePanelCopy copy) {
-        return post == null ? null : displayPolicyName(reserved, post.getPostName(), copy);
-    }
-
-    public static String displayPolicyName(boolean reserved, String storedName) {
-        return reserved ? domainWideDisplayName() : storedName;
-    }
-
-    public static String displayPolicyName(boolean reserved, String storedName, GovernancePanelCopy copy) {
+    public static String displayName(boolean reserved, String storedName, GovernancePanelCopy copy) {
         return reserved ? domainWideDisplayName(copy) : storedName;
     }
 

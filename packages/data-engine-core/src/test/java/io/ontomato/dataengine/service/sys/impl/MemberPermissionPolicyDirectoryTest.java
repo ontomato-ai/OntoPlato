@@ -5,6 +5,8 @@ import static org.mockito.Mockito.*;
 import static io.ontomato.dataengine.service.OntologyNeighborFacts.ID_PADDING;
 
 import io.ontomato.dataengine.service.sys.impl.MemberPermissionPolicyDirectory.*;
+import io.ontomato.dataengine.service.authorization.AuthorizationTypes.PolicyKind;
+import io.ontomato.dataengine.service.authorization.AuthorizationTypes.PolicyRef;
 import io.ontomato.dataengine.service.authorization.DomainMemberPolicy;
 import io.ontomato.dataengine.service.authorization.PolicyTypes;
 import java.sql.ResultSet;
@@ -28,11 +30,9 @@ class MemberPermissionPolicyDirectoryTest {
         when(row.getString("post_id")).thenReturn("post");
         when(row.getString("class_name")).thenReturn("Orders");
         when(row.getString("type_id")).thenReturn("Orders");
-        when(db.query(anyString(), any(RowMapper.class), eq(DomainMemberPolicy.ROLE_TYPE), eq("domain"))).thenAnswer(call ->
-            List.of(call.<RowMapper<?>>getArgument(1).mapRow(row, 0)));
         when(db.query(anyString(), any(RowMapper.class), eq("domain"))).thenAnswer(call ->
             List.of(call.<RowMapper<?>>getArgument(1).mapRow(row, 0)));
-        when(db.query(anyString(), any(RowMapper.class), eq(DomainMemberPolicy.ROLE_TYPE), eq("domain"), any(SqlArrayValue.class))).thenAnswer(call ->
+        when(db.query(anyString(), any(RowMapper.class), eq("domain"), any(SqlArrayValue.class))).thenAnswer(call ->
             List.of(call.<RowMapper<?>>getArgument(1).mapRow(row, 0)));
         when(db.query(anyString(), any(RowMapper.class), eq("domain"), eq(PolicyTypes.BUSINESS_DATA))).thenAnswer(call ->
             List.of(call.<RowMapper<?>>getArgument(1).mapRow(row, 0)));
@@ -40,7 +40,9 @@ class MemberPermissionPolicyDirectoryTest {
             eq(PolicyTypes.BUSINESS_DATA), anyString())).thenAnswer(call ->
             List.of(call.<RowMapper<?>>getArgument(1).mapRow(row, 0)));
 
-        var directory = new MemberPermissionPolicyDirectory(db);
+        var domainMemberPolicy = mock(DomainMemberPolicy.class);
+        when(domainMemberPolicy.require("domain")).thenReturn(new PolicyRef("dm-role", "dm-policy", PolicyKind.OBJECT));
+        var directory = new MemberPermissionPolicyDirectory(db, domainMemberPolicy);
         assertEquals(List.of(new Policy("post", "Data", 2, true, "0")), directory.listPolicies("domain"));
         assertEquals(List.of(new RolePolicy("role", "post")), directory.listRolePolicies("domain"));
         assertEquals(List.of(new PolicyDataPermission("post", "Orders")), directory.listPolicyDataPermissions("domain"));
@@ -50,14 +52,12 @@ class MemberPermissionPolicyDirectoryTest {
         assertEquals(List.of(neighbor), directory.policyDataNeighbors("domain", "Orders", false));
 
         var queries = inOrder(db);
-        queries.verify(db).query(contains("FROM sys_post p WHERE p.domain_id=?"), any(RowMapper.class),
-            eq(DomainMemberPolicy.ROLE_TYPE), eq("domain"));
+        queries.verify(db).query(contains("FROM sys_post WHERE domain_id=?"), any(RowMapper.class), eq("domain"));
         queries.verify(db).query(contains("post.domain_id=role.domain_id\nWHERE role.domain_id=?"), any(RowMapper.class), eq("domain"));
         queries.verify(db).query(argThat((String sql) -> sql.contains("SELECT DISTINCT permission.post_id, permission.class_name")
             && sql.contains("WHERE post.domain_id=? AND post.post_type=? AND permission.class_name ~ '[^[:space:]]'")),
             any(RowMapper.class), eq("domain"), eq(PolicyTypes.BUSINESS_DATA));
-        queries.verify(db).query(contains("WHERE p.domain_id=? AND p.id = ANY (?)"), any(RowMapper.class),
-            eq(DomainMemberPolicy.ROLE_TYPE), eq("domain"), any(SqlArrayValue.class));
+        queries.verify(db).query(contains("WHERE domain_id=? AND id = ANY (?)"), any(RowMapper.class), eq("domain"), any(SqlArrayValue.class));
         queries.verify(db).query(contains("AND post.id=? AND scoped.type_id<>''"), any(RowMapper.class),
             eq(ID_PADDING), eq("domain"), eq(PolicyTypes.BUSINESS_DATA), eq("post"));
         queries.verify(db).query(contains("AND scoped.type_id=?"), any(RowMapper.class),

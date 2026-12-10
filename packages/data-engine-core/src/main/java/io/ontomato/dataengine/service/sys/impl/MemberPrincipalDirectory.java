@@ -53,7 +53,7 @@ public class MemberPrincipalDirectory {
         for (var row : rows) {
             String id = (String) row.get("id");
             Integer roleType = row.get("role_type") instanceof Number n ? n.intValue() : null;
-            String roleName = DomainMemberPolicy.displayRoleName(DomainMemberPolicy.isReservedRoleType(roleType), (String) row.get("role_name"));
+            String roleName = DomainMemberPolicy.displayName(DomainMemberPolicy.isReservedRoleType(roleType), (String) row.get("role_name"));
             if (id != null && roleName != null && !roleName.isBlank()) result.put(id, roleName);
         }
         return result;

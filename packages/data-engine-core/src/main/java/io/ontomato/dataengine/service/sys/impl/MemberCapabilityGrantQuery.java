@@ -76,7 +76,7 @@ public class MemberCapabilityGrantQuery {
 
         Map<String, String> roleCodes = new HashMap<>();
         for (SysRole role : roleDao.queryList(CSysRole.builder().domainIdEqual(domainId).build())) {
-            roleCodes.put(role.getId(), DomainMemberPolicy.displayRoleName(role));
+            roleCodes.put(role.getId(), DomainMemberPolicy.displayName(DomainMemberPolicy.isReservedRole(role), role.getRoleName()));
         }
 
         List<Grant> grants = new ArrayList<>(direct.size() + steps.size());
@@ -113,7 +113,7 @@ public class MemberCapabilityGrantQuery {
             statement.setString(6, domainId);
         }, (row, index) -> new RoleName(
                 row.getString("role_id"),
-                DomainMemberPolicy.displayRoleName(
+                DomainMemberPolicy.displayName(
                         DomainMemberPolicy.isReservedRoleType(row.getObject("role_type", Integer.class)),
                         row.getString("role_name"))));
     }
@@ -123,7 +123,9 @@ public class MemberCapabilityGrantQuery {
         var roleIds = steps.stream().map(WorkflowStepGrantDao.InForceStep::roleId).collect(Collectors.toSet());
         var names = new HashMap<String, String>();
         for (var role : roleDao.getByIds(roleIds)) {
-            if (domainId.equals(role.getDomainId())) names.put(role.getId(), DomainMemberPolicy.displayRoleName(role));
+            if (domainId.equals(role.getDomainId())) {
+                names.put(role.getId(), DomainMemberPolicy.displayName(DomainMemberPolicy.isReservedRole(role), role.getRoleName()));
+            }
         }
         var links = steps.stream().map(step -> new WorkflowStepLink(step.roleId(), names.get(step.roleId()),
                 step.workflow().id(), step.stepNo(), step.workflow().version().toString(), step.scope())).toList();

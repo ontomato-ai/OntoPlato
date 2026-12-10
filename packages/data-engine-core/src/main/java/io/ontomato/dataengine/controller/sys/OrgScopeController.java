@@ -119,7 +119,7 @@ public class OrgScopeController {
                 roleIds.add(roleId);
                 memberRoleIds.add(roleId);
                 SysRole role = roleById.get(roleId);
-                memberRoleNames.add(DomainMemberPolicy.displayRoleName(role));
+                memberRoleNames.add(role == null ? null : DomainMemberPolicy.displayName(DomainMemberPolicy.isReservedRole(role), role.getRoleName()));
             }
             JSONObject item = new JSONObject();
             item.put("id", memberId);
@@ -145,7 +145,8 @@ public class OrgScopeController {
             JSONObject item = new JSONObject();
             item.put("roleId", roleId);
             item.put("roleCode", access == null ? null : access.roleCode());
-            item.put("roleName", DomainMemberPolicy.displayRoleName(roleById.get(roleId)));
+            SysRole role = roleById.get(roleId);
+            item.put("roleName", role == null ? null : DomainMemberPolicy.displayName(DomainMemberPolicy.isReservedRole(role), role.getRoleName()));
             item.put("roleType", roleById.containsKey(roleId) ? roleById.get(roleId).getRoleType() : null);
             item.put("managementRole", access != null && access.managementRole());
             item.put("managementGroups", access == null ? new JSONArray() : JSONArray.from(access.managementGroups()));
