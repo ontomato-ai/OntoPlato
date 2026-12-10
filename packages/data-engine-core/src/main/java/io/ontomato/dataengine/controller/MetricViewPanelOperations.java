@@ -82,6 +82,7 @@ public final class MetricViewPanelOperations {
                 "parameters", PanelOperationSchemas.runtimeObject("#/properties/parameters/additionalProperties"),
                 "bindingId", key()), List.of("draft", "parameters"), false);
         return operation("metricViews." + name, name, "action", "read", false, of("source", "draft"), input, result)
+                .fluentPut("readTarget", "optionalFormTarget")
                 .fluentPut("request", request(path, code, "trialRefused").fluentPut("body", "call")
                         .fluentPut("response", "readResult"));
     }
