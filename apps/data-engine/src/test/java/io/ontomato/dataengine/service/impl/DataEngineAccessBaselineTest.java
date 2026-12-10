@@ -321,6 +321,13 @@ class DataEngineAccessBaselineTest {
         if ("InternalDomainController".equals(controller)) {
             return "service-token-or-praxis-service-token";
         }
+        if ("GovernedProductStorageController".equals(controller)) {
+            return switch (method) {
+                case "upsert", "batchUpsert", "delete" -> "service-token-and-conditional-user";
+                case "productGraph" -> "service-token-and-user";
+                default -> "service-token";
+            };
+        }
         if ("ObjectAuthorizationController".equals(controller) || "WorkbenchManagementController".equals(controller)
                 || ("ApplicationController".equals(controller)
                     && Set.of("registeredEntry", "prepareSourcePublication", "publishValidatedSource", "candidateEntryResolution").contains(method))

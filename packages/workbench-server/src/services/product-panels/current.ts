@@ -1,6 +1,11 @@
 import { fixedProductAllows } from "@ontomato/contracts/fixed-product-access";
 import { themeOverrideProblems } from "@ontomato/design-tokens/theme-overrides";
 import {
+  extractPanelReferenceEdges,
+  extractProjectionReferenceEdges,
+  type ProductReferenceEdge,
+} from "@ontomato/contracts/product-reference-edges";
+import {
   AGENT_CHAT_COMPONENT, METRIC_CHART_COMPONENT, PLATFORM_CONVERSATION_PANEL_ID, builtinProductPanelInputSchema, chartProjectionSchema, productPanelInputSchema, productPanelSchema, productProjectionSchema,
   type ApplicationPanelReferencesRequest, type ProductPanel, type ProductProjection,
   type ProductPanelInput, type ProductProjectionInput, type RegisterProductProjectionRequest,
@@ -9,19 +14,32 @@ import { domainProductIdSchema } from "@ontomato/contracts/product-record-id";
 import { matchesDirectPanelValue, panelPortAccepts } from "@ontomato/contracts/panel-manifest";
 import type { PoolClient } from "pg";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
-import { currentProductColumns, currentProductRecord, currentProductRows, currentProductTables, findCurrentProduct, findCurrentProducts, type CurrentProductKind, type CurrentProductRow } from "../../infrastructure/product-current";
-import { getPostgresPool, qualifiedTable as t } from "../../infrastructure/postgres";
+import {
+  currentProductRecord,
+  findCurrentProduct,
+  findCurrentProducts,
+  listCurrentProductRows,
+  storedRecordToCurrentProductRow,
+  toGovernedKind,
+  type CurrentProductKind,
+  type CurrentProductRow,
+} from "../../infrastructure/product-current";
+import {
+  parseProductStorageConflict,
+  toStorageFirstPublication,
+  upsertStoredProduct,
+} from "../../infrastructure/product-storage-client";
 import { transaction } from "../../infrastructure/postgres-transaction";
 import { lockProducts } from "../../infrastructure/product-write-lock";
 import { HttpError } from "../../utils/errors";
 import { tForLocale } from "../../i18n";
 import type { ProductOwner } from "../product-governance/service-authentication";
 import type { FirstPublicationAccess } from "@ontomato/contracts/object-publication";
-import { decideObjects, requireAllowed, requireObject, writeFirstPublication } from "../product-governance/authorization";
+import { decideObjects, requireAllowed, requireObject } from "../product-governance/authorization";
 import { applicationAssetsStore } from "../application-assets/store";
 import { assertPanelAssetReferencesExist, type PanelAssetCheckTarget } from "../application-assets/validate";
 import { scanPanelContentAssetReferences } from "@ontomato/contracts/application-assets";
-import { currentDefinition, currentDefinitionAccess, definitionKinds, definitionVisibleInRange, panelUseForbidden, requireCurrentDefinitionUse, requireCurrentUseAllowed, type ProductUseRanges } from "./access";
+import { currentDefinition, currentDefinitionAccess, definitionVisibleInRange, panelUseForbidden, requireCurrentDefinitionUse, requireCurrentUseAllowed, type ProductUseRanges } from "./access";
 import { notifyProductDefinitionChanged } from "./definition-stream";
 import { assistantStore } from "../assistant/store";
 import { configuredAssistantSkills } from "../assistant/skill-selection";
@@ -34,6 +52,28 @@ import { declaredProjectionAgents, entryDependencyCompiler, storedPanelAuthoring
 import { compileRegisteredPanelRoots, updatePanelDependencies } from "./entry-dependency-store";
 
 type CurrentDefinition = ProductPanelInput | ProductProjectionInput;
+
+export function extractCurrentProductReferences(kind: CurrentProductKind, input: CurrentDefinition): ProductReferenceEdge[] {
+  return kind === "panel"
+    ? extractPanelReferenceEdges(input)
+    : extractProjectionReferenceEdges(input);
+}
+
+export function translateStorageWriteConflict(error: unknown, kind: CurrentProductKind, id: string): never {
+  const conflict = parseProductStorageConflict(error);
+  if (conflict?.kind === "ID_CONFLICT") {
+    const otherKind: CurrentProductKind = kind === "panel" ? "projection" : "panel";
+    throw new HttpError(
+      409,
+      `Product ID '${id}' is already used by another ${otherKind} or definition; panels, projections and components share one ID space`,
+      "PRODUCT_ID_CONFLICT",
+    );
+  }
+  if (conflict?.kind === "REVISION_CONFLICT") {
+    throw new HttpError(409, "Definition changed; reload before saving", "PRODUCT_CONFLICT");
+  }
+  throw error;
+}
 
 export async function loadCurrentProduct(domainId: string, kind: CurrentProductKind, id: string, client?: Pick<PoolClient, "query">) {
   const row = await findCurrentProduct(domainId, kind, id, client);
@@ -106,7 +146,7 @@ export type CurrentProjectionBatchItem =
   | { ok: false; error: unknown };
 
 /**
- * Reads multiple projection records for render using one batch grant check, one database lookup, and at most one
+ * Reads multiple projection records for render using one batch grant check, one storage lookup, and at most one
  * edit-grant lookup for domain-owned rows, preserving per-projection 403/404 isolation.
  */
 export async function readCurrentProjectionRecords(
@@ -141,11 +181,8 @@ export async function readCurrentPanel(owner: ProductOwner, credentials: Assista
 }
 
 export async function readCurrentDefinitionRows(domainId: string, kind: CurrentProductKind) {
-  const { rows } = await getPostgresPool().query<CurrentProductRow>(
-    `SELECT ${currentProductColumns} FROM ${currentProductRows(kind)} AS definitions
-     WHERE domain_id IS NULL OR domain_id=$1 ORDER BY id`, [domainId],
-  );
-  return rows;
+  const rows = await listCurrentProductRows(domainId, kind, { includeBuiltins: true });
+  return rows.sort((left, right) => left.id.localeCompare(right.id));
 }
 
 export async function readAccessibleCurrentDefinitions(
@@ -179,11 +216,18 @@ async function currentForSave(owner: ProductOwner, credentials: AssistantCredent
   domainProductIdSchema.parse(id);
   const existing = await findCurrentProduct(owner.domainId, kind, id, client);
   if (existing) await requireObject({ ...currentDefinition(kind, existing, owner.domainId), verb: "EDIT" }, credentials);
+  else await requireObject({ create: toGovernedKind(kind) }, credentials);
   if ((existing?.revision ?? 0) !== revision) throw new HttpError(409, "Definition changed; reload before saving", "PRODUCT_CONFLICT");
   return existing;
 }
 
-async function validateProjectionForSave(client: PoolClient, owner: ProductOwner, credentials: AssistantCredentials, id: string, input: ProductProjectionInput) {
+export async function validateProjectionForSave(
+  client: PoolClient,
+  owner: ProductOwner,
+  credentials: AssistantCredentials,
+  id: string,
+  input: ProductProjectionInput,
+) {
   await validateProjectionComponent(id, input, undefined, { domainId: owner.domainId, credentials, client });
   for (const { target, field } of declaredProjectionAgents(input)) {
     if (target.kind === "id" && !await assistantStore.findAgent(target.id, owner.domainId, client)) {
@@ -192,32 +236,37 @@ async function validateProjectionForSave(client: PoolClient, owner: ProductOwner
   }
 }
 
-export async function insertCurrentProduct(client: PoolClient, owner: ProductOwner, credentials: AssistantCredentials,
-  kind: CurrentProductKind, id: string, input: CurrentDefinition, publicationAccess?: FirstPublicationAccess): Promise<CurrentProductRow> {
+export async function insertCurrentProduct(
+  client: PoolClient,
+  owner: ProductOwner,
+  credentials: AssistantCredentials,
+  kind: CurrentProductKind,
+  id: string,
+  input: CurrentDefinition,
+  publicationAccess?: FirstPublicationAccess,
+): Promise<CurrentProductRow> {
   domainProductIdSchema.parse(id);
-  await requireObject({ create: definitionKinds[kind] }, credentials);
-  const otherKind: CurrentProductKind = kind === "panel" ? "projection" : "panel";
-  const other = t(currentProductTables[otherKind]);
-  const collision = await client.query(
-    `SELECT id FROM ${other} WHERE domain_id=$1 AND id=$2 LIMIT 1`,
-    [owner.domainId, id],
-  );
-  if (collision.rows.length) {
-    throw new HttpError(
-      409,
-      `Product ID '${id}' is already used by a ${otherKind}; panels and projections share one ID space`,
-      "PRODUCT_ID_CONFLICT",
-    );
-  }
   if ("componentId" in input) await validateProjectionForSave(client, owner, credentials, id, input);
-  const result = await client.query(`INSERT INTO ${t(currentProductTables[kind])} (domain_id,id,owner_id,definition) VALUES($1,$2,$3,$4::jsonb) ON CONFLICT DO NOTHING RETURNING ${currentProductColumns}`, [owner.domainId, id, owner.userId, JSON.stringify(input)]);
-  if (!result.rows.length) throw new HttpError(409, "Definition changed; reload before saving", "PRODUCT_CONFLICT");
-  await updatePanelDependencies(client, owner.domainId, kind, id);
-  const row = result.rows[0];
-  if (publicationAccess && publicationAccess.kind !== "self") {
-    const object = currentDefinition(kind, row, owner.domainId);
-    await writeFirstPublication({ ...object, ownerFacts: { ...object.ownerFacts, state: "DRAFT" } }, publicationAccess, credentials);
+  let row: CurrentProductRow;
+  try {
+    const response = await upsertStoredProduct({
+      domainId: owner.domainId,
+      kind: toGovernedKind(kind),
+      id,
+      ownerId: owner.userId,
+      name: input.name ?? "",
+      status: "ACTIVE",
+      expectedRevision: 0,
+      definition: input as unknown as Record<string, unknown>,
+      references: extractCurrentProductReferences(kind, input),
+      firstPublication: toStorageFirstPublication(publicationAccess),
+      enforceUserAuthorization: true,
+    }, credentials);
+    row = storedRecordToCurrentProductRow(response.record);
+  } catch (error) {
+    translateStorageWriteConflict(error, kind, id);
   }
+  await updatePanelDependencies(client, owner.domainId, kind, id);
   return row;
 }
 
@@ -232,10 +281,26 @@ async function save(owner: ProductOwner, credentials: AssistantCredentials, kind
     }
     await validateCurrentProductReferences(owner, credentials, kind, id, input, client);
     if (revision === 0) return insertCurrentProduct(client, owner, credentials, kind, id, input, publicationAccess);
-    const result = await client.query(`UPDATE ${t(currentProductTables[kind])} SET definition=$3::jsonb,revision=revision+1,updated_at=now() WHERE domain_id=$1 AND id=$2 AND revision=$4 RETURNING ${currentProductColumns}`, [owner.domainId, id, JSON.stringify(input), revision]);
-    if (!result.rows.length) throw new HttpError(409, "Definition changed; reload before saving", "PRODUCT_CONFLICT");
+    let row: CurrentProductRow;
+    try {
+      const response = await upsertStoredProduct({
+        domainId: owner.domainId,
+        kind: toGovernedKind(kind),
+        id,
+        ownerId: owner.userId,
+        name: input.name ?? "",
+        status: "ACTIVE",
+        expectedRevision: revision,
+        definition: input as unknown as Record<string, unknown>,
+        references: extractCurrentProductReferences(kind, input),
+        enforceUserAuthorization: true,
+      }, credentials);
+      row = storedRecordToCurrentProductRow(response.record);
+    } catch (error) {
+      translateStorageWriteConflict(error, kind, id);
+    }
     await updatePanelDependencies(client, owner.domainId, kind, id);
-    return result.rows[0];
+    return row;
   };
   if (client) return currentProductRecord(await write(client), true);
   const row = await transaction(async client => {

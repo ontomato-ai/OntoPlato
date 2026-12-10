@@ -33,7 +33,17 @@ vi.mock("../../app-builder/sdk", () => ({
 }));
 
 
-const { readBuiltinProducts, registerBuiltinProducts } = await import("../builtin-products");
+const {
+  getBuiltinProduct,
+  getBuiltinProducts,
+  hasBuiltinProduct,
+  isBuiltinProductRegistered,
+  listBuiltinProducts,
+  loadBuiltinProductsRegistry,
+  readBuiltinProducts,
+  readBuiltinProductsRegistry,
+  registerBuiltinProducts,
+} = await import("../builtin-products");
 const { compileRegisteredPanelRoots } = await import("../entry-dependency-store");
 
 describe("readBuiltinProducts", () => {
@@ -116,12 +126,30 @@ describe("readBuiltinProducts", () => {
       await writeFile(file, JSON.stringify(candidates));
       const component = components.find(({ componentId }) => componentId === "ObjectList");
       expect(component?.data?.supplement?.required).toBe(false);
-      await registerBuiltinProducts(bundle);
-      const [, params] = query.mock.calls.find(([, args]) => Array.isArray(args?.[0]) && args[0].includes(formalId))!;
-      const [ids, definitions] = params as [string[], string[]];
+      query.mockClear();
+      const registry = await registerBuiltinProducts(bundle);
+      expect(query).not.toHaveBeenCalled();
+      expect(registry.loaded).toBe(true);
+      expect(readBuiltinProductsRegistry()).toBe(registry);
+      expect(hasBuiltinProduct("panel", "builtin-product-reader")).toBe(true);
+      expect(isBuiltinProductRegistered("panel", "builtin-product-owner")).toBe(true);
+      expect(hasBuiltinProduct("panel", "builtin-product-missing")).toBe(false);
+      expect(listBuiltinProducts("panel").map(row => row.id)).toEqual([
+        "builtin-product-owner",
+        "builtin-product-reader",
+      ]);
+      const fetched = getBuiltinProducts("projection", [shortId, formalId, "builtin-product-missing"]);
+      expect([...fetched.keys()].sort()).toEqual([formalId, shortId]);
       for (const id of [shortId, formalId]) {
-        expect(JSON.parse(definitions[ids.indexOf(id)]).data).toEqual(formal.data);
+        const row = getBuiltinProduct("projection", id);
+        expect(row).toBeDefined();
+        expect(row!.domainId).toBeNull();
+        expect(row!.ownerId).toBeNull();
+        expect(row!.revision).toBe(1);
+        expect(row!.storageVersion).toMatch(/^[0-9a-f]{64}$/u);
+        expect(row!.definition.data).toEqual(formal.data);
       }
+      expect(await loadBuiltinProductsRegistry()).toBe(registry);
 
       await writeFile(file, JSON.stringify([candidates[0]]));
       await expect(readBuiltinProducts(bundle)).rejects.toThrow(new RegExp(formalId));
@@ -143,33 +171,29 @@ describe("readBuiltinProducts", () => {
     });
     const assets = builtinPanelDir("ops-live-logs");
     const bundle = await mkdtemp(path.join(tmpdir(), "builtin-live-logs-"));
-    const firstQuery = query.mock.calls.length;
+    query.mockClear();
     try {
       await symlink(assets, path.join(bundle, "ops-live-logs"));
       await writeFile(path.join(bundle, "index.json"), JSON.stringify(["ops-live-logs"]));
       await registerBuiltinProducts(bundle);
+      expect(query).not.toHaveBeenCalled();
 
-      const written = new Map<string, unknown>();
-      for (const [, params] of query.mock.calls.slice(firstQuery)) {
-        const [ids, definitions] = params ?? [];
-        if (!Array.isArray(ids) || !Array.isArray(definitions)) continue;
-        ids.forEach((id: string, index) => written.set(id, JSON.parse(definitions[index])));
-      }
       const workbench = "builtin-product-ops-live-logs-workbench";
       const backend = "builtin-product-ops-live-logs-backend";
-      expect(written.get("builtin-product-ops-live-logs")).toMatchObject({
+      expect(getBuiltinProduct("panel", "builtin-product-ops-live-logs")?.definition).toMatchObject({
         manifest: { members: {
           workbenchLogs: { target: { projectionId: workbench } },
           backendLogs: { target: { projectionId: backend } },
         } },
       });
       for (const [id, source] of [[workbench, "workbench"], [backend, "backend"]]) {
-        expect(written.get(id!)).toMatchObject({
+        expect(getBuiltinProduct("projection", id!)?.definition).toMatchObject({
           componentId: "@ontomato/sdk:ServiceLogColumn",
           config: { source },
           data: { lines: { read: source === "workbench" ? "workbenchLines" : "backendLines", source: { type: { kind: "PlatformObjectType", id: SERVICE_LOG } } } },
         });
       }
+      expect(listBuiltinProducts("projection").map(row => row.id)).toEqual([backend, workbench]);
     } finally {
       await rm(bundle, { recursive: true, force: true });
     }
@@ -188,6 +212,7 @@ describe("readBuiltinProducts", () => {
       await writeFile(path.join(bundle, "index.json"), JSON.stringify(entries));
 
       const { panels, projections } = await readBuiltinProducts(bundle);
+      await registerBuiltinProducts(bundle);
 
       expect(panels.size).toBe(entries.length);
       expect(projections.size).toBeGreaterThan(0);
@@ -195,19 +220,8 @@ describe("readBuiltinProducts", () => {
       // Compile every shipped builtin panel through the startup dependency compiler so CI
       // catches broken builtin references before startup can fail on them.
       const compiledDependencies = new Map<string, unknown[]>();
-      const now = new Date();
       const builtinClient = {
         query: async (sql: string, params?: unknown[]) => {
-          if (sql.includes("builtin_product_panels")) {
-            const id = params?.[0] as string;
-            const definition = panels.get(id);
-            return { rows: definition ? [{ id, domainId: null, ownerId: null, definition, revision: 1, createdAt: now, updatedAt: now }] : [] };
-          }
-          if (sql.includes("builtin_product_projections")) {
-            const id = params?.[0] as string;
-            const definition = projections.get(id);
-            return { rows: definition ? [{ id, domainId: null, ownerId: null, definition, revision: 1, createdAt: now, updatedAt: now }] : [] };
-          }
           if (sql.includes("product_panel_entry_dependencies")) {
             const [, panelId, serialized] = params as [string, string, string];
             compiledDependencies.set(panelId, JSON.parse(serialized) as unknown[]);

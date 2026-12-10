@@ -41,6 +41,7 @@ import scheduleExamples from "../../../../contracts/examples/platform-schedules.
 import { overrideContentPaths } from "../../content/layout";
 import { writeBundledAppSdkFixture } from "../../__tests__/fixtures/bundled-app-sdk";
 import { mountEntryDependencyOwner } from "../../__tests__/fixtures/entry-dependency-owner";
+import { createFakeJavaProductStorage } from "../../__tests__/fixtures/java-product-storage";
 import { readSseFrames } from "../../infrastructure/agent-runtime/client";
 import { ensureAssistantDefaultPromptSchema } from "../../infrastructure/postgres-migrations/20261105-assistant-default-prompts/schema";
 import { ensureAssistantSchema } from "../../infrastructure/postgres-migrations/20261028-assistant/schema";
@@ -83,6 +84,7 @@ let contentRoot: string;
 let cataloguePath: string;
 const grants = new Set<string>();
 const readerUseGrants = new Set<string>();
+const fakeStorage = createFakeJavaProductStorage();
 let domainComponentReaderCanUse = false;
 const scheduledRun = scheduleExamples.runs.find(example => example.name === "agents-running")!.response;
 const frameDispatches: string[] = [];
@@ -128,6 +130,18 @@ beforeAll(async () => {
   const { appBuilderRouter } = await import("../routes/app-builder");
   const app = express();
   app.use(express.json());
+  fakeStorage.clear();
+  fakeStorage.mount(app, {
+    token: "fixture-service",
+    onUpsert: (_req, { created, record, firstPublication }) => {
+      if (created && firstPublication && firstPublication.access !== "private" && record.kind !== "COMPONENT") {
+        grants.add(record.id);
+      }
+    },
+    onDelete: (_req, deleted) => {
+      for (const item of deleted) grants.delete(item.id);
+    },
+  });
   mountEntryDependencyOwner(app, { token: "fixture-service", entries: domain => domain === "pilot"
     ? [
       { entryId: "app-mixed/mixed", roots: { panelIds: [codePanelId], agentIds: [] } },
@@ -714,12 +728,11 @@ function projectionRequest(input: (typeof trial.projections)[number]["input"], r
 }
 
 async function giveReaderUseOfAnotherPublisherDefinition(kind: "panel" | "projection", id: string) {
-  const table = kind === "panel" ? "product_panels" : "product_projections";
-  const moved = await state.pool!.query(
-    `UPDATE "${state.schema}".${table} SET owner_id='other-publisher' WHERE domain_id='pilot' AND id=$1 AND owner_id='reader'`,
-    [id],
-  );
-  expect(moved.rowCount).toBe(1);
+  const governedKind = kind === "panel" ? "PANEL" : "PROJECTION";
+  const existing = fakeStorage.get("pilot", governedKind, id);
+  expect(existing?.ownerId).toBe("reader");
+  const moved = fakeStorage.updateRaw("pilot", governedKind, id, () => ({ ownerId: "other-publisher" }));
+  expect(moved?.ownerId).toBe("other-publisher");
   readerUseGrants.add(id);
 }
 
@@ -834,11 +847,8 @@ it("preserves a code panel's ID and revision rules and describes its member oper
   expect(legacy.status).toBe(400);
   const stale = await request("PUT", panelPath, { ...replacement, revision: 2 });
   expect(stale.status, await stale.text()).toBe(409);
-  const stored = await state.pool!.query(
-    `SELECT revision,definition FROM "${state.schema}".product_panels WHERE domain_id=$1 AND id=$2`,
-    ["pilot", codePanelId],
-  );
-  expect(stored.rows).toEqual([{ definition: replacement, revision: 1 }]);
+  const stored = fakeStorage.get("pilot", "PANEL", codePanelId);
+  expect(stored).toMatchObject({ definition: replacement, revision: 1 });
 
   const saved = await request("PUT", panelPath, { ...replacement, revision: 1 });
   expect(saved.status, await saved.text()).toBe(200);
@@ -971,9 +981,9 @@ it("uses the authorized frame root for its record, snapshot, member reads, neste
   expect((await getSnapshot(frameHostPanelId, "native")).status).toBe(404);
   expect((await getSnapshot(frameHostPanelId, "hidden")).status).toBe(200);
 
-  await state.pool!.query(
-    `UPDATE "${state.schema}".product_projections SET definition = definition || '{"obsolete":true}' WHERE id=$1`, [brokenId],
-  );
+  fakeStorage.updateRaw("pilot", "PROJECTION", brokenId, current => ({
+    definition: { ...current.definition!, obsolete: true },
+  }));
   const read = (member: string) => request("POST", "product-panels/read", {
     source, memberPath: [{ member }], dataName: "rows", inputs: {},
   });
@@ -1090,16 +1100,44 @@ it("reports cross-domain references to admitted package maintainers and keeps th
   expect(panel.status, await panel.text()).toBe(200);
 
   // The deployment check sees both domains, and a damaged row does not hide reference details for other records.
-  await state.pool!.query(`INSERT INTO "${state.schema}".product_projections (domain_id,id,owner_id,definition,revision)
-    SELECT 'another-domain','secret-package-projection',owner_id,definition,revision
-    FROM "${state.schema}".product_projections WHERE domain_id='pilot' AND id=$1
-    UNION ALL SELECT 'another-domain','broken-package-projection','reader',$2::jsonb,1`,
-  [projectionId, JSON.stringify({ componentId, inputs: false })]);
-  await state.pool!.query(`INSERT INTO "${state.schema}".product_panels (domain_id,id,owner_id,definition,revision)
-    SELECT 'another-domain','other-package-panel',owner_id,
-      jsonb_set(definition,'{manifest,members,example,target,projectionId}',to_jsonb('secret-package-projection'::text)),revision
-    FROM "${state.schema}".product_panels WHERE domain_id='pilot' AND id=$1
-    UNION ALL SELECT 'another-domain','broken-package-panel','reader','{"manifest":{"members":{"bad":false}}}'::jsonb,1`, [panelId]);
+  const pilotProjection = fakeStorage.get("pilot", "PROJECTION", projectionId)!;
+  fakeStorage.seed({
+    domainId: "another-domain",
+    kind: "PROJECTION",
+    id: "secret-package-projection",
+    ownerId: pilotProjection.ownerId,
+    revision: pilotProjection.revision,
+    definition: pilotProjection.definition!,
+  });
+  fakeStorage.seed({
+    domainId: "another-domain",
+    kind: "PROJECTION",
+    id: "broken-package-projection",
+    ownerId: "reader",
+    revision: 1,
+    definition: { componentId, inputs: false },
+  });
+  const pilotPanel = fakeStorage.get("pilot", "PANEL", panelId)!;
+  const otherPanelDef = structuredClone(pilotPanel.definition!) as {
+    manifest: { members: { example: { target: { projectionId: string } } } };
+  };
+  otherPanelDef.manifest.members.example.target.projectionId = "secret-package-projection";
+  fakeStorage.seed({
+    domainId: "another-domain",
+    kind: "PANEL",
+    id: "other-package-panel",
+    ownerId: pilotPanel.ownerId,
+    revision: pilotPanel.revision,
+    definition: otherPanelDef,
+  });
+  fakeStorage.seed({
+    domainId: "another-domain",
+    kind: "PANEL",
+    id: "broken-package-panel",
+    ownerId: "reader",
+    revision: 1,
+    definition: { manifest: { members: { bad: false } } },
+  });
 
   for (const mode of ["inspect", "install"] as const) {
     const refused = await packageRequest(mode, packageFiles("2.0.0", { unused: value }));

@@ -14,9 +14,11 @@ import type { PanelConversationEntry } from "@ontomato/contracts/panel-conversat
 import { ACTION, AGENT_DEFINITION, CLEAR_OBJECT_DETAIL_PANEL, FUNCTION, METRIC_VIEW, PRODUCT_PROJECTION, SKILL, WORKFLOW } from "@ontomato/contracts/platform-object-types";
 import type { PoolClient } from "pg";
 import { objectDecisions } from "../../../__tests__/fixtures/agent-object-decisions";
+import { clearProductStorageCache } from "../../../infrastructure/product-storage-client";
+import { BackendResponseError } from "../../../utils/backend-client";
 import type { ObjectDecisionRequest } from "../../product-governance/authorization";
 const mocks = vi.hoisted(() => ({
-  query: vi.fn(), backendGet: vi.fn(), decide: vi.fn(), publish: vi.fn(), notify: vi.fn(), edits: [] as string[],
+  query: vi.fn(), backendGet: vi.fn(), storageGet: vi.fn(), decide: vi.fn(), publish: vi.fn(), notify: vi.fn(), edits: [] as string[],
 }));
 vi.mock("../../../infrastructure/postgres", () => ({ getPostgresPool: () => ({ query: mocks.query }), qualifiedTable: (name: string) => name }));
 vi.mock("../../../infrastructure/postgres-transaction", () => ({ transaction: (action: (client: { query: typeof mocks.query }) => unknown) => action({ query: mocks.query }) }));
@@ -24,19 +26,113 @@ vi.mock("../../../config/environment", async original => {
   const { environment } = await original<typeof import("../../../config/environment")>();
   return { environment: { ...environment, agentRuntime: () => ({ ...environment.agentRuntime(), queryServiceToken: "fixture" }) } };
 });
-vi.mock("../../../utils/backend-client", async original => ({
-  ...await original<typeof import("../../../utils/backend-client")>(),
-  backendGet: mocks.backendGet,
-  backendPost: async (endpoint: string, _url: string, body: { requests: ObjectDecisionRequest[] }) => {
-    if (endpoint === "object-authorization-decide-batch")
-      return { text: JSON.stringify(objectDecisions(body, mocks.decide)) };
-    if (endpoint === "object-authorization-first-publication") {
-      mocks.publish(body);
-      return { text: JSON.stringify({ granted: true }) };
-    }
-    throw new Error(`Unexpected backend endpoint: ${endpoint}`);
-  },
-}));
+vi.mock("../../../utils/backend-client", async original => {
+  const actual = await original<typeof import("../../../utils/backend-client")>();
+  const toStorageRecord = (kind: "PANEL" | "PROJECTION", row: CurrentProductRow) => ({
+    domainId: row.domainId ?? "domain",
+    kind,
+    id: row.id,
+    ownerId: row.ownerId ?? "author",
+    name: typeof row.definition.name === "string" ? row.definition.name : "",
+    status: "ACTIVE",
+    revision: row.revision,
+    storageVersion: String(row.revision),
+    definition: row.definition,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  });
+  return {
+    ...actual,
+    backendGet: mocks.backendGet,
+    backendPost: async (endpoint: string, _url: string, body: Record<string, unknown>) => {
+      if (endpoint === "object-authorization-decide-batch")
+        return { text: JSON.stringify(objectDecisions(body as { requests: ObjectDecisionRequest[] }, mocks.decide)) };
+      if (endpoint === "product-storage-get") {
+        mocks.storageGet(body);
+        const domainId = String(body.domainId);
+        const kind = body.kind as "PANEL" | "PROJECTION";
+        const prefix = kind === "PANEL" ? "panel" : "projection";
+        const ids = (body.ids as string[]) ?? [];
+        const known = (body.knownRevisions as Record<string, { revision: number; storageVersion: string }> | undefined) ?? {};
+        const items: ReturnType<typeof toStorageRecord>[] = [];
+        const unchangedIds: string[] = [];
+        for (const id of ids) {
+          const row = rows.get(`${prefix}:${id}`);
+          if (!row || row.domainId !== domainId) continue;
+          const k = known[id];
+          if (k && k.revision === row.revision && k.storageVersion === String(row.revision)) unchangedIds.push(id);
+          else items.push(toStorageRecord(kind, row));
+        }
+        return { text: JSON.stringify({ items, unchangedIds }) };
+      }
+      if (endpoint === "product-storage-list") {
+        const domainId = String(body.domainId ?? "");
+        const allDomains = Boolean(body.allDomains);
+        const kind = body.kind as "PANEL" | "PROJECTION" | "OBJECT_DETAIL" | "COMPONENT";
+        if (kind !== "PANEL" && kind !== "PROJECTION") return { text: JSON.stringify({ items: [], total: 0, nextCursor: null }) };
+        const prefix = kind === "PANEL" ? "panel:" : "projection:";
+        const ids = body.ids as string[] | undefined;
+        const ownerIds = body.ownerIds as string[] | undefined;
+        const items: ReturnType<typeof toStorageRecord>[] = [];
+        for (const [key, row] of rows.entries()) {
+          if (!key.startsWith(prefix)) continue;
+          if (!allDomains && row.domainId !== domainId) continue;
+          if (ids && !ids.includes(row.id)) continue;
+          if (ownerIds && !ownerIds.includes(row.ownerId ?? "")) continue;
+          items.push(toStorageRecord(kind, row));
+        }
+        return { text: JSON.stringify({ items, total: items.length, nextCursor: null }) };
+      }
+      if (endpoint === "product-storage-upsert") {
+        const domainId = String(body.domainId);
+        const kind = body.kind as "PANEL" | "PROJECTION";
+        const prefix = kind === "PANEL" ? "panel" : "projection";
+        const otherPrefix = kind === "PANEL" ? "projection" : "panel";
+        const id = String(body.id);
+        const other = rows.get(`${otherPrefix}:${id}`);
+        if (other && other.domainId === domainId) {
+          throw new actual.BackendResponseError(409, JSON.stringify({
+            code: "ID_CONFLICT", message: `ID '${id}' already exists in another kind`,
+          }));
+        }
+        const key = `${prefix}:${id}`;
+        const existing = rows.get(key);
+        const expectedRevision = body.expectedRevision as number | null | undefined;
+        if (expectedRevision !== null && expectedRevision !== undefined && (existing?.revision ?? 0) !== expectedRevision) {
+          throw new actual.BackendResponseError(409, JSON.stringify({
+            code: "REVISION_CONFLICT", message: "Revision mismatch",
+          }));
+        }
+        const now = new Date();
+        if (!existing) {
+          const created: CurrentProductRow = {
+            id, domainId, ownerId: String(body.ownerId), definition: body.definition as Record<string, unknown>,
+            revision: 1, createdAt: now, updatedAt: now,
+          };
+          rows.set(key, created);
+          mocks.edits.push(id);
+          if (body.firstPublication) {
+            mocks.publish({
+              target: { id, domainId, kind },
+              ownerFacts: { ownerId: String(body.ownerId), state: "DRAFT" },
+              firstPublication: body.firstPublication,
+            });
+          }
+          return { text: JSON.stringify({ created: true, record: toStorageRecord(kind, created) }) };
+        }
+        const updated: CurrentProductRow = {
+          ...existing,
+          definition: body.definition as Record<string, unknown>,
+          revision: existing.revision + 1,
+          updatedAt: now,
+        };
+        rows.set(key, updated);
+        return { text: JSON.stringify({ created: false, record: toStorageRecord(kind, updated) }) };
+      }
+      throw new Error(`Unexpected backend endpoint: ${endpoint}`);
+    },
+  };
+});
 vi.mock("../../app-builder/access", () => ({ assertAppBuilderAccess: async () => undefined }));
 vi.mock("../definition-stream", () => ({ notifyProductDefinitionChanged: mocks.notify }));
 import { readCurrentPanel, readCurrentProjection, readCurrentProjectionRecords, saveCurrentPanel, saveCurrentProjection, validateApplicationPanelReferences } from "../current";
@@ -143,7 +239,7 @@ beforeAll(async () => {
 afterAll(() => rm(runtimeRoot, { recursive: true }));
 
 beforeEach(() => {
-  vi.resetAllMocks(); mocks.edits = []; rows = new Map();
+  vi.resetAllMocks(); clearProductStorageCache(); mocks.edits = []; rows = new Map();
   dependencies = new Map();
   boundDependencies = new Map();
   agentDomains = new Map();
@@ -183,35 +279,6 @@ beforeEach(() => {
       });
       return { rows: [] };
     }
-    const kind = sql.includes("product_panels") ? "panel" : "projection";
-    const key = `${kind}:${args[1]}`;
-    if (sql.startsWith("SELECT id,definition")) return { rows: [...rows.entries()]
-      .filter(([key]) => key.startsWith("panel:"))
-      .map(([, row]) => ({ id: row.id, definition: row.definition })) };
-    if (sql.startsWith("SELECT id,domain_id") && sql.includes("ANY")) {
-      const stored = (args[1] as string[]).map(id => rows.get(`${kind}:${id}`));
-      return { rows: stored.filter(row => row?.domainId === args[0]) };
-    }
-    if (sql.startsWith("SELECT id,domain_id")) {
-      const stored = rows.get(key);
-      return { rows: stored?.domainId === args[0] ? [stored] : [] };
-    }
-    if (sql.startsWith("SELECT id FROM") && sql.includes("ANY")) return { rows: (args[1] as string[]).filter(id => rows.has(`panel:${id}`)).map(id => ({ id })) };
-    if (sql.startsWith("SELECT id FROM")) {
-      const stored = rows.get(key);
-      return { rows: stored && stored.domainId === args[0] ? [{ id: stored.id }] : [] };
-    }
-    if (sql.startsWith("INSERT INTO product_") && !rows.has(key)) {
-      const row = { id: String(args[1]), domainId: String(args[0]), ownerId: String(args[2]), definition: JSON.parse(String(args[3])),
-        revision: 1, createdAt: new Date(), updatedAt: new Date() };
-      rows.set(key, row); mocks.edits.push(row.id); return { rows: [row] };
-    }
-    if (sql.startsWith("UPDATE product_")) {
-      const row = rows.get(key);
-      if (!row || row.revision !== args[3]) return { rows: [] };
-      const updated = { ...row, definition: JSON.parse(String(args[2])), revision: row.revision + 1, updatedAt: new Date() };
-      rows.set(key, updated); return { rows: [updated] };
-    }
     return { rows: [] };
   });
 });
@@ -220,10 +287,10 @@ it("registers source text without executing it, uses current definitions and nev
   await seedProjection();
   const { revision, ...input } = panel();
   const saved = await saveCurrentPanel(owner, credentials, "p", input, revision, { kind: "domain" });
-  expect(mocks.publish).toHaveBeenCalledTimes(1);
   expect(mocks.publish).toHaveBeenCalledWith({
     target: { id: "p", domainId: owner.domainId, kind: "PANEL" },
-    ownerFacts: { ownerId: owner.userId, state: "DRAFT" }, access: { kind: "domain" },
+    ownerFacts: { ownerId: owner.userId, state: "DRAFT" },
+    firstPublication: { access: "domain", policyId: null },
   });
   expect(saved.content).toEqual(input.content);
   const updated = registerProductProjectionRequestSchema.parse({ ...projection(), revision: 1, config: { fields: ["name", "status"] } });
@@ -446,6 +513,7 @@ it.each(["ObjectList", "GroupedGrid"])("checks and compiles the declared row con
 it("requires current use/edit grants, preserves the owner for delegated edits and compares the current revision", async () => {
   await seedProjection();
   const { revision, ...input } = panel(); await saveCurrentPanel(owner, credentials, "p", input, revision);
+  mocks.publish.mockClear();
   const editor = { ...owner, userId: "editor" };
   expect((await saveCurrentPanel(editor, credentials, "p", { ...input, visibility: "private", content: { html: "updated", module: "export {}" } }, 1)).ownerId).toBe("author");
   expect(mocks.publish).not.toHaveBeenCalled();
@@ -611,13 +679,13 @@ it("batches grant checks, database reads, and edit-grant checks in readCurrentPr
   await saveCurrentProjection(owner, credentials, "y", projection());
   await saveCurrentProjection(owner, credentials, "denied", projection());
   rows.set("projection:foreign", { ...rows.get("projection:x")!, id: "foreign", domainId: "other-domain" });
-  mocks.query.mockClear();
+  mocks.storageGet.mockClear();
   mocks.decide.mockClear();
   mocks.decide.mockImplementation((request: ObjectDecisionRequest) => "target" in request && request.target.id !== "denied");
 
   const results = await readCurrentProjectionRecords(owner, credentials, ["x", "y", "x", "denied", "missing", "foreign"]);
-  expect(mocks.query).toHaveBeenCalledTimes(1);
-  expect(mocks.query.mock.invocationCallOrder[0]).toBeLessThan(mocks.decide.mock.invocationCallOrder[0]);
+  expect(mocks.storageGet).toHaveBeenCalledTimes(1);
+  expect(mocks.storageGet.mock.invocationCallOrder[0]).toBeLessThan(mocks.decide.mock.invocationCallOrder[0]);
   expect(mocks.decide.mock.calls.map(([request]) => request)).toEqual(
     ["USE", "EDIT"].flatMap(verb => ["x", "y", "denied"].map(id => ({
       target: { id, domainId: owner.domainId, kind: "PROJECTION" },

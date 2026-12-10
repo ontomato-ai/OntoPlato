@@ -433,9 +433,7 @@ public class ActionController {
 
 	public String productGraphLabel(SubjectContext subject, String id) {
 		Action action = ownedAction(id, subject.identity().domainId());
-		if (action == null) return null;
-		authorization.requireDefinition(subject, action);
-		return action.getName();
+		return action != null && authorization.allowsDefinition(subject, action) ? action.getName() : null;
 	}
 
 	@Bean

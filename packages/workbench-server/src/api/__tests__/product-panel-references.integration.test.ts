@@ -25,6 +25,7 @@ import {
 import { panelDefinitionSnapshotSchema } from "@ontomato/contracts/product-subscriptions";
 import { writeBundledAppSdkFixture } from "../../__tests__/fixtures/bundled-app-sdk";
 import { mountEntryDependencyOwner } from "../../__tests__/fixtures/entry-dependency-owner";
+import { createFakeJavaProductStorage } from "../../__tests__/fixtures/java-product-storage";
 import { ensureAssistantSchema } from "../../infrastructure/postgres-migrations/20261028-assistant/schema";
 import { overrideContentPaths } from "../../content/layout";
 import { ensureDomainComponentsSchema } from "../../infrastructure/postgres-migrations/20261122-domain-components/schema";
@@ -67,6 +68,7 @@ const retired = new Set<string>();
 const shared = new Set<string>();
 const trialApplications = new Set<string>();
 const editOnlyPanels = new Set<string>();
+const fakeStorage = createFakeJavaProductStorage();
 let server: Server | undefined;
 let contentRoot: string;
 let revision: number;
@@ -112,6 +114,27 @@ beforeAll(async () => {
       (token === "hidden-panel-owner" && id === "cascade-in-use")
     )));
   };
+  fakeStorage.clear();
+  fakeStorage.mount(app, {
+    token: "fixture-service",
+    onUpsert: (_req, { created, record }) => {
+      if (created && record.kind !== "OBJECT_DETAIL") grants.set(record.id, record.ownerId);
+    },
+    onDelete: (_req, deleted) => {
+      for (const item of deleted) {
+        retired.add(item.id);
+        grants.delete(item.id);
+        shared.delete(item.id);
+      }
+    },
+    canEdit: (req, record) => granted(req.header("tk"), record.id, "edit", record.ownerId),
+    getApplicationUses: (domainId, id) => ({
+      applications: domainId === "test-domain" && trialApplications.has(id)
+        ? [{ id, names: { en: "Trial application" }, entryIds: ["trial"] }]
+        : [],
+      frames: [],
+    }),
+  });
   mountCurrentProductDecisions(app, {
     token: "fixture-service", domain: "test-domain",
     allow: ({ target, ownerFacts, verb }, caller) =>
@@ -341,11 +364,16 @@ it("reads a selected nested panel or projection and freezes its actual publisher
   const findDetail = (memberPath: object[]) =>
     request("POST", "product-panels/nested", "nested-reader", { source, memberPath });
   expect((await findDetail([openDetail])).status).toBe(404);
-  const setDetail = (panelId: string) => state.pool!.query(
-    `INSERT INTO "${state.schema}".product_object_details (domain_id, class_name, panel_id, updated_by) VALUES ($1,$2,$3,$4)
-     ON CONFLICT (domain_id, class_name) DO UPDATE SET panel_id=EXCLUDED.panel_id`,
-    ["test-domain", AGENT_DEFINITION, panelId, "author"],
-  );
+  const setDetail = async (detailPanelId: string) => {
+    fakeStorage.seed({
+      domainId: "test-domain",
+      kind: "OBJECT_DETAIL",
+      id: AGENT_DEFINITION,
+      ownerId: "author",
+      name: AGENT_DEFINITION,
+      definition: { panelId: detailPanelId },
+    });
+  };
   await setDetail(alternate);
   expect((await findDetail([openDetail])).status).toBe(403);
   await setDetail(child);
@@ -436,10 +464,14 @@ it("rejects deletion when a direct member references the projection, even for a 
 });
 
 it("rejects deleting a panel that is the current detail for a class", async () => {
-  await state.pool!.query(
-    `INSERT INTO "${state.schema}".product_object_details (domain_id, class_name, panel_id, updated_by) VALUES ($1,$2,$3,$4)`,
-    ["test-domain", "Teacher", panelId, "author"],
-  );
+  fakeStorage.seed({
+    domainId: "test-domain",
+    kind: "OBJECT_DETAIL",
+    id: "Teacher",
+    ownerId: "author",
+    name: "Teacher",
+    definition: { panelId },
+  });
   const resource = `product-panels/${panelId}`;
   const current = await request("GET", resource, "author");
   const panel = productPanelResponseSchema.parse(await current.json()).panel;
@@ -517,11 +549,12 @@ it("lets the panel's registered owner clean it up after retiring a same-ID trial
 it("lets an owner delete an unreadable panel by ID once its real references are retired", async () => {
   const id = "legacy-events-panel", resource = `product-panels/${id}`;
   expect((await savePanel(id, { state: {}, members: {} })).status).toBe(200);
-  await state.pool!.query(
-    `UPDATE "${state.schema}".product_panels SET definition =
-      jsonb_set(definition #- '{manifest,commands}', '{manifest,events}', '{}'::jsonb)
-      WHERE id=$1`, [id],
-  );
+  fakeStorage.updateRaw("test-domain", "PANEL", id, current => {
+    const def = structuredClone(current.definition!) as { manifest: Record<string, unknown> };
+    delete def.manifest.commands;
+    def.manifest.events = {};
+    return { definition: def };
+  });
   trialApplications.add(id);
   expect((await request("DELETE", resource, "author")).status).toBe(409);
   const read = await request("GET", resource, "author");
@@ -540,8 +573,7 @@ it("lets an owner delete an unreadable panel by ID once its real references are 
   const removed = await request("DELETE", resource, "author");
   expect(removed.status).toBe(200);
   expect(await removed.json()).toMatchObject({ success: true });
-  const stored = await state.pool!.query(`SELECT id FROM "${state.schema}".product_panels WHERE id=$1`, [id]);
-  expect(stored.rows).toEqual([]);
+  expect(fakeStorage.get("test-domain", "PANEL", id)).toBeUndefined();
 });
 
 it("exposes a panel to an editor without a use Grant for management", async () => {
@@ -653,10 +685,11 @@ it("deletes only editable orphan projections and honors hidden panel references"
   expect(await deletion.json()).toEqual({
     success: true, deletedProjectionIds: [orphan], retainedProjectionIdsWithoutEdit: [restricted],
   });
-  const { rows } = await state.pool!.query(
-    `SELECT id FROM "${state.schema}".product_projections WHERE id=ANY($1::text[]) ORDER BY id`, [[orphan, restricted, inUse]],
-  );
-  expect(rows.map(row => row.id)).toEqual([inUse, restricted]);
+  const remaining = fakeStorage.list({ domainId: "test-domain", kind: "PROJECTION" })
+    .map(row => row.id)
+    .filter(itemId => [orphan, restricted, inUse].includes(itemId))
+    .sort();
+  expect(remaining).toEqual([inUse, restricted]);
   expect(retired.has(orphan)).toBe(true);
   expect(retired.has(id)).toBe(true);
   expect(retired.has(restricted)).toBe(false);
@@ -691,11 +724,11 @@ it("cleans up a panel's default placement and preserves projections used by othe
   expect(await removal.json()).toEqual({
     success: true, deletedProjectionIds: [defaultId], retainedProjectionIdsWithoutEdit: [],
   });
-  const { rows } = await state.pool!.query(
-    `SELECT id FROM "${state.schema}".product_projections WHERE id=ANY($1::text[]) ORDER BY id`,
-    [[defaultId, personalId, usedByDefault, usedPersonally]],
-  );
-  expect(rows.map(row => row.id)).toEqual([personalId, usedByDefault, usedPersonally]);
+  const remaining = fakeStorage.list({ domainId: "test-domain", kind: "PROJECTION" })
+    .map(row => row.id)
+    .filter(itemId => [defaultId, personalId, usedByDefault, usedPersonally].includes(itemId))
+    .sort();
+  expect(remaining).toEqual([personalId, usedByDefault, usedPersonally]);
 });
 
 it("rejects a reverse cycle and protects a nested panel referenced by its parent", async () => {

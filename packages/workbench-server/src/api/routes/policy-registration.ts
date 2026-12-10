@@ -2,12 +2,10 @@ import { Router } from "express";
 import { z } from "zod";
 import { context, wrap } from "../utils/agent-host";
 import { requireManagement } from "../../identity/management";
-import { findCurrentProducts } from "../../infrastructure/product-current";
 import { assistantStore } from "../../services/assistant/store";
-import { registeredDomainComponentIds } from "../../services/domain-components/store";
 import { skillRegistryManager } from "../../core/skills/registry/manager";
 
-const kindSchema = z.enum(["PANEL", "PROJECTION", "COMPONENT", "AGENT", "SKILL"]);
+const kindSchema = z.enum(["AGENT", "SKILL"]);
 type Kind = z.infer<typeof kindSchema>;
 const requestSchema = z.object({
   targets: z.array(z.object({ kind: kindSchema, key: z.string().min(1) }).strict()),
@@ -37,12 +35,6 @@ policyRegistrationRouter.post("/registered-targets/check",
 
 async function registeredIds(domainId: string, kind: Kind, keys: readonly string[]): Promise<string[]> {
   switch (kind) {
-    case "PANEL":
-      return [...(await findCurrentProducts(domainId, "panel", keys)).keys()];
-    case "PROJECTION":
-      return [...(await findCurrentProducts(domainId, "projection", keys)).keys()];
-    case "COMPONENT":
-      return registeredDomainComponentIds(domainId, keys);
     case "AGENT":
       return assistantStore.registeredAgentIds(domainId, keys);
     case "SKILL":

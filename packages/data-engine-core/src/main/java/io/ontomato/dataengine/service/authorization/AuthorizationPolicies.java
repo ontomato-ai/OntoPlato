@@ -319,10 +319,20 @@ public class AuthorizationPolicies {
     }
 
     public void retireObject(SubjectContext ctx, ObjectTarget target, OwnerFacts facts) {
-        if (target.kind() == Kind.ENTRY || target.kind() == Kind.APPLICATION)
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The definition owner must retire an object.");
+        requireRetirable(target);
         requireEdit(ctx, target, facts);
         store.retireObject(target);
+    }
+
+    /** Called by a definition owner after admitting the deletion. */
+    public void retireObject(ObjectTarget target) {
+        requireRetirable(target);
+        store.retireObject(target);
+    }
+
+    private static void requireRetirable(ObjectTarget target) {
+        if (target.kind() == Kind.ENTRY || target.kind() == Kind.APPLICATION)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The definition owner must retire an object.");
     }
 
     public record ManagementGroupOperation(String id, String name, ManagementOperations.Access access) {}

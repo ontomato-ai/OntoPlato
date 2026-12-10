@@ -1,0 +1,233 @@
+package io.ontomato.dataengine.productstorage;
+
+import static io.ontomato.dataengine.productstorage.ProductStorageTypes.*;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.ontomato.dataengine.applications.ApplicationCatalog;
+import io.ontomato.dataengine.applications.ApplicationCatalog.PanelFrameUse;
+import io.ontomato.dataengine.applications.ApplicationCatalog.PanelUseLocation;
+import io.ontomato.dataengine.applications.ApplicationCatalog.PanelUsers;
+import io.ontomato.dataengine.bean.AuditLog;
+import io.ontomato.dataengine.dao.AuditLogDao;
+import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
+import io.ontomato.dataengine.service.authorization.AuthorizationService;
+import io.ontomato.dataengine.service.authorization.AuthorizationService.*;
+import io.ontomato.dataengine.service.authorization.AuthorizationTypes;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.SimpleTransactionStatus;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
+
+class GovernedProductStorageServiceTest {
+    private static final String DOMAIN = "test-domain";
+    private static final String TIME = "2026-12-01T00:00:00Z";
+    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final Reference MEMBER = new Reference(TargetKind.PROJECTION, "projection", "member.projection");
+    private final GovernedProductStore store = mock(GovernedProductStore.class);
+    private final PlatformTransactionManager manager = mock(PlatformTransactionManager.class);
+    private final SimpleTransactionStatus tx = new SimpleTransactionStatus();
+    private final AuthorizationService authorization = mock(AuthorizationService.class);
+    private final AuthorizationPolicies policies = mock(AuthorizationPolicies.class);
+    private final ApplicationCatalog apps = mock(ApplicationCatalog.class);
+    private final AuditLogDao audit = mock(AuditLogDao.class);
+    private final BuiltinProductCatalog builtins = new BuiltinProductCatalog(new BuiltinProductCatalog.Catalog(1, List.of(
+            new BuiltinProductCatalog.Item(Kind.PANEL, "builtin-product-example", "Fixed", true,
+                    List.of(new Reference(TargetKind.OBJECT_TYPE, "Example", "panel.object-detail-class"))))));
+    private final GovernedProductStorageService storage = new GovernedProductStorageService(store,
+            new TransactionTemplate(manager), builtins, authorization, policies, apps, audit);
+    private final SubjectContext subject = new SubjectContext(new VerifiedIdentity(DOMAIN, "editor",
+            CredentialLimit.UNRESTRICTED), null, Map.of(), Set.of(), Set.of());
+
+    GovernedProductStorageServiceTest() {
+        when(manager.getTransaction(any())).thenReturn(tx);
+    }
+
+    @Test
+    void sharedIdSpaceAndReservedPrefixRejectCreates() {
+        when(store.sharedIdTaken(key(Kind.PANEL, "taken"))).thenReturn(true);
+        for (var id : List.of("taken", "builtin-product-unused")) {
+            var conflict = assertThrows(GovernedProductStorageService.Conflict.class,
+                    () -> storage.upsert(write(Kind.PANEL, id, 0, null, false), null));
+            assertEquals("ID_CONFLICT", conflict.code);
+        }
+        verifyNoInteractions(audit, policies);
+    }
+
+    @Test
+    void updateChecksTheActualRevisionAndPreservesOwner() {
+        String id = "p".repeat(200);
+        var key = key(Kind.PANEL, id);
+        when(store.find(key, false, false)).thenReturn(row(Kind.PANEL, id, 7));
+        var stale = assertThrows(GovernedProductStorageService.Conflict.class,
+                () -> storage.upsert(write(Kind.PANEL, id, 6, null, false), null));
+        assertEquals("REVISION_CONFLICT", stale.code);
+
+        var updated = row(Kind.PANEL, id, 8);
+        when(store.find(key, true, true)).thenReturn(updated);
+        assertEquals(new UpsertResult(updated, false),
+                storage.upsert(write(Kind.PANEL, id, 7, null, false), null));
+        verify(store).update(key, "owner", "Definition", "ACTIVE", "{}");
+        verify(store).replaceReferences(key, List.of(MEMBER));
+        verify(audit).save(argThat(event -> AuditLog.OPERATION_UPD.equals(event.getOperation())
+                && id.equals(event.getDescription())), eq(DOMAIN));
+    }
+
+    @Test
+    void batchUsesOneTransactionAndRollsBackTheEarlierPublicationAndAuditOnConflict() {
+        var key = key(Kind.PANEL, "panel");
+        when(authorization.decide(eq(subject), any(Create.class))).thenReturn(new Decision(true, null, null));
+        when(store.find(key, true, true)).thenReturn(row(Kind.PANEL, "panel", 1));
+        when(store.sharedIdTaken(key(Kind.PROJECTION, "conflict"))).thenReturn(true);
+        var input = new BatchInput(DOMAIN, List.of(
+                write(Kind.PANEL, "panel", 0, new FirstPublication("policy", "policy-1"), false),
+                write(Kind.PROJECTION, "conflict", 0, null, false)), true);
+
+        assertEquals("ID_CONFLICT", assertThrows(GovernedProductStorageService.Conflict.class,
+                () -> storage.batchUpsert(input, subject)).code);
+        var ordered = inOrder(store, policies, audit, manager);
+        ordered.verify(store).lockDomain(DOMAIN);
+        ordered.verify(store).insert(key, "editor", "Definition", "ACTIVE", 1, "{}", null, null, false);
+        ordered.verify(policies).firstPublication(eq(subject), eq(new AuthorizationTypes.ObjectTarget(
+                DOMAIN, AuthorizationTypes.Kind.PANEL, "panel")), eq(new AuthorizationTypes.OwnerFacts(
+                "editor", AuthorizationTypes.DefinitionState.DRAFT)),
+                eq(new AuthorizationPolicies.Selection(AuthorizationPolicies.Audience.policy, "policy-1")));
+        ordered.verify(store).replaceReferences(key, List.of(MEMBER));
+        ordered.verify(audit).save(argThat(event -> AuditLog.OPERATION_ADD.equals(event.getOperation())), eq(DOMAIN));
+        ordered.verify(manager).rollback(tx);
+        verify(manager, never()).commit(any());
+    }
+
+    @Test
+    void frameAndEntryUsesBlockPanelDeletionEvenWithIgnoredSourceRecords() {
+        when(store.find(key(Kind.PANEL, "panel"), false, false)).thenReturn(row(Kind.PANEL, "panel", 3));
+        when(store.referring(new UsedByInput(DOMAIN, TargetKind.PANEL, "panel", false)))
+                .thenReturn(List.of(row(Kind.OBJECT_DETAIL, "Example", 1)));
+        var names = Map.of("en", "Application");
+        when(apps.panelUsesByPanel(DOMAIN, "panel")).thenReturn(new PanelUsers(
+                List.of(new PanelUseLocation("app", names, "home", "/home")),
+                List.of(new PanelFrameUse("frame-app", names))));
+
+        var failure = assertThrows(GovernedProductStorageService.Conflict.class, () -> storage.delete(
+                new DeleteInput(DOMAIN, Kind.PANEL, "panel", 3, false,
+                        List.of(new Target(Kind.OBJECT_DETAIL, "Example")), false), null));
+        assertEquals("OBJECT_IN_USE", failure.code);
+        assertEquals(List.of(new ApplicationUse("app", names, List.of("home"))), failure.usedBy.applications());
+        assertEquals(List.of(new FrameUse("frame-app", names)), failure.usedBy.frames());
+        assertTrue(failure.usedBy.objectDetails().isEmpty());
+        verify(store, never()).delete(any());
+        verifyNoInteractions(policies, audit);
+    }
+
+    @Test
+    void usedByMergesBuiltinAndCrossDomainStoredSources() {
+        var input = new UsedByInput(null, TargetKind.OBJECT_TYPE, "Example", true);
+        when(store.referring(input)).thenReturn(List.of(row(Kind.OBJECT_DETAIL, "Example", 1),
+                new StoredRecord("other-domain", Kind.PROJECTION, "shared", "owner", "Other", "ACTIVE",
+                        1, "10", TIME, TIME, null, null)));
+        var uses = storage.usedBy(input);
+        assertEquals(List.of(new ProductUse(null, "builtin-product-example", "Fixed", true)), uses.panels());
+        assertEquals(List.of(new ProductUse("other-domain", "shared", "Other", false)), uses.projections());
+        assertEquals(List.of(new ObjectDetailUse(DOMAIN, "Example")), uses.objectDetails());
+    }
+
+    @Test
+    void cascadeOnlyRetiresExclusiveEditableProjectionsInThePanelDomain() {
+        var panel = row(Kind.PANEL, "panel", 3, List.of(MEMBER,
+                new Reference(TargetKind.PROJECTION, "shared", "member.projection"),
+                new Reference(TargetKind.PROJECTION, "locked", "member.projection"),
+                new Reference(TargetKind.PROJECTION, "builtin-product-fixed", "member.projection")));
+        when(store.find(panel.key(), false, true)).thenReturn(panel);
+        when(apps.panelUsesByPanel(DOMAIN, "panel")).thenReturn(new PanelUsers(List.of(), List.of()));
+        for (var id : List.of("projection", "shared", "locked")) {
+            when(store.find(key(Kind.PROJECTION, id), false, false)).thenReturn(row(Kind.PROJECTION, id, 1));
+            when(store.referring(new UsedByInput(DOMAIN, TargetKind.PROJECTION, id, false)))
+                    .thenReturn(id.equals("shared") ? List.of(panel, row(Kind.PANEL, "other", 1)) : List.of(panel));
+        }
+        when(authorization.decide(eq(subject), any(ObjectAccess.class))).thenAnswer(call -> {
+            ObjectAccess access = call.getArgument(1);
+            return new Decision(!"locked".equals(access.target().id()), null, null);
+        });
+
+        var deleted = storage.delete(new DeleteInput(DOMAIN, Kind.PANEL, "panel", 3, true, null, true), subject);
+        assertEquals(List.of(new Deleted(Kind.PROJECTION, "projection", 1), new Deleted(Kind.PANEL, "panel", 3)),
+                deleted.deleted());
+        verify(policies).retireObject(new AuthorizationTypes.ObjectTarget(DOMAIN, AuthorizationTypes.Kind.PROJECTION, "projection"));
+        verify(store, never()).delete(key(Kind.PROJECTION, "locked"));
+        verify(store, never()).delete(key(Kind.PROJECTION, "shared"));
+        verify(manager).commit(tx);
+    }
+
+    @Test
+    void deleteRefusesUnauthorizedEditorBeforeRetiringGrants() {
+        when(store.find(key(Kind.PROJECTION, "p"), false, false)).thenReturn(row(Kind.PROJECTION, "p", 3));
+        when(authorization.decide(eq(subject), any(ObjectAccess.class))).thenReturn(new Decision(false, "DENIED", "Denied"));
+        assertEquals(403, assertThrows(ResponseStatusException.class, () -> storage.delete(
+                new DeleteInput(DOMAIN, Kind.PROJECTION, "p", 3, false, null, true), subject)).getStatusCode().value());
+        verifyNoInteractions(policies, audit);
+    }
+
+    @Test
+    void migrateSkipsOrphanDomainsAndDoesNotRewriteEdgesForExistingRows() {
+        var instant = Instant.parse(TIME);
+        var item = new MigrationItem(DOMAIN, Kind.PANEL, "panel", "owner", "Panel", "ACTIVE", 4,
+                JSON.createObjectNode(), instant, instant, List.of(MEMBER));
+        var orphan = new MigrationItem("missing", Kind.PANEL, "orphan", "owner", "Missing", "ACTIVE", 1,
+                JSON.createObjectNode(), instant, instant, List.of());
+        when(store.existingDomains(List.of("missing", DOMAIN))).thenReturn(Set.of(DOMAIN));
+        var key = key(Kind.PANEL, "panel");
+        when(store.insert(key, "owner", "Panel", "ACTIVE", 4, "{}", instant, instant, true)).thenReturn(1, 0);
+        var input = new MigrationInput(List.of(item, orphan));
+
+        assertEquals(new MigrationResult(1, 0, List.of(new Key("missing", Kind.PANEL, "orphan"))), storage.migrate(input));
+        assertEquals(new MigrationResult(0, 1, List.of(new Key("missing", Kind.PANEL, "orphan"))), storage.migrate(input));
+        verify(store).insertReferences(key, List.of(MEMBER));
+        verify(store, never()).lockDomain("missing");
+    }
+
+    @Test
+    void getUsesStorageVersionAndOnlyRequestsChangedBodies() {
+        var one = row(Kind.PANEL, "one", 3);
+        var two = row(Kind.PANEL, "two", 3);
+        when(store.byIds(DOMAIN, Kind.PANEL, List.of("one", "two"), false, false)).thenReturn(List.of(one, two));
+        when(store.byIds(DOMAIN, Kind.PANEL, List.of("two"), true, true)).thenReturn(List.of(two));
+        var result = storage.get(new GetInput(DOMAIN, Kind.PANEL, List.of("one", "two"),
+                Map.of("one", new KnownRevision(3, "101"), "two", new KnownRevision(3, "100")), true));
+        assertEquals(List.of("one"), result.unchangedIds());
+        assertEquals(List.of(two), result.items());
+    }
+
+    @Test
+    void registeredChecksExactKindAndDomain() {
+        when(store.exists(key(Kind.COMPONENT, "custom"))).thenReturn(true);
+        assertTrue(storage.registered(DOMAIN, Kind.PANEL, "builtin-product-example"));
+        assertFalse(storage.registered(DOMAIN, Kind.PROJECTION, "builtin-product-example"));
+        assertTrue(storage.registered(DOMAIN, Kind.COMPONENT, "custom"));
+        assertFalse(storage.registered("another", Kind.COMPONENT, "custom"));
+    }
+
+    private static Key key(Kind kind, String id) {
+        return new Key(DOMAIN, kind, id);
+    }
+
+    private static UpsertInput write(Kind kind, String id, Integer revision, FirstPublication publication, boolean enforce) {
+        return new UpsertInput(DOMAIN, kind, id, "editor", "Definition", "ACTIVE", revision, JSON.createObjectNode(),
+                List.of(MEMBER), publication, enforce);
+    }
+
+    private static StoredRecord row(Kind kind, String id, int revision) {
+        return row(kind, id, revision, List.of());
+    }
+
+    private static StoredRecord row(Kind kind, String id, int revision, List<Reference> edges) {
+        return new StoredRecord(DOMAIN, kind, id, "owner", "Definition", "ACTIVE", revision,
+                "101", TIME, TIME, null, edges);
+    }
+}

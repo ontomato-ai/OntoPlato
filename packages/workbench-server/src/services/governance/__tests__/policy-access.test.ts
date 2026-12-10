@@ -10,6 +10,7 @@ import {
   USER,
 } from "@ontomato/contracts/platform-object-types";
 import { getPostgresPool } from "../../../infrastructure/postgres";
+import { resetBuiltinProductsRegistry, setBuiltinProductsRegistry } from "../../../infrastructure/builtin-product-registry";
 import { backendPost } from "../../../utils/backend-client";
 import { registeredPanelOperation, type PanelOperationHost } from "../../product-panels/server-operations";
 import { assistantStore, type AgentRow } from "../../assistant/store";
@@ -28,6 +29,11 @@ vi.mock("../../../utils/backend-client", async original => ({
 vi.mock("../../../infrastructure/postgres", async original => ({
   ...(await original<typeof import("../../../infrastructure/postgres")>()),
   getPostgresPool: vi.fn(),
+}));
+const listStoredProductsMock = vi.hoisted(() => vi.fn());
+vi.mock("../../../infrastructure/product-storage-client", async original => ({
+  ...(await original<typeof import("../../../infrastructure/product-storage-client")>()),
+  listStoredProducts: listStoredProductsMock,
 }));
 vi.mock("../../assistant/skills", () => ({}));
 vi.mock("../../assistant/store", async original => {
@@ -91,13 +97,59 @@ function structuredField(record: PanelRecord, field: string) {
 beforeEach(() => {
   vi.stubEnv("ONTOMATO_QUERY_SERVICE_TOKEN", "service-token");
   vi.mocked(getPostgresPool).mockReturnValue({ query } as unknown as ReturnType<typeof getPostgresPool>);
+  setBuiltinProductsRegistry(
+    new Map([["builtin-product-orders", {
+      name: "Builtin orders", description: "", visibility: "platform",
+      manifest: { state: {}, members: {} }, content: { html: "<div />" },
+    }]]),
+    new Map(),
+  );
+  const nowIso = new Date(0).toISOString();
+  listStoredProductsMock.mockReset().mockImplementation(async ({ kind }: { kind: string }) => {
+    if (kind === "OBJECT_DETAIL") {
+      return {
+        items: [{
+          domainId, kind: "OBJECT_DETAIL", id: "Order", ownerId: "panel-owner", name: "Order", status: "ACTIVE",
+          revision: 1, storageVersion: "1", createdAt: nowIso, updatedAt: nowIso, definition: { panelId: "order-detail" },
+        }],
+        total: 1, nextCursor: null,
+      };
+    }
+    if (kind === "PANEL") {
+      return {
+        items: [{
+          domainId, kind: "PANEL", id: "orders-panel", ownerId: "panel-owner", name: "Orders panel", status: "ACTIVE",
+          revision: 1, storageVersion: "1", createdAt: nowIso, updatedAt: nowIso, definition: { name: "Orders panel" },
+        }],
+        total: 1, nextCursor: null,
+      };
+    }
+    if (kind === "PROJECTION") {
+      return {
+        items: [{
+          domainId, kind: "PROJECTION", id: "order-list", ownerId: "projection-owner", name: "Order list", status: "ACTIVE",
+          revision: 1, storageVersion: "1", createdAt: nowIso, updatedAt: nowIso, definition: { name: "Order list" },
+        }],
+        total: 1, nextCursor: null,
+      };
+    }
+    if (kind === "COMPONENT") {
+      return {
+        items: [{
+          domainId, kind: "COMPONENT", id: "domain-component:domain-1:order-card", ownerId: "component-owner", name: "Order card", status: "ACTIVE",
+          revision: 1, storageVersion: "1", createdAt: nowIso, updatedAt: nowIso, definition: { name: "Order card" },
+        }],
+        total: 1, nextCursor: null,
+      };
+    }
+    return { items: [], total: 0, nextCursor: null };
+  });
   vi.mocked(assistantStore.channelAgents).mockResolvedValue([
     { id: "preset-agent", kind: "regular", name: "Assistant", owner_id: null },
     { id: "custom-agent", kind: "custom", name: "Order helper", owner_id: "agent-owner" },
     { id: "viewed-agent", kind: "custom", name: "Reviewed helper", owner_id: "agent-owner" },
   ] as AgentRow[]);
   query.mockImplementation(async (sql: string) => {
-    if (sql.includes("product_object_details")) return { rows: [{ className: "Order", panelId: "order-detail" }] };
     if (sql.includes("product_bound_entry_panel_dependencies")) return { rows: [] };
     if (sql.includes("product_panel_entry_dependencies")) return { rows: [
       { panel_id: "orders-panel", dependencies: [
@@ -119,16 +171,6 @@ beforeEach(() => {
         { objectType: "COMPONENT", objectKey: "domain-component:domain-1:order-card", verb: "USE" },
       ] },
     ] };
-    if (sql.includes("product_panels")) return { rows: [
-      { id: "orders-panel", definition: { name: "Orders panel" }, owner_id: "panel-owner", fixed: false },
-      ...(sql.includes("builtin_product_panels") ? [{ id: "builtin-product-orders", definition: { name: "Builtin orders" }, owner_id: null, fixed: true }] : []),
-    ] };
-    if (sql.includes("product_projections")) return { rows: [
-      { id: "order-list", definition: { name: "Order list" }, owner_id: "projection-owner" },
-    ] };
-    if (sql.includes("domain_components")) return { rows: [
-      { id: "domain-component:domain-1:order-card", definition: { name: "Order card" }, owner_id: "component-owner" },
-    ] };
     throw new Error("Unexpected query: " + sql);
   });
   post.mockReset().mockImplementation(async (_name, url, body) => {
@@ -145,6 +187,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  resetBuiltinProductsRegistry();
   query.mockClear();
 });
 
@@ -172,6 +215,7 @@ describe("policy access", () => {
     ]));
     expect(ordersEntry?.objects.some(c => ["viewed-agent", "approval", "m-def-only", "fn-def-only", "@ontomato/sdk:ObjectList", "unrelated"].includes(c.id))).toBe(false);
     expect(ordersEntry?.missingObjects.map(o => o.id).sort()).toEqual(["builtin-product-unavailable", "custom-agent", "order-list"]);
+    expect(listStoredProductsMock).toHaveBeenCalledWith(expect.objectContaining({ domainId, kind: "OBJECT_DETAIL" }));
 
     expect(entryUsage).toEqual(expect.arrayContaining([
       { kind: "PANEL", id: "orders-panel", entries: [{ id: entryId, label: "Orders" }] },

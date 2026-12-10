@@ -12,6 +12,7 @@ import {
 import type { AuthenticatedRequest } from "../../../utils/request-identity";
 import type { ObjectDecisionRequest } from "../../../services/product-governance/authorization";
 import type { AgentRow, SessionRow } from "../../../services/assistant/store";
+import { clearProductStorageCache } from "../../../infrastructure/product-storage-client";
 import { serializeApplicationSource } from "../../../services/app-builder/source-codec";
 
 const database = vi.hoisted(() => vi.fn());
@@ -104,15 +105,6 @@ function query(sql: string, values: unknown[] = []) {
     return rows([]);
   if (sql.startsWith("SELECT id FROM assistant_sessions"))
     return rows(sessions.has(String(first)) ? [{ id: first }] : []);
-  if (sql.includes("FROM product_projections") && first === owner.domainId &&
-    [projectionId, "alternate-chat", "frame-chat"].includes(String(second))) {
-    return rows([{ id: second, domainId: owner.domainId, ownerId: owner.userId, revision: 1, createdAt: now, updatedAt: now,
-      definition: projection(second === "frame-chat" ? "frame message" : fixedMessage) }]);
-  }
-  if (sql.includes("FROM product_panels") && first === owner.domainId && [panelId, frameId].includes(String(second))) {
-    return rows([{ id: second, domainId: owner.domainId, ownerId: owner.userId, revision: 1, createdAt: now, updatedAt: now,
-      definition: { ...definition, content, manifest: manifest(second === frameId ? "frame-chat" : projectionId) } }]);
-  }
   if (sql.includes("FROM app_builder_projects")) {
     return rows(first === owner.domainId && second === appId ? [{
       domain_id: first, app_id: second, workspace_id: projectWorkspaceId, created_by: projectAuthor,
@@ -234,6 +226,29 @@ async function transport(input: Parameters<typeof fetch>[0], init?: globalThis.R
     return request(assistantRouter, path.replace("/api/assistant", ""), init);
   }
   if (url.hostname === "java.test") {
+    if (path === "/internal/product-storage/get") {
+      expect(headers.get("x-ontomato-query-service-token")).toBe("query-fixture");
+      const { domainId, kind, ids } = body as { domainId: string; kind: "PANEL" | "PROJECTION"; ids: string[] };
+      const storageVersion = fixedMessage === "From the draft binding" ? "1" : "2";
+      const items: Array<Record<string, unknown>> = [];
+      for (const id of ids) {
+        if (domainId !== owner.domainId) continue;
+        if (kind === "PROJECTION" && [projectionId, "alternate-chat", "frame-chat"].includes(id)) {
+          items.push({
+            domainId, kind, id, ownerId: owner.userId, name: definition.name, status: "ACTIVE",
+            revision: 1, storageVersion, createdAt: now.toISOString(), updatedAt: now.toISOString(),
+            definition: projection(id === "frame-chat" ? "frame message" : fixedMessage),
+          });
+        } else if (kind === "PANEL" && [panelId, frameId].includes(id)) {
+          items.push({
+            domainId, kind, id, ownerId: owner.userId, name: definition.name, status: "ACTIVE",
+            revision: 1, storageVersion: "1", createdAt: now.toISOString(), updatedAt: now.toISOString(),
+            definition: { ...definition, content, manifest: manifest(id === frameId ? "frame-chat" : projectionId) },
+          });
+        }
+      }
+      return Response.json({ items, unchangedIds: [] });
+    }
     expect(headers.get("tk")).toBe(token);
     if (path === "/platform/applications") {
       expect(url.searchParams.get("purpose")).toBe("navigation");
@@ -324,6 +339,7 @@ function runtimeSession(id: string) {
 }
 
 beforeEach(() => {
+  clearProductStorageCache();
   intents.clear();
   sessions.clear();
   saveSession(sessionId);

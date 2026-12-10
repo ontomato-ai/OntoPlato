@@ -1,0 +1,110 @@
+package io.ontomato.dataengine.productstorage;
+
+import static io.ontomato.dataengine.productstorage.ProductStorageTypes.*;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+import io.ontomato.dataengine.core.bean.User;
+import io.ontomato.dataengine.service.WorkbenchServiceAuthentication;
+import io.ontomato.dataengine.service.authorization.AuthorizationService;
+import io.ontomato.dataengine.service.authorization.AuthorizationService.*;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+class GovernedProductStorageControllerTest {
+    private static final String HEADER = WorkbenchServiceAuthentication.HEADER;
+    private static final String SERVICE = "test-service";
+    private final SaTokenIdentityService identity = mock(SaTokenIdentityService.class);
+    private final AuthorizationService authorization = mock(AuthorizationService.class);
+    private final GovernedProductStorageService storage = mock(GovernedProductStorageService.class);
+    private final GovernedProductGraph graph = mock(GovernedProductGraph.class);
+    private final MockMvc http = MockMvcBuilders.standaloneSetup(
+            new GovernedProductStorageController(new WorkbenchServiceAuthentication(SERVICE), identity,
+                    authorization, storage, graph)).build();
+
+    @Test
+    void allNineRoutesRequireWorkbenchServiceAuthentication() throws Exception {
+        for (String route : List.of("get", "revisions", "list", "upsert", "batch-upsert", "delete",
+                "references/used-by", "migrate", "product-graph")) {
+            http.perform(body(route, "{}")).andExpect(status().isForbidden());
+        }
+        verifyNoInteractions(identity, storage, graph);
+    }
+
+    @Test
+    void jacksonBindsNestedDefinitionAndReferencesForAuthorizedBatch() throws Exception {
+        var user = mock(User.class);
+        when(user.getId()).thenReturn("editor");
+        when(user.getDomainId()).thenReturn("d");
+        when(user.isEnable()).thenReturn(true);
+        when(identity.getCurrentUser()).thenReturn(user);
+        when(identity.workbenchSubjectId(user)).thenReturn("editor");
+        var subject = new SubjectContext(new VerifiedIdentity("d", "editor", CredentialLimit.UNRESTRICTED),
+                null, Map.of(), Set.of(), Set.of());
+        when(authorization.resolveSubject(any())).thenReturn(subject);
+        when(storage.batchUpsert(any(), eq(subject))).thenAnswer(call -> {
+            BatchInput input = call.getArgument(0);
+            assertTrue(input.enforceUserAuthorization());
+            assertEquals(17, input.items().getFirst().definition().at("/nested/0/value").asInt());
+            assertEquals(List.of(new Reference(TargetKind.PROJECTION, "projection", "member.projection")),
+                    input.items().getFirst().references());
+            return new BatchResult(List.of());
+        });
+        http.perform(body("batch-upsert", """
+                {"domainId":"d","enforceUserAuthorization":true,"items":[
+                  {"kind":"PANEL","id":"panel","ownerId":"editor","name":"Panel","expectedRevision":0,
+                   "definition":{"nested":[{"value":17}]},
+                   "references":[{"targetKind":"PROJECTION","targetId":"projection","usage":"member.projection"}]}
+                ]}
+                """).header(HEADER, SERVICE).header("tk", "test-user"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.records").isArray());
+        verify(storage).batchUpsert(any(), same(subject));
+    }
+
+    @Test
+    void graphRequiresAnActiveUserInTheRequestedDomain() throws Exception {
+        var request = body("product-graph", "{\"domainId\":\"d\"}").header(HEADER, SERVICE);
+        http.perform(request).andExpect(status().isUnauthorized());
+        var user = mock(User.class);
+        when(user.getId()).thenReturn("editor");
+        when(user.getDomainId()).thenReturn("another-domain");
+        when(user.isEnable()).thenReturn(true);
+        when(identity.getCurrentUser()).thenReturn(user);
+        http.perform(request).andExpect(status().isForbidden());
+        verifyNoInteractions(graph);
+    }
+
+    @Test
+    void deleteReturnsTheStructuredConflictAndMigrationDoesNotResolveAUser() throws Exception {
+        when(storage.delete(any(), isNull())).thenThrow(new GovernedProductStorageService.Conflict(HttpStatus.CONFLICT,
+                "OBJECT_IN_USE", "In use", new UsedBy(List.of(), List.of(new FrameUse("app", Map.of("en", "App"))),
+                List.of(), List.of(), List.of(), List.of())));
+        http.perform(body("delete", """
+                {"domainId":"d","kind":"PANEL","id":"panel","expectedRevision":1}
+                """).header(HEADER, SERVICE)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("OBJECT_IN_USE"))
+                .andExpect(jsonPath("$.usedBy.frames[0].id").value("app"));
+        when(storage.migrate(any())).thenReturn(new MigrationResult(1, 0, List.of()));
+        http.perform(body("migrate", """
+                {"items":[{"domainId":"d","kind":"PANEL","id":"panel","ownerId":"owner","name":"Panel",
+                           "revision":3,"definition":{},"createdAt":"2026-12-01T00:00:00.000Z",
+                           "updatedAt":"2026-12-02T00:00:00.000Z","references":[]}]}
+                """).header(HEADER, SERVICE)).andExpect(status().isOk()).andExpect(jsonPath("$.inserted").value(1));
+        verifyNoInteractions(identity);
+    }
+
+    private static MockHttpServletRequestBuilder body(String route, String json) {
+        return post("/internal/product-storage/" + route).contentType(MediaType.APPLICATION_JSON).content(json);
+    }
+}
