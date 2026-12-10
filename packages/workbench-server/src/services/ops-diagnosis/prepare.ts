@@ -11,7 +11,7 @@ import { diagnosisEvidenceCallback } from "../assistant/execution-callback";
 import { OPS_DIAGNOSIS, opsDiagnosisSystemPrompt } from "./definition";
 
 /**
- * Prepares an operations diagnosis turn on the unified `assistant_sessions` host.
+ * Prepares a quality diagnosis turn on the unified `assistant_sessions` host.
  * Dispatched by agent definition `kind === "ops-diagnosis"` rather than a hardcoded agent ID.
  */
 export async function prepareOpsDiagnosisRun({

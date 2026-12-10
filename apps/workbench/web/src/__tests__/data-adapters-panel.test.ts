@@ -19,9 +19,9 @@ import { platformTypeTableEntrySchema } from "@ontomato/contracts/platform-type-
 import { components } from "../../../../../packages/apps-sdk/src/catalogue";
 import { useApplicationCatalog } from "../../../../../packages/platform-web/src/catalog";
 import PanelApplicationRoute from "../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue";
-import panelSource from "../../../../../packages/platform-admin/resources/builtin-panels/data-adapters/panel.json";
-import panelHtml from "../../../../../packages/platform-admin/resources/builtin-panels/data-adapters/panel.html?raw";
-import panelModule from "../../../../../packages/platform-admin/resources/builtin-panels/data-adapters/panel.mjs?raw";
+import panelSource from "../../../../../packages/builtin-panels/settings/data-adapters/panel.json";
+import panelHtml from "../../../../../packages/builtin-panels/settings/data-adapters/panel.html?raw";
+import panelModule from "../../../../../packages/builtin-panels/settings/data-adapters/panel.mjs?raw";
 import {
   confirmDiscard,
   humanIntents,

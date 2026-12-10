@@ -17,6 +17,7 @@ import {
 import {
   AGENT_DEFINITION,
   DIAGNOSE_AGENT_SESSION_TURN,
+  DIAGNOSE_FEEDBACK,
   AUTOTEST_CASE_ARTIFACT,
   AUTOTEST_CASE_SET,
   AUTOTEST_RUN,
@@ -28,6 +29,7 @@ import {
   DOWNLOAD_TURN_EVIDENCE,
   DSL_QUERY,
   EXECUTE_DSL_QUERY,
+  FEEDBACK_RECORD,
   KEEP_AUTOTEST_RUN,
   KEEP_TURN_EVIDENCE,
   REFRESH_TURN_EVIDENCE,
@@ -76,6 +78,7 @@ import { sendSessionMessage, sessionAction } from "../product-panels/agent-sessi
 import { readyPayload } from "../product-panels/registered-data-read";
 import type {
   PanelImpactInspector,
+  PanelOperationActor,
   PanelOperationAvailability,
   PanelOperationAvailabilityTarget,
   PanelOperationFactsRead,
@@ -93,6 +96,8 @@ import {
 } from "./autotest-panel-reads";
 import { requireDslQueryAccess } from "./panel-reads";
 import { autotestCaseSetServerOperations } from "./case-sets-panel";
+import { resolveDiagnosisEvidence } from "./evidence";
+import { selectFeedbackRows } from "../admin/feedback-store";
 
 const emptyInputSchema = z.object({}).strict();
 const emptyResultSchema = z.object({}).strict();
@@ -357,6 +362,65 @@ function isRunBusy(runId: string, status?: string): boolean {
 }
 
 const diagnosisTurnInput = z.object({ runId: runtimeIdSchema }).strict();
+const diagnosisStartedSchema = z.object({ sessionId: runtimeIdSchema }).strict();
+
+/**
+ * Who may open a quality diagnosis of one run, wherever it starts (a reply's wrench, a feedback record): the reader can
+ * enter the diagnosis conversation entry, and the domain's diagnosis agent is enabled and within the reader's use range.
+ */
+const turnDiagnosisEntry: PanelOperationFactsRead<{ entry: boolean; use: ObjectVisibilityRange }> = {
+  reads: [{ call: APPLICATION_NAVIGATION_READ, visibleKinds: [{ kind: "AGENT", verbs: ["USE"] }] }],
+  facts([result]) {
+    const { payload, visibility } = readyPayload(result!);
+    const entry = applicationNavigationFactsSchema.parse(payload)
+      .some(app => app.id === "operations" && app.entryPaths?.includes(opsDiagnosisPath));
+    const use = visibility?.AGENT?.USE;
+    if (!use) throw new HttpError(502, "Missing AGENT/USE visibility for turn diagnosis", "PANEL_READ_OWNER_RESPONSE_INVALID");
+    return { entry, use };
+  },
+};
+
+async function canStartTurnDiagnosis(domainId: string, shared: { entry: boolean; use: ObjectVisibilityRange }) {
+  const doctor = await assistantStore.opsDiagnosis(domainId);
+  return Boolean(shared.entry && doctor?.enabled && agentInVisibilityRange(doctor, shared.use, domainId));
+}
+
+const turnDiagnosisRefusal: PanelOperationAvailability<unknown, boolean>["refuse"] = ({ facts, locale }) =>
+  facts ? undefined : { reason: tForLocale(locale, "panels.ops.turnDiagnosisUnavailable") };
+
+/**
+ * Opens a quality diagnosis of one run: a new session of the domain's diagnosis agent whose first message names the
+ * run. The intent is the idempotency key of both writes, so a repeated dispatch neither creates nor sends twice.
+ */
+async function startTurnDiagnosis(
+  host: PanelOperationHost, { sessionId, runId }: { sessionId: string; runId: string }, intentId: string,
+): Promise<SinglePanelOperationOutcome> {
+  const { owner, credentials } = host.executor;
+  await requirePanelEntry(credentials, { applicationId: "operations", useId: "ops-diagnosis" }, owner);
+  const doctor = await assistantStore.opsDiagnosis(owner.domainId);
+  if (!doctor) throw new HttpError(404, tForLocale(host.locale, "panels.ops.turnDiagnosisUnavailable"), "NOT_FOUND");
+  const { createPanelAgentSession } = await import("../product-panels/agent-definition-operations");
+  const created = await createPanelAgentSession(host, { kind: "object", objectType: AGENT_DEFINITION, primaryKey: doctor.id }, {}, intentId);
+  if (created.kind !== "success") return created;
+  const diagnosis = { kind: "object" as const, ...created.created! };
+  const message = tForLocale(host.locale, "panels.ops.diagnoseTurnPrefill", { sessionId, runId });
+  const sent = await sendSessionMessage(host, diagnosis, { message }, intentId);
+  return sent.kind === "success" ? created : sent;
+}
+
+const feedbackTargetSchema = z.object({
+  kind: z.literal("object"),
+  objectType: z.literal(FEEDBACK_RECORD),
+  primaryKey: z.string().uuid(),
+}).strict();
+
+/** The feedback record as the actor may read it; one outside the actor's domain is not found. */
+async function readableFeedback({ owner, credentials }: PanelOperationActor, feedbackId: string) {
+  await assertManagement(workbenchManagement.feedbackRead, owner, credentials);
+  const [row] = (await selectFeedbackRows({ domainId: owner.domainId, feedbackId, all: true, viewer: credentials })).rows;
+  if (!row) throw new HttpError(404, "Feedback record not found", "NOT_FOUND");
+  return row;
+}
 
 export const opsDiagnosisWriteOperations = [
   {
@@ -365,45 +429,68 @@ export const opsDiagnosisWriteOperations = [
     labelKey: "panels.ops.actions.diagnoseTurn",
     binding: { kind: "PlatformOperation", id: DIAGNOSE_AGENT_SESSION_TURN },
     inputSchema: diagnosisTurnInput,
-    resultSchema: z.object({ sessionId: runtimeIdSchema }).strict(),
+    resultSchema: diagnosisStartedSchema,
     availability: {
-      shared: {
-        reads: [{ call: APPLICATION_NAVIGATION_READ, visibleKinds: [{ kind: "AGENT", verbs: ["USE"] }] }],
-        facts([result]) {
-          const { payload, visibility } = readyPayload(result!);
-          const entry = applicationNavigationFactsSchema.parse(payload)
-            .some(app => app.id === "operations" && app.entryPaths?.includes(opsDiagnosisPath));
-          const use = visibility?.AGENT?.USE;
-          if (!use) throw new HttpError(502, "Missing AGENT/USE visibility for turn diagnosis", "PANEL_READ_OWNER_RESPONSE_INVALID");
-          return { entry, use };
-        },
-      },
+      shared: turnDiagnosisEntry,
       async local(targets, { owner }, shared) {
-        const doctor = await assistantStore.opsDiagnosis(owner.domainId);
-        const canUse = shared.entry && doctor?.enabled && agentInVisibilityRange(doctor, shared.use, owner.domainId);
+        const canUse = await canStartTurnDiagnosis(owner.domainId, shared);
         const { assistantService } = await import("../assistant/service");
         const readable = await assistantService.readableSessions(owner, targets.flatMap(t => t ? [t.primaryKey] : []));
         return targets.map(target => Boolean(canUse && target && readable.has(target.primaryKey)));
       },
-      refuse: ({ facts, locale }) => facts ? undefined : { reason: tForLocale(locale, "panels.ops.turnDiagnosisUnavailable") },
+      refuse: turnDiagnosisRefusal,
     } satisfies PanelOperationAvailability<{ entry: boolean; use: ObjectVisibilityRange }, boolean>,
     async execute(host: PanelOperationHost, target: PanelOperationTarget, input: Record<string, unknown>, intentId: string) {
-      const { owner, credentials } = host.executor;
       const sessionId = sessionAction.targetSchema.parse(target).primaryKey;
       const { runId } = diagnosisTurnInput.parse(input);
       try {
         const { assistantService } = await import("../assistant/service");
-        await assistantService.ownRun(sessionId, runId, owner);
-        await requirePanelEntry(credentials, { applicationId: "operations", useId: "ops-diagnosis" }, owner);
-        const doctor = await assistantStore.opsDiagnosis(owner.domainId);
-        if (!doctor) throw new HttpError(404, tForLocale(host.locale, "panels.ops.turnDiagnosisUnavailable"), "NOT_FOUND");
-        const { createPanelAgentSession } = await import("../product-panels/agent-definition-operations");
-        const created = await createPanelAgentSession(host, { kind: "object", objectType: AGENT_DEFINITION, primaryKey: doctor.id }, {}, intentId);
-        if (created.kind !== "success") return created;
-        const diagnosis = { kind: "object" as const, ...created.created! };
-        const message = tForLocale(host.locale, "panels.ops.diagnoseTurnPrefill", { sessionId, runId });
-        const sent = await sendSessionMessage(host, diagnosis, { message }, intentId);
-        return sent.kind === "success" ? created : sent;
+        await assistantService.ownRun(sessionId, runId, host.executor.owner);
+        return await startTurnDiagnosis(host, { sessionId, runId }, intentId);
+      } catch (error) {
+        return refusalFromError(error, "TURN_DIAGNOSIS_REFUSED", tForLocale(host.locale, "panels.ops.turnDiagnosisUnavailable"));
+      }
+    },
+  },
+  {
+    handlerRef: DIAGNOSE_FEEDBACK,
+    labelKey: "panels.ops.actions.diagnoseFeedback",
+    kind: "action",
+    binding: { kind: "PlatformOperation", id: DIAGNOSE_FEEDBACK },
+    effect: "write",
+    batch: false,
+    targetType: FEEDBACK_RECORD,
+    targetInput: "feedback",
+    targetSchema: feedbackTargetSchema,
+    inputSchema: emptyInputSchema,
+    resultSchema: diagnosisStartedSchema,
+    async targetLabel(host: PanelOperationHost, target: PanelRecordTarget) {
+      const row = await readableFeedback(host.initiator, target.primaryKey);
+      return row.turnKey || row.id;
+    },
+    // The shared turn diagnosis rule, and the evidence read right the rated run is resolved with.
+    availability: {
+      shared: {
+        reads: [...turnDiagnosisEntry.reads, { call: { type: FEEDBACK_RECORD, name: "diagnosisAccess", parameters: {} } }],
+        async facts([entry, evidence]) {
+          return { ...await turnDiagnosisEntry.facts([entry!]), evidence: z.boolean().parse(readyPayload(evidence!).payload) };
+        },
+      },
+      async local(targets, { owner }, shared) {
+        const canUse = shared.evidence && await canStartTurnDiagnosis(owner.domainId, shared);
+        return targets.map(() => canUse);
+      },
+      refuse: turnDiagnosisRefusal,
+    } satisfies PanelOperationAvailability<{ entry: boolean; use: ObjectVisibilityRange; evidence: boolean }, boolean>,
+    // The rated run is someone else's as often as not: it is resolved as the initiator before any session is created.
+    async execute(host: PanelOperationHost, target: PanelOperationTarget, _input: Record<string, unknown>, intentId: string) {
+      const { owner, credentials } = host.executor;
+      try {
+        const row = await readableFeedback(host.executor, feedbackTargetSchema.parse(target).primaryKey);
+        const run = { sessionId: row.threadId!, runId: row.runId };
+        await assertManagement(workbenchManagement.opsEvidenceRead, owner, credentials);
+        await resolveDiagnosisEvidence({ kind: "assistant-run", ...run }, { ...owner, ...credentials });
+        return await startTurnDiagnosis(host, run, intentId);
       } catch (error) {
         return refusalFromError(error, "TURN_DIAGNOSIS_REFUSED", tForLocale(host.locale, "panels.ops.turnDiagnosisUnavailable"));
       }

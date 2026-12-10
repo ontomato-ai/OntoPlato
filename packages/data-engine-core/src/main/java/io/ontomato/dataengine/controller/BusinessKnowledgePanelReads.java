@@ -68,7 +68,11 @@ final class BusinessKnowledgePanelReads {
     }
 
     private static void requireCompleteTags(KnowledgeEntity entry) {
-        if (tags(entry).stream().anyMatch(Objects::isNull)) {
+        requireCompleteTags(entry.getKnowledgeTags());
+    }
+
+    static void requireCompleteTags(List<String> tags) {
+        if (tags != null && tags.stream().anyMatch(Objects::isNull)) {
             throw new OwnerRefusal("PANEL_READ_OWNER_RESPONSE_INVALID", "Business knowledge has invalid tags.");
         }
     }

@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
+import { builtinPanelFile } from "../../../builtin-panels/index.mjs";
 
 const source = (file: string) =>
-  readFileSync(new URL(`../../resources/builtin-panels/schedules/${file}`, import.meta.url), "utf8");
+  readFileSync(builtinPanelFile("schedules", file), "utf8");
 
 it("keeps ontology Trigger maintenance read-only while preserving the enabled switch", () => {
   const html = source("panel.html");

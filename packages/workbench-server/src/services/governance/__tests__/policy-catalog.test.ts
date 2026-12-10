@@ -53,7 +53,7 @@ describe("loadPolicyWorkbenchCatalog", () => {
       { id: "agent-analysis", kind: "analysis", name: "Analyst", description: "Investigate questions and produce reports" },
       { id: "agent-gov", kind: "knowledge-governance", name: "Knowledge governance", description: "Review business knowledge with traceable evidence" },
       { id: "agent-builder", kind: "app-builder", name: "App builder", description: "Build and publish hosted applications" },
-      { id: "agent-ops", kind: "ops-diagnosis", name: "Operations diagnosis", description: "Read evidence and diagnose faults" },
+      { id: "agent-ops", kind: "ops-diagnosis", name: "Quality diagnosis", description: "Read evidence and diagnose faults" },
       { id: "agent-renamed-preset", kind: "regular", name: "学院助手", description: "定制描述" },
       { id: "agent-custom", kind: "custom", name: "Teaching Assistant", description: "" },
     ]);
@@ -74,7 +74,7 @@ describe("loadPolicyWorkbenchCatalog", () => {
       { id: "agent-analysis", label: "分析助手", description: "深入分析业务问题，生成分析报告" },
       { id: "agent-gov", label: "知识治理", description: "审阅业务知识，保留可追溯依据" },
       { id: "agent-builder", label: "应用构建", description: "应用设计、代码生成与发布对话" },
-      { id: "agent-ops", label: "运维诊断", description: "依据日志与运行记录诊断问数和分析中的问题，并给出处理建议。" },
+      { id: "agent-ops", label: "质量诊断", description: "依据日志与运行记录诊断问数和分析中的问题，并给出处理建议。" },
       { id: "agent-renamed-preset", label: "学院助手", description: "定制描述" },
       { id: "agent-custom", label: "Teaching Assistant" },
     ]);

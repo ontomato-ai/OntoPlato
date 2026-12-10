@@ -22,12 +22,12 @@ import { components } from "../../../../../packages/apps-sdk/src/catalogue";
 import { useApplicationCatalog } from "../../../../../packages/platform-web/src/catalog";
 import { clearPanelDefinitionCache } from "../../../../../packages/platform-web/src/panel-definition-cache";
 import PanelApplicationRoute from "../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue";
-import catalogSource from "../../../../../packages/ontology-manager/resources/builtin-panels/skills-library/panel.json";
-import catalogHtml from "../../../../../packages/ontology-manager/resources/builtin-panels/skills-library/panel.html?raw";
-import catalogModule from "../../../../../packages/ontology-manager/resources/builtin-panels/skills-library/panel.mjs?raw";
-import detailSource from "../../../../../packages/ontology-manager/resources/builtin-panels/skills-library-detail/panel.json";
-import detailHtml from "../../../../../packages/ontology-manager/resources/builtin-panels/skills-library-detail/panel.html?raw";
-import detailModule from "../../../../../packages/ontology-manager/resources/builtin-panels/skills-library-detail/panel.mjs?raw";
+import catalogSource from "../../../../../packages/builtin-panels/ontology/skills-library/panel.json";
+import catalogHtml from "../../../../../packages/builtin-panels/ontology/skills-library/panel.html?raw";
+import catalogModule from "../../../../../packages/builtin-panels/ontology/skills-library/panel.mjs?raw";
+import detailSource from "../../../../../packages/builtin-panels/ontology/skills-library-detail/panel.json";
+import detailHtml from "../../../../../packages/builtin-panels/ontology/skills-library-detail/panel.html?raw";
+import detailModule from "../../../../../packages/builtin-panels/ontology/skills-library-detail/panel.mjs?raw";
 import {
   installPlatform,
   leaveFrame,

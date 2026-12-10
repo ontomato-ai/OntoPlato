@@ -158,12 +158,12 @@ it("opening the page later ends the same way, and closing it lists every agent a
 });
 
 it("heads an application that runs on one agent with its own name", async () => {
-  const { root } = render({ page: null, agentPicker: false, title: "Operations diagnosis" });
+  const { root } = render({ page: null, agentPicker: false, title: "Quality diagnosis" });
   await settle();
 
   const shown = await head(root);
   expect(shown.chooser).toBe(false);
-  expect(shown.title).toBe("Operations diagnosis");
+  expect(shown.title).toBe("Quality diagnosis");
 });
 
 

@@ -1,17 +1,10 @@
-import { fileURLToPath } from "node:url";
 import vue from "@vitejs/plugin-vue";
 import { defineConfig } from "vitest/config";
 import { elementComponents } from "../apps-sdk/element-components.mjs";
-import { panelAppearance } from "../apps-sdk/panel-appearance.mjs";
 import { vitestTimeouts } from "../../scripts/vitest-defaults";
 
-// A panel written with code runs in the platform's document on the SDK's own sources, which name the product's edition:
-// these tests bind the platform's own, as its build does.
-const editionSource = fileURLToPath(new URL("../apps-sdk/src/__tests__/test-edition.ts", import.meta.url));
-
-export default defineConfig(async () => ({
-  plugins: [vue(), elementComponents(), await panelAppearance(editionSource)],
-  resolve: { alias: [{ find: /^apps-sdk:edition$/, replacement: editionSource }] },
+export default defineConfig({
+  plugins: [vue(), elementComponents()],
   test: {
     ...vitestTimeouts(),
     environment: "happy-dom",
@@ -19,4 +12,4 @@ export default defineConfig(async () => ({
     // Time-zone assertions need the real process zone; forked workers honor a TZ change inside the test.
     poolMatchGlobs: [["**/list-summary-overlay-parity.test.ts", "forks"]] as [string, "forks"][],
   },
-}));
+});

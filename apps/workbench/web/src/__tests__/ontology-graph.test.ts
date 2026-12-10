@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { builtinPanelDir } from "@ontomato/builtin-panels";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { defineComponent, h } from "vue";
 import { createMemoryHistory, createRouter, RouterView } from "vue-router";
@@ -100,7 +101,7 @@ const use = panelUse(
   "/ontology/playground",
 );
 
-const dir = resolve(import.meta.dirname, "../../../../../packages/ontology-manager/resources/builtin-panels/ontology-graph");
+const dir = builtinPanelDir("ontology-graph");
 const source = JSON.parse(readFileSync(resolve(dir, "panel.json"), "utf8"));
 const html = readFileSync(resolve(dir, "panel.html"), "utf8");
 const module = readFileSync(resolve(dir, "panel.mjs"), "utf8");

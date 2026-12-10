@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { builtinPanelDir } from "@ontomato/builtin-panels";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import ElementPlus from "element-plus";
@@ -53,7 +54,7 @@ const agent = { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", name: "Assistant", d
 const RUN = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 
 function registerConversation(router: Router) {
-  const directory = join(__dirname, "../../../workbench-ui/resources/builtin-panels/agents-conversation");
+  const directory = builtinPanelDir("agents-conversation");
   const read = (file: string) => readFileSync(join(directory, file), "utf8");
   const date = new Date(0).toISOString();
   const metadata = { domainId: null, ownerId: null, visibility: "platform", editable: false, revision: 1, createdAt: date, updatedAt: date };

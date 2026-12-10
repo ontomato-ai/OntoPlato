@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { builtinPanelDir } from "@ontomato/builtin-panels";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import * as panelCheck from "@ontomato/contracts/panel-check";
@@ -44,7 +45,7 @@ describe("built-in general settings and audit log panels validation", () => {
     const panels = new Map();
     const projections = new Map();
     for (const dirName of ["general-settings", "audit-log"]) {
-      const dir = resolve(repoRoot, "packages/platform-admin/resources/builtin-panels", dirName);
+      const dir = builtinPanelDir(dirName);
       await checkBuiltinPanelSource(dir, { ...panelCheck, draftReadOperationIds });
       const mod = readFileSync(resolve(dir, "panel.mjs"), "utf8");
       const html = readFileSync(resolve(dir, "panel.html"), "utf8");

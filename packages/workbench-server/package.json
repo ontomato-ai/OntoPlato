@@ -38,6 +38,7 @@
     "@ontomato/service-logging": "workspace:*"
   },
   "devDependencies": {
+    "@ontomato/builtin-panels": "workspace:*",
     "@types/adm-zip": "0.5.8",
     "@types/archiver": "7.0.0",
     "@types/cors": "2.8.19",
