@@ -245,12 +245,15 @@ const cardResult = { objects: [parentDashboard, targetObject], objectTypes: dash
 const dashboardName = { name: { titleKey: "panels.dashboard.fields.name" } };
 
 type WriteCall = OwnerOperationCalls["writes"][string];
+type DashboardWriteTarget<Target extends DeclaredOperation["target"]> =
+  Target extends { source: "none" } ? null : PanelRecordTarget;
 
-function dashboardWrite<Input extends Record<string, unknown>>(
-  operation: Omit<DeclaredOperation, "effect" | "batch" | "permission" | "inputSchema" | "resultSchema" | "call">,
+function dashboardWrite<Target extends DeclaredOperation["target"], Input extends Record<string, unknown>>(
+  operation: Omit<DeclaredOperation, "effect" | "batch" | "permission" | "inputSchema" | "resultSchema" | "call" | "target">
+    & { target: Target },
   inputSchema: z.ZodType<Input>,
   resultSchema: z.ZodTypeAny,
-  write: (host: PanelOperationHost, target: PanelRecordTarget, input: Input) => ReturnType<WriteCall>,
+  write: (host: PanelOperationHost, target: NoInfer<DashboardWriteTarget<Target>>, input: Input) => ReturnType<WriteCall>,
 ) {
   const schema = (value: z.ZodTypeAny) => cachedZodToRuntimeJsonSchema(value, { effectStrategy: "input" });
   const declaration: DeclaredOperation = {
@@ -258,7 +261,8 @@ function dashboardWrite<Input extends Record<string, unknown>>(
     inputSchema: schema(inputSchema), resultSchema: schema(resultSchema),
     call: { name: operation.id, refusal: operation.kind === "form.save" ? "parameters" : "dashboard" },
   };
-  const execute: WriteCall = (host, target, input) => write(host, target, input as Input);
+  const execute = (host: PanelOperationHost, target: DashboardWriteTarget<Target>, input: Record<string, unknown>) =>
+    write(host, target, input as Input);
   return { declaration, inputSchema, execute };
 }
 

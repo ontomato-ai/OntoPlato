@@ -8,6 +8,7 @@ import { messageContextKey, shellContextKey } from "../context";
 import type { ArtifactLinkSlotScope } from "../types";
 import ArtifactCard from "./ArtifactCard.vue";
 import SlotOutlet from "./SlotOutlet.vue";
+import { knowledgeCitationKey, knowledgeCitationsKey } from "../knowledge-citations";
 
 /** markstream link node: outputs/ files become side-panel cards; web links stay links. */
 const props = defineProps<{
@@ -19,6 +20,11 @@ const path = computed(() => (props.node.loading ? null : artifactPath(props.node
 const label = computed(() => plainText(props.node.children));
 const openPage = computed(() => (props.node.loading || path.value ? null : shell.pageLink(props.node.href)));
 const safeHref = computed(() => (/^(https?:|mailto:)/i.test(props.node.href) ? props.node.href : null));
+const citations = inject(knowledgeCitationsKey, null);
+const citation = computed(() => {
+  const key = knowledgeCitationKey(props.node.href);
+  return key ? citations?.value.get(key) : undefined;
+});
 
 const resolvedArtifact = shallowRef<RuntimeArtifact | null>(null);
 watch(
@@ -75,6 +81,7 @@ const linkSlotScope = computed<ArtifactLinkSlotScope>(() => {
     :path="path"
     :title="label"
   />
+  <a v-else-if="openPage && citation" :href="node.href" class="page-link knowledge-citation" :title="citation.title" :aria-label="citation.title" @click.prevent="openPage()">{{ citation.number }}</a>
   <a v-else-if="openPage" :href="node.href" class="page-link" @click.prevent="openPage()">{{ node.text }}</a>
   <a v-else-if="safeHref" :href="safeHref" :title="node.title ?? undefined" target="_blank" rel="noopener noreferrer">{{
     node.text
@@ -98,4 +105,24 @@ a {
 a:hover {
   text-decoration-color: currentColor;
 }
+.knowledge-citation {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.5em;
+  height: 1.5em;
+  padding-inline: .35em;
+  margin-inline: .2em;
+  box-sizing: border-box;
+  border-radius: var(--radius-sm, 4px);
+  background: var(--el-color-primary-light-9);
+  font-size: .75em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  text-decoration: none;
+  vertical-align: .12em;
+}
+.knowledge-citation:hover { background: var(--el-color-primary-light-8); text-decoration: none; }
+.knowledge-citation:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 2px; }
 </style>

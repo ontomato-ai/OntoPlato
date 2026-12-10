@@ -90,7 +90,7 @@ vi.mock("../../assistant/store", () => ({
   },
 }));
 
-const { externalMcpServerOperations } = await import("../external-mcp-panel");
+const { panelServerOperation } = await import("../../product-panels/server-operations");
 const { platformTypeEntries } = await import("../../product-panels/type-table");
 const { validateBuiltinProductReferences } = await import("../../product-panels/references");
 
@@ -113,7 +113,7 @@ function makeHost(): PanelOperationHost {
 }
 
 function getWriteOp(id: string) {
-  const op = externalMcpServerOperations.find((item) => item.handlerRef === id);
+  const op = panelServerOperation(id);
   if (!op || op.effect !== "write" || op.batch) throw new Error(`Missing write operation ${id}`);
   return {
     ...op,
@@ -293,7 +293,7 @@ describe("ExternalMcpService server operations", () => {
   });
 
   it("checks service reachability (EM-04)", async () => {
-    const checkOp = externalMcpServerOperations.find((op) => op.handlerRef === CHECK_EXTERNAL_MCP_SERVICE);
+    const checkOp = panelServerOperation(CHECK_EXTERNAL_MCP_SERVICE);
     expect(checkOp).toBeDefined();
     expect(checkOp?.effect).toBe("read");
     if (!checkOp || checkOp.effect !== "read") throw new Error("Expected read operation");

@@ -4,7 +4,7 @@ import { ACTION, CHECK_ACTION_SANDBOX_PERMISSION, DELETE_ACTION, FUNCTION, RE_EX
 import { DATA_ADAPTER_CONFIG } from "@ontomato/contracts/platform-object-types";
 import { en } from "../../../i18n/locales/en";
 import { describeServerOperation, operationDeclaration, type PanelOperationHost } from "../../product-panels/server-operations";
-import { inputSchemaOf, ready, refusalsOf } from "../../product-panels/__tests__/availability-fixture";
+import { inputSchemaOf, ready, readerContext, refusalsOf } from "../../product-panels/__tests__/availability-fixture";
 import { reExplainPollOptions } from "../../metric-function/panel-operations";
 import { m6ServerOperations } from "../panel-operations";
 
@@ -103,7 +103,7 @@ describe("action panel server operations", () => {
       ],
       maxFileBytes: 10 * 1024 * 1024,
     });
-    const schemaWithFiles = trial.inputForm!.schema([factWithFiles], "en");
+    const schemaWithFiles = trial.inputForm!.schema([factWithFiles], readerContext);
     expect((schemaWithFiles.properties as Record<string, unknown>).files).toMatchObject({
       type: "object",
       properties: { doc: { title: "doc", description: "Source PDF" } },
@@ -116,7 +116,7 @@ describe("action panel server operations", () => {
       parameters: [{ name: "note", type: "TYPE_STRING" }],
       maxFileBytes: 10 * 1024 * 1024,
     });
-    expect((trial.inputForm!.schema([factWithoutFiles], "en").properties as Record<string, unknown>).files).toBeUndefined();
+    expect((trial.inputForm!.schema([factWithoutFiles], readerContext).properties as Record<string, unknown>).files).toBeUndefined();
     expect(trial.inputForm!.uploads?.([factWithoutFiles])).toBeUndefined();
 
     const receipt = {
@@ -186,7 +186,7 @@ describe("action panel server operations", () => {
       save: { method: "POST", path: "/api/data-query/action/save", bodySchema: {} },
     };
     const reads: unknown[] = [];
-    const inputSchema = inputSchemaOf(operation.inputForm, item => { reads.push(item); return ready(form); }, locale);
+    const inputSchema = inputSchemaOf(operation.inputForm, item => { reads.push(item); return ready(form); }, { ...readerContext, locale });
     const descriptor = await describeServerOperation(operation, locale, undefined, undefined, inputSchema);
 
     expect(reads).toEqual([{ call: { type: ACTION, name: "createForm", parameters: {} } }]);
