@@ -458,7 +458,9 @@ it.each(systemIds)("exposes only the model as an editable field for %s", async i
   if (id === builderId) expect(form.values.systemPrompt).toEqual(defaultSystemPrompt(APP_BUILDER_KIND, "en"));
   else if (id === diagnosisId) expect(form.values.systemPrompt).toEqual(expect.stringContaining(ARTIFACT_MARKDOWN_PROMPT));
   else expect(form.values.systemPrompt).toBe(retrieverDefinition.systemPrompt);
-  expect(form.values.skills).toEqual(id === builderId ? await appBuilderSkills("en")
+  // The retriever's session skill is not one the app builder's run can serve, so its page does not list it.
+  expect(form.values.skills).toEqual(id === builderId
+    ? (await appBuilderSkills("en")).filter(skill => skill.name !== "ontoplato-data-retrieval")
     : id === diagnosisId ? [...OPS_DIAGNOSIS.skills] : retrieverDefinition.skills);
   expect(form.values.delegationTargets).toEqual([]);
   const host = operationHost(requester);

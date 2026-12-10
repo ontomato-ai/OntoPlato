@@ -2,6 +2,7 @@ import type { ModelSelection } from "@ontomato/contracts/model-settings";
 import { tForLocale } from "../../i18n";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import { effectiveSystemPrompt } from "../assistant/prompts";
+import { loadablePlatformSkills } from "../assistant/skills";
 import { assistantStore, type AssistantOwner } from "../assistant/store";
 import { saveBuilderModel } from "./agents";
 import { APP_BUILDER, APP_BUILDER_KIND, appBuilderSkills } from "./definition";
@@ -22,7 +23,7 @@ export function createAppBuilderDefinition(owner: AssistantOwner, viewer: Assist
     const agent = await assistantStore.appBuilder(owner.domainId);
     return {
       systemPrompt: effectiveSystemPrompt(agent, viewer.locale),
-      skills: await appBuilderSkills(viewer.locale),
+      skills: await loadablePlatformSkills(await appBuilderSkills(viewer.locale), viewer.locale),
       delegationTargets: agent.delegation_targets ?? [...APP_BUILDER.delegationTargets],
     };
   };
