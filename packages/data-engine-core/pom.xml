@@ -123,7 +123,7 @@
         </dependency>
     </dependencies>
     <properties>
-        <panel-operation-catalog>${project.basedir}/../workbench-server/src/services/product-panels/owner-operation-catalog.generated.json</panel-operation-catalog>
+        <panel-operation-catalog>${project.basedir}/src/main/resources/paneloperations/owner-operation-catalog.generated.json</panel-operation-catalog>
     </properties>
     <build><resources>
         <resource><directory>src/main/resources</directory></resource>
