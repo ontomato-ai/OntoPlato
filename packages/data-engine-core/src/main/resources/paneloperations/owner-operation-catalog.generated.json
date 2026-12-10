@@ -8056,6 +8056,198 @@
     },
     "doneKey" : "platformSchedules.panelManagement.deleted"
   }, {
+    "id" : "platform:BusinessKnowledge.save",
+    "objectType" : "platform:BusinessKnowledge",
+    "labelKey" : "panels.knowledge.save",
+    "kind" : "form.save",
+    "effect" : "write",
+    "target" : {
+      "source" : "draft"
+    },
+    "batch" : false,
+    "permission" : "business-knowledge.change",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "values" : {
+          "type" : "object",
+          "additionalProperties" : {
+            "anyOf" : [ {
+              "type" : "null"
+            }, {
+              "type" : "boolean"
+            }, {
+              "type" : "number"
+            }, {
+              "type" : "string"
+            }, {
+              "type" : "array",
+              "items" : {
+                "$ref" : "#/properties/values/additionalProperties"
+              }
+            }, {
+              "type" : "object",
+              "additionalProperties" : {
+                "$ref" : "#/properties/values/additionalProperties"
+              }
+            } ]
+          }
+        },
+        "submittedFields" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string",
+            "pattern" : "^(?:\\/(?:[^~/]|~[01])*)+$"
+          }
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "values" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "id" : {
+          "type" : "string",
+          "minLength" : 1
+        }
+      },
+      "additionalProperties" : true,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "create" : true,
+    "request" : {
+      "path" : "/internal/panel/business-knowledge/save",
+      "failureCode" : "KNOWLEDGE_SAVE_REFUSED",
+      "failureKey" : "panels.knowledge.saveRefused",
+      "body" : "call",
+      "validationErrorStatus" : 400
+    },
+    "result" : {
+      "objectTypes" : [ "platform:BusinessKnowledge" ],
+      "objects" : [ {
+        "from" : "target",
+        "optional" : true
+      }, {
+        "from" : "data.id",
+        "objectType" : "platform:BusinessKnowledge",
+        "optional" : true
+      } ]
+    }
+  }, {
+    "id" : "knowledge.approve",
+    "objectType" : "platform:BusinessKnowledge",
+    "labelKey" : "panels.knowledge.approve",
+    "kind" : "action",
+    "effect" : "write",
+    "target" : {
+      "source" : "input",
+      "input" : "knowledge"
+    },
+    "batch" : true,
+    "permission" : "business-knowledge.change",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "record" : {
+      "path" : "/internal/panel/business-knowledge/record",
+      "failureCode" : "KNOWLEDGE_UNAVAILABLE",
+      "failureKey" : "panels.knowledge.readUnavailable",
+      "allowEmptyLabel" : true,
+      "httpErrors" : "ownerRead"
+    },
+    "availability" : {
+      "kind" : "refusals",
+      "read" : "approvalRefusals"
+    },
+    "doneKey" : "panels.knowledge.approved",
+    "request" : {
+      "path" : "/admin/editBussinessKnowledge",
+      "failureCode" : "KNOWLEDGE_APPROVE_REFUSED",
+      "failureKey" : "panels.knowledge.approveRefused",
+      "refusalCode" : "KNOWLEDGE_APPROVE_REFUSED",
+      "prepare" : {
+        "path" : "/internal/panel/business-knowledge/prepare-approval",
+        "failureCode" : "KNOWLEDGE_UNAVAILABLE",
+        "failureKey" : "panels.knowledge.readUnavailable",
+        "httpErrors" : "ownerRead"
+      }
+    },
+    "result" : {
+      "value" : { },
+      "objects" : [ {
+        "from" : "target"
+      } ],
+      "objectTypes" : [ "platform:BusinessKnowledge" ]
+    }
+  }, {
+    "id" : "knowledge.delete",
+    "objectType" : "platform:BusinessKnowledge",
+    "labelKey" : "panels.knowledge.delete",
+    "kind" : "action",
+    "effect" : "write",
+    "target" : {
+      "source" : "input",
+      "input" : "knowledge"
+    },
+    "batch" : true,
+    "permission" : "business-knowledge.change",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "record" : {
+      "path" : "/internal/panel/business-knowledge/record",
+      "failureCode" : "KNOWLEDGE_UNAVAILABLE",
+      "failureKey" : "panels.knowledge.readUnavailable",
+      "allowEmptyLabel" : true,
+      "httpErrors" : "ownerRead"
+    },
+    "doneKey" : "panels.knowledge.deleted",
+    "impact" : {
+      "fromOwner" : true,
+      "path" : "/internal/panel/business-knowledge/inspect-delete",
+      "failureCode" : "KNOWLEDGE_UNAVAILABLE",
+      "failureKey" : "panels.knowledge.readUnavailable",
+      "failureStatus" : 404,
+      "httpErrors" : "ownerRead"
+    },
+    "request" : {
+      "path" : "/admin/delBussinessKnowledge",
+      "failureCode" : "KNOWLEDGE_DELETE_REFUSED",
+      "failureKey" : "panels.knowledge.deleteRefused",
+      "targetField" : "knowledgeID",
+      "refusalCode" : "KNOWLEDGE_DELETE_REFUSED"
+    },
+    "result" : {
+      "value" : { },
+      "objects" : [ {
+        "from" : "target"
+      } ],
+      "objectTypes" : [ "platform:BusinessKnowledge" ],
+      "removed" : [ {
+        "from" : "target"
+      } ]
+    }
+  }, {
     "id" : "platform:DataAdapterConfig.save",
     "objectType" : "platform:DataAdapterConfig",
     "labelKey" : "panels.dataAdapters.operations.save",
@@ -8818,6 +9010,21 @@
       "platformSchedules.panelManagement.deleteImpact" : "This deletes the task and its execution history.",
       "platformSchedules.panelManagement.deleted" : "Task “{name}” deleted",
       "platformSchedules.panelManagement.runStarted" : "The run has started.",
+      "panels.knowledge.alreadyApproved" : "This business knowledge entry is already approved.",
+      "panels.knowledge.approve" : "Approve",
+      "panels.knowledge.approveRefused" : "The owner refused the approval",
+      "panels.knowledge.approved" : "Business knowledge “{name}” approved",
+      "panels.knowledge.delete" : "Delete",
+      "panels.knowledge.deleteRefused" : "The owner refused the delete",
+      "panels.knowledge.deleted" : "Business knowledge “{name}” deleted",
+      "panels.knowledge.draftId" : "A new entry cannot carry a knowledge id",
+      "panels.knowledge.existingId" : "The values name another entry",
+      "panels.knowledge.notFound" : "Business knowledge does not exist or has been deleted.",
+      "panels.knowledge.outsideDomain" : "Business knowledge {id} is not in this domain",
+      "panels.knowledge.readUnavailable" : "The owner could not read the entries",
+      "panels.knowledge.save" : "Save",
+      "panels.knowledge.saveRefused" : "The owner refused the save",
+      "panels.confirmation.deleteKnowledgeImpact" : "This deletes the selected business knowledge ({count} in total).",
       "panels.dataAdapters.connectionFields.accessToken" : "Access token",
       "panels.dataAdapters.connectionFields.account" : "Account",
       "panels.dataAdapters.connectionFields.catalog" : "Catalog",
@@ -8983,9 +9190,9 @@
       "panels.workflow.activatedWithNotes" : "流程已激活。{notes}",
       "panels.workflow.deactivated" : "流程“{name}”已失效，其授权已撤回。",
       "panels.workflow.deactivatedWithNotes" : "流程已失效。{notes}",
-      "panels.workflow.deleteFailed" : "The owner could not delete the record",
+      "panels.workflow.deleteFailed" : "属主无法删除记录",
       "panels.workflow.deleted" : "已删除流程“{name}”。",
-      "panels.workflow.draftIdPresent" : "A new object cannot carry an id",
+      "panels.workflow.draftIdPresent" : "新对象不能带有 ID",
       "panels.workflow.formError.invalid" : "流程表单 {path} 的值无效。",
       "panels.workflow.formError.nameRequired" : "请在 {path} 填写流程名称。",
       "panels.workflow.formError.objectRequired" : "请在 {path} 填写 JSON 对象。",
@@ -8995,8 +9202,8 @@
       "panels.workflow.operations.delete" : "删除",
       "panels.workflow.operations.save" : "保存草稿",
       "panels.workflow.selectionRequired" : "请为每项操作选择一个工作流。",
-      "panels.workflow.targetIdMismatch" : "The values name another object",
-      "panels.workflow.targetReadFailed" : "The owner could not read the target",
+      "panels.workflow.targetIdMismatch" : "提交的值指向另一个对象",
+      "panels.workflow.targetReadFailed" : "属主无法读取目标",
       "panels.workflow.writeFailed" : "无法更新工作流",
       "panels.confirmation.activateWorkflowImpact" : "激活“{name}”，并向各步骤角色授予执行相应动作的权限？",
       "panels.confirmation.deactivateWorkflowImpact" : "使“{name}”失效，并撤回该流程授予的能力权限？",
@@ -9016,6 +9223,21 @@
       "platformSchedules.panelManagement.deleteImpact" : "将删除任务和它的执行记录。",
       "platformSchedules.panelManagement.deleted" : "任务「{name}」已删除",
       "platformSchedules.panelManagement.runStarted" : "已开始运行。",
+      "panels.knowledge.alreadyApproved" : "这条业务知识已审核通过。",
+      "panels.knowledge.approve" : "通过",
+      "panels.knowledge.approveRefused" : "审批业务知识被拒绝",
+      "panels.knowledge.approved" : "业务知识「{name}」已通过",
+      "panels.knowledge.delete" : "删除",
+      "panels.knowledge.deleteRefused" : "删除业务知识被拒绝",
+      "panels.knowledge.deleted" : "业务知识「{name}」已删除",
+      "panels.knowledge.draftId" : "新条目不能带有业务知识 ID",
+      "panels.knowledge.existingId" : "表单值指向另一条业务知识",
+      "panels.knowledge.notFound" : "业务知识不存在或已删除。",
+      "panels.knowledge.outsideDomain" : "业务知识 {id} 不在当前域中",
+      "panels.knowledge.readUnavailable" : "无法读取业务知识条目",
+      "panels.knowledge.save" : "保存",
+      "panels.knowledge.saveRefused" : "保存业务知识被拒绝",
+      "panels.confirmation.deleteKnowledgeImpact" : "此操作将删除所选业务知识（共 {count} 条）。",
       "panels.dataAdapters.connectionFields.accessToken" : "访问令牌",
       "panels.dataAdapters.connectionFields.account" : "账号",
       "panels.dataAdapters.connectionFields.catalog" : "目录",
@@ -9181,9 +9403,9 @@
       "panels.workflow.activatedWithNotes" : "流程已啟用。{notes}",
       "panels.workflow.deactivated" : "流程「{name}」已停用，授權已撤回。",
       "panels.workflow.deactivatedWithNotes" : "流程已停用。{notes}",
-      "panels.workflow.deleteFailed" : "The owner could not delete the record",
+      "panels.workflow.deleteFailed" : "屬主無法刪除記錄",
       "panels.workflow.deleted" : "已刪除流程「{name}」。",
-      "panels.workflow.draftIdPresent" : "A new object cannot carry an id",
+      "panels.workflow.draftIdPresent" : "新物件不能帶有 ID",
       "panels.workflow.formError.invalid" : "流程表單 {path} 的值無效。",
       "panels.workflow.formError.nameRequired" : "請在 {path} 填寫流程名稱。",
       "panels.workflow.formError.objectRequired" : "請在 {path} 填寫 JSON 物件。",
@@ -9193,8 +9415,8 @@
       "panels.workflow.operations.delete" : "刪除",
       "panels.workflow.operations.save" : "儲存草稿",
       "panels.workflow.selectionRequired" : "請為每項操作選擇一個工作流程。",
-      "panels.workflow.targetIdMismatch" : "The values name another object",
-      "panels.workflow.targetReadFailed" : "The owner could not read the target",
+      "panels.workflow.targetIdMismatch" : "提交的值指向另一個物件",
+      "panels.workflow.targetReadFailed" : "屬主無法讀取目標",
       "panels.workflow.writeFailed" : "無法更新工作流",
       "panels.confirmation.activateWorkflowImpact" : "啟用「{name}」，並授予各步驟角色執行相應動作的權限？",
       "panels.confirmation.deactivateWorkflowImpact" : "停用「{name}」，並撤回此流程授予的能力權限？",
@@ -9214,6 +9436,21 @@
       "platformSchedules.panelManagement.deleteImpact" : "將刪除任務及其執行記錄。",
       "platformSchedules.panelManagement.deleted" : "任務「{name}」已刪除",
       "platformSchedules.panelManagement.runStarted" : "已開始執行。",
+      "panels.knowledge.alreadyApproved" : "這筆業務知識已審核通過。",
+      "panels.knowledge.approve" : "通過",
+      "panels.knowledge.approveRefused" : "核准業務知識遭拒",
+      "panels.knowledge.approved" : "業務知識「{name}」已通過",
+      "panels.knowledge.delete" : "刪除",
+      "panels.knowledge.deleteRefused" : "刪除業務知識遭拒",
+      "panels.knowledge.deleted" : "業務知識「{name}」已刪除",
+      "panels.knowledge.draftId" : "新項目不能帶有業務知識 ID",
+      "panels.knowledge.existingId" : "表單值指向另一筆業務知識",
+      "panels.knowledge.notFound" : "業務知識不存在或已刪除。",
+      "panels.knowledge.outsideDomain" : "業務知識 {id} 不在目前的網域中",
+      "panels.knowledge.readUnavailable" : "無法讀取業務知識項目",
+      "panels.knowledge.save" : "儲存",
+      "panels.knowledge.saveRefused" : "儲存業務知識遭拒",
+      "panels.confirmation.deleteKnowledgeImpact" : "這項操作會刪除所選業務知識（共 {count} 條）。",
       "panels.dataAdapters.connectionFields.accessToken" : "存取權杖",
       "panels.dataAdapters.connectionFields.account" : "帳號",
       "panels.dataAdapters.connectionFields.catalog" : "目錄",
@@ -9379,9 +9616,9 @@
       "panels.workflow.activatedWithNotes" : "ワークフローを有効にしました。{notes}",
       "panels.workflow.deactivated" : "ワークフロー「{name}」を無効にし、付与した権限を取り消しました。",
       "panels.workflow.deactivatedWithNotes" : "ワークフローを無効にしました。{notes}",
-      "panels.workflow.deleteFailed" : "The owner could not delete the record",
+      "panels.workflow.deleteFailed" : "オーナーがレコードを削除できませんでした",
       "panels.workflow.deleted" : "ワークフロー「{name}」を削除しました。",
-      "panels.workflow.draftIdPresent" : "A new object cannot carry an id",
+      "panels.workflow.draftIdPresent" : "新しいオブジェクトに ID を指定することはできません",
       "panels.workflow.formError.invalid" : "ワークフローフォームの {path} の値が無効です。",
       "panels.workflow.formError.nameRequired" : "{path} にワークフロー名を入力してください。",
       "panels.workflow.formError.objectRequired" : "{path} に JSON オブジェクトを入力してください。",
@@ -9391,8 +9628,8 @@
       "panels.workflow.operations.delete" : "削除",
       "panels.workflow.operations.save" : "下書きを保存",
       "panels.workflow.selectionRequired" : "各操作の対象となるワークフローを選択してください。",
-      "panels.workflow.targetIdMismatch" : "The values name another object",
-      "panels.workflow.targetReadFailed" : "The owner could not read the target",
+      "panels.workflow.targetIdMismatch" : "指定された値は別のオブジェクトを指しています",
+      "panels.workflow.targetReadFailed" : "オーナーが対象を読み取れませんでした",
       "panels.workflow.writeFailed" : "ワークフローを更新できません",
       "panels.confirmation.activateWorkflowImpact" : "「{name}」を有効にし、各ステップのロールにアクションの実行権限を付与しますか？",
       "panels.confirmation.deactivateWorkflowImpact" : "「{name}」を無効にし、このワークフローが付与した権限を取り消しますか？",
@@ -9412,6 +9649,21 @@
       "platformSchedules.panelManagement.deleteImpact" : "タスクと実行履歴を削除します。",
       "platformSchedules.panelManagement.deleted" : "タスク「{name}」を削除しました",
       "platformSchedules.panelManagement.runStarted" : "実行を開始しました。",
+      "panels.knowledge.alreadyApproved" : "この業務知識はすでに承認されています。",
+      "panels.knowledge.approve" : "承認",
+      "panels.knowledge.approveRefused" : "業務知識の承認が拒否されました",
+      "panels.knowledge.approved" : "業務知識「{name}」を承認しました",
+      "panels.knowledge.delete" : "削除",
+      "panels.knowledge.deleteRefused" : "業務知識の削除が拒否されました",
+      "panels.knowledge.deleted" : "業務知識「{name}」を削除しました",
+      "panels.knowledge.draftId" : "新規項目に業務知識 ID は指定できません",
+      "panels.knowledge.existingId" : "フォームの値は別の項目を指定しています",
+      "panels.knowledge.notFound" : "業務知識が存在しないか、削除されました。",
+      "panels.knowledge.outsideDomain" : "業務知識 {id} はこのドメインにありません",
+      "panels.knowledge.readUnavailable" : "業務知識の項目を読み取れませんでした",
+      "panels.knowledge.save" : "保存",
+      "panels.knowledge.saveRefused" : "業務知識の保存が拒否されました",
+      "panels.confirmation.deleteKnowledgeImpact" : "選択したビジネス知識を削除します（合計 {count} 件）。",
       "panels.dataAdapters.connectionFields.accessToken" : "アクセストークン",
       "panels.dataAdapters.connectionFields.account" : "アカウント",
       "panels.dataAdapters.connectionFields.catalog" : "カタログ",
@@ -9577,9 +9829,9 @@
       "panels.workflow.activatedWithNotes" : "Processus activé. {notes}",
       "panels.workflow.deactivated" : "Processus « {name} » désactivé. Ses autorisations ont été révoquées.",
       "panels.workflow.deactivatedWithNotes" : "Processus désactivé. {notes}",
-      "panels.workflow.deleteFailed" : "The owner could not delete the record",
+      "panels.workflow.deleteFailed" : "Le propriétaire n’a pas pu supprimer l’enregistrement",
       "panels.workflow.deleted" : "Processus « {name} » supprimé.",
-      "panels.workflow.draftIdPresent" : "A new object cannot carry an id",
+      "panels.workflow.draftIdPresent" : "Un nouvel objet ne peut pas porter d’identifiant",
       "panels.workflow.formError.invalid" : "La valeur du formulaire de processus dans {path} est incorrecte.",
       "panels.workflow.formError.nameRequired" : "Saisissez un nom de processus dans {path}.",
       "panels.workflow.formError.objectRequired" : "Saisissez un objet JSON dans {path}.",
@@ -9589,8 +9841,8 @@
       "panels.workflow.operations.delete" : "Supprimer",
       "panels.workflow.operations.save" : "Enregistrer le brouillon",
       "panels.workflow.selectionRequired" : "Sélectionnez un workflow pour chaque opération.",
-      "panels.workflow.targetIdMismatch" : "The values name another object",
-      "panels.workflow.targetReadFailed" : "The owner could not read the target",
+      "panels.workflow.targetIdMismatch" : "Les valeurs désignent un autre objet",
+      "panels.workflow.targetReadFailed" : "Le propriétaire n’a pas pu lire la cible",
       "panels.workflow.writeFailed" : "Impossible de modifier le processus",
       "panels.confirmation.activateWorkflowImpact" : "Activer « {name} » et autoriser les rôles des étapes à exécuter leurs actions ?",
       "panels.confirmation.deactivateWorkflowImpact" : "Désactiver « {name} » et révoquer les autorisations accordées par ce processus ?",
@@ -9610,6 +9862,21 @@
       "platformSchedules.panelManagement.deleteImpact" : "La tâche et son historique d’exécution seront supprimés.",
       "platformSchedules.panelManagement.deleted" : "Tâche « {name} » supprimée",
       "platformSchedules.panelManagement.runStarted" : "L’exécution a commencé.",
+      "panels.knowledge.alreadyApproved" : "Cette entrée de connaissance métier est déjà approuvée.",
+      "panels.knowledge.approve" : "Approuver",
+      "panels.knowledge.approveRefused" : "L’approbation a été refusée",
+      "panels.knowledge.approved" : "Connaissance métier « {name} » approuvée",
+      "panels.knowledge.delete" : "Supprimer",
+      "panels.knowledge.deleteRefused" : "La suppression a été refusée",
+      "panels.knowledge.deleted" : "Connaissance métier « {name} » supprimée",
+      "panels.knowledge.draftId" : "Une nouvelle entrée ne peut pas avoir d’identifiant",
+      "panels.knowledge.existingId" : "Les valeurs désignent une autre entrée",
+      "panels.knowledge.notFound" : "Cette connaissance métier n’existe pas ou a été supprimée.",
+      "panels.knowledge.outsideDomain" : "La connaissance métier {id} ne se trouve pas dans ce domaine",
+      "panels.knowledge.readUnavailable" : "Impossible de lire les entrées de connaissance métier",
+      "panels.knowledge.save" : "Enregistrer",
+      "panels.knowledge.saveRefused" : "L’enregistrement a été refusé",
+      "panels.confirmation.deleteKnowledgeImpact" : "Cette action supprime les connaissances métier sélectionnées ({count} au total).",
       "panels.dataAdapters.connectionFields.accessToken" : "Jeton d'accès",
       "panels.dataAdapters.connectionFields.account" : "Compte",
       "panels.dataAdapters.connectionFields.catalog" : "Catalogue",
@@ -9775,9 +10042,9 @@
       "panels.workflow.activatedWithNotes" : "Workflow aktiviert. {notes}",
       "panels.workflow.deactivated" : "Workflow „{name}“ deaktiviert. Seine Berechtigungen wurden entzogen.",
       "panels.workflow.deactivatedWithNotes" : "Workflow deaktiviert. {notes}",
-      "panels.workflow.deleteFailed" : "The owner could not delete the record",
+      "panels.workflow.deleteFailed" : "Der zuständige Dienst konnte den Datensatz nicht löschen",
       "panels.workflow.deleted" : "Workflow „{name}“ gelöscht.",
-      "panels.workflow.draftIdPresent" : "A new object cannot carry an id",
+      "panels.workflow.draftIdPresent" : "Ein neues Objekt darf keine ID enthalten",
       "panels.workflow.formError.invalid" : "Der Wert im Workflow-Formular unter {path} ist ungültig.",
       "panels.workflow.formError.nameRequired" : "Geben Sie unter {path} einen Workflow-Namen ein.",
       "panels.workflow.formError.objectRequired" : "Geben Sie unter {path} ein JSON-Objekt ein.",
@@ -9787,8 +10054,8 @@
       "panels.workflow.operations.delete" : "Löschen",
       "panels.workflow.operations.save" : "Entwurf speichern",
       "panels.workflow.selectionRequired" : "Wählen Sie für jeden Vorgang einen Workflow aus.",
-      "panels.workflow.targetIdMismatch" : "The values name another object",
-      "panels.workflow.targetReadFailed" : "The owner could not read the target",
+      "panels.workflow.targetIdMismatch" : "Die Werte verweisen auf ein anderes Objekt",
+      "panels.workflow.targetReadFailed" : "Der zuständige Dienst konnte das Ziel nicht lesen",
       "panels.workflow.writeFailed" : "Workflow konnte nicht geändert werden",
       "panels.confirmation.activateWorkflowImpact" : "„{name}“ aktivieren und den Rollen der Schritte die Ausführung ihrer Aktionen erlauben?",
       "panels.confirmation.deactivateWorkflowImpact" : "„{name}“ deaktivieren und die durch diesen Workflow erteilten Berechtigungen entziehen?",
@@ -9808,6 +10075,21 @@
       "platformSchedules.panelManagement.deleteImpact" : "Die Aufgabe und ihr Ausführungsverlauf werden gelöscht.",
       "platformSchedules.panelManagement.deleted" : "Aufgabe „{name}“ gelöscht",
       "platformSchedules.panelManagement.runStarted" : "Die Ausführung wurde gestartet.",
+      "panels.knowledge.alreadyApproved" : "Dieser Geschäftswissenseintrag wurde bereits genehmigt.",
+      "panels.knowledge.approve" : "Genehmigen",
+      "panels.knowledge.approveRefused" : "Die Genehmigung wurde abgelehnt",
+      "panels.knowledge.approved" : "Fachwissen „{name}“ genehmigt",
+      "panels.knowledge.delete" : "Löschen",
+      "panels.knowledge.deleteRefused" : "Das Löschen wurde abgelehnt",
+      "panels.knowledge.deleted" : "Fachwissen „{name}“ gelöscht",
+      "panels.knowledge.draftId" : "Ein neuer Eintrag darf keine Wissens-ID enthalten",
+      "panels.knowledge.existingId" : "Die Werte beziehen sich auf einen anderen Eintrag",
+      "panels.knowledge.notFound" : "Der Geschäftswissenseintrag ist nicht vorhanden oder wurde gelöscht.",
+      "panels.knowledge.outsideDomain" : "Der Wissenseintrag {id} ist in dieser Domäne nicht vorhanden",
+      "panels.knowledge.readUnavailable" : "Die Wissenseinträge konnten nicht gelesen werden",
+      "panels.knowledge.save" : "Speichern",
+      "panels.knowledge.saveRefused" : "Das Speichern wurde abgelehnt",
+      "panels.confirmation.deleteKnowledgeImpact" : "Dadurch wird das ausgewählte Geschäftswissen gelöscht ({count} insgesamt).",
       "panels.dataAdapters.connectionFields.accessToken" : "Zugriffstoken",
       "panels.dataAdapters.connectionFields.account" : "Konto",
       "panels.dataAdapters.connectionFields.catalog" : "Katalog",
@@ -9973,9 +10255,9 @@
       "panels.workflow.activatedWithNotes" : "Flusso attivato. {notes}",
       "panels.workflow.deactivated" : "Flusso «{name}» disattivato. Le sue autorizzazioni sono state revocate.",
       "panels.workflow.deactivatedWithNotes" : "Flusso disattivato. {notes}",
-      "panels.workflow.deleteFailed" : "The owner could not delete the record",
+      "panels.workflow.deleteFailed" : "Il servizio responsabile non ha potuto eliminare il record",
       "panels.workflow.deleted" : "Flusso «{name}» eliminato.",
-      "panels.workflow.draftIdPresent" : "A new object cannot carry an id",
+      "panels.workflow.draftIdPresent" : "Un nuovo oggetto non può avere un ID",
       "panels.workflow.formError.invalid" : "Il valore del modulo del flusso in {path} non è valido.",
       "panels.workflow.formError.nameRequired" : "Inserisci un nome per il flusso in {path}.",
       "panels.workflow.formError.objectRequired" : "Inserisci un oggetto JSON in {path}.",
@@ -9985,8 +10267,8 @@
       "panels.workflow.operations.delete" : "Elimina",
       "panels.workflow.operations.save" : "Salva bozza",
       "panels.workflow.selectionRequired" : "Seleziona un flusso di lavoro per ogni operazione.",
-      "panels.workflow.targetIdMismatch" : "The values name another object",
-      "panels.workflow.targetReadFailed" : "The owner could not read the target",
+      "panels.workflow.targetIdMismatch" : "I valori indicano un altro oggetto",
+      "panels.workflow.targetReadFailed" : "Il servizio responsabile non ha potuto leggere la destinazione",
       "panels.workflow.writeFailed" : "Impossibile aggiornare il flusso di lavoro",
       "panels.confirmation.activateWorkflowImpact" : "Attivare «{name}» e autorizzare i ruoli dei passaggi a eseguire le rispettive azioni?",
       "panels.confirmation.deactivateWorkflowImpact" : "Disattivare «{name}» e revocare i permessi concessi da questo flusso?",
@@ -10006,6 +10288,21 @@
       "platformSchedules.panelManagement.deleteImpact" : "L’attività e la sua cronologia di esecuzione verranno eliminate.",
       "platformSchedules.panelManagement.deleted" : "Attività «{name}» eliminata",
       "platformSchedules.panelManagement.runStarted" : "L’esecuzione è iniziata.",
+      "panels.knowledge.alreadyApproved" : "Questa voce di conoscenza aziendale è già stata approvata.",
+      "panels.knowledge.approve" : "Approva",
+      "panels.knowledge.approveRefused" : "L’approvazione è stata rifiutata",
+      "panels.knowledge.approved" : "Conoscenza aziendale «{name}» approvata",
+      "panels.knowledge.delete" : "Elimina",
+      "panels.knowledge.deleteRefused" : "L’eliminazione è stata rifiutata",
+      "panels.knowledge.deleted" : "Conoscenza aziendale «{name}» eliminata",
+      "panels.knowledge.draftId" : "Una nuova voce non può avere un ID",
+      "panels.knowledge.existingId" : "I valori indicano un’altra voce",
+      "panels.knowledge.notFound" : "La voce di conoscenza aziendale non esiste o è stata eliminata.",
+      "panels.knowledge.outsideDomain" : "La conoscenza aziendale {id} non è in questo dominio",
+      "panels.knowledge.readUnavailable" : "Impossibile leggere le voci di conoscenza aziendale",
+      "panels.knowledge.save" : "Salva",
+      "panels.knowledge.saveRefused" : "Il salvataggio è stato rifiutato",
+      "panels.confirmation.deleteKnowledgeImpact" : "Questa azione elimina le conoscenze aziendali selezionate ({count} in totale).",
       "panels.dataAdapters.connectionFields.accessToken" : "Token di accesso",
       "panels.dataAdapters.connectionFields.account" : "Account",
       "panels.dataAdapters.connectionFields.catalog" : "Catalogo",
@@ -10171,9 +10468,9 @@
       "panels.workflow.activatedWithNotes" : "تم تفعيل سير العمل. {notes}",
       "panels.workflow.deactivated" : "تم إلغاء تفعيل سير العمل «{name}» وسحب أذوناته.",
       "panels.workflow.deactivatedWithNotes" : "تم إلغاء تفعيل سير العمل. {notes}",
-      "panels.workflow.deleteFailed" : "The owner could not delete the record",
+      "panels.workflow.deleteFailed" : "تعذّر على المالك حذف السجل",
       "panels.workflow.deleted" : "تم حذف سير العمل «{name}».",
-      "panels.workflow.draftIdPresent" : "A new object cannot carry an id",
+      "panels.workflow.draftIdPresent" : "لا يمكن تحديد معرّف لكائن جديد",
       "panels.workflow.formError.invalid" : "القيمة في {path} ضمن نموذج سير العمل غير صالحة.",
       "panels.workflow.formError.nameRequired" : "أدخل اسم سير العمل في {path}.",
       "panels.workflow.formError.objectRequired" : "أدخل كائن JSON في {path}.",
@@ -10183,8 +10480,8 @@
       "panels.workflow.operations.delete" : "حذف",
       "panels.workflow.operations.save" : "حفظ المسودة",
       "panels.workflow.selectionRequired" : "اختر سير عمل لكل عملية.",
-      "panels.workflow.targetIdMismatch" : "The values name another object",
-      "panels.workflow.targetReadFailed" : "The owner could not read the target",
+      "panels.workflow.targetIdMismatch" : "تشير القيم إلى كائن آخر",
+      "panels.workflow.targetReadFailed" : "تعذّر على المالك قراءة الهدف",
       "panels.workflow.writeFailed" : "تعذّر تحديث سير العمل",
       "panels.confirmation.activateWorkflowImpact" : "هل تريد تفعيل «{name}» ومنح أدوار الخطوات إذن تنفيذ إجراءاتها؟",
       "panels.confirmation.deactivateWorkflowImpact" : "هل تريد إلغاء تفعيل «{name}» وسحب الأذونات التي منحها؟",
@@ -10204,6 +10501,21 @@
       "platformSchedules.panelManagement.deleteImpact" : "سيُحذفُ كلٌّ من المهمة وسجل تنفيذها.",
       "platformSchedules.panelManagement.deleted" : "تم حذف المهمة «{name}»",
       "platformSchedules.panelManagement.runStarted" : "بدأ التشغيل.",
+      "panels.knowledge.alreadyApproved" : "تمت الموافقة على مدخل معرفة الأعمال هذا بالفعل.",
+      "panels.knowledge.approve" : "موافقة",
+      "panels.knowledge.approveRefused" : "رُفضت الموافقة على المعرفة التجارية",
+      "panels.knowledge.approved" : "تمت الموافقة على المعرفة التجارية «{name}»",
+      "panels.knowledge.delete" : "حذف",
+      "panels.knowledge.deleteRefused" : "رُفض حذف المعرفة التجارية",
+      "panels.knowledge.deleted" : "تم حذف المعرفة التجارية «{name}»",
+      "panels.knowledge.draftId" : "لا يمكن أن يحمل الإدخال الجديد معرّف معرفة",
+      "panels.knowledge.existingId" : "تشير القيم إلى إدخال آخر",
+      "panels.knowledge.notFound" : "مدخل معرفة الأعمال غير موجود أو تم حذفه.",
+      "panels.knowledge.outsideDomain" : "المعرفة التجارية {id} غير موجودة في هذا النطاق",
+      "panels.knowledge.readUnavailable" : "تعذرت قراءة إدخالات المعرفة التجارية",
+      "panels.knowledge.save" : "حفظ",
+      "panels.knowledge.saveRefused" : "رُفض حفظ المعرفة التجارية",
+      "panels.confirmation.deleteKnowledgeImpact" : "سيؤدي هذا إلى حذف معرفة الأعمال المحددة ({count} في المجموع).",
       "panels.dataAdapters.connectionFields.accessToken" : "رمز الوصول",
       "panels.dataAdapters.connectionFields.account" : "الحساب",
       "panels.dataAdapters.connectionFields.catalog" : "الفهرس",

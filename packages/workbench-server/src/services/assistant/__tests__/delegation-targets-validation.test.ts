@@ -36,7 +36,7 @@ describe("checkedDelegationTargets", () => {
         return { id, domain_id: owner.domainId, kind: "regular", name: "Assistant", owner_id: null };
       }
       if (id === diagnosisTargetId) {
-        return { id, domain_id: owner.domainId, kind: "ops-diagnosis", name: "Operations diagnosis", owner_id: null };
+        return { id, domain_id: owner.domainId, kind: "ops-diagnosis", name: "Quality diagnosis", owner_id: null };
       }
       if (id === privateTargetId) {
         return { id, domain_id: owner.domainId, kind: id, name: "Secret Private Agent", owner_id: "other-user" };

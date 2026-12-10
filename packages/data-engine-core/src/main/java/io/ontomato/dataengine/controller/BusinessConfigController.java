@@ -96,7 +96,7 @@ public class BusinessConfigController {
                 new Operation(CONNECTIONS_PROBE, "Probe the sandbox connection", ManagementOperations.Access.CHANGE),
                 new Operation(VECTORS_READ, "Read vector index configuration", ManagementOperations.Access.READ),
                 new Operation(VECTORS_CHANGE, "Change vector index configuration", ManagementOperations.Access.CHANGE),
-                new Operation(DIAGNOSTIC_READ, "Read monitoring configuration", ManagementOperations.Access.READ));
+                new Operation(DIAGNOSTIC_READ, "Read monitoring configuration", ManagementOperations.Access.READ, "system-monitoring"));
         }
     }
 

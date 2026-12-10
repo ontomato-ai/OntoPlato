@@ -1,3 +1,5 @@
+import mcpCatalog from "../../../../agent-runtime/src/mcp-operation-catalog.json" with { type: "json" };
+import { supportedLocales } from "../index";
 import { en } from "../locales/en";
 import { describe, expect, it } from "vitest";
 import { ar } from "../locales/ar";
@@ -56,8 +58,8 @@ describe("对象详情服务端词包", () => {
   });
 });
 
-describe("运维诊断服务端词包", () => {
-  it.each(nonEnglishLocales)("%s 含全部公共运维诊断词条与 MQL 词条", (_locale, messages: Readonly<Record<string, unknown>>) => {
+describe("质量诊断服务端词包", () => {
+  it.each(nonEnglishLocales)("%s 含全部公共质量诊断词条与 MQL 词条", (_locale, messages: Readonly<Record<string, unknown>>) => {
     const english = Object.entries(en).filter(([key]) => isOpsKey(key));
     expectContainsEnglish(messages, english);
     expect(mqlOpsKeys.filter((key) => !Object.hasOwn(messages, key))).toEqual([]);
@@ -88,4 +90,10 @@ describe("知识库拒绝词包", () => {
       expectContainsEnglish(messages, english);
     },
   );
+});
+
+describe("External MCP operation messages", () => {
+  it.each(supportedLocales())("%s covers the owner's messages and placeholders", locale => {
+    expectContainsEnglish(mcpCatalog.locales[locale], Object.entries(mcpCatalog.locales.en));
+  });
 });

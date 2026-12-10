@@ -1,5 +1,8 @@
 import { getLocale, resolveLocale } from "../../i18n";
-import type { PanelImpactInspector, PanelOperationAvailability, PanelOperationHost, PanelRecordTarget, SinglePanelOperationOutcome } from "./server-operations";
+import type {
+  PanelImpactInspector, PanelOperationAvailability, PanelOperationHost, PanelReadServerOperation,
+  PanelRecordTarget, SinglePanelOperationOutcome,
+} from "./server-operations";
 import type { RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
 import type { PanelOperationDeclaration, PanelReadOperationSectionDeclaration } from "@ontomato/contracts/panel-operations";
 import type { HttpError } from "../../utils/errors";
@@ -12,6 +15,13 @@ export interface AffectedIdentity {
   optional?: boolean;
 }
 
+interface OwnerReadRequest {
+  path: string;
+  failureCode: string;
+  failureKey: string;
+  httpErrors?: "ownerRead";
+}
+
 type MissingOwnerObject = { code: string; reasonKey: string };
 
 type ImpactFailure = { failureCode?: string; failureKey?: string; failureStatus?: number; ownerRefusalCode?: boolean };
@@ -21,6 +31,7 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
   labelKey: string;
   requestErrorKey?: string;
   call?: { name: string; refusalCode?: string; refusal?: string };
+  targetKey?: { format: "uuid" } | { const: string };
   targetLabelCall?: string;
   targetLabelKey?: string;
   targetErrorKey?: string;
@@ -43,12 +54,12 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
     | { kind: "owner"; plan: string }
     | { kind: "conclusions"; read: string; missing: MissingOwnerObject };
   record?:
-    | { path: string; method?: "POST"; labelField?: string; missing?: MissingOwnerObject; failureCode: string; failureKey: string }
+    | (OwnerReadRequest & { method?: "POST"; labelField?: string; missing?: MissingOwnerObject; allowEmptyLabel?: boolean })
     | { path: string; method: "GET"; labelField: string; errorSchema: RuntimeJsonObject };
   doneKey?: string;
   fields?: Record<string, { titleKey: string; descriptionKey?: string; format?: string }>;
   impact?: { call: string } | (ImpactFailure & (
-    | { fromOwner: true; path: string; failureCode: string; failureKey: string }
+    | ({ fromOwner: true } & OwnerReadRequest)
     | {
         fromOwner?: false;
         summaryKey: string;
@@ -64,6 +75,7 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
     path: string;
     transport?: "productOwner";
     body?: "input" | "call";
+    prepare?: OwnerReadRequest;
     validationErrorStatus?: 400;
     dataSchema?: RuntimeJsonObject;
     targetField?: string;
@@ -71,6 +83,7 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
     defaults?: RuntimeJsonObject;
     failureCode?: string;
     failureKey?: string;
+    refusalCode?: string;
     intentHeader?: "Idempotency-Key";
     response?: "ownerReceipt" | "readResult";
     httpErrors?: "ownerCode";
@@ -79,7 +92,7 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
   result?: {
     value?: RuntimeJsonObject;
     fields?: string[];
-    objectTypes: string[];
+    objectTypes: string[] | "affected";
     objects: AffectedIdentity[];
     created?: AffectedIdentity;
     message?: { key: string; params?: Record<string, { from: string; emptyKey?: string }> };
@@ -103,9 +116,12 @@ export function operationTextFor(locales: Record<string, Record<string, string>>
   };
 }
 
-type RecordCall = (host: PanelOperationHost, target: PanelRecordTarget, input: Record<string, unknown>) => Promise<void | RuntimeJsonObject>;
+// The declaration supplies the validated target for the named write.
+type RecordCall = {
+  call(host: PanelOperationHost, target: PanelRecordTarget | null, input: Record<string, unknown>): Promise<void | RuntimeJsonObject>;
+}["call"];
 export interface OwnerOperationCalls {
-  reads?: Record<string, import("./server-operations").PanelReadServerOperation["execute"]>;
+  reads?: Record<string, PanelReadServerOperation["execute"]>;
   writes: Record<string, RecordCall>;
   labels: Record<string, (host: PanelOperationHost, target: PanelRecordTarget) => Promise<string>>;
   refusals?: Record<string, (error: HttpError, host: PanelOperationHost) => Extract<SinglePanelOperationOutcome, { kind: "refusal" }>>;

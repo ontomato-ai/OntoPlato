@@ -33,10 +33,10 @@ import { components } from "../../../../../packages/apps-sdk/src/catalogue";
 import { useApplicationCatalog } from "../../../../../packages/platform-web/src/catalog";
 import { clearPanelDefinitionCache } from "../../../../../packages/platform-web/src/panel-definition-cache";
 import PanelApplicationRoute from "../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue";
-import registration from "../../../../../packages/platform-admin/resources/builtin-panels/ops-test-run/registration.json";
-import testRunSource from "../../../../../packages/platform-admin/resources/builtin-panels/ops-test-run/panel.json";
-import testRunHtml from "../../../../../packages/platform-admin/resources/builtin-panels/ops-test-run/panel.html?raw";
-import testRunModule from "../../../../../packages/platform-admin/resources/builtin-panels/ops-test-run/panel.mjs?raw";
+import registration from "../../../../../packages/builtin-panels/ops/ops-test-run/registration.json";
+import testRunSource from "../../../../../packages/builtin-panels/ops/ops-test-run/panel.json";
+import testRunHtml from "../../../../../packages/builtin-panels/ops/ops-test-run/panel.html?raw";
+import testRunModule from "../../../../../packages/builtin-panels/ops/ops-test-run/panel.mjs?raw";
 import {
   humanIntents,
   installPlatform,
@@ -417,7 +417,7 @@ describe("ops-test-run builtin panel, LogTerminal, and ObjectForm.disabled", () 
       rail: "apps" as const,
       category: "admin" as const,
       sort: 30,
-      names: { en: "Operations diagnosis" },
+      names: { en: "Quality diagnosis" },
       descriptions: {},
       icon: "activity",
       entry: { path: "/ops", renderer: "operations" },

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
+import { builtinPanelDir } from "@ontomato/builtin-panels";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { MCP_HEADER_MASK, type McpServiceView } from "@ontomato/contracts/agent-runtime-mcp";
@@ -89,7 +90,7 @@ vi.mock("../../assistant/store", () => ({
   },
 }));
 
-const { externalMcpServerOperations } = await import("../external-mcp-panel");
+const { panelServerOperation } = await import("../../product-panels/server-operations");
 const { platformTypeEntries } = await import("../../product-panels/type-table");
 const { validateBuiltinProductReferences } = await import("../../product-panels/references");
 
@@ -112,7 +113,7 @@ function makeHost(): PanelOperationHost {
 }
 
 function getWriteOp(id: string) {
-  const op = externalMcpServerOperations.find((item) => item.handlerRef === id);
+  const op = panelServerOperation(id);
   if (!op || op.effect !== "write" || op.batch) throw new Error(`Missing write operation ${id}`);
   return {
     ...op,
@@ -292,7 +293,7 @@ describe("ExternalMcpService server operations", () => {
   });
 
   it("checks service reachability (EM-04)", async () => {
-    const checkOp = externalMcpServerOperations.find((op) => op.handlerRef === CHECK_EXTERNAL_MCP_SERVICE);
+    const checkOp = panelServerOperation(CHECK_EXTERNAL_MCP_SERVICE);
     expect(checkOp).toBeDefined();
     expect(checkOp?.effect).toBe("read");
     if (!checkOp || checkOp.effect !== "read") throw new Error("Expected read operation");
@@ -365,7 +366,7 @@ describe("built-in MCP panels validation", () => {
     const expectedLocales = ["ar", "de", "en", "fr", "it", "ja", "zh-CN", "zh-TW"];
 
     for (const dirName of ["published-mcp", "external-mcp"]) {
-      const dir = resolve(repoRoot, "packages/platform-admin/resources/builtin-panels", dirName);
+      const dir = builtinPanelDir(dirName);
       await checkBuiltinPanelSource(dir, { ...panelCheck, draftReadOperationIds });
       const mod = readFileSync(resolve(dir, "panel.mjs"), "utf8");
       expect(mod).not.toContain("usePanelData");

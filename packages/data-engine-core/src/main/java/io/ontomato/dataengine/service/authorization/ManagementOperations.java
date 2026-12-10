@@ -9,14 +9,21 @@ import org.springframework.stereotype.Component;
 @Component
 public final class ManagementOperations {
     public enum Access { READ, CHANGE }
-    public record Operation(String id, String name, Access access) {
+    public record Operation(String id, String name, Access access, String group) {
+        public Operation(String id, String name, Access access) {
+            this(id, name, access, defaultGroup(id));
+        }
+
         public Operation {
             if (name == null || name.isBlank()) {
                 throw new IllegalArgumentException("Management operation name is required: " + id);
             }
+            if (group == null || group.isBlank()) {
+                throw new IllegalArgumentException("Management operation group is required: " + id);
+            }
         }
 
-        public String group() {
+        private static String defaultGroup(String id) {
             return id.split("\\.", 2)[0];
         }
     }

@@ -22,10 +22,10 @@ import type {
 import { encodeGraphNodeId } from "../../../../../packages/apps-sdk/src/base/ontology-graph-layout";
 import { useApplicationCatalog } from "../../../../../packages/platform-web/src/catalog";
 import PanelApplicationRoute from "../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue";
-import dataBrowserSource from "../../../../../packages/ontology-manager/resources/builtin-panels/data-browser/panel.json";
-import dataBrowserProjectionFile from "../../../../../packages/ontology-manager/resources/builtin-panels/data-browser/projections.json";
-import dataBrowserHtml from "../../../../../packages/ontology-manager/resources/builtin-panels/data-browser/panel.html?raw";
-import dataBrowserModule from "../../../../../packages/ontology-manager/resources/builtin-panels/data-browser/panel.mjs?raw";
+import dataBrowserSource from "../../../../../packages/builtin-panels/ontology/data-browser/panel.json";
+import dataBrowserProjectionFile from "../../../../../packages/builtin-panels/ontology/data-browser/projections.json";
+import dataBrowserHtml from "../../../../../packages/builtin-panels/ontology/data-browser/panel.html?raw";
+import dataBrowserModule from "../../../../../packages/builtin-panels/ontology/data-browser/panel.mjs?raw";
 import {
   humanIntents,
   installPlatform,
