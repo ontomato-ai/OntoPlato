@@ -209,6 +209,7 @@ POST /dsl/getNodeIds	login-or-service-token	handler-owned
 POST /episteme/candidates	login-or-service-token	handler-owned
 POST /episteme/check-object	login-or-service-token	handler-owned
 POST /episteme/claim-current	login-or-service-token	handler-owned
+POST /episteme/document-graph	login-or-service-token	handler-owned
 POST /episteme/document-links	login-or-service-token	handler-owned
 POST /episteme/egress	login-or-service-token	handler-owned
 POST /episteme/index/rebuild	login-or-service-token	domain-operation:episteme.install

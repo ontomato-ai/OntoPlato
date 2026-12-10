@@ -64,6 +64,29 @@ class EpistemeLinksTest {
         when(reads.one(access, "version", "foreign")).thenReturn(JSONObject.of("id", "foreign", "document_id", "other"));
         assertThrows(IllegalArgumentException.class, () -> links.documentLinks(access, JSONObject.of("document_id", "doc", "version_id", "foreign")));
     }
+    @Test void globalGraphUsesOnlyReadableCurrentEvidenceAndKeepsIsolatedDocuments() {
+        setup();
+        when(reads.query(eq(access), eq("document"), any(), eq(10000))).thenReturn(JSONArray.of(
+            JSONObject.of("id", "doc", "space_id", "space", "title", "Guide", "state", "active", "current_version_id", "v2"),
+            JSONObject.of("id", "isolated", "space_id", "space", "title", "Draft", "state", "draft"),
+            JSONObject.of("id", "foreign", "space_id", "other", "title", "Foreign", "state", "active", "current_version_id", "v2")));
+        var historical = passage("old", 0); historical.put("version_id", "v1");
+        when(reads.filteredPassages(eq(access), any())).thenReturn(List.of(passage("p", 0), historical));
+        var denied = mention("denied", "p", "confirmed"); denied.put("target_id", "P-4");
+        var malformed = mention("malformed", "p", "confirmed"); malformed.put("end_offset", 99);
+        when(reads.liveObject(access, "Pump", "P-4")).thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN));
+        when(reads.query(eq(access), eq("mention"), any(), eq(10000))).thenReturn(JSONArray.of(
+            mention("one", "p", "confirmed"), mention("duplicate", "p", "confirmed"), mention("old", "old", "confirmed"),
+            mention("candidate", "p", "proposed"), mention("missing", "hidden", "confirmed"), denied, malformed));
+        var graph = links.documentGraph(access, JSONObject.of("space_id", "space"));
+        assertEquals(List.of("doc", "isolated"), graph.getJSONArray("documents").stream().map(JSONObject::from).map(row -> row.getString("id")).toList());
+        var objects = graph.getJSONArray("objects");
+        assertEquals(1, objects.size());
+        assertEquals("P-2", objects.getJSONObject(0).getString("objectId"));
+        assertEquals(1, objects.getJSONObject(0).getJSONArray("mentions").size());
+        assertEquals("v2", objects.getJSONObject(0).getJSONArray("mentions").getJSONObject(0).getString("versionId"));
+        verify(reads).one(access, "space", "space");
+    }
     @Test void confirmingAMentionDoesNotAddAnAliasOrWriteBusinessData() {
         var jdbc = mock(org.springframework.jdbc.core.JdbcTemplate.class);
         var tx = mock(org.springframework.transaction.PlatformTransactionManager.class);

@@ -175,6 +175,8 @@ Source: `packages/data-engine-core/src/main/resources/applications/ontology.json
 | 核对挂载 | Review link | `apps/workbench/web/src/episteme/ObjectBacklinks.vue` | Review one mention and its object identity. |
 | 加入别名 | Add alias | `apps/workbench/web/src/episteme/ObjectBacklinks.vue` | Open a separate term form. |
 | 打开原文 | Open source | `apps/workbench/web/src/episteme/KnowledgeEvidence.vue` | Open the cited passage and version. |
+| 文档图谱 | Document graph | `apps/workbench/web/src/episteme/text.ts` | Global graph of shared confirmed object mentions. |
+| 返回文档图谱 | Back to document graph | `apps/workbench/web/src/episteme/text.ts` | Return from a graph source document. |
 | 文档关系 | Document connections | `apps/workbench/web/src/episteme/text.ts` | Local graph through confirmed object mentions. |
 | 关系图 | Graph | `apps/workbench/web/src/episteme/DocumentLinks.vue` | Local document connection view. |
 | 列表 | List | `apps/workbench/web/src/episteme/DocumentLinks.vue` | Alternative connection view. |

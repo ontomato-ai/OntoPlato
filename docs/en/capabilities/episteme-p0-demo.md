@@ -30,6 +30,19 @@ In **Object knowledge**, select any existing business object type in the current
 
 This quick demonstration verifies the Chinese model, existing business associations, searchable dropdowns, and background processing; it does not replace the complete 18-item acceptance below.
 
+## Document graph: explore global connections
+
+In **Ontology-enhanced knowledge base → Document graph**, select a knowledge space to see documents the current user can read. Node colors represent document types. A line means both documents mention at least one confirmed, readable business object in their current effective versions. Repeated mentions count once; unconfirmed mentions, historical versions and unreadable objects do not create edges. Draft, offline or unconnected documents can still appear as isolated nodes.
+
+- Search documents, filter by document type, or choose **All / Linked / Isolated** in the left explorer. Each row shows its number of connected documents.
+- Select a document node or list row to see its neighbors on the right. **Only nearby documents** limits the graph to one or two hops.
+- Select a line or a connected document, then choose a shared object to inspect both sources. **Open source** opens the exact version and passage; **Back to document graph** returns to the global view.
+- Drag to pan and scroll to zoom; toolbar controls zoom and fit the graph. Double-click a node to open its document. Changing spaces or filters fits the whole graph in the center; zoom in to read labels in dense graphs.
+
+A connection means shared mentions, not direct citations, causality or business facts. The canvas draws at most the strongest 5,000 edges and displays a notice when more exist; filter to narrow the scope. Documents remain searchable in the explorer. `POST /api/episteme/document-graph` accepts `space_id` and returns permission-filtered documents and object mention references without calling a model or changing business data.
+
+The interaction draws on the global view, isolated-node filters and local neighborhoods in [Obsidian Graph view](https://obsidian.md/help/plugins/graph). Episteme grounds every edge in traceable object mentions.
+
 ## Station 1: Ingestion, formats, and source evidence
 
 1. Open **Ontology-enhanced knowledge base → Documents → Upload documents**, select the dedicated space, and upload the 14 files from `formats/` in two batches of at most 10. Set type, owner, the `public` label, effective date, and review date; enable **Publish when processing completes**.

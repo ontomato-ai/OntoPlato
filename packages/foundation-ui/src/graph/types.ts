@@ -61,6 +61,8 @@ export interface GraphCanvasEdge {
   line?: "solid" | "dashed";
   /** How many relations the edge stands for when it aggregates several (1 when absent); a heavier one is drawn thicker. G6 canvas. */
   weight?: number;
+  /** False for symmetric relationships such as shared document mentions. Defaults to true. G6 canvas. */
+  directed?: boolean;
 }
 
 /**
@@ -133,6 +135,12 @@ export interface GraphCanvasStyleOverrides {
   mutedNodeOpacity?: number;
   /** Default edge stroke width (default `1.5`). */
   edgeLineWidth?: number;
+  /** Ordinary edges use the divider role by default; secondary uses the more visible secondary text role. */
+  edgeColor?: "divider" | "secondary";
+  /** Opacity of ordinary edges (default `1`). */
+  edgeOpacity?: number;
+  /** Opacity of `path` and `neighbor` edges (default `1`). */
+  highlightedEdgeOpacity?: number;
   /** Stroke width for `path` and `neighbor` highlighted edges (default `3`). */
   highlightedEdgeLineWidth?: number;
   /** Stroke width for selected edges (default `3.5`). */

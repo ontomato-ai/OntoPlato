@@ -130,6 +130,10 @@ epistemeRouter.post("/document-links", wrap(async (req, res) => {
   const input = z.object({ document_id: z.string().min(1), version_id: z.string().min(1).optional() }).strict().parse(req.body);
   res.json(await epistemePost(caller(req), "document-links", input));
 }));
+epistemeRouter.post("/document-graph", wrap(async (req, res) => {
+  const input = z.object({ space_id: z.string().min(1) }).strict().parse(req.body);
+  res.json(await epistemePost(caller(req), "document-graph", input));
+}));
 epistemeRouter.post("/object-knowledge", wrap(async (req, res) => {
   const input = z.object({ space_id: z.string().min(1), class_name: z.string().min(1), object_id: z.string().min(1) }).strict().parse(req.body);
   const current = caller(req);

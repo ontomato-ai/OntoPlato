@@ -229,6 +229,11 @@ public class EpistemeController {
         return new EpistemeLinks(reads).documentLinks(queryAccess.access(request), JSONObject.from(input));
     }
 
+    @PostMapping("/episteme/document-graph")
+    public Object documentGraph(@RequestBody Map<String, Object> input, HttpServletRequest request) {
+        return new EpistemeLinks(reads).documentGraph(queryAccess.access(request), JSONObject.from(input));
+    }
+
     @PostMapping("/episteme/object-knowledge")
     public Object objectKnowledge(@RequestBody Map<String, Object> input, HttpServletRequest request) {
         var access = queryAccess.access(request); var body = JSONObject.from(input);
