@@ -1,20 +1,15 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
+import { listBuiltinPanels } from "@ontomato/builtin-panels";
 import { describe, expect, it } from "vitest";
 
 const LOCALES = ["en", "zh-CN", "zh-TW", "ar", "de", "fr", "it", "ja"];
 
-const packagesRoot = path.resolve(__dirname, "../../../../..");
-const panels = ["ontology-manager", "platform-admin", "platform-schedules", "platform-shell", "workbench-ui"].flatMap((pkg) => {
-  const root = path.join(packagesRoot, pkg, "resources/builtin-panels");
-  return readdirSync(root, { withFileTypes: true })
-    .filter((dirent) => dirent.isDirectory())
-    .map((dirent) => {
-      const panel = JSON.parse(readFileSync(path.join(root, dirent.name, "panel.json"), "utf8")) as {
-        content?: { messages: Record<string, Record<string, string>> };
-      };
-      return { id: `${pkg}/${dirent.name}`, messages: panel.content?.messages };
-    });
+const panels = listBuiltinPanels().map((entry) => {
+  const panel = JSON.parse(readFileSync(path.join(entry.dir, "panel.json"), "utf8")) as {
+    content?: { messages: Record<string, Record<string, string>> };
+  };
+  return { id: entry.relative, messages: panel.content?.messages };
 });
 
 const placeholders = (message: string) => (message.match(/\{\w+\}/g) ?? []).sort();

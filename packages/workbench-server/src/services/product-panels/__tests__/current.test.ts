@@ -1,6 +1,7 @@
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { builtinPanelFile } from "@ontomato/builtin-panels";
 import { writeBundledAppSdkFixture } from "../../../__tests__/fixtures/bundled-app-sdk";
 import { overrideContentPaths } from "../../../content/layout";
 import { en } from "../../../i18n/locales/en";
@@ -470,9 +471,8 @@ it("batches USE for the unique declared roots and frame before checking their st
 });
 
 it("requires pageComposer: 'none' on any application entry mounting an AgentChat projection (direct or nested)", async () => {
-  const file = new URL("../../../../../workbench-ui/resources/builtin-panels/agents-conversation/projections.json", import.meta.url);
-  const [chat] = JSON.parse(await readFile(file, "utf8"));
-  const { manifest } = JSON.parse(await readFile(new URL("panel.json", file), "utf8"));
+  const [chat] = JSON.parse(await readFile(builtinPanelFile("agents-conversation", "projections.json"), "utf8"));
+  const { manifest } = JSON.parse(await readFile(builtinPanelFile("agents-conversation", "panel.json"), "utf8"));
   const chatManifest = panelManifestSchema.parse({
     state: manifest.state,
     members: { chat: { ...manifest.members.chat, target: { projectionId: "chat-proj" } } },

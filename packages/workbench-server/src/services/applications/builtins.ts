@@ -296,34 +296,62 @@ export const workbenchApplications: BuiltinApplication[] = [
     "allowStandalone": false,
     "declaration": {
       "names": {
-        "en": "Operations diagnosis",
-        "zh-CN": "运维诊断",
-        "zh-TW": "維運診斷",
-        "ja": "運用診断",
-        "de": "Betriebsdiagnose",
-        "fr": "Diagnostic opérationnel",
-        "it": "Diagnostica operativa",
-        "ar": "تشخيص العمليات"
+        "en": "Quality diagnosis",
+        "zh-CN": "质量诊断",
+        "zh-TW": "品質診斷",
+        "ja": "品質診断",
+        "de": "Qualitätsdiagnose",
+        "fr": "Diagnostic qualité",
+        "it": "Diagnostica qualità",
+        "ar": "تشخيص الجودة"
       },
       "descriptions": {
-        "en": "Diagnose agent and service failures",
-        "zh-CN": "诊断智能体与服务故障"
+        "en": "Spot wrong or slow agent answers from user feedback and tests, find the cause, and verify the fix",
+        "zh-CN": "从用户反馈和测试发现智能体答错或变慢，查清原因并回归验证"
       },
       "icon": "diagnosis",
       "includePlatformAgentsInChat": false,
       "groups": [
         {
-          "key": "autotest",
+          "key": "find-issues",
+          "sort": 0,
+          "names": {
+            "en": "Find issues",
+            "zh-CN": "发现问题",
+            "zh-TW": "發現問題",
+            "ja": "問題の発見",
+            "de": "Probleme finden",
+            "fr": "Repérer les problèmes",
+            "it": "Individuare i problemi",
+            "ar": "رصد المشكلات"
+          }
+        },
+        {
+          "key": "find-cause",
           "sort": 1,
           "names": {
-            "en": "Automatic tests",
-            "zh-CN": "自动测试",
-            "zh-TW": "自動測試",
-            "ja": "自動テスト",
-            "de": "Automatische Tests",
-            "fr": "Tests automatiques",
-            "it": "Test automatici",
-            "ar": "الاختبارات التلقائية"
+            "en": "Find the cause",
+            "zh-CN": "查原因",
+            "zh-TW": "查原因",
+            "ja": "原因の調査",
+            "de": "Ursache finden",
+            "fr": "Trouver la cause",
+            "it": "Trovare la causa",
+            "ar": "تحديد السبب"
+          }
+        },
+        {
+          "key": "verify-fixes",
+          "sort": 2,
+          "names": {
+            "en": "Verify fixes",
+            "zh-CN": "回归验证",
+            "zh-TW": "回歸驗證",
+            "ja": "回帰検証",
+            "de": "Korrekturen prüfen",
+            "fr": "Vérifier les corrections",
+            "it": "Verificare le correzioni",
+            "ar": "التحقق من الإصلاحات"
           }
         }
       ],
@@ -354,52 +382,32 @@ export const workbenchApplications: BuiltinApplication[] = [
         "defaultAgent": { "kind": "preset", "agentKind": "ops-diagnosis" },
         "path": opsDiagnosisPath,
       }, {
-        "id": "ops-turn-evidence",
-        "pageKey": "ops-turn-evidence",
-        "panelId": "builtin-product-ops-turn-evidence",
-        "path": "/ops/turn",
-        "icon": "file-search",
+        "id": "user-feedback",
+        "pageKey": "user-feedback",
+        "panelId": "builtin-product-feedback",
+        "path": "/ops/feedback",
+        "groupKey": "find-issues",
+        "icon": "thumbs-up",
         "names": {
-          "en": "Turn evidence",
-          "zh-CN": "Turn 取证",
-          "zh-TW": "Turn 取證",
-          "ja": "Turn エビデンス",
-          "de": "Turn-Belege",
-          "fr": "Preuves de tour",
-          "it": "Evidenze turno",
-          "ar": "أدلة الجولة"
+          "en": "User feedback",
+          "zh-CN": "用户反馈",
+          "zh-TW": "使用者回饋",
+          "ja": "ユーザーフィードバック",
+          "de": "Nutzerfeedback",
+          "fr": "Retours des utilisateurs",
+          "it": "Feedback degli utenti",
+          "ar": "ملاحظات المستخدمين"
         },
         "descriptions": {
-          "en": "Inspect captured turn evidence workspaces, artifacts, retention, and downloads",
-          "zh-CN": "查看已采集的 Turn 取证工作区、产物文件、保留状态与导出下载"
-        }
-      }, {
-        "id": "ops-test-run",
-        "pageKey": "ops-test-run",
-        "panelId": "builtin-product-ops-test-run",
-        "path": "/ops/test",
-        "groupKey": "autotest",
-        "icon": "flask-conical",
-        "names": {
-          "en": "Test Execution",
-          "zh-CN": "测试执行",
-          "zh-TW": "測試執行",
-          "ja": "テスト実行",
-          "de": "Testausführung",
-          "fr": "Exécution des tests",
-          "it": "Esecuzione test",
-          "ar": "تنفيذ الاختبار"
-        },
-        "descriptions": {
-          "en": "Run automated test suites and follow live execution progress",
-          "zh-CN": "执行自动测试批次并实时观察测试进度与日志"
+          "en": "Ratings and comments users give on query and analysis results",
+          "zh-CN": "用户对问答与分析结果的评价和留言"
         }
       }, {
         "id": "ops-autotest-results",
         "pageKey": "ops-autotest-results",
         "panelId": "builtin-product-ops-autotest-results",
         "path": "/ops/results",
-        "groupKey": "autotest",
+        "groupKey": "find-issues",
         "icon": "flask-conical",
         "inputs": { "caseDetailPath": { "literal": "/ops/autotest/case" } },
         "names": {
@@ -432,33 +440,55 @@ export const workbenchApplications: BuiltinApplication[] = [
         "inMenu": false,
         "panelId": "builtin-product-ops-autotest-case-artifact",
         "path": "/ops/autotest/case",
-        "groupKey": "autotest",
+        "groupKey": "find-issues",
       }, {
-        "id": "ops-autotest-cases",
-        "pageKey": "ops-autotest-cases",
-        "panelId": "builtin-product-ops-autotest-cases",
-        "path": "/ops/cases",
-        "groupKey": "autotest",
-        "icon": "flask-conical",
+        "id": "ops-turn-evidence",
+        "pageKey": "ops-turn-evidence",
+        "panelId": "builtin-product-ops-turn-evidence",
+        "path": "/ops/turn",
+        "groupKey": "find-cause",
+        "icon": "file-search",
         "names": {
-          "en": "Test cases",
-          "zh-CN": "测试用例",
-          "zh-TW": "測試用例",
-          "ja": "テストケース",
-          "de": "Testfälle",
-          "fr": "Cas de test",
-          "it": "Casi di test",
-          "ar": "حالات الاختبار"
+          "en": "Turn evidence",
+          "zh-CN": "Turn 取证",
+          "zh-TW": "Turn 取證",
+          "ja": "Turn エビデンス",
+          "de": "Turn-Belege",
+          "fr": "Preuves de tour",
+          "it": "Evidenze turno",
+          "ar": "أدلة الجولة"
         },
         "descriptions": {
-          "en": "Create, import, edit, and delete autotest case sets in form or JSON mode",
-          "zh-CN": "新建、导入、表单/JSON 双视图编辑与删除自动测试用例集"
+          "en": "Inspect captured turn evidence workspaces, artifacts, retention, and downloads",
+          "zh-CN": "查看已采集的 Turn 取证工作区、产物文件、保留状态与导出下载"
+        }
+      }, {
+        "id": "ops-knowledge",
+        "pageKey": "ops-knowledge",
+        "panelId": "builtin-product-ops-knowledge",
+        "path": "/ops/knowledge",
+        "groupKey": "find-cause",
+        "icon": "book-open",
+        "names": {
+          "en": "Operations knowledge",
+          "zh-CN": "运维知识",
+          "zh-TW": "維運知識",
+          "ja": "運用ナレッジ",
+          "de": "Betriebswissen",
+          "fr": "Connaissances d'exploitation",
+          "it": "Conoscenze operative",
+          "ar": "معرفة التشغيل"
+        },
+        "descriptions": {
+          "en": "Browse quality diagnosis knowledge documents and cross-document references",
+          "zh-CN": "浏览质量诊断知识文档与文内关联说明"
         }
       }, {
         "id": "ops-live-logs",
         "pageKey": "ops-live-logs",
         "panelId": "builtin-product-ops-live-logs",
         "path": "/ops/live-logs",
+        "groupKey": "find-cause",
         "icon": "activity",
         "names": {
           "en": "Live logs",
@@ -479,6 +509,7 @@ export const workbenchApplications: BuiltinApplication[] = [
         "pageKey": "ops-dsl-console",
         "panelId": "builtin-product-ops-dsl-console",
         "path": "/ops/dsl",
+        "groupKey": "find-cause",
         "icon": "square-terminal",
         "names": {
           "en": "DSL execution",
@@ -495,44 +526,46 @@ export const workbenchApplications: BuiltinApplication[] = [
           "zh-CN": "编写并执行当前域的只读 DSL 查询，查看表格与原始响应结果"
         }
       }, {
-        "id": "ops-knowledge",
-        "pageKey": "ops-knowledge",
-        "panelId": "builtin-product-ops-knowledge",
-        "path": "/ops/knowledge",
-        "icon": "book-open",
+        "id": "ops-autotest-cases",
+        "pageKey": "ops-autotest-cases",
+        "panelId": "builtin-product-ops-autotest-cases",
+        "path": "/ops/cases",
+        "groupKey": "verify-fixes",
+        "icon": "flask-conical",
         "names": {
-          "en": "Operations knowledge",
-          "zh-CN": "运维知识",
-          "zh-TW": "維運知識",
-          "ja": "運用ナレッジ",
-          "de": "Betriebswissen",
-          "fr": "Connaissances d'exploitation",
-          "it": "Conoscenze operative",
-          "ar": "معرفة التشغيل"
+          "en": "Test cases",
+          "zh-CN": "测试用例",
+          "zh-TW": "測試用例",
+          "ja": "テストケース",
+          "de": "Testfälle",
+          "fr": "Cas de test",
+          "it": "Casi di test",
+          "ar": "حالات الاختبار"
         },
         "descriptions": {
-          "en": "Browse operations diagnosis knowledge documents and cross-document references",
-          "zh-CN": "浏览运维诊断知识文档与文内关联说明"
+          "en": "Create, import, edit, and delete autotest case sets in form or JSON mode",
+          "zh-CN": "新建、导入、表单/JSON 双视图编辑与删除自动测试用例集"
         }
       }, {
-        "id": "user-feedback",
-        "pageKey": "user-feedback",
-        "panelId": "builtin-product-feedback",
-        "path": "/ops/feedback",
-        "icon": "thumbs-up",
+        "id": "ops-test-run",
+        "pageKey": "ops-test-run",
+        "panelId": "builtin-product-ops-test-run",
+        "path": "/ops/test",
+        "groupKey": "verify-fixes",
+        "icon": "flask-conical",
         "names": {
-          "en": "User feedback",
-          "zh-CN": "用户反馈",
-          "zh-TW": "使用者回饋",
-          "ja": "ユーザーフィードバック",
-          "de": "Nutzerfeedback",
-          "fr": "Retours des utilisateurs",
-          "it": "Feedback degli utenti",
-          "ar": "ملاحظات المستخدمين"
+          "en": "Test Execution",
+          "zh-CN": "测试执行",
+          "zh-TW": "測試執行",
+          "ja": "テスト実行",
+          "de": "Testausführung",
+          "fr": "Exécution des tests",
+          "it": "Esecuzione test",
+          "ar": "تنفيذ الاختبار"
         },
         "descriptions": {
-          "en": "Ratings and comments users give on query and analysis results",
-          "zh-CN": "用户对问答与分析结果的评价和留言"
+          "en": "Run automated test suites and follow live execution progress",
+          "zh-CN": "执行自动测试批次并实时观察测试进度与日志"
         }
       }]
     }

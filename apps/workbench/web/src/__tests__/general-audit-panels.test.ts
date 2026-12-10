@@ -16,12 +16,12 @@ import { platformTypeTableEntrySchema } from "@ontomato/contracts/platform-type-
 import { components } from "../../../../../packages/apps-sdk/src/catalogue";
 import { useApplicationCatalog } from "../../../../../packages/platform-web/src/catalog";
 import PanelApplicationRoute from "../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue";
-import generalSource from "../../../../../packages/platform-admin/resources/builtin-panels/general-settings/panel.json";
-import generalHtml from "../../../../../packages/platform-admin/resources/builtin-panels/general-settings/panel.html?raw";
-import generalModule from "../../../../../packages/platform-admin/resources/builtin-panels/general-settings/panel.mjs?raw";
-import auditSource from "../../../../../packages/platform-admin/resources/builtin-panels/audit-log/panel.json";
-import auditHtml from "../../../../../packages/platform-admin/resources/builtin-panels/audit-log/panel.html?raw";
-import auditModule from "../../../../../packages/platform-admin/resources/builtin-panels/audit-log/panel.mjs?raw";
+import generalSource from "../../../../../packages/builtin-panels/settings/general-settings/panel.json";
+import generalHtml from "../../../../../packages/builtin-panels/settings/general-settings/panel.html?raw";
+import generalModule from "../../../../../packages/builtin-panels/settings/general-settings/panel.mjs?raw";
+import auditSource from "../../../../../packages/builtin-panels/settings/audit-log/panel.json";
+import auditHtml from "../../../../../packages/builtin-panels/settings/audit-log/panel.html?raw";
+import auditModule from "../../../../../packages/builtin-panels/settings/audit-log/panel.mjs?raw";
 import {
   confirmDiscard,
   humanIntents,

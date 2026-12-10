@@ -13,7 +13,7 @@ import { DETAIL_SELECTIONS, detailSelectionGuard } from "../../../../../platform
 
 /*
  * The old console addresses open the place the page moved to: the agents' settings are the agent platform's own page (and
- * the ontology manager's), the capability library and the external MCP services are the platform's, operations diagnosis is the operations
+ * the ontology manager's), the capability library and the external MCP services are the platform's, quality diagnosis is the operations
  * application's, and the pages that no longer exist open the conversation. This mounts the workbench itself, because a
  * redirect only survives if the platform's own route table then serves the address it names.
  */

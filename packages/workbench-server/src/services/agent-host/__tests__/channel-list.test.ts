@@ -19,7 +19,7 @@ beforeEach(() => {
   vi.mocked(restoreAgentCaller).mockResolvedValue({ owner: { userId: "user", domainId: "a" }, credentials: { apiKey: "initiating-key" } });
   vi.mocked(assistantStore.channelAgents).mockResolvedValue([
     { id: actor.id, name: "Assistant", description: "Help", enabled: true, kind: "regular" } as Awaited<ReturnType<typeof assistantStore.channelAgents>>[number],
-    { id: diagnosisId, name: "Operations diagnosis", description: "Inspect", enabled: true, kind: "ops-diagnosis" } as Awaited<ReturnType<typeof assistantStore.channelAgents>>[number],
+    { id: diagnosisId, name: "Quality diagnosis", description: "Inspect", enabled: true, kind: "ops-diagnosis" } as Awaited<ReturnType<typeof assistantStore.channelAgents>>[number],
   ]);
 });
 it("the workbench provider lists its own agents including ops-diagnosis without requiring a management grant", async () => {
@@ -60,7 +60,7 @@ it("skips USE checks for enabled agents in listedAgentIds while still hiding dis
   allowedAgents.mockResolvedValue([]);
   vi.mocked(assistantStore.channelAgents).mockResolvedValue([
     { id: actor.id, kind: "regular", name: "Assistant", description: "Ask questions about your data", enabled: true } as Awaited<ReturnType<typeof assistantStore.channelAgents>>[number],
-    { id: diagnosisId, kind: "ops-diagnosis", name: "Operations diagnosis", description: "Read evidence", enabled: true } as Awaited<ReturnType<typeof assistantStore.channelAgents>>[number],
+    { id: diagnosisId, kind: "ops-diagnosis", name: "Quality diagnosis", description: "Read evidence", enabled: true } as Awaited<ReturnType<typeof assistantStore.channelAgents>>[number],
     { id: disabledId, kind: "analysis", name: "Analyst", description: "Disabled", enabled: false } as Awaited<ReturnType<typeof assistantStore.channelAgents>>[number],
   ]);
   const result = await agentChannelService.list({

@@ -60,7 +60,7 @@ describe("old admin addresses in the workbench", () => {
     );
   });
 
-  it("operations addresses open operations diagnosis, keeping the page they name", async () => {
+  it("operations addresses open quality diagnosis, keeping the page they name", async () => {
     expect((await open("/admin/observe")).path).toBe("/ops/diagnosis");
     const turn = await open("/admin/observe/turn?x=1");
     expect(turn.path).toBe("/ops/turn");

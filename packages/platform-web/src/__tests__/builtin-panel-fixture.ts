@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { builtinPanelDir } from "@ontomato/builtin-panels";
 import { productPanelResponseSchema } from "@ontomato/contracts/product-panels";
 
 export function registeredContent(name: string) {
-  const directory = join(__dirname, "../../../workbench-ui/resources/builtin-panels", name);
+  const directory = builtinPanelDir(name);
   const read = (name: string) => readFileSync(join(directory, name), "utf8");
   const date = "2026-11-30T00:00:00.000Z";
   const metadata = { domainId: null, ownerId: null, editable: false, revision: 1, createdAt: date, updatedAt: date };

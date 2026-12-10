@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import path from "node:path";
+import { builtinPanelFile } from "@ontomato/builtin-panels";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { APPLICATION, APPLICATION_PUBLISH_BUILDER_SOURCE } from "@ontomato/contracts/platform-object-types";
 import { supportedLocales } from "../../../i18n";
@@ -232,7 +232,7 @@ describe("app-builder publish create form", () => {
   });
 
   it("declares publishForm in app-builder panel.json as a create form with localized Publish labels across all locales", () => {
-    const panelPath = path.resolve(process.cwd(), "../workbench-ui/resources/builtin-panels/app-builder/panel.json");
+    const panelPath = builtinPanelFile("app-builder", "panel.json");
     const panel = JSON.parse(readFileSync(panelPath, "utf8")) as {
       manifest: { members: Record<string, Record<string, unknown>> };
       content: { messages: Record<string, Record<string, string>> };

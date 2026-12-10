@@ -1,5 +1,8 @@
 import { getLocale, resolveLocale } from "../../i18n";
-import type { PanelImpactInspector, PanelOperationAvailability, PanelOperationHost, PanelRecordTarget, SinglePanelOperationOutcome } from "./server-operations";
+import type {
+  PanelImpactInspector, PanelOperationAvailability, PanelOperationHost, PanelReadServerOperation,
+  PanelRecordTarget, SinglePanelOperationOutcome,
+} from "./server-operations";
 import type { RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
 import type { PanelOperationDeclaration } from "@ontomato/contracts/panel-operations";
 import type { HttpError } from "../../utils/errors";
@@ -10,6 +13,13 @@ export interface AffectedIdentity {
   from: string;
   objectType?: string;
   optional?: boolean;
+}
+
+interface OwnerReadRequest {
+  path: string;
+  failureCode: string;
+  failureKey: string;
+  httpErrors?: "ownerRead";
 }
 
 type MissingOwnerObject = { code: string; reasonKey: string };
@@ -42,12 +52,12 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
     | { kind: "owner"; plan: string }
     | { kind: "conclusions"; read: string; missing: MissingOwnerObject };
   record?:
-    | { path: string; method?: "POST"; labelField?: string; missing?: MissingOwnerObject; failureCode: string; failureKey: string }
+    | (OwnerReadRequest & { method?: "POST"; labelField?: string; missing?: MissingOwnerObject; allowEmptyLabel?: boolean })
     | { path: string; method: "GET"; labelField: string; errorSchema: RuntimeJsonObject };
   doneKey?: string;
   fields?: Record<string, { titleKey: string; descriptionKey?: string; format?: string }>;
   impact?: { call: string } | (ImpactFailure & (
-    | { fromOwner: true; path: string; failureCode: string; failureKey: string }
+    | ({ fromOwner: true } & OwnerReadRequest)
     | {
         fromOwner?: false;
         summaryKey: string;
@@ -63,6 +73,7 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
     path: string;
     transport?: "productOwner";
     body?: "input" | "call";
+    prepare?: OwnerReadRequest;
     validationErrorStatus?: 400;
     dataSchema?: RuntimeJsonObject;
     targetField?: string;
@@ -70,6 +81,7 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
     defaults?: RuntimeJsonObject;
     failureCode?: string;
     failureKey?: string;
+    refusalCode?: string;
     intentHeader?: "Idempotency-Key";
     response?: "ownerReceipt";
   };
@@ -85,7 +97,7 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
     messageFromList?: { field: string; key: string; parameter: string; separator: string };
     download?: { from: string; titleKey: string; summaryKey: string };
   } & (
-    | { objectTypes: string[]; objects: AffectedIdentity[]; affectedWhen?: string }
+    | { objectTypes: string[] | "affected"; objects: AffectedIdentity[]; affectedWhen?: string }
     | { objectTypes?: never; objects?: never; affectedWhen?: never }
   );
   /** The owning service supplies a composite result when it needs facts outside the Java owner. */
@@ -101,10 +113,13 @@ export function operationTextFor(locales: Record<string, Record<string, string>>
   };
 }
 
-type RecordCall = (host: PanelOperationHost, target: PanelRecordTarget, input: Record<string, unknown>,
-  intentId: string) => Promise<void | RuntimeJsonObject>;
+// The declaration supplies the validated target for the named write.
+type RecordCall = {
+  call(host: PanelOperationHost, target: PanelRecordTarget | null, input: Record<string, unknown>,
+    intentId: string): Promise<void | RuntimeJsonObject>;
+}["call"];
 export interface OwnerOperationCalls {
-  reads?: Record<string, import("./server-operations").PanelReadServerOperation["execute"]>;
+  reads?: Record<string, PanelReadServerOperation["execute"]>;
   writes: Record<string, RecordCall>;
   labels: Record<string, (host: PanelOperationHost, target: PanelRecordTarget) => Promise<string>>;
   refusals?: Record<string, (error: HttpError, host: PanelOperationHost) => Extract<SinglePanelOperationOutcome, { kind: "refusal" }>>;
