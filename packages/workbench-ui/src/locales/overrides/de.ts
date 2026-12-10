@@ -479,6 +479,7 @@ export default {
       "user": "Benutzer",
       "role": "Rolle",
       "permissionPolicy": "Berechtigungsrichtlinie",
+      "permissionAttribute": "Benutzerattribut",
       "orgUnit": "Organisationseinheit",
       "orgMembership": "Organisationsmitgliedschaft",
       "orgPosition": "Organisationsposition",

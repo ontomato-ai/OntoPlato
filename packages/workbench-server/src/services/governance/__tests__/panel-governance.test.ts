@@ -10,6 +10,7 @@ import {
   DELETE_ORG_POSITION,
   DELETE_ORG_UNIT,
   DELETE_PERMISSION_POLICY,
+  DELETE_PERMISSION_ATTRIBUTE,
   DELETE_ROLE,
   ISSUE_USER_API_KEY_BATCH,
   ORG_GRANT,
@@ -23,6 +24,7 @@ import {
   REMOVE_USER,
   RESET_USER_PASSWORD,
   REVOKE_USER_API_KEY,
+  PERMISSION_ATTRIBUTE,
   ROLE,
   SET_ORG_MEMBERSHIP_LOCKED,
   USER,
@@ -39,6 +41,7 @@ import { governanceServerOperations } from "../panel-operations";
 
 const GOVERNANCE_TYPES = [
   USER,
+  PERMISSION_ATTRIBUTE,
   ROLE,
   PERMISSION_POLICY,
   ORG_UNIT,
@@ -88,7 +91,7 @@ function hostWith(answer: (path: string, body: Record<string, unknown>) => Respo
 }
 
 describe("governance platform type declarations and registry", () => {
-  it("registers every declared operation for all seven governance types with valid English copy keys", () => {
+  it("registers every declared operation for all eight governance types with valid English copy keys", () => {
     const entries = platformTypeEntries();
     for (const typeId of GOVERNANCE_TYPES) {
       const decl = platformObjectTypes[typeId];
@@ -460,6 +463,7 @@ describe("governance panel server operations", () => {
       REMOVE_USER,
       REVOKE_USER_API_KEY,
       DELETE_ROLE,
+      DELETE_PERMISSION_ATTRIBUTE,
       DELETE_PERMISSION_POLICY,
       DELETE_ORG_UNIT,
       REMOVE_ORG_MEMBERSHIP,
@@ -647,6 +651,35 @@ describe("governance panel server operations", () => {
 
     inspectResponse = { success: true, data: { memberCount: 5 } };
     await expect(deleteOp.inspectImpact!.inspect(host, [call])).rejects.toThrow();
+  });
+
+  it("decides user attribute writes by the owner's define access and keeps its field refusals", async () => {
+    const target = { kind: "object" as const, objectType: PERMISSION_ATTRIBUTE, primaryKey: "empNo" };
+    for (const opId of [`${PERMISSION_ATTRIBUTE}.save`, DELETE_PERMISSION_ATTRIBUTE]) {
+      const denied = await refusalsOf(anyWriteOp(opId), [target], () => ready({
+        allowed: false, code: "PERMISSION_ATTRIBUTE_DEFINER_REQUIRED", reason: "Only domain administrators",
+      }));
+      expect(denied.reads).toEqual([{ call: { type: PERMISSION_ATTRIBUTE, name: "defineAccess", parameters: {} } }]);
+      expect(denied.refusals).toEqual([{ reason: "Only domain administrators" }]);
+      const allowed = await refusalsOf(anyWriteOp(opId), [target], () => ready({ allowed: true, code: null, reason: null }));
+      expect(allowed.refusals).toEqual([undefined]);
+    }
+
+    const errors = [{ field: "/matchField", code: "invalid_option", message: "Field age must be a text field" }];
+    const { host, sent } = hostWith(path => new Response(JSON.stringify(path.endsWith("/save")
+      ? { success: false, code: "PERMISSION_ATTRIBUTE_INVALID", message: "Field age must be a text field", errors }
+      : { success: true, data: { id: "empNo", deleted: true } }), { status: 200, headers: { "Content-Type": "application/json" } }));
+    const refused = await formSaveOp(`${PERMISSION_ATTRIBUTE}.save`).execute(host, target,
+      { values: { matchField: "age" }, submittedFields: ["/matchField"] }, "intent-save");
+    expect(refused).toEqual({ kind: "refusal", code: "PERMISSION_ATTRIBUTE_INVALID", message: "Field age must be a text field", errors });
+    expect(sent[0]).toEqual({ path: "/api/data-query/panel/governance/permission-attributes/save",
+      body: { matchField: "age", id: "empNo", submittedFields: ["/matchField"] } });
+
+    const removed = await targetedActionOp(DELETE_PERMISSION_ATTRIBUTE).execute(host, target, {}, "intent-delete");
+    expect(removed).toMatchObject({ kind: "success", affected: {
+      objectTypes: [PERMISSION_ATTRIBUTE, PERMISSION_POLICY, USER], removed: [{ objectType: PERMISSION_ATTRIBUTE, primaryKey: "empNo" }],
+    } });
+    expect(sent[1]!.body).toEqual({ id: "empNo" });
   });
 
   it("enforces owner unavailable checks on role relation writes", async () => {
