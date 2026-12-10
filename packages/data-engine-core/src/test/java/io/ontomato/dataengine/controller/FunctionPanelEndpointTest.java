@@ -1,5 +1,9 @@
 package io.ontomato.dataengine.controller;
 
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences.Asset;
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences.Product;
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences.References;
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences;
 import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
@@ -46,6 +50,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 /** The function list's display names come from the owner in the request language. */
 class FunctionPanelEndpointTest {
+  private final CoreAssetProductReferences products = mock(CoreAssetProductReferences.class);
   private final FunctionService functionService = mock(FunctionService.class);
   private final LangService langService = mock(LangService.class);
   private final AuthorizationPolicies authorizationPolicies = mock(AuthorizationPolicies.class);
@@ -65,9 +70,37 @@ class FunctionPanelEndpointTest {
     ReflectionTestUtils.setField(controller, "definitions", io.ontomato.dataengine.service.authorization.CapabilityDefinitionTestSupport.allowedDefinitions("domain", "user-1"));
     ReflectionTestUtils.setField(controller, "functionService", functionService);
     ReflectionTestUtils.setField(controller, "authorizationPolicies", authorizationPolicies);
+    ReflectionTestUtils.setField(controller, "productReferences", products);
     ReflectionTestUtils.setField(controller, "langService", langService);
     ReflectionTestUtils.setField(controller, "objectMapper", new ObjectMapper());
     when(langService.get(anyString(), anyString())).thenAnswer(call -> call.getArgument(1));
+  }
+
+  @Test
+  void deletionImpactListsVisibleProductReferences() throws Exception {
+    var selected = function("f1", "Selected", Function.OPERATION_READ);
+    when(functionService.queryById("f1")).thenReturn(selected);
+    var references = new References(List.of(new Product("p1", "Orders", false)),
+        List.of(new Product("v1", "Publish", true)), List.of(), 1, true, false);
+    when(products.find(any(), eq(Asset.FUNCTION), eq(List.of("f1")))).thenReturn(References.EMPTY, references);
+    when(products.guidance(references, "en")).thenReturn("One hidden reference. Clear the affected products.");
+    String call = """
+        {"calls":[{"target":{"kind":"object","objectType":"platform:Function","primaryKey":"f1"},"input":{}}]}
+        """;
+    assertEquals(1, perform(FunctionPanelOperations.DELETE_IMPACT_PATH, call).getJSONObject("data").getIntValue("total"));
+    var impact = perform(FunctionPanelOperations.DELETE_IMPACT_PATH, call).getJSONObject("data");
+    assertEquals(4, impact.getIntValue("total"));
+    assertTrue(impact.getString("summary").contains("Deletion will be refused"));
+    assertTrue(impact.getString("summary").contains("One hidden reference"));
+    var panel = impact.getJSONArray("objects").getJSONObject(1);
+    assertEquals("platform:ProductPanel", panel.getJSONObject("target").getString("objectType"));
+    assertEquals("Orders (p1)", panel.getString("label"));
+    var projection = impact.getJSONArray("objects").getJSONObject(2);
+    assertEquals("platform:ProductProjection", projection.getJSONObject("target").getString("objectType"));
+    assertEquals("Publish (v1)", projection.getString("label"));
+    selected.setDomainId("other-domain");
+    assertEquals("FUNCTION_NOT_FOUND", perform(FunctionPanelOperations.DELETE_IMPACT_PATH, call).getString("code"));
+    perform(FunctionPanelOperations.DELETE_IMPACT_PATH, "{\"calls\":[]}", 400);
   }
 
   @Test

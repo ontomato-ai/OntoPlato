@@ -2874,5 +2874,57 @@
   {
     "key": "Episteme.errors.EPISTEME_PROCESSING_FAILED",
     "value": "ドキュメントの処理に失敗しました"
+  },
+  {
+    "key": "CoreAssetReferences.actionDelete",
+    "value": "このアクションは参照されているため削除できません。"
+  },
+  {
+    "key": "CoreAssetReferences.actionOffline",
+    "value": "このアクションは参照されているため非公開にできません。"
+  },
+  {
+    "key": "CoreAssetReferences.metricViewDelete",
+    "value": "このメトリックビューは参照されているため削除できません。"
+  },
+  {
+    "key": "CoreAssetReferences.metricViewOffline",
+    "value": "このメトリックビューは参照されているため非公開にできません。"
+  },
+  {
+    "key": "CoreAssetReferences.functionDelete",
+    "value": "この関数は参照されているため削除できません。"
+  },
+  {
+    "key": "CoreAssetReferences.objectTypeDelete",
+    "value": "このオブジェクトタイプは参照されているため削除できません。"
+  },
+  {
+    "key": "CoreAssetReferences.panels",
+    "value": "パネル：{names}。"
+  },
+  {
+    "key": "CoreAssetReferences.projections",
+    "value": "プロジェクション：{names}。"
+  },
+  {
+    "key": "CoreAssetReferences.objectDetails",
+    "value": "オブジェクト詳細設定：{names}。"
+  },
+  {
+    "key": "CoreAssetReferences.hidden",
+    "value": "閲覧権限のない参照が他に {count} 件あります。"
+  },
+  {
+    "key": "CoreAssetReferences.clearProducts",
+    "value": "先に該当するパネルまたはプロジェクションで参照を解除してください。"
+  },
+  {
+    "key": "CoreAssetReferences.clearObjectDetails",
+    "value": "先に「オブジェクト詳細設定」で関連付けを解除してください。"
+  },
+  {
+    "key": "CoreAssetReferences.objectDetailLabel",
+    "value": "オブジェクト詳細設定 · {panel}"
   }
 ]

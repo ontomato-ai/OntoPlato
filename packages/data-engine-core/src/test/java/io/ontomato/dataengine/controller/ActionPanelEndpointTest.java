@@ -2,6 +2,10 @@ package io.ontomato.dataengine.controller;
 
 import static io.ontomato.dataengine.service.authorization.CapabilityDefinitionTestSupport.subject;
 
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences.Asset;
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences.Product;
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences.References;
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
 import io.ontomato.dataengine.service.authorization.ActionAuthorization;
 import static org.junit.jupiter.api.Assertions.*;
@@ -60,6 +64,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 /** An Action save refused at a field keeps its field errors, and a draft's errors are a successful form read. */
 class ActionPanelEndpointTest {
+  private final CoreAssetProductReferences products = mock(CoreAssetProductReferences.class);
   private final ActionTrialService actionTrials = mock(ActionTrialService.class);
   private final ActionTrialStore actionTrialStore = mock(ActionTrialStore.class);
   private final ActionService actionService = mock(ActionService.class);
@@ -72,6 +77,35 @@ class ActionPanelEndpointTest {
   private final SaTokenIdentityService identityService = mock(SaTokenIdentityService.class);
   private final AgentExecutionScope agentExecutionScope = mock(AgentExecutionScope.class);
   private final ActionController controller = new ActionController(agentExecutionScope);
+
+  @Test
+  void deletionImpactListsVisibleProductReferences() throws Exception {
+    var selected = new Action();
+    selected.setId("a1");
+    selected.setDomainId("domain");
+    selected.setName("Selected");
+    when(actionService.queryById("a1")).thenReturn(selected);
+    var references = new References(List.of(new Product("p1", "Orders", false)),
+        List.of(new Product("v1", "Publish", true)), List.of(), 1, true, false);
+    when(products.find(any(), eq(Asset.ACTION), eq(List.of("a1")))).thenReturn(References.EMPTY, references);
+    when(products.guidance(references, "en")).thenReturn("One hidden reference. Clear the affected products.");
+    String call = """
+        {"calls":[{"target":{"kind":"object","objectType":"platform:Action","primaryKey":"a1"},"input":{}}]}
+        """;
+    assertEquals(1, perform(ActionPanelOperations.DELETE_IMPACT_PATH, call).getJSONObject("data").getIntValue("total"));
+    var impact = perform(ActionPanelOperations.DELETE_IMPACT_PATH, call).getJSONObject("data");
+    assertEquals(4, impact.getIntValue("total"));
+    assertTrue(impact.getString("summary").contains("Deletion will be refused"));
+    assertTrue(impact.getString("summary").contains("One hidden reference"));
+    var panel = impact.getJSONArray("objects").getJSONObject(1);
+    assertEquals("platform:ProductPanel", panel.getJSONObject("target").getString("objectType"));
+    assertEquals("Orders (p1)", panel.getString("label"));
+    var projection = impact.getJSONArray("objects").getJSONObject(2);
+    assertEquals("platform:ProductProjection", projection.getJSONObject("target").getString("objectType"));
+    assertEquals("Publish (v1)", projection.getString("label"));
+    selected.setDomainId("other-domain");
+    assertEquals("ACTION_NOT_FOUND", perform(ActionPanelOperations.DELETE_IMPACT_PATH, call).getString("code"));
+  }
 
   @Test
   void groupedScopedDescriptionsKeepAllowedButtonsAndSeparateOwnerRefusals() {
@@ -149,6 +183,7 @@ class ActionPanelEndpointTest {
     context.refresh();
     new SpringBeanUtil().setApplicationContext(context);
     ReflectionTestUtils.setField(controller, "actionService", actionService);
+    ReflectionTestUtils.setField(controller, "productReferences", products);
     ReflectionTestUtils.setField(controller, "langService", langService);
     ReflectionTestUtils.setField(controller, "identityService", identityService);
     ReflectionTestUtils.setField(controller, "caseExecutionGuard", caseExecutionGuard);

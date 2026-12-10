@@ -41,6 +41,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import io.ontomato.dataengine.core.bean.User;
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences;
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences.Product;
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences.References;
 import io.ontomato.dataengine.service.FormFields;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.OntologyModelException;
@@ -75,6 +78,7 @@ class OntologyModelControllerTest {
 	private final OntologyModelController controller =
 			new OntologyModelController(new AgentExecutionScope(mock(OntologyAgentAccess.class)));
 	private final OntologyModelService service = mock(OntologyModelService.class);
+	private final CoreAssetProductReferences products = mock(CoreAssetProductReferences.class);
 	private final User user = mock(User.class);
 
 	@BeforeEach
@@ -371,6 +375,35 @@ class OntologyModelControllerTest {
 	}
 
 	@Test
+	void panelObjectTypeDeleteShowsReferencedProductsAndPassesThroughConflict() throws Exception {
+		var access = mock(ManagementRequestAccess.class);
+		var target = object("kind", "object", "objectType", "platform:ObjectType", "primaryKey", "Device");
+		var call = object("target", target, "input", Map.of());
+		var detail = new Product("detail", "Device details", false);
+		var references = new References(List.of(detail), List.of(new Product("projection", "Devices", true)),
+				List.of(detail), 2, true, true);
+		when(service.objectType("Device", DOMAIN, "en"))
+				.thenReturn(new ObjectTypeView("Device", "Device", "", 2, 0, 0, Map.of(), List.of()));
+		when(service.deletionImpact("Device", user, "en"))
+				.thenReturn(new OntologyModelService.DeletionImpact(List.of(), references));
+		when(products.detailLabel(detail, "en")).thenReturn("Object detail configuration · Device details (detail)");
+		when(products.guidance(references, "en")).thenReturn("Two hidden references. Clear Object Detail Configuration.");
+		when(service.deleteObjectType("Device", user, "en")).thenThrow(
+				OntologyModelException.conflict("OBJECT_TYPE_IN_USE", "Clear Object Detail Configuration", references.details()));
+
+		var impact = panel(access, "objectTypes.delete/impact", object("calls", List.of(call)), 200).get("data");
+		assertEquals(5, impact.get("total").asInt());
+		assertTrue(impact.get("summary").asText().contains("Two hidden references"));
+		assertEquals("platform:ProductPanel", impact.at("/objects/1/target/objectType").asText());
+		assertEquals("Object detail configuration · Device details (detail)", impact.at("/objects/1/label").asText());
+		assertEquals("platform:ProductProjection", impact.at("/objects/2/target/objectType").asText());
+		var refusal = panel(access, "objectTypes.delete/write", call, 409);
+		assertEquals("refusal", refusal.get("kind").asText());
+		assertEquals("OBJECT_TYPE_IN_USE", refusal.get("code").asText());
+		assertEquals(2, refusal.at("/details/hiddenCount").asInt());
+	}
+
+	@Test
 	void panelObjectTypeDeletePreservesReadAdmissionAndReportsCascadingRelationships() throws Exception {
 		var access = mock(ManagementRequestAccess.class);
 		var target = object("kind", "object", "objectType", "platform:ObjectType", "primaryKey", "Device");
@@ -379,7 +412,7 @@ class OntologyModelControllerTest {
 		when(service.objectType("Device", DOMAIN, "en"))
 				.thenReturn(new ObjectTypeView("Device", "Device display", "", 2, 0, 1, Map.of(), List.of()));
 		when(service.deletionImpact("Device", user, "en")).thenReturn(new OntologyModelService.DeletionImpact(
-				List.of(new RelationshipView("owns", "Device", "Site", "Owns", "site_id", "id", "", ""))));
+				List.of(new RelationshipView("owns", "Device", "Site", "Owns", "site_id", "id", "", "")), References.EMPTY));
 		when(service.deleteObjectType("Device", user, "en")).thenReturn(new ClassDeletion(List.of("owns")));
 		var impact = panel(access, "objectTypes.delete/impact", impactBody, 200).get("data");
 		assertEquals(2, impact.get("total").asInt());
@@ -577,7 +610,7 @@ class OntologyModelControllerTest {
 			throws Exception {
 		var converter = new MappingJackson2HttpMessageConverter();
 		var mapper = converter.getObjectMapper();
-		var boundary = MockMvcBuilders.standaloneSetup(new OntologyModelPanelOperations(controller, access, mapper))
+		var boundary = MockMvcBuilders.standaloneSetup(new OntologyModelPanelOperations(controller, access, mapper, products))
 				.setMessageConverters(converter).build();
 		var response = boundary.perform(post(OntologyModelPanelDeclarations.PATH + "/" + operation)
 				.header("Accept-Language", lang)

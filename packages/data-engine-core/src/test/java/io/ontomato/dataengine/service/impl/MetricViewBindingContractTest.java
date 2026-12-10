@@ -1,5 +1,7 @@
 package io.ontomato.dataengine.service.impl;
 
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences.Asset;
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.sys.impl.MemberSubjectAttributeLookup;
 
@@ -43,6 +45,7 @@ import org.springframework.transaction.support.SimpleTransactionStatus;
 
 /** Service contracts with explicit in-memory persistence and execution boundaries, no models or servers. */
 class MetricViewBindingContractTest {
+  private final CoreAssetProductReferences products = mock(CoreAssetProductReferences.class);
   final MetricViewServiceImpl service = new MetricViewServiceImpl();
   final Map<String, MetricView> metrics = new LinkedHashMap<>();
   final Map<String, Function> functions = new LinkedHashMap<>();
@@ -76,6 +79,7 @@ class MetricViewBindingContractTest {
     ReflectionTestUtils.setField(service, "adminService", admin);
     var langService = mock(io.ontomato.dataengine.service.LangService.class);
     when(langService.get(anyString(), anyString())).thenAnswer(call -> call.getArgument(1));
+    ReflectionTestUtils.setField(service, "productReferences", products);
     ReflectionTestUtils.setField(service, "langService", langService);
     ReflectionTestUtils.setField(service, "abcProgramService", execution);
     ReflectionTestUtils.setField(service, "explanationService", explainer);
@@ -194,6 +198,53 @@ class MetricViewBindingContractTest {
 
   JSONObject execute(MetricView m, String bindingId) throws Exception {
     return ((JSONArray) service.execute(m.getId(), bindingId, null, null, "en", user, new UserDataPermission(), 1)[0]).getJSONObject(0);
+  }
+
+  @Test
+  void productReferencesRefuseMetricDeletionAndUnpublishingThroughSave() {
+    MetricView saved = saveExplained(metric("domain-a"));
+    String id = saved.getId();
+    when(products.refusal(any(), eq(Asset.METRIC_VIEW), eq(id), eq("en"), anyBoolean())).thenReturn("Clear the panel");
+    var subject = io.ontomato.dataengine.service.authorization.CapabilityDefinitionTestSupport.subject("domain-a", "user-1");
+
+    assertNull(service.systemDeletionRefusal(id, "en", subject));
+    assertRefusal("METRIC_VIEW_REFERENCED", () -> service.delete(id, "domain-a", "en"));
+    var draft = service.queryById(id, "domain-a");
+    draft.setStatus(MetricView.STATUS_UNUSED);
+    assertRefusal("METRIC_VIEW_REFERENCED", () -> saveExplained(draft));
+    assertEquals(MetricView.STATUS_PUBLISHED, service.queryById(id, "domain-a").getStatus());
+    assertTrue(functions.containsKey(saved.getFunction().getId()));
+  }
+
+  @Test
+  void editingAnAlreadyUnusedMetricSucceedsWhileProductReferencesExist() {
+    var unused = metric("domain-a");
+    unused.setStatus(MetricView.STATUS_UNUSED);
+    var saved = saveExplained(unused);
+    var edit = service.queryById(saved.getId(), "domain-a");
+    edit.setDescription("New description");
+    when(products.refusal(any(), eq(Asset.METRIC_VIEW), eq(saved.getId()), eq("en"), eq(true))).thenReturn("Clear the panel");
+
+    assertEquals("New description", saveExplained(edit).getDescription());
+    verifyNoInteractions(products);
+  }
+
+  @Test
+  void cleanupSkipsAReferencedMetricAndCascadeRetainsAReferencedFunction() {
+    var draft = metric("domain-a");
+    draft.setStatus(MetricView.STATUS_PENDING_REVIEW);
+    var saved = saveExplained(draft);
+    String id = saved.getId();
+    String functionId = saved.getFunction().getId();
+    metrics.get(id).setModifyTimestamp(1_000L);
+    when(products.isReferenced("domain-a", Asset.METRIC_VIEW, id)).thenReturn(true);
+    service.deleteExpiredUnpublishedMetric(id, "domain-a", 100_000L, 10_000L);
+    assertTrue(metrics.containsKey(id));
+
+    when(products.isReferenced("domain-a", Asset.FUNCTION, functionId)).thenReturn(true);
+    service.delete(id, "domain-a", "en");
+    assertFalse(metrics.containsKey(id));
+    assertTrue(functions.containsKey(functionId));
   }
 
   @Test

@@ -2874,5 +2874,57 @@
   {
     "key": "Episteme.errors.EPISTEME_PROCESSING_FAILED",
     "value": "Le traitement du document a échoué"
+  },
+  {
+    "key": "CoreAssetReferences.actionDelete",
+    "value": "Impossible de supprimer cette action tant qu’elle est référencée."
+  },
+  {
+    "key": "CoreAssetReferences.actionOffline",
+    "value": "Impossible de désactiver cette action tant qu’elle est référencée."
+  },
+  {
+    "key": "CoreAssetReferences.metricViewDelete",
+    "value": "Impossible de supprimer cette vue de métrique tant qu’elle est référencée."
+  },
+  {
+    "key": "CoreAssetReferences.metricViewOffline",
+    "value": "Impossible de désactiver cette vue de métrique tant qu’elle est référencée."
+  },
+  {
+    "key": "CoreAssetReferences.functionDelete",
+    "value": "Impossible de supprimer cette fonction tant qu’elle est référencée."
+  },
+  {
+    "key": "CoreAssetReferences.objectTypeDelete",
+    "value": "Impossible de supprimer ce type d’objet tant qu’il est référencé."
+  },
+  {
+    "key": "CoreAssetReferences.panels",
+    "value": "Panneaux : {names}."
+  },
+  {
+    "key": "CoreAssetReferences.projections",
+    "value": "Projections : {names}."
+  },
+  {
+    "key": "CoreAssetReferences.objectDetails",
+    "value": "Configurations des détails d’objet : {names}."
+  },
+  {
+    "key": "CoreAssetReferences.hidden",
+    "value": "Vous n’avez pas accès à {count} autres références."
+  },
+  {
+    "key": "CoreAssetReferences.clearProducts",
+    "value": "Supprimez d’abord les références dans les panneaux ou les projections concernés."
+  },
+  {
+    "key": "CoreAssetReferences.clearObjectDetails",
+    "value": "Supprimez d’abord l’association dans la configuration des détails d’objet."
+  },
+  {
+    "key": "CoreAssetReferences.objectDetailLabel",
+    "value": "Configuration des détails d’objet · {panel}"
   }
 ]

@@ -13,6 +13,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.ontomato.dataengine.config.ControllerConst;
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences;
 import io.ontomato.dataengine.service.OntologyModelException;
 import io.ontomato.dataengine.service.OntologyModelService.AttributeView;
 import io.ontomato.dataengine.service.OntologyModelService.ObjectTypeCreate;
@@ -24,6 +25,7 @@ import io.ontomato.dataengine.service.authorization.ManagementRequestAccess;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owned;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -52,11 +54,14 @@ public class OntologyModelPanelOperations {
     private final OntologyModelController model;
     private final ManagementRequestAccess access;
     private final ObjectMapper json;
+    private final CoreAssetProductReferences productReferences;
 
-    public OntologyModelPanelOperations(OntologyModelController model, ManagementRequestAccess access, ObjectMapper json) {
+    public OntologyModelPanelOperations(OntologyModelController model, ManagementRequestAccess access, ObjectMapper json,
+            CoreAssetProductReferences productReferences) {
         this.model = model;
         this.access = access;
         this.json = json;
+        this.productReferences = productReferences;
     }
 
     record Target(String kind, String objectType, String primaryKey) {
@@ -293,9 +298,24 @@ public class OntologyModelPanelOperations {
         var view = model.objectType(id, lang, request);
         var related = impact.relationships().stream()
                 .map(relation -> new ImpactObject(relationshipIdentity(relation.relationship()), relationshipLabel(relation))).toList();
-        return new Impact(confirmation(lang, "deleteObjectTypeImpact",
-                Map.of("attributes", view.attributeCount(), "relationships", related.size())),
-                withFirst(new ImpactObject(objectTypeIdentity(view.className()), view.displayLabel()), related));
+        var objects = withFirst(new ImpactObject(objectTypeIdentity(view.className()), view.displayLabel()), related);
+        var references = impact.productReferences();
+        if (!references.present()) {
+            var summary = confirmation(lang, "deleteObjectTypeImpact",
+                    Map.of("attributes", view.attributeCount(), "relationships", related.size()));
+            return new Impact(summary, objects);
+        }
+        var affected = new ArrayList<>(objects);
+        var panels = new LinkedHashMap<CoreAssetProductReferences.Product, String>();
+        references.panels().forEach(panel -> panels.put(panel, panel.label()));
+        references.objectDetails().forEach(panel -> panels.put(panel, productReferences.detailLabel(panel, lang)));
+        panels.forEach((panel, label) -> affected.add(new ImpactObject(
+                new Identity(CoreAssetDeleteImpact.PANEL, panel.id()), label)));
+        references.projections().forEach(projection -> affected.add(
+                new ImpactObject(new Identity(CoreAssetDeleteImpact.PROJECTION, projection.id()), projection.label())));
+        var summary = confirmation(lang, "deleteObjectTypeReferencedImpact", Map.of())
+                + " " + productReferences.guidance(references, lang);
+        return new Impact(summary, affected.size() + references.hiddenCount(), affected);
     }
 
     private Impact saveAttributeImpact(Call call, String lang, HttpServletRequest request) {

@@ -896,6 +896,21 @@ test("model reads and operations use their owner's fixed signatures", async () =
   }
 });
 
+test("core asset deletion impact carries visible product identities and a localized hidden count", () => {
+  for (const objectType of [ACTION, METRIC_VIEW, FUNCTION, OBJECT_TYPE]) {
+    const impact = {
+      summary: "Deletion will be refused. You do not have permission to view 2 additional references.",
+      total: 5,
+      objects: [
+        { target: { objectType, primaryKey: "asset" }, label: "Selected asset" },
+        { target: { objectType: "platform:ProductPanel", primaryKey: "panel" }, label: "Details (panel)" },
+        { target: { objectType: "platform:ProductProjection", primaryKey: "projection" }, label: "Rows (projection)" },
+      ],
+    };
+    assert.deepEqual(panelOperationImpactSchema.parse(impact), impact);
+  }
+});
+
 test("panel registration and current reads require a module", async () => {
   const { panelDefinitionContentSchema, registerProductPanelRequestSchema } = await import("./product-panels");
   const content = {

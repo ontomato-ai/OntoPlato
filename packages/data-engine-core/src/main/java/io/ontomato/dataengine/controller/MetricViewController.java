@@ -1,5 +1,7 @@
 package io.ontomato.dataengine.controller;
 
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences;
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences.Asset;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owned;
 
 import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
@@ -97,6 +99,9 @@ public class MetricViewController {
 	
 	@Autowired
 	private LangService langService;
+
+	@Autowired
+	private CoreAssetProductReferences productReferences;
 
 	@Autowired
 	private BackendSessionEntrance sessionEntrance;
@@ -261,7 +266,9 @@ public class MetricViewController {
 			definitions.requireRead(subject, access(metric, Verb.USE));
 			metrics.add(metric);
 		}
-		return JSONObject.of("success", true, "data", MetricViewPanelOperations.deleteImpact(metrics, lang));
+		var references = productReferences.find(subject, Asset.METRIC_VIEW, metrics.stream().map(MetricView::getId).toList());
+		return JSONObject.of("success", true, "data",
+				MetricViewPanelOperations.deleteImpact(metrics, lang, references, productReferences));
 	}
 	@PostMapping("/metricView/queryById")
     @ResponseBody
