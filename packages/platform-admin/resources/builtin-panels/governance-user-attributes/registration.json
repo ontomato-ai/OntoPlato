@@ -1,0 +1,11 @@
+{
+  "panels": [
+    {
+      "id": "builtin-product-governance-user-attributes",
+      "input": {
+        "name": "User attributes",
+        "description": "Define user attributes derived from an ontology class for permission rules."
+      }
+    }
+  ]
+}

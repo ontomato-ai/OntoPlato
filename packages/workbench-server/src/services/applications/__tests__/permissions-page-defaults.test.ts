@@ -20,6 +20,7 @@ const ONTOLOGY_EXTENSION_FILE = path.join(
 const EXPECTED_PAGE_KEYS = [
   "permissions-members",
   "permissions-member-detail",
+  "permissions-user-attributes",
   "permissions-roles",
   "permissions-role-detail",
   "permissions-policies",
@@ -30,6 +31,7 @@ const EXPECTED_PAGE_KEYS = [
 const EXPECTED_ONTOLOGY_GOVERNANCE_PAGE_KEYS = [
   "ontology-members",
   "ontology-member-detail",
+  "ontology-user-attributes",
   "ontology-roles",
   "ontology-role-detail",
   "ontology-policies",
