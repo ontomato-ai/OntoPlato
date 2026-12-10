@@ -40,7 +40,13 @@ public class ObjectPermissionService {
     public record DetailTargetInput(Kind kind, String id, String name, OwnerFacts ownerFacts, boolean fixedDistribution,
                                     Map<String, List<EntryRef>> entriesByPolicy) {}
     public record ChangeInput(Kind kind, String id, String action, String policyId,
-                              Verb level, Boolean enabled, Boolean execute, GrantScope scope, Boolean edit) {}
+                              Verb level, Boolean enabled, Boolean execute, GrantScope scope, List<GrantScope> scopes,
+                              Boolean edit, OwnerFacts ownerFacts, Boolean fixedDistribution) {
+        public ChangeInput(Kind kind, String id, String action, String policyId,
+                           Verb level, Boolean enabled, Boolean execute, GrantScope scope, Boolean edit) {
+            this(kind, id, action, policyId, level, enabled, execute, scope, null, edit, null, null);
+        }
+    }
 
     public record EntryRef(String id, String label) {}
     public record RoleRef(String id, String name) {}
@@ -62,7 +68,7 @@ public class ObjectPermissionService {
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record DomainWideRow(boolean supported, boolean enabled, String level, String levelLabel,
-                                GrantScope scope, String scopeLabel, int affectedUserCount, String hint) {}
+                                GrantScope scope, List<GrantScope> scopes, String scopeLabel, int affectedUserCount, String hint) {}
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record AuthorRow(List<AuthorRef> authors, String levelLabel, int userCount) {}
@@ -73,7 +79,7 @@ public class ObjectPermissionService {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record PolicyGrantRow(String policyId, String policyName,
                                  String level, String levelLabel,
-                                 Boolean execute, GrantScope scope, String scopeLabel, Boolean edit,
+                                 Boolean execute, GrantScope scope, List<GrantScope> scopes, String scopeLabel, Boolean edit,
                                  List<RoleRef> roles, int affectedUserCount, List<EntryRef> entries) {}
 
     public record CandidatePolicy(String id, String name, List<RoleRef> roles, int affectedUserCount) {}
@@ -233,7 +239,9 @@ public class ObjectPermissionService {
                 .collect(Collectors.toCollection(LinkedHashSet::new));
         var usersByRole = effectiveUsersByRole(domainId, allRoleIds);
 
-        var domainRow = buildDomainWideRow(kind, domainGrants, store.activeDomainMemberCount(domainId), copy);
+        var domainRow = item.fixedDistribution()
+                ? new DomainWideRow(false, false, null, copy.get("objectPerm.notOpen"), null, null, null, 0, null)
+                : buildDomainWideRow(kind, domainGrants, store.activeDomainMemberCount(domainId), copy);
         var authorRow = buildAuthorRow(domainId, kind, item.ownerFacts(), copy);
         var builtinRow = item.fixedDistribution()
                 ? new PlatformBuiltinRow(copy.get("objectPerm.platformBuiltin"), copy.get("objectPerm.platformBuiltinLevel"))
@@ -252,16 +260,26 @@ public class ObjectPermissionService {
             var usedEntries = entriesMap.getOrDefault(policyId, List.of());
 
             if (kind == Kind.ACTION) {
-                var execGrant = grants.stream().filter(g -> g.verb() == Verb.EXECUTE).findFirst().orElse(null);
+                var execScopes = grants.stream()
+                        .filter(g -> g.verb() == Verb.EXECUTE && g.scope() != null)
+                        .map(NamedObjectGrant::scope)
+                        .distinct()
+                        .toList();
+                boolean hasExecute = !execScopes.isEmpty();
                 boolean hasEdit = grants.stream().anyMatch(g -> g.verb() == Verb.EDIT);
-                var execScope = execGrant == null ? null : execGrant.scope();
-                var verbs = grants.stream().map(NamedObjectGrant::verb).collect(Collectors.toSet());
-                var scopes = execScope == null ? List.<GrantScope>of() : List.of(execScope);
+                if (!hasExecute && !hasEdit) continue;
+                var verbs = new LinkedHashSet<Verb>();
+                if (hasExecute) verbs.add(Verb.EXECUTE);
+                if (hasEdit) verbs.add(Verb.EDIT);
+                var firstScope = execScopes.isEmpty() ? null : execScopes.getFirst();
+                var scopeLabel = execScopes.isEmpty() ? null : execScopes.stream()
+                        .map(s -> ObjectPermissionVocabulary.scopeLabel(s, copy))
+                        .collect(Collectors.joining(copy.get("objectPerm.listSeparator")));
                 policyRows.add(new PolicyGrantRow(
                         policyId, policyName,
-                        null, ObjectPermissionVocabulary.grantLevelLabel(kind, verbs, scopes, copy),
-                        execGrant != null, execScope,
-                        execScope == null ? null : ObjectPermissionVocabulary.scopeLabel(execScope, copy),
+                        null, ObjectPermissionVocabulary.grantLevelLabel(kind, verbs, execScopes, copy),
+                        hasExecute, firstScope, hasExecute ? execScopes : null,
+                        scopeLabel,
                         hasEdit, roles, affectedUsers, usedEntries));
             } else {
                 var verbs = grants.stream().map(NamedObjectGrant::verb).collect(Collectors.toSet());
@@ -270,7 +288,7 @@ public class ObjectPermissionService {
                 policyRows.add(new PolicyGrantRow(
                         policyId, policyName,
                         highest.name(), ObjectPermissionVocabulary.verbLabel(highest, copy),
-                        null, null, null, null,
+                        null, null, null, null, null,
                         roles, affectedUsers, usedEntries));
             }
         }
@@ -308,17 +326,39 @@ public class ObjectPermissionService {
                 || input.action() == null || input.action().isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Object kind, id and action are required.");
         }
+        var manage = authorization.decide(ctx, new Management(AuthorizationPolicies.CHANGE));
+        if (!manage.allowed()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, manage.reason());
+        }
         String domainId = ctx.identity().domainId();
         var target = new ObjectTarget(domainId, input.kind(), input.id().trim());
 
-        // For Java-owned objects, enforce domain existence and private-draft isolation before changing permissions.
+        // Enforce existence, domain ownership, fixed-distribution refusal, and private-draft isolation.
         if (isJavaOwned(input.kind())) {
             var item = resolveJavaObject(domainId, input.kind(), target.id(), copy, true);
             target = item.target();
+            if (item.fixedDistribution()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Platform built-in definitions have fixed distribution and cannot be changed.");
+            }
             var subjectForCheck = usesJavaUserId(target.kind()) ? ctx.asJavaUser() : ctx;
             if (item.ownerFacts().state() == DefinitionState.DRAFT
                     && OwnershipAdmission.decide(subjectForCheck.identity().userId(), target.kind(), Verb.EDIT,
                             item.ownerFacts(), false) == OwnershipAdmission.Result.PRIVATE_DRAFT) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the authors may access this draft.");
+            }
+        } else {
+            if (input.ownerFacts() == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Target owner facts are required to change permissions for " + input.kind() + ".");
+            }
+            if (Boolean.TRUE.equals(input.fixedDistribution())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Platform built-in definitions have fixed distribution and cannot be changed.");
+            }
+            if (input.ownerFacts().state() == DefinitionState.DRAFT
+                    && OwnershipAdmission.decide(ctx.identity().userId(), target.kind(), Verb.EDIT,
+                            input.ownerFacts(), false) == OwnershipAdmission.Result.PRIVATE_DRAFT) {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the authors may access this draft.");
             }
         }
@@ -329,16 +369,37 @@ public class ObjectPermissionService {
             case "setDomainWide" -> {
                 if (input.enabled() == null)
                     throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "enabled is required for setDomainWide.");
-                policies.setDomainWide(ctx, target, input.enabled(), input.scope(), copy);
+                if (targetKind == Kind.ACTION && Boolean.TRUE.equals(input.enabled())) {
+                    List<GrantScope> scopesToWrite = resolveExplicitActionScopes(input);
+                    if (scopesToWrite.isEmpty())
+                        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "scope is required when enabling domain-wide action execution.");
+                    policies.setActionExecute(ctx, domainPolicyId, target, scopesToWrite, copy);
+                } else {
+                    policies.setDomainWide(ctx, target, input.enabled(), input.scope(), copy);
+                }
                 yield new ChangeResult(targetKind.name(), target.id(), domainPolicyId, input.action(), true);
             }
             case "setPolicyGrant" -> {
                 String policyId = requireOrdinaryPolicy(input.policyId(), domainPolicyId);
                 if (targetKind == Kind.ACTION) {
-                    boolean execute = Boolean.TRUE.equals(input.execute());
-                    boolean edit = Boolean.TRUE.equals(input.edit());
-                    GrantScope scope = execute ? (input.scope() == null ? GrantScope.ALL : input.scope()) : null;
-                    policies.setActionGrant(ctx, policyId, target, execute, scope, edit, copy);
+                    if (input.execute() == null && input.edit() == null) {
+                        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "execute or edit is required for action setPolicyGrant.");
+                    }
+                    if (input.execute() != null) {
+                        if (Boolean.TRUE.equals(input.execute())) {
+                            List<GrantScope> scopesToWrite = resolveExplicitActionScopes(input);
+                            if (scopesToWrite.isEmpty()) {
+                                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                                        "An explicit scope is required when granting action execution.");
+                            }
+                            policies.setActionExecute(ctx, policyId, target, scopesToWrite, copy);
+                        } else {
+                            policies.setActionExecute(ctx, policyId, target, List.of(), copy);
+                        }
+                    }
+                    if (input.edit() != null) {
+                        policies.setActionEdit(ctx, policyId, target, input.edit());
+                    }
                 } else {
                     if (input.level() == null)
                         throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "level is required for setPolicyGrant.");
@@ -349,7 +410,7 @@ public class ObjectPermissionService {
             case "removePolicyGrant" -> {
                 String policyId = requireOrdinaryPolicy(input.policyId(), domainPolicyId);
                 if (targetKind == Kind.ACTION) {
-                    policies.setActionGrant(ctx, policyId, target, false, null, false, copy);
+                    policies.removeActionPolicyGrant(ctx, policyId, target);
                 } else {
                     policies.setObjectLevel(ctx, policyId, target, null);
                 }
@@ -357,6 +418,26 @@ public class ObjectPermissionService {
             }
             default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown object permission action: " + input.action());
         };
+    }
+
+    private static List<GrantScope> resolveExplicitActionScopes(ChangeInput input) {
+        if (input.scopes() != null && !input.scopes().isEmpty()) {
+            var list = new ArrayList<GrantScope>();
+            for (var s : input.scopes()) {
+                if (s == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Action scope cannot be null.");
+                list.add(s);
+            }
+            return list;
+        }
+        return input.scope() != null ? List.of(input.scope()) : List.of();
+    }
+
+    public SubjectContext resolveMemberSubject(String domainId, String userId) {
+        return authorization.resolveSubject(new VerifiedIdentity(domainId, userId, CredentialLimit.UNRESTRICTED));
+    }
+
+    public boolean isActionScopeApplicable(SubjectContext memberSubject, ObjectTarget target, String policyId, GrantScope scope) {
+        return authorization.isScopeApplicable(memberSubject, target, policyId, scope);
     }
 
     public record AuthoredObject(Kind kind, String id, String name) {}
@@ -471,21 +552,28 @@ public class ObjectPermissionService {
             List<ObjectGrant> domainGrants, GovernancePanelCopy copy) {
         boolean supported = ObjectPermissionVocabulary.supportsDomainWide(kind);
         if (fixedDistribution) {
-            return new DomainWideSummary(supported, true, true, Verb.USE.name(),
-                    copy.get("objectPerm.platformBuiltin"), null, null, copy.get("objectPerm.yes"));
+            return new DomainWideSummary(false, false, true, null,
+                    copy.get("objectPerm.platformBuiltin"), null, null, copy.get("objectPerm.platformBuiltin"));
         }
         if (!supported || domainGrants.isEmpty()) {
             return new DomainWideSummary(supported, false, false, null, null, null, null, copy.get("objectPerm.no"));
         }
         if (kind == Kind.ACTION) {
-            var exec = domainGrants.stream().filter(g -> g.verb() == Verb.EXECUTE).findFirst().orElse(null);
-            if (exec == null) {
+            var execScopes = domainGrants.stream()
+                    .filter(g -> g.verb() == Verb.EXECUTE && g.scope() != null)
+                    .map(ObjectGrant::scope)
+                    .distinct()
+                    .toList();
+            if (execScopes.isEmpty()) {
                 return new DomainWideSummary(true, false, false, null, null, null, null, copy.get("objectPerm.no"));
             }
-            var scope = exec.scope();
+            var firstScope = execScopes.getFirst();
+            var scopeLabel = execScopes.stream()
+                    .map(s -> ObjectPermissionVocabulary.scopeLabel(s, copy))
+                    .collect(Collectors.joining(copy.get("objectPerm.listSeparator")));
             return new DomainWideSummary(true, true, false, Verb.EXECUTE.name(),
-                    ObjectPermissionVocabulary.actionExecuteLabel(scope == null ? List.of() : List.of(scope), copy),
-                    scope, scope == null ? null : ObjectPermissionVocabulary.scopeLabel(scope, copy),
+                    ObjectPermissionVocabulary.actionExecuteLabel(execScopes, copy),
+                    firstScope, scopeLabel,
                     copy.get("objectPerm.yes"));
         }
         var verbs = domainGrants.stream().map(ObjectGrant::verb).collect(Collectors.toSet());
@@ -502,16 +590,11 @@ public class ObjectPermissionService {
         var target = item.target();
         var kind = target.kind();
         var subject = usesJavaUserId(kind) ? ctx.asJavaUser() : ctx;
-        var myPolicyIds = subject.objectPolicyIds();
 
         if (kind == Kind.ACTION) {
-            boolean canEdit = authorization.decide(subject, new ObjectAccess(target, Verb.EDIT, item.ownerFacts())).allowed();
-            var scopes = new LinkedHashSet<GrantScope>();
-            for (var grant : allGrants) {
-                if (grant.verb() == Verb.EXECUTE && myPolicyIds.contains(grant.policyId()) && grant.scope() != null) {
-                    scopes.add(grant.scope());
-                }
-            }
+            boolean canEdit = authorization.decideObjectWithGrants(subject,
+                    new ObjectAccess(target, Verb.EDIT, item.ownerFacts()), allGrants).allowed();
+            var scopes = authorization.applicableActionScopes(subject, target, allGrants, item.ownerFacts());
             var verbs = new LinkedHashSet<Verb>();
             if (!scopes.isEmpty()) verbs.add(Verb.EXECUTE);
             if (canEdit) verbs.add(Verb.EDIT);
@@ -519,7 +602,7 @@ public class ObjectPermissionService {
             String label = hasAccess
                     ? ObjectPermissionVocabulary.grantLevelLabel(kind, verbs, scopes, copy)
                     : copy.get("objectPerm.none");
-            return new MyPermissionSummary(hasAccess, null, label, List.copyOf(scopes), canEdit);
+            return new MyPermissionSummary(hasAccess, null, label, scopes, canEdit);
         }
 
         var spec = ObjectPermissionVocabulary.spec(kind);
@@ -527,7 +610,8 @@ public class ObjectPermissionService {
         if (spec != null) {
             for (var level : spec.ladder()) {
                 boolean allowed = item.fixedDistribution() && FixedProductAccess.allows(kind, level)
-                        || authorization.decide(subject, new ObjectAccess(target, level, item.ownerFacts())).allowed();
+                        || authorization.decideObjectWithGrants(subject,
+                                new ObjectAccess(target, level, item.ownerFacts()), allGrants).allowed();
                 if (allowed) highest = level;
             }
         }
@@ -542,27 +626,34 @@ public class ObjectPermissionService {
             int domainMembers, GovernancePanelCopy copy) {
         boolean supported = ObjectPermissionVocabulary.supportsDomainWide(kind);
         if (!supported) {
-            return new DomainWideRow(false, false, null, copy.get("objectPerm.notOpen"), null, null, 0,
+            return new DomainWideRow(false, false, null, copy.get("objectPerm.notOpen"), null, null, null, 0,
                     copy.get("objectPerm.editOnlyDomainHint"));
         }
         if (kind == Kind.ACTION) {
-            var exec = domainGrants.stream().filter(g -> g.verb() == Verb.EXECUTE).findFirst().orElse(null);
-            if (exec == null) {
-                return new DomainWideRow(true, false, null, copy.get("objectPerm.notOpen"), null, null, 0, null);
+            var execScopes = domainGrants.stream()
+                    .filter(g -> g.verb() == Verb.EXECUTE && g.scope() != null)
+                    .map(NamedObjectGrant::scope)
+                    .distinct()
+                    .toList();
+            if (execScopes.isEmpty()) {
+                return new DomainWideRow(true, false, null, copy.get("objectPerm.notOpen"), null, null, null, 0, null);
             }
-            var scope = exec.scope();
+            var firstScope = execScopes.getFirst();
+            var scopeLabel = execScopes.stream()
+                    .map(s -> ObjectPermissionVocabulary.scopeLabel(s, copy))
+                    .collect(Collectors.joining(copy.get("objectPerm.listSeparator")));
             return new DomainWideRow(true, true, Verb.EXECUTE.name(),
-                    ObjectPermissionVocabulary.actionExecuteLabel(scope == null ? List.of() : List.of(scope), copy),
-                    scope, scope == null ? null : ObjectPermissionVocabulary.scopeLabel(scope, copy),
+                    ObjectPermissionVocabulary.actionExecuteLabel(execScopes, copy),
+                    firstScope, execScopes, scopeLabel,
                     domainMembers, null);
         }
         var verbs = domainGrants.stream().map(NamedObjectGrant::verb).collect(Collectors.toSet());
         var level = ObjectPermissionVocabulary.highestLevel(kind, verbs);
         if (level == null) {
-            return new DomainWideRow(true, false, null, copy.get("objectPerm.notOpen"), null, null, 0, null);
+            return new DomainWideRow(true, false, null, copy.get("objectPerm.notOpen"), null, null, null, 0, null);
         }
         return new DomainWideRow(true, true, level.name(), ObjectPermissionVocabulary.verbLabel(level, copy),
-                null, null, domainMembers, null);
+                null, null, null, domainMembers, null);
     }
 
     private AuthorRow buildAuthorRow(String domainId, Kind kind, OwnerFacts facts, GovernancePanelCopy copy) {

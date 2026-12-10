@@ -492,8 +492,6 @@ export const de = {
   "panels.productCatalog.application.source": "Herkunft",
   "panels.productCatalog.application.builtin": "Integriert",
   "panels.productCatalog.application.domain": "In der Domäne",
-  "panels.productCatalog.application.maintenance": "Wartungsberechtigung",
-  "panels.productCatalog.application.maintainable": "Wartung möglich",
   "panels.productCatalog.application.readOnly": "Schreibgeschützt",
   "panels.productCatalog.application.deleteProductsImpact": "Nur diese Anwendung verwendet die folgenden Panels und Projektionen ({count}).",
   "panels.productCatalog.application.deleteProductsOption": "Diese Panels und Projektionen ebenfalls löschen",

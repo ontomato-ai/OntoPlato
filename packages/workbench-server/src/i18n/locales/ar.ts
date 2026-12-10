@@ -492,8 +492,6 @@ export const ar = {
   "panels.productCatalog.application.source": "المصدر",
   "panels.productCatalog.application.builtin": "مدمج",
   "panels.productCatalog.application.domain": "ضمن النطاق",
-  "panels.productCatalog.application.maintenance": "صلاحية الصيانة",
-  "panels.productCatalog.application.maintainable": "يمكن صيانته",
   "panels.productCatalog.application.readOnly": "للقراءة فقط",
   "panels.productCatalog.application.deleteProductsImpact": "لا يستخدم اللوحات والإسقاطات أدناه ({count}) سوى هذا التطبيق.",
   "panels.productCatalog.application.deleteProductsOption": "احذف هذه اللوحات والإسقاطات أيضًا",

@@ -308,8 +308,6 @@ export const en = {
   "panels.productCatalog.application.source": "Source",
   "panels.productCatalog.application.builtin": "Built in",
   "panels.productCatalog.application.domain": "Domain",
-  "panels.productCatalog.application.maintenance": "Maintenance access",
-  "panels.productCatalog.application.maintainable": "Can maintain",
   "panels.productCatalog.application.readOnly": "Read only",
   "panels.productCatalog.application.deleteProductsImpact": "Only this application uses the panels and projections below ({count}).",
   "panels.productCatalog.application.deleteProductsOption": "Also delete these panels and projections",

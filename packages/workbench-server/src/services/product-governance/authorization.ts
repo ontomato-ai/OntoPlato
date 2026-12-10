@@ -1,11 +1,9 @@
 import { z } from "zod";
 import type { ObjectPublicationAccess } from "@ontomato/contracts/object-publication";
 import {
-  objectPermissionChangeInputSchema, objectPermissionChangeResultSchema,
-  objectPermissionDetailSchema, objectPermissionSummariesResponseSchema,
-  objectPermissionVocabularySchema,
-  type ObjectPermissionChangeInput, type ObjectPermissionDetail, type ObjectPermissionKind,
-  type ObjectPermissionSummary, type ObjectPermissionVocabulary,
+  objectPermissionSummariesResponseSchema,
+  type ObjectPermissionKind,
+  type ObjectPermissionSummary,
 } from "@ontomato/contracts/object-policy-access";
 import { config } from "../../config/application";
 import { isQueryRuntimeGrant, type AssistantCredentials } from "../../utils/assistant-credentials";
@@ -113,11 +111,6 @@ export interface ObjectPermissionSummaryTargetInput {
   fixedDistribution?: boolean;
 }
 
-export async function readObjectPermissionVocabulary(credentials: AssistantCredentials): Promise<ObjectPermissionVocabulary> {
-  requireOrdinaryObjectCredential(credentials);
-  return objectPermissionVocabularySchema.parse(await post("vocabulary", {}, credentials));
-}
-
 export async function readObjectPermissionSummaries(
   items: readonly ObjectPermissionSummaryTargetInput[],
   credentials: AssistantCredentials,
@@ -126,22 +119,4 @@ export async function readObjectPermissionSummaries(
   requireOrdinaryObjectCredential(credentials);
   const response = objectPermissionSummariesResponseSchema.parse(await post("summaries", { items }, credentials));
   return response.items;
-}
-
-export async function readObjectPermissionDetail(
-  input: ObjectPermissionSummaryTargetInput & { entriesByPolicy?: Record<string, Array<{ id: string; label: string }>> },
-  credentials: AssistantCredentials,
-): Promise<ObjectPermissionDetail> {
-  requireOrdinaryObjectCredential(credentials);
-  return objectPermissionDetailSchema.parse(await post("detail", input, credentials));
-}
-
-export async function changeObjectPermission(
-  input: ObjectPermissionChangeInput,
-  credentials: AssistantCredentials,
-) {
-  requireOrdinaryObjectCredential(credentials);
-  return objectPermissionChangeResultSchema.parse(
-    await post("change", objectPermissionChangeInputSchema.parse(input), credentials),
-  );
 }

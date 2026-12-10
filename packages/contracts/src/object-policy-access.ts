@@ -117,6 +117,7 @@ export const objectPermissionDomainWideRowSchema = z.object({
   level: z.string().nullable().optional(),
   levelLabel: z.string(),
   scope: objectPermissionGrantScopeSchema.nullable().optional(),
+  scopes: z.array(objectPermissionGrantScopeSchema).nullable().optional(),
   scopeLabel: z.string().nullable().optional(),
   affectedUserCount: z.number().int().min(0),
   hint: z.string().nullable().optional(),
@@ -140,6 +141,7 @@ export const objectPermissionPolicyGrantRowSchema = z.object({
   levelLabel: z.string(),
   execute: z.boolean().nullable().optional(),
   scope: objectPermissionGrantScopeSchema.nullable().optional(),
+  scopes: z.array(objectPermissionGrantScopeSchema).nullable().optional(),
   scopeLabel: z.string().nullable().optional(),
   edit: z.boolean().nullable().optional(),
   roles: z.array(objectPermissionRoleRefSchema),
@@ -187,6 +189,7 @@ export const objectPermissionChangeInputSchema = z.object({
   enabled: z.boolean().nullable().optional(),
   execute: z.boolean().nullable().optional(),
   scope: objectPermissionGrantScopeSchema.nullable().optional(),
+  scopes: z.array(objectPermissionGrantScopeSchema).nullable().optional(),
   edit: z.boolean().nullable().optional(),
 }).strict();
 export type ObjectPermissionChangeInput = z.infer<typeof objectPermissionChangeInputSchema>;

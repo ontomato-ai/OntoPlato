@@ -952,6 +952,17 @@ class PermissionPolicyGovernancePanelSvcTest {
         assertEquals(stored.size(), store.policyObjectGrants(DOMAIN, POST).size());
         post.setPostType(PolicyTypes.OBJECT);
 
+        // Untouched legacy TRIGGER/VIEW row on the same policy is ignored when saving a changed panel (Item 3).
+        var legacyTriggerView = new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.TRIGGER, "trigger-legacy"), Verb.VIEW, null);
+        store.objectGrants.get(POST).add(legacyTriggerView);
+        owner.save(actor, JSONObject.of(
+                "id", POST,
+                "panelGrants", JSONObject.of("panel-1", "edit", "panel-2", "edit"),
+                "submittedFields", List.of("/panelGrants")), COPY);
+        List<ObjectGrant> afterPartialSave = store.policyObjectGrants(DOMAIN, POST);
+        assertTrue(afterPartialSave.contains(new ObjectGrant(POST, new ObjectTarget(DOMAIN, Kind.PANEL, "panel-1"), Verb.EDIT, null)));
+        assertTrue(afterPartialSave.contains(legacyTriggerView));
+
         // Updating createKinds replaces creation grants while keeping object instance grants intact
         owner.save(actor, JSONObject.of(
                 "id", POST,
@@ -1792,6 +1803,15 @@ class PermissionPolicyGovernancePanelSvcTest {
         @Override
         public void grantObject(ObjectGrant grant) {
             objectGrants.computeIfAbsent(grant.policyId(), k -> new LinkedHashSet<>()).add(grant);
+        }
+
+        @Override
+        public void replaceObjectLevel(String policyId, ObjectTarget target, Verb level) {
+            var set = objectGrants.computeIfAbsent(policyId, k -> new LinkedHashSet<>());
+            set.removeIf(g -> g.target().equals(target) && g.verb() != Verb.CREATE);
+            if (level != null) {
+                set.add(new ObjectGrant(policyId, target, level, null));
+            }
         }
 
         @Override

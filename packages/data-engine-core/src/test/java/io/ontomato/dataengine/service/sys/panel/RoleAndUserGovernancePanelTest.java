@@ -120,12 +120,14 @@ class RoleAndUserGovernancePanelTest {
             workflowDao, tasks, adminService, new OntologyAgentLabels(mock(LangService.class))));
     private final UserPermissionSvc userPermissionSvc = mock(UserPermissionSvc.class);
     private final AuthorizationPolicies authorizationPolicies = mock(AuthorizationPolicies.class);
+    private final io.ontomato.dataengine.service.authorization.ObjectPermissionService objectPermissionService =
+            mock(io.ontomato.dataengine.service.authorization.ObjectPermissionService.class);
 
     private final RoleGovernancePanelSvc rolePanelSvc = new RoleGovernancePanelSvc(
             roleSvc, roleDao, roleUserDao, rolePostDao, orgRoleGrantDao,
             membershipDao, userDao, postDao, transactions, managementOperations,
             workflowStepGrantDao, workflowDao, authorizationStore, dataPermissionDao,
-            objectForm, adminService, null);
+            objectForm, adminService, objectPermissionService);
 
     private final UserGovernancePanelSvc userPanelSvc = new UserGovernancePanelSvc(
             userSvc, roleSvc, userPermissionSvc, authorizationPolicies,
@@ -814,6 +816,35 @@ class RoleAndUserGovernancePanelTest {
                     && fields.getString("permission").equals(COPY.get("objectPerm.platformBuiltinLevel"))
                     && fields.getJSONArray("sources").contains(COPY.get("objectPerm.platformBuiltin"));
         }));
+
+        // 5. Legacy TRIGGER/VIEW rows are ignored in role & member counts/rows, and member effective access
+        //    drops org-scoped ACTION/EXECUTE when the member has no applicable organization roots.
+        var legacyTriggerView = new AuthorizationTypes.ObjectGrant(
+                "p-obj", new AuthorizationTypes.ObjectTarget(DOMAIN, AuthorizationTypes.Kind.TRIGGER, "tr-legacy"),
+                AuthorizationTypes.Verb.VIEW, null);
+        var orgActionGrant = new AuthorizationTypes.ObjectGrant(
+                "p-obj", new AuthorizationTypes.ObjectTarget(DOMAIN, AuthorizationTypes.Kind.ACTION, "act-org"),
+                AuthorizationTypes.Verb.EXECUTE,
+                new io.ontomato.dataengine.bean.workflow.GrantScope(
+                        io.ontomato.dataengine.bean.workflow.GrantScope.Kind.self_organization, "Order", "dept"));
+        when(authorizationPolicies.subjectAttribution(DOMAIN, "u-alice")).thenReturn(
+                new AuthorizationTypes.SubjectAttribution(false, List.of(
+                        new AuthorizationTypes.PolicyAttribution("p-obj", List.of("r-analyst"), Set.of(),
+                                List.of(entryGrant, panelGrant, legacyTriggerView, orgActionGrant)),
+                        new AuthorizationTypes.PolicyAttribution("p-member-default", List.of("r-member"), Set.of(),
+                                List.of(memberEntryGrant)))));
+        when(objectPermissionService.resolveMemberSubject(DOMAIN, "u-alice")).thenReturn(
+                new SubjectContext(
+                        new VerifiedIdentity(DOMAIN, "u-alice", CredentialLimit.UNRESTRICTED),
+                        new AuthorizationTypes.RoleResolution(
+                                Set.of("r-analyst"), Set.of("r-analyst"), List.of(), Set.of(), Map.of(), false),
+                        Map.of(), Set.of(), Set.of()));
+        when(objectPermissionService.isActionScopeApplicable(any(), any(), any(), eq(orgActionGrant.scope()))).thenReturn(false);
+
+        JSONObject memberCountsAfter = userPanelSvc.effectiveAccessCounts(DOMAIN, "u-alice", COPY);
+        assertEquals(1L, memberCountsAfter.getJSONObject("outputs").getLongValue("objectCount"));
+        JSONArray memberObjectsAfter = userPanelSvc.effectiveAccess(VIEWER, "u-alice", "object", null, COPY);
+        assertEquals(1, memberObjectsAfter.size());
     }
 
     private static JSONObject fieldByPath(JSONArray fields, String path) {

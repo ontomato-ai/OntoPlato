@@ -68,7 +68,7 @@
           "fields": [
             "id",
             "source",
-            "maintenance",
+            "myPermission",
             "owner",
             "updatedAt",
             "path",
@@ -102,7 +102,7 @@
             "names",
             "descriptions",
             "source",
-            "maintenance",
+            "myPermission",
             "owner",
             "updatedAt",
             "path",

@@ -507,8 +507,6 @@ export const zhCN = {
   "panels.productCatalog.application.source": "来源",
   "panels.productCatalog.application.builtin": "内置",
   "panels.productCatalog.application.domain": "域内",
-  "panels.productCatalog.application.maintenance": "维护权限",
-  "panels.productCatalog.application.maintainable": "能维护",
   "panels.productCatalog.application.readOnly": "只读",
   "panels.productCatalog.application.deleteProductsImpact": "下列 {count} 个面板和投影只有这个应用在用。",
   "panels.productCatalog.application.deleteProductsOption": "同时删除这些面板和投影",

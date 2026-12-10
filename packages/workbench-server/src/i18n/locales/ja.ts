@@ -492,8 +492,6 @@ export const ja = {
   "panels.productCatalog.application.source": "提供元",
   "panels.productCatalog.application.builtin": "組み込み",
   "panels.productCatalog.application.domain": "ドメイン内",
-  "panels.productCatalog.application.maintenance": "管理権限",
-  "panels.productCatalog.application.maintainable": "管理可能",
   "panels.productCatalog.application.readOnly": "読み取り専用",
   "panels.productCatalog.application.deleteProductsImpact": "以下の {count} 件のパネルとプロジェクションは、このアプリケーションだけが使用しています。",
   "panels.productCatalog.application.deleteProductsOption": "これらのパネルとプロジェクションも削除する",

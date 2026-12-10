@@ -179,4 +179,39 @@ class AuthorizationServiceTest {
         assertTrue(authorization.decide(useOnlyCredential, access).allowed());
         assertFalse(authorization.decide(useOnlyCredential, view).allowed());
     }
+
+    @Test
+    void derivedReadVerbViewIsSatisfiedByAnyValidTierAcrossNonAgentKindsAndChecksActionScope() {
+        var ctx = authorization.resolveSubject(new VerifiedIdentity("domain", "user", CredentialLimit.UNRESTRICTED));
+
+        var metric = new ObjectTarget("domain", Kind.METRIC, "m1");
+        when(store.objectGrantsForVerbs(metric, Set.of(Verb.USE, Verb.EDIT), Set.of("policy")))
+                .thenReturn(List.of(new ObjectGrant("policy", metric, Verb.USE, null)));
+        assertTrue(authorization.decide(ctx, new ObjectAccess(metric, Verb.VIEW, published)).allowed());
+
+        var trigger = new ObjectTarget("domain", Kind.TRIGGER, "t1");
+        when(store.objectGrantsForVerbs(trigger, Set.of(Verb.USE, Verb.EDIT), Set.of("policy")))
+                .thenReturn(List.of());
+        assertFalse(authorization.decide(ctx, new ObjectAccess(trigger, Verb.VIEW, published)).allowed());
+
+        var workflow = new ObjectTarget("domain", Kind.WORKFLOW, "wf1");
+        when(store.objectGrants(workflow, Verb.EDIT, Set.of("policy")))
+                .thenReturn(List.of(new ObjectGrant("policy", workflow, Verb.EDIT, null)));
+        assertTrue(authorization.decide(ctx, new ObjectAccess(workflow, Verb.VIEW, published)).allowed());
+
+        // Action VIEW respects org-scope applicability for EXECUTE and also passes for EDIT.
+        var action = new ObjectTarget("domain", Kind.ACTION, "act1");
+        var orgScope = new GrantScope(GrantScope.Kind.self_organization, "Order", "dept");
+        when(store.objectGrants(action, Verb.EDIT, Set.of("policy"))).thenReturn(List.of());
+        when(store.objectGrants(action, Verb.EXECUTE, Set.of("policy")))
+                .thenReturn(List.of(new ObjectGrant("policy", action, Verb.EXECUTE, orgScope)));
+        when(store.objectGrantsForVerbs(action, Set.of(Verb.EXECUTE, Verb.EDIT), Set.of("policy")))
+                .thenReturn(List.of(new ObjectGrant("policy", action, Verb.EXECUTE, orgScope)));
+        assertFalse(authorization.decide(ctx, new ObjectAccess(action, Verb.VIEW, published)).allowed());
+
+        var allScope = new GrantScope(GrantScope.Kind.all, null, null);
+        when(store.objectGrants(action, Verb.EXECUTE, Set.of("policy")))
+                .thenReturn(List.of(new ObjectGrant("policy", action, Verb.EXECUTE, allScope)));
+        assertTrue(authorization.decide(ctx, new ObjectAccess(action, Verb.VIEW, published)).allowed());
+    }
 }

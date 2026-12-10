@@ -50,8 +50,8 @@ class OntologyPolicyObjectReads {
         // The registered batch has already verified the service and ordinary domain member.
         return new WorkbenchPanelRead(ONTOLOGY, "permission-policy.can-use-object", (subject, parameters) -> {
             var copy = GovernancePanelCopy.of(LocaleContextHolder.getLocale().toLanguageTag());
-            return grants(subject.identity().domainId(), Scope.parse(parameters)).stream()
-                    .map(grant -> AuthorizationPolicyGovernanceController.policyGrantFact(grant, copy)).toList();
+            return AuthorizationPolicyGovernanceController.unifiedPolicyGrantFacts(
+                    grants(subject.identity().domainId(), Scope.parse(parameters)), copy);
         });
     }
 

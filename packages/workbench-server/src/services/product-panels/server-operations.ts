@@ -33,6 +33,7 @@ import { ownerOperationCatalog } from "./owner-operation-catalog";
 import { declaredServerOperation } from "./declared-operation-executor";
 import { operationTextFor, type BoundOperation, type OperationOwner } from "./owner-operation";
 import { governanceCompositeReads } from "../governance/composite-operation-reads";
+import { governanceCompositeWrites } from "../governance/object-permission-reads";
 import { opsDiagnosisServerOperations } from "../ops-diagnosis/panel-operations";
 import { applicationBuilderServerOperations } from "../app-builder/application-panel-operations";
 import { dashboardOperationOwner } from "../dashboard/panel-operations";
@@ -254,7 +255,11 @@ export interface PanelReadServerOperation extends OperationInputDescription {
 export type PanelServerOperation = PanelWriteServerOperation | PanelReadServerOperation;
 
 const operationOwners: OperationOwner[] = [
-  { operations: ownerOperationCatalog.operations, text: operationTextFor(ownerOperationCatalog.locales) },
+  {
+    operations: ownerOperationCatalog.operations,
+    text: operationTextFor(ownerOperationCatalog.locales),
+    calls: { labels: {}, writes: governanceCompositeWrites },
+  },
   platformHomeOperationOwner,
   dashboardOperationOwner,
   objectDetailOperationOwner,

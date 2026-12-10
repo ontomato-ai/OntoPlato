@@ -116,7 +116,7 @@ public class WorkflowController {
     @Autowired
     private MemberAssignmentAuthority assignmentAuthority;
 
-    @Autowired(required = false)
+    @Autowired
     private JdbcAuthorizationStore authorizationStore;
 
     /**
@@ -835,7 +835,7 @@ public class WorkflowController {
     private JSONArray panelGrantRows(SubjectContext subject, Predicate<MemberCapabilityGrantQuery.Grant> includes, String tone) {
         var locale = panelLocale();
         var catalogue = actionNames(subject);
-        Map<String, String> roleNames = authorizationStore == null ? Map.of() : authorizationStore.domainRoleNames(subject.identity().domainId());
+        Map<String, String> roleNames = authorizationStore.domainRoleNames(subject.identity().domainId());
         GovernancePanelCopy copy = GovernancePanelCopy.of(locale);
         var grouped = new LinkedHashMap<String, LinkedHashSet<String>>();
         for (var grant : grants.grantsInDomain(subject.identity().domainId())) {
@@ -911,7 +911,7 @@ public class WorkflowController {
     }
 
     private JSONArray grantRows(String domain) {
-        Map<String, String> roleNames = authorizationStore == null ? Map.of() : authorizationStore.domainRoleNames(domain);
+        Map<String, String> roleNames = authorizationStore.domainRoleNames(domain);
         GovernancePanelCopy copy = GovernancePanelCopy.of(LocaleContextHolder.getLocale().toLanguageTag());
         JSONArray data = new JSONArray();
         for (MemberCapabilityGrantQuery.Grant grant : grants.grantsInDomain(domain)) {

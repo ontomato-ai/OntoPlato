@@ -28,7 +28,7 @@ public class PresetAgentRolePolicies {
 
     private record Role(String id, String name, String policyId) {}
 
-    public void initialize(String domainId, List<String> ids, boolean grantRoleUse) {
+    public void initialize(String domainId, List<String> ids) {
         var administrators = jdbc.query("""
                 SELECT r.id, r.role_name, existing.policy_id
                 FROM sys_role r

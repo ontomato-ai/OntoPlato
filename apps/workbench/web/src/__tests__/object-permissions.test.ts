@@ -135,7 +135,7 @@ describe("ObjectPermissions shared component", () => {
     container.querySelector<HTMLButtonElement>(".sdk-obj-perm-policy-link")!.click();
     expect(openedPolicies).toEqual(["pol-sales"]);
 
-    // Enable domain-wide execution on the action -> emits setDomainWide with scope { kind: "all" }.
+    // Enable domain-wide execution on the action -> emits setDomainWide with explicit scopes.
     const executeBtn = [...container.querySelectorAll<HTMLButtonElement>(".sdk-obj-perm-fixed-row .sdk-obj-perm-seg-btn")]
       .find((btn) => btn.textContent?.trim() === "Execute")!;
     executeBtn.click();
@@ -144,7 +144,18 @@ describe("ObjectPermissions shared component", () => {
       id: "act-close-order",
       action: "setDomainWide",
       enabled: true,
-      scope: { kind: "all" },
+      scopes: [{ kind: "all" }],
+    });
+
+    // Toggling Edit on an existing action policy sends ONLY `edit` without touching execute/scopes.
+    const editCheckbox = [...container.querySelectorAll<HTMLInputElement>("tbody tr input[type='checkbox']")].at(-1)!;
+    editCheckbox.click();
+    expect(changes).toContainEqual({
+      kind: "ACTION",
+      id: "act-close-order",
+      action: "setPolicyGrant",
+      policyId: "pol-sales",
+      edit: true,
     });
 
     // Open Add-to-policy dialog and confirm default Execute+all scope on Ops Policy.
@@ -160,9 +171,49 @@ describe("ObjectPermissions shared component", () => {
       action: "setPolicyGrant",
       policyId: "pol-ops",
       execute: true,
-      scope: { kind: "all" },
-      edit: false,
+      scopes: [{ kind: "all" }],
     });
+  });
+
+  it("renders fixedDistribution objects as platform built-in without domain-wide row or add button", () => {
+    const detail: ObjectPermissionDetail = {
+      kind: "PANEL",
+      kindLabel: "Panel",
+      id: "builtin-panel",
+      name: "System Panel",
+      canManage: true,
+      fixedDistribution: true,
+      kindDescriptor: {
+        kind: "PANEL",
+        label: "Panel",
+        action: false,
+        supportsDomainWide: true,
+        creatable: true,
+        levels: [{ id: "USE", label: "Use" }, { id: "EDIT", label: "Edit" }],
+      },
+      scopes: [],
+      labels: BASE_LABELS,
+      domainWide: {
+        supported: false,
+        enabled: false,
+        level: null,
+        levelLabel: "Not open",
+        scope: null,
+        affectedUserCount: 0,
+        hint: null,
+      },
+      authorRow: null,
+      platformBuiltinRow: { label: "Platform built-in", levelLabel: "Always available" },
+      policies: [],
+      candidatePolicies: [],
+      actionTarget: null,
+    };
+
+    const { container } = mountStandalone(detail);
+    expect(container.textContent).not.toContain("Everyone in domain");
+    expect(container.textContent).toContain("Platform built-in");
+    expect(container.textContent).toContain("Always available");
+    expect(container.querySelector(".sdk-obj-perm-footer")).toBeNull();
   });
 
   it("renders edit-only objects with domain-wide hint and single-level tag, and hides controls in read-only mode", () => {

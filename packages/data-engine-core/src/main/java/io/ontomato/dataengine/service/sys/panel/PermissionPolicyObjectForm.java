@@ -487,6 +487,147 @@ public class PermissionPolicyObjectForm {
         return item;
     }
 
+    public record ObjectGrantChanges(Set<ObjectGrant> toRemove, List<ObjectGrant> toAdd) {
+        public boolean isEmpty() {
+            return toRemove.isEmpty() && toAdd.isEmpty();
+        }
+    }
+
+    /**
+     * Computes only the actually changed grants from the submitted patch so untouched objects and
+     * unrecognized legacy rows on the same policy are neither re-submitted nor re-validated.
+     */
+    public ObjectGrantChanges diffObjectGrantChanges(
+            String domainId,
+            String policyId,
+            List<ObjectGrant> currentGrants,
+            Map<Verb, String> restrictions,
+            JSONObject patch,
+            List<ObjectNode> errors,
+            GovernancePanelCopy copy) {
+        Map<Verb, String> activeRestrictions = safeRestrictions(restrictions);
+        Set<ObjectGrant> toRemove = new LinkedHashSet<>();
+        List<ObjectGrant> toAdd = new ArrayList<>();
+
+        diffLadderField(domainId, policyId, Kind.PANEL, PANELS_FIELD, currentGrants, patch, activeRestrictions, errors, copy,
+                (raw, out) -> parseTwoTierMatrix(domainId, policyId, Kind.PANEL, PANELS_FIELD, raw, activeRestrictions, out, errors, copy),
+                toRemove, toAdd);
+        diffLadderField(domainId, policyId, Kind.PROJECTION, PROJECTIONS_FIELD, currentGrants, patch, activeRestrictions, errors, copy,
+                (raw, out) -> parseTwoTierMatrix(domainId, policyId, Kind.PROJECTION, PROJECTIONS_FIELD, raw, activeRestrictions, out, errors, copy),
+                toRemove, toAdd);
+        diffLadderField(domainId, policyId, Kind.COMPONENT, COMPONENTS_FIELD, currentGrants, patch, activeRestrictions, errors, copy,
+                (raw, out) -> parseTwoTierMatrix(domainId, policyId, Kind.COMPONENT, COMPONENTS_FIELD, raw, activeRestrictions, out, errors, copy),
+                toRemove, toAdd);
+        diffLadderField(domainId, policyId, Kind.APPLICATION, APPLICATIONS_FIELD, currentGrants, patch, activeRestrictions, errors, copy,
+                (raw, out) -> parseEditMatrix(domainId, policyId, Kind.APPLICATION, APPLICATIONS_FIELD, raw, activeRestrictions, out, errors, copy),
+                toRemove, toAdd);
+        diffLadderField(domainId, policyId, Kind.METRIC, METRICS_FIELD, currentGrants, patch, activeRestrictions, errors, copy,
+                (raw, out) -> parseTwoTierMatrix(domainId, policyId, Kind.METRIC, METRICS_FIELD, raw, activeRestrictions, out, errors, copy),
+                toRemove, toAdd);
+        diffLadderField(domainId, policyId, Kind.READ_FUNCTION, READ_FUNCTIONS_FIELD, currentGrants, patch, activeRestrictions, errors, copy,
+                (raw, out) -> parseTwoTierMatrix(domainId, policyId, Kind.READ_FUNCTION, READ_FUNCTIONS_FIELD, raw, activeRestrictions, out, errors, copy),
+                toRemove, toAdd);
+        diffLadderField(domainId, policyId, Kind.AGENT, AGENTS_FIELD, currentGrants, patch, activeRestrictions, errors, copy,
+                (raw, out) -> parseAgentMatrix(domainId, policyId, raw, activeRestrictions, out, errors, copy),
+                toRemove, toAdd);
+        diffLadderField(domainId, policyId, Kind.WORKFLOW, WORKFLOWS_FIELD, currentGrants, patch, activeRestrictions, errors, copy,
+                (raw, out) -> parseEditMatrix(domainId, policyId, Kind.WORKFLOW, WORKFLOWS_FIELD, raw, activeRestrictions, out, errors, copy),
+                toRemove, toAdd);
+        diffLadderField(domainId, policyId, Kind.WRITE_FUNCTION, WRITE_FUNCTIONS_FIELD, currentGrants, patch, activeRestrictions, errors, copy,
+                (raw, out) -> parseEditMatrix(domainId, policyId, Kind.WRITE_FUNCTION, WRITE_FUNCTIONS_FIELD, raw, activeRestrictions, out, errors, copy),
+                toRemove, toAdd);
+        diffLadderField(domainId, policyId, Kind.TRIGGER, TRIGGERS_FIELD, currentGrants, patch, activeRestrictions, errors, copy,
+                (raw, out) -> parseTwoTierMatrix(domainId, policyId, Kind.TRIGGER, TRIGGERS_FIELD, raw, activeRestrictions, out, errors, copy),
+                toRemove, toAdd);
+
+        if (patch.containsKey(ACTION_EDITS_FIELD)) {
+            List<ObjectGrant> parsed = new ArrayList<>();
+            parseEditMatrix(domainId, policyId, Kind.ACTION, ACTION_EDITS_FIELD, patch.get(ACTION_EDITS_FIELD), activeRestrictions, parsed, errors, copy);
+            Set<ObjectGrant> existing = currentGrants.stream()
+                    .filter(g -> g.target().kind() == Kind.ACTION && g.verb() == Verb.EDIT)
+                    .collect(Collectors.toCollection(LinkedHashSet::new));
+            Set<ObjectGrant> desired = new LinkedHashSet<>(parsed);
+            existing.stream().filter(g -> !desired.contains(g)).forEach(toRemove::add);
+            desired.stream().filter(g -> !existing.contains(g)).forEach(toAdd::add);
+        }
+
+        if (patch.containsKey(ACTIONS_FIELD)) {
+            List<ObjectGrant> parsed = new ArrayList<>();
+            parseActionGrants(domainId, policyId, patch.get(ACTIONS_FIELD), activeRestrictions, parsed, errors, copy);
+            Set<ObjectGrant> existing = currentGrants.stream()
+                    .filter(g -> g.target().kind() == Kind.ACTION && g.verb() == Verb.EXECUTE)
+                    .collect(Collectors.toCollection(LinkedHashSet::new));
+            Set<ObjectGrant> desired = new LinkedHashSet<>(parsed);
+            existing.stream().filter(g -> !desired.contains(g)).forEach(toRemove::add);
+            desired.stream().filter(g -> !existing.contains(g)).forEach(toAdd::add);
+        }
+
+        if (patch.containsKey(PermissionPolicyGrantVocabulary.CREATE_KINDS_FIELD)) {
+            List<ObjectGrant> parsed = new ArrayList<>();
+            parseCreateKinds(domainId, policyId, PermissionPolicyGrantVocabulary.CREATE_KINDS_FIELD,
+                    patch.get(PermissionPolicyGrantVocabulary.CREATE_KINDS_FIELD), activeRestrictions, parsed, errors, copy);
+            Set<Kind> creatable = Set.copyOf(ObjectPermissionVocabulary.creatableKinds());
+            Set<ObjectGrant> existing = currentGrants.stream()
+                    .filter(g -> g.verb() == Verb.CREATE && creatable.contains(g.target().kind()))
+                    .collect(Collectors.toCollection(LinkedHashSet::new));
+            Set<ObjectGrant> desired = new LinkedHashSet<>(parsed);
+            existing.stream().filter(g -> !desired.contains(g)).forEach(toRemove::add);
+            desired.stream().filter(g -> !existing.contains(g)).forEach(toAdd::add);
+        }
+
+        return new ObjectGrantChanges(Set.copyOf(toRemove), List.copyOf(toAdd));
+    }
+
+    @FunctionalInterface
+    private interface MatrixParser {
+        void parse(Object raw, List<ObjectGrant> out);
+    }
+
+    private void diffLadderField(
+            String domainId,
+            String policyId,
+            Kind kind,
+            String fieldName,
+            List<ObjectGrant> currentGrants,
+            JSONObject patch,
+            Map<Verb, String> restrictions,
+            List<ObjectNode> errors,
+            GovernancePanelCopy copy,
+            MatrixParser parser,
+            Set<ObjectGrant> toRemove,
+            List<ObjectGrant> toAdd) {
+        if (!patch.containsKey(fieldName)) return;
+        List<ObjectGrant> parsed = new ArrayList<>();
+        parser.parse(patch.get(fieldName), parsed);
+
+        Map<String, List<ObjectGrant>> existingByKey = new LinkedHashMap<>();
+        for (ObjectGrant grant : currentGrants) {
+            if (grant.target().kind() != kind || grant.verb() == Verb.CREATE) continue;
+            if (!ObjectPermissionVocabulary.validGrantVerb(kind, grant.verb())) continue;
+            existingByKey.computeIfAbsent(grant.target().id(), ignored -> new ArrayList<>()).add(grant);
+        }
+        Map<String, ObjectGrant> desiredByKey = new LinkedHashMap<>();
+        for (ObjectGrant grant : parsed) {
+            desiredByKey.put(grant.target().id(), grant);
+        }
+
+        Set<String> allKeys = new LinkedHashSet<>(existingByKey.keySet());
+        allKeys.addAll(desiredByKey.keySet());
+        for (String key : allKeys) {
+            List<ObjectGrant> existingRows = existingByKey.getOrDefault(key, List.of());
+            Verb existingHighest = ObjectPermissionVocabulary.highestLevel(kind,
+                    existingRows.stream().map(ObjectGrant::verb).toList());
+            ObjectGrant desired = desiredByKey.get(key);
+            Verb desiredVerb = desired == null ? null : desired.verb();
+            if (Objects.equals(existingHighest, desiredVerb) && existingRows.size() <= 1) continue;
+            if (desired != null) {
+                toAdd.add(desired);
+            } else {
+                toRemove.addAll(existingRows);
+            }
+        }
+    }
+
     public List<ObjectGrant> mergeObjectGrantChanges(
             String domainId,
             String policyId,
@@ -1032,13 +1173,10 @@ public class PermissionPolicyObjectForm {
             }
         }
 
-        JSONArray scopeOptions = JSONArray.of(
-                option(GrantScope.Kind.all.name(), copy.get("policy.scope.all")),
-                option(GrantScope.Kind.initiated_by_self.name(), copy.get("policy.scope.initiated_by_self")),
-                option(GrantScope.Kind.assigned_to_self.name(), copy.get("policy.scope.assigned_to_self")),
-                option(GrantScope.Kind.self_organization.name(), copy.get("policy.scope.self_organization")),
-                option(GrantScope.Kind.self_subtree.name(), copy.get("policy.scope.self_subtree")),
-                option(GrantScope.Kind.self_descendants.name(), copy.get("policy.scope.self_descendants")));
+        JSONArray scopeOptions = new JSONArray();
+        for (GrantScope.Kind scopeKind : GrantScope.Kind.values()) {
+            scopeOptions.add(option(scopeKind.name(), ObjectPermissionVocabulary.scopeKindLabel(scopeKind, copy)));
+        }
 
         JSONArray itemFields = JSONArray.of(
                 field("/actionId", copy.get("policy.action.colAction"), selectControl(actionOptions, false),

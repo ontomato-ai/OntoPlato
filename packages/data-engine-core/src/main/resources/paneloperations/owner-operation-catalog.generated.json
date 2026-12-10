@@ -2141,6 +2141,53 @@
             "type" : "null"
           } ]
         },
+        "scopes" : {
+          "anyOf" : [ {
+            "type" : "array",
+            "items" : {
+              "anyOf" : [ {
+                "anyOf" : [ {
+                  "type" : "object",
+                  "properties" : {
+                    "kind" : {
+                      "type" : "string",
+                      "const" : "all"
+                    },
+                    "className" : {
+                      "type" : "null"
+                    },
+                    "field" : {
+                      "type" : "null"
+                    }
+                  },
+                  "additionalProperties" : false,
+                  "required" : [ "kind" ]
+                }, {
+                  "type" : "object",
+                  "properties" : {
+                    "kind" : {
+                      "type" : "string",
+                      "enum" : [ "self_organization", "self_subtree", "self_descendants", "initiated_by_self", "assigned_to_self" ]
+                    },
+                    "className" : {
+                      "type" : "string",
+                      "minLength" : 1
+                    },
+                    "field" : {
+                      "$ref" : "#/properties/scopes/anyOf/0/items/anyOf/0/anyOf/1/properties/className"
+                    }
+                  },
+                  "additionalProperties" : false,
+                  "required" : [ "kind", "className", "field" ]
+                } ]
+              }, {
+                "type" : "null"
+              } ]
+            }
+          }, {
+            "type" : "null"
+          } ]
+        },
         "edit" : {
           "type" : [ "boolean", "null" ]
         }
@@ -2177,11 +2224,9 @@
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
     "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
-    "request" : {
-      "path" : "/authorization/objects/change",
-      "failureCode" : "OBJECT_PERMISSION_CHANGE_REFUSED",
-      "failureKey" : "panels.governance.error.ownerRequestFailed",
-      "transport" : "productOwner"
+    "call" : {
+      "name" : "permissionPolicies.changeObjectPermission",
+      "refusalCode" : "OBJECT_PERMISSION_CHANGE_REFUSED"
     },
     "result" : {
       "objectTypes" : [ "platform:PermissionPolicy", "platform:Role", "platform:User", "platform:ProductPanel", "platform:ProductProjection", "platform:SDKComponent", "platform:AgentDefinition", "platform:MetricView", "platform:Function", "platform:Action", "platform:Workflow", "platform:Trigger", "platform:Application" ],

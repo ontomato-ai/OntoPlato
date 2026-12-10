@@ -173,19 +173,41 @@ public class AuthorizationPolicies {
         store.replaceObjectLevel(policyId, target, level);
     }
 
-    public void setActionGrant(SubjectContext ctx, String policyId, ObjectTarget target,
-            boolean execute, GrantScope scope, boolean edit, GovernancePanelCopy copy) {
+    public void setActionEdit(SubjectContext ctx, String policyId, ObjectTarget target, boolean edit) {
         requireManagement(ctx, CHANGE);
         if (!ctx.identity().domainId().equals(target.domainId()))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The policy and object must be in your domain.");
         if (target.kind() != Kind.ACTION)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Expected an action target.");
-        if (execute) {
-            var execGrant = new ObjectGrant(policyId, target, Verb.EXECUTE, scope);
-            requireObjectGrantShape(execGrant);
-            requireActionScope(execGrant, copy);
+        store.replaceActionEdit(policyId, target, edit);
+    }
+
+    public void setActionExecute(SubjectContext ctx, String policyId, ObjectTarget target,
+            List<GrantScope> scopes, GovernancePanelCopy copy) {
+        requireManagement(ctx, CHANGE);
+        if (!ctx.identity().domainId().equals(target.domainId()))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The policy and object must be in your domain.");
+        if (target.kind() != Kind.ACTION)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Expected an action target.");
+        var validated = new ArrayList<GrantScope>();
+        if (scopes != null) {
+            for (var scope : scopes) {
+                var execGrant = new ObjectGrant(policyId, target, Verb.EXECUTE, scope);
+                requireObjectGrantShape(execGrant);
+                requireActionScope(execGrant, copy);
+                validated.add(scope);
+            }
         }
-        store.replaceActionGrant(policyId, target, execute, execute ? scope : null, edit);
+        store.replaceActionExecute(policyId, target, validated);
+    }
+
+    public void removeActionPolicyGrant(SubjectContext ctx, String policyId, ObjectTarget target) {
+        requireManagement(ctx, CHANGE);
+        if (!ctx.identity().domainId().equals(target.domainId()))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The policy and object must be in your domain.");
+        if (target.kind() != Kind.ACTION)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Expected an action target.");
+        store.removeActionPolicyGrants(policyId, target);
     }
 
     public void setDomainWide(SubjectContext ctx, ObjectTarget target, boolean enabled, GrantScope scope, GovernancePanelCopy copy) {
@@ -196,8 +218,13 @@ public class AuthorizationPolicies {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "This object kind cannot be opened to all domain members.");
         var domainPolicyId = store.domainPolicy(target.domainId()).policyId();
         if (target.kind() == Kind.ACTION) {
-            GrantScope resolvedScope = enabled ? (scope == null ? GrantScope.ALL : scope) : null;
-            setActionGrant(ctx, domainPolicyId, target, enabled, resolvedScope, false, copy);
+            if (enabled) {
+                if (scope == null)
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "scope is required when enabling domain-wide action execution.");
+                setActionExecute(ctx, domainPolicyId, target, List.of(scope), copy);
+            } else {
+                setActionExecute(ctx, domainPolicyId, target, List.of(), copy);
+            }
         } else {
             store.replaceObjectLevel(domainPolicyId, target, enabled ? Verb.USE : null);
         }
@@ -340,6 +367,40 @@ public class AuthorizationPolicies {
     public Map<Verb, String> objectGrantRestrictions(SubjectContext ctx, String policyId) {
         requireManagement(ctx, READ);
         return store.objectGrantRestrictions(ctx.identity().domainId(), policyId);
+    }
+
+    @Transactional
+    public void applyObjectGrantChanges(SubjectContext ctx, String policyId, Set<ObjectGrant> toRemove, List<ObjectGrant> toAdd) {
+        requireManagement(ctx, CHANGE);
+        var domainId = ctx.identity().domainId();
+        var validatedAdds = new ArrayList<ObjectGrant>();
+        for (var grant : toAdd) {
+            if (!domainId.equals(grant.target().domainId()) || !policyId.equals(grant.policyId()))
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The policy and object must be in your domain.");
+            requireObjectGrantShape(grant);
+            requireActionScope(grant, GovernancePanelCopy.of("en"));
+            validatedAdds.add(grant);
+        }
+        var addedLadderTargets = new LinkedHashSet<ObjectTarget>();
+        for (var grant : normalizeLadderGrants(validatedAdds)) {
+            if (grant.verb() != Verb.CREATE && ObjectPermissionVocabulary.isLadderKind(grant.target().kind())) {
+                addedLadderTargets.add(grant.target());
+                store.replaceObjectLevel(policyId, grant.target(), grant.verb());
+            } else {
+                store.grantObject(grant);
+            }
+        }
+        for (var grant : toRemove) {
+            if (!domainId.equals(grant.target().domainId()) || !policyId.equals(grant.policyId()))
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The policy and object must be in your domain.");
+            if (grant.verb() != Verb.CREATE && ObjectPermissionVocabulary.isLadderKind(grant.target().kind())) {
+                if (!addedLadderTargets.contains(grant.target())) {
+                    store.replaceObjectLevel(policyId, grant.target(), null);
+                }
+            } else {
+                store.revokeObject(grant);
+            }
+        }
     }
 
     @Transactional

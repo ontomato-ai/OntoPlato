@@ -57,16 +57,10 @@ const emit = defineEmits<{
   openPolicy: [policyId: string];
 }>();
 
-const i18n = (() => {
-  try {
-    return useI18n();
-  } catch {
-    return null;
-  }
-})();
+const i18n = useI18n();
 const t = (key: string, params?: Record<string, unknown>) =>
-  i18n && i18n.te(key) ? (params ? i18n.t(key, params) : i18n.t(key)) : key;
-const locale = computed(() => i18n?.locale.value ?? "en");
+  i18n.te(key) ? (params ? i18n.t(key, params) : i18n.t(key)) : key;
+const locale = computed(() => i18n.locale.value);
 
 const panel = inject(panelContextKey, null);
 const slot = inject(projectionKey, null);
@@ -158,37 +152,54 @@ function makeScope(
   };
 }
 
-// Local drafts for action scope inputs (domain-wide & per-policy) so users can edit className/field before committing.
-const domainScopeDraft = reactive<{
+interface ScopeDraft {
   kind: ObjectPermissionGrantScope["kind"];
   className: string;
   field: string;
-}>({
-  kind: "all",
-  className: "",
-  field: "",
-});
+}
 
-const policyScopeDrafts = reactive<
-  Record<string, { kind: ObjectPermissionGrantScope["kind"]; className: string; field: string }>
->({});
+function toScopeDraft(scope: ObjectPermissionGrantScope | null | undefined, current: ObjectPermissionDetail): ScopeDraft {
+  return {
+    kind: scope?.kind ?? "all",
+    className: scope?.className ?? current.actionTarget?.className ?? "",
+    field: scope?.field ?? current.actionTarget?.keyField ?? "",
+  };
+}
+
+function resolveValidScopes(drafts: readonly ScopeDraft[]): ObjectPermissionGrantScope[] | null {
+  if (!drafts.length) return null;
+  const resolved: ObjectPermissionGrantScope[] = [];
+  for (const draft of drafts) {
+    const scope = makeScope(draft.kind, draft.className, draft.field);
+    if (isRelativeScope(scope.kind) && (!scope.className || !scope.field)) return null;
+    resolved.push(scope);
+  }
+  return resolved;
+}
+
+// Local drafts for action scope inputs (domain-wide & per-policy) preserving all existing scopes.
+const domainScopeDrafts = ref<ScopeDraft[]>([]);
+const policyScopeDrafts = reactive<Record<string, ScopeDraft[]>>({});
 
 watch(
   detail,
   (next) => {
     if (!next) return;
-    const domScope = next.domainWide.scope;
-    domainScopeDraft.kind = domScope?.kind ?? "all";
-    domainScopeDraft.className = domScope?.className ?? next.actionTarget?.className ?? "";
-    domainScopeDraft.field = domScope?.field ?? next.actionTarget?.keyField ?? "";
+    const domScopes = next.domainWide.scopes?.length
+      ? next.domainWide.scopes
+      : next.domainWide.scope
+        ? [next.domainWide.scope]
+        : [];
+    domainScopeDrafts.value = domScopes.length
+      ? domScopes.map((s) => toScopeDraft(s, next))
+      : [toScopeDraft(null, next)];
     const activeIds = new Set<string>();
     for (const row of next.policies) {
       activeIds.add(row.policyId);
-      policyScopeDrafts[row.policyId] = {
-        kind: row.scope?.kind ?? "all",
-        className: row.scope?.className ?? next.actionTarget?.className ?? "",
-        field: row.scope?.field ?? next.actionTarget?.keyField ?? "",
-      };
+      const rowScopes = row.scopes?.length ? row.scopes : row.scope ? [row.scope] : [];
+      policyScopeDrafts[row.policyId] = rowScopes.length
+        ? rowScopes.map((s) => toScopeDraft(s, next))
+        : [toScopeDraft(null, next)];
     }
     for (const key of Object.keys(policyScopeDrafts)) {
       if (!activeIds.has(key)) delete policyScopeDrafts[key];
@@ -213,12 +224,18 @@ async function setDomainWide(enabled: boolean) {
   const current = detail.value;
   if (!current || !canManage.value || busy.value) return;
   if (isAction.value) {
-    const scope = enabled
-      ? makeScope(domainScopeDraft.kind, domainScopeDraft.className, domainScopeDraft.field)
-      : null;
+    if (!enabled) {
+      await dispatchChange(
+        { kind: current.kind, id: current.id, action: "setDomainWide", enabled: false },
+        "domainClosed",
+      );
+      return;
+    }
+    const scopes = resolveValidScopes(domainScopeDrafts.value);
+    if (!scopes) return;
     await dispatchChange(
-      { kind: current.kind, id: current.id, action: "setDomainWide", enabled, scope },
-      enabled ? "domainOpened" : "domainClosed",
+      { kind: current.kind, id: current.id, action: "setDomainWide", enabled: true, scopes },
+      "domainOpened",
     );
     return;
   }
@@ -228,19 +245,18 @@ async function setDomainWide(enabled: boolean) {
   );
 }
 
-async function commitDomainScope() {
+async function commitDomainScopes() {
   const current = detail.value;
   if (!current || !canManage.value || !current.domainWide.enabled || !isAction.value || busy.value) return;
-  if (isRelativeScope(domainScopeDraft.kind) && (!domainScopeDraft.className.trim() || !domainScopeDraft.field.trim())) {
-    return;
-  }
+  const scopes = resolveValidScopes(domainScopeDrafts.value);
+  if (!scopes) return;
   await dispatchChange(
     {
       kind: current.kind,
       id: current.id,
       action: "setDomainWide",
       enabled: true,
-      scope: makeScope(domainScopeDraft.kind, domainScopeDraft.className, domainScopeDraft.field),
+      scopes,
     },
     "saved",
   );
@@ -255,27 +271,11 @@ async function setPolicyLevel(row: ObjectPermissionPolicyGrantRow, level: "USE" 
   );
 }
 
-async function updateActionPolicy(
-  row: ObjectPermissionPolicyGrantRow,
-  patch: { execute?: boolean; edit?: boolean; scope?: ObjectPermissionGrantScope | null },
-) {
+async function toggleActionEdit(row: ObjectPermissionPolicyGrantRow, nextEdit: boolean) {
   const current = detail.value;
   if (!current || !canManage.value || busy.value) return;
-  const draft = policyScopeDrafts[row.policyId] ?? {
-    kind: "all" as const,
-    className: current.actionTarget?.className ?? "",
-    field: current.actionTarget?.keyField ?? "",
-  };
-  const nextExecute = patch.execute ?? Boolean(row.execute);
-  const nextEdit = patch.edit ?? Boolean(row.edit);
-  if (!nextExecute && !nextEdit) {
+  if (!nextEdit && !row.execute) {
     await removePolicy(row);
-    return;
-  }
-  const nextScope = nextExecute
-    ? (patch.scope ?? makeScope(draft.kind, draft.className, draft.field))
-    : null;
-  if (nextExecute && nextScope && isRelativeScope(nextScope.kind) && (!nextScope.className || !nextScope.field)) {
     return;
   }
   await dispatchChange(
@@ -284,9 +284,62 @@ async function updateActionPolicy(
       id: current.id,
       action: "setPolicyGrant",
       policyId: row.policyId,
-      execute: nextExecute,
-      scope: nextScope,
       edit: nextEdit,
+    },
+    "saved",
+  );
+}
+
+async function toggleActionExecute(row: ObjectPermissionPolicyGrantRow, nextExecute: boolean) {
+  const current = detail.value;
+  if (!current || !canManage.value || busy.value) return;
+  if (!nextExecute && !row.edit) {
+    await removePolicy(row);
+    return;
+  }
+  if (!nextExecute) {
+    await dispatchChange(
+      {
+        kind: current.kind,
+        id: current.id,
+        action: "setPolicyGrant",
+        policyId: row.policyId,
+        execute: false,
+      },
+      "saved",
+    );
+    return;
+  }
+  const drafts = policyScopeDrafts[row.policyId] ?? [toScopeDraft(null, current)];
+  const scopes = resolveValidScopes(drafts);
+  if (!scopes) return;
+  await dispatchChange(
+    {
+      kind: current.kind,
+      id: current.id,
+      action: "setPolicyGrant",
+      policyId: row.policyId,
+      execute: true,
+      scopes,
+    },
+    "saved",
+  );
+}
+
+async function commitActionScopes(row: ObjectPermissionPolicyGrantRow) {
+  const current = detail.value;
+  if (!current || !canManage.value || busy.value || !row.execute) return;
+  const drafts = policyScopeDrafts[row.policyId] ?? [];
+  const scopes = resolveValidScopes(drafts);
+  if (!scopes) return;
+  await dispatchChange(
+    {
+      kind: current.kind,
+      id: current.id,
+      action: "setPolicyGrant",
+      policyId: row.policyId,
+      execute: true,
+      scopes,
     },
     "saved",
   );
@@ -355,21 +408,20 @@ async function confirmAddToPolicy() {
   const current = detail.value;
   if (!current || !canConfirmAdd.value) return;
   if (isAction.value) {
-    const scope = addActionExecute.value
-      ? makeScope(addActionScopeKind.value, addActionScopeClass.value, addActionScopeField.value)
-      : null;
-    await dispatchChange(
-      {
-        kind: current.kind,
-        id: current.id,
-        action: "setPolicyGrant",
-        policyId: addPolicyId.value,
-        execute: addActionExecute.value,
-        scope,
-        edit: addActionEdit.value,
-      },
-      "saved",
-    );
+    const payload: ObjectPermissionChangeInput = {
+      kind: current.kind,
+      id: current.id,
+      action: "setPolicyGrant",
+      policyId: addPolicyId.value,
+      ...(addActionExecute.value
+        ? {
+            execute: true,
+            scopes: [makeScope(addActionScopeKind.value, addActionScopeClass.value, addActionScopeField.value)],
+          }
+        : {}),
+      ...(addActionEdit.value ? { edit: true } : {}),
+    };
+    await dispatchChange(payload, "saved");
   } else {
     await dispatchChange(
       {
@@ -405,8 +457,8 @@ async function confirmAddToPolicy() {
             </tr>
           </thead>
           <tbody>
-            <!-- Row 1: Everyone in domain -->
-            <tr class="sdk-obj-perm-fixed-row">
+            <!-- Row 1: Everyone in domain (hidden for fixed-distribution platform built-ins) -->
+            <tr v-if="!detail.fixedDistribution" class="sdk-obj-perm-fixed-row">
               <td>
                 <strong class="sdk-obj-perm-audience-title">{{ label("domainWide") }}</strong>
               </td>
@@ -415,9 +467,6 @@ async function confirmAddToPolicy() {
                   <span class="sdk-obj-perm-muted">
                     {{ detail.domainWide.hint || label("editOnlyDomainHint") }}
                   </span>
-                </template>
-                <template v-else-if="detail.fixedDistribution">
-                  <ElTag type="info" size="small">{{ detail.domainWide.levelLabel }}</ElTag>
                 </template>
                 <template v-else-if="canManage">
                   <div class="sdk-obj-perm-control-row">
@@ -442,37 +491,39 @@ async function confirmAddToPolicy() {
                       </button>
                     </div>
                     <template v-if="isAction && detail.domainWide.enabled">
-                      <ElSelect
-                        v-model="domainScopeDraft.kind"
-                        size="small"
-                        class="sdk-obj-perm-scope-select"
-                        :disabled="busy"
-                        @change="commitDomainScope"
-                      >
-                        <ElOption
-                          v-for="scopeOpt in detail.scopes"
-                          :key="scopeOpt.id"
-                          :value="scopeOpt.id"
-                          :label="scopeOpt.label"
-                        />
-                      </ElSelect>
-                      <template v-if="isRelativeScope(domainScopeDraft.kind)">
-                        <ElInput
-                          v-model="domainScopeDraft.className"
+                      <template v-for="(draft, idx) in domainScopeDrafts" :key="idx">
+                        <ElSelect
+                          v-model="draft.kind"
                           size="small"
-                          class="sdk-obj-perm-scope-input"
-                          :placeholder="label('scopeClassPlaceholder')"
+                          class="sdk-obj-perm-scope-select"
                           :disabled="busy"
-                          @change="commitDomainScope"
-                        />
-                        <ElInput
-                          v-model="domainScopeDraft.field"
-                          size="small"
-                          class="sdk-obj-perm-scope-input"
-                          :placeholder="label('scopeFieldPlaceholder')"
-                          :disabled="busy"
-                          @change="commitDomainScope"
-                        />
+                          @change="commitDomainScopes"
+                        >
+                          <ElOption
+                            v-for="scopeOpt in detail.scopes"
+                            :key="scopeOpt.id"
+                            :value="scopeOpt.id"
+                            :label="scopeOpt.label"
+                          />
+                        </ElSelect>
+                        <template v-if="isRelativeScope(draft.kind)">
+                          <ElInput
+                            v-model="draft.className"
+                            size="small"
+                            class="sdk-obj-perm-scope-input"
+                            :placeholder="label('scopeClassPlaceholder')"
+                            :disabled="busy"
+                            @change="commitDomainScopes"
+                          />
+                          <ElInput
+                            v-model="draft.field"
+                            size="small"
+                            class="sdk-obj-perm-scope-input"
+                            :placeholder="label('scopeFieldPlaceholder')"
+                            :disabled="busy"
+                            @change="commitDomainScopes"
+                          />
+                        </template>
                       </template>
                     </template>
                   </div>
@@ -546,48 +597,50 @@ async function confirmAddToPolicy() {
                     <ElCheckbox
                       :model-value="Boolean(row.execute)"
                       :disabled="busy"
-                      @change="(checked) => updateActionPolicy(row, { execute: Boolean(checked) })"
+                      @change="(checked) => toggleActionExecute(row, Boolean(checked))"
                     >
                       {{ label("actionExecuteLabel") }}
                     </ElCheckbox>
                     <template v-if="row.execute && policyScopeDrafts[row.policyId]">
-                      <ElSelect
-                        v-model="policyScopeDrafts[row.policyId].kind"
-                        size="small"
-                        class="sdk-obj-perm-scope-select"
-                        :disabled="busy"
-                        @change="updateActionPolicy(row, {})"
-                      >
-                        <ElOption
-                          v-for="scopeOpt in detail.scopes"
-                          :key="scopeOpt.id"
-                          :value="scopeOpt.id"
-                          :label="scopeOpt.label"
-                        />
-                      </ElSelect>
-                      <template v-if="isRelativeScope(policyScopeDrafts[row.policyId].kind)">
-                        <ElInput
-                          v-model="policyScopeDrafts[row.policyId].className"
+                      <template v-for="(draft, idx) in policyScopeDrafts[row.policyId]" :key="idx">
+                        <ElSelect
+                          v-model="draft.kind"
                           size="small"
-                          class="sdk-obj-perm-scope-input"
-                          :placeholder="label('scopeClassPlaceholder')"
+                          class="sdk-obj-perm-scope-select"
                           :disabled="busy"
-                          @change="updateActionPolicy(row, {})"
-                        />
-                        <ElInput
-                          v-model="policyScopeDrafts[row.policyId].field"
-                          size="small"
-                          class="sdk-obj-perm-scope-input"
-                          :placeholder="label('scopeFieldPlaceholder')"
-                          :disabled="busy"
-                          @change="updateActionPolicy(row, {})"
-                        />
+                          @change="commitActionScopes(row)"
+                        >
+                          <ElOption
+                            v-for="scopeOpt in detail.scopes"
+                            :key="scopeOpt.id"
+                            :value="scopeOpt.id"
+                            :label="scopeOpt.label"
+                          />
+                        </ElSelect>
+                        <template v-if="isRelativeScope(draft.kind)">
+                          <ElInput
+                            v-model="draft.className"
+                            size="small"
+                            class="sdk-obj-perm-scope-input"
+                            :placeholder="label('scopeClassPlaceholder')"
+                            :disabled="busy"
+                            @change="commitActionScopes(row)"
+                          />
+                          <ElInput
+                            v-model="draft.field"
+                            size="small"
+                            class="sdk-obj-perm-scope-input"
+                            :placeholder="label('scopeFieldPlaceholder')"
+                            :disabled="busy"
+                            @change="commitActionScopes(row)"
+                          />
+                        </template>
                       </template>
                     </template>
                     <ElCheckbox
                       :model-value="Boolean(row.edit)"
                       :disabled="busy"
-                      @change="(checked) => updateActionPolicy(row, { edit: Boolean(checked) })"
+                      @change="(checked) => toggleActionEdit(row, Boolean(checked))"
                     >
                       {{ label("actionEditLabel") }}
                     </ElCheckbox>
@@ -630,7 +683,7 @@ async function confirmAddToPolicy() {
         </table>
       </div>
 
-      <div v-if="canManage" class="sdk-obj-perm-footer">
+      <div v-if="canManage && !detail.fixedDistribution" class="sdk-obj-perm-footer">
         <ElButton size="small" :disabled="busy" @click="openAddDialog">
           {{ label("addToPolicy") }}
         </ElButton>

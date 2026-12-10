@@ -468,7 +468,7 @@ public class PermissionPolicyGovernancePanelSvc {
 
         AuthorizationService.SubjectContext ctx = null;
         Set<String> managementOps = null;
-        List<ObjectGrant> objectGrants = null;
+        PermissionPolicyObjectForm.ObjectGrantChanges objectGrantChanges = null;
         List<PermissionPolicyDataForm.RuleChange> rules = List.of();
 
         if (patch.containsKey(PermissionPolicyObjectForm.MANAGEMENT_OPS_FIELD)) {
@@ -484,7 +484,7 @@ public class PermissionPolicyGovernancePanelSvc {
             ctx = ctx == null ? subjectContext(actor) : ctx;
             List<ObjectGrant> currentGrants = authorizationPolicies.listObjectGrants(ctx, id);
             Map<Verb, String> restrictions = authorizationPolicies.objectGrantRestrictions(ctx, id);
-            objectGrants = objectForm.mergeObjectGrantChanges(domainId, id, currentGrants, restrictions, patch, errors, copy);
+            objectGrantChanges = objectForm.diffObjectGrantChanges(domainId, id, currentGrants, restrictions, patch, errors, copy);
         }
 
         if (patch.containsKey("dataPermissions")) {
@@ -507,8 +507,8 @@ public class PermissionPolicyGovernancePanelSvc {
         if (managementOps != null) {
             authorizationPolicies.replaceManagementOperations(ctx, id, managementOps);
         }
-        if (objectGrants != null) {
-            authorizationPolicies.replaceObjectGrants(ctx, id, objectGrants);
+        if (objectGrantChanges != null && !objectGrantChanges.isEmpty()) {
+            authorizationPolicies.applyObjectGrantChanges(ctx, id, objectGrantChanges.toRemove(), objectGrantChanges.toAdd());
         }
         dataForm.save(domainId, rules, copy);
         return JSONObject.of("id", id);

@@ -857,12 +857,19 @@ public class RoleGovernancePanelSvc {
             String memberUserId, String memberLoginCode, JSONObject workbenchCatalog, GovernancePanelCopy copy) {
         Set<Kind> objectKinds = PermissionPolicyGrantVocabulary.inTab(PermissionPolicyGrantVocabulary.Tab.OBJECT).stream()
                 .map(PermissionPolicyGrantVocabulary.KindGrant::kind).collect(Collectors.toSet());
+        SubjectContext memberSubject = memberUserId != null && objectPermissionService != null
+                ? objectPermissionService.resolveMemberSubject(domainId, memberUserId) : null;
         Set<String> targets = new LinkedHashSet<>();
         for (PolicyAttribution policy : attribution.policies()) {
             for (var grant : policy.objectGrants()) {
-                if (objectKinds.contains(grant.target().kind())) {
-                    targets.add(grant.target().kind().name() + ":" + grant.target().id());
+                Kind kind = grant.target().kind();
+                if (!objectKinds.contains(kind)) continue;
+                if (!ObjectPermissionVocabulary.validGrantVerb(kind, grant.verb())) continue;
+                if (memberSubject != null && kind == Kind.ACTION && grant.verb() == Verb.EXECUTE
+                        && !objectPermissionService.isActionScopeApplicable(memberSubject, grant.target(), policy.policyId(), grant.scope())) {
+                    continue;
                 }
+                targets.add(kind.name() + ":" + grant.target().id());
             }
         }
         if (memberUserId != null) {
@@ -985,12 +992,21 @@ public class RoleGovernancePanelSvc {
         Set<String> authoredTargets = new LinkedHashSet<>();
         Set<String> builtinTargets = new LinkedHashSet<>();
 
+        SubjectContext memberSubject = memberUserId != null && objectPermissionService != null
+                ? objectPermissionService.resolveMemberSubject(viewer.identity().domainId(), memberUserId) : null;
+
         for (PolicyAttribution policy : attribution.policies()) {
             List<AccessSource> policySources = sourcesOf(policy, rolesById, policiesById, copy);
             for (var grant : policy.objectGrants()) {
-                if (!objectKinds.contains(grant.target().kind())) continue;
-                String targetKey = grant.target().kind().name() + ":" + grant.target().id();
-                kindByTarget.put(targetKey, grant.target().kind());
+                Kind kind = grant.target().kind();
+                if (!objectKinds.contains(kind)) continue;
+                if (!ObjectPermissionVocabulary.validGrantVerb(kind, grant.verb())) continue;
+                if (memberSubject != null && kind == Kind.ACTION && grant.verb() == Verb.EXECUTE
+                        && !objectPermissionService.isActionScopeApplicable(memberSubject, grant.target(), policy.policyId(), grant.scope())) {
+                    continue;
+                }
+                String targetKey = kind.name() + ":" + grant.target().id();
+                kindByTarget.put(targetKey, kind);
                 verbsByTarget.computeIfAbsent(targetKey, key -> new LinkedHashSet<>()).add(grant.verb());
                 if (grant.scope() != null) {
                     scopesByTarget.computeIfAbsent(targetKey, key -> new LinkedHashSet<>())

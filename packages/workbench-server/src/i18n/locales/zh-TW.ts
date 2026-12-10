@@ -492,8 +492,6 @@ export const zhTW = {
   "panels.productCatalog.application.source": "來源",
   "panels.productCatalog.application.builtin": "內建",
   "panels.productCatalog.application.domain": "網域內",
-  "panels.productCatalog.application.maintenance": "維護權限",
-  "panels.productCatalog.application.maintainable": "能維護",
   "panels.productCatalog.application.readOnly": "唯讀",
   "panels.productCatalog.application.deleteProductsImpact": "下列 {count} 個面板和投影只有這個應用在用。",
   "panels.productCatalog.application.deleteProductsOption": "同時刪除這些面板和投影",

@@ -111,9 +111,14 @@ public final class ObjectPermissionVocabulary {
         return spec != null && spec.supportsDomainWide();
     }
 
-    /** PANEL/VIEW is an internal read verb derived from USE or EDIT and is never stored directly. */
+    /**
+     * For kinds without an explicit VIEW tier in their ladder, VIEW is an internal derived
+     * read-definition verb satisfied by any held tier on the object and is never granted or stored.
+     */
     public static boolean isDerivedReadVerb(Kind kind, Verb verb) {
-        return kind == Kind.PANEL && verb == Verb.VIEW;
+        if (verb != Verb.VIEW || kind == null || kind == Kind.ENTRY || kind == Kind.SKILL) return false;
+        var spec = spec(kind);
+        return spec != null && (spec.action() || !spec.ladder().contains(Verb.VIEW));
     }
 
     public static boolean validGrantVerb(Kind kind, Verb verb) {
@@ -142,7 +147,8 @@ public final class ObjectPermissionVocabulary {
             return validGrantVerb(kind, requestedVerb) ? Set.of(requestedVerb) : Set.of();
         }
         if (isDerivedReadVerb(kind, requestedVerb)) {
-            return Set.of(Verb.USE, Verb.EDIT);
+            var spec = spec(kind);
+            return spec == null ? Set.of() : spec.instanceVerbs();
         }
         var spec = spec(kind);
         if (spec == null) return Set.of();

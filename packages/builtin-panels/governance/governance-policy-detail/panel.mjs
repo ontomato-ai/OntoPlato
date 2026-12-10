@@ -1044,17 +1044,14 @@ await mountPanel({
     const listPendingOp = usePanelOperation("policyAccess", "listPending", { entry: false });
     const resolvePendingOp = usePanelOperation("policyAccess", "resolvePending", { entry: false });
 
-    const scopeKindOptions = computed(() => [
-      { value: "all", label: t("detail.scopeAll") },
-      { value: "initiated_by_self", label: t("detail.scopeInitiatedBySelf") },
-      { value: "assigned_to_self", label: t("detail.scopeAssignedToSelf") },
-      { value: "self_organization", label: t("detail.scopeSelfOrganization") },
-      { value: "self_subtree", label: t("detail.scopeSelfSubtree") },
-      { value: "self_descendants", label: t("detail.scopeSelfDescendants") },
-    ]);
+    const scopeKindOptions = computed(() => {
+      const itemFields = findField("/actionGrants")?.control?.itemFields ?? [];
+      const scopeField = itemFields.find((item) => item.path === "/scopeKind");
+      return scopeField?.control?.options ?? [];
+    });
 
     function scopeKindLabel(kind) {
-      return scopeKindOptions.value.find((opt) => opt.value === kind).label;
+      return scopeKindOptions.value.find((opt) => opt.value === kind)?.label ?? String(kind ?? "");
     }
 
     function formatGrantScope(scope) {

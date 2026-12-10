@@ -96,7 +96,7 @@ class ObjectAuthorizationControllerTest {
                 .andExpect(status().isForbidden());
         http.perform(rpc(READ_RANGES, input).requestAttr(QueryGrantService.ATTRIBUTE, Map.of("userId", "user")))
                 .andExpect(status().isUnauthorized());
-        http.perform(rpc(READ_RANGES, input.replace("PANEL", "PROJECTION"))).andExpect(status().isBadRequest());
+        http.perform(rpc(READ_RANGES, "{\"kind\":\"PROJECTION\",\"verbs\":[\"EXECUTE\"]}")).andExpect(status().isBadRequest());
         http.perform(rpc(READ_RANGES, input.replace("PANEL", "METRIC"))).andExpect(status().isBadRequest());
         verifyNoInteractions(subjects, store);
 
@@ -178,24 +178,31 @@ class ObjectAuthorizationControllerTest {
         when(principals.principalNames(eq("domain"), anyList())).thenReturn(Map.of("user", "Alice"));
 
         var set = """
-                {"kind":"AGENT","id":"agent","action":"setPolicyGrant","policyId":"chosen","level":"VIEW"}
-                """;
+                {"kind":"AGENT","id":"agent","action":"setPolicyGrant","policyId":"chosen","level":"VIEW","ownerFacts":%s,"fixedDistribution":false}
+                """.formatted(AUTHOR);
         http.perform(rpc(CHANGE, set)).andExpect(status().isForbidden());
         roles(true);
+        // Workbench-owned kinds require ownerFacts and refuse fixedDistribution
+        http.perform(rpc(CHANGE, """
+                {"kind":"AGENT","id":"agent","action":"setPolicyGrant","policyId":"chosen","level":"VIEW"}
+                """)).andExpect(status().isBadRequest());
+        http.perform(rpc(CHANGE, """
+                {"kind":"AGENT","id":"agent","action":"setPolicyGrant","policyId":"chosen","level":"VIEW","ownerFacts":%s,"fixedDistribution":true}
+                """.formatted(AUTHOR))).andExpect(status().isBadRequest());
         http.perform(rpc(CHANGE, set)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.policyId").value("chosen"))
                 .andExpect(jsonPath("$.changed").value(true));
         verify(store).replaceObjectLevel("chosen", AGENT, Verb.VIEW);
 
         var remove = """
-                {"kind":"AGENT","id":"agent","action":"removePolicyGrant","policyId":"chosen"}
-                """;
+                {"kind":"AGENT","id":"agent","action":"removePolicyGrant","policyId":"chosen","ownerFacts":%s,"fixedDistribution":false}
+                """.formatted(AUTHOR);
         http.perform(rpc(CHANGE, remove)).andExpect(status().isOk());
         verify(store).replaceObjectLevel("chosen", AGENT, null);
 
         var closeDomain = """
-                {"kind":"AGENT","id":"agent","action":"setDomainWide","enabled":false}
-                """;
+                {"kind":"AGENT","id":"agent","action":"setDomainWide","enabled":false,"ownerFacts":%s,"fixedDistribution":false}
+                """.formatted(AUTHOR);
         http.perform(rpc(CHANGE, closeDomain)).andExpect(status().isOk());
         verify(store).replaceObjectLevel("default", AGENT, null);
 
@@ -226,6 +233,68 @@ class ObjectAuthorizationControllerTest {
         http.perform(rpc(VOCABULARY, "{}")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.kinds").isArray())
                 .andExpect(jsonPath("$.categories.object").exists());
+
+        // Platform built-in fixedDistribution is expressed distinctly and NOT counted as domain-wide enabled.
+        http.perform(rpc(SUMMARIES, """
+                {"items":[{"kind":"PANEL","id":"builtin-panel","name":"System Panel","ownerFacts":%s,"fixedDistribution":true}]}
+                """.formatted(OTHER))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].fixedDistribution").value(true))
+                .andExpect(jsonPath("$.items[0].domainWide.supported").value(false))
+                .andExpect(jsonPath("$.items[0].domainWide.enabled").value(false))
+                .andExpect(jsonPath("$.items[0].domainWide.statusLabel").value("Platform built-in"));
+    }
+
+    @Test
+    void actionEditAndExecuteWriteIndependentlyPreserveMultipleScopesAndRequireExplicitScope() throws Exception {
+        roles(true);
+        var actionDao = mock(io.ontomato.dataengine.dao.ActionDao.class);
+        var admin = mock(io.ontomato.dataengine.service.AdminService.class);
+        var act = new io.ontomato.dataengine.bean.action.Action();
+        act.setId("act-approve");
+        act.setDomainId("domain");
+        act.setName("Approve");
+        act.setStatus(io.ontomato.dataengine.bean.action.Action.STATUS_PUBLISHED);
+        act.setTarget(new io.ontomato.dataengine.bean.action.ActionTarget("Order", "id"));
+        when(actionDao.queryById("act-approve")).thenReturn(new Object[] { act, List.of() });
+        when(admin.getJSONRule("domain")).thenReturn(Map.of("classDef", List.of(
+                Map.of("className", "Order", "attrs", List.of(
+                        Map.of("name", "id", "enable", true),
+                        Map.of("name", "assignee", "enable", true))))));
+        var operations = new ManagementOperations(List.of(new AuthorizationPolicies.Operations()));
+        var authorization = new AuthorizationService(subjects, store, operations,
+                mock(MemberCapabilityGrantLookup.class), mock(UserPermissionSvc.class));
+        var policies = new AuthorizationPolicies(store, operations, authorization, actionDao, admin, null, null, null);
+        var svc = new ObjectPermissionService(authorization, policies, store, subjects, principals,
+                null, actionDao, null, null, null, null);
+        var mvc = MockMvcBuilders.standaloneSetup(new ObjectAuthorizationController(
+                new WorkbenchServiceAuthentication("workbench"), identity, authorization, policies, svc))
+                .setControllerAdvice(new BaseControllerAdvice()).build();
+        when(store.domainPolicy("domain")).thenReturn(new PolicyRef("member", "default", PolicyKind.OBJECT));
+        var target = new ObjectTarget("domain", Kind.ACTION, "act-approve");
+
+        // Changing edit alone calls ONLY replaceActionEdit without touching execute scopes.
+        mvc.perform(rpc(CHANGE, """
+                {"kind":"ACTION","id":"act-approve","action":"setPolicyGrant","policyId":"chosen","edit":true}
+                """)).andExpect(status().isOk());
+        verify(store).replaceActionEdit("chosen", target, true);
+        verify(store, never()).replaceActionExecute(any(), any(), any());
+
+        // Enabling execute without an explicit scope is refused with 400 (never defaulted to ALL).
+        mvc.perform(rpc(CHANGE, """
+                {"kind":"ACTION","id":"act-approve","action":"setPolicyGrant","policyId":"chosen","execute":true}
+                """)).andExpect(status().isBadRequest());
+        mvc.perform(rpc(CHANGE, """
+                {"kind":"ACTION","id":"act-approve","action":"setDomainWide","enabled":true}
+                """)).andExpect(status().isBadRequest());
+
+        // Passing multiple explicit execute scopes preserves all of them without calling replaceActionEdit.
+        mvc.perform(rpc(CHANGE, """
+                {"kind":"ACTION","id":"act-approve","action":"setPolicyGrant","policyId":"chosen","execute":true,
+                 "scopes":[{"kind":"all"},{"kind":"assigned_to_self","className":"Order","field":"assignee"}]}
+                """)).andExpect(status().isOk());
+        verify(store).replaceActionExecute("chosen", target, List.of(
+                new io.ontomato.dataengine.bean.workflow.GrantScope(io.ontomato.dataengine.bean.workflow.GrantScope.Kind.all, null, null),
+                new io.ontomato.dataengine.bean.workflow.GrantScope(io.ontomato.dataengine.bean.workflow.GrantScope.Kind.assigned_to_self, "Order", "assignee")));
     }
 
     @Test

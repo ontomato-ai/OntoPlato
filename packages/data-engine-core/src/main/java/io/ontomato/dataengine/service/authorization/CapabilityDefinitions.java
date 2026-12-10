@@ -46,9 +46,7 @@ public class CapabilityDefinitions {
     }
 
     private Decision readDecision(SubjectContext subject, ObjectAccess use) {
-        var kind = use.target().kind();
-        var readVerb = kind == Kind.WRITE_FUNCTION || kind == Kind.WORKFLOW ? Verb.EDIT : use.verb();
-        return decide(subject, new ObjectAccess(use.target(), readVerb, use.ownerFacts()));
+        return decide(subject, new ObjectAccess(use.target(), Verb.VIEW, use.ownerFacts()));
     }
 
     public boolean allows(SubjectContext subject, Request request) {

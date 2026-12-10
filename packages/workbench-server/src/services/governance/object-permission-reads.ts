@@ -1,4 +1,6 @@
 import {
+  objectPermissionChangeInputSchema,
+  objectPermissionChangeResultSchema,
   objectPermissionDetailSchema,
   type ObjectPermissionDetail,
   type ObjectPermissionKind,
@@ -9,12 +11,16 @@ import {
 } from "@ontomato/contracts/platform-object-types";
 import { RETRIEVAL_AGENT_ID } from "@ontomato/contracts/product-governance";
 import { isDomainComponentId } from "@ontomato/contracts/product-record-id";
+import { config } from "../../config/application";
 import { getPostgresPool, qualifiedTable as t } from "../../infrastructure/postgres";
+import { backendPost } from "../../utils/backend-client";
 import { loadCurrentProduct } from "../product-panels/current";
 import { HttpError } from "../../utils/errors";
 import { validateAgentDefinitionId } from "../assistant/definition-target";
 import { assistantName } from "../assistant/labels";
 import { assistantStore } from "../assistant/store";
+import { productDefinitionOwnerHeaders, type ProductOwner } from "../product-governance/service-authentication";
+import type { OwnerOperationCalls } from "../product-panels/owner-operation";
 import { ownerReadRegistration, type RegisteredDataReadContext, type RegisteredDataReadRegistration } from "../product-panels/registered-data-read";
 import { loadObjectEntriesByPolicy } from "./policy-access";
 
@@ -38,12 +44,12 @@ function localizedProductName(definition: Record<string, unknown>, id: string, l
   return direct ?? id;
 }
 
-async function resolveWorkbenchTarget(
-  context: RegisteredDataReadContext,
+async function resolveWorkbenchTargetForDomain(
+  owner: ProductOwner,
+  locale: string | undefined,
   kind: "PANEL" | "PROJECTION" | "COMPONENT" | "AGENT",
+  primaryKey: string,
 ): Promise<ObjectPermissionTarget> {
-  const { owner, credentials, selection } = context;
-  const primaryKey = selection.primaryKey!;
   if (kind === "PANEL" || kind === "PROJECTION") {
     const row = await loadCurrentProduct(owner.domainId, kind === "PANEL" ? "panel" : "projection", primaryKey);
     const fixedDistribution = row.domainId === null;
@@ -51,7 +57,7 @@ async function resolveWorkbenchTarget(
     return {
       kind,
       id: primaryKey,
-      name: localizedProductName(def, primaryKey, credentials.locale),
+      name: localizedProductName(def, primaryKey, locale),
       ownerFacts: { ownerId: row.ownerId, state: "PUBLISHED" },
       fixedDistribution,
     };
@@ -75,7 +81,7 @@ async function resolveWorkbenchTarget(
     return {
       kind,
       id: primaryKey,
-      name: localizedProductName(row.definition ?? {}, primaryKey, credentials.locale),
+      name: localizedProductName(row.definition ?? {}, primaryKey, locale),
       ownerFacts: { ownerId: row.owner_id, state: "PUBLISHED" },
       fixedDistribution: false,
     };
@@ -93,11 +99,50 @@ async function resolveWorkbenchTarget(
   return {
     kind: "AGENT",
     id: primaryKey,
-    name: assistantName(agent, credentials.locale) || primaryKey,
+    name: assistantName(agent, locale) || primaryKey,
     ownerFacts: { ownerId: agent.owner_id, state: "PUBLISHED" },
     fixedDistribution: false,
   };
 }
+
+async function resolveWorkbenchTarget(
+  context: RegisteredDataReadContext,
+  kind: "PANEL" | "PROJECTION" | "COMPONENT" | "AGENT",
+): Promise<ObjectPermissionTarget> {
+  return resolveWorkbenchTargetForDomain(context.owner, context.credentials.locale, kind, context.selection.primaryKey!);
+}
+
+const WORKBENCH_OWNED_KINDS = new Set<ObjectPermissionKind>(["PANEL", "PROJECTION", "COMPONENT", "AGENT"]);
+
+export const governanceCompositeWrites: OwnerOperationCalls["writes"] = {
+  async "permissionPolicies.changeObjectPermission"(host, _target, input) {
+    const parsed = objectPermissionChangeInputSchema.parse(input);
+    let body: Record<string, unknown> = { ...parsed };
+    if (WORKBENCH_OWNED_KINDS.has(parsed.kind)) {
+      const resolved = await resolveWorkbenchTargetForDomain(
+        host.executor.owner,
+        host.locale,
+        parsed.kind as "PANEL" | "PROJECTION" | "COMPONENT" | "AGENT",
+        parsed.id,
+      );
+      if (resolved.fixedDistribution) {
+        throw new HttpError(
+          400,
+          "Platform built-in definitions have fixed distribution and cannot be changed.",
+          "OBJECT_PERMISSION_CHANGE_REFUSED",
+        );
+      }
+      body = { ...parsed, ownerFacts: resolved.ownerFacts, fixedDistribution: resolved.fixedDistribution };
+    }
+    const response = await backendPost(
+      "permissionPolicies.changeObjectPermission",
+      `${config.dataQuery.baseUrl}/authorization/objects/change`,
+      body,
+      { headers: productDefinitionOwnerHeaders(host.executor.credentials), retries: 1 },
+    );
+    return objectPermissionChangeResultSchema.parse(JSON.parse(response.text));
+  },
+};
 
 function registerObjectPermissionRead(
   typeId: string,

@@ -25,6 +25,7 @@ const summary = applicationMetadataSchema.pick({ names: true, descriptions: true
   id: productCurrentIdParamsSchema.shape.id,
   source: z.enum(["builtin", "domain"]),
   canMaintain: z.boolean(),
+  myPermissionLabel: z.string().optional(),
   canEditEntries: z.boolean(),
   canCopy: z.boolean(),
   entryCount: z.number().int().nonnegative(),

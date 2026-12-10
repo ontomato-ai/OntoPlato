@@ -185,11 +185,85 @@ public final class AuthorizationService {
                         access.ownerFacts(), false);
         if (ownership == OwnershipAdmission.Result.PRIVATE_DRAFT)
             return Decision.denied("PRIVATE_DRAFT", "Only the authors may access this draft.");
-        if (ownership == OwnershipAdmission.Result.ALLOWED
-                || hasSatisfying(ctx, target, access.verb())) return Decision.ALLOWED;
-        if (isDerivedReadVerb(target.kind(), access.verb()))
+        if (ownership == OwnershipAdmission.Result.ALLOWED) return Decision.ALLOWED;
+        if (target.kind() == Kind.ACTION && access.verb() == Verb.VIEW) {
+            if (has(ctx, target, Verb.EDIT) || standaloneAdmission(ctx, target).admitted()) return Decision.ALLOWED;
+            return Decision.denied("OBJECT_FORBIDDEN", "You do not have the required permission for this object.");
+        }
+        if (hasSatisfying(ctx, target, access.verb())) return Decision.ALLOWED;
+        if (target.kind() == Kind.PANEL && isDerivedReadVerb(target.kind(), access.verb()))
             return Decision.denied("PRODUCT_FORBIDDEN", "Product use Grant required");
         return Decision.denied("OBJECT_FORBIDDEN", "You do not have the required permission for this object.");
+    }
+
+    /**
+     * Evaluates an object access decision against pre-fetched grants for the same target so batch
+     * directory summaries run the exact same formal decision rules without per-object queries.
+     */
+    Decision decideObjectWithGrants(SubjectContext ctx, ObjectAccess access, List<ObjectGrant> preloadedGrants) {
+        if (!ctx.identity().limit().permits(access)) return limited();
+        var target = access.target();
+        if (!sameDomain(ctx, target)) return differentDomain();
+        if (target.kind() == Kind.SKILL)
+            return Decision.denied("OBJECT_FORBIDDEN", "Skill packages are managed through the skill library.");
+        var ownership = access.ownerFacts() == null ? OwnershipAdmission.Result.PASS_TO_POLICY
+                : OwnershipAdmission.decide(ctx.identity().userId(), target.kind(), access.verb(),
+                        access.ownerFacts(), false);
+        if (ownership == OwnershipAdmission.Result.PRIVATE_DRAFT)
+            return Decision.denied("PRIVATE_DRAFT", "Only the authors may access this draft.");
+        if (ownership == OwnershipAdmission.Result.ALLOWED) return Decision.ALLOWED;
+        var myPolicyIds = ctx.objectPolicyIds();
+        if (target.kind() == Kind.ACTION && access.verb() == Verb.VIEW) {
+            boolean hasEdit = preloadedGrants.stream()
+                    .anyMatch(g -> g.verb() == Verb.EDIT && myPolicyIds.contains(g.policyId()));
+            if (hasEdit || standaloneAdmissionFromGrants(ctx, target, preloadedGrants).admitted()) return Decision.ALLOWED;
+            return Decision.denied("OBJECT_FORBIDDEN", "You do not have the required permission for this object.");
+        }
+        var satisfying = ObjectPermissionVocabulary.satisfyingStoredVerbs(target.kind(), access.verb());
+        boolean allowed = !satisfying.isEmpty() && preloadedGrants.stream()
+                .anyMatch(g -> satisfying.contains(g.verb()) && myPolicyIds.contains(g.policyId()));
+        if (allowed) return Decision.ALLOWED;
+        if (target.kind() == Kind.PANEL && isDerivedReadVerb(target.kind(), access.verb()))
+            return Decision.denied("PRODUCT_FORBIDDEN", "Product use Grant required");
+        return Decision.denied("OBJECT_FORBIDDEN", "You do not have the required permission for this object.");
+    }
+
+    /**
+     * Resolves the actually applicable standalone execution scopes for an action from pre-fetched grants
+     * using the same ownership, credential limit, and relative-scope root resolution as {@link #decideAction}.
+     */
+    List<GrantScope> applicableActionScopes(SubjectContext ctx, ObjectTarget target, List<ObjectGrant> preloadedGrants,
+            OwnerFacts ownerFacts) {
+        var actionReq = new Action(target, new Standalone(), ExecutionTarget.LIVE, ownerFacts);
+        if (!ctx.identity().limit().permits(actionReq) || !sameDomain(ctx, target)) return List.of();
+        var owner = ownerFacts == null ? OwnershipAdmission.Result.PASS_TO_POLICY
+                : OwnershipAdmission.decide(ctx.identity().userId(), Kind.ACTION, Verb.EXECUTE, ownerFacts, false);
+        if (owner == OwnershipAdmission.Result.PRIVATE_DRAFT) return List.of();
+        if (owner == OwnershipAdmission.Result.ALLOWED) return List.of(GrantScope.ALL);
+        var myPolicyIds = ctx.objectPolicyIds();
+        var scopes = new LinkedHashSet<GrantScope>();
+        for (var grant : preloadedGrants) {
+            if (grant.verb() != Verb.EXECUTE || grant.scope() == null || !myPolicyIds.contains(grant.policyId())) continue;
+            var scope = grant.scope();
+            if (scope.kind() == GrantScope.Kind.all) {
+                return List.of(GrantScope.ALL);
+            }
+            if (isScopeApplicable(ctx, target, grant.policyId(), scope)) {
+                scopes.add(scope);
+            }
+        }
+        return List.copyOf(scopes);
+    }
+
+    boolean isScopeApplicable(SubjectContext ctx, ObjectTarget target, String policyId, GrantScope scope) {
+        if (scope == null) return false;
+        if (scope.kind() == GrantScope.Kind.all) return true;
+        for (var edge : ctx.policyRefsByRole().entrySet()) {
+            if (edge.getValue().stream().noneMatch(ref -> ref.kind() == PolicyKind.OBJECT
+                    && ref.policyId().equals(policyId))) continue;
+            if (!standaloneScopeValues(ctx, target, scope, edge.getKey()).isEmpty()) return true;
+        }
+        return false;
     }
 
     private Decision decideCreate(SubjectContext ctx, Kind kind) {
@@ -227,8 +301,14 @@ public final class AuthorizationService {
     }
 
     private Admission standaloneAdmission(SubjectContext ctx, ObjectTarget target) {
+        return standaloneAdmissionFromGrants(ctx, target, policies.objectGrants(target, Verb.EXECUTE, ctx.objectPolicyIds()));
+    }
+
+    private Admission standaloneAdmissionFromGrants(SubjectContext ctx, ObjectTarget target, List<ObjectGrant> grants) {
+        var myPolicyIds = ctx.objectPolicyIds();
         var matches = new ArrayList<Match>();
-        for (var grant : policies.objectGrants(target, Verb.EXECUTE, ctx.objectPolicyIds())) {
+        for (var grant : grants) {
+            if (grant.verb() != Verb.EXECUTE || grant.scope() == null || !myPolicyIds.contains(grant.policyId())) continue;
             var scope = grant.scope();
             if (scope.kind() == GrantScope.Kind.all) return Admission.ALL;
             for (var edge : ctx.policyRefsByRole().entrySet()) {

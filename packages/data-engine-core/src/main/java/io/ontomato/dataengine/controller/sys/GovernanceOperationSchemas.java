@@ -108,6 +108,9 @@ final class GovernanceOperationSchemas {
                 "enabled", nullableBoolean,
                 "execute", nullableBoolean,
                 "scope", grantScope("#/properties/scope"),
+                "scopes", of("anyOf", List.of(
+                        array(grantScope("#/properties/scopes/anyOf/0/items")),
+                        of("type", "null"))),
                 "edit", nullableBoolean),
                 "kind", "id", "action");
     }

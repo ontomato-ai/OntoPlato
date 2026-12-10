@@ -56,8 +56,8 @@ class LegacyAuthorizationUpgradeTest {
         assertTrue(text.toString().contains("candidate-mismatch"));
         verify(authority).decide(subject, new Management("skills.library.read"));
         verify(entries).initializeDomainMemberDefaults("d");
-        verify(presets).initialize("d", List.of(OntologyAgentStore.RETRIEVER), false);
-        verify(presets).initialize("d", workbenchPresets, true);
+        verify(presets).initialize("d", List.of(OntologyAgentStore.RETRIEVER));
+        verify(presets).initialize("d", workbenchPresets);
         verifyNoMoreInteractions(presets);
     }
 

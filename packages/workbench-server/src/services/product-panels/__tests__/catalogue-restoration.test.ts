@@ -112,6 +112,7 @@ const applicationSummary = {
   icon: "layout-grid",
   source: "builtin" as const,
   canMaintain: false,
+  myPermissionLabel: "Aucune",
   canEditEntries: false,
   canCopy: false,
   entryCount: 3,
@@ -127,10 +128,10 @@ it("maps a Java catalogue row to typed fields with localized display values and 
       names: { kind: "localized", values: applicationSummary.names },
       descriptions: { kind: "localized", values: applicationSummary.descriptions },
       icon: "layout-grid", entryCount: 3, canMaintain: false, canEditEntries: false, canCopy: false,
-      sourceKind: "builtin", source: "Intégrée", maintenance: "Lecture seule",
+      sourceKind: "builtin", source: "Intégrée", myPermission: "Aucune",
     },
     fieldLabels: { source: "Origine" },
-    tones: { source: "info", maintenance: "info" },
+    tones: { source: "info", myPermission: "default" },
   });
   expect(row.fields).not.toHaveProperty("path");
 });
@@ -163,7 +164,7 @@ it("loads the authorized frame label only when the owner includes a frame panel"
       canMaintain: true, canEditEntries: true, canCopy: true,
     },
     outputs: { canMaintain: true, canEditEntries: true, canCopy: true },
-    tones: { maintenance: "success" },
+    tones: { myPermission: "success" },
   });
   expect(loadNames.mock.calls).toEqual([[owner.domainId, ["frame-panel"], view]]);
 });

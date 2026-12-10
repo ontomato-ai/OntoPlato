@@ -166,9 +166,8 @@ public final class GovernanceOperationDeclarations {
                         schema(of("policyId", ID, "resolvedCount", COUNT), "policyId", "resolvedCount"), "pending:resolve", TARGET_ID),
                 action(POLICY, "permissionPolicies.changeObjectPermission", NO_TARGET, AuthorizationPolicies.CHANGE,
                         changeObjectPermissionInput(), changeObjectPermissionResult())
-                        .fluentPut("request", request("/authorization/objects/change",
-                                "OBJECT_PERMISSION_CHANGE_REFUSED", "ownerRequestFailed")
-                                .fluentPut("transport", "productOwner"))
+                        .fluentPut("call", of("name", "permissionPolicies.changeObjectPermission",
+                                "refusalCode", "OBJECT_PERMISSION_CHANGE_REFUSED"))
                         .fluentPut("result", result(OBJECT_PERMISSION_DEPENDENTS, identity("data.policyId", POLICY))
                                 .fluentPut("fields", List.of("kind", "id", "policyId", "action", "changed"))),
                 special(POLICY, "permissionPolicies.inspectAccess", "policy", AuthorizationPolicies.READ, inspectAccess(true),
