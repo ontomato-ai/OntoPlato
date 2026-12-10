@@ -790,7 +790,7 @@ class ModelSettingsControllerTest {
          "input":{"values":{"sendDimensions":false,"dimensions":2048},"submittedFields":["/sendDimensions"]}}
         """;
     mvc.perform(panelRequest("impact/save-model", "{\"calls\":[" + call + "]}"))
-        .andExpect(status().isOk()).andExpect(jsonPath("$.data").isEmpty());
+        .andExpect(status().isOk()).andExpect(jsonPath("$.data").hasJsonPath()).andExpect(jsonPath("$.data").isEmpty());
     var actualImpact = call.replace("[\"/sendDimensions\"]", "[\"/dimensions\"]");
     mvc.perform(panelRequest("impact/save-model", "{\"calls\":[" + actualImpact + "]}"))
         .andExpect(status().isOk()).andExpect(jsonPath("$.data.total").value(1));
@@ -1007,5 +1007,28 @@ class ModelSettingsControllerTest {
     mvc.perform(asyncDispatch(test)).andExpect(status().isTooManyRequests())
         .andExpect(jsonPath("$.error.code").value("MODEL_TEST_FAILED"))
         .andExpect(jsonPath("$.error.message").value("Provider refused the test"));
+  }
+
+  @Test void panelReadAndWriteKeepTheTopLevelAuthenticationErrorForTheSharedExecutor() throws Exception {
+    var mvc = modelOperations();
+    when(management.require("settings.models.discover")).thenThrow(new ResponseStatusException(
+        org.springframework.http.HttpStatus.UNAUTHORIZED, "Current identity is required"));
+    mvc.perform(panelRequest("discover", """
+        {"draft":{"name":"provider","provider":"openai"}}
+        """)).andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.success").value(false)).andExpect(jsonPath("$.code").value("UNAUTHENTICATED"))
+        .andExpect(jsonPath("$.message").value("Current identity is required"))
+        .andExpect(jsonPath("$.error").doesNotExist());
+
+    when(management.require("settings.models.change")).thenThrow(new ResponseStatusException(
+        org.springframework.http.HttpStatus.FORBIDDEN, "Model modification is required"));
+    mvc.perform(panelRequest("save-connection", """
+        {"target":{"kind":"object","objectType":"platform:ModelConnection","primaryKey":"provider"},
+         "input":{"values":{"apiBase":"https://proxy.example.com/v1"},"submittedFields":["/apiBase"]}}
+        """)).andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.success").value(false)).andExpect(jsonPath("$.code").value("FORBIDDEN"))
+        .andExpect(jsonPath("$.message").value("Model modification is required"))
+        .andExpect(jsonPath("$.savedFields").doesNotExist());
+    verify(runtime, never()).json(any(), any(), any(), eq("PUT"), any(), any());
   }
 }

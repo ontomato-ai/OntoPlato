@@ -45,12 +45,12 @@ final class ModelSettingsPanelOperations {
                 .fluentPut("formBinding", "operation");
         var save = form(ENTRY + ".save", ENTRY, "saveModel", "save-model",
                 ID, result(LIBRARY, List.of(identity("data.id", ENTRY), identity("data.connection", CONNECTION)), List.of("id")))
-                .fluentPut("impact", impact("save-model"));
+                .fluentPut("impact", impact("save-model").fluentPut("nullable", true));
         var delete = delete("modelEntries.delete", ENTRY, "deleteModel", "delete-model",
                 "model", List.of(TARGET, identity("data.connection", CONNECTION)));
         var usage = form(USAGE + ".save", USAGE, "saveUsage", "save-usage", usageSchema(),
                 of("objectTypes", List.of(USAGE, CONNECTION, ENTRY), "objects", List.of(TARGET)))
-                .fluentPut("impact", impact("save-usage"));
+                .fluentPut("impact", impact("save-usage").fluentPut("nullable", true));
         var discover = read("modelConnections.discover", "discoverModels", "discover", ModelSettingsController.DISCOVER,
                 schema(of("draft", PanelOperationSchemas.runtimeObject("#/properties/draft/additionalProperties"),
                         "parameters", of("$ref", "#/properties/draft")), List.of("draft")),
@@ -76,7 +76,8 @@ final class ModelSettingsPanelOperations {
         return operation(id, type, label, "action", "write", of("source", "input", "input", input),
                 EMPTY, EMPTY, ModelSettingsController.CHANGE)
                 .fluentPut("request", write(path))
-                .fluentPut("record", of("path", PATH + "/label", "failureCode", "MODEL_SETTINGS_UNAVAILABLE", "failureKey", TITLE))
+                .fluentPut("record", of("path", PATH + "/label", "failureCode", "MODEL_SETTINGS_UNAVAILABLE", "failureKey", TITLE,
+                        "authErrors", "preserve"))
                 .fluentPut("impact", impact(path))
                 .fluentPut("result", result(LIBRARY, objects, List.of()).fluentPut("removed", List.of(TARGET)));
     }
@@ -86,7 +87,7 @@ final class ModelSettingsPanelOperations {
                 schema(of("kind", literal("json"), "value", value), List.of("kind", "value")), permission)
                 .fluentPut("readTarget", "none")
                 .fluentPut("request", of("path", PATH + "/" + path, "body", "input",
-                        "response", "readResult", "httpErrors", "ownerCode"));
+                        "response", "readResult", "httpErrors", "ownerCode", "authErrors", "preserve"));
     }
 
     private static JSONObject operation(String id, String type, String label, String kind, String effect, JSONObject target,
@@ -96,12 +97,12 @@ final class ModelSettingsPanelOperations {
     }
 
     private static JSONObject write(String operation) {
-        return of("path", PATH + "/" + operation, "body", "call", "response", "ownerReceipt", "forbidden", "httpError");
+        return of("path", PATH + "/" + operation, "body", "call", "response", "ownerReceipt", "authErrors", "preserve");
     }
 
     private static JSONObject impact(String operation) {
         return of("path", PATH + "/impact/" + operation, "fromOwner", true, "failureCode", "MODEL_SETTINGS_UNAVAILABLE",
-                "failureKey", TITLE);
+                "failureKey", TITLE, "authErrors", "preserve");
     }
 
     private static JSONObject result(List<String> types, List<JSONObject> objects, List<String> fields) {

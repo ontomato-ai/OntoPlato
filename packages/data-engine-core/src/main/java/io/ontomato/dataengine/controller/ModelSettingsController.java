@@ -814,6 +814,8 @@ public class ModelSettingsController {
 
   private ResponseEntity<Object> panelReadFailure(Throwable error) {
     var reply = failure(error);
+    int code = reply.getStatusCode().value();
+    if (code == 401 || code == 403) return reply;
     var body = (JSONObject) reply.getBody();
     var status = reply.getStatusCode().is2xxSuccessful() ? HttpStatus.UNPROCESSABLE_ENTITY : reply.getStatusCode();
     return ResponseEntity.status(status).body(of("error", of("code", body.get("code"), "message", body.get("message"))));

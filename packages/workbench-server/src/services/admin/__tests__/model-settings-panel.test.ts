@@ -313,7 +313,8 @@ describe("registered Java model settings operations", () => {
   ])("preserves status and code %s from the Java read owner", async (status, code, message) => {
     const { handler } = registeredPanelOperation(TEST_MODEL_CONNECTION)!;
     if (handler.effect !== "read") throw new Error("Expected a declared read");
-    const request = vi.fn(async () => Response.json({ error: { code, message } }, { status }));
+    const body = status === 401 || status === 403 ? { success: false, code, message } : { error: { code, message } };
+    const request = vi.fn(async () => Response.json(body, { status }));
     await expect(handler.execute({ ...makeHost(), request }, { target: undefined, input: { modelName: "model" } }))
       .rejects.toMatchObject({ status, code, message });
   });
@@ -327,6 +328,18 @@ describe("registered Java model settings operations", () => {
     const request = vi.fn(async () => Response.json({ success: false, code, message }, { status }));
     await expect(handler.execute({ ...makeHost(), request }, target, { values: {} }, "model-usage"))
       .rejects.toMatchObject({ status, code, message });
+  });
+
+  it("accepts an explicit null impact and rejects an omitted owner result", async () => {
+    const { handler } = registeredPanelOperation(`${MODEL_ENTRY}.save`)!;
+    if (handler.effect !== "write") throw new Error("Expected the model edit operation");
+    const target = { kind: "object", objectType: MODEL_ENTRY, primaryKey: "embedding" } as const;
+    const calls = [{ target, input: { values: { sendDimensions: false }, submittedFields: ["/sendDimensions"] } }];
+    const request = vi.fn()
+      .mockResolvedValueOnce(Response.json({ success: true, data: null }))
+      .mockResolvedValueOnce(Response.json({ success: true }));
+    await expect(handler.inspectImpact!.inspect({ ...makeHost(), request }, calls)).resolves.toBeNull();
+    await expect(handler.inspectImpact!.inspect({ ...makeHost(), request }, calls)).rejects.toBeDefined();
   });
 
   it("reports the created entry and refreshes the selected provider", async () => {

@@ -80,7 +80,6 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
     refusalCode?: string;
     intentHeader?: "Idempotency-Key";
     response?: "ownerReceipt";
-    forbidden?: "httpError";
   };
   result?: {
     value?: RuntimeJsonObject;

@@ -8313,7 +8313,7 @@
       "path" : "/internal/panel/model-settings/save-connection",
       "body" : "call",
       "response" : "ownerReceipt",
-      "forbidden" : "httpError"
+      "authErrors" : "preserve"
     },
     "result" : {
       "objectTypes" : [ "platform:ModelConnection", "platform:ModelEntry", "platform:ModelUsage" ],
@@ -8352,18 +8352,20 @@
       "path" : "/internal/panel/model-settings/delete-connection",
       "body" : "call",
       "response" : "ownerReceipt",
-      "forbidden" : "httpError"
+      "authErrors" : "preserve"
     },
     "record" : {
       "path" : "/internal/panel/model-settings/label",
       "failureCode" : "MODEL_SETTINGS_UNAVAILABLE",
-      "failureKey" : "panels.modelSettings.usageTitle"
+      "failureKey" : "panels.modelSettings.usageTitle",
+      "authErrors" : "preserve"
     },
     "impact" : {
       "path" : "/internal/panel/model-settings/impact/delete-connection",
       "fromOwner" : true,
       "failureCode" : "MODEL_SETTINGS_UNAVAILABLE",
-      "failureKey" : "panels.modelSettings.usageTitle"
+      "failureKey" : "panels.modelSettings.usageTitle",
+      "authErrors" : "preserve"
     },
     "result" : {
       "objectTypes" : [ "platform:ModelConnection", "platform:ModelEntry", "platform:ModelUsage" ],
@@ -8459,7 +8461,8 @@
       "path" : "/internal/panel/model-settings/discover",
       "body" : "input",
       "response" : "readResult",
-      "httpErrors" : "ownerCode"
+      "httpErrors" : "ownerCode",
+      "authErrors" : "preserve"
     }
   }, {
     "id" : "modelConnections.test",
@@ -8579,7 +8582,8 @@
       "path" : "/internal/panel/model-settings/test",
       "body" : "input",
       "response" : "readResult",
-      "httpErrors" : "ownerCode"
+      "httpErrors" : "ownerCode",
+      "authErrors" : "preserve"
     }
   }, {
     "id" : "modelConnections.addModel",
@@ -8647,7 +8651,7 @@
       "path" : "/internal/panel/model-settings/add-model",
       "body" : "call",
       "response" : "ownerReceipt",
-      "forbidden" : "httpError"
+      "authErrors" : "preserve"
     },
     "result" : {
       "objectTypes" : [ "platform:ModelConnection", "platform:ModelEntry", "platform:ModelUsage" ],
@@ -8727,7 +8731,7 @@
       "path" : "/internal/panel/model-settings/save-model",
       "body" : "call",
       "response" : "ownerReceipt",
-      "forbidden" : "httpError"
+      "authErrors" : "preserve"
     },
     "result" : {
       "objectTypes" : [ "platform:ModelConnection", "platform:ModelEntry", "platform:ModelUsage" ],
@@ -8744,7 +8748,9 @@
       "path" : "/internal/panel/model-settings/impact/save-model",
       "fromOwner" : true,
       "failureCode" : "MODEL_SETTINGS_UNAVAILABLE",
-      "failureKey" : "panels.modelSettings.usageTitle"
+      "failureKey" : "panels.modelSettings.usageTitle",
+      "authErrors" : "preserve",
+      "nullable" : true
     }
   }, {
     "id" : "modelEntries.delete",
@@ -8774,18 +8780,20 @@
       "path" : "/internal/panel/model-settings/delete-model",
       "body" : "call",
       "response" : "ownerReceipt",
-      "forbidden" : "httpError"
+      "authErrors" : "preserve"
     },
     "record" : {
       "path" : "/internal/panel/model-settings/label",
       "failureCode" : "MODEL_SETTINGS_UNAVAILABLE",
-      "failureKey" : "panels.modelSettings.usageTitle"
+      "failureKey" : "panels.modelSettings.usageTitle",
+      "authErrors" : "preserve"
     },
     "impact" : {
       "path" : "/internal/panel/model-settings/impact/delete-model",
       "fromOwner" : true,
       "failureCode" : "MODEL_SETTINGS_UNAVAILABLE",
-      "failureKey" : "panels.modelSettings.usageTitle"
+      "failureKey" : "panels.modelSettings.usageTitle",
+      "authErrors" : "preserve"
     },
     "result" : {
       "objectTypes" : [ "platform:ModelConnection", "platform:ModelEntry", "platform:ModelUsage" ],
@@ -8888,7 +8896,7 @@
       "path" : "/internal/panel/model-settings/save-usage",
       "body" : "call",
       "response" : "ownerReceipt",
-      "forbidden" : "httpError"
+      "authErrors" : "preserve"
     },
     "result" : {
       "objectTypes" : [ "platform:ModelUsage", "platform:ModelConnection", "platform:ModelEntry" ],
@@ -8900,7 +8908,9 @@
       "path" : "/internal/panel/model-settings/impact/save-usage",
       "fromOwner" : true,
       "failureCode" : "MODEL_SETTINGS_UNAVAILABLE",
-      "failureKey" : "panels.modelSettings.usageTitle"
+      "failureKey" : "panels.modelSettings.usageTitle",
+      "authErrors" : "preserve",
+      "nullable" : true
     }
   } ],
   "locales" : {
