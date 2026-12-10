@@ -40,7 +40,7 @@ const layouts: readonly (NativeLayout & { renderer: string })[] = [
   },
   {
     renderer: "operations",
-    // Operations diagnosis is a conversation application: its own shell column lists its registered pages. The platform
+    // Quality diagnosis is a conversation application: its own shell column lists its registered pages. The platform
     // only knows where the application opens; readers with feedback alone still fall back to that page.
     home: platformRoutes.diagnosis?.path ?? "/ops/diagnosis",
     entryHome: platformRoutes.feedback.path,

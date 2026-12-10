@@ -9,7 +9,7 @@ status: Design and engineering implementation standard; page acceptance is track
 
 ## Product Design System & Implementation Standard
 
-Applies to Agent Platform, Ontology Service, Object Browser, Operations Diagnosis, Knowledge Governance, Dashboards,
+Applies to Agent Platform, Ontology Service, Object Browser, Quality Diagnosis, Knowledge Governance, Dashboards,
 Scheduled Tasks, System Settings and Permissions. [UI-MIGRATION.md](UI-MIGRATION.md) owns the complete route,
 component and acceptance inventory. This document does not assert that every existing page already complies.
 
@@ -197,7 +197,7 @@ Each application shows one frame in its area:
 
 | Application | Frame |
 |---|---|
-| Agent Platform, Operations Diagnosis, Knowledge Governance, App builder | Its own conversation column, then the conversation (§9) |
+| Agent Platform, Quality Diagnosis, Knowledge Governance, App builder | Its own conversation column, then the conversation (§9) |
 | Ontology Service (Ontology Manager), System Settings, Permissions | Its own menu in its column: its name at the top, its pages by group, its own entry at the foot; the page beside it under the page's header |
 | Object Browser, Dashboards, Scheduled Tasks | One page: header and page |
 
@@ -208,7 +208,7 @@ may open. Applications do not switch their pages with tabs: what used to be a pa
 column, and the former parent addresses forward to their first page.
 
 Each application whose agents run on the domain's models has a "Models" page at the foot of its column: the agent
-platform in its settings column, knowledge governance and operations diagnosis in their conversation columns, the
+platform in its settings column, knowledge governance and quality diagnosis in their conversation columns, the
 Ontology Manager at the foot of its menu. Which ontology service agent each one lists is declared once, by the agent's
 stable kind (`ontologyAgentModelPages` in the platform shell); the agents and their choices stay the data engine's. All
 of them use one page (`AgentModelsPage`): each agent follows the domain's default chat model until it is given one,
