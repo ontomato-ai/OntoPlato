@@ -32,6 +32,7 @@ export const platformOntologyEn = {
   "platformOntology.types.user": "User",
   "platformOntology.types.role": "Role",
   "platformOntology.types.permissionPolicy": "Permission policy",
+  "platformOntology.types.permissionAttribute": "User attribute",
   "platformOntology.types.orgUnit": "Organization unit",
   "platformOntology.types.orgMembership": "Organization membership",
   "platformOntology.types.orgPosition": "Organization position",

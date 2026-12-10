@@ -11,6 +11,7 @@ import {
   DELETE_ORG_GRANT,
   DELETE_ORG_POSITION,
   DELETE_ORG_UNIT,
+  DELETE_PERMISSION_ATTRIBUTE,
   DELETE_PERMISSION_POLICY,
   DELETE_ROLE,
   GRANT_MEMBER_ACCESS,
@@ -25,6 +26,7 @@ import {
   ORG_MEMBERSHIP,
   ORG_POSITION,
   ORG_UNIT,
+  PERMISSION_ATTRIBUTE,
   PERMISSION_POLICY,
   PREVIEW_POLICY_ENTRY_GRANT,
   PREVIEW_POLICY_ENTRY_REVOKE,
@@ -66,6 +68,7 @@ import {
   type DataQueryOperationHost as Host,
 } from "../product-panels/data-query-operations";
 import { readyPayload } from "../product-panels/registered-data-read";
+import { objectDecisionSchema, type Decision } from "../product-governance/authorization";
 import { readMemberAccessContext } from "./panel-reads";
 import { loadPolicyWorkbenchCatalog } from "./policy-catalog";
 import {
@@ -497,6 +500,21 @@ function roleRelationOperation<T extends Record<string, unknown>>(options: {
   };
 }
 
+/**
+ * Defining derived user attributes needs the management operation and the owner's own rule (a domain administrator
+ * or a member with full data access); the owner answers both in one decision, shared by every target.
+ */
+const permissionAttributeDefineAvailability: PanelOperationAvailability<Decision> = {
+  shared: {
+    reads: [{ call: { type: PERMISSION_ATTRIBUTE, name: "defineAccess", parameters: {} } }],
+    facts: ([result]) => objectDecisionSchema.parse(readyPayload(result!).payload),
+  },
+  refuse: ({ shared }) => shared.allowed ? undefined : { reason: shared.reason },
+};
+
+/** A derived attribute feeds row rules and the member pages that show it, so both re-read after it changes. */
+const PERMISSION_ATTRIBUTE_DEPENDENTS = [PERMISSION_ATTRIBUTE, PERMISSION_POLICY, USER];
+
 async function removeWithAffected(
   host: Host,
   path: string,
@@ -813,6 +831,57 @@ export const governanceServerOperations = [
         if (!(error instanceof HttpError) || error.status < 400 || error.status >= 500) throw error;
         return { kind: "refusal", code: error.code ?? "POLICY_GRANT_WRITE_REFUSED", message: error.message };
       }
+    },
+  },
+
+  // -------------------------------------------------------------------------
+  // platform:PermissionAttribute
+  // -------------------------------------------------------------------------
+  {
+    handlerRef: `${PERMISSION_ATTRIBUTE}.save`,
+    labelKey: "panels.governance.permissionAttribute.operations.save",
+    kind: "form.save",
+    binding: { kind: "PlatformObjectType", id: PERMISSION_ATTRIBUTE },
+    effect: "write",
+    batch: false,
+    targetType: PERMISSION_ATTRIBUTE,
+    targetSchema: saveTarget(PERMISSION_ATTRIBUTE),
+    inputSchema: saveInputSchema,
+    resultSchema: savedIdSchema,
+    draftInput: (input: Record<string, unknown>) => saveInputSchema.parse(input).values,
+    create: true,
+    availability: permissionAttributeDefineAvailability,
+    execute(host: Host, target: PanelOperationTarget, input: Record<string, unknown>): Promise<SinglePanelOperationOutcome> {
+      return save(host, "/panel/governance/permission-attributes/save", target, saveBody(target, input),
+        "PERMISSION_ATTRIBUTE_SAVE_FAILED", PERMISSION_ATTRIBUTE, PERMISSION_ATTRIBUTE_DEPENDENTS);
+    },
+  },
+  {
+    handlerRef: DELETE_PERMISSION_ATTRIBUTE,
+    labelKey: "panels.governance.permissionAttribute.operations.delete",
+    kind: "action",
+    binding: { kind: "PlatformOperation", id: DELETE_PERMISSION_ATTRIBUTE },
+    effect: "write",
+    batch: false,
+    targetType: PERMISSION_ATTRIBUTE,
+    targetSchema: objectTarget(PERMISSION_ATTRIBUTE),
+    inputSchema: emptyInputSchema,
+    resultSchema: emptyResultSchema,
+    targetInput: "attribute",
+    targetLabel: (host: Host, target: PanelRecordTarget) => governanceTargetLabel(host, target,
+      "/panel/governance/permission-attributes/record", "PERMISSION_ATTRIBUTE_UNAVAILABLE"),
+    done: (host, name) => tForLocale(host.locale, "panels.governance.permissionAttribute.deleted", { name }),
+    inspectImpact: simpleTargetImpact(
+      `${DELETE_PERMISSION_ATTRIBUTE}.inspect-impact`,
+      "panels.confirmation.deletePermissionAttributeImpact",
+      "/panel/governance/permission-attributes/record",
+      "PERMISSION_ATTRIBUTE_UNAVAILABLE",
+    ),
+    availability: permissionAttributeDefineAvailability,
+    async execute(host: Host, target: PanelOperationTarget): Promise<SinglePanelOperationOutcome> {
+      if (target.kind !== "object") throw new Error("Delete acts on a selected user attribute");
+      return removeWithAffected(host, "/panel/governance/permission-attributes/delete", target,
+        "PERMISSION_ATTRIBUTE_DELETE_FAILED", PERMISSION_ATTRIBUTE_DEPENDENTS);
     },
   },
 

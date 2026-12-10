@@ -10,6 +10,7 @@ import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
 import io.ontomato.dataengine.service.authorization.ManagementEndpoint;
 import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
 import io.ontomato.dataengine.service.sys.panel.OrganizationGovernancePanelSvc;
+import io.ontomato.dataengine.service.sys.panel.PermissionAttributeGovernancePanelSvc;
 import io.ontomato.dataengine.service.sys.panel.PermissionPolicyGovernancePanelSvc;
 import io.ontomato.dataengine.service.sys.panel.RoleGovernancePanelSvc;
 import io.ontomato.dataengine.service.sys.panel.UserGovernancePanelSvc;
@@ -31,7 +32,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Product-layer panel owner endpoints for the four governance pages:
- * Members ({@code platform:User}), Roles ({@code platform:Role}),
+ * Members ({@code platform:User}), User attributes ({@code platform:PermissionAttribute}), Roles ({@code platform:Role}),
  * Permission Policies ({@code platform:PermissionPolicy}), and Organization
  * ({@code platform:OrgUnit}, {@code platform:OrgMembership}, {@code platform:OrgPosition}, {@code platform:OrgGrant}).
  *
@@ -48,6 +49,7 @@ public class GovernancePanelController {
     private final RoleGovernancePanelSvc rolePanelSvc;
     private final PermissionPolicyGovernancePanelSvc policyPanelSvc;
     private final OrganizationGovernancePanelSvc orgPanelSvc;
+    private final PermissionAttributeGovernancePanelSvc attributePanelSvc;
     private final CapabilityDefinitions definitions;
 
     // -------------------------------------------------------------------------
@@ -141,6 +143,33 @@ public class GovernancePanelController {
                     curUser(),
                     copy(lang));
         });
+    }
+
+    // -------------------------------------------------------------------------
+    // platform:PermissionAttribute
+    // -------------------------------------------------------------------------
+    @ManagementEndpoint(UserController.Operations.ATTRIBUTES_READ)
+    @PostMapping("/permission-attributes/record")
+    public JSONObject permissionAttributeRecord(
+            @RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang,
+            @RequestBody(required = false) JSONObject body) {
+        return run(() -> attributePanelSvc.record(domainId(), safe(body).getString("id"), copy(lang)));
+    }
+
+    @ManagementEndpoint(UserController.Operations.ATTRIBUTES_DEFINE)
+    @PostMapping("/permission-attributes/save")
+    public JSONObject savePermissionAttribute(
+            @RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang,
+            @RequestBody(required = false) JSONObject body) {
+        return run(() -> attributePanelSvc.save(domainId(), curUser().getId(), unwrapSavePayload(body), copy(lang)));
+    }
+
+    @ManagementEndpoint(UserController.Operations.ATTRIBUTES_DEFINE)
+    @PostMapping("/permission-attributes/delete")
+    public JSONObject deletePermissionAttribute(
+            @RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang,
+            @RequestBody(required = false) JSONObject body) {
+        return run(() -> attributePanelSvc.delete(domainId(), curUser().getId(), safe(body).getString("id"), copy(lang)));
     }
 
     // -------------------------------------------------------------------------

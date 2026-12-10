@@ -79,6 +79,33 @@
         }
       },
       {
+        "id": "permissions-user-attributes",
+        "pageKey": "permissions-user-attributes",
+        "panelId": "builtin-product-governance-user-attributes",
+        "path": "/permissions/user-attributes",
+        "icon": "tags",
+        "names": {
+          "en": "User attributes",
+          "zh-CN": "用户属性",
+          "zh-TW": "使用者屬性",
+          "ja": "ユーザー属性",
+          "ar": "سمات المستخدم",
+          "fr": "Attributs utilisateur",
+          "de": "Benutzerattribute",
+          "it": "Attributi utente"
+        },
+        "descriptions": {
+          "en": "Define user attributes derived from an ontology class for permission rules",
+          "zh-CN": "定义从本体类派生、供权限规则引用的用户属性",
+          "zh-TW": "定義從本體類別衍生、供權限規則引用的使用者屬性",
+          "ja": "オントロジークラスから派生し、権限ルールで参照するユーザー属性を定義します",
+          "ar": "تعريف سمات مستخدم مشتقة من فئة أنطولوجيا لقواعد الصلاحيات",
+          "fr": "Définir des attributs utilisateur dérivés d'une classe d'ontologie pour les règles d'autorisation",
+          "de": "Aus einer Ontologieklasse abgeleitete Benutzerattribute für Berechtigungsregeln definieren",
+          "it": "Definisci attributi utente derivati da una classe dell'ontologia per le regole di autorizzazione"
+        }
+      },
+      {
         "id": "permissions-roles",
         "pageKey": "permissions-roles",
         "panelId": "builtin-product-governance-roles",
@@ -178,6 +205,7 @@
         "panelId": "builtin-product-governance-policy-detail",
         "path": "/permissions/policies/detail",
         "inputs": {
+          "userAttributesPath": { "literal": "/permissions/user-attributes" },
           "catalogPath": { "literal": "/permissions/policies" },
           "membersPath": { "literal": "/permissions/members" },
           "roleDetailPath": { "literal": "/permissions/roles/detail" }

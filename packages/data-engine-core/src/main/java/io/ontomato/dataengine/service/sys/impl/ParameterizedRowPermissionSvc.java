@@ -605,7 +605,7 @@ public class ParameterizedRowPermissionSvc {
     }
 
     @SuppressWarnings("unchecked")
-    private static List<Map<String, Object>> classDefinitions(Map<String, Object> jsonRule) {
+    static List<Map<String, Object>> classDefinitions(Map<String, Object> jsonRule) {
         Object classDefsValue = jsonRule.get("classDef");
         if (!(classDefsValue instanceof List<?> classDefs)) {
             throw new ServiceException("The current domain has no available data class metadata");
@@ -620,7 +620,7 @@ public class ParameterizedRowPermissionSvc {
 
     /** The attribute definitions of one class of a domain's ontology rule, by name; fails for an unknown class. */
     @SuppressWarnings("unchecked")
-    static Map<String, Map<String, Object>> classFields(Map<String, Object> jsonRule, String className) {
+    private static Map<String, Map<String, Object>> classFields(Map<String, Object> jsonRule, String className) {
         for (Map<String, Object> classDef : classDefinitions(jsonRule)) {
             if (!Objects.equals(className, classDef.get("className"))) continue;
             Object attrsValue = classDef.get("attrs");

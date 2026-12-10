@@ -41,6 +41,8 @@ export const TRIGGER = "platform:Trigger";
 export const DEFINITION = "platform:Definition";
 export const ROLE = "platform:Role";
 export const PERMISSION_POLICY = "platform:PermissionPolicy";
+/** A user attribute derived from an ontology class, keyed by its attribute name. */
+export const PERMISSION_ATTRIBUTE = "platform:PermissionAttribute";
 export const ORG_UNIT = "platform:OrgUnit";
 export const ORG_MEMBERSHIP = "platform:OrgMembership";
 export const ORG_POSITION = "platform:OrgPosition";
@@ -175,3 +177,4 @@ export const SET_ORG_MEMBERSHIP_LOCKED = "orgMemberships.setLocked";
 export const REMOVE_ORG_MEMBERSHIP = "orgMemberships.remove";
 export const DELETE_ORG_POSITION = "orgPositions.delete";
 export const DELETE_ORG_GRANT = "orgGrants.delete";
+export const DELETE_PERMISSION_ATTRIBUTE = "permissionAttributes.delete";

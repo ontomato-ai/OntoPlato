@@ -249,6 +249,7 @@ When the values already live in an ontology class (for example, an employee clas
 - `GET /user/getPermissionAttributeSources`: lists the domain's definitions (same view permission as the parameter catalog).
 - `POST /user/savePermissionAttributeSource`: creates a definition or replaces the one with the same name. Requires the "Define derived member permission attributes" management operation, and the caller must be a domain administrator or hold full data access: a definition reads the source class with full data access, so a narrower reader must not use it to read fields they cannot see.
 - `POST /user/deletePermissionAttributeSource` with body `{"attrName":"工号"}`: deletes a definition; same permission.
+- The "User attributes" page of permission management maintains the same definitions with the same checks; a refusal's reasons come in the language of the request, and the page shows each under its field.
 
 ```json
 {"attrName":"工号","className":"员工","matchField":"企业微信账号","accountField":"loginCode","valueField":"工号","match":"ignoreCase"}

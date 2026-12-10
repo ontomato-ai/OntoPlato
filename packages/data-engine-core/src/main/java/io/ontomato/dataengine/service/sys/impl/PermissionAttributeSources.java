@@ -1,11 +1,13 @@
 package io.ontomato.dataengine.service.sys.impl;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -16,6 +18,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import io.ontomato.dataengine.core.exception.ServiceException;
 import io.ontomato.dataengine.dao.sys.CSysPermissionAttrSource;
@@ -27,9 +30,12 @@ import io.ontomato.dataengine.dao.sys.SysUserPermissionAttrDao;
 import io.ontomato.dataengine.dataAdapter.DslRowLimit;
 import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.DslService;
+import io.ontomato.dataengine.service.FormFields;
 import io.ontomato.dataengine.service.sys.UserPermissionSvc;
 import io.ontomato.dataengine.service.sys.bean.PermissionAttributeSource;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
+import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
+import io.ontomato.dataengine.service.sys.panel.GovernancePanelRefusal;
 import io.ontomato.dataengine.util.SaTokenSession;
 import io.ontomato.dataengine.util.SystemUtils;
 
@@ -60,7 +66,7 @@ public class PermissionAttributeSources {
 
     private static final Set<String> STRING_TYPES = Set.of("varchar", "text");
     /** Account fields that identify one account: a shared value such as a display name would hand one person's values to another. */
-    static final List<String> UNIQUE_ACCOUNT_FIELDS = List.of("id", "loginCode");
+    public static final List<String> UNIQUE_ACCOUNT_FIELDS = List.of("id", "loginCode");
     /** Compare the match field with the account field as stored. */
     public static final String EXACT = "exact";
     /**
@@ -68,7 +74,7 @@ public class PermissionAttributeSources {
      * lowercases them) while the business class keeps the original spelling. Stored values are never changed.
      */
     public static final String IGNORE_CASE = "ignoreCase";
-    static final List<String> MATCH_MODES = List.of(EXACT, IGNORE_CASE);
+    public static final List<String> MATCH_MODES = List.of(EXACT, IGNORE_CASE);
 
     private final SysPermissionAttrSourceDao sourceDao;
     private final SysUserPermissionAttrDao storedDao;
@@ -98,15 +104,19 @@ public class PermissionAttributeSources {
                 + " are derived from an ontology class and cannot be stored on members");
     }
 
-    /** Creates the definition of a derived attribute, or replaces the one with the same name. */
-    public void save(PermissionAttributeSource source, String domainId, String actorId) {
+    /**
+     * Saves a definition. {@code creating} refuses a name already defined in the domain; otherwise the definition
+     * with the same name is replaced, or created when there is none. A refused definition carries its reasons by
+     * form field, in {@code copy}'s language.
+     */
+    public void save(PermissionAttributeSource source, boolean creating, String domainId, String actorId,
+            GovernancePanelCopy copy) {
         SystemUtils.assertParamNotEmpty(domainId, "domainId");
-        requireUnrestrictedReader(actorId, domainId);
-        SystemUtils.assertTrue(source != null, "A derived user attribute definition is required");
-        SysPermissionAttrSource row = validated(source, domainId);
+        requireDefiner(actorId, domainId, copy);
         try {
             transactions.executeWithoutResult(status -> {
-                requireNoStoredValues(row.getAttrName(), domainId);
+                requireValid(source, creating, domainId, copy);
+                SysPermissionAttrSource row = row(source, domainId);
                 SysPermissionAttrSource existing = row(row.getAttrName(), domainId);
                 if (existing == null) sourceDao.insert(row);
                 else sourceDao.update(existing.getId(), row);
@@ -116,11 +126,9 @@ public class PermissionAttributeSources {
         }
     }
 
-    public void delete(String attrName, String domainId, String actorId) {
-        requireUnrestrictedReader(actorId, domainId);
-        String name = UserSvcImpl.attributeName(attrName);
-        SysPermissionAttrSource existing = row(name, domainId);
-        SystemUtils.assertTrue(existing != null, "No derived user attribute named " + name);
+    public void delete(String attrName, String domainId, String actorId, GovernancePanelCopy copy) {
+        requireDefiner(actorId, domainId, copy);
+        SysPermissionAttrSource existing = require(attrName, domainId, copy);
         try {
             sourceDao.deleteById(existing.getId());
         } finally {
@@ -128,18 +136,103 @@ public class PermissionAttributeSources {
         }
     }
 
+    /** One definition of the domain; refused when the name is not defined there. */
+    public PermissionAttributeSource get(String attrName, String domainId, GovernancePanelCopy copy) {
+        return bean(require(attrName, domainId, copy));
+    }
+
+    /**
+     * Why the actor may not define or remove derived attributes, or null when they may: a definition reads any field
+     * of any class with full data access, so only a domain administrator or a member with full data access defines one.
+     */
+    public String definerRefusal(String actorId, String domainId, GovernancePanelCopy copy) {
+        UserPermissionSvc subject = permissions.getObject();
+        return subject.resolveRoles(actorId, domainId).administrator()
+                || subject.getDataPermission(actorId, domainId).isFullData() ? null : copy.get("attribute.error.definer");
+    }
+
+    /**
+     * The domain's classes in model order with their fields: what a definition may name. Saving checks a definition
+     * against this same reading of the model, so a form offers exactly what a save accepts.
+     */
+    public Map<String, SourceClass> sourceClasses(String domainId) {
+        Map<String, SourceClass> classes = new LinkedHashMap<>();
+        for (Map<String, Object> classDef : ParameterizedRowPermissionSvc.classDefinitions(adminService.getJSONRule(domainId))) {
+            String className = (String) classDef.get("className");
+            Map<String, SourceField> fields = new LinkedHashMap<>();
+            if (classDef.get("attrs") instanceof List<?> attrs) {
+                for (Object attr : attrs) {
+                    if (!(attr instanceof Map<?, ?> field) || !(field.get("name") instanceof String name)) continue;
+                    fields.put(name, new SourceField(name, label(field.get("showName"), name), String.valueOf(field.get("type"))));
+                }
+            }
+            classes.put(className, new SourceClass(className, label(classDef.get("showName"), className), fields));
+        }
+        return classes;
+    }
+
+    /** A class a definition may read from. */
+    public record SourceClass(String className, String label, Map<String, SourceField> fields) {
+        /** The fields a definition may match on or read: string fields. */
+        public List<SourceField> textFields() {
+            return fields.values().stream().filter(SourceField::text).toList();
+        }
+    }
+
+    public record SourceField(String name, String label, String type) {
+        public boolean text() {
+            return STRING_TYPES.contains(type);
+        }
+    }
+
+    /**
+     * Why a definition cannot be saved, by form field ({@code /attrName}, {@code /className}, {@code /matchField},
+     * {@code /accountField}, {@code /match}, {@code /valueField}), in {@code copy}'s language; empty when it can.
+     */
+    public List<ObjectNode> problems(PermissionAttributeSource source, boolean creating, String domainId,
+            GovernancePanelCopy copy) {
+        List<ObjectNode> problems = new ArrayList<>();
+        String name = trimmed(source.attrName());
+        if (name == null) {
+            problems.add(FormFields.error("/attrName", "required", copy.get("attribute.error.nameRequired")));
+        } else if (ParameterizedRowPermissionSvc.reservedCustomName(name)) {
+            problems.add(FormFields.error("/attrName", "reserved", copy.format("attribute.error.nameReserved", Map.of("name", name))));
+        } else if (creating && row(name, domainId) != null) {
+            problems.add(FormFields.error("/attrName", "duplicate", copy.format("attribute.error.nameDuplicate", Map.of("name", name))));
+        } else {
+            long members = storedValueMembers(name, domainId);
+            if (members > 0) problems.add(FormFields.error("/attrName", "stored_values",
+                    copy.format("attribute.error.storedValues", Map.of("count", members, "name", name))));
+        }
+        String className = trimmed(source.className());
+        SourceClass type = className == null ? null : sourceClasses(domainId).get(className);
+        if (className == null) {
+            problems.add(FormFields.error("/className", "required", copy.get("attribute.error.classRequired")));
+        } else if (type == null) {
+            problems.add(FormFields.error("/className", "invalid_option",
+                    copy.format("attribute.error.classNotFound", Map.of("className", className))));
+        }
+        textFieldProblem("/matchField", source.matchField(), type, copy).ifPresent(problems::add);
+        textFieldProblem("/valueField", source.valueField(), type, copy).ifPresent(problems::add);
+        if (!UNIQUE_ACCOUNT_FIELDS.contains(trimmed(source.accountField()))) {
+            problems.add(FormFields.error("/accountField", "invalid_option", copy.get("attribute.error.accountField")));
+        }
+        if (!MATCH_MODES.contains(match(source))) {
+            problems.add(FormFields.error("/match", "invalid_option", copy.get("attribute.error.match")));
+        }
+        return problems;
+    }
+
     /** Restores one stored definition of a domain configuration package, checked as a new definition would be. */
     public String restore(SysPermissionAttrSource row, String domainId) {
         SystemUtils.assertParamNotEmpty(row.getId(), "id");
         SystemUtils.assertTrue(domainId.equals(row.getDomainId()), "Invalid domain_id for derived attribute " + row.getId());
-        SysPermissionAttrSource checked = validated(bean(row), domainId);
-        SystemUtils.assertTrue(checked.getAttrName().equals(row.getAttrName()),
+        PermissionAttributeSource source = bean(row);
+        requireValid(source, true, domainId, GovernancePanelCopy.of("en"));
+        SystemUtils.assertTrue(row.getAttrName().equals(trimmed(row.getAttrName())),
                 "attr_name must be trimmed for derived attribute " + row.getId());
-        SystemUtils.assertTrue(row(checked.getAttrName(), domainId) == null,
-                "Duplicate derived attribute name: " + checked.getAttrName());
-        requireNoStoredValues(checked.getAttrName(), domainId);
         SystemUtils.assertTrue(sourceDao.getById(row.getId()) == null, "Derived attribute id already exists: " + row.getId());
-        row.setMatchMode(checked.getMatchMode());
+        row.setMatchMode(match(source));
         return sourceDao.insertStoredRow(row);
     }
 
@@ -233,44 +326,60 @@ public class PermissionAttributeSources {
         return JSONObject.of("problem", "", "answer", JSONObject.of("steps", JSONArray.of(step)));
     }
 
-    private SysPermissionAttrSource validated(PermissionAttributeSource source, String domainId) {
-        String name = UserSvcImpl.attributeName(source.attrName());
-        String className = required(source.className(), "className");
-        String matchField = required(source.matchField(), "matchField");
-        String valueField = required(source.valueField(), "valueField");
-        String accountField = required(source.accountField(), "accountField");
-        SystemUtils.assertTrue(UNIQUE_ACCOUNT_FIELDS.contains(accountField),
-                "accountField must identify one account: one of " + UNIQUE_ACCOUNT_FIELDS);
-        String match = source.match() == null || source.match().isBlank() ? EXACT : source.match().trim();
-        SystemUtils.assertTrue(MATCH_MODES.contains(match), "match must be one of " + MATCH_MODES);
-        Map<String, Map<String, Object>> fields =
-                ParameterizedRowPermissionSvc.classFields(adminService.getJSONRule(domainId), className);
-        requireStringField(fields, className, matchField);
-        requireStringField(fields, className, valueField);
-        return SysPermissionAttrSource.builder().domainId(domainId).attrName(name).className(className)
-                .matchField(matchField).accountField(accountField).valueField(valueField).matchMode(match).build();
+    private void requireValid(PermissionAttributeSource source, boolean creating, String domainId, GovernancePanelCopy copy) {
+        List<ObjectNode> problems = problems(source, creating, domainId, copy);
+        if (problems.isEmpty()) return;
+        throw new GovernancePanelRefusal("PERMISSION_ATTRIBUTE_INVALID", problems.stream()
+                .map(problem -> problem.path("message").asText()).collect(Collectors.joining("; ")), problems);
     }
 
-    private void requireUnrestrictedReader(String actorId, String domainId) {
-        UserPermissionSvc subject = permissions.getObject();
-        SystemUtils.assertTrue(subject.resolveRoles(actorId, domainId).administrator()
-                        || subject.getDataPermission(actorId, domainId).isFullData(),
-                "Only domain administrators or members with full data access can define derived user attributes");
+    private void requireDefiner(String actorId, String domainId, GovernancePanelCopy copy) {
+        String refusal = definerRefusal(actorId, domainId, copy);
+        if (refusal != null) throw new GovernancePanelRefusal("PERMISSION_ATTRIBUTE_DEFINER_REQUIRED", refusal);
     }
 
-    private static void requireStringField(Map<String, Map<String, Object>> fields, String className, String field) {
-        Map<String, Object> definition = fields.get(field);
-        SystemUtils.assertTrue(definition != null, "Field " + field + " does not exist in data class " + className);
-        String type = String.valueOf(definition.get("type"));
-        SystemUtils.assertTrue(STRING_TYPES.contains(type),
-                "Field " + className + "." + field + " must be a string (varchar/text) field, it is " + type);
+    private SysPermissionAttrSource require(String attrName, String domainId, GovernancePanelCopy copy) {
+        String name = trimmed(attrName);
+        SysPermissionAttrSource existing = name == null ? null : row(name, domainId);
+        if (existing == null) throw new GovernancePanelRefusal("PERMISSION_ATTRIBUTE_NOT_FOUND",
+                copy.format("attribute.error.notFound", Map.of("name", String.valueOf(name))));
+        return existing;
     }
 
-    private void requireNoStoredValues(String attrName, String domainId) {
-        long members = storedDao.queryList(CSysUserPermissionAttr.builder().domainIdEqual(domainId)
+    private Optional<ObjectNode> textFieldProblem(String pointer, String value, SourceClass type, GovernancePanelCopy copy) {
+        String field = trimmed(value);
+        if (field == null) return Optional.of(FormFields.error(pointer, "required", copy.get("attribute.error.fieldRequired")));
+        if (type == null) return Optional.empty();
+        SourceField definition = type.fields().get(field);
+        if (definition == null) return Optional.of(FormFields.error(pointer, "invalid_option",
+                copy.format("attribute.error.fieldNotFound", Map.of("field", field, "className", type.className()))));
+        if (!definition.text()) return Optional.of(FormFields.error(pointer, "invalid_option", copy.format(
+                "attribute.error.fieldNotText", Map.of("field", type.className() + "." + field, "type", definition.type()))));
+        return Optional.empty();
+    }
+
+    /** The row of a definition that {@link #problems} accepted. */
+    private static SysPermissionAttrSource row(PermissionAttributeSource source, String domainId) {
+        return SysPermissionAttrSource.builder().domainId(domainId).attrName(trimmed(source.attrName()))
+                .className(trimmed(source.className())).matchField(trimmed(source.matchField()))
+                .accountField(trimmed(source.accountField())).valueField(trimmed(source.valueField()))
+                .matchMode(match(source)).build();
+    }
+
+    /** The match mode, {@code exact} when omitted. */
+    private static String match(PermissionAttributeSource source) {
+        String match = trimmed(source.match());
+        return match == null ? EXACT : match;
+    }
+
+    private long storedValueMembers(String attrName, String domainId) {
+        return storedDao.queryList(CSysUserPermissionAttr.builder().domainIdEqual(domainId)
                 .attrNames(Set.of(attrName)).build()).stream().map(row -> row.getUserId()).distinct().count();
-        SystemUtils.assertTrue(members == 0, members + " members still store values under user attribute "
-                + attrName + "; clear them before deriving it from an ontology class");
+    }
+
+    private static String label(Object showName, String fallback) {
+        String label = showName instanceof String text ? trimmed(text) : null;
+        return label == null ? fallback : label;
     }
 
     private List<SysPermissionAttrSource> rows(String domainId) {
@@ -285,12 +394,6 @@ public class PermissionAttributeSources {
     private static PermissionAttributeSource bean(SysPermissionAttrSource row) {
         return new PermissionAttributeSource(row.getAttrName(), row.getClassName(), row.getMatchField(),
                 row.getAccountField(), row.getValueField(), row.getMatchMode());
-    }
-
-    private static String required(String value, String name) {
-        String trimmed = trimmed(value);
-        SystemUtils.assertTrue(trimmed != null, name + " must not be empty");
-        return trimmed;
     }
 
     private static String trimmed(String value) {

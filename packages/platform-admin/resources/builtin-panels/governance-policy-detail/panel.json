@@ -86,6 +86,14 @@
         },
         "external": true,
         "default": ""
+      },
+      "userAttributesPath": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "external": true,
+        "default": ""
       }
     },
     "members": {
@@ -228,6 +236,22 @@
         },
         "name": "Add objects picker",
         "description": "Searchable multi-select dialog of objects not yet granted in the effective policy form draft for the chosen object kind"
+      },
+      "userAttributeAccess": {
+        "id": "builtin-product-7c2f4a19-5d8b-4e36-9a12-310000000009",
+        "component": "ObjectForm",
+        "type": "platform:PermissionAttribute",
+        "data": {
+          "createForm": "createForm"
+        },
+        "operations": {
+          "save": "platform:PermissionAttribute.save"
+        },
+        "config": {
+          "actions": "none"
+        },
+        "name": "User attribute define access",
+        "description": "Not shown; its save operation's availability decides whether the row rule editor links to the user attributes page"
       }
     }
   },
@@ -367,7 +391,8 @@
         "detail.noUsageRoles": "No roles use this policy.",
         "detail.draftImpact": "+{added} new · {modified} changed · −{removed} removed · after saving affects {roles} roles {users} people",
         "detail.editBasic": "Edit name and description",
-        "detail.done": "Done"
+        "detail.done": "Done",
+        "detail.defineDerivedAttributes": "Define derived user attributes"
       },
       "zh-CN": {
         "panel.name": "权限策略",
@@ -503,7 +528,8 @@
         "detail.noUsageRoles": "没有角色使用这份策略。",
         "detail.draftImpact": "新增 {added} · 修改 {modified} · 移除 {removed} · 保存后影响 {roles} 个角色 {users} 人",
         "detail.editBasic": "编辑名称与描述",
-        "detail.done": "完成"
+        "detail.done": "完成",
+        "detail.defineDerivedAttributes": "定义派生属性"
       },
       "zh-TW": {
         "panel.name": "權限策略",
@@ -639,7 +665,8 @@
         "detail.noUsageRoles": "沒有角色使用這份策略。",
         "detail.draftImpact": "新增 {added} · 修改 {modified} · 移除 {removed} · 保存後影響 {roles} 個角色 {users} 人",
         "detail.editBasic": "編輯名稱與描述",
-        "detail.done": "完成"
+        "detail.done": "完成",
+        "detail.defineDerivedAttributes": "定義衍生屬性"
       },
       "ja": {
         "panel.name": "権限ポリシー",
@@ -775,7 +802,8 @@
         "detail.noUsageRoles": "No roles use this policy.",
         "detail.draftImpact": "+{added} new · {modified} changed · −{removed} removed · after saving affects {roles} roles {users} people",
         "detail.editBasic": "名前と説明を編集",
-        "detail.done": "完了"
+        "detail.done": "完了",
+        "detail.defineDerivedAttributes": "派生属性を定義"
       },
       "ar": {
         "panel.name": "سياسة الصلاحيات",
@@ -911,7 +939,8 @@
         "detail.noUsageRoles": "No roles use this policy.",
         "detail.draftImpact": "+{added} new · {modified} changed · −{removed} removed · after saving affects {roles} roles {users} people",
         "detail.editBasic": "تحرير الاسم والوصف",
-        "detail.done": "تم"
+        "detail.done": "تم",
+        "detail.defineDerivedAttributes": "تعريف السمات المشتقة"
       },
       "fr": {
         "panel.name": "Politique d'autorisation",
@@ -1047,7 +1076,8 @@
         "detail.noUsageRoles": "No roles use this policy.",
         "detail.draftImpact": "+{added} new · {modified} changed · −{removed} removed · after saving affects {roles} roles {users} people",
         "detail.editBasic": "Modifier le nom et la description",
-        "detail.done": "Terminé"
+        "detail.done": "Terminé",
+        "detail.defineDerivedAttributes": "Définir des attributs dérivés"
       },
       "de": {
         "panel.name": "Berechtigungsrichtlinie",
@@ -1183,7 +1213,8 @@
         "detail.noUsageRoles": "No roles use this policy.",
         "detail.draftImpact": "+{added} new · {modified} changed · −{removed} removed · after saving affects {roles} roles {users} people",
         "detail.editBasic": "Name und Beschreibung bearbeiten",
-        "detail.done": "Fertig"
+        "detail.done": "Fertig",
+        "detail.defineDerivedAttributes": "Abgeleitete Attribute definieren"
       },
       "it": {
         "panel.name": "Policy di autorizzazione",
@@ -1319,7 +1350,8 @@
         "detail.noUsageRoles": "No roles use this policy.",
         "detail.draftImpact": "+{added} new · {modified} changed · −{removed} removed · after saving affects {roles} roles {users} people",
         "detail.editBasic": "Modifica nome e descrizione",
-        "detail.done": "Fine"
+        "detail.done": "Fine",
+        "detail.defineDerivedAttributes": "Definisci attributi derivati"
       }
     }
   }
