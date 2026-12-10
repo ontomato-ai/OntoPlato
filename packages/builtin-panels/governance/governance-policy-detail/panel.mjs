@@ -208,6 +208,7 @@ await mountPanel({
         return {
           groupId: group.groupId,
           name: group.name,
+          description: typeof group.description === "string" && group.description.trim() ? group.description.trim() : "",
           operationCount: group.operationCount,
           operations: Array.isArray(group.operations) ? group.operations : [],
           supportsRead,

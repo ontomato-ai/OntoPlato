@@ -2,6 +2,7 @@ package io.ontomato.dataengine.service.authorization;
 
 import static io.ontomato.dataengine.service.authorization.AuthorizationTypes.*;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import io.ontomato.dataengine.bean.action.Action;
 import io.ontomato.dataengine.bean.action.ActionTarget;
 import io.ontomato.dataengine.bean.metricView.MetricView;
@@ -339,6 +340,7 @@ public class AuthorizationPolicies {
     public record ManagementGroupCatalogEntry(
             String groupId,
             String name,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String description,
             List<ManagementOperations.Access> levels,
             int operationCount,
             List<ManagementGroupOperation> operations) {}
@@ -391,17 +393,21 @@ public class AuthorizationPolicies {
 
     public List<ManagementGroupCatalogEntry> managementGroupCatalog(GovernancePanelCopy copy) {
         return operations.groups().stream()
-                .map(group -> new ManagementGroupCatalogEntry(
-                        group.groupId(),
-                        copy.getOrDefault("policy.opGroup." + group.groupId(), group.groupId()),
-                        group.levels(),
-                        group.operationCount(),
-                        group.operations().stream()
-                                .map(op -> new ManagementGroupOperation(
-                                        op.id(),
-                                        copy.getOrDefault("policy.op." + op.id(), op.name()),
-                                        op.access()))
-                                .toList()))
+                .map(group -> {
+                    String description = copy.getOrDefault("policy.opGroupDesc." + group.groupId(), "");
+                    return new ManagementGroupCatalogEntry(
+                            group.groupId(),
+                            copy.getOrDefault("policy.opGroup." + group.groupId(), group.groupId()),
+                            description.isBlank() ? null : description,
+                            group.levels(),
+                            group.operationCount(),
+                            group.operations().stream()
+                                    .map(op -> new ManagementGroupOperation(
+                                            op.id(),
+                                            copy.getOrDefault("policy.op." + op.id(), op.name()),
+                                            op.access()))
+                                    .toList());
+                })
                 .toList();
     }
 

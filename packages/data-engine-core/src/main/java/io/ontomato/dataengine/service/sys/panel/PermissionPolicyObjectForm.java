@@ -144,6 +144,11 @@ public class PermissionPolicyObjectForm {
         return copy.getOrDefault("policy.opGroup." + groupId, groupId);
     }
 
+    static String managementGroupDescription(String groupId, GovernancePanelCopy copy) {
+        String description = copy.getOrDefault("policy.opGroupDesc." + groupId, "");
+        return description == null || description.isBlank() ? null : description;
+    }
+
     static String managementGroupAccessLabel(
             ManagementOperations.Group group,
             ManagementOperations.Access access,
@@ -164,12 +169,17 @@ public class PermissionPolicyObjectForm {
                         "name", managementOperationLabel(op, copy),
                         "access", op.access().name()));
             }
-            catalog.add(JSONObject.of(
+            JSONObject entry = JSONObject.of(
                     "groupId", group.groupId(),
                     "name", managementGroupLabel(group.groupId(), copy),
                     "levels", group.levels().stream().map(Enum::name).toList(),
                     "operationCount", group.operationCount(),
-                    "operations", operations));
+                    "operations", operations);
+            String description = managementGroupDescription(group.groupId(), copy);
+            if (description != null) {
+                entry.put("description", description);
+            }
+            catalog.add(entry);
         }
         return catalog;
     }

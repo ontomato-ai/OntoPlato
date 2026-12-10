@@ -101,7 +101,7 @@ public final class ManagementOperations {
     }
 
     private static final List<String> GROUP_DISPLAY_ORDER = List.of(
-            "members", "roles", "authorization", "organization",
+            "members", "member-api-keys", "roles", "authorization", "organization",
             "ontology-model", "business-knowledge", "workflow", "trigger", "programs", "skills",
             "applications", "object-details",
             "episteme", "knowledge-governance",

@@ -35,6 +35,7 @@ import org.springframework.core.type.filter.AssignableTypeFilter;
 class ManagementOperationsLabelCatalogTest {
     private static final String OPERATION_KEY_PREFIX = "policy.op.";
     private static final String GROUP_KEY_PREFIX = "policy.opGroup.";
+    private static final String GROUP_DESC_KEY_PREFIX = "policy.opGroupDesc.";
     private static final AnnotationConfigApplicationContext CONTEXT = new AnnotationConfigApplicationContext();
     private static Set<String> publicOperationIds;
 
@@ -90,6 +91,13 @@ class ManagementOperationsLabelCatalogTest {
             assertEquals(group.operationCount(), entry.getIntValue("operationCount"), group.groupId());
             assertEquals(group.levels().stream().map(Enum::name).toList(), entry.getList("levels", String.class));
             assertEquals(groupLabel, options.getJSONObject(index).getString("label"), group.groupId());
+            String expectedDescription = labels.getProperty(GROUP_DESC_KEY_PREFIX + group.groupId());
+            if (expectedDescription != null) {
+                assertFalse(expectedDescription.isBlank(), "Blank group description: " + group.groupId());
+                assertEquals(expectedDescription, entry.getString("description"), group.groupId());
+            } else {
+                assertFalse(entry.containsKey("description"), "Unexpected description for group: " + group.groupId());
+            }
 
             var renderedOps = entry.getJSONArray("operations");
             assertEquals(group.operations().size(), renderedOps.size());
@@ -120,6 +128,13 @@ class ManagementOperationsLabelCatalogTest {
                 .collect(Collectors.toSet());
         var registeredGroups = operations.stream().map(ManagementOperations.Operation::group).collect(Collectors.toSet());
         assertEquals(registeredGroups, declaredGroups);
+
+        var declaredDescriptions = labels.stringPropertyNames().stream()
+                .filter(key -> key.startsWith(GROUP_DESC_KEY_PREFIX))
+                .map(key -> key.substring(GROUP_DESC_KEY_PREFIX.length()))
+                .collect(Collectors.toSet());
+        assertTrue(registeredGroups.containsAll(declaredDescriptions), "Unknown group in descriptions: " + declaredDescriptions);
+        assertEquals(Set.of("member-api-keys"), declaredDescriptions);
     }
 
     @Test

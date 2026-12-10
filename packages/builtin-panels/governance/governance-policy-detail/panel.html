@@ -301,6 +301,13 @@
     color: var(--sdk-text-color-secondary);
   }
 
+  .policy-op-identity {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
   .policy-op-name {
     min-width: 0;
     overflow: hidden;
@@ -308,6 +315,12 @@
     white-space: nowrap;
     font-weight: 500;
     color: var(--sdk-text-color-primary);
+  }
+
+  .policy-op-desc {
+    font-size: var(--text-xs, 12px);
+    line-height: 1.4;
+    color: var(--sdk-text-color-secondary);
   }
 
   .policy-op-count-btn {
@@ -904,7 +917,14 @@
                     :data-op-group-row="group.groupId"
                   >
                     <div class="policy-op-row" role="row">
-                      <span class="policy-op-name" :title="group.name">{{ group.name }}</span>
+                      <div class="policy-op-identity">
+                        <span class="policy-op-name" :title="group.name">{{ group.name }}</span>
+                        <span
+                          v-if="group.description"
+                          class="policy-op-desc"
+                          :data-op-group-desc="group.groupId"
+                        >{{ group.description }}</span>
+                      </div>
                       <span>
                         <button
                           type="button"

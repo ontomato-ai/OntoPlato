@@ -363,6 +363,49 @@ class LegacyAuthorizationUpgradeTest {
         }
     }
 
+    @Test
+    void v419PermissionMappingsNeverLandInMemberApiKeysAndMembersConversionMatchesPreSplit() throws Exception {
+        try (var context = new AnnotationConfigApplicationContext();
+             var rulesStream = LegacyAuthorizationUpgrade.class.getResourceAsStream("/authorization/v419-permission-mappings.json")) {
+            var scanner = new ClassPathBeanDefinitionScanner(context, false);
+            scanner.addIncludeFilter(new AssignableTypeFilter(ManagementOperations.Contributor.class));
+            scanner.scan("io.ontomato.dataengine");
+            context.registerBean(ObjectMapper.class, () -> new ObjectMapper());
+            context.registerBean(ManagementRequestAccess.class, () -> mock(ManagementRequestAccess.class));
+            context.registerBean(AuthorizationService.class, () -> mock(AuthorizationService.class));
+            context.register(ManagementOperations.class);
+            context.refresh();
+
+            var splitCatalog = context.getBean(ManagementOperations.class);
+            var preSplitCatalog = new ManagementOperations(List.of(() -> splitCatalog.list().stream()
+                    .map(op -> "member-api-keys".equals(op.group())
+                            ? new ManagementOperations.Operation(op.id(), op.name(), op.access(), "members")
+                            : op)
+                    .toList()));
+
+            var rules = new ObjectMapper().readTree(rulesStream);
+            var mappedOps = new java.util.ArrayList<String>();
+            for (var rule : rules) {
+                var target = rule.get("target");
+                if (!"MANAGEMENT".equals(target.get("kind").asText())) continue;
+                String opId = target.get("key").asText();
+                var op = splitCatalog.require(opId);
+                assertNotEquals("member-api-keys", op.group(),
+                        "v4.1.9 mappings must never automatically grant member-api-keys: " + opId);
+                assertFalse(opId.startsWith("members."),
+                        "Adding a members.* management operation to v4.1.9 mappings requires reviewing the member-api-keys split: " + opId);
+                mappedOps.add(opId);
+            }
+
+            var preSplitConverted = preSplitCatalog.convertLegacyOperations(mappedOps);
+            var splitConverted = splitCatalog.convertLegacyOperations(mappedOps);
+            assertEquals(preSplitConverted, splitConverted,
+                    "Splitting member-api-keys out of members must not change v4.1.9 upgrade conversion");
+            assertFalse(splitConverted.grants().containsKey("member-api-keys"));
+            assertFalse(splitConverted.grants().containsKey("members"));
+        }
+    }
+
     private static TransactionTemplate immediateTransaction() {
         var transactions = mock(TransactionTemplate.class);
         doAnswer(call -> {
