@@ -268,6 +268,7 @@ describe("governance-policies & governance-policy-detail built-in panel contract
     expect(detailDesc.manifest.state.catalogPath).toMatchObject({ external: true, default: "" });
     expect(detailDesc.manifest.state.membersPath).toMatchObject({ external: true, default: "" });
     expect(detailDesc.manifest.state.roleDetailPath).toMatchObject({ external: true, default: "" });
+    expect(detailDesc.manifest.state.userAttributesPath).toMatchObject({ external: true, default: "" });
     expect(detailRecipes).toContain("catalogPath");
     expect(detailRecipes).toContain("/managementOperationIds");
 
@@ -329,7 +330,7 @@ describe("governance-policies & governance-policy-detail built-in panel contract
 
       expect(panels.has("builtin-product-governance-policies")).toBe(true);
       expect(panels.has("builtin-product-governance-policy-detail")).toBe(true);
-      expect(projections.size).toBe(10);
+      expect(projections.size).toBe(11);
 
       const listProjection = projections.get("builtin-product-7c2f4a19-5d8b-4e36-9a12-300000000001");
       expect(listProjection?.componentId).toBe("@ontomato/sdk:ObjectList");

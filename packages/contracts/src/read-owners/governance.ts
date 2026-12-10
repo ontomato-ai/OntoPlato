@@ -1,6 +1,6 @@
 import { sdkGenericPanelReadResultShapes as sdkResults } from "../panel-operations";
 import {
-  ADD_ORG_UNIT_MEMBER, ADD_ROLE_MEMBERS, ADD_ROLE_POLICIES, ADD_USER_MEMBER, DELETE_ORG_GRANT,
+  ADD_ORG_UNIT_MEMBER, ADD_ROLE_MEMBERS, DELETE_PERMISSION_ATTRIBUTE, PERMISSION_ATTRIBUTE, ADD_ROLE_POLICIES, ADD_USER_MEMBER, DELETE_ORG_GRANT,
   DELETE_ORG_POSITION, DELETE_ORG_UNIT, DELETE_PERMISSION_POLICY, DELETE_ROLE,
   GRANT_MEMBER_ACCESS, GRANT_POLICY_ENTRIES, INSPECT_MEMBER_ACCESS, INSPECT_POLICY_ACCESS,
   ISSUE_USER_API_KEY_BATCH, LIST_PENDING_POLICY_GRANTS, LIST_PENDING_POLICY_GRANTS_SUMMARY, ORG_GRANT,
@@ -64,6 +64,12 @@ export const governanceTypes: Readonly<Record<string, OwnerObjectDeclaration>> =
       REVOKE_USER_API_KEY, ISSUE_USER_API_KEY_BATCH,
       READ_MEMBER_ACCESS_CONTEXT, INSPECT_MEMBER_ACCESS, GRANT_MEMBER_ACCESS,
     ],
+  },
+  // Derived user attributes of the domain; the attribute name is the primary key and never changes.
+  [PERMISSION_ATTRIBUTE]: {
+    ...describeType("permissionAttribute"),
+    reads: { ...governancePageQuery, ...modelReads },
+    operations: [`${PERMISSION_ATTRIBUTE}.save`, DELETE_PERMISSION_ATTRIBUTE],
   },
   [ROLE]: {
     ...describeType("role", "governance"),
