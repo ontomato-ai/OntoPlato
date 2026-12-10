@@ -196,12 +196,12 @@ public class PermissionAttributeSources {
         if (name == null) {
             problems.add(FormFields.error("/attrName", "required", copy.get("attribute.error.nameRequired")));
         } else if (ParameterizedRowPermissionSvc.reservedCustomName(name)) {
-            problems.add(FormFields.error("/attrName", "reserved", copy.format("attribute.error.nameReserved", Map.of("name", name))));
+            problems.add(FormFields.error("/attrName", "invalid_format", copy.format("attribute.error.nameReserved", Map.of("name", name))));
         } else if (creating && row(name, domainId) != null) {
-            problems.add(FormFields.error("/attrName", "duplicate", copy.format("attribute.error.nameDuplicate", Map.of("name", name))));
+            problems.add(FormFields.error("/attrName", "already_exists", copy.format("attribute.error.nameDuplicate", Map.of("name", name))));
         } else {
             long members = storedValueMembers(name, domainId);
-            if (members > 0) problems.add(FormFields.error("/attrName", "stored_values",
+            if (members > 0) problems.add(FormFields.error("/attrName", "already_exists",
                     copy.format("attribute.error.storedValues", Map.of("count", members, "name", name))));
         }
         String className = trimmed(source.className());
@@ -214,7 +214,8 @@ public class PermissionAttributeSources {
         }
         textFieldProblem("/matchField", source.matchField(), type, copy).ifPresent(problems::add);
         textFieldProblem("/valueField", source.valueField(), type, copy).ifPresent(problems::add);
-        if (!UNIQUE_ACCOUNT_FIELDS.contains(trimmed(source.accountField()))) {
+        String accountField = trimmed(source.accountField());
+        if (accountField == null || !UNIQUE_ACCOUNT_FIELDS.contains(accountField)) {
             problems.add(FormFields.error("/accountField", "invalid_option", copy.get("attribute.error.accountField")));
         }
         if (!MATCH_MODES.contains(match(source))) {

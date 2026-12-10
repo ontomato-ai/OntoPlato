@@ -63,14 +63,18 @@ public class PermissionAttributeGovernancePanelSvc {
     }
 
     public JSONObject createForm(String domainId, String actorId, JSONObject draft, GovernancePanelCopy copy) {
-        JSONObject defaults = JSONObject.of("accountField", "loginCode", "match", PermissionAttributeSources.EXACT);
-        return describeForm(domainId, actorId, defaults, true, draft, copy);
+        return describeForm(domainId, actorId, createDefaults(), true, draft, copy);
+    }
+
+    /** What a new attribute starts from, in the form and in its save: a save carries only the fields the user touched. */
+    private static JSONObject createDefaults() {
+        return JSONObject.of("accountField", "loginCode", "match", PermissionAttributeSources.EXACT);
     }
 
     /** Saves the form values; an existing attribute keeps its name, which is its primary key. */
     public JSONObject save(String domainId, String actorId, JSONObject request, GovernancePanelCopy copy) {
         String id = nonBlank(request.getString("id"));
-        JSONObject saved = id == null ? new JSONObject() : values(sources.get(id, domainId, copy));
+        JSONObject saved = id == null ? createDefaults() : values(sources.get(id, domainId, copy));
         JSONObject values = applyDraftOrSubmitted(saved, request, stringList(request.get("submittedFields")));
         if (id != null) values.put("attrName", id);
         sources.save(source(values), id == null, domainId, actorId, copy);
