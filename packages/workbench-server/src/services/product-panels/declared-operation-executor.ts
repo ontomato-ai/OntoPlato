@@ -41,6 +41,7 @@ function normalizeInput(input: RuntimeJsonObject, fields: readonly string[]) {
 function declaredAvailability(operation: BoundOperation): PanelOperationAvailability | undefined {
   const { availability, objectType: type, id } = operation;
   if (!availability) return;
+  if (availability.kind === "owner") return operation.calls!.availability![availability.plan];
   const name = availability.read;
   if (availability.kind === "conclusions") {
     const conclusion = z.discriminatedUnion("available", [
@@ -279,18 +280,18 @@ function fieldDescription(operation: BoundOperation, locale?: string): RuntimeJs
 
 export function declaredServerOperation(declaration: DeclaredOperation, owner: OperationOwner, specialReads: Record<string, SpecialRead>): PanelServerOperation {
   const operation: BoundOperation = { ...declaration, text: owner.text, calls: owner.calls };
-  const inputValidator = objectValidator(operation.inputSchema);
+  const inputValidator = owner.inputSchemas?.[operation.id] ?? objectValidator(operation.inputSchema);
   const inputSchema = operation.trimInput
     ? runtimeJsonObjectSchema.transform(input => normalizeInput(input, operation.trimInput!)).pipe(inputValidator)
     : inputValidator;
   const selectedTarget = z.object({
     kind: z.literal("object"), objectType: z.literal(operation.objectType),
-    primaryKey: operation.fixedForm ? z.literal(operation.fixedForm.primaryKey) : z.string().min(1),
+    primaryKey: operation.fixedForm ? z.literal(operation.fixedForm.primaryKey) : identity,
   }).strict();
   const base = {
     handlerRef: operation.id, labelKey: operation.labelKey, declared: operation,
     targetType: operation.objectType, secretFields: operation.secretFields, inputSchema,
-    binding: operation.kind === "form.save"
+    binding: operation.kind === "form.save" && operation.formBinding !== "operation"
       ? { kind: "PlatformObjectType" as const, id: operation.objectType }
       : { kind: "PlatformOperation" as const, id: operation.id },
     availability: declaredAvailability(operation),
