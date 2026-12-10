@@ -180,6 +180,9 @@ POST /authorization/policies/pending:list	login-or-service-token	service-token-a
 POST /authorization/policies/pending:resolve	login-or-service-token	service-token-and-user
 POST /authorization/policies/registered-targets/check	login-or-service-token	domain-operation:authorization.policies.read
 POST /businessConfig/checkSandboxPermission	login-or-service-token	handler-owned
+POST /businessConfig/panel/saveDataAdapter	login-or-service-token	handler-owned
+POST /businessConfig/panel/saveDataAdapterRouting	login-or-service-token	handler-owned
+POST /businessConfig/panel/testDataAdapter	login-or-service-token	handler-owned
 POST /businessConfig/pauseVectorRebuild	login-or-service-token	handler-owned
 POST /businessConfig/rebuildVectors	login-or-service-token	handler-owned
 POST /businessConfig/saveDslCookerTimeout	login-or-service-token	handler-owned

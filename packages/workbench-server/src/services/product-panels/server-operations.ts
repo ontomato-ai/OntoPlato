@@ -18,7 +18,6 @@ import type { AssistantSkillView } from "../assistant/skills";
 import type { AssistantOwner } from "../assistant/store";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import type { OntologyElementRef } from "@ontomato/contracts/product-panels";
-import { dataAdaptersServerOperations } from "../admin/data-adapters-panel";
 import { modelSettingsServerOperations } from "../admin/model-settings-panel";
 import { externalMcpOperationOwner } from "../mcp/external-mcp-panel";
 import { feedbackExportOwner } from "../admin/feedback-export-operation";
@@ -267,7 +266,6 @@ const specialWrites = new Map([["deletePublishedApplication", deletePublishedApp
 
 const registrations: readonly PanelServerOperation[] = [
   ...agentDefinitionOperations,
-  ...dataAdaptersServerOperations,
   ...modelSettingsServerOperations,
   ...m5ServerOperations,
   ...agentSessionServerOperations,

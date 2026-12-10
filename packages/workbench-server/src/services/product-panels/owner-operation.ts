@@ -5,9 +5,10 @@ import type {
   PanelRecordTarget, PanelWriteServerOperation, SinglePanelOperationOutcome,
 } from "./server-operations";
 import type { RuntimeJsonObject, RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
-import type { PanelOperationDeclaration } from "@ontomato/contracts/panel-operations";
+import type { PanelOperationDeclaration, PanelReadOperationSectionDeclaration } from "@ontomato/contracts/panel-operations";
 import type { HttpError } from "../../utils/errors";
 import type { z } from "zod";
+import type { OwnerAuthErrorPolicy } from "./data-query-operations";
 
 /** Select an identity (or identities) from the target, submitted input or owner receipt. */
 export interface AffectedIdentity {
@@ -16,14 +17,16 @@ export interface AffectedIdentity {
   optional?: boolean;
 }
 
-export type OwnerReadRequest = { path: string } & (
+export type OwnerReadRequest = { path: string; authErrors?: OwnerAuthErrorPolicy } & (
   | { httpErrors?: "ownerRead"; failureCode: string; failureKey: string }
   | { httpErrors: "ownerCode"; failureCode?: never; failureKey?: never }
 );
 
 type MissingOwnerObject = { code: string; reasonKey: string };
 
-type ImpactFailure = { failureCode?: string; failureKey?: string; failureStatus?: number; ownerRefusalCode?: boolean };
+type ImpactFailure = {
+  failureCode?: string; failureKey?: string; failureStatus?: number; ownerRefusalCode?: boolean; authErrors?: OwnerAuthErrorPolicy;
+};
 
 export interface DeclaredOperation extends PanelOperationDeclaration {
   objectType: string;
@@ -32,6 +35,7 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
   call?: { name: string; refusalCode?: string; refusal?: string; response?: "ownerReceipt" };
   targetKey?: { format: "uuid" } | { const: string } | { maxLength: number };
   targetLabelCall?: string;
+  targetLabelKey?: string;
   targetErrorKey?: string;
   trimInput?: readonly string[];
   formErrorKeys?: { draft: string; existing: string };
@@ -40,6 +44,8 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
   inputForm?: { read: string; scope: "shared" | "target" };
   localInputSchema?: RuntimeJsonObject;
   resultSchema: RuntimeJsonObject;
+  resultSections?: readonly (Pick<PanelReadOperationSectionDeclaration, "id" | "kind"> & { labelKey: string })[];
+  readTarget?: "optionalObject" | "optionalFormTarget";
   create?: boolean;
   formTarget?: "draft";
   /** Additional checks on a form call during intent preparation, outside its published input description. */
@@ -97,7 +103,9 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
     failureKey?: string;
     refusalCode?: string;
     intentHeader?: "Idempotency-Key";
-    response?: "ownerReceipt";
+    response?: "ownerReceipt" | "readResult";
+    httpErrors?: "ownerCode";
+    authErrors?: OwnerAuthErrorPolicy;
     /** Localized refusal for a fully received 4xx body that cannot be read as an owner refusal. */
     unreadableRefusal?: { code: string; messageKey: string };
   };
