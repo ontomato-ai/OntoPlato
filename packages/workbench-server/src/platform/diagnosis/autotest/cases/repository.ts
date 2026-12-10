@@ -14,6 +14,8 @@ import { randomUUID } from "node:crypto";
 import { createLogger } from "../../../../logging/logger";
 import { autotestConfig } from "../config";
 
+export class InvalidCaseSetImport extends Error {}
+
 const logger = createLogger("autotest:cases");
 
 function caseSetsDir(): string {
@@ -82,13 +84,19 @@ export function listCaseSets(domainId: string): CaseSetListItem[] {
 
 export function getCaseSet(id: string, domainId: string): CaseSet | null {
   const fp = caseSetPath(id);
-  if (!fs.existsSync(fp)) return null;
+  let contents: string;
   try {
-    const cs = JSON.parse(fs.readFileSync(fp, "utf-8")) as CaseSet;
-    return belongsTo(cs, domainId) ? cs : null;
-  } catch {
-    return null;
+    contents = fs.readFileSync(fp, "utf-8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
   }
+  const cs = JSON.parse(contents) as CaseSet;
+  if (!belongsTo(cs, domainId)) return null;
+  if (cs.id !== id || typeof cs.name !== "string" || !Array.isArray(cs.cases)) {
+    throw new Error("Invalid stored test case set");
+  }
+  return cs;
 }
 
 export function saveCaseSet(cs: CaseSet): void {
@@ -289,7 +297,7 @@ export function parseCsvRows(content: string): string[][] {
   }
 
   if (inQuotes) {
-    throw new Error("Invalid CSV: unterminated quoted field");
+    throw new InvalidCaseSetImport("Invalid CSV: unterminated quoted field");
   }
   if (field.length > 0 || row.length > 0) {
     row.push(field);
@@ -302,14 +310,14 @@ export function parseCsvRows(content: string): string[][] {
 export function parseCaseSetCsv(content: string): Record<string, string>[] {
   const rows = parseCsvRows(content);
   if (rows.length < 2) {
-    throw new Error("CSV must include a header row and at least one case row");
+    throw new InvalidCaseSetImport("CSV must include a header row and at least one case row");
   }
   const headerKeys = rows[0]!.map((cell) => {
     const normalized = cell.trim().toLowerCase().replace(/[\s_-]+/g, "");
     return CSV_HEADER_MAP[normalized] ?? null;
   });
   if (!headerKeys.includes("question")) {
-    throw new Error("CSV header must include a 'question' column");
+    throw new InvalidCaseSetImport("CSV header must include a 'question' column");
   }
 
   const parsed: Record<string, string>[] = [];
@@ -339,7 +347,7 @@ export function parseCaseSetImportPayload(
 ): unknown {
   const cleaned = content.replace(/^\uFEFF/, "").trim();
   if (!cleaned) {
-    throw new Error("Import content is empty");
+    throw new InvalidCaseSetImport("Import content is empty");
   }
   const effectiveFormat = format === "auto"
     ? (cleaned.startsWith("[") || cleaned.startsWith("{") ? "json" : "csv")
@@ -350,7 +358,7 @@ export function parseCaseSetImportPayload(
       return JSON.parse(cleaned);
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
-      throw new Error(`Invalid JSON: ${detail}`, { cause: error });
+      throw new InvalidCaseSetImport(`Invalid JSON: ${detail}`, { cause: error });
     }
   }
   return parseCaseSetCsv(cleaned);
@@ -390,11 +398,11 @@ export function importCaseSet(
   ) {
     rawCases = (payload as Record<string, unknown>).cases as unknown[];
   } else {
-    throw new Error("Payload must be an array of cases or an object with a cases array");
+    throw new InvalidCaseSetImport("Payload must be an array of cases or an object with a cases array");
   }
 
   if (rawCases.length > MAX_IMPORT_CASES) {
-    throw new Error(`Too many cases (${rawCases.length}). Maximum is ${MAX_IMPORT_CASES}.`);
+    throw new InvalidCaseSetImport(`Too many cases (${rawCases.length}). Maximum is ${MAX_IMPORT_CASES}.`);
   }
 
   const cases: TestCase[] = [];
@@ -440,7 +448,7 @@ export function importCaseSet(
   }
 
   if (cases.length === 0) {
-    throw new Error("No valid cases found in payload");
+    throw new InvalidCaseSetImport("No valid cases found in payload");
   }
 
   const now = new Date().toISOString();

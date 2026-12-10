@@ -18,7 +18,6 @@ import type { AssistantSkillView } from "../assistant/skills";
 import type { AssistantOwner } from "../assistant/store";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import type { OntologyElementRef } from "@ontomato/contracts/product-panels";
-import { modelSettingsServerOperations } from "../admin/model-settings-panel";
 import { externalMcpOperationOwner } from "../mcp/external-mcp-panel";
 import { feedbackExportOwner } from "../admin/feedback-export-operation";
 import { agentDefinitionOperationOwner } from "../assistant/definition-operation-owner";
@@ -31,7 +30,8 @@ import { declaredServerOperation } from "./declared-operation-executor";
 import { operationTextFor, type BoundOperation, type OperationOwner } from "./owner-operation";
 import { governanceCompositeReads } from "../governance/composite-operation-reads";
 import { governanceCompositeWrites } from "../governance/object-permission-reads";
-import { opsDiagnosisServerOperations } from "../ops-diagnosis/panel-operations";
+import { diagnosisOperationOwner } from "../ops-diagnosis/panel-operations";
+import { caseSetOperationOwner } from "../ops-diagnosis/case-sets-panel";
 import { builderProjectOperationOwner } from "../app-builder/project-operations";
 import { dashboardOperationOwner } from "../dashboard/panel-operations";
 import { skillOperationOwner } from "../skills/panel-operation-owner";
@@ -265,6 +265,8 @@ const operationOwners: OperationOwner[] = [
   productCatalogOperationOwner,
   objectDetailOperationOwner,
   feedbackExportOwner,
+  diagnosisOperationOwner,
+  caseSetOperationOwner,
   externalMcpOperationOwner,
   skillOperationOwner,
 ];
@@ -272,9 +274,7 @@ const operationOwners: OperationOwner[] = [
 const specialWrites = new Map([["deletePublishedApplication", deletePublishedApplicationOperation]]);
 
 const registrations: readonly PanelServerOperation[] = [
-  ...modelSettingsServerOperations,
   ...operationOwners.flatMap(owner => owner.operations.map(operation => declaredServerOperation(operation, owner, governanceCompositeReads, specialWrites))),
-  ...opsDiagnosisServerOperations,
 ];
 const jsonSchema = (schema: z.ZodTypeAny) => cachedZodToJsonSchema(schema, { effectStrategy: "input" });
 const runtimeJsonSchema = (schema: z.ZodTypeAny) => cachedZodToRuntimeJsonSchema(schema, { effectStrategy: "input" });

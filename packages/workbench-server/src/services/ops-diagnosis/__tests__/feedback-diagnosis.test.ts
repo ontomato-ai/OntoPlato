@@ -57,7 +57,9 @@ beforeEach(() => {
   mocks.selectFeedbackRows.mockResolvedValue({
     rows: [{ id: feedbackId, threadId: ratedSessionId, runId: ratedRunId, turnKey: `turn.${ratedSessionId}.1` }],
   });
-  mocks.createPanelAgentSession.mockResolvedValue({ kind: "success", data: { sessionId: diagnosisSessionId } });
+  mocks.createPanelAgentSession.mockResolvedValue({
+    kind: "success", data: { sessionId: diagnosisSessionId },
+  });
   mocks.sendSessionMessage.mockResolvedValue({ kind: "success", data: {} });
   vi.spyOn(assistantStore, "opsDiagnosis").mockResolvedValue(doctor);
 });
@@ -85,6 +87,19 @@ it("diagnoses the rated run of the feedback record in a new session of the domai
     kind: "success", data: { sessionId: diagnosisSessionId },
     created: { objectType: AGENT_SESSION, primaryKey: diagnosisSessionId },
   });
+});
+
+it.each([
+  ["en", "Feedback record not found"],
+  ["zh-CN", "未找到该反馈记录"],
+])("refuses a missing feedback record in %s before starting diagnosis", async (locale, message) => {
+  const host = { ...makeHost(), locale };
+  mocks.selectFeedbackRows.mockResolvedValue({ rows: [] });
+  await expect(diagnose().execute(host, target, {}, "intent-missing-feedback")).resolves.toEqual({
+    kind: "refusal", code: "NOT_FOUND", message,
+  });
+  expect(mocks.resolveDiagnosisEvidence).not.toHaveBeenCalled();
+  expect(mocks.createPanelAgentSession).not.toHaveBeenCalled();
 });
 
 it("creates the session and sends its first turn under separate keys that a repeated intent keeps", async () => {
