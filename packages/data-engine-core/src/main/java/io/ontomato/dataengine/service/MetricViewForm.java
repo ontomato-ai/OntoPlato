@@ -8,11 +8,12 @@ import io.ontomato.dataengine.bean.function.Parameter;
 import io.ontomato.dataengine.bean.metricView.MetricView;
 import io.ontomato.dataengine.bean.metricView.MetricViewBinding;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.Audience;
+import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.FirstPublicationOption;
+import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.FirstPublicationOptions;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.ObjectPolicyCandidate;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.Selection;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Supplier;
 
 /** The owner's form description for a MetricView, including its embedded Function and its bindings. */
 public final class MetricViewForm {
@@ -39,7 +40,7 @@ public final class MetricViewForm {
       String readOnlyReason,
       String lang,
       LangService langService) {
-    return describe(values, errors, readOnlyReason, false, false, List.of(), lang, langService);
+    return describe(values, errors, readOnlyReason, false, false, null, lang, langService);
   }
 
   /**
@@ -52,7 +53,7 @@ public final class MetricViewForm {
       String readOnlyReason,
       boolean statusRefreshOnChange,
       boolean needsPublicationAccess,
-      List<ObjectPolicyCandidate> policyCandidates,
+      FirstPublicationOptions publicationOptions,
       String lang,
       LangService langService) {
     JSONObject function = object(values, "function");
@@ -72,34 +73,8 @@ public final class MetricViewForm {
             readOnlyReason,
             null,
             statusRefreshOnChange));
-    if (needsPublicationAccess) {
-      List<ObjectPolicyCandidate> candidates = policyCandidates == null ? List.of() : policyCandidates;
-      JSONObject access = object(values, "publicationAccess");
-      String accessKind = access == null ? null : access.getString("kind");
-      fields.add(
-          PanelFormFields.field(
-              "/publicationAccess/kind",
-              text(langService, lang, "PanelForm.publicationAccess"),
-              PanelFormFields.select(publicationAccessKindOptions(candidates, lang, langService)),
-              JSONObject.of("type", "string", "enum", JSONArray.of("domain", "policy")),
-              true,
-              readOnlyReason != null,
-              readOnlyReason,
-              text(langService, lang, "PanelForm.publicationAccess.help"),
-              true));
-      if ("policy".equals(accessKind)) {
-        fields.add(
-            PanelFormFields.field(
-                "/publicationAccess/policyId",
-                text(langService, lang, "PanelForm.publicationAccess.policyId"),
-                PanelFormFields.select(policySelectOptions(candidates)),
-                JSONObject.of("type", "string", "minLength", 1),
-                true,
-                readOnlyReason != null,
-                readOnlyReason,
-                candidates.isEmpty() ? text(langService, lang, "PanelForm.publicationAccess.noPolicies") : null,
-                false));
-      }
+    if (needsPublicationAccess && publicationOptions != null) {
+      addPublicationAccessFields(fields, values, publicationOptions, readOnlyReason, true);
     }
     fields.add(
         PanelFormFields.field(
@@ -216,14 +191,14 @@ public final class MetricViewForm {
 
   /** The field errors of an incoming draft, empty when the owner accepts it; nothing is saved. */
   public static List<ObjectNode> fieldErrors(JSONObject values) {
-    return fieldErrors(values, false, List.of(), null, null);
+    return fieldErrors(values, false, null, null, null);
   }
 
   /** The field errors of an incoming draft, including first-publication access scope checks when publishing for the first time. */
   public static List<ObjectNode> fieldErrors(
       JSONObject values,
       boolean needsPublicationAccess,
-      List<ObjectPolicyCandidate> policyCandidates,
+      FirstPublicationOptions publicationOptions,
       String lang,
       LangService langService) {
     PanelFormErrors errors = new PanelFormErrors();
@@ -234,8 +209,8 @@ public final class MetricViewForm {
     else if (!(status instanceof String statusText)) errors.invalidObject("/status", "expected a string");
     else if (!STATUSES.contains(statusText))
       errors.invalidOption("/status", "expected PENDING_REVIEW, PUBLISHED or UNUSED");
-    if (needsPublicationAccess) {
-      validatePublicationAccess(values.get("publicationAccess"), () -> policyCandidates, lang, langService)
+    if (needsPublicationAccess && publicationOptions != null) {
+      validatePublicationAccess(values.get("publicationAccess"), publicationOptions, lang, langService)
           .recordError(errors);
     }
     errors.stringArray(values, "matchQuestions", "/matchQuestions");
@@ -328,6 +303,57 @@ public final class MetricViewForm {
       if (!valid()) throw new OwnerFieldRefusal(refusalCode, errorField, errorCode, errorMessage);
       return selection;
     }
+
+    public List<ObjectNode> errors() {
+      if (valid()) return List.of();
+      PanelFormErrors list = new PanelFormErrors();
+      recordError(list);
+      return list.list();
+    }
+  }
+
+  static void addPublicationAccessFields(
+      JSONArray fields,
+      JSONObject values,
+      FirstPublicationOptions publicationOptions,
+      String readOnlyReason,
+      boolean required) {
+    List<ObjectPolicyCandidate> candidates = publicationOptions.policies();
+    JSONObject access = object(values, "publicationAccess");
+    if (access == null) {
+      access = JSONObject.of("kind", publicationOptions.defaultKind().name());
+      values.put("publicationAccess", access);
+    }
+    String accessKind = access.getString("kind");
+    JSONArray allowedKinds = new JSONArray();
+    for (FirstPublicationOption opt : publicationOptions.options()) {
+      allowedKinds.add(opt.kind().name());
+    }
+    JSONObject kindField = PanelFormFields.field(
+        "/publicationAccess/kind",
+        publicationOptions.fieldLabel(),
+        PanelFormFields.select(publicationAccessKindOptions(publicationOptions)),
+        JSONObject.of("type", "string", "enum", allowedKinds),
+        required,
+        readOnlyReason != null,
+        readOnlyReason,
+        publicationOptions.fieldHelp(),
+        publicationOptions.canSelectPolicy());
+    kindField.put("defaultValue", publicationOptions.defaultKind().name());
+    fields.add(kindField);
+    if (publicationOptions.canSelectPolicy() && "policy".equals(accessKind)) {
+      fields.add(
+          PanelFormFields.field(
+              "/publicationAccess/policyId",
+              publicationOptions.policyFieldLabel(),
+              PanelFormFields.select(policySelectOptions(candidates)),
+              JSONObject.of("type", "string", "minLength", 1),
+              required,
+              readOnlyReason != null,
+              readOnlyReason,
+              candidates.isEmpty() ? publicationOptions.noPoliciesHelp() : null,
+              false));
+    }
   }
 
   /**
@@ -336,17 +362,11 @@ public final class MetricViewForm {
    */
   public static PublicationAccessValidation validatePublicationAccess(
       Object raw,
-      Supplier<List<ObjectPolicyCandidate>> policyCandidatesSupplier,
+      FirstPublicationOptions publicationOptions,
       String lang,
       LangService langService) {
     if (raw == null) {
-      return new PublicationAccessValidation(
-          null,
-          "FIRST_PUBLICATION_AUDIENCE_REQUIRED",
-          "/publicationAccess/kind",
-          "required",
-          message(langService, lang, "PanelForm.publicationAccess.required",
-              "Choose an access scope for first publication"));
+      return new PublicationAccessValidation(Selection.SELF, null, null, null, null);
     }
     if (!(raw instanceof Map<?, ?> access)) {
       return new PublicationAccessValidation(
@@ -355,7 +375,7 @@ public final class MetricViewForm {
           "/publicationAccess/kind",
           "invalid_option",
           message(langService, lang, "PanelForm.publicationAccess.invalidKind",
-              "Access scope must be domain or policy"));
+              "Access scope must be self, domain, or policy"));
     }
     Object rawKind = access.get("kind");
     if (!(rawKind instanceof String kind) || kind.isBlank()) {
@@ -367,6 +387,9 @@ public final class MetricViewForm {
           message(langService, lang, "PanelForm.publicationAccess.required",
               "Choose an access scope for first publication"));
     }
+    if ("self".equals(kind)) {
+      return new PublicationAccessValidation(Selection.SELF, null, null, null, null);
+    }
     if ("domain".equals(kind)) {
       return new PublicationAccessValidation(new Selection(Audience.domain, null), null, null, null, null);
     }
@@ -377,7 +400,16 @@ public final class MetricViewForm {
           "/publicationAccess/kind",
           "invalid_option",
           message(langService, lang, "PanelForm.publicationAccess.invalidKind",
-              "Access scope must be domain or policy"));
+              "Access scope must be self, domain, or policy"));
+    }
+    if (publicationOptions == null || !publicationOptions.canSelectPolicy()) {
+      return new PublicationAccessValidation(
+          null,
+          "FIRST_PUBLICATION_POLICY_FORBIDDEN",
+          "/publicationAccess/kind",
+          "invalid_option",
+          message(langService, lang, "PanelForm.publicationAccess.policyForbidden",
+              "Only users with permission policy change access may publish directly to a specific policy"));
     }
     Object rawPolicy = access.get("policyId");
     String policyId = rawPolicy instanceof String s ? s.trim() : null;
@@ -390,9 +422,8 @@ public final class MetricViewForm {
           message(langService, lang, "PanelForm.publicationAccess.policyRequired",
               "Select an object policy"));
     }
-    List<ObjectPolicyCandidate> candidates =
-        policyCandidatesSupplier == null ? List.of() : policyCandidatesSupplier.get();
-    if (candidates == null || candidates.stream().noneMatch(candidate -> policyId.equals(candidate.id()))) {
+    List<ObjectPolicyCandidate> candidates = publicationOptions.policies();
+    if (candidates.stream().noneMatch(candidate -> policyId.equals(candidate.id()))) {
       return new PublicationAccessValidation(
           null,
           "FIRST_PUBLICATION_POLICY_INVALID",
@@ -404,17 +435,16 @@ public final class MetricViewForm {
     return new PublicationAccessValidation(new Selection(Audience.policy, policyId), null, null, null, null);
   }
 
-  private static JSONArray publicationAccessKindOptions(
-      List<ObjectPolicyCandidate> policyCandidates, String lang, LangService langService) {
+  private static JSONArray publicationAccessKindOptions(FirstPublicationOptions publicationOptions) {
     JSONArray options = new JSONArray();
-    options.add(PanelFormFields.option("domain", text(langService, lang, "PanelForm.publicationAccess.domain")));
-    boolean noPolicies = policyCandidates.isEmpty();
-    options.add(PanelFormFields.option(
-        "policy",
-        text(langService, lang, "PanelForm.publicationAccess.policy"),
-        null,
-        noPolicies,
-        noPolicies ? text(langService, lang, "PanelForm.publicationAccess.noPolicies") : null));
+    for (FirstPublicationOption opt : publicationOptions.options()) {
+      options.add(PanelFormFields.option(
+          opt.kind().name(),
+          opt.label(),
+          opt.description(),
+          opt.disabled(),
+          opt.disabledReason()));
+    }
     return options;
   }
 

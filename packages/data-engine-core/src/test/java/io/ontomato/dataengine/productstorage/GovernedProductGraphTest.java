@@ -5,17 +5,21 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import com.alibaba.fastjson2.JSONObject;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.ontomato.dataengine.applications.ApplicationCatalog;
 import io.ontomato.dataengine.applications.ApplicationCatalog.ProductGraphCandidate;
 import io.ontomato.dataengine.controller.ActionController;
 import io.ontomato.dataengine.controller.AuthorizationPolicyGovernanceController;
 import io.ontomato.dataengine.controller.AuthorizationPolicyGovernanceController.ProductGraphAuthorization;
+import io.ontomato.dataengine.controller.AuthorizationPolicyGovernanceController.ProductGraphGrant;
 import io.ontomato.dataengine.controller.OntologyModelPanelReads;
 import io.ontomato.dataengine.service.OntologyQueryService;
 import io.ontomato.dataengine.service.QueryAccessService;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.*;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -79,6 +83,38 @@ class GovernedProductGraphTest {
         assertEquals(Map.of("approve", "Approve"), facts.actions());
         assertTrue(facts.metrics().isEmpty());
         verifyNoInteractions(metrics);
+    }
+
+    @Test
+    void graphSerializesAuthorizationWithTheStorageContractFieldNames() {
+        var grant = new ProductGraphGrant("policy", AuthorizationTypes.Kind.ENTRY, "app/home",
+                AuthorizationTypes.Verb.ENTER, "Enter");
+        var policy = new AuthorizationTypes.PolicyRef("role", "policy", AuthorizationTypes.PolicyKind.OBJECT);
+        var entry = new ApplicationCatalog.VisibleEntry("app/home", "app", Map.of("en", "Home"), "home");
+        var authorization = new ProductGraphAuthorization(List.of(policy), "domain-policy",
+                Map.of("policy", "Policy"), Map.of("role", "Role"), Map.of("PANEL", Set.of("shared")),
+                "Domain", List.of(entry), List.of(grant));
+        var facts = new GovernedProductGraph.Facts(List.of(), List.of(), List.of(), List.of(), authorization,
+                Map.of(), Map.of(), Map.of());
+        JsonNode json = new ObjectMapper().valueToTree(facts);
+        assertEquals(Set.of("panels", "projections", "objectDetailMappings", "applications",
+                "authorization", "objectTypes", "actions", "metrics"), fields(json));
+        var auth = json.path("authorization");
+        assertEquals(Set.of("rolePolicies", "domainPolicyId", "policyNames", "roleNames", "domainSharedByKind",
+                "domainWideLabel", "entries", "policyGrants"), fields(auth));
+        assertEquals(Set.of("id", "applicationId", "names", "pageKey"), fields(auth.at("/entries/0")));
+        assertEquals(Set.of("roleId", "policyId", "kind"), fields(auth.at("/rolePolicies/0")));
+        assertEquals(Set.of("policyId", "targetKind", "targetKey", "verb", "levelLabel"),
+                fields(auth.at("/policyGrants/0")));
+        assertEquals("ENTRY", auth.at("/policyGrants/0/targetKind").asText());
+        assertEquals("ENTER", auth.at("/policyGrants/0/verb").asText());
+        assertEquals("shared", auth.at("/domainSharedByKind/PANEL/0").asText());
+    }
+
+    private static Set<String> fields(JsonNode node) {
+        var fields = new HashSet<String>();
+        node.fieldNames().forEachRemaining(fields::add);
+        return fields;
     }
 
     private static GovernedProductStore.GraphRow row(Kind kind, String id, String owner, Reference... references) {

@@ -161,6 +161,7 @@ describe("migrateProductObjectsToJavaStorage", () => {
     expect(dropQuery?.sql).toContain('"domain_components"');
     expect(dropQuery?.sql).toContain('"builtin_product_panels"');
     expect(dropQuery?.sql).toContain('"builtin_product_projections"');
+    expect(dropQuery?.sql).toContain('"product_publication_outbox"');
     const markerQuery = queries.find(q => q.sql.includes('INSERT INTO "schema_migrations"'));
     expect(markerQuery?.params?.[0]).toBe(PRODUCT_STORAGE_MIGRATION_VERSION);
     expect(release).toHaveBeenCalledTimes(1);
@@ -180,6 +181,14 @@ describe("migrateProductObjectsToJavaStorage", () => {
           revision: 3,
           created_at: createdAt,
           updated_at: updatedAt,
+        }, {
+          domain_id: "dom-1",
+          id: "builtin-product-stray-panel",
+          owner_id: "user-1",
+          definition: validPanelDefinition(),
+          revision: 1,
+          created_at: createdAt,
+          updated_at: updatedAt,
         }],
         product_projections: [{
           domain_id: "dom-1",
@@ -193,6 +202,14 @@ describe("migrateProductObjectsToJavaStorage", () => {
         domain_components: [{
           domain_id: "dom-1",
           id: "domain-component:comp-1",
+          owner_id: "user-1",
+          definition: validComponentDefinition(),
+          revision: 1,
+          created_at: createdAt,
+          updated_at: updatedAt,
+        }, {
+          domain_id: "dom-1",
+          id: "builtin-product-stray-comp",
           owner_id: "user-1",
           definition: validComponentDefinition(),
           revision: 1,
@@ -226,6 +243,7 @@ describe("migrateProductObjectsToJavaStorage", () => {
       countsByKind: { PANEL: 1, PROJECTION: 1, COMPONENT: 1, OBJECT_DETAIL: 1 },
       inserted: 4,
       skippedExisting: 0,
+      skippedBuiltinPrefixCount: 2,
       corruptedItems: [],
     });
     expect(migrateBatch).toHaveBeenCalledTimes(1);

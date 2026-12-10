@@ -291,7 +291,7 @@ public class DomainConfigImportService {
     private record GrantDiff(long removedGrants, long removedWorkflowGrants, long removedProductGrants,
             long preservedGrants, long restoredGrants, List<AffectedAsset> workflowMetrics, List<AffectedAsset> productFunctions) {}
     public record GrantImpact(long removedGrants, long removedWorkflowGrants, long removedProductGrants,
-            List<AffectedAsset> workflowMetrics, List<AffectedAsset> productFunctions, long removedPendingGrants,
+            List<AffectedAsset> workflowMetrics, List<AffectedAsset> productFunctions,
             long preservedGrants, long restoredGrants, List<SkippedGrant> skippedGrants) {}
     public record ImportResult(Map<String, Integer> counts, Map<String, List<IdMapping>> idMap, GrantImpact authorizationChanges) {}
 
@@ -575,7 +575,7 @@ public class DomainConfigImportService {
         String domain = actor.getDomainId();
         String lockMode = dryRun ? "ROW EXCLUSIVE" : "SHARE ROW EXCLUSIVE";
         jdbc.execute("LOCK TABLE " + TABLES.stream().map(DomainDataTable::sql).collect(Collectors.joining(", "))
-                + ", pending_policy_grant IN " + lockMode + " MODE");
+                + " IN " + lockMode + " MODE");
         if (!jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM sys_domain WHERE id = ?)", Boolean.class, domain))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "TARGET_NOT_FOUND");
         if (!jdbc.queryForObject(SCOPE + "SELECT " + tablesJson(false) + " = ?::jsonb", Boolean.class,
@@ -585,7 +585,6 @@ public class DomainConfigImportService {
         requireNoScheduleReferences(request.expectedTables());
 
         String previousGrants = dryRun ? null : jdbc.queryForObject(OBJECT_ROWS, String.class, domain);
-        long previousPending = dryRun ? 0L : pendingCount(domain);
         var ids = mapIds(bundle, domain);
         var memberIds = restoreMembers(bundle, actor);
         remapRows(bundle, domain, ids, memberIds);
@@ -599,16 +598,12 @@ public class DomainConfigImportService {
 
         GrantDiff diff = JSON.parseObject(jdbc.queryForObject(GRANT_IMPACT_SQL, String.class, domain, previousGrants), GrantDiff.class);
         var impact = new GrantImpact(diff.removedGrants(), diff.removedWorkflowGrants(), diff.removedProductGrants(),
-                diff.workflowMetrics(), diff.productFunctions(), previousPending - pendingCount(domain),
+                diff.workflowMetrics(), diff.productFunctions(),
                 diff.preservedGrants(), diff.restoredGrants(), skipped);
         Map<String, List<IdMapping>> report = new LinkedHashMap<>();
         ids.forEach((table, pairs) -> report.put(table.key(), pairs.entrySet().stream()
                 .map(entry -> new IdMapping(entry.getKey(), entry.getValue())).toList()));
         return new ImportResult(counts, report, impact);
-    }
-
-    private long pendingCount(String domain) {
-        return jdbc.queryForObject("SELECT count(*) FROM pending_policy_grant WHERE domain_id = ?", Long.class, domain);
     }
 
     private void requireNoScheduleReferences(JsonNode snapshot) {

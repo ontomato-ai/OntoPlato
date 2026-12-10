@@ -63,10 +63,6 @@ export const WORKBENCH_DOMAIN_TABLES: readonly WorkbenchDomainTableSpec[] = [
     table: "product_bound_entry_panel_dependencies",
     deleteSql: (t) => `DELETE FROM ${t("product_bound_entry_panel_dependencies")} WHERE domain_id=$1`,
   },
-  {
-    table: "product_publication_outbox",
-    deleteSql: (t) => `DELETE FROM ${t("product_publication_outbox")} WHERE domain_id=$1`,
-  },
   { table: "panel_operation_intents", deleteSql: (t) => `DELETE FROM ${t("panel_operation_intents")} WHERE domain_id=$1` },
   {
     table: "panel_operation_settings",

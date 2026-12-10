@@ -26,6 +26,11 @@ import { config } from "../../config/application";
 import { createProductPanelReadAdapter, createProductProjectionReadAdapter } from "../../services/product-panels/catalog-reads";
 import { readCurrentProjection } from "../../services/product-panels/current";
 import { mountEntryDependencyOwner } from "../../__tests__/fixtures/entry-dependency-owner";
+import { createFakeJavaProductStorage } from "../../__tests__/fixtures/java-product-storage";
+import {
+  readBuiltinProductsRegistry, resetBuiltinProductsRegistry, setBuiltinProductsRegistry,
+} from "../../infrastructure/builtin-product-registry";
+import type { BuiltinProductPanelInput, BuiltinProductProjectionInput } from "@ontomato/contracts/product-panels";
 import { operationHost } from "../../services/product-panels/operation-host";
 
 
@@ -52,6 +57,7 @@ if (!database) throw new Error("Set RUNTIME_TEST_DATABASE_URL to a disposable Po
 const owner = { domainId: "domain", userId: "viewer" };
 const viewer = { token: "viewer-session" };
 const previousQueryUrl = config.dataQuery.baseUrl;
+const fakeStorage = createFakeJavaProductStorage();
 let server: Server;
 let root: string;
 let base: string;
@@ -84,55 +90,71 @@ beforeAll(async () => {
   await ensureProductPanelsSchema(state.pool);
   await ensureDomainComponentsSchema(state.pool);
   await ensurePanelOperationsSchema(state.pool);
+  fakeStorage.clear();
   for (const [id, name, ownerId] of [["one", "Alpha directory", "viewer"], ["two", "Beta directory", "author"], ["hidden", "Hidden directory", "author"]]) {
-    await state.pool.query(`INSERT INTO "${state.schema}".product_panels (domain_id,id,owner_id,definition)
-      VALUES ($1,$2,$3,$4)`, [owner.domainId, id, ownerId, {
+    fakeStorage.seed({
+      domainId: owner.domainId,
+      kind: "PANEL",
+      id,
+      ownerId,
+      definition: {
         name, content, manifest, description: "", visibility: "private", ...(id !== "hidden" && { template: true }),
-      }]);
+      },
+    });
   }
 
-  await state.pool.query(`INSERT INTO "${state.schema}".product_panels (domain_id,id,owner_id,definition)
-    VALUES ($1,'catalogue-panel',$2,$3)`, [owner.domainId, owner.userId, {
-    name: "Aardvark catalogue host", description: "", visibility: "domain",
-    content: { ...content, html: '<div id="app"><projection slot="list"></projection></div>' },
-    manifest: {
-      ...manifest,
-      state: { application: { type: { kind: "object", objectType: APPLICATION },
-        deepLink: false, external: false, personal: false, default: null } },
-      members: { list: { target: { projectionId: "catalogue-data" }, inputs: { application: { state: "application" } } } },
+  fakeStorage.seed({
+    domainId: owner.domainId,
+    kind: "PANEL",
+    id: "catalogue-panel",
+    ownerId: owner.userId,
+    definition: {
+      name: "Aardvark catalogue host", description: "", visibility: "domain",
+      content: { ...content, html: '<div id="app"><projection slot="list"></projection></div>' },
+      manifest: {
+        ...manifest,
+        state: { application: { type: { kind: "object", objectType: APPLICATION },
+          deepLink: false, external: false, personal: false, default: null } },
+        members: { list: { target: { projectionId: "catalogue-data" }, inputs: { application: { state: "application" } } } },
+      },
     },
-  }]);
-  await state.pool.query(`INSERT INTO "${state.schema}".product_projections (domain_id,id,owner_id,definition)
-    VALUES ($1,'catalogue-data',$2,$3)`, [owner.domainId, owner.userId, {
-    name: "Catalogue data", description: "", visibility: "domain", componentId: "@ontomato/sdk:PanelData",
-    inputs: {
-      application: { kind: "object", objectType: APPLICATION },
-      panel: { kind: "object", objectType: PRODUCT_PANEL },
-      projection: { kind: "object", objectType: PRODUCT_PROJECTION },
-      cursor: { kind: "scalar", type: "string" },
-      section: { kind: "scalar", type: "string" },
-      values: { kind: "json" },
-      changedField: { kind: "scalar", type: "string" },
+  });
+  fakeStorage.seed({
+    domainId: owner.domainId,
+    kind: "PROJECTION",
+    id: "catalogue-data",
+    ownerId: owner.userId,
+    definition: {
+      name: "Catalogue data", description: "", visibility: "domain", componentId: "@ontomato/sdk:PanelData",
+      inputs: {
+        application: { kind: "object", objectType: APPLICATION },
+        panel: { kind: "object", objectType: PRODUCT_PANEL },
+        projection: { kind: "object", objectType: PRODUCT_PROJECTION },
+        cursor: { kind: "scalar", type: "string" },
+        section: { kind: "scalar", type: "string" },
+        values: { kind: "json" },
+        changedField: { kind: "scalar", type: "string" },
+      },
+      operations: { save: { operation: { kind: "PlatformOperation", id: `${APPLICATION}.save` }, target: { input: "application" } } },
+      outputs: {}, config: { drawing: { color: "blue", width: 400 } },
+      data: {
+        listing: { source: { type: { kind: "PlatformObjectType", id: PRODUCT_PANEL } }, read: "query",
+          params: { search: { literal: "directory" }, sort: { literal: "name" }, size: { literal: 1 } } },
+        templates: { source: { type: { kind: "PlatformObjectType", id: PRODUCT_PANEL } }, read: "query",
+          params: { sort: { literal: "name" }, size: { literal: 1 }, cursor: { input: "cursor" } } },
+        panelPermissions: { source: { object: { input: "panel" } }, read: "objectPermissions", params: {} },
+        projectionPermissions: { source: { object: { input: "projection" } }, read: "objectPermissions", params: {} },
+        apps: { source: { type: { kind: "PlatformObjectType", id: APPLICATION } }, read: "query",
+          params: { search: { literal: "App" }, scope: { literal: "visible" }, size: { literal: 4 } } },
+        appRecord: { source: { object: { literal: { className: APPLICATION, primaryKey: applicationId } } }, read: "record", params: {} },
+        appEntries: { source: { object: { literal: { className: APPLICATION, primaryKey: applicationId } } }, read: "entries", params: {} },
+        appCopy: { source: { object: { input: "application" } }, read: "form",
+          params: { section: { literal: "entry" }, entryId: { literal: "__copy__" }, values: { input: "values" }, changedField: { input: "changedField" } } },
+        appForm: { source: { object: { input: "application" } }, read: "form",
+          params: { section: { input: "section" }, values: { input: "values" }, changedField: { input: "changedField" } } },
+      },
     },
-    operations: { save: { operation: { kind: "PlatformOperation", id: `${APPLICATION}.save` }, target: { input: "application" } } },
-    outputs: {}, config: { drawing: { color: "blue", width: 400 } },
-    data: {
-      listing: { source: { type: { kind: "PlatformObjectType", id: PRODUCT_PANEL } }, read: "query",
-        params: { search: { literal: "directory" }, sort: { literal: "name" }, size: { literal: 1 } } },
-      templates: { source: { type: { kind: "PlatformObjectType", id: PRODUCT_PANEL } }, read: "query",
-        params: { sort: { literal: "name" }, size: { literal: 1 }, cursor: { input: "cursor" } } },
-      panelPermissions: { source: { object: { input: "panel" } }, read: "objectPermissions", params: {} },
-      projectionPermissions: { source: { object: { input: "projection" } }, read: "objectPermissions", params: {} },
-      apps: { source: { type: { kind: "PlatformObjectType", id: APPLICATION } }, read: "query",
-        params: { search: { literal: "App" }, scope: { literal: "visible" }, size: { literal: 4 } } },
-      appRecord: { source: { object: { literal: { className: APPLICATION, primaryKey: applicationId } } }, read: "record", params: {} },
-      appEntries: { source: { object: { literal: { className: APPLICATION, primaryKey: applicationId } } }, read: "entries", params: {} },
-      appCopy: { source: { object: { input: "application" } }, read: "form",
-        params: { section: { literal: "entry" }, entryId: { literal: "__copy__" }, values: { input: "values" }, changedField: { input: "changedField" } } },
-      appForm: { source: { object: { input: "application" } }, read: "form",
-        params: { section: { input: "section" }, values: { input: "values" }, changedField: { input: "changedField" } } },
-    },
-  }]);
+  });
 
   root = await mkdtemp(join(tmpdir(), "m2-catalogue-"));
   await writeBundledAppSdkFixture(root);
@@ -140,6 +162,7 @@ beforeAll(async () => {
   const { productPanelsRouter, panelOperationsRouter } = await import("../routes/product-panels");
   const app = express();
   app.use(express.json());
+  fakeStorage.mount(app, { prefix: "/java", token: "governance" });
   mountEntryDependencyOwner(app, { prefix: "/java", token: "governance", entries: domain => domain === null || domain === owner.domainId
     ? [
       ...entryValues.panelUses.map(use => ({
@@ -305,6 +328,10 @@ beforeAll(async () => {
       grantRestrictions: {},
       publishedActions: [],
       workflowStepActions: [],
+      canManage: true,
+      manageRefusal: null,
+      grantsByPolicy: {},
+      restrictionsByPolicy: {},
     });
   });
   app.post("/java/platform/applications/catalogue/form", (req, res) => {
@@ -458,11 +485,16 @@ it("dispatches catalogue query through the real panel HTTP path to PostgreSQL", 
 
 it("reports an unreadable panel beside healthy results without losing its stored references", async () => {
   const id = "legacy-directory";
-  await state.pool!.query(`INSERT INTO "${state.schema}".product_panels (domain_id,id,owner_id,definition)
-    VALUES ($1,$2,$3,$4)`, [owner.domainId, id, owner.userId, {
-    name: "A legacy directory", description: "", visibility: "private", content,
-    manifest: { state: {}, events: {}, members: { child: { target: { panelId: "one" } } } },
-  }]);
+  fakeStorage.seed({
+    domainId: owner.domainId,
+    kind: "PANEL",
+    id,
+    ownerId: owner.userId,
+    definition: {
+      name: "A legacy directory", description: "", visibility: "private", content,
+      manifest: { state: {}, events: {}, members: { child: { target: { panelId: "one" } } } },
+    },
+  });
   state.use.push(id);
   try {
     const { registerBuiltinProducts, installRegisteredPanelDependencies } = await import("../../services/product-panels/builtin-products");
@@ -482,7 +514,7 @@ it("reports an unreadable panel beside healthy results without losing its stored
     expect(await findPanelUsers(owner.domainId, "panel", "one")).toEqual([{ id, name: "A legacy directory" }]);
   } finally {
     state.use.splice(state.use.indexOf(id), 1);
-    await state.pool!.query(`DELETE FROM "${state.schema}".product_panels WHERE id=$1`, [id]);
+    fakeStorage.deleteRaw(owner.domainId, "PANEL", id);
   }
 });
 
@@ -495,8 +527,7 @@ it("traverses named and then unnamed raw rows by ID without changing the catalog
     { id: "null-name-a", definition: baseDefinition },
   ];
   for (const { id, definition } of records) {
-    await state.pool!.query(`INSERT INTO "${state.schema}".product_panels (domain_id,id,owner_id,definition)
-      VALUES ($1,$2,$3,$4)`, [owner.domainId, id, owner.userId, definition]);
+    fakeStorage.seed({ domainId: owner.domainId, kind: "PANEL", id, ownerId: owner.userId, definition });
     state.use.push(id);
   }
   try {
@@ -511,7 +542,7 @@ it("traverses named and then unnamed raw rows by ID without changing the catalog
   } finally {
     const ids = records.map(record => record.id);
     state.use = state.use.filter(id => !ids.includes(id));
-    await state.pool!.query(`DELETE FROM "${state.schema}".product_panels WHERE domain_id=$1 AND id=ANY($2::text[])`, [owner.domainId, ids]);
+    for (const id of ids) fakeStorage.deleteRaw(owner.domainId, "PANEL", id);
   }
 });
 
@@ -519,9 +550,14 @@ it("pages rows sharing one update time by ID so each row appears exactly once an
   const description = "Shared update time cursor fixture";
   const ids = ["same-time-d", "same-time-a", "same-time-g", "same-time-c", "same-time-f", "same-time-b", "same-time-e"];
   for (const id of ids) {
-    await state.pool!.query(`INSERT INTO "${state.schema}".product_panels (domain_id,id,owner_id,definition,updated_at)
-      VALUES ($1,$2,$3,$4,'2026-01-01T00:00:00.123456Z')`, [owner.domainId, id, owner.userId,
-      { name: id, description, visibility: "private", content, manifest }]);
+    fakeStorage.seed({
+      domainId: owner.domainId,
+      kind: "PANEL",
+      id,
+      ownerId: owner.userId,
+      updatedAt: "2026-01-01T00:00:00.123456Z",
+      definition: { name: id, description, visibility: "private", content, manifest },
+    });
     state.use.push(id);
   }
   try {
@@ -543,7 +579,7 @@ it("pages rows sharing one update time by ID so each row appears exactly once an
     expect(pages.at(-1)!.nextCursor).toBeNull();
   } finally {
     state.use = state.use.filter(id => !ids.includes(id));
-    await state.pool!.query(`DELETE FROM "${state.schema}".product_panels WHERE domain_id=$1 AND id=ANY($2::text[])`, [owner.domainId, ids]);
+    for (const id of ids) fakeStorage.deleteRaw(owner.domainId, "PANEL", id);
   }
 });
 
@@ -754,17 +790,23 @@ it("merges fixed and current-domain management rows while the picker uses only U
   const used = "range-reader-panel";
   const editGrant = "range-editor-panel";
   const definition = (name: string) => ({ name, description: "", visibility: "private", content, manifest });
-  await state.pool!.query(`INSERT INTO "${state.schema}".builtin_product_panels (id,definition) VALUES ($1,$2)`, [
-    fixed, { ...definition("Range check A"), visibility: "platform" },
-  ]);
-  for (const [domain, id, author, name] of [
+  const previousRegistry = readBuiltinProductsRegistry();
+  const nextPanels = new Map<string, BuiltinProductPanelInput>(
+    [...previousRegistry.panels.entries()].map(([panelId, row]) => [panelId, row.definition as unknown as BuiltinProductPanelInput]),
+  );
+  const nextProjections = new Map<string, BuiltinProductProjectionInput>(
+    [...previousRegistry.projections.entries()].map(([projId, row]) => [projId, row.definition as unknown as BuiltinProductProjectionInput]),
+  );
+  nextPanels.set(fixed, { ...definition("Range check A"), visibility: "platform" } as unknown as BuiltinProductPanelInput);
+  setBuiltinProductsRegistry(nextPanels, nextProjections, previousRegistry.loadedAt ?? new Date());
+  const seededPanels: Array<[string, string, string, string]> = [
     [owner.domainId, authored, owner.userId, "Range check A"],
     [owner.domainId, used, "another-author", "Range check C"],
     [owner.domainId, editGrant, "another-author", "Range check D"],
     ["other-domain", used, owner.userId, "Range check other domain"],
-  ]) {
-    await state.pool!.query(`INSERT INTO "${state.schema}".product_panels (domain_id,id,owner_id,definition)
-      VALUES ($1,$2,$3,$4)`, [domain, id, author, definition(name)]);
+  ];
+  for (const [domain, id, author, name] of seededPanels) {
+    fakeStorage.seed({ domainId: domain, kind: "PANEL", id, ownerId: author, definition: definition(name) });
   }
   state.use.push(used);
   state.edit.push(editGrant);
@@ -788,8 +830,15 @@ it("merges fixed and current-domain management rows while the picker uses only U
     state.editAuthorId = null;
     state.use.pop();
     state.edit.pop();
-    await state.pool!.query(`DELETE FROM "${state.schema}".builtin_product_panels WHERE id=$1`, [fixed]);
-    await state.pool!.query(`DELETE FROM "${state.schema}".product_panels WHERE id=ANY($1::text[])`, [[authored, used, editGrant]]);
+    if (previousRegistry.loaded) {
+      const restoredPanels = new Map<string, BuiltinProductPanelInput>(
+        [...previousRegistry.panels.entries()].map(([panelId, row]) => [panelId, row.definition as unknown as BuiltinProductPanelInput]),
+      );
+      setBuiltinProductsRegistry(restoredPanels, nextProjections, previousRegistry.loadedAt ?? new Date());
+    } else {
+      resetBuiltinProductsRegistry();
+    }
+    for (const [domain, id] of seededPanels) fakeStorage.deleteRaw(domain, "PANEL", id);
   }
 });
 
@@ -798,10 +847,13 @@ it("filters projections in PostgreSQL by componentId and bound objectType before
   const { TRIGGER } = await import("@ontomato/contracts/platform-object-types");
 
   const seedProjection = async (id: string, definition: Record<string, unknown>, hasUse = true) => {
-    await state.pool!.query(
-      `INSERT INTO "${state.schema}".product_projections (domain_id,id,owner_id,definition) VALUES ($1,$2,$3,$4)`,
-      [owner.domainId, id, owner.userId, { visibility: "domain", inputs: {}, outputs: {}, config: {}, data: {}, ...definition }],
-    );
+    fakeStorage.seed({
+      domainId: owner.domainId,
+      kind: "PROJECTION",
+      id,
+      ownerId: owner.userId,
+      definition: { visibility: "domain", inputs: {}, outputs: {}, config: {}, data: {}, ...definition },
+    });
     if (hasUse) state.use.push(id);
   };
   await seedProjection("filter-sched-list", {
@@ -882,15 +934,20 @@ it("filters projections in PostgreSQL by componentId and bound objectType before
 it("completes startup when a registered panel references a deleted projection, installs sibling dependencies, and refuses opening the broken panel", async () => {
   const brokenId = "broken-startup-panel";
   const missingProjection = "builtin-product-deleted-projection";
-  await state.pool!.query(`INSERT INTO "${state.schema}".product_panels (domain_id,id,owner_id,definition)
-    VALUES ($1,$2,$3,$4)`, [owner.domainId, brokenId, owner.userId, {
-    name: "Broken startup panel", description: "", visibility: "domain",
-    content: { ...content, html: '<div id="app"><projection slot="missing"></projection></div>' },
-    manifest: {
-      state: {},
-      members: { missing: { target: { projectionId: missingProjection } } },
+  fakeStorage.seed({
+    domainId: owner.domainId,
+    kind: "PANEL",
+    id: brokenId,
+    ownerId: owner.userId,
+    definition: {
+      name: "Broken startup panel", description: "", visibility: "domain",
+      content: { ...content, html: '<div id="app"><projection slot="missing"></projection></div>' },
+      manifest: {
+        state: {},
+        members: { missing: { target: { projectionId: missingProjection } } },
+      },
     },
-  }]);
+  });
   await state.pool!.query(`INSERT INTO "${state.schema}".product_panel_entry_dependencies (domain_id,panel_id,dependencies)
     VALUES ($1,$2,$3::jsonb)`, [owner.domainId, brokenId, JSON.stringify([
     { objectType: "PANEL", objectKey: brokenId, verb: "USE" },
@@ -945,6 +1002,6 @@ it("completes startup when a registered panel references a deleted projection, i
     const idx = state.use.indexOf(brokenId);
     if (idx >= 0) state.use.splice(idx, 1);
     await state.pool!.query(`DELETE FROM "${state.schema}".product_panel_entry_dependencies WHERE domain_id=$1 AND panel_id=$2`, [owner.domainId, brokenId]);
-    await state.pool!.query(`DELETE FROM "${state.schema}".product_panels WHERE domain_id=$1 AND id=$2`, [owner.domainId, brokenId]);
+    fakeStorage.deleteRaw(owner.domainId, "PANEL", brokenId);
   }
 });

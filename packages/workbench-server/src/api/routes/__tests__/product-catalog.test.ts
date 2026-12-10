@@ -35,7 +35,7 @@ vi.mock("../../../utils/request-identity", async original => ({
 
 type Verb = "use" | "edit";
 type Grant = { principalKind: "principal" | "role" | "domain"; principalId: string; verb: Verb };
-type Table = "product_panels" | "product_projections";
+type Table = "panels" | "projections";
 type Location = { applicationId: string; names: Record<string, string>; useId: string; path: string };
 const ownerGrant = (principalId: string, verb: Verb): Grant => ({ principalKind: "principal", principalId, verb });
 const projectionDefinition = {
@@ -91,7 +91,7 @@ beforeAll(async () => {
     expect(req.get("X-Ontomato-Query-Service-Token")).toBe("governance");
     const { target, ownerFacts } = definition;
     expect(target.domainId).toBe("domain");
-    const row = (target.kind === "PANEL" ? records.product_panels : records.product_projections).get(target.id);
+    const row = (target.kind === "PANEL" ? records.panels : records.projections).get(target.id);
     expect(row).toBeDefined();
     expect(ownerFacts).toEqual({ ownerId: row!.ownerId, state });
   }
@@ -111,7 +111,7 @@ beforeAll(async () => {
     expect(req.get("X-Ontomato-Query-Service-Token")).toBe("governance");
     const { kind, verbs } = req.body as { kind: "PANEL" | "PROJECTION"; verbs: ("USE" | "VIEW" | "EDIT")[] };
     const caller = req.get("tk")!;
-    const collection = kind === "PANEL" ? records.product_panels : records.product_projections;
+    const collection = kind === "PANEL" ? records.panels : records.projections;
     res.json({ ranges: Object.fromEntries(verbs.map(verb => [verb, {
       fixed: verb !== "EDIT", authorId: caller, all: false,
       objectIds: [...collection.values()].filter(row => row.ownerId !== caller
@@ -120,7 +120,7 @@ beforeAll(async () => {
   });
   app.post(objectRoute + "/first-publication", (req, res) => {
     checkDefinition(req, req.body, "DRAFT");
-    res.json({ status: "granted" });
+    res.json({ granted: true });
   });
   app.post(objectRoute + "/retire", (req, res) => {
     checkDefinition(req, req.body);
@@ -149,7 +149,7 @@ beforeAll(async () => {
   });
   const computeUsedBy = (kind: "PANEL" | "PROJECTION", id: string, excludePanelId?: string) => {
     const targetKind = kind === "PANEL" ? "panel" : "projection";
-    const panels = [...records.product_panels.values()]
+    const panels = [...records.panels.values()]
       .filter(row => row.id !== excludePanelId
         && storedPanelTargets(row.id, row.definition).some(t => t.kind === targetKind && t.id === id))
       .map(row => ({ domainId: row.domainId ?? "domain", id: row.id, name: String(row.definition.name ?? row.id), builtin: false }));
@@ -176,7 +176,7 @@ beforeAll(async () => {
   };
   app.post("/java/internal/product-storage/get", (req, res) => {
     const { domainId, kind, ids } = req.body as { domainId: string; kind: "PANEL" | "PROJECTION"; ids: string[] };
-    const table: Table = kind === "PANEL" ? "product_panels" : "product_projections";
+    const table: Table = kind === "PANEL" ? "panels" : "projections";
     const items = ids.flatMap(id => {
       const row = records[table].get(id);
       return row && row.domainId === domainId ? [toStorageRecord(kind, row)] : [];
@@ -186,7 +186,7 @@ beforeAll(async () => {
   app.post("/java/internal/product-storage/revisions", (req, res) => {
     const { domainId, targets } = req.body as { domainId: string; targets: Array<{ kind: "PANEL" | "PROJECTION"; id: string }> };
     const items = targets.flatMap(({ kind, id }) => {
-      const table: Table = kind === "PANEL" ? "product_panels" : "product_projections";
+      const table: Table = kind === "PANEL" ? "panels" : "projections";
       const row = records[table].get(id);
       if (!row || row.domainId !== domainId) return [];
       const { definition: _def, ...revisionItem } = toStorageRecord(kind, row);
@@ -202,7 +202,7 @@ beforeAll(async () => {
       res.json({ items: [], total: 0, nextCursor: null });
       return;
     }
-    const table: Table = kind === "PANEL" ? "product_panels" : "product_projections";
+    const table: Table = kind === "PANEL" ? "panels" : "projections";
     const items = [...records[table].values()]
       .filter(row => (!domainId || row.domainId === domainId)
         && (!ownerIds || ownerIds.includes(row.ownerId ?? ""))
@@ -218,8 +218,8 @@ beforeAll(async () => {
     const { domainId, kind, id, ownerId, definition, expectedRevision } = req.body as {
       domainId: string; kind: "PANEL" | "PROJECTION"; id: string; ownerId: string; definition: Record<string, unknown>; expectedRevision?: number | null;
     };
-    const table: Table = kind === "PANEL" ? "product_panels" : "product_projections";
-    const otherTable: Table = kind === "PANEL" ? "product_projections" : "product_panels";
+    const table: Table = kind === "PANEL" ? "panels" : "projections";
+    const otherTable: Table = kind === "PANEL" ? "projections" : "panels";
     if (records[otherTable].has(id) || (expectedRevision === 0 && records[table].has(id))) {
       res.status(409).json({ code: "ID_CONFLICT", message: "ID already exists" });
       return;
@@ -240,7 +240,7 @@ beforeAll(async () => {
     const { kind, id, expectedRevision } = req.body as {
       kind: "PANEL" | "PROJECTION"; id: string; expectedRevision?: number | null;
     };
-    const table: Table = kind === "PANEL" ? "product_panels" : "product_projections";
+    const table: Table = kind === "PANEL" ? "panels" : "projections";
     const existing = records[table].get(id);
     if (!existing) {
       res.status(404).json({ code: "OBJECT_NOT_FOUND", message: "Not found" });
@@ -292,7 +292,7 @@ function seed(table: Table, id: string, ownerId: string, definition: Record<stri
 
 beforeEach(() => {
   clearProductStorageCache();
-  records = { product_panels: new Map(), product_projections: new Map() };
+  records = { panels: new Map(), projections: new Map() };
   grants = new Map();
   locations = new Map();
   frames = new Map();
@@ -304,9 +304,7 @@ beforeEach(() => {
       || sql.includes("product_bound_entry_panel_dependencies")
       || sql.startsWith("SELECT panel_id,dependencies")
       || sql.startsWith("INSERT INTO product_panel_entry_dependencies")
-      || sql.startsWith("DELETE FROM product_panel_entry_dependencies")
-      || sql.startsWith("INSERT INTO product_publication_outbox")
-      || sql.startsWith("SELECT dependency_sequence,dependency_change FROM product_publication_outbox"))
+      || sql.startsWith("DELETE FROM product_panel_entry_dependencies"))
       return { rows: [] };
     throw new Error(`Unexpected SQL: ${sql}`);
   });
@@ -353,12 +351,12 @@ it("filters projections across the full catalog before paging by componentId and
     componentId: "@ontomato/sdk:ConversationEntry", inputs: {}, outputs: {}, config: {}, data: {},
     conversationEntry: { target: { kind: "page-default" } },
   };
-  seed("product_projections", "p-sched-list", "alice", listScheduled);
-  seed("product_projections", "p-stu-list-a", "alice", listStudentA);
-  seed("product_projections", "p-stu-list-b", "alice", listStudentB);
-  seed("product_projections", "p-stu-form", "alice", formStudent);
-  seed("product_projections", "p-sched-run", "alice", runScheduled);
-  seed("product_projections", "p-chat", "alice", chatOnly);
+  seed("projections", "p-sched-list", "alice", listScheduled);
+  seed("projections", "p-stu-list-a", "alice", listStudentA);
+  seed("projections", "p-stu-list-b", "alice", listStudentB);
+  seed("projections", "p-stu-form", "alice", formStudent);
+  seed("projections", "p-sched-run", "alice", runScheduled);
+  seed("projections", "p-chat", "alice", chatOnly);
 
   const list = async (query: string) => productProjectionListResponseSchema.parse(
     await (await request("product-projections?" + query)).json(),
@@ -421,10 +419,10 @@ it("filters projections across the full catalog before paging by componentId and
 });
 
 it("lists only use grants across mine/shared/all and follows a stable cursor through tied names", async () => {
-  seed("product_projections", "a", "alice", projectionDefinition);
-  seed("product_projections", "b", "bob", { ...projectionDefinition, name: "METRICS" }, [ownerGrant("alice", "use")]);
-  seed("product_projections", "c", "bob", projectionDefinition);
-  seed("product_projections", "d", "alice", { ...projectionDefinition, name: "Unrelated", description: "Other" });
+  seed("projections", "a", "alice", projectionDefinition);
+  seed("projections", "b", "bob", { ...projectionDefinition, name: "METRICS" }, [ownerGrant("alice", "use")]);
+  seed("projections", "c", "bob", projectionDefinition);
+  seed("projections", "d", "alice", { ...projectionDefinition, name: "Unrelated", description: "Other" });
   grants.set("c", [ownerGrant("alice", "edit")]);
   const list = async (query: string) => productProjectionListResponseSchema.parse(
     await (await request("product-projections?" + query)).json(),
@@ -439,7 +437,7 @@ it("lists only use grants across mine/shared/all and follows a stable cursor thr
   expect(second.total).toBe(2);
   expect(second.nextCursor).toBeNull();
 
-  seed("product_panels", "panel", "alice", panelDefinition());
+  seed("panels", "panel", "alice", panelDefinition());
   const panels = await request("product-panels?scope=mine");
   const panelList = productPanelListResponseSchema.parse(await panels.json());
   expect(panelList.items.map(item => item.id)).toEqual(["panel"]);
@@ -447,9 +445,9 @@ it("lists only use grants across mine/shared/all and follows a stable cursor thr
 });
 
 it("rejects delete and lists only the projection's readable using panels, counting the others", async () => {
-  seed("product_projections", "metric", "alice", projectionDefinition);
-  seed("product_panels", "visible", "alice", panelDefinition("metric"));
-  seed("product_panels", "hidden", "bob", { ...panelDefinition("metric"), name: "Private panel" });
+  seed("projections", "metric", "alice", projectionDefinition);
+  seed("panels", "visible", "alice", panelDefinition("metric"));
+  seed("panels", "hidden", "bob", { ...panelDefinition("metric"), name: "Private panel" });
   const path = "product-projections/metric";
   expect((await request(path + "/used-by")).status).toBe(404);
   const denied = await request(path + "?revision=2", "DELETE");
@@ -461,7 +459,7 @@ it("rejects delete and lists only the projection's readable using panels, counti
 });
 
 it("localizes entries using a panel, falling back to English, and returns the same uses on deletion refusal", async () => {
-  seed("product_panels", "panel", "alice", panelDefinition());
+  seed("panels", "panel", "alice", panelDefinition());
   const local = { applicationId: "app-a", path: "/applications/app-a/home", useId: "entry-a" };
   const fallback = { applicationId: "app-b", path: "/applications/app-b/home", useId: "entry-b" };
   locations.set("panel", [
@@ -484,7 +482,7 @@ it("localizes entries using a panel, falling back to English, and returns the sa
 });
 
 it("refuses to delete a panel another application frames its entries with, naming that application", async () => {
-  seed("product_panels", "frame", "alice", panelDefinition());
+  seed("panels", "frame", "alice", panelDefinition());
   frames.set("frame", [{ applicationId: "app-framed", names: { en: "Framed", "zh-CN": "带外框的应用" } }]);
   const path = "product-panels/frame";
   const used = await (await request(path + "/used-by", "GET", undefined, "alice", "zh-CN")).json();
@@ -497,11 +495,11 @@ it("refuses to delete a panel another application frames its entries with, namin
   const refusal = productPanelInUseErrorSchema.parse(await denied.json());
   expect(refusal.details).toEqual(used);
   expect(refusal.error).toBe("面板仍被应用“带外框的应用”的外框使用，不能删除。");
-  expect(records.product_panels.has("frame")).toBe(true);
+  expect(records.panels.has("frame")).toBe(true);
 });
 
 it("requires edit and the current revision, and unregisters a chart projection and closes its author stream", async () => {
-  seed("product_projections", "remove", "alice", chartDefinition, [ownerGrant("bob", "use")]);
+  seed("projections", "remove", "alice", chartDefinition, [ownerGrant("bob", "use")]);
   const path = "product-projections/remove";
   const forbidden = await request(path + "?revision=2", "DELETE", undefined, "bob");
   expect(forbidden.status).toBe(403);
@@ -517,7 +515,7 @@ it("requires edit and the current revision, and unregisters a chart projection a
   expect(new TextDecoder().decode((await reader.read()).value)).toContain('"kind":"snapshot"');
   const deleted = await request(path + "?revision=2", "DELETE");
   expect(await deleted.json()).toEqual({ success: true });
-  expect(records.product_projections.has("remove")).toBe(false);
+  expect(records.projections.has("remove")).toBe(false);
   expect(deregistered).toEqual(["remove"]);
   expect(grants.has("remove")).toBe(false);
   expect((await reader.read()).done).toBe(true);
@@ -525,9 +523,9 @@ it("requires edit and the current revision, and unregisters a chart projection a
 });
 
 it("copies from use alone as a new private record owned by the copier and refuses an existing ID or a source chart", async () => {
-  seed("product_projections", "metric", "bob", projectionDefinition, [ownerGrant("alice", "use")]);
-  seed("product_projections", "chart", "alice", chartDefinition);
-  seed("product_panels", "panel", "bob", panelDefinition("metric"), [ownerGrant("alice", "use")]);
+  seed("projections", "metric", "bob", projectionDefinition, [ownerGrant("alice", "use")]);
+  seed("projections", "chart", "alice", chartDefinition);
+  seed("panels", "panel", "bob", panelDefinition("metric"), [ownerGrant("alice", "use")]);
   const proposed = { id: "copy", name: "My copy" };
   const result = await request("product-projections/metric/copy", "POST", proposed);
   const { projection } = productProjectionResponseSchema.parse(await result.json());

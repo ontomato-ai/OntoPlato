@@ -4,10 +4,41 @@ import static io.ontomato.dataengine.productstorage.ProductStorageTypes.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.ontomato.dataengine.service.BuiltinProductIds;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 
 class BuiltinProductCatalogTest {
+    @Test
+    void realCatalogCoversAllBuiltinApplicationPanelsAndFrames() throws Exception {
+        var json = new ObjectMapper();
+        // The production loader accepts catalog schema version 1.
+        var catalog = new BuiltinProductCatalog(json);
+        assertEquals(63, catalog.list(Kind.PANEL).size());
+        assertFalse(catalog.list(Kind.PROJECTION).isEmpty());
+        for (var kind : Kind.values()) {
+            for (var item : catalog.list(kind))
+                assertTrue(BuiltinProductIds.isValid(item.id()), item::id);
+        }
+
+        var declarations = new PathMatchingResourcePatternResolver().getResources("classpath*:applications/*.json");
+        assertTrue(declarations.length > 0, "Expected bundled application declarations");
+        for (var declaration : declarations) {
+            try (var stream = declaration.getInputStream()) {
+                var application = json.readTree(stream);
+                for (var field : List.of("panelId", "framePanelId")) {
+                    for (var value : application.findValues(field)) {
+                        String id = value.asText();
+                        if (id.startsWith(BuiltinProductIds.PREFIX))
+                            assertTrue(catalog.exists(Kind.PANEL, id),
+                                    () -> declaration.getFilename() + " references missing " + field + " " + id);
+                    }
+                }
+            }
+        }
+    }
+
     @Test
     void readsVersionedItemsAndMatchesReferencesByKindAndId() throws Exception {
         var json = new ObjectMapper();

@@ -8,11 +8,13 @@ import { AppMenu, PlatformPageHeader, PlatformTabs, confirmDanger, useUnsavedCha
 import { randomId } from "@ontomato/contracts/random-id";
 import { readRuntimeConfig } from "@ontomato/platform-web";
 import { ElMessage, ElMessageBox } from "element-plus";
-import { Files, Search, Tags, Network, Upload, RefreshCw, Download, Pencil, Plus, X, FileText, ArrowUpRight, ListChecks, ChevronRight } from "lucide-vue-next";
+import { Files, Search, Tags, Network, Share2, Upload, RefreshCw, Download, Pencil, Plus, X, FileText, ArrowUpRight, ListChecks, ChevronRight } from "lucide-vue-next";
 import { ObjectKnowledge, ObjectBacklinks, KnowledgeEvidence } from "./knowledge";
 import type { BusinessDefinition } from "@ontomato/contracts/business-definitions";
 import type { KnowledgeCitation, KnowledgeBacklink } from "@ontomato/contracts/episteme";
 import DocumentLinks from "./DocumentLinks.vue";
+import DocumentReviewList from "./DocumentReviewList.vue";
+import DocumentGraph from "./DocumentGraph.vue";
 import KnowledgeAnswerPanel from "./KnowledgeAnswerPanel.vue";
 import GovernancePanel from "./GovernancePanel.vue";
 import StructuredTable from "./StructuredTable.vue";
@@ -24,7 +26,7 @@ import DocumentFields, { type DocumentFieldsValue } from "./DocumentFields.vue";
 import { useEpistemeText, type EpistemeTextKey } from "./text";
 
 type Row = Record<string, any>;
-type View = "documents" | "search" | "terms" | "objects" | "governance";
+type View = "documents" | "graph" | "search" | "terms" | "objects" | "governance";
 const t = useEpistemeText(), { locale } = useI18n();
 const props = defineProps<{ address?: string; embedded?: boolean }>();
 const emit = defineEmits<{ context: [context: import("@ontomato/contracts/page-context").PageContext] }>();
@@ -32,18 +34,19 @@ const api = readRuntimeConfig().apiBase, currentRoute = useRoute(), router = use
 const route = computed(() => props.address ? router.resolve(props.address) : currentRoute);
 const citationTab = ref("passages");
 const user = getUserInfo();
-const spaces = ref<Row[]>([]), space = ref(""), documents = ref<Row[]>([]), terms = ref<Row[]>([]);
+const spaces = ref<Row[]>([]), space = ref(typeof route.value.query.spaceId === "string" ? route.value.query.spaceId : ""), documents = ref<Row[]>([]), terms = ref<Row[]>([]);
 const selected = ref<Row | null>(null), version = ref(""), selectedPassage = ref("");
 const busy = ref(false), error = ref(""), ready = ref(false);
-const view = computed<View>(() => ["search", "terms", "objects", "governance"].includes(String(route.value.query.view)) ? route.value.query.view as View : "documents");
+const view = computed<View>(() => ["graph", "search", "terms", "objects", "governance"].includes(String(route.value.query.view)) ? route.value.query.view as View : "documents");
+const graphRevision = ref(0);
 const isReader = computed(() => !!route.value.query.documentId && !!selected.value);
 const menu = computed(() => [{ key: "knowledge", items: [
-  { id: "documents", label: t("documents"), icon: Files }, { id: "search", label: t("search"), icon: Search },
+  { id: "documents", label: t("documents"), icon: Files }, { id: "graph", label: t("graph"), icon: Share2 }, { id: "search", label: t("search"), icon: Search },
   { id: "terms", label: t("terms"), icon: Tags }, { id: "objects", label: t("objects"), icon: Network },
   { id: "governance", label: t("governance"), icon: ListChecks },
 ] }]);
 const pageTitle = computed(() => isReader.value ? selected.value!.document.title : t(view.value));
-const pageDescription = computed(() => isReader.value ? `${typeLabel(selected.value!.document.document_type)} · ${stateLabel(selected.value!.document.state)}` : t(({ documents: "description", search: "searchDescription", terms: "termsDescription", objects: "objectsDescription", governance: "governanceDescription" } as const)[view.value]));
+const pageDescription = computed(() => isReader.value ? `${typeLabel(selected.value!.document.document_type)} · ${stateLabel(selected.value!.document.state)}` : t(({ documents: "description", graph: "graphDescription", search: "searchDescription", terms: "termsDescription", objects: "objectsDescription", governance: "governanceDescription" } as const)[view.value]));
 const currentVersion = computed(() => selected.value?.versions.find((row: Row) => row.id === version.value));
 const versions = computed<Row[]>(() => [...(selected.value?.versions ?? [])].sort((a, b) => b.version_no - a.version_no));
 const visiblePassages = computed<(Row & { id: string; text: string })[]>(() => (selected.value?.passages ?? []).filter((row: Row) => row.version_id === version.value && row.parse_revision === currentVersion.value?.parse_revision).sort((a: Row, b: Row) => a.ordinal - b.ordinal));
@@ -265,13 +268,14 @@ async function request(path: string, body?: unknown, signal?: AbortSignal) {
 }
 async function run(operation: () => Promise<unknown>) { if (busy.value) return; busy.value = true; error.value = ""; try { await operation(); } catch (reason) { error.value = reason instanceof Error ? reason.message : String(reason); } finally { busy.value = false; } }
 async function refresh() {
+  graphRevision.value++;
   spaces.value = await request("/spaces");
   if (!spaces.value.some(row => row.id === space.value)) space.value = spaces.value[0]?.id ?? "";
   if (space.value) [documents.value, terms.value] = await Promise.all([request(`/documents?space_id=${encodeURIComponent(space.value)}`), request(`/terms?space_id=${encodeURIComponent(space.value)}`)]);
   else { documents.value = []; terms.value = []; }
 }
-async function changeSpace(id: string) { if (governancePanel.value && !await governancePanel.value.beforeLeave()) return; space.value = id; results.value = []; reviewedAnswers.value = []; searched.value = false; objectTarget.value = null; await run(refresh); }
-async function navigate(id: string) { if ((dialog.value || linkReview.value) && !await discardDialog()) return; await router.push({ path: route.value.path, query: id === "documents" ? {} : { view: id } }); }
+async function changeSpace(id: string) { if (governancePanel.value && !await governancePanel.value.beforeLeave()) return; space.value = id; results.value = []; reviewedAnswers.value = []; searched.value = false; objectTarget.value = null; if (view.value === "graph") await router.replace({ query: { ...route.value.query, spaceId: id } }); await run(refresh); }
+async function navigate(id: string) { if ((dialog.value || linkReview.value) && !await discardDialog()) return; await router.push({ path: route.value.path, query: id === "documents" ? {} : { view: id, ...(id === "graph" && space.value ? { spaceId: space.value } : {}) } }); }
 function setSelected(data: Row) {
   selected.value = data;
   pending.value = [...data.mentions.map((row: Row) => ({ ...row, kind: "mention" })), ...data.assertions.map((row: Row) => ({ ...row, kind: "assertion" }))].filter(row => ["proposed", "needs_recheck", "evidence_lost", "conflict"].includes(row.state));
@@ -287,6 +291,9 @@ async function loadDocument(id: string, passage?: string, preferredVersion?: str
   await nextTick(); scrollToPassage();
 }
 async function openDocument(id: string, passage?: string) { await router.push({ path: route.value.path, query: { documentId: id, ...(passage ? { passageId: passage } : {}) } }); }
+async function openGraphDocument(documentId: string, passageId?: string, versionId?: string) {
+  await router.push({ path: route.value.path, query: { view: "graph", spaceId: space.value, documentId, ...(passageId ? { passageId } : {}), ...(versionId ? { versionId } : {}) } });
+}
 function scrollToPassage() {
   if (!props.embedded) document.getElementById(`passage-${selectedPassage.value}`)?.scrollIntoView({ block: "nearest" });
   document.getElementById(`source-${selectedPassage.value}`)?.scrollIntoView({ block: "nearest" });
@@ -444,9 +451,9 @@ watch(citationTab, async () => { await nextTick(); scrollToPassage(); });
 
 <template>
   <main class="episteme-frame" :class="{ 'citation-reader': embedded }"><div class="episteme">
-    <AppMenu v-if="!embedded" :title="t('app')" :groups="menu" :active-id="isReader ? 'documents' : view" :aria-label="t('app')" @select="navigate" />
+    <AppMenu v-if="!embedded" :title="t('app')" :groups="menu" :active-id="isReader && view !== 'graph' ? 'documents' : view" :aria-label="t('app')" @select="navigate" />
     <section v-loading="busy && !dialog" class="workspace" :aria-label="pageTitle">
-      <PlatformPageHeader v-if="!embedded" :title="pageTitle" :description="pageDescription" :actions="actions" :more="more" :more-label="t('more')" :back-label="isReader ? t('back') : undefined" @back="navigate('documents')" />
+      <PlatformPageHeader v-if="!embedded" :title="pageTitle" :description="pageDescription" :actions="actions" :more="more" :more-label="t('more')" :back-label="isReader ? (view === 'graph' ? t('backToGraph') : t('back')) : undefined" @back="navigate(view === 'graph' ? 'graph' : 'documents')" />
       <div v-if="error" class="error-banner platform-page-gutter"><el-alert :title="error" type="error" show-icon @close="error = ''" /></div>
       <KnowledgeEmptyState v-if="!embedded && !space && ready && !error" :description="t('setup')" :hint="t('setupHint')"><el-button type="primary" @click="run(install)">{{ t('install') }}</el-button></KnowledgeEmptyState>
       <template v-else-if="space">
@@ -466,6 +473,7 @@ watch(citationTab, async () => { await nextTick(); scrollToPassage(); });
             </el-table>
           </div><footer v-if="visibleDocuments.length > 20" class="table-footer"><el-pagination v-model:current-page="page" :page-size="20" :total="visibleDocuments.length" layout="prev, pager, next" /></footer>
         </section>
+        <DocumentGraph v-else-if="!embedded && !isReader && view === 'graph'" :space-id="space" :revision="graphRevision" :request="request" @open="openGraphDocument" />
         <section v-else-if="!embedded && !isReader && view === 'search'" class="page-body platform-page-gutter">
           <PlatformTabs :active-id="searchMode" :label="t('searchView')" variant="segmented" :tabs="[{ id: 'search', label: t('search') }, { id: 'answer', label: t('answerMode') }]" @select="searchMode = $event as 'search' | 'answer'" />
           <KnowledgeAnswerPanel v-if="searchMode === 'answer'" :space-id="space" :request="request" @cite="showAnswerCitation" />
@@ -504,7 +512,7 @@ watch(citationTab, async () => { await nextTick(); scrollToPassage(); });
             <section v-show="!embedded || citationTab === 'passages'" class="evidence-pane"><el-tabs v-if="!embedded" v-model="readerTab" class="reader-tabs"><el-tab-pane :label="`${t('passages')} (${visiblePassages.length})`" name="passages" /><el-tab-pane :label="`${t('review')} (${visibleReview.length})`" name="review" /><el-tab-pane :label="t('compare')" name="compare" /><el-tab-pane :label="t('localGraph')" name="links" /></el-tabs>
               <div class="evidence-scroll" :aria-label="embedded ? t('citedPassages') : undefined">
                 <CitationExcerpt v-if="embedded" :passages="visiblePassages" :selected-id="selectedPassage" :markdown="isMarkdownSource" :image="passageImage" @source="citationTab = 'source'" /><DocumentLinks v-else-if="readerTab === 'links'" :document-id="selected!.document.id" :document-title="selected!.document.title" :version-id="version" :space-id="space" :request="request" @open="value => showPassageCitation(value.documentId, value.passageId, undefined, value.versionId)" /><template v-else-if="readerTab === 'passages'"><KnowledgeEmptyState v-if="!visiblePassages.length" :description="currentVersionState === 'failed' ? t('processingFailed') : currentVersionState !== 'indexed' ? t('processing') : t('noPassages')" /><article v-for="(passage, index) in visiblePassages" :id="`passage-${passage.id}`" :key="passage.id" class="passage" :class="{ highlighted: passage.id === selectedPassage }" :data-selected="passage.id === selectedPassage"><button type="button" class="text-link passage-heading" :aria-pressed="passage.id === selectedPassage" @click="selectPassage(passage.id)"><span class="passage-number">{{ String(index + 1).padStart(2, '0') }}</span>{{ heading(passage.heading_path) || t('passages') }}</button><img v-if="passage.id === selectedPassage && passageImage" class="passage-image" :src="passageImage" :alt="t('source')" /><el-tag v-if="passage.description_state === 'generated'" size="small" effect="light">{{ t('visualDescription') }}</el-tag><StructuredTable v-if="passage.kind === 'table' && passage.structure_json && passage.structure_json !== 'null'" :value="passage.structure_json" /><span v-else class="reading-text">{{ passage.text }}</span><span class="source-caption">{{ locationLabel(passage.location) }}</span></article></template>
-                <template v-else-if="readerTab === 'review'"><KnowledgeEmptyState v-if="!visibleReview.length" :description="t('noReview')" :hint="t('noReviewHint')"></KnowledgeEmptyState><article v-for="row in visibleReview" :key="row.id" class="review-item"><h3>{{ t(row.kind === 'mention' ? 'mention' : 'claim') }}</h3><el-tag v-if="row.state !== 'proposed'" type="warning" effect="light" size="small">{{ t(row.state as EpistemeTextKey) }}</el-tag><p v-if="row.state !== 'proposed'" class="reading-text">{{ selected?.passages.find((passage: Row) => passage.id === row.passage_id)?.text }}</p><p v-if="row.kind === 'assertion'" class="reading-text">{{ row.subject_class }} · {{ row.subject_id }}<br />{{ row.predicate }}: {{ row.value_json || row.object_id }}</p><el-form v-else label-position="top"><ObjectPicker v-model:class-name="row.target_class" v-model:object-id="row.target_id" v-model:property-name="row.property_name" show-property @error="error = $event" /></el-form><div class="review-actions"><el-button type="primary" :disabled="['needs_recheck', 'evidence_lost'].includes(row.state) || row.kind === 'mention' && (!row.target_class || !row.target_id)" @click="run(() => review(row, 'confirmed'))">{{ t('confirmed') }}</el-button><el-button @click="run(() => review(row, 'rejected'))">{{ t('reject') }}</el-button></div></article></template>
+                <DocumentReviewList v-else-if="readerTab === 'review'" :key="`${selected!.document.id}:${version}`" :rows="visibleReview" :passages="selected!.passages" :busy="busy" :request="request" @review="(row, state) => run(() => review(row, state))" @source="selectPassage" @error="error = $event" />
                 <template v-else><KnowledgeEmptyState v-if="versions.length < 2" :description="t('onlyVersion')" /><template v-else><el-form label-position="top" class="compare-form"><el-form-item :label="t('compareFrom')"><el-select v-model="diffFrom"><el-option v-for="item in versions.filter(row => row.id !== version)" :key="item.id" :value="item.id" :label="`${t('version')} ${item.version_no}`" /></el-select></el-form-item><el-button type="primary" :disabled="!diffFrom" @click="run(compareVersions)">{{ t('compare') }}</el-button><p class="muted">{{ t('compareHint') }}</p></el-form><KnowledgeEmptyState v-if="compared && !differences.length" :description="t('unchanged')" /><article v-for="(difference, index) in differences" :key="index" class="difference"><el-tag :type="difference.kind === 'added' ? 'success' : difference.kind === 'deleted' ? 'danger' : 'info'" size="small">{{ t((difference.kind === 'deleted' ? 'removed' : difference.kind) as EpistemeTextKey) }}</el-tag><p v-if="difference.before" class="reading-text diff-before">− {{ difference.before.text }}</p><p v-if="difference.after" class="reading-text diff-after">+ {{ difference.after.text }}</p></article></template></template>
               </div>
             </section>
@@ -647,15 +655,13 @@ watch(citationTab, async () => { await nextTick(); scrollToPassage(); });
 .reader-tabs :deep(.el-tabs__header) { margin-bottom: 0; }
 .reader-tabs :deep(.el-tabs__item) { font-size: var(--text-sm); }
 .evidence-scroll { flex: 1; overflow: auto; min-height: 0; }
+.evidence-scroll:has(> .review-list) { display: flex; overflow: hidden; }
 .passage { display: block; width: 100%; text-align: left; background: transparent; border: 0; border-bottom: 1px solid var(--el-border-color-lighter); border-left: 3px solid transparent; padding: var(--manager-module-padding, var(--spacing-lg)); font: inherit; color: inherit; }
 .passage.highlighted { background: var(--el-color-primary-light-9); border-left-color: var(--el-color-primary); }
 .passage-heading { display: flex; color: var(--el-text-color-primary); gap: 8px; font-size: var(--text-sm); font-weight: 500; margin-bottom: 10px; }
 .passage-number { color: var(--el-text-color-secondary); font-variant-numeric: tabular-nums; }
 .passage .source-caption { margin-top: 12px; }
-.review-item, .difference, .compare-form { padding: var(--manager-module-padding, var(--spacing-lg)); border-bottom: 1px solid var(--el-border-color-lighter); }
-.review-item h3 { margin: 0 0 16px; font-size: var(--text-base); }
-.review-actions > .el-button + .el-button { margin-left: 0; }
-.review-actions { display: flex; flex-wrap: wrap; gap: var(--spacing-sm); }
+.difference, .compare-form { padding: var(--manager-module-padding, var(--spacing-lg)); border-bottom: 1px solid var(--el-border-color-lighter); }
 .diff-before { padding: 8px; background: var(--el-color-danger-light-9); }
 .diff-after { padding: 8px; background: var(--el-color-success-light-9); }
 .object-form { display: flex; align-items: flex-end; gap: var(--manager-control-gap, var(--spacing-sm)); flex-wrap: wrap; border-bottom: 1px solid var(--el-border-color); padding-bottom: var(--manager-content-gap, var(--spacing-lg)); }

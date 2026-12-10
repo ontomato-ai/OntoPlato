@@ -1,16 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { panelRecordSchema, type PanelRecord } from "@ontomato/contracts/panel-projection";
+import { type PanelRecord } from "@ontomato/contracts/panel-projection";
 import {
+  FILL_POLICY_ENTRY_GAPS,
   GRANT_MEMBER_ACCESS,
-  GRANT_POLICY_ENTRIES,
   INSPECT_MEMBER_ACCESS,
   INSPECT_POLICY_ACCESS,
-  LIST_PENDING_POLICY_GRANTS,
   PERMISSION_POLICY,
-  PREVIEW_POLICY_ENTRY_GRANT,
-  PREVIEW_POLICY_ENTRY_REVOKE,
   READ_MEMBER_ACCESS_CONTEXT,
-  RESOLVE_PENDING_POLICY_GRANT,
   USER,
 } from "@ontomato/contracts/platform-object-types";
 import { getPostgresPool } from "../../../infrastructure/postgres";
@@ -19,8 +15,11 @@ import { backendPost } from "../../../utils/backend-client";
 import { registeredPanelOperation, type PanelOperationHost } from "../../product-panels/server-operations";
 import { assistantStore, type AgentRow } from "../../assistant/store";
 import {
-  inspectPolicyAccess, listPendingPolicyGrants, policyEntryRevokePreviewPayload, policyObjectEntryUsage,
-  previewEntryGrant,
+  computePolicyEntryCompanionChanges,
+  fillPolicyEntryGaps,
+  inspectPolicyAccess,
+  policyFormEntryFacts,
+  readPolicyListEntryGaps,
 } from "../policy-access";
 
 vi.mock("../../../utils/backend-client", async original => ({
@@ -53,13 +52,27 @@ const entries = [
   { entryId: detailId, appId: "Shop", useId: "detail", label: "Order details", panelIds: [], agentIds: [], entryEntitlement: false },
 ];
 const rootFacts = {
-  policyId, entries, targetPolicyRoleIds: ["role-1", "role-2"], grantRestrictions: {},
+  policyId,
+  canManage: true,
+  manageRefusal: null,
+  entries,
+  targetPolicyRoleIds: ["role-1", "role-2"],
+  grantRestrictions: {},
   existingGrants: [
     { policyId, kind: "ENTRY", id: entryId, verb: "ENTER", scope: null },
     { policyId, kind: "PANEL", id: "orders-panel", verb: "USE", scope: null },
     { policyId, kind: "ACTION", id: "standalone", verb: "EXECUTE", scope },
     { policyId, kind: "ACTION", id: "step-only", verb: "EXECUTE", scope },
   ],
+  grantsByPolicy: {
+    [policyId]: [
+      { policyId, kind: "ENTRY", id: entryId, verb: "ENTER", scope: null },
+      { policyId, kind: "PANEL", id: "orders-panel", verb: "USE", scope: null },
+      { policyId, kind: "ACTION", id: "standalone", verb: "EXECUTE", scope },
+      { policyId, kind: "ACTION", id: "step-only", verb: "EXECUTE", scope },
+    ],
+  },
+  restrictionsByPolicy: { [policyId]: {} },
   publishedActions: [
     { id: "standalone", name: "Submit order", targetClass: "Order", targetKeyField: "orderId" },
     { id: "step-only", name: "Approve order" },
@@ -79,15 +92,6 @@ const json = (data: unknown) => ({
 function structuredField(record: PanelRecord, field: string) {
   expect(record.fields[field]).toMatchObject({ kind: "json" });
   return (record.fields[field] as { value: unknown }).value;
-}
-
-function executePolicyWrite(id: string, input: Record<string, unknown>) {
-  const handler = registeredPanelOperation(id)!.handler;
-  if (handler.effect !== "write" || handler.kind !== "action" || !handler.targetInput) throw new Error(id);
-  const target = { kind: "object" as const, objectType: PERMISSION_POLICY, primaryKey: policyId };
-  const actor = { owner: { domainId, userId: "viewer" }, credentials: viewer };
-  return handler.execute({ initiator: actor, executor: actor, request: vi.fn(), requestWorkbench: vi.fn() },
-    target, handler.inputSchema.parse(input), "intent");
 }
 
 beforeEach(() => {
@@ -146,6 +150,7 @@ beforeEach(() => {
     { id: "viewed-agent", kind: "custom", name: "Reviewed helper", owner_id: "agent-owner" },
   ] as AgentRow[]);
   query.mockImplementation(async (sql: string) => {
+    if (sql.includes("product_bound_entry_panel_dependencies")) return { rows: [] };
     if (sql.includes("product_panel_entry_dependencies")) return { rows: [
       { panel_id: "orders-panel", dependencies: [
         { objectType: "PANEL", objectKey: "orders-panel", verb: "USE" },
@@ -170,8 +175,11 @@ beforeEach(() => {
   });
   post.mockReset().mockImplementation(async (_name, url, body) => {
     if (url.endsWith("/entry-roots")) {
-      const { entryIds } = body as { entryIds: string[] };
-      return json({ ...rootFacts, entries: rootFacts.entries.filter(entry => entryIds.length === 0 || entryIds.includes(entry.entryId)) });
+      const { entryIds } = body as { entryIds?: string[] };
+      return json({
+        ...rootFacts,
+        entries: rootFacts.entries.filter(entry => !entryIds?.length || entryIds.includes(entry.entryId)),
+      });
     }
     throw new Error("Unexpected policy request: " + url);
   });
@@ -184,102 +192,213 @@ afterEach(() => {
 });
 
 describe("policy access", () => {
-  it("keeps a candidate visible but unselectable when Java says the policy cannot accept it, and never emits definition-read VIEW grants", async () => {
-    const reason = "The default domain policy cannot grant VIEW or EDIT.";
-    post.mockResolvedValueOnce(json({ ...rootFacts, grantRestrictions: { VIEW: reason } }));
-    const record = await previewEntryGrant(viewer, domainId, policyId, [entryId]);
-    const candidates = structuredField(record, "candidates") as Array<{ id: string; verb: string }>;
-    expect(candidates).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: "viewed-agent", verb: "VIEW", restriction: reason, grantable: false, defaultSelected: false }),
-      expect.objectContaining({ id: "order-list", verb: "USE", grantable: true, defaultSelected: true }),
-    ]));
-    expect(candidates.some(c => ["approval", "m-def-only", "fn-def-only"].includes(c.id))).toBe(false);
-  });
+  it("computes live entry usage, missing gaps, restrictions, and excludes all VIEW refs including AGENT/VIEW", async () => {
+    const reason = "The default domain policy cannot grant EDIT.";
+    const { entryUsage, entryAccess } = await policyFormEntryFacts(
+      domainId,
+      { ...rootFacts, grantRestrictions: { EDIT: reason } },
+      "en",
+    );
 
-  it("combines registered roots, scoped detail mappings and the saved closure in a grant preview", async () => {
-    const record = panelRecordSchema.parse(await previewEntryGrant(viewer, domainId, policyId, [entryId, detailId]));
-    expect(record.primaryKey).toBe(policyId);
-    expect(structuredField(record, "entries")).toContainEqual(expect.objectContaining({ entryId: detailId, panelIds: ["order-detail"] }));
-    const candidates = structuredField(record, "candidates") as Array<{ id: string }>;
-    expect(candidates.filter(candidate => candidate.id === "order-list")).toEqual([
-      expect.objectContaining({ label: "Order list", kind: "PROJECTION", verb: "USE", grantable: true, defaultSelected: true }),
-    ]);
-    expect(candidates).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: "domain-component:domain-1:order-card", label: "Order card", defaultSelected: true }),
-      expect.objectContaining({ id: "custom-agent", label: "Order helper", defaultSelected: true }),
-      expect.objectContaining({ id: "orders-panel", alreadyGranted: true, defaultSelected: false }),
-      expect.objectContaining({
-        id: "standalone", grantable: true, alreadyGranted: true, existingScopes: [scope], requiresScope: true,
-        targetClass: "Order", targetKeyField: "orderId", workflowAuthorized: true,
-      }),
-      expect.objectContaining({
-        id: "step-only", workflowAuthorized: true, grantable: false, defaultSelected: false, alreadyGranted: true,
-        workflowSteps: [expect.objectContaining({ workflowId: "approval", version: 2, stepNo: 1 })],
-      }),
+    expect(entryAccess.policyId).toBe(policyId);
+    expect(entryAccess.canManage).toBe(true);
+    const ordersEntry = entryAccess.entries.find(item => item.entryId === entryId);
+    expect(ordersEntry).toBeDefined();
+    expect(ordersEntry?.granted).toBe(true);
+    expect(ordersEntry?.objects).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: "order-list", verb: "USE", grantable: true, missing: true, label: "Order list" }),
+      expect.objectContaining({ id: "custom-agent", verb: "USE", grantable: true, missing: true, label: "Order helper" }),
+      expect.objectContaining({ id: "orders-panel", alreadyGranted: true, missing: false }),
+      expect.objectContaining({ id: "standalone", alreadyGranted: true, missing: false, workflowAuthorized: true, existingScopes: [scope] }),
+      expect.objectContaining({ id: "step-only", workflowAuthorized: true, grantable: false, missing: false }),
+      expect.objectContaining({ id: "builtin-product-orders", fixedByDistribution: true, grantable: false, missing: false }),
     ]));
-    for (const fixed of ["builtin-product-orders", "preset-agent", "preset:regular"]) {
-      expect(candidates).toContainEqual(expect.objectContaining({
-        id: fixed, fixedByDistribution: true, distributionRule: "builtin_asset", grantable: false, defaultSelected: false,
-      }));
-    }
-    expect(candidates.some(candidate => candidate.id === "@ontomato/sdk:ObjectList")).toBe(false);
-    expect(candidates.some(candidate => candidate.id === "unrelated")).toBe(false);
-    expect(structuredField(record, "targetPolicyRoleIds")).toEqual(["role-1", "role-2"]);
+    expect(ordersEntry?.objects.some(c => ["viewed-agent", "approval", "m-def-only", "fn-def-only", "@ontomato/sdk:ObjectList", "unrelated"].includes(c.id))).toBe(false);
+    expect(ordersEntry?.missingObjects.map(o => o.id).sort()).toEqual(["builtin-product-unavailable", "custom-agent", "order-list"]);
     expect(listStoredProductsMock).toHaveBeenCalledWith(expect.objectContaining({ domainId, kind: "OBJECT_DETAIL" }));
-    expect(query).toHaveBeenCalledWith(expect.stringContaining("product_panel_entry_dependencies"), [domainId, ["orders-panel", "order-detail"]]);
-    expect(post).toHaveBeenCalledWith(expect.any(String), expect.stringMatching(/\/entry-roots$/), { policyId, entryIds: [entryId, detailId] }, {
-      headers: {
-        tk: "viewer-token", "X-API-Key": "viewer-key", "X-Domain-Id": domainId, "Accept-Language": "en",
-        "Content-Type": "application/json", "X-Ontomato-Query-Service-Token": "service-token",
-      },
-      retries: 1,
-    });
-  });
 
-  it("derives object entry usage and exact revocation candidates from the same dependency context", async () => {
-    const usage = await policyObjectEntryUsage(domainId, rootFacts);
-    expect(usage).toEqual(expect.arrayContaining([
+    expect(entryUsage).toEqual(expect.arrayContaining([
       { kind: "PANEL", id: "orders-panel", entries: [{ id: entryId, label: "Orders" }] },
       { kind: "ACTION", id: "standalone", entries: [{ id: entryId, label: "Orders" }] },
       { kind: "ACTION", id: "step-only", entries: [] },
     ]));
-
-    const preview = await policyEntryRevokePreviewPayload(viewer, domainId, policyId, entryId);
-    expect(preview.objects).toEqual(expect.arrayContaining([
-      { kind: "PANEL", id: "orders-panel", verb: "USE", scope: null, label: "orders-panel" },
-      { kind: "ACTION", id: "standalone", verb: "EXECUTE", scope, label: "standalone" },
-    ]));
-    expect((preview.objects as Array<{ id: string }>).some(item => item.id === "step-only")).toBe(false);
   });
 
-  it("writes only explicit grants and rejects malformed choices before contacting Java", async () => {
-    const result = { policyId, grantedEntryCount: 1, grantedObjectCount: 1 };
-    post.mockResolvedValue(json(result));
-    const input = { entryIds: [entryId], acceptedObjects: [{ kind: "ACTION", id: "standalone", verb: "EXECUTE", scope }] };
-    expect(await executePolicyWrite(GRANT_POLICY_ENTRIES, input)).toMatchObject({ kind: "success", data: result });
-    expect(post).toHaveBeenCalledWith(expect.any(String), expect.stringMatching(/\/entries:grant$/), { policyId, ...input }, expect.anything());
-    post.mockClear();
-    expect(() => executePolicyWrite(GRANT_POLICY_ENTRIES, { ...input, entryIds: [""] })).toThrow();
-    expect(() => executePolicyWrite(GRANT_POLICY_ENTRIES, { ...input, acceptedObjects: [{ ...input.acceptedObjects[0], scope: { kind: "self_organization" } }] })).toThrow();
-    expect(post).not.toHaveBeenCalled();
-  });
-
-  it("labels the owner's pending items and forwards explicit confirm and ignore decisions", async () => {
-    const item = { id: 1, source: "panel", changeKey: "change-1", actorId: "creator", entryId, kind: "PROJECTION", targetId: "order-list", verb: "USE", scope: null };
-    const publication = { ...item, id: 2, source: "first-publication", entryId: null };
-    post.mockResolvedValueOnce(json({ policyId, canManage: true, targetPolicyRoleIds: ["role-1"], items: [item, publication] }));
-    const record = await listPendingPolicyGrants(viewer, domainId, policyId);
-    expect(record.fields.canManage).toBe(true);
-    expect(structuredField(record, "items")).toEqual([
-      { ...item, label: "Order list" }, { ...publication, label: "Order list" },
+  it("computes batch policy list entry gaps for granted entries", async () => {
+    const gaps = await readPolicyListEntryGaps(viewer, domainId, [policyId]);
+    expect(gaps.get(policyId)).toEqual([
+      expect.objectContaining({
+        entryId,
+        entryLabel: "Orders",
+        missingCount: 3,
+        missingLabels: expect.arrayContaining(["Order list", "Order helper"]),
+      }),
     ]);
-    expect(post).toHaveBeenCalledWith(expect.any(String), expect.stringMatching(/\/pending:list$/), { policyId }, expect.anything());
+  });
 
-    const result = { policyId, resolvedCount: 2 };
-    post.mockResolvedValueOnce(json(result));
-    const input = { resolutions: [{ id: 1, confirm: true, scope }, { id: 2, confirm: false }] };
-    expect(await executePolicyWrite(RESOLVE_PENDING_POLICY_GRANT, input)).toMatchObject({ kind: "success", data: result });
-    expect(post).toHaveBeenCalledWith(expect.any(String), expect.stringMatching(/\/pending:resolve$/), { policyId, ...input }, expect.anything());
+  it("uses compiled boundPanelRoot dependencies instead of unbound panel defaults", async () => {
+    const boundEntryId = "Shop/bound";
+    const boundRoot = {
+      ...rootFacts,
+      entries: [
+        {
+          entryId: boundEntryId,
+          appId: "Shop",
+          useId: "bound",
+          label: "Bound orders",
+          panelIds: ["orders-panel"],
+          agentIds: [],
+          entryEntitlement: true,
+          boundPanelRoot: { panelId: "orders-panel", inputs: { target: { literal: "B" } }, alsoUnbound: false },
+        },
+      ],
+      existingGrants: [{ policyId, kind: "ENTRY", id: boundEntryId, verb: "ENTER", scope: null }],
+      publishedActions: [
+        { id: "action-a", name: "Action A" },
+        { id: "action-b", name: "Action B" },
+      ],
+      workflowStepActions: [],
+    };
+    const baseQuery = query.getMockImplementation()!;
+    query.mockImplementation(async (sql: string, params?: unknown[]) => {
+      if (sql.includes("product_bound_entry_panel_dependencies")) {
+        return {
+          rows: [{
+            entryId: boundEntryId,
+            panelId: "orders-panel",
+            inputs: { target: { literal: "B" } },
+            dependencies: [{ objectType: "ACTION", objectKey: "action-b", verb: "EXECUTE" }],
+          }],
+        };
+      }
+      if (sql.includes("product_panel_entry_dependencies")) {
+        return {
+          rows: [{
+            panel_id: "orders-panel",
+            dependencies: [{ objectType: "ACTION", objectKey: "action-a", verb: "EXECUTE" }],
+          }],
+        };
+      }
+      return baseQuery(sql, params);
+    });
+
+    const { entryAccess } = await policyFormEntryFacts(domainId, boundRoot, "en");
+    const entry = entryAccess.entries.find(item => item.entryId === boundEntryId);
+    expect(entry?.objects.map(o => o.id)).toContain("action-b");
+    expect(entry?.objects.map(o => o.id)).not.toContain("action-a");
+  });
+
+  it("enforces fillPolicyEntryGaps boundaries: canManage, granted entry, empty list no-op, and rejects out-of-gap objects", async () => {
+    // 1. Non-manager is rejected with 403.
+    post.mockImplementationOnce(async () => json({ ...rootFacts, canManage: false, manageRefusal: "No manage permission" }));
+    await expect(fillPolicyEntryGaps(viewer, domainId, policyId, { entryId }))
+      .rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
+
+    // 2. Entry not granted on this policy is rejected with 400.
+    post.mockImplementationOnce(async () => json({ ...rootFacts, existingGrants: [] }));
+    await expect(fillPolicyEntryGaps(viewer, domainId, policyId, { entryId }))
+      .rejects.toMatchObject({ status: 400, code: "ENTRY_NOT_GRANTED" });
+
+    // 3. Explicit empty objects list fills nothing and never calls entries:grant.
+    post.mockClear();
+    const emptyResult = await fillPolicyEntryGaps(viewer, domainId, policyId, { entryId, objects: [] });
+    expect(emptyResult).toEqual({ policyId, entryId, grantedObjectCount: 0 });
+    expect(post.mock.calls.some(([, url]) => url.endsWith("/entries:grant"))).toBe(false);
+
+    // 4. Requesting an object outside current missing gaps is rejected instead of silently skipped.
+    await expect(fillPolicyEntryGaps(viewer, domainId, policyId, {
+      entryId,
+      objects: [{ kind: "PANEL", id: "unrelated-panel", verb: "USE" }],
+    })).rejects.toMatchObject({ status: 400, code: "ENTRY_GAP_OBJECT_INVALID" });
+  });
+
+  it("computes authoritative companion adds and exclusive revocations on server", async () => {
+    const secondEntryId = "Shop/customers";
+    const multiRoots = {
+      ...rootFacts,
+      entries: [
+        ...rootFacts.entries,
+        { entryId: secondEntryId, appId: "Shop", useId: "customers", label: "Customers", panelIds: ["customer-panel"], agentIds: [], entryEntitlement: true },
+      ],
+      existingGrants: [
+        { policyId, kind: "ENTRY", id: entryId, verb: "ENTER", scope: null },
+        { policyId, kind: "PANEL", id: "orders-panel", verb: "USE", scope: null },
+        { policyId, kind: "PROJECTION", id: "order-list", verb: "USE", scope: null },
+        { policyId, kind: "ACTION", id: "standalone", verb: "EXECUTE", scope },
+      ],
+      workflowStepActions: [],
+    };
+    const baseQuery = query.getMockImplementation()!;
+    query.mockImplementation(async (sql: string, params?: unknown[]) => {
+      if (sql.includes("product_panel_entry_dependencies")) {
+        return {
+          rows: [
+            {
+              panel_id: "orders-panel",
+              dependencies: [
+                { objectType: "PROJECTION", objectKey: "order-list", verb: "USE" },
+                { objectType: "ACTION", objectKey: "standalone", verb: "EXECUTE" },
+              ],
+            },
+            {
+              panel_id: "customer-panel",
+              dependencies: [
+                { objectType: "PROJECTION", objectKey: "order-list", verb: "USE" },
+                { objectType: "PROJECTION", objectKey: "customer-list", verb: "USE" },
+              ],
+            },
+          ],
+        };
+      }
+      return baseQuery(sql, params);
+    });
+    post.mockImplementation(async (_name, url) => {
+      if (url.endsWith("/entry-roots")) return json(multiRoots);
+      throw new Error("Unexpected call: " + url);
+    });
+
+    // Replace orders with customers:
+    // - customer-panel & customer-list are newly added (unless excluded)
+    // - order-list is shared by customers -> NOT revoked and NOT re-added
+    // - orders-panel & standalone (with its exact scope) are exclusively used by removed orders -> revoked
+    const changes = await computePolicyEntryCompanionChanges(
+      viewer, domainId, policyId, [secondEntryId],
+      { excluded: [{ kind: "PROJECTION", id: "customer-list", verb: "USE" }] },
+    );
+    expect(changes.add).toEqual([{ kind: "PANEL", id: "customer-panel", verb: "USE" }]);
+    expect(changes.remove).toEqual(expect.arrayContaining([
+      { kind: "PANEL", id: "orders-panel", verb: "USE", scope: null },
+      { kind: "ACTION", id: "standalone", verb: "EXECUTE", scope },
+    ]));
+    expect(changes.remove.some(item => item.id === "order-list")).toBe(false);
+  });
+
+  it("fills missing runtime objects on an entry and skips fixed, workflow-only, and already-granted items", async () => {
+    const grantResult = { policyId, grantedEntryCount: 1, grantedObjectCount: 3 };
+    post.mockImplementation(async (_name, url, body) => {
+      if (url.endsWith("/entry-roots")) {
+        const { entryIds } = body as { entryIds?: string[] };
+        return json({ ...rootFacts, entries: rootFacts.entries.filter(entry => !entryIds?.length || entryIds.includes(entry.entryId)) });
+      }
+      if (url.endsWith("/entries:grant")) return json(grantResult);
+      throw new Error("Unexpected policy request: " + url);
+    });
+    const filled = await fillPolicyEntryGaps(viewer, domainId, policyId, { entryId });
+    expect(filled).toEqual({ policyId, entryId, grantedObjectCount: 3 });
+    const grantCall = post.mock.calls.find(([, url]) => url.endsWith("/entries:grant"));
+    expect(grantCall?.[2]).toMatchObject({
+      policyId,
+      entryIds: [],
+      requireGrantedEntryId: entryId,
+      acceptedObjects: expect.arrayContaining([
+        { kind: "PROJECTION", id: "order-list", verb: "USE" },
+        { kind: "AGENT", id: "custom-agent", verb: "USE" },
+      ]),
+    });
+    const acceptedIds = (grantCall?.[2] as { acceptedObjects: Array<{ id: string }> }).acceptedObjects.map(o => o.id);
+    expect(acceptedIds).not.toContain("orders-panel");
+    expect(acceptedIds).not.toContain("builtin-product-orders");
+    expect(acceptedIds).not.toContain("step-only");
   });
 
   it("uses the batch decision and keeps fixed or workflow-only items out of the repair list", async () => {
@@ -320,70 +439,15 @@ describe("policy access", () => {
     expect(structuredField(record, "missingGrantableItems")).toEqual([{ kind: "PROJECTION", id: "order-list", verb: "USE", label: "Order list" }]);
   });
 
-  it("dispatches all registered read and write operations for the selected policy", async () => {
+  it("dispatches registered inspectAccess and fillEntryGaps operations for the selected policy", async () => {
     const target = { kind: "object", objectType: PERMISSION_POLICY, primaryKey: policyId } as const;
     const actor = { credentials: viewer, owner: { domainId, userId: "viewer" } };
-    const usage = {
-      roleCount: 2,
-      userCount: 5,
-      roles: [{ id: "role-1", name: "Sales" }],
-      kindLabels: { PANEL: "Panel", COMPONENT: "Component", ACTION: "Action", AGENT: "Agent" },
-      verbLabels: { USE: "Use", VIEW: "View", EDIT: "Edit", EXECUTE: "Execute", ENTER: "Enter", CREATE: "Create" },
-    };
     const host: PanelOperationHost = {
       initiator: actor,
       executor: actor,
-      request: vi.fn().mockImplementation(async () => new Response(JSON.stringify({ success: true, data: usage }), { status: 200 })),
+      request: vi.fn(),
       requestWorkbench: vi.fn(),
     };
-    const previewHandler = registeredPanelOperation(PREVIEW_POLICY_ENTRY_GRANT)?.handler;
-    if (!previewHandler || previewHandler.effect !== "read") throw new Error("Missing previewEntryGrant read op");
-    expect(await previewHandler.execute(host, { target, input: { entryIds: [entryId] } })).toMatchObject({
-      kind: "json",
-      value: {
-        policyId,
-        targetPolicyRoles: usage.roles,
-        candidates: expect.arrayContaining([
-          expect.objectContaining({ kind: "PANEL", kindLabel: "Panel", verb: "USE", verbLabel: "Use" }),
-          expect.objectContaining({ kind: "ACTION", kindLabel: "Action", verb: "EXECUTE", verbLabel: "Execute" }),
-        ]),
-      },
-    });
-
-    const revokePreviewHandler = registeredPanelOperation(PREVIEW_POLICY_ENTRY_REVOKE)?.handler;
-    if (!revokePreviewHandler || revokePreviewHandler.effect !== "read") throw new Error("Missing previewEntryRevoke read op");
-    expect(await revokePreviewHandler.execute(host, { target, input: { entryId } })).toMatchObject({
-      kind: "json",
-      value: {
-        policyId,
-        entryId,
-        objects: expect.arrayContaining([
-          { kind: "PANEL", id: "orders-panel", verb: "USE", scope: null, label: "orders-panel" },
-          { kind: "ACTION", id: "standalone", verb: "EXECUTE", scope, label: "standalone" },
-        ]),
-        impact: { roleCount: usage.roleCount, userCount: usage.userCount, roles: usage.roles },
-      },
-    });
-    expect(host.request).toHaveBeenCalledWith(
-      "/api/data-query/panel/governance/policies/usage",
-      expect.objectContaining({ body: JSON.stringify({ id: policyId }) }),
-    );
-
-    const pendingHandler = registeredPanelOperation(LIST_PENDING_POLICY_GRANTS)?.handler;
-    if (!pendingHandler || pendingHandler.effect !== "read") throw new Error("Missing listPending read op");
-    post.mockResolvedValueOnce(json({
-      policyId, canManage: true, targetPolicyRoleIds: ["role-1"],
-      items: [{ id: 1, source: "entry", changeKey: "k", actorId: "u1", entryId, kind: "PANEL", targetId: "orders-panel", verb: "USE", scope: null }],
-    }));
-    expect(await pendingHandler.execute(host, { target, input: {} })).toMatchObject({
-      kind: "json",
-      value: {
-        policyId,
-        canManage: true,
-        targetPolicyRoles: usage.roles,
-        items: [expect.objectContaining({ kind: "PANEL", kindLabel: "Panel", verb: "USE", verbLabel: "Use" })],
-      },
-    });
 
     const inspectHandler = registeredPanelOperation(INSPECT_POLICY_ACCESS)?.handler;
     if (!inspectHandler || inspectHandler.effect !== "read") throw new Error("Missing inspectAccess read op");
@@ -399,19 +463,19 @@ describe("policy access", () => {
       value: { subjectId: "subject", entryId, targetPolicyId: policyId },
     });
 
-    for (const operation of [
-      { id: GRANT_POLICY_ENTRIES, input: { entryIds: [entryId], acceptedObjects: [] }, data: { policyId, grantedEntryCount: 1, grantedObjectCount: 0 } },
-      { id: RESOLVE_PENDING_POLICY_GRANT, input: { resolutions: [{ id: 1, confirm: false }] }, data: { policyId, resolvedCount: 1 } },
-    ]) {
-      const handler = registeredPanelOperation(operation.id)?.handler;
-      if (!handler || handler.effect !== "write" || handler.kind !== "action" || handler.batch || !handler.targetInput)
-        throw new Error("Missing policy write");
-      post.mockResolvedValueOnce(json(operation.data));
-      expect(await handler.execute(host, target, operation.input, "intent")).toMatchObject({
-        kind: "success", data: operation.data,
-        affected: { objects: [{ objectType: PERMISSION_POLICY, primaryKey: policyId }], objectTypes: expect.arrayContaining([PERMISSION_POLICY]) },
-      });
-    }
+    const fillHandler = registeredPanelOperation(FILL_POLICY_ENTRY_GAPS)?.handler;
+    if (!fillHandler || fillHandler.effect !== "write" || fillHandler.kind !== "action" || fillHandler.batch || !fillHandler.targetInput)
+      throw new Error("Missing fillEntryGaps write op");
+    post.mockImplementation(async (_name, url) => {
+      if (url.endsWith("/entry-roots")) return json({ ...rootFacts, entries: [entries[0]] });
+      if (url.endsWith("/entries:grant")) return json({ policyId, grantedEntryCount: 1, grantedObjectCount: 2 });
+      throw new Error("Unexpected policy request: " + url);
+    });
+    expect(await fillHandler.execute(host, target, { entryId }, "intent")).toMatchObject({
+      kind: "success",
+      data: { policyId, entryId, grantedObjectCount: 2 },
+      affected: { objects: [{ objectType: PERMISSION_POLICY, primaryKey: policyId }], objectTypes: expect.arrayContaining([PERMISSION_POLICY]) },
+    });
   });
 });
 
@@ -429,7 +493,11 @@ describe("member access inspection", () => {
     post.mockImplementation(async (_name, url, body) => {
       if (url.endsWith("/entry-roots")) {
         const { entryIds } = body as { entryIds: string[] };
-        return json({ ...rootFacts, entries: rootFacts.entries.filter(entry => !entryIds.length || entryIds.includes(entry.entryId)) });
+        return json({
+          ...rootFacts,
+          canManage,
+          entries: rootFacts.entries.filter(entry => !entryIds.length || entryIds.includes(entry.entryId)),
+        });
       }
       if (url.endsWith("/workflow/subjects")) {
         return json([
@@ -470,10 +538,6 @@ describe("member access inspection", () => {
           { primaryKey: "role-3", value: "role-3", label: "Finance" },
         ] } });
       }
-      if (url.endsWith("/pending:list")) {
-        expect(body).toEqual({ policyId: ownPolicyId });
-        return json({ policyId: ownPolicyId, canManage, targetPolicyRoleIds: ["role-1", "role-2"], items: [] });
-      }
       throw new Error("Unexpected policy request: " + url);
     });
   }
@@ -499,8 +563,6 @@ describe("member access inspection", () => {
     }]);
     expect(value.canManage).toBe(true);
     expect(value.preselectedPolicyId).toBe(ownPolicyId);
-    // The check reports its sources by id, so the answer carries the names the page shows above it.
-    // The reserved role keeps out of the role directory; the platform-access code is its only name.
     expect(value.roleLabels).toEqual({
       "role-1": "Sales rep", "role-2": "Sales lead", "role-3": "Finance", "role-domain-member": "domain_member",
     });

@@ -162,11 +162,12 @@ export function g6Edges(
       type: geometry.type,
       style: {
         ...geometry.style,
-        stroke: warmHighlight ? (colors.path || colors.primary) : edge.tone === "accent" ? colors.primary : dashed ? colors.muted : colors.edge,
+        stroke: warmHighlight ? (colors.path || colors.primary) : edge.tone === "accent" ? colors.primary : dashed || overrides?.edgeColor === "secondary" ? colors.muted : colors.edge,
         lineWidth: Math.min(7, baseWidth + (edge.weight === undefined ? 0 : Math.log2(edge.weight + 1))),
         lineDash: dashed ? [5, 4] : [],
-        opacity: edge.tone === "muted" ? (overrides?.mutedEdgeOpacity ?? 0.15) : 1,
-        endArrow: !large,
+        opacity: edge.tone === "muted" ? (overrides?.mutedEdgeOpacity ?? 0.15)
+          : warmHighlight ? (overrides?.highlightedEdgeOpacity ?? 1) : (overrides?.edgeOpacity ?? 1),
+        endArrow: edge.directed !== false && !large,
         labelText: edge.label ?? "",
         labelFill: pillLabels ? colors.text : (warmHighlight ? colors.text : colors.muted),
         labelFontSize: overrides?.edgeLabelFontSize ?? (pillLabels ? 12 : 11),

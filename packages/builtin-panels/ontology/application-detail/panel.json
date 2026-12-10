@@ -234,7 +234,8 @@
             {
               "key": "access",
               "labelKey": "entries.colAccess",
-              "width": 130
+              "width": 148,
+              "kind": "tag"
             },
             {
               "key": "defaultAgent",
@@ -471,7 +472,11 @@
         "assets.colSlot": "槽位",
         "notify.saved": "更改已保存。",
         "notify.copied": "已复制并创建新应用。",
-        "notify.deleted": "应用已删除。"
+        "notify.deleted": "应用已删除。",
+        "permissions.entryAccessTitle": "入口准入",
+        "permissions.entryAccessHint": "谁能打开这个应用的各个入口由入口与对象权限策略决定；上方仅管理应用本身的编辑权限。",
+        "permissions.manageEntries": "管理入口授权",
+        "permissions.allPolicies": "全部权限策略"
       },
       "en": {
         "panel.name": "Application detail",
@@ -524,7 +529,11 @@
         "assets.colSlot": "Slot",
         "notify.saved": "Changes saved.",
         "notify.copied": "Application copied.",
-        "notify.deleted": "Application deleted."
+        "notify.deleted": "Application deleted.",
+        "permissions.entryAccessTitle": "Entry admission",
+        "permissions.entryAccessHint": "Who can open this application's entries is governed by entry-and-object permission policies; the section above manages edit access to the application itself.",
+        "permissions.manageEntries": "Manage entry grants",
+        "permissions.allPolicies": "All permission policies"
       },
       "zh-TW": {
         "panel.name": "應用詳情",
@@ -577,7 +586,11 @@
         "assets.colSlot": "槽位",
         "notify.saved": "變更已儲存。",
         "notify.copied": "已複製並建立新應用。",
-        "notify.deleted": "應用已刪除。"
+        "notify.deleted": "應用已刪除。",
+        "permissions.entryAccessTitle": "入口准入",
+        "permissions.entryAccessHint": "誰能開啟這個應用的各個入口由入口與物件權限策略決定；上方僅管理應用本身的編輯權限。",
+        "permissions.manageEntries": "管理入口授權",
+        "permissions.allPolicies": "全部權限策略"
       },
       "ja": {
         "panel.name": "アプリ詳細",
@@ -630,7 +643,11 @@
         "assets.colSlot": "スロット",
         "notify.saved": "変更を保存しました。",
         "notify.copied": "アプリを複製しました。",
-        "notify.deleted": "アプリを削除しました。"
+        "notify.deleted": "アプリを削除しました。",
+        "permissions.entryAccessTitle": "エントリ利用権限",
+        "permissions.entryAccessHint": "このアプリの各エントリを開ける対象はエントリとオブジェクト権限ポリシーで管理されます。上の表はアプリ自体の編集権限のみを対象とします。",
+        "permissions.manageEntries": "エントリ権限を管理",
+        "permissions.allPolicies": "すべての権限ポリシー"
       },
       "ar": {
         "panel.name": "تفاصيل التطبيق",
@@ -683,7 +700,11 @@
         "assets.colSlot": "الموضع",
         "notify.saved": "تم حفظ التغييرات.",
         "notify.copied": "تم نسخ التطبيق.",
-        "notify.deleted": "تم حذف التطبيق."
+        "notify.deleted": "تم حذف التطبيق.",
+        "permissions.entryAccessTitle": "إذن الدخول إلى المداخل",
+        "permissions.entryAccessHint": "يُحدَّد من يمكنه فتح مداخل هذا التطبيق عبر سياسات المداخل والكائنات؛ القسم أعلاه يدير صلاحية تحرير التطبيق نفسه فقط.",
+        "permissions.manageEntries": "إدارة صلاحيات المداخل",
+        "permissions.allPolicies": "جميع سياسات الصلاحيات"
       },
       "fr": {
         "panel.name": "Détails de l'application",
@@ -736,7 +757,11 @@
         "assets.colSlot": "Emplacement",
         "notify.saved": "Modifications enregistrées.",
         "notify.copied": "Application copiée.",
-        "notify.deleted": "Application supprimée."
+        "notify.deleted": "Application supprimée.",
+        "permissions.entryAccessTitle": "Accès aux entrées",
+        "permissions.entryAccessHint": "L'accès aux entrées de cette application est régi par les stratégies d'entrées et d'objets ; la section ci-dessus gère uniquement les droits d'édition de l'application.",
+        "permissions.manageEntries": "Gérer les droits d'entrée",
+        "permissions.allPolicies": "Toutes les stratégies"
       },
       "de": {
         "panel.name": "Anwendungsdetails",
@@ -789,7 +814,11 @@
         "assets.colSlot": "Slot",
         "notify.saved": "Änderungen gespeichert.",
         "notify.copied": "Anwendung kopiert.",
-        "notify.deleted": "Anwendung gelöscht."
+        "notify.deleted": "Anwendung gelöscht.",
+        "permissions.entryAccessTitle": "Einstiegsfreigabe",
+        "permissions.entryAccessHint": "Wer die Einstiege dieser Anwendung öffnen darf, wird über Einstiegs- und Objektrichtlinien gesteuert; der Bereich oben verwaltet nur die Bearbeitungsrechte der Anwendung selbst.",
+        "permissions.manageEntries": "Einstiegsrechte verwalten",
+        "permissions.allPolicies": "Alle Berechtigungsrichtlinien"
       },
       "it": {
         "panel.name": "Dettagli applicazione",
@@ -842,7 +871,11 @@
         "assets.colSlot": "Slot",
         "notify.saved": "Modifiche salvate.",
         "notify.copied": "Applicazione copiata.",
-        "notify.deleted": "Applicazione eliminata."
+        "notify.deleted": "Applicazione eliminata.",
+        "permissions.entryAccessTitle": "Accesso alle voci",
+        "permissions.entryAccessHint": "Chi può aprire le voci di questa applicazione è gestito dalle policy di voci e oggetti; la sezione sopra gestisce solo i permessi di modifica dell'applicazione.",
+        "permissions.manageEntries": "Gestisci permessi voci",
+        "permissions.allPolicies": "Tutte le policy"
       }
     }
   }

@@ -1,4 +1,4 @@
-import { initialPublicationAccessSchema } from "./object-publication";
+import { firstPublicationAccessSchema } from "./object-publication";
 import { modelSelectionSchema } from "./model-settings";
 import { z } from "zod";
 import { agentHostAgentSchema } from "./agent-host";
@@ -78,7 +78,7 @@ export const assistantAgentInputSchema = assistantAgentDefinitionSchema
     modelSelection: modelSelectionSchema.default({ modelId: null }),
     skills: z.array(assistantSkillInputSchema),
     delegationTargets: assistantAgentDefinitionSchema.shape.delegationTargets.optional(),
-    publicationAccess: initialPublicationAccessSchema.optional(),
+    publicationAccess: firstPublicationAccessSchema.optional(),
   });
 /** An omitted skills field preserves the definition's existing selection. */
 export const assistantAgentUpdateInputSchema = assistantAgentInputSchema.omit({ publicationAccess: true }).extend({ engine: assistantEngineSchema.optional() }).partial({ skills: true });

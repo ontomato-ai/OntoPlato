@@ -4,7 +4,7 @@
   official `PageHeader` with primary Create button, paginated `ObjectList` (`platform:PermissionPolicy.query`,
   20 rows/page, page sizes [20, 50, 100]) with explicit `#filters` search box + Query button, policy type tag,
   domain member default policy badge, structured permission summary counts (management operations, entry/object/action
-  grants, data rules, pending grants), single-line truncated description with hover title, row click
+  grants, data rules, live entry object gaps), single-line truncated description with hover title, row click
   navigating to `detailPath`, owner-guarded `permissionPolicies.delete` overflow row operation (with hover
   reason when unavailable), and guarded `<sdk-dialog>` create form (`createPolicyForm`).
 -->
@@ -24,7 +24,6 @@
   .policies-table-wrap {
     min-width: 0;
   }
-
 
   .policies-toolbar {
     display: flex;
@@ -48,68 +47,6 @@
 
   .policies-empty-value {
     color: var(--sdk-text-color-placeholder);
-  }
-
-  .policies-pending-body {
-    display: flex;
-    flex-direction: column;
-    gap: var(--spacing-sm);
-    max-height: 60vh;
-    overflow-y: auto;
-  }
-
-  .policies-pending-hint {
-    margin: 0;
-    font-size: var(--text-xs, 12px);
-    color: var(--sdk-text-color-secondary);
-  }
-
-  .policies-pending-list {
-    display: flex;
-    flex-direction: column;
-    gap: var(--spacing-xs);
-  }
-
-  .policies-pending-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--spacing-xs);
-    width: 100%;
-    padding: var(--spacing-sm) var(--spacing-md);
-    border: 1px solid var(--sdk-border-color-lighter, var(--sdk-border-color));
-    border-radius: var(--radius-sm);
-    background: var(--sdk-fill-color-lighter, transparent);
-    color: var(--sdk-text-color-primary);
-    font-family: inherit;
-    font-size: var(--text-sm, 13px);
-    text-align: start;
-    cursor: pointer;
-  }
-
-  .policies-pending-row:hover {
-    border-color: var(--sdk-color-primary-light-5, var(--sdk-color-primary));
-  }
-
-  .policies-pending-name {
-    font-weight: 500;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .policies-pending-meta {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--spacing-xs);
-    color: var(--sdk-text-color-secondary);
-  }
-
-  .policies-pending-open {
-    font-size: var(--text-xs, 12px);
-    color: var(--sdk-color-primary);
   }
 
   .policies-dialog-footer {
@@ -140,21 +77,11 @@
   <div class="policies-page sdk-table-page">
     <page-header :title="t('panel.name')" :description="t('panel.description')">
       <template #actions>
-        <sdk-button
-          plain
-          :type="pendingTotal > 0 ? 'warning' : 'default'"
-          :disabled="!pendingReady"
-          data-action="open-pending-grants"
-          @click="openPendingDialog"
-        >
-          {{ t("policies.pendingEntry", { count: pendingTotal }) }}
-        </sdk-button>
         <sdk-button type="primary" icon="plus" @click="openCreateDialog">
           {{ t("policies.create") }}
         </sdk-button>
       </template>
     </page-header>
-    <projection slot="policyPending"></projection>
 
     <section class="policies-shell sdk-table-page-body">
       <div class="policies-table-wrap sdk-table-page-slot">
@@ -192,7 +119,8 @@
                 size="small"
                 :type="item.type"
                 effect="plain"
-                :data-summary-kind="item.key"
+                :title="item.title || undefined"
+                :data-summary-kind="item.kind"
               >
                 {{ item.text }}
               </sdk-tag>
@@ -202,41 +130,6 @@
         </projection>
       </div>
     </section>
-
-    <sdk-dialog
-      :model-value="pendingOpen"
-      :title="t('policies.pendingDialogTitle')"
-      width="min(640px, calc(100% - 2rem))"
-      :before-close="closePendingDialog"
-      destroy-on-close
-    >
-      <div class="policies-pending-body" data-dialog="pending-grants">
-        <p class="policies-pending-hint">{{ t("policies.pendingDialogHint") }}</p>
-        <sdk-empty v-if="pendingPolicies.length === 0" :description="t('policies.pendingEmpty')"></sdk-empty>
-        <div v-else class="policies-pending-list">
-          <button
-            v-for="group in pendingPolicies"
-            :key="group.policyId"
-            type="button"
-            class="policies-pending-row"
-            :data-pending-policy="group.policyId"
-            @click="openPendingPolicy(group)"
-          >
-            <span class="policies-pending-name">{{ group.policyName }}</span>
-            <span class="policies-pending-meta">
-              <sdk-tag v-if="group.typeLabel" size="small" type="info" effect="plain">{{ group.typeLabel }}</sdk-tag>
-              <sdk-tag size="small" type="warning" effect="plain">{{ group.count }}</sdk-tag>
-              <span class="policies-pending-open">{{ t("policies.pendingOpen") }}</span>
-            </span>
-          </button>
-        </div>
-      </div>
-      <template #footer>
-        <div class="policies-dialog-footer">
-          <sdk-button @click="closePendingDialog()">{{ t("common.cancel") }}</sdk-button>
-        </div>
-      </template>
-    </sdk-dialog>
 
     <sdk-dialog
       :model-value="creating"

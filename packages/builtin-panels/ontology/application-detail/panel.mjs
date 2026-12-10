@@ -72,6 +72,8 @@ const ApplicationDetailPanel = {
     const canEditEntriesOutput = usePanelOutput("headerTitle", "canEditEntries");
     const canCopyOutput = usePanelOutput("headerTitle", "canCopy");
     const openPathOutput = usePanelOutput("headerTitle", "openPath");
+    const canReadPoliciesOutput = usePanelOutput("headerTitle", "canReadPolicies");
+    const domainPolicyIdOutput = usePanelOutput("headerTitle", "domainPolicyId");
 
     const entryTotalOutput = usePanelOutput("entriesList", "total");
     const usedPanelsTotalOutput = usePanelOutput("usedPanelsList", "total");
@@ -82,6 +84,8 @@ const ApplicationDetailPanel = {
     const canEditEntries = computed(() => canEditEntriesOutput.value === true);
     const canCopy = computed(() => canCopyOutput.value === true);
     const openPath = computed(() => (typeof openPathOutput.value === "string" ? openPathOutput.value : ""));
+    const canReadPolicies = computed(() => canReadPoliciesOutput.value === true);
+    const domainPolicyId = computed(() => (typeof domainPolicyIdOutput.value === "string" ? domainPolicyIdOutput.value : ""));
 
     const entryTotal = computed(() => (typeof entryTotalOutput.value === "number" ? entryTotalOutput.value : null));
     const usedPanelsTotal = computed(() => (typeof usedPanelsTotalOutput.value === "number" ? usedPanelsTotalOutput.value : null));
@@ -267,6 +271,31 @@ const ApplicationDetailPanel = {
       onNavigateReference(target);
     }
 
+    function entryAccessTagType(row) {
+      const tone = row?.tones?.access;
+      if (tone === "success") return "success";
+      if (tone === "warning") return "warning";
+      return "info";
+    }
+
+    function entryAccessTooltip(row) {
+      const policies = row?.fields?.accessPolicies;
+      if (typeof policies === "string") return policies;
+      if (policies && typeof policies === "object" && typeof policies.value === "string") return policies.value;
+      return "";
+    }
+
+    function openEntryPolicyGrants() {
+      const target = domainPolicyId.value
+        ? panelAddress("/permissions/policies/detail", { selected: domainPolicyId.value, tab: "entry" })
+        : "/permissions/policies";
+      void navigate(target);
+    }
+
+    function openAllPolicies() {
+      void navigate("/permissions/policies");
+    }
+
     return {
       t,
       selectedKey,
@@ -283,6 +312,8 @@ const ApplicationDetailPanel = {
       canEditEntries,
       canCopy,
       openPath,
+      canReadPolicies,
+      domainPolicyId,
       entryTotal,
       usedPanelsTotal,
       inspectedPanelId,
@@ -306,6 +337,10 @@ const ApplicationDetailPanel = {
       openPanelCatalogue,
       onNavigateReference,
       onOpenAssetGraph,
+      entryAccessTagType,
+      entryAccessTooltip,
+      openEntryPolicyGrants,
+      openAllPolicies,
     };
   },
 };

@@ -86,6 +86,55 @@ public class EpistemeLinks {
         return JSONObject.of("className", type, "objectId", id, "label", label, "description", description);
     }
 
+    /** Return incidence data rather than a quadratic expansion of document pairs. */
+    public JSONObject documentGraph(QueryAccessService.Access access, JSONObject input) {
+        String space = required(input, "space_id");
+        reads.one(access, "space", space);
+        var documents = new LinkedHashMap<String, JSONObject>();
+        for (var value : reads.query(access, "document", eq("space_id", space), 10000)) {
+            var doc = JSONObject.from(value);
+            if (space.equals(doc.getString("space_id"))) documents.put(doc.getString("id"), doc);
+        }
+        var passages = new LinkedHashMap<String, JSONObject>();
+        for (var passage : reads.filteredPassages(access, JSONObject.of("space_id", space))) {
+            var doc = documents.get(passage.getString("document_id"));
+            if (doc != null && "active".equals(doc.getString("state"))
+                && Objects.equals(doc.getString("current_version_id"), passage.getString("version_id")))
+                passages.put(passage.getString("id"), passage);
+        }
+        var groups = new LinkedHashMap<List<String>, JSONObject>();
+        var unavailable = new java.util.HashSet<List<String>>();
+        var seen = new java.util.HashSet<List<String>>();
+        if (!passages.isEmpty()) for (var value : reads.query(access, "mention", and(
+            in("document_id", List.copyOf(documents.keySet())), eq("state", "confirmed")), 10000)) {
+            var mention = JSONObject.from(value);
+            var passage = passages.get(mention.getString("passage_id"));
+            if (passage == null || !"confirmed".equals(mention.getString("state"))
+                || !Objects.equals(passage.getString("document_id"), mention.getString("document_id"))) continue;
+            String type = mention.getString("target_class"), id = mention.getString("target_id"), text = passage.getString("text");
+            Integer start = mention.getInteger("start_offset"), end = mention.getInteger("end_offset");
+            if (type == null || id == null || text == null || start == null || end == null || start < 0 || end <= start || end > text.length()) continue;
+            var key = List.of(type, id);
+            if (unavailable.contains(key)) continue;
+            if (!groups.containsKey(key)) {
+                try {
+                    var item = object(access, type, id);
+                    item.remove("description");
+                    item.put("mentions", new com.alibaba.fastjson2.JSONArray());
+                    groups.put(key, item);
+                } catch (ResponseStatusException denied) {
+                    if (denied.getStatusCode().value() != 403 && denied.getStatusCode().value() != 404) throw denied;
+                    unavailable.add(key); continue;
+                }
+            }
+            if (seen.add(List.of(type, id, passage.getString("id")))) groups.get(key).getJSONArray("mentions").add(JSONObject.of(
+                "documentId", passage.get("document_id"), "versionId", passage.get("version_id"), "passageId", passage.get("id")));
+        }
+        return JSONObject.of("documents", documents.values().stream().map(doc -> JSONObject.of("id", doc.get("id"),
+            "title", doc.get("title"), "documentType", doc.get("document_type"), "state", doc.get("state"))).toList(),
+            "objects", groups.values());
+    }
+
     private void addLink(List<JSONObject> links, JSONObject mention, List<JSONObject> passages, Map<String, JSONObject> documents) {
         var passage = passages.stream().filter(row -> Objects.equals(row.getString("id"), mention.getString("passage_id"))).findFirst().orElse(null);
         if (passage == null) return;

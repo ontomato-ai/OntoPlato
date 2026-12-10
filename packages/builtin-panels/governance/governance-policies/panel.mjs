@@ -5,7 +5,6 @@ import {
   usePanelBack,
   usePanelContext,
   usePanelFormDraft,
-  usePanelOperation,
 } from "@ontomato/sdk/panel";
 
 function unwrapSummary(raw) {
@@ -42,60 +41,6 @@ await mountPanel({
       }
       state.set("search", next);
     }
-
-    // The header entry: pending grants across the domain, grouped by the policy that carries them.
-    const listPendingSummary = usePanelOperation("policyPending", "listPendingSummary", { entry: false });
-    const pendingOpen = ref(false);
-    const pendingReady = computed(() => listPendingSummary.state.value.status === "ready");
-    const pendingLoading = ref(false);
-    const pendingError = ref("");
-    const pendingData = ref(null);
-    const pendingTotal = computed(() => {
-      const total = pendingData.value?.total;
-      return typeof total === "number" && Number.isFinite(total) && total > 0 ? total : 0;
-    });
-    const pendingPolicies = computed(() =>
-      Array.isArray(pendingData.value?.policies) ? pendingData.value.policies : [],
-    );
-
-    async function loadPendingSummary() {
-      pendingLoading.value = true;
-      pendingError.value = "";
-      try {
-        const raw = await listPendingSummary.run({});
-        pendingData.value = unwrapSummary(raw);
-      } catch (error) {
-        pendingError.value = error instanceof Error ? error.message : String(error);
-      } finally {
-        pendingLoading.value = false;
-      }
-    }
-
-    function openPendingDialog() {
-      if (!pendingReady.value) return;
-      pendingOpen.value = true;
-      void loadPendingSummary();
-    }
-
-    function closePendingDialog(done) {
-      pendingOpen.value = false;
-      if (typeof done === "function") done();
-    }
-
-    function openPendingPolicy(group) {
-      if (!group?.policyId) return;
-      pendingOpen.value = false;
-      void navigate(detailAddress(group.policyId)).catch(() => undefined);
-    }
-
-    watch(pendingError, (message) => {
-      if (message) notify({ kind: "error", text: message });
-    });
-
-    // 先等面板操作读到，再读汇总：描述符还没到就调用会抛「no operation」并弹红 toast。
-    watch(pendingReady, (ready) => {
-      if (ready) void loadPendingSummary();
-    }, { immediate: true });
 
     const creating = computed(() => state.values.value.creating === true);
     const createDraft = usePanelFormDraft("createPolicyForm", { when: creating });
@@ -153,18 +98,57 @@ await mountPanel({
       const managementGroupCount = positiveCount(summary.managementGroupCount);
       const objectGrantCount = positiveCount(summary.objectGrantCount);
       const dataRuleCount = positiveCount(summary.dataRuleCount);
-      const pendingGrantCount = positiveCount(summary.pendingGrantCount);
       if (managementGroupCount > 0) {
-        items.push({ key: "management", type: "info", text: t("policies.summaryManagement", { count: managementGroupCount }) });
+        items.push({
+          key: "management",
+          kind: "management",
+          type: "info",
+          text: t("policies.summaryManagement", { count: managementGroupCount }),
+        });
       }
       if (objectGrantCount > 0) {
-        items.push({ key: "objects", type: "primary", text: t("policies.summaryObjects", { count: objectGrantCount }) });
+        items.push({
+          key: "objects",
+          kind: "objects",
+          type: "primary",
+          text: t("policies.summaryObjects", { count: objectGrantCount }),
+        });
       }
       if (dataRuleCount > 0) {
-        items.push({ key: "data", type: "success", text: t("policies.summaryData", { count: dataRuleCount }) });
+        items.push({
+          key: "data",
+          kind: "data",
+          type: "success",
+          text: t("policies.summaryData", { count: dataRuleCount }),
+        });
       }
-      if (pendingGrantCount > 0) {
-        items.push({ key: "pending", type: "warning", text: t("policies.summaryPending", { count: pendingGrantCount }) });
+      const entryGaps = Array.isArray(summary.entryGaps) ? summary.entryGaps : [];
+      const visibleGaps = entryGaps.slice(0, 2);
+      for (const gap of visibleGaps) {
+        const missingCount = positiveCount(gap?.missingCount);
+        if (missingCount <= 0) continue;
+        const missingLabels = Array.isArray(gap.missingLabels) ? gap.missingLabels : [];
+        items.push({
+          key: `entry-gap-${gap.entryId}`,
+          kind: "entry-gap",
+          type: "warning",
+          text: t("policies.summaryEntryGap", { entry: gap.entryLabel || gap.entryId, count: missingCount }),
+          title: missingLabels.join(", "),
+        });
+      }
+      const remainingGaps = entryGaps.length - visibleGaps.length;
+      if (remainingGaps > 0) {
+        const restTitle = entryGaps
+          .slice(2)
+          .map((gap) => `${gap.entryLabel || gap.entryId}: ${(gap.missingLabels ?? []).join(", ")}`)
+          .join("\n");
+        items.push({
+          key: "entry-gap-more",
+          kind: "entry-gap",
+          type: "warning",
+          text: t("policies.summaryEntryGapMore", { count: remainingGaps }),
+          title: restTitle,
+        });
       }
       return items;
     }
@@ -172,15 +156,6 @@ await mountPanel({
     return {
       t,
       draftSearch,
-      pendingOpen,
-      pendingReady,
-      pendingLoading,
-      pendingError,
-      pendingTotal,
-      pendingPolicies,
-      openPendingDialog,
-      closePendingDialog,
-      openPendingPolicy,
       applySearch,
       creating,
       createDraft,

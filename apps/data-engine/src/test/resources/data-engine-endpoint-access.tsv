@@ -163,6 +163,7 @@ POST /authorization/objects/change	login-or-service-token	service-token-and-user
 POST /authorization/objects/decide-batch	login-or-service-token	service-token-and-user
 POST /authorization/objects/detail	login-or-service-token	service-token-and-user
 POST /authorization/objects/first-publication	login-or-service-token	service-token-and-user
+POST /authorization/objects/first-publication-options	login-or-service-token	service-token-and-user
 POST /authorization/objects/published-agent-presets	login-or-service-token	service-token
 POST /authorization/objects/read-ranges	login-or-service-token	service-token-and-user
 POST /authorization/objects/retire	login-or-service-token	service-token-and-user
@@ -171,11 +172,8 @@ POST /authorization/objects/summaries	login-or-service-token	service-token-and-u
 POST /authorization/objects/vocabulary	login-or-service-token	service-token-and-user
 POST /authorization/policies/access:inspect	login-or-service-token	service-token-and-user
 POST /authorization/policies/entries:grant	login-or-service-token	service-token-and-user
-POST /authorization/policies/entries:revoke	login-or-service-token	service-token-and-user
 POST /authorization/policies/entry-roots	login-or-service-token	service-token-and-user
 POST /authorization/policies/graph-facts	login-or-service-token	service-token-and-user
-POST /authorization/policies/pending:list	login-or-service-token	service-token-and-user
-POST /authorization/policies/pending:resolve	login-or-service-token	service-token-and-user
 POST /authorization/policies/registered-targets/check	login-or-service-token	domain-operation:authorization.policies.read
 POST /businessConfig/checkSandboxPermission	login-or-service-token	handler-owned
 POST /businessConfig/panel/saveDataAdapter	login-or-service-token	handler-owned
@@ -209,6 +207,7 @@ POST /dsl/getNodeIds	login-or-service-token	handler-owned
 POST /episteme/candidates	login-or-service-token	handler-owned
 POST /episteme/check-object	login-or-service-token	handler-owned
 POST /episteme/claim-current	login-or-service-token	handler-owned
+POST /episteme/document-graph	login-or-service-token	handler-owned
 POST /episteme/document-links	login-or-service-token	handler-owned
 POST /episteme/egress	login-or-service-token	handler-owned
 POST /episteme/index/rebuild	login-or-service-token	domain-operation:episteme.install
@@ -375,7 +374,6 @@ POST /panel/governance/permission-attributes/delete	login-or-service-token	domai
 POST /panel/governance/permission-attributes/record	login-or-service-token	domain-operation:members.permission-attributes.read
 POST /panel/governance/permission-attributes/save	login-or-service-token	domain-operation:members.permission-attributes.define
 POST /panel/governance/policies/delete	login-or-service-token	domain-operation:authorization.policies.change
-POST /panel/governance/policies/pending/summary	login-or-service-token	domain-operation:authorization.policies.read
 POST /panel/governance/policies/record	login-or-service-token	domain-operation:authorization.policies.read
 POST /panel/governance/policies/save	login-or-service-token	domain-operation:authorization.policies.change
 POST /panel/governance/policies/usage	login-or-service-token	domain-operation:authorization.policies.read
@@ -395,7 +393,6 @@ POST /panel/governance/users/remove	login-or-service-token	domain-operation:memb
 POST /panel/governance/users/reset-password	login-or-service-token	domain-operation:members.password.reset
 POST /panel/governance/users/revoke-api-key	login-or-service-token	domain-operation:members.api-keys.revoke
 POST /panel/governance/users/save	login-or-service-token	domain-operation:members.save
-POST /permissions/service/entry-dependency-changes	login-or-service-token	service-token
 POST /platform/agent-channel/callers	login-or-service-token	handler-owned
 POST /platform/agent-channel/cancel	login-or-service-token	service-token
 POST /platform/agent-channel/commands	login-or-service-token	handler-owned
@@ -499,7 +496,6 @@ PUT /internal/platform/applications/{id}/source-publication	login-or-service-tok
 PUT /ontology/ai/agent-models/{id}	login-or-service-token	handler-owned
 PUT /ontology/retrieval-callers/{id}/user-quotes	login-or-service-token	service-token
 PUT /platform/applications/entry-cookie	public	login
-PUT /platform/applications/{id}/entries/{entryKey}/domain-opening	login-or-service-token	handler-owned
 PUT /platform/applications/{id}/icon	login-or-service-token	handler-owned
 PUT /platform/applications/{id}/identity	login-or-service-token	handler-owned
 PUT /platform/applications/{id}/panel-uses	login-or-service-token	handler-owned

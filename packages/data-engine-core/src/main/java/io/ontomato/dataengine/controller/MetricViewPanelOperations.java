@@ -109,6 +109,7 @@ public final class MetricViewPanelOperations {
 
     private static JSONObject publicationAccess() {
         return of("oneOf", List.of(
+                schema(of("kind", of("const", "self")), List.of("kind"), false),
                 schema(of("kind", of("const", "domain")), List.of("kind"), false),
                 schema(of("kind", of("const", "policy"), "policyId", of("type", "string", "pattern", "\\S")),
                         List.of("kind", "policyId"), false)));

@@ -86,7 +86,7 @@ node <this-skill>/scripts/generation.mjs query verify-dsl.json
 使用 `ontoplato-app-builder` 的脚本 `node <app-builder>/scripts/ontomato.mjs metric-view <command>`（`<app-builder>` 指该技能 `SKILL.md` 所在目录）：
 
 1. **试跑并保存**：`metric-view generate --save @metric.json` 先用各参数的 `value` 在实时数据上运行函数包，全部通过后保存为草稿，输出带 `id` 的定义；不带 `--save` 只试跑。修改已保存的指标时，在定义里保留其 `id` 与 `function.id`（不带 `id` 会另建一个指标），保存后须重新发布。
-2. **发布**：`metric-view publish <id> --access <受众>`。首次发布必须选择谁能使用，由用户决定：`domain` 授给本域全体成员；`policy:<policyId>` 只授给该权限策略（调用者无权修改权限策略时，该授权待管理员批准）。之后再发布沿用已有授权，不带 `--access`。
+2. **发布**：`metric-view publish <id> [--access <受众>]`。首次发布默认 `self`（仅自己）；也可由用户选择 `domain`（本域全员），或在具备「权限与策略管理·更改」权限时选择 `policy:<policyId>`（仅授给该权限策略，无权选择指定策略时服务端直接拒绝）。之后再发布沿用已有授权，不带 `--access`。
 3. **验证**：`metric-view execute <id> '{"customer_id":"C001"}'`。
 
 定义写法：

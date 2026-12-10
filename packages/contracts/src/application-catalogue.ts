@@ -41,12 +41,23 @@ export const applicationCatalogueQueryResultSchema = z.object({
   nextCursor: z.string().optional(),
 }).strict();
 
+export const applicationEntryAdmissionSchema = z.object({
+  state: z.enum(["domain", "policy", "none"]),
+  label: z.string(),
+  domainWide: z.boolean(),
+  policyNames: z.array(z.string()),
+}).strict();
+
 export const applicationCatalogueRecordSchema = summary
   .merge(applicationCatalogueEntriesSchema.pick({ entry: true, panelUses: true }))
   .merge(applicationPanelUsesManagementSchema.pick({
     framePanelId: true, theme: true, delivery: true,
   }).partial())
   .extend(applicationMetadataSchema.shape)
+  .extend({
+    canReadPolicies: z.boolean().optional(),
+    domainPolicyId: z.string().min(1).optional(),
+  })
   .strict();
 
 export const applicationCatalogueFormRequestSchema = panelFormRequestSchema.extend({

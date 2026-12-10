@@ -35,8 +35,9 @@ metric. There is no manual creation mode on this page.
    JSON output with truncation metadata). Neither saves anything. Treat a truncated result as partial, never as the
    complete numbers.
 3. **Save, publish, or discard.** When setting a never-published metric's `/status` to `PUBLISHED`, the form reveals
-   `/publicationAccess/kind` (`domain` for all domain members or `policy` for a specific object policy, which also
-   reveals `/publicationAccess/policyId`) to choose its first-publication access scope. Invoke
+   `/publicationAccess/kind` (`self` for only me [default], `domain` for all domain members, or — for users with
+   `authorization.policies.change` — `policy` for a specific object policy, which also reveals
+   `/publicationAccess/policyId`) to choose its first-publication access scope. Invoke
    `page_action({ operation: "definition.save" })` (confirmed in conversation by default), or let the reader use the
    page header **Save** / **Discard** controls. Saving edits to an existing metric returns to
    `/ontology/assets/metrics`.

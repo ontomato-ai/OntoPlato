@@ -33,7 +33,7 @@ import {
   type StoredProductRecord,
   type StoredProductRevision,
 } from "@ontomato/contracts/java-product-storage";
-import type { InitialPublicationAccess, ObjectPublicationAccess } from "@ontomato/contracts/object-publication";
+import type { FirstPublicationAccess } from "@ontomato/contracts/object-publication";
 import { config } from "../config/application";
 import { environment } from "../config/environment";
 import { isQueryRuntimeGrant, type AssistantCredentials } from "../utils/assistant-credentials";
@@ -169,9 +169,9 @@ export function parseProductStorageConflict(error: unknown): ParsedProductStorag
 }
 
 export function toStorageFirstPublication(
-  publicationAccess?: InitialPublicationAccess | ObjectPublicationAccess,
+  publicationAccess?: FirstPublicationAccess,
 ): ProductStorageFirstPublication {
-  if (!publicationAccess || publicationAccess.kind === "private") {
+  if (!publicationAccess || publicationAccess.kind === "self") {
     return { access: "private", policyId: null };
   }
   if (publicationAccess.kind === "policy") {

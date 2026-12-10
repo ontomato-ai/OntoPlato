@@ -46,13 +46,17 @@ final class FunctionPanelOperations {
 
     private static JSONObject save() {
         var input = PanelOperationSchemas.formSaveInput();
-        input.getJSONObject("properties").putAll(of("publicationAccess", of("anyOf", List.of(
-                shape(of("kind", of("type", "string", "const", "domain")), List.of("kind"), false),
-                shape(of("kind", of("type", "string", "const", "policy"), "policyId", KEY),
-                        List.of("kind", "policyId"), false))), "explanationRef", KEY));
+        input.getJSONObject("properties").putAll(of("publish", of("type", "boolean"),
+                "publicationAccess", of("anyOf", List.of(
+                        shape(of("kind", of("type", "string", "const", "self")), List.of("kind"), false),
+                        shape(of("kind", of("type", "string", "const", "domain")), List.of("kind"), false),
+                        shape(of("kind", of("type", "string", "const", "policy"), "policyId", KEY),
+                                List.of("kind", "policyId"), false))),
+                "explanationRef", KEY));
         return operation(TYPE + ".save", "save", "form.save", "write", DRAFT, input,
                 schema(of("id", KEY), List.of("id"), true))
                 .fluentPut("create", true)
+                .fluentPut("trimInput", List.of("/publicationAccess/policyId"))
                 .fluentPut("formErrorKeys", of("draft", COPY + "draftId", "existing", COPY + "existingId"))
                 .fluentPut("request", request(PATH + "/save", "FUNCTION_SAVE_FAILED", "saveFailed")
                         .fluentPut("body", "call").fluentPut("validationErrorStatus", 400))
@@ -151,7 +155,7 @@ final class FunctionPanelOperations {
         }
     }
 
-    record SaveInput(Map<String, Object> values, List<String> submittedFields,
+    record SaveInput(Map<String, Object> values, List<String> submittedFields, Boolean publish,
             Map<String, Object> publicationAccess, String explanationRef) {}
     record SaveCall(Target target, SaveInput input) {}
     record DraftInput(Map<String, Object> draft, Map<String, Object> parameters) {}
@@ -190,6 +194,7 @@ final class FunctionPanelOperations {
         var values = new JSONObject(input.values());
         if (id != null) values.put("id", id);
         if (input.submittedFields() != null) values.put("submittedFields", input.submittedFields());
+        if (Boolean.TRUE.equals(input.publish())) values.put("publish", true);
         if (input.publicationAccess() != null) {
             var publication = new JSONObject(input.publicationAccess());
             if ("policy".equals(publication.get("kind"))) {

@@ -11,10 +11,9 @@ import { lockProducts } from "../../infrastructure/product-write-lock";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import type { ProductOwner } from "../product-governance/service-authentication";
 import { requireCurrentDefinitionUse } from "./access";
-import { findObjectDetailPanelId, requireDetailPanel } from "./object-detail";
+import { requireDetailPanel } from "./object-detail";
 import { validateObjectDetailPanelMapping } from "./references";
-import { compileRegisteredPanelRoots, queueDependencyPublication } from "./entry-dependency-store";
-import { deliverEntryDependencyPublications } from "./entry-dependency-publication";
+import { compileRegisteredPanelRoots } from "./entry-dependency-store";
 
 async function writeObjectDetail(
   owner: ProductOwner,
@@ -25,10 +24,7 @@ async function writeObjectDetail(
   await assertManagement(workbenchManagement.objectDetailsChange, owner, credentials);
   await transaction(async client => {
     await lockProducts(client, owner);
-    const source = { kind: "object-detail" as const, id: className, actorId: owner.userId };
     if (panelId === null) {
-      const before = await findObjectDetailPanelId(owner.domainId, className, client);
-      if (before === null) return;
       try {
         await deleteStoredProduct({
           domainId: owner.domainId,
@@ -41,15 +37,11 @@ async function writeObjectDetail(
         if (parseProductStorageConflict(error)?.kind === "OBJECT_NOT_FOUND") return;
         throw error;
       }
-      await queueDependencyPublication(client, owner.domainId, {
-        source, panels: [], detail: { before, after: null },
-      });
       return;
     }
     const panel = await requireDetailPanel(owner.domainId, panelId, credentials.locale, client);
     await requireCurrentDefinitionUse("panel", panel, owner.domainId, credentials);
     await validateObjectDetailPanelMapping(owner.domainId, className, panelId, client, credentials.locale);
-    const before = await findObjectDetailPanelId(owner.domainId, className, client);
     await compileRegisteredPanelRoots(client, owner.domainId, [panelId]);
     await upsertStoredProduct({
       domainId: owner.domainId,
@@ -63,11 +55,7 @@ async function writeObjectDetail(
       references: extractObjectDetailReferenceEdges(className, panelId),
       enforceUserAuthorization: true,
     }, credentials);
-    if (before !== panelId) await queueDependencyPublication(client, owner.domainId, {
-      source, panels: [], detail: { before, after: panelId },
-    });
   });
-  await deliverEntryDependencyPublications(owner.domainId);
 }
 
 export async function setObjectDetail(

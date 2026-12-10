@@ -195,11 +195,9 @@ public class GovernedProductStorageController {
             throw badRequest("Expected revision is required except for object detail mappings.");
         var publication = input.firstPublication();
         if (publication != null && (input.kind() == Kind.OBJECT_DETAIL
-                || (publication.access() == null && blank(publication.policyId()))
-                || (publication.access() != null && !List.of("private", "domain", "policy").contains(publication.access()))
-                || (publication.policyId() != null && publication.policyId().isBlank())
-                || ("policy".equals(publication.access()) && publication.policyId() == null)
-                || ("private".equals(publication.access()) && publication.policyId() != null)))
+                || publication.access() == null
+                || !List.of("private", "domain", "policy").contains(publication.access())
+                || ("policy".equals(publication.access()) ? blank(publication.policyId()) : publication.policyId() != null)))
             throw badRequest("Invalid first publication.");
     }
 

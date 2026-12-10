@@ -36,7 +36,7 @@ If the deployment has no path prefix, use the origin alone. When the token expir
 | `sdk read components.json` | Machine-readable catalogue of components, UI primitives, and theme tokens |
 | `sdk icons` | Available application icons from the current SDK |
 | `component list` / `component read <id>` | List or read domain-registered custom components and current revisions |
-| `component register <dir> [--revision <n>]` | Register or update a domain component from `component.json`, `component.html`, and optional `component.mjs` (`publicationAccess` required on first create) |
+| `component register <dir> [--revision <n>]` | Register or update a domain component from `component.json`, `component.html`, and optional `component.mjs` (`publicationAccess` optional on first create, defaults to `{"kind":"self"}`) |
 | `panel type <type-id> [--read <name>]` | Read signatures, `resultSchema`, and operations; `panel type --all` exports the full visible type table for offline checks |
 | `panel delete application\|panel <id>` | Delete a trial application or panel through its owner |
 | `panel projections [--q <text>] [--component <id>] [--object-type <typeId>] [--scope all\|mine\|shared] [--sort updated\|name] [--limit <n>] [--cursor <token>]` | Filter full visible projection catalogue before paging |
@@ -47,10 +47,10 @@ If the deployment has no path prefix, use the origin alone. When the token expir
 
 ### Custom domain components
 
-Only when official components, CSS overrides, `config`, and slots cannot cover the need, register a single domain component with `node <this-skill>/scripts/ontomato.mjs component register <directory>` (assigns `domain-component:<uuid>`), declare it in `panel.json` under `manifest.components`, and place it in an official component slot (see [List slots & row operations](references/panel-authoring/recipes/list-slots-and-row-operations.md)). Set `publicationAccess` (`{"kind":"domain"}` or `{"kind":"policy","policyId":"..."}`) on initial create and omit it on `--revision <n>` updates. Third-party component package uploads are not open to authors (`sdk package <name>` is read-only inspection).
+Only when official components, CSS overrides, `config`, and slots cannot cover the need, register a single domain component with `node <this-skill>/scripts/ontomato.mjs component register <directory>` (assigns `domain-component:<uuid>`), declare it in `panel.json` under `manifest.components`, and place it in an official component slot (see [List slots & row operations](references/panel-authoring/recipes/list-slots-and-row-operations.md)). On initial create, `publicationAccess` defaults to `{"kind":"self"}` and may be set to `{"kind":"domain"}` or (with `authorization.policies.change`) `{"kind":"policy","policyId":"..."}`; omit it on `--revision <n>` updates. Third-party component package uploads are not open to authors (`sdk package <name>` is read-only inspection).
 
 `component.json` contract highlights (no top-level `description`, no `declaration.visibility`):
-- Top-level accepts `name`, `publicationAccess` (create only), and `declaration`; HTML/JS come from `component.html` and optional `component.mjs`.
+- Top-level accepts `name`, optional `publicationAccess` (create only, defaults to `{"kind":"self"}`), and `declaration`; HTML/JS come from `component.html` and optional `component.mjs`.
 - `declaration` requires `role` (`"presentation" | "input" | "action"`), `meaning`, and `ports` (`{ "props": [], "events": [], "slots": [] }`); `componentId` is assigned on create and required on update.
 - `config`, `operations`, and optional `bindsElement` are arrays (`[]` when empty); `data`, `inputs`, `outputs`, and optional `readOnlyOutputs` are objects (omit `data` for slot-only components; keep `data` at least `{}` for standalone projection components).
 - Every `data.<key>.results` entry must use an actual result ID from `panel type` (such as `"panelRecord"`, `"panelRecordList"`, `"panelRecordQuery"`, `"panelRecordForm"`, `"panelGroupCounts"`, `"panelMetrics"`).
@@ -96,7 +96,7 @@ assets/
 - `projections/<projectionId>.json` stores definitions of projections owned by this application; cross-application reuse references the registered panel or projection ID without duplicating source files. Within the same domain, panel IDs and projection IDs share one ID space, so a panel and a projection cannot use the same ID.
 - Each entry (`panelUse`) has a stable `id`, domain-unique `pageKey`, `panelId`, `path`, and localized `names` (required; the menu, page catalogue, and permission policies display it).
 - **Being in the menu and being allowed to enter are separate.** `inMenu: false` only keeps an entry out of the application menu, for entries such as detail pages that need an object and are reached from another page; it still opens by address and is still admission-checked. Who may enter is decided only by the grant for that entry in permission policies; being in the menu, owning the application, or being a domain administrator does not admit anyone.
-- **`initialOpenEntryIds` takes effect only on first publication (application creation)**: the listed entries open to all domain members. List every entry users must reach, including detail pages with `inMenu: false`; `[]` keeps all entries restricted. Later publications ignore the field; entries added after creation are granted by administrators in permission policies.
+- **`initialOpenEntryIds` takes effect only on first publication (application creation)**: the listed entries open to all domain members; any dependency object the registrant lacks permission to grant is skipped, the receipt reports what was granted and what was not granted, and administrators later view and fill gaps from the policy **Entries** tab. List every entry users must reach, including detail pages with `inMenu: false`; `[]` keeps all entries restricted. Later publications ignore the field; entries added after creation are granted by administrators in permission policies.
 
 ### Application static assets
 
@@ -122,7 +122,7 @@ Constraints for legacy single-panel roots (`panel.json` + `panel.html` + `regist
 | `distinct-values <class> <attribute> [--like <pattern>] [--limit <n>]` | Read distinct attribute values under current user permissions |
 | `execute-dsl <json or @file>` | Query live data under current user permissions using `ontoplato-query` DSL syntax |
 | `function list/get/save/delete` | Manage Function definitions (`OPERATION_READ` / `OPERATION_WRITE`) |
-| `metric-view find/get/generate/save/publish/delete` | Discover, sandbox-test (`generate [--save]`), save, publish (first publication takes `--access domain\|policy:<policyId>`), and delete MetricViews |
+| `metric-view find/get/generate/save/publish/delete` | Discover, sandbox-test (`generate [--save]`), save, publish (first publication takes optional `--access self\|domain\|policy:<policyId>`, default `self`), and delete MetricViews |
 | `action context` / `action find/get/save/trial/publish/delete/re-explain` | Read Python protocol/helpers, save draft, run sandbox trial, publish, and re-explain Actions |
 | `metric-view execute <id> [<params>] [--binding <id>]` | Execute a MetricView to read data |
 | `action execute <id> [<params>] [--file <path> ...]` | Perform an authorized write Action (multipart files; vector param uses `{className, attrName, text, fileId, uploadFile}`) |

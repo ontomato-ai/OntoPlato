@@ -91,7 +91,7 @@ class PanelApplicationsTest {
         doReturn(app(id, "panels", List.of(use("main", null)))).when(catalog).require(id);
         mvc.perform(put(path).header(WorkbenchServiceAuthentication.HEADER, "test-service")
             .contentType(MediaType.APPLICATION_JSON).content(payload.toJSONString())).andExpect(status().isOk());
-        verify(access).initialOpenEntries(any(), eq(Set.of("app-panel-a/use-main")), eq(List.of()), any());
+        verify(access).initialOpenEntries(any(), eq(Set.of("app-panel-a/use-main")), eq(List.of()));
     }
     @Test void candidateEntryResolutionAppliesCatalogueRulesWithoutPersisting() throws Exception {
         var id = "app-panel-a";
@@ -352,7 +352,7 @@ class PanelApplicationsTest {
         var savedUse = JSONObject.parseObject(result.getResponse().getContentAsString()).getJSONObject("data").getJSONArray("panelUses").getJSONObject(0);
         assertFalse(savedUse.containsKey("skill"));
         assertFalse(savedUse.containsKey("access"));
-        verify(access).initialOpenEntries(any(), eq(Set.of("app-panel-a/use-a")), anyList(), any());
+        verify(access).initialOpenEntries(any(), eq(Set.of("app-panel-a/use-a")), anyList());
         assertEquals("/applications/app-panel-a/schedules-a", savedUse.getString("path"));
         assertEquals("preferred-agent", savedUse.getJSONObject("defaultAgent").getString("id"));
         assertEquals("任务", savedUse.getJSONObject("names").getString("zh-CN"));
@@ -367,39 +367,6 @@ class PanelApplicationsTest {
         verify(db).update(sql.capture(), args.capture());
         assertTrue(sql.getValue().contains("include_platform_agents_in_chat"));
         assertEquals(false, args.getValue()[args.getValue().length - 1]);
-    }
-
-    @Test void domainOpeningChecksMaintenanceAndTheActualEntryThroughHttp() throws Exception {
-        doAnswer(call -> {
-            call.<java.util.function.Consumer<org.springframework.transaction.TransactionStatus>>getArgument(0).accept(null);
-            return null;
-        }).when(tx).executeWithoutResult(any());
-        var application = app("app-panel-a", "panels", List.of(use("tasks", null)));
-        doReturn(List.of(application)).when(catalog).all();
-        var identity = mock(SaTokenIdentityService.class);
-        when(identity.getCurrentUser()).thenReturn(user);
-        var http = MockMvcBuilders.standaloneSetup(new ApplicationController(catalog, identity,
-            mock(WorkbenchServiceAuthentication.class))).setControllerAdvice(new ApplicationErrors()).build();
-        var base = "/platform/applications/app-panel-a/entries/";
-
-        http.perform(put(base + "use-tasks/domain-opening").contentType(MediaType.APPLICATION_JSON)
-            .content("""
-                {"open":true}
-                """)).andExpect(status().isForbidden());
-        EntryAuthorizationFixture.allowEdit(authorization, user, application);
-        http.perform(put(base + "other/domain-opening").contentType(MediaType.APPLICATION_JSON)
-            .content("""
-                {"open":true}
-                """)).andExpect(status().isNotFound());
-        http.perform(put(base + "use-tasks/domain-opening").contentType(MediaType.APPLICATION_JSON)
-            .content("""
-                {"open":"true"}
-                """)).andExpect(status().isBadRequest());
-        http.perform(put(base + "use-tasks/domain-opening").contentType(MediaType.APPLICATION_JSON)
-            .content("""
-                {"open":true}
-                """)).andExpect(status().isNoContent());
-        verify(access).requestDomainEntryOpening(user, "app-panel-a/use-tasks", true);
     }
 
     @Test void refusesAnExistingLegacyApplicationBeforeReferenceOrPermissionSideEffects() throws Exception {
@@ -427,7 +394,7 @@ class PanelApplicationsTest {
         verify(db).update(argThat((String sql) -> sql.startsWith("UPDATE sys_application SET entry=")
             && !sql.contains("include_platform_agents_in_chat")), any(Object[].class));
         verify(access, never()).declare(any(), any(), anyBoolean());
-        verify(access, never()).initialOpenEntries(any(), anySet(), anyList(), any());
+        verify(access, never()).initialOpenEntries(any(), anySet(), anyList());
     }
 
     @Test void rejectsAnUnnamedEntryAndIdentifiesIt() {

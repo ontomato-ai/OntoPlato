@@ -76,6 +76,10 @@ class EpistemeHttpBoundaryTest {
             .andExpect(status().isOk());
         verify(reads).one(access, "version", "historic");
         verify(reads, never()).one(access, "version", "latest");
+        mvc.perform(post("/episteme/document-graph").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"space_id\":\"space\"}"))
+            .andExpect(status().isOk());
+        verify(reads, atLeastOnce()).one(access, "space", "space");
     }
 
 }

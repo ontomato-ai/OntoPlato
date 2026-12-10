@@ -183,3 +183,14 @@ export interface KnowledgeBacklinks {
   canReview: boolean;
   canAddAlias: boolean;
 }
+
+/** Current, readable evidence connecting documents through confirmed object mentions. */
+export interface KnowledgeDocumentGraph {
+  documents: { id: string; title: string; documentType: string; state: string }[];
+  objects: {
+    className: string;
+    objectId: string;
+    label: string;
+    mentions: { documentId: string; versionId: string; passageId: string }[];
+  }[];
+}

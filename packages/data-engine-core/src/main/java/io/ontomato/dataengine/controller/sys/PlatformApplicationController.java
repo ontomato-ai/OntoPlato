@@ -7,7 +7,7 @@ public class PlatformApplicationController {
     public static final String DECLARATION_PATH = ApplicationController.DECLARATIONS;
     public static final String[] SERVICE_PATHS = {
         DECLARATION_PATH, ApplicationController.PANEL_USES_BY_PANEL,
-        EntryDependencyController.AFFECTED_ROOTS, EntryDependencyController.PUBLICATION, EntryDependencyController.EVENTS
+        EntryDependencyController.AFFECTED_ROOTS, EntryDependencyController.EVENTS
     };
     private PlatformApplicationController() {}
 }

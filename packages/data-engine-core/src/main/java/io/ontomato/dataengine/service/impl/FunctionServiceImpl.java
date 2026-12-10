@@ -31,8 +31,10 @@ import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.FunctionForm;
 import io.ontomato.dataengine.service.FunctionService;
 import io.ontomato.dataengine.service.LangService;
+import io.ontomato.dataengine.service.MetricViewForm;
 import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.OwnerFieldRefusal;
+import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.ontomato.dataengine.service.PanelFormFields;
 import jakarta.annotation.PostConstruct;
@@ -479,7 +481,24 @@ public class FunctionServiceImpl implements FunctionService {
       readOnlyReason = langService.get(lang, "PanelForm.readOnly.product");
     else if (function.getId() != null)
       readOnlyReason = referenceReason(function.getId(), lang);
+    boolean isRead = Function.OPERATION_READ.equals(values.getString("operation"));
+    boolean published = existing && function.isPublished();
+    AuthorizationPolicies.FirstPublicationOptions publicationOptions =
+        isRead && !published && firstPublication != null
+            ? firstPublication.firstPublicationOptions(subject, GovernancePanelCopy.of(lang))
+            : null;
+    if (request.get("changedField") == null && values.containsKey("publicationAccess") && publicationOptions != null) {
+      var pubErrors = MetricViewForm.validatePublicationAccess(
+          values.get("publicationAccess"), publicationOptions, lang, langService).errors();
+      if (!pubErrors.isEmpty()) {
+        var combined = new java.util.ArrayList<>(errors);
+        combined.addAll(pubErrors);
+        errors = List.copyOf(combined);
+      }
+    }
     String operationReadOnlyReason = langService.get(lang, "PanelForm.readOnly.operation");
-    return FunctionForm.describe(values, errors, existing, readOnlyReason, operationReadOnlyReason, lang, langService);
+    return FunctionForm.describe(
+        values, errors, existing, published, readOnlyReason, operationReadOnlyReason,
+        publicationOptions, lang, langService);
   }
 }

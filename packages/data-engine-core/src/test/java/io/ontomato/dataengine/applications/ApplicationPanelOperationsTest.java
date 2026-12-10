@@ -14,6 +14,7 @@ import io.ontomato.dataengine.applications.ApplicationController.IdentityUpdate;
 import io.ontomato.dataengine.applications.ApplicationController.PanelRegistration;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.service.WorkbenchServiceAuthentication;
+import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.EntryOpeningResult;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import java.util.List;
 import java.util.Locale;
@@ -52,12 +53,15 @@ class ApplicationPanelOperationsTest {
         var values = of("id", "app-copy", "declaration", metadata, "initialOpenEntryIds", List.of("first"),
             "entry", of("path", "/applications/app-copy", "renderer", "panels"), "panelUses", List.of());
         when(catalog.putPanelUses(eq("app-copy"), any(PanelRegistration.class), same(user), eq(true), eq(Locale.ENGLISH)))
-            .thenReturn(of("openingAccess", of("granted", List.of("Orders"), "pending", List.of("Borrowed metric"))));
+            .thenReturn(of("openingAccess", new EntryOpeningResult(List.of("Orders"), List.of("Borrowed metric"))));
 
-        submit("save", draft ? Map.of("kind", "draft") : target, of("values", values))
+        var result = submit("save", draft ? Map.of("kind", "draft") : target, of("values", values))
             .andExpect(status().isOk()).andExpect(jsonPath("$.data.id").value("app-copy"))
             .andExpect(jsonPath("$.data.createdId").value("app-copy"))
-            .andExpect(jsonPath("$.message").value("Shared with domain members: Orders. These items need an administrator’s approval: Borrowed metric."));
+            .andReturn();
+        var message = json.readTree(result.getResponse().getContentAsString()).path("message").asText();
+        assertTrue(message.contains("Orders"), message);
+        assertTrue(message.contains("Borrowed metric"), message);
         verify(catalog, never()).updateIdentity(anyString(), any(), any());
     }
 

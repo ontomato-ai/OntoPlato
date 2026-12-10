@@ -396,10 +396,10 @@ rowPermissions 中是已代入值的条件。共享组织数据里，每个有�
 
 **核心边界（重要）：**
 
-- 入口与对象授权的变更属于须人工确认的写操作，**不提供面向外部命令行或域管理员直调的数据引擎写接口**（数据引擎侧 `/authorization/policies/{entry-roots,entries:grant,entries:revoke,access:inspect}` 为工作台内部服务接口，外部凭域管理员 `tk` 直调会返回 `403 Workbench service authorization is required`）。
+- 入口与对象授权的变更属于须人工确认的写操作，**不提供面向外部命令行或域管理员直调的数据引擎写接口**（数据引擎侧 `/authorization/policies/{entry-roots,entries:grant,access:inspect}` 为工作台内部服务接口，外部凭域管理员 `tk` 直调会返回 `403 Workbench service authorization is required`）。
 - 维护 `postType=3` 策略内对象与入口授权的唯一正式路径：
-  1. **治理页人工操作或平台内页面操作**：打开 `/permissions/policies`（权限管理 → 权限策略；策略详情页为 `/permissions/policies/detail?selected=<policyId>`），选择目标 `postType=3` 策略，在「入口」页签管理入口，在「对象」页签按种类筛选、按名称搜索并编辑各类对象档位及可新建对象类型（平台内对话场景配合 `ontoplato-page-operator` 填表并交用户确认提交）。
-  2. **各对象详情页的统一「权限」页签**：面板、投影、基础组件、应用、智能体、指标视图、读/写函数、动作、流程、任务触发详情页均提供统一的「权限」页签（`ObjectPermissions`，只读读法 `objectPermissions`，变更操作 `permissionPolicies.changeObjectPermission`），可查看作者/平台内置说明、切换本域全员使用、把对象加入策略、调整档位或移出策略。旧的 `/api/product-{applications|panels|projections}/{id}/{grants,domain-grant}` 接口已移除。
+  1. **治理页人工操作或平台内页面操作**：打开 `/permissions/policies`（权限管理 → 权限策略；策略详情页为 `/permissions/policies/detail?selected=<policyId>`），选择目标 `postType=3` 策略：在「入口」页签按应用树直接勾选入口（勾上即带出入口运行时调用的对象，取消勾选收回独用对象并可撤销，一次保存提交；已勾入口旁实时显示缺口，有权者可点 **补上** 调用 `permissionPolicies.fillEntryGaps` 补齐）；在「对象」页签按种类筛选、按名称搜索并编辑各类对象档位及可新建对象类型（平台内对话场景配合 `ontoplato-page-operator` 填表并交用户确认提交）。
+  2. **各对象详情页的统一「权限」页签**：面板、投影、基础组件、应用、智能体、指标视图、读/写函数、动作、流程、任务触发详情页均提供统一的「权限」页签（`ObjectPermissions`，只读读法 `objectPermissions`，变更操作 `permissionPolicies.changeObjectPermission`），可查看作者/平台内置说明、切换本域全员使用、把对象加入策略、调整档位或移出策略。应用详情的「权限」页签另展示入口准入并可直达策略「入口」页签。旧的 `/api/product-{applications|panels|projections}/{id}/{grants,domain-grant}` 与待确认授权接口均已移除。
 - **可经数据引擎 API 直接完成的配套操作**：
   1. **创建或复用 `postType=3` 策略并绑定角色**：
      - 新建策略调用 `POST /post/saveOrUpdate`：`{"id":null,"postName":"对象能力策略","postType":3,"fullData":0,"postDesc":"用途","parentId":"0","sort":0}`，取响应 `data` 为 `policyId`。

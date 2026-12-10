@@ -800,11 +800,6 @@
           "targetKind": "PROJECTION",
           "targetId": "builtin-product-7c2f4a19-5d8b-4e36-9a12-300000000002",
           "usage": "member.projection"
-        },
-        {
-          "targetKind": "PROJECTION",
-          "targetId": "builtin-product-7c2f4a19-5d8b-4e36-9a12-300000000003",
-          "usage": "member.projection"
         }
       ]
     },
@@ -5117,23 +5112,6 @@
         {
           "targetKind": "COMPONENT",
           "targetId": "@ontomato/sdk:ObjectForm",
-          "usage": "projection.component"
-        },
-        {
-          "targetKind": "OBJECT_TYPE",
-          "targetId": "platform:PermissionPolicy",
-          "usage": "projection.object-type"
-        }
-      ]
-    },
-    {
-      "kind": "PROJECTION",
-      "id": "builtin-product-7c2f4a19-5d8b-4e36-9a12-300000000003",
-      "name": "Permission policy pending grants",
-      "references": [
-        {
-          "targetKind": "COMPONENT",
-          "targetId": "@ontomato/sdk:PanelData",
           "usage": "projection.component"
         },
         {

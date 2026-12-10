@@ -49,7 +49,6 @@ import {
   productInUseRefusal,
 } from "./used-by";
 import { removePanelDependencies } from "./entry-dependency-store";
-import { deliverEntryDependencyPublications } from "./entry-dependency-publication";
 
 const cursorSchema = z.discriminatedUnion("sort", [
   z.object({ sort: z.literal("name"), key: z.string().nullable(), id: productCurrentIdParamsSchema.shape.id }).strict(),
@@ -510,13 +509,29 @@ export async function deleteCurrentProduct(
         !isBuiltinProductId(projectionId) && (confirmedProjectionIds === undefined || confirmedProjectionIds.has(projectionId)))
     : [];
 
+  // Personal placements live in Node `user_preferences`, outside Java's reference graph.
+  // Avoid Java blind-cascading any projection that is still referenced by another panel's personal placement.
+  const personallyUsedProjectionIds = new Set<string>();
+  if (candidateProjectionIds.length > 0) {
+    const personalChecks = await Promise.all(
+      candidateProjectionIds.map(async projectionId => ({
+        projectionId,
+        users: await findPersonalPlacementPanelUsers(domainId, "projection", projectionId, undefined, id),
+      })),
+    );
+    for (const check of personalChecks) {
+      if (check.users.length > 0) personallyUsedProjectionIds.add(check.projectionId);
+    }
+  }
+  const cascadeInJava = kind === "panel" && confirmedProjectionIds === undefined && personallyUsedProjectionIds.size === 0;
+
   const deleted = await deleteThroughJavaStorage(
     owner,
     credentials,
     kind,
     id,
     revision,
-    kind === "panel" && confirmedProjectionIds === undefined,
+    cascadeInJava,
   );
 
   if (kind === "projection") {
@@ -530,8 +545,11 @@ export async function deleteCurrentProduct(
   const deletedSet = new Set(deletedProjectionIds);
   const retainedProjectionIdsWithoutEdit: string[] = [];
 
-  // Identify exclusive candidate projections that remained because either caller lacked EDIT or application deletion gated confirmation.
-  const remainingCandidates = candidateProjectionIds.filter(projectionId => !deletedSet.has(projectionId)).sort();
+  // Identify exclusive candidate projections that remained because either caller lacked EDIT,
+  // application deletion gated confirmation, or another panel's personal placement required Node-side filtering.
+  const remainingCandidates = candidateProjectionIds
+    .filter(projectionId => !deletedSet.has(projectionId) && !personallyUsedProjectionIds.has(projectionId))
+    .sort();
   if (remainingCandidates.length > 0) {
     const remainingRows = await findCurrentProducts(domainId, "projection", remainingCandidates);
     const available = [...remainingRows.values()];
@@ -541,8 +559,8 @@ export async function deleteCurrentProduct(
 
     for (const projectionId of remainingCandidates) {
       if (!remainingRows.has(projectionId)) continue;
-      if (confirmedProjectionIds !== undefined && editable.has(projectionId)) {
-        // Application deletion explicitly confirmed this projection; try deleting it now that the panel is gone.
+      if (!cascadeInJava && editable.has(projectionId)) {
+        // Cascade was deferred to Node; try deleting this candidate projection now that the panel is gone.
         try {
           await deleteStoredProduct({
             domainId,
@@ -570,13 +588,12 @@ export async function deleteCurrentProduct(
 
   await transaction(async client => {
     await lockProducts(client, owner);
-    await removePanelDependencies(client, domainId, owner.userId, id);
+    await removePanelDependencies(client, domainId, id);
   });
   closeDeletedDefinitionStreams(domainId, { kind, id });
   for (const projectionId of deletedProjectionIds) {
     closeDeletedDefinitionStreams(domainId, { kind: "projection", id: projectionId });
   }
-  await deliverEntryDependencyPublications(domainId);
   return { success: true as const, deletedProjectionIds, retainedProjectionIdsWithoutEdit };
 }
 
@@ -598,7 +615,6 @@ export async function copyCurrentProduct(owner: ProductOwner, credentials: Assis
     return insertCurrentProduct(client, owner, credentials, kind, copy.id, input);
   });
   await notifyProductDefinitionChanged({ kind: "definition-changed", domainId: owner.domainId, target: { kind, id: copy.id } });
-  await deliverEntryDependencyPublications(owner.domainId);
   return currentProductRecord(row, true);
 }
 

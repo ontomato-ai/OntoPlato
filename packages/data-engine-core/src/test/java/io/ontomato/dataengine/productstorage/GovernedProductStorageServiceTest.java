@@ -10,6 +10,7 @@ import io.ontomato.dataengine.applications.ApplicationCatalog;
 import io.ontomato.dataengine.applications.ApplicationCatalog.PanelFrameUse;
 import io.ontomato.dataengine.applications.ApplicationCatalog.PanelUseLocation;
 import io.ontomato.dataengine.applications.ApplicationCatalog.PanelUsers;
+import io.ontomato.dataengine.bean.AuditLog;
 import io.ontomato.dataengine.dao.AuditLogDao;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
@@ -62,19 +63,21 @@ class GovernedProductStorageServiceTest {
 
     @Test
     void updateChecksTheActualRevisionAndPreservesOwner() {
-        var key = key(Kind.PANEL, "panel");
-        when(store.find(key, false, false)).thenReturn(row(Kind.PANEL, "panel", 7));
+        String id = "p".repeat(200);
+        var key = key(Kind.PANEL, id);
+        when(store.find(key, false, false)).thenReturn(row(Kind.PANEL, id, 7));
         var stale = assertThrows(GovernedProductStorageService.Conflict.class,
-                () -> storage.upsert(write(Kind.PANEL, "panel", 6, null, false), null));
+                () -> storage.upsert(write(Kind.PANEL, id, 6, null, false), null));
         assertEquals("REVISION_CONFLICT", stale.code);
 
-        var updated = row(Kind.PANEL, "panel", 8);
+        var updated = row(Kind.PANEL, id, 8);
         when(store.find(key, true, true)).thenReturn(updated);
         assertEquals(new UpsertResult(updated, false),
-                storage.upsert(write(Kind.PANEL, "panel", 7, null, false), null));
+                storage.upsert(write(Kind.PANEL, id, 7, null, false), null));
         verify(store).update(key, "owner", "Definition", "ACTIVE", "{}");
         verify(store).replaceReferences(key, List.of(MEMBER));
-        verify(audit).save(argThat(event -> "update".equals(event.getOperation())), eq(DOMAIN));
+        verify(audit).save(argThat(event -> AuditLog.OPERATION_UPD.equals(event.getOperation())
+                && id.equals(event.getDescription())), eq(DOMAIN));
     }
 
     @Test
@@ -94,9 +97,10 @@ class GovernedProductStorageServiceTest {
         ordered.verify(store).insert(key, "editor", "Definition", "ACTIVE", 1, "{}", null, null, false);
         ordered.verify(policies).firstPublication(eq(subject), eq(new AuthorizationTypes.ObjectTarget(
                 DOMAIN, AuthorizationTypes.Kind.PANEL, "panel")), eq(new AuthorizationTypes.OwnerFacts(
-                "editor", AuthorizationTypes.DefinitionState.DRAFT)), eq("policy-1"));
+                "editor", AuthorizationTypes.DefinitionState.DRAFT)),
+                eq(new AuthorizationPolicies.Selection(AuthorizationPolicies.Audience.policy, "policy-1")));
         ordered.verify(store).replaceReferences(key, List.of(MEMBER));
-        ordered.verify(audit).save(argThat(event -> "create".equals(event.getOperation())), eq(DOMAIN));
+        ordered.verify(audit).save(argThat(event -> AuditLog.OPERATION_ADD.equals(event.getOperation())), eq(DOMAIN));
         ordered.verify(manager).rollback(tx);
         verify(manager, never()).commit(any());
     }

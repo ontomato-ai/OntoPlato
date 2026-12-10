@@ -1,3 +1,6 @@
+<script lang="ts">
+export interface KnowledgeObjectType { name: string; label: string; properties: { name: string; label: string }[] }
+</script>
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { getToken, getApiKey } from "@ontomato/platform-auth";
@@ -6,10 +9,10 @@ import { useEpistemeText } from "./text";
 const className = defineModel<string>("className", { required: true });
 const objectId = defineModel<string>("objectId", { required: true });
 const propertyName = defineModel<string>("propertyName", { default: "" });
-const props = withDefaults(defineProps<{ requireObject?: boolean; showProperty?: boolean; requireProperty?: boolean; required?: boolean }>(), { requireObject: true, showProperty: false, requireProperty: false, required: true });
+const props = withDefaults(defineProps<{ requireObject?: boolean; showProperty?: boolean; requireProperty?: boolean; required?: boolean; objectTypes?: KnowledgeObjectType[]; lazy?: boolean }>(), { requireObject: true, showProperty: false, requireProperty: false, required: true, lazy: false });
 const emit = defineEmits<{ error: [message: string] }>();
 const t = useEpistemeText();
-const types = ref<{ name: string; label: string; properties: { name: string; label: string }[] }[]>([]);
+const types = ref<KnowledgeObjectType[]>([]);
 const options = ref<{ id: string; label: string; description: string }[]>([]), loading = ref(false);
 let generation = 0, timer: ReturnType<typeof setTimeout> | undefined;
 async function request(path: string, body?: unknown) {
@@ -33,8 +36,9 @@ async function search(query = "") {
   finally { if (current === generation) loading.value = false; }
 }
 function remoteSearch(query: string) { if (timer) clearTimeout(timer); timer = setTimeout(() => void search(query), 250); }
-watch(className, () => { objectId.value = ""; propertyName.value = ""; options.value = []; if (props.requireObject) void search(); });
-void request("/object-types").then(data => { types.value = data; if (className.value) void search(); }).catch(error => emit("error", String(error)));
+watch(className, () => { generation++; if (timer) clearTimeout(timer); loading.value = false; objectId.value = ""; propertyName.value = ""; options.value = []; if (props.requireObject && !props.lazy) void search(); });
+watch(() => props.objectTypes, data => { if (data) types.value = data; }, { immediate: true });
+if (!props.objectTypes) void request("/object-types").then(data => { types.value = data; if (className.value && !props.lazy) void search(); }).catch(error => emit("error", String(error)));
 onBeforeUnmount(() => { generation++; if (timer) clearTimeout(timer); });
 defineExpose({ selectedType });
 </script>

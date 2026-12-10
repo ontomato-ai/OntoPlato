@@ -38,6 +38,7 @@ const LEGACY_TABLES_TO_DROP = [
   "domain_components",
   "builtin_product_panels",
   "builtin_product_projections",
+  "product_publication_outbox",
 ] as const;
 
 const logger = createLogger("migrate-to-java-storage");
@@ -55,6 +56,7 @@ export interface ProductStorageMigrationSummary {
   countsByKind: Record<"PANEL" | "PROJECTION" | "COMPONENT" | "OBJECT_DETAIL", number>;
   inserted: number;
   skippedExisting: number;
+  skippedBuiltinPrefixCount: number;
   skippedMissingDomains: ProductStorageSkippedDomainItem[];
   corruptedItems: CorruptedMigrationItem[];
 }
@@ -239,6 +241,7 @@ export async function migrateProductObjectsToJavaStorage(
   const skippedMissingDomains: ProductStorageSkippedDomainItem[] = [];
   let inserted = 0;
   let skippedExisting = 0;
+  let skippedBuiltinPrefixCount = 0;
 
   await client.query("SELECT pg_advisory_lock(hashtext($1::text))", [PRODUCT_STORAGE_MIGRATION_LOCK_KEY]);
   try {
@@ -252,6 +255,7 @@ export async function migrateProductObjectsToJavaStorage(
         countsByKind,
         inserted: 0,
         skippedExisting: 0,
+        skippedBuiltinPrefixCount: 0,
         skippedMissingDomains,
         corruptedItems,
       };
@@ -264,11 +268,13 @@ export async function migrateProductObjectsToJavaStorage(
       const { rows } = await client.query<LegacyProductRow>(
         `SELECT domain_id, id, owner_id, definition, revision, created_at, updated_at
          FROM ${qualifiedTable("product_panels")}
-         WHERE NOT starts_with(id, $1)
          ORDER BY domain_id, id`,
-        [BUILTIN_PRODUCT_ID_PREFIX],
       );
       for (const row of rows) {
+        if (typeof row.id === "string" && row.id.startsWith(BUILTIN_PRODUCT_ID_PREFIX)) {
+          skippedBuiltinPrefixCount += 1;
+          continue;
+        }
         items.push(validateAndBuildItem("PANEL", row, corruptedItems));
         countsByKind.PANEL += 1;
       }
@@ -278,11 +284,13 @@ export async function migrateProductObjectsToJavaStorage(
       const { rows } = await client.query<LegacyProductRow>(
         `SELECT domain_id, id, owner_id, definition, revision, created_at, updated_at
          FROM ${qualifiedTable("product_projections")}
-         WHERE NOT starts_with(id, $1)
          ORDER BY domain_id, id`,
-        [BUILTIN_PRODUCT_ID_PREFIX],
       );
       for (const row of rows) {
+        if (typeof row.id === "string" && row.id.startsWith(BUILTIN_PRODUCT_ID_PREFIX)) {
+          skippedBuiltinPrefixCount += 1;
+          continue;
+        }
         items.push(validateAndBuildItem("PROJECTION", row, corruptedItems));
         countsByKind.PROJECTION += 1;
       }
@@ -295,6 +303,10 @@ export async function migrateProductObjectsToJavaStorage(
          ORDER BY domain_id, id`,
       );
       for (const row of rows) {
+        if (typeof row.id === "string" && row.id.startsWith(BUILTIN_PRODUCT_ID_PREFIX)) {
+          skippedBuiltinPrefixCount += 1;
+          continue;
+        }
         items.push(validateAndBuildItem("COMPONENT", row, corruptedItems));
         countsByKind.COMPONENT += 1;
       }
@@ -341,6 +353,7 @@ export async function migrateProductObjectsToJavaStorage(
       countsByKind,
       inserted,
       skippedExisting,
+      skippedBuiltinPrefixCount,
       skippedMissingDomains,
       corruptedItems,
     };
@@ -351,6 +364,7 @@ export async function migrateProductObjectsToJavaStorage(
       countsByKind: summary.countsByKind,
       inserted: summary.inserted,
       skippedExisting: summary.skippedExisting,
+      skippedBuiltinPrefixCount: summary.skippedBuiltinPrefixCount,
       skippedMissingDomainsCount: summary.skippedMissingDomains.length,
       skippedMissingDomains: summary.skippedMissingDomains,
       corruptedCount: summary.corruptedItems.length,

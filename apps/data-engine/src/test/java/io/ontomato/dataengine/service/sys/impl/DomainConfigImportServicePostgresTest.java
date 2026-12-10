@@ -257,7 +257,6 @@ class DomainConfigImportServicePostgresTest {
         insertGrant(DOMAIN, POLICY, "READ_FUNCTION", "product", "USE", "null");
         jdbc.update("INSERT INTO sys_post(id, domain_id, post_name, post_type) VALUES ('removed-policy', ?, 'Delete me', ?)",
                 DOMAIN, PolicyTypes.OBJECT);
-        pending(POLICY);
         var bundle = backup();
         assertTrue(tables(bundle).withArray("object_policy_grant").get(0).path("retained_asset_target").booleanValue());
         assertEquals(0, bundle.path("excluded").path("object_policy_grant").intValue());
@@ -268,7 +267,6 @@ class DomainConfigImportServicePostgresTest {
         jdbc.update("DELETE FROM metric_view WHERE id = 'workflow-metric'");
         jdbc.update("DELETE FROM object_policy_grant WHERE target_key = 'workflow-metric'");
         tables(bundle).withArray("sys_post").remove(indexOfPolicy(bundle, "removed-policy"));
-        pending("removed-policy");
         var knowledge = addKnowledge(bundle, "saved-knowledge", 1);
         knowledge.put("knowledge_text", "  ").put("knowledge_tags", "[null,\"\"]");
         var units = tables(bundle).withArray("sys_org_unit");
@@ -289,13 +287,11 @@ class DomainConfigImportServicePostgresTest {
         assertEquals(List.of(new DomainConfigImportService.IdMapping("saved-knowledge", "saved-knowledge")),
                 result.idMap().get("knowledgeindex"));
         assertEquals(1, result.authorizationChanges().preservedGrants());
-        assertEquals(1, result.authorizationChanges().removedPendingGrants());
         var skipped = result.authorizationChanges().skippedGrants().getFirst();
         assertEquals("object_policy_grant", skipped.table());
         assertEquals(1, skipped.row());
         assertEquals(POLICY, skipped.policyId());
         assertEquals("workflow-metric", skipped.targetKey());
-        assertEquals(1L, count("pending_policy_grant"));
         assertEquals(1L, count("object_policy_grant"));
         assertEquals("  ", jdbc.queryForObject("SELECT knowledge_text FROM knowledgeindex", String.class));
         assertEquals(Timestamp.valueOf("2026-11-30 12:00:00.123456"),
@@ -1055,13 +1051,6 @@ class DomainConfigImportServicePostgresTest {
                 .put("domain_id", DOMAIN).put("knowledge_title", "Title").put("knowledge_text", "Text")
                 .put("creator_type", 0).put("status", status).put("modify_time", "2026-11-30T12:00:00.123456")
                 .put("knowledge_vector", "[1,2]");
-    }
-
-    private void pending(String policy) {
-        jdbc.update("""
-                INSERT INTO pending_policy_grant(domain_id, policy_id, source, change_item_id, actor_id, entry_key,
-                    target_kind, target_key, verb, scope) VALUES (?, ?, 'test', 'change', ?, 'entry', 'ACTION', 'action', 'EXECUTE', 'null'::jsonb)
-                """, DOMAIN, policy, ADMIN);
     }
 
     private Long count(String table) {

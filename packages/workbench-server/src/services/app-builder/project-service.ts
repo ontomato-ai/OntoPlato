@@ -463,7 +463,7 @@ export async function readBuilderProjectDetail(
     materialized: project !== null,
     headCommit: workspace?.headCommit ?? null,
     openPath: live ? (live.applicationMeta.entryHome ?? live.applicationMeta.entryPath) : null,
-    managePath: live ? `/ontology-manager/applications/${encodeURIComponent(appId)}` : null,
+    managePath: live ? `/ontology/applications/detail?selected=${encodeURIComponent(appId)}&tab=permissions` : null,
     drift,
     conflictFiles,
     hasConflicts: conflictFiles.length > 0,
@@ -1048,7 +1048,7 @@ async function applyPanelSourceToPlatform(
         translateStorageWriteConflict(error, first.kind, first.id);
       }
       for (const change of changes) {
-        await updatePanelDependencies(client, domainId, owner.userId, change.kind, change.id);
+        await updatePanelDependencies(client, domainId, change.kind, change.id);
       }
     }
 

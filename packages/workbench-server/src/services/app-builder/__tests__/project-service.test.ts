@@ -19,7 +19,6 @@ import { saveCurrentPanel, saveCurrentProjection, validateApplicationPanelRefere
 import { validateCurrentProductReferences } from "../../product-panels/references";
 import { clearProductStorageCache } from "../../../infrastructure/product-storage-client";
 import { notifyProductDefinitionChanged } from "../../product-panels/definition-stream";
-import { deliverEntryDependencyPublications } from "../../product-panels/entry-dependency-publication";
 import type { applicationCatalogueClient } from "../../product-panels/application-catalogue";
 import { panelServerOperation, registeredPanelOperation, type PanelOperationHost } from "../../product-panels/server-operations";
 import { ApplicationBuilderReadAdapter, applicationBuilderPanelDataReadRegistrations } from "../application-panel-reads";
@@ -58,7 +57,6 @@ vi.mock("../../product-panels/references", async importOriginal => ({
   validateCurrentProductReferences: vi.fn(),
 }));
 vi.mock("../../product-panels/definition-stream", () => ({ notifyProductDefinitionChanged: vi.fn() }));
-vi.mock("../../product-panels/entry-dependency-publication", () => ({ deliverEntryDependencyPublications: vi.fn() }));
 vi.mock("../../assistant/service", () => ({ assistantService: { deleteWorkspaceSessions: vi.fn() } }));
 vi.mock("../../assistant/session-directory", () => ({ readOwnedSessionDirectoryRecord: vi.fn() }));
 
@@ -470,7 +468,7 @@ beforeEach(() => {
     const { registration } = values as { registration: ApplicationSourceManifest };
     apps.set(id, registration);
     const data: { openingAccess: OpeningAccess } = {
-      openingAccess: { granted: ["Current panel"], pending: ["Borrowed metric"] },
+      openingAccess: { granted: ["Current panel"], notGranted: ["Borrowed metric"] },
     };
     return answer({ success: true, data });
   });
@@ -553,7 +551,6 @@ it("rolls back a failed draft publication and allows the corrected source to be 
     .rejects.toMatchObject({ code: "PANEL_PORT_MISMATCH" });
   expect(state()).toEqual(original);
   expect(notifyProductDefinitionChanged).not.toHaveBeenCalled();
-  expect(deliverEntryDependencyPublications).not.toHaveBeenCalled();
 
   const corrected = files.map(file => file.path === `panels/${secondPanel}/panel.html`
     ? { ...file, content: "<section>Corrected</section>\n" }
@@ -563,7 +560,6 @@ it("rolls back a failed draft publication and allows the corrected source to be 
     .rejects.toMatchObject({ code: "CATALOGUE_CONFLICT" });
   expect(state()).toEqual(original);
   expect(notifyProductDefinitionChanged).not.toHaveBeenCalled();
-  expect(deliverEntryDependencyPublications).not.toHaveBeenCalled();
 
   vi.mocked(notifyProductDefinitionChanged).mockImplementation(async () => {
     expect(activeClient).toBeUndefined();
@@ -574,7 +570,6 @@ it("rolls back a failed draft publication and allows the corrected source to be 
   expect(current.panel.has(firstPanel)).toBe(true);
   expect(current.panel.has(secondPanel)).toBe(true);
   expect(current.projection.has(newProjection)).toBe(true);
-  expect(deliverEntryDependencyPublications).toHaveBeenCalledWith(owner.domainId);
 });
 
 it("preserves a published application's rows and assets when Java refuses the update", async () => {
@@ -613,7 +608,6 @@ it("preserves a published application's rows and assets when Java refuses the up
   expect(apps.get(appId)).toEqual(manifest);
   expect(releases).toEqual([]);
   expect(notifyProductDefinitionChanged).not.toHaveBeenCalled();
-  expect(deliverEntryDependencyPublications).not.toHaveBeenCalled();
 });
 
 async function deletePublished(id: string, actor = { owner, credentials }) {
@@ -774,7 +768,7 @@ it("passes the selected entries to the application owner and returns its first o
     "application-catalogue-publish-source", expect.stringContaining("/source-publication?create=true"),
     expect.objectContaining({ registration: expect.objectContaining({ initialOpenEntryIds: ["main"] }) }), expect.anything(),
   );
-  expect(receipt.openingAccess).toEqual({ granted: ["Current panel"], pending: ["Borrowed metric"] });
+  expect(receipt.openingAccess).toEqual({ granted: ["Current panel"], notGranted: ["Borrowed metric"] });
 });
 
 it("publishes a derived source with identical application payload, panel, projection and fingerprint", async () => {

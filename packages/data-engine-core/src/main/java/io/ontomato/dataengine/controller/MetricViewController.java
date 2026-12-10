@@ -4,6 +4,7 @@ import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owne
 
 import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
+import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.Selection;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
@@ -179,7 +180,7 @@ public class MetricViewController {
 			Selection publication = (rawPublicationAccess != null && MetricView.STATUS_PUBLISHED.equals(metricView.getStatus()))
 					? MetricViewForm.validatePublicationAccess(
 							rawPublicationAccess,
-							() -> authorizationPolicies.objectPolicyCandidates(user.getDomainId()),
+							authorizationPolicies.firstPublicationOptions(definitions.current(), GovernancePanelCopy.of(lang)),
 							lang,
 							langService)
 						.requireSelection()

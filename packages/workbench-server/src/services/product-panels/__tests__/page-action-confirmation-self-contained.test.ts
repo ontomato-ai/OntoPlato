@@ -384,7 +384,7 @@ describe("self-contained agent page action confirmations", () => {
       publishRequest("app-demo", { icon: "box" }),
       "Alice",
     );
-    const openingAccess = { granted: ["Current panel"], pending: ["Borrowed metric"] };
+    const openingAccess = { granted: ["Current panel"], notGranted: ["Borrowed metric"] };
     mocks.publishBuilderSource.mockResolvedValueOnce({ appId: "app-demo", releaseId, commit: commitLater, openingAccess });
     const humanDispatched = await operationsModule.dispatchHumanPanelOperation(owner, credentials, humanPrepared.intentId);
     expect(humanDispatched).toMatchObject({
@@ -392,7 +392,7 @@ describe("self-contained agent page action confirmations", () => {
       outcome: {
         kind: "success",
         data: { appId: "app-demo", releaseId, commit: commitLater, openingAccess },
-        message: "本域成员已获使用权：Current panel。 以下内容需要管理员确认授权：Borrowed metric。",
+        message: "本域全员已获使用权：Current panel。 未开放（当前账号无权授予，请在权限策略的入口页签补齐）：Borrowed metric。",
         affected: { objects: [{ objectType: APPLICATION, primaryKey: "app-demo" }], objectTypes: [APPLICATION] },
       },
     });

@@ -124,13 +124,15 @@ public class GovernedProductStorageService {
             if (sharedPublication(input.firstPublication())) {
                 policies.firstPublication(subject, authorizationTarget(key),
                         new AuthorizationTypes.OwnerFacts(owner, AuthorizationTypes.DefinitionState.DRAFT),
-                        input.firstPublication().policyId());
+                        new AuthorizationPolicies.Selection(
+                                AuthorizationPolicies.Audience.valueOf(input.firstPublication().access()),
+                                input.firstPublication().policyId()));
             }
         } else {
             store.update(key, owner, name, status, input.definition().toString());
         }
         store.replaceReferences(key, input.references());
-        audit(key, subject, created ? "create" : "update");
+        audit(key, subject, created ? AuditLog.OPERATION_ADD : AuditLog.OPERATION_UPD);
         return new UpsertResult(store.find(key, true, true), created);
     }
 
@@ -188,7 +190,7 @@ public class GovernedProductStorageService {
     private void remove(StoredRecord row, SubjectContext subject, List<Deleted> deleted) {
         if (row.kind() != Kind.OBJECT_DETAIL) policies.retireObject(authorizationTarget(row.key()));
         store.delete(row.key());
-        audit(row.key(), subject, "delete");
+        audit(row.key(), subject, AuditLog.OPERATION_DEL);
         deleted.add(new Deleted(row.kind(), row.id(), row.revision()));
     }
 

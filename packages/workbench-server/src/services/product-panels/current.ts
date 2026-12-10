@@ -34,7 +34,7 @@ import { lockProducts } from "../../infrastructure/product-write-lock";
 import { HttpError } from "../../utils/errors";
 import { tForLocale } from "../../i18n";
 import type { ProductOwner } from "../product-governance/service-authentication";
-import type { InitialPublicationAccess } from "@ontomato/contracts/object-publication";
+import type { FirstPublicationAccess } from "@ontomato/contracts/object-publication";
 import { decideObjects, requireAllowed, requireObject } from "../product-governance/authorization";
 import { applicationAssetsStore } from "../application-assets/store";
 import { assertPanelAssetReferencesExist, type PanelAssetCheckTarget } from "../application-assets/validate";
@@ -50,7 +50,6 @@ import { validateProjectionComponent } from "./component-catalogue";
 import { panelDefinition, projectionDefinition } from "./render-definitions";
 import { declaredProjectionAgents, entryDependencyCompiler, storedPanelAuthoringDefinition } from "./entry-dependency-compiler";
 import { compileRegisteredPanelRoots, updatePanelDependencies } from "./entry-dependency-store";
-import { deliverEntryDependencyPublications } from "./entry-dependency-publication";
 
 type CurrentDefinition = ProductPanelInput | ProductProjectionInput;
 
@@ -244,7 +243,7 @@ export async function insertCurrentProduct(
   kind: CurrentProductKind,
   id: string,
   input: CurrentDefinition,
-  publicationAccess?: InitialPublicationAccess,
+  publicationAccess?: FirstPublicationAccess,
 ): Promise<CurrentProductRow> {
   domainProductIdSchema.parse(id);
   if ("componentId" in input) await validateProjectionForSave(client, owner, credentials, id, input);
@@ -267,12 +266,12 @@ export async function insertCurrentProduct(
   } catch (error) {
     translateStorageWriteConflict(error, kind, id);
   }
-  await updatePanelDependencies(client, owner.domainId, owner.userId, kind, id);
+  await updatePanelDependencies(client, owner.domainId, kind, id);
   return row;
 }
 
 async function save(owner: ProductOwner, credentials: AssistantCredentials, kind: CurrentProductKind, id: string,
-  input: CurrentDefinition, revision: number, solePanelId?: string, publicationAccess?: InitialPublicationAccess, client?: PoolClient) {
+  input: CurrentDefinition, revision: number, solePanelId?: string, publicationAccess?: FirstPublicationAccess, client?: PoolClient) {
   const write = async (client: PoolClient) => {
     if (revision !== 0 && "componentId" in input) await validateProjectionForSave(client, owner, credentials, id, input);
     if (solePanelId !== undefined) {
@@ -300,7 +299,7 @@ async function save(owner: ProductOwner, credentials: AssistantCredentials, kind
     } catch (error) {
       translateStorageWriteConflict(error, kind, id);
     }
-    await updatePanelDependencies(client, owner.domainId, owner.userId, kind, id);
+    await updatePanelDependencies(client, owner.domainId, kind, id);
     return row;
   };
   if (client) return currentProductRecord(await write(client), true);
@@ -317,7 +316,6 @@ export async function publishCurrentProductChanges(domainId: string, changes: re
   for (const target of changes) {
     await notifyProductDefinitionChanged({ kind: "definition-changed", domainId, target });
   }
-  await deliverEntryDependencyPublications(domainId);
 }
 
 /** With a caller-owned transaction, the caller holds the product lock and publishes changes after commit. */
@@ -343,7 +341,7 @@ export async function saveCurrentProjection(
 }
 
 /** With a caller-owned transaction, the caller holds the product lock and publishes changes after commit. */
-export async function saveCurrentPanel(owner: ProductOwner, credentials: AssistantCredentials, id: string, input: ProductPanelInput, revision: number, publicationAccess?: InitialPublicationAccess, client?: PoolClient) {
+export async function saveCurrentPanel(owner: ProductOwner, credentials: AssistantCredentials, id: string, input: ProductPanelInput, revision: number, publicationAccess?: FirstPublicationAccess, client?: PoolClient) {
   await currentForSave(owner, credentials, "panel", id, revision, client);
   return productPanelSchema.parse(await save(owner, credentials, "panel", id, input, revision, undefined, publicationAccess, client));
 }

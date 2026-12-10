@@ -1,7 +1,7 @@
 import type { EntryDependency } from "@ontomato/contracts/entry-dependencies";
 import { pageComposerAgentTargetSchema } from "@ontomato/contracts/panel-conversation-entry";
 import { panelObjectRefSchema, panelPlacementSchema, panelStateIdentityField, type PanelMemberInput } from "@ontomato/contracts/panel-manifest";
-import { AGENT_DEFINITION, METRIC_VIEW } from "@ontomato/contracts/platform-object-types";
+import { METRIC_VIEW } from "@ontomato/contracts/platform-object-types";
 import {
   builtinProductPanelInputSchema, builtinProductProjectionInputSchema, productPanelInputSchema, productProjectionInputSchema,
   type ApplicationPanelInputs,
@@ -79,9 +79,6 @@ function projectionDependencies(id: string, projection: Projection, inputs: Inpu
     const { className, primaryKey } = panelObjectRefSchema.parse(object);
     if (className === METRIC_VIEW && read === "result") {
       dependencies.push({ objectType: "METRIC", objectKey: primaryKey, verb: "USE" });
-    }
-    if (className === AGENT_DEFINITION) {
-      dependencies.push({ objectType: "AGENT", objectKey: primaryKey, verb: "VIEW" });
     }
   }
   for (const { operation } of Object.values(projection.operations ?? {})) {
