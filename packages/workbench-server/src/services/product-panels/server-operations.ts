@@ -36,7 +36,7 @@ import { governanceCompositeReads } from "../governance/composite-operation-read
 import { opsDiagnosisServerOperations } from "../ops-diagnosis/panel-operations";
 import { applicationBuilderServerOperations } from "../app-builder/application-panel-operations";
 import { dashboardOperationOwner } from "../dashboard/panel-operations";
-import { skillExportOperation, skillServerOperations } from "../skills/panel-operations";
+import { skillOperationOwner } from "../skills/panel-operation-owner";
 import { productCatalogServerOperations } from "./catalog-operations";
 import { HttpError } from "../../utils/errors";
 import { cachedZodToJsonSchema, cachedZodToRuntimeJsonSchema, deepFreeze } from "../../utils/zod-json-schema";
@@ -256,6 +256,7 @@ const operationOwners: OperationOwner[] = [
   dashboardOperationOwner,
   objectDetailOperationOwner,
   feedbackExportOwner,
+  skillOperationOwner,
 ];
 
 const registrations: readonly PanelServerOperation[] = [
@@ -265,8 +266,6 @@ const registrations: readonly PanelServerOperation[] = [
   ...externalMcpServerOperations,
   ...m5ServerOperations,
   ...m6ServerOperations,
-  ...skillServerOperations,
-  skillExportOperation,
   ...ontologyModelServerOperations,
   ...agentSessionServerOperations,
   ...productCatalogServerOperations,
@@ -308,7 +307,7 @@ function requireDeclaredUploadInputs(handler: PanelServerOperation) {
   if (!uploads?.length) return;
   if (handler.batch)
     throw new Error(`Owner operation '${handler.handlerRef}' cannot declare an upload for a batch`);
-  const rootSchema = jsonSchema(handler.inputSchema);
+  const rootSchema = handler.declared?.inputSchema ?? jsonSchema(handler.inputSchema);
   for (const upload of uploads) {
     if (!schemaHasPointer(rootSchema, upload.input))
       throw new Error(`Owner operation '${handler.handlerRef}' declares upload input '${upload.input}' outside its input schema`);
