@@ -9,6 +9,7 @@ import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.dao.ActionDao;
 import io.ontomato.dataengine.dao.FunctionDao;
 import io.ontomato.dataengine.dao.sys.*;
+import io.ontomato.dataengine.migration.DataEngineMigrationRunner;
 import io.ontomato.dataengine.service.AdminService;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -17,6 +18,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.AnnotationAwareOrderComparator;
+import org.springframework.core.annotation.OrderUtils;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionStatus;
@@ -222,5 +227,31 @@ class EpistemeStartupReconcilerTest {
                 EpistemeSchema.TABLES.keySet(),
                 Set.copyOf(storedActions.get(EpistemeActions.actionId(domain, "register"))
                         .getFunction().getFrozenWriteClasses()));
+    }
+
+    @Test
+    void runsAfterDataEngineMigrationRunnerInSpringOrder() {
+        int migrationOrder = OrderUtils.getOrder(DataEngineMigrationRunner.class, Ordered.LOWEST_PRECEDENCE);
+        int reconcilerOrder = OrderUtils.getOrder(EpistemeStartupReconciler.class, Ordered.LOWEST_PRECEDENCE);
+        assertTrue(
+                migrationOrder < reconcilerOrder,
+                "DataEngineMigrationRunner order (" + migrationOrder
+                        + ") must be strictly less than EpistemeStartupReconciler order (" + reconcilerOrder + ")");
+
+        var migrationRunner = new DataEngineMigrationRunner();
+        var reconciler = new EpistemeStartupReconciler(
+                mock(SysDomainDao.class),
+                mock(SysRoleDao.class),
+                mock(SysRoleUserRltDao.class),
+                mock(EpistemeSchema.class),
+                mock(EpistemeActions.class),
+                mock(EpistemeGovernance.class),
+                mock(EpistemeWorkflow.class),
+                mock(JdbcTemplate.class),
+                immediateTransactions());
+        List<ApplicationRunner> runners = new ArrayList<>(List.of(reconciler, migrationRunner));
+        AnnotationAwareOrderComparator.sort(runners);
+        assertSame(migrationRunner, runners.get(0));
+        assertSame(reconciler, runners.get(1));
     }
 }

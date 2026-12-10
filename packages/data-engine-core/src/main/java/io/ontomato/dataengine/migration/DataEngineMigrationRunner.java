@@ -8,6 +8,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -16,12 +18,15 @@ import lombok.extern.slf4j.Slf4j;
 
 /**
  * Runs the pending {@link DataEngineMigration}s once at startup and records each in
- * {@code data_engine_migration}. A failing migration fails the startup, as an unmet schema would fail
- * the requests that need it. Each migration runs in one transaction holding an advisory lock, so two
- * instances starting together run it once.
+ * {@code data_engine_migration}. Runs at {@link Ordered#HIGHEST_PRECEDENCE} so one-shot schema and
+ * data migrations always complete before later startup runners such as
+ * {@code EpistemeStartupReconciler}. A failing migration fails the startup, as an unmet schema
+ * would fail the requests that need it. Each migration runs in one transaction holding an advisory
+ * lock, so two instances starting together run it once.
  */
 @Slf4j
 @Component
+@Order(Ordered.HIGHEST_PRECEDENCE)
 public class DataEngineMigrationRunner implements ApplicationRunner {
 
 	static final String TABLE = "data_engine_migration";
