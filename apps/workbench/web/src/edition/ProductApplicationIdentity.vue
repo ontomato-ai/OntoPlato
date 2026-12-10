@@ -192,7 +192,7 @@ onBeforeUnmount(() => observer?.disconnect());
 }
 .product-branded-shell .nav-head:has([data-application="agents"]) .agent-switch.head {
   min-height: 0;
-  padding-inline: var(--spacing-sm);
+  padding-inline: 0;
   margin-block-start: var(--spacing-sm);
 }
 .product-branded-shell .nav-head:has([data-application="agents"]) .agent-switch.head .switch-trigger {
