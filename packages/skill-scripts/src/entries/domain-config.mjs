@@ -132,6 +132,16 @@ function buildAuthorizationNotices(client, kind, authorizationChanges) {
       ? `Removed ${authorizationChanges.removedPendingGrants} pending grant(s) with deleted policies.`
       : `有 ${authorizationChanges.removedPendingGrants} 条待审批授权随被删除的策略一并移除。`);
   }
+  if (authorizationChanges.managementGroupChangeImpliesRead?.length > 0) {
+    notices.push(english(client)
+      ? `Converted ${authorizationChanges.managementGroupChangeImpliesRead.length} legacy management group(s) with full CHANGE access to CHANGE (also implying READ); see authorizationChanges.managementGroupChangeImpliesRead.`
+      : `有 ${authorizationChanges.managementGroupChangeImpliesRead.length} 组旧接口策略含全组更改操作，已换算为更改档（连带查看）；明细见 authorizationChanges.managementGroupChangeImpliesRead。`);
+  }
+  if (authorizationChanges.managementGroupReconfigurationRequired?.length > 0) {
+    notices.push(english(client)
+      ? `Skipped ${authorizationChanges.managementGroupReconfigurationRequired.length} partial legacy management group(s) to avoid widening; administrator reconfiguration is required (see authorizationChanges.managementGroupReconfigurationRequired).`
+      : `有 ${authorizationChanges.managementGroupReconfigurationRequired.length} 组旧接口策略仅覆盖组内部分操作，按不扩大原则未自动导入，需要管理员重新配置；明细见 authorizationChanges.managementGroupReconfigurationRequired。`);
+  }
   return notices;
 }
 

@@ -60,83 +60,147 @@ class LegacyAuthorizationUpgradeTest {
     }
 
     @Test
-    void convertsEquivalentManagementGroupsAndRefusesToWidenPartialGroups() {
+    void convertsLegacyOperationsUnderTheThreeNonWideningRules() {
         var operations = testManagementOperations();
         var candidates = List.of(
-                // Equivalent mixed group (READ + CHANGE) -> CHANGE
+                // Rule 1: full group (READ + CHANGE) -> CHANGE, exact
                 managementCandidate("skills.library.read", Map.of("u1", List.of("p-skills"))),
                 managementCandidate("skills.library.change", Map.of("u1", List.of("p-skills"))),
-                // Equivalent READ on mixed group -> READ
+                // Rule 1: full READ only on mixed group -> READ, exact
                 managementCandidate("ontology-model.read", Map.of("u1", List.of("p-model"))),
-                // Non-equivalent partial group (mcp omits mcp.published.read) -> do not widen, drop all 4
+                // Rule 2: all CHANGE ops without all READ ops (mcp omits mcp.published.read) -> CHANGE + changeImpliesRead
                 managementCandidate("mcp.services.read", Map.of("u1", List.of("p-mcp"))),
                 managementCandidate("mcp.services.change", Map.of("u1", List.of("p-mcp"))),
-                // Non-equivalent mixed group with all READ + partial CHANGE -> grants READ, drops partial CHANGE
+                // Rule 2: all CHANGE ops with zero READ ops -> CHANGE + changeImpliesRead
+                managementCandidate("skills.library.change", Map.of("u1", List.of("p-change-only"))),
+                // Rule 3: partial CHANGE (even with all READ) -> not granted + reconfigurationRequired
                 managementCandidate("settings.a.read", Map.of("u1", List.of("p-settings"))),
                 managementCandidate("settings.a.change", Map.of("u1", List.of("p-settings"))),
-                // Non-equivalent CHANGE-only without READ on mixed group -> do not widen to READ
-                managementCandidate("skills.library.change", Map.of("u1", List.of("p-change-only"))));
+                // Rule 3: partial READ -> not granted + reconfigurationRequired
+                managementCandidate("records.audit.read", Map.of("u1", List.of("p-records"))));
 
         var conversion = LegacyAuthorizationUpgrade.convertManagementCandidates(candidates, operations);
 
         assertEquals(Map.of(
                 "p-skills", Map.of("skills", ManagementOperations.Access.CHANGE),
                 "p-model", Map.of("ontology-model", ManagementOperations.Access.READ),
-                "p-settings", Map.of("settings", ManagementOperations.Access.READ)),
+                "p-mcp", Map.of("mcp", ManagementOperations.Access.CHANGE),
+                "p-change-only", Map.of("skills", ManagementOperations.Access.CHANGE)),
                 conversion.grantsByPolicy());
 
-        assertEquals(3, conversion.differences().size());
-        var byPolicy = conversion.differences().stream()
+        var byPolicy = conversion.policyConversions().stream()
                 .collect(java.util.stream.Collectors.toMap(
-                        LegacyAuthorizationUpgrade.ManagementGroupDifference::policyId, d -> d));
+                        LegacyAuthorizationUpgrade.PolicyConversion::policyId,
+                        LegacyAuthorizationUpgrade.PolicyConversion::conversion));
 
-        var mcpDiff = byPolicy.get("p-mcp");
-        assertEquals("mcp", mcpDiff.groupId());
-        assertNull(mcpDiff.grantedAccess());
-        assertEquals(Set.of("mcp.services.read", "mcp.services.change"), mcpDiff.droppedOperations());
-        assertEquals(Set.of("mcp.published.read"), mcpDiff.wouldWidenIfRead());
-        assertEquals(Set.of("mcp.published.read"), mcpDiff.wouldWidenIfChange());
+        assertTrue(byPolicy.get("p-skills").changeImpliesRead().isEmpty());
+        assertTrue(byPolicy.get("p-skills").reconfigurationRequired().isEmpty());
+        assertTrue(byPolicy.get("p-model").changeImpliesRead().isEmpty());
+        assertTrue(byPolicy.get("p-model").reconfigurationRequired().isEmpty());
 
-        var settingsDiff = byPolicy.get("p-settings");
-        assertEquals("settings", settingsDiff.groupId());
-        assertEquals(ManagementOperations.Access.READ, settingsDiff.grantedAccess());
-        assertEquals(Set.of("settings.a.change"), settingsDiff.droppedOperations());
-        assertEquals(Set.of("settings.b.change"), settingsDiff.wouldWidenIfChange());
+        var mcpChange = byPolicy.get("p-mcp").changeImpliesRead().getFirst();
+        assertEquals("mcp", mcpChange.groupId());
+        assertEquals(Set.of("mcp.services.read", "mcp.services.change"), mcpChange.originalOperations());
+        assertEquals(Set.of("mcp.published.read"), mcpChange.addedReadOperations());
 
-        var changeOnlyDiff = byPolicy.get("p-change-only");
-        assertEquals("skills", changeOnlyDiff.groupId());
-        assertNull(changeOnlyDiff.grantedAccess());
-        assertEquals(Set.of("skills.library.change"), changeOnlyDiff.droppedOperations());
-        assertEquals(Set.of("skills.library.read"), changeOnlyDiff.wouldWidenIfChange());
+        var changeOnly = byPolicy.get("p-change-only").changeImpliesRead().getFirst();
+        assertEquals("skills", changeOnly.groupId());
+        assertEquals(Set.of("skills.library.change"), changeOnly.originalOperations());
+        assertEquals(Set.of("skills.library.read"), changeOnly.addedReadOperations());
+
+        var settingsReconfig = byPolicy.get("p-settings").reconfigurationRequired().getFirst();
+        assertEquals("settings", settingsReconfig.groupId());
+        assertEquals(Set.of("settings.a.read", "settings.a.change"), settingsReconfig.originalOperations());
+
+        var recordsReconfig = byPolicy.get("p-records").reconfigurationRequired().getFirst();
+        assertEquals("records", recordsReconfig.groupId());
+        assertEquals(Set.of("records.audit.read"), recordsReconfig.originalOperations());
     }
 
     @Test
-    void upgradeRefusesToSilentlyNarrowWhenNonEquivalentGroupDropsLegacyOperation() {
+    void upgradeCommitsAcceptedGroupDifferencesAndEmitsBothReportSections() throws Exception {
         var transactions = immediateTransaction();
         var store = mock(JdbcAuthorizationStore.class);
         when(store.domainPolicy("d")).thenReturn(new PolicyRef("member", "member-policy", PolicyKind.OBJECT));
         var authority = mock(AuthorizationService.class);
         var subject = mock(SubjectContext.class);
-        when(authority.resolveSubject(new VerifiedIdentity("d", "u", CredentialLimit.UNRESTRICTED))).thenReturn(subject);
+        when(authority.resolveSubject(new VerifiedIdentity("d", "u1", CredentialLimit.UNRESTRICTED))).thenReturn(subject);
         when(authority.resolveData(subject, new Data(List.of()))).thenReturn(new UserDataPermission());
-        when(authority.decide(subject, new Management("mcp.services.read")))
+        // mcp gets CHANGE (so both mcp.services.change and implied mcp.published.read are allowed)
+        when(authority.decide(subject, new Management("mcp.services.read"))).thenReturn(Decision.ALLOWED);
+        when(authority.decide(subject, new Management("mcp.services.change"))).thenReturn(Decision.ALLOWED);
+        when(authority.decide(subject, new Management("mcp.published.read"))).thenReturn(Decision.ALLOWED);
+        // records is partial -> not granted -> denied
+        when(authority.decide(subject, new Management("records.audit.read")))
                 .thenReturn(Decision.denied("MANAGEMENT_FORBIDDEN", "No grant"));
+
         var upgrade = new LegacyAuthorizationUpgrade(null, transactions, null, null, null, null, store,
                 authority, mock(AuthorizationPolicies.class), testManagementOperations(),
                 mock(PresetAgentPolicies.class), null, mock(ApplicationEntryPolicies.class));
-        var candidate = managementCandidate("mcp.services.read", Map.of("u", List.of("p-mcp")));
-        var person = new LegacyAuthorizationUpgrade.Person("u", true, false, false, List.of("r"), List.of());
-        var domain = new LegacyAuthorizationUpgrade.DomainPlan("d", "admin", List.of(), List.of(person), List.of(candidate), List.of());
+
+        var mcpRead = managementCandidate("mcp.services.read", Map.of("u1", List.of("p-mcp")));
+        var mcpChange = managementCandidate("mcp.services.change", Map.of("u1", List.of("p-mcp")));
+        // mcp.published.read was NOT in oldAudience/expected, but becomes allowed via CHANGE implying READ
+        var mcpPublished = new LegacyAuthorizationUpgrade.Candidate(
+                "cand-mcp-published",
+                new LegacyAuthorizationUpgrade.Target("MANAGEMENT", "mcp.published.read", null, null, null),
+                List.of(), false, false, Set.of(), Set.of(), Map.of());
+        var recordsAudit = managementCandidate("records.audit.read", Map.of("u1", List.of("p-records")));
+
+        var person = new LegacyAuthorizationUpgrade.Person("u1", true, false, false, List.of("role-ops"), List.of());
+        var domain = new LegacyAuthorizationUpgrade.DomainPlan("d", "admin", List.of(), List.of(person),
+                List.of(mcpRead, mcpChange, mcpPublished, recordsAudit), List.of());
         var text = new StringWriter();
 
+        LegacyAuthorizationUpgrade.ManagementGroupReport report;
         try (var output = new BufferedWriter(text)) {
-            assertThrows(IllegalStateException.class, () -> upgrade.run(
-                    new LegacyAuthorizationUpgrade.Plan(List.of(domain)), new ObjectMapper(), output));
-        } catch (java.io.IOException error) {
-            throw new AssertionError(error);
+            report = upgrade.run(new LegacyAuthorizationUpgrade.Plan(List.of(domain)), new ObjectMapper(), output);
         }
-        verify(store, never()).grantManagementGroup(any(), any(), any(), any());
-        assertTrue(text.toString().contains("non-equivalent-management-group:mcp"));
+
+        // Rule 2 granted mcp:CHANGE; Rule 3 did NOT grant records
+        verify(store).grantManagementGroup("d", "p-mcp", "mcp", ManagementOperations.Access.CHANGE);
+        verify(store, never()).grantManagementGroup(eq("d"), eq("p-records"), any(), any());
+
+        // JSONL records accepted outcomes instead of candidate-mismatch
+        String jsonl = text.toString();
+        assertFalse(jsonl.contains("candidate-mismatch"), jsonl);
+        assertTrue(jsonl.contains("\"outcome\":\"change-implies-read\""), jsonl);
+        assertTrue(jsonl.contains("\"outcome\":\"reconfiguration-required\""), jsonl);
+
+        // Report contains both required sections with affected roles, user count, and note
+        assertEquals(1, report.changeImpliesRead().size());
+        var implied = report.changeImpliesRead().getFirst();
+        assertEquals("mcp", implied.groupId());
+        assertEquals(List.of("mcp.published.read"), implied.addedReadOperations());
+        assertEquals(List.of("role-ops"), implied.affectedRoleIds());
+        assertEquals(1, implied.affectedUserCount());
+
+        assertEquals(1, report.reconfigurationRequired().size());
+        var reconfig = report.reconfigurationRequired().getFirst();
+        assertEquals("records", reconfig.groupId());
+        assertEquals(List.of("records.audit.read"), reconfig.originalOperations());
+        assertEquals(List.of("role-ops"), reconfig.affectedRoleIds());
+        assertEquals(1, reconfig.affectedUserCount());
+        assertEquals("需要管理员重新配置", reconfig.note());
+
+        String markdown = report.toMarkdown();
+        assertTrue(markdown.contains("## 更改连带查看"), markdown);
+        assertTrue(markdown.contains("## 需要重新配置的组"), markdown);
+        assertTrue(markdown.contains("需要管理员重新配置"), markdown);
+        assertTrue(markdown.contains("mcp.published.read"), markdown);
+        assertTrue(markdown.contains("records.audit.read"), markdown);
+
+        var tempDir = java.nio.file.Files.createTempDirectory("upgrade-report-test");
+        try {
+            var resultsPath = tempDir.resolve("permission-results.jsonl");
+            LegacyAuthorizationUpgrade.writeManagementGroupReportFiles(resultsPath, report, new ObjectMapper());
+            assertTrue(java.nio.file.Files.exists(tempDir.resolve("permission-results.management-groups.json")));
+            assertTrue(java.nio.file.Files.exists(tempDir.resolve("permission-results.management-groups.md")));
+        } finally {
+            java.nio.file.Files.walk(tempDir)
+                    .sorted(java.util.Comparator.reverseOrder())
+                    .forEach(p -> p.toFile().delete());
+        }
     }
 
     private static LegacyAuthorizationUpgrade.Candidate managementCandidate(String opId, Map<String, List<String>> policies) {
@@ -156,6 +220,8 @@ class LegacyAuthorizationUpgradeTest {
                 new ManagementOperations.Operation("mcp.services.read", "Read MCP", ManagementOperations.Access.READ),
                 new ManagementOperations.Operation("mcp.published.read", "Read published MCP", ManagementOperations.Access.READ),
                 new ManagementOperations.Operation("mcp.services.change", "Change MCP", ManagementOperations.Access.CHANGE),
+                new ManagementOperations.Operation("records.audit.read", "Read audit", ManagementOperations.Access.READ),
+                new ManagementOperations.Operation("records.monitoring.read", "Read monitoring", ManagementOperations.Access.READ),
                 new ManagementOperations.Operation("settings.a.read", "Read A", ManagementOperations.Access.READ),
                 new ManagementOperations.Operation("settings.a.change", "Change A", ManagementOperations.Access.CHANGE),
                 new ManagementOperations.Operation("settings.b.change", "Change B", ManagementOperations.Access.CHANGE))));

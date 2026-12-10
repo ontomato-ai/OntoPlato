@@ -2,12 +2,15 @@ package io.ontomato.dataengine.service.authorization;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -164,9 +167,72 @@ public final class ManagementOperations {
         return groups.values().stream().sorted(Comparator.comparing(Group::groupId)).toList();
     }
 
+    /** Accepted widening: legacy policy had all CHANGE operations of a mixed group without all READ operations. */
+    public record LegacyChangeImpliesRead(
+            String groupId,
+            Set<String> originalOperations,
+            Set<String> addedReadOperations) {}
+
+    /** Accepted narrowing: legacy policy only covered part of a group, so the group is not granted automatically. */
+    public record LegacyReconfigurationRequired(
+            String groupId,
+            Set<String> originalOperations) {}
+
+    public record LegacyGroupConversion(
+            Map<String, Access> grants,
+            List<LegacyChangeImpliesRead> changeImpliesRead,
+            List<LegacyReconfigurationRequired> reconfigurationRequired) {}
+
     public boolean allows(String operationId, Map<String, Access> groupGrants) {
         var operation = require(operationId);
         var granted = groupGrants.get(operation.group());
         return granted != null && granted.satisfies(operation.access());
+    }
+
+    /**
+     * Converts a policy's legacy per-operation IDs into function-group grants under the non-widening rule:
+     * <ul>
+     *   <li>All operations of a group (or all READ operations with no partial CHANGE) convert to the exact group level.</li>
+     *   <li>All CHANGE operations of a mixed group without all READ operations convert to CHANGE (the only accepted
+     *       widening, reported in {@link LegacyGroupConversion#changeImpliesRead()}).</li>
+     *   <li>Partial operations of a group are not granted (reported in
+     *       {@link LegacyGroupConversion#reconfigurationRequired()} for administrator reconfiguration).</li>
+     * </ul>
+     */
+    public LegacyGroupConversion convertLegacyOperations(Collection<String> operationIds) {
+        var byGroup = new TreeMap<String, Set<String>>();
+        for (String operationId : operationIds) {
+            Operation op = require(operationId);
+            byGroup.computeIfAbsent(op.group(), ignored -> new TreeSet<>()).add(op.id());
+        }
+        var grants = new LinkedHashMap<String, Access>();
+        var changeImpliesRead = new ArrayList<LegacyChangeImpliesRead>();
+        var reconfigurationRequired = new ArrayList<LegacyReconfigurationRequired>();
+        for (var entry : byGroup.entrySet()) {
+            String groupId = entry.getKey();
+            var requested = Set.copyOf(entry.getValue());
+            var group = requireGroup(groupId);
+            var readOps = group.readOperationIds();
+            var changeOps = group.changeOperationIds();
+            var allOps = new TreeSet<String>(readOps);
+            allOps.addAll(changeOps);
+
+            if (!changeOps.isEmpty() && requested.containsAll(allOps)) {
+                grants.put(groupId, Access.CHANGE);
+            } else if (!changeOps.isEmpty() && requested.containsAll(changeOps)) {
+                grants.put(groupId, Access.CHANGE);
+                var addedReads = new TreeSet<>(readOps);
+                addedReads.removeAll(requested);
+                changeImpliesRead.add(new LegacyChangeImpliesRead(groupId, requested, Set.copyOf(addedReads)));
+            } else if (!readOps.isEmpty() && requested.equals(readOps)) {
+                grants.put(groupId, Access.READ);
+            } else {
+                reconfigurationRequired.add(new LegacyReconfigurationRequired(groupId, requested));
+            }
+        }
+        return new LegacyGroupConversion(
+                Collections.unmodifiableMap(grants),
+                List.copyOf(changeImpliesRead),
+                List.copyOf(reconfigurationRequired));
     }
 }

@@ -43,11 +43,17 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
-public record DomainConfigPackage(String sourceDomain, boolean backup, List<Member> members, Map<DomainDataTable, List<Row>> tables) {
+public record DomainConfigPackage(
+        String sourceDomain,
+        boolean backup,
+        List<Member> members,
+        Map<DomainDataTable, List<Row>> tables,
+        List<LegacyManagementOperationRow> legacyManagementOperations) {
     static final String FORMAT = "ontomato-domain-config";
     static final int VERSION = 4;
     /** 5.0 packages: everything of the current format except derived user attribute definitions, which 5.0 had none of. */
     static final int VERSION_WITHOUT_ATTRIBUTE_SOURCES = 3;
+    static final String LEGACY_MANAGEMENT_OPERATION_TABLE = "management_policy_operation";
     static final String RETAINED_TARGET = "retained_asset_target";
     private static final Pattern VERSION_419 = Pattern.compile("^[vV]?4\\.1\\.9(?:[-+].*)?$");
 
@@ -69,6 +75,16 @@ public record DomainConfigPackage(String sourceDomain, boolean backup, List<Memb
     }
 
     record Member(int number, String id, String loginCode, String userName, boolean administrator) {}
+
+    record LegacyManagementOperationRow(int number, String policyId, String operationId) {
+        IllegalArgumentException invalid(String reason) {
+            return new Refusal(LEGACY_MANAGEMENT_OPERATION_TABLE + " row " + number + ": " + reason);
+        }
+
+        <T> T save(Supplier<T> owner) {
+            return runBoundaryCheck(owner, this::invalid);
+        }
+    }
 
     static void requireVersion(JsonNode bundle, Locale locale) {
         if (bundle == null || !FORMAT.equals(bundle.path("format").textValue()))
@@ -104,25 +120,81 @@ public record DomainConfigPackage(String sourceDomain, boolean backup, List<Memb
         if (backup && !source.equals(target)) throw invalid("A backup can only be restored to its original domain");
         Set<DomainDataTable> absent = integerEquals(bundle.path("formatVersion"), VERSION_WITHOUT_ATTRIBUTE_SOURCES)
                 ? Set.of(SYS_PERMISSION_ATTR_SOURCE) : Set.of();
-        var tables = parseTables(bundle.path("tables"), source, backup, absent);
-        requireTableSet(expectedTables, Set.of());
+        JsonNode bundleTables = bundle.path("tables");
+        boolean legacyManagement = bundleTables.isObject()
+                && bundleTables.has(LEGACY_MANAGEMENT_OPERATION_TABLE)
+                && !bundleTables.has(MANAGEMENT_POLICY_GROUP.key());
+        Set<DomainDataTable> absentWithLegacy = legacyManagement
+                ? union(absent, MANAGEMENT_POLICY_GROUP) : absent;
+        var tables = parseTables(bundleTables, source, backup, absentWithLegacy, legacyManagement);
+        var legacyManagementOperations = legacyManagement
+                ? parseLegacyManagementOperations(bundleTables.path(LEGACY_MANAGEMENT_OPERATION_TABLE), source)
+                : List.<LegacyManagementOperationRow>of();
+        requireTableSet(expectedTables, Set.of(), false);
         var members = parseMembers(bundle.path("users"));
-        return new DomainConfigPackage(source, backup, members, tables);
+        return new DomainConfigPackage(source, backup, members, tables, legacyManagementOperations);
+    }
+
+    private static Set<DomainDataTable> union(Set<DomainDataTable> base, DomainDataTable extra) {
+        Set<DomainDataTable> copy = new HashSet<>(base);
+        copy.add(extra);
+        return Set.copyOf(copy);
     }
 
     /** The input holds exactly the package tables except the {@code absent} ones of an older format. */
-    private static void requireTableSet(JsonNode input, Set<DomainDataTable> absent) {
-        if (input == null || !input.isObject()
-                || input.size() != DomainDataTable.CONFIG_PACKAGE_TABLES.size() - absent.size())
+    private static void requireTableSet(JsonNode input, Set<DomainDataTable> absent, boolean legacyManagement) {
+        int expectedCount = DomainDataTable.CONFIG_PACKAGE_TABLES.size() - absent.size() + (legacyManagement ? 1 : 0);
+        if (input == null || !input.isObject() || input.size() != expectedCount)
             throw invalid("Incomplete or unknown table set");
         for (DomainDataTable table : DomainDataTable.CONFIG_PACKAGE_TABLES)
             if (!absent.contains(table) && !input.path(table.key()).isArray()) throw invalid("Missing table " + table.key());
+        if (legacyManagement && !input.path(LEGACY_MANAGEMENT_OPERATION_TABLE).isArray())
+            throw invalid("Missing table " + LEGACY_MANAGEMENT_OPERATION_TABLE);
+    }
+
+    private static List<LegacyManagementOperationRow> parseLegacyManagementOperations(JsonNode input, String domain) {
+        List<LegacyManagementOperationRow> rows = new ArrayList<>();
+        Set<List<String>> keys = new HashSet<>();
+        for (JsonNode inputRow : input) {
+            int number = rows.size() + 1;
+            if (!(inputRow instanceof ObjectNode object))
+                throw invalid(LEGACY_MANAGEMENT_OPERATION_TABLE + " row " + number + ": expected an object");
+            String rowDomain = null;
+            String policyId = null;
+            String operationId = null;
+            var fields = object.fields();
+            while (fields.hasNext()) {
+                var entry = fields.next();
+                String column = entry.getKey();
+                JsonNode value = entry.getValue();
+                if (!Set.of("domain_id", "policy_id", "operation_id").contains(column))
+                    throw new Refusal(LEGACY_MANAGEMENT_OPERATION_TABLE + " row " + number + ": unknown column " + column);
+                if (!value.isTextual())
+                    throw new Refusal(LEGACY_MANAGEMENT_OPERATION_TABLE + " row " + number + ": invalid JSON type for column " + column);
+                switch (column) {
+                    case "domain_id" -> rowDomain = value.textValue();
+                    case "policy_id" -> policyId = value.textValue();
+                    case "operation_id" -> operationId = value.textValue();
+                    default -> { }
+                }
+            }
+            if (policyId == null || policyId.isEmpty())
+                throw new Refusal(LEGACY_MANAGEMENT_OPERATION_TABLE + " row " + number + ": missing or empty policy_id");
+            if (operationId == null || operationId.isEmpty())
+                throw new Refusal(LEGACY_MANAGEMENT_OPERATION_TABLE + " row " + number + ": missing or empty operation_id");
+            if (!domain.equals(rowDomain))
+                throw new Refusal(LEGACY_MANAGEMENT_OPERATION_TABLE + " row " + number + ": foreign or missing domain_id");
+            if (!keys.add(List.of(policyId, operationId)))
+                throw new Refusal(LEGACY_MANAGEMENT_OPERATION_TABLE + " row " + number + ": duplicate package key");
+            rows.add(new LegacyManagementOperationRow(number, policyId, operationId));
+        }
+        return List.copyOf(rows);
     }
 
     /** Tables an older format does not carry are read as empty: that format had no rows of them. */
     private static Map<DomainDataTable, List<Row>> parseTables(
-            JsonNode input, String domain, boolean backup, Set<DomainDataTable> absent) {
-        requireTableSet(input, absent);
+            JsonNode input, String domain, boolean backup, Set<DomainDataTable> absent, boolean legacyManagement) {
+        requireTableSet(input, absent, legacyManagement);
         Map<DomainDataTable, List<Row>> tables = new EnumMap<>(DomainDataTable.class);
         for (DomainDataTable table : DomainDataTable.CONFIG_PACKAGE_TABLES) {
             List<Row> rows = new ArrayList<>();
@@ -312,25 +384,31 @@ public record DomainConfigPackage(String sourceDomain, boolean backup, List<Memb
         }
 
         <T> T save(Supplier<T> owner) {
-            try {
-                return owner.get();
-            } catch (ResponseStatusException refusal) {
-                if (refusal.getStatusCode().equals(HttpStatus.BAD_REQUEST)) throw invalid(refusal.getReason());
-                throw refusal;
-            } catch (ServiceException refusal) {
-                if (refusal.getCause() != null) throw refusal;
-                throw invalid(refusal.getMessage());
-            } catch (DataIntegrityViolationException error) {
-                if (error.getMostSpecificCause() instanceof SQLException sql && sql.getSQLState() != null
-                        && (sql.getSQLState().startsWith("22") || Set.of("23502", "23514").contains(sql.getSQLState())))
-                    throw invalid(sql.getMessage());
-                throw error;
-            } catch (OwnerRefusal refusal) {
-                throw invalid(refusal.code() + ": " + refusal.getMessage());
-            } catch (IllegalArgumentException refusal) {
-                if (refusal instanceof Refusal) throw refusal;
-                throw invalid(refusal.getMessage());
-            }
+            return runBoundaryCheck(owner, this::invalid);
+        }
+    }
+
+    private static <T> T runBoundaryCheck(
+            Supplier<T> owner,
+            java.util.function.Function<String, IllegalArgumentException> invalidFactory) {
+        try {
+            return owner.get();
+        } catch (ResponseStatusException refusal) {
+            if (refusal.getStatusCode().equals(HttpStatus.BAD_REQUEST)) throw invalidFactory.apply(refusal.getReason());
+            throw refusal;
+        } catch (ServiceException refusal) {
+            if (refusal.getCause() != null) throw refusal;
+            throw invalidFactory.apply(refusal.getMessage());
+        } catch (DataIntegrityViolationException error) {
+            if (error.getMostSpecificCause() instanceof SQLException sql && sql.getSQLState() != null
+                    && (sql.getSQLState().startsWith("22") || Set.of("23502", "23514").contains(sql.getSQLState())))
+                throw invalidFactory.apply(sql.getMessage());
+            throw error;
+        } catch (OwnerRefusal refusal) {
+            throw invalidFactory.apply(refusal.code() + ": " + refusal.getMessage());
+        } catch (IllegalArgumentException refusal) {
+            if (refusal instanceof Refusal) throw refusal;
+            throw invalidFactory.apply(refusal.getMessage());
         }
     }
 

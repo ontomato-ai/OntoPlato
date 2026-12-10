@@ -45,7 +45,13 @@ class DomainConfigControllerTest {
     private final DomainMembershipSvc memberships = mock(DomainMembershipSvc.class);
     private final ObjectMapper json = new ObjectMapper();
     private final AuthorizationPolicies policyOwner = new AuthorizationPolicies(
-            null, new ManagementOperations(List.of()), null, null, null, null, null, null);
+            null,
+            new ManagementOperations(List.of(() -> List.of(
+                    new ManagementOperations.Operation("skills.library.read", "Read skills", ManagementOperations.Access.READ),
+                    new ManagementOperations.Operation("skills.library.change", "Change skills", ManagementOperations.Access.CHANGE),
+                    new ManagementOperations.Operation("records.audit.read", "Read audit", ManagementOperations.Access.READ),
+                    new ManagementOperations.Operation("records.monitoring.read", "Read monitoring", ManagementOperations.Access.READ)))),
+            null, null, null, null, null, null);
     private final AuthorizationPolicyGovernanceController policies = new AuthorizationPolicyGovernanceController(
             null, identity, null, policyOwner, null, null, null, null, null, null);
     private final DomainConfigImportService imports = new DomainConfigImportService(
@@ -235,6 +241,32 @@ class DomainConfigControllerTest {
                         .value("Skipped 20 object grant(s) referencing non-migrated domain-scoped objects (AGENT: 20); those objects stay in their own domains and are not included in the package."))
                 .andExpect(jsonPath("$.data.excluded.reason")
                         .value("Skipped 20 object grant(s) referencing non-migrated domain-scoped objects (AGENT: 20); those objects stay in their own domains and are not included in the package."));
+    }
+
+    @Test
+    void preflightAcceptsLegacyManagementPolicyOperationPackagesAndRejectsUnknownOperations() throws Exception {
+        administrator();
+        var request = releaseRequest();
+        var tables = (ObjectNode) request.path("bundle").path("tables");
+        tables.remove("management_policy_group");
+        var legacyOps = tables.putArray("management_policy_operation");
+        tables.withArray("sys_post").addObject().put("id", "mgmt-1").put("domain_id", "source").put("post_type", 1);
+        // Full CHANGE without READ (skills) + partial READ (records) both pass preflight without refusing.
+        legacyOps.addObject().put("domain_id", "source").put("policy_id", "mgmt-1").put("operation_id", "skills.library.change");
+        legacyOps.addObject().put("domain_id", "source").put("policy_id", "mgmt-1").put("operation_id", "records.audit.read");
+        try (var sa = mockStatic(StpUtil.class)) {
+            sa.when(StpUtil::getTokenValue).thenReturn("session");
+            mvc.perform(post("/domain-config/preflight").contentType(MediaType.APPLICATION_JSON)
+                    .content(request.toString())).andExpect(status().isOk()).andExpect(jsonPath("$.success").value(true));
+
+            // Unknown operation in legacy package is still refused with row location.
+            legacyOps.addObject().put("domain_id", "source").put("policy_id", "mgmt-1").put("operation_id", "unknown.op");
+            mvc.perform(post("/domain-config/preflight").contentType(MediaType.APPLICATION_JSON)
+                    .content(request.toString())).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value("management_policy_operation row 3: Unknown management operation: unknown.op"));
+        }
+        verify(transactions).executeWithoutResult(any());
+        verifyNoInteractions(jdbc);
     }
 
     private ObjectNode releaseRequest() {
