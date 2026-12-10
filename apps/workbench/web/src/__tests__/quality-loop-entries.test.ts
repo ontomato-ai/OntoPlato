@@ -21,9 +21,9 @@ import { platformTypeTableEntrySchema } from "@ontomato/contracts/platform-type-
 import { components } from "../../../../../packages/apps-sdk/src/catalogue";
 import { useApplicationCatalog } from "../../../../../packages/platform-web/src/catalog";
 import PanelApplicationRoute from "../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue";
-import turnSource from "../../../../../packages/platform-admin/resources/builtin-panels/ops-turn-evidence/panel.json";
-import turnHtml from "../../../../../packages/platform-admin/resources/builtin-panels/ops-turn-evidence/panel.html?raw";
-import turnModule from "../../../../../packages/platform-admin/resources/builtin-panels/ops-turn-evidence/panel.mjs?raw";
+import turnSource from "../../../../../packages/builtin-panels/ops/ops-turn-evidence/panel.json";
+import turnHtml from "../../../../../packages/builtin-panels/ops/ops-turn-evidence/panel.html?raw";
+import turnModule from "../../../../../packages/builtin-panels/ops/ops-turn-evidence/panel.mjs?raw";
 import {
   humanIntents,
   installPlatform,
