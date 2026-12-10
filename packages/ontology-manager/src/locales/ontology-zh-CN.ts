@@ -1,4 +1,4 @@
-import { englishMessages, type OntologyMessages } from "@ontomato/ontology-manager/i18n";
+import { englishMessages, type OntologyMessages } from "../i18n-en";
 import { objectViewMessages } from "./object-views";
 import {productMessages} from './products';
 

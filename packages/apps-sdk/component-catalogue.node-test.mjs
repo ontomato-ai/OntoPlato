@@ -50,7 +50,6 @@ function declaredReadParameters() {
     + "console.log(JSON.stringify([...new Set(reads.flatMap((read) => Object.keys(read.params ?? {})))]));";
   return JSON.parse(execFileSync(process.execPath, ["--import", loader, "--input-type=module", "-e", source], { encoding: "utf8" }));
 }
-const EDITION = join(HERE, "src/__tests__/test-edition.ts");
 
 /** Every directly rendered component's data names, and the read results each may hold. */
 const DECLARED_DATA = {
@@ -112,7 +111,7 @@ const DECLARED_DATA = {
 test("the built SDK's components.json is the catalogue its contract declares", (t) => {
   const out = mkdtempSync(join(tmpdir(), "sdk-catalogue-"));
   t.after(() => rmSync(out, { recursive: true, force: true }));
-  execFileSync(process.execPath, [join(HERE, "build.mjs"), EDITION, out], {
+  execFileSync(process.execPath, [join(HERE, "build.mjs"), out], {
     env: { ...process.env, APPS_SDK_BUILD: JSON.stringify({ product: "workbench", release: false }) },
     stdio: "pipe",
   });

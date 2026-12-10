@@ -24,6 +24,6 @@ function sources(directory: string) {
 
 it("no source declares a generated brand variable outside the brand source", () => {
   const files = { ...sources("apps"), ...sources("packages") };
-  expect(Object.keys(files)).toContain("packages/ontology-manager/src/theme.css");
+  expect(Object.keys(files)).toContain("packages/platform-admin/src/styles/platform.css");
   expect(findBrandDeclarations(files)).toEqual([]);
 });
