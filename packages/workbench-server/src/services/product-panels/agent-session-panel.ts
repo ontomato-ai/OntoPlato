@@ -278,6 +278,109 @@ function refusedSessionWrite(error: unknown, code: string): SinglePanelOperation
   return { kind: "refusal", code: error.code ?? code, message: error.message };
 }
 
+const downloadReportPdf: PanelReadServerOperation["execute"] = async ({ executor: { owner }, locale }, { target, input }) => {
+  const { primaryKey: sessionId } = sessionTargetSchema.parse(target);
+  const { artifactId } = input as z.infer<typeof reportInputSchema>;
+  const { downloadAssistantReport } = await import("../assistant/report-actions");
+  const { bytes, fileName } = await downloadAssistantReport(sessionId, artifactId, owner, locale);
+  return { kind: "file", bytes: new Uint8Array(bytes), suggestedName: fileName, mime: "application/pdf" };
+};
+
+async function stageSessionFile({ executor: { owner, credentials } }: PanelOperationHost, target: PanelOperationTarget,
+  input: Record<string, unknown>): Promise<SinglePanelOperationOutcome> {
+  if (credentials.executionKind === "preview")
+    return { kind: "refusal", code: PREVIEW_WRITE_FORBIDDEN, message: PREVIEW_WRITE_MESSAGE };
+  const { primaryKey: sessionId } = sessionTargetSchema.parse(target);
+  const { file } = input as { file: PanelUploadedFile };
+  try {
+    await assistantStore.session(sessionId, owner);
+    const result = await new RuntimeClient(owner.domainId, undefined, owner.userId)
+      .request(`/v1/sessions/${sessionId}/files`, "POST", { bytes: file.bytes.toString("base64") });
+    return { kind: "success", data: stagedSessionFileSchema.parse(result) };
+  } catch (error) {
+    return refusedSessionWrite(error, "SESSION_FILE_REFUSED");
+  }
+}
+
+async function createReportDashboard({ executor: { owner, credentials } }: PanelOperationHost, target: PanelOperationTarget,
+  input: Record<string, unknown>): Promise<SinglePanelOperationOutcome> {
+  const { primaryKey: sessionId } = sessionTargetSchema.parse(target);
+  const { artifactId, name, relatedArtifactIds = [] } = createReportDashboardInputSchema.parse(input);
+  const { createDashboardFromResults } = await import("../assistant/report-actions");
+  try {
+    const data = await createDashboardFromResults(sessionId, [artifactId, ...relatedArtifactIds], name, owner, credentials);
+    const created = { objectType: DASHBOARD, primaryKey: data.id };
+    return { kind: "success", data, created, affected: { objectTypes: [DASHBOARD], objects: [created] } };
+  } catch (error) {
+    if (error instanceof z.ZodError)
+      return { kind: "refusal", code: "DATASET_SOURCE_UNAVAILABLE",
+        message: tForLocale(credentials.locale, "dashboard.datasetSourceUnavailable") };
+    if (error instanceof HttpError && error.code === "METRIC_REFERENCE_REQUIRED")
+      return { kind: "refusal", code: error.code,
+        message: tForLocale(credentials.locale, "dashboard.datasetSourceUnavailable") };
+    return refusedSessionWrite(error, "REPORT_DASHBOARD_REFUSED");
+  }
+}
+
+async function cancelSessionRun(host: PanelOperationHost, target: PanelOperationTarget, input: Record<string, unknown>): Promise<SinglePanelOperationOutcome> {
+  const { primaryKey: sessionId } = sessionTargetSchema.parse(target);
+  const { runId } = cancelRunInput.parse(input);
+  const response = await host.requestWorkbench(`/assistant/sessions/${sessionId}/runs/${runId}/cancel`, {
+    method: "POST", body: "{}",
+  });
+  if (!response.ok) return refusedSessionOperation(response);
+  agentHostCancelResponseSchema.parse(await response.json());
+  return { kind: "success", data: { sessionId, runId, accepted: true } };
+}
+
+async function renameSessionLabel(host: PanelOperationHost, { primaryKey }: PanelRecordTarget) {
+  const untitled = sessionText(host.locale, "untitled");
+  try {
+    const row = await assistantStore.session(primaryKey, host.executor.owner);
+    return cleanSessionDisplayTitle(row.title, untitled);
+  } catch {
+    return primaryKey;
+  }
+}
+
+async function renameAgentSession({ executor }: PanelOperationHost, target: PanelOperationTarget, input: Record<string, unknown>): Promise<SinglePanelOperationOutcome> {
+  const { primaryKey } = sessionTargetSchema.parse(target);
+  const { title } = renameInputSchema.parse(input);
+  try {
+    const updated = await assistantStore.renameSession(executor.owner, primaryKey, title);
+    return {
+      kind: "success",
+      data: { sessionId: updated.sessionId, title: updated.title },
+      affected: {
+        objectTypes: [AGENT_SESSION, FAVORITE],
+        objects: [{ objectType: AGENT_SESSION, primaryKey: updated.sessionId }],
+      },
+    };
+  } catch (error) {
+    if (!(error instanceof HttpError) || error.status < 400 || error.status >= 500) throw error;
+    return { kind: "refusal", code: error.code ?? "SESSION_RENAME_REFUSED", message: error.message };
+  }
+}
+
+async function deleteAgentSession({ executor }: PanelOperationHost, target: PanelOperationTarget): Promise<SinglePanelOperationOutcome> {
+  const { primaryKey } = sessionTargetSchema.parse(target);
+  const { assistantService } = await import("../assistant/service");
+  try {
+    await assistantService.delete(primaryKey, executor.owner);
+    return {
+      kind: "success",
+      data: { sessionId: primaryKey },
+      affected: {
+        objectTypes: [AGENT_SESSION, FAVORITE],
+        objects: [{ objectType: AGENT_SESSION, primaryKey }],
+      },
+    };
+  } catch (error) {
+    if (!(error instanceof HttpError) || error.status < 400 || error.status >= 500) throw error;
+    return { kind: "refusal", code: error.code ?? "SESSION_DELETE_REFUSED", message: error.message };
+  }
+}
+
 export const agentSessionServerOperations: readonly PanelServerOperation[] = [
   {
     handlerRef: DOWNLOAD_REPORT_PDF,
@@ -291,13 +394,7 @@ export const agentSessionServerOperations: readonly PanelServerOperation[] = [
     targetSchema: sessionTargetSchema,
     inputSchema: reportInputSchema,
     resultSchema: panelDownloadReceiptSchema,
-    async execute({ executor: { owner }, locale }, { target, input }) {
-      const { primaryKey: sessionId } = sessionTargetSchema.parse(target);
-      const { artifactId } = input as z.infer<typeof reportInputSchema>;
-      const { downloadAssistantReport } = await import("../assistant/report-actions");
-      const { bytes, fileName } = await downloadAssistantReport(sessionId, artifactId, owner, locale);
-      return { kind: "file", bytes: new Uint8Array(bytes), suggestedName: fileName, mime: "application/pdf" };
-    },
+    execute: downloadReportPdf,
   } satisfies PanelReadServerOperation,
   {
     ...sessionAction,
@@ -307,21 +404,7 @@ export const agentSessionServerOperations: readonly PanelServerOperation[] = [
     inputSchema: z.object({ file: panelFileInputSchema }).strict(),
     uploads: [{ input: "/file", accept: "any", maxBytes: SESSION_FILE_MAX_BYTES }],
     resultSchema: stagedSessionFileSchema,
-    async execute({ executor: { owner, credentials } }: PanelOperationHost, target: PanelOperationTarget,
-      input: Record<string, unknown>): Promise<SinglePanelOperationOutcome> {
-      if (credentials.executionKind === "preview")
-        return { kind: "refusal", code: PREVIEW_WRITE_FORBIDDEN, message: PREVIEW_WRITE_MESSAGE };
-      const { primaryKey: sessionId } = sessionTargetSchema.parse(target);
-      const { file } = input as { file: PanelUploadedFile };
-      try {
-        await assistantStore.session(sessionId, owner);
-        const result = await new RuntimeClient(owner.domainId, undefined, owner.userId)
-          .request(`/v1/sessions/${sessionId}/files`, "POST", { bytes: file.bytes.toString("base64") });
-        return { kind: "success", data: stagedSessionFileSchema.parse(result) };
-      } catch (error) {
-        return refusedSessionWrite(error, "SESSION_FILE_REFUSED");
-      }
-    },
+    execute: stageSessionFile,
   },
   {
     ...sessionAction,
@@ -330,25 +413,7 @@ export const agentSessionServerOperations: readonly PanelServerOperation[] = [
     binding: { kind: "PlatformOperation", id: CREATE_REPORT_DASHBOARD },
     inputSchema: createReportDashboardInputSchema,
     resultSchema: z.object({ id: runtimeIdSchema, name: z.string().min(1), skippedCharts: z.number().int().positive().optional() }).strict(),
-    async execute({ executor: { owner, credentials } }: PanelOperationHost, target: PanelOperationTarget,
-      input: Record<string, unknown>): Promise<SinglePanelOperationOutcome> {
-      const { primaryKey: sessionId } = sessionTargetSchema.parse(target);
-      const { artifactId, name, relatedArtifactIds = [] } = createReportDashboardInputSchema.parse(input);
-      const { createDashboardFromResults } = await import("../assistant/report-actions");
-      try {
-        const data = await createDashboardFromResults(sessionId, [artifactId, ...relatedArtifactIds], name, owner, credentials);
-        const created = { objectType: DASHBOARD, primaryKey: data.id };
-        return { kind: "success", data, created, affected: { objectTypes: [DASHBOARD], objects: [created] } };
-      } catch (error) {
-        if (error instanceof z.ZodError)
-          return { kind: "refusal", code: "DATASET_SOURCE_UNAVAILABLE",
-            message: tForLocale(credentials.locale, "dashboard.datasetSourceUnavailable") };
-        if (error instanceof HttpError && error.code === "METRIC_REFERENCE_REQUIRED")
-          return { kind: "refusal", code: error.code,
-            message: tForLocale(credentials.locale, "dashboard.datasetSourceUnavailable") };
-        return refusedSessionWrite(error, "REPORT_DASHBOARD_REFUSED");
-      }
-    },
+    execute: createReportDashboard,
   },
   {
     ...sessionAction,
@@ -368,16 +433,7 @@ export const agentSessionServerOperations: readonly PanelServerOperation[] = [
     binding: { kind: "PlatformOperation", id: CANCEL_AGENT_SESSION },
     inputSchema: cancelRunInput,
     resultSchema: cancelRunReceipt,
-    async execute(host: PanelOperationHost, target: PanelOperationTarget, input: Record<string, unknown>): Promise<SinglePanelOperationOutcome> {
-      const { primaryKey: sessionId } = sessionTargetSchema.parse(target);
-      const { runId } = cancelRunInput.parse(input);
-      const response = await host.requestWorkbench(`/assistant/sessions/${sessionId}/runs/${runId}/cancel`, {
-        method: "POST", body: "{}",
-      });
-      if (!response.ok) return refusedSessionOperation(response);
-      agentHostCancelResponseSchema.parse(await response.json());
-      return { kind: "success", data: { sessionId, runId, accepted: true } };
-    },
+    execute: cancelSessionRun,
   },
   {
     ...sessionAction,
@@ -401,36 +457,11 @@ export const agentSessionServerOperations: readonly PanelServerOperation[] = [
     targetSchema: sessionTargetSchema,
     inputSchema: renameInputSchema,
     resultSchema: renameResultSchema,
-    async targetLabel(host, { primaryKey }) {
-      const untitled = sessionText(host.locale, "untitled");
-      try {
-        const row = await assistantStore.session(primaryKey, host.executor.owner);
-        return cleanSessionDisplayTitle(row.title, untitled);
-      } catch {
-        return primaryKey;
-      }
-    },
+    targetLabel: renameSessionLabel,
     done(host, name) {
       return tForLocale(host.locale, "panels.agentSession.renamed", { name });
     },
-    async execute({ executor }: PanelOperationHost, target, input): Promise<SinglePanelOperationOutcome> {
-      const { primaryKey } = sessionTargetSchema.parse(target);
-      const { title } = renameInputSchema.parse(input);
-      try {
-        const updated = await assistantStore.renameSession(executor.owner, primaryKey, title);
-        return {
-          kind: "success",
-          data: { sessionId: updated.sessionId, title: updated.title },
-          affected: {
-            objectTypes: [AGENT_SESSION, FAVORITE],
-            objects: [{ objectType: AGENT_SESSION, primaryKey: updated.sessionId }],
-          },
-        };
-      } catch (error) {
-        if (!(error instanceof HttpError) || error.status < 400 || error.status >= 500) throw error;
-        return { kind: "refusal", code: error.code ?? "SESSION_RENAME_REFUSED", message: error.message };
-      }
-    },
+    execute: renameAgentSession,
   },
   {
     handlerRef: DELETE_AGENT_SESSION,
@@ -460,24 +491,7 @@ export const agentSessionServerOperations: readonly PanelServerOperation[] = [
     done(host, name) {
       return tForLocale(host.locale, "panels.agentSession.deleted", { name });
     },
-    async execute({ executor }, target) {
-      const { primaryKey } = sessionTargetSchema.parse(target);
-      const { assistantService } = await import("../assistant/service");
-      try {
-        await assistantService.delete(primaryKey, executor.owner);
-        return {
-          kind: "success",
-          data: { sessionId: primaryKey },
-          affected: {
-            objectTypes: [AGENT_SESSION, FAVORITE],
-            objects: [{ objectType: AGENT_SESSION, primaryKey }],
-          },
-        };
-      } catch (error) {
-        if (!(error instanceof HttpError) || error.status < 400 || error.status >= 500) throw error;
-        return { kind: "refusal", code: error.code ?? "SESSION_DELETE_REFUSED", message: error.message };
-      }
-    },
+    execute: deleteAgentSession,
   },
 ];
 
