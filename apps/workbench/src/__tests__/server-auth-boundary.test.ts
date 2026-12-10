@@ -104,7 +104,11 @@ beforeEach(() => {
 });
 
 function mockResourceRegistry() {
-  const fixture = new DomainSkillRegistryManager(path.join(skillsRoot, "public"), path.join(skillsRoot, "domains"));
+  const fixture = new DomainSkillRegistryManager(path.join(skillsRoot, "public"), {
+    listDomainSkillIds: async () => [],
+    getDomainSkills: async () => new Map(),
+    getRegisteredDomainSkillIds: async () => [],
+  });
   return vi.spyOn(skillRegistryManager, "forDomain").mockImplementation((...args: Parameters<typeof fixture.forDomain>) => fixture.forDomain(...args));
 }
 

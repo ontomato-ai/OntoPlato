@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import express from "express";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
+import type { StoredProductRecord } from "@ontomato/contracts/java-product-storage";
 import { workbenchManagement } from "@ontomato/contracts/workbench-management";
 import skillsRouter from "@ontomato/workbench-server/api/routes/skills";
 import { DomainSkillRegistryManager, skillRegistryManager } from "@ontomato/workbench-server/core/skills/registry/manager";
@@ -13,18 +14,42 @@ const realFetch = globalThis.fetch;
 let server: http.Server;
 let baseUrl: string;
 let root: string;
-let pkg: string;
 let registry: DomainSkillRegistryManager;
+const domainSkills = new Map<string, StoredProductRecord>();
 
 beforeAll(async () => {
   root = await fs.mkdtemp(path.join(os.tmpdir(), "skills-auth-"));
-  registry = new DomainSkillRegistryManager(path.join(root, "public"), path.join(root, "domains"));
+  const exampleRecord: StoredProductRecord = {
+    domainId: "domain-a",
+    kind: "SKILL",
+    id: "example",
+    ownerId: "user-a",
+    name: "example",
+    status: "ACTIVE",
+    revision: 1,
+    storageVersion: "1",
+    definition: {
+      files: [{ path: "SKILL.md", content: "---\nname: example\ndescription: Example\nmetadata:\n  author: user-a\n---\n" }],
+    },
+    createdAt: "2026-12-11T00:00:00.000Z",
+    updatedAt: "2026-12-11T00:00:00.000Z",
+  };
+  domainSkills.set(exampleRecord.id, exampleRecord);
+  registry = new DomainSkillRegistryManager(path.join(root, "public"), {
+    listDomainSkillIds: async (domainId) => domainId === "domain-a" ? [...domainSkills.keys()] : [],
+    getDomainSkills: async (domainId, ids) => domainId === "domain-a"
+      ? new Map(ids.flatMap(id => {
+          const record = domainSkills.get(id);
+          return record ? [[id, record] as const] : [];
+        }))
+      : new Map(),
+    getRegisteredDomainSkillIds: async (domainId, ids) => domainId === "domain-a"
+      ? ids.filter(id => domainSkills.has(id))
+      : [],
+  });
   const builtinPkg = path.join(root, "public", "zh", "ontoplato-analyst", "SKILL.md");
   await fs.mkdir(path.dirname(builtinPkg), { recursive: true });
   await fs.writeFile(builtinPkg, "---\nname: ontoplato-analyst\ndescription: Analyst\n---\n# OntoPlato 分析师\n");
-  pkg = path.join(registry.getDomainSkillsRoot("domain-a"), "example", "SKILL.md");
-  await fs.mkdir(path.dirname(pkg), { recursive: true });
-  await fs.writeFile(pkg, "---\nname: example\ndescription: Example\nmetadata:\n  author: user-a\n---\n");
   const app = express();
   app.use((req, _res, next) => {
     const useApiKey = req.header("x-test-credential") === "api-key";
@@ -82,7 +107,7 @@ it.each(["token", "api-key"])("uses the verified %s and domain for skill library
   const deletion = await realFetch(`${baseUrl}/api/skills/example`, { method: "DELETE", headers });
   expect(deletion.status).toBe(403);
   expect(await deletion.json()).toMatchObject({ code: "PERMISSION_DENIED" });
-  await expect(fs.stat(pkg)).resolves.toBeDefined();
+  expect(domainSkills.has("example")).toBe(true);
   expect(requests).toEqual([
     { domainId: "domain-a", operationId: workbenchManagement.skillLibraryRead.id },
     { domainId: "domain-a", operationId: workbenchManagement.skillLibraryChange.id },
