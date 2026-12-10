@@ -3,9 +3,9 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { ArrowUp, CircleAlert, GripHorizontal, LoaderCircle, MessageSquare, Minus, Paperclip, Send, Square, X, Zap } from "lucide-vue-next";
 import { ActionTooltip } from "@ontomato/foundation-ui/overlay";
 import type { AgentSkillShortcut } from "@ontomato/contracts/agent-host";
-import { USER_ATTACHMENT_IMAGE_TYPES } from "@ontomato/contracts/user-attachments";
+import { USER_ATTACHMENT_IMAGE_TYPES, isUserAttachmentImage } from "@ontomato/contracts/user-attachments";
 import type { ShellLabels } from "../types";
-import type { AttachmentTray } from "../composer-attachments";
+import { pastedImageFile, type AttachmentTray } from "../composer-attachments";
 import { formatSize } from "../artifacts";
 import { artifactIcon } from "../icons";
 import type { ComposerEntry } from "../page-composer-entry";
@@ -455,7 +455,7 @@ function openPicker() {
   if (!attachOff.value) picker.value?.click();
 }
 
-function addFiles(files: FileList | null | undefined) {
+function addFiles(files: FileList | readonly File[] | null | undefined) {
   if (!attach.value || !files?.length || props.disabled) return;
   attachNotice.value = attachOff.value;
   void attach.value.tray.add([...files]);
@@ -472,7 +472,8 @@ function pasted(event: ClipboardEvent) {
   const files = event.clipboardData?.files;
   if (!attach.value || !files?.length) return;
   event.preventDefault();
-  addFiles(files);
+  const labels = attach.value.labels;
+  addFiles([...files].map((file) => isUserAttachmentImage(file.type) ? pastedImageFile(file, labels.pastedImageName) : file));
 }
 
 const carriesFiles = (event: DragEvent) => Boolean(attach.value && event.dataTransfer?.types.includes("Files"));

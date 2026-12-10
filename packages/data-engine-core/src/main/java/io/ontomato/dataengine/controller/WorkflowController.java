@@ -3,15 +3,18 @@ package io.ontomato.dataengine.controller;
 import io.ontomato.dataengine.service.authorization.ManagementEndpoint;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owned;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
@@ -19,6 +22,7 @@ import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -63,11 +67,11 @@ import lombok.extern.slf4j.Slf4j;
 @Owned
 public class WorkflowController {
 
-    private static final String CHANGE = "workflow.lifecycle.change";
+    static final String CHANGE = "workflow.lifecycle.change";
     static final String READ = "workflow.grants.read";
     private static final String ONTOLOGY = "platform:OntologyType";
     private static final String ROLE = "platform:Role";
-    private static final String WORKFLOW = "platform:Workflow";
+    private static final String WORKFLOW = WorkflowPanelOperations.TYPE;
     private static final String ACTION = "platform:Action";
 
     @Component
@@ -288,6 +292,11 @@ public class WorkflowController {
             ret.put("message", e.getMessage());
         }
         return ret;
+    }
+
+    @PostMapping(WorkflowPanelOperations.SAVE_PATH)
+    public JSONObject savePanel(@RequestBody JSONObject values) {
+        return save(WorkflowPanelForm.definitionForSave(values));
     }
 
     @PostMapping("/workflow/activate")
@@ -512,8 +521,8 @@ public class WorkflowController {
             return countResult(JSONObject.of("total", workflowService.count(param.getString("id"),
                     queryStatus(param), user.getDomainId())));
         }
-        JSONObject ret = new JSONObject();
-        try {
+        return workflowQuery(() -> {
+            JSONObject ret = new JSONObject();
             User user = SystemUtils.getCurUser();
             String id = param.getString("id");
             String status = queryStatus(param);
@@ -547,12 +556,51 @@ public class WorkflowController {
                 ret.put("success", true);
                 ret.put("data", data);
             }
+            return ret;
+        });
+    }
+
+    @PostMapping(WorkflowPanelOperations.IMPACT_PATH)
+    public JSONObject inspectPanelImpact(@PathVariable("verb") String verb, @RequestBody JSONObject param) {
+        var locale = LocaleContextHolder.getLocale();
+        var calls = param.getJSONArray("calls");
+        if (calls == null || calls.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, WorkflowPanelOperations.text(locale, "selectionRequired"));
+        }
+        var ids = new ArrayList<String>(calls.size());
+        for (int i = 0; i < calls.size(); i++) {
+            var call = calls.getJSONObject(i);
+            var target = call == null ? null : call.getJSONObject("target");
+            if (target == null || !(target.get("primaryKey") instanceof String id) || id.isEmpty()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, WorkflowPanelOperations.text(locale, "selectionRequired"));
+            }
+            ids.add(id);
+        }
+
+        var action = WorkflowPanelOperations.Lifecycle.valueOf(verb.toUpperCase(Locale.ROOT));
+        return workflowQuery(() -> {
+            String domain = SystemUtils.getCurUser().getDomainId();
+            var workflows = new ArrayList<Workflow>(ids.size());
+            for (String id : ids) {
+                Workflow workflow = readWorkflow(id, null, domain);
+                if (workflow == null) {
+                    return JSONObject.of("success", false, "code", WorkflowPanelOperations.NOT_FOUND,
+                            "message", WorkflowPanelOperations.text(locale, "notFound"));
+                }
+                workflows.add(workflow);
+            }
+            Integer count = workflowService.countActiveRuns(workflows.getFirst().getId(), domain);
+            return JSONObject.of("success", true, "data", WorkflowPanelOperations.impact(action, workflows, count, locale));
+        });
+    }
+
+    private JSONObject workflowQuery(Supplier<JSONObject> query) {
+        try {
+            return query.get();
         } catch (Exception e) {
             log.error(e.getMessage(), e);
-            ret.put("success", false);
-            ret.put("message", e.getMessage());
+            return JSONObject.of("success", false, "message", e.getMessage());
         }
-        return ret;
     }
 
     @Bean

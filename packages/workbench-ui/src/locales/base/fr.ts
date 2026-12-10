@@ -558,6 +558,7 @@ export default {
     "attachImages": "Joindre des images",
     "attachUnavailable": "Cet agent ne peut utiliser ni fichiers ni images : il n’a pas d’espace de travail de conversation et son modèle ne voit pas les images",
     "attachImageAsFile": "Ce modèle ne voit pas les images ; transmise à l’agent comme fichier",
+    "attachPastedImageName": "Image collée {time}",
     "attachRemove": "Retirer",
     "attachUploading": "Envoi en cours",
     "attachFailed": "Échec de l’envoi",

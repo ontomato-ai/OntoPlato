@@ -914,6 +914,7 @@ export default {
     "attachImages": "Attach images",
     "attachUnavailable": "This agent can't use files or images: it has no conversation workspace and its model can't see images",
     "attachImageAsFile": "This model can't see images; given to the agent as a file",
+    "attachPastedImageName": "Pasted image {time}",
     "attachRemove": "Remove",
     "attachUploading": "Uploading",
     "attachFailed": "Upload failed",
