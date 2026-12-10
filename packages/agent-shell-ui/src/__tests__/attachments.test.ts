@@ -22,7 +22,11 @@ const userId = "44444444-4444-4444-8444-444444444444";
 const file = (name: string, type: string, size = 10) => ({ name, type, size });
 const both = { files: true, images: true };
 
-afterEach(() => { document.body.innerHTML = ""; });
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  document.body.innerHTML = "";
+});
 
 describe("what a picked file may join", () => {
   it("refuses a file over the size limit and every one past the count limit, saying which and why", () => {
@@ -50,26 +54,99 @@ it("scales an image so its longest side fits the limit, keeping its proportions,
   expect(fitImageSide(1000, 800)).toEqual({ width: 1000, height: 800 });
 });
 
+describe("what the browser uploads for an image", () => {
+  it("scales an oversized PNG only for a model that can see it, keeping it PNG", async () => {
+    const { canvases, encodes } = stubImageCanvas({ width: 4096, height: 1024 });
+    const tray = createAttachmentTray(() => ({ files: true, images: true }));
+    const source = new File(["png"], "shot.png", { type: "image/png" });
+    await tray.add([source]);
+    const item = tray.items[0]!;
+    expect(item.file).not.toBe(source);
+    expect(item.file.type).toBe("image/png");
+    expect(item.name).toBe("shot.png");
+    expect(canvases.some((canvas) => canvas.width === 2048 && canvas.height === 512)).toBe(true);
+    const encode = encodes.find(({ canvas }) => canvas.width === 2048 && canvas.height === 512);
+    expect(encode?.type).toBe("image/png");
+  });
+
+  it("compresses an oversized JPEG no lower than 0.9", async () => {
+    const { encodes } = stubImageCanvas({ width: 4096, height: 1024 });
+    const tray = createAttachmentTray(() => ({ files: true, images: true }));
+    await tray.add([new File(["jpeg"], "shot.jpg", { type: "image/jpeg" })]);
+    const encode = encodes.find(({ canvas }) => canvas.width === 2048 && canvas.height === 512);
+    expect(encode?.type).toBe("image/jpeg");
+    expect(encode?.quality).toBeGreaterThanOrEqual(0.9);
+  });
+
+  it("keeps the original bytes of an image already inside the limit", async () => {
+    stubImageCanvas({ width: 1000, height: 800 });
+    const vision = createAttachmentTray(() => ({ files: true, images: true }));
+    const small = new File(["png"], "small.png", { type: "image/png" });
+    await vision.add([small]);
+    expect(vision.items[0]!.file).toBe(small);
+  });
+
+  it("keeps the original bytes of an oversized image the model only receives as a file", async () => {
+    stubImageCanvas({ width: 4096, height: 1024 });
+    const filesOnly = createAttachmentTray(() => ({ files: true, images: false }));
+    const large = new File(["png"], "large.png", { type: "image/png" });
+    await filesOnly.add([large]);
+    expect(filesOnly.items[0]!.file).toBe(large);
+  });
+});
+
 const labels: AttachmentLabels = {
   add: "Attach files or images", addImages: "Attach images", unavailable: "This agent can't use files or images",
-  imageAsFile: "Given to the agent as a file", remove: "Remove", uploading: "Uploading", failed: "Upload failed",
+  imageAsFile: "Given to the agent as a file", pastedImageName: (time) => `Pasted image ${time}`,
+  remove: "Remove", uploading: "Uploading", failed: "Upload failed",
   refused: {
     unsupported: (name) => `${name}: unsupported`, "images-only": (name) => `${name}: images only`,
     "too-large": (name) => `${name}: too large`, "too-many": (name) => `${name}: too many`, unreadable: (name) => `${name}: unreadable`,
   },
 };
 
-function composer(support: { files: boolean; images: boolean }) {
+function composer(support: { files: boolean; images: boolean }, attachmentLabels: AttachmentLabels = labels) {
   const root = document.createElement("div");
   document.body.append(root);
   const tray = createAttachmentTray(() => support);
   const sent: string[] = [];
   const app = createApp({ render: () => h(ShellComposer, {
-    busy: false, labels: { placeholder: "Ask", send: "Send", stop: "Stop", attachments: labels }, tray,
+    busy: false, labels: { placeholder: "Ask", send: "Send", stop: "Stop", attachments: attachmentLabels }, tray,
     onSend: (text: string) => sent.push(text),
   }) });
   app.mount(root);
   return { root, tray, sent, app };
+}
+
+/** The browser image decode and canvas calls thumbnail drawing and model-bound scaling share in these tests. */
+function stubImageCanvas(bitmapSize = { width: 400, height: 200 }) {
+  const bitmap = { ...bitmapSize, close: vi.fn() } as ImageBitmap;
+  const decode = vi.fn(async () => bitmap);
+  vi.spyOn(window, "createImageBitmap").mockImplementation(decode as typeof window.createImageBitmap);
+  const canvases: HTMLCanvasElement[] = [];
+  const contexts: CanvasRenderingContext2D[] = [];
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (this: HTMLCanvasElement) {
+    const context = {
+      imageSmoothingEnabled: false,
+      imageSmoothingQuality: "low",
+      drawImage: vi.fn(),
+    } as unknown as CanvasRenderingContext2D;
+    canvases.push(this);
+    contexts.push(context);
+    return context;
+  });
+  const encodes: Array<{ canvas: HTMLCanvasElement; type?: string; quality?: number }> = [];
+  vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(function (this: HTMLCanvasElement, callback, type, quality) {
+    encodes.push({ canvas: this, type, quality });
+    callback(new Blob(["image"], { type: type || "image/png" }));
+  });
+  return { bitmap, decode, canvases, contexts, encodes };
+}
+
+function useDevicePixelRatio(value: number) {
+  const original = window.devicePixelRatio;
+  Object.defineProperty(window, "devicePixelRatio", { configurable: true, value });
+  return () => Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: original });
 }
 
 describe("the composer's attach button", () => {
@@ -98,6 +175,36 @@ describe("the composer's attach button", () => {
     await nextTick();
     expect([...root.querySelectorAll(".attachment-name")].map((node) => node.textContent)).toEqual(["rows.csv"]);
     expect(root.querySelector(".attachment-notice")?.textContent).toContain("huge.pdf: too large");
+  });
+});
+
+describe("pasted images", () => {
+  it("are named in the reader's words with a timestamp and the image type's extension", async () => {
+    stubImageCanvas();
+    const { root } = composer({ files: true, images: false });
+    const event = new Event("paste", { bubbles: true, cancelable: true });
+    const pastedFile = new File(["jpeg"], "image.png", { type: "image/jpeg" });
+    Object.defineProperty(event, "clipboardData", { value: { files: [pastedFile] as unknown as FileList } });
+    root.querySelector("textarea")!.dispatchEvent(event);
+
+    await vi.waitFor(() => expect(root.querySelector(".attachment-name")?.textContent)
+      .toMatch(/^Pasted image \d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}\.jpg$/));
+  });
+
+  it("draws the composer's thumbnail at the screen pixel ratio", async () => {
+    const { bitmap, canvases, contexts } = stubImageCanvas({ width: 400, height: 200 });
+    const restorePixelRatio = useDevicePixelRatio(2);
+    try {
+      const tray = createAttachmentTray(() => ({ files: true, images: false }));
+      await tray.add([new File(["png"], "shot.png", { type: "image/png" })]);
+      expect(canvases[0]?.width).toBe(72);
+      expect(canvases[0]?.height).toBe(72);
+      expect(contexts[0]?.imageSmoothingEnabled).toBe(true);
+      expect(contexts[0]?.imageSmoothingQuality).toBe("high");
+      expect(contexts[0]?.drawImage).toHaveBeenCalledWith(bitmap, -36, 0, 144, 72);
+    } finally {
+      restorePixelRatio();
+    }
   });
 });
 
@@ -149,28 +256,37 @@ describe("a sent message's attachments", () => {
     });
   });
 
-  it("show as a card and a thumbnail read from the conversation, and open in the file preview under their own name", async () => {
-    const opened: OpenArtifact[] = [];
-    const readArtifact = vi.fn(async () => new Blob(["png"], { type: "image/png" }));
-    const request = vi.fn(async () => new Response("png"));
-    const client = createAgentHostClient({ request });
-    const shell = {
-      readArtifact, openArtifact: (open: OpenArtifact) => opened.push(open), openArtifactKey: ref(null),
-    } as unknown as ShellContext;
-    const root = document.createElement("div");
-    document.body.append(root);
-    const files = (items()[0] as UserItem).attachments!;
-    const app = createApp({ render: () => h(MessageAttachments, { files }) });
-    app.provide(shellContextKey, shell);
-    app.mount(root);
-    await vi.waitFor(() => expect(root.querySelector("img")).not.toBeNull());
-    expect(root.querySelector(".message-attachment-name")?.textContent).toBe("rows.csv");
-    expect(root.querySelector(".message-attachment-meta")?.textContent).toBe("2.0 KB");
-    (root.querySelector(".message-attachment") as HTMLButtonElement).click();
-    expect(opened[0]).toMatchObject({ title: "rows.csv", artifact: { path: "inputs/rows.csv" } });
-    // The preview reads an attached file from the conversation's inputs, not as a delivered artifact.
-    await client.readArtifact(opened[0]!.artifact);
-    expect(request).toHaveBeenLastCalledWith(`/sessions/${sessionId}/inputs/content?path=inputs%2Frows.csv`, expect.anything());
-    app.unmount();
+  it("show as a card and a pixel-ratio thumbnail read from the conversation, and open in the file preview under their own name", async () => {
+    const { canvases } = stubImageCanvas({ width: 400, height: 200 });
+    const restorePixelRatio = useDevicePixelRatio(2);
+    let app: ReturnType<typeof createApp> | null = null;
+    try {
+      const opened: OpenArtifact[] = [];
+      const readArtifact = vi.fn(async () => new Blob(["png"], { type: "image/png" }));
+      const request = vi.fn(async () => new Response("png"));
+      const client = createAgentHostClient({ request });
+      const shell = {
+        readArtifact, openArtifact: (open: OpenArtifact) => opened.push(open), openArtifactKey: ref(null),
+      } as unknown as ShellContext;
+      const root = document.createElement("div");
+      document.body.append(root);
+      const files = (items()[0] as UserItem).attachments!;
+      app = createApp({ render: () => h(MessageAttachments, { files }) });
+      app.provide(shellContextKey, shell);
+      app.mount(root);
+      await vi.waitFor(() => expect(root.querySelector("img")).not.toBeNull());
+      expect(canvases[0]?.width).toBe(192);
+      expect(canvases[0]?.height).toBe(192);
+      expect(root.querySelector(".message-attachment-name")?.textContent).toBe("rows.csv");
+      expect(root.querySelector(".message-attachment-meta")?.textContent).toBe("2.0 KB");
+      (root.querySelector(".message-attachment") as HTMLButtonElement).click();
+      expect(opened[0]).toMatchObject({ title: "rows.csv", artifact: { path: "inputs/rows.csv" } });
+      // The preview reads an attached file from the conversation's inputs, not as a delivered artifact.
+      await client.readArtifact(opened[0]!.artifact);
+      expect(request).toHaveBeenLastCalledWith(`/sessions/${sessionId}/inputs/content?path=inputs%2Frows.csv`, expect.anything());
+    } finally {
+      app?.unmount();
+      restorePixelRatio();
+    }
   });
 });
