@@ -64,6 +64,8 @@ The interaction draws on the global view, isolated-node filters and local neighb
 6. Open `P-100` in **Object browser** and verify the embedded related-knowledge block contains the same passage. The standalone Object knowledge page does not replace this embedding check.
 7. Read the business object again: `max_hours` remains null and no business relationship was written automatically. The knowledge domain holds passage identifiers and document claims.
 
+Pending review shows up to 20 items per page. Click an item to expand its editor; only one item is expanded at a time. Object candidates load when the object dropdown opens or a search term is entered. Unsubmitted selections remain when navigating away to another page and back. Confirming or rejecting an item removes it from the pending list.
+
 **Pass:** terms persist, ambiguity is reviewed, L1 follows the ontology, property mounting uses references, business facts remain unchanged, and the embedded block works. Covers F3.1–F3.3, Terms, and the Object knowledge block. Missing objects or either claim type prevents this station from passing.
 
 ## Station 3: Retrieval and scope
