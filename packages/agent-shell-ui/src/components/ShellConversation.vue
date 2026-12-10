@@ -6,6 +6,8 @@ import type { ShellFeedbackPort } from "../types";
 import { shellContextKey } from "../context";
 import type { ConversationItem } from "../view";
 import ShellComposer from "./ShellComposer.vue";
+import MessageAttachments from "./MessageAttachments.vue";
+import { createAttachmentTray, type AttachmentTray } from "../composer-attachments";
 import type { ComposerEntry } from "../page-composer-entry";
 import { writtenText } from "../page-context";
 import ShellQuestions from "./ShellQuestions.vue";
@@ -38,9 +40,16 @@ const props = defineProps<{
   description?: string;
   questionDock?: HTMLElement | null;
 }>();
-const emit = defineEmits<{ send: [text: string]; stop: []; retry: []; loadOlder: []; expand: [] }>();
+const emit = defineEmits<{ send: [text: string, attachments: AttachmentTray]; stop: []; retry: []; loadOlder: []; expand: [] }>();
 const draft = defineModel<string>("draft");
 const composerKey = computed(() => `${props.agent?.id ?? ""}:${props.sessionId ?? ""}`);
+/**
+ * The files the message being written carries. They outlive the composer, which is drawn again when the first message
+ * opens the conversation; another agent or another conversation starts without them.
+ */
+const tray = createAttachmentTray(() => props.agent?.attachments ?? null);
+watch(() => props.agent?.id, () => tray.clear());
+watch(() => props.sessionId, (_, previous) => { if (previous !== null) tray.clear(); });
 const shell = inject(shellContextKey)!;
 const labels = computed(() => shell.labels.value);
 const questionHome = ref<HTMLElement | null>(null);
@@ -218,7 +227,7 @@ async function send(text: string) {
     pinned.value = true;
     pendingTurn.value = true;
   }
-  emit("send", text);
+  emit("send", text, tray);
   if (!starts) return;
   await nextTick();
   pin();
@@ -239,7 +248,7 @@ async function send(text: string) {
         </slot>
         <div ref="questionHome" style="display: contents" />
         <div v-if="$slots['composer-context']" class="composer-context"><slot name="composer-context" /></div>
-        <ShellComposer :key="composerKey" v-model:draft="draft" :busy="busy" :sending="sending" :disabled="!agent?.enabled" autofocus :labels="labels" :entry="entry" @send="send" @stop="emit('stop')" />
+        <ShellComposer :key="composerKey" v-model:draft="draft" :busy="busy" :sending="sending" :disabled="!agent?.enabled" autofocus :labels="labels" :tray="tray" :entry="entry" @send="send" @stop="emit('stop')" />
         <p v-if="sendError" class="send-error" role="alert"><CircleAlert :size="14" />{{ sendError }}</p>
       </div>
     </div>
@@ -268,6 +277,7 @@ async function send(text: string) {
           </div>
           <template v-for="item in items" :key="item.key">
             <div v-if="item.kind === 'user'" class="user-turn" :class="{ queued: item.queued }" :data-pin="item.key === pinTarget || undefined">
+              <MessageAttachments v-if="item.attachments" :files="item.attachments" />
               <div v-if="item.answer" class="user-bubble">
                 <QuestionAnswer :text="written(item.text)" :question="item.question" />
               </div>
@@ -305,7 +315,7 @@ async function send(text: string) {
         <div ref="questionHome" style="display: contents" />
         <div v-if="$slots['composer-context']" class="composer-context"><slot name="composer-context" /></div>
         <div @click="expandFromComposer">
-          <ShellComposer :key="composerKey" v-model:draft="draft" :busy="busy" :sending="sending" :disabled="!agent?.enabled" :floating="collapsed" :min-lines="collapsed ? 1 : undefined" :labels="labels" :entry="entry" @send="send" @stop="emit('stop')" />
+          <ShellComposer :key="composerKey" v-model:draft="draft" :busy="busy" :sending="sending" :disabled="!agent?.enabled" :floating="collapsed" :min-lines="collapsed ? 1 : undefined" :labels="labels" :tray="tray" :entry="entry" @send="send" @stop="emit('stop')" />
         </div>
       </div>
     </template>

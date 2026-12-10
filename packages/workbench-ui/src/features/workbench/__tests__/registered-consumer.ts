@@ -28,7 +28,7 @@ if (!declaredUse || !isApplicationPanelUse(declaredUse)) throw new Error("The na
 const use: ApplicationPanelUse = declaredUse;
 
 export const sales: AgentHostAgent = { id: "11111111-1111-4111-8111-111111111111",
-  name: "Sales", description: "", icon: null, enabled: true, applicationId: "agents", kind: "regular" };
+  name: "Sales", description: "", icon: null, enabled: true, applicationId: "agents", kind: "regular", attachments: { files: true, images: true } };
 export const retired: AgentHostAgent = { ...sales, id: "22222222-2222-4222-8222-222222222222", enabled: false, name: "Retired", kind: undefined };
 export const analyst: AgentHostAgent = { ...sales, id: "55555555-5555-4555-8555-555555555555", name: "Analyst", kind: "test-agent" };
 export const dashboard = "/dashboards?dashboardId=board-a";
@@ -51,7 +51,7 @@ export function deferred<T>() {
 export function directoryValue(agents: readonly AgentHostAgent[]): ProductPanelReadResponse {
   return { status: "ready", value: agents.filter(agent => agent.enabled).map(agent => ({
     className: AGENT_DEFINITION, primaryKey: agent.id, label: agent.name, fields: {},
-    outputs: { applicationId: agent.applicationId ?? "agents", ...(agent.kind && { kind: agent.kind }) },
+    outputs: { applicationId: agent.applicationId ?? "agents", attachmentFiles: agent.attachments.files, attachmentImages: agent.attachments.images, ...(agent.kind && { kind: agent.kind }) },
   })) };
 }
 

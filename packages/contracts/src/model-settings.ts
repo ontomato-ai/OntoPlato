@@ -258,7 +258,7 @@ export type ModelSelection = z.output<typeof modelSelectionSchema>;
 
 const optionFields = { name: modelNameSchema };
 export const modelOptionSchema = z.discriminatedUnion("type", [
-  z.object({ ...optionFields, type: z.literal("chat"), levels: z.array(reasoningSelectionSchema).optional() }).strict(),
+  z.object({ ...optionFields, type: z.literal("chat"), levels: z.array(reasoningSelectionSchema).optional(), vision: z.boolean() }).strict(),
   z.object({ ...optionFields, type: z.literal("embedding"), dimensions: z.number().int().positive() }).strict(),
 ]);
 export type ModelOption = z.output<typeof modelOptionSchema>;

@@ -53,6 +53,7 @@ const REGULAR_AGENT: AgentHostAgent = {
   icon: null,
   enabled: true,
   applicationId: "agents",
+  attachments: { files: true, images: true },
   kind: "regular",
 };
 
@@ -63,6 +64,7 @@ const DEPT_AGENT: AgentHostAgent = {
   icon: null,
   enabled: true,
   applicationId: "agents",
+  attachments: { files: true, images: true },
 };
 
 function makeProjection(target: PanelConversationEntry["target"]): ProductProjection {
@@ -185,6 +187,7 @@ function makeArtifactPort() {
       createdAt: date, size: 64, sha256: "a".repeat(64), mediaType: "text/markdown",
     })),
     readArtifact: vi.fn(async () => new Blob(["# Report body"], { type: "text/markdown" })),
+    uploadInput: vi.fn(),
   };
 }
 
@@ -309,7 +312,7 @@ async function mountRegisteredChat(options: {
       switch (request.dataName) {
         case "candidates": return { status: "ready", value: (options.agents ?? [DEPT_AGENT]).map(agent => ({
           className: AGENT_DEFINITION, primaryKey: agent.id, label: agent.name, subtitle: agent.description,
-          fields: {}, outputs: { applicationId: "agents", ...(agent.kind && { kind: agent.kind }) },
+          fields: {}, outputs: { applicationId: "agents", attachmentFiles: agent.attachments.files, attachmentImages: agent.attachments.images, ...(agent.kind && { kind: agent.kind }) },
         })) };
         case "history": {
           if (!sid) return absent();

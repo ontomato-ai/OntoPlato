@@ -51,7 +51,7 @@ function mountConversation(busy = false, answer: (requestId: string, text: strin
   document.body.append(root);
   app = createApp({
     render: () => h(ShellConversation, {
-      items: [], sessionId: source.session.sessionId, agent: { id: "agent", name: "Assistant", description: "", icon: null, enabled: true, applicationId: "agents" },
+      items: [], sessionId: source.session.sessionId, agent: { id: "agent", name: "Assistant", description: "", icon: null, enabled: true, applicationId: "agents", attachments: { files: true, images: true } },
       loading: false, loadError: null, hasOlder: false, loadingOlder: false, olderError: null, historyRevision: 0,
       sendError: null, pendingInput: null, busy, sending: false, onSend: (text: string) => sent.push(text),
     }),

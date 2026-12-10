@@ -23,7 +23,9 @@ export function providePlatformPageCounter(router: Router) {
     // (no mapping for this reader, or a registered default that is gone) goes back to the page as what it is.
     pageAgents: (page) => createAssistantClient().listPageAgents(page),
     preferredAgentId: ref(readRememberedAgent()),
-    async ask(agentId, text, page, entry) {
+    async ask(agentId, text, page, requested, attachments) {
+      // Files cannot travel in the address: a message carrying them is sent from here, in a new conversation.
+      const entry = requested ?? (attachments ? { submit: true as const, newSession: true } : undefined);
       if (entry?.submit) {
         // A preview's entry opens a conversation of its own, as the preview's, so every run in it runs as the preview.
         const client = entry.preview ? createPreviewAssistantClient() : createAssistantClient();
@@ -31,7 +33,11 @@ export function providePlatformPageCounter(router: Router) {
         const sessionId = held && await client.listSessions(agentId, null).then(result => result.sessions.some(session => session.id === held))
           ? held
           : (await client.createSession(agentId)).id;
-        await client.send(sessionId, { message: text, ...(entry.pageSkill ? { pageSkillContext: entry.pageSkill } : {}) });
+        const files = attachments && await attachments.upload((file, name) => client.uploadInput(sessionId, file, name));
+        await client.send(sessionId, {
+          message: text, ...(files && { attachments: files }), ...(entry.pageSkill ? { pageSkillContext: entry.pageSkill } : {}),
+        });
+        attachments?.clear();
         await router.push({ path: platformRoutes.chat.path, query: { agentId, sessionId, ...(page ? { page } : {}) } });
         return;
       }

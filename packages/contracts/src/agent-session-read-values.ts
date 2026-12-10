@@ -16,6 +16,7 @@ import {
   runtimeTimestampSchema,
   sessionOriginSchema,
 } from "./agent-runtime-values";
+import { userAttachmentsSchema } from "./user-attachments";
 
 /** The runtime-owned run position carried by this read. The workbench neither renumbers nor reassigns it. */
 export const agentSessionRunPositionSchema = runtimeCursorSchema;
@@ -74,6 +75,7 @@ export const agentSessionMessageSchema = z.discriminatedUnion("role", [
   z.object({
     role: z.literal("user"),
     content: z.union([z.string(), z.array(z.union([visibleTextSchema, visibleImageSchema]))]),
+    attachments: userAttachmentsSchema.optional(),
     timestamp: timestampMsSchema,
   }).strict(),
   agentSessionAssistantMessageSchema,

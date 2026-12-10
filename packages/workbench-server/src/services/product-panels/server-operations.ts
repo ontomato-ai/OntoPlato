@@ -33,7 +33,10 @@ import { agentSessionServerOperations } from "./agent-session-panel";
 import { favoriteServerOperations } from "./favorite-panel";
 import { ontologyModelServerOperations } from "../ontology-model/model-operations";
 import { scheduledTaskServerOperations } from "../scheduling/panel-operations";
-import { governanceServerOperations } from "../governance/panel-operations";
+import { ownerOperationCatalog } from "./owner-operation-catalog";
+import { declaredServerOperation, operationText } from "./declared-operation-executor";
+import type { DeclaredOperation } from "./owner-operation";
+import { governanceCompositeReads } from "../governance/composite-operation-reads";
 import { opsDiagnosisServerOperations } from "../ops-diagnosis/panel-operations";
 import { applicationBuilderServerOperations } from "../app-builder/application-panel-operations";
 import { dashboardServerOperations } from "../dashboard/panel-operations";
@@ -127,6 +130,7 @@ export interface PanelOperationInputForm {
   uploads?(results: readonly JavaPanelReadResult[]): PanelOwnerOperationDescriptor["uploads"];
 }
 interface OperationInputDescription {
+  declared?: DeclaredOperation;
   secretFields?: readonly string[];
   describeLocalInputSchema?(locale?: string): PanelOwnerOperationDescriptor["inputSchema"];
   /** The input schema as owner facts give it; the platform reads them with the operation's availability. */
@@ -270,7 +274,7 @@ const registrations: readonly PanelServerOperation[] = [
   ...favoriteServerOperations,
   ...agentSessionServerOperations,
   ...productCatalogServerOperations,
-  ...governanceServerOperations,
+  ...ownerOperationCatalog.operations.map(operation => declaredServerOperation(operation, governanceCompositeReads)),
   ...opsDiagnosisServerOperations,
   ...dashboardServerOperations,
   ...applicationBuilderServerOperations,
@@ -338,7 +342,7 @@ export function operationDeclaration(handler: PanelServerOperation): PanelOperat
         ? handler.targetInput === undefined ? { source: "none" } : { source: "input", input: handler.targetInput }
       : { source: "draft" },
     ...("targetTypes" in handler && handler.targetTypes && { targetTypes: handler.targetTypes }),
-    inputSchema: jsonSchema(handler.inputSchema),
+    inputSchema: handler.declared?.inputSchema ?? jsonSchema(handler.inputSchema),
     ...(handler.secretFields && { secretFields: handler.secretFields }),
     ...(uploads && { uploads }),
   }));
@@ -358,7 +362,7 @@ function requirePanelOperationLabelKey(handler: PanelServerOperation) {
 
 export function panelServerOperationLabel(handler: PanelServerOperation, locale?: string): string {
   const key = requirePanelOperationLabelKey(handler);
-  const label = tForLocale(locale, key);
+  const label = handler.declared ? operationText(locale, key) : tForLocale(locale, key);
   if (!label.trim() || label === key) throw new Error(`Owner operation '${handler.handlerRef}' has no label for '${key}'`);
   return label;
 }
@@ -374,7 +378,7 @@ export async function describeServerOperation(handler: PanelServerOperation, loc
     label: panelServerOperationLabel(handler, locale), slot, target,
     inputSchema: inputSchema ?? handler.describeLocalInputSchema?.(locale),
     ...(uploads !== undefined && { uploads }),
-    resultSchema: runtimeJsonSchema(handler.resultSchema),
+    resultSchema: handler.declared?.resultSchema ?? runtimeJsonSchema(handler.resultSchema),
     ...(handler.effect === "read" && handler.describeResultSections && {
       resultSections: await handler.describeResultSections(locale),
     }),

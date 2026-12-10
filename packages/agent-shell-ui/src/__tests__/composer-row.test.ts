@@ -10,8 +10,8 @@ import AgentPicker from "../components/AgentPicker.vue";
  * upper layer beside the fold, and the input and send on one line below, with what the message carries before send.
  */
 const agents: AgentHostAgent[] = [
-  { id: "assistant", name: "Assistant", description: "", icon: null, enabled: true, applicationId: "agents" },
-  { id: "analyst", name: "Analyst", description: "", icon: null, enabled: true, applicationId: "agents" },
+  { id: "assistant", name: "Assistant", description: "", icon: null, enabled: true, applicationId: "agents", attachments: { files: true, images: true } },
+  { id: "analyst", name: "Analyst", description: "", icon: null, enabled: true, applicationId: "agents", attachments: { files: true, images: true } },
 ];
 const roots: HTMLElement[] = [];
 afterEach(() => {

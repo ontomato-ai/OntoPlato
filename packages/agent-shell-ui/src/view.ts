@@ -8,6 +8,9 @@ import type {
 } from "@ontomato/contracts/agent-session-read-values";
 import type { AgentSessionTaskSnapshot } from "@ontomato/contracts/agent-session-task-snapshot";
 import type { RuntimeStopReason } from "@ontomato/contracts/agent-runtime-values";
+import type { RuntimeArtifact } from "@ontomato/contracts/agent-runtime-artifacts";
+import type { UserAttachment } from "@ontomato/contracts/user-attachments";
+import { userAttachmentArtifact } from "./artifacts";
 import type { ProcessStepView, RegisteredConversation, RegisteredConversationRun } from "./types";
 
 type RegisteredTask = Extract<AgentSessionTaskSnapshot["tasks"][number], { kind: "agent" }>;
@@ -21,7 +24,7 @@ type RegisteredQualityTask = Extract<AgentSessionTaskSnapshot["tasks"][number], 
 export type ProcessBlock =
   | { kind: "note"; key: string; text: string; final: boolean; runId: string }
   | { kind: "steps"; key: string; steps: ProcessStepView[]; active: boolean }
-  | { kind: "input"; key: string; messageId: string; text: string; source: "user"; replyTo?: string; question?: string; runId: string; final: true }
+  | { kind: "input"; key: string; messageId: string; text: string; source: "user"; replyTo?: string; question?: string; runId: string; final: true; attachments?: SentAttachment[] }
   | { kind: "task"; key: string; task: TaskCardView }
   | { kind: "detail"; key: string; detail: AgentSessionProcessDetail };
 
@@ -36,6 +39,19 @@ export interface ResponseReview {
   datasets: { id: string; title: string }[];
 }
 
+/** A file the reader sent with a message: its own name, and the file as the preview reads it. */
+export interface SentAttachment {
+  name: string;
+  artifact: RuntimeArtifact;
+}
+
+/** The files a user message carried, in the conversation where they were put. */
+function sentAttachments(sessionId: string | null, runId: string, message: { attachments?: UserAttachment[]; timestamp: number }) {
+  if (sessionId === null || !message.attachments) return undefined;
+  const createdAt = new Date(message.timestamp).toISOString();
+  return message.attachments.map((file) => ({ name: file.name, artifact: userAttachmentArtifact(sessionId, runId, file, createdAt) }));
+}
+
 export interface UserItem {
   kind: "user";
   key: string;
@@ -46,6 +62,7 @@ export interface UserItem {
   question?: string;
   /** Accepted by the runtime and queued until the previous turn finishes. */
   queued?: boolean;
+  attachments?: SentAttachment[];
 }
 
 export interface ResponseItem {
@@ -96,6 +113,7 @@ function registeredProcess(
   run: ProcessRun,
   messages: readonly (AgentSessionMessageRecord | PendingMessage)[],
   tasks: readonly RegisteredTask[] = [],
+  sessionId: string | null = null,
 ): ProcessBlock[] {
   const process: ProcessBlock[] = [];
   const byId = new Map(messages.map(({ id, message }) => [id, message]));
@@ -131,8 +149,10 @@ function registeredProcess(
       continue;
     }
     if (entry.kind === "input") {
+      const attachments = message?.role === "user" ? sentAttachments(sessionId, run.id, message) : undefined;
       process.push({ kind: "input", key: entry.key, messageId: entry.messageId, text: entry.text,
-        source: "user", replyTo: entry.replyTo, question: entry.question, runId: run.id, final: true });
+        source: "user", replyTo: entry.replyTo, question: entry.question, runId: run.id, final: true,
+        ...(attachments && { attachments }) });
       continue;
     }
     let group = process.at(-1);
@@ -218,7 +238,7 @@ export function registeredConversationItems(conversation: RegisteredConversation
     const answer = visibleAnswer(run, records);
     items.push({
       kind: "response", key: run.id, runId: run.id,
-      process: registeredProcess(run, [...records, ...pending], delegated),
+      process: registeredProcess(run, [...records, ...pending], delegated, sessionId),
       running: run.status === "running",
       end: run.status === "stopped" ? { stopReason: run.stopReason, errorMessage: run.errorMessage } : null,
       answerMessageId: answer?.id ?? null,
@@ -242,10 +262,12 @@ export function registeredConversationItems(conversation: RegisteredConversation
     if (message.role === "user" || answer) {
       if (!inputs.has(id)) {
         const question = answer && message.replyTo !== undefined ? messagesById.get(message.replyTo) : undefined;
+        const attachments = message.role === "user" ? sentAttachments(sessionId, runId ?? id, message) : undefined;
         items.push({
           kind: "user", key: id, text: userText(message.content), answer,
           ...(question?.role === "notification" && question.kind === "agent-question" && { question: question.content }),
           ...(runId === null && queued.has(id) && { queued: true }),
+          ...(attachments && { attachments }),
         });
       }
     } else if (message.kind !== "agent-result" && message.kind !== "agent-question") {

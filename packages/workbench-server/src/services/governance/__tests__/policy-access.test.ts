@@ -18,8 +18,8 @@ import { backendPost } from "../../../utils/backend-client";
 import { registeredPanelOperation, type PanelOperationHost } from "../../product-panels/server-operations";
 import { assistantStore, type AgentRow } from "../../assistant/store";
 import {
-  grantPolicyEntries, inspectPolicyAccess, listPendingPolicyGrants, policyEntryRevokePreviewPayload, policyObjectEntryUsage,
-  previewEntryGrant, resolvePendingPolicyGrants,
+  inspectPolicyAccess, listPendingPolicyGrants, policyEntryRevokePreviewPayload, policyObjectEntryUsage,
+  previewEntryGrant,
 } from "../policy-access";
 
 vi.mock("../../../utils/backend-client", async original => ({
@@ -73,6 +73,15 @@ const json = (data: unknown) => ({
 function structuredField(record: PanelRecord, field: string) {
   expect(record.fields[field]).toMatchObject({ kind: "json" });
   return (record.fields[field] as { value: unknown }).value;
+}
+
+function executePolicyWrite(id: string, input: Record<string, unknown>) {
+  const handler = registeredPanelOperation(id)!.handler;
+  if (handler.effect !== "write" || handler.kind !== "action" || !handler.targetInput) throw new Error(id);
+  const target = { kind: "object" as const, objectType: PERMISSION_POLICY, primaryKey: policyId };
+  const actor = { owner: { domainId, userId: "viewer" }, credentials: viewer };
+  return handler.execute({ initiator: actor, executor: actor, request: vi.fn(), requestWorkbench: vi.fn() },
+    target, handler.inputSchema.parse(input), "intent");
 }
 
 beforeEach(() => {
@@ -198,11 +207,11 @@ describe("policy access", () => {
     const result = { policyId, grantedEntryCount: 1, grantedObjectCount: 1 };
     post.mockResolvedValue(json(result));
     const input = { entryIds: [entryId], acceptedObjects: [{ kind: "ACTION", id: "standalone", verb: "EXECUTE", scope }] };
-    expect(await grantPolicyEntries(viewer, policyId, input)).toEqual(result);
+    expect(await executePolicyWrite(GRANT_POLICY_ENTRIES, input)).toMatchObject({ kind: "success", data: result });
     expect(post).toHaveBeenCalledWith(expect.any(String), expect.stringMatching(/\/entries:grant$/), { policyId, ...input }, expect.anything());
     post.mockClear();
-    expect(() => grantPolicyEntries(viewer, policyId, { ...input, entryIds: [""] })).toThrow();
-    expect(() => grantPolicyEntries(viewer, policyId, { ...input, acceptedObjects: [{ ...input.acceptedObjects[0], scope: { kind: "self_organization" } }] })).toThrow();
+    expect(() => executePolicyWrite(GRANT_POLICY_ENTRIES, { ...input, entryIds: [""] })).toThrow();
+    expect(() => executePolicyWrite(GRANT_POLICY_ENTRIES, { ...input, acceptedObjects: [{ ...input.acceptedObjects[0], scope: { kind: "self_organization" } }] })).toThrow();
     expect(post).not.toHaveBeenCalled();
   });
 
@@ -220,7 +229,7 @@ describe("policy access", () => {
     const result = { policyId, resolvedCount: 2 };
     post.mockResolvedValueOnce(json(result));
     const input = { resolutions: [{ id: 1, confirm: true, scope }, { id: 2, confirm: false }] };
-    expect(await resolvePendingPolicyGrants(viewer, policyId, input)).toEqual(result);
+    expect(await executePolicyWrite(RESOLVE_PENDING_POLICY_GRANT, input)).toMatchObject({ kind: "success", data: result });
     expect(post).toHaveBeenCalledWith(expect.any(String), expect.stringMatching(/\/pending:resolve$/), { policyId, ...input }, expect.anything());
   });
 

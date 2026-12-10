@@ -14,6 +14,7 @@ import io.ontomato.dataengine.dao.ActionDao;
 import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup;
 import io.ontomato.dataengine.service.sys.UserPermissionSvc;
+import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -202,7 +203,7 @@ class AuthorizationPoliciesTest {
         var entry = new ObjectTarget(DOMAIN, Kind.ENTRY, "app-a/approval");
         var panelGrant = new ObjectGrant(POLICY, new ObjectTarget(DOMAIN, Kind.PANEL, "panel-1"), Verb.USE, null);
 
-        policies.revokeEntries(adminCtx, POLICY, List.of(entry), List.of(panelGrant));
+        policies.revokeEntries(adminCtx, POLICY, List.of(entry), List.of(panelGrant), GovernancePanelCopy.of("en"));
 
         verify(store).revokeObject(new ObjectGrant(POLICY, entry, Verb.ENTER, null));
         verify(store).revokeObject(panelGrant);
@@ -212,15 +213,15 @@ class AuthorizationPoliciesTest {
     void rejectsEntryRemovalThroughTheObjectListAndCrossDomainRemoval() {
         var entryAsObject = new ObjectGrant(POLICY, new ObjectTarget(DOMAIN, Kind.ENTRY, "app-a/approval"), Verb.ENTER, null);
         assertThrows(ResponseStatusException.class,
-                () -> policies.revokeEntries(adminCtx, POLICY, List.of(), List.of(entryAsObject)));
+                () -> policies.revokeEntries(adminCtx, POLICY, List.of(), List.of(entryAsObject), GovernancePanelCopy.of("en")));
 
         var crossDomain = new ObjectGrant(POLICY, new ObjectTarget("other", Kind.PANEL, "panel-1"), Verb.USE, null);
         var forbidden = assertThrows(ResponseStatusException.class,
-                () -> policies.revokeEntries(adminCtx, POLICY, List.of(), List.of(crossDomain)));
+                () -> policies.revokeEntries(adminCtx, POLICY, List.of(), List.of(crossDomain), GovernancePanelCopy.of("en")));
         assertEquals(HttpStatus.FORBIDDEN, forbidden.getStatusCode());
 
         var readOnly = assertThrows(ResponseStatusException.class,
-                () -> policies.revokeEntries(readOnlyCtx, POLICY, List.of(), List.of()));
+                () -> policies.revokeEntries(readOnlyCtx, POLICY, List.of(), List.of(), GovernancePanelCopy.of("en")));
         assertEquals(HttpStatus.FORBIDDEN, readOnly.getStatusCode());
     }
 
@@ -229,7 +230,7 @@ class AuthorizationPoliciesTest {
         var entry = new ObjectTarget(DOMAIN, Kind.ENTRY, "app-a/approval");
         var panelGrant = new ObjectGrant(POLICY, new ObjectTarget(DOMAIN, Kind.PANEL, "panel-1"), Verb.USE, null);
 
-        policies.grantEntries(adminCtx, POLICY, List.of(entry), List.of(panelGrant));
+        policies.grantEntries(adminCtx, POLICY, List.of(entry), List.of(panelGrant), GovernancePanelCopy.of("en"));
 
         verify(store).grantObject(new ObjectGrant(POLICY, entry, Verb.ENTER, null));
         verify(store).grantObject(panelGrant);

@@ -26,7 +26,7 @@ const sessionPath = (sessionId: string) => `${PREFIX}/sessions/${encodeURICompon
 
 /** The workbench's own authenticated request to the API root. */
 const workbenchRequest: AgentHostClientOptions["request"] = (path, init) =>
-  nodeApiFetch(path, init.method ?? "GET", typeof init.body === "string" ? JSON.parse(init.body) : undefined, {
+  nodeApiFetch(path, init.method ?? "GET", typeof init.body === "string" ? JSON.parse(init.body) : init.body, {
     headers: init.headers,
     signal: init.signal,
   });

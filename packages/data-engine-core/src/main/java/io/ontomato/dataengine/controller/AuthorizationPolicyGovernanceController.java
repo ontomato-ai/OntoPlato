@@ -14,6 +14,7 @@ import io.ontomato.dataengine.dao.WorkflowDao;
 import io.ontomato.dataengine.schedules.TaskStore;
 import io.ontomato.dataengine.service.agent.OntologyAgentStore;
 import io.ontomato.dataengine.core.bean.R;
+import io.ontomato.dataengine.config.ControllerConst;
 import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.QueryGrantService;
@@ -26,6 +27,7 @@ import io.ontomato.dataengine.service.authorization.ManagementEndpoint;
 import io.ontomato.dataengine.service.authorization.PolicyEntryRoots;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
 import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
+import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
@@ -109,21 +111,22 @@ public class AuthorizationPolicyGovernanceController {
     @PostMapping("/entries:grant")
     public GrantEntriesResult grantEntries(HttpServletRequest request, @RequestBody GrantEntriesRequest input) {
         var ctx = authorization.resolveSubject(actor(request));
-        var policyId = requirePolicyId(input.policyId());
+        var copy = copy(request);
+        var policyId = requirePolicyId(input.policyId(), copy);
         if (input.entryIds() == null || input.acceptedObjects() == null)
-            throw badRequest("Entry IDs and accepted objects are required.");
+            throw badRequest(copy.get("panels.governance.policy.error.grantInputsRequired"));
 
         var domainId = ctx.identity().domainId();
         var entries = input.entryIds().stream().map(id -> {
-            if (blank(id)) throw badRequest("Each entry requires an ID.");
+            if (blank(id)) throw badRequest(copy.get("panels.governance.policy.error.entryIdRequired"));
             return new ObjectTarget(domainId, Kind.ENTRY, id);
         }).distinct().toList();
         var grants = input.acceptedObjects().stream().map(item -> {
             if (item == null || item.kind() == null || item.kind() == Kind.ENTRY || item.verb() == null || item.id() == null)
-                throw badRequest("Each accepted object requires a kind, ID and verb.");
+                throw badRequest(copy.get("panels.governance.policy.error.acceptedObjectRequired"));
             return new ObjectGrant(policyId, new ObjectTarget(domainId, item.kind(), item.id()), item.verb(), item.scope());
         }).distinct().toList();
-        policies.grantEntries(ctx, policyId, entries, grants);
+        policies.grantEntries(ctx, policyId, entries, grants, copy);
         return new GrantEntriesResult(policyId, entries.size(), grants.size());
     }
 
@@ -131,28 +134,30 @@ public class AuthorizationPolicyGovernanceController {
     @PostMapping("/entries:revoke")
     public RevokeEntriesResult revokeEntries(HttpServletRequest request, @RequestBody GrantEntriesRequest input) {
         var ctx = authorization.resolveSubject(actor(request));
-        var policyId = requirePolicyId(input.policyId());
+        var copy = copy(request);
+        var policyId = requirePolicyId(input.policyId(), copy);
         if (input.entryIds() == null || input.acceptedObjects() == null)
-            throw badRequest("Entry IDs and removed objects are required.");
+            throw badRequest(copy.get("panels.governance.policy.error.revokeInputsRequired"));
 
         var domainId = ctx.identity().domainId();
         var entries = input.entryIds().stream().map(id -> {
-            if (blank(id)) throw badRequest("Each entry requires an ID.");
+            if (blank(id)) throw badRequest(copy.get("panels.governance.policy.error.entryIdRequired"));
             return new ObjectTarget(domainId, Kind.ENTRY, id);
         }).distinct().toList();
         var grants = input.acceptedObjects().stream().map(item -> {
             if (item == null || item.kind() == null || item.kind() == Kind.ENTRY || item.verb() == null || item.id() == null)
-                throw badRequest("Each removed object requires a kind, ID and verb.");
+                throw badRequest(copy.get("panels.governance.policy.error.removedObjectRequired"));
             return new ObjectGrant(policyId, new ObjectTarget(domainId, item.kind(), item.id()), item.verb(), item.scope());
         }).distinct().toList();
-        policies.revokeEntries(ctx, policyId, entries, grants);
+        policies.revokeEntries(ctx, policyId, entries, grants, copy);
         return new RevokeEntriesResult(policyId, entries.size(), grants.size());
     }
 
     @PostMapping("/pending:list")
     public PendingResult listPending(HttpServletRequest request, @RequestBody PolicyRequest input) {
         var ctx = authorization.resolveSubject(actor(request));
-        var policyId = requirePolicyId(input.policyId());
+        var copy = copy(request);
+        var policyId = requirePolicyId(input.policyId(), copy);
         var items = policies.listPending(ctx, policyId).stream().map(item -> {
             var grant = item.grant();
             return new PendingItem(item.id(), item.source(), item.changeKey(), item.actorId(),
@@ -168,22 +173,23 @@ public class AuthorizationPolicyGovernanceController {
     @PostMapping("/pending:resolve")
     public ResolvePendingResult resolvePending(HttpServletRequest request, @RequestBody ResolvePendingRequest input) {
         var ctx = authorization.resolveSubject(actor(request));
-        var policyId = requirePolicyId(input.policyId());
+        var copy = copy(request);
+        var policyId = requirePolicyId(input.policyId(), copy);
         if (input.resolutions() == null || input.resolutions().isEmpty())
-            throw badRequest("At least one pending resolution is required.");
+            throw badRequest(copy.get("panels.governance.policy.error.pendingResolutionRequired"));
         for (var resolution : input.resolutions()) {
             if (resolution == null || resolution.id() == null || resolution.id() <= 0 || resolution.confirm() == null)
-                throw badRequest("Each resolution requires a pending ID and a confirm flag.");
+                throw badRequest(copy.get("panels.governance.policy.error.pendingResolutionInvalid"));
         }
         for (var resolution : input.resolutions()) {
-            policies.resolvePending(ctx, policyId, resolution.id(), resolution.confirm(), resolution.scope());
+            policies.resolvePending(ctx, policyId, resolution.id(), resolution.confirm(), resolution.scope(), copy);
         }
         return new ResolvePendingResult(policyId, input.resolutions().size());
     }
 
     @PostMapping("/access:inspect")
     public InspectResult inspectAccess(HttpServletRequest request, @RequestBody InspectRequest input) {
-        return inspector.inspectAccess(authorization.resolveSubject(actor(request)), input);
+        return inspector.inspectAccess(authorization.resolveSubject(actor(request)), input, copy(request));
     }
 
     public record RegistrationTarget(Kind kind, String key) {}
@@ -377,8 +383,12 @@ public class AuthorizationPolicyGovernanceController {
         return new VerifiedIdentity(user.getDomainId(), identity.workbenchSubjectId(user), CredentialLimit.UNRESTRICTED);
     }
 
-    private static String requirePolicyId(String policyId) {
-        if (blank(policyId)) throw badRequest("A policy ID is required.");
+    private static GovernancePanelCopy copy(HttpServletRequest request) {
+        return GovernancePanelCopy.of(request.getHeader(ControllerConst.LANG_HEADER_KEY));
+    }
+
+    private static String requirePolicyId(String policyId, GovernancePanelCopy copy) {
+        if (blank(policyId)) throw badRequest(copy.get("panels.governance.policy.error.policyIdRequired"));
         return policyId;
     }
 
