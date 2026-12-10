@@ -1576,11 +1576,6 @@ it("dispatches the action catalog's reads and both operation descriptions", asyn
         values: { literal: { name: "Draft review" } }, changedField: { literal: "/name" },
       } },
     } },
-    create: { componentId: "@ontomato/sdk:ObjectForm", data: {
-      createForm: { source: { type: { kind: "PlatformObjectType", id: action.className } }, read: "createForm", params: {
-        values: { literal: { name: "New review" } }, changedField: { literal: null },
-      } },
-    } },
     explained: { componentId: "@ontomato/sdk:PanelData", data: {
       definition: { source: selected, read: "definition", params: {} },
       explanation: { source: selected, read: "explanation", params: {} },
@@ -1594,9 +1589,6 @@ it("dispatches the action catalog's reads and both operation descriptions", asyn
   expect(await read("list", "rows")).toMatchObject({ status: "ready", value: [{ primaryKey: "review", label: "Review" }] });
   expect(await read("summary", "record")).toMatchObject({ status: "ready", value: { fields: { status: "Published" } } });
   expect(await read("definition", "form")).toMatchObject({ status: "ready", value: { values: { name: "Draft review" }, errors: [] } });
-  expect(await read("create", "createForm")).toMatchObject({
-    status: "ready", value: { values: { name: "New review" } },
-  });
   expect(await read("explained", "definition")).toMatchObject({
     status: "ready", value: { source: "DERIVED", effects: [{ kind: "UPDATE_OBJECT", kindLabel: "更新对象" }], affects: ["Order"] },
   });
@@ -1644,7 +1636,6 @@ it("describes the metric trials by the owner's names and takes their draft from 
       componentId: "@ontomato/sdk:ObjectForm", inputs: { target: metric },
       data: {
         form: { source: { object: { input: "target" } }, read: "form", params: {} },
-        createForm: { source: { type: { kind: "PlatformObjectType", id: METRIC_VIEW } }, read: "createForm", params: {} },
       },
     },
     trials: {

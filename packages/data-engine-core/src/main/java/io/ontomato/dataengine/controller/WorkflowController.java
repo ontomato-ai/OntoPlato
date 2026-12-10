@@ -707,13 +707,6 @@ public class WorkflowController {
         });
     }
 
-    @Bean
-    WorkbenchPanelRead workflowPanelCreateForm() {
-        return new WorkbenchPanelRead(WORKFLOW, "createForm", (subject, parameters) ->
-                WorkflowPanelForm.describe(langService, panelLocale(), workflowFormFacts(subject), null,
-                        (Map<String, Object>) parameters.get("values")));
-    }
-
     private JSONObject workflowFormFacts(SubjectContext subject) {
         return JSONObject.of("subjects", workflowPanelSubjects(subject), "actions", actionNames(subject));
     }

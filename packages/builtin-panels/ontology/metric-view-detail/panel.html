@@ -1,5 +1,5 @@
 <!--
-  Metric view detail panel: single-row <page-header> (back, official ObjectHeader or create title, Test button, owner
+  Metric view detail panel: single-row <page-header> (back, official ObjectHeader, Test button, owner
   delete OperationButton, and header Save/Discard draft controls wired to ObjectForm), full-width definition form with
   parameter bindings, in-place status handling, and unsaved-draft test dialog.
 -->
@@ -174,12 +174,12 @@
     >
       <template #title>
         <projection v-if="selectedKey" slot="header" :values="{ fallbackTitle: selectedKey }"></projection>
-        <h1 v-else class="mv-detail-title">{{ isCreateMode ? createTitle : t("metricViews.title") }}</h1>
+        <h1 v-else class="mv-detail-title">{{ t("metricViews.title") }}</h1>
       </template>
       <template #actions>
-        <div v-show="formMounted" class="mv-detail-actions">
+        <div v-show="detailReady" class="mv-detail-actions">
           <sdk-button @click="openTest">{{ t("metricViews.test") }}</sdk-button>
-          <span v-show="detailReady" class="mv-detail-remove">
+          <span class="mv-detail-remove">
             <projection slot="remove" @done="onRemoveDone"></projection>
           </span>
         </div>
@@ -204,8 +204,8 @@
         <sdk-button @click="goBack">{{ t("metricViews.back") }}</sdk-button>
       </div>
     </div>
-    <div v-else-if="formMounted" class="mv-detail-body">
-      <div v-if="detailReady" class="mv-tabs" role="tablist">
+    <div v-else-if="detailReady" class="mv-detail-body">
+      <div class="mv-tabs" role="tablist">
         <button
           v-for="tab in tabs"
           :key="tab.key"
@@ -219,7 +219,7 @@
         </button>
       </div>
 
-      <div v-show="!detailReady || activeTab === 'definition'" class="mv-detail-form">
+      <div v-show="activeTab === 'definition'" class="mv-detail-form">
         <div
           v-if="canExplainDraft"
           class="mv-draft-explain-bar"
@@ -243,13 +243,13 @@
         <projection slot="definition" @saved="onSaved" @discarded="onDiscarded"></projection>
       </div>
 
-      <section v-if="detailReady && activeTab === 'code'" class="mv-detail-section">
+      <section v-if="activeTab === 'code'" class="mv-detail-section">
         <projection slot="explanation"></projection>
       </section>
     </div>
 
     <sdk-dialog v-model="dialogOpen" :title="t('metricViews.testTitle')" width="min(920px, calc(100% - 24px))">
-      <div v-if="formMounted && testOpen" class="mv-test-body">
+      <div v-if="detailReady && testOpen" class="mv-test-body">
         <sdk-alert type="info" :closable="false" :title="t('metricViews.testHint')"></sdk-alert>
         <sdk-alert v-if="!hasFunctionDraft" type="warning" :closable="false" :title="t('metricViews.testNoDraft')"></sdk-alert>
         <div class="mv-test-source">

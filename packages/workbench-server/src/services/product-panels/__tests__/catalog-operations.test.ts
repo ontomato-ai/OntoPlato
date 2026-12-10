@@ -55,6 +55,7 @@ vi.mock("../catalog", async importOriginal => ({
 }));
 vi.mock("../current", async importOriginal => ({
   ...await importOriginal<typeof import("../current")>(),
+  readCurrentPanel: vi.fn(),
   readCurrentPanelLabel: vi.fn(),
   readCurrentProjection: vi.fn(),
   saveCurrentPanel: vi.fn(),
@@ -63,7 +64,7 @@ vi.mock("../current", async importOriginal => ({
 
 import { fieldPatterns, productCatalogServerOperations } from "../catalog-operations";
 import { currentProductUsedBy } from "../catalog";
-import { readCurrentPanelLabel, readCurrentProjection, saveCurrentPanel } from "../current";
+import { readCurrentPanel, readCurrentPanelLabel, readCurrentProjection } from "../current";
 import type { PanelOperationHost } from "../server-operations";
 import { en } from "../../../i18n/locales/en";
 import { HttpError } from "../../../utils/errors";
@@ -141,25 +142,22 @@ it.each([
   if (hiddenCount) expect(impact.summary).toContain(String(hiddenCount));
 });
 
-const definition = { name: "Orders", description: "", visibility: "private" };
-it.each([
-  [PRODUCT_PANEL, { ...definition, content: { html: "<main></main>" }, manifest: { state: {}, members: {} } }],
-  [PRODUCT_PROJECTION, { ...definition, componentId: "@ontomato/sdk:ObjectList", inputs: {}, outputs: {}, config: {}, data: {} }],
-  [APPLICATION, {
+it("reports the created identity when saving a draft platform:Application", async () => {
+  const save = productCatalogServerOperations.find(op => op.handlerRef === `${APPLICATION}.save`)!;
+  if (save.kind !== "form.save") throw new Error("Expected a form save");
+  const primaryKey = "app-orders";
+  const values = {
     entry: { path: "/applications/app-orders", renderer: "panels" }, panelUses: [], initialOpenEntryIds: [],
     declaration: { names: { en: "Orders" }, descriptions: {}, icon: "app", groups: [] },
-  }],
-] as const)("reports the created identity when saving a draft %s", async (objectType, values) => {
-  const save = productCatalogServerOperations.find(op => op.handlerRef === `${objectType}.save`)!;
-  if (save.kind !== "form.save") throw new Error("Expected a form save");
-  const primaryKey = objectType === APPLICATION ? "app-orders" : "orders";
+  };
   const outcome = await save.execute(impactHost, { kind: "draft", id: primaryKey }, { values }, "intent-1");
 
-  expect(outcome).toMatchObject({ kind: "success", created: { objectType, primaryKey } });
-  if (objectType === APPLICATION) {
-    expect(outcome).toMatchObject({ message: expect.stringContaining("Orders panel") });
-    expect(outcome).toMatchObject({ message: expect.stringContaining("Borrowed metric") });
-  }
+  expect(outcome).toMatchObject({
+    kind: "success",
+    created: { objectType: APPLICATION, primaryKey },
+    message: expect.stringContaining("Orders panel"),
+  });
+  expect(outcome).toMatchObject({ message: expect.stringContaining("Borrowed metric") });
 });
 
 it.each([PRODUCT_PROJECTION, PRODUCT_PANEL, APPLICATION])("describes %s save in the reader's language", async type => {
@@ -168,14 +166,41 @@ it.each([PRODUCT_PROJECTION, PRODUCT_PANEL, APPLICATION])("describes %s save in 
     id: "editor", domainId: owner.domainId, ownerId: owner.userId, editable: true,
     revision: 1, createdAt: "2026-11-21T00:00:00.000Z", updatedAt: "2026-11-21T00:00:00.000Z",
     name: "Catalogue editor", description: "", visibility: "private", componentId: "@ontomato/sdk:ObjectForm",
-    inputs: {}, outputs: {}, config: {},
-    data: { createForm: { source: { type: { kind: "PlatformObjectType", id: type } }, read: "createForm", params: {} } },
-    operations: { save: { operation: { kind: "PlatformOperation", id: `${type}.save` } } },
+    inputs: { target: { kind: "object", objectType: type } }, outputs: {}, config: {},
+    data: {
+      form: {
+        source: { object: { input: "target" } },
+        read: "form",
+        params: type === APPLICATION ? { section: { literal: "identity" } } : {},
+      },
+    },
+    operations: { save: { operation: { kind: "PlatformOperation", id: `${type}.save` }, target: { input: "target" } } },
   });
-  const member = { target: { projectionId: projection.id } };
-  const placement = { projection, member, slot: "form", panel: { manifest: { members: { form: member }, state: {} } } };
+  const member = { target: { projectionId: projection.id }, inputs: { target: { state: "selected" } } };
+  const placement = {
+    projection,
+    member,
+    slot: "form",
+    panel: {
+      manifest: {
+        members: { form: member },
+        state: {
+          selected: {
+            type: { kind: "object" as const, objectType: type },
+            personal: false,
+            deepLink: false,
+            external: false,
+          },
+        },
+      },
+    },
+  };
 
-  const describe = (locale: string) => readRegisteredProjectionOperations({ owner, credentials: { locale } }, placement, {});
+  const describe = (locale: string) => readRegisteredProjectionOperations(
+    { owner, credentials: { locale } },
+    placement,
+    { target: { className: type, primaryKey: type === APPLICATION ? "app-demo" : "demo" } },
+  );
   expect(await describe("en")).toMatchObject({ save: { label: "Save" } });
   expect(await describe("fr")).toMatchObject({ save: { label: "Enregistrer" } });
 });
@@ -413,9 +438,17 @@ it("saves a new entry from submitted fields using the registration DTO", async (
 it("returns localized constraint messages for overlong panel fields and missing projection componentId", async () => {
   const zhHost = { ...impactHost, locale: "zh-CN", executor: { ...impactHost.executor, credentials: { locale: "zh-CN" } } };
 
+  vi.mocked(readCurrentPanel).mockResolvedValueOnce({
+    id: "p-long", domainId: "domain", ownerId: "reader", editable: true, revision: 1,
+    createdAt: "2026-11-21T00:00:00.000Z", updatedAt: "2026-11-21T00:00:00.000Z",
+    name: "Panel", description: "", visibility: "private",
+    content: { html: "<div></div>", module: 'import { mountPanel } from "@ontomato/sdk/panel"; await mountPanel({});' },
+    manifest: { state: {}, members: {} },
+  } as never);
   const panelSave = productCatalogServerOperations.find(op => op.handlerRef === `${PRODUCT_PANEL}.save`)!;
   if (panelSave.kind !== "form.save") throw new Error("Expected a form save");
-  const overlongPanel = await panelSave.execute(zhHost, { kind: "draft", id: "p-long" }, {
+  const overlongPanel = await panelSave.execute(zhHost, { kind: "object", objectType: PRODUCT_PANEL, primaryKey: "p-long" }, {
+    revision: 1,
     values: {
       name: "a".repeat(201),
       description: "b".repeat(2001),
@@ -433,9 +466,16 @@ it("returns localized constraint messages for overlong panel fields and missing 
     ],
   });
 
+  vi.mocked(readCurrentProjection).mockResolvedValueOnce(productProjectionSchema.parse({
+    id: "pr-no-comp", domainId: "domain", ownerId: "reader", editable: true, revision: 1,
+    createdAt: "2026-11-21T00:00:00.000Z", updatedAt: "2026-11-21T00:00:00.000Z",
+    name: "Demo", description: "", visibility: "private", componentId: "@ontomato/sdk:ObjectList",
+    inputs: {}, outputs: {}, config: {}, data: {},
+  }));
   const projSave = productCatalogServerOperations.find(op => op.handlerRef === `${PRODUCT_PROJECTION}.save`)!;
   if (projSave.kind !== "form.save") throw new Error("Expected a form save");
-  const missingComponent = await projSave.execute(zhHost, { kind: "draft", id: "pr-no-comp" }, {
+  const missingComponent = await projSave.execute(zhHost, { kind: "object", objectType: PRODUCT_PROJECTION, primaryKey: "pr-no-comp" }, {
+    revision: 1,
     values: {
       name: "Demo",
       description: "",
@@ -452,34 +492,6 @@ it("returns localized constraint messages for overlong panel fields and missing 
     code: "INVALID_REQUEST",
     errors: [{ field: "/componentId", code: "required", message: "此项必填。" }],
   });
-});
-
-it("accepts private publicationAccess when creating a panel from the form", async () => {
-  const save = productCatalogServerOperations.find(op => op.handlerRef === `${PRODUCT_PANEL}.save`)!;
-  if (save.kind !== "form.save") throw new Error("Expected a form save");
-  vi.mocked(saveCurrentPanel).mockResolvedValueOnce({} as never);
-
-  const outcome = await save.execute(impactHost, { kind: "draft" }, {
-    values: {
-      id: "panel-private",
-      name: "Private Panel",
-      description: "",
-      visibility: "private",
-      publicationAccess: { kind: "private" },
-      content: { html: '<div id="app"></div>', module: 'import { mountPanel } from "@ontomato/sdk/panel"; await mountPanel({});' },
-      manifest: { state: {}, members: {} },
-    },
-  }, "intent-private-panel");
-
-  expect(outcome).toMatchObject({ kind: "success", data: { id: "panel-private" } });
-  expect(saveCurrentPanel).toHaveBeenCalledWith(
-    impactHost.executor.owner,
-    impactHost.executor.credentials,
-    "panel-private",
-    expect.objectContaining({ name: "Private Panel" }),
-    0,
-    { kind: "private" },
-  );
 });
 
 const appDelete = () => productCatalogServerOperations.find(op => op.handlerRef === "applications.delete")!;

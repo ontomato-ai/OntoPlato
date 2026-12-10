@@ -485,8 +485,9 @@ it("registers the shipped ontology catalogues with addressable creation, preview
     expect(response.status).toBe(200);
     return productProjectionResponseSchema.parse(await response.json()).projection.data;
   };
-  expect(await readForm(application, "createForm")).toMatchObject({
-    createForm: { read: "createForm" },
+  expect(application).not.toHaveProperty("createForm");
+  expect(await readForm(application, "copyForm")).toMatchObject({
+    form: { read: "form", params: { section: { literal: "entry" }, entryId: { literal: "__copy__" } } },
   });
   expect(await readForm(applicationDetail.manifest.members, "save")).toMatchObject({
     form: { read: "form", params: { section: { literal: "identity" } } },

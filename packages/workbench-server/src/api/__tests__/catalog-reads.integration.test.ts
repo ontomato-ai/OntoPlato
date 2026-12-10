@@ -129,8 +129,8 @@ beforeAll(async () => {
         params: { search: { literal: "App" }, scope: { literal: "visible" }, size: { literal: 4 } } },
       appRecord: { source: { object: { literal: { className: APPLICATION, primaryKey: applicationId } } }, read: "record", params: {} },
       appEntries: { source: { object: { literal: { className: APPLICATION, primaryKey: applicationId } } }, read: "entries", params: {} },
-      appDraft: { source: { type: { kind: "PlatformObjectType", id: APPLICATION } }, read: "createForm",
-        params: { values: { input: "values" }, changedField: { input: "changedField" } } },
+      appCopy: { source: { object: { input: "application" } }, read: "form",
+        params: { section: { literal: "entry" }, entryId: { literal: "__copy__" }, values: { input: "values" }, changedField: { input: "changedField" } } },
       appForm: { source: { object: { input: "application" } }, read: "form",
         params: { section: { input: "section" }, values: { input: "values" }, changedField: { input: "changedField" } } },
     },
@@ -206,7 +206,7 @@ beforeAll(async () => {
     const draft = req.body.section === "create";
     const identity = req.body.section === "identity";
     expect(req.header("tk")).toBe(draft ? viewer.token : "executor");
-    expect(req.body.target.kind).toBe(draft ? "draft" : "object");
+    expect(req.body.target.kind).toBe("object");
     const current = draft ? initialCreateValues : identity ? identityValues : entryValues;
     const values = req.body.mergeCurrentValues ? { ...current, ...req.body.values } : req.body.values;
     formReads.push({ ...req.body, ...(values !== undefined && { values }) });
@@ -539,17 +539,18 @@ async function submitApplicationForm(target: { kind: "draft" } | { kind: "object
   return dispatched.json();
 }
 
-it("reuses the allocated draft ID and dispatches a create-only application save through the panel", async () => {
-  const initial = panelReadResultSchemas.panelFormDescription.parse(await readCatalogue("appDraft"));
-  expect(formReads.at(-1)).toMatchObject({ section: "create", target: { kind: "draft" } });
-  expect(formReads.at(-1)).not.toHaveProperty("target.id");
+it("reuses the allocated copy draft ID and dispatches a copy-create application save through the panel", async () => {
+  const application = { className: APPLICATION, primaryKey: applicationId };
+  const target = { kind: "object" as const, objectType: APPLICATION, primaryKey: applicationId };
+  const initial = panelReadResultSchemas.panelFormDescription.parse(await readCatalogue("appCopy", { application }));
+  expect(formReads.at(-1)).toMatchObject({ section: "create", target });
   expect(initial.values.id).toBe(draftId);
 
   const values = { ...initial.values, entry: { ...initialCreateValues.entry, path: `${initialCreateValues.entry.path}/edited` } };
   const refreshed = panelReadResultSchemas.panelFormDescription.parse(
-    await readCatalogue("appDraft", { values, changedField: "/entry/path" }),
+    await readCatalogue("appCopy", { application, values, changedField: "/entry/path" }),
   );
-  expect(formReads.at(-1)).toMatchObject({ section: "create", target: { kind: "draft", id: draftId }, changedField: "/entry/path" });
+  expect(formReads.at(-1)).toMatchObject({ section: "create", target, changedField: "/entry/path" });
   expect(formReads.at(-1)).not.toHaveProperty("values.id");
   expect(refreshed).toMatchObject({ values, save: { path: initial.save.path } });
 

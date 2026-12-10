@@ -1,22 +1,20 @@
 # Metric view detail: common practice
 
-This page is the full-width detail and creation entry for one metric view (`platform:MetricView`) at
+This page is the full-width detail and edit entry for one existing metric view (`platform:MetricView`) at
 `/ontology/assets/metrics/detail`: inspect or edit a metric view's definition, query package, column labels, logic and
 parameter bindings, run live draft tests against real data, save or discard changes in the page header, or delete the
-metric. There is no built-in natural-language generation button: new or updated definitions are drafted in this
-conversation, tested here, and filled into the live form for a person to review and save.
+metric. There is no manual creation mode on this page.
 
 ## Page structure
 
-- Deep-linked state `selected` (`platform:MetricView`) opens an existing metric view; deep-linked state
-  `mode: "create"` (when `selected` is empty) opens the full-width blank creation form.
+- Deep-linked state `selected` (`platform:MetricView`) opens an existing metric view; opening without `selected` renders
+  the missing-item empty state.
 - Single-row `<page-header>` carries the back link to `/ontology/assets/metrics`, the metric's title (`header` /
-  `ObjectHeader` with `:fallback-title`, or the live draft name in create mode), the **Test** button, the owner delete
-  action (`remove` / `metricViews.delete`, hidden when unavailable), and the header **Save** / **Discard** controls
-  wired to `definition`.
-- `definition` (`ObjectForm`, `form` / `createForm` reads, saved via `definition.save` / `platform:MetricView.save`)
-  mounts only in create mode or once the selected metric record is ready; `loading`, `awaiting`, `forbidden`, `error`,
-  and `missing` states render in place without mounting the form.
+  `ObjectHeader` with `:fallback-title`), the **Test** button, the owner delete action (`remove` / `metricViews.delete`,
+  hidden when unavailable), and the header **Save** / **Discard** controls wired to `definition`.
+- `definition` (`ObjectForm`, `form` read, saved via `definition.save` / `platform:MetricView.save`) mounts only once
+  the selected metric record is ready; `loading`, `awaiting`, `forbidden`, `error`, and `missing` states render in place
+  without mounting the form.
 - `testMarkdown` (`testMarkdown.test` / `metricViews.test`) and `testJson` (`testJson.testExecute` /
   `metricViews.testExecute`) are `PanelData` operations bound through `usePanelOperation` and triggered from the test
   dialog footer when `testOpen: true`. They share a single busy guard, read the live `definition` draft together with
@@ -26,9 +24,8 @@ conversation, tested here, and filled into the live form for a person to review 
 
 ## Common practice
 
-1. **Open the live form and fill the complete definition before testing.** Use `present` on
-   `/ontology/assets/metrics/detail` with `{ selected }` for editing or `{ selected: null, mode: "create" }` for a new
-   metric. Then use `fill_form` on `definition` to populate `function.files`, `function.parameters`,
+1. **Open the live form and fill edits before testing.** Use `present` on `/ontology/assets/metrics/detail` with
+   `{ selected }`. Then use `fill_form` on `definition` to update `function.files`, `function.parameters`,
    `function.returnDef.columnLabels`, `function.logic`, `matchQuestions`, and any `bindings` rows directly on screen
    (follow `ontoplato-capability-builder` for package authoring, parameter declaration, and reuse criteria).
 2. **Test the filled live draft on real data before saving.** With the draft loaded or filled in `definition`, use
@@ -42,8 +39,6 @@ conversation, tested here, and filled into the live form for a person to review 
    reveals `/publicationAccess/policyId`) to choose its first-publication access scope. Invoke
    `page_action({ operation: "definition.save" })` (confirmed in conversation by default), or let the reader use the
    page header **Save** / **Discard** controls. Saving edits to an existing metric returns to
-   `/ontology/assets/metrics`; saving a newly created metric automatically switches the URL to
-   `/ontology/assets/metrics/detail?selected=<id>` and clears `mode`; discarding a creation draft returns to
    `/ontology/assets/metrics`.
 4. **Delete.** Confirm with the reader before invoking `remove.delete` (`metricViews.delete`); deletion reports the
    bindings removed with the metric and returns to `/ontology/assets/metrics` on success.
