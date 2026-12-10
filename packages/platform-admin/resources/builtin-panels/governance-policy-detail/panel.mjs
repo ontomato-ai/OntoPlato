@@ -703,28 +703,42 @@ await mountPanel({
     }
 
     function classDraftEntry(className) {
-      return formValues.value.dataPermissions[className];
+      return formValues.value.dataPermissions?.[className] ?? null;
+    }
+
+    function primaryKeyOf(className) {
+      const meta = dataClasses.value.find((item) => item.className === className);
+      return meta?.matrixRows.find((row) => row.disabled)?.key ?? null;
     }
 
     function hasColumnConfig(className) {
       const entry = classDraftEntry(className);
-      return Object.values(entry.fieldPermissions).some((value) => value !== 0);
+      if (!entry?.fieldPermissions) return false;
+      const pkKey = primaryKeyOf(className);
+      return Object.entries(entry.fieldPermissions).some(([key, value]) => key !== pkKey && value !== 0);
     }
 
     function hasRowConfig(className) {
       const entry = classDraftEntry(className);
-      return entry.rowPermission.trim().length > 0;
+      return typeof entry?.rowPermission === "string" && entry.rowPermission.trim().length > 0;
     }
 
     function classHasError(className) {
       return fieldHasError(`/dataPermissions/${escapePointer(className)}`);
     }
 
-    const addedDataClasses = ref([]);
+    const dataPermissionsError = computed(() => formHandle.value?.errors.value?.["/dataPermissions"] ?? "");
+
+    function initialClassDraftEntry(className) {
+      const existing = classDraftEntry(className);
+      if (existing) return JSON.parse(JSON.stringify(existing));
+      const meta = dataClasses.value.find((item) => item.className === className);
+      const fieldPermissions = Object.fromEntries((meta?.matrixRows ?? []).map((row) => [row.key, 0]));
+      return { fieldPermissions, rowPermission: "" };
+    }
+
     const configuredDataClasses = computed(() =>
-      dataClasses.value.filter((item) =>
-        hasColumnConfig(item.className) || hasRowConfig(item.className) || addedDataClasses.value.includes(item.className),
-      ),
+      dataClasses.value.filter((item) => Boolean(classDraftEntry(item.className))),
     );
     const dataDrawerOpen = ref(false);
 
@@ -735,9 +749,8 @@ await mountPanel({
       const handle = formHandle.value;
       if (!handle || !keys.length) return;
       for (const className of keys) {
-        handle.set(`/dataPermissions/${escapePointer(className)}`, JSON.parse(JSON.stringify(classDraftEntry(className))));
+        handle.set(`/dataPermissions/${escapePointer(className)}`, initialClassDraftEntry(className));
       }
-      addedDataClasses.value = [...new Set([...addedDataClasses.value, ...keys])];
       selectClass(keys[0]);
       dataDrawerOpen.value = true;
       instance.state.set("pickedDataClasses", []);
@@ -746,20 +759,65 @@ await mountPanel({
       selectClass(className);
       dataDrawerOpen.value = true;
     }
+    function isSavedDataClass(className) {
+      return dataClassSummaryMap.value.has(className);
+    }
+    function isUnconfiguredDataClass(item) {
+      return !isSavedDataClass(item.className) && !hasColumnConfig(item.className) && !hasRowConfig(item.className);
+    }
+    function canRemoveDataClass(item) {
+      return !isSavedDataClass(item.className);
+    }
+    function removeAddedDataClass(className) {
+      const handle = formHandle.value;
+      if (!handle) return;
+      const current = formValues.value.dataPermissions ?? {};
+      const next = { ...current };
+      delete next[className];
+      handle.set("/dataPermissions", next);
+      if (selectedDataClass.value === className) {
+        selectedDataClass.value = "";
+        dataDrawerOpen.value = false;
+      }
+    }
     function dataClassHasUnsavedChanges(item) {
-      if (addedDataClasses.value.includes(item.className)) return true;
       if (!baselineValues) return false;
-      const saved = baselineValues.dataPermissions[item.className];
+      const saved = baselineValues.dataPermissions?.[item.className];
+      if (!saved) return true;
       return JSON.stringify(saved) !== JSON.stringify(classDraftEntry(item.className));
     }
 
     function visibleFieldCount(item) {
-      return dataClassSummaryMap.value.get(item.className).visibleFieldCount;
+      return dataClassSummaryMap.value.get(item.className)?.visibleFieldCount ?? 0;
     }
     function rowRuleSummary(item) {
-      const row = classDraftEntry(item.className).rowPermission.trim();
+      const row = classDraftEntry(item.className)?.rowPermission?.trim() ?? "";
       return row || "—";
     }
+
+    // Keep the read-only primary key row synced with whether any editable field is granted in the drawer.
+    watch(
+      () => {
+        const className = activeClass.value;
+        if (!className) return null;
+        const matrix = formValues.value.dataPermissions?.[className]?.fieldPermissions;
+        return matrix ? { className, matrix } : null;
+      },
+      (current) => {
+        if (!current || !formHandle.value) return;
+        const pkKey = primaryKeyOf(current.className);
+        if (!pkKey || !(pkKey in current.matrix)) return;
+        const hasNonPk = Object.entries(current.matrix).some(([key, value]) => key !== pkKey && value !== 0);
+        const expected = hasNonPk ? 1 : 0;
+        if (current.matrix[pkKey] !== expected) {
+          formHandle.value.set(`/dataPermissions/${escapePointer(current.className)}/fieldPermissions`, {
+            ...current.matrix,
+            [pkKey]: expected,
+          });
+        }
+      },
+      { deep: true },
+    );
 
     const basicEditOpen = ref(false);
     const usageOpen = ref(false);
@@ -778,7 +836,6 @@ await mountPanel({
     watch(selectedKey, () => {
       moreActionsOpen.value = false;
       baselineValues = null;
-      addedDataClasses.value = [];
     });
 
     function diffLeafCounts(base, current) {
@@ -851,7 +908,6 @@ await mountPanel({
 
     function onSaved() {
       baselineValues = null;
-      addedDataClasses.value = [];
       notify({ kind: "success", text: t("detail.saved") });
     }
 
@@ -1260,11 +1316,15 @@ await mountPanel({
       hasColumnConfig,
       hasRowConfig,
       classHasError,
+      dataPermissionsError,
       configuredDataClasses,
       openDataClassPicker,
       confirmDataClassPicker,
       dataDrawerOpen,
       openDataClassDrawer,
+      isUnconfiguredDataClass,
+      canRemoveDataClass,
+      removeAddedDataClass,
       dataClassHasUnsavedChanges,
       visibleFieldCount,
       rowRuleSummary,

@@ -142,7 +142,7 @@ function handleSave() {
           </button>
           <span v-if="backLabel && ($slots.title || resolvedTitle)" class="sdk-page-header-back-divider" aria-hidden="true" />
           <div v-if="$slots.title" class="sdk-page-header-title-slot"><slot name="title" /></div>
-          <h1 v-else-if="resolvedTitle" class="sdk-page-header-title">{{ resolvedTitle }}</h1>
+          <h1 v-else-if="resolvedTitle" class="sdk-page-header-title" :title="resolvedTitle">{{ resolvedTitle }}</h1>
         </div>
         <div v-if="$slots.description" class="sdk-page-header-description"><slot name="description" /></div>
         <p v-else-if="description" class="sdk-page-header-description">{{ description }}</p>
