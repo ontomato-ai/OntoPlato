@@ -103,6 +103,7 @@ export type ApplicationProductDeletion = {
 export async function deleteApplicationProducts(
   owner: ProductOwner, credentials: AssistantCredentials, listed: readonly ApplicationProduct[],
 ): Promise<ApplicationProductDeletion> {
+  const confirmedProjectionIds = new Set(listed.filter(item => item.kind === "projection").map(item => item.id));
   const deleted: ApplicationProduct[] = [];
   let remaining = [...listed];
   let refusals = new Map<string, HttpError>();
@@ -113,7 +114,7 @@ export async function deleteApplicationProducts(
       // A panel's delete also removes the projections only it used; those are gone already.
       if (deleted.some(gone => key(gone) === key(item))) continue;
       try {
-        const result = await deleteCurrentProduct(owner, credentials, item.kind, item.id, undefined);
+        const result = await deleteCurrentProduct(owner, credentials, item.kind, item.id, undefined, confirmedProjectionIds);
         deleted.push(item);
         progressed = true;
         const cascaded = "deletedProjectionIds" in result ? result.deletedProjectionIds : [];
