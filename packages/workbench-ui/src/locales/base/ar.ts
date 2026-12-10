@@ -545,6 +545,7 @@ export default {
     "placeholder": "اسأل أي شيء عن بياناتك…",
     "send": "إرسال",
     "stop": "إيقاف",
+    "shortcuts": "الاختصارات",
     "greeting": "ماذا تريد أن تعرف؟",
     "steps": "{n} خطوات",
     "thinking": "يفكر",

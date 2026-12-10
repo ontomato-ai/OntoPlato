@@ -475,8 +475,6 @@ button.process-toggle:focus-visible {
   flex-wrap: wrap;
   gap: var(--spacing-xs) var(--spacing-sm);
 }
-.actions:has(.sdk-result-actions) { display: contents; }
-.response-footer :deep(.sdk-result-actions) { order: 1; flex-basis: 100%; }
 .response > .response-text:has(.artifact-card, .inline-artifact) + .response-footer {
   margin-top: calc(var(--conversation-block-gap) - var(--conversation-process-gap));
 }

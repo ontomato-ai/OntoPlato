@@ -16,6 +16,7 @@ import type { RuntimeArtifact } from "@ontomato/contracts/agent-runtime-artifact
 import { useShellLabels } from "@ontomato/workbench-ui/composables/useShellLabels";
 import { panelContextKey, projectionKey } from "../panel/context";
 import { panelMemberKey } from "../panel/member";
+import ReportArtifactActions from "./ReportArtifactActions.vue";
 
 /**
  * Official standalone artifact preview block:
@@ -74,9 +75,13 @@ defineSlots<{
 const panel = inject(panelContextKey, null);
 const slot = inject(projectionKey, null);
 const memberGetter = inject(panelMemberKey, null);
+const member = memberGetter?.() ?? null;
 const chatHost = usePanelChatHost();
 const defaultLabels = useShellLabels();
 const hostArtifactActions = computed(() => chatHost?.artifactActions ?? null);
+const pdfOperation = computed(() => Boolean(member?.projection.operations?.downloadReportPdf));
+const dashboardOperation = computed(() => Boolean(member?.projection.operations?.createReportDashboard));
+const hasReportOperations = computed(() => pdfOperation.value || dashboardOperation.value);
 
 const currentArtifact = shallowRef<AgentArtifactTarget | null>(props.artifact ?? null);
 watch(
@@ -114,9 +119,18 @@ function handleArtifactUpdate(next: AgentArtifactTarget | null) {
       @loaded="emit('loaded', $event)"
     >
       <template v-if="$slots.artifact" #artifact="scope"><slot name="artifact" v-bind="scope" /></template>
-      <template v-if="$slots['artifact-actions'] || hostArtifactActions" #artifact-actions="scope">
+      <template v-if="$slots['artifact-actions'] || hostArtifactActions || hasReportOperations" #artifact-actions="scope">
         <slot v-if="$slots['artifact-actions']" name="artifact-actions" v-bind="scope" />
-        <component v-else :is="hostArtifactActions" v-bind="scope" />
+        <template v-else>
+          <ReportArtifactActions
+            v-if="hasReportOperations && !hostArtifactActions"
+            :artifact="scope.artifact"
+            :title="scope.title"
+            :pdf-operation="pdfOperation"
+            :dashboard-operation="dashboardOperation"
+          />
+          <component v-if="hostArtifactActions" :is="hostArtifactActions" v-bind="scope" />
+        </template>
       </template>
       <template v-if="$slots['artifact-link']" #artifact-link="scope"><slot name="artifact-link" v-bind="scope" /></template>
     </ShellAgentArtifactPreview>
