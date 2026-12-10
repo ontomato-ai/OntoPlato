@@ -26,7 +26,7 @@ import { m6ServerOperations } from "../action/panel-operations";
 import { agentDefinitionOperations } from "./agent-definition-operations";
 import { m5ServerOperations } from "../metric-function/panel-operations";
 import { objectDetailOperationOwner } from "./object-detail-operation-owner";
-import { agentSessionOperationOwner } from "./agent-session-panel";
+import { agentSessionOperationOwner } from "../assistant/session-operation-owner";
 import { favoriteOperationOwner } from "../platform-home/favorite-operations";
 import { ontologyModelServerOperations } from "../ontology-model/model-operations";
 import { ownerOperationCatalog } from "./owner-operation-catalog";

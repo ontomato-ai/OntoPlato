@@ -80,11 +80,8 @@ vi.mock("../../personal-workspace/store", () => ({
   },
 }));
 
-import {
-  cleanSessionDisplayTitle,
-  createAgentSessionReadAdapter,
-  formatShortDateTime,
-} from "../agent-session-panel";
+import { cleanSessionDisplayTitle, formatShortDateTime } from "../../assistant/session-display";
+import { createAgentSessionReadAdapter } from "../agent-session-panel";
 import { recentVisitDataReadRegistrations } from "../../personal-workspace/recent-visits";
 import { PanelReadBatchCache } from "../member-path";
 import type { RegisteredDataReadContext } from "../registered-data-read";

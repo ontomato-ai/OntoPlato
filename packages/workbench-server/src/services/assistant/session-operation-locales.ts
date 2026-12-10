@@ -1,4 +1,4 @@
-import { operationTextFor } from "./owner-operation";
+import { operationTextFor } from "../product-panels/owner-operation";
 
 export const agentSessionOperationText = operationTextFor({
   "en": {
