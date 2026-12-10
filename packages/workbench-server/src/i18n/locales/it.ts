@@ -651,8 +651,6 @@ export const it = {
   "panels.confirmation.setPrimaryKeyReplacedTarget": "{className} · {attribute} (perderà il ruolo di chiave primaria)",
   "panels.confirmation.deleteRelationshipImpact": "Questa operazione elimina la relazione selezionata.",
   "panels.feedback.all": "Tutto",
-  "panels.feedback.export": "Esporta CSV",
-  "panels.feedback.exportEmpty": "Nessun feedback corrisponde ai filtri attuali",
   "panels.skill.fields.description": "Descrizione",
   "panels.skill.fields.source": "Origine",
   "panels.skill.fields.writeRestriction": "Restrizione di scrittura",

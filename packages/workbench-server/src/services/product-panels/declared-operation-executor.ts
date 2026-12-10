@@ -3,7 +3,7 @@ import { z } from "zod";
 import { runtimeIdSchema, runtimeJsonObjectSchema, runtimeTimestampSchema, type RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
 import { panelFormTargetSchema, panelObjectIdentitySchema, panelOperationUnavailableSchema } from "@ontomato/contracts/panel-manifest";
 import { DATA_QUERY_GATEWAY } from "@ontomato/contracts/panel-client-requests";
-import { panelOperationImpactSchema, type PanelOperationImpact } from "@ontomato/contracts/panel-operations";
+import { panelOperationImpactSchema, type PanelOperationImpact, type PanelReadOperationResult } from "@ontomato/contracts/panel-operations";
 import { panelOwnerReceiptSchema, panelSecretDeliverySchema } from "@ontomato/contracts/panel-agent";
 import { operationAcceptsTargetType, panelFormDescriptionSchema } from "@ontomato/contracts/panel-projection";
 import { backendPost } from "../../utils/backend-client";
@@ -15,11 +15,12 @@ import { ownerEnvelopeSchema, ownerPost, ownerRecord, ownerWriteFailure, refusal
 import type { AffectedIdentity, BoundOperation, DeclaredOperation, OperationOwner } from "./owner-operation";
 import { readyPayload } from "./registered-data-read";
 import type {
-  PanelImpactInspector, PanelOperationAvailability, PanelOperationHost, PanelOperationInputForm, PanelOperationTarget, PanelRecordTarget,
-  PanelServerOperation, SinglePanelOperationOutcome,
+  PanelImpactInspector, PanelOperationAvailability, PanelOperationHost, PanelOperationInputForm, PanelOperationTarget,
+  PanelReadServerOperation, PanelRecordTarget, PanelServerOperation, SinglePanelOperationOutcome,
 } from "./server-operations";
 
 const validator = new Ajv({
+  allowUnionTypes: true,
   formats: {
     "date-time": value => runtimeTimestampSchema.safeParse(value).success,
     uuid: value => runtimeIdSchema.safeParse(value).success,
@@ -328,10 +329,20 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
     ...(operation.fields && { describeLocalInputSchema: (locale?: string) => fieldDescription(operation, locale) }),
   };
   if (operation.effect === "read") {
+    const read = { ...base, kind: "action" as const, effect: "read" as const, batch: false as const, target: operation.target };
+    if (operation.call) {
+      const targetless = operation.target.source === "none";
+      return {
+        ...read, targetType: targetless ? undefined : read.targetType,
+        targetSchema: targetless ? z.undefined() : selectedTarget,
+        resultSchema: objectValidator<PanelReadOperationResult>(operation.resultSchema),
+        execute: operation.calls!.reads![operation.call.name],
+      };
+    }
     const ownerData = operation.request?.dataSchema ? objectValidator(operation.request.dataSchema) : runtimeJsonObjectSchema;
     const readResult = objectValidator<{ kind: "json"; value: RuntimeJsonObject }>(operation.resultSchema);
     return {
-      ...base, kind: "action", effect: "read", batch: false, target: operation.target, resultSchema: readResult,
+      ...read, resultSchema: readResult,
       targetSchema: operation.target.source === "none" ? panelFormTargetSchema.optional() : selectedTarget,
       async execute(host, call) {
         let value: RuntimeJsonObject;
@@ -345,7 +356,7 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
         }
         return readResult.parse({ kind: "json", value });
       },
-    };
+    } satisfies PanelReadServerOperation;
   }
   const resultSchema = objectValidator(operation.resultSchema);
   const execute = async (host: PanelOperationHost, target: PanelOperationTarget | null, input: Record<string, unknown>,

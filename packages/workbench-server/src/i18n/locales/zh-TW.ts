@@ -651,8 +651,6 @@ export const zhTW = {
   "panels.confirmation.setPrimaryKeyReplacedTarget": "{className} · {attribute}（將不再是主鍵）",
   "panels.confirmation.deleteRelationshipImpact": "此操作將刪除所選關係。",
   "panels.feedback.all": "全部",
-  "panels.feedback.export": "匯出 CSV",
-  "panels.feedback.exportEmpty": "目前篩選條件下沒有可匯出的回饋記錄",
   "panels.skill.fields.description": "描述",
   "panels.skill.fields.source": "來源",
   "panels.skill.fields.writeRestriction": "編輯限制",
