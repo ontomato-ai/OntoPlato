@@ -13,10 +13,7 @@ const VueOfficeDocx = defineAsyncComponent(async () => {
   await import('@vue-office/docx/lib/index.css')
   return (await import('@vue-office/docx')).default
 })
-const VueOfficeExcel = defineAsyncComponent(async () => {
-  await import('@vue-office/excel/lib/index.css')
-  return (await import('@vue-office/excel')).default
-})
+import ExcelTablePreview from './ExcelTablePreview.vue'
 const VueOfficePdf = defineAsyncComponent(async () => (await import('@vue-office/pdf')).default)
 const VueOfficePptx = defineAsyncComponent(async () => (await import('@vue-office/pptx')).default)
 
@@ -45,7 +42,20 @@ const previewKind = computed(() => resolveArtifactPreviewKind({
   ...props.artifact,
   mime_type: props.artifact?.mime_type || props.artifact?.mimeType || props.blob?.type,
 }))
-const officeSrc = computed(() => props.blob)
+const officeBuffer = ref(null)
+watch(() => props.blob, async blob => {
+  officeBuffer.value = blob instanceof Blob ? await blob.arrayBuffer() : blob
+}, { immediate: true })
+// vue-office 系列按 ArrayBuffer 解析最稳：直接传 Blob 时它可能退回错误的解析分支。
+const officeSrc = computed(() => officeBuffer.value || props.blob)
+const excelFileId = computed(() => {
+  const raw = String(
+    props.artifact?.download_url || props.artifact?.downloadUrl
+    || props.artifact?.preview_url || props.artifact?.previewUrl || '',
+  )
+  const match = raw.match(/\/files\/([^/?#]+)/)
+  return match ? match[1] : ''
+})
 // HTML 预览 iframe 的沙箱策略，事实源在 utils/artifactPreview.js
 const htmlSandbox = ARTIFACT_HTML_SANDBOX
 const fileName = computed(() => String(
@@ -108,7 +118,8 @@ async function refreshRenderer() {
   rendererLoading.value = previewKind.value !== 'unsupported'
 
   if (!props.blob || previewKind.value === 'unsupported') return
-  if (['docx', 'excel', 'pdf', 'pptx'].includes(previewKind.value)) return
+  if (['docx', 'pdf', 'pptx'].includes(previewKind.value)) return
+  if (previewKind.value === 'excel') { rendererLoading.value = false; return }
 
   try {
     if (['image', 'audio', 'video'].includes(previewKind.value)) {
@@ -172,12 +183,10 @@ onBeforeUnmount(() => {
         @rendered="finishRendering"
         @error="failRendering"
       />
-      <VueOfficeExcel
-        v-else-if="previewKind === 'excel' && !renderError"
-        :src="officeSrc"
+      <ExcelTablePreview
+        v-else-if="previewKind === 'excel'"
+        :file-id="excelFileId"
         class="artifact-office-viewer"
-        @rendered="finishRendering"
-        @error="failRendering"
       />
       <VueOfficePdf
         v-else-if="previewKind === 'pdf' && !renderError"

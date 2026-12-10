@@ -64,14 +64,16 @@ async function fetchProtectedBlob(rawUrl, signal) {
   if (!isSafeArtifactPreviewUrl(rawUrl, window.location.origin)) {
     throw new Error(t('产物文件地址不属于当前平台，已拒绝加载'))
   }
-  return request({
-    url: normalizeProtectedDownloadUrl(rawUrl, window.location.origin),
+  // 直接用 fetch 取二进制：axios 的拦截器把 Blob 当业务响应处理，会抛出与文件无关的错误。
+  const token = localStorage.getItem('accessToken') || ''
+  const path = normalizeProtectedDownloadUrl(rawUrl, window.location.origin)
+  const response = await fetch(path.startsWith('/v1/') ? '/api' + path : path, {
     method: 'GET',
-    responseType: 'blob',
+    headers: token ? { Authorization: 'Bearer ' + token } : {},
     signal,
-    timeout: 300000,
-    silentError: true,
   })
+  if (!response.ok) throw new Error(t('产物文件读取失败（HTTP {0}）', [response.status]))
+  return response.blob()
 }
 
 async function resolveLegacyPreviewBlob(blob, sourceUrl, signal) {

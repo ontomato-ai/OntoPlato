@@ -1,4 +1,3 @@
-import request from '@/utils/request'
 import { normalizeProtectedDownloadUrl } from './protectedDownloadUrl'
 
 export async function downloadProtectedFile(file: any, fallbackName = 'attachment') {
@@ -6,12 +5,14 @@ export async function downloadProtectedFile(file: any, fallbackName = 'attachmen
   if (!rawUrl) return
   const url = normalizeProtectedDownloadUrl(rawUrl, window.location.origin)
   const filename = file?.file_name || file?.name || file?.title || fallbackName
-  const payload = await request<Blob>({
-    url,
+  // 二进制文件走原生 fetch：axios 拦截器会把 Blob 当业务响应解析，和文件内容无关地报错。
+  const token = localStorage.getItem('accessToken') || ''
+  const response = await fetch(url.startsWith('/v1/') ? '/api' + url : url, {
     method: 'GET',
-    responseType: 'blob',
+    headers: token ? { Authorization: 'Bearer ' + token } : {},
   })
-  saveBlob(payload, filename)
+  if (!response.ok) throw new Error('download failed: HTTP ' + response.status)
+  saveBlob(await response.blob(), filename)
 }
 
 function saveBlob(blob: Blob, filename: string) {
@@ -22,5 +23,6 @@ function saveBlob(blob: Blob, filename: string) {
   document.body.appendChild(link)
   link.click()
   link.remove()
-  URL.revokeObjectURL(objectUrl)
+  // 立刻 revoke 会让部分浏览器直接取消下载：等下载真正开始再释放。
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 30_000)
 }

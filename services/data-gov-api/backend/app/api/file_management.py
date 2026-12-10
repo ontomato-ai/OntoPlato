@@ -296,6 +296,66 @@ async def preview_file(
     )
 
 
+@router.get("/{file_id}/preview-table")
+async def preview_file_table(
+    file_id: str,
+    limit: int = Query(default=200, ge=1, le=1000),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """把表格文件解析成行列给前端直接渲染。
+
+    前端不引第三方表格解析器：它们对 OOXML 的分支判断不稳，遇到不同写入器产出的
+    xlsx 会走到错误的解析器（表现为与文件内容无关的报错）。这里用 openpyxl/xlrd
+    统一转成 JSON 行，前端只负责画表格。
+    """
+    file_stream = await file_service.download(file_id=file_id, current_user=current_user, db=db)
+    file_record = await file_service.get_file(file_id, current_user, db)
+    name = str(file_record.file_name or "")
+    suffix = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+    raw = file_stream.getvalue()
+    sheets: list[dict] = []
+    if suffix in {"xlsx", "xlsm", "xltx", "xltm"}:
+        from openpyxl import load_workbook
+
+        workbook = load_workbook(io.BytesIO(raw), read_only=True, data_only=True)
+        for sheet in workbook.worksheets:
+            rows: list[list[str]] = []
+            for index, row in enumerate(sheet.iter_rows(values_only=True)):
+                if index >= limit:
+                    break
+                rows.append(["" if value is None else str(value)[:500] for value in row][:100])
+            sheets.append({"name": sheet.title, "rows": rows})
+            if len(sheets) >= 10:
+                break
+        workbook.close()
+    elif suffix == "xls":
+        import xlrd
+
+        book = xlrd.open_workbook(file_contents=raw)
+        for sheet in book.sheets()[:10]:
+            rows = []
+            for index in range(min(sheet.nrows, limit)):
+                rows.append([str(sheet.cell_value(index, col))[:500] for col in range(min(sheet.ncols, 100))])
+            sheets.append({"name": sheet.name, "rows": rows})
+    elif suffix in {"csv", "tsv"}:
+        import csv
+        import codecs
+
+        text = raw.decode("utf-8-sig", errors="replace")
+        dialect = csv.excel_tab if suffix == "tsv" else csv.excel
+        rows = []
+        for index, row in enumerate(csv.reader(io.StringIO(text), dialect=dialect)):
+            if index >= limit:
+                break
+            rows.append([cell[:500] for cell in row][:100])
+        sheets.append({"name": name or "Sheet1", "rows": rows})
+    else:
+        raise NotFoundException("该文件不是表格，无法按表格预览")
+
+    return BaseResponse.ok(data={"file_id": file_id, "file_name": name, "sheets": sheets})
+
+
 @router.delete("/{file_id}")
 async def delete_file(
     file_id: str,
