@@ -2,17 +2,13 @@ import { panelFormDescriptionSchema } from "@ontomato/contracts/panel-projection
 import { APPLICATION } from "@ontomato/contracts/platform-object-types";
 import { beforeEach, expect, it, vi } from "vitest";
 
-const java = vi.hoisted(() => ({ form: vi.fn(), saveEntries: vi.fn() }));
+const request = vi.fn();
 const agents = vi.hoisted(() => ({ list: vi.fn() }));
 vi.mock("../../assistant/default-agents", () => ({ listDefaultAgentOptions: agents.list }));
-vi.mock("../application-catalogue", async importOriginal => {
-  const actual = await importOriginal<typeof import("../application-catalogue")>();
-  return { ...actual, applicationCatalogueClient: (viewer: never) => ({ ...actual.applicationCatalogueClient(viewer), ...java }) };
-});
-
 const { applicationCatalogueDataReadRegistrations } = await import("../application-catalogue");
-const { productCatalogServerOperations } = await import("../catalog-operations");
-const save = productCatalogServerOperations.find(operation => operation.handlerRef === `${APPLICATION}.save`)!;
+const { panelServerOperation } = await import("../server-operations");
+const save = panelServerOperation(`${APPLICATION}.save`);
+if (save.effect !== "write" || save.kind !== "form.save") throw new Error("Expected an application form save");
 
 const owner = { domainId: "domain", userId: "reader" };
 const analyst = { kind: "id", id: "agent-analyst" };
@@ -27,7 +23,7 @@ const description = (agentControl: unknown) => ({
   values: values(), errors: [], save: { method: "PUT", path: "/platform/applications/app-one/panel-uses", bodySchema: {} },
 });
 const saveEntries = (defaultAgent?: unknown) => save.execute(
-  { executor: { owner, credentials: { locale: "en" } } } as never,
+  { request } as never,
   { kind: "object", objectType: APPLICATION, primaryKey: "app-one" } as never,
   { values: values(defaultAgent) }, "intent-one");
 
@@ -67,11 +63,12 @@ it("leaves a default agent the owner does not declare as a select as it is", asy
 it.each([
   ["a value that is not a default agent object", "agent-analyst"],
   ["an object of another shape", { kind: "id" }],
-])("refuses %s at its field, before the owner is called", async (_case, defaultAgent) => {
-  const outcome = await saveEntries(defaultAgent);
-  expect(outcome).toMatchObject({ kind: "refusal", code: "APPLICATION_ENTRY_INVALID",
-    errors: [{ field: "/panelUses/0/defaultAgent", code: "invalid_object", message: expect.stringContaining(JSON.stringify(defaultAgent)) }] });
-  expect(java.saveEntries).not.toHaveBeenCalled();
+])("reports the Java refusal of %s at its field", async (_case, defaultAgent) => {
+  const refusal = { kind: "refusal", code: "APPLICATION_ENTRY_INVALID", message: "Invalid default agent",
+    errors: [{ field: "/panelUses/0/defaultAgent", code: "invalid_object", message: JSON.stringify(defaultAgent) }] };
+  request.mockResolvedValueOnce(Response.json(refusal, { status: 400 }));
+  expect(await saveEntries(defaultAgent)).toEqual(refusal);
+  expect(agents.list).not.toHaveBeenCalled();
 });
 
 it.each([
@@ -79,20 +76,23 @@ it.each([
   ["an agent the current list no longer offers, which the owners judge", { kind: "id", id: "agent-disabled" }],
   ["no default agent", undefined],
 ])("hands %s to the owner without reading the list", async (_case, defaultAgent) => {
+  request.mockResolvedValueOnce(Response.json({ kind: "success", data: { id: "app-one" } }));
   expect(await saveEntries(defaultAgent)).toMatchObject({ kind: "success" });
-  expect(java.saveEntries).toHaveBeenCalledWith("app-one", values(defaultAgent));
+  expect(request).toHaveBeenCalledWith(expect.stringContaining("/applications/panel-operation/save"),
+    expect.objectContaining({ body: expect.stringContaining(JSON.stringify(values(defaultAgent))) }));
   expect(agents.list).not.toHaveBeenCalled();
 });
 
 it("names a malformed entry value at its field in the reader's words, never as the parser's text", async () => {
-  java.form.mockResolvedValue({ ...description({ kind: "select", options: [] }), fields: [field("/panelUses", { kind: "object-array",
-    itemFields: [field("/pageKey", { kind: "text" }), field("/inputs", { kind: "code", language: "json" })] })] });
+  request.mockResolvedValueOnce(Response.json({
+    kind: "refusal", code: "INVALID_REQUEST", message: "Enter an object.",
+    errors: [{ field: "/panelUses/0/inputs", code: "invalid_object", message: "Enter an object." }],
+  }, { status: 400 }));
   const outcome = await save.execute(
-    { locale: "en", executor: { owner, credentials: { locale: "en" } } } as never,
+    { locale: "en", request } as never,
     { kind: "object", objectType: APPLICATION, primaryKey: "app-one" } as never,
     { values: { ...values(), panelUses: [{ ...entry(), inputs: { term: 1 } }] } }, "intent-one");
   expect(outcome).toMatchObject({ kind: "refusal", code: "INVALID_REQUEST",
     errors: [{ field: "/panelUses/0/inputs", code: "invalid_object", message: "Enter an object." }] });
   expect(JSON.stringify(outcome)).not.toContain("invalid_union");
-  expect(java.saveEntries).not.toHaveBeenCalled();
 });

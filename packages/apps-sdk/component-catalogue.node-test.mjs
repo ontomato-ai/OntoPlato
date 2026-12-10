@@ -303,11 +303,16 @@ test("the built SDK's components.json is the catalogue its contract declares", (
       const workspace = join(out, "builtin-panel");
       mkdirSync(workspace);
       writeFileSync(join(workspace, "registration.json"), JSON.stringify({ panels: [{ id: "builtin-product-metric-check" }] }));
-      const editor = { component: "ObjectForm", type: "platform:MetricView", data: { createForm: "createForm" },
+      const editor = { component: "ObjectForm", target: "selected", data: { form: "form" },
         operation: "platform:MetricView.save" };
       const trial = { component: "OperationButton", operation: "metricViews.test" };
       const descriptor = join(workspace, "panel.json");
-      const document = { manifest: { state: {}, members: { metricEditor: editor, preview: trial } } };
+      const document = {
+        manifest: {
+          state: { selected: { type: { kind: "object", objectType: "platform:MetricView" } } },
+          members: { metricEditor: editor, preview: trial },
+        },
+      };
       const cli = join(HERE, "../../skills/en/ontoplato-app-builder/scripts/ontomato.mjs");
       const check = () => execFileSync(process.execPath, [
         cli, "panel", "check", workspace, "--builtin", "--sdk-dir", join(out, version),

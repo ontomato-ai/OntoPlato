@@ -1,6 +1,6 @@
 <!--
   Metric views catalog panel: full-width table (7 columns and search). Clicking a row navigates to the dedicated
-  non-menu detail entry; clicking "New Metric View" opens the detail entry in create mode.
+  non-menu detail entry.
 -->
 <style>
   [v-cloak] { display: none; }
@@ -21,11 +21,7 @@
 </style>
 <div id="app" v-cloak>
   <div class="mv-page sdk-table-page">
-    <page-header :title="t('metricViews.title')" :description="t('metricViews.description')">
-      <template #actions>
-        <sdk-button type="primary" icon="chart-column" @click="startCreate">{{ t("metricViews.new") }}</sdk-button>
-      </template>
-    </page-header>
+    <page-header :title="t('metricViews.title')" :description="t('metricViews.description')"></page-header>
     <section class="mv sdk-table-page-body">
       <projection class="sdk-table-page-slot" slot="list" @choose="openDetail">
         <template #filters>

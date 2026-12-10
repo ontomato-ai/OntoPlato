@@ -7,7 +7,7 @@ import type { DirectPanelManifest } from "@ontomato/contracts/panel-manifest";
 import type { DirectProjection } from "@ontomato/contracts/product-panels";
 import type { ProductPanelReadResponse } from "@ontomato/contracts/panel-host";
 import type { PanelFormDescription, PanelFormField, PanelFormValues } from "@ontomato/contracts/panel-projection";
-import { FUNCTION } from "@ontomato/contracts/platform-object-types";
+import { AGENT_DEFINITION } from "@ontomato/contracts/platform-object-types";
 import { randomId } from "@ontomato/contracts/random-id";
 import { mountDirectPanel } from "@ontomato/panel-runtime/core/direct-mount";
 import { panelContextKey } from "@ontomato/panel-runtime/core/context";
@@ -56,7 +56,7 @@ function mountForm(options: {
     name: "Validation form",
     componentId: "@ontomato/sdk:ObjectForm",
     inputs: {
-      ...(creating ? {} : { item: { kind: "object", objectType: FUNCTION } }),
+      ...(creating ? {} : { item: { kind: "object", objectType: AGENT_DEFINITION } }),
       values: { kind: "json" },
       changedField: { kind: "scalar", type: "string" },
     },
@@ -65,7 +65,7 @@ function mountForm(options: {
     data: creating
       ? {
           createForm: {
-            source: { type: { kind: "PlatformObjectType", id: FUNCTION } },
+            source: { type: { kind: "PlatformObjectType", id: AGENT_DEFINITION } },
             read: "createForm",
             params: { values: { input: "values" }, changedField: { input: "changedField" } },
           },
@@ -79,8 +79,8 @@ function mountForm(options: {
         },
     operations: {
       save: {
-        operation: { kind: "PlatformOperation", id: `${FUNCTION}.save` },
-        target: creating ? { literal: { className: FUNCTION, primaryKey: "new" } } : { input: "item" },
+        operation: { kind: "PlatformOperation", id: `${AGENT_DEFINITION}.save` },
+        target: creating ? { literal: { className: AGENT_DEFINITION, primaryKey: "new" } } : { input: "item" },
       },
     },
   };
@@ -88,7 +88,7 @@ function mountForm(options: {
   const manifest: DirectPanelManifest = {
     state: creating
       ? {}
-      : { item: { type: { kind: "object", objectType: FUNCTION }, personal: false, deepLink: false, external: false } },
+      : { item: { type: { kind: "object", objectType: AGENT_DEFINITION }, personal: false, deepLink: false, external: false } },
     members: {
       form: {
         target: { projectionId: projection.id },
@@ -128,7 +128,7 @@ function mountForm(options: {
       pageKey: "validation-test",
       url: () => "/functions",
       label: () => "Validation test",
-      initial: creating ? {} : { item: { className: FUNCTION, primaryKey: "fn-1" } },
+      initial: creating ? {} : { item: { className: AGENT_DEFINITION, primaryKey: "fn-1" } },
     }),
     messages: { en: { Basics: "Basics", Advanced: "Advanced" } },
     locale: ref("en"),
@@ -175,7 +175,7 @@ function mountForm(options: {
           value: {
             save: {
               kind: "form.save",
-              handlerRef: `${FUNCTION}.save`,
+              handlerRef: `${AGENT_DEFINITION}.save`,
               label: creating ? "Create" : "Save",
               effect: "write",
               target: { source: "input", input: "item" },

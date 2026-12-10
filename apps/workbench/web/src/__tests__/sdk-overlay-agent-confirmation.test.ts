@@ -50,7 +50,7 @@ const publishProjection: DirectProjection = {
   data: {
     createForm: {
       source: { type: { kind: "PlatformObjectType", id: APPLICATION } },
-      read: "createForm",
+      read: "builderCreateForm",
       params: { values: { input: "values" }, changedField: { input: "changedField" } },
     },
   },

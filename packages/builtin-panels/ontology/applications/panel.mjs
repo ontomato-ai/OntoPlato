@@ -2,6 +2,7 @@ import { computed, ref, watch } from "vue";
 import { mountPanel, panelAddress, usePanelContext } from "@ontomato/sdk/panel";
 
 const DETAIL_PATH = "/ontology/applications/detail";
+const APP_BUILDER_PATH = "/app-builder";
 const APPLICATION_TYPE = "platform:Application";
 
 const ApplicationsCatalogPanel = {
@@ -9,13 +10,6 @@ const ApplicationsCatalogPanel = {
     const { instance, navigate, notify, t } = usePanelContext();
     const values = instance.state.values;
 
-    const creating = computed(() => values.value.creating === true);
-    const createDialog = computed({
-      get: () => creating.value,
-      set: (open) => {
-        if (!open && creating.value) cancelCreate();
-      },
-    });
     const copySourceKey = computed(() => values.value.copySource?.primaryKey ?? "");
     const copyDialog = computed({
       get: () => Boolean(copySourceKey.value),
@@ -71,7 +65,6 @@ const ApplicationsCatalogPanel = {
       if (!primaryKey || forwarding) return;
       forwarding = true;
       try {
-        if (creating.value) instance.state.set("creating", null);
         await navigate(detailAddress(primaryKey));
       } catch (reason) {
         notify({ kind: "error", text: reason instanceof Error ? reason.message : String(reason) });
@@ -83,6 +76,12 @@ const ApplicationsCatalogPanel = {
     function openDetail(item) {
       if (!item?.primaryKey) return;
       void navigateToDetail(item.primaryKey);
+    }
+
+    function openAppBuilder() {
+      void navigate(APP_BUILDER_PATH).catch((reason) => {
+        notify({ kind: "error", text: reason instanceof Error ? reason.message : String(reason) });
+      });
     }
 
     function onRowAction({ id, ref: rowRef }) {
@@ -105,37 +104,17 @@ const ApplicationsCatalogPanel = {
       }
     }
 
-    function startCreate() {
-      instance.state.set("creating", true);
-    }
-
-    function cancelCreate() {
-      instance.state.set("creating", null);
-    }
-
-    function onCreated(saved, result) {
-      instance.state.set("creating", null);
-      notify({ kind: "success", text: result?.message ?? t("notify.created") });
-      if (saved?.primaryKey) {
-        void navigateToDetail(saved.primaryKey);
-      }
-    }
-
     return {
       t,
-      creating,
-      createDialog,
       copyDialog,
       scopeModel,
       scopeOptions,
       sortModel,
       openDetail,
+      openAppBuilder,
       onRowAction,
       cancelCopy,
       onCopied,
-      startCreate,
-      cancelCreate,
-      onCreated,
       refresh: () => instance.refreshObjects(),
     };
   },

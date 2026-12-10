@@ -1,3 +1,4 @@
+import { applicationOperationText } from "../application-operation-text";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -556,7 +557,7 @@ it("does not reveal a planning error from a definition denied by its owner", asy
 });
 
 it.each([
-  [ROLE, "form"], [ROLE, "createForm"], [PERMISSION_POLICY, "createForm"], [ACTION, "createForm"],
+  [ROLE, "form"], [ROLE, "createForm"], [PERMISSION_POLICY, "createForm"], [ACTION, "form"],
 ] as const)("keeps the %s %s draft key contract in the registered batch", async (type, method) => {
   const { prepareProjectionDataRead } = await vi.importActual<typeof import("../data-reads")>("../data-reads");
   const target = method === "form" ? { primaryKey: "role-1" } : {};
@@ -601,8 +602,8 @@ it.each([
 });
 
 it("checks direct owner form value keys before reaching Java", async () => {
-  const selection = { kind: "platform", typeId: ACTION, method: "createForm" } as const;
-  const projection = { id: "draft-action" } as ProductProjection;
+  const selection = { kind: "platform", typeId: ACTION, method: "form", primaryKey: "approve" } as const;
+  const projection = { id: "edit-action" } as ProductProjection;
   const values = { name: "Approve", metadata: { label: "Visible" } };
   const form = { submitOn: "manual", fields: [], values, errors: [], save: { method: "POST", path: "/actions", bodySchema: {} } };
   mocks.read.mockResolvedValueOnce({ viewer, results: [{ status: "ready", payload: form }] });
@@ -614,7 +615,7 @@ it("checks direct owner form value keys before reaching Java", async () => {
 
   await expect(readPanelOwnerData(viewer, credentials, selection, { values }, projection)).resolves.toEqual(form);
   expect(mocks.read).toHaveBeenCalledWith(viewer, [{
-    source: { kind: "direct" }, call: { type: ACTION, name: "createForm", parameters: { values } },
+    source: { kind: "direct" }, call: { type: ACTION, name: "form", parameters: { primaryKey: "approve", values } },
   }], credentials);
 });
 
@@ -3327,10 +3328,6 @@ it("uses registered catalogue owner facts for drafts, grants, record sharing and
   const panelFacts = { status: "ready", visibility: { PANEL: editable } };
   const readOnly = { status: "forbidden", error: "Edit required" };
   const cases = [
-    { type: PRODUCT_PANEL, name: "createForm", result: "panelFormDescription", params: { values: { id: "draft-panel", name: "Draft" } },
-      reply: { status: "ready", payload: true } },
-    { type: PRODUCT_PROJECTION, name: "createForm", result: "panelFormDescription", params: { values: { id: "draft-projection" } },
-      reply: { status: "ready", payload: true, visibility: { COMPONENT: { USE: range() } } } },
     { type: PRODUCT_PANEL, name: "grantRows", key: panel.id, result: "panelRecordList",
       reply: { status: "ready", payload: panelGrantRows } },
     { type: PRODUCT_PROJECTION, name: "grantRows", key: projection.id, result: "panelRecordList", reply: readOnly },
@@ -3345,7 +3342,6 @@ it("uses registered catalogue owner facts for drafts, grants, record sharing and
     { type: PRODUCT_PROJECTION, name: "record", key: projection.id, result: "panelRecord",
       reply: { status: "ready", payload: { editable: false, ownerLabel: "Projection author" },
         visibility: { PANEL: { USE: range() }, COMPONENT: { USE: range() } } } },
-    { type: PRODUCT_PANEL, name: "createForm", result: "panelFormDescription", reply: { status: "forbidden", error: "Create denied" } },
     { type: PRODUCT_PANEL, name: "grants", key: panel.id, result: rawGrants,
       reply: { status: "ready", payload: panelGrants } },
     { type: PRODUCT_PROJECTION, name: "grants", key: projection.id, result: rawGrants,
@@ -3360,10 +3356,10 @@ it("uses registered catalogue owner facts for drafts, grants, record sharing and
       reply: { status: "error", code: "ENTRY_LOOKUP_FAILED", error: "Entry lookup failed" } },
   ];
   mocks.locate.mockResolvedValueOnce({ viewer, entries: [{ kind: "ready", entry }] });
-  for (const { type, name, key, result, params } of cases) {
+  for (const { type, name, key, result } of cases) {
     mocks.resolve.mockResolvedValueOnce({ inputs: {}, projection: {} });
     mocks.prepare.mockResolvedValueOnce({
-      declaration: { result }, params: params ?? {}, selection: { typeId: type, method: name, primaryKey: key },
+      declaration: { result }, params: {}, selection: { typeId: type, method: name, primaryKey: key },
     });
   }
   mocks.read.mockResolvedValueOnce({ viewer, results: cases.map(({ reply }) => reply) });
@@ -3371,8 +3367,6 @@ it("uses registered catalogue owner facts for drafts, grants, record sharing and
     const prepared = await prepareRegisteredDataReads(credentials, cases.map(() => request));
     const results = await runPreparedDataReads(credentials, prepared);
     expect(results).toMatchObject([
-      { status: "ready", value: { values: { id: "draft-panel", name: "Draft" } } },
-      { status: "ready", value: { values: { id: "draft-projection" } } },
       { status: "ready", value: panelGrantRows },
       { status: "forbidden", reason: "Edit required" },
       { status: "ready", value: [{ primaryKey: "/apps/using/one", label: "Uses this panel" }] },
@@ -3382,7 +3376,6 @@ it("uses registered catalogue owner facts for drafts, grants, record sharing and
       { status: "forbidden" },
       { status: "ready", value: { fields: { owner: "Panel author" }, outputs: { canGrant: true, domainShared: true, hiddenUsedByCount: 1 } } },
       { status: "ready", value: { fields: { owner: "Projection author" }, outputs: { canGrant: false } } },
-      { status: "forbidden", reason: "Create denied" },
       { status: "ready", value: panelGrants },
       { status: "ready", value: emptyGrants },
       { status: "ready", value: projectionGrantRows },
@@ -3391,21 +3384,18 @@ it("uses registered catalogue owner facts for drafts, grants, record sharing and
       { status: "ready", value: { applicationEntries: [{ entryId: "one", applicationName: "Uses this panel" }] } },
       { status: "error", code: "ENTRY_LOOKUP_FAILED", message: "Entry lookup failed" },
     ]);
-    expect(results[8]).not.toHaveProperty("value.outputs.domainShared");
-    expect(results[8]).not.toHaveProperty("value.fields.domainShared");
+    expect(results[6]).not.toHaveProperty("value.outputs.domainShared");
+    expect(results[6]).not.toHaveProperty("value.fields.domainShared");
     const facts = (kind: "PANEL" | "PROJECTION", id: string) => ({
       target: { domainId: viewer.domainId, kind, id }, ownerFacts: { ownerId: "author", state: "PUBLISHED" },
     });
     expect(mocks.read.mock.lastCall![1].map(({ call }: { call: unknown }) => call)).toEqual([
-      { type: PRODUCT_PANEL, name: "createForm", parameters: {} },
-      { type: PRODUCT_PROJECTION, name: "createForm", parameters: {} },
       { type: PRODUCT_PANEL, name: "grantRows", parameters: facts("PANEL", panel.id) },
       { type: PRODUCT_PROJECTION, name: "grantRows", parameters: facts("PROJECTION", projection.id) },
       { type: PRODUCT_PANEL, name: "usedByRows", parameters: { primaryKey: panel.id } },
       ...Array.from({ length: 2 }, () => ({ type: PRODUCT_PANEL, name: "referenceGraph", parameters: { primaryKey: panel.id } })),
       { type: PRODUCT_PANEL, name: "record", parameters: { ...facts("PANEL", panel.id), details: true } },
       { type: PRODUCT_PROJECTION, name: "record", parameters: { ...facts("PROJECTION", projection.id), details: true } },
-      { type: PRODUCT_PANEL, name: "createForm", parameters: {} },
       { type: PRODUCT_PANEL, name: "grants", parameters: facts("PANEL", panel.id) },
       { type: PRODUCT_PROJECTION, name: "grants", parameters: facts("PROJECTION", projection.id) },
       { type: PRODUCT_PROJECTION, name: "grantRows", parameters: facts("PROJECTION", projection.id) },
@@ -3578,8 +3568,8 @@ it("describes catalogue panel deletion from admitted management ranges without d
     const results = await runPreparedDataReads(credentials, prepared);
     expect(results).toMatchObject([
       { status: "ready", value: { delete: { handlerRef: "productPanels.delete" } } },
-      { status: "ready", value: { delete: { unavailable: { reason: en["panels.productCatalog.application.readOnly"] } } } },
-      { status: "ready", value: { delete: { unavailable: { reason: en["panels.productCatalog.application.availabilityUnavailable"] } } } },
+      { status: "ready", value: { delete: { unavailable: { reason: applicationOperationText("en", "panels.productCatalog.application.readOnly") } } } },
+      { status: "ready", value: { delete: { unavailable: { reason: applicationOperationText("en", "panels.productCatalog.application.availabilityUnavailable") } } } },
       { status: "forbidden", reason: "Placement denied" },
     ]);
     expect(results[0]).not.toHaveProperty("value.delete.unavailable");
@@ -3624,8 +3614,8 @@ it("describes application deletion with catalogue maintenance and masked lookup 
   const results = await runPreparedDataReads(credentials, prepared);
   expect(results).toMatchObject([
     { status: "ready", value: { deleteApp: { handlerRef: "applications.delete" } } },
-    { status: "ready", value: { deleteApp: { unavailable: { reason: en["panels.productCatalog.application.readOnly"] } } } },
-    { status: "ready", value: { deleteApp: { unavailable: { reason: en["panels.productCatalog.application.availabilityUnavailable"] } } } },
+    { status: "ready", value: { deleteApp: { unavailable: { reason: applicationOperationText("en", "panels.productCatalog.application.readOnly") } } } },
+    { status: "ready", value: { deleteApp: { unavailable: { reason: applicationOperationText("en", "panels.productCatalog.application.availabilityUnavailable") } } } },
     { status: "forbidden", reason: "Placement denied" },
     { status: "error", message: "Catalogue failed" },
     { status: "error", code: "PANEL_READ_OWNER_RESPONSE_INVALID" },
@@ -4038,7 +4028,6 @@ it("presents admitted application forms with existing draft IDs and domain agent
   const checks = [
     { method: "form", primaryKey, params: { section: "identity", values: partial, changedField: "/names" } },
     { method: "form", primaryKey, params: { section: "entry", entryId: "__copy__", values: { id: "app-copy", entry: copyEntry } } },
-    { method: "createForm", params: {} },
     { method: "form", primaryKey, params: { section: "entries" } },
   ];
   const field = {
@@ -4077,7 +4066,6 @@ it("presents admitted application forms with existing draft IDs and domain agent
     return { viewer, results: [
       { status: "ready", payload: identity },
       { status: "ready", payload: draft("app-copy") },
-      { status: "ready", payload: draft("app-new") },
       { status: "forbidden", error: "Application access denied" },
     ] };
   });
@@ -4093,7 +4081,6 @@ it("presents admitted application forms with existing draft IDs and domain agent
         }] } }],
       },
     },
-    { status: "ready", value: { values: { id: "app-new" } } },
     { status: "forbidden", reason: "Application access denied" },
   ]);
   const calls = mocks.read.mock.lastCall![1].map(({ call }: { call: unknown }) => call);
@@ -4104,14 +4091,11 @@ it("presents admitted application forms with existing draft IDs and domain agent
     { type: APPLICATION, name: "form", parameters: {
       section: "create", target, values: { entry: copyEntry }, changedField: null, mergeCurrentValues: false,
     } },
-    { type: APPLICATION, name: "createForm", parameters: {
-      section: "create", target: { kind: "draft" }, changedField: null, mergeCurrentValues: false,
-    } },
     { type: APPLICATION, name: "form", parameters: {
       section: "entries", target, changedField: null, mergeCurrentValues: false,
     } },
   ]);
-  expect(mocks.agents.mock.calls).toEqual([[viewer.domainId], [viewer.domainId]]);
+  expect(mocks.agents.mock.calls).toEqual([[viewer.domainId]]);
   expect(fetch).not.toHaveBeenCalled();
 });
 

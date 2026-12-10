@@ -8,7 +8,7 @@ import type { DirectPanelManifest } from "@ontomato/contracts/panel-manifest";
 import type { DirectProjection } from "@ontomato/contracts/product-panels";
 import type { ProductPanelReadResponse } from "@ontomato/contracts/panel-host";
 import type { PanelFormDescription, PanelFormField, PanelFormValues } from "@ontomato/contracts/panel-projection";
-import { FUNCTION } from "@ontomato/contracts/platform-object-types";
+import { AGENT_DEFINITION } from "@ontomato/contracts/platform-object-types";
 import { USER } from "@ontomato/contracts/panel-client-requests";
 import { randomId } from "@ontomato/contracts/random-id";
 import { mountDirectPanel } from "@ontomato/panel-runtime/core/direct-mount";
@@ -38,7 +38,7 @@ const record = {
 
 const saveDescriptor = {
   kind: "form.save",
-  handlerRef: `${FUNCTION}.save`,
+  handlerRef: `${AGENT_DEFINITION}.save`,
   label: "Save",
   effect: "write",
   target: { source: "input", input: "app" },
@@ -63,15 +63,15 @@ function makeFormProjection(config: Record<string, RuntimeJsonValue> = {}, creat
     componentId: "@ontomato/sdk:ObjectForm",
     inputs: createOnly
       ? { values: { kind: "json" }, changedField: { kind: "scalar", type: "string" } }
-      : { app: { kind: "object", objectType: FUNCTION }, values: { kind: "json" }, changedField: { kind: "scalar", type: "string" } },
+      : { app: { kind: "object", objectType: AGENT_DEFINITION }, values: { kind: "json" }, changedField: { kind: "scalar", type: "string" } },
     outputs: {},
     config,
     data: createOnly
-      ? { createForm: { source: { type: { kind: "PlatformObjectType", id: FUNCTION } }, read: "createForm", params: { values: { input: "values" }, changedField: { input: "changedField" } } } }
+      ? { createForm: { source: { type: { kind: "PlatformObjectType", id: AGENT_DEFINITION } }, read: "createForm", params: { values: { input: "values" }, changedField: { input: "changedField" } } } }
       : { form: { source: { object: { input: "app" } }, read: "form", params: { values: { input: "values" }, changedField: { input: "changedField" } } } },
     operations: {
       save: {
-        operation: { kind: "PlatformOperation", id: `${FUNCTION}.save` },
+        operation: { kind: "PlatformOperation", id: `${AGENT_DEFINITION}.save` },
         ...(createOnly ? {} : { target: { input: "app" } }),
       },
     },
@@ -94,12 +94,12 @@ const modelPickerProjection: DirectProjection = {
 };
 
 const formManifest: DirectPanelManifest = {
-  state: { app: { type: { kind: "object", objectType: FUNCTION }, personal: false, deepLink: true, external: false } },
+  state: { app: { type: { kind: "object", objectType: AGENT_DEFINITION }, personal: false, deepLink: true, external: false } },
   members: { form: { target: { projectionId: "settings-form" }, inputs: { app: { state: "app" } } } },
 };
 
 const formWithPickerManifest: DirectPanelManifest = {
-  state: { app: { type: { kind: "object", objectType: FUNCTION }, personal: false, deepLink: true, external: false } },
+  state: { app: { type: { kind: "object", objectType: AGENT_DEFINITION }, personal: false, deepLink: true, external: false } },
   members: {
     form: { target: { projectionId: "settings-form" }, inputs: { app: { state: "app" } } },
     modelPicker: { target: { projectionId: "model-picker" } },
@@ -184,7 +184,7 @@ describe("ObjectForm settings parity", () => {
         pageKey: "settings",
         url: () => "/settings",
         label: () => "Settings",
-        initial: { app: { className: FUNCTION, primaryKey: "sys-1" } },
+        initial: { app: { className: AGENT_DEFINITION, primaryKey: "sys-1" } },
       }),
       messages: {},
       locale: ref("en"),
@@ -318,7 +318,7 @@ describe("ObjectForm settings parity", () => {
         pageKey: "settings",
         url: () => "/settings",
         label: () => "Settings",
-        initial: { app: { className: FUNCTION, primaryKey: "sys-1" } },
+        initial: { app: { className: AGENT_DEFINITION, primaryKey: "sys-1" } },
       }),
       messages: {},
       locale: ref("en"),
@@ -438,7 +438,7 @@ describe("ObjectForm settings parity", () => {
         pageKey: "settings",
         url: () => "/settings",
         label: () => "Settings",
-        initial: { app: { className: FUNCTION, primaryKey: "sys-1" } },
+        initial: { app: { className: AGENT_DEFINITION, primaryKey: "sys-1" } },
       }),
       messages: {},
       locale: ref("en"),
@@ -501,7 +501,7 @@ describe("ObjectForm settings parity", () => {
           pageKey: "settings",
           url: () => "/settings",
           label: () => "Settings",
-          initial: createOnly ? {} : { app: { className: FUNCTION, primaryKey: "sys-1" } },
+          initial: createOnly ? {} : { app: { className: AGENT_DEFINITION, primaryKey: "sys-1" } },
         }),
         messages: {},
         locale: ref("en"),
@@ -556,7 +556,7 @@ describe("ObjectForm settings parity", () => {
         pageKey: "settings",
         url: () => "/settings",
         label: () => "Settings",
-        initial: { app: { className: FUNCTION, primaryKey: "sys-1" } },
+        initial: { app: { className: AGENT_DEFINITION, primaryKey: "sys-1" } },
       }),
       messages: {},
       locale: ref("en"),

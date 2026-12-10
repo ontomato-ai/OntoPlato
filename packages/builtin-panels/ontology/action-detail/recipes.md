@@ -1,22 +1,22 @@
 # Action detail: how the work on this page is done
 
-This non-menu detail page at `/ontology/assets/actions/detail` inspects and edits one domain action (`platform:Action`):
-its definition form, the definition the owner derives from its explained code, its annotated code explanation, and
-deletion. The single-row page header carries the back link to `/ontology/assets/actions`, the action title/status
-(`header.record`), re-explain, sandbox trial, publish, delete, and the Save/Discard controls wired to `form`.
+This non-menu detail page at `/ontology/assets/actions/detail` inspects and edits one existing domain action
+(`platform:Action`): its definition form, the definition the owner derives from its explained code, its annotated code
+explanation, and deletion. The single-row page header carries the back link to `/ontology/assets/actions`, the action
+title/status (`header.record`), re-explain, sandbox trial, publish, delete, and the Save/Discard controls wired to
+`form`. There is no manual creation mode on this page.
 
 ## Seeing what is on the page
 
 - The selected action is in this message's page context: `selected` (`className`: `platform:Action`, `primaryKey`:
   action ID). "This action" means it.
 - The three tabs are controlled by `activeTab`: `"definition"`, `"derived"`, or `"code"`.
-  - **Definition**: `form.form` (existing action) or `form.createForm` (when `creating: true` with `selected: null`),
-    saved via `page_action` `form.save`.
+  - **Definition**: `form.form` (existing action), saved via `page_action` `form.save`.
   - **Derived definition**: `derivedSummary.record`, `derivedEffects.rows`, `derivedParameters.rows`, and
     `derivedConditions.rows`.
   - **Code explanation**: `explanation.content` (`annotatedExplanation`).
   The owner makes a system action read-only and a published action's code read-only; do not work around either.
-- The mounted projection reads on this page are `header.record`, `form.form` / `form.createForm`,
+- The mounted projection reads on this page are `header.record`, `form.form`,
   `trialSummary.record`, `derivedSummary.record`, `derivedEffects.rows`, `derivedParameters.rows`, `derivedConditions.rows`, and
   `explanation.content`. Use only these mounted reads.
 - Before editing or continuing the reader's edit, check `observe_display` and read `form.form` once; when it differs
@@ -46,7 +46,7 @@ deletion. The single-row page header carries the back link to `/ontology/assets/
    are frozen and enforced in live execution. Subsequent re-explanations on a published action only flag drift and never
    change the frozen write scope. Report the owner's reason if publication is blocked.
 
-## Form field paths (`form.form` / `form.createForm`)
+## Form field paths (`form.form`)
 
 The live `form` exposes these field paths for `fill_form`:
 
@@ -71,16 +71,8 @@ Do **not** pass a whole `/function` object as one field, and do **not** pass `ex
 4. Leave saving to the reader, or invoke `page_action` `form.save` when the reader explicitly asks to save (default
    sessions ask for confirmation in chat first; full-auto saves directly).
 
-Saving a new action creates a pending draft. Editing an existing action preserves its status. Follow the save, trial and publish workflow above for the saved action.
+Editing an existing action preserves its status. Follow the save, trial and publish workflow above for the saved action.
 The owner refuses changes to a published action's files at `/function/files`.
-
-## Creating an action via agent
-
-1. Write the action.
-2. Open create mode on this page via `present` with `{ state: { selected: null, creating: true, activeTab: "definition" } }`.
-3. Read `form.createForm` once for defaults, then call `fill_form` on `form` with the authored fields.
-4. Let the reader review and save in the header, or invoke `page_action` `form.save` when requested. On save, the page
-   switches to edit mode on the newly created action.
 
 ## Deleting
 
