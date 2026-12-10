@@ -37,6 +37,7 @@ import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
 import io.ontomato.dataengine.util.SpringBeanUtil;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -109,10 +110,26 @@ class MetricViewPanelEndpointTest {
     assertEquals("Revenue", data.getString("name"));
     assertEquals("Weekly revenue", data.getString("description"));
     assertEquals("f1", data.getJSONObject("function").getString("id"));
+  }
 
-    var refused = perform(MetricViewPanelOperations.SAVE_PATH, """
-        {"target":{"kind":"draft"},"input":{"values":{"id":"m1"}}}""", 400);
-    assertEquals("TARGET_ID_MISMATCH", refused.getString("code"));
+  @Test
+  void panelSaveLocalizesIdErrorsForTheRequest() throws Exception {
+    String draft = """
+        {"target":{"kind":"draft"},"input":{"values":{"id":"m1"}}}""";
+    String selected = """
+        {"target":{"kind":"object","objectType":"platform:MetricView","primaryKey":"m1"},
+         "input":{"values":{"id":"m2"}}}""";
+    assertIdError(draft, Locale.ENGLISH, "A new object cannot carry an id");
+    assertIdError(draft, Locale.SIMPLIFIED_CHINESE, "新建对象不能包含 ID");
+    assertIdError(selected, Locale.ENGLISH, "The values name another object");
+    assertIdError(selected, Locale.SIMPLIFIED_CHINESE, "提交值中的 ID 指向另一个对象");
+    verifyNoInteractions(metricViewService);
+  }
+
+  private void assertIdError(String body, Locale locale, String message) throws Exception {
+    var response = perform(MetricViewPanelOperations.SAVE_PATH, body, 400, locale);
+    assertEquals("TARGET_ID_MISMATCH", response.getString("code"));
+    assertEquals(message, response.getString("message"));
   }
 
   @Test
@@ -460,6 +477,17 @@ class MetricViewPanelEndpointTest {
     assertEquals("/bindings", errors.getJSONObject(0).getString("field"));
     assertEquals("invalid_object", errors.getJSONObject(0).getString("code"));
     assertEquals("Binding 'First': Missing parameter: amount", errors.getJSONObject(0).getString("message"));
+
+    String reason = "绑定“首项”缺少参数 amount";
+    when(metricViewService.save(any(), argThat(lang -> Locale.SIMPLIFIED_CHINESE.equals(Locale.forLanguageTag(lang)))))
+        .thenThrow(new OwnerFieldRefusal(
+        "METRIC_VIEW_BINDING_INVALID", "/bindings", "invalid_object", reason));
+    var panel = perform(MetricViewPanelOperations.SAVE_PATH, """
+        {"target":{"kind":"draft"},"input":{"values":{"name":"Revenue",
+         "function":{"name":"calc","operation":"OPERATION_READ"}}}}""", 200, Locale.SIMPLIFIED_CHINESE);
+    assertEquals("METRIC_VIEW_BINDING_INVALID", panel.getString("code"));
+    assertEquals(reason, panel.getString("message"));
+    assertEquals(reason, panel.getJSONArray("errors").getJSONObject(0).getString("message"));
   }
 
 
@@ -582,10 +610,14 @@ class MetricViewPanelEndpointTest {
   }
 
   private JSONObject perform(String path, String body, int expectedStatus) throws Exception {
+    return perform(path, body, expectedStatus, Locale.ENGLISH);
+  }
+
+  private JSONObject perform(String path, String body, int expectedStatus, Locale locale) throws Exception {
     var mvc = MockMvcBuilders.standaloneSetup(controller)
         .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
     var response = mvc.perform(post(path)
-            .header("Accept-Language", "en")
+            .locale(locale)
             .contentType(MediaType.APPLICATION_JSON)
             .content(body))
         .andExpect(status().is(expectedStatus)).andReturn().getResponse();

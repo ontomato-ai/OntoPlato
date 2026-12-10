@@ -234,7 +234,7 @@ public class MetricViewController {
 		if (values.containsKey("id") && (id == null || !id.equals(values.get("id")))) {
 			String key = id == null ? "draftIdPresent" : "targetIdMismatch";
 			return ResponseEntity.badRequest().body(JSONObject.of("success", false, "code", "TARGET_ID_MISMATCH",
-					"message", MetricViewPanelOperations.text(lang, MetricViewPanelOperations.COPY + key)));
+					"message", MetricViewPanelOperations.text(LocaleContextHolder.getLocale(), MetricViewPanelOperations.COPY + key)));
 		}
 		if (id != null) values.put("id", id);
 		for (String field : List.of("submittedFields", "publicationAccess", "explanationRef")) {

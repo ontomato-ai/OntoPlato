@@ -133,7 +133,7 @@ public final class MetricViewPanelOperations {
         int bindings = metrics.stream().mapToInt(metric -> metric.getBindings().size()).sum();
         var objects = metrics.stream().map(metric ->
                 of("target", of("objectType", TYPE, "primaryKey", metric.getId()), "label", metric.getName())).toList();
-        return of("summary", text(lang, IMPACT_KEY).replace("{bindings}", Integer.toString(bindings)),
+        return of("summary", text(Locale.forLanguageTag(lang), IMPACT_KEY).replace("{bindings}", Integer.toString(bindings)),
                 "objects", objects, "total", objects.size());
     }
 
@@ -177,8 +177,7 @@ public final class MetricViewPanelOperations {
         return input;
     }
 
-    static String text(String lang, String key) {
-        var locale = Locale.forLanguageTag(lang);
+    static String text(Locale locale, String key) {
         if ("zh".equals(locale.getLanguage())) {
             locale = "Hant".equals(locale.getScript()) || List.of("TW", "HK", "MO").contains(locale.getCountry())
                     ? Locale.TAIWAN : Locale.SIMPLIFIED_CHINESE;
