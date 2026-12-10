@@ -1,6 +1,7 @@
 import type { AppExecutionContext } from "@ontomato/contracts/execution-context";
 import {EXECUTION_CONTEXT_HEADER,previewExecutionContextHeader} from '@ontomato/contracts/execution-context';
-import { watch,h,type App } from "vue";
+import { defineComponent,ref,watch,h,type App } from "vue";
+import { ElCheckbox } from "element-plus";
 import { confirmDanger } from "@ontomato/platform-shell";
 import { workbenchI18n } from "@ontomato/workbench-ui/i18n";
 import { APPLICATION } from "@ontomato/contracts/platform-object-types";
@@ -106,11 +107,14 @@ export async function confirmPanelIntent(
   if(!read.ok)throw new Error(intent.error?.message??'Operation request unavailable');
   const {operationId,label,confirmation}=panelHumanOperationPreparationSchema.parse(intent);
   admit?.(operationId);
-  if(!options?.skipDialog&&confirmation.kind!=='none'&&!await askPerson(label,confirmation,options?.appendTo))return {decision:'cancel'};
+  // A skipped dialog leaves the owner's option at its starting value.
+  const option=confirmation.kind==='impact'?confirmation.impact.option:undefined;
+  const choice={option:option?.checked};
+  if(!options?.skipDialog&&confirmation.kind!=='none'&&!await askPerson(label,confirmation,choice,options?.appendTo))return {decision:'cancel'};
   options?.onConfirmed?.();
   if (options?.beforeDispatch) await options.beforeDispatch();
   const sent=await nodeApiRequest(`/api/panel-operations/intents/${encodeURIComponent(intentId)}/dispatch`,{
-    method:'POST', headers, body:JSON.stringify(candidate ? {source:scope} : {}),
+    method:'POST', headers, body:JSON.stringify({...(candidate&&{source:scope}),...(option&&{option:choice.option})}),
   });
   const answer=await sent.json();
   if(!sent.ok)throw new Error(answer.error?.message??'Operation request failed');
@@ -127,8 +131,11 @@ export async function confirmPanelIntent(
   return {decision:'confirm',response};
 }
 
-/** The platform's dialog naming what an operation acts on and what its owner said goes with it; true when confirmed. */
-function askPerson(label:string,confirmation:Exclude<PanelHumanOperationConfirmation,{kind:'none'}>,appendTo?:HTMLElement){
+/**
+ * The platform's dialog naming what an operation acts on and what its owner said goes with it; true when confirmed. The
+ * owner's one option is a checkbox whose state the dialog writes into `answer`.
+ */
+function askPerson(label:string,confirmation:Exclude<PanelHumanOperationConfirmation,{kind:'none'}>,answer:{option?:boolean},appendTo?:HTMLElement){
   const {t,locale}=workbenchI18n().global;
   // The owner's names are text: each is rendered as a text node, never as markup.
   const names=({objects,total}:Pick<PanelOperationImpact,'objects'|'total'>)=>[
@@ -139,7 +146,9 @@ function askPerson(label:string,confirmation:Exclude<PanelHumanOperationConfirma
   // Staged files are named first, by name and size, so the reader sees what the call hands its owner.
   const files=confirmation.kind==='impact'&&confirmation.uploads?.length
     ?confirmation.uploads.map(upload=>h('p',t('platform.confirmUploadFile',{name:upload.name,size:panelUploadSize(upload.size,locale.value)}))):[];
-  const message=h('div',confirmation.kind==='impact'?[...files,...impact(confirmation.impact)]
+  const option=confirmation.kind==='impact'&&confirmation.impact.option;
+  const checkbox=option?[h(ConfirmationOption,{label:option.label,checked:option.checked,onChange:(checked:boolean)=>{answer.option=checked;}})]:[];
+  const message=h('div',confirmation.kind==='impact'?[...files,...impact(confirmation.impact),...checkbox]
     :[...names(confirmation.targets),...(confirmation.skippedSummary?[h('p',confirmation.skippedSummary)]:[]),...(confirmation.impact?impact(confirmation.impact):[])]);
   return confirmDanger(message,label,{
     confirmButtonText:label,
@@ -147,6 +156,18 @@ function askPerson(label:string,confirmation:Exclude<PanelHumanOperationConfirma
     ...(appendTo?.isConnected?{appendTo}:{}),
   });
 }
+/** The owner's option in the confirmation dialog: a checkbox reporting each change. */
+const ConfirmationOption=defineComponent({
+  props:{label:{type:String,required:true},checked:{type:Boolean,required:true}},
+  emits:{change:(checked:boolean)=>typeof checked==='boolean'},
+  setup(props,{emit}){
+    const checked=ref(props.checked);
+    return ()=>h(ElCheckbox,{
+      modelValue:checked.value,
+      'onUpdate:modelValue':(value:string|number|boolean)=>{checked.value=value===true;emit('change',checked.value);},
+    },()=>props.label);
+  },
+});
 function executionContext(source: object) {
   const context=executionBindings.get(source);
   if(!context) throw Object.assign(new Error("Frame execution context is not registered"),{code:"APP_HOST_FRAME_UNREGISTERED"});

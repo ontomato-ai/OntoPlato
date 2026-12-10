@@ -106,6 +106,11 @@ from the previous control's bottom to the next label's top, including multiline 
 reserve a single-line control's baseline height. Mixed logic forms use a container gap with zero field margins so
 conditional alerts, JSON textareas, parameter groups and descriptions follow the same rhythm.
 
+A field error wraps within the field's width and pushes later fields down, however long it is; it never overlaps the
+next field's label. Its first line sits in the field's bottom margin, so a one-line error moves nothing; a field nested
+in an array card, inline row or table cell has no margin to spare, so its error takes room from the first line.
+`components.css` owns this for every Element Plus form item; forms do not position errors themselves.
+
 | Radius | Reference | Usage |
 |---|---:|---|
 | xs | 4px | Tags, inline code |

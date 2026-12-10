@@ -53,7 +53,8 @@ export interface PanelImpactInspector {
   /**
    * What the calls affect, or null when this call needs no confirmation. A declared file input arrives as the staged
    * `PanelUploadedFile`. For a single call, `basis` names the owner facts the confirmation shows; the intent keeps it and
-   * `execute` receives it back, so the owner can compare them with the facts at execution time.
+   * `execute` receives it back, so the owner can compare them with the facts at execution time. A single call's `option`
+   * is answered by the person confirming, and `execute` receives the answer after the basis.
    */
   inspect(host: PanelOperationHost, calls: readonly PanelOperationCall[]): Promise<PanelOwnerImpact | null>;
 }
@@ -183,13 +184,13 @@ type TargetTypeConstraint =
   | { targetType?: undefined; targetTypes: PanelOperationTargetTypes };
 type TargetedExecution = TargetTypeConstraint & {
   targetSchema: z.ZodType<PanelOperationTarget>;
-  execute(host: PanelOperationHost, target: PanelOperationTarget, input: Record<string, unknown>, intentId: string, basis?: RuntimeJsonValue): Promise<SinglePanelOperationOutcome>;
+  execute(host: PanelOperationHost, target: PanelOperationTarget, input: Record<string, unknown>, intentId: string, basis?: RuntimeJsonValue, option?: boolean): Promise<SinglePanelOperationOutcome>;
 };
 /** A declared upload input holds the staged `PanelUploadedFile`, which is discarded once the call succeeds. */
 interface UntargetedExecution {
   targetType?: string;
   targetSchema: z.ZodType<null>;
-  execute(host: PanelOperationHost, target: null, input: Record<string, unknown>, intentId: string, basis?: RuntimeJsonValue): Promise<SinglePanelOperationOutcome>;
+  execute(host: PanelOperationHost, target: null, input: Record<string, unknown>, intentId: string, basis?: RuntimeJsonValue, option?: boolean): Promise<SinglePanelOperationOutcome>;
 }
 export type PanelWriteServerOperation = ServerOperation & (
   TargetedExecution & {

@@ -268,6 +268,23 @@ html:root :is(.el-dialog__headerbtn, .el-message-box__headerbtn, .el-drawer__clo
   margin-bottom: var(--spacing-lg);
 }
 
+/* A field error stays in the layout so a long one wraps within the field and pushes the next field down instead of
+   overlapping its label. A field's first error line still sits in the field's bottom margin, exactly where Element Plus
+   draws its absolutely positioned single-line error, so a one-line error moves nothing: the -0.2em top margin puts the
+   first line where line-height 1 put it, and the bottom margin cancels the box's first line. A nested field (array card,
+   inline row, table cell) has no bottom margin to spare, so every line of its error takes room. */
+.el-form-item__error:not(.el-form-item__error--inline) {
+  position: static;
+  width: 100%;
+  margin: -0.2em 0 calc(-2px - 1.2em);
+  padding-top: 2px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.el-form-item .el-form-item .el-form-item__error:not(.el-form-item__error--inline) {
+  margin-bottom: 0;
+}
+
 .el-form-item__content,
 .el-dialog__header,
 .el-drawer__header {

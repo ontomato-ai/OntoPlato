@@ -185,10 +185,10 @@ beforeAll(async () => {
     expect(req.header("X-Ontomato-Query-Service-Token")).toBe("fixture-service");
     expect(req.query.domainId).toBe("test-domain");
     const id = String(req.query.panelId);
-    const data = trialApplications.has(id) ? [{
+    const entries = trialApplications.has(id) ? [{
       applicationId: id, names: { en: "Trial application" }, useId: "trial", path: `/applications/${id}/trial`,
     }] : [];
-    res.json({ success: true, data });
+    res.json({ success: true, data: { entries, frames: [] } });
   });
   app.delete("/platform/applications/:id", (req, res) => {
     expect(req.get("tk")).toBe("author");

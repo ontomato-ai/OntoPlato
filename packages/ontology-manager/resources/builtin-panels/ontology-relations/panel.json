@@ -107,6 +107,84 @@
         "col.to": "目标对象",
         "col.desc": "说明",
         "col.emptyDash": "-"
+      },
+      "zh-TW": {
+        "panel.name": "關係類型",
+        "panel.description": "定義物件類型之間的關係及其關聯端點",
+        "rel.create": "新建關係類型",
+        "rel.search": "篩選關係類型",
+        "rel.count": "{count} 項",
+        "list.empty": "未找到關係類型",
+        "col.relation": "關係類型",
+        "col.from": "來源物件",
+        "col.to": "目標物件",
+        "col.desc": "說明",
+        "col.emptyDash": "-"
+      },
+      "ja": {
+        "panel.name": "関係タイプ",
+        "panel.description": "オブジェクトタイプ間の関係とその接続端点を定義します",
+        "rel.create": "新規関係タイプ",
+        "rel.search": "関係タイプを絞り込み",
+        "rel.count": "{count} 件",
+        "list.empty": "関係タイプが見つかりません",
+        "col.relation": "関係タイプ",
+        "col.from": "ソースオブジェクト",
+        "col.to": "ターゲットオブジェクト",
+        "col.desc": "説明",
+        "col.emptyDash": "-"
+      },
+      "ar": {
+        "panel.name": "أنواع العلاقات",
+        "panel.description": "تعريف العلاقات بين أنواع الكائنات وأطرافها المتصلة",
+        "rel.create": "نوع علاقة جديد",
+        "rel.search": "تصفية أنواع العلاقات",
+        "rel.count": "{count} عنصر",
+        "list.empty": "لم يتم العثور على أنواع علاقات",
+        "col.relation": "نوع العلاقة",
+        "col.from": "الكائن المصدر",
+        "col.to": "الكائن المستهدف",
+        "col.desc": "الوصف",
+        "col.emptyDash": "-"
+      },
+      "fr": {
+        "panel.name": "Types de relations",
+        "panel.description": "Définir les relations entre types d'objets et leurs extrémités connectées",
+        "rel.create": "Nouveau type de relation",
+        "rel.search": "Filtrer les types de relations",
+        "rel.count": "{count} éléments",
+        "list.empty": "Aucun type de relation trouvé",
+        "col.relation": "Type de relation",
+        "col.from": "Objet source",
+        "col.to": "Objet cible",
+        "col.desc": "Description",
+        "col.emptyDash": "-"
+      },
+      "de": {
+        "panel.name": "Beziehungstypen",
+        "panel.description": "Beziehungen zwischen Objekttypen und ihre verbundenen Endpunkte definieren",
+        "rel.create": "Neuer Beziehungstyp",
+        "rel.search": "Beziehungstypen filtern",
+        "rel.count": "{count} Elemente",
+        "list.empty": "Keine Beziehungstypen gefunden",
+        "col.relation": "Beziehungstyp",
+        "col.from": "Quellobjekt",
+        "col.to": "Zielobjekt",
+        "col.desc": "Beschreibung",
+        "col.emptyDash": "-"
+      },
+      "it": {
+        "panel.name": "Tipi di relazione",
+        "panel.description": "Definisci le relazioni tra tipi di oggetto e i relativi estremi collegati",
+        "rel.create": "Nuovo tipo di relazione",
+        "rel.search": "Filtra tipi di relazione",
+        "rel.count": "{count} elementi",
+        "list.empty": "Nessun tipo di relazione trovato",
+        "col.relation": "Tipo di relazione",
+        "col.from": "Oggetto di origine",
+        "col.to": "Oggetto di destinazione",
+        "col.desc": "Descrizione",
+        "col.emptyDash": "-"
       }
     }
   }

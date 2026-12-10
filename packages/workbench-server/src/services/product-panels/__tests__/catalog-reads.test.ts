@@ -45,7 +45,10 @@ vi.mock("../../product-governance/authorization", async original => ({
   },
   retireObject: mocks.retire,
 }));
-vi.mock("../used-by", () => ({ panelUsers: mocks.panelUsers, panelsUsingProjection: mocks.panelsUsingProjection }));
+vi.mock("../used-by", async importOriginal => ({
+  ...await importOriginal<typeof import("../used-by")>(),
+  panelUsers: mocks.panelUsers, panelsUsingProjection: mocks.panelsUsingProjection,
+}));
 vi.mock("../../platform-home/store", () => ({
   platformHomeStore: { homePanelId: mocks.homePanelId },
 }));
@@ -126,7 +129,7 @@ beforeEach(() => {
     });
   });
   mocks.retire.mockReset();
-  mocks.panelUsers.mockReset().mockResolvedValue({ panels: [], applicationEntries: [], classNames: [], hiddenCount: 0 });
+  mocks.panelUsers.mockReset().mockResolvedValue({ panels: [], applicationEntries: [], applicationFrames: [], classNames: [], hiddenCount: 0 });
   mocks.panelsUsingProjection.mockReset().mockResolvedValue({ panels: [], hiddenCount: 0 });
   mocks.homePanelId.mockReset().mockResolvedValue(null);
   mocks.readHomePanel.mockReset().mockResolvedValue(null);
@@ -384,6 +387,7 @@ it("builds local referenceGraph payloads for panels and projections (PN-03, PJ-0
   mocks.panelUsers.mockResolvedValueOnce({
     panels: [{ id: "parent-panel", name: "Parent dashboard" }],
     applicationEntries: [{ applicationId: "app-ops", applicationName: "Operations", entryId: "main", path: "/operations" }],
+    applicationFrames: [{ applicationId: "app-framed", applicationName: "Framed" }],
     classNames: ["Order"],
     hiddenCount: 0,
   });
@@ -393,11 +397,13 @@ it("builds local referenceGraph payloads for panels and projections (PN-03, PJ-0
     "asset:healthy-panel",
     "asset:parent-panel",
     "asset:app-ops",
+    "asset:app-framed",
     "object-type:Order",
   ]));
   expect(panelGraph.edges).toEqual(expect.arrayContaining([
     expect.objectContaining({ source: "asset:parent-panel", target: "asset:healthy-panel" }),
     expect.objectContaining({ source: "asset:app-ops", target: "asset:healthy-panel" }),
+    expect.objectContaining({ source: "asset:app-framed", target: "asset:healthy-panel", relation: "navigates" }),
   ]));
 
   const projAdapter = createProductProjectionReadAdapter(owner, credentials);

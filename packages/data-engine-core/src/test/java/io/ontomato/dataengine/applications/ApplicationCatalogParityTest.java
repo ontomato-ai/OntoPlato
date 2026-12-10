@@ -62,13 +62,21 @@ class ApplicationCatalogParityTest {
         local.put("panelUses", List.of(use, other));
         var foreign = domainApp("foreign", "domain-b", "bob", "Foreign");
         foreign.put("panelUses", List.of(use));
+        var framed = domainApp("framed", "domain-a", "alice", "Framed");
+        framed.put("entry", JSONObject.of("path", "/applications/framed", "renderer", "panels"));
+        framed.put("panelSettings", JSONObject.of("framePanelId", "target"));
+        var foreignFramed = domainApp("foreign-framed", "domain-b", "bob", "Foreign framed");
+        foreignFramed.put("entry", JSONObject.of("path", "/applications/foreign-framed", "renderer", "panels"));
+        foreignFramed.put("panelSettings", JSONObject.of("framePanelId", "target"));
         var catalog = spy(new ApplicationCatalog(mock(JdbcTemplate.class), mock(TransactionTemplate.class), mock(ApplicationAccess.class),
             "{}", mock(PanelResources.class), mock(MemberPrincipalDirectory.class), EntryAuthorizationFixture.allowEntries()));
-        doReturn(List.of(local, foreign)).when(catalog).all();
+        doReturn(List.of(local, foreign, framed, foreignFramed)).when(catalog).all();
         var controller = new ApplicationController(catalog, null, null);
         var subject = new SubjectContext(new VerifiedIdentity("domain-a", "alice", CredentialLimit.UNRESTRICTED),
                 new RoleResolution(Set.of(), Set.of(), List.of(), Set.of(), Map.of(), false), Map.of(), Set.of(), Set.of());
-        var expected = List.of(new ApplicationCatalog.PanelUseLocation("local", Map.of("en", "Local"), "one", "/applications/local/one"));
+        var expected = new ApplicationCatalog.PanelUsers(
+            List.of(new ApplicationCatalog.PanelUseLocation("local", Map.of("en", "Local"), "one", "/applications/local/one")),
+            List.of(new ApplicationCatalog.PanelFrameUse("framed", Map.of("en", "Framed"))));
         for (var registration : List.of(controller.productPanelUsedByRows(), controller.productPanelReferenceGraph())) {
             assertEquals(expected, registration.handler().read(subject, Map.of("primaryKey", "target", "domainId", "domain-b")));
         }

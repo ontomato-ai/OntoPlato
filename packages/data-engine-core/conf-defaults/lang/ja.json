@@ -965,15 +965,15 @@
   },
   {
     "key": "AuditLog.relationship.add",
-    "value": "リレーションタイプを追加"
+    "value": "関係タイプを追加"
   },
   {
     "key": "AuditLog.relationship.del",
-    "value": "リレーションタイプを削除"
+    "value": "関係タイプを削除"
   },
   {
     "key": "AuditLog.relationship.upd",
-    "value": "リレーションタイプを変更"
+    "value": "関係タイプを変更"
   },
   {
     "key": "AuditLog.class.add",

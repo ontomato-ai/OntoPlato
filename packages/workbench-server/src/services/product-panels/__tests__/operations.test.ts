@@ -445,6 +445,65 @@ it("keeps an owner's confirmation basis in the intent, off the preparation, and 
   expect(handler.execute).toHaveBeenCalledWith(expect.anything(), request.call.target, request.call.input, prepared.intentId, basis);
 });
 
+function optionOwner(option?: { label: string; checked: boolean }) {
+  const basis = { products: [] };
+  const handler = {
+    handlerRef: "test.perform", labelKey: "test.perform", kind: "action" as const,
+    binding: { kind: "PlatformOperation" as const, id: "test.perform" }, effect: "write" as const, batch: false as const,
+    targetInput: "task", targetType: "test:Thing",
+    targetSchema: z.object({ kind: z.literal("object"), objectType: z.literal("test:Thing"), primaryKey: z.string() }),
+    inputSchema: z.object({ value: z.number() }), resultSchema: z.object({ done: z.boolean() }),
+    targetLabel: vi.fn(async () => "Thing"),
+    inspectImpact: { handlerRef: "test.perform.impact", inspect: vi.fn(async () => ({
+      summary: "Deletes the thing", total: 1, objects: [], ...(option && { option }), basis,
+    })) },
+    execute: vi.fn(async () => ({ kind: "success" as const, data: { done: true } })),
+  };
+  mockRegisteredOperation(handler);
+  return { handler, basis };
+}
+
+async function optionRequest(handler: { binding: { kind: "PlatformOperation"; id: string }; targetType: string }) {
+  const panel = await mocks.panel(); panel.manifest.state.task.type.objectType = "test:Thing";
+  mocks.projection.mockResolvedValue({ id: "run", name: "Perform", componentId: "run", binding: handler.binding,
+    inputs: { task: { kind: "object", objectType: handler.targetType } } });
+  const { intentId: _unused, ...request } = { ...action(), operationId: "run.perform",
+    call: { target: { kind: "object" as const, objectType: handler.targetType, primaryKey: "opaque-key" }, input: { value: 7 } } };
+  return request;
+}
+
+it("hands the person's answer to the owner's option to execute, or the option's starting value when none is given", async () => {
+  const option = { label: "Also delete these panels and projections", checked: true };
+  const { handler, basis } = optionOwner(option);
+  const request = await optionRequest(handler);
+  const unchecked = await prepareHumanPanelOperation(owner, credentials, request);
+  expect(unchecked.confirmation).toEqual({ kind: "impact", impact: { summary: "Deletes the thing", total: 1, objects: [], option } });
+  await dispatchHumanPanelOperation(owner, credentials, unchecked.intentId, undefined, false);
+  expect(handler.execute).toHaveBeenLastCalledWith(expect.anything(), request.call.target, request.call.input, unchecked.intentId, basis, false);
+
+  const unanswered = await prepareHumanPanelOperation(owner, credentials, request);
+  await dispatchHumanPanelOperation(owner, credentials, unanswered.intentId);
+  expect(handler.execute).toHaveBeenLastCalledWith(expect.anything(), request.call.target, request.call.input, unanswered.intentId, basis, true);
+});
+
+it("asks a conversation's confirmation question with the option's starting value and runs with it", async () => {
+  const { handler, basis } = optionOwner({ label: "Also delete these panels and projections", checked: true });
+  const request = await optionRequest(handler);
+  const prepared = await prepareLiveAction({ ...request, intentId: uuid(61) });
+  const question = mocks.request.mock.calls.find(([path]) => path === "/v1/channel/user-questions")?.[2] as { message: string };
+  expect(question.message).toContain("Checked: Also delete these panels and projections");
+  await dispatchHumanPanelOperation(owner, credentials, prepared.intentId);
+  expect(handler.execute).toHaveBeenLastCalledWith(expect.anything(), request.call.target, request.call.input, prepared.intentId, basis, true);
+});
+
+it("refuses an answer to a confirmation that offers no option, before anything runs", async () => {
+  const { handler } = optionOwner();
+  const prepared = await prepareHumanPanelOperation(owner, credentials, await optionRequest(handler));
+  await expect(dispatchHumanPanelOperation(owner, credentials, prepared.intentId, undefined, false))
+    .rejects.toMatchObject({ status: 400, code: "INVALID_REQUEST" });
+  expect(handler.execute).not.toHaveBeenCalled();
+});
+
 it("freezes the owner write description with a named target and a result schema", async () => {
   const input = action();
   const { intentId } = await prepareLiveAction(input);
