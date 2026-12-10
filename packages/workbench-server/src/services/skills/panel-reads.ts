@@ -13,7 +13,7 @@ import type { AssistantCredentials } from "../../platform/agent-runtime/runtime"
 import { assistantSkillCatalog } from "../assistant/skills";
 import type { ProductOwner } from "../product-governance/service-authentication";
 import { skillManager } from "./skill-manager";
-import { skillDeleteRefusal } from "./panel-operations";
+import { skillDeleteRefusal } from "./panel-operation-owner";
 import { type SkillView } from "./view";
 
 /*
