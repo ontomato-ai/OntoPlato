@@ -214,7 +214,8 @@ public class PermissionAttributeSources {
         }
         textFieldProblem("/matchField", source.matchField(), type, copy).ifPresent(problems::add);
         textFieldProblem("/valueField", source.valueField(), type, copy).ifPresent(problems::add);
-        if (!UNIQUE_ACCOUNT_FIELDS.contains(trimmed(source.accountField()))) {
+        String accountField = trimmed(source.accountField());
+        if (accountField == null || !UNIQUE_ACCOUNT_FIELDS.contains(accountField)) {
             problems.add(FormFields.error("/accountField", "invalid_option", copy.get("attribute.error.accountField")));
         }
         if (!MATCH_MODES.contains(match(source))) {

@@ -155,6 +155,7 @@ class DerivedUserAttributeTest {
         invalid.put(new PermissionAttributeSource("empNo", "Employee", "missing", "loginCode", "empNo", "exact"), "/matchField:invalid_option");
         invalid.put(new PermissionAttributeSource("empNo", "Employee", "wecom", "loginCode", "age", "exact"), "/valueField:invalid_option");
         invalid.put(new PermissionAttributeSource("empNo", "Employee", "wecom", "loginPasswd", "empNo", "exact"), "/accountField:invalid_option");
+        invalid.put(new PermissionAttributeSource("empNo", "Employee", "wecom", null, "empNo", "exact"), "/accountField:invalid_option");
         // A display name or contact field can be shared, which would hand one person's values to another.
         invalid.put(new PermissionAttributeSource("empNo", "Employee", "wecom", "userName", "empNo", "exact"), "/accountField:invalid_option");
         invalid.put(new PermissionAttributeSource("empNo", "Employee", "wecom", "email", "empNo", "exact"), "/accountField:invalid_option");
@@ -240,6 +241,13 @@ class DerivedUserAttributeTest {
         assertEquals(List.of("exact", "ignoreCase"), optionValues(fields, "/match"));
         assertEquals("loginCode", form.getJSONObject("values").getString("accountField"));
         assertEquals(false, field(fields, "/attrName").getBoolean("readOnly"));
+
+        // A new attribute saves the defaults the form showed for the fields nobody touched.
+        panel.save("A", "admin", com.alibaba.fastjson2.JSONObject.of("attrName", "dept", "className", "Employee",
+                "matchField", "wecom", "valueField", "empNo",
+                "submittedFields", List.of("/attrName", "/className", "/matchField", "/valueField")), EN);
+        assertEquals(new PermissionAttributeSource("dept", "Employee", "wecom", "loginCode", "empNo", "exact"),
+                w.attributeSources.get("dept", "A", EN));
 
         // Editing: the name is the primary key and stays as it is, whatever the values carry.
         var edit = panel.form("A", "admin", "empNo", null, EN);
