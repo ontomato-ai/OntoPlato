@@ -8,7 +8,7 @@ import {
   platformAuth,
   replaceDocument,
   setApiKey,
-} from "../features/auth";
+} from "@ontomato/platform-core/auth";
 
 /** 目标路由在工作台中的完整同源地址（含部署根与 hash），作为登录回跳。 */
 function workbenchAddress(to: Pick<RouteLocationNormalized, "fullPath">): string {
@@ -19,7 +19,7 @@ function workbenchAddress(to: Pick<RouteLocationNormalized, "fullPath">): string
  * 工作台导航守卫（原 router/index.ts 的 beforeEach）：
  * - 需要登录的页面在无凭据时整页去统一登录页（管理器 #/login），带目标地址回跳；
  * - superAdmin 没有域，不使用工作台，整页去管理器超管页；
- * - 要权限的页面（运维诊断）按权限进入，没有权限直接回个人工作台：个人工作台所有域成员都能进，不会再被拦（不经平台根，
+ * - 要权限的页面（质量诊断）按权限进入，没有权限直接回个人工作台：个人工作台所有域成员都能进，不会再被拦（不经平台根，
  *   以免部署配置的初始路由正是这个无权页面而来回跳转）。
  */
 export function installWorkbenchGuards(router: Router): void {

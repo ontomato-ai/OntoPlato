@@ -7,7 +7,7 @@ import type { ProductProjection } from "@ontomato/contracts/product-panels";
 import type { PanelContext } from "../../../apps-sdk/src/panel/context";
 import { panelContextKey, projectionKey } from "../../../apps-sdk/src/panel/context";
 import ConversationEntry from "../../../apps-sdk/src/base/ConversationEntry.vue";
-import en from "../../../workbench-ui/src/locales/en";
+import en from "@ontomato/platform-core/locales/en";
 
 /*
  * The inline conversation entry's agent picker: the generic entry draws the standard pill picker, and a page whose own

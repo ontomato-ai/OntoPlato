@@ -1,6 +1,6 @@
 import { defineComponent, h, type Component, type PropType } from "vue";
 import { ElButton } from "element-plus/es/components/button/index";
-import { appIcon, hasAppIcon } from "@ontomato/platform-shell";
+import { appIcon, hasAppIcon } from "@ontomato/foundation-ui/icons";
 
 function normalizeIconName(name: string): string {
   return name

@@ -4,7 +4,7 @@ import { createMemoryHistory, createRouter, RouterView, type Router } from "vue-
 import { h } from "vue";
 import { mount } from "@vue/test-utils";
 import { createI18n } from "vue-i18n";
-import { ApiRequestError } from "@ontomato/workbench-ui";
+import { ApiRequestError } from "@ontomato/platform-core";
 import { platformRoutes } from "@ontomato/platform-shell/routes";
 import { resetEntryResolutionFailures, entryResolutionFailureFor } from "../entry-resolution-failure";
 

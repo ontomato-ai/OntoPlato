@@ -28,7 +28,7 @@ import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values"
 import type { DefaultAgent } from "@ontomato/contracts/default-agent";
 import { CLOSED_TARGET, carriedTargetIn, fileContextLine, pageContextLine, samePageAddress } from "@ontomato/contracts/page-context";
 import { panelRecordListSchema } from "@ontomato/contracts/panel-read-values";
-import { useShellLabels } from "@ontomato/workbench-ui/composables/useShellLabels";
+import { useShellLabels } from "@ontomato/platform-core/composables/useShellLabels";
 import { panelContextKey } from "../panel/context";
 import { observePanelInvocation, type PanelWriteResult } from "../panel/instance";
 import { panelMemberKey, useMemberData, useMemberOutput, useMemberParam } from "../panel/member";
@@ -295,13 +295,22 @@ watch([draftAgentId, currentSessionId, incomingDraft], ([agent, session, text], 
 const activeAgent = computed(() => {
   const id = historyAgentId.value ?? requestedAgentId.value;
   const target = member?.projection.conversationEntry?.target;
-  if (id) return agents.value.find(agent => agent.id === id) ?? null;
-  if (props.sessionApplicationId === undefined && agentRequest.value) return null;
-  const defaultAgent = target?.kind === "page-default"
+  const openingSession = Boolean(currentSessionId.value ?? props.sessionId);
+  const rememberedMissing = Boolean(id && !historyAgentId.value && !agentRequest.value && !openingSession);
+  if (id) {
+    const selected = agents.value.find(agent => agent.id === id) ?? null;
+    if (selected) return selected;
+    if (!rememberedMissing) return null;
+  } else if (agentRequest.value) return null;
+  const pageDefault = target?.kind === "page-default";
+  const defaultAgent = pageDefault
     ? (chatHost?.defaultAgent ?? { kind: "preset" as const, agentKind: "regular" })
     : target;
   if (!defaultAgent) return null;
-  return matchingAgent(defaultAgent);
+  const selectedDefault = matchingAgent(defaultAgent);
+  if (!rememberedMissing) return selectedDefault;
+  if (!pageDefault) return null;
+  return selectedDefault ?? agents.value[0] ?? null;
 });
 const status = computed(() => {
   if (!chat || !artifactPort || chat.accessDenied.value) return "error";

@@ -30,8 +30,8 @@ import {
 } from "@ontomato/contracts/panel-projection";
 import { DataState, type DataStateResult } from "@ontomato/foundation-ui/data-state";
 import { ElOption, ElSelect } from "element-plus/es/components/select/index";
-import { confirmDanger } from "@ontomato/platform-shell";
-import { appIcon, curatedIcon } from "@ontomato/platform-shell/icons";
+import { confirmDanger } from "@ontomato/foundation-ui/overlay";
+import { appIcon, curatedIcon } from "@ontomato/foundation-ui/icons";
 import { slotOutputState, usePanelContext, useProjectionSlot } from "../panel/context";
 import type { PanelFormAdapters } from "../panel/forms";
 import { useLocalDraftStore } from "../panel/local-drafts";

@@ -3,7 +3,7 @@ import * as Vue from "vue";
 import { nextTick, ref } from "vue";
 import { createI18n } from "vue-i18n";
 import ElementPlus from "element-plus";
-import publicEn from "@ontomato/workbench-ui/locales/en";
+import publicEn from "@ontomato/platform-core/locales/en";
 import type { SandboxCapabilityStatus } from "@ontomato/contracts/data-adapters";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import { appsSdkComponentCatalogEntrySchema } from "@ontomato/contracts/apps-sdk";
@@ -23,12 +23,12 @@ import { panelModuleFor, type DirectPanelMount } from "../../../../../packages/a
 import type { PanelMemberReadRequest } from "../../../../../packages/apps-sdk/src/panel/direct";
 import { applyPanelRequest } from "../../../../../packages/apps-sdk/src/panel/instance";
 import { runPanelModule, useTemplateCompiler } from "../../../../../packages/platform-web/src/panel-module";
-import catalogSource from "../../../../../packages/ontology-manager/resources/builtin-panels/actions/panel.json";
-import catalogHtml from "../../../../../packages/ontology-manager/resources/builtin-panels/actions/panel.html?raw";
-import catalogModuleSource from "../../../../../packages/ontology-manager/resources/builtin-panels/actions/panel.mjs?raw";
-import detailSource from "../../../../../packages/ontology-manager/resources/builtin-panels/action-detail/panel.json";
-import detailHtml from "../../../../../packages/ontology-manager/resources/builtin-panels/action-detail/panel.html?raw";
-import detailModuleSource from "../../../../../packages/ontology-manager/resources/builtin-panels/action-detail/panel.mjs?raw";
+import catalogSource from "../../../../../packages/builtin-panels/ontology/actions/panel.json";
+import catalogHtml from "../../../../../packages/builtin-panels/ontology/actions/panel.html?raw";
+import catalogModuleSource from "../../../../../packages/builtin-panels/ontology/actions/panel.mjs?raw";
+import detailSource from "../../../../../packages/builtin-panels/ontology/action-detail/panel.json";
+import detailHtml from "../../../../../packages/builtin-panels/ontology/action-detail/panel.html?raw";
+import detailModuleSource from "../../../../../packages/builtin-panels/ontology/action-detail/panel.mjs?raw";
 import { confirmDiscard, directRun, noOperations } from "./panel-frame";
 
 /*

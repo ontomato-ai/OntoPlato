@@ -20,7 +20,7 @@
     "@ontomato/foundation-ui": "workspace:*",
     "@ontomato/ontology-manager": "workspace:*",
     "@ontomato/platform-admin": "workspace:*",
-    "@ontomato/platform-schedules": "workspace:*",
+    "@ontomato/platform-core": "workspace:*",
     "@ontomato/platform-shell": "workspace:*",
     "@ontomato/workbench-ui": "workspace:*",
     "@vue/compiler-dom": "3.5.30",
@@ -31,6 +31,7 @@
     "vue-router": "5.0.4"
   },
   "devDependencies": {
+    "@ontomato/builtin-panels": "workspace:*",
     "@types/node": "22.19.15",
     "@vitejs/plugin-vue": "5.2.4",
     "@vue/test-utils": "2.5.1",

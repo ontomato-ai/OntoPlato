@@ -5,7 +5,7 @@ import type {
 } from "@ontomato/contracts/product-panels";
 import type { PanelDefinitionSnapshot } from "@ontomato/contracts/product-subscriptions";
 import { PanelMemberUnavailable } from "@ontomato/apps-sdk/direct";
-import { workbenchAuth } from "@ontomato/workbench-ui/utils/auth";
+import { workbenchAuth } from "@ontomato/platform-core/utils/auth";
 
 /*
  * Revision-checked client cache for registered panel and projection definitions.

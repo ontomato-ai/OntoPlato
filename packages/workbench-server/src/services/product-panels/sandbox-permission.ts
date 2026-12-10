@@ -1,8 +1,11 @@
 import { z } from "zod";
 import { sandboxCapabilitySchema } from "@ontomato/contracts/data-adapters";
-import { tForLocale } from "../../i18n";
+import { ownerOperationCatalog } from "./owner-operation-catalog";
+import { operationTextFor } from "./owner-operation";
 import { ownerEnvelopeSchema, ownerPost, ownerWriteFailure } from "./data-query-operations";
 import type { PanelOperationHost, SinglePanelOperationOutcome } from "./server-operations";
+
+const ownerText = operationTextFor(ownerOperationCatalog.locales);
 
 export const sandboxPermissionResultSchema = z.object({ sandboxCapability: sandboxCapabilitySchema }).strict();
 
@@ -12,7 +15,7 @@ export async function checkSandboxPermission(
   const envelope = await ownerPost(host, "/businessConfig/checkSandboxPermission", {}, ownerEnvelopeSchema);
   if (!envelope.success) {
     return ownerWriteFailure(envelope, "SANDBOX_CHECK_FAILED",
-      tForLocale(host.locale, "panels.dataAdapters.sandbox.checkFailed"));
+      ownerText(host.locale, "panels.dataAdapters.sandbox.checkFailed"));
   }
   return {
     kind: "success",

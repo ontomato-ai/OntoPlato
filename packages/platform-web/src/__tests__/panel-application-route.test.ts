@@ -5,8 +5,8 @@ import { createMemoryHistory, createRouter, RouterView } from "vue-router";
 import { panelAddressState } from "@ontomato/contracts/panel-host";
 import type { ApplicationPanelUse } from "@ontomato/contracts/product-panels";
 import { pagePaneElementKey } from "@ontomato/agent-shell-ui";
-import { ApiRequestError } from "@ontomato/workbench-ui";
-import { installWorkbenchI18n, workbenchI18n } from "@ontomato/workbench-ui/i18n";
+import { ApiRequestError } from "@ontomato/platform-core";
+import { installWorkbenchI18n, workbenchI18n } from "@ontomato/platform-core/i18n";
 
 /*
  * The page of a panel application (design 10.3, fourth check): a selection the panel reports is written into the page's

@@ -5,7 +5,7 @@ import {
   scanPanelContentAssetReferences,
   type ApplicationAssetManifest,
 } from "@ontomato/contracts/application-assets";
-import { nodeApiRequest } from "@ontomato/workbench-ui";
+import { nodeApiRequest } from "@ontomato/platform-core";
 
 export type PanelAssetLocator =
   | {

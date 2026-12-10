@@ -4,8 +4,8 @@ import { platformRoutes } from "@ontomato/platform-shell/routes";
 import { productApplicationCatalog } from "./application-catalog";
 
 const { request } = vi.hoisted(() => ({ request: vi.fn() }));
-vi.mock("@ontomato/workbench-ui", async importOriginal => ({
-  ...await importOriginal<typeof import("@ontomato/workbench-ui")>(),
+vi.mock("@ontomato/platform-core", async importOriginal => ({
+  ...await importOriginal<typeof import("@ontomato/platform-core")>(),
   nodeApiRequest: request,
 }));
 

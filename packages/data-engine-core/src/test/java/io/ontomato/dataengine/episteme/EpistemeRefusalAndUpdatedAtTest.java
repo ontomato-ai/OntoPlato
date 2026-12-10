@@ -250,6 +250,26 @@ class EpistemeRefusalAndUpdatedAtTest {
         verify(jdbc).update(contains("SET processing_state='failed',processing_error_code=?"), eq("EPISTEME_PROCESSING_FAILED"), eq("ver-1"), eq("doc-1"));
     }
 
+    @Test void retryReusesEvidenceAndRestoresParsedStateWithoutDowngradingIndexedVersions() {
+        for (String state : List.of("registered", "failed", "parsed", "extracted", "indexed")) {
+            var jdbc = mock(JdbcTemplate.class);
+            var parser = mock(EpistemeParser.class);
+            var actions = new EpistemeActions(jdbc, noopTransactions(), mock(ActionDao.class), mock(FunctionDao.class),
+                    mock(AdminService.class), mock(EpistemeAuthority.class), mock(EpistemeReadService.class), mock(EpistemeExtraction.class));
+            actions.setParser(parser);
+            when(jdbc.queryForList(contains("episteme_receipt"), anyString())).thenReturn(List.of());
+            when(jdbc.queryForList(contains("episteme_version"), eq("ver-1"), eq("doc-1")))
+                    .thenReturn(List.of(Map.of("id", "ver-1", "parse_revision", 1, "processing_state", state)));
+            when(jdbc.queryForObject(contains("COUNT(*)"), eq(Integer.class), eq("ver-1"), eq(1))).thenReturn(3);
+            var params = JSONObject.of("document_id", "doc-1", "idempotency_key", "retry-" + state,
+                    "payload", JSONObject.of("document_id", "doc-1", "version_id", "ver-1", "parse_revision", 1, "parse_source", true).toJSONString());
+            actions.executeAdmitted(nativeAction("domain-a", "submit-parsed"), params, "en", user(), ExecutionTarget.LIVE, new AuthorizationService.Standalone());
+            verifyNoInteractions(parser);
+            verify(jdbc, times(List.of("registered", "failed").contains(state) ? 1 : 0))
+                    .update(contains("SET processing_state='parsed',processing_error_code=NULL"), eq("ver-1"));
+        }
+    }
+
     @Test void parserPassesThroughNode4xxRefusalVerbatimAndKeeps5xxAsExecutionFailure() {
         @SuppressWarnings("unchecked")
         HttpResponse<String> refused = mock(HttpResponse.class);

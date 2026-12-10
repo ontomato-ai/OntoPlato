@@ -7,7 +7,7 @@ import { ElOption } from "element-plus/es/components/select/index";
 import { ElSelect } from "element-plus/es/components/select/index";
 import type { ParsedLogRecord } from "@ontomato/contracts/observe";
 import type { ServiceLogSourceRole } from "@ontomato/contracts/panel-projection";
-import { appIcon } from "@ontomato/platform-shell";
+import { appIcon } from "@ontomato/foundation-ui/icons";
 import { observeMemberData, useMemberParam } from "../panel/member";
 import { usePanelContext } from "../panel/context";
 import { logLevelClass, useAppendLogBuffer, type BufferedLogLine } from "./use-append-log-buffer";

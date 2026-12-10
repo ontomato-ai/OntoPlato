@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { mount } from "@vue/test-utils";
 import type { VNode } from "vue";
 import type { PanelHumanOperationConfirmation } from "@ontomato/contracts/panel-agent";
-import { installWorkbenchI18n } from "@ontomato/workbench-ui/i18n";
+import { installWorkbenchI18n } from "@ontomato/platform-core/i18n";
 
 const dialog = vi.hoisted(() => ({
   message: undefined as VNode | undefined,
@@ -20,7 +20,7 @@ const requests = vi.hoisted(() => ({
   confirmation: { kind: "none" } as PanelHumanOperationConfirmation,
   outcome: { kind: "success", data: {} } as Record<string, unknown>,
 }));
-vi.mock("@ontomato/workbench-ui", async original => ({
+vi.mock("@ontomato/platform-core", async original => ({
   ...await original<object>(),
   nodeApiRequest: async (path: string, init?: RequestInit) => {
     if (path.includes("/dispatch")) {

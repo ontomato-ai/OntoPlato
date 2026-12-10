@@ -3,21 +3,15 @@ import { h } from "vue";
 import { createMemoryHistory, createRouter, RouterView } from "vue-router";
 
 // 菜单配置读取公共命名菜单常量，取真实值；部署根为 /wenshu/。
-vi.mock("@ontomato/workbench-ui", async (importOriginal) => {
-  const { workbenchPermissions, workbenchPermissionGroups } =
-    await importOriginal<typeof import("@ontomato/workbench-ui")>();
-  return {
-    workbenchPermissions,
-    workbenchPermissionGroups,
-    workbenchI18n: () => ({ global: { t: (key: string) => key } }),
-    apiGet: vi.fn(),
-    apiPost: vi.fn(),
-    apiUrl: () => "/wenshu/api",
-    nodeApiGet: vi.fn(),
-  };
-});
+vi.mock("@ontomato/platform-core", () => ({
+  workbenchI18n: () => ({ global: { t: (key: string) => key } }),
+  apiGet: vi.fn(),
+  apiPost: vi.fn(),
+  apiUrl: () => "/wenshu/api",
+  nodeApiGet: vi.fn(),
+}));
 window.__APP_CONFIG__ = { API_BASE: "/wenshu/api" };
-const { apiGet } = await import("@ontomato/workbench-ui");
+const { apiGet } = await import("@ontomato/platform-core");
 
 const { installWorkbenchGuards } = await import("../router/guard");
 
@@ -61,7 +55,7 @@ describe("工作台导航守卫", () => {
     vi.restoreAllMocks();
   });
 
-  it("未登录进入对话或运维诊断页：整页去管理器统一登录页，带工作台完整地址回跳，工作台不渲染目标页", async () => {
+  it("未登录进入对话或质量诊断页：整页去管理器统一登录页，带工作台完整地址回跳，工作台不渲染目标页", async () => {
     const router = workbenchRouter();
     await router.push("/observe/turn?page=2");
     expect(router.currentRoute.value.path).toBe("/login");

@@ -1,8 +1,8 @@
 import { expect, it, vi } from "vitest";
-import { nodeApiGet } from "../../../utils/api";
+import { nodeApiGet } from "@ontomato/platform-core/utils/api";
 import { agentDefinitionsApi } from "../api";
 
-vi.mock("../../../utils/api", () => ({ nodeApiGet: vi.fn() }));
+vi.mock("@ontomato/platform-core/utils/api", () => ({ nodeApiGet: vi.fn() }));
 
 it("returns the requested page and leaves its continuation to the caller", async () => {
   const agents = [{ id: "11111111-1111-4111-8111-111111111111", name: "Agent", description: "", icon: null, enabled: true, applicationId: "agents" }];

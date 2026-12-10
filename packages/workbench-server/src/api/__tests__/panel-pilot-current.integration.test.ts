@@ -5,6 +5,7 @@ import { agentObjectDecisions } from "../../__tests__/fixtures/agent-object-deci
 import { mockApplicationEntry } from "../../__tests__/fixtures/application-entry";
 import { vuePanelContent } from "../../__tests__/fixtures/vue-panel";
 import { randomUUID } from "node:crypto";
+import { builtinPanelDir } from "@ontomato/builtin-panels";
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -291,6 +292,7 @@ const pilotOwnerRead: PanelFixtureRead = async (call, owner, viewer) => {
       return { code, codeHash, explanationVersion, codeSegments };
     }
     if (type === ACTION && name === "query") return ownerData(await owner.post("/action/queryList", {}));
+    if (type === ACTION && name === "setStatusInputDescription") return ownerData(await owner.post("/fixture/action/setStatusInputDescription", parameters));
     if (name === "form" || name === "createForm") return ownerData(await owner.post(`/${root}/${type === ACTION ? "definitionForm" : "form"}`, {
       target: name === "createForm" ? { kind: "draft" } : { kind: "object", objectType: type, primaryKey: key },
       changedField: parameters.changedField ?? null, values: parameters.values,
@@ -627,6 +629,15 @@ beforeAll(async () => {
       } });
     });
   }
+  app.post("/fixture/action/setStatusInputDescription", (req, res) => {
+    expect(req.header("tk")).toBe("pilot-reader");
+    expect(req.header("Accept-Language")).toBe("zh-CN");
+    expect(req.body).toEqual({});
+    res.json({ success: true, data: { inputSchema: { type: "object", properties: {
+      status: { type: "string", title: actionStatusTitle, enum: actionStatusOptions.map(option => option.value),
+        oneOf: actionStatusOptions.map(option => ({ const: option.value, title: option.label })) },
+    }, required: ["status"], additionalProperties: false } } });
+  });
   // The action owner's deletion rule: a system action cannot be deleted.
   app.post("/fixture/action/deleteRefusal", (req, res) => {
     expect(req.header("tk")).toBe("pilot-reader");
@@ -827,8 +838,8 @@ it("registers the packaged schedules panel at startup with the owner form and cr
   const { registerBuiltinProducts } = await import("../../services/product-panels/builtin-products");
   const bundle = await mkdtemp(path.join(os.tmpdir(), "schedules-panel-bundle-"));
   try {
-    const material = fileURLToPath(new URL("../../../../platform-schedules/resources/builtin-panels/schedules", import.meta.url));
-    const runDetail = fileURLToPath(new URL("../../../../platform-schedules/resources/builtin-panels/scheduled-task-run-detail", import.meta.url));
+    const material = builtinPanelDir("schedules");
+    const runDetail = builtinPanelDir("scheduled-task-run-detail");
     await symlink(material, path.join(bundle, "schedules"));
     await symlink(runDetail, path.join(bundle, "scheduled-task-run-detail"));
     await writeFile(path.join(bundle, "index.json"), JSON.stringify(["schedules", "scheduled-task-run-detail"]));

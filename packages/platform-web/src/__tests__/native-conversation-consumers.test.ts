@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { builtinPanelDir } from "@ontomato/builtin-panels";
 import { randomUUID } from "node:crypto";
 import { componentFor } from "../../../apps-sdk/src/catalogue-components";
 import { flushPromises, mount } from "@vue/test-utils";
@@ -22,7 +23,7 @@ import type { PageSkillContext } from "@ontomato/contracts/page-context";
 import { platformRoutes } from "@ontomato/platform-shell/routes";
 import { ontologyServiceAccessKey, openOntologyServiceAccess } from "../../../workbench-ui/src/app/ontology-service";
 import { BusinessWorkbench } from "@ontomato/workbench-ui/features/workbench";
-import { workbenchI18n } from "@ontomato/workbench-ui/i18n";
+import { workbenchI18n } from "@ontomato/platform-core/i18n";
 import { installPlatform, nothingAt } from "./panel-frame";
 import { resetApplicationCatalog } from "../catalog";
 import { workbenchPages } from "../workbench-routes";
@@ -79,7 +80,7 @@ const use: ApplicationPanelUse = {
 };
 
 function registeredContent(name = "agents-conversation") {
-  const directory = join(__dirname, "../../../workbench-ui/resources/builtin-panels", name);
+  const directory = builtinPanelDir(name);
   const read = (name: string) => readFileSync(join(directory, name), "utf8");
   const metadata = { domainId: null, ownerId: null, editable: false, revision: 1, createdAt: date, updatedAt: date };
   const { id, input } = JSON.parse(read("registration.json")).panels[0];

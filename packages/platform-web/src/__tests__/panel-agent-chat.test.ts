@@ -19,7 +19,7 @@ import {
 } from "@ontomato/agent-shell-ui";
 import { createPanelChatHost, previewPanelChatHost } from "../panel-host";
 import { observePlatformPanelLiveRead } from "../panel-live-reads";
-import * as workbenchHost from "@ontomato/workbench-ui";
+import * as workbenchHost from "@ontomato/platform-core";
 import { agentHostSendRequestSchema, type AgentArtifactTarget } from "@ontomato/contracts/agent-host";
 import { PAGE_SELECTION_LABEL_MAX, type PageContext } from "@ontomato/contracts/page-context";
 import type { SessionStreamShell } from "../../../agent-shell-ui/src/session-run-notices";
@@ -34,7 +34,7 @@ import {
 import { PANEL_LIVE_READS_PATH, productPanelLiveReadsRequestSchema, type ProductPanelReadResponse } from "@ontomato/contracts/panel-host";
 import type { PanelOperationOutcome } from "@ontomato/contracts/panel-agent";
 import { AGENT_DEFINITION, AGENT_SESSION, ANSWER_AGENT_SESSION, CANCEL_AGENT_SESSION, CREATE_AGENT_SESSION, SEND_AGENT_SESSION } from "@ontomato/contracts/platform-object-identifiers";
-import en from "../../../workbench-ui/src/locales/en";
+import en from "@ontomato/platform-core/locales/en";
 import ConversationEntry from "../../../apps-sdk/src/base/ConversationEntry.vue";
 import AgentArtifactPreview from "../../../apps-sdk/src/chat/AgentArtifactPreview.vue";
 import AgentChat from "../../../apps-sdk/src/chat/AgentChat.vue";
@@ -629,6 +629,86 @@ describe("AgentChat registered member", () => {
     await vi.waitFor(() => expect(blocked.member().textContent).toContain(en.assistant.agentUnavailable));
     expect(blocked.member().querySelector("textarea")).toBeNull();
     expect(blocked.calls).toEqual([]);
+  });
+
+  it("falls back to the page default and rewrites a missing remembered agent", async () => {
+    const missing = chatId(200);
+    const chat = await mountRegisteredChat({ agentId: missing, agents: [DEPT_AGENT, REGULAR_AGENT], target: { kind: "page-default" } });
+    await vi.waitFor(() => expect(chat.directMount.publicState().agent).toEqual(objectRef(AGENT_DEFINITION, REGULAR_AGENT.id)));
+    expect(chat.member().querySelector("textarea")).not.toBeNull();
+    expect(chat.member().querySelector(".sdk-agent-chat-title")?.textContent).toBe(REGULAR_AGENT.name);
+  });
+
+  it("uses the first candidate when the page default is unavailable", async () => {
+    const missing = chatId(201);
+    const chat = await mountRegisteredChat({ agentId: missing, agents: [DEPT_AGENT], target: { kind: "page-default" } });
+    await vi.waitFor(() => expect(chat.directMount.publicState().agent).toEqual(objectRef(AGENT_DEFINITION, DEPT_AGENT.id)));
+    expect(chat.member().querySelector("textarea")).not.toBeNull();
+    expect(chat.member().querySelector(".sdk-agent-chat-title")?.textContent).toBe(DEPT_AGENT.name);
+  });
+
+  it("keeps the empty state and the missing memory when no candidate is available", async () => {
+    const missing = chatId(202);
+    const chat = await mountRegisteredChat({ agentId: missing, agents: [], target: { kind: "page-default" } });
+    await vi.waitFor(() => expect(chat.member().textContent).toContain(en.assistant.agentUnavailable));
+    expect(chat.member().querySelector("textarea")).toBeNull();
+    expect(chat.directMount.publicState().agent).toEqual(objectRef(AGENT_DEFINITION, missing));
+  });
+
+  it("does not fall back when an explicitly requested agent is unavailable", async () => {
+    const missing = chatId(203);
+    const chat = await mountRegisteredChat({
+      agentId: missing,
+      agents: [DEPT_AGENT, REGULAR_AGENT],
+      target: { kind: "page-default" },
+      props: { agentId: missing, sessionApplicationId: "agents" },
+    });
+    await vi.waitFor(() => expect(chat.member().textContent).toContain(en.assistant.agentUnavailable));
+    expect(chat.member().querySelector("textarea")).toBeNull();
+    expect(chat.directMount.publicState().agent).toEqual(objectRef(AGENT_DEFINITION, missing));
+  });
+
+  it("keeps history readable without rewriting it when the session agent is unavailable", async () => {
+    const missing = chatId(204);
+    const history = (sid: string) => {
+      const page = tail(sid, { runs: [makeRun(oldRun, "stopped", oldMessage)],
+        messages: [assistantMessage(oldMessage, oldRun, 1, "Recorded reply")] });
+      return { ...page, session: { ...page.session, agentId: missing } };
+    };
+    const chat = await mountRegisteredChat({
+      sessionId: registeredSession,
+      agentId: missing,
+      agents: [REGULAR_AGENT],
+      target: { kind: "page-default" },
+      history,
+    });
+    await vi.waitFor(() => expect(chat.member().textContent).toContain("Recorded reply"));
+    expect(chat.directMount.publicState().agent).toEqual(objectRef(AGENT_DEFINITION, missing));
+  });
+
+  it("does not fall back while a requested session is still loading", async () => {
+    const missing = chatId(205);
+    const pending = deferred<AgentSessionHistoryValue>();
+    const chat = await mountRegisteredChat({
+      agentId: DEPT_AGENT.id,
+      agents: [DEPT_AGENT, REGULAR_AGENT],
+      target: { kind: "page-default" },
+      history: () => pending.promise,
+    });
+    await vi.waitFor(() => expect(chat.member().textContent).toContain(DEPT_AGENT.name));
+
+    chat.directMount.setState!({
+      agent: objectRef(AGENT_DEFINITION, missing),
+      session: objectRef(AGENT_SESSION, registeredSession),
+    });
+    await vi.waitFor(() => expect(chat.member().querySelector("[aria-busy='true']")).not.toBeNull());
+    expect(chat.directMount.publicState().agent).toEqual(objectRef(AGENT_DEFINITION, missing));
+
+    const page = tail(registeredSession, { runs: [makeRun(oldRun, "stopped", oldMessage)],
+      messages: [assistantMessage(oldMessage, oldRun, 1, "Recorded reply")] });
+    pending.resolve({ ...page, session: { ...page.session, agentId: missing } });
+    await vi.waitFor(() => expect(chat.member().textContent).toContain("Recorded reply"));
+    expect(chat.directMount.publicState().agent).toEqual(objectRef(AGENT_DEFINITION, missing));
   });
 
   it("uses the registered conversation for an artifact action, the header, and the selected artifact", async () => {

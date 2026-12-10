@@ -32,6 +32,14 @@ function requestOwnerPost(host: DataQueryOperationHost, path: string, body: unkn
   });
 }
 
+const ownerCodeSchema = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
+const ownerReadSuccess = ownerEnvelopeSchema.extend({ success: z.literal(true) });
+
+/** Reads a success envelope from an owner whose non-success HTTP body carries its error code. */
+export function ownerCodeRead(host: DataQueryOperationHost, path: string, body: unknown) {
+  return ownerReadPost(host, path, body, { httpErrors: "ownerCode" });
+}
+
 export async function ownerGet<Envelope>(
   host: DataQueryOperationHost, path: string, schema: z.ZodType<Envelope>,
 ): Promise<Envelope> {
@@ -67,15 +75,33 @@ export function refusalRead(type: string, name: string): PanelOperationAvailabil
 
 /** The owner's record for one target; an unreadable target is the owner's error, never an id standing in for a name. */
 export async function ownerRecord(host: DataQueryOperationHost, target: PanelRecordTarget, path: string, code: string,
-  unavailable = "The owner could not read the target"): Promise<unknown> {
-  const response = await requestOwnerPost(host, path, { id: target.primaryKey });
-  if (response.status === 403) throw new BackendResponseError(response.status, await response.text());
-  if (!response.ok) {
-    const body = await response.json() as { message?: string; error?: { message?: string } } | null;
-    throw new HttpError(response.status, body?.message ?? body?.error?.message ?? unavailable, code);
+  unavailable = "The owner could not read the target", httpErrors?: "ownerRead"): Promise<unknown> {
+  return ownerReadPost(host, path, { id: target.primaryKey }, { code, unavailable, httpErrors });
+}
+
+type OwnerReadFailure =
+  | { httpErrors: "ownerCode" }
+  | { httpErrors?: "ownerRead"; code: string; unavailable: string };
+
+export async function ownerReadPost(host: DataQueryOperationHost, path: string, input: unknown,
+  failure: OwnerReadFailure): Promise<unknown> {
+  const response = await requestOwnerPost(host, path, input);
+  if (response.status === 403 && failure.httpErrors !== "ownerRead")
+    throw new BackendResponseError(response.status, await response.text());
+  const payload: unknown = await response.json();
+  if (failure.httpErrors === "ownerCode") {
+    if (!response.ok) {
+      const { error } = ownerCodeSchema.parse(payload);
+      throw new HttpError(response.status, error.message, error.code);
+    }
+    return ownerReadSuccess.parse(payload).data;
   }
-  const envelope = ownerEnvelopeSchema.parse(await response.json());
-  if (!envelope.success) throw new HttpError(404, envelope.message ?? unavailable, code);
+  if (!response.ok) {
+    const body = payload as { message?: string; error?: { message?: string } } | null;
+    throw new HttpError(response.status, body?.message ?? body?.error?.message ?? failure.unavailable, failure.code);
+  }
+  const envelope = ownerEnvelopeSchema.parse(payload);
+  if (!envelope.success) throw new HttpError(404, envelope.message ?? failure.unavailable, failure.code);
   return envelope.data;
 }
 

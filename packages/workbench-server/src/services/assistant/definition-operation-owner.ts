@@ -246,7 +246,8 @@ export const agentDefinitionOperationOwner: OperationOwner = {
     labels: { definition: definitionLabel, admittedAgent: admittedAgentLabel },
     writes: {
       saveDefinition: (host, target, input, intentId) => saveDefinition(host, target!, input, intentId),
-      deleteDefinition, createPanelAgentSession,
+      deleteDefinition,
+      createPanelAgentSession: (host, target, input, intentId) => createPanelAgentSession(host, target!, input, intentId, intentId),
       grant: changeAgentAccess<z.infer<typeof grantInput>>((definition, credentials, { policyId, verb }) =>
         replaceAgentLevel(definition, policyId, verbs[verb], credentials)),
       revoke: changeAgentAccess<z.infer<typeof policyInput>>((definition, credentials, { policyId }) =>
@@ -257,14 +258,15 @@ export const agentDefinitionOperationOwner: OperationOwner = {
   },
 };
 
+/** The intent determines who can start the session. The session ID is the owner write's idempotency key. */
 export async function createPanelAgentSession(host: PanelOperationHost, { primaryKey: agentId }: PanelRecordTarget,
-  input: Record<string, unknown>, intentId: string) {
+  input: Record<string, unknown>, intentId: string, sessionId: string) {
   const record = await panelOperationStore.get(host.initiator.owner, intentId);
   if (record.kind === "current" && record.intent.source.kind === "agent-page" && record.intent.source.autoMode) {
     return { kind: "refusal" as const, code: "FORBIDDEN", message: agentDefinitionOperationText(host.locale, "panels.agentDefinition.humanCreateSessionRequired") };
   }
   const response = await host.requestWorkbench("/assistant/sessions", {
-    method: "POST", headers: { "Idempotency-Key": intentId }, body: JSON.stringify({ ...input, agentId }),
+    method: "POST", headers: { "Idempotency-Key": sessionId }, body: JSON.stringify({ ...input, agentId }),
   });
   if (!response.ok) return unsuccessfulWrite(response);
   const { session } = agentHostCreateSessionResponseSchema.parse(await response.json());

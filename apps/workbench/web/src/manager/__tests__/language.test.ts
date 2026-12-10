@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { createI18n } from "vue-i18n";
-import { englishMessages, managerMessageTree } from "@ontomato/ontology-manager/i18n";
+import { englishMessages, managerMessages, managerMessageTree } from "@ontomato/ontology-manager/i18n";
 import { serviceLocales } from "@ontomato/platform-web";
 import { platformLocales } from "@ontomato/platform-admin";
-import { managerMessages } from "../language";
-import { managerProfile } from "../profile";
 
 /** Every leaf of a message tree with its dotted key. */
 function leaves(tree: object, prefix = ""): [string, string][] {
@@ -63,7 +61,7 @@ describe("Manager 词条沿用原回退规则", () => {
 });
 
 describe("页面唯一的 vue-i18n 词树（平台词条 + Manager 词条）", () => {
-  const locales = serviceLocales(managerProfile, platformLocales);
+  const locales = serviceLocales(platformLocales);
 
   it("八语都有，Element Plus 语言包取平台词包的那一份", () => {
     expect(Object.keys(locales).sort()).toEqual(Object.keys(platformLocales).sort());

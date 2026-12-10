@@ -3,7 +3,7 @@ import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { ElMessageBox } from "element-plus/es/components/message-box/index";
 import SecretDeliveryDialog from "../../../apps-sdk/src/base/SecretDeliveryDialog.vue";
 import { panelContextKey } from "../../../apps-sdk/src/panel/context";
-import { workbenchI18n } from "../i18n";
+import { workbenchI18n } from "@ontomato/platform-core/i18n";
 
 enableAutoUnmount(afterEach);
 

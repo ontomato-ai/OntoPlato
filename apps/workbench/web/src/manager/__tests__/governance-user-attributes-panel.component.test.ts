@@ -5,14 +5,14 @@ import { provideGlobalConfig } from "element-plus";
 import zhCn from "element-plus/es/locale/lang/zh-cn";
 import * as panelCheck from "@ontomato/contracts/panel-check";
 import { DELETE_PERMISSION_ATTRIBUTE, PERMISSION_ATTRIBUTE, platformObjectTypes } from "@ontomato/contracts/platform-object-types";
-import { installWorkbenchI18n, workbenchI18n } from "@ontomato/workbench-ui/i18n";
+import { installWorkbenchI18n, workbenchI18n } from "@ontomato/platform-core/i18n";
 import { panelModuleFor, type DirectPanelMount } from "@ontomato/apps-sdk/direct";
 import { codedPanelTarget } from "../../../../../../packages/platform-shell/src/panel-host";
 import { components as sdkComponents } from "../../../../../../packages/apps-sdk/src/catalogue";
 import { runPanelModule, useTemplateCompiler } from "../../../../../../packages/platform-web/src/panel-module";
-import panelSource from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-user-attributes/panel.json";
-import panelHtml from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-user-attributes/panel.html?raw";
-import panelModule from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-user-attributes/panel.mjs?raw";
+import panelSource from "../../../../../../packages/builtin-panels/governance/governance-user-attributes/panel.json";
+import panelHtml from "../../../../../../packages/builtin-panels/governance/governance-user-attributes/panel.html?raw";
+import panelModule from "../../../../../../packages/builtin-panels/governance/governance-user-attributes/panel.mjs?raw";
 
 /* 权限管理「用户属性」面板（builtin-product-governance-user-attributes）组件级交互回归测试。 */
 
