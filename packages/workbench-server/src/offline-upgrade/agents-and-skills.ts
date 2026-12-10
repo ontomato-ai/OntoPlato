@@ -24,7 +24,10 @@ import { parseSkillPackage, readSkillPackage } from "../core/skills/package";
 import { resolveLocale } from "../i18n";
 import { qualifiedTable as table } from "../infrastructure/postgres";
 import type { QueryableClient } from "../infrastructure/postgres-migrations/helpers";
-import { ensureAssistantSchema } from "../infrastructure/postgres-migrations/20261028-assistant/schema";
+import {
+  ensureAssistantSchema,
+  ensureLegacyAssistantAgentsSchemaForOfflineUpgrade,
+} from "../infrastructure/postgres-migrations/20261028-assistant/schema";
 import { ensureAssistantDefaultPromptSchema } from "../infrastructure/postgres-migrations/20261105-assistant-default-prompts/schema";
 import {
   REPORT_PPT_SKILL_NAME,
@@ -1462,6 +1465,7 @@ export async function runOfflineAgentsAndSkillsUpgrade(
   // Ensure target 5.0 tables/columns exist using the owner DDL helpers.
   await ensureSchemaMigrationsTable(client);
   await ensureAssistantSchema(client);
+  await ensureLegacyAssistantAgentsSchemaForOfflineUpgrade(client);
   await ensureAgentExecutionSchema(client);
   await ensureAssistantDefaultPromptSchema(client);
 
