@@ -90,7 +90,11 @@ export function getCaseSet(id: string, domainId: string): CaseSet | null {
     throw error;
   }
   const cs = JSON.parse(contents) as CaseSet;
-  return belongsTo(cs, domainId) ? cs : null;
+  if (!belongsTo(cs, domainId)) return null;
+  if (cs.id !== id || typeof cs.name !== "string" || !Array.isArray(cs.cases)) {
+    throw new Error("Invalid stored test case set");
+  }
+  return cs;
 }
 
 export function saveCaseSet(cs: CaseSet): void {
