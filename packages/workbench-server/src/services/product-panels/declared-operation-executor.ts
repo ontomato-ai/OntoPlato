@@ -1,8 +1,8 @@
 import Ajv from "ajv";
 import { z } from "zod";
 import { runtimeJsonObjectSchema, type RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
-import { panelFormTargetSchema, panelObjectIdentitySchema } from "@ontomato/contracts/panel-manifest";
-import type { PanelOperationImpact } from "@ontomato/contracts/panel-operations";
+import { panelFormTargetSchema, panelObjectIdentitySchema, panelOperationUnavailableSchema } from "@ontomato/contracts/panel-manifest";
+import { panelOperationImpactSchema, type PanelOperationImpact } from "@ontomato/contracts/panel-operations";
 import { panelSecretDeliverySchema } from "@ontomato/contracts/panel-agent";
 import { operationAcceptsTargetType } from "@ontomato/contracts/panel-projection";
 import { backendPost } from "../../utils/backend-client";
@@ -20,7 +20,6 @@ import type {
 
 const validator = new Ajv();
 const identity = panelObjectIdentitySchema.shape.primaryKey;
-const recordLabel = z.object({ label: z.string().min(1) });
 
 /** The published JSON schema is also the validator at the call boundary. */
 function objectValidator<T = RuntimeJsonObject>(schema: RuntimeJsonObject) {
@@ -43,6 +42,31 @@ function declaredAvailability(operation: BoundOperation): PanelOperationAvailabi
   const { availability, objectType: type, id } = operation;
   if (!availability) return;
   const name = availability.read;
+  if (availability.kind === "conclusions") {
+    const conclusion = z.discriminatedUnion("available", [
+      z.object({ available: z.literal(true) }),
+      z.object({ available: z.literal(false), unavailable: panelOperationUnavailableSchema }),
+    ]);
+    const record = z.object({ id: z.string(), operations: z.object({ [id]: conclusion }) });
+    const plan: PanelOperationAvailability<undefined, z.infer<typeof conclusion> | null> = {
+      read: targets => ({
+        reads: targets.map(target => ({ call: { type, name, parameters: { primaryKey: target!.primaryKey } } })),
+        facts(results) {
+          const decisions = results.map((result, index) => {
+            if (result.status === "error" && result.code === availability.missing.code) return null;
+            const state = record.parse(readyPayload(result).payload);
+            if (state.id !== targets[index]!.primaryKey)
+              throw new HttpError(502, "The owner returned availability for a different target", "PANEL_READ_OWNER_RESPONSE_INVALID");
+            return state.operations[id];
+          });
+          return decisions.includes(null) ? decisions.map(() => null) : decisions;
+        },
+      }),
+      refuse: ({ facts, locale }) => facts === null ? { reason: operation.text(locale, availability.missing.reasonKey) }
+        : facts.available ? undefined : facts.unavailable,
+    };
+    return plan;
+  }
   if (availability.kind === "refusal") return refusalRead(type, name);
   if (availability.kind === "decision") {
     const gate: PanelOperationAvailability<z.infer<typeof objectDecisionSchema>> = {
@@ -82,13 +106,29 @@ function bodyFor(operation: BoundOperation, locale: string | undefined, target: 
 async function targetLabel(operation: BoundOperation, host: PanelOperationHost, target: PanelRecordTarget) {
   if (operation.targetLabelCall) return operation.calls!.labels[operation.targetLabelCall](host, target);
   const record = operation.record!;
-  return recordLabel.parse(await ownerRecord(host, target, record.path, record.failureCode,
-    operation.text(host.locale, record.failureKey))).label;
+  const data = await ownerRecord(host, target, record.path, record.failureCode, operation.text(host.locale, record.failureKey));
+  if (data == null && record.missing) throw new HttpError(404, operation.text(host.locale, record.missing.reasonKey), record.missing.code);
+  const field = record.labelField ?? "label";
+  return z.object({ [field]: z.string().min(1) }).parse(data)[field];
 }
 
 function declaredImpact(operation: BoundOperation): PanelImpactInspector | undefined {
   const impact = operation.impact;
   if (!impact) return;
+  const readImpact = async (host: PanelOperationHost, path: string, body: unknown) => {
+    const response = await ownerPost(host, path, body, ownerEnvelopeSchema,
+      operation.requestErrorKey && operation.text(host.locale, operation.requestErrorKey, { path }));
+    if (!response.success) {
+      const message = response.message ?? operation.text(host.locale, impact.failureKey!);
+      const code = impact.ownerRefusalCode ? ownerWriteFailure(response, impact.failureCode!, message).code : impact.failureCode;
+      throw new HttpError(impact.failureStatus ?? 422, message, code);
+    }
+    return response.data;
+  };
+  if (impact.fromOwner) return {
+    handlerRef: `${operation.id}.inspect-impact`,
+    inspect: async (host, calls) => panelOperationImpactSchema.parse(await readImpact(host, impact.path, { calls })),
+  };
   const facts = impact.dataSchema && objectValidator(impact.dataSchema);
   return {
     handlerRef: `${operation.id}.inspect-impact`,
@@ -103,14 +143,8 @@ function declaredImpact(operation: BoundOperation): PanelImpactInspector | undef
       if (impact.path) {
         const call = calls[0];
         const body = bodyFor(operation, host.locale, call.target ?? null, call.input);
-        const response = await ownerPost(host, impact.path, body, ownerEnvelopeSchema,
-          operation.text(host.locale, operation.requestErrorKey!, { path: impact.path }));
-        if (!response.success) {
-          const message = response.message ?? operation.text(host.locale, impact.failureKey!);
-          const code = impact.ownerRefusalCode ? ownerWriteFailure(response, impact.failureCode!, message).code : impact.failureCode;
-          throw new HttpError(impact.failureStatus ?? 422, message, code);
-        }
-        const data = facts ? facts.parse(response.data) : response.data as RuntimeJsonObject;
+        const raw = await readImpact(host, impact.path, body);
+        const data = facts ? facts.parse(raw) : raw as RuntimeJsonObject;
         params = { ...impact.defaults, ...data };
         if (impact.list) {
           const field = impact.list.field;
@@ -159,8 +193,13 @@ function success(operation: BoundOperation, host: PanelOperationHost, context: R
   const removed = result.removed && (!result.removeWhen || selected(context, result.removeWhen) === true)
     ? selectedIdentities(result.removed, context) : undefined;
   const download = result.download;
+  const note = result.messageFromList;
+  const lines = note && z.array(z.string()).nullish().parse(context.data[note.field]);
   return {
     kind: "success", data,
+    ...(note && lines?.length && {
+      message: operation.text(host.locale, note.key, { [note.parameter]: lines.join(note.separator) }),
+    }),
     ...(operation.kind === "form.save" && context.target?.kind === "draft" && {
       created: { objectType: operation.objectType, primaryKey: identity.parse(data.id) },
     }),
@@ -190,7 +229,7 @@ async function executeWrite(operation: BoundOperation, host: PanelOperationHost,
         data = runtimeJsonObjectSchema.parse(JSON.parse(response.text));
       } else {
         const envelope = await ownerPost(host, request.path, body, ownerEnvelopeSchema,
-          operation.text(host.locale, operation.requestErrorKey!, { path: request.path }));
+          operation.requestErrorKey && operation.text(host.locale, operation.requestErrorKey, { path: request.path }));
         if (!envelope.success) return ownerWriteFailure(envelope, request.failureCode, operation.text(host.locale, request.failureKey));
         data = runtimeJsonObjectSchema.parse(envelope.data ?? {});
       }
@@ -250,7 +289,7 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
         else {
           const request = operation.request!;
           const response = await ownerPost(host, request.path, bodyFor(operation, host.locale, call.target ?? null, call.input),
-            ownerEnvelopeSchema, operation.text(host.locale, operation.requestErrorKey!, { path: request.path }));
+            ownerEnvelopeSchema, operation.requestErrorKey && operation.text(host.locale, operation.requestErrorKey, { path: request.path }));
           if (!response.success) throw new HttpError(422, response.message ?? operation.text(host.locale, request.failureKey), request.failureCode);
           value = ownerData.parse(response.data);
         }
