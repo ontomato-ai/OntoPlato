@@ -47,14 +47,6 @@ function mountPage(credential: ManagerCredential = { type: "token", token: "t-1"
     locale,
     translate: (key) => key,
     dataFallbacks: { noBusinessDescription: "Host: no description", unnamedAsset: "Host: unnamed asset" },
-    // This file only checks injection and requests; presentation values are unused but supplied in full.
-    presentation: {
-      themeProperties: { light: {}, dark: {} },
-      nodePalette: { light: ["#000001"], dark: ["#000004"] },
-      maxFitZoom: null,
-      dataBrowserDescription: () => "",
-      compactDialogs: false,
-    },
     onAuthFailure: (status) => failures.push(status),
   });
   const clients = {} as Record<Page, ManagerClient>;

@@ -9,7 +9,7 @@
     "test": "vitest run",
     "dev:web": "vite --config web/vite.config.ts",
     "build:web": "vite build --config web/vite.config.ts",
-    "build:sdk": "node node_modules/@ontomato/apps-sdk/build.mjs web/src/sdk-edition.ts ../../dist/apps-sdk",
+    "build:sdk": "node node_modules/@ontomato/apps-sdk/build.mjs ../../dist/apps-sdk",
     "typecheck:web": "vue-tsc --noEmit -p web/tsconfig.json",
     "test:web": "vitest run --root web"
   },

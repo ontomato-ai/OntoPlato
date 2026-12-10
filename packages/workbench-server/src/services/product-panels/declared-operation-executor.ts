@@ -375,13 +375,13 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
       ? runtimeJsonObjectSchema.transform(input => normalizeInput(input, operation.trimInput!)).pipe(validator)
       : validator;
   };
-  const { targetKey } = operation;
-  const primaryKey = targetKey === undefined ? identity
-    : "const" in targetKey ? z.literal(targetKey.const)
-      : "maxLength" in targetKey ? z.string().min(1).max(targetKey.maxLength) : runtimeIdSchema;
+  const { fixedForm, targetKey } = operation;
+  const primaryKey = fixedForm ? z.literal(fixedForm.primaryKey)
+    : targetKey === undefined ? identity
+      : "const" in targetKey ? z.literal(targetKey.const)
+        : "maxLength" in targetKey ? z.string().min(1).max(targetKey.maxLength) : runtimeIdSchema;
   const selectedTarget = z.object({
-    kind: z.literal("object"), objectType: z.literal(operation.objectType),
-    primaryKey: operation.fixedForm ? z.literal(operation.fixedForm.primaryKey) : primaryKey,
+    kind: z.literal("object"), objectType: z.literal(operation.objectType), primaryKey,
   }).strict();
   const base = {
     handlerRef: operation.id, labelKey: operation.labelKey, declared: operation,
