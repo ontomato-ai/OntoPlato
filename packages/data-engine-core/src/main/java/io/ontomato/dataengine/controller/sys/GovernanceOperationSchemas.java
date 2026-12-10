@@ -1,0 +1,108 @@
+package io.ontomato.dataengine.controller.sys;
+
+import com.alibaba.fastjson2.JSONObject;
+import java.util.List;
+
+import static com.alibaba.fastjson2.JSONObject.of;
+
+/** JSON Schema shapes shared by the governance operation declarations. */
+final class GovernanceOperationSchemas {
+    private static final String DIALECT = "http://json-schema.org/draft-07/schema#";
+    static final JSONObject ID = of("type", "string", "minLength", 1);
+    static final JSONObject BOOLEAN = of("type", "boolean");
+    static final JSONObject COUNT = of("type", "integer", "minimum", 0);
+    static final JSONObject EMPTY = schema(of());
+    static final JSONObject SAVED_ID = object(of("id", ID), true, "id").fluentPut("$schema", DIALECT);
+    static final JSONObject SAVE = schema(of(
+            "values", runtimeObject("#/properties/values/additionalProperties"),
+            "submittedFields", array(of("type", "string", "pattern", "^(?:\\/(?:[^~/]|~[01])*)+$"))), "values");
+    static final JSONObject JSON_RESULT = schema(of(
+            "kind", of("type", "string", "const", "json"),
+            "value", runtimeObject("#/properties/value/additionalProperties")), "kind", "value");
+
+    private GovernanceOperationSchemas() {}
+
+    static JSONObject schema(JSONObject properties, String... required) {
+        return object(properties, false, required).fluentPut("$schema", DIALECT);
+    }
+
+    private static JSONObject object(JSONObject properties, boolean additionalProperties, String... required) {
+        var result = of("type", "object", "properties", properties, "additionalProperties", additionalProperties);
+        if (required.length > 0) result.put("required", List.of(required));
+        return result;
+    }
+
+    static JSONObject array(JSONObject items) {
+        return of("type", "array", "items", items);
+    }
+
+    private static JSONObject ref(String pointer) {
+        return of("$ref", pointer);
+    }
+
+    private static JSONObject runtimeObject(String valuePointer) {
+        return of("type", "object", "additionalProperties", of("anyOf", List.of(
+                of("type", "null"), BOOLEAN, of("type", "number"), of("type", "string"),
+                array(ref(valuePointer)), of("type", "object", "additionalProperties", ref(valuePointer)))));
+    }
+
+    static JSONObject membershipResult(boolean includesLock) {
+        var properties = of(
+                "id", ID, "orgId", ID, "userId", ID,
+                "record", runtimeObject("#/properties/record/additionalProperties"));
+        if (includesLock) {
+            properties.put("locked", BOOLEAN);
+            return schema(properties, "id", "orgId", "userId", "locked", "record");
+        }
+        return schema(properties, "id", "orgId", "userId", "record");
+    }
+
+    static JSONObject inspectAccess(boolean includesSubject) {
+        var firstId = ref(includesSubject ? "#/properties/subjectId" : "#/properties/entryId");
+        var properties = of(
+                "entryId", includesSubject ? firstId : ID,
+                "actionTargets", array(object(of(
+                        "actionId", firstId, "className", firstId, "objectId", firstId,
+                        "fields", runtimeObject("#/properties/actionTargets/items/properties/fields/additionalProperties")),
+                        false, "actionId", "className", "objectId")));
+        if (includesSubject) {
+            properties.put("subjectId", ID);
+            return schema(properties, "subjectId", "entryId");
+        }
+        return schema(properties, "entryId");
+    }
+
+    static JSONObject policyGrantInput(boolean includesPolicy) {
+        var firstId = ref(includesPolicy ? "#/properties/policyId" : "#/properties/entryIds/items");
+        var properties = of(
+                "entryIds", array(includesPolicy ? firstId : ID),
+                "acceptedObjects", array(object(of(
+                        "kind", firstId, "id", of("type", "string"), "verb", firstId,
+                        "scope", grantScope("#/properties/acceptedObjects/items/properties/scope")),
+                        false, "kind", "id", "verb")));
+        if (includesPolicy) {
+            properties.put("policyId", ID);
+            return schema(properties, "policyId", "entryIds", "acceptedObjects");
+        }
+        return schema(properties, "entryIds", "acceptedObjects");
+    }
+
+    static JSONObject pendingResolutions() {
+        return schema(of("resolutions", array(object(of(
+                "id", of("type", "integer", "exclusiveMinimum", 0), "confirm", BOOLEAN,
+                "scope", grantScope("#/properties/resolutions/items/properties/scope")),
+                false, "id", "confirm"))), "resolutions");
+    }
+
+    private static JSONObject grantScope(String scopePointer) {
+        var all = object(of(
+                "kind", of("type", "string", "const", "all"),
+                "className", of("type", "null"), "field", of("type", "null")), false, "kind");
+        var selected = object(of(
+                "kind", of("type", "string", "enum", List.of(
+                        "self_organization", "self_subtree", "self_descendants", "initiated_by_self", "assigned_to_self")),
+                "className", ID, "field", ref(scopePointer + "/anyOf/0/anyOf/1/properties/className")),
+                false, "kind", "className", "field");
+        return of("anyOf", List.of(of("anyOf", List.of(all, selected)), of("type", "null")));
+    }
+}
