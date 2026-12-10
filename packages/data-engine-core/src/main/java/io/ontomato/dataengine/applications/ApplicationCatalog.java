@@ -47,6 +47,9 @@ public class ApplicationCatalog {
     private static final org.slf4j.Logger log = LoggerFactory.getLogger(ApplicationCatalog.class);
     public static final String DEFAULT_FRAME_PANEL_ID = "builtin-product-platform-frame";
     public record PanelUseLocation(String applicationId, Map<String, String> names, String useId, String path) {}
+    public record PanelFrameUse(String applicationId, Map<String, String> names) {}
+    /** Where a panel is used: the entries that show it and the applications that frame their entries with it. */
+    public record PanelUsers(List<PanelUseLocation> entries, List<PanelFrameUse> frames) {}
     public record EntryMenu(Map<String, String> names, List<Group> groups, List<ApplicationPanelUse> panelUses, boolean singleEntry) {}
     public record SkillNamespace(String kind, String provider, String domainId) {}
     public record SkillRef(SkillNamespace namespace, String name) {}
@@ -1363,13 +1366,20 @@ public class ApplicationCatalog {
         }
     }
 
-    public List<PanelUseLocation> panelUsesByPanel(String domainId, String panelId) {
-        return applicationsInDomain(domainId).stream().filter(ApplicationCatalog::isPanelSkillApplication)
+    public PanelUsers panelUsesByPanel(String domainId, String panelId) {
+        var applications = applicationsInDomain(domainId);
+        var entries = applications.stream().filter(ApplicationCatalog::isPanelSkillApplication)
             .flatMap(app -> app.getList("panelUses", ApplicationPanelUse.class).stream()
                 .filter(use -> use.panelEntry() && panelId.equals(use.panelId()))
-                .map(use -> new PanelUseLocation(app.getString("id"),
-                    app.getObject("names", new TypeReference<Map<String, String>>() {}), use.id(), use.path())))
+                .map(use -> new PanelUseLocation(app.getString("id"), applicationNames(app), use.id(), use.path())))
             .toList();
+        var frames = applications.stream().filter(app -> panelId.equals(entryFramePanelId(app)))
+            .map(app -> new PanelFrameUse(app.getString("id"), applicationNames(app))).toList();
+        return new PanelUsers(entries, frames);
+    }
+
+    private static Map<String, String> applicationNames(JSONObject app) {
+        return app.getObject("names", new TypeReference<Map<String, String>>() {});
     }
 
     public List<ApplicationEntryEvents.EntryRoots> affectedEntryRoots(String domainId, Set<String> panelIds) {

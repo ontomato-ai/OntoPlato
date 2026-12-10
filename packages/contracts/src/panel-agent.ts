@@ -160,6 +160,8 @@ export const panelHumanOperationIntentParamsSchema = z.object({ intentId: runtim
 /** The host dispatches the stored call by intent ID from its current candidate when applicable. */
 export const dispatchPanelHumanOperationIntentRequestSchema = z.object({
   source: panelCandidateOperationSourceSchema.optional(),
+  /** The person's answer to the confirmation's option; left out, the option keeps its starting value. */
+  option: z.boolean().optional(),
 }).strict();
 
 const rejectedFormFields = {

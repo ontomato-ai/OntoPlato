@@ -3241,7 +3241,10 @@ it("uses registered catalogue owner facts for drafts, grants, record sharing and
   const range = (...objectIds: string[]) => ({ fixed: false, all: false, objectIds, authorId: null });
   const editable = { USE: range(), VIEW: range(panel.id), EDIT: range(panel.id) };
   const usable = { USE: range(panel.id), VIEW: range(panel.id), EDIT: range() };
-  const entries = [{ applicationId: "app-using-panel", names: { en: "Uses this panel" }, useId: "one", path: "/apps/using/one" }];
+  const entries = {
+    entries: [{ applicationId: "app-using-panel", names: { en: "Uses this panel" }, useId: "one", path: "/apps/using/one" }],
+    frames: [],
+  };
   const panelGrants = { shared: true, grants: [
     { policyId: "owners", name: "Owners", verb: "EDIT" },
     { policyId: "ops", name: "Operators", verb: "USE" },
