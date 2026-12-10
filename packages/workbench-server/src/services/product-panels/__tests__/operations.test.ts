@@ -110,8 +110,8 @@ const skill={namespace:{kind:"domain" as const,domainId:"d"},name:"derived-panel
 const use={id:"tasks", names: { en: "tasks" },pageKey:"tasks",path:"/applications/A/tasks",panelId:"P"};
 let intents:Map<string,PanelOperationIntent>, automatic:boolean, current:RuntimeRun;
 const action=()=>({intentId:uuid(5),applicationId:"A",useId:"tasks",operationId:"run.runNow",call:{target:{kind:"object" as const,objectType:"platform:Trigger",primaryKey:uuid(9)},input:{}}});
-function prepareLiveAction({ intentId, ...request }: CreatePanelHumanOperationIntentRequest & { intentId: string }) {
-  return prepareHumanPanelOperation(owner, credentials, {
+function prepareLiveAction({ intentId, ...request }: CreatePanelHumanOperationIntentRequest & { intentId: string }, caller = credentials) {
+  return prepareHumanPanelOperation(owner, caller, {
     ...request, agentRun: { runId: current.id, sessionId: current.sessionId, toolCallId: intentId },
   }, "Alice");
 }
@@ -209,6 +209,73 @@ beforeEach(()=>{
 });
 afterEach(()=>{vi.unstubAllGlobals();vi.restoreAllMocks();});
 const ownerWrites=()=>vi.mocked(fetch).mock.calls.filter(([,init])=>["POST","PUT"].includes(init?.method ?? "GET"));
+it.each([
+  [false, "rebuildVectors", true, "en"],
+  [false, "rebuildVectors", false, "en"],
+  [false, "pauseVectorRebuild", false, "en"],
+  [true, "rebuildVectors", true, "en"],
+  [true, "rebuildVectors", false, "en"],
+  [true, "pauseVectorRebuild", false, "en"],
+  [false, "rebuildVectors", false, "zh-CN"],
+  [true, "pauseVectorRebuild", false, "zh-CN"],
+] as const)("dispatches vector operations (agent %s, %s, canRebuild %s, locale %s)", async (agent, name, canRebuild, locale) => {
+  const object = { objectType: "platform:ModelUsage", primaryKey: "domain" };
+  const call = { target: { kind: "object" as const, ...object }, input: {} };
+  const request = { applicationId: "A", useId: "tasks", operationId: `run.${name}`, call };
+  const rebuild = name === "rebuildVectors";
+  const caller = { ...credentials, locale };
+  const message = {
+    en: { rebuildVectors: "Vector rebuild started.", pauseVectorRebuild: "Vector rebuild pause requested." },
+    "zh-CN": { rebuildVectors: "已开始重建向量。", pauseVectorRebuild: "已请求暂停重建。" },
+  }[locale][name];
+  const impact = {
+    summary: "Start rebuilding all domain vectors now? Vector search remains unavailable until the rebuild completes.",
+    objects: [{ target: object, label: "Model usage" }], total: 1,
+  };
+  const refusal = rebuild ? "The vectors of this domain do not need rebuilding." : "No vector rebuild of this domain is running.";
+  const panel = await mocks.panel();
+  panel.manifest.state.task.type.objectType = object.objectType;
+  panel.manifest.members.run.inputs = { usage: { state: "task" } };
+  mocks.projection.mockResolvedValue({
+    id: "run", name, componentId: "run", binding: { kind: "PlatformOperation", id: `modelUsage.${name}` },
+    inputs: { usage: { kind: "object", objectType: object.objectType } },
+  });
+  let writeRefused = false;
+  const put = vi.fn();
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+    expect(new Headers(init.headers).get("tk")).toBe("U-token");
+    if (url.endsWith("/internal/panel/vector-rebuild/impact")) {
+      expect(init.method).toBe("POST");
+      expect(JSON.parse(String(init.body))).toEqual({ calls: [call] });
+      return Response.json({ success: true, data: canRebuild ? impact : null });
+    }
+    expect(url).toBe(`http://owner.test/businessConfig/${name}`);
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(String(init.body))).toEqual({});
+    put();
+    return Response.json(writeRefused ? { success: false, message: refusal } : { success: true });
+  }));
+  const prepare = (n: number) => agent ? prepareLiveAction({ ...request, intentId: uuid(n) }, caller)
+    : prepareHumanPanelOperation(owner, caller, request);
+  const cancel = await prepare(111);
+  expect(cancel.confirmation).toEqual(rebuild && canRebuild ? { kind: "impact", impact } : { kind: "none" });
+  if (agent) expect(cancel.questionId).toEqual(expect.any(String));
+  await cancelHumanPanelOperation(owner, cancel.intentId, { code: "USER_CANCELLED", message: "Cancelled" });
+  expect(await dispatchHumanPanelOperation(owner, caller, cancel.intentId)).toMatchObject({ kind: "not-dispatched", code: "USER_CANCELLED" });
+  expect(put).not.toHaveBeenCalled();
+  const confirmed = await prepare(112);
+  expect(await dispatchHumanPanelOperation(owner, caller, confirmed.intentId)).toMatchObject({
+    kind: "dispatched", outcome: { kind: "success", data: {}, message, affected: { objects: [object], objectTypes: [object.objectType] } },
+  });
+  expect(put).toHaveBeenCalledTimes(1);
+  writeRefused = true;
+  const refused = await prepare(113);
+  expect(await dispatchHumanPanelOperation(owner, caller, refused.intentId)).toMatchObject({
+    kind: "dispatched", outcome: { kind: "failure", code: rebuild ? "VECTOR_REBUILD_FAILED" : "VECTOR_REBUILD_PAUSE_FAILED", message: refusal },
+  });
+  expect(intents.get(refused.intentId)?.outcome).not.toHaveProperty("affected");
+});
+
 it("persists the saved draft and projects its skills for each reader", async () => {
   const primaryKey = uuid(91);
   const values = {

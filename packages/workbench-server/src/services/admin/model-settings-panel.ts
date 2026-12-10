@@ -58,8 +58,6 @@ import {
   MODEL_CONNECTION,
   MODEL_ENTRY,
   MODEL_USAGE,
-  PAUSE_VECTOR_REBUILD,
-  REBUILD_VECTORS,
   TEST_MODEL_CONNECTION,
 } from "@ontomato/contracts/platform-object-types";
 import { tForLocale } from "../../i18n";
@@ -76,6 +74,8 @@ import {
 import { readViaJava, type JavaPanelRead } from "../product-panels/java-panel-reads";
 import { defaultReadRegistration, ownerFactsRegistration, ownerReadRegistration, readyPayload, type RegisteredDataReadContext, type RegisteredDataReadRegistration } from "../product-panels/registered-data-read";
 import { operationHost } from "../product-panels/operation-host";
+import { operationTextFor } from "../product-panels/owner-operation";
+import { ownerOperationCatalog } from "../product-panels/owner-operation-catalog";
 import type {
   PanelImpactInspector,
   PanelOperationActor,
@@ -92,6 +92,7 @@ import type {
  * Java's `ModelSettingsController` and `BusinessConfigController` authorize settings reads, writes, discovery, and tests.
  */
 
+const modelSettingsText = operationTextFor(ownerOperationCatalog.locales);
 const DOMAIN_KEY = "domain";
 const SAVE_CONNECTION_OP = `${MODEL_CONNECTION}.save`;
 const SAVE_MODEL_OP = `${MODEL_ENTRY}.save`;
@@ -133,7 +134,6 @@ export const PROVIDER_SPECS: Record<ModelProvider, {
   },
 ])) as Record<ModelProvider, { labelKey: string; apiBasePlaceholder: string }>;
 
-const vectorRebuildAvailabilitySchema = z.object({ canRebuild: z.boolean() });
 
 const headerRowSchema = z.object({ name: z.string(), value: z.string() }).strict();
 const connectionFormValuesSchema = z.object({
@@ -1406,20 +1406,7 @@ const saveUsageImpact: PanelImpactInspector = {
     if (notes.length === 0) return null;
     return {
       summary: notes.join(" "),
-      objects: [{ target: { objectType: MODEL_USAGE, primaryKey: DOMAIN_KEY }, label: tForLocale(host.locale, "panels.modelSettings.usageTitle") }],
-      total: 1,
-    };
-  },
-};
-
-const rebuildVectorsImpact: PanelImpactInspector = {
-  handlerRef: `${REBUILD_VECTORS}.inspect-impact`,
-  async inspect(host) {
-    const availability = await ownerData(host, "/businessConfig/vectorRebuildStatus", vectorRebuildAvailabilitySchema);
-    if (!availability.canRebuild) return null;
-    return {
-      summary: tForLocale(host.locale, "panels.modelSettings.impact.rebuildVectors"),
-      objects: [{ target: { objectType: MODEL_USAGE, primaryKey: DOMAIN_KEY }, label: tForLocale(host.locale, "panels.modelSettings.usageTitle") }],
+      objects: [{ target: { objectType: MODEL_USAGE, primaryKey: DOMAIN_KEY }, label: modelSettingsText(host.locale, "panels.modelSettings.usageTitle") }],
       total: 1,
     };
   },
@@ -1794,45 +1781,6 @@ export const modelSettingsServerOperations: readonly PanelServerOperation[] = [
         // A provider's model rows show which model is the domain's default.
         affected: affected(MODEL_USAGE, DOMAIN_KEY, [MODEL_USAGE, MODEL_CONNECTION, MODEL_ENTRY]),
       };
-    },
-  },
-  {
-    handlerRef: REBUILD_VECTORS,
-    labelKey: "panels.modelSettings.operations.rebuildVectors",
-    kind: "action",
-    effect: "write",
-    batch: false,
-    binding: { kind: "PlatformOperation", id: REBUILD_VECTORS },
-    targetType: MODEL_USAGE,
-    targetSchema: usageTargetSchema,
-    inputSchema: emptyInputSchema,
-    resultSchema: emptyInputSchema,
-    targetInput: "usage",
-    targetLabel: async (host) => tForLocale(host.locale, "panels.modelSettings.usageTitle"),
-    inspectImpact: rebuildVectorsImpact,
-    async execute(host: PanelOperationHost): Promise<SinglePanelOperationOutcome> {
-      const result = await ownerWrite(host, "/businessConfig/rebuildVectors", {}, "VECTOR_REBUILD_FAILED", "Unable to start vector rebuild");
-      if (!result.ok) return result.outcome;
-      return { kind: "success", data: {}, affected: affected(MODEL_USAGE, DOMAIN_KEY, [MODEL_USAGE]) };
-    },
-  },
-  {
-    handlerRef: PAUSE_VECTOR_REBUILD,
-    labelKey: "panels.modelSettings.operations.pauseVectorRebuild",
-    kind: "action",
-    effect: "write",
-    batch: false,
-    binding: { kind: "PlatformOperation", id: PAUSE_VECTOR_REBUILD },
-    targetType: MODEL_USAGE,
-    targetSchema: usageTargetSchema,
-    inputSchema: emptyInputSchema,
-    resultSchema: emptyInputSchema,
-    targetInput: "usage",
-    targetLabel: async (host) => tForLocale(host.locale, "panels.modelSettings.usageTitle"),
-    async execute(host: PanelOperationHost): Promise<SinglePanelOperationOutcome> {
-      const result = await ownerWrite(host, "/businessConfig/pauseVectorRebuild", {}, "VECTOR_REBUILD_PAUSE_FAILED", "Unable to pause vector rebuild");
-      if (!result.ok) return result.outcome;
-      return { kind: "success", data: {}, affected: affected(MODEL_USAGE, DOMAIN_KEY, [MODEL_USAGE]) };
     },
   },
 ];
