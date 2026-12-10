@@ -659,6 +659,31 @@ describe("AgentChat registered member", () => {
     expect(chat.directMount.publicState().agent).toEqual(objectRef(AGENT_DEFINITION, missing));
   });
 
+  it("does not fall back while a requested session is still loading", async () => {
+    const missing = chatId(205);
+    const pending = deferred<AgentSessionHistoryValue>();
+    const chat = await mountRegisteredChat({
+      agentId: DEPT_AGENT.id,
+      agents: [DEPT_AGENT, REGULAR_AGENT],
+      target: { kind: "page-default" },
+      history: () => pending.promise,
+    });
+    await vi.waitFor(() => expect(chat.member().textContent).toContain(DEPT_AGENT.name));
+
+    chat.directMount.setState!({
+      agent: objectRef(AGENT_DEFINITION, missing),
+      session: objectRef(AGENT_SESSION, registeredSession),
+    });
+    await vi.waitFor(() => expect(chat.member().querySelector("[aria-busy='true']")).not.toBeNull());
+    expect(chat.directMount.publicState().agent).toEqual(objectRef(AGENT_DEFINITION, missing));
+
+    const page = tail(registeredSession, { runs: [makeRun(oldRun, "stopped", oldMessage)],
+      messages: [assistantMessage(oldMessage, oldRun, 1, "Recorded reply")] });
+    pending.resolve({ ...page, session: { ...page.session, agentId: missing } });
+    await vi.waitFor(() => expect(chat.member().textContent).toContain("Recorded reply"));
+    expect(chat.directMount.publicState().agent).toEqual(objectRef(AGENT_DEFINITION, missing));
+  });
+
   it("uses the registered conversation for an artifact action, the header, and the selected artifact", async () => {
     const instruction: AgentSessionHistoryValue["messages"][number] = { id: chatId(67), runId: oldRun, messageSeq: 1, contextSeq: 1,
       message: { role: "user", content: "Initial prompt", timestamp: 1 } };

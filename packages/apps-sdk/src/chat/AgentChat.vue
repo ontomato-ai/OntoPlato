@@ -307,7 +307,8 @@ watch([draftAgentId, currentSessionId, incomingDraft], ([agent, session, text], 
 const activeAgent = computed(() => {
   const id = historyAgentId.value ?? requestedAgentId.value;
   const target = member?.projection.conversationEntry?.target;
-  const rememberedMissing = Boolean(id && !historyAgentId.value && !agentRequest.value);
+  const openingSession = Boolean(currentSessionId.value ?? props.sessionId);
+  const rememberedMissing = Boolean(id && !historyAgentId.value && !agentRequest.value && !openingSession);
   if (id) {
     const selected = agents.value.find(agent => agent.id === id) ?? null;
     if (selected) return selected;
