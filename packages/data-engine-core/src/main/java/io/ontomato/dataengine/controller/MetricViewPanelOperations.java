@@ -61,7 +61,9 @@ public final class MetricViewPanelOperations {
                 "publicationAccess", publicationAccess()), List.of("status"), false);
         var status = operation("metricViews.setStatus", "setStatus", "action", "write", true, selected, statusInput, saved)
                 .fluentPut("record", record)
-                .fluentPut("request", request("/metricView/setStatus", "METRIC_VIEW_STATUS_FAILED", "statusFailed"))
+                .fluentPut("trimInput", List.of("/publicationAccess/policyId"))
+                .fluentPut("request", request("/metricView/setStatus", "METRIC_VIEW_STATUS_FAILED", "statusFailed")
+                        .fluentPut("batch", of("groupBy", of("source", "input"), "idsField", "ids")))
                 .fluentPut("result", of("objects", List.of(savedId), "objectTypes", List.of(TYPE)));
         var markdown = schema(of("kind", of("const", "markdown"), "markdown", of("type", "string")),
                 List.of("kind", "markdown"), false);
@@ -80,7 +82,8 @@ public final class MetricViewPanelOperations {
                 "parameters", PanelOperationSchemas.runtimeObject("#/properties/parameters/additionalProperties"),
                 "bindingId", key()), List.of("draft", "parameters"), false);
         return operation("metricViews." + name, name, "action", "read", false, of("source", "draft"), input, result)
-                .fluentPut("request", request(path, code, "trialRefused").fluentPut("body", "call"));
+                .fluentPut("request", request(path, code, "trialRefused").fluentPut("body", "call")
+                        .fluentPut("response", "readResult"));
     }
 
     private static JSONObject operation(String id, String name, String kind, String effect, boolean batch,
