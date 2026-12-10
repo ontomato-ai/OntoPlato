@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { agentRefSchema } from "@ontomato/contracts/agent-channel";
-import { runtimeSkillRefSchema } from "@ontomato/contracts/agent-runtime-skills";
+import { runtimeSkillSelectionSchema } from "@ontomato/contracts/agent-runtime-skills";
 import { RETRIEVAL_AGENT_ID } from "@ontomato/contracts/product-governance";
 import { AGENT_DEFINITION } from "@ontomato/contracts/platform-object-types";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
@@ -23,7 +23,7 @@ const localEditFormFactsSchema = agentFormExecutionFactsSchema.extend({ editable
 const systemEditFormFactsSchema = z.object({ editable: z.boolean(), modelChoices: modelChoicesSchema });
 /** What a system agent runs with, as its owner defines it; the page shows it but nobody can change it. */
 const systemAgentDefinitionSchema = z.object({
-  systemPrompt: z.string(), skills: z.array(runtimeSkillRefSchema), delegationTargets: z.array(agentRefSchema),
+  systemPrompt: z.string(), skills: z.array(runtimeSkillSelectionSchema), delegationTargets: z.array(agentRefSchema),
 }).strict();
 type SystemAgentDefinition = z.infer<typeof systemAgentDefinitionSchema>;
 const retrievalFormFactsSchema = z.object({
