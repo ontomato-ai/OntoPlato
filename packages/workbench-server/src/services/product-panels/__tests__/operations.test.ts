@@ -3,14 +3,16 @@ import { CHECK_EXTERNAL_MCP_SERVICE, DELETE_EXTERNAL_MCP_SERVICE, EXTERNAL_MCP_S
 import { AGENT_EXECUTION_HEADER } from "@ontomato/contracts/agent-runtime-business-callbacks";
 import { z } from "zod";
 import { HttpError } from "../../../utils/errors";
+import { AgentDefinitionFieldError } from "../../assistant/definition-form-schema";
 import * as serverOperations from "../server-operations";
-import { agentDefinitionOperations } from "../agent-definition-operations";
 import rawExamples from "../../../../../contracts/examples/platform-schedules.json";
 import {platformTaskSchema} from "@ontomato/contracts/platform-schedules";
 import triggerSchemas from "../../../../../contracts/src/trigger-operation-schemas.json";
 import triggerEnglish from "../../../../../contracts/resources/schedule-run-lang/en.json";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { type CreatePanelHumanOperationIntentRequest, type PanelOperationIntent } from "@ontomato/contracts/panel-agent";
+import { CREATE_AGENT_SESSION, AGENT_SESSION } from "@ontomato/contracts/platform-object-types";
+import { assistantAgentDefinitionSchema } from "@ontomato/contracts/assistant-chat";
 import { agentHostObjectChangedFrameSchema } from "@ontomato/contracts/agent-host";
 import type { PanelOperationCall } from "@ontomato/contracts/panel-manifest";
 import { ACTION, AGENT_DEFINITION, APPROVE_KNOWLEDGE, BUSINESS_KNOWLEDGE, DELETE_FUNCTION, EXPLAIN_FUNCTION_DRAFT, FUNCTION, IMPORT_SKILL, SKILL, TRIAL_ACTION } from "@ontomato/contracts/panel-client-requests";
@@ -21,7 +23,7 @@ import type { RuntimeRun } from "@ontomato/contracts/agent-runtime";
 import { openPresentationView } from "../../agent-host/presentation";
 import { workbenchLogging } from "../../../logging/logger";
 const skillImport = vi.hoisted(() => ({ inspectImport: vi.fn(), importSkill: vi.fn() }));
-const mocks = vi.hoisted(() => ({createDefinition:vi.fn(), projectDefinition:vi.fn(), assertPermission:vi.fn(),query:vi.fn(),backend:vi.fn(),run:vi.fn(),session:vi.fn(),request:vi.fn(),resolve:vi.fn(),panel:vi.fn(),projection:vi.fn(),pages:vi.fn(),restore:vi.fn(),sessionActor:vi.fn(),mcpServices:vi.fn(),saveMcpService:vi.fn(),mcpTools:vi.fn(),deleteMcpService:vi.fn(),channelAgents:vi.fn(),allowedAgents:vi.fn()}));
+const mocks = vi.hoisted(() => ({createDefinition:vi.fn(), updateDefinition:vi.fn(), admitAgent:vi.fn(), assertPermission:vi.fn(),query:vi.fn(),backend:vi.fn(),run:vi.fn(),session:vi.fn(),request:vi.fn(),resolve:vi.fn(),panel:vi.fn(),projection:vi.fn(),pages:vi.fn(),restore:vi.fn(),sessionActor:vi.fn(),mcpServices:vi.fn(),saveMcpService:vi.fn(),mcpTools:vi.fn(),deleteMcpService:vi.fn(),channelAgents:vi.fn(),allowedAgents:vi.fn()}));
 vi.mock("../../../i18n", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../../i18n")>();
   const synthetic: Record<string, Record<string, string>> = {
@@ -48,17 +50,19 @@ vi.mock("../../assistant/authorization", async original => ({
 vi.mock("../../../identity/management", async original => ({
   ...await original<typeof import("../../../identity/management")>(), assertManagement: mocks.assertPermission,
 }));
-vi.mock("../../assistant/service",()=>({assistantService:{}}));
+vi.mock("../../assistant/service",()=>({assistantService:{admitAgent:mocks.admitAgent}}));
 vi.mock("../../skills/skill-manager",()=>({skillManager:skillImport}));
 vi.mock("../../skills/view",()=>({readSkillView:vi.fn()}));
 vi.mock("../../assistant/execution-setting",()=>({resolveAgentExecution:mocks.resolve}));
-vi.mock("../../assistant/definitions", () => ({
+vi.mock("../../assistant/definitions", async original => ({
+  ...await original<typeof import("../../assistant/definitions")>(),
   agentDefinitionPermissions: ["analysis-agent"],
   createAgentDefinitionSnapshot: mocks.createDefinition,
-  projectAgentDefinitionSkills: mocks.projectDefinition,
+  saveAgentDefinitionSnapshot: mocks.updateDefinition,
 }));
 
-vi.mock("../../assistant/skills",()=>({
+vi.mock("../../assistant/skills", async original => ({
+  ...await original<typeof import("../../assistant/skills")>(),
   readAssistantSkillView: mocks.pages,
 }));
 vi.mock("../../../utils/backend-client", async importOriginal => ({
@@ -149,7 +153,6 @@ beforeEach(()=>{
  });
  mocks.pages.mockResolvedValue({});
  mocks.assertPermission.mockResolvedValue(undefined);
- mocks.projectDefinition.mockImplementation(definition => definition);
  mocks.panel.mockResolvedValue({
    id: "P", manifest: {
      state: { task: { type: { kind: "object", objectType: "platform:Trigger" } } },
@@ -273,18 +276,125 @@ it.each([
   expect(intents.get(refused.intentId)?.outcome).not.toHaveProperty("affected");
 });
 
-it("reports the identity assigned by the agent definition owner to a new draft", async () => {
-  const actor = { owner, credentials };
-  const unexpectedRequest = async () => { throw new Error("Unexpected request"); };
-  const host = { initiator: actor, executor: actor, request: unexpectedRequest, requestWorkbench: unexpectedRequest };
+it("persists the saved draft and projects its skills for each reader", async () => {
   const primaryKey = uuid(91);
   const values = {
     name: "New agent", description: "", icon: null, enabled: true, skills: [], enabledMcpServiceIds: [], systemPrompt: "",
   };
-  mocks.createDefinition.mockResolvedValueOnce({ definition: { ...values, id: primaryKey } });
+  const definition = assistantAgentDefinitionSchema.parse({
+    ...values, id: primaryKey, executionUserId: null, applicationId: "agents",
+    modelSelection: { modelId: null }, delegationTargets: null, skills: [skill],
+  });
+  mocks.createDefinition.mockResolvedValueOnce({ definition });
+  const firstView = { hasSkill: () => false };
+  const secondView = { hasSkill: () => true };
+  mocks.pages.mockResolvedValueOnce(firstView).mockResolvedValueOnce(secondView);
+  mocks.panel.mockResolvedValue({
+    id: "P", manifest: { state: {}, members: { form: { target: { projectionId: "form" } } } },
+  });
+  mocks.projection.mockResolvedValue({
+    id: "form", binding: { kind: "PlatformObjectType", id: AGENT_DEFINITION }, inputs: {},
+  });
+  const { intentId } = await prepareHumanPanelOperation(owner, credentials, {
+    applicationId: "A", useId: "tasks", operationId: "form.save", call: { target: { kind: "draft" }, input: { values } },
+  });
+  const identity = { objectType: AGENT_DEFINITION, primaryKey };
+  const affected = { objects: [identity], objectTypes: [AGENT_DEFINITION] };
+  expect(await dispatchHumanPanelOperation(owner, credentials, intentId)).toEqual({
+    kind: "dispatched", intentId, outcome: { kind: "success", data: { ...definition, skills: [] }, created: identity, affected },
+  });
+  expect(mocks.createDefinition).toHaveBeenCalledWith(intentId, expect.objectContaining({ name: values.name }),
+    owner, credentials, { credentials, view: firstView });
+  const stored = { kind: "success", data: definition, created: identity, affected };
+  expect(intents.get(intentId)?.outcome).toEqual(stored);
+  expect(await projectPanelOperationIntent(owner, intentId, undefined, { ...credentials, token: "second-view" }))
+    .toMatchObject({ outcome: stored });
+  expect(mocks.pages).toHaveBeenCalledTimes(2);
+  expect(mocks.pages).toHaveBeenLastCalledWith(owner.domainId, { ...credentials, token: "second-view" });
+  expect(mocks.createDefinition).toHaveBeenCalledTimes(1);
+});
 
-  const outcome = await agentDefinitionOperations[0].execute(host, { kind: "draft" }, { values }, uuid(92));
-  expect(outcome).toMatchObject({ kind: "success", created: { objectType: AGENT_DEFINITION, primaryKey } });
+it("keeps selections, stored values and field errors on registered definition saves", async () => {
+  const primaryKey = uuid(91);
+  const target = { kind: "object" as const, objectType: AGENT_DEFINITION, primaryKey };
+  const values = { name: "Renamed", systemPrompt: "Unsubmitted", skills: [skill] };
+  const input = { values, submittedFields: ["/name"] };
+  const saved = assistantAgentDefinitionSchema.parse({
+    id: primaryKey, name: values.name, description: "", icon: null, enabled: true,
+    applicationId: "agents", executionUserId: null, modelSelection: { modelId: null },
+    delegationTargets: null, systemPrompt: "Stored prompt", skills: [],
+  });
+  const actor = { owner, credentials };
+  const executor = { owner: { ...owner, userId: "executor" }, credentials: { token: "executor-token", locale: "en" } };
+  const skillView = {} as never;
+  const host = { initiator: actor, executor, skillView, request: vi.fn(), requestWorkbench: vi.fn() };
+  const handler = serverOperations.panelServerOperation(`${AGENT_DEFINITION}.save`);
+  if (handler.kind !== "form.save") throw new Error("Expected the agent definition form save");
+  expect(handler.draftInput(input, target)).toEqual({ name: values.name, systemPrompt: values.systemPrompt });
+  mocks.updateDefinition.mockResolvedValueOnce({ definition: saved });
+  expect(await handler.execute(host, target, input, uuid(92))).toEqual({
+    kind: "success", data: saved,
+    affected: { objects: [{ objectType: AGENT_DEFINITION, primaryKey }], objectTypes: [AGENT_DEFINITION] },
+  });
+  expect(mocks.updateDefinition).toHaveBeenCalledWith(primaryKey, input, executor.owner, executor.credentials, { credentials, view: skillView });
+  const errors = [{ field: "/name", code: "invalid_format" as const, message: "Invalid name" }];
+  mocks.updateDefinition.mockRejectedValueOnce(new AgentDefinitionFieldError(400, "Invalid name", "INVALID_REQUEST", errors));
+  expect(await handler.execute(host, target, input, uuid(92))).toEqual({
+    kind: "refusal", code: "INVALID_REQUEST", message: "Invalid name", errors,
+  });
+});
+
+it.each(["human", "agent confirmed", "agent automatic"] as const)("uses the frozen AgentDefinition creation intent for %s", async source => {
+  automatic = source === "agent automatic";
+  const handler = serverOperations.panelServerOperation(CREATE_AGENT_SESSION);
+  expect(handler).toMatchObject({ candidatePreview: true, targetType: AGENT_DEFINITION, targetInput: "agent" });
+  const panel = await mocks.panel();
+  panel.manifest.state.task.type.objectType = AGENT_DEFINITION;
+  panel.manifest.members.run.inputs = { agent: { state: "task" } };
+  mocks.projection.mockResolvedValue({
+    id: "run", componentId: "run", name: "Start a conversation", binding: handler.binding,
+    inputs: { agent: { kind: "object", objectType: AGENT_DEFINITION } },
+  });
+  mocks.admitAgent.mockResolvedValue({ agent: { name: "Inventory analyst", kind: "custom" } });
+  const agentId = uuid(9);
+  const input = { workspaceId: uuid(86), context: { appId: "inventory" } };
+  const request = { applicationId: "A", useId: "tasks", operationId: "run.createSession",
+    call: { target: { kind: "object" as const, objectType: AGENT_DEFINITION, primaryKey: agentId }, input } };
+  const prep = source === "human"
+    ? await prepareHumanPanelOperation(owner, credentials, request)
+    : await prepareLiveAction({ ...request, intentId: uuid(5) });
+  const { intentId } = prep;
+  if (automatic) {
+    expect(prep.autoMode).toBe(true);
+    expect(await dispatchHumanPanelOperation(owner, credentials, intentId)).toMatchObject({
+      kind: "dispatched", outcome: { kind: "refusal", code: "FORBIDDEN" },
+    });
+    expect(fetch).not.toHaveBeenCalled();
+    return;
+  }
+  if (source === "agent confirmed") {
+    expect(prep).toMatchObject({ autoMode: false, questionId: expect.any(String) });
+    expect(mocks.admitAgent).toHaveBeenCalledWith(agentId, owner, credentials);
+  }
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    const headers = new Headers(init.headers);
+    expect(headers.get("Idempotency-Key")).toBe(intentId);
+    expect(headers.get("tk")).toBe(credentials.token);
+    expect(headers.get("X-API-Key")).toBeNull();
+    expect(JSON.parse(String(init.body))).toEqual({ ...input, agentId });
+    return Response.json({
+      session: { id: intentId, agentId, applicationId: "agents", title: "", latestRun: null,
+        createdAt: "2026-12-01T10:00:00Z", updatedAt: "2026-12-01T10:00:00Z" },
+      replayed: false,
+    }, { status: 201 });
+  }));
+  const receipt = { kind: "dispatched", intentId, outcome: {
+    kind: "success", data: { sessionId: intentId }, created: { objectType: AGENT_SESSION, primaryKey: intentId },
+  } };
+  expect(await dispatchHumanPanelOperation(owner, credentials, intentId)).toEqual(receipt);
+  expect(await dispatchHumanPanelOperation(owner, credentials, intentId)).toEqual(receipt);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch).toHaveBeenCalledWith("http://workbench.test/api/assistant/sessions", expect.objectContaining({ method: "POST" }));
 });
 
 it.each([false, true])("protects generated secrets at dispatch and in the receipt (agent callback: %s)", async agentCallback => {

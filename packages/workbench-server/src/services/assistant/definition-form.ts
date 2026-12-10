@@ -8,6 +8,7 @@ import type { FormFieldError } from "@ontomato/contracts/form-fields";
 import type { ModelSelection } from "@ontomato/contracts/model-settings";
 import { EXTERNAL_MCP_SERVICE, OBJECT_TYPE, RELATIONSHIP, SKILL, USER, AGENT_DEFINITION } from "@ontomato/contracts/panel-client-requests";
 import { tForLocale } from "../../i18n";
+import { agentDefinitionOperationText } from "./definition-operation-locales";
 import { checksModelSelection, unavailableChatModelMessage } from "../../platform/agent-runtime/model-selection";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import { HttpError } from "../../utils/errors";
@@ -300,7 +301,9 @@ function presentAgentDefinitionForm(
           control: { ...field.control, options: modelChoices.options },
           ...(modelChoices.warning && { warning: modelChoices.warning }),
         } : {}),
-        label: text(key), readOnly, ...(readOnly ? { readOnlyReason: text(canEdit ? "executionReadOnly" : "editReadOnly") } : {}),
+        label: text(key), readOnly,
+        ...(readOnly && { readOnlyReason: canEdit ? text("executionReadOnly")
+          : agentDefinitionOperationText(locale, "panels.agentForm.editReadOnly") }),
         ...(helped.has(key) ? { help: text(`help.${key}`) } : {}),
       };
     }), ...publicationFields],

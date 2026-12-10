@@ -56,8 +56,9 @@ import { createAgentDefinition, filterReadableAgentDefinitions, saveAgentDefinit
 import { listAgentExecutionUserRelations, listAgentSkillRelations } from "../../services/assistant/definition-relations";
 import { readAssistantSkillView } from "../../services/assistant/skills";
 import type { PanelOperationHost } from "../../services/product-panels/server-operations";
-import { tForLocale } from "../../i18n";
-import { agentDefinitionOperations } from "../../services/product-panels/agent-definition-operations";
+import { agentDefinitionOperationText } from "../../services/assistant/definition-operation-locales";
+import { panelServerOperation } from "../../services/product-panels/server-operations";
+import { registeredRecordWrite } from "../../services/product-panels/__tests__/registered-operations-fixture";
 import { ready, refusalsOf } from "../../services/product-panels/__tests__/availability-fixture";
 import { saveOpsDiagnosisModel } from "../../services/ops-diagnosis/model-settings";
 
@@ -179,7 +180,7 @@ describe("agent definitions on PostgreSQL", () => {
   });
 
   it("uses the same localized refusal for the delete button, agent operation and REST request", async () => {
-    const [, remove] = agentDefinitionOperations;
+    const remove = registeredRecordWrite(DELETE_AGENT);
     expect(remove.handlerRef).toBe(DELETE_AGENT);
     const locale = "zh-CN";
     const actor = { owner, credentials: { token: "editor", locale } };
@@ -201,15 +202,15 @@ describe("agent definitions on PostgreSQL", () => {
     // The Java owner answers the reader's edit right on the stored agent; the preset rule is the definition owner's.
     const refusal = async (id: string) => (await refusalsOf(remove, [target(id)], () => ready(true),
       { context: { ...actor, locale } })).refusals[0];
-    const reason = tForLocale(locale, "panels.agentDefinition.presetCannotDelete");
-    expect(reason).not.toBe(tForLocale("en", "panels.agentDefinition.presetCannotDelete"));
+    const reason = agentDefinitionOperationText(locale, "panels.agentDefinition.presetCannotDelete");
+    expect(reason).not.toBe(agentDefinitionOperationText("en", "panels.agentDefinition.presetCannotDelete"));
     for (const kind of ["regular", "analysis", "knowledge-governance"]) {
       const id = await insert(kind);
       expect(await refusal(id)).toEqual({ reason });
       const response = await fetch(base + "/" + id, { method: "DELETE", headers: { "Accept-Language": locale } });
       expect(response.status).toBe(403);
       expect((await response.json()).error).toEqual({ code: "PRESET_AGENT_READ_ONLY", message: reason });
-      expect(await remove.execute(host, target(id))).toEqual({
+      expect(await remove.execute(host, target(id), {}, id)).toEqual({
         kind: "refusal", code: "PRESET_AGENT_READ_ONLY", message: reason,
       });
       expect(await stored(id)).toMatchObject({ kind });
@@ -218,7 +219,7 @@ describe("agent definitions on PostgreSQL", () => {
     const custom = randomUUID();
     await insert(custom, custom);
     expect(await refusal(custom)).toBeUndefined();
-    expect(await remove.execute(host, target(custom))).toMatchObject({ kind: "success" });
+    expect(await remove.execute(host, target(custom), {}, custom)).toMatchObject({ kind: "success" });
     expect(await stored(custom)).toBeUndefined();
     await expect(refusal(custom)).rejects.toMatchObject({ status: 404 });
     expect((await fetch(base + "/" + custom, { method: "DELETE" })).status).toBe(404);
@@ -381,7 +382,9 @@ describe("agent definitions on PostgreSQL", () => {
         fetch(new URL(`/api${path}`, base), { ...init, headers: { "Content-Type": "application/json" } }),
       request: async () => { throw new Error("The definition owner is the Workbench Server"); },
     };
-    const receipt = await agentDefinitionOperations[0].execute(host, target, { values }, id);
+    const save = panelServerOperation(`${AGENT_DEFINITION}.save`);
+    if (save.kind !== "form.save") throw new Error("Expected the agent definition form save");
+    const receipt = await save.execute(host, target, { values }, id);
     expect(receipt).toMatchObject({ kind: "refusal", code: "INVALID_REQUEST", errors });
     expect((await stored(id)).name).toBe(form.name);
   });
