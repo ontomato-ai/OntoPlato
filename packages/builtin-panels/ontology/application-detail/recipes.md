@@ -5,7 +5,7 @@ This non-menu detail page inspects and maintains one `platform:Application` at `
 ## Public states
 
 - `selected`: the `platform:Application` being inspected (`deepLink: true`).
-- `tab`: `"identity"` (basics, standalone toggle & copyable external link), `"entries"` (navigation entries table or bulk editor) or `"assets"` (used panels & their projections/members).
+- `tab`: `"identity"` (basics, standalone toggle & copyable external link), `"entries"` (navigation entries table with real entry admission status or bulk editor), `"assets"` (used panels & their projections/members), or `"permissions"` (application edit permissions plus direct link to manage entry grants on permission policies).
 - `entriesView`: `"list"` (`entriesList` `ObjectList`) or `"bulk"` (`entriesForm` `ObjectForm`).
 - `editingEntryId`: `"__new__"` or an existing entry ID to open the single-entry `entryForm` dialog (public state only, not written to the URL).
 - `inspectedPanel`: the `platform:ProductPanel` inspected in the Panels & Projections tab.

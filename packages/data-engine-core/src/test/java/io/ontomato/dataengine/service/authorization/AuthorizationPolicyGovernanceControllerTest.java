@@ -203,21 +203,11 @@ class AuthorizationPolicyGovernanceControllerTest {
     void passesTheRequestLocaleToPolicyBusinessRulesAndAccessInspection() throws Exception {
         permissions(true, true);
         var french = GovernancePanelCopy.of("fr");
-        var pending = new PendingGrant(7, "publication", "change", "author", ENTRY, grant(ACTION, Verb.EXECUTE, SELF));
-        when(store.pendingGrant("domain", "selected", 7)).thenReturn(pending);
-        String resolution = """
-                {"policyId":"selected","resolutions":[{"id":7,"confirm":true,"scope":{"kind":"all"}}]}
-                """;
 
-        http.perform(rpc("pending:resolve", resolution).header(ControllerConst.LANG_HEADER_KEY, "fr"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value(400))
-                .andExpect(jsonPath("$.message").value(french.get("panels.governance.policy.error.pendingScopeMismatch")));
         http.perform(rpc("access:inspect", "{}").header(ControllerConst.LANG_HEADER_KEY, "fr"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(400))
                 .andExpect(jsonPath("$.message").value(french.get("panels.governance.policy.error.inspectSubjectAndEntryRequired")));
-        verify(store, never()).resolvePendingGrant(any(), any(), anyLong(), anyBoolean(), any());
     }
 
     @Test
@@ -379,61 +369,6 @@ class AuthorizationPolicyGovernanceControllerTest {
         verify(store).grantObject(grant(ENTRY, Verb.ENTER, null));
         verify(store).grantObject(grant(ACTION, Verb.EXECUTE, SELF));
         verify(store).grantObject(grant(new ObjectTarget("domain", Kind.ACTION, "approve-all"), Verb.EXECUTE, GrantScope.ALL));
-    }
-
-    @Test
-    void revokesEntriesAndAcceptedObjectsAtomically() throws Exception {
-        var body = """
-                {"policyId":"selected","entryIds":["app/main"],"acceptedObjects":[
-                  {"kind":"PANEL","id":"panel-1","verb":"USE","scope":null}]}
-                """;
-        http.perform(rpc("entries:revoke", body)).andExpect(status().isForbidden());
-        verify(store, never()).revokeObject(any());
-
-        permissions(true, true);
-        http.perform(rpc("entries:revoke", body)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.revokedEntryCount").value(1))
-                .andExpect(jsonPath("$.revokedObjectCount").value(1));
-        verify(store).revokeObject(grant(ENTRY, Verb.ENTER, null));
-        verify(store).revokeObject(grant(new ObjectTarget("domain", Kind.PANEL, "panel-1"), Verb.USE, null));
-    }
-
-    @Test
-    void listsPendingForReadersAndRequiresChangeToConfirmOrIgnore() throws Exception {
-        permissions(true, false);
-        var pending = new PendingGrant(7, "publication", "change", "author", ENTRY, grant(ACTION, Verb.EXECUTE, null));
-        var agent = new ObjectTarget("domain", Kind.AGENT, "agent");
-        var firstPublication = new PendingGrant(8, "first-publication", "agent", "author", null, grant(agent, Verb.USE, null));
-        when(store.pendingGrants("domain", "selected")).thenReturn(List.of(pending, firstPublication));
-        when(store.policyRoleIds("domain", "selected")).thenReturn(Set.of("reviewer"));
-        when(store.pendingGrant("domain", "selected", 7)).thenReturn(pending);
-        when(actions.queryById("approve")).thenReturn(new Object[]{action("approve", Action.STATUS_PUBLISHED), null});
-        when(admin.getJSONRule("domain")).thenReturn(Map.of("classDef",
-                List.of(Map.of("className", "Order", "attrs", List.of(Map.of("name", "assignee"))))));
-
-        http.perform(rpc("pending:list", "{\"policyId\":\"selected\"}")).andExpect(status().isOk())
-                .andExpect(jsonPath("$.canManage").value(false))
-                .andExpect(jsonPath("$.targetPolicyRoleIds[0]").value("reviewer"))
-                .andExpect(jsonPath("$.items[0].entryId").value("app/main"))
-                .andExpect(jsonPath("$.items[0].targetId").value("approve"))
-                .andExpect(jsonPath("$.items[0].source").value("publication"))
-                .andExpect(jsonPath("$.items[1].entryId").value(nullValue()));
-
-        var resolutions = """
-                {"policyId":"selected","resolutions":[
-                 {"id":7,"confirm":true,"scope":{"kind":"assigned_to_self","className":"Order","field":"assignee"}},
-                 {"id":8,"confirm":false}]}
-                """;
-        http.perform(rpc("pending:resolve", resolutions)).andExpect(status().isForbidden());
-        permissions(true, true);
-        http.perform(rpc("pending:resolve", resolutions.replace(",\"confirm\":false", "")))
-                .andExpect(status().isBadRequest());
-        verify(store, never()).resolvePendingGrant(any(), any(), anyLong(), anyBoolean(), any());
-
-        http.perform(rpc("pending:resolve", resolutions)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.resolvedCount").value(2));
-        verify(store).resolvePendingGrant("domain", "selected", 7, true, SELF);
-        verify(store).resolvePendingGrant("domain", "selected", 8, false, null);
     }
 
     @Test

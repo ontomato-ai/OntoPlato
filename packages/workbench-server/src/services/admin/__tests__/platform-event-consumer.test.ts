@@ -123,26 +123,4 @@ describe("platform event consumer delivery", () => {
       vi.useRealTimers();
     }
   });
-
-  it("resumes pending dependency deliveries even when no new platform events arrive", async () => {
-    vi.useFakeTimers();
-    const deps = {
-      readCursor: async () => "0",
-      saveCursor: vi.fn(),
-      cleanupUsers: vi.fn(),
-      cleanupDomain: vi.fn(),
-      readEvents: async (): Promise<PlatformEventPage> => ({ events: [], nextCursor: "0", hasMore: false }),
-    };
-    const deliver = vi.fn().mockRejectedValueOnce(new Error("permission service unavailable")).mockResolvedValue(undefined);
-    const stop = startPlatformEventConsumer(deps, 1000, deliver);
-    try {
-      await vi.advanceTimersByTimeAsync(0);
-      expect(deliver).toHaveBeenCalledTimes(1);
-      await vi.advanceTimersByTimeAsync(1000);
-      expect(deliver).toHaveBeenCalledTimes(2);
-    } finally {
-      await stop();
-      vi.useRealTimers();
-    }
-  });
 });

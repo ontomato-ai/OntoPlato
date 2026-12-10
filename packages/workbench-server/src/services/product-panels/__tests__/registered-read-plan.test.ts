@@ -42,7 +42,7 @@ const mocks = vi.hoisted(() => ({
   dashboards: vi.fn(), dashboard: vi.fn(), favoriteKeys: vi.fn(), favoriteState: vi.fn(), isFavorite: vi.fn(), pinnedObjects: vi.fn(),
   sessions: vi.fn(), session: vi.fn(), agents: vi.fn(), knowledgeTree: vi.fn(), knowledgeFile: vi.fn(), getActiveRun: vi.fn(),
   detailMapping: vi.fn(), detailPanel: vi.fn(), currentProduct: vi.fn(), currentProducts: vi.fn(), policyCatalog: vi.fn(),
-  policyObjectEntryUsage: vi.fn(),
+  policyFormEntryFacts: vi.fn(),
 }));
 vi.mock("../java-panel-reads", async original => ({
   ...await original<typeof import("../java-panel-reads")>(), locateViaJava: mocks.locate, readViaJava: mocks.read,
@@ -52,7 +52,7 @@ vi.mock("../../governance/policy-catalog", async original => ({
 }));
 vi.mock("../../governance/policy-access", async original => ({
   ...await original<typeof import("../../governance/policy-access")>(),
-  policyObjectEntryUsage: mocks.policyObjectEntryUsage,
+  policyFormEntryFacts: mocks.policyFormEntryFacts,
 }));
 vi.mock("../data-reads", async original => ({
   ...await original<typeof import("../data-reads")>(),
@@ -706,7 +706,8 @@ it("includes object entry usage only in registered entry and object policy forms
   mocks.locate.mockResolvedValueOnce({ viewer, entries: [{ kind: "ready", entry }] });
   mocks.policyCatalog.mockResolvedValueOnce({ panels: [], projections: [], components: [], agents: [] });
   const entryRoots = { policyId: "p3" };
-  mocks.policyObjectEntryUsage.mockResolvedValueOnce(items);
+  const entryAccess = { canManage: true, entries: [] };
+  mocks.policyFormEntryFacts.mockResolvedValueOnce({ entryUsage: items, entryAccess });
   for (const postType of policyTypes) {
     mocks.resolve.mockResolvedValueOnce({ inputs: {}, projection: {} });
     mocks.prepare.mockResolvedValueOnce({
@@ -731,12 +732,12 @@ it("includes object entry usage only in registered entry and object policy forms
 
   const prepared = await prepareRegisteredDataReads(credentials, policyTypes.map(() => request));
   const [system, data, entryAndObject] = await runPreparedDataReads(credentials, prepared);
-  expect(entryAndObject).toMatchObject({ status: "ready", value: { values: { postType: 3, entryUsage: items } } });
+  expect(entryAndObject).toMatchObject({ status: "ready", value: { values: { postType: 3, entryUsage: items, entryAccess } } });
   expect(system).toMatchObject({ status: "ready", value: { values: { postType: 1 } } });
   expect(system).not.toHaveProperty("value.values.entryUsage");
   expect(data).toMatchObject({ status: "ready", value: { values: { postType: 2 } } });
   expect(data).not.toHaveProperty("value.values.entryUsage");
-  expect(mocks.policyObjectEntryUsage.mock.calls).toEqual([[viewer.domainId, entryRoots]]);
+  expect(mocks.policyFormEntryFacts.mock.calls).toEqual([[viewer.domainId, entryRoots, credentials.locale]]);
 });
 
 it("preserves browser error replies for missing owner records and metric execution refusals", async () => {
@@ -1497,7 +1498,7 @@ it("reads AgentDefinition form and createForm from one admitted second batch", a
     expect(results).toMatchObject([
       { status: "ready", value: { values: { name: "Inventory analyst", enabled: false, skills: [visible] } } },
       { status: "ready", value: { values: { modelSelection: { modelId: null } } } },
-      { status: "ready", value: { values: { name: "", publicationAccess: { kind: "private" } } } },
+      { status: "ready", value: { values: { name: "", publicationAccess: { kind: "self" } } } },
       { status: "forbidden", reason: "View revoked" },
       { status: "forbidden", reason: "Create revoked" },
       { status: "ready", value: { values: { name: "New analyst", executionUserId: "member" }, errors: [] } },
@@ -3773,9 +3774,14 @@ it("names admitted application entry rows with same-item USE or EDIT and local d
     });
   }
   const range = (...objectIds: string[]) => ({ fixed: false, all: false, objectIds, authorId: null });
+  const entryAdmissions = {
+    overview: { state: "domain", label: "Everyone in domain", domainWide: true, policyNames: [] },
+    manage: { state: "policy", label: "Specific policies (1)", domainWide: false, policyNames: ["Ops"] },
+    "hidden-name": { state: "none", label: "Not opened", domainWide: false, policyNames: [] },
+  };
   mocks.read.mockResolvedValueOnce({ viewer, results: [
     {
-      status: "ready", payload: { panelUses, groups: [{ key: "main", names: { en: "Main group" }, sort: 0 }], canEditEntries: true },
+      status: "ready", payload: { panelUses, groups: [{ key: "main", names: { en: "Main group" }, sort: 0 }], canEditEntries: true, entryAdmissions },
       visibility: { PANEL: { VIEW: range("panel-overview", "panel-manage") } },
     },
     { status: "error", error: "Application unavailable" },

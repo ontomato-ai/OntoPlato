@@ -202,16 +202,12 @@ class MetricViewSetStatusTest {
   void grantsOnlyAtFirstPublicationIncludingAfterRetirementAndRestore() {
     MetricView definition = metric("m1", MetricView.ORIGIN_USER);
     put(definition);
-    doCallRealMethod().when(publication).requireSelection(any());
     doAnswer(call -> {
       MetricView stored = call.getArgument(0);
       put(stored);
       return null;
     }).when(statusWriter).save(any());
 
-    var refused = service.setStatus("domain-a", List.of("m1"), MetricView.STATUS_PUBLISHED, "en").getFirst();
-    assertEquals("FIRST_PUBLICATION_AUDIENCE_REQUIRED", refused.refusal().code());
-    verify(statusWriter, never()).save(any());
     var selected = new Selection(Audience.policy, "policy-one");
     var first = service.setStatus("domain-a", List.of("m1"), MetricView.STATUS_PUBLISHED, "en", selected).getFirst();
     assertEquals(MetricView.STATUS_PUBLISHED, first.data().getStatus());
@@ -219,6 +215,7 @@ class MetricViewSetStatusTest {
     var restored = service.setStatus("domain-a", List.of("m1"), MetricView.STATUS_PUBLISHED, "en",
         new Selection(Audience.domain, null)).getFirst();
     assertEquals(MetricView.STATUS_PUBLISHED, restored.data().getStatus());
+    verify(publication).validateFirstPublication(any(), eq(selected));
     verify(publication).grantUse(any(), eq(access(definition, Verb.USE).target()), eq(selected));
     verify(publication, times(1)).grantUse(any(), any(), any());
   }

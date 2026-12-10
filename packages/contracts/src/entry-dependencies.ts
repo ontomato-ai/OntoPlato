@@ -55,25 +55,12 @@ export const initialEntryCandidatesSchema = z.array(z.object({
 }).strict());
 export const initialEntryOpeningResultSchema = z.object({
   granted: z.array(id),
-  pending: z.array(id),
+  notGranted: z.array(id),
 }).strict();
 
 export const affectedEntryRootSchema = z.object({ entryId: id, roots: entryRootsSchema, domainId: id.nullish() });
 export const affectedEntryRootsSchema = z.array(affectedEntryRootSchema);
 export type AffectedEntryRoot = z.infer<typeof affectedEntryRootSchema>;
-
-export const entryDependencyChangeRequestSchema = z.object({
-  domainId: id,
-  source: z.object({
-    kind: z.enum(["panel", "application", "object-detail"]),
-    sequence: eventSequence.refine(value => value !== "0"),
-    actorId: id,
-  }),
-  entries: z.array(z.object({
-    entryId: id, before: z.array(entryDependencySchema), after: z.array(entryDependencySchema),
-  })),
-});
-export type EntryDependencyChangeRequest = z.infer<typeof entryDependencyChangeRequestSchema>;
 
 export const applicationEntryRootsChangedSchema = z.object({
   type: z.literal("application.entry-roots.changed"),

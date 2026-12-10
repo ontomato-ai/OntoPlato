@@ -16,7 +16,7 @@ import { lockProducts } from "../../infrastructure/product-write-lock";
 import { HttpError } from "../../utils/errors";
 import { tForLocale } from "../../i18n";
 import type { ProductOwner } from "../product-governance/service-authentication";
-import type { InitialPublicationAccess } from "@ontomato/contracts/object-publication";
+import type { FirstPublicationAccess } from "@ontomato/contracts/object-publication";
 import { decideObjects, requireAllowed, requireObject, writeFirstPublication } from "../product-governance/authorization";
 import { applicationAssetsStore } from "../application-assets/store";
 import { assertPanelAssetReferencesExist, type PanelAssetCheckTarget } from "../application-assets/validate";
@@ -32,7 +32,6 @@ import { validateProjectionComponent } from "./component-catalogue";
 import { panelDefinition, projectionDefinition } from "./render-definitions";
 import { declaredProjectionAgents, entryDependencyCompiler, storedPanelAuthoringDefinition } from "./entry-dependency-compiler";
 import { compileRegisteredPanelRoots, updatePanelDependencies } from "./entry-dependency-store";
-import { deliverEntryDependencyPublications } from "./entry-dependency-publication";
 
 type CurrentDefinition = ProductPanelInput | ProductProjectionInput;
 
@@ -194,7 +193,7 @@ async function validateProjectionForSave(client: PoolClient, owner: ProductOwner
 }
 
 export async function insertCurrentProduct(client: PoolClient, owner: ProductOwner, credentials: AssistantCredentials,
-  kind: CurrentProductKind, id: string, input: CurrentDefinition, publicationAccess?: InitialPublicationAccess): Promise<CurrentProductRow> {
+  kind: CurrentProductKind, id: string, input: CurrentDefinition, publicationAccess?: FirstPublicationAccess): Promise<CurrentProductRow> {
   domainProductIdSchema.parse(id);
   await requireObject({ create: definitionKinds[kind] }, credentials);
   const otherKind: CurrentProductKind = kind === "panel" ? "projection" : "panel";
@@ -213,17 +212,17 @@ export async function insertCurrentProduct(client: PoolClient, owner: ProductOwn
   if ("componentId" in input) await validateProjectionForSave(client, owner, credentials, id, input);
   const result = await client.query(`INSERT INTO ${t(currentProductTables[kind])} (domain_id,id,owner_id,definition) VALUES($1,$2,$3,$4::jsonb) ON CONFLICT DO NOTHING RETURNING ${currentProductColumns}`, [owner.domainId, id, owner.userId, JSON.stringify(input)]);
   if (!result.rows.length) throw new HttpError(409, "Definition changed; reload before saving", "PRODUCT_CONFLICT");
-  await updatePanelDependencies(client, owner.domainId, owner.userId, kind, id);
+  await updatePanelDependencies(client, owner.domainId, kind, id);
   const row = result.rows[0];
-  if (publicationAccess?.kind === "domain") {
+  if (publicationAccess && publicationAccess.kind !== "self") {
     const object = currentDefinition(kind, row, owner.domainId);
-    await writeFirstPublication({ ...object, ownerFacts: { ...object.ownerFacts, state: "DRAFT" } }, { kind: "domain" }, credentials);
+    await writeFirstPublication({ ...object, ownerFacts: { ...object.ownerFacts, state: "DRAFT" } }, publicationAccess, credentials);
   }
   return row;
 }
 
 async function save(owner: ProductOwner, credentials: AssistantCredentials, kind: CurrentProductKind, id: string,
-  input: CurrentDefinition, revision: number, solePanelId?: string, publicationAccess?: InitialPublicationAccess, client?: PoolClient) {
+  input: CurrentDefinition, revision: number, solePanelId?: string, publicationAccess?: FirstPublicationAccess, client?: PoolClient) {
   const write = async (client: PoolClient) => {
     if (revision !== 0 && "componentId" in input) await validateProjectionForSave(client, owner, credentials, id, input);
     if (solePanelId !== undefined) {
@@ -235,7 +234,7 @@ async function save(owner: ProductOwner, credentials: AssistantCredentials, kind
     if (revision === 0) return insertCurrentProduct(client, owner, credentials, kind, id, input, publicationAccess);
     const result = await client.query(`UPDATE ${t(currentProductTables[kind])} SET definition=$3::jsonb,revision=revision+1,updated_at=now() WHERE domain_id=$1 AND id=$2 AND revision=$4 RETURNING ${currentProductColumns}`, [owner.domainId, id, JSON.stringify(input), revision]);
     if (!result.rows.length) throw new HttpError(409, "Definition changed; reload before saving", "PRODUCT_CONFLICT");
-    await updatePanelDependencies(client, owner.domainId, owner.userId, kind, id);
+    await updatePanelDependencies(client, owner.domainId, kind, id);
     return result.rows[0];
   };
   if (client) return currentProductRecord(await write(client), true);
@@ -252,7 +251,6 @@ export async function publishCurrentProductChanges(domainId: string, changes: re
   for (const target of changes) {
     await notifyProductDefinitionChanged({ kind: "definition-changed", domainId, target });
   }
-  await deliverEntryDependencyPublications(domainId);
 }
 
 /** With a caller-owned transaction, the caller holds the product lock and publishes changes after commit. */
@@ -278,7 +276,7 @@ export async function saveCurrentProjection(
 }
 
 /** With a caller-owned transaction, the caller holds the product lock and publishes changes after commit. */
-export async function saveCurrentPanel(owner: ProductOwner, credentials: AssistantCredentials, id: string, input: ProductPanelInput, revision: number, publicationAccess?: InitialPublicationAccess, client?: PoolClient) {
+export async function saveCurrentPanel(owner: ProductOwner, credentials: AssistantCredentials, id: string, input: ProductPanelInput, revision: number, publicationAccess?: FirstPublicationAccess, client?: PoolClient) {
   await currentForSave(owner, credentials, "panel", id, revision, client);
   return productPanelSchema.parse(await save(owner, credentials, "panel", id, input, revision, undefined, publicationAccess, client));
 }

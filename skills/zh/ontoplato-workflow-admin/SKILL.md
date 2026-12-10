@@ -372,7 +372,7 @@ node <this-skill>/scripts/client.mjs domain-praxis-check <domainId>
 | `schema-overview / capability-map` | 本体概览与概念能力图谱 |
 | `object-type-* / attribute-* / relationship-*` | 事实层对象类型、属性、关系维护 |
 | `knowledge-search` | 查业务知识（写入走 `ontoplato-knowledge-governance`） |
-| `metric-* / function-*` | 指标视图与函数维护；首次发布指标视图用 `metric-set-status <id> PUBLISHED --access domain\|policy:<policyId>`，受众（全域或某权限策略）由用户决定，之后再发布不带 `--access` |
+| `metric-* / function-*` | 指标视图与函数维护；首次发布指标视图用 `metric-set-status <id> PUBLISHED [--access self\|domain\|policy:<policyId>]`，默认 `self`（仅自己），受众由用户决定（`policy:<policyId>` 需具备「权限与策略管理·更改」），之后再发布不带 `--access` |
 | `skills / skill-files / skill-import / skill-export / skill-delete` | 域技能包维护 |
 | `business-config / datasource-multi / praxis-multisource-save / praxis-multisource-check` | 业务配置与双源账本配置核对 |
 | `subjects / users / org-* / member-* / position-* / grant-* / roles / role-* / posts / post-* / management-catalog / data-permission-*` | 治理层快捷入口（完整规范见 `ontoplato-permission`） |

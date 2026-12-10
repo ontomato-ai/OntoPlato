@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import type { RuntimeSkillSelection } from "@ontomato/contracts/agent-runtime-skills";
 import { assistantEngineSchema, assistantAgentInputSchema, assistantAgentPanelValuesSchema as inputSchema, type AssistantAgentDefinition } from "@ontomato/contracts/assistant-chat";
-import { initialPublicationAccessSchema } from "@ontomato/contracts/object-publication";
+import { firstPublicationOptionsSchema, type FirstPublicationOptions } from "@ontomato/contracts/object-publication";
 import type { PanelFormDescription, PanelFormField, PanelFormRequest, PanelFormValues } from "@ontomato/contracts/panel-projection";
 import type { FormFieldError } from "@ontomato/contracts/form-fields";
 import type { ModelSelection } from "@ontomato/contracts/model-settings";
@@ -20,6 +20,7 @@ import {
   checkedAgentDefinitionSkills, checkedDefinition, checkedDelegationTargets, projectAgentDefinitionSkills, readAgentDefinitionRow, readStoredAgentDefinition,
 } from "./definitions";
 import { readExecutionOptions } from "./execution-setting";
+import { readFirstPublicationOptions } from "../product-governance/authorization";
 import { assistantDescription, assistantName } from "./labels";
 import { modelChoicesSchema, readModelChoices, type ModelChoices } from "./model-panel-form";
 import { isPresetAgentKind, presetAgentDefinitions } from "./preset-definitions";
@@ -135,16 +136,17 @@ export async function describeAgentDefinitionForm(
     await requireAgentCreation(credentials);
   }
   // The form uses the caller's capability. The user picker resolves the selected member separately.
-  const [definition, openOptions, skillView] = await Promise.all([
+  const [definition, openOptions, skillView, publicationOptions] = await Promise.all([
     definitionRead,
     checkDraft ? undefined : readExecutionOptions(credentials, null),
     target.kind === "object" ? readAssistantSkillView(owner.domainId, credentials) : undefined,
+    target.kind === "draft" ? readFirstPublicationOptions(credentials) : undefined,
   ]);
   const current = definition ? storedFormValues(definition) : initialValues;
 
   let values: PanelFormValues = submittedValues ?? (definition
     ? { ...current, skills: projectAgentDefinitionSkills(definition, skillView!).skills }
-    : { ...current, publicationAccess: { kind: "private" } });
+    : { ...current, publicationAccess: { kind: "self" } });
   let errors: FormFieldError[] = [];
   if (checkDraft) {
     try {
@@ -165,12 +167,13 @@ export async function describeAgentDefinitionForm(
     openOptions ?? readExecutionOptions(credentials, null),
     readModelChoices(owner, credentials, values.modelSelection),
   ]);
-  return presentAgentDefinitionForm(target, values, errors, canEdit, canSetExecutionUser, modelChoices, credentials.locale, agentKind, skillView);
+  return presentAgentDefinitionForm(target, values, errors, canEdit, canSetExecutionUser, modelChoices, credentials.locale, agentKind, skillView, publicationOptions);
 }
 
 export const agentFormExecutionFactsSchema = z.object({
   canSetExecutionUser: z.boolean(),
   modelChoices: modelChoicesSchema,
+  firstPublicationOptions: firstPublicationOptionsSchema.optional(),
   executionError: z.string().optional(),
   modelAllowed: z.unknown(),
   reasoningAllowed: z.unknown(),
@@ -198,11 +201,11 @@ export function prepareAgentDefinitionFormFromFacts(
     errors: FormFieldError[] = [],
     skillView?: AssistantSkillView,
   ) =>
-    presentAgentDefinitionForm(target, values, errors, facts.editable, facts.canSetExecutionUser, facts.modelChoices, credentials.locale, agentKind, skillView);
+    presentAgentDefinitionForm(target, values, errors, facts.editable, facts.canSetExecutionUser, facts.modelChoices, credentials.locale, agentKind, skillView, facts.firstPublicationOptions);
   const shown = { modelSelection: submitted?.modelSelection ?? current.modelSelection };
 
   if (submitted === undefined) {
-    if (!definition) return { parameters: shown, present: facts => render(facts, { ...current, publicationAccess: { kind: "private" } }) };
+    if (!definition) return { parameters: shown, present: facts => render(facts, { ...current, publicationAccess: { kind: "self" } }) };
     return {
       parameters: shown,
       async present(facts) {
@@ -269,21 +272,61 @@ function storedFormValues({ id: _id, sortOrder: _sortOrder, applicationId: _appl
 function presentAgentDefinitionForm(
   target: PanelFormRequest["target"], values: PanelFormValues, errors: FormFieldError[],
   canEdit: boolean, canSetExecutionUser: boolean, modelChoices: ModelChoices, locale?: string,
-  agentKind?: string, skillView?: AssistantSkillView,
+  agentKind?: string, skillView?: AssistantSkillView, publicationOptions?: FirstPublicationOptions,
 ): PanelFormDescription {
   const text = (key: string) => tForLocale(locale, `panels.agentForm.${key}`);
   const helped = new Set(fields.filter((field) => "help" in field).map(({ key }) => key));
   const suggested = new Set(fields.filter((field) => "placeholder" in field).map(({ key }) => key));
   const defaults = fieldDefaults(agentKind, locale, skillView);
-  const publicationFields: PanelFormField[] = target.kind === "draft" ? [
-    {
-      path: "/publicationAccess/kind", label: text("publication.label"), section: "basics", required: false, readOnly: false,
-      defaultValue: "private", valueSchema: { type: "string", enum: initialPublicationAccessSchema.shape.kind.options },
-      control: { kind: "select", options: initialPublicationAccessSchema.shape.kind.options.map(value => ({
-        value, label: text(`publication.${value}`), description: null, disabled: false, disabledReason: null,
-      })) },
-    },
-  ] : [];
+  const publicationFields: PanelFormField[] = [];
+  if (target.kind === "draft" && publicationOptions) {
+    const allowedKinds = publicationOptions.options.map(opt => opt.kind);
+    publicationFields.push({
+      path: "/publicationAccess/kind",
+      label: publicationOptions.fieldLabel,
+      help: publicationOptions.fieldHelp,
+      section: "basics",
+      required: false,
+      readOnly: false,
+      refreshOnChange: publicationOptions.canSelectPolicy,
+      defaultValue: publicationOptions.defaultKind,
+      valueSchema: { type: "string", enum: allowedKinds },
+      control: {
+        kind: "select",
+        options: publicationOptions.options.map(opt => ({
+          value: opt.kind,
+          label: opt.label,
+          description: opt.description ?? null,
+          disabled: opt.disabled,
+          disabledReason: opt.disabledReason ?? null,
+        })),
+      },
+    });
+    const selectedAccess = values.publicationAccess && typeof values.publicationAccess === "object"
+      ? (values.publicationAccess as { kind?: unknown })
+      : null;
+    if (publicationOptions.canSelectPolicy && selectedAccess?.kind === "policy") {
+      publicationFields.push({
+        path: "/publicationAccess/policyId",
+        label: publicationOptions.policyFieldLabel,
+        ...(publicationOptions.policies.length === 0 ? { help: publicationOptions.noPoliciesHelp } : {}),
+        section: "basics",
+        required: true,
+        readOnly: false,
+        valueSchema: { type: "string", minLength: 1 },
+        control: {
+          kind: "select",
+          options: publicationOptions.policies.map(policy => ({
+            value: policy.id,
+            label: policy.name || policy.id,
+            description: null,
+            disabled: false,
+            disabledReason: null,
+          })),
+        },
+      });
+    }
+  }
   return {
     values,
     errors,

@@ -107,7 +107,7 @@ beforeAll(async () => {
     expect(req.header("X-Ontomato-Query-Service-Token")).toBe("governance");
     expect(req.body).toMatchObject({ target: { domainId: "domain" }, ownerFacts: { ownerId: "alice", state: "DRAFT" } });
     publications.push(req.body.target.id);
-    res.json({ status: "granted" });
+    res.json({ granted: true });
   });
   app.post("/java/authorization/objects/retire", (req, res) => {
     expect(req.header("X-Ontomato-Query-Service-Token")).toBe("governance");
@@ -176,7 +176,7 @@ beforeEach(async () => {
   bobDeniedUse = undefined;
   bobEdit = false;
   await state.pool!.query(`TRUNCATE ${table("dashboards")}, ${table("product_panels")}, ${table("product_projections")},
-    ${table("product_panel_entry_dependencies")}, ${table("product_publication_outbox")}`);
+    ${table("product_panel_entry_dependencies")}`);
   await createDashboard({
     id: source.dashboardId, ownerId: "alice", domainId: "domain", name: "Board",
     groups: [

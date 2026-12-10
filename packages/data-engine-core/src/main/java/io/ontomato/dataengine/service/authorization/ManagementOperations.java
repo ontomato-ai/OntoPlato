@@ -100,8 +100,25 @@ public final class ManagementOperations {
         Collection<Operation> managementOperations();
     }
 
+    private static final List<String> GROUP_DISPLAY_ORDER = List.of(
+            "members", "roles", "authorization", "organization",
+            "ontology-model", "business-knowledge", "workflow", "trigger", "programs", "skills",
+            "applications", "object-details",
+            "episteme", "knowledge-governance",
+            "mcp", "published-mcp",
+            "feedback", "diagnostics", "ops", "live-logs", "audit-logs", "system-monitoring",
+            "settings", "platform", "test-environment", "production-environment");
+
+    private static final Comparator<String> GROUP_ORDER = Comparator
+            .comparingInt((String id) -> {
+                int idx = GROUP_DISPLAY_ORDER.indexOf(id);
+                return idx >= 0 ? idx : Integer.MAX_VALUE;
+            })
+            .thenComparing(Comparator.naturalOrder());
+
     private final Map<String, Operation> operations;
     private final Map<String, Group> groups;
+    private final List<Group> orderedGroups;
 
     public ManagementOperations(List<Contributor> contributors) {
         var catalog = new LinkedHashMap<String, Operation>();
@@ -120,14 +137,15 @@ public final class ManagementOperations {
                 .forEach(operation -> grouped.computeIfAbsent(operation.group(), ignored -> new ArrayList<>()).add(operation));
 
         var builtGroups = new LinkedHashMap<String, Group>();
-        grouped.keySet().stream().sorted().forEach(groupId -> {
+        grouped.keySet().stream().sorted(GROUP_ORDER).forEach(groupId -> {
             var groupOps = List.copyOf(grouped.get(groupId));
             var levels = new ArrayList<Access>(2);
             if (groupOps.stream().anyMatch(op -> op.access() == Access.READ)) levels.add(Access.READ);
             if (groupOps.stream().anyMatch(op -> op.access() == Access.CHANGE)) levels.add(Access.CHANGE);
             builtGroups.put(groupId, new Group(groupId, List.copyOf(levels), groupOps));
         });
-        groups = Map.copyOf(builtGroups);
+        groups = Collections.unmodifiableMap(builtGroups);
+        orderedGroups = List.copyOf(builtGroups.values());
     }
 
     public Operation require(String operationId) {
@@ -155,7 +173,7 @@ public final class ManagementOperations {
     }
 
     public List<Group> groups() {
-        return groups.values().stream().sorted(Comparator.comparing(Group::groupId)).toList();
+        return orderedGroups;
     }
 
     /** Accepted widening: legacy policy had all CHANGE operations of a mixed group without all READ operations. */

@@ -71,8 +71,10 @@ export async function registerDomainComponent(
        VALUES ($1,$2,$3,$4::jsonb) RETURNING ${currentProductColumns}`, [owner.domainId, id, owner.userId, JSON.stringify(input)],
     );
     const row = rows[0]!;
-    const object = currentDefinition("component", row, owner.domainId);
-    await writeFirstPublication({ ...object, ownerFacts: { ...object.ownerFacts, state: "DRAFT" } }, publicationAccess, credentials);
+    if (publicationAccess && publicationAccess.kind !== "self") {
+      const object = currentDefinition("component", row, owner.domainId);
+      await writeFirstPublication({ ...object, ownerFacts: { ...object.ownerFacts, state: "DRAFT" } }, publicationAccess, credentials);
+    }
     return domainComponentRecord(row, true);
   });
 }

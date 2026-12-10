@@ -56,7 +56,6 @@ vi.mock("../entry-dependency-store", async importOriginal => ({
   ...await importOriginal<typeof import("../entry-dependency-store")>(),
   removePanelDependencies: vi.fn(),
 }));
-vi.mock("../entry-dependency-publication", () => ({ deliverEntryDependencyPublications: vi.fn() }));
 vi.mock("../definition-stream", () => ({ closeDeletedDefinitionStreams: vi.fn(), notifyProductDefinitionChanged: vi.fn() }));
 
 const { deleteCurrentProduct } = await import("../catalog");

@@ -342,7 +342,7 @@ public final class ApplicationPanelOperations {
 
     private static String openingAccess(Locale locale, JSONObject access) {
         var paragraphs = new ArrayList<String>();
-        for (var entry : List.of(Map.entry("granted", "openingGranted"), Map.entry("pending", "openingPending"))) {
+        for (var entry : List.of(Map.entry("granted", "openingGranted"), Map.entry("notGranted", "openingNotGranted"))) {
             var values = access.getList(entry.getKey(), String.class);
             if (!values.isEmpty()) paragraphs.add(text(locale, "panels.appBuilder." + entry.getValue()).replace("{objects}", String.join(", ", values)));
         }

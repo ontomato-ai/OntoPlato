@@ -105,7 +105,7 @@
           }
         },
         "name": "Permission policies list",
-        "description": "Paginated list of domain permission policies with keyword search, type and default policy badges, grant count summaries, descriptions, and owner-guarded row actions"
+        "description": "Paginated list of domain permission policies with keyword search, type and default policy badges, grant count and live entry gap summaries, descriptions, and owner-guarded row actions"
       },
       "createPolicyForm": {
         "id": "builtin-product-7c2f4a19-5d8b-4e36-9a12-300000000002",
@@ -122,16 +122,6 @@
         },
         "name": "Create permission policy form",
         "description": "Dialog form to create a new permission policy before navigating to its full detail configuration view"
-      },
-      "policyPending": {
-        "id": "builtin-product-7c2f4a19-5d8b-4e36-9a12-300000000003",
-        "component": "PanelData",
-        "type": "platform:PermissionPolicy",
-        "operations": {
-          "listPendingSummary": "permissionPolicies.listPendingSummary"
-        },
-        "name": "Permission policy pending grants",
-        "description": "Reads pending entry and object grants across the domain, grouped by policy, for the list page header entry"
       }
     }
   },
@@ -151,7 +141,8 @@
         "policies.summaryManagement": "{count} function groups",
         "policies.summaryObjects": "Object grants {count}",
         "policies.summaryData": "Data rules {count}",
-        "policies.summaryPending": "Pending confirmation {count}",
+        "policies.summaryEntryGap": "Gap: {entry} ({count} missing)",
+        "policies.summaryEntryGapMore": "+{count} more entries with gaps",
         "policies.summaryEmpty": "No grants",
         "policies.empty": "No permission policies yet",
         "policies.noMatch": "No matching permission policies",
@@ -160,12 +151,7 @@
         "common.delete": "Delete",
         "common.save": "Create",
         "common.cancel": "Cancel",
-        "common.emptyValue": "—",
-        "policies.pendingEntry": "Pending grants ({count})",
-        "policies.pendingDialogTitle": "Pending grants by policy",
-        "policies.pendingDialogHint": "Each policy below carries dependency candidates waiting for confirmation. Open one to confirm or ignore them.",
-        "policies.pendingEmpty": "No policy has pending grants.",
-        "policies.pendingOpen": "Open"
+        "common.emptyValue": "—"
       },
       "zh-CN": {
         "panel.name": "权限策略",
@@ -181,7 +167,8 @@
         "policies.summaryManagement": "{count} 个功能组",
         "policies.summaryObjects": "对象授权 {count}",
         "policies.summaryData": "数据规则 {count}",
-        "policies.summaryPending": "待确认 {count}",
+        "policies.summaryEntryGap": "缺口：{entry}（缺 {count}）",
+        "policies.summaryEntryGapMore": "另有 {count} 个入口有缺口",
         "policies.summaryEmpty": "未配置",
         "policies.empty": "暂无权限策略",
         "policies.noMatch": "未找到匹配的权限策略",
@@ -190,12 +177,7 @@
         "common.delete": "删除",
         "common.save": "创建",
         "common.cancel": "取消",
-        "common.emptyValue": "—",
-        "policies.pendingEntry": "待确认的授权（{count}）",
-        "policies.pendingDialogTitle": "按策略查看待确认的授权",
-        "policies.pendingDialogHint": "下列策略各有等待确认的依赖候选，打开策略即可确认或忽略。",
-        "policies.pendingEmpty": "没有策略存在待确认的授权。",
-        "policies.pendingOpen": "打开"
+        "common.emptyValue": "—"
       },
       "zh-TW": {
         "panel.name": "權限策略",
@@ -211,7 +193,8 @@
         "policies.summaryManagement": "{count} 個功能組",
         "policies.summaryObjects": "物件授權 {count}",
         "policies.summaryData": "資料規則 {count}",
-        "policies.summaryPending": "待確認 {count}",
+        "policies.summaryEntryGap": "缺口：{entry}（缺 {count}）",
+        "policies.summaryEntryGapMore": "另有 {count} 個入口有缺口",
         "policies.summaryEmpty": "未設定",
         "policies.empty": "尚無權限策略",
         "policies.noMatch": "找不到相符的權限策略",
@@ -220,12 +203,7 @@
         "common.delete": "刪除",
         "common.save": "建立",
         "common.cancel": "取消",
-        "common.emptyValue": "—",
-        "policies.pendingEntry": "待確認的授權（{count}）",
-        "policies.pendingDialogTitle": "依策略查看待確認的授權",
-        "policies.pendingDialogHint": "下列策略各有等待確認的相依候選，開啟策略即可確認或忽略。",
-        "policies.pendingEmpty": "沒有策略存在待確認的授權。",
-        "policies.pendingOpen": "開啟"
+        "common.emptyValue": "—"
       },
       "ja": {
         "panel.name": "権限ポリシー",
@@ -241,7 +219,8 @@
         "policies.summaryManagement": "機能グループ {count} 件",
         "policies.summaryObjects": "オブジェクト権限 {count}",
         "policies.summaryData": "データ規則 {count}",
-        "policies.summaryPending": "確認待ち {count}",
+        "policies.summaryEntryGap": "不足：{entry}（{count} 件未付与）",
+        "policies.summaryEntryGapMore": "他 {count} エントリに不足あり",
         "policies.summaryEmpty": "未設定",
         "policies.empty": "権限ポリシーはまだありません",
         "policies.noMatch": "一致する権限ポリシーはありません",
@@ -250,12 +229,7 @@
         "common.delete": "削除",
         "common.save": "作成",
         "common.cancel": "キャンセル",
-        "common.emptyValue": "—",
-        "policies.pendingEntry": "確認待ちの権限（{count}）",
-        "policies.pendingDialogTitle": "ポリシー別の確認待ち権限",
-        "policies.pendingDialogHint": "以下のポリシーには確認待ちの依存候補があります。ポリシーを開いて確認または無視してください。",
-        "policies.pendingEmpty": "確認待ちの権限があるポリシーはありません。",
-        "policies.pendingOpen": "開く"
+        "common.emptyValue": "—"
       },
       "ar": {
         "panel.name": "سياسات الصلاحيات",
@@ -271,7 +245,8 @@
         "policies.summaryManagement": "{count} مجموعات وظيفية",
         "policies.summaryObjects": "صلاحيات الكائنات {count}",
         "policies.summaryData": "قواعد البيانات {count}",
-        "policies.summaryPending": "بانتظار التأكيد {count}",
+        "policies.summaryEntryGap": "نقص: {entry} (ناقص {count})",
+        "policies.summaryEntryGapMore": "+{count} مداخل أخرى بها نقص",
         "policies.summaryEmpty": "بلا صلاحيات",
         "policies.empty": "لا توجد سياسات صلاحيات بعد",
         "policies.noMatch": "لا توجد سياسات صلاحيات مطابقة",
@@ -280,12 +255,7 @@
         "common.delete": "حذف",
         "common.save": "إنشاء",
         "common.cancel": "إلغاء",
-        "common.emptyValue": "—",
-        "policies.pendingEntry": "الصلاحيات بانتظار التأكيد ({count})",
-        "policies.pendingDialogTitle": "الصلاحيات بانتظار التأكيد حسب السياسة",
-        "policies.pendingDialogHint": "لدى السياسات التالية تبعيات بانتظار التأكيد. افتح سياسة لتأكيدها أو تجاهلها.",
-        "policies.pendingEmpty": "لا توجد سياسة بصلاحيات بانتظار التأكيد.",
-        "policies.pendingOpen": "فتح"
+        "common.emptyValue": "—"
       },
       "fr": {
         "panel.name": "Politiques d'autorisation",
@@ -301,7 +271,8 @@
         "policies.summaryManagement": "{count} groupes de fonctions",
         "policies.summaryObjects": "Objets {count}",
         "policies.summaryData": "Règles données {count}",
-        "policies.summaryPending": "À confirmer {count}",
+        "policies.summaryEntryGap": "Manque : {entry} ({count})",
+        "policies.summaryEntryGapMore": "+{count} entrées incomplètes",
         "policies.summaryEmpty": "Aucun droit",
         "policies.empty": "Aucune politique d'autorisation",
         "policies.noMatch": "Aucune politique correspondante",
@@ -310,12 +281,7 @@
         "common.delete": "Supprimer",
         "common.save": "Créer",
         "common.cancel": "Annuler",
-        "common.emptyValue": "—",
-        "policies.pendingEntry": "Autorisations en attente ({count})",
-        "policies.pendingDialogTitle": "Autorisations en attente par stratégie",
-        "policies.pendingDialogHint": "Les stratégies ci-dessous ont des dépendances à confirmer. Ouvrez-en une pour confirmer ou ignorer.",
-        "policies.pendingEmpty": "Aucune stratégie n'a d'autorisation en attente.",
-        "policies.pendingOpen": "Ouvrir"
+        "common.emptyValue": "—"
       },
       "de": {
         "panel.name": "Berechtigungsrichtlinien",
@@ -331,7 +297,8 @@
         "policies.summaryManagement": "{count} Funktionsgruppen",
         "policies.summaryObjects": "Objekte {count}",
         "policies.summaryData": "Datenregeln {count}",
-        "policies.summaryPending": "Zu bestätigen {count}",
+        "policies.summaryEntryGap": "Lücke: {entry} ({count} fehlen)",
+        "policies.summaryEntryGapMore": "+{count} weitere Einstiege mit Lücken",
         "policies.summaryEmpty": "Keine Rechte",
         "policies.empty": "Noch keine Berechtigungsrichtlinien",
         "policies.noMatch": "Keine passenden Berechtigungsrichtlinien",
@@ -340,12 +307,7 @@
         "common.delete": "Löschen",
         "common.save": "Erstellen",
         "common.cancel": "Abbrechen",
-        "common.emptyValue": "—",
-        "policies.pendingEntry": "Ausstehende Berechtigungen ({count})",
-        "policies.pendingDialogTitle": "Ausstehende Berechtigungen je Richtlinie",
-        "policies.pendingDialogHint": "Die folgenden Richtlinien haben Kandidaten, die auf Bestätigung warten. Öffnen Sie eine, um sie zu bestätigen oder zu ignorieren.",
-        "policies.pendingEmpty": "Keine Richtlinie hat ausstehende Berechtigungen.",
-        "policies.pendingOpen": "Öffnen"
+        "common.emptyValue": "—"
       },
       "it": {
         "panel.name": "Policy di autorizzazione",
@@ -361,7 +323,8 @@
         "policies.summaryManagement": "{count} gruppi funzionali",
         "policies.summaryObjects": "Oggetti {count}",
         "policies.summaryData": "Regole dati {count}",
-        "policies.summaryPending": "Da confermare {count}",
+        "policies.summaryEntryGap": "Mancano: {entry} ({count})",
+        "policies.summaryEntryGapMore": "+{count} altre voci con oggetti mancanti",
         "policies.summaryEmpty": "Nessun permesso",
         "policies.empty": "Nessuna policy di autorizzazione",
         "policies.noMatch": "Nessuna policy corrispondente",
@@ -370,12 +333,7 @@
         "common.delete": "Elimina",
         "common.save": "Crea",
         "common.cancel": "Annulla",
-        "common.emptyValue": "—",
-        "policies.pendingEntry": "Autorizzazioni in sospeso ({count})",
-        "policies.pendingDialogTitle": "Autorizzazioni in sospeso per policy",
-        "policies.pendingDialogHint": "Le policy seguenti hanno dipendenze in attesa di conferma. Aprine una per confermare o ignorare.",
-        "policies.pendingEmpty": "Nessuna policy ha autorizzazioni in sospeso.",
-        "policies.pendingOpen": "Apri"
+        "common.emptyValue": "—"
       }
     }
   }

@@ -83,8 +83,9 @@ public class PermissionPolicyObjectForm {
             WORKFLOWS_FIELD, WRITE_FUNCTIONS_FIELD, TRIGGERS_FIELD,
             PermissionPolicyGrantVocabulary.CREATE_KINDS_FIELD);
 
-    /** Written fields of an entry-and-object policy. Entries are absent on purpose: only the entry grant writes them. */
+    /** Written fields of an entry-and-object policy. */
     static final Set<String> OBJECT_GRANT_POINTERS = Set.of(
+            "/" + ENTRIES_FIELD,
             "/" + PANELS_FIELD,
             "/" + PROJECTIONS_FIELD,
             "/" + COMPONENTS_FIELD,
@@ -334,7 +335,7 @@ public class PermissionPolicyObjectForm {
             }
         }
 
-        // Tab 1: entries — written only by the entry grant, so this field is a read-only view of them.
+        // Tab 1: entries — directly checked and saved in the same transaction as companion objects.
         describeEntries(domainId, savedEntries, draft, copy, fields, values);
 
         // Tab 2: all objects unified under one tab in ObjectPermissionVocabulary order.
@@ -566,9 +567,38 @@ public class PermissionPolicyObjectForm {
             JSONObject patch,
             List<ObjectNode> errors,
             GovernancePanelCopy copy) {
+        return diffObjectGrantChanges(domainId, policyId, currentGrants, restrictions, patch, null, errors, copy);
+    }
+
+    public ObjectGrantChanges diffObjectGrantChanges(
+            String domainId,
+            String policyId,
+            List<ObjectGrant> currentGrants,
+            Map<Verb, String> restrictions,
+            JSONObject patch,
+            Object rawCompanionChanges,
+            List<ObjectNode> errors,
+            GovernancePanelCopy copy) {
         Map<Verb, String> activeRestrictions = safeRestrictions(restrictions);
         Set<ObjectGrant> toRemove = new LinkedHashSet<>();
         List<ObjectGrant> toAdd = new ArrayList<>();
+
+        if (patch.containsKey(ENTRIES_FIELD)) {
+            List<ObjectGrant> parsed = new ArrayList<>();
+            Set<ObjectGrant> existing = currentGrants.stream()
+                    .filter(g -> g.target().kind() == Kind.ENTRY && g.verb() == Verb.ENTER)
+                    .collect(Collectors.toCollection(LinkedHashSet::new));
+            Set<String> existingIds = existing.stream().map(g -> g.target().id()).collect(Collectors.toSet());
+            Set<String> knownIds = applicationCatalog == null
+                    ? null
+                    : entryCatalog(domainId, copy).stream()
+                            .map(EntryItem::id)
+                            .collect(Collectors.toSet());
+            parseEntries(domainId, policyId, patch.get(ENTRIES_FIELD), knownIds, existingIds, parsed, errors, copy);
+            Set<ObjectGrant> desired = new LinkedHashSet<>(parsed);
+            existing.stream().filter(g -> !desired.contains(g)).forEach(toRemove::add);
+            desired.stream().filter(g -> !existing.contains(g)).forEach(toAdd::add);
+        }
 
         diffLadderField(domainId, policyId, Kind.PANEL, PANELS_FIELD, currentGrants, patch, activeRestrictions, errors, copy,
                 (raw, out) -> parseTwoTierMatrix(domainId, policyId, Kind.PANEL, PANELS_FIELD, raw, activeRestrictions, out, errors, copy),
@@ -636,7 +666,137 @@ public class PermissionPolicyObjectForm {
             desired.stream().filter(g -> !existing.contains(g)).forEach(toAdd::add);
         }
 
+        if (rawCompanionChanges != null) {
+            applyEntryCompanionChanges(
+                    domainId, policyId, currentGrants, activeRestrictions, rawCompanionChanges, toRemove, toAdd, errors, copy);
+        }
+
         return new ObjectGrantChanges(Set.copyOf(toRemove), List.copyOf(toAdd));
+    }
+
+    private void applyEntryCompanionChanges(
+            String domainId,
+            String policyId,
+            List<ObjectGrant> currentGrants,
+            Map<Verb, String> restrictions,
+            Object rawCompanionChanges,
+            Set<ObjectGrant> toRemove,
+            List<ObjectGrant> toAdd,
+            List<ObjectNode> errors,
+            GovernancePanelCopy copy) {
+        if (!(rawCompanionChanges instanceof Map<?, ?> map)) {
+            errors.add(fieldError("/" + ENTRIES_FIELD, "invalid_value", copy.get("policy.error.objectRequired")));
+            return;
+        }
+        record TargetKey(Kind kind, String id, Verb verb) {}
+        Set<TargetKey> explicitTargets = new LinkedHashSet<>();
+        for (ObjectGrant grant : toRemove) {
+            explicitTargets.add(new TargetKey(grant.target().kind(), grant.target().id(), grant.verb()));
+        }
+        for (ObjectGrant grant : toAdd) {
+            explicitTargets.add(new TargetKey(grant.target().kind(), grant.target().id(), grant.verb()));
+        }
+        if (map.get("remove") instanceof Collection<?> removeList) {
+            for (Object entry : removeList) {
+                ObjectGrant parsed = parseCompanionGrant(domainId, policyId, entry, errors, copy);
+                if (parsed == null) continue;
+                TargetKey key = new TargetKey(parsed.target().kind(), parsed.target().id(), parsed.verb());
+                if (explicitTargets.contains(key)) continue;
+                for (ObjectGrant existing : currentGrants) {
+                    if (!existing.target().equals(parsed.target()) || existing.verb() != parsed.verb()) continue;
+                    if (parsed.scope() != null && !Objects.equals(existing.scope(), parsed.scope())) continue;
+                    toRemove.add(existing);
+                }
+            }
+        }
+        if (map.get("add") instanceof Collection<?> addList) {
+            for (Object entry : addList) {
+                ObjectGrant parsed = parseCompanionGrant(domainId, policyId, entry, errors, copy);
+                if (parsed == null) continue;
+                if (restrictions.containsKey(parsed.verb())) {
+                    errors.add(fieldError("/" + ENTRIES_FIELD, "invalid_option", restrictions.get(parsed.verb())));
+                    continue;
+                }
+                TargetKey key = new TargetKey(parsed.target().kind(), parsed.target().id(), parsed.verb());
+                if (explicitTargets.contains(key)) continue;
+                boolean alreadySatisfied = currentGrants.stream().anyMatch(existing -> {
+                    if (!existing.target().equals(parsed.target())) return false;
+                    if (parsed.target().kind() == Kind.ACTION && parsed.verb() == Verb.EXECUTE) {
+                        return existing.verb() == Verb.EXECUTE && Objects.equals(existing.scope(), parsed.scope());
+                    }
+                    if (ObjectPermissionVocabulary.isLadderKind(parsed.target().kind())) {
+                        return ObjectPermissionVocabulary.isHigherOrEqual(parsed.target().kind(), existing.verb(), parsed.verb());
+                    }
+                    return existing.verb() == parsed.verb();
+                });
+                if (!alreadySatisfied && !toAdd.contains(parsed)) {
+                    toAdd.add(parsed);
+                }
+            }
+        }
+    }
+
+    private ObjectGrant parseCompanionGrant(
+            String domainId,
+            String policyId,
+            Object raw,
+            List<ObjectNode> errors,
+            GovernancePanelCopy copy) {
+        if (!(raw instanceof Map<?, ?> item)) {
+            errors.add(fieldError("/" + ENTRIES_FIELD, "invalid_value", copy.get("policy.error.objectRequired")));
+            return null;
+        }
+        String kindName = nonBlank(item.get("kind") == null ? null : String.valueOf(item.get("kind")));
+        String targetId = nonBlank(item.get("id") == null ? null : String.valueOf(item.get("id")));
+        String verbName = nonBlank(item.get("verb") == null ? null : String.valueOf(item.get("verb")));
+        if (kindName == null || targetId == null || verbName == null) {
+            errors.add(fieldError("/" + ENTRIES_FIELD, "invalid_value", copy.get("policy.error.objectRequired")));
+            return null;
+        }
+        Kind kind;
+        Verb verb;
+        try {
+            kind = Kind.valueOf(kindName);
+            verb = Verb.valueOf(verbName);
+        } catch (IllegalArgumentException e) {
+            errors.add(fieldError("/" + ENTRIES_FIELD, "invalid_option",
+                    copy.get("panels.governance.policy.error.acceptedObjectRequired")));
+            return null;
+        }
+        if (kind == Kind.ENTRY) {
+            errors.add(fieldError("/" + ENTRIES_FIELD, "invalid_option",
+                    copy.get("panels.governance.policy.error.acceptedObjectRequired")));
+            return null;
+        }
+        GrantScope grantScope = null;
+        if (kind == Kind.ACTION && verb == Verb.EXECUTE) {
+            Object rawScope = item.get("scope");
+            if (rawScope == null) {
+                grantScope = GrantScope.ALL;
+            } else if (rawScope instanceof Map<?, ?> scopeMap) {
+                String scopeKindRaw = nonBlank(scopeMap.get("kind") == null ? null : String.valueOf(scopeMap.get("kind")));
+                String className = nonBlank(scopeMap.get("className") == null ? null : String.valueOf(scopeMap.get("className")));
+                String field = nonBlank(scopeMap.get("field") == null ? null : String.valueOf(scopeMap.get("field")));
+                try {
+                    GrantScope.Kind scopeKind = scopeKindRaw == null ? null : GrantScope.Kind.valueOf(scopeKindRaw);
+                    if (scopeKind == null) {
+                        errors.add(fieldError("/" + ENTRIES_FIELD, "invalid_option", copy.get("policy.error.scopeInvalid")));
+                        return null;
+                    }
+                    grantScope = scopeKind == GrantScope.Kind.all
+                            ? GrantScope.ALL
+                            : new GrantScope(scopeKind, className, field);
+                } catch (IllegalArgumentException e) {
+                    errors.add(fieldError("/" + ENTRIES_FIELD, "invalid_value", e.getMessage()));
+                    return null;
+                }
+            } else {
+                errors.add(fieldError("/" + ENTRIES_FIELD, "invalid_value",
+                    copy.get("panels.governance.policy.error.acceptedObjectRequired")));
+                return null;
+            }
+        }
+        return new ObjectGrant(policyId, new ObjectTarget(domainId, kind, targetId), verb, grantScope);
     }
 
     @FunctionalInterface
@@ -861,13 +1021,46 @@ public class PermissionPolicyObjectForm {
                 copy.get("policy.field.entryGrants"),
                 control,
                 STRING_ARRAY_SCHEMA,
-                false, true,
-                copy.get("policy.entry.grantOnlyReason"),
-                copy.get("policy.entry.grantOnlyHelp"),
+                false, false,
+                null,
+                copy.get("policy.tab.entry.hint"),
                 null, null, Tab.ENTRY.key(), false));
         List<String> sortedSaved = savedEntries.stream().sorted().toList();
         values.put(ENTRIES_FIELD, draft != null && draft.containsKey(ENTRIES_FIELD)
                 ? draft.get(ENTRIES_FIELD) : sortedSaved);
+    }
+
+    private void parseEntries(
+            String domainId,
+            String policyId,
+            Object raw,
+            Set<String> knownIds,
+            Set<String> existingIds,
+            List<ObjectGrant> out,
+            List<ObjectNode> errors,
+            GovernancePanelCopy copy) {
+        if (raw == null) return;
+        if (!(raw instanceof List<?> list)) {
+            errors.add(fieldError("/" + ENTRIES_FIELD, "invalid_value", copy.get("policy.error.selectionRequired")));
+            return;
+        }
+        Set<String> seen = new LinkedHashSet<>();
+        for (Object item : list) {
+            if (!(item instanceof String value) || value.isBlank()) {
+                errors.add(fieldError("/" + ENTRIES_FIELD, "invalid_option",
+                        copy.format("policy.error.unknownChoice", Map.of("value", Objects.toString(item, "")))));
+                continue;
+            }
+            String entryId = value.trim();
+            if (knownIds != null && !knownIds.contains(entryId) && !existingIds.contains(entryId)) {
+                errors.add(fieldError("/" + ENTRIES_FIELD, "invalid_option",
+                        copy.format("policy.error.unknownChoice", Map.of("value", entryId))));
+                continue;
+            }
+            if (seen.add(entryId)) {
+                out.add(new ObjectGrant(policyId, new ObjectTarget(domainId, Kind.ENTRY, entryId), Verb.ENTER, null));
+            }
+        }
     }
 
     // -------------------------------------------------------------------------

@@ -9,12 +9,8 @@ import * as panelCheck from "@ontomato/contracts/panel-check";
 import { builtinApplicationSchema } from "@ontomato/contracts/platform-identity";
 import {
   DELETE_PERMISSION_POLICY,
-  GRANT_POLICY_ENTRIES,
-  LIST_PENDING_POLICY_GRANTS,
-  LIST_PENDING_POLICY_GRANTS_SUMMARY,
+  FILL_POLICY_ENTRY_GAPS,
   PERMISSION_POLICY,
-  PREVIEW_POLICY_ENTRY_GRANT,
-  RESOLVE_PENDING_POLICY_GRANT,
 } from "@ontomato/contracts/platform-object-types";
 
 const repoRoot = resolve(__dirname, "../../../../../..");
@@ -115,11 +111,7 @@ describe("governance-policies & governance-policy-detail built-in panel contract
       expect.arrayContaining([
         `${PERMISSION_POLICY}.save`,
         DELETE_PERMISSION_POLICY,
-        PREVIEW_POLICY_ENTRY_GRANT,
-        GRANT_POLICY_ENTRIES,
-        LIST_PENDING_POLICY_GRANTS,
-        LIST_PENDING_POLICY_GRANTS_SUMMARY,
-        RESOLVE_PENDING_POLICY_GRANT,
+        FILL_POLICY_ENTRY_GAPS,
       ]),
     );
 
@@ -235,14 +227,15 @@ describe("governance-policies & governance-policy-detail built-in panel contract
     expect(detailHtml).not.toContain('data-section="basic"');
     expect(detailHtml).toContain('detail.usageSummary');
     expect(detailHtml).toContain('detail.draftImpact');
-    expect(detailHtml).toContain('data-action="open-pending-grants"');
+    expect(detailHtml).not.toContain('data-action="open-pending-grants"');
     expect(detailHtml).toContain('data-action="inspect-access-link"');
-    expect(detailHtml).toContain('data-dialog="pending-grants"');
+    expect(detailHtml).not.toContain('data-dialog="pending-grants"');
     expect(detailHtml).not.toContain("'/panelGrants'");
     expect(detailHtml).not.toContain("'/agentGrants'");
-    expect(detailHtml).toContain('data-dialog="entry-grant-preview"');
-    expect(detailHtml).toContain(':model-value="entryPreviewOpen"');
-    expect(detailHtml).toContain(':before-close="closeEntryPreview"');
+    expect(detailHtml).not.toContain('data-dialog="entry-grant-preview"');
+    expect(detailHtml).toContain('data-entry-tree');
+    expect(detailHtml).toContain('data-section="entry-brought-summary"');
+    expect(detailHtml).toContain('data-section="entry-revoke-summary"');
     expect(detailHtml).toContain('class="policy-tablist"');
     expect(detailHtml).not.toContain('<sdk-segmented');
     expect(detailHtml).toContain('data-action="more-actions"');
@@ -328,7 +321,7 @@ describe("governance-policies & governance-policy-detail built-in panel contract
 
       expect(panels.has("builtin-product-governance-policies")).toBe(true);
       expect(panels.has("builtin-product-governance-policy-detail")).toBe(true);
-      expect(projections.size).toBe(11);
+      expect(projections.size).toBe(10);
 
       const listProjection = projections.get("builtin-product-7c2f4a19-5d8b-4e36-9a12-300000000001");
       expect(listProjection?.componentId).toBe("@ontomato/sdk:ObjectList");
@@ -343,17 +336,10 @@ describe("governance-policies & governance-policy-detail built-in panel contract
       const policyAccessProjection = projections.get("builtin-product-7c2f4a19-5d8b-4e36-9a12-310000000006");
       expect(policyAccessProjection?.componentId).toBe("@ontomato/sdk:PanelData");
       expect(Object.keys(policyAccessProjection?.operations ?? {}).sort()).toEqual([
-        "grantEntries",
-        "listPending",
-        "previewEntryGrant",
-        "previewEntryRevoke",
-        "resolvePending",
-        "revokeEntries",
+        "fillEntryGaps",
       ]);
 
-      const pendingProjection = projections.get("builtin-product-7c2f4a19-5d8b-4e36-9a12-300000000003");
-      expect(pendingProjection?.componentId).toBe("@ontomato/sdk:PanelData");
-      expect(Object.keys(pendingProjection?.operations ?? {})).toEqual(["listPendingSummary"]);
+      expect(projections.get("builtin-product-7c2f4a19-5d8b-4e36-9a12-300000000003")).toBeUndefined();
     } finally {
       await rm(bundle, { recursive: true, force: true });
     }

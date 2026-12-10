@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.applications;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -10,7 +11,8 @@ public final class PolicyEntryCatalog {
     private PolicyEntryCatalog() {}
 
     public record EntryRoot(String entryId, String appId, String useId, String label, List<String> panelIds,
-                            List<String> agentIds, boolean entryEntitlement) {}
+                            List<String> agentIds, boolean entryEntitlement,
+                            @JsonInclude(JsonInclude.Include.NON_NULL) ApplicationEntryEvents.BoundPanelRoot boundPanelRoot) {}
 
     public static List<EntryRoot> list(ApplicationCatalog catalog, String domainId,
             Set<String> entryIds, Locale locale) {
@@ -25,7 +27,7 @@ public final class PolicyEntryCatalog {
                 if (!entryIds.isEmpty() && !entryIds.contains(entryId)) continue;
                 var root = roots.getOrDefault(entryId, ApplicationEntryEvents.Roots.EMPTY);
                 result.add(new EntryRoot(entryId, appId, use.id(), use.displayName(locale),
-                        root.panelIds(), root.agentIds(), false));
+                        root.panelIds(), root.agentIds(), false, root.boundPanelRoot()));
             }
         }
         return result;

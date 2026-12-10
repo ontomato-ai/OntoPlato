@@ -1629,7 +1629,11 @@
   },
   {
     "key": "PanelForm.publicationAccess.invalidKind",
-    "value": "La portée d'accès doit être le domaine ou une stratégie d'objet"
+    "value": "La portée d’accès doit être self, domain ou policy"
+  },
+  {
+    "key": "PanelForm.publicationAccess.policyForbidden",
+    "value": "Seuls les membres disposant de l’autorisation de gestion des stratégies peuvent choisir une stratégie spécifique"
   },
   {
     "key": "PanelForm.publicationAccess.policyRequired",

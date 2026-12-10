@@ -86,7 +86,7 @@ Whether creating and publishing Actions from the UI, `ontoplato-app-builder`, or
 Use the `ontoplato-app-builder` script `node <app-builder>/scripts/ontomato.mjs metric-view <command>` (where `<app-builder>` is the directory containing that skill's `SKILL.md`):
 
 1. **Test and save**: `metric-view generate --save @metric.json` first runs the package on live data with each parameter's `value`, and only when every run passes saves it as a draft and prints the definition with its `id`; without `--save` it only tests. To change a saved metric, keep its `id` and `function.id` in the definition (without `id` a second metric is created), then publish it again after saving.
-2. **Publish**: `metric-view publish <id> --access <audience>`. The first publication must choose who may use the metric, and the user decides: `domain` grants every member of the domain; `policy:<policyId>` grants only that authorization policy (when the caller may not change authorization policies, the grant waits for an administrator's approval). Later publications keep the existing grants and take no `--access`.
+2. **Publish**: `metric-view publish <id> [--access <audience>]`. First publication defaults to `self` (only the author); the user may also choose `domain` (everyone in the domain), or `policy:<policyId>` when the caller has `authorization.policies.change` (selecting a specific policy without permission is rejected at the boundary). Later publications keep existing grants and omit `--access`.
 3. **Verify**: `metric-view execute <id> '{"customer_id":"C001"}'`.
 
 Definition rules:

@@ -1117,11 +1117,13 @@ test("MetricView publish sends the first-publication audience through setStatus"
     ], { env: { ...process.env, ONTOMATO_ONTOLOGY_URL: base + "/ontology", ONTOMATO_API_KEY: "publish-key" } });
 
     await assert.rejects(run(), /FIRST_PUBLICATION_AUDIENCE_REQUIRED/);
+    assert.equal(JSON.parse((await run("--access", "self")).stdout).status, "PUBLISHED");
     assert.equal(JSON.parse((await run("--access", "domain")).stdout).status, "PUBLISHED");
     await run("--access", "policy:p-1");
-    await assert.rejects(run("--access", "private"), /--access requires domain or policy:<policyId>/);
+    await assert.rejects(run("--access", "private"), /--access requires self, domain, or policy:<policyId>/);
     assert.deepEqual(requests, [
       { path: "/ontology/metricView/setStatus", body: { ids: ["m-1"], status: "PUBLISHED" } },
+      { path: "/ontology/metricView/setStatus", body: { ids: ["m-1"], status: "PUBLISHED", publicationAccess: { kind: "self" } } },
       { path: "/ontology/metricView/setStatus", body: { ids: ["m-1"], status: "PUBLISHED", publicationAccess: { kind: "domain" } } },
       { path: "/ontology/metricView/setStatus", body: { ids: ["m-1"], status: "PUBLISHED", publicationAccess: { kind: "policy", policyId: "p-1" } } },
     ]);

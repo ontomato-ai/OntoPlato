@@ -267,15 +267,20 @@
 
       <!-- Tab 2: Entries -->
       <div v-if="isTabMounted('entries')" v-show="tabModel === 'entries'" class="apps-tab-panel" data-tab="entries">
-        <div v-if="entryTotal !== null || canEditEntries" class="apps-table-bar">
+        <div v-if="entryTotal !== null || canEditEntries || canReadPolicies" class="apps-table-bar">
           <span class="apps-muted">{{ entryTotal !== null ? t('entries.count', { count: entryTotal }) : '' }}</span>
-          <div v-if="canEditEntries" class="apps-table-bar-actions">
-            <sdk-button v-if="!entriesBulkMode" size="small" type="primary" @click="openAddEntry">
-              {{ t('entries.add') }}
+          <div class="apps-table-bar-actions">
+            <sdk-button v-if="canReadPolicies" size="small" data-action="manage-entry-grants" @click="openEntryPolicyGrants">
+              {{ t('permissions.manageEntries') }}
             </sdk-button>
-            <sdk-button size="small" @click="toggleEntriesView">
-              {{ entriesBulkMode ? t('entries.backToList') : t('entries.bulkEdit') }}
-            </sdk-button>
+            <template v-if="canEditEntries">
+              <sdk-button v-if="!entriesBulkMode" size="small" type="primary" @click="openAddEntry">
+                {{ t('entries.add') }}
+              </sdk-button>
+              <sdk-button size="small" @click="toggleEntriesView">
+                {{ entriesBulkMode ? t('entries.backToList') : t('entries.bulkEdit') }}
+              </sdk-button>
+            </template>
           </div>
         </div>
 
@@ -296,7 +301,19 @@
           slot="entriesList"
           @navigate="onNavigateReference"
           @row-action="onEntryRowAction"
-        ></projection>
+        >
+          <template #cell-access="{ row, displayText }">
+            <sdk-tag
+              v-if="displayText"
+              size="small"
+              :type="entryAccessTagType(row)"
+              effect="plain"
+              :title="entryAccessTooltip(row) || undefined"
+            >
+              {{ displayText }}
+            </sdk-tag>
+          </template>
+        </projection>
       </div>
 
       <!-- Tab 3: Panels & Projections & local asset reference graph (AP-08) -->
@@ -341,6 +358,22 @@
       <!-- Tab 4: Permissions -->
       <div v-if="isTabMounted('permissions')" v-show="tabModel === 'permissions'" class="apps-tab-panel" data-tab="permissions">
         <projection slot="permissions"></projection>
+        <section v-if="canReadPolicies" class="apps-card" data-section="entry-admission">
+          <div class="apps-card-head">
+            <div>
+              <h2 class="apps-card-title">{{ t('permissions.entryAccessTitle') }}</h2>
+              <p class="apps-muted">{{ t('permissions.entryAccessHint') }}</p>
+            </div>
+            <div class="apps-table-bar-actions">
+              <sdk-button size="small" type="primary" plain data-action="open-entry-policy-grants" @click="openEntryPolicyGrants">
+                {{ t('permissions.manageEntries') }}
+              </sdk-button>
+              <sdk-button v-if="domainPolicyId" size="small" data-action="open-all-policies" @click="openAllPolicies">
+                {{ t('permissions.allPolicies') }}
+              </sdk-button>
+            </div>
+          </div>
+        </section>
       </div>
     </div>
 
