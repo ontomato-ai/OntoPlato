@@ -1,13 +1,20 @@
+import { once } from "node:events";
+import type { Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import express from "express";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import AdmZip from "adm-zip";
 import { AGENT_DEFINITION, DELETE_SKILL, EXPORT_SKILL, IMPORT_SKILL, SKILL } from "@ontomato/contracts/panel-client-requests";
 import { workbenchManagement } from "@ontomato/contracts/workbench-management";
+import { config } from "../../../config/application";
 import { HttpError } from "../../../utils/errors";
 import { overrideContentPaths } from "../../../content/layout";
 import { panelDownloadReceiptSchema } from "@ontomato/contracts/panel-download";
+import { createFakeJavaProductStorage } from "../../../__tests__/fixtures/java-product-storage";
+import { AgentSkillReferenceCleanupError } from "../../assistant/skill-references";
 import { panelServerOperation, describeServerOperation, type PanelOperationHost } from "../../product-panels/server-operations";
 import { ready, refusalsOf } from "../../product-panels/__tests__/availability-fixture";
 
@@ -20,10 +27,14 @@ const mocks = vi.hoisted(() => ({
 vi.mock("../../assistant/definitions", () => ({
   filterReadableAgentDefinitions: mocks.filterReadableAgentDefinitions,
 }));
-vi.mock("../../assistant/skill-references", () => ({
-  listAnalysisAgentSkillReferences: mocks.listAnalysisAgentSkillReferences,
-  removeAnalysisAgentSkillReferences: mocks.removeAnalysisAgentSkillReferences,
-}));
+vi.mock("../../assistant/skill-references", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../assistant/skill-references")>();
+  return {
+    ...actual,
+    listAnalysisAgentSkillReferences: mocks.listAnalysisAgentSkillReferences,
+    removeAnalysisAgentSkillReferences: mocks.removeAnalysisAgentSkillReferences,
+  };
+});
 
 
 const root = await fs.mkdtemp(path.join(os.tmpdir(), "skill-panel-ops-"));
@@ -64,15 +75,29 @@ async function deleteRefusal(primaryKey: string, decision: object = allowed, loc
   return refusal;
 }
 
-async function installDomainSkill(name: string, description = "Domain skill") {
-  const dir = path.join(root, "data", "domain-skills", domain, name);
-  await fs.mkdir(dir, { recursive: true });
-  await fs.writeFile(path.join(dir, "SKILL.md"), `---\nname: ${name}\ndescription: ${description}\n---\nBody\n`);
-  return dir;
+const previousQueryUrl = config.dataQuery.baseUrl;
+const fakeStorage = createFakeJavaProductStorage();
+let javaServer: Server;
+
+function installDomainSkill(name: string, description = "Domain skill", extraFiles: Record<string, string> = {}) {
+  const files = [
+    { path: "SKILL.md", content: `---\nname: ${name}\ndescription: ${description}\n---\nBody\n` },
+    ...Object.entries(extraFiles).map(([filePath, content]) => ({ path: filePath, content })),
+  ].sort((a, b) => (a.path < b.path ? -1 : 1));
+  return fakeStorage.seed({
+    domainId: domain,
+    kind: "SKILL",
+    id: name,
+    ownerId: "operator",
+    name,
+    status: "ACTIVE",
+    definition: { files },
+    references: [],
+  });
 }
 
 beforeAll(async () => {
-  for (const [name, config] of [
+  for (const [name, skillConfig] of [
     ["builtin-skill", undefined],
     ["ontoplato-knowledge-governance", { callbacks: ["governance"] }],
     ["ontoplato-ops-diagnosis", { callbacks: ["diagnosis-evidence"], selectionScope: "system-only" }],
@@ -81,13 +106,32 @@ beforeAll(async () => {
     const pubDir = path.join(publicSkillsRoot, name);
     await fs.mkdir(pubDir, { recursive: true });
     await fs.writeFile(path.join(pubDir, "SKILL.md"), `---\nname: ${name}\ndescription: Builtin ${name}\n---\n# ${name}\n`);
-    if (config) {
-      await fs.writeFile(path.join(pubDir, "ontoplato.json"), JSON.stringify(config));
+    if (skillConfig) {
+      await fs.writeFile(path.join(pubDir, "ontoplato.json"), JSON.stringify(skillConfig));
     }
   }
+  const app = express();
+  app.use(express.json({ limit: "25mb" }));
+  app.post("/internal/workbench-management/require", (req, res) => {
+    const { operationId, domainId } = req.body as { operationId: string; domainId: string };
+    expect(domainId).toBe(domain);
+    expect([skillLibraryRead.id, skillLibraryChange.id]).toContain(operationId);
+    if (operationId === refused) {
+      res.status(403).json({ message: "Skill operation denied" });
+      return;
+    }
+    res.sendStatus(204);
+  });
+  fakeStorage.mount(app, { token: "test-service-token" });
+  javaServer = app.listen(0, "127.0.0.1");
+  await once(javaServer, "listening");
+  config.dataQuery.baseUrl = `http://127.0.0.1:${(javaServer.address() as AddressInfo).port}`;
 });
 
 afterAll(async () => {
+  config.dataQuery.baseUrl = previousQueryUrl;
+  javaServer.closeAllConnections();
+  await new Promise<void>(resolve => javaServer.close(() => resolve()));
   await fs.rm(root, { recursive: true, force: true });
   await fs.rm(publicSkillsRoot, { recursive: true, force: true });
 });
@@ -96,25 +140,14 @@ const { skillLibraryRead, skillLibraryChange } = workbenchManagement;
 let refused: string | undefined;
 beforeEach(() => {
   refused = undefined;
+  fakeStorage.clear();
   vi.stubEnv("ONTOMATO_QUERY_SERVICE_TOKEN", "test-service-token");
   mocks.filterReadableAgentDefinitions.mockReset();
   mocks.listAnalysisAgentSkillReferences.mockReset().mockResolvedValue([]);
   mocks.removeAnalysisAgentSkillReferences.mockReset().mockResolvedValue(0);
-  vi.stubGlobal("fetch", vi.fn(async (url: string, init: NonNullable<Parameters<typeof fetch>[1]>) => {
-    if (url.endsWith("/internal/workbench-management/require")) {
-      const { operationId, domainId } = JSON.parse(String(init.body));
-      expect(domainId).toBe(domain);
-      expect([skillLibraryRead.id, skillLibraryChange.id]).toContain(operationId);
-      return operationId === refused
-        ? Response.json({ message: "Skill operation denied" }, { status: 403 })
-        : new Response(null, { status: 204 });
-    }
-    throw new Error(`Unexpected upstream: ${url}`);
-  }));
 });
 
 afterEach(() => {
-  vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
 
@@ -159,7 +192,7 @@ describe("skill panel server operations", () => {
 
   it("deletes a writable domain skill and returns affected skill and readable agents", async () => {
     refused = skillLibraryRead.id;
-    const dir = await installDomainSkill("removable-skill");
+    installDomainSkill("removable-skill");
     const agent1 = "11111111-1111-4111-8111-111111111111";
     const agent2 = "22222222-2222-4222-8222-222222222222";
     const hidden = "33333333-3333-4333-8333-333333333333";
@@ -190,7 +223,7 @@ describe("skill panel server operations", () => {
         removed: [{ objectType: SKILL, primaryKey: "removable-skill" }],
       },
     });
-    await expect(fs.stat(dir)).rejects.toThrow();
+    expect(fakeStorage.get(domain, "SKILL", "removable-skill")).toBeUndefined();
   });
 
   it.each([false, true])("returns only Skill refresh when no links are visible (hidden links: %s)", async (hasHiddenLinks) => {
@@ -208,18 +241,45 @@ describe("skill panel server operations", () => {
     });
   });
 
-  it("restores the package directory if cleaning agent references fails", async () => {
-    const dir = await installDomainSkill("delete-failed-skill");
+  it("leaves the stored skill intact and reports partial progress when cleaning agent references fails", async () => {
+    installDomainSkill("delete-failed-skill");
     mocks.filterReadableAgentDefinitions.mockResolvedValue(new Set());
     const failure = new Error("Reference update failed");
-    mocks.removeAnalysisAgentSkillReferences.mockRejectedValue(failure);
+    mocks.removeAnalysisAgentSkillReferences.mockRejectedValueOnce(failure);
     await expect(deleteOp.execute(host, { kind: "object", objectType: SKILL, primaryKey: "delete-failed-skill" }, {}, "intent"))
       .rejects.toBe(failure);
-    await expect(fs.readFile(path.join(dir, "SKILL.md"), "utf8")).resolves.toContain("name: delete-failed-skill");
+    expect(fakeStorage.get(domain, "SKILL", "delete-failed-skill")).toBeDefined();
+
+    mocks.removeAnalysisAgentSkillReferences.mockRejectedValueOnce(
+      new AgentSkillReferenceCleanupError(
+        "delete-failed-skill",
+        [{ id: "a1", name: "Agent One" }],
+        { id: "a2", name: "Agent Two" },
+        "Revision mismatch",
+      ),
+    );
+    const refusal = await deleteOp.execute(
+      host,
+      { kind: "object", objectType: SKILL, primaryKey: "delete-failed-skill" },
+      {},
+      "intent",
+    );
+    expect(refusal).toEqual({
+      kind: "refusal",
+      code: "SKILL_AGENT_CLEANUP_FAILED",
+      message: "Could not delete skill delete-failed-skill: removed its reference from Agent One, then failed on agent “Agent Two” (Revision mismatch). The skill was not deleted.",
+      details: {
+        skillId: "delete-failed-skill",
+        cleanedAgents: [{ id: "a1", name: "Agent One" }],
+        failedAgent: { id: "a2", name: "Agent Two" },
+        reason: "Revision mismatch",
+      },
+    });
+    expect(fakeStorage.get(domain, "SKILL", "delete-failed-skill")).toBeDefined();
   });
 
   it("refuses deletion without change permission or for read-only public packages", async () => {
-    const domainSkill = await installDomainSkill("protected-check");
+    installDomainSkill("protected-check");
 
     refused = skillLibraryChange.id;
     const target = { kind: "object" as const, objectType: SKILL, primaryKey: "protected-check" };
@@ -231,7 +291,7 @@ describe("skill panel server operations", () => {
       code: "PERMISSION_DENIED",
       message: "Skill operation denied",
     });
-    await expect(fs.stat(domainSkill)).resolves.toBeDefined();
+    expect(fakeStorage.get(domain, "SKILL", "protected-check")).toBeDefined();
     refused = undefined;
 
     const zhHost: PanelOperationHost = {
@@ -326,9 +386,12 @@ describe("skill panel server operations", () => {
         total: 1,
       });
       expect(await executeImport(call(second, true))).toMatchObject({ kind: "success" });
-      const installed = path.join(root, "data", "domain-skills", domain, "imported-skill", "SKILL.md");
-      expect(await fs.readFile(installed, "utf8")).toContain("Revised");
-      await expect(fs.stat(path.join(path.dirname(installed), "references", "old.md"))).rejects.toMatchObject({ code: "ENOENT" });
+      const stored = fakeStorage.get(domain, "SKILL", "imported-skill");
+      expect(stored?.revision).toBe(2);
+      expect(stored?.ownerId).toBe(executor.owner.userId);
+      const storedFiles = (stored?.definition as { files: { path: string; content: string }[] }).files;
+      expect(storedFiles.map(file => file.path)).toEqual(["SKILL.md"]);
+      expect(storedFiles[0]!.content).toContain("Revised");
     });
 
     it("refuses to overwrite built-in platform skills with a same-named upload", async () => {

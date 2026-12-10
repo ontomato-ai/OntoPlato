@@ -1,12 +1,8 @@
-import { rm } from "node:fs/promises";
-import path from "node:path";
-import { domainSkillsRoot } from "../../content/layout";
 import { RuntimeClient } from "../../infrastructure/agent-runtime/client";
 import { qualifiedTable } from "../../infrastructure/postgres";
 import { transaction } from "../../infrastructure/postgres-transaction";
 import { createLogger } from "../../logging/logger";
 import { toErrorMessage } from "../../utils/errors";
-import { withDomainSkills } from "../skills/operations";
 
 const logger = createLogger("workbench-domain-cleanup");
 
@@ -42,7 +38,6 @@ export const WORKBENCH_DOMAIN_TABLES: readonly WorkbenchDomainTableSpec[] = [
     table: "assistant_external_threads",
     deleteSql: (t) => `DELETE FROM ${t("assistant_external_threads")} WHERE domain_id=$1`,
   },
-  { table: "assistant_agents", deleteSql: (t) => `DELETE FROM ${t("assistant_agents")} WHERE domain_id=$1` },
   { table: "user_memories", deleteSql: (t) => `DELETE FROM ${t("user_memories")} WHERE domain_id=$1` },
   { table: "dashboards", deleteSql: (t) => `DELETE FROM ${t("dashboards")} WHERE domain_id=$1` },
   {
@@ -144,16 +139,9 @@ export async function deleteWorkbenchDomainDatabase(domainId: string): Promise<v
   });
 }
 
+/** Domain skills are stored in Java `governed_product_object` and cascade-deleted with `sys_domain`. */
 export async function deleteWorkbenchDomainFiles(domainId: string): Promise<void> {
-  const id = assertValidDomainId(domainId);
-  const root = path.resolve(domainSkillsRoot());
-  const target = path.resolve(root, id);
-  if (path.dirname(target) !== root) {
-    throw new Error(`Resolved domain skills path escapes root for domainId: ${JSON.stringify(domainId)}`);
-  }
-  await withDomainSkills(id, async () => {
-    await rm(target, { recursive: true, force: true });
-  });
+  assertValidDomainId(domainId);
 }
 
 export interface DomainCleanupDependencies {

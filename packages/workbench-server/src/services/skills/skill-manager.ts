@@ -1,14 +1,18 @@
-import fs from "node:fs";
-import path from "node:path";
-import { randomUUID } from "node:crypto";
 import AdmZip from "adm-zip";
-import type { AnalysisAgentSkillReference, SkillCatalog, SkillInfo, SkillDeleteResult, SkillFile } from "@ontomato/contracts/skills";
-import type { OntoplatoSkillConfig, StandardSkillFrontmatter } from "@ontomato/contracts/agent-runtime-skills";
+import {
+  domainSkillDefinitionSchema,
+  type AnalysisAgentSkillReference,
+  type DomainSkillFile,
+  type SkillCatalog,
+  type SkillDeleteResult,
+  type SkillFile,
+  type SkillInfo,
+} from "@ontomato/contracts/skills";
+import type { OntoplatoSkillConfig } from "@ontomato/contracts/agent-runtime-skills";
 import { workbenchManagement } from "@ontomato/contracts/workbench-management";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
-import { skillRegistryManager } from "../../core/skills/registry/manager";
 import { skillWriteRestriction, type SkillEntry } from "../../core/skills/types";
-import { readSkillPackage } from "../../core/skills/package";
+import { parseSkillPackage } from "../../core/skills/package";
 import {
   DEFAULT_ONTOPLATO_SKILL_CONFIG,
   extractSkillHeading,
@@ -19,13 +23,21 @@ import {
   parseSkillMarkdown,
 } from "../../core/skills/manifest";
 import { assertManagement } from "../../identity/management";
-import { createLogger } from "../../logging/logger";
+import {
+  deleteStoredProduct,
+  parseProductStorageConflict,
+  upsertStoredProduct,
+} from "../../infrastructure/product-storage-client";
 import { HttpError } from "../../utils/errors";
 import { withDomainSkills } from "./operations";
+import { skillOperationText } from "./panel-operation-locales";
 import { readSkillView, type SkillView } from "./view";
-import { listAnalysisAgentSkillReferences, removeAnalysisAgentSkillReferences } from "../assistant/skill-references";
+import {
+  AgentSkillReferenceCleanupError,
+  listAnalysisAgentSkillReferences,
+  removeAnalysisAgentSkillReferences,
+} from "../assistant/skill-references";
 
-const logger = createLogger("skill-manager");
 interface ReferenceAccess {
   credentials: AssistantCredentials;
   readableAgentIds(ids: readonly string[]): Promise<ReadonlySet<string>>;
@@ -35,17 +47,19 @@ async function readableReferences(references: readonly AnalysisAgentSkillReferen
   const readable = await access.readableAgentIds(references.map(({ id }) => id));
   return references.filter(({ id }) => readable.has(id));
 }
-/** The restriction is null only for a domain file, so a writable skill always has a source directory. */
+
+/** The restriction is null only for a domain skill stored in Java unified storage. */
 function requireWritable(skill: SkillEntry) {
   const restriction = skillWriteRestriction(skill);
   if (restriction?.kind === "public") throw new HttpError(403, "Public skills are read-only", "PUBLIC_SKILL_READ_ONLY");
   if (restriction?.kind === "provider")
     throw new HttpError(403, `Skill ${skill.skill.name} is provided by ${restriction.providerName}; change it at its provider`,
       "SKILL_PROVIDER_READ_ONLY", { providerId: restriction.providerId, providerName: restriction.providerName });
-  if (skill.source.kind !== "domain") throw new Error(`Skill ${skill.skill.name} has no writable file source`);
+  if (skill.source.kind !== "domain") throw new Error(`Skill ${skill.skill.name} is not a writable domain skill`);
   return skill.source;
 }
-/** The one standard skill package in a ZIP, with its entries under `prefix`. */
+
+/** Validate and extract the single standard UTF-8 skill package from an uploaded ZIP archive. */
 function openSkillZip(bytes: Buffer) {
   let zip: AdmZip;
   try { zip = new AdmZip(bytes); }
@@ -61,24 +75,41 @@ function openSkillZip(bytes: Buffer) {
   if (roots.length !== 1) throw new InvalidSkillPackageError("ZIP must contain one standard skill package");
   const prefix = roots[0]!.entryName.slice(0, -"SKILL.md".length);
   const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-  let parsed;
-  try { parsed = parseSkillMarkdown(decoder.decode(roots[0]!.getData())); }
-  catch (error) { throw new InvalidSkillPackageError(`Invalid SKILL.md: ${String(error)}`); }
+
+  const paths = new Set<string>();
+  const files: DomainSkillFile[] = [];
+  for (const entry of entries) {
+    if (!entry.entryName.startsWith(prefix)) throw new InvalidSkillPackageError("Files outside the skill directory");
+    const relative = normalizeSkillPackagePath(entry.entryName.slice(prefix.length));
+    if (!relative || paths.has(relative) || ((entry.attr >>> 16) & 0o170000) === 0o120000)
+      throw new InvalidSkillPackageError(`Invalid or repeated skill file: ${entry.entryName}`);
+    paths.add(relative);
+    let content: string;
+    try { content = decoder.decode(entry.getData()); }
+    catch (error) { throw new InvalidSkillPackageError(`Cannot read UTF-8 skill file ${relative}: ${String(error)}`); }
+    files.push({ path: relative, content });
+  }
+  files.sort((left, right) => (left.path < right.path ? -1 : left.path > right.path ? 1 : 0));
+
+  const validatedDef = domainSkillDefinitionSchema.safeParse({ files });
+  if (!validatedDef.success) {
+    throw new InvalidSkillPackageError(validatedDef.error.issues[0]?.message ?? "Invalid domain skill package");
+  }
+
+  const skillMd = files.find(file => file.path === "SKILL.md")!;
+  const parsed = parseSkillMarkdown(skillMd.content);
   if (!parsed) throw new InvalidSkillPackageError("Standard SKILL.md frontmatter is required");
   const id = parsed.manifest.name;
   const displayTitle = extractSkillHeading(parsed.content);
-  const configEntry = entries.find((entry) => entry.entryName === `${prefix}${ONTOPLATO_SKILL_CONFIG_FILE}`);
+  const configFile = files.find(file => file.path === ONTOPLATO_SKILL_CONFIG_FILE);
   let config: OntoplatoSkillConfig = DEFAULT_ONTOPLATO_SKILL_CONFIG;
-  if (configEntry) {
-    let text: string;
-    try { text = decoder.decode(configEntry.getData()); }
-    catch (error) { throw new InvalidSkillPackageError(`Invalid ${ONTOPLATO_SKILL_CONFIG_FILE}: ${String(error)}`); }
-    config = parseOntoplatoConfig(text);
+  if (configFile) {
+    config = parseOntoplatoConfig(configFile.content);
     if (config.selectionScope === "system-only") {
       throw new InvalidSkillPackageError("Domain skill packages cannot declare selectionScope: system-only");
     }
   }
-  return { id, manifest: parsed.manifest, displayTitle, config, entries, prefix };
+  return { id, manifest: parsed.manifest, displayTitle, config, files: validatedDef.data.files };
 }
 
 class SkillManager {
@@ -88,7 +119,7 @@ class SkillManager {
       id: skill.skill.name,
       skill: skill.skill,
       isPublic,
-      path: skill.source.path,
+      ...(skill.source.kind === "public" ? { path: skill.source.path } : {}),
       writeRestriction: skillWriteRestriction(skill),
       title: skill.displayTitle ?? skill.skill.name,
       description: skill.manifest.description,
@@ -173,64 +204,60 @@ class SkillManager {
   async deleteSkill(domainId: string, id: string, access: ReferenceAccess): Promise<SkillDeleteResult> {
     return withDomainSkills(domainId, async () => {
       const skill = await this.requireSkillForChange(domainId, id, access.credentials);
-      const source = requireWritable(skill);
+      requireWritable(skill);
       const references = await listAnalysisAgentSkillReferences(domainId, skill.skill);
       const affectedAgents = await readableReferences(references, access);
-      const trash = path.join(skillRegistryManager.getDomainSkillsRoot(domainId), ".trash", randomUUID());
-      fs.mkdirSync(path.dirname(trash), { recursive: true });
-      fs.renameSync(source.path, trash);
+
       try {
         await removeAnalysisAgentSkillReferences(domainId, id);
       } catch (error) {
-        fs.renameSync(trash, source.path);
+        if (error instanceof AgentSkillReferenceCleanupError) {
+          const locale = access.credentials.locale ?? "en";
+          const message = error.cleanedAgents.length > 0
+            ? skillOperationText(locale, "panels.skill.deleteAgentCleanupPartialFailed", {
+                skill: id,
+                cleanedAgents: new Intl.ListFormat(locale, { type: "conjunction" }).format(
+                  error.cleanedAgents.map(agent => agent.name),
+                ),
+                failedAgent: error.failedAgent.name,
+                reason: error.reason,
+              })
+            : skillOperationText(locale, "panels.skill.deleteAgentCleanupFailed", {
+                skill: id,
+                failedAgent: error.failedAgent.name,
+                reason: error.reason,
+              });
+          throw new HttpError(409, message, "SKILL_AGENT_CLEANUP_FAILED", {
+            skillId: id,
+            cleanedAgents: error.cleanedAgents,
+            failedAgent: error.failedAgent,
+            reason: error.reason,
+          });
+        }
         throw error;
       }
-      fs.rmSync(trash, { recursive: true, force: true });
+
+      try {
+        await deleteStoredProduct({
+          domainId,
+          kind: "SKILL",
+          id,
+        });
+      } catch (error) {
+        const conflict = parseProductStorageConflict(error);
+        if (conflict?.kind === "OBJECT_NOT_FOUND") {
+          throw new HttpError(404, "Skill not found", "SKILL_NOT_FOUND");
+        }
+        if (conflict?.kind === "OBJECT_IN_USE") {
+          throw new HttpError(409, conflict.error.message, "OBJECT_IN_USE", {
+            agents: conflict.error.usedBy.agents,
+          });
+        }
+        throw error;
+      }
+
       return { affectedAgents, cleanedAgentCount: affectedAgents.length };
     });
-  }
-
-  /** Prepare a complete replacement before changing the editable source directory. */
-  private async replace(
-    domainId: string,
-    manifest: StandardSkillFrontmatter,
-    displayTitle: string | undefined,
-    config: OntoplatoSkillConfig,
-    previousPath: string | null,
-    prepare: (directory: string) => void | Promise<void>,
-  ): Promise<SkillInfo> {
-    const id = manifest.name;
-    const root = skillRegistryManager.getDomainSkillsRoot(domainId);
-    const stageRoot = path.join(root, ".staging");
-    fs.mkdirSync(stageRoot, { recursive: true });
-    const stage = fs.mkdtempSync(path.join(stageRoot, "package-"));
-    const directory = path.join(stage, id);
-    const destination = previousPath ?? path.join(root, id);
-    const backup = path.join(stage, "previous");
-    try {
-      if (previousPath) fs.cpSync(previousPath, directory, { recursive: true, filter: () => true });
-      else fs.mkdirSync(directory);
-      await prepare(directory);
-      const skill = { namespace: { kind: "domain" as const, domainId }, name: id };
-      await readSkillPackage(directory, skill);
-      if (previousPath) fs.renameSync(destination, backup);
-      try { fs.renameSync(directory, destination); }
-      catch (error) {
-        if (previousPath) fs.renameSync(backup, destination);
-        throw error;
-      }
-      return this.describeSkill({
-        skill,
-        manifest,
-        ...(displayTitle ? { displayTitle } : {}),
-        config,
-        source: { kind: "domain", path: destination },
-        provide: () => readSkillPackage(destination, skill),
-      });
-    } finally {
-      try { fs.rmSync(stage, { recursive: true, force: true }); }
-      catch (error) { logger.warn("Skill staging cleanup failed", error); }
-    }
   }
 
   /** The package's files, relative to its root, for a reader to browse. */
@@ -268,34 +295,60 @@ class SkillManager {
     requireWritable(existing);
     return this.describeSkill(existing, credentials.locale);
   }
-  async importSkill(domainId: string, bytes: Buffer, credentials: AssistantCredentials, overwrite = false) {
+  async importSkill(
+    domainId: string,
+    bytes: Buffer,
+    credentials: AssistantCredentials,
+    overwrite = false,
+    ownerId?: string | null,
+  ) {
     return withDomainSkills(domainId, async () => {
       await assertManagement(workbenchManagement.skillLibraryChange, { domainId }, credentials);
-      const { id, manifest, displayTitle, config, entries, prefix } = openSkillZip(bytes);
+      const { id, manifest, displayTitle, config, files } = openSkillZip(bytes);
       const { registry } = await readSkillView(domainId, credentials);
       const existing = registry.getSkillById(id);
       if (!existing && registry.hasRegisteredName(id))
         throw new HttpError(409, "This skill name is unavailable", "SKILL_NAME_UNAVAILABLE");
-      let previousPath: string | null = null;
+      let expectedRevision = 0;
       if (existing) {
-        previousPath = requireWritable(existing).path;
+        const source = requireWritable(existing);
         if (!overwrite) throw new HttpError(409, `Skill already exists: ${id}`, "SKILL_EXISTS", { skillId: id });
+        expectedRevision = source.revision;
       }
-      return this.replace(domainId, manifest, displayTitle, config, previousPath, (directory) => {
-        // Overwrite replaces the whole package, including removed resources.
-        fs.rmSync(directory, { recursive: true });
-        fs.mkdirSync(directory);
-        const paths = new Set<string>();
-        for (const entry of entries) {
-          if (!entry.entryName.startsWith(prefix)) throw new InvalidSkillPackageError("Files outside the skill directory");
-          const relative = normalizeSkillPackagePath(entry.entryName.slice(prefix.length));
-          if (!relative || paths.has(relative) || ((entry.attr >>> 16) & 0o170000) === 0o120000)
-            throw new InvalidSkillPackageError(`Invalid or repeated skill file: ${entry.entryName}`);
-          paths.add(relative);
-          const file = path.join(directory, relative);
-          fs.mkdirSync(path.dirname(file), { recursive: true });
-          fs.writeFileSync(file, entry.getData());
+
+      const skill = { namespace: { kind: "domain" as const, domainId }, name: id };
+      parseSkillPackage(files, skill);
+
+      let recordRevision: number;
+      try {
+        const { record } = await upsertStoredProduct({
+          domainId,
+          kind: "SKILL",
+          id,
+          ownerId: ownerId ?? null,
+          name: displayTitle ?? id,
+          status: "ACTIVE",
+          expectedRevision,
+          definition: { files },
+          references: [],
+        });
+        recordRevision = record.revision;
+      } catch (error) {
+        const conflict = parseProductStorageConflict(error);
+        if (conflict?.kind === "REVISION_CONFLICT") {
+          if (!overwrite) throw new HttpError(409, `Skill already exists: ${id}`, "SKILL_EXISTS", { skillId: id });
+          throw new HttpError(409, "Skill changed concurrently; retry import", "SKILL_CONFLICT");
         }
+        throw error;
+      }
+
+      return this.describeSkill({
+        skill,
+        manifest,
+        ...(displayTitle ? { displayTitle } : {}),
+        config,
+        source: { kind: "domain", revision: recordRevision },
+        provide: () => Promise.resolve(parseSkillPackage(files, skill)),
       });
     });
   }

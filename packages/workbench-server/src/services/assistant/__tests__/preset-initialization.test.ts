@@ -1,99 +1,34 @@
-import { expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  query: vi.fn(),
-  transaction: vi.fn(),
-  post: vi.fn(),
-  get: vi.fn(),
+  initializeStoredPresetAgents: vi.fn(),
 }));
 
-vi.mock("../../../config/application", () => ({ config: { dataQuery: { baseUrl: "http://java.test" } } }));
-vi.mock("../../../config/environment", () => ({
-  environment: { agentRuntime: () => ({ queryServiceToken: "service-token" }) },
+vi.mock("../../../infrastructure/product-storage-client", () => ({
+  initializeStoredPresetAgents: mocks.initializeStoredPresetAgents,
 }));
-vi.mock("../../../infrastructure/postgres", () => ({
-  getPostgresPool: () => ({ query: mocks.query }),
-  qualifiedTable: (name: string) => name,
-}));
-vi.mock("../../../infrastructure/postgres-transaction", () => ({ transaction: mocks.transaction }));
-vi.mock("../../../infrastructure/product-current", () => ({ findCurrentProduct: async () => null }));
-vi.mock("../../../utils/backend-client", () => ({ backendGet: mocks.get, backendPost: mocks.post }));
 
 import { initializeDomainPresetAgents, initializeExistingDomainPresetAgents } from "../preset-initialization";
-import { RETRIEVER_AGENT_REF } from "../preset-definitions";
 
-it("publishes only newly inserted presets and never restores withdrawn access on startup", async () => {
-  const domains = new Map([
-    ["pending", new Map([["regular", "legacy-id"]])],
-    ["already-published", new Map([["regular", "withdrawn-id"]])],
-  ]);
-  const granted = new Set<string>();
-  const orderWrites: { domainId: string; kind: string; order: number }[] = [];
-  const insertedDelegationTargets = new Map<string, unknown>();
-  mocks.get.mockResolvedValue({ text: JSON.stringify([...domains.keys()]) });
-  mocks.query.mockResolvedValue({ rows: [], rowCount: 0 });
-
-  mocks.transaction.mockImplementation(async callback => {
-    const staged = new Map([...domains].map(([domain, agents]) => [domain, new Map(agents)]));
-    const query = async (sql: string, params: string[]) => {
-      const [first, second, kind] = params;
-      if (sql.includes("INSERT INTO assistant_agents")) {
-        const agents = staged.get(second)!;
-        if (agents.has(kind)) return { rows: [] };
-        agents.set(kind, first);
-        insertedDelegationTargets.set(`${second}:${kind}`, JSON.parse(params[7]));
-        return { rows: [{ id: first }] };
-      }
-      expect(sql).not.toContain("assistant_preset_upgrades");
-      expect(sql).not.toContain("ops_diagnosis_settings");
-      if (sql.includes("SET sort_order")) orderWrites.push({ domainId: params[0], kind: params[1], order: Number(params[2]) });
-      return { rows: [] };
-    };
-    await callback({ query });
-    for (const [domain, agents] of staged) domains.set(domain, agents);
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.initializeStoredPresetAgents.mockResolvedValue({
+    domainsProcessed: 1,
+    insertedCount: 5,
+    updatedCount: 0,
   });
+});
 
-  const failure = new Error("Policy write failed");
-  mocks.post.mockRejectedValueOnce(failure).mockImplementation(async (_name, _url, body) => {
-    for (const id of body.ids) granted.add(id);
-  });
-  await expect(initializeDomainPresetAgents("pending")).rejects.toBe(failure);
-  expect([...domains.get("pending")!.values()]).toEqual(["legacy-id"]);
-
-  await initializeExistingDomainPresetAgents();
-  const ids = [...domains.get("pending")!.values()].filter(id => id !== "legacy-id");
-  expect(ids).toHaveLength(4);
-  expect(mocks.post.mock.calls[1][2]).toEqual({ domainId: "pending", ids });
-  const upgradeIds = [...domains.get("already-published")!.values()].filter(id => id !== "withdrawn-id");
-  expect(upgradeIds).toHaveLength(4);
-  expect(mocks.post.mock.calls[2][2]).toEqual({ domainId: "already-published", ids: upgradeIds });
-  const revoked = ids[0];
-  expect(granted.has(revoked)).toBe(true);
-  granted.delete(revoked);
-
-  await initializeExistingDomainPresetAgents();
-  expect(mocks.post.mock.calls.map(([, , body]) => body.domainId)).toEqual(["pending", "pending", "already-published"]);
-  expect(granted.has(revoked)).toBe(false);
-  expect(granted.has("withdrawn-id")).toBe(false);
-
-  // A preset's place in agent lists comes from the definition, so a domain initialized earlier is brought back in line.
-  const places = orderWrites.filter(row => row.domainId === "pending").slice(0, 5);
-  expect(places.map(row => row.kind)).toEqual([
-    "regular", "analysis", "knowledge-governance", "app-builder", "ops-diagnosis",
-  ]);
-  expect(places.map(row => row.order)).toEqual([0, 1, 2, 3, 4]);
-
-  // Every newly installed preset carries explicit non-null delegation targets rather than NULL.
-  expect(insertedDelegationTargets.get("pending:analysis")).toEqual([RETRIEVER_AGENT_REF]);
-  expect(insertedDelegationTargets.get("pending:knowledge-governance")).toEqual([]);
-  expect(insertedDelegationTargets.get("pending:app-builder")).toEqual([]);
-  expect(insertedDelegationTargets.get("pending:ops-diagnosis")).toEqual([]);
-
-  domains.set("fresh", new Map());
+it("delegates single-domain and all-domain preset initialization directly to Java unified storage", async () => {
   await initializeDomainPresetAgents("fresh");
-  expect(insertedDelegationTargets.get("fresh:regular")).toEqual([RETRIEVER_AGENT_REF]);
-  expect(insertedDelegationTargets.get("fresh:analysis")).toEqual([RETRIEVER_AGENT_REF]);
-  expect(insertedDelegationTargets.get("fresh:knowledge-governance")).toEqual([]);
-  expect(insertedDelegationTargets.get("fresh:app-builder")).toEqual([]);
-  expect(insertedDelegationTargets.get("fresh:ops-diagnosis")).toEqual([]);
+  expect(mocks.initializeStoredPresetAgents).toHaveBeenCalledWith({ domainIds: ["fresh"] });
+
+  await initializeExistingDomainPresetAgents();
+  expect(mocks.initializeStoredPresetAgents).toHaveBeenLastCalledWith();
+});
+
+it("propagates Java preset initialization errors without swallowing them", async () => {
+  const failure = new Error("Java preset initialization failed");
+  mocks.initializeStoredPresetAgents.mockRejectedValueOnce(failure);
+  await expect(initializeExistingDomainPresetAgents()).rejects.toBe(failure);
 });

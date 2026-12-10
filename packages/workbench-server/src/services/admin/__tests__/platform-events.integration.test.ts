@@ -1,20 +1,13 @@
 import { afterAll, expect, it, vi } from "vitest";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import pg from "pg";
 import { randomUUID } from "node:crypto";
 
-const state = vi.hoisted(() => ({ pool: null as pg.Pool | null, schema: "", skillsRoot: "" }));
+const state = vi.hoisted(() => ({ pool: null as pg.Pool | null, schema: "" }));
 vi.mock("../../../infrastructure/postgres", () => ({
   getPostgresPool: () => state.pool!,
   getSchemaName: () => state.schema,
   qualifiedTable: (name: string) => `"${state.schema}"."${name}"`,
 }));
-vi.mock("../../../content/layout", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../../content/layout")>();
-  return { ...actual, domainSkillsRoot: () => state.skillsRoot };
-});
 vi.mock("../../../logging/logger", () => ({ createLogger: () => ({ error: vi.fn(), info: vi.fn(), warn: vi.fn(), debug: vi.fn() }) }));
 
 import { runPostgresBusinessMigrations } from "../../../infrastructure/postgres-migrations/index";
@@ -33,9 +26,6 @@ afterAll(async () => {
   if (state.pool) {
     await state.pool.query(`DROP SCHEMA IF EXISTS "${state.schema}" CASCADE`);
     await state.pool.end();
-  }
-  if (state.skillsRoot) {
-    fs.rmSync(state.skillsRoot, { recursive: true, force: true });
   }
 });
 
@@ -94,7 +84,6 @@ it("classifies every migrated workbench PG table and cleanly removes a deleted d
     await state.pool.end();
   }
   state.schema = "node_domain_cleanup_" + randomUUID().replaceAll("-", "");
-  state.skillsRoot = fs.mkdtempSync(path.join(os.tmpdir(), "wb-domain-skills-"));
   state.pool = new pg.Pool({ connectionString: database });
   await state.pool.query(`CREATE SCHEMA "${state.schema}"`);
   const client = await state.pool.connect();
@@ -121,15 +110,11 @@ it("classifies every migrated workbench PG table and cleanly removes a deleted d
   const victim = "domain-victim";
   const survivor = "domain-survivor";
 
-  // Seed representative domain tables (including parent/child, global empty-domain rows, and disk skills).
+  // Seed representative domain tables (including parent/child and global empty-domain rows).
   const victimSession = randomUUID();
   const survivorSession = randomUUID();
   const agentVictim = randomUUID();
   const agentSurvivor = randomUUID();
-  await state.pool.query(
-    `INSERT INTO ${t("assistant_agents")} (id,domain_id,kind,name,system_prompt) VALUES ($1,$2,'custom-1','V','p'),($3,$4,'custom-1','S','p')`,
-    [agentVictim, victim, agentSurvivor, survivor],
-  );
   await state.pool.query(
     `INSERT INTO ${t("assistant_sessions")} (id,domain_id,owner_id,agent_id) VALUES ($1,$2,'u1',$3),($4,$5,'u1',$6)`,
     [victimSession, victim, agentVictim, survivorSession, survivor, agentSurvivor],
@@ -157,13 +142,6 @@ it("classifies every migrated workbench PG table and cleanly removes a deleted d
   await state.pool.query(
     `INSERT INTO ${t("turn_runs")} (thread_id,request_seq) VALUES ('t-v',1),('t-s',1)`,
   );
-
-  const victimSkillFile = path.join(state.skillsRoot, victim, "custom", "SKILL.md");
-  const survivorSkillFile = path.join(state.skillsRoot, survivor, "custom", "SKILL.md");
-  fs.mkdirSync(path.dirname(victimSkillFile), { recursive: true });
-  fs.mkdirSync(path.dirname(survivorSkillFile), { recursive: true });
-  fs.writeFileSync(victimSkillFile, "victim");
-  fs.writeFileSync(survivorSkillFile, "survivor");
 
   // Simulate transient runtime failure first: cursor must not advance; then succeed on retry.
   let failRuntime = true;
@@ -198,26 +176,22 @@ it("classifies every migrated workbench PG table and cleanly removes a deleted d
 
   await expect(consumePlatformEvents(deps)).rejects.toThrow("runtime temporarily unavailable");
   expect(await platformEventCursor.readCursor()).toBe("0");
-  expect(fs.existsSync(victimSkillFile)).toBe(true);
 
   failRuntime = false;
   await consumePlatformEvents(deps);
   expect(await platformEventCursor.readCursor()).toBe("1");
   expect(runtimeCalls).toEqual([victim, victim]);
 
-  // Victim rows & skill directory are completely removed.
-  expect((await state.pool.query(`SELECT count(*)::int AS c FROM ${t("assistant_agents")} WHERE domain_id=$1`, [victim])).rows[0]!.c).toBe(0);
+  // Victim rows are completely removed.
   expect((await state.pool.query(`SELECT count(*)::int AS c FROM ${t("assistant_sessions")} WHERE domain_id=$1`, [victim])).rows[0]!.c).toBe(0);
   expect((await state.pool.query(`SELECT count(*)::int AS c FROM ${t("assistant_turns")} WHERE session_id=$1`, [victimSession])).rows[0]!.c).toBe(0);
   expect((await state.pool.query(`SELECT count(*)::int AS c FROM ${t("dashboards")} WHERE domain_id=$1`, [victim])).rows[0]!.c).toBe(0);
   expect((await state.pool.query(`SELECT count(*)::int AS c FROM ${t("turn_runs")} WHERE thread_id='t-v'`)).rows[0]!.c).toBe(0);
-  expect(fs.existsSync(path.join(state.skillsRoot, victim))).toBe(false);
 
-  // Surviving domain & built-in global empty-domain rows & survivor skills remain intact.
-  expect((await state.pool.query(`SELECT count(*)::int AS c FROM ${t("assistant_agents")} WHERE domain_id=$1`, [survivor])).rows[0]!.c).toBe(1);
+  // Surviving domain & built-in global empty-domain rows remain intact.
+  expect((await state.pool.query(`SELECT count(*)::int AS c FROM ${t("assistant_sessions")} WHERE domain_id=$1`, [survivor])).rows[0]!.c).toBe(1);
   expect((await state.pool.query(`SELECT count(*)::int AS c FROM ${t("dashboards")} WHERE domain_id=$1`, [survivor])).rows[0]!.c).toBe(1);
   expect((await state.pool.query(`SELECT count(*)::int AS c FROM ${t("turn_runs")} WHERE thread_id='t-s'`)).rows[0]!.c).toBe(1);
   expect((await state.pool.query(`SELECT count(*)::int AS c FROM ${t("product_panel_entry_dependencies")} WHERE domain_id=''`)).rows[0]!.c).toBe(1);
   expect((await state.pool.query(`SELECT count(*)::int AS c FROM ${t("product_bound_entry_panel_dependencies")} WHERE domain_id=''`)).rows[0]!.c).toBe(1);
-  expect(fs.existsSync(survivorSkillFile)).toBe(true);
 });
