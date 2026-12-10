@@ -15,6 +15,10 @@ export interface AffectedIdentity {
   optional?: boolean;
 }
 
+type MissingOwnerObject = { code: string; reasonKey: string };
+
+type ImpactFailure = { failureCode?: string; failureKey?: string; failureStatus?: number; ownerRefusalCode?: boolean };
+
 export interface DeclaredOperation extends PanelOperationDeclaration {
   objectType: string;
   labelKey: string;
@@ -31,27 +35,31 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
   /** A form save that a projection binds by operation ID. */
   formBinding?: "operation";
   permission: string | readonly string[];
-  availability?: { kind: "refusal" | "refusals" | "decision"; read: string } | { kind: "owner"; plan: string };
-  record?: { path: string; failureCode: string; failureKey: string };
+  availability?:
+    | { kind: "refusal" | "refusals" | "decision"; read: string }
+    | { kind: "owner"; plan: string }
+    | { kind: "conclusions"; read: string; missing: MissingOwnerObject };
+  record?: { path: string; labelField?: string; missing?: MissingOwnerObject; failureCode: string; failureKey: string };
   doneKey?: string;
   fields?: Record<string, { titleKey: string; descriptionKey?: string; format?: string }>;
-  impact?: { call: string } | {
-    summaryKey: string;
-    dataSchema?: RuntimeJsonObject;
-    path?: string;
-    failureCode?: string;
-    failureKey?: string;
-    totalField?: string;
-    list?: { field: string; emptyKey: string; separatorKey: string };
-    defaults?: Record<string, number>;
-    failureStatus?: number;
-    ownerRefusalCode?: boolean;
-    option?: { labelKey: string; checked: boolean };
-  };
+  impact?: { call: string } | (ImpactFailure & (
+    | { fromOwner: true; path: string; failureCode: string; failureKey: string }
+    | {
+        fromOwner?: false;
+        summaryKey: string;
+        dataSchema?: RuntimeJsonObject;
+        path?: string;
+        totalField?: string;
+        list?: { field: string; emptyKey: string; separatorKey: string };
+        defaults?: Record<string, number>;
+        option?: { labelKey: string; checked: boolean };
+      }
+  ));
   request?: {
     path: string;
     transport?: "productOwner";
     body?: "input";
+    validationErrorStatus?: 400;
     dataSchema?: RuntimeJsonObject;
     targetField?: string;
     optionField?: string;
@@ -63,12 +71,14 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
     value?: RuntimeJsonObject;
     fields?: string[];
     objectTypes: string[] | "affected";
-    message?: { key: string; params?: Record<string, { from: string; emptyKey?: string }> };
     objects: AffectedIdentity[];
+    created?: AffectedIdentity;
+    message?: { key: string; params?: Record<string, { from: string; emptyKey?: string }> };
     removed?: AffectedIdentity[];
     removeWhen?: string;
     includeTargetType?: boolean;
     includeType?: { from: string; objectType: string; addType?: string };
+    messageFromList?: { field: string; key: string; parameter: string; separator: string };
     download?: { from: string; titleKey: string; summaryKey: string };
   };
   /** The owning service supplies a composite result when it needs facts outside the Java owner. */
@@ -91,9 +101,9 @@ type RecordCall = {
 export interface OwnerOperationCalls {
   reads?: Record<string, PanelReadServerOperation["execute"]>;
   writes: Record<string, RecordCall>;
+  labels: Record<string, (host: PanelOperationHost, target: PanelRecordTarget) => Promise<string>>;
   refusals?: Record<string, (error: HttpError, host: PanelOperationHost) => Extract<SinglePanelOperationOutcome, { kind: "refusal" }>>;
   impacts?: Record<string, PanelImpactInspector["inspect"]>;
-  labels: Record<string, (host: PanelOperationHost, target: PanelRecordTarget) => Promise<string>>;
   availability?: Record<string, PanelOperationAvailability>;
 }
 
@@ -101,7 +111,7 @@ export interface OperationOwner {
   operations: readonly DeclaredOperation[];
   text: OperationText;
   calls?: OwnerOperationCalls;
-  /** Native input schemas by operation ID when the owner already validates the boundary in Zod. */
+  /** Native write input schemas by operation ID when the owner already validates the boundary in Zod. */
   inputSchemas?: Readonly<Record<string, z.ZodType<Record<string, unknown>>>>;
 }
 

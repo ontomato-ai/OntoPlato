@@ -2,10 +2,12 @@ import { z } from "zod";
 import {
   dashboardCardPrimaryKey,
   dashboardReplaceLayoutSchema,
+  type DashboardDetail,
+  type DashboardGroup,
   parseDashboardCardPrimaryKey,
 } from "@ontomato/contracts/dashboard";
 import { formFieldKey, formFieldPointer, type FormFieldError } from "@ontomato/contracts/form-fields";
-import { panelFormSaveInputSchema } from "@ontomato/contracts/panel-projection";
+import { panelFormSaveInputSchema, type PanelFormSaveInput } from "@ontomato/contracts/panel-projection";
 import {
   CREATE_DASHBOARD,
   CREATE_DASHBOARD_GROUP,
@@ -20,17 +22,17 @@ import {
   SAVE_DASHBOARD_LAYOUT,
 } from "@ontomato/contracts/platform-object-types";
 import { CHART_SOURCE_IN_USE } from "@ontomato/contracts/product-panels";
-import { tForLocale } from "../../i18n";
-import { HttpError } from "../../utils/errors";
+import type { HttpError } from "../../utils/errors";
+import { cachedZodToRuntimeJsonSchema } from "../../utils/zod-json-schema";
+import type { DeclaredOperation, OperationOwner, OwnerOperationCalls } from "../product-panels/owner-operation";
 import type {
   PanelImpactInspector,
   PanelOperationHost,
-  PanelOperationTarget,
   PanelRecordTarget,
-  PanelServerOperation,
   SinglePanelOperationOutcome,
 } from "../product-panels/server-operations";
 import { findGroup, getOwnedDashboard } from "./access";
+import { dashboardOperationText } from "./panel-operation-locales";
 import { DashboardMetricClient } from "./metric-client";
 import { metricCardParameterForm, saveMetricCardParameters } from "./metric-data";
 import {
@@ -45,18 +47,6 @@ import {
   renameDashboardDimension,
   replaceDashboardLayout,
 } from "./mutations";
-
-const dashboardObjectTarget = z.object({
-  kind: z.literal("object"),
-  objectType: z.literal(DASHBOARD),
-  primaryKey: z.string().min(1),
-}).strict();
-
-const dashboardCardObjectTarget = z.object({
-  kind: z.literal("object"),
-  objectType: z.literal(DASHBOARD_CARD),
-  primaryKey: z.string().min(1),
-}).strict();
 
 const nameInputSchema = z.object({
   name: z.string().trim().min(1).max(200),
@@ -106,44 +96,36 @@ const savedCardParametersResultSchema = z.object({
   revision: z.string(),
 }).strict();
 
-function nameFieldInputSchema(labelKey: string) {
-  return (locale?: string) => ({
-    type: "object",
-    properties: {
-      name: {
-        type: "string",
-        minLength: 1,
-        maxLength: 200,
-        title: tForLocale(locale, labelKey),
-      },
-    },
-    required: ["name"],
-    additionalProperties: false,
-  });
+function dashboardRefusal(error: HttpError, host: PanelOperationHost): Extract<SinglePanelOperationOutcome, { kind: "refusal" }> {
+  if (error.code === CHART_SOURCE_IN_USE) {
+    const { projectionIds } = error.details as { projectionIds: string[] };
+    const locale = host.locale ?? host.executor.credentials.locale;
+    return {
+      kind: "refusal",
+      code: error.code,
+      message: dashboardOperationText(locale, "panels.dashboard.errors.chartSourceInUse", { count: projectionIds.length }),
+      details: { projectionIds },
+    };
+  }
+  return { kind: "refusal", code: error.code || "INVALID_REQUEST", message: error.message };
 }
 
-function dashboardRefusal(error: unknown, locale?: string): SinglePanelOperationOutcome {
-  if (error instanceof HttpError) {
-    if (error.code === CHART_SOURCE_IN_USE) {
-      const projectionIds = Array.isArray((error.details as { projectionIds?: unknown } | undefined)?.projectionIds)
-        ? (error.details as { projectionIds: string[] }).projectionIds
-        : [];
-      return {
-        kind: "refusal",
-        code: CHART_SOURCE_IN_USE,
-        message: tForLocale(locale, "panels.dashboard.errors.chartSourceInUse", { count: projectionIds.length || 1 }),
-        ...(projectionIds.length > 0 ? { details: { projectionIds } } : {}),
-      };
-    }
-    if (error.status >= 400 && error.status < 500) {
-      return {
-        kind: "refusal",
-        code: error.code || "INVALID_REQUEST",
-        message: error.message,
-      };
-    }
+function parameterRefusal(error: HttpError, host: PanelOperationHost): Extract<SinglePanelOperationOutcome, { kind: "refusal" }> {
+  const locale = host.locale ?? host.executor.credentials.locale;
+  if (error.code === "METRIC_PARAMETERS_INVALID") {
+    const errors = (error.details as { errors?: FormFieldError[] } | undefined)?.errors;
+    return {
+      kind: "refusal",
+      code: error.code,
+      message: dashboardOperationText(locale, "panels.dashboard.errors.invalidParameters"),
+      ...(Array.isArray(errors) && errors.length > 0 && { errors: mapParameterErrors(errors) }),
+    };
   }
-  throw error;
+  if (error.code === "METRIC_SPEC_CHANGED") return {
+    kind: "refusal", code: error.code,
+    message: dashboardOperationText(locale, "panels.dashboard.errors.metricSpecChanged"),
+  };
+  return dashboardRefusal(error, host);
 }
 
 async function dashboardLabel(host: PanelOperationHost, target: PanelRecordTarget): Promise<string> {
@@ -160,65 +142,56 @@ async function cardLabel(host: PanelOperationHost, target: PanelRecordTarget): P
   return card?.name ?? cardId;
 }
 
-const deleteDashboardImpact: PanelImpactInspector = {
-  handlerRef: `${DELETE_DASHBOARD}.inspect-impact`,
-  async inspect(host, calls) {
-    const target = calls[0]!.target as PanelRecordTarget;
-    const { userId, domainId } = host.initiator.owner;
-    const detail = await getOwnedDashboard(userId, domainId, target.primaryKey);
-    const cards = detail.groups.flatMap(group => [...group.metrics, ...group.charts, ...(group.tables ?? [])]);
-    return {
-      summary: tForLocale(host.locale, "panels.dashboard.confirmation.deleteDashboardImpact", {
-        name: detail.name,
-        count: cards.length,
-      }),
-      total: Math.max(1, cards.length),
-      objects: cards.length > 0
-        ? cards.map(card => ({
-            target: { objectType: DASHBOARD_CARD, primaryKey: dashboardCardPrimaryKey({ dashboardId: detail.id, cardId: card.id }) },
-            label: card.name,
-          }))
-        : [{ target: { objectType: DASHBOARD, primaryKey: detail.id }, label: detail.name }],
-    };
-  },
+function dashboardCards(group: DashboardGroup) {
+  return [...group.metrics, ...group.charts, ...(group.tables ?? [])];
+}
+
+function dashboardImpact(detail: DashboardDetail, cards: ReturnType<typeof dashboardCards>, summary: string) {
+  return {
+    summary,
+    total: Math.max(1, cards.length),
+    objects: cards.length > 0
+      ? cards.map(card => ({
+          target: { objectType: DASHBOARD_CARD, primaryKey: dashboardCardPrimaryKey({ dashboardId: detail.id, cardId: card.id }) },
+          label: card.name,
+        }))
+      : [{ target: { objectType: DASHBOARD, primaryKey: detail.id }, label: detail.name }],
+  };
+}
+
+const deleteDashboardImpact: PanelImpactInspector["inspect"] = async (host, [call]) => {
+  const { primaryKey } = call.target as PanelRecordTarget;
+  const { userId, domainId } = host.initiator.owner;
+  const detail = await getOwnedDashboard(userId, domainId, primaryKey);
+  const cards = detail.groups.flatMap(dashboardCards);
+  return dashboardImpact(detail, cards, dashboardOperationText(host.locale, "panels.dashboard.confirmation.deleteDashboardImpact", {
+    name: detail.name,
+    count: cards.length,
+  }));
 };
 
-const deleteGroupImpact: PanelImpactInspector = {
-  handlerRef: `${DELETE_DASHBOARD_GROUP}.inspect-impact`,
-  async inspect(host, calls) {
-    const target = calls[0]!.target as PanelRecordTarget;
-    const { groupId } = deleteGroupInputSchema.parse(calls[0]!.input);
-    const { userId, domainId } = host.initiator.owner;
-    const detail = await getOwnedDashboard(userId, domainId, target.primaryKey);
-    const group = findGroup(detail, groupId);
-    const cards = [...group.metrics, ...group.charts, ...(group.tables ?? [])];
-    return {
-      summary: tForLocale(host.locale, "panels.dashboard.confirmation.deleteGroupImpact", {
-        title: group.title || tForLocale(host.locale, "panels.dashboard.untitledGroup"),
-        count: cards.length,
-      }),
-      total: Math.max(1, cards.length),
-      objects: cards.length > 0
-        ? cards.map(card => ({
-            target: { objectType: DASHBOARD_CARD, primaryKey: dashboardCardPrimaryKey({ dashboardId: detail.id, cardId: card.id }) },
-            label: card.name,
-          }))
-        : [{ target: { objectType: DASHBOARD, primaryKey: detail.id }, label: detail.name }],
-    };
-  },
+const deleteGroupImpact: PanelImpactInspector["inspect"] = async (host, [call]) => {
+  const { primaryKey } = call.target as PanelRecordTarget;
+  const { groupId } = call.input as z.infer<typeof deleteGroupInputSchema>;
+  const { userId, domainId } = host.initiator.owner;
+  const detail = await getOwnedDashboard(userId, domainId, primaryKey);
+  const group = findGroup(detail, groupId);
+  const cards = dashboardCards(group);
+  const title = group.title || dashboardOperationText(host.locale, "panels.dashboard.untitledGroup");
+  return dashboardImpact(detail, cards, dashboardOperationText(host.locale, "panels.dashboard.confirmation.deleteGroupImpact", {
+    title,
+    count: cards.length,
+  }));
 };
 
-const deleteCardImpact: PanelImpactInspector = {
-  handlerRef: `${DELETE_DASHBOARD_CARD}.inspect-impact`,
-  async inspect(host, calls) {
-    const target = calls[0]!.target as PanelRecordTarget;
-    const name = await cardLabel(host, target);
-    return {
-      summary: tForLocale(host.locale, "panels.dashboard.confirmation.deleteCardImpact", { name }),
-      total: 1,
-      objects: [{ target: { objectType: DASHBOARD_CARD, primaryKey: target.primaryKey }, label: name }],
-    };
-  },
+const deleteCardImpact: PanelImpactInspector["inspect"] = async (host, [call]) => {
+  const target = call.target as PanelRecordTarget;
+  const name = await cardLabel(host, target);
+  return {
+    summary: dashboardOperationText(host.locale, "panels.dashboard.confirmation.deleteCardImpact", { name }),
+    total: 1,
+    objects: [{ target: { objectType: DASHBOARD_CARD, primaryKey: target.primaryKey }, label: name }],
+  };
 };
 
 function mapParameterErrors(errors: readonly FormFieldError[]): FormFieldError[] {
@@ -228,435 +201,177 @@ function mapParameterErrors(errors: readonly FormFieldError[]): FormFieldError[]
   });
 }
 
-export const dashboardServerOperations = [
-  {
-    handlerRef: CREATE_DASHBOARD,
-    labelKey: "panels.dashboard.operations.create",
-    kind: "action",
-    binding: { kind: "PlatformOperation", id: CREATE_DASHBOARD },
-    effect: "write",
-    batch: false,
-    targetType: DASHBOARD,
-    targetSchema: z.null(),
-    inputSchema: nameInputSchema,
-    describeLocalInputSchema: nameFieldInputSchema("panels.dashboard.fields.name"),
-    resultSchema: namedIdResultSchema,
-    async execute(host: PanelOperationHost, _target: null, input: Record<string, unknown>): Promise<SinglePanelOperationOutcome> {
-      const { name } = nameInputSchema.parse(input);
-      const { userId, domainId } = host.executor.owner;
-      const locale = host.locale ?? host.executor.credentials.locale;
-      try {
-        const created = await createEmptyDashboard(userId, domainId, { name });
-        return {
-          kind: "success",
-          message: tForLocale(locale, "panels.dashboard.messages.created", { name: created.name }),
-          data: created,
-          created: { objectType: DASHBOARD, primaryKey: created.id },
-          affected: {
-            objects: [{ objectType: DASHBOARD, primaryKey: created.id }],
-            objectTypes: [DASHBOARD],
-          },
-        };
-      } catch (error) {
-        return dashboardRefusal(error, locale);
-      }
+async function saveCardParameters(host: PanelOperationHost, target: PanelRecordTarget, input: PanelFormSaveInput) {
+  const { dashboardId, cardId } = parseDashboardCardPrimaryKey(target.primaryKey);
+  const { values, revision, submittedFields } = input;
+  const { owner, credentials } = host.executor;
+  const client = new DashboardMetricClient(owner.domainId, credentials);
+  const currentForm = await metricCardParameterForm(owner, { dashboardId, cardId }, client);
+  const readOnlySet = new Set(currentForm.readOnly);
+  const submittedSet = submittedFields !== undefined ? new Set(submittedFields) : null;
+  const stringValues: Record<string, string> = {};
+  for (const [key, rawValue] of Object.entries(values)) {
+    if (readOnlySet.has(key)) continue;
+    if (submittedSet !== null && !submittedSet.has(formFieldPointer("/", key))) continue;
+    if (typeof rawValue === "string") stringValues[key] = rawValue;
+    else if (rawValue !== null && rawValue !== undefined) stringValues[key] = String(rawValue);
+  }
+  const effectiveRevision = revision !== undefined ? String(revision) : currentForm.revision;
+  const saved = await saveMetricCardParameters(
+    owner, { dashboardId, cardId, revision: effectiveRevision, values: stringValues }, client,
+  );
+  return { dashboardId, cardId, revision: saved.revision };
+}
+
+const dashboardAction = {
+  kind: "action",
+  objectType: DASHBOARD,
+  target: { source: "input", input: "dashboard" },
+  targetLabelCall: "dashboard",
+} as const;
+const cardAction = {
+  kind: "action",
+  objectType: DASHBOARD_CARD,
+  target: { source: "input", input: "card" },
+  targetLabelCall: "card",
+} as const;
+const targetObject = { from: "target" };
+const createdDashboard = { from: "data.id", objectType: DASHBOARD };
+const parentDashboard = { from: "data.dashboardId", objectType: DASHBOARD };
+const dashboardResult = { objects: [targetObject], objectTypes: [DASHBOARD] };
+const dashboardAndCards = [DASHBOARD, DASHBOARD_CARD];
+const dashboardWithCardsResult = { ...dashboardResult, objectTypes: dashboardAndCards };
+const cardResult = { objects: [parentDashboard, targetObject], objectTypes: dashboardAndCards };
+const dashboardName = { name: { titleKey: "panels.dashboard.fields.name" } };
+
+type WriteCall = OwnerOperationCalls["writes"][string];
+type DashboardWriteTarget<Target extends DeclaredOperation["target"]> =
+  Target extends { source: "none" } ? null : PanelRecordTarget;
+
+function dashboardWrite<Target extends DeclaredOperation["target"], Input extends Record<string, unknown>>(
+  operation: Omit<DeclaredOperation, "effect" | "batch" | "permission" | "inputSchema" | "resultSchema" | "call" | "target">
+    & { target: Target },
+  inputSchema: z.ZodType<Input>,
+  resultSchema: z.ZodTypeAny,
+  write: (host: PanelOperationHost, target: NoInfer<DashboardWriteTarget<Target>>, input: Input) => ReturnType<WriteCall>,
+) {
+  const schema = (value: z.ZodTypeAny) => cachedZodToRuntimeJsonSchema(value, { effectStrategy: "input" });
+  const declaration: DeclaredOperation = {
+    ...operation, effect: "write", batch: false, permission: [],
+    inputSchema: schema(inputSchema), resultSchema: schema(resultSchema),
+    call: { name: operation.id, refusal: operation.kind === "form.save" ? "parameters" : "dashboard" },
+  };
+  const execute = (host: PanelOperationHost, target: DashboardWriteTarget<Target>, input: Record<string, unknown>) =>
+    write(host, target, input as Input);
+  return { declaration, inputSchema, execute };
+}
+
+const writes = [
+  dashboardWrite({
+    id: CREATE_DASHBOARD, kind: "action", objectType: DASHBOARD, target: { source: "none" },
+    labelKey: "panels.dashboard.operations.create", fields: dashboardName,
+    result: {
+      objects: [createdDashboard], objectTypes: [DASHBOARD], created: createdDashboard,
+      message: { key: "panels.dashboard.messages.created", params: { name: { from: "data.name" } } },
     },
-  },
-  {
-    handlerRef: RENAME_DASHBOARD,
-    labelKey: "panels.dashboard.operations.rename",
-    kind: "action",
-    binding: { kind: "PlatformOperation", id: RENAME_DASHBOARD },
-    effect: "write",
-    batch: false,
-    targetType: DASHBOARD,
-    targetInput: "dashboard",
-    targetSchema: dashboardObjectTarget,
-    targetLabel: dashboardLabel,
-    done: (host, name) => tForLocale(host.locale, "panels.dashboard.messages.renamed", { name }),
-    inputSchema: nameInputSchema,
-    describeLocalInputSchema: nameFieldInputSchema("panels.dashboard.fields.name"),
-    resultSchema: namedIdResultSchema,
-    async execute(host: PanelOperationHost, target: PanelOperationTarget, input: Record<string, unknown>): Promise<SinglePanelOperationOutcome> {
-      const { primaryKey } = dashboardObjectTarget.parse(target);
-      const { name } = nameInputSchema.parse(input);
-      const { userId, domainId } = host.executor.owner;
-      const locale = host.locale ?? host.executor.credentials.locale;
-      try {
-        await renameDashboard(userId, domainId, { id: primaryKey, name });
-        return {
-          kind: "success",
-          message: tForLocale(locale, "panels.dashboard.messages.renamed", { name }),
-          data: { id: primaryKey, name },
-          affected: {
-            objects: [{ objectType: DASHBOARD, primaryKey }],
-            objectTypes: [DASHBOARD],
-          },
-        };
-      } catch (error) {
-        return dashboardRefusal(error, locale);
-      }
+  }, nameInputSchema, namedIdResultSchema, ({ executor: { owner } }, _target, { name }) =>
+    createEmptyDashboard(owner.userId, owner.domainId, { name })),
+  dashboardWrite({
+    ...dashboardAction, id: RENAME_DASHBOARD, labelKey: "panels.dashboard.operations.rename", fields: dashboardName,
+    doneKey: "panels.dashboard.messages.renamed",
+    result: {
+      ...dashboardResult, message: { key: "panels.dashboard.messages.renamed", params: { name: { from: "data.name" } } },
     },
-  },
-  {
-    handlerRef: DELETE_DASHBOARD,
-    labelKey: "panels.dashboard.operations.delete",
-    kind: "action",
-    binding: { kind: "PlatformOperation", id: DELETE_DASHBOARD },
-    effect: "write",
-    batch: false,
-    targetType: DASHBOARD,
-    targetInput: "dashboard",
-    targetSchema: dashboardObjectTarget,
-    targetLabel: dashboardLabel,
-    done: (host, name) => tForLocale(host.locale, "panels.dashboard.messages.deleted", { name }),
-    inspectImpact: deleteDashboardImpact,
-    inputSchema: emptyInputSchema,
-    resultSchema: idResultSchema,
-    async execute(host: PanelOperationHost, target: PanelOperationTarget): Promise<SinglePanelOperationOutcome> {
-      const { primaryKey } = dashboardObjectTarget.parse(target);
-      const { userId, domainId } = host.executor.owner;
-      const locale = host.locale ?? host.executor.credentials.locale;
-      try {
-        await deleteDashboardById(userId, domainId, { id: primaryKey });
-        return {
-          kind: "success",
-          data: { id: primaryKey },
-          affected: {
-            objects: [{ objectType: DASHBOARD, primaryKey }],
-            objectTypes: [DASHBOARD, DASHBOARD_CARD],
-          },
-        };
-      } catch (error) {
-        return dashboardRefusal(error, locale);
-      }
+  }, nameInputSchema, namedIdResultSchema, async ({ executor: { owner } }, { primaryKey: id }, { name }) => {
+    await renameDashboard(owner.userId, owner.domainId, { id, name });
+    return { id, name };
+  }),
+  dashboardWrite({
+    ...dashboardAction, id: DELETE_DASHBOARD, labelKey: "panels.dashboard.operations.delete",
+    doneKey: "panels.dashboard.messages.deleted", impact: { call: "deleteDashboard" }, result: dashboardWithCardsResult,
+  }, emptyInputSchema, idResultSchema, async ({ executor: { owner } }, { primaryKey: id }) => {
+    await deleteDashboardById(owner.userId, owner.domainId, { id });
+    return { id };
+  }),
+  dashboardWrite({
+    ...dashboardAction, id: SAVE_DASHBOARD_LAYOUT, labelKey: "panels.dashboard.operations.saveLayout",
+    doneKey: "panels.dashboard.messages.layoutSaved", result: dashboardWithCardsResult,
+  }, saveLayoutInputSchema, idResultSchema, async ({ executor: { owner, credentials } }, { primaryKey: id }, patch) => {
+    if (patch.groups) {
+      await replaceDashboardLayout(owner.userId, owner.domainId, { id, groups: patch.groups }, credentials, patch.name);
+    } else {
+      await applyDashboardDraftPatch(owner.userId, owner.domainId, id, patch, credentials);
+    }
+    return { id };
+  }),
+  dashboardWrite({
+    ...dashboardAction, id: CREATE_DASHBOARD_GROUP, labelKey: "panels.dashboard.operations.createGroup",
+    fields: {
+      title: { titleKey: "panels.dashboard.fields.groupTitle" }, insertIndex: { titleKey: "panels.dashboard.fields.insertIndex" },
     },
-  },
-  {
-    handlerRef: SAVE_DASHBOARD_LAYOUT,
-    labelKey: "panels.dashboard.operations.saveLayout",
-    kind: "action",
-    binding: { kind: "PlatformOperation", id: SAVE_DASHBOARD_LAYOUT },
-    effect: "write",
-    batch: false,
-    targetType: DASHBOARD,
-    targetInput: "dashboard",
-    targetSchema: dashboardObjectTarget,
-    targetLabel: dashboardLabel,
-    done: (host, name) => tForLocale(host.locale, "panels.dashboard.messages.layoutSaved", { name }),
-    inputSchema: saveLayoutInputSchema,
-    resultSchema: idResultSchema,
-    async execute(host: PanelOperationHost, target: PanelOperationTarget, input: Record<string, unknown>): Promise<SinglePanelOperationOutcome> {
-      const { primaryKey } = dashboardObjectTarget.parse(target);
-      const parsed = saveLayoutInputSchema.parse(input);
-      const { userId, domainId } = host.executor.owner;
-      const locale = host.locale ?? host.executor.credentials.locale;
-      try {
-        if (parsed.groups) {
-          await replaceDashboardLayout(userId, domainId, { id: primaryKey, groups: parsed.groups }, host.executor.credentials, parsed.name);
-        } else {
-          await applyDashboardDraftPatch(userId, domainId, primaryKey, parsed, host.executor.credentials);
-        }
-        return {
-          kind: "success",
-          data: { id: primaryKey },
-          affected: {
-            objects: [{ objectType: DASHBOARD, primaryKey }],
-            objectTypes: [DASHBOARD, DASHBOARD_CARD],
-          },
-        };
-      } catch (error) {
-        return dashboardRefusal(error, locale);
-      }
+    result: {
+      ...dashboardResult, message: { key: "panels.dashboard.messages.groupCreated", params: { title: { from: "data.title" } } },
     },
-  },
-  {
-    handlerRef: CREATE_DASHBOARD_GROUP,
-    labelKey: "panels.dashboard.operations.createGroup",
-    kind: "action",
-    binding: { kind: "PlatformOperation", id: CREATE_DASHBOARD_GROUP },
-    effect: "write",
-    batch: false,
-    targetType: DASHBOARD,
-    targetInput: "dashboard",
-    targetSchema: dashboardObjectTarget,
-    targetLabel: dashboardLabel,
-    inputSchema: createGroupInputSchema,
-    describeLocalInputSchema: locale => ({
-      type: "object",
-      properties: {
-        title: {
-          type: "string",
-          minLength: 1,
-          maxLength: 200,
-          title: tForLocale(locale, "panels.dashboard.fields.groupTitle"),
-        },
-        insertIndex: {
-          type: "integer",
-          minimum: 0,
-          title: tForLocale(locale, "panels.dashboard.fields.insertIndex"),
-        },
+  }, createGroupInputSchema, groupResultSchema, ({ executor: { owner } }, { primaryKey: id }, { title, insertIndex }) =>
+    createDashboardDimension(owner.userId, owner.domainId, { id, dimensionName: title, insertIndex })),
+  dashboardWrite({
+    ...dashboardAction, id: RENAME_DASHBOARD_GROUP, labelKey: "panels.dashboard.operations.renameGroup",
+    fields: { title: { titleKey: "panels.dashboard.fields.groupTitle" } },
+    result: {
+      ...dashboardWithCardsResult,
+      message: {
+        key: "panels.dashboard.messages.groupRenamed",
+        params: { title: { from: "data.title", emptyKey: "panels.dashboard.untitledGroup" } },
       },
-      required: ["title"],
-      additionalProperties: false,
-    }),
-    resultSchema: groupResultSchema,
-    async execute(host: PanelOperationHost, target: PanelOperationTarget, input: Record<string, unknown>): Promise<SinglePanelOperationOutcome> {
-      const { primaryKey } = dashboardObjectTarget.parse(target);
-      const { title, insertIndex } = createGroupInputSchema.parse(input);
-      const { userId, domainId } = host.executor.owner;
-      const locale = host.locale ?? host.executor.credentials.locale;
-      try {
-        const created = await createDashboardDimension(userId, domainId, {
-          id: primaryKey,
-          dimensionName: title,
-          insertIndex,
-        });
-        return {
-          kind: "success",
-          message: tForLocale(locale, "panels.dashboard.messages.groupCreated", { title: created.title }),
-          data: created,
-          affected: {
-            objects: [{ objectType: DASHBOARD, primaryKey }],
-            objectTypes: [DASHBOARD],
-          },
-        };
-      } catch (error) {
-        return dashboardRefusal(error, locale);
-      }
     },
-  },
-  {
-    handlerRef: RENAME_DASHBOARD_GROUP,
-    labelKey: "panels.dashboard.operations.renameGroup",
-    kind: "action",
-    binding: { kind: "PlatformOperation", id: RENAME_DASHBOARD_GROUP },
-    effect: "write",
-    batch: false,
-    targetType: DASHBOARD,
-    targetInput: "dashboard",
-    targetSchema: dashboardObjectTarget,
-    targetLabel: dashboardLabel,
-    inputSchema: renameGroupInputSchema,
-    describeLocalInputSchema: locale => ({
-      type: "object",
-      properties: {
-        groupId: { type: "string", minLength: 1 },
-        title: {
-          type: "string",
-          title: tForLocale(locale, "panels.dashboard.fields.groupTitle"),
-        },
-      },
-      required: ["groupId", "title"],
-      additionalProperties: false,
-    }),
-    resultSchema: renamedGroupResultSchema,
-    async execute(host: PanelOperationHost, target: PanelOperationTarget, input: Record<string, unknown>): Promise<SinglePanelOperationOutcome> {
-      const { primaryKey } = dashboardObjectTarget.parse(target);
-      const { groupId, title } = renameGroupInputSchema.parse(input);
-      const { userId, domainId } = host.executor.owner;
-      const locale = host.locale ?? host.executor.credentials.locale;
-      try {
-        await renameDashboardDimension(userId, domainId, { id: primaryKey, groupId, dimensionName: title });
-        return {
-          kind: "success",
-          message: tForLocale(locale, "panels.dashboard.messages.groupRenamed", {
-            title: title || tForLocale(locale, "panels.dashboard.untitledGroup"),
-          }),
-          data: { groupId, title },
-          affected: {
-            objects: [{ objectType: DASHBOARD, primaryKey }],
-            objectTypes: [DASHBOARD, DASHBOARD_CARD],
-          },
-        };
-      } catch (error) {
-        return dashboardRefusal(error, locale);
-      }
+  }, renameGroupInputSchema, renamedGroupResultSchema, async ({ executor: { owner } }, { primaryKey: id }, { groupId, title }) => {
+    await renameDashboardDimension(owner.userId, owner.domainId, { id, groupId, dimensionName: title });
+    return { groupId, title };
+  }),
+  dashboardWrite({
+    ...dashboardAction, id: DELETE_DASHBOARD_GROUP, labelKey: "panels.dashboard.operations.deleteGroup",
+    impact: { call: "deleteGroup" },
+    result: { ...dashboardWithCardsResult, message: { key: "panels.dashboard.messages.groupDeleted" } },
+  }, deleteGroupInputSchema, groupIdResultSchema, async ({ executor: { owner } }, { primaryKey: id }, { groupId }) => {
+    await deleteDashboardDimension(owner.userId, owner.domainId, { id, groupId });
+    return { groupId };
+  }),
+  dashboardWrite({
+    ...cardAction, id: RENAME_DASHBOARD_CARD, labelKey: "panels.dashboard.operations.renameCard",
+    fields: { name: { titleKey: "panels.dashboard.fields.cardName" } },
+    doneKey: "panels.dashboard.messages.cardRenamed",
+    result: { ...cardResult, message: { key: "panels.dashboard.messages.cardRenamed", params: { name: { from: "data.name" } } } },
+  }, nameInputSchema, renamedCardResultSchema, async ({ executor: { owner } }, { primaryKey }, { name }) => {
+    const card = parseDashboardCardPrimaryKey(primaryKey);
+    await renameDashboardCard(owner.userId, owner.domainId, { ...card, name });
+    return { ...card, name };
+  }),
+  dashboardWrite({
+    ...cardAction, id: DELETE_DASHBOARD_CARD, labelKey: "panels.dashboard.operations.deleteCard",
+    doneKey: "panels.dashboard.messages.cardDeleted", impact: { call: "deleteCard" }, result: cardResult,
+  }, emptyInputSchema, cardResultSchema, async ({ executor: { owner } }, { primaryKey }) => {
+    const card = parseDashboardCardPrimaryKey(primaryKey);
+    await deleteDashboardCard(owner.userId, owner.domainId, card);
+    return card;
+  }),
+  dashboardWrite({
+    id: `${DASHBOARD_CARD}.save`, kind: "form.save", objectType: DASHBOARD_CARD, target: { source: "draft" },
+    labelKey: "panels.dashboard.operations.saveCardParameters", create: false,
+    result: {
+      objects: [targetObject, parentDashboard], objectTypes: [DASHBOARD_CARD],
+      message: { key: "panels.dashboard.messages.parametersSaved" },
     },
+  }, panelFormSaveInputSchema, savedCardParametersResultSchema, saveCardParameters),
+];
+
+export const dashboardOperationOwner: OperationOwner = {
+  operations: writes.map(({ declaration }) => declaration),
+  text: dashboardOperationText,
+  inputSchemas: Object.fromEntries(writes.map(({ declaration, inputSchema }) => [declaration.id, inputSchema])),
+  calls: {
+    writes: Object.fromEntries(writes.map(({ declaration, execute }) => [declaration.id, execute])),
+    labels: { dashboard: dashboardLabel, card: cardLabel },
+    refusals: { dashboard: dashboardRefusal, parameters: parameterRefusal },
+    impacts: { deleteDashboard: deleteDashboardImpact, deleteGroup: deleteGroupImpact, deleteCard: deleteCardImpact },
   },
-  {
-    handlerRef: DELETE_DASHBOARD_GROUP,
-    labelKey: "panels.dashboard.operations.deleteGroup",
-    kind: "action",
-    binding: { kind: "PlatformOperation", id: DELETE_DASHBOARD_GROUP },
-    effect: "write",
-    batch: false,
-    targetType: DASHBOARD,
-    targetInput: "dashboard",
-    targetSchema: dashboardObjectTarget,
-    targetLabel: dashboardLabel,
-    inspectImpact: deleteGroupImpact,
-    inputSchema: deleteGroupInputSchema,
-    resultSchema: groupIdResultSchema,
-    async execute(host: PanelOperationHost, target: PanelOperationTarget, input: Record<string, unknown>): Promise<SinglePanelOperationOutcome> {
-      const { primaryKey } = dashboardObjectTarget.parse(target);
-      const { groupId } = deleteGroupInputSchema.parse(input);
-      const { userId, domainId } = host.executor.owner;
-      const locale = host.locale ?? host.executor.credentials.locale;
-      try {
-        await deleteDashboardDimension(userId, domainId, { id: primaryKey, groupId });
-        return {
-          kind: "success",
-          message: tForLocale(locale, "panels.dashboard.messages.groupDeleted"),
-          data: { groupId },
-          affected: {
-            objects: [{ objectType: DASHBOARD, primaryKey }],
-            objectTypes: [DASHBOARD, DASHBOARD_CARD],
-          },
-        };
-      } catch (error) {
-        return dashboardRefusal(error, locale);
-      }
-    },
-  },
-  {
-    handlerRef: RENAME_DASHBOARD_CARD,
-    labelKey: "panels.dashboard.operations.renameCard",
-    kind: "action",
-    binding: { kind: "PlatformOperation", id: RENAME_DASHBOARD_CARD },
-    effect: "write",
-    batch: false,
-    targetType: DASHBOARD_CARD,
-    targetInput: "card",
-    targetSchema: dashboardCardObjectTarget,
-    targetLabel: cardLabel,
-    done: (host, name) => tForLocale(host.locale, "panels.dashboard.messages.cardRenamed", { name }),
-    inputSchema: nameInputSchema,
-    describeLocalInputSchema: nameFieldInputSchema("panels.dashboard.fields.cardName"),
-    resultSchema: renamedCardResultSchema,
-    async execute(host: PanelOperationHost, target: PanelOperationTarget, input: Record<string, unknown>): Promise<SinglePanelOperationOutcome> {
-      const { primaryKey } = dashboardCardObjectTarget.parse(target);
-      const { dashboardId, cardId } = parseDashboardCardPrimaryKey(primaryKey);
-      const { name } = nameInputSchema.parse(input);
-      const { userId, domainId } = host.executor.owner;
-      const locale = host.locale ?? host.executor.credentials.locale;
-      try {
-        await renameDashboardCard(userId, domainId, { dashboardId, cardId, name });
-        return {
-          kind: "success",
-          message: tForLocale(locale, "panels.dashboard.messages.cardRenamed", { name }),
-          data: { dashboardId, cardId, name },
-          affected: {
-            objects: [
-              { objectType: DASHBOARD, primaryKey: dashboardId },
-              { objectType: DASHBOARD_CARD, primaryKey },
-            ],
-            objectTypes: [DASHBOARD, DASHBOARD_CARD],
-          },
-        };
-      } catch (error) {
-        return dashboardRefusal(error, locale);
-      }
-    },
-  },
-  {
-    handlerRef: DELETE_DASHBOARD_CARD,
-    labelKey: "panels.dashboard.operations.deleteCard",
-    kind: "action",
-    binding: { kind: "PlatformOperation", id: DELETE_DASHBOARD_CARD },
-    effect: "write",
-    batch: false,
-    targetType: DASHBOARD_CARD,
-    targetInput: "card",
-    targetSchema: dashboardCardObjectTarget,
-    targetLabel: cardLabel,
-    done: (host, name) => tForLocale(host.locale, "panels.dashboard.messages.cardDeleted", { name }),
-    inspectImpact: deleteCardImpact,
-    inputSchema: emptyInputSchema,
-    resultSchema: cardResultSchema,
-    async execute(host: PanelOperationHost, target: PanelOperationTarget): Promise<SinglePanelOperationOutcome> {
-      const { primaryKey } = dashboardCardObjectTarget.parse(target);
-      const { dashboardId, cardId } = parseDashboardCardPrimaryKey(primaryKey);
-      const { userId, domainId } = host.executor.owner;
-      const locale = host.locale ?? host.executor.credentials.locale;
-      try {
-        await deleteDashboardCard(userId, domainId, { dashboardId, cardId });
-        return {
-          kind: "success",
-          data: { dashboardId, cardId },
-          affected: {
-            objects: [
-              { objectType: DASHBOARD, primaryKey: dashboardId },
-              { objectType: DASHBOARD_CARD, primaryKey },
-            ],
-            objectTypes: [DASHBOARD, DASHBOARD_CARD],
-          },
-        };
-      } catch (error) {
-        return dashboardRefusal(error, locale);
-      }
-    },
-  },
-  {
-    handlerRef: `${DASHBOARD_CARD}.save`,
-    labelKey: "panels.dashboard.operations.saveCardParameters",
-    kind: "form.save",
-    binding: { kind: "PlatformObjectType", id: DASHBOARD_CARD },
-    effect: "write",
-    batch: false,
-    targetType: DASHBOARD_CARD,
-    targetSchema: dashboardCardObjectTarget,
-    inputSchema: panelFormSaveInputSchema,
-    resultSchema: savedCardParametersResultSchema,
-    draftInput: (input: Record<string, unknown>) => panelFormSaveInputSchema.parse(input).values,
-    create: false,
-    async execute(host: PanelOperationHost, target: PanelOperationTarget, input: Record<string, unknown>): Promise<SinglePanelOperationOutcome> {
-      const { primaryKey } = dashboardCardObjectTarget.parse(target);
-      const { dashboardId, cardId } = parseDashboardCardPrimaryKey(primaryKey);
-      const { values, revision, submittedFields } = panelFormSaveInputSchema.parse(input);
-      const { userId, domainId } = host.executor.owner;
-      const locale = host.locale ?? host.executor.credentials.locale;
-      const client = new DashboardMetricClient(domainId, host.executor.credentials);
-      try {
-        const currentForm = await metricCardParameterForm({ userId, domainId }, { dashboardId, cardId }, client);
-        const readOnlySet = new Set(currentForm.readOnly);
-        const submittedSet = submittedFields !== undefined ? new Set(submittedFields) : null;
-        const stringValues: Record<string, string> = {};
-        for (const [key, rawValue] of Object.entries(values)) {
-          if (readOnlySet.has(key)) continue;
-          if (submittedSet !== null && !submittedSet.has(formFieldPointer("/", key))) continue;
-          if (typeof rawValue === "string") stringValues[key] = rawValue;
-          else if (rawValue !== null && rawValue !== undefined) stringValues[key] = String(rawValue);
-        }
-        const effectiveRevision = revision !== undefined ? String(revision) : currentForm.revision;
-        const saved = await saveMetricCardParameters(
-          { userId, domainId },
-          { dashboardId, cardId, revision: effectiveRevision, values: stringValues },
-          client,
-        );
-        return {
-          kind: "success",
-          message: tForLocale(locale, "panels.dashboard.messages.parametersSaved"),
-          data: { dashboardId, cardId, revision: saved.revision },
-          affected: {
-            objects: [
-              { objectType: DASHBOARD_CARD, primaryKey },
-              { objectType: DASHBOARD, primaryKey: dashboardId },
-            ],
-            objectTypes: [DASHBOARD_CARD],
-          },
-        };
-      } catch (error) {
-        if (error instanceof HttpError && error.code === "METRIC_PARAMETERS_INVALID") {
-          const rawErrors = Array.isArray((error.details as { errors?: unknown } | undefined)?.errors)
-            ? (error.details as { errors: FormFieldError[] }).errors
-            : [];
-          return {
-            kind: "refusal",
-            code: "METRIC_PARAMETERS_INVALID",
-            message: tForLocale(locale, "panels.dashboard.errors.invalidParameters"),
-            ...(rawErrors.length > 0 ? { errors: mapParameterErrors(rawErrors) } : {}),
-          };
-        }
-        if (error instanceof HttpError && error.code === "METRIC_SPEC_CHANGED") {
-          return {
-            kind: "refusal",
-            code: "METRIC_SPEC_CHANGED",
-            message: tForLocale(locale, "panels.dashboard.errors.metricSpecChanged"),
-          };
-        }
-        return dashboardRefusal(error, locale);
-      }
-    },
-  },
-] as const satisfies readonly PanelServerOperation[];
+};

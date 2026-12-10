@@ -8,6 +8,7 @@ import {
   type UserAttachment,
 } from "@ontomato/contracts/user-attachments";
 import { randomId } from "@ontomato/contracts/random-id";
+import { renderImageThumbnail } from "./image-thumbnail";
 
 /**
  * The files the reader attaches to the message being written (requirement "files and images in a conversation"): picked,
@@ -56,6 +57,22 @@ export function admitAttachments<T extends Picked>(files: readonly T[], held: nu
 export function fitImageSide(width: number, height: number, max = USER_ATTACHMENT_IMAGE_MAX_SIDE) {
   const scale = Math.min(1, max / Math.max(width, height));
   return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
+}
+
+const pasteExtension = (type: string) =>
+  type === "image/jpeg" ? ".jpg" : type === "image/webp" ? ".webp" : type === "image/gif" ? ".gif" : ".png";
+
+/** A pasted image has no meaningful name of its own, so it is named in the reader's words with a filename-safe local time. */
+export function pastedImageFile(file: File, pastedImageName: (time: string) => string, now = new Date()) {
+  const part = (value: number) => String(value).padStart(2, "0");
+  const time = [
+    `${now.getFullYear()}-${part(now.getMonth() + 1)}-${part(now.getDate())}`,
+    `${part(now.getHours())}-${part(now.getMinutes())}-${part(now.getSeconds())}`,
+  ].join("-");
+  return new File([file], `${pastedImageName(time)}${pasteExtension(file.type)}`, {
+    type: file.type,
+    lastModified: file.lastModified,
+  });
 }
 
 /**
@@ -115,9 +132,18 @@ export function createAttachmentTray(support: () => AgentAttachmentSupport | nul
         return { name: file.name, reason: "unreadable" };
       }
     }
+    let preview: string | null = null;
+    if (image) {
+      // The thumbnail is only a card image: a file the browser cannot draw here still goes to the agent as a file.
+      try {
+        preview = URL.createObjectURL(await renderImageThumbnail(ready.file, 36));
+      } catch {
+        preview = null;
+      }
+    }
     return shallowReactive({
       id: randomId(), file: ready.file, name: ready.name, image,
-      preview: image ? URL.createObjectURL(ready.file) : null, status: "ready" as const, uploaded: null,
+      preview, status: "ready" as const, uploaded: null,
     });
   }
 
