@@ -1,7 +1,7 @@
 import { getLocale, resolveLocale } from "../../i18n";
 import type { PanelOperationAvailability, PanelOperationHost, PanelRecordTarget } from "./server-operations";
 import type { RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
-import type { PanelOperationDeclaration } from "@ontomato/contracts/panel-operations";
+import type { PanelOperationDeclaration, PanelReadOperationSectionDeclaration } from "@ontomato/contracts/panel-operations";
 import type { z } from "zod";
 
 /** Select an identity (or identities) from the target, submitted input or owner receipt. */
@@ -21,12 +21,15 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
   requestErrorKey?: string;
   call?: { name: string; refusalCode?: string };
   targetLabelCall?: string;
+  targetLabelKey?: string;
   targetErrorKey?: string;
   trimInput?: readonly string[];
   formErrorKeys?: { draft: string; existing: string };
   /** The fixed instance and owner form read that supplies the description of its values. */
   fixedForm?: { primaryKey: string; read: string };
   resultSchema: RuntimeJsonObject;
+  resultSections?: readonly (Pick<PanelReadOperationSectionDeclaration, "id" | "kind"> & { labelKey: string })[];
+  readTarget?: "optionalObject";
   create?: boolean;
   /** A form save that a projection binds by operation ID. */
   formBinding?: "operation";
@@ -55,6 +58,8 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
     path: string;
     transport?: "productOwner";
     body?: "input";
+    response?: "readResult";
+    forbidden?: "httpError";
     validationErrorStatus?: 400;
     dataSchema?: RuntimeJsonObject;
     targetField?: string;

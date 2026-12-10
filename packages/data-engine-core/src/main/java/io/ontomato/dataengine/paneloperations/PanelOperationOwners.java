@@ -12,7 +12,8 @@ final class PanelOperationOwners {
 
     static List<PanelOperationCatalog.Declaration> declarations() {
         return Stream.of(GovernanceOperationDeclarations.declarations(),
-                BusinessConfigController.panelOperationDeclarations(), WorkflowPanelOperations.declarations())
+                BusinessConfigController.panelOperationDeclarations(), WorkflowPanelOperations.declarations(),
+                BusinessConfigController.dataAdapterPanelOperationDeclarations())
                 .flatMap(List::stream).toList();
     }
 }

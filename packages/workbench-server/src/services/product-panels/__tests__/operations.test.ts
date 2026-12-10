@@ -740,6 +740,34 @@ it("dispatches one frozen batch once and merges affected evidence from successfu
   expect(intents.get(unchanged.intentId)?.invalidated).toBeUndefined();
 });
 
+
+it.each([
+  {
+    name: "structured 403 refusal",
+    result: () => Response.json({ kind: "refusal", code: "PERMISSION_DENIED", message: "Fixture run denied" }, { status: 403 }),
+    outcome: { kind: "refusal", code: "PERMISSION_DENIED", message: "Fixture run denied" },
+  },
+  {
+    name: "malformed 5xx receipt",
+    result: () => new Response("invalid receipt", { status: 502 }),
+    outcome: { kind: "unknown" },
+  },
+  {
+    name: "lost owner response",
+    result: () => Promise.reject(new Error("Fixture connection lost")),
+    outcome: { kind: "unknown" },
+  },
+])("dispatches the registered scheduler operation with a $name", async ({ result, outcome }) => {
+  automatic = true;
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init: NonNullable<Parameters<typeof fetch>[1]>) => {
+    if ((init.method ?? "GET") === "GET") return Response.json(task);
+    expect(url).toMatch(/\/platform\/triggers\/.*\/run-now$/u);
+    return result();
+  }));
+  await expect(executeLiveAction(action())).resolves.toMatchObject({ kind: "dispatched", outcome });
+  expect(ownerWrites()).toHaveLength(1);
+});
+
 it("keeps an uncertain owner batch terminal", async () => {
   const { handler, request } = installBatchOwner();
   automatic = true;

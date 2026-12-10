@@ -16,6 +16,8 @@ import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -195,12 +197,58 @@ class BusinessConfigControllerMultiDataSourceTest {
         assertEquals(stored, businessConfig.getMultiDataSource());
     }
 
+
     @Test
-    void panelRoutingMapsActualCrossSourceRejectionToTheRelationshipField() {
-        assertTrue(controller.useMultiDataSource(definition("crm")).getBooleanValue("success"));
+    void panelWholeSourceArrayMayDeleteAndReorderWithoutAcceptingBuiltinFlags() {
+        var initial = definition("crm");
+        initial.getJSONArray("dataSources").add(source("archive", "duckdb",
+                JSONObject.of("url", "jdbc:duckdb:/fixture/archive.duckdb")));
+        assertTrue(controller.useMultiDataSource(initial).getBooleanValue("success"));
+
+        var values = Map.<String, Object>of("dataSources", List.of(
+                Map.of("id", "archive", "adapterType", "duckdb", "builtin", true,
+                        "connection", Map.of("url", "jdbc:duckdb:/fixture/archive.duckdb")),
+                Map.of("id", "crm", "adapterType", "postgresql",
+                        "connection", Map.of("url", "jdbc:postgresql://crm.example.com/db", "password", "******"))));
+        var receipt = controller.saveDataAdapterPanel(new BusinessConfigController.DataAdapterPanelSave(
+                values, List.of("/dataSources")));
+        assertEquals("success", receipt.getString("kind"));
+        var stored = businessConfig.getMultiDataSource();
+        assertEquals(List.of("archive", "crm"), stored.getDataSources().stream().map(DataSourceEntry::getId).toList());
+        assertFalse(stored.source("archive").isBuiltin());
+        assertEquals("p", stored.source("crm").getConnection().get("password"));
+        assertEquals(2, stored.getClasses().size());
+    }
+
+    @Test
+    void panelRelationshipPatchDoesNotReplaceConnectionsOrOtherRoutes() {
+        var initial = definition("crm");
+        assertTrue(controller.useMultiDataSource(initial).getBooleanValue("success"));
         when(adminService.getPrettyJSONRule("d1")).thenReturn(JSONObject.of(
                 "classDefs", JSONArray.of(JSONObject.of("name", "Person"), JSONObject.of("name", "Invoice")),
                 "relationshipDefs", JSONObject.of("person_invoice", JSONObject.of("fromClass", "Person", "toClass", "Invoice"))));
+        var receipt = controller.saveDataAdapterRoutingPanel(new BusinessConfigController.DataAdapterPanelSave(
+                Map.of("relationshipRoutes", List.of(Map.of("realEdge", "physical_person_invoice")),
+                        "classRoutes", List.of(Map.of("className", "Invoice", "sourceId", "files")),
+                        "dataSources", List.of()),
+                List.of("/relationshipRoutes/0/realEdge")));
+        assertEquals("success", receipt.getString("kind"));
+        var stored = businessConfig.getMultiDataSource();
+        assertEquals(2, stored.getDataSources().size());
+        assertEquals("p", stored.source("crm").getConnection().get("password"));
+        assertEquals(List.of("crm", "crm"), stored.getClasses().stream().map(route -> route.getSourceId()).toList());
+        assertEquals("physical_person_invoice", stored.getRelationships().getFirst().getRealEdge());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void panelRoutingMapsActualCrossSourceRejectionToTheRelationshipField(boolean hasRelationshipRow) {
+        assertTrue(controller.useMultiDataSource(definition("crm")).getBooleanValue("success"));
+        when(adminService.getPrettyJSONRule("d1")).thenReturn(JSONObject.of(
+                "classDefs", JSONArray.of(JSONObject.of("name", "Person"), JSONObject.of("name", "Invoice")),
+                "relationshipDefs", hasRelationshipRow
+                        ? JSONObject.of("person_invoice", JSONObject.of("fromClass", "Person", "toClass", "Invoice"))
+                        : new JSONObject()));
 
         var receipt = controller.saveDataAdapterRoutingPanel(new BusinessConfigController.DataAdapterPanelSave(
                 Map.of("classRoutes", List.of(Map.of("className", "Person", "sourceId", "crm"),
@@ -208,7 +256,8 @@ class BusinessConfigControllerMultiDataSourceTest {
                 List.of("/classRoutes/1/sourceId")));
 
         assertEquals("MULTI_DATA_SOURCE_REJECTED", receipt.getString("code"));
-        assertEquals("/relationshipRoutes/0", receipt.getJSONArray("errors").getJSONObject(0).getString("field"));
+        assertEquals(hasRelationshipRow ? "/relationshipRoutes/0" : "/adapterMode",
+                receipt.getJSONArray("errors").getJSONObject(0).getString("field"));
         assertEquals("relationship_rule[person_invoice]", receipt.getJSONObject("details").getJSONArray("problems")
                 .getJSONObject(0).getString("path"));
     }

@@ -2,7 +2,7 @@ import Ajv from "ajv";
 import { z } from "zod";
 import { runtimeJsonObjectSchema, type RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
 import { panelFormTargetSchema, panelObjectIdentitySchema, panelOperationUnavailableSchema } from "@ontomato/contracts/panel-manifest";
-import { panelOperationImpactSchema, type PanelOperationImpact } from "@ontomato/contracts/panel-operations";
+import { panelOperationImpactSchema, panelReadOperationJsonResultSchema, type PanelOperationImpact } from "@ontomato/contracts/panel-operations";
 import { panelSecretDeliverySchema } from "@ontomato/contracts/panel-agent";
 import { operationAcceptsTargetType, panelFormDescriptionSchema } from "@ontomato/contracts/panel-projection";
 import { backendPost } from "../../utils/backend-client";
@@ -10,11 +10,11 @@ import { config } from "../../config/application";
 import { HttpError } from "../../utils/errors";
 import { objectDecisionSchema } from "../product-governance/authorization";
 import { productDefinitionOwnerHeaders } from "../product-governance/service-authentication";
-import { ownerEnvelopeSchema, ownerPost, ownerRecord, ownerWriteFailure, refusalRead, valuesForTarget } from "./data-query-operations";
+import { ownerCodeRead, ownerEnvelopeSchema, ownerPost, ownerRecord, ownerWriteFailure, refusalRead, valuesForTarget } from "./data-query-operations";
 import type { AffectedIdentity, BoundOperation, DeclaredOperation, OperationOwner } from "./owner-operation";
 import { readyPayload } from "./registered-data-read";
 import type {
-  PanelImpactInspector, PanelOperationAvailability, PanelOperationHost, PanelOperationInputForm, PanelOperationTarget, PanelRecordTarget,
+  PanelImpactInspector, PanelOperationAvailability, PanelOperationHost, PanelOperationInputForm, PanelOperationTarget, PanelReadServerOperation, PanelRecordTarget,
   PanelServerOperation, SinglePanelOperationOutcome,
 } from "./server-operations";
 
@@ -107,6 +107,7 @@ function bodyFor(operation: BoundOperation, locale: string | undefined, target: 
 
 async function targetLabel(operation: BoundOperation, host: PanelOperationHost, target: PanelRecordTarget) {
   if (operation.targetLabelCall) return operation.calls!.labels[operation.targetLabelCall](host, target);
+  if (operation.targetLabelKey) return operation.text(host.locale, operation.targetLabelKey);
   const record = operation.record!;
   const data = await ownerRecord(host, target, record.path, record.failureCode, operation.text(host.locale, record.failureKey));
   if (data == null && record.missing) throw new HttpError(404, operation.text(host.locale, record.missing.reasonKey), record.missing.code);
@@ -298,11 +299,32 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
     ...(operation.fields && { describeLocalInputSchema: (locale?: string) => fieldDescription(operation, locale) }),
   };
   if (operation.effect === "read") {
+    const optionalObject = operation.readTarget === "optionalObject";
+    const targetSchema = optionalObject ? selectedTarget.optional()
+      : operation.target.source === "none" ? panelFormTargetSchema.optional() : selectedTarget;
+    const sections = operation.resultSections;
+    const read = {
+      ...base, kind: "action" as const, effect: "read" as const, batch: false as const, target: operation.target,
+      targetType: optionalObject ? undefined : base.targetType, targetSchema,
+      ...(sections && { describeResultSections: (locale?: string) =>
+        sections.map(({ labelKey, ...section }) => ({ ...section, label: operation.text(locale, labelKey) })) }),
+    };
+    const { request } = operation;
+    if (request?.response === "readResult") {
+      const resultSchema = objectValidator<z.infer<typeof panelReadOperationJsonResultSchema>>(operation.resultSchema)
+        .pipe(panelReadOperationJsonResultSchema);
+      return {
+        ...read, resultSchema,
+        async execute(host, call) {
+          const data = await ownerCodeRead(host, request.path, bodyFor(operation, host.locale, call.target ?? null, call.input));
+          return resultSchema.parse(data);
+        },
+      } satisfies PanelReadServerOperation;
+    }
     const ownerData = operation.request?.dataSchema ? objectValidator(operation.request.dataSchema) : runtimeJsonObjectSchema;
     const readResult = objectValidator<{ kind: "json"; value: RuntimeJsonObject }>(operation.resultSchema);
     return {
-      ...base, kind: "action", effect: "read", batch: false, target: operation.target, resultSchema: readResult,
-      targetSchema: operation.target.source === "none" ? panelFormTargetSchema.optional() : selectedTarget,
+      ...read, resultSchema: readResult,
       async execute(host, call) {
         let value: RuntimeJsonObject;
         if (operation.special) value = await specialReads[operation.special.implementation](host, (call.target as PanelRecordTarget).primaryKey, call.input);
@@ -315,7 +337,7 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
         }
         return readResult.parse({ kind: "json", value });
       },
-    };
+    } satisfies PanelReadServerOperation;
   }
   const resultSchema = objectValidator(operation.resultSchema);
   const execute = async (host: PanelOperationHost, target: PanelOperationTarget | null, input: Record<string, unknown>,

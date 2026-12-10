@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.controller;
 
+import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.config.BusinessConfig;
@@ -11,6 +12,9 @@ import io.ontomato.dataengine.dataAdapter.DataAdapterConnectionField;
 import io.ontomato.dataengine.dataAdapter.DataAdapterProvider;
 import io.ontomato.dataengine.dataAdapter.DataAdapterRegistry;
 import io.ontomato.dataengine.episteme.EpistemeSchema;
+import io.ontomato.dataengine.paneloperations.PanelOperationCatalog.Declaration;
+import io.ontomato.dataengine.paneloperations.PanelOperationCatalog.LabelSource;
+import io.ontomato.dataengine.paneloperations.PanelOperationSchemas;
 import io.ontomato.dataengine.service.PanelFormFields;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -26,10 +30,83 @@ import org.springframework.context.i18n.LocaleContextHolder;
 final class DataAdapterPanelOperations {
     static final String BUNDLE = "data_adapter_panel";
     static final String MULTI = "multi";
+    static final String SAVE_PATH = "/businessConfig/panel/saveDataAdapter";
+    static final String ROUTING_PATH = "/businessConfig/panel/saveDataAdapterRouting";
+    static final String TEST_PATH = "/businessConfig/panel/testDataAdapter";
+    static final String PROBE_PATH = "/businessConfig/checkSandboxPermission";
     private static final String COPY = "panels.dataAdapters.";
+    private static final String OBJECT_TYPE = "platform:DataAdapterConfig";
+    private static final List<String> AFFECTED_TYPES = List.of(OBJECT_TYPE, "platform:Action");
+    private static final String SCHEMA_VERSION = "http://json-schema.org/draft-07/schema#";
     private static final Pattern SOURCE_PROBLEM = Pattern.compile("^dataSources\\[(.+)]$");
     private static final Pattern CLASS_PROBLEM = Pattern.compile("^(?:classDef|classes)\\[(.+)]$");
     private static final Pattern RELATIONSHIP_PROBLEM = Pattern.compile("^(?:relationshipDef|relationship_rule|relationships)\\[(.+)]$");
+
+    static List<Declaration> declarations() {
+        var target = JSONObject.of("const", "domain");
+        var probe = JSONObject.of(
+                "id", "dataAdapters.checkSandboxPermission", "objectType", OBJECT_TYPE,
+                "labelKey", COPY + "operations.checkSandboxPermission", "kind", "action", "effect", "write", "batch", false,
+                "target", JSONObject.of("source", "input", "input", "config"), "targetKey", target,
+                "targetLabelKey", COPY + "sandbox.title", "permission", BusinessConfigController.CONNECTIONS_PROBE,
+                "inputSchema", schema(new JSONObject(), List.of()), "resultSchema", sandboxResultSchema(),
+                "request", JSONObject.of("path", PROBE_PATH, "body", "input", "failureCode", "SANDBOX_CHECK_FAILED",
+                        "failureKey", BusinessConfigController.SANDBOX_CHECK_FAILURE),
+                "result", JSONObject.of("objects", List.of(), "objectTypes", AFFECTED_TYPES));
+        var test = JSONObject.of(
+                "id", "dataAdapters.testConnection", "objectType", OBJECT_TYPE,
+                "labelKey", COPY + "operations.testConnection", "kind", "action", "effect", "read", "batch", false,
+                "target", JSONObject.of("source", "draft"), "targetKey", target, "readTarget", "optionalObject",
+                "permission", List.of(BusinessConfigController.CONNECTIONS_READ, BusinessConfigController.CONNECTIONS_TEST),
+                "inputSchema", schema(JSONObject.of(
+                        "draft", PanelOperationSchemas.runtimeObject("#/properties/draft/additionalProperties"),
+                        "parameters", JSONObject.of("$ref", "#/properties/draft"),
+                        "bindingId", JSONObject.of("type", "string", "minLength", 1)), List.of("draft", "parameters")),
+                "resultSchema", JSON.parseObject(DataAdapterPanelOperations.class.getResource("/paneloperations/data-adapter-test-result.json")),
+                "resultSections", List.of(JSONObject.of("id", "summary", "kind", "fields", "labelKey", COPY + "record.summary"),
+                        JSONObject.of("id", "objects", "kind", "records", "labelKey", COPY + "test.colName")),
+                "request", JSONObject.of("path", TEST_PATH, "body", "input", "response", "readResult"));
+        return List.of(saveDeclaration("save", SAVE_PATH, target, List.of(
+                        BusinessConfigController.CONNECTIONS_READ, BusinessConfigController.CONNECTIONS_CHANGE)),
+                saveDeclaration("saveRouting", ROUTING_PATH, target, List.of(BusinessConfigController.CONNECTIONS_READ,
+                        OntologyModelController.Operations.READ, BusinessConfigController.CONNECTIONS_CHANGE)),
+                new Declaration(probe, new LabelSource(BUNDLE, COPY)), new Declaration(test));
+    }
+
+    private static Declaration saveDeclaration(String name, String path, JSONObject target, List<String> permission) {
+        return new Declaration(JSONObject.of(
+                "id", OBJECT_TYPE + "." + name, "objectType", OBJECT_TYPE, "labelKey", COPY + "operations." + name,
+                "kind", "form.save", "effect", "write", "batch", false, "target", JSONObject.of("source", "draft"),
+                "targetKey", target, "permission", permission, "inputSchema", PanelOperationSchemas.formSaveInput(),
+                "resultSchema", schema(JSONObject.of("sandboxCapability", sandboxCapabilitySchema(),
+                        "adapterMode", JSONObject.of("type", "string")), List.of("adapterMode")),
+                "request", JSONObject.of("path", path, "body", "input", "response", "ownerReceipt", "forbidden", "httpError"),
+                "result", JSONObject.of("objects", List.of(JSONObject.of("from", "target")), "objectTypes", AFFECTED_TYPES)));
+    }
+
+    static JSONObject sandboxResultSchema() {
+        return schema(JSONObject.of("sandboxCapability", sandboxCapabilitySchema()), List.of("sandboxCapability"));
+    }
+
+    private static JSONObject sandboxCapabilitySchema() {
+        var properties = JSONObject.of(
+                "status", JSONObject.of("type", "string", "enum", List.of("passed", "failed", "unsupported", "unchecked")),
+                "supported", JSONObject.of("type", "boolean"),
+                "canCreateAndDrop", JSONObject.of("type", "boolean"),
+                "reason", JSONObject.of("type", "string"),
+                "probeNote", JSONObject.of("type", "string"),
+                "details", PanelOperationSchemas.runtimeObject("#/properties/sandboxCapability/properties/details/additionalProperties"));
+        return JSONObject.of("type", "object", "properties", properties, "required", List.copyOf(properties.keySet()),
+                "additionalProperties", false);
+    }
+
+    private static JSONObject schema(JSONObject properties, List<String> required) {
+        var schema = JSONObject.of("type", "object", "properties", properties);
+        if (!required.isEmpty()) schema.put("required", required);
+        schema.put("additionalProperties", false);
+        schema.put("$schema", SCHEMA_VERSION);
+        return schema;
+    }
 
     private final DataAdapterRegistry registry;
     private final ResourceBundle copy;
@@ -89,8 +166,7 @@ final class DataAdapterPanelOperations {
     }
 
     private static JSONObject merge(JSONObject base, JSONObject values, List<String> submittedFields) {
-        return submittedFields == null ? PanelFormFields.withDraft(base, values)
-                : PanelFormFields.withSubmitted(base, values, submittedFields);
+        return submittedFields == null ? values : PanelFormFields.withSubmitted(base, values, submittedFields);
     }
 
     private String fieldLabel(DataAdapterConnectionField field) {
@@ -108,13 +184,13 @@ final class DataAdapterPanelOperations {
     }
 
     private JSONObject connection(DataAdapterProvider provider, JSONObject incoming, DataAdapterConnection stored,
-            String path, JSONArray errors) {
+            String path, JSONArray errors, boolean keepBlankSecrets) {
         var connection = new JSONObject();
         for (var field : provider.connectionFieldDefinitions()) {
             String name = field.name();
             String value = string(incoming, name);
             boolean secret = field.secret() || DataAdapterConnectionField.isSecretName(name);
-            if (secret && value.isEmpty() && stored != null && stringValuePresent(stored.get(name))) {
+            if (secret && value.isEmpty() && keepBlankSecrets && stored != null && stringValuePresent(stored.get(name))) {
                 connection.put(name, SecretMask.PREFIX);
             } else if (field.required() && (secret ? value.isEmpty() : value.isBlank())) {
                 errors.add(fieldError(path + "/" + PanelFormFields.pointer(name), "required",
@@ -184,7 +260,8 @@ final class DataAdapterPanelOperations {
         if (!MULTI.equals(mode)) {
             var previous = stored.getDataAdapterConnections().get(mode);
             JSONObject merged = merge(JSONObject.of("connection", previous), values, submitted);
-            JSONObject connection = connection(registry.provider(mode), object(merged, "connection"), previous, "/connection", errors);
+            JSONObject connection = connection(registry.provider(mode), object(merged, "connection"), previous,
+                    "/connection", errors, submitted == null);
             if (!errors.isEmpty()) return rejected("INVALID_DATA_ADAPTER", errors);
             return new Prepared(mode, JSONObject.of("type", mode, "properties", connection), null, null, List.of(), List.of());
         }
@@ -218,15 +295,19 @@ final class DataAdapterPanelOperations {
                 continue;
             }
             JSONObject connection = connection(registry.provider(type), object(adapter, "connection"),
-                    storedSourceConnection(multi, id, type), path + "/adapter/connection", errors);
+                    storedSourceConnection(multi, id, type), path + "/adapter/connection", errors, submitted == null);
             result.add(JSONObject.of("id", id, "label", string(row, "label"), "readOnly", Boolean.TRUE.equals(row.get("readOnly")),
                     "adapterType", type, "connection", connection));
         }
         if (!errors.isEmpty()) return rejected("INVALID_MULTI_DATA_SOURCE", errors);
         result.addAll(builtin);
+        var classRows = submitted == null && !(values.get("classRoutes") instanceof JSONArray)
+                ? classRows(multi) : array(merged, "classRoutes");
+        var relationshipRows = submitted == null && !(values.get("relationshipRoutes") instanceof JSONArray)
+                ? relationshipRows(multi) : array(merged, "relationshipRoutes");
         var definition = JSONObject.of("dataSources", result,
-                "classes", routes(routeValues(array(merged, "classRoutes"), "className", "sourceId"), "sourceId"),
-                "relationships", routes(routeValues(array(merged, "relationshipRoutes"), "relationship", "realEdge"), "realEdge"));
+                "classes", routes(routeValues(classRows, "className", "sourceId"), "sourceId"),
+                "relationships", routes(routeValues(relationshipRows, "relationship", "realEdge"), "realEdge"));
         return new Prepared(MULTI, definition, null, rows, List.of(), List.of());
     }
 
@@ -256,6 +337,8 @@ final class DataAdapterPanelOperations {
         // The form omits managed classes, but explicit attempts to route them must reach the owner's validator.
         classes.keySet().removeIf(name -> !classNames.contains(name) && !EpistemeSchema.isManagedClass(stored.getEpisteme(), name));
         relationships.keySet().retainAll(relationshipNames);
+        if (submitted != null && !submitted.contains("/classRoutes")) oldClasses.forEach(classes::putIfAbsent);
+        if (submitted != null && !submitted.contains("/relationshipRoutes")) oldRelationships.forEach(relationships::putIfAbsent);
         var definition = JSONObject.of("dataSources", storedSources,
                 "classes", routes(classes, "sourceId"), "relationships", routes(relationships, "realEdge"));
         return new Prepared(MULTI, definition, null, editableRows(storedSources), classNames, relationshipNames);
@@ -299,7 +382,7 @@ final class DataAdapterPanelOperations {
             return testRejected("INVALID_DATA_ADAPTER", adapterUnavailable(mode));
         }
         var errors = new JSONArray();
-        var properties = connection(registry.provider(mode), candidate, saved, "/connection", errors);
+        var properties = connection(registry.provider(mode), candidate, saved, "/connection", errors, true);
         if (!errors.isEmpty()) return testRejected("INVALID_DATA_ADAPTER", errors.getJSONObject(0).getString("message"));
         var payload = JSONObject.of("type", mode, "properties", properties);
         if (!sourceId.isEmpty()) payload.put("sourceId", sourceId);
@@ -427,6 +510,9 @@ final class DataAdapterPanelOperations {
         var relationship = RELATIONSHIP_PROBLEM.matcher(path);
         if (relationship.matches()) {
             int i = prepared.relationships().indexOf(relationship.group(1));
+            if (path.startsWith("relationship_rule[")) {
+                return fieldError(i < 0 ? "/adapterMode" : "/relationshipRoutes/" + i, "invalid_format", message);
+            }
             if (i < 0) return fieldError("/relationshipRoutes", "invalid_array", message);
             return fieldError("/relationshipRoutes/" + i + (lower.contains("edge") ? "/realEdge" : ""), "invalid_format", message);
         }

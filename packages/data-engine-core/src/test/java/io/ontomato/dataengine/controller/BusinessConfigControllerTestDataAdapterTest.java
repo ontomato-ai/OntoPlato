@@ -20,10 +20,12 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.support.GenericApplicationContext;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
@@ -34,6 +36,7 @@ import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.dataAdapter.ConnectionSecretCodec;
 import io.ontomato.dataengine.dataAdapter.DataAdapter;
 import io.ontomato.dataengine.dataAdapter.DataAdapterConnection;
+import io.ontomato.dataengine.dataAdapter.DataAdapterConnectionField;
 import io.ontomato.dataengine.dataAdapter.DataAdapterProvider;
 import io.ontomato.dataengine.dataAdapter.DataAdapterRegistry;
 import io.ontomato.dataengine.dataAdapter.SecretCipher;
@@ -49,9 +52,17 @@ class BusinessConfigControllerTestDataAdapterTest {
 	private final BusinessConfigController controller = new BusinessConfigController();
 	private final io.ontomato.dataengine.service.SandboxPermissionService permissions =
 			mock(io.ontomato.dataengine.service.SandboxPermissionService.class);
+	private final ManagementRequestAccess management = mock(ManagementRequestAccess.class);
 	private final StubProvider duckdb = new StubProvider("duckdb", List.of("url"));
 	private final StubProvider postgresql = new StubProvider("postgresql", List.of("url", "user", "password"));
 	private final StubProvider m3 = new StubProvider("m3", List.of("url", "company", "user", "password"));
+    private final StubProvider requiredSecret = new StubProvider("required-secret", List.of("password")) {
+        @Override
+        public List<DataAdapterConnectionField> connectionFieldDefinitions() {
+            return List.of(new DataAdapterConnectionField("password", "Password", true, true, null, false));
+        }
+    };
+
 
 	@BeforeEach
 	void setUp() {
@@ -63,14 +74,13 @@ class BusinessConfigControllerTestDataAdapterTest {
 		context.registerBean(SaTokenIdentityService.class, () -> identityService);
 		context.refresh();
 		new SpringBeanUtil().setApplicationContext(context);
-		var management = mock(ManagementRequestAccess.class);
 		when(management.require(org.mockito.ArgumentMatchers.anyString())).thenReturn(user);
 		ReflectionTestUtils.setField(controller, "management", management);
 
 		businessConfig.setDataAdapter("postgresql");
 		businessConfig.getDataAdapterConnections().clear();
 		when(businessConfigService.get("d1")).thenReturn(businessConfig);
-		DataAdapterRegistry registry = new DataAdapterRegistry(List.of(duckdb, postgresql, m3), new DataRagConfig(), new io.ontomato.dataengine.core.db.jdbc.JdbcProps());
+		DataAdapterRegistry registry = new DataAdapterRegistry(List.of(duckdb, postgresql, m3, requiredSecret), new DataRagConfig(), new io.ontomato.dataengine.core.db.jdbc.JdbcProps());
 		ReflectionTestUtils.setField(controller, "sandboxPermissions", permissions);
 		ReflectionTestUtils.setField(controller, "businessConfigService", businessConfigService);
 		ReflectionTestUtils.setField(controller, "dataAdapterRegistry", registry);
@@ -204,6 +214,62 @@ class BusinessConfigControllerTestDataAdapterTest {
         assertEquals("fixture-secret", saved.get("password"));
     }
 
+
+    @Test
+    void panelSaveDistinguishesExplicitSecretClearFromEmptySubmissionAndTheLegacyForm() throws Exception {
+        var previous = new DataAdapterConnection();
+        previous.put("url", "jdbc:postgresql://old.example.com/sample");
+        previous.put("password", "fixture-secret");
+        businessConfig.getDataAdapterConnections().put("postgresql", previous);
+
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(controller).build();
+        String empty = mvc.perform(post("/businessConfig/panel/saveDataAdapter")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"values":{"connection":{"password":""}},"submittedFields":[]}
+                                """))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertEquals("success", JSON.parseObject(empty).getString("kind"));
+        assertEquals("fixture-secret", businessConfig.getDataAdapterConnections().get("postgresql").get("password"));
+
+        String legacy = mvc.perform(post("/businessConfig/panel/saveDataAdapter")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"values":{"adapterMode":"postgresql","connection":{"password":""}}}
+                                """))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertEquals("success", JSON.parseObject(legacy).getString("kind"));
+        assertEquals("fixture-secret", businessConfig.getDataAdapterConnections().get("postgresql").get("password"));
+        assertNull(businessConfig.getDataAdapterConnections().get("postgresql").get("url"));
+
+        String cleared = mvc.perform(post("/businessConfig/panel/saveDataAdapter")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"values":{"connection":{"password":""}},"submittedFields":["/connection/password"]}
+                                """))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertEquals("success", JSON.parseObject(cleared).getString("kind"));
+        assertNull(businessConfig.getDataAdapterConnections().get("postgresql").get("password"));
+    }
+
+
+    @Test
+    void panelSaveRefusesToClearARequiredSecret() {
+        var saved = new DataAdapterConnection();
+        saved.put("password", "fixture-secret");
+        businessConfig.setDataAdapter("required-secret");
+        businessConfig.getDataAdapterConnections().put("required-secret", saved);
+
+        var receipt = controller.saveDataAdapterPanel(new BusinessConfigController.DataAdapterPanelSave(
+                Map.of("connection", Map.of("password", "")), List.of("/connection/password")));
+        assertEquals("refusal", receipt.getString("kind"));
+        var field = receipt.getJSONArray("errors").getJSONObject(0);
+        assertEquals("/connection/password", field.getString("field"));
+        assertEquals("required", field.getString("code"));
+        assertEquals("fixture-secret", businessConfig.getDataAdapterConnections().get("required-secret").get("password"));
+        verify(businessConfigService, never()).set(any(), anyString());
+    }
+
     @Test
     void panelTrialUsesTheRequestedDraftSourceAndReturnsSearchSectionsWithoutSaving() throws Exception {
         when(m3.adapter.testConnection()).thenReturn(JSON.parseObject("""
@@ -229,6 +295,47 @@ class BusinessConfigControllerTestDataAdapterTest {
         assertEquals("https://search.example.com", m3.lastConnection.get("url"));
         assertFalse(duckdb.created);
         verify(businessConfigService, never()).set(any(), anyString());
+    }
+
+
+    @Test
+    void panelTrialReturnsOwnerStatusAndCodeForInvalidSourceAndMalformedReport() throws Exception {
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(controller).build();
+        String missing = mvc.perform(post("/businessConfig/panel/testDataAdapter")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"draft":{"adapterMode":"multi","dataSources":[]},"parameters":{}}
+                                """))
+                .andExpect(status().isUnprocessableEntity()).andReturn().getResponse().getContentAsString();
+        assertEquals("DATA_SOURCE_REQUIRED", JSON.parseObject(missing).getJSONObject("error").getString("code"));
+        assertFalse(postgresql.created);
+
+        when(postgresql.adapter.testConnection()).thenReturn(JSONObject.of("kind", "catalog"));
+        String invalid = mvc.perform(post("/businessConfig/panel/testDataAdapter")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"draft":{"adapterMode":"postgresql"},"parameters":{}}
+                                """))
+                .andExpect(status().isBadGateway()).andReturn().getResponse().getContentAsString();
+        assertEquals("INVALID_TEST_REPORT", JSON.parseObject(invalid).getJSONObject("error").getString("code"));
+        verify(businessConfigService, never()).set(any(), anyString());
+    }
+
+    @Test
+    void readPermissionAloneDoesNotAuthorizeATrial() throws Exception {
+        when(management.require("settings.connections.test"))
+                .thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "Fixture test denied"));
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(controller).build();
+        mvc.perform(post("/businessConfig/panel/testDataAdapter")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"draft":{"adapterMode":"postgresql"},"parameters":{}}
+                                """))
+                .andExpect(status().isForbidden());
+
+        verify(management).require("settings.connections.read");
+        verify(management).require("settings.connections.test");
+        assertFalse(postgresql.created);
     }
 
 	/** A provider that hands out one stubbed adapter and records what it was given. */
