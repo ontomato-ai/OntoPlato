@@ -1,5 +1,7 @@
 package io.ontomato.dataengine.service.impl;
 
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences;
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences.Asset;
 import io.ontomato.dataengine.service.authorization.ActionAuthorization;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.ActionPath;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.Standalone;
@@ -107,6 +109,8 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
   @Autowired private ABCProgramService abcProgramService;
 
   @Autowired private LangService langService;
+
+  @Autowired private CoreAssetProductReferences productReferences;
 
   @Autowired private ActionTrialStore actionTrials;
 
@@ -562,11 +566,14 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
       String functionId = (String) row[1];
       action.setFunction(functionId == null ? null : functionDao.queryById(functionId));
       action.setDefinition(ActionDefinitionProjector.project(action));
-      authorization.requireEdit(authorization.subject(user), action);
+      var subject = authorization.subject(user);
+      authorization.requireEdit(subject, action);
       if (scheduledReferences.referencesAction(id))
         throw new OwnerRefusal("ACTION_REFERENCED", "Action is referenced by a scheduled task");
       OwnerRefusal refusal = systemDeletionRefusal(action, lang);
       if (refusal != null) throw refusal;
+      String productRefusal = productReferences.refusal(subject, Asset.ACTION, id, lang, false);
+      if (productRefusal != null) throw new OwnerRefusal("ACTION_REFERENCED", productRefusal);
       deleteActionAndUnreferencedFunction(id, domainId, functionId);
       return null;
     });
@@ -588,6 +595,10 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
           || (scheduledReferences != null && scheduledReferences.referencesAction(id))) {
         return null;
       }
+      if (productReferences.isReferenced(domainId, Asset.ACTION, id)) {
+        log.info("Skipping cleanup of Action {} in domain {} because products reference it", id, domainId);
+        return null;
+      }
       deleteActionAndUnreferencedFunction(id, domainId, (String) row[1]);
       return null;
     });
@@ -595,7 +606,7 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
 
   /**
    * Deletes the Action and, within the same transaction, removes its backing write Function
-   * only when no other Action, MetricView, or scheduled trigger references it.
+   * only when no other Action, MetricView, scheduled trigger, or product panel or projection references it.
    * Lock order matches {@link #save}: action (locked by caller) -> function.
    */
   private void deleteActionAndUnreferencedFunction(String id, String domainId, String functionId) {
@@ -611,11 +622,15 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
         || !Function.OPERATION_WRITE.equals(storedFunction.getOperation())) {
       return;
     }
-    if (isFunctionReferenced(functionId)) return;
+    if (isFunctionReferenced(domainId, functionId)) return;
     functionDao.delete(functionId);
   }
 
-  private boolean isFunctionReferenced(String functionId) {
+  private boolean isFunctionReferenced(String domainId, String functionId) {
+    if (productReferences.isReferenced(domainId, Asset.FUNCTION, functionId)) {
+      log.info("Skipping cleanup of Function {} in domain {} because products reference it", functionId, domainId);
+      return true;
+    }
     if (actionDao.referencesFunction(functionId)) return true;
     if (metricViewDao != null && metricViewDao.referencesFunction(functionId)) return true;
     return scheduledReferences != null && scheduledReferences.references(functionId);
@@ -1241,6 +1256,11 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
           actionDao.lock(id, domainId);
           Action action = requireOwnedAction(id, domainId, lang);
           authorization.requireEdit(subject, action);
+          if (Action.STATUS_UNUSED.equals(status)
+              || (Action.STATUS_PUBLISHED.equals(action.getStatus()) && !Action.STATUS_PUBLISHED.equals(status))) {
+            String productRefusal = productReferences.refusal(subject, Asset.ACTION, id, lang, true);
+            if (productRefusal != null) throw new OwnerRefusal("ACTION_REFERENCED", productRefusal);
+          }
           if (Action.STATUS_PUBLISHED.equals(status)) {
             requireActionFunction(action.getFunction(), lang);
             FunctionPackage.requireExplanationReady(action.getFunction(), null);

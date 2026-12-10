@@ -1,5 +1,9 @@
 package io.ontomato.dataengine.controller;
 
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences.Asset;
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences.Product;
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences.References;
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.Audience;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.ObjectPolicyCandidate;
@@ -53,6 +57,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 /** The panel endpoints reach the owner with Jackson-bound bodies and return the panel's envelope. */
 class MetricViewPanelEndpointTest {
+  private final CoreAssetProductReferences products = mock(CoreAssetProductReferences.class);
   private final MetricViewService metricViewService = mock(MetricViewService.class);
   private final AuthorizationPolicies authorizationPolicies = mock(AuthorizationPolicies.class);
   private final MemberSubjectDirectory subjectDirectory = mock(MemberSubjectDirectory.class);
@@ -78,9 +83,36 @@ class MetricViewPanelEndpointTest {
     ReflectionTestUtils.setField(controller, "metricViewService", metricViewService);
     ReflectionTestUtils.setField(controller, "authorizationPolicies", authorizationPolicies);
     ReflectionTestUtils.setField(controller, "subjectDirectory", subjectDirectory);
+    ReflectionTestUtils.setField(controller, "productReferences", products);
+    when(products.find(any(), eq(Asset.METRIC_VIEW), anyList())).thenReturn(References.EMPTY);
     ReflectionTestUtils.setField(controller, "langService", langService);
     ReflectionTestUtils.setField(controller, "objectMapper", new ObjectMapper());
     when(langService.get(anyString(), anyString())).thenAnswer(call -> call.getArgument(1));
+  }
+
+  @Test
+  void deletionImpactListsVisibleProductReferences() throws Exception {
+    var selected = displayMetric();
+    selected.setBindings(List.of());
+    when(metricViewService.queryById("m1", "domain")).thenReturn(selected);
+    var references = new References(List.of(new Product("p1", "Orders", false)),
+        List.of(new Product("v1", "Publish", true)), List.of(), 1, true, false);
+    when(products.find(any(), eq(Asset.METRIC_VIEW), eq(List.of("m1")))).thenReturn(References.EMPTY, references);
+    when(products.guidance(references, "en")).thenReturn("One hidden reference. Clear the affected products.");
+    String call = """
+        {"calls":[{"target":{"kind":"object","objectType":"platform:MetricView","primaryKey":"m1"},"input":{}}]}
+        """;
+    assertEquals(1, perform(MetricViewPanelOperations.DELETE_IMPACT_PATH, call).getJSONObject("data").getIntValue("total"));
+    var impact = perform(MetricViewPanelOperations.DELETE_IMPACT_PATH, call).getJSONObject("data");
+    assertEquals(4, impact.getIntValue("total"));
+    assertTrue(impact.getString("summary").contains("Deletion will be refused"));
+    assertTrue(impact.getString("summary").contains("One hidden reference"));
+    var panel = impact.getJSONArray("objects").getJSONObject(1);
+    assertEquals("platform:ProductPanel", panel.getJSONObject("target").getString("objectType"));
+    assertEquals("Orders (p1)", panel.getString("label"));
+    var projection = impact.getJSONArray("objects").getJSONObject(2);
+    assertEquals("platform:ProductProjection", projection.getJSONObject("target").getString("objectType"));
+    assertEquals("Publish (v1)", projection.getString("label"));
   }
 
   @Test

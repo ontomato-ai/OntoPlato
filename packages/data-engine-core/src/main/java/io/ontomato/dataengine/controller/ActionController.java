@@ -1,5 +1,7 @@
 package io.ontomato.dataengine.controller;
 
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences;
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences.Asset;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owned;
 
 import io.ontomato.dataengine.bean.function.Function;
@@ -121,6 +123,9 @@ public class ActionController {
 
 	@Autowired
 	private LangService langService;
+
+	@Autowired
+	private CoreAssetProductReferences productReferences;
 
 	@Autowired
 	private SandboxPermissionPresentation sandboxPermissionPresentation;
@@ -750,6 +755,28 @@ public class ActionController {
 			display.put("explanationMissingLabel", langService.get(lang, "Action.explanationMissing"));
 		String writeScopeSummary = writeScopeSummaryLabel(action, lang);
 		if (writeScopeSummary != null) display.put("writeScopeSummaryLabel", writeScopeSummary);
+	}
+
+	@PostMapping(ActionPanelOperations.DELETE_IMPACT_PATH)
+	public JSONObject inspectPanelDelete(@RequestHeader(value = ControllerConst.LANG_HEADER_KEY, defaultValue = "en") String lang,
+			@RequestBody CoreAssetDeleteImpact.Selection request) {
+		var ids = request.ids(ActionPanelOperations.TYPE);
+		var user = SystemUtils.getCurUser();
+		var subject = authorization.subject(user);
+		var objects = new ArrayList<JSONObject>();
+		for (String id : ids) {
+			Action action = ownedAction(id, subject.identity().domainId());
+			if (action == null) return JSONObject.of("success", false,
+					"code", "ACTION_NOT_FOUND", "message", langService.get(lang, "Action.notFound"));
+			authorization.requireEdit(subject, action);
+			objects.add(CoreAssetDeleteImpact.object(ActionPanelOperations.TYPE, id, action.getName()));
+		}
+		var references = productReferences.find(subject, Asset.ACTION, ids);
+		var impact = references.present()
+				? CoreAssetDeleteImpact.referenced(ActionPanelOperations.deleteImpactText(lang, true),
+						objects, references, productReferences, lang)
+				: CoreAssetDeleteImpact.impact(ActionPanelOperations.deleteImpactText(lang, false), objects);
+		return JSONObject.of("success", true, "data", impact);
 	}
 
 	@PostMapping(ActionPanelOperations.PUBLISH_IMPACT)

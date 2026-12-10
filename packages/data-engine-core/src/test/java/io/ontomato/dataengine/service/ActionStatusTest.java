@@ -1,5 +1,7 @@
 package io.ontomato.dataengine.service;
 
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences.Asset;
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences;
 import io.ontomato.dataengine.service.authorization.ActionAuthorization;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -40,6 +42,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 
 /** A batch status change keeps its business refusals apart from execution failures. */
 class ActionStatusTest {
+  private final CoreAssetProductReferences products = mock(CoreAssetProductReferences.class);
   private static final String CODE = "# ontomato-python:2\nprint('ok')";
 
   private final ActionServiceImpl service = new ActionServiceImpl();
@@ -67,6 +70,7 @@ class ActionStatusTest {
     ReflectionTestUtils.setField(service, "authorization", mock(ActionAuthorization.class));
     ReflectionTestUtils.setField(service, "actionDao", actionDao);
     ReflectionTestUtils.setField(service, "functionDao", functionDao);
+    ReflectionTestUtils.setField(service, "productReferences", products);
     ReflectionTestUtils.setField(service, "langService", langService);
     ReflectionTestUtils.setField(service, "generationService", generationService);
     ReflectionTestUtils.setField(service, "scheduledReferences", scheduledReferences);
@@ -85,6 +89,24 @@ class ActionStatusTest {
       return action == null ? null : copyFunction(action.getFunction());
     });
     when(actionDao.updateStatus(any())).thenAnswer(call -> call.getArgument(0));
+  }
+
+  @Test
+  void refusesUnusedAndWithdrawalOfPublishedActionsAsBatchItems() {
+    var published = action("live");
+    published.setStatus(Action.STATUS_PUBLISHED);
+    put(published);
+    put(action("draft"));
+    when(products.refusal(any(), eq(Asset.ACTION), eq("live"), eq("en"), eq(true))).thenReturn("Clear the panel");
+    when(products.refusal(any(), eq(Asset.ACTION), eq("draft"), eq("en"), eq(true))).thenReturn("Clear the projection");
+
+    var withdrawal = service.setStatus("domain-a", "reviewer", List.of("live", "draft"), Action.STATUS_PENDING_REVIEW, "en");
+    assertEquals("ACTION_REFERENCED", withdrawal.getFirst().refusal().code());
+    assertEquals("Clear the panel", withdrawal.getFirst().refusal().getMessage());
+    assertNull(withdrawal.getLast().refusal());
+    var unused = service.setStatus("domain-a", "reviewer", List.of("draft"), Action.STATUS_UNUSED, "en");
+    assertEquals("ACTION_REFERENCED", unused.getFirst().refusal().code());
+    verify(actionDao, times(1)).updateStatus(any());
   }
 
   @Test

@@ -8,6 +8,7 @@ import io.ontomato.dataengine.bean.action.Action;
 import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.bean.function.FunctionFile;
 import io.ontomato.dataengine.bean.metricView.MetricView;
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences;
 import io.ontomato.dataengine.service.FunctionPackage;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.OwnerRefusal;
@@ -67,6 +68,7 @@ class ActionDeleteFunctionPostgresTest extends PostgresTestDatabase {
         ReflectionTestUtils.setField(service, "functionDao", functionDao);
         ReflectionTestUtils.setField(service, "metricViewDao", metricViewDao);
         ReflectionTestUtils.setField(service, "scheduledReferences", scheduledReferences);
+        ReflectionTestUtils.setField(service, "productReferences", mock(CoreAssetProductReferences.class));
         ReflectionTestUtils.setField(service, "langService", langService);
         ReflectionTestUtils.setField(service, "authorization", mock(ActionAuthorization.class));
         return new Harness(service, actionDao, functionDao, metricViewDao);

@@ -2838,5 +2838,57 @@
   {
     "key": "Episteme.errors.EPISTEME_PROCESSING_FAILED",
     "value": "فشلت معالجة المستند"
+  },
+  {
+    "key": "CoreAssetReferences.actionDelete",
+    "value": "لا يمكن حذف هذا الإجراء ما دامت هناك مراجع إليه."
+  },
+  {
+    "key": "CoreAssetReferences.actionOffline",
+    "value": "لا يمكن إلغاء نشر هذا الإجراء ما دامت هناك مراجع إليه."
+  },
+  {
+    "key": "CoreAssetReferences.metricViewDelete",
+    "value": "لا يمكن حذف عرض المؤشر هذا ما دامت هناك مراجع إليه."
+  },
+  {
+    "key": "CoreAssetReferences.metricViewOffline",
+    "value": "لا يمكن إلغاء نشر عرض المؤشر هذا ما دامت هناك مراجع إليه."
+  },
+  {
+    "key": "CoreAssetReferences.functionDelete",
+    "value": "لا يمكن حذف هذه الدالة ما دامت هناك مراجع إليها."
+  },
+  {
+    "key": "CoreAssetReferences.objectTypeDelete",
+    "value": "لا يمكن حذف نوع الكائن هذا ما دامت هناك مراجع إليه."
+  },
+  {
+    "key": "CoreAssetReferences.panels",
+    "value": "اللوحات: {names}."
+  },
+  {
+    "key": "CoreAssetReferences.projections",
+    "value": "الإسقاطات: {names}."
+  },
+  {
+    "key": "CoreAssetReferences.objectDetails",
+    "value": "إعدادات تفاصيل الكائن: {names}."
+  },
+  {
+    "key": "CoreAssetReferences.hidden",
+    "value": "هناك مراجع إضافية لا تملك صلاحية عرضها ({count})."
+  },
+  {
+    "key": "CoreAssetReferences.clearProducts",
+    "value": "أزل المراجع أولاً من اللوحات أو الإسقاطات المعنية."
+  },
+  {
+    "key": "CoreAssetReferences.clearObjectDetails",
+    "value": "أزل الربط أولاً من إعدادات تفاصيل الكائن."
+  },
+  {
+    "key": "CoreAssetReferences.objectDetailLabel",
+    "value": "إعداد تفاصيل الكائن · {panel}"
   }
 ]

@@ -523,17 +523,21 @@ describe("metric and function panel server operations", () => {
       .rejects.toMatchObject({ response: { status: "error", code: "FUNCTION_NOT_FOUND" } });
   });
 
-  it("describes the function delete impact with the owner's reference rule", async () => {
+  it("gets the function delete confirmation and its referencing projection from the owner", async () => {
     const operation = action(DELETE_FUNCTION);
-    const labelled = hostWith(path => path.endsWith("/function/queryById")
-      ? Response.json({ success: true, data: { name: "Revenue query" } })
-      : Response.json({ success: true }));
-    expect(await operation.inspectImpact!.inspect({ ...labelled.host, locale: "en" }, [{ target: functionTarget, input: {} }])).toEqual({
-      summary: "This deletes the selected function; the owner refuses one referenced by a metric, an action or a write task.",
-      objects: [{ target: { objectType: FUNCTION, primaryKey: "f1" }, label: "Revenue query" }],
-      total: 1,
-    });
-    expect(JSON.parse(String(labelled.sent[0]?.init.body))).toEqual({ id: "f1" });
+    const calls = [{ target: functionTarget, input: {} }];
+    const impact = {
+      summary: "Deletion will be refused until all references are removed. Remove the reference in the affected projection first.",
+      objects: [
+        { target: { objectType: FUNCTION, primaryKey: "f1" }, label: "Revenue query" },
+        { target: { objectType: "platform:ProductProjection", primaryKey: "revenue" }, label: "Revenue (revenue)" },
+      ],
+      total: 2,
+    };
+    const { host, sent } = hostWith(() => Response.json({ success: true, data: impact }));
+    await expect(operation.inspectImpact!.inspect({ ...host, locale: "en" }, calls)).resolves.toEqual(impact);
+    expect(sent[0]?.path).toBe("/api/data-query/internal/panel/function/delete/inspect");
+    expect(JSON.parse(String(sent[0]?.init.body))).toEqual({ calls });
   });
 
   it("passes the draft and chosen parameter values to the Markdown owner", async () => {

@@ -2838,5 +2838,57 @@
   {
     "key": "Episteme.errors.EPISTEME_PROCESSING_FAILED",
     "value": "Elaborazione del documento non riuscita"
+  },
+  {
+    "key": "CoreAssetReferences.actionDelete",
+    "value": "Impossibile eliminare questa azione finché è referenziata."
+  },
+  {
+    "key": "CoreAssetReferences.actionOffline",
+    "value": "Impossibile disattivare questa azione finché è referenziata."
+  },
+  {
+    "key": "CoreAssetReferences.metricViewDelete",
+    "value": "Impossibile eliminare questa vista metrica finché è referenziata."
+  },
+  {
+    "key": "CoreAssetReferences.metricViewOffline",
+    "value": "Impossibile disattivare questa vista metrica finché è referenziata."
+  },
+  {
+    "key": "CoreAssetReferences.functionDelete",
+    "value": "Impossibile eliminare questa funzione finché è referenziata."
+  },
+  {
+    "key": "CoreAssetReferences.objectTypeDelete",
+    "value": "Impossibile eliminare questo tipo di oggetto finché è referenziato."
+  },
+  {
+    "key": "CoreAssetReferences.panels",
+    "value": "Pannelli: {names}."
+  },
+  {
+    "key": "CoreAssetReferences.projections",
+    "value": "Proiezioni: {names}."
+  },
+  {
+    "key": "CoreAssetReferences.objectDetails",
+    "value": "Configurazioni dei dettagli oggetto: {names}."
+  },
+  {
+    "key": "CoreAssetReferences.hidden",
+    "value": "Non hai il permesso di visualizzare altri {count} riferimenti."
+  },
+  {
+    "key": "CoreAssetReferences.clearProducts",
+    "value": "Rimuovi prima i riferimenti nei pannelli o nelle proiezioni interessati."
+  },
+  {
+    "key": "CoreAssetReferences.clearObjectDetails",
+    "value": "Rimuovi prima l’associazione nella configurazione dei dettagli oggetto."
+  },
+  {
+    "key": "CoreAssetReferences.objectDetailLabel",
+    "value": "Configurazione dei dettagli oggetto · {panel}"
   }
 ]

@@ -18,6 +18,7 @@ public final class ActionPanelOperations {
     static final String TYPE = "platform:Action";
     static final String STATUS_INPUT = "setStatusInputDescription";
     static final String TRIAL_INPUT = "trialInputDescription";
+    static final String DELETE_IMPACT_PATH = "/action/panel/delete/inspect";
     static final String PUBLISH_IMPACT = "/action/panel/setStatus/inspect";
     private static final String FUNCTION = "platform:Function";
     private static final String COPY = "panels.action.";
@@ -69,7 +70,8 @@ public final class ActionPanelOperations {
                 .fluentPut("request", request("/action/delete", "ACTION_DELETE_FAILED", "deleteFailed")
                         .fluentPut("targetField", "id"))
                 .fluentPut("availability", of("kind", "refusal", "read", "deleteRefusal"))
-                .fluentPut("impact", of("summaryKey", CONFIRMATION + "deleteActionImpact"))
+                .fluentPut("impact", request(DELETE_IMPACT_PATH, "ACTION_UNAVAILABLE", "targetReadFailed")
+                        .fluentPut("fromOwner", true).fluentPut("httpErrors", "ownerRecord"))
                 .fluentPut("doneKey", COPY + "deleted")
                 .fluentPut("result", of("fields", List.of(), "objects", List.of(TARGET),
                         "objectTypes", List.of(TYPE, FUNCTION), "removed", List.of(TARGET)));
@@ -197,6 +199,10 @@ public final class ActionPanelOperations {
 
     private static JSONObject trialText(String field) {
         return of("titleKey", COPY + "trial." + field + "Title", "descriptionKey", COPY + "trial." + field + "Help");
+    }
+
+    static String deleteImpactText(String lang, boolean referenced) {
+        return text(lang, CONFIRMATION + (referenced ? "deleteActionReferencedImpact" : "deleteActionImpact"));
     }
 
     static String publishImpactText(String language) {

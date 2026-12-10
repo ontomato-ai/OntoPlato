@@ -345,17 +345,21 @@ describe("action panel server operations", () => {
       .toEqual({ kind: "refusal", code: "ACTION_PUBLISHED_FROZEN", message, errors });
   });
 
-  it("describes the delete impact with the target names", async () => {
+  it("gets the action delete confirmation and visible product references from the owner", async () => {
     const operation = action(DELETE_ACTION);
-    const { host, sent } = hostWith(() => Response.json({ success: true, data: { name: "Approve order" } }));
-
-    expect(await operation.inspectImpact!.inspect({ ...host, locale: "en" }, [{ target: actionTarget, input: {} }])).toEqual({
-      summary: "This deletes the selected action with its definition and code explanation, and removes its backing write function if nothing else references it. The owner refuses a system action or one a scheduled task runs.",
-      objects: [{ target: { objectType: ACTION, primaryKey: "a1" }, label: "Approve order" }],
-      total: 1,
-    });
-    expect(sent[0]?.path).toBe("/api/data-query/action/queryById");
-    expect(JSON.parse(String(sent[0]?.init.body))).toEqual({ id: "a1" });
+    const calls = [{ target: actionTarget, input: {} }];
+    const impact = {
+      summary: "Deletion will be refused until all references are removed. You do not have permission to view 2 additional references.",
+      objects: [
+        { target: { objectType: ACTION, primaryKey: "a1" }, label: "Approve order" },
+        { target: { objectType: "platform:ProductPanel", primaryKey: "orders" }, label: "Orders (orders)" },
+      ],
+      total: 4,
+    };
+    const { host, sent } = hostWith(() => Response.json({ success: true, data: impact }));
+    await expect(operation.inspectImpact!.inspect({ ...host, locale: "en" }, calls)).resolves.toEqual(impact);
+    expect(sent[0]?.path).toBe("/api/data-query/action/panel/delete/inspect");
+    expect(JSON.parse(String(sent[0]?.init.body))).toEqual({ calls });
   });
 
   it("shows the owner's write scope, trial and missing explanation in the publication review", async () => {

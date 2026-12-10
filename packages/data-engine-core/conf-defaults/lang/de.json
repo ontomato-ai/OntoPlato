@@ -2838,5 +2838,57 @@
   {
     "key": "Episteme.errors.EPISTEME_PROCESSING_FAILED",
     "value": "Die Dokumentverarbeitung ist fehlgeschlagen"
+  },
+  {
+    "key": "CoreAssetReferences.actionDelete",
+    "value": "Diese Aktion kann nicht gelöscht werden, solange sie referenziert wird."
+  },
+  {
+    "key": "CoreAssetReferences.actionOffline",
+    "value": "Diese Aktion kann nicht deaktiviert werden, solange sie referenziert wird."
+  },
+  {
+    "key": "CoreAssetReferences.metricViewDelete",
+    "value": "Diese Kennzahlenansicht kann nicht gelöscht werden, solange sie referenziert wird."
+  },
+  {
+    "key": "CoreAssetReferences.metricViewOffline",
+    "value": "Diese Kennzahlenansicht kann nicht deaktiviert werden, solange sie referenziert wird."
+  },
+  {
+    "key": "CoreAssetReferences.functionDelete",
+    "value": "Diese Funktion kann nicht gelöscht werden, solange sie referenziert wird."
+  },
+  {
+    "key": "CoreAssetReferences.objectTypeDelete",
+    "value": "Dieser Objekttyp kann nicht gelöscht werden, solange er referenziert wird."
+  },
+  {
+    "key": "CoreAssetReferences.panels",
+    "value": "Panels: {names}."
+  },
+  {
+    "key": "CoreAssetReferences.projections",
+    "value": "Projektionen: {names}."
+  },
+  {
+    "key": "CoreAssetReferences.objectDetails",
+    "value": "Objektdetail-Konfigurationen: {names}."
+  },
+  {
+    "key": "CoreAssetReferences.hidden",
+    "value": "Für {count} weitere Referenzen fehlt Ihnen die Leseberechtigung."
+  },
+  {
+    "key": "CoreAssetReferences.clearProducts",
+    "value": "Entfernen Sie zuerst die Referenzen in den betroffenen Panels oder Projektionen."
+  },
+  {
+    "key": "CoreAssetReferences.clearObjectDetails",
+    "value": "Entfernen Sie zuerst die Zuordnung in der Objektdetail-Konfiguration."
+  },
+  {
+    "key": "CoreAssetReferences.objectDetailLabel",
+    "value": "Objektdetail-Konfiguration · {panel}"
   }
 ]

@@ -17,6 +17,7 @@ import static com.alibaba.fastjson2.JSONObject.of;
 
 final class FunctionPanelOperations {
     static final String PATH = "/internal/panel/function";
+    static final String DELETE_IMPACT_PATH = PATH + "/delete/inspect";
     static final String TYPE = "platform:Function";
     private static final String METRIC = "platform:MetricView";
     private static final String BUNDLE = "function_panel";
@@ -40,7 +41,7 @@ final class FunctionPanelOperations {
     static List<Declaration> declarations() {
         var text = new LabelSource(BUNDLE, COPY);
         return List.of(new Declaration(save(), text),
-                new Declaration(delete(), text, new LabelSource(BUNDLE, DELETE_IMPACT)),
+                new Declaration(delete(), text),
                 new Declaration(reExplain(), text), new Declaration(explainDraft(), text));
     }
 
@@ -70,7 +71,8 @@ final class FunctionPanelOperations {
                 .fluentPut("request", request("/function/delete", "FUNCTION_DELETE_FAILED", "deleteFailed")
                         .fluentPut("targetField", "id"))
                 .fluentPut("availability", of("kind", "refusal", "read", "deleteRefusal"))
-                .fluentPut("impact", of("summaryKey", DELETE_IMPACT))
+                .fluentPut("impact", request(DELETE_IMPACT_PATH, "FUNCTION_UNAVAILABLE", "readUnavailable")
+                        .fluentPut("fromOwner", true).fluentPut("httpErrors", "ownerRecord"))
                 .fluentPut("doneKey", COPY + "deleted")
                 .fluentPut("result", of("value", of(), "objects", List.of(TARGET),
                         "objectTypes", List.of(TYPE), "removed", List.of(TARGET)));
@@ -181,13 +183,21 @@ final class FunctionPanelOperations {
         return of("error", of("code", code, "message", text(locale, key)));
     }
 
+    static String deleteImpactText(String lang, boolean referenced) {
+        return bundleText(Locale.forLanguageTag(lang), referenced ? "panels.confirmation.deleteFunctionReferencedImpact" : DELETE_IMPACT);
+    }
+
     private static String text(Locale locale, String key) {
+        return bundleText(locale, COPY + key);
+    }
+
+    private static String bundleText(Locale locale, String key) {
         if ("zh".equals(locale.getLanguage())) {
             locale = "Hant".equals(locale.getScript()) || List.of("TW", "HK", "MO").contains(locale.getCountry())
                     ? Locale.TAIWAN : Locale.SIMPLIFIED_CHINESE;
         }
         return ResourceBundle.getBundle(BUNDLE, locale,
-                ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES)).getString(COPY + key);
+                ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES)).getString(key);
     }
 
     static JSONObject saveBody(SaveInput input, String id, Locale locale) {

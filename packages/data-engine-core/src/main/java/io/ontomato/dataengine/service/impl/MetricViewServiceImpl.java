@@ -1,5 +1,7 @@
 package io.ontomato.dataengine.service.impl;
 
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences;
+import io.ontomato.dataengine.productstorage.CoreAssetProductReferences.Asset;
 import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
 import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
@@ -117,6 +119,8 @@ public class MetricViewServiceImpl implements MetricViewService {
   @Autowired(required = false) private ExecutedQueryTracker executedQueryTracker;
 
   @Autowired private LangService langService;
+
+  @Autowired private CoreAssetProductReferences productReferences;
 
   @Autowired private OntologyGenerationService generationService;
 
@@ -369,6 +373,13 @@ public class MetricViewServiceImpl implements MetricViewService {
     }
     if (previous == null && actor != null) definitions.require(actor, new Create(Kind.METRIC));
     boolean published = MetricView.STATUS_PUBLISHED.equals(metric.getStatus());
+    if (previous != null && (kind == WriteKind.STATUS || kind == WriteKind.SAVE)
+        && ((MetricView.STATUS_UNUSED.equals(metric.getStatus())
+            && (kind == WriteKind.STATUS || !MetricView.STATUS_UNUSED.equals(previous.getStatus())))
+            || (MetricView.STATUS_PUBLISHED.equals(previous.getStatus()) && !published))) {
+      String productRefusal = productReferences.refusal(actor, Asset.METRIC_VIEW, metric.getId(), lang, true);
+      if (productRefusal != null) throw new OwnerRefusal("METRIC_VIEW_REFERENCED", productRefusal);
+    }
     boolean everPublished = previous != null
         && (previous.isPreviouslyPublished() || MetricView.STATUS_PUBLISHED.equals(previous.getStatus()));
     boolean firstPublish = actor != null && kind != WriteKind.IMPORT && published && !everPublished;
@@ -682,9 +693,12 @@ public class MetricViewServiceImpl implements MetricViewService {
       Object[] row = metricViewDao.queryById(id, domainId);
       if (row == null) throw new OwnerRefusal("METRIC_VIEW_NOT_FOUND", langService.get(lang, "MetricView.notFound"));
       MetricView metric = hydrate(row, domainId);
-      definitions.require(definitions.current(), access(metric, Verb.EDIT));
+      var subject = definitions.current();
+      definitions.require(subject, access(metric, Verb.EDIT));
       OwnerRefusal refusal = systemDeletionRefusal(metric, lang);
       if (refusal != null) throw refusal;
+      String productRefusal = productReferences.refusal(subject, Asset.METRIC_VIEW, id, lang, false);
+      if (productRefusal != null) throw new OwnerRefusal("METRIC_VIEW_REFERENCED", productRefusal);
       deleteMetricAndUnreferencedFunction(id, domainId, (String) row[1]);
     });
   }
@@ -702,13 +716,17 @@ public class MetricViewServiceImpl implements MetricViewService {
           || now - metricView.getModifyTimestamp() <= timeoutTimeRange) {
         return;
       }
+      if (productReferences.isReferenced(domainId, Asset.METRIC_VIEW, id)) {
+        log.info("Skipping cleanup of MetricView {} in domain {} because products reference it", id, domainId);
+        return;
+      }
       deleteMetricAndUnreferencedFunction(id, domainId, (String) row[1]);
     });
   }
 
   /**
    * Deletes the MetricView and, within the same transaction, removes its backing read Function
-   * only when no other MetricView, Action, or scheduled trigger references it.
+   * only when no other MetricView, Action, scheduled trigger, or product panel or projection references it.
    * Lock order matches {@link #persist}: metric_view (locked by caller) -> function.
    */
   private void deleteMetricAndUnreferencedFunction(String id, String domainId, String functionId) {
@@ -724,11 +742,15 @@ public class MetricViewServiceImpl implements MetricViewService {
         || !Function.OPERATION_READ.equals(storedFunction.getOperation())) {
       return;
     }
-    if (isFunctionReferenced(functionId)) return;
+    if (isFunctionReferenced(domainId, functionId)) return;
     functionDao.delete(functionId);
   }
 
-  private boolean isFunctionReferenced(String functionId) {
+  private boolean isFunctionReferenced(String domainId, String functionId) {
+    if (productReferences.isReferenced(domainId, Asset.FUNCTION, functionId)) {
+      log.info("Skipping cleanup of Function {} in domain {} because products reference it", functionId, domainId);
+      return true;
+    }
     if (metricViewDao.referencesFunction(functionId)) return true;
     if (actionDao != null && actionDao.referencesFunction(functionId)) return true;
     return scheduledTasks != null && scheduledTasks.references(functionId);

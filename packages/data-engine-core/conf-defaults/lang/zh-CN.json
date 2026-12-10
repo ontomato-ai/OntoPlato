@@ -2838,5 +2838,57 @@
   {
     "key": "Episteme.errors.EPISTEME_PROCESSING_FAILED",
     "value": "文档处理失败，请检查文档后重试"
+  },
+  {
+    "key": "CoreAssetReferences.actionDelete",
+    "value": "此动作仍被引用，无法删除。"
+  },
+  {
+    "key": "CoreAssetReferences.actionOffline",
+    "value": "此动作仍被引用，无法下线。"
+  },
+  {
+    "key": "CoreAssetReferences.metricViewDelete",
+    "value": "此指标视图仍被引用，无法删除。"
+  },
+  {
+    "key": "CoreAssetReferences.metricViewOffline",
+    "value": "此指标视图仍被引用，无法下线。"
+  },
+  {
+    "key": "CoreAssetReferences.functionDelete",
+    "value": "此函数仍被引用，无法删除。"
+  },
+  {
+    "key": "CoreAssetReferences.objectTypeDelete",
+    "value": "此对象类型仍被引用，无法删除。"
+  },
+  {
+    "key": "CoreAssetReferences.panels",
+    "value": "面板：{names}。"
+  },
+  {
+    "key": "CoreAssetReferences.projections",
+    "value": "投影：{names}。"
+  },
+  {
+    "key": "CoreAssetReferences.objectDetails",
+    "value": "对象详情配置：{names}。"
+  },
+  {
+    "key": "CoreAssetReferences.hidden",
+    "value": "另有 {count} 处你无权查看的引用。"
+  },
+  {
+    "key": "CoreAssetReferences.clearProducts",
+    "value": "请先到相应的面板或投影中解除引用。"
+  },
+  {
+    "key": "CoreAssetReferences.clearObjectDetails",
+    "value": "请先到「对象详情配置」中解除绑定。"
+  },
+  {
+    "key": "CoreAssetReferences.objectDetailLabel",
+    "value": "对象详情配置 · {panel}"
   }
 ]
