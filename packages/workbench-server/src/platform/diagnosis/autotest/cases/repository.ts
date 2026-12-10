@@ -82,13 +82,15 @@ export function listCaseSets(domainId: string): CaseSetListItem[] {
 
 export function getCaseSet(id: string, domainId: string): CaseSet | null {
   const fp = caseSetPath(id);
-  if (!fs.existsSync(fp)) return null;
+  let contents: string;
   try {
-    const cs = JSON.parse(fs.readFileSync(fp, "utf-8")) as CaseSet;
-    return belongsTo(cs, domainId) ? cs : null;
-  } catch {
-    return null;
+    contents = fs.readFileSync(fp, "utf-8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
   }
+  const cs = JSON.parse(contents) as CaseSet;
+  return belongsTo(cs, domainId) ? cs : null;
 }
 
 export function saveCaseSet(cs: CaseSet): void {
