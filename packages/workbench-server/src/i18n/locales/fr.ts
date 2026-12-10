@@ -294,7 +294,6 @@ export const fr = {
   "panels.externalMcp.impact.affectedAgents": "Actuellement utilisé par les agents : {names}.",
   "panels.simplePages.diagnosisAgent": "Agent d’exploitation",
   "panels.simplePages.defaultBuilderAgentName": "Constructeur d’applications",
-  "panels.simplePages.saveGeneral": "Enregistrer les paramètres généraux",
   "panels.simplePages.invalidGeneral": "Saisissez une valeur de paramètre valide.",
   "panels.simplePages.builderDescription": "Conception d’applications, génération de code et conversations de publication",
   "panels.simplePages.diagnosisDescription": "Diagnostique les problèmes des requêtes et analyses à partir des journaux et traces d'exécution, et propose des correctifs.",
