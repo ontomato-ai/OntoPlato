@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component;
 
 @Component
 final class WorkbenchManagementOperations implements ManagementOperations.Contributor {
-    private record Declaration(String id, String name, String access) {}
+    private record Declaration(String id, String name, String access, String group) {}
 
     private final Map<String, ManagementOperations.Operation> operations;
 
@@ -23,8 +23,10 @@ final class WorkbenchManagementOperations implements ManagementOperations.Contri
             var declarations = mapper.readValue(input, new TypeReference<Map<String, Declaration>>() {});
             operations = declarations.entrySet().stream().collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, entry -> {
                 var declaration = entry.getValue();
-                return new ManagementOperations.Operation(declaration.id(), declaration.name(),
-                    ManagementOperations.Access.valueOf(declaration.access().toUpperCase(Locale.ROOT)));
+                var access = ManagementOperations.Access.valueOf(declaration.access().toUpperCase(Locale.ROOT));
+                return declaration.group() != null
+                    ? new ManagementOperations.Operation(declaration.id(), declaration.name(), access, declaration.group())
+                    : new ManagementOperations.Operation(declaration.id(), declaration.name(), access);
             }));
         }
     }
@@ -42,6 +44,13 @@ final class WorkbenchManagementOperations implements ManagementOperations.Contri
     @Bean
     WorkbenchPanelRead feedbackPanelRecord(ManagementRequestAccess management) {
         return managementRead("platform:FeedbackRecord", "record", "feedbackRead", management);
+    }
+
+    @Bean
+    WorkbenchPanelRead feedbackDiagnosisAccess(AuthorizationService authorization) {
+        var evidence = new AuthorizationService.Management(operations.get("opsEvidenceRead").id());
+        return new WorkbenchPanelRead("platform:FeedbackRecord", "diagnosisAccess",
+            (subject, parameters) -> authorization.decide(subject, evidence).allowed());
     }
 
     @Bean
@@ -157,6 +166,15 @@ final class WorkbenchManagementOperations implements ManagementOperations.Contri
     @Bean
     WorkbenchPanelRead autotestCaseSetForm(ManagementRequestAccess management) {
         return managementRead("platform:AutotestCaseSet", "form", "opsCaseSetsRead", management);
+    }
+
+    @Bean
+    WorkbenchPanelRead autotestCaseSetWriteAccess(AuthorizationService authorization) {
+        var create = new AuthorizationService.Management(operations.get("opsCaseSetsCreate").id());
+        var change = new AuthorizationService.Management(operations.get("opsCaseSetsChange").id());
+        return new WorkbenchPanelRead("platform:AutotestCaseSet", "writeAccess", (subject, parameters) -> Map.of(
+            "create", authorization.decide(subject, create).allowed(),
+            "change", authorization.decide(subject, change).allowed()));
     }
 
     @Bean

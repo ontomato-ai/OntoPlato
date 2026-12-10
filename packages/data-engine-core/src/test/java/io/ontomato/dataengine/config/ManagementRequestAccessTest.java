@@ -629,7 +629,10 @@ class ManagementRequestAccessTest {
         body(get("/maintenance/getserviceinfo"), 403);
         body(get("/observe/logs"), 403);
 
-        granted = Map.of("records", ManagementOperations.Access.READ);
+        granted = Map.of("audit-logs", ManagementOperations.Access.READ);
+        body(get("/maintenance/getserviceinfo"), 403);
+
+        granted = Map.of("system-monitoring", ManagementOperations.Access.READ);
         body(get("/maintenance/getserviceinfo"), 200);
         body(get("/observe/logs"), 200);
         body(get("/businessConfig/getConfigAndDesc"), 200);

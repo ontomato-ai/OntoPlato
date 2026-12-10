@@ -33,15 +33,14 @@ export function staticPanelIconReferences(config) {
 export function builtinPanelIconReport({ root, hasAppIcon }) {
   const violations = [];
   let panels = 0;
-  const packages = join(root, "packages");
-  if (!existsSync(packages)) return { panels, violations };
-  for (const owner of readdirSync(packages, { withFileTypes: true })) {
-    if (!owner.isDirectory()) continue;
-    const absoluteRoot = join(packages, owner.name, "resources/builtin-panels");
-    if (!existsSync(absoluteRoot)) continue;
-    for (const entry of readdirSync(absoluteRoot, { withFileTypes: true })) {
+  const builtinRoot = join(root, "packages/builtin-panels");
+  if (!existsSync(builtinRoot)) return { panels, violations };
+  for (const domain of readdirSync(builtinRoot, { withFileTypes: true })) {
+    if (!domain.isDirectory() || domain.name === "node_modules" || domain.name.startsWith(".")) continue;
+    const domainDir = join(builtinRoot, domain.name);
+    for (const entry of readdirSync(domainDir, { withFileTypes: true })) {
       if (!entry.isDirectory()) continue;
-      const file = join(absoluteRoot, entry.name, "panel.json");
+      const file = join(domainDir, entry.name, "panel.json");
       if (!existsSync(file)) continue;
       panels += 1;
       const document = JSON.parse(readFileSync(file, "utf8"));

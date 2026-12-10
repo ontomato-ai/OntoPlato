@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { builtinPanelFile } from "@ontomato/builtin-panels";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import {
   ACTION, ACTIVATE_WORKFLOW, ADD_ROLE_MEMBERS, ADD_ROLE_POLICIES, AGENT_DEFINITION, AGENT_SESSION, APPLICATION, APPLICATION_DELETE_DRAFT, APPROVE_KNOWLEDGE, ATTRIBUTE, AUDIT_LOG, AUTOTEST_CASE_ARTIFACT, AUTOTEST_CASE_SET,
@@ -1824,7 +1825,7 @@ it("keeps four skill library reads and describes fixed and row deletion from the
     const prepared = await prepareRegisteredDataReads(credentials, [request, request, request, request, request, fixed, fixed]);
     expect(mocks.skills).not.toHaveBeenCalled();
     const output = await runPreparedDataReads(credentials, prepared);
-    const readOnly = tForLocale("en", "panels.skill.readOnlyPublic");
+    const readOnly = "Built-in skills come with the product and cannot be deleted";
     const key = (id: string) => `${SKILL}:${id}`;
     expect(output).toMatchObject([
       { status: "ready", value: { total: 2 }, rowOperations: {
@@ -5099,14 +5100,16 @@ it("describes selected and checked knowledge approvals with authorized status fa
       },
     };
   };
-  const ready = (payload: unknown) => ({ status: "ready", payload });
+  const ready = (reasons: (string | null)[]) => ({ status: "ready", payload: { [APPROVE_KNOWLEDGE]: reasons } });
+  const approved = "This business knowledge entry is already approved.";
+  const missing = "Business knowledge does not exist or has been deleted.";
   const cases = [
-    { selected: "approved", response: ready([1]) },
-    { selected: ["approved", "missing", "pending"], response: ready([1, null, 0]) },
-    { selected: ["missing", "approved"], response: ready([null, 1]) },
+    { selected: "approved", response: ready([approved]) },
+    { selected: ["approved", "missing", "pending"], response: ready([approved, missing, null]) },
+    { selected: ["missing", "approved"], response: ready([missing, approved]) },
     { selected: "pending", response: { status: "forbidden", error: "Knowledge read denied" } },
     { selected: [], response: { status: "ready" } },
-    { selected: ["approved", "pending"], response: ready([0]) },
+    { selected: ["approved", "pending"], response: ready([null]) },
   ];
   const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);
@@ -5120,7 +5123,9 @@ it("describes selected and checked knowledge approvals with authorized status fa
   expect(mocks.read).toHaveBeenCalledTimes(readsBefore + 1);
   expect(mocks.read.mock.lastCall?.[1].map((read: { call?: unknown }) => read.call)).toEqual(cases.map(({ selected }) =>
     Array.isArray(selected) && !selected.length ? undefined : {
-      type: BUSINESS_KNOWLEDGE, name: "approvalStatuses", parameters: { ids: Array.isArray(selected) ? selected : [selected] },
+      type: BUSINESS_KNOWLEDGE, name: "approvalRefusals", parameters: { inspections: [{
+        name: APPROVE_KNOWLEDGE, operation: APPROVE_KNOWLEDGE, ids: Array.isArray(selected) ? selected : [selected],
+      }] },
     }));
   expect(results).toMatchObject([
     { status: "ready", value: { approve: { target: { source: "input", input: "selected" },
@@ -5522,9 +5527,8 @@ it("uses the exact Trigger detail and the P1 library gate for platform browser r
 });
 
 it("forwards the business browser catalogues to their browsable owners and keeps the four-layer catalogue", async () => {
-  const base = new URL("../../../../../ontology-manager/resources/builtin-panels/data-browser/", import.meta.url);
-  const panel = JSON.parse(readFileSync(new URL("panel.json", base), "utf8"));
-  const projections = JSON.parse(readFileSync(new URL("projections.json", base), "utf8")) as {
+  const panel = JSON.parse(readFileSync(builtinPanelFile("data-browser", "panel.json"), "utf8"));
+  const projections = JSON.parse(readFileSync(builtinPanelFile("data-browser", "projections.json"), "utf8")) as {
     id: string; input: Record<string, unknown>;
   }[];
   const { projectionDefinition } = await import("../render-definitions");
@@ -5862,11 +5866,10 @@ it("starts the platform graph with the directory's own member label or the secon
 });
 
 it("uses the built-in graph search class picker declaration and shares the owner-fact batch with start", async () => {
-  const base = new URL("../../../../../ontology-manager/resources/builtin-panels/data-browser/", import.meta.url);
-  const panel = JSON.parse(readFileSync(new URL("panel.json", base), "utf8"));
+  const panel = JSON.parse(readFileSync(builtinPanelFile("data-browser", "panel.json"), "utf8"));
   const member = panel.manifest.members.graphSearchClassPicker;
   const candidates: string[] = member.target.candidates.projectionIds;
-  const projections = JSON.parse(readFileSync(new URL("projections.json", base), "utf8")) as {
+  const projections = JSON.parse(readFileSync(builtinPanelFile("data-browser", "projections.json"), "utf8")) as {
     id: string; input: Record<string, unknown>;
   }[];
   const { id, input } = projections.find(candidate => candidates.includes(candidate.id)

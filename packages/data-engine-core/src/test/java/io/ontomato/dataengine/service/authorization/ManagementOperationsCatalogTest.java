@@ -50,11 +50,35 @@ class ManagementOperationsCatalogTest {
             }
             assertEquals(operations.size(), groupedCount);
 
-            var records = catalog.requireGroup("records");
-            assertEquals(List.of(Access.READ), records.levels());
-            assertTrue(records.supportsRead());
-            assertFalse(records.supportsChange());
-            assertThrows(IllegalArgumentException.class, () -> catalog.requireGroupGrant("records", Access.CHANGE));
+            var byGroup = operations.stream().collect(Collectors.groupingBy(
+                    ManagementOperations.Operation::group,
+                    Collectors.mapping(ManagementOperations.Operation::id, Collectors.toSet())));
+            assertEquals(Set.of("mcp.published.read"), byGroup.get("published-mcp"));
+            assertEquals(
+                    Set.of("mcp.services.read", "mcp.services.create", "mcp.services.change", "mcp.services.delete"),
+                    byGroup.get("mcp"));
+            assertEquals(Set.of("ops.logs.read"), byGroup.get("live-logs"));
+            assertFalse(byGroup.get("ops").contains("ops.logs.read"));
+            assertEquals(Set.of("records.audit.read"), byGroup.get("audit-logs"));
+            assertEquals(
+                    Set.of("records.monitoring.read", "records.monitoring.config.read", "records.monitoring.logs.read"),
+                    byGroup.get("system-monitoring"));
+            assertFalse(byGroup.containsKey("records"));
+            var settingsIds = operations.stream()
+                    .map(ManagementOperations.Operation::id)
+                    .filter(id -> id.startsWith("settings."))
+                    .collect(Collectors.toSet());
+            assertTrue(settingsIds.size() > 0);
+            assertEquals(settingsIds, byGroup.get("settings"));
+
+            for (String readOnlyGroup : List.of("published-mcp", "live-logs", "audit-logs", "system-monitoring")) {
+                var group = catalog.requireGroup(readOnlyGroup);
+                assertEquals(List.of(Access.READ), group.levels(), readOnlyGroup);
+                assertTrue(group.supportsRead(), readOnlyGroup);
+                assertFalse(group.supportsChange(), readOnlyGroup);
+                assertThrows(IllegalArgumentException.class, () -> catalog.requireGroupGrant(readOnlyGroup, Access.CHANGE));
+            }
+            assertThrows(IllegalArgumentException.class, () -> catalog.requireGroup("records"));
 
             var authorization = catalog.requireGroup("authorization");
             assertEquals(List.of(Access.READ, Access.CHANGE), authorization.levels());

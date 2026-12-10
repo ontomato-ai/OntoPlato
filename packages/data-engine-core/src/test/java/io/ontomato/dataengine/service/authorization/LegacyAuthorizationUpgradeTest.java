@@ -13,8 +13,12 @@ import java.io.StringWriter;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentMatchers;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.context.annotation.ClassPathBeanDefinitionScanner;
+import org.springframework.core.type.filter.AssignableTypeFilter;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -262,6 +266,101 @@ class LegacyAuthorizationUpgradeTest {
             verify(store).grantObject(new ObjectGrant("b-policy", new ObjectTarget("b", kind, ""), Verb.CREATE, null));
         }
         verifyNoMoreInteractions(store);
+    }
+
+    @Test
+    void v419PermissionMappingsCoverEverySettingsOperationUnderSystemConfig() throws Exception {
+        try (var context = new AnnotationConfigApplicationContext();
+             var rulesStream = LegacyAuthorizationUpgrade.class.getResourceAsStream("/authorization/v419-permission-mappings.json")) {
+            var scanner = new ClassPathBeanDefinitionScanner(context, false);
+            scanner.addIncludeFilter(new AssignableTypeFilter(ManagementOperations.Contributor.class));
+            scanner.scan("io.ontomato.dataengine");
+            context.registerBean(ObjectMapper.class, () -> new ObjectMapper());
+            context.registerBean(ManagementRequestAccess.class, () -> mock(ManagementRequestAccess.class));
+            context.registerBean(AuthorizationService.class, () -> mock(AuthorizationService.class));
+            context.register(ManagementOperations.class);
+            context.refresh();
+
+            var operations = context.getBean(ManagementOperations.class).list();
+            var registeredIds = operations.stream().map(ManagementOperations.Operation::id).collect(Collectors.toSet());
+            var settingsIds = operations.stream()
+                    .filter(op -> "settings".equals(op.group()))
+                    .map(ManagementOperations.Operation::id)
+                    .collect(Collectors.toSet());
+
+            var rules = new ObjectMapper().readTree(rulesStream);
+            var mappedSettings = new java.util.HashSet<String>();
+            for (var rule : rules) {
+                var target = rule.get("target");
+                if (!"MANAGEMENT".equals(target.get("kind").asText())) continue;
+                String opId = target.get("key").asText();
+                assertTrue(registeredIds.contains(opId), "Unknown management operation in v419 mappings: " + opId);
+                if (settingsIds.contains(opId)) {
+                    var menus = new java.util.HashSet<String>();
+                    rule.path("menuAll").forEach(node -> menus.add(node.asText()));
+                    assertEquals(Set.of("system-config"), menus, "Expected system-config menu requirement for " + opId);
+                    mappedSettings.add(opId);
+                }
+            }
+            assertEquals(settingsIds, mappedSettings);
+        }
+    }
+
+    @Test
+    void v419MappedManagementOperationsConvertToExactGroupsUnderSplitCatalog() throws Exception {
+        try (var context = new AnnotationConfigApplicationContext();
+             var rulesStream = LegacyAuthorizationUpgrade.class.getResourceAsStream("/authorization/v419-permission-mappings.json")) {
+            var scanner = new ClassPathBeanDefinitionScanner(context, false);
+            scanner.addIncludeFilter(new AssignableTypeFilter(ManagementOperations.Contributor.class));
+            scanner.scan("io.ontomato.dataengine");
+            context.registerBean(ObjectMapper.class, () -> new ObjectMapper());
+            context.registerBean(ManagementRequestAccess.class, () -> mock(ManagementRequestAccess.class));
+            context.registerBean(AuthorizationService.class, () -> mock(AuthorizationService.class));
+            context.register(ManagementOperations.class);
+            context.refresh();
+
+            var catalog = context.getBean(ManagementOperations.class);
+            var rules = new ObjectMapper().readTree(rulesStream);
+            var mappedOps = new java.util.ArrayList<String>();
+            for (var rule : rules) {
+                var target = rule.get("target");
+                if ("MANAGEMENT".equals(target.get("kind").asText())) {
+                    mappedOps.add(target.get("key").asText());
+                }
+            }
+
+            var converted = catalog.convertLegacyOperations(mappedOps);
+            assertEquals(Map.of(
+                    "audit-logs", ManagementOperations.Access.READ,
+                    "live-logs", ManagementOperations.Access.READ,
+                    "mcp", ManagementOperations.Access.CHANGE,
+                    "ontology-model", ManagementOperations.Access.READ,
+                    "settings", ManagementOperations.Access.CHANGE,
+                    "skills", ManagementOperations.Access.CHANGE),
+                    converted.grants());
+            assertTrue(converted.changeImpliesRead().isEmpty(),
+                    "Expected zero change-implies-read after group split, got: " + converted.changeImpliesRead());
+            assertTrue(converted.reconfigurationRequired().isEmpty(),
+                    "Expected zero reconfiguration-required for full v419 mappings, got: " + converted.reconfigurationRequired());
+
+            // A 4.1.9 role with system-config menu + only read APIs still gets partial settings because
+            // settings.connections.test has apiAll=[] and Access.CHANGE, so partial settings roles remain Rule 3.
+            var systemConfigNoExtraApis = new java.util.ArrayList<String>();
+            for (var rule : rules) {
+                var target = rule.get("target");
+                if (!"MANAGEMENT".equals(target.get("kind").asText())) continue;
+                var menus = new java.util.HashSet<String>();
+                rule.path("menuAll").forEach(node -> menus.add(node.asText()));
+                if (menus.contains("system-config") && rule.path("apiAll").isEmpty()) {
+                    systemConfigNoExtraApis.add(target.get("key").asText());
+                }
+            }
+            var partialSettings = catalog.convertLegacyOperations(systemConfigNoExtraApis);
+            assertTrue(partialSettings.grants().isEmpty());
+            assertTrue(partialSettings.changeImpliesRead().isEmpty());
+            assertEquals(1, partialSettings.reconfigurationRequired().size());
+            assertEquals("settings", partialSettings.reconfigurationRequired().getFirst().groupId());
+        }
     }
 
     private static TransactionTemplate immediateTransaction() {

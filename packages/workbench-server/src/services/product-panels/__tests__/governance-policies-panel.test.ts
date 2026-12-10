@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
+import { builtinPanelDir } from "@ontomato/builtin-panels";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it, vi } from "vitest";
 import * as panelCheck from "@ontomato/contracts/panel-check";
@@ -17,14 +18,8 @@ import {
 } from "@ontomato/contracts/platform-object-types";
 
 const repoRoot = resolve(__dirname, "../../../../../..");
-const catalogPanelDir = resolve(
-  repoRoot,
-  "packages/platform-admin/resources/builtin-panels/governance-policies",
-);
-const detailPanelDir = resolve(
-  repoRoot,
-  "packages/platform-admin/resources/builtin-panels/governance-policy-detail",
-);
+const catalogPanelDir = builtinPanelDir("governance-policies");
+const detailPanelDir = builtinPanelDir("governance-policy-detail");
 
 const REQUIRED_LOCALES = ["en", "zh-CN", "zh-TW", "ja", "ar", "fr", "de", "it"] as const;
 
