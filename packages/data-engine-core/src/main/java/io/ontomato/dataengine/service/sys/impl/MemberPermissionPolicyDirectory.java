@@ -2,6 +2,7 @@ package io.ontomato.dataengine.service.sys.impl;
 
 import static io.ontomato.dataengine.service.OntologyNeighborFacts.ID_PADDING;
 
+import io.ontomato.dataengine.service.authorization.DomainMemberPolicy;
 import io.ontomato.dataengine.service.authorization.PolicyTypes;
 import java.util.List;
 import java.util.Set;
@@ -37,16 +38,33 @@ public class MemberPermissionPolicyDirectory {
 
     public List<Policy> listPolicies(String domainId) {
         return db.query("""
-            SELECT id, post_name, post_type, full_data, parent_id
-            FROM sys_post WHERE domain_id=? ORDER BY id
-            """, (row, index) -> new Policy(row.getString("id"), row.getString("post_name"),
-                row.getObject("post_type", Integer.class), row.getInt("full_data") == 1, row.getString("parent_id")), domainId);
+            SELECT p.id, p.post_name, p.post_type, p.full_data, p.parent_id,
+                   EXISTS (
+                       SELECT 1 FROM sys_role_post_rlt rp
+                       JOIN sys_role r ON r.id = rp.role_id
+                       WHERE rp.post_id = p.id AND r.domain_id = p.domain_id AND r.role_type = ?
+                   ) AS reserved
+            FROM sys_post p WHERE p.domain_id=? ORDER BY p.id
+            """, (row, index) -> new Policy(row.getString("id"),
+                DomainMemberPolicy.displayPolicyName(row.getBoolean("reserved"), row.getString("post_name")),
+                row.getObject("post_type", Integer.class), row.getInt("full_data") == 1, row.getString("parent_id")),
+            DomainMemberPolicy.ROLE_TYPE, domainId);
     }
 
     public List<PolicyName> policyNamesInDomain(String domainId, Set<String> policyIds) {
         if (policyIds.isEmpty()) return List.of();
-        return db.query("SELECT id, post_name FROM sys_post WHERE domain_id=? AND id = ANY (?)",
-            (row, index) -> new PolicyName(row.getString("id"), row.getString("post_name")), domainId,
+        return db.query("""
+            SELECT p.id, p.post_name,
+                   EXISTS (
+                       SELECT 1 FROM sys_role_post_rlt rp
+                       JOIN sys_role r ON r.id = rp.role_id
+                       WHERE rp.post_id = p.id AND r.domain_id = p.domain_id AND r.role_type = ?
+                   ) AS reserved
+            FROM sys_post p WHERE p.domain_id=? AND p.id = ANY (?)
+            """,
+            (row, index) -> new PolicyName(row.getString("id"),
+                DomainMemberPolicy.displayPolicyName(row.getBoolean("reserved"), row.getString("post_name"))),
+            DomainMemberPolicy.ROLE_TYPE, domainId,
             new SqlArrayValue("varchar", policyIds.toArray()));
     }
 

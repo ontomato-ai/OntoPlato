@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.service.sys.impl;
 
+import io.ontomato.dataengine.service.authorization.DomainMemberPolicy;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -46,12 +47,13 @@ public class MemberPrincipalDirectory {
         String placeholders = String.join(",", Collections.nCopies(ids.size(), "?"));
         Object[] args = Stream.concat(Stream.of(domainId), ids.stream()).toArray();
         var rows = db.queryForList(
-            "SELECT id, role_name FROM sys_role WHERE domain_id=? AND id IN (" + placeholders + ")",
+            "SELECT id, role_name, role_type FROM sys_role WHERE domain_id=? AND id IN (" + placeholders + ")",
             args);
         var result = new LinkedHashMap<String, String>();
         for (var row : rows) {
             String id = (String) row.get("id");
-            String roleName = (String) row.get("role_name");
+            Integer roleType = row.get("role_type") instanceof Number n ? n.intValue() : null;
+            String roleName = DomainMemberPolicy.displayRoleName(DomainMemberPolicy.isReservedRoleType(roleType), (String) row.get("role_name"));
             if (id != null && roleName != null && !roleName.isBlank()) result.put(id, roleName);
         }
         return result;

@@ -16,6 +16,7 @@ import io.ontomato.dataengine.dao.sys.SysRoleDao;
 import io.ontomato.dataengine.dao.sys.WorkflowStepGrantDao;
 import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup;
 import io.ontomato.dataengine.service.sys.impl.MemberPlatformAccessQuery.RoleName;
+import io.ontomato.dataengine.service.authorization.DomainMemberPolicy;
 import io.ontomato.dataengine.service.authorization.PolicyTypes;
 import org.springframework.context.annotation.DependsOn;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -75,7 +76,7 @@ public class MemberCapabilityGrantQuery {
 
         Map<String, String> roleCodes = new HashMap<>();
         for (SysRole role : roleDao.queryList(CSysRole.builder().domainIdEqual(domainId).build())) {
-            roleCodes.put(role.getId(), role.getRoleName());
+            roleCodes.put(role.getId(), DomainMemberPolicy.displayRoleName(role));
         }
 
         List<Grant> grants = new ArrayList<>(direct.size() + steps.size());
@@ -95,7 +96,7 @@ public class MemberCapabilityGrantQuery {
     public List<RoleName> grantRoleNamesInDomain(String domainId, Set<String> roleIds) {
         if (roleIds.isEmpty()) return List.of();
         return jdbc.query("""
-                SELECT grant_roles.role_id, directory.role_name
+                SELECT grant_roles.role_id, directory.role_name, directory.role_type
                 FROM (
                     SELECT r.id AS role_id %s AND r.id = ANY (?)
                     UNION
@@ -110,7 +111,11 @@ public class MemberCapabilityGrantQuery {
             statement.setString(4, domainId);
             statement.setArray(5, ids);
             statement.setString(6, domainId);
-        }, (row, index) -> new RoleName(row.getString("role_id"), row.getString("role_name")));
+        }, (row, index) -> new RoleName(
+                row.getString("role_id"),
+                DomainMemberPolicy.displayRoleName(
+                        DomainMemberPolicy.isReservedRoleType(row.getObject("role_type", Integer.class)),
+                        row.getString("role_name"))));
     }
 
     public WorkflowStepLinks workflowStepLinks(String domainId, String centerId, boolean outgoing) {
@@ -118,7 +123,7 @@ public class MemberCapabilityGrantQuery {
         var roleIds = steps.stream().map(WorkflowStepGrantDao.InForceStep::roleId).collect(Collectors.toSet());
         var names = new HashMap<String, String>();
         for (var role : roleDao.getByIds(roleIds)) {
-            if (domainId.equals(role.getDomainId())) names.put(role.getId(), role.getRoleName());
+            if (domainId.equals(role.getDomainId())) names.put(role.getId(), DomainMemberPolicy.displayRoleName(role));
         }
         var links = steps.stream().map(step -> new WorkflowStepLink(step.roleId(), names.get(step.roleId()),
                 step.workflow().id(), step.stepNo(), step.workflow().version().toString(), step.scope())).toList();
