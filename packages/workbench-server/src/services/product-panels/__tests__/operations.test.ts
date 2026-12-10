@@ -1,7 +1,6 @@
 import { AGENT_EXECUTION_HEADER } from "@ontomato/contracts/agent-runtime-business-callbacks";
 import { z } from "zod";
 import { HttpError } from "../../../utils/errors";
-import { en } from "../../../i18n/locales/en";
 import * as serverOperations from "../server-operations";
 import { agentDefinitionOperations } from "../agent-definition-operations";
 import rawExamples from "../../../../../contracts/examples/platform-schedules.json";
@@ -80,7 +79,7 @@ import {
   dispatchHumanPanelOperation, inspectPanelOperationImpact, ownPanelSettings,
   prepareHumanPanelOperation, projectPanelOperationIntent, readPanelOperation, readPanelOperationDescriptor,
 } from "../operations";
-import { productCatalogServerOperations } from "../catalog-operations";
+
 import { panelOperationStore } from "../operation-store";
 import { readRegisteredProjectionOperations } from "./registered-operations-fixture";
 import { requireDirectPanelMember } from "../current";
@@ -1623,53 +1622,29 @@ it("lists every target name in batch confirmation questions instead of truncatin
 });
 
 it("names the specific application entry in deleteEntry confirmation prompts", async () => {
-  const deleteEntry = productCatalogServerOperations.find(op => op.handlerRef === "applications.deleteEntry")!;
+  const deleteEntry = (await import("../server-operations")).panelServerOperation("applications.deleteEntry");
   if (deleteEntry.effect !== "write" || deleteEntry.kind !== "action" || !deleteEntry.targetLabel) {
     throw new Error("Expected applications.deleteEntry write handler");
   }
-  const origBackend = mocks.backend.getMockImplementation()!;
-  mocks.backend.mockImplementation(async (name: string, url: string, opts: { headers: object }) => {
-    if (url.includes("/platform/applications/catalogue/app-1")) {
-      return {
-        text: JSON.stringify({
-          success: true,
-          data: {
-            id: "app-1",
-            source: "domain",
-            names: { en: "Orders App" },
-            descriptions: {},
-            icon: "apps",
-            allowStandalone: false,
-            canMaintain: true,
-            canEditEntries: true,
-            canCopy: true,
-            entryCount: 2,
-            updatedAt: "",
-            entry: { path: "/orders", home: "/orders/list" },
-            groups: [],
-            panelUses: [
-              { id: "entry-a", pageKey: "orders", panelId: "p1", path: "/orders/list", names: { en: "Order List" } },
-              { id: "entry-b", pageKey: "settings", panelId: "p2", path: "/orders/settings", names: { en: "Order Settings" } },
-            ],
-          },
-        }),
-      };
-    }
-    return origBackend(name, url, opts);
+  const request = vi.fn(async (_path: string, init: RequestInit, _as?: "initiator") => {
+    const { input } = JSON.parse(String(init.body));
+    const labels: Record<string, string> = { "entry-a": "Order List", "entry-b": "Order Settings" };
+    return Response.json({ success: true, data: { label: `Orders App / ${labels[input.entryId]}` } });
   });
-
-  const host = {
-    initiator: { owner, credentials },
-    executor: { owner, credentials },
-    locale: "en",
-    request: async () => new Response(),
-    requestWorkbench: async () => new Response(),
-  };
+  const host = { initiator: { owner, credentials }, executor: { owner, credentials }, locale: "en",
+    request, requestWorkbench: async () => new Response() };
   const labelA = await deleteEntry.targetLabel(host, { kind: "object", objectType: "platform:Application", primaryKey: "app-1" }, { entryId: "entry-a" });
   const labelB = await deleteEntry.targetLabel(host, { kind: "object", objectType: "platform:Application", primaryKey: "app-1" }, { entryId: "entry-b" });
   expect(labelA).toBe("Orders App / Order List");
   expect(labelB).toBe("Orders App / Order Settings");
   expect(labelA).not.toBe(labelB);
+  expect(request.mock.calls[0]).toEqual([
+    expect.stringContaining("/platform/applications/panel-operation/deleteEntry/label"),
+    expect.objectContaining({ body: JSON.stringify({
+      target: { kind: "object", objectType: "platform:Application", primaryKey: "app-1" }, input: { entryId: "entry-a" },
+    }) }),
+    "initiator",
+  ]);
 });
 
 it("rejects an agent-page action that supplies a declared secret", async () => {

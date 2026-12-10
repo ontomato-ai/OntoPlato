@@ -1,7 +1,7 @@
 import Ajv from "ajv";
 import { z } from "zod";
-import { runtimeIdSchema, runtimeJsonObjectSchema, runtimeTimestampSchema, type RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
-import { panelFormTargetSchema, panelObjectIdentitySchema, panelOperationUnavailableSchema } from "@ontomato/contracts/panel-manifest";
+import { runtimeIdSchema, runtimeJsonObjectSchema, runtimeTimestampSchema, type RuntimeJsonObject, type RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
+import { panelFormTargetSchema, panelObjectIdentitySchema, panelOperationUnavailableSchema, type PanelOperationCall } from "@ontomato/contracts/panel-manifest";
 import { DATA_QUERY_GATEWAY } from "@ontomato/contracts/panel-client-requests";
 import { panelOperationImpactSchema, type PanelOperationImpact, type PanelReadOperationResult } from "@ontomato/contracts/panel-operations";
 import { panelOwnerReceiptSchema, panelSecretDeliverySchema } from "@ontomato/contracts/panel-agent";
@@ -15,7 +15,7 @@ import { ownerEnvelopeSchema, ownerPost, ownerReadPost, ownerRecord, ownerWriteF
 import type { AffectedIdentity, BoundOperation, DeclaredOperation, OperationOwner } from "./owner-operation";
 import { readyPayload } from "./registered-data-read";
 import type {
-  PanelImpactInspector, PanelOperationAvailability, PanelOperationHost, PanelOperationInputForm, PanelOperationTarget,
+  PanelImpactInspector, PanelOperationAvailability, PanelOperationHost, PanelOperationInputForm, PanelOperationTarget, PanelOwnerImpact,
   PanelReadServerOperation, PanelRecordTarget, PanelServerOperation, SinglePanelOperationOutcome,
 } from "./server-operations";
 
@@ -118,7 +118,7 @@ function bodyFor(operation: BoundOperation, locale: string | undefined, target: 
   return { ...defaults, ...input, ...(targetField && { [targetField]: (target as PanelRecordTarget).primaryKey }) };
 }
 
-async function targetLabel(operation: BoundOperation, host: PanelOperationHost, target: PanelRecordTarget) {
+async function targetLabel(operation: BoundOperation, host: PanelOperationHost, target: PanelRecordTarget, input?: Record<string, unknown>) {
   if (operation.targetLabelCall) return operation.calls!.labels[operation.targetLabelCall](host, target);
   const record = operation.record!;
   if (record.method === "GET") {
@@ -132,8 +132,14 @@ async function targetLabel(operation: BoundOperation, host: PanelOperationHost, 
     }
     return z.object({ [record.labelField]: identity }).parse(body)[record.labelField];
   }
-  const data = await ownerRecord(host, target, record.path, record.failureCode,
-    operation.text(host.locale, record.failureKey), record.httpErrors);
+  const unavailable = operation.text(host.locale, record.failureKey);
+  const data = record.body === "call"
+    ? await ownerReadPost({ request: (path, init) => {
+        const headers = new Headers(init.headers);
+        headers.set("Accept-Language", host.locale ?? "en");
+        return host.request(path, { ...init, headers }, "initiator");
+      } }, record.path, { target, input: input ?? {} }, record.failureCode, unavailable, record.httpErrors)
+    : await ownerRecord(host, target, record.path, record.failureCode, unavailable, record.httpErrors);
   if (data == null && record.missing) throw new HttpError(404, operation.text(host.locale, record.missing.reasonKey), record.missing.code);
   const field = record.labelField ?? "label";
   const labelSchema = record.allowEmptyLabel ? z.string() : z.string().min(1);
@@ -177,7 +183,7 @@ function declaredImpact(operation: BoundOperation): PanelImpactInspector | undef
       const objects = await Promise.all(calls.flatMap(call => {
         if (call.target?.kind !== "object") return [];
         const { objectType, primaryKey } = call.target;
-        return [targetLabel(operation, host, call.target).then(label => ({ target: { objectType, primaryKey }, label }))];
+        return [targetLabel(operation, host, call.target, call.input).then(label => ({ target: { objectType, primaryKey }, label }))];
       }));
       let summaryKey = impact.summaryKey;
       let params: Record<string, unknown> = {};
@@ -301,7 +307,13 @@ export async function executeDeclaredWrite(operation: BoundOperation, host: Pane
           headers: { "Content-Type": "application/json", ...(request.intentHeader && { [request.intentHeader]: intentId! }) },
           body: JSON.stringify(body),
         });
-        const receipt = panelOwnerReceiptSchema.parse(await response.json());
+        const refusalUnreadable = request.failureKey && response.status >= 400 && response.status < 500;
+        const payload: unknown = refusalUnreadable ? await response.json().catch(() => undefined) : await response.json();
+        const parsed = panelOwnerReceiptSchema.safeParse(payload);
+        if (refusalUnreadable && !parsed.success)
+          return { outcome: { kind: "refusal", code: request.failureCode!, message: operation.text(host.locale, request.failureKey!) } };
+        if (!parsed.success) throw parsed.error;
+        const receipt = parsed.data;
         if (receipt.kind !== "success") return { outcome: receipt, ownerStatus: response.status };
         if (!response.ok) throw new HttpError(response.status, "An unsuccessful owner response carried a success receipt", "OWNER_UNAVAILABLE");
         ({ data, message } = receipt);
@@ -343,6 +355,12 @@ function fixedInputForm(operation: BoundOperation): PanelOperationInputForm {
   };
 }
 
+export interface SpecialWrite {
+  availability: PanelOperationAvailability;
+  inspect(host: PanelOperationHost, calls: readonly PanelOperationCall[]): Promise<PanelOwnerImpact>;
+  execute(host: PanelOperationHost, target: PanelRecordTarget, basis?: RuntimeJsonValue, option?: boolean): Promise<DeclaredWriteOutcome>;
+}
+
 export type SpecialRead = (host: PanelOperationHost, id: string, input: RuntimeJsonObject) => Promise<RuntimeJsonObject>;
 
 function fieldDescription(operation: BoundOperation, locale?: string): RuntimeJsonObject {
@@ -359,7 +377,7 @@ function fieldDescription(operation: BoundOperation, locale?: string): RuntimeJs
   return { ...shape, properties: Object.fromEntries(fields) };
 }
 
-export function declaredServerOperation(declaration: DeclaredOperation, owner: OperationOwner, specialReads: Record<string, SpecialRead>): PanelServerOperation {
+export function declaredServerOperation(declaration: DeclaredOperation, owner: OperationOwner, specialReads: Record<string, SpecialRead>, specialWrites: ReadonlyMap<string, SpecialWrite> = new Map()): PanelServerOperation {
   const operation: BoundOperation = { ...declaration, text: owner.text, calls: owner.calls };
   const inputValidator = objectValidator(operation.inputSchema);
   const inputSchema = operation.trimInput
@@ -369,13 +387,17 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
     kind: z.literal("object"), objectType: z.literal(operation.objectType),
     primaryKey: operation.fixedForm ? z.literal(operation.fixedForm.primaryKey) : identity,
   }).strict();
+  const special = operation.effect === "write" && operation.special
+    ? specialWrites.get(operation.special.implementation) : undefined;
+  if (operation.effect === "write" && operation.special && !special)
+    throw new Error(`Unknown special write implementation: ${operation.special.implementation}`);
   const base = {
     handlerRef: operation.id, labelKey: operation.labelKey, declared: operation,
     targetType: operation.objectType, secretFields: operation.secretFields, inputSchema,
     binding: operation.kind === "form.save" && operation.formBinding !== "operation"
       ? { kind: "PlatformObjectType" as const, id: operation.objectType }
       : { kind: "PlatformOperation" as const, id: operation.id },
-    availability: declaredAvailability(operation),
+    availability: special?.availability ?? declaredAvailability(operation),
     ...(operation.fields && { describeLocalInputSchema: (locale?: string) => fieldDescription(operation, locale) }),
   };
   if (operation.effect === "read") {
@@ -412,7 +434,12 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
   const writeInput = nativeInput ?? inputSchema;
   const resultSchema = objectValidator(operation.resultSchema);
   const execute = async (host: PanelOperationHost, target: PanelOperationTarget | null, input: Record<string, unknown>,
-    intentId: string, _basis?: unknown, option?: boolean) => {
+    intentId: string, basis?: RuntimeJsonValue, option?: boolean) => {
+    if (special) {
+      const outcome = await special.execute(host, target as PanelRecordTarget, basis, option);
+      if (outcome.kind === "success") resultSchema.parse(outcome.data);
+      return outcome;
+    }
     const prepared = await prepareWrites(operation, host, [{ target, input }]);
     return runWrite(host, target, input, intentId, option, prepared?.[0]);
   };
@@ -422,7 +449,7 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
       : operation.trimInput ? normalizeInput(input as RuntimeJsonObject, operation.trimInput) : input;
     return (await executeDeclaredWrite(operation, host, target, normalized, resultSchema, option, intentId, prepared)).outcome;
   };
-  const write = { ...base, inputSchema: writeInput, resultSchema, effect: "write" as const, inspectImpact: declaredImpact(operation), execute };
+  const write = { ...base, inputSchema: writeInput, resultSchema, effect: "write" as const, inspectImpact: special ? { handlerRef: `${operation.id}.inspect-impact`, inspect: special.inspect } : declaredImpact(operation), execute };
   if (operation.kind === "form.save") {
     const checkDraft = operation.formDraftCheck && objectValidator(operation.formDraftCheck);
     return {
@@ -446,7 +473,7 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
         () => ({ message: operation.text(undefined, operation.targetErrorKey!) }),
       ),
     } : { targetType: operation.objectType, targetSchema: selectedTarget }),
-    targetLabel: (host: PanelOperationHost, target: PanelRecordTarget) => targetLabel(operation, host, target),
+    targetLabel: (host: PanelOperationHost, target: PanelRecordTarget, input?: Record<string, unknown>) => targetLabel(operation, host, target, input),
     ...(operation.doneKey && { done: (host: PanelOperationHost, name: string) => operation.text(host.locale, operation.doneKey!, { name }) }),
   };
   if (!operation.batch) return { ...action, batch: false };

@@ -30,6 +30,7 @@ import { agentSessionServerOperations } from "./agent-session-panel";
 import { favoriteOperationOwner } from "../platform-home/favorite-operations";
 import { ontologyModelServerOperations } from "../ontology-model/model-operations";
 import { ownerOperationCatalog } from "./owner-operation-catalog";
+import { deletePublishedApplicationOperation } from "./application-delete-operation";
 import { declaredServerOperation } from "./declared-operation-executor";
 import { operationTextFor, type BoundOperation, type OperationOwner } from "./owner-operation";
 import { governanceCompositeReads } from "../governance/composite-operation-reads";
@@ -68,7 +69,7 @@ export interface PanelOperationHost {
   skillView?: AssistantSkillView;
   locale?: string;
   requestWorkbench(path: string, init: NonNullable<Parameters<typeof fetch>[1]>): Promise<Response>;
-  request(path: string, init: NonNullable<Parameters<typeof fetch>[1]>): Promise<Response>;
+  request(path: string, init: NonNullable<Parameters<typeof fetch>[1]>, as?: "initiator"): Promise<Response>;
 }
 
 /** A record an operation's availability is decided for, or null for an operation without a target. */
@@ -258,6 +259,8 @@ const operationOwners: OperationOwner[] = [
   feedbackExportOwner,
 ];
 
+const specialWrites = new Map([["deletePublishedApplication", deletePublishedApplicationOperation]]);
+
 const registrations: readonly PanelServerOperation[] = [
   ...agentDefinitionOperations,
   ...dataAdaptersServerOperations,
@@ -270,7 +273,7 @@ const registrations: readonly PanelServerOperation[] = [
   ...ontologyModelServerOperations,
   ...agentSessionServerOperations,
   ...productCatalogServerOperations,
-  ...operationOwners.flatMap(owner => owner.operations.map(operation => declaredServerOperation(operation, owner, governanceCompositeReads))),
+  ...operationOwners.flatMap(owner => owner.operations.map(operation => declaredServerOperation(operation, owner, governanceCompositeReads, specialWrites))),
   ...opsDiagnosisServerOperations,
   ...applicationBuilderServerOperations,
 ];

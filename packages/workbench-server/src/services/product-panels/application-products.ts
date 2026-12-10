@@ -4,7 +4,7 @@ import { isApplicationPanelUse, type ProductPanelUsedBy, type ProductProjectionU
 import { isBuiltinProductId } from "@ontomato/contracts/product-record-id";
 import { findCurrentProducts, type CurrentProductKind, type CurrentProductRow } from "../../infrastructure/product-current";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
-import { tForLocale } from "../../i18n";
+import { applicationOperationText } from "./application-operation-text";
 import { HttpError } from "../../utils/errors";
 import type { ProductOwner } from "../product-governance/service-authentication";
 import { usableCurrentIds } from "./access";
@@ -135,5 +135,5 @@ export async function deleteApplicationProducts(
 }
 
 function keptReason(refusal: HttpError, locale?: string) {
-  return refusal.status === 403 ? tForLocale(locale, "panels.productCatalog.application.productNotEditable") : refusal.message;
+  return refusal.status === 403 ? applicationOperationText(locale, "panels.productCatalog.application.productNotEditable") : refusal.message;
 }

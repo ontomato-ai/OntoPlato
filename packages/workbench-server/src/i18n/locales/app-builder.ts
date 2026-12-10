@@ -1,8 +1,6 @@
 import type { TranslationMessages } from "../index";
 
 export const appBuilderEn: TranslationMessages = {
-  "panels.appBuilder.deletePublished": ({ name } = {}) => `Deleting “${name}” takes the published application offline.`,
-  "panels.appBuilder.deletePublishedWithSource": ({ name } = {}) => `Deleting “${name}” takes the published application offline and deletes its source and conversations.`,
   "panels.appBuilder.createDraft": "New application",
   "panels.appBuilder.updateMeta": "Edit application info",
   "panels.appBuilder.deleteDraft": "Delete draft application",
@@ -19,8 +17,6 @@ export const appBuilderEn: TranslationMessages = {
   "panels.appBuilder.publish": "Publish",
   "panels.appBuilder.publishConfirmationSummary": ({ name, commit } = {}) =>
     `Publish “${name}” at commit ${commit}.`,
-  "panels.appBuilder.openingGranted": ({ objects } = {}) => `Shared with domain members: ${objects}.`,
-  "panels.appBuilder.openingPending": ({ objects } = {}) => `These items need an administrator’s approval: ${objects}.`,
   "panels.appBuilder.rollbackRelease": "Roll back release",
   "panels.appBuilder.rollbackImpact": ({ name, commit } = {}) =>
     `Switch the published application “${name}” to the release of ${commit}.`,
@@ -67,8 +63,6 @@ export const appBuilderEn: TranslationMessages = {
 };
 
 export const appBuilderZhCN: TranslationMessages = {
-  "panels.appBuilder.deletePublished": ({ name } = {}) => `删除「${name}」会将已发布应用下线。`,
-  "panels.appBuilder.deletePublishedWithSource": ({ name } = {}) => `删除「${name}」会将已发布应用下线，并删除其源和会话。`,
   "panels.appBuilder.createDraft": "新建应用",
   "panels.appBuilder.updateMeta": "编辑应用信息",
   "panels.appBuilder.deleteDraft": "删除未发布应用",
@@ -85,8 +79,6 @@ export const appBuilderZhCN: TranslationMessages = {
   "panels.appBuilder.publish": "发布",
   "panels.appBuilder.publishConfirmationSummary": ({ name, commit } = {}) =>
     `发布应用「${name}」，提交 ${commit}`,
-  "panels.appBuilder.openingGranted": ({ objects } = {}) => `本域成员已获使用权：${objects}。`,
-  "panels.appBuilder.openingPending": ({ objects } = {}) => `以下内容需要管理员确认授权：${objects}。`,
   "panels.appBuilder.rollbackRelease": "回滚发布版本",
   "panels.appBuilder.rollbackImpact": ({ name, commit } = {}) =>
     `将已发布应用「${name}」切换到提交 ${commit} 对应的发布版本。`,

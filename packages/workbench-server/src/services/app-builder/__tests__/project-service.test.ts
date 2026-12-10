@@ -53,7 +53,7 @@ vi.mock("../../assistant/service", () => ({ assistantService: { deleteWorkspaceS
 vi.mock("../../assistant/session-directory", () => ({ readOwnedSessionDirectoryRecord: vi.fn() }));
 
 
-type OpeningAccess = Awaited<ReturnType<ReturnType<typeof applicationCatalogueClient>["create"]>>;
+type OpeningAccess = Awaited<ReturnType<ReturnType<typeof applicationCatalogueClient>["publishSource"]>>;
 
 const owner = { domainId: "school", userId: "alice" };
 const other = { ...owner, userId: "bob" };

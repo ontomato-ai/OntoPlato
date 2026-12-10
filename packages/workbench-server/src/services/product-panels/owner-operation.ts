@@ -47,7 +47,7 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
     | { kind: "owner"; plan: string }
     | { kind: "conclusions"; read: string; missing: MissingOwnerObject };
   record?:
-    | (OwnerReadRequest & { method?: "POST"; labelField?: string; missing?: MissingOwnerObject; allowEmptyLabel?: boolean })
+    | (OwnerReadRequest & { method?: "POST"; body?: "call"; labelField?: string; missing?: MissingOwnerObject; allowEmptyLabel?: boolean })
     | { path: string; method: "GET"; labelField: string; errorSchema: RuntimeJsonObject };
   doneKey?: string;
   fields?: Record<string, { titleKey: string; descriptionKey?: string; format?: string }>;
