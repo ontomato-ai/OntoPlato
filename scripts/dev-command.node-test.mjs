@@ -82,7 +82,7 @@ test("development resource preparation fails before panel staging when the SDK c
     assert.throws(() => buildWorkbenchPanels(root), /Command failed/);
     const record = JSON.parse(readFileSync(join(app, "sdk-request.json"), "utf8"));
     assert.deepEqual(record.facts, { product: "fixture-edition", release: false });
-    assert.deepEqual(record.args, ["web/src/sdk-edition.ts", join(root, "dist/apps-sdk")]);
+    assert.deepEqual(record.args, [join(root, "dist/apps-sdk")]);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
