@@ -36,9 +36,19 @@ import { chatModelSelectionCheckRequestSchema, reasoningSelectionSchema } from "
 import { runtimeEmbeddingsRequestSchema } from "@ontomato/contracts/runtime-embeddings";
 import { litellmEntry } from "./model";
 import { SESSION_FILE_MAX_BYTES } from "@ontomato/contracts/session-file";
+import { USER_ATTACHMENT_MAX_BYTES, userAttachmentSchema } from "@ontomato/contracts/user-attachments";
 
-const maxSessionFileBase64Length = Math.ceil(SESSION_FILE_MAX_BYTES / 3) * 4;
+const base64Length = (bytes: number) => Math.ceil(bytes / 3) * 4;
+const maxSessionFileBase64Length = base64Length(SESSION_FILE_MAX_BYTES);
 const sessionFileUploadSchema = z.object({ bytes: z.string() }).strict();
+const maxUserAttachmentBase64Length = base64Length(USER_ATTACHMENT_MAX_BYTES);
+const userAttachmentUploadSchema = z.object({ name: z.string(), bytes: z.string() }).strict();
+/** The bytes of canonical base64 (no whitespace, exact padding), else null. */
+function canonicalBase64(encoded: string) {
+  if (encoded.length % 4 !== 0) return null;
+  const bytes = Buffer.from(encoded, "base64");
+  return bytes.toString("base64") === encoded ? bytes : null;
+}
 const domainIdParamSchema = z
   .string()
   .min(1)
@@ -144,14 +154,28 @@ export function createRuntimeHttp(runtime: AgentRuntime) {
     const { bytes: encoded } = sessionFileUploadSchema.parse(req.body);
     if (encoded.length > maxSessionFileBase64Length)
       throw new RuntimeError(413, "SESSION_FILE_TOO_LARGE", "The session file exceeds the size limit");
-    if (encoded.length === 0 || encoded.length % 4 !== 0)
-      throw new RuntimeError(400, "INVALID_SESSION_FILE", "Expected a nonempty canonical base64 file");
-    const bytes = Buffer.from(encoded, "base64");
-    if (bytes.toString("base64") !== encoded)
+    const bytes = canonicalBase64(encoded);
+    if (!bytes?.length)
       throw new RuntimeError(400, "INVALID_SESSION_FILE", "Expected a nonempty canonical base64 file");
     if (bytes.length > SESSION_FILE_MAX_BYTES)
       throw new RuntimeError(413, "SESSION_FILE_TOO_LARGE", "The session file exceeds the size limit");
     res.status(201).json(await runtime.stageFile(ctx.scope, sessionId, bytes));
+  }));
+  // Room for JSON syntax and a file name next to a full-size encoded file.
+  app.post("/v1/sessions/:sessionId/inputs", express.json({ limit: maxUserAttachmentBase64Length + 4096 }), route(async (req, res) => {
+    const ctx = scope(req), sessionId = runtimeIdSchema.parse(req.params.sessionId);
+    const { name, bytes: encoded } = userAttachmentUploadSchema.parse(req.body);
+    const tooLarge = () => new RuntimeError(413, "USER_ATTACHMENT_TOO_LARGE", "The file exceeds the size limit");
+    if (encoded.length > maxUserAttachmentBase64Length) throw tooLarge();
+    const bytes = canonicalBase64(encoded);
+    if (!bytes) throw new RuntimeError(400, "INVALID_USER_ATTACHMENT", "Expected a canonical base64 file");
+    if (bytes.length > USER_ATTACHMENT_MAX_BYTES) throw tooLarge();
+    res.status(201).json(await runtime.writeInput(ctx.scope, sessionId, name, bytes));
+  }));
+  app.get("/v1/sessions/:sessionId/inputs/content", route(async (req, res) => {
+    const ctx = scope(req), sessionId = runtimeIdSchema.parse(req.params.sessionId);
+    const file = await runtime.readInput(ctx.scope, sessionId, userAttachmentSchema.shape.path.parse(req.query.path));
+    res.type(file.mediaType).send(file.bytes);
   }));
   // Code execution may carry base64-encoded Action file inputs (up to 40MB raw total); keep 32mb global default for all other routes.
   app.post(
@@ -572,6 +596,9 @@ export function createRuntimeHttp(runtime: AgentRuntime) {
     const ctx = scope(req), headers = runtimeAdmissionHeadersSchema.parse(req.headers);
     const body = z.object({ channel: agentRunContextSchema, language: z.string().min(1), input: agentInputSchema, replyTo: runtimeIdSchema.optional(), selectedOption: z.number().int().nonnegative().optional(), credential: agentCredentialSchema.optional(), credentialFrom: runtimeIdSchema.optional(), context: z.record(z.unknown()).optional(), presentationBinding: presentationBindingSchema.optional() }).strict().parse(req.body);
     if (Boolean(body.credential) === Boolean(body.credentialFrom)) throw new RuntimeError(400,"INVALID_REQUEST","Provide exactly one initiating credential or source execution");
+    const attachments = body.input.role === "user" ? body.input.attachments : undefined;
+    if (attachments && body.replyTo) throw new RuntimeError(400,"INVALID_REQUEST","An answer to a question carries no attachments");
+    if (attachments) await runtime.assertInputs(ctx.scope, runtimeIdSchema.parse(req.params.sessionId), attachments);
     const entry = body.credentialFrom ? await runtime.channel.facts.task(ctx.scope.domainId,body.credentialFrom) : null;
     if(body.credentialFrom && !entry)throw new RuntimeError(404,"NOT_FOUND","Source execution not found");
     if(entry && entry.scope.hostId!==ctx.scope.hostId && !ctx.host.channelGateway)throw new RuntimeError(403,"FORBIDDEN","Cross-provider admission requires the channel gateway");
