@@ -97,7 +97,8 @@ export interface DirectPanelInstanceOptions extends Omit<PanelInstanceOptions, "
   expandPageComposer(entry: PageComposerRequest): unknown;
   /**
    * Opens one of the platform's addresses. When it cannot (not the platform's address, a page the reader may not open, a
-   * guard that stopped it), the host says why on the page and rejects with the same reason.
+   * guard that stopped it), the host says why on the page and rejects with the same reason; a refusal it has said itself
+   * comes as `PanelNavigationRefused`, which nobody need say again.
    */
   navigate(address: string): Promise<void>;
   /**
@@ -130,6 +131,14 @@ export class PanelMemberUnavailable extends Error {
   constructor(readonly status: 403 | 404, message: string) {
     super(message);
     this.name = "PanelMemberUnavailable";
+  }
+}
+
+/** An address the host refused to open after telling the reader why: whoever asked for it need not say it again. */
+export class PanelNavigationRefused extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "PanelNavigationRefused";
   }
 }
 
@@ -526,8 +535,11 @@ export function createDirectPanelInstance(direct: PanelManifest, options: Direct
     // The host has let the removed object go by now; a field chosen again since is the reader's next object.
     const address = instance.state.values.value[leaving.get(left)!];
     if (shown(left) !== null || typeof address !== "string" || !address) return answer;
-    options.navigate(address).catch((reason: unknown) =>
-      notify({ kind: "error", text: reason instanceof Error ? reason.message : String(reason) }));
+    options.navigate(address).catch((reason: unknown) => {
+      // A refusal the host has already told the reader about is not said twice.
+      if (reason instanceof PanelNavigationRefused) return;
+      notify({ kind: "error", text: reason instanceof Error ? reason.message : String(reason) });
+    });
     return answer;
   };
   const instance = createPanelInstance(direct, {

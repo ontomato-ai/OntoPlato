@@ -19,7 +19,7 @@ import {
   WORKFLOW,
 } from "@ontomato/contracts/platform-object-types";
 import { installWorkbenchI18n, workbenchI18n } from "@ontomato/workbench-ui/i18n";
-import { panelModuleFor, type DirectPanelMount } from "@ontomato/apps-sdk/direct";
+import { PanelNavigationRefused, panelModuleFor, type DirectPanelMount } from "@ontomato/apps-sdk/direct";
 import { codedPanelTarget } from "../../../../../../packages/platform-shell/src/panel-host";
 import { components as sdkComponents } from "../../../../../../packages/apps-sdk/src/catalogue";
 import { runPanelModule, useTemplateCompiler } from "../../../../../../packages/platform-web/src/panel-module";
@@ -1357,6 +1357,31 @@ describe("governance-role-detail built-in panel component", () => {
       .toHaveLength(1);
     expect(dispatchedCalls.filter((call) => call.operationId === "deleteBtn.delete")).toHaveLength(1);
     expect(mounted.instance.state.values.value.selected).toBeNull();
+  }, 20_000);
+
+  it("does not say again a catalog address the host refused and already said why", async () => {
+    ElMessage.closeAll();
+    const { element, navigateMock } = await mountRoleDetailPanel({
+      deleteAnswer: (intentId) => deleted(intentId, "role-custom"),
+    });
+    // As the platform host does for an address it has no page for: it says why, then refuses with the same reason.
+    navigateMock.mockImplementationOnce(async (address: string) => {
+      const reason = new PanelNavigationRefused(`无法打开 ${address}`);
+      ElMessage.error(reason.message);
+      throw reason;
+    });
+
+    await clickDetailDelete(element);
+
+    await vi.waitFor(() => {
+      expect(navigateMock).toHaveBeenCalledWith("/permissions/roles");
+      expect(document.body.textContent).toContain("已删除角色");
+    });
+    await flushPromises();
+    const refusals = [...document.querySelectorAll(".el-message--error")]
+      .filter((message) => message.textContent?.includes("无法打开 /permissions/roles"));
+    expect(refusals).toHaveLength(1);
+    expect(refusals[0]!.querySelector(".el-badge")).toBeNull();
   }, 20_000);
 
   it("leaves the deleted role when the batch item that removed it succeeded", async () => {
