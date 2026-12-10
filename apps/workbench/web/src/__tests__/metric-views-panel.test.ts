@@ -24,12 +24,12 @@ import { components } from "../../../../../packages/apps-sdk/src/catalogue";
 import { provideUnsavedChanges } from "@ontomato/platform-shell";
 import { useApplicationCatalog } from "../../../../../packages/platform-web/src/catalog";
 import PanelApplicationRoute from "../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue";
-import catalogSource from "../../../../../packages/ontology-manager/resources/builtin-panels/metric-views/panel.json";
-import catalogHtml from "../../../../../packages/ontology-manager/resources/builtin-panels/metric-views/panel.html?raw";
-import catalogModule from "../../../../../packages/ontology-manager/resources/builtin-panels/metric-views/panel.mjs?raw";
-import detailSource from "../../../../../packages/ontology-manager/resources/builtin-panels/metric-view-detail/panel.json";
-import detailHtml from "../../../../../packages/ontology-manager/resources/builtin-panels/metric-view-detail/panel.html?raw";
-import detailModule from "../../../../../packages/ontology-manager/resources/builtin-panels/metric-view-detail/panel.mjs?raw";
+import catalogSource from "../../../../../packages/builtin-panels/ontology/metric-views/panel.json";
+import catalogHtml from "../../../../../packages/builtin-panels/ontology/metric-views/panel.html?raw";
+import catalogModule from "../../../../../packages/builtin-panels/ontology/metric-views/panel.mjs?raw";
+import detailSource from "../../../../../packages/builtin-panels/ontology/metric-view-detail/panel.json";
+import detailHtml from "../../../../../packages/builtin-panels/ontology/metric-view-detail/panel.html?raw";
+import detailModule from "../../../../../packages/builtin-panels/ontology/metric-view-detail/panel.mjs?raw";
 import {
   installPlatform,
   leaveFrame,

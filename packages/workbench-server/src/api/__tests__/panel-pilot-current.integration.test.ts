@@ -5,6 +5,7 @@ import { agentObjectDecisions } from "../../__tests__/fixtures/agent-object-deci
 import { mockApplicationEntry } from "../../__tests__/fixtures/application-entry";
 import { vuePanelContent } from "../../__tests__/fixtures/vue-panel";
 import { randomUUID } from "node:crypto";
+import { builtinPanelDir } from "@ontomato/builtin-panels";
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -833,8 +834,8 @@ it("registers the packaged schedules panel at startup with the owner form and cr
   const { registerBuiltinProducts } = await import("../../services/product-panels/builtin-products");
   const bundle = await mkdtemp(path.join(os.tmpdir(), "schedules-panel-bundle-"));
   try {
-    const material = fileURLToPath(new URL("../../../../platform-schedules/resources/builtin-panels/schedules", import.meta.url));
-    const runDetail = fileURLToPath(new URL("../../../../platform-schedules/resources/builtin-panels/scheduled-task-run-detail", import.meta.url));
+    const material = builtinPanelDir("schedules");
+    const runDetail = builtinPanelDir("scheduled-task-run-detail");
     await symlink(material, path.join(bundle, "schedules"));
     await symlink(runDetail, path.join(bundle, "scheduled-task-run-detail"));
     await writeFile(path.join(bundle, "index.json"), JSON.stringify(["schedules", "scheduled-task-run-detail"]));
