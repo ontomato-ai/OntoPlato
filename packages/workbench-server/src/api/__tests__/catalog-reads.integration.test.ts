@@ -555,7 +555,7 @@ it("reuses the allocated copy draft ID and dispatches a copy-create application 
   expect(refreshed).toMatchObject({ values, save: { path: initial.save.path } });
 
   const args = { values: initial.values, submittedFields: ["/declaration/names"] };
-  const dispatched = await submitApplicationForm({ kind: "draft" }, args);
+  const dispatched = await submitApplicationForm(target, args);
   expect(dispatched).toMatchObject({ kind: "dispatched", outcome: { kind: "success", data: { id: draftId } } });
   expect(dispatched.outcome.message).toContain("Reports");
   expect(dispatched.outcome.message).toContain("Borrowed metric");
@@ -563,7 +563,7 @@ it("reuses the allocated copy draft ID and dispatches a copy-create application 
     path: `/java/platform/applications/${draftId}/panel-uses?create=true`, actor: viewer.token, body: initialCreateValues,
   });
   const writesAfterCreation = writes.length;
-  expect(await submitApplicationForm({ kind: "draft" }, args)).toMatchObject({ outcome: { kind: "refusal" } });
+  expect(await submitApplicationForm(target, args)).toMatchObject({ outcome: { kind: "refusal" } });
   expect(writes).toHaveLength(writesAfterCreation);
 });
 

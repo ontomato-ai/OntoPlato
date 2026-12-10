@@ -44,7 +44,6 @@ const RUN = "22222222-2222-4222-8222-222222222222";
 const APP_ID = "ontology";
 const CATALOG_PATH = "/ontology/panels";
 const DETAIL_PATH = "/ontology/panels/detail";
-const OPEN_EDIT_KEY_PREFIX = "ontomato:open-edit:builtin-product-ontology-panel-detail:";
 
 const catalogUse = panelUse(
   "use-ontology-panels",
@@ -823,7 +822,8 @@ describe("panels two-entry architecture (catalog + detail)", () => {
     expect(catalogSource.manifest.members.catalogue.config.showChevron).toBe(true);
     expect(catalogSource.manifest.members.catalogue.config.fallbackToFirst).toBe(false);
     expect(catalogSource.manifest.members.catalogue.config.pageSizes).toContain(100);
-    expect(catalogSource.manifest.state.creating).not.toHaveProperty("deepLink", true);
+    expect(catalogSource.manifest.state).not.toHaveProperty("creating");
+    expect(catalogSource.manifest.members).not.toHaveProperty("createForm");
     expect(detailSource.manifest.state.detailMode.deepLink).toBe(true);
     expect(detailSource.manifest.members.policyPicker).toMatchObject({
       component: "ReferencePicker", type: "platform:PermissionPolicy",
@@ -850,8 +850,8 @@ describe("panels two-entry architecture (catalog + detail)", () => {
     expect(Object.keys(detailSource.content.messages).sort()).toEqual(["ar", "de", "en", "fr", "it", "ja", "zh-CN", "zh-TW"]);
   });
 
-  it("renders full-width catalog, navigates to detail on row/unavailable click, and guards create dialog before jumping into detail edit mode", async () => {
-    const { mounted, display, observed, navigated, dispatched } = await mountPanelsApp({
+  it("renders full-width catalog without a manual create button and navigates to detail on row and unavailable clicks", async () => {
+    const { mounted, display, observed, navigated } = await mountPanelsApp({
       unavailableRows: () => [
         {
           primaryKey: "broken-panel",
@@ -863,16 +863,6 @@ describe("panels two-entry architecture (catalog + detail)", () => {
           tones: { reason: "danger" },
         },
       ],
-      dispatchIntent: (operationId) => {
-        if (operationId === "createForm.save") {
-          return {
-            kind: "success",
-            created: { objectType: PRODUCT_PANEL, primaryKey: "new-panel-1" },
-            data: { id: "new-panel-1" },
-          };
-        }
-        return { kind: "success", data: {} };
-      },
     });
 
     try {
@@ -897,88 +887,11 @@ describe("panels two-entry architecture (catalog + detail)", () => {
         "unavailable panel list visible",
       );
 
-      // 1. Open centered create dialog from header primary button.
-      const createBtn = mounted.element.querySelector<HTMLButtonElement>(".sdk-page-header-actions .el-button--primary");
-      expect(createBtn).toBeTruthy();
-      createBtn!.click();
+      // No manual create button or create dialog in catalog.
+      expect(mounted.element.querySelector(".sdk-page-header-actions .el-button--primary")).toBeNull();
+      expect(document.querySelector(".el-dialog .pd-create-body")).toBeNull();
 
-      await waitFor(() => Boolean(document.querySelector(".el-dialog .pd-create-body input")), "create dialog rendered");
-      expect(display.page.value?.address).not.toContain("creating");
-
-      // Only the basic fields, including the initial access choice, are shown — HTML / Module code editors stay in detail edit mode.
-      const dialogText = document.querySelector(".el-dialog .pd-create-body")?.textContent ?? "";
-      expect(dialogText).toContain("Name");
-      expect(dialogText).toContain("ID");
-      expect(dialogText).toContain("Description");
-      expect(dialogText).toContain("Initial access");
-      expect(dialogText).not.toContain("HTML");
-      expect(dialogText).not.toContain("Module");
-
-      // 2. Edit a field to make the dialog dirty, then click X -> unsaved guard asks before closing.
-      const nameInput = [...document.querySelectorAll<HTMLInputElement>(".el-dialog .pd-create-body input")].find(
-        (input) => input.value === "",
-      );
-      expect(nameInput).toBeTruthy();
-      nameInput!.value = "Unsaved Panel";
-      nameInput!.dispatchEvent(new Event("input", { bubbles: true }));
-      await waitFor(() => observed.context?.forms?.some((f) => f.member === "createForm" && f.dirty) === true, "createForm dirty");
-
-      const closeBtn = document.querySelector<HTMLButtonElement>(".el-dialog__headerbtn");
-      expect(closeBtn).toBeTruthy();
-      closeBtn!.click();
-      await clickMessageBoxButton("Cancel");
-      expect(document.querySelector(".el-dialog .pd-create-body")).not.toBeNull();
-      expect(nameInput!.value).toBe("Unsaved Panel");
-
-      // Click X again and discard -> closes dialog cleanly.
-      closeBtn!.click();
-      await clickMessageBoxButton("OK");
-      await waitFor(() => !document.querySelector(".el-dialog .pd-create-body"), "create dialog closed after discard");
-
-      // 3. Re-open create dialog, enter name, submit -> writes one-time sessionStorage key and navigates into detail edit mode.
-      createBtn!.click();
-      await waitFor(() => Boolean(document.querySelector(".el-dialog .pd-create-body input")), "create dialog reopened");
-      const freshNameInput = [...document.querySelectorAll<HTMLInputElement>(".el-dialog .pd-create-body input")].find(
-        (input) => input.value === "",
-      );
-      freshNameInput!.value = "Brand New Panel";
-      freshNameInput!.dispatchEvent(new Event("input", { bubbles: true }));
-
-      const submitBtn = document.querySelector<HTMLButtonElement>(".el-dialog .pd-create-body .el-button--primary");
-      expect(submitBtn).toBeTruthy();
-      await waitFor(() => !submitBtn!.disabled, "create submit button enabled");
-      submitBtn!.click();
-
-      await waitFor(() => dispatched.some((d) => d.operationId === "createForm.save"), "createForm saved");
-      await waitFor(
-        () => navigated.includes(`${DETAIL_PATH}?selected=new-panel-1`),
-        "navigated to new panel detail",
-      );
-
-      // Detail entry consumes one-time sessionStorage key and enters edit mode (with detailMode following the address).
-      await waitFor(
-        () =>
-          Boolean(mounted.element.querySelector(".pd-edit-mode"))
-          && observed.context?.state?.detailMode === "edit"
-          && observed.context?.state?.selected?.primaryKey === "new-panel-1",
-        "newly created panel opened directly in full-width edit mode",
-      );
-      expect(sessionStorage.getItem(`${OPEN_EDIT_KEY_PREFIX}new-panel-1`)).toBeNull();
-      await waitFor(
-        () => display.page.value?.address === `${DETAIL_PATH}?selected=new-panel-1&detailMode=edit`,
-        "detailMode synced to address",
-      );
-
-      // Clicking Back to panels returns to catalog.
-      const backBtn = mounted.element.querySelector<HTMLButtonElement>(".sdk-page-header-back");
-      expect(backBtn).toBeTruthy();
-      backBtn!.click();
-      await waitFor(
-        () => navigated.includes(CATALOG_PATH) && Boolean(mounted.element.querySelector(".pd-catalog")),
-        "returned to catalog",
-      );
-
-      // Clicking a normal catalog row opens detail in default view mode (since no sessionStorage key exists).
+      // Clicking a normal catalog row opens detail in default view mode.
       const panelARow = [...mounted.element.querySelectorAll("tr")].find((row) => row.textContent?.includes("Panel A"));
       expect(panelARow).toBeTruthy();
       panelARow!.dispatchEvent(new MouseEvent("click", { bubbles: true }));

@@ -369,7 +369,7 @@ it("refuses a platform panel whose entry names an opening sentence one of its la
   await expect(registerBuiltinProducts(bundle)).rejects.toThrow("prefillKey 'actions.newPrefill' is not in content.messages (zh-CN)");
 });
 
-it("registers the shipped ontology catalogues with addressable creation, previews and application forms", async () => {
+it("registers the shipped ontology catalogues, previews and application forms", async () => {
   const { registerBuiltinProducts } = await import("../../services/product-panels/builtin-products");
   const bundle = path.join(contentRoot, "ontology-catalogues");
   const catalogues = ["projections", "panels", "applications"];
@@ -445,7 +445,8 @@ it("registers the shipped ontology catalogues with addressable creation, preview
     expect(response.status).toBe(200);
     const { panel } = productPanelResponseSchema.parse(await response.json());
     expect(panel).toMatchObject({ visibility: "platform", ownerId: null, editable: false });
-    expect(panel.manifest.state.creating).toMatchObject({ type: { kind: "scalar", type: "boolean" }, deepLink: false });
+    expect(panel.manifest.state).not.toHaveProperty("creating");
+    expect(panel.manifest.members).not.toHaveProperty("createForm");
     definitions.set(catalogue, panel.manifest.members);
   }
   const projectionDetailResponse = await request("GET", "product-panels/builtin-product-ontology-projection-detail");

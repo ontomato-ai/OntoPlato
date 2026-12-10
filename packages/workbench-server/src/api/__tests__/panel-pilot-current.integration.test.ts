@@ -1454,7 +1454,6 @@ it("reads the metric and function catalogues, a definition and its forms with th
         source: selected(definition.id), read: "form",
         params: { values: { literal: { name: "Draft" } }, changedField: { literal: "/name" } },
       } } },
-      create: { componentId: "@ontomato/sdk:ObjectForm", data: { form: { source: { type }, read: "createForm", params: {} } } },
     });
     expect(await read("list", "rows")).toMatchObject({
       status: "ready", value: { rows: [{ primaryKey: definition.id, label: definition.name }], total: 1 },
@@ -1466,7 +1465,6 @@ it("reads the metric and function catalogues, a definition and its forms with th
     });
     expect(await read("missing", "record")).toEqual({ status: "error", message: "Definition not found" });
     expect(await read("definition", "form")).toMatchObject({ status: "ready", value: { values: { name: "Draft" }, errors: [] } });
-    expect(await read("create", "form")).toMatchObject({ status: "ready", value: { values: { name: "" } } });
   }
 });
 
