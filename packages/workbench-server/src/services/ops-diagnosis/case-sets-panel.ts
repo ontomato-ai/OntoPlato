@@ -20,6 +20,8 @@ import {
   IMPORT_AUTOTEST_CASE_SET,
 } from "@ontomato/contracts/platform-object-types";
 import { tForLocale } from "../../i18n";
+import type { OperationOwner } from "../product-panels/owner-operation";
+import { diagnosisOperationText } from "./operation-locales";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import {
   createEmptyCaseSet,
@@ -329,7 +331,7 @@ function buildCaseSetFormDescription(
   const fields: PanelFormField[] = [
     {
       path: "/name",
-      label: tForLocale(locale, "panels.ops.caseSets.fields.name"),
+      label: diagnosisOperationText(locale, "panels.ops.caseSets.fields.name"),
       required: true,
       readOnly: false,
       valueSchema: cachedZodToRuntimeJsonSchema(z.string().trim().min(1)),
@@ -394,7 +396,7 @@ function caseSetRecord(
       updatedAt: item.updatedAt,
     },
     fieldLabels: {
-      name: tForLocale(locale, "panels.ops.caseSets.fields.name"),
+      name: diagnosisOperationText(locale, "panels.ops.caseSets.fields.name"),
       caseCountText: tForLocale(locale, "panels.ops.caseSets.fields.caseCount"),
       createdAt: tForLocale(locale, "panels.ops.fields.createdAt"),
       updatedAt: tForLocale(locale, "panels.ops.fields.updatedAt"),
@@ -488,62 +490,37 @@ const deleteCaseSetImpact: PanelImpactInspector = {
   },
 };
 
-export const autotestCaseSetServerOperations = [
-  {
-    handlerRef: CREATE_AUTOTEST_CASE_SET,
-    labelKey: "panels.ops.caseSets.actions.create",
-    kind: "action",
-    binding: { kind: "PlatformOperation", id: CREATE_AUTOTEST_CASE_SET },
-    effect: "write",
-    batch: false,
-    targetType: AUTOTEST_CASE_SET,
-    targetSchema: z.null(),
-    inputSchema: createCaseSetInputSchema,
-    resultSchema: createCaseSetResultSchema,
-    describeLocalInputSchema(locale) {
-      return {
-        type: "object",
-        properties: {
-          name: {
-            type: "string",
-            minLength: 1,
-            title: tForLocale(locale, "panels.ops.caseSets.fields.name"),
-            description: tForLocale(locale, "panels.ops.caseSets.fields.nameHint"),
-          },
-        },
-        required: ["name"],
-        additionalProperties: false,
-      };
+const newCaseSet = { objectType: AUTOTEST_CASE_SET, from: "data.id" };
+
+export const caseSetOperationOwner: OperationOwner = {
+  operations: [{
+    id: CREATE_AUTOTEST_CASE_SET, objectType: AUTOTEST_CASE_SET, labelKey: "panels.ops.caseSets.actions.create",
+    kind: "action", effect: "write", batch: false, target: { source: "none" },
+    permission: workbenchManagement.opsCaseSetsCreate.id,
+    inputSchema: cachedZodToRuntimeJsonSchema(createCaseSetInputSchema, { effectStrategy: "input" }),
+    resultSchema: cachedZodToRuntimeJsonSchema(createCaseSetResultSchema, { effectStrategy: "input" }),
+    fields: { name: { titleKey: "panels.ops.caseSets.fields.name", descriptionKey: "panels.ops.caseSets.fields.nameHint" } },
+    call: { name: "createCaseSet", refusalCode: "CREATE_CASE_SET_REFUSED" },
+    result: {
+      objectTypes: [AUTOTEST_CASE_SET], objects: [newCaseSet], created: newCaseSet,
+      message: { key: "panels.ops.caseSets.done.created", params: { name: { from: "data.name" } } },
     },
-    async execute(host: PanelOperationHost, _target: null, input: Record<string, unknown>): Promise<SinglePanelOperationOutcome> {
-      const parsed = createCaseSetInputSchema.safeParse(input);
-      if (!parsed.success) {
-        return {
-          kind: "refusal",
-          code: "INVALID_AUTOTEST_CASE_SET",
-          message: tForLocale(host.locale, "panels.ops.caseSets.errors.nameRequired"),
-        };
-      }
-      try {
-        const { owner, credentials } = host.executor;
+  }],
+  text: diagnosisOperationText,
+  inputSchemas: { [CREATE_AUTOTEST_CASE_SET]: createCaseSetInputSchema },
+  calls: {
+    labels: {},
+    writes: {
+      async createCaseSet({ executor: { owner, credentials } }, _target, input) {
         await assertManagement(workbenchManagement.opsCaseSetsCreate, owner, credentials);
-        const { domainId } = owner;
-        const caseSet = createEmptyCaseSet(parsed.data.name, domainId);
-        return {
-          kind: "success",
-          message: tForLocale(host.locale, "panels.ops.caseSets.done.created", { name: caseSet.name }),
-          data: { id: caseSet.id, name: caseSet.name },
-          created: { objectType: AUTOTEST_CASE_SET, primaryKey: caseSet.id },
-          affected: {
-            objectTypes: [AUTOTEST_CASE_SET],
-            objects: [{ objectType: AUTOTEST_CASE_SET, primaryKey: caseSet.id }],
-          },
-        };
-      } catch (error) {
-        return refusalFromError(error, "CREATE_CASE_SET_REFUSED", tForLocale(host.locale, "panels.ops.caseSets.errors.saveFailed"));
-      }
+        const { id, name } = createEmptyCaseSet((input as z.infer<typeof createCaseSetInputSchema>).name, owner.domainId);
+        return { id, name };
+      },
     },
   },
+};
+
+export const autotestCaseSetServerOperations = [
   {
     handlerRef: IMPORT_AUTOTEST_CASE_SET,
     labelKey: "panels.ops.caseSets.actions.import",
@@ -562,8 +539,8 @@ export const autotestCaseSetServerOperations = [
           name: {
             type: "string",
             minLength: 1,
-            title: tForLocale(locale, "panels.ops.caseSets.fields.name"),
-            description: tForLocale(locale, "panels.ops.caseSets.fields.nameHint"),
+            title: diagnosisOperationText(locale, "panels.ops.caseSets.fields.name"),
+            description: diagnosisOperationText(locale, "panels.ops.caseSets.fields.nameHint"),
           },
           format: {
             type: "string",

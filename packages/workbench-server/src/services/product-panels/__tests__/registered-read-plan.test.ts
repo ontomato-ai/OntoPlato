@@ -1,3 +1,4 @@
+import { diagnosisOperationText } from "../../ops-diagnosis/operation-locales";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -2656,11 +2657,11 @@ it("describes registered ops evidence buttons from the read gate and local evide
     ] });
     const prepared = await prepareRegisteredDataReads(credentials, [...cases.map(() => opRequest), request]);
     const results = await runPreparedDataReads(credentials, prepared);
-    const noEvidence = { reason: tForLocale(credentials.locale, "panels.ops.errors.noEvidenceToDownload") };
-    const notKept = { reason: tForLocale(credentials.locale, "panels.ops.notKept") };
-    const alreadyKept = { reason: tForLocale(credentials.locale, "panels.ops.alreadyKept") };
-    const runBusy = { reason: tForLocale(credentials.locale, "panels.ops.errors.runBusy") };
-    const runNotFound = tForLocale(credentials.locale, "panels.ops.errors.runNotFound");
+    const noEvidence = { reason: diagnosisOperationText(credentials.locale, "panels.ops.errors.noEvidenceToDownload") };
+    const notKept = { reason: diagnosisOperationText(credentials.locale, "panels.ops.notKept") };
+    const alreadyKept = { reason: diagnosisOperationText(credentials.locale, "panels.ops.alreadyKept") };
+    const runBusy = { reason: diagnosisOperationText(credentials.locale, "panels.ops.errors.runBusy") };
+    const runNotFound = diagnosisOperationText(credentials.locale, "panels.ops.errors.runNotFound");
     expect(results).toMatchObject([
       { status: "ready", value: {
         keep: { handlerRef: KEEP_TURN_EVIDENCE }, unkeep: { unavailable: notKept }, download: { unavailable: noEvidence },
@@ -2760,7 +2761,7 @@ it("presents registered autotest list operations only for admitted rows, includi
     mocks.read.mockResolvedValueOnce({ viewer, results: batch });
     const [list, refused] = await withRunArtifactWrite("run-writing", () => runPreparedDataReads(credentials, prepared));
     const unavailable = (messageKey: string) => ({
-      available: false, unavailable: { reason: tForLocale(credentials.locale, messageKey) },
+      available: false, unavailable: { reason: diagnosisOperationText(credentials.locale, messageKey) },
     });
     const available = { available: true };
     const busy = unavailable("panels.ops.errors.runBusy");

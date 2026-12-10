@@ -512,6 +512,19 @@ describe("Observe and Autotest panel owner reads and operations", () => {
     await expect(adapter.record(turnKey)).rejects.toMatchObject({ status: 404 });
   });
 
+  it("surfaces a stored run-name read failure before presenting delete impact", async () => {
+    const primaryKey = "run-broken-meta";
+    const runDir = path.join(mocks.autotestDataDir, "runs", primaryKey);
+    fs.mkdirSync(runDir, { recursive: true });
+    fs.writeFileSync(path.join(runDir, "run.json"), "{", "utf8");
+    const host = makeHost();
+    const target = { kind: "object" as const, objectType: AUTOTEST_RUN, primaryKey };
+    const operation = objectWrite(DELETE_AUTOTEST_RUN);
+
+    await expect(operation.inspectImpact!.inspect(host, [{ target, input: {} }])).rejects.toBeInstanceOf(SyntaxError);
+    await expect(operation.execute(host, target, {}, "intent-broken-meta")).rejects.toBeInstanceOf(SyntaxError);
+  });
+
   it("reads AutotestRun results, enforces busy delete protection, and serves AutotestCaseArtifact files and ZIPs", async () => {
     const runId = "run-101";
     const runDir = path.join(mocks.autotestDataDir, "runs", runId);

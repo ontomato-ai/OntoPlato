@@ -38,6 +38,9 @@ import {
   UNKEEP_TURN_EVIDENCE,
 } from "@ontomato/contracts/platform-object-types";
 import { tForLocale } from "../../i18n";
+import { cachedZodToRuntimeJsonSchema } from "../../utils/zod-json-schema";
+import type { DeclaredOperation, OperationOwner } from "../product-panels/owner-operation";
+import { diagnosisOperationText } from "./operation-locales";
 import { parseTurnKey } from "../../logging/log-context";
 import { executeDslViaBackend, hasDslExecutionError } from "../data-query/dsl-executor";
 import { autotestConfig } from "../../platform/diagnosis/autotest/config";
@@ -94,26 +97,7 @@ import {
 import { requireDslQueryAccess } from "./panel-reads";
 import { autotestCaseSetServerOperations } from "./case-sets-panel";
 
-const emptyInputSchema = z.object({}).strict();
-const emptyResultSchema = z.object({}).strict();
-
-const turnTargetSchema = z.object({
-  kind: z.literal("object"),
-  objectType: z.literal(TURN_EVIDENCE),
-  primaryKey: z.string().min(1),
-}).strict();
-
-const autotestRunTargetSchema = z.object({
-  kind: z.literal("object"),
-  objectType: z.literal(AUTOTEST_RUN),
-  primaryKey: z.string().min(1),
-}).strict();
-
-const caseArtifactTargetSchema = z.object({
-  kind: z.literal("object"),
-  objectType: z.literal(AUTOTEST_CASE_ARTIFACT),
-  primaryKey: z.string().min(1),
-}).strict();
+const emptySchema = z.object({}).strict();
 
 const startAutotestRunTargetSchema = panelFormTargetSchema.options[1];
 const startAutotestRunSaveInputSchema = panelFormSaveInputSchema.omit({ revision: true }).strict();
@@ -162,12 +146,8 @@ async function verifyOwnedRun(operation: WorkbenchManagementOperation, host: Pan
   const { owner, credentials } = host.executor;
   await assertManagement(operation, owner, credentials);
   const { domainId } = owner;
-  let meta;
-  try {
-    meta = loadRunMeta(runId);
-  } catch {
-    throw new HttpError(400, "Invalid runId");
-  }
+  if (!isAutotestResultId(runId)) throw new HttpError(400, "Invalid runId");
+  const meta = loadRunMeta(runId);
   if (!meta || meta.domainId !== domainId) {
     throw new HttpError(404, "Test run not found");
   }
@@ -183,48 +163,36 @@ async function turnLabel(host: PanelOperationHost, target: PanelRecordTarget): P
 }
 
 async function runLabel(host: PanelOperationHost, target: PanelRecordTarget): Promise<string> {
-  try {
-    const meta = loadRunMeta(target.primaryKey);
-    if (meta && meta.domainId === host.initiator.owner.domainId) {
-      return meta.caseSetName || meta.runId;
-    }
-  } catch {
-    // Fall back to primaryKey when the ID cannot be resolved.
-  }
-  return target.primaryKey;
+  if (!isAutotestResultId(target.primaryKey)) return target.primaryKey;
+  const meta = loadRunMetaForDomain(target.primaryKey, host.initiator.owner.domainId);
+  return meta ? meta.caseSetName || meta.runId : target.primaryKey;
 }
 
-const deleteTurnImpact: PanelImpactInspector = {
-  handlerRef: `${DELETE_TURN_EVIDENCE}.inspect-impact`,
-  async inspect(host, calls) {
-    const target = calls[0]!.target as PanelRecordTarget;
-    await assertManagement(workbenchManagement.opsTurnEvidenceDelete, host.initiator.owner, host.initiator.credentials);
-    const label = await turnLabel(host, target);
-    return {
-      summary: tForLocale(host.locale, "panels.ops.confirmDeleteTurn", { id: label }),
-      objects: [{ target: { objectType: TURN_EVIDENCE, primaryKey: target.primaryKey }, label }],
-      total: 1,
-    };
-  },
+const inspectTurnDeletion: PanelImpactInspector["inspect"] = async (host, calls) => {
+  const target = calls[0]!.target as PanelRecordTarget;
+  await assertManagement(workbenchManagement.opsTurnEvidenceDelete, host.initiator.owner, host.initiator.credentials);
+  const label = await turnLabel(host, target);
+  return {
+    summary: diagnosisOperationText(host.locale, "panels.ops.confirmDeleteTurn", { id: label }),
+    objects: [{ target: { objectType: TURN_EVIDENCE, primaryKey: target.primaryKey }, label }],
+    total: 1,
+  };
 };
 
-const deleteAutotestRunImpact: PanelImpactInspector = {
-  handlerRef: `${DELETE_AUTOTEST_RUN}.inspect-impact`,
-  async inspect(host, calls) {
-    const target = calls[0]!.target as PanelRecordTarget;
-    await assertManagement(workbenchManagement.opsRunsDelete, host.initiator.owner, host.initiator.credentials);
-    const label = await runLabel(host, target);
-    return {
-      summary: tForLocale(host.locale, "panels.ops.confirmDeleteRun", { id: label }),
-      objects: [{ target: { objectType: AUTOTEST_RUN, primaryKey: target.primaryKey }, label }],
-      total: 1,
-    };
-  },
+const inspectRunDeletion: PanelImpactInspector["inspect"] = async (host, calls) => {
+  const target = calls[0]!.target as PanelRecordTarget;
+  await assertManagement(workbenchManagement.opsRunsDelete, host.initiator.owner, host.initiator.credentials);
+  const label = await runLabel(host, target);
+  return {
+    summary: diagnosisOperationText(host.locale, "panels.ops.confirmDeleteRun", { id: label }),
+    objects: [{ target: { objectType: AUTOTEST_RUN, primaryKey: target.primaryKey }, label }],
+    total: 1,
+  };
 };
 
 function retentionUnavailableReason(locale: string | undefined, currentlyKept: boolean, wantKept: boolean) {
   if (wantKept === currentlyKept) {
-    return { reason: tForLocale(locale, wantKept ? "panels.ops.alreadyKept" : "panels.ops.notKept") };
+    return { reason: diagnosisOperationText(locale, wantKept ? "panels.ops.alreadyKept" : "panels.ops.notKept") };
   }
 }
 
@@ -234,7 +202,7 @@ function visibleTurnManifest(domainId: string, turnKey: string) {
 }
 
 function downloadUnavailableReason(locale: string | undefined, hasEvidence: boolean) {
-  if (!hasEvidence) return { reason: tForLocale(locale, "panels.ops.errors.noEvidenceToDownload") };
+  if (!hasEvidence) return { reason: diagnosisOperationText(locale, "panels.ops.errors.noEvidenceToDownload") };
 }
 
 function caseArtifactHasEvidence(domainId: string, { runId, caseId }: ReturnType<typeof parseAutotestCaseArtifactKey>) {
@@ -263,7 +231,7 @@ function domainRun(target: PanelOperationAvailabilityTarget, domainId: string, l
   const id = target!.primaryKey;
   if (!isAutotestResultId(id)) throw new HttpError(400, "Invalid runId");
   const meta = loadRunMetaForDomain(id, domainId);
-  if (!meta) throw new HttpError(403, tForLocale(locale, "panels.ops.errors.runNotFound"));
+  if (!meta) throw new HttpError(403, diagnosisOperationText(locale, "panels.ops.errors.runNotFound"));
   return meta;
 }
 
@@ -318,7 +286,7 @@ const runStopAvailability: PanelOperationAvailability<string, boolean> = {
     );
   }),
   refuse: ({ facts: running, locale }) =>
-    running ? undefined : { reason: tForLocale(locale, "panels.ops.testRun.errors.notRunning") },
+    running ? undefined : { reason: diagnosisOperationText(locale, "panels.ops.testRun.errors.notRunning") },
 };
 
 /** A run still running or writing artifacts cannot be deleted. */
@@ -327,7 +295,7 @@ const runDeleteAvailability: PanelOperationAvailability<string, string> = {
   local: (targets, { owner, locale }) => targets.map(target => domainRun(target, owner.domainId, locale).status),
   row: row => row.fields.status as string,
   refuse: ({ facts: status, target, locale }) =>
-    isRunBusy(target!.primaryKey, status) ? { reason: tForLocale(locale, "panels.ops.errors.runBusy") } : undefined,
+    isRunBusy(target!.primaryKey, status) ? { reason: diagnosisOperationText(locale, "panels.ops.errors.runBusy") } : undefined,
 };
 
 /** A turn downloads only with evidence; one outside the reader's domain is not found. */
@@ -410,212 +378,6 @@ export const opsDiagnosisWriteOperations = [
     },
   },
   {
-    handlerRef: BUILD_TURN_EVIDENCE,
-    labelKey: "panels.ops.actions.buildTurn",
-    kind: "action",
-    binding: { kind: "PlatformOperation", id: BUILD_TURN_EVIDENCE },
-    effect: "write",
-    batch: false,
-    targetType: TURN_EVIDENCE,
-    targetSchema: z.null(),
-    inputSchema: buildTurnInputSchema,
-    resultSchema: buildTurnResultSchema,
-    describeLocalInputSchema(locale) {
-      return {
-        type: "object",
-        properties: {
-          turnKey: {
-            type: "string",
-            minLength: 1,
-            title: tForLocale(locale, "panels.ops.fields.turnKey"),
-            description: tForLocale(locale, "panels.ops.fields.turnKeyHint"),
-          },
-        },
-        required: ["turnKey"],
-        additionalProperties: false,
-      };
-    },
-    async execute(host: PanelOperationHost, _target: null, input: Record<string, unknown>): Promise<SinglePanelOperationOutcome> {
-      const { turnKey } = buildTurnInputSchema.parse(input);
-      const { owner, credentials } = host.executor;
-      try {
-        await assertManagement(workbenchManagement.opsTurnEvidenceBuild, owner, credentials);
-        const { domainId } = owner;
-        const turn = parseTurnKey(turnKey);
-        if (!turn) throw new HttpError(400, "Invalid turnKey");
-        const existing = loadManifest(turnKey);
-        if (existing && existing.domainId !== domainId) {
-          throw new HttpError(403, "Workspace access denied");
-        }
-        await assistantEvidenceReader().verifyDomain(turn.threadId, domainId);
-        await buildTurnWorkspace({
-          turnKey,
-          domainId,
-          userId: owner.userId,
-          token: credentials.token,
-          apiKey: credentials.apiKey,
-        });
-        return {
-          kind: "success",
-          message: tForLocale(host.locale, "panels.ops.done.turnBuilt", { id: turnKey }),
-          data: { turnKey },
-          created: { objectType: TURN_EVIDENCE, primaryKey: turnKey },
-          affected: {
-            objects: [{ objectType: TURN_EVIDENCE, primaryKey: turnKey }],
-            objectTypes: [TURN_EVIDENCE],
-          },
-        };
-      } catch (error) {
-        return refusalFromError(error, "TURN_BUILD_REFUSED", tForLocale(host.locale, "panels.ops.errors.buildTurnFailed"));
-      }
-    },
-  },
-  {
-    handlerRef: REFRESH_TURN_EVIDENCE,
-    labelKey: "panels.ops.actions.refreshTurn",
-    kind: "action",
-    binding: { kind: "PlatformOperation", id: REFRESH_TURN_EVIDENCE },
-    effect: "write",
-    batch: false,
-    targetType: TURN_EVIDENCE,
-    targetInput: "turn",
-    targetSchema: turnTargetSchema,
-    inputSchema: emptyInputSchema,
-    resultSchema: emptyResultSchema,
-    targetLabel: turnLabel,
-    done: (host, name) => tForLocale(host.locale, "panels.ops.done.turnRefreshed", { name }),
-    async execute(host: PanelOperationHost, target: PanelOperationTarget): Promise<SinglePanelOperationOutcome> {
-      if (target.kind !== "object") throw new Error("Refresh acts on a selected turn evidence workspace");
-      const { owner, credentials } = host.executor;
-      try {
-        const { domainId } = await verifyOwnedTurn(workbenchManagement.opsTurnEvidenceRefresh, host, target.primaryKey);
-        const turn = parseTurnKey(target.primaryKey)!;
-        await assistantEvidenceReader().verifyDomain(turn.threadId, domainId);
-        await buildTurnWorkspace({
-          turnKey: target.primaryKey,
-          domainId,
-          userId: owner.userId,
-          token: credentials.token,
-          apiKey: credentials.apiKey,
-        });
-        return {
-          kind: "success",
-          data: {},
-          affected: {
-            objects: [{ objectType: TURN_EVIDENCE, primaryKey: target.primaryKey }],
-            objectTypes: [TURN_EVIDENCE],
-          },
-        };
-      } catch (error) {
-        return refusalFromError(error, "TURN_REFRESH_REFUSED", tForLocale(host.locale, "panels.ops.errors.buildTurnFailed"));
-      }
-    },
-  },
-  {
-    handlerRef: KEEP_TURN_EVIDENCE,
-    labelKey: "panels.ops.actions.keep",
-    kind: "action",
-    binding: { kind: "PlatformOperation", id: KEEP_TURN_EVIDENCE },
-    effect: "write",
-    batch: false,
-    targetType: TURN_EVIDENCE,
-    targetInput: "turn",
-    targetSchema: turnTargetSchema,
-    inputSchema: emptyInputSchema,
-    resultSchema: emptyResultSchema,
-    targetLabel: turnLabel,
-    done: (host, name) => tForLocale(host.locale, "panels.ops.done.kept", { name }),
-    availability: turnRetentionAvailability(true),
-    async execute(host: PanelOperationHost, target: PanelOperationTarget): Promise<SinglePanelOperationOutcome> {
-      if (target.kind !== "object") throw new Error("Keep acts on a selected turn evidence workspace");
-      try {
-        await verifyOwnedTurn(workbenchManagement.opsTurnEvidenceRetention, host, target.primaryKey);
-        await setArtifactKept("turn-workspace", target.primaryKey, true);
-        return {
-          kind: "success",
-          data: {},
-          affected: {
-            objects: [{ objectType: TURN_EVIDENCE, primaryKey: target.primaryKey }],
-            objectTypes: [TURN_EVIDENCE],
-          },
-        };
-      } catch (error) {
-        return refusalFromError(error, "RETENTION_REFUSED", tForLocale(host.locale, "panels.ops.errors.retentionFailed"));
-      }
-    },
-  },
-  {
-    handlerRef: UNKEEP_TURN_EVIDENCE,
-    labelKey: "panels.ops.actions.unkeep",
-    kind: "action",
-    binding: { kind: "PlatformOperation", id: UNKEEP_TURN_EVIDENCE },
-    effect: "write",
-    batch: false,
-    targetType: TURN_EVIDENCE,
-    targetInput: "turn",
-    targetSchema: turnTargetSchema,
-    inputSchema: emptyInputSchema,
-    resultSchema: emptyResultSchema,
-    targetLabel: turnLabel,
-    done: (host, name) => tForLocale(host.locale, "panels.ops.done.unkept", { name }),
-    availability: turnRetentionAvailability(false),
-    async execute(host: PanelOperationHost, target: PanelOperationTarget): Promise<SinglePanelOperationOutcome> {
-      if (target.kind !== "object") throw new Error("Unkeep acts on a selected turn evidence workspace");
-      try {
-        await verifyOwnedTurn(workbenchManagement.opsTurnEvidenceRetention, host, target.primaryKey);
-        await setArtifactKept("turn-workspace", target.primaryKey, false);
-        return {
-          kind: "success",
-          data: {},
-          affected: {
-            objects: [{ objectType: TURN_EVIDENCE, primaryKey: target.primaryKey }],
-            objectTypes: [TURN_EVIDENCE],
-          },
-        };
-      } catch (error) {
-        return refusalFromError(error, "RETENTION_REFUSED", tForLocale(host.locale, "panels.ops.errors.retentionFailed"));
-      }
-    },
-  },
-  {
-    handlerRef: DELETE_TURN_EVIDENCE,
-    labelKey: "panels.ops.actions.deleteTurn",
-    kind: "action",
-    binding: { kind: "PlatformOperation", id: DELETE_TURN_EVIDENCE },
-    effect: "write",
-    batch: false,
-    targetType: TURN_EVIDENCE,
-    targetInput: "turn",
-    targetSchema: turnTargetSchema,
-    inputSchema: emptyInputSchema,
-    resultSchema: emptyResultSchema,
-    targetLabel: turnLabel,
-    done: (host, name) => tForLocale(host.locale, "panels.ops.done.turnDeleted", { name }),
-    inspectImpact: deleteTurnImpact,
-    async execute(host: PanelOperationHost, target: PanelOperationTarget): Promise<SinglePanelOperationOutcome> {
-      if (target.kind !== "object") throw new Error("Delete acts on a selected turn evidence workspace");
-      try {
-        await verifyOwnedTurn(workbenchManagement.opsTurnEvidenceDelete, host, target.primaryKey);
-        const deleted = deleteWorkspace(target.primaryKey);
-        if (!deleted) {
-          return { kind: "refusal", code: "NOT_FOUND", message: tForLocale(host.locale, "panels.ops.errors.turnNotFound") };
-        }
-        await clearArtifactRetentionBestEffort("turn-workspace", target.primaryKey);
-        return {
-          kind: "success",
-          data: {},
-          affected: {
-            objects: [{ objectType: TURN_EVIDENCE, primaryKey: target.primaryKey }],
-            objectTypes: [TURN_EVIDENCE],
-            removed: [{ objectType: TURN_EVIDENCE, primaryKey: target.primaryKey }],
-          },
-        };
-      } catch (error) {
-        return refusalFromError(error, "TURN_DELETE_REFUSED", tForLocale(host.locale, "panels.ops.errors.deleteFailed"));
-      }
-    },
-  },
-  {
     handlerRef: START_AUTOTEST_RUN,
     labelKey: "panels.ops.testRun.actions.start",
     kind: "form.save",
@@ -682,151 +444,6 @@ export const opsDiagnosisWriteOperations = [
         };
       } catch (error) {
         return refusalFromError(error, "START_RUN_REFUSED", tForLocale(host.locale, "panels.ops.testRun.errors.startFailed"));
-      }
-    },
-  },
-  {
-    handlerRef: STOP_AUTOTEST_RUN,
-    labelKey: "panels.ops.testRun.actions.stop",
-    kind: "action",
-    binding: { kind: "PlatformOperation", id: STOP_AUTOTEST_RUN },
-    effect: "write",
-    batch: false,
-    targetType: AUTOTEST_RUN,
-    targetInput: "run",
-    targetSchema: autotestRunTargetSchema,
-    inputSchema: emptyInputSchema,
-    resultSchema: autotestRunActionResultSchema,
-    targetLabel: runLabel,
-    done: (host, name) => tForLocale(host.locale, "panels.ops.testRun.done.stopped", { name }),
-    availability: runStopAvailability,
-    async execute(host: PanelOperationHost, target: PanelOperationTarget): Promise<SinglePanelOperationOutcome> {
-      if (target.kind !== "object") throw new Error("Stop acts on an active test run");
-      try {
-        await verifyOwnedRun(workbenchManagement.opsRunsStop, host, target.primaryKey);
-        const meta = stopRun(target.primaryKey);
-        return {
-          kind: "success",
-          data: { runId: meta.runId, status: meta.status },
-          affected: {
-            objects: [{ objectType: AUTOTEST_RUN, primaryKey: target.primaryKey }],
-            objectTypes: [AUTOTEST_RUN],
-          },
-        };
-      } catch (error) {
-        return refusalFromError(error, "STOP_RUN_REFUSED", tForLocale(host.locale, "panels.ops.testRun.errors.stopFailed"));
-      }
-    },
-  },
-  {
-    handlerRef: KEEP_AUTOTEST_RUN,
-    labelKey: "panels.ops.actions.keep",
-    kind: "action",
-    binding: { kind: "PlatformOperation", id: KEEP_AUTOTEST_RUN },
-    effect: "write",
-    batch: false,
-    targetType: AUTOTEST_RUN,
-    targetInput: "run",
-    targetSchema: autotestRunTargetSchema,
-    inputSchema: emptyInputSchema,
-    resultSchema: emptyResultSchema,
-    targetLabel: runLabel,
-    done: (host, name) => tForLocale(host.locale, "panels.ops.done.kept", { name }),
-    availability: runRetentionAvailability(true),
-    async execute(host: PanelOperationHost, target: PanelOperationTarget): Promise<SinglePanelOperationOutcome> {
-      if (target.kind !== "object") throw new Error("Keep acts on a selected test run");
-      try {
-        await verifyOwnedRun(workbenchManagement.opsRunsRetention, host, target.primaryKey);
-        await setArtifactKept("autotest-run", target.primaryKey, true);
-        return {
-          kind: "success",
-          data: {},
-          affected: {
-            objects: [{ objectType: AUTOTEST_RUN, primaryKey: target.primaryKey }],
-            objectTypes: [AUTOTEST_RUN],
-          },
-        };
-      } catch (error) {
-        return refusalFromError(error, "RETENTION_REFUSED", tForLocale(host.locale, "panels.ops.errors.retentionFailed"));
-      }
-    },
-  },
-  {
-    handlerRef: UNKEEP_AUTOTEST_RUN,
-    labelKey: "panels.ops.actions.unkeep",
-    kind: "action",
-    binding: { kind: "PlatformOperation", id: UNKEEP_AUTOTEST_RUN },
-    effect: "write",
-    batch: false,
-    targetType: AUTOTEST_RUN,
-    targetInput: "run",
-    targetSchema: autotestRunTargetSchema,
-    inputSchema: emptyInputSchema,
-    resultSchema: emptyResultSchema,
-    targetLabel: runLabel,
-    done: (host, name) => tForLocale(host.locale, "panels.ops.done.unkept", { name }),
-    availability: runRetentionAvailability(false),
-    async execute(host: PanelOperationHost, target: PanelOperationTarget): Promise<SinglePanelOperationOutcome> {
-      if (target.kind !== "object") throw new Error("Unkeep acts on a selected test run");
-      try {
-        await verifyOwnedRun(workbenchManagement.opsRunsRetention, host, target.primaryKey);
-        await setArtifactKept("autotest-run", target.primaryKey, false);
-        return {
-          kind: "success",
-          data: {},
-          affected: {
-            objects: [{ objectType: AUTOTEST_RUN, primaryKey: target.primaryKey }],
-            objectTypes: [AUTOTEST_RUN],
-          },
-        };
-      } catch (error) {
-        return refusalFromError(error, "RETENTION_REFUSED", tForLocale(host.locale, "panels.ops.errors.retentionFailed"));
-      }
-    },
-  },
-  {
-    handlerRef: DELETE_AUTOTEST_RUN,
-    labelKey: "panels.ops.actions.deleteRun",
-    kind: "action",
-    binding: { kind: "PlatformOperation", id: DELETE_AUTOTEST_RUN },
-    effect: "write",
-    batch: false,
-    targetType: AUTOTEST_RUN,
-    targetInput: "run",
-    targetSchema: autotestRunTargetSchema,
-    inputSchema: emptyInputSchema,
-    resultSchema: emptyResultSchema,
-    targetLabel: runLabel,
-    done: (host, name) => tForLocale(host.locale, "panels.ops.done.runDeleted", { name }),
-    inspectImpact: deleteAutotestRunImpact,
-    availability: runDeleteAvailability,
-    async execute(host: PanelOperationHost, target: PanelOperationTarget): Promise<SinglePanelOperationOutcome> {
-      if (target.kind !== "object") throw new Error("Delete acts on a selected test run");
-      try {
-        const { status } = await verifyOwnedRun(workbenchManagement.opsRunsDelete, host, target.primaryKey);
-        if (isRunBusy(target.primaryKey, status)) {
-          return {
-            kind: "refusal",
-            code: "RUN_BUSY",
-            message: tForLocale(host.locale, "panels.ops.errors.runBusy"),
-          };
-        }
-        const deleted = deleteRun(target.primaryKey);
-        if (!deleted) {
-          return { kind: "refusal", code: "NOT_FOUND", message: tForLocale(host.locale, "panels.ops.errors.runNotFound") };
-        }
-        await clearArtifactRetentionBestEffort("autotest-run", target.primaryKey);
-        return {
-          kind: "success",
-          data: {},
-          affected: {
-            objects: [{ objectType: AUTOTEST_RUN, primaryKey: target.primaryKey }],
-            objectTypes: [AUTOTEST_RUN],
-            removed: [{ objectType: AUTOTEST_RUN, primaryKey: target.primaryKey }],
-          },
-        };
-      } catch (error) {
-        return refusalFromError(error, "RUN_DELETE_REFUSED", tForLocale(host.locale, "panels.ops.errors.deleteFailed"));
       }
     },
   },
@@ -956,93 +573,228 @@ function toSafeRuntimeJsonValue(value: unknown): RuntimeJsonValue {
   }
 }
 
+const downloadTurn: PanelReadServerOperation["execute"] = async (host, call) => {
+  const { primaryKey } = call.target as PanelRecordTarget;
+  await verifyOwnedTurn(workbenchManagement.opsTurnEvidenceRead, host, primaryKey);
+  const buffer = createWorkspaceZip(primaryKey);
+  if (!buffer) {
+    throw new HttpError(409, diagnosisOperationText(host.locale, "panels.ops.errors.noEvidenceToDownload"), "NO_EVIDENCE");
+  }
+  return {
+    kind: "file",
+    bytes: new Uint8Array(buffer),
+    mime: "application/zip",
+    suggestedName: `${sanitizeDownloadBase(primaryKey, "turn-evidence")}.zip`,
+  };
+};
+
+const downloadRun: PanelReadServerOperation["execute"] = async (host, call) => {
+  const { primaryKey } = call.target as PanelRecordTarget;
+  await verifyOwnedRun(workbenchManagement.opsRunsRead, host, primaryKey);
+  const runDir = path.join(autotestConfig.dataDir, "runs", primaryKey);
+  if (!fs.existsSync(runDir)) {
+    throw new HttpError(404, "Artifacts not found");
+  }
+  const zip = new AdmZip();
+  addDirToZip(zip, runDir, primaryKey);
+  return {
+    kind: "file",
+    bytes: new Uint8Array(zip.toBuffer()),
+    mime: "application/zip",
+    suggestedName: `${sanitizeDownloadBase(primaryKey, "autotest-run")}.zip`,
+  };
+};
+
+const downloadCaseArtifact: PanelReadServerOperation["execute"] = async (host, call) => {
+  const { primaryKey } = call.target as PanelRecordTarget;
+  const { runId, caseId } = parseAutotestCaseArtifactKey(primaryKey);
+  await verifyOwnedRun(workbenchManagement.opsRunsRead, host, runId);
+  const artifactDir = resolveCaseArtifactDir(autotestConfig.dataDir, runId, caseId);
+  if (!artifactDir) throw new HttpError(404, "Case artifacts not found");
+  const zip = new AdmZip();
+  addDirToZip(zip, artifactDir, caseId);
+  return {
+    kind: "file",
+    bytes: new Uint8Array(zip.toBuffer()),
+    mime: "application/zip",
+    suggestedName: `${sanitizeDownloadBase(`${runId}_${caseId}`, "case-artifacts")}.zip`,
+  };
+};
+
+async function collectTurn(host: PanelOperationHost, _target: PanelRecordTarget, input: Record<string, unknown>) {
+  const { turnKey } = input as z.infer<typeof buildTurnInputSchema>;
+  const { owner, credentials } = host.executor;
+  await assertManagement(workbenchManagement.opsTurnEvidenceBuild, owner, credentials);
+  const { domainId, userId } = owner;
+  const turn = parseTurnKey(turnKey);
+  if (!turn) throw new HttpError(400, "Invalid turnKey");
+  const existing = loadManifest(turnKey);
+  if (existing && existing.domainId !== domainId) throw new HttpError(403, "Workspace access denied");
+  await assistantEvidenceReader().verifyDomain(turn.threadId, domainId);
+  await buildTurnWorkspace({ turnKey, domainId, userId, token: credentials.token, apiKey: credentials.apiKey });
+  return { turnKey };
+}
+
+async function refreshTurn(host: PanelOperationHost, { primaryKey: turnKey }: PanelRecordTarget) {
+  const { owner, credentials } = host.executor;
+  const { domainId } = await verifyOwnedTurn(workbenchManagement.opsTurnEvidenceRefresh, host, turnKey);
+  await assistantEvidenceReader().verifyDomain(parseTurnKey(turnKey)!.threadId, domainId);
+  await buildTurnWorkspace({ turnKey, domainId, userId: owner.userId, token: credentials.token, apiKey: credentials.apiKey });
+}
+
+function setTurnRetention(kept: boolean) {
+  return async (host: PanelOperationHost, { primaryKey }: PanelRecordTarget) => {
+    await verifyOwnedTurn(workbenchManagement.opsTurnEvidenceRetention, host, primaryKey);
+    await setArtifactKept("turn-workspace", primaryKey, kept);
+  };
+}
+
+async function removeTurn(host: PanelOperationHost, { primaryKey }: PanelRecordTarget) {
+  await verifyOwnedTurn(workbenchManagement.opsTurnEvidenceDelete, host, primaryKey);
+  if (!deleteWorkspace(primaryKey)) {
+    throw new HttpError(404, diagnosisOperationText(host.locale, "panels.ops.errors.turnNotFound"), "NOT_FOUND");
+  }
+  await clearArtifactRetentionBestEffort("turn-workspace", primaryKey);
+}
+
+async function stopAutotest(host: PanelOperationHost, { primaryKey }: PanelRecordTarget) {
+  await verifyOwnedRun(workbenchManagement.opsRunsStop, host, primaryKey);
+  const { runId, status } = stopRun(primaryKey);
+  return { runId, status };
+}
+
+function setRunRetention(kept: boolean) {
+  return async (host: PanelOperationHost, { primaryKey }: PanelRecordTarget) => {
+    await verifyOwnedRun(workbenchManagement.opsRunsRetention, host, primaryKey);
+    await setArtifactKept("autotest-run", primaryKey, kept);
+  };
+}
+
+async function removeRun(host: PanelOperationHost, { primaryKey }: PanelRecordTarget) {
+  const { status } = await verifyOwnedRun(workbenchManagement.opsRunsDelete, host, primaryKey);
+  if (isRunBusy(primaryKey, status)) {
+    throw new HttpError(409, diagnosisOperationText(host.locale, "panels.ops.errors.runBusy"), "RUN_BUSY");
+  }
+  if (!deleteRun(primaryKey)) {
+    throw new HttpError(404, diagnosisOperationText(host.locale, "panels.ops.errors.runNotFound"), "NOT_FOUND");
+  }
+  await clearArtifactRetentionBestEffort("autotest-run", primaryKey);
+}
+
+const empty = cachedZodToRuntimeJsonSchema(emptySchema, { effectStrategy: "input" });
+const zipResult = cachedZodToRuntimeJsonSchema(panelDownloadReceiptSchema, { effectStrategy: "input" });
+const action = { kind: "action", batch: false, inputSchema: empty } as const;
+const write = { ...action, effect: "write", resultSchema: empty } as const;
+const download = { ...action, effect: "read", resultSchema: zipResult } as const;
+const selected = { from: "target" };
+const collected = { from: "data.turnKey", objectType: TURN_EVIDENCE };
+const turn = { objectType: TURN_EVIDENCE, target: { source: "input", input: "turn" } } as const;
+const run = { objectType: AUTOTEST_RUN, target: { source: "input", input: "run" } } as const;
+const turnRefresh = { objectTypes: [TURN_EVIDENCE], objects: [selected] };
+const runRefresh = { objectTypes: [AUTOTEST_RUN], objects: [selected] };
+const turnWrite = { ...write, ...turn, targetLabelCall: "turnLabel", result: turnRefresh };
+const runWrite = { ...write, ...run, targetLabelCall: "runLabel", result: runRefresh };
+
+const artifactOperations = [
+  {
+    ...write, id: BUILD_TURN_EVIDENCE, objectType: TURN_EVIDENCE, target: { source: "none" },
+    labelKey: "panels.ops.actions.buildTurn", permission: workbenchManagement.opsTurnEvidenceBuild.id,
+    inputSchema: cachedZodToRuntimeJsonSchema(buildTurnInputSchema, { effectStrategy: "input" }),
+    resultSchema: cachedZodToRuntimeJsonSchema(buildTurnResultSchema, { effectStrategy: "input" }),
+    fields: { turnKey: { titleKey: "panels.ops.fields.turnKey", descriptionKey: "panels.ops.fields.turnKeyHint" } },
+    call: { name: "collectTurn", refusalCode: "TURN_BUILD_REFUSED" },
+    result: {
+      objectTypes: [TURN_EVIDENCE], objects: [collected], created: collected,
+      message: { key: "panels.ops.done.turnBuilt", params: { id: { from: "data.turnKey" } } },
+    },
+  },
+  {
+    ...turnWrite, id: REFRESH_TURN_EVIDENCE, labelKey: "panels.ops.actions.refreshTurn",
+    permission: workbenchManagement.opsTurnEvidenceRefresh.id, doneKey: "panels.ops.done.turnRefreshed",
+    call: { name: "refreshTurn", refusalCode: "TURN_REFRESH_REFUSED" }, result: { ...turnRefresh, value: {} },
+  },
+  {
+    ...turnWrite, id: KEEP_TURN_EVIDENCE, labelKey: "panels.ops.actions.keep",
+    permission: workbenchManagement.opsTurnEvidenceRetention.id, doneKey: "panels.ops.done.kept",
+    call: { name: "keepTurn", refusalCode: "RETENTION_REFUSED" },
+    availability: { kind: "owner", plan: "keepTurn" }, result: { ...turnRefresh, value: {} },
+  },
+  {
+    ...turnWrite, id: UNKEEP_TURN_EVIDENCE, labelKey: "panels.ops.actions.unkeep",
+    permission: workbenchManagement.opsTurnEvidenceRetention.id, doneKey: "panels.ops.done.unkept",
+    call: { name: "unkeepTurn", refusalCode: "RETENTION_REFUSED" },
+    availability: { kind: "owner", plan: "unkeepTurn" }, result: { ...turnRefresh, value: {} },
+  },
+  {
+    ...turnWrite, id: DELETE_TURN_EVIDENCE, labelKey: "panels.ops.actions.deleteTurn",
+    permission: workbenchManagement.opsTurnEvidenceDelete.id, doneKey: "panels.ops.done.turnDeleted",
+    impact: { call: "removeTurn" }, call: { name: "removeTurn", refusalCode: "TURN_DELETE_REFUSED" },
+    result: { ...turnRefresh, value: {}, removed: [selected] },
+  },
+  {
+    ...runWrite, id: STOP_AUTOTEST_RUN, labelKey: "panels.ops.testRun.actions.stop",
+    permission: workbenchManagement.opsRunsStop.id, doneKey: "panels.ops.testRun.done.stopped",
+    resultSchema: cachedZodToRuntimeJsonSchema(autotestRunActionResultSchema, { effectStrategy: "input" }),
+    call: { name: "stopAutotest", refusalCode: "STOP_RUN_REFUSED" }, availability: { kind: "owner", plan: "stopRun" },
+  },
+  {
+    ...runWrite, id: KEEP_AUTOTEST_RUN, labelKey: "panels.ops.actions.keep",
+    permission: workbenchManagement.opsRunsRetention.id, doneKey: "panels.ops.done.kept",
+    call: { name: "keepRun", refusalCode: "RETENTION_REFUSED" },
+    availability: { kind: "owner", plan: "keepRun" }, result: { ...runRefresh, value: {} },
+  },
+  {
+    ...runWrite, id: UNKEEP_AUTOTEST_RUN, labelKey: "panels.ops.actions.unkeep",
+    permission: workbenchManagement.opsRunsRetention.id, doneKey: "panels.ops.done.unkept",
+    call: { name: "unkeepRun", refusalCode: "RETENTION_REFUSED" },
+    availability: { kind: "owner", plan: "unkeepRun" }, result: { ...runRefresh, value: {} },
+  },
+  {
+    ...runWrite, id: DELETE_AUTOTEST_RUN, labelKey: "panels.ops.actions.deleteRun",
+    permission: workbenchManagement.opsRunsDelete.id, doneKey: "panels.ops.done.runDeleted",
+    call: { name: "removeRun", refusalCode: "RUN_DELETE_REFUSED" }, impact: { call: "removeRun" },
+    availability: { kind: "owner", plan: "removeRun" }, result: { ...runRefresh, value: {}, removed: [selected] },
+  },
+  {
+    ...download, ...turn, id: DOWNLOAD_TURN_EVIDENCE, labelKey: "panels.ops.actions.download",
+    permission: workbenchManagement.opsTurnEvidenceRead.id, call: { name: "downloadTurn" },
+    availability: { kind: "owner", plan: "downloadTurn" },
+  },
+  {
+    ...download, ...run, id: DOWNLOAD_AUTOTEST_RUN, labelKey: "panels.ops.actions.downloadResults",
+    permission: workbenchManagement.opsRunsRead.id, call: { name: "downloadRun" },
+  },
+  {
+    ...download, id: DOWNLOAD_AUTOTEST_CASE_ARTIFACT, objectType: AUTOTEST_CASE_ARTIFACT,
+    labelKey: "panels.ops.actions.download", target: { source: "input", input: "caseArtifact" },
+    permission: workbenchManagement.opsRunsRead.id, call: { name: "downloadCaseArtifact" },
+    availability: { kind: "owner", plan: "downloadCaseArtifact" },
+  },
+] satisfies readonly DeclaredOperation[];
+
+export const diagnosisArtifactOperationOwner: OperationOwner = {
+  operations: artifactOperations,
+  text: diagnosisOperationText,
+  inputSchemas: { [BUILD_TURN_EVIDENCE]: buildTurnInputSchema },
+  calls: {
+    reads: { downloadTurn, downloadRun, downloadCaseArtifact },
+    writes: {
+      collectTurn, refreshTurn, removeTurn, stopAutotest, removeRun,
+      keepTurn: setTurnRetention(true), unkeepTurn: setTurnRetention(false),
+      keepRun: setRunRetention(true), unkeepRun: setRunRetention(false),
+    },
+    labels: { turnLabel, runLabel },
+    impacts: { removeTurn: inspectTurnDeletion, removeRun: inspectRunDeletion },
+    availability: {
+      keepTurn: turnRetentionAvailability(true), unkeepTurn: turnRetentionAvailability(false),
+      stopRun: runStopAvailability, removeRun: runDeleteAvailability,
+      keepRun: runRetentionAvailability(true), unkeepRun: runRetentionAvailability(false),
+      downloadTurn: turnDownloadAvailability, downloadCaseArtifact: caseArtifactDownloadAvailability,
+    },
+  },
+};
+
 export const opsDiagnosisReadOperations = [
-  {
-    handlerRef: DOWNLOAD_TURN_EVIDENCE,
-    labelKey: "panels.ops.actions.download",
-    kind: "action",
-    binding: { kind: "PlatformOperation", id: DOWNLOAD_TURN_EVIDENCE },
-    effect: "read",
-    batch: false,
-    targetType: TURN_EVIDENCE,
-    target: { source: "input", input: "turn" },
-    targetSchema: turnTargetSchema,
-    inputSchema: emptyInputSchema,
-    resultSchema: panelDownloadReceiptSchema,
-    availability: turnDownloadAvailability,
-    async execute(host, call) {
-      const { primaryKey } = turnTargetSchema.parse(call.target);
-      await verifyOwnedTurn(workbenchManagement.opsTurnEvidenceRead, host, primaryKey);
-      const buffer = createWorkspaceZip(primaryKey);
-      if (!buffer) {
-        throw new HttpError(409, tForLocale(host.locale, "panels.ops.errors.noEvidenceToDownload"), "NO_EVIDENCE");
-      }
-      return {
-        kind: "file",
-        bytes: new Uint8Array(buffer),
-        mime: "application/zip",
-        suggestedName: `${sanitizeDownloadBase(primaryKey, "turn-evidence")}.zip`,
-      };
-    },
-  },
-  {
-    handlerRef: DOWNLOAD_AUTOTEST_RUN,
-    labelKey: "panels.ops.actions.downloadResults",
-    kind: "action",
-    binding: { kind: "PlatformOperation", id: DOWNLOAD_AUTOTEST_RUN },
-    effect: "read",
-    batch: false,
-    targetType: AUTOTEST_RUN,
-    target: { source: "input", input: "run" },
-    targetSchema: autotestRunTargetSchema,
-    inputSchema: emptyInputSchema,
-    resultSchema: panelDownloadReceiptSchema,
-    async execute(host, call) {
-      const { primaryKey } = autotestRunTargetSchema.parse(call.target);
-      await verifyOwnedRun(workbenchManagement.opsRunsRead, host, primaryKey);
-      const runDir = path.join(autotestConfig.dataDir, "runs", primaryKey);
-      if (!fs.existsSync(runDir)) {
-        throw new HttpError(404, "Artifacts not found");
-      }
-      const zip = new AdmZip();
-      addDirToZip(zip, runDir, primaryKey);
-      return {
-        kind: "file",
-        bytes: new Uint8Array(zip.toBuffer()),
-        mime: "application/zip",
-        suggestedName: `${sanitizeDownloadBase(primaryKey, "autotest-run")}.zip`,
-      };
-    },
-  },
-  {
-    handlerRef: DOWNLOAD_AUTOTEST_CASE_ARTIFACT,
-    labelKey: "panels.ops.actions.download",
-    kind: "action",
-    binding: { kind: "PlatformOperation", id: DOWNLOAD_AUTOTEST_CASE_ARTIFACT },
-    effect: "read",
-    batch: false,
-    targetType: AUTOTEST_CASE_ARTIFACT,
-    target: { source: "input", input: "caseArtifact" },
-    targetSchema: caseArtifactTargetSchema,
-    inputSchema: emptyInputSchema,
-    resultSchema: panelDownloadReceiptSchema,
-    availability: caseArtifactDownloadAvailability,
-    async execute(host, call) {
-      const { primaryKey } = caseArtifactTargetSchema.parse(call.target);
-      const { runId, caseId } = parseAutotestCaseArtifactKey(primaryKey);
-      await verifyOwnedRun(workbenchManagement.opsRunsRead, host, runId);
-      const artifactDir = resolveCaseArtifactDir(autotestConfig.dataDir, runId, caseId);
-      if (!artifactDir) throw new HttpError(404, "Case artifacts not found");
-      const zip = new AdmZip();
-      addDirToZip(zip, artifactDir, caseId);
-      return {
-        kind: "file",
-        bytes: new Uint8Array(zip.toBuffer()),
-        mime: "application/zip",
-        suggestedName: `${sanitizeDownloadBase(`${runId}_${caseId}`, "case-artifacts")}.zip`,
-      };
-    },
-  },
   {
     handlerRef: EXECUTE_DSL_QUERY,
     labelKey: "panels.ops.actions.executeDsl",

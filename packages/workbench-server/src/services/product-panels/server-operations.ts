@@ -33,7 +33,8 @@ import { ownerOperationCatalog } from "./owner-operation-catalog";
 import { declaredServerOperation } from "./declared-operation-executor";
 import { operationTextFor, type BoundOperation, type OperationOwner } from "./owner-operation";
 import { governanceCompositeReads } from "../governance/composite-operation-reads";
-import { opsDiagnosisServerOperations } from "../ops-diagnosis/panel-operations";
+import { diagnosisArtifactOperationOwner, opsDiagnosisServerOperations } from "../ops-diagnosis/panel-operations";
+import { caseSetOperationOwner } from "../ops-diagnosis/case-sets-panel";
 import { applicationBuilderServerOperations } from "../app-builder/application-panel-operations";
 import { dashboardOperationOwner } from "../dashboard/panel-operations";
 import { skillExportOperation, skillServerOperations } from "../skills/panel-operations";
@@ -256,6 +257,8 @@ const operationOwners: OperationOwner[] = [
   dashboardOperationOwner,
   objectDetailOperationOwner,
   feedbackExportOwner,
+  diagnosisArtifactOperationOwner,
+  caseSetOperationOwner,
 ];
 
 const registrations: readonly PanelServerOperation[] = [
