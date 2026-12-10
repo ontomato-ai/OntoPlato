@@ -10,7 +10,7 @@ import { createDirectPanelInstance, readMemberDatum, type PanelMemberReadRequest
 import PanelMember from "../../../apps-sdk/src/panel/PanelMember.vue";
 import { createPanelText } from "../../../apps-sdk/src/panel/text";
 import ObjectListRowActions from "../../../apps-sdk/src/base/ObjectListRowActions.vue";
-import { workbenchI18n } from "../i18n";
+import { workbenchI18n } from "@ontomato/platform-core/i18n";
 
 enableAutoUnmount(afterEach);
 

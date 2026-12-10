@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { createApp, h, ref } from "vue";
 import { createI18n } from "vue-i18n";
 import ElementPlus from "element-plus";
-import publicEn from "@ontomato/workbench-ui/locales/en";
+import publicEn from "@ontomato/platform-core/locales/en";
 import type { PanelFormField } from "@ontomato/contracts/panel-projection";
 import FormFieldControl from "../../../../../packages/apps-sdk/src/base/FormFieldControl.vue";
 import { formControlsKey, type FormControls } from "../../../../../packages/apps-sdk/src/base/form-controls";

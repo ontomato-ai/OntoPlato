@@ -6,7 +6,7 @@ import { flushPromises } from "@vue/test-utils";
 import { definePanel } from "@ontomato/contracts/panel-manifest";
 import type { ApplicationEntryMenu, ProductPanel } from "@ontomato/contracts/product-panels";
 import { ElMessageBox } from "element-plus";
-import { confirmUnsavedSwitch } from "../confirm-danger";
+import { confirmUnsavedSwitch } from "@ontomato/foundation-ui/overlay";
 import {
   usePanelInstance,
   type DirectPanelRun,

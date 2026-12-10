@@ -6,7 +6,7 @@ import { useI18n } from "vue-i18n";
 import { ElAlert } from "element-plus/es/components/alert/index";
 import { ElButton } from "element-plus/es/components/button/index";
 import { ElForm } from "element-plus/es/components/form/index";
-import { confirmDanger } from "@ontomato/platform-shell";
+import { confirmDanger } from "@ontomato/foundation-ui/overlay";
 import type { FormFieldRejection, PageActionConfirmedDispatchResult, PageDrift } from "@ontomato/contracts/agent-presentation";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import type { FormFieldError } from "@ontomato/contracts/form-fields";

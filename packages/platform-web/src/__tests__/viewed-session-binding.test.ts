@@ -31,7 +31,7 @@ import {
   type ApplicationPanelUse,
 } from "@ontomato/contracts/product-panels";
 import type { PresentationFrame } from "@ontomato/contracts/agent-presentation";
-import { workbenchI18n } from "@ontomato/workbench-ui/i18n";
+import { workbenchI18n } from "@ontomato/platform-core/i18n";
 import { components } from "../../../apps-sdk/src/catalogue";
 import { noticeStreamDouble } from "../../../workbench-ui/src/features/workbench/__tests__/host-double";
 import ApplicationFrameHost from "../ApplicationFrameHost.vue";
@@ -39,7 +39,7 @@ import PanelApplicationRoute from "../pages/PanelApplicationRoute.vue";
 import { APPLICATION_ENTRY_PATH, applicationEntryPageContext, installPlatform, nothingAt, panelSnapshot } from "./panel-frame";
 
 const shared = vi.hoisted(() => ({ stream: null as unknown as ReturnType<typeof noticeStreamDouble> }));
-vi.mock("@ontomato/workbench-ui/features/workbench/assistant-host", async (original) => {
+vi.mock("@ontomato/platform-core/assistant-host", async (original) => {
   const { assistantHostDouble } = await import("../../../workbench-ui/src/features/workbench/__tests__/host-double");
   return {
     ...await original<object>(),

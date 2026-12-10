@@ -2,7 +2,7 @@
  * Assembly prerequisites of the shared tests: install workbench content and the single product language before
  * module-level code reads them at call time. Tests that need other static content override it in their own file.
  */
-import { installWorkbenchI18n } from "../i18n";
+import { installWorkbenchI18n } from "@ontomato/platform-core/i18n";
 import { installWorkbenchContent, type WorkbenchContent } from "../content";
 
 const testWorkbenchContent: WorkbenchContent = {

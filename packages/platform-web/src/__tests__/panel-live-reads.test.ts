@@ -10,7 +10,7 @@ import { observePlatformPanelLiveRead, type PlatformLiveReadHandlers } from "../
 const { request } = vi.hoisted(() => ({
   request: vi.fn<[string, RequestInit], Promise<Response>>(),
 }));
-vi.mock("@ontomato/workbench-ui", () => ({ nodeApiRequest: request }));
+vi.mock("@ontomato/platform-core", () => ({ nodeApiRequest: request }));
 
 const stops: (() => void)[] = [];
 

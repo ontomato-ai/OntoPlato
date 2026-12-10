@@ -4,7 +4,7 @@ import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import ObjectBacklinks from "./ObjectBacklinks.vue";
 import { knowledgeAnswerSchema } from "@ontomato/contracts/episteme";
-import { apiPost } from "../../utils/api";
+import { apiPost } from "@ontomato/platform-core/utils/api";
 
 const props = defineProps<{ spaceId: string; className: string; objectId: string; showFacts?: boolean; hidePassages?: boolean }>();
 const emit = defineEmits<{ open: [value: { documentId: string; passageId: string; versionId: string }] }>();

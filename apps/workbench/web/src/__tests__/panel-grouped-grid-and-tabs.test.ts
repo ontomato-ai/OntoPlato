@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { computed, createApp, defineComponent, h, nextTick, ref, shallowRef } from "vue";
 import { createI18n } from "vue-i18n";
 import ElementPlus from "element-plus";
-import publicEn from "@ontomato/workbench-ui/locales/en";
+import publicEn from "@ontomato/platform-core/locales/en";
 import { englishMessages, managerMessageTree } from "@ontomato/ontology-manager/i18n";
 import { dashboardChartFileSchema } from "@ontomato/contracts/dashboard";
 import { definePanel, type DirectPanelManifest } from "@ontomato/contracts/panel-manifest";

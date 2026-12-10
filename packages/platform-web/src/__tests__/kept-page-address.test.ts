@@ -4,8 +4,8 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { createMemoryHistory, createRouter, RouterView } from "vue-router";
 import { panelAddressState } from "@ontomato/contracts/panel-host";
 import type { ApplicationOpenResponse, ApplicationPanelUse } from "@ontomato/contracts/product-panels";
-import { ApiRequestError } from "@ontomato/workbench-ui";
-import { installWorkbenchI18n, workbenchI18n } from "@ontomato/workbench-ui/i18n";
+import { ApiRequestError } from "@ontomato/platform-core";
+import { installWorkbenchI18n, workbenchI18n } from "@ontomato/platform-core/i18n";
 import { installKeptPageAddressGuard } from "../kept-page-address";
 
 const uses: ApplicationPanelUse[] = [

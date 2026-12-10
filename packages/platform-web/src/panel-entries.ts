@@ -1,7 +1,7 @@
 import type { PanelDeepLinkStateValue } from "@ontomato/contracts/panel-manifest";
 import type { NavigationGuard, RouteLocationNormalizedLoaded, RouteRecordRaw, Router } from "vue-router";
 import { panelUsePath } from "@ontomato/contracts/panel-host";
-import { ApiRequestError } from "@ontomato/workbench-ui";
+import { ApiRequestError } from "@ontomato/platform-core";
 import { isPanelApplication } from "@ontomato/contracts/platform-identity";
 import { isNativeApplicationEntry, type ApplicationOpenResponse, type ApplicationPanelUse } from "@ontomato/contracts/product-panels";
 import { platformRoutes } from "@ontomato/platform-shell/routes";

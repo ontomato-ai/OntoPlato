@@ -8,7 +8,7 @@ import { ElRadio, ElRadioGroup } from "element-plus/es/components/radio/index";
 import { ElOption, ElSelect } from "element-plus/es/components/select/index";
 import { ElTag } from "element-plus/es/components/tag/index";
 import { ElTooltip } from "element-plus/es/components/tooltip/index";
-import { curatedIcon } from "@ontomato/platform-shell/icons";
+import { curatedIcon } from "@ontomato/foundation-ui/icons";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import { findPanelFormOption, type PanelFormOption } from "@ontomato/contracts/form-fields";
 import type { PanelFormField } from "@ontomato/contracts/panel-projection";

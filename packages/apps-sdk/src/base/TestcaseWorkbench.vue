@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vu
 import { useI18n } from "vue-i18n";
 import { ElButton } from "element-plus/es/components/button/index";
 import { ElInput } from "element-plus/es/components/input/index";
-import { confirmDanger } from "@ontomato/platform-shell";
+import { confirmDanger } from "@ontomato/foundation-ui/overlay";
 import { DataState, type DataStateResult } from "@ontomato/foundation-ui/data-state";
 import type { FormFieldRejection } from "@ontomato/contracts/agent-presentation";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";

@@ -11,8 +11,8 @@ import { createMemoryHistory, createRouter, type Router } from "vue-router";
 import { pageCounterKey } from "@ontomato/agent-shell-ui";
 import { pilotPageKey, platformPageAccessKey, provideUnsavedChanges, useUnsavedChanges, type PilotPage } from "@ontomato/platform-shell";
 import { platformRoutes } from "@ontomato/platform-shell/routes";
-import { installWorkbenchI18n, workbenchI18n } from "@ontomato/workbench-ui/i18n";
-import en from "@ontomato/workbench-ui/locales/en";
+import { installWorkbenchI18n, workbenchI18n } from "@ontomato/platform-core/i18n";
+import en from "@ontomato/platform-core/locales/en";
 import { BusinessWorkbench } from "@ontomato/workbench-ui/features/workbench";
 import { agentHostSendRequestSchema, type AgentHostSendRequest } from "@ontomato/contracts/agent-host";
 import type { AgentSessionHistoryValue } from "@ontomato/contracts/agent-session-read-values";
@@ -34,7 +34,7 @@ import { noticeStreamDouble, SESSION } from "../../../workbench-ui/src/features/
  * from the reader navigating.
  */
 vi.mock("../../../workbench-ui/src/features/workbench/api", () => ({ getWorkbenchAppearance: async () => null }));
-vi.mock("../../../workbench-ui/src/features/workbench/assistant-host", async (importOriginal) => {
+vi.mock("@ontomato/platform-core/assistant-host", async (importOriginal) => {
   const { assistantHostDouble } = await import("../../../workbench-ui/src/features/workbench/__tests__/host-double");
   return {
     ...(await importOriginal<object>()),

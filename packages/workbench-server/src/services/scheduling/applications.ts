@@ -2,7 +2,7 @@ import { z } from "zod";
 import { applicationCatalogSchema } from "@ontomato/contracts/platform-identity";
 import { localizedApplicationText } from "@ontomato/contracts/application-metadata";
 import type { PlatformScheduleFormRequest, PlatformTask } from "@ontomato/contracts/platform-schedules";
-import type { ScheduledApplicationsStatus } from "@ontomato/platform-schedules/panel-reads";
+import type { ScheduledApplicationsStatus } from "./trigger-panel-reads";
 import { config } from "../../config/application";
 import { resolveLocale } from "../../i18n";
 import { backendGet, buildBackendHeaders } from "../../utils/backend-client";

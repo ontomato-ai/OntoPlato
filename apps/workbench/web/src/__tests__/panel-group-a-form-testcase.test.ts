@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { computed, createApp, defineComponent, h, nextTick, provide, ref } from "vue";
 import { createI18n } from "vue-i18n";
 import ElementPlus from "element-plus";
-import publicEn from "@ontomato/workbench-ui/locales/en";
+import publicEn from "@ontomato/platform-core/locales/en";
 import { definePanel } from "@ontomato/contracts/panel-manifest";
 import type { ProductProjection } from "@ontomato/contracts/product-panels";
 import {
@@ -35,8 +35,8 @@ const platformShellMocks = vi.hoisted(() => ({
   confirmUnsavedSwitch: vi.fn<unknown[], Promise<"save" | "discard" | "cancel">>(),
 }));
 
-vi.mock("@ontomato/platform-shell", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@ontomato/platform-shell")>();
+vi.mock("@ontomato/foundation-ui/overlay", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@ontomato/foundation-ui/overlay")>();
   return {
     ...actual,
     confirmDanger: platformShellMocks.confirmDanger,

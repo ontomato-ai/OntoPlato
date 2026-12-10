@@ -1,6 +1,6 @@
 import { modelOptionsSchema, type ModelOptions } from "@ontomato/contracts/model-settings";
 import { assistantAgentDefinitionListSchema, type AssistantAgentDefinitionList, type AssistantAgentDefinitionPageQuery } from "@ontomato/contracts/assistant-chat";
-import { apiGet, nodeApiGet } from "../../utils/api";
+import { apiGet, nodeApiGet } from "@ontomato/platform-core/utils/api";
 
 export const agentDefinitionsApi = {
   async list({ limit, cursor }: Partial<AssistantAgentDefinitionPageQuery> = {}): Promise<AssistantAgentDefinitionList> {

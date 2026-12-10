@@ -4,9 +4,9 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { createMemoryHistory, createRouter, RouterView } from "vue-router";
 import type { ApplicationOpenResponse, ApplicationPanelUse } from "@ontomato/contracts/product-panels";
 import type { DirectPanelRun } from "@ontomato/platform-shell";
-import { ApiRequestError } from "@ontomato/workbench-ui";
-import { installWorkbenchI18n, workbenchI18n } from "@ontomato/workbench-ui/i18n";
-import publicEn from "@ontomato/workbench-ui/locales/en";
+import { ApiRequestError } from "@ontomato/platform-core";
+import { installWorkbenchI18n, workbenchI18n } from "@ontomato/platform-core/i18n";
+import publicEn from "@ontomato/platform-core/locales/en";
 
 const appA = "app-a";
 const appB = "app-b";
