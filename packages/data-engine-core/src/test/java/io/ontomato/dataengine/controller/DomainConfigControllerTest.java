@@ -247,7 +247,7 @@ class DomainConfigControllerTest {
         for (String table : List.of("json_rule", "function", "action", "metric_view", "metric_view_binding", "knowledgeindex", "sys_post",
                 "sys_role", "sys_org_unit", "sys_org_membership", "sys_org_position", "sys_org_position_assignment",
                 "sys_org_role_grant", "sys_org_grant_scope", "sys_user_permission_attr", "sys_permission_attr_source", "sys_data_permission",
-                "management_policy_operation", "object_policy_grant", "sys_role_post_rlt", "sys_role_user_rlt")) {
+                "management_policy_group", "object_policy_grant", "sys_role_post_rlt", "sys_role_user_rlt")) {
             tables.putArray(table);
         }
         request.set("expectedTables", tables.deepCopy());

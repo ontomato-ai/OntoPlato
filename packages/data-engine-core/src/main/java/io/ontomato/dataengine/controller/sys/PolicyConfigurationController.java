@@ -1,22 +1,24 @@
 package io.ontomato.dataengine.controller.sys;
 
+import io.ontomato.dataengine.config.ControllerConst;
 import io.ontomato.dataengine.core.bean.R;
 import io.ontomato.dataengine.dao.sys.SysDataPermission;
-import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.CredentialLimit;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.VerifiedIdentity;
+import io.ontomato.dataengine.service.authorization.AuthorizationTypes.ManagementGroupGrant;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.ObjectGrant;
 import io.ontomato.dataengine.service.authorization.ManagementEndpoint;
-import io.ontomato.dataengine.service.authorization.ManagementOperations;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.sys.PostPermissionSvc;
+import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
 import java.util.List;
-import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -30,25 +32,26 @@ public class PolicyConfigurationController {
     private final PostPermissionSvc dataPermissions;
 
     public record Policy(String policyId) {}
-    public record ManagementSelection(String policyId, Set<String> operationIds) {}
+    public record ManagementSelection(String policyId, List<ManagementGroupGrant> groups) {}
     public record Rule(String id) {}
 
     @GetMapping("/management-catalog")
     @ManagementEndpoint(AuthorizationPolicies.READ)
-    public R<List<ManagementOperations.Operation>> managementCatalog() {
-        return R.ok(policies.managementCatalog());
+    public R<List<AuthorizationPolicies.ManagementGroupCatalogEntry>> managementCatalog(
+            @RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang) {
+        return R.ok(policies.managementGroupCatalog(GovernancePanelCopy.of(lang)));
     }
 
     @PostMapping("/management")
     @ManagementEndpoint(AuthorizationPolicies.READ)
-    public R<Set<String>> management(@RequestBody Policy input) {
-        return R.ok(policies.listManagementOperations(subject(), input.policyId()));
+    public R<List<ManagementGroupGrant>> management(@RequestBody Policy input) {
+        return R.ok(policies.listManagementGroupGrants(subject(), input.policyId()));
     }
 
     @PostMapping("/management/replace")
     @ManagementEndpoint(AuthorizationPolicies.CHANGE)
     public R<Boolean> replaceManagement(@RequestBody ManagementSelection input) {
-        policies.replaceManagementOperations(subject(), input.policyId(), input.operationIds());
+        policies.replaceManagementGroups(subject(), input.policyId(), input.groups());
         return R.ok(true);
     }
 

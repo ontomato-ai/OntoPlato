@@ -29,10 +29,12 @@ import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -74,6 +76,27 @@ public final class LegacyAuthorizationUpgrade {
                   List<String> roleIds, List<String> organizationGrantIds, String outcome, String reason,
                   String sourceBasis) {}
 
+    /**
+     * Non-equivalent group conversion record: lists operations dropped to avoid widening and what granting READ or
+     * CHANGE on the group would have exposed beyond the legacy operations.
+     */
+    record ManagementGroupDifference(
+            String policyId,
+            String groupId,
+            ManagementOperations.Access grantedAccess,
+            Set<String> requestedOperations,
+            Set<String> droppedOperations,
+            Set<String> wouldWidenIfRead,
+            Set<String> wouldWidenIfChange) {}
+
+    record ManagementGroupConversion(
+            Map<String, Map<String, ManagementOperations.Access>> grantsByPolicy,
+            List<ManagementGroupDifference> differences) {
+        boolean hasDroppedOperation(String operationId) {
+            return differences.stream().anyMatch(diff -> diff.droppedOperations().contains(operationId));
+        }
+    }
+
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transactions;
     private final SysPostDao posts;
@@ -83,6 +106,7 @@ public final class LegacyAuthorizationUpgrade {
     private final JdbcAuthorizationStore store;
     private final AuthorizationService authorization;
     private final AuthorizationPolicies policies;
+    private final ManagementOperations operations;
     private final PresetAgentPolicies presets;
     private final ActionDao actions;
     private final ApplicationEntryPolicies entries;
@@ -90,8 +114,8 @@ public final class LegacyAuthorizationUpgrade {
     LegacyAuthorizationUpgrade(JdbcTemplate jdbc, TransactionTemplate transactions, SysPostDao posts,
                                PostSvc postSvc, SysRolePostRltDao links, SysRoleUserRltDao assignments,
                                JdbcAuthorizationStore store, AuthorizationService authorization,
-                               AuthorizationPolicies policies, PresetAgentPolicies presets,
-                               ActionDao actions, ApplicationEntryPolicies entries) {
+                               AuthorizationPolicies policies, ManagementOperations operations,
+                               PresetAgentPolicies presets, ActionDao actions, ApplicationEntryPolicies entries) {
         this.jdbc = jdbc;
         this.transactions = transactions;
         this.posts = posts;
@@ -101,6 +125,7 @@ public final class LegacyAuthorizationUpgrade {
         this.store = store;
         this.authorization = authorization;
         this.policies = policies;
+        this.operations = operations;
         this.presets = presets;
         this.actions = actions;
         this.entries = entries;
@@ -112,8 +137,8 @@ public final class LegacyAuthorizationUpgrade {
                 context.getBean(PostSvc.class), context.getBean(SysRolePostRltDao.class),
                 context.getBean(SysRoleUserRltDao.class), context.getBean(JdbcAuthorizationStore.class),
                 context.getBean(AuthorizationService.class), context.getBean(AuthorizationPolicies.class),
-                context.getBean(PresetAgentPolicies.class), context.getBean(ActionDao.class),
-                context.getBean(ApplicationEntryPolicies.class));
+                context.getBean(ManagementOperations.class), context.getBean(PresetAgentPolicies.class),
+                context.getBean(ActionDao.class), context.getBean(ApplicationEntryPolicies.class));
     }
 
     public static void main(String[] args) throws Exception {
@@ -167,12 +192,75 @@ public final class LegacyAuthorizationUpgrade {
         }
     }
 
+    /**
+     * Converts per-operation management candidates into group-level grants without widening.
+     *
+     * <p>For each (policy, group), CHANGE is granted only when the policy already requests every operation in the group
+     * (including READ operations in mixed groups because CHANGE satisfies READ). READ is granted when the group
+     * supports READ and the policy requests every READ operation in the group; any remaining partial CHANGE operations
+     * are dropped and reported in {@link ManagementGroupConversion#differences()} rather than widening.</p>
+     */
+    static ManagementGroupConversion convertManagementCandidates(List<Candidate> candidates, ManagementOperations operations) {
+        var requestedByPolicy = new TreeMap<String, Map<String, Set<String>>>();
+        for (var candidate : candidates) {
+            Target target = candidate.target();
+            if (!target.management()) continue;
+            var op = operations.require(target.key());
+            for (String policyId : candidate.postIds()) {
+                requestedByPolicy
+                        .computeIfAbsent(policyId, ignored -> new TreeMap<>())
+                        .computeIfAbsent(op.group(), ignored -> new TreeSet<>())
+                        .add(op.id());
+            }
+        }
+        var grantsByPolicy = new LinkedHashMap<String, Map<String, ManagementOperations.Access>>();
+        var differences = new ArrayList<ManagementGroupDifference>();
+        for (var policyEntry : requestedByPolicy.entrySet()) {
+            String policyId = policyEntry.getKey();
+            for (var groupEntry : policyEntry.getValue().entrySet()) {
+                String groupId = groupEntry.getKey();
+                var requested = Set.copyOf(groupEntry.getValue());
+                var group = operations.requireGroup(groupId);
+                var readOps = group.readOperationIds();
+                var changeOps = group.changeOperationIds();
+                var allOps = new TreeSet<String>(readOps);
+                allOps.addAll(changeOps);
+
+                if (!changeOps.isEmpty() && requested.containsAll(allOps)) {
+                    grantsByPolicy.computeIfAbsent(policyId, ignored -> new LinkedHashMap<>())
+                            .put(groupId, ManagementOperations.Access.CHANGE);
+                } else if (!readOps.isEmpty() && requested.containsAll(readOps)) {
+                    grantsByPolicy.computeIfAbsent(policyId, ignored -> new LinkedHashMap<>())
+                            .put(groupId, ManagementOperations.Access.READ);
+                    var dropped = difference(requested, readOps);
+                    if (!dropped.isEmpty()) {
+                        differences.add(new ManagementGroupDifference(
+                                policyId, groupId, ManagementOperations.Access.READ,
+                                requested, dropped, Set.of(), difference(allOps, requested)));
+                    }
+                } else {
+                    Set<String> widenRead = readOps.isEmpty() ? Set.of() : difference(readOps, requested);
+                    Set<String> widenChange = changeOps.isEmpty() ? Set.of() : difference(allOps, requested);
+                    differences.add(new ManagementGroupDifference(
+                            policyId, groupId, null, requested, requested, widenRead, widenChange));
+                }
+            }
+        }
+        return new ManagementGroupConversion(grantsByPolicy, List.copyOf(differences));
+    }
+
+    private static Set<String> difference(Set<String> left, Set<String> right) {
+        var result = new TreeSet<>(left);
+        result.removeAll(right);
+        return Set.copyOf(result);
+    }
+
     void run(Plan plan, ObjectMapper mapper, BufferedWriter output) {
         transactions.executeWithoutResult(transaction -> {
             for (var domain : plan.domains()) {
                 var dataBefore = dataPermissions(domain, mapper);
-                apply(domain);
-                for (var result : verify(domain)) {
+                var conversion = apply(domain);
+                for (var result : verify(domain, conversion)) {
                     writeResult(mapper, output, result);
                     if ("candidate-mismatch".equals(result.outcome())) {
                         throw new IllegalStateException("Authorization differs from the candidate for "
@@ -221,7 +309,7 @@ public final class LegacyAuthorizationUpgrade {
         }
     }
 
-    private void apply(DomainPlan plan) {
+    private ManagementGroupConversion apply(DomainPlan plan) {
         String domain = plan.domainId();
         String adminRole = plan.administratorRoleId();
         String memberPolicy = store.domainPolicy(domain).policyId();
@@ -235,14 +323,19 @@ public final class LegacyAuthorizationUpgrade {
         }
 
         entries.initializeDomainMemberDefaults(domain);
+        var conversion = convertManagementCandidates(plan.candidates(), operations);
+        for (var policyEntry : conversion.grantsByPolicy().entrySet()) {
+            String policyId = policyEntry.getKey();
+            for (var groupEntry : policyEntry.getValue().entrySet()) {
+                policies.validateRestoredManagementGroup(
+                        groupEntry.getKey(), groupEntry.getValue().name(), PolicyTypes.MANAGEMENT);
+                store.grantManagementGroup(domain, policyId, groupEntry.getKey(), groupEntry.getValue());
+            }
+        }
         var objectPolicies = new HashMap<String, String>();
         for (var candidate : plan.candidates()) {
             Target target = candidate.target();
-            if (target.management()) {
-                policies.validateRestoredManagementOperation(target.key(), PolicyTypes.MANAGEMENT);
-                for (String policy : candidate.postIds()) store.grantManagement(domain, policy, target.key());
-                continue;
-            }
+            if (target.management()) continue;
             for (String source : candidate.postIds()) {
                 String policy = objectPolicies.computeIfAbsent(source, id -> deriveObjectPolicy(domain, id));
                 grant(domain, policy, target);
@@ -255,6 +348,7 @@ public final class LegacyAuthorizationUpgrade {
         }
         presets.initialize(domain, List.of(OntologyAgentStore.RETRIEVER), false);
         if (!plan.workbenchPresetIds().isEmpty()) presets.initialize(domain, plan.workbenchPresetIds(), true);
+        return conversion;
     }
 
     private void grant(String domain, String policy, Target target) {
@@ -316,7 +410,7 @@ public final class LegacyAuthorizationUpgrade {
         return ActionAuthorization.ownership(action);
     }
 
-    private List<Result> verify(DomainPlan plan) {
+    private List<Result> verify(DomainPlan plan, ManagementGroupConversion conversion) {
         String domain = plan.domainId();
         var results = new ArrayList<Result>();
         var subjects = plan.people().stream().filter(Person::active)
@@ -342,8 +436,16 @@ public final class LegacyAuthorizationUpgrade {
                 boolean mismatch = actual != expected || scopeDiffers;
                 String outcome = mismatch ? "candidate-mismatch"
                         : before == actual ? "matched" : actual ? "added" : "missing";
-                String reason = mismatch ? "formal-decision-differs-from-candidate"
-                        : before == actual ? "equivalent" : candidate.rule();
+                String reason;
+                if (mismatch) {
+                    if (target.management() && !actual && conversion.hasDroppedOperation(target.key())) {
+                        reason = "non-equivalent-management-group:" + operations.require(target.key()).group();
+                    } else {
+                        reason = "formal-decision-differs-from-candidate";
+                    }
+                } else {
+                    reason = before == actual ? "equivalent" : candidate.rule();
+                }
                 results.add(new Result(domain, user, candidate.rule(), candidate.target(), before, expected, actual,
                         candidate.oldAttribution().getOrDefault(user, List.of()), person.roleIds(),
                         person.organizationGrantIds(), outcome, reason, "legacy-static-calculation"));
