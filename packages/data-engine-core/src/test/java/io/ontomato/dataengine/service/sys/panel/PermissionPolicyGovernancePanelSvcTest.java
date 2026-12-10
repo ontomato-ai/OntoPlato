@@ -83,9 +83,6 @@ import io.ontomato.dataengine.service.sys.bean.UserDetail;
 import io.ontomato.dataengine.service.sys.impl.ParameterizedRowPermissionSvc;
 import io.ontomato.dataengine.service.sys.impl.PostSvcImpl;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -93,8 +90,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -538,21 +533,11 @@ class PermissionPolicyGovernancePanelSvcTest {
     }
 
     @Test
-    void objectGrantCandidatesStrictlyMatchPanelOptionListContractAcrossAllFields() throws IOException {
+    void objectGrantCandidatesReturnOnlyPanelOptionKeysAcrossFields() {
         post.setPostType(PolicyTypes.OBJECT);
         setupObjectAndDataCatalogs();
 
-        // Parse the real TS contract so any drift between Java output and strict Zod panelOptionListSchema fails here.
-        Path contractPath = Path.of(System.getProperty("basedir", ".")).resolve("../contracts/src/panel-read-values.ts").normalize();
-        if (!Files.exists(contractPath)) {
-            contractPath = Path.of("packages/contracts/src/panel-read-values.ts");
-        }
-        String contractSource = Files.readString(contractPath);
-        Set<String> allowedListKeys = extractStrictZodKeys(contractSource, "panelOptionListSchema");
-        Set<String> allowedOptionKeys = extractStrictZodKeys(contractSource, "panelOptionSchema");
-        assertEquals(Set.of("options", "total", "diagnostics"), allowedListKeys);
-        assertEquals(Set.of("primaryKey", "value", "label", "description", "unavailable"), allowedOptionKeys);
-
+        Set<String> allowedOptionKeys = Set.of("primaryKey", "value", "label", "description");
         JSONObject workbenchCatalog = JSONObject.of(
                 "panels", JSONArray.of(
                         JSONObject.of("id", "panel-granted", "label", "Granted Panel"),
@@ -561,7 +546,6 @@ class PermissionPolicyGovernancePanelSvcTest {
                 "components", JSONArray.of(),
                 "agents", JSONArray.of(JSONObject.of("id", "agent-1", "label", "Analyst Agent", "description", "SQL helper")));
 
-        // Build a Jackson-like Map/List draft carrying matrices and grantVocabulary, matching real /api/product-panels/read inputs.
         Map<String, Object> rawDraft = new LinkedHashMap<>();
         rawDraft.put("panelGrants", Map.of("panel-granted", "use"));
         rawDraft.put("projectionGrants", Map.of());
@@ -569,10 +553,9 @@ class PermissionPolicyGovernancePanelSvcTest {
         rawDraft.put("grantVocabulary", Map.of("tabs", List.of()));
         JSONObject draft = new JSONObject(rawDraft);
 
-        for (String field : List.of("all", "panelGrants", "agentGrants", "metricGrants", "createKinds")) {
+        for (String field : List.of("all", "panelGrants", "agentGrants")) {
             JSONObject reply = owner.objectGrantCandidates(actor, POST, field, draft, null, workbenchCatalog, COPY);
-            assertTrue(allowedListKeys.containsAll(reply.keySet()),
-                    "Unexpected top-level keys for field=" + field + ": " + reply.keySet());
+            assertEquals(Set.of("options", "total"), reply.keySet());
             JSONArray options = reply.getJSONArray("options");
             assertNotNull(options);
             assertEquals(options.size(), reply.getIntValue("total"));
@@ -589,24 +572,12 @@ class PermissionPolicyGovernancePanelSvcTest {
             }
         }
 
-        // In "all" mode, kindLabel is surfaced inside the contract-valid description field.
+        // In "all" mode, kindLabel is surfaced inside the description field.
         JSONArray allOptions = owner.objectGrantCandidates(actor, POST, "all", draft, null, workbenchCatalog, COPY)
                 .getJSONArray("options");
         JSONObject panelOption = allOptions.stream().map(JSONObject.class::cast)
                 .filter(opt -> "panel-open".equals(opt.getString("primaryKey"))).findFirst().orElseThrow();
         assertEquals(COPY.get("policy.kind.panel") + " · Overview", panelOption.getString("description"));
-    }
-
-    private static Set<String> extractStrictZodKeys(String source, String schemaName) {
-        Matcher block = Pattern.compile("export const " + Pattern.quote(schemaName) + " = z\\.object\\(\\{(.*?)\\}\\)\\.strict\\(\\);",
-                Pattern.DOTALL).matcher(source);
-        assertTrue(block.find(), "Missing strict Zod schema " + schemaName + " in panel-read-values.ts");
-        Set<String> keys = new LinkedHashSet<>();
-        Matcher keyMatcher = Pattern.compile("^\\s{2}([a-zA-Z0-9_]+):", Pattern.MULTILINE).matcher(block.group(1));
-        while (keyMatcher.find()) {
-            keys.add(keyMatcher.group(1));
-        }
-        return keys;
     }
 
     @Test

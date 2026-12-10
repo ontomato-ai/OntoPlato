@@ -527,9 +527,9 @@ public class ObjectPermissionService {
                 merged.computeIfAbsent(roleId, ignored -> new LinkedHashSet<>()).addAll(users));
         subjects.organizationRoleUsers(domainId, roleIds).forEach((roleId, users) ->
                 merged.computeIfAbsent(roleId, ignored -> new LinkedHashSet<>()).addAll(users));
-        var domainPolicy = store.domainPolicy(domainId);
-        if (domainPolicy != null && roleIds.contains(domainPolicy.roleId())) {
-            merged.computeIfAbsent(domainPolicy.roleId(), ignored -> new LinkedHashSet<>())
+        String reservedRoleId = store.domainPolicy(domainId).roleId();
+        if (roleIds.contains(reservedRoleId)) {
+            merged.computeIfAbsent(reservedRoleId, ignored -> new LinkedHashSet<>())
                     .addAll(store.activeDomainMemberIds(domainId));
         }
         return merged;

@@ -206,10 +206,14 @@ class DomainMemberDisplayNameTest {
                     roleSvc.getRolePage(1, 20, "域成员", domainId).getData());
 
             LocaleContextHolder.setLocale(Locale.ENGLISH);
+            assertEquals(List.of("p-editors", "p-default", "p-legacy-named"),
+                    postSvc.getPostPage(1, 20, null, domainId).getData().stream().map(SysPost::getId).toList());
             assertEquals(List.of("p-default"),
                     postSvc.getPostPage(1, 20, "everyone", domainId).getData().stream().map(SysPost::getId).toList());
             assertEquals(List.of(),
                     postSvc.getPostPage(1, 20, "本域全员", domainId).getData());
+            assertEquals(List.of("r-analyst", "r-member"),
+                    roleSvc.getRolePage(1, 20, null, domainId).getData().stream().map(SysRole::getId).toList());
             assertEquals(List.of("r-member"),
                     roleSvc.getRolePage(1, 20, "Everyone", domainId).getData().stream().map(SysRole::getId).toList());
             assertEquals(List.of(),

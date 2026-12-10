@@ -67,13 +67,8 @@ public class RoleSvcImpl implements RoleSvc {
 
     @Override
     public Page<SysRole> getRolePage(Integer pageNum, Integer pageSize, String like, String domainId) {
-        CSysRole cdt = new CSysRole();
-        cdt.setDomainIdEqual(domainId);
-        if (SystemUtils.isEmpty(like) || like.isBlank()) {
-            return roleDao.queryPage(pageNum, pageSize, cdt);
-        }
         GovernancePanelCopy copy = GovernancePanelCopy.of(LocaleContextHolder.getLocale().toLanguageTag());
-        List<SysRole> matched = roleDao.queryList(cdt).stream()
+        List<SysRole> matched = roleDao.queryList(CSysRole.builder().domainIdEqual(domainId).build()).stream()
                 .filter(role -> DomainMemberPolicy.matchesDisplayName(
                         DomainMemberPolicy.isReservedRole(role), role.getRoleName(), like, copy))
                 .sorted(Comparator.comparing(

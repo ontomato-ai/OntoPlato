@@ -69,22 +69,14 @@ public class PostSvcImpl implements PostSvc {
 
     @Override
     public Page<SysPostInfo> getPostPage(Integer pageNum, Integer pageSize, String postName, String domainId) {
-        CSysPost cdt = new CSysPost();
-        cdt.setDomainIdEqual(domainId);
-        if (SystemUtils.isEmpty(postName) || postName.isBlank()) {
-            Page<SysPost> page = postDao.queryPage(pageNum, pageSize, cdt, "post_name asc");
-            return Page.from(page, this::fill);
-        }
-        List<SysPost> all = postDao.queryList(cdt);
-        Set<String> reservedIds = domainMemberPolicy == null || all.isEmpty()
-                ? Set.of()
-                : domainMemberPolicy.reservedPolicyIds(domainId, all.stream().map(SysPost::getId).toList());
+        List<SysPost> all = postDao.queryList(CSysPost.builder().domainIdEqual(domainId).build());
+        String reservedPolicyId = domainMemberPolicy.require(domainId).policyId();
         GovernancePanelCopy copy = GovernancePanelCopy.of(LocaleContextHolder.getLocale().toLanguageTag());
         List<SysPost> matched = all.stream()
                 .filter(post -> DomainMemberPolicy.matchesDisplayName(
-                        reservedIds.contains(post.getId()), post.getPostName(), postName, copy))
+                        Objects.equals(reservedPolicyId, post.getId()), post.getPostName(), postName, copy))
                 .sorted(Comparator.comparing(
-                        post -> DomainMemberPolicy.displayName(reservedIds.contains(post.getId()), post.getPostName(), copy),
+                        post -> DomainMemberPolicy.displayName(Objects.equals(reservedPolicyId, post.getId()), post.getPostName(), copy),
                         Comparator.nullsLast(String::compareToIgnoreCase)))
                 .toList();
         int safePage = pageNum == null || pageNum < 1 ? 1 : pageNum;
