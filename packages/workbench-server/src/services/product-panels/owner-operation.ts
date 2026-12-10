@@ -29,12 +29,15 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
   labelKey: string;
   requestErrorKey?: string;
   call?: { name: string; refusalCode?: string; refusal?: string };
+  targetKey?: { format: "uuid" } | { const: string };
   targetLabelCall?: string;
   targetErrorKey?: string;
   trimInput?: readonly string[];
   formErrorKeys?: { draft: string; existing: string };
   /** The fixed instance and owner form read that supplies the description of its values. */
   fixedForm?: { primaryKey: string; read: string };
+  inputForm?: { read: string; scope: "shared" | "target" };
+  localInputSchema?: RuntimeJsonObject;
   resultSchema: RuntimeJsonObject;
   create?: boolean;
   formTarget?: "draft";
@@ -54,7 +57,7 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
   doneKey?: string;
   fields?: Record<string, { titleKey: string; descriptionKey?: string; format?: string }>;
   impact?: { call: string } | (ImpactFailure & (
-    | ({ fromOwner: true; nullable?: boolean } & OwnerReadRequest)
+    | ({ fromOwner: true; nullable?: boolean; whenInput?: { field: string; equals: string } } & OwnerReadRequest)
     | {
         fromOwner?: false;
         summaryKey: string;
@@ -74,8 +77,21 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
     validationErrorStatus?: 400;
     dataSchema?: RuntimeJsonObject;
     targetField?: string;
+    targetArrayField?: string;
     optionField?: string;
     defaults?: RuntimeJsonObject;
+    inputDefaults?: RuntimeJsonObject;
+    batch?: { groupBy: string; idsField: string };
+    multipart?: {
+      field: string;
+      part: string;
+      map: string;
+      jsonFields: string[];
+      invalidJson: { code: string; messageKey: string };
+    };
+    httpRefusal?: { status: 403; code: string; messageKey: string };
+    job?: "reExplain";
+    jobErrors?: Record<"timeout" | "failed" | "interrupted", { code: string; messageKey: string }>;
     failureCode?: string;
     failureKey?: string;
     refusalCode?: string;

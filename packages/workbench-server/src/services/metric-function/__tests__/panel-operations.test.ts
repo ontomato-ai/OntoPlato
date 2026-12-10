@@ -6,7 +6,8 @@ import {
 import { en } from "../../../i18n/locales/en";
 import type { PanelOperationHost } from "../../product-panels/server-operations";
 import { ready, refusalsOf } from "../../product-panels/__tests__/availability-fixture";
-import { m5ServerOperations, reExplainPollOptions } from "../panel-operations";
+import { m5ServerOperations } from "../panel-operations";
+import { reExplainPollOptions } from "../re-explain-job";
 
 /*
  * The metric and function server operations: their target shapes, the data-query requests they send, the success

@@ -34,4 +34,4 @@
 
 - **严格权限校验**：对象属性、关联对象、已发布指标视图与业务动作全部遵循服务端数据权限与入口/对象使用授权。
 - **不静默降级**：当对象类型已绑定自定义详情面板，但该面板不可用或当前用户无使用权时，详情区会原位展示不可用或无权提示，不会静默回落到通用属性列表。
-- **存量对象投影兼容**：`packages/contracts/src/object-views.ts` 与 `packages/ontology-manager/src/object-views/`（`ObjectViewRuntime`）保留用于渲染存量对象投影文档，新对象详情页面请直接使用产品层面板（`builtin-product-object-detail` / `builtin-product-object-detail-body`）与 **配置呈现** 机制。
+- **存量对象投影契约**：`packages/contracts/src/object-views.ts` 保留存量对象投影契约定义；对象详情页面统一使用产品层面板（`builtin-product-object-detail` / `builtin-product-object-detail-body`）与 **配置呈现** 机制。
