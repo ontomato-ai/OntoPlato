@@ -1,3 +1,4 @@
+import { diagnosisOperationText } from "./operation-locales";
 import {
   defaultRegisteredJavaCall, ownerReadRegistration,
   type RegisteredDataReadRegistration,
@@ -190,7 +191,7 @@ export function turnEvidenceReads(owner: ProductOwner, locale: string | undefine
             hasEvidence: Boolean(item.evidence),
           },
           fieldLabels: {
-            turnKey: tForLocale(locale, "panels.ops.fields.turnKey"),
+            turnKey: diagnosisOperationText(locale, "panels.ops.fields.turnKey"),
             question: tForLocale(locale, "panels.ops.fields.question"),
             statusLabel: tForLocale(locale, "panels.ops.fields.status"),
             keptLabel: tForLocale(locale, "panels.ops.fields.retention"),
@@ -239,7 +240,7 @@ export function turnEvidenceReads(owner: ProductOwner, locale: string | undefine
           gapCount: manifest.evidence?.gaps.length ?? 0,
         },
         fieldLabels: {
-          turnKey: tForLocale(locale, "panels.ops.fields.turnKey"),
+          turnKey: diagnosisOperationText(locale, "panels.ops.fields.turnKey"),
           statusLabel: tForLocale(locale, "panels.ops.fields.status"),
           keptLabel: tForLocale(locale, "panels.ops.fields.retention"),
           createdAt: tForLocale(locale, "panels.ops.fields.createdAt"),

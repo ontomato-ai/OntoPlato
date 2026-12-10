@@ -1,3 +1,5 @@
+import { AUTOTEST_RUN, BUILD_TURN_EVIDENCE, DOWNLOAD_TURN_EVIDENCE, KEEP_AUTOTEST_RUN, TURN_EVIDENCE } from "@ontomato/contracts/platform-object-types";
+import { workbenchManagement } from "@ontomato/contracts/workbench-management";
 import AdmZip from "adm-zip";
 import { CHECK_EXTERNAL_MCP_SERVICE, DELETE_EXTERNAL_MCP_SERVICE, EXTERNAL_MCP_SERVICE } from "@ontomato/contracts/platform-object-types";
 import { AGENT_EXECUTION_HEADER } from "@ontomato/contracts/agent-runtime-business-callbacks";
@@ -22,6 +24,7 @@ import { runtimeJsonObjectSchema, type RuntimeJsonObject } from "@ontomato/contr
 import type { RuntimeRun } from "@ontomato/contracts/agent-runtime";
 import { openPresentationView } from "../../agent-host/presentation";
 import { workbenchLogging } from "../../../logging/logger";
+const registeredOwner = serverOperations.registeredPanelOperation;
 const skillImport = vi.hoisted(() => ({ inspectImport: vi.fn(), importSkill: vi.fn() }));
 const mocks = vi.hoisted(() => ({createDefinition:vi.fn(), updateDefinition:vi.fn(), admitAgent:vi.fn(), assertPermission:vi.fn(),query:vi.fn(),backend:vi.fn(),run:vi.fn(),session:vi.fn(),request:vi.fn(),resolve:vi.fn(),panel:vi.fn(),projection:vi.fn(),pages:vi.fn(),restore:vi.fn(),sessionActor:vi.fn(),mcpServices:vi.fn(),saveMcpService:vi.fn(),mcpTools:vi.fn(),deleteMcpService:vi.fn(),channelAgents:vi.fn(),allowedAgents:vi.fn()}));
 vi.mock("../../../i18n", async (importOriginal) => {
@@ -582,6 +585,77 @@ it.each([
   expect(await dispatchHumanPanelOperation(owner, credentials, intentId)).toMatchObject({ outcome: { kind, ...fields } });
   expect(intents.get(intentId)?.outcome).toMatchObject({ kind, ...fields });
   expect(ownerWrites()).toHaveLength(1);
+});
+
+it.each([
+  { actor: "human", reply: "partial" },
+  { actor: "agent", reply: "partial" },
+  { actor: "human", reply: "network error" },
+  { actor: "human", reply: "malformed receipt" },
+])("projects the Java model usage $reply in the $actor dispatch", async ({ actor, reply }) => {
+  const objectType = "platform:ModelUsage";
+  const target = { kind: "object", objectType, primaryKey: "domain" } as const;
+  const call = {
+    target,
+    input: { values: { defaultSelection: { modelId: "alternate" },
+      taskSelections: { quality: { modelId: "alternate" }, retrieval: { modelId: null } } },
+    submittedFields: ["/defaultSelection", "/taskSelections/quality", "/taskSelections/retrieval"] },
+  };
+  const request = { applicationId: "A", useId: "tasks", operationId: "form.save", call };
+  mocks.panel.mockResolvedValue({
+    id: "P", manifest: { state: { usage: { type: { kind: "object", objectType } } },
+      members: { form: { target: { projectionId: "form" }, inputs: { usage: { state: "usage" } } } } },
+  });
+  mocks.projection.mockResolvedValue({ id: "form", name: "Model usage", componentId: "ObjectForm",
+    binding: { kind: "PlatformObjectType", id: objectType }, inputs: { usage: { kind: "object", objectType } } });
+  const message = "Saved Domain default chat model, Question quality check. Could not save Data retrieval (Agent permission is required).";
+  const receipt = {
+    kind: "refusal", code: "OBJECT_FORBIDDEN", message,
+    errors: [{ field: "/taskSelections/retrieval", code: "invalid_option", message }],
+    savedFields: { "/defaultSelection": { modelId: "alternate" }, "/taskSelections/quality": { modelId: "alternate" } },
+  };
+  const outcome = { ...receipt, affected: {
+    objects: [{ objectType, primaryKey: "domain" }],
+    objectTypes: [objectType, "platform:ModelConnection", "platform:ModelEntry"],
+  } };
+  const write = vi.fn(() => {
+    if (reply === "network error") throw new Error("Runtime connection lost");
+    if (reply === "malformed receipt") return Response.json({ kind: "refusal", savedFields: receipt.savedFields });
+    return Response.json(receipt);
+  });
+  vi.stubGlobal("fetch", vi.fn(async (url, init) => {
+    const path = new URL(url).pathname;
+    if (path === "/internal/panel/model-settings/impact/save-usage") {
+      expect(JSON.parse(init.body)).toEqual({ calls: [call] });
+      return Response.json({ success: true, data: {
+        summary: "Set the domain default to alternate.", total: 1,
+        objects: [{ target: { objectType, primaryKey: "domain" }, label: "Model usage" }],
+      } });
+    }
+    expect(path).toBe("/internal/panel/model-settings/save-usage");
+    expect(JSON.parse(init.body)).toEqual(call);
+    return write();
+  }));
+  if (actor === "human" && reply === "partial") {
+    const { intentId } = await prepareHumanPanelOperation(owner, credentials, request);
+    expect(await cancelHumanPanelOperation(owner, intentId, { code: "CANCELLED", message: "Cancelled" }))
+      .toMatchObject({ cancelled: true });
+    expect(write).not.toHaveBeenCalled();
+  }
+  const preparation = actor === "agent"
+    ? await prepareLiveAction({ ...request, intentId: uuid(94) })
+    : await prepareHumanPanelOperation(owner, credentials, request);
+  expect(preparation.confirmation.kind).toBe("impact");
+  const dispatched = await dispatchHumanPanelOperation(owner, credentials, preparation.intentId);
+  if (reply === "partial") {
+    expect(dispatched).toMatchObject({ outcome });
+    expect(intents.get(preparation.intentId)?.outcome).toEqual(outcome);
+  } else {
+    expect(dispatched).toMatchObject({ outcome: { kind: "unknown" } });
+    expect(intents.get(preparation.intentId)?.outcome).not.toHaveProperty("savedFields");
+    expect(intents.get(preparation.intentId)?.outcome).not.toHaveProperty("affected");
+  }
+  expect(write).toHaveBeenCalledTimes(1);
 });
 
 it("dispatches a manual trigger with the claimed intent UUID and propagates the owner completion", async () => {
@@ -1748,6 +1822,61 @@ it("prepares a registered Action trial with only its upload reference and sends 
   } finally {
     stop();
   }
+});
+
+it.each([
+  ["en", "Turn workspace not found", "Test batch not found.", "Workspace access denied"],
+  ["zh-CN", "未找到对应的 Turn 证据工作区。", "未找到对应的测试批次。", "无权访问该工作区"],
+])("keeps diagnosis 404 and 403 responses at the registered entry in %s", async (locale, missingTurn, hiddenRun, denied) => {
+  vi.spyOn(serverOperations, "registeredPanelOperation").mockImplementation(registeredOwner);
+  const reader = { ...credentials, locale };
+  const turnKey = "turn.syntheticThread.1";
+  const manifestStore = await import("../../../platform/diagnosis/observe/workspaces/store");
+  const runStore = await import("../../../platform/diagnosis/autotest/results/store");
+  const loadTurn = vi.spyOn(manifestStore, "loadManifest").mockReturnValue(null);
+  vi.spyOn(runStore, "loadRunMetaForDomain").mockReturnValue(null);
+  const panel = await mocks.panel();
+  panel.manifest.state.turn = { type: { kind: "object", objectType: TURN_EVIDENCE } };
+  panel.manifest.members.run.inputs = { turn: { state: "turn" } };
+  mocks.projection.mockResolvedValue({
+    id: "run", componentId: "run", binding: { kind: "PlatformOperation", id: DOWNLOAD_TURN_EVIDENCE },
+    inputs: { turn: { kind: "object", objectType: TURN_EVIDENCE } },
+  });
+  await expect(readPanelOperation(owner, reader, {
+    applicationId: "A", useId: "tasks", operationId: "run.download",
+    call: { target: { kind: "object", objectType: TURN_EVIDENCE, primaryKey: turnKey }, input: {} },
+  })).rejects.toMatchObject({ status: 404, message: missingTurn });
+  expect(mocks.assertPermission).toHaveBeenCalledWith(workbenchManagement.opsTurnEvidenceRead, owner, reader);
+
+  const backend = mocks.backend.getMockImplementation()!;
+  mocks.backend.mockImplementation(async (name: string, url: string, ...args: unknown[]) => {
+    if (!url.endsWith("/internal/workbench-panel-reads")) return backend(name, url, ...args);
+    return { text: JSON.stringify({ viewer: owner, results: [{ status: "ready", payload: workbenchManagement.opsRunsRead.id }] }) };
+  });
+  const actor = { owner, credentials: reader };
+  panel.manifest.state.run = { type: { kind: "object", objectType: AUTOTEST_RUN } };
+  panel.manifest.members.run.inputs = { run: { state: "run" } };
+  mocks.projection.mockResolvedValue({
+    id: "run", componentId: "run", binding: { kind: "PlatformOperation", id: KEEP_AUTOTEST_RUN },
+    inputs: { run: { kind: "object", objectType: AUTOTEST_RUN } },
+  });
+  const placement = { ...await requireDirectPanelMember(owner, reader, panel, "run"), panel, slot: "run" };
+  await expect(readRegisteredProjectionOperations(actor, placement, {
+    run: { className: AUTOTEST_RUN, primaryKey: "synthetic-hidden-run" },
+  })).rejects.toMatchObject({ status: 403, message: hiddenRun });
+
+  loadTurn.mockReturnValue({ workspaceId: turnKey, domainId: "another-domain", status: "completed", createdAt: "2026-12-10T00:00:00Z" });
+  panel.manifest.members.run.inputs = {};
+  mocks.projection.mockResolvedValue({
+    id: "run", componentId: "run", binding: { kind: "PlatformOperation", id: BUILD_TURN_EVIDENCE }, inputs: {},
+  });
+  const prepared = await prepareHumanPanelOperation(owner, reader, {
+    applicationId: "A", useId: "tasks", operationId: "run.build", call: { target: null, input: { turnKey } },
+  });
+  await expect(dispatchHumanPanelOperation(owner, reader, prepared.intentId)).resolves.toMatchObject({
+    outcome: { kind: "refusal", code: "TURN_BUILD_REFUSED", message: denied },
+  });
+  expect(mocks.assertPermission).toHaveBeenCalledWith(workbenchManagement.opsTurnEvidenceBuild, owner, reader);
 });
 
 it("runs a registered read for a preview reader with the preview identity, without creating an intent", async () => {

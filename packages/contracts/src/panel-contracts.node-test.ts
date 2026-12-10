@@ -17,6 +17,7 @@ import {
   dispatchPanelHumanOperationIntentRequestSchema, inspectPanelOperationImpactRequestSchema,
   isPanelHumanOperationIntent, panelHumanOperationDispatchResponseSchema, panelHumanOperationPreparationSchema,
   panelOperationOutcomeSchema,
+  panelOwnerReceiptSchema,
   panelOperationDescriptorResponseSchema, panelOperationRefSchema,
   panelWriteOperationSnapshotSchema, readPanelOperationRequestSchema, readPanelOperationResponseSchema, readStoredPanelOperationIntent,
 } from "./panel-agent";
@@ -1639,6 +1640,24 @@ test("write refusals carry typed field errors directly in the operation outcome"
   assert.equal(panelOperationOutcomeSchema.safeParse({ ...outcome, errors: [{ ...errors[0], field: "start" }] }).success, false);
   const batch = { kind: "batch", items: [{ target: { objectType: "platform:Workflow", primaryKey: "example" }, outcome }] };
   assert.deepEqual(panelOperationOutcomeSchema.parse(batch), batch);
+});
+
+test("HTTP owner refusals and failures preserve acknowledged form fields", () => {
+  const base = { code: "OBJECT_FORBIDDEN", message: "Edit permission is required" };
+  const errors = [{ field: "/taskSelections/retrieval", code: "invalid_option", message: base.message }];
+  for (const kind of ["refusal", "failure"]) {
+    const previous = { kind, ...base, errors };
+    const partial = { ...previous, savedFields: { "/defaultSelection": { modelId: "chat" } } };
+    assert.deepEqual(panelOwnerReceiptSchema.parse(previous), previous);
+    assert.deepEqual(panelOwnerReceiptSchema.parse(partial), partial);
+    const affected = { objects: [], objectTypes: [] };
+    assert.equal(panelOwnerReceiptSchema.safeParse({ ...partial, affected }).success, false);
+    assert.deepEqual(panelOperationOutcomeSchema.parse({ ...partial, affected }), { ...partial, affected });
+    assert.equal(panelOwnerReceiptSchema.safeParse({ ...previous, savedFields: { defaultSelection: "chat" } }).success, false);
+  }
+  const success = { kind: "success", data: { id: "trigger-1" }, message: "Started" };
+  assert.deepEqual(panelOwnerReceiptSchema.parse(success), success);
+  assert.equal(panelOwnerReceiptSchema.safeParse({ ...success, savedFields: { "/enabled": true } }).success, false);
 });
 
 test("model form reads and save refusals preserve format and duplicate name errors", () => {

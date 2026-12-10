@@ -1,6 +1,7 @@
 package io.ontomato.dataengine.controller;
 
 import io.ontomato.dataengine.service.LangService;
+import io.ontomato.dataengine.service.impl.LangServiceImpl;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess;
 import io.ontomato.dataengine.service.sys.bean.UserDetail;
 
@@ -25,12 +26,19 @@ import io.ontomato.dataengine.service.identity.AgentExecutionIdentity;
 import io.ontomato.dataengine.dao.VectorRebuildStateDao;
 import io.ontomato.dataengine.service.ai.EmbeddingSelection;
 import io.ontomato.dataengine.service.ai.EmbeddingService;
+import io.ontomato.dataengine.service.vector.VectorRebuildOperations;
 import io.ontomato.dataengine.service.vector.VectorRebuildService;
+import io.ontomato.dataengine.service.vector.VectorRebuildStatus;
 import io.ontomato.dataengine.service.vector.VectorRebuildTracker;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -89,8 +97,8 @@ class ModelSettingsControllerTest {
               "descriptions":{"chat":{"levels":["high"]},"next":{"levels":["low"]},"plain":{"levels":[]}}}
             """));
     when(agents.list("verified-domain", true)).thenReturn(JSONObject.parseObject("""
-        {"agents":[{"id":"retriever","kind":"retrieval","modelSelection":{"modelId":"chat"}}]}
-        """));
+        {"agents":[{"id":"%s","kind":"retrieval","modelSelection":{"modelId":"chat"}}]}
+        """.formatted(OntologyAgentStore.RETRIEVER)));
     var panel = new ModelUsagePanelReads((language, key) -> key, new ChatModelChoices((language, key) -> key));
     var stored = (JSONObject) controller.modelUsagePanelForm(panel).handler().read(subject, Map.of("primaryKey", "domain"));
     assertEquals(JSONObject.of("modelId", "chat"), stored.getJSONObject("values").getJSONObject("taskSelections").get("retrieval"));
@@ -665,5 +673,362 @@ class ModelSettingsControllerTest {
     var sent = org.mockito.ArgumentCaptor.forClass(java.net.http.HttpRequest.class);
     verify(transport).sendAsync(sent.capture(), org.mockito.ArgumentMatchers.<java.net.http.HttpResponse.BodyHandler<String>>any());
     assertEquals(java.time.Duration.ofSeconds(35), sent.getValue().timeout().orElseThrow());
+  }
+
+  private static final String PANEL_MODELS = "/internal/panel/model-settings/";
+  private static final String DOMAIN = "verified-domain";
+
+  private MockMvc modelOperations() throws Exception {
+    identity();
+    permit(Verb.VIEW, true);
+    var stored = JSONObject.parseObject("""
+        {
+          "connections":{"provider":{"provider":"openai","apiKey":"******"}},
+          "models":{
+            "chat":{"model":"chat","type":"chat","connection":"provider"},
+            "alternate":{"model":"other","type":"chat","connection":"provider"},
+            "embed":{"model":"embed","type":"embedding","connection":"provider","dimensions":1536}
+          },
+          "defaultModel":"chat","embeddingModel":"embed",
+          "providers":{"openai":{"supportsEmbeddings":true,"requiresApiBase":false}}
+        }
+        """);
+    when(runtime.json(DOMAIN, "model-settings", "/v1/models/settings", "GET", null, null)).thenReturn(stored);
+    when(runtime.json(eq(DOMAIN), eq("model-settings"), eq("/v1/models/settings"), eq("PUT"), any(), isNull()))
+        .thenAnswer(call -> call.getArgument(4));
+    when(agents.list(DOMAIN, true)).thenReturn(JSONObject.parseObject("""
+        {"agents":[{"id":"task","kind":"quality","modelSelection":{"modelId":"chat"}},
+                   {"id":"%s","kind":"retrieval","modelSelection":{"modelId":"chat"}}]}
+        """.formatted(OntologyAgentStore.RETRIEVER)));
+    var vectorSave = mock(VectorRebuildService.class);
+    when(vectorSave.saveModelSettings(eq(DOMAIN), any())).thenAnswer(call ->
+        call.<VectorRebuildTracker.Change<JSONObject, Exception>>getArgument(1).run());
+    ReflectionTestUtils.setField(controller, "vectors", vectorSave);
+    var lang = (LangService) (locale, key) -> "panels.modelSettings.usage.tasks.quality.label".equals(key) ? "Quality check" : key;
+    ReflectionTestUtils.setField(controller, "modelUsagePanel", new ModelUsagePanelReads(lang, new ChatModelChoices(lang)));
+    return MockMvcBuilders.standaloneSetup(controller).build();
+  }
+
+  private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder panelRequest(String action, String input) {
+    return post(PANEL_MODELS + action).header("X-Domain-Id", "other-domain")
+        .contentType(MediaType.APPLICATION_JSON).content(input);
+  }
+
+  private JSONObject savedSettings() throws Exception {
+    var body = ArgumentCaptor.forClass(JSONObject.class);
+    verify(runtime).json(eq(DOMAIN), eq("model-settings"), eq("/v1/models/settings"), eq("PUT"), body.capture(), isNull());
+    return body.getValue();
+  }
+
+  @Test void panelConnectionEditUsesOnlySubmittedFieldsAndDoesNotReturnCredentials() throws Exception {
+    var mvc = modelOperations();
+    var receipt = mvc.perform(panelRequest("save-connection", """
+        {"target":{"kind":"object","objectType":"platform:ModelConnection","primaryKey":"provider"},
+         "input":{"values":{"apiBase":"https://proxy.example.com/v1","apiKey":"sk-fixture-replacement"},
+                  "submittedFields":["/apiBase"]}}
+        """)).andExpect(status().isOk()).andExpect(jsonPath("$.kind").value("success"))
+        .andExpect(jsonPath("$.data.id").value("provider")).andReturn().getResponse().getContentAsString();
+    var connection = savedSettings().getJSONObject("connections").getJSONObject("provider");
+    assertEquals("https://proxy.example.com/v1", connection.getString("apiBase"));
+    assertTrue("******".equals(connection.getString("apiKey")), "The held credential must reach the runtime masked");
+    assertFalse(receipt.contains("apiKey") || receipt.contains("sk-fixture-replacement"));
+  }
+
+  @Test void panelModelImpactAndSaveUseTheSameSubmittedFields() throws Exception {
+    var mvc = modelOperations();
+    String call = """
+        {"target":{"kind":"object","objectType":"platform:ModelEntry","primaryKey":"embed"},
+         "input":{"values":{"sendDimensions":false,"dimensions":2048},"submittedFields":["/sendDimensions"]}}
+        """;
+    mvc.perform(panelRequest("impact/save-model", "{\"calls\":[" + call + "]}"))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.data").hasJsonPath()).andExpect(jsonPath("$.data").isEmpty());
+    var actualImpact = call.replace("[\"/sendDimensions\"]", "[\"/dimensions\"]");
+    mvc.perform(panelRequest("impact/save-model", "{\"calls\":[" + actualImpact + "]}"))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.data.total").value(1));
+    mvc.perform(panelRequest("save-model", call)).andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.connection").value("provider"));
+    var saved = savedSettings().getJSONObject("models").getJSONObject("embed");
+    assertEquals(1536, saved.getIntValue("dimensions"));
+    assertFalse(saved.getBooleanValue("sendDimensions"));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"en", "zh-CN"})
+  void panelUsageSaveAcknowledgesTheConfirmedDefaultAndEarlierTaskWhenRetrievalIsDenied(String language) throws Exception {
+    var mvc = modelOperations();
+    var languagePack = new LangServiceImpl();
+    var entries = com.alibaba.fastjson2.JSON.parseArray(Files.readString(Path.of("conf-defaults/lang", language + ".json")));
+    ReflectionTestUtils.setField(languagePack, "langMap", Map.of(language, entries));
+    ReflectionTestUtils.setField(controller, "modelUsagePanel",
+        new ModelUsagePanelReads(languagePack, new ChatModelChoices(languagePack)));
+    permit(Verb.EDIT, false);
+    when(runtime.checkChatModelSelections(eq(DOMAIN), anyList()))
+        .thenReturn(List.of(new AgentRuntimeClient.ChatModelSelectionCheck(true, true)));
+    when(agents.save(eq(DOMAIN), eq("task"), any())).thenReturn(JSONObject.parseObject("""
+        {"id":"task","kind":"quality","modelSelection":{"modelId":"alternate"}}
+        """));
+    String message = "zh-CN".equals(language)
+        ? "已保存域默认对话模型、问题质量检查。未能保存「取数员」（Agent permission is required）。"
+        : "Saved Domain default chat model, Question quality check. Could not save Data retrieval (Agent permission is required).";
+    mvc.perform(panelRequest("save-usage", """
+        {"target":{"kind":"object","objectType":"platform:ModelUsage","primaryKey":"domain"},
+         "input":{"values":{"defaultSelection":{"modelId":"alternate"},
+                            "taskSelections":{"quality":{"modelId":"alternate"},"retrieval":{"modelId":null}}},
+                  "submittedFields":["/defaultSelection","/taskSelections"]}}
+        """).locale(Locale.forLanguageTag(language))).andExpect(status().isOk()).andExpect(jsonPath("$.kind").value("refusal"))
+        .andExpect(jsonPath("$.message").value(message))
+        .andExpect(jsonPath("$.errors[0].message").value(message))
+        .andExpect(jsonPath("$.code").value("OBJECT_FORBIDDEN"))
+        .andExpect(jsonPath("$.errors[0].field").value("/taskSelections/retrieval"))
+        .andExpect(jsonPath("$.savedFields['/defaultSelection'].modelId").value("alternate"))
+        .andExpect(jsonPath("$.savedFields['/taskSelections/quality'].modelId").value("alternate"))
+        .andExpect(jsonPath("$.savedFields['/taskSelections/retrieval']").doesNotExist())
+        .andExpect(jsonPath("$.savedFields['/embeddingModel']").doesNotExist())
+        .andExpect(jsonPath("$.affected").doesNotExist());
+
+    var ordered = inOrder(runtime, agents);
+    ordered.verify(runtime).json(eq(DOMAIN), eq("model-settings"), eq("/v1/models/settings"), eq("PUT"), any(), isNull());
+    ordered.verify(agents).save(eq(DOMAIN), eq("task"), any());
+    verify(agents).save(eq(DOMAIN), eq("task"), any());
+    verify(agents, never()).save(eq(DOMAIN), eq(OntologyAgentStore.RETRIEVER), any());
+    assertEquals("embed", savedSettings().getString("embeddingModel"));
+  }
+
+  @Test void usageAndVectorRebuildUseTheSameOwnerTitleInEightLanguages() throws Exception {
+    var mvc = modelOperations();
+    var state = new VectorRebuildStatus();
+    state.setCanRebuild(true);
+    for (String language : List.of("en", "zh-CN", "zh-TW", "ja", "fr", "de", "it", "ar")) {
+      var locale = Locale.forLanguageTag(language);
+      var vectorImpact = VectorRebuildOperations.impact(state, locale);
+      String label = vectorImpact.getJSONArray("objects").getJSONObject(0).getString("label");
+      mvc.perform(panelRequest("impact/save-usage", """
+          {"calls":[{"target":{"kind":"object","objectType":"platform:ModelUsage","primaryKey":"domain"},
+                     "input":{"values":{"defaultSelection":{"modelId":"alternate"}},
+                              "submittedFields":["/defaultSelection"]}}]}
+          """).locale(locale)).andExpect(status().isOk()).andExpect(jsonPath("$.data.objects[0].label").value(label));
+    }
+    verify(runtime, never()).json(any(), any(), any(), eq("PUT"), any(), any());
+  }
+
+  @Test void panelUsageSaveKeepsTheOriginalRefusalMessageWhenNoFieldWasSaved() throws Exception {
+    var mvc = modelOperations();
+    permit(Verb.EDIT, true);
+    when(agents.save(eq(DOMAIN), eq(OntologyAgentStore.RETRIEVER), any()))
+        .thenThrow(new AgentHttpException(409, "MODEL_SELECTION_REFUSED", "The requested model selection was refused"));
+    mvc.perform(panelRequest("save-usage", """
+        {"target":{"kind":"object","objectType":"platform:ModelUsage","primaryKey":"domain"},
+         "input":{"values":{"taskSelections":{"retrieval":{"modelId":null}}},
+                  "submittedFields":["/taskSelections/retrieval"]}}
+        """)).andExpect(status().isOk())
+        .andExpect(jsonPath("$.kind").value("refusal"))
+        .andExpect(jsonPath("$.message").value("The requested model selection was refused"))
+        .andExpect(jsonPath("$.errors[0].field").value("/taskSelections/retrieval"))
+        .andExpect(jsonPath("$.errors[0].message").value("The requested model selection was refused"))
+        .andExpect(jsonPath("$.savedFields").doesNotExist());
+    verify(runtime, never()).json(any(), any(), any(), eq("PUT"), any(), any());
+    verify(agents).save(eq(DOMAIN), eq(OntologyAgentStore.RETRIEVER), any());
+  }
+
+  @Test void panelDiscoveryAndModelTestKeepThePublicReadResultAndSameDomainCredentials() throws Exception {
+    var mvc = modelOperations();
+    when(runtime.json(eq(DOMAIN), eq("model-discovery"), eq("/v1/models/discover"), eq("POST"), any(), isNull()))
+        .thenReturn(JSONObject.parseObject("{\"models\":[{\"id\":\"candidate\"}]}"));
+    mvc.perform(panelRequest("discover", """
+        {"draft":{"name":"provider","provider":"openai","apiKey":""}}
+        """)).andExpect(status().isOk()).andExpect(jsonPath("$.data.kind").value("json"))
+        .andExpect(jsonPath("$.data.value.models[0].id").value("candidate"));
+    when(runtime.testModel(eq(DOMAIN), any())).thenReturn(java.util.concurrent.CompletableFuture.completedFuture(
+        JSONObject.of("type", "embedding", "dimensions", 1536)));
+    var async = mvc.perform(panelRequest("test", "{\"modelName\":\"embed\"}"))
+        .andExpect(request().asyncStarted()).andReturn();
+    mvc.perform(asyncDispatch(async)).andExpect(status().isOk()).andExpect(jsonPath("$.data.kind").value("json"))
+        .andExpect(jsonPath("$.data.value.dimensions").value(1536));
+    var body = ArgumentCaptor.forClass(JSONObject.class);
+    verify(runtime).testModel(eq(DOMAIN), body.capture());
+    assertEquals("provider", body.getValue().getString("connectionName"));
+    assertTrue("******".equals(body.getValue().getJSONObject("connection").getString("apiKey")),
+        "The test must pass the saved credential as a mask");
+  }
+
+  @Test void panelDeleteConnectionClearsItsModelsAndDomainDefaultsWithTheExistingImpact() throws Exception {
+    var mvc = modelOperations();
+    String call = """
+        {"target":{"kind":"object","objectType":"platform:ModelConnection","primaryKey":"provider"},"input":{}}
+        """;
+    var impact = mvc.perform(panelRequest("impact/delete-connection", "{\"calls\":[" + call + "]}"))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.data.total").value(1))
+        .andReturn().getResponse().getContentAsString();
+    assertTrue(impact.contains("Quality check") && impact.contains("embed"));
+    verify(runtime, never()).json(any(), any(), any(), eq("PUT"), any(), any());
+    mvc.perform(panelRequest("delete-connection", call)).andExpect(status().isOk())
+        .andExpect(jsonPath("$.kind").value("success"));
+    var saved = savedSettings();
+    assertTrue(saved.getJSONObject("models").isEmpty());
+    assertNull(saved.get("defaultModel"));
+    assertNull(saved.get("embeddingModel"));
+  }
+
+  @Test void panelModelCreationDeclaresTheNewIdentityAndUsesTheOwningConnection() throws Exception {
+    var mvc = modelOperations();
+    mvc.perform(panelRequest("add-model", """
+        {"target":{"kind":"object","objectType":"platform:ModelConnection","primaryKey":"provider"},
+         "input":{"values":{"name":"new","model":"upstream","type":"chat","responseMode":"complete"}}}
+        """)).andExpect(status().isOk()).andExpect(jsonPath("$.data.id").value("new"));
+    var entry = savedSettings().getJSONObject("models").getJSONObject("new");
+    assertEquals("provider", entry.getString("connection"));
+    assertEquals("complete", entry.getString("responseMode"));
+  }
+
+  @Test void panelDeleteModelKeepsOtherModelsAndReturnsTheConnectionToRefresh() throws Exception {
+    var mvc = modelOperations();
+    mvc.perform(panelRequest("delete-model", """
+        {"target":{"kind":"object","objectType":"platform:ModelEntry","primaryKey":"chat"},"input":{}}
+        """)).andExpect(status().isOk()).andExpect(jsonPath("$.data.connection").value("provider"));
+    var saved = savedSettings();
+    assertNull(saved.getJSONObject("models").get("chat"));
+    assertTrue(saved.getJSONObject("models").containsKey("alternate"));
+    assertNull(saved.get("defaultModel"));
+    assertEquals("embed", saved.getString("embeddingModel"));
+  }
+
+  @Test void panelSaveValidatesConnectionAndModelFieldsInTheRequestLocale() throws Exception {
+    var mvc = modelOperations();
+    mvc.perform(panelRequest("save-connection", """
+        {"target":{"kind":"draft"},"input":{"values":{"name":"","provider":"openai","apiKey":""}}}
+        """).locale(java.util.Locale.SIMPLIFIED_CHINESE)).andExpect(status().isOk())
+        .andExpect(jsonPath("$.code").value("INVALID_CONNECTION"))
+        .andExpect(jsonPath("$.errors[0].field").value("/name"))
+        .andExpect(jsonPath("$.errors[1].message").value("请填写 API 密钥。"));
+    mvc.perform(panelRequest("save-model", """
+        {"target":{"kind":"object","objectType":"platform:ModelEntry","primaryKey":"embed"},
+         "input":{"values":{"dimensions":null}}}
+        """).locale(java.util.Locale.SIMPLIFIED_CHINESE)).andExpect(status().isOk())
+        .andExpect(jsonPath("$.code").value("INVALID_MODEL"))
+        .andExpect(jsonPath("$.errors[0].field").value("/dimensions"))
+        .andExpect(jsonPath("$.errors[0].message").value("此项必填。"));
+    verify(runtime, never()).json(any(), any(), any(), eq("PUT"), any(), any());
+  }
+
+  @Test void panelModelRenameRetargetsTheDomainDefaultAndUsesTheCurrentDirectory() throws Exception {
+    var mvc = modelOperations();
+    when(runtime.json(eq(DOMAIN), eq("model-describe"), eq("/v1/models/describe"), eq("POST"), any(), isNull()))
+        .thenReturn(JSONObject.parseObject("""
+            {"description":{"directoryCapabilities":["reasoning","toolUse"],"directoryReasoningLevels":["low","none"],
+                            "directoryWire":{"ref":"example-wire"}},"preview":[]}
+            """));
+    String call = """
+        {"target":{"kind":"object","objectType":"platform:ModelEntry","primaryKey":"chat"},
+         "input":{"values":{"name":"renamed","model":"upstream","capabilities":["toolUse","reasoning"],
+                            "reasoningLevels":["none","low"],"reasoningWire":"example-wire",
+                            "directoryValues":{"capabilities":[]}}}}
+        """;
+    mvc.perform(panelRequest("impact/save-model", "{\"calls\":[" + call + "]}"))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.data.objects[0].target.primaryKey").value("chat"));
+    mvc.perform(panelRequest("save-model", call)).andExpect(status().isOk()).andExpect(jsonPath("$.data.id").value("renamed"));
+    var saved = savedSettings();
+    assertEquals("renamed", saved.getString("defaultModel"));
+    assertNull(saved.getJSONObject("models").getJSONObject("renamed").get("overrides"));
+    verify(management).require("settings.models.test");
+    verify(agents, never()).save(any(), any(), any());
+  }
+
+  @Test void panelModelRejectsNonObjectRequestParametersAndKeepsExplicitEmptyOverrides() throws Exception {
+    var mvc = modelOperations();
+    mvc.perform(panelRequest("save-model", """
+        {"target":{"kind":"object","objectType":"platform:ModelEntry","primaryKey":"chat"},
+         "input":{"values":{"additionalRequestParameters":"[]"}}}
+        """)).andExpect(status().isOk())
+        .andExpect(jsonPath("$.errors[0].field").value("/additionalRequestParameters"));
+    when(runtime.json(eq(DOMAIN), eq("model-describe"), eq("/v1/models/describe"), eq("POST"), any(), isNull()))
+        .thenReturn(JSONObject.parseObject("""
+            {"description":{"directoryCapabilities":["reasoning"],"directoryReasoningLevels":["low"]},"preview":[]}
+            """));
+    mvc.perform(panelRequest("save-model", """
+        {"target":{"kind":"object","objectType":"platform:ModelEntry","primaryKey":"chat"},
+         "input":{"values":{"capabilities":[],"reasoningLevels":[],"additionalRequestParameters":%s}}}
+        """.formatted(com.alibaba.fastjson2.JSON.toJSONString("{\"stop\":[null]}")))).andExpect(status().isOk()).andExpect(jsonPath("$.kind").value("success"));
+    var saved = savedSettings().getJSONObject("models").getJSONObject("chat");
+    assertEquals(List.of(), saved.getJSONObject("overrides").get("capabilities"));
+    assertEquals(List.of(), saved.getJSONObject("overrides").get("reasoningLevels"));
+    assertNull(saved.getJSONObject("additionalRequestParameters").getJSONArray("stop").getFirst());
+  }
+
+  @Test void panelUsageClearAndInvalidFollowingLevelPreserveUnchangedTaskSelections() throws Exception {
+    var mvc = modelOperations();
+    String target = "{\"kind\":\"object\",\"objectType\":\"platform:ModelUsage\",\"primaryKey\":\"domain\"}";
+    mvc.perform(panelRequest("save-usage", """
+        {"target":%s,"input":{"values":{"taskSelections":{"quality":{"modelId":null,"reasoningLevel":"default"}}},
+         "submittedFields":["/taskSelections/quality"]}}
+        """.formatted(target))).andExpect(status().isOk())
+        .andExpect(jsonPath("$.errors[0].field").value("/taskSelections/quality"));
+    mvc.perform(panelRequest("save-usage", """
+        {"target":%s,"input":{"values":{"embeddingModel":"@none"},
+         "submittedFields":["/defaultSelection","/embeddingModel"]}}
+        """.formatted(target))).andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.embeddingModel").value("@none"))
+        .andExpect(jsonPath("$.data.taskSelections.quality.modelId").value("chat"));
+    var saved = savedSettings();
+    assertNull(saved.get("defaultModel"));
+    assertNull(saved.get("embeddingModel"));
+    verify(agents, never()).save(any(), any(), any());
+  }
+
+  @Test void panelReadsAdaptTheOwnersErrorWhileTheExistingApiKeepsItsErrorEnvelope() throws Exception {
+    var mvc = modelOperations();
+    when(runtime.json(eq(DOMAIN), eq("model-discovery"), eq("/v1/models/discover"), eq("POST"), any(), isNull()))
+        .thenThrow(new AgentHttpException(422, "MODEL_DISCOVERY_FAILED", "Provider refused discovery"));
+    mvc.perform(panelRequest("discover", """
+        {"draft":{"name":"provider","provider":"openai"}}
+        """)).andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.error.code").value("MODEL_DISCOVERY_FAILED"))
+        .andExpect(jsonPath("$.error.message").value("Provider refused discovery"))
+        .andExpect(jsonPath("$.code").doesNotExist());
+    mvc.perform(post("/model-settings/discover").contentType(MediaType.APPLICATION_JSON).content("{}"))
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.success").value(false))
+        .andExpect(jsonPath("$.code").value("MODEL_DISCOVERY_FAILED"));
+
+    when(runtime.json(eq(DOMAIN), eq("model-discovery"), eq("/v1/models/discover"), eq("POST"), any(), isNull()))
+        .thenThrow(new AgentHttpException(200, "MODEL_DISCOVERY_FAILED", "Provider refused discovery"));
+    mvc.perform(panelRequest("discover", """
+        {"draft":{"name":"provider","provider":"openai"}}
+        """)).andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.error.code").value("MODEL_DISCOVERY_FAILED"));
+    mvc.perform(post("/model-settings/discover").contentType(MediaType.APPLICATION_JSON).content("{}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.success").value(false))
+        .andExpect(jsonPath("$.code").value("MODEL_DISCOVERY_FAILED"));
+
+    when(runtime.testModel(eq(DOMAIN), any())).thenReturn(java.util.concurrent.CompletableFuture.failedFuture(
+        new AgentHttpException(429, "MODEL_TEST_FAILED", "Provider refused the test")));
+    var test = mvc.perform(panelRequest("test", "{\"modelName\":\"chat\"}"))
+        .andExpect(request().asyncStarted()).andReturn();
+    mvc.perform(asyncDispatch(test)).andExpect(status().isTooManyRequests())
+        .andExpect(jsonPath("$.error.code").value("MODEL_TEST_FAILED"))
+        .andExpect(jsonPath("$.error.message").value("Provider refused the test"));
+  }
+
+  @Test void panelReadAndWriteKeepTheTopLevelAuthenticationErrorForTheSharedExecutor() throws Exception {
+    var mvc = modelOperations();
+    when(management.require("settings.models.discover")).thenThrow(new ResponseStatusException(
+        org.springframework.http.HttpStatus.UNAUTHORIZED, "Current identity is required"));
+    mvc.perform(panelRequest("discover", """
+        {"draft":{"name":"provider","provider":"openai"}}
+        """)).andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.success").value(false)).andExpect(jsonPath("$.code").value("UNAUTHENTICATED"))
+        .andExpect(jsonPath("$.message").value("Current identity is required"))
+        .andExpect(jsonPath("$.error").doesNotExist());
+
+    when(management.require("settings.models.change")).thenThrow(new ResponseStatusException(
+        org.springframework.http.HttpStatus.FORBIDDEN, "Model modification is required"));
+    mvc.perform(panelRequest("save-connection", """
+        {"target":{"kind":"object","objectType":"platform:ModelConnection","primaryKey":"provider"},
+         "input":{"values":{"apiBase":"https://proxy.example.com/v1"},"submittedFields":["/apiBase"]}}
+        """)).andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.success").value(false)).andExpect(jsonPath("$.code").value("FORBIDDEN"))
+        .andExpect(jsonPath("$.message").value("Model modification is required"))
+        .andExpect(jsonPath("$.savedFields").doesNotExist());
+    verify(runtime, never()).json(any(), any(), any(), eq("PUT"), any(), any());
   }
 }

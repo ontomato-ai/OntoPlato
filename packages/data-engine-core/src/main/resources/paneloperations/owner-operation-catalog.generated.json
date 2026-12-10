@@ -11265,6 +11265,671 @@
       "body" : "call",
       "response" : "readResult"
     }
+  }, {
+    "id" : "platform:ModelConnection.save",
+    "objectType" : "platform:ModelConnection",
+    "labelKey" : "panels.modelSettings.operations.saveConnection",
+    "kind" : "form.save",
+    "effect" : "write",
+    "target" : {
+      "source" : "draft"
+    },
+    "batch" : false,
+    "permission" : "settings.models.change",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "values" : {
+          "type" : "object",
+          "additionalProperties" : {
+            "anyOf" : [ {
+              "type" : "null"
+            }, {
+              "type" : "boolean"
+            }, {
+              "type" : "number"
+            }, {
+              "type" : "string"
+            }, {
+              "type" : "array",
+              "items" : {
+                "$ref" : "#/properties/values/additionalProperties"
+              }
+            }, {
+              "type" : "object",
+              "additionalProperties" : {
+                "$ref" : "#/properties/values/additionalProperties"
+              }
+            } ]
+          }
+        },
+        "submittedFields" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string",
+            "pattern" : "^(?:\\/(?:[^~/]|~[01])*)+$"
+          }
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "values" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "id" : {
+          "type" : "string",
+          "minLength" : 1
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "id" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "request" : {
+      "path" : "/internal/panel/model-settings/save-connection",
+      "body" : "call",
+      "response" : "ownerReceipt",
+      "authErrors" : "preserve"
+    },
+    "result" : {
+      "objectTypes" : [ "platform:ModelConnection", "platform:ModelEntry", "platform:ModelUsage" ],
+      "objects" : [ {
+        "from" : "data.id",
+        "objectType" : "platform:ModelConnection"
+      } ],
+      "fields" : [ "id" ]
+    },
+    "create" : true
+  }, {
+    "id" : "modelConnections.delete",
+    "objectType" : "platform:ModelConnection",
+    "labelKey" : "panels.modelSettings.operations.deleteConnection",
+    "kind" : "action",
+    "effect" : "write",
+    "target" : {
+      "source" : "input",
+      "input" : "connection"
+    },
+    "batch" : false,
+    "permission" : "settings.models.change",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "request" : {
+      "path" : "/internal/panel/model-settings/delete-connection",
+      "body" : "call",
+      "response" : "ownerReceipt",
+      "authErrors" : "preserve"
+    },
+    "record" : {
+      "path" : "/internal/panel/model-settings/label",
+      "failureCode" : "MODEL_SETTINGS_UNAVAILABLE",
+      "failureKey" : "panels.modelSettings.usageTitle",
+      "authErrors" : "preserve"
+    },
+    "impact" : {
+      "path" : "/internal/panel/model-settings/impact/delete-connection",
+      "fromOwner" : true,
+      "failureCode" : "MODEL_SETTINGS_UNAVAILABLE",
+      "failureKey" : "panels.modelSettings.usageTitle",
+      "authErrors" : "preserve"
+    },
+    "result" : {
+      "objectTypes" : [ "platform:ModelConnection", "platform:ModelEntry", "platform:ModelUsage" ],
+      "objects" : [ {
+        "from" : "target"
+      } ],
+      "fields" : [ ],
+      "removed" : [ {
+        "from" : "target"
+      } ]
+    }
+  }, {
+    "id" : "modelConnections.discover",
+    "objectType" : "platform:ModelConnection",
+    "labelKey" : "panels.modelSettings.operations.discoverModels",
+    "kind" : "action",
+    "effect" : "read",
+    "target" : {
+      "source" : "none"
+    },
+    "batch" : false,
+    "permission" : "settings.models.discover",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "draft" : {
+          "type" : "object",
+          "additionalProperties" : {
+            "anyOf" : [ {
+              "type" : "null"
+            }, {
+              "type" : "boolean"
+            }, {
+              "type" : "number"
+            }, {
+              "type" : "string"
+            }, {
+              "type" : "array",
+              "items" : {
+                "$ref" : "#/properties/draft/additionalProperties"
+              }
+            }, {
+              "type" : "object",
+              "additionalProperties" : {
+                "$ref" : "#/properties/draft/additionalProperties"
+              }
+            } ]
+          }
+        },
+        "parameters" : {
+          "$ref" : "#/properties/draft"
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "draft" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "kind" : {
+          "type" : "string",
+          "const" : "json"
+        },
+        "value" : {
+          "type" : "object",
+          "properties" : {
+            "models" : {
+              "type" : "array",
+              "items" : {
+                "type" : "object",
+                "properties" : {
+                  "id" : {
+                    "type" : "string",
+                    "minLength" : 1
+                  }
+                },
+                "additionalProperties" : false,
+                "required" : [ "id" ]
+              }
+            }
+          },
+          "additionalProperties" : false,
+          "required" : [ "models" ]
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "kind", "value" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "readTarget" : "none",
+    "request" : {
+      "path" : "/internal/panel/model-settings/discover",
+      "body" : "input",
+      "response" : "readResult",
+      "httpErrors" : "ownerCode",
+      "authErrors" : "preserve"
+    }
+  }, {
+    "id" : "modelConnections.test",
+    "objectType" : "platform:ModelConnection",
+    "labelKey" : "panels.modelSettings.operations.testModel",
+    "kind" : "action",
+    "effect" : "read",
+    "target" : {
+      "source" : "none"
+    },
+    "batch" : false,
+    "permission" : "settings.models.test",
+    "inputSchema" : {
+      "anyOf" : [ {
+        "type" : "object",
+        "properties" : {
+          "draft" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "anyOf" : [ {
+                "type" : "null"
+              }, {
+                "type" : "boolean"
+              }, {
+                "type" : "number"
+              }, {
+                "type" : "string"
+              }, {
+                "type" : "array",
+                "items" : {
+                  "$ref" : "#/anyOf/0/properties/draft/additionalProperties"
+                }
+              }, {
+                "type" : "object",
+                "additionalProperties" : {
+                  "$ref" : "#/anyOf/0/properties/draft/additionalProperties"
+                }
+              } ]
+            }
+          },
+          "parameters" : {
+            "type" : "object",
+            "properties" : {
+              "modelName" : {
+                "type" : "string",
+                "minLength" : 1
+              },
+              "prompt" : {
+                "type" : "string"
+              }
+            },
+            "additionalProperties" : false,
+            "required" : [ "modelName" ]
+          }
+        },
+        "additionalProperties" : false,
+        "required" : [ "draft", "parameters" ]
+      }, {
+        "type" : "object",
+        "properties" : {
+          "modelName" : {
+            "$ref" : "#/anyOf/0/properties/parameters/properties/modelName"
+          },
+          "prompt" : {
+            "type" : "string"
+          }
+        },
+        "additionalProperties" : false,
+        "required" : [ "modelName" ]
+      } ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "kind" : {
+          "type" : "string",
+          "const" : "json"
+        },
+        "value" : {
+          "anyOf" : [ {
+            "type" : "object",
+            "properties" : {
+              "type" : {
+                "type" : "string",
+                "const" : "chat"
+              },
+              "content" : {
+                "type" : "string"
+              }
+            },
+            "additionalProperties" : false,
+            "required" : [ "type", "content" ]
+          }, {
+            "type" : "object",
+            "properties" : {
+              "type" : {
+                "type" : "string",
+                "const" : "embedding"
+              },
+              "dimensions" : {
+                "type" : "integer",
+                "exclusiveMinimum" : 0
+              }
+            },
+            "additionalProperties" : false,
+            "required" : [ "type", "dimensions" ]
+          } ]
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "kind", "value" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "readTarget" : "none",
+    "request" : {
+      "path" : "/internal/panel/model-settings/test",
+      "body" : "input",
+      "response" : "readResult",
+      "httpErrors" : "ownerCode",
+      "authErrors" : "preserve"
+    }
+  }, {
+    "id" : "modelConnections.addModel",
+    "objectType" : "platform:ModelConnection",
+    "labelKey" : "panels.modelSettings.operations.addModel",
+    "kind" : "form.save",
+    "effect" : "write",
+    "target" : {
+      "source" : "draft"
+    },
+    "batch" : false,
+    "permission" : "settings.models.change",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "values" : {
+          "type" : "object",
+          "additionalProperties" : {
+            "anyOf" : [ {
+              "type" : "null"
+            }, {
+              "type" : "boolean"
+            }, {
+              "type" : "number"
+            }, {
+              "type" : "string"
+            }, {
+              "type" : "array",
+              "items" : {
+                "$ref" : "#/properties/values/additionalProperties"
+              }
+            }, {
+              "type" : "object",
+              "additionalProperties" : {
+                "$ref" : "#/properties/values/additionalProperties"
+              }
+            } ]
+          }
+        },
+        "submittedFields" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string",
+            "pattern" : "^(?:\\/(?:[^~/]|~[01])*)+$"
+          }
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "values" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "id" : {
+          "type" : "string",
+          "minLength" : 1
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "id" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "request" : {
+      "path" : "/internal/panel/model-settings/add-model",
+      "body" : "call",
+      "response" : "ownerReceipt",
+      "authErrors" : "preserve"
+    },
+    "result" : {
+      "objectTypes" : [ "platform:ModelConnection", "platform:ModelEntry", "platform:ModelUsage" ],
+      "objects" : [ {
+        "from" : "target"
+      } ],
+      "fields" : [ "id" ],
+      "created" : {
+        "from" : "data.id",
+        "objectType" : "platform:ModelEntry"
+      }
+    },
+    "formBinding" : "operation"
+  }, {
+    "id" : "platform:ModelEntry.save",
+    "objectType" : "platform:ModelEntry",
+    "labelKey" : "panels.modelSettings.operations.saveModel",
+    "kind" : "form.save",
+    "effect" : "write",
+    "target" : {
+      "source" : "draft"
+    },
+    "batch" : false,
+    "permission" : "settings.models.change",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "values" : {
+          "type" : "object",
+          "additionalProperties" : {
+            "anyOf" : [ {
+              "type" : "null"
+            }, {
+              "type" : "boolean"
+            }, {
+              "type" : "number"
+            }, {
+              "type" : "string"
+            }, {
+              "type" : "array",
+              "items" : {
+                "$ref" : "#/properties/values/additionalProperties"
+              }
+            }, {
+              "type" : "object",
+              "additionalProperties" : {
+                "$ref" : "#/properties/values/additionalProperties"
+              }
+            } ]
+          }
+        },
+        "submittedFields" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string",
+            "pattern" : "^(?:\\/(?:[^~/]|~[01])*)+$"
+          }
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "values" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "id" : {
+          "type" : "string",
+          "minLength" : 1
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "id" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "request" : {
+      "path" : "/internal/panel/model-settings/save-model",
+      "body" : "call",
+      "response" : "ownerReceipt",
+      "authErrors" : "preserve"
+    },
+    "result" : {
+      "objectTypes" : [ "platform:ModelConnection", "platform:ModelEntry", "platform:ModelUsage" ],
+      "objects" : [ {
+        "from" : "data.id",
+        "objectType" : "platform:ModelEntry"
+      }, {
+        "from" : "data.connection",
+        "objectType" : "platform:ModelConnection"
+      } ],
+      "fields" : [ "id" ]
+    },
+    "impact" : {
+      "path" : "/internal/panel/model-settings/impact/save-model",
+      "fromOwner" : true,
+      "failureCode" : "MODEL_SETTINGS_UNAVAILABLE",
+      "failureKey" : "panels.modelSettings.usageTitle",
+      "authErrors" : "preserve",
+      "nullable" : true
+    }
+  }, {
+    "id" : "modelEntries.delete",
+    "objectType" : "platform:ModelEntry",
+    "labelKey" : "panels.modelSettings.operations.deleteModel",
+    "kind" : "action",
+    "effect" : "write",
+    "target" : {
+      "source" : "input",
+      "input" : "model"
+    },
+    "batch" : false,
+    "permission" : "settings.models.change",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "request" : {
+      "path" : "/internal/panel/model-settings/delete-model",
+      "body" : "call",
+      "response" : "ownerReceipt",
+      "authErrors" : "preserve"
+    },
+    "record" : {
+      "path" : "/internal/panel/model-settings/label",
+      "failureCode" : "MODEL_SETTINGS_UNAVAILABLE",
+      "failureKey" : "panels.modelSettings.usageTitle",
+      "authErrors" : "preserve"
+    },
+    "impact" : {
+      "path" : "/internal/panel/model-settings/impact/delete-model",
+      "fromOwner" : true,
+      "failureCode" : "MODEL_SETTINGS_UNAVAILABLE",
+      "failureKey" : "panels.modelSettings.usageTitle",
+      "authErrors" : "preserve"
+    },
+    "result" : {
+      "objectTypes" : [ "platform:ModelConnection", "platform:ModelEntry", "platform:ModelUsage" ],
+      "objects" : [ {
+        "from" : "target"
+      }, {
+        "from" : "data.connection",
+        "objectType" : "platform:ModelConnection"
+      } ],
+      "fields" : [ ],
+      "removed" : [ {
+        "from" : "target"
+      } ]
+    }
+  }, {
+    "id" : "platform:ModelUsage.save",
+    "objectType" : "platform:ModelUsage",
+    "labelKey" : "panels.modelSettings.operations.saveUsage",
+    "kind" : "form.save",
+    "effect" : "write",
+    "target" : {
+      "source" : "draft"
+    },
+    "batch" : false,
+    "permission" : "settings.models.change",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "values" : {
+          "type" : "object",
+          "additionalProperties" : {
+            "anyOf" : [ {
+              "type" : "null"
+            }, {
+              "type" : "boolean"
+            }, {
+              "type" : "number"
+            }, {
+              "type" : "string"
+            }, {
+              "type" : "array",
+              "items" : {
+                "$ref" : "#/properties/values/additionalProperties"
+              }
+            }, {
+              "type" : "object",
+              "additionalProperties" : {
+                "$ref" : "#/properties/values/additionalProperties"
+              }
+            } ]
+          }
+        },
+        "submittedFields" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string",
+            "pattern" : "^(?:\\/(?:[^~/]|~[01])*)+$"
+          }
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "values" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "defaultSelection" : {
+          "type" : "object",
+          "properties" : {
+            "modelId" : {
+              "anyOf" : [ {
+                "type" : "string",
+                "minLength" : 1
+              }, {
+                "type" : "null"
+              } ]
+            },
+            "reasoningLevel" : {
+              "type" : "string",
+              "enum" : [ "default", "none", "minimal", "low", "medium", "high", "xhigh", "max" ]
+            }
+          },
+          "additionalProperties" : false
+        },
+        "embeddingModel" : {
+          "type" : [ "string", "null" ]
+        },
+        "taskSelections" : {
+          "type" : "object",
+          "additionalProperties" : {
+            "$ref" : "#/properties/defaultSelection"
+          }
+        }
+      },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "request" : {
+      "path" : "/internal/panel/model-settings/save-usage",
+      "body" : "call",
+      "response" : "ownerReceipt",
+      "authErrors" : "preserve"
+    },
+    "result" : {
+      "objectTypes" : [ "platform:ModelUsage", "platform:ModelConnection", "platform:ModelEntry" ],
+      "objects" : [ {
+        "from" : "target"
+      } ]
+    },
+    "impact" : {
+      "path" : "/internal/panel/model-settings/impact/save-usage",
+      "fromOwner" : true,
+      "failureCode" : "MODEL_SETTINGS_UNAVAILABLE",
+      "failureKey" : "panels.modelSettings.usageTitle",
+      "authErrors" : "preserve",
+      "nullable" : true
+    }
   } ],
   "locales" : {
     "en" : {
@@ -11577,7 +12242,15 @@
       "panels.metricView.targetIdMismatch" : "The values name another object",
       "panels.metricView.targetReadFailed" : "The owner could not read the target",
       "panels.metricView.trialRefused" : "The owner refused the trial",
-      "panels.confirmation.deleteMetricViewImpact" : "This deletes the selected metric, together with its bindings ({bindings} in total)."
+      "panels.confirmation.deleteMetricViewImpact" : "This deletes the selected metric, together with its bindings ({bindings} in total).",
+      "panels.modelSettings.operations.addModel" : "Add model",
+      "panels.modelSettings.operations.deleteConnection" : "Delete provider",
+      "panels.modelSettings.operations.deleteModel" : "Delete model",
+      "panels.modelSettings.operations.discoverModels" : "Fetch model list",
+      "panels.modelSettings.operations.saveConnection" : "Save provider",
+      "panels.modelSettings.operations.saveModel" : "Save model",
+      "panels.modelSettings.operations.saveUsage" : "Save model usage",
+      "panels.modelSettings.operations.testModel" : "Test connection"
     },
     "zh-CN" : {
       "panels.governance.error.addDomainMember" : "属主无法将账号加入域",
@@ -11889,7 +12562,15 @@
       "panels.metricView.targetIdMismatch" : "提交值中的 ID 指向另一个对象",
       "panels.metricView.targetReadFailed" : "无法读取目标指标",
       "panels.metricView.trialRefused" : "指标服务拒绝了试运行请求",
-      "panels.confirmation.deleteMetricViewImpact" : "此操作将删除所选指标，连同它的绑定（共 {bindings} 条）。"
+      "panels.confirmation.deleteMetricViewImpact" : "此操作将删除所选指标，连同它的绑定（共 {bindings} 条）。",
+      "panels.modelSettings.operations.addModel" : "添加模型",
+      "panels.modelSettings.operations.deleteConnection" : "删除服务商",
+      "panels.modelSettings.operations.deleteModel" : "删除模型",
+      "panels.modelSettings.operations.discoverModels" : "拉取模型列表",
+      "panels.modelSettings.operations.saveConnection" : "保存服务商",
+      "panels.modelSettings.operations.saveModel" : "保存模型",
+      "panels.modelSettings.operations.saveUsage" : "保存模型用途",
+      "panels.modelSettings.operations.testModel" : "测试连接"
     },
     "zh-TW" : {
       "panels.governance.error.addDomainMember" : "屬主無法將帳號加入網域",
@@ -12201,7 +12882,15 @@
       "panels.metricView.targetIdMismatch" : "提交值中的 ID 指向另一個物件",
       "panels.metricView.targetReadFailed" : "無法讀取目標指標",
       "panels.metricView.trialRefused" : "指標服務拒絕了試執行請求",
-      "panels.confirmation.deleteMetricViewImpact" : "這項操作會刪除所選指標，連同它的繫結（共 {bindings} 條）。"
+      "panels.confirmation.deleteMetricViewImpact" : "這項操作會刪除所選指標，連同它的繫結（共 {bindings} 條）。",
+      "panels.modelSettings.operations.addModel" : "新增模型",
+      "panels.modelSettings.operations.deleteConnection" : "刪除服務商",
+      "panels.modelSettings.operations.deleteModel" : "刪除模型",
+      "panels.modelSettings.operations.discoverModels" : "拉取模型清單",
+      "panels.modelSettings.operations.saveConnection" : "儲存服務商",
+      "panels.modelSettings.operations.saveModel" : "儲存模型",
+      "panels.modelSettings.operations.saveUsage" : "儲存模型用途",
+      "panels.modelSettings.operations.testModel" : "測試連線"
     },
     "ja" : {
       "panels.governance.error.addDomainMember" : "オーナーがアカウントをドメインに追加できませんでした",
@@ -12513,7 +13202,15 @@
       "panels.metricView.targetIdMismatch" : "指定された ID は別のオブジェクトのものです",
       "panels.metricView.targetReadFailed" : "対象の指標を読み取れませんでした",
       "panels.metricView.trialRefused" : "指標サービスがテスト実行を拒否しました",
-      "panels.confirmation.deleteMetricViewImpact" : "選択した指標を、そのバインドとともに削除します（合計 {bindings} 件）。"
+      "panels.confirmation.deleteMetricViewImpact" : "選択した指標を、そのバインドとともに削除します（合計 {bindings} 件）。",
+      "panels.modelSettings.operations.addModel" : "モデルを追加",
+      "panels.modelSettings.operations.deleteConnection" : "プロバイダーを削除",
+      "panels.modelSettings.operations.deleteModel" : "モデルを削除",
+      "panels.modelSettings.operations.discoverModels" : "モデル一覧を取得",
+      "panels.modelSettings.operations.saveConnection" : "プロバイダーを保存",
+      "panels.modelSettings.operations.saveModel" : "モデルを保存",
+      "panels.modelSettings.operations.saveUsage" : "モデル用途を保存",
+      "panels.modelSettings.operations.testModel" : "接続をテスト"
     },
     "fr" : {
       "panels.governance.error.addDomainMember" : "Le propriétaire n’a pas pu ajouter le compte au domaine",
@@ -12825,7 +13522,15 @@
       "panels.metricView.targetIdMismatch" : "L’identifiant fourni désigne un autre objet",
       "panels.metricView.targetReadFailed" : "Impossible de lire l’indicateur cible",
       "panels.metricView.trialRefused" : "Le service des indicateurs a refusé l’exécution du test",
-      "panels.confirmation.deleteMetricViewImpact" : "Cette action supprime l’indicateur sélectionné, ainsi que ses liaisons ({bindings} au total)."
+      "panels.confirmation.deleteMetricViewImpact" : "Cette action supprime l’indicateur sélectionné, ainsi que ses liaisons ({bindings} au total).",
+      "panels.modelSettings.operations.addModel" : "Ajouter un modèle",
+      "panels.modelSettings.operations.deleteConnection" : "Supprimer le fournisseur",
+      "panels.modelSettings.operations.deleteModel" : "Supprimer le modèle",
+      "panels.modelSettings.operations.discoverModels" : "Récupérer la liste des modèles",
+      "panels.modelSettings.operations.saveConnection" : "Enregistrer le fournisseur",
+      "panels.modelSettings.operations.saveModel" : "Enregistrer le modèle",
+      "panels.modelSettings.operations.saveUsage" : "Enregistrer l'utilisation des modèles",
+      "panels.modelSettings.operations.testModel" : "Tester la connexion"
     },
     "de" : {
       "panels.governance.error.addDomainMember" : "Der zuständige Dienst konnte das Konto nicht zur Domäne hinzufügen",
@@ -13137,7 +13842,15 @@
       "panels.metricView.targetIdMismatch" : "Die übermittelte ID verweist auf ein anderes Objekt",
       "panels.metricView.targetReadFailed" : "Die Zielkennzahl konnte nicht gelesen werden",
       "panels.metricView.trialRefused" : "Der Kennzahlendienst hat den Testlauf abgelehnt",
-      "panels.confirmation.deleteMetricViewImpact" : "Dadurch wird die ausgewählte Kennzahl einschließlich ihrer Bindungen gelöscht ({bindings} insgesamt)."
+      "panels.confirmation.deleteMetricViewImpact" : "Dadurch wird die ausgewählte Kennzahl einschließlich ihrer Bindungen gelöscht ({bindings} insgesamt).",
+      "panels.modelSettings.operations.addModel" : "Modell hinzufügen",
+      "panels.modelSettings.operations.deleteConnection" : "Anbieter löschen",
+      "panels.modelSettings.operations.deleteModel" : "Modell löschen",
+      "panels.modelSettings.operations.discoverModels" : "Modellliste abrufen",
+      "panels.modelSettings.operations.saveConnection" : "Anbieter speichern",
+      "panels.modelSettings.operations.saveModel" : "Modell speichern",
+      "panels.modelSettings.operations.saveUsage" : "Modellverwendung speichern",
+      "panels.modelSettings.operations.testModel" : "Verbindung testen"
     },
     "it" : {
       "panels.governance.error.addDomainMember" : "Il servizio responsabile non ha potuto aggiungere l’account al dominio",
@@ -13449,7 +14162,15 @@
       "panels.metricView.targetIdMismatch" : "L’ID fornito identifica un altro oggetto",
       "panels.metricView.targetReadFailed" : "Impossibile leggere l’indicatore di destinazione",
       "panels.metricView.trialRefused" : "Il servizio degli indicatori ha rifiutato l’esecuzione di prova",
-      "panels.confirmation.deleteMetricViewImpact" : "Questa azione elimina l’indicatore selezionato, insieme alle sue associazioni ({bindings} in totale)."
+      "panels.confirmation.deleteMetricViewImpact" : "Questa azione elimina l’indicatore selezionato, insieme alle sue associazioni ({bindings} in totale).",
+      "panels.modelSettings.operations.addModel" : "Aggiungi modello",
+      "panels.modelSettings.operations.deleteConnection" : "Elimina provider",
+      "panels.modelSettings.operations.deleteModel" : "Elimina modello",
+      "panels.modelSettings.operations.discoverModels" : "Recupera elenco modelli",
+      "panels.modelSettings.operations.saveConnection" : "Salva provider",
+      "panels.modelSettings.operations.saveModel" : "Salva modello",
+      "panels.modelSettings.operations.saveUsage" : "Salva utilizzo modelli",
+      "panels.modelSettings.operations.testModel" : "Testa connessione"
     },
     "ar" : {
       "panels.governance.error.addDomainMember" : "تعذّر على المالك إضافة الحساب إلى النطاق",
@@ -13761,7 +14482,15 @@
       "panels.metricView.targetIdMismatch" : "يشير المعرّف المرسل إلى كائن آخر",
       "panels.metricView.targetReadFailed" : "تعذرت قراءة المقياس المستهدف",
       "panels.metricView.trialRefused" : "رفضت خدمة المقاييس طلب التشغيل التجريبي",
-      "panels.confirmation.deleteMetricViewImpact" : "سيؤدي هذا إلى حذف المقياس المحدد مع ارتباطاته ({bindings} في المجموع)."
+      "panels.confirmation.deleteMetricViewImpact" : "سيؤدي هذا إلى حذف المقياس المحدد مع ارتباطاته ({bindings} في المجموع).",
+      "panels.modelSettings.operations.addModel" : "إضافة نموذج",
+      "panels.modelSettings.operations.deleteConnection" : "حذف المزوّد",
+      "panels.modelSettings.operations.deleteModel" : "حذف النموذج",
+      "panels.modelSettings.operations.discoverModels" : "جلب قائمة النماذج",
+      "panels.modelSettings.operations.saveConnection" : "حفظ المزوّد",
+      "panels.modelSettings.operations.saveModel" : "حفظ النموذج",
+      "panels.modelSettings.operations.saveUsage" : "حفظ استخدام النماذج",
+      "panels.modelSettings.operations.testModel" : "اختبار الاتصال"
     }
   }
 }
