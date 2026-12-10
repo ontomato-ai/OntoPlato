@@ -43,7 +43,7 @@ class PermissionPolicyDataForm {
     private final UserSvc userSvc;
 
     private record MatrixRow(String key, String label, String badge, boolean readOnly) {}
-    private record ClassFields(String label, List<MatrixRow> rows, JSONArray variables) {}
+    private record ClassFields(String label, String primaryKey, List<MatrixRow> rows, JSONArray variables) {}
 
     record RuleChange(String path, SysDataPermission rule, List<String> deleteIds) {}
 
@@ -72,18 +72,29 @@ class PermissionPolicyDataForm {
             ClassFields type = entry.getValue();
             List<SysDataPermission> classRules = saved.getOrDefault(className, List.of());
             JSONObject matrix = savedMatrix(classRules);
+            String rowText = savedRow(classRules);
             boolean configured = matrix.values().stream().anyMatch(value -> !Objects.equals(value, 0))
-                    || !savedRow(classRules).isBlank();
+                    || !rowText.isBlank();
             if (configured) {
                 summaries.add(JSONObject.of("className", className, "visibleFieldCount", visibleFieldCount(matrix)));
             }
-            for (MatrixRow row : type.rows()) matrix.putIfAbsent(row.key(), 0);
-            JSONObject classValue = JSONObject.of(MATRIX, matrix, ROW, savedRow(classRules));
-            if (draft != null && draft.get(className) instanceof Map<?, ?> classDraft) {
-                if (classDraft.containsKey(MATRIX)) classValue.put(MATRIX, classDraft.get(MATRIX));
-                if (classDraft.containsKey(ROW)) classValue.put(ROW, classDraft.get(ROW));
+            boolean inDraft = draft != null && draft.containsKey(className);
+            if (configured || inDraft) {
+                for (MatrixRow row : type.rows()) matrix.putIfAbsent(row.key(), 0);
+                JSONObject classValue = JSONObject.of(MATRIX, matrix, ROW, rowText);
+                if (inDraft && draft.get(className) instanceof Map<?, ?> classDraft) {
+                    if (classDraft.containsKey(MATRIX)) {
+                        matrix = classDraft.get(MATRIX) instanceof Map<?, ?>
+                                ? JSON.parseObject(JSON.toJSONString(classDraft.get(MATRIX)))
+                                : new JSONObject();
+                        for (MatrixRow row : type.rows()) matrix.putIfAbsent(row.key(), 0);
+                        classValue.put(MATRIX, matrix);
+                    }
+                    if (classDraft.containsKey(ROW)) classValue.put(ROW, classDraft.get(ROW));
+                }
+                syncPrimaryKeyDisplay(matrix, type.primaryKey());
+                classValues.put(className, classValue);
             }
-            classValues.put(className, classValue);
             JSONArray variables = JSONArray.of(account, custom);
             if (derived != null) variables.add(derived);
             variables.add(org);
@@ -119,7 +130,8 @@ class PermissionPolicyDataForm {
             List<SysDataPermission> classRules = saved.getOrDefault(className, List.of());
             JSONObject matrix = savedMatrix(classRules);
             String row = savedRow(classRules);
-            if (draft != null && draft.get(className) instanceof Map<?, ?> classDraft) {
+            boolean inDraft = draft != null && draft.containsKey(className);
+            if (inDraft && draft.get(className) instanceof Map<?, ?> classDraft) {
                 if (classDraft.containsKey(MATRIX)) {
                     matrix = classDraft.get(MATRIX) instanceof Map<?, ?>
                             ? JSON.parseObject(JSON.toJSONString(classDraft.get(MATRIX)))
@@ -128,7 +140,7 @@ class PermissionPolicyDataForm {
                 if (classDraft.containsKey(ROW)) row = Objects.toString(classDraft.get(ROW), "");
             }
             boolean configured = matrix.values().stream().anyMatch(value -> !Objects.equals(value, 0)) || !row.isBlank();
-            if (configured) continue;
+            if (configured || inDraft) continue;
             String label = type.label();
             if (!needle.isEmpty()
                     && !className.toLowerCase(Locale.ROOT).contains(needle)
@@ -150,6 +162,7 @@ class PermissionPolicyDataForm {
         Map<String, ClassFields> classes = classes(domainId, copy);
         Map<String, List<SysDataPermission>> saved = savedRules(domainId, postId);
         List<RuleChange> changes = new ArrayList<>();
+        List<String> emptyClassLabels = new ArrayList<>();
         for (var entry : input.entrySet()) {
             String className = (String) entry.getKey();
             String path = DATA_PATH + "/" + PanelFormFields.pointer(className);
@@ -162,6 +175,7 @@ class PermissionPolicyDataForm {
                 errors.add(fieldError(path, "invalid_value", copy.get("policy.error.objectRequired")));
                 continue;
             }
+            int errorsBefore = errors.size();
             for (Object key : classInput.keySet()) {
                 if (!MATRIX.equals(key) && !ROW.equals(key)) {
                     errors.add(fieldError(path + "/" + PanelFormFields.pointer((String) key),
@@ -169,29 +183,51 @@ class PermissionPolicyDataForm {
                 }
             }
             List<SysDataPermission> classRules = saved.getOrDefault(className, List.of());
+            JSONObject oldMatrix = savedMatrix(classRules);
+            String oldRow = savedRow(classRules);
+            boolean hadSavedGrant = oldMatrix.values().stream().anyMatch(value -> !Objects.equals(value, 0))
+                    || !oldRow.isBlank();
+            JSONObject effectiveMatrix = oldMatrix;
+            String matrixPath = path + "/" + MATRIX;
             if (classInput.containsKey(MATRIX)) {
-                String matrixPath = path + "/" + MATRIX;
-                JSONObject old = savedMatrix(classRules);
-                JSONObject matrix = validateMatrix(classInput.get(MATRIX), old, type.rows(), matrixPath, errors, copy);
-                if (!matrix.equals(old)) {
-                    changes.add(new RuleChange(matrixPath, rule(postId, className, 2, matrix.toJSONString()), List.of()));
-                }
+                effectiveMatrix = validateMatrix(classInput.get(MATRIX), oldMatrix, type, matrixPath, errors, copy);
             }
+            String effectiveRow = oldRow;
+            String rowPath = path + "/" + ROW;
             if (classInput.containsKey(ROW)) {
-                String rowPath = path + "/" + ROW;
                 Object value = classInput.get(ROW);
                 if (value != null && !(value instanceof String)) {
                     errors.add(fieldError(rowPath, "invalid_value", copy.get("policy.error.rowTextRequired")));
-                    continue;
-                }
-                String row = Objects.toString(value, "").trim();
-                if (row.isEmpty()) {
-                    List<String> ids = classRules.stream().filter(rule -> rule.getDataType() == 1).map(SysDataPermission::getId).toList();
-                    if (!ids.isEmpty()) changes.add(new RuleChange(rowPath, null, ids));
-                } else if (!row.equals(savedRow(classRules))) {
-                    changes.add(new RuleChange(rowPath, rule(postId, className, 1, row), List.of()));
+                } else {
+                    effectiveRow = Objects.toString(value, "").trim();
                 }
             }
+            if (errors.size() > errorsBefore) continue;
+            if (!hadSavedGrant && effectiveMatrix.isEmpty() && effectiveRow.isBlank()) {
+                emptyClassLabels.add(type.label());
+                continue;
+            }
+            if (classInput.containsKey(MATRIX) && !effectiveMatrix.equals(oldMatrix)) {
+                if (effectiveMatrix.isEmpty()) {
+                    List<String> ids = classRules.stream().filter(rule -> rule.getDataType() == 2).map(SysDataPermission::getId).toList();
+                    if (!ids.isEmpty()) changes.add(new RuleChange(matrixPath, null, ids));
+                } else {
+                    changes.add(new RuleChange(matrixPath, rule(postId, className, 2, effectiveMatrix.toJSONString()), List.of()));
+                }
+            }
+            if (classInput.containsKey(ROW)) {
+                if (effectiveRow.isEmpty()) {
+                    List<String> ids = classRules.stream().filter(rule -> rule.getDataType() == 1).map(SysDataPermission::getId).toList();
+                    if (!ids.isEmpty()) changes.add(new RuleChange(rowPath, null, ids));
+                } else if (!effectiveRow.equals(oldRow)) {
+                    changes.add(new RuleChange(rowPath, rule(postId, className, 1, effectiveRow), List.of()));
+                }
+            }
+        }
+        if (!emptyClassLabels.isEmpty()) {
+            String joined = String.join(copy.get("policy.list.separator"), emptyClassLabels);
+            errors.add(fieldError(DATA_PATH, "required",
+                    copy.format("policy.error.unconfiguredDataClasses", Map.of("classes", joined))));
         }
         return changes;
     }
@@ -238,7 +274,7 @@ class PermissionPolicyDataForm {
                 .map(SysDataPermission::getPermission).orElse("");
     }
 
-    private static JSONObject validateMatrix(Object submitted, JSONObject saved, List<MatrixRow> rows,
+    private static JSONObject validateMatrix(Object submitted, JSONObject saved, ClassFields type,
             String path, List<ObjectNode> errors, GovernancePanelCopy copy) {
         JSONObject result = new JSONObject();
         if (!(submitted instanceof Map<?, ?> matrix)) {
@@ -246,9 +282,8 @@ class PermissionPolicyDataForm {
             return result;
         }
         Map<String, MatrixRow> byKey = new LinkedHashMap<>();
-        for (MatrixRow row : rows) {
+        for (MatrixRow row : type.rows()) {
             byKey.put(row.key(), row);
-            if (row.readOnly() && saved.containsKey(row.key())) result.put(row.key(), saved.get(row.key()));
         }
         for (var entry : matrix.entrySet()) {
             String key = (String) entry.getKey();
@@ -258,9 +293,7 @@ class PermissionPolicyDataForm {
                 if (saved.containsKey(key) && Objects.equals(saved.get(key), value)) result.put(key, value);
                 else errors.add(fieldError(path, "invalid_option", copy.format("policy.error.unknownChoice", Map.of("value", key))));
             } else if (row.readOnly()) {
-                if (!Objects.equals(saved.getOrDefault(key, 0), value)) {
-                    errors.add(fieldError(path, "invalid_option", copy.get("policy.readonly.primaryKey")));
-                }
+                // Primary key visibility follows whether the class has any granted field; caller values are ignored.
             } else if (!Objects.equals(value, 0)) {
                 if (Objects.equals(value, 1) || Objects.equals(value, 2)
                         || (saved.containsKey(key) && Objects.equals(saved.get(key), value))) {
@@ -271,7 +304,17 @@ class PermissionPolicyDataForm {
                 }
             }
         }
+        if (!result.isEmpty() && type.primaryKey() != null && !type.primaryKey().isBlank()) {
+            result.put(type.primaryKey(), 1);
+        }
         return result;
+    }
+
+    private static void syncPrimaryKeyDisplay(JSONObject matrix, String primaryKey) {
+        if (primaryKey == null || primaryKey.isBlank() || !matrix.containsKey(primaryKey)) return;
+        boolean hasNonPrimaryKeyGrant = matrix.entrySet().stream()
+                .anyMatch(entry -> !primaryKey.equals(entry.getKey()) && !Objects.equals(entry.getValue(), 0));
+        matrix.put(primaryKey, hasNonPrimaryKeyGrant ? 1 : 0);
     }
 
     private Map<String, ClassFields> classes(String domainId, GovernancePanelCopy copy) {
@@ -302,7 +345,8 @@ class PermissionPolicyDataForm {
                             copy.get("policy.field.indicator"), false));
                 }
             }
-            classes.put(name, new ClassFields(OntologyModelService.objectTypeLabel(name, type.getString("showName")), List.copyOf(rows.values()), variables));
+            classes.put(name, new ClassFields(OntologyModelService.objectTypeLabel(name, type.getString("showName")),
+                    primaryKey, List.copyOf(rows.values()), variables));
         }
         return classes;
     }
