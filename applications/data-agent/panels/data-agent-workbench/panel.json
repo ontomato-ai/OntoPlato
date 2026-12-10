@@ -198,6 +198,9 @@
         "inputs": {
           "artifact": {
             "state": "artifact"
+          },
+          "sessionTarget": {
+            "state": "session"
           }
         },
         "outputs": {

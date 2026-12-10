@@ -182,6 +182,17 @@ it("names each held value in its submitted order, repeating duplicates item by i
   expect(resolved.options[3]).toEqual(resolved.options[0]);
 });
 
+it("resolves a held skill selected to load at the start by the skill it names", async () => {
+  const builder = platformSkillRef("ontoplato-app-builder");
+  const resolved = await createSkillReadAdapter(owner, credentials)
+    .resolve({ values: [{ ...governance, preload: true }, { ...builder, preload: true }], systemAgent: true });
+  expect(resolved.options.map(({ primaryKey, value, label }) => ({ primaryKey, value, label }))).toEqual([
+    { primaryKey: runtimeSkillKey(governance), value: governance, label: "Knowledge governance" },
+    { primaryKey: runtimeSkillKey(builder), value: builder, label: expect.any(String) },
+  ]);
+  expect(resolved.options.every(option => option.unavailable === undefined)).toBe(true);
+});
+
 it("resolves skills reserved for system agents as available when they are a system agent's own", async () => {
   const builder = platformSkillRef("ontoplato-app-builder");
   const adapter = createSkillReadAdapter(owner, credentials);

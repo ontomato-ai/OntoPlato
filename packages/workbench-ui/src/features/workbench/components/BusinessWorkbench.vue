@@ -26,6 +26,7 @@ import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values"
 import type { RuntimeArtifact } from "@ontomato/contracts/agent-runtime-artifacts";
 import DatasetActions from "./DatasetActions.vue";
 import ChartFileActions from "./ChartFileActions.vue";
+import ReportActions from "./ReportActions.vue";
 import WorkbenchAppearanceDialog from "./WorkbenchAppearanceDialog.vue";
 import {
   PANEL_APPLICATION_PAGE_ID,
@@ -48,10 +49,25 @@ const WorkbenchArtifactActions = defineComponent({
     caption: { type: String, default: undefined },
   },
   setup(props) {
-    return () => [
-      h(DatasetActions, { artifact: props.artifact, title: props.title, onOpenDashboard: openDashboardPage }),
-      h(ChartFileActions, { artifact: props.artifact, title: props.title, caption: props.caption, onOpenDashboard: openDashboardPage }),
-    ];
+    return () => {
+      const sameSession = conversationPanelMounted.value
+        && Boolean(conversationPanelHost.value)
+        && conversationId.value === props.artifact.sessionId;
+      const operations = sameSession ? conversationPanelHost.value?.operations ?? [] : [];
+      const hasPdf = operations.some((operation) => operation.id === "chat.downloadReportPdf");
+      const hasDashboard = operations.some((operation) => operation.id === "chat.createReportDashboard");
+      return [
+        h(ReportActions, {
+          artifact: props.artifact,
+          title: props.title,
+          downloadPdf: hasPdf ? downloadReportPdf : undefined,
+          createDashboard: hasDashboard ? createReportDashboard : undefined,
+          onOpenDashboard: openDashboardPage,
+        }),
+        h(DatasetActions, { artifact: props.artifact, title: props.title, onOpenDashboard: openDashboardPage }),
+        h(ChartFileActions, { artifact: props.artifact, title: props.title, caption: props.caption, onOpenDashboard: openDashboardPage }),
+      ];
+    };
   },
 });
 
@@ -331,7 +347,10 @@ watch([agentId, conversationId, conversationPanelMounted], ([agent, session, rea
   conversationPanelHost.value!.applyState(patch);
 }, { flush: "sync" });
 
-async function invokeChatOperation(operation: "createSession" | "send" | "cancel", input?: Record<string, unknown>) {
+async function invokeChatOperation(
+  operation: "createSession" | "send" | "cancel" | "createReportDashboard",
+  input?: Record<string, unknown>,
+) {
   const port = conversationPanelHost.value;
   if (!port || !conversationPanelMounted.value) throw new Error(t("assistant.loadFailed"));
   const value = await port.invoke(`chat.${operation}`, input);
@@ -345,6 +364,19 @@ async function invokeChatOperation(operation: "createSession" | "send" | "cancel
   const outcome = receipt.response.outcome;
   if (outcome?.kind === "success") return outcome.data;
   throw new Error(outcome && "message" in outcome ? outcome.message : t("assistant.loadFailed"));
+}
+
+async function downloadReportPdf(artifactId: string) {
+  const port = conversationPanelHost.value;
+  if (!port || !conversationPanelMounted.value) throw new Error(t("assistant.loadFailed"));
+  await port.invoke("chat.downloadReportPdf", { artifactId });
+}
+
+async function createReportDashboard(artifactId: string, name: string) {
+  const data = await invokeChatOperation("createReportDashboard", { artifactId, name });
+  if (!data || typeof data !== "object" || !("id" in data) || typeof data.id !== "string") return null;
+  const skippedCharts = "skippedCharts" in data && typeof data.skippedCharts === "number" ? data.skippedCharts : undefined;
+  return { id: data.id, ...(skippedCharts ? { skippedCharts } : {}) };
 }
 
 let paneSubmission = 0;

@@ -54,10 +54,10 @@ const retrievalId = RETRIEVAL_AGENT_ID;
 const systemIds = [builderId, diagnosisId, retrievalId];
 const modelSelection = { modelId: "chat-model", reasoningLevel: "low" } as const;
 const retrieval = { id: retrievalId, kind: "retrieval", name: "Data retrieval", applicationId: null, modelSelection };
-const builder = { id: builderId, domain_id: owner.domainId, owner_id: null, kind: "app-builder", application_id: "app-builder", model_selection: modelSelection };
-const diagnosis = { id: diagnosisId, domain_id: owner.domainId, owner_id: null, kind: "ops-diagnosis", application_id: "operations", model_selection: modelSelection };
-const preset = { id: presetId, domain_id: owner.domainId, owner_id: null, name: "Preset", description: "", enabled: true, kind: "regular", application_id: "agents", icon: '{"key":"Sparkles","color":"#EEF7FF"}', model_selection: modelSelection };
-const custom = { id: customId, domain_id: owner.domainId, owner_id: "original-author", name: "Custom", description: "", enabled: false, kind: customId, application_id: "agents", icon: null, model_selection: modelSelection };
+const builder = { id: builderId, domain_id: owner.domainId, owner_id: null, kind: "app-builder", application_id: "app-builder", model_selection: modelSelection, skills: [] };
+const diagnosis = { id: diagnosisId, domain_id: owner.domainId, owner_id: null, kind: "ops-diagnosis", application_id: "operations", model_selection: modelSelection, skills: [] };
+const preset = { id: presetId, domain_id: owner.domainId, owner_id: null, name: "Preset", description: "", enabled: true, kind: "regular", application_id: "agents", icon: '{"key":"Sparkles","color":"#EEF7FF"}', model_selection: modelSelection, skills: [] };
+const custom = { id: customId, domain_id: owner.domainId, owner_id: "original-author", name: "Custom", description: "", enabled: false, kind: customId, application_id: "agents", icon: null, model_selection: modelSelection, skills: [] };
 const fetchOwner = vi.fn<Parameters<typeof fetch>, ReturnType<typeof fetch>>();
 const target = (primaryKey: string) => ({ kind: "object" as const, objectType: AGENT_DEFINITION, primaryKey });
 const [save, remove, grant, revoke, share] = agentDefinitionOperations;
@@ -403,7 +403,7 @@ it.each(systemIds)("checks view and edit separately for system agent %s", async 
   const agent = local.find(agent => agent.id === id)!;
   const record = id === retrievalId
     ? directory.retrievalRecordFromBatch({ retriever: { ...retrieval, editable: false } })
-    : await directory.localRecordFromBatch(agent as Parameters<typeof directory.localRecordFromBatch>[0], {
+    : await directory.localRecordFromBatch(agent as unknown as Parameters<typeof directory.localRecordFromBatch>[0], {
       editable: false, applicationName: "Linked application",
     });
   const expectedApplicationId = id === builderId ? "app-builder" : id === diagnosisId ? "operations" : null;

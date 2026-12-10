@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { configuredAssistantSkills } from "./skill-selection";
+import type { AgentSkillShortcut } from "@ontomato/contracts/agent-host";
 import {
   PLATFORM_SKILL_PROVIDER,
   platformSkillRef,
@@ -10,6 +11,7 @@ import {
   type RuntimeSkillRef,
   type RuntimeSkillSelection,
   type RuntimeSkillVersion,
+  type SkillSupportedLocale,
 } from "@ontomato/contracts/agent-runtime-skills";
 import type { CurrentPageContext } from "@ontomato/contracts/page-context";
 import { assistantSkillCatalogSchema, type AssistantSkillOption } from "@ontomato/contracts/assistant-chat";
@@ -21,7 +23,7 @@ import { HttpError } from "../../utils/errors";
 import { skillManager } from "../skills/skill-manager";
 import { readSkillView, type SkillView } from "../skills/view";
 import { publishSkill, publishSkillPackage } from "../agent-runtime/skills";
-import { tForLocale } from "../../i18n";
+import { getDefaultLocale, resolveLocale, tForLocale } from "../../i18n";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import { requirePanelEntry } from "../product-panels/application-use";
 import { isApplicationPanelUse } from "@ontomato/contracts/product-panels";
@@ -38,6 +40,43 @@ export function collectSkillCallbacks(entries: readonly Pick<SkillEntry, "config
     for (const callback of entry.config.callbacks) callbacks.add(callback);
   }
   return callbacks;
+}
+
+function resolveLocalizedSkillText(
+  text: Partial<Record<SkillSupportedLocale, string>>,
+  locale?: string,
+): string {
+  const resolved = resolveLocale(locale);
+  const defaultLocale = getDefaultLocale();
+  return text[resolved] ?? text[defaultLocale] ?? text.en ?? Object.values(text).find((value) => typeof value === "string" && value.length > 0)!;
+}
+
+/** Collect localized composer shortcuts declared in `ontoplato.json` across an agent's configured skills. */
+export function collectSkillShortcuts(
+  refs: readonly RuntimeSkillRef[],
+  registry: Pick<SkillRegistryManager, "getSkillByRef">,
+  locale?: string,
+): AgentSkillShortcut[] {
+  const shortcuts: AgentSkillShortcut[] = [];
+  const seen = new Set<string>();
+  for (const ref of refs) {
+    const entry = registry.getSkillByRef(ref);
+    if (!entry?.config.shortcuts.length) continue;
+    for (const shortcut of entry.config.shortcuts) {
+      const id = `${entry.skill.name}:${shortcut.id}`;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      shortcuts.push({
+        id,
+        label: resolveLocalizedSkillText(shortcut.label, locale),
+        prompt: resolveLocalizedSkillText(shortcut.prompt, locale),
+        ...(shortcut.promptWithLatestReport
+          ? { promptWithLatestReport: resolveLocalizedSkillText(shortcut.promptWithLatestReport, locale) }
+          : {}),
+      });
+    }
+  }
+  return shortcuts;
 }
 
 /** Check whether any configured skill in `refs` declares `callback` in the given domain skill registry. */

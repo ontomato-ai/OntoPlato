@@ -545,6 +545,7 @@ export default {
     "placeholder": "Posez une question sur vos données…",
     "send": "Envoyer",
     "stop": "Arrêter",
+    "shortcuts": "Raccourcis",
     "greeting": "Que souhaitez-vous savoir ?",
     "steps": "{n} étape | {n} étapes",
     "thinking": "Réflexion",

@@ -545,6 +545,7 @@ export default {
     "placeholder": "Chiedi qualsiasi cosa sui tuoi dati…",
     "send": "Invia",
     "stop": "Interrompi",
+    "shortcuts": "Scorciatoie",
     "greeting": "Cosa vorresti sapere?",
     "steps": "{n} passaggio | {n} passaggi",
     "thinking": "Sta pensando",
