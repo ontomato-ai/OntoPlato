@@ -626,7 +626,7 @@
 
     <!-- Full-width view mode (default) -->
     <div
-      v-show="selectedKey && recordReady && !recordUnavailable && !showEditForm && !pendingAutoEdit"
+      v-show="selectedKey && recordReady && !recordUnavailable && !showEditForm"
       class="pd-detail-body pd-view-mode"
     >
       <info-banner v-if="selectedKey && recordReady && !recordUnavailable && !canEdit" tone="info" :text="t('detail.readonly')"></info-banner>
@@ -646,7 +646,7 @@
         </button>
       </div>
 
-      <template v-if="selectedKey && recordReady && !recordUnavailable && !showEditForm && !pendingAutoEdit">
+      <template v-if="selectedKey && recordReady && !recordUnavailable && !showEditForm">
         <!-- Tab 1: Overview -->
         <section v-if="tabModel === 'overview'" class="pd-section pd-tab-panel" data-tab="overview">
           <div class="pd-card">

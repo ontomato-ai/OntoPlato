@@ -1,12 +1,6 @@
 {
   "manifest": {
     "state": {
-      "creating": {
-        "type": {
-          "kind": "scalar",
-          "type": "boolean"
-        }
-      },
       "search": {
         "type": {
           "kind": "scalar",
@@ -139,18 +133,6 @@
           "emptyText": "unavailable.none"
         },
         "id": "builtin-product-8c4a1d20-6f3e-4b71-9a12-3e5c7d9b0108"
-      },
-      "createForm": {
-        "component": "ObjectForm",
-        "type": "platform:ProductPanel",
-        "data": {
-          "createForm": "createForm"
-        },
-        "operation": "platform:ProductPanel.save",
-        "config": {
-          "actions": "create-only"
-        },
-        "id": "builtin-product-22230d6d-65bd-454a-8feb-4e4853762342"
       }
     }
   },
@@ -176,11 +158,9 @@
         "template.only": "Templates only",
         "template.ordinary": "Ordinary panels",
         "action.refresh": "Refresh",
-        "action.create": "New panel",
         "field.updated": "Updated",
         "unavailable.title": "Unavailable panels",
         "unavailable.none": "No unavailable panels.",
-        "notify.created": "Panel created.",
         "list.domainWide": "Everyone in domain",
         "list.myPermission": "My permission"
       },
@@ -204,11 +184,9 @@
         "template.only": "仅模板",
         "template.ordinary": "非模板",
         "action.refresh": "刷新",
-        "action.create": "新建面板",
         "field.updated": "更新时间",
         "unavailable.title": "不可用面板",
         "unavailable.none": "没有不可用面板。",
-        "notify.created": "面板已创建。",
         "list.domainWide": "本域全员",
         "list.myPermission": "我的权限"
       },
@@ -232,11 +210,9 @@
         "template.only": "僅範本",
         "template.ordinary": "非範本",
         "action.refresh": "重新整理",
-        "action.create": "新建面板",
         "field.updated": "更新時間",
         "unavailable.title": "不可用面板",
         "unavailable.none": "沒有不可用面板。",
-        "notify.created": "面板已建立。",
         "list.domainWide": "本域全員",
         "list.myPermission": "我的權限"
       },
@@ -260,11 +236,9 @@
         "template.only": "テンプレートのみ",
         "template.ordinary": "通常パネル",
         "action.refresh": "更新",
-        "action.create": "新規パネル",
         "field.updated": "更新日時",
         "unavailable.title": "利用できないパネル",
         "unavailable.none": "利用できないパネルはありません。",
-        "notify.created": "パネルを作成しました。",
         "list.domainWide": "ドメイン全員",
         "list.myPermission": "自分の権限"
       },
@@ -288,11 +262,9 @@
         "template.only": "القوالب فقط",
         "template.ordinary": "لوحات عادية",
         "action.refresh": "تحديث",
-        "action.create": "لوحة جديدة",
         "field.updated": "آخر تحديث",
         "unavailable.title": "لوحات غير متاحة",
         "unavailable.none": "لا توجد لوحات غير متاحة.",
-        "notify.created": "تم إنشاء اللوحة.",
         "list.domainWide": "جميع أعضاء النطاق",
         "list.myPermission": "صلاحيتي"
       },
@@ -316,11 +288,9 @@
         "template.only": "Modèles uniquement",
         "template.ordinary": "Panneaux ordinaires",
         "action.refresh": "Actualiser",
-        "action.create": "Nouveau panneau",
         "field.updated": "Mis à jour",
         "unavailable.title": "Panneaux indisponibles",
         "unavailable.none": "Aucun panneau indisponible.",
-        "notify.created": "Panneau créé.",
         "list.domainWide": "Tout le domaine",
         "list.myPermission": "Mon autorisation"
       },
@@ -344,11 +314,9 @@
         "template.only": "Nur Vorlagen",
         "template.ordinary": "Normale Panels",
         "action.refresh": "Aktualisieren",
-        "action.create": "Neues Panel",
         "field.updated": "Aktualisiert",
         "unavailable.title": "Nicht verfügbare Panels",
         "unavailable.none": "Keine nicht verfügbaren Panels.",
-        "notify.created": "Panel erstellt.",
         "list.domainWide": "Alle in der Domäne",
         "list.myPermission": "Meine Berechtigung"
       },
@@ -372,11 +340,9 @@
         "template.only": "Solo modelli",
         "template.ordinary": "Pannelli ordinari",
         "action.refresh": "Aggiorna",
-        "action.create": "Nuovo pannello",
         "field.updated": "Aggiornato",
         "unavailable.title": "Pannelli non disponibili",
         "unavailable.none": "Nessun pannello non disponibile.",
-        "notify.created": "Pannello creato.",
         "list.domainWide": "Tutti nel dominio",
         "list.myPermission": "La mia autorizzazione"
       }

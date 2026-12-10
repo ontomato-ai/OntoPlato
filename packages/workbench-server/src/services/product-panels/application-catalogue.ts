@@ -506,14 +506,14 @@ type CatalogueFormRead = {
 
 function prepareCatalogueDraftForm(
   { values, changedField = null }: FormParams,
-  source?: Extract<ApplicationCatalogueFormRequest["target"], { kind: "object" }>,
+  source: Extract<ApplicationCatalogueFormRequest["target"], { kind: "object" }>,
 ): CatalogueFormRead {
   const { id, ...formValues } = values ?? {};
   const draftId = applicationDraftIdSchema.optional().parse(id);
   return {
     input: {
       section: "create",
-      target: source ?? { kind: "draft", ...(draftId !== undefined && { id: draftId }) },
+      target: source,
       ...(values !== undefined && { values: formValues }),
       changedField,
     },
@@ -553,11 +553,11 @@ function presentCatalogueForm(
 }
 
 function applicationFormRead(
-  name: "form" | "createForm", read: CatalogueFormRead, domainId: string, locale?: string,
+  read: CatalogueFormRead, domainId: string, locale?: string,
 ) {
   return {
     call: {
-      type: APPLICATION, name,
+      type: APPLICATION, name: "form",
       parameters: runtimeJsonObjectSchema.parse({
         ...applicationCatalogueFormRequestSchema.parse(read.input), mergeCurrentValues: read.mergeCurrentValues,
       }),
@@ -589,13 +589,11 @@ export const applicationCatalogueDataReadRegistrations: RegisteredDataReadRegist
   defaultReadRegistration(APPLICATION, "entries"),
   defaultReadRegistration(APPLICATION_PANEL_USE, "visible"),
   ownerReadRegistration(APPLICATION, "form", ({ selection, params, owner, credentials }) =>
-    applicationFormRead("form", prepareCatalogueEditForm(selection.primaryKey!, {
+    applicationFormRead(prepareCatalogueEditForm(selection.primaryKey!, {
       ...formParams(params),
       section: panelReadParameterSchemas.applicationFormSection.parse(params.section),
       entryId: panelReadParameterSchemas.applicationEntryId.optional().parse(params.entryId),
     }), owner.domainId, credentials.locale)),
-  ownerReadRegistration(APPLICATION, "createForm", ({ params, owner, credentials }) =>
-    applicationFormRead("createForm", prepareCatalogueDraftForm(formParams(params)), owner.domainId, credentials.locale)),
   {
     typeId: APPLICATION, method: "query",
     plan: context => ({

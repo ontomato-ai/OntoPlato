@@ -518,15 +518,10 @@ public class ActionController {
 	}
 
 	@Bean
-	WorkbenchPanelRead actionPanelCreateForm() {
-		return WorkbenchPanelRead.form("platform:Action", true, actionService::definitionForm);
-	}
-
-	@Bean
 	WorkbenchPanelRead actionPanelStatusInputDescription() {
-		var createForm = actionPanelCreateForm().handler();
+		var statusForm = WorkbenchPanelRead.form("platform:Action", true, actionService::definitionForm).handler();
 		return new WorkbenchPanelRead(ActionPanelOperations.TYPE, ActionPanelOperations.STATUS_INPUT, (subject, parameters) ->
-				ActionPanelOperations.statusInputDescription((JSONObject) createForm.read(subject, parameters)));
+				ActionPanelOperations.statusInputDescription((JSONObject) statusForm.read(subject, parameters)));
 	}
 
 	@Bean

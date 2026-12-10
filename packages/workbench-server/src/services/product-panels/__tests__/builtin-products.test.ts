@@ -382,10 +382,10 @@ describe("readBuiltinProducts", () => {
       const projectionsCatalogPanel = panels.get("builtin-product-ontology-projections");
       expect(projectionsCatalogPanel).toBeDefined();
       expect(projectionsCatalogPanel!.manifest.members).toHaveProperty("catalogue");
-      expect(projectionsCatalogPanel!.manifest.members).toHaveProperty("createForm");
+      expect(projectionsCatalogPanel!.manifest.members).not.toHaveProperty("createForm");
       expect(projectionsCatalogPanel!.manifest.members).not.toHaveProperty("deleteProjection");
       expect(projectionsCatalogPanel!.manifest.state).not.toHaveProperty("selected");
-      expect(projectionsCatalogPanel!.manifest.state.creating?.deepLink).not.toBe(true);
+      expect(projectionsCatalogPanel!.manifest.state).not.toHaveProperty("creating");
 
       const projectionDetailPanel = panels.get("builtin-product-ontology-projection-detail");
       expect(projectionDetailPanel).toBeDefined();
@@ -412,15 +412,25 @@ describe("readBuiltinProducts", () => {
       expect(panelsCatalog).toBeDefined();
       expect(panelDetail).toBeDefined();
       expect(panelsCatalog!.manifest.state).not.toHaveProperty("selected");
-      expect(panelsCatalog!.manifest.state.creating?.deepLink).not.toBe(true);
+      expect(panelsCatalog!.manifest.state).not.toHaveProperty("creating");
       expect(panelsCatalog!.manifest.members).toHaveProperty("catalogue");
       expect(panelsCatalog!.manifest.members).toHaveProperty("unavailableList");
-      expect(panelsCatalog!.manifest.members).toHaveProperty("createForm");
+      expect(panelsCatalog!.manifest.members).not.toHaveProperty("createForm");
       expect(panelDetail!.manifest.state.selected?.deepLink).toBe(true);
       expect(panelDetail!.manifest.state.detailMode?.deepLink).toBe(true);
       expect(panelDetail!.manifest.members).toHaveProperty("headerTitle");
       expect(panelDetail!.manifest.members).toHaveProperty("form");
       expect(panelDetail!.manifest.members).toHaveProperty("deletePanel");
+
+      const applicationsCatalog = panels.get("builtin-product-ontology-applications");
+      expect(applicationsCatalog).toBeDefined();
+      expect(applicationsCatalog!.manifest.state).not.toHaveProperty("creating");
+      expect(applicationsCatalog!.manifest.members).not.toHaveProperty("createForm");
+      expect(applicationsCatalog!.manifest.members).toHaveProperty("copyForm");
+      expect(panels.get("builtin-product-ontology-actions")!.manifest.members).not.toHaveProperty("newAction");
+      expect(panels.get("builtin-product-ontology-action-detail")!.manifest.state).not.toHaveProperty("creating");
+      expect(panels.get("builtin-product-ontology-metric-view-detail")!.manifest.state).not.toHaveProperty("mode");
+      expect(panels.get("builtin-product-ontology-function-detail")!.manifest.state).not.toHaveProperty("mode");
 
       const dashboardsPanel = panels.get("builtin-product-dashboards");
       expect(dashboardsPanel).toBeDefined();

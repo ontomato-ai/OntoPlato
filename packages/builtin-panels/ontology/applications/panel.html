@@ -1,4 +1,4 @@
-<!-- Applications directory panel: opens application details on /ontology/applications/detail and creates in a centered dialog. -->
+<!-- Applications directory panel: opens application details on /ontology/applications/detail, directs creation to /app-builder, and copies in a centered dialog. -->
 <style>
   [v-cloak] { display: none; }
   .apps-page {
@@ -18,11 +18,11 @@
     margin-inline-end: 6px;
     flex-shrink: 0;
   }
-  .apps-create-body .sdk-owner-form,
-  .apps-create-body .sdk-owner-form-inner {
+  .apps-copy-body .sdk-owner-form,
+  .apps-copy-body .sdk-owner-form-inner {
     height: auto;
   }
-  .apps-create-body .sdk-owner-form-body {
+  .apps-copy-body .sdk-owner-form-body {
     overflow: visible;
   }
   .apps-domain-trigger {
@@ -74,12 +74,12 @@
             <path d="M8 16H3v5" />
           </svg>
         </sdk-button>
-        <sdk-button type="primary" :disabled="creating" @click="startCreate">
-          <svg class="apps-btn-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M12 5v14" />
-            <path d="M5 12h14" />
+        <sdk-button type="primary" @click="openAppBuilder">
+          <svg class="apps-btn-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M7 17 17 7" />
+            <path d="M7 7h10v10" />
           </svg>
-          <span>{{ t('action.create') }}</span>
+          <span>{{ t('action.openAppBuilder') }}</span>
         </sdk-button>
       </template>
     </page-header>
@@ -147,31 +147,13 @@
     </sdk-dialog>
 
     <sdk-dialog
-      v-model="createDialog"
-      :title="t('action.create')"
-      width="680px"
-      append-to-body
-      destroy-on-close
-    >
-      <div class="apps-create-body">
-        <projection
-          v-if="createDialog"
-          slot="createForm"
-          @saved="onCreated"
-          @discarded="cancelCreate"
-          @cancel="cancelCreate"
-        ></projection>
-      </div>
-    </sdk-dialog>
-
-    <sdk-dialog
       v-model="copyDialog"
       :title="t('copy.title')"
       width="680px"
       append-to-body
       destroy-on-close
     >
-      <div class="apps-create-body">
+      <div class="apps-copy-body">
         <projection
           v-if="copyDialog"
           slot="copyForm"

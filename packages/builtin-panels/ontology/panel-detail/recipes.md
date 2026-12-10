@@ -1,7 +1,7 @@
 # 面板详情：这一页怎么用，智能体怎么做
 
 这一页是单个面板的整宽详情入口（`/ontology/panels/detail?selected=<id>`），从面板目录点击行、通过深度链接或引用链接进入。
-默认以**查看态**呈现概览、源码、成员引用、使用方、授权和原位预览；点击页头主操作「编辑」（或新建弹窗保存后自动进入）切入**整宽编辑态**；
+默认以**查看态**呈现概览、源码、成员引用、使用方、授权和原位预览；点击页头主操作「编辑」切入**整宽编辑态**；
 当目标面板定义已损坏时，在原位展示不可用诊断横幅与摘要，并在具备权限和修订号时支持确认删除。
 所有读取和写入都通过 `platform:ProductPanel` 属主声明的标准读取与操作完成（引用投影概要与候选选择器使用
 `platform:ProductProjection`，授权选择器使用 `platform:User` 和 `platform:Role`）；页面本身不直接解析原始业务记录，也不拼装业务请求。
@@ -28,7 +28,6 @@
 
 - 同步到 URL 的扁平具名参数（`deepLink: true`）：`selected`、`tab`、`detailMode`（默认 `"view"`，可切 `"edit"`）、`sourceFile`。
 - 不写入 URL 的公开状态（`deepLink: false`）：`previewTarget`、`selectedRevision`、`memberProjection`、`memberPickProjection`、`memberPickPanel`、`copyDialog`、`copyMode`、`copyId`、`copyName`、`copyTemplate`。
-- 从面板目录新建弹窗保存跳入时，会消费一次性 `sessionStorage` 键 `ontomato:open-edit:builtin-product-ontology-panel-detail:<id>` 自动切入整宽编辑态；从目录点击行回到同一面板时地址不带 `detailMode`，自动回到查看态。
 - 仅更新 `selected` 会回到查看态（`detailMode: "view"`）并关闭已打开的复制/授权弹窗；同一步同时传 `selected` 与 `detailMode: "edit"` 可直接进入目标面板的编辑态。
 
 ## 人与智能体怎么填写表单

@@ -1,12 +1,6 @@
 {
   "manifest": {
     "state": {
-      "creating": {
-        "type": {
-          "kind": "scalar",
-          "type": "boolean"
-        }
-      },
       "copySource": {
         "type": {
           "kind": "object",
@@ -135,18 +129,6 @@
         },
         "id": "builtin-product-2fb20dd5-c6b9-4cfa-aeaf-c3b22c01765e"
       },
-      "createForm": {
-        "component": "ObjectForm",
-        "type": "platform:Application",
-        "data": {
-          "createForm": "createForm"
-        },
-        "operation": "platform:Application.save",
-        "config": {
-          "actions": "create-only"
-        },
-        "id": "builtin-product-c5de0138-e117-4696-835d-13050a683311"
-      },
       "copyForm": {
         "component": "ObjectForm",
         "target": "copySource",
@@ -178,7 +160,7 @@
       "zh-CN": {
         "panel.name": "应用",
         "panel.description": "本域可见的全部应用：内置的与域内建的同列。点击一行查看并维护它的身份、入口和面板引用。",
-        "action.create": "新建应用",
+        "action.openAppBuilder": "前往应用构建",
         "action.copy": "复制",
         "action.refresh": "刷新",
         "search.placeholder": "搜索应用名称",
@@ -208,13 +190,12 @@
         "copy.title": "复制应用",
         "copy.suffix": "{name}（副本）",
         "list.empty": "暂无匹配应用",
-        "notify.created": "应用已创建。",
         "notify.copied": "已复制并创建新应用。"
       },
       "en": {
         "panel.name": "Applications",
         "panel.description": "Every application visible in this domain, built-in and domain-built alike. Open one to inspect and maintain its identity, entries and panel references.",
-        "action.create": "New application",
+        "action.openAppBuilder": "Go to App Builder",
         "action.copy": "Copy",
         "action.refresh": "Refresh",
         "search.placeholder": "Search applications",
@@ -244,13 +225,12 @@
         "copy.title": "Copy application",
         "copy.suffix": "{name} (Copy)",
         "list.empty": "No matching applications",
-        "notify.created": "Application created.",
         "notify.copied": "Application copied."
       },
       "zh-TW": {
         "panel.name": "應用",
         "panel.description": "本域可見的全部應用：內建的與域內建的同列。點擊一行檢視並維護它的身分、入口和面板引用。",
-        "action.create": "新建應用",
+        "action.openAppBuilder": "前往應用構建",
         "action.copy": "複製",
         "action.refresh": "重新整理",
         "search.placeholder": "搜尋應用名稱",
@@ -280,13 +260,12 @@
         "copy.title": "複製應用",
         "copy.suffix": "{name}（副本）",
         "list.empty": "暫無符合的應用",
-        "notify.created": "應用已建立。",
         "notify.copied": "已複製並建立新應用。"
       },
       "ja": {
         "panel.name": "アプリケーション",
         "panel.description": "このドメインで表示できるすべてのアプリケーションです。組み込みのものとドメイン内で作成したものを同じ一覧に表示します。行をクリックすると、識別情報、入口、パネル参照を確認・管理できます。",
-        "action.create": "新規アプリケーション",
+        "action.openAppBuilder": "アプリ構築へ",
         "action.copy": "複製",
         "action.refresh": "更新",
         "search.placeholder": "アプリケーション名を検索",
@@ -316,13 +295,12 @@
         "copy.title": "アプリケーションを複製",
         "copy.suffix": "{name}（コピー）",
         "list.empty": "一致するアプリケーションがありません",
-        "notify.created": "アプリケーションを作成しました。",
         "notify.copied": "アプリケーションを複製しました。"
       },
       "ar": {
         "panel.name": "التطبيقات",
         "panel.description": "جميع التطبيقات المرئية في هذا النطاق، المدمجة منها والمنشأة داخل النطاق معًا. افتح أي تطبيق لعرض هويته ومداخله ومراجع لوحاته وصيانتها.",
-        "action.create": "تطبيق جديد",
+        "action.openAppBuilder": "الانتقال إلى منشئ التطبيقات",
         "action.copy": "نسخ",
         "action.refresh": "تحديث",
         "search.placeholder": "ابحث عن التطبيقات",
@@ -352,13 +330,12 @@
         "copy.title": "نسخ التطبيق",
         "copy.suffix": "{name} (نسخة)",
         "list.empty": "لا توجد تطبيقات مطابقة",
-        "notify.created": "تم إنشاء التطبيق.",
         "notify.copied": "تم نسخ التطبيق."
       },
       "fr": {
         "panel.name": "Applications",
         "panel.description": "Toutes les applications visibles dans ce domaine, intégrées comme créées dans le domaine. Ouvrez-en une pour consulter et maintenir son identité, ses entrées et ses références de panneaux.",
-        "action.create": "Nouvelle application",
+        "action.openAppBuilder": "Ouvrir le constructeur d’applications",
         "action.copy": "Copier",
         "action.refresh": "Actualiser",
         "search.placeholder": "Rechercher des applications",
@@ -388,13 +365,12 @@
         "copy.title": "Copier l’application",
         "copy.suffix": "{name} (copie)",
         "list.empty": "Aucune application correspondante",
-        "notify.created": "Application créée.",
         "notify.copied": "Application copiée."
       },
       "de": {
         "panel.name": "Anwendungen",
         "panel.description": "Alle in dieser Domäne sichtbaren Anwendungen, integrierte wie in der Domäne erstellte. Öffnen Sie eine, um ihre Identität, Einstiege und Panel-Verweise anzuzeigen und zu pflegen.",
-        "action.create": "Neue Anwendung",
+        "action.openAppBuilder": "Zum App-Builder",
         "action.copy": "Kopieren",
         "action.refresh": "Aktualisieren",
         "search.placeholder": "Anwendungen suchen",
@@ -424,13 +400,12 @@
         "copy.title": "Anwendung kopieren",
         "copy.suffix": "{name} (Kopie)",
         "list.empty": "Keine passenden Anwendungen",
-        "notify.created": "Anwendung erstellt.",
         "notify.copied": "Anwendung kopiert."
       },
       "it": {
         "panel.name": "Applicazioni",
         "panel.description": "Tutte le applicazioni visibili in questo dominio, integrate e create nel dominio insieme. Aprine una per consultarne e gestirne identità, ingressi e riferimenti ai pannelli.",
-        "action.create": "Nuova applicazione",
+        "action.openAppBuilder": "Vai al generatore di app",
         "action.copy": "Copia",
         "action.refresh": "Aggiorna",
         "search.placeholder": "Cerca applicazioni",
@@ -460,7 +435,6 @@
         "copy.title": "Copia applicazione",
         "copy.suffix": "{name} (copia)",
         "list.empty": "Nessuna applicazione corrispondente",
-        "notify.created": "Applicazione creata.",
         "notify.copied": "Applicazione copiata."
       }
     }

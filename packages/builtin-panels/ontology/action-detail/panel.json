@@ -16,13 +16,6 @@
         "deepLink": true,
         "default": "definition"
       },
-      "creating": {
-        "type": {
-          "kind": "scalar",
-          "type": "boolean"
-        },
-        "default": false
-      },
       "activeSegmentId": {
         "type": {
           "kind": "scalar",
@@ -117,8 +110,7 @@
         "component": "ObjectForm",
         "target": "selected",
         "data": {
-          "form": "form",
-          "createForm": "createForm"
+          "form": "form"
         },
         "operation": "platform:Action.save",
         "config": {
@@ -378,7 +370,6 @@
       "en": {
         "pageTitle": "Action",
         "back": "Back to actions",
-        "newAction": "New action",
         "name": "Name",
         "condition": "Condition",
         "definition": "Definition",
@@ -426,7 +417,6 @@
       "zh-CN": {
         "pageTitle": "动作",
         "back": "返回动作",
-        "newAction": "新建动作",
         "name": "名称",
         "condition": "条件",
         "definition": "定义",
@@ -474,7 +464,6 @@
       "zh-TW": {
         "pageTitle": "動作",
         "back": "返回動作",
-        "newAction": "新建動作",
         "name": "名稱",
         "condition": "條件",
         "definition": "定義",
@@ -522,7 +511,6 @@
       "ja": {
         "pageTitle": "アクション",
         "back": "アクション一覧へ戻る",
-        "newAction": "新しいアクション",
         "name": "名前",
         "condition": "条件",
         "definition": "定義",
@@ -570,7 +558,6 @@
       "ar": {
         "pageTitle": "الإجراء",
         "back": "العودة إلى الإجراءات",
-        "newAction": "إجراء جديد",
         "name": "الاسم",
         "condition": "الشرط",
         "definition": "التعريف",
@@ -618,7 +605,6 @@
       "fr": {
         "pageTitle": "Action",
         "back": "Retour aux actions",
-        "newAction": "Nouvelle action",
         "name": "Nom",
         "condition": "Condition",
         "definition": "Définition",
@@ -666,7 +652,6 @@
       "de": {
         "pageTitle": "Aktion",
         "back": "Zurück zu Aktionen",
-        "newAction": "Neue Aktion",
         "name": "Name",
         "condition": "Bedingung",
         "definition": "Definition",
@@ -714,7 +699,6 @@
       "it": {
         "pageTitle": "Azione",
         "back": "Torna alle azioni",
-        "newAction": "Nuova azione",
         "name": "Nome",
         "condition": "Condizione",
         "definition": "Definizione",

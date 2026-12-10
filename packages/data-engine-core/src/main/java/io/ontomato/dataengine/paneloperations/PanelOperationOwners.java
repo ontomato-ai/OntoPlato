@@ -20,7 +20,7 @@ final class PanelOperationOwners {
                 BusinessConfigController.panelOperationDeclarations(), WorkflowPanelOperations.declarations(),
                 TriggerOperationDeclarations.declarations(), AdminController.businessKnowledgePanelOperations(),
                 ActionPanelOperations.declarations(), OntologyModelPanelDeclarations.declarations(),
-                ApplicationPanelOperations.declarations())
+                ApplicationPanelOperations.declarations(), BusinessConfigController.dataAdapterPanelOperationDeclarations())
                 .flatMap(List::stream).toList();
     }
 }

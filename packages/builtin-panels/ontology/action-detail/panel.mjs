@@ -34,7 +34,6 @@ const ActionDetail = {
 
     const selected = computed(() => values.value.selected ?? null);
     const selectedKey = computed(() => selected.value?.primaryKey ?? "");
-    const creating = computed(() => values.value.creating === true);
     const activeTab = computed({
       get: () => (typeof values.value.activeTab === "string" && values.value.activeTab ? values.value.activeTab : "definition"),
       set: (value) => instance.state.set("activeTab", value || "definition"),
@@ -44,13 +43,12 @@ const ActionDetail = {
     const headerError = usePanelOutput("header", "errorMessage");
     const recordStatus = computed(() => (!selectedKey.value ? "empty" : (headerStatus.value ?? "loading")));
     const detailReady = computed(() => Boolean(selectedKey.value) && recordStatus.value === "ready");
-    const formMounted = computed(() => detailReady.value || (creating.value && !selectedKey.value));
     const errorText = computed(() => {
       const message = typeof headerError.value === "string" ? headerError.value.trim() : "";
       return message || t("missing");
     });
 
-    const detailDraft = usePanelFormDraft("form", { when: formMounted });
+    const detailDraft = usePanelFormDraft("form", { when: detailReady });
     const draftDirty = computed(() => detailDraft.value?.dirty === true);
     const actionStatus = usePanelOutput("trialSummary", "actionStatus");
     const trialStatus = usePanelOutput("trialSummary", "trialStatus");
@@ -73,20 +71,10 @@ const ActionDetail = {
       return publishBlockedReason.value || (messageKey ? t(messageKey) : "");
     });
 
-    // Entering create mode switches straight to the definition form tab.
-    watch(
-      creating,
-      (active) => {
-        if (active) activeTab.value = "definition";
-      },
-      { immediate: true },
-    );
-
     // Clear ephemeral detail coordination state whenever the selected action changes or clears.
     watch(selectedKey, (next, prev) => {
       if (next === prev) return;
       instance.state.setState({
-        ...(next && creating.value ? { creating: false } : {}),
         selectedParameter: null,
         activeSegmentId: null,
       });
@@ -146,29 +134,12 @@ const ActionDetail = {
     }
 
     function onFormSaved(saved) {
-      const patch = {};
-      if (creating.value) patch.creating = false;
       if (saved?.primaryKey && (!selected.value || selected.value.primaryKey !== saved.primaryKey)) {
-        patch.selected = {
+        instance.state.set("selected", {
           className: saved.className ?? ACTION_TYPE,
           primaryKey: saved.primaryKey,
-        };
+        });
       }
-      if (Object.keys(patch).length > 0) {
-        instance.state.setState(patch);
-      }
-    }
-
-    async function onFormCancel() {
-      if (!creating.value) return;
-      instance.state.setState({
-        creating: false,
-        activeTab: "definition",
-        selectedParameter: null,
-        activeSegmentId: null,
-      });
-      await nextTick();
-      void navigateBack(CATALOG_PATH);
     }
 
     // Clicking a parameter reference inside AnnotatedCode switches to Derived definition and highlights that parameter row.
@@ -206,7 +177,6 @@ const ActionDetail = {
       tabs: TABS,
       activeTab,
       selectedKey,
-      creating,
       recordStatus,
       detailReady,
       errorText,
@@ -230,7 +200,6 @@ const ActionDetail = {
       onPublishDone,
       onRemoveDone,
       onFormSaved,
-      onFormCancel,
       onSelectRef,
       onNavigateChild,
     };

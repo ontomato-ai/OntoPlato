@@ -8,13 +8,6 @@
         },
         "deepLink": true
       },
-      "mode": {
-        "type": {
-          "kind": "scalar",
-          "type": "string"
-        },
-        "deepLink": true
-      },
       "activeTab": {
         "type": {
           "kind": "scalar",
@@ -75,8 +68,7 @@
         "component": "ObjectForm",
         "target": "selected",
         "data": {
-          "form": "form",
-          "createForm": "createForm"
+          "form": "form"
         },
         "operation": "platform:MetricView.save",
         "config": {
@@ -224,7 +216,6 @@
     "messages": {
       "en": {
         "metricViews.title": "Metric Views",
-        "metricViews.new": "New Metric View",
         "metricViews.back": "Back to metric views",
         "metricViews.saved": "Metric view saved",
         "metricViews.loading": "Loading metric view...",
@@ -269,11 +260,10 @@
         "metricViews.testJsonPlaceholder": "Click \"Test and return JSON\" to inspect the JSON result.",
         "metricViews.testJsonPublishedOnly": "Only published metric views can run JSON execution tests.",
         "metricViews.testInvalidValue": "Invalid JSON value for parameter {name}",
-        "metricViews.testNoDraft": "Open or create a metric first: the test runs the definition this page is editing."
+        "metricViews.testNoDraft": "Open a metric first: the test runs the definition this page is editing."
       },
       "zh-CN": {
         "metricViews.title": "指标视图",
-        "metricViews.new": "新建指标视图",
         "metricViews.back": "返回指标视图",
         "metricViews.saved": "指标视图已保存",
         "metricViews.loading": "正在读取该指标视图…",
@@ -318,11 +308,10 @@
         "metricViews.testJsonPlaceholder": "点击「测试并返回 JSON」后在此查看 JSON 结果。",
         "metricViews.testJsonPublishedOnly": "只有已发布的指标视图才能执行 JSON 测试。",
         "metricViews.testInvalidValue": "参数 {name} 不是有效的 JSON 值",
-        "metricViews.testNoDraft": "先打开或新建一个指标：测试使用的是这一页正在编辑的定义。"
+        "metricViews.testNoDraft": "先打开一个指标：测试使用的是这一页正在编辑的定义。"
       },
       "zh-TW": {
         "metricViews.title": "指標檢視",
-        "metricViews.new": "新建指標檢視",
         "metricViews.back": "返回指標檢視",
         "metricViews.saved": "指標檢視已儲存",
         "metricViews.loading": "正在讀取該指標檢視…",
@@ -367,11 +356,10 @@
         "metricViews.testJsonPlaceholder": "點擊「測試並回傳 JSON」後在此檢視 JSON 結果。",
         "metricViews.testJsonPublishedOnly": "只有已發布的指標檢視才能執行 JSON 測試。",
         "metricViews.testInvalidValue": "參數 {name} 不是有效的 JSON 值",
-        "metricViews.testNoDraft": "先開啟或新建一個指標：測試使用的是這一頁正在編輯的定義。"
+        "metricViews.testNoDraft": "先開啟一個指標：測試使用的是這一頁正在編輯的定義。"
       },
       "ja": {
         "metricViews.title": "指標ビュー",
-        "metricViews.new": "新しい指標ビュー",
         "metricViews.back": "指標ビュー一覧へ戻る",
         "metricViews.saved": "指標ビューを保存しました",
         "metricViews.loading": "指標ビューを読み込み中…",
@@ -416,11 +404,10 @@
         "metricViews.testJsonPlaceholder": "「テストして JSON を返す」をクリックして JSON 結果を確認してください。",
         "metricViews.testJsonPublishedOnly": "JSON 実行テストは公開済みの指標ビューでのみ実行できます。",
         "metricViews.testInvalidValue": "パラメータ {name} の JSON 値が無効です",
-        "metricViews.testNoDraft": "先に指標を開くか作成してください。テストはこのページで編集中の定義を実行します。"
+        "metricViews.testNoDraft": "先に指標を開いてください。テストはこのページで編集中の定義を実行します。"
       },
       "ar": {
         "metricViews.title": "عروض المقاييس",
-        "metricViews.new": "عرض مقياس جديد",
         "metricViews.back": "العودة إلى عروض المقاييس",
         "metricViews.saved": "تم حفظ عرض المقياس",
         "metricViews.loading": "جارٍ تحميل عرض المقياس…",
@@ -465,11 +452,10 @@
         "metricViews.testJsonPlaceholder": "انقر على «اختبار وإرجاع JSON» لفحص نتيجة JSON.",
         "metricViews.testJsonPublishedOnly": "يمكن لعروض المقاييس المنشورة فقط تشغيل اختبارات تنفيذ JSON.",
         "metricViews.testInvalidValue": "قيمة JSON غير صالحة للمعامل {name}",
-        "metricViews.testNoDraft": "افتح مقياسًا أو أنشئ مقياسًا أولًا: يشغّل الاختبار التعريف الذي تعدّله هذه الصفحة."
+        "metricViews.testNoDraft": "افتح مقياسًا أولًا: يشغّل الاختبار التعريف الذي تعدّله هذه الصفحة."
       },
       "fr": {
         "metricViews.title": "Vues d'indicateurs",
-        "metricViews.new": "Nouvelle vue d'indicateur",
         "metricViews.back": "Retour aux vues d'indicateurs",
         "metricViews.saved": "Vue d'indicateur enregistrée",
         "metricViews.loading": "Chargement de la vue d'indicateur…",
@@ -514,11 +500,10 @@
         "metricViews.testJsonPlaceholder": "Cliquez sur « Tester et retourner du JSON » pour inspecter le résultat JSON.",
         "metricViews.testJsonPublishedOnly": "Seules les vues d'indicateurs publiées peuvent exécuter des tests JSON.",
         "metricViews.testInvalidValue": "Valeur JSON invalide pour le paramètre {name}",
-        "metricViews.testNoDraft": "Ouvrez ou créez d'abord un indicateur : le test exécute la définition en cours d'édition sur cette page."
+        "metricViews.testNoDraft": "Ouvrez d'abord un indicateur : le test exécute la définition en cours d'édition sur cette page."
       },
       "de": {
         "metricViews.title": "Kennzahlansichten",
-        "metricViews.new": "Neue Kennzahlansicht",
         "metricViews.back": "Zurück zu Kennzahlansichten",
         "metricViews.saved": "Kennzahlansicht gespeichert",
         "metricViews.loading": "Kennzahlansicht wird geladen…",
@@ -563,11 +548,10 @@
         "metricViews.testJsonPlaceholder": "Klicken Sie auf „Testen und JSON zurückgeben“, um das JSON-Ergebnis zu prüfen.",
         "metricViews.testJsonPublishedOnly": "Nur veröffentlichte Kennzahlansichten können JSON-Ausführungstests durchführen.",
         "metricViews.testInvalidValue": "Ungültiger JSON-Wert für Parameter {name}",
-        "metricViews.testNoDraft": "Öffnen oder erstellen Sie zuerst eine Kennzahl: Der Test führt die auf dieser Seite bearbeitete Definition aus."
+        "metricViews.testNoDraft": "Öffnen Sie zuerst eine Kennzahl: Der Test führt die auf dieser Seite bearbeitete Definition aus."
       },
       "it": {
         "metricViews.title": "Viste metriche",
-        "metricViews.new": "Nuova vista metrica",
         "metricViews.back": "Torna alle viste metriche",
         "metricViews.saved": "Vista metrica salvata",
         "metricViews.loading": "Caricamento vista metrica…",
@@ -612,7 +596,7 @@
         "metricViews.testJsonPlaceholder": "Fai clic su \"Testa e restituisci JSON\" per esaminare il risultato JSON.",
         "metricViews.testJsonPublishedOnly": "Solo le viste metriche pubblicate possono eseguire test JSON.",
         "metricViews.testInvalidValue": "Valore JSON non valido per il parametro {name}",
-        "metricViews.testNoDraft": "Apri o crea prima una metrica: il test esegue la definizione in modifica in questa pagina."
+        "metricViews.testNoDraft": "Apri prima una metrica: il test esegue la definizione in modifica in questa pagina."
       }
     }
   }

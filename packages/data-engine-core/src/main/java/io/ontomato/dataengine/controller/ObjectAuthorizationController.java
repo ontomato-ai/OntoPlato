@@ -5,7 +5,6 @@ import static io.ontomato.dataengine.service.authorization.AuthorizationTypes.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.ontomato.dataengine.config.ControllerConst;
 import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
-import io.ontomato.dataengine.service.agent.AgentHttpException;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.sys.impl.MemberPrincipalDirectory;
 import io.ontomato.dataengine.service.QueryGrantService;
@@ -196,24 +195,6 @@ public final class ObjectAuthorizationController {
         var actor = actor(request);
         requireFacts(actor, input.target(), input.ownerFacts());
         policies.retireObject(authorization.resolveSubject(actor), input.target(), input.ownerFacts());
-    }
-
-    @Bean
-    WorkbenchPanelRead productPanelCreateForm() {
-        return productCreateForm("platform:ProductPanel", Kind.PANEL);
-    }
-
-    @Bean
-    WorkbenchPanelRead productProjectionCreateForm() {
-        return productCreateForm("platform:ProductProjection", Kind.PROJECTION);
-    }
-
-    private WorkbenchPanelRead productCreateForm(String type, Kind kind) {
-        return new WorkbenchPanelRead(type, "createForm", (subject, parameters) -> {
-            var decision = authorization.decide(subject, new Create(kind));
-            if (!decision.allowed()) throw new AgentHttpException(403, decision.code(), decision.reason());
-            return true;
-        });
     }
 
     @Bean

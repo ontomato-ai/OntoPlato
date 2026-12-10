@@ -37,7 +37,7 @@ function hasExplainableFiles(files) {
 }
 
 /*
- * Metric view detail panel: full-width edit and create entry with a single-row <page-header>, header Save/Discard draft
+ * Metric view detail panel: full-width detail and edit entry with a single-row <page-header>, header Save/Discard draft
  * controls, in-place status handling, owner delete OperationButton, and unsaved-draft test dialog.
  *
  * Reads, form validation, read-only rules, deletion availability/impact, and both unsaved-draft trials stay with the
@@ -51,7 +51,6 @@ await mountPanel({
 
     const selected = computed(() => state.value.selected ?? null);
     const selectedKey = computed(() => selected.value?.primaryKey ?? "");
-    const isCreateMode = computed(() => !selectedKey.value && state.value.mode === "create");
     const activeTab = computed({
       get: () => (typeof state.value.activeTab === "string" && state.value.activeTab ? state.value.activeTab : "definition"),
       set: (value) => instance.state.set("activeTab", value || "definition"),
@@ -61,14 +60,13 @@ await mountPanel({
     const headerError = usePanelOutput("header", "errorMessage");
 
     const recordStatus = computed(() => {
-      if (!selectedKey.value) return isCreateMode.value ? "create" : "missing";
+      if (!selectedKey.value) return "missing";
       return headerStatus.value ?? "loading";
     });
 
     const detailReady = computed(() => Boolean(selectedKey.value) && recordStatus.value === "ready");
-    const formMounted = computed(() => isCreateMode.value || detailReady.value);
 
-    const detailDraft = usePanelFormDraft("definition", { when: formMounted });
+    const detailDraft = usePanelFormDraft("definition", { when: detailReady });
 
     function goBack() {
       void navigateBack(CATALOG_PATH);
@@ -99,10 +97,6 @@ await mountPanel({
         ? formDraft.value
         : {}
     ));
-    const createTitle = computed(() => {
-      const draftName = typeof formValues.value.name === "string" ? formValues.value.name.trim() : "";
-      return draftName || t("metricViews.new");
-    });
 
     const hasFunctionDraft = computed(() => Boolean(
       formValues.value.function
@@ -118,14 +112,14 @@ await mountPanel({
 
     const currentFilesSignature = computed(() => serializeFiles(functionRecord.value.files));
     const filesEditable = computed(() => {
-      if (!formMounted.value) return false;
+      if (!detailReady.value) return false;
       const handle = instance.forms.handle("definition");
       if (!handle) return false;
       const filesField = handle.fields.value.find((field) => field.path === "/function/files");
       return !filesField || !filesField.readOnly;
     });
     const canExplainDraft = computed(
-      () => formMounted.value && filesEditable.value && hasExplainableFiles(functionRecord.value.files),
+      () => detailReady.value && filesEditable.value && hasExplainableFiles(functionRecord.value.files),
     );
 
     let formContextToken = 0;
@@ -206,43 +200,15 @@ await mountPanel({
       void explainDraftOp.run();
     }
 
-    watch(
-      isCreateMode,
-      (creating, prev) => {
-        if (prev !== undefined && creating !== prev) {
-          invalidateExplainState();
-        }
-        if (creating && activeTab.value !== "definition") {
-          activeTab.value = "definition";
-        }
-      },
-      { immediate: true },
-    );
-
-    async function onSaved(saved) {
-      // ObjectForm.settleSave calls moveTo synchronously before emitting saved, so check mode === "create" as well.
-      const wasCreate = isCreateMode.value || state.value.mode === "create";
+    async function onSaved() {
       invalidateExplainState();
       panel.notify({ kind: "success", text: t("metricViews.saved") });
-      if (wasCreate) {
-        const patch = {};
-        if (state.value.mode) patch.mode = null;
-        if (saved?.primaryKey && selectedKey.value !== saved.primaryKey) {
-          patch.selected = { className: "platform:MetricView", primaryKey: saved.primaryKey };
-        }
-        if (Object.keys(patch).length > 0) instance.state.setState(patch);
-        return;
-      }
       await nextTick();
       void navigateBack(CATALOG_PATH);
     }
 
-    async function onDiscarded() {
+    function onDiscarded() {
       invalidateExplainState();
-      if (!isCreateMode.value) return;
-      instance.state.set("mode", null);
-      await nextTick();
-      void navigateBack(CATALOG_PATH);
     }
 
     async function onRemoveDone(outcome) {
@@ -305,7 +271,7 @@ await mountPanel({
       set: (next) => instance.state.set("testOpen", Boolean(next)),
     });
     const dialogOpen = computed({
-      get: () => formMounted.value && testOpen.value,
+      get: () => detailReady.value && testOpen.value,
       set: (next) => {
         testOpen.value = Boolean(next);
       },
@@ -325,7 +291,6 @@ await mountPanel({
       (next, prev) => {
         const patched = new Set(instance.state.lastPatchedKeys);
         const patch = {};
-        if (next && state.value.mode) patch.mode = null;
         if (prev !== undefined && prev !== next) {
           clearExplicitTestDraft();
           if (!patched.has("testOpen")) patch.testOpen = false;
@@ -351,7 +316,7 @@ await mountPanel({
       if (Object.keys(patch).length > 0) instance.state.setState(patch);
     });
 
-    watch(formMounted, (mounted, prevMounted) => {
+    watch(detailReady, (mounted, prevMounted) => {
       if (mounted || prevMounted !== true) return;
       clearExplicitTestDraft();
       if (
@@ -370,7 +335,7 @@ await mountPanel({
     });
 
     function syncTestState(next, prev) {
-      if (!formMounted.value || !testOpen.value) {
+      if (!detailReady.value || !testOpen.value) {
         testErrors.value = {};
         return;
       }
@@ -428,7 +393,7 @@ await mountPanel({
     }
 
     watch(
-      [formMounted, testOpen, testSource, hasFunctionDraft, parameterDefs, bindingRows, testParameters, selectedKey],
+      [detailReady, testOpen, testSource, hasFunctionDraft, parameterDefs, bindingRows, testParameters, selectedKey],
       (next, prev) => {
         const onlyParamsChanged =
           prev !== undefined
@@ -478,7 +443,7 @@ await mountPanel({
     ));
     const isDraftPublished = computed(() => formValues.value.status === "PUBLISHED");
     const trialDisabled = computed(() => (
-      !formMounted.value || !hasFunctionDraft.value || hasInvalidTestParams.value
+      !detailReady.value || !hasFunctionDraft.value || hasInvalidTestParams.value
     ));
 
     const markdownResult = shallowRef(null);
@@ -496,13 +461,13 @@ await mountPanel({
     }
 
     const markdownDisabledReason = computed(() => {
-      if (!formMounted.value || !hasFunctionDraft.value) return t("metricViews.testNoDraft");
+      if (!detailReady.value || !hasFunctionDraft.value) return t("metricViews.testNoDraft");
       if (hasInvalidTestParams.value) return invalidParamsReason();
       return false;
     });
 
     const jsonDisabledReason = computed(() => {
-      if (!formMounted.value || !hasFunctionDraft.value) return t("metricViews.testNoDraft");
+      if (!detailReady.value || !hasFunctionDraft.value) return t("metricViews.testNoDraft");
       if (hasInvalidTestParams.value) return invalidParamsReason();
       if (!isDraftPublished.value) return t("metricViews.testJsonPublishedOnly");
       return false;
@@ -514,7 +479,7 @@ await mountPanel({
     const trialBusy = computed(() => Boolean(testMarkdownOp?.running.value || testJsonOp?.running.value));
 
     testMarkdownOp = usePanelOperation("testMarkdown", "test", {
-      available: () => formMounted.value && testOpen.value,
+      available: () => detailReady.value && testOpen.value,
       disabled: () => markdownDisabledReason.value,
       busy: () => trialBusy.value,
       onSettled: (result) => {
@@ -529,7 +494,7 @@ await mountPanel({
     });
 
     testJsonOp = usePanelOperation("testJson", "testExecute", {
-      available: () => formMounted.value && testOpen.value,
+      available: () => detailReady.value && testOpen.value,
       disabled: () => jsonDisabledReason.value,
       busy: () => trialBusy.value,
       onSettled: (result) => {
@@ -602,18 +567,15 @@ await mountPanel({
       tabs: TABS,
       activeTab,
       selectedKey,
-      isCreateMode,
       recordStatus,
       headerError,
       detailReady,
-      formMounted,
       detailDraft,
       canExplainDraft,
       draftExplanationReady,
       explainDraftRunning,
       explainDraftError,
       runExplainDraft,
-      createTitle,
       hasFunctionDraft,
       parameterDefs,
       bindingRows,

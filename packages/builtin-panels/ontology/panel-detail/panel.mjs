@@ -18,7 +18,6 @@ const SDK_COMPONENT_TYPE = "platform:SDKComponent";
 const CATALOG_PATH = "/ontology/panels";
 const PANEL_DETAIL_PATH = "/ontology/panels/detail";
 const PROJECTIONS_PAGE = "/ontology/projections/detail";
-const OPEN_EDIT_KEY_PREFIX = "ontomato:open-edit:builtin-product-ontology-panel-detail:";
 
 const COPY_DIALOG_RESET = {
   copyDialog: null,
@@ -92,49 +91,6 @@ const PanelDetail = {
       (revision) => {
         if ((values.value.selectedRevision ?? null) !== revision) {
           state.set("selectedRevision", revision);
-        }
-      },
-      { immediate: true, flush: "sync" },
-    );
-
-    // Track one-time sessionStorage handoff set by the catalog's create dialog so newly created panels
-    // open straight into full-width edit mode without persisting edit mode in the URL.
-    const pendingOpenEditKey = ref("");
-    const pendingAutoEdit = computed(
-      () => Boolean(pendingOpenEditKey.value && pendingOpenEditKey.value === selectedKey.value),
-    );
-
-    function consumeOpenEditHint(key) {
-      if (!key) {
-        pendingOpenEditKey.value = "";
-        return;
-      }
-      const storageKey = `${OPEN_EDIT_KEY_PREFIX}${key}`;
-      let hit = false;
-      try {
-        if (sessionStorage.getItem(storageKey) !== null) {
-          sessionStorage.removeItem(storageKey);
-          hit = true;
-        }
-      } catch {
-        // Ignore storage unavailability.
-      }
-      pendingOpenEditKey.value = hit ? key : "";
-    }
-
-    consumeOpenEditHint(selectedKey.value);
-
-    watch(
-      [selectedKey, recordStatus, recordReady, recordUnavailable, canEdit, pendingOpenEditKey],
-      ([key, status, ready, unavailable, editable, pending]) => {
-        if (!pending || pending !== key) return;
-        if (ready) {
-          pendingOpenEditKey.value = "";
-          if (!unavailable && editable && detailMode.value !== "edit") {
-            state.set("detailMode", "edit");
-          }
-        } else if (status === "error" || status === "forbidden" || status === "empty") {
-          pendingOpenEditKey.value = "";
         }
       },
       { immediate: true, flush: "sync" },
@@ -260,8 +216,6 @@ const PanelDetail = {
           restoringSelection = false;
         }
       }
-
-      consumeOpenEditHint(nextKey);
 
       const patch = {};
       if (!patched.has("detailMode") && detailMode.value !== "view") {
@@ -920,7 +874,6 @@ ${gridItems}
       hiddenUsedByCount,
       hasSelectedRevision,
       showEditForm,
-      pendingAutoEdit,
       editDraft,
       headerDraft,
       headerDraftLabels,

@@ -8,7 +8,6 @@ import {
 } from "@ontomato/sdk/panel";
 
 const CATALOG_PATH = "/ontology/assets/functions";
-const FUNCTION = "platform:Function";
 const EXPLANATION_POLL_MS = 3000;
 
 function serializeFiles(files) {
@@ -34,11 +33,9 @@ function hasExplainableFiles(files) {
 }
 
 /*
- * Function detail panel: full-width edit and create entry for platform:Function.
- * - Edit mode opens with ?selected=<id>; provides Definition and Code explanation tabs once header record is ready,
- *   along with a Re-explain action in the header and an on-demand Explain draft action when files are modified.
- * - Create mode opens with ?mode=create; saving converges state to ?selected=<id> and clears mode,
- *   while discarding or cancelling returns to the functions catalog.
+ * Function detail panel: full-width detail and edit entry for platform:Function.
+ * Opens with ?selected=<id>; provides Definition and Code explanation tabs once header record is ready,
+ * along with a Re-explain action in the header and an on-demand Explain draft action when files are modified.
  */
 await mountPanel({
   setup() {
@@ -47,7 +44,6 @@ await mountPanel({
 
     const selected = computed(() => values.value.selected ?? null);
     const selectedKey = computed(() => selected.value?.primaryKey ?? "");
-    const isCreate = computed(() => !selectedKey.value && values.value.mode === "create");
     const activeTab = computed({
       get: () => (typeof values.value.activeTab === "string" && values.value.activeTab ? values.value.activeTab : "definition"),
       set: (value) => instance.state.set("activeTab", value || "definition"),
@@ -63,14 +59,13 @@ await mountPanel({
       return headerStatus.value ?? "loading";
     });
     const detailReady = computed(() => Boolean(selectedKey.value) && recordStatus.value === "ready");
-    const formMounted = computed(() => isCreate.value || detailReady.value);
 
     const recordErrorText = computed(() => {
       const message = typeof headerError.value === "string" ? headerError.value.trim() : "";
       return message || t("detail.loadError");
     });
 
-    const detailDraft = usePanelFormDraft("definition", { when: formMounted });
+    const detailDraft = usePanelFormDraft("definition", { when: detailReady });
     const formDraft = usePanelOutput("definition", "draft");
     const currentOperation = computed(() => (
       typeof formDraft.value?.operation === "string" ? formDraft.value.operation : ""
@@ -85,14 +80,14 @@ await mountPanel({
       { key: "permissions", label: "tab.permissions" },
     ]);
     const filesEditable = computed(() => {
-      if (!formMounted.value) return false;
+      if (!detailReady.value) return false;
       const handle = instance.forms.handle("definition");
       if (!handle) return false;
       const filesField = handle.fields.value.find((field) => field.path === "/files");
       return !filesField || !filesField.readOnly;
     });
     const canExplainDraft = computed(
-      () => formMounted.value
+      () => detailReady.value
         && filesEditable.value
         && !isProductOperation.value
         && hasExplainableFiles(formDraft.value?.files),
@@ -178,31 +173,14 @@ await mountPanel({
       void explainDraftOp.run();
     }
 
-    // Once a function is selected (for example right after creating one), clear create mode from the URL.
     watch(
       selectedKey,
       (next, prev) => {
-        if (next && values.value.mode != null) {
-          instance.state.set("mode", null);
-        }
         if (next !== prev) {
           invalidateExplainState();
           if (values.value.activeSegmentId != null) {
             instance.state.set("activeSegmentId", null);
           }
-        }
-      },
-      { immediate: true },
-    );
-
-    watch(
-      isCreate,
-      (creating, prev) => {
-        if (prev !== undefined && creating !== prev) {
-          invalidateExplainState();
-        }
-        if (creating && activeTab.value !== "definition") {
-          activeTab.value = "definition";
         }
       },
       { immediate: true },
@@ -254,37 +232,15 @@ await mountPanel({
       notify({ kind: "success", text: t("reExplainDone") });
     }
 
-    async function onSaved(saved) {
-      // ObjectForm.settleSave calls moveTo synchronously before emitting saved, so check mode === "create" as well.
-      const wasCreate = isCreate.value || values.value.mode === "create";
+    async function onSaved() {
       invalidateExplainState();
       notify({ kind: "success", text: t("saved") });
-      if (wasCreate) {
-        if (!saved?.primaryKey) return;
-        const patch = {};
-        if (values.value.mode != null) patch.mode = null;
-        if (values.value.selected?.primaryKey !== saved.primaryKey) {
-          patch.selected = { className: FUNCTION, primaryKey: saved.primaryKey };
-        }
-        if (Object.keys(patch).length > 0) instance.state.setState(patch);
-        return;
-      }
       await nextTick();
       void navigateBack(CATALOG_PATH);
     }
 
-    async function onDiscarded() {
+    function onDiscarded() {
       invalidateExplainState();
-      if (!isCreate.value) return;
-      await nextTick();
-      void navigateBack(CATALOG_PATH);
-    }
-
-    async function onCancel() {
-      invalidateExplainState();
-      if (!isCreate.value) return;
-      await nextTick();
-      void navigateBack(CATALOG_PATH);
     }
 
     async function onRemoveDone(outcome) {
@@ -299,10 +255,8 @@ await mountPanel({
       tabs,
       activeTab,
       selectedKey,
-      isCreate,
       recordStatus,
       detailReady,
-      formMounted,
       recordErrorText,
       detailDraft,
       explanationStatus,
@@ -318,7 +272,6 @@ await mountPanel({
       onReExplainDone,
       onSaved,
       onDiscarded,
-      onCancel,
       onRemoveDone,
     };
   },

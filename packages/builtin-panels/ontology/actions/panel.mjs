@@ -3,8 +3,7 @@ import { mountPanel, panelAddress, usePanelContext, usePanelOutput } from "@onto
 
 /*
  * Built-in actions catalog panel: lists domain actions through ObjectList (with local keyword search and batch status
- * updates via OperationButton), exposes the ConversationEntry new-action trigger in <page-header>, and navigates to
- * the dedicated detail entry when a row is chosen.
+ * updates via OperationButton), and navigates to the dedicated detail entry when a row is chosen.
  */
 
 const DETAIL_PATH = "/ontology/assets/actions/detail";

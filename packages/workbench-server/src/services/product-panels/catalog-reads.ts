@@ -1,9 +1,7 @@
 import { applicationOperationText } from "./application-operation-text";
-import { initialPublicationAccessSchema } from "@ontomato/contracts/object-publication";
 import { panelReadParameterSchemas } from "@ontomato/contracts/panel-projection";
 import { productPanelCatalogQuerySchema } from "@ontomato/contracts/product-catalog-query";
 import { principalDirectoryResponseSchema, type PrincipalDirectoryRequest } from "@ontomato/contracts/principal-directory";
-import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { runtimeJsonObjectSchema, runtimeJsonValueSchema } from "@ontomato/contracts/agent-runtime-values";
 import {
@@ -41,14 +39,14 @@ import {
   registerProductProjectionRequestSchema,
 } from "@ontomato/contracts/product-panels";
 import type { ComponentDeclaration } from "@ontomato/contracts/component-declaration";
-import { domainProductIdSchema, isBuiltinProductId } from "@ontomato/contracts/product-record-id";
+import { isBuiltinProductId } from "@ontomato/contracts/product-record-id";
 import { resolveLocale, tForLocale } from "../../i18n";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import { HttpError } from "../../utils/errors";
 import { cachedZodToRuntimeJsonSchema } from "../../utils/zod-json-schema";
 import { readPrincipalDirectory } from "../identity/principal-directory";
 import type { ObjectPermissionSummary } from "@ontomato/contracts/object-policy-access";
-import { readObjectPermissionSummaries, requireObject } from "../product-governance/authorization";
+import { readObjectPermissionSummaries } from "../product-governance/authorization";
 import type { ProductOwner } from "../product-governance/service-authentication";
 import {
   catalogueAuthorCandidates, cataloguePanel, currentProductUsedBy, listCurrentProductNames, listCurrentProductRecords, listCurrentPanelsInRanges, listCurrentProducts, listCurrentProjectionsInRanges, listPanelPickerInRange, listProjectionFilterFacets, listUnavailablePanels,
@@ -122,7 +120,7 @@ function projectionCatalogueInput(params: Record<string, unknown>) {
 
 type CataloguePage = Awaited<ReturnType<typeof listCurrentProducts>>;
 
-function formFields(locale: string | undefined, editable: boolean, creating: boolean, builtin: boolean) {
+function formFields(locale: string | undefined, editable: boolean, builtin: boolean) {
   const label = (name: string) => tForLocale(locale, `panels.productCatalog.${name}`);
   const field = (path: string, schema: z.ZodTypeAny, control: PanelFormField["control"],
     { required = true, readOnly = !editable, help, labelKey = path.split("/").at(-1)!, labelText, refreshOnChange }: {
@@ -132,16 +130,11 @@ function formFields(locale: string | undefined, editable: boolean, creating: boo
     ...(help && { help }), ...(refreshOnChange && { refreshOnChange }),
   });
   const common = productPanelInputSchema.shape;
-  const publicationLabel = (name: string) => tForLocale(locale, `panels.agentForm.publication.${name}`);
   const fields = [
     field("/name", common.name, { kind: "text" }),
     field("/description", common.description, { kind: "text", multiline: true }),
   ];
-  if (creating) {
-    fields.push(field("/publicationAccess/kind", initialPublicationAccessSchema.shape.kind, {
-      kind: "select", options: initialPublicationAccessSchema.shape.kind.options.map(value => option(value, publicationLabel(value))),
-    }, { labelText: publicationLabel("label") }));
-  } else if (builtin) {
+  if (builtin) {
     fields.push(field("/visibility", productVisibilitySchema, { kind: "text" }, { readOnly: true }));
   }
   return { field, fields };
@@ -197,10 +190,6 @@ function formResult(
       bodySchema: jsonSchema(schema),
     },
   };
-}
-
-function draftId(values: Record<string, unknown> | undefined) {
-  return domainProductIdSchema.parse(values?.id ?? randomUUID());
 }
 
 function commonValues({ name, description, visibility }: { name: string; description: string; visibility: ProductVisibility }) {
@@ -427,8 +416,8 @@ export function createProductPanelReadAdapter(
     };
   }
 
-  function describeForm(id: string, values: Record<string, unknown>, editable: boolean, revision?: number) {
-    const { field, fields } = formFields(viewer.locale, editable, revision === undefined, values.visibility === "platform");
+  function describeForm(id: string, values: Record<string, unknown>, editable: boolean, revision: number) {
+    const { field, fields } = formFields(viewer.locale, editable, values.visibility === "platform");
     const { content, manifest, template, theme } = productPanelInputSchema.shape;
     const manifestShape = manifest.innerType().shape;
     return formResult("panel", id, [
@@ -546,20 +535,6 @@ export function createProductPanelReadAdapter(
       ...(listed.total !== undefined && { total: listed.total }),
       ...(diagnostics?.length ? { diagnostics } : {}),
     };
-  }
-
-  function presentCreateForm(params: FormParams) {
-    const id = draftId(params.values);
-
-    return describeForm(id, {
-      name: "", description: "", visibility: "private", publicationAccess: { kind: "private" }, template: false,
-      content: {
-        html: '<div id="app"><section></section></div>',
-        module: 'import { mountPanel } from "@ontomato/sdk/panel";\nawait mountPanel({});',
-      },
-      manifest: { state: {}, members: {} },
-      ...params.values, id,
-    }, true);
   }
 
   return {
@@ -855,11 +830,6 @@ export function createProductPanelReadAdapter(
       return describeForm(primaryKey, { ...commonValues(panel), content, manifest, template: template ?? false,
         ...(theme !== undefined && { theme }), ...params.values }, panel.editable, panel.revision);
     },
-    async createForm(params: FormParams) {
-      await requireObject({ create: "PANEL" }, viewer);
-      return presentCreateForm(params);
-    },
-    presentCreateForm,
   };
 }
 
@@ -1129,17 +1099,10 @@ export function createProductProjectionReadAdapter(
     }
   }
 
-  async function describeForm(id: string, values: Record<string, unknown>, editable: boolean, revision?: number, chart = false) {
-    const { field, fields } = formFields(viewer.locale, editable, revision === undefined, values.visibility === "platform");
+  async function describeForm(id: string, values: Record<string, unknown>, editable: boolean, revision: number, chart = false) {
+    const { field, fields } = formFields(viewer.locale, editable, values.visibility === "platform");
     if (chart) return formResult("projection", id, fields, values, revision);
     const schema = directProjectionPortsSchema.shape;
-    if (revision === undefined && values.componentId === METRIC_CHART_COMPONENT) {
-      return formResult("projection", id, [
-        ...fields,
-        field("/componentId", schema.componentId, { kind: "text" }, { labelKey: "component", readOnly: true }),
-        field("/data", schema.data, { kind: "code", language: "json" }, { readOnly: true }),
-      ], values, revision);
-    }
     const components = await content.components();
     const candidates = [...components].filter(([key, item]) => key !== METRIC_CHART_COMPONENT && item.declaration.data !== undefined);
     const component = typeof values.componentId === "string" ? components.get(values.componentId)?.declaration : undefined;
@@ -1175,15 +1138,6 @@ export function createProductProjectionReadAdapter(
       total: listed.total,
       ...(listed.nextCursor ? { nextCursor: listed.nextCursor } : {}),
     };
-  }
-
-  function presentCreateForm(params: FormParams) {
-    const id = draftId(params.values);
-
-    return describeForm(id, {
-      name: "", description: "", visibility: "private", publicationAccess: { kind: "private" }, componentId: "",
-      inputs: {}, outputs: {}, config: {}, data: {}, ...params.values, id,
-    }, true);
   }
 
   return {
@@ -1405,11 +1359,6 @@ export function createProductProjectionReadAdapter(
       };
       return describeForm(primaryKey, { ...values, ...params.values }, projection.editable, projection.revision, chart);
     },
-    async createForm(params: FormParams) {
-      await requireObject({ create: "PROJECTION" }, viewer);
-      return presentCreateForm(params);
-    },
-    presentCreateForm,
   };
 }
 
@@ -1505,23 +1454,6 @@ const registeredPanelEdit = [{ kind: "PANEL", verbs: ["USE", "EDIT"] }] as const
 const registeredProjectionUse = [{ kind: "PROJECTION", verbs: ["USE"] }] as const;
 const registeredProjectionEdit = [{ kind: "PROJECTION", verbs: ["USE", "EDIT"] }] as const;
 const registeredComponentUse = [{ kind: "COMPONENT", verbs: ["USE"] }] as const;
-
-function prepareProductProjectionCreateFormRead(
-  owner: ProductOwner, viewer: AssistantCredentials, params: Record<string, unknown>,
-): RegisteredOwnerReadPlan {
-  const values = params.values as PanelFormValues | undefined;
-  return {
-    call: { type: PRODUCT_PROJECTION, name: "createForm", parameters: {} },
-    ...(values?.componentId !== METRIC_CHART_COMPONENT && { visibility: registeredComponentUse }),
-    present(payload: unknown, ranges?: PanelReadRanges) {
-      z.literal(true).parse(payload);
-      return createProductProjectionReadAdapter(owner, viewer, {
-        ...projectionCatalogueContent(owner, viewer),
-        components: () => readAuthorComponentCatalogueInRange(owner.domainId, ranges!.COMPONENT.USE),
-      }).presentCreateForm({ values });
-    },
-  };
-}
 
 async function prepareProductProjectionRecordRead(
   owner: ProductOwner, viewer: AssistantCredentials, primaryKey: string,
@@ -1629,14 +1561,6 @@ function registeredCatalogueFormValues(params: Record<string, unknown>) {
 }
 
 export const productCatalogueDataReadRegistrations: RegisteredDataReadRegistration[] = [
-  localReadRegistration(PRODUCT_PANEL, "createForm", {
-    read(owner, _ranges, facts, credentials, _key, params) {
-      z.literal(true).parse(facts);
-      return createProductPanelReadAdapter(owner, credentials).presentCreateForm({ values: params.values as PanelFormValues | undefined });
-    },
-  }, () => ({ type: PRODUCT_PANEL, name: "createForm", parameters: {} })),
-  ownerReadRegistration(PRODUCT_PROJECTION, "createForm", ({ owner, credentials, params }) =>
-    prepareProductProjectionCreateFormRead(owner, credentials, params)),
   ownerReadRegistration(PRODUCT_PANEL, "record", ({ owner, credentials, selection }) =>
     prepareProductPanelRecord(owner, credentials, selection.primaryKey!)),
   ownerReadRegistration(PRODUCT_PROJECTION, "record", ({ owner, credentials, selection }) =>

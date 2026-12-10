@@ -8,13 +8,6 @@
         },
         "deepLink": true
       },
-      "mode": {
-        "type": {
-          "kind": "scalar",
-          "type": "string"
-        },
-        "deepLink": true
-      },
       "activeTab": {
         "type": {
           "kind": "scalar",
@@ -49,8 +42,7 @@
         "component": "ObjectForm",
         "target": "selected",
         "data": {
-          "form": "form",
-          "createForm": "createForm"
+          "form": "form"
         },
         "operation": "platform:Function.save",
         "config": {
@@ -180,7 +172,6 @@
       "en": {
         "panel.name": "Function detail",
         "detail.back": "Back to functions",
-        "newFunction": "New function",
         "tab.definition": "Definition",
         "tab.code": "Code explanation",
         "tab.permissions": "Permissions",
@@ -213,7 +204,6 @@
       "zh-CN": {
         "panel.name": "函数详情",
         "detail.back": "返回函数",
-        "newFunction": "新建函数",
         "tab.definition": "定义",
         "tab.code": "代码解释",
         "tab.permissions": "权限",
@@ -246,7 +236,6 @@
       "zh-TW": {
         "panel.name": "函式詳情",
         "detail.back": "返回函式",
-        "newFunction": "新建函式",
         "tab.definition": "定義",
         "tab.code": "程式碼解釋",
         "tab.permissions": "權限",
@@ -279,7 +268,6 @@
       "ja": {
         "panel.name": "関数詳細",
         "detail.back": "関数一覧へ戻る",
-        "newFunction": "新しい関数",
         "tab.definition": "定義",
         "tab.code": "コード解説",
         "tab.permissions": "権限",
@@ -312,7 +300,6 @@
       "ar": {
         "panel.name": "تفاصيل الدالة",
         "detail.back": "العودة إلى الدوال",
-        "newFunction": "دالة جديدة",
         "tab.definition": "التعريف",
         "tab.code": "شرح الشيفرة",
         "tab.permissions": "الصلاحيات",
@@ -345,7 +332,6 @@
       "fr": {
         "panel.name": "Détails de la fonction",
         "detail.back": "Retour aux fonctions",
-        "newFunction": "Nouvelle fonction",
         "tab.definition": "Définition",
         "tab.code": "Explication du code",
         "tab.permissions": "Autorisations",
@@ -378,7 +364,6 @@
       "de": {
         "panel.name": "Funktionsdetails",
         "detail.back": "Zurück zu Funktionen",
-        "newFunction": "Neue Funktion",
         "tab.definition": "Definition",
         "tab.code": "Code-Erklärung",
         "tab.permissions": "Berechtigungen",
@@ -411,7 +396,6 @@
       "it": {
         "panel.name": "Dettagli funzione",
         "detail.back": "Torna alle funzioni",
-        "newFunction": "Nuova funzione",
         "tab.definition": "Definizione",
         "tab.code": "Spiegazione codice",
         "tab.permissions": "Autorizzazioni",

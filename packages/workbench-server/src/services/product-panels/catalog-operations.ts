@@ -1,5 +1,3 @@
-import { initialPublicationAccessSchema } from "@ontomato/contracts/object-publication";
-import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { runtimeJsonObjectSchema, type RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import { panelFormTargetSchema, panelObjectIdentitySchema } from "@ontomato/contracts/panel-manifest";
@@ -12,10 +10,7 @@ import {
   deleteProductPanelQuerySchema, deleteProductPanelResponseSchema, productCurrentIdParamsSchema,
   registerProductPanelRequestSchema, registerProductProjectionRequestSchema,
 } from "@ontomato/contracts/product-panels";
-import { parseDashboardCardPrimaryKey } from "@ontomato/contracts/dashboard";
-import { APPLICATION, APPLICATION_PANEL_USE, DASHBOARD_CARD, OBJECT_TYPE, PRODUCT_PANEL, PRODUCT_PROJECTION } from "@ontomato/contracts/platform-object-types";
-import { dashboardChartSources } from "../dashboard/chart-sources";
-import { createChartProjectionService } from "./chart-sources";
+import { APPLICATION, APPLICATION_PANEL_USE, OBJECT_TYPE, PRODUCT_PANEL, PRODUCT_PROJECTION } from "@ontomato/contracts/platform-object-types";
 import { HttpError } from "../../utils/errors";
 import { zodIssuesToFieldErrors } from "../../utils/zod-field-errors";
 import { createLogger } from "../../logging/logger";
@@ -200,19 +195,18 @@ function productOperations(kind: "panel" | "projection", type: string, collectio
     effect: "write",
     batch: false,
     targetType: type,
-    targetSchema: z.discriminatedUnion("kind", [objectTarget, panelFormTargetSchema.options[1]]),
+    targetSchema: objectTarget,
     inputSchema: panelFormSaveInputSchema,
     resultSchema: savedId,
     draftInput: input => panelFormSaveInputSchema.parse(input).values,
 
-    create: true,
     async execute({ locale, executor: { owner, credentials } }, target, input) {
       return write(type, async () => {
-        const { values: { id, ...submitted }, revision, submittedFields } = writeInput(panelFormSaveInputSchema, input);
-        const primaryKey = target.kind === "object" ? target.primaryKey : writeInput(savedId.shape.id, target.id ?? id ?? randomUUID());
-        const expectedRevision = target.kind === "draft" ? 0 : writeInput(updateRevision, revision);
+        const { values: { id: _id, ...submitted }, revision, submittedFields } = writeInput(panelFormSaveInputSchema, input);
+        const primaryKey = writeInput(objectTarget, target).primaryKey;
+        const expectedRevision = writeInput(updateRevision, revision);
         let values = submitted;
-        if (target.kind === "object" && submittedFields !== undefined) {
+        if (submittedFields !== undefined) {
           const { definition } = await requireCurrentProduct(owner, credentials, kind, primaryKey, "edit");
           if (!submittedFields.length) return { primaryKey, data: { id: primaryKey } };
           const current = kind === "projection" && definition.componentId === METRIC_CHART_COMPONENT
@@ -222,40 +216,8 @@ function productOperations(kind: "panel" | "projection", type: string, collectio
 
         const reads = kind === "projection"
           ? createProductProjectionReadAdapter(owner, credentials) : createProductPanelReadAdapter(owner, credentials);
-        const fields = async () => (await (target.kind === "object"
-          ? reads.form(primaryKey, { values })
-          : reads.presentCreateForm({ values }))).fields;
+        const fields = async () => (await reads.form(primaryKey, { values })).fields;
         if (kind === "projection") {
-          if (target.kind === "draft" && values.componentId === METRIC_CHART_COMPONENT) {
-            const templateData = values.data && typeof values.data === "object"
-              ? (values.data as Record<string, unknown>).template
-              : undefined;
-            const sourceObject = templateData && typeof templateData === "object"
-              ? ((templateData as Record<string, unknown>).source as Record<string, unknown> | undefined)?.object
-              : undefined;
-            const literal = sourceObject && typeof sourceObject === "object"
-              ? (sourceObject as Record<string, unknown>).literal as Record<string, unknown> | undefined
-              : undefined;
-            if (!literal || literal.className !== DASHBOARD_CARD || typeof literal.primaryKey !== "string") {
-              throw new HttpError(400, "Select a dashboard chart card to register a chart projection", "INVALID_REQUEST");
-            }
-            const sourceCard = parseDashboardCardPrimaryKey(literal.primaryKey);
-            const chartService = createChartProjectionService(dashboardChartSources);
-            const publication = initialPublicationAccessSchema.optional().parse(values.publicationAccess);
-            const registered = await chartService.register(owner, credentials, sourceCard, publication);
-            const desiredName = typeof values.name === "string" && values.name.trim() ? values.name.trim() : registered.name;
-            const desiredDescription = typeof values.description === "string" ? values.description : registered.description;
-            if (registered.editable && (desiredName !== registered.name || desiredDescription !== registered.description)) {
-              await saveCurrentProjection(owner, credentials, registered.id, {
-                name: desiredName,
-                description: desiredDescription,
-                visibility: registered.visibility,
-                componentId: METRIC_CHART_COMPONENT,
-                revision: registered.revision,
-              });
-            }
-            return { primaryKey: registered.id, data: { id: registered.id }, created: true };
-          }
           await saveCurrentProjection(owner, credentials, primaryKey,
             formValues(registerProductProjectionRequestSchema, { ...values, revision: expectedRevision }, fields));
         } else {
@@ -264,7 +226,7 @@ function productOperations(kind: "panel" | "projection", type: string, collectio
           }, fields);
           await saveCurrentPanel(owner, credentials, primaryKey, definition, parsedRevision, publicationAccess);
         }
-        return { primaryKey, data: { id: primaryKey }, created: target.kind === "draft" };
+        return { primaryKey, data: { id: primaryKey }, created: false };
       }, locale ?? credentials.locale);
     },
   };
