@@ -74,8 +74,9 @@ async function resolveTargetNameAndVerify(
 async function resolveFavoriteDisplayLabel(host: PanelOperationHost, objectType: string, primaryKey: string): Promise<string> {
   try {
     return await resolveTargetNameAndVerify(host, objectType, primaryKey);
-  } catch {
-    return primaryKey;
+  } catch (error) {
+    if (error instanceof HttpError && (error.status === 403 || error.status === 404)) return primaryKey;
+    throw error;
   }
 }
 
