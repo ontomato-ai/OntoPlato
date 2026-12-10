@@ -8,7 +8,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.CommandLineRunner;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -122,7 +121,6 @@ class DataEngineStartupAssemblyTest {
             SaManager.setSaTokenDao(new SaTokenDaoDefaultImpl());
             SaManager.setSaTokenContext(new SaTokenContextForSpringInJakartaServlet());
             StpUtil.setStpLogic(new StpLogic("login"));
-            context.getBean("saCustomRegister", CommandLineRunner.class).run();
             var mvc = MockMvcBuilders.standaloneSetup(new IdentityProbe(identity))
                     .addFilters(context.getBean(SaServletFilter.class)).build();
             mvc.perform(get("/identity-probe").header("X-Requested-With", "XMLHttpRequest"))
@@ -164,13 +162,12 @@ class DataEngineStartupAssemblyTest {
         String serviceToken = "ci-workbench-service-token";
         application.withPropertyValues("ONTOMATO_QUERY_SERVICE_TOKEN=" + serviceToken).run(context -> {
             var handlers = registeredHandlers(context);
-            var filter = context.getBean(SaServletFilter.class);
             context.getBean(SpringBeanUtil.class);
             var previousContext = SaManager.getSaTokenContext();
             var previousRouteMatcher = SaStrategy.instance.routeMatcher;
             try {
                 SaManager.setSaTokenContext(new SaTokenContextForSpringInJakartaServlet());
-                context.getBean("saCustomRegister", CommandLineRunner.class).run();
+                var filter = context.getBean(SaServletFilter.class);
                 assertAll(handlers.stream().map(entry -> () -> {
                     var mapping = entry.getKey();
                     var methods = mapping.getMethodsCondition().getMethods();
