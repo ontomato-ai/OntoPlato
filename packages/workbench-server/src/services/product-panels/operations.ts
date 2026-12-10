@@ -461,8 +461,7 @@ async function ownerImpact(inspector: PanelImpactInspector, host: PanelOperation
 }
 
 /**
- * Hands the owner the files the reader staged for this operation in place of each declared file input pointer.
- * Optional file inputs that were omitted or null stay unchanged.
+ * Checks staged references before an intent is persisted. Reads file bytes for dispatch or an impact inspector.
  */
 async function withStagedFiles(
   owner: AssistantOwner,
@@ -470,6 +469,7 @@ async function withStagedFiles(
   declaredUploads: readonly PanelUploadDeclaration[] | undefined,
   invocation: CheckedInvocation,
   locale?: string,
+  loadBytes = true,
 ): Promise<{ invocation: CheckedInvocation; uploads: { id: string; file: PanelUploadFile }[] }> {
   if (!declaredUploads?.length || !("call" in invocation)) return { invocation, uploads: [] };
   if ("source" in ref)
@@ -480,6 +480,10 @@ async function withStagedFiles(
     const raw = readPanelUploadInput(nextInput, declared.input);
     if (raw === undefined || raw === null) continue;
     const { uploadId } = panelFileInputSchema.parse(raw);
+    if (!loadBytes) {
+      await uploads.check(owner, ref, uploadId, locale, declared.input);
+      continue;
+    }
     const { bytes, ...file } = await uploads.read(owner, ref, uploadId, locale, declared.input);
     nextInput = writePanelUploadInput(nextInput, declared.input, { ...file, bytes });
     stagedUploads.push({ id: uploadId, file });
@@ -747,7 +751,7 @@ export async function prepareHumanPanelOperation(owner: AssistantOwner, credenti
   const concrete = materializeWriteInvocation(input, current);
   const secrets = redactInvocation(concrete, current, input.secretFields);
   const prepared = confirmationInvocation(validateInvocation(current.handler, concrete, current.fixedTarget), secrets.redacted);
-  const staged = await withStagedFiles(owner, input, current.descriptor.uploads, prepared, credentials.locale);
+  const staged = await withStagedFiles(owner, input, current.descriptor.uploads, prepared, credentials.locale, Boolean(current.handler.inspectImpact));
   const confirmationCredentials = "candidate" in location ? asPreview(credentials) : credentials;
   const { confirmation, basis } = await humanConfirmation(
     current.handler,

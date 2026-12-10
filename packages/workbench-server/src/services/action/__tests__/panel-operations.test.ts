@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ACTION, CHECK_ACTION_SANDBOX_PERMISSION, DELETE_ACTION, FUNCTION, RE_EXPLAIN_ACTION, SET_ACTION_STATUS, TRIAL_ACTION } from "@ontomato/contracts/panel-client-requests";
-import { DATA_ADAPTER_CONFIG } from "@ontomato/contracts/platform-object-types";
+import { CHECK_DATA_ADAPTER_SANDBOX_PERMISSION, DATA_ADAPTER_CONFIG } from "@ontomato/contracts/platform-object-types";
 import { describeServerOperation, operationDeclaration, panelServerOperation, type PanelBatchCalls, type PanelOperationHost, type PanelOperationTarget } from "../../product-panels/server-operations";
 import { inputSchemaOf, ready, refusalsOf } from "../../product-panels/__tests__/availability-fixture";
 import { reExplainPollOptions } from "../../metric-function/re-explain-job";
@@ -169,6 +169,16 @@ describe("action panel server operations", () => {
       kind: "refusal", code: "SANDBOX_CHECK_FORBIDDEN",
       message: "Ask a domain administrator to check permissions in Data Adapters settings.",
     });
+  });
+
+  it("uses the same localized owner failure when either panel receives an unclassified sandbox failure", async () => {
+    const { host } = hostWith(() => Response.json({ success: false }));
+    const localized = { ...host, locale: "fr" };
+    const actionResult = await checkPermission.execute(localized);
+    const adapter = action(CHECK_DATA_ADAPTER_SANDBOX_PERMISSION);
+    expect(actionResult).toMatchObject({ kind: "failure", code: "SANDBOX_CHECK_FAILED", message: expect.any(String) });
+    expect(await adapter.execute(localized, { kind: "object", objectType: DATA_ADAPTER_CONFIG, primaryKey: "domain" }, {}))
+      .toEqual(actionResult);
   });
 
   it.each([
