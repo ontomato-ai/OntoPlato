@@ -1,5 +1,5 @@
 import type { PageComposerRequest } from "@ontomato/agent-shell-ui";
-import { computed, effectScope, onScopeDispose, ref, shallowReactive, shallowRef, watch, type Component, type ComputedRef, type EffectScope, type Ref } from "vue";
+import { computed, effectScope, nextTick, onScopeDispose, ref, shallowReactive, shallowRef, watch, type Component, type ComputedRef, type EffectScope, type Ref } from "vue";
 import { ElMessage } from "element-plus/es/components/message/index";
 import { documentVisible, onDocumentVisibility } from "@ontomato/foundation-ui/visibility";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
@@ -486,8 +486,38 @@ export function createDirectPanelInstance(direct: PanelManifest, options: Direct
         ...(appendTo ? { appendTo } : {}),
       });
     });
+  /** The fields holding what the page is about, each with the field holding where the page leaves for once it is removed. */
+  const leaving = Object.entries(direct.state).flatMap(([name, field]) =>
+    field.leaveWhenRemoved === undefined ? [] : [{ name, to: field.leaveWhenRemoved }]);
+  /**
+   * Every write this instance runs is confirmed and dispatched here, a person's or an agent's: when its owner reports
+   * removed the object a declared field held as the write started, the page leaves for the address that field declares.
+   * A refusal, a failure or a cancel removes nothing; a receipt arriving after the page closed, went out of view or moved
+   * on to another object leaves nothing either. The host has by then let the removed object go (the field is cleared).
+   */
+  const confirmOperation: PanelInstanceOptions["confirmOperation"] = async (preparation, hooks) => {
+    const held = leaving.flatMap(({ name, to }) => {
+      const object = stateObject(instance.state.values.value[name]);
+      return object ? [{ name, to, object }] : [];
+    });
+    const answer = await (hooks ? options.confirmOperation(preparation, hooks) : options.confirmOperation(preparation));
+    const outcome = answer.decision === "confirm" && answer.response.kind === "dispatched" ? answer.response.outcome : undefined;
+    const removed = outcome && "affected" in outcome ? outcome.affected?.removed ?? [] : [];
+    if (!removed.length || instance.isDisposed() || !active) return answer;
+    const same = (a: PanelObjectRef, b: PanelObjectRef) => a.className === b.className && a.primaryKey === b.primaryKey;
+    const left = held.find(({ name, object }) => {
+      const now = stateObject(instance.state.values.value[name]);
+      return removed.some(({ objectType, primaryKey }) => same({ className: objectType, primaryKey }, object))
+        && (now === null || same(now, object));
+    });
+    const address = left && instance.state.values.value[left.to];
+    // After the cleared field has reached the page's address, so the step taken is from the detail it left.
+    if (typeof address === "string" && address) void nextTick(() => options.navigate(address)).catch(() => undefined);
+    return answer;
+  };
   const instance = createPanelInstance(direct, {
     ...options,
+    confirmOperation,
     overlayRoot: options.overlayRoot,
     notify,
     segmentOf,

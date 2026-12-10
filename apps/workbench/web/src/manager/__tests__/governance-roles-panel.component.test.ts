@@ -498,10 +498,16 @@ async function mountRolesListPanel(options?: {
   };
 }
 
+type RoleDeleteAnswer =
+  | { decision: "cancel" }
+  | { decision: "confirm"; response: { kind: "dispatched"; intentId: string; outcome: Record<string, unknown> } };
+
 async function mountRoleDetailPanel(options?: {
   role?: MockRoleRow;
   initialTab?: string;
   roleMembersState?: { status: "ready"; value: unknown } | { status: "loading" } | { status: "error"; message: string };
+  /** Answers the detail's delete the way the platform host does: what the owner reports changed reaches the page first. */
+  deleteAnswer?: (intentId: string) => RoleDeleteAnswer | Promise<RoleDeleteAnswer>;
 }) {
   const { manifest, projections } = buildExpandedPanel(roleDetailPanelSource as never);
   const role: MockRoleRow = options?.role ?? {
@@ -704,14 +710,22 @@ async function mountRoleDetailPanel(options?: {
     translate: (key, params) => workbenchI18n().global.t(key, params ?? {}),
     navigate: navigateMock,
     expandPageComposer: () => {},
-    confirmOperation: async (preparation: { intentId: string; operationId: string }) => ({
-      decision: "confirm" as const,
-      response: {
-        kind: "dispatched" as const,
-        intentId: preparation.intentId,
-        outcome: { kind: "success" as const, message: "成功", data: { id: role.id } },
-      },
-    }),
+    confirmOperation: async (preparation: { intentId: string; operationId: string }) => {
+      if (preparation.operationId === "deleteBtn.delete" && options?.deleteAnswer) {
+        const answer = await options.deleteAnswer(preparation.intentId);
+        const affected = answer.decision === "confirm" ? answer.response.outcome.affected : undefined;
+        if (affected) mounted?.refresh(null, affected as never);
+        return answer as never;
+      }
+      return {
+        decision: "confirm" as const,
+        response: {
+          kind: "dispatched" as const,
+          intentId: preparation.intentId,
+          outcome: { kind: "success" as const, message: "成功", data: { id: role.id } },
+        },
+      };
+    },
     readProjection: async (id) => projections.get(id) as never,
     nested: async () => {
       throw new Error("No nested panels");
@@ -723,6 +737,7 @@ async function mountRoleDetailPanel(options?: {
             operationId: string;
             call?: Record<string, unknown>;
             calls?: Record<string, unknown>[];
+            agentRun?: unknown;
           };
           dispatchedCalls.push({
             operationId: payload.operationId,
@@ -735,6 +750,10 @@ async function mountRoleDetailPanel(options?: {
               operationId: payload.operationId,
               label: payload.operationId,
               confirmation: { kind: "none" },
+              // An agent's page action waits for the person to confirm it in the conversation.
+              ...(payload.agentRun
+                ? { autoMode: false, questionId: `00000000-0000-4000-9000-${String(dispatchedCalls.length).padStart(12, "0")}` }
+                : {}),
             }),
             { status: 200, headers: { "Content-Type": "application/json" } },
           );
@@ -969,8 +988,19 @@ describe("governance-roles list built-in panel component", () => {
     });
   }, 20_000);
 
-  it("exposes owner-guarded delete inside ··· overflow with hover reason and dispatches roles.delete", async () => {
-    const { element, dispatchedCalls } = await mountRolesListPanel();
+  it("exposes owner-guarded delete inside ··· overflow with hover reason and dispatches roles.delete without leaving the catalog", async () => {
+    const { element, dispatchedCalls, navigateMock } = await mountRolesListPanel({
+      deleteOutcome: (targetId) => ({
+        kind: "success",
+        message: "已删除角色",
+        data: { deleted: true },
+        affected: {
+          objects: [{ objectType: ROLE, primaryKey: targetId }],
+          objectTypes: [ROLE],
+          removed: [{ objectType: ROLE, primaryKey: targetId }],
+        },
+      }),
+    });
 
     await vi.waitFor(() => {
       expect(element.querySelectorAll("tbody tr")).toHaveLength(20);
@@ -1010,6 +1040,8 @@ describe("governance-roles list built-in panel component", () => {
         },
       },
     });
+    await flushPromises();
+    expect(navigateMock).not.toHaveBeenCalled();
   }, 20_000);
 });
 
@@ -1221,6 +1253,142 @@ describe("governance-role-detail built-in panel component", () => {
     expect(element.querySelector("[data-picker-extra]")).toBeNull();
     expect(element.querySelector('[data-test="add-policies-impact"]')).toBeNull();
   }, 20_000);
+
+  const AGENT_RUN = {
+    sessionId: "11111111-1111-4111-8111-111111111111",
+    runId: "22222222-2222-4222-8222-222222222222",
+    toolCallId: "call-role-delete",
+  };
+
+  function deleted(intentId: string, removedId: string): RoleDeleteAnswer {
+    return {
+      decision: "confirm",
+      response: {
+        kind: "dispatched",
+        intentId,
+        outcome: {
+          kind: "success",
+          message: "已删除角色",
+          data: { deleted: true },
+          affected: {
+            objects: [{ objectType: ROLE, primaryKey: removedId }],
+            objectTypes: [ROLE],
+            removed: [{ objectType: ROLE, primaryKey: removedId }],
+          },
+        },
+      },
+    };
+  }
+
+  async function clickDetailDelete(element: HTMLElement) {
+    await vi.waitFor(() => {
+      expect(element.querySelector('[data-test="more-actions-btn"]')).not.toBeNull();
+    }, { timeout: 15_000 });
+    element.querySelector<HTMLButtonElement>('[data-test="more-actions-btn"]')!.click();
+    let deleteButton: HTMLButtonElement | undefined;
+    await vi.waitFor(() => {
+      deleteButton = [...document.querySelectorAll<HTMLButtonElement>(".role-detail-more-menu button")]
+        .find((button) => button.textContent?.includes("删除角色") && !button.disabled);
+      expect(deleteButton).toBeDefined();
+    });
+    deleteButton!.click();
+  }
+
+  it("leaves the deleted role for the role catalog once its own delete succeeds, after the removed selection is let go", async () => {
+    const { element, mounted, dispatchedCalls, navigateMock } = await mountRoleDetailPanel({
+      deleteAnswer: (intentId) => deleted(intentId, "role-custom"),
+    });
+
+    await clickDetailDelete(element);
+
+    await vi.waitFor(() => {
+      expect(navigateMock).toHaveBeenCalledWith("/permissions/roles");
+    });
+    expect(dispatchedCalls.filter((call) => call.operationId === "deleteBtn.delete")).toHaveLength(1);
+    expect(mounted.instance.state.values.value.selected).toBeNull();
+    expect(navigateMock).toHaveBeenCalledTimes(1);
+  }, 20_000);
+
+  it("leaves the deleted role after an agent's delete is confirmed in the conversation", async () => {
+    const { element, mounted, navigateMock } = await mountRoleDetailPanel({
+      deleteAnswer: (intentId) => deleted(intentId, "role-custom"),
+    });
+    await vi.waitFor(() => {
+      expect(element.querySelector('[data-test="more-actions-btn"]')).not.toBeNull();
+    }, { timeout: 15_000 });
+    element.querySelector<HTMLButtonElement>('[data-test="more-actions-btn"]')!.click();
+    await flushPromises();
+
+    const awaiting = await mounted.instance.executeAction({ operation: "deleteBtn.delete", agentRun: AGENT_RUN });
+    if (!awaiting.ok || awaiting.kind !== "awaiting_confirmation") throw new Error(`Expected confirmation: ${JSON.stringify(awaiting)}`);
+    expect(navigateMock).not.toHaveBeenCalled();
+
+    await expect(awaiting.confirmation.dispatch()).resolves.toMatchObject({ ok: true });
+    await vi.waitFor(() => {
+      expect(navigateMock).toHaveBeenCalledWith("/permissions/roles");
+    });
+  }, 20_000);
+
+  it("stays on the role when its delete is cancelled, refused, fails or removes another role", async () => {
+    const answers: Array<(intentId: string) => RoleDeleteAnswer> = [
+      () => ({ decision: "cancel" }),
+      (intentId) => ({
+        decision: "confirm",
+        response: { kind: "dispatched", intentId, outcome: { kind: "refusal", code: "ROLE_IN_USE", message: "角色正被引用" } },
+      }),
+      (intentId) => ({
+        decision: "confirm",
+        response: { kind: "dispatched", intentId, outcome: { kind: "failure", code: "ROLE_DELETE_FAILED", message: "删除失败" } },
+      }),
+      (intentId) => deleted(intentId, "role-other"),
+    ];
+    for (const answer of answers) {
+      const { element, mounted, dispatchedCalls, navigateMock } = await mountRoleDetailPanel({ deleteAnswer: answer });
+      try {
+        await clickDetailDelete(element);
+        await vi.waitFor(() => {
+          expect(dispatchedCalls.filter((call) => call.operationId === "deleteBtn.delete")).toHaveLength(1);
+        });
+        await flushPromises();
+        await Vue.nextTick();
+        expect(navigateMock).not.toHaveBeenCalled();
+        expect(mounted.instance.state.values.value.selected).toEqual({ className: ROLE, primaryKey: "role-custom" });
+      } finally {
+        mounted.dispose();
+        document.body.innerHTML = "";
+      }
+    }
+  }, 40_000);
+
+  it("ignores a delete receipt that arrives after the page moved to another role or closed", async () => {
+    let release: ((answer: RoleDeleteAnswer) => void) | undefined;
+    const moved = await mountRoleDetailPanel({
+      deleteAnswer: () => new Promise<RoleDeleteAnswer>((resolve) => { release = resolve; }),
+    });
+    await clickDetailDelete(moved.element);
+    await vi.waitFor(() => expect(release).toBeDefined());
+    moved.mounted.instance.state.set("selected", { className: ROLE, primaryKey: "role-next" });
+    await Vue.nextTick();
+    release!(deleted("00000000-0000-4000-8000-000000000001", "role-custom"));
+    await flushPromises();
+    await Vue.nextTick();
+    expect(moved.navigateMock).not.toHaveBeenCalled();
+    expect(moved.mounted.instance.state.values.value.selected).toEqual({ className: ROLE, primaryKey: "role-next" });
+    moved.mounted.dispose();
+    document.body.innerHTML = "";
+
+    release = undefined;
+    const closed = await mountRoleDetailPanel({
+      deleteAnswer: () => new Promise<RoleDeleteAnswer>((resolve) => { release = resolve; }),
+    });
+    await clickDetailDelete(closed.element);
+    await vi.waitFor(() => expect(release).toBeDefined());
+    closed.mounted.dispose();
+    release!(deleted("00000000-0000-4000-8000-000000000001", "role-custom"));
+    await flushPromises();
+    await Vue.nextTick();
+    expect(closed.navigateMock).not.toHaveBeenCalled();
+  }, 40_000);
 
   it("delegates header back to host navigateBack with catalogPath", async () => {
     const { element, navigateMock, navigateBackMock } = await mountRoleDetailPanel();

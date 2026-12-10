@@ -2627,6 +2627,19 @@ test("a declared child collection carries its parent-scoped selection across pan
   assert.equal(pageSelectionSchema.safeParse({ kind: selection.kind, id: selection.id, label: selection.label }).success, false);
 });
 
+test("a detail page declares where it leaves for once the object it is about is removed", () => {
+  const selected = { type: { kind: "object", objectType: METRIC_VIEW }, deepLink: true, leaveWhenRemoved: "catalogPath" };
+  const catalogPath = { type: { kind: "scalar", type: "string" }, external: true, default: "" };
+  assert.equal(panelManifestSchema.parse({ state: { selected, catalogPath }, members: {} }).state.selected.leaveWhenRemoved, "catalogPath");
+  // Only a field holding one object leaves, and only for a declared string address.
+  assert.equal(panelStateFieldSchema.safeParse({ ...catalogPath, leaveWhenRemoved: "catalogPath" }).success, false);
+  assert.equal(panelManifestSchema.safeParse({ state: { selected }, members: {} }).success, false);
+  assert.equal(panelManifestSchema.safeParse({
+    state: { selected, catalogPath: { type: { kind: "scalar", type: "number" } } },
+    members: {},
+  }).success, false);
+});
+
 test("typed list state supports both object collections and string arrays, including deep-link state", () => {
   const field = { kind: "list", items: { kind: "object", objectType: METRIC_VIEW } };
   const stringList = { kind: "list", items: { kind: "scalar", type: "string" } };

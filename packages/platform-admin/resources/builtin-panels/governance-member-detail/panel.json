@@ -6,7 +6,8 @@
           "kind": "object",
           "objectType": "platform:User"
         },
-        "deepLink": true
+        "deepLink": true,
+        "leaveWhenRemoved": "catalogPath"
       },
       "tab": {
         "type": {
@@ -112,6 +113,7 @@
         "target": "selected",
         "operation": "users.remove",
         "config": {
+          "operation": "remove",
           "type": "danger",
           "text": true,
           "icon": "trash"

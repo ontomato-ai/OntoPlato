@@ -416,6 +416,8 @@ afterEach(() => {
 
 async function mountOrganizationPanel(options?: { confirmLeaveUnsaved?: () => Promise<boolean> }) {
   const { manifest, projections } = buildExpandedPanel();
+  /** The owner's units: a header delete removes one, as the owner reports it removed. */
+  const units = [...ORG_UNITS];
   const navigateMock = vi.fn().mockResolvedValue(undefined);
   const confirmLeaveMock = options?.confirmLeaveUnsaved ?? vi.fn().mockResolvedValue(true);
   const { element, template } = codedPanelTarget(orgPanelHtml);
@@ -458,7 +460,19 @@ async function mountOrganizationPanel(options?: { confirmLeaveUnsaved?: () => Pr
     translate: (key, params) => workbenchI18n().global.t(key, params ?? {}),
     navigate: navigateMock,
     expandPageComposer: () => {},
-    confirmOperation: async () => ({ decision: "cancel" as const }),
+    confirmOperation: async (preparation: { intentId: string; operationId: string }) => {
+      if (preparation.operationId !== "orgHeader.delete") return { decision: "cancel" as const };
+      const target = (mounted!.instance.state.values.value.selectedOrg as { primaryKey: string }).primaryKey;
+      units.splice(units.findIndex((unit) => unit.primaryKey === target), 1);
+      // As the platform host does: what the owner reports removed reaches the page before the receipt returns.
+      const removed = { objectType: "platform:OrgUnit", primaryKey: target };
+      const affected = { objects: [removed], objectTypes: ["platform:OrgUnit"], removed: [removed] };
+      mounted!.refresh(null, affected);
+      return {
+        decision: "confirm" as const,
+        response: { kind: "dispatched" as const, intentId: preparation.intentId, outcome: { kind: "success" as const, data: {}, affected } },
+      };
+    },
     readProjection: async (id) => projections.get(id) as never,
     nested: async () => {
       throw new Error("No nested panels");
@@ -466,6 +480,16 @@ async function mountOrganizationPanel(options?: { confirmLeaveUnsaved?: () => Pr
     requests: {
       post: async () => ({}),
       get: async () => ({}),
+      async request(path: string, init?: { method?: string; body?: string }) {
+        const payload = JSON.parse(init?.body ?? "{}") as { operationId?: string };
+        if (path !== "/panel-operations/intents" || init?.method !== "POST") return Response.json({});
+        return Response.json({
+          intentId: "00000000-0000-4000-8000-000000000001",
+          operationId: payload.operationId,
+          label: payload.operationId,
+          confirmation: { kind: "none" },
+        });
+      },
     } as never,
     read: async (request) => {
       const slot = request.memberPath?.[0]?.member ?? "";
@@ -597,10 +621,10 @@ async function mountOrganizationPanel(options?: { confirmLeaveUnsaved?: () => Pr
         ?? null;
 
       if (slot === "unitsList" && dataName === "rows") {
-        return { status: "ready", value: ORG_UNITS as never };
+        return { status: "ready", value: [...units] as never };
       }
       if ((slot === "orgHeader" || slot === "orgDescription") && dataName === "record") {
-        const found = ORG_UNITS.find((u) => u.primaryKey === targetKey);
+        const found = units.find((u) => u.primaryKey === targetKey);
         return found ? { status: "ready", value: found as never } : { status: "empty" };
       }
       if (slot === "membersList" && dataName === "rows") {
@@ -1006,5 +1030,36 @@ describe("治理层「组织架构」内置面板渲染与交互", () => {
       { timeout: 5000 },
     );
     expect(confirmLeaveUnsaved).toHaveBeenCalledTimes(6);
+  });
+
+  it("组织树与详情同页：删除子组织或根组织后不跳离本页，树按原有规则重新选中首个节点", async () => {
+    const { element, mounted, navigateMock } = await mountOrganizationPanel();
+    const selectedKey = () => (mounted.instance.state.values.value.selectedOrg as { primaryKey: string } | null)?.primaryKey;
+    async function deleteSelected(code: string) {
+      let remove: HTMLButtonElement | undefined;
+      await vi.waitFor(async () => {
+        await flushPromises();
+        expect(element.textContent).toContain(code);
+        remove = [...element.querySelectorAll<HTMLButtonElement>(".org-detail-head button")]
+          .find((button) => button.textContent?.trim() === "删除" && !button.disabled);
+        expect(remove).toBeDefined();
+      }, { timeout: 5000 });
+      remove!.click();
+    }
+
+    mounted.instance.state.set("selectedOrg", { className: "platform:OrgUnit", primaryKey: "org-fe" });
+    await deleteSelected("ORG-FE");
+    await vi.waitFor(async () => {
+      await flushPromises();
+      expect(selectedKey()).toBe("org-root");
+      expect(element.querySelectorAll(".fui-path-tree-row--hierarchy")).toHaveLength(2);
+    }, { timeout: 5000 });
+
+    await deleteSelected("ORG-ROOT");
+    await vi.waitFor(async () => {
+      await flushPromises();
+      expect(selectedKey()).toBe("org-rd");
+    }, { timeout: 5000 });
+    expect(navigateMock).not.toHaveBeenCalled();
   });
 });
