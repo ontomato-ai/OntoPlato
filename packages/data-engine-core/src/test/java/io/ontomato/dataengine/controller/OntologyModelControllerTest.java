@@ -343,7 +343,7 @@ class OntologyModelControllerTest {
 		assertTrue(panel(access, "platform:Attribute.save/impact", object("calls", List.of(ordinaryEdit)), 200).get("data").isNull());
 		verify(access, never()).require(OntologyModelController.Operations.READ);
 		var saved = panel(access, "platform:Attribute.save/write", ordinaryEdit, 200).get("data");
-		assertEquals("Small", saved.at("/data/options/0/label").asText());
+		assertEquals("Small", saved.at("/value/options/0/label").asText());
 		var update = ArgumentCaptor.forClass(AttributeUpdate.class);
 		verify(service).updateAttribute(eq("Device"), eq("size"), update.capture(), eq(user), eq("en"));
 		assertEquals("Large", update.getValue().showName());
@@ -360,7 +360,7 @@ class OntologyModelControllerTest {
 		var changed = panel(access, "platform:Attribute.save/write", replace, 200).get("data");
 		verify(service).updateAttribute("Device", "size", new AttributeUpdate("Size", "Stored description", true, false,
 				true, List.of()), user, "en");
-		assertEquals("[\"Device\",\"id\"]", changed.at("/affected/objects/2/primaryKey").asText());
+		assertEquals("[\"Device\",\"id\"]", changed.at("/changed/2/primaryKey").asText());
 		when(service.attributes("Device", DOMAIN, "en")).thenReturn(List.of(
 				new AttributeView("Device", "size", "Size", "int", "", true, false, true)));
 		assertTrue(panel(access, "platform:Attribute.save/impact", object("calls", List.of(replace)), 200).get("data").isNull());
@@ -381,9 +381,9 @@ class OntologyModelControllerTest {
 		assertEquals(2, impact.get("total").asInt());
 		assertEquals("owns", impact.at("/objects/1/target/primaryKey").asText());
 		var deleted = panel(access, "objectTypes.delete/write", call, 200).get("data");
-		assertEquals("owns", deleted.at("/data/relationships/0").asText());
-		assertEquals(deleted.at("/affected/objects"), deleted.at("/affected/removed"));
-		assertEquals("platform:Relationship", deleted.at("/affected/removed/1/objectType").asText());
+		assertEquals("owns", deleted.at("/value/relationships/0").asText());
+		assertEquals(deleted.at("/changed"), deleted.at("/removed"));
+		assertEquals("platform:Relationship", deleted.at("/removed/1/objectType").asText());
 		doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN)).when(access).require(OntologyModelController.Operations.READ);
 		assertEquals("FORBIDDEN", panel(access, "objectTypes.delete/impact", impactBody, 403).at("/error/code").asText());
 		assertEquals("Device", panel(access, "objectTypes.delete/label", object("id", "Device"), 200).at("/data/label").asText());
@@ -401,7 +401,7 @@ class OntologyModelControllerTest {
 		var created = panel(access, "platform:ObjectType.save/write", draft, 200).get("data");
 		verify(service).createObjectType(new ObjectTypeCreate("Device", "id", "Device display", null), user, "en");
 		assertEquals("Device", created.at("/created/primaryKey").asText());
-		assertEquals("platform:Attribute", created.at("/affected/objectTypes/1").asText());
+		assertEquals("Device", created.at("/changed/0/primaryKey").asText());
 		var edit = object("target", object("kind", "object", "objectType", "platform:ObjectType", "primaryKey", "Device"),
 				"input", object("values", object("className", "Site", "showName", "New"), "submittedFields", List.of("/showName")));
 		assertTrue(panel(access, "platform:ObjectType.save/write", edit, 200).at("/data/created").isMissingNode());
@@ -425,7 +425,7 @@ class OntologyModelControllerTest {
 		assertEquals("[\"Device\",\"id\"]", preview.at("/objects/1/target/primaryKey").asText());
 		var saved = panel(access, "platform:Attribute.save/write", call, 200).get("data");
 		assertEquals("[\"Device\",\"size\"]", saved.at("/created/primaryKey").asText());
-		assertEquals("[\"Device\",\"id\"]", saved.at("/affected/objects/2/primaryKey").asText());
+		assertEquals("[\"Device\",\"id\"]", saved.at("/changed/2/primaryKey").asText());
 		verify(service).createAttribute("Device", new AttributeCreate("size", "Size", "int", null, null, null, true, options),
 				user, "en");
 
@@ -434,9 +434,9 @@ class OntologyModelControllerTest {
 		var selected = object("target", object("kind", "object", "objectType", "platform:Attribute",
 				"primaryKey", "[\"Device\",\"size\"]"), "input", object());
 		var result = panel(access, "attributes.setPrimaryKey/write", selected, 200).get("data");
-		assertTrue(result.at("/data/attributes/0/primaryKey").asBoolean());
-		assertFalse(result.at("/data/attributes/1/primaryKey").asBoolean());
-		assertEquals("Device", result.at("/affected/objects/2/primaryKey").asText());
+		assertTrue(result.at("/value/attributes/0/primaryKey").asBoolean());
+		assertFalse(result.at("/value/attributes/1/primaryKey").asBoolean());
+		assertEquals("Device", result.at("/changed/2/primaryKey").asText());
 	}
 
 	@Test
@@ -451,7 +451,7 @@ class OntologyModelControllerTest {
 						"desc", "Owns", "fromField", "site_id", "toField", "id")));
 		var created = panel(access, "platform:Relationship.save/write", draft, 200).get("data");
 		verify(service).createRelationship(new RelationshipCreate("owns", "Device", "Site", "Owns", "site_id", "id"), user, "en");
-		assertEquals("Site", created.at("/affected/objects/2/primaryKey").asText());
+		assertEquals("Site", created.at("/changed/2/primaryKey").asText());
 
 		var target = object("kind", "object", "objectType", "platform:Relationship", "primaryKey", "owns");
 		var edit = object("target", target, "input", object("values", object("relationship", "runs", "desc", "Updated"),
@@ -459,16 +459,34 @@ class OntologyModelControllerTest {
 		panel(access, "platform:Relationship.save/write", edit, 200);
 		verify(service).updateRelationship("owns", new RelationshipUpdate("Updated", "site_id", "id"), user, "en");
 		var deleted = panel(access, "relationships.delete/write", object("target", target, "input", object()), 200);
-		assertEquals("owns", deleted.at("/data/affected/removed/0/primaryKey").asText());
-		assertEquals("Site", deleted.at("/data/affected/objects/2/primaryKey").asText());
+		assertEquals("owns", deleted.at("/data/removed/0/primaryKey").asText());
+		assertEquals("Site", deleted.at("/data/changed/2/primaryKey").asText());
 
 		var attribute = object("target", object("kind", "object", "objectType", "platform:Attribute",
 				"primaryKey", "[\"Device\",\"site_id\"]"), "input", object());
 		doThrow(OntologyModelException.conflict("ATTRIBUTE_IN_USE", "Attribute is used by relationships: owns",
 				Map.of("relationships", List.of("owns")))).when(service).deleteAttribute("Device", "site_id", user, "en");
 		var refusal = panel(access, "attributes.delete/write", attribute, 409);
-		assertEquals("ATTRIBUTE_IN_USE", refusal.at("/error/code").asText());
-		assertEquals("owns", refusal.at("/error/relationships/0").asText());
+		assertEquals("refusal", refusal.get("kind").asText());
+		assertEquals("ATTRIBUTE_IN_USE", refusal.get("code").asText());
+		assertEquals("owns", refusal.at("/details/relationships/0").asText());
+	}
+
+	@Test
+	void panelWriteProjectsFieldErrorsAndPreservesKnownOwnerFailures() throws Exception {
+		var access = mock(ManagementRequestAccess.class);
+		var call = object("target", object("kind", "draft"), "input", object("values", object("className", "Device")));
+		when(service.createObjectType(any(), eq(user), eq("en")))
+				.thenThrow(OntologyModelException.validation(
+						List.of(FormFields.error("/values/showName", "required", "A display name is required")),
+						"Some fields are invalid"))
+				.thenThrow(new OntologyModelException(503, "MODEL_UNAVAILABLE", "Model unavailable", Map.of()));
+		var refusal = panel(access, "platform:ObjectType.save/write", call, 422);
+		assertEquals("refusal", refusal.get("kind").asText());
+		assertEquals("/showName", refusal.at("/errors/0/field").asText());
+		var failure = panel(access, "platform:ObjectType.save/write", call, 503);
+		assertEquals("failure", failure.get("kind").asText());
+		assertEquals("MODEL_UNAVAILABLE", failure.at("/details/code").asText());
 	}
 
 	private JsonNode panel(ManagementRequestAccess access, String operation, ObjectNode body, int expectedStatus)

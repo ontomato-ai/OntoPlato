@@ -32,6 +32,8 @@ import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.ServletRequestBindingException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -86,9 +88,8 @@ public class OntologyModelPanelOperations {
     record ImpactRequest(List<Call> calls) {}
     record LabelRequest(String id) {}
     record Identity(String objectType, String primaryKey) {}
-    record Affected(List<Identity> objects, List<String> objectTypes,
-            @JsonInclude(JsonInclude.Include.NON_NULL) List<Identity> removed) {}
-    record Receipt(Object data, Affected affected,
+    record Receipt(Object value, List<Identity> changed,
+            @JsonInclude(JsonInclude.Include.NON_NULL) List<Identity> removed,
             @JsonInclude(JsonInclude.Include.NON_NULL) Identity created) {}
     record ImpactObject(Identity target, String label) {}
     record Impact(String summary, long total, List<ImpactObject> objects) {
@@ -110,7 +111,7 @@ public class OntologyModelPanelOperations {
             case DELETE_RELATIONSHIP -> deleteRelationship(call.target().primaryKey(), lang, request);
             case SET_PRIMARY_KEY -> setPrimaryKey(call.target().primaryKey(), lang);
         };
-        return object("success", true, "data", receipt);
+        return object("kind", "success", "data", receipt);
     }
 
     @PostMapping("/{operation}/label")
@@ -167,7 +168,7 @@ public class OntologyModelPanelOperations {
             var body = convert(values, ObjectTypeCreate.class);
             access.require(OntologyModelController.Operations.CHANGE);
             var view = model.createObjectType(body, lang).getBody();
-            return saved(view, objectTypeIdentity(view.className()), true, List.of(OBJECT_TYPE, ATTRIBUTE), List.of());
+            return saved(view, objectTypeIdentity(view.className()), true, List.of());
         }
         String id = target.primaryKey();
         if (input.submittedFields() != null) {
@@ -179,7 +180,7 @@ public class OntologyModelPanelOperations {
         var body = convert(values, OntologyModelController.ObjectTypeUpdateRequest.class);
         access.require(OntologyModelController.Operations.CHANGE);
         var view = model.updateObjectType(body, lang);
-        return saved(view, objectTypeIdentity(view.className()), false, List.of(OBJECT_TYPE), List.of());
+        return saved(view, objectTypeIdentity(view.className()), false, List.of());
     }
 
     private Receipt saveAttribute(Call call, String lang, HttpServletRequest request) {
@@ -223,7 +224,7 @@ public class OntologyModelPanelOperations {
         var related = new ArrayList<Identity>();
         related.add(objectTypeIdentity(view.className()));
         replaced.stream().map(OntologyModelPanelOperations::attributeIdentity).forEach(related::add);
-        return saved(view, attributeIdentity(view), target.draft(), List.of(ATTRIBUTE, OBJECT_TYPE), related);
+        return saved(view, attributeIdentity(view), target.draft(), related);
     }
 
     private Receipt saveRelationship(Call call, String lang, HttpServletRequest request) {
@@ -246,8 +247,7 @@ public class OntologyModelPanelOperations {
             access.require(OntologyModelController.Operations.CHANGE);
             view = model.updateRelationship(body, lang);
         }
-        return saved(view, relationshipIdentity(view.relationship()), target.draft(),
-                target.draft() ? List.of(RELATIONSHIP, OBJECT_TYPE) : List.of(RELATIONSHIP), endpoints(view));
+        return saved(view, relationshipIdentity(view.relationship()), target.draft(), endpoints(view));
     }
 
     private Receipt deleteObjectType(String id, String lang) {
@@ -255,8 +255,7 @@ public class OntologyModelPanelOperations {
         var deleted = model.deleteObjectType(new OntologyModelController.ObjectTypeDeleteRequest(id), lang);
         var removed = new ArrayList<>(List.of(objectTypeIdentity(id)));
         deleted.relationships().stream().map(OntologyModelPanelOperations::relationshipIdentity).forEach(removed::add);
-        var types = deleted.relationships().isEmpty() ? List.of(OBJECT_TYPE, ATTRIBUTE) : List.of(OBJECT_TYPE, ATTRIBUTE, RELATIONSHIP);
-        return new Receipt(deleted, new Affected(removed, types, removed), null);
+        return new Receipt(deleted, removed, removed, null);
     }
 
     private Receipt deleteAttribute(String id, String lang) {
@@ -264,8 +263,7 @@ public class OntologyModelPanelOperations {
         access.require(OntologyModelController.Operations.CHANGE);
         model.deleteAttribute(new OntologyModelController.AttributeDeleteRequest(key.className(), key.name()), lang);
         var removed = attributeIdentity(key.className(), key.name());
-        return new Receipt(Map.of(), new Affected(List.of(removed, objectTypeIdentity(key.className())),
-                List.of(ATTRIBUTE, OBJECT_TYPE), List.of(removed)), null);
+        return new Receipt(Map.of(), List.of(removed, objectTypeIdentity(key.className())), List.of(removed), null);
     }
 
     private Receipt deleteRelationship(String id, String lang, HttpServletRequest request) {
@@ -273,8 +271,7 @@ public class OntologyModelPanelOperations {
         access.require(OntologyModelController.Operations.CHANGE);
         model.deleteRelationship(new OntologyModelController.RelationshipDeleteRequest(id), lang);
         var removed = relationshipIdentity(id);
-        return new Receipt(Map.of(), new Affected(withFirst(removed, endpoints(view)),
-                List.of(RELATIONSHIP, OBJECT_TYPE), List.of(removed)), null);
+        return new Receipt(Map.of(), withFirst(removed, endpoints(view)), List.of(removed), null);
     }
 
     private Receipt setPrimaryKey(String id, String lang) {
@@ -283,7 +280,7 @@ public class OntologyModelPanelOperations {
         var attributes = model.setPrimaryKey(new OntologyModelController.PrimaryKeyRequest(key.className(), key.name()), lang);
         var objects = new ArrayList<>(attributes.stream().map(OntologyModelPanelOperations::attributeIdentity).toList());
         objects.add(objectTypeIdentity(key.className()));
-        return new Receipt(Map.of("attributes", attributes), new Affected(objects, List.of(ATTRIBUTE, OBJECT_TYPE), null), null);
+        return new Receipt(Map.of("attributes", attributes), objects, null, null);
     }
 
     private Impact objectTypeImpact(String id, String lang, HttpServletRequest request) {
@@ -444,8 +441,8 @@ public class OntologyModelPanelOperations {
         return values;
     }
 
-    private static Receipt saved(Object view, Identity identity, boolean draft, List<String> types, List<Identity> related) {
-        return new Receipt(view, new Affected(withFirst(identity, related), types, null), draft ? identity : null);
+    private static Receipt saved(Object view, Identity identity, boolean draft, List<Identity> related) {
+        return new Receipt(view, withFirst(identity, related), null, draft ? identity : null);
     }
 
     private static String text(String lang, String key, Map<String, ?> params) {
@@ -463,8 +460,27 @@ public class OntologyModelPanelOperations {
         return result;
     }
 
-    @ExceptionHandler(Exception.class)
-    public ResponseEntity<JsonNode> failure(Exception error) {
-        return model.failure(error);
+    @ExceptionHandler({OntologyModelException.class, AgentHttpException.class, ResponseStatusException.class,
+            IllegalArgumentException.class, HttpMessageNotReadableException.class, ServletRequestBindingException.class})
+    public ResponseEntity<JsonNode> failure(Exception error, HttpServletRequest request) {
+        var response = model.failure(error);
+        if (!request.getRequestURI().endsWith("/write")) return response;
+
+        var detail = response.getBody().get("error");
+        String code = detail.get("code").textValue();
+        String message = detail.get("message").textValue();
+        if (code.equals("FIELD_VALIDATION_FAILED") || detail.has("fields")) {
+            var errors = json.createArrayNode();
+            for (var item : detail.path("fields")) {
+                ObjectNode field = item.deepCopy();
+                field.put("field", item.get("field").textValue().replaceFirst("^/values/", "/"));
+                errors.add(field);
+            }
+            return ResponseEntity.status(response.getStatusCode())
+                    .body(object("kind", "refusal", "code", code, "message", message, "errors", errors));
+        }
+        return ResponseEntity.status(response.getStatusCode()).body(object(
+                "kind", response.getStatusCode().is5xxServerError() ? "failure" : "refusal",
+                "code", code, "message", message, "details", detail));
     }
 }

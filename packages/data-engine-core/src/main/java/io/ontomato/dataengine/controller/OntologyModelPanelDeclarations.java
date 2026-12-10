@@ -26,32 +26,39 @@ public final class OntologyModelPanelDeclarations {
     private OntologyModelPanelDeclarations() {}
 
     enum Operation {
-        SAVE_OBJECT_TYPE(OBJECT_TYPE + ".save", OBJECT_TYPE, "saveObjectType", objectTypeView(), false),
-        SAVE_ATTRIBUTE(ATTRIBUTE + ".save", ATTRIBUTE, "saveAttribute", attributeView(), true),
-        SAVE_RELATIONSHIP(RELATIONSHIP + ".save", RELATIONSHIP, "saveRelationship", relationshipView(), false),
+        SAVE_OBJECT_TYPE(OBJECT_TYPE + ".save", OBJECT_TYPE, "saveObjectType", objectTypeView(),
+                createdResult(OBJECT_TYPE).fluentPut("includeType", createdType(OBJECT_TYPE, ATTRIBUTE)), false),
+        SAVE_ATTRIBUTE(ATTRIBUTE + ".save", ATTRIBUTE, "saveAttribute", attributeView(),
+                createdResult(ATTRIBUTE, OBJECT_TYPE), true),
+        SAVE_RELATIONSHIP(RELATIONSHIP + ".save", RELATIONSHIP, "saveRelationship", relationshipView(),
+                createdResult(RELATIONSHIP).fluentPut("includeType", createdType(RELATIONSHIP, OBJECT_TYPE)), false),
         DELETE_OBJECT_TYPE("objectTypes.delete", OBJECT_TYPE, "deleteObjectType", "objectType", "objectTypeDeleted",
-                schema(of("relationships", array(TEXT)), "relationships"), false),
-        DELETE_ATTRIBUTE("attributes.delete", ATTRIBUTE, "deleteAttribute", "attribute", "attributeDeleted", EMPTY, true),
+                schema(of("relationships", array(TEXT)), "relationships"),
+                removedResult(OBJECT_TYPE, ATTRIBUTE).fluentPut("includeType",
+                        of("from", "data.removed", "objectType", RELATIONSHIP)), false),
+        DELETE_ATTRIBUTE("attributes.delete", ATTRIBUTE, "deleteAttribute", "attribute", "attributeDeleted", EMPTY,
+                removedResult(ATTRIBUTE, OBJECT_TYPE), true),
         DELETE_RELATIONSHIP("relationships.delete", RELATIONSHIP, "deleteRelationship", "relationship", "relationshipDeleted",
-                EMPTY, false),
+                EMPTY, removedResult(RELATIONSHIP, OBJECT_TYPE), false),
         SET_PRIMARY_KEY("attributes.setPrimaryKey", ATTRIBUTE, "setPrimaryKey", "attribute", "primaryKeySet",
-                schema(of("attributes", array(attributeShape())), "attributes"), true);
+                schema(of("attributes", array(attributeShape())), "attributes"), changedResult(ATTRIBUTE, OBJECT_TYPE), true);
 
         final String id;
         final String type;
         final boolean save;
         private final JSONObject declaration;
 
-        Operation(String id, String type, String label, JSONObject result, boolean impact) {
-            this(id, type, label, null, null, result, impact, false);
+        Operation(String id, String type, String label, JSONObject schema, JSONObject result, boolean impact) {
+            this(id, type, label, null, null, schema, result, impact, false);
         }
 
-        Operation(String id, String type, String label, String target, String done, JSONObject result, boolean refusals) {
-            this(id, type, label, target, done, result, true, refusals);
+        Operation(String id, String type, String label, String target, String done, JSONObject schema,
+                JSONObject result, boolean refusals) {
+            this(id, type, label, target, done, schema, result, true, refusals);
         }
 
-        Operation(String id, String type, String label, String target, String done, JSONObject result,
-                boolean impact, boolean refusals) {
+        Operation(String id, String type, String label, String target, String done, JSONObject schema,
+                JSONObject result, boolean impact, boolean refusals) {
             this.id = id;
             this.type = type;
             this.save = target == null;
@@ -61,15 +68,21 @@ public final class OntologyModelPanelDeclarations {
                     "permission", OntologyModelController.Operations.CHANGE,
                     "target", save ? of("source", "draft") : of("source", "input", "input", target),
                     "inputSchema", save ? PanelOperationSchemas.formSaveInput() : EMPTY,
-                    "resultSchema", result,
-                    "request", of("path", path + "/write", "body", "call", "ownerReceipt", true));
+                    "resultSchema", schema,
+                    "request", of("path", path + "/write", "body", "call", "response", "ownerReceipt"));
             if (save) declaration.put("create", true);
             else {
-                declaration.put("record", of("path", path + "/label"));
+                declaration.put("record", of("path", path + "/label", "httpErrors", "ownerCode"));
                 declaration.put("doneKey", LABEL + done);
             }
-            if (impact) declaration.put("impact", of("fromOwner", true, "path", path + "/impact"));
-            if (refusals) declaration.put("availability", of("kind", "targetRefusals", "read", "operationRefusals"));
+            if (impact) {
+                var descriptor = of("fromOwner", true, "path", path + "/impact", "httpErrors", "ownerCode");
+                if (save) descriptor.put("nullable", true);
+                declaration.put("impact", descriptor);
+            }
+            if (refusals) declaration.put("availability", of("kind", "refusals", "read", "operationRefusals",
+                    "parameters", "primaryKeys", "primaryKeyParts", 2));
+            declaration.put("result", result);
         }
     }
 
@@ -82,6 +95,22 @@ public final class OntologyModelPanelDeclarations {
     public static List<Declaration> declarations() {
         return Arrays.stream(Operation.values()).map(operation -> new Declaration(operation.declaration,
                 new LabelSource(COPY, LABEL), new LabelSource(COPY, "panels.confirmation."))).toList();
+    }
+
+    private static JSONObject changedResult(String... types) {
+        return of("valueField", "value", "objects", List.of(of("from", "data.changed")), "objectTypes", List.of(types));
+    }
+
+    private static JSONObject createdResult(String... types) {
+        return changedResult(types).fluentPut("created", of("from", "data.created", "optional", true));
+    }
+
+    private static JSONObject removedResult(String... types) {
+        return changedResult(types).fluentPut("removed", List.of(of("from", "data.removed")));
+    }
+
+    private static JSONObject createdType(String type, String refreshType) {
+        return of("from", "data.created", "objectType", type, "addType", refreshType, "optional", true);
     }
 
     private static JSONObject schema(JSONObject properties, String... required) {
