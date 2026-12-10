@@ -38,6 +38,7 @@ const ownerReadSuccess = ownerEnvelopeSchema.extend({ success: z.literal(true) }
 /** Reads a success envelope from an owner whose non-success HTTP body carries its error code. */
 export async function ownerCodeRead(host: DataQueryOperationHost, path: string, body: unknown) {
   const response = await requestOwnerPost(host, path, body);
+  if (response.status === 403) throw new BackendResponseError(response.status, await response.text());
   const payload: unknown = await response.json();
   if (!response.ok) {
     const { error } = ownerCodeSchema.parse(payload);
