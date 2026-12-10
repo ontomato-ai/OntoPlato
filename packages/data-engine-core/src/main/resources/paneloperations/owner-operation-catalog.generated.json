@@ -9007,6 +9007,640 @@
       "objects" : [ ],
       "objectTypes" : [ "platform:Action", "platform:DataAdapterConfig" ]
     }
+  }, {
+    "id" : "platform:ObjectType.save",
+    "kind" : "form.save",
+    "effect" : "write",
+    "batch" : false,
+    "objectType" : "platform:ObjectType",
+    "labelKey" : "panels.ontologyModel.operations.saveObjectType",
+    "permission" : "ontology-model.change",
+    "target" : {
+      "source" : "draft"
+    },
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "values" : {
+          "type" : "object",
+          "additionalProperties" : {
+            "anyOf" : [ {
+              "type" : "null"
+            }, {
+              "type" : "boolean"
+            }, {
+              "type" : "number"
+            }, {
+              "type" : "string"
+            }, {
+              "type" : "array",
+              "items" : {
+                "$ref" : "#/properties/values/additionalProperties"
+              }
+            }, {
+              "type" : "object",
+              "additionalProperties" : {
+                "$ref" : "#/properties/values/additionalProperties"
+              }
+            } ]
+          }
+        },
+        "submittedFields" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string",
+            "pattern" : "^(?:\\/(?:[^~/]|~[01])*)+$"
+          }
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "values" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "className" : {
+          "type" : "string"
+        },
+        "showName" : {
+          "type" : "string"
+        },
+        "displayLabel" : {
+          "type" : "string",
+          "minLength" : 1
+        },
+        "classDesc" : {
+          "type" : "string"
+        },
+        "attributeCount" : {
+          "type" : "number"
+        },
+        "businessKeyCount" : {
+          "type" : "number"
+        },
+        "relationshipCount" : {
+          "type" : "number"
+        },
+        "primaryKey" : {
+          "type" : "object",
+          "properties" : {
+            "status" : {
+              "type" : "string"
+            },
+            "count" : {
+              "type" : "integer",
+              "minimum" : 0
+            },
+            "name" : {
+              "type" : "string"
+            },
+            "showName" : {
+              "type" : "string"
+            }
+          },
+          "required" : [ "status", "count" ],
+          "additionalProperties" : false
+        },
+        "searchableAttributes" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string"
+          }
+        }
+      },
+      "required" : [ "className", "showName", "displayLabel", "classDesc", "attributeCount", "businessKeyCount", "relationshipCount", "primaryKey" ],
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "request" : {
+      "path" : "/ontology/model/panel-operations/platform:ObjectType.save/write",
+      "body" : "call",
+      "response" : "ownerReceipt"
+    },
+    "create" : true,
+    "result" : {
+      "valueField" : "value",
+      "objects" : [ {
+        "from" : "data.changed"
+      } ],
+      "objectTypes" : [ "platform:ObjectType" ],
+      "created" : {
+        "from" : "data.created",
+        "optional" : true
+      },
+      "includeType" : {
+        "from" : "data.created",
+        "objectType" : "platform:ObjectType",
+        "addType" : "platform:Attribute",
+        "optional" : true
+      }
+    }
+  }, {
+    "id" : "platform:Attribute.save",
+    "kind" : "form.save",
+    "effect" : "write",
+    "batch" : false,
+    "objectType" : "platform:Attribute",
+    "labelKey" : "panels.ontologyModel.operations.saveAttribute",
+    "permission" : "ontology-model.change",
+    "target" : {
+      "source" : "draft"
+    },
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "values" : {
+          "type" : "object",
+          "additionalProperties" : {
+            "anyOf" : [ {
+              "type" : "null"
+            }, {
+              "type" : "boolean"
+            }, {
+              "type" : "number"
+            }, {
+              "type" : "string"
+            }, {
+              "type" : "array",
+              "items" : {
+                "$ref" : "#/properties/values/additionalProperties"
+              }
+            }, {
+              "type" : "object",
+              "additionalProperties" : {
+                "$ref" : "#/properties/values/additionalProperties"
+              }
+            } ]
+          }
+        },
+        "submittedFields" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string",
+            "pattern" : "^(?:\\/(?:[^~/]|~[01])*)+$"
+          }
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "values" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "className" : {
+          "type" : "string"
+        },
+        "name" : {
+          "type" : "string"
+        },
+        "showName" : {
+          "type" : "string"
+        },
+        "type" : {
+          "type" : "string"
+        },
+        "attrDesc" : {
+          "type" : "string"
+        },
+        "enable" : {
+          "type" : "boolean"
+        },
+        "businessKey" : {
+          "type" : "boolean"
+        },
+        "primaryKey" : {
+          "type" : "boolean"
+        },
+        "options" : {
+          "type" : "array",
+          "items" : {
+            "type" : "object",
+            "properties" : {
+              "value" : {
+                "type" : [ "string", "number" ]
+              },
+              "label" : {
+                "type" : "string",
+                "minLength" : 1
+              },
+              "tone" : {
+                "type" : "string",
+                "enum" : [ "default", "info", "success", "warning", "danger" ]
+              }
+            },
+            "required" : [ "value", "label" ],
+            "additionalProperties" : false
+          }
+        }
+      },
+      "required" : [ "className", "name", "showName", "type", "attrDesc", "enable", "businessKey", "primaryKey" ],
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "request" : {
+      "path" : "/ontology/model/panel-operations/platform:Attribute.save/write",
+      "body" : "call",
+      "response" : "ownerReceipt"
+    },
+    "create" : true,
+    "impact" : {
+      "fromOwner" : true,
+      "path" : "/ontology/model/panel-operations/platform:Attribute.save/impact",
+      "httpErrors" : "ownerCode",
+      "nullable" : true
+    },
+    "result" : {
+      "valueField" : "value",
+      "objects" : [ {
+        "from" : "data.changed"
+      } ],
+      "objectTypes" : [ "platform:Attribute", "platform:ObjectType" ],
+      "created" : {
+        "from" : "data.created",
+        "optional" : true
+      }
+    }
+  }, {
+    "id" : "platform:Relationship.save",
+    "kind" : "form.save",
+    "effect" : "write",
+    "batch" : false,
+    "objectType" : "platform:Relationship",
+    "labelKey" : "panels.ontologyModel.operations.saveRelationship",
+    "permission" : "ontology-model.change",
+    "target" : {
+      "source" : "draft"
+    },
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "values" : {
+          "type" : "object",
+          "additionalProperties" : {
+            "anyOf" : [ {
+              "type" : "null"
+            }, {
+              "type" : "boolean"
+            }, {
+              "type" : "number"
+            }, {
+              "type" : "string"
+            }, {
+              "type" : "array",
+              "items" : {
+                "$ref" : "#/properties/values/additionalProperties"
+              }
+            }, {
+              "type" : "object",
+              "additionalProperties" : {
+                "$ref" : "#/properties/values/additionalProperties"
+              }
+            } ]
+          }
+        },
+        "submittedFields" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string",
+            "pattern" : "^(?:\\/(?:[^~/]|~[01])*)+$"
+          }
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "values" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "relationship" : {
+          "type" : "string"
+        },
+        "fromclass" : {
+          "type" : "string"
+        },
+        "toclass" : {
+          "type" : "string"
+        },
+        "desc" : {
+          "type" : "string"
+        },
+        "fromField" : {
+          "type" : "string"
+        },
+        "toField" : {
+          "type" : "string"
+        },
+        "fromShowName" : {
+          "type" : "string"
+        },
+        "toShowName" : {
+          "type" : "string"
+        }
+      },
+      "required" : [ "relationship", "fromclass", "toclass", "desc", "fromField", "toField" ],
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "request" : {
+      "path" : "/ontology/model/panel-operations/platform:Relationship.save/write",
+      "body" : "call",
+      "response" : "ownerReceipt"
+    },
+    "create" : true,
+    "result" : {
+      "valueField" : "value",
+      "objects" : [ {
+        "from" : "data.changed"
+      } ],
+      "objectTypes" : [ "platform:Relationship" ],
+      "created" : {
+        "from" : "data.created",
+        "optional" : true
+      },
+      "includeType" : {
+        "from" : "data.created",
+        "objectType" : "platform:Relationship",
+        "addType" : "platform:ObjectType",
+        "optional" : true
+      }
+    }
+  }, {
+    "id" : "objectTypes.delete",
+    "kind" : "action",
+    "effect" : "write",
+    "batch" : false,
+    "objectType" : "platform:ObjectType",
+    "labelKey" : "panels.ontologyModel.operations.deleteObjectType",
+    "permission" : "ontology-model.change",
+    "target" : {
+      "source" : "input",
+      "input" : "objectType"
+    },
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "relationships" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string"
+          }
+        }
+      },
+      "required" : [ "relationships" ],
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "request" : {
+      "path" : "/ontology/model/panel-operations/objectTypes.delete/write",
+      "body" : "call",
+      "response" : "ownerReceipt"
+    },
+    "record" : {
+      "path" : "/ontology/model/panel-operations/objectTypes.delete/label",
+      "httpErrors" : "ownerCode"
+    },
+    "doneKey" : "panels.ontologyModel.objectTypeDeleted",
+    "impact" : {
+      "fromOwner" : true,
+      "path" : "/ontology/model/panel-operations/objectTypes.delete/impact",
+      "httpErrors" : "ownerCode"
+    },
+    "result" : {
+      "valueField" : "value",
+      "objects" : [ {
+        "from" : "data.changed"
+      } ],
+      "objectTypes" : [ "platform:ObjectType", "platform:Attribute" ],
+      "removed" : [ {
+        "from" : "data.removed"
+      } ],
+      "includeType" : {
+        "from" : "data.removed",
+        "objectType" : "platform:Relationship"
+      }
+    }
+  }, {
+    "id" : "attributes.delete",
+    "kind" : "action",
+    "effect" : "write",
+    "batch" : false,
+    "objectType" : "platform:Attribute",
+    "labelKey" : "panels.ontologyModel.operations.deleteAttribute",
+    "permission" : "ontology-model.change",
+    "target" : {
+      "source" : "input",
+      "input" : "attribute"
+    },
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "request" : {
+      "path" : "/ontology/model/panel-operations/attributes.delete/write",
+      "body" : "call",
+      "response" : "ownerReceipt"
+    },
+    "record" : {
+      "path" : "/ontology/model/panel-operations/attributes.delete/label",
+      "httpErrors" : "ownerCode"
+    },
+    "doneKey" : "panels.ontologyModel.attributeDeleted",
+    "impact" : {
+      "fromOwner" : true,
+      "path" : "/ontology/model/panel-operations/attributes.delete/impact",
+      "httpErrors" : "ownerCode"
+    },
+    "availability" : {
+      "kind" : "refusals",
+      "read" : "operationRefusals",
+      "parameters" : "primaryKeys",
+      "primaryKeyParts" : 2
+    },
+    "result" : {
+      "valueField" : "value",
+      "objects" : [ {
+        "from" : "data.changed"
+      } ],
+      "objectTypes" : [ "platform:Attribute", "platform:ObjectType" ],
+      "removed" : [ {
+        "from" : "data.removed"
+      } ]
+    }
+  }, {
+    "id" : "relationships.delete",
+    "kind" : "action",
+    "effect" : "write",
+    "batch" : false,
+    "objectType" : "platform:Relationship",
+    "labelKey" : "panels.ontologyModel.operations.deleteRelationship",
+    "permission" : "ontology-model.change",
+    "target" : {
+      "source" : "input",
+      "input" : "relationship"
+    },
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "request" : {
+      "path" : "/ontology/model/panel-operations/relationships.delete/write",
+      "body" : "call",
+      "response" : "ownerReceipt"
+    },
+    "record" : {
+      "path" : "/ontology/model/panel-operations/relationships.delete/label",
+      "httpErrors" : "ownerCode"
+    },
+    "doneKey" : "panels.ontologyModel.relationshipDeleted",
+    "impact" : {
+      "fromOwner" : true,
+      "path" : "/ontology/model/panel-operations/relationships.delete/impact",
+      "httpErrors" : "ownerCode"
+    },
+    "result" : {
+      "valueField" : "value",
+      "objects" : [ {
+        "from" : "data.changed"
+      } ],
+      "objectTypes" : [ "platform:Relationship", "platform:ObjectType" ],
+      "removed" : [ {
+        "from" : "data.removed"
+      } ]
+    }
+  }, {
+    "id" : "attributes.setPrimaryKey",
+    "kind" : "action",
+    "effect" : "write",
+    "batch" : false,
+    "objectType" : "platform:Attribute",
+    "labelKey" : "panels.ontologyModel.operations.setPrimaryKey",
+    "permission" : "ontology-model.change",
+    "target" : {
+      "source" : "input",
+      "input" : "attribute"
+    },
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "attributes" : {
+          "type" : "array",
+          "items" : {
+            "type" : "object",
+            "properties" : {
+              "className" : {
+                "type" : "string"
+              },
+              "name" : {
+                "type" : "string"
+              },
+              "showName" : {
+                "type" : "string"
+              },
+              "type" : {
+                "type" : "string"
+              },
+              "attrDesc" : {
+                "type" : "string"
+              },
+              "enable" : {
+                "type" : "boolean"
+              },
+              "businessKey" : {
+                "type" : "boolean"
+              },
+              "primaryKey" : {
+                "type" : "boolean"
+              },
+              "options" : {
+                "type" : "array",
+                "items" : {
+                  "type" : "object",
+                  "properties" : {
+                    "value" : {
+                      "type" : [ "string", "number" ]
+                    },
+                    "label" : {
+                      "type" : "string",
+                      "minLength" : 1
+                    },
+                    "tone" : {
+                      "type" : "string",
+                      "enum" : [ "default", "info", "success", "warning", "danger" ]
+                    }
+                  },
+                  "required" : [ "value", "label" ],
+                  "additionalProperties" : false
+                }
+              }
+            },
+            "required" : [ "className", "name", "showName", "type", "attrDesc", "enable", "businessKey", "primaryKey" ],
+            "additionalProperties" : false
+          }
+        }
+      },
+      "required" : [ "attributes" ],
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "request" : {
+      "path" : "/ontology/model/panel-operations/attributes.setPrimaryKey/write",
+      "body" : "call",
+      "response" : "ownerReceipt"
+    },
+    "record" : {
+      "path" : "/ontology/model/panel-operations/attributes.setPrimaryKey/label",
+      "httpErrors" : "ownerCode"
+    },
+    "doneKey" : "panels.ontologyModel.primaryKeySet",
+    "impact" : {
+      "fromOwner" : true,
+      "path" : "/ontology/model/panel-operations/attributes.setPrimaryKey/impact",
+      "httpErrors" : "ownerCode"
+    },
+    "availability" : {
+      "kind" : "refusals",
+      "read" : "operationRefusals",
+      "parameters" : "primaryKeys",
+      "primaryKeyParts" : 2
+    },
+    "result" : {
+      "valueField" : "value",
+      "objects" : [ {
+        "from" : "data.changed"
+      } ],
+      "objectTypes" : [ "platform:Attribute", "platform:ObjectType" ]
+    }
   } ],
   "locales" : {
     "en" : {
@@ -9193,7 +9827,25 @@
       "panels.action.trialFailed" : "The owner could not run the action trial",
       "panels.confirmation.deleteActionImpact" : "This deletes the selected action with its definition and code explanation, and removes its backing write function if nothing else references it. The owner refuses a system action or one a scheduled task runs.",
       "panels.confirmation.publishActionImpact" : "Confirm publishing the selected actions. Publishing freezes both the code and the 'This action will only write' list; live execution only allows writes to the confirmed classes, and later re-explanations will not change the frozen scope.",
-      "panels.dataAdapters.sandbox.checkFailed" : "Could not check sandbox permissions."
+      "panels.dataAdapters.sandbox.checkFailed" : "Could not check sandbox permissions.",
+      "panels.ontologyModel.attributeDeleted" : "Attribute “{name}” deleted",
+      "panels.ontologyModel.objectTypeDeleted" : "Object type “{name}” deleted",
+      "panels.ontologyModel.operations.deleteAttribute" : "Delete attribute",
+      "panels.ontologyModel.operations.deleteObjectType" : "Delete object type",
+      "panels.ontologyModel.operations.deleteRelationship" : "Delete relationship",
+      "panels.ontologyModel.operations.saveAttribute" : "Save attribute",
+      "panels.ontologyModel.operations.saveObjectType" : "Save object type",
+      "panels.ontologyModel.operations.saveRelationship" : "Save relationship",
+      "panels.ontologyModel.operations.setPrimaryKey" : "Set as primary key",
+      "panels.ontologyModel.primaryKeySet" : "Attribute “{name}” is now the primary key",
+      "panels.ontologyModel.relationshipDeleted" : "Relationship type “{name}” deleted",
+      "panels.confirmation.createPrimaryKeyImpact" : "This creates an attribute as the primary key of {className} and removes primary key status from the existing attributes listed below.",
+      "panels.confirmation.deleteAttributeImpact" : "This deletes the selected attribute; the owner refuses the primary key and an attribute a relationship joins on.",
+      "panels.confirmation.deleteObjectTypeImpact" : "This deletes the selected object type, together with its {attributes} attributes and the relationships that touch it ({relationships} in total).",
+      "panels.confirmation.deleteRelationshipImpact" : "This deletes the selected relationship.",
+      "panels.confirmation.setPrimaryKeyImpact" : "This makes the selected attribute the primary key of {className}, replacing any existing primary keys.",
+      "panels.confirmation.setPrimaryKeyNewTarget" : "{className} · {attribute} (becomes primary key)",
+      "panels.confirmation.setPrimaryKeyReplacedTarget" : "{className} · {attribute} (will lose primary key status)"
     },
     "zh-CN" : {
       "panels.governance.error.addDomainMember" : "属主无法将账号加入域",
@@ -9379,7 +10031,25 @@
       "panels.action.trialFailed" : "无法运行该动作的沙箱试跑。",
       "panels.confirmation.deleteActionImpact" : "此操作将删除所选动作及其定义和代码解释；若关联的写函数未被其他对象引用，也会一并删除。系统动作和定时任务在用的动作会被拒绝。",
       "panels.confirmation.publishActionImpact" : "确认发布所选动作。发布后，代码及「此动作只会写入」清单将立即冻结；线上执行只允许写入已确认的对象类，后续重新解读不会改动已冻结的写入范围。",
-      "panels.dataAdapters.sandbox.checkFailed" : "无法检查沙箱权限。"
+      "panels.dataAdapters.sandbox.checkFailed" : "无法检查沙箱权限。",
+      "panels.ontologyModel.attributeDeleted" : "属性「{name}」已删除",
+      "panels.ontologyModel.objectTypeDeleted" : "对象类型「{name}」已删除",
+      "panels.ontologyModel.operations.deleteAttribute" : "删除属性",
+      "panels.ontologyModel.operations.deleteObjectType" : "删除对象类型",
+      "panels.ontologyModel.operations.deleteRelationship" : "删除关系类型",
+      "panels.ontologyModel.operations.saveAttribute" : "保存属性",
+      "panels.ontologyModel.operations.saveObjectType" : "保存对象类型",
+      "panels.ontologyModel.operations.saveRelationship" : "保存关系类型",
+      "panels.ontologyModel.operations.setPrimaryKey" : "设为主键",
+      "panels.ontologyModel.primaryKeySet" : "属性「{name}」已设为主键",
+      "panels.ontologyModel.relationshipDeleted" : "关系类型「{name}」已删除",
+      "panels.confirmation.createPrimaryKeyImpact" : "这将在「{className}」中新建属性并将其设为主键，下列现有属性将不再是主键。",
+      "panels.confirmation.deleteAttributeImpact" : "此操作将删除所选属性；主键属性和被关系用作关联字段的属性会被拒绝。",
+      "panels.confirmation.deleteObjectTypeImpact" : "这将删除所选对象类型，连同它的 {attributes} 个属性及关联的 {relationships} 条关系。",
+      "panels.confirmation.deleteRelationshipImpact" : "此操作将删除所选关系。",
+      "panels.confirmation.setPrimaryKeyImpact" : "这将把所选属性设为「{className}」的主键，并替换已有主键。",
+      "panels.confirmation.setPrimaryKeyNewTarget" : "{className} · {attribute}（将设为主键）",
+      "panels.confirmation.setPrimaryKeyReplacedTarget" : "{className} · {attribute}（将不再为主键）"
     },
     "zh-TW" : {
       "panels.governance.error.addDomainMember" : "屬主無法將帳號加入網域",
@@ -9565,7 +10235,25 @@
       "panels.action.trialFailed" : "無法執行該動作的沙箱試跑。",
       "panels.confirmation.deleteActionImpact" : "這項操作會刪除所選動作及其定義和程式碼說明；若關聯的寫入函式未被其他物件引用，也會一併刪除。系統動作和排程任務在用的動作會被拒絕。",
       "panels.confirmation.publishActionImpact" : "確認發布所選動作。發布後，程式碼與「此動作只會寫入」清單將立即凍結；線上執行僅允許寫入已確認的物件類別，後續重新解讀不會改動已凍結的寫入範圍。",
-      "panels.dataAdapters.sandbox.checkFailed" : "無法檢查沙箱權限。"
+      "panels.dataAdapters.sandbox.checkFailed" : "無法檢查沙箱權限。",
+      "panels.ontologyModel.attributeDeleted" : "屬性「{name}」已刪除",
+      "panels.ontologyModel.objectTypeDeleted" : "物件類型「{name}」已刪除",
+      "panels.ontologyModel.operations.deleteAttribute" : "刪除屬性",
+      "panels.ontologyModel.operations.deleteObjectType" : "刪除物件類型",
+      "panels.ontologyModel.operations.deleteRelationship" : "刪除關係類型",
+      "panels.ontologyModel.operations.saveAttribute" : "儲存屬性",
+      "panels.ontologyModel.operations.saveObjectType" : "儲存物件類型",
+      "panels.ontologyModel.operations.saveRelationship" : "儲存關係類型",
+      "panels.ontologyModel.operations.setPrimaryKey" : "設為主鍵",
+      "panels.ontologyModel.primaryKeySet" : "屬性「{name}」已設為主鍵",
+      "panels.ontologyModel.relationshipDeleted" : "關係類型「{name}」已刪除",
+      "panels.confirmation.createPrimaryKeyImpact" : "這會在「{className}」中新增屬性並設為主鍵，下列現有屬性將不再是主鍵。",
+      "panels.confirmation.deleteAttributeImpact" : "此操作將刪除所選屬性；主鍵屬性和被關係用作關聯欄位的屬性會被拒絕。",
+      "panels.confirmation.deleteObjectTypeImpact" : "這會刪除所選物件類型，連同其 {attributes} 個屬性及相關的 {relationships} 條關聯。",
+      "panels.confirmation.deleteRelationshipImpact" : "此操作將刪除所選關係。",
+      "panels.confirmation.setPrimaryKeyImpact" : "這會將所選屬性設為「{className}」的主鍵，並取代既有主鍵。",
+      "panels.confirmation.setPrimaryKeyNewTarget" : "{className} · {attribute}（將設為主鍵）",
+      "panels.confirmation.setPrimaryKeyReplacedTarget" : "{className} · {attribute}（將不再是主鍵）"
     },
     "ja" : {
       "panels.governance.error.addDomainMember" : "オーナーがアカウントをドメインに追加できませんでした",
@@ -9751,7 +10439,25 @@
       "panels.action.trialFailed" : "アクションをサンドボックスで試行できませんでした。",
       "panels.confirmation.deleteActionImpact" : "選択したアクションを、その定義とコード説明とともに削除します。関連する書き込み関数が他から参照されていない場合はあわせて削除されます。システムアクションと、スケジュールタスクが実行するアクションは拒否されます。",
       "panels.confirmation.publishActionImpact" : "選択したアクションの公開を確認します。公開するとコードと「このアクションが書き込む対象」一覧が固定され、本番実行では確認済みクラスのみへの書き込みが許可されます。その後の再説明で固定範囲は変更されません。",
-      "panels.dataAdapters.sandbox.checkFailed" : "サンドボックス権限を確認できませんでした。"
+      "panels.dataAdapters.sandbox.checkFailed" : "サンドボックス権限を確認できませんでした。",
+      "panels.ontologyModel.attributeDeleted" : "属性「{name}」を削除しました",
+      "panels.ontologyModel.objectTypeDeleted" : "オブジェクトタイプ「{name}」を削除しました",
+      "panels.ontologyModel.operations.deleteAttribute" : "属性を削除",
+      "panels.ontologyModel.operations.deleteObjectType" : "オブジェクトタイプを削除",
+      "panels.ontologyModel.operations.deleteRelationship" : "関係タイプを削除",
+      "panels.ontologyModel.operations.saveAttribute" : "属性を保存",
+      "panels.ontologyModel.operations.saveObjectType" : "オブジェクトタイプを保存",
+      "panels.ontologyModel.operations.saveRelationship" : "関係タイプを保存",
+      "panels.ontologyModel.operations.setPrimaryKey" : "主キーに設定",
+      "panels.ontologyModel.primaryKeySet" : "属性「{name}」を主キーに設定しました",
+      "panels.ontologyModel.relationshipDeleted" : "関係タイプ「{name}」を削除しました",
+      "panels.confirmation.createPrimaryKeyImpact" : "属性を新規作成して {className} の主キーにします。以下の既存属性は主キーではなくなります。",
+      "panels.confirmation.deleteAttributeImpact" : "選択した属性を削除します。主キー属性と、リレーションの結合フィールドとして使われている属性は拒否されます。",
+      "panels.confirmation.deleteObjectTypeImpact" : "選択したオブジェクトタイプと、その属性 {attributes} 件および関連するリレーション {relationships} 件を削除します。",
+      "panels.confirmation.deleteRelationshipImpact" : "選択したリレーションを削除します。",
+      "panels.confirmation.setPrimaryKeyImpact" : "選択した属性を {className} の主キーにし、既存の主キーがあれば置き換えます。",
+      "panels.confirmation.setPrimaryKeyNewTarget" : "{className} · {attribute}（主キーになります）",
+      "panels.confirmation.setPrimaryKeyReplacedTarget" : "{className} · {attribute}（主キーではなくなります）"
     },
     "fr" : {
       "panels.governance.error.addDomainMember" : "Le propriétaire n’a pas pu ajouter le compte au domaine",
@@ -9937,7 +10643,25 @@
       "panels.action.trialFailed" : "Impossible de lancer l’essai de l’action dans le bac à sable.",
       "panels.confirmation.deleteActionImpact" : "Cette opération supprime l’action sélectionnée avec sa définition et l’explication de son code, ainsi que la fonction d’écriture associée si aucun autre objet ne la référence. Une action système ou une action exécutée par une tâche planifiée est refusée.",
       "panels.confirmation.publishActionImpact" : "Confirmez la publication des actions sélectionnées. La publication fige le code ainsi que la liste « Cette action n’écrira que dans » ; l’exécution en production n’autorise l’écriture que dans les classes confirmées et les ré-explications ultérieures ne modifient pas ce périmètre figé.",
-      "panels.dataAdapters.sandbox.checkFailed" : "Impossible de vérifier les autorisations du bac à sable."
+      "panels.dataAdapters.sandbox.checkFailed" : "Impossible de vérifier les autorisations du bac à sable.",
+      "panels.ontologyModel.attributeDeleted" : "Attribut « {name} » supprimé",
+      "panels.ontologyModel.objectTypeDeleted" : "Type d’objet « {name} » supprimé",
+      "panels.ontologyModel.operations.deleteAttribute" : "Supprimer l'attribut",
+      "panels.ontologyModel.operations.deleteObjectType" : "Supprimer le type d'objet",
+      "panels.ontologyModel.operations.deleteRelationship" : "Supprimer le type de relation",
+      "panels.ontologyModel.operations.saveAttribute" : "Enregistrer l'attribut",
+      "panels.ontologyModel.operations.saveObjectType" : "Enregistrer le type d'objet",
+      "panels.ontologyModel.operations.saveRelationship" : "Enregistrer le type de relation",
+      "panels.ontologyModel.operations.setPrimaryKey" : "Définir comme clé primaire",
+      "panels.ontologyModel.primaryKeySet" : "L’attribut « {name} » est désormais la clé primaire",
+      "panels.ontologyModel.relationshipDeleted" : "Type de relation « {name} » supprimé",
+      "panels.confirmation.createPrimaryKeyImpact" : "Un nouvel attribut sera créé comme clé primaire de {className}. Les attributs ci-dessous perdront leur rôle de clé primaire.",
+      "panels.confirmation.deleteAttributeImpact" : "Cette opération supprime l'attribut sélectionné ; le propriétaire refuse la clé primaire et un attribut servant de jointure à une relation.",
+      "panels.confirmation.deleteObjectTypeImpact" : "Cette opération supprime le type d’objet sélectionné, ses {attributes} attributs et les {relationships} relations qui le concernent.",
+      "panels.confirmation.deleteRelationshipImpact" : "Cette opération supprime la relation sélectionnée.",
+      "panels.confirmation.setPrimaryKeyImpact" : "L’attribut sélectionné devient la clé primaire de {className} et remplace les éventuelles clés primaires existantes.",
+      "panels.confirmation.setPrimaryKeyNewTarget" : "{className} · {attribute} (devient la clé primaire)",
+      "panels.confirmation.setPrimaryKeyReplacedTarget" : "{className} · {attribute} (perd son rôle de clé primaire)"
     },
     "de" : {
       "panels.governance.error.addDomainMember" : "Der zuständige Dienst konnte das Konto nicht zur Domäne hinzufügen",
@@ -10123,7 +10847,25 @@
       "panels.action.trialFailed" : "Der Sandbox-Probelauf der Aktion konnte nicht ausgeführt werden.",
       "panels.confirmation.deleteActionImpact" : "Dadurch werden die ausgewählte Aktion sowie ihre Definition und Codeerklärung gelöscht; die zugehörige Schreibfunktion wird mitgelöscht, wenn nichts anderes auf sie verweist. Eine Systemaktion oder eine von einer geplanten Aufgabe ausgeführte Aktion wird abgelehnt.",
       "panels.confirmation.publishActionImpact" : "Bestätigen Sie die Veröffentlichung der ausgewählten Aktionen. Beim Veröffentlichen werden Code und die Liste „Diese Aktion schreibt nur in“ eingefroren; die Live-Ausführung erlaubt nur Schreibvorgänge in bestätigte Klassen, und spätere Neuerklärungen ändern den eingefrorenen Bereich nicht.",
-      "panels.dataAdapters.sandbox.checkFailed" : "Die Sandbox-Berechtigungen konnten nicht geprüft werden."
+      "panels.dataAdapters.sandbox.checkFailed" : "Die Sandbox-Berechtigungen konnten nicht geprüft werden.",
+      "panels.ontologyModel.attributeDeleted" : "Attribut „{name}“ gelöscht",
+      "panels.ontologyModel.objectTypeDeleted" : "Objekttyp „{name}“ gelöscht",
+      "panels.ontologyModel.operations.deleteAttribute" : "Attribut löschen",
+      "panels.ontologyModel.operations.deleteObjectType" : "Objekttyp löschen",
+      "panels.ontologyModel.operations.deleteRelationship" : "Beziehungstyp löschen",
+      "panels.ontologyModel.operations.saveAttribute" : "Attribut speichern",
+      "panels.ontologyModel.operations.saveObjectType" : "Objekttyp speichern",
+      "panels.ontologyModel.operations.saveRelationship" : "Beziehungstyp speichern",
+      "panels.ontologyModel.operations.setPrimaryKey" : "Als Primärschlüssel festlegen",
+      "panels.ontologyModel.primaryKeySet" : "Attribut „{name}“ ist jetzt der Primärschlüssel",
+      "panels.ontologyModel.relationshipDeleted" : "Beziehungstyp „{name}“ gelöscht",
+      "panels.confirmation.createPrimaryKeyImpact" : "Ein neues Attribut wird als Primärschlüssel von {className} erstellt. Die unten aufgeführten Attribute verlieren ihren Primärschlüsselstatus.",
+      "panels.confirmation.deleteAttributeImpact" : "Dadurch wird das ausgewählte Attribut gelöscht; der Eigentümer lehnt den Primärschlüssel und ein Attribut ab, über das eine Beziehung verknüpft ist.",
+      "panels.confirmation.deleteObjectTypeImpact" : "Dadurch wird der ausgewählte Objekttyp mit seinen {attributes} Attributen und den {relationships} zugehörigen Beziehungen gelöscht.",
+      "panels.confirmation.deleteRelationshipImpact" : "Dadurch wird die ausgewählte Beziehung gelöscht.",
+      "panels.confirmation.setPrimaryKeyImpact" : "Das ausgewählte Attribut wird zum Primärschlüssel von {className} und ersetzt alle bisherigen Primärschlüssel.",
+      "panels.confirmation.setPrimaryKeyNewTarget" : "{className} · {attribute} (wird zum Primärschlüssel)",
+      "panels.confirmation.setPrimaryKeyReplacedTarget" : "{className} · {attribute} (verliert den Primärschlüsselstatus)"
     },
     "it" : {
       "panels.governance.error.addDomainMember" : "Il servizio responsabile non ha potuto aggiungere l’account al dominio",
@@ -10309,7 +11051,25 @@
       "panels.action.trialFailed" : "Impossibile eseguire la prova dell’azione nella sandbox.",
       "panels.confirmation.deleteActionImpact" : "Questa operazione elimina l’azione selezionata con la sua definizione e la spiegazione del codice, rimuovendo anche la funzione di scrittura associata se nessun altro oggetto vi fa riferimento. Un’azione di sistema o un’azione eseguita da un’attività pianificata viene rifiutata.",
       "panels.confirmation.publishActionImpact" : "Conferma la pubblicazione delle azioni selezionate. La pubblicazione blocca sia il codice sia l’elenco «Questa azione scriverà solo in»; l’esecuzione in produzione consente la scrittura solo nelle classi confermate e le spiegazioni successive non modificano l’ambito bloccato.",
-      "panels.dataAdapters.sandbox.checkFailed" : "Impossibile verificare le autorizzazioni della sandbox."
+      "panels.dataAdapters.sandbox.checkFailed" : "Impossibile verificare le autorizzazioni della sandbox.",
+      "panels.ontologyModel.attributeDeleted" : "Attributo «{name}» eliminato",
+      "panels.ontologyModel.objectTypeDeleted" : "Tipo di oggetto «{name}» eliminato",
+      "panels.ontologyModel.operations.deleteAttribute" : "Elimina attributo",
+      "panels.ontologyModel.operations.deleteObjectType" : "Elimina tipo di oggetto",
+      "panels.ontologyModel.operations.deleteRelationship" : "Elimina tipo di relazione",
+      "panels.ontologyModel.operations.saveAttribute" : "Salva attributo",
+      "panels.ontologyModel.operations.saveObjectType" : "Salva tipo di oggetto",
+      "panels.ontologyModel.operations.saveRelationship" : "Salva tipo di relazione",
+      "panels.ontologyModel.operations.setPrimaryKey" : "Imposta come chiave primaria",
+      "panels.ontologyModel.primaryKeySet" : "L’attributo «{name}» è ora la chiave primaria",
+      "panels.ontologyModel.relationshipDeleted" : "Tipo di relazione «{name}» eliminato",
+      "panels.confirmation.createPrimaryKeyImpact" : "Verrà creato un nuovo attributo come chiave primaria di {className}. Gli attributi elencati di seguito perderanno il ruolo di chiave primaria.",
+      "panels.confirmation.deleteAttributeImpact" : "Questa operazione elimina l'attributo selezionato; il proprietario rifiuta la chiave primaria e un attributo usato come campo di join da una relazione.",
+      "panels.confirmation.deleteObjectTypeImpact" : "Verranno eliminati il tipo di oggetto selezionato, i suoi {attributes} attributi e le {relationships} relazioni che lo coinvolgono.",
+      "panels.confirmation.deleteRelationshipImpact" : "Questa operazione elimina la relazione selezionata.",
+      "panels.confirmation.setPrimaryKeyImpact" : "L’attributo selezionato diventerà la chiave primaria di {className} e sostituirà eventuali chiavi primarie esistenti.",
+      "panels.confirmation.setPrimaryKeyNewTarget" : "{className} · {attribute} (diventerà la chiave primaria)",
+      "panels.confirmation.setPrimaryKeyReplacedTarget" : "{className} · {attribute} (perderà il ruolo di chiave primaria)"
     },
     "ar" : {
       "panels.governance.error.addDomainMember" : "تعذّر على المالك إضافة الحساب إلى النطاق",
@@ -10495,7 +11255,25 @@
       "panels.action.trialFailed" : "تعذّر تشغيل التجربة المعزولة للإجراء.",
       "panels.confirmation.deleteActionImpact" : "سيؤدي هذا إلى حذف الإجراء المحدد مع تعريفه وشرح شيفرته، وحذف دالة الكتابة المرتبطة به أيضًا إذا لم يعد أي كائن آخر يشير إليها. ويُرفض إجراء النظام والإجراء الذي تشغّله مهمة مجدولة.",
       "panels.confirmation.publishActionImpact" : "أكّد نشر الإجراءات المحددة. يجمّد النشر الشيفرة وقائمة «سيكتب هذا الإجراء فقط في»؛ ولا يسمح التنفيذ الفعلي بالكتابة إلا في الفئات المؤكدة، ولن تغيّر عمليات إعادة الشرح اللاحقة النطاق المجمّد.",
-      "panels.dataAdapters.sandbox.checkFailed" : "تعذّر التحقق من أذونات بيئة الاختبار."
+      "panels.dataAdapters.sandbox.checkFailed" : "تعذّر التحقق من أذونات بيئة الاختبار.",
+      "panels.ontologyModel.attributeDeleted" : "تم حذف السمة «{name}»",
+      "panels.ontologyModel.objectTypeDeleted" : "تم حذف نوع الكائن «{name}»",
+      "panels.ontologyModel.operations.deleteAttribute" : "حذف السمة",
+      "panels.ontologyModel.operations.deleteObjectType" : "حذف نوع الكائن",
+      "panels.ontologyModel.operations.deleteRelationship" : "حذف نوع العلاقة",
+      "panels.ontologyModel.operations.saveAttribute" : "حفظ السمة",
+      "panels.ontologyModel.operations.saveObjectType" : "حفظ نوع الكائن",
+      "panels.ontologyModel.operations.saveRelationship" : "حفظ نوع العلاقة",
+      "panels.ontologyModel.operations.setPrimaryKey" : "تعيين كمفتاح أساسي",
+      "panels.ontologyModel.primaryKeySet" : "أصبحت السمة «{name}» المفتاح الأساسي",
+      "panels.ontologyModel.relationshipDeleted" : "تم حذف نوع العلاقة «{name}»",
+      "panels.confirmation.createPrimaryKeyImpact" : "سيؤدي هذا إلى إنشاء سمة كمفتاح أساسي لـ {className} وإزالة صفة المفتاح الأساسي عن السمات الحالية المدرجة أدناه.",
+      "panels.confirmation.deleteAttributeImpact" : "سيؤدي هذا إلى حذف السمة المحددة؛ يرفض المالك المفتاح الأساسي والسمة التي تربط بها علاقة.",
+      "panels.confirmation.deleteObjectTypeImpact" : "سيؤدي هذا إلى حذف نوع الكائن المحدد مع سماته البالغ عددها {attributes} والعلاقات المرتبطة به البالغ عددها {relationships}.",
+      "panels.confirmation.deleteRelationshipImpact" : "سيؤدي هذا إلى حذف العلاقة المحددة.",
+      "panels.confirmation.setPrimaryKeyImpact" : "سيؤدي هذا إلى جعل السمة المحددة المفتاح الأساسي لـ {className} واستبدال أي مفاتيح أساسية موجودة.",
+      "panels.confirmation.setPrimaryKeyNewTarget" : "{className} · {attribute} (ستصبح المفتاح الأساسي)",
+      "panels.confirmation.setPrimaryKeyReplacedTarget" : "{className} · {attribute} (ستفقد صفة المفتاح الأساسي)"
     }
   }
 }
