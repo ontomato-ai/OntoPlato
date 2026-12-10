@@ -145,6 +145,11 @@ beforeEach(()=>{
  mocks.resolve.mockImplementation(async()=>({credentials:{apiKey:"V-key"}}));
  mocks.backend.mockImplementation(async(_name:string,url:string,bodyOrOptions:unknown,maybeOptions?:{headers:object})=>{
    const options=(maybeOptions??bodyOrOptions) as {headers:object};
+   if (url.includes("/internal/product-storage/references/used-by")) {
+     return { text: JSON.stringify({
+       applications: [], frames: [], panels: [], projections: [], objectDetails: [], components: [], agents: [],
+     }) };
+   }
    expect(options.headers).toMatchObject({tk:"U-token"});
    if (url.includes("/platform/agent-execution/options")) {
      const id=new URL(url).searchParams.get("selected");
@@ -1414,7 +1419,9 @@ it("validates skill ZIP handles before staging is resolved and gives the declare
   expect(skillImport.inspectImport.mock.calls).toEqual([
     [owner.domainId, bytes, credentials, false], [owner.domainId, bytes, credentials, true],
   ]);
-  expect(skillImport.importSkill.mock.calls).toEqual(skillImport.inspectImport.mock.calls);
+  expect(skillImport.importSkill.mock.calls).toEqual([
+    [owner.domainId, bytes, credentials, false, owner.userId], [owner.domainId, bytes, credentials, true, owner.userId],
+  ]);
   expect(staged).toBeUndefined();
 });
 

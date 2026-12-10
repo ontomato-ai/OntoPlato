@@ -178,7 +178,7 @@ beforeEach(() => {
     },
   });
   mocks.query.mockImplementation(async (sql: string, values: unknown[]) => {
-    if (sql.startsWith("SELECT s.*, a.application_id FROM assistant_sessions")) {
+    if (sql.startsWith("SELECT * FROM assistant_sessions")) {
       const row = sessions.get(String(values[0]));
       const rows = row && values[1] === row.domain_id && values[2] === row.owner_id ? [row] : [];
       return { rowCount: rows.length, rows };
@@ -207,6 +207,7 @@ beforeEach(() => {
     throw new Error("Unexpected SQL: " + sql);
   });
   vi.spyOn(assistantStore, "agent").mockResolvedValue(agent);
+  vi.spyOn(assistantStore, "findAgent").mockResolvedValue(agent);
   vi.spyOn(assistantStore, "create").mockImplementation(async (key, by, selectedAgentId, sessionOrigin, workspace) => ({
     row: saveSession(key, by, selectedAgentId, sessionOrigin, workspace),
     replayed: false,
