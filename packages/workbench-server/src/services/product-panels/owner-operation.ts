@@ -65,7 +65,9 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
   doneKey?: string;
   fields?: Record<string, { titleKey: string; descriptionKey?: string; format?: string }>;
   impact?: { call: string } | (ImpactFailure & (
-    | ({ fromOwner: true; nullable?: boolean; whenInput?: { field: string; equals: string } } & OwnerReadRequest)
+    | ({ fromOwner: true; nullable?: boolean; whenInput?: { field: string; equals: string } } & (
+      OwnerReadRequest | { path: string; httpErrors: "ownerRecord"; failureCode: string; failureKey: string }
+    ))
     | {
         fromOwner?: false;
         summaryKey: string;
@@ -89,7 +91,7 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
     optionField?: string;
     defaults?: RuntimeJsonObject;
     inputDefaults?: RuntimeJsonObject;
-    batch?: { groupBy: string; idsField: string };
+    batch?: { groupBy: string | { source: "input" }; idsField: string };
     multipart?: {
       field: string;
       part: string;

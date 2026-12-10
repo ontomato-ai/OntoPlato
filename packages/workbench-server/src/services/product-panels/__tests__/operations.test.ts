@@ -1713,20 +1713,12 @@ it("prepares a registered Action trial with only its upload reference and sends 
 
 it("runs a registered read for a preview reader with the preview identity, without creating an intent", async () => {
   const binding = { kind: "PlatformOperation" as const, id: "metricViews.testExecute" };
+  mockRegisteredOperation(serverOperations.panelServerOperation(binding.id));
   const input = { applicationId: "A", useId: "tasks", operationId: "run.testExecute", call: {
     target: { kind: "draft" as const },
     input: { draft: { name: "Unsaved metric" }, parameters: { amount: 3 }, bindingId: "sample" },
   } };
   const preview = { ...credentials, executionKind: "preview" as const };
-  const execute = vi.fn(async (host: serverOperations.PanelOperationHost, call: typeof input.call) => {
-    await host.request("/api/data-query/metricView/testExecute", { method: "POST", body: JSON.stringify(call.input) });
-    return { kind: "json" as const, value: [{ amount: 3 }] };
-  });
-  mockRegisteredOperation({
-    handlerRef: binding.id, labelKey: "test.previewMetric", effect: "read", kind: "action", batch: false, binding,
-    target: { source: "draft" }, targetSchema: z.object({ kind: z.literal("draft") }).strict(),
-    inputSchema: panelReadOperationInputSchema, resultSchema: panelReadOperationResultSchema, execute,
-  });
   mocks.projection.mockResolvedValue({ id: "run", name: "Metric trial projection", componentId: "run", binding, inputs: {} });
   await expect(readPanelOperationDescriptor(owner, credentials, input)).rejects.toMatchObject({
     code: "PANEL_OPERATION_DRAFT_UNBOUND",
@@ -1738,19 +1730,19 @@ it("runs a registered read for a preview reader with the preview identity, witho
     testExecute: { draft: { slot: "metricEditor" }, parameters: { fields: {} } },
   };
   const ownerRead = vi.fn(async (url, init) => {
-    expect(url).toBe("http://owner.test/metricView/testExecute");
+    expect(url).toBe("http://owner.test/metricView/panel/testExecute");
     expect(new Headers(init.headers).get("tk")).toBe("U-token");
     // A read carries the caller's preview identity; its owner does not treat the identity as a write refusal.
     expect(new Headers(init.headers).get(EXECUTION_CONTEXT_HEADER)).toBe('preview');
-    expect(JSON.parse(init.body)).toEqual(input.call.input);
-    return Response.json({});
+    expect(JSON.parse(init.body)).toEqual(input.call);
+    return Response.json({ success: true, data: { kind: "json", value: [{ amount: 3 }] } });
   });
   vi.stubGlobal("fetch", ownerRead);
   expect(await readPanelOperationDescriptor(owner, credentials, input)).toMatchObject({
-    label: "Preview the metric results", effect: "read", batch: false, target: { source: "draft", slot: "metricEditor" },
+    effect: "read", batch: false, target: { source: "draft", slot: "metricEditor" },
   });
   expect(await readPanelOperationDescriptor(owner, { ...credentials, locale: "fr" }, input)).toMatchObject({
-    label: "Aperçu des résultats",
+    label: serverOperations.panelServerOperationLabel(serverOperations.panelServerOperation(binding.id), "fr"),
   });
   expect(await readPanelOperation(owner, preview, input)).toEqual({ kind: "json", value: [{ amount: 3 }] });
   await expect(prepareHumanPanelOperation(owner, credentials, input)).rejects.toMatchObject({ code: "OPERATION_WRITE_REQUIRED" });

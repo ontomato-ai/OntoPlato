@@ -11292,6 +11292,482 @@
       }
     }
   }, {
+    "id" : "platform:MetricView.save",
+    "objectType" : "platform:MetricView",
+    "labelKey" : "panels.metricView.operations.save",
+    "kind" : "form.save",
+    "effect" : "write",
+    "batch" : false,
+    "target" : {
+      "source" : "draft"
+    },
+    "permission" : [ ],
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "values" : {
+          "type" : "object",
+          "additionalProperties" : {
+            "anyOf" : [ {
+              "type" : "null"
+            }, {
+              "type" : "boolean"
+            }, {
+              "type" : "number"
+            }, {
+              "type" : "string"
+            }, {
+              "type" : "array",
+              "items" : {
+                "$ref" : "#/properties/values/additionalProperties"
+              }
+            }, {
+              "type" : "object",
+              "additionalProperties" : {
+                "$ref" : "#/properties/values/additionalProperties"
+              }
+            } ]
+          }
+        },
+        "submittedFields" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string",
+            "pattern" : "^(?:\\/(?:[^~/]|~[01])*)+$"
+          }
+        },
+        "publicationAccess" : {
+          "oneOf" : [ {
+            "type" : "object",
+            "properties" : {
+              "kind" : {
+                "const" : "domain"
+              }
+            },
+            "additionalProperties" : false,
+            "required" : [ "kind" ],
+            "$schema" : "http://json-schema.org/draft-07/schema#"
+          }, {
+            "type" : "object",
+            "properties" : {
+              "kind" : {
+                "const" : "policy"
+              },
+              "policyId" : {
+                "type" : "string",
+                "pattern" : "\\S"
+              }
+            },
+            "additionalProperties" : false,
+            "required" : [ "kind", "policyId" ],
+            "$schema" : "http://json-schema.org/draft-07/schema#"
+          } ]
+        },
+        "explanationRef" : {
+          "type" : "string",
+          "minLength" : 1
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "values" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "id" : {
+          "type" : "string",
+          "minLength" : 1
+        }
+      },
+      "additionalProperties" : true,
+      "required" : [ "id" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "create" : true,
+    "trimInput" : [ "/publicationAccess/policyId" ],
+    "request" : {
+      "path" : "/metricView/panel/save",
+      "failureCode" : "METRIC_VIEW_SAVE_FAILED",
+      "failureKey" : "panels.metricView.saveFailed",
+      "body" : "call",
+      "validationErrorStatus" : 400
+    },
+    "result" : {
+      "objects" : [ {
+        "from" : "data.id",
+        "objectType" : "platform:MetricView"
+      } ],
+      "objectTypes" : [ "platform:MetricView", "platform:Function" ]
+    }
+  }, {
+    "id" : "metricViews.delete",
+    "objectType" : "platform:MetricView",
+    "labelKey" : "panels.metricView.operations.delete",
+    "kind" : "action",
+    "effect" : "write",
+    "batch" : false,
+    "target" : {
+      "source" : "input",
+      "input" : "metric"
+    },
+    "permission" : [ ],
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "required" : [ ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "required" : [ ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "record" : {
+      "path" : "/metricView/queryById",
+      "failureCode" : "METRIC_VIEW_UNAVAILABLE",
+      "failureKey" : "panels.metricView.targetReadFailed",
+      "labelField" : "name",
+      "allowEmptyLabel" : true
+    },
+    "availability" : {
+      "kind" : "refusal",
+      "read" : "deleteRefusal"
+    },
+    "impact" : {
+      "path" : "/metricView/panel/delete/inspect",
+      "failureCode" : "METRIC_VIEW_UNAVAILABLE",
+      "failureKey" : "panels.metricView.targetReadFailed",
+      "fromOwner" : true,
+      "httpErrors" : "ownerRecord"
+    },
+    "request" : {
+      "path" : "/metricView/delete",
+      "failureCode" : "METRIC_VIEW_DELETE_FAILED",
+      "failureKey" : "panels.metricView.deleteFailed",
+      "targetField" : "id"
+    },
+    "result" : {
+      "fields" : [ ],
+      "objects" : [ {
+        "from" : "target"
+      } ],
+      "objectTypes" : [ "platform:MetricView", "platform:Function" ],
+      "removed" : [ {
+        "from" : "target"
+      } ]
+    }
+  }, {
+    "id" : "metricViews.setStatus",
+    "objectType" : "platform:MetricView",
+    "labelKey" : "panels.metricView.operations.setStatus",
+    "kind" : "action",
+    "effect" : "write",
+    "batch" : true,
+    "target" : {
+      "source" : "input",
+      "input" : "metric"
+    },
+    "permission" : [ ],
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "status" : {
+          "type" : "string",
+          "enum" : [ "PENDING_REVIEW", "PUBLISHED", "UNUSED" ]
+        },
+        "publicationAccess" : {
+          "oneOf" : [ {
+            "type" : "object",
+            "properties" : {
+              "kind" : {
+                "const" : "domain"
+              }
+            },
+            "additionalProperties" : false,
+            "required" : [ "kind" ],
+            "$schema" : "http://json-schema.org/draft-07/schema#"
+          }, {
+            "type" : "object",
+            "properties" : {
+              "kind" : {
+                "const" : "policy"
+              },
+              "policyId" : {
+                "type" : "string",
+                "pattern" : "\\S"
+              }
+            },
+            "additionalProperties" : false,
+            "required" : [ "kind", "policyId" ],
+            "$schema" : "http://json-schema.org/draft-07/schema#"
+          } ]
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "status" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "id" : {
+          "type" : "string",
+          "minLength" : 1
+        }
+      },
+      "additionalProperties" : true,
+      "required" : [ "id" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "record" : {
+      "path" : "/metricView/queryById",
+      "failureCode" : "METRIC_VIEW_UNAVAILABLE",
+      "failureKey" : "panels.metricView.targetReadFailed",
+      "labelField" : "name",
+      "allowEmptyLabel" : true
+    },
+    "trimInput" : [ "/publicationAccess/policyId" ],
+    "request" : {
+      "path" : "/metricView/setStatus",
+      "failureCode" : "METRIC_VIEW_STATUS_FAILED",
+      "failureKey" : "panels.metricView.statusFailed",
+      "batch" : {
+        "groupBy" : {
+          "source" : "input"
+        },
+        "idsField" : "ids"
+      }
+    },
+    "result" : {
+      "objects" : [ {
+        "from" : "data.id",
+        "objectType" : "platform:MetricView"
+      } ],
+      "objectTypes" : [ "platform:MetricView" ]
+    }
+  }, {
+    "id" : "metricViews.test",
+    "objectType" : "platform:MetricView",
+    "labelKey" : "panels.metricView.operations.test",
+    "kind" : "action",
+    "effect" : "read",
+    "batch" : false,
+    "target" : {
+      "source" : "draft"
+    },
+    "permission" : [ ],
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "draft" : {
+          "type" : "object",
+          "additionalProperties" : {
+            "anyOf" : [ {
+              "type" : "null"
+            }, {
+              "type" : "boolean"
+            }, {
+              "type" : "number"
+            }, {
+              "type" : "string"
+            }, {
+              "type" : "array",
+              "items" : {
+                "$ref" : "#/properties/draft/additionalProperties"
+              }
+            }, {
+              "type" : "object",
+              "additionalProperties" : {
+                "$ref" : "#/properties/draft/additionalProperties"
+              }
+            } ]
+          }
+        },
+        "parameters" : {
+          "type" : "object",
+          "additionalProperties" : {
+            "anyOf" : [ {
+              "type" : "null"
+            }, {
+              "type" : "boolean"
+            }, {
+              "type" : "number"
+            }, {
+              "type" : "string"
+            }, {
+              "type" : "array",
+              "items" : {
+                "$ref" : "#/properties/parameters/additionalProperties"
+              }
+            }, {
+              "type" : "object",
+              "additionalProperties" : {
+                "$ref" : "#/properties/parameters/additionalProperties"
+              }
+            } ]
+          }
+        },
+        "bindingId" : {
+          "type" : "string",
+          "minLength" : 1
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "draft", "parameters" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "kind" : {
+          "const" : "markdown"
+        },
+        "markdown" : {
+          "type" : "string"
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "kind", "markdown" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "readTarget" : "optionalFormTarget",
+    "request" : {
+      "path" : "/metricView/panel/test",
+      "failureCode" : "METRIC_VIEW_TEST_REFUSED",
+      "failureKey" : "panels.metricView.trialRefused",
+      "body" : "call",
+      "response" : "readResult"
+    }
+  }, {
+    "id" : "metricViews.testExecute",
+    "objectType" : "platform:MetricView",
+    "labelKey" : "panels.metricView.operations.testExecute",
+    "kind" : "action",
+    "effect" : "read",
+    "batch" : false,
+    "target" : {
+      "source" : "draft"
+    },
+    "permission" : [ ],
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "draft" : {
+          "type" : "object",
+          "additionalProperties" : {
+            "anyOf" : [ {
+              "type" : "null"
+            }, {
+              "type" : "boolean"
+            }, {
+              "type" : "number"
+            }, {
+              "type" : "string"
+            }, {
+              "type" : "array",
+              "items" : {
+                "$ref" : "#/properties/draft/additionalProperties"
+              }
+            }, {
+              "type" : "object",
+              "additionalProperties" : {
+                "$ref" : "#/properties/draft/additionalProperties"
+              }
+            } ]
+          }
+        },
+        "parameters" : {
+          "type" : "object",
+          "additionalProperties" : {
+            "anyOf" : [ {
+              "type" : "null"
+            }, {
+              "type" : "boolean"
+            }, {
+              "type" : "number"
+            }, {
+              "type" : "string"
+            }, {
+              "type" : "array",
+              "items" : {
+                "$ref" : "#/properties/parameters/additionalProperties"
+              }
+            }, {
+              "type" : "object",
+              "additionalProperties" : {
+                "$ref" : "#/properties/parameters/additionalProperties"
+              }
+            } ]
+          }
+        },
+        "bindingId" : {
+          "type" : "string",
+          "minLength" : 1
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "draft", "parameters" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "kind" : {
+          "const" : "json"
+        },
+        "value" : {
+          "anyOf" : [ {
+            "type" : "null"
+          }, {
+            "type" : "boolean"
+          }, {
+            "type" : "number"
+          }, {
+            "type" : "string"
+          }, {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/properties/value"
+            }
+          }, {
+            "type" : "object",
+            "additionalProperties" : {
+              "$ref" : "#/properties/value"
+            }
+          } ]
+        },
+        "truncation" : {
+          "type" : "object",
+          "properties" : {
+            "rowLimit" : {
+              "type" : [ "number", "null" ]
+            },
+            "hint" : {
+              "type" : [ "string", "null" ]
+            }
+          },
+          "additionalProperties" : false,
+          "required" : [ "rowLimit", "hint" ],
+          "$schema" : "http://json-schema.org/draft-07/schema#"
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "kind", "value" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "readTarget" : "optionalFormTarget",
+    "request" : {
+      "path" : "/metricView/panel/testExecute",
+      "failureCode" : "METRIC_VIEW_TEST_EXECUTE_REFUSED",
+      "failureKey" : "panels.metricView.trialRefused",
+      "body" : "call",
+      "response" : "readResult"
+    }
+  }, {
     "id" : "platform:ModelConnection.save",
     "objectType" : "platform:ModelConnection",
     "labelKey" : "panels.modelSettings.operations.saveConnection",
@@ -12270,6 +12746,19 @@
       "panels.function.saveFailed" : "The owner could not save the record",
       "panels.function.saveInputRequired" : "A target and form values are required",
       "panels.confirmation.deleteFunctionImpact" : "This deletes the selected function; the owner refuses one referenced by a metric, an action or a write task.",
+      "panels.metricView.deleteFailed" : "The owner could not delete the record",
+      "panels.metricView.draftIdPresent" : "A new object cannot carry an id",
+      "panels.metricView.operations.delete" : "Delete",
+      "panels.metricView.operations.save" : "Save",
+      "panels.metricView.operations.setStatus" : "Change publishing status",
+      "panels.metricView.operations.test" : "Test",
+      "panels.metricView.operations.testExecute" : "Test and return JSON",
+      "panels.metricView.saveFailed" : "The owner could not save the record",
+      "panels.metricView.statusFailed" : "The owner could not change the status",
+      "panels.metricView.targetIdMismatch" : "The values name another object",
+      "panels.metricView.targetReadFailed" : "The owner could not read the target",
+      "panels.metricView.trialRefused" : "The owner refused the trial",
+      "panels.confirmation.deleteMetricViewImpact" : "This deletes the selected metric, together with its bindings ({bindings} in total).",
       "panels.modelSettings.operations.addModel" : "Add model",
       "panels.modelSettings.operations.deleteConnection" : "Delete provider",
       "panels.modelSettings.operations.deleteModel" : "Delete model",
@@ -12591,6 +13080,19 @@
       "panels.function.saveFailed" : "属主无法保存记录",
       "panels.function.saveInputRequired" : "需要提供目标和表单值",
       "panels.confirmation.deleteFunctionImpact" : "此操作将删除所选函数；被指标、动作或写任务引用的函数会被拒绝。",
+      "panels.metricView.deleteFailed" : "无法删除指标",
+      "panels.metricView.draftIdPresent" : "新建对象不能包含 ID",
+      "panels.metricView.operations.delete" : "删除",
+      "panels.metricView.operations.save" : "保存",
+      "panels.metricView.operations.setStatus" : "修改发布状态",
+      "panels.metricView.operations.test" : "测试",
+      "panels.metricView.operations.testExecute" : "测试并返回 JSON",
+      "panels.metricView.saveFailed" : "无法保存指标",
+      "panels.metricView.statusFailed" : "无法修改指标的发布状态",
+      "panels.metricView.targetIdMismatch" : "提交值中的 ID 指向另一个对象",
+      "panels.metricView.targetReadFailed" : "无法读取目标指标",
+      "panels.metricView.trialRefused" : "指标服务拒绝了试运行请求",
+      "panels.confirmation.deleteMetricViewImpact" : "此操作将删除所选指标，连同它的绑定（共 {bindings} 条）。",
       "panels.modelSettings.operations.addModel" : "添加模型",
       "panels.modelSettings.operations.deleteConnection" : "删除服务商",
       "panels.modelSettings.operations.deleteModel" : "删除模型",
@@ -12912,6 +13414,19 @@
       "panels.function.saveFailed" : "屬主無法儲存記錄",
       "panels.function.saveInputRequired" : "需要提供目標與表單值",
       "panels.confirmation.deleteFunctionImpact" : "這項操作會刪除所選函式；被指標、動作或寫入任務引用的函式會被拒絕。",
+      "panels.metricView.deleteFailed" : "無法刪除指標",
+      "panels.metricView.draftIdPresent" : "新建物件不能包含 ID",
+      "panels.metricView.operations.delete" : "刪除",
+      "panels.metricView.operations.save" : "儲存",
+      "panels.metricView.operations.setStatus" : "變更發布狀態",
+      "panels.metricView.operations.test" : "測試",
+      "panels.metricView.operations.testExecute" : "測試並傳回 JSON",
+      "panels.metricView.saveFailed" : "無法儲存指標",
+      "panels.metricView.statusFailed" : "無法變更指標的發布狀態",
+      "panels.metricView.targetIdMismatch" : "提交值中的 ID 指向另一個物件",
+      "panels.metricView.targetReadFailed" : "無法讀取目標指標",
+      "panels.metricView.trialRefused" : "指標服務拒絕了試執行請求",
+      "panels.confirmation.deleteMetricViewImpact" : "這項操作會刪除所選指標，連同它的繫結（共 {bindings} 條）。",
       "panels.modelSettings.operations.addModel" : "新增模型",
       "panels.modelSettings.operations.deleteConnection" : "刪除服務商",
       "panels.modelSettings.operations.deleteModel" : "刪除模型",
@@ -13233,6 +13748,19 @@
       "panels.function.saveFailed" : "所有元はレコードを保存できませんでした",
       "panels.function.saveInputRequired" : "対象とフォームの値が必要です",
       "panels.confirmation.deleteFunctionImpact" : "選択した関数を削除します。指標、アクション、書き込みタスクから参照されている関数は拒否されます。",
+      "panels.metricView.deleteFailed" : "指標を削除できませんでした",
+      "panels.metricView.draftIdPresent" : "新規オブジェクトには ID を指定できません",
+      "panels.metricView.operations.delete" : "削除",
+      "panels.metricView.operations.save" : "保存",
+      "panels.metricView.operations.setStatus" : "公開ステータスを変更",
+      "panels.metricView.operations.test" : "テスト",
+      "panels.metricView.operations.testExecute" : "テストして JSON を返す",
+      "panels.metricView.saveFailed" : "指標を保存できませんでした",
+      "panels.metricView.statusFailed" : "指標の公開ステータスを変更できませんでした",
+      "panels.metricView.targetIdMismatch" : "指定された ID は別のオブジェクトのものです",
+      "panels.metricView.targetReadFailed" : "対象の指標を読み取れませんでした",
+      "panels.metricView.trialRefused" : "指標サービスがテスト実行を拒否しました",
+      "panels.confirmation.deleteMetricViewImpact" : "選択した指標を、そのバインドとともに削除します（合計 {bindings} 件）。",
       "panels.modelSettings.operations.addModel" : "モデルを追加",
       "panels.modelSettings.operations.deleteConnection" : "プロバイダーを削除",
       "panels.modelSettings.operations.deleteModel" : "モデルを削除",
@@ -13554,6 +14082,19 @@
       "panels.function.saveFailed" : "Le propriétaire n’a pas pu enregistrer la fiche",
       "panels.function.saveInputRequired" : "La cible et les valeurs du formulaire sont requises",
       "panels.confirmation.deleteFunctionImpact" : "Cette action supprime la fonction sélectionnée ; une fonction référencée par un indicateur, une action ou une tâche d’écriture est refusée.",
+      "panels.metricView.deleteFailed" : "Impossible de supprimer l’indicateur",
+      "panels.metricView.draftIdPresent" : "Un nouvel objet ne peut pas contenir d’identifiant",
+      "panels.metricView.operations.delete" : "Supprimer",
+      "panels.metricView.operations.save" : "Enregistrer",
+      "panels.metricView.operations.setStatus" : "Modifier le statut de publication",
+      "panels.metricView.operations.test" : "Tester",
+      "panels.metricView.operations.testExecute" : "Tester et renvoyer le JSON",
+      "panels.metricView.saveFailed" : "Impossible d’enregistrer l’indicateur",
+      "panels.metricView.statusFailed" : "Impossible de modifier le statut de publication de l’indicateur",
+      "panels.metricView.targetIdMismatch" : "L’identifiant fourni désigne un autre objet",
+      "panels.metricView.targetReadFailed" : "Impossible de lire l’indicateur cible",
+      "panels.metricView.trialRefused" : "Le service des indicateurs a refusé l’exécution du test",
+      "panels.confirmation.deleteMetricViewImpact" : "Cette action supprime l’indicateur sélectionné, ainsi que ses liaisons ({bindings} au total).",
       "panels.modelSettings.operations.addModel" : "Ajouter un modèle",
       "panels.modelSettings.operations.deleteConnection" : "Supprimer le fournisseur",
       "panels.modelSettings.operations.deleteModel" : "Supprimer le modèle",
@@ -13875,6 +14416,19 @@
       "panels.function.saveFailed" : "Der Eigentümer konnte den Datensatz nicht speichern",
       "panels.function.saveInputRequired" : "Ein Ziel und Formularwerte sind erforderlich",
       "panels.confirmation.deleteFunctionImpact" : "Dadurch wird die ausgewählte Funktion gelöscht; eine von einer Kennzahl, einer Aktion oder einer Schreibaufgabe referenzierte Funktion wird abgelehnt.",
+      "panels.metricView.deleteFailed" : "Die Kennzahl konnte nicht gelöscht werden",
+      "panels.metricView.draftIdPresent" : "Ein neues Objekt darf keine ID enthalten",
+      "panels.metricView.operations.delete" : "Löschen",
+      "panels.metricView.operations.save" : "Speichern",
+      "panels.metricView.operations.setStatus" : "Veröffentlichungsstatus ändern",
+      "panels.metricView.operations.test" : "Testen",
+      "panels.metricView.operations.testExecute" : "Testen und JSON zurückgeben",
+      "panels.metricView.saveFailed" : "Die Kennzahl konnte nicht gespeichert werden",
+      "panels.metricView.statusFailed" : "Der Veröffentlichungsstatus der Kennzahl konnte nicht geändert werden",
+      "panels.metricView.targetIdMismatch" : "Die übermittelte ID verweist auf ein anderes Objekt",
+      "panels.metricView.targetReadFailed" : "Die Zielkennzahl konnte nicht gelesen werden",
+      "panels.metricView.trialRefused" : "Der Kennzahlendienst hat den Testlauf abgelehnt",
+      "panels.confirmation.deleteMetricViewImpact" : "Dadurch wird die ausgewählte Kennzahl einschließlich ihrer Bindungen gelöscht ({bindings} insgesamt).",
       "panels.modelSettings.operations.addModel" : "Modell hinzufügen",
       "panels.modelSettings.operations.deleteConnection" : "Anbieter löschen",
       "panels.modelSettings.operations.deleteModel" : "Modell löschen",
@@ -14196,6 +14750,19 @@
       "panels.function.saveFailed" : "Il proprietario non ha potuto salvare il record",
       "panels.function.saveInputRequired" : "Sono necessari una destinazione e i valori del modulo",
       "panels.confirmation.deleteFunctionImpact" : "Questa azione elimina la funzione selezionata; una funzione referenziata da un indicatore, un’azione o un’attività di scrittura viene rifiutata.",
+      "panels.metricView.deleteFailed" : "Impossibile eliminare l’indicatore",
+      "panels.metricView.draftIdPresent" : "Un nuovo oggetto non può contenere un ID",
+      "panels.metricView.operations.delete" : "Elimina",
+      "panels.metricView.operations.save" : "Salva",
+      "panels.metricView.operations.setStatus" : "Cambia stato di pubblicazione",
+      "panels.metricView.operations.test" : "Testa",
+      "panels.metricView.operations.testExecute" : "Testa e restituisci JSON",
+      "panels.metricView.saveFailed" : "Impossibile salvare l’indicatore",
+      "panels.metricView.statusFailed" : "Impossibile modificare lo stato di pubblicazione dell’indicatore",
+      "panels.metricView.targetIdMismatch" : "L’ID fornito identifica un altro oggetto",
+      "panels.metricView.targetReadFailed" : "Impossibile leggere l’indicatore di destinazione",
+      "panels.metricView.trialRefused" : "Il servizio degli indicatori ha rifiutato l’esecuzione di prova",
+      "panels.confirmation.deleteMetricViewImpact" : "Questa azione elimina l’indicatore selezionato, insieme alle sue associazioni ({bindings} in totale).",
       "panels.modelSettings.operations.addModel" : "Aggiungi modello",
       "panels.modelSettings.operations.deleteConnection" : "Elimina provider",
       "panels.modelSettings.operations.deleteModel" : "Elimina modello",
@@ -14517,6 +15084,19 @@
       "panels.function.saveFailed" : "تعذّر على المالك حفظ السجل",
       "panels.function.saveInputRequired" : "يلزم توفير الهدف وقيم النموذج",
       "panels.confirmation.deleteFunctionImpact" : "سيؤدي هذا إلى حذف الدالة المحددة؛ وتُرفض الدالة المُشار إليها من مقياس أو إجراء أو مهمة كتابة.",
+      "panels.metricView.deleteFailed" : "تعذر حذف المقياس",
+      "panels.metricView.draftIdPresent" : "لا يمكن أن يتضمن كائن جديد معرّفًا",
+      "panels.metricView.operations.delete" : "حذف",
+      "panels.metricView.operations.save" : "حفظ",
+      "panels.metricView.operations.setStatus" : "تغيير حالة النشر",
+      "panels.metricView.operations.test" : "اختبار",
+      "panels.metricView.operations.testExecute" : "اختبار وإرجاع JSON",
+      "panels.metricView.saveFailed" : "تعذر حفظ المقياس",
+      "panels.metricView.statusFailed" : "تعذر تغيير حالة نشر المقياس",
+      "panels.metricView.targetIdMismatch" : "يشير المعرّف المرسل إلى كائن آخر",
+      "panels.metricView.targetReadFailed" : "تعذرت قراءة المقياس المستهدف",
+      "panels.metricView.trialRefused" : "رفضت خدمة المقاييس طلب التشغيل التجريبي",
+      "panels.confirmation.deleteMetricViewImpact" : "سيؤدي هذا إلى حذف المقياس المحدد مع ارتباطاته ({bindings} في المجموع).",
       "panels.modelSettings.operations.addModel" : "إضافة نموذج",
       "panels.modelSettings.operations.deleteConnection" : "حذف المزوّد",
       "panels.modelSettings.operations.deleteModel" : "حذف النموذج",

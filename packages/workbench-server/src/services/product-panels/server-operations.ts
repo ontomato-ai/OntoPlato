@@ -21,7 +21,6 @@ import type { OntologyElementRef } from "@ontomato/contracts/product-panels";
 import { externalMcpOperationOwner } from "../mcp/external-mcp-panel";
 import { feedbackExportOwner } from "../admin/feedback-export-operation";
 import { agentDefinitionOperations } from "./agent-definition-operations";
-import { m5ServerOperations } from "../metric-function/panel-operations";
 import { objectDetailOperationOwner } from "./object-detail-operation-owner";
 import { agentSessionOperationOwner } from "../assistant/session-operation-owner";
 import { platformHomeOperationOwner } from "../platform-home/panel-operations";
@@ -271,7 +270,6 @@ const specialWrites = new Map([["deletePublishedApplication", deletePublishedApp
 
 const registrations: readonly PanelServerOperation[] = [
   ...agentDefinitionOperations,
-  ...m5ServerOperations,
   ...productCatalogServerOperations,
   ...operationOwners.flatMap(owner => owner.operations.map(operation => declaredServerOperation(operation, owner, governanceCompositeReads, specialWrites))),
   ...opsDiagnosisServerOperations,
