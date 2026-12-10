@@ -1748,7 +1748,7 @@ it("asks the retriever's own policy facts for its skills and resolves its system
     const plan = await prepareRegisteredDataReads(credentials, [request]);
     const [read] = await runPreparedDataReads(credentials, plan);
     expect(read).toMatchObject({ status: "ready", value: { options: [{ value: reserved, label: "Data retrieval" }] } });
-    expect((read as { value: { options: object[] } }).value.options[0]).not.toHaveProperty("unavailable");
+    expect(read).not.toHaveProperty(["value", "options", 0, "unavailable"]);
     expect(mocks.read.mock.lastCall?.[1].map(({ call }: JavaPanelRead) => call)).toEqual([{ type: SKILL, name: "editorAccess", parameters: {
       agentTarget: RETRIEVAL_AGENT_ID, target: { kind: "AGENT", id: RETRIEVAL_AGENT_ID, domainId: viewer.domainId },
       ownerFacts: { ownerId: null, state: "PUBLISHED" },
