@@ -51,7 +51,7 @@ public final class MetricViewPanelOperations {
                 .fluentPut("record", record)
                 .fluentPut("availability", of("kind", "refusal", "read", "deleteRefusal"))
                 .fluentPut("impact", request(DELETE_IMPACT_PATH, "METRIC_VIEW_UNAVAILABLE", "targetReadFailed")
-                        .fluentPut("fromOwner", true).fluentPut("failureStatus", 404))
+                        .fluentPut("fromOwner", true).fluentPut("httpErrors", "ownerRecord"))
                 .fluentPut("request", request("/metricView/delete", "METRIC_VIEW_DELETE_FAILED", "deleteFailed")
                         .fluentPut("targetField", "id"))
                 .fluentPut("result", of("fields", List.of(), "objects", List.of(target),
