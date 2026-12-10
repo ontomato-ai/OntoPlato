@@ -91,8 +91,10 @@ class MetricViewPanelEndpointTest {
     function.setOperation(io.ontomato.dataengine.bean.function.Function.OPERATION_READ);
     stored.setFunction(function);
     when(metricViewService.queryById("m1", "domain")).thenReturn(stored);
-    when(authorizationPolicies.objectPolicyCandidates("domain")).thenReturn(
-        List.of(new ObjectPolicyCandidate("pol-1", "Reviewers")));
+    when(authorizationPolicies.firstPublicationOptions(any(), any())).thenReturn(
+        new io.ontomato.dataengine.service.authorization.AuthorizationPolicies.FirstPublicationOptions(
+            Audience.self, "Access scope", "Help", "Policy", "No policies", true, List.of(),
+            List.of(new ObjectPolicyCandidate("pol-1", "Reviewers"))));
     var selection = new Selection(Audience.policy, "pol-1");
     when(metricViewService.save(any(), eq("explanation"), eq("en"), eq(selection)))
         .thenAnswer(call -> call.getArgument(0));
