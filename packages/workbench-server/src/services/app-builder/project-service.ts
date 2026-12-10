@@ -46,6 +46,7 @@ import {
   sha256Canonical,
   type ApplicationLiveFingerprint, type ApplicationSourceManifest, type DriftReport,
 } from "./source-codec";
+import { builderOperationText } from "./project-operation-locales";
 import { threeWayMergeFiles } from "./three-way-merge";
 
 const PREFERRED_FILES = [APPLICATION_SOURCE_FILE, "panel.json", "panel.html"];
@@ -54,7 +55,8 @@ const logger = createLogger("app-builder-publication");
 type BusyReasonKey = "busyRestore" | "busySync" | "busyImport" | "busyDeleteDraft" | "busyDeleteApp";
 
 function busyError(locale: string | undefined, key: BusyReasonKey): HttpError {
-  return new HttpError(409, tForLocale(locale, `panels.appBuilder.${key}`), "WORKSPACE_BUSY");
+  const text = key === "busyDeleteDraft" ? builderOperationText : tForLocale;
+  return new HttpError(409, text(locale, `panels.appBuilder.${key}`), "WORKSPACE_BUSY");
 }
 
 async function rethrowWorkspaceBusy<T>(

@@ -6,11 +6,8 @@ import { panelFormSaveInputSchema } from "@ontomato/contracts/panel-projection";
 import { panelFormTargetSchema } from "@ontomato/contracts/panel-manifest";
 import {
   APPLICATION,
-  APPLICATION_CREATE_DRAFT,
-  APPLICATION_DELETE_DRAFT,
   APPLICATION_PUBLISH_BUILDER_SOURCE,
   APPLICATION_RESTORE_SOURCE_COMMIT,
-  APPLICATION_ROLLBACK_BUILDER_RELEASE,
   APPLICATION_SYNC_BUILDER_SOURCE,
   APPLICATION_UPDATE_BUILDER_META,
 } from "@ontomato/contracts/platform-object-types";
@@ -19,11 +16,8 @@ import { supportedLocales, tForLocale } from "../../i18n";
 import { HttpError } from "../../utils/errors";
 import { zodIssuesToFieldErrors } from "../../utils/zod-field-errors";
 import { applicationCatalogueClient, formatApplicationOpeningAccess } from "../product-panels/application-catalogue";
-import type { JavaPanelReadResult } from "../product-panels/java-panel-reads";
 import type {
   PanelOperationAvailability,
-  PanelOperationAvailabilityTarget,
-  PanelOperationFactsContext,
   PanelOperationHost,
   PanelOperationTarget,
   PanelRecordTarget,
@@ -33,24 +27,15 @@ import type {
 import {
   authorizeBuilderProject,
   builderRestoreBlock,
-  builderRollbackBlock,
-  prepareBuilderProjectFacts,
-  readBuilderProjectDrift,
   readBuilderProjectStatus,
-  readBuilderSourceReleases,
-  createDraftProject,
-  deleteApplicationBuilderDraft,
-  getBuilderProject,
   getBuilderProjectStatus,
-  listApplicationBuilderReleases,
   listBuilderUncommittedFiles,
   publishApplicationBuilderSource,
   restoreApplicationSourceCommit,
-  rollbackApplicationBuilderRelease,
   syncApplicationBuilderSource,
   updateDraftProjectMeta,
-  type AuthorizedProjectContext,
 } from "./project-service";
+import { blocked, builderProjectRead, projectStatus } from "./project-operation-calls";
 import { builderDraftFieldsSchema, builderPublishFieldsSchema } from "./application-panel-reads";
 
 const appIdSchema = z.string().min(1).max(128);
@@ -60,7 +45,6 @@ const appTarget = z.object({
   primaryKey: appIdSchema,
 }).strict();
 const empty = z.object({}).strict();
-const releaseInput = z.object({ releaseId: workspaceIdSchema }).strict();
 const publicationResult = z.object({
   appId: z.string(),
   releaseId: workspaceIdSchema,
@@ -166,53 +150,9 @@ const appFormSaveBase = {
 
 type BuilderStatus = Awaited<ReturnType<typeof readBuilderProjectStatus>>;
 
-/** A builder project's workspace status. */
-const projectStatus = {
-  live: false, read: (ctx: AuthorizedProjectContext, _domainId: string, locale?: string) => readBuilderProjectStatus(ctx, locale),
-};
-/** What a rollback is judged on: the live application's drift and the current release. */
-const projectReleaseState = {
-  live: true,
-  read: async (ctx: AuthorizedProjectContext, domainId: string, locale?: string) => ({
-    drift: readBuilderProjectDrift(ctx, locale),
-    currentReleaseId: ctx.published && ctx.project ? (await readBuilderSourceReleases(domainId, ctx))[0]?.id ?? null : null,
-  }),
-};
-
-/** Builder project facts per application: the catalogue read each project's context needs (none for the reader's own draft). */
-function builderProjectRead<Project, Facts>(
-  project: { live: boolean; read(ctx: AuthorizedProjectContext, domainId: string, locale?: string): Promise<Project> },
-  facts: (project: Project) => Facts,
-) {
-  return async (targets: readonly PanelOperationAvailabilityTarget[], { owner, locale }: PanelOperationFactsContext) => {
-    const prepared = await Promise.all(targets.map(target =>
-      prepareBuilderProjectFacts(owner, target!.primaryKey, { live: project.live })));
-    return {
-      reads: prepared.flatMap(item => item.facts),
-      async facts(results: readonly JavaPanelReadResult[]) {
-        let index = 0;
-        const own = prepared.map(item => results.slice(index, index += item.facts.length));
-        return Promise.all(prepared.map(async (item, at) =>
-          facts(await project.read(await item.context(own[at]!), owner.domainId, locale))));
-      },
-    };
-  };
-}
-
-function blocked(key: string | undefined, locale?: string) {
-  return key ? { reason: text(locale, key) } : undefined;
-}
-
 const syncAvailability: PanelOperationAvailability<undefined, boolean> = {
   read: builderProjectRead(projectStatus, ({ busy }) => busy),
   refuse: ({ facts: busy, locale }) => blocked(busy ? "busySync" : undefined, locale),
-};
-
-/** Only an unpublished draft deletes, and not while its workspace is busy; builder project rows carry both. */
-const deleteDraftAvailability: PanelOperationAvailability<undefined, { published: boolean; busy: boolean }> = {
-  read: builderProjectRead(projectStatus, ({ published, busy }) => ({ published, busy })),
-  row: row => ({ published: row.fields.published === true, busy: row.fields.busy === true }),
-  refuse: ({ facts: { published, busy }, locale }) => blocked(published ? "draftOnly" : busy ? "busyDeleteDraft" : undefined, locale),
 };
 
 const restoreAvailability: PanelOperationAvailability<undefined, BuilderStatus> = {
@@ -220,31 +160,7 @@ const restoreAvailability: PanelOperationAvailability<undefined, BuilderStatus> 
   refuse: ({ facts, params, locale }) => blocked(builderRestoreBlock(facts, params.commit), locale),
 };
 
-const rollbackAvailability: PanelOperationAvailability<undefined, Parameters<typeof builderRollbackBlock>[0]> = {
-  read: builderProjectRead(projectReleaseState, state => state),
-  refuse: ({ facts, params, locale }) => blocked(builderRollbackBlock(facts, params.releaseId), locale),
-};
-
 export const applicationBuilderServerOperations = [
-  {
-    ...appFormSaveBase,
-    targetSchema: panelFormTargetSchema.options[1],
-    create: true,
-    handlerRef: APPLICATION_CREATE_DRAFT,
-    binding: binding(APPLICATION_CREATE_DRAFT),
-    labelKey: "panels.appBuilder.createDraft",
-    resultSchema: z.object({ id: appIdSchema }).strict(),
-    async execute({ executor, locale }: PanelOperationHost, _target: PanelOperationTarget, input: Record<string, unknown>) {
-      return execute(locale, async () => {
-        const body = builderDraftFieldsSchema.parse(draftInput(input));
-        const created = await createDraftProject(executor.owner, executor.credentials, body);
-        return {
-          ...success(created.appId, { id: created.appId }),
-          created: appRef(created.appId),
-        };
-      });
-    },
-  },
   {
     ...appFormSaveBase,
     handlerRef: APPLICATION_UPDATE_BUILDER_META,
@@ -278,55 +194,6 @@ export const applicationBuilderServerOperations = [
           icon: body.icon ?? detail.icon,
         });
         return success(primaryKey);
-      });
-    },
-  },
-  {
-    ...appActionBase,
-    handlerRef: APPLICATION_DELETE_DRAFT,
-    binding: binding(APPLICATION_DELETE_DRAFT),
-    labelKey: "panels.appBuilder.deleteDraft",
-    inputSchema: empty,
-    resultSchema: empty,
-    availability: deleteDraftAvailability,
-    inspectImpact: {
-      handlerRef: `${APPLICATION_DELETE_DRAFT}.inspect-impact`,
-      async inspect({ initiator, locale }, [call]) {
-        const { primaryKey } = appTarget.parse(call.target);
-        const detail = await getBuilderProjectStatus(initiator.owner, initiator.credentials, primaryKey);
-        const loc = locale ?? initiator.credentials.locale;
-        if (detail.published) throw new HttpError(409, text(loc, "draftOnly"), "APPLICATION_PUBLISHED");
-        if (detail.busy) throw new HttpError(409, text(loc, "busyDeleteDraft"), "WORKSPACE_BUSY");
-        let count = 0;
-        if (detail.workspaceId) {
-          const { assistantService } = await import("../assistant/service");
-          let cursor: string | undefined;
-          do {
-            const page = await assistantService.list(initiator.owner, { workspaceId: detail.workspaceId, cursor, limit: 100 });
-            count += page.sessions.length;
-            cursor = page.nextCursor ?? undefined;
-          } while (cursor);
-        }
-        return {
-          summary: text(loc, "deleteDraftImpact", { name: detail.name, count }),
-          total: count + 1,
-          objects: [{ target: appRef(primaryKey), label: detail.name }],
-        };
-      },
-    },
-    async execute({ executor, locale }: PanelOperationHost, target: PanelOperationTarget) {
-      return execute(locale, async () => {
-        const { primaryKey } = appTarget.parse(target);
-        await deleteApplicationBuilderDraft(executor.owner, executor.credentials, primaryKey);
-        return {
-          kind: "success",
-          data: {},
-          affected: {
-            objects: [],
-            objectTypes: [APPLICATION],
-            removed: [appRef(primaryKey)],
-          },
-        };
       });
     },
   },
@@ -479,44 +346,6 @@ export const applicationBuilderServerOperations = [
         if (!openingAccess) return result;
         const message = formatApplicationOpeningAccess(openingAccess, executor.credentials.locale);
         return message ? { ...result, message } : result;
-      });
-    },
-  },
-  {
-    ...appActionBase,
-    handlerRef: APPLICATION_ROLLBACK_BUILDER_RELEASE,
-    binding: binding(APPLICATION_ROLLBACK_BUILDER_RELEASE),
-    labelKey: "panels.appBuilder.rollbackRelease",
-    inputSchema: releaseInput,
-    resultSchema: publicationResult,
-    availability: rollbackAvailability,
-    inspectImpact: {
-      handlerRef: `${APPLICATION_ROLLBACK_BUILDER_RELEASE}.inspect-impact`,
-      async inspect({ initiator, locale }, [call]) {
-        const { primaryKey } = appTarget.parse(call.target);
-        const { releaseId } = releaseInput.parse(call.input);
-        const loc = locale ?? initiator.credentials.locale;
-        const [detail, releases] = await Promise.all([
-          getBuilderProject(initiator.owner, initiator.credentials, primaryKey),
-          listApplicationBuilderReleases(initiator.owner, initiator.credentials, primaryKey),
-        ]);
-        if (detail.drift.hasDrift) throw new HttpError(409, text(loc, "driftBlocking"), "APPLICATION_SOURCE_DRIFT");
-        if (detail.currentReleaseId === releaseId) throw new HttpError(409, text(loc, "currentRelease"), "CURRENT_RELEASE");
-        const targetRelease = releases.find(r => r.id === releaseId);
-        if (!targetRelease) throw new HttpError(404, text(loc, "releaseMissing"), "NOT_FOUND");
-        return {
-          summary: text(loc, "rollbackImpact", { name: detail.name, commit: targetRelease.commitId.slice(0, 7) }),
-          total: 1,
-          objects: [{ target: appRef(primaryKey), label: detail.name }],
-        };
-      },
-    },
-    async execute({ executor, locale }: PanelOperationHost, target: PanelOperationTarget, input: Record<string, unknown>) {
-      return execute(locale, async () => {
-        const { primaryKey } = appTarget.parse(target);
-        const { releaseId } = releaseInput.parse(input);
-        const release = await rollbackApplicationBuilderRelease(executor.owner, executor.credentials, primaryKey, releaseId);
-        return success(primaryKey, release);
       });
     },
   },

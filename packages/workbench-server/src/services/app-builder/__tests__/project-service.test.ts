@@ -1,7 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { WorkspaceFile } from "@ontomato/contracts/workspaces";
-import { APPLICATION } from "@ontomato/contracts/platform-object-types";
+import {
+  APPLICATION, APPLICATION_CREATE_DRAFT, APPLICATION_DELETE_DRAFT, APPLICATION_PUBLISH_BUILDER_SOURCE,
+  APPLICATION_RESTORE_SOURCE_COMMIT, APPLICATION_ROLLBACK_BUILDER_RELEASE, APPLICATION_SYNC_BUILDER_SOURCE,
+  APPLICATION_UPDATE_BUILDER_META,
+} from "@ontomato/contracts/platform-object-types";
 import { panelRecordListSchema, panelRecordSchema } from "@ontomato/contracts/panel-projection";
 import { isApplicationPanelUse, type ProductPanelInput, type ProductProjectionInput } from "@ontomato/contracts/product-panels";
 import { en } from "../../../i18n/locales/en";
@@ -846,9 +850,24 @@ it("keeps drafts private and shares published source only with maintainers, excl
   expect((await readProjectList(other, partner, ["app-maintained"])).map(item => item.primaryKey)).toEqual(["app-maintained"]);
 });
 
-it("deletes a draft directly and deletes a published workspace and builder records before its catalogue entry", async () => {
-  const draft = await createDraftProject(owner, credentials, { name: "Private draft" });
-  await deleteApplicationBuilderDraft(owner, credentials, draft.appId);
+it("creates and deletes a draft through registered operations and removes a published workspace before its catalogue entry", async () => {
+  const create = panelServerOperation(APPLICATION_CREATE_DRAFT);
+  const remove = panelServerOperation(APPLICATION_DELETE_DRAFT);
+  if (create.kind !== "form.save" || remove.kind !== "action" || remove.effect !== "write" || remove.batch || remove.targetInput === undefined) {
+    throw new Error("Expected a form save and a single delete action");
+  }
+  const host = { initiator: { owner, credentials }, executor: { owner, credentials }, locale: "en" } as PanelOperationHost;
+  const created = await create.execute(host, { kind: "draft" }, { values: { name: "Private draft" } }, randomUUID());
+  const appId = [...projects.keys()][0]!;
+  const app = { objectType: APPLICATION, primaryKey: appId };
+  const draft = projects.get(appId)!;
+  expect(created).toEqual({
+    kind: "success", data: { id: appId }, created: app, affected: { objects: [app], objectTypes: [APPLICATION] },
+  });
+  const target = { kind: "object" as const, ...app };
+  expect(await remove.execute(host, target, {}, randomUUID())).toEqual({
+    kind: "success", data: {}, affected: { objects: [], objectTypes: [APPLICATION], removed: [app] },
+  });
   expect(timeline).toEqual(["workspace", "sessions", "project"]);
   expect(projects.has(draft.appId)).toBe(false);
   expect(workspaces.has(draft.workspaceId)).toBe(false);
@@ -992,7 +1011,16 @@ it("publishes, rejects missing/invalid assets, rolls back old assets, and previe
   expect(appAssets.get("app-assets")![0]!.bytes.equals(pngV2)).toBe(true);
 
   // Rollback to releaseV1 restores pngV1 through the exact same publish pipeline.
-  await rollbackApplicationBuilderRelease(owner, credentials, "app-assets", releaseV1.releaseId);
+  const rollback = panelServerOperation(APPLICATION_ROLLBACK_BUILDER_RELEASE);
+  if (rollback.kind !== "action" || rollback.effect !== "write" || rollback.batch || rollback.targetInput === undefined) {
+    throw new Error("Expected a targeted write action");
+  }
+  const host = { initiator: { owner, credentials }, executor: { owner, credentials }, locale: "en" } as PanelOperationHost;
+  const app = { objectType: APPLICATION, primaryKey: "app-assets" };
+  expect(await rollback.execute(host, { kind: "object", ...app }, { releaseId: releaseV1.releaseId }, randomUUID())).toMatchObject({
+    kind: "success", data: { appId: "app-assets", commit: commitV1 },
+    affected: { objects: [app], objectTypes: [APPLICATION] },
+  });
   expect(appAssets.get("app-assets")![0]!.bytes.equals(pngV1)).toBe(true);
 });
 
@@ -1064,7 +1092,10 @@ it("fails publish before writing any current definitions when an external panel 
 });
 
 it("registers every builder write on the application type so the action directory can describe it", () => {
-  for (const { handlerRef } of applicationBuilderServerOperations) {
+  for (const handlerRef of [
+    APPLICATION_CREATE_DRAFT, APPLICATION_UPDATE_BUILDER_META, APPLICATION_DELETE_DRAFT, APPLICATION_RESTORE_SOURCE_COMMIT,
+    APPLICATION_SYNC_BUILDER_SOURCE, APPLICATION_PUBLISH_BUILDER_SOURCE, APPLICATION_ROLLBACK_BUILDER_RELEASE,
+  ]) {
     expect(registeredPanelOperation(handlerRef)).toMatchObject({
       targetType: APPLICATION,
       handler: { handlerRef, binding: { kind: "PlatformOperation", id: handlerRef } },
