@@ -119,6 +119,7 @@ describe("official presentational PageHeader component", () => {
       expect(view.host.querySelector(".sdk-page-header-back")?.textContent).toContain("Back to catalog");
       expect(view.host.querySelector(".sdk-page-header-back-divider")).not.toBeNull();
       expect(view.host.querySelector("h1.sdk-page-header-title")?.textContent).toBe("Relation types");
+      expect(view.host.querySelector("h1.sdk-page-header-title")?.getAttribute("title")).toBe("Relation types");
       expect(view.host.querySelector(".sdk-page-header-description")?.textContent).toBe("Connect object types across the ontology");
       expect(view.host.querySelector(".sdk-page-header-actions .header-count")?.textContent).toBe("14 items");
       expect(view.host.querySelector(".sdk-page-header-actions .custom-create")?.textContent).toBe("New relation");
