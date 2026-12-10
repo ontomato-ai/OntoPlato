@@ -104,6 +104,40 @@ const ApplicationsCatalogPanel = {
       }
     }
 
+    const domainWideTarget = ref(null);
+    const domainWideDialogOpen = computed({
+      get: () => Boolean(domainWideTarget.value),
+      set: (open) => {
+        if (!open) domainWideTarget.value = null;
+      },
+    });
+    const domainWideDialogTitle = computed(() =>
+      domainWideTarget.value ? t("domainWide.dialogTitle", { name: domainWideTarget.value.label }) : "",
+    );
+    const domainWideEntries = computed(() => domainWideTarget.value?.entries ?? []);
+
+    function tagType(tone) {
+      if (tone === "success" || tone === "warning" || tone === "danger") return tone;
+      return "info";
+    }
+
+    function openDomainWide(row) {
+      if (!row?.primaryKey) return;
+      const raw = row.fields?.domainWideDetail;
+      const detail = raw && typeof raw === "object" && "value" in raw ? raw.value : raw;
+      const entries = Array.isArray(detail?.entries) ? detail.entries : [];
+      domainWideTarget.value = {
+        primaryKey: row.primaryKey,
+        label: row.label || row.primaryKey,
+        entries,
+      };
+    }
+
+    function openDomainWideDetail() {
+      const key = domainWideTarget.value?.primaryKey;
+      domainWideTarget.value = null;
+      if (key) void navigateToDetail(key);
+    }
     return {
       t,
       copyDialog,
@@ -113,6 +147,13 @@ const ApplicationsCatalogPanel = {
       openDetail,
       openAppBuilder,
       onRowAction,
+      domainWideTarget,
+      domainWideDialogOpen,
+      domainWideDialogTitle,
+      domainWideEntries,
+      tagType,
+      openDomainWide,
+      openDomainWideDetail,
       cancelCopy,
       onCopied,
       refresh: () => instance.refreshObjects(),

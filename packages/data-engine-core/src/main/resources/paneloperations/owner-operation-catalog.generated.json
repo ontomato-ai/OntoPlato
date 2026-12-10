@@ -2064,6 +2064,179 @@
       "failureKey" : "panels.governance.error.readTarget"
     }
   }, {
+    "id" : "permissionPolicies.changeObjectPermission",
+    "objectType" : "platform:PermissionPolicy",
+    "labelKey" : "panels.governance.policy.operations.changeObjectPermission",
+    "kind" : "action",
+    "effect" : "write",
+    "target" : {
+      "source" : "none"
+    },
+    "batch" : false,
+    "permission" : "authorization.policies.change",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "kind" : {
+          "type" : "string",
+          "enum" : [ "PANEL", "PROJECTION", "COMPONENT", "AGENT", "METRIC", "READ_FUNCTION", "TRIGGER", "ACTION", "WORKFLOW", "WRITE_FUNCTION", "APPLICATION" ]
+        },
+        "id" : {
+          "type" : "string",
+          "minLength" : 1
+        },
+        "action" : {
+          "type" : "string",
+          "enum" : [ "setDomainWide", "setPolicyGrant", "removePolicyGrant" ]
+        },
+        "policyId" : {
+          "type" : [ "string", "null" ]
+        },
+        "level" : {
+          "type" : [ "string", "null" ]
+        },
+        "enabled" : {
+          "type" : [ "boolean", "null" ]
+        },
+        "execute" : {
+          "type" : [ "boolean", "null" ]
+        },
+        "scope" : {
+          "anyOf" : [ {
+            "anyOf" : [ {
+              "type" : "object",
+              "properties" : {
+                "kind" : {
+                  "type" : "string",
+                  "const" : "all"
+                },
+                "className" : {
+                  "type" : "null"
+                },
+                "field" : {
+                  "type" : "null"
+                }
+              },
+              "additionalProperties" : false,
+              "required" : [ "kind" ]
+            }, {
+              "type" : "object",
+              "properties" : {
+                "kind" : {
+                  "type" : "string",
+                  "enum" : [ "self_organization", "self_subtree", "self_descendants", "initiated_by_self", "assigned_to_self" ]
+                },
+                "className" : {
+                  "type" : "string",
+                  "minLength" : 1
+                },
+                "field" : {
+                  "$ref" : "#/properties/scope/anyOf/0/anyOf/1/properties/className"
+                }
+              },
+              "additionalProperties" : false,
+              "required" : [ "kind", "className", "field" ]
+            } ]
+          }, {
+            "type" : "null"
+          } ]
+        },
+        "scopes" : {
+          "anyOf" : [ {
+            "type" : "array",
+            "items" : {
+              "anyOf" : [ {
+                "anyOf" : [ {
+                  "type" : "object",
+                  "properties" : {
+                    "kind" : {
+                      "type" : "string",
+                      "const" : "all"
+                    },
+                    "className" : {
+                      "type" : "null"
+                    },
+                    "field" : {
+                      "type" : "null"
+                    }
+                  },
+                  "additionalProperties" : false,
+                  "required" : [ "kind" ]
+                }, {
+                  "type" : "object",
+                  "properties" : {
+                    "kind" : {
+                      "type" : "string",
+                      "enum" : [ "self_organization", "self_subtree", "self_descendants", "initiated_by_self", "assigned_to_self" ]
+                    },
+                    "className" : {
+                      "type" : "string",
+                      "minLength" : 1
+                    },
+                    "field" : {
+                      "$ref" : "#/properties/scopes/anyOf/0/items/anyOf/0/anyOf/1/properties/className"
+                    }
+                  },
+                  "additionalProperties" : false,
+                  "required" : [ "kind", "className", "field" ]
+                } ]
+              }, {
+                "type" : "null"
+              } ]
+            }
+          }, {
+            "type" : "null"
+          } ]
+        },
+        "edit" : {
+          "type" : [ "boolean", "null" ]
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "kind", "id", "action" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "kind" : {
+          "type" : "string",
+          "minLength" : 1
+        },
+        "id" : {
+          "type" : "string",
+          "minLength" : 1
+        },
+        "policyId" : {
+          "type" : "string",
+          "minLength" : 1
+        },
+        "action" : {
+          "type" : "string",
+          "minLength" : 1
+        },
+        "changed" : {
+          "type" : "boolean"
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "kind", "id", "policyId", "action", "changed" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
+    "call" : {
+      "name" : "permissionPolicies.changeObjectPermission",
+      "refusalCode" : "OBJECT_PERMISSION_CHANGE_REFUSED"
+    },
+    "result" : {
+      "objectTypes" : [ "platform:PermissionPolicy", "platform:Role", "platform:User", "platform:ProductPanel", "platform:ProductProjection", "platform:SDKComponent", "platform:AgentDefinition", "platform:MetricView", "platform:Function", "platform:Action", "platform:Workflow", "platform:Trigger", "platform:Application" ],
+      "objects" : [ {
+        "from" : "data.policyId",
+        "objectType" : "platform:PermissionPolicy"
+      } ],
+      "fields" : [ "kind", "id", "policyId", "action", "changed" ]
+    }
+  }, {
     "id" : "permissionPolicies.inspectAccess",
     "objectType" : "platform:PermissionPolicy",
     "labelKey" : "panels.governance.policy.operations.inspectAccess",
@@ -10636,6 +10809,390 @@
       "response" : "readResult",
       "httpErrors" : "ownerCode"
     }
+  }, {
+    "id" : "platform:Function.save",
+    "objectType" : "platform:Function",
+    "labelKey" : "panels.function.operations.save",
+    "kind" : "form.save",
+    "effect" : "write",
+    "batch" : false,
+    "target" : {
+      "source" : "draft"
+    },
+    "permission" : [ ],
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "values" : {
+          "type" : "object",
+          "additionalProperties" : {
+            "anyOf" : [ {
+              "type" : "null"
+            }, {
+              "type" : "boolean"
+            }, {
+              "type" : "number"
+            }, {
+              "type" : "string"
+            }, {
+              "type" : "array",
+              "items" : {
+                "$ref" : "#/properties/values/additionalProperties"
+              }
+            }, {
+              "type" : "object",
+              "additionalProperties" : {
+                "$ref" : "#/properties/values/additionalProperties"
+              }
+            } ]
+          }
+        },
+        "submittedFields" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string",
+            "pattern" : "^(?:\\/(?:[^~/]|~[01])*)+$"
+          }
+        },
+        "publicationAccess" : {
+          "anyOf" : [ {
+            "type" : "object",
+            "properties" : {
+              "kind" : {
+                "type" : "string",
+                "const" : "domain"
+              }
+            },
+            "additionalProperties" : false,
+            "required" : [ "kind" ]
+          }, {
+            "type" : "object",
+            "properties" : {
+              "kind" : {
+                "type" : "string",
+                "const" : "policy"
+              },
+              "policyId" : {
+                "type" : "string",
+                "minLength" : 1
+              }
+            },
+            "additionalProperties" : false,
+            "required" : [ "kind", "policyId" ]
+          } ]
+        },
+        "explanationRef" : {
+          "type" : "string",
+          "minLength" : 1
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "values" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "id" : {
+          "type" : "string",
+          "minLength" : 1
+        }
+      },
+      "additionalProperties" : true,
+      "required" : [ "id" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "create" : true,
+    "formErrorKeys" : {
+      "draft" : "panels.function.draftId",
+      "existing" : "panels.function.existingId"
+    },
+    "request" : {
+      "path" : "/internal/panel/function/save",
+      "failureCode" : "FUNCTION_SAVE_FAILED",
+      "failureKey" : "panels.function.saveFailed",
+      "body" : "call",
+      "validationErrorStatus" : 400
+    },
+    "result" : {
+      "objectTypes" : [ "platform:Function" ],
+      "objects" : [ {
+        "from" : "data.id",
+        "objectType" : "platform:Function"
+      } ]
+    }
+  }, {
+    "id" : "functions.delete",
+    "objectType" : "platform:Function",
+    "labelKey" : "panels.function.operations.delete",
+    "kind" : "action",
+    "effect" : "write",
+    "batch" : false,
+    "target" : {
+      "source" : "input",
+      "input" : "function"
+    },
+    "permission" : [ ],
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "record" : {
+      "path" : "/function/queryById",
+      "failureCode" : "FUNCTION_UNAVAILABLE",
+      "failureKey" : "panels.function.readUnavailable",
+      "labelField" : "name",
+      "allowEmptyLabel" : true
+    },
+    "request" : {
+      "path" : "/function/delete",
+      "failureCode" : "FUNCTION_DELETE_FAILED",
+      "failureKey" : "panels.function.deleteFailed",
+      "targetField" : "id"
+    },
+    "availability" : {
+      "kind" : "refusal",
+      "read" : "deleteRefusal"
+    },
+    "impact" : {
+      "summaryKey" : "panels.confirmation.deleteFunctionImpact"
+    },
+    "doneKey" : "panels.function.deleted",
+    "result" : {
+      "value" : { },
+      "objects" : [ {
+        "from" : "target"
+      } ],
+      "objectTypes" : [ "platform:Function" ],
+      "removed" : [ {
+        "from" : "target"
+      } ]
+    }
+  }, {
+    "id" : "functions.reExplain",
+    "objectType" : "platform:Function",
+    "labelKey" : "panels.function.operations.reExplain",
+    "kind" : "action",
+    "effect" : "write",
+    "batch" : false,
+    "target" : {
+      "source" : "input",
+      "input" : "function"
+    },
+    "permission" : [ ],
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "missingOnly" : {
+          "type" : "boolean"
+        }
+      },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "jobId" : {
+          "type" : "string",
+          "minLength" : 1
+        },
+        "status" : {
+          "type" : "string",
+          "minLength" : 1
+        },
+        "succeeded" : {
+          "type" : "number"
+        },
+        "failed" : {
+          "type" : "number"
+        },
+        "failures" : {
+          "type" : "array",
+          "items" : {
+            "type" : "object",
+            "properties" : {
+              "id" : {
+                "type" : "string"
+              },
+              "name" : {
+                "type" : "string"
+              },
+              "operation" : {
+                "type" : "string"
+              },
+              "message" : {
+                "type" : "string"
+              }
+            },
+            "additionalProperties" : true
+          }
+        }
+      },
+      "additionalProperties" : true,
+      "required" : [ "jobId", "status" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "record" : {
+      "path" : "/function/queryById",
+      "failureCode" : "FUNCTION_UNAVAILABLE",
+      "failureKey" : "panels.function.readUnavailable",
+      "labelField" : "name",
+      "allowEmptyLabel" : true
+    },
+    "request" : {
+      "path" : "/function/reExplain",
+      "failureCode" : "FUNCTION_RE_EXPLAIN_FAILED",
+      "failureKey" : "panels.function.reExplainFailed",
+      "targetArrayField" : "ids",
+      "defaults" : {
+        "missingOnly" : false
+      },
+      "job" : "reExplain",
+      "jobErrors" : {
+        "timeout" : {
+          "code" : "FUNCTION_REEXPLAIN_TIMEOUT",
+          "messageKey" : "panels.function.reExplainTimeout"
+        },
+        "failed" : {
+          "code" : "FUNCTION_REEXPLAIN_FAILED",
+          "messageKey" : "panels.function.reExplainJobFailed"
+        },
+        "interrupted" : {
+          "code" : "FUNCTION_REEXPLAIN_INTERRUPTED",
+          "messageKey" : "panels.function.reExplainInterrupted"
+        },
+        "preferTargetFailure" : true
+      }
+    },
+    "result" : {
+      "objects" : [ {
+        "from" : "target"
+      } ],
+      "objectTypes" : [ "platform:Function", "platform:MetricView" ]
+    }
+  }, {
+    "id" : "functions.explainDraft",
+    "objectType" : "platform:Function",
+    "labelKey" : "panels.function.operations.explainDraft",
+    "kind" : "action",
+    "effect" : "read",
+    "batch" : false,
+    "target" : {
+      "source" : "draft"
+    },
+    "permission" : [ ],
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "draft" : {
+          "type" : "object",
+          "additionalProperties" : {
+            "anyOf" : [ {
+              "type" : "null"
+            }, {
+              "type" : "boolean"
+            }, {
+              "type" : "number"
+            }, {
+              "type" : "string"
+            }, {
+              "type" : "array",
+              "items" : {
+                "$ref" : "#/properties/draft/additionalProperties"
+              }
+            }, {
+              "type" : "object",
+              "additionalProperties" : {
+                "$ref" : "#/properties/draft/additionalProperties"
+              }
+            } ]
+          }
+        },
+        "parameters" : {
+          "$ref" : "#/properties/draft"
+        },
+        "bindingId" : {
+          "type" : "string",
+          "minLength" : 1
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "draft", "parameters" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "kind" : {
+          "type" : "string",
+          "const" : "json"
+        },
+        "value" : {
+          "anyOf" : [ {
+            "type" : "null"
+          }, {
+            "type" : "boolean"
+          }, {
+            "type" : "number"
+          }, {
+            "type" : "string"
+          }, {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/properties/value"
+            }
+          }, {
+            "type" : "object",
+            "additionalProperties" : {
+              "$ref" : "#/properties/value"
+            }
+          } ]
+        },
+        "message" : {
+          "type" : "string",
+          "minLength" : 1
+        },
+        "truncation" : {
+          "type" : "object",
+          "properties" : {
+            "rowLimit" : {
+              "type" : [ "number", "null" ]
+            },
+            "hint" : {
+              "type" : [ "string", "null" ]
+            }
+          },
+          "additionalProperties" : false,
+          "required" : [ "rowLimit", "hint" ]
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "kind", "value" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "readTarget" : "optionalFormTarget",
+    "targetTypes" : {
+      "platformTypes" : [ "platform:Function", "platform:MetricView" ]
+    },
+    "request" : {
+      "path" : "/internal/panel/function/explain-draft",
+      "body" : "call",
+      "response" : "readResult",
+      "httpErrors" : "ownerCode",
+      "unavailableOn5xx" : {
+        "code" : "OWNER_UNAVAILABLE",
+        "messageKey" : "panels.function.explainOwnerUnavailable"
+      }
+    }
   } ],
   "locales" : {
     "en" : {
@@ -10696,6 +11253,7 @@
       "panels.governance.policy.error.removedObjectRequired" : "Each removed object requires a kind, ID and verb.",
       "panels.governance.policy.error.revokeEntryThroughList" : "Entries are removed through the entry list.",
       "panels.governance.policy.error.revokeInputsRequired" : "Entry IDs and removed objects are required.",
+      "panels.governance.policy.operations.changeObjectPermission" : "Change object permission",
       "panels.governance.policy.operations.delete" : "Delete permission policy",
       "panels.governance.policy.operations.grantEntries" : "Grant access to entries",
       "panels.governance.policy.operations.inspectAccess" : "Inspect access",
@@ -10917,7 +11475,29 @@
       "panels.dataAdapters.test.searchEngine" : "Search engine",
       "panels.dataAdapters.test.selectSource" : "Select a data source to test.",
       "panels.dataAdapters.test.succeeded" : "Connection test succeeded",
-      "panels.dataAdapters.test.tablesHeading" : "Tables and views ({count})"
+      "panels.dataAdapters.test.tablesHeading" : "Tables and views ({count})",
+      "panels.function.deleteFailed" : "The owner could not delete the record",
+      "panels.function.deleted" : "Function “{name}” deleted",
+      "panels.function.draftId" : "A new object cannot carry an id",
+      "panels.function.draftInputRequired" : "A draft and parameters are required",
+      "panels.function.existingId" : "The values name another object",
+      "panels.function.explainDraftRefused" : "The owner refused the trial",
+      "panels.function.explainOwnerUnavailable" : "Owner request failed: /function/explainDraft",
+      "panels.function.filesRequired" : "Function files are required to explain a draft",
+      "panels.function.invalidTarget" : "Invalid function panel target",
+      "panels.function.operations.delete" : "Delete",
+      "panels.function.operations.explainDraft" : "Explain draft",
+      "panels.function.operations.reExplain" : "Re-explain",
+      "panels.function.operations.save" : "Save",
+      "panels.function.policyIdRequired" : "policyId is required",
+      "panels.function.reExplainFailed" : "The owner could not re-explain the function",
+      "panels.function.reExplainInterrupted" : "Function re-explanation was interrupted before completion",
+      "panels.function.reExplainJobFailed" : "The owner failed to re-explain the function",
+      "panels.function.reExplainTimeout" : "Function re-explanation timed out",
+      "panels.function.readUnavailable" : "The owner could not read the target",
+      "panels.function.saveFailed" : "The owner could not save the record",
+      "panels.function.saveInputRequired" : "A target and form values are required",
+      "panels.confirmation.deleteFunctionImpact" : "This deletes the selected function; the owner refuses one referenced by a metric, an action or a write task."
     },
     "zh-CN" : {
       "panels.governance.error.addDomainMember" : "属主无法将账号加入域",
@@ -10977,6 +11557,7 @@
       "panels.governance.policy.error.removedObjectRequired" : "每个要撤销授权的对象都必须有类型、ID 和权限动词。",
       "panels.governance.policy.error.revokeEntryThroughList" : "请通过入口列表撤销入口授权。",
       "panels.governance.policy.error.revokeInputsRequired" : "必须提供入口 ID 和要撤销授权的对象。",
+      "panels.governance.policy.operations.changeObjectPermission" : "调整对象权限",
       "panels.governance.policy.operations.delete" : "删除权限策略",
       "panels.governance.policy.operations.grantEntries" : "写入入口与对象授权",
       "panels.governance.policy.operations.inspectAccess" : "检查访问授权",
@@ -11198,7 +11779,29 @@
       "panels.dataAdapters.test.searchEngine" : "搜索引擎",
       "panels.dataAdapters.test.selectSource" : "请选择要测试的数据源。",
       "panels.dataAdapters.test.succeeded" : "连接测试成功",
-      "panels.dataAdapters.test.tablesHeading" : "表与视图（{count}）"
+      "panels.dataAdapters.test.tablesHeading" : "表与视图（{count}）",
+      "panels.function.deleteFailed" : "属主无法删除记录",
+      "panels.function.deleted" : "函数「{name}」已删除",
+      "panels.function.draftId" : "新建对象不能携带 ID",
+      "panels.function.draftInputRequired" : "需要提供草稿和参数",
+      "panels.function.existingId" : "提交值指定了另一个对象",
+      "panels.function.explainDraftRefused" : "属主拒绝了试运行",
+      "panels.function.explainOwnerUnavailable" : "属主请求失败：/function/explainDraft",
+      "panels.function.filesRequired" : "解释草稿需要提供函数文件",
+      "panels.function.invalidTarget" : "函数面板目标无效",
+      "panels.function.operations.delete" : "删除",
+      "panels.function.operations.explainDraft" : "解释草稿",
+      "panels.function.operations.reExplain" : "重新解释",
+      "panels.function.operations.save" : "保存",
+      "panels.function.policyIdRequired" : "需要提供策略 ID",
+      "panels.function.reExplainFailed" : "属主无法重新解释函数",
+      "panels.function.reExplainInterrupted" : "函数重新解释尚未完成就被中断",
+      "panels.function.reExplainJobFailed" : "属主重新解释函数失败",
+      "panels.function.reExplainTimeout" : "函数重新解释超时",
+      "panels.function.readUnavailable" : "属主无法读取目标",
+      "panels.function.saveFailed" : "属主无法保存记录",
+      "panels.function.saveInputRequired" : "需要提供目标和表单值",
+      "panels.confirmation.deleteFunctionImpact" : "此操作将删除所选函数；被指标、动作或写任务引用的函数会被拒绝。"
     },
     "zh-TW" : {
       "panels.governance.error.addDomainMember" : "屬主無法將帳號加入網域",
@@ -11258,6 +11861,7 @@
       "panels.governance.policy.error.removedObjectRequired" : "每個要撤銷授權的物件都必須有類型、ID 和權限動詞。",
       "panels.governance.policy.error.revokeEntryThroughList" : "請透過入口清單撤銷入口授權。",
       "panels.governance.policy.error.revokeInputsRequired" : "必須提供入口 ID 和要撤銷授權的物件。",
+      "panels.governance.policy.operations.changeObjectPermission" : "調整物件權限",
       "panels.governance.policy.operations.delete" : "刪除權限策略",
       "panels.governance.policy.operations.grantEntries" : "寫入入口與物件授權",
       "panels.governance.policy.operations.inspectAccess" : "檢查存取授權",
@@ -11479,7 +12083,29 @@
       "panels.dataAdapters.test.searchEngine" : "搜尋引擎",
       "panels.dataAdapters.test.selectSource" : "請選擇要測試的資料來源。",
       "panels.dataAdapters.test.succeeded" : "連線測試成功",
-      "panels.dataAdapters.test.tablesHeading" : "資料表與檢視（{count}）"
+      "panels.dataAdapters.test.tablesHeading" : "資料表與檢視（{count}）",
+      "panels.function.deleteFailed" : "屬主無法刪除記錄",
+      "panels.function.deleted" : "函式「{name}」已刪除",
+      "panels.function.draftId" : "新建物件不能帶有 ID",
+      "panels.function.draftInputRequired" : "需要提供草稿與參數",
+      "panels.function.existingId" : "提交的值指定了另一個物件",
+      "panels.function.explainDraftRefused" : "屬主拒絕了試執行",
+      "panels.function.explainOwnerUnavailable" : "屬主請求失敗：/function/explainDraft",
+      "panels.function.filesRequired" : "解釋草稿需要提供函數檔案",
+      "panels.function.invalidTarget" : "函數面板目標無效",
+      "panels.function.operations.delete" : "刪除",
+      "panels.function.operations.explainDraft" : "解釋草稿",
+      "panels.function.operations.reExplain" : "重新解釋",
+      "panels.function.operations.save" : "儲存",
+      "panels.function.policyIdRequired" : "需要提供原則 ID",
+      "panels.function.reExplainFailed" : "屬主無法重新解釋函數",
+      "panels.function.reExplainInterrupted" : "函數重新解釋尚未完成就遭中斷",
+      "panels.function.reExplainJobFailed" : "屬主重新解釋函數失敗",
+      "panels.function.reExplainTimeout" : "函數重新解釋逾時",
+      "panels.function.readUnavailable" : "屬主無法讀取目標",
+      "panels.function.saveFailed" : "屬主無法儲存記錄",
+      "panels.function.saveInputRequired" : "需要提供目標與表單值",
+      "panels.confirmation.deleteFunctionImpact" : "這項操作會刪除所選函式；被指標、動作或寫入任務引用的函式會被拒絕。"
     },
     "ja" : {
       "panels.governance.error.addDomainMember" : "オーナーがアカウントをドメインに追加できませんでした",
@@ -11539,6 +12165,7 @@
       "panels.governance.policy.error.removedObjectRequired" : "削除する各オブジェクトに種類、ID、権限の動詞が必要です。",
       "panels.governance.policy.error.revokeEntryThroughList" : "エントリはエントリ一覧から削除してください。",
       "panels.governance.policy.error.revokeInputsRequired" : "エントリ ID と削除するオブジェクトが必要です。",
+      "panels.governance.policy.operations.changeObjectPermission" : "オブジェクト権限を変更",
       "panels.governance.policy.operations.delete" : "権限ポリシーを削除",
       "panels.governance.policy.operations.grantEntries" : "エントリとオブジェクトに権限を付与",
       "panels.governance.policy.operations.inspectAccess" : "アクセス権限を検査",
@@ -11760,7 +12387,29 @@
       "panels.dataAdapters.test.searchEngine" : "検索エンジン",
       "panels.dataAdapters.test.selectSource" : "テストするデータソースを選択してください。",
       "panels.dataAdapters.test.succeeded" : "接続テストに成功しました",
-      "panels.dataAdapters.test.tablesHeading" : "テーブルとビュー（{count}）"
+      "panels.dataAdapters.test.tablesHeading" : "テーブルとビュー（{count}）",
+      "panels.function.deleteFailed" : "所有元はレコードを削除できませんでした",
+      "panels.function.deleted" : "関数「{name}」を削除しました",
+      "panels.function.draftId" : "新規オブジェクトに ID を指定できません",
+      "panels.function.draftInputRequired" : "下書きとパラメーターが必要です",
+      "panels.function.existingId" : "送信された値は別のオブジェクトを指定しています",
+      "panels.function.explainDraftRefused" : "所有元が試行を拒否しました",
+      "panels.function.explainOwnerUnavailable" : "所有元へのリクエストに失敗しました：/function/explainDraft",
+      "panels.function.filesRequired" : "下書きを解説するには関数ファイルが必要です",
+      "panels.function.invalidTarget" : "関数パネルの対象が無効です",
+      "panels.function.operations.delete" : "削除",
+      "panels.function.operations.explainDraft" : "下書きを解説",
+      "panels.function.operations.reExplain" : "再解説",
+      "panels.function.operations.save" : "保存",
+      "panels.function.policyIdRequired" : "ポリシー ID が必要です",
+      "panels.function.reExplainFailed" : "所有元は関数を再解説できませんでした",
+      "panels.function.reExplainInterrupted" : "関数の再解説が完了前に中断されました",
+      "panels.function.reExplainJobFailed" : "所有元で関数の再解説に失敗しました",
+      "panels.function.reExplainTimeout" : "関数の再解説がタイムアウトしました",
+      "panels.function.readUnavailable" : "所有元は対象を読み取れませんでした",
+      "panels.function.saveFailed" : "所有元はレコードを保存できませんでした",
+      "panels.function.saveInputRequired" : "対象とフォームの値が必要です",
+      "panels.confirmation.deleteFunctionImpact" : "選択した関数を削除します。指標、アクション、書き込みタスクから参照されている関数は拒否されます。"
     },
     "fr" : {
       "panels.governance.error.addDomainMember" : "Le propriétaire n’a pas pu ajouter le compte au domaine",
@@ -11820,6 +12469,7 @@
       "panels.governance.policy.error.removedObjectRequired" : "Chaque objet à retirer doit avoir un type, un identifiant et un verbe d’autorisation.",
       "panels.governance.policy.error.revokeEntryThroughList" : "Retirez les entrées depuis la liste des entrées.",
       "panels.governance.policy.error.revokeInputsRequired" : "Les identifiants des entrées et les objets à retirer sont requis.",
+      "panels.governance.policy.operations.changeObjectPermission" : "Modifier la permission d'objet",
       "panels.governance.policy.operations.delete" : "Supprimer la politique d'autorisation",
       "panels.governance.policy.operations.grantEntries" : "Accorder l'accès aux entrées",
       "panels.governance.policy.operations.inspectAccess" : "Inspecter l'accès",
@@ -12041,7 +12691,29 @@
       "panels.dataAdapters.test.searchEngine" : "Moteur de recherche",
       "panels.dataAdapters.test.selectSource" : "Sélectionnez une source de données à tester.",
       "panels.dataAdapters.test.succeeded" : "Test de connexion réussi",
-      "panels.dataAdapters.test.tablesHeading" : "Tables et vues ({count})"
+      "panels.dataAdapters.test.tablesHeading" : "Tables et vues ({count})",
+      "panels.function.deleteFailed" : "Le propriétaire n’a pas pu supprimer la fiche",
+      "panels.function.deleted" : "Fonction « {name} » supprimée",
+      "panels.function.draftId" : "Un nouvel objet ne peut pas avoir d’identifiant",
+      "panels.function.draftInputRequired" : "Le brouillon et les paramètres sont requis",
+      "panels.function.existingId" : "Les valeurs soumises désignent un autre objet",
+      "panels.function.explainDraftRefused" : "Le propriétaire a refusé l’essai",
+      "panels.function.explainOwnerUnavailable" : "Échec de la requête au propriétaire : /function/explainDraft",
+      "panels.function.filesRequired" : "Les fichiers de la fonction sont requis pour expliquer le brouillon",
+      "panels.function.invalidTarget" : "La cible du panneau de fonction est invalide",
+      "panels.function.operations.delete" : "Supprimer",
+      "panels.function.operations.explainDraft" : "Expliquer le brouillon",
+      "panels.function.operations.reExplain" : "Ré-expliquer",
+      "panels.function.operations.save" : "Enregistrer",
+      "panels.function.policyIdRequired" : "L’identifiant de la politique est requis",
+      "panels.function.reExplainFailed" : "Le propriétaire n’a pas pu réexpliquer la fonction",
+      "panels.function.reExplainInterrupted" : "La réexplication de la fonction a été interrompue avant la fin",
+      "panels.function.reExplainJobFailed" : "La réexplication de la fonction a échoué chez le propriétaire",
+      "panels.function.reExplainTimeout" : "Le délai de réexplication de la fonction a expiré",
+      "panels.function.readUnavailable" : "Le propriétaire n’a pas pu lire la cible",
+      "panels.function.saveFailed" : "Le propriétaire n’a pas pu enregistrer la fiche",
+      "panels.function.saveInputRequired" : "La cible et les valeurs du formulaire sont requises",
+      "panels.confirmation.deleteFunctionImpact" : "Cette action supprime la fonction sélectionnée ; une fonction référencée par un indicateur, une action ou une tâche d’écriture est refusée."
     },
     "de" : {
       "panels.governance.error.addDomainMember" : "Der zuständige Dienst konnte das Konto nicht zur Domäne hinzufügen",
@@ -12101,6 +12773,7 @@
       "panels.governance.policy.error.removedObjectRequired" : "Jedes zu entfernende Objekt benötigt einen Typ, eine ID und ein Berechtigungsverb.",
       "panels.governance.policy.error.revokeEntryThroughList" : "Entfernen Sie Einträge über die Eintragsliste.",
       "panels.governance.policy.error.revokeInputsRequired" : "Eintrags-IDs und zu entfernende Objekte sind erforderlich.",
+      "panels.governance.policy.operations.changeObjectPermission" : "Objektberechtigung ändern",
       "panels.governance.policy.operations.delete" : "Berechtigungsrichtlinie löschen",
       "panels.governance.policy.operations.grantEntries" : "Zugriff auf Einstiege gewähren",
       "panels.governance.policy.operations.inspectAccess" : "Zugriff prüfen",
@@ -12322,7 +12995,29 @@
       "panels.dataAdapters.test.searchEngine" : "Suchmaschine",
       "panels.dataAdapters.test.selectSource" : "Wählen Sie eine zu testende Datenquelle aus.",
       "panels.dataAdapters.test.succeeded" : "Verbindungstest erfolgreich",
-      "panels.dataAdapters.test.tablesHeading" : "Tabellen und Ansichten ({count})"
+      "panels.dataAdapters.test.tablesHeading" : "Tabellen und Ansichten ({count})",
+      "panels.function.deleteFailed" : "Der Eigentümer konnte den Datensatz nicht löschen",
+      "panels.function.deleted" : "Funktion „{name}“ gelöscht",
+      "panels.function.draftId" : "Ein neues Objekt darf keine ID enthalten",
+      "panels.function.draftInputRequired" : "Ein Entwurf und Parameter sind erforderlich",
+      "panels.function.existingId" : "Die übermittelten Werte bezeichnen ein anderes Objekt",
+      "panels.function.explainDraftRefused" : "Der Eigentümer hat den Testlauf abgelehnt",
+      "panels.function.explainOwnerUnavailable" : "Anfrage an den Eigentümer fehlgeschlagen: /function/explainDraft",
+      "panels.function.filesRequired" : "Für die Erklärung des Entwurfs sind die Funktionsdateien erforderlich",
+      "panels.function.invalidTarget" : "Ungültiges Ziel im Funktionspanel",
+      "panels.function.operations.delete" : "Löschen",
+      "panels.function.operations.explainDraft" : "Entwurf erklären",
+      "panels.function.operations.reExplain" : "Neu erklären",
+      "panels.function.operations.save" : "Speichern",
+      "panels.function.policyIdRequired" : "Eine Richtlinien-ID ist erforderlich",
+      "panels.function.reExplainFailed" : "Der Eigentümer konnte die Funktion nicht erneut erklären",
+      "panels.function.reExplainInterrupted" : "Die erneute Erklärung der Funktion wurde vor dem Abschluss unterbrochen",
+      "panels.function.reExplainJobFailed" : "Die erneute Erklärung der Funktion ist beim Eigentümer fehlgeschlagen",
+      "panels.function.reExplainTimeout" : "Zeitüberschreitung beim erneuten Erklären der Funktion",
+      "panels.function.readUnavailable" : "Der Eigentümer konnte das Ziel nicht lesen",
+      "panels.function.saveFailed" : "Der Eigentümer konnte den Datensatz nicht speichern",
+      "panels.function.saveInputRequired" : "Ein Ziel und Formularwerte sind erforderlich",
+      "panels.confirmation.deleteFunctionImpact" : "Dadurch wird die ausgewählte Funktion gelöscht; eine von einer Kennzahl, einer Aktion oder einer Schreibaufgabe referenzierte Funktion wird abgelehnt."
     },
     "it" : {
       "panels.governance.error.addDomainMember" : "Il servizio responsabile non ha potuto aggiungere l’account al dominio",
@@ -12382,6 +13077,7 @@
       "panels.governance.policy.error.removedObjectRequired" : "Ogni oggetto da rimuovere richiede un tipo, un ID e un verbo di autorizzazione.",
       "panels.governance.policy.error.revokeEntryThroughList" : "Rimuovi le voci dall’elenco delle voci.",
       "panels.governance.policy.error.revokeInputsRequired" : "Sono richiesti gli ID delle voci e gli oggetti da rimuovere.",
+      "panels.governance.policy.operations.changeObjectPermission" : "Modifica permesso oggetto",
       "panels.governance.policy.operations.delete" : "Elimina politica di autorizzazione",
       "panels.governance.policy.operations.grantEntries" : "Concedi accesso agli ingressi",
       "panels.governance.policy.operations.inspectAccess" : "Ispeziona accesso",
@@ -12603,7 +13299,29 @@
       "panels.dataAdapters.test.searchEngine" : "Motore di ricerca",
       "panels.dataAdapters.test.selectSource" : "Seleziona una sorgente dati da testare.",
       "panels.dataAdapters.test.succeeded" : "Test di connessione riuscito",
-      "panels.dataAdapters.test.tablesHeading" : "Tabelle e viste ({count})"
+      "panels.dataAdapters.test.tablesHeading" : "Tabelle e viste ({count})",
+      "panels.function.deleteFailed" : "Il proprietario non ha potuto eliminare il record",
+      "panels.function.deleted" : "Funzione «{name}» eliminata",
+      "panels.function.draftId" : "Un nuovo oggetto non può contenere un ID",
+      "panels.function.draftInputRequired" : "Sono necessari una bozza e i parametri",
+      "panels.function.existingId" : "I valori inviati indicano un altro oggetto",
+      "panels.function.explainDraftRefused" : "Il proprietario ha rifiutato la prova",
+      "panels.function.explainOwnerUnavailable" : "Richiesta al proprietario non riuscita: /function/explainDraft",
+      "panels.function.filesRequired" : "Per spiegare la bozza sono necessari i file della funzione",
+      "panels.function.invalidTarget" : "Destinazione del pannello della funzione non valida",
+      "panels.function.operations.delete" : "Elimina",
+      "panels.function.operations.explainDraft" : "Spiega bozza",
+      "panels.function.operations.reExplain" : "Riesamina spiegazione",
+      "panels.function.operations.save" : "Salva",
+      "panels.function.policyIdRequired" : "È necessario un ID della politica",
+      "panels.function.reExplainFailed" : "Il proprietario non ha potuto spiegare di nuovo la funzione",
+      "panels.function.reExplainInterrupted" : "La nuova spiegazione della funzione è stata interrotta prima del termine",
+      "panels.function.reExplainJobFailed" : "La nuova spiegazione della funzione non è riuscita presso il proprietario",
+      "panels.function.reExplainTimeout" : "Tempo scaduto per la nuova spiegazione della funzione",
+      "panels.function.readUnavailable" : "Il proprietario non ha potuto leggere la destinazione",
+      "panels.function.saveFailed" : "Il proprietario non ha potuto salvare il record",
+      "panels.function.saveInputRequired" : "Sono necessari una destinazione e i valori del modulo",
+      "panels.confirmation.deleteFunctionImpact" : "Questa azione elimina la funzione selezionata; una funzione referenziata da un indicatore, un’azione o un’attività di scrittura viene rifiutata."
     },
     "ar" : {
       "panels.governance.error.addDomainMember" : "تعذّر على المالك إضافة الحساب إلى النطاق",
@@ -12663,6 +13381,7 @@
       "panels.governance.policy.error.removedObjectRequired" : "يتطلب كل كائن مراد إزالته نوعًا ومعرّفًا وفعل إذن.",
       "panels.governance.policy.error.revokeEntryThroughList" : "تُزال المداخل من خلال قائمة المداخل.",
       "panels.governance.policy.error.revokeInputsRequired" : "معرّفات المداخل والكائنات المراد إزالتها مطلوبة.",
+      "panels.governance.policy.operations.changeObjectPermission" : "تعديل صلاحية الكائن",
       "panels.governance.policy.operations.delete" : "حذف سياسة الصلاحيات",
       "panels.governance.policy.operations.grantEntries" : "منح صلاحية المداخل والكائنات",
       "panels.governance.policy.operations.inspectAccess" : "فحص صلاحية الوصول",
@@ -12884,7 +13603,29 @@
       "panels.dataAdapters.test.searchEngine" : "محرك البحث",
       "panels.dataAdapters.test.selectSource" : "اختر مصدر بيانات للاختبار.",
       "panels.dataAdapters.test.succeeded" : "نجح اختبار الاتصال",
-      "panels.dataAdapters.test.tablesHeading" : "الجداول والعروض ({count})"
+      "panels.dataAdapters.test.tablesHeading" : "الجداول والعروض ({count})",
+      "panels.function.deleteFailed" : "تعذّر على المالك حذف السجل",
+      "panels.function.deleted" : "تم حذف الدالة «{name}»",
+      "panels.function.draftId" : "لا يمكن أن يتضمن الكائن الجديد معرّفًا",
+      "panels.function.draftInputRequired" : "يلزم توفير المسودة والمعلمات",
+      "panels.function.existingId" : "تشير القيم المُرسلة إلى كائن آخر",
+      "panels.function.explainDraftRefused" : "رفض المالك التشغيل التجريبي",
+      "panels.function.explainOwnerUnavailable" : "فشل الطلب إلى المالك: /function/explainDraft",
+      "panels.function.filesRequired" : "يلزم توفير ملفات الدالة لشرح المسودة",
+      "panels.function.invalidTarget" : "هدف لوحة الدالة غير صالح",
+      "panels.function.operations.delete" : "حذف",
+      "panels.function.operations.explainDraft" : "شرح المسودة",
+      "panels.function.operations.reExplain" : "إعادة الشرح",
+      "panels.function.operations.save" : "حفظ",
+      "panels.function.policyIdRequired" : "يلزم توفير معرّف السياسة",
+      "panels.function.reExplainFailed" : "تعذّر على المالك إعادة شرح الدالة",
+      "panels.function.reExplainInterrupted" : "توقفت إعادة شرح الدالة قبل اكتمالها",
+      "panels.function.reExplainJobFailed" : "فشل المالك في إعادة شرح الدالة",
+      "panels.function.reExplainTimeout" : "انتهت مهلة إعادة شرح الدالة",
+      "panels.function.readUnavailable" : "تعذّر على المالك قراءة الهدف",
+      "panels.function.saveFailed" : "تعذّر على المالك حفظ السجل",
+      "panels.function.saveInputRequired" : "يلزم توفير الهدف وقيم النموذج",
+      "panels.confirmation.deleteFunctionImpact" : "سيؤدي هذا إلى حذف الدالة المحددة؛ وتُرفض الدالة المُشار إليها من مقياس أو إجراء أو مهمة كتابة."
     }
   }
 }

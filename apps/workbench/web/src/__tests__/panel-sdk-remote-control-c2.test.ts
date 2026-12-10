@@ -507,7 +507,11 @@ describe("C2-1: mounted custom panel operation entries (usePanelOperation) & sch
             effect: "write",
             batch: false,
             inputSchema: {},
-            target: form ? { source: "draft" } : { source: "input", input: type === "platform:Application" ? "application" : "task" },
+            target: form
+              ? { source: "draft" }
+              : id === "permissionPolicies.changeObjectPermission"
+                ? { source: "none" }
+                : { source: "input", input: type === "platform:Application" ? "application" : "task" },
           };
         }),
       }),

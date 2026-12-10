@@ -25,6 +25,8 @@ import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.OwnerFacts;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.ObjectTarget;
+import io.ontomato.dataengine.service.authorization.ObjectPermissionVocabulary;
+import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import java.util.*;
@@ -458,6 +460,7 @@ public class ApplicationCatalog {
             .filter(id -> id != null && !id.isBlank())
             .distinct().toList();
         var ownerNames = principals.principalNames(subject.actor.domainId(), ownerIds);
+        var domainOpenEntries = access.domainOpenEntryIds(subject.actor.domainId());
         CatalogueKey last = null;
         if (page != null && after == null) {
             int start = (page - 1) * size;
@@ -466,7 +469,8 @@ public class ApplicationCatalog {
                 var row = matched.get(i);
                 var app = row.app();
                 boolean maintain = maintainFlags.get(i);
-                rows.add(catalogueSummary(app, maintain, catalogueEntries(app, subject, maintain, pageKeys).size(), ownerNames));
+                rows.add(catalogueSummary(app, maintain, catalogueEntries(app, subject, maintain, pageKeys).size(), ownerNames,
+                        domainWideEntriesSummary(app, subject, maintain, pageKeys, domainOpenEntries, locale), locale));
                 last = row.key();
             }
             if (end < total && last != null)
@@ -480,7 +484,8 @@ public class ApplicationCatalog {
             boolean maintain = maintainFlags.get(i);
             if (rows.size() == size)
                 return JSONObject.of("rows", rows, "total", total, "nextCursor", catalogueCursor(last, sort, cursorType));
-            rows.add(catalogueSummary(app, maintain, catalogueEntries(app, subject, maintain, pageKeys).size(), ownerNames));
+            rows.add(catalogueSummary(app, maintain, catalogueEntries(app, subject, maintain, pageKeys).size(), ownerNames,
+                    domainWideEntriesSummary(app, subject, maintain, pageKeys, domainOpenEntries, locale), locale));
             last = row.key();
         }
         return JSONObject.of("rows", rows, "total", total);
@@ -696,7 +701,7 @@ public class ApplicationCatalog {
             var ownerNames = ownerId != null && !ownerId.isBlank()
                 ? principals.principalNames(subject.actor.domainId(), List.of(ownerId))
                 : Map.<String, String>of();
-            result = catalogueSummary(app, maintain, uses.size(), ownerNames);
+            result = catalogueSummary(app, maintain, uses.size(), ownerNames, locale);
         }
         if (!entriesOnly && includePlatformAgentsInChat(app) != null)
             result.put("includePlatformAgentsInChat", includePlatformAgentsInChat(app));
@@ -744,13 +749,44 @@ public class ApplicationCatalog {
         return app.getString("domainId") != null;
     }
 
-    private JSONObject catalogueSummary(JSONObject app, boolean maintain, int entryCount, Map<String, String> ownerNames) {
+    private JSONObject domainWideEntriesSummary(JSONObject app, ApplicationSubject subject, boolean maintain,
+            BuiltinPageKeys pageKeys, Set<String> domainOpenEntries, Locale locale) {
+        var appId = app.getString("id");
+        var all = actualEntries(app, pageKeys);
+        int openCount = 0;
+        var visibleEntries = new ArrayList<JSONObject>();
+        for (var entry : all) {
+            boolean open = domainOpenEntries.contains(ApplicationEntryEvents.entryId(appId, entry.id()));
+            if (open) openCount++;
+            if (maintain || subject.decision(appId, entry.id()).allowed()) {
+                String label = localizedText(entry.names(), locale);
+                visibleEntries.add(JSONObject.of("id", entry.id(), "label", label != null ? label : entry.id(), "open", open));
+            }
+        }
+        int totalCount = all.size();
+        String state = totalCount > 0 && openCount == totalCount ? "all" : openCount > 0 ? "partial" : "none";
+        return JSONObject.of("state", state, "openCount", openCount, "totalCount", totalCount, "entries", visibleEntries);
+    }
+
+    private JSONObject catalogueSummary(JSONObject app, boolean maintain, int entryCount, Map<String, String> ownerNames,
+            Locale locale) {
+        return catalogueSummary(app, maintain, entryCount, ownerNames, null, locale);
+    }
+
+    private JSONObject catalogueSummary(JSONObject app, boolean maintain, int entryCount, Map<String, String> ownerNames,
+            JSONObject domainWide, Locale locale) {
         var id = app.getString("id");
         boolean builtin = app.getString("domainId") == null;
+        var copy = GovernancePanelCopy.of(locale != null ? locale.toLanguageTag() : "en");
+        String myPermissionLabel = maintain
+                ? ObjectPermissionVocabulary.verbLabel(Verb.EDIT, copy)
+                : copy.get("objectPerm.none");
         var summary = JSONObject.of("id", id, "names", app.getJSONObject("names"), "descriptions", app.getJSONObject("descriptions"),
             "icon", app.getString("icon"), "source", builtin ? "builtin" : "domain", "canMaintain", maintain,
+            "myPermissionLabel", myPermissionLabel,
             "canEditEntries", canEditEntries(app, maintain), "canCopy", canCopy(app), "entryCount", entryCount,
             "allowStandalone", allowsStandalone(app));
+        if (domainWide != null) summary.put("domainWide", domainWide);
         if (app.get("updatedAt") instanceof Instant ts) summary.put("updatedAt", ts.toString());
         var ownerId = app.getString("ownerUserId");
         if (!builtin && ownerId != null && !ownerId.isBlank()) {

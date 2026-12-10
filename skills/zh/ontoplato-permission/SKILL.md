@@ -76,7 +76,7 @@ OntoPlato 是本体平台：它描述一个业务领域，并用这套共同语�
 
 - **接口权限策略（`postType=1`）**：先查属主声明的接口功能组目录（`GET /platform/governance/policy-configuration/management-catalog`），按全量替换语义提交各功能组的显式最高档（`READ` / `CHANGE`，仅提交该组实际声明的档位）。
 - **业务数据策略（`postType=2`）**：行规则（`dataType=1`）与字段规则（`dataType=2`，`0` 不可见 / `1` 可见 / `2` 仅分组）的 `permission` 为 JSON 字符串，配置入口见 [API 参考](references/api.md#保存行列规则)。
-- **入口与对象策略（`postType=3`）**：管理具体入口及入口带出的面板、投影、组件、智能体、动作、流程、触发器与指标授权（包括 `ACTION` / `WORKFLOW` / `AGENT` 等对象类型的 `CREATE` 能力与已发布 `ACTION` 的 `EXECUTE` 授权）。授权变更须经人确认，通过治理页 `/permissions/policies` 的页面操作（平台内配合 `ontoplato-page-operator`）及产品对象自身授权接口完成，不提供数据引擎直调写接口；详见 [API 参考](references/api.md#管理入口与对象策略posttype3)。
+- **入口与对象策略（`postType=3`）**：在策略详情统一用「入口」和「对象」两个页签管理页面入口及十类对象授权（面板、投影、基础组件、应用、智能体、指标、读函数、写函数、动作、流程、任务触发），以及可新建对象类型（`CREATE`）和已发布 `ACTION` 的执行范围（`EXECUTE`）。对象档位按阶梯展开（面板/投影/基础组件/指标/读函数/任务触发：使用→编辑；智能体：使用→查看→编辑；应用/流程/写函数：仅编辑；动作：执行（范围）与编辑两维独立）。授权变更须经人确认，通过治理页 `/permissions/policies` 或各对象详情页统一的「权限」页签（`permissionPolicies.changeObjectPermission`，平台内配合 `ontoplato-page-operator`）完成，不提供数据引擎直调写接口；详见 [API 参考](references/api.md#管理入口与对象策略posttype3)。
 - **用户属性行权限**：账号已有字段直接引用 `{{account.*}}`；额外业务值按域保存为用户属性数组（`POST /user/importPermissionAttributes`，仅提交变更键，`[]` 清空，不通过完整账号接口维护单个属性）。按参数目录原样使用单值/数组引用，不固化具体人名或值。缺值按比较未知处理（`or` 中其他成立分支仍有效，`and` 不成立，`not` 不因缺值放行）；名单字符串使用精确名单四分支写法，禁止用 `%姓名%` 误命中重前缀姓名。共享组织数据按覆盖成员各自绑定整条条件再合并，不混配不同人参数。对应关系已在本体类里（如员工类的工号 ↔ 企业微信账号）时，定义派生属性（`POST /user/savePermissionAttributeSource`）由平台按账号现读，不导入副本；同一属性名不能既派生又存储。
 
 ## 外部身份插件目录同步

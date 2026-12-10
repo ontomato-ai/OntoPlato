@@ -49,8 +49,9 @@ const ownerCodeSchema = z.object({ error: z.object({ code: z.string(), message: 
 const ownerReadSuccess = ownerEnvelopeSchema.extend({ success: z.literal(true) });
 
 /** Reads a success envelope from an owner whose non-success HTTP body carries its error code. */
-export function ownerCodeRead(host: DataQueryOperationHost, path: string, body: unknown, authErrors?: OwnerAuthErrorPolicy) {
-  return ownerReadPost(host, path, body, { httpErrors: "ownerCode", authErrors });
+export function ownerCodeRead(host: DataQueryOperationHost, path: string, body: unknown, authErrors?: OwnerAuthErrorPolicy,
+  unavailableOn5xx?: OwnerUnavailable) {
+  return ownerReadPost(host, path, body, { httpErrors: "ownerCode", authErrors, unavailableOn5xx });
 }
 
 export async function ownerGet<Envelope>(
@@ -92,8 +93,10 @@ export async function ownerRecord(host: DataQueryOperationHost, target: PanelRec
   return ownerReadPost(host, path, { id: target.primaryKey }, { code, unavailable, httpErrors });
 }
 
+type OwnerUnavailable = { code: string; message: string };
+
 type OwnerReadFailure = { authErrors?: OwnerAuthErrorPolicy } & (
-  | { httpErrors: "ownerCode" }
+  | { httpErrors: "ownerCode"; unavailableOn5xx?: OwnerUnavailable }
   | { httpErrors?: "ownerRead"; code: string; unavailable: string }
 );
 
@@ -102,6 +105,10 @@ export async function ownerReadPost(host: DataQueryOperationHost, path: string, 
   const response = await requestOwnerPost(host, path, input, { authErrors: failure.authErrors });
   if (response.status === 403 && failure.httpErrors !== "ownerRead")
     throw new BackendResponseError(response.status, await response.text());
+  if (failure.httpErrors === "ownerCode" && failure.unavailableOn5xx && response.status >= 500) {
+    const { code, message } = failure.unavailableOn5xx;
+    throw new HttpError(response.status, message, code);
+  }
   const payload: unknown = await response.json();
   if (failure.httpErrors === "ownerCode") {
     if (!response.ok) {

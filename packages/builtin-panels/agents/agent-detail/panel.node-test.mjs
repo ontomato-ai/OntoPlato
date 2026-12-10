@@ -64,13 +64,10 @@ test("chat asks the user to save a dirty draft before navigating and honors defa
     "creating",
     "delegationPickerOpen",
     "delegationPickerSelected",
-    "grantDialog",
-    "grantPolicy",
-    "grantPolicyId",
-    "grantVerb",
     "selected",
     "skillPickerOpen",
     "skillPickerSelected",
+    "skillTarget",
     "tab",
     "toolPickerOpen",
     "toolPickerSelected",
@@ -149,19 +146,15 @@ test("agent detail does not use Element Plus tags, classes, or theme tokens dire
   assert.equal(/--el-[a-z-]+/iu.test(source), false);
 });
 
-test("all original owner operations remain declared", () => {
+test("all owner operations remain declared including unified object permissions", () => {
   const members = panel.manifest.members;
   assert.equal(members.form.operation, "platform:AgentDefinition.save");
   assert.equal(members.remove.operation, "agents.delete");
-  assert.equal(members.shareEnable.operation, "agents.share");
-  assert.equal(members.shareDisable.operation, "agents.share");
-  assert.equal(members.grantSubmit.operation, "agents.grant");
-  assert.equal(members.grantsList.operations.revoke.operation, "agents.revoke");
-  assert.equal(members.grantsList.config.rowActions.items[0].operation, "revoke");
-  for (const slot of ["remove", "shareEnable", "shareDisable"]) {
-    assert.equal(html.includes(`slot="${slot}"`), false, `${slot} has no hidden projection`);
-  }
-  assert.match(html, /slot="grantSubmit"/u, "grantSubmit projection stays mounted");
+  assert.equal(members.permissions.component, "ObjectPermissions");
+  assert.equal(members.permissions.data.detail, "objectPermissions");
+  assert.equal(members.permissions.operations.change.operation, "permissionPolicies.changeObjectPermission");
+  assert.equal(html.includes('slot="remove"'), false, "remove has no hidden projection");
+  assert.match(html, /slot="permissions"/u, "permissions projection stays mounted");
   assert.equal(html.includes("agent-detail-operation-sources"), false);
   assert.equal(moduleSource.includes("entry: false"), false);
   assert.equal(moduleSource.includes("onShareDone"), false);

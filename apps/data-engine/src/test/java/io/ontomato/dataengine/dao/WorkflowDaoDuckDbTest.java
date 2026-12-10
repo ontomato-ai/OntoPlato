@@ -419,8 +419,10 @@ class WorkflowDaoDuckDbTest {
         var policies = mock(JdbcAuthorizationStore.class);
         when(policies.policies("domain", Set.of("reader")))
             .thenReturn(List.of(new AuthorizationTypes.PolicyRef("reader", "metric-read", AuthorizationTypes.PolicyKind.OBJECT)));
-        when(policies.objectGrants(any(), any(), eq(Set.of("metric-read"))))
-            .thenAnswer(call -> List.of(new AuthorizationTypes.ObjectGrant("metric-read", call.getArgument(0), call.getArgument(1), null)));
+        var metricTarget = new AuthorizationTypes.ObjectTarget("domain", AuthorizationTypes.Kind.METRIC, "metric");
+        when(policies.objectGrantsForVerbs(metricTarget, Set.of(AuthorizationTypes.Verb.USE, AuthorizationTypes.Verb.EDIT),
+                Set.of("metric-read")))
+            .thenReturn(List.of(new AuthorizationTypes.ObjectGrant("metric-read", metricTarget, AuthorizationTypes.Verb.USE, null)));
         var authorization = new AuthorizationService(authSubjects, policies,
                 new ManagementOperations(List.of()), lookup, mock(UserPermissionSvc.class));
         var identity = mock(SaTokenIdentityService.class);

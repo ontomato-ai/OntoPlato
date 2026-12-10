@@ -115,6 +115,27 @@
     border-radius: var(--radius-md);
     background: var(--sdk-bg-color);
   }
+  .sdk-detail-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--spacing-xs);
+    border-bottom: 1px solid var(--ui-divider);
+  }
+  .sdk-detail-tab {
+    padding: var(--spacing-xs) var(--spacing-sm);
+    border: none;
+    border-bottom: 2px solid transparent;
+    background: none;
+    cursor: pointer;
+    color: var(--sdk-text-color-regular);
+    font: inherit;
+    font-size: var(--text-sm);
+  }
+  .sdk-detail-tab[aria-selected="true"] {
+    border-bottom-color: var(--sdk-color-primary);
+    color: var(--brand-link);
+    font-weight: var(--font-semibold);
+  }
   @container sdk-components-page (max-width: 560px) {
     .sdk-toolbar {
       flex-direction: column;
@@ -208,47 +229,67 @@
         <sdk-empty :description="missingDescription"></sdk-empty>
       </div>
       <div v-else class="sdk-detail-body">
-        <div class="sdk-detail-card">
-          <section-group :title="t('components.section.meaning')">
-            <projection slot="meaningCard"></projection>
-          </section-group>
+        <div class="sdk-detail-tabs" role="tablist">
+          <button
+            v-for="tab in detailTabs"
+            :key="tab.key"
+            type="button"
+            class="sdk-detail-tab"
+            role="tab"
+            :aria-selected="activeTab === tab.key"
+            @click="activeTab = tab.key"
+          >
+            {{ t(tab.label) }}
+          </button>
         </div>
 
-        <div class="sdk-detail-card">
-          <section-group :title="t('components.section.overview')">
-            <projection slot="summary"></projection>
-          </section-group>
-        </div>
+        <template v-if="activeTab === 'overview'">
+          <div class="sdk-detail-card">
+            <section-group :title="t('components.section.meaning')">
+              <projection slot="meaningCard"></projection>
+            </section-group>
+          </div>
 
-        <div class="sdk-detail-card">
-          <section-group :title="t('components.section.data')" :description="t('components.section.dataHint')">
-            <projection slot="dataTable"></projection>
-          </section-group>
-        </div>
+          <div class="sdk-detail-card">
+            <section-group :title="t('components.section.overview')">
+              <projection slot="summary"></projection>
+            </section-group>
+          </div>
 
-        <div class="sdk-detail-card">
-          <section-group :title="t('components.section.config')" :description="t('components.section.configHint')">
-            <projection slot="configTable"></projection>
-          </section-group>
-        </div>
+          <div class="sdk-detail-card">
+            <section-group :title="t('components.section.data')" :description="t('components.section.dataHint')">
+              <projection slot="dataTable"></projection>
+            </section-group>
+          </div>
 
-        <div class="sdk-detail-card">
-          <section-group :title="t('components.section.input')" :description="t('components.section.inputHint')">
-            <projection slot="inputTable"></projection>
-          </section-group>
-        </div>
+          <div class="sdk-detail-card">
+            <section-group :title="t('components.section.config')" :description="t('components.section.configHint')">
+              <projection slot="configTable"></projection>
+            </section-group>
+          </div>
 
-        <div class="sdk-detail-card">
-          <section-group :title="t('components.section.output')" :description="t('components.section.outputHint')">
-            <projection slot="outputTable"></projection>
-          </section-group>
-        </div>
+          <div class="sdk-detail-card">
+            <section-group :title="t('components.section.input')" :description="t('components.section.inputHint')">
+              <projection slot="inputTable"></projection>
+            </section-group>
+          </div>
 
-        <div class="sdk-detail-card">
-          <section-group :title="t('components.section.operations')" :description="t('components.section.operationsHint')">
-            <projection slot="operationTable"></projection>
-          </section-group>
-        </div>
+          <div class="sdk-detail-card">
+            <section-group :title="t('components.section.output')" :description="t('components.section.outputHint')">
+              <projection slot="outputTable"></projection>
+            </section-group>
+          </div>
+
+          <div class="sdk-detail-card">
+            <section-group :title="t('components.section.operations')" :description="t('components.section.operationsHint')">
+              <projection slot="operationTable"></projection>
+            </section-group>
+          </div>
+        </template>
+
+        <section v-else-if="activeTab === 'permissions'" data-tab="permissions">
+          <projection slot="permissions"></projection>
+        </section>
       </div>
     </div>
   </section>

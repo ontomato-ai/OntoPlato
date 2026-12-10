@@ -13,7 +13,8 @@ function editableApplications({ graph, maintainableApplicationIds }: AssetGraph)
 }
 
 export function presentAuthorizationEdges(
-  assetGraph: AssetGraph, facts: Pick<AuthorizationGraphFacts, "entries" | "policyGrants" | "rolePolicies"> | undefined,
+  assetGraph: AssetGraph,
+  facts: (Pick<AuthorizationGraphFacts, "entries" | "policyGrants" | "rolePolicies"> & Partial<Pick<AuthorizationGraphFacts, "domainPolicyId" | "domainWideLabel" | "policyNames" | "roleNames">>) | undefined,
   locale?: string,
 ) {
   if (facts) appendProductGraphAuthorization(assetGraph.graph, editableApplications(assetGraph), facts, locale);

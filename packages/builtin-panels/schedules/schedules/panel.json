@@ -90,6 +90,13 @@
         "default": "triggers",
         "deepLink": true
       },
+      "detailTab": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "default": "details"
+      },
       "selectedScenario": {
         "type": {
           "kind": "scalar",
@@ -562,6 +569,20 @@
           "type": "danger"
         },
         "id": "builtin-product-9bcce198-a37c-45b8-8fe4-08084beaeeb6"
+      },
+      "permissions": {
+        "component": "ObjectPermissions",
+        "target": "selectedTask",
+        "data": {
+          "detail": "objectPermissions"
+        },
+        "operations": {
+          "change": {
+            "operation": "permissionPolicies.changeObjectPermission",
+            "type": "platform:PermissionPolicy"
+          }
+        },
+        "id": "builtin-product-4b57fd52-29af-44b1-a156-c5ef95b01f4d"
       }
     }
   },
@@ -641,6 +662,8 @@
         "message.notReady": "正在加载，请稍后再试。",
         "message.linkUnavailable": "链接指向的运行记录不可用。",
         "runs.title": "运行记录",
+        "tab.details": "详情与记录",
+        "tab.permissions": "权限",
         "runs.titleFor": "运行记录 · {title}",
         "runs.empty": "还没有运行记录。",
         "runs.linked": "链接打开的运行记录",
@@ -743,6 +766,8 @@
         "message.notReady": "Still loading; try again in a moment.",
         "message.linkUnavailable": "The run record this link points to is not available.",
         "runs.title": "Run records",
+        "tab.details": "Details & runs",
+        "tab.permissions": "Permissions",
         "runs.titleFor": "Run records · {title}",
         "runs.empty": "No runs yet.",
         "runs.linked": "The run this link opened",
@@ -845,6 +870,8 @@
         "message.notReady": "正在載入，請稍後再試。",
         "message.linkUnavailable": "連結指向的執行紀錄無法使用。",
         "runs.title": "執行紀錄",
+        "tab.details": "詳情與紀錄",
+        "tab.permissions": "權限",
         "runs.titleFor": "執行紀錄 · {title}",
         "runs.empty": "還沒有執行紀錄。",
         "runs.linked": "連結開啟的執行紀錄",
@@ -947,6 +974,8 @@
         "message.notReady": "読み込み中です。少し待ってからもう一度お試しください。",
         "message.linkUnavailable": "リンク先の実行記録は利用できません。",
         "runs.title": "実行記録",
+        "tab.details": "詳細と実行記録",
+        "tab.permissions": "権限",
         "runs.titleFor": "実行記録 · {title}",
         "runs.empty": "実行記録はまだありません。",
         "runs.linked": "リンクで開いた実行",
@@ -1049,6 +1078,8 @@
         "message.notReady": "ما زال التحميل جاريًا؛ أعد المحاولة بعد قليل.",
         "message.linkUnavailable": "سجل التشغيل الذي يشير إليه هذا الرابط غير متاح.",
         "runs.title": "سجلات التشغيل",
+        "tab.details": "التفاصيل والسجلات",
+        "tab.permissions": "الصلاحيات",
         "runs.titleFor": "سجلات التشغيل · {title}",
         "runs.empty": "لا توجد عمليات تشغيل بعد.",
         "runs.linked": "التشغيل الذي فتحه هذا الرابط",
@@ -1151,6 +1182,8 @@
         "message.notReady": "Chargement en cours ; réessayez dans un instant.",
         "message.linkUnavailable": "L’exécution indiquée par ce lien n’est pas disponible.",
         "runs.title": "Exécutions",
+        "tab.details": "Détails et exécutions",
+        "tab.permissions": "Autorisations",
         "runs.titleFor": "Exécutions · {title}",
         "runs.empty": "Aucune exécution pour l’instant.",
         "runs.linked": "L’exécution ouverte par ce lien",
@@ -1253,6 +1286,8 @@
         "message.notReady": "Wird noch geladen; versuchen Sie es gleich noch einmal.",
         "message.linkUnavailable": "Die Ausführung, auf die dieser Link zeigt, ist nicht verfügbar.",
         "runs.title": "Ausführungen",
+        "tab.details": "Details & Ausführungen",
+        "tab.permissions": "Berechtigungen",
         "runs.titleFor": "Ausführungen · {title}",
         "runs.empty": "Noch keine Ausführungen.",
         "runs.linked": "Die über diesen Link geöffnete Ausführung",
@@ -1355,6 +1390,8 @@
         "message.notReady": "Caricamento in corso; riprova tra un momento.",
         "message.linkUnavailable": "L’esecuzione indicata da questo link non è disponibile.",
         "runs.title": "Esecuzioni",
+        "tab.details": "Dettagli ed esecuzioni",
+        "tab.permissions": "Autorizzazioni",
         "runs.titleFor": "Esecuzioni · {title}",
         "runs.empty": "Ancora nessuna esecuzione.",
         "runs.linked": "L’esecuzione aperta da questo link",

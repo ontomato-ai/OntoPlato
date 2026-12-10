@@ -120,6 +120,22 @@ export function toApplicationPanelRecord(
   const names = { kind: "localized", values: row.names } as const;
   const descriptions = { kind: "localized", values: row.descriptions } as const;
   const subtitle = panelRecordFieldText(descriptions, language, "en");
+  const domainWide = row.domainWide;
+  const domainWideLabel = domainWide
+    ? domainWide.state === "all"
+      ? word("domainWideAll")
+      : domainWide.state === "partial"
+        ? tForLocale(language, "panels.productCatalog.application.domainWidePartial", {
+            open: domainWide.openCount,
+            total: domainWide.totalCount,
+          })
+        : word("domainWideNone")
+    : undefined;
+  const domainWideTone: "success" | "warning" | "default" = domainWide?.state === "all"
+    ? "success"
+    : domainWide?.state === "partial"
+      ? "warning"
+      : "default";
   const fields: PanelRecord["fields"] = {
     id: row.id,
     names,
@@ -132,8 +148,10 @@ export function toApplicationPanelRecord(
     allowStandalone: row.allowStandalone,
     sourceKind: row.source,
     source: word(row.source),
-    maintenance: row.canMaintain ? word("maintainable") : applicationOperationText(language, "panels.productCatalog.application.readOnly"),
+    myPermission: row.myPermissionLabel ?? "",
     owner: row.ownerName ?? (row.source === "builtin" ? word("platformOwner") : ""),
+    ...(domainWideLabel !== undefined && { domainWide: domainWideLabel }),
+    ...(domainWide !== undefined && { domainWideDetail: { kind: "json", value: domainWide } }),
     ...(row.updatedAt !== undefined && { updatedAt: row.updatedAt }),
   };
   const fieldLabels: NonNullable<PanelRecord["fieldLabels"]> = {
@@ -143,9 +161,10 @@ export function toApplicationPanelRecord(
     icon: word("icon"),
     allowStandalone: word("allowStandalone"),
     source: word("source"),
-    maintenance: word("maintenance"),
+    myPermission: tForLocale(language, "panels.productCatalog.myPermission"),
     entryCount: word("entryCount"),
     owner: word("owner"),
+    ...(domainWideLabel !== undefined && { domainWide: tForLocale(language, "panels.productCatalog.domainWide") }),
     ...(row.updatedAt !== undefined && { updatedAt: word("updatedAt") }),
   };
   if ("entry" in row) {
@@ -211,7 +230,11 @@ export function toApplicationPanelRecord(
     ...(subtitle && { subtitle }),
     fields,
     fieldLabels,
-    tones: { source: row.source === "builtin" ? "info" : "default", maintenance: row.canMaintain ? "success" : "info" },
+    tones: {
+      source: row.source === "builtin" ? "info" : "default",
+      myPermission: row.canMaintain ? "success" : "default",
+      ...(domainWideLabel !== undefined && { domainWide: domainWideTone }),
+    },
     ...(outputs !== undefined && { outputs }),
   };
 }
