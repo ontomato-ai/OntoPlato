@@ -491,7 +491,7 @@ public class AdminController {
     public ResponseEntity<JSONObject> savePanelKnowledge(@RequestHeader(ControllerConst.LANG_HEADER_KEY) String lang,
             @RequestBody SaveCall call) {
         if (call.target() == null)
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Expected a business knowledge target");
+            throw invalidInput("target");
         var values = submittedValues(call.input());
         var target = call.target();
         boolean draft = target.draft();
@@ -511,7 +511,7 @@ public class AdminController {
     @PostMapping(PATH + "/record")
     public JSONObject panelKnowledgeRecord(@RequestBody PanelKnowledgeId input) {
         if (input.id() == null || input.id().isEmpty())
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Expected a business knowledge id");
+            throw invalidInput("id");
         var snapshot = panelKnowledgeSnapshot();
         if (!snapshot.getBooleanValue("success")) return snapshot;
         var entry = snapshot.getJSONObject("data").getJSONObject(input.id());
@@ -632,25 +632,41 @@ public class AdminController {
     }
 
     @Bean
+    WorkbenchPanelRead businessKnowledgePanelApprovalStatuses(ManagementRequestAccess management) {
+        return businessKnowledgeApprovalRead(management, false);
+    }
+
+    @Bean
     WorkbenchPanelRead businessKnowledgePanelApprovalRefusals(ManagementRequestAccess management) {
-        return new WorkbenchPanelRead(BussinessKnowledgeForm.OBJECT_TYPE, REFUSAL_READ, (subject, parameters) -> {
+        return businessKnowledgeApprovalRead(management, true);
+    }
+
+    private WorkbenchPanelRead businessKnowledgeApprovalRead(ManagementRequestAccess management, boolean refusals) {
+        return new WorkbenchPanelRead(BussinessKnowledgeForm.OBJECT_TYPE, refusals ? REFUSAL_READ : "approvalStatuses",
+                (subject, parameters) -> {
             management.require(subject, Operations.KNOWLEDGE_READ);
-            if (!(parameters.get("inspections") instanceof List<?> inspections) || inspections.size() != 1
-                    || !(inspections.getFirst() instanceof Map<?, ?> inspection)
-                    || !APPROVE.equals(inspection.get("operation")) || !APPROVE.equals(inspection.get("name")))
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Expected a business knowledge approval inspection");
-            var ids = approvalIds(inspection.get("ids"));
+            var requestedIds = refusals ? approvalInspectionIds(parameters) : parameters.get("ids");
+            var statuses = knowledgeService.approvalStatuses(subject.identity().domainId(), approvalIds(requestedIds, refusals));
+            if (!refusals) return statuses;
             var locale = LocaleContextHolder.getLocale();
-            var reasons = knowledgeService.approvalStatuses(subject.identity().domainId(), ids).stream()
-                    .map(status -> approvalRefusal(locale, status)).toList();
-            return Map.of(APPROVE, reasons);
+            return Map.of(APPROVE, statuses.stream().map(status -> approvalRefusal(locale, status)).toList());
         });
     }
 
-    private static List<String> approvalIds(Object value) {
+    private static Object approvalInspectionIds(Map<String, Object> parameters) {
+        if (!(parameters.get("inspections") instanceof List<?> inspections) || inspections.size() != 1
+                || !(inspections.getFirst() instanceof Map<?, ?> inspection)
+                || !APPROVE.equals(inspection.get("operation")) || !APPROVE.equals(inspection.get("name")))
+            throw invalidInput("approvalInspection");
+        return inspection.get("ids");
+    }
+
+    private static List<String> approvalIds(Object value, boolean refusals) {
         if (!(value instanceof List<?> ids) || ids.isEmpty()
-                || ids.stream().anyMatch(id -> !(id instanceof String key) || key.isEmpty()))
+                || ids.stream().anyMatch(id -> !(id instanceof String key) || key.isEmpty())) {
+            if (refusals) throw invalidInput("approvalIds");
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Expected nonempty business knowledge ids");
+        }
         return ids.stream().map(String.class::cast).toList();
     }
 

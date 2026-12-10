@@ -10,6 +10,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.ResourceBundle;
 import java.util.regex.Pattern;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -92,6 +93,11 @@ final class BusinessKnowledgePanelOperations {
                 ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES)).getString(key);
     }
 
+    static ResponseStatusException invalidInput(String field) {
+        return new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                text(LocaleContextHolder.getLocale(), "BusinessKnowledge.panel.input." + field));
+    }
+
     static String outsideDomain(Locale locale, String id) {
         return text(locale, COPY + "outsideDomain").replace("{id}", id);
     }
@@ -109,7 +115,7 @@ final class BusinessKnowledgePanelOperations {
         String selectedId() {
             if (!"object".equals(kind) || !BussinessKnowledgeForm.OBJECT_TYPE.equals(objectType)
                     || primaryKey == null || primaryKey.isEmpty()) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Expected a business knowledge target");
+                throw invalidInput("target");
             }
             return primaryKey;
         }
@@ -122,20 +128,20 @@ final class BusinessKnowledgePanelOperations {
     record SelectedCalls(List<SelectedCall> calls) {
         List<String> ids() {
             if (calls == null || calls.isEmpty() || calls.stream().anyMatch(call -> call == null || call.target() == null))
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Expected selected business knowledge calls");
+                throw invalidInput("calls");
             return calls.stream().map(call -> call.target().selectedId()).toList();
         }
     }
 
     static JSONObject submittedValues(Submission input) {
         if (input == null || input.values() == null)
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Expected business knowledge form values");
+            throw invalidInput("values");
         var values = new JSONObject(input.values());
         if (input.submittedFields() != null) {
             var fields = new HashSet<String>();
             for (String path : input.submittedFields()) {
                 if (path == null || !POINTER.matcher(path).matches())
-                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Expected submitted field pointers");
+                    throw invalidInput("submittedFields");
                 int next = path.indexOf('/', 1);
                 fields.add((next == -1 ? path.substring(1) : path.substring(1, next)).replace("~1", "/").replace("~0", "~"));
             }
