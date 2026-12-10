@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { h } from "vue";
+import { ElMessage } from "element-plus/es/components/message/index";
 import { createMemoryHistory, createRouter, RouterView } from "vue-router";
 import { appsSdkComponentCatalogEntrySchema } from "@ontomato/contracts/apps-sdk";
 import { expandPanelAuthoringMember } from "@ontomato/contracts/panel-authoring-expansion";
@@ -21,6 +22,7 @@ import {
   platformObjectTypes,
 } from "@ontomato/contracts/platform-object-types";
 import { platformTypeTableEntrySchema } from "@ontomato/contracts/platform-type-table";
+import { randomId } from "@ontomato/contracts/random-id";
 import { workbenchI18n } from "@ontomato/workbench-ui/i18n";
 import { components } from "../../../../../packages/apps-sdk/src/catalogue";
 import { useApplicationCatalog } from "../../../../../packages/platform-web/src/catalog";
@@ -874,13 +876,15 @@ describe("built-in model panels", () => {
 
   /*
    * The vector buttons are named by their owner's formal operation label in the reader's language; the page words only
-   * the resume variant the owner has no name for, and still says what each successful press started or requested.
+   * the resume variant the owner has no name for. A successful press is said once, in the owner's own message: a started
+   * rebuild as a success, a requested pause as information. A refusal or a cancelled confirmation says no success.
    */
   describe("vector rebuild buttons", () => {
     const owner = {
-      en: { rebuild: "Rebuild vectors", pause: "Pause rebuild" },
-      "zh-CN": { rebuild: "重建向量", pause: "暂停重建" },
+      en: { rebuild: "Rebuild vectors", pause: "Pause rebuild", started: "Vector rebuild started.", paused: "Vector rebuild pause requested." },
+      "zh-CN": { rebuild: "重建向量", pause: "暂停重建", started: "已开始重建向量。", paused: "已请求暂停重建。" },
     } as const;
+    type Locale = keyof typeof owner;
     const vectorAction = (handlerRef: string, label: string) => ({
       kind: "action", handlerRef, label, effect: "write", target: { source: "input", input: "target" },
       inputSchema: {}, resultSchema: {}, batch: false,
@@ -891,13 +895,25 @@ describe("built-in model panels", () => {
       running: { state: "RUNNING", alive: true, canRebuild: false, canResume: false, canPause: true },
       pausing: { state: "PAUSING", alive: true, canRebuild: false, canResume: false, canPause: false },
     } as const;
+    const domain = { objectType: MODEL_USAGE, primaryKey: "domain" };
+    /** The vector owner's success, carrying its own message in the reader's language. */
+    const succeeded = (message: string) => ({ kind: "success", data: {}, message, affected: { objects: [domain], objectTypes: [MODEL_USAGE] } });
 
-    afterEach(() => {
+    afterEach(async () => {
       workbenchI18n().global.locale.value = "en";
+      // A message still shown would absorb the next test's same words (Element Plus groups repeats).
+      ElMessage.closeAll();
+      await vi.waitFor(() => expect(document.querySelector(".el-message")).toBeNull());
     });
 
-    async function openVectorSection(locale: keyof typeof owner, status: keyof typeof statuses) {
+    async function openVectorSection(
+      locale: Locale,
+      status: keyof typeof statuses,
+      answer: (operationId: string) => unknown,
+      { confirm = false }: { confirm?: boolean } = {},
+    ) {
       const dispatched: string[] = [];
+      const prepared = new Map<string, { intentId: string; operationId: string; label: string; confirmation: unknown }>();
       await openBuiltPanel(usageUse, builtUsage, {
         read(request) {
           const slot = request.memberPath.at(-1)!.member;
@@ -916,10 +932,29 @@ describe("built-in model panels", () => {
           }
           return Response.json({ status: "empty" });
         },
-        intents: humanIntents((operationId) => {
-          dispatched.push(operationId);
-          return { kind: "success", data: {}, affected: { objects: [{ objectType: MODEL_USAGE, primaryKey: "domain" }], objectTypes: [MODEL_USAGE] } };
-        }, { source: "input", input: "target" }),
+        // Node's coordinator for the reader's writes: the rebuild's impact is confirmed where `confirm` asks.
+        intents(request) {
+          if (request.method === "POST" && request.path === "/api/panel-operations/intents") {
+            const { operationId } = request.body as { operationId: string };
+            const intent = {
+              intentId: randomId(), operationId, label: operationId,
+              confirmation: confirm
+                ? { kind: "impact", impact: { summary: "Start rebuilding all domain vectors now?", total: 1, objects: [] } }
+                : { kind: "none" },
+            };
+            prepared.set(intent.intentId, intent);
+            return Response.json(intent);
+          }
+          const read = /^\/api\/panel-operation-intents\/([^/?]+)$/.exec(request.path);
+          if (read && request.method === "GET") return Response.json(prepared.get(read[1]!));
+          const dispatch = /^\/api\/panel-operations\/intents\/([^/]+)\/dispatch$/.exec(request.path);
+          if (dispatch && request.method === "POST") {
+            const { intentId, operationId } = prepared.get(dispatch[1]!)!;
+            dispatched.push(operationId);
+            return Response.json({ kind: "dispatched", intentId, outcome: answer(operationId) });
+          }
+          return undefined;
+        },
       });
       workbenchI18n().global.locale.value = locale;
       const button = () => document.querySelector<HTMLButtonElement>(".mu-vector-actions button");
@@ -927,45 +962,109 @@ describe("built-in model panels", () => {
       return { button: () => button()!, dispatched };
     }
 
-    const toasts = () => [...document.querySelectorAll<HTMLElement>(".el-message")].map((toast) => toast.textContent?.trim());
+    /**
+     * Every message the page shows from now on. Element Plus folds a repeat of the same words into the shown message
+     * (a count badge), so a message said twice is seen as `repeated`.
+     */
+    function watchToasts() {
+      const added: HTMLElement[] = [];
+      const observer = new MutationObserver((records) => {
+        for (const record of records) for (const node of record.addedNodes)
+          if (node instanceof HTMLElement && node.matches(".el-message")) added.push(node);
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+      return {
+        stop: () => observer.disconnect(),
+        seen: () => added.map((toast) => ({
+          text: toast.querySelector(".el-message__content")?.textContent?.trim(),
+          tone: ["success", "info", "warning", "error"].find((tone) => toast.classList.contains(`el-message--${tone}`)),
+          repeated: Boolean(toast.querySelector(".el-message__badge")),
+        })),
+      };
+    }
 
-    it.each([
-      ["en", "Vector rebuild started."],
-      ["zh-CN", "已开始重建向量。"],
-    ] as const)("names the rebuild by the owner's label and says it started (%s)", async (locale, started) => {
-      const { button, dispatched } = await openVectorSection(locale, "pending");
+    it.each(["en", "zh-CN"] as const)("names the rebuild by its owner and says it started once, as a success (%s)", async (locale) => {
+      const { button, dispatched } = await openVectorSection(locale, "pending", () => succeeded(owner[locale].started));
       await vi.waitFor(() => expect(button().textContent?.trim()).toBe(owner[locale].rebuild));
+      const toasts = watchToasts();
       button().click();
-      await vi.waitFor(() => expect(toasts()).toContain(started));
+      await vi.waitFor(() => expect(toasts.seen()).toHaveLength(1));
+      await new Promise((settle) => setTimeout(settle, 50));
+      toasts.stop();
+      expect(toasts.seen()).toEqual([{ text: owner[locale].started, tone: "success", repeated: false }]);
       expect(dispatched).toEqual(["rebuildVectors.rebuildVectors"]);
     });
 
     it.each([
       ["en", "Resume rebuild"],
       ["zh-CN", "继续重建"],
-    ] as const)("keeps the page's own resume wording on the same rebuild operation (%s)", async (locale, resume) => {
-      const { button } = await openVectorSection(locale, "paused");
+    ] as const)("keeps the page's resume wording on the same rebuild operation and says it once (%s)", async (locale, resume) => {
+      const { button, dispatched } = await openVectorSection(locale, "paused", () => succeeded(owner[locale].started));
       await vi.waitFor(() => expect(button().textContent?.trim()).toBe(resume));
+      const toasts = watchToasts();
+      button().click();
+      await vi.waitFor(() => expect(toasts.seen()).toHaveLength(1));
+      await new Promise((settle) => setTimeout(settle, 50));
+      toasts.stop();
+      expect(toasts.seen()).toEqual([{ text: owner[locale].started, tone: "success", repeated: false }]);
+      expect(dispatched).toEqual(["rebuildVectors.rebuildVectors"]);
     });
 
-    it.each([
-      ["en", "Vector rebuild pause requested."],
-      ["zh-CN", "已请求暂停重建。"],
-    ] as const)("names the pause by the owner's label and says the pause was requested (%s)", async (locale, paused) => {
-      const { button, dispatched } = await openVectorSection(locale, "running");
+    it.each(["en", "zh-CN"] as const)("names the pause by its owner and says the request once, as information (%s)", async (locale) => {
+      const { button, dispatched } = await openVectorSection(locale, "running", () => succeeded(owner[locale].paused));
       await vi.waitFor(() => {
         expect(button().textContent?.trim()).toBe(owner[locale].pause);
         expect(button().disabled).toBe(false);
       });
+      const toasts = watchToasts();
       button().click();
-      await vi.waitFor(() => expect(toasts()).toContain(paused));
+      await vi.waitFor(() => expect(toasts.seen()).toHaveLength(1));
+      await new Promise((settle) => setTimeout(settle, 50));
+      toasts.stop();
+      expect(toasts.seen()).toEqual([{ text: owner[locale].paused, tone: "info", repeated: false }]);
       expect(dispatched).toEqual(["pauseVectorRebuild.pauseVectorRebuild"]);
     });
 
     it.each(["en", "zh-CN"] as const)("keeps the pause shown but disabled while a pause is already requested (%s)", async (locale) => {
-      const { button } = await openVectorSection(locale, "pausing");
+      const { button } = await openVectorSection(locale, "pausing", () => succeeded(owner[locale].paused));
       await vi.waitFor(() => expect(button().textContent?.trim()).toBe(owner[locale].pause));
       expect(button().disabled).toBe(true);
+    });
+
+    it.each([
+      ["pending", "refusal", "VECTOR_REBUILD_FAILED", "Vector rebuild is not needed"],
+      ["running", "refusal", "VECTOR_REBUILD_PAUSE_FAILED", "No vector rebuild is running"],
+      ["pending", "failure", "VECTOR_REBUILD_FAILED", "Unable to start vector rebuild"],
+      ["running", "failure", "VECTOR_REBUILD_PAUSE_FAILED", "Unable to pause vector rebuild"],
+    ] as const)("says no success when the owner answers a %s press with a %s, only its reason beside the button", async (status, kind, code, message) => {
+      const { button, dispatched } = await openVectorSection("en", status, () => ({ kind, code, message }));
+      await vi.waitFor(() => expect(button().disabled).toBe(false));
+      const toasts = watchToasts();
+      button().click();
+      await vi.waitFor(() => expect(document.querySelector(".mu-vector-actions [role='alert']")?.textContent?.trim()).toBe(message));
+      await new Promise((settle) => setTimeout(settle, 50));
+      toasts.stop();
+      expect(toasts.seen()).toEqual([]);
+      expect(dispatched).toHaveLength(1);
+    });
+
+    it("dispatches nothing and says nothing when the rebuild's confirmation is cancelled", async () => {
+      const { button, dispatched } = await openVectorSection("en", "pending", () => succeeded(owner.en.started), { confirm: true });
+      await vi.waitFor(() => expect(button().disabled).toBe(false));
+      const toasts = watchToasts();
+      button().click();
+      const cancel = await vi.waitFor(() => {
+        const found = [...document.querySelectorAll<HTMLButtonElement>(".el-message-box__btns button, .el-dialog button")]
+          .find((candidate) => candidate.textContent?.trim() === "Cancel");
+        if (!found) throw new Error("The rebuild's impact is not being confirmed");
+        return found;
+      });
+      cancel.click();
+      await new Promise((settle) => setTimeout(settle, 100));
+      toasts.stop();
+      expect(dispatched).toEqual([]);
+      expect(toasts.seen()).toEqual([]);
+      expect(document.querySelector(".mu-vector-actions [role='alert']")).toBeNull();
     });
   });
 

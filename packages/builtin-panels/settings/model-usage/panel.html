@@ -87,7 +87,6 @@
               v-else-if="canRebuild || canResume"
               slot="rebuildVectors"
               :values="canResume ? { label: t('vector.resume') } : undefined"
-              @done="onRebuildStarted"
             ></projection>
           </div>
         </div>

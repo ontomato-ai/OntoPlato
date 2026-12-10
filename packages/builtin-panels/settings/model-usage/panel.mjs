@@ -64,14 +64,11 @@ await mountPanel({
       notify({ kind: "success", text: t("defaults.saved") });
     }
 
-    function onRebuildStarted(outcome) {
-      if (outcome?.kind !== "success") return;
-      notify({ kind: "success", text: t("vector.started") });
-    }
-
+    // The pause's generic success message is off (`notifySuccess: false`): a requested pause is said once, in the
+    // owner's words, as information rather than a completed write.
     function onRebuildPaused(outcome) {
-      if (outcome?.kind !== "success") return;
-      notify({ kind: "info", text: t("vector.paused") });
+      if (outcome?.kind !== "success" || typeof outcome.message !== "string" || !outcome.message.trim()) return;
+      notify({ kind: "info", text: outcome.message });
     }
 
     return {
@@ -85,7 +82,6 @@ await mountPanel({
       canResume,
       canPause,
       onUsageSaved,
-      onRebuildStarted,
       onRebuildPaused,
     };
   },
