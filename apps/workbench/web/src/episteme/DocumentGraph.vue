@@ -157,9 +157,11 @@ defineExpose({ refresh: load });
 <style scoped>
 .document-graph { position: relative; display: flex; flex: 1; min-height: 0; min-width: 0; margin: var(--spacing-lg) var(--page-gutter) var(--page-content-gap); border: 1px solid var(--el-border-color); border-radius: var(--radius-md); overflow: hidden; container-type: inline-size; }
 .graph-explorer { width: 232px; flex: 0 0 232px; display: flex; flex-direction: column; min-height: 0; border-inline-end: 1px solid var(--el-border-color); }
-.explorer-filters { display: grid; gap: var(--spacing-sm); padding: var(--spacing-md); }
+.explorer-filters { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--spacing-sm); padding: var(--spacing-md); }
 .explorer-filters > * { min-width: 0; max-width: 100%; }
-.explorer-filters :deep(.page-tab) { padding-inline: 6px; }
+.explorer-filters .el-select { width: 100%; }
+.explorer-filters :deep(.page-tabs-bar) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; box-sizing: border-box; }
+.explorer-filters :deep(.page-tab) { min-width: 0; padding-inline: var(--spacing-xs); justify-content: center; }
 .explorer-caption { display: flex; justify-content: space-between; padding: var(--spacing-sm) var(--spacing-md); color: var(--el-text-color-secondary); font-size: var(--text-xs); border-block: 1px solid var(--el-border-color-lighter); }
 .document-list { overflow: auto; flex: 1; }
 .document-row { display: flex; align-items: center; gap: var(--spacing-sm); width: 100%; padding: var(--spacing-md); border: 0; background: transparent; color: var(--el-text-color-regular); text-align: start; cursor: pointer; }

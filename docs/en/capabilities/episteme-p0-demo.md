@@ -2,6 +2,12 @@
 
 Use this procedure to verify all 18 baseline P0 acceptance items for Ontology-enhanced knowledge base (16 numbered requirements plus Terms and the embedded Object knowledge block). Acceptance depends on observable results and traceable records, not on the existence of a page or a presenter declaring success.
 
+## Start in the inquiry workspace
+
+Episteme opens on a knowledge inquiry. Choose a knowledge space in the application column, then enter a complete business question. Numbered citations open the source passage or fact evidence in the working panel. Documents, Document graph, Knowledge search, Object knowledge, Terms and Knowledge governance remain available from the column. Expand or close the working panel as needed. Moving between panels preserves the current inquiry and unsent draft; changing knowledge space clears the inquiry to avoid mixing scopes.
+
+Question history loads existing readable records and can reopen an individual answer with its citations. Each question runs an independent retrieval; the visible sequence does not automatically supply cross-question context. Use the plus button beside the composer to upload documents, and **Document processing** at the bottom of the column to inspect background progress.
+
 ## Prerequisites and materials
 
 - The instance entry is `<ONTOMATO_URL>/#/episteme` (default local address `http://127.0.0.1:3000/#/episteme`), with the Ontology-enhanced knowledge base package installed. The presenter needs the relevant domain read/write permissions; permission counterexamples use a separate unprivileged test account.

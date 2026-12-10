@@ -4,18 +4,20 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch 
 import { useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { getToken, getApiKey, getUserInfo } from "@ontomato/platform-auth";
-import { AppMenu, PlatformPageHeader, PlatformTabs, confirmDanger, useUnsavedChanges, type PlatformPageAction } from "@ontomato/platform-shell";
+import { PlatformPageHeader, PlatformTabs, confirmDanger, useUnsavedChanges, type PlatformPageAction } from "@ontomato/platform-shell";
 import { randomId } from "@ontomato/contracts/random-id";
 import { readRuntimeConfig } from "@ontomato/platform-web";
 import { ElMessage, ElMessageBox } from "element-plus";
-import { Files, Search, Tags, Network, Share2, Upload, RefreshCw, Download, Pencil, Plus, X, FileText, ArrowUpRight, ListChecks, ChevronRight } from "lucide-vue-next";
+import { Search, Upload, RefreshCw, Download, Pencil, Plus, X, FileText, ArrowUpRight, ChevronRight, PanelLeft, Maximize2, Minimize2 } from "lucide-vue-next";
 import { ObjectKnowledge, ObjectBacklinks, KnowledgeEvidence } from "./knowledge";
 import type { BusinessDefinition } from "@ontomato/contracts/business-definitions";
-import type { KnowledgeCitation, KnowledgeBacklink } from "@ontomato/contracts/episteme";
+import { knowledgeAnswerSchema, type KnowledgeCitation, type KnowledgeBacklink } from "@ontomato/contracts/episteme";
 import DocumentLinks from "./DocumentLinks.vue";
 import DocumentReviewList from "./DocumentReviewList.vue";
 import DocumentGraph from "./DocumentGraph.vue";
-import KnowledgeAnswerPanel from "./KnowledgeAnswerPanel.vue";
+import KnowledgeConversation, { type InquiryTurn } from "./KnowledgeConversation.vue";
+import KnowledgeWorkspaceNav from "./KnowledgeWorkspaceNav.vue";
+import { useKnowledgeLabels } from "./knowledge-links";
 import GovernancePanel from "./GovernancePanel.vue";
 import StructuredTable from "./StructuredTable.vue";
 import CitationExcerpt from "./CitationExcerpt.vue";
@@ -26,27 +28,57 @@ import DocumentFields, { type DocumentFieldsValue } from "./DocumentFields.vue";
 import { useEpistemeText, type EpistemeTextKey } from "./text";
 
 type Row = Record<string, any>;
-type View = "documents" | "graph" | "search" | "terms" | "objects" | "governance";
+type View = "assistant" | "documents" | "graph" | "search" | "terms" | "objects" | "governance";
 const t = useEpistemeText(), { locale } = useI18n();
+const { text } = useKnowledgeLabels();
 const props = defineProps<{ address?: string; embedded?: boolean }>();
 const emit = defineEmits<{ context: [context: import("@ontomato/contracts/page-context").PageContext] }>();
 const api = readRuntimeConfig().apiBase, currentRoute = useRoute(), router = useRouter();
 const route = computed(() => props.address ? router.resolve(props.address) : currentRoute);
 const citationTab = ref("passages");
 const user = getUserInfo();
-const spaces = ref<Row[]>([]), space = ref(typeof route.value.query.spaceId === "string" ? route.value.query.spaceId : ""), documents = ref<Row[]>([]), terms = ref<Row[]>([]);
+const spaces = ref<(Row & { id: string; title: string })[]>([]), space = ref(typeof route.value.query.spaceId === "string" ? route.value.query.spaceId : ""), documents = ref<Row[]>([]), terms = ref<Row[]>([]);
 const selected = ref<Row | null>(null), version = ref(""), selectedPassage = ref("");
 const busy = ref(false), error = ref(""), ready = ref(false);
-const view = computed<View>(() => ["graph", "search", "terms", "objects", "governance"].includes(String(route.value.query.view)) ? route.value.query.view as View : "documents");
+const view = computed<View>(() => ["documents", "graph", "search", "terms", "objects", "governance"].includes(String(route.value.query.view)) ? route.value.query.view as View : "assistant");
 const graphRevision = ref(0);
 const isReader = computed(() => !!route.value.query.documentId && !!selected.value);
-const menu = computed(() => [{ key: "knowledge", items: [
-  { id: "documents", label: t("documents"), icon: Files }, { id: "graph", label: t("graph"), icon: Share2 }, { id: "search", label: t("search"), icon: Search },
-  { id: "terms", label: t("terms"), icon: Tags }, { id: "objects", label: t("objects"), icon: Network },
-  { id: "governance", label: t("governance"), icon: ListChecks },
-] }]);
-const pageTitle = computed(() => isReader.value ? selected.value!.document.title : t(view.value));
-const pageDescription = computed(() => isReader.value ? `${typeLabel(selected.value!.document.document_type)} · ${stateLabel(selected.value!.document.state)}` : t(({ documents: "description", graph: "graphDescription", search: "searchDescription", terms: "termsDescription", objects: "objectsDescription", governance: "governanceDescription" } as const)[view.value]));
+const navOpen = ref(false), paneExpanded = ref(false), inlineCitation = ref(false);
+const conversation = ref<InstanceType<typeof KnowledgeConversation>>();
+const inquiryHistory = ref<(Row & { id: string; question: string })[]>([]), historyError = ref(""), selectedInquiry = ref("");
+const spaceTitle = computed(() => spaces.value.find(item => item.id === space.value)?.title ?? t("space"));
+const panelVisible = computed(() => isReader.value || view.value !== "assistant" || inlineCitation.value && citationOpen.value);
+watch(panelVisible, visible => { if (!visible) paneExpanded.value = false; });
+const activeDocumentCount = computed(() => documents.value.filter(item => item.state === "active").length);
+let historyController: AbortController | undefined;
+async function loadInquiryHistory() {
+  historyController?.abort();
+  const controller = new AbortController(); historyController = controller;
+  if (!space.value) { inquiryHistory.value = []; return; }
+  historyError.value = "";
+  try {
+    const rows = await request(`/records/qa?space_id=${encodeURIComponent(space.value)}`, undefined, controller.signal);
+    if (!controller.signal.aborted) inquiryHistory.value = rows;
+  } catch { if (!controller.signal.aborted) historyError.value = text("问答记录暂时无法加载", "Question history could not be loaded"); }
+}
+function inquiryCompleted(turn: InquiryTurn) {
+  if (turn.answer?.recordId) inquiryHistory.value = [{ id: turn.id, question: turn.question, route: turn.answer.route, context_json: JSON.stringify(turn.answer) }, ...inquiryHistory.value.filter(row => row.id !== turn.id)];
+}
+async function selectInquiry(id: string) {
+  const row = inquiryHistory.value.find(item => item.id === id);
+  if (!row) return;
+  let context: Row = {};
+  try { context = typeof row.context_json === "string" ? JSON.parse(row.context_json) : row.context_json ?? {}; } catch { /* Older records may not have structured evidence. */ }
+  const result = knowledgeAnswerSchema.safeParse({ status: context.status, sentences: context.sentences, route: row.route, recordId: row.id });
+  if (!await navigate("assistant")) return;
+  selectedInquiry.value = id;
+  conversation.value?.showRecord({ id, question: row.question, ...(result.success ? { answer: result.data } : { error: text("此历史记录缺少完整的来源信息，请重新提问获取当前依据。", "This record has no complete source context. Ask again for current evidence.") }) });
+}
+async function newInquiry() { if (!await navigate("assistant")) return; selectedInquiry.value = ""; conversation.value?.reset(); }
+async function openConversationCitation(source: KnowledgeCitation) { inlineCitation.value = true; paneExpanded.value = false; await showAnswerCitation(source); }
+async function closeWorkspace() { if (await navigate("assistant")) { await nextTick(); conversation.value?.focus(); } }
+const pageTitle = computed(() => isReader.value ? selected.value!.document.title : view.value === "assistant" ? t("answerMode") : t(view.value));
+const pageDescription = computed(() => isReader.value ? `${typeLabel(selected.value!.document.document_type)} · ${stateLabel(selected.value!.document.state)}` : t(({ assistant: "answerEmpty", documents: "description", graph: "graphDescription", search: "searchDescription", terms: "termsDescription", objects: "objectsDescription", governance: "governanceDescription" } as const)[view.value]));
 const currentVersion = computed(() => selected.value?.versions.find((row: Row) => row.id === version.value));
 const versions = computed<Row[]>(() => [...(selected.value?.versions ?? [])].sort((a, b) => b.version_no - a.version_no));
 const visiblePassages = computed<(Row & { id: string; text: string })[]>(() => (selected.value?.passages ?? []).filter((row: Row) => row.version_id === version.value && row.parse_revision === currentVersion.value?.parse_revision).sort((a: Row, b: Row) => a.ordinal - b.ordinal));
@@ -85,7 +117,6 @@ const termQuery = ref("");
 const visibleTerms = computed(() => terms.value.filter(row => `${row.text} ${row.target_class} ${row.target_id}`.toLocaleLowerCase().includes(termQuery.value.toLocaleLowerCase())));
 const reviewedAnswers = ref<Row[]>([]);
 const query = ref(""), results = ref<Row[]>([]), searched = ref(false), advanced = ref(false);
-const searchMode = ref<"search" | "answer">("search");
 const answerCitation = shallowRef<KnowledgeCitation>(), citationOpen = ref(false), factLoading = ref(false), factError = ref("");
 const factData = ref<{ columns: { key: string; label?: string }[]; rows: Row[] }>();
 function showPassageCitation(documentId: string, passageId: string, title?: string, versionId?: string) {
@@ -274,8 +305,8 @@ async function refresh() {
   if (space.value) [documents.value, terms.value] = await Promise.all([request(`/documents?space_id=${encodeURIComponent(space.value)}`), request(`/terms?space_id=${encodeURIComponent(space.value)}`)]);
   else { documents.value = []; terms.value = []; }
 }
-async function changeSpace(id: string) { if (governancePanel.value && !await governancePanel.value.beforeLeave()) return; space.value = id; results.value = []; reviewedAnswers.value = []; searched.value = false; objectTarget.value = null; if (view.value === "graph") await router.replace({ query: { ...route.value.query, spaceId: id } }); await run(refresh); }
-async function navigate(id: string) { if ((dialog.value || linkReview.value) && !await discardDialog()) return; await router.push({ path: route.value.path, query: id === "documents" ? {} : { view: id, ...(id === "graph" && space.value ? { spaceId: space.value } : {}) } }); }
+async function changeSpace(id: string) { if (governancePanel.value && !await governancePanel.value.beforeLeave()) return; space.value = id; results.value = []; reviewedAnswers.value = []; searched.value = false; objectTarget.value = null; await router.replace({ query: { ...route.value.query, documentId: undefined, passageId: undefined, versionId: undefined, spaceId: id } }); selectedInquiry.value = ""; inquiryHistory.value = []; inlineCitation.value = false; citationOpen.value = false; await run(refresh); void loadInquiryHistory(); }
+async function navigate(id: string) { if ((dialog.value || linkReview.value) && !await discardDialog()) return false; if (governancePanel.value && !await governancePanel.value.beforeLeave()) return false; await router.push({ path: route.value.path, query: { ...(id === "assistant" ? {} : { view: id }), ...(space.value ? { spaceId: space.value } : {}) } }); inlineCitation.value = false; citationOpen.value = false; navOpen.value = false; return true; }
 function setSelected(data: Row) {
   selected.value = data;
   pending.value = [...data.mentions.map((row: Row) => ({ ...row, kind: "mention" })), ...data.assertions.map((row: Row) => ({ ...row, kind: "assertion" }))].filter(row => ["proposed", "needs_recheck", "evidence_lost", "conflict"].includes(row.state));
@@ -290,7 +321,7 @@ async function loadDocument(id: string, passage?: string, preferredVersion?: str
   diffFrom.value = ""; differences.value = []; compared.value = false; readerTab.value = "passages";
   await nextTick(); scrollToPassage();
 }
-async function openDocument(id: string, passage?: string) { await router.push({ path: route.value.path, query: { documentId: id, ...(passage ? { passageId: passage } : {}) } }); }
+async function openDocument(id: string, passage?: string) { await router.push({ path: route.value.path, query: { view: "documents", spaceId: space.value, documentId: id, ...(passage ? { passageId: passage } : {}) } }); }
 async function openGraphDocument(documentId: string, passageId?: string, versionId?: string) {
   await router.push({ path: route.value.path, query: { view: "graph", spaceId: space.value, documentId, ...(passageId ? { passageId } : {}), ...(versionId ? { versionId } : {}) } });
 }
@@ -389,7 +420,7 @@ watch([version, () => location.value.page, () => !props.embedded || citationTab.
   catch (reason) { if (generation === previewGeneration) sourceError.value = String(reason); }
   finally { if (generation === previewGeneration) sourceLoading.value = false; }
 });
-onBeforeUnmount(() => { stopped = true; if (taskTimer) clearTimeout(taskTimer); previewGeneration++; if (sourceUrl.value) URL.revokeObjectURL(sourceUrl.value); });
+onBeforeUnmount(() => { historyController?.abort(); stopped = true; if (taskTimer) clearTimeout(taskTimer); previewGeneration++; if (sourceUrl.value) URL.revokeObjectURL(sourceUrl.value); });
 function typeLabel(value: string) { if (!value) return "—"; return ["manual", "policy", "report", "contract", "other"].includes(value) ? t(value as EpistemeTextKey) : value; }
 function stateLabel(value: string) { return ["active", "draft", "offline", "superseded"].includes(value) ? t(value as EpistemeTextKey) : value; }
 function date(value: string) { if (!value) return "—"; const parsed = new Date(value); return Number.isNaN(parsed.getTime()) ? "—" : parsed.toLocaleDateString(locale.value); }
@@ -402,12 +433,10 @@ function heading(value: string) {
 function locationLabel(value: unknown) { const data = sourceLocation(value); return data.page ? `${t("page")} ${data.page}` : data.startLine ? `${t("lines")} ${data.startLine}–${data.endLine ?? data.startLine}` : t("sourceLocation"); }
 function clearDocumentFilters() { documentQuery.value = ""; documentState.value = ""; documentType.value = ""; onlyReview.value = false; }
 const actions = computed<PlatformPageAction[]>(() => isReader.value ? [
-  ...(ingestionTasks.value.length ? [{ id: "tasks", label: t("processingTasks"), icon: ListChecks, onClick: () => { taskPanelOpen.value = true; } }] : []),
   { id: "download", label: t("download"), icon: Download, disabled: busy.value, onClick: () => run(downloadSource) },
   { id: "edit", label: t("edit"), icon: Pencil, disabled: busy.value, onClick: openMetadata },
   { id: "publish", label: t("publish"), primary: true, disabled: busy.value || !canPublishCurrentVersion.value, onClick: () => run(() => lifecycle("publish")) },
 ] : [
-  ...(ingestionTasks.value.length ? [{ id: "tasks", label: activeTaskCount.value ? `${t("processingTasks")} · ${activeTaskCount.value}` : t("processingTasks"), icon: ListChecks, onClick: () => { taskPanelOpen.value = true; } }] : []),
   { id: "refresh", label: t("refresh"), icon: RefreshCw, iconOnly: true, disabled: busy.value, onClick: () => view.value === "governance" ? governancePanel.value?.refresh() : run(refresh) },
   ...(space.value && view.value === "documents" ? [{ id: "upload", label: t("upload"), icon: Upload, primary: true, onClick: () => openUpload() }] : []),
   ...(space.value && view.value === "terms" ? [{ id: "term", label: t("addTerm"), icon: Plus, primary: true, onClick: () => openTerm() }] : []),
@@ -416,7 +445,7 @@ const more = computed<PlatformPageAction[]>(() => isReader.value ? [
   { id: "version", label: t("newVersion"), onClick: () => openUpload(selected.value!.document.id) },
   { id: "offline", label: t("takeOffline"), danger: true, disabled: busy.value || selected.value!.document.state !== "active", onClick: () => run(() => lifecycle("offline")) },
 ] : [{ id: "sync-model", label: t("syncModel"), onClick: () => run(async () => { await request("/refresh-model", {}); ElMessage.success(t("modelSynced")); }) }]);
-onMounted(async () => { if (props.embedded) return; await run(async () => { await refresh(); if (typeof route.value.query.documentId === "string") await loadDocument(route.value.query.documentId, typeof route.value.query.passageId === "string" ? route.value.query.passageId : undefined, typeof route.value.query.versionId === "string" ? route.value.query.versionId : undefined); }); ready.value = true; await pollTasks(true); });
+onMounted(async () => { if (props.embedded) return; await run(async () => { await refresh(); if (typeof route.value.query.documentId === "string") await loadDocument(route.value.query.documentId, typeof route.value.query.passageId === "string" ? route.value.query.passageId : undefined, typeof route.value.query.versionId === "string" ? route.value.query.versionId : undefined); }); ready.value = true; void loadInquiryHistory(); await pollTasks(true); });
 
 // Citation navigation owns its load so a newer click cannot be dropped by an earlier request.
 watch(() => props.address, async (_, _previous, onCleanup) => {
@@ -451,13 +480,18 @@ watch(citationTab, async () => { await nextTick(); scrollToPassage(); });
 
 <template>
   <main class="episteme-frame" :class="{ 'citation-reader': embedded }"><div class="episteme">
-    <AppMenu v-if="!embedded" :title="t('app')" :groups="menu" :active-id="isReader && view !== 'graph' ? 'documents' : view" :aria-label="t('app')" @select="navigate" />
-    <section v-loading="busy && !dialog" class="workspace" :aria-label="pageTitle">
-      <PlatformPageHeader v-if="!embedded" :title="pageTitle" :description="pageDescription" :actions="actions" :more="more" :more-label="t('more')" :back-label="isReader ? (view === 'graph' ? t('backToGraph') : t('back')) : undefined" @back="navigate(view === 'graph' ? 'graph' : 'documents')" />
+    <button v-if="!embedded && navOpen" class="knowledge-nav-scrim" :aria-label="text('收起导航', 'Close navigation')" @click="navOpen = false" />
+    <KnowledgeWorkspaceNav v-if="!embedded" :class="{ 'nav-open': navOpen }" :spaces="spaces" :space-id="space" :active="inlineCitation ? '' : isReader && view !== 'graph' ? 'documents' : view" :history="inquiryHistory" :history-error="historyError" :selected-record="selectedInquiry" :busy="busy" :task-count="activeTaskCount" @tasks="taskPanelOpen = true" @new="newInquiry" @navigate="navigate" @space="changeSpace" @history="selectInquiry" @retry="loadInquiryHistory" @close="navOpen = false" />
+    <div class="knowledge-stage" :class="{ 'has-workspace': !embedded && panelVisible, 'workspace-expanded': paneExpanded, 'is-embedded': embedded }">
+    <button v-if="!embedded" class="knowledge-nav-toggle" :aria-label="text('展开导航', 'Open navigation')" @click="navOpen = !navOpen"><PanelLeft :size="18" /></button>
+    <el-alert v-if="!embedded && error && !panelVisible && space" class="knowledge-home-error" :title="error" type="error" show-icon @close="error = ''" />
+    <KnowledgeConversation v-if="!embedded && space" ref="conversation" :space-id="space" :space-title="spaceTitle" :document-count="activeDocumentCount" :request="request" @navigate="navigate" @upload="openUpload()" @cite="openConversationCitation" @completed="inquiryCompleted" @selected="selectedInquiry = $event" />
+    <section v-show="embedded || !space || panelVisible && !inlineCitation" v-loading="busy && !dialog" class="workspace" :aria-label="pageTitle">
+      <div v-if="!embedded && panelVisible" class="knowledge-workspace-heading"><PlatformPageHeader :title="pageTitle" :description="pageDescription" :actions="actions" :more="more" :more-label="t('more')" :back-label="isReader ? (view === 'graph' ? t('backToGraph') : t('back')) : undefined" @back="navigate(view === 'graph' ? 'graph' : 'documents')" /><div class="workspace-window-controls"><button :title="text(paneExpanded ? '恢复并排' : '展开工作区', paneExpanded ? 'Restore split view' : 'Expand workspace')" :aria-label="text(paneExpanded ? '恢复并排' : '展开工作区', paneExpanded ? 'Restore split view' : 'Expand workspace')" @click="paneExpanded = !paneExpanded"><Minimize2 v-if="paneExpanded" :size="16" /><Maximize2 v-else :size="16" /></button><button :title="text('返回问答', 'Return to inquiry')" :aria-label="text('返回问答', 'Return to inquiry')" @click="closeWorkspace"><X :size="17" /></button></div></div>
       <div v-if="error" class="error-banner platform-page-gutter"><el-alert :title="error" type="error" show-icon @close="error = ''" /></div>
       <KnowledgeEmptyState v-if="!embedded && !space && ready && !error" :description="t('setup')" :hint="t('setupHint')"><el-button type="primary" @click="run(install)">{{ t('install') }}</el-button></KnowledgeEmptyState>
       <template v-else-if="space">
-        <div v-if="!embedded && !isReader" class="space-bar platform-page-gutter"><label for="knowledge-space">{{ t('space') }}</label><el-select id="knowledge-space" :model-value="space" :aria-label="t('space')" @change="changeSpace"><el-option v-for="item in spaces" :key="item.id" :value="item.id" :label="item.title === '知识空间 / Knowledge space' ? t('space') : item.title" /></el-select></div>
+
 
         <section v-if="!embedded && !isReader && view === 'documents'" class="page-body platform-page-gutter">
           <el-alert v-if="dueReviews.length" :title="`${t('reviewReminder')} · ${dueReviews.length}`" type="warning" show-icon :closable="false" />
@@ -475,9 +509,6 @@ watch(citationTab, async () => { await nextTick(); scrollToPassage(); });
         </section>
         <DocumentGraph v-else-if="!embedded && !isReader && view === 'graph'" :space-id="space" :revision="graphRevision" :request="request" @open="openGraphDocument" />
         <section v-else-if="!embedded && !isReader && view === 'search'" class="page-body platform-page-gutter">
-          <PlatformTabs :active-id="searchMode" :label="t('searchView')" variant="segmented" :tabs="[{ id: 'search', label: t('search') }, { id: 'answer', label: t('answerMode') }]" @select="searchMode = $event as 'search' | 'answer'" />
-          <KnowledgeAnswerPanel v-if="searchMode === 'answer'" :space-id="space" :request="request" @cite="showAnswerCitation" />
-          <template v-else>
           <form class="search-form" @submit.prevent="run(search)"><div class="search-line"><el-input v-model="query" clearable :placeholder="t('searchPlaceholder')" :aria-label="t('searchPlaceholder')"><template #prefix><Search :size="16" /></template></el-input><el-button type="primary" native-type="submit" :disabled="!query.trim() || !validDefinitionParameters">{{ t('search') }}</el-button><el-button :aria-expanded="advanced" @click="advanced = !advanced">{{ t('filters') }}</el-button></div>
             <el-form v-if="advanced" label-position="top" class="search-filters"><el-form-item :label="t('versionScope')"><el-select v-model="searchVersionScope"><el-option v-for="scope in ['current', 'history', 'all']" :key="scope" :value="scope" :label="t(({current: 'currentVersions', history: 'historicalVersions', all: 'allVersions'} as const)[scope as 'current'])" /></el-select></el-form-item><el-form-item :label="t('state')"><el-select v-model="searchState"><el-option v-for="state in ['active', 'draft', 'offline']" :key="state" :value="state" :label="stateLabel(state)" /></el-select></el-form-item><el-form-item :label="t('type')"><el-input v-model="searchDocumentType" clearable /></el-form-item><ObjectPicker v-model:class-name="searchType" v-model:object-id="searchObjectId" :required="false" @error="error = $event" /><el-form-item v-if="searchType" :label="t('predicate')"><el-select v-model="searchPredicate" clearable filterable :placeholder="t('optional')"><el-option v-for="item in searchPredicates" :key="item.name" :value="item.name" :label="item.label || item.name" /></el-select></el-form-item><el-form-item v-if="searchType && searchObjectId"><el-checkbox v-model="searchNeighborhood">{{ t('neighborSearch') }}</el-checkbox></el-form-item><el-form-item :label="t('definition')">
               <el-select v-model="definition" filterable clearable :loading="definitionsLoading" :placeholder="t('chooseDefinition')">
@@ -498,7 +529,6 @@ watch(citationTab, async () => { await nextTick(); scrollToPassage(); });
               <p class="reading-text">{{ answer.answer }}</p>
               <el-button v-for="citation in reviewedCitations(answer)" :key="citation.id" text type="primary" @click="showAnswerCitation(citation)">{{ citation.title }}</el-button>
             </article><p v-if="results.length" class="result-count">{{ results.length }} {{ t('results') }}</p><article v-for="result in results" :key="result.id" class="search-result"><button class="text-link result-title" @click="showPassageCitation(result.document_id, result.id, documents.find(row => row.id === result.document_id)?.title, result.version_id)"><FileText :size="16" />{{ documents.find(row => row.id === result.document_id)?.title || t('sourceDocument') }}<ArrowUpRight :size="14" /></button><el-tag v-if="result.historical" type="warning" effect="light" size="small">{{ t('historicalVersions') }} · {{ t('version') }} {{ result.version_no }}</el-tag><p class="reading-text">{{ result.text }}</p><div class="source-caption">{{ heading(result.heading_path) }}<span>{{ locationLabel(result.location) }}</span></div><div class="result-feedback"><el-button text size="small" :disabled="busy" @click="feedbackResult(result, true)">{{ t('helpful') }}</el-button><el-button text size="small" :disabled="busy" @click="feedbackResult(result, false)">{{ t('sendFeedback') }}</el-button></div></article></template></div>
-          </template>
         </section>
         <section v-else-if="isReader" class="reader">
           <div v-if="embedded" class="citation-toolbar platform-page-gutter">
@@ -520,9 +550,15 @@ watch(citationTab, async () => { await nextTick(); scrollToPassage(); });
         </section>
         <section v-else-if="!embedded && view === 'governance'" class="page-body platform-page-gutter"><GovernancePanel ref="governancePanel" :space-id="space" :request="request" @open="(id, passage) => passage ? showPassageCitation(id, passage) : openDocument(id)" @cite="showAnswerCitation" /></section>
         <section v-else-if="!embedded && view === 'terms'" class="page-body platform-page-gutter"><div class="filter-bar"><el-input v-model="termQuery" class="query-input" clearable :placeholder="t('filterTerms')" :aria-label="t('filterTerms')"><template #prefix><Search :size="15" /></template></el-input><span class="catalog-count">{{ visibleTerms.length }} {{ t('records') }}</span></div><div class="episteme-table-surface clickable-rows"><el-table :data="visibleTerms" height="100%" @row-click="openTerm"><el-table-column :label="t('term')" min-width="180"><template #default="{ row }"><button class="text-link" @click.stop="openTerm(row)">{{ row.text }}</button></template></el-table-column><el-table-column :label="t('termKind')" min-width="110"><template #default="{ row }">{{ t(row.target_kind === 'type' ? 'objectType' : row.target_kind === 'property' ? 'attribute' : 'object') }}</template></el-table-column><el-table-column prop="target_class" :label="t('className')" min-width="150" /><el-table-column prop="target_id" :label="t('termTarget')" min-width="160" show-overflow-tooltip /><el-table-column prop="language" :label="t('language')" min-width="90" /><template #empty><KnowledgeEmptyState :description="termQuery ? t('noMatches') : t('emptyTerms')" :hint="termQuery ? t('emptyResultHint') : t('emptyTermsHint')"><el-button v-if="termQuery" @click="termQuery = ''">{{ t('clearFilters') }}</el-button><el-button v-else type="primary" @click="openTerm()">{{ t('addTerm') }}</el-button></KnowledgeEmptyState></template></el-table></div></section>
-        <section v-else-if="!embedded" class="page-body platform-page-gutter"><el-form label-position="top" class="object-form" @submit.prevent="objectTarget = selectedObject"><ObjectPicker v-model:class-name="objectClass" v-model:object-id="objectId" @error="error = $event" /><el-button type="primary" native-type="submit" :disabled="!selectedObject">{{ t('lookup') }}</el-button></el-form><div class="scroll-content"><ObjectKnowledge v-if="objectTarget" hide-passages show-facts :space-id="space" :class-name="objectTarget.className" :object-id="objectTarget.objectId" @open="value => showPassageCitation(value.documentId, value.passageId, undefined, value.versionId)" /><ObjectBacklinks v-if="objectTarget" ref="backlinksPanel" editable :space-id="space" :class-name="objectTarget.className" :object-id="objectTarget.objectId" @open="value => showPassageCitation(value.documentId, value.passageId, undefined, value.versionId)" @review="openLinkReview" @alias="addLinkAlias" /><KnowledgeEmptyState v-else :description="t('chooseObject')" :hint="t('chooseObjectHint')"></KnowledgeEmptyState></div></section>
+        <section v-else-if="!embedded && view === 'objects'" class="page-body platform-page-gutter"><el-form label-position="top" class="object-form" @submit.prevent="objectTarget = selectedObject"><ObjectPicker v-model:class-name="objectClass" v-model:object-id="objectId" @error="error = $event" /><el-button type="primary" native-type="submit" :disabled="!selectedObject">{{ t('lookup') }}</el-button></el-form><div class="scroll-content"><ObjectKnowledge v-if="objectTarget" hide-passages show-facts :space-id="space" :class-name="objectTarget.className" :object-id="objectTarget.objectId" @open="value => showPassageCitation(value.documentId, value.passageId, undefined, value.versionId)" /><ObjectBacklinks v-if="objectTarget" ref="backlinksPanel" editable :space-id="space" :class-name="objectTarget.className" :object-id="objectTarget.objectId" @open="value => showPassageCitation(value.documentId, value.passageId, undefined, value.versionId)" @review="openLinkReview" @alias="addLinkAlias" /><KnowledgeEmptyState v-else :description="t('chooseObject')" :hint="t('chooseObjectHint')"></KnowledgeEmptyState></div></section>
       </template>
     </section>
+    <section v-if="!embedded && inlineCitation && citationOpen" class="workspace knowledge-evidence-workspace" :aria-label="t('evidenceDetail')">
+      <div class="knowledge-evidence-heading"><span>{{ t('evidenceDetail') }}</span><div class="workspace-window-controls"><button :aria-label="text(paneExpanded ? '恢复并排' : '展开工作区', paneExpanded ? 'Restore split view' : 'Expand workspace')" @click="paneExpanded = !paneExpanded"><Minimize2 v-if="paneExpanded" :size="16" /><Maximize2 v-else :size="16" /></button><button :aria-label="text('返回问答', 'Return to inquiry')" @click="inlineCitation = false; citationOpen = false"><X :size="17" /></button></div></div>
+      <EpistemePage v-if="answerCitation?.kind === 'passage'" :address="answerCitation.href.replace(/^#/, '')" embedded />
+      <div v-else v-loading="factLoading" class="knowledge-fact-preview"><el-alert v-if="factError" :title="factError" type="error" show-icon /><el-table v-if="factData" :data="factData.rows" max-height="70vh"><el-table-column v-for="column in factData.columns" :key="column.key" :prop="column.key" :label="column.label || column.key" min-width="140" /></el-table></div>
+    </section>
+    </div>
     <el-drawer v-if="!embedded" v-model="taskPanelOpen" :title="t('processingTasks')" size="min(440px, 100vw)" class="episteme-tasks" append-to-body>
       <p class="task-intro">{{ t('processingHint') }}</p>
       <div class="task-list">
@@ -535,7 +571,7 @@ watch(citationTab, async () => { await nextTick(); scrollToPassage(); });
         </article>
       </div>
     </el-drawer>
-    <el-drawer v-if="!embedded" v-model="citationOpen" class="episteme-overlay" :title="t('evidenceDetail')" size="min(860px, 100vw)" destroy-on-close @closed="answerCitation = undefined">
+    <el-drawer v-if="!embedded && !inlineCitation" v-model="citationOpen" class="episteme-overlay" :title="t('evidenceDetail')" size="min(860px, 100vw)" destroy-on-close @closed="answerCitation = undefined">
       <EpistemePage v-if="answerCitation?.kind === 'passage'" :address="answerCitation.href.replace(/^#/, '')" embedded />
       <div v-else v-loading="factLoading">
         <el-alert v-if="factError" :title="factError" type="error" show-icon />
@@ -566,7 +602,34 @@ watch(citationTab, async () => { await nextTick(); scrollToPassage(); });
 </template>
 
 <style scoped>
-.episteme-frame { height: 100%; min-height: 0; container-type: inline-size; overflow: hidden; }
+.knowledge-home-error { position: absolute; inset: 58px var(--spacing-xl) auto; z-index: 3; width: auto; }
+.knowledge-stage { display: flex; flex: 1; min-width: 0; min-height: 0; position: relative; background: var(--el-bg-color); }
+.knowledge-stage > .knowledge-conversation { container-type: inline-size; }
+.knowledge-stage.has-workspace > .knowledge-conversation { flex: 1 1 36%; }
+.knowledge-stage.has-workspace > .workspace { flex: 1 1 64%; border-inline-start: 1px solid var(--el-border-color-lighter); }
+.knowledge-stage.workspace-expanded > .knowledge-conversation { display: none; }
+.knowledge-stage.is-embedded { display: contents; }
+.knowledge-workspace-heading { display: flex; flex-shrink: 0; align-items: center; border-bottom: 1px solid var(--el-border-color-lighter); min-width: 0; }
+.knowledge-workspace-heading :deep(.platform-page-header) { flex: 1; min-width: 0; border-bottom: 0; }
+.knowledge-workspace-heading :deep(.page-description) { display: none; }
+.workspace-window-controls { display: flex; align-items: center; gap: var(--spacing-xs); padding-inline: var(--spacing-sm); flex-shrink: 0; }
+.workspace-window-controls > button, .knowledge-nav-toggle { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 0; border-radius: var(--radius-sm); color: var(--el-text-color-secondary); background: transparent; cursor: pointer; }
+.workspace-window-controls > button:hover, .knowledge-nav-toggle:hover { background: var(--el-fill-color-light); color: var(--el-text-color-primary); }
+.workspace-window-controls > button:focus-visible, .knowledge-nav-toggle:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: -2px; }
+.knowledge-evidence-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--spacing-md); padding: var(--spacing-md) var(--spacing-lg); border-bottom: 1px solid var(--el-border-color-lighter); font-size: var(--text-sm); min-height: 32px; }
+.knowledge-evidence-workspace > .episteme-frame { flex: 1; }
+.knowledge-fact-preview { padding: var(--spacing-lg); overflow: auto; }
+.knowledge-nav-toggle, .knowledge-nav-scrim { display: none; }
+@container (max-width: 1140px) { .knowledge-stage.has-workspace > .knowledge-conversation { display: none; } .knowledge-stage.has-workspace > .workspace { border-inline-start: 0; } }
+@container (max-width: 760px) {
+  .episteme > .knowledge-nav { display: none; }
+  .episteme > .knowledge-nav.nav-open { display: flex; position: absolute; inset: 0 auto 0 0; z-index: 22; width: min(280px, 85%); box-shadow: var(--el-box-shadow); }
+  .knowledge-nav-scrim { display: block; position: absolute; inset: 0; z-index: 21; border: 0; background: var(--el-overlay-color-lighter); }
+  .knowledge-nav-toggle { display: flex; position: absolute; inset: 14px auto auto 8px; z-index: 2; }
+  .knowledge-stage :deep(.conversation-heading) { padding-inline-start: 44px; }
+  .knowledge-workspace-heading { padding-inline-start: 32px; }
+}
+.episteme-frame { position: relative; height: 100%; min-height: 0; container-type: inline-size; overflow: hidden; }
 .episteme { display: flex; height: 100%; min-height: 0; overflow: hidden; color: var(--el-text-color-primary); background: transparent; }
 .passage-image { display: block; max-width: 100%; max-height: 320px; object-fit: contain; margin-block: var(--spacing-sm); }
 .citation-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--spacing-sm); padding-block: var(--spacing-md); border-bottom: 1px solid var(--el-border-color); }
@@ -581,7 +644,7 @@ watch(citationTab, async () => { await nextTick(); scrollToPassage(); });
 .citation-reader .pane-heading { display: none; }
 .citation-reader .original-scroll { background: var(--el-bg-color); padding: var(--spacing-lg) var(--page-gutter); }
 .citation-reader .text-document { padding: 0; border: 0; }
-.workspace { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
+.workspace { container-type: inline-size; display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
 .task-intro { margin: 0 0 var(--spacing-lg); color: var(--el-text-color-secondary); font-size: var(--text-sm); line-height: var(--leading-base); }
 .task-list { display: flex; flex-direction: column; }
 .task-item { display: flex; flex-direction: column; gap: var(--spacing-sm); padding-block: var(--spacing-lg); border-bottom: 1px solid var(--el-border-color-lighter); }
@@ -594,9 +657,6 @@ watch(citationTab, async () => { await nextTick(); scrollToPassage(); });
 .task-error { margin: 0; color: var(--el-color-danger-text, var(--el-color-danger)); font-size: var(--text-sm); overflow-wrap: anywhere; }
 :global(.episteme-tasks) { max-width: 100vw; }
 :global(.episteme-tasks .el-drawer__body) { overflow-y: auto; }
-.space-bar { display: flex; align-items: center; gap: var(--manager-control-gap, var(--spacing-sm)); padding-block: var(--manager-content-gap, var(--spacing-lg)) 0; flex-shrink: 0; font-size: var(--text-sm); }
-.space-bar label { color: var(--el-text-color-secondary); }
-.space-bar .el-select { width: 260px; max-width: 100%; }
 .page-body { display: flex; flex: 1; flex-direction: column; gap: var(--manager-content-gap, var(--spacing-lg)); min-height: 0; padding-block: var(--manager-content-gap, var(--spacing-lg)) var(--page-content-gap); }
 .error-banner { padding-top: 12px; }
 .filter-bar { display: flex; align-items: center; gap: var(--manager-control-gap, var(--spacing-sm)); flex-wrap: wrap; flex-shrink: 0; min-height: var(--control-height-lg); }
@@ -616,7 +676,7 @@ watch(citationTab, async () => { await nextTick(); scrollToPassage(); });
 .search-line { display: flex; gap: var(--spacing-sm); }
 .search-line > .el-button + .el-button { margin-left: 0; }
 .search-line > .el-input { max-width: 720px; }
-.search-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--manager-module-gap, var(--spacing-lg)); padding: var(--manager-module-padding, var(--spacing-lg)); margin-top: var(--manager-content-gap, var(--spacing-lg)); max-height: 36vh; overflow: auto; border: 1px solid var(--el-border-color); border-radius: var(--radius-md); }
+.search-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: var(--manager-module-gap, var(--spacing-lg)); padding: var(--manager-module-padding, var(--spacing-lg)); margin-top: var(--manager-content-gap, var(--spacing-lg)); max-height: 36vh; overflow: auto; border: 1px solid var(--el-border-color); border-radius: var(--radius-md); }
 .search-filters :deep(.el-form-item) { margin: 0; }
 .search-filters :deep(.el-date-editor), .search-filters .el-select { width: 100%; }
 .scroll-content { flex: 1; min-height: 0; overflow: auto; }
@@ -685,6 +745,7 @@ watch(citationTab, async () => { await nextTick(); scrollToPassage(); });
 :global(.episteme-dialog .el-dialog__body) { max-height: min(68vh, calc(100dvh - 180px)); overflow-y: auto; }
 :global(.episteme-dialog .el-select) { width: 100%; }
 @container (max-width: 820px) { .reader-columns { grid-template-columns: minmax(0, 1fr); overflow: auto; } .original-pane { min-height: 360px; max-height: 55vh; border-right: 0; border-bottom: 1px solid var(--el-border-color); } .evidence-pane { min-height: 360px; } }
-@container (max-width: 600px) { .episteme { flex-direction: column; } .workspace { width: 100%; } .space-bar { flex-wrap: wrap; } .query-input { max-width: none; width: 100%; } .filter-bar .el-select { flex: 1; width: 120px; } .filter-bar .el-checkbox { flex-basis: 100%; } .search-line { flex-wrap: wrap; } .search-line > .el-input { flex-basis: 100%; } }
-@media (max-width: 600px) { .object-form :deep(.el-form-item) { max-width: none; flex-basis: 100%; min-width: 0; } .episteme { flex-direction: column; } .form-grid { grid-template-columns: 1fr; gap: 0; } }
+@container (max-width: 600px) { .citation-reader .episteme { flex-direction: column; } .workspace { width: 100%; } .query-input { max-width: none; width: 100%; } .filter-bar .el-select { flex: 1; width: 120px; } .filter-bar .el-checkbox { flex-basis: 100%; } .search-line { flex-wrap: wrap; } .search-line > .el-input { flex-basis: 100%; } }
+@container (max-width: 600px) { .object-form :deep(.el-form-item) { max-width: none; flex-basis: 100%; min-width: 0; } .object-form > .el-button { width: 100%; } }
+@media (max-width: 600px) { .form-grid { grid-template-columns: 1fr; gap: var(--spacing-md); } }
 </style>
