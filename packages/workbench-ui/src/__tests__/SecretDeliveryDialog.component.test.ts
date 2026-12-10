@@ -7,6 +7,9 @@ import { workbenchI18n } from "../i18n";
 
 enableAutoUnmount(afterEach);
 
+// Every close goes through the dialog's own close button.
+const closeButton = () => document.body.querySelector<HTMLButtonElement>(".sdk-secret-delivery-dialog .el-dialog__headerbtn")!;
+
 describe("SecretDeliveryDialog", () => {
   let clickCount = 0;
   let createUrlCount = 0;
@@ -65,10 +68,7 @@ describe("SecretDeliveryDialog", () => {
     expect(createUrlCount).toBe(1);
     expect(revokedUrls).toEqual(["blob:secret-file"]);
 
-    const closeBtn = Array.from(document.body.querySelectorAll("button"))
-      .find(btn => btn.textContent?.trim() === "Close");
-    expect(closeBtn).toBeDefined();
-    closeBtn!.click();
+    closeButton().click();
     await flushPromises();
     expect(confirmSpy).not.toHaveBeenCalled();
     expect(wrapper.emitted("close")).toHaveLength(1);
@@ -96,17 +96,14 @@ describe("SecretDeliveryDialog", () => {
 
     expect(clickCount).toBe(0);
 
-    const closeBtn = () => Array.from(document.body.querySelectorAll("button"))
-      .find(btn => btn.textContent?.trim() === "Close")!;
-
     // First attempt: user cancels confirmation -> stays open.
-    closeBtn().click();
+    closeButton().click();
     await flushPromises();
     expect(confirmSpy).toHaveBeenCalledTimes(1);
     expect(wrapper.emitted("close")).toBeUndefined();
 
     // Second attempt: user confirms closing anyway -> emits close.
-    closeBtn().click();
+    closeButton().click();
     await flushPromises();
     expect(confirmSpy).toHaveBeenCalledTimes(2);
     expect(wrapper.emitted("close")).toHaveLength(1);
@@ -136,9 +133,7 @@ describe("SecretDeliveryDialog", () => {
     await flushPromises();
     expect(clickCount).toBe(1);
 
-    const closeBtn = Array.from(document.body.querySelectorAll("button"))
-      .find(btn => btn.textContent?.trim() === "Close")!;
-    closeBtn.click();
+    closeButton().click();
     await flushPromises();
     expect(confirmSpy).not.toHaveBeenCalled();
     expect(wrapper.emitted("close")).toHaveLength(1);

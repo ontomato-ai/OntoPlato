@@ -276,7 +276,6 @@ export default {
     "secretDeliveryCopied": "已複製",
     "secretDeliveryDownload": "下載 {filename}",
     "secretDeliveryDownloaded": "已下載",
-    "secretDeliveryClose": "關閉",
     "secretDeliveryConfirmCloseTitle": "尚未下載秘密檔案",
     "secretDeliveryConfirmCloseMessage": "您尚未下載產生的秘密檔案。關閉後將無法再次取得。確定仍要關閉嗎？",
     "secretDeliveryConfirmCloseAction": "仍要關閉",
