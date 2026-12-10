@@ -1,7 +1,8 @@
 import { getLocale, resolveLocale } from "../../i18n";
-import type { PanelOperationHost, PanelRecordTarget } from "./server-operations";
+import type { PanelOperationAvailability, PanelOperationHost, PanelRecordTarget } from "./server-operations";
 import type { RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
 import type { PanelOperationDeclaration } from "@ontomato/contracts/panel-operations";
+import type { z } from "zod";
 
 /** Select an identity (or identities) from the target, submitted input or owner receipt. */
 export interface AffectedIdentity {
@@ -23,8 +24,10 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
   fixedForm?: { primaryKey: string; read: string };
   resultSchema: RuntimeJsonObject;
   create?: boolean;
+  /** A form save that a projection binds by operation ID. */
+  formBinding?: "operation";
   permission: string | readonly string[];
-  availability?: { kind: "refusal" | "refusals" | "decision"; read: string };
+  availability?: { kind: "refusal" | "refusals" | "decision"; read: string } | { kind: "owner"; plan: string };
   record?: { path: string; failureCode: string; failureKey: string };
   doneKey?: string;
   fields?: Record<string, { titleKey: string; descriptionKey?: string; format?: string }>;
@@ -80,12 +83,15 @@ type RecordCall = (host: PanelOperationHost, target: PanelRecordTarget, input: R
 export interface OwnerOperationCalls {
   writes: Record<string, RecordCall>;
   labels: Record<string, (host: PanelOperationHost, target: PanelRecordTarget) => Promise<string>>;
+  availability?: Record<string, PanelOperationAvailability>;
 }
 
 export interface OperationOwner {
   operations: readonly DeclaredOperation[];
   text: OperationText;
   calls?: OwnerOperationCalls;
+  /** Native input schemas by operation ID when the owner already validates the boundary in Zod. */
+  inputSchemas?: Readonly<Record<string, z.ZodType<RuntimeJsonObject>>>;
 }
 
 export type BoundOperation = DeclaredOperation & Pick<OperationOwner, "text" | "calls">;
