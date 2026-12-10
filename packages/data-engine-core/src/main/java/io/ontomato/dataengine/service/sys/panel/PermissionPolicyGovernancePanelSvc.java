@@ -31,9 +31,6 @@ import io.ontomato.dataengine.dao.sys.SysRole;
 import io.ontomato.dataengine.dao.sys.SysRoleDao;
 import io.ontomato.dataengine.dao.sys.SysRolePostRlt;
 import io.ontomato.dataengine.dao.sys.SysRolePostRltDao;
-import io.ontomato.dataengine.dao.sys.CSysRoleUserRlt;
-import io.ontomato.dataengine.dao.sys.SysRoleUserRlt;
-import io.ontomato.dataengine.dao.sys.SysRoleUserRltDao;
 import io.ontomato.dataengine.dao.sys.WorkflowStepGrantDao;
 import io.ontomato.dataengine.service.PanelFormFields;
 import io.ontomato.dataengine.service.sys.impl.MemberPermissionPolicyDirectory;
@@ -101,7 +98,6 @@ public class PermissionPolicyGovernancePanelSvc {
     private final SysPostDao postDao;
     private final SysRoleDao roleDao;
     private final SysRolePostRltDao rolePostDao;
-    private final SysRoleUserRltDao roleUserDao;
     private final SysDataPermissionDao dataPermissionDao;
     private final WorkflowStepGrantDao workflowStepGrantDao;
     private final ActionDao actionDao;
@@ -365,13 +361,7 @@ public class PermissionPolicyGovernancePanelSvc {
 
     private int countAffectedUsers(String domainId, Set<String> roleIds) {
         if (roleIds.isEmpty()) return 0;
-        if (objectPermissionService != null) {
-            return objectPermissionService.countPolicyAffectedUsers(domainId, roleIds);
-        }
-        return roleUserDao.queryList(CSysRoleUserRlt.builder().roleIds(roleIds).build()).stream()
-                .map(SysRoleUserRlt::getUserId)
-                .collect(Collectors.toSet())
-                .size();
+        return objectPermissionService.countPolicyAffectedUsers(domainId, roleIds);
     }
 
     public JSONObject objectGrantCandidates(
@@ -405,6 +395,7 @@ public class PermissionPolicyGovernancePanelSvc {
         Map<Verb, String> restrictions = authorizationPolicies.objectGrantRestrictions(ctx, policyId);
         JSONArray candidates = objectForm.objectGrantCandidates(
                 ctx, fieldName, savedGrants, restrictions, draft, workbenchCatalog, copy);
+        boolean allKinds = fieldName == null || fieldName.isBlank() || "all".equals(fieldName);
         String needle = keyword == null ? "" : keyword.trim().toLowerCase(Locale.ROOT);
         JSONArray options = new JSONArray();
         for (int i = 0; i < candidates.size(); i++) {
@@ -412,22 +403,18 @@ public class PermissionPolicyGovernancePanelSvc {
             String id = item.getString("id");
             String label = item.getString("label");
             String description = item.getString("description");
-            String kind = item.getString("kind");
             String kindLabel = item.getString("kindLabel");
-            String field = item.getString("field");
             if (!needle.isEmpty()
                     && !id.toLowerCase(Locale.ROOT).contains(needle)
                     && !label.toLowerCase(Locale.ROOT).contains(needle)
                     && (description == null || !description.toLowerCase(Locale.ROOT).contains(needle))
                     && (kindLabel == null || !kindLabel.toLowerCase(Locale.ROOT).contains(needle))) continue;
-            JSONObject option = JSONObject.of("primaryKey", id, "value", id, "label", label);
-            if (description != null) option.put("description", description);
-            if (kind != null) option.put("kind", kind);
-            if (kindLabel != null) option.put("kindLabel", kindLabel);
-            if (field != null) option.put("field", field);
-            options.add(option);
+            String optionDescription = allKinds && nonBlank(kindLabel) != null
+                    ? (nonBlank(description) != null ? kindLabel + " · " + description : kindLabel)
+                    : description;
+            options.add(panelOption(id, id, label, optionDescription, null));
         }
-        return JSONObject.of("options", options, "total", options.size());
+        return optionList(options, options.size());
     }
 
     public JSONObject dataClassCandidates(

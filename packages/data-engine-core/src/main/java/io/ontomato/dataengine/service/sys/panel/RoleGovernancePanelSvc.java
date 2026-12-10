@@ -130,7 +130,10 @@ public class RoleGovernancePanelSvc {
         List<SysRole> roles = domainRoles(domainId);
         JSONArray opts = new JSONArray();
         for (SysRole role : roles) {
-            opts.add(panelOption(role.getId(), role.getId(), DomainMemberPolicy.displayName(DomainMemberPolicy.isReservedRole(role), role.getRoleName(), copy), nonBlank(role.getRoleDesc()), null));
+            boolean reserved = DomainMemberPolicy.isReservedRole(role);
+            opts.add(panelOption(role.getId(), role.getId(),
+                    DomainMemberPolicy.displayName(reserved, role.getRoleName(), copy),
+                    nonBlank(DomainMemberPolicy.roleDescription(reserved, role.getRoleDesc(), copy)), null));
         }
         return optionList(opts, opts.size());
     }
@@ -150,7 +153,10 @@ public class RoleGovernancePanelSvc {
         for (String id : ids) {
             SysRole role = byId.get(id);
             if (role != null) {
-                opts.add(panelOption(role.getId(), role.getId(), DomainMemberPolicy.displayName(DomainMemberPolicy.isReservedRole(role), role.getRoleName(), copy), nonBlank(role.getRoleDesc()), null));
+                boolean reserved = DomainMemberPolicy.isReservedRole(role);
+                opts.add(panelOption(role.getId(), role.getId(),
+                        DomainMemberPolicy.displayName(reserved, role.getRoleName(), copy),
+                        nonBlank(DomainMemberPolicy.roleDescription(reserved, role.getRoleDesc(), copy)), null));
             }
         }
         return optionList(opts, opts.size());
@@ -1470,11 +1476,12 @@ public class RoleGovernancePanelSvc {
             GovernancePanelCopy copy) {
         boolean isAdmin = Objects.equals(1, role.getRoleType());
         boolean isDomainMember = DomainMemberPolicy.isReservedRole(role);
-        String roleName = DomainMemberPolicy.displayName(DomainMemberPolicy.isReservedRole(role), role.getRoleName(), copy);
+        String roleName = DomainMemberPolicy.displayName(isDomainMember, role.getRoleName(), copy);
+        String roleDesc = DomainMemberPolicy.roleDescription(isDomainMember, role.getRoleDesc(), copy);
         JSONObject fields = new JSONObject();
         putText(fields, "roleId", role.getId());
         putText(fields, "roleName", roleName);
-        putText(fields, "roleDesc", role.getRoleDesc());
+        putText(fields, "roleDesc", roleDesc);
         fields.put("roleType", isAdmin ? copy.get("role.type.admin")
                 : (isDomainMember ? copy.get("role.type.domainMember") : copy.get("role.type.regular")));
         fields.put("isAdmin", isAdmin);
@@ -1496,7 +1503,7 @@ public class RoleGovernancePanelSvc {
         Map<String, String> tones = new LinkedHashMap<>();
         tones.put("roleType", isAdmin ? "info" : (isDomainMember ? "warning" : "default"));
 
-        return GovernancePanelFormHelper.record(role.getId(), ROLE_TYPE, roleName, role.getRoleDesc(), fields, labels, tones, null);
+        return GovernancePanelFormHelper.record(role.getId(), ROLE_TYPE, roleName, roleDesc, fields, labels, tones, null);
     }
 
     private Map<String, String> fieldLabels(GovernancePanelCopy copy, boolean detail) {
@@ -1525,9 +1532,10 @@ public class RoleGovernancePanelSvc {
                 .map(SysRoleUserRlt::getUserId).filter(Objects::nonNull).distinct().toList();
         List<String> postIds = roleSvc.getRolePosts(role.getId(), domainId).stream()
                 .map(SysRolePostRlt::getPostId).filter(Objects::nonNull).distinct().toList();
+        boolean reserved = DomainMemberPolicy.isReservedRole(role);
         return JSONObject.of(
-                "roleName", Objects.toString(DomainMemberPolicy.displayName(DomainMemberPolicy.isReservedRole(role), role.getRoleName(), copy), ""),
-                "roleDesc", Objects.toString(role.getRoleDesc(), ""),
+                "roleName", Objects.toString(DomainMemberPolicy.displayName(reserved, role.getRoleName(), copy), ""),
+                "roleDesc", Objects.toString(DomainMemberPolicy.roleDescription(reserved, role.getRoleDesc(), copy), ""),
                 "userIds", userIds,
                 "postIds", postIds);
     }

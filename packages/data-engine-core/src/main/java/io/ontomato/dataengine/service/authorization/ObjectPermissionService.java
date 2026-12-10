@@ -521,12 +521,17 @@ public class ObjectPermissionService {
     }
 
     public Map<String, Set<String>> effectiveUsersByRole(String domainId, Set<String> roleIds) {
-        if (roleIds.isEmpty()) return Map.of();
+        if (roleIds == null || roleIds.isEmpty()) return Map.of();
         var merged = new LinkedHashMap<String, Set<String>>();
         store.directRoleUserIds(domainId, roleIds).forEach((roleId, users) ->
                 merged.computeIfAbsent(roleId, ignored -> new LinkedHashSet<>()).addAll(users));
         subjects.organizationRoleUsers(domainId, roleIds).forEach((roleId, users) ->
                 merged.computeIfAbsent(roleId, ignored -> new LinkedHashSet<>()).addAll(users));
+        String reservedRoleId = store.domainPolicy(domainId).roleId();
+        if (roleIds.contains(reservedRoleId)) {
+            merged.computeIfAbsent(reservedRoleId, ignored -> new LinkedHashSet<>())
+                    .addAll(store.activeDomainMemberIds(domainId));
+        }
         return merged;
     }
 

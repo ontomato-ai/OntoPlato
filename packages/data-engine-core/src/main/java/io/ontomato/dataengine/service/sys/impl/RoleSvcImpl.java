@@ -2,6 +2,7 @@ package io.ontomato.dataengine.service.sys.impl;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -10,6 +11,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,6 +34,7 @@ import io.ontomato.dataengine.dao.sys.SysOrgRoleGrantDao;
 import io.ontomato.dataengine.dao.sys.SysUserDao;
 import io.ontomato.dataengine.service.authorization.DomainMemberPolicy;
 import io.ontomato.dataengine.service.sys.RoleSvc;
+import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
 import io.ontomato.dataengine.util.SystemUtils;
 
 import lombok.RequiredArgsConstructor;
@@ -64,12 +67,19 @@ public class RoleSvcImpl implements RoleSvc {
 
     @Override
     public Page<SysRole> getRolePage(Integer pageNum, Integer pageSize, String like, String domainId) {
-        CSysRole cdt = new CSysRole();
-        cdt.setDomainIdEqual(domainId);
-        if (!SystemUtils.isEmpty(like)) {
-            cdt.setRoleName(like);
-        }
-        return roleDao.queryPage(pageNum, pageSize, cdt);
+        GovernancePanelCopy copy = GovernancePanelCopy.of(LocaleContextHolder.getLocale().toLanguageTag());
+        List<SysRole> matched = roleDao.queryList(CSysRole.builder().domainIdEqual(domainId).build()).stream()
+                .filter(role -> DomainMemberPolicy.matchesDisplayName(
+                        DomainMemberPolicy.isReservedRole(role), role.getRoleName(), like, copy))
+                .sorted(Comparator.comparing(
+                        role -> DomainMemberPolicy.displayName(DomainMemberPolicy.isReservedRole(role), role.getRoleName(), copy),
+                        Comparator.nullsLast(String::compareToIgnoreCase)))
+                .toList();
+        int safePage = pageNum == null || pageNum < 1 ? 1 : pageNum;
+        int safeSize = pageSize == null || pageSize < 1 ? 20 : pageSize;
+        int from = Math.min((safePage - 1) * safeSize, matched.size());
+        int to = Math.min(from + safeSize, matched.size());
+        return new Page<>(safePage, safeSize, matched.size(), matched.subList(from, to));
     }
 
     @Override
