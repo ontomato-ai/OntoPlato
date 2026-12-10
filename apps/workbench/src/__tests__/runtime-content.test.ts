@@ -26,6 +26,11 @@ function mockSkillLibraryRead() {
       });
       return new Response(null, { status: 204 });
     }
+    if (String(url).endsWith("/internal/product-storage/list")) {
+      const headers = new Headers(init?.headers);
+      expect(headers.get("X-Ontomato-Query-Service-Token")).toBe("runtime-content-service");
+      return Response.json({ items: [], total: 0, nextCursor: null });
+    }
     throw new Error(`Unexpected backend read: ${String(url)}`);
   });
 }
