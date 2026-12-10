@@ -98,13 +98,16 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
     };
     httpRefusal?: { status: 403; code: string; messageKey: string };
     job?: "reExplain";
-    jobErrors?: Record<"timeout" | "failed" | "interrupted", { code: string; messageKey: string }>;
+    jobErrors?: Record<"timeout" | "failed" | "interrupted", { code: string; messageKey: string }> & {
+      preferTargetFailure?: boolean;
+    };
     failureCode?: string;
     failureKey?: string;
     refusalCode?: string;
     intentHeader?: "Idempotency-Key";
     response?: "ownerReceipt" | "readResult";
     httpErrors?: "ownerCode";
+    unavailableOn5xx?: { code: string; messageKey: string };
     authErrors?: OwnerAuthErrorPolicy;
     /** Localized refusal for a fully received 4xx body that cannot be read as an owner refusal. */
     unreadableRefusal?: { code: string; messageKey: string };

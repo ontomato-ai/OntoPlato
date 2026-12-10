@@ -129,14 +129,17 @@ function declaredAvailability(operation: BoundOperation): PanelOperationAvailabi
 }
 
 function bodyFor(operation: BoundOperation, locale: string | undefined, target: PanelOperationTarget | null, input: Record<string, unknown>): Record<string, unknown> {
-  if (operation.request?.body === "call") return { target, input };
-  if (operation.request?.body === "input") return { ...input };
+  const body = operation.request?.body;
+  if (body === "call" && (operation.kind !== "form.save" || !operation.formErrorKeys)) return { target, input };
+  if (body === "input") return { ...input };
   if (operation.kind === "form.save") {
     const { values, submittedFields } = input;
     const keys = operation.formErrorKeys!;
-    return { ...valuesForTarget(target!, values as RuntimeJsonObject, {
+    const selectedValues = valuesForTarget(target!, values as RuntimeJsonObject, {
       draft: operation.text(locale, keys.draft), existing: operation.text(locale, keys.existing),
-    }), ...(submittedFields ? { submittedFields } : {}) };
+    });
+    if (body === "call") return { target, input };
+    return { ...selectedValues, ...(submittedFields ? { submittedFields } : {}) };
   }
   const { defaults, targetField, targetArrayField } = operation.request!;
   return { ...defaults, ...input,
@@ -504,8 +507,9 @@ export async function executeDeclaredWrite(operation: BoundOperation, host: Pane
         };
         data = operation.result!.value ?? runtimeJsonObjectSchema.parse(operation.kind === "form.save" ? envelope.data : envelope.data ?? {});
         if (request.job === "reExplain") {
-          const { timeout, failed, interrupted } = request.jobErrors!;
+          const { timeout, failed, interrupted, preferTargetFailure } = request.jobErrors!;
           const job = await pollReExplainJob(host, reExplainResultSchema.parse(data), {
+            ...(preferTargetFailure && { targetPrimaryKey: (target as PanelRecordTarget).primaryKey }),
             timeoutCode: timeout.code, timeoutMessage: operation.text(host.locale, timeout.messageKey),
             failedCode: failed.code, failedMessage: operation.text(host.locale, failed.messageKey),
             interruptedCode: interrupted.code, interruptedMessage: operation.text(host.locale, interrupted.messageKey),
@@ -613,9 +617,14 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
     ...(operation.fields && { describeLocalInputSchema: (locale?: string) => fieldDescription(operation, locale) }),
   };
   if (operation.effect === "read") {
-    const { readTarget } = operation;
+    const { readTarget, targetTypes } = operation;
+    const formObjectTarget = targetTypes
+      ? selectedTarget.extend({ objectType: panelFormTargetSchema.options[0].shape.objectType })
+      : selectedTarget;
     const targetSchema = readTarget === "optionalFormTarget"
-      ? z.discriminatedUnion("kind", [selectedTarget, panelFormTargetSchema.options[1]]).optional()
+      ? z.discriminatedUnion("kind", [formObjectTarget, panelFormTargetSchema.options[1]])
+        .refine(target => target.kind === "draft" || !targetTypes || operationAcceptsTargetType(target.objectType, undefined, targetTypes))
+        .optional()
       : readTarget === "optionalObject" ? selectedTarget.optional()
         : operation.target.source === "none" ? panelFormTargetSchema.optional() : selectedTarget;
     const sections = operation.resultSections;
@@ -644,7 +653,10 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
           const body = bodyFor(operation, host.locale, call.target ?? null, call.input);
           let data: unknown;
           if (request.httpErrors === "ownerCode") {
-            data = await ownerCodeRead(host, request.path, body, request.authErrors);
+            const unavailable = request.unavailableOn5xx;
+            data = await ownerCodeRead(host, request.path, body, request.authErrors, unavailable && {
+              code: unavailable.code, message: operation.text(host.locale, unavailable.messageKey),
+            });
           } else {
             const response = await ownerPost(host, request.path, body, readResultEnvelopeSchema, undefined, undefined, request.authErrors);
             if (!response.success)

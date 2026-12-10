@@ -247,6 +247,21 @@ class FunctionPanelEndpointTest {
   }
 
   @Test
+  void panelSaveKeepsFormPublicationAndOmitsAClearedExplanationReference() throws Exception {
+    var selection = new Selection(Audience.domain, null);
+    when(functionService.save(any(), eq("en"), eq(selection)))
+        .thenReturn(function("f1", "Revenue query", Function.OPERATION_READ));
+
+    for (String cleared : List.of("null", "\"\"")) {
+      var response = perform("/internal/panel/function/save", """
+          {"target":{"kind":"draft"},"input":{"values":{"name":"Revenue query","operation":"OPERATION_READ",
+           "publicationAccess":{"kind":"domain"},"explanationRef":%s}}}
+          """.formatted(cleared));
+      assertEquals("f1", response.getJSONObject("data").getString("id"));
+    }
+  }
+
+  @Test
   void panelSaveRejectsAnIdInADraftOrAnIdDifferentFromTheSelectedFunction() throws Exception {
     var draft = perform("/internal/panel/function/save", """
         {"target":{"kind":"draft"},"input":{"values":{"id":"other"}}}""", 400, "zh-CN");
