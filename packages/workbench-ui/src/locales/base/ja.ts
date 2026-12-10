@@ -545,6 +545,7 @@ export default {
     "placeholder": "データについて質問してください…",
     "send": "送信",
     "stop": "停止",
+    "shortcuts": "ショートカット",
     "greeting": "何を知りたいですか？",
     "steps": "{n} ステップ",
     "thinking": "思考中",

@@ -312,7 +312,8 @@ async function mountRegisteredChat(options: {
       switch (request.dataName) {
         case "candidates": return { status: "ready", value: (options.agents ?? [DEPT_AGENT]).map(agent => ({
           className: AGENT_DEFINITION, primaryKey: agent.id, label: agent.name, subtitle: agent.description,
-          fields: {}, outputs: { applicationId: "agents", attachmentFiles: agent.attachments.files, attachmentImages: agent.attachments.images, ...(agent.kind && { kind: agent.kind }) },
+          fields: agent.shortcuts?.length ? { shortcuts: { kind: "json" as const, value: agent.shortcuts } } : {} as Record<string, never>,
+          outputs: { applicationId: "agents", attachmentFiles: agent.attachments.files, attachmentImages: agent.attachments.images, ...(agent.kind && { kind: agent.kind }) },
         })) };
         case "history": {
           if (!sid) return absent();
@@ -378,16 +379,42 @@ function deferred<T>() {
 }
 
 describe("AgentChat registered member", () => {
-  it("renders result delivery actions for a report in historical member data", async () => {
-    const report = { id: chatId(90), sessionId: registeredSession, runId: oldRun, toolCallId: null,
-      path: "outputs/summary.md", size: 1, sha256: "a".repeat(64), mediaType: "text/markdown", seq: 1, createdAt: date };
-    const chat = await mountRegisteredChat({ sessionId: registeredSession, messageActions: false, props: { resultActions: true },
-      history: () => tail(registeredSession, { runs: [makeRun(oldRun, "stopped", oldMessage)],
-        messages: [assistantMessage(oldMessage, oldRun, 1, "[Summary](outputs/summary.md)")] }),
-      artifacts: () => ({ status: "ready", value: [report] }),
+  it("does not render reply-footer result actions and shows skill shortcuts in the composer only for agents that declare them", async () => {
+    const chatWithShortcut = await mountRegisteredChat({
+      sessionId: registeredSession,
+      messageActions: false,
+      agents: [{
+        ...DEPT_AGENT,
+        shortcuts: [{
+          id: "report:create-ppt",
+          label: "Create PPT",
+          prompt: "Generate a PPT.",
+          promptWithLatestReport: "Generate PPT for {{latestReportPath}}",
+        }],
+      }],
+      history: () => tail(registeredSession, {
+        runs: [makeRun(oldRun, "stopped", oldMessage)],
+        messages: [assistantMessage(oldMessage, oldRun, 1, "[Report](outputs/reports/sales/report.md)")],
+      }),
     });
-    await vi.waitFor(() => expect(chat.member().querySelector('[role="group"]')).not.toBeNull());
-    expect(chat.artifactPort.resolveArtifact).toHaveBeenCalledWith(registeredSession, oldRun, "outputs/summary.md");
+    await vi.waitFor(() => expect(chatWithShortcut.member().querySelector(".composer-shortcuts-trigger")).not.toBeNull());
+    expect(chatWithShortcut.member().querySelector(".sdk-result-actions")).toBeNull();
+    (chatWithShortcut.member().querySelector(".composer-shortcuts-trigger") as HTMLButtonElement).click();
+    await vi.waitFor(() => expect(chatWithShortcut.member().querySelector(".composer-shortcut-item")).not.toBeNull());
+    (chatWithShortcut.member().querySelector(".composer-shortcut-item") as HTMLButtonElement).click();
+    await vi.waitFor(() => {
+      const textarea = chatWithShortcut.member().querySelector("textarea") as HTMLTextAreaElement;
+      expect(textarea.value).toBe("Generate PPT for outputs/reports/sales/report.md");
+    });
+    expect(chatWithShortcut.calls).toHaveLength(0);
+
+    const chatWithoutShortcut = await mountRegisteredChat({
+      sessionId: registeredSession,
+      messageActions: false,
+      agents: [DEPT_AGENT],
+    });
+    await vi.waitFor(() => expect(chatWithoutShortcut.member().querySelector("textarea")).not.toBeNull());
+    expect(chatWithoutShortcut.member().querySelector(".composer-shortcuts-trigger")).toBeNull();
   });
   it("carries the host's artifact actions on a dataset card rendered by the panel member", async () => {
     const HostActions = defineComponent({
