@@ -31,7 +31,7 @@ public final class VectorRebuildOperations {
                 PAUSE_FAILED, "Unable to pause vector rebuild",
                 STATUS_FAILED, "Owner request failed: /businessConfig/vectorRebuildStatus"));
         var rebuild = operation("rebuildVectors", permission, "VECTOR_REBUILD_FAILED", FAILED)
-                .fluentPut("impact", of("fromOwner", true, "path", IMPACT_PATH,
+                .fluentPut("impact", of("fromOwner", true, "nullable", true, "path", IMPACT_PATH, "authErrors", "preserve",
                         "failureCode", "MODEL_SETTINGS_UNAVAILABLE", "failureKey", STATUS_FAILED));
         var pause = operation("pauseVectorRebuild", permission, "VECTOR_REBUILD_PAUSE_FAILED", PAUSE_FAILED);
         return List.of(
@@ -47,7 +47,7 @@ public final class VectorRebuildOperations {
                 "target", of("source", "input", "input", "usage"), "targetKey", of("const", DOMAIN),
                 "targetLabelKey", ModelSettingsPanelCopy.USAGE_TITLE, "permission", permission,
                 "inputSchema", empty, "resultSchema", empty,
-                "request", of("path", "/businessConfig/" + name, "body", "input",
+                "request", of("path", "/businessConfig/" + name, "body", "input", "authErrors", "preserve",
                         "failureCode", failureCode, "failureKey", failureKey),
                 "result", of("value", of(), "objectTypes", List.of(TYPE), "objects", List.of(of("from", "target"))));
     }

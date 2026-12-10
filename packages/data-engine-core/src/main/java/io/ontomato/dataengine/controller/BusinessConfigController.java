@@ -34,6 +34,7 @@ import io.ontomato.dataengine.service.authorization.ManagementOperations;
 import io.ontomato.dataengine.service.authorization.ManagementOperations.Operation;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owned;
+import io.ontomato.dataengine.service.vector.VectorRebuildOperations;
 import io.ontomato.dataengine.service.vector.VectorRebuildService;
 import io.ontomato.dataengine.service.vector.VectorRebuildStatus;
 import io.ontomato.dataengine.util.SystemUtils;
@@ -43,6 +44,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
@@ -151,6 +153,15 @@ public class BusinessConfigController {
             return panel.record(vectorRebuildService.status(subject.identity().domainId()),
                     LocaleContextHolder.getLocale().toLanguageTag());
         });
+    }
+
+    @PostMapping(VectorRebuildOperations.IMPACT_PATH)
+    @Owned
+    public JSONObject vectorRebuildImpact() {
+        var status = vectorRebuildStatus();
+        if (!status.getBooleanValue("success")) return status;
+        return JSONObject.of("success", true, "data", VectorRebuildOperations.impact(
+                (VectorRebuildStatus) status.get("data"), LocaleContextHolder.getLocale()));
     }
 
 	@PostMapping("/businessConfig/rebuildVectors")
@@ -505,7 +516,8 @@ public class BusinessConfigController {
                         "failureCode", "GENERAL_SETTINGS_SAVE_FAILED", "failureKey", "GeneralSettings.save.failed"),
                 "result", JSONObject.of("objectTypes", List.of(GENERAL_TYPE),
                         "objects", List.of(JSONObject.of("from", "target"))));
-        return List.of(new Declaration(operation, new LabelSource("general_settings_panel", "GeneralSettings.save.")));
+        return Stream.concat(Stream.of(new Declaration(operation, new LabelSource("general_settings_panel", "GeneralSettings.save."))),
+                VectorRebuildOperations.declarations(VECTORS_CHANGE).stream()).toList();
     }
 
     private record GeneralLanguage(String value, String label) {

@@ -77,7 +77,7 @@ vi.mock("../current",()=>({
   },
 }));
 import {
-  dispatchHumanPanelOperation, inspectPanelOperationImpact, ownPanelSettings,
+  cancelHumanPanelOperation, dispatchHumanPanelOperation, inspectPanelOperationImpact, ownPanelSettings,
   prepareHumanPanelOperation, projectPanelOperationIntent, readPanelOperation, readPanelOperationDescriptor,
 } from "../operations";
 import { productCatalogServerOperations } from "../catalog-operations";
@@ -191,6 +191,66 @@ beforeEach(()=>{
 });
 afterEach(()=>{vi.unstubAllGlobals();vi.restoreAllMocks();});
 const ownerWrites=()=>vi.mocked(fetch).mock.calls.filter(([,init])=>["POST","PUT"].includes(init?.method ?? "GET"));
+it.each([
+  [false, "rebuildVectors", true],
+  [false, "rebuildVectors", false],
+  [false, "pauseVectorRebuild", false],
+  [true, "rebuildVectors", true],
+  [true, "rebuildVectors", false],
+  [true, "pauseVectorRebuild", false],
+] as const)("dispatches vector operations (agent %s, %s, canRebuild %s)", async (agent, name, canRebuild) => {
+  const object = { objectType: "platform:ModelUsage", primaryKey: "domain" };
+  const call = { target: { kind: "object" as const, ...object }, input: {} };
+  const request = { applicationId: "A", useId: "tasks", operationId: `run.${name}`, call };
+  const rebuild = name === "rebuildVectors";
+  const impact = {
+    summary: "Start rebuilding all domain vectors now? Vector search remains unavailable until the rebuild completes.",
+    objects: [{ target: object, label: "Model usage" }], total: 1,
+  };
+  const refusal = rebuild ? "The vectors of this domain do not need rebuilding." : "No vector rebuild of this domain is running.";
+  const panel = await mocks.panel();
+  panel.manifest.state.task.type.objectType = object.objectType;
+  panel.manifest.members.run.inputs = { usage: { state: "task" } };
+  mocks.projection.mockResolvedValue({
+    id: "run", name, componentId: "run", binding: { kind: "PlatformOperation", id: `modelUsage.${name}` },
+    inputs: { usage: { kind: "object", objectType: object.objectType } },
+  });
+  let writeRefused = false;
+  const put = vi.fn();
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+    expect(new Headers(init.headers).get("tk")).toBe("U-token");
+    if (url.endsWith("/internal/panel/vector-rebuild/impact")) {
+      expect(init.method).toBe("POST");
+      expect(JSON.parse(String(init.body))).toEqual({ calls: [call] });
+      return Response.json({ success: true, data: canRebuild ? impact : null });
+    }
+    expect(url).toBe(`http://owner.test/businessConfig/${name}`);
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(String(init.body))).toEqual({});
+    put();
+    return Response.json(writeRefused ? { success: false, message: refusal } : { success: true });
+  }));
+  const prepare = (n: number) => agent ? prepareLiveAction({ ...request, intentId: uuid(n) })
+    : prepareHumanPanelOperation(owner, credentials, request);
+  const cancel = await prepare(111);
+  expect(cancel.confirmation).toEqual(rebuild && canRebuild ? { kind: "impact", impact } : { kind: "none" });
+  if (agent) expect(cancel.questionId).toEqual(expect.any(String));
+  await cancelHumanPanelOperation(owner, cancel.intentId, { code: "USER_CANCELLED", message: "Cancelled" });
+  expect(await dispatchHumanPanelOperation(owner, credentials, cancel.intentId)).toMatchObject({ kind: "not-dispatched", code: "USER_CANCELLED" });
+  expect(put).not.toHaveBeenCalled();
+  const confirmed = await prepare(112);
+  expect(await dispatchHumanPanelOperation(owner, credentials, confirmed.intentId)).toMatchObject({
+    kind: "dispatched", outcome: { kind: "success", data: {}, affected: { objects: [object], objectTypes: [object.objectType] } },
+  });
+  expect(put).toHaveBeenCalledTimes(1);
+  writeRefused = true;
+  const refused = await prepare(113);
+  expect(await dispatchHumanPanelOperation(owner, credentials, refused.intentId)).toMatchObject({
+    kind: "dispatched", outcome: { kind: "failure", code: rebuild ? "VECTOR_REBUILD_FAILED" : "VECTOR_REBUILD_PAUSE_FAILED", message: refusal },
+  });
+  expect(intents.get(refused.intentId)?.outcome).not.toHaveProperty("affected");
+});
+
 it("reports the identity assigned by the agent definition owner to a new draft", async () => {
   const actor = { owner, credentials };
   const unexpectedRequest = async () => { throw new Error("Unexpected request"); };

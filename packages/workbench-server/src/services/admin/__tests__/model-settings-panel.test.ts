@@ -13,8 +13,6 @@ import {
   MODEL_CONNECTION,
   MODEL_ENTRY,
   MODEL_USAGE,
-  PAUSE_VECTOR_REBUILD,
-  REBUILD_VECTORS,
   TEST_MODEL_CONNECTION,
 } from "@ontomato/contracts/platform-object-types";
 import type { ModelDescription, ModelSettingsData, OntologyAgentModel } from "@ontomato/contracts/model-settings";
@@ -25,6 +23,7 @@ import {
   modelSettingsServerOperations,
   PROVIDER_SPECS,
 } from "../model-settings-panel";
+import { registeredPanelOperation } from "../../product-panels/server-operations";
 import { platformTypeEntries } from "../../product-panels/type-table";
 import { validateBuiltinProductReferences } from "../../product-panels/references";
 import type { RegisteredDataReadContext } from "../../product-panels/registered-data-read";
@@ -624,7 +623,7 @@ describe("model settings owner writes, impact confirmation, and draft reads", ()
     expect(savedBodies).toEqual([expect.objectContaining({ defaultModel: "claude-sonnet", embeddingModel: "embed-3" })]);
   });
 
-  it("confirms default chat/embedding changes and vector rebuild actions", async () => {
+  it("confirms default chat/embedding changes", async () => {
     const saveUsage = writeOp(`${MODEL_USAGE}.save`);
     const impact = await saveUsage.inspectImpact!.inspect(makeHost(), [
       {
@@ -648,16 +647,6 @@ describe("model settings owner writes, impact confirmation, and draft reads", ()
     });
     expect(storedSettings.defaultModel).toBe("claude-sonnet");
     expect(storedSettings.embeddingModel).toBeNull();
-
-    const rebuild = writeOp(REBUILD_VECTORS);
-    const rebuildImpact = await rebuild.inspectImpact!.inspect(makeHost(), [
-      { target: { kind: "object", objectType: MODEL_USAGE, primaryKey: "domain" }, input: {} },
-    ]);
-    expect(rebuildImpact).not.toBeNull();
-    expect((await rebuild.execute(makeHost(), { kind: "object", objectType: MODEL_USAGE, primaryKey: "domain" }, {}, "intent-7")).kind).toBe("success");
-
-    const pause = writeOp(PAUSE_VECTOR_REBUILD);
-    expect((await pause.execute(makeHost(), { kind: "object", objectType: MODEL_USAGE, primaryKey: "domain" }, {}, "intent-8")).kind).toBe("success");
   });
 
   it.each<{ input: string; values: PanelFormValues; apiKey: string }>([
@@ -832,4 +821,20 @@ describe("built-in model panels validation", () => {
     }
     expect(PROVIDER_SPECS.moonshot.apiBasePlaceholder).toBe("https://api.moonshot.cn/v1");
   });
+});
+
+it("uses one owner title for model usage and both vector actions in every language", async () => {
+  const save = writeOp(`${MODEL_USAGE}.save`);
+  const target = { kind: "object" as const, objectType: MODEL_USAGE, primaryKey: "domain" };
+  for (const locale of ["en", "zh-CN", "zh-TW", "ja", "fr", "de", "it", "ar"]) {
+    const host = { ...makeHost(), locale };
+    const impact = await save.inspectImpact!.inspect(host, [{
+      target, input: { values: { defaultSelection: { modelId: "claude-sonnet" }, embeddingModel: null } },
+    }]);
+    for (const action of ["modelUsage.rebuildVectors", "modelUsage.pauseVectorRebuild"]) {
+      const handler = registeredPanelOperation(action)!.handler;
+      if (handler.effect !== "write" || handler.kind !== "action" || handler.batch) throw new Error(action);
+      expect(impact?.objects[0]?.label).toBe(await handler.targetLabel!(host, target));
+    }
+  }
 });

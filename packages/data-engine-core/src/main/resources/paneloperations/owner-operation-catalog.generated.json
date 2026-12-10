@@ -2983,6 +2983,98 @@
       } ]
     }
   }, {
+    "id" : "modelUsage.rebuildVectors",
+    "objectType" : "platform:ModelUsage",
+    "labelKey" : "panels.modelSettings.operations.rebuildVectors",
+    "kind" : "action",
+    "effect" : "write",
+    "batch" : false,
+    "target" : {
+      "source" : "input",
+      "input" : "usage"
+    },
+    "targetKey" : {
+      "const" : "domain"
+    },
+    "targetLabelKey" : "panels.modelSettings.usageTitle",
+    "permission" : "settings.vectors.change",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "request" : {
+      "path" : "/businessConfig/rebuildVectors",
+      "body" : "input",
+      "authErrors" : "preserve",
+      "failureCode" : "VECTOR_REBUILD_FAILED",
+      "failureKey" : "Vector.rebuild.failed"
+    },
+    "result" : {
+      "value" : { },
+      "objectTypes" : [ "platform:ModelUsage" ],
+      "objects" : [ {
+        "from" : "target"
+      } ]
+    },
+    "impact" : {
+      "fromOwner" : true,
+      "nullable" : true,
+      "path" : "/internal/panel/vector-rebuild/impact",
+      "authErrors" : "preserve",
+      "failureCode" : "MODEL_SETTINGS_UNAVAILABLE",
+      "failureKey" : "Vector.rebuild.statusFailed"
+    }
+  }, {
+    "id" : "modelUsage.pauseVectorRebuild",
+    "objectType" : "platform:ModelUsage",
+    "labelKey" : "panels.modelSettings.operations.pauseVectorRebuild",
+    "kind" : "action",
+    "effect" : "write",
+    "batch" : false,
+    "target" : {
+      "source" : "input",
+      "input" : "usage"
+    },
+    "targetKey" : {
+      "const" : "domain"
+    },
+    "targetLabelKey" : "panels.modelSettings.usageTitle",
+    "permission" : "settings.vectors.change",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "request" : {
+      "path" : "/businessConfig/pauseVectorRebuild",
+      "body" : "input",
+      "authErrors" : "preserve",
+      "failureCode" : "VECTOR_REBUILD_PAUSE_FAILED",
+      "failureKey" : "Vector.rebuild.pauseFailed"
+    },
+    "result" : {
+      "value" : { },
+      "objectTypes" : [ "platform:ModelUsage" ],
+      "objects" : [ {
+        "from" : "target"
+      } ]
+    }
+  }, {
     "id" : "platform:Workflow.save",
     "objectType" : "platform:Workflow",
     "labelKey" : "panels.workflow.operations.save",
@@ -8353,6 +8445,13 @@
       "panels.confirmation.revokeUserApiKeyImpact" : "This revokes all of the member's API keys immediately. Calls that use them stop working.",
       "GeneralSettings.save.failed" : "Unable to save general settings",
       "GeneralSettings.save.label" : "Save general settings",
+      "panels.modelSettings.operations.pauseVectorRebuild" : "Pause rebuild",
+      "panels.modelSettings.operations.rebuildVectors" : "Rebuild vectors",
+      "panels.modelSettings.impact.rebuildVectors" : "Start rebuilding all domain vectors now? Vector search remains unavailable until the rebuild completes.",
+      "Vector.rebuild.statusFailed" : "Owner request failed: /businessConfig/vectorRebuildStatus",
+      "Vector.rebuild.pauseFailed" : "Unable to pause vector rebuild",
+      "Vector.rebuild.failed" : "Unable to start vector rebuild",
+      "panels.modelSettings.usageTitle" : "Model usage",
       "panels.workflow.activated" : "Workflow “{name}” activated. Its steps now grant permissions.",
       "panels.workflow.activatedWithNotes" : "Workflow activated. {notes}",
       "panels.workflow.deactivated" : "Workflow “{name}” deactivated. Its grants were revoked.",
@@ -8510,6 +8609,13 @@
       "panels.confirmation.revokeUserApiKeyImpact" : "此操作将立即吊销该成员的全部 API 密钥，使用这些密钥的调用会立即失效。",
       "GeneralSettings.save.failed" : "无法保存通用设置。",
       "GeneralSettings.save.label" : "保存通用设置",
+      "panels.modelSettings.operations.pauseVectorRebuild" : "暂停重建",
+      "panels.modelSettings.operations.rebuildVectors" : "重建向量",
+      "panels.modelSettings.impact.rebuildVectors" : "确定立即重建当前域的全部向量？重建完成前向量检索将暂不可用。",
+      "Vector.rebuild.statusFailed" : "Owner request failed: /businessConfig/vectorRebuildStatus",
+      "Vector.rebuild.pauseFailed" : "Unable to pause vector rebuild",
+      "Vector.rebuild.failed" : "Unable to start vector rebuild",
+      "panels.modelSettings.usageTitle" : "模型用途",
       "panels.workflow.activated" : "流程“{name}”已激活，步骤现已授予权限。",
       "panels.workflow.activatedWithNotes" : "流程已激活。{notes}",
       "panels.workflow.deactivated" : "流程“{name}”已失效，其授权已撤回。",
@@ -8667,6 +8773,13 @@
       "panels.confirmation.revokeUserApiKeyImpact" : "此操作會立即撤銷該成員的全部 API 金鑰，使用這些金鑰的呼叫會立即失效。",
       "GeneralSettings.save.failed" : "無法儲存一般設定。",
       "GeneralSettings.save.label" : "儲存一般設定",
+      "panels.modelSettings.operations.pauseVectorRebuild" : "暫停重建",
+      "panels.modelSettings.operations.rebuildVectors" : "重建向量",
+      "panels.modelSettings.impact.rebuildVectors" : "確定立即重建目前網域的全部向量？重建完成前向量檢索將暫時無法使用。",
+      "Vector.rebuild.statusFailed" : "Owner request failed: /businessConfig/vectorRebuildStatus",
+      "Vector.rebuild.pauseFailed" : "Unable to pause vector rebuild",
+      "Vector.rebuild.failed" : "Unable to start vector rebuild",
+      "panels.modelSettings.usageTitle" : "模型用途",
       "panels.workflow.activated" : "流程「{name}」已啟用，步驟已授予權限。",
       "panels.workflow.activatedWithNotes" : "流程已啟用。{notes}",
       "panels.workflow.deactivated" : "流程「{name}」已停用，授權已撤回。",
@@ -8824,6 +8937,13 @@
       "panels.confirmation.revokeUserApiKeyImpact" : "このメンバーのすべての API キーを直ちに失効させます。これらのキーを使う呼び出しはすぐに使えなくなります。",
       "GeneralSettings.save.failed" : "一般設定を保存できませんでした。",
       "GeneralSettings.save.label" : "一般設定を保存",
+      "panels.modelSettings.operations.pauseVectorRebuild" : "再構築を一時停止",
+      "panels.modelSettings.operations.rebuildVectors" : "ベクトルを再構築",
+      "panels.modelSettings.impact.rebuildVectors" : "今すぐドメイン内の全ベクトルを再構築しますか？完了するまでベクトル検索は利用できません。",
+      "Vector.rebuild.statusFailed" : "Owner request failed: /businessConfig/vectorRebuildStatus",
+      "Vector.rebuild.pauseFailed" : "Unable to pause vector rebuild",
+      "Vector.rebuild.failed" : "Unable to start vector rebuild",
+      "panels.modelSettings.usageTitle" : "モデル用途",
       "panels.workflow.activated" : "ワークフロー「{name}」を有効にし、ステップの権限を付与しました。",
       "panels.workflow.activatedWithNotes" : "ワークフローを有効にしました。{notes}",
       "panels.workflow.deactivated" : "ワークフロー「{name}」を無効にし、付与した権限を取り消しました。",
@@ -8981,6 +9101,13 @@
       "panels.confirmation.revokeUserApiKeyImpact" : "Révoque immédiatement toutes les clés API du membre. Les appels qui les utilisent cessent de fonctionner.",
       "GeneralSettings.save.failed" : "Impossible d’enregistrer les paramètres généraux.",
       "GeneralSettings.save.label" : "Enregistrer les paramètres généraux",
+      "panels.modelSettings.operations.pauseVectorRebuild" : "Mettre en pause la reconstruction",
+      "panels.modelSettings.operations.rebuildVectors" : "Reconstruire les vecteurs",
+      "panels.modelSettings.impact.rebuildVectors" : "Lancer la reconstruction de tous les vecteurs du domaine maintenant ? La recherche vectorielle reste indisponible jusqu'à la fin.",
+      "Vector.rebuild.statusFailed" : "Owner request failed: /businessConfig/vectorRebuildStatus",
+      "Vector.rebuild.pauseFailed" : "Unable to pause vector rebuild",
+      "Vector.rebuild.failed" : "Unable to start vector rebuild",
+      "panels.modelSettings.usageTitle" : "Utilisation des modèles",
       "panels.workflow.activated" : "Processus « {name} » activé. Ses étapes accordent désormais les autorisations.",
       "panels.workflow.activatedWithNotes" : "Processus activé. {notes}",
       "panels.workflow.deactivated" : "Processus « {name} » désactivé. Ses autorisations ont été révoquées.",
@@ -9138,6 +9265,13 @@
       "panels.confirmation.revokeUserApiKeyImpact" : "Widerruft sofort alle API-Schlüssel des Mitglieds. Aufrufe mit diesen Schlüsseln funktionieren danach nicht mehr.",
       "GeneralSettings.save.failed" : "Die allgemeinen Einstellungen konnten nicht gespeichert werden.",
       "GeneralSettings.save.label" : "Allgemeine Einstellungen speichern",
+      "panels.modelSettings.operations.pauseVectorRebuild" : "Neuaufbau pausieren",
+      "panels.modelSettings.operations.rebuildVectors" : "Vektoren neu aufbauen",
+      "panels.modelSettings.impact.rebuildVectors" : "Alle Domänenvektoren jetzt neu aufbauen? Die Vektorsuche bleibt bis zum Abschluss nicht verfügbar.",
+      "Vector.rebuild.statusFailed" : "Owner request failed: /businessConfig/vectorRebuildStatus",
+      "Vector.rebuild.pauseFailed" : "Unable to pause vector rebuild",
+      "Vector.rebuild.failed" : "Unable to start vector rebuild",
+      "panels.modelSettings.usageTitle" : "Modellverwendung",
       "panels.workflow.activated" : "Workflow „{name}“ aktiviert. Seine Schritte erteilen jetzt Berechtigungen.",
       "panels.workflow.activatedWithNotes" : "Workflow aktiviert. {notes}",
       "panels.workflow.deactivated" : "Workflow „{name}“ deaktiviert. Seine Berechtigungen wurden entzogen.",
@@ -9295,6 +9429,13 @@
       "panels.confirmation.revokeUserApiKeyImpact" : "Revoca immediatamente tutte le chiavi API del membro. Le chiamate che le usano smettono di funzionare.",
       "GeneralSettings.save.failed" : "Impossibile salvare le impostazioni generali.",
       "GeneralSettings.save.label" : "Salva le impostazioni generali",
+      "panels.modelSettings.operations.pauseVectorRebuild" : "Metti in pausa ricostruzione",
+      "panels.modelSettings.operations.rebuildVectors" : "Ricostruisci vettori",
+      "panels.modelSettings.impact.rebuildVectors" : "Avviare subito la ricostruzione di tutti i vettori del dominio? La ricerca vettoriale resterà non disponibile fino al completamento.",
+      "Vector.rebuild.statusFailed" : "Owner request failed: /businessConfig/vectorRebuildStatus",
+      "Vector.rebuild.pauseFailed" : "Unable to pause vector rebuild",
+      "Vector.rebuild.failed" : "Unable to start vector rebuild",
+      "panels.modelSettings.usageTitle" : "Utilizzo dei modelli",
       "panels.workflow.activated" : "Flusso «{name}» attivato. I passaggi ora concedono i permessi.",
       "panels.workflow.activatedWithNotes" : "Flusso attivato. {notes}",
       "panels.workflow.deactivated" : "Flusso «{name}» disattivato. Le sue autorizzazioni sono state revocate.",
@@ -9452,6 +9593,13 @@
       "panels.confirmation.revokeUserApiKeyImpact" : "يلغي جميع مفاتيح API الخاصة بالعضو فوراً، وتتوقف الاستدعاءات التي تستخدمها عن العمل.",
       "GeneralSettings.save.failed" : "تعذّر حفظ الإعدادات العامة",
       "GeneralSettings.save.label" : "حفظ الإعدادات العامة",
+      "panels.modelSettings.operations.pauseVectorRebuild" : "إيقاف إعادة البناء مؤقتاً",
+      "panels.modelSettings.operations.rebuildVectors" : "إعادة بناء المتجهات",
+      "panels.modelSettings.impact.rebuildVectors" : "هل تريد البدء في إعادة بناء جميع متجهات النطاق الآن؟ سيظل البحث المتجهي غير متاح حتى يكتمل البناء.",
+      "Vector.rebuild.statusFailed" : "Owner request failed: /businessConfig/vectorRebuildStatus",
+      "Vector.rebuild.pauseFailed" : "Unable to pause vector rebuild",
+      "Vector.rebuild.failed" : "Unable to start vector rebuild",
+      "panels.modelSettings.usageTitle" : "استخدام النماذج",
       "panels.workflow.activated" : "تم تفعيل سير العمل «{name}» وأصبحت خطواته تمنح الأذونات.",
       "panels.workflow.activatedWithNotes" : "تم تفعيل سير العمل. {notes}",
       "panels.workflow.deactivated" : "تم إلغاء تفعيل سير العمل «{name}» وسحب أذوناته.",
