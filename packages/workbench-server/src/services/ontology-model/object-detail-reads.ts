@@ -7,17 +7,15 @@ import { findCurrentProduct } from "../../infrastructure/product-current";
 import { cachedZodToRuntimeJsonSchema } from "../../utils/zod-json-schema";
 import type { ProductOwner } from "../product-governance/service-authentication";
 import { definitionVisibleInRange, type DefinitionVisibilityRange } from "../product-panels/access";
+import { objectDetailOperationText } from "../product-panels/object-detail-operation-locales";
 import { findDetailPanel, findObjectDetailPanelId } from "../product-panels/object-detail";
 import { stableJson } from "../product-panels/java-panel-reads";
 import { localReadPlan, type RegisteredDataReadRegistration, type RegisteredLocalDataRead } from "../product-panels/registered-data-read";
 
-export const objectDetailText = (locale: string | undefined, key: string) =>
-  tForLocale(locale, `panels.objectDetail.${key}`);
-
 export function createObjectDetailReadAdapter(
   owner: ProductOwner, locale: string | undefined, canConfigure: boolean, panelUse: DefinitionVisibilityRange,
 ) {
-  const text = (key: string) => objectDetailText(locale, key);
+  const text = (key: string) => tForLocale(locale, `panels.objectDetail.${key}`);
   const canUsePanel = (panel: Parameters<typeof definitionVisibleInRange>[0]) =>
     definitionVisibleInRange(panel, panelUse, owner.domainId);
 
@@ -47,7 +45,11 @@ export function createObjectDetailReadAdapter(
       return {
         className: OBJECT_TYPE, primaryKey: className, label: text("panelName"),
         outputs: { configured: id !== null, panelId, panelStatus, canConfigure },
-        fields: { panelId, panelName, status: text(panelStatus), unavailableReason },
+        fields: {
+          panelId, panelName,
+          status: panelStatus === "unconfigured" ? objectDetailOperationText(locale, "panels.objectDetail.unconfigured") : text(panelStatus),
+          unavailableReason,
+        },
         fieldLabels: {
           panelId: text("panelId"), panelName: text("panelName"),
           status: text("status"), unavailableReason: text("unavailableReason"),
@@ -65,7 +67,7 @@ export function createObjectDetailReadAdapter(
           valueSchema: cachedZodToRuntimeJsonSchema(saveObjectDetailValuesSchema.shape.panelId),
           control: { kind: "reference", objectType: PRODUCT_PANEL, multiple: false },
           readOnly: !canConfigure,
-          ...(!canConfigure && { readOnlyReason: text("configureForbidden") }),
+          ...(!canConfigure && { readOnlyReason: objectDetailOperationText(locale, "panels.objectDetail.configureForbidden") }),
         }],
         values: { panelId: values && Object.hasOwn(values, "panelId") ? values.panelId : panelId },
         errors: [],
