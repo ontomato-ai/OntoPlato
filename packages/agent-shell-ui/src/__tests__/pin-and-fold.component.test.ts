@@ -61,7 +61,7 @@ async function mountConversation() {
   document.body.append(root);
   app = createApp({
     render: () => h(ShellConversation, {
-      ...props, sessionId: "s", agent: { id: "agent", name: "Assistant", description: "", icon: null, enabled: true, applicationId: "agents" },
+      ...props, sessionId: "s", agent: { id: "agent", name: "Assistant", description: "", icon: null, enabled: true, applicationId: "agents", attachments: { files: true, images: true } },
       loading: false, loadError: null, hasOlder: false, loadingOlder: false, olderError: null, historyRevision: 0,
       sendError: null, sending: false, onSend: (text: string) => (props.pendingInput = text),
     }),

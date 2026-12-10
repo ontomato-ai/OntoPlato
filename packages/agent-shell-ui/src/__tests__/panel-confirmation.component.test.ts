@@ -6,7 +6,7 @@ import type { ShellLabels, ShellPanelOperationsPort } from "../types";
 const agentId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const sessionId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const at = new Date(0).toISOString();
-const agent = { id: agentId, name: "Assistant", description: "", icon: null, enabled: true, applicationId: "agents" };
+const agent = { id: agentId, name: "Assistant", description: "", icon: null, enabled: true, applicationId: "agents", attachments: { files: true, images: true } };
 const session = {
   id: sessionId, agentId, applicationId: "agents", title: "Run the inspection",
   origin: "user" as const, createdAt: at, updatedAt: at, latestRun: null,

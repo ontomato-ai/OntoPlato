@@ -101,7 +101,7 @@ async function nativeReply(markdown: string, failFirstArtifactRead = false) {
       if ("operations" in read && read.operations) return value({});
       if ("dataName" in read) {
         if (read.dataName === "rows" || read.dataName === "candidates") return value([
-          { className: AGENT_DEFINITION, primaryKey: agentId, label: "Assistant", fields: {}, outputs: { applicationId: "agents", kind: "regular" } },
+          { className: AGENT_DEFINITION, primaryKey: agentId, label: "Assistant", fields: {}, outputs: { applicationId: "agents", kind: "regular", attachmentFiles: true, attachmentImages: true } },
         ]);
         if (read.dataName === "taskSnapshot") return value({ sessionId, tasks: [], queuedRuns: [], preparationFailures: [] });
         if (read.dataName === "history") return value({

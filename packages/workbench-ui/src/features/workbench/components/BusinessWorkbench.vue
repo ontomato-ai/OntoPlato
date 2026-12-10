@@ -7,7 +7,7 @@ import { isNavigationFailure, NavigationFailureType, useRoute, useRouter, type R
 import {
   AgentShell, useAgentNav, useConversationDisplay, useSessionRunFeed,
   type DisplayHistory, type DisplayPage, type DisplayPageController, type DisplayView, type PageContext, type PageSelection,
-  type PanelChatHost, type ShellBottomEntry, type ShellFeatureDeclaration, type ShellWorkbenchDeclaration,
+  type AttachmentTray, type PanelChatHost, type ShellBottomEntry, type ShellFeatureDeclaration, type ShellWorkbenchDeclaration,
   openArtifactForReference,
 } from "@ontomato/agent-shell-ui";
 import { useLeaveConfirmation, usePageAccess, usePageAdmission, usePilotPage, useUnsavedChanges, type PanelInstanceView } from "@ontomato/platform-shell";
@@ -353,7 +353,7 @@ function resetPaneSubmission() {
   sendingFromPane.value = false;
 }
 
-async function sendInConversation(text: string, continuation = false) {
+async function sendInConversation(text: string, continuation = false, attachments?: AttachmentTray) {
   const agent = agentId.value;
   if (!agent || !conversationReady.value || sendingFromPane.value) return false;
   const request = ++paneSubmission;
@@ -379,11 +379,18 @@ async function sendInConversation(text: string, continuation = false) {
     }
     await nextTick();
     if (request !== paneSubmission || unmounted.value || agentId.value !== agent || conversationId.value !== session) return false;
+    const sessionId = session;
+    const files = attachments?.items.length
+      ? await attachments.upload((file, name) => client.uploadInput(sessionId, file, name))
+      : undefined;
+    if (request !== paneSubmission || unmounted.value || agentId.value !== agent || conversationId.value !== session) return false;
     const receipt = await invokeChatOperation("send", {
       message: line ? `${text}\n\n${line}` : text,
+      ...(files ? { attachments: files } : {}),
       ...(pageSkillContext ? { pageSkillContext } : {}),
       ...(binding ? { presentationBinding: { ...binding, ...(initialPage ? { initialPage } : {}) } } : {}),
     });
+    if (receipt !== null) attachments?.clear();
     if (receipt !== null && conversationId.value === session && display.view.value === "full") {
       await display.setView("side");
     }
@@ -903,7 +910,7 @@ function appearanceSaved(value: WorkbenchAppearance) {
     :panel-operations="panelOperations"
     :artifact-renderers="artifactRenderers"
     @error="ElMessage.error($event)"
-    @send="sendInConversation"
+    @send="(text: string, attachments?: AttachmentTray) => sendInConversation(text, false, attachments)"
     @new-conversation="resetPaneSubmission"
     @stop="cancelInConversation"
     @feature-action="emit('featureAction', $event)"

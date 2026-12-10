@@ -1,6 +1,7 @@
 import { computed, effectScope, inject, onScopeDispose, ref, shallowRef, watch, type EffectScope } from "vue";
 import { pageSessionStream, sessionRunNotices, type ConversationDisplay } from "@ontomato/agent-shell-ui";
 import type { AgentHostSendRequest, AgentRunComplete } from "@ontomato/contracts/agent-host";
+import type { UserAttachment } from "@ontomato/contracts/user-attachments";
 import { agentInputDeliverySchema } from "@ontomato/contracts/agent-channel";
 import {
   agentSessionHistoryValueSchema,
@@ -336,6 +337,8 @@ export function usePanelAgentConversation(options: ConversationOptions) {
     text: string,
     reply?: { replyTo: string; selectedOption?: number },
     restoreDraft?: () => void,
+    /** Puts the files the message carries into the conversation once it exists; an answer carries none. */
+    attach?: (sessionId: string) => Promise<UserAttachment[]>,
   ) {
     if (!text.trim() || sending.value || accessDenied.value) return null;
     const selectedAgent = options.agentId();
@@ -393,6 +396,10 @@ export function usePanelAgentConversation(options: ConversationOptions) {
         options.sessionChanged(id);
       }
       if (!id) return null;
+      if (attach) {
+        input.attachments = await attach(id);
+        if (sequence !== sendSequence || sessionId.value !== id) return null;
+      }
       const selection = current.value;
       const result = await write(reply ? "answer" : "send", AGENT_SESSION, id, input);
       if (!selection || current.value !== selection || sequence !== sendSequence) return null;

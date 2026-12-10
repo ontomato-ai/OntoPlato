@@ -1,6 +1,29 @@
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
-import type { ShellLabels } from "@ontomato/agent-shell-ui";
+import type { AttachmentLabels, ShellLabels } from "@ontomato/agent-shell-ui";
+import { USER_ATTACHMENT_MAX_BYTES, USER_ATTACHMENT_MAX_COUNT } from "@ontomato/contracts/user-attachments";
+
+/** The words of the files and images a message carries, with the limits the contract sets. */
+export function attachmentLabels(t: ReturnType<typeof useI18n>["t"]): AttachmentLabels {
+  const size = `${USER_ATTACHMENT_MAX_BYTES / 1024 / 1024} MB`;
+  return {
+    add: t("assistant.attach"),
+    addImages: t("assistant.attachImages"),
+    unavailable: t("assistant.attachUnavailable"),
+    imageAsFile: t("assistant.attachImageAsFile"),
+    remove: t("assistant.attachRemove"),
+    uploading: t("assistant.attachUploading"),
+    failed: t("assistant.attachFailed"),
+    refused: {
+      unsupported: (name) => t("assistant.attachRefusedUnsupported", { name }),
+      "images-only": (name) => t("assistant.attachRefusedImagesOnly", { name }),
+      "too-large": (name) => t("assistant.attachRefusedTooLarge", { name, size }),
+      "too-many": (name) => t("assistant.attachRefusedTooMany", { name, count: USER_ATTACHMENT_MAX_COUNT }),
+      unreadable: (name) => t("assistant.attachRefusedUnreadable", { name }),
+    },
+  };
+}
+
 export function useShellLabels() {
 const { t, locale } = useI18n();
 const formatCount = (count: number) => new Intl.NumberFormat(locale.value).format(count);
@@ -32,6 +55,7 @@ return computed<ShellLabels>(() => ({
   pageAgentUnavailable: t("assistant.pageAgentUnavailable"),
   collapseComposer: t("assistant.collapseComposer"),
   expandComposer: t("assistant.expandComposer"),
+  attachments: attachmentLabels(t),
   // A page the shell cannot name yet is named by its address alone: no name is invented for it.
   pageContext: (page) => t("assistant.pageContext", { page: page.label, url: page.url }),
   pageContextAddress: (url) => t("assistant.pageContextAddress", { url }),

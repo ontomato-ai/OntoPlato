@@ -6,6 +6,7 @@ import { pagePaneElementKey, shellContextKey, useDisplayPlacement } from "../con
 import type { ShellFeatureDeclaration } from "../types";
 import { usePanelWidth } from "../usePanelWidth";
 import ShellComposer from "./ShellComposer.vue";
+import type { AttachmentTray } from "../composer-attachments";
 import type { ComposerEntry } from "../page-composer-entry";
 
 /**
@@ -29,8 +30,10 @@ const props = defineProps<{
   draftScope?: string;
   sending: boolean;
   disabled: boolean;
+  /** The files the message carries, kept by the shell across the composer's redraws. */
+  tray: AttachmentTray;
 }>();
-const emit = defineEmits<{ send: [text: string]; stop: []; expand: []; collapse: []; close: []; menu: [] }>();
+const emit = defineEmits<{ send: [text: string, attachments: AttachmentTray]; stop: []; expand: []; collapse: []; close: []; menu: [] }>();
 const draft = defineModel<string>("draft");
 const shell = inject(shellContextKey)!;
 const labels = computed(() => shell.labels.value);
@@ -79,7 +82,7 @@ const paneStyle = computed(() => (props.view === "side" ? { "--panel-width": `${
     <div class="pane-body"><slot /></div>
     <div v-if="paired && view === 'full'" class="pane-dock">
       <slot name="questions-dock" />
-      <ShellComposer :key="draftScope" v-model:draft="draft" floating :busy="busy" :sending="sending" :disabled="disabled" :labels="labels" :entry="entry" @send="emit('send', $event)" @stop="emit('stop')">
+      <ShellComposer :key="draftScope" v-model:draft="draft" floating :busy="busy" :sending="sending" :disabled="disabled" :labels="labels" :tray="tray" :entry="entry" @send="emit('send', $event, tray)" @stop="emit('stop')">
         <template v-if="slots['composer-context']" #context><slot name="composer-context" /></template>
       </ShellComposer>
     </div>

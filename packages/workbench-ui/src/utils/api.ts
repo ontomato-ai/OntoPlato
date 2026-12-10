@@ -330,16 +330,17 @@ export async function nodeApiFetch(
   const credential = currentCredential();
   const extraHeaders = (opts && opts.headers) || {};
   const sends = method !== "GET" && method !== "DELETE";
-  // A multipart body goes as it is: its Content-Type carries the boundary only the browser writing it knows.
-  const form = body instanceof FormData;
+  // A multipart or binary body goes as it is: a multipart Content-Type carries the boundary only the browser writing it
+  // knows, and a binary body's type is the caller's.
+  const raw = body instanceof FormData || body instanceof Blob;
   const res = await fetchWorkbench(API_BASE, normalizePath(path), {
     method,
     ...opts,
     headers: buildBaseHeaders({
-      ...(sends && !form ? { "Content-Type": "application/json" } : {}),
+      ...(sends && !raw ? { "Content-Type": "application/json" } : {}),
       ...extraHeaders,
     }),
-    body: sends ? (form ? body : JSON.stringify(body ?? {})) : undefined,
+    body: sends ? (raw ? body : JSON.stringify(body ?? {})) : undefined,
   });
   syncServerNowFromResponse(res);
 

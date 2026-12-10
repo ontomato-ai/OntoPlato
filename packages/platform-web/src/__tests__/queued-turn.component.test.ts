@@ -154,7 +154,7 @@ function mountMember(initial: AgentSessionHistoryValue) {
       };
       return () => h(AgentChat, {
         conversation: chat.conversation.value, actions, agent: null, labels: labels as ShellLabels,
-        artifacts: { resolveArtifact: async () => null, readArtifact: async () => new Blob() },
+        artifacts: { resolveArtifact: async () => null, readArtifact: async () => new Blob(), uploadInput: async () => { throw new Error("No upload here"); } },
       });
     },
   }));

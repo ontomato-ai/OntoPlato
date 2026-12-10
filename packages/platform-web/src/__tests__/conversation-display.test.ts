@@ -49,7 +49,7 @@ installWorkbenchI18n();
 const reports = vi.hoisted(() => ({ dirty: false, nativeDirty: false, leave: false, asked: 0 }));
 /** The host's notice stream this page's feed reads, and every message the conversation sent. */
 const host = vi.hoisted(() => ({ stream: null as unknown as ReturnType<typeof noticeStreamDouble>, inputs: [] as AgentHostSendRequest[] }));
-const agent = { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", name: "Assistant", description: "", icon: null, enabled: true, applicationId: "agents", kind: "regular" as const };
+const agent = { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", name: "Assistant", description: "", icon: null, enabled: true, applicationId: "agents", kind: "regular" as const, attachments: { files: true, images: true } };
 const RUN = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 
 function registerConversation(router: Router) {
@@ -97,7 +97,7 @@ function registerConversation(router: Router) {
       if ("dataName" in body) {
         if (body.dataName === "candidates" || body.dataName === "rows")
           return ready([{ className: AGENT_DEFINITION, primaryKey: agent.id, label: agent.name, fields: {},
-            outputs: { kind: agent.kind, applicationId: agent.applicationId } }]);
+            outputs: { kind: agent.kind, applicationId: agent.applicationId, attachmentFiles: true, attachmentImages: true } }]);
         if (body.dataName === "taskSnapshot")
           return ready({ sessionId: SESSION, tasks: [], queuedRuns: [], preparationFailures: [] });
         if (body.dataName === "history" && created) return ready({

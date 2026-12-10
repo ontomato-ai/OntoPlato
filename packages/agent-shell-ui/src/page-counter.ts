@@ -2,6 +2,7 @@ import { inject, type InjectionKey, type Ref } from "vue";
 import type { AgentHostAgent } from "@ontomato/contracts/agent-host";
 import type { PageSkillContext } from "@ontomato/contracts/page-context";
 import type { PageAgents } from "./host";
+import type { AttachmentTray } from "./composer-attachments";
 
 /**
  * The page's way back to the one counter (DESIGN.md "Applications and shells"): a page at its own address puts the same
@@ -26,11 +27,13 @@ export interface PageCounter {
   /**
    * Sends the page's message to the counter, optionally carrying the page's address so the same page opens beside the
    * conversation. Omitting `page` opens the conversation directly without docking a side page. `entry.preview` sends it
-   * in a new conversation opened as the preview's.
+   * in a new conversation opened as the preview's. A message carrying `attachments` is sent from here, in a new
+   * conversation unless `entry` says otherwise, since files cannot travel in the address; the tray is cleared once it went.
    */
   ask(
     agentId: string, text: string, page?: string,
     entry?: { submit: true; newSession?: boolean; pageSkill?: PageSkillContext; preview?: true },
+    attachments?: AttachmentTray,
   ): void | Promise<void>;
 }
 
