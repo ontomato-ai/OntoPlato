@@ -52,27 +52,28 @@ final class GovernanceOperationSchemas {
                 array(ref(valuePointer)), of("type", "object", "additionalProperties", ref(valuePointer)))));
     }
 
+    static JSONObject pendingSummary() {
+        var policy = object(of("policyId", ID, "policyName", ID,
+                "typeLabel", of("type", List.of("string", "null")), "count", COUNT), false, "policyId", "policyName", "count");
+        return schema(of("total", COUNT, "policies", array(policy)), "total", "policies");
+    }
+
     static JSONObject membershipResult(boolean includesLock) {
-        var properties = of(
-                "id", ID, "orgId", ID, "userId", ID,
-                "record", runtimeObject("#/properties/record/additionalProperties"));
-        if (includesLock) {
-            properties.put("locked", BOOLEAN);
-            return schema(properties, "id", "orgId", "userId", "locked", "record");
-        }
-        return schema(properties, "id", "orgId", "userId", "record");
+        var properties = of("id", ID, "orgId", ID, "userId", ID);
+        if (includesLock) properties.put("locked", BOOLEAN);
+        properties.put("record", runtimeObject("#/properties/record/additionalProperties"));
+        return schema(properties, properties.keySet().toArray(String[]::new));
     }
 
     static JSONObject inspectAccess(boolean includesSubject) {
         var firstId = ref(includesSubject ? "#/properties/subjectId" : "#/properties/entryId");
-        var properties = of(
-                "entryId", includesSubject ? firstId : ID,
-                "actionTargets", array(object(of(
+        var properties = includesSubject ? of("subjectId", ID) : of();
+        properties.put("entryId", includesSubject ? firstId : ID);
+        properties.put("actionTargets", array(object(of(
                         "actionId", firstId, "className", firstId, "objectId", firstId,
                         "fields", runtimeObject("#/properties/actionTargets/items/properties/fields/additionalProperties")),
                         false, "actionId", "className", "objectId")));
         if (includesSubject) {
-            properties.put("subjectId", ID);
             return schema(properties, "subjectId", "entryId");
         }
         return schema(properties, "entryId");
@@ -80,14 +81,13 @@ final class GovernanceOperationSchemas {
 
     static JSONObject policyGrantInput(boolean includesPolicy) {
         var firstId = ref(includesPolicy ? "#/properties/policyId" : "#/properties/entryIds/items");
-        var properties = of(
-                "entryIds", array(includesPolicy ? firstId : ID),
-                "acceptedObjects", array(object(of(
+        var properties = includesPolicy ? of("policyId", ID) : of();
+        properties.put("entryIds", array(includesPolicy ? firstId : ID));
+        properties.put("acceptedObjects", array(object(of(
                         "kind", firstId, "id", of("type", "string"), "verb", firstId,
                         "scope", grantScope("#/properties/acceptedObjects/items/properties/scope")),
                         false, "kind", "id", "verb")));
         if (includesPolicy) {
-            properties.put("policyId", ID);
             return schema(properties, "policyId", "entryIds", "acceptedObjects");
         }
         return schema(properties, "entryIds", "acceptedObjects");

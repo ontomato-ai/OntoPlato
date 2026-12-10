@@ -16,7 +16,7 @@ import { ownerOperationCatalog } from "./owner-operation-catalog";
 import { readyPayload } from "./registered-data-read";
 import type {
   PanelImpactInspector, PanelOperationAvailability, PanelOperationHost, PanelOperationTarget, PanelRecordTarget,
-  PanelReadServerOperation, PanelServerOperation, SinglePanelOperationOutcome,
+  PanelServerOperation, SinglePanelOperationOutcome,
 } from "./server-operations";
 
 const validator = new Ajv();
@@ -64,10 +64,13 @@ function declaredAvailability(operation: DeclaredOperation): PanelOperationAvail
   return perTarget;
 }
 
-function bodyFor(operation: DeclaredOperation, target: PanelOperationTarget | null, input: Record<string, unknown>): Record<string, unknown> {
+function bodyFor(operation: DeclaredOperation, locale: string | undefined, target: PanelOperationTarget | null, input: Record<string, unknown>): Record<string, unknown> {
   if (operation.kind === "form.save") {
     const { values, submittedFields } = input;
-    return { ...valuesForTarget(target!, values as RuntimeJsonObject), ...(submittedFields ? { submittedFields } : {}) };
+    const keys = operation.formErrorKeys!;
+    return { ...valuesForTarget(target!, values as RuntimeJsonObject, {
+      draft: operationText(locale, keys.draft), existing: operationText(locale, keys.existing),
+    }), ...(submittedFields ? { submittedFields } : {}) };
   }
   const { defaults, targetField } = operation.request!;
   return { ...defaults, ...input, ...(targetField && { [targetField]: (target as PanelRecordTarget).primaryKey }) };
@@ -95,17 +98,21 @@ function declaredImpact(operation: DeclaredOperation): PanelImpactInspector | un
       let params: Record<string, unknown> = {};
       if (impact.path) {
         const call = calls[0];
-        const body = bodyFor(operation, call.target ?? null, call.input);
-        const response = await ownerPost(host, impact.path, body, ownerEnvelopeSchema);
-        if (!response.success && !impact.defaults && !impact.list)
-          throw new HttpError(impact.failureStatus ?? 422, response.message ?? operationText(host.locale, impact.failureKey!), impact.failureCode);
+        const body = bodyFor(operation, host.locale, call.target ?? null, call.input);
+        const response = await ownerPost(host, impact.path, body, ownerEnvelopeSchema,
+          operationText(host.locale, operation.requestErrorKey, { path: impact.path }));
+        if (!response.success && !impact.defaults && !impact.list) {
+          const message = response.message ?? operationText(host.locale, impact.failureKey!);
+          const code = impact.ownerRefusalCode ? ownerWriteFailure(response, impact.failureCode!, message).code : impact.failureCode;
+          throw new HttpError(impact.failureStatus ?? 422, message, code);
+        }
         const data = response.success ? (facts ? facts.parse(response.data) : response.data as RuntimeJsonObject) : {};
         params = { ...impact.defaults, ...data };
         if (impact.list) {
           const field = impact.list.field;
           const values = z.array(z.string()).parse(params[field] ?? []).map(value => value.trim()).filter(Boolean);
           if (!values.length) summaryKey = impact.list.emptyKey;
-          params[field] = values.join(["zh-CN", "zh-TW", "ja"].includes(host.locale ?? "") ? "、" : ", ");
+          params[field] = values.join(operationText(host.locale, impact.list.separatorKey));
         }
       }
       const result: PanelOperationImpact = {
@@ -159,7 +166,7 @@ function success(operation: DeclaredOperation, host: PanelOperationHost, context
 async function executeWrite(operation: DeclaredOperation, host: PanelOperationHost, target: PanelOperationTarget | null,
   input: RuntimeJsonObject, parseResult: (value: unknown) => unknown, option?: boolean): Promise<SinglePanelOperationOutcome> {
   const request = operation.request!;
-  const body = bodyFor(operation, target, input);
+  const body = bodyFor(operation, host.locale, target, input);
   if (request.optionField && option !== undefined) body[request.optionField] = option;
   let data: RuntimeJsonObject;
   if (request.transport === "productOwner") {
@@ -172,7 +179,8 @@ async function executeWrite(operation: DeclaredOperation, host: PanelOperationHo
       return { kind: "refusal", code: error.code ?? request.failureCode, message: error.message };
     }
   } else {
-    const envelope = await ownerPost(host, request.path, body, ownerEnvelopeSchema);
+    const envelope = await ownerPost(host, request.path, body, ownerEnvelopeSchema,
+      operationText(host.locale, operation.requestErrorKey, { path: request.path }));
     if (!envelope.success) return ownerWriteFailure(envelope, request.failureCode, operationText(host.locale, request.failureKey));
     data = runtimeJsonObjectSchema.parse(envelope.data ?? {});
   }
@@ -181,10 +189,10 @@ async function executeWrite(operation: DeclaredOperation, host: PanelOperationHo
   return outcome;
 }
 
-export type SpecialRead = (...args: Parameters<PanelReadServerOperation["execute"]>) => Promise<RuntimeJsonObject>;
+export type SpecialRead = (host: PanelOperationHost, id: string, input: RuntimeJsonObject) => Promise<RuntimeJsonObject>;
 
 function fieldDescription(operation: DeclaredOperation, locale?: string): RuntimeJsonObject {
-  const { $schema, properties, ...shape } = operation.inputSchema;
+  const { $schema: _dialect, properties, ...shape } = operation.inputSchema;
   const fields = Object.entries(properties as Record<string, RuntimeJsonObject>).map(([name, property]) => {
     const text = operation.fields![name];
     return [name, text ? {
@@ -199,13 +207,12 @@ function fieldDescription(operation: DeclaredOperation, locale?: string): Runtim
 
 export function declaredServerOperation(operation: DeclaredOperation, specialReads: Record<string, SpecialRead>): PanelServerOperation {
   const inputSchema = objectValidator(operation.inputSchema);
-  const resultSchema = objectValidator(operation.resultSchema);
   const selectedTarget = z.object({
     kind: z.literal("object"), objectType: z.literal(operation.objectType), primaryKey: z.string().min(1),
   }).strict();
   const base = {
     handlerRef: operation.id, labelKey: operation.labelKey, declared: operation,
-    targetType: operation.objectType, secretFields: operation.secretFields, inputSchema, resultSchema,
+    targetType: operation.objectType, secretFields: operation.secretFields, inputSchema,
     binding: operation.kind === "form.save"
       ? { kind: "PlatformObjectType" as const, id: operation.objectType }
       : { kind: "PlatformOperation" as const, id: operation.id },
@@ -213,27 +220,30 @@ export function declaredServerOperation(operation: DeclaredOperation, specialRea
     ...(operation.fields && { describeLocalInputSchema: (locale?: string) => fieldDescription(operation, locale) }),
   };
   if (operation.effect === "read") {
+    const ownerData = operation.request?.dataSchema ? objectValidator(operation.request.dataSchema) : runtimeJsonObjectSchema;
     const readResult = objectValidator<{ kind: "json"; value: RuntimeJsonObject }>(operation.resultSchema);
     return {
       ...base, kind: "action", effect: "read", batch: false, target: operation.target, resultSchema: readResult,
       targetSchema: operation.target.source === "none" ? panelFormTargetSchema.optional() : selectedTarget,
       async execute(host, call) {
         let value: RuntimeJsonObject;
-        if (operation.special) value = await specialReads[operation.special.implementation](host, call);
+        if (operation.special) value = await specialReads[operation.special.implementation](host, (call.target as PanelRecordTarget).primaryKey, call.input);
         else {
           const request = operation.request!;
-          const response = await ownerPost(host, request.path, bodyFor(operation, call.target ?? null, call.input), ownerEnvelopeSchema);
+          const response = await ownerPost(host, request.path, bodyFor(operation, host.locale, call.target ?? null, call.input),
+            ownerEnvelopeSchema, operationText(host.locale, operation.requestErrorKey, { path: request.path }));
           if (!response.success) throw new HttpError(422, response.message ?? operationText(host.locale, request.failureKey), request.failureCode);
-          value = runtimeJsonObjectSchema.parse(response.data);
+          value = ownerData.parse(response.data);
         }
         return readResult.parse({ kind: "json", value });
       },
     };
   }
+  const resultSchema = objectValidator(operation.resultSchema);
   const execute = (host: PanelOperationHost, target: PanelOperationTarget | null, input: Record<string, unknown>,
     _intentId: string, _basis?: unknown, option?: boolean) =>
     executeWrite(operation, host, target, input as RuntimeJsonObject, value => resultSchema.parse(value), option);
-  const write = { ...base, effect: "write" as const, inspectImpact: declaredImpact(operation), execute };
+  const write = { ...base, resultSchema, effect: "write" as const, inspectImpact: declaredImpact(operation), execute };
   if (operation.kind === "form.save") return {
     ...write, kind: "form.save", batch: false, create: operation.create,
     targetSchema: operation.create ? z.discriminatedUnion("kind", [selectedTarget, panelFormTargetSchema.options[1]]) : selectedTarget,

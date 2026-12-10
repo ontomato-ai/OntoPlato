@@ -1,7 +1,6 @@
 package io.ontomato.dataengine.paneloperations;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
@@ -38,7 +37,7 @@ public final class PanelOperationCatalog {
         var labelSources = declarations.stream().flatMap(declaration -> declaration.labels().stream()).distinct().toList();
         for (LabelSource source : labelSources) {
             var keys = bundle(source.bundle(), "en").keySet().stream()
-                    .filter(key -> key.startsWith(source.prefix())).toList();
+                    .filter(key -> key.startsWith(source.prefix())).sorted().toList();
             for (String locale : LOCALES) {
                 ResourceBundle copy = bundle(source.bundle(), locale);
                 for (String key : keys) locales.get(locale).put(key, copy.getString(key));
@@ -58,12 +57,12 @@ public final class PanelOperationCatalog {
 
     public static void main(String[] args) throws IOException {
         Path target = Path.of(args[1]);
-        String content = JSON.writerWithDefaultPrettyPrinter().with(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)
-                .writeValueAsString(assemble(PanelOperationOwners.declarations())) + "\n";
+        // The SDK renders input fields in the order of their schema properties.
+        String content = JSON.writerWithDefaultPrettyPrinter().writeValueAsString(assemble(PanelOperationOwners.declarations())) + "\n";
         switch (args[0]) {
             case "export" -> Files.writeString(target, content);
             case "check" -> {
-                if (!JSON.readTree(Files.readString(target)).equals(JSON.readTree(content))) {
+                if (!Files.readString(target).replace("\r\n", "\n").equals(content)) {
                     throw new IllegalStateException("Stale Workbench operation catalog. Run "
                             + "./mvnw -pl packages/data-engine-core compile exec:java@export-panel-operation-catalog");
                 }

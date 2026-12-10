@@ -11,6 +11,8 @@ export interface AffectedIdentity {
 export interface DeclaredOperation extends PanelOperationDeclaration {
   objectType: string;
   labelKey: string;
+  requestErrorKey: string;
+  formErrorKeys?: { draft: string; existing: string };
   resultSchema: RuntimeJsonObject;
   create?: boolean;
   permission: string | readonly string[];
@@ -25,14 +27,16 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
     failureCode?: string;
     failureKey?: string;
     totalField?: string;
-    list?: { field: string; emptyKey: string };
+    list?: { field: string; emptyKey: string; separatorKey: string };
     defaults?: Record<string, number>;
     failureStatus?: number;
+    ownerRefusalCode?: boolean;
     option?: { labelKey: string; checked: boolean };
   };
   request?: {
     path: string;
     transport?: "productOwner";
+    dataSchema?: RuntimeJsonObject;
     targetField?: string;
     optionField?: string;
     defaults?: RuntimeJsonObject;

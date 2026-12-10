@@ -56,6 +56,7 @@ public final class GovernanceOperationDeclarations {
                         .fluentPut("dataSchema", counts(false, "targetCount", "existingKeyCount", "overwriteCount", "issueCount"))
                         .fluentPut("failureCode", "USER_API_KEY_BATCH_FAILED")
                         .fluentPut("failureKey", error("inspectApiKeyBatch"))
+                        .fluentPut("ownerRefusalCode", true)
                         .fluentPut("totalField", "targetCount"))
                 .fluentPut("result", result(types(MEMBER), identity("data.issuedUserIds", MEMBER))
                         .fluentPut("fields", List.of("issuedCount", "skippedCount"))
@@ -146,7 +147,7 @@ public final class GovernanceOperationDeclarations {
                 operation(POLICY, "permissionPolicies.listPendingSummary", "action", "read", NO_TARGET,
                         AuthorizationPolicies.READ, EMPTY, JSON_RESULT)
                         .fluentPut("request", request(POLICY.path("pending/summary"), "PERMISSION_POLICY_PENDING_UNAVAILABLE",
-                                "listPendingGrants")),
+                                "listPendingGrants").fluentPut("dataSchema", pendingSummary())),
                 policyWrite(POLICY, "permissionPolicies.resolvePending", target("policy"), pendingResolutions(),
                         schema(of("policyId", ID, "resolvedCount", COUNT), "policyId", "resolvedCount"), "pending:resolve", TARGET_ID),
                 special(POLICY, "permissionPolicies.inspectAccess", "policy", AuthorizationPolicies.READ, inspectAccess(true),
@@ -181,7 +182,8 @@ public final class GovernanceOperationDeclarations {
                 delete(MEMBERSHIP, "orgMemberships.remove", "membership", OrganizationController.Operations.MEMBERSHIP_REMOVE,
                         "remove", "ORG_MEMBERSHIP_REMOVE_FAILED", "removeOrgUnitMember", "removed",
                         impact("removeOrgMembershipImpact").fluentPut("path", MEMBERSHIP.path("remove/inspect"))
-                                .fluentPut("list", of("field", "positions", "emptyKey",
+                                .fluentPut("list", of("field", "positions", "separatorKey",
+                                        CONFIRMATION + "removeOrgMembershipPositionsSeparator", "emptyKey",
                                         CONFIRMATION + "removeOrgMembershipImpactNoPositions")),
                         types(MEMBERSHIP, UNIT, POSITION, GRANT), identity("data.orgId", UNIT))
                         .fluentPut("availability", availability("refusal", "deleteRefusal")),
@@ -203,6 +205,7 @@ public final class GovernanceOperationDeclarations {
         var objects = Stream.concat(Stream.of(identity(SAVED_ID_PATH, owner)), Stream.of(related)).toList();
         return operation(owner, owner.type() + ".save", "form.save", "write", DRAFT, permission, SAVE, SAVED_ID)
                 .fluentPut("create", true)
+                .fluentPut("formErrorKeys", of("draft", error("draftIdPresent"), "existing", error("targetIdMismatch")))
                 .fluentPut("request", request(owner.path("save"), owner.errorPrefix() + "_SAVE_FAILED", "saveRecord"))
                 .fluentPut("result", of("objectTypes", types, "objects", objects));
     }
@@ -221,7 +224,8 @@ public final class GovernanceOperationDeclarations {
                 .fluentPut("transport", "productOwner");
         var declaration = action(owner, id, target, AuthorizationPolicies.CHANGE, inputSchema, resultSchema)
                 .fluentPut("request", request)
-                .fluentPut("result", result(POLICY_DEPENDENTS, identity(policySource, POLICY)));
+                .fluentPut("result", result(POLICY_DEPENDENTS, identity(policySource, POLICY))
+                        .fluentPut("fields", resultSchema.get("required")));
         if (TARGET_ID.equals(policySource)) {
             request.put("targetField", "policyId");
             declaration.put("record", record(POLICY));
@@ -275,7 +279,7 @@ public final class GovernanceOperationDeclarations {
             Object permission, JSONObject inputSchema, JSONObject resultSchema) {
         return of("id", id, "objectType", owner.type(), "labelKey", owner.label("operations." + id.substring(id.lastIndexOf('.') + 1)),
                 "kind", kind, "effect", effect, "target", target, "batch", false, "permission", permission,
-                "inputSchema", inputSchema, "resultSchema", resultSchema);
+                "inputSchema", inputSchema, "resultSchema", resultSchema, "requestErrorKey", error("ownerRequestFailed"));
     }
 
     private static JSONObject request(String path, String failureCode, String failure) {
