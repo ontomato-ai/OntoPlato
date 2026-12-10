@@ -1,6 +1,9 @@
 package io.ontomato.dataengine.controller;
 
+import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
+import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
+import static io.ontomato.dataengine.service.authorization.CapabilityDefinitions.access;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -12,22 +15,30 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.ontomato.dataengine.bean.function.Function;
+import io.ontomato.dataengine.bean.metricView.MetricView;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.service.FormFields;
+import io.ontomato.dataengine.service.FunctionCodeExplanationService;
 import io.ontomato.dataengine.service.FunctionService;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.LangService;
+import io.ontomato.dataengine.service.MetricViewService;
 import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.OwnerFieldRefusal;
+import io.ontomato.dataengine.service.agent.OntologyAgentStore.Owner;
+import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.Audience;
+import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.Selection;
 import io.ontomato.dataengine.util.SpringBeanUtil;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.support.GenericApplicationContext;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.server.ResponseStatusException;
 
 /** The function list's display names come from the owner in the request language. */
 class FunctionPanelEndpointTest {
@@ -38,6 +49,7 @@ class FunctionPanelEndpointTest {
   @BeforeEach
   void setup() {
     User user = mock(User.class);
+    when(user.getId()).thenReturn("user-1");
     when(user.getDomainId()).thenReturn("domain");
     SaTokenIdentityService identityService = mock(SaTokenIdentityService.class);
     when(identityService.getCurrentUser()).thenReturn(user);
@@ -212,6 +224,103 @@ class FunctionPanelEndpointTest {
     assertEquals("Function.files must include main.py", errors.getJSONObject(0).getString("message"));
   }
 
+  @Test
+  void panelSaveKeepsTheSubmittedFieldsAndUsesTheExplicitPublicationAndExplanation() throws Exception {
+    var stored = function("f1", "Revenue query", Function.OPERATION_READ);
+    stored.setDescription("Saved description");
+    when(functionService.queryById("f1")).thenReturn(stored);
+    var selection = new Selection(Audience.policy, "readers");
+    when(functionService.save(any(), eq("run-123"), eq("en"), eq(selection))).thenReturn(stored);
+
+    var response = perform("/internal/panel/function/save", """
+        {"target":{"kind":"object","objectType":"platform:Function","primaryKey":"f1"},
+         "input":{"values":{"description":"Do not submit this","logic":"Count orders","explanationRef":null},
+         "submittedFields":["/logic"],"publicationAccess":{"kind":"policy","policyId":" readers "},
+         "explanationRef":"run-123"}}""");
+
+    assertEquals("f1", response.getJSONObject("data").getString("id"));
+    var saved = org.mockito.ArgumentCaptor.forClass(Function.class);
+    verify(functionService).save(saved.capture(), eq("run-123"), eq("en"), eq(selection));
+    assertEquals("Saved description", saved.getValue().getDescription());
+    assertEquals("Count orders", saved.getValue().getLogic());
+  }
+
+  @Test
+  void panelSaveRejectsAnIdInADraftOrAnIdDifferentFromTheSelectedFunction() throws Exception {
+    for (String target : List.of(
+        "{\"kind\":\"draft\"}", "{\"kind\":\"object\",\"objectType\":\"platform:Function\",\"primaryKey\":\"f1\"}")) {
+      var response = perform("/internal/panel/function/save",
+          "{\"target\":" + target + ",\"input\":{\"values\":{\"id\":\"other\"}}}", 400);
+      assertEquals("TARGET_ID_MISMATCH", response.getString("code"));
+    }
+    verifyNoInteractions(functionService);
+  }
+
+  @Test
+  void panelDraftUsesTheEmbeddedDefinitionAndReturnsTheFullExplanation() throws Exception {
+    var explainer = mock(FunctionCodeExplanationService.class);
+    ReflectionTestUtils.setField(controller, "explanationService", explainer);
+    when(explainer.explainDraft(eq(Function.OPERATION_READ), anyList(), anyList(), any(),
+        eq(new Owner("user-1", "domain")), eq("en")))
+        .thenReturn(new FunctionCodeExplanationService.ExplainedFunction(
+            "run-123", JSONArray.of(JSONObject.of("id", "s1")), null, JSONObject.of("source", "example"),
+            "hash", Function.EXPLANATION_VERSION));
+
+    var response = perform("/internal/panel/function/explain-draft", """
+        {"input":{"draft":{"function":{"operation":"  ","files":[{"path":"main.py","content":"# ontomato-python:2"}],
+         "parameters":[{"name":"year","type":"TYPE_NUMBER","value":2026}],
+         "returnDef":{"columnLabels":{"total":"Total"}}}},"parameters":{"year":2000}}}""");
+
+    var result = response.getJSONObject("data");
+    assertEquals("json", result.getString("kind"));
+    assertEquals("run-123", result.getJSONObject("value").getString("explanationRef"));
+    assertEquals("example", result.getJSONObject("value").getJSONObject("sourceAnalysis").getString("source"));
+    verify(explainer).explainDraft(eq(Function.OPERATION_READ),
+        argThat(files -> files.size() == 1 && "main.py".equals(files.getFirst().getPath())),
+        argThat(parameters -> parameters.size() == 1 && Integer.valueOf(2026).equals(parameters.getFirst().getValue())),
+        eq(JSONObject.of("total", "Total")), eq(new Owner("user-1", "domain")), eq("en"));
+  }
+
+  @Test
+  void panelDraftDistinguishesInvalidFilesFromTheOriginalOwnerRefusal() throws Exception {
+    var explainer = mock(FunctionCodeExplanationService.class);
+    ReflectionTestUtils.setField(controller, "explanationService", explainer);
+    var invalidFiles = perform("/internal/panel/function/explain-draft", """
+        {"target":{"kind":"draft"},"input":{"draft":{"files":[]},"parameters":{}}}""", 400);
+    assertEquals("FUNCTION_FILES_REQUIRED", invalidFiles.getString("code"));
+
+    var invalidOperation = perform("/internal/panel/function/explain-draft", """
+        {"target":{"kind":"draft"},"input":{"draft":{"operation":"OPERATION_PRODUCT",
+         "files":[{"path":"main.py","content":"# ontomato-python:2"}]},"parameters":{}}}""");
+    assertEquals("FUNCTION_OPERATION_INVALID", invalidOperation.getString("code"));
+    verifyNoInteractions(explainer);
+  }
+
+  @Test
+  void panelDraftChecksEditAccessToTheSelectedMetricBeforeCallingTheExplainer() throws Exception {
+    var explainer = mock(FunctionCodeExplanationService.class);
+    var definitions = mock(CapabilityDefinitions.class);
+    var metrics = mock(MetricViewService.class);
+    var subject = mock(SubjectContext.class);
+    var metric = new MetricView();
+    metric.setId("m1");
+    when(metrics.queryById("m1", "domain")).thenReturn(metric);
+    when(definitions.current()).thenReturn(subject);
+    doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "Edit denied"))
+        .when(definitions).require(subject, access(metric, Verb.EDIT));
+    ReflectionTestUtils.setField(controller, "explanationService", explainer);
+    ReflectionTestUtils.setField(controller, "definitions", definitions);
+    ReflectionTestUtils.setField(controller, "metricViewService", metrics);
+
+    perform("/internal/panel/function/explain-draft", """
+        {"target":{"kind":"object","objectType":"platform:MetricView","primaryKey":"m1"},
+         "input":{"draft":{"id":"other","function":{"files":[{"path":"main.py","content":"# ontomato-python:2"}]}},
+         "parameters":{}}}""", 403);
+
+    verify(definitions).require(subject, access(metric, Verb.EDIT));
+    verifyNoInteractions(explainer);
+  }
+
   private Function function(String id, String name, String operation) {
     Function function = new Function();
     function.setId(id);
@@ -223,13 +332,17 @@ class FunctionPanelEndpointTest {
   }
 
   private JSONObject perform(String path, String body) throws Exception {
+    return perform(path, body, 200);
+  }
+
+  private JSONObject perform(String path, String body, int expectedStatus) throws Exception {
     var mvc = MockMvcBuilders.standaloneSetup(controller)
         .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
     var response = mvc.perform(post(path)
             .header("Accept-Language", "en")
             .contentType(MediaType.APPLICATION_JSON)
             .content(body))
-        .andExpect(status().isOk()).andReturn().getResponse();
+        .andExpect(status().is(expectedStatus)).andReturn().getResponse();
     return JSON.parseObject(response.getContentAsString());
   }
 }

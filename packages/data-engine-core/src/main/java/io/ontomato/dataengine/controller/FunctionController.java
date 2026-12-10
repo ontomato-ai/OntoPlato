@@ -15,11 +15,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
+import io.ontomato.dataengine.paneloperations.PanelOperationCatalog.Declaration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.i18n.LocaleContextHolder;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -58,6 +60,10 @@ import lombok.extern.slf4j.Slf4j;
 @RestController
 @Owned
 public class FunctionController {
+
+	public static List<Declaration> panelOperationDeclarations() {
+		return FunctionPanelOperations.declarations();
+	}
 	
 	@Autowired
 	private FunctionService functionService;
@@ -136,6 +142,38 @@ public class FunctionController {
 			ret.put("message", e.getMessage());
 		}
 		return ret;
+	}
+
+	@PostMapping(FunctionPanelOperations.PATH + "/save")
+	public ResponseEntity<JSONObject> savePanelFunction(
+			@RequestHeader(ControllerConst.LANG_HEADER_KEY) String lang,
+			@RequestBody FunctionPanelOperations.SaveCall call) {
+		var target = call.target();
+		var input = call.input();
+		if (target == null || input == null || input.values() == null) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A target and form values are required");
+		}
+		String id = target.draft() ? null : target.selectedId(List.of(FunctionPanelOperations.TYPE));
+		if (input.values().containsKey("id") && (id == null || !id.equals(input.values().get("id")))) {
+			return ResponseEntity.badRequest().body(FunctionPanelOperations.idMismatch(target.draft()));
+		}
+		return ResponseEntity.ok(save(lang, FunctionPanelOperations.saveBody(input, id)));
+	}
+
+	@PostMapping(FunctionPanelOperations.PATH + "/explain-draft")
+	public ResponseEntity<JSONObject> explainPanelFunctionDraft(
+			@RequestHeader(value = ControllerConst.LANG_HEADER_KEY, defaultValue = "en") String lang,
+			@RequestBody FunctionPanelOperations.ExplainCall call) {
+		if (call.input() == null || call.input().draft() == null || call.input().parameters() == null) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A draft and parameters are required");
+		}
+		var body = FunctionPanelOperations.explainBody(call);
+		if (body == null) return ResponseEntity.badRequest().body(FunctionPanelOperations.filesRequired());
+		var response = explainDraft(lang, body);
+		if (response.getBooleanValue("success")) {
+			response.put("data", JSONObject.of("kind", "json", "value", response.get("data")));
+		}
+		return ResponseEntity.ok(response);
 	}
 
 	@PostMapping("/function/explainDraft")
