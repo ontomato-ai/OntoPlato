@@ -22,12 +22,10 @@ import {
   type ModelConnectionWrite,
   type ModelEntry,
   type ModelProvider,
-  type ReasoningSelection,
   type ModelSettingsData,
 } from "@ontomato/contracts/model-settings";
 import { runtimeJsonObjectSchema, type RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import type { FormFieldError, PanelFormOption } from "@ontomato/contracts/form-fields";
-import { DATA_QUERY_GATEWAY } from "@ontomato/contracts/panel-client-requests";
 import {
   panelFormValuesSchema,
   type PanelFormDescription,
@@ -38,34 +36,18 @@ import {
   MODEL_CONNECTION,
   MODEL_ENTRY,
   MODEL_USAGE,
-  PAUSE_VECTOR_REBUILD,
-  REBUILD_VECTORS,
 } from "@ontomato/contracts/platform-object-types";
 import { tForLocale } from "../../i18n";
 import { zodIssuesToFieldErrors } from "../../utils/zod-field-errors";
 import { HttpError } from "../../utils/errors";
 import { cachedZodToRuntimeJsonSchema } from "../../utils/zod-json-schema";
-import {
-  affected,
-  ownerEnvelopeSchema,
-  ownerWriteFailure,
-  type DataQueryOperationHost,
-} from "../product-panels/data-query-operations";
 import type { JavaPanelRead } from "../product-panels/java-panel-reads";
 import { defaultReadRegistration, ownerFactsRegistration, ownerReadRegistration, readyPayload, type RegisteredDataReadContext, type RegisteredDataReadRegistration } from "../product-panels/registered-data-read";
-import type {
-  PanelImpactInspector,
-  PanelOperationHost,
-  PanelServerOperation,
-  SinglePanelOperationOutcome,
-} from "../product-panels/server-operations";
 
 /*
  * Model forms render the facts supplied by the Java settings owner.
- * Vector actions continue to call their existing owner.
  */
 
-const DOMAIN_KEY = "domain";
 const REQUIRED_API_BASE_PLACEHOLDERS: Partial<Record<ModelProvider, string>> = {
   azure: "https://<resource>.openai.azure.com",
   custom_openai: "https://api.example.com/v1",
@@ -82,8 +64,6 @@ export const PROVIDER_SPECS: Record<ModelProvider, {
     apiBasePlaceholder: defaultApiBase(provider) ?? REQUIRED_API_BASE_PLACEHOLDERS[provider] ?? "",
   },
 ])) as Record<ModelProvider, { labelKey: string; apiBasePlaceholder: string }>;
-
-const vectorRebuildAvailabilitySchema = z.object({ canRebuild: z.boolean() });
 
 const headerRowSchema = z.object({ name: z.string(), value: z.string() }).strict();
 const connectionFormValuesSchema = z.object({
@@ -127,58 +107,6 @@ const modelFormValuesSchema = z.object({
   maxRetries: z.number().nullable().optional(),
 }).strict();
 type ModelFormValues = z.infer<typeof modelFormValuesSchema>;
-
-const emptyInputSchema = z.object({}).strict();
-const usageTargetSchema = z.object({
-  kind: z.literal("object"),
-  objectType: z.literal(MODEL_USAGE),
-  primaryKey: z.literal(DOMAIN_KEY),
-}).strict();
-
-async function requestOwnerEnvelope(
-  host: DataQueryOperationHost,
-  path: string,
-  body?: unknown,
-  method?: "GET" | "POST" | "PUT",
-) {
-  const init = body === undefined
-    ? { method: method ?? "GET" }
-    : { method: method ?? "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
-  const response = await host.request(`${DATA_QUERY_GATEWAY}${path}`, init);
-  const envelope = ownerEnvelopeSchema.parse(await response.json());
-  const { status } = response;
-  if (status === 401 || status === 403) {
-    const code = typeof envelope.code === "string" ? envelope.code : (status === 401 ? "UNAUTHENTICATED" : "FORBIDDEN");
-    throw new HttpError(status, envelope.message ?? `Owner request failed: ${path}`, code);
-  }
-  return { status, envelope };
-}
-
-async function ownerData<T>(
-  host: DataQueryOperationHost,
-  path: string,
-  schema: z.ZodType<T, z.ZodTypeDef, unknown>,
-  body?: unknown,
-): Promise<T> {
-  const { status, envelope } = await requestOwnerEnvelope(host, path, body);
-  if (!envelope.success) {
-    const failure = ownerWriteFailure(envelope, "MODEL_SETTINGS_UNAVAILABLE", `Owner request failed: ${path}`);
-    throw new HttpError(status >= 400 ? status : 422, failure.message, failure.code);
-  }
-  return schema.parse(envelope.data);
-}
-
-async function ownerWrite(
-  host: DataQueryOperationHost,
-  path: string,
-  body: unknown,
-  failureCode: string,
-  fallbackMessage: string,
-): Promise<{ ok: true; data: unknown } | { ok: false; outcome: Extract<SinglePanelOperationOutcome, { kind: "refusal" | "failure" }> }> {
-  const { envelope } = await requestOwnerEnvelope(host, path, body);
-  if (!envelope.success) return { ok: false, outcome: ownerWriteFailure(envelope, failureCode, fallbackMessage) };
-  return { ok: true, data: envelope.data };
-}
 
 function mapZodIssues(
   issues: readonly z.ZodIssue[],
@@ -978,61 +906,6 @@ function prepareModelSettingsRead(
     present: (payload: unknown) => render(modelSettingsSchema.parse(payload), { primaryKey: primaryKey!, ...inputs }),
   };
 }
-
-const rebuildVectorsImpact: PanelImpactInspector = {
-  handlerRef: `${REBUILD_VECTORS}.inspect-impact`,
-  async inspect(host) {
-    const availability = await ownerData(host, "/businessConfig/vectorRebuildStatus", vectorRebuildAvailabilitySchema);
-    if (!availability.canRebuild) return null;
-    return {
-      summary: tForLocale(host.locale, "panels.modelSettings.impact.rebuildVectors"),
-      objects: [{ target: { objectType: MODEL_USAGE, primaryKey: DOMAIN_KEY }, label: tForLocale(host.locale, "panels.modelSettings.usageTitle") }],
-      total: 1,
-    };
-  },
-};
-
-export const modelSettingsServerOperations: readonly PanelServerOperation[] = [
-  {
-    handlerRef: REBUILD_VECTORS,
-    labelKey: "panels.modelSettings.operations.rebuildVectors",
-    kind: "action",
-    effect: "write",
-    batch: false,
-    binding: { kind: "PlatformOperation", id: REBUILD_VECTORS },
-    targetType: MODEL_USAGE,
-    targetSchema: usageTargetSchema,
-    inputSchema: emptyInputSchema,
-    resultSchema: emptyInputSchema,
-    targetInput: "usage",
-    targetLabel: async (host) => tForLocale(host.locale, "panels.modelSettings.usageTitle"),
-    inspectImpact: rebuildVectorsImpact,
-    async execute(host: PanelOperationHost): Promise<SinglePanelOperationOutcome> {
-      const result = await ownerWrite(host, "/businessConfig/rebuildVectors", {}, "VECTOR_REBUILD_FAILED", "Unable to start vector rebuild");
-      if (!result.ok) return result.outcome;
-      return { kind: "success", data: {}, affected: affected(MODEL_USAGE, DOMAIN_KEY, [MODEL_USAGE]) };
-    },
-  },
-  {
-    handlerRef: PAUSE_VECTOR_REBUILD,
-    labelKey: "panels.modelSettings.operations.pauseVectorRebuild",
-    kind: "action",
-    effect: "write",
-    batch: false,
-    binding: { kind: "PlatformOperation", id: PAUSE_VECTOR_REBUILD },
-    targetType: MODEL_USAGE,
-    targetSchema: usageTargetSchema,
-    inputSchema: emptyInputSchema,
-    resultSchema: emptyInputSchema,
-    targetInput: "usage",
-    targetLabel: async (host) => tForLocale(host.locale, "panels.modelSettings.usageTitle"),
-    async execute(host: PanelOperationHost): Promise<SinglePanelOperationOutcome> {
-      const result = await ownerWrite(host, "/businessConfig/pauseVectorRebuild", {}, "VECTOR_REBUILD_PAUSE_FAILED", "Unable to pause vector rebuild");
-      if (!result.ok) return result.outcome;
-      return { kind: "success", data: {}, affected: affected(MODEL_USAGE, DOMAIN_KEY, [MODEL_USAGE]) };
-    },
-  },
-];
 
 function prepareRegisteredModelSettingsRead(context: RegisteredDataReadContext) {
   return prepareModelSettingsRead(context.selection, context.params, context.credentials.locale);

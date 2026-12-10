@@ -3,11 +3,11 @@ package io.ontomato.dataengine.controller;
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.applications.ApplicationCatalog;
 import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
-import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.ModelSettingsPanelCopy;
 import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
+import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.Create;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.ObjectAccess;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.DefinitionState;
@@ -282,17 +282,18 @@ public class ModelSettingsController {
 
   @Bean
   WorkbenchPanelRead agentDefinitionPanelRecord(AuthorizationService authorization, AuthorizationPolicies policies,
-      ApplicationCatalog applications) {
+      JdbcAuthorizationStore store, ApplicationCatalog applications) {
     return new WorkbenchPanelRead("platform:AgentDefinition", "record", (subject, parameters) -> {
       var definition = agentDefinitionFacts(subject, parameters);
       var target = definition.target();
-      var facts = definition.ownerFacts();
       if (OntologyAgentStore.RETRIEVER.equals(target.id())) {
         retrieverAccess.require(subject, Verb.VIEW);
         var model = readVisibleRetriever(subject);
         var result = JSONObject.of("retriever", model);
-        if (model.getBooleanValue("editable"))
-          result.put("shared", policies.agentAccess(subject, target, facts).shared());
+        boolean canViewPermissions = model.getBooleanValue("editable") || policies.canReadPolicies(subject);
+        result.put("canViewPermissions", canViewPermissions);
+        if (canViewPermissions)
+          result.put("shared", policies.domainUseGranted(target, store.domainPolicy(target.domainId()).policyId()));
         var applicationId = model.getString("applicationId");
         if (applicationId != null)
           result.put("applicationName", applications.catalogueApplicationName(applicationId, subject, LocaleContextHolder.getLocale()));
@@ -302,8 +303,10 @@ public class ModelSettingsController {
       if (parameters.containsKey("applicationId") && (!(applicationId instanceof String id) || id.isBlank()))
         throw AgentHttpException.invalid("Invalid agent definition application ID");
       boolean editable = agentDefinitionEditable(authorization, subject, definition);
-      var result = JSONObject.of("editable", editable);
-      if (editable) result.put("shared", policies.agentAccess(subject, target, facts).shared());
+      boolean canViewPermissions = editable || policies.canReadPolicies(subject);
+      var result = JSONObject.of("editable", editable, "canViewPermissions", canViewPermissions);
+      if (canViewPermissions)
+        result.put("shared", policies.domainUseGranted(target, store.domainPolicy(target.domainId()).policyId()));
       if (applicationId != null)
         result.put("applicationName", applications.catalogueApplicationName((String) applicationId, subject, LocaleContextHolder.getLocale()));
       return result;
@@ -415,29 +418,6 @@ public class ModelSettingsController {
       if (facts.ownerId() != null && facts.ownerId().isBlank())
         throw AgentHttpException.invalid("Invalid object owner facts.");
       return authorization.decide(subject, new ObjectAccess(definition.target(), Verb.EDIT, facts)).allowed();
-    });
-  }
-
-  @Bean
-  WorkbenchPanelRead agentDefinitionPanelGrants(AuthorizationPolicies policies) {
-    return agentDefinitionGrantRead("grants", policies, access -> access);
-  }
-
-  @Bean
-  WorkbenchPanelRead agentDefinitionPanelGrantRows(AuthorizationPolicies policies, LangService messages) {
-    return agentDefinitionGrantRead("grantRows", policies, access -> {
-      var locale = LocaleContextHolder.getLocale().toLanguageTag();
-      return AuthorizationPolicies.agentGrantRows(access, key -> messages.get(locale, "panels.productCatalog." + key));
-    });
-  }
-
-  private WorkbenchPanelRead agentDefinitionGrantRead(String method, AuthorizationPolicies policies,
-      Function<AuthorizationPolicies.AgentAccess, ?> answer) {
-    return new WorkbenchPanelRead("platform:AgentDefinition", method, (subject, parameters) -> {
-      var definition = agentDefinitionFacts(subject, parameters);
-      if (OntologyAgentStore.RETRIEVER.equals(definition.target().id()))
-        retrieverAccess.require(subject, Verb.VIEW);
-      return answer.apply(policies.agentAccess(subject, definition.target(), definition.ownerFacts()));
     });
   }
 

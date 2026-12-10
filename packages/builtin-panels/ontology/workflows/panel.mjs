@@ -213,6 +213,10 @@ await mountPanel({
     const viewing = computed(() => state.value.viewing ?? null);
     const viewingKey = computed(() => viewing.value?.primaryKey ?? "");
     const viewRevision = computed(() => String(state.value.viewRevision ?? "draft"));
+    const viewTab = computed({
+      get: () => (state.value.viewTab === "permissions" ? "permissions" : "graph"),
+      set: (value) => instance.state.set("viewTab", value === "permissions" ? "permissions" : "graph"),
+    });
     const inspectingGrants = computed(() => state.value.inspectingGrants ?? null);
     const inspectingGrantsKey = computed(() => inspectingGrants.value?.primaryKey ?? "");
     const workflowGraph = computed(() => state.value.workflowGraph ?? null);
@@ -344,6 +348,7 @@ await mountPanel({
       if (!ref?.primaryKey) return;
       instance.state.setState({
         viewRevision: revision,
+        viewTab: "graph",
         viewing: ref,
         inspectingGrants: null,
         selectedScenario: null,
@@ -511,6 +516,7 @@ await mountPanel({
       refreshing: instance.refreshing,
       viewingKey,
       viewRevision,
+      viewTab,
       viewSourceText,
       viewDialogOpen,
       viewDialogTitle,

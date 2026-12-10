@@ -387,7 +387,6 @@ beforeAll(async () => {
     allow: ({ verb, ownerFacts }, caller) => caller === "pilot-reader" &&
       (ownerFacts.ownerId === "reader" || (verb === "USE" && ownerFacts.ownerId === null)),
   });
-  app.post("/authorization/objects/product-access", (_req, res) => res.json({ shared: false, grants: [] }));
   app.post("/product-governance/register", (req, res) => {
     expect(req.header("X-Ontomato-Query-Service-Token")).toBe("fixture-service");
     resourceIds.add(req.body.id);
@@ -419,7 +418,6 @@ beforeAll(async () => {
       return [verb, { fixed: false, authorId: null, objectIds: allowsAgentVerb(verb) ? [agentId] : [], all: false }];
     })) });
   });
-  app.post("/authorization/objects/agent-access", (_req, res) => res.json({ shared: false, grants: [] }));
   app.post("/product-governance/service-authentication", (_req, res) => res.json({ grants: [] }));
   const allowed = (id: string, verb: string, token?: string) => {
     expect(token).toBe("pilot-reader");

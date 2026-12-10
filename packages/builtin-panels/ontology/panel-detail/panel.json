@@ -70,31 +70,6 @@
           "type": "boolean"
         }
       },
-      "grantDialog": {
-        "type": {
-          "kind": "scalar",
-          "type": "boolean"
-        }
-      },
-      "grantPolicy": {
-        "type": {
-          "kind": "object",
-          "objectType": "platform:PermissionPolicy"
-        }
-      },
-      "grantPolicyId": {
-        "type": {
-          "kind": "scalar",
-          "type": "string"
-        }
-      },
-      "grantVerb": {
-        "type": {
-          "kind": "scalar",
-          "type": "string"
-        },
-        "default": "USE"
-      },
       "previewTarget": {
         "type": {
           "kind": "object",
@@ -132,7 +107,7 @@
           "record": "record"
         },
         "config": {
-          "statusField": "visibility"
+          "statusField": "editable"
         },
         "id": "builtin-product-c69a8289-1b00-474e-98e5-576e4ad738c8"
       },
@@ -149,7 +124,6 @@
             "name",
             "description",
             "owner",
-            "visibility",
             "template",
             "editable",
             "revision",
@@ -309,151 +283,19 @@
         },
         "id": "builtin-product-53e4e91a-fa97-4c06-818d-50f14637c7d2"
       },
-      "grantsList": {
-        "component": "ObjectList",
+      "permissions": {
+        "component": "ObjectPermissions",
         "target": "selected",
         "data": {
-          "rows": "grantRows"
+          "detail": "objectPermissions"
         },
         "operations": {
-          "revoke": {
-            "operation": "productPanels.revoke",
-            "target": {
-              "state": "selected"
-            },
-            "params": {
-              "policyId": {
-                "rowField": "policyId"
-              },
-              "verb": {
-                "rowField": "verb"
-              }
-            }
+          "change": {
+            "operation": "permissionPolicies.changeObjectPermission",
+            "type": "platform:PermissionPolicy"
           }
         },
-        "config": {
-          "layout": "table",
-          "searchable": false,
-          "fallbackToFirst": false,
-          "emptyText": "grants.none",
-          "columns": [
-            {
-              "key": "label",
-              "labelKey": "grants.policy",
-              "subtitleKey": "subtitle",
-              "minWidth": 200
-            },
-            {
-              "key": "verbLabel",
-              "labelKey": "grants.verb",
-              "kind": "tag",
-              "width": 100
-            }
-          ],
-          "rowActions": {
-            "labelKey": "grants.actions",
-            "width": 96,
-            "align": "right",
-            "maxVisible": 1,
-            "items": [
-              {
-                "kind": "operation",
-                "operation": "revoke",
-                "labelKey": "grants.revoke",
-                "tone": "danger",
-                "when": {
-                  "field": "revocable",
-                  "equals": true
-                }
-              }
-            ]
-          }
-        },
-        "id": "builtin-product-2d1d21d7-b9a9-43eb-accb-dd74ff94ac20"
-      },
-      "shareStatusDesc": {
-        "component": "TypedValue",
-        "target": "selected",
-        "data": {
-          "record": "record"
-        },
-        "config": {
-          "field": "domainShared",
-          "kind": "text",
-          "valueMap": {
-            "true": {
-              "labelKey": "grants.sharedDesc"
-            },
-            "false": {
-              "labelKey": "grants.privateDesc"
-            }
-          }
-        },
-        "id": "builtin-product-44885e77-4b39-4263-8d98-74ef286a5fdb"
-      },
-      "shareEnable": {
-        "component": "OperationButton",
-        "target": "selected",
-        "operation": "productPanels.share",
-        "operationParams": {
-          "shared": {
-            "literal": true
-          }
-        },
-        "config": {
-          "size": "small",
-          "labelKey": "action.shareOn"
-        },
-        "id": "builtin-product-e938450d-9c03-4259-bc0f-efea826fa85f"
-      },
-      "shareDisable": {
-        "component": "OperationButton",
-        "target": "selected",
-        "operation": "productPanels.share",
-        "operationParams": {
-          "shared": {
-            "literal": false
-          }
-        },
-        "config": {
-          "size": "small",
-          "labelKey": "action.shareOff"
-        },
-        "id": "builtin-product-c7aa8f2a-e3fc-4a93-97b2-dd89935c4865"
-      },
-      "policyPicker": {
-        "component": "ReferencePicker",
-        "type": "platform:PermissionPolicy",
-        "data": {
-          "options": "objectPolicyOptions",
-          "selected": "resolve"
-        },
-        "state": {
-          "selected": "grantPolicy"
-        },
-        "config": {
-          "size": "default",
-          "placeholderKey": "grants.selectPolicy"
-        },
-        "id": "builtin-product-3ef6f0d7-4bbf-4ef8-ab4a-6ec42128f0b5"
-      },
-      "grantSubmit": {
-        "component": "OperationButton",
-        "target": "selected",
-        "operation": "productPanels.grant",
-        "operationParams": {
-          "policyId": {
-            "state": "grantPolicyId"
-          },
-          "verb": {
-            "state": "grantVerb"
-          }
-        },
-        "config": {
-          "type": "primary",
-          "labelKey": "grants.submit"
-        },
-        "id": "builtin-product-05a04dec-41e4-4af9-9523-768d62effaf9"
+        "id": "builtin-product-5fd5bbf2-7d09-48db-a8f6-8b796fae154b"
       },
       "copySubmit": {
         "component": "OperationButton",
@@ -520,7 +362,7 @@
           "record": "record"
         },
         "config": {
-          "statusField": "scope"
+          "statusField": "access"
         },
         "id": "builtin-product-b29433ca-424d-45b3-9591-1e9b567913f7"
       },
@@ -537,7 +379,6 @@
             "component",
             "owner",
             "projectionKind",
-            "scope",
             "access",
             "revision",
             "updatedAt"
@@ -682,7 +523,7 @@
         "tab.source": "Source",
         "tab.members": "Members",
         "tab.usage": "Usage",
-        "tab.grants": "Grants",
+        "tab.permissions": "Permissions",
         "tab.preview": "Preview",
         "source.files": "Panel files",
         "source.none": "No source files available.",
@@ -802,7 +643,7 @@
         "tab.source": "源码",
         "tab.members": "成员引用",
         "tab.usage": "使用",
-        "tab.grants": "授权",
+        "tab.permissions": "权限",
         "tab.preview": "预览",
         "source.files": "面板源码文件",
         "source.none": "暂无源码文件。",
@@ -922,7 +763,7 @@
         "tab.source": "原始碼",
         "tab.members": "成員參照",
         "tab.usage": "使用",
-        "tab.grants": "授權",
+        "tab.permissions": "權限",
         "tab.preview": "預覽",
         "source.files": "面板原始碼檔案",
         "source.none": "暫無原始碼檔案。",
@@ -1042,7 +883,7 @@
         "tab.source": "ソース",
         "tab.members": "メンバー",
         "tab.usage": "利用状況",
-        "tab.grants": "権限",
+        "tab.permissions": "権限",
         "tab.preview": "プレビュー",
         "source.files": "ソースファイル",
         "source.none": "ソースファイルはありません。",
@@ -1162,7 +1003,7 @@
         "tab.source": "المصدر",
         "tab.members": "الأعضاء",
         "tab.usage": "الاستخدام",
-        "tab.grants": "الصلاحيات",
+        "tab.permissions": "الصلاحيات",
         "tab.preview": "معاينة",
         "source.files": "ملفات المصدر",
         "source.none": "لا توجد ملفات مصدر.",
@@ -1282,7 +1123,7 @@
         "tab.source": "Source",
         "tab.members": "Membres",
         "tab.usage": "Utilisation",
-        "tab.grants": "Accès",
+        "tab.permissions": "Autorisations",
         "tab.preview": "Prévisualisation",
         "source.files": "Fichiers source",
         "source.none": "Aucun fichier source.",
@@ -1402,7 +1243,7 @@
         "tab.source": "Quelltext",
         "tab.members": "Mitglieder",
         "tab.usage": "Verwendung",
-        "tab.grants": "Freigaben",
+        "tab.permissions": "Berechtigungen",
         "tab.preview": "Vorschau",
         "source.files": "Quelldateien",
         "source.none": "Keine Quelldateien vorhanden.",
@@ -1522,7 +1363,7 @@
         "tab.source": "Sorgente",
         "tab.members": "Membri",
         "tab.usage": "Utilizzo",
-        "tab.grants": "Autorizzazioni",
+        "tab.permissions": "Autorizzazioni",
         "tab.preview": "Anteprima",
         "source.files": "File sorgente",
         "source.none": "Nessun file sorgente.",

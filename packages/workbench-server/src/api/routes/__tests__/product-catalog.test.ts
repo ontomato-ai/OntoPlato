@@ -77,13 +77,6 @@ function allowed(id: string, verb: Verb, caller: string) {
     (grant.principalKind === "domain" || grant.principalKind === "principal" && grant.principalId === caller)) ?? false;
 }
 
-function editGrant(id: string, grant: Grant, remove: boolean) {
-  const existing = grants.get(id)!;
-  const others = existing.filter(item => item.principalId !== grant.principalId ||
-    item.principalKind !== grant.principalKind || item.verb !== grant.verb);
-  grants.set(id, remove ? others : [...others, grant]);
-}
-
 beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), "catalog-owners-"));
   await writeBundledAppSdkFixture(root);
@@ -131,31 +124,6 @@ beforeAll(async () => {
     checkDefinition(req, req.body);
     deregistered.push(req.body.target.id);
     grants.delete(req.body.target.id);
-    res.sendStatus(204);
-  });
-  const canEdit: express.RequestHandler = (req, res, next) => {
-    checkDefinition(req, req.body);
-    if (!allowed(req.body.target.id, "edit", req.get("tk")!)) {
-      res.status(403).json({ message: "Product edit grant required" });
-      return;
-    }
-    next();
-  };
-  app.post(objectRoute + "/product-access", canEdit, (req, res) => {
-    const current = grants.get(req.body.target.id) ?? [];
-    res.json({ shared: current.some(grant => grant.principalKind === "domain"),
-      grants: current.filter(grant => grant.principalKind !== "domain").map(grant => ({
-        policyId: grant.principalId, name: grant.principalId, verb: grant.verb.toUpperCase(),
-      })),
-    });
-  });
-  app.post(objectRoute + "/product-grant", canEdit, (req, res) => {
-    const { target, policyId, verb, remove } = req.body;
-    editGrant(target.id, ownerGrant(policyId, verb === "USE" ? "use" : "edit"), remove);
-    res.sendStatus(204);
-  });
-  app.post(objectRoute + "/product-domain-use", canEdit, (req, res) => {
-    editGrant(req.body.target.id, { principalKind: "domain", principalId: "*", verb: "use" }, !req.body.shared);
     res.sendStatus(204);
   });
   app.get("/java/platform/applications/panel-uses/by-panel", (req, res) => {
@@ -512,27 +480,5 @@ it("copies from use alone as a new private record owned by the copier and refuse
   const panelCopy = await request("product-panels/panel/copy", "POST", { id: "panel-copy", name: "Panel copy" });
   expect(productPanelResponseSchema.parse(await panelCopy.json()).panel).toMatchObject({
     manifest: panelDefinition("metric").manifest, ownerId: "alice", visibility: "private", revision: 1,
-  });
-});
-
-it("uses Java edit authority for grant reads and changes, with domain sharing reflected in the grant list", async () => {
-  seed("product_panels", "panel", "alice", panelDefinition(), [ownerGrant("bob", "use")]);
-  const path = "product-panels/panel";
-  const grant = { policyId: "carol", verb: "EDIT", remove: false };
-  expect((await request(path + "/grants", "GET", undefined, "bob")).status).toBe(403);
-  expect((await request(path + "/grants", "POST", grant, "bob")).status).toBe(403);
-  await request(path + "/grants", "POST", grant);
-  await request(path + "/domain-grant", "POST", { shared: true });
-  expect(await (await request(path + "/grants")).json()).toMatchObject({
-    shared: true, grants: expect.arrayContaining([{ policyId: "carol", name: "carol", verb: "EDIT" }]),
-  });
-  await request(path + "/grants", "POST", { ...grant, remove: true });
-  await request(path + "/domain-grant", "POST", { shared: false });
-  expect(await (await request(path + "/grants")).json()).toEqual({
-    shared: false, grants: [
-      { policyId: "alice", name: "alice", verb: "USE" },
-      { policyId: "alice", name: "alice", verb: "EDIT" },
-      { policyId: "bob", name: "bob", verb: "USE" },
-    ],
   });
 });

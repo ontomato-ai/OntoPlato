@@ -11,7 +11,7 @@ import { productPanelInputSchema, registerProductPanelRequestSchema, registerPro
 import type { EntryDependency } from "@ontomato/contracts/entry-dependencies";
 import { panelManifestSchema } from "@ontomato/contracts/panel-manifest";
 import type { PanelConversationEntry } from "@ontomato/contracts/panel-conversation-entry";
-import { CLEAR_OBJECT_DETAIL_PANEL, METRIC_VIEW, PRODUCT_PROJECTION, SKILL } from "@ontomato/contracts/platform-object-types";
+import { ACTION, AGENT_DEFINITION, CLEAR_OBJECT_DETAIL_PANEL, FUNCTION, METRIC_VIEW, PRODUCT_PROJECTION, SKILL, WORKFLOW } from "@ontomato/contracts/platform-object-types";
 import type { PoolClient } from "pg";
 import { objectDecisions } from "../../../__tests__/fixtures/agent-object-decisions";
 import type { ObjectDecisionRequest } from "../../product-governance/authorization";
@@ -242,8 +242,8 @@ it("recompiles the upper closure without inheriting a child default through a pe
   const { revision, ...input } = panel();
   const metricProjection = {
     revision: 0, name: "Metric", description: "", visibility: "domain",
-    componentId: "@ontomato/sdk:ObjectSummary", inputs: { metric: type }, outputs: {}, config: { fields: ["name"] },
-    data: { record: { source: { object: { input: "metric" } }, read: "record", params: {} } },
+    componentId: "@ontomato/sdk:MetricCard", inputs: { metric: type }, outputs: {}, config: { label: "Total" },
+    data: { result: { source: { object: { input: "metric" } }, read: "result", params: {} } },
   } as const;
   for (const id of ["selected-metric", "other-metric"])
     await saveCurrentProjection(owner, credentials, id, registerProductProjectionRequestSchema.parse(metricProjection));
@@ -272,7 +272,7 @@ it("recompiles the upper closure without inheriting a child default through a pe
   const metricDependencies = (id: string) => dependencies.get(id)?.filter(item => item.objectType === "METRIC");
   await saveCurrentPanel(owner, credentials, "child", child, revision);
   await saveCurrentPanel(owner, credentials, "parent", parent, revision);
-  expect(metricDependencies("parent")).toEqual([{ objectType: "METRIC", objectKey: "child-default", verb: "VIEW" }]);
+  expect(metricDependencies("parent")).toEqual([{ objectType: "METRIC", objectKey: "child-default", verb: "USE" }]);
 
   await saveCurrentPanel(owner, credentials, "parent", {
     ...parent, manifest: {
@@ -280,13 +280,54 @@ it("recompiles the upper closure without inheriting a child default through a pe
     },
   }, 1);
   expect(metricDependencies("parent")).toEqual([]);
-  expect(metricDependencies("child")).toEqual([{ objectType: "METRIC", objectKey: "child-default", verb: "VIEW" }]);
+  expect(metricDependencies("child")).toEqual([{ objectType: "METRIC", objectKey: "child-default", verb: "USE" }]);
 
   await saveCurrentProjection(owner, credentials, "other-metric", registerProductProjectionRequestSchema.parse({
     ...metricProjection, revision: 1,
-    data: { record: { source: { object: { literal: metric("projection-fixed") } }, read: "record", params: {} } },
+    data: { result: { source: { object: { literal: metric("projection-fixed") } }, read: "result", params: {} } },
   }));
-  expect(metricDependencies("parent")).toEqual([{ objectType: "METRIC", objectKey: "projection-fixed", verb: "VIEW" }]);
+  expect(metricDependencies("parent")).toEqual([{ objectType: "METRIC", objectKey: "projection-fixed", verb: "USE" }]);
+});
+
+it("emits no entry dependency grants for definition-only reads of functions, metrics, actions, or workflows", async () => {
+  const client = { query: mocks.query } as unknown as PoolClient;
+  rows.set("projection:def-only", {
+    kind: "projection", id: "def-only", domainId: owner.domainId, ownerId: owner.userId, revision: 1,
+    createdAt: new Date(), updatedAt: new Date(),
+    definition: {
+      name: "Def only", description: "", visibility: "domain",
+      componentId: "@ontomato/sdk:MetricCard", inputs: {}, outputs: {}, config: { label: "Total" },
+      data: {
+        fnDef: { source: { object: { literal: { className: FUNCTION, primaryKey: "fn-1" } } }, read: "record", params: {} },
+        metricDef: { source: { object: { literal: { className: METRIC_VIEW, primaryKey: "m-def" } } }, read: "record", params: {} },
+        metricRun: { source: { object: { literal: { className: METRIC_VIEW, primaryKey: "m-run" } } }, read: "result", params: {} },
+        agentDef: { source: { object: { literal: { className: AGENT_DEFINITION, primaryKey: "ag-1" } } }, read: "record", params: {} },
+        actionDef: { source: { object: { literal: { className: ACTION, primaryKey: "act-def" } } }, read: "record", params: {} },
+        workflowDef: { source: { object: { literal: { className: WORKFLOW, primaryKey: "wf-def" } } }, read: "record", params: {} },
+      },
+      operations: {
+        run: { operation: { kind: "Action", id: "act-run" } },
+      },
+    },
+  } as CurrentProductRow);
+  const { revision: _rev, ...input } = panel();
+  rows.set("panel:def-panel", {
+    kind: "panel", id: "def-panel", domainId: owner.domainId, ownerId: owner.userId, revision: 1,
+    createdAt: new Date(), updatedAt: new Date(),
+    definition: productPanelInputSchema.parse({
+      ...input,
+      manifest: {
+        state: {},
+        members: { summary: { target: { projectionId: "def-only" } } },
+      },
+    }),
+  } as CurrentProductRow);
+  const compile = entryDependencyCompiler(client, owner.domainId);
+  const { dependencies: compiled } = await compile("def-panel");
+  expect(compiled).toContainEqual({ objectType: "METRIC", objectKey: "m-run", verb: "USE" });
+  expect(compiled).toContainEqual({ objectType: "AGENT", objectKey: "ag-1", verb: "VIEW" });
+  expect(compiled).toContainEqual({ objectType: "ACTION", objectKey: "act-run", verb: "EXECUTE" });
+  expect(compiled.some(d => ["fn-1", "m-def", "act-def", "wf-def"].includes(d.objectKey))).toBe(false);
 });
 
 it("does not publish a grant change when a projection adds a skill library read", async () => {
@@ -307,8 +348,13 @@ it("does not publish a grant change when a projection adds a skill library read"
 it("publishes a bound entry change even when the projection leaves the unbound closure unchanged", async () => {
   const metric = (primaryKey: string) => ({ className: METRIC_VIEW, primaryKey });
   const type = { kind: "object", objectType: METRIC_VIEW } as const;
-  const view = { ...projection(), inputs: { metric: type },
-    data: { record: { source: { object: { input: "metric" } }, read: "record", params: {} } } };
+  const view = {
+    ...projection(),
+    componentId: "@ontomato/sdk:MetricCard",
+    config: { label: "Total" },
+    inputs: { metric: type },
+    data: { result: { source: { object: { input: "metric" } }, read: "result", params: {} } },
+  };
   await saveCurrentProjection(owner, credentials, "metric-projection", registerProductProjectionRequestSchema.parse(view));
   const { revision, ...input } = panel();
   await saveCurrentPanel(owner, credentials, "metric-panel", productPanelInputSchema.parse({
@@ -328,15 +374,15 @@ it("publishes a bound entry change even when the projection leaves the unbound c
 
   await saveCurrentProjection(owner, credentials, "metric-projection", registerProductProjectionRequestSchema.parse({
     ...view, revision: 1,
-    data: { record: { source: { object: { literal: metric("panel-default") } }, read: "record", params: {} } },
+    data: { result: { source: { object: { literal: metric("panel-default") } }, read: "result", params: {} } },
   }));
 
   const publications = mocks.query.mock.calls.filter(([sql]) => sql.startsWith("INSERT INTO product_publication_outbox"));
   const after = boundDependencies.get(entryId)!.dependencies;
   expect(dependencies.get(panelId)).toBe(unbound);
-  expect(before.dependencies).toContainEqual({ objectType: "METRIC", objectKey: "entry-metric", verb: "VIEW" });
+  expect(before.dependencies).toContainEqual({ objectType: "METRIC", objectKey: "entry-metric", verb: "USE" });
   expect(after.filter(({ objectType }) => objectType === "METRIC")).toEqual([
-    { objectType: "METRIC", objectKey: "panel-default", verb: "VIEW" },
+    { objectType: "METRIC", objectKey: "panel-default", verb: "USE" },
   ]);
   expect(JSON.parse(String(publications.at(-1)![1][1]))).toMatchObject({
     panels: [], boundPanels: [{ entryId, panelId, inputs, before: before.dependencies, after }],

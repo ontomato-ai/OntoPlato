@@ -28,7 +28,7 @@ class PresetAgentRolePoliciesTest {
     @ParameterizedTest
     @NullSource
     @ValueSource(strings = "admin-policy")
-    void presetsReceiveAllThreeVerbsInTheDomainsAdministratorObjectPolicy(String existingPolicyId) throws Exception {
+    void presetsReceiveEditLevelInTheDomainsAdministratorObjectPolicy(String existingPolicyId) throws Exception {
         var jdbc = mock(JdbcTemplate.class);
         var store = mock(JdbcAuthorizationStore.class);
         var posts = mock(PostSvc.class);
@@ -46,7 +46,7 @@ class PresetAgentRolePoliciesTest {
         when(posts.createPresetPolicy(any(SysPost.class))).thenReturn("admin-policy");
         var policies = new PresetAgentRolePolicies(jdbc, store, posts, links);
 
-        policies.initialize("domain", List.of("preset"), true);
+        policies.initialize("domain", List.of("preset"));
 
         if (existingPolicyId == null) {
             var createdPolicy = ArgumentCaptor.forClass(SysPost.class);
@@ -61,9 +61,7 @@ class PresetAgentRolePoliciesTest {
         } else {
             verifyNoInteractions(posts, links);
         }
-        for (Verb verb : List.of(Verb.USE, Verb.VIEW, Verb.EDIT)) {
-            verify(store).grantObject(new ObjectGrant("admin-policy", new ObjectTarget("domain", Kind.AGENT, "preset"), verb, null));
-        }
+        verify(store).grantObject(new ObjectGrant("admin-policy", new ObjectTarget("domain", Kind.AGENT, "preset"), Verb.EDIT, null));
         verifyNoMoreInteractions(store);
     }
 
@@ -111,7 +109,7 @@ class PresetAgentRolePoliciesTest {
 
         var postSvc = new PostSvcImpl(postDao, null, links, mock(DomainMemberPolicy.class));
         var policies = new PresetAgentRolePolicies(jdbc, store, postSvc, links);
-        policies.initialize("domain", List.of("preset"), true);
+        policies.initialize("domain", List.of("preset"));
 
         assertEquals(2, stored.size());
         assertEquals("Preset agents (Administrators) 2", stored.get(1).getPostName());

@@ -235,6 +235,7 @@
         <sdk-tab-pane name="identity" :label="t('tab.identity')"></sdk-tab-pane>
         <sdk-tab-pane name="entries" :label="t('tab.entries')"></sdk-tab-pane>
         <sdk-tab-pane name="assets" :label="t('tab.assets')"></sdk-tab-pane>
+        <sdk-tab-pane name="permissions" :label="t('tab.permissions')"></sdk-tab-pane>
       </sdk-tabs>
 
       <!-- Tab 1: Basics (Identity form + standalone toggle + copyable externalLink summary) -->
@@ -335,6 +336,11 @@
             ></projection>
           </section>
         </div>
+      </div>
+
+      <!-- Tab 4: Permissions -->
+      <div v-if="isTabMounted('permissions')" v-show="tabModel === 'permissions'" class="apps-tab-panel" data-tab="permissions">
+        <projection slot="permissions"></projection>
       </div>
     </div>
 

@@ -238,6 +238,7 @@ class ManagementRequestAccessTest {
         ReflectionTestUtils.setField(workflowController, "workflowService", workflowService);
         ReflectionTestUtils.setField(workflowController, "workflowDao", workflows);
         ReflectionTestUtils.setField(workflowController, "grants", workflowGrantQuery);
+        ReflectionTestUtils.setField(workflowController, "authorizationStore", policies);
         ReflectionTestUtils.setField(workflowController, "management", management);
         var policyConfiguration = new PolicyConfigurationController(
                 new AuthorizationPolicies(policies, operations, authorization, mock(ActionDao.class), mock(AdminService.class), null, null, null),
@@ -566,6 +567,18 @@ class ManagementRequestAccessTest {
         mvc.perform(get("/businessConfig/vectorRebuildStatus"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.state").value("PENDING"));
+        var impact = post("/internal/panel/vector-rebuild/impact").header(ControllerConst.LANG_HEADER_KEY, "en");
+        mvc.perform(impact).andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data").value(org.hamcrest.Matchers.nullValue()));
+        result.setCanRebuild(true);
+        mvc.perform(impact).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.objects[0].target.objectType").value("platform:ModelUsage"))
+                .andExpect(jsonPath("$.data.objects[0].target.primaryKey").value("domain"))
+                .andExpect(jsonPath("$.data.total").value(1));
+        granted = Map.of();
+        body(impact, 403);
+        granted = Map.of("settings", ManagementOperations.Access.READ);
         var start = post("/businessConfig/rebuildVectors").header(ControllerConst.LANG_HEADER_KEY, "en");
         var pause = post("/businessConfig/pauseVectorRebuild").header(ControllerConst.LANG_HEADER_KEY, "en");
         body(start, 403);

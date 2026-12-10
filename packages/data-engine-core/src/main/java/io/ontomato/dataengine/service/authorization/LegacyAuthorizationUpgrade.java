@@ -500,8 +500,8 @@ public final class LegacyAuthorizationUpgrade {
             }
             if (candidate.memberGrant()) grant(domain, memberPolicy, target);
         }
-        presets.initialize(domain, List.of(OntologyAgentStore.RETRIEVER), false);
-        if (!plan.workbenchPresetIds().isEmpty()) presets.initialize(domain, plan.workbenchPresetIds(), true);
+        presets.initialize(domain, List.of(OntologyAgentStore.RETRIEVER));
+        if (!plan.workbenchPresetIds().isEmpty()) presets.initialize(domain, plan.workbenchPresetIds());
         return conversion;
     }
 

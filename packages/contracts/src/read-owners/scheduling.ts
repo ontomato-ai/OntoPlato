@@ -1,4 +1,5 @@
 import { platformTaskRunPageSchema, platformTaskRunSchema } from "../platform-schedules";
+import { objectPermissionDetailShape } from "../object-policy-access";
 import { sdkGenericPanelReadResultShapes as sdkResults } from "../panel-operations";
 import {
   CREATE_TRIGGER, DELETE_TRIGGER, RUN_NOW, SET_TRIGGER_ENABLED, SET_TRIGGER_STATUS, TRIGGER,
@@ -72,6 +73,7 @@ export const triggerTypes: Readonly<Record<string, OwnerObjectDeclaration>> = {
           isRunning: { kind: "scalar", type: "boolean" },
         },
       },
+      objectPermissions: { source: "object", parameterMode: "fixed", params: {}, result: objectPermissionDetailShape },
     },
     operations: [`${TRIGGER}.save`, CREATE_TRIGGER, SET_TRIGGER_ENABLED, SET_TRIGGER_STATUS, DELETE_TRIGGER, RUN_NOW],
   },

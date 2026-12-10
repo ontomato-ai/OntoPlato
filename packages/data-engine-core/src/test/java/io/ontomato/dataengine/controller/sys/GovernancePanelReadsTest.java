@@ -605,18 +605,18 @@ class GovernancePanelReadsTest {
         var roleGate = RoleController.Operations.READ;
         var denied = new Decision(false, "MANAGEMENT_FORBIDDEN", "denied");
 
-        var outputs = JSONObject.of("entryCount", 1, "systemInterfaceCount", 2, "productObjectCount", 3,
-                "capabilityObjectCount", 4, "businessDataCount", 5, "workflowStepCount", 6, "totalCount", 21);
+        var outputs = JSONObject.of("entryCount", 1, "systemInterfaceCount", 2, "objectCount", 7,
+                "businessDataCount", 5, "workflowStepCount", 6, "totalCount", 21);
         var roleCounts = JSONObject.of("primaryKey", "r1", "label", "Analyst", "fields", new JSONObject(), "outputs", outputs);
         var memberCounts = JSONObject.of("primaryKey", "u1", "label", "Member", "fields", new JSONObject(), "outputs", outputs);
         var entries = JSONArray.of(JSONObject.of("primaryKey", "entry:home", "label", "Home"));
-        var products = JSONArray.of(JSONObject.of("primaryKey", "product:panel", "label", "Named panel"));
+        var objects = JSONArray.of(JSONObject.of("primaryKey", "object:PANEL:panel", "label", "Named panel"));
         var catalog = Map.<String, Object>of("panels", List.of(Map.of("id", "panel", "label", "Named panel")));
         when(roles.effectiveAccess(eq(subject), eq("r1"), eq("entry"), isNull(), any())).thenReturn(entries);
         when(roles.effectiveAccessCounts(eq(DOMAIN), eq("r1"), any())).thenReturn(roleCounts);
-        when(members.effectiveAccess(eq(subject), eq("u1"), eq("productObject"), eq(new JSONObject(catalog)), any()))
-                .thenReturn(products);
-        when(members.effectiveAccessCounts(eq(DOMAIN), eq("u1"), any())).thenReturn(memberCounts);
+        when(members.effectiveAccess(eq(subject), eq("u1"), eq("object"), eq(new JSONObject(catalog)), any()))
+                .thenReturn(objects);
+        when(members.effectiveAccessCounts(eq(DOMAIN), eq("u1"), isNull(), any())).thenReturn(memberCounts);
 
         allow(roleGate);
         when(authorization.decide(subject, new Management(memberGate))).thenReturn(denied);
@@ -637,8 +637,8 @@ class GovernancePanelReadsTest {
                     () -> read.handler().read(subject, Map.of("primaryKey", "r1"))).getStatusCode().value());
         }
         verifyNoInteractions(roles);
-        assertSame(products, memberReads.memberEffectiveAccess().handler().read(subject,
-                Map.of("primaryKey", "u1", "category", "productObject", "workbenchCatalog", catalog, "domainId", "outside")));
+        assertSame(objects, memberReads.memberEffectiveAccess().handler().read(subject,
+                Map.of("primaryKey", "u1", "category", "object", "workbenchCatalog", catalog, "domainId", "outside")));
         assertSame(memberCounts, memberReads.memberEffectiveAccessCounts().handler().read(subject, Map.of("primaryKey", "u1")));
     }
 

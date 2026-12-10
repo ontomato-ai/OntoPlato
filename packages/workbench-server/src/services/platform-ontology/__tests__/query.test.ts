@@ -429,7 +429,7 @@ describe("platform-ontology composite query", () => {
     expect(agent?.definition).toBe(platformTypeDetails[AGENT_DEFINITION]?.definition);
     expect(Object.keys(agent?.reads ?? {})).toEqual(expect.arrayContaining(["createForm", "form", "list", "record"]));
     expect(agent?.operations?.map((op) => op.id)).toEqual(expect.arrayContaining([
-      `${AGENT_DEFINITION}.save`, DELETE_AGENT, "agents.grant", "agents.revoke", "agents.share",
+      `${AGENT_DEFINITION}.save`, DELETE_AGENT,
     ]));
 
     const application = byId.get(APPLICATION);
@@ -448,8 +448,8 @@ describe("platform-ontology composite query", () => {
     const projection = byId.get(PRODUCT_PROJECTION);
     expect(projection?.definition).toBe(platformTypeDetails[PRODUCT_PROJECTION]?.definition);
     expect(Object.keys(projection?.reads ?? {}).sort()).toEqual([
-      "componentOptions", "configRows", "dataRows", "form", "grantRows", "grants",
-      "inputRows", "objectTypeOptions", "operationRows", "outputRows", "query", "record",
+      "componentOptions", "configRows", "dataRows", "form",
+      "inputRows", "objectPermissions", "objectTypeOptions", "operationRows", "outputRows", "query", "record",
       "referenceGraph", "usedBy", "usedByRows",
     ]);
     expect(projection?.operations?.map((op) => op.id)).toContain(`${PRODUCT_PROJECTION}.save`);
@@ -1743,7 +1743,7 @@ describe("platform-ontology composite query", () => {
       { type: ONTOLOGY_TYPE, name: "governanceCenter", parameters: role },
     ]);
     const authorization = {
-      stepNo: 2, version: 3, scope: "self_organization", scopeLabel: "仅所在组织", scopeField: "Order.orgId",
+      stepNo: 2, version: 3, scope: "self_organization", scopeLabel: "所在组织", scopeField: "Order.orgId",
     };
     await expect(outgoing.present(owner, [
       { status: "ready", payload: { links, workflows: workflows.payload } }, roleCenter,
@@ -1838,7 +1838,7 @@ describe("platform-ontology composite query", () => {
     expect(page).toMatchObject({ total: 21, hasMore: true });
     expect(page.rows).toHaveLength(20);
     expect(page.rows[0]).toMatchObject({ className: APPLICATION, primaryKey: "ontology", label: "Ontology",
-      fields: { detail: "native · 全本域可用" } });
+      fields: { detail: "native · 本域全员" } });
     expect(page.rows[19].primaryKey).toBe("app-18");
     await expect(plan.present(owner, [navigation, { status: "forbidden", error: "Domain policy read refused" }]))
       .rejects.toMatchObject({ status: 403, message: "Domain policy read refused" });
@@ -1969,27 +1969,35 @@ describe("platform-ontology composite query", () => {
   });
   it.each([
     [METRIC_VIEW, "instanceDirectory", "published", [{ id: "m1", name: "Sales total", status: "PUBLISHED" }],
-      "m1", "Sales total", "PUBLISHED"],
+      "m1", "Sales total", "PUBLISHED", "METRIC"],
     [FUNCTION, "instanceDirectory", "read", [{ id: "f1", name: "Find order", operation: "READ" }],
-      "f1", "Find order", "READ"],
+      "f1", "Find order", "READ", "READ_FUNCTION"],
     [ACTION, "instanceDirectory", "draft", [{ id: "a1", name: "Approve order", status: "DRAFT" }],
-      "a1", "Approve order", "DRAFT"],
+      "a1", "Approve order", "DRAFT", "ACTION"],
     [WORKFLOW, "instanceDirectory", "v7", [{ id: "wf-7", name: "Approval", status: "ACTIVE", version: 7 }],
-      "wf-7", "Approval", "v7"],
+      "wf-7", "Approval", "v7", null],
     [TRIGGER, "instanceDirectory", "workflow", [{
       id: triggerFixture.id, title: triggerFixture.title, targetKind: triggerFixture.targetKind,
       enabled: triggerFixture.enabled, status: triggerFixture.status, version: triggerFixture.version,
-    }], triggerFixture.id, triggerFixture.title, triggerFixture.targetKind],
+    }], triggerFixture.id, triggerFixture.title, triggerFixture.targetKind, "TRIGGER"],
     [BUSINESS_KNOWLEDGE, "instanceDirectory", "approval guide", {
       entries: { k1: { knowledgeID: "k1", knowledgeTitle: "Approval guide", status: 1 } },
-    }, "k1", "Approval guide", undefined],
+    }, "k1", "Approval guide", undefined, null],
   ] as const)("searches %s with its registered owner directory", async (
-    className, name, search, payload, primaryKey, label, detail,
+    className, name, search, payload, primaryKey, label, detail, sharedKind,
   ) => {
     const plan = (await prepareRegisteredOntologyRead({ kind: "platform", typeId: ONTOLOGY_TYPE, method: "instanceSearch" },
       owner, credentials, { className, search, page: { number: 1, size: 20 } }))!;
-    expect(plan.facts).toEqual([{ call: { type: className, name, parameters: {} } }]);
-    const page = panelReadResultSchemas.panelRecordQuery.parse(await plan.present(owner, [{ status: "ready", payload }]));
+    const expectedFacts = [
+      { call: { type: className, name, parameters: {} } },
+      ...(sharedKind ? [{ call: { type: ONTOLOGY_TYPE, name: "domainSharedUse", parameters: { kind: sharedKind } } }] : []),
+    ];
+    expect(plan.facts).toEqual(expectedFacts);
+    const readyFacts: JavaPanelReadResult[] = [
+      { status: "ready", payload },
+      ...(sharedKind ? [{ status: "ready" as const, payload: [] }] : []),
+    ];
+    const page = panelReadResultSchemas.panelRecordQuery.parse(await plan.present(owner, readyFacts));
     expect(page).toMatchObject({ total: 1, hasMore: false, rows: [{ className, primaryKey, label }] });
     expect(page.rows[0].fields.detail).toBe(detail);
     await expect(plan.present(owner, [{ status: "forbidden", error: "Directory refused" }]))
@@ -2156,9 +2164,9 @@ describe("platform-ontology composite query", () => {
   });
 
   it.each([
-    [PRODUCT_PANEL, "PANEL", "USE", "shipping memo", "Shipping panel", "Shipping memo · 全本域可用"],
-    [PRODUCT_PROJECTION, "PROJECTION", "USE", "shipping memo", "Shipping projection", "@ontomato/sdk:DataTable"],
-    [AGENT_DEFINITION, "AGENT", "VIEW", "disabled", "Shipping agent", "disabled · 全本域可用"],
+    [PRODUCT_PANEL, "PANEL", "USE", "shipping memo", "Shipping panel", "Shipping memo · 本域全员"],
+    [PRODUCT_PROJECTION, "PROJECTION", "USE", "shipping memo", "Shipping projection", "@ontomato/sdk:DataTable · 本域全员"],
+    [AGENT_DEFINITION, "AGENT", "VIEW", "disabled", "Shipping agent", "disabled · 本域全员"],
   ])("searches %s with only its original visibility and scoped sharing", async (
     className, kind, verb, search, label, detail,
   ) => {
@@ -2168,7 +2176,7 @@ describe("platform-ontology composite query", () => {
     }))!;
     const scope = { visibleKinds: [{ kind, verbs: [verb] }] };
     const marks = { call: { type: ONTOLOGY_TYPE, name: "domainSharedUse", parameters: { kind } } };
-    expect(plan.facts).toEqual(kind === "PROJECTION" ? [scope] : [scope, marks]);
+    expect(plan.facts).toEqual([scope, marks]);
     const range = { fixed: false, all: false, authorId: null, objectIds: ["readable"] };
     pgQueryMock.mockImplementation(async (sql, params) => {
       expect(sql).toContain(kind === "PANEL" ? "product_panels" : "product_projections");
@@ -2182,8 +2190,10 @@ describe("platform-ontology composite query", () => {
       } }] };
     });
     vi.mocked(listAgentDefinitionNodes).mockResolvedValueOnce([{ id: "readable", name: label, enabled: false }]);
-    const facts: JavaPanelReadResult[] = [{ status: "ready", visibility: { [kind]: { [verb]: range } } }];
-    if (kind !== "PROJECTION") facts.push({ status: "ready", payload: ["readable", "hidden"] });
+    const facts: JavaPanelReadResult[] = [
+      { status: "ready", visibility: { [kind]: { [verb]: range } } },
+      { status: "ready", payload: ["readable", "hidden"] },
+    ];
     const page = panelReadResultSchemas.panelRecordQuery.parse(await plan.present(owner, facts));
     expect(page).toMatchObject({ total: 1, hasMore: false, rows: [{ className, primaryKey: "readable", label, fields: { detail } }] });
     if (kind === "AGENT") expect(listAgentDefinitionNodes).toHaveBeenCalledWith(owner, credentials, range, undefined);
@@ -3059,7 +3069,7 @@ describe("platform-ontology composite query", () => {
           direction: "outgoing",
           from: { className: ROLE, primaryKey: "r-1" },
           to: { className: WORKFLOW, primaryKey: "wf-1" },
-          authorization: { stepNo: 1, version: 2, scope: "all", scopeLabel: "全部数据" },
+          authorization: { stepNo: 1, version: 2, scope: "all", scopeLabel: "全部" },
         }),
       ]),
     );
@@ -3147,7 +3157,7 @@ describe("platform-ontology composite query", () => {
           stepNo: 2,
           version: 3,
           scope: "self_organization",
-          scopeLabel: "仅所在组织",
+          scopeLabel: "所在组织",
           scopeField: "Order.orgId",
         },
       }),
@@ -3636,7 +3646,7 @@ describe("platform-ontology composite query", () => {
       verb: "EXECUTE",
       verbLabel: "可执行",
       scope: "self_organization",
-      scopeLabel: "仅所在组织",
+      scopeLabel: "所在组织",
       scopeField: "Order.orgId",
     });
     expect(policyCenter.edges.find((edge) => edge.relationKind === "permission-policy.can-use-object"
@@ -3674,7 +3684,7 @@ describe("platform-ontology composite query", () => {
       scope: { kind: "self_organization", className: "Order", field: "orgId" } };
     const authorization = {
       verb: "ENTER", verbLabel: "可进入", entry: grant.targetKey, entryLabel: "use-main",
-      scope: "self_organization", scopeLabel: "仅所在组织", scopeField: "Order.orgId",
+      scope: "self_organization", scopeLabel: "所在组织", scopeField: "Order.orgId",
     };
     const ends = { from: PERMISSION_POLICY, to: APPLICATION };
     const outgoing = (await prepareRegisteredOntologyRead(selection, owner, credentials,
@@ -3736,16 +3746,18 @@ describe("platform-ontology composite query", () => {
       { type: ONTOLOGY_TYPE, name: actionKind, parameters: { ...policy, ...actionScope, direction: "outgoing" } },
       { type: ONTOLOGY_TYPE, name: "governanceCenter", parameters: policy },
       { type: ONTOLOGY_TYPE, name: "policyGrantActionNames", parameters: { ...policy, ...actionScope, direction: "outgoing" } },
+      { type: ONTOLOGY_TYPE, name: "policyObjectSharedUses", parameters: { ...policy, targetKinds: ["ACTION"], direction: "outgoing" } },
     ]);
-    await expect(fromPolicy.present(owner, [actionGrantReply, policyReply, actionNames])).resolves.toMatchObject({
+    const emptyShared = { status: "ready", payload: {} } as const;
+    await expect(fromPolicy.present(owner, [actionGrantReply, policyReply, actionNames, emptyShared])).resolves.toMatchObject({
       total: 2, edges: [
         { relationKind: actionKind, direction: "outgoing", authorization: { verb: "EDIT", verbLabel: "可编辑" } },
         { relationKind: actionKind, direction: "outgoing", authorization: {
-          verb: "EXECUTE", scope: "self_organization", scopeLabel: "仅所在组织", scopeField: "Order.orgId",
+          verb: "EXECUTE", scope: "self_organization", scopeLabel: "所在组织", scopeField: "Order.orgId",
         } },
       ], neighbors: [{ ...action, label: actionName.name }, { primaryKey: "act-2", label: "act-2" }],
     });
-    await expect(fromPolicy.present(owner, [actionGrantReply, policyReply, { status: "error", error: "Action names timed out" }]))
+    await expect(fromPolicy.present(owner, [actionGrantReply, policyReply, { status: "error", error: "Action names timed out" }, emptyShared]))
       .resolves.toMatchObject({ neighbors: [{ label: "act-1" }, { label: "act-2" }], relations: [{ status: "ok", edgeCount: 2 }] });
 
     const fromAction = (await prepareRegisteredOntologyRead(selection, owner, credentials,
@@ -3781,7 +3793,8 @@ describe("platform-ontology composite query", () => {
       .toEqual([
         ["policyObjectFunctionNames", ["READ_FUNCTION", "WRITE_FUNCTION"]],
         ["policyObjectMetricNames", ["METRIC"]], ["policyObjectWorkflowNames", ["WORKFLOW"]],
-        ["policyObjectTriggerNames", ["TRIGGER"]], ["policyObjectSharedUses", ["PANEL", "AGENT"]],
+        ["policyObjectTriggerNames", ["TRIGGER"]],
+        ["policyObjectSharedUses", ["PANEL", "PROJECTION", "COMPONENT", "AGENT", "METRIC", "READ_FUNCTION", "TRIGGER"]],
       ]);
 
     const fn = { className: FUNCTION, primaryKey: "fn-1" };
@@ -3792,6 +3805,7 @@ describe("platform-ontology composite query", () => {
       { type: ONTOLOGY_TYPE, name: "governanceCenter", parameters: policy },
       { type: ONTOLOGY_TYPE, name: "objectGrantPolicies", parameters: { ...policy, ...fnScope, direction: "outgoing" } },
       { type: ONTOLOGY_TYPE, name: "policyObjectFunctionNames", parameters: { ...policy, ...fnScope, direction: "outgoing" } },
+      { type: ONTOLOGY_TYPE, name: "policyObjectSharedUses", parameters: { ...policy, targetKinds: ["READ_FUNCTION"], direction: "outgoing" } },
     ]);
     const fnName = { id: "fn-1", name: "Load orders", detail: "read" };
     const fnLabel = { status: "ready", payload: [fnName] } as const;
@@ -3890,13 +3904,13 @@ describe("platform-ontology composite query", () => {
 
     const panelList = await readPlatformOntologyObjects(owner, credentials, { type: PRODUCT_PANEL });
     expect(panelList.items).toEqual([
-      { node: { className: PRODUCT_PANEL, primaryKey: "panel-bare" }, label: "Bare Shared Panel", detail: "全本域可用" },
-      { node: { className: PRODUCT_PANEL, primaryKey: "panel-1" }, label: "Order Overview Panel", detail: "Shows live orders · 全本域可用" },
+      { node: { className: PRODUCT_PANEL, primaryKey: "panel-bare" }, label: "Bare Shared Panel", detail: "本域全员" },
+      { node: { className: PRODUCT_PANEL, primaryKey: "panel-1" }, label: "Order Overview Panel", detail: "Shows live orders · 本域全员" },
     ]);
 
     const agents = await readPlatformOntologyObjects(owner, credentials, { type: AGENT_DEFINITION });
     expect(agents.items).toEqual([
-      { node: { className: AGENT_DEFINITION, primaryKey: "agent-1" }, label: "Ops Assistant", detail: "enabled · 全本域可用" },
+      { node: { className: AGENT_DEFINITION, primaryKey: "agent-1" }, label: "Ops Assistant", detail: "enabled · 本域全员" },
     ]);
   });
 });

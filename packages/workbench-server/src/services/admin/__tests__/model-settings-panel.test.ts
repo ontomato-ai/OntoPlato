@@ -21,7 +21,6 @@ import type { ModelDescription, ModelSettingsData } from "@ontomato/contracts/mo
 import { panelFormDescriptionSchema } from "@ontomato/contracts/panel-projection";
 import {
   modelSettingsDataReadRegistrations,
-  modelSettingsServerOperations,
   PROVIDER_SPECS,
 } from "../model-settings-panel";
 import { platformTypeEntries } from "../../product-panels/type-table";
@@ -29,12 +28,7 @@ import { validateBuiltinProductReferences } from "../../product-panels/reference
 import type { RegisteredDataReadContext } from "../../product-panels/registered-data-read";
 import { validateProjectionComponent } from "../../product-panels/component-catalogue";
 import { describeServerOperation, registeredPanelOperation } from "../../product-panels/server-operations";
-import type {
-  PanelImpactInspector,
-  PanelOperationHost,
-  PanelOperationTarget,
-  SinglePanelOperationOutcome,
-} from "../../product-panels/server-operations";
+import type { PanelOperationHost } from "../../product-panels/server-operations";
 
 vi.mock("../../assistant/skills", () => ({}));
 const directory: ModelDescription = {
@@ -49,14 +43,7 @@ const directory: ModelDescription = {
   wireOptions: [],
 };
 
-type FetchInit = NonNullable<Parameters<typeof fetch>[1]>;
-
 const mockFetch = vi.fn();
-vi.mock("../../product-panels/operation-host", () => ({
-  operationHost: () => ({
-    request: (path: string, init: FetchInit) => mockFetch(path, init),
-  }),
-}));
 
 const actor = {
   owner: { domainId: "domain-1", userId: "admin-1" },
@@ -64,7 +51,6 @@ const actor = {
 };
 
 let storedSettings: ModelSettingsData;
-let storedRebuild: Record<string, unknown>;
 
 function makeHost(): PanelOperationHost {
   return {
@@ -74,24 +60,6 @@ function makeHost(): PanelOperationHost {
     requestWorkbench: vi.fn(),
     request: (path, init) => mockFetch(path, init),
   };
-}
-
-interface TargetedWriteOp {
-  inspectImpact?: PanelImpactInspector;
-  execute(
-    host: PanelOperationHost,
-    target: PanelOperationTarget,
-    input: Record<string, unknown>,
-    intentId: string,
-  ): Promise<SinglePanelOperationOutcome>;
-}
-
-function writeOp(id: string): TargetedWriteOp {
-  const found = modelSettingsServerOperations.find((entry) => entry.handlerRef === id);
-  if (!found || found.effect !== "write" || found.batch || (found.kind === "action" && !("targetInput" in found))) {
-    throw new Error(`Missing targeted single write operation ${id}`);
-  }
-  return found as TargetedWriteOp;
 }
 
 beforeEach(() => {
@@ -134,25 +102,10 @@ beforeEach(() => {
     defaultModel: "gpt-4o",
     embeddingModel: "embed-3",
   };
-  storedRebuild = { configured: true, state: "PENDING", total: 10, done: 0, error: null, canRebuild: true };
-
-  mockFetch.mockImplementation(async (path: string, init?: FetchInit) => {
-    if (path === "/api/data-query/businessConfig/vectorRebuildStatus") {
-      return Response.json({ success: true, data: storedRebuild });
-    }
-    if (path === "/api/data-query/businessConfig/rebuildVectors") {
-      storedRebuild = { configured: true, state: "RUNNING", total: 10, done: 0, error: null, canRebuild: false };
-      return Response.json({ success: true, data: {} });
-    }
-    if (path === "/api/data-query/businessConfig/pauseVectorRebuild") {
-      storedRebuild = { configured: true, state: "PAUSING", total: 10, done: 4, error: null, canRebuild: false };
-      return Response.json({ success: true, data: {} });
-    }
-    throw new Error(`Unexpected request: ${init?.method ?? "GET"} ${path}`);
-  });
+  mockFetch.mockReset();
 });
 
-describe("model settings form reads and vector actions", () => {
+describe("model settings form reads", () => {
   it("localizes required fields when refreshing a model form draft", async () => {
     // Create-model form draft refresh and refreshOnChange on /capabilities must not show /name required error.
     const createModelReg = modelSettingsDataReadRegistrations.find(
@@ -257,18 +210,6 @@ describe("model settings form reads and vector actions", () => {
     expect(chat.fields.find(field => field.path === "/responseMode"))
       .toMatchObject({ section: "parameters", control: { kind: "select" } });
     expect(chat.fields.some(field => field.path === "/sendDimensions")).toBe(false);
-  });
-
-  it("confirms and dispatches vector rebuild actions", async () => {
-    const rebuild = writeOp(REBUILD_VECTORS);
-    const rebuildImpact = await rebuild.inspectImpact!.inspect(makeHost(), [
-      { target: { kind: "object", objectType: MODEL_USAGE, primaryKey: "domain" }, input: {} },
-    ]);
-    expect(rebuildImpact).not.toBeNull();
-    expect((await rebuild.execute(makeHost(), { kind: "object", objectType: MODEL_USAGE, primaryKey: "domain" }, {}, "intent-7")).kind).toBe("success");
-
-    const pause = writeOp(PAUSE_VECTOR_REBUILD);
-    expect((await pause.execute(makeHost(), { kind: "object", objectType: MODEL_USAGE, primaryKey: "domain" }, {}, "intent-8")).kind).toBe("success");
   });
 
 });
@@ -507,5 +448,41 @@ describe("built-in model panels validation", () => {
       }
     }
     expect(PROVIDER_SPECS.moonshot.apiBasePlaceholder).toBe("https://api.moonshot.cn/v1");
+  });
+});
+
+describe("registered vector operation errors", () => {
+  const target = { kind: "object" as const, objectType: MODEL_USAGE, primaryKey: "domain" };
+  const ownerMessage = "Owner refused this request";
+
+  it.each([
+    [REBUILD_VECTORS, "en", "VECTOR_REBUILD_FAILED", "Unable to start vector rebuild"],
+    [REBUILD_VECTORS, "zh-CN", "VECTOR_REBUILD_FAILED", "无法启动向量重建"],
+    [PAUSE_VECTOR_REBUILD, "en", "VECTOR_REBUILD_PAUSE_FAILED", "Unable to pause vector rebuild"],
+    [PAUSE_VECTOR_REBUILD, "zh-CN", "VECTOR_REBUILD_PAUSE_FAILED", "无法暂停向量重建"],
+  ])("localizes a missing %s failure message in %s and preserves the owner's message", async (id, locale, code, fallback) => {
+    const handler = registeredPanelOperation(id)!.handler;
+    if (handler.kind !== "action" || handler.effect !== "write" || handler.batch || handler.targetInput === undefined)
+      throw new Error(id);
+    const host = { ...makeHost(), locale };
+
+    mockFetch.mockResolvedValueOnce(Response.json({ success: false }));
+    expect(await handler.execute(host, target, {}, "intent")).toEqual({ kind: "failure", code, message: fallback });
+    mockFetch.mockResolvedValueOnce(Response.json({ success: false, message: ownerMessage }));
+    expect(await handler.execute(host, target, {}, "intent")).toEqual({ kind: "failure", code, message: ownerMessage });
+  });
+
+  it.each([
+    ["en", "Owner request failed: /businessConfig/vectorRebuildStatus"],
+    ["zh-CN", "属主请求失败：/businessConfig/vectorRebuildStatus"],
+  ])("localizes a missing impact read message in %s and preserves the path and status", async (locale, fallback) => {
+    const handler = registeredPanelOperation(REBUILD_VECTORS)!.handler;
+    if (handler.effect !== "write") throw new Error("Expected a vector write");
+    const inspect = () => handler.inspectImpact!.inspect({ ...makeHost(), locale }, [{ target, input: {} }]);
+
+    mockFetch.mockResolvedValueOnce(Response.json({ success: false }));
+    await expect(inspect()).rejects.toMatchObject({ status: 422, code: "MODEL_SETTINGS_UNAVAILABLE", message: fallback });
+    mockFetch.mockResolvedValueOnce(Response.json({ success: false, message: ownerMessage }));
+    await expect(inspect()).rejects.toMatchObject({ status: 422, code: "MODEL_SETTINGS_UNAVAILABLE", message: ownerMessage });
   });
 });

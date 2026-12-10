@@ -48,6 +48,10 @@ await mountPanel({
     // Independent right-side run records drawer state (SC-11, SC-12).
     const runsDrawerOpen = ref(Boolean(selected.value && mode.value === "view"));
     const recordsOpen = computed(() => inline.value ? Boolean(selected.value && !formDialogOpen.value) : runsDrawerOpen.value);
+    const detailTab = computed({
+      get: () => (values.value.detailTab === "permissions" ? "permissions" : "details"),
+      set: (next) => instance.state.set("detailTab", next === "permissions" ? "permissions" : "details"),
+    });
     const expandedRunIds = ref([]);
     const isRunning = computed(() => Boolean(detailRunning.value || focusRunning.value));
 
@@ -113,13 +117,17 @@ await mountPanel({
     watch(runId, (next) => {
       if (next && selected.value && mode.value === "view") {
         runsDrawerOpen.value = true;
+        if (detailTab.value !== "details") detailTab.value = "details";
         if (!expandedRunIds.value.includes(next)) {
           expandedRunIds.value = [...expandedRunIds.value, next];
         }
       }
     }, { immediate: true });
     watch(selectedId, (next, prev) => {
-      if (next !== prev) expandedRunIds.value = runId.value ? [runId.value] : [];
+      if (next !== prev) {
+        expandedRunIds.value = runId.value ? [runId.value] : [];
+        if (detailTab.value !== "details") detailTab.value = "details";
+      }
       if (!next) runsDrawerOpen.value = false;
     });
 
@@ -521,6 +529,7 @@ await mountPanel({
       historyRecords,
       inline,
       recordsOpen,
+      detailTab,
       selected,
       runId,
       mode,

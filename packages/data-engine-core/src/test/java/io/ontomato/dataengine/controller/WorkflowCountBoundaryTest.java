@@ -229,7 +229,10 @@ class WorkflowCountBoundaryTest {
                 new MemberCapabilityGrantQuery.Grant("r2", "direct", "ACTION", "purchase", null, null, null, null, GrantScope.ALL, true),
                 new MemberCapabilityGrantQuery.Grant("r3", "other", "ACTION", "archive", null, "other", "0", 2, GrantScope.ALL, true)));
 
+        var authorizationStore = mock(io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore.class);
+        when(authorizationStore.domainRoleNames("domain")).thenReturn(Map.of("r", "Buyer Role", "r2", "Direct Role"));
         var controller = controller();
+        ReflectionTestUtils.setField(controller, "authorizationStore", authorizationStore);
         LangService labels = (locale, key) -> key.substring("panels.workflow.".length());
         ReflectionTestUtils.setField(controller, "langService", labels);
         var params = Map.<String, Object>of("primaryKey", "wf");
@@ -241,17 +244,19 @@ class WorkflowCountBoundaryTest {
         var current = (JSONArray) controller.workflowPanelGrantInForce().handler().read(subject, params);
         assertEquals(1, current.size());
         var currentRow = current.getJSONObject(0);
-        assertEquals(List.of("purchase · 1 · scope.all"), currentRow.getJSONObject("fields").get("capabilities"));
+        assertEquals("Buyer Role", currentRow.getJSONObject("fields").getString("roleCode"));
+        assertEquals(List.of("purchase · 1 · All"), currentRow.getJSONObject("fields").get("capabilities"));
         assertEquals(currentRow.getJSONObject("fields").get("capabilities"), currentRow.getJSONObject("tags").get("capabilities"));
 
         var previous = (JSONArray) controller.workflowPanelGrantSuperseded().handler().read(subject, params);
         assertEquals(1, previous.size());
-        assertEquals(List.of("archive · 2 · scope.all"), previous.getJSONObject(0).getJSONObject("fields").get("capabilities"));
+        assertEquals(List.of("archive · 2 · All"), previous.getJSONObject(0).getJSONObject("fields").get("capabilities"));
         assertEquals("info", previous.getJSONObject(0).getJSONObject("tones").getString("capabilities"));
 
         var direct = (JSONArray) controller.workflowPanelGrantDirect().handler().read(subject, params);
         assertEquals(1, direct.size());
-        assertEquals(List.of("purchase · scope.all"), direct.getJSONObject(0).getJSONObject("fields").get("capabilities"));
+        assertEquals("Direct Role", direct.getJSONObject(0).getJSONObject("fields").getString("roleCode"));
+        assertEquals(List.of("purchase · All"), direct.getJSONObject(0).getJSONObject("fields").get("capabilities"));
         assertEquals("success", direct.getJSONObject(0).getJSONObject("tones").getString("capabilities"));
         verify(management, times(4)).require(subject, WorkflowController.READ);
     }

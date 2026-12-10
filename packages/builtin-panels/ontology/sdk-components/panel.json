@@ -14,6 +14,14 @@
           "objectType": "platform:SDKComponent"
         },
         "deepLink": true
+      },
+      "activeTab": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "deepLink": true,
+        "default": "overview"
       }
     },
     "members": {
@@ -329,6 +337,22 @@
         "name": "操作",
         "description": "组件自己声明的操作签名。",
         "id": "builtin-product-ebcf9b46-f684-4962-a454-1c0b21faf807"
+      },
+      "permissions": {
+        "component": "ObjectPermissions",
+        "target": "selected",
+        "data": {
+          "detail": "objectPermissions"
+        },
+        "operations": {
+          "change": {
+            "operation": "permissionPolicies.changeObjectPermission",
+            "type": "platform:PermissionPolicy"
+          }
+        },
+        "name": "基础组件权限",
+        "description": "集中查看与管理选中基础组件的本域全员状态与关联对象策略。",
+        "id": "builtin-product-ab098484-6577-4576-98f7-187045e16e9c"
       }
     }
   },
@@ -379,7 +403,9 @@
         "detail.back": "返回基础组件",
         "detail.loading": "正在读取组件声明…",
         "detail.forbidden": "当前账号无权查看这个组件。",
-        "detail.notFound": "当前发行里不存在组件“{id}”。"
+        "detail.notFound": "当前发行里不存在组件“{id}”。",
+        "tab.overview": "概览",
+        "tab.permissions": "权限"
       },
       "en": {
         "panel.name": "Base components",
@@ -426,7 +452,9 @@
         "detail.back": "Back to base components",
         "detail.loading": "Loading component declaration…",
         "detail.forbidden": "Your account does not have permission to view this component.",
-        "detail.notFound": "Component \"{id}\" does not exist in the current release."
+        "detail.notFound": "Component \"{id}\" does not exist in the current release.",
+        "tab.overview": "Overview",
+        "tab.permissions": "Permissions"
       },
       "zh-TW": {
         "panel.name": "基礎組件",
@@ -473,7 +501,9 @@
         "detail.back": "返回基礎組件",
         "detail.loading": "正在讀取組件宣告…",
         "detail.forbidden": "目前帳號無權檢視這個組件。",
-        "detail.notFound": "目前發行裡不存在組件「{id}」。"
+        "detail.notFound": "目前發行裡不存在組件「{id}」。",
+        "tab.overview": "概覽",
+        "tab.permissions": "權限"
       },
       "ja": {
         "panel.name": "基本コンポーネント",
@@ -520,7 +550,9 @@
         "detail.back": "基本コンポーネント一覧に戻る",
         "detail.loading": "コンポーネント宣言を読み込んでいます…",
         "detail.forbidden": "このアカウントにはこのコンポーネントを閲覧する権限がありません。",
-        "detail.notFound": "現在のリリースにコンポーネント「{id}」は存在しません。"
+        "detail.notFound": "現在のリリースにコンポーネント「{id}」は存在しません。",
+        "tab.overview": "概要",
+        "tab.permissions": "権限"
       },
       "ar": {
         "panel.name": "المكوّنات الأساسية",
@@ -567,7 +599,9 @@
         "detail.back": "العودة إلى المكوّنات الأساسية",
         "detail.loading": "جارٍ تحميل إعلان المكوّن…",
         "detail.forbidden": "ليست لحسابك صلاحية عرض هذا المكوّن.",
-        "detail.notFound": "المكوّن «{id}» غير موجود في الإصدار الحالي."
+        "detail.notFound": "المكوّن «{id}» غير موجود في الإصدار الحالي.",
+        "tab.overview": "نظرة عامة",
+        "tab.permissions": "الصلاحيات"
       },
       "fr": {
         "panel.name": "Composants de base",
@@ -614,7 +648,9 @@
         "detail.back": "Retour aux composants de base",
         "detail.loading": "Chargement de la déclaration du composant…",
         "detail.forbidden": "Votre compte n'a pas l'autorisation de consulter ce composant.",
-        "detail.notFound": "Le composant « {id} » n'existe pas dans la version actuelle."
+        "detail.notFound": "Le composant « {id} » n'existe pas dans la version actuelle.",
+        "tab.overview": "Aperçu",
+        "tab.permissions": "Autorisations"
       },
       "de": {
         "panel.name": "Basiskomponenten",
@@ -661,7 +697,9 @@
         "detail.back": "Zurück zu den Basiskomponenten",
         "detail.loading": "Komponentendeklaration wird geladen…",
         "detail.forbidden": "Ihr Konto hat keine Berechtigung, diese Komponente anzuzeigen.",
-        "detail.notFound": "Die Komponente „{id}“ ist in der aktuellen Version nicht vorhanden."
+        "detail.notFound": "Die Komponente „{id}“ ist in der aktuellen Version nicht vorhanden.",
+        "tab.overview": "Übersicht",
+        "tab.permissions": "Berechtigungen"
       },
       "it": {
         "panel.name": "Componenti di base",
@@ -708,7 +746,9 @@
         "detail.back": "Torna ai componenti di base",
         "detail.loading": "Caricamento della dichiarazione del componente…",
         "detail.forbidden": "Il tuo account non ha il permesso di visualizzare questo componente.",
-        "detail.notFound": "Il componente «{id}» non esiste nella versione corrente."
+        "detail.notFound": "Il componente «{id}» non esiste nella versione corrente.",
+        "tab.overview": "Panoramica",
+        "tab.permissions": "Autorizzazioni"
       }
     }
   }
