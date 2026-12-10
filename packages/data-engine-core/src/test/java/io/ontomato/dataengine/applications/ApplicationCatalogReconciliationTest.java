@@ -635,7 +635,7 @@ class ApplicationCatalogReconciliationTest extends PostgresTestDatabase {
             {"section":"entries","target":{"kind":"object","objectType":"platform:Application","primaryKey":"app-catalogue"},"changedField":null}
             """)).andExpect(status().isOk())
             .andExpect(jsonPath("$.data.values.panelUses.length()").value(2))
-            .andExpect(jsonPath("$.data.save.path").value(CATALOGUE_APP));
+            .andExpect(jsonPath("$.data.save.path").value("/platform/applications/" + CATALOGUE_APP + "/panel-uses"));
 
         var before = catalog.require("app-catalogue").getJSONArray("panelUses");
         http.perform(put("/platform/applications/app-catalogue/identity").contentType(MediaType.APPLICATION_JSON).content("""
