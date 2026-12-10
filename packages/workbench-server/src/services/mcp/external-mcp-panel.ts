@@ -508,7 +508,6 @@ export const externalMcpOperationOwner: OperationOwner = {
   operations: catalog.operations as unknown as DeclaredOperation[],
   text: operationText,
   calls,
-  targetPrimaryKeySchema: runtimeIdSchema,
   inputSchemas: {
     [CREATE_EXTERNAL_MCP_SERVICE]: saveInputSchema,
     [`${EXTERNAL_MCP_SERVICE}.save`]: saveInputSchema,

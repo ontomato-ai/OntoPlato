@@ -1,4 +1,4 @@
-import { DELETE_EXTERNAL_MCP_SERVICE, EXTERNAL_MCP_SERVICE } from "@ontomato/contracts/platform-object-types";
+import { CHECK_EXTERNAL_MCP_SERVICE, DELETE_EXTERNAL_MCP_SERVICE, EXTERNAL_MCP_SERVICE } from "@ontomato/contracts/platform-object-types";
 import { AGENT_EXECUTION_HEADER } from "@ontomato/contracts/agent-runtime-business-callbacks";
 import { z } from "zod";
 import { HttpError } from "../../../utils/errors";
@@ -17,10 +17,10 @@ import { AGENT_DEFINITION, APPROVE_KNOWLEDGE, BUSINESS_KNOWLEDGE, EXPLAIN_FUNCTI
 import { m5ServerOperations } from "../../metric-function/panel-operations";
 import { EXECUTION_CONTEXT_HEADER } from "@ontomato/contracts/execution-context";
 import { panelReadOperationInputSchema, panelReadOperationResultSchema } from "@ontomato/contracts/panel-operations";
-import { runtimeJsonObjectSchema } from "@ontomato/contracts/agent-runtime-values";
+import { runtimeJsonObjectSchema, type RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
 import type { RuntimeRun } from "@ontomato/contracts/agent-runtime";
 import { openPresentationView } from "../../agent-host/presentation";
-const mocks = vi.hoisted(() => ({createDefinition:vi.fn(), projectDefinition:vi.fn(), assertPermission:vi.fn(),query:vi.fn(),backend:vi.fn(),run:vi.fn(),session:vi.fn(),request:vi.fn(),resolve:vi.fn(),panel:vi.fn(),projection:vi.fn(),pages:vi.fn(),restore:vi.fn(),sessionActor:vi.fn(),mcpServices:vi.fn(),deleteMcpService:vi.fn(),channelAgents:vi.fn(),allowedAgents:vi.fn()}));
+const mocks = vi.hoisted(() => ({createDefinition:vi.fn(), projectDefinition:vi.fn(), assertPermission:vi.fn(),query:vi.fn(),backend:vi.fn(),run:vi.fn(),session:vi.fn(),request:vi.fn(),resolve:vi.fn(),panel:vi.fn(),projection:vi.fn(),pages:vi.fn(),restore:vi.fn(),sessionActor:vi.fn(),mcpServices:vi.fn(),saveMcpService:vi.fn(),mcpTools:vi.fn(),deleteMcpService:vi.fn(),channelAgents:vi.fn(),allowedAgents:vi.fn()}));
 vi.mock("../../../i18n", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../../i18n")>();
   const synthetic: Record<string, Record<string, string>> = {
@@ -39,7 +39,7 @@ vi.mock("../../../config/environment",()=>({environment:{
   workbenchInternalUrl:()=>"http://workbench.test",
 }}));
 vi.mock("../../../config/application",()=>({config:{dataQuery:{baseUrl:"http://owner.test"}}}));
-vi.mock("../../../infrastructure/agent-runtime/client",()=>({RuntimeClient:class{run=mocks.run;session=mocks.session;request=mocks.request;mcpServices=mocks.mcpServices;deleteMcpService=mocks.deleteMcpService;}}));
+vi.mock("../../../infrastructure/agent-runtime/client",()=>({RuntimeClient:class{run=mocks.run;session=mocks.session;request=mocks.request;mcpServices=mocks.mcpServices;saveMcpService=mocks.saveMcpService;mcpTools=mocks.mcpTools;deleteMcpService=mocks.deleteMcpService;}}));
 vi.mock("../../assistant/store",()=>({assistantStore:{turn:async()=>({}),findAgent:async()=>undefined,channelAgents:mocks.channelAgents}}));
 vi.mock("../../assistant/authorization", async original => ({
   ...await original<typeof import("../../assistant/authorization")>(), allowedAgents: mocks.allowedAgents,
@@ -437,7 +437,7 @@ it("names the trigger in the delete confirmation and confirms removal of the sam
   });
 });
 
-describe("external MCP delete confirmation", () => {
+describe("external MCP operation entry points", () => {
   const service = { id: uuid(46), name: "Orders MCP", url: "https://mcp.example.com/mcp", headers: {} };
   const target = { kind: "object" as const, objectType: EXTERNAL_MCP_SERVICE, primaryKey: service.id };
   const request = { applicationId: "A", useId: "tasks", operationId: "run.delete", call: { target, input: {} } };
@@ -453,6 +453,27 @@ describe("external MCP delete confirmation", () => {
     mocks.mcpServices.mockResolvedValue({ services: [service] });
     mocks.channelAgents.mockResolvedValue([]);
     mocks.allowedAgents.mockResolvedValue([]);
+  });
+
+  it.each([
+    { name: "save", handler: EXTERNAL_MCP_SERVICE, kind: "PlatformObjectType" },
+    { name: "check", handler: CHECK_EXTERNAL_MCP_SERVICE, kind: "PlatformOperation" },
+    { name: "delete", handler: DELETE_EXTERNAL_MCP_SERVICE, kind: "PlatformOperation" },
+  ])("rejects a non-UUID target before $name permissions or Runtime I/O", async ({ name, handler, kind }) => {
+    mocks.projection.mockResolvedValue({ id: "run", name, componentId: "run",
+      binding: { kind, id: handler }, inputs: { service: { kind: "object", objectType: EXTERNAL_MCP_SERVICE } } });
+    const input: RuntimeJsonObject = name === "save" ? { values: { name: service.name } } : {};
+    const call = { target: { ...target, primaryKey: "legacy:correct status" }, input };
+    const invocation = { ...request, operationId: `run.${name}`, call };
+    const invoke = name === "check" ? readPanelOperation : prepareHumanPanelOperation;
+    await expect(invoke(owner, credentials, invocation)).rejects.toMatchObject({
+      issues: [expect.objectContaining({ path: ["primaryKey"], validation: "uuid" })],
+    });
+    for (const boundary of [
+      mocks.assertPermission, mocks.channelAgents, mocks.allowedAgents, mocks.request, mocks.mcpServices,
+      mocks.saveMcpService, mocks.mcpTools, mocks.deleteMcpService,
+    ]) expect(boundary).not.toHaveBeenCalled();
+    expect(intents.size).toBe(0);
   });
 
   it("offers the basic confirmation and deletes after consent when no visible agent references the service", async () => {

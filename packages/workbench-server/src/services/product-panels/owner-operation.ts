@@ -28,6 +28,7 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
   labelKey: string;
   requestErrorKey?: string;
   call?: { name: string; refusalCode?: string; refusal?: string };
+  targetKey?: { format: "uuid" } | { const: string };
   targetLabelCall?: string;
   targetErrorKey?: string;
   trimInput?: readonly string[];
@@ -121,8 +122,6 @@ export interface OperationOwner {
   operations: readonly DeclaredOperation[];
   text: OperationText;
   calls?: OwnerOperationCalls;
-  /** The owner's identity format for selected records, when narrower than the platform default. */
-  targetPrimaryKeySchema?: z.ZodType<string>;
   /** Native write input schemas by operation ID when the owner already validates the boundary in Zod. */
   inputSchemas?: Readonly<Record<string, z.ZodType<Record<string, unknown>>>>;
 }

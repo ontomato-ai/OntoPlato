@@ -365,9 +365,12 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
   const inputSchema = operation.trimInput
     ? runtimeJsonObjectSchema.transform(input => normalizeInput(input, operation.trimInput!)).pipe(inputValidator)
     : inputValidator;
+  const { fixedForm, targetKey } = operation;
+  const primaryKey = fixedForm ? z.literal(fixedForm.primaryKey)
+    : targetKey === undefined ? identity
+      : "const" in targetKey ? z.literal(targetKey.const) : runtimeIdSchema;
   const selectedTarget = z.object({
-    kind: z.literal("object"), objectType: z.literal(operation.objectType),
-    primaryKey: operation.fixedForm ? z.literal(operation.fixedForm.primaryKey) : owner.targetPrimaryKeySchema ?? identity,
+    kind: z.literal("object"), objectType: z.literal(operation.objectType), primaryKey,
   }).strict();
   const base = {
     handlerRef: operation.id, labelKey: operation.labelKey, declared: operation,
@@ -441,7 +444,7 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
     ...write, kind: "action" as const, targetInput: operation.target.input,
     ...(operation.targetTypes ? {
       targetTypes: operation.targetTypes, targetType: undefined,
-      targetSchema: panelFormTargetSchema.options[0].refine(
+      targetSchema: panelFormTargetSchema.options[0].extend({ primaryKey }).refine(
         target => operationAcceptsTargetType(target.objectType, undefined, operation.targetTypes),
         () => ({ message: operation.text(undefined, operation.targetErrorKey!) }),
       ),
