@@ -11,7 +11,7 @@ import { cleanSessionDisplayTitle } from "../product-panels/agent-session-panel"
 import { applicationCatalogueClient } from "../product-panels/application-catalogue";
 import type { OwnerOperationCalls } from "../product-panels/owner-operation";
 import { platformHomeOperationText } from "./operation-locales";
-import type { PanelOperationHost } from "../product-panels/server-operations";
+import type { PanelOperationHost, PanelRecordTarget } from "../product-panels/server-operations";
 import { isExcludedFavoriteApplication, resolveFavoriteObjectTitle } from "./panel-reads";
 import { addFavoriteTarget, moveFavoriteTarget, platformHomeTargetLabel, removeFavoriteTarget } from "./service";
 
@@ -73,12 +73,12 @@ async function resolveTargetNameAndVerify(
 
 export const favoriteOperationCalls: OwnerOperationCalls = {
   writes: {
-    async addFavorite(host, target, input) {
+    async addFavorite(host, target: PanelRecordTarget, input) {
       const title = await resolveTargetNameAndVerify(host, target.objectType, target.primaryKey, input.title as string | undefined);
       await addFavoriteTarget(host.executor.owner, { ...target, title }, host.locale);
     },
-    removeFavorite: (host, target) => removeFavoriteTarget(host.executor.owner, target, host.locale),
-    moveFavorite: (host, target, input) => moveFavoriteTarget(host.executor.owner, target, input.direction as FavoriteMoveDirection, host.locale),
+    removeFavorite: (host, target: PanelRecordTarget) => removeFavoriteTarget(host.executor.owner, target, host.locale),
+    moveFavorite: (host, target: PanelRecordTarget, input) => moveFavoriteTarget(host.executor.owner, target, input.direction as FavoriteMoveDirection, host.locale),
   },
   labels: {
     favoriteLabel: (host, target) => platformHomeTargetLabel(target.primaryKey,

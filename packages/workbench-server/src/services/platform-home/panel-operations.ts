@@ -10,6 +10,7 @@ import { platformHomeTargetLabel, saveHomePanel } from "./service";
 import { readCurrentPanel } from "../product-panels/current";
 import { favoriteOperationCalls } from "./favorite-operation-calls";
 import { platformHomeOperationText } from "./operation-locales";
+import type { PanelRecordTarget } from "../product-panels/server-operations";
 import type { DeclaredOperation, OperationOwner } from "../product-panels/owner-operation";
 
 const targetTypes = {
@@ -70,7 +71,7 @@ export const platformHomeOperationOwner: OperationOwner = {
   calls: {
     writes: {
       ...favoriteOperationCalls.writes,
-      async setHomePanel({ executor }, { primaryKey }) {
+      async setHomePanel({ executor }, { primaryKey }: PanelRecordTarget) {
         await saveHomePanel(executor.owner, executor.credentials, primaryKey);
         return { homePanelId: primaryKey };
       },
