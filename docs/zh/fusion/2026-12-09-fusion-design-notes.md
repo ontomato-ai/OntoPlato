@@ -94,3 +94,19 @@
 原因：平台确实有 praxis 工作流能力（`packages/workbench-server/src/api/routes/praxis.ts`、`docs/zh/capabilities/actions-and-workflows.md`），但它属于**平台本体管理**，不属于 DataGov 融合模块；放在融合台账里会让人误以为融合产品自带工作流。工作流需求应在平台自己的台账跟踪。
 
 同类待确认：`R-20261209-0012`（agent-runtime 多实例）也是平台侧能力，如需移出请说明。
+
+## 十一、数据同步模块接线（2026-12-10）
+
+**代码归属**：同步模块的前后端都已在本仓 `services/sync-engine/`（`backend/` FastAPI、`frontend/` Vue），镜像由这两个目录的 Dockerfile 构建；旧仓 `data-gov-*` 里的 `data-sync-service/` 只是历史副本，融合部署不再使用（退场见 R-20261209-0005）。
+
+**仍保留的“插件”只是接入缝，不是外部代码**：
+
+| 缝 | 位置 | 作用 |
+| --- | --- | --- |
+| 远程插件登记 | `services/data-gov-api/backend/plugins/remote_service.py` | 把同步服务登记为 `remote.data_sync_service`，声明 API 前缀与 UI 入口 |
+| API 代理 | `services/data-gov-api/backend/app/middleware/plugin_api_proxy.py` | 校验登录身份后注入 `X-Data-Sync-Token`，把 `/api/v1/application/*` 转给同步引擎 |
+| 预览静态托管 | `scripts/fusion/serve_readonly_preview.py` | 融合预览下直接托管 `services/sync-engine/frontend/dist` |
+
+**内部令牌必须两端一致**：后端 `DATA_SYNC_INTERNAL_TOKEN` 与同步引擎同名变量不同值时，所有同步接口都会 403「独立同步需要有效管理员访问密钥」——这是本次“数据同步打不开”的直接原因之一。部署时以同步引擎的值为准写进后端环境。
+
+**遗留清理项**：`app/api/plugin_ui_proxy.py` 的 `DIST_DIR` 仍指向旧路径 `data-sync-service/frontend/dist`，融合镜像里不存在该目录；该回退分支已无实际作用，待随旧仓退场一起删除。
