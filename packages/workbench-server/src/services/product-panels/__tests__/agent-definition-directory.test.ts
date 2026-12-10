@@ -61,7 +61,6 @@ const custom = { id: customId, domain_id: owner.domainId, owner_id: "original-au
 const fetchOwner = vi.fn<Parameters<typeof fetch>, ReturnType<typeof fetch>>();
 const target = (primaryKey: string) => ({ kind: "object" as const, objectType: AGENT_DEFINITION, primaryKey });
 const [save, remove] = agentDefinitionOperations;
-const storedGrants = [{ policyId: "analyst-policy", name: "Analysts", level: "EDIT" }];
 const cannotDeleteSystemAgent = "Built-in system agents cannot be deleted.";
 
 /** A system agent's delete refusal reads nothing from Java. */
@@ -84,7 +83,6 @@ const retrievalPath = `/ontology/ai/agent-models/${retrievalId}`;
 const decision = vi.fn<[ObjectDecisionRequest], boolean>();
 const retrievalRead = vi.fn<[], Response>();
 const retrievalWrite = vi.fn<[], Response>();
-let canManage: boolean;
 
 function rpcCalls(path: string) {
   return fetchOwner.mock.calls.filter(([url]) => new URL(String(url)).pathname === `/authorization/objects/${path}`);
@@ -98,7 +96,6 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.stubEnv("ONTOMATO_QUERY_SERVICE_TOKEN", "workbench-test-token");
   vi.spyOn(RuntimeClient.prototype, "modelOptions").mockResolvedValue({ models: [], defaultModel: null, embeddingModel: null });
-  canManage = true;
   decision.mockReturnValue(true);
   mocks.summaries.mockImplementation(async (_domainId, view: ObjectVisibilityRange, { editRange }: { editRange: ObjectVisibilityRange }) =>
     local.filter(agent => view.objectIds.includes(agent.id)).map(agent => ({ ...agent, editable: editRange.objectIds.includes(agent.id) })));
@@ -130,12 +127,6 @@ beforeEach(() => {
           ownerFacts: { ownerId: agent.owner_id, state: "PUBLISHED" }, verb,
         })).map(agent => agent.id),
       }])) });
-    }
-    if (["agent-access", "agent-level", "domain-use"].some(name => path === `/authorization/objects/${name}`)) {
-      if (!canManage) return Response.json({ success: false, code: 403, message: "Policy permission required" }, { status: 403 });
-      return path.endsWith("/agent-access")
-        ? Response.json({ grants: storedGrants, shared: true })
-        : new Response(null, { status: 204 });
     }
     throw new Error(`Unexpected owner request: ${init?.method} ${path}`);
   });
@@ -396,7 +387,6 @@ function systemFormFacts(id: string, editable: boolean): JavaPanelReadResult {
 it.each(systemIds)("checks view and edit separately for system agent %s", async id => {
   const directory = createAgentDefinitionDirectory(owner, credentials);
   decision.mockImplementation(request => "verb" in request && request.verb === "VIEW");
-  canManage = false;
   retrievalRead.mockImplementation(() => Response.json({ success: true, data: { ...retrieval, editable: false } }));
   retrievalWrite.mockImplementation(() => Response.json({ success: false, code: 403 }, { status: 403 }));
   const agent = local.find(agent => agent.id === id)!;
@@ -408,7 +398,7 @@ it.each(systemIds)("checks view and edit separately for system agent %s", async 
   const expectedApplicationId = id === builderId ? "app-builder" : id === diagnosisId ? "operations" : null;
   expect(record.outputs).toEqual({ category: "system", canEdit: false, canViewPermissions: false, applicationId: expectedApplicationId });
   expect(record.fields?.domainShared).toBeUndefined();
-  expect(rpcBodies("agent-access")).toEqual([]);
+  expect(rpcBodies("detail")).toEqual([]);
   const form = await readSystemAgentForm(id, systemFormFacts(id, false));
   expect(form.fields.find(field => field.path === "/modelSelection")).toMatchObject({
     readOnly: true, readOnlyReason: expect.any(String),

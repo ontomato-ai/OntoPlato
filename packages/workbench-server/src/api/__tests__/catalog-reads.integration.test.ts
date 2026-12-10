@@ -123,8 +123,8 @@ beforeAll(async () => {
         params: { search: { literal: "directory" }, sort: { literal: "name" }, size: { literal: 1 } } },
       templates: { source: { type: { kind: "PlatformObjectType", id: PRODUCT_PANEL } }, read: "query",
         params: { sort: { literal: "name" }, size: { literal: 1 }, cursor: { input: "cursor" } } },
-      panelGrants: { source: { object: { input: "panel" } }, read: "grants", params: {} },
-      projectionGrants: { source: { object: { input: "projection" } }, read: "grants", params: {} },
+      panelPermissions: { source: { object: { input: "panel" } }, read: "objectPermissions", params: {} },
+      projectionPermissions: { source: { object: { input: "projection" } }, read: "objectPermissions", params: {} },
       apps: { source: { type: { kind: "PlatformObjectType", id: APPLICATION } }, read: "query",
         params: { search: { literal: "App" }, scope: { literal: "visible" }, size: { literal: 4 } } },
       appRecord: { source: { object: { literal: { className: APPLICATION, primaryKey: applicationId } } }, read: "record", params: {} },
@@ -191,16 +191,123 @@ beforeAll(async () => {
     expect([viewer.token, "executor"]).toContain(req.header("tk"));
     res.json({ options: [] });
   });
-  app.post("/java/authorization/objects/product-access", (req, res) => {
+  app.post("/java/authorization/objects/summaries", (req, res) => {
+    expect(req.header("X-Ontomato-Query-Service-Token")).toBe("governance");
+    expect([viewer.token, "executor"]).toContain(req.header("tk"));
+    const items = req.body.items as Array<{
+      kind: "PANEL" | "PROJECTION";
+      id: string;
+      name?: string;
+      fixedDistribution?: boolean;
+    }>;
+    res.json({
+      items: items.map(item => {
+        const shared = item.id === "one";
+        const canEdit = state.edit.includes(item.id);
+        const canUse = state.use.includes(item.id) || canEdit;
+        const fixed = Boolean(item.fixedDistribution);
+        return {
+          kind: item.kind,
+          kindLabel: item.kind === "PROJECTION" ? "Projection" : "Panel",
+          id: item.id,
+          name: item.name ?? item.id,
+          fixedDistribution: fixed,
+          domainWide: {
+            supported: !fixed,
+            enabled: !fixed && shared,
+            fixedDistribution: fixed,
+            level: !fixed && shared ? "USE" : null,
+            levelLabel: !fixed && shared ? "Use" : null,
+            scope: null,
+            scopeLabel: null,
+            statusLabel: fixed ? "Platform built-in (fixed)" : shared ? "Use" : "Not open",
+          },
+          myPermission: {
+            hasAccess: fixed || canUse || canEdit,
+            level: canEdit ? "EDIT" : (fixed || canUse) ? "USE" : null,
+            levelLabel: canEdit ? "Edit" : (fixed || canUse) ? "Use" : "None",
+            executeScopes: null,
+            edit: null,
+          },
+        };
+      }),
+    });
+  });
+  app.post("/java/authorization/objects/detail", (req, res) => {
     expect(req.header("tk")).toBe(viewer.token);
-    const { target, ownerFacts } = req.body;
-    expect(target.domainId).toBe(owner.domainId);
+    const { kind, id, name, ownerFacts, fixedDistribution } = req.body as {
+      kind: "PANEL" | "PROJECTION";
+      id: string;
+      name?: string;
+      ownerFacts: { ownerId: string | null; state: string };
+      fixedDistribution?: boolean;
+    };
     expect(ownerFacts.state).toBe("PUBLISHED");
-    if (!state.edit.includes(target.id)) {
+    if (!state.edit.includes(id)) {
       res.status(403).json({ success: false, message: "Edit grant required" });
       return;
     }
-    res.json({ shared: target.id === "one", grants: [{ policyId: "editors", name: "Editors", verb: "EDIT" }] });
+    const shared = id === "one";
+    const kindLabel = kind === "PROJECTION" ? "Projection" : "Panel";
+    res.json({
+      kind,
+      kindLabel,
+      id,
+      name: name ?? id,
+      canManage: true,
+      fixedDistribution: Boolean(fixedDistribution),
+      kindDescriptor: {
+        kind,
+        label: kindLabel,
+        levels: [{ id: "USE", label: "Use" }, { id: "EDIT", label: "Edit" }],
+        action: false,
+        supportsDomainWide: true,
+        creatable: true,
+      },
+      scopes: [],
+      labels: {},
+      domainWide: {
+        supported: true,
+        enabled: shared,
+        level: shared ? "USE" : null,
+        levelLabel: shared ? "Use" : "Not open",
+        scope: null,
+        scopes: null,
+        scopeLabel: null,
+        affectedUserCount: shared ? 5 : 0,
+        hint: null,
+      },
+      authorRow: null,
+      platformBuiltinRow: null,
+      policies: [{
+        policyId: "editors",
+        policyName: "Editors",
+        level: "EDIT",
+        levelLabel: "Edit",
+        execute: null,
+        scope: null,
+        scopes: null,
+        scopeLabel: null,
+        edit: null,
+        roles: [],
+        affectedUserCount: 1,
+        entries: [],
+      }],
+      candidatePolicies: [],
+      actionTarget: null,
+    });
+  });
+  app.post("/java/authorization/policies/entry-roots", (req, res) => {
+    expect(req.header("X-Ontomato-Query-Service-Token")).toBe("governance");
+    expect([viewer.token, "executor"]).toContain(req.header("tk"));
+    res.json({
+      entries: [],
+      existingGrants: [],
+      targetPolicyRoleIds: [],
+      grantRestrictions: {},
+      publishedActions: [],
+      workflowStepActions: [],
+    });
   });
   app.post("/java/platform/applications/catalogue/form", (req, res) => {
     const draft = req.body.section === "create";
@@ -617,16 +724,23 @@ it("checks partial application drafts against Java's current identity and entry 
   expect(writes).toHaveLength(writesBefore);
 });
 
-it("requires edit for grant reads and derives domain sharing from the owner Grants", async () => {
-  expect(await readCatalogueResult("panelGrants", { panel: { className: PRODUCT_PANEL, primaryKey: "two" } }))
+it("requires edit for object permission detail reads and returns unified domain-wide and policy rows", async () => {
+  expect(await readCatalogueResult("panelPermissions", { panel: { className: PRODUCT_PANEL, primaryKey: "two" } }))
     .toEqual({ status: "forbidden", reason: expect.stringMatching(/\S/u) });
-  expect(await readCatalogue("panelGrants", { panel: { className: PRODUCT_PANEL, primaryKey: "one" } })).toEqual({
-    grants: [{ policyId: "editors", name: "Editors", verb: "EDIT" }],
-    shared: true,
+  expect(await readCatalogue("panelPermissions", { panel: { className: PRODUCT_PANEL, primaryKey: "one" } })).toMatchObject({
+    kind: "PANEL",
+    id: "one",
+    domainWide: { enabled: true, level: "USE" },
+    policies: [expect.objectContaining({ policyId: "editors", policyName: "Editors", level: "EDIT" })],
   });
-  expect(await readCatalogue("projectionGrants", {
+  expect(await readCatalogue("projectionPermissions", {
     projection: { className: PRODUCT_PROJECTION, primaryKey: "catalogue-data" },
-  })).toEqual({ grants: [{ policyId: "editors", name: "Editors", verb: "EDIT" }], shared: false });
+  })).toMatchObject({
+    kind: "PROJECTION",
+    id: "catalogue-data",
+    domainWide: { enabled: false, level: null },
+    policies: [expect.objectContaining({ policyId: "editors", policyName: "Editors", level: "EDIT" })],
+  });
 });
 
 it("filters panel templates in PostgreSQL before scanning cursor pages", async () => {

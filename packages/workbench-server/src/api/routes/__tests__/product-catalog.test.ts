@@ -77,13 +77,6 @@ function allowed(id: string, verb: Verb, caller: string) {
     (grant.principalKind === "domain" || grant.principalKind === "principal" && grant.principalId === caller)) ?? false;
 }
 
-function editGrant(id: string, grant: Grant, remove: boolean) {
-  const existing = grants.get(id)!;
-  const others = existing.filter(item => item.principalId !== grant.principalId ||
-    item.principalKind !== grant.principalKind || item.verb !== grant.verb);
-  grants.set(id, remove ? others : [...others, grant]);
-}
-
 beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), "catalog-owners-"));
   await writeBundledAppSdkFixture(root);
@@ -131,31 +124,6 @@ beforeAll(async () => {
     checkDefinition(req, req.body);
     deregistered.push(req.body.target.id);
     grants.delete(req.body.target.id);
-    res.sendStatus(204);
-  });
-  const canEdit: express.RequestHandler = (req, res, next) => {
-    checkDefinition(req, req.body);
-    if (!allowed(req.body.target.id, "edit", req.get("tk")!)) {
-      res.status(403).json({ message: "Product edit grant required" });
-      return;
-    }
-    next();
-  };
-  app.post(objectRoute + "/product-access", canEdit, (req, res) => {
-    const current = grants.get(req.body.target.id) ?? [];
-    res.json({ shared: current.some(grant => grant.principalKind === "domain"),
-      grants: current.filter(grant => grant.principalKind !== "domain").map(grant => ({
-        policyId: grant.principalId, name: grant.principalId, verb: grant.verb.toUpperCase(),
-      })),
-    });
-  });
-  app.post(objectRoute + "/product-grant", canEdit, (req, res) => {
-    const { target, policyId, verb, remove } = req.body;
-    editGrant(target.id, ownerGrant(policyId, verb === "USE" ? "use" : "edit"), remove);
-    res.sendStatus(204);
-  });
-  app.post(objectRoute + "/product-domain-use", canEdit, (req, res) => {
-    editGrant(req.body.target.id, { principalKind: "domain", principalId: "*", verb: "use" }, !req.body.shared);
     res.sendStatus(204);
   });
   app.get("/java/platform/applications/panel-uses/by-panel", (req, res) => {

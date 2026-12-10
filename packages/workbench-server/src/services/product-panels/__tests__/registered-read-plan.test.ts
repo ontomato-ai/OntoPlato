@@ -3277,29 +3277,6 @@ it("uses registered catalogue owner facts for drafts, grants, record sharing and
     entries: [{ applicationId: "app-using-panel", names: { en: "Uses this panel" }, useId: "one", path: "/apps/using/one" }],
     frames: [],
   };
-  const panelGrants = { shared: true, grants: [
-    { policyId: "owners", name: "Owners", verb: "EDIT" },
-    { policyId: "ops", name: "Operators", verb: "USE" },
-  ] };
-  const rawGrants = "platform:ProductAuthorization/ObjectAccess";
-  const emptyGrants = { shared: false, grants: [] };
-  const panelGrantRows = [
-    { primaryKey: "owners:EDIT", className: PRODUCT_PANEL, label: "Owners",
-      fields: { policyId: "owners", verb: "EDIT", verbLabel: "Maintain", revocable: true },
-      fieldLabels: { verbLabel: "Permission" }, tones: { verbLabel: "warning" } },
-    { primaryKey: "ops:USE", className: PRODUCT_PANEL, label: "Operators",
-      fields: { policyId: "ops", verb: "USE", verbLabel: "Use", revocable: true },
-      fieldLabels: { verbLabel: "Permission" }, tones: { verbLabel: "default" } },
-    { primaryKey: "domain", className: PRODUCT_PANEL, label: "Domain members",
-      fields: { verb: "USE", verbLabel: "Use", revocable: false } },
-  ];
-  const projectionGrantRows = [
-    { primaryKey: "policy-edit:EDIT", className: PRODUCT_PROJECTION, label: "Editors",
-      fields: { policyId: "policy-edit", verb: "EDIT", verbLabel: "Edit", revocable: true },
-      fieldLabels: { verbLabel: "Permission" }, tones: { verbLabel: "warning" } },
-    { primaryKey: "domain", className: PRODUCT_PROJECTION, label: "Domain members",
-      fields: { verb: "USE", verbLabel: "Use", revocable: false } },
-  ];
   const panelFacts = { status: "ready", visibility: { PANEL: editable } };
   const cases = [
     { type: PRODUCT_PANEL, name: "createForm", result: "panelFormDescription", params: { values: { id: "draft-panel", name: "Draft" } },

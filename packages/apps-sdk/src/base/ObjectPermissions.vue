@@ -83,7 +83,7 @@ const detailState = computed<DataStateResult<ObjectPermissionDetail>>(() => {
   return { status: "ready", value: current.value as unknown as ObjectPermissionDetail };
 });
 
-const detail = computed<ObjectPermissionDetail | null>(() =>
+const resolvedDetail = computed<ObjectPermissionDetail | null>(() =>
   detailState.value.status === "ready" ? detailState.value.value : null,
 );
 
@@ -117,10 +117,10 @@ const { running, run } = useOperationRunner({
 });
 
 const busy = computed(() => running.value);
-const labels = computed<Record<string, string>>(() => detail.value?.labels ?? {});
-const canManage = computed(() => Boolean(detail.value?.canManage));
-const isAction = computed(() => Boolean(detail.value?.kindDescriptor.action));
-const ladderLevels = computed(() => detail.value?.kindDescriptor.levels ?? []);
+const labels = computed<Record<string, string>>(() => resolvedDetail.value?.labels ?? {});
+const canManage = computed(() => Boolean(resolvedDetail.value?.canManage));
+const isAction = computed(() => Boolean(resolvedDetail.value?.kindDescriptor.action));
+const ladderLevels = computed(() => resolvedDetail.value?.kindDescriptor.levels ?? []);
 
 function label(key: string, fallback = ""): string {
   return labels.value[key] ?? fallback;
@@ -135,7 +135,7 @@ function isRelativeScope(kind: ObjectPermissionGrantScope["kind"]): boolean {
   return kind !== "all";
 }
 
-function defaultScopeForAction(current: ObjectPermissionDetail): ObjectPermissionGrantScope {
+function defaultScopeForAction(): ObjectPermissionGrantScope {
   return { kind: "all" };
 }
 
@@ -147,8 +147,8 @@ function makeScope(
   if (!isRelativeScope(kind)) return { kind: "all" };
   return {
     kind,
-    className: className?.trim() || detail.value?.actionTarget?.className || null,
-    field: field?.trim() || detail.value?.actionTarget?.keyField || null,
+    className: className?.trim() || resolvedDetail.value?.actionTarget?.className || null,
+    field: field?.trim() || resolvedDetail.value?.actionTarget?.keyField || null,
   };
 }
 
@@ -182,7 +182,7 @@ const domainScopeDrafts = ref<ScopeDraft[]>([]);
 const policyScopeDrafts = reactive<Record<string, ScopeDraft[]>>({});
 
 watch(
-  detail,
+  resolvedDetail,
   (next) => {
     if (!next) return;
     const domScopes = next.domainWide.scopes?.length
@@ -221,7 +221,7 @@ async function dispatchChange(payload: ObjectPermissionChangeInput, successKey: 
 }
 
 async function setDomainWide(enabled: boolean) {
-  const current = detail.value;
+  const current = resolvedDetail.value;
   if (!current || !canManage.value || busy.value) return;
   if (isAction.value) {
     if (!enabled) {
@@ -246,7 +246,7 @@ async function setDomainWide(enabled: boolean) {
 }
 
 async function commitDomainScopes() {
-  const current = detail.value;
+  const current = resolvedDetail.value;
   if (!current || !canManage.value || !current.domainWide.enabled || !isAction.value || busy.value) return;
   const scopes = resolveValidScopes(domainScopeDrafts.value);
   if (!scopes) return;
@@ -263,7 +263,7 @@ async function commitDomainScopes() {
 }
 
 async function setPolicyLevel(row: ObjectPermissionPolicyGrantRow, level: "USE" | "VIEW" | "EDIT") {
-  const current = detail.value;
+  const current = resolvedDetail.value;
   if (!current || !canManage.value || busy.value || row.level === level) return;
   await dispatchChange(
     { kind: current.kind, id: current.id, action: "setPolicyGrant", policyId: row.policyId, level },
@@ -272,7 +272,7 @@ async function setPolicyLevel(row: ObjectPermissionPolicyGrantRow, level: "USE" 
 }
 
 async function toggleActionEdit(row: ObjectPermissionPolicyGrantRow, nextEdit: boolean) {
-  const current = detail.value;
+  const current = resolvedDetail.value;
   if (!current || !canManage.value || busy.value) return;
   if (!nextEdit && !row.execute) {
     await removePolicy(row);
@@ -291,7 +291,7 @@ async function toggleActionEdit(row: ObjectPermissionPolicyGrantRow, nextEdit: b
 }
 
 async function toggleActionExecute(row: ObjectPermissionPolicyGrantRow, nextExecute: boolean) {
-  const current = detail.value;
+  const current = resolvedDetail.value;
   if (!current || !canManage.value || busy.value) return;
   if (!nextExecute && !row.edit) {
     await removePolicy(row);
@@ -327,7 +327,7 @@ async function toggleActionExecute(row: ObjectPermissionPolicyGrantRow, nextExec
 }
 
 async function commitActionScopes(row: ObjectPermissionPolicyGrantRow) {
-  const current = detail.value;
+  const current = resolvedDetail.value;
   if (!current || !canManage.value || busy.value || !row.execute) return;
   const drafts = policyScopeDrafts[row.policyId] ?? [];
   const scopes = resolveValidScopes(drafts);
@@ -346,7 +346,7 @@ async function commitActionScopes(row: ObjectPermissionPolicyGrantRow) {
 }
 
 async function removePolicy(row: ObjectPermissionPolicyGrantRow) {
-  const current = detail.value;
+  const current = resolvedDetail.value;
   if (!current || !canManage.value || busy.value) return;
   await dispatchChange(
     { kind: current.kind, id: current.id, action: "removePolicyGrant", policyId: row.policyId },
@@ -382,13 +382,13 @@ const addActionScopeClass = ref("");
 const addActionScopeField = ref("");
 
 function openAddDialog() {
-  const current = detail.value;
+  const current = resolvedDetail.value;
   if (!current || !canManage.value) return;
   addPolicyId.value = current.candidatePolicies[0]?.id ?? "";
   addLevel.value = (current.kindDescriptor.levels[0]?.id as "USE" | "VIEW" | "EDIT") ?? "EDIT";
   addActionExecute.value = true;
   addActionEdit.value = false;
-  addActionScopeKind.value = defaultScopeForAction(current).kind;
+  addActionScopeKind.value = defaultScopeForAction().kind;
   addActionScopeClass.value = current.actionTarget?.className ?? "";
   addActionScopeField.value = current.actionTarget?.keyField ?? "";
   addDialogOpen.value = true;
@@ -405,7 +405,7 @@ const canConfirmAdd = computed(() => {
 });
 
 async function confirmAddToPolicy() {
-  const current = detail.value;
+  const current = resolvedDetail.value;
   if (!current || !canConfirmAdd.value) return;
   if (isAction.value) {
     const payload: ObjectPermissionChangeInput = {
@@ -440,7 +440,7 @@ async function confirmAddToPolicy() {
 
 <template>
   <DataState :result="detailState" :labels="dataStateLabels">
-    <div v-if="detail" class="sdk-obj-perm">
+    <div v-if="resolvedDetail" class="sdk-obj-perm">
       <p v-if="label('intro')" class="sdk-obj-perm-intro">{{ label("intro") }}</p>
       <p v-if="!canManage && label('readOnlyNotice')" class="sdk-obj-perm-readonly">
         {{ label("readOnlyNotice") }}
@@ -458,14 +458,14 @@ async function confirmAddToPolicy() {
           </thead>
           <tbody>
             <!-- Row 1: Everyone in domain (hidden for fixed-distribution platform built-ins) -->
-            <tr v-if="!detail.fixedDistribution" class="sdk-obj-perm-fixed-row">
+            <tr v-if="!resolvedDetail.fixedDistribution" class="sdk-obj-perm-fixed-row">
               <td>
                 <strong class="sdk-obj-perm-audience-title">{{ label("domainWide") }}</strong>
               </td>
               <td>
-                <template v-if="!detail.domainWide.supported">
+                <template v-if="!resolvedDetail.domainWide.supported">
                   <span class="sdk-obj-perm-muted">
-                    {{ detail.domainWide.hint || label("editOnlyDomainHint") }}
+                    {{ resolvedDetail.domainWide.hint || label("editOnlyDomainHint") }}
                   </span>
                 </template>
                 <template v-else-if="canManage">
@@ -474,7 +474,7 @@ async function confirmAddToPolicy() {
                       <button
                         type="button"
                         class="sdk-obj-perm-seg-btn"
-                        :class="{ 'is-active': !detail.domainWide.enabled }"
+                        :class="{ 'is-active': !resolvedDetail.domainWide.enabled }"
                         :disabled="busy"
                         @click="setDomainWide(false)"
                       >
@@ -483,14 +483,14 @@ async function confirmAddToPolicy() {
                       <button
                         type="button"
                         class="sdk-obj-perm-seg-btn"
-                        :class="{ 'is-active': detail.domainWide.enabled }"
+                        :class="{ 'is-active': resolvedDetail.domainWide.enabled }"
                         :disabled="busy"
                         @click="setDomainWide(true)"
                       >
-                        {{ isAction ? label("actionExecuteLabel") : (ladderLevels[0]?.label ?? detail.domainWide.levelLabel) }}
+                        {{ isAction ? label("actionExecuteLabel") : (ladderLevels[0]?.label ?? resolvedDetail.domainWide.levelLabel) }}
                       </button>
                     </div>
-                    <template v-if="isAction && detail.domainWide.enabled">
+                    <template v-if="isAction && resolvedDetail.domainWide.enabled">
                       <template v-for="(draft, idx) in domainScopeDrafts" :key="idx">
                         <ElSelect
                           v-model="draft.kind"
@@ -500,7 +500,7 @@ async function confirmAddToPolicy() {
                           @change="commitDomainScopes"
                         >
                           <ElOption
-                            v-for="scopeOpt in detail.scopes"
+                            v-for="scopeOpt in resolvedDetail.scopes"
                             :key="scopeOpt.id"
                             :value="scopeOpt.id"
                             :label="scopeOpt.label"
@@ -529,15 +529,15 @@ async function confirmAddToPolicy() {
                   </div>
                 </template>
                 <template v-else>
-                  <ElTag v-if="detail.domainWide.enabled" type="success" size="small">
-                    {{ detail.domainWide.levelLabel }}
+                  <ElTag v-if="resolvedDetail.domainWide.enabled" type="success" size="small">
+                    {{ resolvedDetail.domainWide.levelLabel }}
                   </ElTag>
                   <span v-else class="sdk-obj-perm-muted">{{ label("notOpen") }}</span>
                 </template>
               </td>
               <td class="sdk-obj-perm-impact">
-                <template v-if="detail.domainWide.enabled">
-                  {{ format("allPeopleCount", { count: detail.domainWide.affectedUserCount }) }}
+                <template v-if="resolvedDetail.domainWide.enabled">
+                  {{ format("allPeopleCount", { count: resolvedDetail.domainWide.affectedUserCount }) }}
                 </template>
                 <span v-else class="sdk-obj-perm-muted">—</span>
               </td>
@@ -545,30 +545,30 @@ async function confirmAddToPolicy() {
             </tr>
 
             <!-- Row 2: Authors -->
-            <tr v-if="detail.authorRow" class="sdk-obj-perm-fixed-row">
+            <tr v-if="resolvedDetail.authorRow" class="sdk-obj-perm-fixed-row">
               <td>
                 <strong class="sdk-obj-perm-audience-title">{{ label("author") }}</strong>
                 <span class="sdk-obj-perm-audience-sub">
-                  {{ detail.authorRow.authors.map((a) => a.name).join("、") }}
+                  {{ resolvedDetail.authorRow.authors.map((a) => a.name).join("、") }}
                 </span>
               </td>
               <td>
-                <ElTag type="info" size="small">{{ detail.authorRow.levelLabel }}</ElTag>
+                <ElTag type="info" size="small">{{ resolvedDetail.authorRow.levelLabel }}</ElTag>
                 <span class="sdk-obj-perm-muted sdk-obj-perm-auto">{{ label("authorAutomatic") }}</span>
               </td>
               <td class="sdk-obj-perm-impact">
-                {{ format("peopleCount", { count: detail.authorRow.userCount }) }}
+                {{ format("peopleCount", { count: resolvedDetail.authorRow.userCount }) }}
               </td>
               <td v-if="canManage"></td>
             </tr>
 
             <!-- Row 3: Platform built-in -->
-            <tr v-if="detail.platformBuiltinRow" class="sdk-obj-perm-fixed-row">
+            <tr v-if="resolvedDetail.platformBuiltinRow" class="sdk-obj-perm-fixed-row">
               <td>
-                <strong class="sdk-obj-perm-audience-title">{{ detail.platformBuiltinRow.label }}</strong>
+                <strong class="sdk-obj-perm-audience-title">{{ resolvedDetail.platformBuiltinRow.label }}</strong>
               </td>
               <td>
-                <ElTag type="info" size="small">{{ detail.platformBuiltinRow.levelLabel }}</ElTag>
+                <ElTag type="info" size="small">{{ resolvedDetail.platformBuiltinRow.levelLabel }}</ElTag>
               </td>
               <td class="sdk-obj-perm-impact">
                 <span class="sdk-obj-perm-muted">—</span>
@@ -577,7 +577,7 @@ async function confirmAddToPolicy() {
             </tr>
 
             <!-- Dynamic rows: Ordinary permission policies -->
-            <tr v-for="row in detail.policies" :key="row.policyId">
+            <tr v-for="row in resolvedDetail.policies" :key="row.policyId">
               <td>
                 <span class="sdk-obj-perm-kind-chip">{{ label("policy") }}</span>
                 <button
@@ -611,7 +611,7 @@ async function confirmAddToPolicy() {
                           @change="commitActionScopes(row)"
                         >
                           <ElOption
-                            v-for="scopeOpt in detail.scopes"
+                            v-for="scopeOpt in resolvedDetail.scopes"
                             :key="scopeOpt.id"
                             :value="scopeOpt.id"
                             :label="scopeOpt.label"
@@ -683,7 +683,7 @@ async function confirmAddToPolicy() {
         </table>
       </div>
 
-      <div v-if="canManage && !detail.fixedDistribution" class="sdk-obj-perm-footer">
+      <div v-if="canManage && !resolvedDetail.fixedDistribution" class="sdk-obj-perm-footer">
         <ElButton size="small" :disabled="busy" @click="openAddDialog">
           {{ label("addToPolicy") }}
         </ElButton>
@@ -691,17 +691,17 @@ async function confirmAddToPolicy() {
 
       <ElDialog
         v-model="addDialogOpen"
-        :title="format('addToPolicyTitle', { name: detail.name })"
+        :title="format('addToPolicyTitle', { name: resolvedDetail.name })"
         width="480px"
         append-to-body
         destroy-on-close
       >
-        <div v-if="detail.candidatePolicies.length" class="sdk-obj-perm-dialog-body">
+        <div v-if="resolvedDetail.candidatePolicies.length" class="sdk-obj-perm-dialog-body">
           <div class="sdk-obj-perm-field">
             <label class="sdk-obj-perm-field-label">{{ label("selectPolicy") }}</label>
             <ElSelect v-model="addPolicyId" class="sdk-obj-perm-full">
               <ElOption
-                v-for="candidate in detail.candidatePolicies"
+                v-for="candidate in resolvedDetail.candidatePolicies"
                 :key="candidate.id"
                 :value="candidate.id"
                 :label="formatCandidateOption(candidate)"
@@ -716,7 +716,7 @@ async function confirmAddToPolicy() {
                 <template v-if="addActionExecute">
                   <ElSelect v-model="addActionScopeKind" size="small" class="sdk-obj-perm-scope-select">
                     <ElOption
-                      v-for="scopeOpt in detail.scopes"
+                      v-for="scopeOpt in resolvedDetail.scopes"
                       :key="scopeOpt.id"
                       :value="scopeOpt.id"
                       :label="scopeOpt.label"
@@ -754,7 +754,7 @@ async function confirmAddToPolicy() {
         <template #footer>
           <ElButton @click="addDialogOpen = false">{{ label("cancel") }}</ElButton>
           <ElButton
-            v-if="detail.candidatePolicies.length"
+            v-if="resolvedDetail.candidatePolicies.length"
             type="primary"
             :disabled="!canConfirmAdd"
             @click="confirmAddToPolicy"
