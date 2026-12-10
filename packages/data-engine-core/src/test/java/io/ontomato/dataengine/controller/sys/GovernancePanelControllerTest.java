@@ -109,8 +109,8 @@ class GovernancePanelControllerTest {
                     .content("""
                             {
                               "id": "p1",
-                              "values": {"managementOperationIds": ["authorization.policies.read"]},
-                              "submittedFields": ["/managementOperationIds"]
+                              "values": {"managementGroups": {"authorization": "READ"}},
+                              "submittedFields": ["/managementGroups"]
                             }
                             """))
                     .andExpect(status().isOk())

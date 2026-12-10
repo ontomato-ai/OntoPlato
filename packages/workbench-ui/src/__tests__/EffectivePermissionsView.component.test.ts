@@ -15,7 +15,7 @@ describe("EffectivePermissionsView", () => {
             organizationRoleGrants: ["Dept Manager — Engineering / Platform"],
             entryPermissions: ["Governance / Members"],
             objectPermissions: ["Workflow / Weekly review"],
-            managementOperationCount: 2,
+            managementGroupCount: 2,
           },
         },
         orgShares: [
@@ -33,9 +33,9 @@ describe("EffectivePermissionsView", () => {
             },
           },
         ],
-        managementOperations: [
-          { id: "workflow.grants.read", fields: { id: "workflow.grants.read", name: "Read workflow grants", access: "read" } },
-          { id: "workflow.lifecycle.change", fields: { id: "workflow.lifecycle.change", name: "Activate or deactivate workflows", access: "change" } },
+        managementGroups: [
+          { id: "workflow", fields: { id: "workflow", name: "Workflow", access: "Read, Change", operationCount: 2 } },
+          { id: "records", fields: { id: "records", name: "Logs & Monitoring", access: "Read", operationCount: 4 } },
         ],
         subjectData: [
           { id: "no-rules", fields: { fullData: false, coverage: "No rules" } },
@@ -77,14 +77,14 @@ describe("EffectivePermissionsView", () => {
     expect(targets.text()).toContain("Governance / Members");
     expect(targets.text()).toContain("Workflow / Weekly review");
 
-    // Collapsible searchable management operations.
+    // Collapsible searchable management function groups.
     expect(wrapper.find(".sdk-epv-api-list").exists()).toBe(false);
     const expandBtn = wrapper.findAll("button").find(btn => btn.text().trim() === "Expand")!;
     await expandBtn.trigger("click");
     expect(wrapper.findAll(".sdk-epv-api-row")).toHaveLength(2);
-    await wrapper.get(".sdk-epv-api-search input").setValue("lifecycle");
+    await wrapper.get(".sdk-epv-api-search input").setValue("workflow");
     expect(wrapper.findAll(".sdk-epv-api-row")).toHaveLength(1);
-    expect(wrapper.get(".sdk-epv-api-row").text()).toContain("workflow.lifecycle.change");
+    expect(wrapper.get(".sdk-epv-api-row").text()).toContain("Workflow");
 
     // Data permission tabs: effective tab shows visible + group-only tags and skips no-access column.
     expect(wrapper.text()).toContain("Sales Order");
