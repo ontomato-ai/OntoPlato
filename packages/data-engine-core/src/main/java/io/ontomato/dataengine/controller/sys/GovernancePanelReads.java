@@ -11,6 +11,7 @@ import io.ontomato.dataengine.service.authorization.PolicyTypes;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
 import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
 import io.ontomato.dataengine.service.sys.panel.OrganizationGovernancePanelSvc;
+import io.ontomato.dataengine.service.sys.panel.PermissionAttributeGovernancePanelSvc;
 import io.ontomato.dataengine.service.sys.panel.PermissionPolicyGovernancePanelSvc;
 import io.ontomato.dataengine.service.sys.panel.RoleGovernancePanelSvc;
 import java.util.LinkedHashMap;
@@ -27,6 +28,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Configuration(proxyBeanMethods = false)
 class GovernancePanelReads {
     private static final String ROLE = "platform:Role";
+    private static final String PERMISSION_ATTRIBUTE = PermissionAttributeGovernancePanelSvc.TYPE;
     private static final String POLICY = "platform:PermissionPolicy";
     private static final String ORG_UNIT = "platform:OrgUnit";
     private static final String ORG_MEMBERSHIP = "platform:OrgMembership";
@@ -41,15 +43,61 @@ class GovernancePanelReads {
     private final OrganizationGovernancePanelSvc organization;
     private final PermissionPolicyGovernancePanelSvc policies;
     private final PolicyEntryRoots entryRoots;
+    private final PermissionAttributeGovernancePanelSvc attributes;
 
     GovernancePanelReads(AuthorizationService authorization, RoleGovernancePanelSvc roles,
             OrganizationGovernancePanelSvc organization, PermissionPolicyGovernancePanelSvc policies,
-            PolicyEntryRoots entryRoots) {
+            PolicyEntryRoots entryRoots, PermissionAttributeGovernancePanelSvc attributes) {
+        this.attributes = attributes;
         this.authorization = authorization;
         this.roles = roles;
         this.organization = organization;
         this.policies = policies;
         this.entryRoots = entryRoots;
+    }
+
+    @Bean
+    WorkbenchPanelRead permissionAttributePanelQuery() {
+        return attribute("query", (subject, copy, p) -> {
+            var page = (Map<?, ?>) p.getOrDefault("page", Map.of());
+            return attributes.query(subject.identity().domainId(), (String) p.get("search"),
+                    GovernancePanelController.positiveInt((Integer) page.get("number"), 1),
+                    GovernancePanelController.clampPageSize((Integer) page.get("size"), 20), copy);
+        });
+    }
+
+    @Bean
+    WorkbenchPanelRead permissionAttributePanelRecord() {
+        return attribute("record", (subject, copy, p) -> attributes.record(subject.identity().domainId(), primaryKey(p), copy));
+    }
+
+    @Bean
+    WorkbenchPanelRead permissionAttributePanelForm() {
+        return attribute("form", (subject, copy, p) -> attributes.form(
+                subject.identity().domainId(), subject.identity().userId(), primaryKey(p), draft(p), copy));
+    }
+
+    @Bean
+    WorkbenchPanelRead permissionAttributePanelCreateForm() {
+        return attribute("createForm", (subject, copy, p) -> attributes.createForm(
+                subject.identity().domainId(), subject.identity().userId(), draft(p), copy));
+    }
+
+    /**
+     * Whether the reader may define derived attributes: both the management operation and the owner's own rule (a
+     * domain administrator or a member with full data access). Not gated by the read operation, since it only answers
+     * about the reader themself.
+     */
+    @Bean
+    WorkbenchPanelRead permissionAttributeDefineAccess() {
+        return new WorkbenchPanelRead(PERMISSION_ATTRIBUTE, "defineAccess", (subject, parameters) -> {
+            var decision = authorization.decide(subject, new Management(UserController.Operations.ATTRIBUTES_DEFINE));
+            if (!decision.allowed()) return decision;
+            String refusal = attributes.defineRefusal(subject.identity().domainId(), subject.identity().userId(),
+                    GovernancePanelCopy.of(LocaleContextHolder.getLocale().toLanguageTag()));
+            return refusal == null ? decision
+                    : new AuthorizationService.Decision(false, "PERMISSION_ATTRIBUTE_DEFINER_REQUIRED", refusal);
+        });
     }
 
     @Bean
@@ -356,6 +404,10 @@ class GovernancePanelReads {
     @Bean
     WorkbenchPanelRead orgGrantPanelForm() {
         return org(ORG_GRANT, "form", (domain, copy, p) -> organization.grantForm(domain, primaryKey(p), draft(p), copy));
+    }
+
+    private WorkbenchPanelRead attribute(String name, SubjectRead owner) {
+        return readSubject(PERMISSION_ATTRIBUTE, name, UserController.Operations.ATTRIBUTES_READ, owner);
     }
 
     private WorkbenchPanelRead role(String name, OwnerRead owner) {

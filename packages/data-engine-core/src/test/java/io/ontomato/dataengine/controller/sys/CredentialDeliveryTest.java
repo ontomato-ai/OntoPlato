@@ -30,7 +30,7 @@ class CredentialDeliveryTest {
         UserGovernancePanelSvc panel = mock(UserGovernancePanelSvc.class);
         var mvc = MockMvcBuilders.standaloneSetup(
                 new UserController(users, null, null, null),
-                new GovernancePanelController(panel, null, null, null, null),
+                new GovernancePanelController(panel, null, null, null, null, null),
                 new SSOController(null, sso, users, null))
                 .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
 

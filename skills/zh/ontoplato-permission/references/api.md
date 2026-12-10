@@ -249,6 +249,7 @@ roleIds、scopes 是**完整清单**且均必填，`[]` 明确清空对应部分
 - `GET /user/getPermissionAttributeSources`：列出本域定义（与参数目录同一查看权限）。
 - `POST /user/savePermissionAttributeSource`：新建，或替换同名定义。需要“定义派生的成员权限属性”管理操作，且调用者必须是域管理员或持有全数据权限：定义会以全数据读取来源类，权限更窄的人不能借它读出自己看不到的字段。
 - `POST /user/deletePermissionAttributeSource`，请求体 `{"attrName":"工号"}`：删除定义，权限同上。
+- 权限管理的“用户属性”页面维护的是同一份定义、同一套校验；被拒时的原因按请求的界面语言给出，页面把它显示在对应字段下。
 
 ```json
 {"attrName":"工号","className":"员工","matchField":"企业微信账号","accountField":"loginCode","valueField":"工号","match":"ignoreCase"}

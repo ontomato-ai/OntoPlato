@@ -1438,6 +1438,7 @@ export default {
       "user": "User",
       "role": "Role",
       "permissionPolicy": "Permission policy",
+      "permissionAttribute": "User attribute",
       "orgUnit": "Organization unit",
       "orgMembership": "Organization membership",
       "orgPosition": "Organization position",

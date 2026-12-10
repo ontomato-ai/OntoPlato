@@ -23,12 +23,15 @@ import io.ontomato.dataengine.core.exception.ServiceException;
 import io.ontomato.dataengine.service.sys.bean.PermissionAttributeImport;
 import io.ontomato.dataengine.service.sys.bean.PermissionAttributeSource;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
+import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
+import io.ontomato.dataengine.service.sys.panel.GovernancePanelRefusal;
 
 /**
  * User attributes derived from an ontology class: a row rule written as {@code {{principal.<name>}}} binds the
  * values read from the source class for the member's account, through the real effective-permission chain.
  */
 class DerivedUserAttributeTest {
+    private static final GovernancePanelCopy EN = GovernancePanelCopy.of("en");
 
     private static final String RULE = rule("owner", "in", "principal", "empNo");
     private static final String[] CANDIDATES = {"E001", "E009", "E002", "E003", "other"};
@@ -143,28 +146,46 @@ class DerivedUserAttributeTest {
                         Map.of("name", "age", "type", "int"))))));
         PermissionAttributeSources sources = w.attributeSources;
 
-        for (PermissionAttributeSource invalid : List.of(
-                new PermissionAttributeSource("empNo", "Missing", "wecom", "loginCode", "empNo", "exact"),
-                new PermissionAttributeSource("empNo", "Employee", "missing", "loginCode", "empNo", "exact"),
-                new PermissionAttributeSource("empNo", "Employee", "wecom", "loginCode", "age", "exact"),
-                new PermissionAttributeSource("empNo", "Employee", "wecom", "loginPasswd", "empNo", "exact"),
-                // A display name or contact field can be shared, which would hand one person's values to another.
-                new PermissionAttributeSource("empNo", "Employee", "wecom", "userName", "empNo", "exact"),
-                new PermissionAttributeSource("empNo", "Employee", "wecom", "email", "empNo", "exact"),
-                new PermissionAttributeSource("id", "Employee", "wecom", "loginCode", "empNo", "exact"),
-                new PermissionAttributeSource("empNo", "Employee", "wecom", "loginCode", "empNo", "fuzzy"))) {
-            assertThrows(ServiceException.class, () -> sources.save(invalid, "A", "admin"), invalid.toString());
-        }
+        // Each refusal names the form field it is about, so the page shows it under that field.
+        Map<PermissionAttributeSource, String> invalid = new java.util.LinkedHashMap<>();
+        invalid.put(new PermissionAttributeSource(" ", "Employee", "wecom", "loginCode", "empNo", "exact"), "/attrName:required");
+        invalid.put(new PermissionAttributeSource("id", "Employee", "wecom", "loginCode", "empNo", "exact"), "/attrName:reserved");
+        invalid.put(new PermissionAttributeSource("empNo", null, "wecom", "loginCode", "empNo", "exact"), "/className:required");
+        invalid.put(new PermissionAttributeSource("empNo", "Missing", "wecom", "loginCode", "empNo", "exact"), "/className:invalid_option");
+        invalid.put(new PermissionAttributeSource("empNo", "Employee", "missing", "loginCode", "empNo", "exact"), "/matchField:invalid_option");
+        invalid.put(new PermissionAttributeSource("empNo", "Employee", "wecom", "loginCode", "age", "exact"), "/valueField:invalid_option");
+        invalid.put(new PermissionAttributeSource("empNo", "Employee", "wecom", "loginPasswd", "empNo", "exact"), "/accountField:invalid_option");
+        // A display name or contact field can be shared, which would hand one person's values to another.
+        invalid.put(new PermissionAttributeSource("empNo", "Employee", "wecom", "userName", "empNo", "exact"), "/accountField:invalid_option");
+        invalid.put(new PermissionAttributeSource("empNo", "Employee", "wecom", "email", "empNo", "exact"), "/accountField:invalid_option");
+        invalid.put(new PermissionAttributeSource("empNo", "Employee", "wecom", "loginCode", "empNo", "fuzzy"), "/match:invalid_option");
+        invalid.forEach((source, expected) -> {
+            var refusal = assertThrows(GovernancePanelRefusal.class,
+                    () -> sources.save(source, true, "A", "admin", EN), source.toString());
+            assertEquals("PERMISSION_ATTRIBUTE_INVALID", refusal.code());
+            assertEquals(List.of(expected), refusal.fieldErrors().stream()
+                    .map(error -> error.path("field").asText() + ":" + error.path("code").asText()).toList());
+        });
+        // The reason is in the language of the request.
+        var localized = assertThrows(GovernancePanelRefusal.class, () -> sources.save(new PermissionAttributeSource(
+                "empNo", "Employee", "wecom", "loginCode", "age", "exact"), true, "A", "admin", GovernancePanelCopy.of("zh-CN")));
+        assertEquals("字段 Employee.age 必须是文本字段（varchar 或 text），它是 int。", localized.getMessage());
 
         w.customAttr("emp1", "A", "empNo", "E001");
-        assertThrows(ServiceException.class,
-                () -> sources.save(new PermissionAttributeSource("empNo", "Employee", "wecom", "loginCode", "empNo", "exact"), "A", "admin"));
+        var stored = assertThrows(GovernancePanelRefusal.class, () -> sources.save(
+                new PermissionAttributeSource("empNo", "Employee", "wecom", "loginCode", "empNo", "exact"), false, "A", "admin", EN));
+        assertEquals("1 members still store values under user attribute empNo; clear them before deriving it from an "
+                + "ontology class.", stored.getMessage());
 
         w.customAttr("emp1", "A", "empNo");
-        sources.save(new PermissionAttributeSource(" empNo ", "Employee", "wecom", "loginCode", "empNo", null), "A", "admin");
+        sources.save(new PermissionAttributeSource(" empNo ", "Employee", "wecom", "loginCode", "empNo", null), true, "A", "admin", EN);
         // Omitting the match mode means exact.
         assertEquals("exact", sources.list("A").get(0).match());
-        sources.save(new PermissionAttributeSource("empNo", "Employee", "wecom", "id", "empNo", "exact"), "A", "analyst");
+        // Creating refuses a name already defined; saving without creating replaces it, as the attribute API does.
+        var duplicate = assertThrows(GovernancePanelRefusal.class, () -> sources.save(
+                new PermissionAttributeSource("empNo", "Employee", "wecom", "id", "empNo", "exact"), true, "A", "analyst", EN));
+        assertEquals("/attrName", duplicate.fieldErrors().get(0).path("field").asText());
+        sources.save(new PermissionAttributeSource("empNo", "Employee", "wecom", "id", "empNo", "exact"), false, "A", "analyst", EN);
         assertEquals(List.of(new PermissionAttributeSource("empNo", "Employee", "wecom", "id", "empNo", "exact")),
                 sources.list("A"));
         assertEquals(List.of(), sources.list("B"));
@@ -174,8 +195,14 @@ class DerivedUserAttributeTest {
         assertEquals("{{principal.empNo}}", catalog.derived().get(0).reference());
         assertEquals("Employee", catalog.derived().get(0).source().className());
 
-        sources.delete("empNo", "A", "admin");
+        // The choices a form offers are the ones a save accepts.
+        var employee = sources.sourceClasses("A").get("Employee");
+        assertEquals(List.of("wecom", "empNo"), employee.textFields().stream().map(PermissionAttributeSources.SourceField::name).toList());
+
+        sources.delete("empNo", "A", "admin", EN);
         assertEquals(List.of(), sources.list("A"));
+        var missing = assertThrows(GovernancePanelRefusal.class, () -> sources.delete("empNo", "A", "admin", EN));
+        assertEquals("PERMISSION_ATTRIBUTE_NOT_FOUND", missing.code());
     }
 
     @Test
@@ -186,9 +213,66 @@ class DerivedUserAttributeTest {
                 "attrs", List.of(Map.of("name", "wecom", "type", "varchar"), Map.of("name", "empNo", "type", "text"))))));
         var other = new PermissionAttributeSource("other", "Employee", "wecom", "loginCode", "empNo", "exact");
 
-        assertThrows(ServiceException.class, () -> w.attributeSources.save(other, "A", "emp1"));
-        assertThrows(ServiceException.class, () -> w.attributeSources.delete("empNo", "A", "emp1"));
+        var save = assertThrows(GovernancePanelRefusal.class, () -> w.attributeSources.save(other, true, "A", "emp1", EN));
+        assertEquals("PERMISSION_ATTRIBUTE_DEFINER_REQUIRED", save.code());
+        assertEquals(save.getMessage(), w.attributeSources.definerRefusal("emp1", "A", EN));
+        assertNull(w.attributeSources.definerRefusal("admin", "A", EN));
+        assertThrows(GovernancePanelRefusal.class, () -> w.attributeSources.delete("empNo", "A", "emp1", EN));
         assertEquals(List.of("empNo"), w.attributeSources.list("A").stream().map(PermissionAttributeSource::attrName).toList());
+    }
+
+    @Test
+    void thePanelOffersWhatTheOwnerAcceptsAndKeepsTheNameOfAnExistingAttribute() throws Exception {
+        OrganizationWorld w = world();
+        w.definers = definers();
+        when(w.admin.getJSONRule(anyString())).thenReturn(Map.of("classDef", List.of(
+                Map.of("className", "Employee", "showName", "员工", "attrs", List.of(
+                        Map.of("name", "wecom", "type", "varchar", "showName", "企业微信"),
+                        Map.of("name", "empNo", "type", "text"), Map.of("name", "age", "type", "int"))),
+                Map.of("className", "Dept", "attrs", List.of(Map.of("name", "code", "type", "varchar"))))));
+        var panel = new io.ontomato.dataengine.service.sys.panel.PermissionAttributeGovernancePanelSvc(w.attributeSources);
+
+        var form = panel.createForm("A", "admin", com.alibaba.fastjson2.JSONObject.of("className", "Employee"), EN);
+        var fields = form.getJSONArray("fields");
+        assertEquals(List.of("Employee", "Dept"), optionValues(fields, "/className"));
+        assertEquals(List.of("wecom", "empNo"), optionValues(fields, "/matchField"));
+        assertEquals(List.of("id", "loginCode"), optionValues(fields, "/accountField"));
+        assertEquals(List.of("exact", "ignoreCase"), optionValues(fields, "/match"));
+        assertEquals("loginCode", form.getJSONObject("values").getString("accountField"));
+        assertEquals(false, field(fields, "/attrName").getBoolean("readOnly"));
+
+        // Editing: the name is the primary key and stays as it is, whatever the values carry.
+        var edit = panel.form("A", "admin", "empNo", null, EN);
+        assertEquals(true, field(edit.getJSONArray("fields"), "/attrName").getBoolean("readOnly"));
+        var saved = panel.save("A", "admin", com.alibaba.fastjson2.JSONObject.of("id", "empNo",
+                "attrName", "renamed", "valueField", "wecom", "submittedFields", List.of("/attrName", "/valueField")), EN);
+        assertEquals("empNo", saved.getString("id"));
+        assertEquals("wecom", w.attributeSources.get("empNo", "A", EN).valueField());
+
+        // Someone who may not define sees the same form read-only, with the reason.
+        var readOnly = panel.form("A", "emp1", "empNo", null, EN).getJSONArray("fields");
+        for (int i = 0; i < readOnly.size(); i++) {
+            assertEquals(true, readOnly.getJSONObject(i).getBoolean("readOnly"));
+            assertEquals(w.attributeSources.definerRefusal("emp1", "A", EN), readOnly.getJSONObject(i).getString("readOnlyReason"));
+        }
+
+        var rows = panel.query("A", "emp", 1, 20, EN).getJSONArray("rows");
+        assertEquals("empNo", rows.getJSONObject(0).getString("primaryKey"));
+        assertEquals("员工 (Employee)", rows.getJSONObject(0).getJSONObject("fields").getString("className"));
+        assertEquals("企业微信 (wecom)", rows.getJSONObject(0).getJSONObject("fields").getString("valueField"));
+        assertEquals(0, panel.query("A", "nothing", 1, 20, EN).getJSONArray("rows").size());
+    }
+
+    private static com.alibaba.fastjson2.JSONObject field(com.alibaba.fastjson2.JSONArray fields, String path) {
+        for (int i = 0; i < fields.size(); i++) {
+            if (path.equals(fields.getJSONObject(i).getString("path"))) return fields.getJSONObject(i);
+        }
+        throw new AssertionError("No field " + path);
+    }
+
+    private static List<String> optionValues(com.alibaba.fastjson2.JSONArray fields, String path) {
+        return field(fields, path).getJSONObject("control").getJSONArray("options").stream()
+                .map(option -> ((com.alibaba.fastjson2.JSONObject) option).getString("value")).toList();
     }
 
     @Test

@@ -243,7 +243,7 @@ class ManagementRequestAccessTest {
                 new AuthorizationPolicies(policies, operations, authorization, mock(ActionDao.class), mock(AdminService.class), null, null, null),
                 authorization, identity, new PostPermissionSvcImpl(policyRows, dataRules, mock(ParameterizedRowPermissionSvc.class)));
         var directoryController = new PrincipalDirectoryController(identity, principalDirectory);
-        var governanceController = new GovernancePanelController(null, rolePanel, null, null, null);
+        var governanceController = new GovernancePanelController(null, rolePanel, null, null, null, null);
         StandaloneMockMvcBuilder builder = MockMvcBuilders
                 .standaloneSetup(controller, modelController, actionController, auditController, maintenanceController, logController,
                         workflowController, policyConfiguration, directoryController, governanceController)

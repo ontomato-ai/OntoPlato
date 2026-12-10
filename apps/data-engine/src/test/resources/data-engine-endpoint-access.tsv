@@ -338,6 +338,9 @@ POST /panel/governance/org-units/delete	login-or-service-token	domain-operation:
 POST /panel/governance/org-units/delete/inspect	login-or-service-token	domain-operation:organization.read
 POST /panel/governance/org-units/record	login-or-service-token	domain-operation:organization.read
 POST /panel/governance/org-units/save	login-or-service-token	domain-operation:organization.units.save
+POST /panel/governance/permission-attributes/delete	login-or-service-token	domain-operation:members.permission-attributes.define
+POST /panel/governance/permission-attributes/record	login-or-service-token	domain-operation:members.permission-attributes.read
+POST /panel/governance/permission-attributes/save	login-or-service-token	domain-operation:members.permission-attributes.define
 POST /panel/governance/policies/delete	login-or-service-token	domain-operation:authorization.policies.change
 POST /panel/governance/policies/pending/summary	login-or-service-token	domain-operation:authorization.policies.read
 POST /panel/governance/policies/record	login-or-service-token	domain-operation:authorization.policies.read

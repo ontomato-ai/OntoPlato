@@ -474,6 +474,7 @@ describe("内置应用的面板入口", () => {
     );
     expect(menuIcons).toEqual({
       "/permissions/members": "users",
+      "/permissions/user-attributes": "tags",
       "/permissions/roles": "user-cog",
       "/permissions/policies": "shield-check",
       "/permissions/organization": "building-2",
@@ -484,6 +485,8 @@ describe("内置应用的面板入口", () => {
     expect(servedRoutes.has("/permissions/members/detail")).toBe(false);
     expect(productPanelEntryPaths.has("/permissions/organization")).toBe(true);
     expect(servedRoutes.has("/permissions/organization")).toBe(false);
+    expect(productPanelEntryPaths.has("/permissions/user-attributes")).toBe(true);
+    expect(servedRoutes.has("/permissions/user-attributes")).toBe(false);
     expect(productPanelEntryPaths.has("/permissions/roles")).toBe(true);
     expect(servedRoutes.has("/permissions/roles")).toBe(false);
     expect(productPanelEntryPaths.has("/permissions/roles/detail")).toBe(true);
@@ -504,6 +507,7 @@ describe("内置应用的面板入口", () => {
     );
     expect(ontologyGovernanceIcons).toEqual({
       "/ontology/members": "users",
+      "/ontology/user-attributes": "tags",
       "/ontology/roles": "user-cog",
       "/ontology/policies": "shield-check",
       "/ontology/organization": "building-2",
@@ -511,6 +515,7 @@ describe("内置应用的面板入口", () => {
     for (const path of [
       "/ontology/members",
       "/ontology/members/detail",
+      "/ontology/user-attributes",
       "/ontology/roles",
       "/ontology/roles/detail",
       "/ontology/policies",
