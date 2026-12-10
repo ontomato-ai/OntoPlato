@@ -42,11 +42,11 @@ function mountOffice(size: number, read: () => Promise<Blob>, presentation: "pan
 }
 
 describe("office and PDF preview registration and budgets", () => {
-  it("registers OOXML presentations, documents and PDFs without claiming legacy Office or Excel files", () => {
+  it("registers OOXML presentations, documents and PDFs without claiming legacy Word or PowerPoint files", () => {
     for (const path of ["outputs/deck.pptx", "outputs/report.docx", "outputs/file.pdf"]) {
       expect(resolveArtifactRenderer(path, [], defaultArtifactRenderers).component).not.toBeNull();
     }
-    for (const path of ["outputs/deck.ppt", "outputs/report.doc", "outputs/book.xlsx", "outputs/book.xls"]) {
+    for (const path of ["outputs/deck.ppt", "outputs/report.doc"]) {
       expect(resolveArtifactRenderer(path, [], defaultArtifactRenderers).component).toBeNull();
     }
   });
