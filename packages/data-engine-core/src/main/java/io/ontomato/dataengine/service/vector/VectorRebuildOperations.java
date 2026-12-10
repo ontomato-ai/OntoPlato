@@ -1,0 +1,62 @@
+package io.ontomato.dataengine.service.vector;
+
+import static com.alibaba.fastjson2.JSONObject.of;
+
+import com.alibaba.fastjson2.JSONObject;
+import io.ontomato.dataengine.paneloperations.PanelOperationCatalog.Declaration;
+import io.ontomato.dataengine.paneloperations.PanelOperationCatalog.LabelSource;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.ResourceBundle;
+
+public final class VectorRebuildOperations {
+    private static final String TYPE = "platform:ModelUsage";
+    private static final String DOMAIN = "domain";
+    private static final String COPY = "panels.modelSettings.";
+    private static final String BUNDLE = "vector_rebuild_operations";
+    private static final String IMPACT = COPY + "impact.rebuildVectors";
+    private static final String USAGE_TITLE = COPY + "usageTitle";
+    private static final String FAILED = "Vector.rebuild.failed";
+    private static final String PAUSE_FAILED = "Vector.rebuild.pauseFailed";
+    private static final String STATUS_FAILED = "Vector.rebuild.statusFailed";
+    public static final String IMPACT_PATH = "/internal/panel/vector-rebuild/impact";
+
+    private VectorRebuildOperations() {}
+
+    public static List<Declaration> declarations(String permission) {
+        var actions = new LabelSource(BUNDLE, COPY + "operations.");
+        var fallbacks = new LabelSource(locale -> Map.of(
+                FAILED, "Unable to start vector rebuild",
+                PAUSE_FAILED, "Unable to pause vector rebuild",
+                STATUS_FAILED, "Owner request failed: /businessConfig/vectorRebuildStatus"));
+        var rebuild = operation("rebuildVectors", permission, "VECTOR_REBUILD_FAILED", FAILED)
+                .fluentPut("impact", of("fromOwner", true, "path", IMPACT_PATH,
+                        "failureCode", "MODEL_SETTINGS_UNAVAILABLE", "failureKey", STATUS_FAILED));
+        var pause = operation("pauseVectorRebuild", permission, "VECTOR_REBUILD_PAUSE_FAILED", PAUSE_FAILED);
+        return List.of(
+                new Declaration(rebuild, actions, new LabelSource(BUNDLE, IMPACT), fallbacks),
+                new Declaration(pause, actions, fallbacks));
+    }
+
+    private static JSONObject operation(String name, String permission, String failureCode, String failureKey) {
+        var empty = of("type", "object", "properties", of(), "additionalProperties", false,
+                "$schema", "http://json-schema.org/draft-07/schema#");
+        return of("id", "modelUsage." + name, "objectType", TYPE, "labelKey", COPY + "operations." + name,
+                "kind", "action", "effect", "write", "batch", false,
+                "target", of("source", "input", "input", "usage"), "targetKey", of("const", DOMAIN),
+                "targetLabelKey", USAGE_TITLE, "permission", permission,
+                "inputSchema", empty, "resultSchema", empty,
+                "request", of("path", "/businessConfig/" + name, "body", "input",
+                        "failureCode", failureCode, "failureKey", failureKey),
+                "result", of("value", of(), "objectTypes", List.of(TYPE), "objects", List.of(of("from", "target"))));
+    }
+
+    public static JSONObject impact(VectorRebuildStatus status, Locale locale, String targetLabel) {
+        if (!status.isCanRebuild()) return null;
+        var target = of("objectType", TYPE, "primaryKey", DOMAIN);
+        var summary = ResourceBundle.getBundle(BUNDLE, locale,
+                ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES)).getString(IMPACT);
+        return of("summary", summary, "objects", List.of(of("target", target, "label", targetLabel)), "total", 1);
+    }
+}
