@@ -182,6 +182,8 @@ public final class GovernanceOperationDeclarations {
                 delete(MEMBERSHIP, "orgMemberships.remove", "membership", OrganizationController.Operations.MEMBERSHIP_REMOVE,
                         "remove", "ORG_MEMBERSHIP_REMOVE_FAILED", "removeOrgUnitMember", "removed",
                         impact("removeOrgMembershipImpact").fluentPut("path", MEMBERSHIP.path("remove/inspect"))
+                                .fluentPut("failureCode", "ORG_MEMBERSHIP_REMOVE_INSPECT_FAILED")
+                                .fluentPut("failureKey", error("inspectRemovalImpact")).fluentPut("failureStatus", 502)
                                 .fluentPut("list", of("field", "positions", "separatorKey",
                                         CONFIRMATION + "removeOrgMembershipPositionsSeparator", "emptyKey",
                                         CONFIRMATION + "removeOrgMembershipImpactNoPositions")),
@@ -191,6 +193,8 @@ public final class GovernanceOperationDeclarations {
                 delete(POSITION, "orgPositions.delete", "position", OrganizationController.Operations.POSITION_DELETE, "delete",
                         "ORG_POSITION_DELETE_FAILED", "deleteOrgPosition", "deleted",
                         impact("deleteOrgPositionImpact").fluentPut("path", POSITION.path("delete/inspect"))
+                                .fluentPut("failureCode", "ORG_POSITION_DELETE_INSPECT_FAILED")
+                                .fluentPut("failureKey", error("inspectRemovalImpact")).fluentPut("failureStatus", 502)
                                 .fluentPut("defaults", of("roleCount", 0, "scopeCount", 0)),
                         types(POSITION, UNIT, GRANT), identity("data.orgId", UNIT))
                         .fluentPut("availability", availability("refusal", "deleteRefusal")),

@@ -605,6 +605,23 @@ describe("governance panel server operations", () => {
     expect(withoutPositions!.summary).toContain("other organizations are kept");
   });
 
+  it.each([
+    [REMOVE_ORG_MEMBERSHIP, ORG_MEMBERSHIP],
+    [DELETE_ORG_POSITION, ORG_POSITION],
+  ] as const)("blocks confirmation for %s when the owner cannot inspect its impact", async (id, objectType) => {
+    let message: string | undefined = "属主暂时无法读取影响";
+    const { host, sent } = hostWith(path => path.endsWith("/record")
+      ? Response.json({ success: true, data: { label: "A" } })
+      : Response.json({ success: false, message }));
+    host.locale = "zh-CN";
+    const inspect = targetedActionOp(id).inspectImpact!;
+    const call = { target: { kind: "object" as const, objectType, primaryKey: "a" }, input: {} };
+    await expect(inspect.inspect(host, [call])).rejects.toMatchObject({ message });
+    message = undefined;
+    await expect(inspect.inspect(host, [call])).rejects.toMatchObject({ message: "无法读取影响，暂时不能删除。" });
+    expect(sent.every(({ path }) => path.endsWith("/record") || path.endsWith("/inspect"))).toBe(true);
+  });
+
   it("inspects cascade organization deletion impact and rejects owner inspection errors explicitly", async () => {
     let inspectResponse: { success: boolean; data?: unknown; message?: string } = {
       success: true,

@@ -101,12 +101,12 @@ function declaredImpact(operation: DeclaredOperation): PanelImpactInspector | un
         const body = bodyFor(operation, host.locale, call.target ?? null, call.input);
         const response = await ownerPost(host, impact.path, body, ownerEnvelopeSchema,
           operationText(host.locale, operation.requestErrorKey, { path: impact.path }));
-        if (!response.success && !impact.defaults && !impact.list) {
+        if (!response.success) {
           const message = response.message ?? operationText(host.locale, impact.failureKey!);
           const code = impact.ownerRefusalCode ? ownerWriteFailure(response, impact.failureCode!, message).code : impact.failureCode;
           throw new HttpError(impact.failureStatus ?? 422, message, code);
         }
-        const data = response.success ? (facts ? facts.parse(response.data) : response.data as RuntimeJsonObject) : {};
+        const data = facts ? facts.parse(response.data) : response.data as RuntimeJsonObject;
         params = { ...impact.defaults, ...data };
         if (impact.list) {
           const field = impact.list.field;

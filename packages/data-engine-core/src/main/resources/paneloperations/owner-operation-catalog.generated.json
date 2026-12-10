@@ -1,13 +1,3721 @@
 {
-  "operations" : [ ],
+  "operations" : [ {
+    "id" : "platform:User.save",
+    "objectType" : "platform:User",
+    "labelKey" : "panels.governance.user.operations.save",
+    "kind" : "form.save",
+    "effect" : "write",
+    "target" : {
+      "source" : "draft"
+    },
+    "batch" : false,
+    "permission" : "members.save",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "values" : {
+          "type" : "object",
+          "additionalProperties" : {
+            "anyOf" : [ {
+              "type" : "null"
+            }, {
+              "type" : "boolean"
+            }, {
+              "type" : "number"
+            }, {
+              "type" : "string"
+            }, {
+              "type" : "array",
+              "items" : {
+                "$ref" : "#/properties/values/additionalProperties"
+              }
+            }, {
+              "type" : "object",
+              "additionalProperties" : {
+                "$ref" : "#/properties/values/additionalProperties"
+              }
+            } ]
+          }
+        },
+        "submittedFields" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string",
+            "pattern" : "^(?:\\/(?:[^~/]|~[01])*)+$"
+          }
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "values" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "id" : {
+          "type" : "string",
+          "minLength" : 1
+        }
+      },
+      "additionalProperties" : true,
+      "required" : [ "id" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
+    "create" : true,
+    "formErrorKeys" : {
+      "draft" : "panels.governance.error.draftIdPresent",
+      "existing" : "panels.governance.error.targetIdMismatch"
+    },
+    "request" : {
+      "path" : "/panel/governance/users/save",
+      "failureCode" : "USER_SAVE_FAILED",
+      "failureKey" : "panels.governance.error.saveRecord"
+    },
+    "result" : {
+      "objectTypes" : [ "platform:User", "platform:Role" ],
+      "objects" : [ {
+        "from" : "data.id",
+        "objectType" : "platform:User"
+      }, {
+        "from" : "data.changedRoleIds",
+        "objectType" : "platform:Role"
+      } ]
+    },
+    "secretFields" : [ "/loginPasswd" ]
+  }, {
+    "id" : "users.remove",
+    "objectType" : "platform:User",
+    "labelKey" : "panels.governance.user.operations.remove",
+    "kind" : "action",
+    "effect" : "write",
+    "target" : {
+      "source" : "input",
+      "input" : "user"
+    },
+    "batch" : true,
+    "permission" : "members.remove",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
+    "record" : {
+      "path" : "/panel/governance/users/record",
+      "failureCode" : "USER_UNAVAILABLE",
+      "failureKey" : "panels.governance.error.readTarget"
+    },
+    "request" : {
+      "path" : "/panel/governance/users/remove",
+      "failureCode" : "USER_REMOVE_FAILED",
+      "failureKey" : "panels.governance.error.deleteRecord",
+      "targetField" : "id"
+    },
+    "result" : {
+      "fields" : [ ],
+      "objectTypes" : [ "platform:User", "platform:Role", "platform:OrgUnit", "platform:OrgMembership", "platform:OrgPosition", "platform:OrgGrant" ],
+      "objects" : [ {
+        "from" : "target.primaryKey",
+        "objectType" : "platform:User"
+      } ],
+      "removed" : [ {
+        "from" : "target.primaryKey",
+        "objectType" : "platform:User"
+      } ]
+    },
+    "doneKey" : "panels.governance.user.removed",
+    "impact" : {
+      "summaryKey" : "panels.confirmation.removeUserImpact"
+    },
+    "availability" : {
+      "kind" : "refusals",
+      "read" : "operationRefusals"
+    }
+  }, {
+    "id" : "users.resetPassword",
+    "objectType" : "platform:User",
+    "labelKey" : "panels.governance.user.operations.resetPassword",
+    "kind" : "action",
+    "effect" : "write",
+    "target" : {
+      "source" : "input",
+      "input" : "user"
+    },
+    "batch" : false,
+    "permission" : "members.password.reset",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "newPassword" : {
+          "type" : "string",
+          "minLength" : 1
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "newPassword" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "id" : {
+          "type" : "string",
+          "minLength" : 1
+        }
+      },
+      "additionalProperties" : true,
+      "required" : [ "id" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
+    "record" : {
+      "path" : "/panel/governance/users/record",
+      "failureCode" : "USER_UNAVAILABLE",
+      "failureKey" : "panels.governance.error.readTarget"
+    },
+    "request" : {
+      "path" : "/panel/governance/users/reset-password",
+      "failureCode" : "USER_RESET_PASSWORD_FAILED",
+      "failureKey" : "panels.governance.error.resetUserPassword",
+      "targetField" : "id"
+    },
+    "result" : {
+      "objectTypes" : [ "platform:User" ],
+      "objects" : [ {
+        "from" : "target.primaryKey",
+        "objectType" : "platform:User"
+      } ],
+      "fields" : [ "id" ]
+    },
+    "secretFields" : [ "/newPassword" ],
+    "doneKey" : "panels.governance.user.passwordReset",
+    "fields" : {
+      "newPassword" : {
+        "format" : "password",
+        "titleKey" : "panels.governance.user.newPassword.title",
+        "descriptionKey" : "panels.governance.user.newPassword.description"
+      }
+    }
+  }, {
+    "id" : "users.addMember",
+    "objectType" : "platform:User",
+    "labelKey" : "panels.governance.user.operations.addMember",
+    "kind" : "action",
+    "effect" : "write",
+    "target" : {
+      "source" : "none"
+    },
+    "batch" : false,
+    "permission" : "members.add",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "userId" : {
+          "type" : "string",
+          "minLength" : 1
+        },
+        "loginCode" : {
+          "type" : "string",
+          "minLength" : 1
+        },
+        "roleIds" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string",
+            "minLength" : 1
+          }
+        }
+      },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "id" : {
+          "type" : "string",
+          "minLength" : 1
+        }
+      },
+      "additionalProperties" : true,
+      "required" : [ "id" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
+    "request" : {
+      "path" : "/panel/governance/users/add-member",
+      "failureCode" : "USER_ADD_MEMBER_FAILED",
+      "failureKey" : "panels.governance.error.addDomainMember"
+    },
+    "result" : {
+      "objectTypes" : [ "platform:User", "platform:Role" ],
+      "objects" : [ {
+        "from" : "data.id",
+        "objectType" : "platform:User"
+      }, {
+        "from" : "input.roleIds",
+        "objectType" : "platform:Role",
+        "optional" : true
+      } ]
+    }
+  }, {
+    "id" : "users.revokeApiKey",
+    "objectType" : "platform:User",
+    "labelKey" : "panels.governance.user.operations.revokeApiKey",
+    "kind" : "action",
+    "effect" : "write",
+    "target" : {
+      "source" : "input",
+      "input" : "user"
+    },
+    "batch" : false,
+    "permission" : "members.api-keys.revoke",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "id" : {
+          "type" : "string",
+          "minLength" : 1
+        }
+      },
+      "additionalProperties" : true,
+      "required" : [ "id" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
+    "record" : {
+      "path" : "/panel/governance/users/record",
+      "failureCode" : "USER_UNAVAILABLE",
+      "failureKey" : "panels.governance.error.readTarget"
+    },
+    "request" : {
+      "path" : "/panel/governance/users/revoke-api-key",
+      "failureCode" : "USER_API_KEY_FAILED",
+      "failureKey" : "panels.governance.error.revokeUserApiKeys",
+      "targetField" : "id"
+    },
+    "result" : {
+      "objectTypes" : [ "platform:User" ],
+      "objects" : [ {
+        "from" : "target.primaryKey",
+        "objectType" : "platform:User"
+      } ]
+    },
+    "doneKey" : "panels.governance.user.apiKeyRevoked",
+    "impact" : {
+      "summaryKey" : "panels.confirmation.revokeUserApiKeyImpact"
+    },
+    "availability" : {
+      "kind" : "refusals",
+      "read" : "operationRefusals"
+    }
+  }, {
+    "id" : "users.issueApiKeyBatch",
+    "objectType" : "platform:User",
+    "labelKey" : "panels.governance.user.operations.issueApiKeyBatch",
+    "kind" : "action",
+    "effect" : "write",
+    "target" : {
+      "source" : "none"
+    },
+    "batch" : false,
+    "permission" : "members.api-keys.issue-batch",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "scope" : {
+          "type" : "string",
+          "enum" : [ "all", "selected" ]
+        },
+        "userIds" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string",
+            "minLength" : 1
+          }
+        },
+        "regenerate" : {
+          "type" : "boolean"
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "scope" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "issuedCount" : {
+          "type" : "integer",
+          "minimum" : 0
+        },
+        "skippedCount" : {
+          "type" : "integer",
+          "minimum" : 0
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "issuedCount", "skippedCount" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
+    "request" : {
+      "path" : "/panel/governance/users/issue-api-key-batch",
+      "failureCode" : "USER_API_KEY_BATCH_FAILED",
+      "failureKey" : "panels.governance.error.issueApiKeyBatch",
+      "defaults" : {
+        "regenerate" : false
+      }
+    },
+    "availability" : {
+      "kind" : "refusals",
+      "read" : "operationRefusals"
+    },
+    "impact" : {
+      "summaryKey" : "panels.confirmation.issueUserApiKeyBatchImpact",
+      "path" : "/panel/governance/users/api-key/batch/inspect",
+      "dataSchema" : {
+        "type" : "object",
+        "properties" : {
+          "targetCount" : {
+            "type" : "integer",
+            "minimum" : 0
+          },
+          "existingKeyCount" : {
+            "type" : "integer",
+            "minimum" : 0
+          },
+          "overwriteCount" : {
+            "type" : "integer",
+            "minimum" : 0
+          },
+          "issueCount" : {
+            "type" : "integer",
+            "minimum" : 0
+          }
+        },
+        "additionalProperties" : false,
+        "required" : [ "targetCount", "existingKeyCount", "overwriteCount", "issueCount" ],
+        "$schema" : "http://json-schema.org/draft-07/schema#"
+      },
+      "failureCode" : "USER_API_KEY_BATCH_FAILED",
+      "failureKey" : "panels.governance.error.inspectApiKeyBatch",
+      "ownerRefusalCode" : true,
+      "totalField" : "targetCount"
+    },
+    "result" : {
+      "objectTypes" : [ "platform:User" ],
+      "objects" : [ {
+        "from" : "data.issuedUserIds",
+        "objectType" : "platform:User"
+      } ],
+      "fields" : [ "issuedCount", "skippedCount" ],
+      "download" : {
+        "from" : "data.csv",
+        "titleKey" : "panels.governance.user.operations.issueApiKeyBatch",
+        "summaryKey" : "panels.governance.user.apiKeysIssued"
+      }
+    }
+  }, {
+    "id" : "users.accessContext",
+    "objectType" : "platform:User",
+    "labelKey" : "panels.governance.user.operations.accessContext",
+    "kind" : "action",
+    "effect" : "read",
+    "target" : {
+      "source" : "input",
+      "input" : "member"
+    },
+    "batch" : false,
+    "permission" : [ "authorization.policies.read", "members.read", "roles.read" ],
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "inspectingPolicyId" : {
+          "type" : "string",
+          "minLength" : 1
+        }
+      },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "kind" : {
+          "type" : "string",
+          "const" : "json"
+        },
+        "value" : {
+          "type" : "object",
+          "additionalProperties" : {
+            "anyOf" : [ {
+              "type" : "null"
+            }, {
+              "type" : "boolean"
+            }, {
+              "type" : "number"
+            }, {
+              "type" : "string"
+            }, {
+              "type" : "array",
+              "items" : {
+                "$ref" : "#/properties/value/additionalProperties"
+              }
+            }, {
+              "type" : "object",
+              "additionalProperties" : {
+                "$ref" : "#/properties/value/additionalProperties"
+              }
+            } ]
+          }
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "kind", "value" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
+    "special" : {
+      "implementation" : "users.accessContext",
+      "reason" : "Java authorization owns entry roots and policy change admission; the Java member, role and policy directories own the member-role and role-policy assignments and names that Workbench joins to build the member access options."
+    }
+  }, {
+    "id" : "users.inspectAccess",
+    "objectType" : "platform:User",
+    "labelKey" : "panels.governance.user.operations.inspectAccess",
+    "kind" : "action",
+    "effect" : "read",
+    "target" : {
+      "source" : "input",
+      "input" : "member"
+    },
+    "batch" : false,
+    "permission" : "authorization.policies.read",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "entryId" : {
+          "type" : "string",
+          "minLength" : 1
+        },
+        "actionTargets" : {
+          "type" : "array",
+          "items" : {
+            "type" : "object",
+            "properties" : {
+              "actionId" : {
+                "$ref" : "#/properties/entryId"
+              },
+              "className" : {
+                "$ref" : "#/properties/entryId"
+              },
+              "objectId" : {
+                "$ref" : "#/properties/entryId"
+              },
+              "fields" : {
+                "type" : "object",
+                "additionalProperties" : {
+                  "anyOf" : [ {
+                    "type" : "null"
+                  }, {
+                    "type" : "boolean"
+                  }, {
+                    "type" : "number"
+                  }, {
+                    "type" : "string"
+                  }, {
+                    "type" : "array",
+                    "items" : {
+                      "$ref" : "#/properties/actionTargets/items/properties/fields/additionalProperties"
+                    }
+                  }, {
+                    "type" : "object",
+                    "additionalProperties" : {
+                      "$ref" : "#/properties/actionTargets/items/properties/fields/additionalProperties"
+                    }
+                  } ]
+                }
+              }
+            },
+            "additionalProperties" : false,
+            "required" : [ "actionId", "className", "objectId" ]
+          }
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "entryId" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "kind" : {
+          "type" : "string",
+          "const" : "json"
+        },
+        "value" : {
+          "type" : "object",
+          "additionalProperties" : {
+            "anyOf" : [ {
+              "type" : "null"
+            }, {
+              "type" : "boolean"
+            }, {
+              "type" : "number"
+            }, {
+              "type" : "string"
+            }, {
+              "type" : "array",
+              "items" : {
+                "$ref" : "#/properties/value/additionalProperties"
+              }
+            }, {
+              "type" : "object",
+              "additionalProperties" : {
+                "$ref" : "#/properties/value/additionalProperties"
+              }
+            } ]
+          }
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "kind", "value" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
+    "special" : {
+      "implementation" : "users.inspectAccess",
+      "reason" : "Java authorization owns entry roots, workflow action references and effective-access decisions; Workbench owns object-detail mappings, panel dependencies, product catalog labels and distribution facts used to construct and present the decision."
+    }
+  }, {
+    "id" : "users.grantAccess",
+    "objectType" : "platform:User",
+    "labelKey" : "panels.governance.user.operations.grantAccess",
+    "kind" : "action",
+    "effect" : "write",
+    "target" : {
+      "source" : "none"
+    },
+    "batch" : false,
+    "permission" : "authorization.policies.change",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "policyId" : {
+          "type" : "string",
+          "minLength" : 1
+        },
+        "entryIds" : {
+          "type" : "array",
+          "items" : {
+            "$ref" : "#/properties/policyId"
+          }
+        },
+        "acceptedObjects" : {
+          "type" : "array",
+          "items" : {
+            "type" : "object",
+            "properties" : {
+              "kind" : {
+                "$ref" : "#/properties/policyId"
+              },
+              "id" : {
+                "type" : "string"
+              },
+              "verb" : {
+                "$ref" : "#/properties/policyId"
+              },
+              "scope" : {
+                "anyOf" : [ {
+                  "anyOf" : [ {
+                    "type" : "object",
+                    "properties" : {
+                      "kind" : {
+                        "type" : "string",
+                        "const" : "all"
+                      },
+                      "className" : {
+                        "type" : "null"
+                      },
+                      "field" : {
+                        "type" : "null"
+                      }
+                    },
+                    "additionalProperties" : false,
+                    "required" : [ "kind" ]
+                  }, {
+                    "type" : "object",
+                    "properties" : {
+                      "kind" : {
+                        "type" : "string",
+                        "enum" : [ "self_organization", "self_subtree", "self_descendants", "initiated_by_self", "assigned_to_self" ]
+                      },
+                      "className" : {
+                        "type" : "string",
+                        "minLength" : 1
+                      },
+                      "field" : {
+                        "$ref" : "#/properties/acceptedObjects/items/properties/scope/anyOf/0/anyOf/1/properties/className"
+                      }
+                    },
+                    "additionalProperties" : false,
+                    "required" : [ "kind", "className", "field" ]
+                  } ]
+                }, {
+                  "type" : "null"
+                } ]
+              }
+            },
+            "additionalProperties" : false,
+            "required" : [ "kind", "id", "verb" ]
+          }
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "policyId", "entryIds", "acceptedObjects" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "policyId" : {
+          "type" : "string",
+          "minLength" : 1
+        },
+        "grantedEntryCount" : {
+          "type" : "integer",
+          "minimum" : 0
+        },
+        "grantedObjectCount" : {
+          "type" : "integer",
+          "minimum" : 0
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "policyId", "grantedEntryCount", "grantedObjectCount" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
+    "request" : {
+      "path" : "/authorization/policies/entries:grant",
+      "failureCode" : "POLICY_GRANT_WRITE_REFUSED",
+      "failureKey" : "panels.governance.error.ownerRequestFailed",
+      "transport" : "productOwner"
+    },
+    "result" : {
+      "objectTypes" : [ "platform:PermissionPolicy", "platform:Role", "platform:User" ],
+      "objects" : [ {
+        "from" : "input.policyId",
+        "objectType" : "platform:PermissionPolicy"
+      } ],
+      "fields" : [ "policyId", "grantedEntryCount", "grantedObjectCount" ]
+    }
+  }, {
+    "id" : "platform:PermissionAttribute.save",
+    "objectType" : "platform:PermissionAttribute",
+    "labelKey" : "panels.governance.permissionAttribute.operations.save",
+    "kind" : "form.save",
+    "effect" : "write",
+    "target" : {
+      "source" : "draft"
+    },
+    "batch" : false,
+    "permission" : "members.permission-attributes.define",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "values" : {
+          "type" : "object",
+          "additionalProperties" : {
+            "anyOf" : [ {
+              "type" : "null"
+            }, {
+              "type" : "boolean"
+            }, {
+              "type" : "number"
+            }, {
+              "type" : "string"
+            }, {
+              "type" : "array",
+              "items" : {
+                "$ref" : "#/properties/values/additionalProperties"
+              }
+            }, {
+              "type" : "object",
+              "additionalProperties" : {
+                "$ref" : "#/properties/values/additionalProperties"
+              }
+            } ]
+          }
+        },
+        "submittedFields" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string",
+            "pattern" : "^(?:\\/(?:[^~/]|~[01])*)+$"
+          }
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "values" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "id" : {
+          "type" : "string",
+          "minLength" : 1
+        }
+      },
+      "additionalProperties" : true,
+      "required" : [ "id" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
+    "create" : true,
+    "formErrorKeys" : {
+      "draft" : "panels.governance.error.draftIdPresent",
+      "existing" : "panels.governance.error.targetIdMismatch"
+    },
+    "request" : {
+      "path" : "/panel/governance/permission-attributes/save",
+      "failureCode" : "PERMISSION_ATTRIBUTE_SAVE_FAILED",
+      "failureKey" : "panels.governance.error.saveRecord"
+    },
+    "result" : {
+      "objectTypes" : [ "platform:PermissionAttribute", "platform:PermissionPolicy", "platform:User" ],
+      "objects" : [ {
+        "from" : "data.id",
+        "objectType" : "platform:PermissionAttribute"
+      } ]
+    },
+    "availability" : {
+      "kind" : "decision",
+      "read" : "defineAccess"
+    }
+  }, {
+    "id" : "permissionAttributes.delete",
+    "objectType" : "platform:PermissionAttribute",
+    "labelKey" : "panels.governance.permissionAttribute.operations.delete",
+    "kind" : "action",
+    "effect" : "write",
+    "target" : {
+      "source" : "input",
+      "input" : "attribute"
+    },
+    "batch" : false,
+    "permission" : "members.permission-attributes.define",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
+    "record" : {
+      "path" : "/panel/governance/permission-attributes/record",
+      "failureCode" : "PERMISSION_ATTRIBUTE_UNAVAILABLE",
+      "failureKey" : "panels.governance.error.readTarget"
+    },
+    "request" : {
+      "path" : "/panel/governance/permission-attributes/delete",
+      "failureCode" : "PERMISSION_ATTRIBUTE_DELETE_FAILED",
+      "failureKey" : "panels.governance.error.deleteRecord",
+      "targetField" : "id"
+    },
+    "result" : {
+      "fields" : [ ],
+      "objectTypes" : [ "platform:PermissionAttribute", "platform:PermissionPolicy", "platform:User" ],
+      "objects" : [ {
+        "from" : "target.primaryKey",
+        "objectType" : "platform:PermissionAttribute"
+      } ],
+      "removed" : [ {
+        "from" : "target.primaryKey",
+        "objectType" : "platform:PermissionAttribute"
+      } ]
+    },
+    "doneKey" : "panels.governance.permissionAttribute.deleted",
+    "impact" : {
+      "summaryKey" : "panels.confirmation.deletePermissionAttributeImpact"
+    },
+    "availability" : {
+      "kind" : "decision",
+      "read" : "defineAccess"
+    }
+  }, {
+    "id" : "platform:Role.save",
+    "objectType" : "platform:Role",
+    "labelKey" : "panels.governance.role.operations.save",
+    "kind" : "form.save",
+    "effect" : "write",
+    "target" : {
+      "source" : "draft"
+    },
+    "batch" : false,
+    "permission" : "roles.save",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "values" : {
+          "type" : "object",
+          "additionalProperties" : {
+            "anyOf" : [ {
+              "type" : "null"
+            }, {
+              "type" : "boolean"
+            }, {
+              "type" : "number"
+            }, {
+              "type" : "string"
+            }, {
+              "type" : "array",
+              "items" : {
+                "$ref" : "#/properties/values/additionalProperties"
+              }
+            }, {
+              "type" : "object",
+              "additionalProperties" : {
+                "$ref" : "#/properties/values/additionalProperties"
+              }
+            } ]
+          }
+        },
+        "submittedFields" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string",
+            "pattern" : "^(?:\\/(?:[^~/]|~[01])*)+$"
+          }
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "values" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "id" : {
+          "type" : "string",
+          "minLength" : 1
+        }
+      },
+      "additionalProperties" : true,
+      "required" : [ "id" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
+    "create" : true,
+    "formErrorKeys" : {
+      "draft" : "panels.governance.error.draftIdPresent",
+      "existing" : "panels.governance.error.targetIdMismatch"
+    },
+    "request" : {
+      "path" : "/panel/governance/roles/save",
+      "failureCode" : "ROLE_SAVE_FAILED",
+      "failureKey" : "panels.governance.error.saveRecord"
+    },
+    "result" : {
+      "objectTypes" : [ "platform:Role", "platform:User", "platform:OrgGrant", "platform:PermissionPolicy" ],
+      "objects" : [ {
+        "from" : "data.id",
+        "objectType" : "platform:Role"
+      }, {
+        "from" : "data.changedUserIds",
+        "objectType" : "platform:User"
+      }, {
+        "from" : "data.changedPolicyIds",
+        "objectType" : "platform:PermissionPolicy"
+      } ]
+    }
+  }, {
+    "id" : "roles.delete",
+    "objectType" : "platform:Role",
+    "labelKey" : "panels.governance.role.operations.delete",
+    "kind" : "action",
+    "effect" : "write",
+    "target" : {
+      "source" : "input",
+      "input" : "role"
+    },
+    "batch" : false,
+    "permission" : "roles.delete",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
+    "record" : {
+      "path" : "/panel/governance/roles/record",
+      "failureCode" : "ROLE_UNAVAILABLE",
+      "failureKey" : "panels.governance.error.readTarget"
+    },
+    "request" : {
+      "path" : "/panel/governance/roles/delete",
+      "failureCode" : "ROLE_DELETE_FAILED",
+      "failureKey" : "panels.governance.error.deleteRecord",
+      "targetField" : "id"
+    },
+    "result" : {
+      "fields" : [ ],
+      "objectTypes" : [ "platform:Role", "platform:User", "platform:OrgGrant" ],
+      "objects" : [ {
+        "from" : "target.primaryKey",
+        "objectType" : "platform:Role"
+      } ],
+      "removed" : [ {
+        "from" : "target.primaryKey",
+        "objectType" : "platform:Role"
+      } ]
+    },
+    "doneKey" : "panels.governance.role.deleted",
+    "impact" : {
+      "summaryKey" : "panels.confirmation.deleteRoleImpact"
+    },
+    "availability" : {
+      "kind" : "refusal",
+      "read" : "deleteRefusal"
+    }
+  }, {
+    "id" : "roles.addMembers",
+    "objectType" : "platform:Role",
+    "labelKey" : "panels.governance.role.operations.addMembers",
+    "kind" : "action",
+    "effect" : "write",
+    "target" : {
+      "source" : "input",
+      "input" : "role"
+    },
+    "batch" : false,
+    "permission" : "roles.save",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "userIds" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string",
+            "minLength" : 1
+          },
+          "minItems" : 1
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "userIds" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "id" : {
+          "type" : "string",
+          "minLength" : 1
+        }
+      },
+      "additionalProperties" : true,
+      "required" : [ "id" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
+    "record" : {
+      "path" : "/panel/governance/roles/record",
+      "failureCode" : "ROLE_UNAVAILABLE",
+      "failureKey" : "panels.governance.error.readTarget"
+    },
+    "request" : {
+      "path" : "/panel/governance/roles/add-members",
+      "failureCode" : "ROLE_RELATION_WRITE_FAILED",
+      "failureKey" : "panels.governance.error.updateRoleAssignments",
+      "targetField" : "id"
+    },
+    "result" : {
+      "objectTypes" : [ "platform:Role", "platform:User", "platform:PermissionPolicy" ],
+      "objects" : [ {
+        "from" : "target.primaryKey",
+        "objectType" : "platform:Role"
+      }, {
+        "from" : "input.userIds",
+        "objectType" : "platform:User"
+      } ]
+    },
+    "availability" : {
+      "kind" : "refusal",
+      "read" : "assignRefusal"
+    }
+  }, {
+    "id" : "roles.removeMembers",
+    "objectType" : "platform:Role",
+    "labelKey" : "panels.governance.role.operations.removeMembers",
+    "kind" : "action",
+    "effect" : "write",
+    "target" : {
+      "source" : "input",
+      "input" : "role"
+    },
+    "batch" : false,
+    "permission" : "roles.save",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "userIds" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string",
+            "minLength" : 1
+          },
+          "minItems" : 1
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "userIds" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "id" : {
+          "type" : "string",
+          "minLength" : 1
+        }
+      },
+      "additionalProperties" : true,
+      "required" : [ "id" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
+    "record" : {
+      "path" : "/panel/governance/roles/record",
+      "failureCode" : "ROLE_UNAVAILABLE",
+      "failureKey" : "panels.governance.error.readTarget"
+    },
+    "request" : {
+      "path" : "/panel/governance/roles/remove-members",
+      "failureCode" : "ROLE_RELATION_WRITE_FAILED",
+      "failureKey" : "panels.governance.error.updateRoleAssignments",
+      "targetField" : "id"
+    },
+    "result" : {
+      "objectTypes" : [ "platform:Role", "platform:User", "platform:PermissionPolicy" ],
+      "objects" : [ {
+        "from" : "target.primaryKey",
+        "objectType" : "platform:Role"
+      }, {
+        "from" : "input.userIds",
+        "objectType" : "platform:User"
+      } ]
+    },
+    "availability" : {
+      "kind" : "refusal",
+      "read" : "assignRefusal"
+    }
+  }, {
+    "id" : "roles.addPolicies",
+    "objectType" : "platform:Role",
+    "labelKey" : "panels.governance.role.operations.addPolicies",
+    "kind" : "action",
+    "effect" : "write",
+    "target" : {
+      "source" : "input",
+      "input" : "role"
+    },
+    "batch" : false,
+    "permission" : "roles.save",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "policyIds" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string",
+            "minLength" : 1
+          },
+          "minItems" : 1
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "policyIds" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "id" : {
+          "type" : "string",
+          "minLength" : 1
+        }
+      },
+      "additionalProperties" : true,
+      "required" : [ "id" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
+    "record" : {
+      "path" : "/panel/governance/roles/record",
+      "failureCode" : "ROLE_UNAVAILABLE",
+      "failureKey" : "panels.governance.error.readTarget"
+    },
+    "request" : {
+      "path" : "/panel/governance/roles/add-policies",
+      "failureCode" : "ROLE_RELATION_WRITE_FAILED",
+      "failureKey" : "panels.governance.error.updateRoleAssignments",
+      "targetField" : "id"
+    },
+    "result" : {
+      "objectTypes" : [ "platform:Role", "platform:User", "platform:PermissionPolicy" ],
+      "objects" : [ {
+        "from" : "target.primaryKey",
+        "objectType" : "platform:Role"
+      }, {
+        "from" : "input.policyIds",
+        "objectType" : "platform:PermissionPolicy"
+      } ]
+    },
+    "availability" : {
+      "kind" : "refusal",
+      "read" : "assignRefusal"
+    }
+  }, {
+    "id" : "roles.removePolicies",
+    "objectType" : "platform:Role",
+    "labelKey" : "panels.governance.role.operations.removePolicies",
+    "kind" : "action",
+    "effect" : "write",
+    "target" : {
+      "source" : "input",
+      "input" : "role"
+    },
+    "batch" : false,
+    "permission" : "roles.save",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "policyIds" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string",
+            "minLength" : 1
+          },
+          "minItems" : 1
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "policyIds" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "id" : {
+          "type" : "string",
+          "minLength" : 1
+        }
+      },
+      "additionalProperties" : true,
+      "required" : [ "id" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
+    "record" : {
+      "path" : "/panel/governance/roles/record",
+      "failureCode" : "ROLE_UNAVAILABLE",
+      "failureKey" : "panels.governance.error.readTarget"
+    },
+    "request" : {
+      "path" : "/panel/governance/roles/remove-policies",
+      "failureCode" : "ROLE_RELATION_WRITE_FAILED",
+      "failureKey" : "panels.governance.error.updateRoleAssignments",
+      "targetField" : "id"
+    },
+    "result" : {
+      "objectTypes" : [ "platform:Role", "platform:User", "platform:PermissionPolicy" ],
+      "objects" : [ {
+        "from" : "target.primaryKey",
+        "objectType" : "platform:Role"
+      }, {
+        "from" : "input.policyIds",
+        "objectType" : "platform:PermissionPolicy"
+      } ]
+    },
+    "availability" : {
+      "kind" : "refusal",
+      "read" : "assignRefusal"
+    }
+  }, {
+    "id" : "platform:PermissionPolicy.save",
+    "objectType" : "platform:PermissionPolicy",
+    "labelKey" : "panels.governance.policy.operations.save",
+    "kind" : "form.save",
+    "effect" : "write",
+    "target" : {
+      "source" : "draft"
+    },
+    "batch" : false,
+    "permission" : "authorization.policies.change",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "values" : {
+          "type" : "object",
+          "additionalProperties" : {
+            "anyOf" : [ {
+              "type" : "null"
+            }, {
+              "type" : "boolean"
+            }, {
+              "type" : "number"
+            }, {
+              "type" : "string"
+            }, {
+              "type" : "array",
+              "items" : {
+                "$ref" : "#/properties/values/additionalProperties"
+              }
+            }, {
+              "type" : "object",
+              "additionalProperties" : {
+                "$ref" : "#/properties/values/additionalProperties"
+              }
+            } ]
+          }
+        },
+        "submittedFields" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string",
+            "pattern" : "^(?:\\/(?:[^~/]|~[01])*)+$"
+          }
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "values" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "id" : {
+          "type" : "string",
+          "minLength" : 1
+        }
+      },
+      "additionalProperties" : true,
+      "required" : [ "id" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
+    "create" : true,
+    "formErrorKeys" : {
+      "draft" : "panels.governance.error.draftIdPresent",
+      "existing" : "panels.governance.error.targetIdMismatch"
+    },
+    "request" : {
+      "path" : "/panel/governance/policies/save",
+      "failureCode" : "PERMISSION_POLICY_SAVE_FAILED",
+      "failureKey" : "panels.governance.error.saveRecord"
+    },
+    "result" : {
+      "objectTypes" : [ "platform:PermissionPolicy", "platform:Role", "platform:User" ],
+      "objects" : [ {
+        "from" : "data.id",
+        "objectType" : "platform:PermissionPolicy"
+      } ]
+    }
+  }, {
+    "id" : "permissionPolicies.delete",
+    "objectType" : "platform:PermissionPolicy",
+    "labelKey" : "panels.governance.policy.operations.delete",
+    "kind" : "action",
+    "effect" : "write",
+    "target" : {
+      "source" : "input",
+      "input" : "policy"
+    },
+    "batch" : false,
+    "permission" : "authorization.policies.change",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
+    "record" : {
+      "path" : "/panel/governance/policies/record",
+      "failureCode" : "PERMISSION_POLICY_UNAVAILABLE",
+      "failureKey" : "panels.governance.error.readTarget"
+    },
+    "request" : {
+      "path" : "/panel/governance/policies/delete",
+      "failureCode" : "PERMISSION_POLICY_DELETE_FAILED",
+      "failureKey" : "panels.governance.error.deleteRecord",
+      "targetField" : "id"
+    },
+    "result" : {
+      "fields" : [ ],
+      "objectTypes" : [ "platform:PermissionPolicy", "platform:Role" ],
+      "objects" : [ {
+        "from" : "target.primaryKey",
+        "objectType" : "platform:PermissionPolicy"
+      } ],
+      "removed" : [ {
+        "from" : "target.primaryKey",
+        "objectType" : "platform:PermissionPolicy"
+      } ]
+    },
+    "doneKey" : "panels.governance.policy.deleted",
+    "impact" : {
+      "summaryKey" : "panels.confirmation.deletePermissionPolicyImpact"
+    },
+    "availability" : {
+      "kind" : "refusal",
+      "read" : "deleteRefusal"
+    }
+  }, {
+    "id" : "permissionPolicies.previewEntryGrant",
+    "objectType" : "platform:PermissionPolicy",
+    "labelKey" : "panels.governance.policy.operations.previewEntryGrant",
+    "kind" : "action",
+    "effect" : "read",
+    "target" : {
+      "source" : "input",
+      "input" : "policy"
+    },
+    "batch" : false,
+    "permission" : "authorization.policies.read",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "entryIds" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string",
+            "minLength" : 1
+          }
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "entryIds" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "kind" : {
+          "type" : "string",
+          "const" : "json"
+        },
+        "value" : {
+          "type" : "object",
+          "additionalProperties" : {
+            "anyOf" : [ {
+              "type" : "null"
+            }, {
+              "type" : "boolean"
+            }, {
+              "type" : "number"
+            }, {
+              "type" : "string"
+            }, {
+              "type" : "array",
+              "items" : {
+                "$ref" : "#/properties/value/additionalProperties"
+              }
+            }, {
+              "type" : "object",
+              "additionalProperties" : {
+                "$ref" : "#/properties/value/additionalProperties"
+              }
+            } ]
+          }
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "kind", "value" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
+    "special" : {
+      "implementation" : "permissionPolicies.previewEntryGrant",
+      "reason" : "Java authorization owns entry roots, existing grants, workflow action references and grant restrictions; Java governance owns policy usage and role names; Workbench owns object-detail mappings, panel dependencies and the product catalog labels and distribution facts for grant candidates."
+    }
+  }, {
+    "id" : "permissionPolicies.grantEntries",
+    "objectType" : "platform:PermissionPolicy",
+    "labelKey" : "panels.governance.policy.operations.grantEntries",
+    "kind" : "action",
+    "effect" : "write",
+    "target" : {
+      "source" : "input",
+      "input" : "policy"
+    },
+    "batch" : false,
+    "permission" : "authorization.policies.change",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "entryIds" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string",
+            "minLength" : 1
+          }
+        },
+        "acceptedObjects" : {
+          "type" : "array",
+          "items" : {
+            "type" : "object",
+            "properties" : {
+              "kind" : {
+                "$ref" : "#/properties/entryIds/items"
+              },
+              "id" : {
+                "type" : "string"
+              },
+              "verb" : {
+                "$ref" : "#/properties/entryIds/items"
+              },
+              "scope" : {
+                "anyOf" : [ {
+                  "anyOf" : [ {
+                    "type" : "object",
+                    "properties" : {
+                      "kind" : {
+                        "type" : "string",
+                        "const" : "all"
+                      },
+                      "className" : {
+                        "type" : "null"
+                      },
+                      "field" : {
+                        "type" : "null"
+                      }
+                    },
+                    "additionalProperties" : false,
+                    "required" : [ "kind" ]
+                  }, {
+                    "type" : "object",
+                    "properties" : {
+                      "kind" : {
+                        "type" : "string",
+                        "enum" : [ "self_organization", "self_subtree", "self_descendants", "initiated_by_self", "assigned_to_self" ]
+                      },
+                      "className" : {
+                        "type" : "string",
+                        "minLength" : 1
+                      },
+                      "field" : {
+                        "$ref" : "#/properties/acceptedObjects/items/properties/scope/anyOf/0/anyOf/1/properties/className"
+                      }
+                    },
+                    "additionalProperties" : false,
+                    "required" : [ "kind", "className", "field" ]
+                  } ]
+                }, {
+                  "type" : "null"
+                } ]
+              }
+            },
+            "additionalProperties" : false,
+            "required" : [ "kind", "id", "verb" ]
+          }
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "entryIds", "acceptedObjects" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "policyId" : {
+          "type" : "string",
+          "minLength" : 1
+        },
+        "grantedEntryCount" : {
+          "type" : "integer",
+          "minimum" : 0
+        },
+        "grantedObjectCount" : {
+          "type" : "integer",
+          "minimum" : 0
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "policyId", "grantedEntryCount", "grantedObjectCount" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
+    "request" : {
+      "path" : "/authorization/policies/entries:grant",
+      "failureCode" : "POLICY_GRANT_WRITE_REFUSED",
+      "failureKey" : "panels.governance.error.ownerRequestFailed",
+      "transport" : "productOwner",
+      "targetField" : "policyId"
+    },
+    "result" : {
+      "objectTypes" : [ "platform:PermissionPolicy", "platform:Role", "platform:User" ],
+      "objects" : [ {
+        "from" : "target.primaryKey",
+        "objectType" : "platform:PermissionPolicy"
+      } ],
+      "fields" : [ "policyId", "grantedEntryCount", "grantedObjectCount" ]
+    },
+    "record" : {
+      "path" : "/panel/governance/policies/record",
+      "failureCode" : "PERMISSION_POLICY_UNAVAILABLE",
+      "failureKey" : "panels.governance.error.readTarget"
+    }
+  }, {
+    "id" : "permissionPolicies.previewEntryRevoke",
+    "objectType" : "platform:PermissionPolicy",
+    "labelKey" : "panels.governance.policy.operations.previewEntryRevoke",
+    "kind" : "action",
+    "effect" : "read",
+    "target" : {
+      "source" : "input",
+      "input" : "policy"
+    },
+    "batch" : false,
+    "permission" : "authorization.policies.read",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "entryId" : {
+          "type" : "string",
+          "minLength" : 1
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "entryId" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "kind" : {
+          "type" : "string",
+          "const" : "json"
+        },
+        "value" : {
+          "type" : "object",
+          "additionalProperties" : {
+            "anyOf" : [ {
+              "type" : "null"
+            }, {
+              "type" : "boolean"
+            }, {
+              "type" : "number"
+            }, {
+              "type" : "string"
+            }, {
+              "type" : "array",
+              "items" : {
+                "$ref" : "#/properties/value/additionalProperties"
+              }
+            }, {
+              "type" : "object",
+              "additionalProperties" : {
+                "$ref" : "#/properties/value/additionalProperties"
+              }
+            } ]
+          }
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "kind", "value" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
+    "special" : {
+      "implementation" : "permissionPolicies.previewEntryRevoke",
+      "reason" : "Java authorization owns entry roots and existing grants and Java governance owns policy usage counts and roles; Workbench owns object-detail mappings and panel dependencies needed to determine which grants are still used by other entries."
+    }
+  }, {
+    "id" : "permissionPolicies.revokeEntries",
+    "objectType" : "platform:PermissionPolicy",
+    "labelKey" : "panels.governance.policy.operations.revokeEntries",
+    "kind" : "action",
+    "effect" : "write",
+    "target" : {
+      "source" : "input",
+      "input" : "policy"
+    },
+    "batch" : false,
+    "permission" : "authorization.policies.change",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "entryIds" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string",
+            "minLength" : 1
+          }
+        },
+        "acceptedObjects" : {
+          "type" : "array",
+          "items" : {
+            "type" : "object",
+            "properties" : {
+              "kind" : {
+                "$ref" : "#/properties/entryIds/items"
+              },
+              "id" : {
+                "type" : "string"
+              },
+              "verb" : {
+                "$ref" : "#/properties/entryIds/items"
+              },
+              "scope" : {
+                "anyOf" : [ {
+                  "anyOf" : [ {
+                    "type" : "object",
+                    "properties" : {
+                      "kind" : {
+                        "type" : "string",
+                        "const" : "all"
+                      },
+                      "className" : {
+                        "type" : "null"
+                      },
+                      "field" : {
+                        "type" : "null"
+                      }
+                    },
+                    "additionalProperties" : false,
+                    "required" : [ "kind" ]
+                  }, {
+                    "type" : "object",
+                    "properties" : {
+                      "kind" : {
+                        "type" : "string",
+                        "enum" : [ "self_organization", "self_subtree", "self_descendants", "initiated_by_self", "assigned_to_self" ]
+                      },
+                      "className" : {
+                        "type" : "string",
+                        "minLength" : 1
+                      },
+                      "field" : {
+                        "$ref" : "#/properties/acceptedObjects/items/properties/scope/anyOf/0/anyOf/1/properties/className"
+                      }
+                    },
+                    "additionalProperties" : false,
+                    "required" : [ "kind", "className", "field" ]
+                  } ]
+                }, {
+                  "type" : "null"
+                } ]
+              }
+            },
+            "additionalProperties" : false,
+            "required" : [ "kind", "id", "verb" ]
+          }
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "entryIds", "acceptedObjects" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "policyId" : {
+          "type" : "string",
+          "minLength" : 1
+        },
+        "revokedEntryCount" : {
+          "type" : "integer",
+          "minimum" : 0
+        },
+        "revokedObjectCount" : {
+          "type" : "integer",
+          "minimum" : 0
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "policyId", "revokedEntryCount", "revokedObjectCount" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
+    "request" : {
+      "path" : "/authorization/policies/entries:revoke",
+      "failureCode" : "POLICY_GRANT_WRITE_REFUSED",
+      "failureKey" : "panels.governance.error.ownerRequestFailed",
+      "transport" : "productOwner",
+      "targetField" : "policyId"
+    },
+    "result" : {
+      "objectTypes" : [ "platform:PermissionPolicy", "platform:Role", "platform:User" ],
+      "objects" : [ {
+        "from" : "target.primaryKey",
+        "objectType" : "platform:PermissionPolicy"
+      } ],
+      "fields" : [ "policyId", "revokedEntryCount", "revokedObjectCount" ]
+    },
+    "record" : {
+      "path" : "/panel/governance/policies/record",
+      "failureCode" : "PERMISSION_POLICY_UNAVAILABLE",
+      "failureKey" : "panels.governance.error.readTarget"
+    }
+  }, {
+    "id" : "permissionPolicies.listPending",
+    "objectType" : "platform:PermissionPolicy",
+    "labelKey" : "panels.governance.policy.operations.listPending",
+    "kind" : "action",
+    "effect" : "read",
+    "target" : {
+      "source" : "input",
+      "input" : "policy"
+    },
+    "batch" : false,
+    "permission" : "authorization.policies.read",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "kind" : {
+          "type" : "string",
+          "const" : "json"
+        },
+        "value" : {
+          "type" : "object",
+          "additionalProperties" : {
+            "anyOf" : [ {
+              "type" : "null"
+            }, {
+              "type" : "boolean"
+            }, {
+              "type" : "number"
+            }, {
+              "type" : "string"
+            }, {
+              "type" : "array",
+              "items" : {
+                "$ref" : "#/properties/value/additionalProperties"
+              }
+            }, {
+              "type" : "object",
+              "additionalProperties" : {
+                "$ref" : "#/properties/value/additionalProperties"
+              }
+            } ]
+          }
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "kind", "value" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
+    "special" : {
+      "implementation" : "permissionPolicies.listPending",
+      "reason" : "Java authorization owns pending grants and change admission and Java governance owns policy usage and role names; Workbench owns the product catalog labels for the pending targets."
+    }
+  }, {
+    "id" : "permissionPolicies.listPendingSummary",
+    "objectType" : "platform:PermissionPolicy",
+    "labelKey" : "panels.governance.policy.operations.listPendingSummary",
+    "kind" : "action",
+    "effect" : "read",
+    "target" : {
+      "source" : "none"
+    },
+    "batch" : false,
+    "permission" : "authorization.policies.read",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "kind" : {
+          "type" : "string",
+          "const" : "json"
+        },
+        "value" : {
+          "type" : "object",
+          "additionalProperties" : {
+            "anyOf" : [ {
+              "type" : "null"
+            }, {
+              "type" : "boolean"
+            }, {
+              "type" : "number"
+            }, {
+              "type" : "string"
+            }, {
+              "type" : "array",
+              "items" : {
+                "$ref" : "#/properties/value/additionalProperties"
+              }
+            }, {
+              "type" : "object",
+              "additionalProperties" : {
+                "$ref" : "#/properties/value/additionalProperties"
+              }
+            } ]
+          }
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "kind", "value" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
+    "request" : {
+      "path" : "/panel/governance/policies/pending/summary",
+      "failureCode" : "PERMISSION_POLICY_PENDING_UNAVAILABLE",
+      "failureKey" : "panels.governance.error.listPendingGrants",
+      "dataSchema" : {
+        "type" : "object",
+        "properties" : {
+          "total" : {
+            "type" : "integer",
+            "minimum" : 0
+          },
+          "policies" : {
+            "type" : "array",
+            "items" : {
+              "type" : "object",
+              "properties" : {
+                "policyId" : {
+                  "type" : "string",
+                  "minLength" : 1
+                },
+                "policyName" : {
+                  "type" : "string",
+                  "minLength" : 1
+                },
+                "typeLabel" : {
+                  "type" : [ "string", "null" ]
+                },
+                "count" : {
+                  "type" : "integer",
+                  "minimum" : 0
+                }
+              },
+              "additionalProperties" : false,
+              "required" : [ "policyId", "policyName", "count" ]
+            }
+          }
+        },
+        "additionalProperties" : false,
+        "required" : [ "total", "policies" ],
+        "$schema" : "http://json-schema.org/draft-07/schema#"
+      }
+    }
+  }, {
+    "id" : "permissionPolicies.resolvePending",
+    "objectType" : "platform:PermissionPolicy",
+    "labelKey" : "panels.governance.policy.operations.resolvePending",
+    "kind" : "action",
+    "effect" : "write",
+    "target" : {
+      "source" : "input",
+      "input" : "policy"
+    },
+    "batch" : false,
+    "permission" : "authorization.policies.change",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "resolutions" : {
+          "type" : "array",
+          "items" : {
+            "type" : "object",
+            "properties" : {
+              "id" : {
+                "type" : "integer",
+                "exclusiveMinimum" : 0
+              },
+              "confirm" : {
+                "type" : "boolean"
+              },
+              "scope" : {
+                "anyOf" : [ {
+                  "anyOf" : [ {
+                    "type" : "object",
+                    "properties" : {
+                      "kind" : {
+                        "type" : "string",
+                        "const" : "all"
+                      },
+                      "className" : {
+                        "type" : "null"
+                      },
+                      "field" : {
+                        "type" : "null"
+                      }
+                    },
+                    "additionalProperties" : false,
+                    "required" : [ "kind" ]
+                  }, {
+                    "type" : "object",
+                    "properties" : {
+                      "kind" : {
+                        "type" : "string",
+                        "enum" : [ "self_organization", "self_subtree", "self_descendants", "initiated_by_self", "assigned_to_self" ]
+                      },
+                      "className" : {
+                        "type" : "string",
+                        "minLength" : 1
+                      },
+                      "field" : {
+                        "$ref" : "#/properties/resolutions/items/properties/scope/anyOf/0/anyOf/1/properties/className"
+                      }
+                    },
+                    "additionalProperties" : false,
+                    "required" : [ "kind", "className", "field" ]
+                  } ]
+                }, {
+                  "type" : "null"
+                } ]
+              }
+            },
+            "additionalProperties" : false,
+            "required" : [ "id", "confirm" ]
+          }
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "resolutions" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "policyId" : {
+          "type" : "string",
+          "minLength" : 1
+        },
+        "resolvedCount" : {
+          "type" : "integer",
+          "minimum" : 0
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "policyId", "resolvedCount" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
+    "request" : {
+      "path" : "/authorization/policies/pending:resolve",
+      "failureCode" : "POLICY_GRANT_WRITE_REFUSED",
+      "failureKey" : "panels.governance.error.ownerRequestFailed",
+      "transport" : "productOwner",
+      "targetField" : "policyId"
+    },
+    "result" : {
+      "objectTypes" : [ "platform:PermissionPolicy", "platform:Role", "platform:User" ],
+      "objects" : [ {
+        "from" : "target.primaryKey",
+        "objectType" : "platform:PermissionPolicy"
+      } ],
+      "fields" : [ "policyId", "resolvedCount" ]
+    },
+    "record" : {
+      "path" : "/panel/governance/policies/record",
+      "failureCode" : "PERMISSION_POLICY_UNAVAILABLE",
+      "failureKey" : "panels.governance.error.readTarget"
+    }
+  }, {
+    "id" : "permissionPolicies.inspectAccess",
+    "objectType" : "platform:PermissionPolicy",
+    "labelKey" : "panels.governance.policy.operations.inspectAccess",
+    "kind" : "action",
+    "effect" : "read",
+    "target" : {
+      "source" : "input",
+      "input" : "policy"
+    },
+    "batch" : false,
+    "permission" : "authorization.policies.read",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "subjectId" : {
+          "type" : "string",
+          "minLength" : 1
+        },
+        "entryId" : {
+          "$ref" : "#/properties/subjectId"
+        },
+        "actionTargets" : {
+          "type" : "array",
+          "items" : {
+            "type" : "object",
+            "properties" : {
+              "actionId" : {
+                "$ref" : "#/properties/subjectId"
+              },
+              "className" : {
+                "$ref" : "#/properties/subjectId"
+              },
+              "objectId" : {
+                "$ref" : "#/properties/subjectId"
+              },
+              "fields" : {
+                "type" : "object",
+                "additionalProperties" : {
+                  "anyOf" : [ {
+                    "type" : "null"
+                  }, {
+                    "type" : "boolean"
+                  }, {
+                    "type" : "number"
+                  }, {
+                    "type" : "string"
+                  }, {
+                    "type" : "array",
+                    "items" : {
+                      "$ref" : "#/properties/actionTargets/items/properties/fields/additionalProperties"
+                    }
+                  }, {
+                    "type" : "object",
+                    "additionalProperties" : {
+                      "$ref" : "#/properties/actionTargets/items/properties/fields/additionalProperties"
+                    }
+                  } ]
+                }
+              }
+            },
+            "additionalProperties" : false,
+            "required" : [ "actionId", "className", "objectId" ]
+          }
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "subjectId", "entryId" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "kind" : {
+          "type" : "string",
+          "const" : "json"
+        },
+        "value" : {
+          "type" : "object",
+          "additionalProperties" : {
+            "anyOf" : [ {
+              "type" : "null"
+            }, {
+              "type" : "boolean"
+            }, {
+              "type" : "number"
+            }, {
+              "type" : "string"
+            }, {
+              "type" : "array",
+              "items" : {
+                "$ref" : "#/properties/value/additionalProperties"
+              }
+            }, {
+              "type" : "object",
+              "additionalProperties" : {
+                "$ref" : "#/properties/value/additionalProperties"
+              }
+            } ]
+          }
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "kind", "value" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
+    "special" : {
+      "implementation" : "permissionPolicies.inspectAccess",
+      "reason" : "Java authorization owns the selected policy's entry roots, workflow action references and effective-access decisions; Workbench owns object-detail mappings, panel dependencies, product catalog labels and distribution facts used to construct and present the decision."
+    }
+  }, {
+    "id" : "platform:OrgUnit.save",
+    "objectType" : "platform:OrgUnit",
+    "labelKey" : "panels.governance.orgUnit.operations.save",
+    "kind" : "form.save",
+    "effect" : "write",
+    "target" : {
+      "source" : "draft"
+    },
+    "batch" : false,
+    "permission" : "organization.units.save",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "values" : {
+          "type" : "object",
+          "additionalProperties" : {
+            "anyOf" : [ {
+              "type" : "null"
+            }, {
+              "type" : "boolean"
+            }, {
+              "type" : "number"
+            }, {
+              "type" : "string"
+            }, {
+              "type" : "array",
+              "items" : {
+                "$ref" : "#/properties/values/additionalProperties"
+              }
+            }, {
+              "type" : "object",
+              "additionalProperties" : {
+                "$ref" : "#/properties/values/additionalProperties"
+              }
+            } ]
+          }
+        },
+        "submittedFields" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string",
+            "pattern" : "^(?:\\/(?:[^~/]|~[01])*)+$"
+          }
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "values" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "id" : {
+          "type" : "string",
+          "minLength" : 1
+        }
+      },
+      "additionalProperties" : true,
+      "required" : [ "id" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
+    "create" : true,
+    "formErrorKeys" : {
+      "draft" : "panels.governance.error.draftIdPresent",
+      "existing" : "panels.governance.error.targetIdMismatch"
+    },
+    "request" : {
+      "path" : "/panel/governance/org-units/save",
+      "failureCode" : "ORG_UNIT_SAVE_FAILED",
+      "failureKey" : "panels.governance.error.saveRecord"
+    },
+    "result" : {
+      "objectTypes" : [ "platform:OrgUnit" ],
+      "objects" : [ {
+        "from" : "data.id",
+        "objectType" : "platform:OrgUnit"
+      } ]
+    }
+  }, {
+    "id" : "orgUnits.delete",
+    "objectType" : "platform:OrgUnit",
+    "labelKey" : "panels.governance.orgUnit.operations.delete",
+    "kind" : "action",
+    "effect" : "write",
+    "target" : {
+      "source" : "input",
+      "input" : "orgUnit"
+    },
+    "batch" : false,
+    "permission" : "organization.units.delete",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
+    "record" : {
+      "path" : "/panel/governance/org-units/record",
+      "failureCode" : "ORG_UNIT_UNAVAILABLE",
+      "failureKey" : "panels.governance.error.readTarget"
+    },
+    "request" : {
+      "path" : "/panel/governance/org-units/delete",
+      "failureCode" : "ORG_UNIT_DELETE_FAILED",
+      "failureKey" : "panels.governance.error.deleteRecord",
+      "targetField" : "id"
+    },
+    "result" : {
+      "fields" : [ ],
+      "objectTypes" : [ "platform:OrgUnit", "platform:OrgMembership", "platform:OrgPosition", "platform:OrgGrant" ],
+      "objects" : [ {
+        "from" : "target.primaryKey",
+        "objectType" : "platform:OrgUnit"
+      } ],
+      "removed" : [ {
+        "from" : "target.primaryKey",
+        "objectType" : "platform:OrgUnit"
+      } ]
+    },
+    "doneKey" : "panels.governance.orgUnit.deleted",
+    "impact" : {
+      "summaryKey" : "panels.confirmation.deleteOrgUnitImpact",
+      "path" : "/panel/governance/org-units/delete/inspect",
+      "dataSchema" : {
+        "type" : "object",
+        "properties" : {
+          "descendantCount" : {
+            "type" : "integer",
+            "minimum" : 0
+          },
+          "memberCount" : {
+            "type" : "integer",
+            "minimum" : 0
+          },
+          "positionCount" : {
+            "type" : "integer",
+            "minimum" : 0
+          },
+          "grantCount" : {
+            "type" : "integer",
+            "minimum" : 0
+          },
+          "sharedScopeCount" : {
+            "type" : "integer",
+            "minimum" : 0
+          }
+        },
+        "additionalProperties" : true,
+        "required" : [ "descendantCount", "memberCount", "positionCount", "grantCount", "sharedScopeCount" ],
+        "$schema" : "http://json-schema.org/draft-07/schema#"
+      },
+      "failureCode" : "ORG_UNIT_DELETE_INSPECT_FAILED",
+      "failureStatus" : 502,
+      "failureKey" : "panels.governance.error.inspectOrgUnitDeletion"
+    },
+    "availability" : {
+      "kind" : "refusal",
+      "read" : "deleteRefusal"
+    }
+  }, {
+    "id" : "orgUnits.addMember",
+    "objectType" : "platform:OrgUnit",
+    "labelKey" : "panels.governance.orgUnit.operations.addMember",
+    "kind" : "action",
+    "effect" : "write",
+    "target" : {
+      "source" : "input",
+      "input" : "orgUnit"
+    },
+    "batch" : false,
+    "permission" : "organization.memberships.add",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "userId" : {
+          "type" : "string",
+          "minLength" : 1
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "userId" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "id" : {
+          "type" : "string",
+          "minLength" : 1
+        },
+        "orgId" : {
+          "type" : "string",
+          "minLength" : 1
+        },
+        "userId" : {
+          "type" : "string",
+          "minLength" : 1
+        },
+        "record" : {
+          "type" : "object",
+          "additionalProperties" : {
+            "anyOf" : [ {
+              "type" : "null"
+            }, {
+              "type" : "boolean"
+            }, {
+              "type" : "number"
+            }, {
+              "type" : "string"
+            }, {
+              "type" : "array",
+              "items" : {
+                "$ref" : "#/properties/record/additionalProperties"
+              }
+            }, {
+              "type" : "object",
+              "additionalProperties" : {
+                "$ref" : "#/properties/record/additionalProperties"
+              }
+            } ]
+          }
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "id", "orgId", "userId", "record" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
+    "record" : {
+      "path" : "/panel/governance/org-units/record",
+      "failureCode" : "ORG_UNIT_UNAVAILABLE",
+      "failureKey" : "panels.governance.error.readTarget"
+    },
+    "request" : {
+      "path" : "/panel/governance/org-units/add-member",
+      "failureCode" : "ORG_UNIT_ADD_MEMBER_FAILED",
+      "failureKey" : "panels.governance.error.addOrgUnitMember",
+      "targetField" : "id"
+    },
+    "result" : {
+      "objectTypes" : [ "platform:OrgUnit", "platform:OrgMembership" ],
+      "objects" : [ {
+        "from" : "target.primaryKey",
+        "objectType" : "platform:OrgUnit"
+      }, {
+        "from" : "data.id",
+        "objectType" : "platform:OrgMembership"
+      } ]
+    }
+  }, {
+    "id" : "orgMemberships.setLocked",
+    "objectType" : "platform:OrgMembership",
+    "labelKey" : "panels.governance.orgMembership.operations.setLocked",
+    "kind" : "action",
+    "effect" : "write",
+    "target" : {
+      "source" : "input",
+      "input" : "membership"
+    },
+    "batch" : false,
+    "permission" : "organization.memberships.lock",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "locked" : {
+          "type" : "boolean"
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "locked" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "id" : {
+          "type" : "string",
+          "minLength" : 1
+        },
+        "orgId" : {
+          "type" : "string",
+          "minLength" : 1
+        },
+        "userId" : {
+          "type" : "string",
+          "minLength" : 1
+        },
+        "locked" : {
+          "type" : "boolean"
+        },
+        "record" : {
+          "type" : "object",
+          "additionalProperties" : {
+            "anyOf" : [ {
+              "type" : "null"
+            }, {
+              "type" : "boolean"
+            }, {
+              "type" : "number"
+            }, {
+              "type" : "string"
+            }, {
+              "type" : "array",
+              "items" : {
+                "$ref" : "#/properties/record/additionalProperties"
+              }
+            }, {
+              "type" : "object",
+              "additionalProperties" : {
+                "$ref" : "#/properties/record/additionalProperties"
+              }
+            } ]
+          }
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "id", "orgId", "userId", "locked", "record" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
+    "record" : {
+      "path" : "/panel/governance/org-memberships/record",
+      "failureCode" : "ORG_MEMBERSHIP_UNAVAILABLE",
+      "failureKey" : "panels.governance.error.readTarget"
+    },
+    "request" : {
+      "path" : "/panel/governance/org-memberships/set-locked",
+      "failureCode" : "ORG_MEMBERSHIP_LOCK_FAILED",
+      "failureKey" : "panels.governance.error.updateOrgMembershipLock",
+      "targetField" : "id"
+    },
+    "result" : {
+      "objectTypes" : [ "platform:OrgMembership", "platform:OrgUnit" ],
+      "objects" : [ {
+        "from" : "data.id",
+        "objectType" : "platform:OrgMembership"
+      }, {
+        "from" : "data.orgId",
+        "objectType" : "platform:OrgUnit"
+      } ]
+    }
+  }, {
+    "id" : "orgMemberships.remove",
+    "objectType" : "platform:OrgMembership",
+    "labelKey" : "panels.governance.orgMembership.operations.remove",
+    "kind" : "action",
+    "effect" : "write",
+    "target" : {
+      "source" : "input",
+      "input" : "membership"
+    },
+    "batch" : false,
+    "permission" : "organization.memberships.remove",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
+    "record" : {
+      "path" : "/panel/governance/org-memberships/record",
+      "failureCode" : "ORG_MEMBERSHIP_UNAVAILABLE",
+      "failureKey" : "panels.governance.error.readTarget"
+    },
+    "request" : {
+      "path" : "/panel/governance/org-memberships/remove",
+      "failureCode" : "ORG_MEMBERSHIP_REMOVE_FAILED",
+      "failureKey" : "panels.governance.error.removeOrgUnitMember",
+      "targetField" : "id"
+    },
+    "result" : {
+      "fields" : [ ],
+      "objectTypes" : [ "platform:OrgMembership", "platform:OrgUnit", "platform:OrgPosition", "platform:OrgGrant" ],
+      "objects" : [ {
+        "from" : "target.primaryKey",
+        "objectType" : "platform:OrgMembership"
+      }, {
+        "from" : "data.orgId",
+        "objectType" : "platform:OrgUnit"
+      } ],
+      "removed" : [ {
+        "from" : "target.primaryKey",
+        "objectType" : "platform:OrgMembership"
+      } ]
+    },
+    "doneKey" : "panels.governance.orgMembership.removed",
+    "impact" : {
+      "summaryKey" : "panels.confirmation.removeOrgMembershipImpact",
+      "path" : "/panel/governance/org-memberships/remove/inspect",
+      "failureCode" : "ORG_MEMBERSHIP_REMOVE_INSPECT_FAILED",
+      "failureKey" : "panels.governance.error.inspectRemovalImpact",
+      "failureStatus" : 502,
+      "list" : {
+        "field" : "positions",
+        "separatorKey" : "panels.confirmation.removeOrgMembershipPositionsSeparator",
+        "emptyKey" : "panels.confirmation.removeOrgMembershipImpactNoPositions"
+      }
+    },
+    "availability" : {
+      "kind" : "refusal",
+      "read" : "deleteRefusal"
+    }
+  }, {
+    "id" : "platform:OrgPosition.save",
+    "objectType" : "platform:OrgPosition",
+    "labelKey" : "panels.governance.orgPosition.operations.save",
+    "kind" : "form.save",
+    "effect" : "write",
+    "target" : {
+      "source" : "draft"
+    },
+    "batch" : false,
+    "permission" : "organization.positions.save",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "values" : {
+          "type" : "object",
+          "additionalProperties" : {
+            "anyOf" : [ {
+              "type" : "null"
+            }, {
+              "type" : "boolean"
+            }, {
+              "type" : "number"
+            }, {
+              "type" : "string"
+            }, {
+              "type" : "array",
+              "items" : {
+                "$ref" : "#/properties/values/additionalProperties"
+              }
+            }, {
+              "type" : "object",
+              "additionalProperties" : {
+                "$ref" : "#/properties/values/additionalProperties"
+              }
+            } ]
+          }
+        },
+        "submittedFields" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string",
+            "pattern" : "^(?:\\/(?:[^~/]|~[01])*)+$"
+          }
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "values" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "id" : {
+          "type" : "string",
+          "minLength" : 1
+        }
+      },
+      "additionalProperties" : true,
+      "required" : [ "id" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
+    "create" : true,
+    "formErrorKeys" : {
+      "draft" : "panels.governance.error.draftIdPresent",
+      "existing" : "panels.governance.error.targetIdMismatch"
+    },
+    "request" : {
+      "path" : "/panel/governance/org-positions/save",
+      "failureCode" : "ORG_POSITION_SAVE_FAILED",
+      "failureKey" : "panels.governance.error.saveRecord"
+    },
+    "result" : {
+      "objectTypes" : [ "platform:OrgPosition", "platform:OrgUnit" ],
+      "objects" : [ {
+        "from" : "data.id",
+        "objectType" : "platform:OrgPosition"
+      }, {
+        "from" : "data.orgId",
+        "objectType" : "platform:OrgUnit"
+      } ]
+    }
+  }, {
+    "id" : "orgPositions.delete",
+    "objectType" : "platform:OrgPosition",
+    "labelKey" : "panels.governance.orgPosition.operations.delete",
+    "kind" : "action",
+    "effect" : "write",
+    "target" : {
+      "source" : "input",
+      "input" : "position"
+    },
+    "batch" : false,
+    "permission" : "organization.positions.delete",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
+    "record" : {
+      "path" : "/panel/governance/org-positions/record",
+      "failureCode" : "ORG_POSITION_UNAVAILABLE",
+      "failureKey" : "panels.governance.error.readTarget"
+    },
+    "request" : {
+      "path" : "/panel/governance/org-positions/delete",
+      "failureCode" : "ORG_POSITION_DELETE_FAILED",
+      "failureKey" : "panels.governance.error.deleteOrgPosition",
+      "targetField" : "id"
+    },
+    "result" : {
+      "fields" : [ ],
+      "objectTypes" : [ "platform:OrgPosition", "platform:OrgUnit", "platform:OrgGrant" ],
+      "objects" : [ {
+        "from" : "target.primaryKey",
+        "objectType" : "platform:OrgPosition"
+      }, {
+        "from" : "data.orgId",
+        "objectType" : "platform:OrgUnit"
+      } ],
+      "removed" : [ {
+        "from" : "target.primaryKey",
+        "objectType" : "platform:OrgPosition"
+      } ]
+    },
+    "doneKey" : "panels.governance.orgPosition.deleted",
+    "impact" : {
+      "summaryKey" : "panels.confirmation.deleteOrgPositionImpact",
+      "path" : "/panel/governance/org-positions/delete/inspect",
+      "failureCode" : "ORG_POSITION_DELETE_INSPECT_FAILED",
+      "failureKey" : "panels.governance.error.inspectRemovalImpact",
+      "failureStatus" : 502,
+      "defaults" : {
+        "roleCount" : 0,
+        "scopeCount" : 0
+      }
+    },
+    "availability" : {
+      "kind" : "refusal",
+      "read" : "deleteRefusal"
+    }
+  }, {
+    "id" : "platform:OrgGrant.save",
+    "objectType" : "platform:OrgGrant",
+    "labelKey" : "panels.governance.orgGrant.operations.save",
+    "kind" : "form.save",
+    "effect" : "write",
+    "target" : {
+      "source" : "draft"
+    },
+    "batch" : false,
+    "permission" : "organization.grants.save",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "values" : {
+          "type" : "object",
+          "additionalProperties" : {
+            "anyOf" : [ {
+              "type" : "null"
+            }, {
+              "type" : "boolean"
+            }, {
+              "type" : "number"
+            }, {
+              "type" : "string"
+            }, {
+              "type" : "array",
+              "items" : {
+                "$ref" : "#/properties/values/additionalProperties"
+              }
+            }, {
+              "type" : "object",
+              "additionalProperties" : {
+                "$ref" : "#/properties/values/additionalProperties"
+              }
+            } ]
+          }
+        },
+        "submittedFields" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string",
+            "pattern" : "^(?:\\/(?:[^~/]|~[01])*)+$"
+          }
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "values" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "id" : {
+          "type" : "string",
+          "minLength" : 1
+        }
+      },
+      "additionalProperties" : true,
+      "required" : [ "id" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
+    "create" : false,
+    "formErrorKeys" : {
+      "draft" : "panels.governance.error.draftIdPresent",
+      "existing" : "panels.governance.error.targetIdMismatch"
+    },
+    "request" : {
+      "path" : "/panel/governance/org-grants/save",
+      "failureCode" : "ORG_GRANT_SAVE_FAILED",
+      "failureKey" : "panels.governance.error.saveOrgGrant"
+    },
+    "result" : {
+      "objectTypes" : [ "platform:OrgGrant", "platform:OrgUnit" ],
+      "objects" : [ {
+        "from" : "data.id",
+        "objectType" : "platform:OrgGrant"
+      }, {
+        "from" : "data.recipient"
+      } ],
+      "removed" : [ {
+        "from" : "data.id",
+        "objectType" : "platform:OrgGrant"
+      } ],
+      "includeType" : {
+        "from" : "data.recipient",
+        "objectType" : "platform:OrgPosition"
+      },
+      "removeWhen" : "data.deleted"
+    }
+  }, {
+    "id" : "orgGrants.delete",
+    "objectType" : "platform:OrgGrant",
+    "labelKey" : "panels.governance.orgGrant.operations.delete",
+    "kind" : "action",
+    "effect" : "write",
+    "target" : {
+      "source" : "input",
+      "input" : "grant"
+    },
+    "batch" : false,
+    "permission" : "organization.grants.delete",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
+    "record" : {
+      "path" : "/panel/governance/org-grants/record",
+      "failureCode" : "ORG_GRANT_UNAVAILABLE",
+      "failureKey" : "panels.governance.error.readTarget"
+    },
+    "request" : {
+      "path" : "/panel/governance/org-grants/delete",
+      "failureCode" : "ORG_GRANT_DELETE_FAILED",
+      "failureKey" : "panels.governance.error.deleteOrgGrant",
+      "targetField" : "id"
+    },
+    "result" : {
+      "objectTypes" : [ "platform:OrgGrant", "platform:OrgUnit" ],
+      "objects" : [ {
+        "from" : "target.primaryKey",
+        "objectType" : "platform:OrgGrant"
+      }, {
+        "from" : "data.recipient"
+      } ],
+      "removed" : [ {
+        "from" : "target.primaryKey",
+        "objectType" : "platform:OrgGrant"
+      } ],
+      "includeType" : {
+        "from" : "data.recipient",
+        "objectType" : "platform:OrgPosition"
+      },
+      "fields" : [ ]
+    },
+    "doneKey" : "panels.governance.orgGrant.deleted",
+    "impact" : {
+      "summaryKey" : "panels.confirmation.deleteOrgGrantImpact"
+    }
+  } ],
   "locales" : {
-    "ar" : { },
-    "de" : { },
-    "en" : { },
-    "fr" : { },
-    "it" : { },
-    "ja" : { },
-    "zh-CN" : { },
-    "zh-TW" : { }
+    "en" : {
+      "panels.governance.error.addDomainMember" : "The owner could not add the account to the domain",
+      "panels.governance.error.addOrgUnitMember" : "The owner could not add the member to the organization unit",
+      "panels.governance.error.deleteOrgGrant" : "The owner could not delete the organization grant",
+      "panels.governance.error.deleteOrgPosition" : "The owner could not delete the organization position",
+      "panels.governance.error.deleteRecord" : "The owner could not delete the record",
+      "panels.governance.error.draftIdPresent" : "A new object cannot carry an id",
+      "panels.governance.error.inspectApiKeyBatch" : "The owner could not inspect batch API key issuance",
+      "panels.governance.error.inspectOrgUnitDeletion" : "The owner could not inspect organization deletion impact",
+      "panels.governance.error.inspectRemovalImpact" : "The impact could not be read. Deletion cannot proceed.",
+      "panels.governance.error.issueApiKeyBatch" : "The owner could not issue batch API keys",
+      "panels.governance.error.listPendingGrants" : "The owner could not list pending grants",
+      "panels.governance.error.ownerRequestFailed" : "Owner request failed: {path}",
+      "panels.governance.error.readPolicyImpact" : "The owner could not read the policy impact",
+      "panels.governance.error.readTarget" : "The owner could not read the target",
+      "panels.governance.error.removeOrgUnitMember" : "The owner could not remove the member from the organization unit",
+      "panels.governance.error.resetUserPassword" : "The owner could not reset the user password",
+      "panels.governance.error.revokeUserApiKeys" : "The owner could not revoke the member's API keys",
+      "panels.governance.error.saveOrgGrant" : "The owner could not save the organization grant",
+      "panels.governance.error.saveRecord" : "The owner could not save the record",
+      "panels.governance.error.targetIdMismatch" : "The values name another object",
+      "panels.governance.error.updateOrgMembershipLock" : "The owner could not update the membership lock state",
+      "panels.governance.error.updateRoleAssignments" : "The owner could not update the role assignments",
+      "panels.governance.orgGrant.deleted" : "Grant “{name}” deleted",
+      "panels.governance.orgGrant.operations.delete" : "Delete grant",
+      "panels.governance.orgGrant.operations.save" : "Save grant",
+      "panels.governance.orgMembership.operations.remove" : "Remove unit member",
+      "panels.governance.orgMembership.operations.setLocked" : "Update membership lock",
+      "panels.governance.orgMembership.removed" : "Member “{name}” removed from organization unit",
+      "panels.governance.orgPosition.deleted" : "Position “{name}” deleted",
+      "panels.governance.orgPosition.operations.delete" : "Delete position",
+      "panels.governance.orgPosition.operations.save" : "Save position",
+      "panels.governance.orgUnit.deleted" : "Organization unit “{name}” deleted",
+      "panels.governance.orgUnit.operations.addMember" : "Add unit member",
+      "panels.governance.orgUnit.operations.delete" : "Delete organization unit",
+      "panels.governance.orgUnit.operations.save" : "Save organization unit",
+      "panels.governance.permissionAttribute.deleted" : "User attribute “{name}” deleted",
+      "panels.governance.permissionAttribute.operations.delete" : "Delete user attribute",
+      "panels.governance.permissionAttribute.operations.save" : "Save user attribute",
+      "panels.governance.policy.deleted" : "Permission policy “{name}” deleted",
+      "panels.governance.policy.error.acceptedObjectRequired" : "Each accepted object requires a kind, ID and verb.",
+      "panels.governance.policy.error.actionOutsideDomain" : "The action must exist in the policy domain.",
+      "panels.governance.policy.error.actionUnpublished" : "The action must be published.",
+      "panels.governance.policy.error.entryIdRequired" : "Each entry requires an ID.",
+      "panels.governance.policy.error.grantInputsRequired" : "Entry IDs and accepted objects are required.",
+      "panels.governance.policy.error.grantedEntryOutsideDomain" : "Each granted entry must belong to the policy domain.",
+      "panels.governance.policy.error.inspectActionTargetInvalid" : "Each action target requires a requested action ID, class name and object ID.",
+      "panels.governance.policy.error.inspectObjectInvalid" : "An object kind, ID and verb are required.",
+      "panels.governance.policy.error.inspectSubjectAndEntryRequired" : "A subject ID and entry ID are required.",
+      "panels.governance.policy.error.inspectVerbInvalid" : "Invalid object access verb.",
+      "panels.governance.policy.error.pendingResolutionInvalid" : "Each resolution requires a pending ID and a confirm flag.",
+      "panels.governance.policy.error.pendingResolutionRequired" : "At least one pending resolution is required.",
+      "panels.governance.policy.error.pendingScopeMismatch" : "The selected scope differs from the proposed scope.",
+      "panels.governance.policy.error.policyIdRequired" : "A policy ID is required.",
+      "panels.governance.policy.error.removedEntryOutsideDomain" : "Each removed entry must belong to the policy domain.",
+      "panels.governance.policy.error.removedObjectRequired" : "Each removed object requires a kind, ID and verb.",
+      "panels.governance.policy.error.revokeEntryThroughList" : "Entries are removed through the entry list.",
+      "panels.governance.policy.error.revokeInputsRequired" : "Entry IDs and removed objects are required.",
+      "panels.governance.policy.operations.delete" : "Delete permission policy",
+      "panels.governance.policy.operations.grantEntries" : "Grant access to entries",
+      "panels.governance.policy.operations.inspectAccess" : "Inspect access",
+      "panels.governance.policy.operations.listPending" : "List pending grants",
+      "panels.governance.policy.operations.listPendingSummary" : "List pending grants by policy",
+      "panels.governance.policy.operations.previewEntryGrant" : "Preview entry grants",
+      "panels.governance.policy.operations.previewEntryRevoke" : "Preview entry removal",
+      "panels.governance.policy.operations.resolvePending" : "Resolve pending grants",
+      "panels.governance.policy.operations.revokeEntries" : "Revoke entries and objects",
+      "panels.governance.policy.operations.save" : "Save permission policy",
+      "panels.governance.role.deleted" : "Role “{name}” deleted",
+      "panels.governance.role.operations.addMembers" : "Add members to role",
+      "panels.governance.role.operations.addPolicies" : "Add policies to role",
+      "panels.governance.role.operations.delete" : "Delete role",
+      "panels.governance.role.operations.removeMembers" : "Remove members from role",
+      "panels.governance.role.operations.removePolicies" : "Remove policies from role",
+      "panels.governance.role.operations.save" : "Save role",
+      "panels.governance.user.apiKeyRevoked" : "All API keys of “{name}” revoked",
+      "panels.governance.user.apiKeysIssued" : "Issued {issuedCount} API key(s). Skipped {skippedCount} member(s).",
+      "panels.governance.user.newPassword.description" : "Use at least 8 characters, including an uppercase letter, a lowercase letter, and a special character. This changes the password used to sign in to this account across all domains.",
+      "panels.governance.user.newPassword.title" : "New password",
+      "panels.governance.user.operations.accessContext" : "Read member access options",
+      "panels.governance.user.operations.addMember" : "Add existing account",
+      "panels.governance.user.operations.grantAccess" : "Grant missing access to a policy",
+      "panels.governance.user.operations.inspectAccess" : "Check member access",
+      "panels.governance.user.operations.issueApiKeyBatch" : "Generate and export API keys",
+      "panels.governance.user.operations.remove" : "Remove member",
+      "panels.governance.user.operations.resetPassword" : "Reset password",
+      "panels.governance.user.operations.revokeApiKey" : "Revoke all API keys",
+      "panels.governance.user.operations.save" : "Save member",
+      "panels.governance.user.passwordReset" : "Password reset for “{name}”",
+      "panels.governance.user.removed" : "Member “{name}” removed",
+      "panels.confirmation.deleteOrgGrantImpact" : "This deletes the selected organization grant.",
+      "panels.confirmation.deleteOrgPositionImpact" : "This deletes the selected position along with {roleCount} role(s) and {scopeCount} scope assignment(s).",
+      "panels.confirmation.deleteOrgUnitImpact" : "This deletes the selected organization unit and {descendantCount} child organization(s), and removes memberships (including locked ones) for {memberCount} member(s), {positionCount} position(s) and their assignments, {grantCount} organization grant(s), and {sharedScopeCount} external shared-scope reference(s).",
+      "panels.confirmation.deletePermissionAttributeImpact" : "This deletes the selected derived user attribute. Row rules that reference it get no value for it: a condition using it counts as unknown, as SQL NULL does, so within AND the whole condition fails and within OR only the other branches still let rows through. Members can only see fewer rows, never more. Metrics and functions whose parameters are bound to it refuse to run. Creating an attribute with the same name again restores them.",
+      "panels.confirmation.deletePermissionPolicyImpact" : "This deletes the selected permission policy and its menu, API, and data permission rules.",
+      "panels.confirmation.deleteRoleImpact" : "This deletes the selected role and removes its policy and member bindings.",
+      "panels.confirmation.issueUserApiKeyBatchImpact" : "This will issue a new API key to {issueCount} of {targetCount} member(s) and revoke all existing keys of {overwriteCount} member(s).",
+      "panels.confirmation.removeOrgMembershipImpact" : "This removes the member from this organization and releases their positions in it ({positions}). Only this organization membership is removed; memberships and positions in other organizations are kept.",
+      "panels.confirmation.removeOrgMembershipImpactNoPositions" : "This removes the member from this organization (no positions held in it). Only this organization membership is removed; memberships and positions in other organizations are kept.",
+      "panels.confirmation.removeOrgMembershipPositionsSeparator" : ", ",
+      "panels.confirmation.removeUserImpact" : "This removes the selected user from this domain and clears their domain memberships, organization placements, and role assignments.",
+      "panels.confirmation.revokeUserApiKeyImpact" : "This revokes all of the member's API keys immediately. Calls that use them stop working."
+    },
+    "zh-CN" : {
+      "panels.governance.error.addDomainMember" : "属主无法将账号加入域",
+      "panels.governance.error.addOrgUnitMember" : "属主无法将成员加入组织单元",
+      "panels.governance.error.deleteOrgGrant" : "属主无法删除组织授权",
+      "panels.governance.error.deleteOrgPosition" : "属主无法删除组织岗位",
+      "panels.governance.error.deleteRecord" : "属主无法删除记录",
+      "panels.governance.error.draftIdPresent" : "新对象不能带有 ID",
+      "panels.governance.error.inspectApiKeyBatch" : "属主无法检查批量签发 API 密钥的影响",
+      "panels.governance.error.inspectOrgUnitDeletion" : "属主无法检查删除组织的影响",
+      "panels.governance.error.inspectRemovalImpact" : "无法读取影响，暂时不能删除。",
+      "panels.governance.error.issueApiKeyBatch" : "属主无法批量签发 API 密钥",
+      "panels.governance.error.listPendingGrants" : "属主无法列出待处理授权",
+      "panels.governance.error.ownerRequestFailed" : "属主请求失败：{path}",
+      "panels.governance.error.readPolicyImpact" : "属主无法读取权限策略的影响",
+      "panels.governance.error.readTarget" : "属主无法读取目标",
+      "panels.governance.error.removeOrgUnitMember" : "属主无法从组织单元中移除成员",
+      "panels.governance.error.resetUserPassword" : "属主无法重置用户密码",
+      "panels.governance.error.revokeUserApiKeys" : "属主无法吊销成员的 API 密钥",
+      "panels.governance.error.saveOrgGrant" : "属主无法保存组织授权",
+      "panels.governance.error.saveRecord" : "属主无法保存记录",
+      "panels.governance.error.targetIdMismatch" : "提交的值指向另一个对象",
+      "panels.governance.error.updateOrgMembershipLock" : "属主无法更新组织成员的锁定状态",
+      "panels.governance.error.updateRoleAssignments" : "属主无法更新角色分配",
+      "panels.governance.orgGrant.deleted" : "已删除授权“{name}”",
+      "panels.governance.orgGrant.operations.delete" : "删除授权",
+      "panels.governance.orgGrant.operations.save" : "保存授权",
+      "panels.governance.orgMembership.operations.remove" : "移出组织成员",
+      "panels.governance.orgMembership.operations.setLocked" : "更新归属锁定状态",
+      "panels.governance.orgMembership.removed" : "已将成员“{name}”移出组织单元",
+      "panels.governance.orgPosition.deleted" : "已删除岗位“{name}”",
+      "panels.governance.orgPosition.operations.delete" : "删除岗位",
+      "panels.governance.orgPosition.operations.save" : "保存岗位",
+      "panels.governance.orgUnit.deleted" : "已删除组织单元“{name}”",
+      "panels.governance.orgUnit.operations.addMember" : "添加组织成员",
+      "panels.governance.orgUnit.operations.delete" : "删除组织单元",
+      "panels.governance.orgUnit.operations.save" : "保存组织单元",
+      "panels.governance.permissionAttribute.deleted" : "已删除用户属性“{name}”",
+      "panels.governance.permissionAttribute.operations.delete" : "删除用户属性",
+      "panels.governance.permissionAttribute.operations.save" : "保存用户属性",
+      "panels.governance.policy.deleted" : "已删除权限策略“{name}”",
+      "panels.governance.policy.error.acceptedObjectRequired" : "每个接受授权的对象都必须有类型、ID 和权限动词。",
+      "panels.governance.policy.error.actionOutsideDomain" : "动作必须存在于权限策略所在的域内。",
+      "panels.governance.policy.error.actionUnpublished" : "动作必须处于已发布状态。",
+      "panels.governance.policy.error.entryIdRequired" : "每个入口都必须有 ID。",
+      "panels.governance.policy.error.grantInputsRequired" : "必须提供入口 ID 和接受授权的对象。",
+      "panels.governance.policy.error.grantedEntryOutsideDomain" : "每个授予的入口都必须属于权限策略所在的域。",
+      "panels.governance.policy.error.inspectActionTargetInvalid" : "每个动作目标都必须有请求的动作 ID、类名和对象 ID。",
+      "panels.governance.policy.error.inspectObjectInvalid" : "必须提供对象类型、ID 和权限动词。",
+      "panels.governance.policy.error.inspectSubjectAndEntryRequired" : "必须提供主体 ID 和入口 ID。",
+      "panels.governance.policy.error.inspectVerbInvalid" : "对象访问权限动词无效。",
+      "panels.governance.policy.error.pendingResolutionInvalid" : "每项处理决定都必须有待处理授权 ID 和确认标记。",
+      "panels.governance.policy.error.pendingResolutionRequired" : "至少要提供一项待处理授权的处理决定。",
+      "panels.governance.policy.error.pendingScopeMismatch" : "所选范围与提议的范围不一致。",
+      "panels.governance.policy.error.policyIdRequired" : "必须提供权限策略 ID。",
+      "panels.governance.policy.error.removedEntryOutsideDomain" : "每个要撤销的入口都必须属于权限策略所在的域。",
+      "panels.governance.policy.error.removedObjectRequired" : "每个要撤销授权的对象都必须有类型、ID 和权限动词。",
+      "panels.governance.policy.error.revokeEntryThroughList" : "请通过入口列表撤销入口授权。",
+      "panels.governance.policy.error.revokeInputsRequired" : "必须提供入口 ID 和要撤销授权的对象。",
+      "panels.governance.policy.operations.delete" : "删除权限策略",
+      "panels.governance.policy.operations.grantEntries" : "写入入口与对象授权",
+      "panels.governance.policy.operations.inspectAccess" : "检查访问授权",
+      "panels.governance.policy.operations.listPending" : "查看待确认授权",
+      "panels.governance.policy.operations.listPendingSummary" : "按策略查看待确认授权",
+      "panels.governance.policy.operations.previewEntryGrant" : "预览入口带出授权",
+      "panels.governance.policy.operations.previewEntryRevoke" : "预览移除入口授权",
+      "panels.governance.policy.operations.resolvePending" : "处理待确认授权",
+      "panels.governance.policy.operations.revokeEntries" : "移除入口与对象授权",
+      "panels.governance.policy.operations.save" : "保存权限策略",
+      "panels.governance.role.deleted" : "已删除角色“{name}”",
+      "panels.governance.role.operations.addMembers" : "添加角色成员",
+      "panels.governance.role.operations.addPolicies" : "添加角色策略",
+      "panels.governance.role.operations.delete" : "删除角色",
+      "panels.governance.role.operations.removeMembers" : "移出角色成员",
+      "panels.governance.role.operations.removePolicies" : "移出角色策略",
+      "panels.governance.role.operations.save" : "保存角色",
+      "panels.governance.user.apiKeyRevoked" : "已吊销“{name}”的全部 API 密钥",
+      "panels.governance.user.apiKeysIssued" : "已签发 {issuedCount} 个 API 密钥，跳过 {skippedCount} 名成员。",
+      "panels.governance.user.newPassword.description" : "至少 8 个字符，包含大写字母、小写字母和特殊字符。修改后，此账号在所有域的登录密码都会更新。",
+      "panels.governance.user.newPassword.title" : "新密码",
+      "panels.governance.user.operations.accessContext" : "读取成员访问选项",
+      "panels.governance.user.operations.addMember" : "添加已有账号",
+      "panels.governance.user.operations.grantAccess" : "把缺少的项补进策略",
+      "panels.governance.user.operations.inspectAccess" : "检查成员访问",
+      "panels.governance.user.operations.issueApiKeyBatch" : "批量生成并导出 API 密钥",
+      "panels.governance.user.operations.remove" : "移除成员",
+      "panels.governance.user.operations.resetPassword" : "重置密码",
+      "panels.governance.user.operations.revokeApiKey" : "吊销全部 API 密钥",
+      "panels.governance.user.operations.save" : "保存成员",
+      "panels.governance.user.passwordReset" : "已重置“{name}”的密码",
+      "panels.governance.user.removed" : "已移除成员“{name}”",
+      "panels.confirmation.deleteOrgGrantImpact" : "此操作将删除所选组织授权。",
+      "panels.confirmation.deleteOrgPositionImpact" : "此操作将删除所选岗位及其关联的 {roleCount} 个角色和 {scopeCount} 项范围配置。",
+      "panels.confirmation.deleteOrgUnitImpact" : "此操作将删除所选组织单元及其下 {descendantCount} 个子组织，并一并清理 {memberCount} 名成员的组织归属（含已锁定）、{positionCount} 个岗位及任职、{grantCount} 条组织授权和 {sharedScopeCount} 条外部共享范围引用。",
+      "panels.confirmation.deletePermissionAttributeImpact" : "此操作将删除所选的派生用户属性。引用它的行规则取不到它的值：用到它的条件按 SQL 的 NULL 处理，在“且”里整个条件不成立，在“或”里只剩其他分支能放行，成员只会少看到数据、不会多看到。参数绑定它的指标和函数会拒绝执行。重新建一个同名属性即可恢复。",
+      "panels.confirmation.deletePermissionPolicyImpact" : "此操作将删除所选权限策略及其菜单、接口和数据权限规则。",
+      "panels.confirmation.deleteRoleImpact" : "此操作将删除所选角色，并移除其与权限策略和成员的绑定关系。",
+      "panels.confirmation.issueUserApiKeyBatchImpact" : "将为 {targetCount} 名目标成员中的 {issueCount} 名各签发一个新 API 密钥，并吊销其中 {overwriteCount} 名成员已有的全部密钥。",
+      "panels.confirmation.removeOrgMembershipImpact" : "此操作仅将该成员移出本组织，并解除其在本组织的岗位任职（{positions}），保留其在其他组织的归属与任职。",
+      "panels.confirmation.removeOrgMembershipImpactNoPositions" : "此操作仅将该成员移出本组织（该成员在本组织无岗位任职），保留其在其他组织的归属与任职。",
+      "panels.confirmation.removeOrgMembershipPositionsSeparator" : "、",
+      "panels.confirmation.removeUserImpact" : "此操作将把所选成员移出当前域，并清除其域成员身份、组织归属和角色分配。",
+      "panels.confirmation.revokeUserApiKeyImpact" : "此操作将立即吊销该成员的全部 API 密钥，使用这些密钥的调用会立即失效。"
+    },
+    "zh-TW" : {
+      "panels.governance.error.addDomainMember" : "屬主無法將帳號加入網域",
+      "panels.governance.error.addOrgUnitMember" : "屬主無法將成員加入組織單位",
+      "panels.governance.error.deleteOrgGrant" : "屬主無法刪除組織授權",
+      "panels.governance.error.deleteOrgPosition" : "屬主無法刪除組織職位",
+      "panels.governance.error.deleteRecord" : "屬主無法刪除記錄",
+      "panels.governance.error.draftIdPresent" : "新物件不能帶有 ID",
+      "panels.governance.error.inspectApiKeyBatch" : "屬主無法檢查批次簽發 API 金鑰的影響",
+      "panels.governance.error.inspectOrgUnitDeletion" : "屬主無法檢查刪除組織的影響",
+      "panels.governance.error.inspectRemovalImpact" : "無法讀取影響，暫時無法刪除。",
+      "panels.governance.error.issueApiKeyBatch" : "屬主無法批次簽發 API 金鑰",
+      "panels.governance.error.listPendingGrants" : "屬主無法列出待處理授權",
+      "panels.governance.error.ownerRequestFailed" : "屬主請求失敗：{path}",
+      "panels.governance.error.readPolicyImpact" : "屬主無法讀取權限策略的影響",
+      "panels.governance.error.readTarget" : "屬主無法讀取目標",
+      "panels.governance.error.removeOrgUnitMember" : "屬主無法從組織單位移除成員",
+      "panels.governance.error.resetUserPassword" : "屬主無法重設使用者密碼",
+      "panels.governance.error.revokeUserApiKeys" : "屬主無法撤銷成員的 API 金鑰",
+      "panels.governance.error.saveOrgGrant" : "屬主無法儲存組織授權",
+      "panels.governance.error.saveRecord" : "屬主無法儲存記錄",
+      "panels.governance.error.targetIdMismatch" : "提交的值指向另一個物件",
+      "panels.governance.error.updateOrgMembershipLock" : "屬主無法更新組織成員的鎖定狀態",
+      "panels.governance.error.updateRoleAssignments" : "屬主無法更新角色指派",
+      "panels.governance.orgGrant.deleted" : "已刪除授權「{name}」",
+      "panels.governance.orgGrant.operations.delete" : "刪除授權",
+      "panels.governance.orgGrant.operations.save" : "儲存授權",
+      "panels.governance.orgMembership.operations.remove" : "移出組織成員",
+      "panels.governance.orgMembership.operations.setLocked" : "更新歸屬鎖定狀態",
+      "panels.governance.orgMembership.removed" : "已將成員「{name}」移出組織單元",
+      "panels.governance.orgPosition.deleted" : "已刪除職位「{name}」",
+      "panels.governance.orgPosition.operations.delete" : "刪除職位",
+      "panels.governance.orgPosition.operations.save" : "儲存職位",
+      "panels.governance.orgUnit.deleted" : "已刪除組織單元「{name}」",
+      "panels.governance.orgUnit.operations.addMember" : "新增組織成員",
+      "panels.governance.orgUnit.operations.delete" : "刪除組織單元",
+      "panels.governance.orgUnit.operations.save" : "儲存組織單元",
+      "panels.governance.permissionAttribute.deleted" : "已刪除使用者屬性「{name}」",
+      "panels.governance.permissionAttribute.operations.delete" : "刪除使用者屬性",
+      "panels.governance.permissionAttribute.operations.save" : "儲存使用者屬性",
+      "panels.governance.policy.deleted" : "已刪除權限策略「{name}」",
+      "panels.governance.policy.error.acceptedObjectRequired" : "每個接受授權的物件都必須有類型、ID 和權限動詞。",
+      "panels.governance.policy.error.actionOutsideDomain" : "動作必須存在於權限策略所在的網域內。",
+      "panels.governance.policy.error.actionUnpublished" : "動作必須處於已發佈狀態。",
+      "panels.governance.policy.error.entryIdRequired" : "每個入口都必須有 ID。",
+      "panels.governance.policy.error.grantInputsRequired" : "必須提供入口 ID 和接受授權的物件。",
+      "panels.governance.policy.error.grantedEntryOutsideDomain" : "每個授予的入口都必須屬於權限策略所在的網域。",
+      "panels.governance.policy.error.inspectActionTargetInvalid" : "每個動作目標都必須有請求的動作 ID、類別名稱和物件 ID。",
+      "panels.governance.policy.error.inspectObjectInvalid" : "必須提供物件類型、ID 和權限動詞。",
+      "panels.governance.policy.error.inspectSubjectAndEntryRequired" : "必須提供主體 ID 和入口 ID。",
+      "panels.governance.policy.error.inspectVerbInvalid" : "物件存取權限動詞無效。",
+      "panels.governance.policy.error.pendingResolutionInvalid" : "每項處理決定都必須有待處理授權 ID 和確認標記。",
+      "panels.governance.policy.error.pendingResolutionRequired" : "至少要提供一項待處理授權的處理決定。",
+      "panels.governance.policy.error.pendingScopeMismatch" : "所選範圍與提議的範圍不一致。",
+      "panels.governance.policy.error.policyIdRequired" : "必須提供權限策略 ID。",
+      "panels.governance.policy.error.removedEntryOutsideDomain" : "每個要撤銷的入口都必須屬於權限策略所在的網域。",
+      "panels.governance.policy.error.removedObjectRequired" : "每個要撤銷授權的物件都必須有類型、ID 和權限動詞。",
+      "panels.governance.policy.error.revokeEntryThroughList" : "請透過入口清單撤銷入口授權。",
+      "panels.governance.policy.error.revokeInputsRequired" : "必須提供入口 ID 和要撤銷授權的物件。",
+      "panels.governance.policy.operations.delete" : "刪除權限策略",
+      "panels.governance.policy.operations.grantEntries" : "寫入入口與物件授權",
+      "panels.governance.policy.operations.inspectAccess" : "檢查存取授權",
+      "panels.governance.policy.operations.listPending" : "檢視待確認授權",
+      "panels.governance.policy.operations.listPendingSummary" : "依策略檢視待確認授權",
+      "panels.governance.policy.operations.previewEntryGrant" : "預覽入口帶出授權",
+      "panels.governance.policy.operations.previewEntryRevoke" : "預覽移除入口授權",
+      "panels.governance.policy.operations.resolvePending" : "處理待確認授權",
+      "panels.governance.policy.operations.revokeEntries" : "移除入口與物件授權",
+      "panels.governance.policy.operations.save" : "儲存權限策略",
+      "panels.governance.role.deleted" : "已刪除角色「{name}」",
+      "panels.governance.role.operations.addMembers" : "新增角色成員",
+      "panels.governance.role.operations.addPolicies" : "新增角色策略",
+      "panels.governance.role.operations.delete" : "刪除角色",
+      "panels.governance.role.operations.removeMembers" : "移出角色成員",
+      "panels.governance.role.operations.removePolicies" : "移出角色策略",
+      "panels.governance.role.operations.save" : "儲存角色",
+      "panels.governance.user.apiKeyRevoked" : "已撤銷「{name}」的全部 API 金鑰",
+      "panels.governance.user.apiKeysIssued" : "已簽發 {issuedCount} 個 API 金鑰，略過 {skippedCount} 位成員。",
+      "panels.governance.user.newPassword.description" : "至少 8 個字元，包含大寫字母、小寫字母和特殊字元。修改後，此帳號在所有網域的登入密碼都會更新。",
+      "panels.governance.user.newPassword.title" : "新密碼",
+      "panels.governance.user.operations.accessContext" : "讀取成員存取選項",
+      "panels.governance.user.operations.addMember" : "新增既有帳號",
+      "panels.governance.user.operations.grantAccess" : "把缺少的項目補進策略",
+      "panels.governance.user.operations.inspectAccess" : "檢查成員存取",
+      "panels.governance.user.operations.issueApiKeyBatch" : "批次產生並匯出 API 金鑰",
+      "panels.governance.user.operations.remove" : "移除成員",
+      "panels.governance.user.operations.resetPassword" : "重設密碼",
+      "panels.governance.user.operations.revokeApiKey" : "撤銷全部 API 金鑰",
+      "panels.governance.user.operations.save" : "儲存成員",
+      "panels.governance.user.passwordReset" : "已重設「{name}」的密碼",
+      "panels.governance.user.removed" : "已移除成員「{name}」",
+      "panels.confirmation.deleteOrgGrantImpact" : "此操作會刪除所選組織授權。",
+      "panels.confirmation.deleteOrgPositionImpact" : "此操作會刪除所選職位及其關聯的 {roleCount} 個角色與 {scopeCount} 項範圍設定。",
+      "panels.confirmation.deleteOrgUnitImpact" : "此操作將刪除所選組織單元及其下 {descendantCount} 個子組織，並一併清理 {memberCount} 名成員的組織歸屬（含已鎖定）、{positionCount} 個崗位及任職、{grantCount} 條組織授權與 {sharedScopeCount} 條外部共享範圍引用。",
+      "panels.confirmation.deletePermissionAttributeImpact" : "此操作將刪除所選的衍生使用者屬性。引用它的列規則取不到它的值：用到它的條件比照 SQL 的 NULL 處理，在「且」中整個條件不成立，在「或」中只剩其他分支能放行，成員只會少看到資料、不會多看到。參數綁定它的指標和函式會拒絕執行。重新建立同名屬性即可恢復。",
+      "panels.confirmation.deletePermissionPolicyImpact" : "此操作會刪除所選權限策略及其選單、介面與資料權限規則。",
+      "panels.confirmation.deleteRoleImpact" : "此操作會刪除所選角色，並移除其與權限策略及成員的綁定關係。",
+      "panels.confirmation.issueUserApiKeyBatchImpact" : "將為 {targetCount} 名目標成員中的 {issueCount} 名各核發一個新 API 金鑰，並撤銷其中 {overwriteCount} 名成員既有的全部金鑰。",
+      "panels.confirmation.removeOrgMembershipImpact" : "此操作僅將該成員移出本組織，並解除其在本組織的職位任職（{positions}），保留其在其他組織的歸屬與任職。",
+      "panels.confirmation.removeOrgMembershipImpactNoPositions" : "此操作僅將該成員移出本組織（該成員在本組織無職位任職），保留其在其他組織的歸屬與任職。",
+      "panels.confirmation.removeOrgMembershipPositionsSeparator" : "、",
+      "panels.confirmation.removeUserImpact" : "此操作會將所選成員移出目前域，並清除其域成員身分、組織歸屬與角色指派。",
+      "panels.confirmation.revokeUserApiKeyImpact" : "此操作會立即撤銷該成員的全部 API 金鑰，使用這些金鑰的呼叫會立即失效。"
+    },
+    "ja" : {
+      "panels.governance.error.addDomainMember" : "オーナーがアカウントをドメインに追加できませんでした",
+      "panels.governance.error.addOrgUnitMember" : "オーナーがメンバーを組織単位に追加できませんでした",
+      "panels.governance.error.deleteOrgGrant" : "オーナーが組織の権限付与を削除できませんでした",
+      "panels.governance.error.deleteOrgPosition" : "オーナーが組織の役職を削除できませんでした",
+      "panels.governance.error.deleteRecord" : "オーナーがレコードを削除できませんでした",
+      "panels.governance.error.draftIdPresent" : "新しいオブジェクトに ID を指定することはできません",
+      "panels.governance.error.inspectApiKeyBatch" : "オーナーが API キーの一括発行による影響を確認できませんでした",
+      "panels.governance.error.inspectOrgUnitDeletion" : "オーナーが組織の削除による影響を確認できませんでした",
+      "panels.governance.error.inspectRemovalImpact" : "影響を確認できないため、削除できません。",
+      "panels.governance.error.issueApiKeyBatch" : "オーナーが API キーを一括発行できませんでした",
+      "panels.governance.error.listPendingGrants" : "オーナーが保留中の付与を一覧表示できませんでした",
+      "panels.governance.error.ownerRequestFailed" : "オーナーへのリクエストに失敗しました：{path}",
+      "panels.governance.error.readPolicyImpact" : "オーナーが権限ポリシーの影響を読み取れませんでした",
+      "panels.governance.error.readTarget" : "オーナーが対象を読み取れませんでした",
+      "panels.governance.error.removeOrgUnitMember" : "オーナーがメンバーを組織単位から削除できませんでした",
+      "panels.governance.error.resetUserPassword" : "オーナーがユーザーのパスワードをリセットできませんでした",
+      "panels.governance.error.revokeUserApiKeys" : "オーナーがメンバーの API キーを失効させられませんでした",
+      "panels.governance.error.saveOrgGrant" : "オーナーが組織の権限付与を保存できませんでした",
+      "panels.governance.error.saveRecord" : "オーナーがレコードを保存できませんでした",
+      "panels.governance.error.targetIdMismatch" : "指定された値は別のオブジェクトを指しています",
+      "panels.governance.error.updateOrgMembershipLock" : "オーナーが所属のロック状態を更新できませんでした",
+      "panels.governance.error.updateRoleAssignments" : "オーナーがロールの割り当てを更新できませんでした",
+      "panels.governance.orgGrant.deleted" : "権限付与「{name}」を削除しました",
+      "panels.governance.orgGrant.operations.delete" : "権限付与を削除",
+      "panels.governance.orgGrant.operations.save" : "権限付与を保存",
+      "panels.governance.orgMembership.operations.remove" : "組織メンバーを外す",
+      "panels.governance.orgMembership.operations.setLocked" : "所属ロック状態を更新",
+      "panels.governance.orgMembership.removed" : "メンバー「{name}」を組織ユニットから外しました",
+      "panels.governance.orgPosition.deleted" : "役職「{name}」を削除しました",
+      "panels.governance.orgPosition.operations.delete" : "役職を削除",
+      "panels.governance.orgPosition.operations.save" : "役職を保存",
+      "panels.governance.orgUnit.deleted" : "組織ユニット「{name}」を削除しました",
+      "panels.governance.orgUnit.operations.addMember" : "組織メンバーを追加",
+      "panels.governance.orgUnit.operations.delete" : "組織ユニットを削除",
+      "panels.governance.orgUnit.operations.save" : "組織ユニットを保存",
+      "panels.governance.permissionAttribute.deleted" : "ユーザー属性「{name}」を削除しました",
+      "panels.governance.permissionAttribute.operations.delete" : "ユーザー属性を削除",
+      "panels.governance.permissionAttribute.operations.save" : "ユーザー属性を保存",
+      "panels.governance.policy.deleted" : "権限ポリシー「{name}」を削除しました",
+      "panels.governance.policy.error.acceptedObjectRequired" : "承認された各オブジェクトに種類、ID、権限の動詞が必要です。",
+      "panels.governance.policy.error.actionOutsideDomain" : "アクションは権限ポリシーのドメイン内に存在する必要があります。",
+      "panels.governance.policy.error.actionUnpublished" : "アクションが公開されている必要があります。",
+      "panels.governance.policy.error.entryIdRequired" : "各エントリに ID が必要です。",
+      "panels.governance.policy.error.grantInputsRequired" : "エントリ ID と承認されたオブジェクトが必要です。",
+      "panels.governance.policy.error.grantedEntryOutsideDomain" : "付与する各エントリは権限ポリシーのドメインに属している必要があります。",
+      "panels.governance.policy.error.inspectActionTargetInvalid" : "各アクション対象には要求されたアクション ID、クラス名、オブジェクト ID が必要です。",
+      "panels.governance.policy.error.inspectObjectInvalid" : "オブジェクトの種類、ID、権限の動詞が必要です。",
+      "panels.governance.policy.error.inspectSubjectAndEntryRequired" : "主体 ID とエントリ ID が必要です。",
+      "panels.governance.policy.error.inspectVerbInvalid" : "オブジェクトへのアクセス権限の動詞が無効です。",
+      "panels.governance.policy.error.pendingResolutionInvalid" : "各処理には保留中の付与 ID と確認フラグが必要です。",
+      "panels.governance.policy.error.pendingResolutionRequired" : "保留中の付与に対する処理を少なくとも 1 件指定してください。",
+      "panels.governance.policy.error.pendingScopeMismatch" : "選択した範囲が提案された範囲と異なります。",
+      "panels.governance.policy.error.policyIdRequired" : "権限ポリシー ID が必要です。",
+      "panels.governance.policy.error.removedEntryOutsideDomain" : "削除する各エントリは権限ポリシーのドメインに属している必要があります。",
+      "panels.governance.policy.error.removedObjectRequired" : "削除する各オブジェクトに種類、ID、権限の動詞が必要です。",
+      "panels.governance.policy.error.revokeEntryThroughList" : "エントリはエントリ一覧から削除してください。",
+      "panels.governance.policy.error.revokeInputsRequired" : "エントリ ID と削除するオブジェクトが必要です。",
+      "panels.governance.policy.operations.delete" : "権限ポリシーを削除",
+      "panels.governance.policy.operations.grantEntries" : "エントリとオブジェクトに権限を付与",
+      "panels.governance.policy.operations.inspectAccess" : "アクセス権限を検査",
+      "panels.governance.policy.operations.listPending" : "確認待ち権限を表示",
+      "panels.governance.policy.operations.listPendingSummary" : "ポリシー別の未確認承認を一覧表示",
+      "panels.governance.policy.operations.previewEntryGrant" : "エントリ権限付与をプレビュー",
+      "panels.governance.policy.operations.previewEntryRevoke" : "入口の削除をプレビュー",
+      "panels.governance.policy.operations.resolvePending" : "確認待ち権限を処理",
+      "panels.governance.policy.operations.revokeEntries" : "エントリとオブジェクトの権限を削除",
+      "panels.governance.policy.operations.save" : "権限ポリシーを保存",
+      "panels.governance.role.deleted" : "ロール「{name}」を削除しました",
+      "panels.governance.role.operations.addMembers" : "ロールにメンバーを追加",
+      "panels.governance.role.operations.addPolicies" : "ロールにポリシーを追加",
+      "panels.governance.role.operations.delete" : "ロールを削除",
+      "panels.governance.role.operations.removeMembers" : "ロールからメンバーを削除",
+      "panels.governance.role.operations.removePolicies" : "ロールからポリシーを削除",
+      "panels.governance.role.operations.save" : "ロールを保存",
+      "panels.governance.user.apiKeyRevoked" : "「{name}」のすべての API キーを失効しました",
+      "panels.governance.user.apiKeysIssued" : "API キーを {issuedCount} 件発行し、{skippedCount} 人をスキップしました。",
+      "panels.governance.user.newPassword.description" : "大文字、小文字、特殊文字を含む8文字以上を入力してください。このアカウントのログインパスワードはすべてのドメインで変更されます。",
+      "panels.governance.user.newPassword.title" : "新しいパスワード",
+      "panels.governance.user.operations.accessContext" : "メンバーのアクセス選択肢を読み取る",
+      "panels.governance.user.operations.addMember" : "既存アカウントを追加",
+      "panels.governance.user.operations.grantAccess" : "不足している権限をポリシーに補う",
+      "panels.governance.user.operations.inspectAccess" : "メンバーのアクセスを確認",
+      "panels.governance.user.operations.issueApiKeyBatch" : "API キーを生成してエクスポート",
+      "panels.governance.user.operations.remove" : "メンバーを削除",
+      "panels.governance.user.operations.resetPassword" : "パスワードをリセット",
+      "panels.governance.user.operations.revokeApiKey" : "すべての API キーを失効",
+      "panels.governance.user.operations.save" : "メンバーを保存",
+      "panels.governance.user.passwordReset" : "「{name}」のパスワードをリセットしました",
+      "panels.governance.user.removed" : "メンバー「{name}」を削除しました",
+      "panels.confirmation.deleteOrgGrantImpact" : "選択した組織権限付与を削除します。",
+      "panels.confirmation.deleteOrgPositionImpact" : "選択した役職と、関連する {roleCount} 件のロールおよび {scopeCount} 件の範囲設定を削除します。",
+      "panels.confirmation.deleteOrgUnitImpact" : "選択した組織ユニットと配下の {descendantCount} 件の下位組織を削除し、{memberCount} 名のメンバーの所属（ロック済みを含む）、{positionCount} 件の役職と任命、{grantCount} 件の組織権限付与、{sharedScopeCount} 件の外部共有範囲参照も一括削除します。",
+      "panels.confirmation.deletePermissionAttributeImpact" : "選択した派生ユーザー属性を削除します。これを参照する行ルールでは値が取得できなくなります。それを使う条件は SQL の NULL と同様に不明として扱われ、AND の中では条件全体が成立せず、OR の中では他の分岐だけが行を通します。メンバーに見えるデータは減るだけで、増えることはありません。パラメーターがこれにバインドされたメトリクスと関数は実行を拒否します。同じ名前の属性を作り直せば元に戻ります。",
+      "panels.confirmation.deletePermissionPolicyImpact" : "選択した権限ポリシーと、そのメニュー・API・データ権限ルールを削除します。",
+      "panels.confirmation.deleteRoleImpact" : "選択したロールを削除し、権限ポリシーおよびメンバーとの紐付けを解除します。",
+      "panels.confirmation.issueUserApiKeyBatchImpact" : "対象 {targetCount} 名のうち {issueCount} 名に新しい API キーを 1 つずつ発行し、{overwriteCount} 名の既存キーをすべて失効させます。",
+      "panels.confirmation.removeOrgMembershipImpact" : "このメンバーを本組織から外し、本組織での役職（{positions}）を解除します。他の組織への所属と役職は保持されます。",
+      "panels.confirmation.removeOrgMembershipImpactNoPositions" : "このメンバーを本組織から外します（本組織での役職はありません）。他の組織への所属と役職は保持されます。",
+      "panels.confirmation.removeOrgMembershipPositionsSeparator" : "、",
+      "panels.confirmation.removeUserImpact" : "選択したメンバーをこのドメインから削除し、ドメイン所属・組織所属・ロール割り当てを解除します。",
+      "panels.confirmation.revokeUserApiKeyImpact" : "このメンバーのすべての API キーを直ちに失効させます。これらのキーを使う呼び出しはすぐに使えなくなります。"
+    },
+    "fr" : {
+      "panels.governance.error.addDomainMember" : "Le propriétaire n’a pas pu ajouter le compte au domaine",
+      "panels.governance.error.addOrgUnitMember" : "Le propriétaire n’a pas pu ajouter le membre à l’unité organisationnelle",
+      "panels.governance.error.deleteOrgGrant" : "Le propriétaire n’a pas pu supprimer l’autorisation organisationnelle",
+      "panels.governance.error.deleteOrgPosition" : "Le propriétaire n’a pas pu supprimer le poste dans l’organisation",
+      "panels.governance.error.deleteRecord" : "Le propriétaire n’a pas pu supprimer l’enregistrement",
+      "panels.governance.error.draftIdPresent" : "Un nouvel objet ne peut pas porter d’identifiant",
+      "panels.governance.error.inspectApiKeyBatch" : "Le propriétaire n’a pas pu examiner l’impact de l’émission groupée des clés API",
+      "panels.governance.error.inspectOrgUnitDeletion" : "Le propriétaire n’a pas pu examiner l’impact de la suppression de l’unité organisationnelle",
+      "panels.governance.error.inspectRemovalImpact" : "Impossible de déterminer l’impact. La suppression ne peut pas continuer.",
+      "panels.governance.error.issueApiKeyBatch" : "Le propriétaire n’a pas pu émettre les clés API en lot",
+      "panels.governance.error.listPendingGrants" : "Le propriétaire n’a pas pu lister les autorisations en attente",
+      "panels.governance.error.ownerRequestFailed" : "Échec de la requête au propriétaire : {path}",
+      "panels.governance.error.readPolicyImpact" : "Le propriétaire n’a pas pu lire l’impact de la politique d’autorisation",
+      "panels.governance.error.readTarget" : "Le propriétaire n’a pas pu lire la cible",
+      "panels.governance.error.removeOrgUnitMember" : "Le propriétaire n’a pas pu retirer le membre de l’unité organisationnelle",
+      "panels.governance.error.resetUserPassword" : "Le propriétaire n’a pas pu réinitialiser le mot de passe de l’utilisateur",
+      "panels.governance.error.revokeUserApiKeys" : "Le propriétaire n’a pas pu révoquer les clés API du membre",
+      "panels.governance.error.saveOrgGrant" : "Le propriétaire n’a pas pu enregistrer l’autorisation organisationnelle",
+      "panels.governance.error.saveRecord" : "Le propriétaire n’a pas pu enregistrer l’enregistrement",
+      "panels.governance.error.targetIdMismatch" : "Les valeurs désignent un autre objet",
+      "panels.governance.error.updateOrgMembershipLock" : "Le propriétaire n’a pas pu mettre à jour l’état de verrouillage de l’appartenance",
+      "panels.governance.error.updateRoleAssignments" : "Le propriétaire n’a pas pu mettre à jour les affectations du rôle",
+      "panels.governance.orgGrant.deleted" : "Attribution « {name} » supprimée",
+      "panels.governance.orgGrant.operations.delete" : "Supprimer l'attribution",
+      "panels.governance.orgGrant.operations.save" : "Enregistrer l'attribution",
+      "panels.governance.orgMembership.operations.remove" : "Retirer le membre de l'unité",
+      "panels.governance.orgMembership.operations.setLocked" : "Mettre à jour le verrouillage d'appartenance",
+      "panels.governance.orgMembership.removed" : "Membre « {name} » retiré de l'unité organisationnelle",
+      "panels.governance.orgPosition.deleted" : "Poste « {name} » supprimé",
+      "panels.governance.orgPosition.operations.delete" : "Supprimer le poste",
+      "panels.governance.orgPosition.operations.save" : "Enregistrer le poste",
+      "panels.governance.orgUnit.deleted" : "Unité organisationnelle « {name} » supprimée",
+      "panels.governance.orgUnit.operations.addMember" : "Ajouter un membre d'unité",
+      "panels.governance.orgUnit.operations.delete" : "Supprimer l'unité organisationnelle",
+      "panels.governance.orgUnit.operations.save" : "Enregistrer l'unité organisationnelle",
+      "panels.governance.permissionAttribute.deleted" : "Attribut utilisateur « {name} » supprimé",
+      "panels.governance.permissionAttribute.operations.delete" : "Supprimer l'attribut utilisateur",
+      "panels.governance.permissionAttribute.operations.save" : "Enregistrer l'attribut utilisateur",
+      "panels.governance.policy.deleted" : "Politique d'autorisation « {name} » supprimée",
+      "panels.governance.policy.error.acceptedObjectRequired" : "Chaque objet accepté doit avoir un type, un identifiant et un verbe d’autorisation.",
+      "panels.governance.policy.error.actionOutsideDomain" : "L’action doit exister dans le domaine de la politique.",
+      "panels.governance.policy.error.actionUnpublished" : "L’action doit être publiée.",
+      "panels.governance.policy.error.entryIdRequired" : "Chaque entrée doit avoir un identifiant.",
+      "panels.governance.policy.error.grantInputsRequired" : "Les identifiants des entrées et les objets acceptés sont requis.",
+      "panels.governance.policy.error.grantedEntryOutsideDomain" : "Chaque entrée accordée doit appartenir au domaine de la politique.",
+      "panels.governance.policy.error.inspectActionTargetInvalid" : "Chaque cible d’action doit indiquer l’identifiant de l’action demandée, le nom de la classe et l’identifiant de l’objet.",
+      "panels.governance.policy.error.inspectObjectInvalid" : "Le type, l’identifiant et le verbe d’autorisation de l’objet sont requis.",
+      "panels.governance.policy.error.inspectSubjectAndEntryRequired" : "Un identifiant de sujet et un identifiant d’entrée sont requis.",
+      "panels.governance.policy.error.inspectVerbInvalid" : "Le verbe d’accès à l’objet est invalide.",
+      "panels.governance.policy.error.pendingResolutionInvalid" : "Chaque décision doit indiquer l’identifiant de l’autorisation en attente et un indicateur de confirmation.",
+      "panels.governance.policy.error.pendingResolutionRequired" : "Au moins une décision sur une autorisation en attente est requise.",
+      "panels.governance.policy.error.pendingScopeMismatch" : "Le périmètre sélectionné diffère du périmètre proposé.",
+      "panels.governance.policy.error.policyIdRequired" : "Un identifiant de politique d’autorisation est requis.",
+      "panels.governance.policy.error.removedEntryOutsideDomain" : "Chaque entrée à retirer doit appartenir au domaine de la politique.",
+      "panels.governance.policy.error.removedObjectRequired" : "Chaque objet à retirer doit avoir un type, un identifiant et un verbe d’autorisation.",
+      "panels.governance.policy.error.revokeEntryThroughList" : "Retirez les entrées depuis la liste des entrées.",
+      "panels.governance.policy.error.revokeInputsRequired" : "Les identifiants des entrées et les objets à retirer sont requis.",
+      "panels.governance.policy.operations.delete" : "Supprimer la politique d'autorisation",
+      "panels.governance.policy.operations.grantEntries" : "Accorder l'accès aux entrées",
+      "panels.governance.policy.operations.inspectAccess" : "Inspecter l'accès",
+      "panels.governance.policy.operations.listPending" : "Lister les autorisations en attente",
+      "panels.governance.policy.operations.listPendingSummary" : "Lister les autorisations en attente par stratégie",
+      "panels.governance.policy.operations.previewEntryGrant" : "Prévisualiser les autorisations d'entrée",
+      "panels.governance.policy.operations.previewEntryRevoke" : "Prévisualiser la suppression d’entrées",
+      "panels.governance.policy.operations.resolvePending" : "Traiter les autorisations en attente",
+      "panels.governance.policy.operations.revokeEntries" : "Retirer les entrées et objets",
+      "panels.governance.policy.operations.save" : "Enregistrer la politique d'autorisation",
+      "panels.governance.role.deleted" : "Rôle « {name} » supprimé",
+      "panels.governance.role.operations.addMembers" : "Ajouter des membres au rôle",
+      "panels.governance.role.operations.addPolicies" : "Ajouter des politiques au rôle",
+      "panels.governance.role.operations.delete" : "Supprimer le rôle",
+      "panels.governance.role.operations.removeMembers" : "Retirer des membres du rôle",
+      "panels.governance.role.operations.removePolicies" : "Retirer des politiques du rôle",
+      "panels.governance.role.operations.save" : "Enregistrer le rôle",
+      "panels.governance.user.apiKeyRevoked" : "Toutes les clés API de « {name} » ont été révoquées",
+      "panels.governance.user.apiKeysIssued" : "{issuedCount} clé(s) API émise(s). {skippedCount} membre(s) ignoré(s).",
+      "panels.governance.user.newPassword.description" : "Utilisez au moins 8 caractères, dont une majuscule, une minuscule et un caractère spécial. Le mot de passe de connexion de ce compte change dans tous les domaines.",
+      "panels.governance.user.newPassword.title" : "Nouveau mot de passe",
+      "panels.governance.user.operations.accessContext" : "Lire les options d'accès du membre",
+      "panels.governance.user.operations.addMember" : "Ajouter un compte existant",
+      "panels.governance.user.operations.grantAccess" : "Accorder l'accès manquant à une politique",
+      "panels.governance.user.operations.inspectAccess" : "Vérifier l'accès du membre",
+      "panels.governance.user.operations.issueApiKeyBatch" : "Générer et exporter les clés API",
+      "panels.governance.user.operations.remove" : "Retirer le membre",
+      "panels.governance.user.operations.resetPassword" : "Réinitialiser le mot de passe",
+      "panels.governance.user.operations.revokeApiKey" : "Révoquer toutes les clés API",
+      "panels.governance.user.operations.save" : "Enregistrer le membre",
+      "panels.governance.user.passwordReset" : "Mot de passe réinitialisé pour « {name} »",
+      "panels.governance.user.removed" : "Membre « {name} » retiré",
+      "panels.confirmation.deleteOrgGrantImpact" : "Supprime l'attribution organisationnelle sélectionnée.",
+      "panels.confirmation.deleteOrgPositionImpact" : "Supprime le poste sélectionné ainsi que {roleCount} rôle(s) et {scopeCount} affectation(s) de périmètre.",
+      "panels.confirmation.deleteOrgUnitImpact" : "Supprime l'unité organisationnelle sélectionnée et {descendantCount} sous-organisation(s), ainsi que les appartenances (y compris verrouillées) de {memberCount} membre(s), {positionCount} poste(s) et leurs affectations, {grantCount} attribution(s) d'organisation et {sharedScopeCount} référence(s) de périmètre partagé externe.",
+      "panels.confirmation.deletePermissionAttributeImpact" : "Cette action supprime l'attribut utilisateur dérivé sélectionné. Les règles de ligne qui le référencent n'obtiennent plus de valeur : une condition qui l'utilise est inconnue, comme NULL en SQL ; dans un ET toute la condition échoue, dans un OU seules les autres branches laissent passer des lignes. Les membres ne peuvent voir que moins de lignes, jamais plus. Les métriques et fonctions dont un paramètre y est lié refusent de s'exécuter. Recréer un attribut du même nom les rétablit.",
+      "panels.confirmation.deletePermissionPolicyImpact" : "Supprime la politique d'autorisation sélectionnée ainsi que ses règles de menus, d'API et de données.",
+      "panels.confirmation.deleteRoleImpact" : "Supprime le rôle sélectionné ainsi que ses liaisons aux politiques et aux membres.",
+      "panels.confirmation.issueUserApiKeyBatchImpact" : "Émettra une nouvelle clé API pour {issueCount} sur {targetCount} membre(s) et révoquera toutes les clés existantes de {overwriteCount} membre(s).",
+      "panels.confirmation.removeOrgMembershipImpact" : "Retire uniquement le membre de cette organisation et met fin à ses postes dans celle-ci ({positions}). Les appartenances et postes dans les autres organisations sont conservés.",
+      "panels.confirmation.removeOrgMembershipImpactNoPositions" : "Retire uniquement le membre de cette organisation (aucun poste occupé dans celle-ci). Les appartenances et postes dans les autres organisations sont conservés.",
+      "panels.confirmation.removeOrgMembershipPositionsSeparator" : ", ",
+      "panels.confirmation.removeUserImpact" : "Retire l'utilisateur sélectionné de ce domaine et supprime ses appartenances, affectations organisationnelles et attributions de rôles.",
+      "panels.confirmation.revokeUserApiKeyImpact" : "Révoque immédiatement toutes les clés API du membre. Les appels qui les utilisent cessent de fonctionner."
+    },
+    "de" : {
+      "panels.governance.error.addDomainMember" : "Der zuständige Dienst konnte das Konto nicht zur Domäne hinzufügen",
+      "panels.governance.error.addOrgUnitMember" : "Der zuständige Dienst konnte das Mitglied nicht zur Organisationseinheit hinzufügen",
+      "panels.governance.error.deleteOrgGrant" : "Der zuständige Dienst konnte die Organisationsberechtigung nicht löschen",
+      "panels.governance.error.deleteOrgPosition" : "Der zuständige Dienst konnte die Stelle nicht löschen",
+      "panels.governance.error.deleteRecord" : "Der zuständige Dienst konnte den Datensatz nicht löschen",
+      "panels.governance.error.draftIdPresent" : "Ein neues Objekt darf keine ID enthalten",
+      "panels.governance.error.inspectApiKeyBatch" : "Der zuständige Dienst konnte die Auswirkungen der Ausgabe mehrerer API-Schlüssel nicht prüfen",
+      "panels.governance.error.inspectOrgUnitDeletion" : "Der zuständige Dienst konnte die Auswirkungen des Löschens der Organisationseinheit nicht prüfen",
+      "panels.governance.error.inspectRemovalImpact" : "Die Auswirkungen konnten nicht ermittelt werden. Der Löschvorgang kann nicht fortgesetzt werden.",
+      "panels.governance.error.issueApiKeyBatch" : "Der zuständige Dienst konnte die API-Schlüssel nicht gesammelt ausstellen",
+      "panels.governance.error.listPendingGrants" : "Der zuständige Dienst konnte die ausstehenden Berechtigungen nicht auflisten",
+      "panels.governance.error.ownerRequestFailed" : "Die Anfrage an den zuständigen Dienst ist fehlgeschlagen: {path}",
+      "panels.governance.error.readPolicyImpact" : "Der zuständige Dienst konnte die Auswirkungen der Berechtigungsrichtlinie nicht lesen",
+      "panels.governance.error.readTarget" : "Der zuständige Dienst konnte das Ziel nicht lesen",
+      "panels.governance.error.removeOrgUnitMember" : "Der zuständige Dienst konnte das Mitglied nicht aus der Organisationseinheit entfernen",
+      "panels.governance.error.resetUserPassword" : "Der zuständige Dienst konnte das Benutzerpasswort nicht zurücksetzen",
+      "panels.governance.error.revokeUserApiKeys" : "Der zuständige Dienst konnte die API-Schlüssel des Mitglieds nicht widerrufen",
+      "panels.governance.error.saveOrgGrant" : "Der zuständige Dienst konnte die Organisationsberechtigung nicht speichern",
+      "panels.governance.error.saveRecord" : "Der zuständige Dienst konnte den Datensatz nicht speichern",
+      "panels.governance.error.targetIdMismatch" : "Die Werte verweisen auf ein anderes Objekt",
+      "panels.governance.error.updateOrgMembershipLock" : "Der zuständige Dienst konnte den Sperrstatus der Mitgliedschaft nicht aktualisieren",
+      "panels.governance.error.updateRoleAssignments" : "Der zuständige Dienst konnte die Rollenzuweisungen nicht aktualisieren",
+      "panels.governance.orgGrant.deleted" : "Berechtigung „{name}“ gelöscht",
+      "panels.governance.orgGrant.operations.delete" : "Berechtigung löschen",
+      "panels.governance.orgGrant.operations.save" : "Berechtigung speichern",
+      "panels.governance.orgMembership.operations.remove" : "Einheitsmitglied entfernen",
+      "panels.governance.orgMembership.operations.setLocked" : "Mitgliedschaftssperre aktualisieren",
+      "panels.governance.orgMembership.removed" : "Mitglied „{name}“ aus der Organisationseinheit entfernt",
+      "panels.governance.orgPosition.deleted" : "Position „{name}“ gelöscht",
+      "panels.governance.orgPosition.operations.delete" : "Position löschen",
+      "panels.governance.orgPosition.operations.save" : "Position speichern",
+      "panels.governance.orgUnit.deleted" : "Organisationseinheit „{name}“ gelöscht",
+      "panels.governance.orgUnit.operations.addMember" : "Einheitsmitglied hinzufügen",
+      "panels.governance.orgUnit.operations.delete" : "Organisationseinheit löschen",
+      "panels.governance.orgUnit.operations.save" : "Organisationseinheit speichern",
+      "panels.governance.permissionAttribute.deleted" : "Benutzerattribut „{name}“ gelöscht",
+      "panels.governance.permissionAttribute.operations.delete" : "Benutzerattribut löschen",
+      "panels.governance.permissionAttribute.operations.save" : "Benutzerattribut speichern",
+      "panels.governance.policy.deleted" : "Berechtigungsrichtlinie „{name}“ gelöscht",
+      "panels.governance.policy.error.acceptedObjectRequired" : "Jedes akzeptierte Objekt benötigt einen Typ, eine ID und ein Berechtigungsverb.",
+      "panels.governance.policy.error.actionOutsideDomain" : "Die Aktion muss in der Domäne der Richtlinie vorhanden sein.",
+      "panels.governance.policy.error.actionUnpublished" : "Die Aktion muss veröffentlicht sein.",
+      "panels.governance.policy.error.entryIdRequired" : "Jeder Eintrag benötigt eine ID.",
+      "panels.governance.policy.error.grantInputsRequired" : "Eintrags-IDs und akzeptierte Objekte sind erforderlich.",
+      "panels.governance.policy.error.grantedEntryOutsideDomain" : "Jeder gewährte Eintrag muss zur Domäne der Richtlinie gehören.",
+      "panels.governance.policy.error.inspectActionTargetInvalid" : "Jedes Aktionsziel benötigt die angeforderte Aktions-ID, den Klassennamen und die Objekt-ID.",
+      "panels.governance.policy.error.inspectObjectInvalid" : "Objekttyp, Objekt-ID und Berechtigungsverb sind erforderlich.",
+      "panels.governance.policy.error.inspectSubjectAndEntryRequired" : "Eine Subjekt-ID und eine Eintrags-ID sind erforderlich.",
+      "panels.governance.policy.error.inspectVerbInvalid" : "Ungültiges Zugriffsverb für das Objekt.",
+      "panels.governance.policy.error.pendingResolutionInvalid" : "Jede Entscheidung benötigt die ID der ausstehenden Berechtigung und ein Bestätigungskennzeichen.",
+      "panels.governance.policy.error.pendingResolutionRequired" : "Mindestens eine Entscheidung zu einer ausstehenden Berechtigung ist erforderlich.",
+      "panels.governance.policy.error.pendingScopeMismatch" : "Der ausgewählte Geltungsbereich weicht vom vorgeschlagenen Geltungsbereich ab.",
+      "panels.governance.policy.error.policyIdRequired" : "Eine Berechtigungsrichtlinien-ID ist erforderlich.",
+      "panels.governance.policy.error.removedEntryOutsideDomain" : "Jeder zu entfernende Eintrag muss zur Domäne der Richtlinie gehören.",
+      "panels.governance.policy.error.removedObjectRequired" : "Jedes zu entfernende Objekt benötigt einen Typ, eine ID und ein Berechtigungsverb.",
+      "panels.governance.policy.error.revokeEntryThroughList" : "Entfernen Sie Einträge über die Eintragsliste.",
+      "panels.governance.policy.error.revokeInputsRequired" : "Eintrags-IDs und zu entfernende Objekte sind erforderlich.",
+      "panels.governance.policy.operations.delete" : "Berechtigungsrichtlinie löschen",
+      "panels.governance.policy.operations.grantEntries" : "Zugriff auf Einstiege gewähren",
+      "panels.governance.policy.operations.inspectAccess" : "Zugriff prüfen",
+      "panels.governance.policy.operations.listPending" : "Ausstehende Berechtigungen auflisten",
+      "panels.governance.policy.operations.listPendingSummary" : "Ausstehende Berechtigungen je Richtlinie auflisten",
+      "panels.governance.policy.operations.previewEntryGrant" : "Einstiegsberechtigungen prüfen",
+      "panels.governance.policy.operations.previewEntryRevoke" : "Entfernen von Einstiegen vorschauen",
+      "panels.governance.policy.operations.resolvePending" : "Ausstehende Berechtigungen bearbeiten",
+      "panels.governance.policy.operations.revokeEntries" : "Einstiege und Objekte entziehen",
+      "panels.governance.policy.operations.save" : "Berechtigungsrichtlinie speichern",
+      "panels.governance.role.deleted" : "Rolle „{name}“ gelöscht",
+      "panels.governance.role.operations.addMembers" : "Mitglieder zur Rolle hinzufügen",
+      "panels.governance.role.operations.addPolicies" : "Richtlinien zur Rolle hinzufügen",
+      "panels.governance.role.operations.delete" : "Rolle löschen",
+      "panels.governance.role.operations.removeMembers" : "Mitglieder aus Rolle entfernen",
+      "panels.governance.role.operations.removePolicies" : "Richtlinien aus Rolle entfernen",
+      "panels.governance.role.operations.save" : "Rolle speichern",
+      "panels.governance.user.apiKeyRevoked" : "Alle API-Schlüssel von „{name}“ widerrufen",
+      "panels.governance.user.apiKeysIssued" : "{issuedCount} API-Schlüssel ausgestellt. {skippedCount} Mitglieder übersprungen.",
+      "panels.governance.user.newPassword.description" : "Verwenden Sie mindestens 8 Zeichen, darunter einen Großbuchstaben, einen Kleinbuchstaben und ein Sonderzeichen. Das Anmeldepasswort dieses Kontos ändert sich in allen Domänen.",
+      "panels.governance.user.newPassword.title" : "Neues Passwort",
+      "panels.governance.user.operations.accessContext" : "Zugriffsoptionen des Mitglieds lesen",
+      "panels.governance.user.operations.addMember" : "Bestehendes Konto hinzufügen",
+      "panels.governance.user.operations.grantAccess" : "Fehlenden Zugriff einer Richtlinie zuweisen",
+      "panels.governance.user.operations.inspectAccess" : "Zugriff des Mitglieds prüfen",
+      "panels.governance.user.operations.issueApiKeyBatch" : "API-Schlüssel erstellen und exportieren",
+      "panels.governance.user.operations.remove" : "Mitglied entfernen",
+      "panels.governance.user.operations.resetPassword" : "Passwort zurücksetzen",
+      "panels.governance.user.operations.revokeApiKey" : "Alle API-Schlüssel widerrufen",
+      "panels.governance.user.operations.save" : "Mitglied speichern",
+      "panels.governance.user.passwordReset" : "Passwort für „{name}“ zurückgesetzt",
+      "panels.governance.user.removed" : "Mitglied „{name}“ entfernt",
+      "panels.confirmation.deleteOrgGrantImpact" : "Löscht die ausgewählte Organisationsberechtigung.",
+      "panels.confirmation.deleteOrgPositionImpact" : "Löscht die ausgewählte Position samt {roleCount} Rolle(n) und {scopeCount} Bereichszuordnung(en).",
+      "panels.confirmation.deleteOrgUnitImpact" : "Löscht die ausgewählte Organisationseinheit samt {descendantCount} untergeordneter Organisation(en) sowie Mitgliedschaften (einschließlich gesperrter) für {memberCount} Mitglied(er), {positionCount} Position(en) samt Zuweisungen, {grantCount} Organisationsberechtigung(en) und {sharedScopeCount} externe(n) Freigabebereichsverweis(en).",
+      "panels.confirmation.deletePermissionAttributeImpact" : "Dies löscht das ausgewählte abgeleitete Benutzerattribut. Zeilenregeln, die darauf verweisen, erhalten keinen Wert mehr: Eine Bedingung, die es verwendet, gilt wie SQL-NULL als unbekannt; in einem UND schlägt die ganze Bedingung fehl, in einem ODER lassen nur die anderen Zweige noch Zeilen durch. Mitglieder sehen dadurch nur weniger Zeilen, nie mehr. Metriken und Funktionen, deren Parameter daran gebunden sind, verweigern die Ausführung. Ein neues Attribut mit demselben Namen stellt sie wieder her.",
+      "panels.confirmation.deletePermissionPolicyImpact" : "Löscht die ausgewählte Berechtigungsrichtlinie sowie ihre Menü-, API- und Datenberechtigungsregeln.",
+      "panels.confirmation.deleteRoleImpact" : "Löscht die ausgewählte Rolle und entfernt ihre Richtlinien- und Mitgliederzuordnungen.",
+      "panels.confirmation.issueUserApiKeyBatchImpact" : "Stellt {issueCount} von {targetCount} Mitglied(ern) je einen neuen API-Schlüssel aus und widerruft alle bestehenden Schlüssel von {overwriteCount} Mitglied(ern).",
+      "panels.confirmation.removeOrgMembershipImpact" : "Entfernt das Mitglied nur aus dieser Organisation und hebt seine Positionen darin ({positions}) auf. Zugehörigkeiten und Positionen in anderen Organisationen bleiben erhalten.",
+      "panels.confirmation.removeOrgMembershipImpactNoPositions" : "Entfernt das Mitglied nur aus dieser Organisation (keine Positionen in dieser Organisation). Zugehörigkeiten und Positionen in anderen Organisationen bleiben erhalten.",
+      "panels.confirmation.removeOrgMembershipPositionsSeparator" : ", ",
+      "panels.confirmation.removeUserImpact" : "Entfernt den ausgewählten Benutzer aus dieser Domäne und löscht Domänenmitgliedschaften, Organisationszuordnungen und Rollenzuweisungen.",
+      "panels.confirmation.revokeUserApiKeyImpact" : "Widerruft sofort alle API-Schlüssel des Mitglieds. Aufrufe mit diesen Schlüsseln funktionieren danach nicht mehr."
+    },
+    "it" : {
+      "panels.governance.error.addDomainMember" : "Il servizio responsabile non ha potuto aggiungere l’account al dominio",
+      "panels.governance.error.addOrgUnitMember" : "Il servizio responsabile non ha potuto aggiungere il membro all’unità organizzativa",
+      "panels.governance.error.deleteOrgGrant" : "Il servizio responsabile non ha potuto eliminare l’autorizzazione organizzativa",
+      "panels.governance.error.deleteOrgPosition" : "Il servizio responsabile non ha potuto eliminare la posizione organizzativa",
+      "panels.governance.error.deleteRecord" : "Il servizio responsabile non ha potuto eliminare il record",
+      "panels.governance.error.draftIdPresent" : "Un nuovo oggetto non può avere un ID",
+      "panels.governance.error.inspectApiKeyBatch" : "Il servizio responsabile non ha potuto verificare l’impatto dell’emissione in blocco delle chiavi API",
+      "panels.governance.error.inspectOrgUnitDeletion" : "Il servizio responsabile non ha potuto verificare l’impatto dell’eliminazione dell’unità organizzativa",
+      "panels.governance.error.inspectRemovalImpact" : "Impossibile determinare l’impatto. L’eliminazione non può proseguire.",
+      "panels.governance.error.issueApiKeyBatch" : "Il servizio responsabile non ha potuto emettere in blocco le chiavi API",
+      "panels.governance.error.listPendingGrants" : "Il servizio responsabile non ha potuto elencare le autorizzazioni in sospeso",
+      "panels.governance.error.ownerRequestFailed" : "Richiesta al servizio responsabile non riuscita: {path}",
+      "panels.governance.error.readPolicyImpact" : "Il servizio responsabile non ha potuto leggere l’impatto della politica di autorizzazione",
+      "panels.governance.error.readTarget" : "Il servizio responsabile non ha potuto leggere la destinazione",
+      "panels.governance.error.removeOrgUnitMember" : "Il servizio responsabile non ha potuto rimuovere il membro dall’unità organizzativa",
+      "panels.governance.error.resetUserPassword" : "Il servizio responsabile non ha potuto reimpostare la password dell’utente",
+      "panels.governance.error.revokeUserApiKeys" : "Il servizio responsabile non ha potuto revocare le chiavi API del membro",
+      "panels.governance.error.saveOrgGrant" : "Il servizio responsabile non ha potuto salvare l’autorizzazione organizzativa",
+      "panels.governance.error.saveRecord" : "Il servizio responsabile non ha potuto salvare il record",
+      "panels.governance.error.targetIdMismatch" : "I valori indicano un altro oggetto",
+      "panels.governance.error.updateOrgMembershipLock" : "Il servizio responsabile non ha potuto aggiornare lo stato di blocco dell’appartenenza",
+      "panels.governance.error.updateRoleAssignments" : "Il servizio responsabile non ha potuto aggiornare le assegnazioni del ruolo",
+      "panels.governance.orgGrant.deleted" : "Autorizzazione «{name}» eliminata",
+      "panels.governance.orgGrant.operations.delete" : "Elimina autorizzazione",
+      "panels.governance.orgGrant.operations.save" : "Salva autorizzazione",
+      "panels.governance.orgMembership.operations.remove" : "Rimuovi membro dell'unità",
+      "panels.governance.orgMembership.operations.setLocked" : "Aggiorna blocco appartenenza",
+      "panels.governance.orgMembership.removed" : "Membro «{name}» rimosso dall'unità organizzativa",
+      "panels.governance.orgPosition.deleted" : "Posizione «{name}» eliminata",
+      "panels.governance.orgPosition.operations.delete" : "Elimina posizione",
+      "panels.governance.orgPosition.operations.save" : "Salva posizione",
+      "panels.governance.orgUnit.deleted" : "Unità organizzativa «{name}» eliminata",
+      "panels.governance.orgUnit.operations.addMember" : "Aggiungi membro dell'unità",
+      "panels.governance.orgUnit.operations.delete" : "Elimina unità organizzativa",
+      "panels.governance.orgUnit.operations.save" : "Salva unità organizzativa",
+      "panels.governance.permissionAttribute.deleted" : "Attributo utente “{name}” eliminato",
+      "panels.governance.permissionAttribute.operations.delete" : "Elimina attributo utente",
+      "panels.governance.permissionAttribute.operations.save" : "Salva attributo utente",
+      "panels.governance.policy.deleted" : "Politica di autorizzazione «{name}» eliminata",
+      "panels.governance.policy.error.acceptedObjectRequired" : "Ogni oggetto accettato richiede un tipo, un ID e un verbo di autorizzazione.",
+      "panels.governance.policy.error.actionOutsideDomain" : "L’azione deve esistere nel dominio della politica.",
+      "panels.governance.policy.error.actionUnpublished" : "L’azione deve essere pubblicata.",
+      "panels.governance.policy.error.entryIdRequired" : "Ogni voce richiede un ID.",
+      "panels.governance.policy.error.grantInputsRequired" : "Sono richiesti gli ID delle voci e gli oggetti accettati.",
+      "panels.governance.policy.error.grantedEntryOutsideDomain" : "Ogni voce concessa deve appartenere al dominio della politica.",
+      "panels.governance.policy.error.inspectActionTargetInvalid" : "Ogni destinazione di azione richiede l’ID dell’azione richiesta, il nome della classe e l’ID dell’oggetto.",
+      "panels.governance.policy.error.inspectObjectInvalid" : "Sono richiesti il tipo, l’ID e il verbo di autorizzazione dell’oggetto.",
+      "panels.governance.policy.error.inspectSubjectAndEntryRequired" : "Sono richiesti l’ID del soggetto e l’ID della voce.",
+      "panels.governance.policy.error.inspectVerbInvalid" : "Il verbo di accesso all’oggetto non è valido.",
+      "panels.governance.policy.error.pendingResolutionInvalid" : "Ogni decisione richiede l’ID dell’autorizzazione in sospeso e un indicatore di conferma.",
+      "panels.governance.policy.error.pendingResolutionRequired" : "È richiesta almeno una decisione su un’autorizzazione in sospeso.",
+      "panels.governance.policy.error.pendingScopeMismatch" : "L’ambito selezionato è diverso da quello proposto.",
+      "panels.governance.policy.error.policyIdRequired" : "È richiesto l’ID della politica di autorizzazione.",
+      "panels.governance.policy.error.removedEntryOutsideDomain" : "Ogni voce da rimuovere deve appartenere al dominio della politica.",
+      "panels.governance.policy.error.removedObjectRequired" : "Ogni oggetto da rimuovere richiede un tipo, un ID e un verbo di autorizzazione.",
+      "panels.governance.policy.error.revokeEntryThroughList" : "Rimuovi le voci dall’elenco delle voci.",
+      "panels.governance.policy.error.revokeInputsRequired" : "Sono richiesti gli ID delle voci e gli oggetti da rimuovere.",
+      "panels.governance.policy.operations.delete" : "Elimina politica di autorizzazione",
+      "panels.governance.policy.operations.grantEntries" : "Concedi accesso agli ingressi",
+      "panels.governance.policy.operations.inspectAccess" : "Ispeziona accesso",
+      "panels.governance.policy.operations.listPending" : "Elenca autorizzazioni in sospeso",
+      "panels.governance.policy.operations.listPendingSummary" : "Elenca le autorizzazioni in attesa per policy",
+      "panels.governance.policy.operations.previewEntryGrant" : "Anteprima autorizzazioni di ingresso",
+      "panels.governance.policy.operations.previewEntryRevoke" : "Anteprima della rimozione degli accessi",
+      "panels.governance.policy.operations.resolvePending" : "Gestisci autorizzazioni in sospeso",
+      "panels.governance.policy.operations.revokeEntries" : "Rimuovi ingressi e oggetti",
+      "panels.governance.policy.operations.save" : "Salva politica di autorizzazione",
+      "panels.governance.role.deleted" : "Ruolo «{name}» eliminato",
+      "panels.governance.role.operations.addMembers" : "Aggiungi membri al ruolo",
+      "panels.governance.role.operations.addPolicies" : "Aggiungi politiche al ruolo",
+      "panels.governance.role.operations.delete" : "Elimina ruolo",
+      "panels.governance.role.operations.removeMembers" : "Rimuovi membri dal ruolo",
+      "panels.governance.role.operations.removePolicies" : "Rimuovi politiche dal ruolo",
+      "panels.governance.role.operations.save" : "Salva ruolo",
+      "panels.governance.user.apiKeyRevoked" : "Tutte le chiavi API di «{name}» sono state revocate",
+      "panels.governance.user.apiKeysIssued" : "Chiavi API emesse: {issuedCount}. Membri ignorati: {skippedCount}.",
+      "panels.governance.user.newPassword.description" : "Usa almeno 8 caratteri, tra cui una lettera maiuscola, una minuscola e un carattere speciale. La password di accesso di questo account cambia in tutti i domini.",
+      "panels.governance.user.newPassword.title" : "Nuova password",
+      "panels.governance.user.operations.accessContext" : "Leggi le opzioni di accesso del membro",
+      "panels.governance.user.operations.addMember" : "Aggiungi account esistente",
+      "panels.governance.user.operations.grantAccess" : "Concedi l'accesso mancante a una policy",
+      "panels.governance.user.operations.inspectAccess" : "Verifica l'accesso del membro",
+      "panels.governance.user.operations.issueApiKeyBatch" : "Genera ed esporta chiavi API",
+      "panels.governance.user.operations.remove" : "Rimuovi membro",
+      "panels.governance.user.operations.resetPassword" : "Reimposta password",
+      "panels.governance.user.operations.revokeApiKey" : "Revoca tutte le chiavi API",
+      "panels.governance.user.operations.save" : "Salva membro",
+      "panels.governance.user.passwordReset" : "Password reimpostata per «{name}»",
+      "panels.governance.user.removed" : "Membro «{name}» rimosso",
+      "panels.confirmation.deleteOrgGrantImpact" : "Elimina l'autorizzazione organizzativa selezionata.",
+      "panels.confirmation.deleteOrgPositionImpact" : "Elimina la posizione selezionata insieme a {roleCount} ruoli e {scopeCount} assegnazioni di ambito.",
+      "panels.confirmation.deleteOrgUnitImpact" : "Elimina l'unità organizzativa selezionata e {descendantCount} sotto-organizzazioni, rimuovendo inoltre le appartenenze (incluse quelle bloccate) di {memberCount} membri, {positionCount} posizioni con relative assegnazioni, {grantCount} concessioni organizzative e {sharedScopeCount} riferimenti esterni di ambito condiviso.",
+      "panels.confirmation.deletePermissionAttributeImpact" : "Questa azione elimina l'attributo utente derivato selezionato. Le regole di riga che lo richiamano non ne ottengono più il valore: una condizione che lo usa è sconosciuta, come NULL in SQL; in un AND l'intera condizione fallisce, in un OR solo gli altri rami lasciano passare righe. I membri possono vedere solo meno righe, mai di più. Metriche e funzioni con parametri legati a esso rifiutano l'esecuzione. Ricreare un attributo con lo stesso nome le ripristina.",
+      "panels.confirmation.deletePermissionPolicyImpact" : "Elimina la politica di autorizzazione selezionata e le relative regole di menu, API e dati.",
+      "panels.confirmation.deleteRoleImpact" : "Elimina il ruolo selezionato e rimuove i suoi collegamenti a politiche e membri.",
+      "panels.confirmation.issueUserApiKeyBatchImpact" : "Emetterà una nuova chiave API per {issueCount} su {targetCount} membri e revocherà tutte le chiavi esistenti di {overwriteCount} membri.",
+      "panels.confirmation.removeOrgMembershipImpact" : "Rimuove il membro solo da questa organizzazione e rilascia le sue posizioni al suo interno ({positions}). Le appartenenze e le posizioni nelle altre organizzazioni vengono mantenute.",
+      "panels.confirmation.removeOrgMembershipImpactNoPositions" : "Rimuove il membro solo da questa organizzazione (nessuna posizione ricoperta al suo interno). Le appartenenze e le posizioni nelle altre organizzazioni vengono mantenute.",
+      "panels.confirmation.removeOrgMembershipPositionsSeparator" : ", ",
+      "panels.confirmation.removeUserImpact" : "Rimuove l'utente selezionato da questo dominio ed elimina le sue appartenenze, collocazioni organizzative e assegnazioni di ruoli.",
+      "panels.confirmation.revokeUserApiKeyImpact" : "Revoca immediatamente tutte le chiavi API del membro. Le chiamate che le usano smettono di funzionare."
+    },
+    "ar" : {
+      "panels.governance.error.addDomainMember" : "تعذّر على المالك إضافة الحساب إلى النطاق",
+      "panels.governance.error.addOrgUnitMember" : "تعذّر على المالك إضافة العضو إلى الوحدة المؤسسية",
+      "panels.governance.error.deleteOrgGrant" : "تعذّر على المالك حذف تفويض المؤسسة",
+      "panels.governance.error.deleteOrgPosition" : "تعذّر على المالك حذف المنصب التنظيمي",
+      "panels.governance.error.deleteRecord" : "تعذّر على المالك حذف السجل",
+      "panels.governance.error.draftIdPresent" : "لا يمكن تحديد معرّف لكائن جديد",
+      "panels.governance.error.inspectApiKeyBatch" : "تعذّر على المالك فحص أثر الإصدار الجماعي لمفاتيح API",
+      "panels.governance.error.inspectOrgUnitDeletion" : "تعذّر على المالك فحص أثر حذف الوحدة المؤسسية",
+      "panels.governance.error.inspectRemovalImpact" : "تعذّرت معرفة أثر الحذف. لا يمكن متابعة الحذف.",
+      "panels.governance.error.issueApiKeyBatch" : "تعذّر على المالك إصدار مفاتيح API دفعة واحدة",
+      "panels.governance.error.listPendingGrants" : "تعذّر على المالك عرض المنح المعلّقة",
+      "panels.governance.error.ownerRequestFailed" : "فشل طلب المالك: {path}",
+      "panels.governance.error.readPolicyImpact" : "تعذّر على المالك قراءة أثر سياسة الصلاحيات",
+      "panels.governance.error.readTarget" : "تعذّر على المالك قراءة الهدف",
+      "panels.governance.error.removeOrgUnitMember" : "تعذّر على المالك إزالة العضو من الوحدة المؤسسية",
+      "panels.governance.error.resetUserPassword" : "تعذّر على المالك إعادة تعيين كلمة مرور المستخدم",
+      "panels.governance.error.revokeUserApiKeys" : "تعذّر على المالك إلغاء مفاتيح API للعضو",
+      "panels.governance.error.saveOrgGrant" : "تعذّر على المالك حفظ تفويض المؤسسة",
+      "panels.governance.error.saveRecord" : "تعذّر على المالك حفظ السجل",
+      "panels.governance.error.targetIdMismatch" : "تشير القيم إلى كائن آخر",
+      "panels.governance.error.updateOrgMembershipLock" : "تعذّر على المالك تحديث حالة قفل العضوية",
+      "panels.governance.error.updateRoleAssignments" : "تعذّر على المالك تحديث تعيينات الدور",
+      "panels.governance.orgGrant.deleted" : "تم حذف التفويض «{name}»",
+      "panels.governance.orgGrant.operations.delete" : "حذف التفويض",
+      "panels.governance.orgGrant.operations.save" : "حفظ التفويض",
+      "panels.governance.orgMembership.operations.remove" : "إزالة عضو الوحدة",
+      "panels.governance.orgMembership.operations.setLocked" : "تحديث قفل العضوية",
+      "panels.governance.orgMembership.removed" : "تمت إزالة العضو «{name}» من الوحدة التنظيمية",
+      "panels.governance.orgPosition.deleted" : "تم حذف المنصب «{name}»",
+      "panels.governance.orgPosition.operations.delete" : "حذف المنصب",
+      "panels.governance.orgPosition.operations.save" : "حفظ المنصب",
+      "panels.governance.orgUnit.deleted" : "تم حذف الوحدة التنظيمية «{name}»",
+      "panels.governance.orgUnit.operations.addMember" : "إضافة عضو للوحدة",
+      "panels.governance.orgUnit.operations.delete" : "حذف الوحدة التنظيمية",
+      "panels.governance.orgUnit.operations.save" : "حفظ الوحدة التنظيمية",
+      "panels.governance.permissionAttribute.deleted" : "تم حذف سمة المستخدم “{name}”",
+      "panels.governance.permissionAttribute.operations.delete" : "حذف سمة المستخدم",
+      "panels.governance.permissionAttribute.operations.save" : "حفظ سمة المستخدم",
+      "panels.governance.policy.deleted" : "تم حذف سياسة الصلاحيات «{name}»",
+      "panels.governance.policy.error.acceptedObjectRequired" : "يتطلب كل كائن مقبول نوعًا ومعرّفًا وفعل إذن.",
+      "panels.governance.policy.error.actionOutsideDomain" : "يجب أن يكون الإجراء موجودًا في نطاق سياسة الصلاحيات.",
+      "panels.governance.policy.error.actionUnpublished" : "يجب أن يكون الإجراء منشورًا.",
+      "panels.governance.policy.error.entryIdRequired" : "يتطلب كل مدخل معرّفًا.",
+      "panels.governance.policy.error.grantInputsRequired" : "معرّفات المداخل والكائنات المقبولة مطلوبة.",
+      "panels.governance.policy.error.grantedEntryOutsideDomain" : "يجب أن ينتمي كل مدخل ممنوح إلى نطاق سياسة الصلاحيات.",
+      "panels.governance.policy.error.inspectActionTargetInvalid" : "يتطلب كل هدف إجراء معرّف الإجراء المطلوب واسم الفئة ومعرّف الكائن.",
+      "panels.governance.policy.error.inspectObjectInvalid" : "يلزم نوع الكائن ومعرّفه وفعل الإذن.",
+      "panels.governance.policy.error.inspectSubjectAndEntryRequired" : "يلزم معرّف للكيان ومعرّف للمدخل.",
+      "panels.governance.policy.error.inspectVerbInvalid" : "فعل الوصول إلى الكائن غير صالح.",
+      "panels.governance.policy.error.pendingResolutionInvalid" : "يتطلب كل قرار معرّف المنح المعلّق وعلامة تأكيد.",
+      "panels.governance.policy.error.pendingResolutionRequired" : "يلزم قرار واحد على الأقل بشأن المنح المعلّقة.",
+      "panels.governance.policy.error.pendingScopeMismatch" : "النطاق المحدد يختلف عن النطاق المقترح.",
+      "panels.governance.policy.error.policyIdRequired" : "معرّف سياسة الصلاحيات مطلوب.",
+      "panels.governance.policy.error.removedEntryOutsideDomain" : "يجب أن ينتمي كل مدخل مراد إزالته إلى نطاق سياسة الصلاحيات.",
+      "panels.governance.policy.error.removedObjectRequired" : "يتطلب كل كائن مراد إزالته نوعًا ومعرّفًا وفعل إذن.",
+      "panels.governance.policy.error.revokeEntryThroughList" : "تُزال المداخل من خلال قائمة المداخل.",
+      "panels.governance.policy.error.revokeInputsRequired" : "معرّفات المداخل والكائنات المراد إزالتها مطلوبة.",
+      "panels.governance.policy.operations.delete" : "حذف سياسة الصلاحيات",
+      "panels.governance.policy.operations.grantEntries" : "منح صلاحية المداخل والكائنات",
+      "panels.governance.policy.operations.inspectAccess" : "فحص صلاحية الوصول",
+      "panels.governance.policy.operations.listPending" : "عرض الصلاحيات المعلقة",
+      "panels.governance.policy.operations.listPendingSummary" : "عرض التفويضات المعلّقة حسب السياسة",
+      "panels.governance.policy.operations.previewEntryGrant" : "معاينة صلاحيات المداخل",
+      "panels.governance.policy.operations.previewEntryRevoke" : "معاينة إزالة المداخل",
+      "panels.governance.policy.operations.resolvePending" : "معالجة الصلاحيات المعلقة",
+      "panels.governance.policy.operations.revokeEntries" : "إزالة صلاحيات المداخل والكائنات",
+      "panels.governance.policy.operations.save" : "حفظ سياسة الصلاحيات",
+      "panels.governance.role.deleted" : "تم حذف الدور «{name}»",
+      "panels.governance.role.operations.addMembers" : "إضافة أعضاء إلى الدور",
+      "panels.governance.role.operations.addPolicies" : "إضافة سياسات إلى الدور",
+      "panels.governance.role.operations.delete" : "حذف الدور",
+      "panels.governance.role.operations.removeMembers" : "إزالة أعضاء من الدور",
+      "panels.governance.role.operations.removePolicies" : "إزالة سياسات من الدور",
+      "panels.governance.role.operations.save" : "حفظ الدور",
+      "panels.governance.user.apiKeyRevoked" : "تم إلغاء جميع مفاتيح API لـ «{name}»",
+      "panels.governance.user.apiKeysIssued" : "تم إصدار {issuedCount} من مفاتيح API وتخطي {skippedCount} من الأعضاء.",
+      "panels.governance.user.newPassword.description" : "استخدم 8 أحرف على الأقل، تتضمن حرفًا كبيرًا وحرفًا صغيرًا ورمزًا خاصًا. يؤدي ذلك إلى تغيير كلمة مرور تسجيل دخول هذا الحساب في جميع النطاقات.",
+      "panels.governance.user.newPassword.title" : "كلمة المرور الجديدة",
+      "panels.governance.user.operations.accessContext" : "قراءة خيارات وصول العضو",
+      "panels.governance.user.operations.addMember" : "إضافة حساب حالي",
+      "panels.governance.user.operations.grantAccess" : "منح الوصول الناقص إلى سياسة",
+      "panels.governance.user.operations.inspectAccess" : "فحص وصول العضو",
+      "panels.governance.user.operations.issueApiKeyBatch" : "إنشاء مفاتيح API وتصديرها",
+      "panels.governance.user.operations.remove" : "إزالة العضو",
+      "panels.governance.user.operations.resetPassword" : "إعادة تعيين كلمة المرور",
+      "panels.governance.user.operations.revokeApiKey" : "إلغاء جميع مفاتيح API",
+      "panels.governance.user.operations.save" : "حفظ العضو",
+      "panels.governance.user.passwordReset" : "تمت إعادة تعيين كلمة المرور لـ «{name}»",
+      "panels.governance.user.removed" : "تمت إزالة العضو «{name}»",
+      "panels.confirmation.deleteOrgGrantImpact" : "يحذف التفويض التنظيمي المحدد.",
+      "panels.confirmation.deleteOrgPositionImpact" : "يحذف المنصب المحدد مع {roleCount} دور و {scopeCount} تعيين نطاق.",
+      "panels.confirmation.deleteOrgUnitImpact" : "يحذف الوحدة التنظيمية المحددة و{descendantCount} مؤسسة فرعية تابعة لها، ويزيل عضويات (بما في ذلك المقفلة) لعدد {memberCount} عضوًا، و{positionCount} منصبًا وتعييناته، و{grantCount} تفويضًا تنظيميًا، و{sharedScopeCount} مرجعًا خارجيًا لنطاق مشاركة.",
+      "panels.confirmation.deletePermissionAttributeImpact" : "يحذف هذا الإجراء سمة المستخدم المشتقة المحددة. لن تحصل قواعد الصفوف التي تشير إليها على قيمة لها: يُعامل الشرط الذي يستخدمها كقيمة مجهولة مثل NULL في SQL؛ فداخل AND يفشل الشرط كله، وداخل OR تسمح الفروع الأخرى فقط بمرور الصفوف. لن يرى الأعضاء إلا صفوفًا أقل، وليس أكثر أبدًا. وترفض المقاييس والدوال المرتبطة معلماتها بها التنفيذ. إعادة إنشاء سمة بالاسم نفسه تعيدها.",
+      "panels.confirmation.deletePermissionPolicyImpact" : "يحذف سياسة الصلاحيات المحددة وقواعد القوائم وواجهات API والبيانات الخاصة بها.",
+      "panels.confirmation.deleteRoleImpact" : "يحذف الدور المحدد ويزيل ارتباطاته بالسياسات والأعضاء.",
+      "panels.confirmation.issueUserApiKeyBatchImpact" : "سيتم إصدار مفتاح API جديد لكل من {issueCount} من أصل {targetCount} عضو، وإلغاء جميع المفاتيح الحالية لـ {overwriteCount} عضو.",
+      "panels.confirmation.removeOrgMembershipImpact" : "يزيل العضو من هذه المؤسسة فقط ويُلغي مناصبه فيها ({positions})، مع الإبقاء على عضوياته ومناصبه في المؤسسات الأخرى.",
+      "panels.confirmation.removeOrgMembershipImpactNoPositions" : "يزيل العضو من هذه المؤسسة فقط (لا يشغل مناصب فيها)، مع الإبقاء على عضوياته ومناصبه في المؤسسات الأخرى.",
+      "panels.confirmation.removeOrgMembershipPositionsSeparator" : ", ",
+      "panels.confirmation.removeUserImpact" : "يزيل المستخدم المحدد من هذا النطاق ويمسح عضويات النطاق والانتماءات التنظيمية وتعيينات الأدوار الخاصة به.",
+      "panels.confirmation.revokeUserApiKeyImpact" : "يلغي جميع مفاتيح API الخاصة بالعضو فوراً، وتتوقف الاستدعاءات التي تستخدمها عن العمل."
+    }
   }
 }
