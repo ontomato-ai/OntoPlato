@@ -146,6 +146,7 @@ async function entryDependencyItems(
   const dependencies = await readPanelDependencies(client, domainId, panelIds);
   const direct = new Map<string, ItemKey>();
   const entryObjects = new Map<string, Map<string, ItemKey>>();
+  const workflowIds = new Set<string>();
   const add = (item: ItemKey, owners: string[] = []) => {
     direct.set(itemKey(item), item);
     for (const entryId of owners) entryObjects.get(entryId)?.set(itemKey(item), item);
@@ -159,11 +160,16 @@ async function entryDependencyItems(
     add({ kind: "PANEL", id: panelId, verb: "USE" }, owners);
     for (const { objectType, objectKey, verb } of dependencies.get(panelId) ?? []) {
       if (objectType === "COMPONENT" && !isDomainComponentId(objectKey)) continue;
+      if (objectType === "WORKFLOW") {
+        workflowIds.add(objectKey);
+        continue;
+      }
+      if (verb === "VIEW" && objectType !== "AGENT") continue;
       add({ kind: objectType, id: objectKey, verb }, owners);
     }
   }
 
-  return { direct, entryObjects };
+  return { direct, entryObjects, workflowIds };
 }
 
 async function loadEntryContext(viewer: AssistantCredentials, domainId: string, policyId: string | undefined, entryIds: string[]) {
@@ -195,12 +201,11 @@ async function entryContext(domainId: string, roots: EntryRootsResult, entryIds:
     });
   }
 
-  const { direct, entryObjects } = await entryDependencyItems(domainId, entries, entryPanels);
+  const { direct, entryObjects, workflowIds } = await entryDependencyItems(domainId, entries, entryPanels);
 
-  const workflows = new Set([...direct.values()].filter(item => item.kind === "WORKFLOW").map(item => item.id));
   const steps = new Map<string, WorkflowStep[]>();
   for (const step of roots.workflowStepActions) {
-    if (!workflows.has(step.workflowId)) continue;
+    if (!workflowIds.has(step.workflowId)) continue;
     const key = itemKey({ kind: "ACTION", id: step.actionId, verb: "EXECUTE" });
     const previous = steps.get(key) ?? [];
     previous.push(step);
