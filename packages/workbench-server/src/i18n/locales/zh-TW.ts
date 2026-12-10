@@ -619,7 +619,7 @@ export const zhTW = {
   "panels.productCatalog.panel.unavailableReason": "不可用原因",
   "panels.productCatalog.panel.canDelete": "可刪除",
   "panels.productCatalog.panel.deleteImpact": "確定刪除面板「{name}」，並一併清理其中你有編輯權且未被其他面板使用的投影嗎？",
-  "panels.productCatalog.panel.deleteInUse": "面板「{name}」正被應用入口、其他面板或物件類型引用。移除全部引用前，刪除將被拒絕。",
+  "panels.productCatalog.panel.deleteInUse": "面板「{name}」正被應用入口、應用外框、其他面板或物件類型引用。移除全部引用前，刪除將被拒絕。",
   "panels.productCatalog.deleteHiddenReferences": "另有 {count} 處無檢視權的引用。",
   "panels.productCatalog.usedBy.entry": "應用「{application}」的入口 {path}",
   "panels.productCatalog.usedBy.frame": "應用「{application}」的外框",

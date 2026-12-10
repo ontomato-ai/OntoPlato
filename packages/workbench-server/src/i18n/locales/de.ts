@@ -619,7 +619,7 @@ export const de = {
   "panels.productCatalog.panel.unavailableReason": "Grund für Nichtverfügbarkeit",
   "panels.productCatalog.panel.canDelete": "Löschbar",
   "panels.productCatalog.panel.deleteImpact": "Panel „{name}“ und dessen Projektionen löschen, die Sie bearbeiten dürfen und die von keinem anderen Panel verwendet werden?",
-  "panels.productCatalog.panel.deleteInUse": "Panel „{name}“ wird von Anwendungseinträgen, Panels oder Objekttypen referenziert. Das Löschen wird abgelehnt, bis alle Verweise entfernt sind.",
+  "panels.productCatalog.panel.deleteInUse": "Panel „{name}“ wird von Anwendungseinträgen, Anwendungsrahmen, Panels oder Objekttypen referenziert. Das Löschen wird abgelehnt, bis alle Verweise entfernt sind.",
   "panels.productCatalog.deleteHiddenReferences": "Verborgene Verweise: {count}.",
   "panels.productCatalog.usedBy.entry": "dem Einstieg {path} der Anwendung „{application}“",
   "panels.productCatalog.usedBy.frame": "dem Rahmen der Anwendung „{application}“",

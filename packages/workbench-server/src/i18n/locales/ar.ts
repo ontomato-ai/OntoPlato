@@ -619,7 +619,7 @@ export const ar = {
   "panels.productCatalog.panel.unavailableReason": "سبب عدم التوفر",
   "panels.productCatalog.panel.canDelete": "قابل للحذف",
   "panels.productCatalog.panel.deleteImpact": "حذف اللوحة «{name}» وإسقاطاتها التي تملك صلاحية تعديلها ولا تستخدمها أي لوحة أخرى؟",
-  "panels.productCatalog.panel.deleteInUse": "اللوحة «{name}» مُشار إليها بواسطة مداخل تطبيق أو لوحات أو أنواع كائنات. سيُرفض الحذف حتى إزالة جميع المراجع.",
+  "panels.productCatalog.panel.deleteInUse": "اللوحة «{name}» مُشار إليها بواسطة مداخل تطبيق أو أطر تطبيق أو لوحات أو أنواع كائنات. سيُرفض الحذف حتى إزالة جميع المراجع.",
   "panels.productCatalog.deleteHiddenReferences": "مراجع مخفية: {count}.",
   "panels.productCatalog.usedBy.entry": "المدخل {path} في التطبيق “{application}”",
   "panels.productCatalog.usedBy.frame": "إطار التطبيق “{application}”",

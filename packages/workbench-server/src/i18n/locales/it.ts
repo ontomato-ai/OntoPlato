@@ -619,7 +619,7 @@ export const it = {
   "panels.productCatalog.panel.unavailableReason": "Motivo di non disponibilità",
   "panels.productCatalog.panel.canDelete": "Eliminabile",
   "panels.productCatalog.panel.deleteImpact": "Eliminare il pannello «{name}» e le relative proiezioni modificabili non usate da altri pannelli?",
-  "panels.productCatalog.panel.deleteInUse": "Il pannello «{name}» è referenziato da voci di applicazione, pannelli o tipi di oggetto. L’eliminazione verrà rifiutata finché tutti i riferimenti non saranno rimossi.",
+  "panels.productCatalog.panel.deleteInUse": "Il pannello «{name}» è referenziato da voci di applicazione, cornici di applicazione, pannelli o tipi di oggetto. L’eliminazione verrà rifiutata finché tutti i riferimenti non saranno rimossi.",
   "panels.productCatalog.deleteHiddenReferences": "Riferimenti nascosti: {count}.",
   "panels.productCatalog.usedBy.entry": "l’ingresso {path} dell’applicazione «{application}»",
   "panels.productCatalog.usedBy.frame": "la cornice dell’applicazione «{application}»",

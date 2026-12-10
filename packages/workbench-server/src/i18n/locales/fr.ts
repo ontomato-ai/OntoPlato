@@ -619,7 +619,7 @@ export const fr = {
   "panels.productCatalog.panel.unavailableReason": "Motif d’indisponibilité",
   "panels.productCatalog.panel.canDelete": "Supprimable",
   "panels.productCatalog.panel.deleteImpact": "Supprimer le panneau « {name} » ainsi que ses projections modifiables qui ne sont utilisées par aucun autre panneau ?",
-  "panels.productCatalog.panel.deleteInUse": "Le panneau « {name} » est référencé par des entrées d’application, des panneaux ou des types d’objet. La suppression sera refusée tant que toutes les références n’auront pas été retirées.",
+  "panels.productCatalog.panel.deleteInUse": "Le panneau « {name} » est référencé par des entrées d’application, des cadres d’application, des panneaux ou des types d’objet. La suppression sera refusée tant que toutes les références n’auront pas été retirées.",
   "panels.productCatalog.deleteHiddenReferences": "Références masquées : {count}.",
   "panels.productCatalog.usedBy.entry": "l’entrée {path} de l’application « {application} »",
   "panels.productCatalog.usedBy.frame": "le cadre de l’application « {application} »",

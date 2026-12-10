@@ -634,7 +634,7 @@ export const zhCN = {
   "panels.productCatalog.panel.unavailableReason": "不可用原因",
   "panels.productCatalog.panel.canDelete": "可删除",
   "panels.productCatalog.panel.deleteImpact": "确定删除面板“{name}”，并一并清理其中你有编辑权且未被其他面板使用的投影吗？",
-  "panels.productCatalog.panel.deleteInUse": "面板“{name}”正被应用入口、其他面板或对象类型引用。移除全部引用前，删除将被拒绝。",
+  "panels.productCatalog.panel.deleteInUse": "面板“{name}”正被应用入口、应用外框、其他面板或对象类型引用。移除全部引用前，删除将被拒绝。",
   "panels.productCatalog.deleteHiddenReferences": "另有 {count} 处无查看权的引用。",
   "panels.productCatalog.usedBy.entry": "应用“{application}”的入口 {path}",
   "panels.productCatalog.usedBy.frame": "应用“{application}”的外框",

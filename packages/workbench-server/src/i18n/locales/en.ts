@@ -432,7 +432,7 @@ export const en = {
   "panels.productCatalog.panel.unavailableReason": "Unavailable reason",
   "panels.productCatalog.panel.canDelete": "Can delete",
   "panels.productCatalog.panel.deleteImpact": "Delete panel “{name}” and its projections that you can edit and that no other panels use?",
-  "panels.productCatalog.panel.deleteInUse": "Panel “{name}” is referenced by application entries, panels, or object types. Deletion will be refused until all references are removed.",
+  "panels.productCatalog.panel.deleteInUse": "Panel “{name}” is referenced by application entries, application frames, panels, or object types. Deletion will be refused until all references are removed.",
   "panels.productCatalog.deleteHiddenReferences": "Hidden references: {count}.",
   "panels.productCatalog.usedBy.entry": "the entry {path} of application “{application}”",
   "panels.productCatalog.usedBy.frame": "the frame of application “{application}”",

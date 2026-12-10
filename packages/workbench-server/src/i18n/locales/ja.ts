@@ -619,7 +619,7 @@ export const ja = {
   "panels.productCatalog.panel.unavailableReason": "利用不可の理由",
   "panels.productCatalog.panel.canDelete": "削除可能",
   "panels.productCatalog.panel.deleteImpact": "パネル「{name}」と、編集権限があり他のパネルから使用されていないそのプロジェクションを削除しますか？",
-  "panels.productCatalog.panel.deleteInUse": "パネル「{name}」はアプリ入口、他のパネル、またはオブジェクト型から参照されています。すべての参照を削除するまで削除できません。",
+  "panels.productCatalog.panel.deleteInUse": "パネル「{name}」はアプリ入口、アプリケーションフレーム、他のパネル、またはオブジェクト型から参照されています。すべての参照を削除するまで削除できません。",
   "panels.productCatalog.deleteHiddenReferences": "非表示の参照: {count} 件。",
   "panels.productCatalog.usedBy.entry": "アプリケーション「{application}」のエントリ {path}",
   "panels.productCatalog.usedBy.frame": "アプリケーション「{application}」のフレーム",
