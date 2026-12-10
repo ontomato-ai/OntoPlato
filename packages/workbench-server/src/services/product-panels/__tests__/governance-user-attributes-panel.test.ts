@@ -2,13 +2,14 @@ import { readFileSync } from "node:fs";
 import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
+import { builtinPanelDir } from "@ontomato/builtin-panels";
 import { describe, expect, it, vi } from "vitest";
 import * as panelCheck from "@ontomato/contracts/panel-check";
 import { builtinApplicationSchema } from "@ontomato/contracts/platform-identity";
 import { DELETE_PERMISSION_ATTRIBUTE, PERMISSION_ATTRIBUTE } from "@ontomato/contracts/platform-object-types";
 
 const repoRoot = resolve(__dirname, "../../../../../..");
-const panelDir = resolve(repoRoot, "packages/platform-admin/resources/builtin-panels/governance-user-attributes");
+const panelDir = builtinPanelDir("governance-user-attributes");
 const resources = resolve(repoRoot, "packages/data-engine-core/src/main/resources");
 const REQUIRED_LOCALES = ["en", "zh-CN", "zh-TW", "ja", "ar", "fr", "de", "it"] as const;
 

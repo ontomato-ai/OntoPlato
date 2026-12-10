@@ -24,12 +24,12 @@ import { platformTypeTableEntrySchema } from "@ontomato/contracts/platform-type-
 import { components } from "../../../../../packages/apps-sdk/src/catalogue";
 import { useApplicationCatalog } from "../../../../../packages/platform-web/src/catalog";
 import PanelApplicationRoute from "../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue";
-import connectionsSource from "../../../../../packages/platform-admin/resources/builtin-panels/model-connections/panel.json";
-import connectionsHtml from "../../../../../packages/platform-admin/resources/builtin-panels/model-connections/panel.html?raw";
-import connectionsModule from "../../../../../packages/platform-admin/resources/builtin-panels/model-connections/panel.mjs?raw";
-import usageSource from "../../../../../packages/platform-admin/resources/builtin-panels/model-usage/panel.json";
-import usageHtml from "../../../../../packages/platform-admin/resources/builtin-panels/model-usage/panel.html?raw";
-import usageModule from "../../../../../packages/platform-admin/resources/builtin-panels/model-usage/panel.mjs?raw";
+import connectionsSource from "../../../../../packages/builtin-panels/settings/model-connections/panel.json";
+import connectionsHtml from "../../../../../packages/builtin-panels/settings/model-connections/panel.html?raw";
+import connectionsModule from "../../../../../packages/builtin-panels/settings/model-connections/panel.mjs?raw";
+import usageSource from "../../../../../packages/builtin-panels/settings/model-usage/panel.json";
+import usageHtml from "../../../../../packages/builtin-panels/settings/model-usage/panel.html?raw";
+import usageModule from "../../../../../packages/builtin-panels/settings/model-usage/panel.mjs?raw";
 import {
   humanIntents,
   installPlatform,

@@ -11,9 +11,9 @@ This glossary is the canonical Chinese ↔ English terminology reference for `do
    - `packages/workbench-server/src/services/applications/builtins.ts` & `packages/workbench-server/src/i18n/locales/en.ts`
    - `packages/workbench-ui/src/locales/base/en.ts` & `overrides/en.ts`
    - `packages/platform-admin/src/locales/en.ts` & `shared/en.ts`
-   - `packages/ontology-manager/src/locales/en.ts` & `packages/ontology-manager/resources/builtin-panels/*/panel.json`
+   - `packages/ontology-manager/src/locales/en.ts`
    - `packages/platform-schedules/src/locales/en.ts` & `resources/schedule-run-lang/en.json`
-   - `packages/platform-shell/resources/builtin-panels/*/panel.json`
+   - `packages/builtin-panels/*/*/panel.json`
 3. **Terms without a UI label**: When a concept has no direct English UI string, mark its source as `Docs convention` below and reuse that wording consistently across all English docs.
 
 ## 1. Navigation and Built-in Applications
@@ -118,7 +118,7 @@ Source: `packages/data-engine-core/src/main/resources/applications/ontology.json
 | 绑定 / 预设参数组 | Binding / Preset parameter set | `conf-defaults/lang/en.json` (`PanelForm.bindings`: `Bindings`) | Pre-configured parameter values attached to a `MetricView` (`metric_view_binding`). |
 | 入口 | Entry | `workbench-server` (`builtins.ts`: `Application entry`) | Route, menu visibility, and access binding of a panel inside an application. |
 | 对象详情 | Object detail | `applications/browser.json` (`browser-object-detail`) | Full-page or drawer view of a single ontology object. |
-| 配置呈现 | Configure presentation | `ontology-manager` (`builtin-panels/object-detail/panel.json`, `data-browser/panel.json`, `ontology-objects/panel.json`) | Button opening the custom detail panel binding dialog. |
+| 配置呈现 | Configure presentation | `builtin-panels` (`ontology/object-detail/panel.json`, `ontology/data-browser/panel.json`, `ontology/ontology-objects/panel.json`) | Button opening the custom detail panel binding dialog. |
 | 可配置对象视图 | Configurable object views | Docs convention | Feature area for binding custom panels to object detail pages. |
 | 加入仪表盘 | Add to dashboard | `workbench-ui` (`base/en.ts`: `addToDashboard`) | Action on a chart or data card in conversation. |
 | 创建仪表盘 | Create Dashboard | `workbench-ui` (`base/en.ts`: `createDashboard`) | Action below an answer to plan a multi-card dashboard. |
@@ -126,7 +126,7 @@ Source: `packages/data-engine-core/src/main/resources/applications/ontology.json
 | 吊销全部 API 密钥 | Revoke all API keys | `data-engine-core` (`governance_panel.properties`: `panels.governance.user.operations.revokeApiKey`) | Member detail **More → Revoke all API keys**; revokes every key the member holds in the current domain. |
 | API Key（账号菜单） | API keys | `platform-admin` (`shared/en.ts`: `apiKeys.title`) | Account menu at the bottom-left avatar; members create and delete their own keys here. |
 | 新建 API Key | New API key | `platform-admin` (`shared/en.ts`: `apiKeys.new`) | Button in the account menu's API keys dialog. |
-| 批量生成并导出 API Key | Batch generate & export API keys | `platform-admin` (`builtin-panels/governance-members/panel.json`: `action.batchApiKey`) | Members page batch action for domain administrators. |
+| 批量生成并导出 API Key | Batch generate & export API keys | `builtin-panels` (`governance/governance-members/panel.json`: `action.batchApiKey`) | Members page batch action for domain administrators. |
 | 移出本域 | Remove from domain | `platform-admin` (`en.ts`: `domainAccess.removeMember`) | Revokes domain membership without deleting the global account. |
 | 新建域 | Create Domain | `platform-admin` (`en.ts`: `superAdmin.createDomain`) | Button in **Super Admin Console → Domains**. |
 | 域管理员账号 / 域管理员密码 | Domain Admin Account / Domain Admin Password | `platform-admin` (`en.ts`: `superAdmin.adminLoginCode`, `adminPassword`) | Form fields in the Create Domain dialog. |
@@ -148,7 +148,7 @@ Source: `packages/data-engine-core/src/main/resources/applications/ontology.json
 | 中文 | English | Source | Meaning |
 | --- | --- | --- | --- |
 | 本体增强知识库 | Ontology-enhanced knowledge base | `packages/data-engine-core/src/main/resources/applications/episteme.json` | Knowledge application |
-| 相关知识 | Related knowledge | `packages/ontology-manager/resources/builtin-panels/object-detail/panel.json` | Object knowledge projection |
+| 相关知识 | Related knowledge | `packages/builtin-panels/ontology/object-detail/panel.json` | Object knowledge projection |
 | 文档库 | Documents | `apps/workbench/web/src/episteme/text.ts` | Episteme workspace |
 | 知识检索 | Knowledge search | `apps/workbench/web/src/episteme/text.ts` | Episteme workspace |
 | 术语表 | Terms | `apps/workbench/web/src/episteme/text.ts` | Episteme workspace |

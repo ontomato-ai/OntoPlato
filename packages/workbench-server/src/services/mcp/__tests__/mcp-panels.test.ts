@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
+import { builtinPanelDir } from "@ontomato/builtin-panels";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { MCP_HEADER_MASK, type McpServiceView } from "@ontomato/contracts/agent-runtime-mcp";
@@ -365,7 +366,7 @@ describe("built-in MCP panels validation", () => {
     const expectedLocales = ["ar", "de", "en", "fr", "it", "ja", "zh-CN", "zh-TW"];
 
     for (const dirName of ["published-mcp", "external-mcp"]) {
-      const dir = resolve(repoRoot, "packages/platform-admin/resources/builtin-panels", dirName);
+      const dir = builtinPanelDir(dirName);
       await checkBuiltinPanelSource(dir, { ...panelCheck, draftReadOperationIds });
       const mod = readFileSync(resolve(dir, "panel.mjs"), "utf8");
       expect(mod).not.toContain("usePanelData");

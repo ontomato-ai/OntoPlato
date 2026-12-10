@@ -10,9 +10,9 @@ import { panelModuleFor, type DirectPanelMount } from "@ontomato/apps-sdk/direct
 import { codedPanelTarget } from "../../../../../../packages/platform-shell/src/panel-host";
 import { components as sdkComponents } from "../../../../../../packages/apps-sdk/src/catalogue";
 import { runPanelModule, useTemplateCompiler } from "../../../../../../packages/platform-web/src/panel-module";
-import panelSource from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-user-attributes/panel.json";
-import panelHtml from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-user-attributes/panel.html?raw";
-import panelModule from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-user-attributes/panel.mjs?raw";
+import panelSource from "../../../../../../packages/builtin-panels/governance/governance-user-attributes/panel.json";
+import panelHtml from "../../../../../../packages/builtin-panels/governance/governance-user-attributes/panel.html?raw";
+import panelModule from "../../../../../../packages/builtin-panels/governance/governance-user-attributes/panel.mjs?raw";
 
 /* 权限管理「用户属性」面板（builtin-product-governance-user-attributes）组件级交互回归测试。 */
 

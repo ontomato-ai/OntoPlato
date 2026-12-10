@@ -17,9 +17,10 @@ import { runtimeRoot } from "@ontomato/workbench-server/content/layout";
 import { writeBundledAppSdkFixture } from "../../../../packages/workbench-server/src/__tests__/fixtures/bundled-app-sdk";
 
 vi.mock("@ontomato/workbench-server/infrastructure/postgres", async () => {
-  const [{ readFileSync }, { expandPanelAuthoringMember }, { panelAuthoringManifestSchema }, { appsSdkComponentCatalogEntrySchema },
+  const [{ readFileSync }, { builtinPanelFile }, { expandPanelAuthoringMember }, { panelAuthoringManifestSchema }, { appsSdkComponentCatalogEntrySchema },
     { SERVICE_LOG, platformObjectTypes }, { platformTypeTableEntrySchema }, { components }] = await Promise.all([
     import("node:fs"),
+    import("@ontomato/builtin-panels"),
     import("@ontomato/contracts/panel-authoring-expansion"),
     import("@ontomato/contracts/panel-authoring"),
     import("@ontomato/contracts/apps-sdk"),
@@ -27,7 +28,7 @@ vi.mock("@ontomato/workbench-server/infrastructure/postgres", async () => {
     import("@ontomato/contracts/platform-type-table"),
     import("../../../../packages/apps-sdk/src/catalogue"),
   ]);
-  const resource = (name: string) => new URL(`../../../../packages/platform-admin/resources/builtin-panels/ops-live-logs/${name}`, import.meta.url);
+  const resource = (name: string) => builtinPanelFile("ops-live-logs", name);
   const registration = JSON.parse(readFileSync(resource("registration.json"), "utf8")) as {
     panels: [{ input: { name: string; description: string } }];
   };
