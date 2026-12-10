@@ -165,7 +165,7 @@ public class DomainSvcImpl {
 
                 // Initialize default object grants before preset agents so administrator preset grants reuse the admin object policy.
                 entryPolicies.initializeDomain(id, userRoleId, adminRoleId);
-                presetPolicies.initialize(id, List.of(OntologyAgentStore.RETRIEVER), false);
+                presetPolicies.initialize(id, List.of(OntologyAgentStore.RETRIEVER));
                 return id;
             });
         }

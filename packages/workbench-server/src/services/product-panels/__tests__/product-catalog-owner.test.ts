@@ -1,28 +1,20 @@
 import { METRIC_CHART_COMPONENT } from "@ontomato/contracts/product-panels";
 import { PRODUCT_PANEL, PRODUCT_PROJECTION } from "@ontomato/contracts/platform-object-types";
 import { beforeEach, expect, it, vi } from "vitest";
-import { BackendResponseError } from "../../../utils/backend-client";
 import { HttpError } from "../../../utils/errors";
-import { panelServerOperation, type PanelOperationHost } from "../server-operations";
+import { panelServerOperation, registeredPanelOperation, type PanelOperationHost } from "../server-operations";
 
 const mocks = vi.hoisted(() => ({
   requireProduct: vi.fn(),
-  load: vi.fn(), post: vi.fn(), savePanel: vi.fn(), saveProjection: vi.fn(), copy: vi.fn(), delete: vi.fn(),
-}));
-vi.mock("../../../config/environment", async original => {
-  const { environment } = await original<typeof import("../../../config/environment")>();
-  return { environment: { ...environment, agentRuntime: () => ({ ...environment.agentRuntime(), queryServiceToken: "fixture" }) } };
-});
-vi.mock("../../../utils/backend-client", async original => ({
-  ...await original<typeof import("../../../utils/backend-client")>(), backendPost: mocks.post,
+  savePanel: vi.fn(), saveProjection: vi.fn(), delete: vi.fn(),
 }));
 vi.mock("../current", async original => ({
   ...await original<typeof import("../current")>(),
   requireCurrentProduct: mocks.requireProduct,
-  loadCurrentProduct: mocks.load, saveCurrentPanel: mocks.savePanel, saveCurrentProjection: mocks.saveProjection,
+  saveCurrentPanel: mocks.savePanel, saveCurrentProjection: mocks.saveProjection,
 }));
 vi.mock("../catalog", async original => ({
-  ...await original<typeof import("../catalog")>(), copyCurrentProduct: mocks.copy, deleteCurrentProduct: mocks.delete,
+  ...await original<typeof import("../catalog")>(), deleteCurrentProduct: mocks.delete,
 }));
 
 const initiator = { owner: { domainId: "domain", userId: "reader" }, credentials: { token: "reader-token", locale: "en" } };
@@ -30,10 +22,10 @@ const executionUser = { owner: { domainId: "domain", userId: "writer" }, credent
 const unexpected = async () => { throw new Error("Unexpected operation transport"); };
 const common = { name: "Orders", description: "", visibility: "private" };
 const definitions = [
-  { type: PRODUCT_PANEL, collection: "productPanels", kind: "PANEL", values: {
+  { type: PRODUCT_PANEL, collection: "productPanels", values: {
     ...common, content: { html: "<main></main>" }, manifest: { state: {}, members: {} },
   } },
-  { type: PRODUCT_PROJECTION, collection: "productProjections", kind: "PROJECTION", values: {
+  { type: PRODUCT_PROJECTION, collection: "productProjections", values: {
     ...common, componentId: "@ontomato/sdk:ObjectList", inputs: {}, outputs: {}, config: {}, data: {},
   } },
 ] as const;
@@ -42,55 +34,14 @@ function host(executor: typeof initiator = initiator): PanelOperationHost {
   return { initiator, executor, request: unexpected, requestWorkbench: unexpected };
 }
 
-function storedProduct(domainId: string | null = "domain") {
-  return { id: "orders", domainId, ownerId: "author", revision: 7, definition: common };
-}
-
 beforeEach(() => {
   vi.resetAllMocks();
-  mocks.load.mockResolvedValue(storedProduct());
-  mocks.post.mockResolvedValue({ text: "" });
-  mocks.copy.mockResolvedValue({ id: "orders-copy" });
-  mocks.delete.mockImplementation(async (_owner, _credentials, kind) => kind === "panel"
-    ? { success: true, deletedProjectionIds: ["dependent"], retainedProjectionIdsWithoutEdit: ["retained"] }
-    : { success: true });
 });
 
-it.each(definitions)("uses catalogue owner facts and the executing actor for $collection policy changes", async ({ type, collection, kind }) => {
-  const target = { kind: "object", objectType: type, primaryKey: "orders" } as const;
-  for (const [name, endpoint, input, mutation] of [
-    ["grant", "product-grant", { policyId: " policy-1 ", verb: "EDIT" }, { policyId: "policy-1", verb: "EDIT", remove: false }],
-    ["revoke", "product-grant", { policyId: "policy-1", verb: "USE" }, { policyId: "policy-1", verb: "USE", remove: true }],
-    ["share", "product-domain-use", { shared: false }, { shared: false }],
-  ] as const) {
-    const operation = panelServerOperation(`${collection}.${name}`);
-    if (operation.effect !== "write" || operation.kind !== "action" || !operation.targetInput) throw new Error("Expected a targeted action");
-    const outcome = await operation.execute(host(executionUser), target, operation.inputSchema.parse(input), "intent");
-    expect(mocks.post).toHaveBeenLastCalledWith(
-      `object-authorization-${endpoint}`, expect.stringContaining(`/authorization/objects/${endpoint}`),
-      { target: { domainId: "domain", kind, id: "orders" }, ownerFacts: { ownerId: "author", state: "PUBLISHED" }, ...mutation },
-      expect.objectContaining({ headers: expect.objectContaining({ tk: "writer-token" }) }),
-    );
-    expect(outcome).toMatchObject({ kind: "success", affected: { objects: [{ objectType: type, primaryKey: "orders" }], objectTypes: [type] } });
+it.each(definitions)("leaves retired $collection permission writes out of the registry", ({ collection }) => {
+  for (const action of ["grant", "revoke", "share"]) {
+    expect(registeredPanelOperation(`${collection}.${action}`)).toBeUndefined();
   }
-});
-
-it("returns a policy refusal with the owner's field path relative to the form", async () => {
-  const operation = panelServerOperation("productPanels.grant");
-  if (operation.effect !== "write" || operation.kind !== "action" || !operation.targetInput) throw new Error("Expected a targeted action");
-  const target = { kind: "object", objectType: PRODUCT_PANEL, primaryKey: "orders" } as const;
-  const field = { field: "/values/policyId", code: "required", message: "Choose a policy" };
-  mocks.post.mockRejectedValueOnce(new BackendResponseError(403, JSON.stringify({
-    code: "OBJECT_FORBIDDEN", message: "The grant was refused", errors: [field],
-  })));
-  const input = { policyId: "policy-1", verb: "EDIT" };
-  expect(await operation.execute(host(), target, input, "intent")).toMatchObject({
-    kind: "refusal", code: "OBJECT_FORBIDDEN", errors: [{ ...field, field: "/policyId" }],
-  });
-
-  mocks.load.mockResolvedValueOnce(storedProduct(null));
-  expect(await operation.execute(host(), target, input, "intent")).toMatchObject({ kind: "refusal", code: "OBJECT_FORBIDDEN" });
-  expect(mocks.post).toHaveBeenCalledTimes(1);
 });
 
 it("returns the owner's conflict for revisioned deletes and exposes unexpected write failures", async () => {

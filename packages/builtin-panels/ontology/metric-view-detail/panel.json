@@ -193,6 +193,22 @@
         "name": "删除指标",
         "description": "删除选中的指标，确认中说明会连带删掉它的绑定。",
         "id": "builtin-product-de1377ff-5e28-476a-a2fb-3bdaf9a9bbd1"
+      },
+      "permissions": {
+        "component": "ObjectPermissions",
+        "target": "selected",
+        "data": {
+          "detail": "objectPermissions"
+        },
+        "operations": {
+          "change": {
+            "operation": "permissionPolicies.changeObjectPermission",
+            "type": "platform:PermissionPolicy"
+          }
+        },
+        "name": "指标视图权限",
+        "description": "集中查看与管理选中指标视图的本域全员状态与关联对象策略。",
+        "id": "builtin-product-fc0ce6d3-e9da-4ba1-83fd-be14ce019068"
       }
     }
   },
@@ -222,6 +238,7 @@
         "metricViews.testNoParameters": "This function declares no parameters.",
         "metricViews.tabDefinition": "Definition",
         "metricViews.tabCode": "Code explanation",
+        "metricViews.tabPermissions": "Permissions",
         "metricViews.explainDraft": "Explain draft",
         "metricViews.draftExplainHint": "Run draft explanation to attach a verified code explanation before saving.",
         "metricViews.draftExplainReady": "Draft explanation is ready and will be submitted with Save.",
@@ -269,6 +286,7 @@
         "metricViews.testNoParameters": "当前函数未声明参数。",
         "metricViews.tabDefinition": "定义",
         "metricViews.tabCode": "代码解释",
+        "metricViews.tabPermissions": "权限",
         "metricViews.explainDraft": "解释当前草稿",
         "metricViews.draftExplainHint": "保存前可先点击「解释当前草稿」生成并附带最新的代码解释凭证。",
         "metricViews.draftExplainReady": "当前草稿已完成解释，点击「保存」时将自动附带解释凭证。",
@@ -316,6 +334,7 @@
         "metricViews.testNoParameters": "目前函式未宣告參數。",
         "metricViews.tabDefinition": "定義",
         "metricViews.tabCode": "程式碼解釋",
+        "metricViews.tabPermissions": "權限",
         "metricViews.explainDraft": "解釋目前草稿",
         "metricViews.draftExplainHint": "儲存前可先點擊「解釋目前草稿」以產生並附帶最新的程式碼解釋憑證。",
         "metricViews.draftExplainReady": "目前草稿已完成解釋，點擊「儲存」時將自動附帶解釋憑證。",
@@ -363,6 +382,7 @@
         "metricViews.testNoParameters": "この関数にはパラメータが宣言されていません。",
         "metricViews.tabDefinition": "定義",
         "metricViews.tabCode": "コード解説",
+        "metricViews.tabPermissions": "権限",
         "metricViews.explainDraft": "下書きを解説",
         "metricViews.draftExplainHint": "保存前に「下書きを解説」を実行して、検証済みのコード解説を添付できます。",
         "metricViews.draftExplainReady": "下書きの解説が完了しました。保存時に自動で添付されます。",
@@ -410,6 +430,7 @@
         "metricViews.testNoParameters": "لا تعلن هذه الدالة عن أي معاملات.",
         "metricViews.tabDefinition": "التعريف",
         "metricViews.tabCode": "شرح الشيفرة",
+        "metricViews.tabPermissions": "الصلاحيات",
         "metricViews.explainDraft": "شرح المسودة",
         "metricViews.draftExplainHint": "شغّل شرح المسودة لإرفاق شرح موثّق للشيفرة قبل الحفظ.",
         "metricViews.draftExplainReady": "شرح المسودة جاهز وسيُرسل تلقائيًا عند الحفظ.",
@@ -457,6 +478,7 @@
         "metricViews.testNoParameters": "Cette fonction ne déclare aucun paramètre.",
         "metricViews.tabDefinition": "Définition",
         "metricViews.tabCode": "Explication du code",
+        "metricViews.tabPermissions": "Autorisations",
         "metricViews.explainDraft": "Expliquer le brouillon",
         "metricViews.draftExplainHint": "Exécutez l'explication du brouillon pour joindre une explication vérifiée du code avant d'enregistrer.",
         "metricViews.draftExplainReady": "L'explication du brouillon est prête et sera soumise lors de l'enregistrement.",
@@ -504,6 +526,7 @@
         "metricViews.testNoParameters": "Diese Funktion deklariert keine Parameter.",
         "metricViews.tabDefinition": "Definition",
         "metricViews.tabCode": "Code-Erklärung",
+        "metricViews.tabPermissions": "Berechtigungen",
         "metricViews.explainDraft": "Entwurf erklären",
         "metricViews.draftExplainHint": "Führen Sie die Entwurfserklärung aus, um vor dem Speichern eine geprüfte Code-Erklärung anzuhängen.",
         "metricViews.draftExplainReady": "Die Entwurfserklärung ist bereit und wird beim Speichern übermittelt.",
@@ -551,6 +574,7 @@
         "metricViews.testNoParameters": "Questa funzione non dichiara alcun parametro.",
         "metricViews.tabDefinition": "Definizione",
         "metricViews.tabCode": "Spiegazione codice",
+        "metricViews.tabPermissions": "Autorizzazioni",
         "metricViews.explainDraft": "Spiega bozza",
         "metricViews.draftExplainHint": "Esegui la spiegazione della bozza per allegare una spiegazione verificata del codice prima di salvare.",
         "metricViews.draftExplainReady": "La spiegazione della bozza è pronta e verrà inviata al salvataggio.",

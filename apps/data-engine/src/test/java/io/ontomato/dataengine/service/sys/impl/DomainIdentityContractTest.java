@@ -305,7 +305,7 @@ public class DomainIdentityContractTest {
         assertEquals(1, adminRoles.size());
         var initOrder = org.mockito.Mockito.inOrder(f.entryPolicies, f.presetRoles);
         initOrder.verify(f.entryPolicies).initializeDomain(created.getId(), userRoles.getFirst().getId(), adminRoles.getFirst().getId());
-        initOrder.verify(f.presetRoles).initialize(created.getId(), List.of(retriever.id()), false);
+        initOrder.verify(f.presetRoles).initialize(created.getId(), List.of(retriever.id()));
         org.mockito.Mockito.verify(f.agentPresets).initialize(created.getId());
         org.mockito.Mockito.verify(f.praxisProvisioner)
                 .provisionAsync(created.getId());

@@ -1,9 +1,7 @@
 import { z } from "zod";
 import { runtimeJsonObjectSchema } from "@ontomato/contracts/agent-runtime-values";
-import { changeProductObjectGrantSchema } from "@ontomato/contracts/object-policy-access";
 import { panelFormSaveInputSchema, type PanelFormSaveInput } from "@ontomato/contracts/panel-projection";
 import { APPLICATION, APPLICATION_PANEL_USE, OBJECT_TYPE, PRODUCT_PANEL, PRODUCT_PROJECTION } from "@ontomato/contracts/platform-object-types";
-import { changeProductDomainGrantRequestSchema, productGrantChangeResponseSchema } from "@ontomato/contracts/product-governance";
 import {
   METRIC_CHART_COMPONENT, copyProductCurrentRequestSchema, deleteProductCurrentQuerySchema, deleteProductCurrentResponseSchema,
   deleteProductPanelQuerySchema, deleteProductPanelResponseSchema, productCurrentIdParamsSchema,
@@ -12,7 +10,7 @@ import {
 import { cachedZodToRuntimeJsonSchema } from "../../utils/zod-json-schema";
 import { applicationOperationText } from "./application-operation-text";
 import {
-  changeCurrentProductDomainGrant, changeCurrentProductGrant, copyCurrentProduct, currentProductUsedBy, deleteCurrentProduct,
+  copyCurrentProduct, currentProductUsedBy, deleteCurrentProduct,
   readCataloguePanel, readCataloguePanelInRanges,
 } from "./catalog";
 import { productCatalogOperationText } from "./catalog-operation-locales";
@@ -29,8 +27,6 @@ const savedId = productCurrentIdParamsSchema;
 const { revision: updateRevision } = deleteProductCurrentQuerySchema.shape;
 const chartMetadata = registerProductProjectionRequestSchema.options[1].omit({ revision: true }).strip();
 const panelCopyInputSchema = copyProductCurrentRequestSchema.extend({ template: z.boolean().optional() }).strict();
-const grantInput = changeProductObjectGrantSchema.omit({ remove: true });
-const noData = z.object({}).strict();
 const schema = (source: z.ZodTypeAny) => cachedZodToRuntimeJsonSchema(source, { effectStrategy: "input" });
 
 type ProductKind = "panel" | "projection";
@@ -159,7 +155,7 @@ function declareProductOperations(product: (typeof products)[number]) {
     id, input, write, operation,
   });
   function action<Input extends Record<string, unknown>>(
-    name: "copy" | "delete" | "grant" | "revoke" | "share",
+    name: "copy" | "delete",
     input: z.ZodType<Input, z.ZodTypeDef, unknown>, result: z.ZodTypeAny,
     run: (actor: PanelOperationHost["executor"], primaryKey: string, input: Input) => ReturnType<WriteCall>,
     extra: Pick<DeclaredOperation, "result" | "availability" | "impact">,
@@ -202,13 +198,6 @@ function declareProductOperations(product: (typeof products)[number]) {
       result: affects(selected), impact: { call: deleteId },
       ...("deleteAvailability" in product && { availability: { kind: "owner", plan: product.deleteAvailability } }),
     }),
-    ...(["grant", "revoke"] as const).map(name => action(name, grantInput, noData, async ({ owner, credentials }, primaryKey, input) => {
-      await changeCurrentProductGrant(owner, credentials, kind, primaryKey, { ...input, remove: name === "revoke" });
-      return {};
-    }, { result: affects(selected) })),
-    action("share", changeProductDomainGrantRequestSchema, productGrantChangeResponseSchema,
-      ({ owner, credentials }, primaryKey, { shared }) => changeCurrentProductDomainGrant(owner, credentials, kind, primaryKey, shared),
-      { result: affects(selected) }),
   ];
 }
 

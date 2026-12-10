@@ -13,7 +13,7 @@ import type { ProductPanelReadResponse } from "@ontomato/contracts/panel-host";
 import { definePanel } from "@ontomato/contracts/panel-manifest";
 import { panelModuleSpecifiers } from "@ontomato/contracts/panel-module";
 import type { PanelFormDescription } from "@ontomato/contracts/panel-projection";
-import { ACTION, CHECK_ACTION_SANDBOX_PERMISSION, DELETE_ACTION, RE_EXPLAIN_ACTION, SET_ACTION_STATUS, TRIAL_ACTION, platformObjectTypes } from "@ontomato/contracts/platform-object-types";
+import { ACTION, CHANGE_OBJECT_PERMISSION, CHECK_ACTION_SANDBOX_PERMISSION, DELETE_ACTION, PERMISSION_POLICY, RE_EXPLAIN_ACTION, SET_ACTION_STATUS, TRIAL_ACTION, platformObjectTypes } from "@ontomato/contracts/platform-object-types";
 import { platformTypeTableEntrySchema } from "@ontomato/contracts/platform-type-table";
 import type { ProductProjection } from "@ontomato/contracts/product-panels";
 import { randomId } from "@ontomato/contracts/random-id";
@@ -98,6 +98,20 @@ const actionTypeEntry = platformTypeTableEntrySchema.parse({
   ],
 });
 
+const permissionPolicyTypeEntry = platformTypeTableEntrySchema.parse({
+  ...platformObjectTypes[PERMISSION_POLICY],
+  operations: [
+    {
+      id: CHANGE_OBJECT_PERMISSION,
+      kind: "action",
+      effect: "write",
+      batch: false,
+      inputSchema: { type: "object" },
+      target: { source: "none" },
+    },
+  ],
+});
+
 const catalogue = components.map((component) =>
   appsSdkComponentCatalogEntrySchema.parse({
     ...component,
@@ -116,7 +130,7 @@ function buildPanelFixture(rawManifest: unknown) {
       if (!("component" in definition)) throw new Error(`Expected an authored projection for ${name}`);
       const { projection, placement } = expandPanelAuthoringMember(name, definition, {
         state: authoringManifest.state,
-        typeTable: { objectTypes: { [ACTION]: actionTypeEntry } },
+        typeTable: { objectTypes: { [ACTION]: actionTypeEntry, [PERMISSION_POLICY]: permissionPolicyTypeEntry } },
         components: catalogue,
       });
       projections.set(definition.id!, {

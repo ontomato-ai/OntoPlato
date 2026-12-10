@@ -238,6 +238,7 @@ class ManagementRequestAccessTest {
         ReflectionTestUtils.setField(workflowController, "workflowService", workflowService);
         ReflectionTestUtils.setField(workflowController, "workflowDao", workflows);
         ReflectionTestUtils.setField(workflowController, "grants", workflowGrantQuery);
+        ReflectionTestUtils.setField(workflowController, "authorizationStore", policies);
         ReflectionTestUtils.setField(workflowController, "management", management);
         var policyConfiguration = new PolicyConfigurationController(
                 new AuthorizationPolicies(policies, operations, authorization, mock(ActionDao.class), mock(AdminService.class), null, null, null),

@@ -8,6 +8,7 @@ import { definePanel } from "@ontomato/contracts/panel-manifest";
 import { panelAddress, type ProductPanelReadRequest } from "@ontomato/contracts/panel-host";
 import { type ProductProjection } from "@ontomato/contracts/product-panels";
 import {
+  CHANGE_OBJECT_PERMISSION,
   CREATE_TRIGGER,
   DELETE_TRIGGER,
   RUN_NOW,
@@ -64,7 +65,9 @@ const objectTypes = Object.fromEntries(
           inputSchema: {},
           target: form
             ? { source: "draft" }
-            : { source: "input", input: type === "platform:Application" ? "application" : "task" },
+            : id === CHANGE_OBJECT_PERMISSION
+              ? { source: "none" }
+              : { source: "input", input: type === "platform:Application" ? "application" : "task" },
         };
       }),
     }),

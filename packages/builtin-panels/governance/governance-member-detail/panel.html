@@ -471,8 +471,8 @@
           >
             <div class="member-access-row-main">
               <div class="member-access-row-title">
-                <sdk-tag size="small" type="info" effect="plain">{{ item.kind }}</sdk-tag>
-                <sdk-tag size="small" effect="plain">{{ item.verb }}</sdk-tag>
+                <sdk-tag size="small" type="info" effect="plain">{{ item.kindLabel || item.kind }}</sdk-tag>
+                <sdk-tag size="small" effect="plain">{{ item.levelLabel || item.verb }}</sdk-tag>
                 <strong>{{ item.label || item.id }}</strong>
               </div>
               <sdk-tag size="small" :type="item.allowed ? 'success' : 'danger'" effect="plain">
@@ -494,10 +494,15 @@
                 {{ t('access.noSources') }}
               </span>
             </div>
-            <div v-if="item.effectiveScopes && item.effectiveScopes.length > 0" class="member-access-sources">
+            <div v-if="(item.effectiveScopeLabels && item.effectiveScopeLabels.length > 0) || (item.effectiveScopes && item.effectiveScopes.length > 0)" class="member-access-sources">
               <span class="member-section-hint">{{ t('access.effectiveScopes') }}:</span>
-              <sdk-tag v-for="(sc, scIdx) in item.effectiveScopes" :key="scIdx" size="small" effect="plain">
-                {{ formatGrantScope(sc) }}
+              <sdk-tag
+                v-for="(scLabel, scIdx) in (item.effectiveScopeLabels && item.effectiveScopeLabels.length > 0 ? item.effectiveScopeLabels : (item.effectiveScopes || []).map(formatGrantScope))"
+                :key="scIdx"
+                size="small"
+                effect="plain"
+              >
+                {{ scLabel }}
               </sdk-tag>
             </div>
             <div v-if="item.targetDecisions && item.targetDecisions.length > 0" class="member-access-sources">
@@ -520,8 +525,8 @@
           <p v-if="accessMissingItems.length === 0" class="member-section-hint">{{ t('access.missingEmpty') }}</p>
           <div v-for="missing in accessMissingItems" :key="candidateKey(missing)" class="member-access-row">
             <div class="member-access-row-title">
-              <sdk-tag size="small" type="warning" effect="plain">{{ missing.kind }}</sdk-tag>
-              <sdk-tag size="small" effect="plain">{{ missing.verb }}</sdk-tag>
+              <sdk-tag size="small" type="warning" effect="plain">{{ missing.kindLabel || missing.kind }}</sdk-tag>
+              <sdk-tag size="small" effect="plain">{{ missing.levelLabel || missing.verb }}</sdk-tag>
               <span>{{ missing.label || missing.id }}</span>
             </div>
             <div v-if="missing.requiresScope && accessFillScopes[candidateKey(missing)]" class="member-access-controls">
