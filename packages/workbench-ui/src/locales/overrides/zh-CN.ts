@@ -71,7 +71,7 @@ export default {
     "openInNewTab": "在新标签页打开",
     "pages": "页面",
     "agentPlatform": "智能体平台",
-    "operations": "运维诊断",
+    "operations": "质量诊断",
     "governance": "知识治理",
     "objectBrowser": "对象浏览器",
     "ontologyManager": "本体管理器",
