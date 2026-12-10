@@ -16,6 +16,7 @@ import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup;
 import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup.Admission;
 import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup.Match;
 import io.ontomato.dataengine.service.sys.UserPermissionSvc;
+import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -52,7 +53,7 @@ class AuthorizationAccessInspectorTest {
     @Test
     void managementReadIsRequiredBeforeReadingSubjectOrCatalogs() {
         var error = assertThrows(ResponseStatusException.class,
-                () -> inspector.inspectAccess(caller(false), request(List.of(), null)));
+                () -> inspector.inspectAccess(caller(false), request(List.of(), null), GovernancePanelCopy.of("en")));
         assertEquals(HttpStatus.FORBIDDEN, error.getStatusCode());
         verify(subjects, never()).resolveRoles("domain", "subject");
         verify(store, never()).objectGrants(any(), any(), any());
@@ -75,7 +76,7 @@ class AuthorizationAccessInspectorTest {
                 new InspectItem(Kind.PANEL, "dashboard", Verb.USE, new OwnerFacts("subject", DefinitionState.PUBLISHED), false),
                 new InspectItem(Kind.AGENT, "draft", Verb.VIEW, new OwnerFacts("other", DefinitionState.DRAFT), false),
                 new InspectItem(Kind.METRIC, null, Verb.CREATE, null, false),
-                new InspectItem(Kind.PROJECTION, "missing-grant", Verb.USE, null, false)), null));
+                new InspectItem(Kind.PROJECTION, "missing-grant", Verb.USE, null, false)), null), GovernancePanelCopy.of("en"));
 
         var policy = Source.policy("shared", List.of("approver", "reviewer"), null);
         assertTrue(result.entry().allowed());
@@ -98,7 +99,7 @@ class AuthorizationAccessInspectorTest {
         var result = inspector.inspectAccess(caller(true), request(List.of(
                 new InspectItem(Kind.PANEL, id, Verb.USE, null, true),
                 new InspectItem(Kind.PANEL, id, Verb.USE, null, false),
-                new InspectItem(Kind.PANEL, id, Verb.EDIT, null, true)), null));
+                new InspectItem(Kind.PANEL, id, Verb.EDIT, null, true)), null), GovernancePanelCopy.of("en"));
 
         assertTrue(result.items().get(0).allowed());
         assertEquals(List.of(Source.distribution("object_entitlement")), result.items().get(0).sources());
@@ -181,7 +182,7 @@ class AuthorizationAccessInspectorTest {
     private ItemResult inspectAction(List<ActionTargetInput> targets) {
         return inspector.inspectAccess(caller(true), request(
                 List.of(new InspectItem(Kind.ACTION, "approve", Verb.EXECUTE,
-                        new OwnerFacts("subject", DefinitionState.PUBLISHED), false)), targets)).items().getFirst();
+                        new OwnerFacts("subject", DefinitionState.PUBLISHED), false)), targets), GovernancePanelCopy.of("en")).items().getFirst();
     }
 
     private static InspectRequest request(List<InspectItem> items, List<ActionTargetInput> targets) {

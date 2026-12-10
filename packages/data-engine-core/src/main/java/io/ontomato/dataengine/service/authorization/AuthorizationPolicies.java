@@ -15,6 +15,7 @@ import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.Management;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.ObjectAccess;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
+import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -89,7 +90,7 @@ public class AuthorizationPolicies {
         if (!ctx.identity().domainId().equals(grant.target().domainId()))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The policy and object must be in your domain.");
         requireObjectGrantShape(grant);
-        requireActionScope(grant);
+        requireActionScope(grant, GovernancePanelCopy.of("en"));
         store.grantObject(grant);
     }
 
@@ -439,7 +440,7 @@ public class AuthorizationPolicies {
             if (!domainId.equals(grant.target().domainId()) || !policyId.equals(grant.policyId()))
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The policy and object must be in your domain.");
             requireObjectGrantShape(grant);
-            requireActionScope(grant);
+            requireActionScope(grant, GovernancePanelCopy.of("en"));
             desired.add(grant);
         }
         applyObjectGrants(domainId, policyId, desired, store::revokeObject);
@@ -458,7 +459,7 @@ public class AuthorizationPolicies {
     }
 
     public void validateRestoredObjectTarget(ObjectGrant grant) {
-        requireActionScope(grant);
+        requireActionScope(grant, GovernancePanelCopy.of("en"));
     }
 
     /**
@@ -489,18 +490,19 @@ public class AuthorizationPolicies {
 
     @Transactional
     public void grantEntries(SubjectContext ctx, String policyId, List<ObjectTarget> entries,
-            List<ObjectGrant> acceptedObjects) {
+            List<ObjectGrant> acceptedObjects, GovernancePanelCopy copy) {
         requireManagement(ctx, CHANGE);
         var domainId = ctx.identity().domainId();
-        grantEntries(domainId, policyId, entries, acceptedObjects);
+        grantEntries(domainId, policyId, entries, acceptedObjects, copy);
     }
 
     private void grantEntries(String domainId, String policyId, List<ObjectTarget> entries,
-            List<ObjectGrant> acceptedObjects) {
+            List<ObjectGrant> acceptedObjects, GovernancePanelCopy copy) {
         var toGrant = new LinkedHashSet<ObjectGrant>();
         for (var entry : entries) {
             if (!domainId.equals(entry.domainId()) || entry.kind() != Kind.ENTRY)
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Each granted entry must belong to the policy domain.");
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        copy.get("panels.governance.policy.error.grantedEntryOutsideDomain"));
             var grant = new ObjectGrant(policyId, entry, Verb.ENTER, null);
             requireGrant(Kind.ENTRY, entry.id(), Verb.ENTER, null, false);
             toGrant.add(grant);
@@ -509,7 +511,7 @@ public class AuthorizationPolicies {
             if (!domainId.equals(objectGrant.target().domainId()) || !policyId.equals(objectGrant.policyId()))
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The policy and object must be in your domain.");
             requireGrant(objectGrant.target().kind(), objectGrant.target().id(), objectGrant.verb(), objectGrant.scope(), false);
-            requireActionScope(objectGrant);
+            requireActionScope(objectGrant, copy);
             toGrant.add(objectGrant);
         }
         for (var grant : toGrant) {
@@ -556,7 +558,7 @@ public class AuthorizationPolicies {
                 }
             }
         }
-        grantEntries(domain, policyId, entries, List.copyOf(granted.keySet()));
+        grantEntries(domain, policyId, entries, List.copyOf(granted.keySet()), GovernancePanelCopy.of("en"));
         proposals.forEach(store::addPendingGrant);
         return new EntryOpeningResult(List.copyOf(granted.values()), List.copyOf(pending.values()));
     }
@@ -593,20 +595,22 @@ public class AuthorizationPolicies {
 
     @Transactional
     public void revokeEntries(SubjectContext ctx, String policyId, List<ObjectTarget> entries,
-            List<ObjectGrant> removedObjects) {
+            List<ObjectGrant> removedObjects, GovernancePanelCopy copy) {
         requireManagement(ctx, CHANGE);
         var domainId = ctx.identity().domainId();
         var toRevoke = new LinkedHashSet<ObjectGrant>();
         for (var entry : entries) {
             if (!domainId.equals(entry.domainId()) || entry.kind() != Kind.ENTRY)
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Each removed entry must belong to the policy domain.");
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        copy.get("panels.governance.policy.error.removedEntryOutsideDomain"));
             toRevoke.add(new ObjectGrant(policyId, entry, Verb.ENTER, null));
         }
         for (var objectGrant : removedObjects) {
             if (!domainId.equals(objectGrant.target().domainId()) || !policyId.equals(objectGrant.policyId()))
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The policy and object must be in your domain.");
             if (objectGrant.target().kind() == Kind.ENTRY)
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Entries are removed through the entry list.");
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        copy.get("panels.governance.policy.error.revokeEntryThroughList"));
             toRevoke.add(objectGrant);
         }
         for (var grant : toRevoke) {
@@ -624,7 +628,8 @@ public class AuthorizationPolicies {
         return store.pendingGrants(ctx.identity().domainId(), policyId);
     }
 
-    public void resolvePending(SubjectContext ctx, String policyId, long id, boolean confirm, GrantScope selection) {
+    public void resolvePending(SubjectContext ctx, String policyId, long id, boolean confirm, GrantScope selection,
+            GovernancePanelCopy copy) {
         requireManagement(ctx, CHANGE);
         var domainId = ctx.identity().domainId();
         GrantScope scope = null;
@@ -632,9 +637,10 @@ public class AuthorizationPolicies {
             var grant = store.pendingGrant(domainId, policyId, id).grant();
             scope = grant.scope() == null ? selection : grant.scope();
             if (selection != null && !selection.equals(scope))
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The selected scope differs from the proposed scope.");
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        copy.get("panels.governance.policy.error.pendingScopeMismatch"));
             requireGrant(grant.target().kind(), grant.target().id(), grant.verb(), scope, false);
-            requireActionScope(new ObjectGrant(policyId, grant.target(), grant.verb(), scope));
+            requireActionScope(new ObjectGrant(policyId, grant.target(), grant.verb(), scope), copy);
         }
         store.resolvePendingGrant(domainId, policyId, id, confirm, scope);
     }
@@ -648,21 +654,23 @@ public class AuthorizationPolicies {
         requireGrant(grant.target().kind(), grant.target().id(), grant.verb(), grant.scope(), false);
     }
 
-    private void requireActionScope(ObjectGrant grant) {
+    private void requireActionScope(ObjectGrant grant, GovernancePanelCopy copy) {
         if (grant.verb() != Verb.EXECUTE) return;
         var target = grant.target();
         var row = actions.queryById(target.id());
         if (row == null || !target.domainId().equals(((Action) row[0]).getDomainId()))
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The action must exist in the policy domain.");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    copy.get("panels.governance.policy.error.actionOutsideDomain"));
         Action action = (Action) row[0];
         requirePublishedActionScope(action.getStatus(), action.getTarget(),
-                () -> admin.getJSONRule(target.domainId()), grant.scope());
+                () -> admin.getJSONRule(target.domainId()), grant.scope(), copy);
     }
 
     private static void requirePublishedActionScope(String status, ActionTarget target,
-            Supplier<Map<String, Object>> rules, GrantScope scope) {
+            Supplier<Map<String, Object>> rules, GrantScope scope, GovernancePanelCopy copy) {
         if (!Action.STATUS_PUBLISHED.equals(status))
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The action must be published.");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    copy.get("panels.governance.policy.error.actionUnpublished"));
         var rule = rules.get();
         if (target != null) target.definition(rule);
         scope.requireTarget(target, rule);

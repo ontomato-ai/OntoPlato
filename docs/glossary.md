@@ -121,7 +121,7 @@ Source: `packages/data-engine-core/src/main/resources/applications/ontology.json
 | 加入仪表盘 | Add to dashboard | `workbench-ui` (`base/en.ts`: `addToDashboard`) | Action on a chart or data card in conversation. |
 | 创建仪表盘 | Create Dashboard | `workbench-ui` (`base/en.ts`: `createDashboard`) | Action below an answer to plan a multi-card dashboard. |
 | 诊断此 Turn | Diagnose this Turn | `workbench-server` (`i18n/locales/en.ts`: `panels.ops.actions.diagnoseTurn`) | Wrench button on a reply that opens Operations diagnosis with turn context. |
-| 吊销全部 API 密钥 | Revoke all API keys | `workbench-server` (`i18n/locales/en.ts`: `panels.governance.user.operations.revokeApiKey`) | Member detail **More → Revoke all API keys**; revokes every key the member holds in the current domain. |
+| 吊销全部 API 密钥 | Revoke all API keys | `data-engine-core` (`governance_panel.properties`: `panels.governance.user.operations.revokeApiKey`) | Member detail **More → Revoke all API keys**; revokes every key the member holds in the current domain. |
 | API Key（账号菜单） | API keys | `platform-admin` (`shared/en.ts`: `apiKeys.title`) | Account menu at the bottom-left avatar; members create and delete their own keys here. |
 | 新建 API Key | New API key | `platform-admin` (`shared/en.ts`: `apiKeys.new`) | Button in the account menu's API keys dialog. |
 | 批量生成并导出 API Key | Batch generate & export API keys | `platform-admin` (`builtin-panels/governance-members/panel.json`: `action.batchApiKey`) | Members page batch action for domain administrators. |
