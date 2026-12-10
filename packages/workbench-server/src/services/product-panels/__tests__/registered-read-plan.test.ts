@@ -1826,7 +1826,7 @@ it("keeps four skill library reads and describes fixed and row deletion from the
     const prepared = await prepareRegisteredDataReads(credentials, [request, request, request, request, request, fixed, fixed]);
     expect(mocks.skills).not.toHaveBeenCalled();
     const output = await runPreparedDataReads(credentials, prepared);
-    const readOnly = tForLocale("en", "panels.skill.readOnlyPublic");
+    const readOnly = "Built-in skills come with the product and cannot be deleted";
     const key = (id: string) => `${SKILL}:${id}`;
     expect(output).toMatchObject([
       { status: "ready", value: { total: 2 }, rowOperations: {
