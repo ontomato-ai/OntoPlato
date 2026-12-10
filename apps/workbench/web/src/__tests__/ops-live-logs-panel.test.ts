@@ -8,7 +8,7 @@ import {
   type ProductPanelLiveReadFrame,
   type ProductPanelLiveReadsRequest,
 } from "@ontomato/contracts/panel-host";
-import { workbenchI18n } from "@ontomato/workbench-ui/i18n";
+import { workbenchI18n } from "@ontomato/platform-core/i18n";
 import { useApplicationCatalog } from "../../../../../packages/platform-web/src/catalog";
 import { leaveFrame, READER } from "./panel-frame";
 import { applicationId, logColumns, mountLogsPanel, use } from "./ops-live-logs-fixture";

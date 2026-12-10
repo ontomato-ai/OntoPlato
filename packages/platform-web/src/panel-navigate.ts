@@ -2,7 +2,7 @@ import { nextTick } from "vue";
 import { ElMessage } from "element-plus";
 import type { Router } from "vue-router";
 import { platformRoutes } from "@ontomato/platform-shell/routes";
-import { workbenchI18n } from "@ontomato/workbench-ui/i18n";
+import { workbenchI18n } from "@ontomato/platform-core/i18n";
 import { PanelNavigationRefused } from "@ontomato/apps-sdk/direct";
 import { readAndServePanelEntries, servePanelEntries } from "./panel-entries";
 

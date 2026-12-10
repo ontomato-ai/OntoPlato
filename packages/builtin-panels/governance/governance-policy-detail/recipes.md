@@ -2,7 +2,7 @@
 
 - Shared across applications via entry-wired `catalogPath`, `membersPath`, and `roleDetailPath` (`external: true`). See `ontoplato-permission` for full policy and row/column permission semantics.
 - Single-transaction editing: basic fields (`/postName`, `/postType`, `/postDesc`) and permission fields share one `policyForm` (`platform:PermissionPolicy.save`), saved or discarded via `PageHeader` (do not submit parent policy or sort fields).
-- System interface policy (`postType === 1`): edit `/managementOperationIds` on `policyForm` via `fill_form` (using view/change columns and owner presets) and save via `page_action`.
+- Interface policy (`postType === 1`): edit `/managementGroups` on `policyForm` via `fill_form` (assigning `"READ"`, `"CHANGE"`, or `"none"` per owner-declared function group; mixed groups grant view automatically when change is granted) and save via `page_action`.
 - Entry-and-object policy (`postType === 3`): three tabs (`entry` | `product` | `capability`) from the owner's `grantVocabulary`:
   - `entry`: add entries through **Add entries** (`policyAccess.previewEntryGrant` -> `policyAccess.grantEntries`); `/entryIds` is read-only.
   - `product` / `capability`: edit the form's declared grant fields on `policyForm` and save via `platform:PermissionPolicy.save`.

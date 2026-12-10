@@ -13,7 +13,7 @@ import {
 import { invokePanelLiveCallback } from "@ontomato/contracts/panel-live-callbacks";
 import { readSseData, sseReconnectDelay } from "@ontomato/contracts/sse";
 import { documentVisible, onDocumentVisibility } from "@ontomato/foundation-ui/visibility";
-import { nodeApiRequest } from "@ontomato/workbench-ui";
+import { nodeApiRequest } from "@ontomato/platform-core";
 
 export interface PlatformLiveReadHandlers {
   append(items: readonly unknown[], position: string | number, gap?: boolean): void | Promise<void>;

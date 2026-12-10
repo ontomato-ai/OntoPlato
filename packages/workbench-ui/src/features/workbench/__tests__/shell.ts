@@ -1,6 +1,6 @@
 import { flushPromises, type VueWrapper } from "@vue/test-utils";
 import { AgentShell, displayLink, type ConversationDisplay } from "@ontomato/agent-shell-ui";
-import en from "../../../locales/en";
+import en from "@ontomato/platform-core/locales/en";
 
 /*
  * The agent platform's real shell around a page under test, behind the host doubles of `host-double.ts`: what a test

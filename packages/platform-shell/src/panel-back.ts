@@ -1,19 +1,5 @@
-/**
- * Registration for a panel-local back/close step (such as a `TwoPaneLayout` entering detail in switch or narrow mode).
- * The host owns browser history, Escape handling, and the unified unsaved-changes guard so layouts never compete with
- * dialogs, router history, or each other.
- */
-export interface PanelBackHandlerRegistration {
-  /** Whether closing this overlay/detail should push a browser history entry so browser Back invokes `onBack`. */
-  readonly pushHistory?: boolean;
-  /**
-   * Optional layer-specific dirty check (for example a scoped sub-editor that only discards specific forms on close).
-   * When omitted, the host falls back to the whole panel's `isDirty()`.
-   */
-  readonly isDirty?: () => boolean;
-  /** Invoked by the host on browser Back or Escape (only after the host's unified unsaved-changes guard passes). */
-  readonly onBack: () => void;
-}
+import type { PanelBackHandlerRegistration } from "@ontomato/apps-sdk/direct-host";
+export type { PanelBackHandlerRegistration };
 
 export interface PlatformBackHistoryContext {
   /**

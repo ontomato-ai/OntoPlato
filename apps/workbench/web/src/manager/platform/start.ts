@@ -7,7 +7,7 @@ import {
   catalogueEntryAccess, createServiceManager, installAppHost, readRuntimeConfig, installServiceMessages,
   platformThemeProperties, startPage, startShellPreferences, applicationPages,
 } from "@ontomato/platform-web";
-import { platformAuth } from "@ontomato/workbench-ui";
+import { platformAuth } from "@ontomato/platform-core";
 import { currentCredential, getApiKey, getToken } from "@ontomato/platform-auth";
 import {
   createPlatformSession, platformLocales, handleAuthFailure, installPlatformAdmin,

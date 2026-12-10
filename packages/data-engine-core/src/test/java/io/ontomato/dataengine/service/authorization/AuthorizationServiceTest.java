@@ -19,8 +19,17 @@ class AuthorizationServiceTest {
     private final AuthorizationSubjects subjects = mock(AuthorizationSubjects.class);
     private final JdbcAuthorizationStore store = mock(JdbcAuthorizationStore.class);
     private final MemberCapabilityGrantLookup workflow = mock(MemberCapabilityGrantLookup.class);
+    private final ManagementOperations operations = new ManagementOperations(List.of(
+            new AuthorizationPolicies.Operations(),
+            () -> List.of(
+                    new ManagementOperations.Operation("records.audit.read", "Read audit logs",
+                            ManagementOperations.Access.READ),
+                    new ManagementOperations.Operation("production-environment.publish", "Publish to production",
+                            ManagementOperations.Access.CHANGE),
+                    new ManagementOperations.Operation("test-environment.publish", "Publish to test",
+                            ManagementOperations.Access.CHANGE))));
     private final AuthorizationService authorization = new AuthorizationService(subjects, store,
-            new ManagementOperations(List.of(new AuthorizationPolicies.Operations())), workflow, mock(UserPermissionSvc.class));
+            operations, workflow, mock(UserPermissionSvc.class));
     private final ObjectTarget action = new ObjectTarget("domain", Kind.ACTION, "approve");
     private final OwnerFacts published = new OwnerFacts("someone-else", DefinitionState.PUBLISHED);
 
@@ -44,7 +53,7 @@ class AuthorizationServiceTest {
     }
 
     @Test
-    void managementReadsAndChangesAreIndependentAndDomainAdminsUseTheCatalog() {
+    void managementGroupsDecideByGroupAndAccessLevelAndDoNotCrossGrant() {
         var actor = new VerifiedIdentity("domain", "user", CredentialLimit.UNRESTRICTED);
         var admin = authorization.resolveSubject(actor);
         assertTrue(authorization.decide(admin, new Management(AuthorizationPolicies.READ)).allowed());
@@ -54,11 +63,27 @@ class AuthorizationServiceTest {
                 new RoleResolution(Set.of("role"), Set.of("role"), List.of(), Set.of(), Map.of(), false));
         when(store.policies("domain", Set.of("role"))).thenReturn(
                 List.of(new PolicyRef("role", "operations", PolicyKind.MANAGEMENT)));
-        when(store.managementOperations("domain", Set.of("operations"))).thenReturn(Set.of(AuthorizationPolicies.READ));
+        when(store.managementGroups("domain", Set.of("operations"))).thenReturn(
+                Map.of("authorization", ManagementOperations.Access.READ));
 
         var reader = authorization.resolveSubject(actor);
         assertTrue(authorization.decide(reader, new Management(AuthorizationPolicies.READ)).allowed());
         assertFalse(authorization.decide(reader, new Management(AuthorizationPolicies.CHANGE)).allowed());
+        assertFalse(authorization.decide(reader, new Management("records.audit.read")).allowed());
+
+        // CHANGE on a mixed group also satisfies READ in the same group, without granting other groups.
+        when(store.managementGroups("domain", Set.of("operations"))).thenReturn(
+                Map.of(
+                        "authorization", ManagementOperations.Access.CHANGE,
+                        "records", ManagementOperations.Access.READ,
+                        "test-environment", ManagementOperations.Access.CHANGE));
+
+        var editor = authorization.resolveSubject(actor);
+        assertTrue(authorization.decide(editor, new Management(AuthorizationPolicies.READ)).allowed());
+        assertTrue(authorization.decide(editor, new Management(AuthorizationPolicies.CHANGE)).allowed());
+        assertTrue(authorization.decide(editor, new Management("records.audit.read")).allowed());
+        assertTrue(authorization.decide(editor, new Management("test-environment.publish")).allowed());
+        assertFalse(authorization.decide(editor, new Management("production-environment.publish")).allowed());
     }
 
     @Test

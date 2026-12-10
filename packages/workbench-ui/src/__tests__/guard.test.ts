@@ -3,21 +3,15 @@ import { h } from "vue";
 import { createMemoryHistory, createRouter, RouterView } from "vue-router";
 
 // 菜单配置读取公共命名菜单常量，取真实值；部署根为 /wenshu/。
-vi.mock("@ontomato/workbench-ui", async (importOriginal) => {
-  const { workbenchPermissions, workbenchPermissionGroups } =
-    await importOriginal<typeof import("@ontomato/workbench-ui")>();
-  return {
-    workbenchPermissions,
-    workbenchPermissionGroups,
-    workbenchI18n: () => ({ global: { t: (key: string) => key } }),
-    apiGet: vi.fn(),
-    apiPost: vi.fn(),
-    apiUrl: () => "/wenshu/api",
-    nodeApiGet: vi.fn(),
-  };
-});
+vi.mock("@ontomato/platform-core", () => ({
+  workbenchI18n: () => ({ global: { t: (key: string) => key } }),
+  apiGet: vi.fn(),
+  apiPost: vi.fn(),
+  apiUrl: () => "/wenshu/api",
+  nodeApiGet: vi.fn(),
+}));
 window.__APP_CONFIG__ = { API_BASE: "/wenshu/api" };
-const { apiGet } = await import("@ontomato/workbench-ui");
+const { apiGet } = await import("@ontomato/platform-core");
 
 const { installWorkbenchGuards } = await import("../router/guard");
 

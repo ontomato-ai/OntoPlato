@@ -194,93 +194,91 @@ await mountPanel({
     }
 
     // -------------------------------------------------------------------------
-    // Interface policy (system interface permissions): management operations by owner group, view & change columns
+    // Interface policy: function group table (group, op count with expandable names, view, change)
     // -------------------------------------------------------------------------
-    const managementOpsField = computed(() => findField("/managementOperationIds"));
-    const hasManagementOpsField = computed(() => Boolean(managementOpsField.value));
-    const managementOpOptions = computed(() => {
-      if (!managementOpsField.value) return [];
-      return managementOpsField.value.control.options;
+    const managementGroupsField = computed(() => findField("/managementGroups"));
+    const hasManagementGroupsField = computed(() => Boolean(managementGroupsField.value));
+    const managementGroupCatalog = computed(() => {
+      const raw = formValues.value.managementGroupCatalog;
+      return Array.isArray(raw) ? raw : [];
     });
-    const selectedManagementOpSet = computed(() => new Set(arrayFieldValues(formValues.value, "managementOperationIds")));
-    const managementOpAccess = computed(() => formValues.value.managementOpAccess);
-    const managementOpPresets = computed(() => {
-      if (!managementOpsField.value) return [];
-      return managementOpsField.value.control.presets;
+    const managementGroupValues = computed(() => {
+      const raw = formValues.value.managementGroups;
+      return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
     });
 
-    function applyManagementOpPreset(preset) {
-      const handle = formHandle.value;
-      if (!handle) return;
-      handle.set("/managementOperationIds", preset.values);
-    }
-    const managementOpStats = computed(() => ({
-      selected: selectedManagementOpSet.value.size,
-      total: managementOpOptions.value.length,
-    }));
-
-    const showOnlyGrantedOps = ref(true);
-    const collapsedOpGroups = ref(new Set());
-    function toggleOpGroupCollapsed(label) {
-      const next = new Set(collapsedOpGroups.value);
-      if (next.has(label)) next.delete(label);
-      else next.add(label);
-      collapsedOpGroups.value = next;
-    }
-    function visibleManagementRows(group) {
-      return showOnlyGrantedOps.value ? group.rows.filter((row) => selectedManagementOpSet.value.has(row.value)) : group.rows;
+    const expandedOpGroups = ref(new Set());
+    function toggleOpGroupExpanded(groupId) {
+      const next = new Set(expandedOpGroups.value);
+      if (next.has(groupId)) next.delete(groupId);
+      else next.add(groupId);
+      expandedOpGroups.value = next;
     }
 
-    /** Owners as rows toggles: one row per management operation, one column per access class. */
-    const managementOpGroups = computed(() => {
-      const byGroup = new Map();
-      for (const option of managementOpOptions.value) {
-        const groupLabel = option.groupPath[0];
-        let group = byGroup.get(groupLabel);
-        if (!group) {
-          group = { label: groupLabel, values: [], rows: [], badgeCounts: new Map() };
-          byGroup.set(groupLabel, group);
-        }
-        group.values.push(option.value);
-        if (option.badge) {
-          group.badgeCounts.set(option.badge, (group.badgeCounts.get(option.badge) ?? 0) + 1);
-        }
-        group.rows.push({
-          value: option.value,
-          label: option.label,
-          read: managementOpAccess.value[option.value] !== "change",
-        });
-      }
-      const selectedSet = selectedManagementOpSet.value;
-      return [...byGroup.values()].map((group) => {
-        const selectedCount = group.values.filter((val) => selectedSet.has(val)).length;
+    const managementGroupRows = computed(() => {
+      const granted = managementGroupValues.value;
+      return managementGroupCatalog.value.map((group) => {
+        const levels = Array.isArray(group.levels) ? group.levels : [];
+        const supportsRead = levels.includes("READ");
+        const supportsChange = levels.includes("CHANGE");
+        const access = granted[group.groupId] ?? null;
         return {
-          label: group.label,
-          values: group.values,
-          rows: group.rows,
-          selectedCount,
-          totalCount: group.values.length,
-          allSelected: group.values.length > 0 && selectedCount === group.values.length,
-          partialSelected: selectedCount > 0 && selectedCount < group.values.length,
-          badges: [...group.badgeCounts.entries()].map(([badge, count]) => ({ badge, count })),
+          groupId: group.groupId,
+          name: group.name,
+          operationCount: group.operationCount,
+          operations: Array.isArray(group.operations) ? group.operations : [],
+          supportsRead,
+          supportsChange,
+          readChecked: access === "READ" || (access === "CHANGE" && supportsRead),
+          changeChecked: access === "CHANGE",
         };
       });
     });
 
-    function toggleManagementOp(value, checked) {
+    const managementGroupStats = computed(() => ({
+      selected: managementGroupRows.value.filter((row) => row.readChecked || row.changeChecked).length,
+      total: managementGroupRows.value.length,
+    }));
+
+    function toggleManagementGroup(group, level, checked) {
       const handle = formHandle.value;
-      if (!handle || typeof value !== "string") return;
-      const next = new Set(selectedManagementOpSet.value);
-      if (checked) next.add(value);
-      else next.delete(value);
-      handle.set("/managementOperationIds", [...next]);
+      if (!handle) return;
+      const next = { ...managementGroupValues.value };
+      if (level === "CHANGE") {
+        if (checked) {
+          next[group.groupId] = "CHANGE";
+        } else if (group.supportsRead) {
+          next[group.groupId] = "READ";
+        } else {
+          delete next[group.groupId];
+        }
+      } else {
+        if (checked) {
+          next[group.groupId] = "READ";
+        } else {
+          delete next[group.groupId];
+        }
+      }
+      handle.set("/managementGroups", next);
     }
 
-    const visibleManagementOpGroups = computed(() =>
-      showOnlyGrantedOps.value
-        ? managementOpGroups.value.filter((group) => group.selectedCount > 0)
-        : managementOpGroups.value,
-    );
+    function applyManagementReadOnly() {
+      const handle = formHandle.value;
+      if (!handle) return;
+      const next = {};
+      for (const group of managementGroupRows.value) {
+        if (group.supportsRead) {
+          next[group.groupId] = "READ";
+        }
+      }
+      handle.set("/managementGroups", next);
+    }
+
+    function clearManagementGroups() {
+      const handle = formHandle.value;
+      if (!handle) return;
+      handle.set("/managementGroups", {});
+    }
 
     // -------------------------------------------------------------------------
     // Entry-and-object policy: entries (through the entry grant only), pending, access inspection
@@ -875,7 +873,7 @@ await mountPanel({
       if (!baselineValues || !formHandle.value?.dirty.value) return empty;
       const total = { ...empty };
       for (const key of Object.keys(formValues.value)) {
-        if (["grantVocabulary", "grantRestrictionNotice", "usageRoles", "usageRoleCount", "usageUserCount"].includes(key)) continue;
+        if (["grantVocabulary", "grantRestrictionNotice", "managementGroupCatalog", "usageRoles", "usageRoleCount", "usageUserCount"].includes(key)) continue;
         const part = diffLeafCounts(baselineValues[key], formValues.value[key]);
         total.added += part.added;
         total.modified += part.modified;
@@ -1280,19 +1278,14 @@ await mountPanel({
       toggleRevokeCandidate,
       confirmEntryRevoke,
       revokeSubmitting,
-      hasManagementOpsField,
-      managementOpAccess,
-      managementOpPresets,
-      applyManagementOpPreset,
-      selectedManagementOpSet,
-      managementOpStats,
-      managementOpGroups,
-      visibleManagementOpGroups,
-      showOnlyGrantedOps,
-      collapsedOpGroups,
-      toggleOpGroupCollapsed,
-      visibleManagementRows,
-      toggleManagementOp,
+      hasManagementGroupsField,
+      managementGroupRows,
+      managementGroupStats,
+      expandedOpGroups,
+      toggleOpGroupExpanded,
+      toggleManagementGroup,
+      applyManagementReadOnly,
+      clearManagementGroups,
       entryField,
       hasObjectGrants,
       entryOptions,

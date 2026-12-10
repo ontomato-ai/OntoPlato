@@ -23,7 +23,7 @@ const catalogueQuery = {
   params: { search: "keyword", scope: "productScope", sort: "productSort", cursor: "cursor", size: "size" },
 } as const;
 
-const productCatalogueFormReads = { form: modelReads.form, createForm: modelReads.createForm };
+const productCatalogueFormReads = { form: modelReads.form };
 
 const productCatalogueOperations = (type: string, collection: string) => [
   `${type}.save`, `${collection}.copy`, `${collection}.delete`, `${collection}.grant`, `${collection}.revoke`, `${collection}.share`,
@@ -206,7 +206,6 @@ export const productCatalogueTypes: Readonly<Record<string, OwnerObjectDeclarati
         params: { ...definitionFormParams, section: "applicationFormSection", entryId: "applicationEntryId" },
         requiredParams: ["section"],
       },
-      createForm: modelReads.createForm,
       builderProjects: {
         source: "type",
         parameterMode: "fixed",

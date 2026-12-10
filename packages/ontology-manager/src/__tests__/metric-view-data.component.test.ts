@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { createApp, defineComponent, h, nextTick, ref, type App } from "vue";
-import MetricViewData from "../app-components/MetricViewData.vue";
-import { metricViewsKey } from "../clients/metric-views";
+import { MetricViewData } from "@ontomato/apps-sdk/sdk";
+import { metricViewsKey } from "@ontomato/apps-sdk/clients";
 
 const apps: App[] = [];
 afterEach(() => apps.splice(0).forEach((app) => app.unmount()));

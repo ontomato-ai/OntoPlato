@@ -175,26 +175,35 @@ public class JdbcAuthorizationStore {
                 Map.of("domain", domainId, "management", MANAGEMENT_POST, "object", OBJECT_POST), POLICY_REF);
     }
 
-    public Map<String, Set<String>> domainManagementOperations(String domainId) {
-        var byPolicy = new HashMap<String, Set<String>>();
+    public Map<String, Map<String, ManagementOperations.Access>> domainManagementGroups(String domainId) {
+        var byPolicy = new HashMap<String, Map<String, ManagementOperations.Access>>();
         jdbc.query("""
-                SELECT g.policy_id, g.operation_id FROM management_policy_operation g
+                SELECT g.policy_id, g.group_id, g.access FROM management_policy_group g
                 JOIN sys_post p ON p.id = g.policy_id AND p.domain_id = g.domain_id AND p.post_type = :managementType
                 WHERE g.domain_id = :domain
+                ORDER BY g.policy_id, g.group_id
                 """, Map.of("domain", domainId, "managementType", MANAGEMENT_POST), row -> {
-            byPolicy.computeIfAbsent(row.getString("policy_id"), ignored -> new java.util.LinkedHashSet<>())
-                    .add(row.getString("operation_id"));
+            byPolicy.computeIfAbsent(row.getString("policy_id"), ignored -> new java.util.LinkedHashMap<>())
+                    .put(row.getString("group_id"), ManagementOperations.Access.parse(row.getString("access")));
         });
         return byPolicy;
     }
 
-    public Set<String> managementOperations(String domainId, Set<String> policyIds) {
-        if (policyIds.isEmpty()) return Set.of();
-        return Set.copyOf(jdbc.queryForList("""
-                SELECT DISTINCT g.operation_id FROM management_policy_operation g
+    public Map<String, ManagementOperations.Access> managementGroups(String domainId, Set<String> policyIds) {
+        if (policyIds.isEmpty()) return Map.of();
+        var byGroup = new java.util.LinkedHashMap<String, ManagementOperations.Access>();
+        jdbc.query("""
+                SELECT g.group_id, g.access FROM management_policy_group g
                 JOIN sys_post p ON p.id = g.policy_id AND p.domain_id = g.domain_id AND p.post_type = :managementType
                 WHERE g.domain_id = :domain AND g.policy_id IN (:policies)
-                """, Map.of("domain", domainId, "policies", policyIds, "managementType", MANAGEMENT_POST), String.class));
+                ORDER BY g.group_id
+                """, Map.of("domain", domainId, "policies", policyIds, "managementType", MANAGEMENT_POST), row -> {
+            byGroup.merge(
+                    row.getString("group_id"),
+                    ManagementOperations.Access.parse(row.getString("access")),
+                    ManagementOperations.Access::max);
+        });
+        return Map.copyOf(byGroup);
     }
 
     public Set<String> entryPolicies(ObjectTarget entry) {
@@ -308,9 +317,9 @@ public class JdbcAuthorizationStore {
                 """, domainId, policyIds);
     }
 
-    public Map<String, Long> countManagementOperationsByPolicy(String domainId, Set<String> policyIds) {
+    public Map<String, Long> countManagementGroupsByPolicy(String domainId, Set<String> policyIds) {
         return countByPolicy("""
-                SELECT policy_id, COUNT(*) AS cnt FROM management_policy_operation
+                SELECT policy_id, COUNT(*) AS cnt FROM management_policy_group
                 WHERE domain_id = :domain AND policy_id IN (:policies)
                 GROUP BY policy_id
                 """, domainId, policyIds);
@@ -400,22 +409,22 @@ public class JdbcAuthorizationStore {
                 """, key);
     }
 
-    public void grantManagement(String domainId, String policyId, String operationId) {
+    public void grantManagementGroup(String domainId, String policyId, String groupId, ManagementOperations.Access access) {
         requireManagementPolicy(domainId, policyId);
-        SystemUtils.assertParamNotEmpty(operationId, "operationId");
+        SystemUtils.assertParamNotEmpty(groupId, "groupId");
         jdbc.update("""
-                INSERT INTO management_policy_operation (domain_id, policy_id, operation_id)
-                VALUES (:domain, :policy, :operation)
-                ON CONFLICT DO NOTHING
-                """, Map.of("domain", domainId, "policy", policyId, "operation", operationId));
+                INSERT INTO management_policy_group (domain_id, policy_id, group_id, access)
+                VALUES (:domain, :policy, :group, :access)
+                ON CONFLICT (domain_id, policy_id, group_id) DO UPDATE SET access = EXCLUDED.access
+                """, Map.of("domain", domainId, "policy", policyId, "group", groupId, "access", access.name()));
     }
 
-    public void revokeManagement(String domainId, String policyId, String operationId) {
+    public void revokeManagementGroup(String domainId, String policyId, String groupId) {
         requireManagementPolicy(domainId, policyId);
         jdbc.update("""
-                DELETE FROM management_policy_operation
-                WHERE domain_id = :domain AND policy_id = :policy AND operation_id = :operation
-                """, Map.of("domain", domainId, "policy", policyId, "operation", operationId));
+                DELETE FROM management_policy_group
+                WHERE domain_id = :domain AND policy_id = :policy AND group_id = :group
+                """, Map.of("domain", domainId, "policy", policyId, "group", groupId));
     }
 
     public List<PendingGrant> pendingGrants(String domainId, String policyId) {

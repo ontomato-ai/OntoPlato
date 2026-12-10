@@ -55,7 +55,8 @@ export const metricAndDashboardTypes: Readonly<Record<string, OwnerObjectDeclara
         },
         result: sdkResults.panelRecordQuery,
       },
-      ...modelReads,
+      record: modelReads.record,
+      form: modelReads.form,
       annotatedExplanation: { source: "object", parameterMode: "fixed", params: {}, result: actionAnnotatedCodeShape },
       result: metricResultRead,
     },
@@ -140,7 +141,7 @@ export const metricAndDashboardTypes: Readonly<Record<string, OwnerObjectDeclara
         params: { search: "keyword", operation: "functionOperation", cursor: "cursor", size: "size" },
         result: sdkResults.panelRecordQuery,
       },
-      ...modelReads,
+      form: modelReads.form,
       record: {
         ...modelReads.record,
         outputs: {

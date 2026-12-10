@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { builtinPanelDir } from "@ontomato/builtin-panels";
 import { randomUUID } from "node:crypto";
 import { productPanelResponseSchema } from "@ontomato/contracts/product-panels";
-import { workbenchI18n } from "@ontomato/workbench-ui/i18n";
+import { workbenchI18n } from "@ontomato/platform-core/i18n";
 import { installPlatform, nothingAt } from "./panel-frame";
 import NativeConversationPanel from "../pages/NativeConversationPanel.vue";
 import { expect, it, vi } from "vitest";

@@ -99,7 +99,7 @@ class GovernancePanelCopyAndHelperTest {
     }
 
     @Test
-    void effectiveManagementOperationRowsResolveTheirFieldLabelsInEveryLocale() {
+    void effectiveManagementGroupRowsResolveTheirFieldLabelsInEveryLocale() {
         var users = mock(SysUserDao.class);
         var memberships = mock(SysDomainMembershipDao.class);
         var policies = mock(AuthorizationPolicies.class);
@@ -112,23 +112,35 @@ class GovernancePanelCopyAndHelperTest {
         user.setActive(1);
         when(users.getById("u1")).thenReturn(user);
         when(memberships.queryList(any())).thenReturn(List.of(new SysDomainMembership()));
-        var operation = new ManagementOperations.Operation(
-                AuthorizationPolicies.READ, "Read policies", ManagementOperations.Access.READ);
-        when(policies.subjectPolicyGrants("d1", "u1"))
-                .thenReturn(new AuthorizationPolicies.SubjectPolicyGrants(List.of(operation), List.of()));
+        var group = new ManagementOperations.Group(
+                "authorization",
+                List.of(ManagementOperations.Access.READ, ManagementOperations.Access.CHANGE),
+                List.of(
+                        new ManagementOperations.Operation(AuthorizationPolicies.READ, "Read policies", ManagementOperations.Access.READ),
+                        new ManagementOperations.Operation(AuthorizationPolicies.CHANGE, "Change policies", ManagementOperations.Access.CHANGE)));
+        when(policies.managementGroups()).thenReturn(List.of(group));
+        when(policies.subjectPolicyGrants("d1", "u1")).thenReturn(new AuthorizationPolicies.SubjectPolicyGrants(
+                List.of(new io.ontomato.dataengine.service.authorization.AuthorizationTypes.ManagementGroupGrant(
+                        "authorization", ManagementOperations.Access.READ)),
+                List.of()));
 
         for (String tag : SUPPORTED_LOCALES) {
             var copy = GovernancePanelCopy.of(tag);
-            var rows = service.effectiveManagementOperations("d1", "u1", copy);
+            var rows = service.effectiveManagementGroups("d1", "u1", copy);
             assertEquals(1, rows.size(), tag);
             var row = rows.getFirst();
-            assertEquals(operation.id(), row.getString("primaryKey"), tag);
-            assertEquals(JSONObject.of("id", operation.id(), "name", operation.name(), "access", operation.access().name()),
+            assertEquals("authorization", row.getString("primaryKey"), tag);
+            assertEquals(JSONObject.of(
+                    "id", "authorization",
+                    "name", copy.get("policy.opGroup.authorization"),
+                    "access", copy.get("policy.access.read"),
+                    "operationCount", 2),
                     row.getJSONObject("fields"), tag);
             assertEquals(Map.of(
                     "id", copy.get("user.effective.field.id"),
                     "name", copy.get("user.effective.field.name"),
-                    "access", copy.get("user.effective.field.access")),
+                    "access", copy.get("user.effective.field.access"),
+                    "operationCount", copy.get("user.effective.field.operationCount")),
                     row.get("fieldLabels"), tag);
         }
     }

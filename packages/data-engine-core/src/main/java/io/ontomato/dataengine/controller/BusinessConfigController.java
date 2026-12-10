@@ -27,6 +27,7 @@ import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.BusinessConfigService;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.OwnerRefusal;
+import io.ontomato.dataengine.service.PanelFormFields;
 import io.ontomato.dataengine.service.PraxisLedgerConnectionService;
 import io.ontomato.dataengine.service.SandboxPermissionPresentation;
 import io.ontomato.dataengine.service.SandboxPermissionService;
@@ -47,6 +48,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.i18n.LocaleContextHolder;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -62,10 +64,21 @@ public class BusinessConfigController {
 
     private static final String GENERAL_READ = "settings.general.read";
     private static final String GENERAL_CHANGE = "settings.general.change";
-    private static final String CONNECTIONS_READ = "settings.connections.read";
-    private static final String CONNECTIONS_CHANGE = "settings.connections.change";
-    private static final String CONNECTIONS_TEST = "settings.connections.test";
-    private static final String CONNECTIONS_PROBE = "settings.connections.probe-sandbox";
+    static final String CONNECTIONS_READ = "settings.connections.read";
+    static final String CONNECTIONS_CHANGE = "settings.connections.change";
+    static final String CONNECTIONS_TEST = "settings.connections.test";
+    static final String CONNECTIONS_PROBE = "settings.connections.probe-sandbox";
+
+    public static final String SANDBOX_CHECK_FAILURE = "panels.dataAdapters.sandbox.checkFailed";
+
+    public static LabelSource sandboxPermissionPanelCopy() {
+        return new LabelSource(DataAdapterPanelOperations.BUNDLE, SANDBOX_CHECK_FAILURE);
+    }
+
+    public static List<Declaration> dataAdapterPanelOperationDeclarations() {
+        return DataAdapterPanelOperations.declarations();
+    }
+
     private static final String VECTORS_READ = "settings.vectors.read";
     static final String VECTORS_CHANGE = "settings.vectors.change";
     private static final String DIAGNOSTIC_READ = "records.monitoring.config.read";
@@ -90,7 +103,7 @@ public class BusinessConfigController {
 	@Autowired
 	private ManagementRequestAccess management;
 
-	private static final String MULTI = "multi";
+	private static final String MULTI = DataAdapterPanelOperations.MULTI;
 	private static final String BUILTIN_PRAXIS_LEDGER_SOURCE_ID = "ledger";
 
 	@Autowired
@@ -240,7 +253,10 @@ public class BusinessConfigController {
     @ResponseBody
     @Owned
     public JSONObject useDataAdapter(@RequestBody JSONObject input) {
-        User user = management.require(CONNECTIONS_CHANGE);
+        return useDataAdapter(management.require(CONNECTIONS_CHANGE), input);
+    }
+
+    private JSONObject useDataAdapter(User user, JSONObject input) {
     	JSONObject ret = new JSONObject();
     	try {
     		if (input.containsKey("episteme")) {
@@ -281,7 +297,10 @@ public class BusinessConfigController {
     @ResponseBody
     @Owned
     public JSONObject useMultiDataSource(@RequestBody JSONObject input) {
-        User user = management.require(CONNECTIONS_CHANGE);
+        return useMultiDataSource(management.require(CONNECTIONS_CHANGE), input);
+    }
+
+    private JSONObject useMultiDataSource(User user, JSONObject input) {
     	JSONObject ret = new JSONObject();
     	try {
     		List<ConfigurationProblem> problems = new ArrayList<>();
@@ -406,7 +425,10 @@ public class BusinessConfigController {
 	@ResponseBody
 	@Owned
 	public JSONObject testDataAdapter(@RequestBody JSONObject input) {
-		User user = management.require(CONNECTIONS_TEST);
+        return testDataAdapter(management.require(CONNECTIONS_TEST), input);
+    }
+
+    private JSONObject testDataAdapter(User user, JSONObject input) {
 		JSONObject ret = new JSONObject();
 		try {
 			DataAdapterProvider provider = dataAdapterRegistry.provider(input.getString("type"));
@@ -747,7 +769,50 @@ public class BusinessConfigController {
                 "fields", fields);
     }
 
-    @PostMapping("/businessConfig/checkSandboxPermission")
+    public record DataAdapterPanelSave(Map<String, Object> values, List<String> submittedFields) {}
+
+    @PostMapping(DataAdapterPanelOperations.SAVE_PATH)
+    public JSONObject saveDataAdapterPanel(@RequestBody DataAdapterPanelSave request) {
+        User reader = management.require(CONNECTIONS_READ);
+        var stored = connectionSecretCodec.maskedCopy(businessConfigService.get(reader.getDomainId()));
+        var operation = new DataAdapterPanelOperations(dataAdapterRegistry);
+        var prepared = operation.prepareSave(stored, PanelFormFields.asset(request.values()), request.submittedFields());
+        if (prepared.refusal() != null) return prepared.refusal();
+        User writer = management.require(CONNECTIONS_CHANGE);
+        var envelope = MULTI.equals(prepared.mode()) ? useMultiDataSource(writer, prepared.payload())
+                : useDataAdapter(writer, prepared.payload());
+        return operation.saveReceipt(prepared, envelope);
+    }
+
+    @PostMapping(DataAdapterPanelOperations.ROUTING_PATH)
+    public JSONObject saveDataAdapterRoutingPanel(@RequestBody DataAdapterPanelSave request) {
+        User reader = management.require(CONNECTIONS_READ);
+        management.require(OntologyModelController.Operations.READ);
+        String domainId = reader.getDomainId();
+        var stored = connectionSecretCodec.maskedCopy(businessConfigService.get(domainId));
+        var operation = new DataAdapterPanelOperations(dataAdapterRegistry);
+        var prepared = operation.prepareRouting(stored,
+                readDataAdapterOntologyOutline(domainId, stored), PanelFormFields.asset(request.values()), request.submittedFields());
+        if (prepared.refusal() != null) return prepared.refusal();
+        return operation.saveReceipt(prepared, useMultiDataSource(management.require(CONNECTIONS_CHANGE), prepared.payload()));
+    }
+
+    public record DataAdapterPanelTest(Map<String, Object> draft, Map<String, Object> parameters, String bindingId) {}
+
+    @PostMapping(DataAdapterPanelOperations.TEST_PATH)
+    public ResponseEntity<JSONObject> testDataAdapterPanel(@RequestBody DataAdapterPanelTest request) {
+        User reader = management.require(CONNECTIONS_READ);
+        var stored = connectionSecretCodec.maskedCopy(businessConfigService.get(reader.getDomainId()));
+        var operation = new DataAdapterPanelOperations(dataAdapterRegistry);
+        var prepared = operation.prepareTest(stored, PanelFormFields.asset(request.draft()), request.parameters().get("sourceId"));
+        var receipt = prepared.refusal() != null ? prepared.refusal()
+                : operation.testReceipt(testDataAdapter(management.require(CONNECTIONS_TEST), prepared.payload()));
+        if (receipt.getBooleanValue("success")) return ResponseEntity.ok(receipt);
+        return ResponseEntity.status(receipt.getIntValue("status"))
+                .body(JSONObject.of("error", JSONObject.of("code", receipt.getString("code"), "message", receipt.getString("message"))));
+    }
+
+    @PostMapping(DataAdapterPanelOperations.PROBE_PATH)
     @Owned
     public JSONObject checkSandboxPermission() {
         User user = management.require(CONNECTIONS_PROBE);

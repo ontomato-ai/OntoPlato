@@ -64,8 +64,25 @@ beforeAll(() => {
 });
 
 it("refreshes the projection form from the component's typed configuration and preserves existing custom values", async () => {
+  vi.mocked(readCurrentProjection).mockResolvedValueOnce({
+    id: "example-projection",
+    domainId: owner.domainId,
+    ownerId: owner.userId,
+    name: "Example",
+    description: "",
+    visibility: "private",
+    editable: true,
+    revision: 1,
+    createdAt: "2026-11-21T00:00:00.000Z",
+    updatedAt: "2026-11-21T00:00:00.000Z",
+    componentId: "@ontomato/sdk:Example",
+    inputs: {},
+    outputs: {},
+    config: {},
+    data: {},
+  });
   const adapter = createProductProjectionReadAdapter(owner, viewer);
-  const form = await adapter.createForm({
+  const form = await adapter.form("example-projection", {
     values: { componentId: "@ontomato/sdk:Example", config: { custom: { untouched: true } } },
     changedField: "/componentId",
   });

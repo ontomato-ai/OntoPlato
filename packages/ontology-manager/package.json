@@ -6,15 +6,16 @@
   "exports": {
     ".": "./src/index.ts",
     "./i18n": "./src/i18n.ts",
-    "./clients": "./src/clients/index.ts",
-    "./app-components/MetricViewData.vue": "./src/app-components/MetricViewData.vue"
+    "./clients": "./src/clients/index.ts"
   },
   "scripts": {
     "typecheck": "vue-tsc --noEmit",
     "test": "vitest run"
   },
   "dependencies": {
+    "@ontomato/apps-sdk": "workspace:*",
     "@ontomato/contracts": "workspace:*",
+    "@ontomato/platform-core": "workspace:*",
     "@ontomato/platform-shell": "workspace:*",
     "lucide-vue-next": "1.0.0",
     "vue": "3.5.30",
