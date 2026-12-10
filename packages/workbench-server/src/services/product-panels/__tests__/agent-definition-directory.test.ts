@@ -1,6 +1,7 @@
 import { tmpdir } from "node:os";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ARTIFACT_MARKDOWN_PROMPT } from "@ontomato/contracts/agent-artifact-markdown";
+import { platformSkillRef } from "@ontomato/contracts/agent-runtime-skills";
 import { RETRIEVAL_AGENT_ID } from "@ontomato/contracts/product-governance";
 import { panelFormDescriptionSchema, panelRecordListSchema } from "@ontomato/contracts/panel-projection";
 import { AGENT_DEFINITION, platformObjectTypes } from "@ontomato/contracts/platform-object-types";
@@ -381,8 +382,15 @@ const modelChoices = { options: [{
   value: { modelId: null }, label: "Follow domain default", description: null, disabled: false, disabledReason: null,
 }] };
 
+/** What the ontology service answers for the retriever it defines. */
+const retrieverDefinition = {
+  systemPrompt: "Retrieve datasets", skills: [platformSkillRef("ontoplato-query"), platformSkillRef("ontoplato-data-retrieval")],
+  delegationTargets: [],
+};
+
 function systemFormFacts(id: string, editable: boolean): JavaPanelReadResult {
-  return { status: "ready", payload: id === retrievalId ? { retriever: { ...retrieval, editable }, modelChoices } : { editable, modelChoices } };
+  return { status: "ready", payload: id === retrievalId
+    ? { retriever: { ...retrieval, editable }, modelChoices, definition: retrieverDefinition } : { editable, modelChoices } };
 }
 
 it.each(systemIds)("checks view and edit separately for system agent %s", async id => {
@@ -438,23 +446,21 @@ it.each(systemIds)("allows editors to change grants for system agent %s", async 
 
 it.each(systemIds)("exposes only the model as an editable field for %s", async id => {
   const form = await readSystemAgentForm(id, systemFormFacts(id, true));
-  // The agents this service defines also show what they run with; the retriever's definition is not read here.
-  const defined = id !== retrievalId;
-  expect(form.sections?.map(section => section.key)).toEqual(
-    defined ? ["basics", "model", "prompt", "capabilities"] : ["basics", "model"]);
+  // Each system agent also shows what it runs with, read-only, as its owner defines it.
+  expect(form.sections?.map(section => section.key)).toEqual(["basics", "model", "prompt", "capabilities"]);
   expect(form.fields.map(field => [field.path, field.readOnly, field.section])).toEqual([
     ["/name", true, "basics"], ["/description", true, "basics"], ["/modelSelection", false, "model"],
-    ...defined ? [["/systemPrompt", true, "prompt"], ["/skills", true, "capabilities"], ["/delegationTargets", true, "capabilities"]] : [],
+    ["/systemPrompt", true, "prompt"], ["/skills", true, "capabilities"], ["/delegationTargets", true, "capabilities"],
   ]);
   expect(form.fields[2].control).toEqual({ kind: "select", presentation: "cascade", options: modelChoices.options });
-  if (defined) {
-    expect(form.fields.slice(3).map(field => field.readOnlyReason)).toEqual(Array(3).fill(en["panels.agentForm.systemReadOnly"]));
-    // The diagnosis prompt carries the server time, so it is compared by the parts the run puts in.
-    if (id === builderId) expect(form.values.systemPrompt).toEqual(defaultSystemPrompt(APP_BUILDER_KIND, "en"));
-    else expect(form.values.systemPrompt).toEqual(expect.stringContaining(ARTIFACT_MARKDOWN_PROMPT));
-    expect(form.values.skills).toEqual(id === builderId ? await appBuilderSkills("en") : [...OPS_DIAGNOSIS.skills]);
-    expect(form.values.delegationTargets).toEqual([]);
-  }
+  expect(form.fields.slice(3).map(field => field.readOnlyReason)).toEqual(Array(3).fill(en["panels.agentForm.systemReadOnly"]));
+  // The diagnosis prompt carries the server time, so it is compared by the parts the run puts in.
+  if (id === builderId) expect(form.values.systemPrompt).toEqual(defaultSystemPrompt(APP_BUILDER_KIND, "en"));
+  else if (id === diagnosisId) expect(form.values.systemPrompt).toEqual(expect.stringContaining(ARTIFACT_MARKDOWN_PROMPT));
+  else expect(form.values.systemPrompt).toBe(retrieverDefinition.systemPrompt);
+  expect(form.values.skills).toEqual(id === builderId ? await appBuilderSkills("en")
+    : id === diagnosisId ? [...OPS_DIAGNOSIS.skills] : retrieverDefinition.skills);
+  expect(form.values.delegationTargets).toEqual([]);
   const host = operationHost(requester);
   expect(await deleteRefusal(id)).toEqual({ reason: cannotDeleteSystemAgent });
   await expect(remove.execute(host, target(id))).resolves.toEqual({

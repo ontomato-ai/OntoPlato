@@ -57,6 +57,7 @@ class ModelSettingsControllerTest {
         .thenReturn(new Decision(allowed, "OBJECT_FORBIDDEN", "Agent permission is required"));
   }
   private final ModelSettingsController controller = new ModelSettingsController(runtime, access, agents, retrieverAccess, management);
+  private final OntologyAgentDefinitions definitions = mock(OntologyAgentDefinitions.class);
 
   private void identity() {
     var user = new UserDetail();
@@ -202,7 +203,7 @@ class ModelSettingsControllerTest {
     assertEquals("Creation revoked",
         assertThrows(AgentHttpException.class, () -> create.handler().read(admin, initial)).getMessage());
 
-    var form = controller.agentDefinitionPanelForm(authorization, mock(AgentExecutionSettings.class), choices);
+    var form = controller.agentDefinitionPanelForm(authorization, mock(AgentExecutionSettings.class), choices, definitions);
     var target = new ObjectTarget("verified-domain", Kind.AGENT, "local");
     var owner = new OwnerFacts("author", DefinitionState.PUBLISHED);
     var params = Map.<String, Object>of("primaryKey", "local", "ownerId", "author",
@@ -225,8 +226,13 @@ class ModelSettingsControllerTest {
     permit(Verb.EDIT, false);
     when(agents.read("verified-domain", OntologyAgentStore.RETRIEVER))
         .thenReturn(JSONObject.of("id", OntologyAgentStore.RETRIEVER, "modelSelection", JSONObject.of("modelId", "owner-model")));
-    var form = controller.agentDefinitionPanelForm(authorization, mock(AgentExecutionSettings.class), choices);
+    var form = controller.agentDefinitionPanelForm(authorization, mock(AgentExecutionSettings.class), choices, definitions);
+    when(definitions.retrieverDefinition(anyString())).thenReturn(JSONObject.of("systemPrompt", "Retrieve", "skills",
+        OntologyAgentDefinitions.RETRIEVER_SKILLS, "delegationTargets", List.of()));
     var facts = (JSONObject) form.handler().read(subject, Map.of("primaryKey", OntologyAgentStore.RETRIEVER));
+    // The retriever's page shows what it runs with, as its owner defines it.
+    assertEquals(JSONObject.of("systemPrompt", "Retrieve", "skills", OntologyAgentDefinitions.RETRIEVER_SKILLS,
+        "delegationTargets", List.of()), facts.getJSONObject("definition"));
     assertFalse(facts.getJSONObject("retriever").getBooleanValue("editable"));
     assertEquals("owner-model", facts.getJSONObject("retriever").getJSONObject("modelSelection").getString("modelId"));
     assertNull(facts.getJSONObject("modelChoices").get("warning"));

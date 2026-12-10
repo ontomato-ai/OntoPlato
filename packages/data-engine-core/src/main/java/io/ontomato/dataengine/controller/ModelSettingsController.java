@@ -296,7 +296,7 @@ public class ModelSettingsController {
 
   @Bean
   WorkbenchPanelRead agentDefinitionPanelForm(AuthorizationService authorization, AgentExecutionSettings execution,
-      ChatModelChoices choices) {
+      ChatModelChoices choices, OntologyAgentDefinitions definitions) {
     return new WorkbenchPanelRead("platform:AgentDefinition", "form", (subject, parameters) -> {
       var definition = agentDefinitionFacts(subject, parameters);
       if (OntologyAgentStore.RETRIEVER.equals(definition.target().id())) {
@@ -304,7 +304,8 @@ public class ModelSettingsController {
         var retriever = readVisibleRetriever(subject);
         var held = parameters.containsKey("modelSelection") ? formSelection(parameters.get("modelSelection"), "modelSelection")
             : retriever.getJSONObject("modelSelection");
-        return JSONObject.of("retriever", retriever, "modelChoices", modelChoices(choices, subject, held));
+        return JSONObject.of("retriever", retriever, "modelChoices", modelChoices(choices, subject, held),
+            "definition", definitions.retrieverDefinition(LocaleContextHolder.getLocale().toLanguageTag()));
       }
       var facts = JSONObject.of("editable", agentDefinitionEditable(authorization, subject, definition),
           "canSetExecutionUser", subject.roles().administrator(),
