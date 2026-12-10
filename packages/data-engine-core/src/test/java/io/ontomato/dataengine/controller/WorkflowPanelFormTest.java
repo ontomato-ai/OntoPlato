@@ -32,6 +32,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 class WorkflowPanelFormTest {
@@ -204,17 +205,20 @@ class WorkflowPanelFormTest {
 
         try (var identity = mockStatic(SystemUtils.class)) {
             identity.when(SystemUtils::getCurUser).thenReturn(user);
-            mvc.perform(post("/workflow/panel/save").locale(Locale.ENGLISH).contentType(MediaType.APPLICATION_JSON)
-                    .content("""
-                            {"name":" ","steps":[]}
-                            """)).andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.message").value("Enter a workflow name at /name."));
+            String blankName = """
+                    {"name":" ","steps":[]}
+                    """;
+            assertSaveRejected(mvc, Locale.ENGLISH, blankName, "Enter a workflow name at /name.");
+            assertSaveRejected(mvc, Locale.SIMPLIFIED_CHINESE, blankName, "请在 /name 填写流程名称。");
+
+            String invalidPolicy = """
+                    {"name":"Restock","steps":[{"actionId":"buy","actorPolicy":{"mode":"rule","%s":[]}}]}
+                    """;
+            assertSaveRejected(mvc, Locale.ENGLISH, invalidPolicy.formatted("parameters"),
+                    "Enter a JSON object at /steps/0/actorPolicy/parameters.");
             for (String field : List.of("parameters", "parameterBindings", "valueMap")) {
-                mvc.perform(post("/workflow/panel/save").locale(Locale.SIMPLIFIED_CHINESE).contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"name":"Restock","steps":[{"actionId":"buy","actorPolicy":{"mode":"rule","%s":[]}}]}
-                                """.formatted(field))).andExpect(status().isBadRequest())
-                        .andExpect(jsonPath("$.message").value("请在 /steps/0/actorPolicy/" + field + " 填写 JSON 对象。"));
+                assertSaveRejected(mvc, Locale.SIMPLIFIED_CHINESE, invalidPolicy.formatted(field),
+                        "请在 /steps/0/actorPolicy/" + field + " 填写 JSON 对象。");
             }
             verifyNoInteractions(workflows);
 
@@ -235,6 +239,12 @@ class WorkflowPanelFormTest {
                     .andExpect(jsonPath("$.success").value(true))
                     .andExpect(jsonPath("$.data.id").value("wf-1"));
         }
+    }
+
+    private static void assertSaveRejected(MockMvc mvc, Locale locale, String body, String message) throws Exception {
+        mvc.perform(post("/workflow/panel/save").locale(locale).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(message));
     }
 
     private static JSONObject emptyFacts() {
