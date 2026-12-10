@@ -307,7 +307,7 @@ it("combines four sources with localized category fields and stable outputs", as
     [presetId, '{"key":"Sparkles","color":"#EEF7FF"}', ["Preset", '{"key":"Sparkles","color":"#EEF7FF"}']],
     [customId, "", ["Custom", ""]],
     [builderId, "", ["App builder", ""]],
-    [diagnosisId, "", ["Operations diagnosis", ""]],
+    [diagnosisId, "", ["Quality diagnosis", ""]],
     [retrievalId, "", ["Data retrieval", ""]],
   ]);
   expect(fetchOwner).not.toHaveBeenCalled();

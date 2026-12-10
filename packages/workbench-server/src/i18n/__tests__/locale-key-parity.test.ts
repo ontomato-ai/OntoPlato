@@ -48,8 +48,8 @@ describe("对象详情服务端词包", () => {
   });
 });
 
-describe("运维诊断服务端词包", () => {
-  it.each(nonEnglishLocales)("%s 含全部公共运维诊断词条与 MQL 词条", (_locale, messages: Readonly<Record<string, unknown>>) => {
+describe("质量诊断服务端词包", () => {
+  it.each(nonEnglishLocales)("%s 含全部公共质量诊断词条与 MQL 词条", (_locale, messages: Readonly<Record<string, unknown>>) => {
     const english = Object.entries(en).filter(([key]) => isOpsKey(key));
     expectContainsEnglish(messages, english);
     expect(mqlOpsKeys.filter((key) => !Object.hasOwn(messages, key))).toEqual([]);

@@ -50,7 +50,7 @@ const agent: AgentRow = {
   id: agentId,
   domain_id: "domain-1",
   kind: OPS_DIAGNOSIS_KIND,
-  name: "Operations diagnosis",
+  name: "Quality diagnosis",
   description: "Read evidence and diagnose faults",
   icon: "wrench",
   enabled: true,

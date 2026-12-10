@@ -5097,14 +5097,16 @@ it("describes selected and checked knowledge approvals with authorized status fa
       },
     };
   };
-  const ready = (payload: unknown) => ({ status: "ready", payload });
+  const ready = (reasons: (string | null)[]) => ({ status: "ready", payload: { [APPROVE_KNOWLEDGE]: reasons } });
+  const approved = "This business knowledge entry is already approved.";
+  const missing = "Business knowledge does not exist or has been deleted.";
   const cases = [
-    { selected: "approved", response: ready([1]) },
-    { selected: ["approved", "missing", "pending"], response: ready([1, null, 0]) },
-    { selected: ["missing", "approved"], response: ready([null, 1]) },
+    { selected: "approved", response: ready([approved]) },
+    { selected: ["approved", "missing", "pending"], response: ready([approved, missing, null]) },
+    { selected: ["missing", "approved"], response: ready([missing, approved]) },
     { selected: "pending", response: { status: "forbidden", error: "Knowledge read denied" } },
     { selected: [], response: { status: "ready" } },
-    { selected: ["approved", "pending"], response: ready([0]) },
+    { selected: ["approved", "pending"], response: ready([null]) },
   ];
   const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);
@@ -5118,7 +5120,9 @@ it("describes selected and checked knowledge approvals with authorized status fa
   expect(mocks.read).toHaveBeenCalledTimes(readsBefore + 1);
   expect(mocks.read.mock.lastCall?.[1].map((read: { call?: unknown }) => read.call)).toEqual(cases.map(({ selected }) =>
     Array.isArray(selected) && !selected.length ? undefined : {
-      type: BUSINESS_KNOWLEDGE, name: "approvalStatuses", parameters: { ids: Array.isArray(selected) ? selected : [selected] },
+      type: BUSINESS_KNOWLEDGE, name: "approvalRefusals", parameters: { inspections: [{
+        name: APPROVE_KNOWLEDGE, operation: APPROVE_KNOWLEDGE, ids: Array.isArray(selected) ? selected : [selected],
+      }] },
     }));
   expect(results).toMatchObject([
     { status: "ready", value: { approve: { target: { source: "input", input: "selected" },

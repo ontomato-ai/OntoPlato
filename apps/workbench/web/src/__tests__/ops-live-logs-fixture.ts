@@ -70,7 +70,7 @@ export async function mountLogsPanel<Transport>(installLiveTransport: () => Tran
   });
   const application = {
     id: applicationId, kind: "native" as const, rail: "apps" as const, category: "admin" as const, sort: 30,
-    names: { en: "Operations diagnosis" }, descriptions: {}, icon: "activity",
+    names: { en: "Quality diagnosis" }, descriptions: {}, icon: "activity",
     entry: { path: "/ops", renderer: "operations" }, scheduleAdapter: null, releaseId: null,
     panelUses: [use],
   };

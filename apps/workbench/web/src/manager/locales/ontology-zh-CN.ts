@@ -114,7 +114,7 @@ export default {
   primaryKeySet: "已将该属性设为主键",
   primaryKeySetFailed: "设置主键失败",
   tasksTitle: "任务触发",
-  tasksDesc: "配置动作、流程、智能体、运维诊断和知识治理的任务触发",
+  tasksDesc: "配置动作、流程、智能体、质量诊断和知识治理的任务触发",
   createTask: "新建任务触发",
   unspecified: "-",
   detailClass: "对象类",

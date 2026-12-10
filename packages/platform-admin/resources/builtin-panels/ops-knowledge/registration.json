@@ -4,7 +4,7 @@
       "id": "builtin-product-ops-knowledge",
       "input": {
         "name": "Operations knowledge",
-        "description": "Browse operations diagnosis knowledge documents and follow cross-document Markdown links."
+        "description": "Browse quality diagnosis knowledge documents and follow cross-document Markdown links."
       }
     }
   ]

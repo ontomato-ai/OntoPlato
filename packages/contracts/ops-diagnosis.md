@@ -1,4 +1,4 @@
-# Operations diagnosis contract
+# Quality diagnosis contract
 
 Implemented, 2026-10-29.
 Executable reference/query schemas are in [src/ops-diagnosis.ts](src/ops-diagnosis.ts).

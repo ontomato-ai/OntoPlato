@@ -12,6 +12,13 @@ export interface AffectedIdentity {
   optional?: boolean;
 }
 
+interface OwnerReadRequest {
+  path: string;
+  failureCode: string;
+  failureKey: string;
+  httpErrors?: "ownerRead";
+}
+
 type MissingOwnerObject = { code: string; reasonKey: string };
 
 type ImpactFailure = { failureCode?: string; failureKey?: string; failureStatus?: number; ownerRefusalCode?: boolean };
@@ -42,12 +49,12 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
     | { kind: "owner"; plan: string }
     | { kind: "conclusions"; read: string; missing: MissingOwnerObject };
   record?:
-    | { path: string; method?: "POST"; labelField?: string; missing?: MissingOwnerObject; failureCode: string; failureKey: string }
+    | (OwnerReadRequest & { method?: "POST"; labelField?: string; missing?: MissingOwnerObject; allowEmptyLabel?: boolean })
     | { path: string; method: "GET"; labelField: string; errorSchema: RuntimeJsonObject };
   doneKey?: string;
   fields?: Record<string, { titleKey: string; descriptionKey?: string; format?: string }>;
   impact?: { call: string } | (ImpactFailure & (
-    | { fromOwner: true; path: string; failureCode: string; failureKey: string; whenInput?: { field: string; equals: string } }
+    | ({ fromOwner: true; whenInput?: { field: string; equals: string } } & OwnerReadRequest)
     | {
         fromOwner?: false;
         summaryKey: string;
@@ -63,6 +70,7 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
     path: string;
     transport?: "productOwner";
     body?: "input" | "call";
+    prepare?: OwnerReadRequest;
     validationErrorStatus?: 400;
     dataSchema?: RuntimeJsonObject;
     targetField?: string;
@@ -83,6 +91,7 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
     jobErrors?: Record<"timeout" | "failed" | "interrupted", { code: string; messageKey: string }>;
     failureCode?: string;
     failureKey?: string;
+    refusalCode?: string;
     intentHeader?: "Idempotency-Key";
     response?: "ownerReceipt";
   };

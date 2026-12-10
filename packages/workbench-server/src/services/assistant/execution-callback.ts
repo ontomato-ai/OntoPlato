@@ -72,7 +72,7 @@ export function governanceBusinessCallback(
   return sealedCallback(callbackPath, { purpose: "governance", sessionId }, runId, initiatorCredentials);
 }
 
-/** Declares the operations diagnosis evidence callback, read as the run's executing identity. */
+/** Declares the quality diagnosis evidence callback, read as the run's executing identity. */
 export function diagnosisEvidenceCallback(runId: string, executionCredentials: AssistantCredentials): RuntimeBusinessCallback {
   return sealedCallback("/api/observe/evidence", { purpose: "diagnosis-evidence" }, runId, executionCredentials);
 }
