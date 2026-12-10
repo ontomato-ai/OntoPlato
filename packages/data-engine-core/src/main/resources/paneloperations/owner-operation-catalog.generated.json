@@ -2064,6 +2064,179 @@
       "failureKey" : "panels.governance.error.readTarget"
     }
   }, {
+    "id" : "permissionPolicies.changeObjectPermission",
+    "objectType" : "platform:PermissionPolicy",
+    "labelKey" : "panels.governance.policy.operations.changeObjectPermission",
+    "kind" : "action",
+    "effect" : "write",
+    "target" : {
+      "source" : "none"
+    },
+    "batch" : false,
+    "permission" : "authorization.policies.change",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "kind" : {
+          "type" : "string",
+          "enum" : [ "PANEL", "PROJECTION", "COMPONENT", "AGENT", "METRIC", "READ_FUNCTION", "TRIGGER", "ACTION", "WORKFLOW", "WRITE_FUNCTION", "APPLICATION" ]
+        },
+        "id" : {
+          "type" : "string",
+          "minLength" : 1
+        },
+        "action" : {
+          "type" : "string",
+          "enum" : [ "setDomainWide", "setPolicyGrant", "removePolicyGrant" ]
+        },
+        "policyId" : {
+          "type" : [ "string", "null" ]
+        },
+        "level" : {
+          "type" : [ "string", "null" ]
+        },
+        "enabled" : {
+          "type" : [ "boolean", "null" ]
+        },
+        "execute" : {
+          "type" : [ "boolean", "null" ]
+        },
+        "scope" : {
+          "anyOf" : [ {
+            "anyOf" : [ {
+              "type" : "object",
+              "properties" : {
+                "kind" : {
+                  "type" : "string",
+                  "const" : "all"
+                },
+                "className" : {
+                  "type" : "null"
+                },
+                "field" : {
+                  "type" : "null"
+                }
+              },
+              "additionalProperties" : false,
+              "required" : [ "kind" ]
+            }, {
+              "type" : "object",
+              "properties" : {
+                "kind" : {
+                  "type" : "string",
+                  "enum" : [ "self_organization", "self_subtree", "self_descendants", "initiated_by_self", "assigned_to_self" ]
+                },
+                "className" : {
+                  "type" : "string",
+                  "minLength" : 1
+                },
+                "field" : {
+                  "$ref" : "#/properties/scope/anyOf/0/anyOf/1/properties/className"
+                }
+              },
+              "additionalProperties" : false,
+              "required" : [ "kind", "className", "field" ]
+            } ]
+          }, {
+            "type" : "null"
+          } ]
+        },
+        "scopes" : {
+          "anyOf" : [ {
+            "type" : "array",
+            "items" : {
+              "anyOf" : [ {
+                "anyOf" : [ {
+                  "type" : "object",
+                  "properties" : {
+                    "kind" : {
+                      "type" : "string",
+                      "const" : "all"
+                    },
+                    "className" : {
+                      "type" : "null"
+                    },
+                    "field" : {
+                      "type" : "null"
+                    }
+                  },
+                  "additionalProperties" : false,
+                  "required" : [ "kind" ]
+                }, {
+                  "type" : "object",
+                  "properties" : {
+                    "kind" : {
+                      "type" : "string",
+                      "enum" : [ "self_organization", "self_subtree", "self_descendants", "initiated_by_self", "assigned_to_self" ]
+                    },
+                    "className" : {
+                      "type" : "string",
+                      "minLength" : 1
+                    },
+                    "field" : {
+                      "$ref" : "#/properties/scopes/anyOf/0/items/anyOf/0/anyOf/1/properties/className"
+                    }
+                  },
+                  "additionalProperties" : false,
+                  "required" : [ "kind", "className", "field" ]
+                } ]
+              }, {
+                "type" : "null"
+              } ]
+            }
+          }, {
+            "type" : "null"
+          } ]
+        },
+        "edit" : {
+          "type" : [ "boolean", "null" ]
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "kind", "id", "action" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "kind" : {
+          "type" : "string",
+          "minLength" : 1
+        },
+        "id" : {
+          "type" : "string",
+          "minLength" : 1
+        },
+        "policyId" : {
+          "type" : "string",
+          "minLength" : 1
+        },
+        "action" : {
+          "type" : "string",
+          "minLength" : 1
+        },
+        "changed" : {
+          "type" : "boolean"
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "kind", "id", "policyId", "action", "changed" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "requestErrorKey" : "panels.governance.error.ownerRequestFailed",
+    "call" : {
+      "name" : "permissionPolicies.changeObjectPermission",
+      "refusalCode" : "OBJECT_PERMISSION_CHANGE_REFUSED"
+    },
+    "result" : {
+      "objectTypes" : [ "platform:PermissionPolicy", "platform:Role", "platform:User", "platform:ProductPanel", "platform:ProductProjection", "platform:SDKComponent", "platform:AgentDefinition", "platform:MetricView", "platform:Function", "platform:Action", "platform:Workflow", "platform:Trigger", "platform:Application" ],
+      "objects" : [ {
+        "from" : "data.policyId",
+        "objectType" : "platform:PermissionPolicy"
+      } ],
+      "fields" : [ "kind", "id", "policyId", "action", "changed" ]
+    }
+  }, {
     "id" : "permissionPolicies.inspectAccess",
     "objectType" : "platform:PermissionPolicy",
     "labelKey" : "panels.governance.policy.operations.inspectAccess",
@@ -11556,6 +11729,7 @@
       "panels.governance.policy.error.removedObjectRequired" : "Each removed object requires a kind, ID and verb.",
       "panels.governance.policy.error.revokeEntryThroughList" : "Entries are removed through the entry list.",
       "panels.governance.policy.error.revokeInputsRequired" : "Entry IDs and removed objects are required.",
+      "panels.governance.policy.operations.changeObjectPermission" : "Change object permission",
       "panels.governance.policy.operations.delete" : "Delete permission policy",
       "panels.governance.policy.operations.grantEntries" : "Grant access to entries",
       "panels.governance.policy.operations.inspectAccess" : "Inspect access",
@@ -11872,6 +12046,7 @@
       "panels.governance.policy.error.removedObjectRequired" : "每个要撤销授权的对象都必须有类型、ID 和权限动词。",
       "panels.governance.policy.error.revokeEntryThroughList" : "请通过入口列表撤销入口授权。",
       "panels.governance.policy.error.revokeInputsRequired" : "必须提供入口 ID 和要撤销授权的对象。",
+      "panels.governance.policy.operations.changeObjectPermission" : "调整对象权限",
       "panels.governance.policy.operations.delete" : "删除权限策略",
       "panels.governance.policy.operations.grantEntries" : "写入入口与对象授权",
       "panels.governance.policy.operations.inspectAccess" : "检查访问授权",
@@ -12188,6 +12363,7 @@
       "panels.governance.policy.error.removedObjectRequired" : "每個要撤銷授權的物件都必須有類型、ID 和權限動詞。",
       "panels.governance.policy.error.revokeEntryThroughList" : "請透過入口清單撤銷入口授權。",
       "panels.governance.policy.error.revokeInputsRequired" : "必須提供入口 ID 和要撤銷授權的物件。",
+      "panels.governance.policy.operations.changeObjectPermission" : "調整物件權限",
       "panels.governance.policy.operations.delete" : "刪除權限策略",
       "panels.governance.policy.operations.grantEntries" : "寫入入口與物件授權",
       "panels.governance.policy.operations.inspectAccess" : "檢查存取授權",
@@ -12504,6 +12680,7 @@
       "panels.governance.policy.error.removedObjectRequired" : "削除する各オブジェクトに種類、ID、権限の動詞が必要です。",
       "panels.governance.policy.error.revokeEntryThroughList" : "エントリはエントリ一覧から削除してください。",
       "panels.governance.policy.error.revokeInputsRequired" : "エントリ ID と削除するオブジェクトが必要です。",
+      "panels.governance.policy.operations.changeObjectPermission" : "オブジェクト権限を変更",
       "panels.governance.policy.operations.delete" : "権限ポリシーを削除",
       "panels.governance.policy.operations.grantEntries" : "エントリとオブジェクトに権限を付与",
       "panels.governance.policy.operations.inspectAccess" : "アクセス権限を検査",
@@ -12820,6 +12997,7 @@
       "panels.governance.policy.error.removedObjectRequired" : "Chaque objet à retirer doit avoir un type, un identifiant et un verbe d’autorisation.",
       "panels.governance.policy.error.revokeEntryThroughList" : "Retirez les entrées depuis la liste des entrées.",
       "panels.governance.policy.error.revokeInputsRequired" : "Les identifiants des entrées et les objets à retirer sont requis.",
+      "panels.governance.policy.operations.changeObjectPermission" : "Modifier la permission d'objet",
       "panels.governance.policy.operations.delete" : "Supprimer la politique d'autorisation",
       "panels.governance.policy.operations.grantEntries" : "Accorder l'accès aux entrées",
       "panels.governance.policy.operations.inspectAccess" : "Inspecter l'accès",
@@ -13136,6 +13314,7 @@
       "panels.governance.policy.error.removedObjectRequired" : "Jedes zu entfernende Objekt benötigt einen Typ, eine ID und ein Berechtigungsverb.",
       "panels.governance.policy.error.revokeEntryThroughList" : "Entfernen Sie Einträge über die Eintragsliste.",
       "panels.governance.policy.error.revokeInputsRequired" : "Eintrags-IDs und zu entfernende Objekte sind erforderlich.",
+      "panels.governance.policy.operations.changeObjectPermission" : "Objektberechtigung ändern",
       "panels.governance.policy.operations.delete" : "Berechtigungsrichtlinie löschen",
       "panels.governance.policy.operations.grantEntries" : "Zugriff auf Einstiege gewähren",
       "panels.governance.policy.operations.inspectAccess" : "Zugriff prüfen",
@@ -13452,6 +13631,7 @@
       "panels.governance.policy.error.removedObjectRequired" : "Ogni oggetto da rimuovere richiede un tipo, un ID e un verbo di autorizzazione.",
       "panels.governance.policy.error.revokeEntryThroughList" : "Rimuovi le voci dall’elenco delle voci.",
       "panels.governance.policy.error.revokeInputsRequired" : "Sono richiesti gli ID delle voci e gli oggetti da rimuovere.",
+      "panels.governance.policy.operations.changeObjectPermission" : "Modifica permesso oggetto",
       "panels.governance.policy.operations.delete" : "Elimina politica di autorizzazione",
       "panels.governance.policy.operations.grantEntries" : "Concedi accesso agli ingressi",
       "panels.governance.policy.operations.inspectAccess" : "Ispeziona accesso",
@@ -13768,6 +13948,7 @@
       "panels.governance.policy.error.removedObjectRequired" : "يتطلب كل كائن مراد إزالته نوعًا ومعرّفًا وفعل إذن.",
       "panels.governance.policy.error.revokeEntryThroughList" : "تُزال المداخل من خلال قائمة المداخل.",
       "panels.governance.policy.error.revokeInputsRequired" : "معرّفات المداخل والكائنات المراد إزالتها مطلوبة.",
+      "panels.governance.policy.operations.changeObjectPermission" : "تعديل صلاحية الكائن",
       "panels.governance.policy.operations.delete" : "حذف سياسة الصلاحيات",
       "panels.governance.policy.operations.grantEntries" : "منح صلاحية المداخل والكائنات",
       "panels.governance.policy.operations.inspectAccess" : "فحص صلاحية الوصول",

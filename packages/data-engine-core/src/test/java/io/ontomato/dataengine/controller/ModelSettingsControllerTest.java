@@ -458,8 +458,9 @@ class ModelSettingsControllerTest {
 
   @Test void panelRecordRequiresViewAndReadsSharingOnlyForEditorsOfTheStoredTarget() {
     var policies = mock(AuthorizationPolicies.class);
+    var store = mock(JdbcAuthorizationStore.class);
     var applications = mock(ApplicationCatalog.class);
-    var read = controller.agentDefinitionPanelRecord(authorization, policies, applications);
+    var read = controller.agentDefinitionPanelRecord(authorization, policies, store, applications);
     var id = "11111111-1111-4111-8111-111111111111";
     var parameters = Map.<String, Object>of("primaryKey", id, "ownerId", "stored-author", "applicationId", "agents");
     var target = new ObjectTarget("verified-domain", Kind.AGENT, id);
@@ -475,20 +476,24 @@ class ModelSettingsControllerTest {
 
     when(authorization.decide(subject, view)).thenReturn(new Decision(true, null, null));
     when(authorization.decide(subject, edit)).thenReturn(new Decision(false, "OBJECT_FORBIDDEN", "Edit required"));
+    when(policies.canReadPolicies(subject)).thenReturn(false);
     when(applications.catalogueApplicationName(eq("agents"), eq(subject), any())).thenReturn("Agents");
     var readOnly = (JSONObject) read.handler().read(subject, parameters);
     assertFalse(readOnly.getBooleanValue("editable"));
+    assertFalse(readOnly.getBooleanValue("canViewPermissions"));
     assertFalse(readOnly.containsKey("shared"));
     assertEquals("Agents", readOnly.getString("applicationName"));
-    verifyNoInteractions(policies);
+    verify(policies).canReadPolicies(subject);
 
     when(authorization.decide(subject, edit)).thenReturn(new Decision(true, null, null));
-    when(policies.agentAccess(subject, target, facts)).thenReturn(new AuthorizationPolicies.AgentAccess(true, List.of()));
+    when(store.domainPolicy("verified-domain")).thenReturn(new PolicyRef("member", "default", PolicyKind.OBJECT));
+    when(policies.domainUseGranted(target, "default")).thenReturn(true);
     var edited = (JSONObject) read.handler().read(subject, parameters);
     assertTrue(edited.getBooleanValue("editable"));
+    assertTrue(edited.getBooleanValue("canViewPermissions"));
     assertTrue(edited.getBooleanValue("shared"));
     assertEquals("Agents", edited.getString("applicationName"));
-    verify(policies).agentAccess(subject, target, facts);
+    verify(policies).domainUseGranted(target, "default");
     verifyNoInteractions(agents, access, management, runtime);
 
     var refusal = new OwnerRefusal(null, "Application unavailable");
@@ -500,8 +505,9 @@ class ModelSettingsControllerTest {
 
   @Test void panelRetrieverRecordUsesTheVerifiedDomainAndKeepsSharingSeparateFromTheModel() {
     var policies = mock(AuthorizationPolicies.class);
+    var store = mock(JdbcAuthorizationStore.class);
     var applications = mock(ApplicationCatalog.class);
-    var read = controller.agentDefinitionPanelRecord(authorization, policies, applications);
+    var read = controller.agentDefinitionPanelRecord(authorization, policies, store, applications);
     var id = OntologyAgentStore.RETRIEVER;
     var parameters = Map.<String, Object>of("primaryKey", id);
     permit(Verb.VIEW, false);
@@ -512,10 +518,11 @@ class ModelSettingsControllerTest {
     permit(Verb.EDIT, true);
     when(agents.read("verified-domain", id))
         .thenReturn(JSONObject.of("id", id, "modelSelection", JSONObject.of("modelId", "retriever-model")));
-    when(policies.agentAccess(subject, new ObjectTarget("verified-domain", Kind.AGENT, id),
-        new OwnerFacts(null, DefinitionState.PUBLISHED))).thenReturn(new AuthorizationPolicies.AgentAccess(false, List.of()));
+    when(store.domainPolicy("verified-domain")).thenReturn(new PolicyRef("member", "default", PolicyKind.OBJECT));
+    when(policies.domainUseGranted(new ObjectTarget("verified-domain", Kind.AGENT, id), "default")).thenReturn(false);
     var result = (JSONObject) read.handler().read(subject, parameters);
     assertEquals(false, result.getBoolean("shared"));
+    assertTrue(result.getBooleanValue("canViewPermissions"));
     assertTrue(result.getJSONObject("retriever").getBooleanValue("editable"));
     assertFalse(result.getJSONObject("retriever").containsKey("shared"));
     assertFalse(result.containsKey("applicationName"));
@@ -538,72 +545,6 @@ class ModelSettingsControllerTest {
     assertEquals(400, assertThrows(AgentHttpException.class, () -> read.handler().read(subject, invalid)).status());
     verify(authorization, times(2)).decide(subject, edit);
     verifyNoMoreInteractions(authorization);
-    verifyNoInteractions(agents, access, management, runtime);
-  }
-
-  @Test void panelAgentGrantsAndRowsKeepTheOwnerEditGateAndTheRetrieverViewPrerequisite() {
-    var store = mock(JdbcAuthorizationStore.class);
-    var policies = new AuthorizationPolicies(store, null, authorization, null, null, null, null, null);
-    var read = controller.agentDefinitionPanelGrants(policies);
-    var messages = mock(LangService.class);
-    when(messages.get(anyString(), anyString())).thenAnswer(call -> Map.of(
-        "panels.productCatalog.grantView", "View",
-        "panels.productCatalog.application.grantUse", "Use",
-        "panels.productCatalog.application.grantEdit", "Maintain",
-        "panels.productCatalog.application.grantVerb", "Permission",
-        "panels.productCatalog.application.grantDomain", "Domain members").get(call.getArgument(1)));
-    var rows = controller.agentDefinitionPanelGrantRows(policies, messages);
-    var id = "11111111-1111-4111-8111-111111111111";
-    var facts = new OwnerFacts("stored-author", DefinitionState.PUBLISHED);
-    var target = new ObjectTarget("verified-domain", Kind.AGENT, id);
-    var params = Map.<String, Object>of("primaryKey", id, "ownerId", "stored-author");
-    var edit = new ObjectAccess(target, Verb.EDIT, facts);
-
-    when(authorization.decide(subject, edit)).thenReturn(new Decision(false, "OBJECT_FORBIDDEN", "Edit required"));
-    assertEquals(403, assertThrows(ResponseStatusException.class,
-        () -> read.handler().read(subject, params)).getStatusCode().value());
-    assertEquals(403, assertThrows(ResponseStatusException.class,
-        () -> rows.handler().read(subject, params)).getStatusCode().value());
-    verifyNoInteractions(store, messages);
-
-    when(authorization.decide(subject, edit)).thenReturn(new Decision(true, null, null));
-    when(store.domainPolicy("verified-domain")).thenReturn(new PolicyRef("member", "default", PolicyKind.OBJECT));
-    var editor = new AgentPolicyGrant("team", "Team", Verb.EDIT);
-    var viewer = new AgentPolicyGrant("viewers", "Viewers", Verb.VIEW);
-    var operator = new AgentPolicyGrant("operators", "Operators", Verb.USE);
-    when(store.objectGrants(target, Verb.USE, Set.of("default")))
-        .thenReturn(List.of(new ObjectGrant("default", target, Verb.USE, null)));
-    when(store.agentPolicyGrants(target)).thenReturn(List.of(
-        new AgentPolicyGrant("default", "Members", Verb.USE), editor, viewer, operator));
-    assertEquals(new AuthorizationPolicies.AgentAccess(true, List.of(editor, viewer, operator)), read.handler().read(subject, params));
-    var className = "platform:AgentDefinition";
-    var fieldLabels = Map.of("levelLabel", "Permission", "verbLabel", "Permission");
-    assertEquals(List.of(
-        Map.of("primaryKey", "team", "className", className, "label", "Team", "fieldLabels", fieldLabels,
-            "fields", Map.of("policyId", "team", "level", "edit", "levelLabel", "Maintain", "verb", "edit", "verbLabel", "Maintain", "revocable", true),
-            "tones", Map.of("levelLabel", "warning")),
-        Map.of("primaryKey", "viewers", "className", className, "label", "Viewers", "fieldLabels", fieldLabels,
-            "fields", Map.of("policyId", "viewers", "level", "view", "levelLabel", "View", "verb", "view", "verbLabel", "View", "revocable", true),
-            "tones", Map.of("levelLabel", "info")),
-        Map.of("primaryKey", "operators", "className", className, "label", "Operators", "fieldLabels", fieldLabels,
-            "fields", Map.of("policyId", "operators", "level", "use", "levelLabel", "Use", "verb", "use", "verbLabel", "Use", "revocable", true),
-            "tones", Map.of("levelLabel", "default")),
-        Map.of("primaryKey", "domain", "className", className, "label", "Domain members",
-            "fields", Map.of("level", "use", "levelLabel", "Use", "revocable", false))
-    ), rows.handler().read(subject, params));
-    verify(authorization, never()).decide(subject, new ObjectAccess(target, Verb.VIEW, facts));
-
-    var retriever = new ObjectTarget("verified-domain", Kind.AGENT, OntologyAgentStore.RETRIEVER);
-    var retrieverParams = Map.<String, Object>of("primaryKey", retriever.id());
-    permit(Verb.VIEW, false);
-    permit(Verb.EDIT, true);
-    assertEquals(403, assertThrows(AgentHttpException.class, () -> read.handler().read(subject, retrieverParams)).status());
-    assertEquals(403, assertThrows(AgentHttpException.class, () -> rows.handler().read(subject, retrieverParams)).status());
-    verify(store, never()).agentPolicyGrants(retriever);
-
-    permit(Verb.VIEW, true);
-    when(store.agentPolicyGrants(retriever)).thenReturn(List.of(editor));
-    assertEquals(new AuthorizationPolicies.AgentAccess(false, List.of(editor)), read.handler().read(subject, retrieverParams));
     verifyNoInteractions(agents, access, management, runtime);
   }
 

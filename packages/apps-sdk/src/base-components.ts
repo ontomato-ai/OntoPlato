@@ -58,4 +58,5 @@ export const baseComponents = {
   MetricTable: () => import("./base/MetricTable.vue").then(module => module.default),
   ScheduledTaskSummaryList: () => import("./base/ScheduledTaskSummaryList.vue").then(module => module.default),
   EffectivePermissionsView: () => import("./base/EffectivePermissionsView.vue").then(module => module.default),
+  ObjectPermissions: () => import("./base/ObjectPermissions.vue").then(module => module.default),
 };

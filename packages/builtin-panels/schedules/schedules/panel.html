@@ -247,6 +247,27 @@
     font-size: var(--text-xs);
     color: var(--sdk-text-color-secondary);
   }
+  .schedules-detail-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--spacing-xs);
+    border-bottom: 1px solid var(--sdk-border-color);
+  }
+  .schedules-detail-tab {
+    padding: var(--spacing-xs) var(--spacing-sm);
+    border: none;
+    border-bottom: 2px solid transparent;
+    background: none;
+    cursor: pointer;
+    color: var(--sdk-text-color-regular);
+    font: inherit;
+    font-size: var(--text-sm);
+  }
+  .schedules-detail-tab[aria-selected="true"] {
+    border-bottom-color: var(--sdk-color-primary);
+    color: var(--brand-link);
+    font-weight: var(--font-semibold);
+  }
   .schedules-focus {
     display: flex;
     flex-direction: column;
@@ -648,6 +669,28 @@
         </template>
       </projection>
 
+      <div class="schedules-detail-tabs" role="tablist">
+        <button
+          type="button"
+          class="schedules-detail-tab"
+          role="tab"
+          :aria-selected="detailTab === 'details'"
+          @click="detailTab = 'details'"
+        >
+          {{ t("tab.details") }}
+        </button>
+        <button
+          type="button"
+          class="schedules-detail-tab"
+          role="tab"
+          :aria-selected="detailTab === 'permissions'"
+          @click="detailTab = 'permissions'"
+        >
+          {{ t("tab.permissions") }}
+        </button>
+      </div>
+
+      <template v-if="detailTab === 'details'">
       <details v-if="inline" class="schedules-task-details schedules-disclosure">
         <summary>{{ t("runs.taskSettings") }}</summary>
         <projection slot="detailSummary"></projection>
@@ -693,6 +736,11 @@
           </template>
         </projection>
       </div>
+      </template>
+
+      <section v-else-if="detailTab === 'permissions'" data-tab="permissions">
+        <projection slot="permissions"></projection>
+      </section>
     </div>
   </component>
 </div>

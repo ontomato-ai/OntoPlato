@@ -25,6 +25,35 @@
   .apps-copy-body .sdk-owner-form-body {
     overflow: visible;
   }
+  .apps-domain-trigger {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    padding: 0;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+  }
+  .apps-domain-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  .apps-domain-table th,
+  .apps-domain-table td {
+    text-align: start;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--sdk-border-color-lighter);
+  }
+  .apps-domain-table th {
+    color: var(--sdk-text-color-secondary);
+    font-weight: 500;
+  }
+  .apps-domain-empty {
+    margin: 0;
+    color: var(--sdk-text-color-secondary);
+    font-size: 13px;
+  }
 
   @container apps-page (max-width: 760px) {
     .apps-filter-select {
@@ -69,8 +98,53 @@
             <sdk-option value="updated" :label="t('sort.updated')"></sdk-option>
           </sdk-select>
         </template>
+        <template #cell-domainWide="{ row, displayText, tone }">
+          <button
+            v-if="displayText"
+            type="button"
+            class="apps-domain-trigger"
+            @click.stop="openDomainWide(row)"
+          >
+            <sdk-tag :type="tagType(tone)" size="small">{{ displayText }}</sdk-tag>
+          </button>
+        </template>
       </projection>
     </div>
+
+    <sdk-dialog
+      v-model="domainWideDialogOpen"
+      :title="domainWideDialogTitle"
+      width="520px"
+      append-to-body
+      destroy-on-close
+    >
+      <div v-if="domainWideEntries.length">
+        <table class="apps-domain-table">
+          <thead>
+            <tr>
+              <th>{{ t('domainWide.colEntry') }}</th>
+              <th>{{ t('domainWide.colStatus') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="entry in domainWideEntries" :key="entry.id">
+              <td>{{ entry.label }}</td>
+              <td>
+                <sdk-tag :type="entry.open ? 'success' : 'info'" size="small">
+                  {{ entry.open ? t('domainWide.open') : t('domainWide.closed') }}
+                </sdk-tag>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p v-else class="apps-domain-empty">{{ t('domainWide.empty') }}</p>
+      <template #footer>
+        <sdk-button v-if="domainWideTarget?.primaryKey" @click="openDomainWideDetail">
+          {{ t('domainWide.openDetail') }}
+        </sdk-button>
+      </template>
+    </sdk-dialog>
 
     <sdk-dialog
       v-model="copyDialog"

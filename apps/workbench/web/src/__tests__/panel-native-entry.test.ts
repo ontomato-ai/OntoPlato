@@ -323,7 +323,9 @@ it("explains the missing owner permission to a reader admitted to the ontology s
   const { router, app, element } = await open(use.path);
   try {
     expect(router.currentRoute.value.path).toBe("/ontology/agents");
-    await vi.waitFor(() => expect(element.querySelector('[role="alert"]')?.textContent).toContain("analysis-agent"));
+    await vi.waitFor(() =>
+      expect(element.querySelector('[role="alert"]')?.textContent).toContain("You do not have permission to view or modify agent definitions."));
+    expect(element.querySelector('[role="alert"]')?.textContent).not.toContain("analysis-agent");
     expect(sentPanelReadItems(sent)).toContainEqual(expect.objectContaining({
       body: expect.objectContaining({
         source: { kind: "registered", applicationId: "ontology", useId: use.id },

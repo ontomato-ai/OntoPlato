@@ -9,7 +9,6 @@ import { AGENT_SESSION, CREATE_AGENT_SESSION } from "@ontomato/contracts/platfor
 import { RETRIEVAL_AGENT_ID } from "@ontomato/contracts/product-governance";
 import { tForLocale } from "../../i18n";
 import { HttpError } from "../../utils/errors";
-import { replaceAgentLevel, setAgentDomainUse } from "../product-governance/authorization";
 import { requireAgent } from "../assistant/authorization";
 import { assistantName } from "../assistant/labels";
 import { assistantStore, type AgentRow } from "../assistant/store";
@@ -25,7 +24,7 @@ import { readyPayload } from "./registered-data-read";
 import { panelOperationStore } from "./operation-store";
 import { AgentDefinitionFieldError, agentDefinitionSave, parseAgentDefinitionForm, parseAgentDefinitionUpdateForm } from "../assistant/definition-form-schema";
 import { modelSelectionWrite, systemFormValues } from "../assistant/model-panel-form";
-import { agentPolicyDefinition, createSystemAgentOwners } from "./agent-definition-directory";
+import { createSystemAgentOwners } from "./agent-definition-directory";
 
 const resultSchema = z.union([assistantAgentDefinitionSchema, modelSelectionWrite]);
 const targetSchema = panelFormTargetSchema.options[0].extend({
@@ -131,44 +130,6 @@ const deleteAvailability: PanelOperationAvailability<undefined, AgentDeletionFac
   },
 };
 
-const policyInput = z.object({ policyId: z.string().trim().min(1) }).strict();
-const grantInput = policyInput.extend({ verb: z.enum(["use", "view", "edit"]) });
-const verbs = { use: "USE", view: "VIEW", edit: "EDIT" } as const;
-
-function grantOperation<Input extends Record<string, unknown>>(
-  name: "grant" | "revoke" | "share",
-  schema: z.ZodType<Input>,
-  mutate: (definition: Awaited<ReturnType<typeof agentPolicyDefinition>>, credentials: PanelOperationHost["executor"]["credentials"], input: Input) => Promise<unknown>,
-) {
-  const handlerRef = `agents.${name}`;
-  return {
-    handlerRef,
-    binding: { kind: "PlatformOperation", id: handlerRef },
-    labelKey: `panels.agentDefinition.${name}`,
-    kind: "action",
-    effect: "write",
-    batch: false,
-    targetType: AGENT_DEFINITION,
-    targetSchema,
-    targetInput: "agent",
-    targetLabel: definitionLabel,
-    inputSchema: schema,
-    resultSchema: emptyResultSchema,
-    async execute({ executor }, target, input) {
-      const { primaryKey } = targetSchema.parse(target);
-      const values = schema.parse(input);
-      const { owner, credentials } = executor;
-      try {
-        await mutate(await agentPolicyDefinition(owner, credentials, primaryKey), credentials, values);
-        return { kind: "success", data: {}, affected: affectedDefinition(primaryKey) };
-      } catch (error) {
-        if (!(error instanceof HttpError) || error.status < 400 || error.status >= 500) throw error;
-        return { kind: "refusal", code: error.code ?? "PRODUCT_WRITE_REFUSED", message: error.message };
-      }
-    },
-  } satisfies PanelServerOperation;
-}
-
 export const agentDefinitionOperations = [
   {
     handlerRef: `${AGENT_DEFINITION}.save`,
@@ -250,12 +211,6 @@ export const agentDefinitionOperations = [
         : unsuccessfulWrite(response);
     },
   },
-  grantOperation("grant", grantInput, (definition, credentials, { policyId, verb }) =>
-    replaceAgentLevel(definition, policyId, verbs[verb], credentials)),
-  grantOperation("revoke", policyInput, (definition, credentials, { policyId }) =>
-    replaceAgentLevel(definition, policyId, null, credentials)),
-  grantOperation("share", z.object({ shared: z.boolean() }).strict(), (definition, credentials, { shared }) =>
-    setAgentDomainUse(definition, shared, credentials)),
   {
     handlerRef: CREATE_AGENT_SESSION,
     candidatePreview: true,

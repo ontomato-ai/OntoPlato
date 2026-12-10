@@ -6,14 +6,9 @@ import {
   productPanelListResponseSchema, productPanelResponseSchema, productPanelUsedBySchema,
   productProjectionCatalogQuerySchema, productProjectionListResponseSchema, productProjectionResponseSchema,
 } from "@ontomato/contracts/product-panels";
-import {
-  changeProductDomainGrantRequestSchema, productGrantChangeResponseSchema,
-} from "@ontomato/contracts/product-governance";
-import { changeProductObjectGrantSchema, productObjectAccessSchema } from "@ontomato/contracts/object-policy-access";
 import type { CurrentProductKind } from "../../infrastructure/product-current";
 import {
-  changeCurrentProductDomainGrant, changeCurrentProductGrant, copyCurrentProduct, currentProductGrants, currentProductUsedBy,
-  deleteCurrentProduct, listCurrentProducts,
+  copyCurrentProduct, currentProductUsedBy, deleteCurrentProduct, listCurrentProducts,
 } from "../../services/product-panels/catalog";
 import { HttpError } from "../../utils/errors";
 import { validateParams } from "../middleware/validate";
@@ -56,24 +51,5 @@ export function mountProductCatalog(router: Router, kind: CurrentProductKind) {
     res.json(kind === "projection"
       ? productProjectionResponseSchema.parse({ projection: record })
       : productPanelResponseSchema.parse({ panel: record }));
-  }));
-  router.get("/:id/grants", wrap(async (req, res) => {
-    const { owner, credentials } = context(req);
-    const { id } = productCurrentIdParamsSchema.parse(req.params);
-    res.json(productObjectAccessSchema.parse(await currentProductGrants(owner, credentials, kind, id)));
-  }));
-  router.post("/:id/grants", wrap(async (req, res) => {
-    const { owner, credentials } = context(req);
-    const { id } = productCurrentIdParamsSchema.parse(req.params);
-    const grant = changeProductObjectGrantSchema.parse(req.body);
-    await changeCurrentProductGrant(owner, credentials, kind, id, grant);
-    res.json(productGrantChangeResponseSchema.parse({ success: true }));
-  }));
-  router.post("/:id/domain-grant", wrap(async (req, res) => {
-    const { owner, credentials } = context(req);
-    const { id } = productCurrentIdParamsSchema.parse(req.params);
-    const { shared } = changeProductDomainGrantRequestSchema.parse(req.body);
-    const result = await changeCurrentProductDomainGrant(owner, credentials, kind, id, shared);
-    res.json(productGrantChangeResponseSchema.parse(result));
   }));
 }

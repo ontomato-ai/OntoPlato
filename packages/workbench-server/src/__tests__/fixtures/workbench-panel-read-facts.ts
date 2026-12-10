@@ -1,5 +1,5 @@
 import { panelAddress } from "@ontomato/contracts/panel-host";
-import { ACTION, APPLICATION, ATTRIBUTE, METRIC_VIEW, OBJECT_TYPE, PRODUCT_PANEL, PRODUCT_PROJECTION, RELATIONSHIP, USER } from "@ontomato/contracts/platform-object-types";
+import { ACTION, APPLICATION, ATTRIBUTE, METRIC_VIEW, OBJECT_TYPE, PERMISSION_POLICY, PRODUCT_PANEL, RELATIONSHIP, USER } from "@ontomato/contracts/platform-object-types";
 import { HttpError } from "../../utils/errors";
 import { ownerData, type PanelFixtureRead } from "./workbench-panel-reads-owner";
 
@@ -236,8 +236,10 @@ export const customerOwnerRead: PanelFixtureRead = async ({ type, name, paramete
 
 export const catalogueOwnerRead: PanelFixtureRead = async ({ type, name, parameters }, owner, viewer) => {
   if (type === USER && name === "principalDirectory") return owner.post("/platform/identity/principals", parameters);
-  if ((type === PRODUCT_PANEL || type === PRODUCT_PROJECTION) && name === "grants")
-    return owner.post("/authorization/objects/product-access", parameters);
+  if (type === PERMISSION_POLICY && name === "objectPermissions")
+    return owner.post("/authorization/objects/detail", parameters);
+  if (type === PERMISSION_POLICY && name === "objectPermissionSummaries")
+    return owner.post("/authorization/objects/summaries", parameters);
   if (type === PRODUCT_PANEL && (name === "usedByRows" || name === "referenceGraph"))
     return ownerData(await owner.get("/platform/applications/panel-uses/by-panel", { domainId: viewer.domainId, panelId: String(parameters.primaryKey) }));
   if (type !== APPLICATION) return;

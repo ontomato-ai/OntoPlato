@@ -155,10 +155,19 @@ class AuthorizationPolicyGovernanceControllerTest {
         var visibleRole = new PolicyRef("reader", "object", PolicyKind.OBJECT);
         when(store.domainRolePolicies("domain")).thenReturn(List.of(visibleRole,
                 new PolicyRef("other", "hidden", PolicyKind.OBJECT)));
-        assertEquals(new AuthorizationPolicyGovernanceController.ProductGraphAuthorization(List.of(visibleRole), List.of(entry), List.of(
-                new AuthorizationPolicyGovernanceController.ProductGraphGrant("object", Kind.APPLICATION, "app", Verb.EDIT),
-                new AuthorizationPolicyGovernanceController.ProductGraphGrant("object", Kind.ENTRY, "app/main", Verb.ENTER))),
-                controller.productGraphAuthorization(subject, candidates));
+        when(store.domainPolicy("domain")).thenReturn(new PolicyRef("member", "default", PolicyKind.OBJECT));
+        when(store.domainObjectPolicyNames("domain")).thenReturn(Map.of("object", "Object Policy"));
+        when(store.domainRoleNames("domain")).thenReturn(Map.of("reader", "Reader Role"));
+        var graph = controller.productGraphAuthorization(subject, candidates);
+        assertEquals("default", graph.domainPolicyId());
+        assertEquals(Map.of("object", "Object Policy"), graph.policyNames());
+        assertEquals(Map.of("reader", "Reader Role"), graph.roleNames());
+        assertEquals(List.of(visibleRole), graph.rolePolicies());
+        assertEquals(List.of(entry), graph.entries());
+        assertEquals(List.of(
+                new AuthorizationPolicyGovernanceController.ProductGraphGrant("object", Kind.APPLICATION, "app", Verb.EDIT, "Edit"),
+                new AuthorizationPolicyGovernanceController.ProductGraphGrant("object", Kind.ENTRY, "app/main", Verb.ENTER, "Enter")),
+                graph.policyGrants());
         verifyNoInteractions(identity, catalog);
     }
 
@@ -503,7 +512,8 @@ class AuthorizationPolicyGovernanceControllerTest {
         var bean = (WorkbenchPanelRead) ReflectionTestUtils.invokeMethod(controller, "ontologyPolicyEntryGrants");
         var policyType = "platform:PermissionPolicy";
         var appType = "platform:Application";
-        var point = new AuthorizationPolicyGovernanceController.PolicyGrantFact("selected", Kind.ENTRY, "app/main", Verb.ENTER, null);
+        var point = new AuthorizationPolicyGovernanceController.PolicyGrantFact(
+                "selected", Kind.ENTRY, "app/main", Verb.ENTER, null, "Enter", null);
         when(store.policyEntryGrants("domain", "selected")).thenReturn(List.of(grant(ENTRY, Verb.ENTER, null)));
         when(store.applicationEntryGrants("domain", "app")).thenReturn(List.of(grant(ENTRY, Verb.ENTER, null)));
         assertEquals(List.of(point), bean.handler().read(subject, Map.of("className", policyType, "primaryKey", "selected",
@@ -517,8 +527,9 @@ class AuthorizationPolicyGovernanceControllerTest {
         var actionType = "platform:Action";
         var actionGrants = List.of(grant(ACTION, Verb.EDIT, null), grant(ACTION, Verb.EXECUTE, SELF));
         var actionFacts = List.of(
-                new AuthorizationPolicyGovernanceController.PolicyGrantFact("selected", Kind.ACTION, "approve", Verb.EDIT, null),
-                new AuthorizationPolicyGovernanceController.PolicyGrantFact("selected", Kind.ACTION, "approve", Verb.EXECUTE, SELF));
+                new AuthorizationPolicyGovernanceController.PolicyGrantFact("selected", Kind.ACTION, "approve", Verb.EDIT, null, "Edit", null),
+                new AuthorizationPolicyGovernanceController.PolicyGrantFact("selected", Kind.ACTION, "approve", Verb.EXECUTE, SELF,
+                        "Execute (Assigned to self (Order.assignee))", "Assigned to self (Order.assignee)"));
         when(store.policyActionGrants("domain", "selected")).thenReturn(actionGrants);
         when(store.actionPolicyGrants("domain", "approve")).thenReturn(actionGrants);
         assertEquals(actionFacts, actionsRead.handler().read(subject, Map.of("className", policyType, "primaryKey", "selected",

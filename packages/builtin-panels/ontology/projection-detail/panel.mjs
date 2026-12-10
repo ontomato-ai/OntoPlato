@@ -30,7 +30,7 @@ const RELATIONS_PAGE = "/ontology/relations";
 const ACTIONS_PAGE = "/ontology/assets/actions";
 const METRICS_PAGE = "/ontology/assets/metrics";
 
-const VALID_TABS = new Set(["overview", "definition", "usage", "grants"]);
+const VALID_TABS = new Set(["overview", "definition", "usage", "permissions"]);
 
 const newProjectionId = () => `projection-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
@@ -38,9 +38,6 @@ const CLOSED_DIALOGS_PATCH = {
   copyDialog: false,
   copyId: null,
   copyName: null,
-  grantDialog: false,
-  grantPolicy: null,
-  grantPolicyId: null,
 };
 
 const ProjectionDetailPanel = {
@@ -64,11 +61,10 @@ const ProjectionDetailPanel = {
     const headerError = usePanelOutput("headerTitle", "errorMessage");
     const headerLabel = usePanelOutput("headerTitle", "label");
     const canEditOutput = usePanelOutput("headerTitle", "canEdit");
-    const canGrantOutput = usePanelOutput("headerTitle", "canGrant");
+    const canViewPermissionsOutput = usePanelOutput("headerTitle", "canViewPermissions");
     const canDeleteOutput = usePanelOutput("headerTitle", "canDelete");
     const canCopyOutput = usePanelOutput("headerTitle", "canCopy");
     const isChartOutput = usePanelOutput("headerTitle", "isChart");
-    const domainSharedOutput = usePanelOutput("headerTitle", "domainShared");
     const revisionOutput = usePanelOutput("headerTitle", "revision");
     const usedByCountOutput = usePanelOutput("headerTitle", "usedByCount");
     const hiddenUsedByCountOutput = usePanelOutput("headerTitle", "hiddenUsedByCount");
@@ -82,11 +78,10 @@ const ProjectionDetailPanel = {
     });
 
     const canEdit = computed(() => canEditOutput.value === true);
-    const canGrant = computed(() => canGrantOutput.value === true);
+    const canViewPermissions = computed(() => canViewPermissionsOutput.value === true);
     const canDelete = computed(() => canDeleteOutput.value === true);
     const canCopy = computed(() => canCopyOutput.value === true);
     const isChart = computed(() => isChartOutput.value === true);
-    const domainShared = computed(() => domainSharedOutput.value === true);
     const revision = computed(() => (typeof revisionOutput.value === "number" ? revisionOutput.value : null));
     const usedByCount = computed(() => (typeof usedByCountOutput.value === "number" ? usedByCountOutput.value : 0));
     const hiddenUsedByCount = computed(() => (typeof hiddenUsedByCountOutput.value === "number" ? hiddenUsedByCountOutput.value : 0));
@@ -95,13 +90,12 @@ const ProjectionDetailPanel = {
     const canStartEdit = computed(() => Boolean(selectedKey.value) && !isEditMode.value && recordReady.value && canEdit.value);
     const canOpenCopy = computed(() => Boolean(selectedKey.value) && !isEditMode.value && recordReady.value && canEdit.value && canCopy.value && !isChart.value);
     const canTriggerDelete = computed(() => Boolean(selectedKey.value) && !isEditMode.value && recordReady.value && canEdit.value && canDelete.value);
-    const canOpenGrant = computed(() => Boolean(selectedKey.value) && !isEditMode.value && recordReady.value && canEdit.value && canGrant.value);
 
     const tabItems = computed(() => [
       { name: "overview", label: t("tab.overview") },
       { name: "definition", label: t("tab.definition") },
       { name: "usage", label: t("tab.usage") },
-      ...(canOpenGrant.value ? [{ name: "grants", label: t("tab.grants") }] : []),
+      ...(canViewPermissions.value ? [{ name: "permissions", label: t("tab.permissions") }] : []),
     ]);
 
     const editDraft = usePanelFormDraft("form", {
@@ -124,11 +118,6 @@ const ProjectionDetailPanel = {
           if (!patched?.has("copyId") && values.value.copyId !== null) resetPatch.copyId = null;
           if (!patched?.has("copyName") && values.value.copyName !== null) resetPatch.copyName = null;
         }
-        if (!patched?.has("grantDialog")) {
-          if (values.value.grantDialog) resetPatch.grantDialog = false;
-          if (!patched?.has("grantPolicy") && values.value.grantPolicy !== null) resetPatch.grantPolicy = null;
-          if (!patched?.has("grantPolicyId") && values.value.grantPolicyId !== null) resetPatch.grantPolicyId = null;
-        }
         if (Object.keys(resetPatch).length > 0) {
           instance.state.setState(resetPatch);
         }
@@ -147,11 +136,11 @@ const ProjectionDetailPanel = {
       { immediate: true },
     );
 
-    // Fall back to overview tab if the selected projection does not grant permission editing.
+    // Fall back to overview tab if the selected projection does not expose permissions.
     watch(
-      [selectedKey, recordReady, canOpenGrant, tabModel],
-      ([key, ready, grantable, activeTab]) => {
-        if (key && ready && !grantable && activeTab === "grants") {
+      [selectedKey, recordReady, canViewPermissions, tabModel],
+      ([key, ready, viewable, activeTab]) => {
+        if (key && ready && !viewable && activeTab === "permissions") {
           instance.state.set("tab", "overview");
         }
       },
@@ -217,35 +206,6 @@ const ProjectionDetailPanel = {
       set: (next) => instance.state.set("copyName", next || null),
     });
     const copyReady = computed(() => Boolean(copyIdModel.value.trim() && copyNameModel.value.trim()));
-
-    const grantDialogOpen = computed({
-      get: () => canOpenGrant.value && values.value.grantDialog === true,
-      set: (open) => {
-        if (!open) {
-          instance.state.setState({
-            grantDialog: false,
-            grantPolicy: null,
-            grantPolicyId: null,
-          });
-        } else if (canOpenGrant.value) {
-          instance.state.set("grantDialog", true);
-        }
-      },
-    });
-    const grantVerbModel = computed({
-      get: () => (values.value.grantVerb === "EDIT" ? "EDIT" : "USE"),
-      set: (next) => instance.state.set("grantVerb", next === "EDIT" ? "EDIT" : "USE"),
-    });
-    const grantVerbOptions = computed(() => [
-      { value: "USE", label: t("grants.use") },
-      { value: "EDIT", label: t("grants.edit") },
-    ]);
-    const grantPolicyId = computed(() => values.value.grantPolicyId ?? "");
-    watch(
-      () => values.value.grantPolicy?.primaryKey ?? null,
-      policyId => instance.state.set("grantPolicyId", policyId),
-      { immediate: true },
-    );
 
     function exitEdit() {
       if (detailMode.value !== "view") {
@@ -556,25 +516,6 @@ const ProjectionDetailPanel = {
       });
     }
 
-    function openGrantDialog() {
-      if (!canOpenGrant.value) return;
-      instance.state.setState({
-        grantPolicy: null,
-        grantPolicyId: null,
-        grantVerb: "USE",
-        grantDialog: true,
-      });
-    }
-
-    function onGrantAdded(outcome) {
-      if (outcome?.kind !== "success") return;
-      instance.state.setState({
-        grantDialog: false,
-        grantPolicy: null,
-        grantPolicyId: null,
-      });
-    }
-
     function onMoreCommand(command) {
       if (command === "copy") {
         openCopy();
@@ -682,12 +623,11 @@ const ProjectionDetailPanel = {
       recordReady,
       recordErrorText,
       canEdit,
+      canViewPermissions,
       canStartEdit,
       canOpenCopy,
       canTriggerDelete,
-      canOpenGrant,
       isChart,
-      domainShared,
       usedByCount,
       hiddenUsedByCount,
       copyDialogOpen,
@@ -696,18 +636,12 @@ const ProjectionDetailPanel = {
       copyReady,
       deleteRevision,
       deleteRunning,
-      grantDialogOpen,
-      grantVerbModel,
-      grantVerbOptions,
-      grantPolicyId,
       goBack,
       startEdit,
       cancelEdit,
       onSaved,
       openCopy,
       onCopyDone,
-      openGrantDialog,
-      onGrantAdded,
       onMoreCommand,
       onChoosePanel,
       onNavigateReference,

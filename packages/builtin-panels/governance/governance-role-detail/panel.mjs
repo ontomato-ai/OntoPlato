@@ -19,8 +19,7 @@ import {
 const ACCESS_CATEGORIES = [
   { key: "entry", countOutput: "entryCount" },
   { key: "systemInterface", countOutput: "systemInterfaceCount" },
-  { key: "productObject", countOutput: "productObjectCount" },
-  { key: "capabilityObject", countOutput: "capabilityObjectCount" },
+  { key: "object", countOutput: "objectCount" },
   { key: "businessData", countOutput: "businessDataCount" },
   { key: "workflowStep", countOutput: "workflowStepCount" },
 ];

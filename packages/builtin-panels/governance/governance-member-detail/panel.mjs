@@ -22,8 +22,7 @@ import {
 const ACCESS_CATEGORIES = [
   { key: "entry", countOutput: "entryCount" },
   { key: "systemInterface", countOutput: "systemInterfaceCount" },
-  { key: "productObject", countOutput: "productObjectCount" },
-  { key: "capabilityObject", countOutput: "capabilityObjectCount" },
+  { key: "object", countOutput: "objectCount" },
   { key: "businessData", countOutput: "businessDataCount" },
   { key: "workflowStep", countOutput: "workflowStepCount" },
 ];
@@ -203,6 +202,7 @@ await mountPanel({
     }
 
     function formatAccessSource(source) {
+      if (typeof source?.label === "string" && source.label.trim()) return source.label.trim();
       if (source.type === "policy") {
         const roles = source.roleIds?.length
           ? source.roleIds.map((roleId) => accessRoleLabels.value[roleId] ?? roleId).join(", ")
