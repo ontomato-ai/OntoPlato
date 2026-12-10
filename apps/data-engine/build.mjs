@@ -80,7 +80,7 @@ export function describe() {
     ],
     resources: [
       ["packages/data-engine-core/conf-defaults", "payload/conf-defaults"],
-      ["packages/platform-schedules/resources/schedule-run-lang", "payload/conf-defaults/schedule-run-lang"],
+      ["packages/contracts/resources/schedule-run-lang", "payload/conf-defaults/schedule-run-lang"],
       ["skills", "payload/skills"],
     ],
     labels: {},

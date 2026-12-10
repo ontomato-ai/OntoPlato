@@ -3,7 +3,7 @@ import KnowledgeEmptyState from "./KnowledgeEmptyState.vue";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { ChevronRight, FileText, Search, RefreshCw } from "lucide-vue-next";
 import type { KnowledgeBacklink, KnowledgeBacklinks } from "@ontomato/contracts/episteme";
-import { nodeApiPost } from "../../utils/api";
+import { nodeApiPost } from "@ontomato/platform-core/utils/api";
 import KnowledgeEvidence from "./KnowledgeEvidence.vue";
 import { groupBacklinks, useKnowledgeLabels } from "./knowledge-links";
 

@@ -8,7 +8,7 @@ import { panelContextKey, type PanelContext } from "../../../apps-sdk/src/panel/
 import type { MemberDataState } from "../../../apps-sdk/src/panel/direct";
 import { panelMemberKey, type PanelMemberContext } from "../../../apps-sdk/src/panel/member";
 import type { PlatformObjectRecord } from "../../../apps-sdk/src/panel/platform-objects";
-import { workbenchI18n } from "../i18n";
+import { workbenchI18n } from "@ontomato/platform-core/i18n";
 
 enableAutoUnmount(afterEach);
 

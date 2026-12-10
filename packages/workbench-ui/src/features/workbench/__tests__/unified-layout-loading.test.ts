@@ -11,7 +11,7 @@ const { verifySession } = vi.hoisted(() => ({
   verifySession: vi.fn((): Promise<string> => new Promise(() => {})),
 }));
 
-vi.mock("../../auth", () => ({
+vi.mock("@ontomato/platform-core/auth", () => ({
   getApiKey: () => null,
   getToken: () => "token",
   getUserInfo: () => ({ userName: "admin" }),
@@ -26,7 +26,7 @@ vi.mock("../../auth", () => ({
   setApiKey: vi.fn(),
 }));
 
-vi.mock("@ontomato/workbench-ui", () => ({
+vi.mock("@ontomato/platform-core", () => ({
   ApiRequestError: class ApiRequestError extends Error {},
 }));
 
@@ -38,11 +38,11 @@ vi.mock("../components/BusinessWorkbench.vue", () => ({
   }),
 }));
 
-vi.mock("@ontomato/workbench-ui/composables/useTheme", () => ({
+vi.mock("@ontomato/platform-core/composables/useTheme", () => ({
   useTheme: () => ({ toggleTheme: vi.fn() }),
 }));
 
-vi.mock("../../../i18n", () => ({
+vi.mock("@ontomato/platform-core/i18n", () => ({
   workbenchI18n: () => ({ global: { t: (key: string) => key, locale: { value: "zh-CN" } } }),
   workbenchLanguage: () => ({ supported: ["zh-CN", "en"], switchEnabled: true }),
 }));

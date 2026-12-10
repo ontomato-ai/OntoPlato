@@ -3,7 +3,7 @@ import { computed, inject, useSlots } from "vue";
 import { useI18n } from "vue-i18n";
 import type { DashboardMetricOutput } from "@ontomato/contracts/dashboard";
 import type { PanelFieldTone, PanelRecordFieldValue } from "@ontomato/contracts/panel-projection";
-import { appIcon, hasAppIcon } from "@ontomato/platform-shell";
+import { appIcon, hasAppIcon } from "@ontomato/foundation-ui/icons";
 import { panelContextKey } from "../panel/context";
 import { panelMemberKey, useMemberHostHidden } from "../panel/member";
 import type { PlatformObjectRecord } from "../panel/platform-objects";

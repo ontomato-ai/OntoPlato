@@ -4,7 +4,7 @@ import { computed, effectScope, nextTick, ref, watch } from "vue";
 import { definePanel } from "@ontomato/contracts/panel-manifest";
 import type { DirectPanelMount, PanelHostPort } from "@ontomato/platform-shell";
 import { AppPreview, panelPreviewHostKey } from "@ontomato/apps-sdk/preview";
-import { installWorkbenchI18n } from "@ontomato/workbench-ui/i18n";
+import { installWorkbenchI18n } from "@ontomato/platform-core/i18n";
 import { runPanel } from "../../../apps-sdk/src/panel/lifecycle";
 import { createPanelState, type PanelStateStore } from "../../../apps-sdk/src/panel/state";
 import type { PanelInstance } from "../../../apps-sdk/src/panel/instance";

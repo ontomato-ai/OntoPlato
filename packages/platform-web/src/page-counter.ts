@@ -3,7 +3,7 @@ import type { Router } from "vue-router";
 import type { AgentHostAgent } from "@ontomato/contracts/agent-host";
 import { pageCounterKey, type PageCounter } from "@ontomato/agent-shell-ui";
 import { platformRoutes } from "@ontomato/platform-shell/routes";
-import { createAssistantClient, createPreviewAssistantClient } from "@ontomato/workbench-ui/features/workbench/assistant-host";
+import { createAssistantClient, createPreviewAssistantClient } from "@ontomato/platform-core/assistant-host";
 import { readRememberedAgent, readRememberedSession } from "@ontomato/workbench-ui";
 
 /*

@@ -5,7 +5,7 @@ import { definePanel } from "@ontomato/contracts/panel-manifest";
 import { TRIGGER as SCHEDULED_TASK } from "@ontomato/contracts/platform-object-types";
 import type { DirectProjection } from "@ontomato/contracts/product-panels";
 import type { PanelOwnerOperationDescriptor } from "@ontomato/contracts/panel-operations";
-import publicEn from "@ontomato/workbench-ui/locales/en";
+import publicEn from "@ontomato/platform-core/locales/en";
 import SegmentedControl from "../../../../../packages/apps-sdk/src/base/SegmentedControl.vue";
 import ScheduledTaskSummaryList from "../../../../../packages/apps-sdk/src/base/ScheduledTaskSummaryList.vue";
 import type { MemberDataState } from "../../../../../packages/apps-sdk/src/panel/direct";

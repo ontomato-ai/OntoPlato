@@ -1,6 +1,6 @@
 import { createApp, h, provide, type App } from "vue";
 import { ID_INJECTION_KEY } from "element-plus/es/hooks/use-id/index.mjs";
-import { isPanelMountCancelledError, PanelMountCancelledError } from "@ontomato/platform-shell";
+import { isPanelMountCancelledError, PanelMountCancelledError } from "./direct-host";
 import * as panelEntry from "../entries/panel";
 import SecretDeliveryDialog from "../base/SecretDeliveryDialog.vue";
 import { baseComponents } from "../base-components";

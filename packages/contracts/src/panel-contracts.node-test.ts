@@ -2083,7 +2083,7 @@ test("Workflow definition reads and writes use exact binding requests", () => {
   assert.equal(reads.count.result, "panelRecordQuery");
   assert.equal(reads.record.result, "panelRecord");
   assert.equal(reads.form.result, "panelFormDescription");
-  assert.equal(reads.createForm.result, "panelFormDescription");
+  assert.equal(reads.createForm, undefined);
   for (const name of ["grantCaseScopedSteps", "grantInForce", "grantSuperseded", "grantDirect"] as const) {
     assert.equal(reads[name].source, "object");
     assert.equal(reads[name].result, "panelRecordList");

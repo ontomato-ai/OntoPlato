@@ -293,7 +293,7 @@ it("sends through the registered owner with the real page input and one admissio
   ]]);
 });
 
-it.each(["accepted", "refused"])("keeps the same diagnosis and first turn on repeated dispatch with a %s first send", async result => {
+it.each(["accepted", "refused"])("opens the diagnosis and its first turn under separate keys, once per intent, with a %s first send", async result => {
   const { assistantService } = await import("../../assistant/service");
   const send = vi.spyOn(assistantService, "send");
   if (result === "refused") send.mockRejectedValueOnce(new HttpError(403, "The doctor refused the first turn", "DOCTOR_REFUSED"));
@@ -313,16 +313,21 @@ it.each(["accepted", "refused"])("keeps the same diagnosis and first turn on rep
   }] });
   const { intentId } = await prepare("diagnoseTurn", { runId });
   const first = await dispatch(intentId);
+  expect(await dispatch(intentId)).toEqual(first);
+  const created = runtimeRequest.mock.calls.filter(([path, method]) => path === "/v1/sessions" && method === "POST");
+  expect(created).toHaveLength(1);
+  // The runtime admits sessions and runs under one key space: the first run keeps the intent, the session does not.
+  const diagnosisId = created[0]![3]!;
+  expect(diagnosisId).not.toBe(intentId);
   const outcome = result === "accepted"
-    ? { kind: "success", data: { sessionId: intentId }, created: { objectType: AGENT_SESSION, primaryKey: intentId } }
+    ? { kind: "success", data: { sessionId: diagnosisId }, created: { objectType: AGENT_SESSION, primaryKey: diagnosisId } }
     : { kind: "refusal", code: "DOCTOR_REFUSED", message: "The doctor refused the first turn" };
   expect(first).toMatchObject({ outcome });
-  expect(await dispatch(intentId)).toEqual(first);
   expect(send).toHaveBeenCalledTimes(1);
   expect(assistantStore.create).toHaveBeenCalledTimes(1);
-  expect(sessions.get(intentId)?.agent_id).toBe(doctor.id);
+  expect(sessions.get(diagnosisId)?.agent_id).toBe(doctor.id);
   expect(runtimeRequest.mock.calls.filter(([path]) => path.endsWith("/runs"))).toEqual(result === "refused" ? [] : [[
-    "/v1/channel/sessions/" + intentId + "/runs", "POST", expect.objectContaining({
+    "/v1/channel/sessions/" + diagnosisId + "/runs", "POST", expect.objectContaining({
       input: expect.objectContaining({ content: `Diagnose this Turn (sessionId: ${sessionId}, runId: ${runId}).` }),
     }), intentId,
   ]]);

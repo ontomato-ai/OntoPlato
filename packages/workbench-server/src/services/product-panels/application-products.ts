@@ -4,7 +4,7 @@ import { isApplicationPanelUse, type ProductPanelUsedBy, type ProductProjectionU
 import { isBuiltinProductId } from "@ontomato/contracts/product-record-id";
 import { findCurrentProducts, type CurrentProductKind, type CurrentProductRow } from "../../infrastructure/product-current";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
-import { tForLocale } from "../../i18n";
+import { applicationOperationText } from "./application-operation-text";
 import { HttpError } from "../../utils/errors";
 import type { ProductOwner } from "../product-governance/service-authentication";
 import { usableCurrentIds } from "./access";
@@ -103,6 +103,7 @@ export type ApplicationProductDeletion = {
 export async function deleteApplicationProducts(
   owner: ProductOwner, credentials: AssistantCredentials, listed: readonly ApplicationProduct[],
 ): Promise<ApplicationProductDeletion> {
+  const confirmedProjectionIds = new Set(listed.filter(item => item.kind === "projection").map(item => item.id));
   const deleted: ApplicationProduct[] = [];
   let remaining = [...listed];
   let refusals = new Map<string, HttpError>();
@@ -113,7 +114,7 @@ export async function deleteApplicationProducts(
       // A panel's delete also removes the projections only it used; those are gone already.
       if (deleted.some(gone => key(gone) === key(item))) continue;
       try {
-        const result = await deleteCurrentProduct(owner, credentials, item.kind, item.id, undefined);
+        const result = await deleteCurrentProduct(owner, credentials, item.kind, item.id, undefined, confirmedProjectionIds);
         deleted.push(item);
         progressed = true;
         const cascaded = "deletedProjectionIds" in result ? result.deletedProjectionIds : [];
@@ -135,5 +136,5 @@ export async function deleteApplicationProducts(
 }
 
 function keptReason(refusal: HttpError, locale?: string) {
-  return refusal.status === 403 ? tForLocale(locale, "panels.productCatalog.application.productNotEditable") : refusal.message;
+  return refusal.status === 403 ? applicationOperationText(locale, "panels.productCatalog.application.productNotEditable") : refusal.message;
 }

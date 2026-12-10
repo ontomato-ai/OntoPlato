@@ -2,6 +2,7 @@ import { getOutputLanguageInstruction, resolveLocale } from "../../i18n";
 import { randomUUID } from "node:crypto";
 import { codeLimitsSchema, codeExecutionVirtualAddressSpaceBytes } from "@ontomato/contracts/agent-runtime-code";
 import type {
+  RuntimeRunMessages,
   RuntimeStartRunRequest,
   RuntimeRunSnapshot,
 } from "@ontomato/contracts/agent-runtime";
@@ -60,6 +61,11 @@ export function messageText(m: { content: unknown }): string {
           .map((p) => p.text)
           .join("\n")
       : "";
+}
+/** The text of the run's first user message, the question the run answers; empty when the run has none. */
+export function questionText(messages: RuntimeRunMessages[number]["messages"]) {
+  const question = messages.find((m) => m.message.role === "user");
+  return question ? messageText(question.message) : "";
 }
 /** The text of the message the runtime named as the run's answer; empty when the run has none. */
 export function answerText(s: Pick<RuntimeRunSnapshot, "messages"> & { run: { answerMessageId: string | null } }) {

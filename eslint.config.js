@@ -64,7 +64,7 @@ export default [
   {
     // Every .mjs here runs on Node (build, packaging and development entries, their tests, and
     // the skill script sources): add only the Node globals.
-    files: ["scripts/**/*.mjs", "apps/*/*.mjs", "apps/praxis/scripts/**/*.mjs", "packages/builtin-panels/index.mjs", "packages/skill-scripts/**/*.mjs", "packages/agent-runtime/src/**/*.mjs", "packages/contracts/scripts/**/*.mjs", "packages/apps-sdk/*.mjs", "packages/apps-sdk/examples/**/*.mjs"],
+    files: ["scripts/**/*.mjs", "apps/*/*.mjs", "apps/praxis/scripts/**/*.mjs", "packages/builtin-panels/index.mjs", "packages/skill-scripts/**/*.mjs", "packages/agent-runtime/src/**/*.mjs", "packages/contracts/scripts/**/*.mjs", "packages/apps-sdk/*.mjs", "packages/apps-sdk/scripts/**/*.mjs", "packages/apps-sdk/examples/**/*.mjs"],
     languageOptions: { globals: globals.node },
   },
   {
@@ -99,7 +99,7 @@ export default [
   {
     // Browser code and shared contracts must also work on plain HTTP intranet deployments.
     files: [
-      "packages/{contracts,apps-sdk,design-tokens,foundation-ui,agent-shell-ui,ontology-manager,platform-admin,platform-schedules,platform-shell,platform-web,workbench-ui}/src/**/*.{ts,js,vue}",
+      "packages/{contracts,apps-sdk,design-tokens,foundation-ui,agent-shell-ui,ontology-manager,platform-admin,platform-core,platform-schedules,platform-shell,platform-web,workbench-ui}/src/**/*.{ts,js,vue}",
     ],
     rules: {
       "no-restricted-properties": [
@@ -112,7 +112,7 @@ export default [
     },
   },
   {
-    files: ["packages/{agent-shell-ui,foundation-ui,ontology-manager,platform-schedules,platform-web,workbench-ui}/src/**/*.{ts,vue}"],
+    files: ["packages/{agent-shell-ui,foundation-ui,ontology-manager,platform-core,platform-schedules,platform-web,workbench-ui}/src/**/*.{ts,vue}"],
     rules: {
       // DOM type names (such as RequestInit) are not runtime globals; undefined identifiers
       // are checked by vue-tsc.
@@ -193,14 +193,14 @@ export default [
       "no-restricted-imports": "off",
       "@typescript-eslint/no-restricted-imports": restrict([
         {
-          regex: "^(?!(vue|element-plus|echarts|@antv/g6|markstream-vue|codemirror|@codemirror/[a-z-]+|@ontomato/markdown|@ontomato/contracts)(/|$)|\\.)",
-          message: "foundation-ui may depend only on Vue, Element Plus, ECharts, G6, markstream-vue, CodeMirror and the product Markdown; the packages that use it depend on it, not the other way round",
+          regex: "^(?!(vue|element-plus|echarts|@antv/g6|lucide-vue-next|markstream-vue|codemirror|@codemirror/[a-z-]+|@ontomato/design-tokens|@ontomato/markdown|@ontomato/contracts)(/|$)|\\.)",
+          message: "foundation-ui may depend only on Vue, Element Plus, ECharts, G6, Lucide, markstream-vue, CodeMirror, design tokens, and the product Markdown; the packages that use it depend on it, not the other way round",
         },
         {
-          // Only these three subpaths are value code the browser shares with the export and the server.
-          regex: "^@ontomato/contracts(?!(/chart-data|/chart-presentation|/chart-maps)(/|$))(/|$)",
+          // Only these subpaths are value code the browser shares with the export and the server.
+          regex: "^@ontomato/contracts(?!(/application-icons|/chart-data|/chart-presentation|/chart-maps)(/|$))(/|$)",
           allowTypeImports: true,
-          message: "foundation-ui may name contract types (import type) but carries no contract code; only chart-data, chart-presentation and chart-maps are shared value code",
+          message: "foundation-ui may name contract types (import type) but carries no contract code; only application-icons, chart-data, chart-presentation and chart-maps are shared value code",
         },
       ]),
     },

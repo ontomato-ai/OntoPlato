@@ -1,11 +1,11 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { beforeEach, expect, it, vi } from "vitest";
 import ElementPlus from "element-plus";
-import { workbenchI18n } from "../../../i18n";
+import { workbenchI18n } from "@ontomato/platform-core/i18n";
 import AnalysisScopeDialog from "../components/AnalysisScopeDialog.vue";
 import { shellContextKey } from "../../../../../agent-shell-ui/src/context";
 const api = vi.hoisted(() => ({ get: vi.fn() }));
-vi.mock("../../../utils/api", () => ({ nodeApiGet: api.get }));
+vi.mock("@ontomato/platform-core/utils/api", () => ({ nodeApiGet: api.get }));
 beforeEach(() => { vi.resetAllMocks(); });
 const artifact = { id: "dataset", sessionId: "session", path: "outputs/retrievals/r/d.dataset.json" } as never;
 function mountDialog(proceed: (message: string) => Promise<void>) {

@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, type Component } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { getApiKey, getToken, isAuthenticated, platformAuth, setApiKey } from "../auth";
+import { getApiKey, getToken, isAuthenticated, platformAuth, setApiKey } from "@ontomato/platform-core/auth";
 import BusinessWorkbench from "./components/BusinessWorkbench.vue";
-import { workbenchI18n } from "../../i18n";
+import { workbenchI18n } from "@ontomato/platform-core/i18n";
 import { PageLoadingPlaceholder } from "@ontomato/platform-shell";
 
 /**

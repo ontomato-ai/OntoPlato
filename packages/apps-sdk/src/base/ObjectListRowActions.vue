@@ -4,7 +4,7 @@ import { useI18n } from "vue-i18n";
 import { ElDropdown, ElDropdownItem, ElDropdownMenu } from "element-plus/es/components/dropdown/index";
 import type { PanelConversationEntry } from "@ontomato/contracts/panel-conversation-entry";
 import type { PanelRowActionTone } from "@ontomato/contracts/panel-projection";
-import { curatedIcon } from "@ontomato/platform-shell";
+import { curatedIcon } from "@ontomato/foundation-ui/icons";
 import type { ObjectListRowActionPrefill } from "./object-list-types";
 import UnavailableTooltip from "./UnavailableTooltip.vue";
 
