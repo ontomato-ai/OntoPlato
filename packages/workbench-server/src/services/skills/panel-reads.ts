@@ -26,6 +26,8 @@ import { type SkillView } from "./view";
 /** The values a form already holds, each a complete skill reference, in their submitted order. */
 export interface SkillResolveRequest {
   values: readonly RuntimeSkillRef[];
+  /** The values are a system agent's own skills: one reserved for system agents is not unavailable to it. */
+  systemAgent?: boolean;
 }
 
 export type SkillReads = {
@@ -114,7 +116,7 @@ export function createSkillReadAdapter(
         ...(messages ? { diagnostics: messages } : {}),
       };
     },
-    async resolve({ values }: SkillResolveRequest) {
+    async resolve({ values, systemAgent }: SkillResolveRequest) {
       const { skills } = await assistantSkillCatalog(owner.domainId, viewer);
       const catalogue = new Map(skills.map(option => [runtimeSkillKey(option.skill), option]));
       const { label, reason } = unavailable();
@@ -124,7 +126,7 @@ export function createSkillReadAdapter(
           const visible = catalogue.get(runtimeSkillKey(skill));
           return visible
             ? { primaryKey: runtimeSkillKey(skill), value: skill, label: visible.title, description: visible.description,
-              ...(visible.unavailable ? { unavailable: visible.unavailable } : {}) }
+              ...(visible.unavailable && !systemAgent ? { unavailable: visible.unavailable } : {}) }
             : { primaryKey: runtimeSkillKey(skill), value: skill, label, unavailable: { reason } };
         }),
       };
