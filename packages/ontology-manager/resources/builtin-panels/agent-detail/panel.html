@@ -888,7 +888,10 @@
                             <td>
                               <div class="agent-detail-choice-name">
                                 <span>{{ row.label }}</span>
-                                <sdk-tag v-if="row.unavailable" size="small" type="warning">
+                                <sdk-tag v-if="agentCategory === 'system'" size="small" type="info">
+                                  {{ t("capabilities.platformBuiltIn") }}
+                                </sdk-tag>
+                                <sdk-tag v-else-if="row.unavailable" size="small" type="warning">
                                   {{ t("capabilities.unavailable") }}
                                 </sdk-tag>
                               </div>

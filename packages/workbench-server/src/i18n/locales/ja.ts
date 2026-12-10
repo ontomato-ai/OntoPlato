@@ -407,6 +407,7 @@ export const ja = {
   "panels.agentForm.publication.domain": "ドメインメンバー",
   "panels.agentForm.editReadOnly": "このエージェントの設定を変更するには編集権限が必要です。",
   "panels.agentForm.executionReadOnly": "実行ユーザーを変更できるのはドメインのガバナンス管理者のみです。",
+  "panels.agentForm.systemReadOnly": "システムエージェントはプラットフォームが定義しており、変更できません。",
   "panels.agentForm.sections.basics": "基本情報",
   "panels.agentForm.sections.model": "モデル",
   "panels.agentForm.sections.modelHint": "このエージェントが使うモデル。ドメインの既定に従う場合、既定モデルが変わるとそれに合わせて変わります。",

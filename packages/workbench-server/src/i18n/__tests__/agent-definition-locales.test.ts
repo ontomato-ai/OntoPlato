@@ -13,6 +13,7 @@ it.each(Object.entries({ "zh-CN": zhCN, "zh-TW": zhTW, ja, ar, fr, de, it: itali
     for (const key of [
       "platformOntology.typeDetails.agentDefinition.rules",
       "panels.agentForm.editReadOnly",
+      "panels.agentForm.systemReadOnly",
       "panels.agentDefinition.grant",
       "panels.agentDefinition.revoke",
       "panels.agentDefinition.share",

@@ -69,6 +69,15 @@ const fieldSchemas = fields.map(({ schema, help: _help, placeholder: _placeholde
   required: field.key === "name",
 }));
 
+/** The fields of a system agent's definition, drawn as on any agent page but read-only: the platform defines them. */
+export function systemAgentDefinitionFields(locale?: string): PanelFormField[] {
+  const text = (key: string) => tForLocale(locale, `panels.agentForm.${key}`);
+  const shown = new Set<string>(["systemPrompt", "skills", "delegationTargets"]);
+  return fieldSchemas.filter(({ key }) => shown.has(key)).map(({ key, ...field }) => ({
+    ...field, label: text(key), readOnly: true, readOnlyReason: text("systemReadOnly"),
+  }));
+}
+
 function serializeSkillSelection(skill: RuntimeSkillSelection): RuntimeJsonValue {
   return {
     namespace: { ...skill.namespace },

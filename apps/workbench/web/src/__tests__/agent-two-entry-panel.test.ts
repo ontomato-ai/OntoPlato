@@ -915,6 +915,7 @@ describe("agent-settings & agent-detail two-entry builtin panels", () => {
       "selected",
       "skillPickerOpen",
       "skillPickerSelected",
+      "skillTarget",
       "tab",
       "toolPickerOpen",
       "toolPickerSelected",
@@ -938,6 +939,7 @@ describe("agent-settings & agent-detail two-entry builtin panels", () => {
       "grantVerb",
       "skillPickerOpen",
       "skillPickerSelected",
+      "skillTarget",
       "toolPickerOpen",
       "toolPickerSelected",
     ] as const) {
@@ -1026,6 +1028,9 @@ describe("agent-settings & agent-detail two-entry builtin panels", () => {
         expect(page.element.querySelector('[data-field="/name"] input')).toBeTruthy();
       });
       expect(submitted).toBeNull();
+      // A new agent has no ID yet: the skill catalogue is read for a draft rather than waiting for a selection.
+      await vi.waitFor(() => expect(app.reads.some((r) => r.memberPath[0]?.member === "skills"
+        && "dataName" in r && r.dataName === "options" && r.inputs.agentTarget === "draft")).toBe(true));
       expect(page.element.querySelector(".agent-detail-dropdown-danger")).toBeNull();
       expect(document.querySelector(".el-dialog")).toBeNull();
       const promptSection = [...page.element.querySelectorAll<HTMLButtonElement>(".agent-detail-nav-item")]

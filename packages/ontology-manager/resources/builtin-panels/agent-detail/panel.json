@@ -132,6 +132,13 @@
         },
         "deepLink": true,
         "default": false
+      },
+      "skillTarget": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "deepLink": false
       }
     },
     "members": {
@@ -233,8 +240,7 @@
             "read": "options",
             "params": {
               "agentTarget": {
-                "state": "selected",
-                "field": "primaryKey"
+                "state": "skillTarget"
               }
             }
           }
@@ -260,8 +266,7 @@
             "read": "options",
             "params": {
               "agentTarget": {
-                "state": "selected",
-                "field": "primaryKey"
+                "state": "skillTarget"
               }
             }
           },
@@ -269,8 +274,7 @@
             "read": "resolve",
             "params": {
               "agentTarget": {
-                "state": "selected",
-                "field": "primaryKey"
+                "state": "skillTarget"
               }
             }
           }
@@ -731,6 +735,7 @@
         "capabilities.descriptionColumn": "Description",
         "capabilities.nameColumn": "Name",
         "capabilities.unavailable": "Unavailable",
+        "capabilities.platformBuiltIn": "Platform built-in",
         "capabilities.noDescription": "No description",
         "capabilities.remove": "Remove",
         "skills.addConfirm": "OK",
@@ -849,6 +854,7 @@
         "capabilities.descriptionColumn": "说明",
         "capabilities.nameColumn": "名称",
         "capabilities.unavailable": "不可用",
+        "capabilities.platformBuiltIn": "平台内置",
         "capabilities.noDescription": "无说明",
         "capabilities.remove": "移除",
         "skills.addConfirm": "确定",
@@ -967,6 +973,7 @@
         "capabilities.descriptionColumn": "說明",
         "capabilities.nameColumn": "名稱",
         "capabilities.unavailable": "不可用",
+        "capabilities.platformBuiltIn": "平台內建",
         "capabilities.noDescription": "無說明",
         "capabilities.remove": "移除",
         "skills.addConfirm": "確定",
@@ -1085,6 +1092,7 @@
         "capabilities.descriptionColumn": "説明",
         "capabilities.nameColumn": "名前",
         "capabilities.unavailable": "利用不可",
+        "capabilities.platformBuiltIn": "プラットフォーム組み込み",
         "capabilities.noDescription": "説明なし",
         "capabilities.remove": "削除",
         "skills.addConfirm": "決定",
@@ -1203,6 +1211,7 @@
         "capabilities.descriptionColumn": "الوصف",
         "capabilities.nameColumn": "الاسم",
         "capabilities.unavailable": "غير متاح",
+        "capabilities.platformBuiltIn": "مدمج في المنصة",
         "capabilities.noDescription": "لا يوجد وصف",
         "capabilities.remove": "إزالة",
         "skills.addConfirm": "موافق",
@@ -1321,6 +1330,7 @@
         "capabilities.descriptionColumn": "Description",
         "capabilities.nameColumn": "Nom",
         "capabilities.unavailable": "Indisponible",
+        "capabilities.platformBuiltIn": "Intégré à la plateforme",
         "capabilities.noDescription": "Aucune description",
         "capabilities.remove": "Retirer",
         "skills.addConfirm": "OK",
@@ -1439,6 +1449,7 @@
         "capabilities.descriptionColumn": "Beschreibung",
         "capabilities.nameColumn": "Name",
         "capabilities.unavailable": "Nicht verfügbar",
+        "capabilities.platformBuiltIn": "In die Plattform integriert",
         "capabilities.noDescription": "Keine Beschreibung",
         "capabilities.remove": "Entfernen",
         "skills.addConfirm": "OK",
@@ -1557,6 +1568,7 @@
         "capabilities.descriptionColumn": "Descrizione",
         "capabilities.nameColumn": "Nome",
         "capabilities.unavailable": "Non disponibile",
+        "capabilities.platformBuiltIn": "Integrato nella piattaforma",
         "capabilities.noDescription": "Nessuna descrizione",
         "capabilities.remove": "Rimuovi",
         "skills.addConfirm": "OK",
