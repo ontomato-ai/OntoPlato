@@ -425,6 +425,14 @@ export interface ShellLabels {
   collapse: string;
   loading: string;
   emptyFile: string;
+  /** A plain-text preview shows only the file's first `size` (already formatted). */
+  previewTruncatedText: (size: string) => string;
+  /** A workbook sheet's preview shows only its first `rows` rows and `columns` columns. */
+  previewTruncatedSheet: (rows: number, columns: number) => string;
+  /** Accessible name of a workbook's sheet tabs. */
+  previewSheets: string;
+  /** The legacy .xls format is not previewed; the reader downloads the file. */
+  previewXlsUnsupported: string;
   invalidChart: string;
   /** A timeline event whose date the metric does not give. */
   chartUndated: string;
