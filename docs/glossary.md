@@ -72,7 +72,7 @@ Source: `packages/data-engine-core/src/main/resources/applications/ontology.json
 | 权限策略（策略） | Permission policies | `applications/permissions.json` (`permissions-policies`) | Singular: `permission policy`. |
 | 组织架构 | Organization | `applications/permissions.json` (`permissions-organization`) | Organizational tree and positions. |
 | 生效权限 | Effective permissions | `workbench-ui` (`base/en.ts`), `platform-admin` (`en.ts`) | Server-computed final permissions on member detail. |
-| 管理操作 | Management operations | `workbench-ui` (`base/en.ts`: `effectivePermissionsManagementOperations`) | One of the three policy categories (view vs. change). |
+| 接口权限 / 功能组 | Interface permissions / Function groups | `workbench-ui` (`base/en.ts`: `effectivePermissionsManagementGroups`) | One of the three policy categories, granted by owner-declared function group (`READ` / `CHANGE`). |
 | 入口与对象 | Entry and object permissions | `workbench-ui` (`base/en.ts`: `effectivePermissionsEntryAndObject`) | Policy category covering app entries, metrics, actions, agents, panels, triggers. |
 | 业务数据 / 数据权限 | Data permissions | `workbench-ui` (`base/en.ts`), `platform-admin` (`en.ts`) | Row filters and column permissions per object type. |
 | 模型 | Models | `applications/settings.json` (`groups.models`) | Settings group. |

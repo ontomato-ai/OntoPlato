@@ -65,7 +65,7 @@ describe("governance-organization built-in panel contract & packaging", () => {
       expect.arrayContaining([
         "effectivePermissions",
         "effectiveOrgShares",
-        "effectiveManagementOperations",
+        "effectiveManagementGroups",
         "effectiveSubjectDataPermissions",
         "effectiveManagedDataPermissions",
         "effectiveDataPermissions",

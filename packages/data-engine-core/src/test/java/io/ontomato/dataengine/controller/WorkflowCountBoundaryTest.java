@@ -173,7 +173,7 @@ class WorkflowCountBoundaryTest {
         var subject = new SubjectContext(new VerifiedIdentity("domain", "member", CredentialLimit.UNRESTRICTED),
                 null, Map.of(), Set.of(), Set.of());
         when(access.rolesInDomain("domain"))
-                .thenReturn(List.of(new MemberPlatformAccessQuery.RoleAccess("current-role", "Reviewer", Set.of("unused"), true, true)));
+                .thenReturn(List.of(new MemberPlatformAccessQuery.RoleAccess("current-role", "Reviewer", List.of(), true, true)));
         when(grants.grantsInDomain("domain")).thenReturn(List.of(
                 new MemberCapabilityGrantQuery.Grant("deleted-role", null, "ACTION", "action", null,
                         "workflow", "1", 1, null, false)));

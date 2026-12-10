@@ -379,7 +379,7 @@ beforeEach(() => {
     }
     if (url.endsWith("/workflow/platform-access")) {
       return okJson([
-        { roleId: "r-1", roleCode: "Approver", managementOperations: [], managementRole: false },
+        { roleId: "r-1", roleCode: "Approver", managementGroups: [], managementRole: false },
       ]);
     }
     if (url.endsWith("/platform/governance/organization")) {
@@ -2994,8 +2994,8 @@ describe("platform-ontology composite query", () => {
     vi.mocked(backendPost).mockImplementation(async (endpoint, url, body, opts) => {
       if (url.endsWith("/workflow/platform-access")) {
         return okJson([
-          { roleId: "r-1", roleCode: "Approver", managementOperations: [], managementRole: false },
-          { roleId: "r-nameless", roleCode: null, managementOperations: [], managementRole: false },
+          { roleId: "r-1", roleCode: "Approver", managementGroups: [], managementRole: false },
+          { roleId: "r-nameless", roleCode: null, managementGroups: [], managementRole: false },
         ]);
       }
       if (url.endsWith("/workflow/grants")) {

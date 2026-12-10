@@ -14,13 +14,14 @@ import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { type CreatePanelHumanOperationIntentRequest, type PanelOperationIntent } from "@ontomato/contracts/panel-agent";
 import { agentHostObjectChangedFrameSchema } from "@ontomato/contracts/agent-host";
 import type { PanelOperationCall } from "@ontomato/contracts/panel-manifest";
-import { AGENT_DEFINITION, APPROVE_KNOWLEDGE, BUSINESS_KNOWLEDGE, EXPLAIN_FUNCTION_DRAFT, IMPORT_SKILL, SKILL } from "@ontomato/contracts/panel-client-requests";
+import { ACTION, AGENT_DEFINITION, APPROVE_KNOWLEDGE, BUSINESS_KNOWLEDGE, EXPLAIN_FUNCTION_DRAFT, IMPORT_SKILL, SKILL, TRIAL_ACTION } from "@ontomato/contracts/panel-client-requests";
 import { m5ServerOperations } from "../../metric-function/panel-operations";
 import { EXECUTION_CONTEXT_HEADER } from "@ontomato/contracts/execution-context";
 import { panelReadOperationInputSchema, panelReadOperationResultSchema } from "@ontomato/contracts/panel-operations";
 import { runtimeJsonObjectSchema, type RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
 import type { RuntimeRun } from "@ontomato/contracts/agent-runtime";
 import { openPresentationView } from "../../agent-host/presentation";
+import { workbenchLogging } from "../../../logging/logger";
 const skillImport = vi.hoisted(() => ({ inspectImport: vi.fn(), importSkill: vi.fn() }));
 const mocks = vi.hoisted(() => ({createDefinition:vi.fn(), projectDefinition:vi.fn(), assertPermission:vi.fn(),query:vi.fn(),backend:vi.fn(),run:vi.fn(),session:vi.fn(),request:vi.fn(),resolve:vi.fn(),panel:vi.fn(),projection:vi.fn(),pages:vi.fn(),restore:vi.fn(),sessionActor:vi.fn(),mcpServices:vi.fn(),saveMcpService:vi.fn(),mcpTools:vi.fn(),deleteMcpService:vi.fn(),channelAgents:vi.fn(),allowedAgents:vi.fn()}));
 vi.mock("../../../i18n", async (importOriginal) => {
@@ -95,6 +96,7 @@ import { readRegisteredProjectionOperations } from "./registered-operations-fixt
 import { requireDirectPanelMember } from "../current";
 const uuid=(n:number)=>`00000000-0000-4000-8000-${String(n).padStart(12,"0")}`;
 const owner={domainId:"d",userId:"U"},credentials={token:"U-token",locale:"en"};
+const ontologyDeletion = serverOperations.registeredPanelOperation("objectTypes.delete")!.handler;
 const session={providerId:"workbench",sessionId:uuid(1)},root={providerId:"ontology",sessionId:uuid(2)};
 const skill={namespace:{kind:"domain" as const,domainId:"d"},name:"derived-panel"};
 const use={id:"tasks", names: { en: "tasks" },pageKey:"tasks",path:"/applications/A/tasks",panelId:"P"};
@@ -1342,6 +1344,78 @@ it("freezes a localized input schema read from its owner facts and dispatches th
   expect(formReads[0]).toEqual({ source: { kind: "direct" }, ...inputForm.reads[0] });
 });
 
+it("prepares a registered Action trial with only its upload reference and sends the bytes on dispatch", async () => {
+  mockRegisteredOperation(serverOperations.panelServerOperation(TRIAL_ACTION));
+  const target = { kind: "object" as const, objectType: ACTION, primaryKey: "saved-action" };
+  const ref = { applicationId: "A", useId: "tasks", operationId: "run.trial" };
+  const upload = { kind: "upload", uploadId: uuid(30) };
+  const request = { ...ref, call: { target, input: { files: { doc: upload } } } };
+  const bytes = Buffer.from("trial-file-fixture");
+  const file = { name: "trial-private-fixture.pdf", mime: "application/pdf", size: bytes.length, bytes };
+  const logs: unknown[] = [];
+  const stop = workbenchLogging.subscribe(record => logs.push(record));
+  const backend = mocks.backend.getMockImplementation()!;
+  const query = mocks.query.getMockImplementation()!;
+  const reads: string[] = [];
+  const form = { inputSchema: { type: "object", properties: {
+    files: { type: "object", properties: { doc: { type: "object" } } },
+  } }, uploads: [{ input: "/files/doc", maxBytes: 1024 }] };
+  mocks.panel.mockResolvedValue({ id: "P", manifest: { members: { run: {
+    target: { projectionId: "run" }, inputs: { action: { literal: { className: ACTION, primaryKey: target.primaryKey } } },
+  } } } });
+  mocks.projection.mockResolvedValue({
+    id: "run", name: "Trial", componentId: "run",
+    binding: { kind: "PlatformOperation", id: TRIAL_ACTION },
+    inputs: { action: { kind: "object", objectType: ACTION } },
+  });
+  mocks.backend.mockImplementation(async (name: string, url: string, ...rest: unknown[]) => {
+    if (!url.endsWith("/internal/workbench-panel-reads")) return backend(name, url, ...rest);
+    expect(rest[0]).toMatchObject({ viewer: owner, reads: [{ call: {
+      type: ACTION, name: "trialInputDescription", parameters: { primaryKey: target.primaryKey },
+    } }] });
+    return { text: JSON.stringify({ viewer: owner, results: [{ status: "ready", payload: form }] }) };
+  });
+  mocks.query.mockImplementation(async (sql: string, args: unknown[]) => {
+    if (!sql.includes("panel_operation_uploads")) return query(sql, args);
+    if (!sql.startsWith("SELECT ")) return { rows: [] };
+    expect(sql).toContain("expires_at > now()");
+    expect(args).toEqual([owner.domainId, owner.userId, upload.uploadId]);
+    reads.push(sql);
+    const operation = { ...ref, input: "/files/doc" };
+    return { rows: [sql.includes(",bytes") ? { operation, ...file } : { operation }] };
+  });
+  const receipt = { trialId: "trial", actionId: target.primaryKey, digest: "digest", status: "PASSED",
+    passed: true, result: "OK", error: null, spendTime: 1, testedAt: "2026-12-10T00:00:00Z",
+    trialStatus: "passed", trialStatusLabel: "Passed" };
+  vi.mocked(fetch).mockImplementation(async (url, init) => {
+    expect(url).toBe("http://owner.test/action/trial");
+    expect(new Headers(init?.headers).get("tk")).toBe(credentials.token);
+    const body = init?.body as FormData;
+    expect(body.get("fileMap")).toBe('{"doc":0}');
+    expect(await (body.get("file") as File).text()).toBe(bytes.toString());
+    return Response.json({ success: true, data: receipt });
+  });
+
+  try {
+    const { intentId, confirmation } = await prepareHumanPanelOperation(owner, credentials, request);
+    expect(confirmation).toEqual({ kind: "none" });
+    expect(reads).toEqual([expect.stringContaining("SELECT operation FROM")]);
+    expect(intents.get(intentId)).toMatchObject({ call: { input: { files: { doc: upload } } } });
+    expect(fetch).not.toHaveBeenCalled();
+
+    await expect(dispatchHumanPanelOperation(owner, credentials, intentId)).resolves.toMatchObject({
+      kind: "dispatched", outcome: { kind: "success", data: receipt },
+    });
+    expect(reads[1]).toContain("SELECT operation,name,mime,size,bytes FROM");
+    for (const privateValue of [credentials.token, file.name, bytes.toString(), bytes.toString("base64"), JSON.stringify([...bytes])]) {
+      expect(JSON.stringify(logs)).not.toContain(privateValue);
+      expect(JSON.stringify(intents.get(intentId))).not.toContain(privateValue);
+    }
+  } finally {
+    stop();
+  }
+});
+
 it("runs a registered read for a preview reader with the preview identity, without creating an intent", async () => {
   const binding = { kind: "PlatformOperation" as const, id: "metricViews.testExecute" };
   const input = { applicationId: "A", useId: "tasks", operationId: "run.testExecute", call: {
@@ -2136,4 +2210,54 @@ it("dispatches EXPLAIN_FUNCTION_DRAFT through readPanelOperation for function an
       },
     },
   })).rejects.toThrow();
+});
+
+it.each([
+  { agent: false, response: "success" },
+  { agent: true, response: "success" },
+  { agent: false, response: "network error" },
+  { agent: true, response: "invalid receipt" },
+])("dispatches a declared ontology deletion (agent: $agent, owner response: $response)", async ({ agent, response }) => {
+  mockRegisteredOperation(ontologyDeletion);
+  const type = "platform:ObjectType";
+  const target = { kind: "object" as const, objectType: type, primaryKey: "Device" };
+  const device = { objectType: type, primaryKey: target.primaryKey };
+  const relationship = { objectType: "platform:Relationship", primaryKey: "owns" };
+  const objects = [device, relationship];
+  mocks.panel.mockResolvedValue({
+    id: "P", manifest: {
+      state: { device: { type: { kind: "object", objectType: type } } },
+      members: { remove: { target: { projectionId: "remove" }, inputs: { objectType: { state: "device" } } } },
+    },
+  });
+  mocks.projection.mockResolvedValue({
+    id: "remove", binding: { kind: "PlatformOperation", id: "objectTypes.delete" },
+    inputs: { objectType: { kind: "object", objectType: type } },
+  });
+  vi.mocked(fetch).mockImplementation(async (url, init) => {
+    expect(new Headers(init?.headers).get("tk")).toBe("U-token");
+    const route = String(url).split("/").at(-1);
+    if (route === "label") return Response.json({ success: true, data: { label: "Device" } });
+    if (route === "impact") return Response.json({ success: true, data: {
+      summary: "Delete two objects", total: 2, objects: [{ target: device, label: "Device" }, { target: relationship, label: "Owns" }],
+    } });
+    expect(route).toBe("write");
+    expect(JSON.parse(String(init?.body))).toEqual({ target, input: {} });
+    if (response === "network error") throw new TypeError("fetch failed");
+    if (response === "invalid receipt") return Response.json({ message: "Unavailable" }, { status: 503 });
+    return Response.json({ kind: "success", data: { value: { relationships: ["owns"] }, changed: objects, removed: objects } });
+  });
+  const request = { applicationId: "A", useId: "tasks", operationId: "remove.delete", call: { target, input: {} } };
+  const prepared = agent ? await prepareLiveAction({ ...request, intentId: uuid(93) })
+    : await prepareHumanPanelOperation(owner, credentials, request);
+  expect(prepared.confirmation).toMatchObject({ kind: "impact", impact: { total: 2 } });
+  const result = await dispatchHumanPanelOperation(owner, credentials, prepared.intentId);
+  if (response === "success") {
+    expect(result).toMatchObject({ kind: "dispatched", outcome: {
+      kind: "success", data: { relationships: ["owns"] },
+      affected: { objects, removed: objects, objectTypes: [type, "platform:Attribute", "platform:Relationship"] },
+    } });
+  } else {
+    expect(result).toMatchObject({ kind: "dispatched", outcome: { kind: "unknown" } });
+  }
 });

@@ -106,7 +106,7 @@ See [Business DB and Praxis Ledger `multiSource`](references/praxis-multisource.
 Workflow steps connect to the platform permission model via roles and organizational scopes (for full org-tree, member, position, role, policy, row/field permission, API Key, and identity-sync configuration, see `ontoplato-permission`):
 
 - **Three policy types (`PolicyTypes`)**:
-  - `postType=1`: **Management operation policy** — grants view/change on platform management operations;
+  - `postType=1`: **Interface permission policy** — grants `READ` or `CHANGE` per owner-declared function group;
   - `postType=2`: **Business data policy** — configures row/field data permissions on domain classes (`fullData=1` grants full business data access);
   - `postType=3`: **Entry & object policy** — grants access to entrypoints and their associated panels, projections, components, agents, Actions, and metrics.
 - **Role-to-step binding**: each step's `roleCode` must match an existing domain role (`roleName`) that has at least one effective member (assigned directly via `role-members` or via org grants `grant-save` targeting `organization`, `subtree`, or `position`). Use `roleType=0` for normal business roles; do not casually create admin roles (`roleType=1`).

@@ -1,9 +1,10 @@
+import type { panelOwnerReceiptSchema } from "@ontomato/contracts/panel-agent";
 import { getLocale, resolveLocale } from "../../i18n";
 import type {
   PanelImpactInspector, PanelOperationAvailability, PanelOperationHost, PanelReadServerOperation,
-  PanelRecordTarget, SinglePanelOperationOutcome,
+  PanelRecordTarget, PanelWriteServerOperation, SinglePanelOperationOutcome,
 } from "./server-operations";
-import type { RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
+import type { RuntimeJsonObject, RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import type { PanelOperationDeclaration, PanelReadOperationSectionDeclaration } from "@ontomato/contracts/panel-operations";
 import type { HttpError } from "../../utils/errors";
 import type { z } from "zod";
@@ -16,23 +17,23 @@ export interface AffectedIdentity {
   optional?: boolean;
 }
 
-interface OwnerReadRequest {
-  path: string;
-  failureCode: string;
-  failureKey: string;
-  httpErrors?: "ownerRead";
-}
+export type OwnerReadRequest = { path: string; authErrors?: OwnerAuthErrorPolicy } & (
+  | { httpErrors?: "ownerRead"; failureCode: string; failureKey: string }
+  | { httpErrors: "ownerCode"; failureCode?: never; failureKey?: never }
+);
 
 type MissingOwnerObject = { code: string; reasonKey: string };
 
-type ImpactFailure = { failureCode?: string; failureKey?: string; failureStatus?: number; ownerRefusalCode?: boolean };
+type ImpactFailure = {
+  failureCode?: string; failureKey?: string; failureStatus?: number; ownerRefusalCode?: boolean; authErrors?: OwnerAuthErrorPolicy;
+};
 
 export interface DeclaredOperation extends PanelOperationDeclaration {
   objectType: string;
   labelKey: string;
   requestErrorKey?: string;
-  call?: { name: string; refusalCode?: string; refusal?: string };
-  targetKey?: { format: "uuid" } | { const: string };
+  call?: { name: string; refusalCode?: string; refusal?: string; response?: "ownerReceipt" };
+  targetKey?: { format: "uuid" } | { const: string } | { maxLength: number };
   targetLabelCall?: string;
   targetLabelKey?: string;
   targetErrorKey?: string;
@@ -40,6 +41,8 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
   formErrorKeys?: { draft: string; existing: string };
   /** The fixed instance and owner form read that supplies the description of its values. */
   fixedForm?: { primaryKey: string; read: string };
+  inputForm?: { read: string; scope: "shared" | "target" };
+  localInputSchema?: RuntimeJsonObject;
   resultSchema: RuntimeJsonObject;
   resultSections?: readonly (Pick<PanelReadOperationSectionDeclaration, "id" | "kind"> & { labelKey: string })[];
   readTarget?: "optionalObject" | "optionalFormTarget";
@@ -51,7 +54,8 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
   formBinding?: "operation";
   permission: string | readonly string[];
   availability?:
-    | { kind: "refusal" | "refusals" | "decision"; read: string }
+    | { kind: "refusal" | "decision"; read: string }
+    | { kind: "refusals"; read: string; parameters?: "primaryKeys"; primaryKeyParts?: number }
     | { kind: "owner"; plan: string }
     | { kind: "conclusions"; read: string; missing: MissingOwnerObject };
   record?:
@@ -60,7 +64,7 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
   doneKey?: string;
   fields?: Record<string, { titleKey: string; descriptionKey?: string; format?: string }>;
   impact?: { call: string } | (ImpactFailure & (
-    | ({ fromOwner: true } & OwnerReadRequest)
+    | ({ fromOwner: true; nullable?: boolean; whenInput?: { field: string; equals: string } } & OwnerReadRequest)
     | {
         fromOwner?: false;
         summaryKey: string;
@@ -80,8 +84,21 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
     validationErrorStatus?: 400;
     dataSchema?: RuntimeJsonObject;
     targetField?: string;
+    targetArrayField?: string;
     optionField?: string;
     defaults?: RuntimeJsonObject;
+    inputDefaults?: RuntimeJsonObject;
+    batch?: { groupBy: string; idsField: string };
+    multipart?: {
+      field: string;
+      part: string;
+      map: string;
+      jsonFields: string[];
+      invalidJson: { code: string; messageKey: string };
+    };
+    httpRefusal?: { status: 403; code: string; messageKey: string };
+    job?: "reExplain";
+    jobErrors?: Record<"timeout" | "failed" | "interrupted", { code: string; messageKey: string }>;
     failureCode?: string;
     failureKey?: string;
     refusalCode?: string;
@@ -92,15 +109,16 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
   };
   result?: {
     value?: RuntimeJsonObject;
+    valueField?: string;
     fields?: string[];
     objectTypes: string[] | "affected";
     objects: AffectedIdentity[];
-    created?: AffectedIdentity;
+    created?: AffectedIdentity | false;
     message?: { key: string; params?: Record<string, { from: string; emptyKey?: string }> };
     removed?: AffectedIdentity[];
     removeWhen?: string;
     includeTargetType?: boolean;
-    includeType?: { from: string; objectType: string; addType?: string };
+    includeType?: AffectedIdentity & { objectType: string; addType?: string };
     messageFromList?: { field: string; key: string; parameter: string; separator: string };
     download?: { from: string; titleKey: string; summaryKey: string };
   };
@@ -117,10 +135,16 @@ export function operationTextFor(locales: Record<string, Record<string, string>>
   };
 }
 
+export type PanelOwnerReceipt = z.infer<typeof panelOwnerReceiptSchema>;
 // The declaration supplies the validated target for the named write.
 type RecordCall = {
-  call(host: PanelOperationHost, target: PanelRecordTarget | null, input: Record<string, unknown>): Promise<void | RuntimeJsonObject>;
+  call(host: PanelOperationHost, target: PanelRecordTarget | null, input: Record<string, unknown>,
+    intentId: string, confirmation?: { basis?: RuntimeJsonValue; option?: boolean },
+  ): Promise<void | RuntimeJsonObject | PanelOwnerReceipt>;
 }["call"];
+type FormHooks = Pick<Extract<PanelWriteServerOperation, { kind: "form.save" }>,
+  "prepareCall" | "describeConfirmation" | "supersedesPending" | "projectResult"> &
+  Partial<Pick<Extract<PanelWriteServerOperation, { kind: "form.save" }>, "draftInput">>;
 export interface OwnerOperationCalls {
   reads?: Record<string, PanelReadServerOperation["execute"]>;
   writes: Record<string, RecordCall>;
@@ -136,6 +160,7 @@ export interface OperationOwner {
   calls?: OwnerOperationCalls;
   /** Native write input schemas by operation ID when the owner already validates the boundary in Zod. */
   inputSchemas?: Readonly<Record<string, z.ZodType<Record<string, unknown>>>>;
+  formHooks?: Readonly<Record<string, FormHooks>>;
 }
 
 export type BoundOperation = DeclaredOperation & Pick<OperationOwner, "text" | "calls">;

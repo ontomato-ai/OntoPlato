@@ -32,6 +32,7 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.config.BusinessConfig;
 import io.ontomato.dataengine.config.DataRagConfig;
+import io.ontomato.dataengine.config.multisource.MultiDataSourceDefinition;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.dataAdapter.ConnectionSecretCodec;
 import io.ontomato.dataengine.dataAdapter.DataAdapter;
@@ -40,6 +41,7 @@ import io.ontomato.dataengine.dataAdapter.DataAdapterConnectionField;
 import io.ontomato.dataengine.dataAdapter.DataAdapterProvider;
 import io.ontomato.dataengine.dataAdapter.DataAdapterRegistry;
 import io.ontomato.dataengine.dataAdapter.SecretCipher;
+import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.BusinessConfigService;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess;
@@ -336,6 +338,31 @@ class BusinessConfigControllerTestDataAdapterTest {
         verify(management).require("settings.connections.read");
         verify(management).require("settings.connections.test");
         assertFalse(postgresql.created);
+    }
+
+    @Test
+    void panelSavesKeepTheSpringForbiddenResponseForAReader() throws Exception {
+        when(management.require("settings.connections.change"))
+                .thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "Fixture change denied"));
+        businessConfig.setMultiDataSource(JSON.parseObject("""
+                {"dataSources":[{"id":"sample","adapterType":"postgresql"}],"classes":[],"relationships":[]}
+                """, MultiDataSourceDefinition.class));
+        var adminService = mock(AdminService.class);
+        when(adminService.getPrettyJSONRule("d1")).thenReturn(JSONObject.of(
+                "classDefs", new JSONArray(), "relationshipDefs", new JSONObject()));
+        ReflectionTestUtils.setField(controller, "adminService", adminService);
+
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(controller).build();
+        for (String endpoint : List.of("saveDataAdapter", "saveDataAdapterRouting")) {
+            var response = mvc.perform(post("/businessConfig/panel/" + endpoint)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"values":{"adapterMode":"postgresql","connection":{"url":"jdbc:postgresql://fixture.example.com/app"}}}
+                                    """))
+                    .andExpect(status().isForbidden()).andReturn().getResponse();
+            assertEquals("", response.getContentAsString());
+        }
+        verify(businessConfigService, never()).set(any(), anyString());
     }
 
 	/** A provider that hands out one stubbed adapter and records what it was given. */

@@ -48,9 +48,11 @@ import io.ontomato.dataengine.service.KnowledgeService;
 import io.ontomato.dataengine.service.MetricViewService.DomainConfigBinding;
 import io.ontomato.dataengine.service.OwnerFieldRefusal;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
+import io.ontomato.dataengine.service.authorization.AuthorizationTypes.ManagementGroupGrant;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.ObjectGrant;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.ObjectTarget;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
+import io.ontomato.dataengine.service.authorization.ManagementOperations;
 import io.ontomato.dataengine.service.authorization.PolicyTypes;
 import io.ontomato.dataengine.service.sys.OrganizationSvc;
 import io.ontomato.dataengine.service.sys.PostPermissionSvc;
@@ -411,9 +413,11 @@ public class DomainConfigImportService {
         var byId = rowsById(bundle);
         validateReferences(bundle, byId);
         var grants = validateGrants(bundle, byId, domain, credential);
-        for (Row row : bundle.tables().get(MANAGEMENT_POLICY_OPERATION)) {
+        for (Row row : bundle.tables().get(MANAGEMENT_POLICY_GROUP)) {
             row.save(() -> {
-                policies.validateRestoredManagementOperation(row.required("operation_id"),
+                policies.validateRestoredManagementGroup(
+                        row.required("group_id"),
+                        row.required("access"),
                         byId.get(SYS_POST).get(row.text("policy_id")).intValue("post_type"));
                 return null;
             });
@@ -687,7 +691,7 @@ public class DomainConfigImportService {
                     rs -> rs.next() ? rs.getInt(1) : null, domain, policy);
             if (Objects.equals(type, row.intValue("post_type"))) continue;
             if (Objects.equals(type, PolicyTypes.OBJECT)) policies.restoreObjectGrants(domain, policy, List.of());
-            if (Objects.equals(type, PolicyTypes.MANAGEMENT)) policies.restoreManagementOperations(domain, policy, List.of());
+            if (Objects.equals(type, PolicyTypes.MANAGEMENT)) policies.restoreManagementGroups(domain, policy, List.of());
         }
     }
 
@@ -738,14 +742,16 @@ public class DomainConfigImportService {
         saveRows(SYS_DATA_PERMISSION, rows, counts, row -> row.save(() -> permissions.restoreDataPermission(row.entity(SysDataPermission.class), domain)));
         saveGroup(SYS_ROLE_POST_RLT, rows, counts, SysRolePostRlt.class, group -> roles.restoreRolePosts(domain, group));
         saveGroup(SYS_ROLE_USER_RLT, rows, counts, SysRoleUserRlt.class, group -> roles.restoreRoleUsers(domain, group));
-        var management = rows.get(MANAGEMENT_POLICY_OPERATION).stream().collect(Collectors.groupingBy(row -> row.text("policy_id")));
+        var management = rows.get(MANAGEMENT_POLICY_GROUP).stream().collect(Collectors.groupingBy(row -> row.text("policy_id")));
         for (Row policy : rows.get(SYS_POST)) {
             if (!Objects.equals(policy.intValue("post_type"), PolicyTypes.MANAGEMENT)) continue;
-            var operations = management.getOrDefault(policy.text("id"), List.of());
-            policies.restoreManagementOperations(domain, policy.text("id"), operations.stream().map(row -> row.text("operation_id")).toList());
+            var groups = management.getOrDefault(policy.text("id"), List.of());
+            policies.restoreManagementGroups(domain, policy.text("id"), groups.stream()
+                    .map(row -> new ManagementGroupGrant(row.text("group_id"), ManagementOperations.Access.parse(row.text("access"))))
+                    .toList());
         }
-        counts.put(MANAGEMENT_POLICY_OPERATION.key(), jdbc.queryForObject(
-                "SELECT count(*) FROM management_policy_operation WHERE domain_id = ?", Integer.class, domain));
+        counts.put(MANAGEMENT_POLICY_GROUP.key(), jdbc.queryForObject(
+                "SELECT count(*) FROM management_policy_group WHERE domain_id = ?", Integer.class, domain));
         return counts;
     }
 
