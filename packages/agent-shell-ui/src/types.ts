@@ -301,6 +301,8 @@ export interface AttachmentLabels {
   unavailable: string;
   /** On an image's card when the agent's model cannot see images. */
   imageAsFile: string;
+  /** The base name a pasted image receives, given its filename-safe local time. */
+  pastedImageName: (time: string) => string;
   remove: string;
   uploading: string;
   failed: string;
