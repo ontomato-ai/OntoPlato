@@ -12,17 +12,26 @@ import {
   type AssistantAgentValidation,
 } from "@ontomato/contracts/assistant-chat";
 import { RETRIEVAL_AGENT_ID } from "@ontomato/contracts/product-governance";
-
+import { extractAgentReferenceEdges } from "@ontomato/contracts/product-reference-edges";
 import {
-  getPostgresPool,
-  qualifiedTable as t,
-} from "../../infrastructure/postgres";
-import { assistantStore, type AssistantOwner, type AgentRow } from "./store";
+  deleteStoredProduct,
+  parseProductStorageConflict,
+  toStorageFirstPublication,
+  upsertStoredProduct,
+} from "../../infrastructure/product-storage-client";
+import {
+  agentRowFromStoredRecord,
+  assistantStore,
+  storedAgentDefinitionFromRow,
+  type AgentRow,
+  type AssistantOwner,
+  type StoredAgentDefinition,
+} from "./store";
 import { isAppBuilderKind } from "../app-builder/definition";
 import { isOpsDiagnosisKind } from "../ops-diagnosis/definition";
 import { HttpError } from "../../utils/errors";
 import { agentObject, allowedAgents, requireAgent, requireAgentCreation } from "./authorization";
-import { decideObjects, readObjectRanges, retireObject, writeFirstPublication, type ObjectDefinition } from "../product-governance/authorization";
+import { decideObjects, readObjectRanges, type ObjectDefinition } from "../product-governance/authorization";
 import { resolveAssistantSkillReferences } from "./skill-references";
 import { AgentDefinitionFieldError, parseAgentDefinitionUpdateForm } from "./definition-form-schema";
 import type { PanelFormValues } from "@ontomato/contracts/panel-projection";
@@ -41,7 +50,6 @@ import { isPresetAgentKind } from "./preset-definitions";
 import { withDomainSkills } from "../skills/operations";
 import { effectiveSystemPrompt, storedSystemPrompt } from "./prompts";
 import { assistantName, assistantDescription, storedAssistantDescription, storedAssistantName } from "./labels";
-import {transaction} from '../../infrastructure/postgres-transaction';
 import { validateExecutionSetting, prepareExecutionSetting } from "./execution-setting";
 import { type DefinitionVisibilityRange } from "../product-panels/access";
 export const agentDefinitionFromRow = (a: AgentRow, locale?: string) =>
@@ -67,16 +75,14 @@ const isReadableDefinition = (agent: Pick<AgentRow, "application_id">) => agent.
 export async function filterReadableAgentDefinitions(
   owner: AssistantOwner, credentials: AssistantCredentials, ids: readonly string[],
 ): Promise<ReadonlySet<string>> {
-  const { rows } = await getPostgresPool().query<AgentRow>(
-    `SELECT * FROM ${t("assistant_agents")} WHERE domain_id=$1 AND id=ANY($2::uuid[])`,
-    [owner.domainId, ids],
-  );
+  if (!ids.length) return new Set();
+  const rows = [...(await assistantStore.findAgentsByIds(owner.domainId, ids)).values()];
   const visible = await allowedAgents(rows.filter(isReadableDefinition), "VIEW", credentials);
   return new Set(visible.map(agent => agent.id));
 }
 
-export async function readAgentDefinitionRow(id: string, owner: AssistantOwner, client?: Parameters<typeof assistantStore.agent>[2]) {
-  const agent = await assistantStore.agent(id, owner, client);
+export async function readAgentDefinitionRow(id: string, owner: AssistantOwner) {
+  const agent = await assistantStore.agent(id, owner);
   if (!isReadableDefinition(agent)) throw new HttpError(404, "Agent definition not found", "NOT_FOUND");
   return agent;
 }
@@ -268,6 +274,27 @@ export async function saveAgentDefinition(
 
 type SubmittedAgentUpdate = { values: PanelFormValues; submittedFields: readonly string[] };
 
+function matchesIdempotentCreate(
+  existing: AgentRow,
+  owner: AssistantOwner,
+  input: AssistantAgentInput,
+  executionUserId: string | null,
+  skills: RuntimeSkillRef[],
+) {
+  if (existing.domain_id !== owner.domainId || existing.owner_id !== owner.userId || !isReadableDefinition(existing)) {
+    return null;
+  }
+  const actual = agentDefinitionFromRow(existing);
+  const { publicationAccess: _publicationAccess, ...definitionInput } = input;
+  const expected = assistantAgentDefinitionSchema
+    .omit({ id: true, applicationId: true })
+    .parse({ ...definitionInput, delegationTargets: input.delegationTargets ?? null, executionUserId, skills });
+  const same = (Object.keys(expected) as (keyof typeof expected)[]).every(
+    (key) => JSON.stringify(actual[key]) === JSON.stringify(expected[key]),
+  );
+  return same ? actual : null;
+}
+
 export async function saveAgentDefinitionSnapshot(
   id: string,
   update: AssistantAgentUpdateInput | SubmittedAgentUpdate,
@@ -278,60 +305,90 @@ export async function saveAgentDefinitionSnapshot(
   const locale = credentials.locale;
   return withDomainSkills(owner.domainId, async () => {
     const access = selection ?? { credentials, view: await readAssistantSkillView(owner.domainId, credentials) };
-    const definition = await transaction(async client => {
-      const agent = await readAgentDefinitionRow(id, owner, client);
-      await requireAgent(agent, "EDIT", credentials);
-      const current = agentDefinitionFromRow(agent, locale);
-      const partial = "submittedFields" in update ? update : undefined;
-      if (partial?.submittedFields.length === 0) return current;
-      const changed = (field: keyof AssistantAgentUpdateInput) =>
-        partial === undefined || partial.submittedFields.some(path => path === `/${field}` || path.startsWith(`/${field}/`));
+    const agent = await readAgentDefinitionRow(id, owner);
+    await requireAgent(agent, "EDIT", credentials);
+    const current = agentDefinitionFromRow(agent, locale);
+    const partial = "submittedFields" in update ? update : undefined;
+    if (partial?.submittedFields.length === 0) return { definition: current, skillView: access.view };
+    const changed = (field: keyof AssistantAgentUpdateInput) =>
+      partial === undefined || partial.submittedFields.some(path => path === `/${field}` || path.startsWith(`/${field}/`));
 
-      let input: AssistantAgentUpdateInput;
-      if ("submittedFields" in update) {
-        const { id: _id, sortOrder: _sortOrder, applicationId: _applicationId, ...stored } = current;
-        const values = applySubmittedFields(stored, update.values, update.submittedFields);
-        if (!changed("skills")) delete values.skills;
-        input = parseAgentDefinitionUpdateForm(values, locale);
-      } else {
-        input = update;
+    let input: AssistantAgentUpdateInput;
+    if ("submittedFields" in update) {
+      const { id: _id, sortOrder: _sortOrder, applicationId: _applicationId, ...stored } = current;
+      const values = applySubmittedFields(stored, update.values, update.submittedFields);
+      if (!changed("skills")) delete values.skills;
+      input = parseAgentDefinitionUpdateForm(values, locale);
+    } else {
+      input = update;
+    }
+    const { skills, executionUserId } = await checkedDefinition(
+      input,
+      owner,
+      credentials,
+      agent.execution_user_id,
+      agent.skills,
+      access,
+      agent.delegation_targets ?? null,
+    );
+    if (input.executionUserId != null && input.executionUserId !== agent.execution_user_id)
+      await prepareExecutionSetting(owner, agent.execution_user_id, input.executionUserId, credentials);
+
+    const nextDef: StoredAgentDefinition = storedAgentDefinitionFromRow(agent);
+    let hasUpdates = false;
+    const assign = <K extends keyof StoredAgentDefinition>(
+      field: keyof AssistantAgentUpdateInput,
+      key: K,
+      value: StoredAgentDefinition[K] | undefined,
+    ) => {
+      if (changed(field) && value !== undefined) {
+        nextDef[key] = value;
+        hasUpdates = true;
       }
-      const { skills, executionUserId } = await checkedDefinition(input, owner, credentials, agent.execution_user_id, agent.skills, access, agent.delegation_targets ?? null);
-      if (input.executionUserId != null && input.executionUserId !== agent.execution_user_id)
-        await prepareExecutionSetting(owner, agent.execution_user_id, input.executionUserId, credentials);
+    };
+    assign("name", "name", storedAssistantName(agent, input.name, locale));
+    assign("description", "description", storedAssistantDescription(agent, input.description, locale));
+    assign("enabled", "enabled", input.enabled);
+    assign("systemPrompt", "systemPrompt", storedSystemPrompt(agent.kind, input.systemPrompt, locale));
+    assign("engine", "engine", input.engine);
+    if (changed("modelSelection") && input.modelSelection !== undefined) {
+      nextDef.modelSelection = input.modelSelection;
+      nextDef.modelReferenceMigrated = true;
+      hasUpdates = true;
+    }
+    assign("icon", "icon", input.icon);
+    assign("classNames", "classNames", input.classNames);
+    assign("enabledMcpServiceIds", "enabledMcpServiceIds", input.enabledMcpServiceIds);
+    assign("delegationTargets", "delegationTargets", input.delegationTargets);
+    assign("sortOrder", "sortOrder", input.sortOrder);
+    assign("executionUserId", "executionUserId", executionUserId);
+    assign("skills", "skills", skills);
+    if (!hasUpdates) return { definition: current, skillView: access.view };
 
-      const assignments: string[] = [];
-      const parameters: unknown[] = [id, owner.domainId];
-      const set = (field: keyof AssistantAgentUpdateInput, column: string, value: unknown) => {
-        if (changed(field) && value !== undefined) {
-          parameters.push(value);
-          assignments.push(`${column}=$${parameters.length}`);
-        }
-      };
-      set("name", "name", storedAssistantName(agent, input.name, locale));
-      set("description", "description", storedAssistantDescription(agent, input.description, locale));
-      set("enabled", "enabled", input.enabled);
-      set("systemPrompt", "system_prompt", storedSystemPrompt(agent.kind, input.systemPrompt, locale));
-      set("engine", "engine", input.engine);
-      set("modelSelection", "model_selection", JSON.stringify(input.modelSelection));
-      set("modelSelection", "model_reference_migrated", true);
-      set("icon", "icon", input.icon);
-      set("classNames", "class_names", JSON.stringify(input.classNames));
-      set("enabledMcpServiceIds", "enabled_mcp_service_ids", JSON.stringify(input.enabledMcpServiceIds));
-      set("delegationTargets", "delegation_targets", input.delegationTargets === undefined || input.delegationTargets === null ? input.delegationTargets : JSON.stringify(input.delegationTargets));
-      set("sortOrder", "sort_order", input.sortOrder);
-      set("executionUserId", "execution_user_id", executionUserId);
-      set("skills", "skills", skills === undefined ? undefined : JSON.stringify(skills));
-      if (!assignments.length) return current;
-
-      const { rows: [saved] } = await client.query<AgentRow>(
-        `UPDATE ${t("assistant_agents")} SET ${assignments.join(",")} WHERE id=$1 AND domain_id=$2 RETURNING *`,
-        parameters,
-      );
-      if (!saved) throw new HttpError(404, "Agent definition not found", "NOT_FOUND");
-      return agentDefinitionFromRow(saved, locale);
-    });
-    return { definition, skillView: access.view };
+    try {
+      const { record } = await upsertStoredProduct({
+        domainId: owner.domainId,
+        kind: "AGENT",
+        id,
+        ownerId: agent.owner_id,
+        name: nextDef.name,
+        status: nextDef.enabled ? "ACTIVE" : "DISABLED",
+        expectedRevision: agent.revision ?? null,
+        definition: nextDef as unknown as Record<string, unknown>,
+        references: extractAgentReferenceEdges(nextDef),
+        enforceUserAuthorization: true,
+      }, credentials);
+      return { definition: agentDefinitionFromRow(agentRowFromStoredRecord(record), locale), skillView: access.view };
+    } catch (error) {
+      const conflict = parseProductStorageConflict(error);
+      if (conflict?.kind === "OBJECT_NOT_FOUND") {
+        throw new HttpError(404, "Agent definition not found", "NOT_FOUND");
+      }
+      if (conflict?.kind === "REVISION_CONFLICT") {
+        throw new HttpError(409, "Agent definition changed; reload before editing", "PRODUCT_CONFLICT");
+      }
+      throw error;
+    }
   });
 }
 export async function createAgentDefinition(
@@ -351,53 +408,61 @@ export async function createAgentDefinitionSnapshot(
   await requireAgentCreation(credentials);
   return withDomainSkills(owner.domainId, async () => {
     const access = selection ?? { credentials, view: await readAssistantSkillView(owner.domainId, credentials) };
-    const { skills, executionUserId } = await checkedDefinition(input, owner, credentials, null, [], access, null);
-    const definition = await transaction(async client => {
-      const { rows: [existing] } = await client.query<AgentRow>(
-        `SELECT * FROM ${t("assistant_agents")} WHERE id=$1`, [id],
-      );
-      if (existing) {
-        if (existing.domain_id !== owner.domainId || existing.owner_id !== owner.userId || !isReadableDefinition(existing))
-          throw new HttpError(409, "Idempotency key reused", "IDEMPOTENCY_CONFLICT");
-        const actual = agentDefinitionFromRow(existing);
-        const { publicationAccess: _publicationAccess, ...definitionInput } = input;
-        const expected = assistantAgentDefinitionSchema
-          .omit({ id: true, applicationId: true })
-          .parse({ ...definitionInput, delegationTargets: input.delegationTargets ?? null, executionUserId, skills });
-        const same = (Object.keys(expected) as (keyof typeof expected)[]).every(
-          (key) => JSON.stringify(actual[key]) === JSON.stringify(expected[key]),
-        );
-        if (!same) throw new HttpError(409, "Idempotency key reused", "IDEMPOTENCY_CONFLICT");
-        return actual;
+    const { skills: checkedSkills, executionUserId } = await checkedDefinition(input, owner, credentials, null, [], access, null);
+    const skills = checkedSkills ?? [];
+    const existing = await assistantStore.findAgent(id, owner.domainId);
+    if (existing) {
+      const replayed = matchesIdempotentCreate(existing, owner, input, executionUserId, skills);
+      if (!replayed) throw new HttpError(409, "Idempotency key reused", "IDEMPOTENCY_CONFLICT");
+      return { definition: replayed, skillView: access.view };
+    }
+    if (input.executionUserId != null)
+      await prepareExecutionSetting(owner, null, input.executionUserId, credentials);
+
+    const nextDef: StoredAgentDefinition = {
+      kind: id,
+      name: input.name,
+      description: input.description,
+      icon: input.icon ?? null,
+      enabled: input.enabled,
+      systemPrompt: input.systemPrompt,
+      engine: input.engine,
+      modelSelection: input.modelSelection,
+      skills,
+      classNames: input.classNames,
+      enabledMcpServiceIds: input.enabledMcpServiceIds,
+      delegationTargets: input.delegationTargets ?? null,
+      sortOrder: assistantAgentDefinitionSchema.shape.sortOrder.parse(input.sortOrder),
+      applicationId: "agents",
+      executionUserId,
+      modelReferenceMigrated: true,
+    };
+
+    try {
+      const { record } = await upsertStoredProduct({
+        domainId: owner.domainId,
+        kind: "AGENT",
+        id,
+        ownerId: owner.userId,
+        name: nextDef.name,
+        status: nextDef.enabled ? "ACTIVE" : "DISABLED",
+        expectedRevision: 0,
+        definition: nextDef as unknown as Record<string, unknown>,
+        references: extractAgentReferenceEdges(nextDef),
+        firstPublication: toStorageFirstPublication(input.publicationAccess),
+        enforceUserAuthorization: true,
+      }, credentials);
+      return { definition: agentDefinitionFromRow(agentRowFromStoredRecord(record)), skillView: access.view };
+    } catch (error) {
+      const conflict = parseProductStorageConflict(error);
+      if (conflict?.kind === "REVISION_CONFLICT" || conflict?.kind === "ID_CONFLICT") {
+        const concurrent = await assistantStore.findAgent(id, owner.domainId);
+        const replayed = concurrent ? matchesIdempotentCreate(concurrent, owner, input, executionUserId, skills) : null;
+        if (replayed) return { definition: replayed, skillView: access.view };
+        throw new HttpError(409, "Idempotency key reused", "IDEMPOTENCY_CONFLICT");
       }
-      if (input.executionUserId != null)
-        await prepareExecutionSetting(owner, null, input.executionUserId, credentials);
-      const { rows: [inserted] } = await client.query<AgentRow>(
-        `INSERT INTO ${t("assistant_agents")}
-           (id,domain_id,kind,name,description,enabled,system_prompt,model_selection,skills,icon,
-            class_names,enabled_mcp_service_ids,delegation_targets,sort_order,execution_user_id,engine,owner_id)
-         VALUES($1::uuid,$2,($1::uuid)::text,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
-         ON CONFLICT DO NOTHING RETURNING *`,
-        [
-          id, owner.domainId, input.name, input.description, input.enabled, input.systemPrompt,
-          JSON.stringify(input.modelSelection), JSON.stringify(skills), input.icon,
-          JSON.stringify(input.classNames), JSON.stringify(input.enabledMcpServiceIds),
-          input.delegationTargets == null ? null : JSON.stringify(input.delegationTargets),
-          assistantAgentDefinitionSchema.shape.sortOrder.parse(input.sortOrder), executionUserId, input.engine,
-          owner.userId,
-        ],
-      );
-      if (!inserted) throw new HttpError(409, "Idempotency key reused", "IDEMPOTENCY_CONFLICT");
-      if (input.publicationAccess && input.publicationAccess.kind !== "self") {
-        const object = agentObject(inserted);
-        await writeFirstPublication({
-          ...object,
-          ownerFacts: { ...object.ownerFacts, state: "DRAFT" },
-        }, input.publicationAccess, credentials);
-      }
-      return agentDefinitionFromRow(inserted);
-    });
-    return { definition, skillView: access.view };
+      throw error;
+    }
   });
 }
 
@@ -450,14 +515,34 @@ export async function agentDefinitionDeletionRestriction(id: string, owner: Assi
 }
 
 export async function deleteAgentDefinition(id: string, owner: AssistantOwner, credentials: AssistantCredentials) {
-  await transaction(async client => {
-    const agent = await readAgentDefinitionRow(id, owner, client);
-    const restriction = presetDeletionRestriction(agent.kind, credentials.locale);
-    if (restriction) throw new HttpError(403, restriction.reason, "PRESET_AGENT_READ_ONLY");
-    await retireObject(agentObject(agent), credentials);
-    await client.query(
-      `DELETE FROM ${t("assistant_agents")} WHERE id=$1 AND domain_id=$2`,
-      [id, owner.domainId],
-    );
-  });
+  const agent = await readAgentDefinitionRow(id, owner);
+  const restriction = presetDeletionRestriction(agent.kind, credentials.locale);
+  if (restriction) throw new HttpError(403, restriction.reason, "PRESET_AGENT_READ_ONLY");
+  try {
+    await deleteStoredProduct({
+      domainId: owner.domainId,
+      kind: "AGENT",
+      id,
+      enforceUserAuthorization: true,
+    }, credentials);
+  } catch (error) {
+    const conflict = parseProductStorageConflict(error);
+    if (conflict?.kind === "OBJECT_NOT_FOUND") {
+      throw new HttpError(404, "Agent definition not found", "NOT_FOUND");
+    }
+    if (conflict?.kind === "OBJECT_IN_USE") {
+      const projections = conflict.error.usedBy.projections.map(projection => ({
+        id: projection.id,
+        name: projection.name || projection.id,
+      }));
+      const locale = credentials.locale ?? "en";
+      const message = projections.length > 0
+        ? agentDefinitionOperationText(locale, "panels.agentDefinition.inUseByProjections", {
+            projections: new Intl.ListFormat(locale, { type: "conjunction" }).format(projections.map(p => p.name)),
+          })
+        : agentDefinitionOperationText(locale, "panels.agentDefinition.inUse");
+      throw new HttpError(409, message, "OBJECT_IN_USE", { projections });
+    }
+    throw error;
+  }
 }

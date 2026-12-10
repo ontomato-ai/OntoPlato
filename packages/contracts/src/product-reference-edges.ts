@@ -59,6 +59,7 @@ export const REFERENCE_USAGES = [
   "projection.dashboard-card",
   "object-detail.panel",
   "object-detail.object-type",
+  "agent.skill",
 ] as const;
 
 export const referenceUsageSchema = z.enum(REFERENCE_USAGES);
@@ -394,4 +395,30 @@ export function extractObjectDetailReferenceEdges(className: string, panelId: st
     edges.push({ targetKind: "OBJECT_TYPE", targetId: normalizedClassName, usage: "object-detail.object-type" });
   }
   return normalizeProductReferenceEdges(edges);
+}
+
+/**
+ * Extract structured outbound reference edges from an assistant agent definition.
+ * Emits `agent.skill` edges for domain skills only; delegation targets and entry defaultAgent
+ * are intentionally non-blocking per architectural boundary ruling 1188.
+ */
+export function extractAgentReferenceEdges(definition: unknown): ProductReferenceEdge[] {
+  const def = asRecord(definition);
+  if (!def || !Array.isArray(def.skills)) return [];
+  const edges: ProductReferenceEdge[] = [];
+  for (const rawSkill of def.skills) {
+    const skill = asRecord(rawSkill);
+    const namespace = asRecord(skill?.namespace);
+    if (namespace?.kind !== "domain") continue;
+    const name = nonEmptyString(skill?.name);
+    if (name) {
+      edges.push({ targetKind: "SKILL", targetId: name, usage: "agent.skill" });
+    }
+  }
+  return normalizeProductReferenceEdges(edges);
+}
+
+/** Extract structured outbound reference edges from a domain skill package definition. */
+export function extractDomainSkillReferenceEdges(_definition: unknown): ProductReferenceEdge[] {
+  return [];
 }

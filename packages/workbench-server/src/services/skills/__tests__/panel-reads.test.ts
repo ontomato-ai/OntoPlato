@@ -1,12 +1,18 @@
+import { once } from "node:events";
+import type { Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, afterEach, beforeEach, expect, it, vi } from "vitest";
+import express from "express";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { platformSkillRef, runtimeSkillKey, runtimeSkillRefSchema, type RuntimeSkillRef } from "@ontomato/contracts/agent-runtime-skills";
 import { panelOptionListSchema, panelRecordListSchema, panelRecordQuerySchema, panelRecordSchema } from "@ontomato/contracts/panel-projection";
 import { workbenchManagement } from "@ontomato/contracts/workbench-management";
+import { config } from "../../../config/application";
 import { overrideContentPaths } from "../../../content/layout";
 import { en } from "../../../i18n/locales/en";
+import { createFakeJavaProductStorage } from "../../../__tests__/fixtures/java-product-storage";
 
 
 const root = await fs.mkdtemp(path.join(os.tmpdir(), "skill-panel-reads-"));
@@ -93,32 +99,61 @@ const skillName = (value: unknown) => {
   return parsed.success ? parsed.data.name : undefined;
 };
 
-async function installDomainSkill(name: string, description: string, body = "Run scripts/main.mjs.") {
-  const skillRoot = path.join(root, "data", "domain-skills", domain, name);
-  await fs.mkdir(skillRoot, { recursive: true });
-  await fs.writeFile(path.join(skillRoot, "SKILL.md"), `---\nname: ${name}\ndescription: ${description}\n---\n${body}\n`);
+const previousQueryUrl = config.dataQuery.baseUrl;
+const fakeStorage = createFakeJavaProductStorage();
+let javaServer: Server;
+
+function installDomainSkill(
+  name: string,
+  description: string,
+  body = "Run scripts/main.mjs.",
+  extraFiles: Record<string, string> = {},
+) {
+  const files = [
+    { path: "SKILL.md", content: `---\nname: ${name}\ndescription: ${description}\n---\n${body}\n` },
+    ...Object.entries(extraFiles).map(([filePath, content]) => ({ path: filePath, content })),
+  ].sort((a, b) => (a.path < b.path ? -1 : 1));
+  return fakeStorage.seed({
+    domainId: domain,
+    kind: "SKILL",
+    id: name,
+    ownerId: "reader",
+    name,
+    status: "ACTIVE",
+    definition: { files },
+    references: [],
+  });
 }
 
+beforeAll(async () => {
+  const app = express();
+  app.use(express.json({ limit: "25mb" }));
+  app.post("/internal/workbench-management/require", (req, res) => {
+    expect(req.body).toEqual({ domainId: domain, operationId: workbenchManagement.skillLibraryRead.id });
+    res.sendStatus(204);
+  });
+  app.post("/authorization/objects/decide-batch", (req, res) => {
+    const { requests } = req.body as { requests: unknown[] };
+    res.json({ decisions: requests.map(() => ({ allowed: true })) });
+  });
+  fakeStorage.mount(app, { token: "test-service-token" });
+  javaServer = app.listen(0, "127.0.0.1");
+  await once(javaServer, "listening");
+  config.dataQuery.baseUrl = `http://127.0.0.1:${(javaServer.address() as AddressInfo).port}`;
+});
+
 afterAll(async () => {
+  config.dataQuery.baseUrl = previousQueryUrl;
+  javaServer.closeAllConnections();
+  await new Promise<void>(resolve => javaServer.close(() => resolve()));
   await fs.rm(root, { recursive: true, force: true });
   await fs.rm(publicSkillsRoot, { recursive: true, force: true });
 });
 beforeEach(() => {
+  fakeStorage.clear();
   vi.stubEnv("ONTOMATO_QUERY_SERVICE_TOKEN", "test-service-token");
-  vi.stubGlobal("fetch", vi.fn(async (url: string, init: NonNullable<Parameters<typeof fetch>[1]>) => {
-    if (url.endsWith("/internal/workbench-management/require")) {
-      expect(JSON.parse(String(init.body))).toEqual({ domainId: domain, operationId: workbenchManagement.skillLibraryRead.id });
-      return new Response(null, { status: 204 });
-    }
-    if (url.endsWith("/authorization/objects/decide-batch")) {
-      const { requests } = JSON.parse(String(init.body));
-      return Response.json({ decisions: requests.map(() => ({ allowed: true })) });
-    }
-    throw new Error(`Unexpected upstream: ${url}`);
-  }));
 });
 afterEach(() => {
-  vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
 
@@ -209,7 +244,7 @@ it("answers unreadable, missing, and removed skills with the same generalized la
   const adapter = createSkillReadAdapter(owner, credentials);
   expect((await adapter.options()).options.some(option => option.primaryKey === runtimeSkillKey(removed))).toBe(true);
 
-  await fs.rm(path.join(root, "data", "domain-skills", domain, "gone-skill"), { recursive: true });
+  fakeStorage.deleteRaw(domain, "SKILL", "gone-skill");
   const foreign: RuntimeSkillRef = { namespace: { kind: "domain", domainId: "another-domain" }, name: "gone-skill" };
   const missing: RuntimeSkillRef = { namespace: { kind: "domain", domainId: domain }, name: "ghost-skill" };
 
@@ -229,11 +264,9 @@ it("answers unreadable, missing, and removed skills with the same generalized la
 });
 
 it("queries the skill library with search, cursor/size paging, H1 card titles, and read-only markers", async () => {
-  await installDomainSkill("alpha-helper", "Alpha domain skill", "# Alpha Helper\n\nBody.");
-  await fs.writeFile(
-    path.join(root, "data", "domain-skills", domain, "alpha-helper", "README.md"),
-    "Alpha readme\n",
-  );
+  installDomainSkill("alpha-helper", "Alpha domain skill", "# Alpha Helper\n\nBody.", {
+    "README.md": "Alpha readme\n",
+  });
   await installPlatformSkill("en", "builtin-guide", "Builtin guide skill", "Guide body without heading");
   const adapter = createSkillReadAdapter(owner, credentials);
 
@@ -294,10 +327,9 @@ it("queries the skill library with search, cursor/size paging, H1 card titles, a
 });
 
 it("reads one skill record, its package files with path keys, and one file's content", async () => {
-  await installDomainSkill("file-skill", "Skill with files");
-  const skillDir = path.join(root, "data", "domain-skills", domain, "file-skill");
-  await fs.mkdir(path.join(skillDir, "scripts"), { recursive: true });
-  await fs.writeFile(path.join(skillDir, "scripts", "run.mjs"), "console.log('ok');\n");
+  installDomainSkill("file-skill", "Skill with files", "Run scripts/main.mjs.", {
+    "scripts/run.mjs": "console.log('ok');\n",
+  });
 
   const adapter = createSkillReadAdapter(owner, credentials);
 

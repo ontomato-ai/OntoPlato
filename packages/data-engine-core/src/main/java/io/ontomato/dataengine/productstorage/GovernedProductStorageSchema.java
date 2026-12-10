@@ -21,7 +21,7 @@ class GovernedProductStorageSchema {
                     domain_id varchar(64) NOT NULL REFERENCES sys_domain(id) ON DELETE CASCADE,
                     kind varchar(32) NOT NULL,
                     id text NOT NULL,
-                    owner_id text NOT NULL,
+                    owner_id text,
                     name text NOT NULL DEFAULT '',
                     status varchar(32) NOT NULL DEFAULT 'ACTIVE',
                     revision integer NOT NULL DEFAULT 1,
@@ -31,6 +31,7 @@ class GovernedProductStorageSchema {
                     PRIMARY KEY (domain_id, kind, id)
                 )
                 """);
+        db.execute("ALTER TABLE governed_product_object ALTER COLUMN owner_id DROP NOT NULL");
         db.execute("""
                 CREATE UNIQUE INDEX IF NOT EXISTS governed_product_object_shared_id_uidx
                 ON governed_product_object (domain_id, id) WHERE kind IN ('PANEL', 'PROJECTION', 'COMPONENT')

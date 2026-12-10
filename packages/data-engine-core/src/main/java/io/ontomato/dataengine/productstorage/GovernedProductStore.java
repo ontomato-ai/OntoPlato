@@ -190,6 +190,32 @@ class GovernedProductStore {
                 """ + domain + ") ORDER BY o.domain_id, o.kind, o.id", values, mapper(false, false));
     }
 
+    List<String> domainIds() {
+        return db.queryForList("SELECT id FROM sys_domain ORDER BY id", String.class);
+    }
+
+    List<StoredRecord> presetAgents(String domain, List<String> kinds) {
+        return sql.query(select(true, false) + """
+                WHERE o.domain_id = :domain AND o.kind = 'AGENT' AND o.definition ->> 'kind' IN (:kinds)
+                """, Map.of("domain", domain, "kinds", kinds), mapper(true, false));
+    }
+
+    int updatePresetPlacement(Key key, int sortOrder, String applicationId) {
+        var values = new LinkedHashMap<>(params(key));
+        values.put("sortOrder", sortOrder);
+        values.put("applicationId", applicationId);
+        return sql.update("""
+                UPDATE governed_product_object o SET definition = jsonb_set(
+                    jsonb_set(definition, '{sortOrder}', to_jsonb(CAST(:sortOrder AS integer))),
+                    '{applicationId}', to_jsonb(CAST(:applicationId AS text))),
+                    revision = revision + 1, updated_at = now()
+                WHERE
+                """ + KEY + """
+                 AND (definition -> 'sortOrder' IS DISTINCT FROM to_jsonb(CAST(:sortOrder AS integer))
+                  OR definition -> 'applicationId' IS DISTINCT FROM to_jsonb(CAST(:applicationId AS text)))
+                """, values);
+    }
+
     boolean hasCoreAssetReferrer(String domain, TargetKind kind, String id) {
         return db.queryForObject("""
                 SELECT EXISTS (SELECT 1 FROM governed_product_reference

@@ -63,9 +63,11 @@ function platform({ held = new Map(), existingApplications = false } = {}) {
         response.writeHead(200, { "Content-Type": "text/javascript" });
         return response.end(checkModule);
       }
-      if (path.includes("/platform/applications/")) {
-        if (request.method === "GET") return existingApplications
+      if (request.method === "GET" && path.startsWith("/api/data-query/platform/applications/")) {
+        return existingApplications
           ? answer(200, { success: true, data: { panelUses: [] } }) : answer(404, {});
+      }
+      if (request.method === "PUT" && path.startsWith("/api/platform/applications/")) {
         return answer(200, { success: true, data: { panelUses: parsed.panelUses } });
       }
       const collection = path.startsWith("/api/product-projections/") ? "projection" : "panel";
@@ -148,8 +150,8 @@ test("registers the trial's projections, panels and applications in that order",
   assert.deepEqual(
     writes.filter((url) => url.includes("/platform/applications/")).map(decodeURIComponent),
     [
-      "/api/data-query/platform/applications/app-panels-trial-a/panel-uses",
-      "/api/data-query/platform/applications/app-panels-trial-b/panel-uses",
+      "/api/platform/applications/app-panels-trial-a/panel-uses",
+      "/api/platform/applications/app-panels-trial-b/panel-uses",
     ],
   );
   // Every request carries the credential given on the command line, and none of them carries it in its body.
@@ -183,6 +185,10 @@ test("snapshots the pre-upgrade revisions and uses them without reading the lega
   assert.ok(stand.requests.every(request => request.method === "PUT"));
   assert.equal(writes.length, 8);
   assert.ok(writes.slice(4, 6).every(({ body }) => !Object.hasOwn(body, "sdkVersion")));
+  assert.deepEqual(writes.slice(6).map(({ url }) => decodeURIComponent(url)), [
+    "/api/platform/applications/app-panels-trial-a/panel-uses",
+    "/api/platform/applications/app-panels-trial-b/panel-uses",
+  ]);
   assert.deepEqual(writes.slice(6).map(({ body }) => [body.entry.path, body.panelUses.map(use => use.path)]), [
     ["/applications/app-panels-trial-a", ["/applications/app-panels-trial-a/tasks"]],
     ["/applications/app-panels-trial-b", ["/applications/app-panels-trial-b/tasks", "/applications/app-panels-trial-b/summary"]],

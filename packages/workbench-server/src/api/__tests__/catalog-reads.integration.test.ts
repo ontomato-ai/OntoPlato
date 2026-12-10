@@ -351,7 +351,8 @@ beforeAll(async () => {
         bodySchema: {} },
     } });
   });
-  app.post("/java/platform/applications/panel-operation/:operation", (req, res) => {
+  app.post("/java/internal/platform/applications/panel-operation/:operation/prepare", (req, res) => {
+    expect(req.header("X-Ontomato-Query-Service-Token")).toBe("governance");
     const { target, input } = req.body;
     const values = input?.values && typeof input.values === "object" ? input.values : {};
     const created = target.kind === "draft"
@@ -363,9 +364,14 @@ beforeAll(async () => {
     }
     if (created) createdApplications.add(id);
     writes.push({ path: req.originalUrl, actor: req.header("tk"), body: req.body });
-    res.json({ kind: "success", data: req.params.operation === "save"
-      ? { id, ...(created && { createdId: id }) } : {},
-      ...(created && { message: "Shared with domain members: Reports. These items need an administrator’s approval: Borrowed metric." }),
+    res.json({
+      kind: "completed",
+      receipt: {
+        kind: "success",
+        data: req.params.operation === "save"
+          ? { id, ...(created && { createdId: id }) } : {},
+        ...(created && { message: "Shared with domain members: Reports. These items need an administrator’s approval: Borrowed metric." }),
+      },
     });
   });
   const authenticate: express.RequestHandler = (req, _res, next) => {
@@ -606,7 +612,7 @@ it("reads only visible application entries and submits entry changes under the e
   await expect(add.execute(host, { kind: "object", objectType: APPLICATION, primaryKey: applicationId }, { entry: added }, "add"))
     .resolves.toMatchObject({ kind: "success" });
   expect(writes.at(-1)).toEqual({
-    path: "/java/platform/applications/panel-operation/addEntry", actor: "executor",
+    path: "/java/internal/platform/applications/panel-operation/addEntry/prepare", actor: "executor",
     body: { target: { kind: "object", objectType: APPLICATION, primaryKey: applicationId }, input: { entry: added } },
   });
 });
@@ -659,7 +665,7 @@ it.each(["identity", "entries"] as const)("sends the submitted application %s po
 
   await expect(save.execute(host, target, input, `partial-${section}`)).resolves.toMatchObject({ kind: "success" });
   expect(writes.at(-1)).toEqual({
-    path: "/java/platform/applications/panel-operation/save", actor: "executor",
+    path: "/java/internal/platform/applications/panel-operation/save/prepare", actor: "executor",
     body: { target, input },
   });
 });
@@ -698,7 +704,7 @@ it("reuses the allocated copy draft ID and dispatches a copy-create application 
   expect(dispatched.outcome.message).toContain("Reports");
   expect(dispatched.outcome.message).toContain("Borrowed metric");
   expect(writes.at(-1)).toEqual({
-    path: "/java/platform/applications/panel-operation/save", actor: viewer.token,
+    path: "/java/internal/platform/applications/panel-operation/save/prepare", actor: viewer.token,
     body: { target, input: args },
   });
   const writesAfterCreation = writes.length;
@@ -718,7 +724,7 @@ it("reads both edit forms for the selected application and accepts only the subm
     values: { names: { en: "Renamed", fr: "Stale form name" } }, submittedFields: ["/names/en"],
   }, "executor")).toMatchObject({ outcome: { kind: "success" } });
   expect(writes.at(-1)).toEqual({
-    path: "/java/platform/applications/panel-operation/save", actor: "executor",
+    path: "/java/internal/platform/applications/panel-operation/save/prepare", actor: "executor",
     body: { target, input: { values: { names: { en: "Renamed", fr: "Stale form name" } }, submittedFields: ["/names/en"] } },
   });
 
@@ -732,7 +738,7 @@ it("reads both edit forms for the selected application and accepts only the subm
     values: { panelUses: [{ path }] }, submittedFields: ["/panelUses/0/path"],
   }, "executor")).toMatchObject({ outcome: { kind: "success" } });
   expect(writes.at(-1)).toEqual({
-    path: "/java/platform/applications/panel-operation/save", actor: "executor",
+    path: "/java/internal/platform/applications/panel-operation/save/prepare", actor: "executor",
     body: { target, input: { values: { panelUses: [{ path }] }, submittedFields: ["/panelUses/0/path"] } },
   });
 

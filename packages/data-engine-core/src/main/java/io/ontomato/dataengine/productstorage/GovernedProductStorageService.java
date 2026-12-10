@@ -114,7 +114,7 @@ public class GovernedProductStorageService {
             }
         }
         String owner = created || key.kind() == Kind.OBJECT_DETAIL ? input.ownerId() : existing.ownerId();
-        if (enforce && (created || key.kind() == Kind.OBJECT_DETAIL) && !owner.equals(subject.identity().userId()))
+        if (enforce && (created || key.kind() == Kind.OBJECT_DETAIL) && !subject.identity().userId().equals(owner))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The product owner must be the acting user.");
 
         String name = input.name() == null ? "" : input.name();
@@ -215,20 +215,22 @@ public class GovernedProductStorageService {
         var projections = new ArrayList<ProductUse>();
         var details = new ArrayList<ObjectDetailUse>();
         var components = new ArrayList<ComponentUse>();
+        var agents = new ArrayList<AgentUse>();
         for (var row : rows) {
             switch (row.kind()) {
                 case PANEL -> panels.add(new ProductUse(row.domainId(), row.id(), row.name(), false));
                 case PROJECTION -> projections.add(new ProductUse(row.domainId(), row.id(), row.name(), false));
                 case OBJECT_DETAIL -> details.add(new ObjectDetailUse(row.domainId(), row.id()));
                 case COMPONENT -> components.add(new ComponentUse(row.domainId(), row.id(), row.name()));
-                case AGENT, SKILL -> { }
+                case AGENT -> agents.add(new AgentUse(row.domainId(), row.id(), row.name()));
+                case SKILL -> { }
             }
         }
         for (var item : fixed) {
             if (item.kind() == Kind.PANEL) panels.add(new ProductUse(null, item.id(), item.name(), true));
             if (item.kind() == Kind.PROJECTION) projections.add(new ProductUse(null, item.id(), item.name(), true));
         }
-        return new UsedBy(apps, frames, panels, projections, details, components);
+        return new UsedBy(apps, frames, panels, projections, details, components, agents);
     }
 
     public MigrationResult migrate(MigrationInput input) {

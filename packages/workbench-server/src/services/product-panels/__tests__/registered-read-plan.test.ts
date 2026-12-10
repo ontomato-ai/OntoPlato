@@ -1187,9 +1187,11 @@ it("uses only the admitted personal owner and directory facts for the workspace 
   const { platformHomeStore } = await import("../../platform-home/store");
   const { personalWorkspaceStore } = await import("../../personal-workspace/store");
   const current = await import("../../../infrastructure/product-current");
+  const storageClient = await import("../../../infrastructure/product-storage-client");
   const id = "11111111-1111-4111-8111-111111111111";
   const hiddenId = "22222222-2222-4222-8222-222222222222";
   const panelId = "hidden-home";
+  const listStoredSpy = vi.spyOn(storageClient, "listStoredProducts").mockResolvedValue({ items: [], total: 0, nextCursor: null });
   const channelAgents = vi.spyOn(assistantStore, "channelAgents").mockResolvedValue([id, hiddenId].map(agentId => ({
     id: agentId, domain_id: viewer.domainId, owner_id: "other", kind: "custom", name: "Directory agent",
     description: "", enabled: true, icon: null, application_id: "agents", model_selection: { modelId: null }, skills: [] as RuntimeSkillRef[],
@@ -1270,6 +1272,7 @@ it("uses only the admitted personal owner and directory facts for the workspace 
     expect(currentPanel).toHaveBeenCalledWith(viewer.domainId, "panel", panelId);
     expect(fetch).not.toHaveBeenCalled();
   } finally {
+    listStoredSpy.mockRestore();
     channelAgents.mockRestore();
     ownedSessions.mockRestore();
     homePanelId.mockRestore();
@@ -1281,6 +1284,8 @@ it("uses only the admitted personal owner and directory facts for the workspace 
 it("reads registered gallery sources by category and preserves favorites ordering and failures", async () => {
   const { assistantStore } = await import("../../assistant/store");
   const { platformHomeStore } = await import("../../platform-home/store");
+  const storageClient = await import("../../../infrastructure/product-storage-client");
+  const listStoredSpy = vi.spyOn(storageClient, "listStoredProducts").mockResolvedValue({ items: [], total: 0, nextCursor: null });
   const prefs = vi.spyOn(platformHomeStore, "preferences");
   const allowed = "11111111-1111-4111-8111-111111111111";
   const denied = "22222222-2222-4222-8222-222222222222";
@@ -1365,6 +1370,7 @@ it("reads registered gallery sources by category and preserves favorites orderin
     expect(prefs.mock.calls).toEqual(Array.from({ length: 5 }, () => [viewer]));
     expect(fetch).not.toHaveBeenCalled();
   } finally {
+    listStoredSpy.mockRestore();
     prefs.mockRestore();
     channelAgents.mockRestore();
   }
@@ -2337,16 +2343,23 @@ it("reads OpsKnowledge files only with the second batch item's management approv
 
 it("keeps feedback reads within the verified domain and requires the feedback batch approval", async () => {
   const postgres = await import("../../../infrastructure/postgres");
+  const { assistantStore } = await import("../../assistant/store");
   const { RuntimeClient } = await import("../../../infrastructure/agent-runtime/client");
   const directory = await import("../../identity/principal-directory");
   const feedbackId = "11111111-1111-4111-8111-111111111111";
   const missingId = "22222222-2222-4222-8222-222222222222";
+  const regularAgentId = "33333333-3333-4333-8333-333333333333";
   const sessionId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
   const runId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
   const targetId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
   const updatedAt = "2026-11-26T00:00:00.000Z";
   const input = `Line one
    ${"a".repeat(90)}`;
+  const channelAgents = vi.spyOn(assistantStore, "channelAgents").mockResolvedValue([{
+    id: regularAgentId, domain_id: viewer.domainId, owner_id: null, kind: "regular", name: "Regular",
+    description: "", enabled: true, icon: null, application_id: "agents",
+    model_selection: { modelId: null }, skills: [] as RuntimeSkillRef[],
+  } as unknown as Awaited<ReturnType<typeof assistantStore.channelAgents>>[number]]);
   const query = vi.fn(async (sql: string, values: unknown[]) => {
     expect(sql).toContain("WHERE s.domain_id=$1");
     expect(values[0]).toBe(viewer.domainId);
@@ -2355,7 +2368,7 @@ it("keeps feedback reads within the verified domain and requires the feedback ba
     return { rows: [{
       id: feedbackId, session_id: sessionId, run_id: runId, target_id: targetId,
       rating: "like", text: "Helpful", updated_at: updatedAt, owner_id: "author",
-      domain_id: viewer.domainId, kind: "regular", request_seq: 4, total: 3,
+      domain_id: viewer.domainId, agent_id: regularAgentId, request_seq: 4, total: 3,
     }] };
   });
   const pool = vi.spyOn(postgres, "getPostgresPool")
@@ -2432,13 +2445,14 @@ it("keeps feedback reads within the verified domain and requires the feedback ba
       { status: "ready", value: { primaryKey: feedbackId, fields: { userId: "Author Name", assistantOutput: "Answer" } } },
     ]);
     expect(query.mock.calls.map(([, parameters]) => parameters)).toEqual(expect.arrayContaining([
-      [viewer.domainId, null, null, null, null, null, null, null, missingId, null, null, null],
-      [viewer.domainId, null, null, null, null, null, null, null, null, null, null, null, 20, 0],
-      [viewer.domainId, null, "like", null, null, "qa", null, null, null, null, null, null],
-      [viewer.domainId, null, "like", null, "Helpful", "qa", null, null, null, ["author"], [runId], [targetId], 1, 1],
-      [viewer.domainId, null, null, null, null, null, null, null, feedbackId, null, null, null],
+      [viewer.domainId, null, null, null, null, null, null, null, missingId, null, null, null, [regularAgentId]],
+      [viewer.domainId, null, null, null, null, null, null, null, null, null, null, null, [regularAgentId], 20, 0],
+      [viewer.domainId, null, "like", null, null, "qa", null, null, null, null, null, null, [regularAgentId]],
+      [viewer.domainId, null, "like", null, "Helpful", "qa", null, null, null, ["author"], [runId], [targetId], [regularAgentId], 1, 1],
+      [viewer.domainId, null, null, null, null, null, null, null, feedbackId, null, null, null, [regularAgentId]],
     ]));
     expect(query).toHaveBeenCalledTimes(6);
+    expect(channelAgents).toHaveBeenCalledWith(viewer.domainId);
     expect(members.mock.calls).toEqual([[credentials, { kind: "member", keyword: "Helpful", limit: 100 }]]);
     expect(search.mock.calls).toEqual([[[runId], "Helpful"]]);
     expect(runtime.mock.calls.map(([ids]) => ids)).toEqual([[runId], [runId]]);
@@ -2455,6 +2469,7 @@ it("keeps feedback reads within the verified domain and requires the feedback ba
     );
     expect(fetch).not.toHaveBeenCalled();
   } finally {
+    channelAgents.mockRestore();
     pool.mockRestore();
     runtime.mockRestore();
     members.mockRestore();
@@ -3242,6 +3257,7 @@ it("reads registered product panel and projection contents with their original v
     projections: [],
     objectDetails: [],
     components: [],
+    agents: [],
   });
   const listStoredSpy = vi.spyOn(storageClient, "listStoredProducts").mockImplementation(async req => {
     expect(req.domainId).toBe(viewer.domainId);
@@ -3372,6 +3388,7 @@ it("uses registered catalogue owner facts for drafts, grants, record sharing and
     projections: [],
     objectDetails: [],
     components: [],
+    agents: [],
   });
   const listStoredSpy = vi.spyOn(storageClient, "listStoredProducts").mockImplementation(async req => {
     expect(req.domainId).toBe(viewer.domainId);
@@ -4958,7 +4975,7 @@ it("uses the verified MCP scope and keeps tools and configured forms behind thei
 });
 
 it("reads external MCP services using only the batch management approval and AGENT/VIEW", async () => {
-  const postgres = await import("../../../infrastructure/postgres");
+  const storageClient = await import("../../../infrastructure/product-storage-client");
   const serviceId = "11111111-1111-4111-8111-111111111111";
   const unusedId = "22222222-2222-4222-8222-222222222222";
   const missingId = "33333333-3333-4333-8333-333333333333";
@@ -4981,20 +4998,20 @@ it("reads external MCP services using only the batch management approval and AGE
   });
   vi.stubGlobal("fetch", fetch);
 
-  const query = vi.fn(async (sql: string, values: unknown[]) => {
-    expect(sql).toContain("a.enabled_mcp_service_ids");
-    expect(sql).toContain("WHERE domain_id=$1");
-    expect(values[0]).toBe(viewer.domainId);
-    if (values.length === 1) {
-      expect(sql).toContain("AND FALSE");
-      return { rows: [] };
-    }
-    expect(sql).toContain("a.id::text = ANY($2::text[])");
-    expect(values[1]).toEqual([agentId]);
-    return { rows: [{ id: agentId, name: "Sales agent", kind: "custom", enabled_mcp_service_ids: [serviceId] }] };
+  const listStoredSpy = vi.spyOn(storageClient, "listStoredProducts").mockImplementation(async req => {
+    expect(req.domainId).toBe(viewer.domainId);
+    expect(req.kind).toBe("AGENT");
+    const now = "2026-11-26T00:00:00.000Z";
+    return {
+      items: [{
+        domainId: viewer.domainId, kind: "AGENT", id: agentId, ownerId: "author", name: "Sales agent",
+        status: "ACTIVE", revision: 1, storageVersion: "1", createdAt: now, updatedAt: now,
+        definition: { kind: "custom", name: "Sales agent", enabledMcpServiceIds: [serviceId] },
+      }],
+      total: 1,
+      nextCursor: null,
+    };
   });
-  const pool = vi.spyOn(postgres, "getPostgresPool")
-    .mockReturnValue({ query } as unknown as ReturnType<typeof postgres.getPostgresPool>);
   const emptyRange = { fixed: false, authorId: null, objectIds: [], all: false };
   const approved = (view: ObjectVisibilityRange) => ({
     status: "ready", payload: workbenchManagement.mcpServicesRead.id,
@@ -5019,7 +5036,7 @@ it("reads external MCP services using only the batch management approval and AGE
       selection: { typeId: EXTERNAL_MCP_SERVICE, method, primaryKey } });
   }
   mocks.read.mockImplementationOnce(async () => {
-    expect(query).not.toHaveBeenCalled();
+    expect(listStoredSpy).not.toHaveBeenCalled();
     expect(fetch).not.toHaveBeenCalled();
     return { viewer, results: cases.map(({ response }) => response) };
   });
@@ -5050,9 +5067,9 @@ it("reads external MCP services using only the batch management approval and AGE
       call: { type: EXTERNAL_MCP_SERVICE, name: method, parameters: primaryKey ? { primaryKey } : {} },
     })));
     expect(fetch).toHaveBeenCalledTimes(4);
-    expect(query).toHaveBeenCalledTimes(5);
+    expect(listStoredSpy).toHaveBeenCalledTimes(5);
   } finally {
-    pool.mockRestore();
+    listStoredSpy.mockRestore();
   }
 });
 

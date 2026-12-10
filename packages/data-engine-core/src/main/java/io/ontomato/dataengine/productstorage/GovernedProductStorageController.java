@@ -35,14 +35,17 @@ public class GovernedProductStorageController {
     private final AuthorizationService authorization;
     private final GovernedProductStorageService storage;
     private final GovernedProductGraph graph;
+    private final PresetAgentInitializer presets;
 
     GovernedProductStorageController(WorkbenchServiceAuthentication workbench, SaTokenIdentityService identity,
-            AuthorizationService authorization, GovernedProductStorageService storage, GovernedProductGraph graph) {
+            AuthorizationService authorization, GovernedProductStorageService storage, GovernedProductGraph graph,
+            PresetAgentInitializer presets) {
         this.workbench = workbench;
         this.identity = identity;
         this.authorization = authorization;
         this.storage = storage;
         this.graph = graph;
+        this.presets = presets;
     }
 
     @PostMapping("/get")
@@ -136,6 +139,14 @@ public class GovernedProductStorageController {
         return storage.usedBy(input);
     }
 
+    @PostMapping("/initialize-preset-agents")
+    public InitializePresetAgentsResult initializePresetAgents(HttpServletRequest request,
+            @RequestBody InitializePresetAgentsInput input) {
+        workbench.authenticate(request);
+        if (input.domainIds() != null) input.domainIds().forEach(GovernedProductStorageController::requireDomain);
+        return presets.initializeDomains(input.domainIds());
+    }
+
     @PostMapping("/migrate")
     public MigrationResult migrate(HttpServletRequest request, @RequestBody MigrationInput input) {
         workbench.authenticate(request);
@@ -203,9 +214,9 @@ public class GovernedProductStorageController {
 
     private static void requireBody(Kind kind, String id, String owner, String status, JsonNode definition, List<Reference> refs) {
         requireTarget(kind, id);
-        if (blank(owner) || (status != null && (status.isBlank() || status.length() > 32))
+        if ((owner != null && owner.isBlank()) || (status != null && (status.isBlank() || status.length() > 32))
                 || definition == null || !definition.isObject() || refs == null)
-            throw badRequest("An owner, object definition and references array are required.");
+            throw badRequest("An object definition and references array are required, and an owner ID cannot be blank.");
         for (var edge : refs) {
             if (edge == null || edge.targetKind() == null || blank(edge.targetId()) || blank(edge.usage()) || edge.usage().length() > 64)
                 throw badRequest("Invalid product reference.");

@@ -94,6 +94,9 @@ function rpcCalls(path: string) {
 function rpcBodies(path: string): unknown[] {
   return rpcCalls(path).map(([, init]) => JSON.parse(String(init?.body)));
 }
+function nonStorageOwnerCalls() {
+  return fetchOwner.mock.calls.filter(([url]) => !new URL(String(url)).pathname.startsWith("/internal/product-storage/"));
+}
 
 
 beforeEach(() => {
@@ -131,6 +134,14 @@ beforeEach(() => {
           ownerFacts: { ownerId: agent.owner_id, state: "PUBLISHED" }, verb,
         })).map(agent => agent.id),
       }])) });
+    }
+    if (path === "/internal/product-storage/list") {
+      return Response.json({ items: [], total: 0, nextCursor: null });
+    }
+    if (path === "/internal/product-storage/references/used-by") {
+      return Response.json({
+        applications: [], frames: [], panels: [], projections: [], objectDetails: [], components: [], agents: [],
+      });
     }
     throw new Error(`Unexpected owner request: ${init?.method} ${path}`);
   });
@@ -213,7 +224,7 @@ it("offers the same complete set as available at the agents platform entrance", 
     outputs: { applicationId: "agents", kind: "regular" },
   });
   expect(offered.find(row => row.primaryKey === customId)?.outputs).not.toHaveProperty("kind");
-  expect(fetchOwner).not.toHaveBeenCalled();
+  expect(nonStorageOwnerCalls()).toEqual([]);
 });
 
 it("reads delegationCandidates with AGENT/USE visibility and includes retriever only when Java returns it", async () => {
@@ -274,7 +285,7 @@ it.each([
   const offered = panelRecordListSchema.parse(await plan.present([facts], context));
   expect(new Set(offered.map(row => row.primaryKey))).toEqual(new Set(ids));
   expect(mocks.favorites).not.toHaveBeenCalled();
-  expect(fetchOwner).not.toHaveBeenCalled();
+  expect(nonStorageOwnerCalls()).toEqual([]);
 });
 
 it("does not present candidates when this member's batch read is refused", async () => {

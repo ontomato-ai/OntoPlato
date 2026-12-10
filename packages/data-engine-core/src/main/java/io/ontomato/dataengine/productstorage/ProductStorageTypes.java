@@ -35,7 +35,8 @@ public final class ProductStorageTypes {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record StoredRecord(String domainId, Kind kind, String id, String ownerId, String name, String status,
+    public record StoredRecord(String domainId, Kind kind, String id,
+            @JsonInclude(JsonInclude.Include.ALWAYS) String ownerId, String name, String status,
             int revision, String storageVersion, String createdAt, String updatedAt,
             JsonNode definition, List<Reference> references) {
         Key key() { return new Key(domainId, kind, id); }
@@ -75,10 +76,16 @@ public final class ProductStorageTypes {
     public record ProductUse(String domainId, String id, String name, boolean builtin) {}
     public record ObjectDetailUse(String domainId, String className) {}
     public record ComponentUse(String domainId, String id, String name) {}
+    public record AgentUse(String domainId, String id, String name) {}
     public record UsedBy(List<ApplicationUse> applications, List<FrameUse> frames, List<ProductUse> panels,
-            List<ProductUse> projections, List<ObjectDetailUse> objectDetails, List<ComponentUse> components) {}
+            List<ProductUse> projections, List<ObjectDetailUse> objectDetails, List<ComponentUse> components,
+            List<AgentUse> agents) {}
 
-    public record MigrationItem(String domainId, Kind kind, String id, String ownerId, String name, String status,
+    public record InitializePresetAgentsInput(List<String> domainIds) {}
+    public record InitializePresetAgentsResult(int domainsProcessed, int insertedCount, int updatedCount) {}
+
+    public record MigrationItem(String domainId, Kind kind, String id,
+            @JsonInclude(JsonInclude.Include.ALWAYS) String ownerId, String name, String status,
             int revision, JsonNode definition, Instant createdAt, Instant updatedAt, List<Reference> references) {}
     public record MigrationInput(List<MigrationItem> items) {}
     public record MigrationResult(int inserted, int skippedExisting, List<Key> skippedMissingDomains) {}

@@ -26,7 +26,7 @@ import { platformService } from "../middleware/platform-service";
 import { errorHandler } from "../middleware";
 import { checkComponentPackageUpgrade } from "../../services/component-packages/upgrade";
 import {
-  APPLICATION_PANEL_REFERENCES_PATH, APPLICATION_REGISTRANT_HEADER, productPanelResponseSchema, productProjectionResponseSchema,
+  productPanelResponseSchema, productProjectionResponseSchema,
   registerProductPanelRequestSchema, registerProductProjectionRequestSchema,
 } from "@ontomato/contracts/product-panels";
 import { panelOperationDescriptorResponseSchema } from "@ontomato/contracts/panel-agent";
@@ -43,7 +43,6 @@ import { writeBundledAppSdkFixture } from "../../__tests__/fixtures/bundled-app-
 import { mountEntryDependencyOwner } from "../../__tests__/fixtures/entry-dependency-owner";
 import { createFakeJavaProductStorage } from "../../__tests__/fixtures/java-product-storage";
 import { readSseFrames } from "../../infrastructure/agent-runtime/client";
-import { ensureAssistantDefaultPromptSchema } from "../../infrastructure/postgres-migrations/20261105-assistant-default-prompts/schema";
 import { ensureAssistantSchema } from "../../infrastructure/postgres-migrations/20261028-assistant/schema";
 import { ensureDomainComponentsSchema } from "../../infrastructure/postgres-migrations/20261122-domain-components/schema";
 import { ensureProductPanelsSchema } from "../../infrastructure/postgres-migrations/20261118-product-panels/schema";
@@ -110,7 +109,6 @@ beforeAll(async () => {
   await ensureDomainComponentsSchema(state.pool);
   await ensurePanelOperationsSchema(state.pool);
   await ensureAssistantSchema(state.pool);
-  await ensureAssistantDefaultPromptSchema(state.pool);
   contentRoot = await mkdtemp(path.join(os.tmpdir(), "direct-panel-host-"));
   cataloguePath = await writeBundledAppSdkFixture(contentRoot);
   const publicSkillsRoot = path.join(contentRoot, "public-skills");
@@ -126,7 +124,7 @@ beforeAll(async () => {
   );
   overrideContentPaths({ runtimeRoot: contentRoot, skillsRoot: publicSkillsRoot, prompts: [], knowledgeRoot: contentRoot, runtimeResources: [] });
 
-  const { panelOperationsRouter, productPanelsInternalRouter, productPanelsRouter, productProjectionsRouter } = await import("../routes/product-panels");
+  const { panelOperationsRouter, productPanelsRouter, productProjectionsRouter } = await import("../routes/product-panels");
   const { appBuilderRouter } = await import("../routes/app-builder");
   const app = express();
   app.use(express.json());
@@ -334,33 +332,11 @@ beforeAll(async () => {
   app.use("/api/product-projections", productProjectionsRouter);
   app.use("/api", panelOperationsRouter);
   app.use("/api", appBuilderRouter);
-  app.use("/internal/product-panels", productPanelsInternalRouter);
   app.use(errorHandler);
   server = await new Promise<Server>(resolve => {
     const started = app.listen(0, "127.0.0.1", () => resolve(started));
   });
   state.base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-});
-
-it("reports the allowed icons when the domain application registration preflight rejects a choice", async () => {
-  const request = { kind: "icon", domainId: "pilot" };
-  const validate = (body: object) => fetch(state.base + APPLICATION_PANEL_REFERENCES_PATH, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Ontomato-Query-Service-Token": "fixture-service" },
-    body: JSON.stringify(body),
-  });
-  expect((await validate({ ...request, icon: "settings" })).status).toBe(204);
-  for (const icon of ["not-an-icon"]) {
-    const response = await validate({ ...request, icon });
-    expect(response.status).toBe(400);
-    const { error } = await response.json();
-    expect(error.code).toBe("INVALID_REQUEST");
-    expect(error.message).toContain("field 'icon'");
-    expect(error.message).toContain(`icon '${icon}'`);
-    expect(error.message).toContain(`Choose one of ${domainApplicationIconKeys.join(", ")}`);
-  }
-  expect((await validate({ ...request, icon: domainApplicationIconKeys[0] })).status).toBe(204);
-  expect((await validate({ ...request, icon: "settings", uses: [] })).status).toBe(400);
 });
 
 it("refuses a platform panel whose entry names an opening sentence one of its languages lacks", async () => {
@@ -880,27 +856,24 @@ it("preserves a code panel's ID and revision rules and describes its member oper
   expect(descriptor).toMatchObject(declaration);
   expect((await describe("summary.runNow")).status).toBe(422);
 
+  const { validateApplicationPanelReferences } = await import("../../services/product-panels/current");
   const application = {
     domainId: "pilot",
     uses: [{ id: "mixed", panelId: codePanelId, inputs: { selectedTask: { literal: null } } }],
     delivery: { panels: [codePanelId], projections: [summaryId, runId] },
   };
-  const validate = (body: object, token = "fixture-service", tk = "host-reader", user = "reader") => fetch(state.base + APPLICATION_PANEL_REFERENCES_PATH, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Ontomato-Query-Service-Token": token,
-      tk, [APPLICATION_REGISTRANT_HEADER]: user },
-    body: JSON.stringify(body),
+  const validate = (
+    body: Omit<Parameters<typeof validateApplicationPanelReferences>[0], "registrant"> & { domainId: string },
+    tk = "host-reader",
+  ) => validateApplicationPanelReferences({ ...body, registrant: { token: tk } });
+  await expect(validate(application, "host-no-entry")).rejects.toMatchObject({
+    status: 403, code: "OBJECT_FORBIDDEN", details: { panelId: codePanelId },
   });
-  expect((await validate(application, "reader")).status).toBe(403);
-  expect((await validate(application, "fixture-service", "invalid")).status).toBe(401);
-  expect((await validate(application, "fixture-service", "host-no-entry")).status).toBe(403);
-  expect((await validate({ ...application, domainId: "another-domain" })).status).toBe(403);
-  const deniedRoot = await validate(application, "fixture-service", "host-no-entry", "host-no-entry");
-  expect(deniedRoot.status).toBe(403);
-  expect(await deniedRoot.json()).toMatchObject({ error: { code: "OBJECT_FORBIDDEN" }, details: { panelId: codePanelId } });
-  const allowed = await validate(application);
-  expect(allowed.status, await allowed.text()).toBe(204);
-  expect((await validate({ ...application, delivery: { panels: [], projections: [] } })).status).toBe(204);
+  await expect(validate(application, "another-domain-reader")).rejects.toMatchObject({
+    status: 403, code: "OBJECT_FORBIDDEN", details: { panelId: codePanelId },
+  });
+  await expect(validate(application)).resolves.toBeUndefined();
+  await expect(validate({ ...application, delivery: { panels: [], projections: [] } })).resolves.toBeUndefined();
   const framePanelId = "panel-app-frame";
   const frameSaved = await request("PUT", "product-panels/" + framePanelId, {
     name: "Application frame", description: "", visibility: "domain", revision: 0, content: vuePanelContent(),
@@ -910,16 +883,13 @@ it("preserves a code panel's ID and revision rules and describes its member oper
   const framed = { ...application, framePanelId, uses: [{
     ...application.uses[0], inputs: { selectedTask: { frameState: "choice" } },
   }] };
-  expect((await validate(framed)).status).toBe(204);
-  expect((await validate({ ...framed, framePanelId: undefined })).status).toBe(400);
-  const invalidInput = await validate({ ...application, uses: [{
+  await expect(validate(framed)).resolves.toBeUndefined();
+  await expect(validate({ ...framed, framePanelId: undefined })).rejects.toMatchObject({ status: 400 });
+  await expect(validate({ ...application, uses: [{
     ...application.uses[0], inputs: { selectedTask: { literal: "not an object" } },
-  }] });
-  expect(invalidInput.status).toBe(400);
-  expect((await invalidInput.json()).error.message).toContain("selectedTask");
-  const unreachable = await validate({ ...application, delivery: { panels: [], projections: ["unreachable"] } });
-  expect(unreachable.status).toBe(400);
-  expect((await unreachable.json()).error.message).toContain("unreachable");
+  }] })).rejects.toMatchObject({ status: 400, message: expect.stringContaining("selectedTask") });
+  await expect(validate({ ...application, delivery: { panels: [], projections: ["unreachable"] } }))
+    .rejects.toMatchObject({ status: 400, message: expect.stringContaining("unreachable") });
 });
 
 it("uses the authorized frame root for its record, snapshot, member reads, nested content and personal state", async () => {
@@ -1163,6 +1133,7 @@ it("reports cross-domain references to admitted package maintainers and keeps th
 });
 
 it("rejects an unavailable default agent before accepting a proposed application use", async () => {
+  const { validateApplicationPanelReferences } = await import("../../services/product-panels/current");
   const panelId = "default-agent-panel";
   const saved = await request("PUT", "product-panels/" + panelId, {
     name: "Panel with a default", description: "", visibility: "domain", revision: 0,
@@ -1172,67 +1143,82 @@ it("rejects an unavailable default agent before accepting a proposed application
 
   const ref = platformSkillRef("ontoplato-page-operator");
   const governanceId = randomUUID();
-  const assistant = (id: string, kind: string, skills: unknown[]) => state.pool!.query(
-    `INSERT INTO "${state.schema}".assistant_agents (id, domain_id, kind, name, system_prompt, skills)
-     VALUES ($1, 'pilot', $2, $2, '', $3::jsonb)`,
-    [id, kind, JSON.stringify(skills)],
-  );
-  await assistant(governanceId, "knowledge-governance", [ref]);
-  await assistant(randomUUID(), "regular", [ref]);
+  const seedAgent = (id: string, kind: string, skills: unknown[], enabled = true) => fakeStorage.seed({
+    domainId: "pilot",
+    kind: "AGENT",
+    id,
+    ownerId: null,
+    name: kind,
+    status: enabled ? "ACTIVE" : "DISABLED",
+    definition: {
+      kind,
+      name: kind,
+      description: "",
+      icon: null,
+      enabled,
+      systemPrompt: "",
+      engine: "pi",
+      modelSelection: { modelId: null },
+      skills,
+      classNames: [],
+      enabledMcpServiceIds: [],
+      delegationTargets: null,
+      sortOrder: 0,
+      applicationId: "agents",
+      executionUserId: null,
+      modelReferenceMigrated: true,
+    },
+  });
+  seedAgent(governanceId, "knowledge-governance", [ref]);
+  seedAgent(randomUUID(), "regular", [ref]);
   // A page registered to a preset hands that preset the skill; only a user-built agent has to select it first.
   const builderId = randomUUID();
-  await assistant(builderId, builderId, []);
+  seedAgent(builderId, builderId, []);
 
   const proposed = (
     defaultAgent?: { kind: "preset"; agentKind: string } | { kind: "id"; id: string }, useId = "manage", locale?: string,
   ) =>
-    fetch(state.base + APPLICATION_PANEL_REFERENCES_PATH, {
-      method: "POST", headers: {
-        "Content-Type": "application/json", "X-Ontomato-Query-Service-Token": "fixture-service",
-        tk: "host-reader", [APPLICATION_REGISTRANT_HEADER]: "reader",
-        ...(locale && { "Accept-Language": locale }),
-      },
-      body: JSON.stringify({
-        domainId: "pilot", uses: [{ id: useId, panelId, defaultAgent }], delivery: { panels: [], projections: [] },
-      }),
-    });
+    validateApplicationPanelReferences({
+      domainId: "pilot",
+      uses: [{ id: useId, panelId, defaultAgent }],
+      delivery: { panels: [], projections: [] },
+      registrant: { token: "host-reader", ...(locale && { locale }) },
+    }, locale);
   const governance = { kind: "preset", agentKind: "knowledge-governance" } as const;
-  expect((await proposed(governance)).status).toBe(204);
+  await expect(proposed(governance)).resolves.toBeUndefined();
 
   const userAgent = { kind: "id", id: builderId } as const;
-  const missingSkill = await proposed(userAgent);
-  expect(missingSkill.status).toBe(409);
-  const missingSkillBody = await missingSkill.json();
-  expect(missingSkillBody.error).toEqual({
+  await expect(proposed(userAgent)).rejects.toMatchObject({
+    status: 409,
     code: "PAGE_DEFAULT_AGENT_UNAVAILABLE",
     message: "This default agent has not selected this panel's skill.",
+    details: { useId: "manage" },
   });
-  expect(missingSkillBody.details).toEqual({ useId: "manage" });
 
-  await state.pool!.query(`UPDATE "${state.schema}".assistant_agents SET skills=$2::jsonb WHERE id=$1`,
-    [builderId, JSON.stringify([ref])]);
-  expect((await proposed(userAgent)).status).toBe(204);
-  expect((await proposed({ kind: "preset", agentKind: "regular" })).status).toBe(204);
-  expect((await proposed()).status).toBe(204);
+  fakeStorage.updateRaw("pilot", "AGENT", builderId, current => ({
+    definition: { ...current.definition!, skills: [ref] },
+  }));
+  await expect(proposed(userAgent)).resolves.toBeUndefined();
+  await expect(proposed({ kind: "preset", agentKind: "regular" })).resolves.toBeUndefined();
+  await expect(proposed()).resolves.toBeUndefined();
 
-  await state.pool!.query(`UPDATE "${state.schema}".assistant_agents SET enabled=false WHERE id=$1`, [governanceId]);
-  const disabled = await proposed({ kind: "id", id: governanceId }, "review-entry", "zh-CN, en;q=0.8");
-  expect(disabled.status).toBe(409);
-  const disabledBody = await disabled.json();
-  expect(disabledBody.error).toEqual({
+  fakeStorage.updateRaw("pilot", "AGENT", governanceId, current => ({
+    status: "DISABLED",
+    definition: { ...current.definition!, enabled: false },
+  }));
+  await expect(proposed({ kind: "id", id: governanceId }, "review-entry", "zh-CN")).rejects.toMatchObject({
+    status: 409,
     code: "PAGE_DEFAULT_AGENT_UNAVAILABLE",
     message: "这个默认智能体已停用。",
+    details: { useId: "review-entry" },
   });
-  expect(disabledBody.details).toEqual({ useId: "review-entry" });
 
-  const missing = await proposed({ kind: "preset", agentKind: "missing-preset" }, "new-entry", "zh-CN");
-  expect(missing.status).toBe(409);
-  const missingBody = await missing.json();
-  expect(missingBody.error).toEqual({
+  await expect(proposed({ kind: "preset", agentKind: "missing-preset" }, "new-entry", "zh-CN")).rejects.toMatchObject({
+    status: 409,
     code: "PAGE_DEFAULT_AGENT_UNAVAILABLE",
     message: "这个默认智能体在本域不存在。",
+    details: { useId: "new-entry" },
   });
-  expect(missingBody.details).toEqual({ useId: "new-entry" });
 });
 
 it("stores domain components as source and protects every projection using their declarations", async () => {

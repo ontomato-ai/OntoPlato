@@ -295,6 +295,7 @@ export function panelRegistrationClient({ workbenchUrl, ontologyUrl = `${workben
       await apply("application", applications, async ({ id, mode, input }) => {
         const application = `/platform/applications/${encodeURIComponent(id)}`;
         const path = `${application}/panel-uses`;
+        const writePath = `/api${path}`;
         if (mode === "create") {
           // Reject an occupied ID before sending its creation body.
           const existing = await send(ontologyUrl, "GET", path);
@@ -302,7 +303,7 @@ export function panelRegistrationClient({ workbenchUrl, ontologyUrl = `${workben
             await readAnswer(existing, "GET", path);
             throw new Error("Application already exists");
           }
-          await call(ontologyUrl, "PUT", path, input);
+          await call(workbenchUrl, "PUT", writePath, input);
           return;
         }
 
@@ -315,7 +316,7 @@ export function panelRegistrationClient({ workbenchUrl, ontologyUrl = `${workben
           const requested = checks.applicationIdentityUpdateSchema.parse({ ...current, ...declaration });
           if (!isDeepStrictEqual(current, requested)) identity = requested;
         }
-        await call(ontologyUrl, "PUT", path, entries);
+        await call(workbenchUrl, "PUT", writePath, entries);
         if (identity) await call(ontologyUrl, "PUT", `${application}/identity`, identity);
       });
     },

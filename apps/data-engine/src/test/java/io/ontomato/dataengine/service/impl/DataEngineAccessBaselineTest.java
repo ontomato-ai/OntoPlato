@@ -97,7 +97,7 @@ class DataEngineAccessBaselineTest {
     private static final Set<String> SERVICE_CONTROLLERS = Set.of(
             "EntryDependencyController",
             "KnowledgeSubmissionController", "MetricSettlementController", "ProductSourceFunctionController",
-            "PublishedAgentPresetsController", "WorkbenchPanelReadsController");
+            "WorkbenchPanelReadsController");
     private static final Map<String, Set<String>> SERVICE_METHODS = Map.of(
             "AgentExecutionController", Set.of("validate", "prepare", "resolve"),
             "ApplicationController", Set.of("panelUsesByPanel", "declare"),
@@ -330,7 +330,8 @@ class DataEngineAccessBaselineTest {
         }
         if ("ObjectAuthorizationController".equals(controller) || "WorkbenchManagementController".equals(controller)
                 || ("ApplicationController".equals(controller)
-                    && Set.of("registeredEntry", "prepareSourcePublication", "publishValidatedSource", "candidateEntryResolution").contains(method))
+                    && Set.of("registeredEntry", "prepareSourcePublication", "publishValidatedSource", "candidateEntryResolution",
+                        "preparePanelOperation", "commitPanelOperation").contains(method))
                 || ("AuthorizationPolicyGovernanceController".equals(controller)
                     && SERVICE_METHODS.get(controller).contains(method))) {
             return "service-token-and-user";

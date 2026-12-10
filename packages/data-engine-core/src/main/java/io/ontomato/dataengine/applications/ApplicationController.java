@@ -254,10 +254,18 @@ public class ApplicationController {
         return R.of(catalog.catalogueForm(body, current(), locale));
     }
 
-    @PostMapping(ApplicationPanelOperations.WRITE)
-    public ResponseEntity<JSONObject> catalogueOperation(@PathVariable String operation,
-            @RequestBody ApplicationPanelOperations.Call call, Locale locale) {
-        return ApplicationPanelOperations.execute(catalog, current(), locale, operation, call);
+    @PostMapping(ApplicationPanelOperations.INTERNAL_WRITE + "/prepare")
+    public JSONObject preparePanelOperation(@PathVariable String operation, @RequestBody ApplicationPanelOperations.Call call,
+            HttpServletRequest request, Locale locale) {
+        authentication.authenticate(request);
+        return ApplicationPanelOperations.prepare(catalog, current(), locale, operation, call);
+    }
+
+    @PostMapping(ApplicationPanelOperations.INTERNAL_WRITE + "/commit")
+    public JSONObject commitPanelOperation(@PathVariable String operation, @RequestBody ApplicationPanelOperations.Commit body,
+            HttpServletRequest request, Locale locale) {
+        authentication.authenticate(request);
+        return ApplicationPanelOperations.commit(catalog, current(), locale, operation, body);
     }
 
     @PostMapping(ApplicationPanelOperations.LABEL)
@@ -300,13 +308,7 @@ public class ApplicationController {
         return R.of(catalog.managePanelUses(id, current()));
     }
 
-    @PutMapping("/platform/applications/{id}/panel-uses")
-    public R<JSONObject> putPanelUses(@PathVariable String id, @RequestBody PanelRegistration body,
-            @RequestParam(defaultValue = "false") boolean create, Locale locale) {
-        return R.of(catalog.putPanelUses(id, body, current(), create, locale));
-    }
-
-    public record SourcePublication(PanelRegistration registration, PanelResources.ValidatedReferences validation) {}
+    public record SourcePublication(PanelRegistration registration, ApplicationPanelReferences.ValidatedReferences validation) {}
 
     @PostMapping("/internal/platform/applications/{id}/source-publication")
     public R<JSONObject> prepareSourcePublication(@PathVariable String id, @RequestBody PanelRegistration body,

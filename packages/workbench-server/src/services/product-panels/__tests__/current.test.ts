@@ -50,9 +50,27 @@ vi.mock("../../../utils/backend-client", async original => {
       if (endpoint === "product-storage-get") {
         mocks.storageGet(body);
         const domainId = String(body.domainId);
-        const kind = body.kind as "PANEL" | "PROJECTION";
-        const prefix = kind === "PANEL" ? "panel" : "projection";
+        const kind = body.kind as "PANEL" | "PROJECTION" | "AGENT";
         const ids = (body.ids as string[]) ?? [];
+        if (kind === "AGENT") {
+          const items = ids
+            .filter(id => agentDomains.get(id) === domainId)
+            .map(id => ({
+              domainId,
+              kind: "AGENT" as const,
+              id,
+              ownerId: "author",
+              name: id,
+              status: "ACTIVE" as const,
+              revision: 1,
+              storageVersion: "1",
+              definition: { kind: "regular", name: id },
+              createdAt: new Date(0).toISOString(),
+              updatedAt: new Date(0).toISOString(),
+            }));
+          return { text: JSON.stringify({ items, unchangedIds: [] }) };
+        }
+        const prefix = kind === "PANEL" ? "panel" : "projection";
         const known = (body.knownRevisions as Record<string, { revision: number; storageVersion: string }> | undefined) ?? {};
         const items: ReturnType<typeof toStorageRecord>[] = [];
         const unchangedIds: string[] = [];
@@ -250,10 +268,6 @@ beforeEach(() => {
     if (sql.includes("FROM application_assets")) {
       const [domainId, appId] = args as [string, string];
       return { rows: applicationAssetRows.get(`${domainId}:${appId}`) ?? [] };
-    }
-    if (sql.includes("FROM assistant_agents WHERE id=$1 AND domain_id=$2")) {
-      const [id, domainId] = args as [string, string];
-      return { rows: agentDomains.get(id) === domainId ? [{ id }] : [] };
     }
     if (sql.startsWith("SELECT panel_id,dependencies")) {
       const [reference] = JSON.parse(String(args[1])) as Pick<EntryDependency, "objectType" | "objectKey">[];
