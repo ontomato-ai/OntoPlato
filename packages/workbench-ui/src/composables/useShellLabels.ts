@@ -11,6 +11,7 @@ export function attachmentLabels(t: ReturnType<typeof useI18n>["t"]): Attachment
     addImages: t("assistant.attachImages"),
     unavailable: t("assistant.attachUnavailable"),
     imageAsFile: t("assistant.attachImageAsFile"),
+    pastedImageName: (time) => t("assistant.attachPastedImageName", { time }),
     remove: t("assistant.attachRemove"),
     uploading: t("assistant.attachUploading"),
     failed: t("assistant.attachFailed"),

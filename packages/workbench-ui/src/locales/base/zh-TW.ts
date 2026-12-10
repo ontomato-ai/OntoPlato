@@ -557,6 +557,7 @@ export default {
     "attachImages": "新增圖片",
     "attachUnavailable": "目前的智慧體用不上檔案和圖片：它沒有對話工作區，模型也看不了圖片",
     "attachImageAsFile": "目前的模型看不了圖片，已作為檔案交給智慧體",
+    "attachPastedImageName": "貼上圖片-{time}",
     "attachRemove": "移除",
     "attachUploading": "正在上傳",
     "attachFailed": "上傳失敗",
