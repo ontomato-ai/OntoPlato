@@ -115,7 +115,7 @@ beforeAll(async () => {
     res.sendStatus(204);
   });
   app.get("/java/platform/applications/panel-uses/by-panel", (_req, res) => {
-    res.json({ success: true, data: [] });
+    res.json({ success: true, data: { entries: [], frames: [] } });
   });
   app.post("/java/ontology/query/metrics/describe", (req, res) => {
     metricCallers.push(req.header("tk")!);

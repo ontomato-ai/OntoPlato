@@ -48,6 +48,7 @@ import io.ontomato.dataengine.service.sys.panel.GovernanceFormContractOutput;
 import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
 import io.ontomato.dataengine.service.sys.panel.GovernancePanelRefusal;
 import io.ontomato.dataengine.service.sys.panel.OrganizationGovernancePanelSvc;
+import io.ontomato.dataengine.service.sys.panel.PermissionAttributeGovernancePanelSvc;
 import io.ontomato.dataengine.service.sys.panel.PermissionPolicyGovernancePanelSvc;
 import io.ontomato.dataengine.service.sys.panel.RoleGovernancePanelSvc;
 import io.ontomato.dataengine.service.sys.panel.UserGovernancePanelSvc;
@@ -71,7 +72,8 @@ class GovernancePanelReadsTest {
     private final PermissionPolicyGovernancePanelSvc policies = mock(PermissionPolicyGovernancePanelSvc.class);
     private final AuthorizationService authorization = mock(AuthorizationService.class);
     private final PolicyEntryRoots entryRoots = mock(PolicyEntryRoots.class);
-    private final GovernancePanelReads reads = new GovernancePanelReads(authorization, roles, organization, policies, entryRoots);
+    private final PermissionAttributeGovernancePanelSvc attributes = mock(PermissionAttributeGovernancePanelSvc.class);
+    private final GovernancePanelReads reads = new GovernancePanelReads(authorization, roles, organization, policies, entryRoots, attributes);
     private final SubjectContext subject = new SubjectContext(new VerifiedIdentity(DOMAIN, "viewer",
             CredentialLimit.UNRESTRICTED), null, Map.of(), Set.of(), Set.of());
 
@@ -680,6 +682,37 @@ class GovernancePanelReadsTest {
     }
 
     @Test
+    void definingDerivedAttributesNeedsTheManagementOperationAndTheOwnersDefinerRule() {
+        var define = new Management(UserController.Operations.ATTRIBUTES_DEFINE);
+        var denied = new Decision(false, "MANAGEMENT_FORBIDDEN", "denied");
+        when(authorization.decide(subject, define)).thenReturn(denied);
+        assertSame(denied, reads.permissionAttributeDefineAccess().handler().read(subject, Map.of()));
+        verifyNoInteractions(attributes);
+
+        var allowed = new Decision(true, null, null);
+        when(authorization.decide(subject, define)).thenReturn(allowed);
+        when(attributes.defineRefusal(eq(DOMAIN), eq("viewer"), any())).thenReturn("Only administrators");
+        assertEquals(new Decision(false, "PERMISSION_ATTRIBUTE_DEFINER_REQUIRED", "Only administrators"),
+                reads.permissionAttributeDefineAccess().handler().read(subject, Map.of()));
+
+        when(attributes.defineRefusal(eq(DOMAIN), eq("viewer"), any())).thenReturn(null);
+        assertSame(allowed, reads.permissionAttributeDefineAccess().handler().read(subject, Map.of()));
+    }
+
+    @Test
+    void derivedAttributeReadsNeedTheAttributeReadOperation() {
+        when(authorization.decide(subject, new Management(UserController.Operations.ATTRIBUTES_READ)))
+                .thenReturn(new Decision(false, "MANAGEMENT_FORBIDDEN", "denied"));
+        for (var read : List.of(reads.permissionAttributePanelQuery(), reads.permissionAttributePanelRecord(),
+                reads.permissionAttributePanelForm(), reads.permissionAttributePanelCreateForm())) {
+            var refused = assertThrows(ResponseStatusException.class,
+                    () -> read.handler().read(subject, Map.of("primaryKey", "empNo")));
+            assertEquals(403, refused.getStatusCode().value());
+        }
+        verifyNoInteractions(attributes);
+    }
+
+    @Test
     void roleAssignmentsRefuseWithoutCallingTheOwnerWhenRolesReadIsDenied() {
         when(authorization.decide(subject, new Management(RoleController.Operations.READ)))
                 .thenReturn(new Decision(false, "MANAGEMENT_FORBIDDEN", "denied"));
@@ -892,6 +925,7 @@ class GovernancePanelReadsTest {
         context.registerBean(PermissionPolicyGovernancePanelSvc.class, () -> policies);
         context.registerBean(AuthorizationService.class, () -> authorization);
         context.registerBean(PolicyEntryRoots.class, () -> entryRoots);
+        context.registerBean(PermissionAttributeGovernancePanelSvc.class, () -> attributes);
         context.register(GovernancePanelReads.class);
         context.refresh();
     }
@@ -903,7 +937,7 @@ class GovernancePanelReadsTest {
     private Object publicPayload(String path, String body) throws Exception {
         var actor = mock(User.class);
         when(actor.getDomainId()).thenReturn(DOMAIN);
-        var mvc = MockMvcBuilders.standaloneSetup(new GovernancePanelController(null, roles, policies, organization, null))
+        var mvc = MockMvcBuilders.standaloneSetup(new GovernancePanelController(null, roles, policies, organization, null, null))
                 .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
         try (var identity = mockStatic(SystemUtils.class)) {
             identity.when(SystemUtils::getCurUser).thenReturn(actor);

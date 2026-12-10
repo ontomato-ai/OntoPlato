@@ -4,33 +4,6 @@ import { describe, expect, it } from "vitest";
 
 const LOCALES = ["en", "zh-CN", "zh-TW", "ar", "de", "fr", "it", "ja"];
 
-// Builtin panels still missing translations; the list goes away once all of them are complete.
-const PENDING = new Set([
-  "ontology-manager/action-detail",
-  "ontology-manager/actions",
-  "ontology-manager/application-detail",
-  "ontology-manager/applications",
-  "ontology-manager/business-knowledge",
-  "ontology-manager/capability-map",
-  "ontology-manager/functions",
-  "ontology-manager/metric-views",
-  "ontology-manager/ontology-attributes",
-  "ontology-manager/ontology-graph",
-  "ontology-manager/ontology-objects",
-  "ontology-manager/ontology-relation-detail",
-  "ontology-manager/ontology-relations",
-  "ontology-manager/ontology-visual-modeling",
-  "ontology-manager/panel-detail",
-  "ontology-manager/projection-detail",
-  "ontology-manager/projections",
-  "ontology-manager/sdk-components",
-  "ontology-manager/workflows",
-  "platform-admin/feedback",
-  "platform-admin/model-connections",
-  "platform-admin/model-usage",
-  "platform-schedules/schedules",
-]);
-
 const packagesRoot = path.resolve(__dirname, "../../../../..");
 const panels = ["ontology-manager", "platform-admin", "platform-schedules", "platform-shell", "workbench-ui"].flatMap((pkg) => {
   const root = path.join(packagesRoot, pkg, "resources/builtin-panels");
@@ -47,7 +20,7 @@ const panels = ["ontology-manager", "platform-admin", "platform-schedules", "pla
 const placeholders = (message: string) => (message.match(/\{\w+\}/g) ?? []).sort();
 
 describe("builtin panel locales", () => {
-  it.each(panels.filter((panel) => panel.messages && !PENDING.has(panel.id)))(
+  it.each(panels.filter((panel) => panel.messages))(
     "$id has every locale with the English keys and placeholders",
     ({ messages }) => {
       expect(Object.keys(messages!).sort()).toEqual([...LOCALES].sort());

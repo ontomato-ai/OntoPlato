@@ -82,19 +82,19 @@
         "saved": "函数已保存"
       },
       "zh-TW": {
-        "panel.name": "函數",
-        "panel.description": "維護讀函數與寫函數的多檔案程式碼包、參數定義與欄標籤",
-        "newFunction": "新建函數",
+        "panel.name": "函式",
+        "panel.description": "維護讀函式與寫函式的多檔案程式碼包、參數定義與欄標籤",
+        "newFunction": "新建函式",
         "itemCount": "{count} 項",
-        "search.placeholder": "依名稱或說明搜尋函數",
+        "search.placeholder": "依名稱或說明搜尋函式",
         "col.name": "名稱",
         "col.operation": "操作類型",
         "col.emptyDescription": "未填寫說明",
         "col.emptyDash": "-",
-        "choose": "從目錄中選擇一個函數檢視或修改，也可以新建一個。",
-        "empty": "暫無函數",
-        "noMatch": "找不到符合的函數",
-        "saved": "函數已儲存"
+        "choose": "從目錄中選擇一個函式檢視或修改，也可以新建一個。",
+        "empty": "暫無函式",
+        "noMatch": "找不到符合的函式",
+        "saved": "函式已儲存"
       },
       "ja": {
         "panel.name": "関数",

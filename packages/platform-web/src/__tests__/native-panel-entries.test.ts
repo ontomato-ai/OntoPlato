@@ -244,7 +244,7 @@ async function conversationFixture(wholeWorkbench = false) {
   const sent = installPlatform(async request => {
     if (request.path === "/api/workbench-appearance") return Response.json({ brand: { name: "Agents" } });
     if (request.path === "/api/assistant/agents") return Response.json({ agents: [
-      { id: agent.primaryKey, name: "Assistant", description: "", icon: null, enabled: true, applicationId: "agents", kind: "regular" },
+      { id: agent.primaryKey, name: "Assistant", description: "", icon: null, enabled: true, applicationId: "agents", kind: "regular", attachments: { files: true, images: true } },
     ] });
     if (request.path === "/api/assistant/sessions") return Response.json({ sessions: [], nextCursor: null });
     if (request.path === "/api/assistant/sessions/status") return Response.json({ sessions: [] });
@@ -255,7 +255,7 @@ async function conversationFixture(wholeWorkbench = false) {
       const body = request.body as { dataName?: string; operations?: boolean };
       const ready = (value: unknown) => Response.json({ status: "ready", value });
       if (body.operations) return ready(descriptors);
-      if (body.dataName === "candidates" || body.dataName === "rows") return ready([{ ...agent, label: "Assistant", fields: {}, outputs: { kind: "regular", applicationId: "agents" } }]);
+      if (body.dataName === "candidates" || body.dataName === "rows") return ready([{ ...agent, label: "Assistant", fields: {}, outputs: { kind: "regular", applicationId: "agents", attachmentFiles: true, attachmentImages: true } }]);
       if (body.dataName === "taskSnapshot") return ready(tasks());
       const runs = acceptedInputs.map(({ runId }) => ({ id: runId, status: "stopped", stopReason: "stop",
         createdAt: date, finishedAt: date, errorMessage: null, answerMessageId: null, process: [] }));

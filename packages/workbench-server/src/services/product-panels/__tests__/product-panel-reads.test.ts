@@ -146,6 +146,7 @@ beforeEach(() => {
     applicationEntries: [
       { applicationId: "app-orders", applicationName: "Orders App", entryId: "entry-1", path: "/applications/app-orders/list" },
     ],
+    applicationFrames: [{ applicationId: "app-framed", applicationName: "Framed App" }],
     panels: [{ id: "panel-home", name: "Operations Home" }],
     classNames: ["Order"],
     hiddenCount: 2,
@@ -350,6 +351,17 @@ describe("createProductPanelReadAdapter", () => {
           path: "/applications/app-orders/list",
           canOpenPath: true,
           target: { kind: "reference", className: APPLICATION, primaryKey: "app-orders", label: "Orders App" },
+        }),
+      }),
+      expect.objectContaining({
+        primaryKey: "app-framed",
+        className: APPLICATION,
+        label: "Framed App",
+        fields: expect.objectContaining({
+          kindLabel: "Application frame",
+          usageKind: "frame",
+          canOpenPath: false,
+          target: { kind: "reference", className: APPLICATION, primaryKey: "app-framed", label: "Framed App" },
         }),
       }),
       expect.objectContaining({

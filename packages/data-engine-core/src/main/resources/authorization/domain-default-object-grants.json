@@ -87,8 +87,10 @@
       "keys": [
         "permissions/permissions-members",
         "permissions/permissions-member-detail",
+        "permissions/permissions-user-attributes",
         "ontology/ontology-members",
-        "ontology/ontology-member-detail"
+        "ontology/ontology-member-detail",
+        "ontology/ontology-user-attributes"
       ]
     },
     "role-management": {

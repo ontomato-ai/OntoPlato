@@ -5,6 +5,7 @@ import { createServer, type Server, type ServerResponse } from "node:http";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import { runtimeSessionRunFrameSchema } from "@ontomato/contracts/agent-runtime-events";
 import { agentHostSessionRunFrameSchema } from "@ontomato/contracts/agent-host";
+import { USER_ATTACHMENT_MAX_BYTES } from "@ontomato/contracts/user-attachments";
 import { presentationFrameSchema, type PresentationResult } from "@ontomato/contracts/agent-presentation";
 import type {
   AgentHostService,
@@ -68,6 +69,14 @@ function fakeService() {
         own(caller), { session: { ...view, id }, messages: [], latestRun: null }
       ),
       rename: async (_id: string, title: string, caller: AgentHostOwner) => { own(caller); view.title = title; },
+      upload: async (_id: string, name: string, bytes: Buffer, caller: AgentHostOwner) => {
+        own(caller);
+        uploads.push({ name, bytes });
+        return { path: `inputs/${name}`, name, size: bytes.length, mediaType: "text/csv" };
+      },
+      input: async (_id: string, path: string, caller: AgentHostOwner) => (
+        own(caller), { bytes: Buffer.from(`<p>${path}</p>`), mediaType: path.endsWith(".html") ? "text/html" : "text/csv" }
+      ),
       create: async (id: string, caller: AgentHostOwner) => {
         own(caller);
         const replayed = created.has(id);
@@ -78,6 +87,7 @@ function fakeService() {
   };
 }
 
+const uploads: { name: string; bytes: Buffer }[] = [];
 let server: Server, base: string, url: string, fake: ReturnType<typeof fakeService>;
 let runtimeServer: Server;
 let runtimeHeaderCalls: Array<Record<string, string | string[] | undefined>> = [];
@@ -265,6 +275,51 @@ it("refuses a run's callback messaging an existing conversation as its user", as
   });
   expect(response.status).toBe(403);
   expect(await response.json()).toMatchObject({ error: { code: "FORBIDDEN", message: "A run starts agents through its own agent channel" } });
+});
+
+it("uploads raw file bytes only into the caller's own conversation and only for its user", async () => {
+  uploads.length = 0;
+  const upload = (headers: Record<string, string>) => fetch(url + `/sessions/${sessionId}/inputs`, {
+    method: "POST", headers: { "Content-Type": "application/octet-stream", "X-File-Name": encodeURIComponent("销售 表.csv"), ...headers }, body: "a,b\n1,2",
+  });
+  const accepted = await upload({ "fixture-auth": owner.userId });
+  expect(accepted.status).toBe(201);
+  expect(await accepted.json()).toEqual({ path: "inputs/销售 表.csv", name: "销售 表.csv", size: 7, mediaType: "text/csv" });
+  expect(uploads).toEqual([{ name: "销售 表.csv", bytes: Buffer.from("a,b\n1,2") }]);
+
+  expect((await upload({})).status).toBe(403);
+  expect((await upload({ "fixture-auth": "bob" })).status).toBe(404);
+  expect((await upload({ "fixture-auth": owner.userId, "X-Ontomato-Agent-Execution": runId })).status).toBe(403);
+  expect((await upload({ "fixture-auth": owner.userId, "X-File-Name": "" })).status).toBe(400);
+  expect(uploads).toHaveLength(1);
+});
+
+it("refuses a file over the attachment limit on the server", async () => {
+  uploads.length = 0;
+  const response = await fetch(url + `/sessions/${sessionId}/inputs`, {
+    method: "POST",
+    headers: { "fixture-auth": owner.userId, "Content-Type": "application/octet-stream", "X-File-Name": "big.bin" },
+    body: new Uint8Array(USER_ATTACHMENT_MAX_BYTES + 1),
+  });
+  expect(response.status).toBe(413);
+  expect(await response.json()).toMatchObject({ error: { code: "USER_ATTACHMENT_TOO_LARGE" } });
+  expect(uploads).toEqual([]);
+});
+
+it("serves an attached file only to the conversation's reader, never rendering html inline", async () => {
+  const read = (path: string, user = owner.userId) =>
+    fetch(url + `/sessions/${sessionId}/inputs/content?${new URLSearchParams({ path })}`, { headers: { "fixture-auth": user } });
+  const csv = await read("inputs/a.csv");
+  expect(csv.status).toBe(200);
+  expect(csv.headers.get("content-type")).toContain("text/csv");
+  expect(csv.headers.get("x-content-type-options")).toBe("nosniff");
+  expect(csv.headers.get("cache-control")).toBe("private, no-cache");
+  expect(csv.headers.get("content-disposition")).toBeNull();
+  expect(await csv.text()).toBe("<p>inputs/a.csv</p>");
+  expect((await read("inputs/page.html")).headers.get("content-disposition")).toContain("attachment");
+  expect((await read("inputs/a.csv", "bob")).status).toBe(404);
+  expect((await read("outputs/a.csv")).status).toBe(400);
+  expect((await read("inputs/../secret")).status).toBe(400);
 });
 
 it("renames only the caller's conversation and rejects blank or oversized titles", async () => {

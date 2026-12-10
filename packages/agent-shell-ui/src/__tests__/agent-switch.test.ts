@@ -22,8 +22,8 @@ afterEach(() => {
 
 async function render() {
   const agents = [
-    { id: assistant, name: "Assistant", description: "", icon: null, enabled: true, applicationId: "agents" },
-    { id: analyst, name: "Analyst", description: "", icon: null, enabled: true, applicationId: "agents" },
+    { id: assistant, name: "Assistant", description: "", icon: null, enabled: true, applicationId: "agents", attachments: { files: true, images: true } },
+    { id: analyst, name: "Analyst", description: "", icon: null, enabled: true, applicationId: "agents", attachments: { files: true, images: true } },
   ];
   const request = vi.fn(async (path: string) => {
     if (path === "/agents") return Response.json({ agents });

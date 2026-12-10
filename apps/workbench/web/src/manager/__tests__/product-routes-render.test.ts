@@ -77,7 +77,7 @@ function resetPage() {
  * Node 接口按自己的结构回答，并用契约校验，替身就不会和契约脱节：智能体平台有可用的智能体（含运维诊断），
  * 没有会话，另有工作台外观；应用构建有它的智能体，还没有工作区。
  */
-const AGENT = { id: "6a1f3c52-2d0e-4c1b-9a57-0f0e7c2a9b11", name: "analysis", kind: "regular", description: "", icon: null, enabled: true, applicationId: "agents" };
+const AGENT = { id: "6a1f3c52-2d0e-4c1b-9a57-0f0e7c2a9b11", name: "analysis", kind: "regular", description: "", icon: null, enabled: true, applicationId: "agents", attachments: { files: true, images: true } };
 const OPS_DIAGNOSIS_AGENT = {
   id: "64348621-8f48-4734-b498-a265598c19f0",
   name: "ops-diagnosis",
@@ -86,6 +86,7 @@ const OPS_DIAGNOSIS_AGENT = {
   enabled: true,
   kind: OPS_DIAGNOSIS_KIND,
   applicationId: "operations",
+  attachments: { files: true, images: true },
 };
 const NODE_ANSWERS: Readonly<Record<string, unknown>> = {
   "GET /assistant/agents": agentHostAgentListSchema.parse({ agents: [AGENT, OPS_DIAGNOSIS_AGENT] }),
@@ -106,7 +107,7 @@ function stubFetch() {
   const conversation = registeredContent("agents-conversation");
   const picker = registeredContent("agents-picker");
   const candidate = { className: AGENT_DEFINITION, primaryKey: AGENT.id, label: AGENT.name, fields: {},
-    outputs: { applicationId: AGENT.applicationId, kind: AGENT.kind } };
+    outputs: { applicationId: AGENT.applicationId, kind: AGENT.kind, attachmentFiles: true, attachmentImages: true } };
   vi.stubGlobal("fetch", vi.fn(async (input: FetchInput, init?: FetchInit) => {
     const request = input instanceof Request ? input : null;
     const url = new URL(request ? request.url : String(input), window.location.origin);
@@ -474,6 +475,7 @@ describe("内置应用的面板入口", () => {
     );
     expect(menuIcons).toEqual({
       "/permissions/members": "users",
+      "/permissions/user-attributes": "tags",
       "/permissions/roles": "user-cog",
       "/permissions/policies": "shield-check",
       "/permissions/organization": "building-2",
@@ -484,6 +486,8 @@ describe("内置应用的面板入口", () => {
     expect(servedRoutes.has("/permissions/members/detail")).toBe(false);
     expect(productPanelEntryPaths.has("/permissions/organization")).toBe(true);
     expect(servedRoutes.has("/permissions/organization")).toBe(false);
+    expect(productPanelEntryPaths.has("/permissions/user-attributes")).toBe(true);
+    expect(servedRoutes.has("/permissions/user-attributes")).toBe(false);
     expect(productPanelEntryPaths.has("/permissions/roles")).toBe(true);
     expect(servedRoutes.has("/permissions/roles")).toBe(false);
     expect(productPanelEntryPaths.has("/permissions/roles/detail")).toBe(true);
@@ -504,6 +508,7 @@ describe("内置应用的面板入口", () => {
     );
     expect(ontologyGovernanceIcons).toEqual({
       "/ontology/members": "users",
+      "/ontology/user-attributes": "tags",
       "/ontology/roles": "user-cog",
       "/ontology/policies": "shield-check",
       "/ontology/organization": "building-2",
@@ -511,6 +516,7 @@ describe("内置应用的面板入口", () => {
     for (const path of [
       "/ontology/members",
       "/ontology/members/detail",
+      "/ontology/user-attributes",
       "/ontology/roles",
       "/ontology/roles/detail",
       "/ontology/policies",

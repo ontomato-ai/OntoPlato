@@ -239,7 +239,9 @@ export const agentDefinitionDataReadRegistrations: RegisteredDataReadRegistratio
         const { agents } = await listAssistantAgentsInRange(owner, credentials, range, entryApplication);
         return agents.map(agent => {
           const row = conversationAgentRow(agent);
-          return agent.kind ? { ...row, outputs: { ...row.outputs, kind: agent.kind } } : row;
+          // Panel outputs hold scalars only, so the composer reads the attachment support as two flags.
+          const outputs = { ...row.outputs, attachmentFiles: agent.attachments.files, attachmentImages: agent.attachments.images };
+          return { ...row, outputs: agent.kind ? { ...outputs, kind: agent.kind } : outputs };
         });
       });
     },

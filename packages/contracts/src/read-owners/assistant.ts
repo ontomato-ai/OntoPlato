@@ -53,6 +53,8 @@ export const agentDefinitionTypes: Readonly<Record<string, OwnerObjectDeclaratio
         outputs: {
           applicationId: { kind: "scalar", type: "string" },
           kind: { kind: "scalar", type: "string" },
+          attachmentFiles: { kind: "scalar", type: "boolean" },
+          attachmentImages: { kind: "scalar", type: "boolean" },
         },
       },
       record: {

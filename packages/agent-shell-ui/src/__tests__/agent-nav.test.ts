@@ -141,7 +141,7 @@ describe("reading the agents for a page", () => {
   it("is failed when the page's candidates cannot be read, and ready once a read returns them", async () => {
     const listPageAgents = vi.fn()
       .mockRejectedValueOnce(new Error("Forbidden"))
-      .mockResolvedValueOnce({ agents: [{ id: served, name: served, description: "", icon: null, enabled: true }], defaultAgentId: served });
+      .mockResolvedValueOnce({ agents: [{ id: served, name: served, description: "", icon: null, enabled: true, applicationId: "agents", attachments: { files: true, images: true } }], defaultAgentId: served });
     const client = { ...port([]), listPageAgents } as unknown as AgentHostClient;
     const state = useAgentNav({ client: () => client, agentId: () => null, setAgentId: () => {}, sessionId: () => null, setSessionId: () => {} });
 

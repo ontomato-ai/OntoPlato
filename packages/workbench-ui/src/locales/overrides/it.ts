@@ -479,6 +479,7 @@ export default {
       "user": "Utente",
       "role": "Ruolo",
       "permissionPolicy": "Politica di autorizzazione",
+      "permissionAttribute": "Attributo utente",
       "orgUnit": "Unità organizzativa",
       "orgMembership": "Appartenenza organizzativa",
       "orgPosition": "Posizione organizzativa",

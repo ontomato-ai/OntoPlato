@@ -2,7 +2,7 @@ import { z } from "zod";
 import { agentRunIntentSchema } from "@ontomato/contracts/agent-channel";
 import { runtimeMessageSchema } from "@ontomato/contracts/agent-runtime-messages";
 import { runtimeSessionHistorySchema, type SessionHistoryQuery } from "@ontomato/contracts/session-history";
-import { chatModelSelectionCheckResponseSchema, type ChatModelSelectionInput } from "@ontomato/contracts/model-settings";
+import { chatModelSelectionCheckResponseSchema, modelOptionsSchema, type ChatModelSelectionInput } from "@ontomato/contracts/model-settings";
 import { correlationId as normalizeCorrelationId, getServiceLogContext, logHeaders, withServiceLogContext } from "@ontomato/service-logging";
 import { createLogger } from "../../logging/logger";
 const logger = createLogger("runtime-client");
@@ -155,6 +155,16 @@ export class RuntimeClient {
     if (!response.ok)
       throw new HttpError(response.status, "Runtime output read failed");
     return Buffer.from(await response.arrayBuffer());
+  }
+  /** A stored file's bytes with the media type the runtime serves it as. */
+  async file(path: string) {
+    const response = await fetch(environment.agentRuntime().url.replace(/\/$/, "") + path, { headers: this.headers() });
+    if (!response.ok)
+      throw new HttpError(response.status, "Runtime file read failed");
+    return { bytes: Buffer.from(await response.arrayBuffer()), mediaType: response.headers.get("content-type")! };
+  }
+  async modelOptions() {
+    return modelOptionsSchema.parse(await this.request("/v1/models/options"));
   }
   async createSession(id: string, workspaceId?: string) {
     return runtimeCreateSessionResponseSchema.parse(

@@ -22,8 +22,8 @@ import { installPlatform, leaveFrame, mountPlatformPage, nothingAt, panelAnswer,
 
 const application = "app-knowledge";
 const use = panelUse("use-knowledge", "knowledge", "panel-knowledge", `/applications/${application}/knowledge`);
-const regular: AgentHostAgent = { id: "agent-regular", name: "Regular assistant", description: "", icon: null, enabled: true, applicationId: "agents" };
-const governor: AgentHostAgent = { id: "agent-knowledge-governance", name: "Knowledge governance", description: "", icon: null, enabled: true, applicationId: "agents" };
+const regular: AgentHostAgent = { id: "agent-regular", name: "Regular assistant", description: "", icon: null, enabled: true, applicationId: "agents", attachments: { files: true, images: false } };
+const governor: AgentHostAgent = { id: "agent-knowledge-governance", name: "Knowledge governance", description: "", icon: null, enabled: true, applicationId: "agents", attachments: { files: true, images: false } };
 const governance: PanelConversationEntry = {
   target: { kind: "id", id: "agent-knowledge-governance" },
   prefill: "Check this knowledge item",

@@ -360,7 +360,7 @@ public class ApplicationController {
     }
 
     @GetMapping(PANEL_USES_BY_PANEL)
-    public R<List<ApplicationCatalog.PanelUseLocation>> panelUsesByPanel(HttpServletRequest request,
+    public R<ApplicationCatalog.PanelUsers> panelUsesByPanel(HttpServletRequest request,
             @RequestParam String domainId, @RequestParam String panelId) {
         authentication.authenticate(request);
         if (domainId.isBlank() || panelId.isBlank()) throw ApplicationCatalog.bad("A domain and panel are required");

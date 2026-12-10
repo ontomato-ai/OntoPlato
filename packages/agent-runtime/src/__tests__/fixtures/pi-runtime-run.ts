@@ -295,7 +295,7 @@ export async function startPiSession(options: {
     }).execute(
       active,
       piPlugin,
-      undefined,
+      { supportsVision: false },
       randomUUID(),
       request,
       [],

@@ -9,6 +9,7 @@ import type { JavaPanelReadResult } from "../java-panel-reads";
 import { operationHost } from "../operation-host";
 import type { RegisteredDataReadContext } from "../registered-data-read";
 import { refusalsOf } from "./availability-fixture";
+import { RuntimeClient } from "../../../infrastructure/agent-runtime/client";
 
 const mocks = vi.hoisted(() => ({
   summaries: vi.fn(), countVisible: vi.fn(), findAgent: vi.fn(),
@@ -50,8 +51,8 @@ const modelSelection = { modelId: "chat-model", reasoningLevel: "low" } as const
 const retrieval = { id: retrievalId, kind: "retrieval", name: "Data retrieval", applicationId: null, modelSelection };
 const builder = { id: builderId, domain_id: owner.domainId, owner_id: null, kind: "app-builder", application_id: "app-builder", model_selection: modelSelection };
 const diagnosis = { id: diagnosisId, domain_id: owner.domainId, owner_id: null, kind: "ops-diagnosis", application_id: "operations", model_selection: modelSelection };
-const preset = { id: presetId, domain_id: owner.domainId, owner_id: null, name: "Preset", description: "", enabled: true, kind: "regular", application_id: "agents", icon: '{"key":"Sparkles","color":"#EEF7FF"}' };
-const custom = { id: customId, domain_id: owner.domainId, owner_id: "original-author", name: "Custom", description: "", enabled: false, kind: customId, application_id: "agents", icon: null };
+const preset = { id: presetId, domain_id: owner.domainId, owner_id: null, name: "Preset", description: "", enabled: true, kind: "regular", application_id: "agents", icon: '{"key":"Sparkles","color":"#EEF7FF"}', model_selection: modelSelection };
+const custom = { id: customId, domain_id: owner.domainId, owner_id: "original-author", name: "Custom", description: "", enabled: false, kind: customId, application_id: "agents", icon: null, model_selection: modelSelection };
 const fetchOwner = vi.fn<Parameters<typeof fetch>, ReturnType<typeof fetch>>();
 const target = (primaryKey: string) => ({ kind: "object" as const, objectType: AGENT_DEFINITION, primaryKey });
 const [save, remove, grant, revoke, share] = agentDefinitionOperations;
@@ -92,6 +93,7 @@ function rpcBodies(path: string): unknown[] {
 beforeEach(() => {
   vi.resetAllMocks();
   vi.stubEnv("ONTOMATO_QUERY_SERVICE_TOKEN", "workbench-test-token");
+  vi.spyOn(RuntimeClient.prototype, "modelOptions").mockResolvedValue({ models: [], defaultModel: null, embeddingModel: null });
   canManage = true;
   decision.mockReturnValue(true);
   mocks.summaries.mockImplementation(async (_domainId, view: ObjectVisibilityRange, { editRange }: { editRange: ObjectVisibilityRange }) =>

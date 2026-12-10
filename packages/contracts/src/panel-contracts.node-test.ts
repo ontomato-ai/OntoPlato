@@ -1571,6 +1571,12 @@ test("declared delete operations can read a named impact with the total count", 
   const objects = [{ target: { objectType: AGENT_DEFINITION, primaryKey: "a" }, label: "Assistant A" }];
   assert.deepEqual(panelOperationImpactSchema.parse({ summary: "Agent removal", objects, total: 4 }).total, 4);
   assert.equal(panelOperationImpactSchema.safeParse({ summary: "Agent removal", objects }).success, false);
+  // One option, a line and its starting value; never a form.
+  const option = { label: "Also delete these", checked: true };
+  assert.deepEqual(panelOperationImpactSchema.parse({ summary: "Agent removal", objects, total: 4, option }).option, option);
+  for (const forged of [{ label: "", checked: true }, { label: "Also", checked: true, fields: [] }, { label: "Also" }]) {
+    assert.equal(panelOperationImpactSchema.safeParse({ summary: "Agent removal", objects, total: 4, option: forged }).success, false);
+  }
 });
 
 
@@ -2993,7 +2999,8 @@ test("a frame can prepare a human intent and only the host can dispatch it", () 
   assert.equal(clientSends(bindings, "GET", "", `/panel-operation-intents/${operationIntentId}`), false);
   assert.equal(clientSends(bindings, "POST", "", `${create}/${operationIntentId}/dispatch`), false);
   assert.deepEqual(dispatchPanelHumanOperationIntentRequestSchema.parse({}), {});
-  for (const forged of [{ confirmed: true }, { questionId: operationIntentId }, { call }]) {
+  assert.deepEqual(dispatchPanelHumanOperationIntentRequestSchema.parse({ option: false }), { option: false });
+  for (const forged of [{ confirmed: true }, { questionId: operationIntentId }, { call }, { option: "false" }]) {
     assert.equal(dispatchPanelHumanOperationIntentRequestSchema.safeParse(forged).success, false);
   }
   const reply = { kind: "dispatched", intentId: operationIntentId, outcome: { kind: "unknown", message: "No receipt" } };
@@ -3025,7 +3032,7 @@ test("conversation entries declare the exact composer target and can prefill wit
 test("page candidate directories can identify the offered agents by preset", async () => {
   const { assistantAgentListSchema } = await import("./assistant-chat");
   const id = "7bec96be-2b73-4fe5-b0e1-9c4e12ed2697";
-  const agents = [{ id, name: "Knowledge governance", description: "", icon: null, enabled: true, applicationId: "agents" }];
+  const agents = [{ id, name: "Knowledge governance", description: "", icon: null, enabled: true, applicationId: "agents", attachments: { files: true, images: false } }];
   const directory = { agents, presetAgentIds: { "knowledge-governance": id } };
   assert.deepEqual(assistantAgentListSchema.parse(directory), directory);
   assert.deepEqual(assistantAgentListSchema.parse({ agents }), { agents });

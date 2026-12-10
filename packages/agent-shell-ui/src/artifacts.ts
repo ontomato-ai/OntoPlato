@@ -1,6 +1,8 @@
 import type { Component } from "vue";
 import { artifactPath } from "@ontomato/contracts/agent-artifact-markdown";
 import { markdownLinks } from "@ontomato/foundation-ui/markdown";
+import type { RuntimeArtifact } from "@ontomato/contracts/agent-runtime-artifacts";
+import { USER_ATTACHMENT_DIRECTORY, type UserAttachment } from "@ontomato/contracts/user-attachments";
 import type { ArtifactRendererOverride } from "./types";
 
 export function linkedArtifacts(markdown: string, matches: (path: string) => boolean) {
@@ -94,4 +96,23 @@ export function saveBlob(blob: Blob, name: string) {
   link.download = name;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** A file the reader attached sits in the conversation's inputs/ directory; the files an agent delivers never do. */
+export const isUserAttachmentPath = (path: string) => path.startsWith(`${USER_ATTACHMENT_DIRECTORY}/`);
+
+/**
+ * A file the reader attached to a message, in the shape the file preview reads. It is not a registered artifact: it has
+ * no digest or sequence of its own, and it is read from the conversation's inputs by its path rather than by an id.
+ */
+export function userAttachmentArtifact(
+  sessionId: string,
+  runId: string,
+  file: Pick<UserAttachment, "path" | "size" | "mediaType">,
+  createdAt: string,
+): RuntimeArtifact {
+  return {
+    id: `${sessionId}:${file.path}`, sessionId, runId, toolCallId: null, path: file.path,
+    size: file.size, mediaType: file.mediaType, sha256: "", createdAt, seq: 0,
+  };
 }

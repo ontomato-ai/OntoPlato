@@ -159,6 +159,12 @@ function parseStoredPanelReferenceDefinition(id: string, definition: unknown) {
   return { panel: { name: facts.data.name || id, manifest: { members, state } }, valid: false };
 }
 
+/** The panels and projections a stored panel's own definition places; detail panels chosen by class are not its own. */
+export function storedPanelTargets(id: string, definition: unknown): Target[] {
+  const parsed = parseStoredPanelReferenceDefinition(id, definition);
+  return parsed ? collectReferences(parsed.panel, new Map()).map(({ target }) => target) : [];
+}
+
 async function loadPanels(domainId: string, client: QueryClient, excluding?: string) {
   const { rows } = await client.query<{ id: string; definition: unknown }>(
     `SELECT id,definition FROM ${currentProductRows("panel")} AS definitions

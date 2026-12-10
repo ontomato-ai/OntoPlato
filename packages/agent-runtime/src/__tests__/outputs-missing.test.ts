@@ -210,13 +210,13 @@ it("completes the run with a final reply when the model deletes workspace/output
   type Execute = (
     active: unknown,
     plugin: HarnessPlugin,
-    config: undefined,
+    config: { supportsVision: boolean },
     openingInputId: string,
     request: unknown,
     skills: unknown[],
   ) => Promise<void>;
   const execute = (AgentRuntime.prototype as unknown as { execute: Execute }).execute;
-  await execute.call(runtime, active, { id: "pi" } as HarnessPlugin, undefined, "input-1", request, []);
+  await execute.call(runtime, active, { id: "pi" } as HarnessPlugin, { supportsVision: false }, "input-1", request, []);
 
   expect(finish).toHaveBeenCalledTimes(1);
   expect(finish).toHaveBeenCalledWith(scope, runId, "stop", null, expect.any(Function));

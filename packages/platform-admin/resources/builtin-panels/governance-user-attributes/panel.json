@@ -1,0 +1,333 @@
+{
+  "manifest": {
+    "state": {
+      "search": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "default": "",
+        "deepLink": true
+      },
+      "selected": {
+        "type": {
+          "kind": "object",
+          "objectType": "platform:PermissionAttribute"
+        },
+        "deepLink": true
+      },
+      "creating": {
+        "type": {
+          "kind": "scalar",
+          "type": "boolean"
+        },
+        "default": false
+      }
+    },
+    "members": {
+      "attributesList": {
+        "id": "builtin-product-5e7a2c41-8d3f-4b6a-9c12-600000000001",
+        "component": "ObjectList",
+        "type": "platform:PermissionAttribute",
+        "data": {
+          "rows": "query"
+        },
+        "state": {
+          "search": "search"
+        },
+        "operations": {
+          "deleteAttribute": {
+            "operation": "permissionAttributes.delete",
+            "target": "row"
+          }
+        },
+        "config": {
+          "layout": "table",
+          "searchable": false,
+          "pageSize": 20,
+          "fallbackToFirst": false,
+          "emptyText": "attributes.empty",
+          "noMatchText": "attributes.noMatch",
+          "columns": [
+            {
+              "key": "attrName",
+              "labelKey": "attributes.colName",
+              "minWidth": 160
+            },
+            {
+              "key": "className",
+              "labelKey": "attributes.colClass",
+              "minWidth": 180
+            },
+            {
+              "key": "matchField",
+              "labelKey": "attributes.colMatchField",
+              "minWidth": 160
+            },
+            {
+              "key": "accountField",
+              "labelKey": "attributes.colAccountField",
+              "minWidth": 160
+            },
+            {
+              "key": "match",
+              "labelKey": "attributes.colMatch",
+              "minWidth": 120
+            },
+            {
+              "key": "valueField",
+              "labelKey": "attributes.colValueField",
+              "minWidth": 160
+            }
+          ],
+          "rowActions": {
+            "labelKey": "common.operation",
+            "width": 76,
+            "align": "right",
+            "fixed": "right",
+            "maxVisible": 0,
+            "items": [
+              {
+                "kind": "operation",
+                "operation": "deleteAttribute",
+                "labelKey": "common.delete",
+                "icon": "trash-2",
+                "tone": "danger"
+              }
+            ]
+          }
+        },
+        "name": "User attributes list",
+        "description": "Derived user attributes of the domain with their source class and fields; a row opens its edit form, the overflow menu deletes it"
+      },
+      "createAttributeForm": {
+        "id": "builtin-product-5e7a2c41-8d3f-4b6a-9c12-600000000002",
+        "component": "ObjectForm",
+        "type": "platform:PermissionAttribute",
+        "data": {
+          "createForm": "createForm"
+        },
+        "operations": {
+          "save": "platform:PermissionAttribute.save"
+        },
+        "config": {
+          "actions": "none"
+        },
+        "name": "Create user attribute form",
+        "description": "Defines a new derived user attribute: its name, source class, match and value fields, account field and matching"
+      },
+      "editAttributeForm": {
+        "id": "builtin-product-5e7a2c41-8d3f-4b6a-9c12-600000000003",
+        "component": "ObjectForm",
+        "target": "selected",
+        "data": {
+          "form": "form"
+        },
+        "operations": {
+          "save": "platform:PermissionAttribute.save"
+        },
+        "config": {
+          "actions": "none"
+        },
+        "name": "Edit user attribute form",
+        "description": "Changes the source of the selected derived user attribute; its name stays as created"
+      }
+    }
+  },
+  "content": {
+    "messages": {
+      "en": {
+        "panel.name": "User attributes",
+        "panel.description": "Define user attributes derived from an ontology class for permission rules",
+        "attributes.hint": "Account fields can be chosen directly in rules, and members' own attributes are filled in member by member on the member page. Here you only define attributes derived from an ontology class: when permissions are checked, each one is looked up in that class by the current account.",
+        "attributes.create": "Create user attribute",
+        "attributes.searchPlaceholder": "Search by attribute name",
+        "attributes.colName": "Attribute name",
+        "attributes.colClass": "Source class",
+        "attributes.colMatchField": "Match field",
+        "attributes.colAccountField": "Account field",
+        "attributes.colMatch": "Matching",
+        "attributes.colValueField": "Value field",
+        "attributes.empty": "No derived user attributes yet",
+        "attributes.noMatch": "No matching user attributes",
+        "attributes.editTitle": "Edit user attribute",
+        "attributes.created": "User attribute created",
+        "attributes.saved": "User attribute saved",
+        "common.query": "Query",
+        "common.operation": "Actions",
+        "common.delete": "Delete",
+        "common.cancel": "Cancel",
+        "common.create": "Create",
+        "common.save": "Save"
+      },
+      "zh-CN": {
+        "panel.name": "用户属性",
+        "panel.description": "定义从本体类派生、供权限规则引用的用户属性",
+        "attributes.hint": "账号字段可以直接在规则里选，成员自定义属性在成员详情里逐人填写。这里只定义从本体类派生的属性：判断权限时，按当前账号到该类里查出它的值。",
+        "attributes.create": "新建用户属性",
+        "attributes.searchPlaceholder": "搜索属性名",
+        "attributes.colName": "属性名",
+        "attributes.colClass": "来源类",
+        "attributes.colMatchField": "匹配字段",
+        "attributes.colAccountField": "账号字段",
+        "attributes.colMatch": "匹配方式",
+        "attributes.colValueField": "取值字段",
+        "attributes.empty": "暂无派生用户属性",
+        "attributes.noMatch": "没有匹配的用户属性",
+        "attributes.editTitle": "修改用户属性",
+        "attributes.created": "已新建用户属性",
+        "attributes.saved": "已保存用户属性",
+        "common.query": "查询",
+        "common.operation": "操作",
+        "common.delete": "删除",
+        "common.cancel": "取消",
+        "common.create": "创建",
+        "common.save": "保存"
+      },
+      "zh-TW": {
+        "panel.name": "使用者屬性",
+        "panel.description": "定義從本體類別衍生、供權限規則引用的使用者屬性",
+        "attributes.hint": "帳號欄位可以直接在規則中選擇，成員自訂屬性在成員詳情中逐人填寫。這裡只定義從本體類別衍生的屬性：判斷權限時，依目前帳號到該類別中查出它的值。",
+        "attributes.create": "建立使用者屬性",
+        "attributes.searchPlaceholder": "搜尋屬性名稱",
+        "attributes.colName": "屬性名稱",
+        "attributes.colClass": "來源類別",
+        "attributes.colMatchField": "比對欄位",
+        "attributes.colAccountField": "帳號欄位",
+        "attributes.colMatch": "比對方式",
+        "attributes.colValueField": "取值欄位",
+        "attributes.empty": "尚無衍生使用者屬性",
+        "attributes.noMatch": "找不到符合的使用者屬性",
+        "attributes.editTitle": "修改使用者屬性",
+        "attributes.created": "已建立使用者屬性",
+        "attributes.saved": "已儲存使用者屬性",
+        "common.query": "查詢",
+        "common.operation": "操作",
+        "common.delete": "刪除",
+        "common.cancel": "取消",
+        "common.create": "建立",
+        "common.save": "儲存"
+      },
+      "ja": {
+        "panel.name": "ユーザー属性",
+        "panel.description": "オントロジークラスから派生し、権限ルールで参照するユーザー属性を定義します",
+        "attributes.hint": "アカウントフィールドはルールで直接選べ、メンバー独自の属性はメンバー詳細で 1 人ずつ入力します。ここではオントロジークラスから派生する属性だけを定義します。権限の判定時に、現在のアカウントでそのクラスから値を検索します。",
+        "attributes.create": "ユーザー属性を作成",
+        "attributes.searchPlaceholder": "属性名で検索",
+        "attributes.colName": "属性名",
+        "attributes.colClass": "ソースクラス",
+        "attributes.colMatchField": "照合フィールド",
+        "attributes.colAccountField": "アカウントフィールド",
+        "attributes.colMatch": "照合方法",
+        "attributes.colValueField": "値フィールド",
+        "attributes.empty": "派生ユーザー属性はまだありません",
+        "attributes.noMatch": "一致するユーザー属性がありません",
+        "attributes.editTitle": "ユーザー属性を編集",
+        "attributes.created": "ユーザー属性を作成しました",
+        "attributes.saved": "ユーザー属性を保存しました",
+        "common.query": "検索",
+        "common.operation": "操作",
+        "common.delete": "削除",
+        "common.cancel": "キャンセル",
+        "common.create": "作成",
+        "common.save": "保存"
+      },
+      "de": {
+        "panel.name": "Benutzerattribute",
+        "panel.description": "Aus einer Ontologieklasse abgeleitete Benutzerattribute für Berechtigungsregeln definieren",
+        "attributes.hint": "Kontofelder lassen sich direkt in Regeln auswählen, und eigene Attribute der Mitglieder werden auf der Mitgliederseite einzeln gepflegt. Hier definieren Sie nur Attribute, die aus einer Ontologieklasse abgeleitet werden: Bei der Berechtigungsprüfung wird der Wert für das aktuelle Konto in dieser Klasse nachgeschlagen.",
+        "attributes.create": "Benutzerattribut erstellen",
+        "attributes.searchPlaceholder": "Nach Attributname suchen",
+        "attributes.colName": "Attributname",
+        "attributes.colClass": "Quellklasse",
+        "attributes.colMatchField": "Abgleichsfeld",
+        "attributes.colAccountField": "Kontofeld",
+        "attributes.colMatch": "Abgleich",
+        "attributes.colValueField": "Wertfeld",
+        "attributes.empty": "Noch keine abgeleiteten Benutzerattribute",
+        "attributes.noMatch": "Keine passenden Benutzerattribute",
+        "attributes.editTitle": "Benutzerattribut bearbeiten",
+        "attributes.created": "Benutzerattribut erstellt",
+        "attributes.saved": "Benutzerattribut gespeichert",
+        "common.query": "Suchen",
+        "common.operation": "Aktionen",
+        "common.delete": "Löschen",
+        "common.cancel": "Abbrechen",
+        "common.create": "Erstellen",
+        "common.save": "Speichern"
+      },
+      "fr": {
+        "panel.name": "Attributs utilisateur",
+        "panel.description": "Définir des attributs utilisateur dérivés d'une classe d'ontologie pour les règles d'autorisation",
+        "attributes.hint": "Les champs de compte se choisissent directement dans les règles, et les attributs propres aux membres se renseignent membre par membre dans le détail du membre. Ici, vous ne définissez que des attributs dérivés d'une classe d'ontologie : lors de la vérification des autorisations, leur valeur est recherchée dans cette classe à partir du compte courant.",
+        "attributes.create": "Créer un attribut utilisateur",
+        "attributes.searchPlaceholder": "Rechercher par nom d'attribut",
+        "attributes.colName": "Nom de l'attribut",
+        "attributes.colClass": "Classe source",
+        "attributes.colMatchField": "Champ de correspondance",
+        "attributes.colAccountField": "Champ de compte",
+        "attributes.colMatch": "Correspondance",
+        "attributes.colValueField": "Champ de valeur",
+        "attributes.empty": "Aucun attribut utilisateur dérivé pour le moment",
+        "attributes.noMatch": "Aucun attribut utilisateur correspondant",
+        "attributes.editTitle": "Modifier l'attribut utilisateur",
+        "attributes.created": "Attribut utilisateur créé",
+        "attributes.saved": "Attribut utilisateur enregistré",
+        "common.query": "Rechercher",
+        "common.operation": "Actions",
+        "common.delete": "Supprimer",
+        "common.cancel": "Annuler",
+        "common.create": "Créer",
+        "common.save": "Enregistrer"
+      },
+      "it": {
+        "panel.name": "Attributi utente",
+        "panel.description": "Definisci attributi utente derivati da una classe dell'ontologia per le regole di autorizzazione",
+        "attributes.hint": "I campi account si scelgono direttamente nelle regole, e gli attributi propri dei membri si compilano membro per membro nel dettaglio del membro. Qui definisci solo attributi derivati da una classe dell'ontologia: durante il controllo delle autorizzazioni, il valore viene cercato in quella classe in base all'account corrente.",
+        "attributes.create": "Crea attributo utente",
+        "attributes.searchPlaceholder": "Cerca per nome attributo",
+        "attributes.colName": "Nome attributo",
+        "attributes.colClass": "Classe di origine",
+        "attributes.colMatchField": "Campo di corrispondenza",
+        "attributes.colAccountField": "Campo account",
+        "attributes.colMatch": "Corrispondenza",
+        "attributes.colValueField": "Campo valore",
+        "attributes.empty": "Nessun attributo utente derivato",
+        "attributes.noMatch": "Nessun attributo utente corrispondente",
+        "attributes.editTitle": "Modifica attributo utente",
+        "attributes.created": "Attributo utente creato",
+        "attributes.saved": "Attributo utente salvato",
+        "common.query": "Cerca",
+        "common.operation": "Azioni",
+        "common.delete": "Elimina",
+        "common.cancel": "Annulla",
+        "common.create": "Crea",
+        "common.save": "Salva"
+      },
+      "ar": {
+        "panel.name": "سمات المستخدم",
+        "panel.description": "تعريف سمات مستخدم مشتقة من فئة أنطولوجيا لقواعد الصلاحيات",
+        "attributes.hint": "يمكن اختيار حقول الحساب مباشرة في القواعد، وتُملأ السمات الخاصة بالأعضاء عضوًا عضوًا في صفحة تفاصيل العضو. هنا تعرّف فقط السمات المشتقة من فئة أنطولوجيا: عند التحقق من الصلاحيات، يُبحث عن قيمتها في تلك الفئة حسب الحساب الحالي.",
+        "attributes.create": "إنشاء سمة مستخدم",
+        "attributes.searchPlaceholder": "ابحث باسم السمة",
+        "attributes.colName": "اسم السمة",
+        "attributes.colClass": "الفئة المصدر",
+        "attributes.colMatchField": "حقل المطابقة",
+        "attributes.colAccountField": "حقل الحساب",
+        "attributes.colMatch": "طريقة المطابقة",
+        "attributes.colValueField": "حقل القيمة",
+        "attributes.empty": "لا توجد سمات مستخدم مشتقة بعد",
+        "attributes.noMatch": "لا توجد سمات مستخدم مطابقة",
+        "attributes.editTitle": "تعديل سمة المستخدم",
+        "attributes.created": "تم إنشاء سمة المستخدم",
+        "attributes.saved": "تم حفظ سمة المستخدم",
+        "common.query": "بحث",
+        "common.operation": "الإجراءات",
+        "common.delete": "حذف",
+        "common.cancel": "إلغاء",
+        "common.create": "إنشاء",
+        "common.save": "حفظ"
+      }
+    }
+  }
+}
