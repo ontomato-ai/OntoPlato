@@ -402,7 +402,7 @@ export const ar = {
   "panels.agentForm.publication.domain": "أعضاء النطاق",
   "panels.agentForm.editReadOnly": "يلزم إذن تعديل هذا الوكيل لتغيير إعداداته.",
   "panels.agentForm.executionReadOnly": "يمكن لمسؤول حوكمة النطاق فقط تغيير مستخدم التنفيذ.",
-  "panels.agentForm.systemReadOnly": "الوكلاء النظاميون تحددهم المنصة ولا يمكن تعديلهم.",
+  "panels.agentForm.systemReadOnly": "تحدد المنصة تعريف الوكيل النظامي؛ ولا يمكن تغيير سوى نموذجه.",
   "panels.agentForm.sections.basics": "المعلومات الأساسية",
   "panels.agentForm.sections.model": "النموذج",
   "panels.agentForm.sections.modelHint": "النموذج الذي يستخدمه هذا الوكيل. عند اتباع الافتراضي للنطاق يتغير بتغيره.",

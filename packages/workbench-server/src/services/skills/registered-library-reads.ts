@@ -4,9 +4,7 @@ import { SKILL } from "@ontomato/contracts/platform-object-types";
 import { z } from "zod";
 import { HttpError } from "../../utils/errors";
 import { agentObject } from "../assistant/authorization";
-import { readAgentDefinitionRow } from "../assistant/definitions";
-import { isAppBuilderKind } from "../app-builder/definition";
-import { isOpsDiagnosisKind } from "../ops-diagnosis/definition";
+import { readSkillTargetAgent } from "../assistant/definitions";
 import { ownerReadRegistration, type RegisteredDataReadRegistration } from "../product-panels/registered-data-read";
 import { createSkillReadAdapter, type SkillResolveRequest } from "./panel-reads";
 import { readSkillView } from "./view";
@@ -28,10 +26,9 @@ export const skillDataReadRegistrations: RegisteredDataReadRegistration[] = [
   ...(["options", "resolve"] as const).map(method =>
     ownerReadRegistration(SKILL, method, async ({ owner, credentials, params }) => {
       const agentTarget = panelReadParameterSchemas.agentSkillTarget.parse(params.agentTarget);
-      const row = agentTarget === "draft" ? undefined : await readAgentDefinitionRow(agentTarget, owner);
-      const parameters = skillEditorAccessRequestSchema.parse({ agentTarget, ...row && agentObject(row) });
-      // A system agent holds skills reserved for system agents; they are its own, not unavailable to it.
-      const systemAgent = row !== undefined && (isAppBuilderKind(row.kind) || isOpsDiagnosisKind(row.kind));
+      const target = agentTarget === "draft" ? undefined : await readSkillTargetAgent(agentTarget, owner);
+      const parameters = skillEditorAccessRequestSchema.parse({ agentTarget, ...target && agentObject(target.agent) });
+      const systemAgent = target?.systemAgent ?? false;
       return {
         call: { type: SKILL, name: "editorAccess", parameters },
         present(payload: unknown) {
