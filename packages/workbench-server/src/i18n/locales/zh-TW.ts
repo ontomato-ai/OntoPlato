@@ -117,7 +117,7 @@ export const zhTW = {
   "platformOntology.relationVerbs.create": "可新建",
   "platformOntology.relationVerbs.execute": "可執行",
   "platformOntology.relationVerbs.enter": "可進入",
-  "platformOntology.scopes.all": "全部",
+  "platformOntology.scopes.all": "全部資料",
   "platformOntology.scopes.self_organization": "所在組織",
   "platformOntology.scopes.self_subtree": "所在組織及下級",
   "platformOntology.scopes.self_descendants": "僅下級組織",

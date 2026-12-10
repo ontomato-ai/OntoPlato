@@ -113,7 +113,7 @@ export async function readMemberAccessContext(
   // is placed.
   const { PlatformOntologyOwnerReaders } = await import("../platform-ontology/owners");
   const readers = new PlatformOntologyOwnerReaders(owner, viewer);
-  const [{ entries, canManage }, subjects, rolePolicies, policies, roleAccess, roleOptions] = await Promise.all([
+  const [{ entries, canManage, scopes }, subjects, rolePolicies, policies, roleAccess, roleOptions] = await Promise.all([
     listPolicyEntriesWithAccess(viewer),
     readers.subjects().then(ownerData),
     readers.rolePolicies().then(ownerData),
@@ -151,6 +151,7 @@ export async function readMemberAccessContext(
   return {
     subjectId,
     entries,
+    scopes,
     fillPolicies,
     roleLabels,
     policyLabels,

@@ -82,6 +82,18 @@ const rootFacts = {
     { actionId: "standalone", workflowId: "approval", workflowName: "Approval", version: 2, stepNo: 2 },
     { actionId: "unrelated", workflowId: "other", workflowName: "Other", version: 1, stepNo: 1 },
   ],
+  objectNames: {
+    METRIC: { "metric-orders": "Order total" },
+    READ_FUNCTION: { "fn-order-stats": "Order stats" },
+  },
+  scopes: [
+    { id: "all", label: "All data" },
+    { id: "initiated_by_self", label: "Initiated by self" },
+    { id: "assigned_to_self", label: "Assigned to self" },
+    { id: "self_organization", label: "Own organization" },
+    { id: "self_subtree", label: "Own organization and sub-organizations" },
+    { id: "self_descendants", label: "Sub-organizations only" },
+  ],
 };
 
 const query = vi.fn();
@@ -156,7 +168,9 @@ beforeEach(() => {
         { objectType: "PANEL", objectKey: "orders-panel", verb: "USE" },
         { objectType: "PANEL", objectKey: "builtin-product-orders", verb: "USE" },
         { objectType: "PANEL", objectKey: "builtin-product-unavailable", verb: "USE" },
+        { objectType: "PROJECTION", objectKey: "builtin-product-716368b3-d65b-40b7-8951-74fa65259873", verb: "USE" },
         { objectType: "PROJECTION", objectKey: "order-list", verb: "USE" },
+        { objectType: "METRIC", objectKey: "metric-orders", verb: "USE" },
         { objectType: "COMPONENT", objectKey: "@ontomato/sdk:ObjectList", verb: "USE" },
         { objectType: "AGENT", objectKey: "preset:regular", verb: "USE" },
         { objectType: "AGENT", objectKey: "custom-agent", verb: "USE" },
@@ -207,14 +221,21 @@ describe("policy access", () => {
     expect(ordersEntry?.granted).toBe(true);
     expect(ordersEntry?.objects).toEqual(expect.arrayContaining([
       expect.objectContaining({ id: "order-list", verb: "USE", grantable: true, missing: true, label: "Order list" }),
+      expect.objectContaining({ id: "metric-orders", verb: "USE", grantable: true, missing: true, label: "Order total" }),
       expect.objectContaining({ id: "custom-agent", verb: "USE", grantable: true, missing: true, label: "Order helper" }),
       expect.objectContaining({ id: "orders-panel", alreadyGranted: true, missing: false }),
       expect.objectContaining({ id: "standalone", alreadyGranted: true, missing: false, workflowAuthorized: true, existingScopes: [scope] }),
       expect.objectContaining({ id: "step-only", workflowAuthorized: true, grantable: false, missing: false }),
-      expect.objectContaining({ id: "builtin-product-orders", fixedByDistribution: true, grantable: false, missing: false }),
+      expect.objectContaining({ id: "builtin-product-orders", label: "Builtin orders", fixedByDistribution: true, grantable: false, missing: false }),
     ]));
-    expect(ordersEntry?.objects.some(c => ["viewed-agent", "approval", "m-def-only", "fn-def-only", "@ontomato/sdk:ObjectList", "unrelated"].includes(c.id))).toBe(false);
-    expect(ordersEntry?.missingObjects.map(o => o.id).sort()).toEqual(["builtin-product-unavailable", "custom-agent", "order-list"]);
+    expect(ordersEntry?.objects.some(c => [
+      "viewed-agent", "approval", "m-def-only", "fn-def-only", "@ontomato/sdk:ObjectList", "unrelated",
+      "builtin-product-unavailable", "builtin-product-716368b3-d65b-40b7-8951-74fa65259873",
+    ].includes(c.id))).toBe(false);
+    expect(ordersEntry?.usedCount).toBe(4);
+    expect(ordersEntry?.missingCount).toBe(3);
+    expect(ordersEntry?.missingObjects.map(o => o.id).sort()).toEqual(["custom-agent", "metric-orders", "order-list"]);
+    expect(ordersEntry?.missingObjects.map(o => o.label).sort()).toEqual(["Order helper", "Order list", "Order total"]);
     expect(listStoredProductsMock).toHaveBeenCalledWith(expect.objectContaining({ domainId, kind: "OBJECT_DETAIL" }));
 
     expect(entryUsage).toEqual(expect.arrayContaining([
@@ -224,16 +245,18 @@ describe("policy access", () => {
     ]));
   });
 
-  it("computes batch policy list entry gaps for granted entries", async () => {
+  it("computes batch policy list entry gaps for granted entries using owner labels without fixed built-ins", async () => {
     const gaps = await readPolicyListEntryGaps(viewer, domainId, [policyId]);
     expect(gaps.get(policyId)).toEqual([
       expect.objectContaining({
         entryId,
         entryLabel: "Orders",
+        usedCount: 4,
         missingCount: 3,
-        missingLabels: expect.arrayContaining(["Order list", "Order helper"]),
+        missingLabels: expect.arrayContaining(["Order list", "Order helper", "Order total"]),
       }),
     ]);
+    expect(gaps.get(policyId)?.[0]?.missingLabels.some(l => l.startsWith("builtin-product-"))).toBe(false);
   });
 
   it("uses compiled boundPanelRoot dependencies instead of unbound panel defaults", async () => {
@@ -305,10 +328,18 @@ describe("policy access", () => {
     expect(emptyResult).toEqual({ policyId, entryId, grantedObjectCount: 0 });
     expect(post.mock.calls.some(([, url]) => url.endsWith("/entries:grant"))).toBe(false);
 
-    // 4. Requesting an object outside current missing gaps is rejected instead of silently skipped.
+    // 4. Requesting an object outside current missing gaps (or a fixed-distribution built-in) is rejected instead of silently skipped.
     await expect(fillPolicyEntryGaps(viewer, domainId, policyId, {
       entryId,
       objects: [{ kind: "PANEL", id: "unrelated-panel", verb: "USE" }],
+    })).rejects.toMatchObject({ status: 400, code: "ENTRY_GAP_OBJECT_INVALID" });
+    await expect(fillPolicyEntryGaps(viewer, domainId, policyId, {
+      entryId,
+      objects: [{ kind: "PANEL", id: "builtin-product-orders", verb: "USE" }],
+    })).rejects.toMatchObject({ status: 400, code: "ENTRY_GAP_OBJECT_INVALID" });
+    await expect(fillPolicyEntryGaps(viewer, domainId, policyId, {
+      entryId,
+      objects: [{ kind: "PROJECTION", id: "builtin-product-716368b3-d65b-40b7-8951-74fa65259873", verb: "USE" }],
     })).rejects.toMatchObject({ status: 400, code: "ENTRY_GAP_OBJECT_INVALID" });
   });
 
@@ -392,12 +423,15 @@ describe("policy access", () => {
       requireGrantedEntryId: entryId,
       acceptedObjects: expect.arrayContaining([
         { kind: "PROJECTION", id: "order-list", verb: "USE" },
+        { kind: "METRIC", id: "metric-orders", verb: "USE" },
         { kind: "AGENT", id: "custom-agent", verb: "USE" },
       ]),
     });
     const acceptedIds = (grantCall?.[2] as { acceptedObjects: Array<{ id: string }> }).acceptedObjects.map(o => o.id);
     expect(acceptedIds).not.toContain("orders-panel");
     expect(acceptedIds).not.toContain("builtin-product-orders");
+    expect(acceptedIds).not.toContain("builtin-product-unavailable");
+    expect(acceptedIds).not.toContain("builtin-product-716368b3-d65b-40b7-8951-74fa65259873");
     expect(acceptedIds).not.toContain("step-only");
   });
 
@@ -553,6 +587,7 @@ describe("member access inspection", () => {
       { entryId, appId: "Shop", label: "Orders", entryEntitlement: true },
       { entryId: detailId, appId: "Shop", label: "Order details", entryEntitlement: false },
     ]);
+    expect(value.scopes).toEqual(rootFacts.scopes);
     expect(value.fillPolicies).toEqual([{
       policyId: ownPolicyId,
       label: "Sales data",

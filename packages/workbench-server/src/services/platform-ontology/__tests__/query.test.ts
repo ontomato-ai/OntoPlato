@@ -3123,7 +3123,7 @@ describe("platform-ontology composite query", () => {
           direction: "outgoing",
           from: { className: ROLE, primaryKey: "r-1" },
           to: { className: WORKFLOW, primaryKey: "wf-1" },
-          authorization: { stepNo: 1, version: 2, scope: "all", scopeLabel: "全部" },
+          authorization: { stepNo: 1, version: 2, scope: "all", scopeLabel: "全部数据" },
         }),
       ]),
     );
