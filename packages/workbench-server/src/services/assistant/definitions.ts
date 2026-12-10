@@ -1,3 +1,4 @@
+import { agentDefinitionOperationText } from "./definition-operation-locales";
 import { z } from "zod";
 import type { AgentRef } from "@ontomato/contracts/agent-channel";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
@@ -440,7 +441,7 @@ export async function countVisibleAgentDefinitions(
 }
 
 function presetDeletionRestriction(kind: string, locale?: string) {
-  if (isPresetAgentKind(kind)) return { reason: tForLocale(locale, "panels.agentDefinition.presetCannotDelete") };
+  if (isPresetAgentKind(kind)) return { reason: agentDefinitionOperationText(locale, "panels.agentDefinition.presetCannotDelete") };
 }
 
 export async function agentDefinitionDeletionRestriction(id: string, owner: AssistantOwner, locale?: string) {

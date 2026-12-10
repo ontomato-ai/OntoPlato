@@ -4,8 +4,9 @@ import { ARTIFACT_MARKDOWN_PROMPT } from "@ontomato/contracts/agent-artifact-mar
 import { platformSkillRef } from "@ontomato/contracts/agent-runtime-skills";
 import { RETRIEVAL_AGENT_ID } from "@ontomato/contracts/product-governance";
 import { panelFormDescriptionSchema, panelRecordListSchema } from "@ontomato/contracts/panel-projection";
-import { AGENT_DEFINITION, platformObjectTypes } from "@ontomato/contracts/platform-object-types";
+import { AGENT_DEFINITION, DELETE_AGENT, platformObjectTypes } from "@ontomato/contracts/platform-object-types";
 import { en } from "../../../i18n/locales/en";
+import { agentDefinitionOperationLocales } from "../../assistant/definition-operation-locales";
 import type { ObjectDecisionRequest, ObjectVisibilityRange } from "../../product-governance/authorization";
 import type { JavaPanelReadResult } from "../java-panel-reads";
 import { operationHost } from "../operation-host";
@@ -41,7 +42,8 @@ const { APP_BUILDER_KIND, appBuilderSkills } = await import("../../app-builder/d
 const { OPS_DIAGNOSIS } = await import("../../ops-diagnosis/definition");
 const { defaultSystemPrompt } = await import("../../assistant/prompts");
 const { registeredDataReads } = await import("../registered-data-reads");
-const { agentDefinitionOperations } = await import("../agent-definition-operations");
+const { panelServerOperation } = await import("../server-operations");
+const { registeredRecordWrite } = await import("./registered-operations-fixture");
 
 const owner = { domainId: "example", userId: "reader" };
 const credentials = { token: "reader-token", locale: "en" };
@@ -60,7 +62,9 @@ const preset = { id: presetId, domain_id: owner.domainId, owner_id: null, name: 
 const custom = { id: customId, domain_id: owner.domainId, owner_id: "original-author", name: "Custom", description: "", enabled: false, kind: customId, application_id: "agents", icon: null, model_selection: modelSelection, skills: [] };
 const fetchOwner = vi.fn<Parameters<typeof fetch>, ReturnType<typeof fetch>>();
 const target = (primaryKey: string) => ({ kind: "object" as const, objectType: AGENT_DEFINITION, primaryKey });
-const [save, remove] = agentDefinitionOperations;
+const save = panelServerOperation(`${AGENT_DEFINITION}.save`);
+if (save.kind !== "form.save") throw new Error("Expected the agent definition form save");
+const remove = registeredRecordWrite(DELETE_AGENT);
 const cannotDeleteSystemAgent = "Built-in system agents cannot be deleted.";
 
 /** A system agent's delete refusal reads nothing from Java. */
@@ -401,7 +405,7 @@ it.each(systemIds)("checks view and edit separately for system agent %s", async 
   expect(rpcBodies("detail")).toEqual([]);
   const form = await readSystemAgentForm(id, systemFormFacts(id, false));
   expect(form.fields.find(field => field.path === "/modelSelection")).toMatchObject({
-    readOnly: true, readOnlyReason: expect.any(String),
+    readOnly: true, readOnlyReason: agentDefinitionOperationLocales.en["panels.agentForm.editReadOnly"],
   });
   const host = operationHost(requester);
   const input = { values: { modelSelection }, submittedFields: ["/modelSelection"] };
@@ -442,7 +446,7 @@ it.each(systemIds)("exposes only the model as an editable field for %s", async i
   expect(form.values.delegationTargets).toEqual([]);
   const host = operationHost(requester);
   expect(await deleteRefusal(id)).toEqual({ reason: cannotDeleteSystemAgent });
-  await expect(remove.execute(host, target(id))).resolves.toEqual({
+  await expect(remove.execute(host, target(id), {}, "intent")).resolves.toEqual({
     kind: "refusal", code: "SYSTEM_AGENT_READ_ONLY", message: cannotDeleteSystemAgent,
   });
 });
@@ -472,12 +476,56 @@ it("routes model saves to the three owners with the initiator's credentials", as
   }));
   const retrievalPut = fetchOwner.mock.calls.find(([, init]) => init?.method === "PUT");
   expect(new Headers(retrievalPut?.[1]?.headers).get("tk")).toBe("reader-token");
-  expect(save.projectResult({ modelSelection }, {} as never)).toEqual({ modelSelection });
+  expect(save.projectResult!({ modelSelection }, {} as never)).toEqual({ modelSelection });
 
   retrievalWrite.mockReturnValueOnce(Response.json({ success: false, code: 403, message: "Grant denied by owner" }, { status: 403 }));
   await expect(save.execute(host, target(retrievalId), input, "intent")).resolves.toEqual({
     kind: "refusal", code: "FORBIDDEN", message: "Grant denied by owner",
   });
+});
+
+it("reads the stored retriever model for an empty selection", async () => {
+  const host = operationHost(requester);
+  const values = { modelSelection: { modelId: "unsaved-model" }, name: "Unsaved name" };
+  await expect(save.execute(host, target(retrievalId), { values, submittedFields: [] }, "intent")).resolves.toEqual({
+    kind: "success", data: { modelSelection },
+    affected: { objects: [{ objectType: AGENT_DEFINITION, primaryKey: retrievalId }], objectTypes: [AGENT_DEFINITION] },
+  });
+  expect(retrievalRead).toHaveBeenCalledTimes(1);
+  expect(retrievalWrite).not.toHaveBeenCalled();
+});
+
+it.each([
+  {
+    locale: "en", hostLocale: undefined,
+    invalid: "Invalid system agent model selection", selectionOnly: "Only the model selection can be changed",
+  },
+  {
+    locale: "zh-CN", hostLocale: "zh-CN",
+    invalid: "系统智能体的模型选择无效", selectionOnly: "只能修改模型选择",
+  },
+])("uses the request locale for system model save refusals and writes valid selections in $locale", async ({ hostLocale, invalid, selectionOnly }) => {
+  const initiator = { owner, credentials: { ...credentials, locale: hostLocale ? "en" : "zh-CN" } };
+  const executor = { owner, credentials: { token: "executor-token", locale: "en" } };
+  const host = { ...operationHost(initiator, undefined, executor), locale: hostLocale };
+  const selected = target(retrievalId);
+  const values = { modelSelection, name: "Read-only name" };
+  await expect(save.execute(host, selected, { values, submittedFields: ["/name"] }, "intent")).resolves.toEqual({
+    kind: "refusal", code: "INVALID_REQUEST", message: selectionOnly,
+  });
+  await expect(save.execute(host, selected, {
+    values: { modelSelection: { modelId: 42 } }, submittedFields: ["/modelSelection"],
+  }, "intent")).resolves.toEqual({ kind: "refusal", code: "INVALID_REQUEST", message: invalid });
+  expect(fetchOwner).not.toHaveBeenCalled();
+
+  await expect(save.execute(host, selected, { values, submittedFields: ["/modelSelection"] }, "intent")).resolves.toEqual({
+    kind: "success", data: { modelSelection },
+    affected: { objects: [{ objectType: AGENT_DEFINITION, primaryKey: retrievalId }], objectTypes: [AGENT_DEFINITION] },
+  });
+  expect(retrievalWrite).toHaveBeenCalledTimes(1);
+  const [[, request]] = fetchOwner.mock.calls;
+  expect(request).toMatchObject({ method: "PUT", body: JSON.stringify({ modelSelection }) });
+  expect(new Headers(request?.headers).get("tk")).toBe(initiator.credentials.token);
 });
 
 it("removes the transitional types from the platform contract", () => {
@@ -507,4 +555,9 @@ it("keeps the history-preservation notice in the delete confirmation impact", as
   const impact = await remove.inspectImpact!.inspect(host, [{ target: target(customId), input: {} }]);
   expect(impact?.summary).toBe("This deletes the selected agent definition. Existing conversations remain in history.");
   expect(impact?.objects).toEqual([{ target: { objectType: AGENT_DEFINITION, primaryKey: customId }, label: "Custom" }]);
+});
+
+it.each(Object.entries(agentDefinitionOperationLocales))("provides all agent operation messages in %s", (_locale, messages) => {
+  expect(Object.keys(messages).sort()).toEqual(Object.keys(agentDefinitionOperationLocales.en).sort());
+  for (const message of Object.values(messages)) expect(message.trim()).not.toBe("");
 });

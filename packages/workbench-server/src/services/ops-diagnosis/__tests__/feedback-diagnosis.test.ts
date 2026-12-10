@@ -28,8 +28,8 @@ vi.mock("../../product-panels/application-use", async importOriginal => ({
   ...await importOriginal<typeof import("../../product-panels/application-use")>(),
   requirePanelEntry: mocks.requirePanelEntry,
 }));
-vi.mock("../../product-panels/agent-definition-operations", async importOriginal => ({
-  ...await importOriginal<typeof import("../../product-panels/agent-definition-operations")>(),
+vi.mock("../../assistant/definition-operation-owner", async importOriginal => ({
+  ...await importOriginal<typeof import("../../assistant/definition-operation-owner")>(),
   createPanelAgentSession: mocks.createPanelAgentSession,
 }));
 vi.mock("../../assistant/session-operation-owner", async importOriginal => ({
@@ -57,9 +57,7 @@ beforeEach(() => {
   mocks.selectFeedbackRows.mockResolvedValue({
     rows: [{ id: feedbackId, threadId: ratedSessionId, runId: ratedRunId, turnKey: `turn.${ratedSessionId}.1` }],
   });
-  mocks.createPanelAgentSession.mockResolvedValue({
-    kind: "success", data: { sessionId: diagnosisSessionId }, created: { objectType: AGENT_SESSION, primaryKey: diagnosisSessionId },
-  });
+  mocks.createPanelAgentSession.mockResolvedValue({ kind: "success", data: { sessionId: diagnosisSessionId } });
   mocks.sendSessionMessage.mockResolvedValue({ kind: "success", data: {} });
   vi.spyOn(assistantStore, "opsDiagnosis").mockResolvedValue(doctor);
 });
@@ -83,7 +81,10 @@ it("diagnoses the rated run of the feedback record in a new session of the domai
   expect(mocks.sendSessionMessage).toHaveBeenCalledWith(
     host, { kind: "object", objectType: AGENT_SESSION, primaryKey: diagnosisSessionId },
     { message: `Diagnose this Turn (sessionId: ${ratedSessionId}, runId: ${ratedRunId}).` }, intentId);
-  expect(outcome).toMatchObject({ kind: "success", data: { sessionId: diagnosisSessionId } });
+  expect(outcome).toEqual({
+    kind: "success", data: { sessionId: diagnosisSessionId },
+    created: { objectType: AGENT_SESSION, primaryKey: diagnosisSessionId },
+  });
 });
 
 it("creates the session and sends its first turn under separate keys that a repeated intent keeps", async () => {
