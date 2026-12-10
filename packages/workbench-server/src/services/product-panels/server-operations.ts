@@ -36,7 +36,7 @@ import { operationTextFor, type BoundOperation, type OperationOwner } from "./ow
 import { governanceCompositeReads } from "../governance/composite-operation-reads";
 import { opsDiagnosisServerOperations } from "../ops-diagnosis/panel-operations";
 import { applicationBuilderServerOperations } from "../app-builder/application-panel-operations";
-import { dashboardServerOperations } from "../dashboard/panel-operations";
+import { dashboardOperationOwner } from "../dashboard/panel-operations";
 import { skillExportOperation, skillServerOperations } from "../skills/panel-operations";
 import { productCatalogServerOperations } from "./catalog-operations";
 import { HttpError } from "../../utils/errors";
@@ -254,6 +254,7 @@ export type PanelServerOperation = PanelWriteServerOperation | PanelReadServerOp
 const operationOwners: OperationOwner[] = [
   { operations: ownerOperationCatalog.operations, text: operationTextFor(ownerOperationCatalog.locales) },
   favoriteOperationOwner,
+  dashboardOperationOwner,
   objectDetailOperationOwner,
   feedbackExportOwner,
 ];
@@ -273,7 +274,6 @@ const registrations: readonly PanelServerOperation[] = [
   ...productCatalogServerOperations,
   ...operationOwners.flatMap(owner => owner.operations.map(operation => declaredServerOperation(operation, owner, governanceCompositeReads))),
   ...opsDiagnosisServerOperations,
-  ...dashboardServerOperations,
   ...applicationBuilderServerOperations,
 ];
 const jsonSchema = (schema: z.ZodTypeAny) => cachedZodToJsonSchema(schema, { effectStrategy: "input" });
