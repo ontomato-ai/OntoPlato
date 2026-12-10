@@ -82,7 +82,7 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
     optionField?: string;
     defaults?: RuntimeJsonObject;
     inputDefaults?: RuntimeJsonObject;
-    batch?: { groupBy: string; idsField: string };
+    batch?: { groupBy: string | { source: "input" }; idsField: string };
     multipart?: {
       field: string;
       part: string;

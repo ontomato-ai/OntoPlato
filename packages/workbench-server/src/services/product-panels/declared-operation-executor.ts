@@ -7,7 +7,7 @@ import { DATA_QUERY_GATEWAY } from "@ontomato/contracts/panel-client-requests";
 import {
   panelOperationImpactSchema, panelOwnerOperationDescriptorSchema, type PanelOperationImpact, type PanelReadOperationResult,
 } from "@ontomato/contracts/panel-operations";
-import type { PanelFileInput } from "@ontomato/contracts/panel-upload";
+import { readPanelUploadInput, writePanelUploadInput, type PanelFileInput } from "@ontomato/contracts/panel-upload";
 import { operationAcceptsTargetType, panelFormDescriptionSchema } from "@ontomato/contracts/panel-projection";
 import { backendPost } from "../../utils/backend-client";
 import { config } from "../../config/application";
@@ -47,10 +47,13 @@ function objectValidator<T = RuntimeJsonObject>(schema: RuntimeJsonObject) {
 }
 
 function normalizeInput(input: RuntimeJsonObject, fields: readonly string[]) {
-  const values = { ...input };
+  let values = { ...input };
   for (const field of fields) {
-    const value = values[field];
-    if (typeof value === "string") values[field] = value.trim();
+    const pointer = field.startsWith("/");
+    const value = pointer ? readPanelUploadInput(values, field) : values[field];
+    if (typeof value !== "string") continue;
+    if (pointer) values = writePanelUploadInput(values, field, value.trim()) as RuntimeJsonObject;
+    else values[field] = value.trim();
   }
   return values;
 }
@@ -326,6 +329,13 @@ async function postDeclaredEnvelope(operation: BoundOperation, host: PanelOperat
 function declaredGroupedWrite(operation: BoundOperation, resultSchema: z.ZodTypeAny) {
   const request = operation.request!;
   const { groupBy, idsField } = request.batch!;
+  const groupKey = (input: Record<string, unknown>) =>
+    typeof groupBy === "string" ? input[groupBy]
+      : JSON.stringify(input, (_key, value: unknown) => {
+        if (value === null || typeof value !== "object" || Array.isArray(value)) return value;
+        const object = value as Record<string, unknown>;
+        return Object.fromEntries(Object.keys(object).sort().map(key => [key, object[key]]));
+      });
   const itemSchema = z.discriminatedUnion("outcome", [
     z.object({ id: identity, outcome: z.literal("success"), data: runtimeJsonObjectSchema.and(resultSchema) }).strict(),
     z.object({ id: identity, outcome: z.literal("refusal"), code: z.string().min(1),
@@ -335,8 +345,9 @@ function declaredGroupedWrite(operation: BoundOperation, resultSchema: z.ZodType
   const answer = z.object({ items: z.array(itemSchema).nonempty() }).strict();
   type GroupAnswer = { items: Map<string, z.infer<typeof itemSchema>> }
     | { whole: Exclude<SinglePanelOperationOutcome, { kind: "success" }> };
-  async function send(host: PanelOperationHost, group: unknown, ids: string[]): Promise<GroupAnswer> {
-    const envelope = await postDeclaredEnvelope(operation, host, { [idsField]: ids, [groupBy]: group });
+  async function send(host: PanelOperationHost, input: Record<string, unknown>, ids: string[]): Promise<GroupAnswer> {
+    const values = typeof groupBy === "string" ? { [groupBy]: input[groupBy] } : input;
+    const envelope = await postDeclaredEnvelope(operation, host, { ...values, [idsField]: ids });
     if (!envelope.success) return {
       whole: ownerWriteFailure(envelope, request.failureCode!, operation.text(host.locale, request.failureKey!)),
     };
@@ -353,21 +364,21 @@ function declaredGroupedWrite(operation: BoundOperation, resultSchema: z.ZodType
   }
   return {
     async execute(host: PanelOperationHost, target: PanelRecordTarget, input: Record<string, unknown>) {
-      return outcome(host, await send(host, input[groupBy], [target.primaryKey]), target, input as RuntimeJsonObject);
+      return outcome(host, await send(host, input, [target.primaryKey]), target, input as RuntimeJsonObject);
     },
     async executeBatch(host: PanelOperationHost, calls: readonly PanelBatchCalls[number][]): Promise<PanelOperationOutcome> {
-      const groups = new Map<unknown, string[]>();
+      const groups = new Map<unknown, { input: Record<string, unknown>; ids: string[] }>();
       for (const { target, input } of calls) {
-        const key = input[groupBy];
-        const ids = groups.get(key);
-        if (ids) ids.push(target.primaryKey);
-        else groups.set(key, [target.primaryKey]);
+        const key = groupKey(input);
+        const group = groups.get(key);
+        if (group) group.ids.push(target.primaryKey);
+        else groups.set(key, { input, ids: [target.primaryKey] });
       }
       const answers = new Map<unknown, GroupAnswer>();
       let lastUnknown: Extract<SinglePanelOperationOutcome, { kind: "unknown" }> | undefined;
-      for (const [key, ids] of groups) {
+      for (const [key, { input, ids }] of groups) {
         try {
-          answers.set(key, await send(host, key, ids));
+          answers.set(key, await send(host, input, ids));
         } catch (error) {
           lastUnknown = { kind: "unknown", message: error instanceof Error ? error.message : String(error) };
           answers.set(key, { whole: lastUnknown });
@@ -376,7 +387,7 @@ function declaredGroupedWrite(operation: BoundOperation, resultSchema: z.ZodType
       if (lastUnknown && [...answers.values()].every(group => "whole" in group && group.whole.kind === "unknown")) return lastUnknown;
       const [first, ...rest] = calls.map(({ target, input }) => {
         const { objectType, primaryKey } = target;
-        return { target: { objectType, primaryKey }, outcome: outcome(host, answers.get(input[groupBy])!, target, input as RuntimeJsonObject) };
+        return { target: { objectType, primaryKey }, outcome: outcome(host, answers.get(groupKey(input))!, target, input as RuntimeJsonObject) };
       });
       return { kind: "batch", items: [first!, ...rest] };
     },

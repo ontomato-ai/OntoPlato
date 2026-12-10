@@ -4,7 +4,9 @@ import {
   SET_METRIC_VIEW_STATUS, TEST_EXECUTE_METRIC_VIEW, TEST_METRIC_VIEW,
 } from "@ontomato/contracts/panel-client-requests";
 import { en } from "../../../i18n/locales/en";
-import type { PanelOperationHost } from "../../product-panels/server-operations";
+import { operationDeclaration, type PanelBatchCalls, type PanelOperationHost } from "../../product-panels/server-operations";
+import { declaredServerOperation } from "../../product-panels/declared-operation-executor";
+import type { DeclaredOperation } from "../../product-panels/owner-operation";
 import { ready, refusalsOf } from "../../product-panels/__tests__/availability-fixture";
 import { m5ServerOperations } from "../panel-operations";
 import { reExplainPollOptions } from "../re-explain-job";
@@ -281,6 +283,66 @@ describe("metric and function panel server operations", () => {
       { ids: ["m1"], status: "PUBLISHED", publicationAccess: domain },
       { ids: ["m2"], status: "PUBLISHED", publicationAccess: policy },
     ]);
+  });
+
+  it("matches legacy status batches by normalized audience, target order and receipt", async () => {
+    const legacy = batchAction(SET_METRIC_VIEW_STATUS);
+    const declaration: DeclaredOperation = {
+      ...operationDeclaration(legacy),
+      labelKey: legacy.labelKey, objectType: METRIC_VIEW, permission: [],
+      trimInput: ["/publicationAccess/policyId"],
+      resultSchema: { type: "object", properties: { id: { type: "string", minLength: 1 } }, required: ["id"] },
+      request: {
+        path: "/metricView/setStatus", failureCode: "METRIC_VIEW_STATUS_FAILED", failureKey: "statusFailed",
+        batch: { groupBy: { source: "input" }, idsField: "ids" },
+      },
+      result: { objects: [{ from: "data.id", objectType: METRIC_VIEW }], objectTypes: [METRIC_VIEW] },
+    };
+    const candidate = declaredServerOperation(declaration, { operations: [declaration], text: (_locale, key) => key }, {});
+    if (candidate.effect !== "write" || !candidate.batch) throw new Error("Expected a declared batch write");
+
+    const domain = { kind: "domain" };
+    const reviewers = { kind: "policy", policyId: "reviewers" };
+    const finance = { kind: "policy", policyId: "finance" };
+    const call = (primaryKey: string, input: Record<string, unknown>) => ({
+      target: { ...metricTarget, primaryKey }, input,
+    });
+    const calls: PanelBatchCalls = [
+      call("m1", { status: "PUBLISHED", publicationAccess: domain }),
+      call("m2", { status: "PUBLISHED", publicationAccess: reviewers }),
+      call("m4", { status: "PUBLISHED", publicationAccess: finance }),
+      call("m3", { publicationAccess: { policyId: " reviewers ", kind: "policy" }, status: "PUBLISHED" }),
+      call("m5", { status: "PUBLISHED" }),
+    ];
+    const normalize = (entry: PanelBatchCalls[number]) => ({ ...entry, input: candidate.inputSchema.parse(entry.input) });
+    const normalizedCalls: PanelBatchCalls = [normalize(calls[0]), ...calls.slice(1).map(normalize)];
+    const answers = (_path: string, init: NonNullable<Parameters<typeof fetch>[1]>) => {
+      const { ids } = JSON.parse(String(init.body)) as { ids: string[] };
+      if (ids.includes("m4")) return new Response(null, { status: 502 });
+      const items = ids.reverse().map(id => {
+        if (id === "m2") return { id, outcome: "refusal", code: "METRIC_VIEW_SYSTEM", error: { message: "System metric" } };
+        if (id === "m5") return { id, outcome: "failure", error: { message: "Store unavailable" } };
+        return { id, outcome: "success", data: { id, status: "PUBLISHED" } };
+      });
+      return Response.json({ success: true, data: { items } });
+    };
+    const previous = hostWith(answers);
+    const declared = hostWith(answers);
+    const previousOutcome = await legacy.executeBatch(previous.host, calls);
+    const declaredOutcome = await candidate.executeBatch(declared.host, normalizedCalls, "test-intent");
+    const requests = (sent: typeof declared.sent) => sent.map(({ path, init }) => [path, JSON.parse(String(init.body))]);
+    expect(requests(declared.sent)).toEqual(requests(previous.sent));
+    expect(declared.sent.map(({ init }) => JSON.parse(String(init.body)))).toEqual([
+      { ids: ["m1"], status: "PUBLISHED", publicationAccess: domain },
+      { ids: ["m2", "m3"], status: "PUBLISHED", publicationAccess: reviewers },
+      { ids: ["m4"], status: "PUBLISHED", publicationAccess: finance },
+      { ids: ["m5"], status: "PUBLISHED" },
+    ]);
+    expect(declaredOutcome).toEqual(previousOutcome);
+
+    const offline = hostWith(() => new Response(null, { status: 502 }));
+    expect(await candidate.executeBatch(offline.host, normalizedCalls, "test-intent"))
+      .toEqual({ kind: "unknown", message: "Owner request failed: /metricView/setStatus" });
   });
 
   it("tells one metric's coded refusal from its uncoded failure", async () => {
