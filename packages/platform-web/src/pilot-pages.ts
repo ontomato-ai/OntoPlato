@@ -3,7 +3,7 @@ import type { PilotPage, PilotPageResolver } from "@ontomato/platform-shell";
 import PanelApplicationRoute from "./pages/PanelApplicationRoute.vue";
 import { platformRoutes } from "@ontomato/platform-shell/routes";
 import { DETAIL_SELECTIONS, detailSelectionAddress, type DetailSelection } from "./detail-selection";
-import { builtinApplicationForPath, panelEntryApplication } from "./catalog";
+import { builtinApplicationForPath, isConversationEntryPath, panelEntryApplication } from "./catalog";
 
 /**
  * The pages this assembly mounts beside a conversation (DESIGN.md "Applications and shells"). A page's own address is
@@ -18,6 +18,9 @@ import { builtinApplicationForPath, panelEntryApplication } from "./catalog";
  * here. The callback changes the parameter the conversation carries, never the browser's address, so the conversation
  * stays where it is and the page keeps its own address and its own state.
  *
+ * A conversation is never such a page: the agent platform's chat and an application's own conversation entry are what a
+ * page sits beside, so their addresses resolve to nothing here and a page opening one leaves for that address.
+ *
  * An address an answer or a knowledge text names may be a page's old detail address: it opens the panel that took that
  * page over, with its object selected, by the same conversion the router makes (`detail-selection.ts`).
  */
@@ -27,7 +30,7 @@ export function pilotPageResolver(
   return (asked) => {
     const address = detailSelectionAddress(selections, asked) ?? asked;
     const [path] = address.split("?");
-    if (isNativeChatPath(path)) return null;
+    if (isNativeChatPath(path) || isConversationEntryPath(path)) return null;
     // A built-in application's panel entry at its own address (`/dashboards`, `/ontology/components`), as the reader's
     // catalog lists it: the same page that shows it full, as that application's page. When only navigation summaries
     // (without `panelUses`) are loaded, match the owning built-in address space and let `PanelApplicationRoute` resolve it.

@@ -10,7 +10,7 @@ import { environment } from "../../config/environment";
 import { findCurrentProducts, type CurrentProductKind } from "../../infrastructure/product-current";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import { backendGet } from "../../utils/backend-client";
-import { tForLocale } from "../../i18n";
+import { productCatalogOperationText } from "./catalog-operation-locales";
 import { definitionVisibleInRange, usableCurrentIds, type DefinitionVisibilityRange } from "./access";
 import { classesUsingDetailPanel } from "./object-detail";
 import { findPanelUsers } from "./references";
@@ -112,7 +112,7 @@ export function productInUse(usage: ProductUsers) {
 
 /** Each user named in the reader's language; users the reader cannot see are only counted. */
 export function productUserLabels(usage: ProductUsers, locale = "en") {
-  const word = (key: string, params: Record<string, string | number>) => tForLocale(locale, `panels.productCatalog.usedBy.${key}`, params);
+  const word = (key: string, params: Record<string, string | number>) => productCatalogOperationText(locale, `panels.productCatalog.usedBy.${key}`, params);
   return [
     ...("applicationEntries" in usage ? [
       ...usage.applicationEntries.map(entry => word("entry", { application: entry.applicationName, path: entry.path })),
@@ -127,5 +127,5 @@ export function productUserLabels(usage: ProductUsers, locale = "en") {
 /** The refusal of a delete whose target is still used, naming who uses it. */
 export function productInUseRefusal(kind: CurrentProductKind, usage: ProductUsers, locale = "en") {
   const users = new Intl.ListFormat(locale, { type: "conjunction" }).format(productUserLabels(usage, locale));
-  return new HttpError(409, tForLocale(locale, `panels.productCatalog.${kind}.inUseBy`, { users }), PRODUCT_IN_USE, usage);
+  return new HttpError(409, productCatalogOperationText(locale, `panels.productCatalog.${kind}.inUseBy`, { users }), PRODUCT_IN_USE, usage);
 }

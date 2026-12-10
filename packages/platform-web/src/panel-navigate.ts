@@ -23,10 +23,11 @@ export function installPanelApplicationOpener(opener: ApplicationAddressOpener |
 
 /**
  * Where a panel's code goes when it asks to open an address (big main's ruling, 2026-11-21): a page of the platform,
- * opened by the router at the panel's own address, or by the conversation's display (`beside`) when the panel is shown
- * beside a conversation. An address the platform has no page for — none exists, or the reader's edition does not
- * register it — moves nothing: the reader is told on the page, and the call is refused with the same reason. Without
- * this, such an address landed on the start page, or nothing happened at all.
+ * opened by the router at the panel's own address, or by the conversation (`beside`) when the panel is shown beside a
+ * conversation — its display for a page it shows beside itself, the router for any other address, such as a
+ * conversation entry with a session. An address the platform has no page for — none exists, or the reader's edition
+ * does not register it — moves nothing: the reader is told on the page, and the call is refused with the same reason.
+ * Without this, such an address landed on the start page, or nothing happened at all.
  *
  * A page that opened and then refuses the reader says so itself, as it does for any address. The reader keeping a page
  * with unsaved changes is the reader's own choice, and nothing is said.

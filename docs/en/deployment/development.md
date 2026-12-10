@@ -5,7 +5,7 @@ This page is for OntoPlato developers, covering the repository layout, local dev
 ## Repository layout
 
 - `apps/`: final application entry points (`workbench`, `data-engine`, `agent-runtime`, `gateway`, `praxis`).
-- `packages/`: shared TypeScript, Vue, and Java packages (`workbench-server`, `workbench-ui`, `data-engine-core`, `data-adapters/*` including `m3`, `apps-sdk`, `contracts`, `platform-auth`, `skill-scripts`, and UI/governance packages).
+- `packages/`: shared TypeScript, Vue, and Java packages (backend `workbench-server`, `agent-runtime`, `data-engine-core`, `data-adapters/*` including `m3`, `skill-scripts`, plus layered frontend and product-layer packages `contracts`, `design-tokens`, `markdown`, `platform-auth`, `platform-core`, `foundation-ui`, `agent-shell-ui`, `panel-runtime`, `apps-sdk`, `platform-shell`, `platform-web`, `builtin-panels`, and `platform-admin`).
 - `applications/`: built-in application sources (`data-agent`).
 - `skills/`: all 20 bilingual built-in `ontoplato-*` skills (`skills/zh/` and `skills/en/`).
 - `deploy/`: public Docker Compose orchestration, `.env.example`, `initdb.sh`, `prepare-env.py`, and `runtime_policy.py`.
