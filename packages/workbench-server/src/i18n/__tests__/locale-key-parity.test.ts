@@ -1,3 +1,4 @@
+import { diagnosisOperationMessages } from "../../services/ops-diagnosis/operation-locales";
 import mcpCatalog from "../../../../agent-runtime/src/mcp-operation-catalog.json" with { type: "json" };
 import { supportedLocales } from "../index";
 import { en } from "../locales/en";
@@ -51,14 +52,12 @@ describe("对象详情服务端词包", () => {
 });
 
 describe("质量诊断服务端词包", () => {
-  it.each(nonEnglishLocales)("%s 含全部公共质量诊断词条与 MQL 词条", (_locale, messages: Readonly<Record<string, unknown>>) => {
+  it.each(nonEnglishLocales)("%s includes the diagnosis locale keys and placeholders", (locale, messages) => {
     const english = Object.entries(en).filter(([key]) => isOpsKey(key));
+    const ownerMessages = diagnosisOperationMessages[locale as keyof typeof diagnosisOperationMessages];
     expectContainsEnglish(messages, english);
-    expect(mqlOpsKeys.filter((key) => !Object.hasOwn(messages, key))).toEqual([]);
-    for (const key of mqlOpsKeys) {
-      expect(typeof messages[key], key).toBe("string");
-      expect(String(messages[key]).trim(), key).not.toBe("");
-    }
+    expectContainsEnglish(ownerMessages, Object.entries(diagnosisOperationMessages.en));
+    for (const key of mqlOpsKeys) expect(ownerMessages[key].trim(), key).not.toBe("");
   });
 });
 

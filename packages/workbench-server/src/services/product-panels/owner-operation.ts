@@ -1,7 +1,7 @@
 import type { panelOwnerReceiptSchema } from "@ontomato/contracts/panel-agent";
 import { getLocale, resolveLocale } from "../../i18n";
 import type {
-  PanelImpactInspector, PanelOperationAvailability, PanelOperationHost, PanelReadServerOperation,
+  PanelImpactInspector, PanelOperationAvailability, PanelOperationHost, PanelOperationInputForm, PanelReadServerOperation,
   PanelRecordTarget, PanelWriteServerOperation, SinglePanelOperationOutcome,
 } from "./server-operations";
 import type { RuntimeJsonObject, RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
@@ -124,7 +124,9 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
     removed?: AffectedIdentity[];
     removeWhen?: string;
     includeTargetType?: boolean;
-    includeType?: AffectedIdentity & { objectType: string; addType?: string };
+    includeType?:
+      | (AffectedIdentity & { objectType: string; addType?: string })
+      | { from: string; objectType: string; when: true };
     messageFromList?: { field: string; key: string; parameter: string; separator: string };
     download?: { from: string; titleKey: string; summaryKey: string };
   } & (
@@ -171,6 +173,8 @@ export interface OperationOwner {
   inputSchemas?: Readonly<Record<string, z.ZodType<Record<string, unknown>>>>;
   /** Native result validators when the published JSON schema does not express the full constraint. */
   resultSchemas?: Readonly<Record<string, z.ZodTypeAny>>;
+  inputForms?: Readonly<Record<string, PanelOperationInputForm>>;
+  resultSections?: Readonly<Record<string, NonNullable<PanelReadServerOperation["describeResultSections"]>>>;
   formHooks?: Readonly<Record<string, FormHooks>>;
 }
 

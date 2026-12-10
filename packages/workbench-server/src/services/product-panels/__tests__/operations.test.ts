@@ -1,3 +1,5 @@
+import { AUTOTEST_RUN, BUILD_TURN_EVIDENCE, DOWNLOAD_TURN_EVIDENCE, KEEP_AUTOTEST_RUN, TURN_EVIDENCE } from "@ontomato/contracts/platform-object-types";
+import { workbenchManagement } from "@ontomato/contracts/workbench-management";
 import AdmZip from "adm-zip";
 import { CHECK_EXTERNAL_MCP_SERVICE, DELETE_EXTERNAL_MCP_SERVICE, EXTERNAL_MCP_SERVICE } from "@ontomato/contracts/platform-object-types";
 import { AGENT_EXECUTION_HEADER } from "@ontomato/contracts/agent-runtime-business-callbacks";
@@ -22,6 +24,7 @@ import { runtimeJsonObjectSchema, type RuntimeJsonObject } from "@ontomato/contr
 import type { RuntimeRun } from "@ontomato/contracts/agent-runtime";
 import { openPresentationView } from "../../agent-host/presentation";
 import { workbenchLogging } from "../../../logging/logger";
+const registeredOwner = serverOperations.registeredPanelOperation;
 const skillImport = vi.hoisted(() => ({ inspectImport: vi.fn(), importSkill: vi.fn() }));
 const mocks = vi.hoisted(() => ({createDefinition:vi.fn(), updateDefinition:vi.fn(), admitAgent:vi.fn(), assertPermission:vi.fn(),query:vi.fn(),backend:vi.fn(),run:vi.fn(),session:vi.fn(),request:vi.fn(),resolve:vi.fn(),panel:vi.fn(),projection:vi.fn(),pages:vi.fn(),restore:vi.fn(),sessionActor:vi.fn(),mcpServices:vi.fn(),saveMcpService:vi.fn(),mcpTools:vi.fn(),deleteMcpService:vi.fn(),channelAgents:vi.fn(),allowedAgents:vi.fn()}));
 vi.mock("../../../i18n", async (importOriginal) => {
@@ -1748,6 +1751,61 @@ it("prepares a registered Action trial with only its upload reference and sends 
   } finally {
     stop();
   }
+});
+
+it.each([
+  ["en", "Turn workspace not found", "Test batch not found.", "Workspace access denied"],
+  ["zh-CN", "未找到对应的 Turn 证据工作区。", "未找到对应的测试批次。", "无权访问该工作区"],
+])("keeps diagnosis 404 and 403 responses at the registered entry in %s", async (locale, missingTurn, hiddenRun, denied) => {
+  vi.spyOn(serverOperations, "registeredPanelOperation").mockImplementation(registeredOwner);
+  const reader = { ...credentials, locale };
+  const turnKey = "turn.syntheticThread.1";
+  const manifestStore = await import("../../../platform/diagnosis/observe/workspaces/store");
+  const runStore = await import("../../../platform/diagnosis/autotest/results/store");
+  const loadTurn = vi.spyOn(manifestStore, "loadManifest").mockReturnValue(null);
+  vi.spyOn(runStore, "loadRunMetaForDomain").mockReturnValue(null);
+  const panel = await mocks.panel();
+  panel.manifest.state.turn = { type: { kind: "object", objectType: TURN_EVIDENCE } };
+  panel.manifest.members.run.inputs = { turn: { state: "turn" } };
+  mocks.projection.mockResolvedValue({
+    id: "run", componentId: "run", binding: { kind: "PlatformOperation", id: DOWNLOAD_TURN_EVIDENCE },
+    inputs: { turn: { kind: "object", objectType: TURN_EVIDENCE } },
+  });
+  await expect(readPanelOperation(owner, reader, {
+    applicationId: "A", useId: "tasks", operationId: "run.download",
+    call: { target: { kind: "object", objectType: TURN_EVIDENCE, primaryKey: turnKey }, input: {} },
+  })).rejects.toMatchObject({ status: 404, message: missingTurn });
+  expect(mocks.assertPermission).toHaveBeenCalledWith(workbenchManagement.opsTurnEvidenceRead, owner, reader);
+
+  const backend = mocks.backend.getMockImplementation()!;
+  mocks.backend.mockImplementation(async (name: string, url: string, ...args: unknown[]) => {
+    if (!url.endsWith("/internal/workbench-panel-reads")) return backend(name, url, ...args);
+    return { text: JSON.stringify({ viewer: owner, results: [{ status: "ready", payload: workbenchManagement.opsRunsRead.id }] }) };
+  });
+  const actor = { owner, credentials: reader };
+  panel.manifest.state.run = { type: { kind: "object", objectType: AUTOTEST_RUN } };
+  panel.manifest.members.run.inputs = { run: { state: "run" } };
+  mocks.projection.mockResolvedValue({
+    id: "run", componentId: "run", binding: { kind: "PlatformOperation", id: KEEP_AUTOTEST_RUN },
+    inputs: { run: { kind: "object", objectType: AUTOTEST_RUN } },
+  });
+  const placement = { ...await requireDirectPanelMember(owner, reader, panel, "run"), panel, slot: "run" };
+  await expect(readRegisteredProjectionOperations(actor, placement, {
+    run: { className: AUTOTEST_RUN, primaryKey: "synthetic-hidden-run" },
+  })).rejects.toMatchObject({ status: 403, message: hiddenRun });
+
+  loadTurn.mockReturnValue({ workspaceId: turnKey, domainId: "another-domain", status: "completed", createdAt: "2026-12-10T00:00:00Z" });
+  panel.manifest.members.run.inputs = {};
+  mocks.projection.mockResolvedValue({
+    id: "run", componentId: "run", binding: { kind: "PlatformOperation", id: BUILD_TURN_EVIDENCE }, inputs: {},
+  });
+  const prepared = await prepareHumanPanelOperation(owner, reader, {
+    applicationId: "A", useId: "tasks", operationId: "run.build", call: { target: null, input: { turnKey } },
+  });
+  await expect(dispatchHumanPanelOperation(owner, reader, prepared.intentId)).resolves.toMatchObject({
+    outcome: { kind: "refusal", code: "TURN_BUILD_REFUSED", message: denied },
+  });
+  expect(mocks.assertPermission).toHaveBeenCalledWith(workbenchManagement.opsTurnEvidenceBuild, owner, reader);
 });
 
 it("runs a registered read for a preview reader with the preview identity, without creating an intent", async () => {
