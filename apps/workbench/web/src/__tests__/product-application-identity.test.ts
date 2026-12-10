@@ -4,6 +4,58 @@ import { describe, expect, it } from "vitest";
 import ProductApplicationIdentity from "../edition/ProductApplicationIdentity.vue";
 
 describe("product application identity", () => {
+  it("moves the identity out of cached hidden pages and follows responsive navigation", async () => {
+    const workspace = document.createElement("div");
+    workspace.className = "platform-app-body";
+    workspace.innerHTML = `
+      <style>.identity-test-hidden { display: none; }</style>
+      <section id="catalog"><span data-application-identity-host="page"></span></section>
+      <section id="detail" hidden><span data-application-identity-host="detail"></span><h1>Record</h1><button>Back</button></section>
+      <header id="compact" hidden><span data-application-identity-host="compact"></span></header>
+      <aside id="drawer" hidden><div id="drawer-heading" hidden><span data-application-identity-host="compact-menu"></span></div><span data-application-identity-host="picker"></span></aside>
+      <div id="identity-mount"></div>`;
+    document.body.append(workspace);
+    const wrapper = mount(ProductApplicationIdentity, {
+      attachTo: workspace.querySelector("#identity-mount")!,
+      props: { application: { id: "agents", label: "Agent platform", icon: "bot", prefix: "/agents", category: "business" as const } },
+      global: { plugins: [createI18n({ legacy: false, locale: "zh-CN", messages: {} })] },
+    });
+    const host = () => workspace.querySelector(".product-application-identity")?.parentElement;
+    const element = (id: string) => workspace.querySelector<HTMLElement>(`#${id}`)!;
+    try {
+      await flushPromises();
+      expect(element("catalog").contains(host()!)).toBe(true);
+      element("catalog").style.display = "none";
+      element("detail").hidden = false;
+      await flushPromises();
+      expect(host()?.dataset.applicationIdentityHost).toBe("detail");
+      expect(element("detail").querySelector("h1")?.textContent).toBe("Record");
+      expect(element("detail").querySelector("button")?.textContent).toBe("Back");
+
+      element("compact").hidden = false;
+      await flushPromises();
+      expect(host()?.dataset.applicationIdentityHost).toBe("compact");
+      element("drawer").hidden = false;
+      element("drawer-heading").hidden = false;
+      await flushPromises();
+      expect(host()?.dataset.applicationIdentityHost).toBe("compact-menu");
+      element("drawer").className = "identity-test-hidden";
+      await flushPromises();
+      expect(host()?.dataset.applicationIdentityHost).toBe("compact");
+
+      element("drawer").className = "";
+      element("drawer-heading").hidden = true;
+      element("compact").hidden = true;
+      window.dispatchEvent(new Event("resize"));
+      await flushPromises();
+      expect(host()?.dataset.applicationIdentityHost).toBe("picker");
+      expect(workspace.querySelectorAll(".product-application-identity")).toHaveLength(1);
+    } finally {
+      wrapper.unmount();
+      workspace.remove();
+    }
+  });
+
   it("keeps the catalog label separate and updates when the owning application changes", async () => {
     const i18n = createI18n({ legacy: false, locale: "zh-CN", messages: {} });
     const application = { id: "episteme", label: "Knowledge workspace", icon: "book-open", prefix: "/episteme", category: "business" as const };

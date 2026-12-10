@@ -20,19 +20,32 @@ const chineseName = computed(() => locale.value === "zh-TW" ? identity.value?.tr
 const showChinese = computed(() => locale.value.startsWith("zh"));
 const origin = ref<HTMLElement>();
 const target = shallowRef<HTMLElement | null>(null);
+const inlineHeading = computed(() => ["menu", "picker", "compact", "compact-menu"].includes(target.value?.dataset.applicationIdentityHost ?? ""));
 let observer: MutationObserver | undefined;
 let workspace: HTMLElement | null = null;
 
-// Prefer the application's menu, including one mounted after its page header.
+// Cached pages and responsive drawers keep their anchors mounted while hidden.
+function visibleHost(host: HTMLElement) {
+  for (let parent = host.parentElement; parent && parent !== workspace; parent = parent.parentElement) {
+    const style = getComputedStyle(parent);
+    if (parent.hidden || parent.inert || parent.getAttribute("aria-hidden") === "true"
+      || style.display === "none" || style.visibility === "hidden" || style.visibility === "collapse") return false;
+  }
+  return true;
+}
+
+// Prefer the visible application menu, then the compact bar, then the current page.
 function locateHeading() {
-  target.value = workspace?.querySelector<HTMLElement>('[data-application-identity-host="menu"], [data-application-identity-host="picker"]')
-    ?? workspace?.querySelector<HTMLElement>("[data-application-identity-host]") ?? null;
+  const hosts = [...(workspace?.querySelectorAll<HTMLElement>("[data-application-identity-host]") ?? [])].filter(visibleHost);
+  target.value = hosts.find(host => ["menu", "picker", "compact-menu"].includes(host.dataset.applicationIdentityHost!))
+    ?? hosts.find(host => host.dataset.applicationIdentityHost === "compact") ?? hosts[0] ?? null;
 }
 onMounted(() => {
   workspace = origin.value?.closest<HTMLElement>(".platform-app-body") ?? null;
   if (!workspace) return;
   observer = new MutationObserver(locateHeading);
-  observer.observe(workspace, { childList: true, subtree: true });
+  observer.observe(workspace, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "class", "hidden", "inert", "aria-hidden"] });
+  window.addEventListener("resize", locateHeading);
   locateHeading();
 });
 watch(() => props.application.id, async () => {
@@ -40,18 +53,24 @@ watch(() => props.application.id, async () => {
   await nextTick();
   locateHeading();
 });
-onBeforeUnmount(() => observer?.disconnect());
+onBeforeUnmount(() => {
+  observer?.disconnect();
+  window.removeEventListener("resize", locateHeading);
+});
 </script>
 
 <template>
   <span ref="origin" hidden />
   <Teleport v-if="identity && target" :to="target">
-    <span class="product-application-identity" :class="{ bilingual: showChinese }" :data-application="application.id">
+    <span class="product-application-identity" :class="{ bilingual: showChinese, 'inline-heading': inlineHeading }" :data-application="application.id">
       <span class="product-identity-name">
         <span v-if="showChinese" class="product-identity-chinese">{{ chineseName }}</span>
         <span class="product-identity-english" lang="en">{{ identity.english }}</span>
       </span>
-      <span v-if="target.dataset.applicationIdentityHost === 'picker'" class="product-identity-caption">{{ application.label }}</span>
+      <template v-if="inlineHeading">
+        <span class="product-identity-divider" aria-hidden="true" />
+        <span class="product-identity-caption" :title="application.label">{{ application.label }}</span>
+      </template>
     </span>
   </Teleport>
 </template>
@@ -71,6 +90,27 @@ onBeforeUnmount(() => observer?.disconnect());
   align-items: baseline;
   gap: var(--spacing-sm);
   white-space: nowrap;
+  flex: none;
+}
+.inline-heading {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  gap: var(--spacing-sm);
+}
+.product-identity-divider {
+  flex: none;
+  inline-size: 1px;
+  block-size: 14px;
+  background: var(--el-border-color);
+}
+.product-identity-caption {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .bilingual .product-identity-english,
 .product-identity-caption {
@@ -88,10 +128,8 @@ onBeforeUnmount(() => observer?.disconnect());
 .product-branded-shell .app-menu-title:has(.product-application-identity),
 .product-branded-shell .ab-rail-head:has(.product-application-identity) {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  gap: var(--spacing-xs);
+  align-items: center;
+  padding-inline: var(--spacing-sm);
   padding-block: var(--spacing-sm);
   padding-block-end: var(--spacing-md);
   margin-block-end: var(--spacing-sm);
@@ -99,7 +137,14 @@ onBeforeUnmount(() => observer?.disconnect());
 }
 .product-branded-shell .app-menu-title:has(.product-application-identity) > .app-menu-label,
 .product-branded-shell .ab-rail-head:has(.product-application-identity) > .ab-rail-label,
-.product-branded-shell .nav-head:has(.product-application-identity) > .column-head,
+.product-branded-shell .nav-head:has(.product-application-identity) > .column-head {
+  display: none;
+}
+.product-branded-shell :is(.app-menu-title, .ab-rail-head):has(.product-application-identity) > [data-application-identity-host] {
+  display: block;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
 .product-branded-shell .header-text:has(> [data-application-identity-host="page"] .product-application-identity) > .page-title,
 .product-branded-shell .sdk-page-header-heading:has(> [data-application-identity-host="page"] .product-application-identity) > .sdk-page-header-title,
 .product-branded-shell .sdk-page-header-heading:has(> [data-application-identity-host="page"] .product-application-identity) > .sdk-page-header-title-slot {
@@ -128,7 +173,7 @@ onBeforeUnmount(() => observer?.disconnect());
 .product-branded-shell .sdk-page-header-heading:has(> [data-application-identity-host="page"] > .product-application-identity) {
   display: contents;
 }
-.product-branded-shell [data-application-identity-host="page"]:has(> .product-application-identity) {
+.product-branded-shell :is([data-application-identity-host="page"], [data-application-identity-host="detail"]):has(> .product-application-identity) {
   position: relative;
   display: flex;
   grid-column: 1;
@@ -138,7 +183,7 @@ onBeforeUnmount(() => observer?.disconnect());
   min-block-size: var(--control-height);
   padding-inline-end: var(--spacing-lg);
 }
-.product-branded-shell [data-application-identity-host="page"]:has(> .product-application-identity)::after {
+.product-branded-shell :is([data-application-identity-host="page"], [data-application-identity-host="detail"]):has(> .product-application-identity)::after {
   content: "";
   position: absolute;
   inset-inline-end: 0;
@@ -183,19 +228,13 @@ onBeforeUnmount(() => observer?.disconnect());
 .product-branded-shell .sdk-page-header-text:has([data-application-identity-host="page"] > .product-application-identity):has(.sdk-page-header-leading) :is(.sdk-page-header-title, .sdk-page-header-title-slot, .sdk-page-header-description) {
   grid-column: 3;
 }
-/* The agent selector is an input beneath one application heading, not another title. */
-.product-branded-shell .product-application-identity[data-application="agents"] {
-  flex-direction: row;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: var(--spacing-xs) var(--spacing-sm);
-}
-.product-branded-shell .nav-head:has([data-application="agents"]) .agent-switch.head {
+/* The agent selector is an input beneath the shared inline application heading. */
+.product-branded-shell .agent-shell:has([data-application="agents"]) .nav-head .agent-switch.head {
   min-height: 0;
   padding-inline: 0;
   margin-block-start: var(--spacing-sm);
 }
-.product-branded-shell .nav-head:has([data-application="agents"]) .agent-switch.head .switch-trigger {
+.product-branded-shell .agent-shell:has([data-application="agents"]) .nav-head .agent-switch.head .switch-trigger {
   width: 100%;
   height: var(--control-height);
   justify-content: space-between;
@@ -206,8 +245,29 @@ onBeforeUnmount(() => observer?.disconnect());
   font-weight: var(--font-medium);
   line-height: var(--leading-sm);
 }
-.product-branded-shell .nav-head:has([data-application="agents"]) .agent-switch.head .switch-trigger:is(:hover, [aria-expanded="true"]) {
+.product-branded-shell .agent-shell:has([data-application="agents"]) .nav-head .agent-switch.head .switch-trigger:is(:hover, [aria-expanded="true"]) {
   background: var(--shell-panel-hover);
   border-color: var(--el-border-color-dark);
+}
+.product-branded-shell :is(.compact-nav-toggle, .compact-nav-heading):has(.product-application-identity) > .compact-nav-title {
+  display: none;
+}
+.product-branded-shell [data-application-identity-host="detail"]:has(> .product-application-identity) {
+  flex: none;
+  margin-inline-end: var(--spacing-sm);
+}
+@container (max-width: 600px) {
+  .product-branded-shell .ab-rail:has(.product-application-identity) {
+    padding-block-start: var(--spacing-sm);
+    padding-inline: var(--page-gutter);
+  }
+  .product-branded-shell :is(.app-menu-title, .ab-rail-head):has(.product-application-identity) { padding-inline: 0; }
+}
+@media (max-width: 600px) {
+  .product-branded-shell .ab-rail:has(.product-application-identity) {
+    padding-block-start: var(--spacing-sm);
+    padding-inline: var(--page-gutter);
+  }
+  .product-branded-shell :is(.app-menu-title, .ab-rail-head):has(.product-application-identity) { padding-inline: 0; }
 }
 </style>
