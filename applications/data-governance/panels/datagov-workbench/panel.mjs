@@ -117,6 +117,17 @@ await mountPanel({
         case "datagov:sync-read":
           void answerSyncRead(event);
           break;
+        case "datagov:open-route": {
+          // 只允许平台内的少数设置页：模型配置由平台统一维护。
+          const path = typeof data.path === "string" ? data.path : "";
+          if (path !== "/settings/model-config") return;
+          try {
+            window.top.location.hash = "#" + path;
+          } catch {
+            window.open(path, "_blank", "noopener");
+          }
+          break;
+        }
       }
     }
 

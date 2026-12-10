@@ -34,6 +34,7 @@ const activeTab = ref('org')
  */
 const props = defineProps({ onlySection: { type: String, default: '' } })
 if (props.onlySection) activeTab.value = props.onlySection
+if (fusionShell && activeTab.value === 'llm') activeTab.value = 'org'
 const settingsTabKeys = new Set(['org', 'llm', 'notifications', 'audit', 'logs', 'plugins', 'integrations', 'performance'])
 const pluginEntries = ref([])
 
@@ -1167,6 +1168,7 @@ watch(() => route.query.tab, (tab) => {
           <span>{{ $t('组织与权限') }}</span>
         </div>
         <div
+          v-if="!fusionShell"
           class="nav-item"
           :class="{ active: activeTab === 'llm' }"
           @click="activeTab = 'llm'"
@@ -1411,8 +1413,9 @@ watch(() => route.query.tab, (tab) => {
           @update:dept-member-search-text="deptMemberSearchText = $event"
         />
 
-        <!-- 大模型配置 -->
+        <!-- 大模型配置：融合模式下由平台统一管理，本页不再提供 -->
         <div
+          v-if="!fusionShell"
           v-show="activeTab === 'llm'"
           data-ai-guide="system-llm-config"
         >

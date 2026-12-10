@@ -406,7 +406,32 @@ function loadIfNeeded() {
   if (!payload.value && !loading.value) void load()
 }
 
+/**
+ * 融合模式下模型归平台管理：把「大模型配置」交给平台打开，避免用户在这里改一份
+ * 会被平台覆盖的副本。消息通道与 datagov:chat-open 相同，由面板中继到平台路由。
+ */
+function openPlatformModelConfig() {
+  const embed = typeof window === 'undefined' ? null : window.__DATAGOV_EMBED_CONTEXT__
+  const platformOrigin = embed?.origin
+    || (window.location.port === '15175' ? window.location.origin.replace(':15175', ':3000') : '')
+  const target = platformOrigin + '/#/settings/model-config'
+  // 同源部署（生产）：直接带平台路由过去，用户回到模型设置页。
+  try {
+    if (window.top && window.top.location.origin === window.location.origin) {
+      window.top.location.hash = '#/settings/model-config'
+      return true
+    }
+  } catch { /* 跨域时继续尝试新标签 */ }
+  // 预览跨域场景：浏览器可能同时拦住顶层导航与弹窗，明确告知去哪里配置，而不是静默失败。
+  try {
+    if (platformOrigin && window.open(target, '_blank', 'noopener')) return true
+  } catch { /* 落到提示 */ }
+  message.info(i18nT('模型由平台统一管理：请在平台「设置 → 模型配置」中维护'))
+  return false
+}
+
 function openLlmConfig() {
+  if (usesOntoPlatoShell && openPlatformModelConfig()) return
   layoutStore.openPanel('platform.llm')
   layoutStore.toggleRight(true)
 }
