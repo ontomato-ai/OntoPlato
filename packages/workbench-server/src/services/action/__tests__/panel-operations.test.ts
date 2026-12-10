@@ -65,6 +65,7 @@ describe("Action operation owner locales", () => {
   const english = Object.entries(ownerOperationCatalog.locales.en).filter(([key]) =>
     key.startsWith("panels.action.") || /^panels\.confirmation\.(delete|publish)ActionImpact$/.test(key));
   const placeholders = (message: string) => (message.match(/\{\w+\}/g) ?? []).sort();
+  const errorCopy = /(?:Failed|Interrupted|Timeout|draftIdPresent|targetIdMismatch)$/;
 
   it.each(supportedLocales())("supplies Action operation copy and placeholders in %s", locale => {
     const messages = ownerOperationCatalog.locales[locale];
@@ -74,6 +75,7 @@ describe("Action operation owner locales", () => {
       expect(typeof translation, key).toBe("string");
       expect(translation.trim(), key).not.toBe("");
       expect(placeholders(translation), key).toEqual(placeholders(value));
+      if (locale !== "en" && errorCopy.test(key)) expect(translation, key).not.toBe(value);
     }
     for (const operation of ownerOperationCatalog.operations) {
       if (operation.objectType === ACTION) {
@@ -251,14 +253,32 @@ describe("action panel server operations", () => {
     expect(JSON.parse(String(sent[0]?.init.body))).toEqual(values);
   });
 
-  it("rejects an explicit id on a new action before saving it", async () => {
+  it("rejects a draft ID or a mismatched action ID with the Chinese owner message before saving", async () => {
     const operation = write(`${ACTION}.save`);
     const { host, sent } = hostWith(() => Response.json({ success: true, data: { id: "a-new" } }));
-
-    await expect(operation.execute(host, { kind: "draft" }, {
+    const locale = "zh-CN";
+    const text = ownerOperationCatalog.locales[locale];
+    await expect(operation.execute({ ...host, locale }, { kind: "draft" }, {
       values: { name: "Approve order", id: null },
-    })).rejects.toMatchObject({ code: "TARGET_ID_MISMATCH" });
+    })).rejects.toMatchObject({ code: "TARGET_ID_MISMATCH", message: text["panels.action.draftIdPresent"] });
+    await expect(operation.execute({ ...host, locale }, actionTarget, {
+      values: { name: "Approve order", id: secondAction.primaryKey },
+    })).rejects.toMatchObject({ code: "TARGET_ID_MISMATCH", message: text["panels.action.targetIdMismatch"] });
     expect(sent).toHaveLength(0);
+  });
+
+  it("uses the Chinese owner read fallback and keeps a message supplied by the owner", async () => {
+    const operation = action(DELETE_ACTION);
+    const locale = "zh-CN";
+    const text = ownerOperationCatalog.locales[locale];
+    const missing = hostWith(() => Response.json({ success: false }));
+    await expect(operation.targetLabel!({ ...missing.host, locale }, actionTarget))
+      .rejects.toMatchObject({ code: "ACTION_UNAVAILABLE", message: text["panels.action.targetReadFailed"] });
+
+    const message = "Owner-provided reason";
+    const refused = hostWith(() => Response.json({ success: false, message }));
+    await expect(operation.targetLabel!({ ...refused.host, locale }, actionTarget))
+      .rejects.toMatchObject({ code: "ACTION_UNAVAILABLE", message });
   });
 
   it("accepts action and draft targets for form saves", () => {
@@ -550,11 +570,24 @@ describe("action panel server operations", () => {
           },
         });
       });
-      expect(await operation.execute(failed.host, actionTarget, {})).toEqual({
+      const locale = "zh-CN";
+      expect(await operation.execute({ ...failed.host, locale }, actionTarget, {})).toEqual({
         kind: "failure",
         code: "ACTION_REEXPLAIN_FAILED",
         message: "Model timed out",
       });
+
+      for (const [status, code, key] of [
+        ["failed", "ACTION_REEXPLAIN_FAILED", "reExplainJobFailed"],
+        ["interrupted", "ACTION_REEXPLAIN_INTERRUPTED", "reExplainInterrupted"],
+      ]) {
+        const { host } = hostWith(path => Response.json({ success: true, data: {
+          jobId: "job-terminal", status: path.endsWith("/action/re-explain") ? "running" : status,
+        } }));
+        await expect(operation.execute({ ...host, locale }, actionTarget, {})).resolves.toEqual({
+          kind: "failure", code, message: ownerOperationCatalog.locales[locale][`panels.action.${key}`],
+        });
+      }
     } finally {
       reExplainPollOptions.intervalMs = originalInterval;
     }
