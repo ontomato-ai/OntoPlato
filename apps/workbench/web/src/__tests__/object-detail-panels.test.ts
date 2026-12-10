@@ -25,13 +25,13 @@ import { platformTypeTableEntrySchema } from "@ontomato/contracts/platform-type-
 import { components } from "../../../../../packages/apps-sdk/src/catalogue";
 import { useApplicationCatalog } from "../../../../../packages/platform-web/src/catalog";
 import PanelApplicationRoute from "../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue";
-import outerSource from "../../../../../packages/ontology-manager/resources/builtin-panels/object-detail/panel.json";
-import outerHtml from "../../../../../packages/ontology-manager/resources/builtin-panels/object-detail/panel.html?raw";
-import outerModule from "../../../../../packages/ontology-manager/resources/builtin-panels/object-detail/panel.mjs?raw";
-import bodyProjections from "../../../../../packages/ontology-manager/resources/builtin-panels/object-detail-body/projections.json";
-import bodySource from "../../../../../packages/ontology-manager/resources/builtin-panels/object-detail-body/panel.json";
-import bodyHtml from "../../../../../packages/ontology-manager/resources/builtin-panels/object-detail-body/panel.html?raw";
-import bodyModule from "../../../../../packages/ontology-manager/resources/builtin-panels/object-detail-body/panel.mjs?raw";
+import outerSource from "../../../../../packages/builtin-panels/ontology/object-detail/panel.json";
+import outerHtml from "../../../../../packages/builtin-panels/ontology/object-detail/panel.html?raw";
+import outerModule from "../../../../../packages/builtin-panels/ontology/object-detail/panel.mjs?raw";
+import bodyProjections from "../../../../../packages/builtin-panels/ontology/object-detail-body/projections.json";
+import bodySource from "../../../../../packages/builtin-panels/ontology/object-detail-body/panel.json";
+import bodyHtml from "../../../../../packages/builtin-panels/ontology/object-detail-body/panel.html?raw";
+import bodyModule from "../../../../../packages/builtin-panels/ontology/object-detail-body/panel.mjs?raw";
 import {
   humanIntents,
   installPlatform,

@@ -37,9 +37,9 @@ import { DETAIL_SELECTIONS, detailSelectionGuard } from "../../../../../packages
 import { panelEntryGuard, unknownAddressRoute } from "../../../../../packages/platform-web/src/panel-entries";
 import { catalogFixture } from "../../../../../packages/platform-web/src/__tests__/fixtures";
 import PanelApplicationRoute from "../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue";
-import feedbackSource from "../../../../../packages/platform-admin/resources/builtin-panels/feedback/panel.json";
-import feedbackHtml from "../../../../../packages/platform-admin/resources/builtin-panels/feedback/panel.html?raw";
-import feedbackModule from "../../../../../packages/platform-admin/resources/builtin-panels/feedback/panel.mjs?raw";
+import feedbackSource from "../../../../../packages/builtin-panels/ops/feedback/panel.json";
+import feedbackHtml from "../../../../../packages/builtin-panels/ops/feedback/panel.html?raw";
+import feedbackModule from "../../../../../packages/builtin-panels/ops/feedback/panel.mjs?raw";
 import {
   installPlatform,
   leaveFrame,

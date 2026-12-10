@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { builtinPanelDir } from "@ontomato/builtin-panels";
 import { mount } from "@vue/test-utils";
 import { afterEach, expect, it, vi } from "vitest";
 import { shallowRef } from "vue";
@@ -31,7 +32,7 @@ afterEach(() => {
 async function mountDiagnosis(mode: "success" | "unavailable" | "refusal", options: {
   twoReplies?: boolean; duplicateButton?: boolean; confirmPageAction?: boolean;
 } = {}) {
-  const directory = join(__dirname, "../../../workbench-ui/resources/builtin-panels/agents-conversation");
+  const directory = builtinPanelDir("agents-conversation");
   const read = (name: string) => readFileSync(join(directory, name), "utf8");
   const metadata = { domainId: null, ownerId: null, editable: false, revision: 1, createdAt: date, updatedAt: date };
   const panel = { ...JSON.parse(read("registration.json")).panels[0].input, ...JSON.parse(read("panel.json")),

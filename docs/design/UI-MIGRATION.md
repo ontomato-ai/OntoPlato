@@ -38,7 +38,7 @@ Status: **In progress**. First control-consistency pass implemented on 2026-12-0
 
 ### Ownership and inspection
 
-- Page composition, preferences, and detail drawer headers: `packages/platform-shell/resources/builtin-panels/personal-workspace/panel.html`.
+- Page composition, preferences, and detail drawer headers: `packages/builtin-panels/workspace/personal-workspace/panel.html`.
 - Layout and opening-mode state: the adjacent `panel.mjs` and `panel.json`; persistence remains unchanged.
 - Conversation entry: `packages/apps-sdk/src/base/ConversationEntry.vue`.
 - Shared control treatment: Element Plus and `packages/design-tokens/src/components.css`; no foundation or palette changes.

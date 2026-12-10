@@ -8055,6 +8055,198 @@
       "summaryKey" : "platformSchedules.panelManagement.deleteImpact"
     },
     "doneKey" : "platformSchedules.panelManagement.deleted"
+  }, {
+    "id" : "platform:BusinessKnowledge.save",
+    "objectType" : "platform:BusinessKnowledge",
+    "labelKey" : "panels.knowledge.save",
+    "kind" : "form.save",
+    "effect" : "write",
+    "target" : {
+      "source" : "draft"
+    },
+    "batch" : false,
+    "permission" : "business-knowledge.change",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "values" : {
+          "type" : "object",
+          "additionalProperties" : {
+            "anyOf" : [ {
+              "type" : "null"
+            }, {
+              "type" : "boolean"
+            }, {
+              "type" : "number"
+            }, {
+              "type" : "string"
+            }, {
+              "type" : "array",
+              "items" : {
+                "$ref" : "#/properties/values/additionalProperties"
+              }
+            }, {
+              "type" : "object",
+              "additionalProperties" : {
+                "$ref" : "#/properties/values/additionalProperties"
+              }
+            } ]
+          }
+        },
+        "submittedFields" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string",
+            "pattern" : "^(?:\\/(?:[^~/]|~[01])*)+$"
+          }
+        }
+      },
+      "additionalProperties" : false,
+      "required" : [ "values" ],
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "id" : {
+          "type" : "string",
+          "minLength" : 1
+        }
+      },
+      "additionalProperties" : true,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "create" : true,
+    "request" : {
+      "path" : "/internal/panel/business-knowledge/save",
+      "failureCode" : "KNOWLEDGE_SAVE_REFUSED",
+      "failureKey" : "panels.knowledge.saveRefused",
+      "body" : "call",
+      "validationErrorStatus" : 400
+    },
+    "result" : {
+      "objectTypes" : [ "platform:BusinessKnowledge" ],
+      "objects" : [ {
+        "from" : "target",
+        "optional" : true
+      }, {
+        "from" : "data.id",
+        "objectType" : "platform:BusinessKnowledge",
+        "optional" : true
+      } ]
+    }
+  }, {
+    "id" : "knowledge.approve",
+    "objectType" : "platform:BusinessKnowledge",
+    "labelKey" : "panels.knowledge.approve",
+    "kind" : "action",
+    "effect" : "write",
+    "target" : {
+      "source" : "input",
+      "input" : "knowledge"
+    },
+    "batch" : true,
+    "permission" : "business-knowledge.change",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "record" : {
+      "path" : "/internal/panel/business-knowledge/record",
+      "failureCode" : "KNOWLEDGE_UNAVAILABLE",
+      "failureKey" : "panels.knowledge.readUnavailable",
+      "allowEmptyLabel" : true,
+      "httpErrors" : "ownerRead"
+    },
+    "availability" : {
+      "kind" : "refusals",
+      "read" : "approvalRefusals"
+    },
+    "doneKey" : "panels.knowledge.approved",
+    "request" : {
+      "path" : "/admin/editBussinessKnowledge",
+      "failureCode" : "KNOWLEDGE_APPROVE_REFUSED",
+      "failureKey" : "panels.knowledge.approveRefused",
+      "refusalCode" : "KNOWLEDGE_APPROVE_REFUSED",
+      "prepare" : {
+        "path" : "/internal/panel/business-knowledge/prepare-approval",
+        "failureCode" : "KNOWLEDGE_UNAVAILABLE",
+        "failureKey" : "panels.knowledge.readUnavailable",
+        "httpErrors" : "ownerRead"
+      }
+    },
+    "result" : {
+      "value" : { },
+      "objects" : [ {
+        "from" : "target"
+      } ],
+      "objectTypes" : [ "platform:BusinessKnowledge" ]
+    }
+  }, {
+    "id" : "knowledge.delete",
+    "objectType" : "platform:BusinessKnowledge",
+    "labelKey" : "panels.knowledge.delete",
+    "kind" : "action",
+    "effect" : "write",
+    "target" : {
+      "source" : "input",
+      "input" : "knowledge"
+    },
+    "batch" : true,
+    "permission" : "business-knowledge.change",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "record" : {
+      "path" : "/internal/panel/business-knowledge/record",
+      "failureCode" : "KNOWLEDGE_UNAVAILABLE",
+      "failureKey" : "panels.knowledge.readUnavailable",
+      "allowEmptyLabel" : true,
+      "httpErrors" : "ownerRead"
+    },
+    "doneKey" : "panels.knowledge.deleted",
+    "impact" : {
+      "fromOwner" : true,
+      "path" : "/internal/panel/business-knowledge/inspect-delete",
+      "failureCode" : "KNOWLEDGE_UNAVAILABLE",
+      "failureKey" : "panels.knowledge.readUnavailable",
+      "failureStatus" : 404,
+      "httpErrors" : "ownerRead"
+    },
+    "request" : {
+      "path" : "/admin/delBussinessKnowledge",
+      "failureCode" : "KNOWLEDGE_DELETE_REFUSED",
+      "failureKey" : "panels.knowledge.deleteRefused",
+      "targetField" : "knowledgeID",
+      "refusalCode" : "KNOWLEDGE_DELETE_REFUSED"
+    },
+    "result" : {
+      "value" : { },
+      "objects" : [ {
+        "from" : "target"
+      } ],
+      "objectTypes" : [ "platform:BusinessKnowledge" ],
+      "removed" : [ {
+        "from" : "target"
+      } ]
+    }
   } ],
   "locales" : {
     "en" : {
@@ -8197,7 +8389,22 @@
       "platformSchedules.panelManagement.delete" : "Delete task",
       "platformSchedules.panelManagement.deleteImpact" : "This deletes the task and its execution history.",
       "platformSchedules.panelManagement.deleted" : "Task “{name}” deleted",
-      "platformSchedules.panelManagement.runStarted" : "The run has started."
+      "platformSchedules.panelManagement.runStarted" : "The run has started.",
+      "panels.knowledge.alreadyApproved" : "This business knowledge entry is already approved.",
+      "panels.knowledge.approve" : "Approve",
+      "panels.knowledge.approveRefused" : "The owner refused the approval",
+      "panels.knowledge.approved" : "Business knowledge “{name}” approved",
+      "panels.knowledge.delete" : "Delete",
+      "panels.knowledge.deleteRefused" : "The owner refused the delete",
+      "panels.knowledge.deleted" : "Business knowledge “{name}” deleted",
+      "panels.knowledge.draftId" : "A new entry cannot carry a knowledge id",
+      "panels.knowledge.existingId" : "The values name another entry",
+      "panels.knowledge.notFound" : "Business knowledge does not exist or has been deleted.",
+      "panels.knowledge.outsideDomain" : "Business knowledge {id} is not in this domain",
+      "panels.knowledge.readUnavailable" : "The owner could not read the entries",
+      "panels.knowledge.save" : "Save",
+      "panels.knowledge.saveRefused" : "The owner refused the save",
+      "panels.confirmation.deleteKnowledgeImpact" : "This deletes the selected business knowledge ({count} in total)."
     },
     "zh-CN" : {
       "panels.governance.error.addDomainMember" : "属主无法将账号加入域",
@@ -8339,7 +8546,22 @@
       "platformSchedules.panelManagement.delete" : "删除任务",
       "platformSchedules.panelManagement.deleteImpact" : "将删除任务和它的执行记录。",
       "platformSchedules.panelManagement.deleted" : "任务「{name}」已删除",
-      "platformSchedules.panelManagement.runStarted" : "已开始运行。"
+      "platformSchedules.panelManagement.runStarted" : "已开始运行。",
+      "panels.knowledge.alreadyApproved" : "这条业务知识已审核通过。",
+      "panels.knowledge.approve" : "通过",
+      "panels.knowledge.approveRefused" : "审批业务知识被拒绝",
+      "panels.knowledge.approved" : "业务知识「{name}」已通过",
+      "panels.knowledge.delete" : "删除",
+      "panels.knowledge.deleteRefused" : "删除业务知识被拒绝",
+      "panels.knowledge.deleted" : "业务知识「{name}」已删除",
+      "panels.knowledge.draftId" : "新条目不能带有业务知识 ID",
+      "panels.knowledge.existingId" : "表单值指向另一条业务知识",
+      "panels.knowledge.notFound" : "业务知识不存在或已删除。",
+      "panels.knowledge.outsideDomain" : "业务知识 {id} 不在当前域中",
+      "panels.knowledge.readUnavailable" : "无法读取业务知识条目",
+      "panels.knowledge.save" : "保存",
+      "panels.knowledge.saveRefused" : "保存业务知识被拒绝",
+      "panels.confirmation.deleteKnowledgeImpact" : "此操作将删除所选业务知识（共 {count} 条）。"
     },
     "zh-TW" : {
       "panels.governance.error.addDomainMember" : "屬主無法將帳號加入網域",
@@ -8481,7 +8703,22 @@
       "platformSchedules.panelManagement.delete" : "刪除任務",
       "platformSchedules.panelManagement.deleteImpact" : "將刪除任務及其執行記錄。",
       "platformSchedules.panelManagement.deleted" : "任務「{name}」已刪除",
-      "platformSchedules.panelManagement.runStarted" : "已開始執行。"
+      "platformSchedules.panelManagement.runStarted" : "已開始執行。",
+      "panels.knowledge.alreadyApproved" : "這筆業務知識已審核通過。",
+      "panels.knowledge.approve" : "通過",
+      "panels.knowledge.approveRefused" : "核准業務知識遭拒",
+      "panels.knowledge.approved" : "業務知識「{name}」已通過",
+      "panels.knowledge.delete" : "刪除",
+      "panels.knowledge.deleteRefused" : "刪除業務知識遭拒",
+      "panels.knowledge.deleted" : "業務知識「{name}」已刪除",
+      "panels.knowledge.draftId" : "新項目不能帶有業務知識 ID",
+      "panels.knowledge.existingId" : "表單值指向另一筆業務知識",
+      "panels.knowledge.notFound" : "業務知識不存在或已刪除。",
+      "panels.knowledge.outsideDomain" : "業務知識 {id} 不在目前的網域中",
+      "panels.knowledge.readUnavailable" : "無法讀取業務知識項目",
+      "panels.knowledge.save" : "儲存",
+      "panels.knowledge.saveRefused" : "儲存業務知識遭拒",
+      "panels.confirmation.deleteKnowledgeImpact" : "這項操作會刪除所選業務知識（共 {count} 條）。"
     },
     "ja" : {
       "panels.governance.error.addDomainMember" : "オーナーがアカウントをドメインに追加できませんでした",
@@ -8623,7 +8860,22 @@
       "platformSchedules.panelManagement.delete" : "タスクを削除",
       "platformSchedules.panelManagement.deleteImpact" : "タスクと実行履歴を削除します。",
       "platformSchedules.panelManagement.deleted" : "タスク「{name}」を削除しました",
-      "platformSchedules.panelManagement.runStarted" : "実行を開始しました。"
+      "platformSchedules.panelManagement.runStarted" : "実行を開始しました。",
+      "panels.knowledge.alreadyApproved" : "この業務知識はすでに承認されています。",
+      "panels.knowledge.approve" : "承認",
+      "panels.knowledge.approveRefused" : "業務知識の承認が拒否されました",
+      "panels.knowledge.approved" : "業務知識「{name}」を承認しました",
+      "panels.knowledge.delete" : "削除",
+      "panels.knowledge.deleteRefused" : "業務知識の削除が拒否されました",
+      "panels.knowledge.deleted" : "業務知識「{name}」を削除しました",
+      "panels.knowledge.draftId" : "新規項目に業務知識 ID は指定できません",
+      "panels.knowledge.existingId" : "フォームの値は別の項目を指定しています",
+      "panels.knowledge.notFound" : "業務知識が存在しないか、削除されました。",
+      "panels.knowledge.outsideDomain" : "業務知識 {id} はこのドメインにありません",
+      "panels.knowledge.readUnavailable" : "業務知識の項目を読み取れませんでした",
+      "panels.knowledge.save" : "保存",
+      "panels.knowledge.saveRefused" : "業務知識の保存が拒否されました",
+      "panels.confirmation.deleteKnowledgeImpact" : "選択したビジネス知識を削除します（合計 {count} 件）。"
     },
     "fr" : {
       "panels.governance.error.addDomainMember" : "Le propriétaire n’a pas pu ajouter le compte au domaine",
@@ -8765,7 +9017,22 @@
       "platformSchedules.panelManagement.delete" : "Supprimer la tâche",
       "platformSchedules.panelManagement.deleteImpact" : "La tâche et son historique d’exécution seront supprimés.",
       "platformSchedules.panelManagement.deleted" : "Tâche « {name} » supprimée",
-      "platformSchedules.panelManagement.runStarted" : "L’exécution a commencé."
+      "platformSchedules.panelManagement.runStarted" : "L’exécution a commencé.",
+      "panels.knowledge.alreadyApproved" : "Cette entrée de connaissance métier est déjà approuvée.",
+      "panels.knowledge.approve" : "Approuver",
+      "panels.knowledge.approveRefused" : "L’approbation a été refusée",
+      "panels.knowledge.approved" : "Connaissance métier « {name} » approuvée",
+      "panels.knowledge.delete" : "Supprimer",
+      "panels.knowledge.deleteRefused" : "La suppression a été refusée",
+      "panels.knowledge.deleted" : "Connaissance métier « {name} » supprimée",
+      "panels.knowledge.draftId" : "Une nouvelle entrée ne peut pas avoir d’identifiant",
+      "panels.knowledge.existingId" : "Les valeurs désignent une autre entrée",
+      "panels.knowledge.notFound" : "Cette connaissance métier n’existe pas ou a été supprimée.",
+      "panels.knowledge.outsideDomain" : "La connaissance métier {id} ne se trouve pas dans ce domaine",
+      "panels.knowledge.readUnavailable" : "Impossible de lire les entrées de connaissance métier",
+      "panels.knowledge.save" : "Enregistrer",
+      "panels.knowledge.saveRefused" : "L’enregistrement a été refusé",
+      "panels.confirmation.deleteKnowledgeImpact" : "Cette action supprime les connaissances métier sélectionnées ({count} au total)."
     },
     "de" : {
       "panels.governance.error.addDomainMember" : "Der zuständige Dienst konnte das Konto nicht zur Domäne hinzufügen",
@@ -8907,7 +9174,22 @@
       "platformSchedules.panelManagement.delete" : "Aufgabe löschen",
       "platformSchedules.panelManagement.deleteImpact" : "Die Aufgabe und ihr Ausführungsverlauf werden gelöscht.",
       "platformSchedules.panelManagement.deleted" : "Aufgabe „{name}“ gelöscht",
-      "platformSchedules.panelManagement.runStarted" : "Die Ausführung wurde gestartet."
+      "platformSchedules.panelManagement.runStarted" : "Die Ausführung wurde gestartet.",
+      "panels.knowledge.alreadyApproved" : "Dieser Geschäftswissenseintrag wurde bereits genehmigt.",
+      "panels.knowledge.approve" : "Genehmigen",
+      "panels.knowledge.approveRefused" : "Die Genehmigung wurde abgelehnt",
+      "panels.knowledge.approved" : "Fachwissen „{name}“ genehmigt",
+      "panels.knowledge.delete" : "Löschen",
+      "panels.knowledge.deleteRefused" : "Das Löschen wurde abgelehnt",
+      "panels.knowledge.deleted" : "Fachwissen „{name}“ gelöscht",
+      "panels.knowledge.draftId" : "Ein neuer Eintrag darf keine Wissens-ID enthalten",
+      "panels.knowledge.existingId" : "Die Werte beziehen sich auf einen anderen Eintrag",
+      "panels.knowledge.notFound" : "Der Geschäftswissenseintrag ist nicht vorhanden oder wurde gelöscht.",
+      "panels.knowledge.outsideDomain" : "Der Wissenseintrag {id} ist in dieser Domäne nicht vorhanden",
+      "panels.knowledge.readUnavailable" : "Die Wissenseinträge konnten nicht gelesen werden",
+      "panels.knowledge.save" : "Speichern",
+      "panels.knowledge.saveRefused" : "Das Speichern wurde abgelehnt",
+      "panels.confirmation.deleteKnowledgeImpact" : "Dadurch wird das ausgewählte Geschäftswissen gelöscht ({count} insgesamt)."
     },
     "it" : {
       "panels.governance.error.addDomainMember" : "Il servizio responsabile non ha potuto aggiungere l’account al dominio",
@@ -9049,7 +9331,22 @@
       "platformSchedules.panelManagement.delete" : "Elimina attività",
       "platformSchedules.panelManagement.deleteImpact" : "L’attività e la sua cronologia di esecuzione verranno eliminate.",
       "platformSchedules.panelManagement.deleted" : "Attività «{name}» eliminata",
-      "platformSchedules.panelManagement.runStarted" : "L’esecuzione è iniziata."
+      "platformSchedules.panelManagement.runStarted" : "L’esecuzione è iniziata.",
+      "panels.knowledge.alreadyApproved" : "Questa voce di conoscenza aziendale è già stata approvata.",
+      "panels.knowledge.approve" : "Approva",
+      "panels.knowledge.approveRefused" : "L’approvazione è stata rifiutata",
+      "panels.knowledge.approved" : "Conoscenza aziendale «{name}» approvata",
+      "panels.knowledge.delete" : "Elimina",
+      "panels.knowledge.deleteRefused" : "L’eliminazione è stata rifiutata",
+      "panels.knowledge.deleted" : "Conoscenza aziendale «{name}» eliminata",
+      "panels.knowledge.draftId" : "Una nuova voce non può avere un ID",
+      "panels.knowledge.existingId" : "I valori indicano un’altra voce",
+      "panels.knowledge.notFound" : "La voce di conoscenza aziendale non esiste o è stata eliminata.",
+      "panels.knowledge.outsideDomain" : "La conoscenza aziendale {id} non è in questo dominio",
+      "panels.knowledge.readUnavailable" : "Impossibile leggere le voci di conoscenza aziendale",
+      "panels.knowledge.save" : "Salva",
+      "panels.knowledge.saveRefused" : "Il salvataggio è stato rifiutato",
+      "panels.confirmation.deleteKnowledgeImpact" : "Questa azione elimina le conoscenze aziendali selezionate ({count} in totale)."
     },
     "ar" : {
       "panels.governance.error.addDomainMember" : "تعذّر على المالك إضافة الحساب إلى النطاق",
@@ -9191,7 +9488,22 @@
       "platformSchedules.panelManagement.delete" : "حذف المهمة",
       "platformSchedules.panelManagement.deleteImpact" : "سيُحذفُ كلٌّ من المهمة وسجل تنفيذها.",
       "platformSchedules.panelManagement.deleted" : "تم حذف المهمة «{name}»",
-      "platformSchedules.panelManagement.runStarted" : "بدأ التشغيل."
+      "platformSchedules.panelManagement.runStarted" : "بدأ التشغيل.",
+      "panels.knowledge.alreadyApproved" : "تمت الموافقة على مدخل معرفة الأعمال هذا بالفعل.",
+      "panels.knowledge.approve" : "موافقة",
+      "panels.knowledge.approveRefused" : "رُفضت الموافقة على المعرفة التجارية",
+      "panels.knowledge.approved" : "تمت الموافقة على المعرفة التجارية «{name}»",
+      "panels.knowledge.delete" : "حذف",
+      "panels.knowledge.deleteRefused" : "رُفض حذف المعرفة التجارية",
+      "panels.knowledge.deleted" : "تم حذف المعرفة التجارية «{name}»",
+      "panels.knowledge.draftId" : "لا يمكن أن يحمل الإدخال الجديد معرّف معرفة",
+      "panels.knowledge.existingId" : "تشير القيم إلى إدخال آخر",
+      "panels.knowledge.notFound" : "مدخل معرفة الأعمال غير موجود أو تم حذفه.",
+      "panels.knowledge.outsideDomain" : "المعرفة التجارية {id} غير موجودة في هذا النطاق",
+      "panels.knowledge.readUnavailable" : "تعذرت قراءة إدخالات المعرفة التجارية",
+      "panels.knowledge.save" : "حفظ",
+      "panels.knowledge.saveRefused" : "رُفض حفظ المعرفة التجارية",
+      "panels.confirmation.deleteKnowledgeImpact" : "سيؤدي هذا إلى حذف معرفة الأعمال المحددة ({count} في المجموع)."
     }
   }
 }

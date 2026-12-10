@@ -62,16 +62,16 @@ class ApplicationCatalogEntryMenuTest {
         var conversation = new ApplicationPanelUse("ops-diagnosis", "ops-diagnosis", null, "/ops/diagnosis",
             new DefaultAgentTarget("preset", null, "ops-diagnosis"), Map.of("en", "New chat"), null, null, null, null,
             ApplicationPanelUse.FRAME_CONVERSATION_KIND, null);
-        var grouped = new ApplicationPanelUse("ops-results", "ops-results", "builtin-product-ops-results", "/ops/results", null, Map.of("en", "Test results"), null, null, "autotest", null, null, null);
+        var grouped = new ApplicationPanelUse("ops-results", "ops-results", "builtin-product-ops-results", "/ops/results", null, Map.of("en", "Test results"), null, null, "find-issues", null, null, null);
         var detail = hiddenUse("ops-case-detail");
-        var autotestGroup = new ApplicationCatalog.Group("autotest", Map.of("en", "Automatic tests"), 10);
+        var findIssuesGroup = new ApplicationCatalog.Group("find-issues", Map.of("en", "Find issues"), 10);
         var unusedGroup = new ApplicationCatalog.Group("unused", Map.of("en", "Unused"), 20);
         var app = JSONObject.of(
             "id", "operations",
             "kind", "native",
             "entry", JSONObject.of("path", "/ops", "renderer", "operations"),
             "names", Map.of("en", "Quality diagnosis"),
-            "groups", List.of(autotestGroup, unusedGroup),
+            "groups", List.of(findIssuesGroup, unusedGroup),
             "panelUses", List.of(conversation, grouped, detail));
 
 
@@ -84,8 +84,8 @@ class ApplicationCatalogEntryMenuTest {
 
         assertEquals(List.of(conversation, grouped), fromConversation.panelUses());
         assertEquals(List.of(conversation, grouped), fromFeature.panelUses());
-        assertEquals(List.of(autotestGroup), fromConversation.groups());
-        assertEquals(List.of(autotestGroup), fromFeature.groups());
+        assertEquals(List.of(findIssuesGroup), fromConversation.groups());
+        assertEquals(List.of(findIssuesGroup), fromFeature.groups());
         assertFalse(fromConversation.singleEntry());
         assertFalse(fromFeature.singleEntry());
     }

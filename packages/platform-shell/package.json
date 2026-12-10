@@ -25,6 +25,7 @@
     "vue": "^3.5.30"
   },
   "devDependencies": {
+    "@ontomato/builtin-panels": "workspace:*",
     "@ontomato/design-tokens": "workspace:*",
     "@types/node": "22.19.15",
     "@vitejs/plugin-vue": "5.2.4",

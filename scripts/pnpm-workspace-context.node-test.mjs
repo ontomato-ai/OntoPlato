@@ -250,6 +250,8 @@ function scopedFixture(t) {
   text(join(root, "packages/agent-runtime/src/index.ts"), "export {};\n");
   text(join(root, "packages/core/src/core.ts"), "export {};\n");
   text(join(root, "packages/core/chart-maps/README.md"), "# provenance\n");
+  json(join(root, "packages/builtin-panels/package.json"), { name: "@ontomato/builtin-panels" });
+  text(join(root, "packages/builtin-panels/ontology/actions/recipes.md"), "# recipes\n");
   text(join(root, "apps/workbench/src/server.ts"), "export {};\n");
   commit(root, "scoped fixture");
   return fixture;
@@ -325,6 +327,7 @@ test("without owners the workbench keeps every JS owner of the record", (t) => {
   for (const rel of [
     "packages/core/src/core.ts",
     "packages/core/chart-maps/README.md",
+    "packages/builtin-panels/ontology/actions/recipes.md",
     "apps/workbench/src/server.ts",
     "packages/agent-runtime/src/index.ts",
   ])

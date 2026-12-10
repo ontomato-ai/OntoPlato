@@ -13,9 +13,9 @@ import type { ProductProjection } from "@ontomato/contracts/product-panels";
 import { components } from "../../../../../packages/apps-sdk/src/catalogue";
 import { useApplicationCatalog } from "../../../../../packages/platform-web/src/catalog";
 import PanelApplicationRoute from "../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue";
-import source from "../../../../../packages/platform-admin/resources/builtin-panels/feedback/panel.json";
-import html from "../../../../../packages/platform-admin/resources/builtin-panels/feedback/panel.html?raw";
-import module from "../../../../../packages/platform-admin/resources/builtin-panels/feedback/panel.mjs?raw";
+import source from "../../../../../packages/builtin-panels/ops/feedback/panel.json";
+import html from "../../../../../packages/builtin-panels/ops/feedback/panel.html?raw";
+import module from "../../../../../packages/builtin-panels/ops/feedback/panel.mjs?raw";
 import {
   installPlatform,
   leaveFrame,
