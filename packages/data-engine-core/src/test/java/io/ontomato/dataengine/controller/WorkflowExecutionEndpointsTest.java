@@ -69,8 +69,8 @@ class WorkflowExecutionEndpointsTest {
         new MemberSubjectDirectory.Subject("u-lead", "leader1", "Dept Leader", Set.of("r-lead")),
         new MemberSubjectDirectory.Subject("u-admin", "admin1", "Domain Admin", Set.of("r-admin"))));
     when(platformAccess.rolesInDomain("d1")).thenReturn(List.of(
-        new MemberPlatformAccessQuery.RoleAccess("r-lead", "dept_leader", Set.of(), false, false),
-        new MemberPlatformAccessQuery.RoleAccess("r-admin", "admin", Set.of(), true, true)));
+        new MemberPlatformAccessQuery.RoleAccess("r-lead", "dept_leader", List.of(), false, false),
+        new MemberPlatformAccessQuery.RoleAccess("r-admin", "admin", List.of(), true, true)));
 
     try (var system = mockStatic(SystemUtils.class)) {
       system.when(SystemUtils::getCurUser).thenReturn(member);

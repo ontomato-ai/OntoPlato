@@ -7,8 +7,9 @@
     "检查访问" is one link to `#<membersPath>?inspectPolicy=<policyId>` (the check itself lives on the member page).
   - Single `ObjectForm` (`policyForm`) rendering:
     1) Basic info card (`/postName`, `/postType`, `/postDesc`) — the page carries no parent policy or sort value;
-    2) For interface policies (`postType === 1`): Management operations card — one row per function grouped by owner,
-       with a 查看 column and a 更改 column, owner-group quick toggles and presets;
+    2) For interface policies (`postType === 1`): Interface permissions card — one table of owner-declared
+       function groups (group name, operation count with expandable operation list, View, Change),
+       with "All read-only" and "Clear" actions;
     3) For business data policies (`postType === 2`): the per-class column/row rule editor;
     4) For entry-and-object policies (`postType === 3`): three tabs taken from the owner's kind × verb × tab vocabulary —
        entries (added only through the entry grant), product-layer objects, capability-layer objects.
@@ -269,62 +270,32 @@
     color: var(--sdk-color-primary);
   }
 
-  .policy-op-groups {
-    display: flex;
-    flex-direction: column;
-    gap: var(--spacing-md);
-    min-width: 0;
-  }
-
-  .policy-op-group {
+  .policy-op-table {
     display: flex;
     flex-direction: column;
     min-width: 0;
     border: 1px solid var(--sdk-border-color-lighter, var(--sdk-border-color));
     border-radius: var(--radius-sm);
-  }
-
-  .policy-op-group-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--spacing-sm);
-    padding: var(--spacing-xs) var(--spacing-sm);
-    border: 0;
-    border-bottom: 1px solid var(--sdk-border-color-lighter, var(--sdk-border-color));
-    background: var(--sdk-fill-color-lighter, transparent);
-    font-size: var(--text-xs, 12px);
-    font-weight: 600;
-    color: var(--sdk-text-color-primary);
-    cursor: pointer;
-  }
-
-  .policy-op-group-head:focus-visible {
-    outline: 2px solid var(--sdk-color-primary);
-    outline-offset: -2px;
-  }
-
-  .policy-op-rows {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
+    overflow: hidden;
   }
 
   .policy-op-row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 72px 72px;
+    grid-template-columns: minmax(0, 1fr) 112px 72px 72px;
     align-items: center;
     gap: var(--spacing-xs);
-    padding: 6px var(--spacing-sm);
-    border-bottom: 1px solid var(--sdk-border-color-lighter, transparent);
+    padding: 8px var(--spacing-sm);
+    border-bottom: 1px solid var(--sdk-border-color-lighter, var(--sdk-border-color));
     font-size: var(--text-sm, 13px);
   }
 
-  .policy-op-row:last-child {
+  .policy-op-group-entry:last-child .policy-op-row:last-child,
+  .policy-op-group-entry:last-child .policy-op-details {
     border-bottom: none;
   }
 
   .policy-op-row-head {
+    background: var(--sdk-fill-color-lighter, transparent);
     font-size: var(--text-xs, 12px);
     font-weight: 600;
     color: var(--sdk-text-color-secondary);
@@ -335,12 +306,51 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    font-weight: 500;
+    color: var(--sdk-text-color-primary);
+  }
+
+  .policy-op-count-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 6px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--sdk-text-color-secondary);
+    font: inherit;
+    font-size: var(--text-xs, 12px);
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+  }
+
+  .policy-op-count-btn:hover {
+    background: var(--sdk-fill-color-lighter, rgba(0, 0, 0, 0.04));
     color: var(--sdk-text-color-primary);
   }
 
   .policy-op-cell {
     display: flex;
     justify-content: center;
+    color: var(--sdk-text-color-secondary);
+  }
+
+  .policy-op-details {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 8px var(--spacing-sm) 10px var(--spacing-lg);
+    border-bottom: 1px solid var(--sdk-border-color-lighter, var(--sdk-border-color));
+    background: var(--sdk-fill-color-lighter, transparent);
+  }
+
+  .policy-op-detail-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: var(--text-xs, 12px);
+    color: var(--sdk-text-color-regular);
   }
 
   .policy-tab-pane {
@@ -849,7 +859,7 @@
         <projection slot="policyForm" @saved="onSaved">
           <template #default>
             <div class="policy-detail-stack">
-              <section v-if="hasManagementOpsField" class="policy-card" data-section="management-operations">
+              <section v-if="hasManagementGroupsField" class="policy-card" data-section="management-groups">
                 <header class="policy-card-header">
                   <div class="policy-card-heading">
                     <h2 class="policy-card-title">{{ t("detail.managementTitle") }}</h2>
@@ -857,67 +867,79 @@
                   </div>
                   <div class="policy-card-actions">
                     <sdk-tag size="small" type="info" effect="plain">
-                      {{ t("detail.managementSelected", managementOpStats) }}
+                      {{ t("detail.managementSelected", managementGroupStats) }}
                     </sdk-tag>
                   </div>
                 </header>
 
-                <div class="policy-table-toolbar">
-                  <sdk-checkbox v-model="showOnlyGrantedOps" data-only-granted-ops>{{ t("detail.onlyGranted") }}</sdk-checkbox>
+                <div class="policy-table-toolbar" data-op-actions>
+                  <sdk-button size="small" data-action="management-all-readonly" @click="applyManagementReadOnly">
+                    {{ t("detail.managementAllReadOnly") }}
+                  </sdk-button>
+                  <sdk-button size="small" data-action="management-clear" @click="clearManagementGroups">
+                    {{ t("detail.managementClear") }}
+                  </sdk-button>
                 </div>
 
-                <div v-if="managementOpPresets.length > 0" class="policy-group-bar" data-op-presets>
-                  <span class="policy-group-bar-label">{{ t("detail.managementPresetsLabel") }}</span>
-                  <div class="policy-group-chips">
-                    <button
-                      v-for="preset in managementOpPresets"
-                      :key="preset.label"
-                      type="button"
-                      class="policy-group-chip"
-                      :data-op-preset="preset.label"
-                      @click="applyManagementOpPreset(preset)"
-                    >
-                      <span class="policy-group-chip-name">{{ preset.label }}</span>
-                    </button>
+                <div v-if="managementGroupRows.length > 0" class="policy-op-table" role="table" data-op-table>
+                  <div class="policy-op-row policy-op-row-head" role="row">
+                    <span>{{ t("detail.managementGroupColumn") }}</span>
+                    <span>{{ t("detail.managementOpsColumn") }}</span>
+                    <span class="policy-op-cell">{{ t("detail.accessView") }}</span>
+                    <span class="policy-op-cell">{{ t("detail.accessChange") }}</span>
                   </div>
-                </div>
-
-                <div v-if="visibleManagementOpGroups.length > 0" class="policy-op-groups" data-op-table>
                   <div
-                    v-for="group in visibleManagementOpGroups"
-                    :key="`table:${group.label}`"
-                    class="policy-op-group"
-                    :data-op-group-table="group.label"
+                    v-for="group in managementGroupRows"
+                    :key="group.groupId"
+                    class="policy-op-group-entry"
+                    :data-op-group-row="group.groupId"
                   >
-                    <button type="button" class="policy-op-group-head" :aria-expanded="!collapsedOpGroups.has(group.label)" @click="toggleOpGroupCollapsed(group.label)">
-                      <span><span aria-hidden="true">{{ collapsedOpGroups.has(group.label) ? "▸" : "▾" }}</span> {{ group.label }}</span>
-                      <span class="policy-group-chip-count">{{ t("detail.groupGranted", { given: group.selectedCount, total: group.totalCount }) }}</span>
-                    </button>
-                    <div v-show="!collapsedOpGroups.has(group.label)" class="policy-op-rows">
-                      <div class="policy-op-row policy-op-row-head">
-                        <span>{{ t("detail.managementFunctionColumn") }}</span>
-                        <span class="policy-op-cell">{{ t("detail.accessView") }}</span>
-                        <span class="policy-op-cell">{{ t("detail.accessChange") }}</span>
-                      </div>
-                      <div v-for="row in visibleManagementRows(group)" :key="row.value" class="policy-op-row" :data-op-row="row.value">
-                        <span class="policy-op-name" :title="row.label">{{ row.label }}</span>
-                        <span class="policy-op-cell">
-                          <sdk-checkbox
-                            v-if="row.read"
-                            :model-value="selectedManagementOpSet.has(row.value)"
-                            :data-op-check="row.value"
-                            @update:model-value="(val) => toggleManagementOp(row.value, val)"
-                          ></sdk-checkbox>
-                        </span>
-                        <span class="policy-op-cell">
-                          <sdk-checkbox
-                            v-if="!row.read"
-                            :model-value="selectedManagementOpSet.has(row.value)"
-                            :data-op-check="row.value"
-                            @update:model-value="(val) => toggleManagementOp(row.value, val)"
-                          ></sdk-checkbox>
-                        </span>
-                      </div>
+                    <div class="policy-op-row" role="row">
+                      <span class="policy-op-name" :title="group.name">{{ group.name }}</span>
+                      <span>
+                        <button
+                          type="button"
+                          class="policy-op-count-btn"
+                          :aria-expanded="expandedOpGroups.has(group.groupId)"
+                          :data-op-group-expand="group.groupId"
+                          @click="toggleOpGroupExpanded(group.groupId)"
+                        >
+                          <span aria-hidden="true">{{ expandedOpGroups.has(group.groupId) ? "▾" : "▸" }}</span>
+                          <span>{{ t("detail.managementOpsCount", { count: group.operationCount }) }}</span>
+                        </button>
+                      </span>
+                      <span class="policy-op-cell">
+                        <sdk-checkbox
+                          v-if="group.supportsRead"
+                          :model-value="group.readChecked"
+                          :aria-label="`${group.name} ${t('detail.accessView')}`"
+                          :data-op-group-check="`${group.groupId}:READ`"
+                          @update:model-value="(val) => toggleManagementGroup(group, 'READ', val)"
+                        ></sdk-checkbox>
+                        <span v-else aria-hidden="true">—</span>
+                      </span>
+                      <span class="policy-op-cell">
+                        <sdk-checkbox
+                          v-if="group.supportsChange"
+                          :model-value="group.changeChecked"
+                          :aria-label="`${group.name} ${t('detail.accessChange')}`"
+                          :data-op-group-check="`${group.groupId}:CHANGE`"
+                          @update:model-value="(val) => toggleManagementGroup(group, 'CHANGE', val)"
+                        ></sdk-checkbox>
+                        <span v-else aria-hidden="true">—</span>
+                      </span>
+                    </div>
+                    <div
+                      v-if="expandedOpGroups.has(group.groupId)"
+                      class="policy-op-details"
+                      :data-op-group-details="group.groupId"
+                    >
+                      <span v-for="op in group.operations" :key="op.id" class="policy-op-detail-item">
+                        <sdk-tag size="small" :type="op.access === 'CHANGE' ? 'warning' : 'info'" effect="plain">
+                          {{ op.access === "CHANGE" ? t("detail.accessChange") : t("detail.accessView") }}
+                        </sdk-tag>
+                        <span>{{ op.name }}</span>
+                      </span>
                     </div>
                   </div>
                 </div>

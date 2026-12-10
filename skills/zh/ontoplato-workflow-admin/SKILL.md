@@ -106,7 +106,7 @@ node <this-skill>/scripts/client.mjs praxis-multisource-check
 流程步骤通过角色和组织范围衔接平台权限体系，开始编排前需确认以下事实（完整组织树、成员、岗位、角色、行/字段数据权限、API Key 与外部身份同步配置均见 `ontoplato-permission`）：
 
 - **三类权限策略（`PolicyTypes`）**：
-  - `postType=1`：**管理操作策略**，逐项授予平台管理操作的查看/更改；
+  - `postType=1`：**接口权限策略**，按属主声明的功能组授予查看（`READ`）或更改（`CHANGE`）；
   - `postType=2`：**业务数据策略**，配置域内对象类的行/字段数据权限（`fullData=1` 表示全部业务数据权限）；
   - `postType=3`：**入口与对象策略**，授予具体入口及入口带出的面板、投影、组件、智能体、动作和指标。
 - **角色与步骤绑定**：流程步骤的 `roleCode` 必须在域内已有角色（`roleName`）中存在，且该角色至少有有效成员（通过 `role-members` 直接加入，或通过组织授权 `grant-save` 在 `organization` / `subtree` / `position` 上授予角色）。普通业务角色使用 `roleType=0`，不要随意创建管理角色（`roleType=1`）。

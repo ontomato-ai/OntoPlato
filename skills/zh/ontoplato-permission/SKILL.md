@@ -1,6 +1,6 @@
 ---
 name: ontoplato-permission
-description: "维护 OntoPlato 域内访问权限与身份治理：组织树、成员与保护锁、岗位、角色、三类权限策略（管理操作/业务数据/入口与对象）、组织授权、用户属性行权限、批量 API Key，以及已登记外部身份插件的目录预检与同步触发。"
+description: "维护 OntoPlato 域内访问权限与身份治理：组织树、成员与保护锁、岗位、角色、三类权限策略（接口权限/业务数据/入口与对象）、组织授权、用户属性行权限、批量 API Key，以及已登记外部身份插件的目录预检与同步触发。"
 ---
 
 # 权限配置
@@ -37,7 +37,7 @@ OntoPlato 是本体平台：它描述一个业务领域，并用这套共同语�
   └── 关联策略（sys_role_post_rlt）
 
 权限策略（sys_post / PolicyTypes）
-  ├── 管理操作策略（postType=1）：逐项授予属主登记管理操作的查看 / 更改
+  ├── 接口权限策略（postType=1）：按属主声明的功能组授予查看（READ）或更改（CHANGE）；混合组授更改同时满足查看
   ├── 业务数据策略（postType=2）：sys_data_permission 行（dataType=1）/ 字段（dataType=2）权限；fullData=1 为全量业务数据
   └── 入口与对象策略（postType=3）：授予具体入口及入口带出的面板、投影、组件、智能体、动作与指标
 ```
@@ -45,8 +45,8 @@ OntoPlato 是本体平台：它描述一个业务领域，并用这套共同语�
 关键硬约束：
 
 - **每域仅一棵组织树**：第一个单位为根，第二个 `parentId` 为空的单位会被拒绝；`unit/save` 忽略客户端传入的 `code` 并自动生成 `org-<uuid>`，不要拿 `code` 当业务主键。
-- **角色类型与必填字段**：`roleName` 域内唯一（同时作为工作流步骤的 `roleCode`）；普通业务角色用 `roleType=0`，`roleType=1` 为管理角色（管理员角色按发行规则固定拥有全部管理操作，不要随手新建管理角色）；`role/save` 须携带 `roleDesc`。
-- **关联接口为全量替换语义**：`addRoleUserRlt`、`addRolePostRlt` 与管理操作配置接口底层均为 **replace** 语义（提交什么集合就变成什么集合）；修改前必须先读全量集合再合并提交，防止误删既有绑定。
+- **角色类型与必填字段**：`roleName` 域内唯一（同时作为工作流步骤的 `roleCode`）；普通业务角色用 `roleType=0`，`roleType=1` 为管理角色（管理员角色按发行规则固定拥有全部接口功能组权限，不要随手新建管理角色）；`role/save` 须携带 `roleDesc`。
+- **关联接口为全量替换语义**：`addRoleUserRlt`、`addRolePostRlt` 与接口功能组配置接口底层均为 **replace** 语义（提交什么集合就变成什么集合）；修改前必须先读全量集合再合并提交，防止误删既有绑定。
 - **所有来源取并集**：同一资源上增加窄规则不会收窄另一来源的全行授权；删除单位/岗位/授权存在引用保护，须先清子项、成员与授权。
 
 ## 准备与身份
@@ -74,7 +74,7 @@ OntoPlato 是本体平台：它描述一个业务领域，并用这套共同语�
 
 ## 策略与用户属性行权限
 
-- **管理操作策略（`postType=1`）**：先查属主登记的管理操作目录，按全量替换语义更新策略绑定的查看/更改操作 ID。
+- **接口权限策略（`postType=1`）**：先查属主声明的接口功能组目录（`GET /platform/governance/policy-configuration/management-catalog`），按全量替换语义提交各功能组的显式最高档（`READ` / `CHANGE`，仅提交该组实际声明的档位）。
 - **业务数据策略（`postType=2`）**：行规则（`dataType=1`）与字段规则（`dataType=2`，`0` 不可见 / `1` 可见 / `2` 仅分组）的 `permission` 为 JSON 字符串，配置入口见 [API 参考](references/api.md#保存行列规则)。
 - **入口与对象策略（`postType=3`）**：管理具体入口及入口带出的面板、投影、组件、智能体、动作、流程、触发器与指标授权（包括 `ACTION` / `WORKFLOW` / `AGENT` 等对象类型的 `CREATE` 能力与已发布 `ACTION` 的 `EXECUTE` 授权）。授权变更须经人确认，通过治理页 `/permissions/policies` 的页面操作（平台内配合 `ontoplato-page-operator`）及产品对象自身授权接口完成，不提供数据引擎直调写接口；详见 [API 参考](references/api.md#管理入口与对象策略posttype3)。
 - **用户属性行权限**：账号已有字段直接引用 `{{account.*}}`；额外业务值按域保存为用户属性数组（`POST /user/importPermissionAttributes`，仅提交变更键，`[]` 清空，不通过完整账号接口维护单个属性）。按参数目录原样使用单值/数组引用，不固化具体人名或值。缺值按比较未知处理（`or` 中其他成立分支仍有效，`and` 不成立，`not` 不因缺值放行）；名单字符串使用精确名单四分支写法，禁止用 `%姓名%` 误命中重前缀姓名。共享组织数据按覆盖成员各自绑定整条条件再合并，不混配不同人参数。对应关系已在本体类里（如员工类的工号 ↔ 企业微信账号）时，定义派生属性（`POST /user/savePermissionAttributeSource`）由平台按账号现读，不导入副本；同一属性名不能既派生又存储。
