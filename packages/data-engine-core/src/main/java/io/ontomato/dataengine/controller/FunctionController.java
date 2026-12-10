@@ -370,7 +370,8 @@ public class FunctionController {
 			if (function == null || !subject.identity().domainId().equals(function.getDomainId()))
 				return JSONObject.of("success", false, "code", "FUNCTION_NOT_FOUND",
 						"message", langService.get(lang, "Function.notFound"));
-			definitions.require(subject, access(function, Verb.EDIT));
+			if (!Function.OPERATION_PRODUCT.equals(function.getOperation()))
+				definitions.require(subject, access(function, Verb.EDIT));
 			objects.add(CoreAssetDeleteImpact.object(FunctionPanelOperations.TYPE, id, function.getName()));
 		}
 		var references = productReferences.find(subject, Asset.FUNCTION, ids);
