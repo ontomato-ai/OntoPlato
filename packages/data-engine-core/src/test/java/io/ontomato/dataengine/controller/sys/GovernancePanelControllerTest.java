@@ -52,7 +52,7 @@ class GovernancePanelControllerTest {
         UserGovernancePanelSvc members = mock(UserGovernancePanelSvc.class);
         when(members.resetPassword(eq("d1"), eq("u1"), eq("FixturePassword!"), any()))
                 .thenReturn(JSONObject.of("id", "u1"));
-        var mvc = MockMvcBuilders.standaloneSetup(new GovernancePanelController(members, null, null, null, null))
+        var mvc = MockMvcBuilders.standaloneSetup(new GovernancePanelController(members, null, null, null, null, null))
                 .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
 
         try (var identity = mockStatic(SystemUtils.class)) {
@@ -77,7 +77,7 @@ class GovernancePanelControllerTest {
         when(policies.pendingSummary(eq("d1"), any())).thenReturn(JSONObject.of(
                 "total", 3,
                 "policies", List.of(JSONObject.of("policyId", "p1", "policyName", "Policy", "count", 3))));
-        var mvc = MockMvcBuilders.standaloneSetup(new GovernancePanelController(null, null, policies, null, null))
+        var mvc = MockMvcBuilders.standaloneSetup(new GovernancePanelController(null, null, policies, null, null, null))
                 .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
 
         try (var identity = mockStatic(SystemUtils.class)) {
@@ -99,7 +99,7 @@ class GovernancePanelControllerTest {
         PermissionPolicyGovernancePanelSvc policies = mock(PermissionPolicyGovernancePanelSvc.class);
         when(policies.save(eq(caller), any(), any()))
                 .thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "Management permission denied"));
-        var mvc = MockMvcBuilders.standaloneSetup(new GovernancePanelController(null, null, policies, null, null))
+        var mvc = MockMvcBuilders.standaloneSetup(new GovernancePanelController(null, null, policies, null, null, null))
                 .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
 
         try (var identity = mockStatic(SystemUtils.class)) {
@@ -127,7 +127,7 @@ class GovernancePanelControllerTest {
         PermissionPolicyGovernancePanelSvc policies = mock(PermissionPolicyGovernancePanelSvc.class);
         when(policies.save(eq(caller), any(), any()))
                 .thenThrow(new OwnerFieldRefusal(PostSvc.POLICY_NAME_EXISTS, "/postName", "already_exists", "该类型下已有同名策略"));
-        var mvc = MockMvcBuilders.standaloneSetup(new GovernancePanelController(null, null, policies, null, null))
+        var mvc = MockMvcBuilders.standaloneSetup(new GovernancePanelController(null, null, policies, null, null, null))
                 .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
 
         try (var identity = mockStatic(SystemUtils.class)) {

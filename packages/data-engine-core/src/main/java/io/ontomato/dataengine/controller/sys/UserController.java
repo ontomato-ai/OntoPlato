@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -31,6 +32,8 @@ import io.ontomato.dataengine.service.sys.bean.PermissionAttributeCatalog;
 import io.ontomato.dataengine.service.sys.bean.PermissionAttributeImport;
 import io.ontomato.dataengine.service.sys.bean.PermissionAttributeSource;
 import io.ontomato.dataengine.service.sys.impl.PermissionAttributeSources;
+import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
+import io.ontomato.dataengine.config.ControllerConst;
 import io.ontomato.dataengine.service.sys.bean.UserBatchItem;
 import io.ontomato.dataengine.service.sys.bean.UserBatchResult;
 import io.ontomato.dataengine.service.sys.bean.ApiKeyBatchResult;
@@ -266,17 +269,21 @@ public class UserController {
     /** Creates a derived user attribute, or replaces the definition with the same attribute name. */
     @ManagementEndpoint(Operations.ATTRIBUTES_DEFINE)
     @PostMapping("/savePermissionAttributeSource")
-    public R<Boolean> savePermissionAttributeSource(@RequestBody PermissionAttributeSource source) {
+    public R<Boolean> savePermissionAttributeSource(
+            @RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang,
+            @RequestBody PermissionAttributeSource source) {
         User user = SystemUtils.getCurUser();
-        attributeSources.save(source, user.getDomainId(), user.getId());
+        attributeSources.save(source, false, user.getDomainId(), user.getId(), GovernancePanelCopy.of(lang));
         return R.ok(true);
     }
 
     @ManagementEndpoint(Operations.ATTRIBUTES_DEFINE)
     @PostMapping("/deletePermissionAttributeSource")
-    public R<Boolean> deletePermissionAttributeSource(@RequestBody Map<String, String> body) {
+    public R<Boolean> deletePermissionAttributeSource(
+            @RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang,
+            @RequestBody Map<String, String> body) {
         User user = SystemUtils.getCurUser();
-        attributeSources.delete(body.get("attrName"), user.getDomainId(), user.getId());
+        attributeSources.delete(body.get("attrName"), user.getDomainId(), user.getId(), GovernancePanelCopy.of(lang));
         return R.ok(true);
     }
     @ManagementEndpoint(Operations.EFFECTIVE_PERMISSIONS_READ)
