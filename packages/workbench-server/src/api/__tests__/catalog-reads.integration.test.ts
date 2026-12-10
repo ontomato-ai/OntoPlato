@@ -18,6 +18,7 @@ import { mountCurrentProductDecisions } from "../../__tests__/fixtures/product-g
 import { z } from "zod";
 import { panelReadResultSchemas } from "@ontomato/contracts/panel-operations";
 import { panelManifestSchema } from "@ontomato/contracts/panel-manifest";
+import { ensureAssistantSchema } from "../../infrastructure/postgres-migrations/20261028-assistant/schema";
 import { ensurePanelOperationsSchema } from "../../infrastructure/postgres-migrations/20261118-panel-operations/schema";
 import { ensureDomainComponentsSchema } from "../../infrastructure/postgres-migrations/20261122-domain-components/schema";
 import { ensureProductPanelsSchema } from "../../infrastructure/postgres-migrations/20261118-product-panels/schema";
@@ -87,6 +88,7 @@ beforeAll(async () => {
   state.schema = `m2_catalogue_${randomUUID().replaceAll("-", "")}`;
   state.pool = new pg.Pool({ connectionString: database });
   await state.pool.query(`CREATE SCHEMA "${state.schema}"`);
+  await ensureAssistantSchema(state.pool);
   await ensureProductPanelsSchema(state.pool);
   await ensureDomainComponentsSchema(state.pool);
   await ensurePanelOperationsSchema(state.pool);

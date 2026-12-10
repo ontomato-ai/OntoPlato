@@ -24,6 +24,7 @@ import { overrideContentPaths } from "../../content/layout";
 import { en } from "../../i18n/locales/en";
 import pg from "pg";
 import { ensureCoreSchemaBaseline } from "../../infrastructure/postgres-migrations/20260827-core-schema-baseline/schema";
+import { ensureAssistantSchema } from "../../infrastructure/postgres-migrations/20261028-assistant/schema";
 import { ensureProductPanelsSchema } from "../../infrastructure/postgres-migrations/20261118-product-panels/schema";
 import { getOwnedDashboard } from "../../services/dashboard/access";
 import { dashboardChartSources } from "../../services/dashboard/chart-sources";
@@ -86,6 +87,7 @@ beforeAll(async () => {
   state.pool = new pg.Pool({ connectionString: database });
   await state.pool.query(`CREATE SCHEMA "${state.schema}"`);
   await ensureCoreSchemaBaseline(state.pool);
+  await ensureAssistantSchema(state.pool);
   await ensureProductPanelsSchema(state.pool);
 
   root = await mkdtemp(join(tmpdir(), "chart-sources-"));
