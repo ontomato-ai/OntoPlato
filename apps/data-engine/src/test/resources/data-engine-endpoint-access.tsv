@@ -388,6 +388,8 @@ POST /platform/agent-channel/session-actor	login-or-service-token	service-token
 POST /platform/agent-channel/settle	login-or-service-token	service-token
 POST /platform/applications/catalogue/form	login-or-service-token	handler-owned
 POST /platform/applications/connected	login-or-service-token	handler-owned
+POST /platform/applications/panel-operation/{operation:addEntry|updateEntry|deleteEntry|delete}/label	login-or-service-token	handler-owned
+POST /platform/applications/panel-operation/{operation:save|addEntry|updateEntry|deleteEntry}	login-or-service-token	handler-owned
 POST /platform/applications/self/declarations	login-or-service-token	service-token
 POST /platform/applications/service/affected-entry-roots	login-or-service-token	service-token
 POST /platform/governance/organization	login-or-service-token	domain-operation:organization.read

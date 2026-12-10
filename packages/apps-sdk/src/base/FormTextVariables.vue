@@ -2,7 +2,7 @@
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { ElButton } from "element-plus/es/components/button/index";
-import { curatedIcon } from "@ontomato/platform-shell/icons";
+import { curatedIcon } from "@ontomato/foundation-ui/icons";
 import type { PanelFormField } from "@ontomato/contracts/panel-projection";
 
 type TextControl = Extract<PanelFormField["control"], { kind: "text" }>;

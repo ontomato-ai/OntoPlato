@@ -4,7 +4,7 @@ import { useI18n } from "vue-i18n";
 import { localizedApplicationText } from "@ontomato/contracts/application-metadata";
 import { panelUsePath } from "@ontomato/contracts/panel-host";
 import type { ApplicationEntryMenu } from "@ontomato/contracts/product-panels";
-import { AppMenu as PlatformAppMenu } from "@ontomato/platform-shell";
+import { AppMenu as PlatformAppMenu } from "@ontomato/foundation-ui/navigation";
 import { panelContextKey } from "../panel/context";
 import type { AppMenuGroup, AppMenuIcon, AppMenuItem } from "./app-menu-types";
 

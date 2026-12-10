@@ -1,4 +1,4 @@
-import { ApiRequestError } from "../../../../utils/api";
+import { ApiRequestError } from "@ontomato/platform-core/utils/api";
 
 /** Why an add-to-dashboard request failed: the server's code and its message, verbatim. */
 export type CardError = { code: string | null; message: string };

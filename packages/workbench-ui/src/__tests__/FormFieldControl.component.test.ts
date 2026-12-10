@@ -7,7 +7,7 @@ import type { PanelFormField, PanelFormValues } from "@ontomato/contracts/panel-
 import FormFieldControl from "../../../apps-sdk/src/base/FormFieldControl.vue";
 import { formControlsKey, type FormControls } from "../../../apps-sdk/src/base/form-controls";
 import { withValueAt, withoutValueAt } from "../../../apps-sdk/src/panel/form-values";
-import { t, workbenchI18n } from "../i18n";
+import { t, workbenchI18n } from "@ontomato/platform-core/i18n";
 
 enableAutoUnmount(afterEach);
 

@@ -23,7 +23,8 @@ import { formFieldSlotKey, useListRowSlot } from "./slot-context";
 import { projectionElement } from "./projection-element";
 import type { PanelObservePort, PanelReadPort } from "./direct";
 import type { PanelText } from "./text";
-import type { AppMenuGroup, PanelBackHandlerRegistration } from "@ontomato/platform-shell";
+import type { AppMenuGroup } from "@ontomato/foundation-ui/navigation";
+import type { PanelBackHandlerRegistration } from "./direct-host";
 
 export type { PanelBackHandlerRegistration, PanelCurrentUser };
 

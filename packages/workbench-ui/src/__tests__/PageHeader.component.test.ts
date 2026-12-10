@@ -6,7 +6,7 @@ import { enableAutoUnmount, mount } from "@vue/test-utils";
 import { h } from "vue";
 import PageHeader from "../../../apps-sdk/src/base/PageHeader.vue";
 import { panelContextKey } from "../../../apps-sdk/src/panel/context";
-import { workbenchI18n } from "../i18n";
+import { workbenchI18n } from "@ontomato/platform-core/i18n";
 
 enableAutoUnmount(afterEach);
 

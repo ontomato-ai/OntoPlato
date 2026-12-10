@@ -6,7 +6,7 @@ import {
   platformScheduleFormRequestSchema, platformTaskListSchema,
   platformTaskSchema, platformTaskStatusSchema, platformTriggerTargetsSchema,
 } from "@ontomato/contracts/platform-schedules";
-import { createTriggerReadPresenter, presentTriggerForm, scheduledTaskDraftFrequency } from "@ontomato/platform-schedules/panel-reads";
+import { createTriggerReadPresenter, presentTriggerForm, scheduledTaskDraftFrequency } from "./trigger-panel-reads";
 import { resolveLocale, tForLocale } from "../../i18n";
 import { HttpError } from "../../utils/errors";
 import type { JavaPanelReadResult, PreparedOwnerReadFacts } from "../product-panels/java-panel-reads";

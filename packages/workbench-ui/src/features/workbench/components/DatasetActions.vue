@@ -6,7 +6,7 @@ import AnalysisScopeDialog from "./AnalysisScopeDialog.vue";
 import type { RuntimeArtifact } from "@ontomato/contracts/agent-runtime-artifacts";
 import type { AssistantDatasetSource } from "@ontomato/contracts/assistant-chat";
 import { AddDatasetDialog } from "../../dashboard";
-import { readDatasetSource } from "../assistant-host";
+import { readDatasetSource } from "@ontomato/platform-core/assistant-host";
 
 /** Actions on a dataset file of a conversation: adjusting its scope and adding it to a dashboard. */
 /** `title` is the dataset's name as the conversation shows it, which the add-to-dashboard dialog repeats. */

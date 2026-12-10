@@ -15,6 +15,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@ontomato/apps-sdk": "workspace:*",
     "@ontomato/contracts": "workspace:*",
     "@ontomato/foundation-ui": "workspace:*",
     "lucide-vue-next": "1.0.0",

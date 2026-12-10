@@ -4,9 +4,11 @@ import type { PanelReadResultShape } from "./panel-read-results";
 import {
   ACTION, ADD_MODEL_ENTRY, AGENT_DEFINITION, APPLICATION, APPLICATION_CREATE_DRAFT,
   APPLICATION_PUBLISH_BUILDER_SOURCE, APPLICATION_UPDATE_BUILDER_META, ATTRIBUTE,
-  CREATE_EXTERNAL_MCP_SERVICE, CREATE_TRIGGER, DEFINITION, FUNCTION, METRIC_VIEW, OBJECT_TYPE, ORG_GRANT,
-  ORG_POSITION, ORG_UNIT, PERMISSION_POLICY, PRODUCT_PANEL, PRODUCT_PROJECTION, RELATIONSHIP, ROLE,
-  SAVE_DATA_ADAPTER_ROUTING, SAVE_OBJECT_DETAIL_PANEL, SDK_COMPONENT, SKILL, START_AUTOTEST_RUN, TRIGGER, USER, WORKFLOW,
+  CREATE_EXTERNAL_MCP_SERVICE, CREATE_TRIGGER, DEFINITION, EXECUTE_DSL_QUERY, EXPLAIN_FUNCTION_DRAFT,
+  FUNCTION, METRIC_VIEW, OBJECT_TYPE, ORG_GRANT, ORG_POSITION, ORG_UNIT, PERMISSION_POLICY,
+  PRODUCT_PANEL, PRODUCT_PROJECTION, RELATIONSHIP, ROLE, SAVE_DATA_ADAPTER_ROUTING,
+  SAVE_OBJECT_DETAIL_PANEL, SDK_COMPONENT, SKILL, START_AUTOTEST_RUN, TEST_DATA_ADAPTER_CONNECTION,
+  TEST_EXECUTE_METRIC_VIEW, TEST_METRIC_VIEW, TRIGGER, USER, WORKFLOW,
 } from "./platform-object-identifiers";
 import {
   publicReadSignature, type OwnerObjectDeclaration, type OwnerReadDeclaration,
@@ -123,6 +125,15 @@ export const platformFormSaveOperations: ReadonlySet<string> = new Set(
 export function isPlatformFormSaveOperation(operationId: string): boolean {
   return platformFormSaveOperations.has(operationId);
 }
+
+/** Platform operation IDs whose server handler is a read operation targeting a form draft (`effect: "read"`, `target.source === "draft"`). */
+export const draftReadOperationIds: readonly string[] = [
+  TEST_METRIC_VIEW,
+  TEST_EXECUTE_METRIC_VIEW,
+  EXPLAIN_FUNCTION_DRAFT,
+  EXECUTE_DSL_QUERY,
+  TEST_DATA_ADAPTER_CONNECTION,
+];
 
 /** These families apply to the class or relationship identified by the current domain catalogue. */
 export function platformHasChildCollection(parentType: string, collection: string): boolean {

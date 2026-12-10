@@ -1,12 +1,8 @@
 import type { TranslationMessages } from "../index";
 
 export const appBuilderEn: TranslationMessages = {
-  "panels.appBuilder.deletePublished": ({ name } = {}) => `Deleting “${name}” takes the published application offline.`,
-  "panels.appBuilder.deletePublishedWithSource": ({ name } = {}) => `Deleting “${name}” takes the published application offline and deletes its source and conversations.`,
   "panels.appBuilder.deletePublishedImpact": ({ name } = {}) =>
     `Deleting “${name}” takes the published application offline and removes its builder source and conversations.`,
-  "panels.appBuilder.openingGranted": ({ objects } = {}) => `Shared with domain members: ${objects}.`,
-  "panels.appBuilder.openingPending": ({ objects } = {}) => `These items need an administrator’s approval: ${objects}.`,
   "panels.appBuilder.defaultDraftName": "New application",
   "panels.appBuilder.name": "Application name",
   "panels.appBuilder.description": "Description",
@@ -35,12 +31,8 @@ export const appBuilderEn: TranslationMessages = {
 };
 
 export const appBuilderZhCN: TranslationMessages = {
-  "panels.appBuilder.deletePublished": ({ name } = {}) => `删除「${name}」会将已发布应用下线。`,
-  "panels.appBuilder.deletePublishedWithSource": ({ name } = {}) => `删除「${name}」会将已发布应用下线，并删除其源和会话。`,
   "panels.appBuilder.deletePublishedImpact": ({ name } = {}) =>
     `删除「${name}」会使该已发布应用立即下线，并清理其源码与对话记录。`,
-  "panels.appBuilder.openingGranted": ({ objects } = {}) => `本域成员已获使用权：${objects}。`,
-  "panels.appBuilder.openingPending": ({ objects } = {}) => `以下内容需要管理员确认授权：${objects}。`,
   "panels.appBuilder.defaultDraftName": "新建应用",
   "panels.appBuilder.name": "应用名称",
   "panels.appBuilder.description": "应用说明",

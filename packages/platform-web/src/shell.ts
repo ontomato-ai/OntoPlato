@@ -4,8 +4,8 @@ import "element-plus/theme-chalk/dark/css-vars.css";
 import "@ontomato/design-tokens/foundation.css";
 import { computed } from "vue";
 import { brandProperties, ontomatoBrand } from "@ontomato/design-tokens";
-import { useTheme } from "@ontomato/workbench-ui/composables/useTheme";
-import { workbenchI18n, workbenchLanguage, type SupportedLocale } from "@ontomato/workbench-ui/i18n";
+import { useTheme } from "@ontomato/platform-core/composables/useTheme";
+import { workbenchI18n, workbenchLanguage, type SupportedLocale } from "@ontomato/platform-core/i18n";
 import { managerDestination } from "@ontomato/platform-shell/legacy-manager";
 import {
   createManager,

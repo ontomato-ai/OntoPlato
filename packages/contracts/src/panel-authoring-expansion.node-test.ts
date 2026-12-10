@@ -1214,10 +1214,25 @@ test("customer ObjectList expands json state bindings for server filters and sor
   }));
 });
 
-test("a chat member without bindings reports the required data from the SDK catalogue", async () => {
-  const { components: catalogue } = await import("../../apps-sdk/src/catalogue");
-  const chat = catalogue.find(component => component.componentId === "AgentChat");
-  assert.ok(chat);
+test("a chat member without bindings reports the required data from the component catalogue entry", () => {
+  const chat = appsSdkComponentCatalogEntrySchema.parse({
+    componentId: "AgentChat",
+    module: "@ontomato/sdk/chat",
+    exportName: "AgentChat",
+    role: "control",
+    group: "conversation",
+    meaning: "Displays the selected agent's conversation.",
+    effects: "Creates conversations and sends, answers or cancels through registered operations.",
+    data: {
+      candidates: { results: ["panelRecordList"], required: true },
+      history: { results: ["platform:AgentSession/History"], required: true, runtimeParams: ["before"] },
+      reply: { results: ["platform:AgentSession/ReplyItem"], required: true, delivery: "append", runtimeParams: ["position"] },
+      taskSnapshot: { results: ["platform:AgentSession/TaskSnapshot"], required: true, delivery: "value" },
+      taskProcess: { results: ["platform:AgentSession/TaskProcessItem"], required: true, delivery: "append", runtimeParams: ["taskId"] },
+      runArtifacts: { results: ["platform:AgentSession/RunArtifacts"], required: true, runtimeParams: ["runId"] },
+    },
+    ports: { props: [], events: [], slots: [] },
+  });
   const oldMember = panelAuthoringMemberSchema.safeParse({ component: "AgentChat", agent: "page-default" });
   assert.equal(oldMember.success, false);
   assert.ok(oldMember.error.issues.some(issue => issue.path[0] === "data" && issue.message.includes("explicit projection")));
@@ -1225,7 +1240,7 @@ test("a chat member without bindings reports the required data from the SDK cata
   const incomplete = panelAuthoringMemberSchema.parse({ component: "AgentChat", operations: { send: "agentSessions.send" } });
   assert.ok("component" in incomplete);
   assert.throws(() => expandPanelAuthoringMember("chat", incomplete, {
-    state: {}, components: [appsSdkComponentCatalogEntrySchema.parse({ ...chat, ports: { props: [], events: [], slots: [] } })], typeTable,
+    state: {}, components: [chat], typeTable,
   }), (error: Error) => {
     for (const name of ["candidates", "history", "reply", "taskSnapshot", "taskProcess", "runArtifacts"]) {
       assert.ok(error.message.includes(name), error.message);
