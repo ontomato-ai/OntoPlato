@@ -62,9 +62,9 @@ onBeforeUnmount(() => observer?.disconnect());
   flex-direction: column;
   gap: var(--spacing-xs);
   color: var(--el-text-color-primary);
-  font-size: var(--text-title);
+  font-size: var(--text-xl);
   font-weight: var(--font-semibold);
-  line-height: var(--leading-title);
+  line-height: var(--leading-xl);
 }
 .product-identity-name {
   display: flex;
@@ -93,6 +93,9 @@ onBeforeUnmount(() => observer?.disconnect());
   justify-content: center;
   gap: var(--spacing-xs);
   padding-block: var(--spacing-sm);
+  padding-block-end: var(--spacing-md);
+  margin-block-end: var(--spacing-sm);
+  border-block-end: 1px solid var(--el-border-color);
 }
 .product-branded-shell .app-menu-title:has(.product-application-identity) > .app-menu-label,
 .product-branded-shell .ab-rail-head:has(.product-application-identity) > .ab-rail-label,
@@ -112,5 +115,62 @@ onBeforeUnmount(() => observer?.disconnect());
 .product-branded-shell .nav-head:has(.product-application-identity) > .column-head {
   min-height: 0;
   padding-block-end: var(--spacing-sm);
+}
+
+/* Keep identity separate from the page's two-line functional context. */
+.product-branded-shell :is(.header-text, .sdk-page-header-text):has([data-application-identity-host="page"] > .product-application-identity) {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-items: center;
+  gap: 2px var(--spacing-lg);
+}
+.product-branded-shell .sdk-page-header-heading:has(> [data-application-identity-host="page"] > .product-application-identity) {
+  display: contents;
+}
+.product-branded-shell [data-application-identity-host="page"]:has(> .product-application-identity) {
+  display: flex;
+  grid-column: 1;
+  grid-row: 1 / 3;
+  align-items: center;
+  align-self: stretch;
+  min-block-size: var(--control-height);
+  padding-inline-end: var(--spacing-lg);
+  border-inline-end: 1px solid var(--el-border-color);
+}
+.product-branded-shell .header-text:has(> [data-application-identity-host="page"] > .product-application-identity) > .page-title,
+.product-branded-shell .sdk-page-header-heading:has(> [data-application-identity-host="page"] > .product-application-identity) > :is(.sdk-page-header-title, .sdk-page-header-title-slot) {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: end;
+  margin: 0;
+  color: var(--el-text-color-regular);
+  font-size: var(--text-sm);
+  font-weight: var(--font-medium);
+  line-height: var(--leading-sm);
+}
+.product-branded-shell .header-text:has(> [data-application-identity-host="page"] > .product-application-identity) > .page-description,
+.product-branded-shell .sdk-page-header-text:has([data-application-identity-host="page"] > .product-application-identity) > .sdk-page-header-description {
+  grid-column: 2;
+  grid-row: 2;
+  align-self: start;
+  min-inline-size: 0;
+  margin: 0;
+  color: var(--el-text-color-secondary);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+}
+/* A leading subject remains beside the functional title, after the product identity. */
+.product-branded-shell :is(.header-text, .sdk-page-header-text):has([data-application-identity-host="page"] > .product-application-identity):has(:is(.header-leading, .sdk-page-header-leading)) {
+  grid-template-columns: max-content max-content minmax(0, 1fr);
+}
+.product-branded-shell .header-text:has(> [data-application-identity-host="page"] > .product-application-identity) > .header-leading,
+.product-branded-shell .sdk-page-header-heading:has(> [data-application-identity-host="page"] > .product-application-identity) > .sdk-page-header-leading {
+  grid-column: 2;
+  grid-row: 1 / 3;
+}
+.product-branded-shell .header-text:has(> [data-application-identity-host="page"] > .product-application-identity):has(> .header-leading) > :is(.page-title, .page-description),
+.product-branded-shell .sdk-page-header-text:has([data-application-identity-host="page"] > .product-application-identity):has(.sdk-page-header-leading) :is(.sdk-page-header-title, .sdk-page-header-title-slot, .sdk-page-header-description) {
+  grid-column: 3;
 }
 </style>
