@@ -24,7 +24,7 @@ import { feedbackExportOwner } from "../admin/feedback-export-operation";
 import { agentDefinitionOperations } from "./agent-definition-operations";
 import { m5ServerOperations } from "../metric-function/panel-operations";
 import { objectDetailOperationOwner } from "./object-detail-operation-owner";
-import { agentSessionServerOperations } from "./agent-session-panel";
+import { agentSessionOperationOwner } from "../assistant/session-operation-owner";
 import { platformHomeOperationOwner } from "../platform-home/panel-operations";
 import { ownerOperationCatalog } from "./owner-operation-catalog";
 import { deletePublishedApplicationOperation } from "./application-delete-operation";
@@ -252,6 +252,7 @@ export interface PanelReadServerOperation extends OperationInputDescription {
 export type PanelServerOperation = PanelWriteServerOperation | PanelReadServerOperation;
 
 const operationOwners: OperationOwner[] = [
+  agentSessionOperationOwner,
   { operations: ownerOperationCatalog.operations, text: operationTextFor(ownerOperationCatalog.locales) },
   platformHomeOperationOwner,
   builderProjectOperationOwner,
@@ -268,7 +269,6 @@ const registrations: readonly PanelServerOperation[] = [
   ...agentDefinitionOperations,
   ...modelSettingsServerOperations,
   ...m5ServerOperations,
-  ...agentSessionServerOperations,
   ...productCatalogServerOperations,
   ...operationOwners.flatMap(owner => owner.operations.map(operation => declaredServerOperation(operation, owner, governanceCompositeReads, specialWrites))),
   ...opsDiagnosisServerOperations,

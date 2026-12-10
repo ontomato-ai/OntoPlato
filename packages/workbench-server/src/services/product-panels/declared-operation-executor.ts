@@ -281,10 +281,9 @@ function successMessage(operation: BoundOperation, host: PanelOperationHost, con
   return operation.text(locale, message.key, params);
 }
 
-function success(operation: BoundOperation, host: PanelOperationHost, context: ResultContext): Extract<SinglePanelOperationOutcome, { kind: "success" }> {
+function affectedObjects(operation: BoundOperation, context: ResultContext) {
   const result = operation.result!;
-  const data = result.valueField ? runtimeJsonObjectSchema.parse(context.data[result.valueField])
-    : result.fields ? Object.fromEntries(result.fields.map(name => [name, context.data[name]])) : context.data;
+  if (!result.objects || (result.affectedWhen && selected(context, result.affectedWhen) !== true)) return;
   const objects = selectedIdentities(result.objects, context);
   const objectTypes = result.objectTypes === "affected"
     ? [...new Set(objects.map(object => object.objectType))]
@@ -297,6 +296,14 @@ function success(operation: BoundOperation, host: PanelOperationHost, context: R
   }
   const removed = result.removed && (!result.removeWhen || selected(context, result.removeWhen) === true)
     ? selectedIdentities(result.removed, context) : undefined;
+  return { objects, objectTypes, ...(removed && { removed }) };
+}
+
+function success(operation: BoundOperation, host: PanelOperationHost, context: ResultContext): Extract<SinglePanelOperationOutcome, { kind: "success" }> {
+  const result = operation.result!;
+  const data = result.valueField ? runtimeJsonObjectSchema.parse(context.data[result.valueField])
+    : result.fields ? Object.fromEntries(result.fields.map(name => [name, context.data[name]])) : context.data;
+  const affected = affectedObjects(operation, context);
   const download = result.download;
   const note = result.messageFromList;
   const lines = note && z.array(z.string()).nullish().parse(context.data[note.field]);
@@ -312,7 +319,7 @@ function success(operation: BoundOperation, host: PanelOperationHost, context: R
     ...(note && lines?.length && {
       message: operation.text(host.locale, note.key, { [note.parameter]: lines.join(note.separator) }),
     }),
-    affected: { objects, objectTypes, ...(removed && { removed }) },
+    ...(affected && { affected }),
     ...(download && { secret: panelSecretDeliverySchema.parse({
       title: operation.text(host.locale, download.titleKey), summary: operation.text(host.locale, download.summaryKey, data),
       download: { ...runtimeJsonObjectSchema.parse(selected(context, download.from)), encoding: "utf8" },
@@ -631,7 +638,7 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
       return {
         ...read, targetType: targetless ? undefined : read.targetType,
         targetSchema: targetless ? z.undefined() : selectedTarget,
-        resultSchema: objectValidator<PanelReadOperationResult>(operation.resultSchema),
+        resultSchema: owner.resultSchemas?.[operation.id] ?? objectValidator<PanelReadOperationResult>(operation.resultSchema),
         execute: operation.calls!.reads![operation.call.name],
       };
     }
@@ -677,7 +684,7 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
   const nativeInput = operation.call && owner.inputSchemas?.[operation.id];
   const inputSchema = nativeInput ?? declaredInputSchema();
   const uploads = operation.kind === "action" && !operation.batch ? operation.uploads : undefined;
-  const resultSchema = objectValidator(operation.resultSchema);
+  const resultSchema = (operation.call && owner.resultSchemas?.[operation.id]) || objectValidator(operation.resultSchema);
   const execute = async (host: PanelOperationHost, target: PanelOperationTarget | null, input: Record<string, unknown>,
     intentId: string, basis?: RuntimeJsonValue, option?: boolean) => {
     if (special) {
@@ -697,6 +704,7 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
   };
   const write = {
     ...base, inputSchema, resultSchema, effect: "write" as const,
+    candidatePreview: operation.candidatePreview,
     inspectImpact: special ? { handlerRef: `${operation.id}.inspect-impact`, inspect: special.inspect } : declaredImpact(operation),
     execute,
   };

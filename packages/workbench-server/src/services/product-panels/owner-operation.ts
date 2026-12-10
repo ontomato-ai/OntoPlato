@@ -33,6 +33,7 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
   labelKey: string;
   requestErrorKey?: string;
   call?: { name: string; refusalCode?: string; refusal?: string; response?: "ownerReceipt" };
+  candidatePreview?: true;
   targetKey?: { format: "uuid" } | { const: string } | { maxLength: number };
   targetLabelCall?: string;
   targetLabelKey?: string;
@@ -113,8 +114,6 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
     value?: RuntimeJsonObject;
     valueField?: string;
     fields?: string[];
-    objectTypes: string[] | "affected";
-    objects: AffectedIdentity[];
     created?: AffectedIdentity | false;
     message?: { key: string; params?: Record<string, { from: string; emptyKey?: string }> };
     removed?: AffectedIdentity[];
@@ -123,7 +122,10 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
     includeType?: AffectedIdentity & { objectType: string; addType?: string };
     messageFromList?: { field: string; key: string; parameter: string; separator: string };
     download?: { from: string; titleKey: string; summaryKey: string };
-  };
+  } & (
+    | { objectTypes: string[] | "affected"; objects: AffectedIdentity[]; affectedWhen?: string }
+    | { objectTypes?: never; objects?: never; affectedWhen?: never }
+  );
   /** The owning service supplies a composite result when it needs facts outside the Java owner. */
   special?: { implementation: string; reason: string };
 }
@@ -162,6 +164,8 @@ export interface OperationOwner {
   calls?: OwnerOperationCalls;
   /** Native write input schemas by operation ID when the owner already validates the boundary in Zod. */
   inputSchemas?: Readonly<Record<string, z.ZodType<Record<string, unknown>>>>;
+  /** Native result validators when the published JSON schema does not express the full constraint. */
+  resultSchemas?: Readonly<Record<string, z.ZodTypeAny>>;
   formHooks?: Readonly<Record<string, FormHooks>>;
 }
 
