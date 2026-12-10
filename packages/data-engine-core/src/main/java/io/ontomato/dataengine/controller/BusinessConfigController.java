@@ -19,6 +19,8 @@ import io.ontomato.dataengine.dataAdapter.DataAdapterProvider;
 import io.ontomato.dataengine.dataAdapter.DataAdapterRegistry;
 import io.ontomato.dataengine.dataAdapter.MultiDataSourceValidator;
 import io.ontomato.dataengine.episteme.EpistemeSchema;
+import io.ontomato.dataengine.paneloperations.PanelOperationCatalog.Declaration;
+import io.ontomato.dataengine.paneloperations.PanelOperationCatalog.LabelSource;
 import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
 import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.BusinessConfigService;
@@ -475,7 +477,10 @@ public class BusinessConfigController {
         return readGeneralForm(user.getDomainId(), locale);
     }
 
+    private static final String GENERAL_TYPE = "platform:GeneralSettings";
     private static final String GENERAL_KEY = "general";
+    private static final String GENERAL_FORM_READ = "form";
+    private static final String GENERAL_SAVE_PATH = "/businessConfig/saveGeneral";
     private static final String KNOWLEDGE_MAX_RESULT = "knowledgeMaxResult";
     private static final String DSL_TIMEOUT_SECONDS = "dslCookerTimeoutSeconds";
     private static final String GENERAL_LANGUAGE = "lang";
@@ -486,6 +491,34 @@ public class BusinessConfigController {
             new GeneralLanguage("en", "English"), new GeneralLanguage("ja", "日本語"),
             new GeneralLanguage("fr", "Français"), new GeneralLanguage("it", "Italiano"),
             new GeneralLanguage("de", "Deutsch"), new GeneralLanguage("ar", "العربية"));
+
+    public static List<Declaration> panelOperationDeclarations() {
+        var input = generalJsonSchema(JSONObject.of("type", "object", "properties", JSONObject.of(
+                "values", formValuesSchema("#/properties/values/additionalProperties"),
+                "submittedFields", JSONObject.of("type", "array", "items",
+                        JSONObject.of("type", "string", "pattern", "^(?:\\/(?:[^~/]|~[01])*)+$"))),
+                "required", List.of("values"), "additionalProperties", false));
+        var operation = JSONObject.of(
+                "id", GENERAL_TYPE + ".save", "objectType", GENERAL_TYPE, "labelKey", "GeneralSettings.save.label",
+                "kind", "form.save", "effect", "write", "target", JSONObject.of("source", "draft"),
+                "batch", false, "permission", GENERAL_CHANGE,
+                "fixedForm", JSONObject.of("primaryKey", GENERAL_KEY, "read", GENERAL_FORM_READ),
+                "inputSchema", input, "resultSchema", generalJsonSchema(formValuesSchema("#/additionalProperties")),
+                "request", JSONObject.of("path", GENERAL_SAVE_PATH, "body", "input",
+                        "failureCode", "GENERAL_SETTINGS_SAVE_FAILED", "failureKey", "GeneralSettings.save.failed"),
+                "result", JSONObject.of("objectTypes", List.of(GENERAL_TYPE),
+                        "objects", List.of(JSONObject.of("from", "target"))));
+        return List.of(new Declaration(operation, new LabelSource("general_settings_panel", "GeneralSettings.save.")));
+    }
+
+    private static JSONObject formValuesSchema(String valueRef) {
+        var value = JSONObject.of("$ref", valueRef);
+        return JSONObject.of("type", "object", "additionalProperties", JSONObject.of("anyOf", List.of(
+                JSONObject.of("type", "null"), JSONObject.of("type", "boolean"),
+                JSONObject.of("type", "number"), JSONObject.of("type", "string"),
+                JSONObject.of("type", "array", "items", value),
+                JSONObject.of("type", "object", "additionalProperties", value))));
+    }
 
     private record GeneralLanguage(String value, String label) {
         JSONObject option() {
@@ -506,11 +539,11 @@ public class BusinessConfigController {
 
     @Bean
     WorkbenchPanelRead generalSettingsPanelForm() {
-        return generalSettingsPanelRead("form", true);
+        return generalSettingsPanelRead(GENERAL_FORM_READ, true);
     }
 
     private WorkbenchPanelRead generalSettingsPanelRead(String name, boolean selected) {
-        return new WorkbenchPanelRead("platform:GeneralSettings", name, (subject, parameters) -> {
+        return new WorkbenchPanelRead(GENERAL_TYPE, name, (subject, parameters) -> {
             management.require(subject, GENERAL_READ);
             if (selected && !GENERAL_KEY.equals(parameters.get("primaryKey")))
                 throw new OwnerRefusal("NOT_FOUND", "General settings not found");
@@ -519,7 +552,7 @@ public class BusinessConfigController {
             var languages = generalLanguages();
             var values = generalValues(settings, languages);
             var captions = generalFieldCaptions(locale);
-            if ("form".equals(name))
+            if (GENERAL_FORM_READ.equals(name))
                 return generalPanelForm(locale, values, captions, languages, parameters.get("values"));
             var fields = JSONObject.of(KNOWLEDGE_MAX_RESULT, values.get(KNOWLEDGE_MAX_RESULT).toString(),
                     DSL_TIMEOUT_SECONDS, values.get(DSL_TIMEOUT_SECONDS).toString(), GENERAL_LANGUAGE, generalLanguage(settings, languages).label());
@@ -552,7 +585,7 @@ public class BusinessConfigController {
 
     public record GeneralSaveInput(Object values, List<String> submittedFields) {}
 
-    @PostMapping("/businessConfig/saveGeneral")
+    @PostMapping(GENERAL_SAVE_PATH)
     public JSONObject saveGeneral(@RequestBody GeneralSaveInput input) {
         var user = management.require(GENERAL_READ);
         return saveGeneralPatch(user.getDomainId(), input, false, false);
