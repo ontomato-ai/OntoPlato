@@ -8672,7 +8672,8 @@
     "request" : {
       "path" : "/businessConfig/panel/testDataAdapter",
       "body" : "input",
-      "response" : "readResult"
+      "response" : "readResult",
+      "httpErrors" : "ownerCode"
     }
   } ],
   "locales" : {

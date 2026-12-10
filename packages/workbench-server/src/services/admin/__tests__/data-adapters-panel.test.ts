@@ -344,6 +344,14 @@ describe("data adapter owner operations", () => {
     mockFetch.mockResolvedValueOnce(new Response(null, { status: 403 }));
     await expect(handler.execute(makeHost(), { target: domainTarget, input }))
       .rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
+
+    const upstreamError = { code: "INVALID_TEST_REPORT", message: "The connection returned an invalid report" };
+    mockFetch.mockResolvedValueOnce(Response.json({ error: upstreamError }, { status: 502 }));
+    await expect(handler.execute(makeHost(), { target: domainTarget, input }))
+      .rejects.toMatchObject({ status: 502, ...upstreamError });
+
+    mockFetch.mockResolvedValueOnce(Response.json({ success: false, ...error }));
+    await expect(handler.execute(makeHost(), { target: domainTarget, input })).rejects.toBeInstanceOf(z.ZodError);
   });
 });
 

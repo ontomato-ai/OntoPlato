@@ -3,7 +3,7 @@ import { z } from "zod";
 import { runtimeIdSchema, runtimeJsonObjectSchema, runtimeTimestampSchema, type RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
 import { panelFormTargetSchema, panelObjectIdentitySchema, panelOperationUnavailableSchema } from "@ontomato/contracts/panel-manifest";
 import { DATA_QUERY_GATEWAY } from "@ontomato/contracts/panel-client-requests";
-import { panelOperationImpactSchema, panelReadOperationJsonResultSchema, type PanelOperationImpact, type PanelReadOperationResult } from "@ontomato/contracts/panel-operations";
+import { panelOperationImpactSchema, type panelReadOperationJsonResultSchema, type PanelOperationImpact, type PanelReadOperationResult } from "@ontomato/contracts/panel-operations";
 import { panelOwnerReceiptSchema, panelSecretDeliverySchema } from "@ontomato/contracts/panel-agent";
 import { operationAcceptsTargetType, panelFormDescriptionSchema } from "@ontomato/contracts/panel-projection";
 import { BackendResponseError, backendPost } from "../../utils/backend-client";
@@ -28,6 +28,7 @@ const validator = new Ajv({
   },
 });
 const identity = panelObjectIdentitySchema.shape.primaryKey;
+const readResultEnvelopeSchema = ownerEnvelopeSchema.extend({ code: z.string().nullish() });
 
 /** The published JSON schema is also the validator at the call boundary. */
 function objectValidator<T = RuntimeJsonObject>(schema: RuntimeJsonObject) {
@@ -355,13 +356,15 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
     ...(operation.fields && { describeLocalInputSchema: (locale?: string) => fieldDescription(operation, locale) }),
   };
   if (operation.effect === "read") {
-    const optionalObject = operation.readTarget === "optionalObject";
-    const targetSchema = optionalObject ? selectedTarget.optional()
-      : operation.target.source === "none" ? panelFormTargetSchema.optional() : selectedTarget;
+    const { readTarget } = operation;
+    const targetSchema = readTarget === "optionalFormTarget"
+      ? z.discriminatedUnion("kind", [selectedTarget, panelFormTargetSchema.options[1]]).optional()
+      : readTarget === "optionalObject" ? selectedTarget.optional()
+        : operation.target.source === "none" ? panelFormTargetSchema.optional() : selectedTarget;
     const sections = operation.resultSections;
     const read = {
       ...base, kind: "action" as const, effect: "read" as const, batch: false as const, target: operation.target,
-      targetType: optionalObject ? undefined : base.targetType, targetSchema,
+      targetType: readTarget ? undefined : base.targetType, targetSchema,
       ...(sections && { describeResultSections: (locale?: string) =>
         sections.map(({ labelKey, ...section }) => ({ ...section, label: operation.text(locale, labelKey) })) }),
     };
@@ -376,12 +379,20 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
     }
     const { request } = operation;
     if (request?.response === "readResult") {
-      const resultSchema = objectValidator<z.infer<typeof panelReadOperationJsonResultSchema>>(operation.resultSchema)
-        .pipe(panelReadOperationJsonResultSchema);
+      const resultSchema = objectValidator<z.infer<typeof panelReadOperationJsonResultSchema>>(operation.resultSchema);
       return {
         ...read, resultSchema,
         async execute(host, call) {
-          const data = await ownerCodeRead(host, request.path, bodyFor(operation, host.locale, call.target ?? null, call.input));
+          const body = bodyFor(operation, host.locale, call.target ?? null, call.input);
+          let data: unknown;
+          if (request.httpErrors === "ownerCode") {
+            data = await ownerCodeRead(host, request.path, body);
+          } else {
+            const response = await ownerPost(host, request.path, body, readResultEnvelopeSchema);
+            if (!response.success)
+              throw new HttpError(422, response.message ?? operation.text(host.locale, request.failureKey!), response.code ?? request.failureCode);
+            data = response.data;
+          }
           return resultSchema.parse(data);
         },
       } satisfies PanelReadServerOperation;

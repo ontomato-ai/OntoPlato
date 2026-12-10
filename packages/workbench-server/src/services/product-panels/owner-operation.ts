@@ -30,7 +30,7 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
   fixedForm?: { primaryKey: string; read: string };
   resultSchema: RuntimeJsonObject;
   resultSections?: readonly (Pick<PanelReadOperationSectionDeclaration, "id" | "kind"> & { labelKey: string })[];
-  readTarget?: "optionalObject";
+  readTarget?: "optionalObject" | "optionalFormTarget";
   create?: boolean;
   formTarget?: "draft";
   /** Additional checks on a form call during intent preparation, outside its published input description. */
@@ -73,6 +73,7 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
     failureKey?: string;
     intentHeader?: "Idempotency-Key";
     response?: "ownerReceipt" | "readResult";
+    httpErrors?: "ownerCode";
     forbidden?: "httpError";
   };
   result?: {

@@ -65,7 +65,7 @@ final class DataAdapterPanelOperations {
                 "resultSchema", JSON.parseObject(DataAdapterPanelOperations.class.getResource("/paneloperations/data-adapter-test-result.json")),
                 "resultSections", List.of(JSONObject.of("id", "summary", "kind", "fields", "labelKey", COPY + "record.summary"),
                         JSONObject.of("id", "objects", "kind", "records", "labelKey", COPY + "test.colName")),
-                "request", JSONObject.of("path", TEST_PATH, "body", "input", "response", "readResult"));
+                "request", JSONObject.of("path", TEST_PATH, "body", "input", "response", "readResult", "httpErrors", "ownerCode"));
         return List.of(saveDeclaration("save", SAVE_PATH, target, List.of(
                         BusinessConfigController.CONNECTIONS_READ, BusinessConfigController.CONNECTIONS_CHANGE)),
                 saveDeclaration("saveRouting", ROUTING_PATH, target, List.of(BusinessConfigController.CONNECTIONS_READ,
