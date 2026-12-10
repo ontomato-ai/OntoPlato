@@ -12,7 +12,7 @@ import { productPanelReadRequestSchema } from "@ontomato/contracts/panel-host";
 import { isApplicationPanelUse, productPanelResponseSchema } from "@ontomato/contracts/product-panels";
 import { agentSessionHistoryValueSchema } from "@ontomato/contracts/agent-session-read-values";
 import { platformRoutes } from "@ontomato/platform-shell/routes";
-import { workbenchI18n } from "@ontomato/workbench-ui/i18n";
+import { workbenchI18n } from "@ontomato/platform-core/i18n";
 import { BusinessWorkbench } from "@ontomato/workbench-ui/features/workbench";
 import { installCatalogueEntryGuard } from "../../../../../packages/platform-web/src/entry-access";
 import { resolveApplicationEntry } from "../../../../../packages/platform-web/src/panel-host";
@@ -29,8 +29,8 @@ const date = "2026-11-30T00:00:00.000Z";
 const agent = { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", name: "Assistant", description: "", icon: null, enabled: true, applicationId: "agents", attachments: { files: true, images: true } };
 vi.mock("../../../../../packages/workbench-ui/src/features/workbench/api", () => ({ getWorkbenchAppearance: async () => null }));
 // The test browser has no SharedWorker. Keep the real client and SSE handling over the fixture's network.
-vi.mock("../../../../../packages/workbench-ui/src/utils/browser-events", async importOriginal => {
-  const actual = await importOriginal<typeof import("../../../../../packages/workbench-ui/src/utils/browser-events")>();
+vi.mock("@ontomato/platform-core/utils/browser-events", async importOriginal => {
+  const actual = await importOriginal<typeof import("@ontomato/platform-core/utils/browser-events")>();
   const fetchWorkbench: typeof actual.fetchWorkbench = (base, path, init) =>
     path.startsWith("/assistant/sessions/run-events?")
       ? fetch(`${base}${path}`, init)

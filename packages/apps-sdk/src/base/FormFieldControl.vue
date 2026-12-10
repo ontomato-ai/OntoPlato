@@ -24,8 +24,9 @@ import FormRowField from "./FormRowField.vue";
 import FormSelectChoices from "./FormSelectChoices.vue";
 import FormChoiceMatrix from "./FormChoiceMatrix.vue";
 import FormTextVariables from "./FormTextVariables.vue";
-import { ApplicationIconPicker, appIcon } from "@ontomato/platform-shell";
-import { ScheduleFrequency, frequencyDraft, frequencyOf, type FrequencyDraft } from "@ontomato/platform-schedules/frequency-control";
+import { ApplicationIconPicker, appIcon } from "@ontomato/foundation-ui/icons";
+import ScheduleFrequency from "./ScheduleFrequency.vue";
+import { frequencyDraft, frequencyOf, type FrequencyDraft } from "@ontomato/contracts/platform-schedule-frequency";
 import type { PlatformTaskFrequency } from "@ontomato/contracts/platform-schedules";
 
 /**

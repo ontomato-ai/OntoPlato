@@ -13,9 +13,9 @@ import {
   type PanelPreviewOutcome,
   type PanelPreviewRequest,
 } from "@ontomato/apps-sdk/preview";
-import { ApiRequestError } from "@ontomato/workbench-ui";
-import { installWorkbenchI18n } from "@ontomato/workbench-ui/i18n";
-import en from "../../../workbench-ui/src/locales/en";
+import { ApiRequestError } from "@ontomato/platform-core";
+import { installWorkbenchI18n } from "@ontomato/platform-core/i18n";
+import en from "@ontomato/platform-core/locales/en";
 import { panelContextKey, type PanelContext } from "../../../apps-sdk/src/panel/context";
 import { panelMemberKey, type PanelMemberContext } from "../../../apps-sdk/src/panel/member";
 
@@ -30,8 +30,8 @@ const mocks = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("@ontomato/workbench-ui", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@ontomato/workbench-ui")>();
+vi.mock("@ontomato/platform-core", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@ontomato/platform-core")>();
   return {
     ...actual,
     nodeApiGet: mocks.nodeApiGet,

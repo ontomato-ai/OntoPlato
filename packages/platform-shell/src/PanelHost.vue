@@ -5,7 +5,7 @@ import type { DisplayLoad, DisplayPageAddressInput } from "@ontomato/contracts/a
 import type { PanelCurrentUser } from "@ontomato/contracts/panel-host";
 import { productPanelDisplayName } from "@ontomato/contracts/product-panels";
 import { panelOverlayContainerKey, platformCurrentUserKey, usePanelInstance, type PanelHostLabels, type PanelHostPort } from "./panel-host";
-import { confirmDanger } from "./confirm-danger";
+import { confirmDanger } from "@ontomato/foundation-ui/overlay";
 import { createPanelBackController } from "./panel-back";
 import { useOptionalLeaveConfirmation } from "./unsaved-changes";
 

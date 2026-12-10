@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { enableAutoUnmount, mount } from "@vue/test-utils";
 import EffectivePermissionsView from "../../../apps-sdk/src/base/EffectivePermissionsView.vue";
-import { workbenchI18n } from "../i18n";
+import { workbenchI18n } from "@ontomato/platform-core/i18n";
 
 enableAutoUnmount(afterEach);
 

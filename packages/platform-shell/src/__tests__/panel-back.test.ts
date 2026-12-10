@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp, defineComponent, h, nextTick } from "vue";
 import { ElMessageBox } from "element-plus";
-import { confirmDanger } from "../confirm-danger";
+import { confirmDanger } from "@ontomato/foundation-ui/overlay";
 import {
   createPanelBackController,
   hasOpenOverlay,

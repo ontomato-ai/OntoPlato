@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp, defineComponent, h, nextTick, ref } from "vue";
 import { createI18n } from "vue-i18n";
-import en from "@ontomato/workbench-ui/locales/en";
+import en from "@ontomato/platform-core/locales/en";
 import TwoPaneLayout from "../../../../../packages/apps-sdk/src/base/TwoPaneLayout.vue";
 import WorkbenchLayout from "../../../../../packages/apps-sdk/src/base/WorkbenchLayout.vue";
 import ObjectHeader from "../../../../../packages/apps-sdk/src/base/ObjectHeader.vue";

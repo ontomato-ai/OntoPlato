@@ -6,7 +6,7 @@ import { panelManifestSchema, type PanelManifest } from "@ontomato/contracts/pan
 import type { PanelOwnerOperationDescriptor } from "@ontomato/contracts/panel-operations";
 import type { PanelFormDescription } from "@ontomato/contracts/panel-projection";
 import type { ProductProjection } from "@ontomato/contracts/product-panels";
-import * as platformShell from "@ontomato/platform-shell";
+import * as foundationOverlay from "@ontomato/foundation-ui/overlay";
 import ObjectForm from "../../../apps-sdk/src/base/ObjectForm.vue";
 import ObjectList from "../../../apps-sdk/src/base/ObjectList.vue";
 import { panelContextKey, projectionKey, type PanelContext } from "../../../apps-sdk/src/panel/context";
@@ -257,7 +257,7 @@ describe("Pack 9: pre-mutation target-change guard in PanelInstance", () => {
       state: { selected: { type: { kind: "object", objectType } } },
       members: { form: { target: { projectionId: "p-form" }, inputs: { target: { state: "selected" } } } },
     });
-    const switchSpy = vi.spyOn(platformShell, "confirmUnsavedSwitch");
+    const switchSpy = vi.spyOn(foundationOverlay, "confirmUnsavedSwitch");
     try {
       const { instance } = makeInstance(manifest, { initial: { selected: refOf("a") } });
       const failingForm = registerSimpleDirtyForm(instance, "form", ["selected"], {

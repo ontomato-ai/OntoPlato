@@ -3,7 +3,7 @@ import { ElNotification } from "element-plus";
 import { PanelMountCancelledError } from "@ontomato/platform-shell";
 import { isStaleBuildPreloadError, reloadOnStaleBuild } from "../stale-build";
 
-vi.mock("@ontomato/workbench-ui/i18n", () => ({ t: (key: string) => key }));
+vi.mock("@ontomato/platform-core/i18n", () => ({ t: (key: string) => key }));
 
 let stop: () => void;
 beforeEach(() => {

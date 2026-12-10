@@ -1,4 +1,4 @@
-import { createAssistantClient as createWorkbenchAssistantClient } from "@ontomato/workbench-ui/features/workbench/assistant-host";
+import { createAssistantClient as createWorkbenchAssistantClient } from "@ontomato/platform-core/assistant-host";
 import { contextTransport, type AppContext } from "./context";
 
 /**
