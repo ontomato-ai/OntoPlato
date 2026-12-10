@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { platformScheduleErrorSchema } from "@ontomato/contracts/platform-schedules";
-import { nodeApiRequest } from "../utils/api";
+import { nodeApiRequest } from "@ontomato/platform-core/utils/api";
 
 
 const requests: string[] = [];

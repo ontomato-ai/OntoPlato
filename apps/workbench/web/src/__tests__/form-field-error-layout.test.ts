@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { createApp, defineComponent, h, type VNodeChild } from "vue";
 import { createI18n } from "vue-i18n";
 import ElementPlus, { ElForm } from "element-plus";
-import publicEn from "@ontomato/workbench-ui/locales/en";
+import publicEn from "@ontomato/platform-core/locales/en";
 import type { PanelFormField } from "@ontomato/contracts/panel-projection";
 import FormFieldFrame from "../../../../../packages/apps-sdk/src/base/FormFieldFrame.vue";
 

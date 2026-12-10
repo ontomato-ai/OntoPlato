@@ -1,3 +1,4 @@
+import { applicationOperationText } from "../application-operation-text";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -3567,8 +3568,8 @@ it("describes catalogue panel deletion from admitted management ranges without d
     const results = await runPreparedDataReads(credentials, prepared);
     expect(results).toMatchObject([
       { status: "ready", value: { delete: { handlerRef: "productPanels.delete" } } },
-      { status: "ready", value: { delete: { unavailable: { reason: en["panels.productCatalog.application.readOnly"] } } } },
-      { status: "ready", value: { delete: { unavailable: { reason: en["panels.productCatalog.application.availabilityUnavailable"] } } } },
+      { status: "ready", value: { delete: { unavailable: { reason: applicationOperationText("en", "panels.productCatalog.application.readOnly") } } } },
+      { status: "ready", value: { delete: { unavailable: { reason: applicationOperationText("en", "panels.productCatalog.application.availabilityUnavailable") } } } },
       { status: "forbidden", reason: "Placement denied" },
     ]);
     expect(results[0]).not.toHaveProperty("value.delete.unavailable");
@@ -3613,8 +3614,8 @@ it("describes application deletion with catalogue maintenance and masked lookup 
   const results = await runPreparedDataReads(credentials, prepared);
   expect(results).toMatchObject([
     { status: "ready", value: { deleteApp: { handlerRef: "applications.delete" } } },
-    { status: "ready", value: { deleteApp: { unavailable: { reason: en["panels.productCatalog.application.readOnly"] } } } },
-    { status: "ready", value: { deleteApp: { unavailable: { reason: en["panels.productCatalog.application.availabilityUnavailable"] } } } },
+    { status: "ready", value: { deleteApp: { unavailable: { reason: applicationOperationText("en", "panels.productCatalog.application.readOnly") } } } },
+    { status: "ready", value: { deleteApp: { unavailable: { reason: applicationOperationText("en", "panels.productCatalog.application.availabilityUnavailable") } } } },
     { status: "forbidden", reason: "Placement denied" },
     { status: "error", message: "Catalogue failed" },
     { status: "error", code: "PANEL_READ_OWNER_RESPONSE_INVALID" },

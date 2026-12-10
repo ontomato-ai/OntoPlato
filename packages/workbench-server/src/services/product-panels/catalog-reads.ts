@@ -1,3 +1,4 @@
+import { applicationOperationText } from "./application-operation-text";
 import { panelReadParameterSchemas } from "@ontomato/contracts/panel-projection";
 import { productPanelCatalogQuerySchema } from "@ontomato/contracts/product-catalog-query";
 import { principalDirectoryResponseSchema, type PrincipalDirectoryRequest } from "@ontomato/contracts/principal-directory";
@@ -354,7 +355,7 @@ export function createProductPanelReadAdapter(
 
   function toPanelSummaryRecord(item: ListedPanelSummary, ownerNames: ReadonlyMap<string, string>): PanelRecord {
     const isTemplate = Boolean(item.template);
-    const editableLabel = item.editable ? panelWord("editable") : appWord("readOnly");
+    const editableLabel = item.editable ? panelWord("editable") : applicationOperationText(locale, "panels.productCatalog.application.readOnly");
     return {
       primaryKey: item.id,
       className: PRODUCT_PANEL,
@@ -444,7 +445,7 @@ export function createProductPanelReadAdapter(
     }
     const isBuiltin = isBuiltinProductId(panel.id);
     const isTemplate = Boolean(panel.template);
-    const editableLabel = panel.editable ? panelWord("editable") : appWord("readOnly");
+    const editableLabel = panel.editable ? panelWord("editable") : applicationOperationText(locale, "panels.productCatalog.application.readOnly");
     return {
       primaryKey: panel.id,
       className: PRODUCT_PANEL,

@@ -11,7 +11,7 @@ import type { PanelOptionList } from "@ontomato/contracts/panel-projection";
 import type { MemberDataState } from "../panel/direct";
 import { jsonValuesEqual } from "../panel/form-values";
 import { useMember, useParameterizedMemberData } from "../panel/member";
-import { appIcon } from "@ontomato/platform-shell";
+import { appIcon } from "@ontomato/foundation-ui/icons";
 import { projectionElement } from "../panel/projection-element";
 import FormFieldFrame from "./FormFieldFrame.vue";
 

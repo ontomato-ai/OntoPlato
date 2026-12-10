@@ -3,13 +3,12 @@ import { CHECK_EXTERNAL_MCP_SERVICE, DELETE_EXTERNAL_MCP_SERVICE, EXTERNAL_MCP_S
 import { AGENT_EXECUTION_HEADER } from "@ontomato/contracts/agent-runtime-business-callbacks";
 import { z } from "zod";
 import { HttpError } from "../../../utils/errors";
-import { en } from "../../../i18n/locales/en";
 import * as serverOperations from "../server-operations";
 import { agentDefinitionOperations } from "../agent-definition-operations";
 import rawExamples from "../../../../../contracts/examples/platform-schedules.json";
 import {platformTaskSchema} from "@ontomato/contracts/platform-schedules";
 import triggerSchemas from "../../../../../contracts/src/trigger-operation-schemas.json";
-import triggerEnglish from "../../../../../platform-schedules/resources/schedule-run-lang/en.json";
+import triggerEnglish from "../../../../../contracts/resources/schedule-run-lang/en.json";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { type CreatePanelHumanOperationIntentRequest, type PanelOperationIntent } from "@ontomato/contracts/panel-agent";
 import { agentHostObjectChangedFrameSchema } from "@ontomato/contracts/agent-host";
@@ -63,7 +62,12 @@ vi.mock("../../assistant/definitions", () => ({
 vi.mock("../../assistant/skills",()=>({
   readAssistantSkillView: mocks.pages,
 }));
-vi.mock("../../../utils/backend-client",()=>({backendGet:mocks.backend,backendPost:mocks.backend,buildBackendHeaders:(token:string,_x:unknown,_l:unknown,key:string,headers:object)=>({...headers,...(token?{tk:token}:{}),...(key?{"X-API-Key":key}:{})})}));
+vi.mock("../../../utils/backend-client", async importOriginal => ({
+  BackendResponseError: (await importOriginal<typeof import("../../../utils/backend-client")>()).BackendResponseError,
+  backendGet: mocks.backend, backendPost: mocks.backend,
+  buildBackendHeaders: (token: string, _x: unknown, _l: unknown, key: string, headers: object) =>
+    ({ ...headers, ...(token ? { tk: token } : {}), ...(key ? { "X-API-Key": key } : {}) }),
+}));
 vi.mock("../../agent-host/caller",()=>({restoreAgentCaller:mocks.restore,readAgentSessionActor:mocks.sessionActor}));
 vi.mock("../current",()=>({
   readCurrentPanelRecord: mocks.panel,
@@ -90,7 +94,7 @@ import {
   dispatchHumanPanelOperation, inspectPanelOperationImpact, ownPanelSettings,
   prepareHumanPanelOperation, projectPanelOperationIntent, readPanelOperation, readPanelOperationDescriptor, stagePanelUpload,
 } from "../operations";
-import { productCatalogServerOperations } from "../catalog-operations";
+
 import { panelOperationStore } from "../operation-store";
 import { readRegisteredProjectionOperations } from "./registered-operations-fixture";
 import { requireDirectPanelMember } from "../current";
@@ -779,6 +783,159 @@ it.each([
   expect(await executeLiveAction(input)).toMatchObject({
     kind: "dispatched", outcome: { kind, code },
   });
+});
+
+it.each([
+  {
+    name: "a complete 503 with the reference owner's reason",
+    response: () => Response.json({ message: "Panel reference owner unavailable" }, { status: 503 }),
+    outcome: { kind: "unknown", message: "Panel reference owner unavailable" },
+  },
+  {
+    name: "a 503 that carries a refusal-shaped body",
+    response: () => Response.json({ kind: "refusal", code: "PRODUCT_WRITE_REFUSED", message: "Panel reference owner unavailable" }, { status: 503 }),
+    outcome: { kind: "unknown", message: "Panel reference owner unavailable" },
+  },
+  {
+    name: "a gateway error",
+    response: () => Response.json({ error: { message: "Application owner gateway unavailable" } }, { status: 502 }),
+    outcome: { kind: "unknown", message: "Application owner gateway unavailable" },
+  },
+  {
+    name: "a complete but invalid 409",
+    response: () => new Response("<html>Bad response</html>", { status: 409 }),
+    outcome: { kind: "refusal", code: "OWNER_REFUSAL_UNREADABLE", message: "The owner refused this, but the reason it gave could not be read." },
+  },
+  {
+    name: "a 409 interrupted during body read",
+    response: () => new Response(new ReadableStream<Uint8Array>({
+      start(controller) { controller.enqueue(new TextEncoder().encode('{"kind":')); },
+      pull(controller) { controller.error(new Error("Connection lost reading owner receipt")); },
+    }), { status: 409 }),
+    outcome: { kind: "unknown", message: "Connection lost reading owner receipt" },
+  },
+  {
+    name: "a successful create with its internal createdId",
+    response: () => Response.json({ kind: "success", data: { id: "app-orders", createdId: "app-orders" } }),
+    outcome: { kind: "success", data: { id: "app-orders" },
+      created: { objectType: "platform:Application", primaryKey: "app-orders" } },
+  },
+])("preserves the application intent outcome for $name", async ({ response, outcome }) => {
+  const objectType = "platform:Application";
+  mocks.panel.mockResolvedValue({
+    id: "P", manifest: { state: {}, members: { form: { target: { projectionId: "form" } } } },
+  });
+  mocks.projection.mockResolvedValue({ id: "form", binding: { kind: "PlatformObjectType", id: objectType }, inputs: {} });
+  const write = vi.fn(async (url: string, init: RequestInit) => {
+    expect(url).toBe("http://owner.test/platform/applications/panel-operation/save");
+    expect(new Headers(init.headers).get("tk")).toBe(credentials.token);
+    return response();
+  });
+  vi.stubGlobal("fetch", write);
+  const request = {
+    applicationId: "A", useId: "tasks", operationId: "form.save",
+    call: { target: { kind: "draft" as const }, input: { values: {
+      declaration: { names: { en: "Orders" }, descriptions: {}, icon: "folder", groups: [] },
+      entry: { path: "/applications/app-orders", renderer: "panels" }, panelUses: [], initialOpenEntryIds: [],
+    } } },
+  };
+  automatic = outcome.kind !== "refusal";
+  const prepared = automatic
+    ? await prepareLiveAction({ ...request, intentId: uuid(105) })
+    : await prepareHumanPanelOperation(owner, credentials, request);
+  await expect(dispatchHumanPanelOperation(owner, credentials, prepared.intentId))
+    .resolves.toMatchObject({ kind: "dispatched", outcome });
+  expect(intents.get(prepared.intentId)).toMatchObject({ dispatched: true, outcome });
+  expect(intents.get(prepared.intentId)?.outcome).not.toHaveProperty("data.createdId");
+  expect(write).toHaveBeenCalledOnce();
+});
+
+it.each(["addEntry", "updateEntry", "deleteEntry"] as const)("dispatches the registered application %s for a person and for an agent", async name => {
+  const objectType = "platform:Application";
+  const target = { kind: "object" as const, objectType, primaryKey: "app-orders" };
+  const entry = { id: "orders", pageKey: "orders", panelId: "p-orders", path: "/applications/app-orders/orders", names: { en: "Order List" } };
+  const input = {
+    ...(name !== "deleteEntry" && { entry }),
+    ...(name !== "addEntry" && { entryId: entry.id }),
+  };
+  const request = { applicationId: "A", useId: "tasks", operationId: `run.${name}`, call: { target, input } };
+  mocks.panel.mockResolvedValue({ id: "P", manifest: {
+    state: { application: { type: { kind: "object", objectType } } },
+    members: { run: { target: { projectionId: "run" }, inputs: { application: { state: "application" } } } },
+  } });
+  mocks.projection.mockResolvedValue({ id: "run", binding: { kind: "PlatformOperation", id: `applications.${name}` },
+    inputs: { application: { kind: "object", objectType } } });
+  const path = `http://owner.test/platform/applications/panel-operation/${name}`;
+  const response = vi.fn(async (url: string, init: RequestInit) => {
+    expect(new Headers(init.headers).get("tk")).toBe(credentials.token);
+    expect(JSON.parse(String(init.body))).toEqual(request.call);
+    if (url === `${path}/label`) return Response.json({ success: true, data: { label: "Orders / Order List" } });
+    expect(url).toBe(path);
+    return Response.json({ kind: "success", data: {} });
+  });
+  vi.stubGlobal("fetch", response);
+  const agentIntent = await prepareLiveAction({ ...request, intentId: uuid(106) });
+  expect(mocks.request.mock.calls.find(([url]) => url === "/v1/channel/user-questions")?.[2])
+    .toMatchObject({ message: expect.stringContaining("Orders / Order List") });
+  const humanIntent = await prepareHumanPanelOperation(owner, credentials, request);
+  for (const { intentId } of [agentIntent, humanIntent]) {
+    expect(await dispatchHumanPanelOperation(owner, credentials, intentId)).toMatchObject({
+      kind: "dispatched", outcome: { kind: "success", data: {},
+        affected: { objects: [{ objectType, primaryKey: target.primaryKey }], objectTypes: [objectType] } },
+    });
+  }
+  expect(response.mock.calls.filter(([url]) => url === path)).toHaveLength(2);
+});
+
+it.each([false, true])("dispatches the registered application delete with its frozen option (agent: %s)", async agent => {
+  const objectType = "platform:Application";
+  const primaryKey = "app-orders";
+  const target = { kind: "object" as const, objectType, primaryKey };
+  const request = { applicationId: "A", useId: "tasks", operationId: "run.delete", call: { target, input: {} } };
+  mocks.panel.mockResolvedValue({ id: "P", manifest: {
+    state: { application: { type: { kind: "object", objectType } } },
+    members: { run: { target: { projectionId: "run" }, inputs: { application: { state: "application" } } } },
+  } });
+  mocks.projection.mockResolvedValue({ id: "run", binding: { kind: "PlatformOperation", id: "applications.delete" },
+    inputs: { application: { kind: "object", objectType } } });
+  const backend = mocks.backend.getMockImplementation()!;
+  mocks.backend.mockImplementation(async (name: string, url: string, ...args: unknown[]) => {
+    if (name === "workbench-panel-reads") {
+      return { text: JSON.stringify({ viewer: owner, results: [{ status: "ready", payload: { canMaintain: true } }] }) };
+    }
+    if (name === "application-catalogue-record") {
+      return { text: JSON.stringify({ success: true, data: {
+        id: primaryKey, source: "domain", names: { en: "Orders" }, descriptions: {}, icon: "app", groups: [],
+        canMaintain: true, canEditEntries: true, canCopy: true, entryCount: 0, allowStandalone: true,
+        entry: { path: "/applications/app-orders", renderer: "panels" }, panelUses: [],
+      } }) };
+    }
+    return backend(name, url, ...args);
+  });
+  const { appBuilderProjectStore } = await import("../../app-builder/project-store");
+  vi.spyOn(appBuilderProjectStore, "findByAppId").mockResolvedValue(null);
+  const deleteApp = vi.spyOn(await import("../../app-builder/project-service"), "deletePublishedApplication").mockResolvedValue(undefined);
+  const products = await import("../application-products");
+  const candidates = [{ kind: "panel" as const, id: "p", name: "Orders" }, { kind: "projection" as const, id: "q", name: "Order List" }];
+  const inspect = vi.spyOn(products, "applicationOnlyProducts").mockResolvedValue(candidates);
+  const cleanup = vi.spyOn(products, "deleteApplicationProducts").mockResolvedValue({ deleted: candidates, kept: [] });
+
+  const prepared = agent
+    ? await prepareLiveAction({ ...request, intentId: uuid(107) })
+    : await prepareHumanPanelOperation(owner, credentials, request);
+  expect(prepared).not.toHaveProperty("basis");
+  expect(intents.get(prepared.intentId)).toMatchObject({ basis: { products: candidates } });
+  expect(deleteApp).not.toHaveBeenCalled();
+  expect(await dispatchHumanPanelOperation(owner, credentials, prepared.intentId, undefined, agent ? undefined : false))
+    .toMatchObject({ kind: "dispatched", outcome: { kind: "success", data: {} } });
+  expect(deleteApp).toHaveBeenCalledWith(owner, credentials, primaryKey);
+  expect(inspect).toHaveBeenCalledOnce();
+  if (agent) {
+    expect(cleanup).toHaveBeenCalledWith(owner, credentials, candidates);
+    expect(deleteApp.mock.invocationCallOrder[0]).toBeLessThan(cleanup.mock.invocationCallOrder[0]);
+  } else {
+    expect(cleanup).not.toHaveBeenCalled();
+  }
 });
 
 function installBatchOwner(
@@ -1875,53 +2032,29 @@ it("lists every target name in batch confirmation questions instead of truncatin
 });
 
 it("names the specific application entry in deleteEntry confirmation prompts", async () => {
-  const deleteEntry = productCatalogServerOperations.find(op => op.handlerRef === "applications.deleteEntry")!;
+  const deleteEntry = (await import("../server-operations")).panelServerOperation("applications.deleteEntry");
   if (deleteEntry.effect !== "write" || deleteEntry.kind !== "action" || !deleteEntry.targetLabel) {
     throw new Error("Expected applications.deleteEntry write handler");
   }
-  const origBackend = mocks.backend.getMockImplementation()!;
-  mocks.backend.mockImplementation(async (name: string, url: string, opts: { headers: object }) => {
-    if (url.includes("/platform/applications/catalogue/app-1")) {
-      return {
-        text: JSON.stringify({
-          success: true,
-          data: {
-            id: "app-1",
-            source: "domain",
-            names: { en: "Orders App" },
-            descriptions: {},
-            icon: "apps",
-            allowStandalone: false,
-            canMaintain: true,
-            canEditEntries: true,
-            canCopy: true,
-            entryCount: 2,
-            updatedAt: "",
-            entry: { path: "/orders", home: "/orders/list" },
-            groups: [],
-            panelUses: [
-              { id: "entry-a", pageKey: "orders", panelId: "p1", path: "/orders/list", names: { en: "Order List" } },
-              { id: "entry-b", pageKey: "settings", panelId: "p2", path: "/orders/settings", names: { en: "Order Settings" } },
-            ],
-          },
-        }),
-      };
-    }
-    return origBackend(name, url, opts);
+  const request = vi.fn(async (_path: string, init: RequestInit, _as?: "initiator") => {
+    const { input } = JSON.parse(String(init.body));
+    const labels: Record<string, string> = { "entry-a": "Order List", "entry-b": "Order Settings" };
+    return Response.json({ success: true, data: { label: `Orders App / ${labels[input.entryId]}` } });
   });
-
-  const host = {
-    initiator: { owner, credentials },
-    executor: { owner, credentials },
-    locale: "en",
-    request: async () => new Response(),
-    requestWorkbench: async () => new Response(),
-  };
+  const host = { initiator: { owner, credentials }, executor: { owner, credentials }, locale: "en",
+    request, requestWorkbench: async () => new Response() };
   const labelA = await deleteEntry.targetLabel(host, { kind: "object", objectType: "platform:Application", primaryKey: "app-1" }, { entryId: "entry-a" });
   const labelB = await deleteEntry.targetLabel(host, { kind: "object", objectType: "platform:Application", primaryKey: "app-1" }, { entryId: "entry-b" });
   expect(labelA).toBe("Orders App / Order List");
   expect(labelB).toBe("Orders App / Order Settings");
   expect(labelA).not.toBe(labelB);
+  expect(request.mock.calls[0]).toEqual([
+    expect.stringContaining("/platform/applications/panel-operation/deleteEntry/label"),
+    expect.objectContaining({ body: JSON.stringify({
+      target: { kind: "object", objectType: "platform:Application", primaryKey: "app-1" }, input: { entryId: "entry-a" },
+    }) }),
+    "initiator",
+  ]);
 });
 
 it("rejects an agent-page action that supplies a declared secret", async () => {

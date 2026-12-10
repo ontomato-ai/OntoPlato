@@ -1,3 +1,4 @@
+import { applicationOperationText } from "../application-operation-text";
 import {
   APPLICATION,
   APPLICATION_PANEL_USE,
@@ -442,7 +443,7 @@ describe("createProductPanelReadAdapter", () => {
     const deleteRefusal = async () => (await refusalsOf(deleteOp!, [{ kind: "object", objectType: PRODUCT_PANEL, primaryKey: "orders-panel" }],
       () => ready(undefined, { PANEL: ranges }), { context: { ...actor, locale: "en" } })).refusals[0];
     readCataloguePanelInRangesMock.mockResolvedValueOnce({ panel: { ...samplePanel, editable: false } });
-    expect(await deleteRefusal()).toEqual({ reason: en["panels.productCatalog.application.readOnly"] });
+    expect(await deleteRefusal()).toEqual({ reason: applicationOperationText("en", "panels.productCatalog.application.readOnly") });
     expect(readCataloguePanelInRangesMock).toHaveBeenLastCalledWith(owner.domainId, "orders-panel", ranges);
 
     readCataloguePanelInRangesMock.mockResolvedValueOnce({ panel: samplePanel });

@@ -1,4 +1,4 @@
-import { scheduledTaskPanelMessages, scheduledTaskPanelTextEn } from "@ontomato/platform-schedules/panel-text";
+import { scheduledTaskPanelMessages, scheduledTaskPanelTextEn } from "@ontomato/contracts/platform-schedule-text";
 import { platformOntologyEn } from "./platform-ontology-en";
 
 export const en = {
@@ -293,9 +293,6 @@ export const en = {
   "panels.productCatalog.grant": "Grant access",
   "panels.productCatalog.revoke": "Revoke access",
   "panels.productCatalog.share": "Share",
-  "panels.productCatalog.addEntry": "Add entry",
-  "panels.productCatalog.updateEntry": "Edit entry",
-  "panels.productCatalog.deleteEntry": "Delete entry",
   "panels.productCatalog.favorite": "Pin to personal workspace",
   "panels.productCatalog.unfavorite": "Remove from personal workspace",
   "panels.productCatalog.application.id": "Application ID",
@@ -305,15 +302,6 @@ export const en = {
   "panels.productCatalog.application.domain": "Domain",
   "panels.productCatalog.application.maintenance": "Maintenance access",
   "panels.productCatalog.application.maintainable": "Can maintain",
-  "panels.productCatalog.application.readOnly": "Read only",
-  "panels.productCatalog.application.deleteProductsImpact": "Only this application uses the panels and projections below ({count}).",
-  "panels.productCatalog.application.deleteProductsOption": "Also delete these panels and projections",
-  "panels.productCatalog.application.panelLabel": "Panel: {name}",
-  "panels.productCatalog.application.projectionLabel": "Projection: {name}",
-  "panels.productCatalog.application.productNotEditable": "you do not have edit permission",
-  "panels.productCatalog.application.productKept": "{name} ({reason})",
-  "panels.productCatalog.application.productsKept": "The application was deleted, but these were not: {items}.",
-  "panels.productCatalog.application.availabilityUnavailable": "Unable to verify application permissions.",
   "panels.productCatalog.application.entryCount": "Entry count",
   "panels.productCatalog.application.path": "Application address",
   "panels.productCatalog.application.home": "Home page",

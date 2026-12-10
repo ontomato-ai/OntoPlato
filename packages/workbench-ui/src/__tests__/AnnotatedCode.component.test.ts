@@ -8,7 +8,7 @@ import AnnotatedCode from "../../../apps-sdk/src/base/AnnotatedCode.vue";
 import { panelContextKey, type PanelContext } from "../../../apps-sdk/src/panel/context";
 import type { MemberDataState } from "../../../apps-sdk/src/panel/direct";
 import { panelMemberKey, type PanelMemberContext } from "../../../apps-sdk/src/panel/member";
-import { workbenchI18n } from "../i18n";
+import { workbenchI18n } from "@ontomato/platform-core/i18n";
 
 enableAutoUnmount(afterEach);
 

@@ -7,7 +7,7 @@ import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "nod
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { build, normalizePath } from "vite";
+import { build } from "vite";
 import { finalizeSdk, VERSION_PLACEHOLDER } from "./content-version.mjs";
 import { CHECK, ENTRIES, STYLESHEET } from "./release-entries.mjs";
 import { workbenchBrowserPlugins } from "./workbench-web-plugins.mjs";
@@ -109,27 +109,11 @@ const CHECK_EXPORTS = [
   "validateApplicationAssetBytes", "validateApplicationAssetPath", "validateApplicationSourceTotalSize",
 ];
 
-/** Only the draft requirement of registered platform operations is needed by the offline checker. */
-async function draftReadOperationIds() {
-  const contracts = join(HERE, "../contracts");
-  const contractsRequire = createRequire(join(contracts, "package.json"));
-  const { register } = await import(pathToFileURL(contractsRequire.resolve("tsx/esm/api")).href);
-  const unregister = register();
-  try {
-    const { platformTypeEntries } = await import("../workbench-server/src/services/product-panels/type-table.ts");
-    return [...platformTypeEntries().values()].flatMap(({ operations = [] }) =>
-      operations.filter(({ effect, target }) => effect === "read" && target.source === "draft").map(({ id }) => id));
-  } finally {
-    unregister();
-  }
-}
-
 /**
  * The contracts' panel check as one Node module with its dependencies inside, so a command line runs the release's own
  * parsers and declarations without the platform's sources. It is loaded once here, as a command line loads it.
  */
 async function buildCheck(outDir) {
-  const drafts = await draftReadOperationIds();
   await build({
     configFile: false,
     root: HERE,
@@ -145,7 +129,6 @@ async function buildCheck(outDir) {
       rollupOptions: {
         output: {
           format: "es", entryFileNames: CHECK.slice(dirname(CHECK).length + 1), inlineDynamicImports: true,
-          footer: `export const draftReadOperationIds = ${JSON.stringify(drafts)};`,
         },
       },
     },
@@ -190,10 +173,6 @@ async function main() {
         input: Object.fromEntries(ENTRIES.map((entry) => [entry.file.replace(/\.js$/, ""), join(HERE, entry.source)])),
         // These are browser-ready modules. Use Vite's full JS minification and keep the published entry exports.
         preserveEntrySignatures: "strict",
-        treeshake: {
-          // The Manager API also imports this factory for its own pages. The SDK needs its schemas only when it calls the factory.
-          moduleSideEffects: (id) => id !== normalizePath(resolve(HERE, "../ontology-manager/src/clients/products.ts")),
-        },
         output: {
           format: "es",
           entryFileNames: "[name].js",
