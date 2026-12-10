@@ -171,6 +171,7 @@ beforeEach(() => {
       applicationId: "agents",
       icon: "sparkles",
       enabled: true,
+      attachments: { files: true, images: true },
     },
     {
       id: "22222222-2222-4222-8222-222222222222",
@@ -179,6 +180,7 @@ beforeEach(() => {
       applicationId: "agents",
       icon: null,
       enabled: false,
+      attachments: { files: true, images: false },
     },
   ];
 });

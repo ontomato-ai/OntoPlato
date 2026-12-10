@@ -14,6 +14,7 @@ import { effectiveAssistantSkills, hasDeclaredSkillCallback } from "./skills";
 import { requirePanelEntry } from "../product-panels/application-use";
 import { locateViaJava } from "../product-panels/java-panel-reads";
 import { HttpError } from "../../utils/errors";
+import { RuntimeClient } from "../../infrastructure/agent-runtime/client";
 
 const AGENTS_APPLICATION = "agents";
 
@@ -60,11 +61,15 @@ async function readAssistantAgents(
   const definitions = admitted.filter(agent => agent.application_id === applicationId ||
     (includePlatformAgents && agent.application_id === AGENTS_APPLICATION));
   const builder = definitions.find(agent => isAppBuilderKind(agent.kind));
+  const options = await new RuntimeClient(owner.domainId, undefined, owner.userId).modelOptions();
+  const vision = new Set(options.models.flatMap(model => model.type === "chat" && model.vision ? [model.name] : []));
   const summary = (agent: AgentRow) => ({
     id: agent.id, name: assistantName(agent, credentials.locale), description: assistantDescription(agent, credentials.locale),
     icon: agent.icon, enabled: agent.enabled, applicationId: agent.application_id,
     ...(isPresetAgentKind(agent.kind) || isOpsDiagnosisKind(agent.kind) || isAppBuilderKind(agent.kind) ? { kind: agent.kind } : {}),
     ...(isAppBuilderKind(agent.kind) && { workspaceBound: true }),
+    // Every workbench agent runs in a runtime session sandbox, so each has a workspace to receive files in.
+    attachments: { files: true, images: vision.has(agent.model_selection.modelId ?? options.defaultModel ?? "") },
   });
   if (!page || !entry) return assistantAgentListSchema.parse({
     agents: definitions.map(summary),

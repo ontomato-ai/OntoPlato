@@ -9,6 +9,7 @@ import type { JavaPanelReadResult } from "../java-panel-reads";
 import { operationHost } from "../operation-host";
 import type { RegisteredDataReadContext } from "../registered-data-read";
 import { refusalsOf } from "./availability-fixture";
+import { RuntimeClient } from "../../../infrastructure/agent-runtime/client";
 
 const mocks = vi.hoisted(() => ({
   summaries: vi.fn(), countVisible: vi.fn(), findAgent: vi.fn(),
@@ -92,6 +93,7 @@ function rpcBodies(path: string): unknown[] {
 beforeEach(() => {
   vi.resetAllMocks();
   vi.stubEnv("ONTOMATO_QUERY_SERVICE_TOKEN", "workbench-test-token");
+  vi.spyOn(RuntimeClient.prototype, "modelOptions").mockResolvedValue({ models: [], defaultModel: null, embeddingModel: null });
   canManage = true;
   decision.mockReturnValue(true);
   mocks.summaries.mockImplementation(async (_domainId, view: ObjectVisibilityRange, { editRange }: { editRange: ObjectVisibilityRange }) =>
