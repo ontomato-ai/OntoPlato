@@ -80,7 +80,7 @@ export default {
     "openInNewTab": "新しいタブで開く",
     "pages": "ページ",
     "agentPlatform": "エージェントプラットフォーム",
-    "operations": "運用診断",
+    "operations": "品質診断",
     "governance": "ナレッジガバナンス",
     "objectBrowser": "オブジェクトブラウザ",
     "ontologyManager": "オントロジーマネージャー",

@@ -80,7 +80,7 @@ export default {
     "openInNewTab": "Wird in einem neuen Tab geöffnet",
     "pages": "Seiten",
     "agentPlatform": "Agentenplattform",
-    "operations": "Betriebsdiagnose",
+    "operations": "Qualitätsdiagnose",
     "governance": "Wissensgovernance",
     "objectBrowser": "Objektbrowser",
     "ontologyManager": "Ontologie-Manager",

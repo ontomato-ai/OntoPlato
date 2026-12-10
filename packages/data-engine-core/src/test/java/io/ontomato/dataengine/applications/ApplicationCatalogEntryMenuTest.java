@@ -70,7 +70,7 @@ class ApplicationCatalogEntryMenuTest {
             "id", "operations",
             "kind", "native",
             "entry", JSONObject.of("path", "/ops", "renderer", "operations"),
-            "names", Map.of("en", "Operations diagnosis"),
+            "names", Map.of("en", "Quality diagnosis"),
             "groups", List.of(autotestGroup, unusedGroup),
             "panelUses", List.of(conversation, grouped, detail));
 

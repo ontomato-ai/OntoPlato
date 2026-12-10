@@ -462,7 +462,7 @@ const components: readonly ComponentMetadata[] = [
     role: "control",
     group: "form",
     meaning:
-      "Structured editor for ops diagnosis test case sets (`platform:AutotestCaseSet`): a resizable case list beside one structured case form and a collapsible JSON pane kept in step with it. It binds the standard projection form protocol and registers with `instance.forms`, so drafts, back-navigation and unsaved-edit handling behave as an official form does.",
+      "Structured editor for quality diagnosis test case sets (`platform:AutotestCaseSet`): a resizable case list beside one structured case form and a collapsible JSON pane kept in step with it. It binds the standard projection form protocol and registers with `instance.forms`, so drafts, back-navigation and unsaved-edit handling behave as an official form does.",
     effects: "Reads the test case set form and saves through the projection's declared save operation.",
     bindsElement: ["PlatformObjectType:platform:AutotestCaseSet"],
     data: {

@@ -29,7 +29,7 @@ This glossary is the canonical Chinese ↔ English terminology reference for `do
 | 智能体构建 | Agent Builder | `workbench-ui` (`base/en.ts`: `agentBuilder`) | Sidebar entry for configuring agents. |
 | 应用构建 | App builder | `workbench-server` (`builtins.ts`), `workbench-ui` (`base/en.ts`: `appBuilder.title`) | Sentence case in UI. |
 | 本体管理器 | Ontology manager | `applications/ontology.json`, `workbench-ui` (`base/en.ts`) | Four-layer semantic & governance console. |
-| 运维诊断 | Operations diagnosis | `workbench-server` (`builtins.ts`), `workbench-ui` (`base/en.ts`) | Built-in diagnostics app (`/ops`). |
+| 质量诊断 | Quality diagnosis | `workbench-server` (`builtins.ts`), `workbench-ui` (`base/en.ts`) | Built-in diagnostics app (`/ops`). |
 | 权限管理 | Permissions | `applications/permissions.json` | Domain identity, roles, policies, and organization. |
 | 系统设置 | System settings | `applications/settings.json`, `workbench-ui` (`base/en.ts`) | Domain models, connections, general settings, logs. |
 | 超管控制台 | Super Admin Console | `platform-admin` (`en.ts`: `superAdmin.title`) | Platform-level console for `superAdmin` (`#/super-admin`). |
@@ -63,7 +63,7 @@ Source: `packages/data-engine-core/src/main/resources/applications/ontology.json
 | 应用 | Applications / Application | `applications/ontology.json` (`use-ontology-applications`) | Mounts panels onto routes, menus, and entry policies. |
 | 智能体 | Agents / Agent | `applications/ontology.json` (`ontology-agent-settings`) | Configurable domain or system agents. |
 
-## 3. Permissions, System Settings, Super Admin Console, and Operations Diagnosis
+## 3. Permissions, System Settings, Super Admin Console, and Quality Diagnosis
 
 | 中文 | English (canonical) | Source | Usage notes |
 | --- | --- | --- | --- |
@@ -89,9 +89,9 @@ Source: `packages/data-engine-core/src/main/resources/applications/ontology.json
 | 域 | Domains | `platform-admin` (`en.ts`: `superAdmin.accountDomains`) | Isolated data and governance space; singular: `domain`. |
 | 账号（全局账号） | Accounts / Global accounts | `platform-admin` (`en.ts`: `superAdmin.accountsSection`) | Platform-wide user accounts managed in Super Admin Console. |
 | 身份插件 | Identity Plugins | `platform-admin` (`en.ts`: `superAdmin.identityPluginsSection`) | Use lowercase `identity plugin` in running prose. |
-| Turn 取证 | Turn evidence | `workbench-server` (`builtins.ts`) | Evidence inspection view in Operations diagnosis. |
+| Turn 取证 | Turn evidence | `workbench-server` (`builtins.ts`) | Evidence inspection view in Quality diagnosis. |
 | 自动测试 | Automatic tests | `workbench-server` (`builtins.ts`) | Contains **Test Execution** (`测试执行`), **Test results** (`测试结果`), **Test cases** (`测试用例`). |
-| 实时日志 | Live logs | `workbench-server` (`builtins.ts`) | Service log viewer in Operations diagnosis. |
+| 实时日志 | Live logs | `workbench-server` (`builtins.ts`) | Service log viewer in Quality diagnosis. |
 | DSL 执行 | DSL execution | `workbench-server` (`builtins.ts`) | Direct DSL query diagnostics tool. |
 | 运维知识 | Operations knowledge | `workbench-server` (`builtins.ts`) | Diagnostics knowledge entries. |
 | 用户反馈 | User feedback | `workbench-server` (`builtins.ts`) | Collected conversation feedback entries. |
@@ -120,7 +120,7 @@ Source: `packages/data-engine-core/src/main/resources/applications/ontology.json
 | 可配置对象视图 | Configurable object views | Docs convention | Feature area for binding custom panels to object detail pages. |
 | 加入仪表盘 | Add to dashboard | `workbench-ui` (`base/en.ts`: `addToDashboard`) | Action on a chart or data card in conversation. |
 | 创建仪表盘 | Create Dashboard | `workbench-ui` (`base/en.ts`: `createDashboard`) | Action below an answer to plan a multi-card dashboard. |
-| 诊断此 Turn | Diagnose this Turn | `workbench-server` (`i18n/locales/en.ts`: `panels.ops.actions.diagnoseTurn`) | Wrench button on a reply that opens Operations diagnosis with turn context. |
+| 诊断此 Turn | Diagnose this Turn | `workbench-server` (`i18n/locales/en.ts`: `panels.ops.actions.diagnoseTurn`) | Wrench button on a reply that opens Quality diagnosis with turn context. |
 | 吊销全部 API 密钥 | Revoke all API keys | `data-engine-core` (`governance_panel.properties`: `panels.governance.user.operations.revokeApiKey`) | Member detail **More → Revoke all API keys**; revokes every key the member holds in the current domain. |
 | API Key（账号菜单） | API keys | `platform-admin` (`shared/en.ts`: `apiKeys.title`) | Account menu at the bottom-left avatar; members create and delete their own keys here. |
 | 新建 API Key | New API key | `platform-admin` (`shared/en.ts`: `apiKeys.new`) | Button in the account menu's API keys dialog. |

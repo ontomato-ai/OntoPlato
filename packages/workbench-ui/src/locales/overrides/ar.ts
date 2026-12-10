@@ -80,7 +80,7 @@ export default {
     "openInNewTab": "يفتح في علامة تبويب جديدة",
     "pages": "الصفحات",
     "agentPlatform": "منصة الوكلاء",
-    "operations": "تشخيص العمليات",
+    "operations": "تشخيص الجودة",
     "governance": "حوكمة المعرفة",
     "objectBrowser": "مستعرض الكائنات",
     "ontologyManager": "مدير الأنطولوجيا",

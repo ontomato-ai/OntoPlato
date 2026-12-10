@@ -5,8 +5,8 @@
 ## 查版本、日志与备份
 
 - **核对当前版本与资源监控**：用 `superAdmin` 打开 **超管控制台 → 系统监控** 查看顶部显示的运行版本号和构建标识（也可看部署目录 `.env` 里的 `ONTOMATO_VERSION`），并查看资源占用与数据引擎进程状态（域管理员在 **系统设置 → 日志与监控 → 系统监控** 查看同一资源视图）。注意：系统监控采集的是 `data-engine` 运行环境读到的系统命令输出（Linux 下优先读取 `top`、`free`、`df`，不可用时部分指标回退 JVM 数据），在容器部署下表现取决于容器隔离视图，不应直接等同于宿主机总容量或精确的容器 cgroup 配额。变更操作历史见 **系统设置 → 日志与监控 → 审计日志**。
-- **排查某次问数或智能体运行**：打开 **运维诊断 → Turn 取证**，带上出问题那一轮的轮次号、运行 ID（或关联号）和大致时间，先调出消息、日志和产物，锁定第一处有明确证据的失败点，详见[运行排查](../capabilities/agents-and-skills.md#定位一次运行的问题)。
-- **按时间和服务查日志**：在界面打开 **运维诊断 → 实时日志**。如果服务本身起不来，或者需要从宿主机侧查看容器状态，切到部署目录执行 `docker compose ps` 和 `docker compose logs --tail 100`。
+- **排查某次问数或智能体运行**：打开 **质量诊断 → Turn 取证**，带上出问题那一轮的轮次号、运行 ID（或关联号）和大致时间，先调出消息、日志和产物，锁定第一处有明确证据的失败点，详见[运行排查](../capabilities/agents-and-skills.md#定位一次运行的问题)。
+- **按时间和服务查日志**：在界面打开 **质量诊断 → 实时日志**。如果服务本身起不来，或者需要从宿主机侧查看容器状态，切到部署目录执行 `docker compose ps` 和 `docker compose logs --tail 100`。
 - **日常备份范围**：完整实例备份必须同时覆盖同一时间点的全部 PostgreSQL 数据库——包括平台主库 `POSTGRES_DB`（默认 `ontoplato`）、数据引擎库 `DATA_ENGINE_DB`（默认 `ontoplato_engine`），以及**当 `AGENT_RUNTIME_DATABASE` 配置为独立数据库时的运行时库**——连同包含原盐与模型加密令牌（`ONTOMATO_AUTH_SALT`、`ONTOMATO_MODEL_RUNTIME_TOKEN`）的 `.env`（见[认证密钥的保管与备份](configuration.md#认证密钥的保管与备份)）、持久化挂载目录（`./backend_data`、`./frontend_data`、`./agent_runtime_data`——含运行时工作区与 worker UID 状态）和实际使用的 Compose 文件。
 
 <a name="publish-and-restore-domain-configuration"></a>

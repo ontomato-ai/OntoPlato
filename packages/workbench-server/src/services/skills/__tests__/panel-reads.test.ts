@@ -63,11 +63,11 @@ await installPlatformSkill("en", "ontoplato-app-builder", "Build hosted apps", "
 await installPlatformSkill("zh", "ontoplato-app-builder", "构建托管应用", "# 应用构建\n\n构建指南。", {
   selectionScope: "system-only",
 });
-await installPlatformSkill("en", "ontoplato-ops-diagnosis", "Diagnose operations", "# Operations diagnosis\n\nOps guide.", {
+await installPlatformSkill("en", "ontoplato-ops-diagnosis", "Diagnose operations", "# Quality diagnosis\n\nOps guide.", {
   callbacks: ["diagnosis-evidence"],
   selectionScope: "system-only",
 });
-await installPlatformSkill("zh", "ontoplato-ops-diagnosis", "运维诊断", "# 运维诊断\n\n诊断指南。", {
+await installPlatformSkill("zh", "ontoplato-ops-diagnosis", "质量诊断", "# 质量诊断\n\n诊断指南。", {
   callbacks: ["diagnosis-evidence"],
   selectionScope: "system-only",
 });

@@ -80,7 +80,7 @@ export default {
     "openInNewTab": "在新分頁開啟",
     "pages": "頁面",
     "agentPlatform": "智能體平台",
-    "operations": "維運診斷",
+    "operations": "品質診斷",
     "governance": "知識治理",
     "objectBrowser": "物件瀏覽器",
     "ontologyManager": "本體管理器",
