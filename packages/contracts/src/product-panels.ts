@@ -342,15 +342,6 @@ export function applicationFrameContextOf({ applicationId, use, menu }: Applicat
 export const applicationFrameSourceSchema = panelUseRefSchema.extend({ kind: z.literal("frame") });
 export type ApplicationFrameSource = z.infer<typeof applicationFrameSourceSchema>;
 
-export const APPLICATION_PANEL_REFERENCES_PATH = "/internal/product-panels/validate-references";
-/** The platform service authenticates the Java caller. The independently authenticated registrant must match this header. */
-export const APPLICATION_REGISTRANT_HEADER = "X-Ontomato-Application-Registrant";
-export const applicationIconValidationRequestSchema = z.object({
-  kind: z.literal("icon"),
-  domainId: id,
-  icon: domainApplicationIconSchema,
-}).strict();
-
 /** Registration requires the registrant's USE of the declared roots and frame, and validates the fixed closure. */
 export const applicationPanelReferencesRequestSchema = z.object({
   domainId: id,

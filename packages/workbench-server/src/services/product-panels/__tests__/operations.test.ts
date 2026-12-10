@@ -145,6 +145,11 @@ beforeEach(()=>{
  mocks.resolve.mockImplementation(async()=>({credentials:{apiKey:"V-key"}}));
  mocks.backend.mockImplementation(async(_name:string,url:string,bodyOrOptions:unknown,maybeOptions?:{headers:object})=>{
    const options=(maybeOptions??bodyOrOptions) as {headers:object};
+   if (url.includes("/internal/product-storage/references/used-by")) {
+     return { text: JSON.stringify({
+       applications: [], frames: [], panels: [], projections: [], objectDetails: [], components: [], agents: [],
+     }) };
+   }
    expect(options.headers).toMatchObject({tk:"U-token"});
    if (url.includes("/platform/agent-execution/options")) {
      const id=new URL(url).searchParams.get("selected");
@@ -1067,7 +1072,7 @@ it.each([
   },
   {
     name: "a successful create with its internal createdId",
-    response: () => Response.json({ kind: "success", data: { id: "app-orders", createdId: "app-orders" } }),
+    response: () => Response.json({ kind: "completed", receipt: { kind: "success", data: { id: "app-orders", createdId: "app-orders" } } }),
     outcome: { kind: "success", data: { id: "app-orders" },
       created: { objectType: "platform:Application", primaryKey: "app-orders" } },
   },
@@ -1078,8 +1083,9 @@ it.each([
   });
   mocks.projection.mockResolvedValue({ id: "form", binding: { kind: "PlatformObjectType", id: objectType }, inputs: {} });
   const write = vi.fn(async (url: string, init: RequestInit) => {
-    expect(url).toBe("http://owner.test/platform/applications/panel-operation/save");
+    expect(url).toBe("http://owner.test/internal/platform/applications/panel-operation/save/prepare");
     expect(new Headers(init.headers).get("tk")).toBe(credentials.token);
+    expect(new Headers(init.headers).get("X-Ontomato-Query-Service-Token")).toBe("fixture-service");
     return response();
   });
   vi.stubGlobal("fetch", write);
@@ -1116,13 +1122,15 @@ it.each(["addEntry", "updateEntry", "deleteEntry"] as const)("dispatches the reg
   } });
   mocks.projection.mockResolvedValue({ id: "run", binding: { kind: "PlatformOperation", id: `applications.${name}` },
     inputs: { application: { kind: "object", objectType } } });
-  const path = `http://owner.test/platform/applications/panel-operation/${name}`;
+  const labelPath = `http://owner.test/platform/applications/panel-operation/${name}/label`;
+  const preparePath = `http://owner.test/internal/platform/applications/panel-operation/${name}/prepare`;
   const response = vi.fn(async (url: string, init: RequestInit) => {
     expect(new Headers(init.headers).get("tk")).toBe(credentials.token);
     expect(JSON.parse(String(init.body))).toEqual(request.call);
-    if (url === `${path}/label`) return Response.json({ success: true, data: { label: "Orders / Order List" } });
-    expect(url).toBe(path);
-    return Response.json({ kind: "success", data: {} });
+    if (url === labelPath) return Response.json({ success: true, data: { label: "Orders / Order List" } });
+    expect(url).toBe(preparePath);
+    expect(new Headers(init.headers).get("X-Ontomato-Query-Service-Token")).toBe("fixture-service");
+    return Response.json({ kind: "completed", receipt: { kind: "success", data: {} } });
   });
   vi.stubGlobal("fetch", response);
   const agentIntent = await prepareLiveAction({ ...request, intentId: uuid(106) });
@@ -1135,7 +1143,7 @@ it.each(["addEntry", "updateEntry", "deleteEntry"] as const)("dispatches the reg
         affected: { objects: [{ objectType, primaryKey: target.primaryKey }], objectTypes: [objectType] } },
     });
   }
-  expect(response.mock.calls.filter(([url]) => url === path)).toHaveLength(2);
+  expect(response.mock.calls.filter(([url]) => url === preparePath)).toHaveLength(2);
 });
 
 it.each([false, true])("dispatches the registered application delete with its frozen option (agent: %s)", async agent => {
@@ -1411,7 +1419,9 @@ it("validates skill ZIP handles before staging is resolved and gives the declare
   expect(skillImport.inspectImport.mock.calls).toEqual([
     [owner.domainId, bytes, credentials, false], [owner.domainId, bytes, credentials, true],
   ]);
-  expect(skillImport.importSkill.mock.calls).toEqual(skillImport.inspectImport.mock.calls);
+  expect(skillImport.importSkill.mock.calls).toEqual([
+    [owner.domainId, bytes, credentials, false, owner.userId], [owner.domainId, bytes, credentials, true, owner.userId],
+  ]);
   expect(staged).toBeUndefined();
 });
 

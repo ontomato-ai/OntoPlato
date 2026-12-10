@@ -33,7 +33,7 @@ import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.BusinessConfigService;
 import io.ontomato.dataengine.service.FunctionReExplainJobService;
 import io.ontomato.dataengine.service.QueryJobService;
-import io.ontomato.dataengine.service.agent.AgentPresetsClient;
+import io.ontomato.dataengine.productstorage.PresetAgentInitializer;
 import io.ontomato.dataengine.service.agent.OntologyAgentStore;
 import io.ontomato.dataengine.service.authorization.ApplicationEntryPolicies;
 import io.ontomato.dataengine.service.authorization.DomainMemberPolicy;
@@ -62,7 +62,7 @@ public class DomainSvcImpl {
     private final io.ontomato.dataengine.service.sys.impl.DomainMembershipSvc memberships;
     private final io.ontomato.dataengine.dao.sys.SysDomainMembershipDao membershipDao;
     
-    private final AgentPresetsClient agentPresets;
+    private final PresetAgentInitializer presetAgentInitializer;
     private final PresetAgentPolicies presetPolicies;
     private final ApplicationEntryPolicies entryPolicies;
 
@@ -178,12 +178,7 @@ public class DomainSvcImpl {
 
         episteme.initializeDomain(domainId);
 
-        try {
-            agentPresets.initialize(domainId);
-        } catch (Exception e) {
-            // 工作台不可达时由工作台启动阶段的全域补齐（initializeExistingDomainPresetAgents）兜底
-            log.warn("failed to initialize preset agents for domain[{}]: {}", domainId, e.getMessage());
-        }
+        presetAgentInitializer.initializeDomain(domainId);
         if (praxisDomainProvisioner != null) {
             praxisDomainProvisioner.provisionAsync(domainId);
         }

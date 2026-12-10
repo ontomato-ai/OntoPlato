@@ -1109,30 +1109,37 @@ describe("platform-ontology composite query", () => {
     const real = await vi.importActual<typeof import("../../assistant/definition-relations")>("../../assistant/definition-relations");
     vi.mocked(listAgentDefinitionNodes).mockImplementation(real.listAgentDefinitionNodes);
     vi.mocked(listAgentExecutionUserRelations).mockImplementation(real.listAgentExecutionUserRelations);
-    const agent = (id: string, execution_user_id: string | null, kind = "custom") =>
-      ({ id, name: id + " name", kind, enabled: true, execution_user_id });
-    const rows = [
+    const agent = (id: string, executionUserId: string | null, kind = "custom") =>
+      toStoredRecord("AGENT", {
+        id,
+        definition: {
+          kind,
+          name: id + " name",
+          enabled: true,
+          executionUserId,
+          applicationId: kind === "app-builder" ? "app-builder" : "agents",
+        },
+      });
+    const records = [
       agent("admitted", "user-1"), agent("blocked", "user-1"), agent("builder", "user-1", "app-builder"),
       agent("legacy", "admin"), agent("direct", "system"), agent("unset", null),
     ];
     const range = { fixed: false, all: false, authorId: null, objectIds: ["admitted", "legacy", "direct", "builder", "unset"] };
-    pgQueryMock.mockImplementation(async (sql: string, [domain, allowed, selected]: [string, string | string[], string[]?]) => {
-      expect(domain).toBe(owner.domainId);
-      expect(sql).toContain("domain_id=$1");
-      expect(sql).not.toMatch(/a\.skills|system_prompt/);
-      if (sql.startsWith("SELECT execution_user_id ")) {
-        expect(sql).toContain(" AND id::text=$2");
-        return { rows: rows.filter(row => row.id === allowed)
-          .map(({ execution_user_id }) => ({ execution_user_id })) };
-      }
-      expect(allowed).toEqual(range.objectIds);
-      expect(sql).toContain("a.id::text = ANY($2::text[])");
-      const matching = rows.filter(row => range.objectIds.includes(row.id));
-      if (sql.includes("AND a.execution_user_id = ANY($3::text[])")) {
-        return { rows: matching.filter(row => row.execution_user_id !== null && selected!.includes(row.execution_user_id)) };
-      }
-      expect(sql).toContain("AND a.id::text = ANY($3::text[])");
-      return { rows: matching.filter(row => selected!.includes(row.id)) };
+    storageGetMock.mockImplementation(async (domainId: string, kind: GovernedProductKind, id: string) => {
+      expect(domainId).toBe(owner.domainId);
+      expect(kind).toBe("AGENT");
+      return records.find(record => record.id === id);
+    });
+    storageGetBatchMock.mockImplementation(async (domainId: string, kind: GovernedProductKind, ids: readonly string[]) => {
+      expect(domainId).toBe(owner.domainId);
+      expect(kind).toBe("AGENT");
+      return new Map(records.filter(record => ids.includes(record.id)).map(record => [record.id, record]));
+    });
+    storageListMock.mockImplementation(async (req: ProductStorageListRequest) => {
+      expect(req.domainId).toBe(owner.domainId);
+      expect(req.kind).toBe("AGENT");
+      const items = records.filter(record => !req.ids || req.ids.includes(record.id));
+      return { items, total: items.length, nextCursor: null };
     });
 
     const relationKind = "agent.executes-as-user";
@@ -1157,7 +1164,7 @@ describe("platform-ontology composite query", () => {
       { call: { type: ONTOLOGY_TYPE, name: "domainSharedUse", parameters: { kind: "AGENT" } } },
       { call: { type: ONTOLOGY_TYPE, name: "governanceCenter", parameters: { className: USER, primaryKey: "user-1" } } },
     ]);
-    expect(pgQueryMock.mock.calls).toMatchObject([[expect.stringMatching(/^SELECT execution_user_id /), [owner.domainId, "admitted"]]]);
+    expect(storageGetMock.mock.calls).toEqual([[owner.domainId, "AGENT", "admitted"]]);
     expect(await graph(outgoing, [scope, shared, alice])).toMatchObject({
       node: { label: "admitted name", detail: expect.stringContaining("enabled") },
       neighbors: [{ className: USER, primaryKey: "user-1", label: "Alice", detail: "alice" }],
@@ -1193,12 +1200,12 @@ describe("platform-ontology composite query", () => {
     const unset = await prepare(AGENT_DEFINITION, "unset");
     expect(unset.facts).toEqual(outgoing.facts.slice(0, 2));
     expect(await graph(unset, [scope, shared])).toMatchObject({ edges: [], relations: [{ relationKind, status: "ok", edgeCount: 0 }] });
-    const beforeFiltered = pgQueryMock.mock.calls.length;
+    const beforeFiltered = storageGetMock.mock.calls.length;
     const filtered = (await prepareRegisteredOntologyRead(selection, owner, credentials, {
       node: { className: AGENT_DEFINITION, primaryKey: "admitted" }, relationKinds: [relationKind], direction: "incoming",
     }))!;
     expect(filtered.facts).toEqual(outgoing.facts.slice(0, 2));
-    expect(pgQueryMock.mock.calls).toHaveLength(beforeFiltered);
+    expect(storageGetMock.mock.calls).toHaveLength(beforeFiltered);
 
     const legacy = await prepare(AGENT_DEFINITION, "legacy", oss);
     expect(legacy.facts.slice(2)).toEqual([
@@ -1215,8 +1222,10 @@ describe("platform-ontology composite query", () => {
     const ossFacts = { status: "ready", payload: { names: [], emptyDirectory: true } } as const;
     expect((await graph(ossCenter, [ossFacts, scope, shared], oss)).neighbors.map(node => node.primaryKey)).toEqual(["direct"]);
     expect((await graph(ossCenter, [noMembers, scope, shared], oss)).neighbors.map(node => node.primaryKey)).toEqual(["direct"]);
-    expect(pgQueryMock.mock.calls.filter(([sql]) => sql.includes("a.execution_user_id = ANY")).map(([, params]) => params[2]))
-      .toEqual([["user-1"], ["system"], ["system"]]);
+    expect(storageListMock).toHaveBeenCalledWith({
+      domainId: owner.domainId, allDomains: false, kind: "AGENT", includeDefinition: true,
+    });
+    expect(pgQueryMock).not.toHaveBeenCalled();
     expect(backendGet).not.toHaveBeenCalled();
     expect(backendPost).not.toHaveBeenCalled();
     expect(listAgentSkillRelations).not.toHaveBeenCalled();

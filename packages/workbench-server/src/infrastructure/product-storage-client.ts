@@ -4,6 +4,7 @@ import {
   productStorageDeleteResponseSchema,
   productStorageErrorCodeSchema,
   productStorageGetResponseSchema,
+  productStorageInitializePresetAgentsResponseSchema,
   productStorageListResponseSchema,
   productStorageMigrateResponseSchema,
   productStorageObjectInUseErrorSchema,
@@ -17,6 +18,8 @@ import {
   type ProductStorageDeleteRequest,
   type ProductStorageDeleteResponse,
   type ProductStorageFirstPublication,
+  type ProductStorageInitializePresetAgentsRequest,
+  type ProductStorageInitializePresetAgentsResponse,
   type ProductStorageKnownRevision,
   type ProductStorageListRequest,
   type ProductStorageListResponse,
@@ -379,4 +382,12 @@ export async function readStoredProductGraph(
 ): Promise<ProductStorageProductGraphResponse> {
   const raw = await postStorage("product-graph", JAVA_PRODUCT_STORAGE_PATHS.productGraph, request, credentials);
   return productStorageProductGraphResponseSchema.parse(raw);
+}
+
+/** 10. POST /internal/product-storage/initialize-preset-agents */
+export async function initializeStoredPresetAgents(
+  request: ProductStorageInitializePresetAgentsRequest = {},
+): Promise<ProductStorageInitializePresetAgentsResponse> {
+  const raw = await postStorage("initialize-preset-agents", JAVA_PRODUCT_STORAGE_PATHS.initializePresetAgents, request);
+  return productStorageInitializePresetAgentsResponseSchema.parse(raw);
 }

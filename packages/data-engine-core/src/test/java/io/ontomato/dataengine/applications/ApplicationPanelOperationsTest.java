@@ -42,8 +42,10 @@ class ApplicationPanelOperationsTest {
     void setup() {
         var identities = mock(SaTokenIdentityService.class);
         when(identities.getCurrentUser()).thenReturn(user);
-        mvc = MockMvcBuilders.standaloneSetup(new ApplicationController(catalog, identities, mock(WorkbenchServiceAuthentication.class)))
+        mvc = MockMvcBuilders.standaloneSetup(new ApplicationController(catalog, identities, new WorkbenchServiceAuthentication("test-service")))
             .setControllerAdvice(new ApplicationErrors()).build();
+        when(catalog.preparePanelSource(anyString(), any(), same(user), anyBoolean()))
+            .thenReturn(of("references", of("domainId", "domain")));
     }
 
     @ParameterizedTest
@@ -52,10 +54,23 @@ class ApplicationPanelOperationsTest {
         var metadata = of("names", Map.of("en", "Copy"), "descriptions", Map.of(), "icon", "app", "groups", List.of());
         var values = of("id", "app-copy", "declaration", metadata, "initialOpenEntryIds", List.of("first"),
             "entry", of("path", "/applications/app-copy", "renderer", "panels"), "panelUses", List.of());
-        when(catalog.putPanelUses(eq("app-copy"), any(PanelRegistration.class), same(user), eq(true), eq(Locale.ENGLISH)))
+        when(catalog.publishValidatedPanelSource(eq("app-copy"), any(PanelRegistration.class), same(user), eq(true), any()))
             .thenReturn(of("openingAccess", new EntryOpeningResult(List.of("Orders"), List.of("Borrowed metric"))));
 
-        var result = submit("save", draft ? Map.of("kind", "draft") : target, of("values", values))
+        var preparation = submit("save", draft ? Map.of("kind", "draft") : target, of("values", values))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.kind").value("needsValidation"))
+            .andExpect(jsonPath("$.applicationId").value("app-copy"))
+            .andExpect(jsonPath("$.createOnly").value(true))
+            .andExpect(jsonPath("$.registration.declaration.names.en").value("Copy"))
+            .andExpect(jsonPath("$.registration.declaration.panelUses").doesNotHaveJsonPath())
+            .andReturn();
+        verify(catalog, never()).publishValidatedPanelSource(anyString(), any(), any(), anyBoolean(), any());
+        var prepared = json.readTree(preparation.getResponse().getContentAsString());
+        var result = mvc.perform(post("/internal" + ApplicationPanelOperations.ROUTE + "/save/commit")
+                .header(WorkbenchServiceAuthentication.HEADER, "test-service").locale(Locale.ENGLISH).contentType("application/json")
+                .content(json.writeValueAsString(Map.of("applicationId", "app-copy", "createOnly", true,
+                    "registration", prepared.get("registration"), "validation",
+                    Map.of("references", prepared.get("references"), "candidates", List.of())))))
             .andExpect(status().isOk()).andExpect(jsonPath("$.data.id").value("app-copy"))
             .andExpect(jsonPath("$.data.createdId").value("app-copy"))
             .andReturn();
@@ -73,7 +88,7 @@ class ApplicationPanelOperationsTest {
                 "descriptions", Map.of(), "icon", "app", "allowStandalone", true)));
         submit("save", legacy, of("values", of("allowStandalone", false, "names", Map.of("en", "ignored")),
             "submittedFields", List.of("/allowStandalone"))).andExpect(status().isOk())
-            .andExpect(jsonPath("$.data.id").value("legacy-orders")).andExpect(jsonPath("$.data.createdId").doesNotExist());
+            .andExpect(jsonPath("$.receipt.data.id").value("legacy-orders")).andExpect(jsonPath("$.receipt.data.createdId").doesNotExist());
         verify(catalog).updateIdentity("legacy-orders",
             new IdentityUpdate(Map.of("en", "Orders", "fr", "Commandes"), Map.of(), "app", false), user);
     }
@@ -84,11 +99,11 @@ class ApplicationPanelOperationsTest {
         when(catalog.catalogueForm(any(CatalogueFormRequest.class), same(user), eq(Locale.ENGLISH)))
             .thenReturn(of("values", of("entry", entry, "panelUses", List.of(first, use("hidden")))));
         submit("save", target, of("values", of("panelUses", List.of(of("names", Map.of("en", "Renamed")))),
-            "submittedFields", List.of("/panelUses/0/names/en"))).andExpect(status().isOk()).andExpect(jsonPath("$.kind").value("success"));
+            "submittedFields", List.of("/panelUses/0/names/en"))).andExpect(status().isOk()).andExpect(jsonPath("$.kind").value("needsValidation"));
         submit("save", target, of("values", of("entry", entry, "panelUses", List.of(use("first"), use("hidden"))),
-            "submittedFields", List.of("/panelUses"))).andExpect(status().isOk()).andExpect(jsonPath("$.kind").value("success"));
+            "submittedFields", List.of("/panelUses"))).andExpect(status().isOk()).andExpect(jsonPath("$.kind").value("needsValidation"));
         var changes = ArgumentCaptor.forClass(PanelRegistration.class);
-        verify(catalog, times(2)).putPanelUses(eq("app-orders"), changes.capture(), same(user), eq(false), eq(Locale.ENGLISH));
+        verify(catalog, times(2)).preparePanelSource(eq("app-orders"), changes.capture(), same(user), eq(false));
         assertEquals("Renamed", changes.getAllValues().getFirst().panelUses().getFirst().names().get("en"));
         for (var change : changes.getAllValues()) {
             assertEquals("user-cog", change.panelUses().getFirst().icon());
@@ -97,26 +112,20 @@ class ApplicationPanelOperationsTest {
     }
 
     @Test
-    void editsTheCompleteOwnerTableAndKeepsDefaultAgentRefusalsAtTheirRow() throws Exception {
+    void preparesTheCompleteOwnerTableAndReportsMalformedDefaultsAtTheirRow() throws Exception {
         when(catalog.catalogueForm(any(CatalogueFormRequest.class), same(user), eq(Locale.ENGLISH)))
             .thenReturn(of("values", of("entry", entry, "panelUses", List.of(use("first"), use("hidden")))));
         submit("addEntry", target, of("entry", use("added"))).andExpect(status().isOk())
-            .andExpect(jsonPath("$.kind").value("success")).andExpect(jsonPath("$.data").isEmpty());
+            .andExpect(jsonPath("$.kind").value("needsValidation"));
         var added = ArgumentCaptor.forClass(PanelRegistration.class);
-        verify(catalog).putPanelUses(eq("app-orders"), added.capture(), same(user), eq(false), eq(Locale.ENGLISH));
+        verify(catalog).preparePanelSource(eq("app-orders"), added.capture(), same(user), eq(false));
         assertEquals(List.of("first", "hidden", "added"), added.getValue().panelUses().stream().map(ApplicationPanelUse::id).toList());
 
-        var goodAgent = of("kind", "id", "id", "disabled-agent");
-        when(catalog.putPanelUses(eq("app-orders"), any(PanelRegistration.class), same(user), eq(false), eq(Locale.ENGLISH)))
-            .thenThrow(new PanelResources.DefaultAgentRefusal(1, "Agent is disabled", null));
-        submit("save", target, of("values", of("entry", entry, "panelUses", List.of(use("first"), use("hidden").fluentPut("defaultAgent", goodAgent)))))
-            .andExpect(status().isConflict()).andExpect(jsonPath("$.errors[0].field").value("/panelUses/1/defaultAgent"))
-            .andExpect(jsonPath("$.code").value("PAGE_DEFAULT_AGENT_UNAVAILABLE"));
         submit("save", target, of("values", of("entry", entry, "panelUses", List.of(use("first"), use("hidden").fluentPut("defaultAgent", "disabled-agent")))))
-            .andExpect(jsonPath("$.errors[0].field").value("/panelUses/1/defaultAgent"))
-            .andExpect(jsonPath("$.code").value("APPLICATION_ENTRY_INVALID"));
+            .andExpect(jsonPath("$.receipt.errors[0].field").value("/panelUses/1/defaultAgent"))
+            .andExpect(jsonPath("$.receipt.code").value("APPLICATION_ENTRY_INVALID"));
         submit("save", target, of("values", of("entry", entry, "panelUses", List.of(use("first").fluentPut("inputs", Map.of("term", 1))))))
-            .andExpect(jsonPath("$.errors[0].field").value("/panelUses/0/inputs")).andExpect(jsonPath("$.errors[0].message").value("Enter an object."));
+            .andExpect(jsonPath("$.receipt.errors[0].field").value("/panelUses/0/inputs")).andExpect(jsonPath("$.receipt.errors[0].message").value("Enter an object."));
     }
 
     @Test
@@ -124,11 +133,11 @@ class ApplicationPanelOperationsTest {
         when(catalog.catalogueForm(any(CatalogueFormRequest.class), same(user), eq(Locale.ENGLISH)))
             .thenReturn(of("values", of("entry", entry, "panelUses", List.of(use("first"), use("hidden")))));
         submit("updateEntry", target, of("entryId", "first", "entry", use("replacement")))
-            .andExpect(jsonPath("$.kind").value("success"));
-        submit("deleteEntry", target, of("entryId", "first")).andExpect(jsonPath("$.kind").value("success"));
-        submit("deleteEntry", target, of("entryId", "missing")).andExpect(jsonPath("$.code").value("APPLICATION_ENTRY_UNAVAILABLE"));
+            .andExpect(jsonPath("$.kind").value("needsValidation"));
+        submit("deleteEntry", target, of("entryId", "first")).andExpect(jsonPath("$.kind").value("needsValidation"));
+        submit("deleteEntry", target, of("entryId", "missing")).andExpect(jsonPath("$.receipt.code").value("APPLICATION_ENTRY_UNAVAILABLE"));
         var changes = ArgumentCaptor.forClass(PanelRegistration.class);
-        verify(catalog, times(2)).putPanelUses(eq("app-orders"), changes.capture(), same(user), eq(false), eq(Locale.ENGLISH));
+        verify(catalog, times(2)).preparePanelSource(eq("app-orders"), changes.capture(), same(user), eq(false));
         assertEquals(List.of("replacement", "hidden"), changes.getAllValues().getFirst().panelUses().stream()
             .map(ApplicationPanelUse::id).toList());
         assertEquals(List.of("hidden"), changes.getAllValues().getLast().panelUses().stream().map(ApplicationPanelUse::id).toList());
@@ -136,13 +145,35 @@ class ApplicationPanelOperationsTest {
 
     @Test
     void propagatesReferenceOwnerUnavailabilityThroughTheAuthorizedWrite() throws Exception {
-        when(catalog.putPanelUses(eq("app-orders"), any(PanelRegistration.class), same(user), eq(false), eq(Locale.ENGLISH)))
+        when(catalog.preparePanelSource(eq("app-orders"), any(PanelRegistration.class), same(user), eq(false)))
             .thenThrow(new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Panel reference owner unavailable"));
 
         submit("save", target, of("values", of("entry", entry, "panelUses", List.of(use("first")))))
             .andExpect(status().isServiceUnavailable())
             .andExpect(jsonPath("$.message").value("Panel reference owner unavailable"))
             .andExpect(jsonPath("$.kind").doesNotExist());
+    }
+
+    @Test
+    void anEmptySubmissionCompletesWithoutWriting() throws Exception {
+        submit("save", target, of("values", of("panelUses", List.of(use("ignored"))), "submittedFields", List.of()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.receipt.data.id").value("app-orders"));
+        verifyNoInteractions(catalog);
+    }
+
+    @Test
+    void prepareRequiresTheServiceTokenAndCommitReturnsAnOwnerRefusal() throws Exception {
+        var route = "/internal" + ApplicationPanelOperations.ROUTE + "/save";
+        mvc.perform(post(route + "/prepare").contentType("application/json").content("{}"))
+            .andExpect(status().isForbidden());
+        when(catalog.publishValidatedPanelSource(eq("app-orders"), any(), same(user), eq(false), any()))
+            .thenThrow(new ResponseStatusException(HttpStatus.CONFLICT, "Registration changed"));
+        mvc.perform(post(route + "/commit").header(WorkbenchServiceAuthentication.HEADER, "test-service")
+            .contentType("application/json").content("""
+            {"applicationId":"app-orders","createOnly":false,"registration":{"panelUses":[]},
+             "validation":{"references":{},"candidates":[]}}
+            """)).andExpect(status().isOk()).andExpect(jsonPath("$.kind").value("refusal"))
+            .andExpect(jsonPath("$.code").value("PRODUCT_WRITE_REFUSED"));
     }
 
     @Test
@@ -155,7 +186,10 @@ class ApplicationPanelOperationsTest {
     }
 
     private ResultActions submit(String operation, Map<String, ?> selected, Object input) throws Exception {
-        return mvc.perform(post(ApplicationPanelOperations.ROUTE + "/" + operation).locale(Locale.ENGLISH).contentType("application/json")
+        var path = ApplicationPanelOperations.ROUTE + "/" + operation;
+        if (!operation.endsWith("/label")) path = "/internal" + path + "/prepare";
+        return mvc.perform(post(path).header(WorkbenchServiceAuthentication.HEADER, "test-service")
+            .locale(Locale.ENGLISH).contentType("application/json")
             .content(json.writeValueAsString(Map.of("target", selected, "input", input))));
     }
 

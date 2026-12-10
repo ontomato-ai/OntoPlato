@@ -1,25 +1,65 @@
 import { modelMigrationMapSchema, migrateModelReference } from "@ontomato/contracts/model-migration";
-import { getPostgresPool, qualifiedTable as table } from "../../infrastructure/postgres";
+import { extractAgentReferenceEdges } from "@ontomato/contracts/product-reference-edges";
+import {
+  listStoredProducts,
+  parseProductStorageConflict,
+  upsertStoredProduct,
+} from "../../infrastructure/product-storage-client";
 import { RuntimeClient } from "../../infrastructure/agent-runtime/client";
 import { createLogger } from "../../logging/logger";
 
 const logger = createLogger("model-migration");
 let timer: ReturnType<typeof setTimeout> | undefined;
 let stopped = false;
-/** CAS updates preserve selections edited while the runtime mapping was being fetched. */
+
+/** CAS updates via expectedRevision preserve selections edited while the runtime mapping was being fetched. */
 export async function migrateWorkbenchModels() {
-  const rows = (await getPostgresPool().query(`SELECT DISTINCT domain_id FROM ${table("assistant_agents")}
-    WHERE NOT model_reference_migrated`)).rows;
-  for (const { domain_id: domain } of rows) {
-    const mapping = modelMigrationMapSchema.parse(await new RuntimeClient(domain).request("/v1/models/migration-map", "GET", undefined, undefined, AbortSignal.timeout(30000)));
-    const selections = (await getPostgresPool().query(`SELECT DISTINCT model_selection FROM ${table("assistant_agents")} WHERE domain_id=$1 AND NOT model_reference_migrated`, [domain])).rows;
-    for (const { model_selection: selection } of selections) {
-      const before = selection.modelId as string | null, after = migrateModelReference(before, mapping);
-      await getPostgresPool().query(`UPDATE ${table("assistant_agents")} SET model_selection=$1::jsonb, model_reference_migrated=true WHERE domain_id=$2 AND model_selection=$3::jsonb AND NOT model_reference_migrated`,
-        [JSON.stringify({ modelId: after }), domain, JSON.stringify(selection)]);
+  const { items } = await listStoredProducts({
+    allDomains: true,
+    kind: "AGENT",
+    includeDefinition: true,
+  });
+  const unmigratedByDomain = new Map<string, typeof items>();
+  for (const record of items) {
+    if (record.definition?.modelReferenceMigrated !== false) continue;
+    const list = unmigratedByDomain.get(record.domainId) ?? [];
+    list.push(record);
+    unmigratedByDomain.set(record.domainId, list);
+  }
+  for (const [domain, records] of unmigratedByDomain) {
+    const mapping = modelMigrationMapSchema.parse(
+      await new RuntimeClient(domain).request("/v1/models/migration-map", "GET", undefined, undefined, AbortSignal.timeout(30000)),
+    );
+    for (const record of records) {
+      const def = record.definition as Record<string, unknown>;
+      const selection = def.modelSelection as { modelId?: string | null } | undefined;
+      const before = selection?.modelId ?? null;
+      const after = migrateModelReference(before, mapping);
+      const nextDef: Record<string, unknown> = {
+        ...def,
+        modelSelection: { modelId: after },
+        modelReferenceMigrated: true,
+      };
+      try {
+        await upsertStoredProduct({
+          domainId: domain,
+          kind: "AGENT",
+          id: record.id,
+          ownerId: record.ownerId,
+          name: record.name,
+          status: record.status,
+          expectedRevision: record.revision,
+          definition: nextDef,
+          references: extractAgentReferenceEdges(nextDef),
+        });
+      } catch (error) {
+        if (parseProductStorageConflict(error)?.kind === "REVISION_CONFLICT") continue;
+        throw error;
+      }
     }
   }
 }
+
 export function startModelMigration() {
   stopped = false;
   const attempt = async () => {
@@ -31,4 +71,5 @@ export function startModelMigration() {
   };
   void attempt();
 }
+
 export function stopModelMigration() { stopped = true; clearTimeout(timer); }

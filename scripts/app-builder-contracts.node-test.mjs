@@ -317,6 +317,7 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
   const projectionPath = "/api/product-projections/tasks";
   const applicationPath = "/owner/platform/applications/app-acceptance";
   const usesPath = applicationPath + "/panel-uses";
+  const usesWritePath = "/api/platform/applications/app-acceptance/panel-uses";
   const applicationRecordPath = "/owner/platform/applications/catalogue/app-acceptance";
   const builderPublishPath = "/api/app-builder/projects/app-template-two-entry/publish-source";
   const identityPath = "/owner/platform/applications/app-acceptance/identity";
@@ -422,8 +423,12 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
     } else if (request.url === identityPath && request.method === "PUT") {
       identity = body;
       response.end(JSON.stringify({ success: true, data: identity }));
-    } else if (request.url === usesPath) response.end(JSON.stringify({ success: true, data: { panelUses: [] } }));
-    else if (request.url === builderPublishPath && request.method === "POST") {
+    } else if (request.url === usesPath && request.method === "GET") {
+      response.statusCode = 404;
+      response.end(JSON.stringify({ error: "Not found" }));
+    } else if (request.url === usesWritePath && request.method === "PUT") {
+      response.end(JSON.stringify({ success: true, data: { panelUses: [] } }));
+    } else if (request.url === builderPublishPath && request.method === "POST") {
       response.end(JSON.stringify({ appId: "app-template-two-entry", releaseId: "release-1", commit: "c".repeat(40) }));
     } else {
       response.statusCode = 404;
@@ -456,7 +461,7 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
       ["GET", "/api/apps-sdk/current", undefined, "author-key"],
       ["GET", `${sdkPath}/node/panel-check.mjs`, undefined, "author-key"],
       ["PUT", panelPath, { ...input, revision: 7 }, "author-key"],
-      ["PUT", usesPath, application, "author-key"],
+      ["PUT", usesWritePath, application, "author-key"],
     ]);
     await assert.rejects(run("panel", "register", JSON.stringify({
       panels: [{ id: "acceptance-panel", mode: "update", revision: 7, input }],
@@ -476,12 +481,12 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
     await run("panel", "register", JSON.stringify(identityMaterial));
     assert.deepEqual(requests.splice(0).slice(2).map(([method, url, body]) => [method, url, body]), [
       ["GET", applicationRecordPath, undefined],
-      ["PUT", usesPath, application],
+      ["PUT", usesWritePath, application],
       ["PUT", identityPath, { names: { en: "Updated" }, descriptions: { en: "Keep the description" }, icon: "folder" }],
     ]);
     await run("panel", "register", JSON.stringify(identityMaterial));
     assert.deepEqual(requests.splice(0).slice(2).map(([method, url]) => [method, url]), [
-      ["GET", applicationRecordPath], ["PUT", usesPath],
+      ["GET", applicationRecordPath], ["PUT", usesWritePath],
     ]);
     const material = { panels: [{ id: "acceptance-panel", mode: "update", revision: 7, input: { ...input, sdkVersion } }] };
     await assert.rejects(run("panel", "register", JSON.stringify(material)), error => error.stderr.includes("The current SDK refuses sdkVersion"));

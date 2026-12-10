@@ -1,5 +1,6 @@
 import { agentObjectDecisions } from "../../../__tests__/fixtures/agent-object-decisions";
 import { openBrowserEventConnection } from "../../../__tests__/fixtures/browser-events";
+import { createFakeJavaProductStorage } from "../../../__tests__/fixtures/java-product-storage";
 import { removeWorkerFiles } from "../../../../../agent-runtime/src/worker";
 import { beforeAll, afterAll, describe, expect, it, vi } from "vitest";
 import { createServer, type Server } from "node:http";
@@ -10,12 +11,15 @@ import { mkdtemp } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import express from "express";
 import pg from "pg";
+import { JAVA_PRODUCT_STORAGE_PATHS, productStorageInitializePresetAgentsRequestSchema } from "@ontomato/contracts/java-product-storage";
 import { workbenchManagement } from "@ontomato/contracts/workbench-management";
 import { agentCallerAdmissionSchema, agentCallerResolveSchema } from "@ontomato/contracts/agent-channel";
 import { agentHostSessionRunFrameSchema, agentHostRunSnapshotSchema } from "@ontomato/contracts/agent-host";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { OPS_DIAGNOSIS } from "../definition";
 const database = process.env.RUNTIME_TEST_DATABASE_URL;
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../../../..");
 const tsx = createRequire(path.join(repo, "packages/contracts/package.json")).resolve("tsx");
@@ -109,113 +113,215 @@ describe("diagnosis through real host/runtime/PG/skill processes", () => {
   beforeAll(async () => {
     root = await mkdtemp(path.join(os.tmpdir(), "ops-diagnosis-test-"));
     const publishedAgents = new Map<string, string[]>();
-    model = createServer(async (req, res) => {
-      let raw = ""; for await (const c of req) raw += c;
-      const json = (status: number, body: object) => {
-        res.writeHead(status, { "Content-Type": "application/json" });
-        res.end(JSON.stringify(body));
-      };
-      if (req.method === "POST" && req.url === "/sso/verify") {
-        const { tk } = JSON.parse(raw) as { tk?: string };
-        const [userId, domainId] = String(tk || "").split(":");
-        if (!["alice", "bob", "denied"].includes(userId) || !["a", "b"].includes(domainId))
-          return json(401, { success: false, error: "Authentication required" });
-        return json(200, { success: true, data: { id: userId, userName: userId, domainId, roles: [] } });
-      }
-      if (req.method === "POST" && req.url === "/internal/workbench-management/require") {
-        if (req.headers["x-ontomato-query-service-token"] !== queryServiceToken)
-          return json(403, { error: { code: "WORKBENCH_SERVICE_REQUIRED", message: "Platform service authorization required" } });
-        const token = req.headers.tk;
-        if (typeof token !== "string" || !/^(alice|bob|denied):[ab]$/.test(token))
-          return json(401, { error: { code: "UNAUTHENTICATED", message: "A current domain member is required" } });
-        const [userId, domainId] = token.split(":");
-        const grant = JSON.parse(raw);
-        if (grant.domainId !== domainId || userId === "denied" || !evidenceOperations.has(grant.operationId))
-          return json(403, { error: { code: "PERMISSION_DENIED", message: "Evidence management permission required" } });
-        approvedManagement.add(`${token}/${grant.operationId}`);
-        res.writeHead(204);
-        return res.end();
-      }
-      if (req.method === "POST" && req.url === "/platform/agent-channel/callers") {
-        const token = req.headers.tk;
-        if (typeof token !== "string" || !/^(alice|bob|denied):[ab]$/.test(token))
-          return json(401, { error: { code: "UNAUTHENTICATED", message: "A current domain member is required" } });
-        const { id } = agentCallerAdmissionSchema.parse(JSON.parse(raw));
-        const [userId, domainId] = token.split(":");
-        callers.set(id, { userId, domainId });
-        return json(200, { id, domainId });
-      }
-      if (req.method === "POST" && req.url === "/platform/agent-channel/restore") {
-        if (req.headers["x-ontomato-query-service-token"] !== queryServiceToken)
-          return json(403, { error: { code: "FORBIDDEN", message: "Platform service authorization required" } });
-        const { actor, readOnly } = agentCallerResolveSchema.parse(JSON.parse(raw));
-        const caller = callers.get(actor.id);
-        if (!caller || caller.domainId !== actor.domainId || caller.domainId !== req.headers["x-domain-id"])
-          return json(404, { error: { code: "NOT_FOUND", message: "Caller not found" } });
-        if (!readOnly && req.headers.tk !== `${caller.userId}:${caller.domainId}`)
-          return json(401, { error: { code: "CALLER_CREDENTIAL_INVALID", message: "Initiating credential is missing or expired" } });
-        if (readOnly && blockNextReadOnlyRestore) {
-          const onBlocked = blockNextReadOnlyRestore;
-          blockNextReadOnlyRestore = undefined;
-          onBlocked();
-          return;
+    const fakeStorage = createFakeJavaProductStorage();
+    const seedDomainPresets = (domainId: string) => {
+      const existing = fakeStorage.list({ domainId, kind: "AGENT" });
+      const presets = [
+        {
+          kind: "regular",
+          name: "Assistant",
+          description: "Ask questions about your data",
+          icon: null,
+          skills: [],
+          sortOrder: 0,
+          applicationId: "agents",
+        },
+        {
+          kind: OPS_DIAGNOSIS.kind,
+          name: OPS_DIAGNOSIS.name,
+          description: OPS_DIAGNOSIS.description,
+          icon: OPS_DIAGNOSIS.icon,
+          skills: OPS_DIAGNOSIS.skills,
+          sortOrder: 4,
+          applicationId: OPS_DIAGNOSIS.applicationId,
+        },
+      ];
+      let insertedCount = 0;
+      const ids = new Set(publishedAgents.get(domainId) ?? []);
+      for (const preset of presets) {
+        const current = existing.find(record => record.definition?.kind === preset.kind);
+        if (current) {
+          ids.add(current.id);
+          continue;
         }
-        return json(200, caller);
+        const id = randomUUID();
+        fakeStorage.seed({
+          domainId,
+          kind: "AGENT",
+          id,
+          ownerId: null,
+          name: preset.name,
+          status: "ACTIVE",
+          definition: {
+            kind: preset.kind,
+            name: preset.name,
+            description: preset.description,
+            icon: preset.icon,
+            enabled: true,
+            systemPrompt: null,
+            engine: "pi",
+            modelSelection: { modelId: null },
+            skills: preset.skills,
+            classNames: [],
+            enabledMcpServiceIds: [],
+            delegationTargets: [],
+            sortOrder: preset.sortOrder,
+            applicationId: preset.applicationId,
+            executionUserId: null,
+            modelReferenceMigrated: true,
+          },
+        });
+        ids.add(id);
+        insertedCount += 1;
       }
-      if (req.method === "POST" && req.url === "/product-governance/register") {
-        if (req.headers["x-ontomato-query-service-token"] !== queryServiceToken)
-          return json(403, { error: { code: "FORBIDDEN", message: "Platform service authorization required" } });
-        return json(200, { success: true });
+      publishedAgents.set(domainId, [...ids]);
+      return insertedCount;
+    };
+
+    const modelApp = express();
+    modelApp.use(express.json());
+    modelApp.post(JAVA_PRODUCT_STORAGE_PATHS.initializePresetAgents, (req, res) => {
+      if (req.header("X-Ontomato-Query-Service-Token") !== queryServiceToken) {
+        res.status(403).json({ error: { code: "FORBIDDEN", message: "Platform service authorization required" } });
+        return;
       }
-      if (req.method === "POST" && req.url === "/authorization/objects/published-agent-presets") {
-        if (req.headers["x-ontomato-query-service-token"] !== queryServiceToken)
-          return json(403, { error: { code: "FORBIDDEN", message: "Platform service authorization required" } });
-        const { domainId, ids } = JSON.parse(raw);
-        publishedAgents.set(domainId, ids);
-        res.writeHead(204);
-        return res.end();
+      const parsed = productStorageInitializePresetAgentsRequestSchema.safeParse(req.body ?? {});
+      if (!parsed.success) {
+        res.status(400).json({ code: "INVALID_REQUEST", message: parsed.error.message });
+        return;
       }
-      if (req.method === "POST" && req.url === "/authorization/objects/decide-batch") {
-        if (req.headers["x-ontomato-query-service-token"] !== queryServiceToken)
-          return json(403, { error: { code: "FORBIDDEN", message: "Platform service authorization required" } });
-        const [userId, domainId] = String(req.headers.tk).split(":");
-        const { rows: [diagnosis] } = await pool.query<{ id: string }>(
-          `SELECT id FROM "${schema}".assistant_agents WHERE domain_id=$1 AND kind='ops-diagnosis'`, [domainId],
-        );
-        return json(200, agentObjectDecisions(JSON.parse(raw), request =>
-          "target" in request && ["alice", "bob", "denied"].includes(userId) &&
-          request.target.domainId === domainId && request.target.kind === "AGENT" &&
-          request.ownerFacts.ownerId === null && request.ownerFacts.state === "PUBLISHED" &&
-          (publishedAgents.get(domainId)?.includes(request.target.id) ?? false) &&
-          !(revokeDiagnosisUse && request.verb === "USE" && request.target.id === diagnosis?.id)));
-      }
-      if (req.method === "POST" && req.url === "/product-governance/service-resources") {
-        if (req.headers["x-ontomato-query-service-token"] !== queryServiceToken)
-          return json(403, { error: { code: "FORBIDDEN", message: "Platform service authorization required" } });
-        return json(200, { ids: [] });
-      }
-      if (req.method === "POST" && /^\/ontology\/ai\/generation\/platform\/[^/]+\/close$/.test(req.url ?? "")) {
-        if (req.headers["x-ontomato-query-service-token"] !== queryServiceToken)
-          return json(403, { error: { code: "FORBIDDEN", message: "Platform service authorization required" } });
-        res.writeHead(204);
-        return res.end();
-      }
-      if (req.url === "/v1/chat/completions") {
-        modelCalls++; const input = JSON.parse(raw), last = input.messages.at(-1);
-        res.writeHead(200, { "Content-Type": "text/event-stream" });
-        const frame = (delta: unknown, finish_reason: unknown = null) => res.write(`data: ${JSON.stringify({ id: "fixture", object: "chat.completion.chunk", model: "deepseek-chat", choices: [{ index: 0, delta, finish_reason }] })}\n\n`);
-        if (last.role === "tool") { frame({ role: "assistant", content: "Read service evidence; no remediation was executed." }); frame({}, "stop"); }
-        else {
-          const user = [...input.messages].reverse().find((m: any) => m.role === "user");
-          const userText = typeof user.content === "string" ? user.content
-            : user.content.map((part: { text?: string }) => part.text ?? "").join("");
-          const command = userText.includes("hold") ? "sleep 30" : `node skills/ontoplato-ops-diagnosis/scripts/ops.mjs logs '{"service":"workbench","limit":2}'`;
-          frame({ role: "assistant", tool_calls: [{ index: 0, id: "call-" + modelCalls, type: "function", function: { name: "bash", arguments: JSON.stringify({ command }) } }] }); frame({}, "tool_calls");
-        }
-        res.end("data: [DONE]\n\n"); return;
-      }
-      json(404, { error: { code: "NOT_FOUND", message: "Fixture evidence unavailable" } });
+      const requestedDomains = parsed.data.domainIds ?? ["a", "b"];
+      let insertedCount = 0;
+      for (const domainId of requestedDomains) insertedCount += seedDomainPresets(domainId);
+      res.json({ domainsProcessed: requestedDomains.length, insertedCount, updatedCount: 0 });
     });
+    fakeStorage.mount(modelApp, { token: queryServiceToken });
+
+    modelApp.post("/sso/verify", (req, res) => {
+      const { tk } = req.body as { tk?: string };
+      const [userId, domainId] = String(tk || "").split(":");
+      if (!["alice", "bob", "denied"].includes(userId) || !["a", "b"].includes(domainId)) {
+        res.status(401).json({ success: false, error: "Authentication required" });
+        return;
+      }
+      res.json({ success: true, data: { id: userId, userName: userId, domainId, roles: [] } });
+    });
+    modelApp.post("/internal/workbench-management/require", (req, res) => {
+      if (req.header("X-Ontomato-Query-Service-Token") !== queryServiceToken) {
+        res.status(403).json({ error: { code: "WORKBENCH_SERVICE_REQUIRED", message: "Platform service authorization required" } });
+        return;
+      }
+      const token = req.headers.tk;
+      if (typeof token !== "string" || !/^(alice|bob|denied):[ab]$/.test(token)) {
+        res.status(401).json({ error: { code: "UNAUTHENTICATED", message: "A current domain member is required" } });
+        return;
+      }
+      const [userId, domainId] = token.split(":");
+      const grant = req.body;
+      if (grant.domainId !== domainId || userId === "denied" || !evidenceOperations.has(grant.operationId)) {
+        res.status(403).json({ error: { code: "PERMISSION_DENIED", message: "Evidence management permission required" } });
+        return;
+      }
+      approvedManagement.add(`${token}/${grant.operationId}`);
+      res.sendStatus(204);
+    });
+    modelApp.post("/platform/agent-channel/callers", (req, res) => {
+      const token = req.headers.tk;
+      if (typeof token !== "string" || !/^(alice|bob|denied):[ab]$/.test(token)) {
+        res.status(401).json({ error: { code: "UNAUTHENTICATED", message: "A current domain member is required" } });
+        return;
+      }
+      const { id } = agentCallerAdmissionSchema.parse(req.body);
+      const [userId, domainId] = token.split(":");
+      callers.set(id, { userId, domainId });
+      res.json({ id, domainId });
+    });
+    modelApp.post("/platform/agent-channel/restore", (req, res) => {
+      if (req.header("X-Ontomato-Query-Service-Token") !== queryServiceToken) {
+        res.status(403).json({ error: { code: "FORBIDDEN", message: "Platform service authorization required" } });
+        return;
+      }
+      const { actor, readOnly } = agentCallerResolveSchema.parse(req.body);
+      const caller = callers.get(actor.id);
+      if (!caller || caller.domainId !== actor.domainId || caller.domainId !== req.headers["x-domain-id"]) {
+        res.status(404).json({ error: { code: "NOT_FOUND", message: "Caller not found" } });
+        return;
+      }
+      if (!readOnly && req.headers.tk !== `${caller.userId}:${caller.domainId}`) {
+        res.status(401).json({ error: { code: "CALLER_CREDENTIAL_INVALID", message: "Initiating credential is missing or expired" } });
+        return;
+      }
+      if (readOnly && blockNextReadOnlyRestore) {
+        const onBlocked = blockNextReadOnlyRestore;
+        blockNextReadOnlyRestore = undefined;
+        onBlocked();
+        return;
+      }
+      res.json(caller);
+    });
+    modelApp.post("/product-governance/register", (req, res) => {
+      if (req.header("X-Ontomato-Query-Service-Token") !== queryServiceToken) {
+        res.status(403).json({ error: { code: "FORBIDDEN", message: "Platform service authorization required" } });
+        return;
+      }
+      res.json({ success: true });
+    });
+    modelApp.post("/authorization/objects/published-agent-presets", (req, res) => {
+      if (req.header("X-Ontomato-Query-Service-Token") !== queryServiceToken) {
+        res.status(403).json({ error: { code: "FORBIDDEN", message: "Platform service authorization required" } });
+        return;
+      }
+      const { domainId, ids } = req.body as { domainId: string; ids: string[] };
+      publishedAgents.set(domainId, ids);
+      res.sendStatus(204);
+    });
+    modelApp.post("/authorization/objects/decide-batch", (req, res) => {
+      if (req.header("X-Ontomato-Query-Service-Token") !== queryServiceToken) {
+        res.status(403).json({ error: { code: "FORBIDDEN", message: "Platform service authorization required" } });
+        return;
+      }
+      const [userId, domainId] = String(req.headers.tk).split(":");
+      const diagnosis = fakeStorage.list({ domainId, kind: "AGENT" })
+        .find(record => record.definition?.kind === OPS_DIAGNOSIS.kind);
+      res.json(agentObjectDecisions(req.body, request =>
+        "target" in request && ["alice", "bob", "denied"].includes(userId) &&
+        request.target.domainId === domainId && request.target.kind === "AGENT" &&
+        request.ownerFacts.ownerId === null && request.ownerFacts.state === "PUBLISHED" &&
+        (publishedAgents.get(domainId)?.includes(request.target.id) ?? false) &&
+        !(revokeDiagnosisUse && request.verb === "USE" && request.target.id === diagnosis?.id)));
+    });
+    modelApp.post("/product-governance/service-resources", (req, res) => {
+      if (req.header("X-Ontomato-Query-Service-Token") !== queryServiceToken) {
+        res.status(403).json({ error: { code: "FORBIDDEN", message: "Platform service authorization required" } });
+        return;
+      }
+      res.json({ ids: [] });
+    });
+    modelApp.post("/ontology/ai/generation/platform/:run/close", (req, res) => {
+      if (req.header("X-Ontomato-Query-Service-Token") !== queryServiceToken) {
+        res.status(403).json({ error: { code: "FORBIDDEN", message: "Platform service authorization required" } });
+        return;
+      }
+      res.sendStatus(204);
+    });
+    modelApp.post("/v1/chat/completions", (req, res) => {
+      modelCalls++; const input = req.body, last = input.messages.at(-1);
+      res.writeHead(200, { "Content-Type": "text/event-stream" });
+      const frame = (delta: unknown, finish_reason: unknown = null) => res.write(`data: ${JSON.stringify({ id: "fixture", object: "chat.completion.chunk", model: "deepseek-chat", choices: [{ index: 0, delta, finish_reason }] })}\n\n`);
+      if (last.role === "tool") { frame({ role: "assistant", content: "Read service evidence; no remediation was executed." }); frame({}, "stop"); }
+      else {
+        const user = [...input.messages].reverse().find((m: any) => m.role === "user");
+        const userText = typeof user.content === "string" ? user.content
+          : user.content.map((part: { text?: string }) => part.text ?? "").join("");
+        const command = userText.includes("hold") ? "sleep 30" : `node skills/ontoplato-ops-diagnosis/scripts/ops.mjs logs '{"service":"workbench","limit":2}'`;
+        frame({ role: "assistant", tool_calls: [{ index: 0, id: "call-" + modelCalls, type: "function", function: { name: "bash", arguments: JSON.stringify({ command }) } }] }); frame({}, "tool_calls");
+      }
+      res.end("data: [DONE]\n\n");
+    });
+    modelApp.use((_req, res) => {
+      res.status(404).json({ error: { code: "NOT_FOUND", message: "Fixture evidence unavailable" } });
+    });
+    model = createServer(modelApp);
     await new Promise<void>((r) => model.listen(0, "127.0.0.1", r)); modelUrl = `http://127.0.0.1:${(model.address() as { port: number }).port}`;
     runtimeUrl = `http://127.0.0.1:${await freePort()}`; hostUrl = `http://127.0.0.1:${await freePort()}`;
     await launch("runtime"); host = await launch("host");

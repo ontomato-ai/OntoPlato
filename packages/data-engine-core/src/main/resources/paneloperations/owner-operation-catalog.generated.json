@@ -9281,14 +9281,9 @@
       "additionalProperties" : false,
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "request" : {
-      "path" : "/platform/applications/panel-operation/save",
-      "body" : "call",
-      "response" : "ownerReceipt",
-      "unreadableRefusal" : {
-        "code" : "OWNER_REFUSAL_UNREADABLE",
-        "messageKey" : "panels.productCatalog.applicationOperation.ownerRefusalUnreadable"
-      }
+    "special" : {
+      "implementation" : "applicationPanelWrite",
+      "reason" : "Workbench validates panel wiring, entry inputs, default agents, assets, and initial entry candidates locally before committing the prepared application registration to Java."
     },
     "result" : {
       "fields" : [ "id" ],
@@ -9459,14 +9454,9 @@
       "additionalProperties" : false,
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "request" : {
-      "path" : "/platform/applications/panel-operation/addEntry",
-      "body" : "call",
-      "response" : "ownerReceipt",
-      "unreadableRefusal" : {
-        "code" : "OWNER_REFUSAL_UNREADABLE",
-        "messageKey" : "panels.productCatalog.applicationOperation.ownerRefusalUnreadable"
-      }
+    "special" : {
+      "implementation" : "applicationPanelWrite",
+      "reason" : "Workbench validates panel wiring, entry inputs, default agents, assets, and initial entry candidates locally before committing the prepared application registration to Java."
     },
     "result" : {
       "objectTypes" : [ "platform:Application" ],
@@ -9639,14 +9629,9 @@
       "additionalProperties" : false,
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "request" : {
-      "path" : "/platform/applications/panel-operation/updateEntry",
-      "body" : "call",
-      "response" : "ownerReceipt",
-      "unreadableRefusal" : {
-        "code" : "OWNER_REFUSAL_UNREADABLE",
-        "messageKey" : "panels.productCatalog.applicationOperation.ownerRefusalUnreadable"
-      }
+    "special" : {
+      "implementation" : "applicationPanelWrite",
+      "reason" : "Workbench validates panel wiring, entry inputs, default agents, assets, and initial entry candidates locally before committing the prepared application registration to Java."
     },
     "result" : {
       "objectTypes" : [ "platform:Application" ],
@@ -9692,14 +9677,9 @@
       "additionalProperties" : false,
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
-    "request" : {
-      "path" : "/platform/applications/panel-operation/deleteEntry",
-      "body" : "call",
-      "response" : "ownerReceipt",
-      "unreadableRefusal" : {
-        "code" : "OWNER_REFUSAL_UNREADABLE",
-        "messageKey" : "panels.productCatalog.applicationOperation.ownerRefusalUnreadable"
-      }
+    "special" : {
+      "implementation" : "applicationPanelWrite",
+      "reason" : "Workbench validates panel wiring, entry inputs, default agents, assets, and initial entry candidates locally before committing the prepared application registration to Java."
     },
     "result" : {
       "objectTypes" : [ "platform:Application" ],
@@ -9738,6 +9718,10 @@
       "additionalProperties" : false,
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
+    "special" : {
+      "implementation" : "deletePublishedApplication",
+      "reason" : "Workbench owns the visible panel and projection candidates and builder source. It inspects them as the reader and uses only the confirmed candidates after removing the published application and project."
+    },
     "result" : {
       "objectTypes" : [ "platform:Application" ],
       "objects" : [ {
@@ -9750,10 +9734,6 @@
       "httpErrors" : "ownerRead",
       "failureCode" : "APPLICATION_NOT_FOUND",
       "failureKey" : "panels.productCatalog.application.availabilityUnavailable"
-    },
-    "special" : {
-      "implementation" : "deletePublishedApplication",
-      "reason" : "Workbench owns the visible panel and projection candidates and builder source. It inspects them as the reader and uses only the confirmed candidates after removing the published application and project."
     }
   }, {
     "id" : "platform:DataAdapterConfig.save",

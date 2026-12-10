@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.service.sys.impl.MemberPrincipalDirectory;
@@ -105,9 +106,8 @@ class ApplicationStandaloneToggleTest {
         });
         var access = mock(ApplicationAccess.class);
         var authorization = EntryAuthorizationFixture.allowEntries();
-        var panels = mock(PanelResources.class);
         var grants = mock(MemberPrincipalDirectory.class);
-        var catalog = spy(new ApplicationCatalog(db, transactions, access, "{}", panels, grants, authorization));
+        var catalog = spy(new ApplicationCatalog(db, transactions, access, "{}", mock(ApplicationIconCatalog.class), mock(SaTokenIdentityService.class), grants, authorization));
 
         var user = mock(User.class);
         when(user.getId()).thenReturn("u-1");
@@ -155,7 +155,7 @@ class ApplicationStandaloneToggleTest {
         }).when(transactions).executeWithoutResult(any());
         var access = mock(ApplicationAccess.class);
         var authorization = EntryAuthorizationFixture.allowEntries();
-        var catalog = spy(new ApplicationCatalog(db, transactions, access, "{}", mock(PanelResources.class), mock(MemberPrincipalDirectory.class), authorization));
+        var catalog = spy(new ApplicationCatalog(db, transactions, access, "{}", mock(ApplicationIconCatalog.class), mock(SaTokenIdentityService.class), mock(MemberPrincipalDirectory.class), authorization));
 
         var existingSettings = JSONObject.of(
             "id", "settings",

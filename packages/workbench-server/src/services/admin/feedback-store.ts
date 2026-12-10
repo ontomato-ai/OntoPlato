@@ -14,6 +14,7 @@ import { RuntimeClient } from "../../infrastructure/agent-runtime/client";
 import { messageText, questionText } from "../../platform/agent-runtime/runtime";
 import { tForLocale } from "../../i18n";
 import type { AssistantCredentials } from "../../utils/assistant-credentials";
+import { assistantStore } from "../assistant/store";
 import { readPrincipalDirectory } from "../identity/principal-directory";
 
 export interface ListFeedbackOptions {
@@ -77,11 +78,11 @@ export function feedbackTurnKey(input: {
 }
 
 const FEEDBACK_FROM = () =>
-  `FROM ${table("assistant_feedback")} f JOIN ${table("assistant_sessions")} s ON s.id=f.session_id JOIN ${table("assistant_turns")} t ON t.id=f.run_id JOIN ${table("assistant_agents")} a ON a.id=s.agent_id`;
+  `FROM ${table("assistant_feedback")} f JOIN ${table("assistant_sessions")} s ON s.id=f.session_id JOIN ${table("assistant_turns")} t ON t.id=f.run_id`;
 // A keyword ($5) matches the feedback text here, or the facts its owners matched: members ($10), runs whose question
-// matched ($11) and matched answer messages ($12).
+// matched ($11) and matched answer messages ($12). Regular agent IDs ($13) distinguish QA vs analysis_task feedback.
 const FEEDBACK_WHERE =
-  `WHERE s.domain_id=$1 AND ($2::text IS NULL OR s.owner_id=$2) AND ($3::text IS NULL OR f.rating=$3) AND ($4::uuid IS NULL OR f.session_id=$4) AND ($5::text IS NULL OR f.text ILIKE '%'||$5||'%' OR s.owner_id=ANY($10::text[]) OR f.run_id=ANY($11::uuid[]) OR f.target_id=ANY($12::uuid[])) AND ($6::text IS NULL OR CASE WHEN a.kind='regular' THEN 'qa' ELSE 'analysis_task' END=$6) AND ($7::uuid[] IS NULL OR f.target_id=ANY($7)) AND ($8::uuid IS NULL OR f.run_id=$8) AND ($9::uuid IS NULL OR f.id=$9)`;
+  `WHERE s.domain_id=$1 AND ($2::text IS NULL OR s.owner_id=$2) AND ($3::text IS NULL OR f.rating=$3) AND ($4::uuid IS NULL OR f.session_id=$4) AND ($5::text IS NULL OR f.text ILIKE '%'||$5||'%' OR s.owner_id=ANY($10::text[]) OR f.run_id=ANY($11::uuid[]) OR f.target_id=ANY($12::uuid[])) AND ($6::text IS NULL OR CASE WHEN s.agent_id=ANY($13::uuid[]) THEN 'qa' ELSE 'analysis_task' END=$6) AND ($7::uuid[] IS NULL OR f.target_id=ANY($7)) AND ($8::uuid IS NULL OR f.run_id=$8) AND ($9::uuid IS NULL OR f.id=$9)`;
 
 /** The most members the member directory answers for one search. */
 const MEMBER_SEARCH_LIMIT = 100;
@@ -98,7 +99,12 @@ interface KeywordMatches {
   answerIds: string[];
 }
 
-function whereParams(o: FeedbackFilterOptions, keyword: string | null, matches?: KeywordMatches): WhereParameter[] {
+function whereParams(
+  o: FeedbackFilterOptions,
+  regularAgentIds: string[],
+  keyword: string | null,
+  matches?: KeywordMatches,
+): WhereParameter[] {
   return [
     o.domainId ?? null,
     o.userId ?? null,
@@ -112,7 +118,14 @@ function whereParams(o: FeedbackFilterOptions, keyword: string | null, matches?:
     matches?.memberIds ?? null,
     matches?.questionRunIds ?? null,
     matches?.answerIds ?? null,
+    regularAgentIds,
   ];
+}
+
+async function resolveRegularAgentIds(domainId: string | undefined): Promise<string[]> {
+  if (!domainId) return [];
+  const agents = await assistantStore.channelAgents(domainId);
+  return agents.filter(agent => agent.kind === "regular").map(agent => agent.id);
 }
 
 /**
@@ -120,9 +133,9 @@ function whereParams(o: FeedbackFilterOptions, keyword: string | null, matches?:
  * directory matches member names, and the agent runtime matches the question (a run's first user message) and the
  * rated answer within the runs the other filters leave.
  */
-async function filterParams(o: FeedbackFilterOptions): Promise<WhereParameter[]> {
+async function filterParams(o: FeedbackFilterOptions, regularAgentIds: string[]): Promise<WhereParameter[]> {
   const keyword = o.keyword?.trim() || null;
-  const others = whereParams(o, null);
+  const others = whereParams(o, regularAgentIds, null);
   if (!keyword) return others;
   const [members, candidates] = await Promise.all([
     readPrincipalDirectory(o.viewer, { kind: "member", keyword, limit: MEMBER_SEARCH_LIMIT }),
@@ -132,7 +145,7 @@ async function filterParams(o: FeedbackFilterOptions): Promise<WhereParameter[]>
   const messages = runIds.length
     ? await new RuntimeClient(o.domainId).searchRunMessages(runIds, keyword)
     : { firstUserMessageRunIds: [], messageIds: [] };
-  return whereParams(o, keyword, {
+  return whereParams(o, regularAgentIds, keyword, {
     memberIds: members.options.map(({ id }) => id),
     questionRunIds: messages.firstUserMessageRunIds,
     answerIds: messages.messageIds,
@@ -145,18 +158,20 @@ export async function selectFeedbackRows(
 ): Promise<FeedbackRowPage> {
   const limit = Math.min(500, Math.max(1, o.limit ?? 20)),
     offset = Math.max(0, o.offset ?? 0);
-  const params = await filterParams(o);
+  const regularAgentIds = await resolveRegularAgentIds(o.domainId);
+  const regularIdSet = new Set(regularAgentIds);
+  const params = await filterParams(o, regularAgentIds);
   let paging = "";
   if (!o.all) {
     params.push(limit, offset);
-    paging = " LIMIT $13 OFFSET $14";
+    paging = " LIMIT $14 OFFSET $15";
   }
   const result = await getPostgresPool().query(
-    `SELECT f.*,s.owner_id,s.domain_id,a.kind,t.request_seq,count(*) OVER() AS total ${FEEDBACK_FROM()} ${FEEDBACK_WHERE} ORDER BY f.updated_at DESC,f.id DESC${paging}`,
+    `SELECT f.*,s.owner_id,s.domain_id,s.agent_id,t.request_seq,count(*) OVER() AS total ${FEEDBACK_FROM()} ${FEEDBACK_WHERE} ORDER BY f.updated_at DESC,f.id DESC${paging}`,
     params,
   );
   const rows = result.rows.map((row): FeedbackRow => {
-    const sourceType = row.kind === "regular" ? "qa" : "analysis_task";
+    const sourceType = regularIdSet.has(row.agent_id) ? "qa" : "analysis_task";
     return {
       id: row.id,
       domainId: row.domain_id,
@@ -288,9 +303,10 @@ export async function countFeedback(o: {
   keyword?: string;
   viewer: AssistantCredentials;
 }): Promise<Record<string, number>> {
+  const regularAgentIds = await resolveRegularAgentIds(o.domainId);
   const column =
     o.by === "sourceType"
-      ? "CASE WHEN a.kind='regular' THEN 'qa' ELSE 'analysis_task' END"
+      ? "CASE WHEN s.agent_id=ANY($13::uuid[]) THEN 'qa' ELSE 'analysis_task' END"
       : "f.rating";
   const params = await filterParams({
     domainId: o.domainId,
@@ -298,7 +314,7 @@ export async function countFeedback(o: {
     sourceType: o.by === "sourceType" ? undefined : o.sourceType,
     rating: o.by === "rating" ? undefined : o.rating,
     viewer: o.viewer,
-  });
+  }, regularAgentIds);
   const result = await getPostgresPool().query<{ key: string; count: string }>(
     `SELECT ${column} AS key, count(*)::text AS count ${FEEDBACK_FROM()} ${FEEDBACK_WHERE} GROUP BY 1`,
     params,

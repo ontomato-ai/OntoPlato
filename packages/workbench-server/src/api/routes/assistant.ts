@@ -18,7 +18,6 @@ import {
 } from "../../services/assistant/definitions";
 import { Router, type Request, type RequestHandler, type Response } from "express";
 import { platformService } from "../middleware/platform-service";
-import { initializeDomainPresetAgents } from "../../services/assistant/preset-initialization";
 import { z } from "zod";
 import { agentSkillTargetSchema } from "@ontomato/contracts/skills";
 import {
@@ -87,10 +86,6 @@ router.get("/agent-skills", wrap(async (req, res) => {
   res.json(await assistantSkillCatalog(c.owner.domainId, c.credentials));
 }));
 export const assistantInternalRouter = Router();
-assistantInternalRouter.post("/domains/:domainId/initialize-presets", platformService, wrap(async (req, res) => {
-  await initializeDomainPresetAgents(z.string().trim().min(1).parse(req.params.domainId));
-  res.sendStatus(204);
-}));
 
 /** The ontology service names a reply whose checks changed; the reply's own host signals its run. */
 export const assistantQualityRouter = Router();

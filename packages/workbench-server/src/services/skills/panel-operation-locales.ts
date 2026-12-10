@@ -13,6 +13,8 @@ export const skillOperationText = operationTextFor({
     "panels.skill.deleted": "Skill “{name}” deleted",
     "panels.confirmation.deleteSkillImpact": "This deletes the selected skill and removes its references from {count} agent(s).",
     "panels.confirmation.overwriteSkillImpact": "This replaces the existing skill {skill} with the uploaded package.",
+    "panels.skill.deleteAgentCleanupFailed": "Could not delete skill {skill} because removing its reference from agent “{failedAgent}” failed ({reason}). The skill was not deleted.",
+    "panels.skill.deleteAgentCleanupPartialFailed": "Could not delete skill {skill}: removed its reference from {cleanedAgents}, then failed on agent “{failedAgent}” ({reason}). The skill was not deleted.",
   },
   "ar": {
     "panels.skill.readOnlyPublic": "المهارات المضمّنة تأتي مع المنتج ولا يمكن حذفها",
@@ -26,6 +28,8 @@ export const skillOperationText = operationTextFor({
     "panels.skill.deleted": "تم حذف المهارة «{name}»",
     "panels.confirmation.deleteSkillImpact": "سيؤدي هذا إلى حذف المهارة المحددة وإزالة مراجعها من {count} وكيل.",
     "panels.confirmation.overwriteSkillImpact": "سيتم استبدال المهارة الحالية {skill} بالحزمة المرفوعة.",
+    "panels.skill.deleteAgentCleanupFailed": "تعذّر حذف المهارة {skill} لأن إزالة مرجعها من الوكيل «{failedAgent}» فشلت ({reason}). لم يتم حذف المهارة.",
+    "panels.skill.deleteAgentCleanupPartialFailed": "تعذّر حذف المهارة {skill}: تمت إزالة مرجعها من {cleanedAgents}، ثم فشلت العملية على الوكيل «{failedAgent}» ({reason}). لم يتم حذف المهارة.",
   },
   "de": {
     "panels.skill.readOnlyPublic": "Integrierte Skills gehören zum Produkt und können nicht gelöscht werden",
@@ -39,6 +43,8 @@ export const skillOperationText = operationTextFor({
     "panels.skill.deleted": "Skill „{name}“ gelöscht",
     "panels.confirmation.deleteSkillImpact": "Dadurch wird der ausgewählte Skill gelöscht und seine Referenzen aus {count} Agenten entfernt.",
     "panels.confirmation.overwriteSkillImpact": "Der vorhandene Skill {skill} wird durch das hochgeladene Paket ersetzt.",
+    "panels.skill.deleteAgentCleanupFailed": "Der Skill {skill} konnte nicht gelöscht werden, da das Entfernen der Referenz aus dem Agenten „{failedAgent}“ fehlgeschlagen ist ({reason}). Der Skill wurde nicht gelöscht.",
+    "panels.skill.deleteAgentCleanupPartialFailed": "Der Skill {skill} konnte nicht gelöscht werden: Die Referenz wurde aus {cleanedAgents} entfernt, schlug dann aber beim Agenten „{failedAgent}“ fehl ({reason}). Der Skill wurde nicht gelöscht.",
   },
   "fr": {
     "panels.skill.readOnlyPublic": "Les compétences intégrées sont fournies avec le produit et ne peuvent pas être supprimées",
@@ -52,6 +58,8 @@ export const skillOperationText = operationTextFor({
     "panels.skill.deleted": "Compétence « {name} » supprimée",
     "panels.confirmation.deleteSkillImpact": "Cette action supprime la compétence sélectionnée et retire ses références de {count} agent(s).",
     "panels.confirmation.overwriteSkillImpact": "La compétence existante {skill} sera remplacée par le paquet téléversé.",
+    "panels.skill.deleteAgentCleanupFailed": "Impossible de supprimer la compétence {skill} car le retrait de sa référence de l’agent « {failedAgent} » a échoué ({reason}). La compétence n’a pas été supprimée.",
+    "panels.skill.deleteAgentCleanupPartialFailed": "Impossible de supprimer la compétence {skill} : référence retirée de {cleanedAgents}, puis échec sur l’agent « {failedAgent} » ({reason}). La compétence n’a pas été supprimée.",
   },
   "it": {
     "panels.skill.readOnlyPublic": "Le skill integrate fanno parte del prodotto e non possono essere eliminate",
@@ -65,6 +73,8 @@ export const skillOperationText = operationTextFor({
     "panels.skill.deleted": "Skill «{name}» eliminata",
     "panels.confirmation.deleteSkillImpact": "Questa azione elimina la skill selezionata e rimuove i suoi riferimenti da {count} agente/i.",
     "panels.confirmation.overwriteSkillImpact": "La skill esistente {skill} verrà sostituita dal pacchetto caricato.",
+    "panels.skill.deleteAgentCleanupFailed": "Impossibile eliminare la skill {skill} perché la rimozione del suo riferimento dall’agente «{failedAgent}» non è riuscita ({reason}). La skill non è stata eliminata.",
+    "panels.skill.deleteAgentCleanupPartialFailed": "Impossibile eliminare la skill {skill}: riferimento rimosso da {cleanedAgents}, poi errore sull’agente «{failedAgent}» ({reason}). La skill non è stata eliminata.",
   },
   "ja": {
     "panels.skill.readOnlyPublic": "組み込みスキルは製品に付属しているため削除できません",
@@ -78,6 +88,8 @@ export const skillOperationText = operationTextFor({
     "panels.skill.deleted": "スキル「{name}」を削除しました",
     "panels.confirmation.deleteSkillImpact": "選択したスキルを削除し、{count} 件のエージェントからの参照を解除します。",
     "panels.confirmation.overwriteSkillImpact": "アップロードしたパッケージで既存のスキル {skill} を上書きします。",
+    "panels.skill.deleteAgentCleanupFailed": "エージェント「{failedAgent}」からスキル {skill} の参照を解除できなかったため（{reason}）、スキルは削除されませんでした。",
+    "panels.skill.deleteAgentCleanupPartialFailed": "スキル {skill} を削除できませんでした：{cleanedAgents} から参照を解除した後、エージェント「{failedAgent}」で失敗しました（{reason}）。スキルは削除されていません。",
   },
   "zh-CN": {
     "panels.skill.readOnlyPublic": "内置技能随产品提供，不能删除",
@@ -91,6 +103,8 @@ export const skillOperationText = operationTextFor({
     "panels.skill.deleted": "技能「{name}」已删除",
     "panels.confirmation.deleteSkillImpact": "此操作将删除所选技能，并清理 {count} 个智能体对它的引用。",
     "panels.confirmation.overwriteSkillImpact": "将用上传的技能包覆盖已有技能 {skill}。",
+    "panels.skill.deleteAgentCleanupFailed": "未能删除技能 {skill}：从智能体「{failedAgent}」移除引用失败（{reason}）。该技能未被删除。",
+    "panels.skill.deleteAgentCleanupPartialFailed": "未能删除技能 {skill}：已从 {cleanedAgents} 移除引用，但在智能体「{failedAgent}」失败（{reason}）。该技能未被删除。",
   },
   "zh-TW": {
     "panels.skill.readOnlyPublic": "內建技能隨產品提供，不能刪除",
@@ -104,5 +118,7 @@ export const skillOperationText = operationTextFor({
     "panels.skill.deleted": "技能「{name}」已刪除",
     "panels.confirmation.deleteSkillImpact": "這項操作會刪除所選技能，並清理 {count} 個智慧體對它的參照。",
     "panels.confirmation.overwriteSkillImpact": "將以上傳的技能包覆蓋現有技能 {skill}。",
+    "panels.skill.deleteAgentCleanupFailed": "未能刪除技能 {skill}：從智慧體「{failedAgent}」移除參照失敗（{reason}）。該技能未被刪除。",
+    "panels.skill.deleteAgentCleanupPartialFailed": "未能刪除技能 {skill}：已從 {cleanedAgents} 移除參照，但在智慧體「{failedAgent}」失敗（{reason}）。該技能未被刪除。",
   },
 });

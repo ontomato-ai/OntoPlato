@@ -10,7 +10,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
-import com.sun.net.httpserver.HttpServer;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.sys.impl.MemberPrincipalDirectory;
@@ -18,28 +17,22 @@ import io.ontomato.dataengine.service.QueryAccessService;
 import io.ontomato.dataengine.service.WorkbenchServiceAuthentication;
 import io.ontomato.dataengine.test.PostgresTestDatabase;
 import java.io.IOException;
-import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.ClassPathResource;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
-import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
 
 class ApplicationCatalogReconciliationTest extends PostgresTestDatabase {
     private ApplicationCatalog catalog;
@@ -50,9 +43,9 @@ class ApplicationCatalogReconciliationTest extends PostgresTestDatabase {
     private ApplicationAccess access;
     private SaTokenIdentityService identity;
     private MemberPrincipalDirectory grants;
-    private PanelResources panels;
+    private ApplicationIconCatalog icons;
 
-    @BeforeEach void setup() {
+    @BeforeEach void setup() throws IOException {
         new ApplicationCatalogUpgrade(jdbc).afterPropertiesSet();
         new io.ontomato.dataengine.service.PlatformEvents(jdbc).initialize();
         access = mock(ApplicationAccess.class);
@@ -62,9 +55,9 @@ class ApplicationCatalogReconciliationTest extends PostgresTestDatabase {
         grants = mock(MemberPrincipalDirectory.class);
 
 
-        panels = mock(PanelResources.class);
+        icons = new ApplicationIconCatalog(new ObjectMapper());
         catalog = new ApplicationCatalog(jdbc,
-            new TransactionTemplate(new DataSourceTransactionManager(dataSource)), access, "{}", panels, grants, authorization);
+            new TransactionTemplate(new DataSourceTransactionManager(dataSource)), access, "{}", icons, identity, grants, authorization);
         http = MockMvcBuilders.standaloneSetup(new ApplicationController(catalog, identity,
             new WorkbenchServiceAuthentication("test-service")))
             .setControllerAdvice(new ApplicationErrors())
@@ -103,12 +96,12 @@ class ApplicationCatalogReconciliationTest extends PostgresTestDatabase {
         var author = new QueryAccessService.GrantUser("author", "domain");
         when(identity.getCurrentUser()).thenReturn(author);
         EntryAuthorizationFixture.allowEdit(authorization, author, null);
-        http.perform(put("/platform/applications/app-upgrade/panel-uses").contentType(MediaType.APPLICATION_JSON).content("""
+        PanelSourceRequests.publish(http, "app-upgrade", false, """
             {"entry":{"path":"/applications/app-upgrade","renderer":"panels"},"initialOpenEntryIds":[],
              "declaration":{"names":{"en":"Upgrade"},"descriptions":{},"icon":"pages","groups":[]},
              "panelUses":[{"id":"browse","names":{"en":"Browse"},"pageKey":"upgrade-browse","panelId":"panel-upgrade",
                "path":"/applications/app-upgrade/browse"}]}
-            """)).andExpect(status().isOk());
+            """).andExpect(status().isOk());
         var upgrade = new ApplicationCatalogUpgrade(jdbc);
         upgrade.afterPropertiesSet();
         upgrade.afterPropertiesSet();
@@ -262,11 +255,10 @@ class ApplicationCatalogReconciliationTest extends PostgresTestDatabase {
         when(identity.getCurrentUser()).thenReturn(viewer);
         EntryAuthorizationFixture.allowEdit(authorization, viewer, null);
 
-        var writer = "/platform/applications/app-descriptions/panel-uses";
-        http.perform(put(writer).contentType(MediaType.APPLICATION_JSON)
-                .content(registrationWithEntryDescriptions("""
+        var id = "app-descriptions";
+        PanelSourceRequests.publish(http, id, false, registrationWithEntryDescriptions("""
                     {"en":"Read it here.","fr-CA":"Consultez la fiche."}
-                    """)))
+                    """))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.data.panelUses[0].descriptions['fr-CA']").value("Consultez la fiche."));
         http.perform(post("/platform/applications/catalogue/form").contentType(MediaType.APPLICATION_JSON).content("""
@@ -275,20 +267,17 @@ class ApplicationCatalogReconciliationTest extends PostgresTestDatabase {
             .andExpect(jsonPath("$.data.values.panelUses[0].descriptions.en").value("Read it here."));
         for (var invalid : List.of("null", "{}", "{\"en\":\"   \"}",
                 "{\"en\":\"Read it.\",\"fr\":\"  \"}", "{\"en\":42}", "{\"en\":null}", "{\"en\":\"\u00a0\ufeff\"}"))
-            http.perform(put(writer).contentType(MediaType.APPLICATION_JSON)
-                .content(registrationWithEntryDescriptions(invalid))).andExpect(status().isBadRequest());
+            PanelSourceRequests.publish(http, id, false, registrationWithEntryDescriptions(invalid)).andExpect(status().isBadRequest());
 
         // Non-English-only entry descriptions are accepted too.
-        http.perform(put(writer).contentType(MediaType.APPLICATION_JSON)
-                .content(registrationWithEntryDescriptions("""
+        PanelSourceRequests.publish(http, id, false, registrationWithEntryDescriptions("""
                     {"fr":"Explication"}
-                    """)))
+                    """))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.data.panelUses[0].descriptions.fr").value("Explication"));
-        http.perform(put(writer).contentType(MediaType.APPLICATION_JSON)
-                .content(registrationWithEntryDescriptions("""
+        PanelSourceRequests.publish(http, id, false, registrationWithEntryDescriptions("""
                     {"en":"Read it here.","fr-CA":"Consultez la fiche."}
-                    """)))
+                    """))
             .andExpect(status().isOk());
 
         http.perform(get("/platform/applications/resolve-entry").param("applicationId", "app-descriptions").param("useId", "info"))
@@ -303,7 +292,6 @@ class ApplicationCatalogReconciliationTest extends PostgresTestDatabase {
             () -> catalog.builtins("data-engine", List.of(privatePanel)));
         assertEquals(400, error.getStatusCode().value());
         assertEquals(before, records());
-        verifyNoInteractions(panels);
     }
 
     @Test void theShippedOntologyCatalogueEntriesUseTheirStableKeys() throws Exception {
@@ -340,8 +328,7 @@ class ApplicationCatalogReconciliationTest extends PostgresTestDatabase {
 
         var id = "app-ontology-panels";
         var path = "/applications/" + id;
-        http.perform(put("/platform/applications/" + id + "/panel-uses").contentType(MediaType.APPLICATION_JSON)
-                .content(panelsTrialRegistration(id))).andExpect(status().isOk());
+        PanelSourceRequests.publish(http, id, false, panelsTrialRegistration(id)).andExpect(status().isOk());
 
         new ApplicationCatalogUpgrade.Builtins(catalog).afterPropertiesSet();
 
@@ -365,7 +352,7 @@ class ApplicationCatalogReconciliationTest extends PostgresTestDatabase {
 
     @Test void aBuiltinEntryResolvesTheSamePanelForTwoDomainsWithoutGrantRows() throws Exception {
         var actualCatalog = new ApplicationCatalog(jdbc,
-            new TransactionTemplate(new DataSourceTransactionManager(dataSource)), access, "{}", panels, grants, authorization);
+            new TransactionTemplate(new DataSourceTransactionManager(dataSource)), access, "{}", icons, identity, grants, authorization);
         actualCatalog.builtins("data-engine", List.of(builtInBrowser("builtin-product-browser")));
         var first = new QueryAccessService.GrantUser("one", "domain-one");
         var second = new QueryAccessService.GrantUser("two", "domain-two");
@@ -382,16 +369,15 @@ class ApplicationCatalogReconciliationTest extends PostgresTestDatabase {
         deniedEntries.add("two:browser/browse");
         mvc.perform(request).andExpect(status().isForbidden());
         assertNull(jdbc.queryForObject("SELECT to_regclass('public.product_grant')::text", String.class));
-        verifyNoInteractions(panels);
 
         var localUse = new ApplicationPanelUse("local", "local", "builtin-product-browser", "/applications/app-local/home", null, Map.of("en", "Home"));
         var registration = new ApplicationController.PanelRegistration(
             new ApplicationController.PanelEntry("/applications/app-local", "panels"), List.of(localUse),
             builtin("local", "native").declaration(), List.of());
-        actualCatalog.putPanelUses("app-local", registration, second);
+        PanelSourceRequests.publish(mvc, "app-local", true, new ObjectMapper().writeValueAsString(registration))
+            .andExpect(status().isOk());
         assertEquals("builtin-product-browser",
             actualCatalog.require("app-local").getList("panelUses", ApplicationPanelUse.class).getFirst().panelId());
-        verify(panels).requireUsableRegistration("domain-two", "app-local", null, List.of(localUse), null, null, "pages", null, List.of());
     }
 
     private ApplicationCatalog.Builtin builtInBrowser(String panelId) {
@@ -423,8 +409,9 @@ class ApplicationCatalogReconciliationTest extends PostgresTestDatabase {
         var viewer = new QueryAccessService.GrantUser("viewer", "domain");
         when(identity.getCurrentUser()).thenReturn(owner);
         EntryAuthorizationFixture.allowEdit(authorization, owner, null);
-        var path = "/platform/applications/app-school/panel-uses";
-        http.perform(put(path).contentType(MediaType.APPLICATION_JSON).content("""
+        var id = "app-school";
+        var path = "/platform/applications/" + id + "/panel-uses";
+        PanelSourceRequests.publish(http, id, false, """
             {"entry":{"path":"/applications/app-school","renderer":"panels"},"initialOpenEntryIds":[],
              "declaration":{"names":{"en":"School"},"descriptions":{},"icon":"school",
                "groups":[{"key":"school","names":{"en":"School"},"sort":1}]},
@@ -434,7 +421,7 @@ class ApplicationCatalogReconciliationTest extends PostgresTestDatabase {
                {"id":"school","pageKey":"school","panelId":"panel-school","path":"/applications/app-school/main",
                 "names":{"en":"School"},"groupKey":"school","inputs":{"term":{"literal":null}}},
                {"id":"private","names":{"en":"Private"},"inMenu":false,"pageKey":"private","panelId":"panel-school","path":"/applications/app-school/private"}]}
-            """)).andExpect(status().isOk());
+            """).andExpect(status().isOk());
 
         http.perform(get(path).param("purpose", "management")).andExpect(status().isOk())
             .andExpect(jsonPath("$.data.panelUses.length()").value(2))
@@ -496,9 +483,9 @@ class ApplicationCatalogReconciliationTest extends PostgresTestDatabase {
                 .param("applicationId", "app-school").param("useId", "school")).andExpect(status().isBadRequest());
 
         when(identity.getCurrentUser()).thenReturn(owner);
-        http.perform(put(path).contentType(MediaType.APPLICATION_JSON).content("""
+        PanelSourceRequests.publish(http, id, false, """
             {"entry":{"path":"/applications/app-school","renderer":"panels"},"panelUses":[]}
-            """)).andExpect(status().isOk());
+            """).andExpect(status().isOk());
         http.perform(get(path).param("purpose", "management")).andExpect(status().isOk())
             .andExpect(jsonPath("$.data.framePanelId").doesNotHaveJsonPath())
             .andExpect(jsonPath("$.data.theme").doesNotHaveJsonPath())
@@ -512,7 +499,7 @@ class ApplicationCatalogReconciliationTest extends PostgresTestDatabase {
         var author = new QueryAccessService.GrantUser("author", "domain");
         when(identity.getCurrentUser()).thenReturn(author);
         EntryAuthorizationFixture.allowEdit(authorization, author, null);
-        var path = "/platform/applications/app-root-inputs/panel-uses";
+        var id = "app-root-inputs";
         var registration = """
             {"entry":{"path":"/applications/app-root-inputs","renderer":"panels"},"initialOpenEntryIds":[],
              "declaration":{"names":{"en":"Root inputs"},"descriptions":{},"icon":"pages","groups":[]},
@@ -520,11 +507,11 @@ class ApplicationCatalogReconciliationTest extends PostgresTestDatabase {
                {"id":"main","names":{"en":"Main"},"pageKey":"root-inputs","panelId":"panel-shared","path":"/applications/app-root-inputs",
                 "inputs":{"value":{"literal":null}}}]}
             """;
-        http.perform(put(path).contentType(MediaType.APPLICATION_JSON).content(registration)).andExpect(status().isOk());
+        PanelSourceRequests.publish(http, id, false, registration).andExpect(status().isOk());
         var events = new io.ontomato.dataengine.service.PlatformEvents(jdbc);
         var first = events.read(0, 10);
         var updated = registration.replace("\"literal\":null", "\"literal\":1.25");
-        http.perform(put(path).contentType(MediaType.APPLICATION_JSON).content(updated)).andExpect(status().isOk());
+        PanelSourceRequests.publish(http, id, false, updated).andExpect(status().isOk());
 
         var next = events.read(Long.parseLong(first.nextCursor()), 10);
         assertEquals(1, next.events().size());
@@ -537,12 +524,12 @@ class ApplicationCatalogReconciliationTest extends PostgresTestDatabase {
         assertEquals(new java.math.BigDecimal("1.25"), changed.after().boundPanelRoot().inputs().get("value").get("literal"));
         assertTrue(changed.after().boundPanelRoot().alsoUnbound());
 
-        http.perform(put(path).contentType(MediaType.APPLICATION_JSON).content(updated)).andExpect(status().isOk());
+        PanelSourceRequests.publish(http, id, false, updated).andExpect(status().isOk());
         assertTrue(events.read(Long.parseLong(next.nextCursor()), 10).events().isEmpty());
     }
 
     private static final String CATALOGUE = "/platform/applications/catalogue";
-    private static final String CATALOGUE_APP = "/platform/applications/app-catalogue/panel-uses";
+    private static final String CATALOGUE_APP = "app-catalogue";
     private static final String CATALOGUE_REGISTRATION = """
         {"entry":{"path":"/applications/app-catalogue","renderer":"panels"},"initialOpenEntryIds":[],
          "declaration":{"names":{"en":"Catalogue demo","zh-CN":"目录示例"},"descriptions":{"en":"Find me"},"icon":"pages",
@@ -612,7 +599,7 @@ class ApplicationCatalogReconciliationTest extends PostgresTestDatabase {
         catalog.builtins("data-engine", List.of(builtin("browser", "native")));
         publishFixture("app-hosted", builtin("hosted", "native").declaration(), owner);
         publishFixture("app-private-foreign", builtin("foreign", "native").declaration(), foreign);
-        http.perform(put(CATALOGUE_APP).contentType(MediaType.APPLICATION_JSON).content(CATALOGUE_REGISTRATION))
+        PanelSourceRequests.publish(http, CATALOGUE_APP, false, CATALOGUE_REGISTRATION)
             .andExpect(status().isOk());
 
         deniedEntries.add("owner:browser/main");
@@ -648,7 +635,7 @@ class ApplicationCatalogReconciliationTest extends PostgresTestDatabase {
             {"section":"entries","target":{"kind":"object","objectType":"platform:Application","primaryKey":"app-catalogue"},"changedField":null}
             """)).andExpect(status().isOk())
             .andExpect(jsonPath("$.data.values.panelUses.length()").value(2))
-            .andExpect(jsonPath("$.data.save.path").value(CATALOGUE_APP));
+            .andExpect(jsonPath("$.data.save.path").value("/platform/applications/" + CATALOGUE_APP + "/panel-uses"));
 
         var before = catalog.require("app-catalogue").getJSONArray("panelUses");
         http.perform(put("/platform/applications/app-catalogue/identity").contentType(MediaType.APPLICATION_JSON).content("""
@@ -741,10 +728,10 @@ class ApplicationCatalogReconciliationTest extends PostgresTestDatabase {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.data.errors[0].field").value("/initialOpenEntryIds"));
         values.put("initialOpenEntryIds", List.of());
-        http.perform(put(saved).contentType(MediaType.APPLICATION_JSON).content(values.toJSONString()))
+        PanelSourceRequests.publish(http, id, true, values.toJSONString())
             .andExpect(status().isOk());
         var before = records();
-        http.perform(put(saved).contentType(MediaType.APPLICATION_JSON).content(values.toJSONString()))
+        PanelSourceRequests.publish(http, id, true, values.toJSONString())
             .andExpect(status().isConflict());
         assertEquals(before, records());
 
@@ -779,7 +766,7 @@ class ApplicationCatalogReconciliationTest extends PostgresTestDatabase {
                 .content(JSONObject.of("section", "create", "target", JSONObject.of("kind", "draft", "id", zhId), "values", zhValues).toJSONString()))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.data.errors").isEmpty());
-        http.perform(put(zhSave).contentType(MediaType.APPLICATION_JSON).content(zhValues.toJSONString()))
+        PanelSourceRequests.publish(http, zhId, true, zhValues.toJSONString())
             .andExpect(status().isOk());
         http.perform(get(CATALOGUE).param("sort", "name").locale(Locale.ENGLISH))
             .andExpect(status().isOk())
@@ -825,196 +812,52 @@ class ApplicationCatalogReconciliationTest extends PostgresTestDatabase {
         var owner = new QueryAccessService.GrantUser("owner", "domain");
         when(identity.getCurrentUser()).thenReturn(owner);
         EntryAuthorizationFixture.allowEdit(authorization, owner, null);
-        var path = "/platform/applications/app-icon-proof/panel-uses";
+        var id = "app-icon-proof";
         var registration = JSON.parseObject("""
             {"entry":{"path":"/applications/app-icon-proof","renderer":"panels"},"initialOpenEntryIds":[],
              "declaration":{"names":{"en":"Original"},"descriptions":{},"icon":"pages","groups":[]},
              "panelUses":[]}
             """);
-        http.perform(put(path).contentType(MediaType.APPLICATION_JSON).content(registration.toJSONString()))
+        PanelSourceRequests.publish(http, id, false, registration.toJSONString())
             .andExpect(status().isOk());
-        verify(panels).requireUsableRegistration(eq("domain"), eq("app-icon-proof"), isNull(), eq(List.of()), isNull(), isNull(), eq("pages"), any(Locale.class), eq(List.of()));
         jdbc.update("UPDATE sys_application SET icon=? WHERE id=?", "ontology", "app-icon-proof");
         var declaration = registration.getJSONObject("declaration");
         declaration.put("icon", "ontology");
         declaration.put("names", JSONObject.of("en", "Renamed"));
-        clearInvocations(panels);
-        http.perform(put(path).contentType(MediaType.APPLICATION_JSON).content(registration.toJSONString()))
+        PanelSourceRequests.publish(http, id, false, registration.toJSONString())
             .andExpect(status().isOk());
-        verify(panels).requireUsableRegistration(eq("domain"), eq("app-icon-proof"), isNull(), eq(List.of()), isNull(), isNull(), isNull(), any(Locale.class), eq(List.of()));
 
         var identityPath = "/platform/applications/app-icon-proof/identity";
         var update = JSONObject.of("names", JSONObject.of("en", "Renamed again"), "descriptions", new JSONObject(), "icon", "ontology");
-        clearInvocations(panels);
         http.perform(put(identityPath).contentType(MediaType.APPLICATION_JSON).content(update.toJSONString()))
             .andExpect(status().isOk()).andExpect(jsonPath("$.data.icon").value("ontology"));
-        verifyNoInteractions(panels);
 
-        doThrow(ApplicationCatalog.bad("Icon is reserved")).when(panels)
-            .requireCurrent("domain", null, List.of(), null, null, "settings", null);
-        update.put("icon", "settings");
+        update.put("icon", "unregistered-icon");
         http.perform(put(identityPath).contentType(MediaType.APPLICATION_JSON).content(update.toJSONString()))
-            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").value("Icon is reserved"));
+            .andExpect(status().isBadRequest());
         assertEquals("ontology", catalog.require("app-icon-proof").getString("icon"));
     }
 
-    @Test void registrationReportsARefusedDefaultAgentOnItsSubmittedEntryRow() throws Exception {
-        var acceptLanguage = new AtomicReference<String>();
-        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        var reason = "Entry 'history' default agent preset 'knowledge-governance' does not select the skill for panel 'panel-overview'.";
-        var payload = JSONObject.of(
-            "error", JSONObject.of("code", "PAGE_DEFAULT_AGENT_UNAVAILABLE", "message", reason),
-            "details", JSONObject.of("useId", "history"));
-        server.createContext("/internal/product-panels/validate-references", exchange -> {
-            try {
-                acceptLanguage.set(exchange.getRequestHeaders().getFirst(HttpHeaders.ACCEPT_LANGUAGE));
-                var body = payload.toJSONString().getBytes(StandardCharsets.UTF_8);
-                exchange.getResponseHeaders().set("Content-Type", "application/json");
-                exchange.sendResponseHeaders(409, body.length);
-                exchange.getResponseBody().write(body);
-            } finally {
-                exchange.close();
-            }
-        });
-        server.start();
-        try {
-            var panelClient = new PanelResources("http://127.0.0.1:" + server.getAddress().getPort(), "test-service", identity);
-            var remoteCatalog = new ApplicationCatalog(jdbc, new TransactionTemplate(new DataSourceTransactionManager(dataSource)),
-                access, "{}", panelClient, grants, authorization);
-            var mvc = MockMvcBuilders.standaloneSetup(new ApplicationController(remoteCatalog, identity,
-                    new WorkbenchServiceAuthentication("test-service")))
-                .setControllerAdvice(new ApplicationErrors())
-                .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
-            when(identity.getCurrentUser()).thenReturn(new QueryAccessService.GrantUser("owner", "domain"));
-
-            mvc.perform(put("/platform/applications/app-default-agent-proof/panel-uses")
-                    .param("create", "true").locale(Locale.SIMPLIFIED_CHINESE)
-                    .contentType(MediaType.APPLICATION_JSON).content("""
-                    {"entry":{"path":"/applications/app-default-agent-proof","renderer":"panels"},"initialOpenEntryIds":[],
-                     "declaration":{"names":{"en":"Default agent proof"},"descriptions":{},"icon":"pages","groups":[]},
-                     "panelUses":[
-                       {"id":"overview","names":{"en":"Overview"},"pageKey":"overview-proof","panelId":"panel-overview",
-                        "path":"/applications/app-default-agent-proof/overview"},
-                       {"id":"history","names":{"en":"History"},"pageKey":"history-proof","panelId":"panel-overview",
-                        "path":"/applications/app-default-agent-proof/history",
-                        "defaultAgent":{"kind":"preset","agentKind":"knowledge-governance"}}]}
-                    """)).andExpect(status().isConflict())
-                .andExpect(jsonPath("$.success").value(false))
-                .andExpect(jsonPath("$.code").value("PAGE_DEFAULT_AGENT_UNAVAILABLE"))
-                .andExpect(jsonPath("$.message").value(reason))
-                .andExpect(jsonPath("$.errors[0].field").value("/values/panelUses/1/defaultAgent"))
-                .andExpect(jsonPath("$.errors[0].code").value("target_unavailable"))
-                .andExpect(jsonPath("$.errors[0].message").value(reason));
-            assertEquals("zh-CN", acceptLanguage.get());
-            assertTrue(records().isEmpty());
-        } finally {
-            server.stop(0);
-        }
-    }
-
-    @Test void registrationForwardsRawThemeAndLeavesRefusedSettingsUnwritten() throws Exception {
-        var captured = new AtomicReference<JSONObject>();
-        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        var refusal = """
-            {"error":{"code":"INVALID_PANEL_ENTRY_INPUT","message":"Entry 'overview' input 'term' references frame state 'term' without a frame panel"}}
-            """.strip();
-        server.createContext("/internal/product-panels/validate-references", exchange -> {
-            try {
-                captured.set(JSON.parseObject(exchange.getRequestBody().readAllBytes()));
-                var body = refusal.getBytes(StandardCharsets.UTF_8);
-                exchange.getResponseHeaders().set("Content-Type", "application/json");
-                exchange.sendResponseHeaders(400, body.length);
-                exchange.getResponseBody().write(body);
-            } finally {
-                exchange.close();
-            }
-        });
-        server.start();
-        try {
-            var panelClient = new PanelResources("http://127.0.0.1:" + server.getAddress().getPort(), "test-service", identity);
-            var remoteCatalog = new ApplicationCatalog(jdbc, new TransactionTemplate(new DataSourceTransactionManager(dataSource)),
-                access, "{}", panelClient, grants, authorization);
-            var mvc = MockMvcBuilders.standaloneSetup(new ApplicationController(remoteCatalog, identity,
-                    new WorkbenchServiceAuthentication("test-service")))
-                .setControllerAdvice(new ApplicationErrors())
-                .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
-            when(identity.getCurrentUser()).thenReturn(new QueryAccessService.GrantUser("owner", "domain"));
-
-            var body = """
-                {"entry":{"path":"/applications/app-native-settings","renderer":"panels"},"initialOpenEntryIds":[],
-                 "declaration":{"names":{"en":"Settings"},"descriptions":{},"icon":"pages","groups":[]},
-                 "panelUses":[{"id":"overview","names":{"en":"Overview"},"pageKey":"frame-demo-overview","panelId":"panel-overview",
-                   "path":"/applications/app-native-settings/overview",
-                   "inputs":{"term":{"frameState":"term"}}}]}
-                """;
-            var raw = JSON.parseObject(body);
-            var theme = JSON.parseObject("""
-                {"light":{"--el-color-primary":3},"unexpected":{"--el-color-primary":"#123456"}}
-                """);
-            raw.put("theme", theme);
-            mvc.perform(put("/platform/applications/app-native-settings/panel-uses").contentType(MediaType.APPLICATION_JSON)
-                    .content(raw.toJSONString())).andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value(refusal));
-            assertEquals(theme, captured.get().getJSONObject("theme"));
-            assertEquals("pages", captured.get().getString("icon"));
-            assertEquals("term", captured.get().getJSONArray("uses").getJSONObject(0).getJSONObject("inputs")
-                .getJSONObject("term").getString("frameState"));
-            assertFalse(captured.get().containsKey("framePanelId"));
-
-            mvc.perform(put("/platform/applications/app-native-settings/panel-uses").contentType(MediaType.APPLICATION_JSON)
-                    .content(body)).andExpect(status().isBadRequest());
-            assertFalse(captured.get().containsKey("theme"));
-
-            mvc.perform(put("/platform/applications/app-native-settings/panel-uses").contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"theme\":null," + body.strip().substring(1))).andExpect(status().isBadRequest());
-            assertTrue(captured.get().containsKey("theme"));
-            assertNull(captured.get().get("theme"));
-            assertTrue(records().isEmpty());
-        } finally {
-            server.stop(0);
-        }
-    }
-
-    @Test void referencePreflightForwardsConfiguredDefaultsAndOmitsUnsetDefaults() throws Exception {
-        var requests = new AtomicReference<JSONObject>();
-        var serviceHeader = new AtomicReference<String>();
-        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.createContext("/internal/product-panels/validate-references", exchange -> {
-            try {
-                serviceHeader.set(exchange.getRequestHeaders().getFirst(WorkbenchServiceAuthentication.HEADER));
-                requests.set(JSON.parseObject(exchange.getRequestBody().readAllBytes()));
-                exchange.sendResponseHeaders(204, -1);
-            } finally {
-                exchange.close();
-            }
-        });
-        server.start();
-        try {
-            var remote = new PanelResources("http://127.0.0.1:" + server.getAddress().getPort(), "test-service", identity);
-
-            when(identity.getCurrentUser()).thenReturn(new QueryAccessService.GrantUser("registrant", "domain"));
-            RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(new MockHttpServletRequest()));
-            remote.requireUsableRegistration("domain", "app-example", null, List.of(
-                new ApplicationPanelUse("report", "report", "panel-report", "/example/report",
-                    new DefaultAgentTarget("preset", null, "knowledge-governance"), Map.of("en", "Report"),
-                    null, null, null, null, null, null, false),
-                new ApplicationPanelUse("plan", "plan", "panel-plan", "/example/plan",
-                    new DefaultAgentTarget("id", "planner", null), Map.of("en", "Plan"),
-                    null, null, null, null, null, null, false),
-                new ApplicationPanelUse("ordinary", "ordinary", "panel-ordinary", "/example/ordinary", null, Map.of("en", "Ordinary"),
-                    null, null, null, null, null, null, false)
-            ), null, null, null, null, List.of());
-
-            assertEquals("test-service", serviceHeader.get());
-            var uses = requests.get().getJSONArray("uses");
-            assertEquals(JSONObject.of("kind", "preset", "agentKind", "knowledge-governance"),
-                uses.getJSONObject(0).getJSONObject("defaultAgent"));
-            assertEquals(JSONObject.of("kind", "id", "id", "planner"), uses.getJSONObject(1).getJSONObject("defaultAgent"));
-            assertFalse(uses.getJSONObject(2).containsKey("defaultAgent"));
-        } finally {
-            RequestContextHolder.resetRequestAttributes();
-            server.stop(0);
-        }
+    @Test void preparesRawThemeAndDefaultAgentsWithoutWriting() throws Exception {
+        when(identity.getCurrentUser()).thenReturn(new QueryAccessService.GrantUser("owner", "domain"));
+        var registration = """
+            {"entry":{"path":"/applications/app-native-settings","renderer":"panels"},"initialOpenEntryIds":[],
+             "declaration":{"names":{"en":"Settings"},"descriptions":{},"icon":"pages","groups":[]},
+             "panelUses":[
+               {"id":"overview","names":{"en":"Overview"},"pageKey":"overview-proof","panelId":"panel-overview",
+                "path":"/applications/app-native-settings/overview","inputs":{"term":{"frameState":"term"}}},
+               {"id":"history","names":{"en":"History"},"pageKey":"history-proof","panelId":"panel-history",
+                "path":"/applications/app-native-settings/history",
+                "defaultAgent":{"kind":"preset","agentKind":"knowledge-governance"}}],
+             "theme":{"light":{"--el-color-primary":3}}}
+            """;
+        PanelSourceRequests.prepare(http, "app-native-settings", true, registration)
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.references.theme.light['--el-color-primary']").value(3))
+            .andExpect(jsonPath("$.data.references.uses[0].inputs.term.frameState").value("term"))
+            .andExpect(jsonPath("$.data.references.uses[0].defaultAgent").doesNotExist())
+            .andExpect(jsonPath("$.data.references.uses[1].defaultAgent.agentKind").value("knowledge-governance"));
+        assertTrue(records().isEmpty());
     }
 
     @Test void mergesEditionBuiltinEntriesAndAdmitsNativeEntriesWithoutPanelGrantsOrSkills() throws Exception {

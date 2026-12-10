@@ -4,6 +4,10 @@ import { panelOperationImpactSchema } from "@ontomato/contracts/panel-operations
 import type { PanelFormField } from "@ontomato/contracts/panel-projection";
 import { productProjectionSchema } from "@ontomato/contracts/product-panels";
 import { beforeEach, expect, it, vi } from "vitest";
+vi.mock("../../../config/environment", async importOriginal => {
+  const { environment } = await importOriginal<typeof import("../../../config/environment")>();
+  return { environment: { ...environment, agentRuntime: () => ({ ...environment.agentRuntime(), queryServiceToken: "fixture-service-token" }) } };
+});
 const applicationRecord = vi.hoisted(() => vi.fn());
 const javaReads = vi.hoisted(() => ({ answer: (() => ({})) as () => object, items: [] as unknown[] }));
 vi.mock("../java-panel-reads", async importOriginal => ({
@@ -138,7 +142,8 @@ it("reports the created identity when saving a draft platform:Application", asyn
     declaration: { names: { en: "Orders" }, descriptions: {}, icon: "app", groups: [] },
   };
   const host = { ...impactHost, request: async () => Response.json({
-    kind: "success", data: { id: primaryKey, createdId: primaryKey }, message: "Orders panel. Borrowed metric.",
+    kind: "completed",
+    receipt: { kind: "success", data: { id: primaryKey, createdId: primaryKey }, message: "Orders panel. Borrowed metric." },
   }) };
   const outcome = await save.execute(host, { kind: "draft", id: primaryKey }, { values }, "intent-1");
 

@@ -1,6 +1,6 @@
 import { panelFormDescriptionSchema } from "@ontomato/contracts/panel-projection";
 import { APPLICATION } from "@ontomato/contracts/platform-object-types";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 const request = vi.fn();
 const agents = vi.hoisted(() => ({ list: vi.fn() }));
@@ -37,6 +37,14 @@ async function readForm(payload: unknown) {
   const plan = await registration.plan(context);
   return panelFormDescriptionSchema.parse(await plan.present([{ status: "ready", payload }], context));
 }
+
+beforeAll(() => {
+  vi.stubEnv("ONTOMATO_QUERY_SERVICE_TOKEN", "test-service-token");
+});
+
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -76,9 +84,9 @@ it.each([
   ["an agent the current list no longer offers, which the owners judge", { kind: "id", id: "agent-disabled" }],
   ["no default agent", undefined],
 ])("hands %s to the owner without reading the list", async (_case, defaultAgent) => {
-  request.mockResolvedValueOnce(Response.json({ kind: "success", data: { id: "app-one" } }));
+  request.mockResolvedValueOnce(Response.json({ kind: "completed", receipt: { kind: "success", data: { id: "app-one" } } }));
   expect(await saveEntries(defaultAgent)).toMatchObject({ kind: "success" });
-  expect(request).toHaveBeenCalledWith(expect.stringContaining("/applications/panel-operation/save"),
+  expect(request).toHaveBeenCalledWith(expect.stringContaining("/internal/platform/applications/panel-operation/save/prepare"),
     expect.objectContaining({ body: expect.stringContaining(JSON.stringify(values(defaultAgent))) }));
   expect(agents.list).not.toHaveBeenCalled();
 });

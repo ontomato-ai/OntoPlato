@@ -13,6 +13,8 @@ export const agentDefinitionOperationLocales = {
     "panels.confirmation.deleteAgentImpact": "سيؤدي هذا إلى حذف تعريف الوكيل المحدد.",
     "panels.agentForm.editReadOnly": "يلزم إذن تعديل هذا الوكيل لتغيير إعداداته.",
     "panels.agentDefinition.deleted": "تم حذف الوكيل «{name}»",
+    "panels.agentDefinition.inUseByProjections": "لا يمكن حذف هذا الوكيل لأنه مستخدم في العروض التالية: {projections}.",
+    "panels.agentDefinition.inUse": "لا يمكن حذف هذا الوكيل لأنه لا يزال قيد الاستخدام.",
   },
   "de": {
     "panels.agentDefinition.save": "Agent speichern",
@@ -26,6 +28,8 @@ export const agentDefinitionOperationLocales = {
     "panels.confirmation.deleteAgentImpact": "Dadurch wird die ausgewählte Agentendefinition gelöscht.",
     "panels.agentForm.editReadOnly": "Zum Ändern der Einstellungen benötigen Sie die Bearbeitungsberechtigung für diesen Agenten.",
     "panels.agentDefinition.deleted": "Agent „{name}“ gelöscht",
+    "panels.agentDefinition.inUseByProjections": "Dieser Agent kann nicht gelöscht werden, da er noch von folgenden Projektionen verwendet wird: {projections}.",
+    "panels.agentDefinition.inUse": "Dieser Agent kann nicht gelöscht werden, da er noch verwendet wird.",
   },
   "en": {
     "panels.agentDefinition.save": "Save agent",
@@ -39,6 +43,8 @@ export const agentDefinitionOperationLocales = {
     "panels.agentDefinition.presetCannotDelete": "Built-in agents come with the product and cannot be deleted",
     "panels.agentDefinition.systemCannotDelete": "Built-in system agents cannot be deleted.",
     "panels.agentDefinition.deleted": "Agent “{name}” deleted",
+    "panels.agentDefinition.inUseByProjections": "This agent cannot be deleted because it is still referenced by projections: {projections}.",
+    "panels.agentDefinition.inUse": "This agent cannot be deleted because it is still in use.",
   },
   "fr": {
     "panels.agentDefinition.save": "Enregistrer l’agent",
@@ -52,6 +58,8 @@ export const agentDefinitionOperationLocales = {
     "panels.confirmation.deleteAgentImpact": "Cette action supprime la définition de l’agent sélectionné.",
     "panels.agentForm.editReadOnly": "Vous devez disposer de l’autorisation de modification de cet agent pour changer ses paramètres.",
     "panels.agentDefinition.deleted": "Agent « {name} » supprimé",
+    "panels.agentDefinition.inUseByProjections": "Cet agent ne peut pas être supprimé car il est encore référencé par les projections suivantes : {projections}.",
+    "panels.agentDefinition.inUse": "Cet agent ne peut pas être supprimé car il est encore utilisé.",
   },
   "it": {
     "panels.agentDefinition.save": "Salva agente",
@@ -65,6 +73,8 @@ export const agentDefinitionOperationLocales = {
     "panels.confirmation.deleteAgentImpact": "Questa azione elimina la definizione dell’agente selezionato.",
     "panels.agentForm.editReadOnly": "Per cambiare le impostazioni è necessario il permesso di modifica per questo agente.",
     "panels.agentDefinition.deleted": "Agente «{name}» eliminato",
+    "panels.agentDefinition.inUseByProjections": "Impossibile eliminare questo agente perché è ancora referenziato dalle seguenti proiezioni: {projections}.",
+    "panels.agentDefinition.inUse": "Impossibile eliminare questo agente perché è ancora in uso.",
   },
   "ja": {
     "panels.agentDefinition.save": "エージェントを保存",
@@ -78,6 +88,8 @@ export const agentDefinitionOperationLocales = {
     "panels.confirmation.deleteAgentImpact": "選択したエージェントの定義を削除します。",
     "panels.agentForm.editReadOnly": "このエージェントの設定を変更するには編集権限が必要です。",
     "panels.agentDefinition.deleted": "エージェント「{name}」を削除しました",
+    "panels.agentDefinition.inUseByProjections": "このエージェントは次のプロジェクションから参照されているため削除できません：{projections}。",
+    "panels.agentDefinition.inUse": "このエージェントは使用中のため削除できません。",
   },
   "zh-CN": {
     "panels.agentDefinition.save": "保存智能体",
@@ -91,6 +103,8 @@ export const agentDefinitionOperationLocales = {
     "panels.confirmation.deleteAgentImpact": "此操作将删除所选智能体的定义。",
     "panels.agentForm.editReadOnly": "需要此智能体的编辑权限才能修改设置。",
     "panels.agentDefinition.deleted": "智能体「{name}」已删除",
+    "panels.agentDefinition.inUseByProjections": "该智能体仍被以下投影引用，无法删除：{projections}。",
+    "panels.agentDefinition.inUse": "该智能体仍被引用，无法删除。",
   },
   "zh-TW": {
     "panels.agentDefinition.save": "儲存智慧體",
@@ -104,6 +118,8 @@ export const agentDefinitionOperationLocales = {
     "panels.confirmation.deleteAgentImpact": "這項操作會刪除所選智慧體的定義。",
     "panels.agentForm.editReadOnly": "需要此智慧體的編輯權限才能修改設定。",
     "panels.agentDefinition.deleted": "智慧體「{name}」已刪除",
+    "panels.agentDefinition.inUseByProjections": "此智慧體仍被以下投影參照，無法刪除：{projections}。",
+    "panels.agentDefinition.inUse": "此智慧體仍被參照，無法刪除。",
   },
 };
 

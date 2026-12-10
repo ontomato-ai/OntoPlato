@@ -17,16 +17,35 @@ class DomainConfigProductTargetsTest {
         var registrations = mock(AuthorizationPolicyGovernanceController.class);
         var products = mock(GovernedProductStorageService.class);
         var imports = new DomainConfigImportService(null, null, null, null, null, null, null, null,
-                registrations, null, null, null, null, null, null, null, null, products, "http://example.com");
+                registrations, null, null, null, null, null, null, null, null, products);
         var row = new DomainConfigPackage.Row(DomainDataTable.OBJECT_POLICY_GRANT, 1, Map.of(), Map.of());
         var grants = Map.of(new RegistrationTarget(Kind.PANEL, "builtin-product-example"), row,
                 new RegistrationTarget(Kind.COMPONENT, "domain-component"), row,
-                new RegistrationTarget(Kind.PROJECTION, "domain-projection"), row);
+                new RegistrationTarget(Kind.PROJECTION, "domain-projection"), row,
+                new RegistrationTarget(Kind.AGENT, "domain-agent"), row,
+                new RegistrationTarget(Kind.SKILL, "domain-skill"), row);
         when(products.registered("target", ProductStorageTypes.Kind.PANEL, "builtin-product-example")).thenReturn(true);
         when(products.registered("target", ProductStorageTypes.Kind.COMPONENT, "domain-component")).thenReturn(true);
         when(products.registered("target", ProductStorageTypes.Kind.PROJECTION, "domain-projection")).thenReturn(true);
-        assertDoesNotThrow(() -> imports.requireExternalTargets("target", grants, null));
-        assertThrows(IllegalArgumentException.class, () -> imports.requireExternalTargets("other", grants, null));
+        when(products.registered("target", ProductStorageTypes.Kind.AGENT, "domain-agent")).thenReturn(true);
+        when(products.registered("target", ProductStorageTypes.Kind.SKILL, "domain-skill")).thenReturn(true);
+        assertDoesNotThrow(() -> imports.requireExternalTargets("target", grants));
+        assertThrows(IllegalArgumentException.class, () -> imports.requireExternalTargets("other", grants));
         verifyNoInteractions(registrations);
+    }
+
+    @Test
+    void retrieverRegistrationStillBelongsToTheOntologyAgentOwner() {
+        var registrations = mock(AuthorizationPolicyGovernanceController.class);
+        var products = mock(GovernedProductStorageService.class);
+        var imports = new DomainConfigImportService(null, null, null, null, null, null, null, null,
+                registrations, null, null, null, null, null, null, null, null, products);
+        var target = new RegistrationTarget(Kind.AGENT,
+                io.ontomato.dataengine.service.agent.OntologyAgentStore.RETRIEVER);
+        when(registrations.registeredTargets(new AuthorizationPolicyGovernanceController.RegistrationRequest(java.util.List.of(target))))
+                .thenReturn(io.ontomato.dataengine.core.bean.R.ok(java.util.Set.of(target)));
+        var row = new DomainConfigPackage.Row(DomainDataTable.OBJECT_POLICY_GRANT, 1, Map.of(), Map.of());
+        assertDoesNotThrow(() -> imports.requireExternalTargets("target", Map.of(target, row)));
+        verifyNoInteractions(products);
     }
 }

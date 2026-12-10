@@ -1,11 +1,13 @@
 import { z } from "zod";
 import { agentHostCreateSessionResponseSchema, agentHostCreateSessionSchema, agentHostErrorSchema } from "@ontomato/contracts/agent-host";
+import { runtimeJsonObjectSchema } from "@ontomato/contracts/agent-runtime-values";
 import { assistantAgentDefinitionSchema } from "@ontomato/contracts/assistant-chat";
 import { formFieldErrorSchema } from "@ontomato/contracts/form-fields";
 import { AGENT_DEFINITION, DELETE_AGENT } from "@ontomato/contracts/panel-client-requests";
 import { panelFormSaveInputSchema } from "@ontomato/contracts/panel-projection";
-import { AGENT_SESSION, CREATE_AGENT_SESSION } from "@ontomato/contracts/platform-object-identifiers";
+import { AGENT_SESSION, CREATE_AGENT_SESSION, PRODUCT_PROJECTION } from "@ontomato/contracts/platform-object-identifiers";
 import { RETRIEVAL_AGENT_ID } from "@ontomato/contracts/product-governance";
+import { readStoredProductUsedBy } from "../../infrastructure/product-storage-client";
 import { cachedZodToRuntimeJsonSchema } from "../../utils/zod-json-schema";
 import { agentDefinitionOperationText } from "./definition-operation-locales";
 import { HttpError } from "../../utils/errors";
@@ -47,11 +49,12 @@ function parseSystemModelSelection(values: unknown, locale: string | undefined) 
 }
 
 async function unsuccessfulWrite(response: Response): Promise<Exclude<PanelOwnerReceipt, { kind: "success" }>> {
-  const { error, errors } = agentHostErrorSchema.extend({
+  const { error, errors, details } = agentHostErrorSchema.extend({
     errors: z.array(formFieldErrorSchema).optional(),
+    details: runtimeJsonObjectSchema.optional(),
   }).parse(await response.json());
-  if (response.status >= 500) return { kind: "failure", ...error };
-  return { kind: "refusal", ...error, ...(errors && { errors }) };
+  if (response.status >= 500) return { kind: "failure", ...error, ...(details && { details }) };
+  return { kind: "refusal", ...error, ...(details && { details }), ...(errors && { errors }) };
 }
 
 async function definitionLabel(host: PanelOperationHost, target: PanelRecordTarget) {
@@ -73,9 +76,34 @@ async function definitionLabel(host: PanelOperationHost, target: PanelRecordTarg
 const inspectDelete: PanelImpactInspector["inspect"] = async (host, [call]) => {
   const target = call.target as PanelRecordTarget;
   const { objectType, primaryKey } = target;
+  const label = await definitionLabel(host, target);
+  const usedBy = await readStoredProductUsedBy({
+    domainId: host.initiator.owner.domainId,
+    targetKind: "AGENT",
+    targetId: primaryKey,
+    allDomains: false,
+  });
+  if (usedBy.projections.length > 0) {
+    const locale = host.locale ?? host.initiator.credentials.locale ?? "en";
+    const projections = usedBy.projections.map(projection => ({
+      id: projection.id,
+      name: projection.name || projection.id,
+    }));
+    const projectionNames = new Intl.ListFormat(locale, { type: "conjunction" }).format(projections.map(p => p.name));
+    return {
+      summary: agentDefinitionOperationText(locale, "panels.agentDefinition.inUseByProjections", {
+        projections: projectionNames,
+      }),
+      objects: projections.map(projection => ({
+        target: { objectType: PRODUCT_PROJECTION, primaryKey: projection.id },
+        label: projection.name,
+      })),
+      total: projections.length,
+    };
+  }
   return {
     summary: agentDefinitionOperationText(host.locale, "panels.confirmation.deleteAgentImpact"),
-    objects: [{ target: { objectType, primaryKey }, label: await definitionLabel(host, target) }],
+    objects: [{ target: { objectType, primaryKey }, label }],
     total: 1,
   };
 };

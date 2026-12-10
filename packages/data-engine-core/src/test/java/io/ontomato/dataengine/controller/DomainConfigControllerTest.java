@@ -16,7 +16,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import cn.dev33.satoken.stp.StpUtil;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import io.ontomato.dataengine.config.SSOProps;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.dao.sys.SysDomainMembership;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
@@ -56,9 +55,9 @@ class DomainConfigControllerTest {
             null, identity, null, policyOwner, null, null, null, null, null, null);
     private final DomainConfigImportService imports = new DomainConfigImportService(
             jdbc, transactions, json, null, null, null, vectors, null, policies, policyOwner,
-            null, null, null, null, null, null, null, null, "http://127.0.0.1:3000");
+            null, null, null, null, null, null, null, null);
     private final MockMvc mvc = MockMvcBuilders
-            .standaloneSetup(new DomainConfigController(identity, memberships, imports, new SSOProps()))
+            .standaloneSetup(new DomainConfigController(identity, memberships, imports))
             .setMessageConverters(new MappingJackson2HttpMessageConverter(json)).build();
 
     @Test

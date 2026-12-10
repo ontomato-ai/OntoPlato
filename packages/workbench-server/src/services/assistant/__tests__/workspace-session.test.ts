@@ -1,5 +1,4 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import { en } from "../../../i18n/locales/en";
 import { HttpError } from "../../../utils/errors";
 import { RuntimeClient } from "../../../infrastructure/agent-runtime/client";
 import { assistantService } from "../service";
@@ -90,31 +89,47 @@ it("allocates no workspace when agent use is denied", async () => {
   expect(persisted).toBeUndefined();
 });
 
-it("binds session filters inside the owner's query before applying the page limit", async () => {
+it("binds session filters inside the owner's query before applying the page limit without joining assistant_agents", async () => {
   mocks.query.mockResolvedValue({ rows: [] });
+  const matchingAgentId = agentId;
+  const excludedAgentId = "66666666-6666-4666-8666-666666666666";
+  const matchingNameAgentId = "77777777-7777-4777-8777-777777777777";
+  vi.spyOn(assistantStore, "channelAgents").mockResolvedValue([
+    { id: matchingAgentId, kind: "regular", application_id: "agents", name: "Planner" } as AgentRow,
+    { id: excludedAgentId, kind: "knowledge-governance", application_id: "agents", name: "Gov" } as AgentRow,
+    { id: matchingNameAgentId, kind: "custom", application_id: "agents", name: "%Plan Helper" } as AgentRow,
+  ]);
+  vi.spyOn(assistantStore, "findAgentsByIds").mockResolvedValue(new Map());
+
   const after = { updatedAt: "2026-11-25T00:00:00.000123Z", id: sessionId };
   await assistantStore.listSessions(owner, {
     agentIds: [agentId], agentKinds: ["regular", "custom"], applicationId: "agents", excludeAgentKinds: ["knowledge-governance"],
     origins: ["user", "scheduled", "delegated"], workspaceId: null, after, search: "%Plan", limit: 3,
   });
   const [sql, params] = mocks.query.mock.lastCall!;
-  expect(sql).toContain("LEFT JOIN assistant_agents a ON a.id = s.agent_id AND a.domain_id = s.domain_id");
+  expect(sql).not.toContain("assistant_agents");
   expect(sql).toContain("s.domain_id=$1 AND s.owner_id=$2 AND s.origin=ANY($3::text[])");
-  expect(sql).toContain("s.agent_id=ANY($5::uuid[]) AND a.kind=ANY($6::text[]) AND a.application_id=$7 AND a.kind <> ALL($8::text[])");
-  expect(sql).toContain("s.workspace_id IS NULL AND (s.updated_at,s.id)<($9::timestamptz,$10::uuid)");
+  expect(sql).toContain("(s.title ILIKE $4 ESCAPE '\\' OR s.agent_id=ANY($5::uuid[]))");
+  expect(sql).toContain("s.agent_id=ANY($6::uuid[]) AND s.agent_id=ANY($7::uuid[])");
+  expect(sql).toContain("s.workspace_id IS NULL AND (s.updated_at,s.id)<($8::timestamptz,$9::uuid)");
   expect(sql).toContain("ORDER BY s.updated_at DESC, s.id DESC");
-  expect(sql.indexOf("a.application_id=$7")).toBeLessThan(sql.indexOf("LIMIT $11"));
-  expect(sql.indexOf("a.kind <> ALL($8::text[])")).toBeLessThan(sql.indexOf("LIMIT $11"));
-  expect(sql).not.toContain("a.enabled");
-  expect(sql).not.toContain("'agents'");
-  expect(sql).not.toContain("'knowledge-governance'");
+  expect(sql.indexOf("s.agent_id=ANY($7::uuid[])")).toBeLessThan(sql.indexOf("LIMIT $10"));
   expect(params).toEqual([
-    owner.domainId, owner.userId, ["user", "scheduled", "delegated"], "%\\%Plan%", [agentId], ["regular", "custom"],
-    "agents", ["knowledge-governance"], after.updatedAt, after.id, 3,
+    owner.domainId,
+    owner.userId,
+    ["user", "scheduled", "delegated"],
+    "%\\%Plan%",
+    [matchingNameAgentId],
+    [agentId],
+    [matchingAgentId, matchingNameAgentId],
+    after.updatedAt,
+    after.id,
+    3,
   ]);
 
   await assistantStore.listSessions(owner, { agentId, workspaceId, limit: 3 });
   const [unfilteredSql, unfilteredParams] = mocks.query.mock.lastCall!;
+  expect(unfilteredSql).not.toContain("assistant_agents");
   expect(unfilteredSql).not.toContain("s.origin");
   expect(unfilteredSql).not.toContain("s.latest_run_id IS NOT NULL");
   expect(unfilteredSql).toContain("s.agent_id=$3 AND s.workspace_id=$4");
@@ -132,6 +147,9 @@ it("shares the owner page selection while keeping the workspace cursor and raw r
     cursorUpdatedAt: "2026-11-25T00:00:00.000123Z",
   };
   mocks.query.mockResolvedValueOnce({ rows: [row, { ...row, id: nextId }] }).mockResolvedValueOnce({ rows: [] });
+  vi.spyOn(assistantStore, "findAgentsByIds").mockResolvedValue(new Map([
+    [agentId, { id: agentId, application_id: "app-demo", name: "App Builder", kind: "app-builder" } as AgentRow],
+  ]));
   const select = vi.spyOn(assistantStore, "listSessions");
   const latestRun = { id: runId, status: "stopped", stopReason: "stop", delegatedRunning: true } as const;
   const statuses = vi.spyOn(RuntimeClient.prototype, "sessionStatuses").mockResolvedValue([{

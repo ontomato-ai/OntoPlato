@@ -213,6 +213,59 @@ class GovernedProductStorageServiceTest {
         assertFalse(storage.registered("another", Kind.COMPONENT, "custom"));
     }
 
+    @Test
+    void createsPlatformAgentsWithoutAnOwnerAndPreservesTheOwnerOnAuthorizedUpdates() {
+        var key = key(Kind.AGENT, "preset");
+        var input = new UpsertInput(DOMAIN, Kind.AGENT, key.id(), null, "Preset", "ACTIVE", 0, JSON.createObjectNode(),
+                List.of(), null, false);
+        var preset = new StoredRecord(DOMAIN, Kind.AGENT, key.id(), null, "Preset", "ACTIVE",
+                1, "101", TIME, TIME, JSON.createObjectNode(), List.of());
+        when(store.find(key, true, true)).thenReturn(preset);
+
+        assertEquals(new UpsertResult(preset, true), storage.upsert(input, null));
+        verify(store).insert(key, null, "Preset", "ACTIVE", 1, "{}", null, null, false);
+
+        when(store.find(key, false, false)).thenReturn(preset);
+        var access = new ObjectAccess(new AuthorizationTypes.ObjectTarget(DOMAIN, AuthorizationTypes.Kind.AGENT, key.id()),
+                AuthorizationTypes.Verb.EDIT, new AuthorizationTypes.OwnerFacts(null, AuthorizationTypes.DefinitionState.PUBLISHED));
+        when(authorization.decide(subject, access)).thenReturn(new Decision(true, null, null));
+        storage.upsert(write(Kind.AGENT, key.id(), 1, null, true), subject);
+        verify(store).update(key, null, "Definition", "ACTIVE", "{}");
+    }
+
+    @Test
+    void userAuthorizedAgentCreationRequiresAnActingOwner() {
+        when(authorization.decide(eq(subject), any(Create.class))).thenReturn(new Decision(true, null, null));
+        var input = new UpsertInput(DOMAIN, Kind.AGENT, "agent", null, "Agent", "ACTIVE", 0, JSON.createObjectNode(),
+                List.of(), null, true);
+        assertEquals(403, assertThrows(ResponseStatusException.class, () -> storage.upsert(input, subject))
+                .getStatusCode().value());
+        verify(store, never()).insert(any(), any(), any(), any(), anyInt(), any(), any(), any(), anyBoolean());
+    }
+
+    @Test
+    void projectionAndAgentReferencesBlockAgentAndSkillDeletion() {
+        var agent = row(Kind.AGENT, "agent", 1);
+        var skill = row(Kind.SKILL, "skill", 1);
+        var projection = row(Kind.PROJECTION, "projection", 1);
+        when(store.find(agent.key(), false, false)).thenReturn(agent);
+        when(store.find(skill.key(), false, false)).thenReturn(skill);
+        when(store.referring(new UsedByInput(DOMAIN, TargetKind.AGENT, agent.id(), false))).thenReturn(List.of(projection));
+        var skillUses = new UsedByInput(DOMAIN, TargetKind.SKILL, skill.id(), false);
+        when(store.referring(skillUses)).thenReturn(List.of(agent));
+
+        var agentConflict = assertThrows(GovernedProductStorageService.Conflict.class,
+                () -> storage.delete(new DeleteInput(DOMAIN, Kind.AGENT, agent.id(), 1, false, null, false), null));
+        assertEquals("OBJECT_IN_USE", agentConflict.code);
+        assertEquals(List.of(new ProductUse(DOMAIN, projection.id(), projection.name(), false)), agentConflict.usedBy.projections());
+        var skillConflict = assertThrows(GovernedProductStorageService.Conflict.class,
+                () -> storage.delete(new DeleteInput(DOMAIN, Kind.SKILL, skill.id(), 1, false, null, false), null));
+        assertEquals("OBJECT_IN_USE", skillConflict.code);
+        assertEquals(List.of(new AgentUse(DOMAIN, agent.id(), agent.name())), skillConflict.usedBy.agents());
+        assertEquals(skillConflict.usedBy, storage.usedBy(skillUses));
+        verify(store, never()).delete(any());
+    }
+
     private static Key key(Kind kind, String id) {
         return new Key(DOMAIN, kind, id);
     }

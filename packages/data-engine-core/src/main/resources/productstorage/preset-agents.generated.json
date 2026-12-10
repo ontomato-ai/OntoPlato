@@ -1,0 +1,289 @@
+{
+  "schemaVersion": 1,
+  "presets": [
+    {
+      "kind": "regular",
+      "name": "Assistant",
+      "sortOrder": 0,
+      "applicationId": "agents",
+      "definition": {
+        "kind": "regular",
+        "name": "Assistant",
+        "description": "Ask questions about your data",
+        "icon": null,
+        "enabled": true,
+        "systemPrompt": null,
+        "engine": "pi",
+        "modelSelection": {
+          "modelId": null
+        },
+        "skills": [
+          {
+            "namespace": {
+              "kind": "provider",
+              "provider": "platform"
+            },
+            "name": "ontoplato-analyst",
+            "preload": true
+          },
+          {
+            "namespace": {
+              "kind": "provider",
+              "provider": "platform"
+            },
+            "name": "ontoplato-query"
+          },
+          {
+            "namespace": {
+              "kind": "provider",
+              "provider": "platform"
+            },
+            "name": "ontoplato-knowledge-submit"
+          },
+          {
+            "namespace": {
+              "kind": "provider",
+              "provider": "platform"
+            },
+            "name": "ontoplato-report"
+          },
+          {
+            "namespace": {
+              "kind": "provider",
+              "provider": "platform"
+            },
+            "name": "ontoplato-chart"
+          },
+          {
+            "namespace": {
+              "kind": "provider",
+              "provider": "platform"
+            },
+            "name": "ontoplato-page-operator"
+          },
+          {
+            "namespace": {
+              "kind": "provider",
+              "provider": "platform"
+            },
+            "name": "ontoplato-workflow-operator"
+          }
+        ],
+        "classNames": [],
+        "enabledMcpServiceIds": [],
+        "delegationTargets": [
+          {
+            "providerId": "ontology",
+            "agentId": "dd3b91b9-9214-4aa6-9937-fb07fd37b232"
+          }
+        ],
+        "sortOrder": 0,
+        "applicationId": "agents",
+        "executionUserId": null,
+        "modelReferenceMigrated": true
+      },
+      "references": []
+    },
+    {
+      "kind": "analysis",
+      "name": "Analyst",
+      "sortOrder": 1,
+      "applicationId": "agents",
+      "definition": {
+        "kind": "analysis",
+        "name": "Analyst",
+        "description": "Investigate questions and produce reports",
+        "icon": null,
+        "enabled": true,
+        "systemPrompt": null,
+        "engine": "pi",
+        "modelSelection": {
+          "modelId": null
+        },
+        "skills": [
+          {
+            "namespace": {
+              "kind": "provider",
+              "provider": "platform"
+            },
+            "name": "ontoplato-analyst",
+            "preload": true
+          },
+          {
+            "namespace": {
+              "kind": "provider",
+              "provider": "platform"
+            },
+            "name": "ontoplato-query"
+          },
+          {
+            "namespace": {
+              "kind": "provider",
+              "provider": "platform"
+            },
+            "name": "ontoplato-knowledge-submit"
+          },
+          {
+            "namespace": {
+              "kind": "provider",
+              "provider": "platform"
+            },
+            "name": "ontoplato-report"
+          },
+          {
+            "namespace": {
+              "kind": "provider",
+              "provider": "platform"
+            },
+            "name": "ontoplato-chart"
+          }
+        ],
+        "classNames": [],
+        "enabledMcpServiceIds": [],
+        "delegationTargets": [
+          {
+            "providerId": "ontology",
+            "agentId": "dd3b91b9-9214-4aa6-9937-fb07fd37b232"
+          }
+        ],
+        "sortOrder": 1,
+        "applicationId": "agents",
+        "executionUserId": null,
+        "modelReferenceMigrated": true
+      },
+      "references": []
+    },
+    {
+      "kind": "knowledge-governance",
+      "name": "Knowledge governance",
+      "sortOrder": 2,
+      "applicationId": "agents",
+      "definition": {
+        "kind": "knowledge-governance",
+        "name": "Knowledge governance",
+        "description": "Review business knowledge with traceable evidence",
+        "icon": null,
+        "enabled": true,
+        "systemPrompt": null,
+        "engine": "pi",
+        "modelSelection": {
+          "modelId": null
+        },
+        "skills": [
+          {
+            "namespace": {
+              "kind": "provider",
+              "provider": "platform"
+            },
+            "name": "ontoplato-knowledge-governance"
+          },
+          {
+            "namespace": {
+              "kind": "provider",
+              "provider": "platform"
+            },
+            "name": "ontoplato-knowledge-submit"
+          },
+          {
+            "namespace": {
+              "kind": "provider",
+              "provider": "platform"
+            },
+            "name": "ontoplato-report"
+          },
+          {
+            "namespace": {
+              "kind": "provider",
+              "provider": "platform"
+            },
+            "name": "ontoplato-page-operator"
+          }
+        ],
+        "classNames": [],
+        "enabledMcpServiceIds": [],
+        "delegationTargets": [],
+        "sortOrder": 2,
+        "applicationId": "agents",
+        "executionUserId": null,
+        "modelReferenceMigrated": true
+      },
+      "references": []
+    },
+    {
+      "kind": "app-builder",
+      "name": "App builder",
+      "sortOrder": 3,
+      "applicationId": "app-builder",
+      "definition": {
+        "kind": "app-builder",
+        "name": "App builder",
+        "description": "Build and publish hosted applications",
+        "icon": null,
+        "enabled": true,
+        "systemPrompt": null,
+        "engine": "pi",
+        "modelSelection": {
+          "modelId": null
+        },
+        "skills": [],
+        "classNames": [],
+        "enabledMcpServiceIds": [],
+        "delegationTargets": [],
+        "sortOrder": 3,
+        "applicationId": "app-builder",
+        "executionUserId": null,
+        "modelReferenceMigrated": true
+      },
+      "references": []
+    },
+    {
+      "kind": "ops-diagnosis",
+      "name": "Quality diagnosis",
+      "sortOrder": 4,
+      "applicationId": "operations",
+      "definition": {
+        "kind": "ops-diagnosis",
+        "name": "Quality diagnosis",
+        "description": "Read evidence and diagnose faults",
+        "icon": "wrench",
+        "enabled": true,
+        "systemPrompt": null,
+        "engine": "pi",
+        "modelSelection": {
+          "modelId": null
+        },
+        "skills": [
+          {
+            "namespace": {
+              "kind": "provider",
+              "provider": "platform"
+            },
+            "name": "ontoplato-ops-diagnosis"
+          },
+          {
+            "namespace": {
+              "kind": "provider",
+              "provider": "platform"
+            },
+            "name": "ontoplato-chart"
+          },
+          {
+            "namespace": {
+              "kind": "provider",
+              "provider": "platform"
+            },
+            "name": "ontoplato-page-operator"
+          }
+        ],
+        "classNames": [],
+        "enabledMcpServiceIds": [],
+        "delegationTargets": [],
+        "sortOrder": 4,
+        "applicationId": "operations",
+        "executionUserId": null,
+        "modelReferenceMigrated": true
+      },
+      "references": []
+    }
+  ]
+}

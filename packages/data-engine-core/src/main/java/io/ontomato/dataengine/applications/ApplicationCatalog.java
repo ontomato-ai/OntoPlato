@@ -6,6 +6,9 @@ import com.alibaba.fastjson2.JSONWriter;
 import com.alibaba.fastjson2.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import io.ontomato.dataengine.core.bean.User;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
+import io.ontomato.dataengine.applications.ApplicationPanelReferences.InitialEntryRoot;
+import io.ontomato.dataengine.applications.ApplicationPanelReferences.ValidatedReferences;
 import io.ontomato.dataengine.service.agent.AgentHttpException;
 import io.ontomato.dataengine.service.BuiltinProductIds;
 import java.nio.charset.StandardCharsets;
@@ -14,7 +17,6 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import io.ontomato.dataengine.service.QueryGrantService;
-import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.EntryContentCandidates;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.EntryOpeningResult;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.*;
@@ -151,14 +153,15 @@ public class ApplicationCatalog {
     private final ApplicationAccess access;
     private final AuthorizationService authorization;
     private final JSONObject upstreams;
-    private final PanelResources panels;
+    private final ApplicationIconCatalog icons;
+    private final SaTokenIdentityService identity;
     private final MemberPrincipalDirectory principals;
     public ApplicationCatalog(JdbcTemplate db, TransactionTemplate transactions, ApplicationAccess access,
-            @Value("${ONTOMATO_APP_UPSTREAMS:{}}") String upstreams, PanelResources panels,
+            @Value("${ONTOMATO_APP_UPSTREAMS:{}}") String upstreams, ApplicationIconCatalog icons, SaTokenIdentityService identity,
             MemberPrincipalDirectory principals, AuthorizationService authorization) {
         this.db = db; this.transactions = transactions; this.access = access;
         this.upstreams = JSON.parseObject(upstreams);
-        this.panels = panels; this.principals = principals; this.authorization = authorization;
+        this.icons = icons; this.identity = identity; this.principals = principals; this.authorization = authorization;
     }
     public List<JSONObject> all() {
         return loadApplications(false);
@@ -986,7 +989,7 @@ public class ApplicationCatalog {
             if (update.allowStandalone() != null) candidate.put("allowStandalone", update.allowStandalone());
             var errors = ApplicationCatalogueForm.identityErrors(candidate);
             if (!errors.isEmpty()) throw bad(errors.getFirst().get("message").asText());
-            requireIconChange(current, update.icon(), user);
+            requireIconChange(current, update.icon());
             boolean allowStandalone = update.allowStandalone() != null ? update.allowStandalone() : allowsStandalone(current);
             db.update("UPDATE sys_application SET names=?::jsonb,descriptions=?::jsonb,icon=?,allow_standalone=?,updated_at=now() WHERE id=? AND domain_id=?",
                 JSON.toJSONString(update.names()), JSON.toJSONString(update.descriptions()), update.icon(), allowStandalone, id, user.getDomainId());
@@ -1137,7 +1140,7 @@ public class ApplicationCatalog {
             var app = require(id);
             requireDomainMaintainer(app, user);
             if (icon == null) throw bad("An application icon is required");
-            requireIconChange(app, icon, user);
+            requireIconChange(app, icon);
             db.update("UPDATE sys_application SET icon=?,updated_at=now() WHERE id=?", icon, id);
         });
     }
@@ -1161,9 +1164,10 @@ public class ApplicationCatalog {
             : use).toList();
     }
 
-    private void requireIconChange(JSONObject application, String icon, User user) {
+    private void requireIconChange(JSONObject application, String icon) {
         var changed = changedIcon(application, icon);
-        if (changed != null) panels.requireCurrent(user.getDomainId(), null, List.of(), null, null, changed, null);
+        if (changed != null && !icons.contains(changed))
+            throw bad("Unknown application icon '" + changed + "'.");
     }
     public JSONObject view(String id, User user) {
         var apps = all();
@@ -1314,7 +1318,7 @@ public class ApplicationCatalog {
                 var decision = authorization.decide(subject.context(), new Management(ApplicationController.CONNECT_APPLICATION));
                 if (!decision.allowed()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, decision.reason());
             }
-            requireIconChange(old.orElse(null), declaration.icon(), user);
+            requireIconChange(old.orElse(null), declaration.icon());
             String owner = old.isEmpty() ? user.getId() : old.get().getString("ownerUserId");
             boolean allowStandalone = old.map(ApplicationCatalog::allowsStandalone).orElse(true);
             String path="/apps/"+id+"/";
@@ -1650,14 +1654,6 @@ public class ApplicationCatalog {
             throw bad("Delivery requires panels, projections, packages, agents and skills");
     }
 
-    public JSONObject putPanelUses(String id, ApplicationController.PanelRegistration body, User user) {
-        return putPanelUses(id, body, user, false, null);
-    }
-
-    public JSONObject putPanelUses(String id, ApplicationController.PanelRegistration body, User user, boolean createOnly, Locale locale) {
-        return putPanelUses(id, body, user, createOnly, locale, false, null);
-    }
-
     /**
      * Resolve a candidate panel-application declaration by the same catalogue rules as a published panels application.
      * The candidate itself is not admitted or persisted: every declared entry remains visible to the builder preview,
@@ -1688,24 +1684,34 @@ public class ApplicationCatalog {
         return resolution;
     }
 
-    JSONObject preparePanelSource(String id, ApplicationController.PanelRegistration body, User user, boolean createOnly) {
-        panels.registrationHeaders(user.getDomainId());
-        return putPanelUses(id, body, user, createOnly, null, true, null);
+    public JSONObject preparePanelSource(String id, ApplicationController.PanelRegistration body, User user, boolean createOnly) {
+        requireRegistrationIdentity(user.getDomainId());
+        return processPanelSource(id, body, user, createOnly, null);
     }
 
-    JSONObject publishValidatedPanelSource(String id, ApplicationController.PanelRegistration body, User user, boolean createOnly,
-                                           PanelResources.ValidatedReferences validation) {
-        panels.registrationHeaders(user.getDomainId());
+    public JSONObject publishValidatedPanelSource(String id, ApplicationController.PanelRegistration body, User user, boolean createOnly,
+                                           ValidatedReferences validation) {
+        requireRegistrationIdentity(user.getDomainId());
         if (body == null || validation == null || validation.references() == null || validation.candidates() == null)
             throw bad("Source publication requires validated panel references");
-        return putPanelUses(id, body, user, createOnly, null, false, validation);
+        return processPanelSource(id, body, user, createOnly, validation);
     }
 
-    private JSONObject putPanelUses(String id, ApplicationController.PanelRegistration body, User user, boolean createOnly, Locale locale,
-                                    boolean prepare, PanelResources.ValidatedReferences validation) {
+    private void requireRegistrationIdentity(String domain) {
+        var user = identity.getCurrentUser();
+        if (user == null || !user.isEnable() || !(RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes))
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "An authenticated registration request is required");
+        if (domain == null || !domain.equals(user.getDomainId()))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Application registration must be in the registrant's domain");
+        if (attributes.getRequest().getAttribute(QueryGrantService.ATTRIBUTE) != null)
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The current credential cannot register an application");
+    }
+
+    private JSONObject processPanelSource(String id, ApplicationController.PanelRegistration body, User user,
+                                    boolean createOnly, ValidatedReferences validation) {
         validateId(id);
         if (user.getDomainId() == null || !id.startsWith("app-")) throw bad("A panel application requires an app- ID and domain");
-        if (body.entry() == null || body.panelUses() == null || !"panels".equals(body.entry().renderer()))
+        if (body == null || body.entry() == null || body.panelUses() == null || !"panels".equals(body.entry().renderer()))
             throw bad("A panels entry and local path are required");
         var existing = all().stream().filter(app -> id.equals(app.getString("id"))).findFirst();
         if (createOnly && existing.isPresent()) throw applicationAlreadyExists(id);
@@ -1725,11 +1731,7 @@ public class ApplicationCatalog {
         var subject = new ApplicationSubject(user);
         existing.ifPresent(subject::requireEdit);
         return transactions.execute(tx -> {
-            if (validation == null) lockCatalog();
-            // A normal catalogue write can hold this lock while its callback waits for Workbench's product lock.
-            else if (!Boolean.TRUE.equals(db.queryForObject(
-                "SELECT pg_try_advisory_xact_lock(hashtextextended(?,0))", Boolean.class, CATALOG_LOCK)))
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "Application catalogue is busy");
+            lockCatalog();
             var current = all().stream().filter(app -> id.equals(app.getString("id"))).findFirst();
             if (createOnly && current.isPresent()) throw applicationAlreadyExists(id);
             if (current.isPresent() && current.get().getString("domainId") == null) throw denied();
@@ -1747,22 +1749,15 @@ public class ApplicationCatalog {
             var openingIds = old == null ? entryTargets(id, body.initialOpenEntryIds()) : Set.<String>of();
             var roots = ApplicationEntryEvents.roots(id, uses, entryFramePanelId(true, settings.framePanelId()));
             var openingRoots = openingIds.stream().sorted()
-                .map(key -> new PanelResources.InitialEntryRoot(key, roots.getOrDefault(key, ApplicationEntryEvents.Roots.EMPTY)))
+                .map(key -> new InitialEntryRoot(key, roots.getOrDefault(key, ApplicationEntryEvents.Roots.EMPTY)))
                 .toList();
             var changedUses = withChangedIcons(old, uses);
             var icon = supplied == null ? null : changedIcon(old, supplied.icon());
-            List<EntryContentCandidates> candidates;
-            if (prepare || validation != null) {
-                var references = PanelResources.registrationReferences(user.getDomainId(), id, settings.framePanelId(),
-                    changedUses, settings.delivery(), settings.theme(), icon, openingRoots);
-                if (prepare) return JSONObject.of("references", references);
-                if (!references.equals(validation.references()))
-                    throw new ResponseStatusException(HttpStatus.CONFLICT, "Application registration changed since validation");
-                candidates = validation.candidates();
-            } else {
-                candidates = panels.requireUsableRegistration(user.getDomainId(), id, settings.framePanelId(),
-                    changedUses, settings.delivery(), settings.theme(), icon, locale, openingRoots);
-            }
+            var references = ApplicationPanelReferences.registrationReferences(user.getDomainId(), id, settings.framePanelId(),
+                changedUses, settings.delivery(), settings.theme(), icon, openingRoots);
+            if (validation == null) return JSONObject.of("references", references);
+            if (!references.equals(validation.references()))
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Application registration changed since validation");
             boolean allowStandalone = body.allowStandalone() != null ? body.allowStandalone() : (old == null || allowsStandalone(old));
             JSONObject stored;
             if (old != null && supplied == null) {
@@ -1787,7 +1782,7 @@ public class ApplicationCatalog {
             ApplicationEntryEvents.append(db, user.getDomainId(), user.getId(),
                 old == null ? Map.of() : ApplicationEntryEvents.roots(old), ApplicationEntryEvents.roots(stored));
             var openingAccess = openingIds.isEmpty() ? EntryOpeningResult.empty()
-                : access.initialOpenEntries(subject.context(), openingIds, candidates);
+                : access.initialOpenEntries(subject.context(), openingIds, validation.candidates());
             return JSONObject.of("applicationId", id, "entry", entry, "panelUses", uses, "openingAccess", openingAccess);
         });
     }

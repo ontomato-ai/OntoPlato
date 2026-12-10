@@ -111,13 +111,12 @@ function query(sql: string, values: unknown[] = []) {
       draft_meta: metadata, created_at: now, updated_at: now,
     }] : []);
   }
-  if (sql.includes("FROM assistant_agents") && first === agentId && second === owner.domainId) return rows([agent]);
   if (sql.startsWith("INSERT INTO assistant_sessions")) {
     expect([second, third, fourth, fifth]).toEqual([owner.domainId, owner.userId, agentId, "user"]);
     saveSession(String(first));
     return rows([{ id: first }]);
   }
-  if (sql.startsWith("SELECT s.*, a.application_id FROM assistant_sessions")) {
+  if (sql.startsWith("SELECT * FROM assistant_sessions")) {
     const session = sessions.get(String(first));
     return rows(session && second === session.domain_id && third === session.owner_id ? [session] : []);
   }
@@ -228,7 +227,7 @@ async function transport(input: Parameters<typeof fetch>[0], init?: globalThis.R
   if (url.hostname === "java.test") {
     if (path === "/internal/product-storage/get") {
       expect(headers.get("x-ontomato-query-service-token")).toBe("query-fixture");
-      const { domainId, kind, ids } = body as { domainId: string; kind: "PANEL" | "PROJECTION"; ids: string[] };
+      const { domainId, kind, ids } = body as { domainId: string; kind: "PANEL" | "PROJECTION" | "AGENT"; ids: string[] };
       const storageVersion = fixedMessage === "From the draft binding" ? "1" : "2";
       const items: Array<Record<string, unknown>> = [];
       for (const id of ids) {
@@ -244,6 +243,19 @@ async function transport(input: Parameters<typeof fetch>[0], init?: globalThis.R
             domainId, kind, id, ownerId: owner.userId, name: definition.name, status: "ACTIVE",
             revision: 1, storageVersion: "1", createdAt: now.toISOString(), updatedAt: now.toISOString(),
             definition: { ...definition, content, manifest: manifest(id === frameId ? "frame-chat" : projectionId) },
+          });
+        } else if (kind === "AGENT" && id === agentId) {
+          items.push({
+            domainId, kind, id, ownerId: agent.owner_id, name: agent.name, status: "ACTIVE",
+            revision: 1, storageVersion: "1", createdAt: now.toISOString(), updatedAt: now.toISOString(),
+            definition: {
+              kind: agent.kind, name: agent.name, description: agent.description, icon: agent.icon,
+              enabled: agent.enabled, systemPrompt: agent.system_prompt, engine: "pi",
+              modelSelection: agent.model_selection, skills: agent.skills, classNames: agent.class_names,
+              enabledMcpServiceIds: agent.enabled_mcp_service_ids, delegationTargets: null,
+              sortOrder: agent.sort_order, applicationId: agent.application_id,
+              executionUserId: agent.execution_user_id, modelReferenceMigrated: true,
+            },
           });
         }
       }

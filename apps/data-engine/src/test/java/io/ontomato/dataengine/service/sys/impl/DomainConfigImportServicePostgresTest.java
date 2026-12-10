@@ -5,8 +5,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.sun.net.httpserver.HttpServer;
-import java.net.InetSocketAddress;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.ontomato.dataengine.bean.action.Action;
@@ -46,7 +44,6 @@ import io.ontomato.dataengine.service.impl.FunctionServiceImpl;
 import io.ontomato.dataengine.service.impl.KnowledgeServiceImpl;
 import io.ontomato.dataengine.service.impl.MetricViewServiceImpl;
 import io.ontomato.dataengine.service.scheduling.OntologyScheduleReferences;
-import io.ontomato.dataengine.service.sys.impl.DomainConfigImportService.Credential;
 import io.ontomato.dataengine.service.sys.impl.DomainConfigImportService.ImportRequest;
 import io.ontomato.dataengine.service.sys.impl.DomainConfigImportService.ImportResult;
 import io.ontomato.dataengine.service.sys.impl.DomainConfigPackage.Refusal;
@@ -91,7 +88,6 @@ class DomainConfigImportServicePostgresTest {
     private JdbcTemplate jdbc;
     private TransactionTemplate transactions;
     private AuthorizationPolicyGovernanceController registrations;
-    private HttpServer workbenchServer;
     private DomainConfigImportService imports;
     private OrganizationSvcImpl organizations;
     private UserSvcImpl users;
@@ -217,34 +213,14 @@ class DomainConfigImportServicePostgresTest {
             return (kind == ProductStorageTypes.Kind.PANEL || kind == ProductStorageTypes.Kind.PROJECTION)
                     && BuiltinProductIds.isValid(call.getArgument(2));
         });
-        workbenchServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        workbenchServer.createContext("/api/platform/governance/registered-targets/check", exchange -> {
-            JsonNode body = json.readTree(exchange.getRequestBody());
-            List<Map<String, String>> matches = new java.util.ArrayList<>();
-            for (JsonNode target : body.path("targets")) {
-                String kind = target.path("kind").asText();
-                assertTrue("AGENT".equals(kind) || "SKILL".equals(kind));
-            }
-            byte[] response = json.writeValueAsBytes(Map.of("matches", matches));
-            exchange.getResponseHeaders().set("Content-Type", "application/json");
-            exchange.sendResponseHeaders(200, response.length);
-            try (var out = exchange.getResponseBody()) {
-                out.write(response);
-            }
-        });
-        workbenchServer.start();
-        String workbenchUrl = "http://127.0.0.1:" + workbenchServer.getAddress().getPort();
-
         imports = new DomainConfigImportService(jdbc, transactions, json, users, functions, metrics, vectors,
                 mock(OntologyScheduleReferences.class), registrations, authorization, admin, actions, knowledge, organizations,
                 new PostSvcImpl(postDao, dataPermissions, rolePosts, domainPolicy), roles, dataPermissions,
-                products, workbenchUrl);
+                products);
     }
 
     @AfterEach
     void close() {
-        if (workbenchServer != null) workbenchServer.stop(0);
-        if (workbenchServer != null) workbenchServer.stop(0);
         database.close();
     }
 
@@ -719,11 +695,10 @@ class DomainConfigImportServicePostgresTest {
         });
 
         // Raw release snapshot passes preflight and imports directly into the empty target domain.
-        var credential = new Credential("tk", "test-token");
         var beforeTarget = backup().path("tables");
-        imports.preflight(new ImportRequest(DOMAIN, releaseEn, beforeTarget), actor, credential, Locale.ENGLISH);
+        imports.preflight(new ImportRequest(DOMAIN, releaseEn, beforeTarget), actor, Locale.ENGLISH);
         assertEquals(beforeTarget, backup().path("tables"));
-        ImportResult imported = imports.replace(new ImportRequest(DOMAIN, releaseEn, beforeTarget), actor, credential, Locale.ENGLISH);
+        ImportResult imported = imports.replace(new ImportRequest(DOMAIN, releaseEn, beforeTarget), actor, Locale.ENGLISH);
         assertEquals(10, imported.counts().get("object_policy_grant"));
         assertEquals(10L, jdbc.queryForObject("SELECT count(*) FROM object_policy_grant WHERE domain_id = ?", Long.class, DOMAIN));
 
@@ -735,9 +710,9 @@ class DomainConfigImportServicePostgresTest {
                 .put("verb", "USE").putNull("scope");
         var targetTablesNow = backup().get("tables");
         var agentPreflightErr = assertThrows(Refusal.class, () ->
-                imports.preflight(new ImportRequest(DOMAIN, withForeignAgent, targetTablesNow), actor, credential, Locale.ENGLISH));
+                imports.preflight(new ImportRequest(DOMAIN, withForeignAgent, targetTablesNow), actor, Locale.ENGLISH));
         var agentReplaceErr = assertThrows(Refusal.class, () ->
-                imports.replace(new ImportRequest(DOMAIN, withForeignAgent, targetTablesNow), actor, credential, Locale.ENGLISH));
+                imports.replace(new ImportRequest(DOMAIN, withForeignAgent, targetTablesNow), actor, Locale.ENGLISH));
         assertEquals(agentPreflightErr.getMessage(), agentReplaceErr.getMessage());
         assertTrue(agentPreflightErr.getMessage().contains("no owner registration for AGENT, key source-preset-agent-uuid-1"),
                 agentPreflightErr::getMessage);
@@ -748,7 +723,7 @@ class DomainConfigImportServicePostgresTest {
                 .put("target_kind", "TRIGGER").put("target_key", "source-trigger-1")
                 .put("verb", "USE").putNull("scope");
         var triggerPreflightErr = assertThrows(Refusal.class, () ->
-                imports.preflight(new ImportRequest(DOMAIN, withForeignTrigger, targetTablesNow), actor, credential, Locale.ENGLISH));
+                imports.preflight(new ImportRequest(DOMAIN, withForeignTrigger, targetTablesNow), actor, Locale.ENGLISH));
         assertTrue(triggerPreflightErr.getMessage().contains("no owner registration for TRIGGER, key source-trigger-1"),
                 triggerPreflightErr::getMessage);
     }
@@ -880,7 +855,7 @@ class DomainConfigImportServicePostgresTest {
             assertTrue(syncLocked.await(10, TimeUnit.SECONDS));
 
             Future<?> replaceTx = threads.submit(() ->
-                    imports.replace(new ImportRequest(DOMAIN, bundle, expectedTables), actor, null, Locale.ENGLISH));
+                    imports.replace(new ImportRequest(DOMAIN, bundle, expectedTables), actor, Locale.ENGLISH));
             assertThrows(TimeoutException.class, () -> replaceTx.get(400, TimeUnit.MILLISECONDS));
 
             releaseSync.countDown();
@@ -986,7 +961,7 @@ class DomainConfigImportServicePostgresTest {
         String targetConfigBefore = jdbc.queryForObject(
                 "SELECT content FROM business_config WHERE id = ?", String.class, DOMAIN);
         imports.replace(new ImportRequest(DOMAIN, sourceRelease, backup().get("tables")),
-                actor, null, Locale.ENGLISH);
+                actor, Locale.ENGLISH);
         String targetConfigAfter = jdbc.queryForObject(
                 "SELECT content FROM business_config WHERE id = ?", String.class, DOMAIN);
         assertEquals(targetConfigBefore, targetConfigAfter);
@@ -998,7 +973,7 @@ class DomainConfigImportServicePostgresTest {
                 "{\"dataAdapter\":\"postgresql\",\"embeddingModelProperties\":{\"baseUrl\":\"http://embed\",\"modelName\":\"bge\",\"dimensions\":1024}}",
                 DOMAIN);
         imports.replace(new ImportRequest(DOMAIN, sourceRelease, backup().get("tables")),
-                actor, null, Locale.ENGLISH);
+                actor, Locale.ENGLISH);
         String plainTargetAfter = jdbc.queryForObject(
                 "SELECT content FROM business_config WHERE id = ?", String.class, DOMAIN);
         assertFalse(plainTargetAfter.contains("episteme"), plainTargetAfter);
@@ -1027,12 +1002,12 @@ class DomainConfigImportServicePostgresTest {
 
     private void preflight(ObjectNode bundle) throws Exception {
         var request = new ImportRequest(DOMAIN, bundle, backup().get("tables"));
-        imports.preflight(request, actor, null, Locale.ENGLISH);
+        imports.preflight(request, actor, Locale.ENGLISH);
     }
 
     private ImportResult replace(ObjectNode bundle) throws Exception {
         var request = new ImportRequest(DOMAIN, bundle, backup().get("tables"));
-        return imports.replace(request, actor, null, Locale.ENGLISH);
+        return imports.replace(request, actor, Locale.ENGLISH);
     }
 
     private static ObjectNode tables(ObjectNode bundle) {
