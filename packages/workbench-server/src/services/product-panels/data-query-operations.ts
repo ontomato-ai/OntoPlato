@@ -24,12 +24,23 @@ const ownerFieldErrorsSchema = z.array(formFieldErrorSchema).optional();
 
 export type DataQueryOperationHost = Pick<PanelOperationHost, "request">;
 
-function requestOwnerPost(host: DataQueryOperationHost, path: string, body: unknown) {
-  return host.request(`${DATA_QUERY_GATEWAY}${path}`, {
+export type OwnerAuthErrorPolicy = "preserve";
+const ownerAuthErrorSchema = z.object({ code: z.unknown(), message: z.string().nullish() });
+
+export async function requestOwnerPost(host: DataQueryOperationHost, path: string, body: unknown,
+  options?: { headers?: Record<string, string>; authErrors?: OwnerAuthErrorPolicy },
+) {
+  const response = await host.request(`${DATA_QUERY_GATEWAY}${path}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...options?.headers },
     body: JSON.stringify(body),
   });
+  if (options?.authErrors === "preserve" && (response.status === 401 || response.status === 403)) {
+    const { code, message } = ownerAuthErrorSchema.parse(await response.json());
+    throw new HttpError(response.status, message ?? `Owner request failed: ${path}`,
+      typeof code === "string" ? code : response.status === 401 ? "UNAUTHENTICATED" : "FORBIDDEN");
+  }
+  return response;
 }
 
 export async function ownerGet<Envelope>(
@@ -43,9 +54,9 @@ export async function ownerGet<Envelope>(
 
 export async function ownerPost<Envelope>(
   host: DataQueryOperationHost, path: string, body: unknown, schema: z.ZodType<Envelope>, unavailable?: string,
-  validationErrorStatus?: 400,
+  validationErrorStatus?: 400, authErrors?: OwnerAuthErrorPolicy,
 ): Promise<Envelope> {
-  const response = await requestOwnerPost(host, path, body);
+  const response = await requestOwnerPost(host, path, body, { authErrors });
   if (response.status === 403 || response.status === validationErrorStatus)
     throw new BackendResponseError(response.status, await response.text());
   if (!response.ok) throw new HttpError(response.status, unavailable ?? `Owner request failed: ${path}`, "OWNER_UNAVAILABLE");
@@ -67,13 +78,13 @@ export function refusalRead(type: string, name: string): PanelOperationAvailabil
 
 /** The owner's record for one target; an unreadable target is the owner's error, never an id standing in for a name. */
 export async function ownerRecord(host: DataQueryOperationHost, target: PanelRecordTarget, path: string, code: string,
-  unavailable = "The owner could not read the target", httpErrors?: "ownerRead"): Promise<unknown> {
-  return ownerReadPost(host, path, { id: target.primaryKey }, code, unavailable, httpErrors);
+  unavailable = "The owner could not read the target", httpErrors?: "ownerRead", authErrors?: OwnerAuthErrorPolicy): Promise<unknown> {
+  return ownerReadPost(host, path, { id: target.primaryKey }, code, unavailable, httpErrors, authErrors);
 }
 
 export async function ownerReadPost(host: DataQueryOperationHost, path: string, input: unknown, code: string,
-  unavailable: string, httpErrors?: "ownerRead"): Promise<unknown> {
-  const response = await requestOwnerPost(host, path, input);
+  unavailable: string, httpErrors?: "ownerRead", authErrors?: OwnerAuthErrorPolicy): Promise<unknown> {
+  const response = await requestOwnerPost(host, path, input, { authErrors });
   if (response.status === 403 && httpErrors !== "ownerRead") throw new BackendResponseError(response.status, await response.text());
   if (!response.ok) {
     const body = await response.json() as { message?: string; error?: { message?: string } } | null;

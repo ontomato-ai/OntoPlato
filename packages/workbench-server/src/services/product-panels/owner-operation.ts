@@ -4,6 +4,7 @@ import type { RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values
 import type { PanelOperationDeclaration } from "@ontomato/contracts/panel-operations";
 import type { HttpError } from "../../utils/errors";
 import type { z } from "zod";
+import type { OwnerAuthErrorPolicy } from "./data-query-operations";
 
 /** Select an identity (or identities) from the target, submitted input or owner receipt. */
 export interface AffectedIdentity {
@@ -17,11 +18,14 @@ interface OwnerReadRequest {
   failureCode: string;
   failureKey: string;
   httpErrors?: "ownerRead";
+  authErrors?: OwnerAuthErrorPolicy;
 }
 
 type MissingOwnerObject = { code: string; reasonKey: string };
 
-type ImpactFailure = { failureCode?: string; failureKey?: string; failureStatus?: number; ownerRefusalCode?: boolean };
+type ImpactFailure = {
+  failureCode?: string; failureKey?: string; failureStatus?: number; ownerRefusalCode?: boolean; authErrors?: OwnerAuthErrorPolicy;
+};
 
 export interface DeclaredOperation extends PanelOperationDeclaration {
   objectType: string;
@@ -70,6 +74,7 @@ export interface DeclaredOperation extends PanelOperationDeclaration {
     body?: "input" | "call";
     prepare?: OwnerReadRequest;
     validationErrorStatus?: 400;
+    authErrors?: OwnerAuthErrorPolicy;
     dataSchema?: RuntimeJsonObject;
     targetField?: string;
     optionField?: string;

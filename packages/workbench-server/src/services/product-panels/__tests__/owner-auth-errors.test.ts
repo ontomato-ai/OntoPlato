@@ -1,0 +1,53 @@
+import { expect, it, vi } from "vitest";
+import { ownerEnvelopeSchema, ownerPost } from "../data-query-operations";
+import { declaredServerOperation } from "../declared-operation-executor";
+import type { DeclaredOperation } from "../owner-operation";
+import type { PanelOperationHost } from "../server-operations";
+
+const path = "/owner";
+const actor = { owner: { domainId: "test-domain", userId: "test-user" }, credentials: { token: "test-token" } };
+
+function hostWith(request: PanelOperationHost["request"]): PanelOperationHost {
+  return { initiator: actor, executor: actor, request, requestWorkbench: vi.fn() };
+}
+
+it.each([
+  [401, { code: "TOKEN_EXPIRED", message: "Sign in again" }, "TOKEN_EXPIRED"],
+  [403, { code: "DOMAIN_ACCESS_DENIED", message: "Domain access refused" }, "DOMAIN_ACCESS_DENIED"],
+  [401, { message: "A current user credential is required" }, "UNAUTHENTICATED"],
+  [403, { message: "Operation denied" }, "FORBIDDEN"],
+] as const)("preserves an opted-in HTTP %s status and upstream message", async (status, body, code) => {
+  const request = vi.fn(async () => Response.json(body, { status }));
+  await expect(ownerPost(hostWith(request), path, {}, ownerEnvelopeSchema, undefined, undefined, "preserve"))
+    .rejects.toMatchObject({ status, code, message: body.message });
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
+it("keeps the default 401 handling for an owner without the policy", async () => {
+  const host = hostWith(async () => Response.json({ code: "TOKEN_EXPIRED", message: "Sign in again" }, { status: 401 }));
+  await expect(ownerPost(host, path, {}, ownerEnvelopeSchema))
+    .rejects.toMatchObject({ status: 401, code: "OWNER_UNAVAILABLE" });
+});
+
+it("leaves malformed authentication bodies and transport errors visible", async () => {
+  const call = (host: PanelOperationHost) => ownerPost(host, path, {}, ownerEnvelopeSchema, undefined, undefined, "preserve");
+  await expect(call(hostWith(async () => new Response("malformed", { status: 401 })))).rejects.toBeInstanceOf(SyntaxError);
+  const disconnected = new Error("Owner disconnected");
+  const request = vi.fn(async () => { throw disconnected; });
+  await expect(call(hostWith(request))).rejects.toBe(disconnected);
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
+it("keeps an ownerReceipt HTTP 403 as a structured refusal by default", async () => {
+  const operation: DeclaredOperation = {
+    id: "test.operation", objectType: "test:Object", labelKey: "test.label", kind: "action", effect: "write",
+    target: { source: "none" }, batch: false, permission: "test.change",
+    inputSchema: { type: "object" }, resultSchema: { type: "object" },
+    request: { path, response: "ownerReceipt", body: "input" },
+  };
+  const action = declaredServerOperation(operation, { operations: [operation], text: () => "Operate" }, {});
+  if (action.kind !== "action" || action.effect !== "write" || action.batch || action.targetInput !== undefined) throw new Error("Expected single write");
+  const refusal = { kind: "refusal", code: "DENIED", message: "Operation denied" };
+  expect(await action.execute(hostWith(async () => Response.json(refusal, { status: 403 })), null, {}, "intent"))
+    .toEqual(refusal);
+});

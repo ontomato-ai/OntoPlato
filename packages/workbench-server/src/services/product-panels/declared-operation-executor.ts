@@ -11,7 +11,7 @@ import { config } from "../../config/application";
 import { HttpError } from "../../utils/errors";
 import { objectDecisionSchema } from "../product-governance/authorization";
 import { productDefinitionOwnerHeaders } from "../product-governance/service-authentication";
-import { ownerEnvelopeSchema, ownerPost, ownerReadPost, ownerRecord, ownerWriteFailure, refusalRead, valuesForTarget } from "./data-query-operations";
+import { ownerEnvelopeSchema, ownerPost, ownerReadPost, ownerRecord, ownerWriteFailure, refusalRead, requestOwnerPost, valuesForTarget } from "./data-query-operations";
 import type { AffectedIdentity, BoundOperation, DeclaredOperation, OperationOwner } from "./owner-operation";
 import { readyPayload } from "./registered-data-read";
 import type {
@@ -133,7 +133,7 @@ async function targetLabel(operation: BoundOperation, host: PanelOperationHost, 
     return z.object({ [record.labelField]: identity }).parse(body)[record.labelField];
   }
   const data = await ownerRecord(host, target, record.path, record.failureCode,
-    operation.text(host.locale, record.failureKey), record.httpErrors);
+    operation.text(host.locale, record.failureKey), record.httpErrors, record.authErrors);
   if (data == null && record.missing) throw new HttpError(404, operation.text(host.locale, record.missing.reasonKey), record.missing.code);
   const field = record.labelField ?? "label";
   const labelSchema = record.allowEmptyLabel ? z.string() : z.string().min(1);
@@ -152,7 +152,7 @@ function declaredImpact(operation: BoundOperation): PanelImpactInspector | undef
   };
   const readImpact = async (host: PanelOperationHost, path: string, body: unknown) => {
     const response = await ownerPost(host, path, body, ownerEnvelopeSchema,
-      operation.requestErrorKey && operation.text(host.locale, operation.requestErrorKey, { path }));
+      operation.requestErrorKey && operation.text(host.locale, operation.requestErrorKey, { path }), undefined, impact.authErrors);
     if (!response.success) {
       const message = response.message ?? operation.text(host.locale, impact.failureKey!);
       const code = impact.ownerRefusalCode ? ownerWriteFailure(response, impact.failureCode!, message).code : impact.failureCode;
@@ -165,7 +165,7 @@ function declaredImpact(operation: BoundOperation): PanelImpactInspector | undef
     async inspect(host, calls) {
       const data = impact.httpErrors === "ownerRead"
         ? await ownerReadPost(host, impact.path, { calls }, impact.failureCode,
-          operation.text(host.locale, impact.failureKey), impact.httpErrors)
+          operation.text(host.locale, impact.failureKey), impact.httpErrors, impact.authErrors)
         : await readImpact(host, impact.path, { calls });
       return panelOperationImpactSchema.parse(data);
     },
@@ -274,7 +274,7 @@ async function prepareWrites(operation: BoundOperation, host: PanelOperationHost
   const prepare = operation.request?.prepare;
   if (!prepare) return;
   const data = await ownerReadPost(host, prepare.path, { calls }, prepare.failureCode,
-    operation.text(host.locale, prepare.failureKey), prepare.httpErrors);
+    operation.text(host.locale, prepare.failureKey), prepare.httpErrors, prepare.authErrors);
   return z.array(preparedWriteSchema).length(calls.length).parse(data);
 }
 
@@ -296,10 +296,9 @@ export async function executeDeclaredWrite(operation: BoundOperation, host: Pane
       const body = prepared?.body ?? bodyFor(operation, host.locale, target, input);
       if (request.optionField && option !== undefined) body[request.optionField] = option;
       if (request.response === "ownerReceipt") {
-        const response = await host.request(DATA_QUERY_GATEWAY + request.path, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", ...(request.intentHeader && { [request.intentHeader]: intentId! }) },
-          body: JSON.stringify(body),
+        const response = await requestOwnerPost(host, request.path, body, {
+          authErrors: request.authErrors,
+          headers: request.intentHeader && { [request.intentHeader]: intentId! },
         });
         const receipt = panelOwnerReceiptSchema.parse(await response.json());
         if (receipt.kind !== "success") return { outcome: receipt, ownerStatus: response.status };
@@ -311,7 +310,8 @@ export async function executeDeclaredWrite(operation: BoundOperation, host: Pane
         data = runtimeJsonObjectSchema.parse(JSON.parse(response.text));
       } else {
         const envelope = await ownerPost(host, request.path, body, ownerEnvelopeSchema,
-          operation.requestErrorKey && operation.text(host.locale, operation.requestErrorKey, { path: request.path }), request.validationErrorStatus);
+          operation.requestErrorKey && operation.text(host.locale, operation.requestErrorKey, { path: request.path }),
+          request.validationErrorStatus, request.authErrors);
         if (!envelope.success) return {
           outcome: request.refusalCode
             ? { kind: "refusal", code: request.refusalCode, message: envelope.message ?? operation.text(host.locale, request.failureKey!) }
@@ -400,7 +400,8 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
         else {
           const request = operation.request!;
           const response = await ownerPost(host, request.path, bodyFor(operation, host.locale, call.target ?? null, call.input),
-            ownerEnvelopeSchema, operation.requestErrorKey && operation.text(host.locale, operation.requestErrorKey, { path: request.path }));
+            ownerEnvelopeSchema, operation.requestErrorKey && operation.text(host.locale, operation.requestErrorKey, { path: request.path }),
+            undefined, request.authErrors);
           if (!response.success) throw new HttpError(422, response.message ?? operation.text(host.locale, request.failureKey!), request.failureCode);
           value = ownerData.parse(response.data);
         }
