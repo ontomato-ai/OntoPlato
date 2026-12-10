@@ -1607,7 +1607,6 @@ export const de = {
   "panels.confirmation.default": "Dieser Vorgang wird nur ausgeführt, wenn Sie ihn ausdrücklich auswählen.",
   "panels.confirmation.message": "„{operation}“ für „{target}“ als {executor} ausführen?",
   "query.retrieval.cancelled": "Der Datenabruf wurde abgebrochen.",
-  "panels.appBuilder.commitNotPublishable": "Dieser Commit enthält keine veröffentlichbaren Anwendungsdateien.",
   "query.retrieval.failed": "Der Datenabruf konnte nicht abgeschlossen werden. Bitte versuchen Sie es erneut.",
   "query.retrieval.interrupted": "Der Datenabruf wurde unterbrochen. Bitte versuchen Sie es erneut.",
   "query.retrieval.startFailed": "Der Datenabruf konnte nicht gestartet werden. Bitte versuchen Sie es erneut.",

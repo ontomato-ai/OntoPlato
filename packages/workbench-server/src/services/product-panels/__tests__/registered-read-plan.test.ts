@@ -25,6 +25,7 @@ import type { RuntimeSkillRef } from "@ontomato/contracts/agent-runtime-skills";
 import { z } from "zod";
 import { overrideContentPaths } from "../../../content/layout";
 import { tForLocale } from "../../../i18n";
+import { builderOperationText } from "../../app-builder/project-operation-locales";
 import { en } from "../../../i18n/locales/en";
 import { HttpError } from "../../../utils/errors";
 import type { ObjectVisibilityRange } from "../../product-governance/authorization";
@@ -6313,7 +6314,9 @@ it("describes builder history row actions from the admitted workspace, drift and
   ] });
   const operations: RegisteredDataRead = { source, memberPath: request.memberPath, inputs: {}, operations: true };
   const unavailable = (key: string) => ({
-    available: false, unavailable: { reason: tForLocale(credentials.locale, `panels.appBuilder.${key}`) },
+    available: false, unavailable: {
+      reason: builderOperationText(credentials.locale, `panels.appBuilder.${key}`),
+    },
   });
   try {
     const prepared = await prepareRegisteredDataReads(credentials, [

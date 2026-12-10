@@ -1615,7 +1615,6 @@ export const fr = {
   "panels.confirmation.default": "Cette opération ne sera exécutée que si vous choisissez de la lancer.",
   "panels.confirmation.message": "Exécuter « {operation} » sur « {target} » en tant que {executor} ?",
   "query.retrieval.cancelled": "La récupération des données a été annulée.",
-  "panels.appBuilder.commitNotPublishable": "Ce commit ne contient aucun fichier d'application publiable.",
   "query.retrieval.failed": "Impossible de terminer la récupération des données. Veuillez réessayer.",
   "query.retrieval.interrupted": "La récupération des données a été interrompue. Veuillez réessayer.",
   "query.retrieval.startFailed": "Impossible de démarrer la récupération des données. Veuillez réessayer.",

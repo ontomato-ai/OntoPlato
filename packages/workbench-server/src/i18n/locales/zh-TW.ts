@@ -1583,7 +1583,6 @@ export const zhTW = {
   "panels.confirmation.decline": "不執行",
   "panels.confirmation.default": "只有你選擇執行時，才會執行此操作。",
   "panels.confirmation.message": "要以「{executor}」的身分對「{target}」執行「{operation}」嗎？",
-  "panels.appBuilder.commitNotPublishable": "此提交沒有可發布的應用檔案。",
   "viz.noDataChartMessage": "查詢未傳回符合所選條件的資料。",
   "viz.noDataChartTitle": "未產生圖表",
   "episteme.errors.KNOWLEDGE_UPLOAD_LIMIT": "知識服務拒絕了檔案大小，請檢查服務上傳限制",
