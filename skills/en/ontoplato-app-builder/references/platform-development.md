@@ -60,7 +60,7 @@ For a component test mounted directly with `panelModuleFor`:
 
 In `recipes.md`, describe how to use the declared reads, forms and operations for common tasks. Use the business
 owner's rules and actual operation descriptions for the page. For a complete example, see Business Knowledge's
-`packages/ontology-manager/resources/builtin-panels/business-knowledge/recipes.md`.
+`packages/builtin-panels/ontology/business-knowledge/recipes.md`.
 
 ## Add an official SDK component
 

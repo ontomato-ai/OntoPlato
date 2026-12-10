@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { builtinPanelDir } from "@ontomato/builtin-panels";
 import AdmZip from "adm-zip";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as panelCheck from "@ontomato/contracts/panel-check";
@@ -186,7 +187,7 @@ function makeHost(domainId = "domain-a", locale = "en"): PanelOperationHost {
 it("validates the registered conversation panel and its application-provided diagnosis destination", async () => {
   const root = path.resolve(__dirname, "../../../../../..");
   const { checkBuiltinPanelSource } = await import(path.resolve(root, "skills/en/ontoplato-app-builder/scripts/panel-check.mjs"));
-  await checkBuiltinPanelSource(path.join(root, "packages/workbench-ui/resources/builtin-panels/agents-conversation"),
+  await checkBuiltinPanelSource(builtinPanelDir("agents-conversation"),
     { ...panelCheck, draftReadOperationIds: [] });
   const { workbenchApplications } = await import("../../applications/builtins");
   const doctorEntry = workbenchApplications.find(app => app.id === "operations")!.declaration.panelUses!
@@ -775,7 +776,7 @@ describe("Observe and Autotest panel owner reads and operations", () => {
     );
     expect(draftReadOperationIds).toContain(EXECUTE_DSL_QUERY);
 
-    const dir = path.resolve(repoRoot, "packages/platform-admin/resources/builtin-panels/ops-dsl-console");
+    const dir = builtinPanelDir("ops-dsl-console");
     await checkBuiltinPanelSource(dir, { ...panelCheck, draftReadOperationIds });
 
     const mod = fs.readFileSync(path.resolve(dir, "panel.mjs"), "utf8");

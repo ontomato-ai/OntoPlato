@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { builtinPanelFile } from "@ontomato/builtin-panels";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { triggerFixture } from "../../scheduling/__tests__/fixtures";
 import { platformSkillRef, runtimeSkillKey } from "@ontomato/contracts/agent-runtime-skills";
@@ -626,9 +627,10 @@ describe("platform-ontology composite query", () => {
     const deniedCounts = platformOntologyCountsResponseSchema.parse(await denied.present(owner, deniedFacts));
     expect(deniedCounts.counts.find(cell => cell.type === SKILL)).toMatchObject({ status: "refused", reason: "Skill library refused" });
 
-    const declarations = JSON.parse(readFileSync(new URL(
-      "../../../../../ontology-manager/resources/builtin-panels/ontology-graph/projections.json", import.meta.url,
-    ), "utf8")) as { input: { data: Record<string, { read: string; source: { type?: { id: string } } }> } }[];
+    const declarations = JSON.parse(readFileSync(
+      builtinPanelFile("ontology-graph", "projections.json"),
+      "utf8",
+    )) as { input: { data: Record<string, { read: string; source: { type?: { id: string } } }> } }[];
     const reads = declarations.flatMap(({ input }) => Object.values(input.data));
     for (const method of ["countRows", "graphNodes"]) {
       const declaration = reads.find(({ read }) => read === method)!;
@@ -1812,9 +1814,10 @@ describe("platform-ontology composite query", () => {
   });
 
   it("searches the built-in graph results for Application and ontology with the original first page and sharing label", async () => {
-    const projections = JSON.parse(readFileSync(new URL(
-      "../../../../../ontology-manager/resources/builtin-panels/data-browser/projections.json", import.meta.url,
-    ), "utf8")) as { id: string; input: { data: { rows?: { read: string; source: { type: { id: string } } } } } }[];
+    const projections = JSON.parse(readFileSync(
+      builtinPanelFile("data-browser", "projections.json"),
+      "utf8",
+    )) as { id: string; input: { data: { rows?: { read: string; source: { type: { id: string } } } } } }[];
     const { rows } = projections.find(({ id }) => id === "builtin-product-db-capability-search-results")!.input.data;
     const plan = (await prepareRegisteredOntologyRead({ kind: "platform", typeId: rows!.source.type.id, method: rows!.read },
       owner, credentials, { className: APPLICATION, search: "ontology", page: { number: 1, size: 20 } }))!;
