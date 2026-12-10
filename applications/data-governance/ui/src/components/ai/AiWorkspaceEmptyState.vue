@@ -523,9 +523,9 @@ function revealSuggestionDelay(index: number) {
   width: 100%;
   max-width: 620px;
   margin: 0 0 10px;
-  color: #475569;
-  font-size: 14px;
-  font-weight: 640;
+  color: #1e293b;
+  font-size: 18px;
+  font-weight: 700;
   line-height: 1.4;
   text-align: center;
 }
@@ -555,7 +555,7 @@ function revealSuggestionDelay(index: number) {
   background: transparent;
   color: var(--workbench-guide-ink, #5145c3);
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -576,7 +576,7 @@ function revealSuggestionDelay(index: number) {
 .empty-projectless-hint {
   margin: 0 0 10px;
   color: #94a3b8;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 18px;
   text-align: center;
 }
@@ -640,7 +640,7 @@ function revealSuggestionDelay(index: number) {
 .advance-text {
   flex: 0 0 auto;
   color: #1e293b;
-  font-size: 13.5px;
+  font-size: 15px;
   font-weight: 700;
 }
 
@@ -649,7 +649,7 @@ function revealSuggestionDelay(index: number) {
   flex: 1;
   overflow: hidden;
   color: var(--workbench-guide-ink, #6366f1);
-  font-size: 12px;
+  font-size: 13px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -657,7 +657,7 @@ function revealSuggestionDelay(index: number) {
 .advance-arrow {
   flex: 0 0 auto;
   color: #cbd5e1;
-  font-size: 13px;
+  font-size: 14px;
   transition: color .14s ease, transform .14s ease;
 }
 
@@ -722,7 +722,7 @@ function revealSuggestionDelay(index: number) {
 }
 
 .suggestion-chip strong {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 640;
   line-height: 1.35;
 }
@@ -730,7 +730,7 @@ function revealSuggestionDelay(index: number) {
 .chip-copy em {
   overflow: hidden;
   color: #94a3b8;
-  font-size: 11px;
+  font-size: 12px;
   font-style: normal;
   line-height: 1.35;
   text-overflow: ellipsis;
@@ -782,13 +782,13 @@ function revealSuggestionDelay(index: number) {
 
 .link-content strong {
   color: #1e293b;
-  font-size: 13px;
+  font-size: 14.5px;
   font-weight: 640;
 }
 
 .link-content em {
   color: #94a3b8;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-style: normal;
   line-height: 1.45;
   overflow: hidden;
