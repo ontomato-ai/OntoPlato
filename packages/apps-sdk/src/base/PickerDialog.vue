@@ -9,10 +9,10 @@ import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values"
 import type { PanelFormOption } from "@ontomato/contracts/form-fields";
 import { directReadDeclaration, type PanelOptionList } from "@ontomato/contracts/panel-projection";
 import { appIcon } from "@ontomato/foundation-ui/icons";
-import { panelContextKey } from "../panel/context";
-import { panelMemberKey, useMemberParam, useMemberRead } from "../panel/member";
-import type { PlatformObjectOption, PlatformObjectRecord } from "../panel/platform-objects";
-import { memberReadKey } from "../panel/direct";
+import { panelContextKey } from "@ontomato/panel-runtime/core/context";
+import { panelMemberKey, useMemberParam, useMemberRead } from "@ontomato/panel-runtime/core/member";
+import type { PlatformObjectOption, PlatformObjectRecord } from "@ontomato/panel-runtime/core/platform-objects";
+import { memberReadKey } from "@ontomato/panel-runtime/core/direct";
 import { parseCollectionRecords } from "./collection-data";
 import { readConfigString, resolveLocalizedText } from "./localized-text";
 

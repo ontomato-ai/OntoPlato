@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { objectDraftKey, typeDraftKey } from "@ontomato/apps-sdk/direct";
-import { createBrowserLocalDraftStore } from "../local-draft-store";
+import { createBrowserLocalDraftStore } from "@ontomato/panel-runtime";
 
 function memoryStorage(): Storage {
   const map = new Map<string, string>();

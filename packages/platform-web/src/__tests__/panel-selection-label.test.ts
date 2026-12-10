@@ -24,12 +24,12 @@ import {
   DASHBOARD,
   OBJECT_TYPE,
 } from "@ontomato/contracts/platform-object-identifiers";
-import { createPanelInstance } from "../../../apps-sdk/src/panel/instance";
+import { createPanelInstance } from "@ontomato/panel-runtime/core/instance";
 import {
   childObjectNameKey,
   objectNameKey,
   panelSelection,
-} from "../../../apps-sdk/src/panel/state";
+} from "@ontomato/panel-runtime/core/state";
 
 const SESSION_ID = "11111111-1111-4111-8111-111111111111";
 const AGENT_ID = "22222222-2222-4222-8222-222222222222";

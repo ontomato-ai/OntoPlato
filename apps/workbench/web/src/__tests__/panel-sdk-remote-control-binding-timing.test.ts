@@ -11,9 +11,9 @@ import type { PanelHumanOperationPreparation } from "@ontomato/contracts/panel-a
 import type { PanelOwnerOperationDescriptor } from "@ontomato/contracts/panel-operations";
 import { TRIGGER } from "@ontomato/contracts/panel-client-requests";
 import { APPLICATION } from "@ontomato/contracts/platform-object-types";
-import { createDirectPanelInstance, type PanelReadPort } from "../../../../../packages/apps-sdk/src/panel/direct";
-import PanelMember from "../../../../../packages/apps-sdk/src/panel/PanelMember.vue";
-import { createPanelText } from "../../../../../packages/apps-sdk/src/panel/text";
+import { createDirectPanelInstance, type PanelReadPort } from "@ontomato/panel-runtime/core/direct";
+import PanelMember from "@ontomato/panel-runtime/core/PanelMember.vue";
+import { createPanelText } from "@ontomato/panel-runtime/core/text";
 import { noOperations } from "./panel-frame";
 
 /*

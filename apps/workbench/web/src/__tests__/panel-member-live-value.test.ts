@@ -4,9 +4,9 @@ import { definePanel, type DirectPanelManifest } from "@ontomato/contracts/panel
 import { TRIGGER } from "@ontomato/contracts/platform-object-types";
 import type { ProductPanelReadResponse } from "@ontomato/contracts/panel-host";
 import type { DirectProjection } from "@ontomato/contracts/product-panels";
-import { createDirectPanelInstance, type PanelMemberReadRequest, type PanelObserveHandlers } from "../../../../../packages/apps-sdk/src/panel/direct";
-import { createPanelInstance } from "../../../../../packages/apps-sdk/src/panel/instance";
-import { createPanelText } from "../../../../../packages/apps-sdk/src/panel/text";
+import { createDirectPanelInstance, type PanelMemberReadRequest, type PanelObserveHandlers } from "@ontomato/panel-runtime/core/direct";
+import { createPanelInstance } from "@ontomato/panel-runtime/core/instance";
+import { createPanelText } from "@ontomato/panel-runtime/core/text";
 import { noOperations } from "./panel-frame";
 
 vi.mock("@ontomato/contracts/panel-projection", async () => {

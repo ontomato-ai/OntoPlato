@@ -8,11 +8,11 @@ import type { PanelOwnerOperationDescriptor } from "@ontomato/contracts/panel-op
 import type { ProductProjection } from "@ontomato/contracts/product-panels";
 import ReferenceChoice from "../../../apps-sdk/src/base/ReferenceChoice.vue";
 import ObjectForm from "../../../apps-sdk/src/base/ObjectForm.vue";
-import { panelContextKey, projectionKey, type PanelContext } from "../../../apps-sdk/src/panel/context";
-import { resolveFormSaveAnswer } from "../../../apps-sdk/src/panel/member-forms";
-import { createPanelInstance, PanelConfirmationDeferred, PanelOperationDeferred, type PanelInstance, type PanelWriteResult } from "../../../apps-sdk/src/panel/instance";
-import { panelMemberKey, type PanelMemberContext } from "../../../apps-sdk/src/panel/member";
-import type { MemberOperationsState } from "../../../apps-sdk/src/panel/member-operations";
+import { panelContextKey, projectionKey, type PanelContext } from "@ontomato/panel-runtime/core/context";
+import { resolveFormSaveAnswer } from "@ontomato/panel-runtime/core/member-forms";
+import { createPanelInstance, PanelConfirmationDeferred, PanelOperationDeferred, type PanelInstance, type PanelWriteResult } from "@ontomato/panel-runtime/core/instance";
+import { panelMemberKey, type PanelMemberContext } from "@ontomato/panel-runtime/core/member";
+import type { MemberOperationsState } from "@ontomato/panel-runtime/core/member-operations";
 
 const customerType = "Customer";
 const platformType = "platform:BusinessKnowledge";

@@ -7,12 +7,12 @@ import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values"
 import { randomId } from "@ontomato/contracts/random-id";
 import type { PanelOwnerOperationDescriptor, PanelReadOperationResult } from "@ontomato/contracts/panel-operations";
 import { DataState, type DataStateResult } from "@ontomato/foundation-ui/data-state";
-import { usePanelContext, useProjectionSlot } from "../panel/context";
-import { classifyDispatchResponseForAction } from "../panel/instance";
-import { useMember, useMemberOperations } from "../panel/member";
-import { missingOperationDescriptorResult } from "../panel/member-operations";
-import { matchesExpectedCheckedKeys, matchesExpectedTarget, sameSubmissionValue } from "../panel/operation-binding";
-import { useDataStateLabels } from "./data-state-labels";
+import { usePanelContext, useProjectionSlot } from "@ontomato/panel-runtime/core/context";
+import { classifyDispatchResponseForAction } from "@ontomato/panel-runtime/core/instance";
+import { useMember, useMemberOperations } from "@ontomato/panel-runtime/core/member";
+import { missingOperationDescriptorResult } from "@ontomato/panel-runtime/core/member-operations";
+import { matchesExpectedCheckedKeys, matchesExpectedTarget, sameSubmissionValue } from "@ontomato/panel-runtime/core/operation-binding";
+import { useDataStateLabels } from "@ontomato/panel-runtime/core/data-state-labels";
 import { readConfigString } from "./localized-text";
 import {
   filterAllowedOperationInput,
@@ -27,8 +27,8 @@ import {
   type OperationOutcome,
   agentOperationSecretRefusal,
   agentOperationUploadRefusal,
-} from "./operation-dispatch";
-import { hasAgentOperationSecretInput } from "./operation-input-schema";
+} from "@ontomato/panel-runtime/core/operation-dispatch";
+import { hasAgentOperationSecretInput } from "@ontomato/panel-runtime/core/operation-input-schema";
 import OperationBatchReceipt from "./OperationBatchReceipt.vue";
 import OperationInputDialog from "./OperationInputDialog.vue";
 import OperationResult from "./OperationResult.vue";

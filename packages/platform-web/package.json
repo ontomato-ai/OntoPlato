@@ -6,7 +6,9 @@
   "exports": {
     ".": "./src/index.ts",
     "./entry-recovery": "./src/entry-recovery.ts",
-    "./style.css": "./src/style.css"
+    "./features/workbench": "./src/features/workbench/index.ts",
+    "./style.css": "./src/style.css",
+    "./styles/*": "./src/styles/*"
   },
   "scripts": {
     "typecheck": "vue-tsc --noEmit",
@@ -18,17 +20,18 @@
     "@ontomato/contracts": "workspace:*",
     "@ontomato/design-tokens": "workspace:*",
     "@ontomato/foundation-ui": "workspace:*",
-    "@ontomato/ontology-manager": "workspace:*",
+    "@ontomato/panel-runtime": "workspace:*",
     "@ontomato/platform-admin": "workspace:*",
+    "@ontomato/platform-auth": "workspace:*",
     "@ontomato/platform-core": "workspace:*",
     "@ontomato/platform-shell": "workspace:*",
-    "@ontomato/workbench-ui": "workspace:*",
-    "@vue/compiler-dom": "3.5.30",
     "element-plus": "2.13.6",
+    "lucide-vue-next": "1.0.0",
     "pinia": "3.0.4",
     "vue": "3.5.30",
     "vue-i18n": "10.0.8",
-    "vue-router": "5.0.4"
+    "vue-router": "5.0.4",
+    "zod": "3.25.76"
   },
   "devDependencies": {
     "@ontomato/builtin-panels": "workspace:*",
@@ -36,7 +39,6 @@
     "@vitejs/plugin-vue": "5.2.4",
     "@vue/test-utils": "2.5.1",
     "happy-dom": "20.14.3",
-    "lucide-vue-next": "1.0.0",
     "typescript": "5.9.3",
     "vite": "5.4.21",
     "vitest": "1.6.0",

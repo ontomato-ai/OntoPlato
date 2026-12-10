@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { inject, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { panelContextKey } from "../panel/context";
-import { panelMemberKey, useMemberOutput } from "../panel/member";
+import { panelContextKey } from "@ontomato/panel-runtime/core/context";
+import { panelMemberKey, useMemberOutput } from "@ontomato/panel-runtime/core/member";
 import {
   usePanelPreviewHost,
   type AppPreviewContext,
@@ -10,7 +10,7 @@ import {
   type AppPreviewStatus,
   type AppPreviewStatusPayload,
   type PanelPreviewMountHandle,
-} from "./panel-preview";
+} from "@ontomato/panel-runtime/core/panel-preview";
 
 /**
  * Official application preview component:

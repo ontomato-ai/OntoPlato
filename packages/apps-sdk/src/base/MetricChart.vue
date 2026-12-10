@@ -7,10 +7,10 @@ import type { chartProjectionTemplateSchema, DashboardMetricOutput } from "@onto
 import { MetricChart as ChartView } from "@ontomato/foundation-ui/chart";
 import { DataState, type DataStateResult } from "@ontomato/foundation-ui/data-state";
 import { TablePreview, type TableData } from "@ontomato/foundation-ui/preview";
-import { useMemberData, useMemberRefresh } from "../panel/member";
-import { panelContextKey } from "../panel/context";
+import { useMemberData, useMemberRefresh } from "@ontomato/panel-runtime/core/member";
+import { panelContextKey } from "@ontomato/panel-runtime/core/context";
 import { SdkDialog } from "../ui/SdkDialog";
-import { useDataStateLabels } from "./data-state-labels";
+import { useDataStateLabels } from "@ontomato/panel-runtime/core/data-state-labels";
 
 /** The source card's chart file and saved parameters, as its owner hands them over. */
 type ChartTemplate = ReturnType<typeof chartProjectionTemplateSchema.parse>;

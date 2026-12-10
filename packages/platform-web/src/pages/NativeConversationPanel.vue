@@ -11,13 +11,13 @@ import {
   type ApplicationPanelUse,
   type FrameConversationEntry,
 } from "@ontomato/contracts/product-panels";
-import { PanelHost, type PanelHostLabels, type PanelInstanceView } from "@ontomato/platform-shell";
+import { PanelHost, type PanelHostLabels, type PanelInstanceView } from "@ontomato/panel-runtime";
 import { platformRoutes } from "@ontomato/platform-shell/routes";
 import { applicationFrameHostKey } from "../application-frame-context";
 import { servePageComposer } from "../app-host";
 import { panelEntryInputs, routeOpenedEntry } from "../panel-entries";
-import { platformPanelHost, type PanelObjectChange } from "../panel-host";
-import type { PanelSessionFeed } from "../panel-session-runs";
+import { platformPanelHost, type PanelObjectChange } from "@ontomato/panel-runtime";
+import type { PanelSessionFeed } from "@ontomato/panel-runtime";
 
 const props = defineProps<{
   display: ConversationDisplay;

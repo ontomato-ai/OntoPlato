@@ -5,7 +5,7 @@ import {
 } from "@ontomato/contracts/platform-object-types";
 import type { ProductGraph } from "@ontomato/contracts/product-graph";
 import { unwrapJsonField } from "./display-value";
-import type { ObjectListRef } from "./object-list-types";
+import type { ObjectListRef } from "@ontomato/panel-runtime/core/object-list-types";
 
 /** Column categories in a layered product asset reference graph. */
 export type ProductAssetGraphCategory = ProductGraph["nodes"][number]["category"];

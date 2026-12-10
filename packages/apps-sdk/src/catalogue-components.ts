@@ -1,8 +1,8 @@
 import type { Component } from "vue";
 import { components } from "./catalogue";
-import type { ComponentMetadata } from "./components";
+import type { ComponentMetadata } from "@ontomato/panel-runtime/core/components";
 import { baseComponents } from "./base-components";
-import { packageComponent, type ComponentPackageReader } from "./panel/component-packages";
+import { packageComponent, type ComponentPackageReader } from "@ontomato/panel-runtime/core/component-packages";
 
 /*
  * The components of this SDK version, resolved by the `componentId` a projection record names: the metadata beside each

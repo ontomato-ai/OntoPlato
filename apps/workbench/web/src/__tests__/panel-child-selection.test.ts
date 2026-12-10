@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { watch } from "vue";
 import { definePanel } from "@ontomato/contracts/panel-manifest";
 import { ACTION, SKILL } from "@ontomato/contracts/platform-object-types";
-import { createPanelInstance } from "../../../../../packages/apps-sdk/src/panel/instance";
+import { createPanelInstance } from "@ontomato/panel-runtime/core/instance";
 import { noOperations } from "./panel-frame";
 
 it("clears child selection atomically when switching parent and carries child-object selection in pageContext", () => {

@@ -4,8 +4,8 @@ import { useI18n } from "vue-i18n";
 import { ElButton } from "element-plus/es/components/button/index";
 import { ElTooltip } from "element-plus/es/components/tooltip/index";
 import { DataState, type DataStateResult } from "@ontomato/foundation-ui/data-state";
-import { useMember, useMemberData, useMemberOutput, useMemberParam } from "../panel/member";
-import { useDataStateLabels } from "./data-state-labels";
+import { useMember, useMemberData, useMemberOutput, useMemberParam } from "@ontomato/panel-runtime/core/member";
+import { useDataStateLabels } from "@ontomato/panel-runtime/core/data-state-labels";
 import { SdkDialog } from "../ui/SdkDialog";
 import {
   computeProductAssetGraphLayout,

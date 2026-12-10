@@ -1,3 +1,4 @@
+import "../register-runtime";
 // The platform primitives: the shell's context, the data clients and the component that binds a MetricView.
 import "../styles.css";
 

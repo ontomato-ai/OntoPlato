@@ -43,26 +43,23 @@ vi.mock("@ontomato/agent-shell-ui", async (importOriginal) => {
   };
 });
 
-vi.mock("../panel-host", () => ({
-  resolveApplicationEntry: async ({ path }: { path: string }) => {
-    entryRequests.push(path);
-    const use = uses.find((candidate) => candidate.path === path);
-    if (!use) throw new ApiRequestError(`No entry at ${path}`, 404);
-    if (delayPath === path) {
-      await new Promise<void>((resolve) => {
-        resolveGate = resolve;
-      });
-    }
-    return buildOpenResponse(use);
-  },
-  platformPanelHost: (_applicationId: string, use: ApplicationPanelUse) => ({ use }),
-  onPanelReadDenied: () => () => {},
-}));
-
-vi.mock("@ontomato/platform-shell", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@ontomato/platform-shell")>();
+vi.mock("@ontomato/panel-runtime", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@ontomato/panel-runtime")>();
   return {
     ...actual,
+    resolveApplicationEntry: async ({ path }: { path: string }) => {
+      entryRequests.push(path);
+      const use = uses.find((candidate) => candidate.path === path);
+      if (!use) throw new ApiRequestError(`No entry at ${path}`, 404);
+      if (delayPath === path) {
+        await new Promise<void>((resolve) => {
+          resolveGate = resolve;
+        });
+      }
+      return buildOpenResponse(use);
+    },
+    platformPanelHost: (_applicationId: string, use: ApplicationPanelUse) => ({ use }),
+    onPanelReadDenied: () => () => {},
     PanelHost: defineComponent({
       props: {
         port: { type: Object, required: true },

@@ -5,7 +5,7 @@ import { ElDropdown, ElDropdownItem, ElDropdownMenu } from "element-plus/es/comp
 import type { PanelConversationEntry } from "@ontomato/contracts/panel-conversation-entry";
 import type { PanelRowActionTone } from "@ontomato/contracts/panel-projection";
 import { curatedIcon } from "@ontomato/foundation-ui/icons";
-import type { ObjectListRowActionPrefill } from "./object-list-types";
+import type { ObjectListRowActionPrefill } from "@ontomato/panel-runtime/core/object-list-types";
 import UnavailableTooltip from "./UnavailableTooltip.vue";
 
 export interface ResolvedRowActionItem {

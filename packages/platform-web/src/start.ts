@@ -1,3 +1,4 @@
+import "./panel-runtime-setup";
 import { followThemeChanges, initializePlatformTheme } from "@ontomato/platform-core/composables/useTheme";
 import { createApp, type App as VueApp } from "vue";
 import { installProductEmbedding } from './app-host';
@@ -9,15 +10,11 @@ import { installWorkbenchI18n, workbenchLanguage, type WorkbenchI18n } from "@on
 import {
   startWorkbenchSessionWatcher,
 } from "@ontomato/platform-core";
-import {
-  installWorkbenchGuards,
-  installWorkbenchContent,
-  ontologyServiceAccessKey,
-  type OntologyServiceAccess,
-  type WorkbenchContent,
-} from "@ontomato/workbench-ui";
+import { installWorkbenchGuards } from "./workbench-guard";
+import { installWorkbenchContent, type WorkbenchContent } from "./content";
+import { ontologyServiceAccessKey, type OntologyServiceAccess } from "./ontology-service";
 import { installOntomatoTheme } from "@ontomato/design-tokens";
-import { installPanelBackPopStateListener } from "@ontomato/platform-shell";
+import { installPanelBackPopStateListener } from "@ontomato/panel-runtime";
 import { resetApplicationCatalog } from "./catalog";
 import { DETAIL_SELECTIONS, detailSelectionGuard } from "./detail-selection";
 import { installKeptPageAddressGuard } from "./kept-page-address";

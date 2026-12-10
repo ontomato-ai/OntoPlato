@@ -7,10 +7,10 @@ import { definePanel, type DirectPanelManifest } from "@ontomato/contracts/panel
 import type { DirectProjection } from "@ontomato/contracts/product-panels";
 import type { ProductPanelReadResponse } from "@ontomato/contracts/panel-host";
 import { AGENT_DEFINITION, ATTRIBUTE, FUNCTION, OBJECT_TYPE } from "@ontomato/contracts/platform-object-types";
-import { PanelFormAdapters, type PanelFormAdapter, type PanelFormHandle } from "../../../../../packages/apps-sdk/src/panel/forms";
-import { createPanelInstance } from "../../../../../packages/apps-sdk/src/panel/instance";
-import { mountDirectPanel } from "../../../../../packages/apps-sdk/src/panel/direct-mount";
-import { createPanelText } from "../../../../../packages/apps-sdk/src/panel/text";
+import { PanelFormAdapters, type PanelFormAdapter, type PanelFormHandle } from "@ontomato/panel-runtime/core/forms";
+import { createPanelInstance } from "@ontomato/panel-runtime/core/instance";
+import { mountDirectPanel } from "@ontomato/panel-runtime/core/direct-mount";
+import { createPanelText } from "@ontomato/panel-runtime/core/text";
 import { directRun, noOperations } from "./panel-frame";
 
 const record = {

@@ -2,11 +2,11 @@ import { computed, inject, type ComputedRef } from "vue";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import type { PanelRowOperationsMap } from "@ontomato/contracts/panel-host";
 import { authoredReadParameterSource, directReadDeclaration } from "@ontomato/contracts/panel-projection";
-import { panelContextKey } from "../panel/context";
-import type { MemberInputs } from "../panel/direct";
-import { useMember, useMemberData } from "../panel/member";
-import type { MemberDataState } from "../panel/member-data-state";
-import type { PlatformObjectRecord } from "../panel/platform-objects";
+import { panelContextKey } from "@ontomato/panel-runtime/core/context";
+import type { MemberInputs } from "@ontomato/panel-runtime/core/direct";
+import { useMember, useMemberData } from "@ontomato/panel-runtime/core/member";
+import type { MemberDataState } from "@ontomato/panel-runtime/core/member-data-state";
+import type { PlatformObjectRecord } from "@ontomato/panel-runtime/core/platform-objects";
 
 /**
  * Single-shot cap for customer `ObjectType.query` reads. Neither Node (`customer-reads.ts`) nor Java

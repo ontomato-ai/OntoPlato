@@ -21,7 +21,8 @@
     "./reader": "./src/reader/index.ts",
     "./tree": "./src/tree/index.ts",
     "./visibility": "./src/visibility.ts",
-    "./data-state": "./src/data-state/index.ts"
+    "./data-state": "./src/data-state/index.ts",
+    "./unsaved-changes": "./src/unsaved-changes.ts"
   },
   "scripts": {
     "typecheck": "vue-tsc --noEmit",

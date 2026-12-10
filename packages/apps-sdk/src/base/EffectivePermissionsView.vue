@@ -13,8 +13,8 @@ import { ElTag } from "element-plus/es/components/tag/index";
 import { ElTooltip } from "element-plus/es/components/tooltip/index";
 import { DataState, type DataStateResult } from "@ontomato/foundation-ui/data-state";
 import { curatedIcon } from "@ontomato/foundation-ui/icons";
-import { useMember, useMemberData } from "../panel/member";import type { PlatformObjectRecord } from "../panel/platform-objects";
-import { useDataStateLabels } from "./data-state-labels";
+import { useMember, useMemberData } from "@ontomato/panel-runtime/core/member";import type { PlatformObjectRecord } from "@ontomato/panel-runtime/core/platform-objects";
+import { useDataStateLabels } from "@ontomato/panel-runtime/core/data-state-labels";
 import { rawRecordField } from "./record-field";
 import type {
   EffectiveManagementGroupItem,

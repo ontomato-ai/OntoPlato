@@ -3,7 +3,7 @@ import { defineComponent, h, nextTick, ref } from "vue";
 import { flushPromises, mount } from "@vue/test-utils";
 import { createMemoryHistory, createRouter, RouterView } from "vue-router";
 import type { ApplicationOpenResponse, ApplicationPanelUse } from "@ontomato/contracts/product-panels";
-import type { DirectPanelRun } from "@ontomato/platform-shell";
+import type { DirectPanelRun } from "@ontomato/panel-runtime";
 import { ApiRequestError } from "@ontomato/platform-core";
 import { installWorkbenchI18n, workbenchI18n } from "@ontomato/platform-core/i18n";
 import publicEn from "@ontomato/platform-core/locales/en";
@@ -85,7 +85,8 @@ vi.mock("@ontomato/foundation-ui/visibility", () => ({
   },
 }));
 
-vi.mock("../panel-host", () => ({
+vi.mock("@ontomato/panel-runtime", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@ontomato/panel-runtime")>()),
   resolveApplicationEntry: (query: { path?: string; useId?: string }) => resolveApplicationEntryMock(query),
   cachedApplicationFrameManifest: vi.fn(() => null),
   builtinFramePanelHost: (applicationId: string, framePanelId: string) => ({
@@ -103,10 +104,6 @@ vi.mock("../panel-host", () => ({
     applicationId,
     use,
   }),
-}));
-
-vi.mock("@ontomato/platform-shell", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@ontomato/platform-shell")>()),
   PanelHost: defineComponent({
     props: {
       port: { type: Object, required: true },

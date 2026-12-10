@@ -9,9 +9,9 @@ import type { ProductPanelReadResponse } from "@ontomato/contracts/panel-host";
 import type { PanelFormDescription, PanelFormField, PanelFormValues } from "@ontomato/contracts/panel-projection";
 import { AGENT_DEFINITION } from "@ontomato/contracts/platform-object-types";
 import { randomId } from "@ontomato/contracts/random-id";
-import { mountDirectPanel } from "../../../../../packages/apps-sdk/src/panel/direct-mount";
-import { panelContextKey } from "../../../../../packages/apps-sdk/src/panel/context";
-import { directPanelContext, type PanelMemberReadRequest } from "../../../../../packages/apps-sdk/src/panel/direct";
+import { mountDirectPanel } from "@ontomato/panel-runtime/core/direct-mount";
+import { panelContextKey } from "@ontomato/panel-runtime/core/context";
+import { directPanelContext, type PanelMemberReadRequest } from "@ontomato/panel-runtime/core/direct";
 import { directRun, noOperations } from "./panel-frame";
 
 const baseRecord = {

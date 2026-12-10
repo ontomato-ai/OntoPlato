@@ -5,7 +5,7 @@ import { expect, expectTypeOf, it, vi } from "vitest";
 import { sessionRunNotices } from "@ontomato/agent-shell-ui";
 import type { AgentHostSessionRunFrame } from "@ontomato/contracts/agent-host";
 import type { AgentSessionReplyValue, useAgentSessionReader } from "@ontomato/apps-sdk/chat";
-import type { PanelWriteResult } from "../../../apps-sdk/src/panel/instance";
+import type { PanelWriteResult } from "@ontomato/panel-runtime/core/instance";
 import { agentSessionHistoryValueSchema, agentSessionReplyItemSchema, agentSessionRunSnapshotValueSchema, agentSessionTaskProcessItemSchema, type AgentSessionPublicEvent } from "@ontomato/contracts/agent-session-read-values";
 import { agentSessionTaskSnapshotSchema } from "@ontomato/contracts/agent-session-task-snapshot";
 import { AGENT_SESSION, ANSWER_AGENT_SESSION, CANCEL_AGENT_SESSION, SEND_AGENT_SESSION } from "@ontomato/contracts/platform-object-identifiers";
@@ -14,9 +14,9 @@ import type { PanelOperationConfirmationResult } from "@ontomato/contracts/panel
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import type { ProductProjection } from "@ontomato/contracts/product-panels";
 import { panelModuleFor, type DirectPanelMount, type PanelMemberReadRequest } from "@ontomato/apps-sdk/direct";
-import type { PanelMemberLiveReadRequest, PanelObserveHandlers } from "../../../apps-sdk/src/panel/direct";
+import type { PanelMemberLiveReadRequest, PanelObserveHandlers } from "@ontomato/panel-runtime/core/direct";
 import en from "@ontomato/platform-core/locales/en";
-import { loadDomainComponent } from "../domain-component";
+import { loadDomainComponent } from "@ontomato/panel-runtime";
 import sessionReaderProbe from "./fixtures/agent-session-reader-probe.mjs?raw";
 
 it("offers the same member SDK to an authored component without exposing the panel host", async () => {
