@@ -268,9 +268,7 @@ class PlatformIdentityIntegrationTest {
         var candidates = List.of(
                 new AuthorizationPolicies.EntryContentFact(Kind.AGENT, "helper", Verb.USE, false, null, "author", "Helper"),
                 new AuthorizationPolicies.EntryContentFact(Kind.AGENT, "helper", Verb.VIEW, false, null, "author", "Helper definition"),
-                new AuthorizationPolicies.EntryContentFact(Kind.ACTION, "run-report", Verb.EXECUTE, false, scope, null, "Run report"),
-                new AuthorizationPolicies.EntryContentFact(Kind.ACTION, "run-report", Verb.VIEW, false, null, null, "Action definition"),
-                new AuthorizationPolicies.EntryContentFact(Kind.READ_FUNCTION, "read-report", Verb.VIEW, false, null, null, "Read function definition"));
+                new AuthorizationPolicies.EntryContentFact(Kind.ACTION, "run-report", Verb.EXECUTE, false, scope, null, "Run report"));
         when(panels.requireUsableRegistration(eq("domain"), eq("app-policy-tree"), any(), anyList(), any(), any(), any(), any(), anyList()))
                 .thenReturn(List.of(new AuthorizationPolicies.EntryContentCandidates(entryId, candidates)));
         var catalog = new ApplicationCatalog(jdbc, transactions, access, "{}", panels, new MemberPrincipalDirectory(jdbc), authorization);
