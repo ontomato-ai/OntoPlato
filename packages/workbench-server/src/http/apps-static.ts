@@ -57,6 +57,13 @@ function mountBundle(app: Express, mountPath: string, dist: string): void {
       const script = `<script>try{localStorage.setItem('accessToken',${JSON.stringify(handed)});window.__DATAGOV_EMBED_CONTEXT__=Object.freeze({origin:location.origin,token:${JSON.stringify(handed)}});}catch(e){}</script>`;
       html = html.includes("</head>") ? html.replace("</head>", script + "</head>") : script + html;
     }
+    // The panel covers the frame until the workbench paints its shell. Announce readiness
+    // from here because the bundle itself never talks to its host before the first render.
+    const readyToken = typeof req.query.datagovPreviewReady === "string" ? req.query.datagovPreviewReady : "";
+    if (readyToken && /^[A-Za-z0-9._-]{8,128}$/.test(readyToken)) {
+      const ready = `<script>(function(){var token=${JSON.stringify(readyToken)};if(!token||window.parent===window)return;var origin=location.origin;window.__DATAGOV_EMBED_CONTEXT__=Object.freeze({origin:origin,token:token});function post(){try{window.parent.postMessage({type:'datagov:workbench-ready',token:token},origin);}catch(e){}}var observer=new MutationObserver(check);function check(){var shell=document.querySelector('.project-shell');if(!shell||!shell.getClientRects().length)return;observer.disconnect();requestAnimationFrame(post);}observer.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style','hidden']});check();setTimeout(post,8000);})();</script>`;
+      html = html.includes("</head>") ? html.replace("</head>", ready + "</head>") : ready + html;
+    }
     res.type("html").send(html);
   });
 }
