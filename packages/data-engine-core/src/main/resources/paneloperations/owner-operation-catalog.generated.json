@@ -2901,7 +2901,7 @@
       "source" : "draft"
     },
     "batch" : false,
-    "permission" : "settings.general.change",
+    "permission" : [ "settings.general.read", "settings.general.change" ],
     "fixedForm" : {
       "primaryKey" : "general",
       "read" : "form"
@@ -2941,8 +2941,8 @@
           }
         }
       },
-      "required" : [ "values" ],
       "additionalProperties" : false,
+      "required" : [ "values" ],
       "$schema" : "http://json-schema.org/draft-07/schema#"
     },
     "resultSchema" : {
@@ -3191,7 +3191,7 @@
       "panels.confirmation.removeOrgMembershipPositionsSeparator" : "、",
       "panels.confirmation.removeUserImpact" : "此操作将把所选成员移出当前域，并清除其域成员身份、组织归属和角色分配。",
       "panels.confirmation.revokeUserApiKeyImpact" : "此操作将立即吊销该成员的全部 API 密钥，使用这些密钥的调用会立即失效。",
-      "GeneralSettings.save.failed" : "Unable to save general settings",
+      "GeneralSettings.save.failed" : "无法保存通用设置。",
       "GeneralSettings.save.label" : "保存通用设置"
     },
     "zh-TW" : {
@@ -3296,7 +3296,7 @@
       "panels.confirmation.removeOrgMembershipPositionsSeparator" : "、",
       "panels.confirmation.removeUserImpact" : "此操作會將所選成員移出目前域，並清除其域成員身分、組織歸屬與角色指派。",
       "panels.confirmation.revokeUserApiKeyImpact" : "此操作會立即撤銷該成員的全部 API 金鑰，使用這些金鑰的呼叫會立即失效。",
-      "GeneralSettings.save.failed" : "Unable to save general settings",
+      "GeneralSettings.save.failed" : "無法儲存一般設定。",
       "GeneralSettings.save.label" : "儲存一般設定"
     },
     "ja" : {
@@ -3401,7 +3401,7 @@
       "panels.confirmation.removeOrgMembershipPositionsSeparator" : "、",
       "panels.confirmation.removeUserImpact" : "選択したメンバーをこのドメインから削除し、ドメイン所属・組織所属・ロール割り当てを解除します。",
       "panels.confirmation.revokeUserApiKeyImpact" : "このメンバーのすべての API キーを直ちに失効させます。これらのキーを使う呼び出しはすぐに使えなくなります。",
-      "GeneralSettings.save.failed" : "Unable to save general settings",
+      "GeneralSettings.save.failed" : "一般設定を保存できませんでした。",
       "GeneralSettings.save.label" : "一般設定を保存"
     },
     "fr" : {
@@ -3506,7 +3506,7 @@
       "panels.confirmation.removeOrgMembershipPositionsSeparator" : ", ",
       "panels.confirmation.removeUserImpact" : "Retire l'utilisateur sélectionné de ce domaine et supprime ses appartenances, affectations organisationnelles et attributions de rôles.",
       "panels.confirmation.revokeUserApiKeyImpact" : "Révoque immédiatement toutes les clés API du membre. Les appels qui les utilisent cessent de fonctionner.",
-      "GeneralSettings.save.failed" : "Unable to save general settings",
+      "GeneralSettings.save.failed" : "Impossible d’enregistrer les paramètres généraux.",
       "GeneralSettings.save.label" : "Enregistrer les paramètres généraux"
     },
     "de" : {
@@ -3611,7 +3611,7 @@
       "panels.confirmation.removeOrgMembershipPositionsSeparator" : ", ",
       "panels.confirmation.removeUserImpact" : "Entfernt den ausgewählten Benutzer aus dieser Domäne und löscht Domänenmitgliedschaften, Organisationszuordnungen und Rollenzuweisungen.",
       "panels.confirmation.revokeUserApiKeyImpact" : "Widerruft sofort alle API-Schlüssel des Mitglieds. Aufrufe mit diesen Schlüsseln funktionieren danach nicht mehr.",
-      "GeneralSettings.save.failed" : "Unable to save general settings",
+      "GeneralSettings.save.failed" : "Die allgemeinen Einstellungen konnten nicht gespeichert werden.",
       "GeneralSettings.save.label" : "Allgemeine Einstellungen speichern"
     },
     "it" : {
@@ -3716,7 +3716,7 @@
       "panels.confirmation.removeOrgMembershipPositionsSeparator" : ", ",
       "panels.confirmation.removeUserImpact" : "Rimuove l'utente selezionato da questo dominio ed elimina le sue appartenenze, collocazioni organizzative e assegnazioni di ruoli.",
       "panels.confirmation.revokeUserApiKeyImpact" : "Revoca immediatamente tutte le chiavi API del membro. Le chiamate che le usano smettono di funzionare.",
-      "GeneralSettings.save.failed" : "Unable to save general settings",
+      "GeneralSettings.save.failed" : "Impossibile salvare le impostazioni generali.",
       "GeneralSettings.save.label" : "Salva le impostazioni generali"
     },
     "ar" : {
@@ -3821,7 +3821,7 @@
       "panels.confirmation.removeOrgMembershipPositionsSeparator" : ", ",
       "panels.confirmation.removeUserImpact" : "يزيل المستخدم المحدد من هذا النطاق ويمسح عضويات النطاق والانتماءات التنظيمية وتعيينات الأدوار الخاصة به.",
       "panels.confirmation.revokeUserApiKeyImpact" : "يلغي جميع مفاتيح API الخاصة بالعضو فوراً، وتتوقف الاستدعاءات التي تستخدمها عن العمل.",
-      "GeneralSettings.save.failed" : "Unable to save general settings",
+      "GeneralSettings.save.failed" : "تعذّر حفظ الإعدادات العامة",
       "GeneralSettings.save.label" : "حفظ الإعدادات العامة"
     }
   }

@@ -173,13 +173,13 @@ function success(operation: BoundOperation, host: PanelOperationHost, context: R
   };
 }
 
-async function executeWrite(operation: BoundOperation, host: PanelOperationHost, target: PanelOperationTarget | null,
-  input: RuntimeJsonObject, resultSchema: z.ZodTypeAny, option?: boolean): Promise<SinglePanelOperationOutcome> {
-  if (!operation.call && operation.request && operation.request.transport !== "productOwner") {
-    return (await executeDeclaredHttpWrite(operation, host, target, input, resultSchema, option)).outcome;
-  }
+type DeclaredWriteOutcome = Extract<SinglePanelOperationOutcome, { kind: "success" | "refusal" | "failure" }>;
+
+/** The direct settings route also projects the owner's transport status onto its public HTTP response. */
+export async function executeDeclaredWrite(operation: BoundOperation, host: PanelOperationHost, target: PanelOperationTarget | null,
+  input: RuntimeJsonObject, resultSchema: z.ZodTypeAny, option?: boolean): Promise<{ outcome: DeclaredWriteOutcome; ownerStatus?: unknown }> {
   let data: RuntimeJsonObject;
-  const refusalCode = operation.call?.refusalCode ?? operation.request?.failureCode;
+  const refusalCode = operation.call?.refusalCode ?? (operation.request?.transport === "productOwner" ? operation.request.failureCode : undefined);
   try {
     if (operation.call) {
       const receipt = await operation.calls!.writes[operation.call.name](host, target as PanelRecordTarget, input);
@@ -188,33 +188,25 @@ async function executeWrite(operation: BoundOperation, host: PanelOperationHost,
       const request = operation.request!;
       const body = bodyFor(operation, host.locale, target, input);
       if (request.optionField && option !== undefined) body[request.optionField] = option;
-      const response = await backendPost(operation.id, config.dataQuery.baseUrl + request.path, body,
-        { headers: productDefinitionOwnerHeaders(host.executor.credentials), retries: 1 });
-      data = runtimeJsonObjectSchema.parse(JSON.parse(response.text));
+      if (request.transport === "productOwner") {
+        const response = await backendPost(operation.id, config.dataQuery.baseUrl + request.path, body,
+          { headers: productDefinitionOwnerHeaders(host.executor.credentials), retries: 1 });
+        data = runtimeJsonObjectSchema.parse(JSON.parse(response.text));
+      } else {
+        const envelope = await ownerPost(host, request.path, body, ownerEnvelopeSchema,
+          operation.requestErrorKey && operation.text(host.locale, operation.requestErrorKey, { path: request.path }));
+        if (!envelope.success) return {
+          outcome: ownerWriteFailure(envelope, request.failureCode, operation.text(host.locale, request.failureKey)),
+          ownerStatus: envelope.status,
+        };
+        data = runtimeJsonObjectSchema.parse(operation.kind === "form.save" ? envelope.data : envelope.data ?? {});
+      }
     }
   } catch (error) {
     if (!refusalCode || !(error instanceof HttpError) || error.status < 400 || error.status >= 500) throw error;
-    return { kind: "refusal", code: error.code ?? refusalCode, message: error.message };
+    return { outcome: { kind: "refusal", code: error.code ?? refusalCode, message: error.message } };
   }
   const outcome = success(operation, host, { target, input, data });
-  resultSchema.parse(outcome.data);
-  return outcome;
-}
-
-/** The owner status is available to HTTP callers that expose it in their own response contract. */
-export async function executeDeclaredHttpWrite(operation: BoundOperation, host: PanelOperationHost,
-  target: PanelOperationTarget | null, input: Record<string, unknown>, resultSchema: z.ZodTypeAny, option?: boolean) {
-  const request = operation.request!;
-  const body = bodyFor(operation, host.locale, target, input);
-  if (request.optionField && option !== undefined) body[request.optionField] = option;
-  const envelope = await ownerPost(host, request.path, body, ownerEnvelopeSchema,
-    operation.requestErrorKey && operation.text(host.locale, operation.requestErrorKey, { path: request.path }));
-  if (!envelope.success) return {
-    outcome: ownerWriteFailure(envelope, request.failureCode, operation.text(host.locale, request.failureKey)),
-    ownerStatus: envelope.status,
-  };
-  const data = runtimeJsonObjectSchema.parse(operation.kind === "form.save" ? envelope.data : envelope.data ?? {});
-  const outcome = success(operation, host, { target, input: input as RuntimeJsonObject, data });
   resultSchema.parse(outcome.data);
   return { outcome };
 }
@@ -286,10 +278,10 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
     };
   }
   const resultSchema = objectValidator(operation.resultSchema);
-  const execute = (host: PanelOperationHost, target: PanelOperationTarget | null, input: Record<string, unknown>,
+  const execute = async (host: PanelOperationHost, target: PanelOperationTarget | null, input: Record<string, unknown>,
     _intentId: string, _basis?: unknown, option?: boolean) =>
-    executeWrite(operation, host, target, operation.trimInput ? normalizeInput(input as RuntimeJsonObject, operation.trimInput) : input as RuntimeJsonObject,
-      resultSchema, option);
+    (await executeDeclaredWrite(operation, host, target, operation.trimInput ? normalizeInput(input as RuntimeJsonObject, operation.trimInput) : input as RuntimeJsonObject,
+      resultSchema, option)).outcome;
   const write = { ...base, resultSchema, effect: "write" as const, inspectImpact: declaredImpact(operation), execute };
   if (operation.kind === "form.save") return {
     ...write, kind: "form.save", batch: false, create: operation.create,

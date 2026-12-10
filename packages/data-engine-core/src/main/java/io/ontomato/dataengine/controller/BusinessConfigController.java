@@ -20,6 +20,7 @@ import io.ontomato.dataengine.dataAdapter.DataAdapterRegistry;
 import io.ontomato.dataengine.dataAdapter.MultiDataSourceValidator;
 import io.ontomato.dataengine.episteme.EpistemeSchema;
 import io.ontomato.dataengine.paneloperations.PanelOperationCatalog.Declaration;
+import io.ontomato.dataengine.paneloperations.PanelOperationSchemas;
 import io.ontomato.dataengine.paneloperations.PanelOperationCatalog.LabelSource;
 import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
 import io.ontomato.dataengine.service.AdminService;
@@ -493,31 +494,18 @@ public class BusinessConfigController {
             new GeneralLanguage("de", "Deutsch"), new GeneralLanguage("ar", "العربية"));
 
     public static List<Declaration> panelOperationDeclarations() {
-        var input = generalJsonSchema(JSONObject.of("type", "object", "properties", JSONObject.of(
-                "values", formValuesSchema("#/properties/values/additionalProperties"),
-                "submittedFields", JSONObject.of("type", "array", "items",
-                        JSONObject.of("type", "string", "pattern", "^(?:\\/(?:[^~/]|~[01])*)+$"))),
-                "required", List.of("values"), "additionalProperties", false));
         var operation = JSONObject.of(
                 "id", GENERAL_TYPE + ".save", "objectType", GENERAL_TYPE, "labelKey", "GeneralSettings.save.label",
                 "kind", "form.save", "effect", "write", "target", JSONObject.of("source", "draft"),
-                "batch", false, "permission", GENERAL_CHANGE,
+                "batch", false, "permission", List.of(GENERAL_READ, GENERAL_CHANGE),
                 "fixedForm", JSONObject.of("primaryKey", GENERAL_KEY, "read", GENERAL_FORM_READ),
-                "inputSchema", input, "resultSchema", generalJsonSchema(formValuesSchema("#/additionalProperties")),
+                "inputSchema", PanelOperationSchemas.formSaveInput(),
+                "resultSchema", generalJsonSchema(PanelOperationSchemas.runtimeObject("#/additionalProperties")),
                 "request", JSONObject.of("path", GENERAL_SAVE_PATH, "body", "input",
                         "failureCode", "GENERAL_SETTINGS_SAVE_FAILED", "failureKey", "GeneralSettings.save.failed"),
                 "result", JSONObject.of("objectTypes", List.of(GENERAL_TYPE),
                         "objects", List.of(JSONObject.of("from", "target"))));
         return List.of(new Declaration(operation, new LabelSource("general_settings_panel", "GeneralSettings.save.")));
-    }
-
-    private static JSONObject formValuesSchema(String valueRef) {
-        var value = JSONObject.of("$ref", valueRef);
-        return JSONObject.of("type", "object", "additionalProperties", JSONObject.of("anyOf", List.of(
-                JSONObject.of("type", "null"), JSONObject.of("type", "boolean"),
-                JSONObject.of("type", "number"), JSONObject.of("type", "string"),
-                JSONObject.of("type", "array", "items", value),
-                JSONObject.of("type", "object", "additionalProperties", value))));
     }
 
     private record GeneralLanguage(String value, String label) {

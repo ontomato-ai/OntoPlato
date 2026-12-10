@@ -65,6 +65,13 @@ describe("GeneralSettings.save", () => {
     });
   });
 
+  it("uses the owner locale when a failed save returns no message", async () => {
+    const host = { initiator: actor, executor: actor, locale: "zh-CN",
+      request: vi.fn().mockResolvedValue(Response.json({ success: false })), requestWorkbench: vi.fn() };
+    expect(await operation.execute(host, target, { values: {} }, "00000000-0000-4000-8000-000000000001"))
+      .toMatchObject({ kind: "failure", code: "GENERAL_SETTINGS_SAVE_FAILED", message: "无法保存通用设置。" });
+  });
+
   it("saves the fixed target and returns the owner values and refresh identities", async () => {
     expect(operation.targetSchema.safeParse({ ...target, primaryKey: "other" }).success).toBe(false);
     expect(operation.targetSchema.safeParse({ kind: "draft", objectType: GENERAL_SETTINGS }).success).toBe(false);
