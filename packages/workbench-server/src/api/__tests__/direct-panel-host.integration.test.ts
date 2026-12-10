@@ -295,11 +295,11 @@ beforeAll(async () => {
         panelId: codePanelId },
     } });
   });
-  app.post("/platform/triggers/:taskId/runs", (req, res) => {
+  app.post("/platform/triggers/panel-operation/run-now", (req, res) => {
     expect(req.header("tk")).toBe("host-reader");
-    expect(req.params.taskId).toBe(scheduledRun.taskId);
+    expect(req.body).toEqual({ target: { kind: "object", objectType: "platform:Trigger", primaryKey: scheduledRun.taskId }, input: {} });
     frameDispatches.push(req.header("Idempotency-Key")!);
-    res.json(scheduledRun);
+    res.status(202).json({ kind: "success", data: scheduledRun, message: "The run has started." });
   });
   const authenticateFixture: express.RequestHandler = (req, _res, next) => {
     Object.assign(req, { domainId: req.header("X-Test-Domain") ?? "pilot", userId: req.header("X-Test-User") ?? "reader",
