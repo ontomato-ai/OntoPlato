@@ -43,7 +43,6 @@ import { writeBundledAppSdkFixture } from "../../__tests__/fixtures/bundled-app-
 import { mountEntryDependencyOwner } from "../../__tests__/fixtures/entry-dependency-owner";
 import { createFakeJavaProductStorage } from "../../__tests__/fixtures/java-product-storage";
 import { readSseFrames } from "../../infrastructure/agent-runtime/client";
-import { ensureAssistantDefaultPromptSchema } from "../../infrastructure/postgres-migrations/20261105-assistant-default-prompts/schema";
 import { ensureAssistantSchema } from "../../infrastructure/postgres-migrations/20261028-assistant/schema";
 import { ensureDomainComponentsSchema } from "../../infrastructure/postgres-migrations/20261122-domain-components/schema";
 import { ensureProductPanelsSchema } from "../../infrastructure/postgres-migrations/20261118-product-panels/schema";
@@ -110,7 +109,6 @@ beforeAll(async () => {
   await ensureDomainComponentsSchema(state.pool);
   await ensurePanelOperationsSchema(state.pool);
   await ensureAssistantSchema(state.pool);
-  await ensureAssistantDefaultPromptSchema(state.pool);
   contentRoot = await mkdtemp(path.join(os.tmpdir(), "direct-panel-host-"));
   cataloguePath = await writeBundledAppSdkFixture(contentRoot);
   const publicSkillsRoot = path.join(contentRoot, "public-skills");
