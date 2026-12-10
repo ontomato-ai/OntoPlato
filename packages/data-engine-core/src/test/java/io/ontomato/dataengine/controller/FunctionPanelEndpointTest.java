@@ -29,6 +29,7 @@ import io.ontomato.dataengine.service.agent.OntologyAgentStore.Owner;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.Audience;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies.Selection;
 import io.ontomato.dataengine.util.SpringBeanUtil;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -247,12 +248,15 @@ class FunctionPanelEndpointTest {
 
   @Test
   void panelSaveRejectsAnIdInADraftOrAnIdDifferentFromTheSelectedFunction() throws Exception {
-    for (String target : List.of(
-        "{\"kind\":\"draft\"}", "{\"kind\":\"object\",\"objectType\":\"platform:Function\",\"primaryKey\":\"f1\"}")) {
-      var response = perform("/internal/panel/function/save",
-          "{\"target\":" + target + ",\"input\":{\"values\":{\"id\":\"other\"}}}", 400);
-      assertEquals("TARGET_ID_MISMATCH", response.getString("code"));
-    }
+    var draft = perform("/internal/panel/function/save", """
+        {"target":{"kind":"draft"},"input":{"values":{"id":"other"}}}""", 400, "zh-CN");
+    assertEquals("TARGET_ID_MISMATCH", draft.getString("code"));
+    assertEquals("新建对象不能携带 ID", draft.getString("message"));
+    var existing = perform("/internal/panel/function/save", """
+        {"target":{"kind":"object","objectType":"platform:Function","primaryKey":"f1"},
+         "input":{"values":{"id":"other"}}}""", 400, "zh-CN");
+    assertEquals("TARGET_ID_MISMATCH", existing.getString("code"));
+    assertEquals("提交值指定了另一个对象", existing.getString("message"));
     verifyNoInteractions(functionService);
   }
 
@@ -286,13 +290,15 @@ class FunctionPanelEndpointTest {
     var explainer = mock(FunctionCodeExplanationService.class);
     ReflectionTestUtils.setField(controller, "explanationService", explainer);
     var invalidFiles = perform("/internal/panel/function/explain-draft", """
-        {"target":{"kind":"draft"},"input":{"draft":{"files":[]},"parameters":{}}}""", 400);
-    assertEquals("FUNCTION_FILES_REQUIRED", invalidFiles.getJSONObject("error").getString("code"));
+        {"target":{"kind":"draft"},"input":{"draft":{"files":[]},"parameters":{}}}""", 400, "zh-CN").getJSONObject("error");
+    assertEquals("FUNCTION_FILES_REQUIRED", invalidFiles.getString("code"));
+    assertEquals("解释草稿需要提供函数文件", invalidFiles.getString("message"));
 
     var invalidOperation = perform("/internal/panel/function/explain-draft", """
         {"target":{"kind":"draft"},"input":{"draft":{"operation":"OPERATION_PRODUCT",
-         "files":[{"path":"main.py","content":"# ontomato-python:2"}]},"parameters":{}}}""", 422);
-    assertEquals("FUNCTION_OPERATION_INVALID", invalidOperation.getJSONObject("error").getString("code"));
+         "files":[{"path":"main.py","content":"# ontomato-python:2"}]},"parameters":{}}}""", 422, "zh-CN").getJSONObject("error");
+    assertEquals("FUNCTION_OPERATION_INVALID", invalidOperation.getString("code"));
+    assertEquals("operation: expected OPERATION_READ or OPERATION_WRITE", invalidOperation.getString("message"));
     verifyNoInteractions(explainer);
   }
 
@@ -300,14 +306,20 @@ class FunctionPanelEndpointTest {
   void panelDraftKeepsTheUncodedOwnerFailureAndMissingTargetDistinct() throws Exception {
     var explainer = mock(FunctionCodeExplanationService.class);
     ReflectionTestUtils.setField(controller, "explanationService", explainer);
-    when(explainer.explainDraft(anyString(), anyList(), anyList(), isNull(), any(), eq("en")))
+    when(explainer.explainDraft(anyString(), anyList(), anyList(), isNull(), any(), eq("zh-CN")))
         .thenThrow(new IllegalStateException("Explanation unavailable"));
+    when(explainer.explainDraft(anyString(), anyList(), anyList(), isNull(), any(), eq("zh-Hant")))
+        .thenThrow(new IllegalStateException());
     var draft = """
         "input":{"draft":{"files":[{"path":"main.py","content":"# ontomato-python:2"}]},"parameters":{}}
         """;
-    var failure = perform("/internal/panel/function/explain-draft", "{" + draft + "}", 422).getJSONObject("error");
+    var failure = perform("/internal/panel/function/explain-draft", "{" + draft + "}", 422, "zh-CN").getJSONObject("error");
     assertEquals("FUNCTION_EXPLAIN_DRAFT_REFUSED", failure.getString("code"));
     assertEquals("Explanation unavailable", failure.getString("message"));
+    var noMessage = perform("/internal/panel/function/explain-draft", "{" + draft + "}", 422, "zh-Hant")
+        .getJSONObject("error");
+    assertEquals("FUNCTION_EXPLAIN_DRAFT_REFUSED", noMessage.getString("code"));
+    assertEquals("屬主拒絕了試執行", noMessage.getString("message"));
 
     var missing = perform("/internal/panel/function/explain-draft", """
         {"target":{"kind":"object","objectType":"platform:Function","primaryKey":"missing"},
@@ -355,13 +367,17 @@ class FunctionPanelEndpointTest {
   }
 
   private JSONObject perform(String path, String body, int expectedStatus) throws Exception {
+    return perform(path, body, expectedStatus, "en");
+  }
+
+  private JSONObject perform(String path, String body, int expectedStatus, String language) throws Exception {
     var mvc = MockMvcBuilders.standaloneSetup(controller)
         .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
     var response = mvc.perform(post(path)
-            .header("Accept-Language", "en")
+            .header("Accept-Language", language)
             .contentType(MediaType.APPLICATION_JSON)
             .content(body))
         .andExpect(status().is(expectedStatus)).andReturn().getResponse();
-    return JSON.parseObject(response.getContentAsString());
+    return JSON.parseObject(response.getContentAsString(StandardCharsets.UTF_8));
   }
 }

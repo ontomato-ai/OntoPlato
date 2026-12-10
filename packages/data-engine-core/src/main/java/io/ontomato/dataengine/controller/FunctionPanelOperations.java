@@ -84,7 +84,8 @@ final class FunctionPanelOperations {
                         .fluentPut("job", "reExplain")
                         .fluentPut("jobErrors", of("timeout", jobError("TIMEOUT", "reExplainTimeout"),
                                 "failed", jobError("FAILED", "reExplainJobFailed"),
-                                "interrupted", jobError("INTERRUPTED", "reExplainInterrupted"))))
+                                "interrupted", jobError("INTERRUPTED", "reExplainInterrupted"),
+                                "preferTargetFailure", true)))
                 .fluentPut("result", of("objects", List.of(TARGET), "objectTypes", List.of(TYPE, METRIC)));
     }
 
@@ -102,7 +103,8 @@ final class FunctionPanelOperations {
                 .fluentPut("readTarget", "optionalFormTarget")
                 .fluentPut("targetTypes", of("platformTypes", List.of(TYPE, METRIC)))
                 .fluentPut("request", of("path", PATH + "/explain-draft", "body", "call", "response", "readResult",
-                        "httpErrors", "ownerCode"));
+                        "httpErrors", "ownerCode", "unavailableOn5xx",
+                        of("code", "OWNER_UNAVAILABLE", "messageKey", COPY + "explainOwnerUnavailable")));
     }
 
     private static JSONObject operation(String id, String label, String kind, String effect,
@@ -140,10 +142,10 @@ final class FunctionPanelOperations {
             return "draft".equals(kind);
         }
 
-        String selectedId(List<String> allowedTypes) {
+        String selectedId(List<String> allowedTypes, Locale locale) {
             if (!"object".equals(kind) || objectType == null || !allowedTypes.contains(objectType)
                     || primaryKey == null || primaryKey.isEmpty()) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid function panel target");
+                throw invalidInput(locale, "invalidTarget");
             }
             return primaryKey;
         }
@@ -155,42 +157,44 @@ final class FunctionPanelOperations {
     record DraftInput(Map<String, Object> draft, Map<String, Object> parameters) {}
     record ExplainCall(Target target, DraftInput input) {}
 
-    static JSONObject idMismatch(boolean draft) {
-        return badRequest("TARGET_ID_MISMATCH", draft ? "draftId" : "existingId");
+    static ResponseStatusException invalidInput(Locale locale, String key) {
+        return new ResponseStatusException(HttpStatus.BAD_REQUEST, text(locale, key));
     }
 
-    static JSONObject filesRequired() {
-        return explainError("FUNCTION_FILES_REQUIRED", text("filesRequired"));
+    static JSONObject idMismatch(boolean draft, Locale locale) {
+        return of("success", false, "code", "TARGET_ID_MISMATCH",
+                "message", text(locale, draft ? "draftId" : "existingId"));
     }
 
-    static JSONObject explainRefusal(JSONObject reply) {
+    static JSONObject explainRefusal(JSONObject reply, Locale locale) {
         String code = reply.getString("code");
         String message = reply.getString("message");
-        return explainError(code == null ? EXPLAIN_REFUSED : code,
-                message == null ? text("explainDraftRefused") : message);
+        return of("error", of("code", code == null ? EXPLAIN_REFUSED : code,
+                "message", message == null ? text(locale, "explainDraftRefused") : message));
     }
 
-    static JSONObject explainError(String code, String message) {
-        return of("error", of("code", code, "message", message));
+    static JSONObject explainError(String code, Locale locale, String key) {
+        return of("error", of("code", code, "message", text(locale, key)));
     }
 
-    private static JSONObject badRequest(String code, String message) {
-        return of("success", false, "code", code, "message", text(message));
+    private static String text(Locale locale, String key) {
+        if ("zh".equals(locale.getLanguage())) {
+            locale = "Hant".equals(locale.getScript()) || List.of("TW", "HK", "MO").contains(locale.getCountry())
+                    ? Locale.TAIWAN : Locale.SIMPLIFIED_CHINESE;
+        }
+        return ResourceBundle.getBundle(BUNDLE, locale,
+                ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES)).getString(COPY + key);
     }
 
-    private static String text(String key) {
-        return ResourceBundle.getBundle(BUNDLE, Locale.ENGLISH).getString(COPY + key);
-    }
-
-    static JSONObject saveBody(SaveInput input, String id) {
+    static JSONObject saveBody(SaveInput input, String id, Locale locale) {
         var values = new JSONObject(input.values());
         if (id != null) values.put("id", id);
         if (input.submittedFields() != null) values.put("submittedFields", input.submittedFields());
         if (input.publicationAccess() != null) {
             var publication = new JSONObject(input.publicationAccess());
             if ("policy".equals(publication.get("kind"))) {
-                String policyId = trim((String) publication.get("policyId"));
-                if (policyId.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "policyId is required");
+                String policyId = publication.get("policyId") instanceof String value ? trim(value) : "";
+                if (policyId.isEmpty()) throw invalidInput(locale, "policyIdRequired");
                 publication.put("policyId", policyId);
             }
             values.put("publicationAccess", publication);
@@ -200,13 +204,13 @@ final class FunctionPanelOperations {
         return values;
     }
 
-    static JSONObject explainBody(ExplainCall call) {
+    static JSONObject explainBody(ExplainCall call, Locale locale) {
         var draft = call.input().draft();
         boolean embedded = draft.get("function") instanceof Map<?, ?>;
         var function = embedded ? (Map<?, ?>) draft.get("function") : draft;
         var target = call.target();
         boolean selected = target != null && !target.draft();
-        String id = selected ? target.selectedId(List.of(TYPE, METRIC))
+        String id = selected ? target.selectedId(List.of(TYPE, METRIC), locale)
                 : draft.get("id") instanceof String draftId && !draftId.isEmpty() ? draftId : null;
         boolean metric = selected ? METRIC.equals(target.objectType()) : embedded;
         String operation = function.get("operation") instanceof String op && !trim(op).isEmpty()

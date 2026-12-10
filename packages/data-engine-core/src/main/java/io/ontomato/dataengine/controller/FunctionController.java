@@ -12,6 +12,7 @@ import static io.ontomato.dataengine.service.authorization.CapabilityDefinitions
 
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
@@ -148,32 +149,35 @@ public class FunctionController {
 	public ResponseEntity<JSONObject> savePanelFunction(
 			@RequestHeader(ControllerConst.LANG_HEADER_KEY) String lang,
 			@RequestBody FunctionPanelOperations.SaveCall call) {
+		var locale = Locale.forLanguageTag(lang);
 		var target = call.target();
 		var input = call.input();
 		if (target == null || input == null || input.values() == null) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A target and form values are required");
+			throw FunctionPanelOperations.invalidInput(locale, "saveInputRequired");
 		}
-		String id = target.draft() ? null : target.selectedId(List.of(FunctionPanelOperations.TYPE));
+		String id = target.draft() ? null : target.selectedId(List.of(FunctionPanelOperations.TYPE), locale);
 		if (input.values().containsKey("id") && (id == null || !id.equals(input.values().get("id")))) {
-			return ResponseEntity.badRequest().body(FunctionPanelOperations.idMismatch(target.draft()));
+			return ResponseEntity.badRequest().body(FunctionPanelOperations.idMismatch(target.draft(), locale));
 		}
-		return ResponseEntity.ok(save(lang, FunctionPanelOperations.saveBody(input, id)));
+		return ResponseEntity.ok(save(lang, FunctionPanelOperations.saveBody(input, id, locale)));
 	}
 
 	@PostMapping(FunctionPanelOperations.PATH + "/explain-draft")
 	public ResponseEntity<JSONObject> explainPanelFunctionDraft(
 			@RequestHeader(value = ControllerConst.LANG_HEADER_KEY, defaultValue = "en") String lang,
 			@RequestBody FunctionPanelOperations.ExplainCall call) {
+		var locale = Locale.forLanguageTag(lang);
 		if (call.input() == null || call.input().draft() == null || call.input().parameters() == null) {
 			return ResponseEntity.badRequest().body(
-					FunctionPanelOperations.explainError("INVALID_REQUEST", "A draft and parameters are required"));
+					FunctionPanelOperations.explainError("INVALID_REQUEST", locale, "draftInputRequired"));
 		}
 		try {
-			var body = FunctionPanelOperations.explainBody(call);
-			if (body == null) return ResponseEntity.badRequest().body(FunctionPanelOperations.filesRequired());
+			var body = FunctionPanelOperations.explainBody(call, locale);
+			if (body == null) return ResponseEntity.badRequest().body(
+					FunctionPanelOperations.explainError("FUNCTION_FILES_REQUIRED", locale, "filesRequired"));
 			var response = explainDraft(lang, body);
 			if (!response.getBooleanValue("success")) {
-				return ResponseEntity.unprocessableEntity().body(FunctionPanelOperations.explainRefusal(response));
+				return ResponseEntity.unprocessableEntity().body(FunctionPanelOperations.explainRefusal(response, locale));
 			}
 			response.put("data", JSONObject.of("kind", "json", "value", response.get("data")));
 			return ResponseEntity.ok(response);
@@ -181,7 +185,7 @@ public class FunctionController {
 			if (error.getStatusCode().value() == 403) throw error;
 			// The original panel client preserves the status of an unsuccessful owner request.
 			return ResponseEntity.status(error.getStatusCode()).body(FunctionPanelOperations.explainError(
-					"OWNER_UNAVAILABLE", "Owner request failed: /function/explainDraft"));
+					"OWNER_UNAVAILABLE", locale, "explainOwnerUnavailable"));
 		}
 	}
 
