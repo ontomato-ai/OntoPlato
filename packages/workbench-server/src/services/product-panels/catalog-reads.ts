@@ -302,7 +302,7 @@ function panelCatalogueContent(owner: ProductOwner, viewer: AssistantCredentials
       }])), panels };
     },
     usage,
-    graphUsage: id => usage(id).catch(() => ({ applicationEntries: [], panels: [], classNames: [], hiddenCount: 0 })),
+    graphUsage: id => usage(id).catch(() => ({ applicationEntries: [], applicationFrames: [], panels: [], classNames: [], hiddenCount: 0 })),
     async graphLabels() {
       const [projections, panels] = await Promise.all([
         listCurrentProductNames(owner, viewer, "projection"),
@@ -701,6 +701,22 @@ export function createProductPanelReadAdapter(
           tones: { kindLabel: "info" },
         });
       }
+      for (const frame of usage.applicationFrames) {
+        rows.push({
+          primaryKey: frame.applicationId,
+          className: APPLICATION,
+          label: frame.applicationName,
+          fields: {
+            kindLabel: panelWord("usageFrame"),
+            usageKind: "frame",
+            target: { kind: "reference", className: APPLICATION, primaryKey: frame.applicationId, label: frame.applicationName },
+            path: frame.applicationId,
+            canOpenPath: false,
+          },
+          fieldLabels,
+          tones: { kindLabel: "info" },
+        });
+      }
       for (const item of usage.panels) {
         rows.push({
           primaryKey: item.id,
@@ -750,8 +766,9 @@ export function createProductPanelReadAdapter(
         graph.addNode(node);
         graph.addEdge(center.id, node.id, "contains");
       }
-      for (const entry of usage.applicationEntries) {
-        const node = assetGraphNode("application", { id: entry.applicationId, name: entry.applicationName });
+      // An application reaches the panel the same way through an entry or as its frame.
+      for (const app of [...usage.applicationEntries, ...usage.applicationFrames]) {
+        const node = assetGraphNode("application", { id: app.applicationId, name: app.applicationName });
         graph.addNode(node);
         graph.addEdge(node.id, center.id, "navigates");
       }

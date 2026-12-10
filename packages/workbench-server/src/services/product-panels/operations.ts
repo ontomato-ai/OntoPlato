@@ -685,9 +685,12 @@ export async function prepareHumanPanelOperation(owner: AssistantOwner, credenti
         ?? (targets
           ? namedTargets(targets.objects.map((object) => object.label), targets.total, credentials.locale)
           : await confirmationTarget(current.handler, host, prepared, current.operation.label));
+      // The conversation shows no checkbox: the option runs with its starting value, said in the question.
+      const option = confirmation.kind === "impact" ? confirmation.impact.option : undefined;
       const impactSummary = [
         described?.summary ?? impact?.summary ?? await confirmationInputSummary(owner, credentials, current, prepared),
         confirmation.kind === "batch" ? confirmation.skippedSummary : undefined,
+        option && tForLocale(credentials.locale, option.checked ? "panels.confirmation.optionChecked" : "panels.confirmation.optionUnchecked", { label: option.label }),
       ].filter(Boolean).join("\n");
       questionPrompt = await panelConfirmation(credentials, {
         operation: current.operation.label,
@@ -1032,13 +1035,21 @@ export async function cancelPendingAgentPageQuestion(
   return { stale: false as const };
 }
 
+/** The answer to a single call's confirmation option: the person's, or the option's starting value when none was given. */
+function confirmedOption(confirmation: PanelHumanOperationConfirmation, answer: boolean | undefined) {
+  const option = confirmation.kind === "impact" ? confirmation.impact.option : undefined;
+  if (!option && answer !== undefined) throw new HttpError(400, "This confirmation offers no option", "INVALID_REQUEST");
+  return option && (answer ?? option.checked);
+}
+
 export async function dispatchHumanPanelOperation(
-  owner: AssistantOwner, credentials: AssistantCredentials, id: string, source?: PanelCandidateOperationSource,
+  owner: AssistantOwner, credentials: AssistantCredentials, id: string, source?: PanelCandidateOperationSource, optionAnswer?: boolean,
 ): Promise<PanelHumanOperationDispatchResponse> {
   const record = await store.get(owner, id);
   if (record.kind !== "current")
     throw new HttpError(403, "This intent was not prepared for human dispatch", "FORBIDDEN");
   const { intent } = record;
+  const option = confirmedOption(intent.confirmation, optionAnswer);
   const ref = "candidate" in intent
     ? intent.candidate.ref
     : { ...intent.use, root: intent.root, operationId: intent.operation.id, memberPath: intent.operation.memberPath };
@@ -1076,7 +1087,7 @@ export async function dispatchHumanPanelOperation(
   // does not lift the preview's refusal at the entry it reaches.
   const executor = "candidate" in intent || intent.source.executionKind === "preview" ? asPreview(credentials) : credentials;
   const host = operationHost({ owner, credentials: executor }, view);
-  const result = await claimAndExecutePanel(owner, host, claimedIntent, current.handler, staged.invocation);
+  const result = await claimAndExecutePanel(owner, host, claimedIntent, current.handler, staged.invocation, option);
   const outcome = result?.persistedOutcome;
   if (outcome?.kind === "success" && "call" in staged.invocation && current.handler.supersedesPending) {
     const rule = current.handler.supersedesPending(host, staged.invocation.call, outcome, intent.source);
@@ -1302,7 +1313,7 @@ function redactSavedFormFields(outcome: SinglePanelOperationOutcome, paths: read
 }
 
 async function claimAndExecutePanel(owner: AssistantOwner, host: PanelOperationHost, intent: PanelOperationIntent,
-  handler: PanelWriteServerOperation, prepared: CheckedInvocation,
+  handler: PanelWriteServerOperation, prepared: CheckedInvocation, option?: boolean,
 ) {
   // The name the owner's completion sentence gives, read while the target is still there; a target that cannot be read
   // fails here, before anything is claimed or written.
@@ -1316,7 +1327,7 @@ async function claimAndExecutePanel(owner: AssistantOwner, host: PanelOperationH
     if ("calls" in prepared) {
       outcome = await executeAvailableBatch(host, prepared, id);
     } else {
-      outcome = await executeOwner(handler, host, prepared.target, prepared.call.input, id, intent.basis);
+      outcome = await executeOwner(handler, host, prepared.target, prepared.call.input, id, intent.basis, option);
       if (handler.kind === "form.save" && intent.redactedSecretFields?.length) {
         outcome = redactSavedFormFields(outcome, intent.redactedSecretFields.filter(path => path.startsWith("/values/")));
       }
@@ -1351,10 +1362,11 @@ function writtenObjects(outcome: BatchItemOperationOutcome, targets: readonly Pa
 }
 /** The checked target was parsed by this handler's own target schema, so it is the one its `execute` takes. */
 function executeOwner(handler: PanelWriteServerOperation, host: PanelOperationHost, target: PanelOperationTarget | null,
-  input: Record<string, unknown>, intentId: string, basis: RuntimeJsonValue | undefined,
+  input: Record<string, unknown>, intentId: string, basis: RuntimeJsonValue | undefined, option?: boolean,
 ): Promise<SinglePanelOperationOutcome> {
-  const execute = handler.execute as (host: PanelOperationHost, target: PanelOperationTarget | null, input: Record<string, unknown>, intentId: string, basis?: RuntimeJsonValue) => Promise<SinglePanelOperationOutcome>;
-  // Only an owner that gave a basis when confirming gets it back.
+  const execute = handler.execute as (host: PanelOperationHost, target: PanelOperationTarget | null, input: Record<string, unknown>, intentId: string, basis?: RuntimeJsonValue, option?: boolean) => Promise<SinglePanelOperationOutcome>;
+  // Only an owner that gave a basis or an option when confirming gets them back.
+  if (option !== undefined) return execute.call(handler, host, target, input, intentId, basis, option);
   return basis === undefined
     ? execute.call(handler, host, target, input, intentId)
     : execute.call(handler, host, target, input, intentId, basis);

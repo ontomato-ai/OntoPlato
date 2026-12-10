@@ -155,6 +155,8 @@ export const productPanelUsedBySchema = productProjectionUsedBySchema.extend({
     entryId: applicationPanelUseSchema.shape.id,
     path: applicationPanelUsePathSchema,
   }).strict()),
+  /** Applications that frame their entries with this panel. */
+  applicationFrames: z.array(z.object({ applicationId: id, applicationName: z.string() }).strict()),
   classNames: objectDetailUsedByResponseSchema.shape.classNames,
 }).strict();
 

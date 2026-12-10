@@ -279,6 +279,11 @@ export const panelOperationImpactSchema = z.object({
     target: panelObjectIdentitySchema,
     label: z.string(),
   }).strict()),
+  /**
+   * One choice the owner lets the person make while confirming: a line of text and whether it starts checked. The
+   * confirmation hands the person's answer back to the owner; a confirmation that shows no checkbox keeps `checked`.
+   */
+  option: z.object({ label: z.string().min(1), checked: z.boolean() }).strict().optional(),
 }).strict();
 export type PanelOperationImpact = z.infer<typeof panelOperationImpactSchema>;
 

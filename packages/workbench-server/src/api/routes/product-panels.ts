@@ -359,7 +359,7 @@ panelOperationsRouter.get("/panel-operation-intents/:intentId", wrap(async (req,
   const { owner, credentials } = context(req);
   const { intentId } = panelHumanOperationIntentParamsSchema.parse(req.params);
   const scope = "source" in req.query
-    ? dispatchPanelHumanOperationIntentRequestSchema.required().parse({
+    ? dispatchPanelHumanOperationIntentRequestSchema.pick({ source: true }).required().parse({
       ...req.query, source: parseOperationQueryJson(req.query.source, "candidate source"),
     }).source
     : Object.keys(req.query).length ? panelUseRefSchema.parse(req.query) : undefined;
@@ -368,9 +368,9 @@ panelOperationsRouter.get("/panel-operation-intents/:intentId", wrap(async (req,
 panelOperationsRouter.post("/panel-operations/intents/:intentId/dispatch", wrap(async (req, res) => {
   const { owner, credentials } = context(req);
   const { intentId } = panelHumanOperationIntentParamsSchema.parse(req.params);
-  const { source } = dispatchPanelHumanOperationIntentRequestSchema.parse(req.body);
+  const { source, option } = dispatchPanelHumanOperationIntentRequestSchema.parse(req.body);
   res.set("Cache-Control", "no-store").json(panelHumanOperationDispatchResponseSchema.parse(
-    await dispatchHumanPanelOperation(owner, credentials, intentId, source),
+    await dispatchHumanPanelOperation(owner, credentials, intentId, source, option),
   ));
 }));
 panelOperationsRouter.post("/panel-operations/intents/:intentId/cancel", wrap(async (req, res) => {
