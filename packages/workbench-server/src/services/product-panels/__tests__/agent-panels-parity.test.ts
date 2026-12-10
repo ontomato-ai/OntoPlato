@@ -1,10 +1,10 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { builtinPanelDir } from "@ontomato/builtin-panels";
 import { describe, expect, it } from "vitest";
 import * as panelCheck from "@ontomato/contracts/panel-check";
 
 const repoRoot = path.resolve(__dirname, "../../../../../..");
-const panelsRoot = path.join(repoRoot, "packages/ontology-manager/resources/builtin-panels");
 
 describe("agent-settings and agent-detail builtin panels", () => {
   it("pass builtin panel source checks without authoring violations", async () => {
@@ -12,11 +12,11 @@ describe("agent-settings and agent-detail builtin panels", () => {
       path.resolve(repoRoot, "skills/en/ontoplato-app-builder/scripts/panel-check.mjs")
     );
     const settingsResult = await checkBuiltinPanelSource(
-      path.join(panelsRoot, "agent-settings"),
+      builtinPanelDir("agent-settings"),
       { ...panelCheck, draftReadOperationIds: [] },
     );
     const detailResult = await checkBuiltinPanelSource(
-      path.join(panelsRoot, "agent-detail"),
+      builtinPanelDir("agent-detail"),
       { ...panelCheck, draftReadOperationIds: [] },
     );
     expect(settingsResult.panelId).toBe("builtin-product-agent-settings");
@@ -24,7 +24,7 @@ describe("agent-settings and agent-detail builtin panels", () => {
   });
 
   it("wire catalog avatars, deep-linked /new create state, and owner createForm admission", async () => {
-    const dir = path.join(panelsRoot, "agent-settings");
+    const dir = builtinPanelDir("agent-settings");
     const [json, html, module] = await Promise.all([
       readFile(path.join(dir, "panel.json"), "utf8").then((raw) => JSON.parse(raw)),
       readFile(path.join(dir, "panel.html"), "utf8"),
@@ -41,7 +41,7 @@ describe("agent-settings and agent-detail builtin panels", () => {
   });
 
   it("wire live header draft, section navigation, capability pickers, prompt preview, and clean header", async () => {
-    const dir = path.join(panelsRoot, "agent-detail");
+    const dir = builtinPanelDir("agent-detail");
     const [json, html, module] = await Promise.all([
       readFile(path.join(dir, "panel.json"), "utf8").then((raw) => JSON.parse(raw)),
       readFile(path.join(dir, "panel.html"), "utf8"),

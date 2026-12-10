@@ -1,6 +1,7 @@
-import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { builtinPanelDir, listBuiltinPanels } from "@ontomato/builtin-panels";
 import type { PoolClient } from "pg";
 import { describe, expect, it, vi } from "vitest";
 import { components } from "../../../../../apps-sdk/src/catalogue";
@@ -37,13 +38,12 @@ const { compileRegisteredPanelRoots } = await import("../entry-dependency-store"
 
 describe("readBuiltinProducts", () => {
   it("accepts the conversation workbench bindings to the shipped schedules panel", async () => {
-    const schedulesRoot = path.resolve(__dirname, "../../../../../platform-schedules/resources/builtin-panels");
     const bundle = await mkdtemp(path.join(tmpdir(), "builtin-schedules-"));
     const parent = path.join(bundle, "conversation-workbench");
     try {
       await mkdir(parent);
       for (const directory of ["schedules", "scheduled-task-run-detail"]) {
-        await symlink(path.join(schedulesRoot, directory), path.join(bundle, directory));
+        await symlink(builtinPanelDir(directory), path.join(bundle, directory));
       }
       await writeFile(path.join(bundle, "index.json"), JSON.stringify(["conversation-workbench", "schedules", "scheduled-task-run-detail"]));
       await writeFile(path.join(parent, "registration.json"), JSON.stringify({
@@ -141,7 +141,7 @@ describe("readBuiltinProducts", () => {
       panelId: "builtin-product-ops-live-logs",
       path: "/ops/live-logs",
     });
-    const assets = path.resolve(__dirname, "../../../../../platform-admin/resources/builtin-panels/ops-live-logs");
+    const assets = builtinPanelDir("ops-live-logs");
     const bundle = await mkdtemp(path.join(tmpdir(), "builtin-live-logs-"));
     const firstQuery = query.mock.calls.length;
     try {
@@ -177,24 +177,13 @@ describe("readBuiltinProducts", () => {
 
   it("loads and validates every shipped builtin panel and platform projection against startup schemas", async () => {
     const packagesRoot = path.resolve(__dirname, "../../../../..");
-    const roots = [
-      path.join(packagesRoot, "ontology-manager/resources/builtin-panels"),
-      path.join(packagesRoot, "platform-schedules/resources/builtin-panels"),
-      path.join(packagesRoot, "platform-admin/resources/builtin-panels"),
-      path.join(packagesRoot, "platform-shell/resources/builtin-panels"),
-      path.join(packagesRoot, "workbench-ui/resources/builtin-panels"),
-    ];
-
     const bundle = await mkdtemp(path.join(tmpdir(), "builtin-products-test-"));
     try {
       const entries: string[] = [];
-      for (const root of roots) {
-        for (const dirent of await readdir(root, { withFileTypes: true })) {
-          if (!dirent.isDirectory()) continue;
-          const relative = `${path.basename(path.resolve(root, "../.."))}-${dirent.name}`;
-          await symlink(path.join(root, dirent.name), path.join(bundle, relative));
-          entries.push(relative);
-        }
+      for (const panel of listBuiltinPanels()) {
+        const relative = `${panel.domain}-${panel.name}`;
+        await symlink(panel.dir, path.join(bundle, relative));
+        entries.push(relative);
       }
       await writeFile(path.join(bundle, "index.json"), JSON.stringify(entries));
 
@@ -554,30 +543,16 @@ describe("readBuiltinProducts", () => {
       const { checkBuiltinPanelSource } = await import(
         path.resolve(repoRoot, "skills/en/ontoplato-app-builder/scripts/panel-check.mjs")
       );
-      await checkBuiltinPanelSource(
-        path.join(packagesRoot, "platform-shell/resources/builtin-panels/application-gallery"),
-        { ...panelCheck, draftReadOperationIds: [] },
-      );
-      await checkBuiltinPanelSource(
-        path.join(packagesRoot, "platform-shell/resources/builtin-panels/personal-workspace"),
-        { ...panelCheck, draftReadOperationIds: [] },
-      );
-      await checkBuiltinPanelSource(
-        path.join(packagesRoot, "platform-schedules/resources/builtin-panels/scheduled-task-run-detail"),
-        { ...panelCheck, draftReadOperationIds: [] },
-      );
-      await checkBuiltinPanelSource(
-        path.join(packagesRoot, "ontology-manager/resources/builtin-panels/projections"),
-        { ...panelCheck, draftReadOperationIds: [] },
-      );
-      await checkBuiltinPanelSource(
-        path.join(packagesRoot, "ontology-manager/resources/builtin-panels/projection-detail"),
-        { ...panelCheck, draftReadOperationIds: [] },
-      );
-      await checkBuiltinPanelSource(
-        path.join(packagesRoot, "ontology-manager/resources/builtin-panels/agent-detail"),
-        { ...panelCheck, draftReadOperationIds: [] },
-      );
+      for (const panelName of [
+        "application-gallery",
+        "personal-workspace",
+        "scheduled-task-run-detail",
+        "projections",
+        "projection-detail",
+        "agent-detail",
+      ]) {
+        await checkBuiltinPanelSource(builtinPanelDir(panelName), { ...panelCheck, draftReadOperationIds: [] });
+      }
       expect(projectionsCatalogPanel!.content.module).not.toContain("usePanelData");
       expect(projectionDetailPanel!.content.module).not.toContain("usePanelData");
     } finally {
@@ -586,17 +561,13 @@ describe("readBuiltinProducts", () => {
   });
 
   it("makes the capability map a shell that names neither half's projection nor its members", async () => {
-    const packagesRoot = path.resolve(__dirname, "../../../../..");
     const bundle = await mkdtemp(path.join(tmpdir(), "builtin-capability-map-"));
     try {
       const entries: string[] = [];
-      for (const root of [path.join(packagesRoot, "ontology-manager/resources/builtin-panels")]) {
-        for (const dirent of await readdir(root, { withFileTypes: true })) {
-          if (!dirent.isDirectory()) continue;
-          const relative = `ontology-manager-${dirent.name}`;
-          await symlink(path.join(root, dirent.name), path.join(bundle, relative));
-          entries.push(relative);
-        }
+      for (const panel of listBuiltinPanels().filter(entry => entry.domain === "ontology")) {
+        const relative = `${panel.domain}-${panel.name}`;
+        await symlink(panel.dir, path.join(bundle, relative));
+        entries.push(relative);
       }
       await writeFile(path.join(bundle, "index.json"), JSON.stringify(entries));
       const { panels, projections } = await readBuiltinProducts(bundle);

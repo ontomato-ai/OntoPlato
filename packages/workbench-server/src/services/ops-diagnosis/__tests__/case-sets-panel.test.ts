@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { builtinPanelDir } from "@ontomato/builtin-panels";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as panelCheck from "@ontomato/contracts/panel-check";
 import {
@@ -510,7 +511,7 @@ describe("AutotestCaseSet panel reads and operations", () => {
     const { checkBuiltinPanelSource } = await import(
       path.resolve(repoRoot, "skills/en/ontoplato-app-builder/scripts/panel-check.mjs")
     );
-    const dir = path.resolve(repoRoot, "packages/platform-admin/resources/builtin-panels/ops-autotest-cases");
+    const dir = builtinPanelDir("ops-autotest-cases");
     await checkBuiltinPanelSource(dir, { ...panelCheck, draftReadOperationIds: [] });
 
     const mod = fs.readFileSync(path.resolve(dir, "panel.mjs"), "utf8");

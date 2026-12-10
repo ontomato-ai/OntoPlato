@@ -24,7 +24,6 @@ import { externalMcpServerOperations } from "../mcp/external-mcp-panel";
 import { feedbackExportOwner } from "../admin/feedback-export-operation";
 import { m6ServerOperations } from "../action/panel-operations";
 import { agentDefinitionOperations } from "./agent-definition-operations";
-import { m7ServerOperations } from "../business-knowledge/panel-operations";
 import { m5ServerOperations } from "../metric-function/panel-operations";
 import { objectDetailOperationOwner } from "./object-detail-operation-owner";
 import { agentSessionServerOperations } from "./agent-session-panel";
@@ -269,7 +268,6 @@ const registrations: readonly PanelServerOperation[] = [
   ...externalMcpServerOperations,
   ...m5ServerOperations,
   ...m6ServerOperations,
-  ...m7ServerOperations,
   ...skillServerOperations,
   skillExportOperation,
   ...ontologyModelServerOperations,

@@ -3,6 +3,7 @@ import type { ObjectDecisionRequest } from "../../product-governance/authorizati
 import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { builtinPanelDir } from "@ontomato/builtin-panels";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { matchesDirectPanelValue } from "@ontomato/contracts/panel-manifest";
 import { RESET_HOME_PANEL, SET_HOME_PANEL } from "@ontomato/contracts/platform-object-types";
@@ -123,13 +124,12 @@ afterEach(() => {
 describe("personal workspace home panel lifecycle", () => {
   it("completes Fetch -> Save As -> Set as Home -> Restore Default cleanly", async () => {
     // 1. Fetch built-in personal workspace panel from shipped resources.
-    const packagesRoot = path.resolve(__dirname, "../../../../..");
     const bundle = await mkdtemp(path.join(tmpdir(), "pw-lifecycle-"));
     let builtinPanel: ProductPanel;
     try {
-      const pwDir = path.join(packagesRoot, "platform-shell/resources/builtin-panels/personal-workspace");
-      const odbDir = path.join(packagesRoot, "ontology-manager/resources/builtin-panels/object-detail-body");
-      const runDetailDir = path.join(packagesRoot, "platform-schedules/resources/builtin-panels/scheduled-task-run-detail");
+      const pwDir = builtinPanelDir("personal-workspace");
+      const odbDir = builtinPanelDir("object-detail-body");
+      const runDetailDir = builtinPanelDir("scheduled-task-run-detail");
       await symlink(pwDir, path.join(bundle, "personal-workspace"));
       await symlink(odbDir, path.join(bundle, "object-detail-body"));
       await symlink(runDetailDir, path.join(bundle, "scheduled-task-run-detail"));
