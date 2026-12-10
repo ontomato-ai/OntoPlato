@@ -53,6 +53,7 @@ public final class GovernanceOperationDeclarations {
                 .fluentPut("availability", availability("refusals", "operationRefusals"))
                 .fluentPut("impact", impact("issueUserApiKeyBatchImpact")
                         .fluentPut("path", MEMBER.path("api-key/batch/inspect"))
+                        .fluentPut("dataSchema", counts(false, "targetCount", "existingKeyCount", "overwriteCount", "issueCount"))
                         .fluentPut("failureCode", "USER_API_KEY_BATCH_FAILED")
                         .fluentPut("failureKey", error("inspectApiKeyBatch"))
                         .fluentPut("totalField", "targetCount"))
@@ -81,7 +82,7 @@ public final class GovernanceOperationDeclarations {
                         schema(of("userId", ID, "loginCode", ID, "roleIds", array(ID))), SAVED_ID)
                         .fluentPut("request", request(MEMBER.path("add-member"), "USER_ADD_MEMBER_FAILED", "addDomainMember"))
                         .fluentPut("result", result(types(MEMBER, ROLE),
-                                identity(SAVED_ID_PATH, MEMBER), identity("input.roleIds", ROLE))),
+                                identity(SAVED_ID_PATH, MEMBER), identity("input.roleIds", ROLE).fluentPut("optional", true))),
                 selected(MEMBER, "users.revokeApiKey", "user", UserController.Operations.API_KEY_REVOKE, EMPTY, SAVED_ID,
                         "revoke-api-key", "USER_API_KEY_FAILED", "revokeUserApiKeys",
                         result(types(MEMBER), identity(TARGET_ID, MEMBER)))
@@ -162,7 +163,10 @@ public final class GovernanceOperationDeclarations {
                 delete(UNIT, "orgUnits.delete", "orgUnit", OrganizationController.Operations.UNIT_DELETE, "delete",
                         "ORG_UNIT_DELETE_FAILED", "deleteRecord", "deleted", impact("deleteOrgUnitImpact")
                                 .fluentPut("path", UNIT.path("delete/inspect"))
+                                .fluentPut("dataSchema", counts(true, "descendantCount", "memberCount", "positionCount",
+                                        "grantCount", "sharedScopeCount"))
                                 .fluentPut("failureCode", "ORG_UNIT_DELETE_INSPECT_FAILED")
+                                .fluentPut("failureStatus", 502)
                                 .fluentPut("failureKey", error("inspectOrgUnitDeletion")),
                         types(UNIT, MEMBERSHIP, POSITION, GRANT))
                         .fluentPut("availability", availability("refusal", "deleteRefusal")),

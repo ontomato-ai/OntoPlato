@@ -26,6 +26,12 @@ final class GovernanceOperationSchemas {
         return object(properties, false, required).fluentPut("$schema", DIALECT);
     }
 
+    static JSONObject counts(boolean additionalProperties, String... names) {
+        var properties = of();
+        for (String name : names) properties.put(name, COUNT);
+        return object(properties, additionalProperties, names).fluentPut("$schema", DIALECT);
+    }
+
     private static JSONObject object(JSONObject properties, boolean additionalProperties, String... required) {
         var result = of("type", "object", "properties", properties, "additionalProperties", additionalProperties);
         if (required.length > 0) result.put("required", List.of(required));
