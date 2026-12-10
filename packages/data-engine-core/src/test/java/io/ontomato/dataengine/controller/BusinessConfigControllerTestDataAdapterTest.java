@@ -178,6 +178,59 @@ class BusinessConfigControllerTestDataAdapterTest {
 		assertTrue(body.contains("\"indices\":[]"), body);
 	}
 
+
+    @Test
+    void panelSaveUsesSubmittedFieldsAndKeepsTheRestOfTheConnection() throws Exception {
+        var previous = new DataAdapterConnection();
+        previous.put("url", "jdbc:postgresql://old.example.com/sample");
+        previous.put("user", "fixture-user");
+        previous.put("password", "fixture-secret");
+        businessConfig.getDataAdapterConnections().put("postgresql", previous);
+
+        String body = MockMvcBuilders.standaloneSetup(controller).build()
+                .perform(post("/businessConfig/panel/saveDataAdapter")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"values":{"adapterMode":"duckdb","connection":{"url":"jdbc:postgresql://new.example.com/sample",
+                                  "user":"unsubmitted","password":"unsubmitted"}},"submittedFields":["/connection/url"]}
+                                """))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+
+        assertEquals("success", JSON.parseObject(body).getString("kind"), body);
+        assertEquals("postgresql", businessConfig.getDataAdapter());
+        var saved = businessConfig.getDataAdapterConnections().get("postgresql");
+        assertEquals("jdbc:postgresql://new.example.com/sample", saved.get("url"));
+        assertEquals("fixture-user", saved.get("user"));
+        assertEquals("fixture-secret", saved.get("password"));
+    }
+
+    @Test
+    void panelTrialUsesTheRequestedDraftSourceAndReturnsSearchSectionsWithoutSaving() throws Exception {
+        when(m3.adapter.testConnection()).thenReturn(JSON.parseObject("""
+                {"kind":"search","elapsedMs":5,"databaseProduct":"Fixture Search","databaseVersion":null,
+                  "clusterName":null,"indices":["sample-index"]}
+                """));
+
+        String body = MockMvcBuilders.standaloneSetup(controller).build()
+                .perform(post("/businessConfig/panel/testDataAdapter")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"draft":{"adapterMode":"multi","dataSources":[{"id":"other","adapter":{"adapterType":"duckdb"}},
+                                  {"id":"selected","adapter":{"adapterType":"m3","connection":{"url":"https://search.example.com"}}}]},
+                                  "parameters":{"sourceId":"selected","unused":true}}
+                                """))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+
+        var result = JSON.parseObject(body).getJSONObject("data");
+        assertEquals("sections", result.getString("kind"));
+        var section = result.getJSONArray("sections").getJSONObject(1);
+        assertEquals("objects", section.getString("id"));
+        assertEquals("sample-index", section.getJSONArray("rows").getJSONObject(0).getString("name"));
+        assertEquals("https://search.example.com", m3.lastConnection.get("url"));
+        assertFalse(duckdb.created);
+        verify(businessConfigService, never()).set(any(), anyString());
+    }
+
 	/** A provider that hands out one stubbed adapter and records what it was given. */
 	static class StubProvider implements DataAdapterProvider {
 		private final String type;
