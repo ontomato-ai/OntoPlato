@@ -100,8 +100,14 @@ public final class GovernanceOperationDeclarations {
     }
 
     private static List<JSONObject> attributes() {
-        return List.of(save(ATTRIBUTE, UserController.Operations.ATTRIBUTES_DEFINE, ATTRIBUTE_DEPENDENTS)
-                .fluentPut("availability", availability("decision", "defineAccess")));
+        var defineAccess = availability("decision", "defineAccess");
+        return List.of(
+                save(ATTRIBUTE, UserController.Operations.ATTRIBUTES_DEFINE, ATTRIBUTE_DEPENDENTS)
+                        .fluentPut("availability", defineAccess),
+                delete(ATTRIBUTE, "permissionAttributes.delete", "attribute", UserController.Operations.ATTRIBUTES_DEFINE,
+                        "delete", "PERMISSION_ATTRIBUTE_DELETE_FAILED", "deleteRecord", "deleted",
+                        impact("deletePermissionAttributeImpact"), ATTRIBUTE_DEPENDENTS)
+                        .fluentPut("availability", defineAccess));
     }
 
     private static List<JSONObject> roles() {
