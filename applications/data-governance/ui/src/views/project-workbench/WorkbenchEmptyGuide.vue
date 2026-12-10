@@ -327,17 +327,17 @@ function handlePrimaryAction(action = {}) {
 
 .empty-guide-body h3 {
   margin: 0;
-  color: #334155;
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 22px;
+  color: #1e293b;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 26px;
 }
 
 .empty-guide-body p {
   margin: 0;
-  color: #94a3b8;
-  font-size: 13px;
-  line-height: 20px;
+  color: #64748b;
+  font-size: 13.5px;
+  line-height: 22px;
 }
 
 .empty-guide-body :deep(.workbench-empty-actions) {
@@ -379,9 +379,9 @@ function handlePrimaryAction(action = {}) {
 }
 .empty-capability-label {
   color: #1f2937;
-  font-size: 13.5px;
+  font-size: 15px;
   font-weight: 600;
-  line-height: 20px;
+  line-height: 22px;
 }
 .empty-capability-desc {
   color: #94a3b8;
