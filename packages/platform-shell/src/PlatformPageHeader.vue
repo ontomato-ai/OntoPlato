@@ -139,6 +139,7 @@ watch(moreOpen, (open, _previous, onCleanup) => {
   <header class="platform-page-header platform-page-gutter" :class="{ compact }">
     <div v-if="title || description || partitionedActions.visible.length || draft || hasMore || $slots.actions" class="header-row">
       <div class="header-text">
+        <span v-if="title" :data-application-identity-host="backLabel ? 'detail' : 'page'" />
         <!-- What stands for the page's subject before its name (an agent's avatar). -->
         <span v-if="$slots.leading" class="header-leading"><slot name="leading" /></span>
         <button v-if="backLabel" type="button" class="page-back" @click="emit('back')">
@@ -146,7 +147,6 @@ watch(moreOpen, (open, _previous, onCleanup) => {
         </button>
         <span v-if="backLabel && title" class="page-back-divider" aria-hidden="true" />
         <h1 v-if="title" class="page-title">{{ title }}</h1>
-        <span v-if="title && !backLabel" data-application-identity-host />
         <p v-if="description" class="page-description">{{ description }}</p>
       </div>
       <div v-if="partitionedActions.visible.length || draft || hasMore || $slots.actions" class="page-actions">

@@ -177,12 +177,14 @@ initially collapsed with persisted preference. Icons need accessible labels/tool
 separators: ontology, business, platform settings. Applications own columns, headers and content. The rail carries
 the product's mark, not an application's: the current application is named by its row and its own header.
 
-An edition may add a compact product name beside an existing page or application heading. Keep functional names in
-navigation and preserve the page's title and commands. Product identity must not add a separate row, repeat the
-functional label, or reserve vertical space while a page loads. Show it once per active application and omit it for
-applications without an assigned product name or when access is blocked. Use caption-size neutral text; on narrow
-screens a Chinese interface may omit the English name. Use the existing theme tokens in both light and dark modes.
-Detail headers with a back link omit the product label so long record names and actions keep their space.
+An edition may assign a product name as the application's primary identity. Keep functional names in the platform
+rail. When the application has a menu column, place its product name above that column's functional title and show the
+functional title as small secondary text. Without a menu column, place the product name at the far start of the content
+header, followed by the functional title as small secondary text. Preserve record titles, back links, agent pickers and
+page commands. Show the identity once per active application, including when a menu mounts after its page, and omit it
+for applications without an assigned product name or when access is blocked. Chinese interfaces show the Chinese
+product name prominently with its English name in supporting text; other languages use the English product name.
+On narrow screens a Chinese interface may omit the English name. Use existing theme tokens in light and dark modes.
 
 Each application shows one frame in its area:
 

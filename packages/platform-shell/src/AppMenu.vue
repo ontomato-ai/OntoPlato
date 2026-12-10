@@ -108,7 +108,7 @@ const matchedActiveId = computed<string | null>(() => {
 
 <template>
   <aside class="platform-app-menu" :aria-label="ariaLabel">
-    <h2 v-if="title" class="app-menu-title">{{ title }}</h2>
+    <h2 v-if="title" class="app-menu-title"><span data-application-identity-host="menu" /><span class="app-menu-label">{{ title }}</span></h2>
     <select
       class="mobile-page-select"
       :aria-label="ariaLabel"

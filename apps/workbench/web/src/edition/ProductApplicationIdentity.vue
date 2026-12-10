@@ -23,10 +23,10 @@ const target = shallowRef<HTMLElement | null>(null);
 let observer: MutationObserver | undefined;
 let workspace: HTMLElement | null = null;
 
-// Native pages and asynchronously loaded panels declare the same inline heading anchor.
+// Prefer the application's menu, including one mounted after its page header.
 function locateHeading() {
-  if (target.value?.isConnected && workspace?.contains(target.value)) return;
-  target.value = workspace?.querySelector<HTMLElement>("[data-application-identity-host]") ?? null;
+  target.value = workspace?.querySelector<HTMLElement>('[data-application-identity-host="menu"], [data-application-identity-host="picker"]')
+    ?? workspace?.querySelector<HTMLElement>("[data-application-identity-host]") ?? null;
 }
 onMounted(() => {
   workspace = origin.value?.closest<HTMLElement>(".platform-app-body") ?? null;
@@ -46,9 +46,12 @@ onBeforeUnmount(() => observer?.disconnect());
 <template>
   <span ref="origin" hidden />
   <Teleport v-if="identity && target" :to="target">
-    <span class="product-application-identity" :data-application="application.id">
-      <span v-if="showChinese" class="product-identity-chinese">{{ chineseName }}</span>
-      <span class="product-identity-english" lang="en">{{ identity.english }}</span>
+    <span class="product-application-identity" :class="{ bilingual: showChinese }" :data-application="application.id">
+      <span class="product-identity-name">
+        <span v-if="showChinese" class="product-identity-chinese">{{ chineseName }}</span>
+        <span class="product-identity-english" lang="en">{{ identity.english }}</span>
+      </span>
+      <span v-if="target.dataset.applicationIdentityHost === 'picker'" class="product-identity-caption">{{ application.label }}</span>
     </span>
   </Teleport>
 </template>
@@ -56,33 +59,58 @@ onBeforeUnmount(() => observer?.disconnect());
 <style scoped>
 .product-application-identity {
   display: inline-flex;
-  align-items: baseline;
+  flex-direction: column;
   gap: var(--spacing-xs);
-  padding-inline-start: var(--spacing-sm);
-  border-inline-start: 1px solid var(--el-border-color);
+  color: var(--el-text-color-primary);
+  font-size: var(--text-title);
+  font-weight: var(--font-semibold);
+  line-height: var(--leading-title);
+}
+.product-identity-name {
+  display: flex;
+  align-items: baseline;
+  gap: var(--spacing-sm);
+  white-space: nowrap;
+}
+.bilingual .product-identity-english,
+.product-identity-caption {
   color: var(--el-text-color-secondary);
   font-size: var(--text-xs);
   font-weight: var(--font-normal);
   line-height: var(--leading-xs);
-  vertical-align: baseline;
-  white-space: nowrap;
 }
-.product-identity-chinese { font-weight: var(--font-medium); }
 @media (max-width: 600px) {
-  .product-identity-english { display: none; }
-  .product-application-identity:not(:has(.product-identity-chinese)) .product-identity-english { display: inline; }
+  .bilingual .product-identity-english { display: none; }
 }
 </style>
 <style>
-.product-branded-shell .nav-head:has(> .product-application-identity) {
+.product-branded-shell [data-application-identity-host]:empty { display: none; }
+.product-branded-shell .app-menu-title:has(.product-application-identity),
+.product-branded-shell .ab-rail-head:has(.product-application-identity) {
   display: flex;
-  align-items: center;
-  gap: var(--spacing-sm);
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: var(--spacing-xs);
+  padding-block: var(--spacing-sm);
 }
-.product-branded-shell .nav-head:has(> .product-application-identity) > :first-child {
-  min-inline-size: 0;
+.product-branded-shell .app-menu-title:has(.product-application-identity) > .app-menu-label,
+.product-branded-shell .ab-rail-head:has(.product-application-identity) > .ab-rail-label,
+.product-branded-shell .nav-head:has(.product-application-identity) > .column-head,
+.product-branded-shell .header-text:has(> [data-application-identity-host="page"] .product-application-identity) > .page-title,
+.product-branded-shell .sdk-page-header-heading:has(> [data-application-identity-host="page"] .product-application-identity) > .sdk-page-header-title,
+.product-branded-shell .sdk-page-header-heading:has(> [data-application-identity-host="page"] .product-application-identity) > .sdk-page-header-title-slot {
+  color: var(--el-text-color-secondary);
+  font-size: var(--text-xs);
+  font-weight: var(--font-normal);
+  line-height: var(--leading-xs);
 }
-.product-branded-shell .ab-rail-head > .product-application-identity {
-  margin-inline-start: var(--spacing-sm);
+.product-branded-shell .nav-head:has(.product-application-identity) > [data-application-identity-host] {
+  display: block;
+  padding: var(--spacing-sm) var(--spacing-sm) var(--spacing-xs);
+}
+.product-branded-shell .nav-head:has(.product-application-identity) > .column-head {
+  min-height: 0;
+  padding-block-end: var(--spacing-sm);
 }
 </style>
