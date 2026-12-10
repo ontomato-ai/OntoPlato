@@ -188,39 +188,6 @@
     min-width: 0;
     min-height: 0;
   }
-  .add-case-footer {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: var(--spacing-sm);
-  }
-  .add-case-form {
-    display: flex;
-    flex-direction: column;
-    gap: var(--spacing-md);
-    min-width: 0;
-  }
-  .add-case-field {
-    display: flex;
-    flex-direction: column;
-    gap: var(--spacing-xs);
-    min-width: 0;
-  }
-  .add-case-label {
-    font-size: var(--text-xs);
-    font-weight: var(--font-medium);
-    color: var(--sdk-text-color-primary);
-  }
-  .add-case-required::after {
-    content: " *";
-    color: var(--sdk-color-danger);
-  }
-  .add-case-hint {
-    margin: 0;
-    font-size: var(--text-xs);
-    line-height: var(--leading-xs, 16px);
-    color: var(--sdk-text-color-secondary);
-  }
   @container ops-turn-page (max-width: 720px) {
     .ops-turn-aside {
       width: 100%;
@@ -280,7 +247,7 @@
             <template #actions>
               <div class="ops-turn-detail-actions">
                 <projection slot="diagnose" :values="{ disabled: hasEvidence !== true }"></projection>
-                <sdk-button v-if="addCaseAvailable" size="small" @click="openAddCase">{{ t("addCase.open") }}</sdk-button>
+                <projection slot="addCase" :values="{ initialValues: { question: turnQuestion } }"></projection>
                 <projection slot="keepTurn"></projection>
                 <projection slot="unkeepTurn"></projection>
                 <projection slot="refreshTurn"></projection>
@@ -329,54 +296,4 @@
       </div>
     </section>
   </div>
-
-  <sdk-dialog
-    v-model="addCaseOpen"
-    :title="t('addCase.title')"
-    width="min(600px, calc(100vw - 32px))"
-    append-to-body
-    destroy-on-close
-  >
-    <info-banner v-if="addCaseSaved" tone="success" :text="t('addCase.saved', { name: addCaseSaved.name })"></info-banner>
-    <div v-else class="add-case-form">
-      <div class="add-case-field">
-        <label class="add-case-label">{{ t("addCase.caseSet") }}</label>
-        <sdk-segmented v-if="addCaseCanCreate" v-model="addCaseMode" :options="addCaseModeOptions"></sdk-segmented>
-        <projection v-if="addCaseMode === 'existing'" slot="caseSetPicker"></projection>
-        <sdk-input v-else v-model="addCaseNewName" :placeholder="t('addCase.newName')"></sdk-input>
-      </div>
-      <div class="add-case-field">
-        <label class="add-case-label add-case-required">{{ t("addCase.question") }}</label>
-        <sdk-input v-model="addCaseQuestion" type="textarea" :autosize="{ minRows: 2, maxRows: 6 }"></sdk-input>
-      </div>
-      <div class="add-case-field">
-        <label class="add-case-label add-case-required">{{ t("addCase.judgment") }}</label>
-        <sdk-input v-model="addCaseJudgment" type="textarea" :autosize="{ minRows: 2, maxRows: 6 }"></sdk-input>
-        <p class="add-case-hint">{{ t("addCase.judgmentHint") }}</p>
-      </div>
-      <div class="add-case-field">
-        <label class="add-case-label">{{ t("addCase.expectedAnswer") }}</label>
-        <sdk-input v-model="addCaseExpectedAnswer" type="textarea" :autosize="{ minRows: 2, maxRows: 6 }"></sdk-input>
-      </div>
-      <div class="add-case-field">
-        <label class="add-case-label">{{ t("addCase.expectedLogic") }}</label>
-        <sdk-input v-model="addCaseExpectedLogic" type="textarea" :autosize="{ minRows: 2, maxRows: 6 }"></sdk-input>
-      </div>
-      <sdk-alert v-if="addCaseError" type="error" :closable="false" :title="addCaseError"></sdk-alert>
-    </div>
-    <template #footer>
-      <div class="add-case-footer">
-        <template v-if="addCaseSaved">
-          <sdk-button @click="addCaseOpen = false">{{ t("addCase.close") }}</sdk-button>
-          <sdk-button type="primary" @click="openAddedCaseSet">{{ t("addCase.openCaseSet") }}</sdk-button>
-        </template>
-        <template v-else>
-          <sdk-button :disabled="addCaseSaving" @click="addCaseOpen = false">{{ t("addCase.cancel") }}</sdk-button>
-          <sdk-button type="primary" :loading="addCaseSaving" :disabled="!addCaseCanSave" @click="saveAddedCase">
-            {{ t("addCase.save") }}
-          </sdk-button>
-        </template>
-      </div>
-    </template>
-  </sdk-dialog>
 </div>

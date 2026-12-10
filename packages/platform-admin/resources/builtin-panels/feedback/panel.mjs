@@ -1,121 +1,15 @@
-import { computed, getCurrentScope, ref, shallowRef, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { mountPanel, usePanelContext, usePanelOperation, usePanelOutput } from "@ontomato/sdk/panel";
 
 const DIAGNOSIS_PATH = "/ops/diagnosis";
-const CASE_SETS_PATH = "/ops/cases";
 
 function normalizeDraftFilter(value) {
   return typeof value === "string" && value !== "" && value !== "all" ? value : "";
 }
 
-/*
- * The reader's form for adding a question to a test case set. Choosing the set, checking the input and appending after
- * the set's last case are the case set owner's (`autotestCaseSet.addCase`); the form only collects what the reader typed.
- */
-function useAddCase({ instance, t, navigate }, defaultQuestion) {
-  const canChange = usePanelOutput("caseSetAccess", "change");
-  const canCreate = usePanelOutput("caseSetAccess", "create");
-  // The rights are read once the member is held, for as long as this page is.
-  const scope = getCurrentScope();
-  void instance.memberContext("caseSetAccess").then((member) => scope.run(() => member.data.use("access")));
-  const error = ref("");
-  const addOp = usePanelOperation("addToCaseSet", "addCase", {
-    entry: false,
-    onError(reason) {
-      error.value = reason.message;
-    },
-  });
-
-  const open = ref(false);
-  const mode = ref("existing");
-  const newName = ref("");
-  const question = ref("");
-  const judgment = ref("");
-  const expectedAnswer = ref("");
-  const expectedLogic = ref("");
-  const saving = ref(false);
-  const saved = shallowRef(null);
-  const chosen = computed(() => instance.state.values.value.addCaseSet ?? null);
-  const modeOptions = computed(() => [
-    { label: t("addCase.existing"), value: "existing" },
-    { label: t("addCase.new"), value: "new" },
-  ]);
-  const canSave = computed(() => !saving.value
-    && question.value.trim() !== ""
-    && judgment.value.trim() !== ""
-    && (mode.value === "new" ? newName.value.trim() !== "" : Boolean(chosen.value)));
-
-  function openDialog() {
-    mode.value = "existing";
-    newName.value = "";
-    question.value = defaultQuestion.value ?? "";
-    judgment.value = "";
-    expectedAnswer.value = "";
-    expectedLogic.value = "";
-    error.value = "";
-    saved.value = null;
-    instance.state.set("addCaseSet", null);
-    open.value = true;
-  }
-
-  async function save() {
-    if (!canSave.value) return;
-    saving.value = true;
-    error.value = "";
-    try {
-      const receipt = await addOp.run({
-        ...(mode.value === "new" ? { newCaseSetName: newName.value.trim() } : { caseSetId: chosen.value.primaryKey }),
-        question: question.value,
-        judgment: judgment.value,
-        expectedAnswer: expectedAnswer.value,
-        expectedLogic: expectedLogic.value,
-      });
-      if (receipt?.decision !== "confirm") return;
-      const { response } = receipt;
-      if (response.kind !== "dispatched") {
-        error.value = response.message;
-        return;
-      }
-      if (response.outcome?.kind !== "success") {
-        error.value = response.outcome?.message || t("addCase.failed");
-        return;
-      }
-      saved.value = { id: response.outcome.data.id, name: response.outcome.data.name };
-    } finally {
-      saving.value = false;
-    }
-  }
-
-  function openCaseSet() {
-    open.value = false;
-    void navigate(`${CASE_SETS_PATH}?selected=${encodeURIComponent(saved.value.id)}`);
-  }
-
-  return {
-    addCaseAvailable: computed(() => canChange.value === true),
-    addCaseCanCreate: computed(() => canCreate.value === true),
-    addCaseOpen: open,
-    addCaseMode: mode,
-    addCaseModeOptions: modeOptions,
-    addCaseNewName: newName,
-    addCaseQuestion: question,
-    addCaseJudgment: judgment,
-    addCaseExpectedAnswer: expectedAnswer,
-    addCaseExpectedLogic: expectedLogic,
-    addCaseError: error,
-    addCaseSaving: saving,
-    addCaseSaved: saved,
-    addCaseCanSave: canSave,
-    openAddCase: openDialog,
-    saveAddedCase: save,
-    openAddedCaseSet: openCaseSet,
-  };
-}
-
 await mountPanel({
   setup() {
-    const context = usePanelContext();
-    const { instance, notify, t, navigate } = context;
+    const { instance, notify, t, navigate } = usePanelContext();
     const state = instance.state.values;
 
     const selected = computed(() => state.value.selected ?? null);
@@ -227,7 +121,7 @@ await mountPanel({
       onDetailToggle,
       runExport,
       refresh: () => instance.refreshObjects(),
-      ...useAddCase(context, usePanelOutput("detail", "userInput")),
+      detailQuestion: usePanelOutput("detail", "userInput"),
     };
   },
 });

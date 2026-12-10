@@ -96,14 +96,6 @@ export const diagnosisTypes: Readonly<Record<string, OwnerObjectDeclaration>> = 
         params: { ...definitionFormParams, editMode: "autotestCaseEditMode" },
         result: sdkResults.panelFormDescription,
       },
-      // Whether the reader may create case sets and edit them, as pages decide which write entries to show.
-      writeAccess: {
-        source: "type", parameterMode: "fixed", params: {}, result: sdkResults.panelRecord,
-        outputs: {
-          create: { kind: "scalar", type: "boolean" },
-          change: { kind: "scalar", type: "boolean" },
-        },
-      },
     },
     operations: [
       CREATE_AUTOTEST_CASE_SET,

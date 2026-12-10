@@ -1,11 +1,11 @@
 import {
-  defaultRegisteredJavaCall,
   localReadRegistration,
   managedRegisteredOpsRead,
-  ownerReadRegistration,
   readyPayload,
   type RegisteredDataReadRegistration,
 } from "../product-panels/registered-data-read";
+import type { JavaPanelReadResult } from "../product-panels/java-panel-reads";
+import { panelOperationStore } from "../product-panels/operation-store";
 import { workbenchManagement, type WorkbenchManagementOperation } from "@ontomato/contracts/workbench-management";
 import { assertManagement } from "../../identity/management";
 import { z } from "zod";
@@ -49,6 +49,7 @@ import type {
   PanelOperationAvailability,
   PanelOperationFactsRead,
   PanelOperationHost,
+  PanelOperationInputForm,
   PanelOperationTarget,
   PanelRecordTarget,
   PanelServerOperation,
@@ -476,10 +477,45 @@ export function createRegisteredAutotestCaseSetReadAdapter(owner: ProductOwner, 
 const caseSetWriteAccessSchema = z.object({ create: z.boolean(), change: z.boolean() }).strict();
 type CaseSetWriteAccess = z.infer<typeof caseSetWriteAccessSchema>;
 
+const writeAccessOf = (result: JavaPanelReadResult) => caseSetWriteAccessSchema.parse(readyPayload(result).payload);
+
 /** The reader's rights to create and to edit case sets, as the authorization owner decides them. */
 const caseSetWriteAccess: PanelOperationFactsRead<CaseSetWriteAccess> = {
   reads: [{ call: { type: AUTOTEST_CASE_SET, name: "writeAccess", parameters: {} } }],
-  facts: ([result]) => caseSetWriteAccessSchema.parse(readyPayload(result!).payload),
+  facts: ([result]) => writeAccessOf(result!),
+};
+
+/**
+ * What the reader fills in to add one case: a set of the reader's own domain, or a new one by name where the reader may
+ * create sets, then the question, the required judgment criteria and the optional expectations.
+ */
+const addCaseInputForm: PanelOperationInputForm = {
+  reads: caseSetWriteAccess.reads,
+  schema([result], { owner, locale }) {
+    const sets = listCaseSets(owner.domainId);
+    const text = (key: string, format?: "textarea") =>
+      ({ type: "string", title: tForLocale(locale, key), ...(format && { format }) });
+    return {
+      type: "object",
+      properties: {
+        ...(sets.length > 0 && {
+          caseSetId: { ...text("panels.ops.fields.caseSet"), oneOf: sets.map(set => ({ const: set.id, title: set.name })) },
+        }),
+        ...(writeAccessOf(result!).create && {
+          newCaseSetName: {
+            ...text("panels.ops.caseSets.fields.newCaseSetName"),
+            description: tForLocale(locale, "panels.ops.caseSets.fields.newCaseSetNameHint"),
+          },
+        }),
+        question: { ...text("panels.ops.fields.question", "textarea"), minLength: 1 },
+        judgment: { ...text("panels.ops.caseSets.fields.judgment", "textarea"), minLength: 1 },
+        expectedAnswer: text("panels.ops.caseSets.fields.expectedAnswer", "textarea"),
+        expectedLogic: text("panels.ops.caseSets.fields.expectedLogic", "textarea"),
+      },
+      required: ["question", "judgment"],
+      additionalProperties: false,
+    };
+  },
 };
 
 function caseSetWriteAvailability(right: keyof CaseSetWriteAccess, reasonKey: string): PanelOperationAvailability<CaseSetWriteAccess> {
@@ -779,25 +815,15 @@ export const autotestCaseSetServerOperations = [
     inputSchema: addCaseInputSchema,
     resultSchema: addCaseResultSchema,
     availability: caseSetWriteAvailability("change", "panels.ops.caseSets.errors.changeForbidden"),
-    describeLocalInputSchema(locale) {
-      const text = (key: string, format?: "textarea") => ({ type: "string", title: tForLocale(locale, key), ...(format && { format }) });
-      return {
-        type: "object",
-        properties: {
-          caseSetId: text("panels.ops.fields.caseSet"),
-          newCaseSetName: { ...text("panels.ops.caseSets.fields.newCaseSetName"), description: tForLocale(locale, "panels.ops.caseSets.fields.newCaseSetNameHint") },
-          question: { ...text("panels.ops.fields.question", "textarea"), minLength: 1 },
-          judgment: { ...text("panels.ops.caseSets.fields.judgment", "textarea"), minLength: 1 },
-          expectedAnswer: text("panels.ops.caseSets.fields.expectedAnswer", "textarea"),
-          expectedLogic: text("panels.ops.caseSets.fields.expectedLogic", "textarea"),
-        },
-        required: ["question", "judgment"],
-        additionalProperties: false,
-      };
-    },
+    inputForm: addCaseInputForm,
     // Appending is the owner's: it places the case after whatever the set holds when it writes, never at a slot the
     // caller counted earlier, so a case someone else added meanwhile stays.
-    async execute(host: PanelOperationHost, _target: null, input: Record<string, unknown>): Promise<SinglePanelOperationOutcome> {
+    // Adding a question to a test case set is the reader's own step: an agent beside the page never does it.
+    async execute(host: PanelOperationHost, _target: null, input: Record<string, unknown>, intentId: string): Promise<SinglePanelOperationOutcome> {
+      const record = await panelOperationStore.get(host.initiator.owner, intentId);
+      if (record.kind === "current" && record.intent.source.kind === "agent-page") {
+        return { kind: "refusal", code: "FORBIDDEN", message: tForLocale(host.locale, "panels.ops.caseSets.errors.readerAddsCases") };
+      }
       const parsed = addCaseInputSchema.parse(input);
       const errors = addCaseErrors(parsed, host.locale);
       if (errors.length > 0) return { kind: "refusal", code: "INVALID_AUTOTEST_CASE", message: errors[0]!.message, errors };
@@ -887,14 +913,4 @@ export const autotestCaseSetDataReadRegistrations: RegisteredDataReadRegistratio
   localReadRegistration(AUTOTEST_CASE_SET, "form",
     managedRegisteredOpsRead(createRegisteredAutotestCaseSetReadAdapter, (reads, key, params) =>
       reads.form(key, params as NonNullable<Parameters<typeof reads.form>[1]>))),
-  ownerReadRegistration(AUTOTEST_CASE_SET, "writeAccess", context => ({
-    call: defaultRegisteredJavaCall(context),
-    present: async (payload): Promise<PanelRecord> => ({
-      className: AUTOTEST_CASE_SET,
-      primaryKey: "writeAccess",
-      label: "",
-      fields: {},
-      outputs: caseSetWriteAccessSchema.parse(payload),
-    }),
-  })),
 ];

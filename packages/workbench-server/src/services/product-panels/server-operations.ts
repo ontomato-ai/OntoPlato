@@ -119,11 +119,14 @@ export interface PanelOperationAvailability<Shared = unknown, Facts = unknown> {
   }): PanelOperationRefusal | undefined;
 }
 
-/** An input schema (and optional dynamic upload slots) derived from owner facts. */
+/**
+ * An input schema (and optional dynamic upload slots) derived from owner facts and the reader they are read for, so an
+ * owner can offer the reader's own domain's choices in the language the reader reads.
+ */
 export interface PanelOperationInputForm {
   reads: readonly RegisteredDataReadItem[];
   readsForTarget?(target: PanelRecordTarget): readonly RegisteredDataReadItem[];
-  schema(results: readonly JavaPanelReadResult[], locale?: string): PanelOwnerOperationDescriptor["inputSchema"];
+  schema(results: readonly JavaPanelReadResult[], reader: PanelOperationFactsContext): PanelOwnerOperationDescriptor["inputSchema"];
   uploads?(results: readonly JavaPanelReadResult[]): PanelOwnerOperationDescriptor["uploads"];
 }
 interface OperationInputDescription {

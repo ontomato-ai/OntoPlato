@@ -30,12 +30,6 @@
         },
         "default": "all",
         "deepLink": true
-      },
-      "addCaseSet": {
-        "type": {
-          "kind": "object",
-          "objectType": "platform:AutotestCaseSet"
-        }
       }
     },
     "members": {
@@ -167,40 +161,16 @@
         "description": "Export every feedback record matching the current filters as a CSV file",
         "id": "builtin-product-3af8a57a-c5f5-4dee-b787-ebe81f95bbc3"
       },
-      "caseSetAccess": {
-        "component": "PanelData",
-        "type": "platform:AutotestCaseSet",
-        "data": {
-          "access": "writeAccess"
-        },
-        "name": "Test case set write access",
-        "description": "Not drawn; whether the reader may create and edit test case sets, which decides whether the add-to-test-cases entry and its new-set choice show.",
-        "id": "builtin-product-70557316-5f64-4465-a4b5-db2a72ae0e74"
-      },
-      "caseSetPicker": {
-        "component": "ReferencePicker",
-        "type": "platform:AutotestCaseSet",
-        "data": {
-          "rows": "list"
-        },
-        "state": {
-          "selected": "addCaseSet"
-        },
-        "config": {
-          "placeholderKey": "addCase.pickCaseSet",
-          "size": "default"
-        },
-        "name": "Add to test cases · case set picker",
-        "description": "Chooses the existing test case set the question is added to.",
-        "id": "builtin-product-63e5aac8-d465-43fc-b67b-150c2df1b380"
-      },
-      "addToCaseSet": {
-        "component": "PanelData",
+      "addCase": {
+        "component": "OperationButton",
         "type": "platform:AutotestCaseSet",
         "operation": "autotestCaseSet.addCase",
-        "name": "Add to test cases · add case",
-        "description": "Adds the question to the chosen test case set, or to a new set created by name; the owner appends it after the set's last case.",
-        "id": "builtin-product-1b091656-acff-49de-8419-1f284bf1905a"
+        "config": {
+          "hideWhenUnavailable": true
+        },
+        "name": "Add to test cases",
+        "description": "Adds the question to a test case set through the platform's input dialog, starting from the original question; the case set owner offers the sets, checks the input and appends after the set's last case.",
+        "id": "builtin-product-761b4752-5f9c-411a-8c37-b17ea2fd4353"
       }
     }
   },
@@ -231,25 +201,7 @@
         "column.turnKey": "对话轮次",
         "column.userInputPreview": "用户提问",
         "column.assistantOutputPreview": "智能体回答",
-        "panel.diagnose": "诊断",
-        "addCase.open": "加入用例",
-        "addCase.title": "把这道题加入测试用例集",
-        "addCase.caseSet": "用例集",
-        "addCase.existing": "已有用例集",
-        "addCase.new": "新建用例集",
-        "addCase.pickCaseSet": "选择用例集",
-        "addCase.newName": "新用例集名称",
-        "addCase.question": "问题",
-        "addCase.judgment": "判定标准",
-        "addCase.judgmentHint": "必填。写清正确回答应满足什么，自动测试按它判定每次运行的对错。",
-        "addCase.expectedAnswer": "期望答案（可选）",
-        "addCase.expectedLogic": "期望逻辑（可选）",
-        "addCase.cancel": "取消",
-        "addCase.save": "加入",
-        "addCase.saved": "已加入「{name}」。",
-        "addCase.openCaseSet": "打开用例集",
-        "addCase.close": "关闭",
-        "addCase.failed": "未能加入这道题。"
+        "panel.diagnose": "诊断"
       },
       "en": {
         "panel.name": "User feedback",
@@ -276,25 +228,7 @@
         "column.turnKey": "Turn",
         "column.userInputPreview": "Question",
         "column.assistantOutputPreview": "Answer",
-        "panel.diagnose": "Diagnose",
-        "addCase.open": "Add to test cases",
-        "addCase.title": "Add this question to a test case set",
-        "addCase.caseSet": "Test case set",
-        "addCase.existing": "Existing set",
-        "addCase.new": "New set",
-        "addCase.pickCaseSet": "Select a test case set",
-        "addCase.newName": "Name of the new set",
-        "addCase.question": "Question",
-        "addCase.judgment": "Judgment criteria",
-        "addCase.judgmentHint": "Required. Describe what a correct answer must contain; automated tests judge each run by it.",
-        "addCase.expectedAnswer": "Expected answer (optional)",
-        "addCase.expectedLogic": "Expected logic (optional)",
-        "addCase.cancel": "Cancel",
-        "addCase.save": "Add",
-        "addCase.saved": "Added to “{name}”.",
-        "addCase.openCaseSet": "Open test case set",
-        "addCase.close": "Close",
-        "addCase.failed": "The question could not be added."
+        "panel.diagnose": "Diagnose"
       },
       "zh-TW": {
         "panel.name": "使用者回饋",
@@ -321,25 +255,7 @@
         "column.turnKey": "對話輪次",
         "column.userInputPreview": "使用者提問",
         "column.assistantOutputPreview": "智慧體回答",
-        "panel.diagnose": "診斷",
-        "addCase.open": "加入測試案例",
-        "addCase.title": "將這道題加入測試案例集",
-        "addCase.caseSet": "案例集",
-        "addCase.existing": "既有案例集",
-        "addCase.new": "新增案例集",
-        "addCase.pickCaseSet": "選擇案例集",
-        "addCase.newName": "新案例集名稱",
-        "addCase.question": "問題",
-        "addCase.judgment": "判定標準",
-        "addCase.judgmentHint": "必填。寫清楚正確回答應滿足什麼，自動測試依此判定每次執行的對錯。",
-        "addCase.expectedAnswer": "預期答案（選填）",
-        "addCase.expectedLogic": "預期邏輯（選填）",
-        "addCase.cancel": "取消",
-        "addCase.save": "加入",
-        "addCase.saved": "已加入「{name}」。",
-        "addCase.openCaseSet": "開啟案例集",
-        "addCase.close": "關閉",
-        "addCase.failed": "無法加入這道題。"
+        "panel.diagnose": "診斷"
       },
       "ja": {
         "panel.name": "ユーザーフィードバック",
@@ -366,25 +282,7 @@
         "column.turnKey": "ターン",
         "column.userInputPreview": "ユーザーの質問",
         "column.assistantOutputPreview": "エージェントの回答",
-        "panel.diagnose": "診断",
-        "addCase.open": "テストケースに追加",
-        "addCase.title": "この質問をテストケースセットに追加",
-        "addCase.caseSet": "テストケースセット",
-        "addCase.existing": "既存のセット",
-        "addCase.new": "新しいセット",
-        "addCase.pickCaseSet": "テストケースセットを選択",
-        "addCase.newName": "新しいセットの名前",
-        "addCase.question": "質問",
-        "addCase.judgment": "判定基準",
-        "addCase.judgmentHint": "必須。正しい回答が満たすべき内容を書いてください。自動テストはこれで各実行の正誤を判定します。",
-        "addCase.expectedAnswer": "期待される回答（任意）",
-        "addCase.expectedLogic": "期待されるロジック（任意）",
-        "addCase.cancel": "キャンセル",
-        "addCase.save": "追加",
-        "addCase.saved": "「{name}」に追加しました。",
-        "addCase.openCaseSet": "テストケースセットを開く",
-        "addCase.close": "閉じる",
-        "addCase.failed": "質問を追加できませんでした。"
+        "panel.diagnose": "診断"
       },
       "de": {
         "panel.name": "Nutzerfeedback",
@@ -411,25 +309,7 @@
         "column.turnKey": "Turn",
         "column.userInputPreview": "Benutzerfrage",
         "column.assistantOutputPreview": "Agent-Antwort",
-        "panel.diagnose": "Diagnostizieren",
-        "addCase.open": "Zu Testfällen hinzufügen",
-        "addCase.title": "Diese Frage einem Testfallsatz hinzufügen",
-        "addCase.caseSet": "Testfallsatz",
-        "addCase.existing": "Vorhandener Satz",
-        "addCase.new": "Neuer Satz",
-        "addCase.pickCaseSet": "Testfallsatz auswählen",
-        "addCase.newName": "Name des neuen Satzes",
-        "addCase.question": "Frage",
-        "addCase.judgment": "Bewertungskriterien",
-        "addCase.judgmentHint": "Pflichtfeld. Beschreiben Sie, was eine richtige Antwort enthalten muss; automatisierte Tests bewerten jeden Lauf danach.",
-        "addCase.expectedAnswer": "Erwartete Antwort (optional)",
-        "addCase.expectedLogic": "Erwartete Logik (optional)",
-        "addCase.cancel": "Abbrechen",
-        "addCase.save": "Hinzufügen",
-        "addCase.saved": "Zu „{name}“ hinzugefügt.",
-        "addCase.openCaseSet": "Testfallsatz öffnen",
-        "addCase.close": "Schließen",
-        "addCase.failed": "Die Frage konnte nicht hinzugefügt werden."
+        "panel.diagnose": "Diagnostizieren"
       },
       "fr": {
         "panel.name": "Retours des utilisateurs",
@@ -456,25 +336,7 @@
         "column.turnKey": "Tour",
         "column.userInputPreview": "Question de l'utilisateur",
         "column.assistantOutputPreview": "Réponse de l'agent",
-        "panel.diagnose": "Diagnostiquer",
-        "addCase.open": "Ajouter aux cas de test",
-        "addCase.title": "Ajouter cette question à un jeu de cas de test",
-        "addCase.caseSet": "Jeu de cas de test",
-        "addCase.existing": "Jeu existant",
-        "addCase.new": "Nouveau jeu",
-        "addCase.pickCaseSet": "Sélectionnez un jeu de cas de test",
-        "addCase.newName": "Nom du nouveau jeu",
-        "addCase.question": "Question",
-        "addCase.judgment": "Critères d'évaluation",
-        "addCase.judgmentHint": "Obligatoire. Décrivez ce qu'une réponse correcte doit contenir ; les tests automatisés jugent chaque exécution selon ces critères.",
-        "addCase.expectedAnswer": "Réponse attendue (facultatif)",
-        "addCase.expectedLogic": "Logique attendue (facultatif)",
-        "addCase.cancel": "Annuler",
-        "addCase.save": "Ajouter",
-        "addCase.saved": "Ajoutée à « {name} ».",
-        "addCase.openCaseSet": "Ouvrir le jeu de cas de test",
-        "addCase.close": "Fermer",
-        "addCase.failed": "La question n'a pas pu être ajoutée."
+        "panel.diagnose": "Diagnostiquer"
       },
       "it": {
         "panel.name": "Feedback degli utenti",
@@ -501,25 +363,7 @@
         "column.turnKey": "Turno",
         "column.userInputPreview": "Domanda dell'utente",
         "column.assistantOutputPreview": "Risposta dell'agente",
-        "panel.diagnose": "Diagnostica",
-        "addCase.open": "Aggiungi ai casi di test",
-        "addCase.title": "Aggiungi questa domanda a un set di casi di test",
-        "addCase.caseSet": "Set di casi di test",
-        "addCase.existing": "Set esistente",
-        "addCase.new": "Nuovo set",
-        "addCase.pickCaseSet": "Seleziona un set di casi di test",
-        "addCase.newName": "Nome del nuovo set",
-        "addCase.question": "Domanda",
-        "addCase.judgment": "Criteri di valutazione",
-        "addCase.judgmentHint": "Obbligatorio. Descrivi cosa deve contenere una risposta corretta; i test automatici valutano ogni esecuzione in base a questo.",
-        "addCase.expectedAnswer": "Risposta attesa (facoltativa)",
-        "addCase.expectedLogic": "Logica attesa (facoltativa)",
-        "addCase.cancel": "Annulla",
-        "addCase.save": "Aggiungi",
-        "addCase.saved": "Aggiunta a «{name}».",
-        "addCase.openCaseSet": "Apri il set di casi di test",
-        "addCase.close": "Chiudi",
-        "addCase.failed": "Impossibile aggiungere la domanda."
+        "panel.diagnose": "Diagnostica"
       },
       "ar": {
         "panel.name": "ملاحظات المستخدمين",
@@ -546,25 +390,7 @@
         "column.turnKey": "الدورة",
         "column.userInputPreview": "سؤال المستخدم",
         "column.assistantOutputPreview": "إجابة الوكيل",
-        "panel.diagnose": "تشخيص",
-        "addCase.open": "إضافة إلى حالات الاختبار",
-        "addCase.title": "إضافة هذا السؤال إلى مجموعة حالات اختبار",
-        "addCase.caseSet": "مجموعة حالات الاختبار",
-        "addCase.existing": "مجموعة موجودة",
-        "addCase.new": "مجموعة جديدة",
-        "addCase.pickCaseSet": "اختر مجموعة حالات اختبار",
-        "addCase.newName": "اسم المجموعة الجديدة",
-        "addCase.question": "السؤال",
-        "addCase.judgment": "معيار التقييم",
-        "addCase.judgmentHint": "مطلوب. صف ما يجب أن تتضمنه الإجابة الصحيحة؛ تحكم الاختبارات التلقائية على كل تشغيل وفقًا له.",
-        "addCase.expectedAnswer": "الإجابة المتوقعة (اختياري)",
-        "addCase.expectedLogic": "المنطق المتوقع (اختياري)",
-        "addCase.cancel": "إلغاء",
-        "addCase.save": "إضافة",
-        "addCase.saved": "تمت الإضافة إلى «{name}».",
-        "addCase.openCaseSet": "فتح مجموعة حالات الاختبار",
-        "addCase.close": "إغلاق",
-        "addCase.failed": "تعذّرت إضافة السؤال."
+        "panel.diagnose": "تشخيص"
       }
     }
   }

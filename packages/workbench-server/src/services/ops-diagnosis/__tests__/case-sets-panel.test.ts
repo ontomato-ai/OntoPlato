@@ -25,6 +25,11 @@ import { createRegisteredAutotestCaseSetReadAdapter } from "../case-sets-panel";
 const mocks = vi.hoisted(() => ({
   assertManagement: vi.fn(),
   autotestDataDir: "",
+  intentSource: "human" as "human" | "agent-page",
+}));
+
+vi.mock("../../product-panels/operation-store", () => ({
+  panelOperationStore: { get: async () => ({ kind: "current", intent: { source: { kind: mocks.intentSource } } }) },
 }));
 
 vi.mock("../../../identity/management", () => ({ assertManagement: mocks.assertManagement }));
@@ -68,6 +73,7 @@ beforeEach(() => {
   tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "ops-case-sets-panel-"));
   mocks.autotestDataDir = path.join(tempRoot, "autotest");
   mocks.assertManagement.mockReset().mockResolvedValue(undefined);
+  mocks.intentSource = "human";
 });
 
 afterEach(() => {
@@ -408,6 +414,34 @@ describe("AutotestCaseSet panel reads and operations", () => {
       code: "INVALID_AUTOTEST_CASE",
       errors: [{ field: "/judgment", code: "required", message: "Judgment criteria are required." }],
     });
+    expect(getCaseSet(id, "domain-a")!.cases).toEqual([]);
+  });
+
+  it("offers only the reader's own domain's case sets, and a new set only to a reader who may create one", async () => {
+    const own = await globalWrite(CREATE_AUTOTEST_CASE_SET).execute(makeHost("domain-a"), null, { name: "Own suite" }, "intent-a");
+    await globalWrite(CREATE_AUTOTEST_CASE_SET).execute(makeHost("domain-b"), null, { name: "Other domain suite" }, "intent-b");
+    const ownId = (own as Extract<typeof own, { kind: "success" }>).created!.primaryKey;
+    const form = globalWrite(ADD_AUTOTEST_CASE).inputForm!;
+    const reader = { owner: { domainId: "domain-a", userId: "user-1" }, credentials: { token: "tok", locale: "en" }, locale: "en" };
+    const schemaFor = (rights: { create: boolean; change: boolean }) =>
+      form.schema(form.reads.map(() => ready(rights)), reader) as { properties: Record<string, { oneOf?: unknown }> };
+
+    const creator = schemaFor({ create: true, change: true });
+    expect(creator.properties.caseSetId!.oneOf).toEqual([{ const: ownId, title: "Own suite" }]);
+    expect(creator.properties).toHaveProperty("newCaseSetName");
+    expect(schemaFor({ create: false, change: true }).properties).not.toHaveProperty("newCaseSetName");
+  });
+
+  it("refuses to add a case for an agent beside the page", async () => {
+    mocks.intentSource = "agent-page";
+    const host = makeHost("domain-a");
+    const created = await globalWrite(CREATE_AUTOTEST_CASE_SET).execute(host, null, { name: "Regression" }, "intent-create");
+    const id = (created as Extract<typeof created, { kind: "success" }>).created!.primaryKey;
+
+    const refused = await globalWrite(ADD_AUTOTEST_CASE).execute(host, null,
+      { caseSetId: id, question: "Which region grew most?", judgment: "Names the region" }, "intent-agent");
+
+    expect(refused).toMatchObject({ kind: "refusal", code: "FORBIDDEN" });
     expect(getCaseSet(id, "domain-a")!.cases).toEqual([]);
   });
 

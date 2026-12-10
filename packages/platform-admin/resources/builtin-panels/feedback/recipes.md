@@ -17,5 +17,6 @@ modifies feedback records.
 - The `diagnose` row action (member `list`, owner `feedback.diagnose`) diagnoses the rated answer: it starts a new
   quality diagnosis session whose first message names the record's conversation and run, and opens it beside this page.
   It shows only to readers who can open the diagnosis conversation and use its agent.
-- Adding the record's question to a test case set is the reader's own step through **Add to test cases** in the record
-  detail; no page action adds cases. The entry shows only to readers who may edit test case sets.
+- **Add to test cases** in the record detail (member `addCase`, owner `autotestCaseSet.addCase`) adds the record's question
+  to a test case set. It is the reader's own step: the owner refuses it when an agent invokes it, so point the reader to
+  the button instead. It shows only to readers who may edit test case sets.

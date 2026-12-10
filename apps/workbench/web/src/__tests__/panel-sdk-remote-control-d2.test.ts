@@ -214,7 +214,6 @@ describe("D2 regression suite: unified usePanelOperation, ObjectForm & ObjectLis
             },
           });
         }
-        if (member === "caseSetAccess") return Response.json({ status: "empty" });
         return Response.json({ status: "ready", value: [] });
       }
       if (request.path === "/api/panel-operations/read") {
