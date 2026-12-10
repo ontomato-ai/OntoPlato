@@ -3,6 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync, existsSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -26,10 +27,16 @@ function hostLikeAddresses(text) {
   return hits;
 }
 
+/** Tracked paths only: a dependency directory on disk is not a repository-layout problem. */
+function trackedPaths() {
+  return execFileSync("git", ["ls-files", "-z"], { cwd: root, encoding: "utf8" })
+    .split("\0")
+    .filter(Boolean);
+}
+
 function topLevelDirectories() {
-  return readdirSync(root, { withFileTypes: true })
-    .filter(entry => entry.isDirectory() && !entry.name.startsWith("."))
-    .map(entry => entry.name);
+  return [...new Set(trackedPaths().filter(file => file.includes("/")).map(file => file.split("/")[0]))]
+    .filter(name => name && !name.startsWith("."));
 }
 
 function walk(directory, visit) {
@@ -75,10 +82,7 @@ test("every service is documented and listed in the index", () => {
 });
 
 test("no build output, dependency or report directories are tracked", () => {
-  const offenders = [];
-  walk(root, (full, name, isDirectory) => {
-    if (isDirectory && forbiddenDirNames.has(name)) offenders.push(path.relative(root, full));
-  });
+  const offenders = trackedPaths().filter(file => file.split("/").some(segment => forbiddenDirNames.has(segment)));
   assert.deepEqual(offenders, [], `remove generated directories before committing: ${offenders.join(", ")}`);
 });
 

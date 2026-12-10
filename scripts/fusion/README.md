@@ -13,6 +13,7 @@
 | `post_deploy.sh` | 部署收尾：模型投影 → 网络体检 → 可选验收（区分平台引擎与业务引擎） |
 | `project_platform_model.py` | 从平台读默认模型、解封密钥、幂等写入治理侧通用/轻量配置 |
 | `release_manifest.py` | 发布清单：版本、提交、镜像 id/digest、界面产物校验和、迁移脚本 |
+| `build_release_bundle.sh` | 打离线发布包：清单 + 镜像 tar + 安装说明 + SHA256SUMS（`--skip-images` 可预演） |
 | `serve_sync_read.py` / `sync_read_port.py` | 平台到发布引擎的只读桥（回环 HTTP / Unix socket），校验平台身份、域映射与应用准入 |
 | `check_sync_source.py` | 独立来源库的只读预检（原行视图、列类型、权限、关系函数） |
 | `check_gallery_preview.cjs` | 画廊/面板冒烟检查（对着预览源） |
