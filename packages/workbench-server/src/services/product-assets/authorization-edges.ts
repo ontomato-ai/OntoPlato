@@ -29,15 +29,16 @@ export function appendProductGraphAuthorization(
     target: string,
     relation: ProductGraph["edges"][number]["relation"],
     storage: ProductGraph["edges"][number]["storage"],
-    label?: string | null,
   ) {
-    edges.set(JSON.stringify([source, target, relation]), {
-      source,
-      target,
-      relation,
-      storage,
-      ...(label ? { label } : {}),
-    });
+    edges.set(JSON.stringify([source, target, relation]), { source, target, relation, storage });
+  }
+  function addAuthorizationEdge(
+    source: string,
+    target: string,
+    relation: ProductGraph["edges"][number]["relation"],
+    label: string,
+  ) {
+    edges.set(JSON.stringify([source, target, relation]), { source, target, relation, storage: "governance", label });
   }
   function addNode(node: ProductGraph["nodes"][number]) {
     if (!nodes.has(node.id)) nodes.set(node.id, node);
@@ -66,7 +67,7 @@ export function appendProductGraphAuthorization(
     if (!target || !nodes.has(target)) continue;
     const policy = `policy:${grant.policyId}`;
     addNode({ id: policy, name: policyLabel(grant.policyId), kind: "policy", category: "principal" });
-    addEdge(policy, target, relation, "governance", grant.levelLabel);
+    addAuthorizationEdge(policy, target, relation, grant.levelLabel);
     policies.add(grant.policyId);
   }
   for (const { roleId, policyId, kind } of facts.rolePolicies) {

@@ -122,7 +122,7 @@ it("reads product graph directly from Java /internal/product-storage/product-gra
         authorization: {
           entries: [],
           rolePolicies: [{ policyId: "policy", roleId: "role", kind: "OBJECT" }],
-          policyGrants: [{ policyId: "policy", targetKind: "APPLICATION", targetKey: "app", verb: "EDIT" }],
+          policyGrants: [{ policyId: "policy", targetKind: "APPLICATION", targetKey: "app", verb: "EDIT", levelLabel: "Edit" }],
         },
         objectTypes: { Order: "Orders" },
         actions: { approve: "Approve" },
@@ -164,7 +164,7 @@ it("reads product graph directly from Java /internal/product-storage/product-gra
             edges: expect.arrayContaining([
               { source: "asset:app", target: "asset:orders", relation: "navigates", storage: "product-index" },
               { source: "asset:app", target: "agent:agent-sales", relation: "identity", storage: "product-index" },
-              { source: "policy:policy", target: "asset:app", relation: "edit", storage: "governance" },
+              { source: "policy:policy", target: "asset:app", relation: "edit", storage: "governance", label: "Edit" },
               { source: "grant:role:role", target: "policy:policy", relation: "uses-policy", storage: "governance" },
             ]),
           },
