@@ -51,7 +51,4 @@ export const workbenchContent: WorkbenchContent = {
         `文件较大，仅加载开头 ${loadedSize}；搜索仅覆盖当前预览。 完整内容可通过下载 artifact 查看。`,
     },
   },
-  dashboard: {
-    loadingMask: "default",
-  },
 };

@@ -1,5 +1,5 @@
 import { PREVIEW_SDK_CAPABILITY } from "../contracts/src/execution-context.ts";
-// Builds one product's apps SDK: `node build.mjs <edition module> <output root>`. The output root then holds exactly
+// Builds the apps SDK: `node build.mjs <output root>`. The output root then holds exactly
 // current.json and one release directory with the browser modules, the stylesheet, the docs, the examples and the Node
 // module a check of panel sources runs. A platform serves the one release it ships at `/apps-sdk/current/`. The source
 // facts come from the image builder in APPS_SDK_BUILD (scripts/workbench/build-images.mjs).
@@ -157,8 +157,8 @@ async function buildCheck(outDir) {
 }
 
 async function main() {
-  const [editionArg, outArg] = process.argv.slice(2);
-  if (!editionArg || !outArg) throw new Error("usage: node build.mjs <edition module> <output root>");
+  const [outArg] = process.argv.slice(2);
+  if (!outArg) throw new Error("usage: node build.mjs <output root>");
   const facts = readFacts(process.env.APPS_SDK_BUILD);
   const base = JSON.parse(readFileSync(join(HERE, "package.json"), "utf8")).version;
   const version = VERSION_PLACEHOLDER;
@@ -170,13 +170,12 @@ async function main() {
     configFile: false,
     root: HERE,
     base: "./",
-    plugins: await workbenchBrowserPlugins(resolve(editionArg), { additional: [oneVueRuntime()] }),
+    plugins: workbenchBrowserPlugins({ additional: [oneVueRuntime()] }),
     define: { "process.env.NODE_ENV": JSON.stringify("production") },
     resolve: {
       alias: [
         // The full build: apps write their templates in HTML, so the browser compiles them.
         { find: /^vue$/, replacement: require.resolve("vue/dist/vue.esm-bundler.js") },
-        { find: /^apps-sdk:edition$/, replacement: resolve(editionArg) },
       ],
       dedupe: ["element-plus", "echarts", "vue-i18n"],
     },

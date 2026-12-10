@@ -1,4 +1,4 @@
-import type {OntologyMessages} from '@ontomato/ontology-manager/i18n';
+import type {OntologyMessages} from '../i18n-en';
 type Key=Extract<keyof OntologyMessages,`product${string}`>;
 const locales=['zh-CN','zh-TW','ja','ar','fr','de','it'] as const;
 // Each row follows the locale order above; saved instructions and identifiers are never translated.
