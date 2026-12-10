@@ -294,7 +294,6 @@ export const ar = {
   "panels.externalMcp.impact.affectedAgents": "مستخدمة حاليًا بواسطة الوكلاء: {names}.",
   "panels.simplePages.diagnosisAgent": "وكيل العمليات",
   "panels.simplePages.defaultBuilderAgentName": "منشئ التطبيقات",
-  "panels.simplePages.saveGeneral": "حفظ الإعدادات العامة",
   "panels.simplePages.invalidGeneral": "أدخل قيمة إعداد صالحة.",
   "panels.simplePages.builderDescription": "تصميم التطبيقات وتوليد الشفرة ومحادثات النشر",
   "panels.simplePages.diagnosisDescription": "يشخّص مشكلات الاستعلامات والتحليلات من السجلات وسجلات التشغيل ويقترح حلولًا.",

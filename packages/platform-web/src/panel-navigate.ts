@@ -3,6 +3,7 @@ import { ElMessage } from "element-plus";
 import type { Router } from "vue-router";
 import { platformRoutes } from "@ontomato/platform-shell/routes";
 import { workbenchI18n } from "@ontomato/workbench-ui/i18n";
+import { PanelNavigationRefused } from "@ontomato/apps-sdk/direct";
 import { readAndServePanelEntries, servePanelEntries } from "./panel-entries";
 
 type ApplicationAddressOpener = (address: string, options: { beside: boolean }) => boolean;
@@ -41,7 +42,7 @@ export function panelNavigator(router: Router, beside?: (address: string) => voi
     // Asked before the owning application's entry table was read: load it once, and only then call the address absent.
     const opened = !served() ? await readAndServePanelEntries(router, address) : null;
     if (!served()) {
-      const reason = new Error(workbenchI18n().global.t("platform.panelAddressUnavailable", { address }));
+      const reason = new PanelNavigationRefused(workbenchI18n().global.t("platform.panelAddressUnavailable", { address }));
       ElMessage.error(reason.message);
       throw reason;
     }
