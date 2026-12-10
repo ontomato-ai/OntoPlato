@@ -30,7 +30,8 @@ import { declaredServerOperation } from "./declared-operation-executor";
 import { operationTextFor, type BoundOperation, type OperationOwner } from "./owner-operation";
 import { governanceCompositeReads } from "../governance/composite-operation-reads";
 import { governanceCompositeWrites } from "../governance/object-permission-reads";
-import { opsDiagnosisServerOperations } from "../ops-diagnosis/panel-operations";
+import { diagnosisOperationOwner } from "../ops-diagnosis/panel-operations";
+import { caseSetOperationOwner } from "../ops-diagnosis/case-sets-panel";
 import { builderProjectOperationOwner } from "../app-builder/project-operations";
 import { dashboardOperationOwner } from "../dashboard/panel-operations";
 import { skillOperationOwner } from "../skills/panel-operation-owner";
@@ -264,6 +265,8 @@ const operationOwners: OperationOwner[] = [
   productCatalogOperationOwner,
   objectDetailOperationOwner,
   feedbackExportOwner,
+  diagnosisOperationOwner,
+  caseSetOperationOwner,
   externalMcpOperationOwner,
   skillOperationOwner,
 ];
@@ -272,7 +275,6 @@ const specialWrites = new Map([["deletePublishedApplication", deletePublishedApp
 
 const registrations: readonly PanelServerOperation[] = [
   ...operationOwners.flatMap(owner => owner.operations.map(operation => declaredServerOperation(operation, owner, governanceCompositeReads, specialWrites))),
-  ...opsDiagnosisServerOperations,
 ];
 const jsonSchema = (schema: z.ZodTypeAny) => cachedZodToJsonSchema(schema, { effectStrategy: "input" });
 const runtimeJsonSchema = (schema: z.ZodTypeAny) => cachedZodToRuntimeJsonSchema(schema, { effectStrategy: "input" });

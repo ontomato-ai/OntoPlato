@@ -299,10 +299,14 @@ function affectedObjects(operation: BoundOperation, context: ResultContext) {
     ? [...new Set(objects.map(object => object.objectType))]
     : [...result.objectTypes];
   if (result.includeTargetType) objectTypes.push((context.target as PanelRecordTarget).objectType);
-  if (result.includeType) {
-    const { from, optional, objectType, addType } = result.includeType;
-    const objects = selectedIdentities([{ from, optional }], context);
-    if (objects.some(object => object.objectType === objectType)) objectTypes.push(addType ?? objectType);
+  const include = result.includeType;
+  if (include) {
+    if ("when" in include) {
+      if (selected(context, include.from) === include.when) objectTypes.push(include.objectType);
+    } else if (selectedIdentities([{ from: include.from, optional: include.optional }], context)
+      .some(object => object.objectType === include.objectType)) {
+      objectTypes.push(include.addType ?? include.objectType);
+    }
   }
   const removed = result.removed && (!result.removeWhen || selected(context, result.removeWhen) === true)
     ? selectedIdentities(result.removed, context) : undefined;
@@ -646,7 +650,7 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
       ? { kind: "PlatformObjectType" as const, id: operation.objectType }
       : { kind: "PlatformOperation" as const, id: operation.id },
     availability: special?.availability ?? declaredAvailability(operation),
-    ...(operation.inputForm && { inputForm: declaredInputForm(operation) }),
+    inputForm: operation.inputForm ? declaredInputForm(operation) : owner.inputForms?.[operation.id],
     ...(operation.fields && { describeLocalInputSchema: (locale?: string) => fieldDescription(operation, locale) }),
   };
   if (operation.effect === "read") {
@@ -673,7 +677,9 @@ export function declaredServerOperation(declaration: DeclaredOperation, owner: O
       const targetless = operation.target.source === "none";
       return {
         ...read, targetType: targetless ? undefined : read.targetType,
-        targetSchema: targetless ? z.undefined() : selectedTarget,
+        targetSchema: targetless ? z.undefined()
+          : operation.target.source === "draft" ? panelFormTargetSchema.optional() : selectedTarget,
+        describeResultSections: owner.resultSections?.[operation.id] ?? read.describeResultSections,
         resultSchema: owner.resultSchemas?.[operation.id] ?? objectValidator<PanelReadOperationResult>(operation.resultSchema),
         execute: operation.calls!.reads![operation.call.name],
       };
