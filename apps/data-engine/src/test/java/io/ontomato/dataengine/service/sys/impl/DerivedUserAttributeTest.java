@@ -146,10 +146,11 @@ class DerivedUserAttributeTest {
                         Map.of("name", "age", "type", "int"))))));
         PermissionAttributeSources sources = w.attributeSources;
 
-        // Each refusal names the form field it is about, so the page shows it under that field.
+        // Each refusal names the form field it is about, so the page shows it under that field, with one of the
+        // form-field error codes of the panel contract (contracts/src/form-fields.ts).
         Map<PermissionAttributeSource, String> invalid = new java.util.LinkedHashMap<>();
         invalid.put(new PermissionAttributeSource(" ", "Employee", "wecom", "loginCode", "empNo", "exact"), "/attrName:required");
-        invalid.put(new PermissionAttributeSource("id", "Employee", "wecom", "loginCode", "empNo", "exact"), "/attrName:reserved");
+        invalid.put(new PermissionAttributeSource("id", "Employee", "wecom", "loginCode", "empNo", "exact"), "/attrName:invalid_format");
         invalid.put(new PermissionAttributeSource("empNo", null, "wecom", "loginCode", "empNo", "exact"), "/className:required");
         invalid.put(new PermissionAttributeSource("empNo", "Missing", "wecom", "loginCode", "empNo", "exact"), "/className:invalid_option");
         invalid.put(new PermissionAttributeSource("empNo", "Employee", "missing", "loginCode", "empNo", "exact"), "/matchField:invalid_option");
@@ -177,6 +178,7 @@ class DerivedUserAttributeTest {
                 new PermissionAttributeSource("empNo", "Employee", "wecom", "loginCode", "empNo", "exact"), false, "A", "admin", EN));
         assertEquals("1 members still store values under user attribute empNo; clear them before deriving it from an "
                 + "ontology class.", stored.getMessage());
+        assertEquals("already_exists", stored.fieldErrors().get(0).path("code").asText());
 
         w.customAttr("emp1", "A", "empNo");
         sources.save(new PermissionAttributeSource(" empNo ", "Employee", "wecom", "loginCode", "empNo", null), true, "A", "admin", EN);
@@ -186,6 +188,7 @@ class DerivedUserAttributeTest {
         var duplicate = assertThrows(GovernancePanelRefusal.class, () -> sources.save(
                 new PermissionAttributeSource("empNo", "Employee", "wecom", "id", "empNo", "exact"), true, "A", "analyst", EN));
         assertEquals("/attrName", duplicate.fieldErrors().get(0).path("field").asText());
+        assertEquals("already_exists", duplicate.fieldErrors().get(0).path("code").asText());
         sources.save(new PermissionAttributeSource("empNo", "Employee", "wecom", "id", "empNo", "exact"), false, "A", "analyst", EN);
         assertEquals(List.of(new PermissionAttributeSource("empNo", "Employee", "wecom", "id", "empNo", "exact")),
                 sources.list("A"));
