@@ -217,6 +217,7 @@ const headerLabels = computed(() => ({
       render: ApplicationFrameHost keeps the page in place and moves it into `<current-entry>` once the frame attaches.
     -->
     <div ref="appBody" class="platform-app-body">
+      <slot v-if="activeApp && !blocked" name="application-identity" :application="activeApp" />
       <ApplicationFrameHost
         :frame="applicationFrame"
         :opened-entry="currentOpenedEntry"

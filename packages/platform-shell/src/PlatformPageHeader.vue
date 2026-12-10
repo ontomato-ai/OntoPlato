@@ -146,6 +146,7 @@ watch(moreOpen, (open, _previous, onCleanup) => {
         </button>
         <span v-if="backLabel && title" class="page-back-divider" aria-hidden="true" />
         <h1 v-if="title" class="page-title">{{ title }}</h1>
+        <span v-if="title && !backLabel" data-application-identity-host />
         <p v-if="description" class="page-description">{{ description }}</p>
       </div>
       <div v-if="partitionedActions.visible.length || draft || hasMore || $slots.actions" class="page-actions">

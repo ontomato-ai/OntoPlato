@@ -364,5 +364,9 @@ const blocked = computed(() => {
     :blocked="catalog.error.value ? { reason: 'no-pages', message: catalog.error.value } : blocked"
     @select-app="selectRailApp"
     @rail-visible="railVisible = $event"
-  />
+  >
+    <template v-if="$slots['application-identity']" #application-identity="scope">
+      <slot name="application-identity" v-bind="scope" />
+    </template>
+  </PlatformLayout>
 </template>
