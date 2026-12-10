@@ -45,7 +45,7 @@ Inside a running OntoPlato deployment, open **Ontology Manager → Skills** (`/o
 | `ontoplato-page-operator` | 页面操作 | OntoPlato Page Operator | Discover live pages, read projections, fill forms, and run declared page operations | `callbacks: ["page-control"]`, `selectionScope: "all"` |
 | `ontoplato-agent-builder` | 智能体配置 | OntoPlato Agent Builder | Create and edit agent definitions via live page tools or direct CLI | — |
 | `ontoplato-dashboard` | 仪表盘管理 | OntoPlato Dashboard | Headless CLI for reading, linking, creating, and updating saved dashboards | — |
-| `ontoplato-ops-diagnosis` | 运维诊断 | OntoPlato Ops Diagnosis | Diagnose service or Q&A faults using authorized read-only evidence | `callbacks: ["diagnosis-evidence"]`, `selectionScope: "system-only"` |
+| `ontoplato-ops-diagnosis` | 质量诊断 | OntoPlato Quality Diagnosis | Diagnose service or Q&A faults using authorized read-only evidence | `callbacks: ["diagnosis-evidence"]`, `selectionScope: "system-only"` |
 | `ontoplato-adapter-builder` | 适配器开发 | OntoPlato Adapter Builder | Develop and test standalone data-adapter plugins against the DataAdapter contract | — |
 
 ## Maintenance and Parity Checks

@@ -21,15 +21,15 @@ import { platformTypeTableEntrySchema } from "@ontomato/contracts/platform-type-
 import { components } from "../../../../../packages/apps-sdk/src/catalogue";
 import { useApplicationCatalog } from "../../../../../packages/platform-web/src/catalog";
 import PanelApplicationRoute from "../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue";
-import knowledgeSource from "../../../../../packages/platform-admin/resources/builtin-panels/ops-knowledge/panel.json";
-import knowledgeHtml from "../../../../../packages/platform-admin/resources/builtin-panels/ops-knowledge/panel.html?raw";
-import knowledgeModule from "../../../../../packages/platform-admin/resources/builtin-panels/ops-knowledge/panel.mjs?raw";
-import turnSource from "../../../../../packages/platform-admin/resources/builtin-panels/ops-turn-evidence/panel.json";
-import turnHtml from "../../../../../packages/platform-admin/resources/builtin-panels/ops-turn-evidence/panel.html?raw";
-import turnModule from "../../../../../packages/platform-admin/resources/builtin-panels/ops-turn-evidence/panel.mjs?raw";
-import resultsSource from "../../../../../packages/platform-admin/resources/builtin-panels/ops-autotest-results/panel.json";
-import resultsHtml from "../../../../../packages/platform-admin/resources/builtin-panels/ops-autotest-results/panel.html?raw";
-import resultsModule from "../../../../../packages/platform-admin/resources/builtin-panels/ops-autotest-results/panel.mjs?raw";
+import knowledgeSource from "../../../../../packages/builtin-panels/ops/ops-knowledge/panel.json";
+import knowledgeHtml from "../../../../../packages/builtin-panels/ops/ops-knowledge/panel.html?raw";
+import knowledgeModule from "../../../../../packages/builtin-panels/ops/ops-knowledge/panel.mjs?raw";
+import turnSource from "../../../../../packages/builtin-panels/ops/ops-turn-evidence/panel.json";
+import turnHtml from "../../../../../packages/builtin-panels/ops/ops-turn-evidence/panel.html?raw";
+import turnModule from "../../../../../packages/builtin-panels/ops/ops-turn-evidence/panel.mjs?raw";
+import resultsSource from "../../../../../packages/builtin-panels/ops/ops-autotest-results/panel.json";
+import resultsHtml from "../../../../../packages/builtin-panels/ops/ops-autotest-results/panel.html?raw";
+import resultsModule from "../../../../../packages/builtin-panels/ops/ops-autotest-results/panel.mjs?raw";
 import {
   humanIntents,
   installPlatform,
@@ -186,7 +186,7 @@ async function openBuiltPanel(
           category: "admin",
           sort: 30,
           entry: { path: "/ops/knowledge", renderer: "operations" },
-          names: { en: "Operations diagnosis" },
+          names: { en: "Quality diagnosis" },
           descriptions: {},
           icon: "activity",
           panelUses: [knowledgeUse, turnUse, resultsUse],
@@ -259,7 +259,7 @@ async function openBuiltPanel(
     entry: { path: "/ops/knowledge", renderer: "operations" },
     scheduleAdapter: null,
     releaseId: null,
-    names: { en: "Operations diagnosis" },
+    names: { en: "Quality diagnosis" },
     descriptions: {},
     icon: "activity",
     panelUses: [knowledgeUse, turnUse, resultsUse],

@@ -16,12 +16,12 @@ import { platformTypeTableEntrySchema } from "@ontomato/contracts/platform-type-
 import { components } from "../../../../../packages/apps-sdk/src/catalogue";
 import { useApplicationCatalog } from "../../../../../packages/platform-web/src/catalog";
 import PanelApplicationRoute from "../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue";
-import generalSource from "../../../../../packages/platform-admin/resources/builtin-panels/general-settings/panel.json";
-import generalHtml from "../../../../../packages/platform-admin/resources/builtin-panels/general-settings/panel.html?raw";
-import generalModule from "../../../../../packages/platform-admin/resources/builtin-panels/general-settings/panel.mjs?raw";
-import auditSource from "../../../../../packages/platform-admin/resources/builtin-panels/audit-log/panel.json";
-import auditHtml from "../../../../../packages/platform-admin/resources/builtin-panels/audit-log/panel.html?raw";
-import auditModule from "../../../../../packages/platform-admin/resources/builtin-panels/audit-log/panel.mjs?raw";
+import generalSource from "../../../../../packages/builtin-panels/settings/general-settings/panel.json";
+import generalHtml from "../../../../../packages/builtin-panels/settings/general-settings/panel.html?raw";
+import generalModule from "../../../../../packages/builtin-panels/settings/general-settings/panel.mjs?raw";
+import auditSource from "../../../../../packages/builtin-panels/settings/audit-log/panel.json";
+import auditHtml from "../../../../../packages/builtin-panels/settings/audit-log/panel.html?raw";
+import auditModule from "../../../../../packages/builtin-panels/settings/audit-log/panel.mjs?raw";
 import {
   confirmDiscard,
   humanIntents,
@@ -579,12 +579,9 @@ describe("built-in general settings and audit log panels", () => {
       ),
     ).toBe(true);
 
-    // Close the dialog via the Close button and verify selectedLog is cleared and focus returns to detailBtn.
-    const closeBtn = [...document.querySelectorAll<HTMLButtonElement>("button")].find(
-      (button) => button.textContent?.trim() === "Close",
-    );
-    expect(closeBtn).toBeDefined();
-    closeBtn!.click();
+    // Close the dialog via its own close button and verify selectedLog is cleared and focus returns to detailBtn.
+    document.querySelector("pre.sdk-object-summary-pre")!.closest(".el-dialog")!
+      .querySelector<HTMLButtonElement>(".el-dialog__headerbtn")!.click();
 
     await vi.waitFor(() => {
       expect(document.querySelector("pre.sdk-object-summary-pre")).toBeNull();

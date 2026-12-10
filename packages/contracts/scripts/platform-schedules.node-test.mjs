@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { triggerOperationSchemas, triggerOperationSchemasFile } from "./trigger-operation-schemas.mjs";
 import * as contract from "../src/platform-schedules.ts";
 import { formFieldErrorSchema } from "../src/form-fields.ts";
 
@@ -200,4 +201,8 @@ test("service exchanges use stable execution IDs and opaque handles without onli
   const request = { content: examples.creates[1].request.content.activation.values, formRevision: "agents-v1", timeZone: "Asia/Shanghai" };
   roundTrip(contract.platformScheduleValidationRequestSchema, request);
   roundTrip(contract.platformScheduleValidationSchema, { ...request, summary: examples.creates[1].response.summary, references: null });
+});
+
+test("the Java Trigger operation schemas match the generated contracts", async () => {
+  assert.equal(await readFile(triggerOperationSchemasFile, "utf8"), triggerOperationSchemas());
 });

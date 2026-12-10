@@ -18,12 +18,12 @@ import { components } from "../../../../../packages/apps-sdk/src/catalogue";
 import { useApplicationCatalog } from "../../../../../packages/platform-web/src/catalog";
 import { DETAIL_SELECTIONS, detailSelectionGuard } from "../../../../../packages/platform-web/src/detail-selection";
 import PanelApplicationRoute from "../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue";
-import catalogSource from "../../../../../packages/ontology-manager/resources/builtin-panels/functions/panel.json";
-import catalogHtml from "../../../../../packages/ontology-manager/resources/builtin-panels/functions/panel.html?raw";
-import catalogModule from "../../../../../packages/ontology-manager/resources/builtin-panels/functions/panel.mjs?raw";
-import detailSource from "../../../../../packages/ontology-manager/resources/builtin-panels/function-detail/panel.json";
-import detailHtml from "../../../../../packages/ontology-manager/resources/builtin-panels/function-detail/panel.html?raw";
-import detailModule from "../../../../../packages/ontology-manager/resources/builtin-panels/function-detail/panel.mjs?raw";
+import catalogSource from "../../../../../packages/builtin-panels/ontology/functions/panel.json";
+import catalogHtml from "../../../../../packages/builtin-panels/ontology/functions/panel.html?raw";
+import catalogModule from "../../../../../packages/builtin-panels/ontology/functions/panel.mjs?raw";
+import detailSource from "../../../../../packages/builtin-panels/ontology/function-detail/panel.json";
+import detailHtml from "../../../../../packages/builtin-panels/ontology/function-detail/panel.html?raw";
+import detailModule from "../../../../../packages/builtin-panels/ontology/function-detail/panel.mjs?raw";
 import {
   humanIntents,
   installPlatform,

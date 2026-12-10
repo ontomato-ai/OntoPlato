@@ -1,3 +1,4 @@
+import AdmZip from "adm-zip";
 import { AGENT_EXECUTION_HEADER } from "@ontomato/contracts/agent-runtime-business-callbacks";
 import { z } from "zod";
 import { HttpError } from "../../../utils/errors";
@@ -6,17 +7,20 @@ import * as serverOperations from "../server-operations";
 import { agentDefinitionOperations } from "../agent-definition-operations";
 import rawExamples from "../../../../../contracts/examples/platform-schedules.json";
 import {platformTaskSchema} from "@ontomato/contracts/platform-schedules";
+import triggerSchemas from "../../../../../contracts/src/trigger-operation-schemas.json";
+import triggerEnglish from "../../../../../platform-schedules/resources/schedule-run-lang/en.json";
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import { type CreatePanelHumanOperationIntentRequest, type PanelOperationIntent } from "@ontomato/contracts/panel-agent";
 import { agentHostObjectChangedFrameSchema } from "@ontomato/contracts/agent-host";
 import type { PanelOperationCall } from "@ontomato/contracts/panel-manifest";
-import { AGENT_DEFINITION, APPROVE_KNOWLEDGE, BUSINESS_KNOWLEDGE, EXPLAIN_FUNCTION_DRAFT } from "@ontomato/contracts/panel-client-requests";
+import { AGENT_DEFINITION, APPROVE_KNOWLEDGE, BUSINESS_KNOWLEDGE, EXPLAIN_FUNCTION_DRAFT, IMPORT_SKILL, SKILL } from "@ontomato/contracts/panel-client-requests";
 import { m5ServerOperations } from "../../metric-function/panel-operations";
 import { EXECUTION_CONTEXT_HEADER } from "@ontomato/contracts/execution-context";
 import { panelReadOperationInputSchema, panelReadOperationResultSchema } from "@ontomato/contracts/panel-operations";
 import { runtimeJsonObjectSchema } from "@ontomato/contracts/agent-runtime-values";
 import type { RuntimeRun } from "@ontomato/contracts/agent-runtime";
 import { openPresentationView } from "../../agent-host/presentation";
+const skillImport = vi.hoisted(() => ({ inspectImport: vi.fn(), importSkill: vi.fn() }));
 const mocks = vi.hoisted(() => ({createDefinition:vi.fn(), projectDefinition:vi.fn(), assertPermission:vi.fn(),query:vi.fn(),backend:vi.fn(),run:vi.fn(),session:vi.fn(),request:vi.fn(),resolve:vi.fn(),panel:vi.fn(),projection:vi.fn(),pages:vi.fn(),restore:vi.fn(),sessionActor:vi.fn()}));
 vi.mock("../../../i18n", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../../i18n")>();
@@ -39,7 +43,7 @@ vi.mock("../../../config/application",()=>({config:{dataQuery:{baseUrl:"http://o
 vi.mock("../../../infrastructure/agent-runtime/client",()=>({RuntimeClient:class{run=mocks.run;session=mocks.session;request=mocks.request;}}));
 vi.mock("../../assistant/store",()=>({assistantStore:{turn:async()=>({}),findAgent:async()=>undefined}}));
 vi.mock("../../assistant/service",()=>({assistantService:{}}));
-vi.mock("../../skills/skill-manager",()=>({skillManager:{}}));
+vi.mock("../../skills/skill-manager",()=>({skillManager:skillImport}));
 vi.mock("../../skills/view",()=>({readSkillView:vi.fn()}));
 vi.mock("../../assistant/execution-setting",()=>({resolveAgentExecution:mocks.resolve}));
 vi.mock("../../assistant/definitions", () => ({
@@ -76,7 +80,7 @@ vi.mock("../current",()=>({
 }));
 import {
   dispatchHumanPanelOperation, inspectPanelOperationImpact, ownPanelSettings,
-  prepareHumanPanelOperation, projectPanelOperationIntent, readPanelOperation, readPanelOperationDescriptor,
+  prepareHumanPanelOperation, projectPanelOperationIntent, readPanelOperation, readPanelOperationDescriptor, stagePanelUpload,
 } from "../operations";
 import { productCatalogServerOperations } from "../catalog-operations";
 import { panelOperationStore } from "../operation-store";
@@ -184,7 +188,7 @@ beforeEach(()=>{
    }
    expect(new Headers(init.headers).get("X-API-Key")).toBeNull();
    expect(new Headers(init.headers).get("tk")).toBe("U-token");
-   return Response.json({error:{code:"PERMISSION_DENIED",message:"User cannot update this task"},correlationId:"test"},{status:403});
+   return Response.json({kind:"refusal",code:"PERMISSION_DENIED",message:"User cannot update this task"},{status:403});
  }));
 });
 afterEach(()=>{vi.unstubAllGlobals();vi.restoreAllMocks();});
@@ -308,9 +312,9 @@ it("carries a preview run's identity into the business write its page operation 
      expect(marked).toBeNull();
      return Response.json({...task,title:"Inventory summary"});
    }
-   expect(url).toMatch(/\/platform\/triggers\/[^/]+\/runs$/u);
+   expect(url).toMatch(/\/platform\/triggers\/panel-operation\/run-now$/u);
    expect(marked).toBe('preview');
-   return Response.json({error:{code:"PREVIEW_WRITE_FORBIDDEN",message:"预览里不执行写操作，动作的对错用动作试跑验"},correlationId:"test"},{status:422});
+   return Response.json({kind:"refusal",code:"PREVIEW_WRITE_FORBIDDEN",message:"预览里不执行写操作，动作的对错用动作试跑验"},{status:422});
  });
  vi.stubGlobal("fetch",owner422);
  // The person confirming in the page dispatches with their own credentials, which carry no preview of their own.
@@ -336,9 +340,9 @@ it.each([
  vi.stubGlobal("fetch",vi.fn(async(url:string,init:NonNullable<Parameters<typeof fetch>[1]>)=>{
    const marked = new Headers(init.headers).get(EXECUTION_CONTEXT_HEADER);
    if ((init.method ?? "GET") === "GET") return Response.json({...task,title:"Inventory summary"});
-   expect(url).toMatch(/\/platform\/triggers\/[^/]+\/runs$/u);
+   expect(url).toMatch(/\/platform\/triggers\/panel-operation\/run-now$/u);
    expect(marked).toBe('preview');
-   return Response.json({error:{code:"PREVIEW_WRITE_FORBIDDEN",message:"预览里不执行写操作，动作的对错用动作试跑验"},correlationId:"test"},{status:422});
+   return Response.json({kind:"refusal",code:"PREVIEW_WRITE_FORBIDDEN",message:"预览里不执行写操作，动作的对错用动作试跑验"},{status:422});
  }));
  // The person on the live page confirms with their own, unmarked credentials.
  expect(await dispatchHumanPanelOperation(owner, credentials, intentId)).toMatchObject({ kind: "dispatched", outcome: {
@@ -357,9 +361,9 @@ it("carries a preview's identity into the business write when it confirms a live
      expect(marked).toBeNull();
      return Response.json({...task,title:"Inventory summary"});
    }
-   expect(url).toMatch(/\/platform\/triggers\/[^/]+\/runs$/u);
+   expect(url).toMatch(/\/platform\/triggers\/panel-operation\/run-now$/u);
    expect(marked).toBe('preview');
-   return Response.json({error:{code:"PREVIEW_WRITE_FORBIDDEN",message:"预览里不执行写操作，动作的对错用动作试跑验"},correlationId:"test"},{status:422});
+   return Response.json({kind:"refusal",code:"PREVIEW_WRITE_FORBIDDEN",message:"预览里不执行写操作，动作的对错用动作试跑验"},{status:422});
  });
  vi.stubGlobal("fetch",owner422);
  // Confirming a pending operation is platform state; the write it executes is refused at its entry, never let through live.
@@ -367,6 +371,121 @@ it("carries a preview's identity into the business write when it confirms a live
    kind: "refusal", code: "PREVIEW_WRITE_FORBIDDEN", message: "预览里不执行写操作，动作的对错用动作试跑验",
  } });
  expect(ownerWrites()).toHaveLength(1);
+});
+
+it.each([
+  ["refusal", new Response(JSON.stringify({ kind: "refusal", code: "FIELD_VALIDATION_FAILED", message: "Check the field",
+    errors: [{ field: "/task/frequency/every", code: "invalid_format", message: "Too large" }] }), { status: 422 }),
+    { errors: [{ field: "/task/frequency/every", code: "invalid_format" }] }],
+  ["failure", Response.json({ kind: "failure", code: "DEPENDENCY_UNAVAILABLE", message: "Owner unavailable" }, { status: 503 }),
+    { code: "DEPENDENCY_UNAVAILABLE" }],
+  ["unknown", Response.json({ kind: "failure", code: "DEPENDENCY_UNAVAILABLE" }, { status: 503 }), {}],
+  ["unknown", new Response("Upstream unavailable", { status: 503 }), {}],
+  ["unknown", Response.json({ kind: "success", data: {} }, { status: 503 }), {}],
+  ["unknown", new Error("Network error"), {}],
+] as const)("records the owner's dispatch outcome as %s (%#)", async (kind, reply, fields) => {
+  const { intentId } = await prepareLiveAction(action());
+  vi.stubGlobal("fetch", vi.fn(async () => {
+    if (reply instanceof Error) throw reply;
+    return reply;
+  }));
+  expect(await dispatchHumanPanelOperation(owner, credentials, intentId)).toMatchObject({ outcome: { kind, ...fields } });
+  expect(intents.get(intentId)?.outcome).toMatchObject({ kind, ...fields });
+  expect(ownerWrites()).toHaveLength(1);
+});
+
+it("dispatches a manual trigger with the claimed intent UUID and propagates the owner completion", async () => {
+  const { intentId } = await prepareLiveAction(action());
+  const run = { ...rawExamples.runs[0].response, taskId: action().call.target.primaryKey };
+  vi.stubGlobal("fetch", vi.fn(async (_url, init) => {
+    expect(new Headers(init.headers).get("Idempotency-Key")).toBe(intentId);
+    expect(JSON.parse(init.body)).toEqual(action().call);
+    return Response.json({ kind: "success", data: run, message: "The run has started." }, { status: 202 });
+  }));
+  expect(await dispatchHumanPanelOperation(owner, credentials, intentId)).toMatchObject({
+    outcome: { kind: "success", data: run, message: "The run has started.",
+      affected: { objects: [{ objectType: "platform:Trigger", primaryKey: run.taskId }] } },
+  });
+});
+
+it("names the trigger in the delete confirmation and confirms removal of the same text identity", async () => {
+  const id = "legacy:correct status";
+  const target = { ...action().call.target, primaryKey: id };
+  mocks.projection.mockResolvedValue({ id: "run", name: "Delete", componentId: "run",
+    binding: { kind: "PlatformOperation", id: "triggers.delete" }, inputs: { task: { kind: "object", objectType: "platform:Trigger" } } });
+  const request = { applicationId: "A", useId: "tasks", operationId: "run.delete", call: { target, input: { revision: 7 } } };
+  vi.stubGlobal("fetch", vi.fn(async (url, init) => {
+    if (init.method === "GET") {
+      expect(url).toMatch(/\/platform\/triggers\/legacy%3Acorrect%20status$/u);
+      return Response.json({ ...task, id });
+    }
+    expect(new Headers(init.headers).get("Idempotency-Key")).toBeNull();
+    expect(JSON.parse(init.body)).toEqual(request.call);
+    return Response.json({ kind: "success", data: { id } });
+  }));
+  expect(await inspectPanelOperationImpact(owner, credentials, request)).toMatchObject({
+    total: 1, objects: [{ target: { objectType: target.objectType, primaryKey: id }, label: task.title }],
+  });
+  const { intentId } = await prepareHumanPanelOperation(owner, credentials, request);
+  expect(await dispatchHumanPanelOperation(owner, credentials, intentId)).toMatchObject({
+    outcome: { kind: "success", data: { id }, affected: { removed: [{ objectType: target.objectType, primaryKey: id }] } },
+  });
+});
+
+it.each([
+  [{ task: false }, ["/task/title"], false],
+  [{ task: { capabilityContent: false } }, ["/task/title"], false],
+  [{ task: false }, ["/task"], true],
+  [{ task: { capabilityContent: false } }, ["/task/capabilityContent"], true],
+  [{ task: false }, undefined, true],
+] as const)("retains the legacy prepare boundary for partial trigger drafts (%#)", async (values, submittedFields, accepted) => {
+  const request = { applicationId: "A", useId: "tasks", operationId: "form.save", call: {
+    target: action().call.target, input: { revision: 7, values, ...(submittedFields && { submittedFields: [...submittedFields] }) },
+  } };
+  const preparation = prepareHumanPanelOperation(owner, credentials, request);
+  if (accepted) {
+    const { intentId } = await preparation;
+    expect(intents.has(intentId)).toBe(true);
+  } else {
+    await expect(preparation).rejects.toBeInstanceOf(z.ZodError);
+    expect(intents.size).toBe(0);
+  }
+  expect(ownerWrites()).toHaveLength(0);
+});
+
+it.each([
+  ["platform:Trigger.save", "form.save", triggerEnglish.panelManagement.save, "save", "task"],
+  ["triggers.create", "form.save", triggerEnglish.panelManagement.create, "create", "task"],
+  ["triggers.runNow", "run.runNow", triggerEnglish.action.runNow, "empty", "run"],
+  ["triggers.setEnabled", "run.setEnabled", triggerEnglish.panelManagement.setEnabled, "enabled", "task"],
+  ["triggers.setStatus", "run.setStatus", triggerEnglish.panelManagement.setStatus, "status", "task"],
+  ["triggers.delete", "run.delete", triggerEnglish.panelManagement.delete, "revision", "id"],
+] as const)("publishes the formal description of %s", async (id, operationId, label, input, result) => {
+  const create = id === "triggers.create";
+  const form = operationId === "form.save";
+  const binding = form ? { kind: "PlatformObjectType", id: "platform:Trigger" } : { kind: "PlatformOperation", id };
+  mocks.projection.mockResolvedValue({
+    id: form ? "form" : "run", name: label, componentId: "form", binding,
+    inputs: create ? {} : { task: { kind: "object", objectType: "platform:Trigger" } },
+    ...(create && { operations: { save: { operation: { kind: "PlatformOperation", id } } } }),
+  });
+  const ref = { applicationId: "A", useId: "tasks", operationId };
+  let descriptor;
+  if (form && !create) {
+    const { intentId } = await prepareHumanPanelOperation(owner, credentials, { ...ref,
+      call: { target: action().call.target, input: { revision: 7, values: { task: { title: "Updated" } } } } });
+    descriptor = intents.get(intentId)!.operation;
+  } else {
+    descriptor = await readPanelOperationDescriptor(owner, credentials, ref);
+  }
+  expect(descriptor).toMatchObject({ handlerRef: id, label, effect: "write", batch: false });
+  expect(descriptor.inputSchema).toEqual(triggerSchemas[input]);
+  expect(descriptor.resultSchema).toEqual(triggerSchemas[result]);
+  expect(descriptor.inspectImpact !== undefined).toBe(id === "triggers.delete");
+  expect(descriptor).not.toHaveProperty("formInstructions");
+  const handler = serverOperations.registeredPanelOperation(id)!.handler;
+  expect(handler.targetSchema.safeParse({ kind: "draft", id: "draft" }).success).toBe(create);
+  expect(handler.targetSchema.safeParse(action().call.target).success).toBe(!create);
 });
 
 it("rejects a declaration whose target type does not match its platform operation",async()=>{
@@ -384,17 +503,43 @@ it("uses the initiator's display name in self mode",async()=>{
  expect(mocks.request.mock.calls[0][2].message).toBe('Run “Run now” on “Inventory summary” as Alice?');
  expect(mocks.backend.mock.calls.some(([,url])=>url.includes("/platform/agent-execution/options"))).toBe(false);
 });
-it.each([403,404])("refuses an unreadable trigger after one initiator read (%s), without trying the executor",async status=>{
+it.each([
+ ["UNAUTHENTICATED", 401], ["PERMISSION_DENIED", 403], ["TASK_NOT_FOUND", 404], ["DEPENDENCY_UNAVAILABLE", 503],
+] as const)("surfaces a Trigger label read's %s status before dispatch", async (code, status) => {
  const read=vi.fn(async(_url:string,init:NonNullable<Parameters<typeof fetch>[1]>)=>{
    expect(init.method ?? "GET").toBe("GET");
    expect(new Headers(init.headers).get("tk")).toBe("U-token");
    expect(new Headers(init.headers).get("X-API-Key")).toBeNull();
-   return Response.json({error:{code:status===403?"PERMISSION_DENIED":"TASK_NOT_FOUND",message:"Unavailable"},correlationId:"test"},{status});
+   return Response.json({ error: { code, message: "Unavailable" }, correlationId: "test" }, { status });
  });vi.stubGlobal("fetch",read);
- await expect(prepareLiveAction(action())).rejects.toMatchObject({status});
+ await expect(prepareLiveAction(action())).rejects.toMatchObject({ status, code, message: "Unavailable" });
  expect(read).toHaveBeenCalledTimes(1);
  expect(mocks.request).not.toHaveBeenCalled();
 });
+
+it("exposes a Trigger label response's JSON decoding error before creating an intent", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => new Response("<html>Unavailable</html>", { status: 503 })));
+  await expect(prepareLiveAction(action())).rejects.toBeInstanceOf(SyntaxError);
+  expect(intents.size).toBe(0);
+  expect(ownerWrites()).toHaveLength(0);
+});
+
+it("propagates a Trigger label read's transport error before creating an intent", async () => {
+  const failure = new Error("Connection interrupted");
+  vi.stubGlobal("fetch", vi.fn(async () => { throw failure; }));
+  await expect(prepareLiveAction(action())).rejects.toBe(failure);
+  expect(intents.size).toBe(0);
+  expect(ownerWrites()).toHaveLength(0);
+});
+
+it("preserves HTTP status without a business error code when the Trigger label answer has no authority", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () =>
+    Response.json({ error: { code: "UNRECOGNIZED_PROVIDER_ERROR", message: "Unavailable" }, correlationId: "request" }, { status: 503 })));
+  await expect(prepareLiveAction(action())).rejects.toMatchObject({ status: 503, code: undefined });
+  expect(intents.size).toBe(0);
+  expect(ownerWrites()).toHaveLength(0);
+});
+
 it("rejects an unregistered server handler before any question or dispatch",async()=>{
  mocks.projection.mockResolvedValue({id:"run",name:"Other",componentId:"run",binding:{kind:"PlatformOperation",id:"not.registered"},inputs:{task:{kind:"object",objectType:"platform:Trigger"}}});
  await expect(prepareLiveAction({...action(),operationId:"run.registered"})).rejects.toMatchObject({status:422,code:"OPERATION_UNAVAILABLE"});
@@ -682,6 +827,98 @@ it("rejects an owner declaring a staged file on a batch operation", () => {
   const { handler } = serverOperations.registeredPanelOperation("agentSessions.stageFile")!;
   const invalidBatch = { ...handler, batch: true } as serverOperations.PanelServerOperation;
   expect(() => serverOperations.operationDeclaration(invalidBatch)).toThrow(/cannot declare an upload for a batch/);
+});
+
+it("validates skill ZIP handles before staging is resolved and gives the declared write the same bytes after confirmation", async () => {
+  const operation = { applicationId: "A", useId: "tasks", operationId: "run.import" };
+  const binding = { kind: "PlatformOperation", id: IMPORT_SKILL };
+  mocks.projection.mockResolvedValue({
+    id: "run", name: "Import skill", componentId: "run", binding, inputs: {}, data: {},
+    operations: { import: { operation: binding }, other: { operation: binding } },
+  });
+  const fixtureQuery = mocks.query.getMockImplementation()!;
+  let staged: { domainId: string; userId: string; id: string; operation: unknown; name: string; mime: string; size: number; bytes: Buffer } | undefined;
+  let expired = false;
+  mocks.query.mockImplementation(async (sql: string, args: unknown[]) => {
+    if (sql.startsWith("DELETE FROM panel_operation_uploads WHERE expires_at")) return { rows: [] };
+    if (sql.startsWith("INSERT INTO panel_operation_uploads")) {
+      const [domainId, id, userId, operation, name, mime, size, bytes, ttl] = args;
+      expect(ttl).toBe(15);
+      staged = { domainId, userId, id, operation, name, mime, size, bytes } as NonNullable<typeof staged>;
+      return { rows: [] };
+    }
+    if (sql.startsWith("SELECT operation,name,mime,size,bytes FROM panel_operation_uploads")) {
+      expect(sql).toContain("WHERE domain_id=$1 AND owner_id=$2 AND id=$3 AND expires_at > now()");
+      const [domainId, userId, id] = args;
+      return { rows: !expired && staged?.id === id && staged?.domainId === domainId && staged?.userId === userId ? [staged] : [] };
+    }
+    if (sql.startsWith("DELETE FROM panel_operation_uploads WHERE domain_id")) {
+      expect(args).toEqual([owner.domainId, owner.userId, staged!.id]);
+      staged = undefined;
+      return { rows: [] };
+    }
+    return fixtureQuery(sql, args);
+  });
+  const archive = new AdmZip();
+  archive.addFile("SKILL.md", Buffer.from("---\nname: synthetic-skill\ndescription: Test skill\n---\n"));
+  const bytes = archive.toBuffer();
+  skillImport.inspectImport.mockResolvedValueOnce(null).mockResolvedValue({ id: "synthetic-skill", title: "Synthetic skill" });
+  skillImport.importSkill.mockRejectedValueOnce(new HttpError(409, "Skill exists", "SKILL_EXISTS", { skillId: "synthetic-skill" }))
+    .mockResolvedValue({ id: "synthetic-skill", title: "Synthetic skill" });
+
+  await expect(stagePanelUpload(owner, credentials, operation, { name: "skill.txt", bytes }))
+    .rejects.toMatchObject({ code: "UPLOAD_TYPE_UNSUPPORTED" });
+  await expect(stagePanelUpload(owner, credentials, operation, { name: "large.zip", bytes: Buffer.alloc(20 * 1024 * 1024 + 1) }))
+    .rejects.toMatchObject({ code: "UPLOAD_TOO_LARGE" });
+  await expect(stagePanelUpload(owner, credentials, operation, { name: "skill.zip", bytes }, { input: "/other" }))
+    .rejects.toMatchObject({ code: "OPERATION_UPLOAD_UNSUPPORTED" });
+  const receipt = await stagePanelUpload(owner, credentials, operation, { name: "skill.zip", bytes });
+  expect(staged?.operation).toEqual({ ...operation, input: "/file" });
+  const request = (overwrite?: boolean) => ({
+    ...operation, call: { target: null, input: { file: { kind: "upload", uploadId: receipt.uploadId }, overwrite } },
+  });
+  await expect(prepareHumanPanelOperation(owner, credentials, {
+    ...operation, call: { target: null, input: { file: { ...receipt, bytes } } },
+  })).rejects.toThrow();
+  await expect(prepareHumanPanelOperation({ ...owner, userId: "other" }, credentials, request()))
+    .rejects.toMatchObject({ code: "UPLOAD_NOT_FOUND" });
+  await expect(prepareHumanPanelOperation(owner, credentials, { ...request(), operationId: "run.other" }))
+    .rejects.toMatchObject({ code: "UPLOAD_NOT_FOUND" });
+  await expect(prepareLiveAction({ ...request(), intentId: uuid(80) }))
+    .rejects.toMatchObject({ code: "AGENT_UPLOAD_UNSUPPORTED" });
+  expect(skillImport.inspectImport).not.toHaveBeenCalled();
+
+  const first = await prepareHumanPanelOperation(owner, credentials, request());
+  expect(first.confirmation).toEqual({ kind: "none" });
+  expect(await dispatchHumanPanelOperation(owner, credentials, first.intentId)).toMatchObject({
+    outcome: { kind: "refusal", code: "SKILL_EXISTS", details: { skillId: "synthetic-skill" } },
+  });
+  expect(staged?.id).toBe(receipt.uploadId);
+
+  const overwrite = await prepareHumanPanelOperation(owner, credentials, request(true));
+  expect(overwrite.confirmation).toEqual({
+    kind: "impact",
+    impact: {
+      summary: "This replaces the existing skill Synthetic skill with the uploaded package.",
+      objects: [{ target: { objectType: SKILL, primaryKey: "synthetic-skill" }, label: "Synthetic skill" }],
+      total: 1,
+    },
+    uploads: [{ name: "skill.zip", mime: "application/zip", size: bytes.length }],
+  });
+  expect(intents.get(overwrite.intentId)).toMatchObject({ call: request(true).call });
+  expired = true;
+  await expect(dispatchHumanPanelOperation(owner, credentials, overwrite.intentId))
+    .rejects.toMatchObject({ code: "UPLOAD_NOT_FOUND" });
+  expect(intents.get(overwrite.intentId)?.dispatched).toBe(false);
+  expired = false;
+  expect(await dispatchHumanPanelOperation(owner, credentials, overwrite.intentId)).toMatchObject({
+    outcome: { kind: "success", data: { id: "synthetic-skill", title: "Synthetic skill" } },
+  });
+  expect(skillImport.inspectImport.mock.calls).toEqual([
+    [owner.domainId, bytes, credentials, false], [owner.domainId, bytes, credentials, true],
+  ]);
+  expect(skillImport.importSkill.mock.calls).toEqual(skillImport.inspectImport.mock.calls);
+  expect(staged).toBeUndefined();
 });
 
 it("adds owner availability only to a live descriptor for the selected record", async () => {

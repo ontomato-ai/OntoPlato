@@ -3,6 +3,7 @@ import { mountWorkbenchPanelReadsOwner } from "../../__tests__/fixtures/workbenc
 import type { ObjectDecisionRequest } from "../../services/product-governance/authorization";
 import { mockApplicationEntry } from "../../__tests__/fixtures/application-entry";
 import { randomUUID } from "node:crypto";
+import { builtinPanelDir } from "@ontomato/builtin-panels";
 import { platformSkillRef } from "@ontomato/contracts/agent-runtime-skills";
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import type { Server } from "node:http";
@@ -295,11 +296,11 @@ beforeAll(async () => {
         panelId: codePanelId },
     } });
   });
-  app.post("/platform/triggers/:taskId/runs", (req, res) => {
+  app.post("/platform/triggers/panel-operation/run-now", (req, res) => {
     expect(req.header("tk")).toBe("host-reader");
-    expect(req.params.taskId).toBe(scheduledRun.taskId);
+    expect(req.body).toEqual({ target: { kind: "object", objectType: "platform:Trigger", primaryKey: scheduledRun.taskId }, input: {} });
     frameDispatches.push(req.header("Idempotency-Key")!);
-    res.json(scheduledRun);
+    res.status(202).json({ kind: "success", data: scheduledRun, message: "The run has started." });
   });
   const authenticateFixture: express.RequestHandler = (req, _res, next) => {
     Object.assign(req, { domainId: req.header("X-Test-Domain") ?? "pilot", userId: req.header("X-Test-User") ?? "reader",
@@ -375,9 +376,8 @@ it("registers the shipped ontology catalogues with addressable creation, preview
   const shipped = [...catalogues, "projection-detail", "panel-detail", "application-detail", "agent-settings", "agent-detail"];
   await mkdir(bundle);
   await writeFile(path.join(bundle, "index.json"), JSON.stringify(shipped));
-  const sources = new URL("../../../../ontology-manager/resources/builtin-panels/", import.meta.url);
   for (const catalogue of shipped) {
-    await symlink(fileURLToPath(new URL(catalogue, sources)), path.join(bundle, catalogue));
+    await symlink(builtinPanelDir(catalogue), path.join(bundle, catalogue));
   }
   await registerBuiltinProducts(bundle);
   const settingsResponse = await request("GET", "product-panels/builtin-product-agent-settings");

@@ -24,13 +24,11 @@ import { externalMcpServerOperations } from "../mcp/external-mcp-panel";
 import { feedbackExportOwner } from "../admin/feedback-export-operation";
 import { m6ServerOperations } from "../action/panel-operations";
 import { agentDefinitionOperations } from "./agent-definition-operations";
-import { m7ServerOperations } from "../business-knowledge/panel-operations";
 import { m5ServerOperations } from "../metric-function/panel-operations";
 import { objectDetailOperationOwner } from "./object-detail-operation-owner";
 import { agentSessionServerOperations } from "./agent-session-panel";
 import { favoriteOperationOwner } from "../platform-home/favorite-operations";
 import { ontologyModelServerOperations } from "../ontology-model/model-operations";
-import { scheduledTaskServerOperations } from "../scheduling/panel-operations";
 import { ownerOperationCatalog } from "./owner-operation-catalog";
 import { declaredServerOperation } from "./declared-operation-executor";
 import { operationTextFor, type BoundOperation, type OperationOwner } from "./owner-operation";
@@ -38,7 +36,7 @@ import { governanceCompositeReads } from "../governance/composite-operation-read
 import { opsDiagnosisServerOperations } from "../ops-diagnosis/panel-operations";
 import { applicationBuilderServerOperations } from "../app-builder/application-panel-operations";
 import { dashboardOperationOwner } from "../dashboard/panel-operations";
-import { skillExportOperation, skillServerOperations } from "../skills/panel-operations";
+import { skillOperationOwner } from "../skills/panel-operation-owner";
 import { productCatalogServerOperations } from "./catalog-operations";
 import { HttpError } from "../../utils/errors";
 import { cachedZodToJsonSchema, cachedZodToRuntimeJsonSchema, deepFreeze } from "../../utils/zod-json-schema";
@@ -258,19 +256,16 @@ const operationOwners: OperationOwner[] = [
   dashboardOperationOwner,
   objectDetailOperationOwner,
   feedbackExportOwner,
+  skillOperationOwner,
 ];
 
 const registrations: readonly PanelServerOperation[] = [
-  ...scheduledTaskServerOperations,
   ...agentDefinitionOperations,
   ...dataAdaptersServerOperations,
   ...modelSettingsServerOperations,
   ...externalMcpServerOperations,
   ...m5ServerOperations,
   ...m6ServerOperations,
-  ...m7ServerOperations,
-  ...skillServerOperations,
-  skillExportOperation,
   ...ontologyModelServerOperations,
   ...agentSessionServerOperations,
   ...productCatalogServerOperations,
@@ -312,7 +307,7 @@ function requireDeclaredUploadInputs(handler: PanelServerOperation) {
   if (!uploads?.length) return;
   if (handler.batch)
     throw new Error(`Owner operation '${handler.handlerRef}' cannot declare an upload for a batch`);
-  const rootSchema = jsonSchema(handler.inputSchema);
+  const rootSchema = handler.declared?.inputSchema ?? jsonSchema(handler.inputSchema);
   for (const upload of uploads) {
     if (!schemaHasPointer(rootSchema, upload.input))
       throw new Error(`Owner operation '${handler.handlerRef}' declares upload input '${upload.input}' outside its input schema`);

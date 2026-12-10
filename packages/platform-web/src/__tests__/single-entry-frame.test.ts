@@ -88,7 +88,7 @@ describe("singleEntry application frame behavior", () => {
       [
         {
           id: "operations",
-          label: "Operations diagnosis",
+          label: "Quality diagnosis",
           icon: "activity",
           category: "admin",
           prefix: "/ops",
@@ -146,7 +146,7 @@ describe("singleEntry application frame behavior", () => {
     const apps: PlatformAppDeclaration[] = [
       {
         id: "operations",
-        label: "Operations diagnosis",
+        label: "Quality diagnosis",
         icon: "activity",
         category: "admin",
         prefix: "/ops",
@@ -189,7 +189,7 @@ describe("singleEntry application frame behavior", () => {
     expect(capturedMenus.at(-1)).toEqual({
       applicationId: "operations",
       singleEntry: false,
-      title: "Operations diagnosis",
+      title: "Quality diagnosis",
     });
     // Multi-entry frame shows sub-page title in the right-hand page header.
     expect(wrapper.find(".platform-page-header").text()).toContain("User feedback");

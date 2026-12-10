@@ -24,12 +24,12 @@ import { components } from "../../../../../packages/apps-sdk/src/catalogue";
 import { provideUnsavedChanges } from "@ontomato/platform-shell";
 import { useApplicationCatalog } from "../../../../../packages/platform-web/src/catalog";
 import PanelApplicationRoute from "../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue";
-import catalogSource from "../../../../../packages/ontology-manager/resources/builtin-panels/metric-views/panel.json";
-import catalogHtml from "../../../../../packages/ontology-manager/resources/builtin-panels/metric-views/panel.html?raw";
-import catalogModule from "../../../../../packages/ontology-manager/resources/builtin-panels/metric-views/panel.mjs?raw";
-import detailSource from "../../../../../packages/ontology-manager/resources/builtin-panels/metric-view-detail/panel.json";
-import detailHtml from "../../../../../packages/ontology-manager/resources/builtin-panels/metric-view-detail/panel.html?raw";
-import detailModule from "../../../../../packages/ontology-manager/resources/builtin-panels/metric-view-detail/panel.mjs?raw";
+import catalogSource from "../../../../../packages/builtin-panels/ontology/metric-views/panel.json";
+import catalogHtml from "../../../../../packages/builtin-panels/ontology/metric-views/panel.html?raw";
+import catalogModule from "../../../../../packages/builtin-panels/ontology/metric-views/panel.mjs?raw";
+import detailSource from "../../../../../packages/builtin-panels/ontology/metric-view-detail/panel.json";
+import detailHtml from "../../../../../packages/builtin-panels/ontology/metric-view-detail/panel.html?raw";
+import detailModule from "../../../../../packages/builtin-panels/ontology/metric-view-detail/panel.mjs?raw";
 import {
   installPlatform,
   leaveFrame,
@@ -1162,10 +1162,19 @@ describe("metric-views two-entry builtin panels", () => {
         () => harness.context()?.state?.testTab === "json" && harness.context()?.state?.testSource === "binding:0",
         "dialog switched to binding:0 and json tab before closing",
       );
-      const closeBtn = Array.from(document.body.querySelectorAll<HTMLButtonElement>("button")).find(
-        (b) => b.textContent?.trim() === "Close",
-      );
-      closeBtn!.click();
+      // The dialog's own close button is the only close entry: every footer button is a test action that keeps the
+      // dialog open.
+      const testDialog = document.body.querySelector(".mv-test-body")!.closest<HTMLElement>(".el-dialog")!;
+      const footerButtons = Array.from(testDialog.querySelectorAll<HTMLButtonElement>(".el-dialog__footer button"));
+      expect(footerButtons.length).toBeGreaterThan(0);
+      for (const button of footerButtons) {
+        await waitFor(() => !button.disabled, "footer button enabled");
+        const callsBefore = harness.readCalls.length;
+        button.click();
+        await waitFor(() => harness.readCalls.length > callsBefore, "footer button dispatched a test");
+        expect(document.body.querySelector(".mv-test-body")).not.toBeNull();
+      }
+      testDialog.querySelector<HTMLButtonElement>(".el-dialog__headerbtn")!.click();
       await waitFor(
         () => document.body.querySelector(".mv-test-body") === null,
         "dialog closed",

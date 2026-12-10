@@ -26,6 +26,7 @@ import io.ontomato.dataengine.controller.QueryGrantFilter;
 import io.ontomato.dataengine.core.db.jdbc.JdbcConfig;
 import io.ontomato.dataengine.core.utils.AuthCrypto;
 import io.ontomato.dataengine.openapi.OntologyQueryOpenApi;
+import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
 import io.ontomato.dataengine.service.sys.impl.SuperAdminSeedImpl;
 import io.ontomato.dataengine.service.identity.ScheduleIdentity;
 import io.ontomato.dataengine.service.sys.impl.MemberAssignmentAuthority;
@@ -152,6 +153,15 @@ class DataEngineAccessBaselineTest {
                 assertNull(factory.findAnnotationOnBean(name, Primary.class, false), name);
                 assertNull(factory.findAnnotationOnBean(name, Conditional.class, false), name);
             }));
+        });
+    }
+
+    @Test
+    void theProductRegistersBothBusinessKnowledgeApprovalReads() {
+        application.run(context -> {
+            assertNull(context.getStartupFailure());
+            var registry = Set.of(context.getBeanNamesForType(WorkbenchPanelRead.class, true, false));
+            assertTrue(registry.containsAll(Set.of("businessKnowledgePanelApprovalStatuses", "businessKnowledgePanelApprovalRefusals")));
         });
     }
 

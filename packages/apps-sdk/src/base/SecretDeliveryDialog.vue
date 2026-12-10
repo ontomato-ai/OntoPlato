@@ -105,12 +105,6 @@ async function handleBeforeClose(done: () => void) {
     emit("close");
   }
 }
-
-async function requestClose() {
-  if (await confirmPendingClose()) {
-    emit("close");
-  }
-}
 </script>
 
 <template>
@@ -147,9 +141,6 @@ async function requestClose() {
         </span>
       </div>
     </section>
-    <template #footer>
-      <el-button @click="requestClose">{{ label("platform.secretDeliveryClose", "Close") }}</el-button>
-    </template>
   </el-dialog>
 </template>
 

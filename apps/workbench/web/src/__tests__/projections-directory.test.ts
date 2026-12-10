@@ -16,12 +16,12 @@ import { useConversationDisplay } from "../../../../../packages/agent-shell-ui/s
 import { components } from "../../../../../packages/apps-sdk/src/catalogue";
 import { useApplicationCatalog } from "../../../../../packages/platform-web/src/catalog";
 import PanelApplicationRoute from "../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue";
-import catalogSource from "../../../../../packages/ontology-manager/resources/builtin-panels/projections/panel.json";
-import catalogHtml from "../../../../../packages/ontology-manager/resources/builtin-panels/projections/panel.html?raw";
-import catalogModule from "../../../../../packages/ontology-manager/resources/builtin-panels/projections/panel.mjs?raw";
-import detailSource from "../../../../../packages/ontology-manager/resources/builtin-panels/projection-detail/panel.json";
-import detailHtml from "../../../../../packages/ontology-manager/resources/builtin-panels/projection-detail/panel.html?raw";
-import detailModule from "../../../../../packages/ontology-manager/resources/builtin-panels/projection-detail/panel.mjs?raw";
+import catalogSource from "../../../../../packages/builtin-panels/ontology/projections/panel.json";
+import catalogHtml from "../../../../../packages/builtin-panels/ontology/projections/panel.html?raw";
+import catalogModule from "../../../../../packages/builtin-panels/ontology/projections/panel.mjs?raw";
+import detailSource from "../../../../../packages/builtin-panels/ontology/projection-detail/panel.json";
+import detailHtml from "../../../../../packages/builtin-panels/ontology/projection-detail/panel.html?raw";
+import detailModule from "../../../../../packages/builtin-panels/ontology/projection-detail/panel.mjs?raw";
 import {
   installPlatform,
   leaveFrame,

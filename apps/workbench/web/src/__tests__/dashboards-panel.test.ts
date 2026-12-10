@@ -28,9 +28,9 @@ import { platformTypeTableEntrySchema } from "@ontomato/contracts/platform-type-
 import { components } from "../../../../../packages/apps-sdk/src/catalogue";
 import { useApplicationCatalog } from "../../../../../packages/platform-web/src/catalog";
 import PanelApplicationRoute from "../../../../../packages/platform-web/src/pages/PanelApplicationRoute.vue";
-import panelSource from "../../../../../packages/platform-shell/resources/builtin-panels/dashboards/panel.json";
-import panelHtml from "../../../../../packages/platform-shell/resources/builtin-panels/dashboards/panel.html?raw";
-import panelModule from "../../../../../packages/platform-shell/resources/builtin-panels/dashboards/panel.mjs?raw";
+import panelSource from "../../../../../packages/builtin-panels/workspace/dashboards/panel.json";
+import panelHtml from "../../../../../packages/builtin-panels/workspace/dashboards/panel.html?raw";
+import panelModule from "../../../../../packages/builtin-panels/workspace/dashboards/panel.mjs?raw";
 import {
   humanIntents,
   installPlatform,
@@ -833,11 +833,11 @@ describe("builtin-product-dashboards panel", () => {
       expect(document.body.textContent).toContain("Published");
     });
 
-    const closeBtn = document.querySelector<HTMLButtonElement>('[data-action="close-metric-source"]')!;
-    expect(closeBtn).not.toBeNull();
-    closeBtn.click();
+    const sourceDialog = [...document.querySelectorAll<HTMLElement>(".el-dialog")]
+      .find((dialog) => dialog.textContent?.includes("Total Revenue · Metric source"))!;
+    sourceDialog.querySelector<HTMLButtonElement>(".el-dialog__headerbtn")!.click();
     await vi.waitFor(() => {
-      expect(document.querySelector('[data-action="close-metric-source"]')).toBeNull();
+      expect(document.body.textContent).not.toContain("Total Revenue · Metric source");
     });
   });
 

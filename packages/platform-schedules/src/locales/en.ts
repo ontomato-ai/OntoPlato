@@ -12,7 +12,7 @@ export default {
     definitionStatus: schedulePanelText.definitionStatus,
     panelRunStarted: schedulePanelText.panelRunStarted,
     title: "Task triggers",
-    intro: "Configure task triggers for actions, workflows, agents, operations diagnosis, and knowledge governance, and review execution history",
+    intro: "Configure task triggers for actions, workflows, agents, quality diagnosis, and knowledge governance, and review execution history",
     newTask: "New task",
     retry: "Retry",
     loadFailed: "Couldn't load the scheduled tasks.",
