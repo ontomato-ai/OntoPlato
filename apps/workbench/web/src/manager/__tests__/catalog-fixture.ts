@@ -24,6 +24,9 @@ import membersPanelSource from "../../../../../../packages/platform-admin/resour
 import membersPanelHtml from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-members/panel.html?raw";
 import membersPanelModule from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-members/panel.mjs?raw";
 import memberDetailPanelSource from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-member-detail/panel.json";
+import userAttributesPanelSource from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-user-attributes/panel.json";
+import userAttributesPanelHtml from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-user-attributes/panel.html?raw";
+import userAttributesPanelModule from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-user-attributes/panel.mjs?raw";
 import memberDetailPanelHtml from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-member-detail/panel.html?raw";
 import memberDetailPanelModule from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-member-detail/panel.mjs?raw";
 import orgPanelSource from "../../../../../../packages/platform-admin/resources/builtin-panels/governance-organization/panel.json";
@@ -141,6 +144,7 @@ const FRAME_PANELS = new Map([
   ["builtin-product-external-mcp", buildFrameRecord("builtin-product-external-mcp", "外部 MCP 服务", externalMcpPanelSource as never, externalMcpPanelHtml, externalMcpPanelModule)],
   ["builtin-product-governance-members", buildFrameRecord("builtin-product-governance-members", "成员", membersPanelSource as never, membersPanelHtml, membersPanelModule)],
   ["builtin-product-governance-member-detail", buildFrameRecord("builtin-product-governance-member-detail", "成员详情", memberDetailPanelSource as never, memberDetailPanelHtml, memberDetailPanelModule)],
+  ["builtin-product-governance-user-attributes", buildFrameRecord("builtin-product-governance-user-attributes", "用户属性", userAttributesPanelSource as never, userAttributesPanelHtml, userAttributesPanelModule)],
   ["builtin-product-governance-organization", buildFrameRecord("builtin-product-governance-organization", "组织架构", orgPanelSource as never, orgPanelHtml, orgPanelModule)],
   ["builtin-product-governance-roles", buildFrameRecord("builtin-product-governance-roles", "角色", rolesPanelSource as never, rolesPanelHtml, rolesPanelModule)],
   ["builtin-product-governance-role-detail", buildFrameRecord("builtin-product-governance-role-detail", "角色详情", roleDetailPanelSource as never, roleDetailPanelHtml, roleDetailPanelModule)],

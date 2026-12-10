@@ -13,6 +13,7 @@ import io.ontomato.dataengine.dao.WorkflowDao;
 import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup;
 import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup.Admission;
 import io.ontomato.dataengine.service.ExecutionTarget;
+import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -82,22 +83,22 @@ public class AuthorizationAccessInspector {
         this.actions = actions;
     }
 
-    public InspectResult inspectAccess(SubjectContext caller, InspectRequest request) {
+    public InspectResult inspectAccess(SubjectContext caller, InspectRequest request, GovernancePanelCopy copy) {
         var read = authorization.decide(caller, new Management(AuthorizationPolicies.READ));
         if (!read.allowed()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, read.reason());
         if (blank(request.subjectId()) || blank(request.entryId()))
-            throw badRequest("A subject ID and entry ID are required.");
+            throw badRequest(copy.get("panels.governance.policy.error.inspectSubjectAndEntryRequired"));
 
         var domainId = caller.identity().domainId();
         var items = request.items() == null ? List.<InspectItem>of() : request.items();
         var objectRequests = new ArrayList<Request>();
         var actionIds = new LinkedHashSet<String>();
         for (var item : items) {
-            validateItem(item);
+            validateItem(item, copy);
             if (isActionExecution(item)) actionIds.add(item.id());
             else objectRequests.add(objectRequest(domainId, item));
         }
-        var targetChecks = actionTargets(request.optionalActionTargets(), actionIds);
+        var targetChecks = actionTargets(request.optionalActionTargets(), actionIds, copy);
 
         var subject = authorization.resolveSubject(new VerifiedIdentity(domainId, request.subjectId(),
                 CredentialLimit.UNRESTRICTED));
@@ -268,13 +269,14 @@ public class AuthorizationAccessInspector {
             sources.add(Source.ownership(owner.ownerId()));
     }
 
-    private static Map<String, List<ActionTargetInput>> actionTargets(List<ActionTargetInput> targets, Set<String> actionIds) {
+    private static Map<String, List<ActionTargetInput>> actionTargets(
+            List<ActionTargetInput> targets, Set<String> actionIds, GovernancePanelCopy copy) {
         if (targets == null) return Map.of();
         var byAction = new HashMap<String, List<ActionTargetInput>>();
         for (var target : targets) {
             if (target == null || blank(target.actionId()) || blank(target.className()) || blank(target.objectId())
                     || !actionIds.contains(target.actionId()))
-                throw badRequest("Each action target requires a requested action ID, class name and object ID.");
+                throw badRequest(copy.get("panels.governance.policy.error.inspectActionTargetInvalid"));
             byAction.computeIfAbsent(target.actionId(), id -> new ArrayList<>()).add(target);
         }
         return byAction;
@@ -290,13 +292,13 @@ public class AuthorizationAccessInspector {
         return new ObjectTarget(domainId, item.kind(), item.verb() == Verb.CREATE ? "" : item.id());
     }
 
-    private static void validateItem(InspectItem item) {
+    private static void validateItem(InspectItem item, GovernancePanelCopy copy) {
         if (item == null || item.kind() == null || item.kind() == Kind.ENTRY || item.verb() == null
                 || item.verb() != Verb.CREATE && blank(item.id()))
-            throw badRequest("An object kind, ID and verb are required.");
+            throw badRequest(copy.get("panels.governance.policy.error.inspectObjectInvalid"));
         if (item.verb() == Verb.CREATE) AuthorizationPolicies.requireCreateDecision(item.kind());
         else if (!isActionExecution(item)) {
-            if (isDerivedReadVerb(item.kind(), item.verb())) throw badRequest("Invalid object access verb.");
+            if (isDerivedReadVerb(item.kind(), item.verb())) throw badRequest(copy.get("panels.governance.policy.error.inspectVerbInvalid"));
             AuthorizationPolicies.requireObjectDecision(item.kind(), item.id(), item.verb());
         }
     }

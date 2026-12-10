@@ -289,7 +289,7 @@
   },
   {
     "key": "panels.modelSettings.usage.tasks.explain.help",
-    "value": "解釋函數與 Action 的程式邏輯。未設定時，問數中的解釋採用最低思考檔以確保速度，儲存函數時的解釋採用模型預設檔；更換模型後若發現彙總欄被誤遮蔽，可在此調高檔位。"
+    "value": "解釋函式與 Action 的程式邏輯。未設定時，問數中的解釋採用最低思考檔以確保速度，儲存函式時的解釋採用模型預設檔；更換模型後若發現彙總欄被誤遮蔽，可在此調高檔位。"
   },
   {
     "key": "panels.modelSettings.usage.tasks.metric.label",
@@ -1477,11 +1477,11 @@
   },
   {
     "key": "Function.notWrite",
-    "value": "function不是寫函數"
+    "value": "function不是寫函式"
   },
   {
     "key": "Function.notRead",
-    "value": "function不是讀函數"
+    "value": "function不是讀函式"
   },
   {
     "key": "Function.cannotModifySystem",
@@ -1493,7 +1493,7 @@
   },
   {
     "key": "Function.cannotDeleteProduct",
-    "value": "已發布的產品函數由發布紀錄保留，不能刪除"
+    "value": "已發布的產品函式由發布紀錄保留，不能刪除"
   },
   {
     "key": "Function.domainMismatch",
@@ -1645,7 +1645,7 @@
   },
   {
     "key": "PanelForm.functionName",
-    "value": "函數名稱"
+    "value": "函式名稱"
   },
   {
     "key": "PanelForm.files",
@@ -1761,11 +1761,11 @@
   },
   {
     "key": "PanelForm.readOnly.operation",
-    "value": "已儲存函數的操作類型不能修改"
+    "value": "已儲存函式的操作類型不能修改"
   },
   {
     "key": "PanelForm.readOnly.product",
-    "value": "已發佈的產品函數不能修改"
+    "value": "已發佈的產品函式不能修改"
   },
   {
     "key": "PanelForm.origin.system",

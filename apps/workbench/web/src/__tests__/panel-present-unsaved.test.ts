@@ -25,7 +25,7 @@ const SESSION = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const RUN = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const CONNECTION = "dddddddd-dddd-4ddd-8ddd-ddddddddddd1";
 const date = "2026-11-30T00:00:00.000Z";
-const agent = { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", name: "Assistant", description: "", icon: null, enabled: true, applicationId: "agents" };
+const agent = { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", name: "Assistant", description: "", icon: null, enabled: true, applicationId: "agents", attachments: { files: true, images: true } };
 vi.mock("../../../../../packages/workbench-ui/src/features/workbench/api", () => ({ getWorkbenchAppearance: async () => null }));
 // The test browser has no SharedWorker. Keep the real client and SSE handling over the fixture's network.
 vi.mock("../../../../../packages/workbench-ui/src/utils/browser-events", async importOriginal => {
@@ -119,7 +119,7 @@ function nativeChatFixture(scenario: ReturnType<typeof liveFormScenario>) {
         expect(read.source.useId).toBe("agents");
         if ("operations" in read) return ready({});
         if (read.dataName === "candidates" || read.dataName === "rows") return ready([{
-          className: AGENT_DEFINITION, primaryKey: agent.id, label: agent.name, fields: {}, outputs: { applicationId: "agents" },
+          className: AGENT_DEFINITION, primaryKey: agent.id, label: agent.name, fields: {}, outputs: { applicationId: "agents", attachmentFiles: true, attachmentImages: true },
         }]);
         expect(read.memberPath).toEqual([{ member: "chat" }]);
         expect(read.inputs.sessionTarget).toEqual({ className: AGENT_SESSION, primaryKey: SESSION });

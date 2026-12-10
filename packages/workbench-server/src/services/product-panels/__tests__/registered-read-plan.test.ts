@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { afterEach, beforeAll, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import {
   ACTION, ACTIVATE_WORKFLOW, ADD_ROLE_MEMBERS, ADD_ROLE_POLICIES, AGENT_DEFINITION, AGENT_SESSION, APPLICATION, APPLICATION_DELETE_DRAFT, APPROVE_KNOWLEDGE, ATTRIBUTE, AUDIT_LOG, AUTOTEST_CASE_ARTIFACT, AUTOTEST_CASE_SET,
   APPLICATION_RESTORE_SOURCE_COMMIT, APPLICATION_ROLLBACK_BUILDER_RELEASE, APPLICATION_SYNC_BUILDER_SOURCE,
@@ -96,6 +96,11 @@ let continuousRegistrationFor: typeof import("../registered-read-plan").continuo
 beforeAll(async () => {
   overrideContentPaths({ runtimeRoot: process.cwd(), skillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] });
   ({ continuousRegistrationFor, prepareRegisteredDataReads, readPanelOwnerData, runPreparedDataReads } = await import("../registered-read-plan"));
+});
+
+beforeEach(async () => {
+  const { RuntimeClient } = await import("../../../infrastructure/agent-runtime/client");
+  vi.spyOn(RuntimeClient.prototype, "modelOptions").mockResolvedValue({ models: [], defaultModel: null, embeddingModel: null });
 });
 
 afterEach(() => {
@@ -1106,7 +1111,7 @@ it("uses only the admitted personal owner and directory facts for the workspace 
   const panelId = "hidden-home";
   const channelAgents = vi.spyOn(assistantStore, "channelAgents").mockResolvedValue([id, hiddenId].map(agentId => ({
     id: agentId, domain_id: viewer.domainId, owner_id: "other", kind: "custom", name: "Directory agent",
-    description: "", enabled: true, icon: null, application_id: "agents",
+    description: "", enabled: true, icon: null, application_id: "agents", model_selection: { modelId: null },
   } as Awaited<ReturnType<typeof assistantStore.channelAgents>>[number])));
   const ownedSessions = vi.spyOn(assistantStore, "ownedSessionsByIds").mockResolvedValue(new Map());
   const homePanelId = vi.spyOn(platformHomeStore, "homePanelId").mockResolvedValue(panelId);
@@ -1204,6 +1209,7 @@ it("reads registered gallery sources by category and preserves favorites orderin
     [allowed, denied, disabled, foreign].map(id => ({
       id, domain_id: id === foreign ? "elsewhere" : viewer.domainId, owner_id: "author",
       kind: "test-agent", name: "Visible analyst", description: "", enabled: id !== disabled, icon: null, application_id: "agents",
+      model_selection: { modelId: null },
     } as Awaited<ReturnType<typeof assistantStore.channelAgents>>[number])),
   );
   const app = (id: string, rail: string, category: string, name: string) => ({
@@ -3241,7 +3247,10 @@ it("uses registered catalogue owner facts for drafts, grants, record sharing and
   const range = (...objectIds: string[]) => ({ fixed: false, all: false, objectIds, authorId: null });
   const editable = { USE: range(), VIEW: range(panel.id), EDIT: range(panel.id) };
   const usable = { USE: range(panel.id), VIEW: range(panel.id), EDIT: range() };
-  const entries = [{ applicationId: "app-using-panel", names: { en: "Uses this panel" }, useId: "one", path: "/apps/using/one" }];
+  const entries = {
+    entries: [{ applicationId: "app-using-panel", names: { en: "Uses this panel" }, useId: "one", path: "/apps/using/one" }],
+    frames: [],
+  };
   const panelGrants = { shared: true, grants: [
     { policyId: "owners", name: "Owners", verb: "EDIT" },
     { policyId: "ops", name: "Operators", verb: "USE" },

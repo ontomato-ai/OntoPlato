@@ -86,7 +86,7 @@ async function mountDiagnosis(mode: "success" | "unavailable" | "refusal", optio
       const body = request.body as { operations?: boolean; dataName?: string };
       if (body.operations) return value({ diagnoseTurn: descriptor });
       if (body.dataName === "candidates") return value([
-        { className: AGENT_DEFINITION, primaryKey: agentId, label: "Assistant", fields: {}, outputs: { applicationId: "agents", kind: "regular" } },
+        { className: AGENT_DEFINITION, primaryKey: agentId, label: "Assistant", fields: {}, outputs: { applicationId: "agents", kind: "regular", attachmentFiles: true, attachmentImages: true } },
       ]);
       if (body.dataName === "taskSnapshot") return value({ sessionId, tasks: [], queuedRuns: [], preparationFailures: [] });
       if (body.dataName === "history") return value({

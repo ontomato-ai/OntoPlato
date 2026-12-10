@@ -82,7 +82,7 @@ vi.mock("@ontomato/platform-shell", async (importOriginal) => ({
   }),
 }));
 
-const agent = { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", name: "Analyst", description: "", icon: null, enabled: true, applicationId: "agents" };
+const agent = { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", name: "Analyst", description: "", icon: null, enabled: true, applicationId: "agents", attachments: { files: true, images: true } };
 // The shell is the real one, over a host that lists one agent.
 vi.mock("@ontomato/agent-shell-ui", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@ontomato/agent-shell-ui")>()),

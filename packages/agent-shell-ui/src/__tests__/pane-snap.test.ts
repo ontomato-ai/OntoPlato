@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { createApp, defineComponent, h, inject, nextTick, ref, type App } from "vue";
 import ShellPagePane from "../components/ShellPagePane.vue";
+import { createAttachmentTray } from "../composer-attachments";
 import { pagePaneElementKey, shellContextKey, type ShellContext } from "../context";
 
 let app: App | null = null;
@@ -20,6 +21,7 @@ it("offers only the layout switch that applies to the current view", async () =>
     busy: false,
     sending: false,
     disabled: false,
+    tray: createAttachmentTray(() => null),
     onExpand: () => { view.value = "full"; },
     onCollapse: () => { view.value = "side"; },
   }) });
@@ -48,6 +50,7 @@ it("names the page in its default header", async () => {
     busy: false,
     sending: false,
     disabled: false,
+    tray: createAttachmentTray(() => null),
   }) });
   app.provide(shellContextKey, { labels: ref({ expand: "Expand", close: "Close" }) } as unknown as ShellContext);
   app.mount(root);
@@ -70,6 +73,7 @@ async function sidePane() {
         busy: false,
         sending: false,
         disabled: false,
+        tray: createAttachmentTray(() => null),
         onExpand,
         onClose,
       }),
@@ -148,6 +152,7 @@ it("provides the persistent page-pane element across keyed child remounts", asyn
           busy: false,
           sending: false,
           disabled: false,
+          tray: createAttachmentTray(() => null),
         },
         { default: () => h(Child, { key: routeKey.value }) },
       ),

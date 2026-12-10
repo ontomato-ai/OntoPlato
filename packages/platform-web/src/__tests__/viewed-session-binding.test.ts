@@ -192,7 +192,7 @@ async function setupAppBuilder(options?: {
       const { dataName, memberPath, inputs } = body;
       const slot = body.member ?? body.slot ?? memberPath?.[0]?.member;
       if (dataName === "candidates") {
-        return ready([{ className: AGENT_DEFINITION, primaryKey: agent, label: "Builder", fields: {}, outputs: { kind: "app-builder" } }]);
+        return ready([{ className: AGENT_DEFINITION, primaryKey: agent, label: "Builder", fields: {}, outputs: { kind: "app-builder", attachmentFiles: true, attachmentImages: true } }]);
       }
       if (dataName === "rows") {
         if (slot === "sessions") return ready({ rows: rows() });
@@ -571,7 +571,7 @@ describe("viewed session binding is immune to agent navigation", () => {
         const body = request.body as Record<string, any>;
         if (body.operations) return ready({});
         if (body.dataName === "candidates") {
-          return ready([{ className: AGENT_DEFINITION, primaryKey: agent, label: "Helper", fields: {}, outputs: { kind: "regular" } }]);
+          return ready([{ className: AGENT_DEFINITION, primaryKey: agent, label: "Helper", fields: {}, outputs: { kind: "regular", attachmentFiles: true, attachmentImages: true } }]);
         }
         const sessionId = body.inputs?.sessionTarget?.primaryKey;
         if (body.dataName === "taskSnapshot") return ready({ sessionId, tasks: [], queuedRuns: [], preparationFailures: [] });

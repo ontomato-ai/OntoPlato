@@ -19,6 +19,7 @@ import io.ontomato.dataengine.bean.workflow.GrantScope;
 import io.ontomato.dataengine.bean.workflow.Workflow;
 import io.ontomato.dataengine.bean.workflow.WorkflowStep;
 import io.ontomato.dataengine.config.BaseControllerAdvice;
+import io.ontomato.dataengine.config.ControllerConst;
 import io.ontomato.dataengine.config.ManagementEndpointConfig;
 import io.ontomato.dataengine.controller.AuthorizationPolicyGovernanceController;
 import io.ontomato.dataengine.core.bean.User;
@@ -29,6 +30,7 @@ import io.ontomato.dataengine.schedules.TaskStore;
 import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup;
 import io.ontomato.dataengine.service.sys.UserPermissionSvc;
+import io.ontomato.dataengine.service.sys.panel.GovernancePanelCopy;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.QueryGrantService;
 import io.ontomato.dataengine.service.WorkbenchServiceAuthentication;
@@ -164,6 +166,49 @@ class AuthorizationPolicyGovernanceControllerTest {
     void browsingTheEntryCatalogRequiresManagementReadWithoutAPolicyId() throws Exception {
         http.perform(rpc("entry-roots", "{}")).andExpect(status().isForbidden());
         verifyNoInteractions(catalog, actions, workflows, triggers);
+    }
+
+    @Test
+    void localizesGrantInputErrorsAndDefaultsToEnglish() throws Exception {
+        var english = GovernancePanelCopy.of("en");
+        var chinese = GovernancePanelCopy.of("zh-CN");
+        String key = "panels.governance.policy.error.grantInputsRequired";
+        String input = """
+                {"policyId":"selected","entryIds":[]}
+                """;
+
+        http.perform(rpc("entries:grant", input))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.code").value(400))
+                .andExpect(jsonPath("$.message").value(english.get(key)));
+        http.perform(rpc("entries:grant", input).header(ControllerConst.LANG_HEADER_KEY, "zh-CN"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.code").value(400))
+                .andExpect(jsonPath("$.message").value(chinese.get(key)));
+        verify(store, never()).grantObject(any());
+    }
+
+    @Test
+    void passesTheRequestLocaleToPolicyBusinessRulesAndAccessInspection() throws Exception {
+        permissions(true, true);
+        var french = GovernancePanelCopy.of("fr");
+        var pending = new PendingGrant(7, "publication", "change", "author", ENTRY, grant(ACTION, Verb.EXECUTE, SELF));
+        when(store.pendingGrant("domain", "selected", 7)).thenReturn(pending);
+        String resolution = """
+                {"policyId":"selected","resolutions":[{"id":7,"confirm":true,"scope":{"kind":"all"}}]}
+                """;
+
+        http.perform(rpc("pending:resolve", resolution).header(ControllerConst.LANG_HEADER_KEY, "fr"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(400))
+                .andExpect(jsonPath("$.message").value(french.get("panels.governance.policy.error.pendingScopeMismatch")));
+        http.perform(rpc("access:inspect", "{}").header(ControllerConst.LANG_HEADER_KEY, "fr"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(400))
+                .andExpect(jsonPath("$.message").value(french.get("panels.governance.policy.error.inspectSubjectAndEntryRequired")));
+        verify(store, never()).resolvePendingGrant(any(), any(), anyLong(), anyBoolean(), any());
     }
 
     @Test

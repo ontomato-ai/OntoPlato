@@ -15,7 +15,8 @@ import {
 import path from "node:path";
 import type { RuntimeFileMetadata } from "@ontomato/contracts/agent-runtime-artifacts";
 
-const mediaType = (name: string) =>
+/** The media type of a workspace file, judged by its name. */
+export const mediaType = (name: string) =>
   ({
     ".json": "application/json",
     ".csv": "text/csv",
@@ -23,10 +24,13 @@ const mediaType = (name: string) =>
     ".html": "text/html",
     ".png": "image/png",
     ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+    ".gif": "image/gif",
     ".svg": "image/svg+xml",
     ".pdf": "application/pdf",
     ".txt": "text/plain",
-  })[path.extname(name)] ?? "application/octet-stream";
+  })[path.extname(name).toLowerCase()] ?? "application/octet-stream";
 export type OutputFile = RuntimeFileMetadata & { path: string };
 
 /** The runtime's single content-addressed file backend. PG stores only its metadata. */

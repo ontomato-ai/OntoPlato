@@ -10,6 +10,7 @@ import {
   DELETE_ORG_POSITION,
   DELETE_ORG_UNIT,
   DELETE_PERMISSION_POLICY,
+  DELETE_PERMISSION_ATTRIBUTE,
   DELETE_ROLE,
   ISSUE_USER_API_KEY_BATCH,
   ORG_GRANT,
@@ -23,6 +24,7 @@ import {
   REMOVE_USER,
   RESET_USER_PASSWORD,
   REVOKE_USER_API_KEY,
+  PERMISSION_ATTRIBUTE,
   ROLE,
   SET_ORG_MEMBERSHIP_LOCKED,
   USER,
@@ -30,15 +32,16 @@ import {
 } from "@ontomato/contracts/platform-object-types";
 import { withoutPanelSecretDelivery } from "@ontomato/contracts/panel-agent";
 import { panelSchemaSecretPaths, splitPanelSecrets } from "@ontomato/contracts/panel-secrets";
-import { en } from "../../../i18n/locales/en";
 import { platformTypeEntries } from "../../product-panels/type-table";
 import { describeServerOperation, registeredPanelOperation, type PanelOperationHost, type PanelServerOperation } from "../../product-panels/server-operations";
 import { ready, refusalsOf } from "../../product-panels/__tests__/availability-fixture";
-import { governanceServerOperations } from "../panel-operations";
+import { ownerOperationCatalog } from "../../product-panels/owner-operation-catalog";
+import { governanceCompositeReads } from "../composite-operation-reads";
 
 
 const GOVERNANCE_TYPES = [
   USER,
+  PERMISSION_ATTRIBUTE,
   ROLE,
   PERMISSION_POLICY,
   ORG_UNIT,
@@ -47,7 +50,8 @@ const GOVERNANCE_TYPES = [
   ORG_GRANT,
 ] as const;
 
-const ops: readonly PanelServerOperation[] = governanceServerOperations;
+const ops = GOVERNANCE_TYPES.flatMap(type => platformObjectTypes[type].operations ?? [])
+  .map(id => registeredPanelOperation(id)!.handler);
 const formSaveOp = (handlerRef: string) =>
   ops.find(
     (item): item is Extract<PanelServerOperation, { effect: "write"; kind: "form.save" }> =>
@@ -88,7 +92,7 @@ function hostWith(answer: (path: string, body: Record<string, unknown>) => Respo
 }
 
 describe("governance platform type declarations and registry", () => {
-  it("registers every declared operation for all seven governance types with valid English copy keys", () => {
+  it("registers every declared operation for all eight governance types with labels in every owner locale", () => {
     const entries = platformTypeEntries();
     for (const typeId of GOVERNANCE_TYPES) {
       const decl = platformObjectTypes[typeId];
@@ -103,10 +107,15 @@ describe("governance platform type declarations and registry", () => {
         expect(reg, `operation ${opId} should be registered`).toBeDefined();
       }
     }
-    for (const op of governanceServerOperations) {
-      if (op.effect === "write") {
-        expect(en[op.labelKey as keyof typeof en], `missing en locale key ${op.labelKey}`).toBeTruthy();
-      }
+    const types = new Set<string>(GOVERNANCE_TYPES);
+    const declared = ownerOperationCatalog.operations.filter(op => types.has(op.objectType));
+    expect(declared.map(op => op.id).sort()).toEqual(ops.map(op => op.handlerRef).sort());
+    const computations = declared.flatMap(op => op.special ? [op.special] : []);
+    expect(computations.map(op => op.implementation).sort()).toEqual(Object.keys(governanceCompositeReads).sort());
+    for (const computation of computations) expect(computation.reason.trim()).toBeTruthy();
+    for (const op of declared) {
+      for (const locale of ["ar", "de", "en", "fr", "it", "ja", "zh-CN", "zh-TW"] as const)
+        expect(ownerOperationCatalog.locales[locale][op.labelKey], `missing ${locale} owner label: ${op.id}`).toBeTruthy();
     }
   });
 });
@@ -460,6 +469,7 @@ describe("governance panel server operations", () => {
       REMOVE_USER,
       REVOKE_USER_API_KEY,
       DELETE_ROLE,
+      DELETE_PERMISSION_ATTRIBUTE,
       DELETE_PERMISSION_POLICY,
       DELETE_ORG_UNIT,
       REMOVE_ORG_MEMBERSHIP,
@@ -595,6 +605,23 @@ describe("governance panel server operations", () => {
     expect(withoutPositions!.summary).toContain("other organizations are kept");
   });
 
+  it.each([
+    [REMOVE_ORG_MEMBERSHIP, ORG_MEMBERSHIP],
+    [DELETE_ORG_POSITION, ORG_POSITION],
+  ] as const)("blocks confirmation for %s when the owner cannot inspect its impact", async (id, objectType) => {
+    let message: string | undefined = "属主暂时无法读取影响";
+    const { host, sent } = hostWith(path => path.endsWith("/record")
+      ? Response.json({ success: true, data: { label: "A" } })
+      : Response.json({ success: false, message }));
+    host.locale = "zh-CN";
+    const inspect = targetedActionOp(id).inspectImpact!;
+    const call = { target: { kind: "object" as const, objectType, primaryKey: "a" }, input: {} };
+    await expect(inspect.inspect(host, [call])).rejects.toMatchObject({ message });
+    message = undefined;
+    await expect(inspect.inspect(host, [call])).rejects.toMatchObject({ message: "无法读取影响，暂时不能删除。" });
+    expect(sent.every(({ path }) => path.endsWith("/record") || path.endsWith("/inspect"))).toBe(true);
+  });
+
   it("inspects cascade organization deletion impact and rejects owner inspection errors explicitly", async () => {
     let inspectResponse: { success: boolean; data?: unknown; message?: string } = {
       success: true,
@@ -647,6 +674,35 @@ describe("governance panel server operations", () => {
 
     inspectResponse = { success: true, data: { memberCount: 5 } };
     await expect(deleteOp.inspectImpact!.inspect(host, [call])).rejects.toThrow();
+  });
+
+  it("decides user attribute writes by the owner's define access and keeps its field refusals", async () => {
+    const target = { kind: "object" as const, objectType: PERMISSION_ATTRIBUTE, primaryKey: "empNo" };
+    for (const opId of [`${PERMISSION_ATTRIBUTE}.save`, DELETE_PERMISSION_ATTRIBUTE]) {
+      const denied = await refusalsOf(anyWriteOp(opId), [target], () => ready({
+        allowed: false, code: "PERMISSION_ATTRIBUTE_DEFINER_REQUIRED", reason: "Only domain administrators",
+      }));
+      expect(denied.reads).toEqual([{ call: { type: PERMISSION_ATTRIBUTE, name: "defineAccess", parameters: {} } }]);
+      expect(denied.refusals).toEqual([{ reason: "Only domain administrators" }]);
+      const allowed = await refusalsOf(anyWriteOp(opId), [target], () => ready({ allowed: true, code: null, reason: null }));
+      expect(allowed.refusals).toEqual([undefined]);
+    }
+
+    const errors = [{ field: "/matchField", code: "invalid_option", message: "Field age must be a text field" }];
+    const { host, sent } = hostWith(path => new Response(JSON.stringify(path.endsWith("/save")
+      ? { success: false, code: "PERMISSION_ATTRIBUTE_INVALID", message: "Field age must be a text field", errors }
+      : { success: true, data: { id: "empNo", deleted: true } }), { status: 200, headers: { "Content-Type": "application/json" } }));
+    const refused = await formSaveOp(`${PERMISSION_ATTRIBUTE}.save`).execute(host, target,
+      { values: { matchField: "age" }, submittedFields: ["/matchField"] }, "intent-save");
+    expect(refused).toEqual({ kind: "refusal", code: "PERMISSION_ATTRIBUTE_INVALID", message: "Field age must be a text field", errors });
+    expect(sent[0]).toEqual({ path: "/api/data-query/panel/governance/permission-attributes/save",
+      body: { matchField: "age", id: "empNo", submittedFields: ["/matchField"] } });
+
+    const removed = await targetedActionOp(DELETE_PERMISSION_ATTRIBUTE).execute(host, target, {}, "intent-delete");
+    expect(removed).toMatchObject({ kind: "success", affected: {
+      objectTypes: [PERMISSION_ATTRIBUTE, PERMISSION_POLICY, USER], removed: [{ objectType: PERMISSION_ATTRIBUTE, primaryKey: "empNo" }],
+    } });
+    expect(sent[1]!.body).toEqual({ id: "empNo" });
   });
 
   it("enforces owner unavailable checks on role relation writes", async () => {
@@ -712,7 +768,7 @@ describe("governance panel server operations", () => {
       });
     }
     expect(platformObjectTypes[USER].operations ?? []).not.toContain("users.effectiveAccess");
-    expect(governanceServerOperations.find((op) => op.handlerRef === "users.effectiveAccess")).toBeUndefined();
+    expect(ops.find((op) => op.handlerRef === "users.effectiveAccess")).toBeUndefined();
 
   });
 });

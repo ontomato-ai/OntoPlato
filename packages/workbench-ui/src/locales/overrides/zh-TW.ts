@@ -479,6 +479,7 @@ export default {
       "user": "使用者",
       "role": "角色",
       "permissionPolicy": "權限策略",
+      "permissionAttribute": "使用者屬性",
       "orgUnit": "組織單元",
       "orgMembership": "組織成員歸屬",
       "orgPosition": "組織職位",

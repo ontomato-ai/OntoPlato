@@ -1,8 +1,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { ArrowUp, GripHorizontal, LoaderCircle, MessageSquare, Minus, Send, Square } from "lucide-vue-next";
+import { ArrowUp, CircleAlert, GripHorizontal, LoaderCircle, MessageSquare, Minus, Paperclip, Send, Square, X } from "lucide-vue-next";
 import { ActionTooltip } from "@ontomato/foundation-ui/overlay";
+import { USER_ATTACHMENT_IMAGE_TYPES } from "@ontomato/contracts/user-attachments";
 import type { ShellLabels } from "../types";
+import type { AttachmentTray } from "../composer-attachments";
+import { formatSize } from "../artifacts";
+import { artifactIcon } from "../icons";
 import type { ComposerEntry } from "../page-composer-entry";
 import { useComposerCollapsed } from "../composer-collapsed";
 import {
@@ -38,6 +42,10 @@ import {
  * While the agent works (`busy`) the reader still sends: the message goes into the running reply. The stop button stands
  * beside the send button then, which shows once there is something to send. Only a message still on its way (`sending`)
  * holds the next one back, and the box keeps its text until it can go.
+ *
+ * Given a `tray`, the box takes files and images for the message: from its attach button, pasted, or dropped on it. They
+ * show as cards above the input until the message goes; what the agent cannot use, or what is over the limits, is refused
+ * as it is picked, with the reason. Whoever sends the message uploads them and clears the tray.
  */
 const props = defineProps<{
   busy: boolean;
@@ -50,7 +58,9 @@ const props = defineProps<{
   /** The box floats over a page (a page's foot, a full page beside the conversation) rather than standing under a conversation. */
   floating?: boolean;
   /** A floating box also names its fold and its round button; a conversation's box has neither. */
-  labels: Pick<ShellLabels, "placeholder" | "send" | "stop"> & Partial<Pick<ShellLabels, "collapseComposer" | "expandComposer">>;
+  labels: Pick<ShellLabels, "placeholder" | "send" | "stop"> & Partial<Pick<ShellLabels, "collapseComposer" | "expandComposer" | "attachments">>;
+  /** The files the message carries; without it the box takes text only. */
+  tray?: AttachmentTray;
   /**
    * A panel's conversation entry asking this box to show (design U18): it opens, takes the entry's text when there is
    * one, and waits for the reader to send. Each new `seq` is one request.
@@ -411,6 +421,66 @@ function unfold() {
   void Promise.resolve().then(() => input.value?.focus());
 }
 
+/** Attaching: offered with a tray, off (with its reason) when the agent can use neither files nor images. */
+const attach = computed(() => (props.tray && props.labels.attachments ? { tray: props.tray, labels: props.labels.attachments } : null));
+const attachSupport = computed(() => attach.value?.tray.support.value ?? null);
+const attachOff = computed(() => !attachSupport.value || (!attachSupport.value.files && !attachSupport.value.images));
+const attachTitle = computed(() => {
+  const labels = attach.value?.labels;
+  if (!labels) return "";
+  return attachOff.value ? labels.unavailable : attachSupport.value!.files ? labels.add : labels.addImages;
+});
+const attachAccept = computed(() => (attachSupport.value && !attachSupport.value.files ? USER_ATTACHMENT_IMAGE_TYPES.join(",") : undefined));
+/** The reason the attach button is off, shown when the reader tries it anyway. */
+const attachNotice = ref(false);
+const picker = ref<HTMLInputElement | null>(null);
+const dropping = ref(false);
+const notices = computed(() => {
+  const current = attach.value;
+  if (!current) return [];
+  const refused = current.tray.refusals.map((refusal) => current.labels.refused[refusal.reason](refusal.name));
+  return attachNotice.value && attachOff.value ? [current.labels.unavailable, ...refused] : refused;
+});
+
+function openPicker() {
+  if (props.disabled) return;
+  attachNotice.value = attachOff.value;
+  if (!attachOff.value) picker.value?.click();
+}
+
+function addFiles(files: FileList | null | undefined) {
+  if (!attach.value || !files?.length || props.disabled) return;
+  attachNotice.value = attachOff.value;
+  void attach.value.tray.add([...files]);
+}
+
+function picked(event: Event) {
+  const element = event.target as HTMLInputElement;
+  addFiles(element.files);
+  element.value = "";
+}
+
+/** A pasted screenshot or file joins the message; pasted text stays the textarea's. */
+function pasted(event: ClipboardEvent) {
+  const files = event.clipboardData?.files;
+  if (!attach.value || !files?.length) return;
+  event.preventDefault();
+  addFiles(files);
+}
+
+const carriesFiles = (event: DragEvent) => Boolean(attach.value && event.dataTransfer?.types.includes("Files"));
+function dragOver(event: DragEvent) {
+  if (!carriesFiles(event)) return;
+  event.preventDefault();
+  dropping.value = true;
+}
+function dropped(event: DragEvent) {
+  dropping.value = false;
+  if (!carriesFiles(event)) return;
+  event.preventDefault();
+  addFiles(event.dataTransfer?.files);
+}
+
 defineExpose({ focus: () => input.value?.focus() });
 </script>
 
@@ -439,9 +509,12 @@ defineExpose({ focus: () => input.value?.focus() });
   <form
     ref="box"
     class="composer"
-    :class="{ disabled, floating, placed: floating && composerPosition !== null, dragging: composerDragging }"
+    :class="{ disabled, floating, placed: floating && composerPosition !== null, dragging: composerDragging, dropping }"
     :style="composerStyle"
     @submit.prevent="submit"
+    @dragover="dragOver"
+    @dragleave="dropping = false"
+    @drop="dropped"
   >
     <!-- A floating box's upper layer: its drag grip at the left, the agent and host choices in the middle, its fold at the right. -->
     <div v-if="floating" class="composer-bar">
@@ -453,6 +526,40 @@ defineExpose({ focus: () => input.value?.focus() });
       <button type="button" class="composer-fold" :title="labels.collapseComposer" :aria-label="labels.collapseComposer" @click="fold">
         <Minus :size="16" />
       </button>
+    </div>
+    <div v-if="attach && (attach.tray.items.length || notices.length)" class="composer-attachments">
+      <ul v-if="attach.tray.items.length" class="attachment-cards">
+        <li v-for="item in attach.tray.items" :key="item.id" class="attachment-card" :class="item.status">
+          <img v-if="item.preview" :src="item.preview" alt="" class="attachment-thumb">
+          <span v-else class="attachment-icon"><component :is="artifactIcon(item.name)" :size="18" aria-hidden="true" /></span>
+          <span class="attachment-text">
+            <span class="attachment-name" :title="item.name">{{ item.name }}</span>
+            <span class="attachment-meta">
+              <template v-if="item.status === 'uploading'">
+                <LoaderCircle :size="12" class="sending-spinner" aria-hidden="true" />{{ attach.labels.uploading }}
+              </template>
+              <template v-else-if="item.status === 'failed'">
+                <CircleAlert :size="12" aria-hidden="true" />{{ attach.labels.failed }}
+              </template>
+              <template v-else-if="item.image && !attachSupport?.images">{{ attach.labels.imageAsFile }}</template>
+              <template v-else>{{ formatSize(item.file.size) }}</template>
+            </span>
+          </span>
+          <button
+            type="button"
+            class="attachment-remove"
+            :title="attach.labels.remove"
+            :aria-label="`${attach.labels.remove} ${item.name}`"
+            :disabled="sending || item.status === 'uploading'"
+            @click="attach.tray.remove(item.id)"
+          >
+            <X :size="12" aria-hidden="true" />
+          </button>
+        </li>
+      </ul>
+      <p v-for="notice in notices" :key="notice" class="attachment-notice" role="alert">
+        <CircleAlert :size="13" aria-hidden="true" />{{ notice }}
+      </p>
     </div>
     <div class="composer-body">
       <textarea
@@ -466,8 +573,23 @@ defineExpose({ focus: () => input.value?.focus() });
         @keydown="onKeydown"
         @compositionstart="composing = true"
         @compositionend="finishComposition"
+        @paste="pasted"
       />
       <div class="composer-controls">
+        <template v-if="attach">
+          <input ref="picker" type="file" multiple hidden :accept="attachAccept" @change="picked">
+          <button
+            type="button"
+            class="composer-attach"
+            :class="{ off: attachOff }"
+            :title="attachTitle"
+            :aria-label="attachTitle"
+            :aria-disabled="attachOff || disabled || undefined"
+            @click="openPicker"
+          >
+            <Paperclip :size="16" aria-hidden="true" />
+          </button>
+        </template>
         <template v-if="!floating">
           <div v-if="$slots.agent" class="composer-agent"><slot name="agent" /></div>
           <div v-if="$slots.tools" class="composer-tools"><slot name="tools" /></div>
@@ -508,6 +630,116 @@ defineExpose({ focus: () => input.value?.focus() });
 
 <style scoped>
 .composer-button.composer-button-text { inline-size: auto; padding-inline: var(--spacing-md); }
+/* The files the message carries: a row of cards above the input, wrapping when there are many. */
+.composer-attachments {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  padding: var(--spacing-sm) var(--spacing-sm) 0 var(--spacing-md);
+}
+.attachment-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.attachment-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  max-width: 220px;
+  min-width: 0;
+  padding: 4px 26px 4px 4px;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: var(--radius-md);
+  background: var(--el-fill-color-lighter);
+}
+.attachment-card.failed { border-color: var(--el-color-danger); }
+.attachment-thumb,
+.attachment-icon {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-sm);
+}
+.attachment-thumb { object-fit: cover; }
+.attachment-icon {
+  display: grid;
+  place-items: center;
+  background: var(--el-fill-color);
+  color: var(--el-text-color-secondary);
+}
+.attachment-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.attachment-name,
+.attachment-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.attachment-name {
+  color: var(--el-text-color-primary);
+  font-size: var(--text-sm);
+}
+.attachment-meta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--el-text-color-secondary);
+  font-size: var(--text-xs);
+  white-space: normal;
+}
+.attachment-card.failed .attachment-meta { color: var(--el-color-danger); }
+.attachment-remove {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--el-text-color-secondary);
+  cursor: pointer;
+}
+.attachment-remove:hover:not(:disabled) { background: var(--el-fill-color); }
+.attachment-remove:disabled { cursor: default; opacity: 0.4; }
+.attachment-notice {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  color: var(--el-color-danger);
+  font-size: var(--text-xs);
+}
+.composer-attach {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: var(--control-height-sm);
+  height: var(--control-height-sm);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--el-text-color-secondary);
+  cursor: pointer;
+}
+.composer-attach:hover:not(.off) { background: var(--el-fill-color); color: var(--el-text-color-primary); }
+.composer-attach.off { color: var(--el-text-color-disabled); cursor: not-allowed; }
+.composer-attach:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 2px;
+}
+.composer.dropping { border-color: var(--el-color-primary); border-style: dashed; }
 .sending-spinner { animation: composer-spin 1s linear infinite; }
 @keyframes composer-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .sending-spinner { animation: none; } }

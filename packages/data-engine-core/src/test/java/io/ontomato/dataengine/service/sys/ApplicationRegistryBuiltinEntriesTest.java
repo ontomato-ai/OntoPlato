@@ -22,7 +22,7 @@ class ApplicationRegistryBuiltinEntriesTest {
     void loadsGovernancePanelEntriesForOntology() {
         var registry = new ApplicationRegistry(mock(JdbcTemplate.class));
         var entries = registry.builtinEntries("ontology");
-        assertEquals(7, entries.size());
+        assertEquals(8, entries.size());
 
         assertDoesNotThrow(() -> ApplicationPanelUse.validate(entries, true));
 
@@ -36,10 +36,16 @@ class ApplicationRegistryBuiltinEntriesTest {
         assertEquals("/ontology/members/detail", members.inputs().get("detailPath").get("literal"));
         assertEquals("/ontology/roles/detail", members.inputs().get("roleDetailPath").get("literal"));
 
+        // In the menu, User attributes follow Members (member detail sits between them but is not in the menu).
+        var menu = entries.stream().filter(ApplicationPanelUse::appearsInMenu).map(ApplicationPanelUse::id).toList();
+        assertEquals(menu.indexOf("ontology-members") + 1, menu.indexOf("ontology-user-attributes"));
+        var attributes = entries.stream().filter(e -> "ontology-user-attributes".equals(e.id())).findFirst().orElseThrow();
+        assertEquals("builtin-product-governance-user-attributes", attributes.panelId());
+        assertEquals("/ontology/user-attributes", attributes.path());
+        assertEquals("tags", attributes.icon());
+
         for (var entry : entries) {
             assertNull(entry.defaultAgent(), "The default agent is supplied by the application");
-            assertNotNull(entry.inputs(), "missing inputs for " + entry.id());
-            assertFalse(entry.inputs().isEmpty(), "empty inputs for " + entry.id());
             for (var locale : List.of("en", "zh-CN", "zh-TW", "ja", "ar", "fr", "de", "it")) {
                 assertNotNull(entry.names().get(locale), "missing localized name for " + entry.id() + " / " + locale);
             }

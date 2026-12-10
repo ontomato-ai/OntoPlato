@@ -23,6 +23,7 @@ import ArtifactPreviewCore from "./ArtifactPreviewCore.vue";
 import ShellColumn from "./ShellColumn.vue";
 import ShellNavBody from "./ShellNavBody.vue";
 import ShellPagePane from "./ShellPagePane.vue";
+import { createAttachmentTray, type AttachmentTray } from "../composer-attachments";
 
 /**
  * A conversation application inside the area the platform gives it: its own column, then the conversation with the right
@@ -100,7 +101,8 @@ const props = withDefaults(
 const slots = useSlots();
 const emit = defineEmits<{
   error: [message: string];
-  send: [text: string];
+  /** A panel entry's submitted text carries no files; the page composer's message may. */
+  send: [text: string, attachments?: AttachmentTray];
   stop: [];
   newConversation: [];
   featureAction: [id: string];
@@ -322,8 +324,16 @@ const withdrawEntry = serveEntry?.(expandEntry);
 onBeforeUnmount(() => withdrawEntry?.());
 
 /** Sending from a full page brings the conversation back beside it, so the reply is visible. */
-function sendFromPage(text: string) {
-  emit("send", text);
+/**
+ * The files a message from the page's composer carries. They outlive its composer, drawn again when the first message
+ * opens the conversation; another agent or another conversation starts without them.
+ */
+const pageTray = createAttachmentTray(() => props.nav.agents.value.find((agent) => agent.id === agentId.value)?.attachments ?? null);
+watch(agentId, () => pageTray.clear());
+watch(sessionId, (_, previous) => { if (previous !== null) pageTray.clear(); });
+
+function sendFromPage(text: string, attachments: AttachmentTray) {
+  emit("send", text, attachments);
 }
 
 defineExpose({ reloadAgents: () => nav.loadAgents().catch(report) });
@@ -426,6 +436,7 @@ onMounted(() => {
       :sending="sending"
       :entry="entry"
       :disabled="!conversationReady"
+      :tray="pageTray"
       @send="sendFromPage"
       @stop="emit('stop')"
       @expand="display.setView('full')"

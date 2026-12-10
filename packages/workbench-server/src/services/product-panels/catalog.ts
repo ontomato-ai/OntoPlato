@@ -4,7 +4,7 @@ import type { PoolClient } from "pg";
 import { panelPlacementSchema } from "@ontomato/contracts/panel-manifest";
 import { METRIC_VIEW } from "@ontomato/contracts/platform-object-types";
 import {
-  PRODUCT_IN_USE, platformLayerOfObjectType, platformOperationsOwnedByType, productCurrentIdParamsSchema,
+  platformLayerOfObjectType, platformOperationsOwnedByType, productCurrentIdParamsSchema,
   productPanelSchema, productPanelInputSchema, productProjectionInputSchema, projectionBoundObjectTypes,
   type ProductCatalogQuery, type ProductPanel, type ProductPanelUsedBy, type ProductProjectionUsedBy, type ProductVisibility,
 } from "@ontomato/contracts/product-panels";
@@ -27,7 +27,7 @@ import { insertCurrentProduct, loadCurrentProduct, readPanelManagementAccess, re
 import { panelDefinitionProblem } from "./definition-diagnostics";
 import { closeDeletedDefinitionStreams, notifyProductDefinitionChanged } from "./definition-stream";
 import { findPanelUsers, panelReferenceDefinitionSchema, standaloneProjectionFilter } from "./references";
-import { panelsUsingProjection, panelUsers } from "./used-by";
+import { panelsUsingProjection, panelUsers, productInUse, productInUseRefusal } from "./used-by";
 import { removePanelDependencies } from "./entry-dependency-store";
 import { deliverEntryDependencyPublications } from "./entry-dependency-publication";
 
@@ -476,14 +476,12 @@ export async function deleteCurrentProduct(owner: ProductOwner, credentials: Ass
       throw new HttpError(409, "Definition changed; reload before deleting", "PRODUCT_CONFLICT");
     if (kind === "projection") {
       const usage = await panelsUsingProjection(domainId, id, credentials, client);
-      if (usage.panels.length || usage.hiddenCount)
-        throw new HttpError(409, "Projection is in use", PRODUCT_IN_USE, usage);
+      if (productInUse(usage)) throw productInUseRefusal(kind, usage, credentials.locale);
       await removeCurrentProduct(client, owner, credentials, kind, current);
       return;
     }
     const usage = await panelUsers(domainId, id, credentials, client, id);
-    if (usage.applicationEntries.length || usage.panels.length || usage.hiddenCount || usage.classNames.length)
-      throw new HttpError(409, "Panel is in use", PRODUCT_IN_USE, usage);
+    if (productInUse(usage)) throw productInUseRefusal(kind, usage, credentials.locale);
 
     const { rows: candidates } = await client.query<CurrentProductRow>(
       `SELECT ${currentProductColumns} FROM ${t(currentProductTables.projection)} WHERE domain_id=$1 AND id=ANY($2::text[]) ORDER BY id`,

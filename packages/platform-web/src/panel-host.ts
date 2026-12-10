@@ -1270,9 +1270,9 @@ export function createPanelChatHost(
   feedback: PanelChatHost["feedback"] | null = createAssistantFeedback(),
   panelOperations: PanelChatHost["panelOperations"] | null = createPanelOperationSettings(),
 ): PanelChatHost {
-  const { resolveArtifact, readArtifact } = newClient(applicationId);
+  const { resolveArtifact, readArtifact, uploadInput } = newClient(applicationId);
   return {
-    artifacts: { resolveArtifact, readArtifact },
+    artifacts: { resolveArtifact, readArtifact, uploadInput },
     ...(feedback && { feedback }),
     ...(defaultAgent ? { defaultAgent } : {}),
     claimComposer: options?.claimComposer,

@@ -1,0 +1,167 @@
+import { computed, shallowReactive, shallowRef, type ComputedRef } from "vue";
+import {
+  USER_ATTACHMENT_IMAGE_MAX_SIDE,
+  USER_ATTACHMENT_MAX_BYTES,
+  USER_ATTACHMENT_MAX_COUNT,
+  isUserAttachmentImage,
+  type AgentAttachmentSupport,
+  type UserAttachment,
+} from "@ontomato/contracts/user-attachments";
+import { randomId } from "@ontomato/contracts/random-id";
+
+/**
+ * The files the reader attaches to the message being written (requirement "files and images in a conversation"): picked,
+ * pasted or dropped into the composer, shown as cards above the input, and put into the conversation's inputs/ just
+ * before the message that carries them is sent.
+ */
+
+/** Why a picked file does not join the message; the composer says it at once and sends nothing. */
+export type AttachmentRefusalReason = "unsupported" | "images-only" | "too-large" | "too-many" | "unreadable";
+export interface AttachmentRefusal { name: string; reason: AttachmentRefusalReason }
+
+export interface PendingAttachment {
+  id: string;
+  /** What is uploaded: the reader's file, or an image scaled down for the model. */
+  file: Blob;
+  name: string;
+  /** An image type: it shows a thumbnail, and the model sees it when its agent's model can. */
+  image: boolean;
+  /** The thumbnail's object URL, for an image. */
+  preview: string | null;
+  status: "ready" | "uploading" | "failed";
+  /** Where it was put in the conversation, once uploaded; a later send of the same message reuses it. */
+  uploaded: UserAttachment | null;
+}
+
+type Picked = Pick<File, "name" | "size" | "type">;
+
+/** Which picked files may join a message already holding `held`: what the agent can use, the size and the count. */
+export function admitAttachments<T extends Picked>(files: readonly T[], held: number, support: AgentAttachmentSupport) {
+  const accepted: T[] = [];
+  const refused: AttachmentRefusal[] = [];
+  for (const file of files) {
+    const reason: AttachmentRefusalReason | null =
+      !support.files && !support.images ? "unsupported"
+        : !support.files && !isUserAttachmentImage(file.type) ? "images-only"
+          : file.size > USER_ATTACHMENT_MAX_BYTES ? "too-large"
+            : held + accepted.length >= USER_ATTACHMENT_MAX_COUNT ? "too-many"
+              : null;
+    if (reason) refused.push({ name: file.name, reason });
+    else accepted.push(file);
+  }
+  return { accepted, refused };
+}
+
+/** The size an image is drawn at so its longest side is at most `max`, its proportions kept; a small one keeps its own. */
+export function fitImageSide(width: number, height: number, max = USER_ATTACHMENT_IMAGE_MAX_SIDE) {
+  const scale = Math.min(1, max / Math.max(width, height));
+  return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
+}
+
+/**
+ * An image the model will see, scaled in the browser so its longest side fits the limit, in its own format; a GIF is
+ * drawn as one PNG frame. An image that already fits is sent as it is.
+ */
+async function scaledImage(file: File): Promise<{ file: Blob; name: string }> {
+  const bitmap = await createImageBitmap(file);
+  const size = fitImageSide(bitmap.width, bitmap.height);
+  if (size.width === bitmap.width && size.height === bitmap.height) {
+    bitmap.close();
+    return { file, name: file.name };
+  }
+  const canvas = document.createElement("canvas");
+  canvas.width = size.width;
+  canvas.height = size.height;
+  canvas.getContext("2d")!.drawImage(bitmap, 0, 0, size.width, size.height);
+  bitmap.close();
+  const gif = file.type === "image/gif";
+  const type = gif ? "image/png" : file.type;
+  const blob = await new Promise<Blob>((resolve, reject) =>
+    canvas.toBlob((value) => (value ? resolve(value) : reject(new Error(`Could not encode ${file.name}`))), type, 0.92));
+  return { file: blob, name: gif ? file.name.replace(/\.gif$/i, "") + ".png" : file.name };
+}
+
+export interface AttachmentTray {
+  /** What the current agent can use; null while no agent is chosen, which offers nothing. */
+  readonly support: ComputedRef<AgentAttachmentSupport | null>;
+  readonly items: readonly PendingAttachment[];
+  /** What the last pick refused, and why. */
+  readonly refusals: readonly AttachmentRefusal[];
+  add(files: readonly File[]): Promise<void>;
+  remove(id: string): void;
+  /**
+   * Puts every attachment not yet uploaded into the conversation, showing each one's progress, and returns them all in
+   * order. A failed upload marks its card and rejects; the cards stay for the next send.
+   */
+  upload(put: (file: Blob, name: string) => Promise<UserAttachment>): Promise<UserAttachment[]>;
+  /** The message went: the composer starts empty again. */
+  clear(): void;
+}
+
+export function createAttachmentTray(support: () => AgentAttachmentSupport | null): AttachmentTray {
+  const items = shallowReactive<PendingAttachment[]>([]);
+  const refusals = shallowRef<AttachmentRefusal[]>([]);
+  /** Files admitted but still being prepared: they count against the limit already. */
+  let preparing = 0;
+
+  async function prepare(file: File, images: boolean): Promise<PendingAttachment | AttachmentRefusal> {
+    const image = isUserAttachmentImage(file.type);
+    let ready: { file: Blob; name: string } = { file, name: file.name };
+    if (image && images) {
+      // A file the browser cannot decode as the image it claims to be is refused here, not sent to the model.
+      try {
+        ready = await scaledImage(file);
+      } catch {
+        return { name: file.name, reason: "unreadable" };
+      }
+    }
+    return shallowReactive({
+      id: randomId(), file: ready.file, name: ready.name, image,
+      preview: image ? URL.createObjectURL(ready.file) : null, status: "ready" as const, uploaded: null,
+    });
+  }
+
+  function release(item: PendingAttachment) {
+    if (item.preview) URL.revokeObjectURL(item.preview);
+  }
+
+  return {
+    support: computed(() => support()),
+    items,
+    get refusals() { return refusals.value; },
+    async add(files) {
+      const current = support() ?? { files: false, images: false };
+      const { accepted, refused } = admitAttachments(files, items.length + preparing, current);
+      preparing += accepted.length;
+      const prepared = await Promise.all(accepted.map((file) => prepare(file, current.images)))
+        .finally(() => { preparing -= accepted.length; });
+      const unreadable = prepared.filter((entry): entry is AttachmentRefusal => "reason" in entry);
+      refusals.value = [...refused, ...unreadable];
+      items.push(...prepared.filter((entry): entry is PendingAttachment => !("reason" in entry)));
+    },
+    remove(id) {
+      const index = items.findIndex((item) => item.id === id);
+      release(items[index]!);
+      items.splice(index, 1);
+      refusals.value = [];
+    },
+    async upload(put) {
+      await Promise.all(items.filter((item) => !item.uploaded).map(async (item) => {
+        item.status = "uploading";
+        try {
+          item.uploaded = await put(item.file, item.name);
+          item.status = "ready";
+        } catch (error) {
+          item.status = "failed";
+          throw error;
+        }
+      }));
+      return items.map((item) => item.uploaded!);
+    },
+    clear() {
+      items.forEach(release);
+      items.splice(0);
+      refusals.value = [];
+    },
+  };
+}

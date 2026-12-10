@@ -776,6 +776,7 @@
 .policy-check-row + .policy-check-row { border-top: 1px solid var(--sdk-border-color-lighter); }
 .policy-role-link { color: var(--sdk-color-primary); display: block; padding: var(--spacing-sm) 0; text-decoration: none; }
 .policy-data-drawer { display: flex; flex-direction: column; gap: var(--spacing-md); }
+.policy-row-heading { align-items: baseline; display: flex; flex-wrap: wrap; gap: var(--spacing-sm); justify-content: space-between; }
 </style>
 
 <div id="app" v-cloak>
@@ -1091,7 +1092,15 @@
       <div v-if="activeClassMeta" class="policy-data-drawer">
         <h3>{{ t("detail.modeColumn") }}</h3>
         <object-form-fields :parent="activeClassParent" :exclude="['/rowPermission']"></object-form-fields>
-        <h3>{{ t("detail.modeRow") }}</h3>
+        <div class="policy-row-heading">
+          <h3>{{ t("detail.modeRow") }}</h3>
+          <a
+            v-if="userAttributesHref"
+            class="policy-header-link"
+            :href="userAttributesHref"
+            data-action="define-derived-attributes-link"
+          >{{ t("detail.defineDerivedAttributes") }}</a>
+        </div>
         <object-form-fields :parent="activeClassParent" :exclude="['/fieldPermissions']"></object-form-fields>
       </div>
     </sdk-drawer>

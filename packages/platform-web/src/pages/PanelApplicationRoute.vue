@@ -19,6 +19,7 @@ import { applicationFrameContextOf, isApplicationPanelUse, isFrameConversationEn
 import type { DisplayLoad, DisplayPageAddressInput } from "@ontomato/contracts/agent-presentation";
 import { PageComposer, pagePaneElementKey, usePageCounter, type DisplayObjectRefresh, type DisplayPageController, type DisplayStateUpdate } from "@ontomato/agent-shell-ui";
 import { ApiRequestError } from "@ontomato/workbench-ui";
+import { attachmentLabels } from "@ontomato/workbench-ui/composables/useShellLabels";
 import type { PageContext } from "@ontomato/contracts/page-context";
 import type { PageSkillContext } from "@ontomato/contracts/page-context";
 import { APPLICATION, FAVORITE, PRODUCT_PANEL } from "@ontomato/contracts/platform-object-types";
@@ -682,6 +683,7 @@ const composerLabels = computed(() => ({
   pageAgentUnavailable: t("assistant.pageAgentUnavailable"),
   collapseComposer: t("assistant.collapseComposer"),
   expandComposer: t("assistant.expandComposer"),
+  attachments: attachmentLabels(t),
 }));
 
 /**

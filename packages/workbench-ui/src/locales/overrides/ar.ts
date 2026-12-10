@@ -479,6 +479,7 @@ export default {
       "user": "مستخدم",
       "role": "دور",
       "permissionPolicy": "سياسة الصلاحيات",
+      "permissionAttribute": "سمة المستخدم",
       "orgUnit": "وحدة تنظيمية",
       "orgMembership": "عضوية تنظيمية",
       "orgPosition": "منصب تنظيمي",

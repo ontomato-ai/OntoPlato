@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { access, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -19,9 +19,10 @@ import { HarnessRegistry } from "../adapters/registry";
 import { runtimeLogger } from "../logging";
 import { ModelGatewayClient } from "../gateway-client";
 import { resolvedModel, type LitellmEntry, type ModelLease } from "../model";
-import type { OpenSessionSandbox } from "../sandbox";
+import { sessionSandboxDirectory, type OpenSessionSandbox } from "../sandbox";
 import { SessionEngines } from "../session-engines";
 import type { RuntimeStore } from "../store";
+import { writeUserAttachment } from "../user-attachments";
 
 const gatewayBaseUrl = "http://127.0.0.1:4100";
 
@@ -143,6 +144,7 @@ describe("SessionEngines lifecycle orchestration", () => {
       session: async () => ({ workspaceId: null, latestRunId: "run", activeRunId }),
       sessionEngine: async () => ({ engineRef: refs.at(-1) ?? null }),
       saveEngineRef: async (_scope: unknown, _id: string, ref: string) => { refs.push(ref); },
+      deleteSession: async (_scope: unknown, _id: string, release: () => Promise<void>) => { await release(); },
     } as unknown as RuntimeStore;
 
     const harness = createStubHarness();
@@ -387,5 +389,13 @@ describe("SessionEngines lifecycle orchestration", () => {
     } finally {
       await owner.close();
     }
+  });
+
+  it("removes the whole session sandbox, read-only uploaded inputs included, when the session is deleted", async () => {
+    const { id, scope, owner } = createHarnessFixture();
+    const sandbox = sessionSandboxDirectory(root, scope, id);
+    await writeUserAttachment(join(sandbox, "workspace"), "report.xlsx", Buffer.from("data"));
+    await owner.remove(scope, id);
+    await expect(access(sandbox)).rejects.toMatchObject({ code: "ENOENT" });
   });
 });

@@ -53,7 +53,7 @@ describe("persisted domain model settings and upgrade", () => {
     expect(read.descriptions?.stale?.wireError).toContain("removed/wire");
     expect(read.descriptions?.hidden?.capabilities).toEqual([]);
     const options = await models.options("directory");
-    expect(options.models).toContainEqual({ name: "main", type: "chat", levels: ["default", "none", "low", "high", "max"] });
+    expect(options.models).toContainEqual({ name: "main", type: "chat", levels: ["default", "none", "low", "high", "max"], vision: true });
     expect(JSON.stringify(options)).not.toContain("private");
     expect(read.models.main).toMatchObject({ responseMode: "complete" });
     const lease = litellmEntry(await models.resolve("directory"));

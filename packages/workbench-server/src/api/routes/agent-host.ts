@@ -1,8 +1,9 @@
-import { Router } from "express";
+import express, { Router } from "express";
 import { z } from "zod";
 import { agentHostSessionPageQuerySchema, agentHostCreateSessionSchema, agentHostSendRequestSchema, agentHostRenameSessionSchema, agentHostSessionStatusRequestSchema, agentHostSessionRunSnapshotSchema, agentHostSessionRunEventsQuerySchema } from "@ontomato/contracts/agent-host";
 import { presentationCallRequestSchema, presentationReceiptSchema } from "@ontomato/contracts/agent-presentation";
 import { runtimeRelativePathSchema } from "@ontomato/contracts/agent-runtime-values";
+import { USER_ATTACHMENT_MAX_BYTES, userAttachmentSchema } from "@ontomato/contracts/user-attachments";
 import { RuntimeClient } from "../../infrastructure/agent-runtime/client";
 import { publicSnapshot, runStatusView } from "../../platform/agent-runtime/projection";
 import { buildAttachmentContentDisposition } from "../utils/http";
@@ -14,6 +15,24 @@ import { HttpError } from "../../utils/errors";
 import { refuseAgentExecution } from "../../utils/request-identity";
 import { publishBrowserEvents } from "./browser-events";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
+const attachmentBody = express.raw({ type: "application/octet-stream", limit: USER_ATTACHMENT_MAX_BYTES });
+/** The uploaded file's bytes; the size limit is enforced here as well as in the browser. */
+const readAttachment = (req: express.Request, res: express.Response) => new Promise<Buffer>((resolve, reject) =>
+  attachmentBody(req, res, (error?: { type?: string }) => {
+    if (error?.type === "entity.too.large")
+      reject(new HttpError(413, "The file exceeds the attachment size limit", "USER_ATTACHMENT_TOO_LARGE"));
+    else if (error) reject(error);
+    else if (!Buffer.isBuffer(req.body)) reject(new HttpError(400, "Expected the file as application/octet-stream", "INVALID_REQUEST"));
+    else resolve(req.body);
+  }));
+const attachmentName = z.string().min(1).transform((value, issue) => {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    issue.addIssue({ code: z.ZodIssueCode.custom, message: "X-File-Name must be URI-encoded" });
+    return z.NEVER;
+  }
+});
 export function createAgentHostRouter(service: AgentHostService<[AssistantCredentials]>, workspaces = false) {
 const router: ReturnType<typeof Router> = Router(), uuid = z.string().uuid();
 const host = service.presentationHost;
@@ -226,6 +245,34 @@ router.get(
         "Content-Disposition",
         buildAttachmentContentDisposition(a.path.split("/").at(-1)!),
       );
+    res.send(bytes);
+  }),
+);
+router.post(
+  "/sessions/:sessionId/inputs",
+  wrap(async (req, res) => {
+    // A run reads and writes its own workspace; only the conversation's user attaches files to it.
+    refuseAgentExecution(req);
+    const { owner, credentials } = context(req),
+      sessionId = id(req, "sessionId"),
+      name = attachmentName.parse(req.header("X-File-Name")),
+      bytes = await readAttachment(req, res);
+    res.status(201).json(await service.upload(sessionId, name, bytes, owner, credentials));
+  }),
+);
+router.get(
+  "/sessions/:sessionId/inputs/content",
+  wrap(async (req, res) => {
+    const path = userAttachmentSchema.shape.path.parse(req.query.path),
+      { bytes, mediaType } = await service.input(id(req, "sessionId"), path, context(req).owner);
+    res.set({
+      "Content-Type": mediaType,
+      "Content-Length": String(bytes.length),
+      "X-Content-Type-Options": "nosniff",
+      "Cache-Control": "private, no-cache",
+    });
+    if (path.endsWith(".html"))
+      res.set("Content-Disposition", buildAttachmentContentDisposition(path.split("/").at(-1)!));
     res.send(bytes);
   }),
 );

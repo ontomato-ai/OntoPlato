@@ -337,6 +337,14 @@ await mountPanel({
         : `#${state.values.value.membersPath}`,
     );
 
+    // Derived user attributes are defined on their own page; only who may define them is sent there.
+    const userAttributeSaveOp = usePanelOperation("userAttributeAccess", "save", { entry: false });
+    const userAttributesHref = computed(() => {
+      const path = state.values.value.userAttributesPath;
+      const descriptor = userAttributeSaveOp.state.value.status === "ready" ? userAttributeSaveOp.state.value.value?.save : null;
+      return path && descriptor && !descriptor.unavailable ? `#${path}` : "";
+    });
+
     function roleDetailHref(roleId) {
       return `#${panelAddress(state.values.value.roleDetailPath, { selected: roleId })}`;
     }
@@ -1252,6 +1260,7 @@ await mountPanel({
       entriesInGroup,
       editableTierOptions,
       inspectHref,
+      userAttributesHref,
       hasDataPermissions,
       dataClasses,
       classSearch,
